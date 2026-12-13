@@ -8,6 +8,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAt
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.ResultForm;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.PreHighAppExams;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
 import java.nio.charset.StandardCharsets;
@@ -84,6 +86,9 @@ public class CoordinatorService {
   private StudentInvites studentInvites;
 
   @Autowired
+  private StudentExamAdminService studentExamAdmin;
+
+  @Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerAutopilot autopilot;
 
   @Autowired
@@ -153,7 +158,8 @@ public class CoordinatorService {
   public Map<String, Object> requestExamAssignment(AuthenticatedPrincipal p, String clientName, String requestId,
       ExamAssignments.Request request, Boolean inviteStudents, String baseUrl) {
     requireOnboardingOperator(p);
-    if (request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
+    boolean app = PreHighAppExams.isPreHigh(request.examCode());
+    if (!app && request.closesAt() == null) throw new IllegalArgumentException("배정 마감 시각(KST)을 입력해 주세요.");
     Long bid = allowedBusiness(p, request.businessId());
     String req = requireRequestId(requestId);
     jobs.lockDraftOwner(p.userId());
@@ -166,6 +172,7 @@ public class CoordinatorService {
       }
       return view(job, baseUrl, false);
     }
+    if (app) return requestAppExamAssignment(p, clientName, req, bid, request, inviteStudents, baseUrl);
     var draft = examAssignments.prepare(p, new ExamAssignments.Request(bid, request.examCode(), request.classId(),
         request.groupName(), request.studentIds(), request.opensAt(), request.closesAt()));
     String title = draft.examTitle() + " v" + draft.versionNo() + " · " + draft.studentIds().size()
@@ -181,6 +188,57 @@ public class CoordinatorService {
     }
     return saveDraft(p, "MCP", clientName, req, bid, new CoordActions.Draft(KIND_EXAM_ASSIGNMENT,
         plan, draft.cohortName() + " · " + title, target + " · " + title), baseUrl);
+  }
+
+  /**
+   * 재원생 앱 시험(예비고1 모의고사 1~7부) 배정 초안(2026-12-13). 학생부 「재원생 앱」 배정과 같은 경로로 학생마다 배정하며,
+   * 시작·마감 시각과 시험 버전이 없다. 같은 EXAM_ASSIGNMENT 종류로 대화 동의 → f2r_confirm만 확정한다.
+   */
+  public record AppAssignmentDraft(Long businessId, String examCode, String examTitle, Long classId, String groupName,
+      String cohortName, List<Long> studentIds, List<String> maskedNames) {}
+
+  private Map<String, Object> requestAppExamAssignment(AuthenticatedPrincipal p, String clientName, String req, Long bid,
+      ExamAssignments.Request request, Boolean inviteStudents, String baseUrl) {
+    var exam = studentExamAdmin.preHighOption(request.examCode())
+        .orElseThrow(() -> new IllegalArgumentException("배정할 수 있는 예비고1 모의고사 회차가 아닙니다."));
+    var target = examAssignments.appTarget(p, new ExamAssignments.Request(bid, exam.examCode(), request.classId(),
+        request.groupName(), request.studentIds(), null, null));
+    var draft = new AppAssignmentDraft(bid, exam.examCode(), exam.title(), request.classId(), request.groupName(),
+        target.cohortName(), target.studentIds(), target.maskedNames());
+    String title = exam.title() + " · " + target.studentIds().size() + "명 · 재원생 앱(기간 없음)";
+    String who = request.classId() == null ? "학생 묶음" : target.cohortName();
+    Map<String, Object> plan = new LinkedHashMap<>();
+    plan.put("appAssignmentDraft", draft);
+    boolean include = inviteStudents != null ? inviteStudents : settings.studentInvite(p.userId());
+    if (include) {
+      var counts = studentInvites.estimate(bid, target.studentIds(), StudentInvites.Mode.MISSING_ONLY);
+      plan.put("inviteCounts", counts);
+      title += " · " + inviteSummary(counts, StudentInvites.Mode.MISSING_ONLY);
+    }
+    return saveDraft(p, "MCP", clientName, req, bid, new CoordActions.Draft(KIND_EXAM_ASSIGNMENT,
+        plan, target.cohortName() + " · " + title, who + " · " + title), baseUrl);
+  }
+
+  /** 확정 직전에 대상(반 구성·재원 상태)을 다시 확인하고 학생마다 재원생 앱 배정을 넣는다. 이미 배정된 학생은 그대로 둔다. */
+  private Map<String, Object> confirmAppExamAssignment(AuthenticatedPrincipal p, Long jobBusinessId, JsonNode plan) {
+    var d = JSON.convertValue(plan.get("appAssignmentDraft"), AppAssignmentDraft.class);
+    if (!jobBusinessId.equals(d.businessId())) throw new AccessDeniedException("다른 학원의 배정 초안입니다.");
+    var now = examAssignments.appTarget(p, new ExamAssignments.Request(d.businessId(), d.examCode(), d.classId(),
+        d.groupName(), d.classId() == null ? d.studentIds() : List.of(), null, null));
+    if (!now.studentIds().equals(d.studentIds()) || !now.cohortName().equals(d.cohortName())) {
+      throw new IllegalArgumentException("배정 대상이 바뀌었습니다. 배정 초안을 다시 만들어 주세요.");
+    }
+    d.studentIds().forEach(id -> studentExamAdmin.assign(d.businessId(), id, d.examCode(), p.userId()));
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("label", "재원생 앱 시험 배정 완료");
+    result.put("examCode", d.examCode());
+    result.put("assigned", d.studentIds().size());
+    result.put("linkPath", "/easy/student-app");
+    if (plan.hasNonNull("inviteCounts")) {
+      addInviteReceipt(result, studentInvites.confirm(p, new StudentInvites.Draft(d.businessId(), d.classId(), d.studentIds(),
+          StudentInvites.Mode.MISSING_ONLY, JSON.convertValue(plan.get("inviteCounts"), StudentInvites.Counts.class))));
+    }
+    return result;
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -1053,6 +1111,9 @@ public class CoordinatorService {
         int n = JSON.readTree(j.getResultJson()).path("weaknessStudentIds").size();
         out.put("message", "채점 기록을 정리했습니다. 바꾸기 전 값은 백업해 두었습니다."
             + (n == 0 ? "" : " 약점 정리를 다시 할 학생 " + n + "명: 학생마다 f2r_student_book을 보고 f2r_weakness_save로 새로 정리하세요."));
+      } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && JSON.readTree(j.getResultJson()).hasNonNull("assigned")) {
+        out.put("message", "재원생 앱에 시험을 배정했습니다. 학생은 앱 첫 화면에서 바로 풀 수 있고, 응시 기록은 재원생 앱 관리 화면에서 확인합니다."
+            + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
       } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
         out.put("message", "시험을 배정했습니다. 배정 화면에서 응시 현황과 PDF를 확인할 수 있습니다."
             + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
@@ -1182,6 +1243,12 @@ public class CoordinatorService {
       result.put("linkPath", "/dashboard/hit-reports/" + reportId);
       j.complete(JSON.writeValueAsString(result), now);
       log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "적중 리포트 확정");
+      return;
+    }
+    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && plan.hasNonNull("appAssignmentDraft")) {
+      var result = confirmAppExamAssignment(p, j.getBusinessId(), plan);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "재원생 앱 시험 배정 완료");
       return;
     }
     if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
@@ -1317,7 +1384,12 @@ public class CoordinatorService {
       summary.put("title", reusedGrading && boundResult.hasNonNull("identitySummary")
           ? boundResult.get("identitySummary").asText() : plan.path(forHuman ? "title" : "aiTitle").asText(""));
       if (forHuman) summary.put("businessName", plan.path("businessName").asText(""));
-      if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+      if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && plan.hasNonNull("appAssignmentDraft")) {
+        var draft = plan.path("appAssignmentDraft");
+        summary.put("maskedStudents", JSON.convertValue(draft.path("maskedNames"), List.class));
+        summary.put("examCode", draft.path("examCode").asText(""));
+        summary.put("delivery", "재원생 앱(기간 없음)");
+      } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
         var draft = plan.path("assignmentDraft");
         summary.put("maskedStudents", JSON.convertValue(draft.path("maskedNames"), List.class));
         summary.put("versionHash", draft.path("versionHash").asText(""));
@@ -1360,7 +1432,10 @@ public class CoordinatorService {
           brief.put("counts", r.get("counts"));
           brief.put("weaknessStudentIds", r.get("weaknessStudentIds"));
         }
-        if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
+        if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && r.hasNonNull("assigned")) {
+          brief.put("examCode", r.path("examCode").asText());
+          brief.put("assigned", r.path("assigned").asInt());
+        } else if (KIND_EXAM_ASSIGNMENT.equals(j.getKind())) {
           brief.put("assignmentId", r.path("assignmentId").asLong());
           brief.put("versionHash", r.path("versionHash").asText());
         }

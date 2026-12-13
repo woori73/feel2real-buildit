@@ -48,6 +48,41 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenExamAssignTool_whenDiscovered_thenOnlyRequestAndExamCodeAreRequiredForPreHighRoundsWithoutWindow() {
+    // given
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var grant = new McpOAuth.Identity("test-grant", new AuthenticatedPrincipal(2L, "test", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+
+    // when
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_exam_assign".equals(t.get("name"))).findFirst().orElseThrow());
+
+    // then
+    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\",\"examCode\"]");
+    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-");
+  }
+
+  @Test
+  void givenOptionalKstTimes_whenParsed_thenMissingIsNullAndBadFormatIsExplained() {
+    // given
+    var json = JsonMapper.builder().build();
+    var args = json.createObjectNode().put("opensAt", "2026-12-14T15:00").put("closesAt", "next monday").put("blank", " ");
+
+    // when
+    var opens = McpGateway.kst(args, "opensAt");
+    var missing = McpGateway.kst(args, "nothing");
+    var blank = McpGateway.kst(args, "blank");
+
+    // then
+    assertThat(opens).isEqualTo(java.time.LocalDateTime.of(2026, 12, 14, 15, 0));
+    assertThat(missing).isNull();
+    assertThat(blank).isNull();
+    assertThatThrownBy(() -> McpGateway.kst(args, "closesAt")).isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("closesAt");
+  }
+
+  @Test
   @DisplayName("given coord:draft가 운영 허용 목록에 없음 when 도구 목록 then 코디네이터 도구 숨김")
   void hiddenWhenScopeNotAllowed() {
     // given
