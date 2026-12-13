@@ -216,12 +216,10 @@ public class McpAssistantRoomTools {
   static Map<String, Object> fetchDefinition() {
     var id = Map.<String, Object>of("type", "integer", "minimum", 1);
     return Map.of("name", FETCH, "title", "비서방 첨부 받기",
-        "description", "비서방 글에 붙은 파일을 이번 대화의 첨부로 받습니다. 바깥 비서가 사이트에서 내려받아 돌려준 카드·은행 내역 같은 파일을"
-            + " 장부 파일 도구가 읽게 할 때 씁니다. 원장은 글 번호를 말하지 않아도 됩니다 — 「피클이 올린 카드매출 파일」이면 author=피클,"
-            + " fileType=spreadsheet만 주면 그 비서의 가장 최근 맞는 첨부를 고릅니다(roomId·attachmentId는 assistant_room_read에서 본 값이 있을 때만)."
-            + " 결과가 ambiguous면 candidates의 파일 이름·postHint(글 앞부분)로 가리고, 가릴 수 없을 때만 원장에게 묻습니다."
-            + " 여러 파일이면 all=true로 후보를 받고 파일마다 roomId·attachmentId로 한 번씩 받습니다. 거래내역 파일이면 결과의 ledgerFileId로"
-            + " 파일마다 f2r_ledger_file_prepare를 부르고, 사업체가 여럿이면 파일 이름·postHint에 맞는 businessId를 넣습니다. 결과에는 파일 정보와 fileId만 있고, 파일 내용은 비서방 글에 옮겨 쓰지 않습니다.",
+        "description", "비서방 글에 붙은 파일(바깥 비서가 내려받아 돌려준 카드·은행 내역 등)을 이번 대화의 첨부로 받습니다."
+            + " author·fileType만 주면 그 비서의 가장 최근 맞는 첨부를 고르고, roomId·attachmentId를 주면 그 파일을 받습니다."
+            + " 결과가 ambiguous면 candidates(파일 이름·postHint)가 오고, all=true면 받지 않고 후보 목록만 돌려줍니다."
+            + " 거래내역 파일이면 결과에 ledgerFileId가 있어 f2r_ledger_file_prepare로 읽을 수 있습니다. 결과에는 파일 정보와 fileId가 있습니다.",
         "inputSchema", Map.of("type", "object", "properties", Map.of("roomId", id, "attachmentId", id,
                 "author", Map.of("type", "string", "maxLength", 80, "description", "올린 비서 이름(일부만 맞아도 됨)"),
                 "fileType", Map.of("type", "string", "enum", List.of("spreadsheet", "xlsx", "xls", "csv", "pdf", "image")),

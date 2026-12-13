@@ -59,7 +59,7 @@ public final class CodiViewCards {
           Map.entry("f2r_pc_task_list", Kind.LECTURE_STATUS),
           Map.entry(McpGateway.SCREEN_FIND, Kind.SCREEN_FIND));
   public static final String MODEL_HINT =
-      "보기 카드가 답 아래에 함께 보인다. 카드의 표를 글로 길게 반복하지 말고 요점만 말하라.";
+      "이 결과는 보기 카드(표)로도 답 아래에 함께 보인다.";
 
   private final Map<String, View> latest = new LinkedHashMap<>();
 

@@ -99,7 +99,7 @@ class CodiMessagesPhoneTest {
       assertThat(body.at("/system/0/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(lastUserText(body)).isEqualTo(paraphrases.get(i));
       assertThat(body.path("tools").get(body.path("tools").size() - 1).path("description").asText())
-          .contains("카카오톡", "공유로 엽니다");
+          .contains("카카오톡", "카드");
     }
     var toolList = bodies.getFirst().path("tools");
     assertThat(toolList.get(toolList.size() - 1).path("name").asText()).isEqualTo(CodiPhoneAction.TOOL);
@@ -177,6 +177,6 @@ class CodiMessagesPhoneTest {
     assertThat(lastUserText(bodies.getFirst())).isEqualTo("내일 7시 반에 깨워 줘");
     var tools = bodies.getFirst().path("tools");
     assertThat(tools.get(tools.size() - 1).path("description").asText())
-        .contains("알람·타이머·일정", "권한이 없어도");
+        .contains("알람·타이머·일정", "카드");
   }
 }

@@ -171,8 +171,8 @@ class CodiAgentMcpTest {
       var app = codi.tools(turn, identity);
       var external = codi.tools(null, identity);
 
-      // then
-      assertThat(app).isEqualTo(external);
+      // then: 같은 도구·같은 입력 형식, 코디 쪽 설명만 앞 두 문장으로 줄인다(입구를 가볍게 2026-12-14)
+      assertThat(app).isEqualTo(external.stream().map(CodiAgentMcp::brief).toList());
       assertThat(app).extracting(tool -> tool.get("name")).contains(
           "f2r_tuition_bill_month", "f2r_record_change", "f2r_grading_photos", "f2r_grading_save",
           "f2r_pc_task_request", "f2r_ledger_questions", "academy_lms_overview")
@@ -387,7 +387,7 @@ class CodiAgentMcpTest {
     var otherReply = CodiAgentMcp.awaitingOwner("f2r_pc_task_request");
     // then
     assertThat(noticeReply).containsEntry("status", "AWAITING_OWNER_BUTTON");
-    assertThat(noticeReply.get("note").toString()).contains("카톡으로 보내기").contains("대시보드로 가라고 안내하지");
+    assertThat(noticeReply.get("note").toString()).contains("카톡으로 보내기").doesNotContain("대시보드");
     assertThat(otherReply).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
   }
 
@@ -600,7 +600,8 @@ class CodiAgentMcpTest {
     // given / when
     String description = String.valueOf(CodiAgentMcp.phoneTaskDefinition().get("description"));
     // then
-    assertThat(description).contains("일정 만들기", "카카오톡", "「코디 도우미」 연결됨", "승인 카드");
+    assertThat(description).contains("「코디 도우미」", "승인 카드");
+    assertThat(CodiAgentMcp.brief(description)).isEqualTo(description);
   }
 
   /** 비서방 첨부 받기(V1219) 시험 준비: 코디 연결(coord:draft) + 가짜 첨부 서비스·장부 파일 연결. */
@@ -741,7 +742,7 @@ class CodiAgentMcpTest {
     try (var turn = bridge.open(owner, 12, "grant")) {
       bridge.call(turn, McpAssistantRoomTools.FETCH, json.createObjectNode().put("roomId", 3).put("attachmentId", 301));
       assertThatThrownBy(() -> bridge.call(turn, McpAssistantRoomTools.POST, echo))
-          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("옮겨 쓰지 않습니다");
+          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining(CodiAgentMcp.ROOM_ECHO);
       assertThat(bridge.call(turn, McpAssistantRoomTools.POST, summary)).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
       assertThat(turn.decisions()).hasSize(1);
     }

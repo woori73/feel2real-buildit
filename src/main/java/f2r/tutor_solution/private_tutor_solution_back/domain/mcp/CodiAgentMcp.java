@@ -107,23 +107,12 @@ public class CodiAgentMcp {
 
   static Map<String, Object> phoneTaskDefinition() {
     return Map.of("name", PHONE_TASK,
-        "description", "사용자 본인의 휴대폰(「내 폰 연결」로 연결한 실제 휴대폰)에서 화면을 보고 눌러 목표를 끝까지 합니다."
-            + " 일정 만들기, 카카오톡 방을 찾아 메시지 보내기, 앱 설정 바꾸기처럼 여러 화면을 거치는 일도 휴대폰에서 직접 끝냅니다."
-            + " 이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 지금 바로 조작할 수 있습니다."
-            + " goal에는 사용자가 원하는 결과를 그대로 적습니다(날짜는 YYYY-MM-DD처럼 정확한 값으로). 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고"
-            + " 사용자 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 직접 넣습니다. 결과는 짧은 요약과 가린 화면 사진 최대 3장입니다."
-            + " 사용자가 「내 폰 연결해 줘」처럼 연결 자체를 원해도 그 말을 goal에 넣어 부릅니다."
-            + " 휴대폰이 연결 전이거나 접속이 끊겼으면(NOT_CONNECTED·OFFLINE) 대화 화면에 「코디 도우미 설치하고 연결」 버튼 카드가 자동으로 뜨고,"
-            + " 연결되면 그 목표를 이어서 합니다. 그때 답은 카드의 버튼을 누르면 된다는 한 줄로 하고, 앱을 직접 켜라는 안내는 쓰지 않습니다."
-            + " 작업은 서버에서 계속 돌고, 이 호출은 잠시만 기다립니다. 그 안에 안 끝나면 RUNNING과 진행 상황(몇 걸음째·마지막 동작)이 옵니다."
-            + " RUNNING이면 같은 goal로 다시 불러 이어서 기다리거나, 진행 상황을 사용자에게 알리고 답을 마쳐도 됩니다(끝나면 결과가 대화에 자동으로 올라옵니다)."
-            + " 같은 휴대폰에서 다른 대화의 작업이 진행 중이면 잠시 기다린 뒤 BUSY와 그 작업의 진행 상황이 오고, 사용자 화면에는 「진행 중인 작업 멈추기」 카드가 뜹니다."
-            + " 휴대폰 쪽 앱의 이름은 「코디 도우미」입니다.",
+        "description", "사용자 본인의 휴대폰(「내 폰 연결」, 휴대폰 앱 「코디 도우미」)에서 화면을 보고 눌러 goal을 끝까지 합니다."
+            + " 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 결과는 요약·상태(RUNNING·BUSY·NOT_CONNECTED 등)와 가린 화면 사진입니다.",
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),
                 "stopRunning", Map.of("type", "boolean", "description",
-                    "true면 이 휴대폰에서 진행 중인 다른 작업을 먼저 멈추고 goal을 시작합니다."
-                        + " 사용자가 멈추라고 했거나, [기기 상태]·BUSY 결과의 진행 중 작업이 사용자가 지금 원하는 일과 다를 때 씁니다.")),
+                    "true면 이 휴대폰에서 진행 중인 다른 작업을 먼저 멈추고 goal을 시작합니다.")),
             "required", List.of("goal"), "additionalProperties", false));
   }
 
@@ -172,7 +161,7 @@ public class CodiAgentMcp {
 
   /** 한 턴에 받아 둘 수 있는 파일 수(파일 하나 10MB). */
   static final int MAX_TURN_FILES = 5;
-  static final String ROOM_ECHO = "첨부 파일 내용은 비서방 글에 옮겨 쓰지 않습니다. 파일 이름·건수·합계 같은 요약만 쓰세요.";
+  static final String ROOM_ECHO = "첨부 파일 내용은 비서방 글에 올리지 않습니다(파일 이름·건수·합계 같은 요약만 올라갑니다).";
 
   public final class Turn implements AutoCloseable {
     private final String bearer = PREFIX + McpOAuth.random();
@@ -188,6 +177,19 @@ public class CodiAgentMcp {
     public boolean hasCodiPreset() { return codiPresetComplete; }
     private final Set<String> argumentKeys = new LinkedHashSet<>();
     public synchronized Set<String> argumentKeys() { return Set.copyOf(argumentKeys); }
+    /** f2r_find_tools로 찾아 이번 턴 동안 붙인 도구(서버 이름 → 찾은 순서의 도구 이름). */
+    private final Map<String, LinkedHashSet<String>> found = new LinkedHashMap<>();
+    /** 늘 보내는 핵심 도구 중 이 연결에 있는 것(처음 쓸 때 한 번 정한다). */
+    private List<String> core;
+    public synchronized List<String> found(String server) {
+      return List.copyOf(found.getOrDefault(server, new LinkedHashSet<>()));
+    }
+    /** 이번 요청에 모델이 볼 도구 이름(서버별). {@link CodiAgentMcp#visibleTools}. */
+    public Map<String, List<String>> visibleTools() { return CodiAgentMcp.this.visibleTools(this); }
+    /** f2r_find_tools 한 번. local: 엔진이 직접 처리하는 도구 정의(phone_action 등). {@link CodiAgentMcp#findTools}. */
+    public Map<String, Object> findTools(String query, List<Map<String, Object>> local) {
+      return CodiAgentMcp.this.findTools(this, query, local);
+    }
 
     private String ownerRequest;
     private boolean robotCommandUsed;
@@ -350,7 +352,14 @@ public class CodiAgentMcp {
         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
   }
 
+  /** 코디 대화 턴에서는 도구 설명을 앞 두 문장으로 줄여 준다(2026-12-14 「코디 입구를 가볍게」). 외부 커넥터 목록은 그대로다. */
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
+    var available = allTools(turn, identity);
+    if (turn == null) return available;
+    return available.stream().map(CodiAgentMcp::brief).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+  }
+
+  private List<Map<String,Object>> allTools(Turn turn, McpOAuth.Identity identity) {
     var available = turn == null ? new ArrayList<>(gateway.tools(identity))
         : forCodiChat(gateway.tools(identity), wikiConsent(identity));
     if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity))
@@ -365,7 +374,7 @@ public class CodiAgentMcp {
     if (turn != null && roomFileAccess(identity)) available.add(McpAssistantRoomTools.fetchDefinition());
     if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
       available.add(pastConversationsDefinition());
-    if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
+    if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox == null || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
     if (academy == null) return available;
@@ -375,6 +384,139 @@ public class CodiAgentMcp {
     available.add(CodiMemories.definition());
     if (canSchedule(identity, academy)) available.add(CodiScheduledAbsences.definition());
     return available;
+  }
+
+  /** 늘 보내는 도구가 아닌 도구를 낱말로 찾는 코디 대화 턴 전용 도구. 두 엔진(Claude·ChatGPT)이 로컬 도구로 처리한다. */
+  public static final String FIND_TOOLS = "f2r_find_tools";
+  public static final String F2R_SERVER = "f2r", WIKI_SERVER = "wiki", LOCAL_TOOLS = "local";
+  /**
+   * 코디 대화 턴마다 보내는 핵심 도구(2026-12-14 원장 지시 「모델이 코디 입구에서 너무 힘들어한다」). 이 연결에 있는 것만 간다.
+   * 기억 저장·지난 대화·승인 대기·비서방 읽기/쓰기/맡기기. 나머지는 f2r_find_tools로 찾으면 그 턴 동안 부를 수 있다.
+   */
+  public static final List<String> CORE_TOOLS = List.of(CodiMemories.TOOL, PAST_CONVERSATIONS,
+      "codi_pending_approvals", McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ, McpAssistantRoomTools.POST,
+      McpAssistantTaskTools.ASSIGN, McpAssistantTaskTools.STATUS);
+  /** f2r_find_tools가 한 번에 돌려주는 도구 수. */
+  static final int FIND_LIMIT = 8;
+
+  public static Map<String, Object> findToolsDefinition() {
+    return Map.of("name", FIND_TOOLS,
+        "description", "F2R(학원 업무)·내신 Wiki·휴대폰 도구를 낱말로 찾아 이름·설명·입력 형식을 최대 " + FIND_LIMIT + "개 돌려줍니다."
+            + " 찾은 도구는 이번 답 안에서 바로 부를 수 있습니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of("query", Map.of("type", "string", "maxLength", 100, "description", "찾을 일(예: 출석, 수납, 채점, 시험지)")),
+            "required", List.of("query"), "additionalProperties", false));
+  }
+
+  /**
+   * 이번 요청에 모델이 볼 도구 이름(서버별): f2r = 핵심 도구(이 연결에 있는 것) + 찾은 도구, wiki = 찾은 도구, local = 찾은 코디 앱 도구.
+   * 목록은 턴의 열쇠로만 만든다(다른 사용자·다른 학원의 도구 목록을 고를 길이 없다).
+   */
+  public Map<String, List<String>> visibleTools(Turn turn) {
+    List<String> core;
+    synchronized (turn) { core = turn.core; }
+    if (core == null) {
+      try {
+        var listed = new HashSet<String>();
+        for (var tool : tools(turn, identity(turn))) listed.add(String.valueOf(tool.get("name")));
+        core = CORE_TOOLS.stream().filter(listed::contains).toList();
+      } catch (RuntimeException unavailable) {
+        core = List.of();
+      }
+      synchronized (turn) { turn.core = core; }
+    }
+    var f2r = new ArrayList<>(core);
+    for (String name : turn.found(F2R_SERVER)) if (!f2r.contains(name)) f2r.add(name);
+    var out = new LinkedHashMap<String, List<String>>();
+    out.put(F2R_SERVER, List.copyOf(f2r));
+    out.put(WIKI_SERVER, turn.found(WIKI_SERVER));
+    out.put(LOCAL_TOOLS, turn.found(LOCAL_TOOLS));
+    return out;
+  }
+
+  /** 찾기 후보 하나: 어느 서버의 도구인지와 정의. */
+  record Candidate(String server, Map<String, Object> definition) {
+    String name() { return String.valueOf(definition.get("name")); }
+    String description() { return Objects.toString(definition.get("description"), ""); }
+  }
+
+  /**
+   * f2r_find_tools: 이 턴의 도구(F2R·Wiki·엔진이 넘긴 코디 앱 도구 local) 이름·설명에서 query 낱말을 찾아 위 FIND_LIMIT개를 돌려주고,
+   * 찾은 도구는 이번 턴의 보이는 도구에 더한다. 도구 정의만 다루고 학원 자료는 읽지 않는다.
+   */
+  public Map<String, Object> findTools(Turn turn, String query, List<Map<String, Object>> local) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    String q = query == null ? "" : query.strip();
+    if (q.isEmpty() || q.length() > 100) throw McpOAuth.error(400, "invalid_query");
+    var identity = identity(turn);
+    var visible = visibleTools(turn);
+    var candidates = new ArrayList<Candidate>();
+    for (var tool : allTools(turn, identity)) candidates.add(new Candidate(F2R_SERVER, tool));
+    try {
+      for (var tool : wikiTools(identity))
+        candidates.add(new Candidate(WIKI_SERVER, json.convertValue(tool, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {})));
+    } catch (Exception wikiUnavailable) {
+      // 내신 Wiki가 응답하지 않으면 F2R·코디 앱 도구에서만 찾는다.
+    }
+    for (var tool : local == null ? List.<Map<String, Object>>of() : local) candidates.add(new Candidate(LOCAL_TOOLS, tool));
+    candidates.removeIf(c -> FIND_TOOLS.equals(c.name()) || visible.getOrDefault(c.server(), List.of()).contains(c.name()));
+    var ranked = rank(q, candidates, FIND_LIMIT);
+    var tools = new ArrayList<Map<String, Object>>();
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      for (var c : ranked) {
+        turn.found.computeIfAbsent(c.server(), ignored -> new LinkedHashSet<>()).add(c.name());
+        var line = new LinkedHashMap<String, Object>();
+        line.put("name", c.name());
+        line.put("description", brief(c.description()));
+        line.put("inputSchema", c.definition().getOrDefault("inputSchema", Map.of("type", "object")));
+        tools.add(line);
+      }
+    }
+    var out = new LinkedHashMap<String, Object>();
+    out.put("tools", tools);
+    if (tools.isEmpty()) out.put("message", "맞는 도구가 없습니다.");
+    return out;
+  }
+
+  /**
+   * 낱말 점수: 이름에 들어 있으면 3, 설명에 들어 있으면 2, 한글 낱말의 두 글자 조각이 설명에 있으면 조각마다 1. 0점은 빼고, 같은 점수는 원래 순서.
+   */
+  static List<Candidate> rank(String query, List<Candidate> candidates, int limit) {
+    var words = new ArrayList<String>();
+    for (String word : query.toLowerCase(Locale.ROOT).split("[\\s,·/|()「」]+"))
+      if (!word.isBlank()) words.add(word);
+    var scored = new ArrayList<Map.Entry<Candidate, Integer>>();
+    for (var c : candidates) {
+      String name = c.name().toLowerCase(Locale.ROOT);
+      String text = (c.description() + " " + Objects.toString(c.definition().get("title"), "")).toLowerCase(Locale.ROOT);
+      int score = 0;
+      for (String word : words) {
+        if (name.contains(word)) score += 3;
+        if (text.contains(word)) score += 2;
+        else if (word.length() > 2 && word.codePoints().allMatch(ch -> Character.UnicodeScript.of(ch) == Character.UnicodeScript.HANGUL))
+          for (int i = 0; i + 2 <= word.length(); i++) if (text.contains(word.substring(i, i + 2))) score += 1;
+      }
+      if (score > 0) scored.add(Map.entry(c, score));
+    }
+    scored.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+    return scored.stream().limit(limit).map(Map.Entry::getKey).toList();
+  }
+
+  /** 도구 정의의 설명을 앞 두 문장으로 줄인 사본. */
+  static Map<String, Object> brief(Map<String, Object> tool) {
+    if (!(tool.get("description") instanceof String text)) return tool;
+    String shorter = brief(text);
+    if (shorter.equals(text)) return tool;
+    var copy = new LinkedHashMap<>(tool);
+    copy.put("description", shorter);
+    return copy;
+  }
+
+  /** 앞 두 문장(마침표·물음표·느낌표 뒤 띄어쓰기로 나눈다). */
+  static String brief(String text) {
+    String[] sentences = text.strip().split("(?<=[.!?])\\s+");
+    return sentences.length <= 2 ? text.strip() : sentences[0] + " " + sentences[1];
   }
 
   Object connectorDraft(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
@@ -725,7 +867,7 @@ public class CodiAgentMcp {
   static Map<String, Object> awaitingOwner(String tool) {
     if (McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool))
       return Map.of("status", "AWAITING_OWNER_BUTTON",
-          "note", "사용자가 승인하면 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다. 대시보드로 가라고 안내하지 마세요.");
+          "note", "사용자가 승인하면 코디 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다.");
     return Map.of("status", "AWAITING_OWNER_BUTTON");
   }
 

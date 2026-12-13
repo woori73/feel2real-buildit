@@ -127,21 +127,41 @@ final class CodiChatGpt {
    * Claude 쪽 phoneTool()과 같은 이름·설명·입력 형식의 Responses 함수 도구. 세 자리 모두 마지막 도구로 둔다(앞부분 캐시 유지).
    * 서버는 실행하지 않고 카드로 바꾼다 — 실행·전송은 사용자가 카드에서 승인한다.
    */
-  static final Map<String, Object> PHONE_FUNCTION = phoneFunction();
+  static final Map<String, Object> PHONE_FUNCTION = function(CodiPhoneAction.definition());
+  /** f2r_find_tools(엔진이 직접 처리): 찾은 도구는 다음 요청부터 MCP allowed_tools에 들어간다. */
+  static final Map<String, Object> FIND_FUNCTION = function(CodiAgentMcp.findToolsDefinition());
 
-  private static Map<String, Object> phoneFunction() {
-    var parameters = new java.util.LinkedHashMap<String, Object>();
-    parameters.put("type", "object");
-    parameters.put("properties", CodiPhoneAction.schema());
-    parameters.put("required", List.of("app", "action"));
+  /** 엔진이 직접 처리하는 도구 정의(name·description·inputSchema) → Responses 함수 도구. */
+  static Map<String, Object> function(Map<String, Object> definition) {
     var tool = new java.util.LinkedHashMap<String, Object>();
     tool.put("type", "function");
-    tool.put("name", CodiPhoneAction.TOOL);
-    tool.put("description", CodiPhoneAction.DESCRIPTION);
-    tool.put("parameters", parameters);
+    tool.put("name", definition.get("name"));
+    tool.put("description", definition.get("description"));
+    tool.put("parameters", definition.get("inputSchema"));
     // 선택 인자(target·when 등)가 있어 strict 형식(모든 인자 필수)이 맞지 않는다.
     tool.put("strict", false);
     return java.util.Collections.unmodifiableMap(tool);
+  }
+
+  /**
+   * 이번 요청의 도구: (학원 도구 턴) 핵심·찾은 도구만 허용한 F2R·Wiki MCP → 웹 검색 → f2r_find_tools → (찾았거나 개인 턴이면) phone_action.
+   */
+  static List<Map<String, Object>> tools(CodiAgentMcp.Turn turn) {
+    var tools = new ArrayList<Map<String, Object>>();
+    if (turn == null) {
+      tools.add(Map.of("type", "web_search"));
+      tools.add(PHONE_FUNCTION);
+      return tools;
+    }
+    var visible = turn.visibleTools();
+    if (!visible.getOrDefault(CodiAgentMcp.F2R_SERVER, List.of()).isEmpty())
+      tools.add(server(CodiAgentMcp.F2R_SERVER, turn.url(), turn.bearer(), visible.getOrDefault(CodiAgentMcp.F2R_SERVER, List.of())));
+    if (!visible.getOrDefault(CodiAgentMcp.WIKI_SERVER, List.of()).isEmpty())
+      tools.add(server(CodiAgentMcp.WIKI_SERVER, turn.url() + "/wiki", turn.bearer(), visible.getOrDefault(CodiAgentMcp.WIKI_SERVER, List.of())));
+    tools.add(Map.of("type", "web_search"));
+    tools.add(FIND_FUNCTION);
+    if (visible.getOrDefault(CodiAgentMcp.LOCAL_TOOLS, List.of()).contains(CodiPhoneAction.TOOL)) tools.add(PHONE_FUNCTION);
+    return tools;
   }
 
   /** LIGHT·WORK 자리의 전체 답(WORK·학원 원장이면 F2R·Wiki 도구, 사진). */
@@ -289,13 +309,6 @@ final class CodiChatGpt {
   private Attempt attempt(String model, List<Object> input, CodiAgentMcp.Turn turn, CodiToolActivity activity,
       long deadline, boolean phoneReady, CodiFailureLog.Call call) {
     String key = key(model);
-    var tools = new ArrayList<Map<String, Object>>();
-    if (turn != null) {
-      tools.add(server("f2r", turn.url(), turn.bearer()));
-      tools.add(server("wiki", turn.url() + "/wiki", turn.bearer()));
-    }
-    tools.add(Map.of("type", "web_search"));
-    tools.add(PHONE_FUNCTION);
     // 고정 지시만. 매번 바뀌는 이번 턴 맥락은 withTurnContext 가 지난 대화 뒤에 둔다(캐시 앞부분을 바꾸지 않게).
     String instructions = CodiMessages.system(CodiMessages.OPENAI, turn != null);
     var live = activity;
@@ -306,7 +319,7 @@ final class CodiChatGpt {
       var request = Map.of("model", model, "store", false, "stream", true,
           "instructions", instructions,
           "include", List.of("reasoning.encrypted_content"),
-          "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
+          "input", input, "tools", tools(turn), "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
       JsonNode response;
       CodiTurnTiming.request();
       try {
@@ -358,8 +371,21 @@ final class CodiChatGpt {
         }
       }
       String answerModel = response.path("model").asText(model);
+      if (turn != null && !calls.isEmpty()
+          && calls.stream().allMatch(fn -> CodiAgentMcp.FIND_TOOLS.equals(fn.path("name").asText()))) {
+        // f2r_find_tools: 찾은 도구 정의를 돌려주고, 다음 요청부터 그 도구가 allowed_tools에 들어간다.
+        response.path("output").forEach(input::add);
+        for (var fn : calls) {
+          var output = new java.util.LinkedHashMap<String, Object>();
+          output.put("type", "function_call_output");
+          output.put("call_id", fn.path("call_id").asText());
+          output.put("output", findOutput(turn, fn));
+          input.add(output);
+        }
+        continue;
+      }
       if (!calls.isEmpty()) {
-        // 로컬 함수는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(사용자가 카드에서 방식을 고르고 승인).
+        // 그 밖의 로컬 함수는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(사용자가 카드에서 방식을 고르고 승인).
         String rejection;
         try {
           if (!CodiPhoneAction.TOOL.equals(calls.getFirst().path("name").asText()))
@@ -447,6 +473,18 @@ final class CodiChatGpt {
     }
   }
 
+  /** f2r_find_tools 한 번의 결과 글(찾은 도구 정의 JSON 또는 걸린 이유). */
+  private String findOutput(CodiAgentMcp.Turn turn, JsonNode call) {
+    try {
+      var found = turn.findTools(java.util.Objects.toString(arguments(call).get("query"), null), List.of(CodiPhoneAction.definition()));
+      return json.writeValueAsString(found);
+    } catch (org.springframework.web.server.ResponseStatusException | IllegalArgumentException rejected) {
+      String reason = rejected instanceof org.springframework.web.server.ResponseStatusException status ? status.getReason()
+          : rejected.getMessage();
+      return reason == null ? "도구를 찾지 못했습니다." : reason;
+    }
+  }
+
   private Map<String, Object> arguments(JsonNode call) {
     try {
       Map<String, Object> arguments = json.readValue(call.path("arguments").asText("{}"),
@@ -490,7 +528,7 @@ final class CodiChatGpt {
     body.put("tools", functions);
     body.put("tool_choice", "required");
     body.put("parallel_tool_calls", false);
-    body.put("max_output_tokens", 1024);
+    body.put("max_output_tokens", CodiLimits.OUTPUT_TOKENS);
     var call = new CodiFailureLog.Call("OpenAI", model);
     var response = post(body, key(model), call);
     var calls = new ArrayList<JsonNode>();
@@ -639,10 +677,10 @@ final class CodiChatGpt {
     return null;
   }
 
-  private static Map<String, Object> server(String name, String url, String bearer) {
+  private static Map<String, Object> server(String name, String url, String bearer, List<String> allowed) {
     // The F2R engine retains its own authenticated draft and confirmation card.
     return Map.of("type", "mcp", "server_label", name, "server_url", url,
-        "authorization", bearer, "require_approval", "never");
+        "authorization", bearer, "require_approval", "never", "allowed_tools", List.copyOf(allowed));
   }
 
   private static Map<String, Object> image(byte[] bytes, String mime) {

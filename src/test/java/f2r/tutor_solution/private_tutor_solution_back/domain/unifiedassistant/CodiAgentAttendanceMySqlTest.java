@@ -126,7 +126,8 @@ class CodiAgentAttendanceMySqlTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
-  void givenStudentNameInInstruction_whenModelProposesPublicHandoff_thenNoticeAndZeroHandoffs() {
+  void givenStudentNameOnlyInOwnerRequest_whenModelHandsOffCleanText_thenModelReplyStandsWithCard() {
+    // 2026-12-14: 외부로 가는 글(message)만 본다. 원장 요청 글은 넘어가지 않으므로 답을 고정 문구로 바꾸지 않는다.
     String login = "handoff" + UUID.randomUUID().toString().substring(0,8);
     var u = users.createTutor(new CreateTutorRequest(login,"sample-Test-123","가명 원장",login,
         login+"@example.test",null,"가명 학원"));
@@ -140,10 +141,8 @@ class CodiAgentAttendanceMySqlTest {
         .thenReturn(new CodiMessages.Reply("대전 교통편을 조사합니다.","시험",null,plan));
     var result = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,
         "가명나래 학생 대전 여행을 비서에게 맡겨 줘",null),null);
-    assertThat(result.message()).isEqualTo(CodiPhoneAction.privateNotice("가명나래 학생"));
-    assertThat(result.cards()).isEmpty();
-    assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_delegations WHERE owner_id=?",
-        Integer.class,owner.userId())).isZero();
+    assertThat(result.message()).contains("대전 교통편을 조사합니다.");
+    assertThat(result.cards()).anySatisfy(card -> assertThat(card.type()).isEqualTo(CodiPhoneAction.CARD));
   }
 
   @Test
@@ -641,10 +640,9 @@ class CodiAgentAttendanceMySqlTest {
       var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(200);
       assertThat(reply.body()).contains("protocolVersion");
-      // 코디 턴도 Claude 앱(외부 커넥터)과 같은 F2R 안내문을 받는다(적중 리포트·채점·승인 절차 포함)
+      // 코디 턴은 짧은 사실 한 줄만 받는다(도구 사용법은 각 도구 설명에, 2026-12-14 「코디 입구를 가볍게」)
       assertThat(json.readTree(reply.body()).path("result").path("instructions").asText())
-          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R)
-          .contains("f2r_hit_report_draft", "f2r_confirm");
+          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.CODI_TURN);
     }
     when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       // 사용자 차례에는 (가린) 사용자 글만, 기기 상태 줄은 이번 턴 맥락(캐시 밖 시스템 블록)에 있다.

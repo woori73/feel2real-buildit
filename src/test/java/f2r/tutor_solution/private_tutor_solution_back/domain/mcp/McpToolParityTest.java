@@ -246,7 +246,11 @@ class McpToolParityTest {
           // 코디 방의 지난 대화 찾기(2026-12-14)는 코디 대화 턴 전용이다
           app.remove(CodiAgentMcp.PAST_CONVERSATIONS);
           assertThat(external).doesNotContainKey(CodiAgentMcp.PAST_CONVERSATIONS);
-          assertThat(external.entrySet()).containsAll(app.entrySet());
+          // 코디 쪽은 같은 도구·같은 입력 형식이고 설명만 앞 두 문장으로 줄인다(입구를 가볍게 2026-12-14)
+          var briefed = new TreeMap<String, JsonNode>();
+          external.forEach((name, tool) -> briefed.put(name,
+              json.valueToTree(CodiAgentMcp.brief(json.convertValue(tool, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {})))));
+          assertThat(briefed.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());
           assertThat(allowed).containsAll(missing);
