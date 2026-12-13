@@ -139,7 +139,12 @@ public class McpController {
             var reply = turn == null ? null : codi.callForModel(turn, name, args);
             if (turn != null) value = reply.value();
             else if (CodiAgentMcp.ownerDraftTool(name)) value = codi.connectorDraft(identity, name, args);
-            else value = gateway.execute(identity, name, args);
+            else {
+              // 외부 연결: 남의 글을 읽은 연결의 f2r_confirm은 원장 카드로 돌리고(관문), 실행 뒤 읽음·초안을 표시한다.
+              Object held = codi == null ? null : codi.connectorGate(identity, name, args);
+              value = held != null ? held : gateway.execute(identity, name, args);
+              if (codi != null && held == null) codi.connectorObserve(identity, name, args, value);
+            }
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();

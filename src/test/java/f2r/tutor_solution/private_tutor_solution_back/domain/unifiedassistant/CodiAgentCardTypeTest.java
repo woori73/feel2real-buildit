@@ -28,4 +28,11 @@ class CodiAgentCardTypeTest {
     assertThat(CodiAgentConversation.cardType("f2r_attendance_mark", false)).isEqualTo("MCP");
     assertThat(CodiAgentConversation.cardType("f2r_attendance_mark", true)).isEqualTo("NOTICE");
   }
+
+  @Test
+  void givenPhoneStartOrUndoCard_whenChoosingCardType_thenOwnButtonWords() {
+    // given / when / then: 휴대폰 시작 카드와 다른 AI 기록 취소 카드는 「기록」 단추가 아니다
+    assertThat(CodiAgentConversation.cardType(CodiAgentMcp.PHONE_START, false)).isEqualTo("PHONE_START");
+    assertThat(CodiAgentConversation.cardType(CodiAgentMcp.UNDO_CARD, false)).isEqualTo("UNDO");
+  }
 }
