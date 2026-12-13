@@ -36,7 +36,7 @@ public class StudentCodiSettings {
       @Value("${buildit.student-codi.daily-limit:30}") int dailyLimit,
       @Value("${buildit.student-codi.pilot-end:2027-02-28}") String pilotEnd,
       @Value("${buildit.student-codi.retention-days:90}") int retentionDays,
-      @Value("${buildit.student-codi.monthly-cost-cap-krw:30000}") long monthlyCostCapKrw,
+      @Value("${buildit.student-codi.monthly-cost-cap-krw:130000}") long monthlyCostCapKrw,
       @Value("${buildit.student-codi.won-per-mtok.light-input:1500}") long lightIn,
       @Value("${buildit.student-codi.won-per-mtok.light-output:7500}") long lightOut,
       @Value("${buildit.student-codi.won-per-mtok.deep-input:4500}") long deepIn,
