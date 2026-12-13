@@ -114,7 +114,7 @@ class CodiVaultLoginsTest {
     // given
     item(CodiVaultKind.CARD, "학원 카드", "•••• 1111", LocalDate.of(2028, 12, 31), null);
     store.add(CodiVaultItem.profile(OWNER.academyId(), CodiVaultProfileField.values()[0], "이름", "김••", OWNER.userId(), NOW));
-    var connection = new CodiVaultLogins.Connection("g-1", "AI 비서", NOW.minusDays(2), null, false);
+    var connection = new CodiVaultLogins.Connection("g-1", "AI 비서", NOW.minusDays(2), false);
 
     // when
     List<CodiVaultLogins.Row> rows = logins.rows(OWNER, List.of(connection));
@@ -127,8 +127,7 @@ class CodiVaultLoginsTest {
     assertThat(byName.get("내 정보").remove()).isNull();
     assertThat(byName.get("AI 비서").method()).isEqualTo("연결됨");
     assertThat(byName.get("AI 비서").remove()).isEqualTo("CONNECTION");
-    assertThat(byName.get("AI 비서").note()).isEqualTo("아직 안 씀 · 12/11 연결");
-    assertThat(byName.get("AI 비서").lastUsedAt()).isNull();
+    assertThat(byName.get("AI 비서").note()).isEqualTo("12/11 연결");
   }
 
   @Test
@@ -155,59 +154,14 @@ class CodiVaultLoginsTest {
     var codi = new McpConnectionStatus("c", "코디 앱", false, now.minus(3, ChronoUnit.DAYS), now.plus(20, ChronoUnit.DAYS));
 
     // when
-    var out = CodiVaultController.connections(List.of(live, revoked, codi), java.util.Map.of(), now, "c"::equals);
+    var out = CodiVaultController.connections(List.of(live, revoked, codi), now, "c"::equals);
 
     // then
     assertThat(out).singleElement().satisfies(c -> {
       assertThat(c.id()).isEqualTo("a");
       assertThat(c.renewSoon()).isFalse();
       assertThat(c.connectedAt()).isEqualTo(LocalDateTime.of(2026, 12, 10, 10, 0));
-      assertThat(c.lastUsedAt()).isNull();
     });
-  }
-
-  @Test
-  @DisplayName("given 바깥 AI가 쓴 기록이 있는 연결 when 연결을 고르면 then 마지막 사용이 한국 시각으로 붙는다")
-  void controllerCarriesLastUsedInKst() {
-    // given
-    Instant now = Instant.parse("2026-12-13T01:00:00Z");
-    var live = new McpConnectionStatus("a", "AI 비서", false, now.minus(3, ChronoUnit.DAYS), now.plus(20, ChronoUnit.DAYS));
-    var used = java.util.Map.of("a", Instant.parse("2026-12-13T00:30:00Z"), "z", now);
-
-    // when
-    var out = CodiVaultController.connections(List.of(live), used, now, id -> false);
-
-    // then
-    assertThat(out).singleElement().extracting(CodiVaultLogins.Connection::lastUsedAt)
-        .isEqualTo(LocalDateTime.of(2026, 12, 13, 9, 30));
-  }
-
-  @Test
-  @DisplayName("given 오늘 쓴 바깥 연결 when 목록을 보면 then 연결 날짜 대신 마지막 사용만 보이고 최근 순서에 든다")
-  void usedConnectionShowsLastUse() {
-    // given
-    item(CodiVaultKind.PASSWORD, "가 사이트", "아이디 a••", null, "ETC").used(NOW.minusDays(1));
-    var connection = new CodiVaultLogins.Connection("g-1", "AI 비서", NOW.minusDays(2), NOW.minusMinutes(30), false);
-
-    // when
-    List<CodiVaultLogins.Row> rows = logins.rows(OWNER, List.of(connection));
-
-    // then
-    assertThat(rows).extracting(CodiVaultLogins.Row::site).containsExactly("AI 비서", "가 사이트");
-    var way = rows.get(0).ways().get(0);
-    assertThat(way.lastUsedAt()).isEqualTo(LocalDateTime.of(2026, 12, 13, 9, 30));
-    assertThat(way.note()).isNull();
-  }
-
-  @Test
-  @DisplayName("given 연결 날짜를 모르는 안 쓴 연결 when 메모를 만들면 then 「아직 안 씀」만 보인다")
-  void connectionNoteWithoutDate() {
-    // given
-    var unknown = new CodiVaultLogins.Connection("g", "AI", null, null, false);
-    var used = new CodiVaultLogins.Connection("g", "AI", NOW, NOW, false);
-    // when / then
-    assertThat(CodiVaultLogins.connectionNote(unknown)).isEqualTo("아직 안 씀");
-    assertThat(CodiVaultLogins.connectionNote(used)).isNull();
   }
 
   @Test

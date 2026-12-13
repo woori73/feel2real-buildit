@@ -71,8 +71,6 @@
     document.dispatchEvent(new CustomEvent('codi-vault-loaded'));
   }
   document.addEventListener('codi-vault-changed', load);
-  // 지운 뒤에는 금고 화면 전체(맨 위 목록·요약·로그인 유지·열쇠 한곳)가 다시 읽는다.
-  const changed = () => document.dispatchEvent(new CustomEvent('codi-vault-changed'));
 
   document.addEventListener('change', async (ev) => {
     const box = ev.target.closest('[data-switch]');
@@ -85,8 +83,8 @@
     const del = ev.target.closest('[data-delete]');
     const dev = ev.target.closest('[data-device]');
     try {
-      if (del && confirm('이 항목을 삭제할까요?')) { await api('/items/' + encodeURIComponent(del.dataset.delete), { method: 'DELETE' }); changed(); }
-      if (dev && confirm('이 PC 연결을 끊을까요?')) { await api('/devices/' + encodeURIComponent(dev.dataset.device), { method: 'DELETE' }); changed(); }
+      if (del && confirm('이 항목을 삭제할까요?')) { await api('/items/' + encodeURIComponent(del.dataset.delete), { method: 'DELETE' }); load(); }
+      if (dev && confirm('이 PC 연결을 끊을까요?')) { await api('/devices/' + encodeURIComponent(dev.dataset.device), { method: 'DELETE' }); load(); }
     } catch (e) { say(e.message); }
   });
 
@@ -126,7 +124,7 @@
   });
   $('#deleteAll').addEventListener('click', async () => {
     if (!confirm('금고의 비밀번호·카드·인증서·LG 열쇠·내 정보·로그인 유지를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
-    try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); changed(); } catch (e) { say(e.message); }
+    try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); load(); } catch (e) { say(e.message); }
   });
   load();
 })();
