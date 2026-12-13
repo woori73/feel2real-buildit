@@ -16,6 +16,7 @@
 - `GET /` → 내 방 전체(열림·닫힘) 최근 활동 순 30개 `[RoomView]`.
 - `POST / {title, topic?, requestId?}` → `RoomView`.
 - `GET /{roomId}?after=` → `{room, posts[], hasMore, nextAfterPostId}`(위 read와 같음).
+- `GET /{roomId}?newest=true&before=` → 같은 모양, 최신 글부터 새 → 옛 순 최대 50개(`before` 앞의 글). `nextAfterPostId`는 다음 `before`로 넘길 가장 오래된 글 번호. 코디 화면 비서방은 이 방식으로 최신 글을 맨 위에 보이고 「이전 글 더 보기」로 옛 글을 잇는다(2026-12-14). MCP `assistant_room_read`는 그대로 오래된 순.
 - `POST /{roomId}/posts {requestId, body, replyTo?}` → `PostView`(작성자는 항상 「원장」, `authorKind=OWNER`).
 - `POST /{roomId}/close` → `RoomView`(이후 글 올리기 409). 닫을 때 그 방의 아직 쓸 수 있는 비서 링크를 모두 끈다(이후 링크 화면 404, 이미 닫힌 방을 다시 닫아도 남은 링크를 끈다 — 2026-12-13).
 - `DELETE /{roomId}` → 204(방과 글 물리 삭제). `DELETE /{roomId}/posts/{postId}` → 204.

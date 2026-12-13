@@ -93,11 +93,24 @@ class AssistantRoomApiTest {
 
     // when
     api.create(owner, create, from(ORIGIN), new MockHttpServletResponse());
-    api.read(owner, 1L, 9L, new MockHttpServletResponse());
+    api.read(owner, 1L, 9L, null, false, new MockHttpServletResponse());
 
     // then
     verify(rooms).create(owner, "학부모 설명회", "자료", create.requestId());
     verify(rooms).read(owner, 1L, 9L);
+  }
+
+  @Test
+  void givenNewestFlag_whenReading_thenNewestFirstReadIsUsed() {
+    // given
+    var res = new MockHttpServletResponse();
+
+    // when
+    api.read(owner, 1L, null, 40L, true, res);
+
+    // then
+    verify(rooms).readNewest(owner, 1L, 40L);
+    assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
   }
 
   @Test

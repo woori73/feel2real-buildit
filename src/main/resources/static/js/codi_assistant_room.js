@@ -72,7 +72,18 @@
     };
   }
 
-  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks, LINK_STATUS, API };
+  // 원장 화면은 최신 글부터 읽는다. oldestPostId가 있으면 그보다 오래된 글(「이전 글 더 보기」).
+  function postsPath(roomId, oldestPostId) {
+    return '/' + roomId + '?newest=true' + (oldestPostId > 0 ? '&before=' + oldestPostId : '');
+  }
+
+  // 아래로 내려갈 거리가 남았을 때만 ↓ 단추를 보인다(맨 아래 근처면 숨김).
+  function farFromBottom(box, margin = 160) {
+    return !!box && box.scrollHeight - box.scrollTop - box.clientHeight > margin;
+  }
+
+  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
+    postsPath, farFromBottom, LINK_STATUS, API };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -83,7 +94,8 @@
   if (!dialog || !opener) return;
   const listView = $('codiRoomListView'), roomView = $('codiRoomView'), status = $('codiRoomStatus');
   const list = $('codiRoomList'), postsBox = $('codiRoomPosts'), more = $('codiRoomMore');
-  let current = null, lastPostId = 0, busy = false;
+  const toBottom = $('codiRoomToBottom');
+  let current = null, oldestPostId = 0, busy = false;
 
   function say(text) { status.textContent = text || ''; }
   async function call(path, options) {
@@ -156,17 +168,23 @@
   }
 
   async function loadPosts(reset) {
-    if (reset) { postsBox.replaceChildren(); lastPostId = 0; }
-    const page = await call('/' + current.roomId + (lastPostId ? '?after=' + lastPostId : ''));
+    if (reset) { postsBox.replaceChildren(); oldestPostId = 0; }
+    const page = await call(postsPath(current.roomId, oldestPostId));
     current = page.room;
     $('codiRoomName').textContent = current.title + (current.status === 'CLOSED' ? ' (닫힘)' : '');
     $('codiRoomTopic').textContent = current.topic || '';
     for (const post of page.posts) postsBox.append(renderPost(post));
-    if (page.posts.length) lastPostId = page.posts[page.posts.length - 1].postId;
+    if (page.posts.length) oldestPostId = page.posts[page.posts.length - 1].postId;
     more.hidden = !page.hasMore;
     $('codiRoomWrite').hidden = current.status !== 'OPEN';
     $('codiRoomCloseRoom').hidden = current.status !== 'OPEN';
     if (!postsBox.childElementCount) say('아직 글이 없어요. 연결한 AI에게 「비서방 읽고 의견 올려 줘」라고 말해 보세요.');
+    syncToBottom();
+  }
+
+  // ↓ 단추: 방 화면에서 아래로 내려갈 거리가 있을 때만 보이고, 누르면 맨 아래(글쓰기·링크)로 간다.
+  function syncToBottom() {
+    if (toBottom) toBottom.hidden = roomView.hidden || !farFromBottom(dialog);
   }
 
   async function loadLinks() {
@@ -227,7 +245,7 @@
   async function showRoom(room) {
     current = room; listView.hidden = true; roomView.hidden = false; say('');
     showNewLinks([]);
-    try { await loadPosts(true); } catch (error) { say(error.message); }
+    try { await loadPosts(true); dialog.scrollTop = 0; syncToBottom(); } catch (error) { say(error.message); }
     // 링크 칸은 늘 펼쳐 둔다. 접혀 있었다면 펼칠 때 toggle 이벤트가 목록을 읽는다.
     if ($('codiRoomLinks').open) loadLinks().catch(error => say(error.message));
     else $('codiRoomLinks').open = true;
@@ -246,7 +264,9 @@
   });
   root.codiOpenDefaultRoom = () => { if (!dialog.open) dialog.showModal(); return openDefault(); };
   $('codiRoomClose').addEventListener('click', () => dialog.close());
-  $('codiRoomBack').addEventListener('click', () => void showList());
+  $('codiRoomBack').addEventListener('click', () => { void showList(); if (toBottom) toBottom.hidden = true; });
+  dialog.addEventListener('scroll', syncToBottom, { passive: true });
+  toBottom?.addEventListener('click', () => dialog.scrollTo({ top: dialog.scrollHeight, behavior: 'smooth' }));
   more.addEventListener('click', async () => { try { await loadPosts(false); } catch (error) { say(error.message); } });
 
   $('codiRoomNew').addEventListener('submit', async event => {
@@ -269,7 +289,8 @@
     try {
       await call('/' + current.roomId + '/posts', json('POST', { requestId: root.crypto.randomUUID(), body: text }));
       field.value = '';
-      await loadPosts(false);
+      await loadPosts(true);
+      dialog.scrollTo?.({ top: 0, behavior: 'smooth' });
     } catch (error) { say(error.message); } finally { busy = false; }
   });
 

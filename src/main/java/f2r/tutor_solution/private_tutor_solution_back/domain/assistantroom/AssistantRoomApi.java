@@ -68,9 +68,10 @@ class AssistantRoomApi {
 
   @GetMapping("/{roomId}")
   AssistantRoomService.Transcript read(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
-      @RequestParam(required = false) Long after, HttpServletResponse res) {
+      @RequestParam(required = false) Long after, @RequestParam(required = false) Long before,
+      @RequestParam(defaultValue = "false") boolean newest, HttpServletResponse res) {
     res.setHeader("Cache-Control", "no-store");
-    return rooms.read(owner, roomId, after);
+    return newest ? rooms.readNewest(owner, roomId, before) : rooms.read(owner, roomId, after);
   }
 
   @PostMapping(value = "/{roomId}/posts", consumes = MediaType.APPLICATION_JSON_VALUE)
