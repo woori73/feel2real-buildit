@@ -137,3 +137,22 @@ test('given 카카오톡에서 연 QR 주소, when kakaoExternalUrl을 부르면
   assert.strictEqual(NA.displayCode('AB12CD34'), 'AB12-CD34');
   assert.strictEqual(NA.displayCode(null), '');
 });
+
+test('given 응시 시작 응답 when 응시 화면에 넘기면 then TestPrep 화면만 넘기고 내신·SAT·저장 실패는 넘기지 않는다', () => {
+  // given
+  const data = {};
+  const storage = { setItem(k, v) { data[k] = v; } };
+  const view = { attemptId: 31, status: 'IN_PROGRESS', remainingSec: 1200 };
+  // when
+  const saved = NA.saveHandoff(storage, 'PREHIGH', view, 1000);
+  const naesin = NA.saveHandoff(storage, 'NAESIN', { attemptId: 32 }, 1000);
+  const sat = NA.saveHandoff(storage, 'SAT', { attemptId: 33 }, 1000);
+  const broken = NA.saveHandoff({ setItem() { throw new Error('quota'); } }, 'TOEIC', { attemptId: 34 }, 1000);
+  // then
+  assert.equal(saved, true);
+  assert.deepEqual(JSON.parse(data['tp-attempt:31']), { at: 1000, view });
+  assert.equal(naesin, false);
+  assert.equal(sat, false);
+  assert.equal(broken, false);
+  assert.deepEqual(Object.keys(data), ['tp-attempt:31']);
+});

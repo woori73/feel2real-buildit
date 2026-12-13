@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -192,7 +193,8 @@ public class PreHighExamRecordService implements PreHighAttemptRecorder {
     return v.length() <= max ? v : v.substring(0, max);
   }
 
+  /** 서버 기본 시간대(운영 UTC)로 기록한 시각 → 화면용 한국 시간 글자(2026-12-13, 「9시간 늦게 보임」). */
   private static String str(LocalDateTime t) {
-    return t == null ? null : t.withNano(0).toString();
+    return t == null ? null : KstTime.toKst(t).withNano(0).toString();
   }
 }

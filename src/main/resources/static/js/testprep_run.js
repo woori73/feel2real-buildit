@@ -14,6 +14,8 @@
   let deadlineEpoch = 0;
   let timerId = null;
   let submitting = false;
+  let korean = false; // 한국어 응시 화면(TP.isKoreanRun) — 예비고1·내신 시험이거나 재원생 앱
+  let L = TP.RUN_LABELS.en;
 
   const stage = document.getElementById('stage');
   const PLAYED_TEXT = '✓ Already played · 이미 재생했습니다';
@@ -21,9 +23,12 @@
   async function boot() {
     const id = new URLSearchParams(location.search).get('attempt');
     if (!id) { location.href = TP.homeUrl('/testprep/practice'); return; }
-    await TP.loadMe();
+    applyLabels(null);
     try {
-      attempt = await TP.api(TP.attemptsApi() + '/' + id);
+      // 회원 확인과 응시 읽기를 함께 보낸다(차례로 기다리지 않는다). 앱 첫 화면이 넘긴 시작 응답이 있으면 다시 받지 않는다.
+      const handoff = TP.takeHandoff(id);
+      const loaded = await Promise.all([TP.loadMe(), handoff ? Promise.resolve(handoff) : TP.api(TP.attemptsApi() + '/' + id)]);
+      attempt = loaded[1];
     } catch (err) {
       stage.innerHTML = '<p class="lead">Cannot open this attempt: ' + TP.esc(err.message) + '<span class="ko">이 응시를 열 수 없습니다: ' + TP.esc(err.message) + '</span></p>';
       return;
@@ -35,6 +40,7 @@
     answers = {};
     questions.forEach(q => { answers[q.questionId] = attempt.savedAnswers[q.questionId] || null; });
     deadlineEpoch = Date.now() + attempt.remainingSec * 1000;
+    applyLabels(attempt.kind);
     document.getElementById('exam-title').textContent = attempt.title;
     TP.markNav(document, TP.navHref(attempt.kind));
     renderTabs();
@@ -42,6 +48,18 @@
     startTimer();
     setInterval(flushDirty, 15000);
     window.addEventListener('beforeunload', () => { flushDirty().catch(() => {}); });
+  }
+
+  // 머리(제출 버튼·진행)와 불러오는 중 글자를 시험 종류에 맞는 말로(TP.runLabels).
+  function applyLabels(kind) {
+    korean = TP.isKoreanRun(kind);
+    L = TP.runLabels(kind);
+    document.getElementById('btn-submit').textContent = L.submit;
+    if (!attempt && korean) { // 영어 화면은 템플릿 글자(영어 + 한국어 보조) 그대로
+      document.getElementById('exam-title').textContent = L.title;
+      document.getElementById('progress').textContent = L.answered(0, 0);
+      stage.innerHTML = '<p class="lead" style="margin-top:30px">' + TP.esc(L.loading) + '</p>';
+    }
   }
 
   function startTimer() {
@@ -70,7 +88,7 @@
 
   function renderTabs() {
     const tabs = document.getElementById('sec-tabs');
-    tabs.innerHTML = sections().map(s => '<button class="sec-tab" data-sec="' + TP.esc(s) + '">' + TP.esc(s) + '</button>').join('');
+    tabs.innerHTML = sections().map(s => '<button class="sec-tab" data-sec="' + TP.esc(s) + '">' + TP.esc(TP.sectionName(s, korean)) + '</button>').join('');
     tabs.querySelectorAll('[data-sec]').forEach(b => b.addEventListener('click', () => {
       const first = questions.findIndex(q => TP.groupOf(q) === b.dataset.sec);
       if (first >= 0) { current = first; renderQuestion(); }
@@ -80,7 +98,7 @@
   function markTab() {
     document.querySelectorAll('.sec-tab').forEach(b => b.classList.toggle('active', b.dataset.sec === TP.groupOf(questions[current])));
     const done = Object.entries(answers).filter(([, v]) => v !== null && v !== undefined && v !== '').length;
-    document.getElementById('progress').textContent = done + ' / ' + questions.length + ' answered';
+    document.getElementById('progress').textContent = L.answered(done, questions.length);
   }
 
   function isMC(q) { return q.choices.length > 0 && (MC_TYPES.includes(q.taskType) || TP.toeicPart(q.taskType) != null); }
@@ -91,7 +109,7 @@
     const once = TP.playsOnce(q);
     const played = once && TP.isPlayed(TP.playedKey(attempt.attemptId, q.questionId));
     const shown = TP.visibleBody(q);
-    return '<div class="audio-row"><button class="btn btn-outline btn-sm" data-tts' + (played ? ' disabled' : '') + '>' + (played ? PLAYED_TEXT : '▶ Play audio') + '</button>'
+    return '<div class="audio-row"><button class="btn btn-outline btn-sm" data-tts' + (played ? ' disabled' : '') + '>' + (played ? PLAYED_TEXT : TP.esc(L.play)) + '</button>'
       + '<span class="saved-note">Practice mode: browser speech. The real test uses recorded audio.<span class="ko">연습 모드: 브라우저 음성입니다. 실제 시험에서는 녹음된 음성을 사용합니다.</span>'
       + (once ? '<span class="ko" id="tts-note">' + (played ? '이미 재생했습니다.' : '실제 시험처럼 한 번만 재생됩니다.') + '</span>' : '')
       + '</span></div>'
@@ -133,7 +151,7 @@
   function singleHtml(q) {
     // TOEIC 읽기(Part 6·7)는 실제 시험지처럼 지문을 먼저 보여 주고 그 아래에 질문을 둔다.
     const passageFirst = TP.toeicPart(q.taskType) != null && q.audioMode !== 'TTS' && q.bodyText;
-    let inner = '<div class="q-card"><div class="q-type">' + TP.esc(TP.questionLabel(q, current, questions.length)) + '</div>'
+    let inner = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
       + (passageFirst ? passageHtml(q) : '')
       + '<p class="q-prompt">' + TP.esc(q.prompt) + '</p>';
 
@@ -154,10 +172,10 @@
     const listening = first.audioMode === 'TTS';
     return '<div class="q-group ' + (listening ? 'q-group-listen' : 'q-group-read') + '"><div class="q-group-passage">'
       + (listening
-        ? '<div class="q-card"><div class="q-type">' + TP.esc(TP.groupLabel(group, questions.length)) + '</div>' + listenHtml(first) + '</div>'
+        ? '<div class="q-card"><div class="q-type">' + TP.esc(TP.runGroupLabel(group, questions.length, korean)) + '</div>' + listenHtml(first) + '</div>'
         : passageHtml(first))
       + '</div><div class="q-group-items">'
-      + group.questions.map((q, i) => '<div class="q-card"><div class="q-type">' + TP.esc(TP.questionLabel(q, group.start + i, questions.length)) + '</div>'
+      + group.questions.map((q, i) => '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, group.start + i, questions.length, korean)) + '</div>'
         + '<p class="q-prompt">' + TP.esc(q.prompt) + '</p>' + answerHtml(q) + '</div>').join('')
       + '<p class="saved-note" id="save-note"></p></div></div>';
   }
@@ -173,8 +191,8 @@
     if (!group) return;
     TP.stopSpeech(); // 문항·탭을 옮기면 앞 문항의 음성을 멈춘다.
     stage.innerHTML = (group.questions.length > 1 ? groupHtml(group) : singleHtml(group.questions[0]))
-      + '<div class="q-pager"><button class="btn btn-outline" id="prev"' + (gi === 0 ? ' disabled' : '') + '>← Previous</button>'
-      + '<button class="btn btn-primary" id="next">' + (gi === groups.length - 1 ? 'Review &amp; Submit' : 'Next →') + '</button></div>';
+      + '<div class="q-pager"><button class="btn btn-outline" id="prev"' + (gi === 0 ? ' disabled' : '') + '>' + TP.esc(L.prev) + '</button>'
+      + '<button class="btn btn-primary" id="next">' + TP.esc(gi === groups.length - 1 ? L.reviewSubmit : L.next) + '</button></div>';
     // 읽기 묶음의 지문 칸이 위쪽 고정 머리(메뉴 + 시험 머리) 바로 아래에 붙도록 그 높이를 알려 준다.
     const head = document.querySelector ? document.querySelector('.run-head') : null;
     if (head && stage.style) stage.style.setProperty('--tp-sticky-top', Math.round(head.getBoundingClientRect().bottom + 10) + 'px');
@@ -333,7 +351,7 @@
         await TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/answers', {
           method: 'PUT', body: JSON.stringify({ questionId: id, answerText: answers[id] }) });
         const note = document.getElementById('save-note');
-        if (note) note.textContent = 'Answer saved';
+        if (note) note.textContent = L.saved;
       } catch (e) { dirty.add(id); return; }
     }
   }

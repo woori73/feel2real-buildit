@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
@@ -123,7 +124,7 @@ public class StudentExamAppService {
           .map(AttemptSummary::attemptId).findFirst().orElse(null);
       list.add(new AppExam(a.getExamCode(), exam.get().getTitle(), questions.countByExamId(exam.get().getExamId()), done.size(),
           last == null ? null : last.getScore(), last == null ? null : last.getMaxScore(),
-          last == null ? null : str(last.getSubmittedAt()), inProgress, exam.get().getKind()));
+          last == null ? null : str(KstTime.toKst(last.getSubmittedAt())), inProgress, exam.get().getKind()));
     }
     var pinned = versioned.forStudent(code.getBusinessId(), code.getStudentId());
     for (var a : pinned) {
@@ -273,7 +274,7 @@ public class StudentExamAppService {
         + " · 걸린 시간 " + minSec(durationSec)
         + (ungraded == 0 ? "" : " · 채점 대상 아님 " + ungraded + "문항(녹음·서술형)");
     var grading = lessonRecords.createGrading(code.getBusinessId(), code.getStudentId(), new GradingForm(null,
-        submittedAt.toLocalDate().toString(), SUBJECT, title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
+        KstTime.toKst(submittedAt).toLocalDate().toString(), SUBJECT, title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
         "GRADED"), SOURCE);
     return results.save(StudentExamResult.builder().businessId(code.getBusinessId()).studentId(code.getStudentId())
         .attemptId(attemptId).gradingId(grading.gradingId()).examCode(exam.getExamCode()).examTitle(clip(exam.getTitle(), 200))
@@ -331,7 +332,7 @@ public class StudentExamAppService {
   }
 
   static AppResult view(StudentExamResult r, String kind) {
-    return new AppResult(r.getAttemptId(), r.getExamCode(), r.getExamTitle(), r.getAttemptNo(), str(r.getSubmittedAt()),
+    return new AppResult(r.getAttemptId(), r.getExamCode(), r.getExamTitle(), r.getAttemptNo(), str(KstTime.toKst(r.getSubmittedAt())),
         r.getDurationSec(), r.getScore(), r.getMaxScore(), r.getTotalCount(), r.getCorrectCount(), kind);
   }
 
