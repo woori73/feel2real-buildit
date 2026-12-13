@@ -567,6 +567,9 @@ class CodiProactiveAlerts {
     var text = new StringBuilder("\n코디가 먼저 찾은 일(화면 카드와 같은 목록, 우선순위 순):");
     for (var alert : alerts) text.append("\n- ").append(alert.title());
     text.append("\n사용자가 「뭐부터 할까?」처럼 물으면 이 목록을 근거로 순서를 제안합니다. 알림은 제안이며, 기록·발송은 사용자가 승인한 뒤에만 합니다.");
+    // 2026-12-13 원장 실사용: 이 줄의 건수만 보고 목록을 읽지 않은 채 「2건」이라고 답했다. 건수의 출처와, 내용은 도구로 읽는다는 사실을 적는다.
+    text.append("\n건수는 이 요청을 받은 때의 서버 집계입니다. 각 항목의 목록·내용·지금 상태는 도구로 읽은 결과로 말합니다"
+        + "(승인 기다리는 카드·초안은 " + f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.PENDING_APPROVALS + ").");
     return text.toString();
   }
 

@@ -19,9 +19,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>모델에 보낸 크기(CodiGradingPhotos.forModel)의 사진만, 방마다 가장 최근 KEEP장까지 둔다. 새 사진이 저장되면 그보다 오래된 사진은
  * 바로 물리 삭제하고, 턴을 지우면 FK CASCADE로 함께 지워진다. 다시 붙이는 범위는 지금 대화의 최근 WINDOW_TURNS턴 안이다.
+ * 그 밖(요약으로 접힌 턴·창 밖 턴·앞 대화)의 남은 사진은 모델이 recent_attachment_view로 골라 다시 본다({@link #recent(long, long)}).
  */
 @Component
-class CodiRecentImages {
+class CodiRecentImages implements f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.RecentAttachments {
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiRecentImages.class);
   /** 다시 붙이는 사진 수(방마다 이만큼만 남긴다). */
   static final int KEEP = 3;
@@ -75,6 +76,39 @@ class CodiRecentImages {
     } catch (RuntimeException failure) {
       LOG.warn("Codi recent images unavailable: {}", failure.getClass().getSimpleName());
       return Map.of();
+    }
+  }
+
+  /**
+   * recent_attachment_view: 이 사용자·학원 방에 남은 사진(가장 최근이 앞, 최대 KEEP장). 방은 서버가 연 턴의 사용자·학원으로만 찾는다.
+   * 시각은 그 턴의 시각(지난 턴 서버 기록과 같은 시각)이고, 그 턴의 사진 수·순서와 지금 대화의 사진인지를 함께 준다.
+   */
+  @Override
+  public List<f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.RecentAttachment> recent(long owner, long academy) {
+    try {
+      var rows = db.query("SELECT i.position,i.media_type,i.bytes,t.created_at,"
+              + " (SELECT COALESCE(MAX(s.position),0)+1 FROM codi_agent_turn_images s WHERE s.turn_id=i.turn_id),"
+              + " t.conversation_id=COALESCE(r.conversation_id,r.id)"
+              + " FROM codi_agent_turn_images i JOIN codi_agent_turns t ON t.id=i.turn_id"
+              + " JOIN codi_agent_rooms r ON r.id=i.room_id WHERE r.owner_id=? AND r.academy_id=?"
+              + " ORDER BY i.turn_id DESC, i.position DESC LIMIT " + KEEP,
+          (r, n) -> new Row(r.getInt(1), r.getString(2), r.getBytes(3), r.getTimestamp(4).toInstant(), r.getInt(5),
+              r.getBoolean(6)),
+          owner, academy);
+      return rows.stream().map(Row::attachment).toList();
+    } catch (RuntimeException failure) {
+      LOG.warn("Codi recent images unavailable: {}", failure.getClass().getSimpleName());
+      return List.of();
+    }
+  }
+
+  /**
+   * 한 줄. sent: 그 턴에 남은 사진의 가장 큰 순서+1(오래된 사진부터 지우므로 그 턴의 마지막 사진은 남아 있어 보낸 장수와 같다).
+   */
+  record Row(int position, String mediaType, byte[] bytes, Instant sentAt, int sent, boolean thisConversation) {
+    f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.RecentAttachment attachment() {
+      return new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.RecentAttachment(sentAt, position + 1,
+          Math.max(sent, position + 1), mediaType, bytes, thisConversation);
     }
   }
 

@@ -52,6 +52,34 @@ final class CodiTurnRecord {
     };
   }
 
+  /**
+   * 승인 카드를 누른 턴의 결정 기록(그 턴 글 끝에 저장하고 화면에서는 뗀다). 다음 턴의 모델이 「무엇을 승인·취소했고 결과가 무엇인지」를
+   * 지어내지 않고 이 줄대로 말하게 한다(2026-12-13 원장 실사용: 「대기열 취소 승인했습니다」를 근거 없이 말함).
+   * approved: 승인(true)·취소(false), title: 카드에 보인 내용, status: 승인 실행 결과의 상태 값(없으면 null), jobId: 관련 작업 id(없으면 null),
+   * nextCards: 승인 뒤 새로 올라온 확인 카드 수.
+   */
+  static String decision(Instant at, boolean approved, String title, String status, String jobId, int nextCards) {
+    String card = title == null || title.isBlank() ? "" : " 「" + title.strip().replaceAll("\\s*\\n\\s*", " / ") + "」";
+    var line = new StringBuilder("\n\n").append(MARK).append(" · ").append(WHEN.format(at)).append(" 카드 결정〕 ");
+    if (!approved) return line.append("사용자가 승인 카드").append(card).append("를 취소함 → 실행·기록하지 않음").toString();
+    line.append("사용자가 승인 카드").append(card).append("를 승인함 → 서버가 실행함");
+    if (status != null && !status.isBlank()) line.append(" · 결과 상태: ").append(status);
+    if (jobId != null && !jobId.isBlank()) line.append(" · jobId: ").append(jobId);
+    if (nextCards > 0) line.append(" · 새 확인 카드 ").append(nextCards).append("건 대기(사용자가 누르기 전에는 기록 안 됨)");
+    return line.toString();
+  }
+
+  private static final Pattern RECORD = Pattern.compile("\\n*(" + Pattern.quote(MARK) + "[^〕]*〕[^\\n]*)");
+
+  /** 저장된 글 속 서버 기록 줄(앞 빈 줄 포함). 없으면 빈 글. */
+  static String recorded(String reply) {
+    if (reply == null) return "";
+    var out = new StringBuilder();
+    var m = RECORD.matcher(reply);
+    while (m.find()) out.append("\n\n").append(m.group(1));
+    return out.toString();
+  }
+
   /** 모델 답에 기록 줄을 흉내 낸 부분이 있으면 뗀다. */
   static String withoutEcho(String reply) {
     return reply == null ? null : ECHO.matcher(reply).replaceAll("");
