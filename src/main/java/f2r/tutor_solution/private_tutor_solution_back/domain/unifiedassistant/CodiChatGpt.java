@@ -339,8 +339,8 @@ final class CodiChatGpt {
         response.path("output").forEach(input::add);
         for (var group : groups) {
           var images = new ArrayList<Map<String, Object>>();
-          images.add(Map.of("type", "input_text", "text", group.header()));
-          for (int i = 0; i < group.images().size(); i++) images.add(image(group.images().get(i), group.mimeType(i)));
+          images.add(Map.of("type", "input_text", "text", "f2r_grading_photos · gradingId=" + group.gradingId()));
+          for (byte[] bytes : group.images()) images.add(image(bytes, "image/jpeg"));
           input.add(Map.of("role", "user", "content", images));
         }
         continue;

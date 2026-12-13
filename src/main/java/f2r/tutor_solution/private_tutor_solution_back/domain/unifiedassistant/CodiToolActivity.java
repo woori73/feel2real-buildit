@@ -79,8 +79,7 @@ final class CodiToolActivity implements Consumer<String> {
       try {
         var data = JSON.readTree(text);
         if (data.isArray()) return count(data.size());
-        for (String key : List.of("items", "rows", "classes", "students", "records", "entries", "matches", "drafts",
-            "posts", "rooms", "tasks")) {
+        for (String key : List.of("items", "rows", "classes", "students", "records", "entries", "matches", "drafts")) {
           if (data.path(key).isArray()) return count(data.get(key).size());
         }
       } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) { /* Unstructured result. */ }
