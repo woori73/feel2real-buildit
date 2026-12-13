@@ -6616,7 +6616,7 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | 메서드·경로 | 입력과 결과 |
 |---|---|
 | GET `/codi/phone` | 「내 폰 연결」 화면(로그인 사용자). |
-| GET `/api/codi/phone` | `{available, connected, enabled, online, reconnecting, tokenHint, lastSeen, url, installUrl}`. 열쇠 글은 없다. `reconnecting`=열쇠·스위치는 그대로이고 방금(6분 안)까지 붙어 있던 도우미가 다시 붙는 중(화면은 「다시 연결 중」, 새 열쇠를 바로 만들지 않음). |
+| GET `/api/codi/phone` | `{available, connected, enabled, online, reconnecting, tokenHint, lastSeen, url, installUrl, helperLatest}`. 열쇠 글은 없다. `helperLatest`=`{versionCode, versionName}`(서버 설정 `codi.phone-portal.helper-latest.*`, 없거나 판 꼴이 아니면 null) — 코디 앱이 설치된 도우미 판과 견줘 「도우미 업데이트」 카드를 띄운다(2026-12-13). `reconnecting`=열쇠·스위치는 그대로이고 방금(6분 안)까지 붙어 있던 도우미가 다시 붙는 중(화면은 「다시 연결 중」, 새 열쇠를 바로 만들지 않음). |
 | POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
 | DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
 | PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
