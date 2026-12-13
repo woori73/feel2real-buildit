@@ -13,9 +13,9 @@ public class HelperLinkTest {
     public void givenStoreOrReleaseOrOwnServer_whenCheckingInstallUrl_thenOnlyThoseHttpsHostsPass() {
         // given / when / then
         assertTrue(HelperLink.installUrl("https://play.google.com/store/apps/details?id=x", ORIGIN));
-        assertTrue(HelperLink.installUrl("https://github.com/owner/repo/releases/latest", ORIGIN));
-        assertTrue(HelperLink.installUrl("https://feel2real.co.kr/download/helper", ORIGIN));
-        assertFalse(HelperLink.installUrl("http://github.com/owner/repo", ORIGIN));
+        assertTrue(HelperLink.installUrl("https://feel2real.co.kr/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.installUrl("https://github.com/owner/repo/releases/latest", ORIGIN)); // 원장 2026-12-13: GitHub 아님
+        assertFalse(HelperLink.installUrl("http://feel2real.co.kr/download/codi-helper.apk", ORIGIN));
         assertFalse(HelperLink.installUrl("https://evil.example/apk", ORIGIN));
         assertFalse(HelperLink.installUrl("https://github.com.evil.example/apk", ORIGIN));
         assertFalse(HelperLink.installUrl(null, ORIGIN));
@@ -55,18 +55,35 @@ public class HelperLinkTest {
     }
 
     @Test
-    public void givenDownloadUrls_whenCheckingApkUrl_thenOnlyHttpsReleaseOrOwnServerApkPasses() {
+    public void givenDownloadUrls_whenCheckingApkUrl_thenOnlyOwnServerHelperApkPathPasses() {
         // given
-        String release = "https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk";
+        String own = "https://feel2real.co.kr/download/codi-helper.apk";
 
         // when / then
-        assertTrue(HelperLink.apkUrl(release, ORIGIN));
-        assertTrue(HelperLink.apkUrl("https://feel2real.co.kr/download/codi-helper.apk", ORIGIN));
-        assertFalse(HelperLink.apkUrl("https://github.com/woori73/codi-helper/releases/latest", ORIGIN));
-        assertFalse(HelperLink.apkUrl("https://play.google.com/store/apps/details.apk", ORIGIN));
-        assertFalse(HelperLink.apkUrl("http://github.com/woori73/codi-helper/x.apk", ORIGIN));
-        assertFalse(HelperLink.apkUrl("https://evil.example/codi-helper.apk", ORIGIN));
+        assertTrue(HelperLink.apkUrl(own, ORIGIN));
+        assertTrue(HelperLink.apkUrl("https://FEEL2REAL.co.kr/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://objects.githubusercontent.com/x/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("http://feel2real.co.kr/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://feel2real.co.kr:8443/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://user@feel2real.co.kr/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://feel2real.co.kr/download/other.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://feel2real.co.kr/download/codi-helper.apk?v=2", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://feel2real.co.kr/download/codi-helper.apk#x", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://feel2real.co.kr.evil.example/download/codi-helper.apk", ORIGIN));
+        assertFalse(HelperLink.apkUrl("https://feel2real.co.kr/download/../download/codi-helper.apk", ORIGIN));
         assertFalse(HelperLink.apkUrl(null, ORIGIN));
+        assertFalse(HelperLink.apkUrl(own, null));
+    }
+
+    @Test
+    public void givenOrigin_whenBuildingHelperApkUrl_thenOwnServerDownloadPathOrNull() {
+        // given / when / then
+        assertEquals("https://feel2real.co.kr/download/codi-helper.apk", HelperLink.helperApkUrl(ORIGIN));
+        assertEquals(null, HelperLink.helperApkUrl("http://feel2real.co.kr"));
+        assertEquals(null, HelperLink.helperApkUrl("https://feel2real.co.kr:8443"));
+        assertEquals(null, HelperLink.helperApkUrl(null));
+        assertTrue(HelperLink.apkUrl(HelperLink.helperApkUrl(ORIGIN), ORIGIN));
     }
 
     @Test
@@ -186,46 +203,5 @@ public class HelperLinkTest {
         assertEquals("accessibility_off", HelperLink.bubbleError("error", "accessibility_off"));
         assertEquals("error", HelperLink.bubbleError(null, null));
         assertEquals("error", HelperLink.bubbleError("error", ""));
-    }
-
-    @Test
-    public void givenUpdateAddress_whenChecking_thenFixedHelperReleaseIsTheFirstHop() {
-        // given
-        String fixed = HelperLink.UPDATE_URL;
-
-        // when / then
-        assertEquals("https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk", fixed);
-        assertTrue(HelperLink.updateHop(fixed));
-        assertTrue(HelperLink.updateHop("https://github.com/woori73/codi-helper/releases/download/v0.8.10/codi-helper.apk"));
-    }
-
-    @Test
-    public void givenRedirectHops_whenChecking_thenOnlyHelperReleaseAndGithubAssetHostsPass() {
-        // given / when / then
-        assertTrue(HelperLink.updateHop("https://objects.githubusercontent.com/github-production-release-asset/1/2?X-Amz=1"));
-        assertTrue(HelperLink.updateHop("https://release-assets.githubusercontent.com/github-production-release-asset/1/2"));
-        assertFalse(HelperLink.updateHop("https://github.com/someone/else/releases/latest/download/codi-helper.apk"));
-        assertFalse(HelperLink.updateHop("https://github.com/woori73/codi-helper/archive/main.zip"));
-        assertFalse(HelperLink.updateHop("http://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk"));
-        assertFalse(HelperLink.updateHop("https://objects.githubusercontent.com.evil.example/x.apk"));
-        assertFalse(HelperLink.updateHop("https://raw.githubusercontent.com/woori73/codi-helper/main/x.apk"));
-        assertFalse(HelperLink.updateHop("https://user@objects.githubusercontent.com/x.apk"));
-        assertFalse(HelperLink.updateHop("https://objects.githubusercontent.com:8443/x.apk"));
-        assertFalse(HelperLink.updateHop("https://feel2real.co.kr/codi-helper.apk"));
-        assertFalse(HelperLink.updateHop(null));
-    }
-
-    @Test
-    public void givenRedirectLocation_whenResolving_thenAbsoluteAddressAgainstCurrent() {
-        // given
-        String current = "https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk";
-
-        // when / then
-        assertEquals("https://github.com/woori73/codi-helper/releases/download/v0.8.10/codi-helper.apk",
-            HelperLink.redirectTarget(current, "/woori73/codi-helper/releases/download/v0.8.10/codi-helper.apk"));
-        assertEquals("https://objects.githubusercontent.com/a?b=1",
-            HelperLink.redirectTarget(current, "https://objects.githubusercontent.com/a?b=1"));
-        assertEquals(null, HelperLink.redirectTarget(current, ""));
-        assertEquals(null, HelperLink.redirectTarget(current, null));
     }
 }

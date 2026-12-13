@@ -31,49 +31,37 @@ final class HelperLink {
   /** 코디가 직접 받는 APK 크기 상한(도우미 릴리스는 수십 MB). */
   static final long MAX_APK_BYTES = 120L * 1024 * 1024;
 
-  /** 설치 화면으로 열어도 되는 주소: https 의 Play 스토어·GitHub 릴리스·코디 서버만. */
+  /**
+   * 도우미 APK 를 받는 유일한 경로(원장 결정 2026-12-13): 코디 서버(F2R 홈페이지)의 /download/codi-helper.apk. 서버가 공개 릴리스를 받아
+   * 패키지 이름·서명 지문·판을 확인한 것만 내려 준다. 코디는 받은 뒤 패키지 이름·서명 지문을 다시 대조한다(GitHub 에서 직접 받지 않음).
+   */
+  static final String HELPER_APK_PATH = "/download/codi-helper.apk";
+
+  /** 코디 서버 주소(origin, 예: https://feel2real.co.kr)에 붙인 도우미 APK 주소. origin 이 https 가 아니면 null. */
+  static String helperApkUrl(String origin) {
+    URI uri = parse(origin);
+    if (uri == null || !"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getPort() != -1) return null;
+    return "https://" + uri.getHost().toLowerCase(Locale.ROOT) + HELPER_APK_PATH;
+  }
+
+  /** 설치 화면(브라우저·스토어)으로 열어도 되는 주소: https 의 Play 스토어 또는 코디 서버만. */
   static boolean installUrl(String url, String origin) {
     URI uri = parse(url);
     if (uri == null || !"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getPort() != -1) return false;
     String host = uri.getHost().toLowerCase(Locale.ROOT);
-    return host.equals("play.google.com") || host.equals("github.com")
-        || (origin != null && origin.equals("https://" + host));
+    return host.equals("play.google.com") || (origin != null && origin.equals("https://" + host));
   }
-
-  /** 코디가 직접 받아 설치할 APK 주소: https 의 GitHub 릴리스 또는 코디 서버의 .apk 만(Play 는 스토어가 설치). 받은 뒤 서명 지문을 다시 본다. */
-  static boolean apkUrl(String url, String origin) {
-    URI uri = parse(url);
-    if (!installUrl(url, origin) || uri.getPath() == null || !uri.getPath().endsWith(".apk")) return false;
-    return !"play.google.com".equals(uri.getHost().toLowerCase(Locale.ROOT));
-  }
-
-  /** 「도우미 업데이트」가 받는 유일한 주소: 도우미 포크의 최신 서명 릴리스(원장 2026-12-13). 화면이 주소를 넘기지 않는다. */
-  static final String UPDATE_URL = "https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk";
-  private static final String UPDATE_RELEASES_PATH = "/woori73/codi-helper/releases/";
-  /** 업데이트 받기가 따라갈 수 있는 넘겨주기(redirect) 횟수. GitHub 은 릴리스 → 태그 주소 → 파일 저장소로 두세 번 넘긴다. */
-  static final int MAX_UPDATE_HOPS = 5;
 
   /**
-   * 업데이트 받기에서 거쳐도 되는 주소인가: https 의 github.com 도우미 릴리스 경로, 또는 GitHub 릴리스 파일 저장소
-   * (objects.githubusercontent.com·release-assets.githubusercontent.com)만. 받은 뒤 서명 지문을 다시 본다.
+   * 코디가 직접 받아 설치할 APK 주소: 코디 서버의 /download/codi-helper.apk 하나뿐(질문·조각·다른 호스트·다른 경로 거절).
+   * 넘겨주기(redirect)는 따라가지 않는다. 받은 뒤 서명 지문을 다시 본다.
    */
-  static boolean updateHop(String url) {
+  static boolean apkUrl(String url, String origin) {
+    String want = helperApkUrl(origin);
     URI uri = parse(url);
-    if (uri == null || !"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getPort() != -1) return false;
-    String host = uri.getHost().toLowerCase(Locale.ROOT);
-    if (host.equals("github.com")) return uri.getPath() != null && uri.getPath().startsWith(UPDATE_RELEASES_PATH);
-    return host.equals("objects.githubusercontent.com") || host.equals("release-assets.githubusercontent.com");
-  }
-
-  /** 넘겨주기 응답의 Location 을 지금 주소 기준으로 풀어 낸 절대 주소(풀 수 없으면 null). */
-  static String redirectTarget(String current, String location) {
-    URI base = parse(current);
-    if (base == null || location == null || location.isEmpty()) return null;
-    try {
-      return base.resolve(new URI(location)).toString();
-    } catch (URISyntaxException | IllegalArgumentException wrong) {
-      return null;
-    }
+    if (want == null || uri == null || uri.getHost() == null || uri.getRawQuery() != null || uri.getRawFragment() != null) return false;
+    return want.equals(uri.getScheme() + "://" + uri.getHost().toLowerCase(Locale.ROOT)
+        + (uri.getPort() == -1 ? "" : ":" + uri.getPort()) + uri.getRawPath());
   }
 
   /**

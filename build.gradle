@@ -140,6 +140,8 @@ tasks.named('test') {
 	// 기존 테스트가 임의 사용자 ID로 ADMIN 토큰을 발급해도 되도록 ADMIN 세션 stamp 검사를 끈다(운영 기본값은 켜짐).
 	// 이 검사 자체는 @TestPropertySource로 켠 전용 테스트(AdminSessionBinding*)가 검증한다.
 	systemProperty 'app.security.admin-session-binding.enabled', 'false'
+	// 시험 중에는 코디 도우미 APK(수십 MB)를 GitHub 에서 받지 않는다(HelperDownloads 는 단위 시험이 직접 확인).
+	systemProperty 'codi.phone-portal.helper-download.enabled', 'false'
 }
 
 

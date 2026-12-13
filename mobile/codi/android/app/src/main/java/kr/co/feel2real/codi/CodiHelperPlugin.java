@@ -262,12 +262,12 @@ public class CodiHelperPlugin extends Plugin {
       call.reject("설치 주소를 확인하지 못했어요.");
       return;
     }
-    startInstall(call, url, false);
+    startInstall(call, url);
   }
 
   /**
-   * 「도우미 업데이트」(원장 2026-12-13): 고정 주소(도우미 포크 최신 릴리스) 하나에서만 받는다. 넘겨주기는 GitHub 릴리스 경로·파일
-   * 저장소만 따라가고, 받은 APK 의 패키지 이름·서명 지문을 설치할 때와 똑같이 본다(같은 열쇠 → 연결 유지). 「업데이트」는 시스템 창에서 사람이 누른다.
+   * 「도우미 업데이트」(원장 2026-12-13): 코디 서버(F2R 홈페이지)의 /download/codi-helper.apk 하나에서만 받는다(화면이 주소를 넘기지 않음,
+   * 넘겨주기 없음). 받은 APK 의 패키지 이름·서명 지문을 설치할 때와 똑같이 본다(같은 열쇠 → 연결 유지). 「업데이트」는 시스템 창에서 사람이 누른다.
    * 결과 {installed}. 「출처 허용」이 꺼져 있으면 reject(needs_source_permission) → 화면이 openUnknownSources 뒤 다시 부른다.
    */
   @PluginMethod
@@ -281,11 +281,16 @@ public class CodiHelperPlugin extends Plugin {
         call.reject(HelperLink.NOT_INSTALLED);
         return;
       }
-      startInstall(call, HelperLink.UPDATE_URL, true);
+      String url = HelperLink.helperApkUrl(origin);
+      if (url == null) {
+        call.reject("업데이트를 시작하지 못했어요.");
+        return;
+      }
+      startInstall(call, url);
     });
   }
 
-  private void startInstall(PluginCall call, String url, boolean releaseOnly) {
+  private void startInstall(PluginCall call, String url) {
     if (!installAllowed()) {
       call.reject("needs_source_permission");
       return;
@@ -301,8 +306,7 @@ public class CodiHelperPlugin extends Plugin {
       io.execute(() -> {
         File apk = new File(getContext().getCacheDir(), "codi-helper.apk");
         try {
-          if (releaseOnly) downloadRelease(url, apk);
-          else download(url, apk);
+          download(url, apk);
           if (!trustedArchive(apk)) throw new IOException("서명이 코디 도우미와 달라요.");
           commit(apk);
         } catch (IOException | RuntimeException failed) {
@@ -316,9 +320,10 @@ public class CodiHelperPlugin extends Plugin {
     }
   }
 
+  /** 코디 서버의 도우미 APK 하나만 받는다: 넘겨주기를 따라가지 않고(3xx 는 실패), 200 이면 크기 상한 안에서 저장한다. */
   private static void download(String url, File target) throws IOException {
     HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-    connection.setInstanceFollowRedirects(true);
+    connection.setInstanceFollowRedirects(false);
     connection.setConnectTimeout(15000);
     connection.setReadTimeout(30000);
     try {
@@ -328,31 +333,6 @@ public class CodiHelperPlugin extends Plugin {
     } finally {
       connection.disconnect();
     }
-  }
-
-  /** 업데이트 받기: 넘겨주기를 손으로 따라가며 매 주소를 {@link HelperLink#updateHop} 으로 본다(다른 곳으로 새지 않게). */
-  private static void downloadRelease(String url, File target) throws IOException {
-    String current = url;
-    for (int hop = 0; hop <= HelperLink.MAX_UPDATE_HOPS; hop++) {
-      if (!HelperLink.updateHop(current)) throw new IOException("도우미를 받을 주소가 아니에요.");
-      HttpURLConnection connection = (HttpURLConnection) new URL(current).openConnection();
-      connection.setInstanceFollowRedirects(false);
-      connection.setConnectTimeout(15000);
-      connection.setReadTimeout(30000);
-      try {
-        int code = connection.getResponseCode();
-        if (code >= 300 && code < 400) {
-          current = HelperLink.redirectTarget(current, connection.getHeaderField("Location"));
-          continue;
-        }
-        if (code != 200) throw new IOException("도우미를 받지 못했어요.");
-        save(connection, target);
-        return;
-      } finally {
-        connection.disconnect();
-      }
-    }
-    throw new IOException("도우미를 받지 못했어요.");
   }
 
   private static void save(HttpURLConnection connection, File target) throws IOException {
