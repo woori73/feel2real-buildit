@@ -577,6 +577,8 @@ final class CodiChatGpt {
                   call.tool();
                   CodiTurnTiming.toolCall();
                 }
+                // 웹 검색 결과는 남의 글이다: 이번 턴에 휴대폰 작업을 바로 시작하지 않고 원장 카드로 돌린다(CodiAgentMcp.phone_task).
+                if (turn != null && readsWeb(type)) turn.markTainted("web");
                 if ("mcp_call".equals(type))
                   activity.start(item.path("server_label").asText(), item.path("id").asText(), item.path("name").asText());
               }
@@ -616,6 +618,11 @@ final class CodiChatGpt {
   }
 
   /** 스트림 실패 이벤트의 고정 분류만(오류 code·type, 미완료 사유). message 는 원문이 섞일 수 있어 쓰지 않는다. */
+  /** 응답 스트림의 이 항목이 웹 검색(바깥 사이트 글)인가. */
+  static boolean readsWeb(String itemType) {
+    return "web_search_call".equals(itemType);
+  }
+
   private static String streamErrorType(JsonNode event) {
     for (var value : List.of(event.path("response").path("error").path("code"),
         event.path("response").path("incomplete_details").path("reason"),

@@ -326,4 +326,12 @@ class CodiChatGptTest {
     assertThat(CodiChatGpt.retryAllowed(0, true, 200_000, 10_000)).isFalse();
     assertThat(CodiChatGpt.retryAllowed(0, false, 69_999, 10_000)).isFalse();
   }
+
+  @Test
+  void givenStreamItemTypes_whenCheckingWebRead_thenOnlyWebSearchCounts() {
+    // given / when / then
+    org.assertj.core.api.Assertions.assertThat(CodiChatGpt.readsWeb("web_search_call")).isTrue();
+    org.assertj.core.api.Assertions.assertThat(CodiChatGpt.readsWeb("mcp_call")).isFalse();
+    org.assertj.core.api.Assertions.assertThat(CodiChatGpt.readsWeb(null)).isFalse();
+  }
 }
