@@ -113,6 +113,8 @@
       if (route !== 'SHARE' && route !== 'PASTE_APP') {
         try { await root.navigator.clipboard?.writeText(payload.text); } catch (_) { /* 복사 못 함 */ }
       }
+      // 코디 도우미가 휴대폰에서 보내기까지 맡았으면(웹에서 누름) 이 기기에서 공유 창을 또 열지 않는다.
+      if (!route && made.helper) route = 'HELPER';
       if (!route && root.navigator.share) {
         try { await root.navigator.share({ text: payload.text }); route = 'CHOOSER'; } catch (_) { /* 닫음 */ }
       }
@@ -160,6 +162,8 @@
       const chip = badge(entry, state);
       if (chip) { const c = doc.createElement('span'); c.className = 'codi-gather-chip'; c.textContent = chip; head.append(c); }
       const good = doc.createElement('p'); good.textContent = entry.goodAt;
+      // 코디와 연결 방식 한 줄(목록 파일의 connectHow, 원장 2026-12-13).
+      if (entry.connectHow) { const how = doc.createElement('small'); how.textContent = entry.connectHow; good.append(doc.createElement('br'), how); }
       const actions = doc.createElement('div');
       actions.className = 'codi-room-actions';
       for (const action of actionsFor(entry, state)) {

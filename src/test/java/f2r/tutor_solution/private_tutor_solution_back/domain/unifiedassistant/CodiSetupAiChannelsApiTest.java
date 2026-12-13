@@ -40,9 +40,9 @@ class CodiSetupAiChannelsApiTest {
   void setUp() {
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(catalog.entries()).thenReturn(List.of(
-        new AssistantCatalog.Entry("test", "테스트비서", "질문", "com.test.assistant", null, null, AssistantCatalog.Join.LINK,
+        new AssistantCatalog.Entry("test", "테스트비서", "질문", "아쉬운 점", "연결 방식", "com.test.assistant", null, null, AssistantCatalog.Join.LINK,
             AssistantCatalog.Status.AVAILABLE, null, "테스트비서", List.of(), null),
-        new AssistantCatalog.Entry("web", "웹비서", "질문", null, null, "https://apps.apple.com/app/id123456",
+        new AssistantCatalog.Entry("web", "웹비서", "질문", "아쉬운 점", "연결 방식", null, null, "https://apps.apple.com/app/id123456",
             AssistantCatalog.Join.LINK, AssistantCatalog.Status.AVAILABLE, null, "웹비서", List.of(), null)));
     var api = new CodiSetupApi(access, mock(CodiFirstSetup.class), mock(NaverBillingReauth.class), channels, catalog);
     ReflectionTestUtils.setField(api, "origins", List.of(ORIGIN));

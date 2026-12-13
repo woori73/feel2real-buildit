@@ -14,7 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 「비서 모으기」 목록(원장 지시 2026-12-12): 사용자가 비서방에 불러올 수 있는 바깥 AI 비서들.
- * 항목은 코드가 아니라 {@code classpath:codi/assistant-catalog.json}에 둔다(이름·잘하는 일·설치 주소·방에 들어오는 길·상태).
+ * 항목은 코드가 아니라 {@code classpath:codi/assistant-catalog.json}에 둔다(이름·잘하는 일·아쉬운 점·코디와 연결 방식·설치 주소·방에 들어오는 길·상태).
+ * 잘하는 일·아쉬운 점(원장 지시 2026-12-13, 코디 첫 화면 비서 목록)은 한 줄씩, 사실만 중립적으로 쓴다(다른 비서를 깎아내리거나 확인할 수 없는 말 금지).
  * 새 비서가 나오면 이 파일만 고친다. 읽을 때 모양을 검사해 잘못된 항목이 있으면 부팅을 멈춘다.
  *
  * <p>로그인 원칙(고정 규칙): 코디와 F2R은 비밀번호를 묻거나 받거나 저장하거나 대신 입력하지 않는다. 가입·로그인은 사용자가 그 앱 안에서
@@ -26,6 +27,8 @@ public class AssistantCatalog {
   static final String RESOURCE = "codi/assistant-catalog.json";
   static final String PLAY = "https://play.google.com/store/apps/details?id=";
   static final String APP_STORE = "https://apps.apple.com/";
+  /** 첫 화면 카드 한 줄(잘하는 일·아쉬운 점·연결 방식)의 최대 길이. 390px 화면에서 두 줄을 넘기지 않게. */
+  static final int LINE_LIMIT = 60;
   private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,39}");
   private static final Pattern PACKAGE = Pattern.compile("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+");
   private static final Pattern IOS = Pattern.compile("https://apps\\.apple\\.com/app/id\\d{6,12}");
@@ -49,7 +52,8 @@ public class AssistantCatalog {
 
   record Guide(String title, List<String> lines) {}
 
-  record Raw(String id, String name, String goodAt, String androidPackage, String iosUrl, String join, String status,
+  record Raw(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage, String iosUrl,
+      String join, String status,
       String availableFrom, String roomLabel, List<String> socialLogins) {}
 
   record CatalogFile(Guide loginGuide, List<Raw> assistants) {}
@@ -61,7 +65,9 @@ public class AssistantCatalog {
   public record LoginPlan(String androidPackage, List<String> providers, List<String> buttonTexts,
       List<String> stopBefore) {}
 
-  public record Entry(String id, String name, String goodAt, String androidPackage, String playUrl, String iosUrl,
+  /** weakAt: 아쉬운 점 한 줄 · connectHow: 코디(비서방)와 이어지는 방식 한 줄. */
+  public record Entry(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage,
+      String playUrl, String iosUrl,
       Join join, Status status, String availableFrom, String roomLabel, List<String> socialLogins, LoginPlan loginPlan) {}
 
   public record View(String loginTitle, List<String> loginLines, List<Entry> assistants) {}
@@ -111,7 +117,9 @@ public class AssistantCatalog {
       if (raw == null || raw.id() == null || !ID.matcher(raw.id()).matches()) throw invalid("id는 소문자·숫자·- 40자 이내입니다.");
       if (!ids.add(raw.id())) throw invalid("같은 id가 두 번 있습니다: " + raw.id());
       String name = require(raw.name(), 40, raw.id() + ".name");
-      String goodAt = noSecretAsk(require(raw.goodAt(), 60, raw.id() + ".goodAt"));
+      String goodAt = noSecretAsk(require(raw.goodAt(), LINE_LIMIT, raw.id() + ".goodAt"));
+      String weakAt = noSecretAsk(require(raw.weakAt(), LINE_LIMIT, raw.id() + ".weakAt"));
+      String connectHow = noSecretAsk(require(raw.connectHow(), LINE_LIMIT, raw.id() + ".connectHow"));
       String label = require(raw.roomLabel(), AssistantRoomService.LABEL_LIMIT, raw.id() + ".roomLabel");
       AssistantRoomService.assistantLabel(label);
       Join join = enumOf(Join.class, raw.join(), raw.id() + ".join");
@@ -124,7 +132,7 @@ public class AssistantCatalog {
         throw invalid(raw.id() + "는 설치 주소가 하나는 있어야 합니다.");
       List<String> logins = raw.socialLogins() == null ? List.of()
           : raw.socialLogins().stream().map(p -> require(p, 20, raw.id() + ".socialLogins")).toList();
-      entries.add(new Entry(raw.id(), name, goodAt, pkg, pkg == null ? null : PLAY + pkg, ios, join, status,
+      entries.add(new Entry(raw.id(), name, goodAt, weakAt, connectHow, pkg, pkg == null ? null : PLAY + pkg, ios, join, status,
           blank(raw.availableFrom()) ? null : raw.availableFrom().strip(), label, logins,
           new LoginPlan(pkg, logins, buttonTexts(logins), STOP_BEFORE)));
     }
