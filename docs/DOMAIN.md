@@ -2288,6 +2288,15 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `assistant_room_attachments`(V1219, Entity `AssistantRoomAttachment`, 서비스 `AssistantRoomAttachments`, 원장 결정 2026-12-12): 바깥 비서가 사이트에서 내려받아 글에 붙인 파일. `id` PK, `room_id` FK CASCADE, `post_id` FK → `assistant_room_posts` CASCADE, `filename` VARCHAR(180)(경로 제거·긴 숫자 가림), `content_type` VARCHAR(100)(서버가 확장자로 정함), `byte_size` BIGINT(≤10MB), `sha256` CHAR(64), `storage_key` VARCHAR(500) NULL(비공개 저장소 키 — 보관 기간이 지나면 파일을 지우고 NULL), `created_at`, `expires_at`(올린 뒤 30일). 글 하나에 5개. CRUD: 만들기 — 링크 화면 폼·MCP 올리기 열쇠(자기 글만). 읽기(내려받기) — 방 주인만(원장 화면·코디 대화 턴). 수정 없음. 삭제 — 글·방 삭제 시 행 CASCADE + 저장소 파일은 커밋 뒤 삭제, 30일 뒤 저장소 파일 자동 삭제(`purgeExpired`, 매시간). 번호: main max V1218, 열린 PR이 쓰는 번호(≤V1213)와 겹치지 않는 V1219.
 - **보관 기간(원장 승인 2026-12-13, V1227)**: 비서방 글(`assistant_room_posts`, `RELAYED` 포함)은 쓴 뒤 1년(`buildit.retention.assistant-room-posts-days`, 기본 365)이 지나면 `RetentionCleanup`(패키지 `domain.retention`, 매시간)이 물리 삭제한다. 첨부 행은 FK CASCADE로 함께 지워지고, 저장소에 남은 첨부 파일(30일 자동 삭제가 실패한 것)도 지운다. 방(`assistant_rooms`)·링크는 남긴다. `reply_to`·`assistant_tasks.task_post_id`·`result_post_id`는 FK가 없어 지운 글을 가리킬 수 있다(화면은 빈 결과로 처리). 지우기는 `created_at` 인덱스(`idx_assistant_room_post_created`)로 1,000줄씩, 한 번에 100묶음까지 나눠 한다.
 
+## 기준선 복원으로 코드만 되돌린 표 (2026-12-14, 원장 승인 「한시 상태로 되돌리기」)
+
+코디 두뇌를 2026-12-13 13:00 상태로 되돌리면서 코드만 되돌렸다. 이미 적용된 V 파일은 지우거나 고치지 않았고, 아래 표·열은 DB에 그대로 남아 있으나 지금 코드는 읽거나 쓰지 않는다.
+
+- `phone_howtos`(V1229, 휴대폰 자체 비서에게 배운 사용법 기억): 표는 남고 Entity·저장소 코드는 없다.
+- `mcp_grants.last_used_at`(V1230, 연결별 마지막 사용): 열은 남고(NULL 허용) 서버가 더 고치지 않는다.
+- `codi_ask_runs`·`codi_ask_answers`(V1231, 비서들에게 묻기): 표는 남고 Entity·화면·보관 정리 코드는 없다(보관 정리 대상에서도 빠짐).
+- 다시 쓰려면 해당 기능 PR을 다시 들여온다. 표를 지우려면 새 V 파일과 원장 승인이 필요하다.
+
 ## 비서방 맡긴 일·서버 작업 사용량 — assistant_tasks / server_task_usage (V1222)
 
 - `assistant_tasks`(Entity `AssistantTask`, 서비스 `AssistantTaskBoard`): `id` PK, `owner_user_id` BIGINT, `room_id` FK → `assistant_rooms` ON DELETE CASCADE, `task_post_id` BIGINT(맡긴 글), `code` VARCHAR(12)(`#작업-<code>`, `(owner_user_id, code)` UNIQUE), `assignee` VARCHAR(20), `instruction` VARCHAR(1000), `expected_output` `TEXT`·`FILE`·`LEDGER_FILE`(CHECK), `status` `REQUESTED`·`IN_PROGRESS`·`DONE`·`FAILED`·`TIMED_OUT`(CHECK), `result_post_id` BIGINT NULL, `request_id` VARCHAR(36)(`(owner_user_id, request_id)` UNIQUE), `due_at`, `created_at`, `updated_at` DATETIME(6)(UTC). CRUD: 만들기(MCP `assistant_task_assign`)·읽기·상태 변경(보냄·그만두기·답글 자동 완료·시간 초과). 수정·삭제 API 없음 — 방을 지우면 함께 삭제.
