@@ -69,14 +69,23 @@ public class PhonePortalConnections {
   private final InstantSource clock;
   private final int maxConnections;
   private final Duration commandTimeout;
+  /** 읽기 명령을 보내는 도중 도우미가 다시 붙어(새 연결이 예전 연결을 바꿈) 끊겼을 때, 새 연결을 이만큼 기다려 한 번 더 보낸다. */
+  private final Duration reconnectRetry;
 
+  PhonePortalConnections(PhonePortalStore store, InstantSource clock, int maxConnections, long commandTimeoutSeconds) {
+    this(store, clock, maxConnections, commandTimeoutSeconds, 10);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
   PhonePortalConnections(PhonePortalStore store, InstantSource clock,
       @Value("${codi.phone-portal.max-connections:2000}") int maxConnections,
-      @Value("${codi.phone-portal.command-timeout-seconds:20}") long commandTimeoutSeconds) {
+      @Value("${codi.phone-portal.command-timeout-seconds:20}") long commandTimeoutSeconds,
+      @Value("${codi.phone-portal.reconnect-retry-seconds:10}") long reconnectRetrySeconds) {
     this.store = store;
     this.clock = clock;
     this.maxConnections = maxConnections;
     this.commandTimeout = Duration.ofSeconds(commandTimeoutSeconds);
+    this.reconnectRetry = Duration.ofSeconds(Math.max(0, reconnectRetrySeconds));
   }
 
   /** 새 연결을 받을 자리가 있는가. 같은 사용자의 다시 연결은 자리를 하나 바꿀 뿐이라 늘 받는다. */
@@ -150,17 +159,37 @@ public class PhonePortalConnections {
     return call(userId, command, commandTimeout);
   }
 
-  /** 짧게만 기다리는 명령(상태 확인처럼 화면이 기다리는 것). */
+  /**
+   * 짧게만 기다리는 명령(상태 확인처럼 화면이 기다리는 것). 보내는 도중 연결이 바뀌거나 닫혀 끊긴 읽기 명령(state·screenshot·
+   * codi/a11y·packages)은 도우미가 다시 붙기를 reconnectRetry만큼 기다려 새 연결로 한 번 더 보낸다(2026-12-13 실사용: 연결됨인데
+   * 「연결 카드를 눌러 주세요」). 누르기·입력 같은 동작은 다시 보내지 않는다(이미 했을 수 있다). 처음부터 연결이 없으면 바로 Offline.
+   */
   public JsonNode call(long userId, PortalProtocol.Command command, Duration timeout) {
     var link = links.get(userId);
     if (link == null) throw new Offline();
+    try {
+      return send(link, command, timeout);
+    } catch (Offline dropped) {
+      if (!PortalProtocol.readOnly(command) || reconnectRetry.isZero() || !awaitOnline(userId, reconnectRetry)) throw dropped;
+      var again = links.get(userId);
+      if (again == null || again == link) throw dropped;
+      log.info("phone portal call retried after reconnect user={} method={}", userId, command.method());
+      return send(again, command, timeout);
+    }
+  }
+
+  private JsonNode send(Link link, PortalProtocol.Command command, Duration timeout) {
     String id = UUID.randomUUID().toString();
     var future = new CompletableFuture<JsonNode>();
     link.pending.put(id, future);
     try {
       link.portal.send(PortalProtocol.encode(id, command));
       return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-    } catch (IOException | TimeoutException failed) {
+    } catch (IOException failed) {
+      // 보내는 사이 새 연결로 바뀐 예전 연결: 끊김으로 알린다(읽기 명령이면 새 연결로 다시 보낸다).
+      if (links.get(link.userId) != link) throw new Offline();
+      throw new Refused("phone_no_answer");
+    } catch (TimeoutException failed) {
       throw new Refused("phone_no_answer");
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();

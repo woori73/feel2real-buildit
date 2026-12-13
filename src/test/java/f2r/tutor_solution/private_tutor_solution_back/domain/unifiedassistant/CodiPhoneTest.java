@@ -108,13 +108,24 @@ class CodiPhoneTest {
     // given / when
     var demo = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null);
     var portal = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null, true);
-    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link까지 9개
+    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel까지 10개
     assertThat(demo.tools().orElseThrow()).hasSize(8);
-    assertThat(portal.tools().orElseThrow()).hasSize(9);
-    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKey("phone_open_link");
-    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKey("phone_open_link").containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
+    assertThat(portal.tools().orElseThrow()).hasSize(10);
+    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKeys("phone_open_link", "phone_open_panel");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKeys("phone_open_link", "phone_open_panel")
+        .containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
     assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache");
-    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(9);
+    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(10);
+  }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItKnowsItCanOpenQuickSettingsAndNotificationShade() {
+    // given / when: 2026-12-13 실사용 「빠른 설정창이 열리지 않았습니다」 — 가운데에서 넘기는 phone_scroll로는 열리지 않는다
+    var demo = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null, true);
+    // then: 도우미 두뇌만 능력 사실(빠른 설정창·알림창 열기)을 받는다
+    assertThat(portal.system().toString()).contains("phone_open_panel", "quick_settings", "notifications", "알림창");
+    assertThat(demo.system().toString()).doesNotContain("phone_open_panel");
   }
 
   @Test

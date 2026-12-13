@@ -683,6 +683,8 @@ public class CodiAgentMcp {
     metadata.put("status", result.status().name());
     metadata.put("summary", result.summary());
     metadata.put("steps", result.steps());
+    // 이 작업이 마지막으로 실제로 본 화면(휴대폰이 준 앱·제목). 화면 상태는 이 값으로만 말한다.
+    if (result.screen() != null) metadata.put("screen", result.screen());
     if (stopped) metadata.put("stoppedRunning", true);
     if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING)
       metadata.put("note", "작업은 휴대폰에서 계속 진행 중입니다. 같은 goal로 다시 부르면 이어서 기다려 결과를 받습니다."
