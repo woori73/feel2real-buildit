@@ -70,7 +70,7 @@ class CodiCompaction {
 
     /** 요약에 넣을 사용자 글: 첨부가 있었으면 그 사실 한 줄(요약 모델은 사진을 보지 않는다). */
     String notedQuestion() {
-      return CodiAgentConversation.withAttachmentFact(question, attachments);
+      return attachments > 0 ? CodiAgentConversation.withEarlierAttachments(question, attachments) : question;
     }
 
     Item withText(String question, String answer) {

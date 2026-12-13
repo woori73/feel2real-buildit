@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { nextStep, SAY, returnUrl, onlineNote } = require('../../main/resources/static/js/codi_phone_setup.js');
+const { nextStep, SAY, returnUrl } = require('../../main/resources/static/js/codi_phone_setup.js');
 
 const fresh = { forkInstalled: false, canInstall: true, installAllowed: true, canConnect: false, accessibilityOn: false };
 const installed = { forkInstalled: true, canInstall: true, installAllowed: true, canConnect: true, accessibilityOn: false };
@@ -140,16 +140,4 @@ test('given 대화의 끊김 카드 when 도우미가 다시 붙는 중 then 다
   assert.match(offer, /다시 연결하는 중이에요/);
   assert.match(offer, /if \(again\) watchReconnect\(box, offer\)/);
   assert.match(offer, /codiSendWhenReady\?\.\(offer\.resume\)/);
-});
-
-test('given 내 폰 연결이 연결됨 when 접근성 상태별 then 켜짐·꺼짐·모름을 늘 한 줄로 보인다', () => {
-  // given: 2026-12-13 실사용 — 연결됨만 보이고 권한 상태가 안 보여 「접근성 꺼짐」 답과 엇갈림
-  const page = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/codi_phone.js'), 'utf8');
-
-  // when / then
-  assert.match(onlineNote('on'), /화면 조작 권한도 켜져 있어요/);
-  assert.match(onlineNote('off'), /권한을 켜야/);
-  assert.match(onlineNote('not_running'), /권한을 켜야/);
-  assert.match(onlineNote('unknown'), /확인하지 못했어요/);
-  assert.match(page, /Setup\.onlineNote\(state\.accessibility\)/);
 });

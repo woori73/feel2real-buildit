@@ -66,7 +66,8 @@
     $('stateDot').className = 'dot ' + (a11yBlocked ? 'warn' : state.online ? 'on' : 'off');
     $('stateText').textContent = state.online ? '연결됨'
       : (!state.enabled ? '꺼 둠' : (state.reconnecting || auto.waitSince ? '다시 연결 중' : '휴대폰 연결을 기다리는 중'));
-    $('stateNote').textContent = state.online ? Setup.onlineNote(state.accessibility) : when(state.lastSeen);
+    $('stateNote').textContent = a11yBlocked ? '연결은 돼 있지만 아래 권한을 켜야 휴대폰 일을 할 수 있어요.'
+      : state.online ? '코디에게 말하면 내 휴대폰에서 바로 해요.' : when(state.lastSeen);
     $('enabledSwitch').checked = !!state.enabled;
     $('urlValue').textContent = state.url || '';
     $('tokenValue').textContent = token;

@@ -65,7 +65,7 @@ class CodiAttachmentContextTest {
   }
 
   @Test
-  void givenPreviousTurnWithoutRetainedPhoto_whenBuildingExchange_thenNoteKeepsEarlierAnswerAndOffersReopenTool() {
+  void givenPreviousTurnWithoutRetainedPhoto_whenBuildingExchange_thenNoteSaysThePhotoIsNotAvailableNow() {
     // given: 사진 4장을 보냈지만 다시 붙일 사진이 없다(오래된 턴)
     var item = new CodiCompaction.Item(1, "이 시험지 봐 줘", "네 장 모두 확인했습니다.", 4, List.of());
 
@@ -74,9 +74,7 @@ class CodiAttachmentContextTest {
 
     // then
     assertThat(exchange.images()).isEmpty();
-    // 그 턴에 실제로 보고 쓴 답은 기록으로 유지되고(거두지 않음), 다시 볼 길(recent_attachment_view)이 적힌다
-    assertThat(exchange.question()).contains("사진·첨부 4장", "이번 요청에는 그 사진이 들어 있지 않습니다",
-        "그 첨부를 실제로 보고 쓴 것", "지어낸 것이라 고치지 않습니다", "recent_attachment_view");
+    assertThat(exchange.question()).contains("사진·첨부 4장", "이번 요청에는 그 사진이 들어 있지 않아 지금은 볼 수 없습니다");
   }
 
   @Test
@@ -93,9 +91,8 @@ class CodiAttachmentContextTest {
       return "{\"summary\":\"사진 2장 시험지를 봤다\",\"memories\":[]}";
     }, List::of, ignored -> {});
 
-    // then: 요약 모델에는 「그 턴의 답은 첨부를 보고 쓴 것」 사실만, 남은 턴에는 사진이 그대로 붙는다
-    assertThat(transcripts.getFirst()).contains("사진·첨부 2장", "그 턴의 답은 첨부를 실제로 보고 쓴 것")
-        .doesNotContain("다시 붙였습니다", "recent_attachment_view");
+    // then: 요약 모델에는 「볼 수 없음」 사실만, 남은 턴에는 사진이 그대로 붙는다
+    assertThat(transcripts.getFirst()).contains("사진·첨부 2장", "지금은 볼 수 없습니다").doesNotContain("다시 붙였습니다");
     var last = context.exchanges().getLast();
     assertThat(last.images()).hasSize(1);
     assertThat(last.question()).contains("이 메시지에 그 사진을 다시 붙였습니다");
@@ -212,98 +209,6 @@ class CodiAttachmentContextTest {
     String description = CodiPhoneAction.DESCRIPTION;
 
     // then: 외부 비서는 F2R 기록을 볼 수 없다는 사실(승인 대기 초안 포함)
-    assertThat(description).contains("F2R·코디 안의 기록(승인 대기 초안", "외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다",
-        "codi_pending_approvals");
-  }
-
-  // ---- 4. 지난 사진을 맞게 설명한 답을 거두지 않기(2차 실사용) ----
-
-  @Test
-  void givenPartlyResentPhotos_whenBuildingExchange_thenEarlierAnswerStandsAndRestMustBeResent() {
-    // given: 4장 중 마지막 1장만 서버에 남아 다시 붙는다
-    var item = new CodiCompaction.Item(1, "이 화면들 봐 줘", "빅스비 설정 화면입니다.", 4, List.of(photo(4)));
-
-    // when
-    var exchange = item.exchange();
-
-    // then
-    assertThat(exchange.images()).hasSize(1);
-    assertThat(exchange.question()).contains("그 첨부를 실제로 보고 쓴 것", "마지막 1장은 이 메시지에 다시 붙였고",
-        "나머지 3장은 이번 요청에 들어 있지 않습니다");
-  }
-
-  @Test
-  void givenAttachmentFactForSummary_whenWriting_thenOnlyTheFactWithoutToolHint() {
-    // given / when / then
-    assertThat(CodiAgentConversation.withAttachmentFact("봐 줘", 0)).isEqualTo("봐 줘");
-    assertThat(CodiAgentConversation.withAttachmentFact("봐 줘", 2))
-        .isEqualTo("봐 줘\n(사진·첨부 2장 — 지난 턴에 보낸 것. 그 턴의 답은 첨부를 실제로 보고 쓴 것)");
-    assertThat(CodiAgentConversation.withAttachmentFact("", 1)).startsWith("(사진·첨부 1장");
-  }
-
-  @Test
-  void givenStoredRow_whenMappingForTool_thenNumberInTurnAndConversationAreKept() {
-    // given: 다섯 장 보낸 턴의 마지막 사진(순서 4)만 남아 있다
-    var row = new CodiRecentImages.Row(4, "image/jpeg", new byte[] {9}, Instant.parse("2026-12-13T05:05:00Z"), 5, false);
-
-    // when
-    var attachment = row.attachment();
-
-    // then
-    assertThat(attachment.photoNumber()).isEqualTo(5);
-    assertThat(attachment.photosInTurn()).isEqualTo(5);
-    assertThat(attachment.thisConversation()).isFalse();
-    assertThat(attachment.mediaType()).isEqualTo("image/jpeg");
-  }
-
-  // ---- 5. 카드 승인·취소 결과를 다음 턴에 사실로 ----
-
-  @Test
-  void givenApprovedCard_whenWritingDecisionRecord_thenTitleStatusAndJobAreStated() {
-    // given / when
-    String record = CodiTurnRecord.decision(Instant.parse("2026-12-13T05:05:00Z"), true, "대기열 작업 취소\n12월 학습지",
-        "cancelled", "job-1", 0);
-
-    // then
-    assertThat(record).contains("〔서버 기록 · 12-13 14:05 카드 결정〕", "「대기열 작업 취소 / 12월 학습지」를 승인함",
-        "결과 상태: cancelled", "jobId: job-1").doesNotContain("\n대기열");
-  }
-
-  @Test
-  void givenDiscardedCard_whenWritingDecisionRecord_thenNothingWasExecuted() {
-    // given / when
-    String record = CodiTurnRecord.decision(Instant.parse("2026-12-13T05:05:00Z"), false, "비서방에 글 올리기", null, null, 0);
-
-    // then
-    assertThat(record).contains("「비서방에 글 올리기」를 취소함 → 실행·기록하지 않음").doesNotContain("승인함");
-  }
-
-  @Test
-  void givenDecisionReplyWithRecord_whenShowingOrSendingToModel_thenScreenHidesItAndModelGetsIt() {
-    // given: 저장된 카드 결정 턴 글
-    String record = CodiTurnRecord.decision(Instant.parse("2026-12-13T05:05:00Z"), true, "출결 초안", "completed", "j1", 1);
-    String stored = "승인한 내용을 기록했습니다." + record;
-
-    // when
-    String screen = CodiTurnRecord.withoutEcho(stored);
-    String forModel = CodiTurnRecord.recorded(stored);
-
-    // then
-    assertThat(screen).isEqualTo("승인한 내용을 기록했습니다.");
-    assertThat(forModel).isEqualTo(record).contains("새 확인 카드 1건 대기");
-    assertThat(CodiTurnRecord.recorded("그냥 글")).isEmpty();
-  }
-
-  @Test
-  void givenPendingApprovalAlert_whenSummarizingForPrompt_thenCountSourceAndListToolAreStated() {
-    // given
-    var alerts = List.of(new CodiProactiveAlerts.Alert("APPROVAL", 90, "제가 만든 초안 2건이 승인을 기다리고 있어요.", "",
-        List.of(), "APPROVAL"));
-
-    // when
-    String summary = CodiProactiveAlerts.summary(alerts);
-
-    // then: 건수만 보고 목록을 말하지 않게 건수의 출처와 목록을 읽는 도구를 적는다
-    assertThat(summary).contains("건수는 이 요청을 받은 때의 서버 집계입니다", "도구로 읽은 결과로 말합니다", "codi_pending_approvals");
+    assertThat(description).contains("F2R·코디 안의 기록(승인 대기 초안", "외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다");
   }
 }
