@@ -1,0 +1,116 @@
+name: codi-guard
+
+# 코디 지시문(모델이 읽는 글) 증가 차단 — 원장 확정 2026-12-14.
+# 코디가 잘못하면 규칙·금지·대본을 붙이지 말고 원인(데이터·도구·기억)을 고친다.
+# PR head와 merge-base(main)의 코디 글 스냅샷을 비교해
+#   - 금지어(하지 마·금지·절대·never·do not …)가 하나라도 늘거나
+#   - 전체 글자 수가 2% 넘게 늘면 실패한다.
+# 이 워크플로·스냅샷 클래스·CODEOWNERS를 고치는 PR도 실패한다.
+# 우회: 원장 승인 라벨 owner-approved-codi-limit (라벨을 붙이거나 떼면 다시 돈다).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: codi-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  codi-guard:
+    name: codi-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BYPASS: ${{ contains(github.event.pull_request.labels.*.name, 'owner-approved-codi-limit') }}
+      GUARD_DIR: src/test/java/f2r/tutor_solution/private_tutor_solution_back/codiguard
+      GUARD_TESTS: f2r.tutor_solution.private_tutor_solution_back.codiguard.*
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Find merge-base with main
+        id: base
+        run: |
+          git fetch --no-tags origin "${{ github.event.pull_request.base.ref }}"
+          base=$(git merge-base FETCH_HEAD HEAD)
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+          echo "merge-base: $base"
+          if git diff --name-only "$base" HEAD | grep -q '^src/main/'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "src/main 변경 없음 → 코디 글 비교는 건너뜀"
+          fi
+
+      - name: Protect the guard itself
+        run: |
+          changed=$(git diff --name-only "${{ steps.base.outputs.sha }}" HEAD | grep -E \
+            "^(\.github/workflows/codi-guard\.yml|\.github/CODEOWNERS|${GUARD_DIR}/)" || true)
+          if [ -z "$changed" ]; then echo "codi-guard 보호 파일 변경 없음"; exit 0; fi
+          echo "codi-guard 보호 파일이 바뀌었습니다:"
+          echo "$changed" | sed 's/^/  - /'
+          if [ "$BYPASS" = "true" ]; then
+            echo "원장 승인 라벨 owner-approved-codi-limit 있음 → 통과"
+            exit 0
+          fi
+          echo "::error title=codi-guard::가드 파일 변경은 원장 승인 라벨 owner-approved-codi-limit이 있어야 합니다."
+          exit 1
+
+      - name: Set up JDK 21 (Temurin)
+        if: steps.base.outputs.code == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        if: steps.base.outputs.code == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Snapshot on PR head (+ comparator unit tests)
+        if: steps.base.outputs.code == 'true'
+        env:
+          CODI_GUARD_OUT: ${{ runner.temp }}/codi-head.txt
+        run: |
+          chmod +x gradlew
+          ./gradlew test --no-daemon --tests "$GUARD_TESTS" --rerun
+
+      - name: Snapshot on merge-base
+        if: steps.base.outputs.code == 'true'
+        env:
+          CODI_GUARD_OUT: ${{ runner.temp }}/codi-base.txt
+          CODI_GUARD_LENIENT: 'true'
+        run: |
+          base_dir="$RUNNER_TEMP/codi-base-src"
+          git worktree add --detach "$base_dir" "${{ steps.base.outputs.sha }}"
+          # base에도 head와 같은 스냅샷 도구를 넣어 같은 방법으로 센다(base main에 아직 가드가 없어도 동작).
+          rm -rf "$base_dir/$GUARD_DIR"
+          mkdir -p "$base_dir/$GUARD_DIR"
+          cp "$GUARD_DIR/CodiGuard.java" "$GUARD_DIR/CodiPromptSnapshot.java" "$GUARD_DIR/CodiPromptSnapshotTest.java" "$base_dir/$GUARD_DIR/"
+          cd "$base_dir"
+          chmod +x gradlew
+          ./gradlew test --no-daemon --tests "f2r.tutor_solution.private_tutor_solution_back.codiguard.CodiPromptSnapshotTest" --rerun
+
+      - name: Compare (prohibition phrases, +2% size)
+        if: steps.base.outputs.code == 'true'
+        run: |
+          set +e
+          java -Dstdout.encoding=UTF-8 "$GUARD_DIR/CodiGuard.java" "$RUNNER_TEMP/codi-base.txt" "$RUNNER_TEMP/codi-head.txt" | tee "$RUNNER_TEMP/codi-guard.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          { echo '## codi-guard'; echo '```'; cat "$RUNNER_TEMP/codi-guard.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 0 ]; then exit 0; fi
+          if [ "$BYPASS" = "true" ]; then
+            echo "원장 승인 라벨 owner-approved-codi-limit 있음 → 위 증가를 허용하고 통과"
+            exit 0
+          fi
+          echo "::error title=codi-guard::코디 지시문의 금지어 증가 또는 크기 2% 초과 — 위 목록의 섹션·문구를 확인하세요."
+          exit 1
