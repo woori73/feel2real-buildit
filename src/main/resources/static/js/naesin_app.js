@@ -69,6 +69,13 @@
     return (!kind || kind === 'NAESIN' ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
   };
 
+  // 응시 시작(POST) 응답을 TestPrep 응시 화면(tp-run)에 넘긴다 → 그 화면이 같은 문항을 다시 받지 않는다(testprep.js TP.takeHandoff, 같은 열쇠).
+  // 내신(run)·SAT(sat-run) 화면은 따로 읽으므로 넘기지 않는다. 저장소를 못 쓰면 그냥 넘어간다(응시 화면이 서버에서 읽는다).
+  NA.saveHandoff = function (storage, kind, view, now) {
+    if (!view || !view.attemptId || !kind || kind === 'NAESIN' || kind === 'SAT') return false;
+    try { storage.setItem('tp-attempt:' + view.attemptId, JSON.stringify({ at: now, view })); return true; } catch (e) { return false; }
+  };
+
   NA.score = (s, max) => (s == null ? '' : s + (max == null ? '' : ' / ' + max) + '점');
 
   NA.examItem = function (e) {
@@ -132,7 +139,9 @@
     try {
       const params = btn.dataset.assignment ? { assignmentId: Number(btn.dataset.assignment) } : { examCode: btn.dataset.start };
       const a = await call('/api/naesintest/app/attempts', { method: 'POST', body: JSON.stringify(params) });
-      location.href = NA.runUrl(a.kind || btn.dataset.kind, a.attemptId);
+      const kind = a.kind || btn.dataset.kind;
+      try { NA.saveHandoff(window.sessionStorage, kind, a, Date.now()); } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
+      location.href = NA.runUrl(kind, a.attemptId);
     } catch (e) { btn.disabled = false; status(e.message); }
   }
 

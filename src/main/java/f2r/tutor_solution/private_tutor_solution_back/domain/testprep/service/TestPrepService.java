@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpAttempt;
@@ -22,6 +23,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -135,7 +137,7 @@ public class TestPrepService {
     attempt = attemptRepository.save(attempt);
 
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
-        attempt.getStatus(), ISO.format(attempt.getDeadlineAt()),
+        attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()),
         Duration.between(now, attempt.getDeadlineAt()).getSeconds(),
         questions.stream().map(this::toRunQuestion).toList(), Map.of(), disclaimerFor(exam.getKind()));
   }
@@ -156,7 +158,7 @@ public class TestPrepService {
     Duration timeLeft = Duration.between(now(attempt), attempt.getDeadlineAt());
     long remaining = Math.max(0, timeLeft.toSeconds() + (version != null && timeLeft.getNano() != 0 ? 1 : 0));
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
-        attempt.getStatus(), ISO.format(attempt.getDeadlineAt()), remaining,
+        attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()), remaining,
         questions, saved, disclaimerFor(exam.getKind()), version == null ? null : version.hash(),
         version == null ? null : runImages(version),
         version == null ? null : Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds());
@@ -373,7 +375,7 @@ public class TestPrepService {
           q.getExplanation(), q.getOrderNo(), q.getKoHelpJson(), q.getPoints(), awarded);
     }).toList();
     return new ReviewView(attempt.getAttemptId(), exam.getTitle(), exam.getKind(),
-        attempt.getSubmittedAt() == null ? null : ISO.format(attempt.getSubmittedAt()),
+        shown(attempt, attempt.getSubmittedAt()),
         Boolean.TRUE.equals(attempt.getOvertime()),
         attempt.getOverallBand() == null ? null : attempt.getOverallBand().doubleValue(),
         attempt.getAutoAccuracy() == null ? null : attempt.getAutoAccuracy().doubleValue(),
@@ -400,8 +402,8 @@ public class TestPrepService {
           exam == null ? null : exam.getExamCode(),
           exam == null ? null : exam.getKind(),
           exam == null ? "(deleted exam)" : exam.getTitle(),
-          a.getStatus(), ISO.format(a.getStartedAt()),
-          a.getSubmittedAt() == null ? null : ISO.format(a.getSubmittedAt()),
+          a.getStatus(), shown(a, a.getStartedAt()),
+          shown(a, a.getSubmittedAt()),
           a.getOverallBand() == null ? null : a.getOverallBand().doubleValue(),
           a.getAutoAccuracy() == null ? null : a.getAutoAccuracy().doubleValue(),
           count, effectiveScore(a), totalMax(sections), correctCount(sections), autoCount(sections));
@@ -452,7 +454,7 @@ public class TestPrepService {
       String prompt = q.getPrompt() == null ? "" : q.getPrompt();
       wrongItems.add(new WrongItem(q.getQuestionId(), exam.getExamId(), exam.getExamCode(), exam.getTitle(),
           exam.getKind(), q.getSection(), q.getTaskType(),
-          prompt.length() > 90 ? prompt.substring(0, 90) + "…" : prompt, ISO.format(w.getAnsweredAt()),
+          prompt.length() > 90 ? prompt.substring(0, 90) + "…" : prompt, shownServerTime(w.getAnsweredAt()),
           q.getOrderNo()));
     }
     wrongItems.sort(Comparator.comparing(WrongItem::lastWrongAt, Comparator.nullsLast(Comparator.reverseOrder())));
@@ -516,6 +518,25 @@ public class TestPrepService {
 
   private static LocalDateTime now(TpAttempt attempt) {
     return attempt.getAssignmentId() == null ? LocalDateTime.now() : LocalDateTime.now(ExamVersions.KST);
+  }
+
+  /**
+   * 응시 시각을 화면에 보낼 한국 시간 글자("yyyy-MM-dd HH:mm:ss")로 바꾼다(2026-12-13, 재원생 실증 리허설 「제출 시각이 9시간 늦게 보임」).
+   * 저장 규칙은 그대로 둔다: 반·학생 묶음 배정(assignmentId 있음) 응시는 이미 한국 시간으로 기록하고({@link #now(TpAttempt)}),
+   * 그 밖의 응시(회원 연습·재원생 앱 개인 배정)는 서버 기본 시간대(운영 EC2 = UTC)로 기록한다.
+   */
+  static String shown(TpAttempt attempt, LocalDateTime t) {
+    return shown(attempt, t, ZoneId.systemDefault());
+  }
+
+  static String shown(TpAttempt attempt, LocalDateTime t, ZoneId serverZone) {
+    if (t == null) return null;
+    return ISO.format(attempt.getAssignmentId() != null ? t : t.atZone(serverZone).withZoneSameInstant(KstTime.ZONE).toLocalDateTime());
+  }
+
+  /** 늘 서버 기본 시간대로 기록하는 칸(답 저장 시각 등)을 한국 시간 글자로. */
+  static String shownServerTime(LocalDateTime t) {
+    return t == null ? null : ISO.format(KstTime.toKst(t));
   }
 
   private TpExam examOf(TpAttempt attempt, ExamVersions.Version version) {
@@ -637,7 +658,7 @@ public class TestPrepService {
 
   private Scorecard toScorecard(TpAttempt attempt, TpExam exam, ExamVersions.Version version) {
     return new Scorecard(attempt.getAttemptId(), exam.getTitle(),
-        attempt.getSubmittedAt() == null ? null : ISO.format(attempt.getSubmittedAt()),
+        shown(attempt, attempt.getSubmittedAt()),
         Boolean.TRUE.equals(attempt.getOvertime()),
         attempt.getOverallBand() == null ? null : attempt.getOverallBand().doubleValue(),
         attempt.getAutoAccuracy() == null ? null : attempt.getAutoAccuracy().doubleValue(),

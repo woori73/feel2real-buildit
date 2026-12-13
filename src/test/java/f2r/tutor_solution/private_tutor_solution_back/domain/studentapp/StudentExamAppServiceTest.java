@@ -35,6 +35,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.TimeZone;
 import org.junit.jupiter.api.DisplayName;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class StudentExamAppServiceTest {
   }
 
   @Test
-  @DisplayName("given 두 번째 응시 제출 when 기록하면 then 2번째 응시·점수·걸린 시간·오답(번호·유형·내 답/정답)이 학생부(source=APP)와 응시 기록에 남는다")
+  @DisplayName("given 두 번째 응시 제출 when 기록하면 then 2번째 응시·점수·걸린 시간·오답(번호·유형·내 답/정답)이 학생부(source=APP)와 응시 기록에 남고 학생부 날짜는 한국 날짜다")
   void submit_recordsResultAndGrading() {
     // given
     when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
@@ -126,12 +127,18 @@ class StudentExamAppServiceTest {
     when(lessonRecords.createGrading(eq(1L), eq(7L), any(GradingForm.class), eq("APP"))).thenReturn(
         new GradingView(99L, 7L, null, "2026-11-26", null, null, 3, 1, List.of(), null, "GRADED", "APP", List.of()));
     when(results.save(any(StudentExamResult.class))).thenAnswer(i -> i.getArgument(0));
-    // when
-    service.submit(p, 50L, null);
-    // then
+    // when: 운영 서버(UTC)가 16:12에 기록한 제출 = 한국 11월 27일 01:12
+    TimeZone original = TimeZone.getDefault();
+    TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+    try {
+      service.submit(p, 50L, null);
+    } finally {
+      TimeZone.setDefault(original);
+    }
+    // then: 학생부 채점 날짜는 한국 날짜(서버 날짜 11월 26일이 아님)
     ArgumentCaptor<GradingForm> form = ArgumentCaptor.forClass(GradingForm.class);
     verify(lessonRecords).createGrading(eq(1L), eq(7L), form.capture(), eq("APP"));
-    assertThat(form.getValue().gradedOn()).isEqualTo("2026-11-26");
+    assertThat(form.getValue().gradedOn()).isEqualTo("2026-11-27");
     assertThat(form.getValue().material()).isEqualTo("압구정중 2학년 기말 1회 · 2번째 응시");
     assertThat(form.getValue().totalCount()).isEqualTo(3);
     assertThat(form.getValue().correctCount()).isEqualTo(1);

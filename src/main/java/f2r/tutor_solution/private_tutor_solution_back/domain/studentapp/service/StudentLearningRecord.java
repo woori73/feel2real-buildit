@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
@@ -90,7 +91,8 @@ public class StudentLearningRecord {
     for (StudentExamResult r : mine) {
       if (attempts.size() >= MAX_ATTEMPTS) break;
       String kind = kinds.computeIfAbsent(r.getExamCode(), this::kindOf);
-      var row = attempt(r.getAttemptId(), r.getExamTitle(), kind, r.getSubmittedAt(), r.getScore(), r.getMaxScore());
+      // 응시 기록(student_exam_results)은 서버 시간대로, 묶음 배정 응시(아래 3)는 한국 시간으로 기록한다 → 한국 시간으로 맞춘다.
+      var row = attempt(r.getAttemptId(), r.getExamTitle(), kind, KstTime.toKst(r.getSubmittedAt()), r.getScore(), r.getMaxScore());
       row.put("assignment", "APP");
       row.put("correct", r.getCorrectCount() + "/" + r.getTotalCount());
       row.put("wrongItems", wrongFromStored(r.getWrongItems(), teacherNotes(r.getAttemptId())));
@@ -113,7 +115,7 @@ public class StudentLearningRecord {
       row.put("kind", exam.get().getKind());
       row.put("kindLabel", StudentExamAdminService.KIND_LABELS.get(exam.get().getKind()));
       row.put("status", inProgress.isEmpty() ? "NOT_STARTED" : "IN_PROGRESS");
-      row.put("assignedAt", str(a.getAssignedAt()));
+      row.put("assignedAt", str(KstTime.toKst(a.getAssignedAt())));
       unfinished.add(row);
     }
 
