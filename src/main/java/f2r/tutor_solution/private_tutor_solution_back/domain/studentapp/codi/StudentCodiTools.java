@@ -68,7 +68,9 @@ public class StudentCodiTools {
               "required", List.of(), "additionalProperties", false)),
       new CodiStudentModels.ToolSpec(ATTEMPT_REVIEW,
           "내가 제출한 응시를 봅니다(본인 것만). 인자 없이 부르면 최근 응시와 틀린 문항 목록, orderNo를 주면 그 문항의 지문·발문·보기·내 답·정답·"
-              + "저장된 해설·선생님 메모를 돌려줍니다. 정답은 제출한 응시에서만 보입니다.",
+              + "저장된 해설·선생님 메모를 돌려줍니다. 정답은 제출한 응시에서만 보입니다. "
+              + "지문·문제가 그림인 문항(예비고1 독해 등)은 그 그림(최대 2장)을 이 결과 바로 뒤 사용자 차례에 그림으로 붙여 줍니다 — "
+              + "결과의 imageDelivery가 pending_attachment면 그림을 직접 읽고 지문 내용을 근거로 설명하세요.",
           Map.of("type", "object", "properties", Map.of(
               "attemptId", Map.of("type", "integer", "description", "응시 번호(없으면 가장 최근 제출)"),
               "orderNo", Map.of("type", "integer", "description", "문항 번호(선택)")),
@@ -85,6 +87,9 @@ public class StudentCodiTools {
   private final TpExamRepository tpExams;
   private final ObjectMapper json;
   private final StudentLearningRecord learning;
+  /** 문항 그림 읽기(my_attempt_review의 orderNo). 없으면 글만 돌려준다. */
+  @Autowired(required = false)
+  private StudentCodiItemImages itemImages;
 
   public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
       TpExamRepository tpExams, ObjectMapper json) {
@@ -102,6 +107,10 @@ public class StudentCodiTools {
     this.json = json;
   }
 
+  void setItemImages(StudentCodiItemImages itemImages) {
+    this.itemImages = itemImages;
+  }
+
   /** 학생 한 명의 한 턴 도구. me는 StudentCodiService가 로그인 정보로 확인한 학생이다. */
   Turn open(AuthenticatedPrincipal principal, StudentCodiService.Me me, boolean phoneReady) {
     return new Turn(principal, me.businessId(), me.student().getStudentId(), me.student().getSchool(), phoneReady);
@@ -115,6 +124,8 @@ public class StudentCodiTools {
     private final String school;
     private final boolean phoneReady;
     private final List<Map<String, Object>> cards = new ArrayList<>();
+    /** 다음 모델 요청에 그림으로 붙일 문항 그림(공급자 루프가 takeImages로 꺼낸다). */
+    private final List<CodiStudentModels.Image> pendingImages = new ArrayList<>();
 
     Turn(AuthenticatedPrincipal principal, Long businessId, Long studentId, String school, boolean phoneReady) {
       this.principal = Objects.requireNonNull(principal);
@@ -127,6 +138,13 @@ public class StudentCodiTools {
     @Override
     public List<CodiStudentModels.ToolSpec> specs() {
       return SPECS;
+    }
+
+    @Override
+    public List<CodiStudentModels.Image> takeImages() {
+      var out = List.copyOf(pendingImages);
+      pendingImages.clear();
+      return out;
     }
 
     /** 화면에 붙일 카드(링크 묶음·휴대폰 카드). 저장하지 않는다. */
@@ -292,9 +310,10 @@ public class StudentCodiTools {
       q.put("orderNo", item.orderNo());
       if (!isBlank(item.section())) q.put("section", item.section());
       if (!isBlank(item.taskType())) q.put("type", item.taskType());
-      if (!isBlank(item.bodyText())) q.put("passage", item.bodyText());
-      q.put("prompt", item.prompt());
-      q.put("choices", item.choices() == null ? List.of() : item.choices());
+      if (!isBlank(item.bodyText())) q.put("passage", StudentCodiItemImages.withoutMarks(item.bodyText()));
+      q.put("prompt", StudentCodiItemImages.withoutMarks(item.prompt()));
+      q.put("choices", item.choices() == null ? List.of()
+          : item.choices().stream().map(StudentCodiItemImages::withoutMarks).toList());
       q.put("myAnswer", isBlank(item.yourAnswer()) ? null : item.yourAnswer());
       q.put("correctAnswer", item.correctAnswer());
       q.put("isCorrect", item.isCorrect());
@@ -303,9 +322,29 @@ public class StudentCodiTools {
       if (!isBlank(item.explanation())) q.put("explanation", item.explanation());
       if (notes.containsKey(item.orderNo())) q.put("teacherNote", notes.get(item.orderNo()));
       out.put("item", q);
+      attachImages(review, item, out);
       cards.add(linksCard("이 문제 해설 화면", List.of(Map.of("label", review.examTitle() + " · " + item.orderNo() + "번",
           "url", reviewLink + "&q=" + item.orderNo()))));
       return out;
+    }
+
+    /**
+     * 문항 그림을 서버 저장소에서 읽어 다음 요청에 붙이도록 줄 세우고, 모델에게 그림이 어떻게 오는지 정직하게 적는다.
+     * 응시 주인 확인은 이미 exams.review(principal, id)가 했다.
+     */
+    private void attachImages(ReviewView review, ReviewItem item, Map<String, Object> out) {
+      if (StudentCodiItemImages.paths(item).isEmpty()) return;
+      var images = itemImages == null ? List.<CodiStudentModels.Image>of() : itemImages.load(review, item);
+      if (images.isEmpty()) {
+        out.put("imageDelivery", "unavailable");
+        out.put("imageMessage", "이 문항의 그림을 지금 불러오지 못했어. 해설 화면 링크로 같이 보자고 안내해.");
+        return;
+      }
+      pendingImages.addAll(images);
+      out.put("images", images.size());
+      out.put("imageDelivery", "pending_attachment");
+      out.put("imageMessage", "이 문항의 지문·문제 그림 " + images.size() + "장을 이 결과 바로 뒤 사용자 차례에 그림으로 붙여."
+          + " 아직 보지 않았으니 그림을 직접 읽고, 지문 내용을 근거로 설명해.");
     }
 
     /** 본인 학습 기록(로그인 코드의 사업체·학생으로만 정한다). */

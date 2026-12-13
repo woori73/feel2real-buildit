@@ -143,4 +143,54 @@ class StudentCodiReviewToolsTest {
     verify(learning, never()).build(eq(BUSINESS), eq(8L), org.mockito.ArgumentMatchers.anyBoolean());
     verify(learning, never()).build(eq(2L), anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
   }
+
+  @Test
+  void givenPreHighItemWhosePassageIsAnImage_whenAskedByOrderNo_thenImagesAreQueuedForTheModelAndPathsHidden() throws Exception {
+    // given: 예비고1 응시(그림 지문). 그림은 해설과 함께 실린 바이트(ReviewView.images)에서 읽는다
+    long preHigh = 72L;
+    String png = java.util.Base64.getEncoder().encodeToString(StudentCodiItemImagesTest.png(40, 30));
+    var item = new ReviewItem(2L, "READING", "READ_PASSAGE", "독해 19번\n[[img:/naesin/prehigh/q2.webp]]",
+        "[[img:/naesin/prehigh/p2.webp]]", null, List.of("①", "②", "③", "④", "⑤"), "②", "④", false, true,
+        "정답 ④ · 주제", 2, null, 1);
+    when(examApp.review(principal, preHigh)).thenReturn(new ReviewView(preHigh, "예비고1 영어 1부", "NAESIN",
+        "2026-12-12T10:00:00", false, null, null, List.of(), List.of(item), null, 0, 1, null,
+        Map.of("/naesin/prehigh/q2.webp", png, "/naesin/prehigh/p2.webp", png)));
+    tools.setItemImages(new StudentCodiItemImages(null, path -> null));
+
+    // when
+    var out = run(StudentCodiTools.ATTEMPT_REVIEW, Map.of("attemptId", preHigh, "orderNo", 2));
+    var images = turn.takeImages();
+
+    // then
+    assertThat(out.path("imageDelivery").asText()).isEqualTo("pending_attachment");
+    assertThat(out.path("images").asInt()).isEqualTo(2);
+    assertThat(out.toString()).doesNotContain("/naesin/prehigh/").contains("[그림]");
+    assertThat(images).extracting(i -> i.label()).containsExactly("2번 문항 그림 1/2", "2번 문항 그림 2/2");
+    assertThat(turn.takeImages()).isEmpty();
+  }
+
+  @Test
+  void givenAnotherStudentsAttempt_whenAskedByOrderNo_thenNoImageIsLoaded() throws Exception {
+    // given
+    var images = mock(StudentCodiItemImages.class);
+    tools.setItemImages(images);
+
+    // when
+    var out = run(StudentCodiTools.ATTEMPT_REVIEW, Map.of("attemptId", OTHER_ATTEMPT, "orderNo", 2));
+
+    // then
+    assertThat(out.path("error").asText()).isNotBlank();
+    assertThat(turn.takeImages()).isEmpty();
+    org.mockito.Mockito.verifyNoInteractions(images);
+  }
+
+  @Test
+  void givenTextOnlyItem_whenAskedByOrderNo_thenNoImageFieldsAndNothingQueued() throws Exception {
+    // when
+    var out = run(StudentCodiTools.ATTEMPT_REVIEW, Map.of("attemptId", MY_ATTEMPT, "orderNo", 1));
+
+    // then
+    assertThat(out.has("imageDelivery")).isFalse();
+    assertThat(turn.takeImages()).isEmpty();
+  }
 }
