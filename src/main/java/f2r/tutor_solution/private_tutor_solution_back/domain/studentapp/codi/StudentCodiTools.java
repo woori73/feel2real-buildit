@@ -7,6 +7,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentLearningRecord;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewItem;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.NaesinTestPageController;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -36,6 +40,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class StudentCodiTools {
   public static final String MOCK_EXAMS = "student_mock_exams";
   public static final String MATERIALS = "student_materials";
+  public static final String ATTEMPT_REVIEW = "my_attempt_review";
+  public static final String LEARNING_RECORD = "my_learning_record";
   static final String LINKS_CARD = "STUDENT_LINKS";
   static final String APP_HOME = "/naesintest/app";
   static final int MAX_RESULTS = 5;
@@ -60,6 +66,17 @@ public class StudentCodiTools {
                   "description", "SCHOOL=우리 학교 자료, LESSON=학원 수업 범위·숙제, GRADED=채점된 학습지. 말이 없으면 ALL"),
               "query", Map.of("type", "string", "description", "제목·범위 일부(선택)")),
               "required", List.of(), "additionalProperties", false)),
+      new CodiStudentModels.ToolSpec(ATTEMPT_REVIEW,
+          "내가 제출한 응시를 봅니다(본인 것만). 인자 없이 부르면 최근 응시와 틀린 문항 목록, orderNo를 주면 그 문항의 지문·발문·보기·내 답·정답·"
+              + "저장된 해설·선생님 메모를 돌려줍니다. 정답은 제출한 응시에서만 보입니다.",
+          Map.of("type", "object", "properties", Map.of(
+              "attemptId", Map.of("type", "integer", "description", "응시 번호(없으면 가장 최근 제출)"),
+              "orderNo", Map.of("type", "integer", "description", "문항 번호(선택)")),
+              "required", List.of(), "additionalProperties", false)),
+      new CodiStudentModels.ToolSpec(LEARNING_RECORD,
+          "내 학습 기록을 한 번에 봅니다(본인 것만): 최근 응시 점수, 틀린 문항의 유형 태그·무응답/오답·선생님 메모, 배정됐지만 아직 안 낸 시험, "
+              + "학원 채점 기록, 저장된 약점 정리.",
+          Map.of("type", "object", "properties", Map.of(), "required", List.of(), "additionalProperties", false)),
       new CodiStudentModels.ToolSpec(CodiStudentPhone.TOOL, CodiStudentPhone.DESCRIPTION, CodiStudentPhone.schema()));
 
   private final StudentExamAppService exams;
@@ -67,9 +84,17 @@ public class StudentCodiTools {
   private final EasyLessonRecordService lessons;
   private final TpExamRepository tpExams;
   private final ObjectMapper json;
+  private final StudentLearningRecord learning;
 
   public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
       TpExamRepository tpExams, ObjectMapper json) {
+    this(exams, results, lessons, tpExams, json, null);
+  }
+
+  @Autowired
+  public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
+      TpExamRepository tpExams, ObjectMapper json, StudentLearningRecord learning) {
+    this.learning = learning;
     this.exams = exams;
     this.results = results;
     this.lessons = lessons;
@@ -117,6 +142,8 @@ public class StudentCodiTools {
         out = switch (name == null ? "" : name) {
           case MOCK_EXAMS -> mockExams(word(args, "status", "ALL"), word(args, "query", ""));
           case MATERIALS -> materials(word(args, "kind", "ALL"), word(args, "query", ""));
+          case ATTEMPT_REVIEW -> attemptReview(number(args, "attemptId"), number(args, "orderNo"));
+          case LEARNING_RECORD -> learningRecord();
           case CodiStudentPhone.TOOL -> phone(args);
           default -> Map.of("error", "학생 코디에 없는 도구야.");
         };
@@ -208,6 +235,83 @@ public class StudentCodiTools {
         out.add(item(String.valueOf(i.orderNo()), i.taskType(), "내 답 " + blank(i.yourAnswer()) + " · 정답 " + blank(i.correctAnswer())));
       }
       return out;
+    }
+
+    /**
+     * 본인 응시 검토. 응시 주인 확인(남의 응시 404)과 제출 전 정답 숨김(400)은 StudentExamAppService.review → TestPrepService가 한다.
+     * 화면 카드로 해설 화면 링크를 붙인다. 코디는 이 자료로 자기 말로 설명한다.
+     */
+    private Map<String, Object> attemptReview(Long attemptId, Long orderNo) {
+      var recent = exams.me(principal).results();
+      var out = new LinkedHashMap<String, Object>();
+      out.put("recentAttempts", recent.stream().limit(MAX_RESULTS).map(r -> {
+        var row = new LinkedHashMap<String, Object>();
+        row.put("attemptId", r.attemptId());
+        row.put("title", r.examTitle());
+        row.put("kind", r.kind());
+        row.put("submittedAt", r.submittedAt());
+        if (r.score() != null) row.put("score", r.score() + (r.maxScore() == null ? "" : "/" + r.maxScore()));
+        row.put("correct", r.correctCount() + "/" + r.totalCount());
+        return row;
+      }).toList());
+      Long id = attemptId != null ? attemptId : recent.isEmpty() ? null : recent.getFirst().attemptId();
+      if (id == null) {
+        out.put("note", "아직 제출한 시험이 없어.");
+        return out;
+      }
+      ReviewView review;
+      try {
+        review = exams.review(principal, id);
+      } catch (ResponseStatusException e) {
+        if (e.getStatusCode().value() == 400) throw new IllegalStateException("아직 제출 전인 시험이라 정답·해설은 제출한 뒤에 볼 수 있어.");
+        throw new IllegalArgumentException("내 응시에서 찾지 못했어.");
+      }
+      Map<Integer, String> notes = learning == null ? Map.of() : learning.teacherNotes(id);
+      out.put("attemptId", review.attemptId());
+      out.put("title", review.examTitle());
+      out.put("kind", review.kind());
+      if (review.totalScaled() != null) out.put("score", review.totalScaled() + (review.totalMax() == null ? "" : "/" + review.totalMax()));
+      String reviewLink = reviewUrl(review.kind(), review.attemptId());
+      out.put("reviewLink", reviewLink);
+      if (orderNo == null) {
+        out.put("wrongItems", review.items().stream().filter(i -> i.autoScore() && !Boolean.TRUE.equals(i.isCorrect()))
+            .limit(MAX_WRONG).map(i -> {
+              var row = new LinkedHashMap<String, Object>();
+              row.put("orderNo", i.orderNo());
+              if (!isBlank(i.taskType())) row.put("type", i.taskType());
+              row.put("outcome", isBlank(i.yourAnswer()) ? StudentLearningRecord.UNANSWERED : StudentLearningRecord.WRONG);
+              if (notes.containsKey(i.orderNo())) row.put("teacherNote", notes.get(i.orderNo()));
+              return row;
+            }).toList());
+        cards.add(linksCard("틀린 문제 해설", List.of(Map.of("label", review.examTitle() + " · 해설", "url", reviewLink))));
+        return out;
+      }
+      ReviewItem item = review.items().stream().filter(i -> i.orderNo() != null && i.orderNo().longValue() == orderNo)
+          .findFirst().orElseThrow(() -> new IllegalArgumentException(orderNo + "번 문항이 이 시험에 없어."));
+      var q = new LinkedHashMap<String, Object>();
+      q.put("orderNo", item.orderNo());
+      if (!isBlank(item.section())) q.put("section", item.section());
+      if (!isBlank(item.taskType())) q.put("type", item.taskType());
+      if (!isBlank(item.bodyText())) q.put("passage", item.bodyText());
+      q.put("prompt", item.prompt());
+      q.put("choices", item.choices() == null ? List.of() : item.choices());
+      q.put("myAnswer", isBlank(item.yourAnswer()) ? null : item.yourAnswer());
+      q.put("correctAnswer", item.correctAnswer());
+      q.put("isCorrect", item.isCorrect());
+      q.put("outcome", Boolean.TRUE.equals(item.isCorrect()) ? "CORRECT"
+          : isBlank(item.yourAnswer()) ? StudentLearningRecord.UNANSWERED : StudentLearningRecord.WRONG);
+      if (!isBlank(item.explanation())) q.put("explanation", item.explanation());
+      if (notes.containsKey(item.orderNo())) q.put("teacherNote", notes.get(item.orderNo()));
+      out.put("item", q);
+      cards.add(linksCard("이 문제 해설 화면", List.of(Map.of("label", review.examTitle() + " · " + item.orderNo() + "번",
+          "url", reviewLink + "&q=" + item.orderNo()))));
+      return out;
+    }
+
+    /** 본인 학습 기록(로그인 코드의 사업체·학생으로만 정한다). */
+    private Map<String, Object> learningRecord() {
+      if (learning == null) throw new IllegalStateException("학습 기록을 지금 볼 수 없어.");
+      return learning.build(businessId, studentId, true);
     }
 
     private Map<String, Object> materials(String kind, String query) {
@@ -331,6 +435,14 @@ public class StudentCodiTools {
   private static <T> List<T> list(Object value, Class<T> type) {
     if (!(value instanceof List<?> raw)) return List.of();
     return raw.stream().filter(type::isInstance).map(type::cast).toList();
+  }
+
+  /** 양의 정수 인자(모델이 문자열로 보내도 받는다). 없거나 틀리면 null. */
+  static Long number(Map<String, Object> args, String key) {
+    Object v = args.get(key);
+    if (v instanceof Number n && n.longValue() > 0) return n.longValue();
+    if (v instanceof String s && s.strip().matches("\\d{1,12}")) return Long.valueOf(s.strip());
+    return null;
   }
 
   private static String word(Map<String, Object> args, String key, String fallback) {

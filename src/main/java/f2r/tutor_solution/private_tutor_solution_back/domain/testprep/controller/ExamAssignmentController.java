@@ -122,6 +122,21 @@ public class ExamAssignmentController {
     }
   }
 
+  public record WebSetRequest(String examCode, Long classId, String groupName, List<Long> studentIds) {}
+
+  /** TestPrep 세트(TOEIC·iBT·어휘·SAT)를 반·학생 묶음에 배정한다. 학생마다 학생 앱 회차 배정이 들어간다(기간 없음, 같은 대상에 다시 보내도 같다). */
+  @PostMapping(path = API + "/sets", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @ResponseBody
+  public ExamAssignments.SetResult createSet(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
+      @RequestBody WebSetRequest req) {
+    try {
+      return assignments.assignSetFromWeb(p, new ExamAssignments.Request(businessId, req.examCode(), req.classId(),
+          req.groupName(), req.studentIds(), null, null));
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+    }
+  }
+
   public record RemoveRequest(boolean acknowledgeStarted, boolean hide) {}
 
   @PutMapping(path = API + "/{assignmentId}/students/{studentId}/visibility", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -84,6 +84,43 @@
       return [{ kind: 'share', label: p.action === 'DELEGATE' ? '비서 앱에 맡기기(공유)' : '공유로 보내기', text: p.message || p.target || '' }];
     },
 
+    /** 재원생 앱과 같은 시험·해설 화면 주소(naesin_app.js NA.runUrl·reviewUrl과 같음). */
+    runUrl(kind, attemptId) {
+      const base = !kind || kind === 'NAESIN' ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
+      return base + '?attempt=' + encodeURIComponent(attemptId);
+    },
+    reviewUrl(kind, attemptId) {
+      return (!kind || kind === 'NAESIN' ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
+    },
+    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT' },
+
+    /**
+     * 내 시험 목록(/api/naesintest/app/me): 아직 안 낸 배정 시험은 「시험 보기·이어서 풀기」, 제출한 시험은 해설과 「코디에게 묻기」.
+     * action.kind: start(배정 응시 시작) · resume(풀던 응시) · none(응시 기간 외).
+     */
+    examRows(me) {
+      const rows = [];
+      ((me && me.exams) || []).forEach(e => {
+        if (e.attempts && !e.inProgressAttemptId && (e.assignmentId || !e.available)) return; // 제출한 버전 배정은 아래 기록에
+        const meta = [SC.KIND_LABELS[e.kind] || '시험', e.questionCount + '문항'];
+        let action;
+        if (e.inProgressAttemptId) action = { kind: 'resume', label: '이어서 풀기', url: SC.runUrl(e.kind, e.inProgressAttemptId) };
+        else if (e.assignmentId && !e.available) action = { kind: 'none', label: '응시 기간 외' };
+        else action = { kind: 'start', label: e.attempts ? '다시 풀기' : '시험 보기', examCode: e.examCode,
+          assignmentId: e.assignmentId || null, examKind: e.kind };
+        rows.push({ title: e.title, meta: meta.join(' · '), action });
+      });
+      return rows;
+    },
+    resultRows(me) {
+      return ((me && me.results) || []).slice(0, 5).map(r => ({
+        title: r.examTitle,
+        meta: (r.score == null ? '' : r.score + (r.maxScore == null ? '' : '/' + r.maxScore) + '점 · ') + r.correctCount + '/' + r.totalCount + ' 정답',
+        reviewUrl: SC.reviewUrl(r.kind, r.attemptId),
+        ask: r.examTitle + ' 틀린 문제 같이 보자'
+      }));
+    },
+
     /** 친구 초대 문구(이름·학교·학원 없음). 링크는 따로 붙는다. */
     INVITE_TEXT: '공부할 때 쓰는 AI 비서 「코디」 같이 써 보자! 모르는 문제 찍으면 풀어 주고, 알람·일정도 맞춰 줘.',
 
@@ -546,6 +583,47 @@
     });
   }
 
+  // 내 시험: 원장님이 배정한 시험(TestPrep 세트·디지털 모의고사)과 최근 제출 기록. 풀기는 기존 학생 앱 시험 화면을 연다.
+  async function loadExams() {
+    let me;
+    try {
+      const res = await fetch('/api/naesintest/app/me', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      me = await res.json();
+    } catch (e) { return; }
+    const ul = $('scExams');
+    ul.innerHTML = '';
+    SC.examRows(me).forEach(row => {
+      const li = document.createElement('li');
+      li.className = 'na-card sc-card';
+      li.innerHTML = '<b>' + SC.esc(row.title) + '</b><p>' + SC.esc(row.meta) + '</p>';
+      if (row.action.kind === 'none') li.insertAdjacentHTML('beforeend', '<p class="sc-tip">' + SC.esc(row.action.label) + '</p>');
+      else addButton(li, row.action.label, () => openExam(row.action));
+      ul.appendChild(li);
+    });
+    SC.resultRows(me).forEach(row => {
+      const li = document.createElement('li');
+      li.className = 'na-card sc-card';
+      li.innerHTML = '<b>' + SC.esc(row.title) + '</b><p>' + SC.esc(row.meta) + '</p>';
+      addButton(li, '틀린 문제 코디에게 묻기', () => ask('ASK_TYPED', row.ask));
+      addButton(li, '해설 보기', () => { location.href = row.reviewUrl; }, true);
+      ul.appendChild(li);
+    });
+    $('scExamsBox').hidden = !ul.children.length;
+  }
+
+  async function openExam(action) {
+    if (action.url) { location.href = action.url; return; }
+    try {
+      const res = await fetch('/api/naesintest/app/attempts', Object.assign({ credentials: 'same-origin' },
+        json('POST', action.assignmentId ? { assignmentId: Number(action.assignmentId) } : { examCode: action.examCode })));
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) { status(body.message || SC.failureText(res.status)); return; }
+      report('EXAM_APP', 'OK');
+      location.href = SC.runUrl(body.kind || action.examKind, body.attemptId);
+    } catch (e) { status(SC.failureText(0)); }
+  }
+
   function runFeature(feature) {
     if (feature === 'PHOTO_SOLVE') { $('scPhoto').click(); return; }
     if (feature === 'CHIP_EXAM_DAYS') { examDays(); return; }
@@ -648,6 +726,7 @@
     $('scHome').hidden = !home.consented;
     if (!home.consented) return;
     renderCards(home.cards);
+    loadExams();
     showLimit(home.usedToday, home.dailyLimit);
     $('scExamTitle').value = home.examTitle || '';
     $('scExamDate').value = home.examDate || '';

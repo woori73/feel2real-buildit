@@ -74,6 +74,9 @@ document.querySelectorAll('button[data-code]').forEach(button => {
 });
 
 const find = (id) => document.getElementById(id);
+// 시험 종류 이름(서버 StudentExamAdminService.KIND_LABELS와 같음). 내신 밖의 종류는 TestPrep 세트로 배정한다.
+const KIND_LABELS = { NAESIN: '디지털 모의고사(내신)', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT' };
+const isSet = (kind) => !!kind && kind !== 'NAESIN';
 const api = '/api/tutor/easy/exam-assignments';
 const node = (tag, text) => {
   const el = document.createElement(tag);
@@ -128,7 +131,12 @@ if (openAssignment) {
       const data = await request('/preview', params, 'POST', { examCode: exam.value });
       if (sequence !== previewSequence) return;
       revision = data;
-      label.textContent = 'v' + data.versionNo + ' · ' + data.questionCount + '문항 · ' + data.versionHash.slice(0, 8);
+      const set = isSet(data.kind);
+      form.elements.opensAt.disabled = set;
+      form.elements.closesAt.disabled = set;
+      label.textContent = set
+        ? (KIND_LABELS[data.kind] || data.kind) + ' 세트 · ' + data.questionCount + '문항 · 기간 없이 학생 앱·학생 코디 목록에 바로 보입니다.'
+        : 'v' + data.versionNo + ' · ' + data.questionCount + '문항 · ' + data.versionHash.slice(0, 8);
       find('exam-assign-submit').disabled = false;
     } catch (error) {
       if (sequence === previewSequence) label.textContent = error.message;
@@ -200,7 +208,17 @@ if (openAssignment) {
     openAssignment.disabled = true;
     try {
       options = await request('/options', params);
-      exam.replaceChildren(new Option('시험 선택', ''), ...options.exams.map(row => new Option(row.title + ' · ' + row.examCode, row.examCode)));
+      const groups = new Map();
+      options.exams.forEach(row => {
+        const kind = row.kind || 'NAESIN';
+        if (!groups.has(kind)) {
+          const group = document.createElement('optgroup');
+          group.label = KIND_LABELS[kind] || kind;
+          groups.set(kind, group);
+        }
+        groups.get(kind).append(new Option(row.title + ' · ' + row.examCode, row.examCode));
+      });
+      exam.replaceChildren(new Option('시험 선택', ''), ...groups.values());
       selected.clear();
       message.textContent = '';
       targetMode('group');
@@ -223,6 +241,21 @@ if (openAssignment) {
       : { studentIds: [...selected], groupName: form.elements.groupName.value };
     if (mode === 'class' ? !target.classId : selected.size === 0 || !target.groupName.trim()) {
       message.textContent = '배정할 학생과 배정 이름 또는 반을 선택해 주세요.';
+      return;
+    }
+    if (isSet(revision.kind)) {
+      saving = true;
+      find('exam-assign-submit').disabled = true;
+      try {
+        const done = await request('/sets', params, 'POST', { ...target, examCode: exam.value });
+        message.textContent = done.examTitle + ' — ' + done.targets + '명에게 배정했습니다(새로 ' + done.added
+          + '명). 학생 앱·학생 코디 목록에 보이고, 제출하면 응시 기록에 들어옵니다.';
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        saving = false;
+        find('exam-assign-submit').disabled = false;
+      }
       return;
     }
     const details = { ...target, examCode: exam.value, opensAt: start, closesAt: close, versionHash: revision.versionHash };
