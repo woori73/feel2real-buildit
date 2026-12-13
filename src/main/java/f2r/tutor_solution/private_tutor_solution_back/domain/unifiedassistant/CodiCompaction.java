@@ -51,11 +51,41 @@ class CodiCompaction {
     String summarize(String instruction, String transcript);
   }
 
-  record Item(long id, String question, String answer) {
+  /**
+   * 지난 턴 한 번. attachments: 그 턴에 보낸 사진·첨부 수, images: 그중 다시 붙일 사진(CodiRecentImages가 고른 최근 몇 장).
+   * question은 사용자가 쓴 글 그대로이고, 첨부 안내 한 줄은 모델에 보낼 때(exchange) 다시 붙였는지에 맞춰 붙는다.
+   */
+  record Item(long id, String question, String answer, int attachments, List<CodiGradingPhotos.Photo> images) {
+    Item {
+      images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    Item(long id, String question, String answer) {
+      this(id, question, answer, 0, List.of());
+    }
+
     long tokens() {
-      return CodiCompaction.tokens(question) + CodiCompaction.tokens(answer);
+      return CodiCompaction.tokens(question) + CodiCompaction.tokens(answer) + (long) images.size() * IMAGE_TOKENS;
+    }
+
+    /** 요약에 넣을 사용자 글: 첨부가 있었으면 그 사실 한 줄(요약 모델은 사진을 보지 않는다). */
+    String notedQuestion() {
+      return attachments > 0 ? CodiAgentConversation.withEarlierAttachments(question, attachments) : question;
+    }
+
+    Item withText(String question, String answer) {
+      return new Item(id, question, answer, attachments, images);
+    }
+
+    /** 모델에 보낼 한 번: 첨부가 있었으면 그 사실과 지금 볼 수 있는지(다시 붙였는지) 한 줄, 다시 붙일 사진. */
+    CodiMessages.Exchange exchange() {
+      return new CodiMessages.Exchange(
+          CodiAgentConversation.withEarlierAttachments(question, attachments, images.size()), answer, images);
     }
   }
+
+  /** 다시 붙인 사진 한 장의 토큰 추정(모델 크기 1600px 사진 기준, 압축 기준 계산용). */
+  static final int IMAGE_TOKENS = 1_600;
 
   record Stored(long throughTurnId, String summary) {}
 
@@ -142,21 +172,22 @@ class CodiCompaction {
     }
     String carried = previous == null ? "" : previous;
     String extract = "";
-    for (var item : fold.subList(0, cut)) extract = CodiConversationSummary.add(extract, item.question(), item.answer());
+    for (var item : fold.subList(0, cut)) extract = CodiConversationSummary.add(extract, item.notedQuestion(), item.answer());
     var out = new StringBuilder();
     if (!carried.isBlank()) out.append("이전 요약:\n").append(carried).append("\n\n");
     if (!extract.isBlank()) out.append("더 오래된 대화 발췌:\n").append(extract).append("\n\n");
     if (!knownSubjects.isEmpty()) out.append("기존 기억 대상: ").append(String.join(", ", knownSubjects)).append("\n\n");
     out.append("정리할 대화:\n");
     for (var item : raw) {
-      if (!item.question().isBlank()) out.append("사용자: ").append(item.question()).append('\n');
+      String question = item.notedQuestion();
+      if (!question.isBlank()) out.append("사용자: ").append(question).append('\n');
       if (!item.answer().isBlank()) out.append("코디: ").append(item.answer()).append('\n');
     }
     return out.toString();
   }
 
   private static Item clip(Item item) {
-    return new Item(item.id(), clip(item.question()), clip(item.answer()));
+    return new Item(item.id(), clip(item.question()), clip(item.answer()), item.attachments(), List.of());
   }
 
   static String clip(String text) {
@@ -219,12 +250,12 @@ class CodiCompaction {
         if (failure instanceof org.springframework.web.server.ResponseStatusException status
             && status.getStatusCode().value() == 409) throw failure;
         LOG.warn("Codi compaction fell back to extract: {}", failure.getClass().getSimpleName());
-        for (var item : plan.fold()) summary = CodiConversationSummary.add(summary, item.question(), item.answer());
+        for (var item : plan.fold()) summary = CodiConversationSummary.add(summary, item.notedQuestion(), item.answer());
       }
     }
     var exchanges = new ArrayList<CodiMessages.Exchange>();
     if (!summary.isBlank()) exchanges.add(new CodiMessages.Exchange(LABEL, summary));
-    for (var item : plan.keep()) exchanges.add(new CodiMessages.Exchange(item.question(), item.answer()));
+    for (var item : plan.keep()) exchanges.add(item.exchange());
     return new Context(List.copyOf(exchanges), compacted, memories);
   }
 

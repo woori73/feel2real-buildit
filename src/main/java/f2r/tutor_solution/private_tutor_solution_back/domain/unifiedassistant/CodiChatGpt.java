@@ -240,10 +240,16 @@ final class CodiChatGpt {
     throw failure("tool_rounds", null, studentCall, null, null, null);
   }
 
-  private static List<Object> input(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos) {
+  static List<Object> input(List<CodiMessages.Exchange> history, String prompt, CodiGradingPhotos photos) {
     var input = new ArrayList<Object>();
     for (var exchange : history) {
-      if (!exchange.question().isBlank()) input.add(Map.of("role", "user", "content", exchange.question()));
+      if (!exchange.images().isEmpty()) {
+        // 지난 턴 사진(최근 몇 장만): 그 턴의 사용자 차례에 그림으로 다시 붙인다. 앞부분이 그대로라 공급자 자동 캐시가 재사용한다.
+        var earlier = new ArrayList<Map<String, Object>>();
+        earlier.add(Map.of("type", "input_text", "text", exchange.question()));
+        for (var photo : exchange.images()) earlier.add(image(photo.bytes(), photo.mediaType().asString()));
+        input.add(Map.of("role", "user", "content", earlier));
+      } else if (!exchange.question().isBlank()) input.add(Map.of("role", "user", "content", exchange.question()));
       if (!exchange.answer().isBlank()) input.add(Map.of("role", "assistant", "content", exchange.answer()));
     }
     var content = new ArrayList<Map<String, Object>>();
@@ -552,8 +558,11 @@ final class CodiChatGpt {
               case "response.output_item.done" -> {
                 var item = event.path("item");
                 if ("mcp_call".equals(item.path("type").asText())) {
-                  if (item.hasNonNull("error")) call.toolError();
-                  activity.result(item.path("id").asText(), item.hasNonNull("error"), "도구에서 결과를 받았습니다.");
+                  // F2R 도구는 막힌 요청을 정상 결과 {"error":...}로 돌려준다. 그것도 실패로 남겨 다음 턴 기록에 성공처럼 남지 않게 한다.
+                  String output = item.path("output").isString() ? item.path("output").asText() : null;
+                  boolean failed = item.hasNonNull("error");
+                  if (failed || CodiToolActivity.reportsError(output)) call.toolError();
+                  activity.result(item.path("id").asText(), failed, failed ? "" : CodiToolActivity.summarize(output));
                 }
               }
               case "response.completed" -> { return event.required("response"); }

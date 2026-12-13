@@ -5976,6 +5976,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
   - workInstructions 순서: get_final_context → 그 학교 최근 기출(past_exams·exam_analyses)의 발문·선택지·편집·부호 그대로 → 기존 학습지 HTML(final_deliverables[].html_text) 모델 → 첫 페이지 F2R 로고(`https://feel2real.co.kr/img/F2R_logo_pure.svg`) → outputs/<jobId>/ 저장 → 새 세션 3회 검수(`claude -p "F2R 검수 jobId=… reviewer=REVIEW-1"`) → 원장님 알림·동의 → Wiki 저장(save_final·save_jikbo·register_weekly_exam_draft, confirm_token) + save_generated_test → (publishDigital이면) 디지털 모의고사 탑재 자료 준비(탑재는 개발 PR + 배포 승인) → finish. 단계마다 `f2r_pc_task_stage`로 보고. 수능·공인시험 구분은 get_final_context 대신 지시서의 자료 위치를 읽고, 저장은 원장님이 정한 곳(위치를 wikiRef에). 학생 풀이 페이지 게시는 세션이 하지 않고 원장이 제작 현황판에서 승인한다.
 - `f2r_undo {jobId, reason?}` (쓰기 도구) → 대화창으로 기록한(`completed`) 작업을 **기록 뒤 10분 안에만** 취소. 출결 행은 지우지 않고 `superseded`로 남기며(새 행 없음) 작업은 `cancelled`, 감사 이벤트에는 귀속 대상과 사유 입력 여부를 남긴다. 10분이 지나면 `{error}` — 출결부 정정을 쓴다.
 - `f2r_job_status {jobId}` → 상태(`review_required`·`approved`·`completed`·`rejected`·`expired`·`failed`)와 가린 요약·결과.
+  - `jobId` 없이 부르면(2026-12-13) 이 사용자의 만료 전 승인 대기 초안 목록 `{count, drafts:[{jobId,kind,status,createdAt,expiresAt,approvalUrl,summary,planHash}]}`(가린 보기, 최대 20건, 오래된 순)을 준다. 「먼저 알리기」 승인 대기 건수와 같은 기준이고, 볼 수 없는 학원·종류의 초안은 빠진다.
 - 입력 오류(학생 없음·구분 오류 등)는 MCP 결과 `{error: "<안내 문장>"}`로 돌려준다.
 
 ### 승인 화면·API (ADMIN, 본인 요청만)

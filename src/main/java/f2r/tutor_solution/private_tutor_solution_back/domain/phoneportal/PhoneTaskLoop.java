@@ -92,7 +92,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static final Duration STALE = Duration.ofSeconds(90);
   private final Map<Long, Task> running = new ConcurrentHashMap<>();
   /** 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절한 사용자. 다음 명령이 성공하면 지운다. */
-  private final Set<Long> accessibilityOff = ConcurrentHashMap.newKeySet();
+  /** 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 다음 화면 읽기가 성공하면 지운다. */
+  private final Map<Long, java.time.Instant> accessibilityOff = new ConcurrentHashMap<>();
   private final Map<String, Pending> pending = new ConcurrentHashMap<>();
 
   PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
@@ -129,8 +130,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   public Snapshot snapshot(long userId) {
     var task = running.get(userId);
     boolean live = task != null && !stale(task, clock.instant());
-    return new Snapshot(ready(userId), accessibilityOff.contains(userId), live ? clip(task.goal, 60) : null,
-        live ? task.since : null, live ? task.step : 0, live ? task.last : null);
+    var refusedAt = accessibilityOff.get(userId);
+    return new Snapshot(ready(userId), refusedAt != null, live ? clip(task.goal, 60) : null,
+        live ? task.since : null, live ? task.step : 0, live ? task.last : null, refusedAt);
   }
 
   @Override
@@ -430,7 +432,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               log(userId, runId, step, "open_link", "ok");
             } catch (PhonePortalConnections.Refused unsupported) {
               noteRefusal(userId, unsupported);
-              if (accessibilityOff.contains(userId)) throw unsupported;
+              if (accessibilityOff.containsKey(userId)) throw unsupported;
               remember(recent, "주소를 열지 못했음(앱 화면에서 진행): " + clip(link, 60));
               log(userId, runId, step, "open_link", "failed");
             }
@@ -475,7 +477,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   private void noteRefusal(long userId, PhonePortalConnections.Refused refused) {
-    if (refused.getMessage() != null && refused.getMessage().contains("Accessibility")) accessibilityOff.add(userId);
+    if (refused.getMessage() != null && refused.getMessage().contains("Accessibility")) accessibilityOff.put(userId, clock.instant());
   }
 
   @Override
@@ -637,7 +639,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log(userId, runId, poll, "install_open", "ok");
     } catch (PhonePortalConnections.Refused unsupported) {
       noteRefusal(userId, unsupported);
-      if (accessibilityOff.contains(userId)) throw unsupported;
+      if (accessibilityOff.containsKey(userId)) throw unsupported;
       log(userId, runId, poll, "install_open", "failed");
     }
   }
