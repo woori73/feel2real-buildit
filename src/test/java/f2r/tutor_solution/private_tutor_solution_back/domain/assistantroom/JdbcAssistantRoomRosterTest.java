@@ -1,0 +1,49 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneStudentNames;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** 비서방 이름 가리기 명단: 원장 계정의 학원마다 휴대폰 개인정보 확인과 같은 학생 명단을 모은다. */
+class JdbcAssistantRoomRosterTest {
+  final JdbcTemplate db = mock(JdbcTemplate.class);
+
+  @Test
+  void givenOwnerWithTwoAcademies_whenReadingNames_thenBothRostersMergedWithoutDuplicates() {
+    // given
+    when(db.queryForList(contains("FROM academies WHERE tutor_user_id=?"), eq(Long.class), eq(7L)))
+        .thenReturn(List.of(1L, 2L));
+    PhoneStudentNames students = academy -> academy == 1L ? List.of("김민수", "이다") : List.of("이다", "박서준");
+
+    // when
+    var names = new JdbcAssistantRoomRoster(db, students).names(7L);
+
+    // then
+    assertThat(names).containsExactly("김민수", "이다", "박서준");
+  }
+
+  @Test
+  void givenOwnerWithoutAcademy_whenReadingNames_thenEmpty() {
+    // given
+    when(db.queryForList(anyString(), eq(Long.class), eq(8L))).thenReturn(List.of());
+
+    // when / then
+    assertThat(new JdbcAssistantRoomRoster(db, academy -> List.of("김민수")).names(8L)).isEmpty();
+  }
+
+  @Test
+  void givenRosterUnknown_whenReadingNames_thenFails() {
+    // given
+    when(db.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(1L));
+
+    // when / then
+    assertThatThrownBy(() -> new JdbcAssistantRoomRoster(db, academy -> null).names(7L))
+        .isInstanceOf(IllegalStateException.class);
+  }
+}
