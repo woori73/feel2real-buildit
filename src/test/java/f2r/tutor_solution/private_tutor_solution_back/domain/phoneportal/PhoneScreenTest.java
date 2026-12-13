@@ -195,4 +195,65 @@ class PhoneScreenTest {
     // when / then
     assertThat(PhoneScreen.parse(state).title()).isEmpty();
   }
+
+  /** 자식이 있는 요소(전체 트리 모양). */
+  static String box(String type, String text, int left, int top, int right, int bottom, boolean click, String... children) {
+    return """
+        {"className":"%s","text":"%s","contentDescription":"","hint":"","resourceId":"",
+         "boundsInScreen":{"left":%d,"top":%d,"right":%d,"bottom":%d},"isClickable":%s,"isEditable":false,"isPassword":false,
+         "isScrollable":false,"isVisibleToUser":true,"children":[%s]}
+        """.formatted(type, text, left, top, right, bottom, click, String.join(",", children));
+  }
+
+  @Test
+  void givenRecentSearchRowWithInlineDeleteButton_whenParsing_thenRowActionTextLeavesOutTheDeleteButton() {
+    // given: 폴드6 네이버 지도 최근 검색 줄 — 줄 전체를 누르면 그 검색, 오른쪽 끝 「삭제」는 따로 누르는 단추
+    var row = box("android.view.ViewGroup", "", 0, 300, 1080, 420, true,
+        box("android.widget.TextView", "서울대학교 관악캠퍼스", 40, 320, 600, 400, false),
+        box("android.widget.TextView", "12.12.", 700, 320, 860, 400, false),
+        box("android.widget.Button", "삭제", 900, 320, 1060, 400, true));
+    var screen = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("네이버 지도", row)));
+
+    // when
+    var rowNode = screen.nodes().stream().filter(n -> n.left() == 0 && n.top() == 300).findFirst().orElseThrow();
+    var deleteNode = screen.nodes().stream().filter(n -> "삭제".equals(n.label())).findFirst().orElseThrow();
+
+    // then: 모델이 보는 줄 글은 그대로, 안전 검사는 실제로 눌리는 줄의 글로 본다
+    assertThat(rowNode.label()).isEqualTo("서울대학교 관악캠퍼스 12.12. 삭제");
+    assertThat(rowNode.actionText()).isEqualTo("서울대학교 관악캠퍼스 12.12.");
+    assertThat(PhoneSafety.finalAction(rowNode)).isFalse();
+    assertThat(PhoneSafety.finalAction(deleteNode)).isTrue();
+  }
+
+  @Test
+  void givenWrapperWhoseCenterIsOnInnerPayButton_whenParsing_thenStillStopsBeforeTapping() {
+    // given: 가운데를 누르면 안쪽 「결제하기」 단추가 눌리는 묶음
+    var wrapper = box("android.view.ViewGroup", "", 0, 2000, 1080, 2200, true,
+        box("android.widget.Button", "결제하기", 200, 2020, 880, 2180, true));
+    var screen = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("쇼핑", wrapper)));
+
+    // when
+    var outer = screen.node(1);
+
+    // then
+    assertThat(outer.actionText()).isEqualTo("결제하기");
+    assertThat(PhoneSafety.finalAction(outer)).isTrue();
+  }
+
+  @Test
+  void givenApprovedButtonMovedByDialog_whenFinding_thenSameTextElementIsFoundAndGoneElementIsNot() {
+    // given: 승인 때의 「녹화 시작」 자리와 지금 자리(카운트다운 대화상자로 위로 올라감)
+    var before = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("화면 녹화", button("녹화 시작", 2000)))).node(1);
+    var moved = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("화면 녹화", text("3", 600), button("녹화 시작", 1500))));
+    var gone = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("화면 녹화", button("취소", 1500))));
+
+    // when
+    var found = moved.find(before);
+    var missing = gone.find(before);
+
+    // then
+    assertThat(found).isNotNull();
+    assertThat(found.top()).isEqualTo(1500);
+    assertThat(missing).isNull();
+  }
 }

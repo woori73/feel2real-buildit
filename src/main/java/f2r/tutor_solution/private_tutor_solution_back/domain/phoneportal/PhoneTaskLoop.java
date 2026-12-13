@@ -77,6 +77,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile boolean cancelled;
     volatile int step;
     volatile String last;
+    /** 마지막으로 실제로 본 화면(앱·제목). 결과에 붙여 모델이 화면을 짐작하지 않게 한다. */
+    volatile String seen;
 
     Task(String goal, String origin, Instant now, java.util.function.Consumer<Result> late) {
       this.goal = goal;
@@ -93,9 +95,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   /** 이만큼 걸음이 없으면 멈춘 작업으로 본다(두뇌 한 번·휴대폰 명령 몇 번보다 넉넉히). */
   static final Duration STALE = Duration.ofSeconds(90);
+  /** 한 작업 안에서 연결 바뀜(다시 붙음)·일시 접근성 거절(지금은 켜짐)을 넘기고 이어 가는 횟수 상한. */
+  static final int MAX_RECOVERIES = 3;
   private final Map<Long, Task> running = new ConcurrentHashMap<>();
-  /** 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절한 사용자. 다음 명령이 성공하면 지운다. */
-  /** 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 다음 화면 읽기가 성공하면 지운다. */
+  /**
+   * 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 거절 때 도우미에 지금 상태를 다시 물어 꺼짐·멈춤이 확인될 때만 남기고,
+   * 다음 화면 읽기가 성공하거나 다시 물어 켜짐이면 지운다({@link #snapshot}도 다시 묻는다).
+   */
   private final Map<Long, java.time.Instant> accessibilityOff = new ConcurrentHashMap<>();
   private final Map<String, Pending> pending = new ConcurrentHashMap<>();
 
@@ -143,6 +149,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var task = running.get(userId);
     boolean live = task != null && !stale(task, clock.instant());
     var refusedAt = accessibilityOff.get(userId);
+    if (refusedAt != null && !stillOff(userId, refusedAt)) {
+      accessibilityOff.remove(userId, refusedAt);
+      refusedAt = null;
+    }
     return new Snapshot(ready(userId), refusedAt != null, live ? clip(task.goal, 60) : null,
         live ? task.since : null, live ? task.step : 0, live ? task.last : null, refusedAt);
   }
@@ -155,12 +165,35 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return true;
   }
 
+  /** 도우미가 지금 상태를 답하지 않을 때 접근성 거절을 사실로 남겨 두는 시간. */
+  static final Duration REFUSAL_MEMORY = Duration.ofMinutes(2);
+
+  /**
+   * 기록된 접근성 거절이 지금도 맞는가: 도우미에 지금 상태를 묻는다(10초 안 확인은 그 값). 켜짐이면 false, 꺼짐·멈춤이면 true,
+   * 답이 없거나 옛 도우미라 모르면 거절 뒤 REFUSAL_MEMORY 안에서만 true.
+   */
+  private boolean stillOff(long userId, Instant refusedAt) {
+    String now = access.accessibility(userId);
+    if (PhonePortalAccess.accessibilityBlocked(now)) return true;
+    if (PhonePortalAccess.A11Y_ON.equals(now)) return false;
+    return refusedAt.plus(REFUSAL_MEMORY).isAfter(clock.instant());
+  }
+
   private boolean stale(Task task, Instant now) {
     return task.progress.plus(STALE).isBefore(now) || task.since.plus(taskLimit).plus(STALE).isBefore(now);
   }
 
-  /** 작업 자리를 잡는다. 이미 있으면 그 작업이 멈춘 경우에만 넘겨받는다. 못 잡으면 null. */
+  /**
+   * 작업 자리를 잡는다. 이미 있으면 그 작업이 멈춘 경우에만 넘겨받는다. 못 잡으면 null. 앞 작업이 그 사이 끝나 자리가 비었으면
+   * 한 번 더 잡는다(끝난 작업 때문에 「다른 작업이 진행 중」이라고 하지 않게).
+   */
   private Task acquire(long userId, String goal, String origin, java.util.function.Consumer<Result> late) {
+    var task = tryAcquire(userId, goal, origin, late);
+    if (task == null && running.get(userId) == null) task = tryAcquire(userId, goal, origin, late);
+    return task;
+  }
+
+  private Task tryAcquire(long userId, String goal, String origin, java.util.function.Consumer<Result> late) {
     var now = clock.instant();
     var mine = new Task(goal, origin, now, late);
     var holder = running.compute(userId, (key, old) -> {
@@ -177,8 +210,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   private Result busy(long userId) {
     var other = running.get(userId);
-    return Result.of(Status.BUSY, "휴대폰에서 다른 작업" + (other == null ? "" : "(" + where(other) + ")")
-        + "이 진행 중이에요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
+    if (other == null) return Result.of(Status.FAILED, "방금 끝난 휴대폰 작업과 겹쳤어요. 다시 말씀해 주시면 바로 시작해요.");
+    return Result.of(Status.BUSY, "휴대폰에서 다른 작업(" + where(other) + ")이 진행 중이에요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
   }
 
   /** 「목표」, 09:12부터, 7걸음째, 마지막: 입력했음: 3 검색 */
@@ -317,6 +350,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } finally {
       running.remove(userId, task);
     }
+    result = result.seen(task.seen);
     log.info("phone task ended user={} status={} steps={} seconds={}", userId, result.status(), result.steps(),
         Duration.ofNanos(System.nanoTime() - started).toSeconds());
     task.done.complete(result);
@@ -347,156 +381,183 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       boolean wantImage = false;
       // 이번 작업에서 코디가 입력칸에 마지막으로 넣은 글(AI 비서 채널 자동 보내기 확인용). 로그에 남기지 않는다.
       String typed = null;
+      // 연결 바뀜·일시 거절에서 다시 이어 간 횟수(같은 작업 안).
+      int recoveries = 0;
       for (step = 1; step <= maxSteps; step++) {
-        if (task.cancelled) {
-          log(userId, runId, step, "loop", "cancelled");
-          return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
-        }
-        task.progress = clock.instant();
-        if (clock.instant().isAfter(deadline)) {
-          log(userId, runId, step, "loop", "timeout");
-          return result(Status.TIMEOUT, "시간 안에 끝내지 못해 멈췄어요" + reached(task) + ". 이어서 하려면 다시 말씀해 주세요.", null, shots, step - 1);
-        }
-        var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
-        accessibilityOff.remove(userId);
-        String jpeg = null;
-        if (wantImage) {
-          wantImage = false;
-          var shot = capture(userId, runId, screen, shots);
-          if (shot != null) jpeg = Base64.getEncoder().encodeToString(shot.jpeg());
-        }
-        task.step = step;
-        var move = brain.next(goal, observation(screen, recent, step, maxSteps), jpeg);
-        if (task.cancelled) {
-          log(userId, runId, step, "loop", "cancelled");
-          return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
-        }
-        task.progress = clock.instant();
-        var args = move.args() == null ? Map.<String, Object>of() : move.args();
-        String tool = move.tool() == null ? "" : move.tool();
-        switch (tool) {
-          case "phone_screen" -> {
-            wantImage = true;
-            log(userId, runId, step, "screen", "ok");
-            continue;
+        try {
+          if (task.cancelled) {
+            log(userId, runId, step, "loop", "cancelled");
+            return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
           }
-          case "phone_done" -> {
-            capture(userId, runId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
-            log(userId, runId, step, "done", "ok");
-            return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
+          task.progress = clock.instant();
+          if (clock.instant().isAfter(deadline)) {
+            log(userId, runId, step, "loop", "timeout");
+            return result(Status.TIMEOUT, "시간 안에 끝내지 못해 멈췄어요" + reached(task) + ". 이어서 하려면 다시 말씀해 주세요.", null, shots, step - 1);
           }
-          case "phone_ask_approval", "phone_tap" -> {
-            var node = screen.node(number(args.get("node")));
-            if (node == null) {
-              remember(recent, "없는 번호를 골랐어요");
-              log(userId, runId, step, "tap", "missing");
+          var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+          accessibilityOff.remove(userId);
+          task.seen = seen(screen);
+          String jpeg = null;
+          if (wantImage) {
+            wantImage = false;
+            var shot = capture(userId, runId, screen, shots);
+            if (shot != null) jpeg = Base64.getEncoder().encodeToString(shot.jpeg());
+          }
+          task.step = step;
+          var move = brain.next(goal, observation(screen, recent, step, maxSteps), jpeg);
+          if (task.cancelled) {
+            log(userId, runId, step, "loop", "cancelled");
+            return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
+          }
+          task.progress = clock.instant();
+          var args = move.args() == null ? Map.<String, Object>of() : move.args();
+          String tool = move.tool() == null ? "" : move.tool();
+          switch (tool) {
+            case "phone_screen" -> {
+              wantImage = true;
+              log(userId, runId, step, "screen", "ok");
               continue;
             }
-            if (PhoneSafety.sponsoredInstall(screen, node)) {
-              remember(recent, "광고 줄의 설치 단추는 다른 앱이라 누르지 않았어요");
-              log(userId, runId, step, "tap", "sponsored_refused");
-              continue;
+            case "phone_done" -> {
+              var last = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+              task.seen = seen(last);
+              capture(userId, runId, last, shots);
+              log(userId, runId, step, "done", "ok");
+              return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
             }
-            if ("phone_ask_approval".equals(tool))
-              return pause(userId, runId, step, "tap", node, null, screen, shots);
-            if (PhoneSafety.finalAction(node)) {
-              var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
-              if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
-                if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
+            case "phone_ask_approval", "phone_tap" -> {
+              var node = screen.node(number(args.get("node")));
+              if (node == null) {
+                remember(recent, "없는 번호를 골랐어요");
+                log(userId, runId, step, "tap", "missing");
+                continue;
+              }
+              if (PhoneSafety.sponsoredInstall(screen, node)) {
+                remember(recent, "광고 줄의 설치 단추는 다른 앱이라 누르지 않았어요");
+                log(userId, runId, step, "tap", "sponsored_refused");
+                continue;
+              }
+              if ("phone_ask_approval".equals(tool))
                 return pause(userId, runId, step, "tap", node, null, screen, shots);
+              if (PhoneSafety.finalAction(node)) {
+                var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
+                if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
+                  if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
+                  return pause(userId, runId, step, "tap", node, null, screen, shots);
+                }
+                links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+                typed = null;
+                remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
+                log(userId, runId, step, "ai_channel_send", "ok");
+                task.last = recent.peekLast();
+                settle();
+                continue;
               }
               links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
-              typed = null;
-              remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
-              log(userId, runId, step, "ai_channel_send", "ok");
-              task.last = recent.peekLast();
-              settle();
-              continue;
+              remember(recent, "눌렀음: " + describe(node));
+              log(userId, runId, step, "tap", "ok");
             }
-            links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
-            remember(recent, "눌렀음: " + describe(node));
-            log(userId, runId, step, "tap", "ok");
-          }
-          case "phone_type" -> {
-            var node = screen.node(number(args.get("node")));
-            String value = text(args.get("text"));
-            if (node == null) {
-              remember(recent, "없는 번호를 골랐어요");
-              log(userId, runId, step, "type", "missing");
-              continue;
+            case "phone_type" -> {
+              var node = screen.node(number(args.get("node")));
+              String value = text(args.get("text"));
+              if (node == null) {
+                remember(recent, "없는 번호를 골랐어요");
+                log(userId, runId, step, "type", "missing");
+                continue;
+              }
+              if (PhoneSafety.passwordField(node)) {
+                capture(userId, runId, screen, shots);
+                log(userId, runId, step, "type", "human_input");
+                return result(Status.HUMAN_INPUT, "비밀번호·인증번호 칸이에요. 이 칸은 직접 넣어 주세요. 넣은 뒤 다시 말씀해 주시면 이어서 할게요.",
+                    null, shots, step);
+              }
+              if (PhoneSafety.loginField(node)) return pause(userId, runId, step, "type", node, value, screen, shots);
+              type(userId, node, value);
+              typed = value;
+              remember(recent, "입력했음: " + describe(node));
+              log(userId, runId, step, "type", "ok");
             }
-            if (PhoneSafety.passwordField(node)) {
-              capture(userId, runId, screen, shots);
-              log(userId, runId, step, "type", "human_input");
-              return result(Status.HUMAN_INPUT, "비밀번호·인증번호 칸이에요. 이 칸은 직접 넣어 주세요. 넣은 뒤 다시 말씀해 주시면 이어서 할게요.",
-                  null, shots, step);
+            case "phone_scroll" -> {
+              scroll(userId, screen, text(args.get("dir")));
+              remember(recent, "넘겼음: " + text(args.get("dir")));
+              log(userId, runId, step, "scroll", "ok");
             }
-            if (PhoneSafety.loginField(node)) return pause(userId, runId, step, "type", node, value, screen, shots);
-            type(userId, node, value);
-            typed = value;
-            remember(recent, "입력했음: " + describe(node));
-            log(userId, runId, step, "type", "ok");
-          }
-          case "phone_scroll" -> {
-            scroll(userId, screen, text(args.get("dir")));
-            remember(recent, "넘겼음: " + text(args.get("dir")));
-            log(userId, runId, step, "scroll", "ok");
-          }
-          case "phone_back" -> {
-            links.call(userId, PortalProtocol.back());
-            remember(recent, "뒤로 갔음");
-            log(userId, runId, step, "back", "ok");
-          }
-          case "phone_open_app" -> {
-            if (apps == null) apps = list(links.call(userId, PortalProtocol.packages()));
-            String name = text(args.get("name"));
-            String target = packageFor(apps, name);
-            if (target == null) {
-              remember(recent, "앱을 찾지 못했음: " + clip(name, 40));
-              log(userId, runId, step, "open_app", "missing");
-              continue;
+            case "phone_back" -> {
+              links.call(userId, PortalProtocol.back());
+              remember(recent, "뒤로 갔음");
+              log(userId, runId, step, "back", "ok");
             }
-            links.call(userId, PortalProtocol.launch(target));
-            remember(recent, "앱을 열었음: " + clip(name, 40));
-            log(userId, runId, step, "open_app", "ok");
-          }
-          case "phone_open_link" -> {
-            String link = text(args.get("url")).strip();
-            if (!openableLink(link)) {
-              remember(recent, "열 수 없는 주소: " + clip(link, 60));
-              log(userId, runId, step, "open_link", "refused");
-              continue;
+            case "phone_open_app" -> {
+              if (apps == null) apps = list(links.call(userId, PortalProtocol.packages()));
+              String name = text(args.get("name"));
+              String target = packageFor(apps, name);
+              if (target == null) {
+                remember(recent, "앱을 찾지 못했음: " + clip(name, 40));
+                log(userId, runId, step, "open_app", "missing");
+                continue;
+              }
+              links.call(userId, PortalProtocol.launch(target));
+              remember(recent, "앱을 열었음: " + clip(name, 40));
+              log(userId, runId, step, "open_app", "ok");
             }
-            try {
-              links.call(userId, PortalProtocol.deepLink(link));
-              remember(recent, "주소로 열었음: " + clip(link, 80));
-              log(userId, runId, step, "open_link", "ok");
-            } catch (PhonePortalConnections.Refused unsupported) {
-              noteRefusal(userId, unsupported);
-              if (accessibilityOff.containsKey(userId)) throw unsupported;
-              remember(recent, "주소를 열지 못했음(앱 화면에서 진행): " + clip(link, 60));
-              log(userId, runId, step, "open_link", "failed");
+            case "phone_open_link" -> {
+              String link = text(args.get("url")).strip();
+              if (!openableLink(link)) {
+                remember(recent, "열 수 없는 주소: " + clip(link, 60));
+                log(userId, runId, step, "open_link", "refused");
+                continue;
+              }
+              try {
+                links.call(userId, PortalProtocol.deepLink(link));
+                remember(recent, "주소로 열었음: " + clip(link, 80));
+                log(userId, runId, step, "open_link", "ok");
+              } catch (PhonePortalConnections.Refused unsupported) {
+                if (accessibilityWord(unsupported)) throw unsupported;
+                remember(recent, "주소를 열지 못했음(앱 화면에서 진행): " + clip(link, 60));
+                log(userId, runId, step, "open_link", "failed");
+              }
+            }
+            case "phone_open_panel" -> {
+              boolean quick = !"notifications".equalsIgnoreCase(text(args.get("which")).strip());
+              openPanel(userId, screen, quick);
+              remember(recent, quick ? "빠른 설정창을 열었음" : "알림창을 열었음");
+              log(userId, runId, step, quick ? "quick_settings" : "notifications", "ok");
+            }
+            default -> {
+              log(userId, runId, step, "unknown", "refused");
+              return result(Status.FAILED, "다음 동작을 정하지 못했어요. 다시 말씀해 주세요.", null, shots, step);
             }
           }
-          default -> {
-            log(userId, runId, step, "unknown", "refused");
-            return result(Status.FAILED, "다음 동작을 정하지 못했어요. 다시 말씀해 주세요.", null, shots, step);
+          task.last = recent.peekLast();
+          settle();
+        } catch (PhonePortalConnections.Offline offline) {
+          // 도우미가 다시 붙는 중(새 연결이 예전 연결을 바꿈·잠깐 끊김): 다시 붙으면 화면을 새로 읽고 이어 간다.
+          if (++recoveries > MAX_RECOVERIES || !links.awaitOnline(userId, reconnectWait)) throw offline;
+          remember(recent, "휴대폰 연결이 잠깐 끊겼다가 다시 이어졌음(마지막 동작이 됐는지 화면에서 확인)");
+          log(userId, runId, step, "loop", "reconnected");
+        } catch (PhonePortalConnections.Refused refused) {
+          boolean off = noteRefusal(userId, refused);
+          // 접근성 낱말로 거절했지만 도우미가 지금 켜져 있다고 답함: 화면이 바뀌는 순간의 일시 거절로 보고 다시 읽는다.
+          if (!off && accessibilityWord(refused) && ++recoveries <= MAX_RECOVERIES) {
+            remember(recent, "휴대폰이 잠깐 화면을 읽지 못했음(화면 조작 권한은 켜져 있음)");
+            log(userId, runId, step, "loop", "a11y_retry");
+            settle();
+            continue;
           }
+          log(userId, runId, step, "loop", "refused");
+          // 접근성이 지금 꺼져 있다(도우미가 방금 확인): 대화에 「화면 조작 권한 켜기」 카드를 띄우고, 켜지면 이 목표를 이어서 한다.
+          if (off) access.markNeeded(userId, connectOnly(goal) ? "" : goal);
+          return result(Status.FAILED, refusal(refused.getMessage(), off), null, shots, step);
         }
-        task.last = recent.peekLast();
-        settle();
       }
       log(userId, runId, maxSteps, "loop", "step_limit");
       return result(Status.STEP_LIMIT, "정한 걸음 안에 끝내지 못해 멈췄어요" + reached(task) + ". 이어서 하려면 다시 말씀해 주세요.", null, shots, maxSteps);
     } catch (PhonePortalConnections.Offline offline) {
       log(userId, runId, step, "loop", "offline");
-      return result(Status.OFFLINE, "휴대폰 연결이 끊어졌어요" + reached(task) + ". 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.", null, shots, step);
-    } catch (PhonePortalConnections.Refused refused) {
-      log(userId, runId, step, "loop", "refused");
-      noteRefusal(userId, refused);
-      // 접근성이 꺼져 있었다: 대화에 「화면 조작 권한 켜기」 카드를 띄우고, 켜지면 이 목표를 이어서 한다.
-      if (accessibilityOff.containsKey(userId)) access.markNeeded(userId, connectOnly(goal) ? "" : goal);
-      return result(Status.FAILED, refusal(refused.getMessage()), null, shots, step);
+      // 다시 붙기를 기다려도 오지 않았다: 대화에 연결 카드를 띄우고, 연결되면 이 목표를 이어서 한다.
+      access.markNeeded(userId, connectOnly(goal) ? "" : goal);
+      return result(Status.OFFLINE, "휴대폰의 「코디 도우미」 연결이 끊어져 " + reconnectWait.toSeconds() + "초 기다려도 다시 이어지지 않았어요"
+          + reached(task) + ". 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면 다시 이어 주고, 하던 일을 이어 가요.", null, shots, step);
     } catch (RuntimeException failed) {
       log.warn("phone task failed type={}", failed.getClass().getSimpleName());
       log(userId, runId, step, "loop", "failed");
@@ -534,11 +595,52 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return !Set.of("intent", "file", "content", "javascript", "data", "android-app", "package").contains(scheme);
   }
 
-  private void noteRefusal(long userId, PhonePortalConnections.Refused refused) {
-    if (refused.getMessage() != null && refused.getMessage().contains("Accessibility")) {
-      accessibilityOff.put(userId, clock.instant());
-      access.forgetAccessibility(userId);
+  /** 휴대폰이 접근성 낱말(「Accessibility Service not ready」 등)로 거절했는가. */
+  static boolean accessibilityWord(PhonePortalConnections.Refused refused) {
+    return refused.getMessage() != null && refused.getMessage().contains("Accessibility");
+  }
+
+  /**
+   * 접근성 낱말 거절을 받았을 때 도우미에 지금 상태를 바로 다시 묻는다(기억된 값을 쓰지 않음). 켜짐이면 일시 거절로 보고 false
+   * (기록도 지운다), 꺼짐·멈춤이면 true. 옛 도우미(0.8.11 이하)라 상태를 모르거나 답이 없으면 거절 글을 믿어 true.
+   * 2026-12-13 실사용: 카톡 입력이 된 직후에도 「접근성이 꺼져 있다」가 되풀이됨 → 한 번의 거절을 다시 확인 없이 꺼짐으로 남겼던 것.
+   */
+  private boolean noteRefusal(long userId, PhonePortalConnections.Refused refused) {
+    if (!accessibilityWord(refused)) return false;
+    access.forgetAccessibility(userId);
+    if (PhonePortalAccess.A11Y_ON.equals(access.accessibility(userId))) {
+      accessibilityOff.remove(userId);
+      return false;
     }
+    accessibilityOff.put(userId, clock.instant());
+    return true;
+  }
+
+  /** 마지막으로 본 화면 한 줄: 앱 「네이버 지도」(com.nhn.android.nmap), 화면 위쪽 글 「길찾기」. 휴대폰이 준 값만. */
+  static String seen(PhoneScreen screen) {
+    String app = screen.app().isBlank() ? screen.packageName() : screen.app();
+    if (app.isBlank()) return null;
+    String text = "앱 「" + clip(app, 40) + "」" + (screen.packageName().isBlank() || screen.packageName().equals(app) ? "" : "(" + clip(screen.packageName(), 80) + ")");
+    String title = screen.title();
+    return title.isBlank() ? text : text + ", 화면 위쪽 글 「" + clip(title, 40) + "」";
+  }
+
+  /**
+   * 알림창(quick=false)·빠른 설정창(quick=true)을 연다: 접근성 전역 동작(global 4·5). 도우미가 그 동작을 거절하면
+   * 화면 맨 위 가장자리에서 아래로 끌어내린다(빠른 설정창은 두 번).
+   */
+  private void openPanel(long userId, PhoneScreen screen, boolean quick) {
+    try {
+      links.call(userId, PortalProtocol.panel(quick));
+      return;
+    } catch (PhonePortalConnections.Refused unsupported) {
+      if (accessibilityWord(unsupported)) throw unsupported;
+    }
+    int w = Math.max(screen.width(), 1), h = Math.max(screen.height(), 1);
+    links.call(userId, PortalProtocol.swipe(w / 2, 1, w / 2, h * 6 / 10, 300));
+    if (!quick) return;
+    settle();
+    links.call(userId, PortalProtocol.swipe(w / 2, 1, w / 2, h * 6 / 10, 300));
   }
 
   @Override
@@ -562,14 +664,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (PhonePortalConnections.Offline offline) {
       log(userId, runId, 0, "read_screen", "offline");
       access.markNeeded(userId, "");
-      return ScreenRead.unavailable(Status.OFFLINE, "휴대폰 연결이 끊어졌어요. 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면 다시 이어 줘요.",
-          false);
+      return ScreenRead.unavailable(Status.OFFLINE, "휴대폰의 「코디 도우미」 연결이 읽는 도중 끊어져 다시 이어지지 않았어요. 화면에 뜬 「코디 도우미 연결」 카드의"
+          + " 버튼을 누르면 다시 이어 줘요.", false);
     } catch (PhonePortalConnections.Refused refused) {
       log(userId, runId, 0, "read_screen", "refused");
-      noteRefusal(userId, refused);
-      boolean off = accessibilityOff.containsKey(userId);
+      boolean off = noteRefusal(userId, refused);
       if (off) access.markNeeded(userId, "");
-      return ScreenRead.unavailable(Status.FAILED, refusal(refused.getMessage()), off);
+      return ScreenRead.unavailable(Status.FAILED, refusal(refused.getMessage(), off), off);
     }
   }
 
@@ -587,10 +688,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (!pending.remove(pendingId, waiting)) return Result.of(Status.FAILED, "이미 처리한 승인이에요.");
       if (!waiting.expires().isAfter(clock.instant())) return Result.of(Status.FAILED, "승인 시간이 지났어요. 다시 시켜 주세요.");
       var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      accessibilityOff.remove(userId);
+      // 같은 글(또는 같은 resourceId)의 요소가 아직 있으면 자리가 조금 바뀌었어도 그것을 누른다. 사라졌을 때만 누르지 않는다.
       var target = screen.find(waiting.target());
       if (target == null) {
         log(userId, waiting.runId(), 0, "approve", "screen_changed");
-        return Result.of(Status.FAILED, "화면이 바뀌어 누르지 않았어요. 다시 시켜 주세요.");
+        String what = waiting.target().label().isEmpty() ? "승인한 단추" : "「" + clip(waiting.target().label(), 40) + "」";
+        return Result.of(Status.FAILED, "화면이 바뀌어 " + what + "이(가) 지금 화면에 없어 누르지 않았어요. 다시 시켜 주세요.")
+            .seen(seen(screen));
       }
       if ("type".equals(waiting.kind())) {
         if (PhoneSafety.passwordField(target))
@@ -602,14 +707,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log(userId, waiting.runId(), 0, "approve_" + waiting.kind(), "ok");
       settle();
       var shots = new ArrayDeque<Shot>();
-      capture(userId, waiting.runId(), PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
+      var after = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      capture(userId, waiting.runId(), after, shots);
       String what = target.label().isEmpty() ? "승인한 동작" : "「" + clip(target.label(), 40) + "」";
-      return result(Status.DONE, what + ("type".equals(waiting.kind()) ? " 칸에 입력했어요." : "을(를) 눌렀어요."), null, shots, 1);
+      String observed = seen(after);
+      return result(Status.DONE, what + ("type".equals(waiting.kind()) ? " 칸에 입력했어요." : "을(를) 눌렀어요.")
+          + (observed == null ? "" : " 지금 화면: " + observed + "."), null, shots, 1).seen(observed);
     } catch (PhonePortalConnections.Offline offline) {
-      return Result.of(Status.OFFLINE, "휴대폰 연결이 끊어졌어요.");
+      return Result.of(Status.OFFLINE, "휴대폰의 「코디 도우미」 연결이 끊어져 승인한 동작을 마치지 못했어요. 다시 이어지면 다시 시켜 주세요.");
     } catch (PhonePortalConnections.Refused refused) {
-      noteRefusal(userId, refused);
-      return Result.of(Status.FAILED, refusal(refused.getMessage()));
+      return Result.of(Status.FAILED, refusal(refused.getMessage(), noteRefusal(userId, refused)));
     } finally {
       running.remove(userId, task);
     }
@@ -662,8 +769,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       return Result.of(Status.OFFLINE, "휴대폰 연결이 끊어졌어요. 휴대폰의 「코디 도우미」가 켜져 있는지 확인해 주세요.");
     } catch (PhonePortalConnections.Refused refused) {
       log(userId, runId, 0, "loop", "refused");
-      noteRefusal(userId, refused);
-      return Result.of(Status.FAILED, refusal(refused.getMessage()));
+      return Result.of(Status.FAILED, refusal(refused.getMessage(), noteRefusal(userId, refused)));
     }
   }
 
@@ -731,8 +837,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       links.call(userId, PortalProtocol.deepLink("market://details?id=" + pkg));
       log(userId, runId, poll, "install_open", "ok");
     } catch (PhonePortalConnections.Refused unsupported) {
-      noteRefusal(userId, unsupported);
-      if (accessibilityOff.containsKey(userId)) throw unsupported;
+      if (accessibilityWord(unsupported)) throw unsupported;
       log(userId, runId, poll, "install_open", "failed");
     }
   }
@@ -843,7 +948,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     pending.put(id, new Pending(id, userId, runId, kind, node, value, clock.instant().plus(APPROVAL_WINDOW)));
     capture(userId, runId, screen, shots);
     log(userId, runId, step, "pause_" + kind, "awaiting_approval");
-    String what = node.label().isEmpty() ? "이 버튼" : "「" + clip(node.label(), 40) + "」";
+    // 카드에는 실제로 눌리는 요소의 글(줄 안 다른 단추 글은 뺀 것)을 보인다.
+    String shown = node.actionText().isEmpty() ? node.label() : node.actionText();
+    String what = shown.isEmpty() ? "이 버튼" : "「" + clip(shown, 40) + "」";
     String summary = "type".equals(kind) ? what + " 칸에 입력할까요? 사람 확인이 필요해요." : what + " 누를까요? 사람 확인이 필요해요.";
     return result(Status.NEEDS_APPROVAL, summary, id, shots, step);
   }
@@ -935,12 +1042,19 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return node.n() + (node.label().isEmpty() ? "" : " " + clip(PhoneSafety.passwordField(node) ? "(비밀번호 칸)" : node.label(), 30));
   }
 
-  private static String refusal(String message) {
+  /**
+   * 거절 이유를 사람 말로. off: 도우미에 방금 다시 물어 접근성이 꺼짐·멈춤으로 확인됨(또는 옛 도우미라 거절 글을 믿음).
+   * 접근성 낱말 거절인데 off=false면 권한은 켜져 있고 화면을 잠깐 읽지 못한 것이다(꺼졌다고 말하지 않는다).
+   */
+  private static String refusal(String message, boolean off) {
     String text = message == null ? "" : message;
+    if (off)
+      return "휴대폰의 「코디 도우미」 화면 조작 권한(접근성)이 지금 꺼져 있어요(방금 휴대폰에 다시 확인함). 화면에 뜬 카드의 [켜기]를 누르고"
+          + " 「코디 도우미」를 「사용 중」으로 켜 주세요. 켜지면 하던 일을 바로 이어 가요.";
     if (text.contains("Accessibility"))
-      return "휴대폰의 「코디 도우미」 화면 조작 권한(접근성)이 꺼져 있어요. 화면에 뜬 카드의 [켜기]를 누르고 「코디 도우미」를 「사용 중」으로"
-          + " 켜 주세요. 켜지면 하던 일을 바로 이어 가요.";
-    if (text.contains("phone_no_answer")) return "휴대폰이 답하지 않아요. 화면을 켜고 다시 말씀해 주세요.";
+      return "휴대폰이 화면을 잠깐 읽지 못했어요. 화면 조작 권한(접근성)은 켜져 있어요(방금 휴대폰에 다시 확인함). 다시 말씀해 주시면 이어서 할게요.";
+    if (text.contains("phone_no_answer"))
+      return "휴대폰의 「코디 도우미」가 연결돼 있지만 답이 늦어요(시간 초과). 휴대폰 화면을 켜고 다시 말씀해 주세요.";
     return "휴대폰이 이 동작을 받지 못했어요. 다시 말씀해 주세요.";
   }
 

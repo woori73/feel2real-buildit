@@ -32,15 +32,30 @@ public interface PhoneTaskRunner {
     FAILED
   }
 
+  /**
+   * screen: 이 작업이 마지막으로 실제로 본 화면(앱 이름·패키지·화면 위쪽 제목, 휴대폰이 준 값 그대로). 모르면 null.
+   * 모델이 화면 상태를 짐작해 말하지 않고 이 값으로만 말하게 한다.
+   */
   record Result(Status status, String summary, String pendingId, List<byte[]> screenshots, List<String> screenshotIds,
-      int steps) {
+      int steps, String screen) {
     public Result {
       screenshots = List.copyOf(screenshots);
       screenshotIds = List.copyOf(screenshotIds);
     }
 
+    public Result(Status status, String summary, String pendingId, List<byte[]> screenshots, List<String> screenshotIds,
+        int steps) {
+      this(status, summary, pendingId, screenshots, screenshotIds, steps, null);
+    }
+
     public static Result of(Status status, String summary) {
       return new Result(status, summary, null, List.of(), List.of(), 0);
+    }
+
+    /** 마지막으로 본 화면을 붙인 결과(이미 있으면 그대로). */
+    public Result seen(String observed) {
+      return screen != null || observed == null ? this
+          : new Result(status, summary, pendingId, screenshots, screenshotIds, steps, observed);
     }
 
     @Override
@@ -54,8 +69,8 @@ public interface PhoneTaskRunner {
 
   /**
    * 이번 턴 맥락에 넣을 이 사용자의 휴대폰 손 상태(사실만). ready: 스위치 켜짐 + 「코디 도우미」 지금 접속.
-   * accessibilityOff: 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절했다(다음에 성공하면 지워진다). accessibilityOffAt: 그 거절 시각(모르면 null).
-   * 거절 뒤 사용자가 설정을 다시 켰는지는 다음 시도 전에는 알 수 없으므로, 시각과 함께 지난 사실로 알린다.
+   * accessibilityOff: 휴대폰이 접근성 꺼짐으로 거절했고, 이 상태를 만들 때 도우미에 다시 물어도 꺼짐·멈춤이다(켜짐이면 지운다).
+   * 도우미가 답하지 않으면 거절 뒤 잠깐만 남긴다. accessibilityOffAt: 그 거절 시각(모르면 null).
    * runningGoal·runningSince: 지금 돌고 있는 휴대폰 작업(없으면 null).
    */
   record Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
