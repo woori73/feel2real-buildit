@@ -1007,31 +1007,6 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenPhoneTaskFinished_whenModelReadsResult_thenItCarriesTheScreenActuallySeen() throws Exception {
-    // given: 2026-12-13 실사용 — 도구 결과 없이 「상세 화면이 보입니다」라고 말함. 결과에 실제로 본 화면을 싣는다.
-    var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
-    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);
-    var identity = new McpOAuth.Identity("grant", owner, Set.of(McpOAuth.COORD_DRAFT));
-    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
-    when(access.requireAcademy(owner)).thenReturn(12L);
-    when(runner.offered(1L)).thenReturn(true);
-    when(runner.start(eq(1L), eq(12L), eq("서울대 가는 길 찾아 줘"), anyString(), any(), any())).thenReturn(
-        new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result(
-            f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "경로를 열었어요.", null,
-            List.of(), List.of(), 4, "앱 「네이버 지도」(com.nhn.android.nmap), 화면 위쪽 글 「길찾기」"));
-
-    try (var turn = bridge.open(owner, 12, "grant")) {
-      // when
-      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
-          json.createObjectNode().put("goal", "서울대 가는 길 찾아 줘")));
-
-      // then
-      assertThat(reply.path("status").asText()).isEqualTo("DONE");
-      assertThat(reply.path("screen").asText()).contains("네이버 지도", "길찾기");
-    }
-  }
-
-  @Test
   void givenTurnReadAnotherAssistantsPost_whenModelCallsPhoneTask_thenStartCardAndPhoneNotTouchedUntilOwnerPresses() throws Exception {
     // given
     var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);

@@ -48,7 +48,6 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
   private static Map<String, Map<String, String>> portalSchemas() {
     var all = new LinkedHashMap<>(SCHEMAS);
     all.put("phone_open_link", Map.of("url", "string"));
-    all.put("phone_open_panel", Map.of("which", "string"));
     return Map.copyOf(all);
   }
 
@@ -63,7 +62,6 @@ LG ThinQ에서는 교실 로봇청소기 항목을 한 번 누르고 사용자�
 목표가 여러 단계면(예: 출발지 넣기 → 도착지 넣기 → 경로 보기) 관찰 자료의 recent(지금까지 한 동작)와 step(걸음)을 보고 다음 단계를 이어 가고, 같은 동작을 되풀이하지 마세요.
 사용자가 미리 허용한 AI 비서 채널(AI 비서의 카카오톡 채널 대화방, AI 비서 앱의 대화창)에 질문을 보낼 때는 질문을 입력칸에 넣고 보내기를 phone_tap으로 누르세요. 서버가 허용된 채널인지와 글을 확인해 바로 보내고, 아니면 승인 카드로 멈춥니다. 질문에는 학생·학부모 이름·연락처·점수를 넣지 마세요.
 보낸 뒤에는 화면에서 그 비서의 답이 다 나올 때까지 기다려 읽고, 답 내용을 phone_done(result)에 옮겨 적으세요. 사용자가 비서방에 올려 달라고 했으면 코디가 그 결과를 비서방에 올립니다.
-phone_open_panel(which="quick_settings")는 빠른 설정창(화면 녹화·와이파이 등 타일)을, which="notifications"는 알림창을 엽니다(도우미의 접근성 전역 동작, 안 되면 화면 맨 위 가장자리에서 끌어내림). phone_scroll은 화면 가운데에서 넘기므로 알림창을 열지 못합니다.
 휴대폰 설정 바꾸기(화면 녹화 시작, 어떤 기능 켜기·끄기 등)는 화면을 눌러 직접 합니다. 그 설정이 어디 있는지 확실하지 않으면 여기저기 눌러 보지 말고 이 순서로 찾으세요.
 1) 설정 앱을 열어 맨 위 검색(돋보기)에 기능 이름을 넣고, 결과에서 그 항목을 엽니다.
 2) 검색으로 못 찾거나 설정 메뉴가 아닌 기능이면 휴대폰 자체 비서에게 사용법을 묻습니다. 관찰 자료의 패키지가 com.samsung·com.sec로 시작하는 휴대폰이면 phone_open_app(name="com.samsung.android.bixby.agent"), 그 밖에는 phone_open_app(name="com.google.android.apps.bard"), 그것이 없으면 phone_open_app(name="com.google.android.googlequicksearchbox")로 엽니다. 말하기 화면이 뜨면 키보드(글 입력) 단추를 눌러 입력칸을 열고, phone_type으로 「이 휴대폰에서 화면 녹화를 시작하는 방법 알려 줘」처럼 휴대폰 사용법만 한 문장으로 넣은 뒤 보내기를 phone_tap으로 누릅니다. 휴대폰 비서는 기본 허용 채널이라 서버가 글을 확인해 바로 보내고, 학생·학부모 이름·연락처·점수나 사용자 개인 정보가 있으면 승인 카드로 멈춥니다. 그런 정보는 넣지 마세요.

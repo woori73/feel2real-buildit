@@ -177,20 +177,4 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.finalAction(button("구독"))).isTrue();
     assertThat(PhoneSafety.finalAction(button("예약 확정"))).isTrue();
   }
-
-  @Test
-  void givenRouteResultRowExposedAsButtonClass_whenChecking_thenNotFinal() {
-    // given: 2026-12-13 폴드6 — 경로 결과 줄을 Button 종류로 내는 화면(요금이 보여도 경로 고르기일 뿐)
-    var row = view("Button", "최적 2시간 1분 환승 1회 2,500원");
-
-    // when
-    boolean stop = PhoneSafety.finalAction(row);
-
-    // then: 가격만 적힌 단추·결제 낱말이 있는 단추는 그대로 멈춘다
-    assertThat(stop).isFalse();
-    assertThat(PhoneSafety.finalAction(button("₩3,300"))).isTrue();
-    assertThat(PhoneSafety.finalAction(view("Button", "최적 2시간 1분 2,500원 결제"))).isTrue();
-    assertThat(PhoneSafety.finalAction(view("Button", "택시 호출 예상 12,000원"))).isTrue();
-  }
 }
-
