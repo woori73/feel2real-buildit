@@ -749,6 +749,25 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenHelperAccessibilityOff_whenRunningTask_thenClearMessageAndTurnOnCardResumesGoal() {
+    // given: 연결은 돼 있지만 휴대폰의 코디 도우미 접근성이 꺼져 있다(도우미가 state를 거절)
+    access.issue(7, true);
+    connections.open(7, new FakePortal().attach(connections, 7)
+        .answer("state", params -> "!Accessibility Service not ready. Only version, ... are available."));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.FAILED);
+    assertThat(result.summary()).contains("화면 조작 권한", "[켜기]", "사용 중");
+    assertThat(loop.snapshot(7).accessibilityOff()).isTrue();
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
   void givenDeepLink_whenBrainOpensIt_thenPortalGetsDeepLinkAndUnsafeSchemesAreRefused() {
     // given
     var phone = phone(7, state("홈", button("설정", 300)));

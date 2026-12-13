@@ -25,4 +25,15 @@ public class BackNavigationTest {
         // then
         assertEquals(BackNavigation.Action.TO_BACKGROUND, action);
     }
+
+    @Test
+    public void givenScreenFailedAndErrorPageShown_whenBackPressed_thenGoesToCodiInsteadOfFailedScreen() {
+        // given
+        boolean canGoBack = true;
+        boolean showingErrorPage = true;
+        // when
+        BackNavigation.Action action = BackNavigation.onBack(canGoBack, showingErrorPage);
+        // then
+        assertEquals(BackNavigation.Action.TO_CODI, action);
+    }
 }

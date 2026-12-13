@@ -1044,14 +1044,15 @@ public class McpGateway {
         "본인 제작 작업을 취소합니다: 아직 아무 기기도 가져가지 않은 대기 작업, 또는 f2r_pc_task_list에서 stalled=true인(하루 넘게 멈춘) 처리 중 작업.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(draftTool("f2r_exam_assign",
-        "게시된 내신 시험을 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
-            + " opensAt·closesAt은 ISO 날짜와 시각(KST, 예: 2026-12-02T15:00)입니다."
+        "게시된 내신 시험 또는 예비고1 모의고사 회차(PREHIGH-로 시작하는 코드)를 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
+            + " 내신 시험은 opensAt·closesAt(ISO 날짜와 시각, KST, 예: 2026-12-02T15:00)이 필요합니다."
+            + " 예비고1 회차는 재원생 앱에 기간 없이 배정되므로 opensAt·closesAt을 받지 않습니다."
             + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
             + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
             + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
             "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
-            "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode", "opensAt", "closesAt")));
+            "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode")));
     out.add(draftTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
             + " REISSUE는 기존 앱 세션을 유지하며 이전 미사용 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
@@ -1115,8 +1116,10 @@ public class McpGateway {
             + " 사용자가 취소를 요청했을 때만 부르세요. reason에 사용자가 말한 이유를 짧게 적습니다.",
         Map.of("jobId", string(), "reason", string()), List.of("jobId")));
     out.add(tool("f2r_job_status",
-        "코디네이터 작업(출결 초안 등)의 상태를 봅니다: review_required(확인 대기)·completed·cancelled·rejected·expired·failed.",
-        Map.of("jobId", string()), List.of("jobId")));
+        "코디네이터 작업(출결 초안 등)의 상태를 봅니다: review_required(확인 대기)·completed·cancelled·rejected·expired·failed."
+            + " jobId 없이 부르면 지금 승인을 기다리는 초안(만료 전) 목록을 줍니다: 각 초안의 jobId·종류·summary·만료 시각·planHash."
+            + " 「승인 기다리는 초안 보여 줘」처럼 대기 중인 초안을 물으면 이 도구로 바로 봅니다.",
+        Map.of("jobId", string()), List.of()));
   }
 
   private void academyTools(List<Map<String, Object>> out) {
@@ -1624,7 +1627,7 @@ public class McpGateway {
                 new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
                     bid, text(args, "examCode"), classId,
                     args.path("groupName").asString(null), studentIds,
-                    java.time.LocalDateTime.parse(text(args, "opensAt")), java.time.LocalDateTime.parse(text(args, "closesAt"))),
+                    kst(args, "opensAt"), kst(args, "closesAt")),
                 include.isBoolean() ? include.asBoolean() : null, oauth.base());
           }
           case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
@@ -1640,7 +1643,9 @@ public class McpGateway {
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("reason") ? text(args, "reason") : null, oauth.base());
-          default -> coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
+          default -> text(args, "jobId") == null || text(args, "jobId").isBlank()
+              ? coord.pendingDrafts(identity.principal(), oauth.base())
+              : coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
         };
       } catch (org.springframework.web.server.ResponseStatusException e) {
         if ("f2r_pc_task_upload_begin".equals(name)) throw e;
@@ -2145,6 +2150,17 @@ public class McpGateway {
     if (value.isMissingNode() || value.isNull()) return null;
     if (!value.isTextual()) throw McpOAuth.error(400, "invalid_argument_type:" + key);
     return value.asText();
+  }
+
+  /** KST 날짜·시각(없으면 null). 예비고1 재원생 앱 배정은 시각이 없다. */
+  static java.time.LocalDateTime kst(JsonNode args, String key) {
+    String value = text(args, key);
+    if (value == null || value.isBlank()) return null;
+    try {
+      return java.time.LocalDateTime.parse(value.strip());
+    } catch (java.time.format.DateTimeParseException e) {
+      throw new IllegalArgumentException(key + "는 2026-12-02T15:00 형식의 KST 날짜와 시각으로 입력해 주세요.");
+    }
   }
 
   /** 카탈로그 URL을 설정된 공개 주소로 바꾼 사본. */

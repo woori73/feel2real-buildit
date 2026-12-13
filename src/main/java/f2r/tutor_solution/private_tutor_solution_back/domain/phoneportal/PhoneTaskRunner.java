@@ -54,11 +54,17 @@ public interface PhoneTaskRunner {
 
   /**
    * 이번 턴 맥락에 넣을 이 사용자의 휴대폰 손 상태(사실만). ready: 스위치 켜짐 + 「코디 도우미」 지금 접속.
-   * accessibilityOff: 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절했다(다음에 성공하면 지워진다).
+   * accessibilityOff: 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절했다(다음에 성공하면 지워진다). accessibilityOffAt: 그 거절 시각(모르면 null).
+   * 거절 뒤 사용자가 설정을 다시 켰는지는 다음 시도 전에는 알 수 없으므로, 시각과 함께 지난 사실로 알린다.
    * runningGoal·runningSince: 지금 돌고 있는 휴대폰 작업(없으면 null).
    */
   record Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
-      String runningLast) {
+      String runningLast, Instant accessibilityOffAt) {
+    public Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
+        String runningLast) {
+      this(ready, accessibilityOff, runningGoal, runningSince, runningStep, runningLast, null);
+    }
+
     public Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince) {
       this(ready, accessibilityOff, runningGoal, runningSince, 0, null);
     }

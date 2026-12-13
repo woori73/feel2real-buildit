@@ -89,6 +89,17 @@ public class ExamAssignments {
             .map(s -> CoordinatorService.maskName(s.getName())).sorted().toList());
   }
 
+  /** 재원생 앱 배정(예비고1 등) 대상: 내신 배정과 같은 반·학생 묶음 확인을 쓰고, 시험 버전·시간은 묻지 않는다. */
+  public record AppTarget(String cohortName, List<Long> studentIds, List<String> maskedNames) {}
+
+  @Transactional(readOnly = true)
+  public AppTarget appTarget(AuthenticatedPrincipal principal, Request req) {
+    access.requireAllowedBusiness(principal, req.businessId());
+    Cohort target = cohort(req);
+    return new AppTarget(target.name(), target.ids(), students.findAllById(target.ids()).stream()
+        .map(s -> CoordinatorService.maskName(s.getName())).sorted().toList());
+  }
+
   @Transactional
   public Status confirm(AuthenticatedPrincipal principal, Draft draft) {
     return confirm(principal, draft, null, null);

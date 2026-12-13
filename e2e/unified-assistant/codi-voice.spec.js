@@ -203,22 +203,24 @@ test('given 받아쓴 휴대폰 번호 when 전송 then 카톡 안내만 표시�
 });
 
 test('given 전화 대화에서 첫 단어 뒤 짧은 쉼 when 끝 문장 확정 then 미리 보여 준 뒤 전체를 한 번 전송', async ({ page }) => {
+  // given: 「오늘」 뒤 1.5초 쉼(끝나지 않은 말은 1.8초까지 기다린다)
   await speech(page);
   const state = await open(page);
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.locator('#codiTalk').click();
   await page.evaluate(() => window.voiceMock.result('오늘'));
+  await expect(page.locator('#codiWorkCommand')).toHaveValue('오늘');
   await page.clock.runFor(1500);
   expect(state.calls).toHaveLength(0);
+  // when: 이어서 말한 끝난 문장이 확정되면
   await page.evaluate(() => window.voiceMock.result('2학기 기말 직보 수업을 한다'));
+  // then: 다시 기다리지 않고 두 말을 합친 한 문장을 한 번만 보낸다
   const sentence = '오늘 2학기 기말 직보 수업을 한다';
-  await expect(page.locator('#codiWorkCommand')).toHaveValue(sentence);
-  await page.clock.runFor(2499);
-  expect(state.calls).toHaveLength(0);
-  await page.clock.runFor(1);
   await expect.poll(() => state.calls.length).toBe(1);
   expect(state.calls[0].message).toBe(sentence);
+  await page.clock.runFor(5000);
+  expect(state.calls).toHaveLength(1);
 });
 
 test('given 전화 대화 도중 일부 문장 확정 when 네트워크 오류 then 입력을 보존하고 보내지 않는다', async ({ page }) => {

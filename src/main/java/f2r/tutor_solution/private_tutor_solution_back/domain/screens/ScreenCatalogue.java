@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -44,6 +45,8 @@ public class ScreenCatalogue {
   private final Data data;
   private final Map<String, Group> groups = new LinkedHashMap<>();
   private final Map<String, Screen> byId = new LinkedHashMap<>();
+  /** 지금 돌아가는 서버에 처리기가 있는 주소인가. 시작 전·시험에서는 모두 있다고 본다({@link ScreenAvailability}). */
+  private volatile Predicate<String> served = path -> true;
 
   public ScreenCatalogue() {
     this(load());
@@ -79,12 +82,31 @@ public class ScreenCatalogue {
     }
   }
 
+  /**
+   * 이 서버에서 실제로 열리는 화면만 남긴다. 프로필로 꺼진 화면(예: google-accounts가 꺼진 서버의 「재원생 가입 승인」)을
+   * 코디·「전체 기능」이 「열기」로 내주면 휴대폰 앱에서 오류 화면만 남기 때문이다.
+   */
+  void restrictTo(Predicate<String> servedPath) {
+    this.served = servedPath == null ? path -> true : servedPath;
+  }
+
+  /** 이 화면의 주소를 지금 서버가 처리하는가. */
+  public boolean isServed(Screen s) {
+    return s != null && served.test(s.path());
+  }
+
+  /** 지금 서버에서 열리는 화면. */
   public List<Screen> screens() {
+    return data.screens().stream().filter(this::isServed).toList();
+  }
+
+  /** 지금 서버에서 열리지 않는 화면도 포함한 목록 전체(목록 검사용). */
+  List<Screen> allScreens() {
     return data.screens();
   }
 
   public Optional<Screen> byId(String id) {
-    return Optional.ofNullable(byId.get(id));
+    return Optional.ofNullable(byId.get(id)).filter(this::isServed);
   }
 
   public String groupName(String groupId) {
@@ -96,7 +118,8 @@ public class ScreenCatalogue {
   public List<Section> sections(String role) {
     List<Section> out = new ArrayList<>();
     for (Group g : groups.values()) {
-      var list = data.screens().stream().filter(s -> s.group().equals(g.id()) && s.openableBy(role)).toList();
+      var list = data.screens().stream()
+          .filter(s -> s.group().equals(g.id()) && s.openableBy(role) && isServed(s)).toList();
       if (!list.isEmpty()) out.add(new Section(g, list));
     }
     return out;
@@ -119,7 +142,7 @@ public class ScreenCatalogue {
     var screens = data.screens();
     for (int i = 0; i < screens.size(); i++) {
       Screen s = screens.get(i);
-      if (!s.openableBy(role)) continue;
+      if (!s.openableBy(role) || !isServed(s)) continue;
       int score = 0;
       for (String t : terms) score += score(s, t);
       if (score > 0) hits.add(new Hit(s, score, i));

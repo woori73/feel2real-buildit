@@ -31,6 +31,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired private CodiTurns turns;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentImages recentImages;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentMcp mcp;
@@ -481,8 +482,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var stored = compaction.load(room.id().toString(), room.conversation().toString());
       if (stored != null && stored.throughTurnId() <= room.firstTurn()) stored = null;
       long through = stored == null ? room.firstTurn() : stored.throughTurnId();
-      var pending = modelHistory(history.stream().filter(t -> t.id() > through).toList()).stream()
-          .map(e -> new CodiCompaction.Item(e.id(),
+      var pending = modelHistory(history.stream().filter(t -> t.id() > through).toList(), recentImages(room, history))
+          .stream()
+          .map(e -> e.withText(
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
       // 자동 압축 요약·기억 후보는 백그라운드 호출이다. 일반 업무(LIGHT) 자리의 공급자·모델로 보낸다.
@@ -525,7 +527,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           CodiPhoneAction.named(answer.text(), answer.phone(), assistantNames), answer.phone(), attached), providerPrivacy);
       // 「비서방 열어줘」 같은 화면 줄은 글에서 떼어 「열기」 버튼 카드로만 보인다(CodiScreens).
       var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
-      String visible = CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing());
+      String visible = CodiTurnRecord.withoutEcho(
+          CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing()));
       String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
@@ -553,6 +556,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources(),
                 phoneCard(answer.phone(), assistantNames, attached));
+            // 이번 턴 사진은 다음 턴에 다시 볼 수 있게 최근 몇 장만 남긴다(방마다 CodiRecentImages.KEEP장).
+            if (recentImages != null && photos != null)
+              recentImages.keep(room.id().toString(), body.requestId().toString(), photos, clock.instant());
             var cards = CodiScreens.withScreenCards(withRememberedCards(saved.cards(), rememberedCards), screens.screens());
             if (deviceConsent) {
               cards = new ArrayList<>(cards);
@@ -659,24 +665,51 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "새 대화 요청이 먼저 처리되었습니다.");
   }
 
-  /** 모델에 보낼 턴 원문(id 포함). 몇 턴을 넣고 무엇을 요약할지는 CodiCompaction이 정한다. */
-  private List<CodiCompaction.Item> modelHistory(List<Turn> turns) {
+  /** 지금 대화의 최근 턴(CodiRecentImages.WINDOW_TURNS) 중 첨부가 있던 턴에 남은 사진(가장 최근 KEEP장). */
+  private Map<Long, List<CodiGradingPhotos.Photo>> recentImages(Room room, List<Turn> history) {
+    if (recentImages == null || history.isEmpty()) return Map.of();
+    var turns = history.stream().map(t -> new long[] {t.id(), t.attachmentSources().size()}).toList();
+    return recentImages.recent(room.id().toString(), CodiRecentImages.window(turns));
+  }
+
+  /** 모델에 보낼 턴 원문(id 포함). 몇 턴을 넣고 무엇을 요약할지는 CodiCompaction이 정한다. images: 턴 id → 다시 붙일 사진. */
+  private static List<CodiCompaction.Item> modelHistory(List<Turn> turns, Map<Long, List<CodiGradingPhotos.Photo>> images) {
     return turns.stream().map(t -> {
-      var e = CodiSharedMaterial.imported(t.model())
+      boolean imported = CodiSharedMaterial.imported(t.model());
+      var e = imported
           ? CodiSharedMaterial.history(t.question(), t.displayReply(), t.model())
           : new CodiMessages.Exchange(t.question(), "승인".equals(t.question()) ? t.displayReply() : t.reply());
-      return new CodiCompaction.Item(t.id(), withEarlierAttachments(e.question(), t.attachmentSources().size()),
-          e.answer());
+      // 모델이 답한 턴에는 그 턴에 실제로 한 일(도구 결과·카드)을 시각과 함께 붙인다. 승인 영수증·연결 초안·가져온 자료는 서버 글이라 붙이지 않는다.
+      boolean answered = !imported && !"승인".equals(t.question()) && !CONNECTOR_DRAFT.equals(t.model());
+      String answer = answered
+          ? e.answer() + CodiTurnRecord.of(t.created(), t.tools(), t.decisions().size(), t.phoneCard() != null)
+          : e.answer();
+      return new CodiCompaction.Item(t.id(), e.question(), answer, t.attachmentSources().size(),
+          images.getOrDefault(t.id(), List.of()));
     }).toList();
   }
 
-  /**
-   * 지난 턴의 사진·첨부는 모델에 다시 보내지 않는다(이전 대화는 글만). 대신 첨부가 있었다는 사실만 한 줄로 남긴다.
-   * 사진을 매 턴 다시 보내면 대화가 길어질수록 한 번에 읽을 분량을 넘는다.
-   */
+  /** 지난 턴 첨부 안내(다시 붙이지 않은 경우). 요약·발췌에도 이 글이 들어간다. */
   static String withEarlierAttachments(String question, int count) {
+    return withEarlierAttachments(question, count, 0);
+  }
+
+  /**
+   * 지난 턴의 사진·첨부 안내 한 줄. resent: 이번 요청에 그 턴 사진을 몇 장 다시 붙였는가(CodiRecentImages, 최근 몇 장만).
+   * 다시 붙이지 않은 사진은 이번 요청에 들어 있지 않아 모델이 볼 수 없다는 사실을 분명히 적는다(2026-12-13 실사용: 보이는 척 지어낸 답).
+   */
+  static String withEarlierAttachments(String question, int count, int resent) {
     if (count <= 0) return question;
-    String note = "(사진·첨부 " + count + "장 — 이전 대화, 다시 보내지 않음)";
+    int shown = Math.max(0, Math.min(resent, count));
+    String note;
+    if (shown == 0)
+      note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 이번 요청에는 그 사진이 들어 있지 않아 지금은 볼 수 없습니다."
+          + " 그때 답에 적은 내용만 기록으로 남아 있습니다.)";
+    else if (shown == count)
+      note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 이 메시지에 그 사진을 다시 붙였습니다.)";
+    else
+      note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 그중 마지막 " + shown + "장만 이 메시지에 다시 붙였고, 나머지 "
+          + (count - shown) + "장은 이번 요청에 들어 있지 않아 지금은 볼 수 없습니다.)";
     return question == null || question.isBlank() ? note : question + "\n" + note;
   }
 

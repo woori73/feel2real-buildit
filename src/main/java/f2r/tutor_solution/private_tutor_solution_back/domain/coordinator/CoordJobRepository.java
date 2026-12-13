@@ -26,6 +26,10 @@ public interface CoordJobRepository extends JpaRepository<CoordJob, String> {
   /** 코디 「먼저 알리기」: 아직 만료되지 않은 승인 대기 초안 수. */
   long countByUserIdAndStatusAndExpiresAtAfter(Long userId, String status, java.time.LocalDateTime now);
 
+  /** 대화의 「승인 기다리는 초안 보여 줘」: 만료 전 승인 대기 초안(오래된 것부터). */
+  List<CoordJob> findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(Long userId, String status,
+      java.time.LocalDateTime now);
+
   List<CoordJob> findTop50ByUserIdAndKindOrderByCreatedAtAsc(Long userId, String kind);
 
   List<CoordJob> findTop50ByUserIdAndKindAndStatusInOrderByCreatedAtAsc(Long userId, String kind, List<String> status);

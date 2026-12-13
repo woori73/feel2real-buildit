@@ -77,6 +77,19 @@
     return said.slice(index).replace(/^[\s.,!?。]+/, '').trim();
   }
 
+  // Call (talk) mode end of speech. A turn that sounds finished (a Korean sentence ending or end punctuation) is sent
+  // after TALK_END_MS of quiet; one that stops on a particle, connective or bare noun (「오늘」「수업은」「하고」) waits
+  // TALK_PAUSE_MS, because Korean speakers pause mid-sentence. Both replace the old 2.5s window that came on top of the
+  // recognizer's own 2.5s silence and a restart (about 5–6s before a call turn was sent).
+  const TALK_END_MS = 1000, TALK_PAUSE_MS = 1800;
+  const FINISHED = /(?:[다요까죠지네래자줘봐해야니냐어아나군걸게라응예음돼워때거뭐왜]|[.?!。？！])$/u;
+  function soundsFinished(text) {
+    return FINISHED.test(String(text || '').replace(/[\s~…]+$/u, ''));
+  }
+  function talkQuietMs(text) {
+    return soundsFinished(text) ? TALK_END_MS : TALK_PAUSE_MS;
+  }
+
   // The continuous session is used only for dictation on a bridge that offers it, and not after the recognizer
   // refused it once in this page.
   const refusedSegmented = new WeakSet();
@@ -155,6 +168,8 @@
     // The last partial of the running segment (chunks: its words before the recognizer restarted its running text),
     // and the words of this tap already written to the draft.
     let heard = '', chunks = [], transcript = '';
+    // Talk mode: everything heard in this turn so far (finished phrases and the running partial), for the quiet window.
+    let latest = '';
     // Continuous session (Android 13+): words its segments already wrote, and the last segment.
     let continuous = false, segmentedSuspect = false, sessionText = '', lastSegment = '';
     function finish() {
@@ -189,7 +204,7 @@
     function armQuiet() {
       unschedule(quiet);
       if (mode === 'talk' && !finishing)
-        quiet = schedule(() => { if (pendingSpeech) void finish(); else completeFinal(); },2500);
+        quiet = schedule(() => { if (pendingSpeech) void finish(); else completeFinal(); }, talkQuietMs(latest));
     }
     function cleanup() {
       unschedule(quiet); unschedule(deadline);
@@ -226,7 +241,7 @@
         unschedule(silenceTimer);
         if (mode === 'talk') silenceTimer = schedule(timeout, 30000);
       }
-      finishing=false; hasFinal=false; pendingSpeech=false; waitingForReady=false; recognizing=false;
+      finishing=false; hasFinal=false; pendingSpeech=false; waitingForReady=false; recognizing=false; latest='';
       micReady=false; sessionReady=false; onDevice=true;
       running = true; state('requesting');
       if (mode === 'talk') timer = schedule(timeout, 120000);
@@ -263,6 +278,7 @@
           }
           expected = value;
           writeDraft(value);
+          latest = transcript;
           hasFinal=true; pendingSpeech=false; restarts=0;
           return value;
         }
@@ -292,9 +308,10 @@
               unschedule(silenceTimer);
               silenceTimer = null;
               pendingSpeech = true;
-              armQuiet();
               ({ chunks, heard } = trackPartial(chunks, heard, said));
               const spoken = segmentText('', heard, chunks);
+              latest = transcript ? transcript + ' ' + spoken : spoken;
+              armQuiet();
               // Show everything said in this tap, not only the running segment, so a restart does not look frozen.
               show(transcript ? transcript + ' ' + spoken : spoken);
               interim(transcript ? transcript + ' ' + spoken : spoken);
@@ -440,6 +457,9 @@
           const value = append(phrase);
           if (value === null) return;
           if (finishing) { completeFinal(); return; }
+          // A call turn the recognizer ended on its own silence and that sounds finished is the answer: send it now
+          // instead of restarting the recognizer and waiting again. An unfinished one keeps listening (TALK_PAUSE_MS).
+          if (mode === 'talk' && soundsFinished(transcript)) { completeFinal(); return; }
           // On current bridges wait for the next session to actually hear speech.
           // Older APKs do not signal readiness; use the application timer after final.
           unschedule(quiet);
@@ -478,7 +498,7 @@
     return true;
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, polishDictation, fallback, offlineStop };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createVoiceInput, soundsFinished, talkQuietMs, TALK_END_MS, TALK_PAUSE_MS, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, browserPlugin, polishDictation, fallback, offlineStop };
   if (typeof window !== 'undefined') window.codiSpeech = {createVoiceInput,browserPlugin,speechPlugin};
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id), app = $('codiChat');
@@ -574,7 +594,9 @@
     // Send while listening: one tap stops dictation and sends. The last words get a short moment to be confirmed, the
     // server's transcript of the recording gets a few seconds to replace them, then the visible draft is sent once.
     // A slow server leaves the live words; results after that are dropped.
+    // A call (전화) turn never waits for the accuracy pass: the call sends the recognizer's words at once.
     mode.form.addEventListener('submit', async event => {
+      if (app.classList.contains('talk-active') && recording?.mode !== mode) return;
       if (recording?.mode !== mode && !mode.sending && !mode.polishing) return;
       event.preventDefault(); event.stopImmediatePropagation();
       if (mode.sending) return;

@@ -427,3 +427,16 @@ test('given 오래된 코디 앱(showBubble 없음)·브라우저 when 동기화
   assert.equal(a, null);
   assert.equal(b, null);
 });
+
+test('given 코디 답 when speechParts then 첫 문장을 따로 떼어 먼저 읽고, 짧은 첫마디·문장 끝 없는 글은 나누지 않는다', () => {
+  // given
+  const { speechParts } = require('../../main/resources/static/js/codi_voice_talk.js');
+  // when / then
+  assert.deepEqual(speechParts('내일 오후 3시 상담을 잡았어요. 학부모님께 보낼 안내 문구도 만들어 둘까요?'),
+    ['내일 오후 3시 상담을 잡았어요.', '학부모님께 보낼 안내 문구도 만들어 둘까요?']);
+  assert.deepEqual(speechParts('네. 바로 확인했어요. 출석 3명, 결석 1명입니다.'),
+    ['네. 바로 확인했어요.', '출석 3명, 결석 1명입니다.']);
+  assert.deepEqual(speechParts('**오늘** 할 일은 두 가지예요'), ['오늘 할 일은 두 가지예요']);
+  assert.deepEqual(speechParts('끝났어요.'), ['끝났어요.']);
+  assert.deepEqual(speechParts('   '), []);
+});

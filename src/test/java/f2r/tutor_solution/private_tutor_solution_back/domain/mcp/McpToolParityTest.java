@@ -180,6 +180,9 @@ class McpToolParityTest {
     assertThat(chat).doesNotContainKeys(CodiAgentMcp.CODI_CHAT_HIDDEN.toArray(String[]::new))
         .containsKeys("f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_pc_task_publish", "f2r_job_status",
             "f2r_lecture_request", "f2r_lecture_status", "list_studio_assets");
+    // 「승인 기다리는 초안 보여 줘」: jobId 없이도 부를 수 있어 코디가 직접 본다(외부 비서 위임 대신, 2026-12-13 실사용)
+    assertThat(chat.get("f2r_job_status").toString()).contains("jobId 없이 부르면 지금 승인을 기다리는 초안");
+    assertThat(chat.get("f2r_job_status").path("inputSchema").path("required")).isEmpty();
     long finalContexts = chat.keySet().stream().filter("get_final_context"::equals).count()
         + java.util.stream.StreamSupport.stream(wikiTools.spliterator(), false)
             .filter(t -> "get_final_context".equals(t.path("name").asText())).count();

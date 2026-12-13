@@ -57,7 +57,19 @@ class CodiMessages implements AutoCloseable {
       java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd EEEE HH:mm", Locale.KOREAN);
   private static final java.time.format.DateTimeFormatter KOREAN_DAY =
       java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd EEEE", Locale.KOREAN);
-  record Exchange(String question, String answer) {}
+  /**
+   * 이전 대화 한 번. images: 그 턴에 보낸 사진 중 다시 붙일 것(최근 몇 장만, CodiRecentImages). 없으면 글만 간다.
+   * 다시 붙인 사진은 그 턴의 사용자 차례에 진짜 그림 블록으로 들어가, 다음 질문(「방금 사진 다시 확인해 줘」)에서 모델이 실제로 본다.
+   */
+  record Exchange(String question, String answer, List<CodiGradingPhotos.Photo> images) {
+    Exchange {
+      images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    Exchange(String question, String answer) {
+      this(question, answer, List.of());
+    }
+  }
 
   record Usage(long input, long output, long cacheRead, long cacheWrite) {}
   /** phone: 모델이 phone_action 을 불렀을 때만(카드로 바뀜). 서버는 실행하지 않는다. */
@@ -181,7 +193,14 @@ class CodiMessages implements AutoCloseable {
     boolean summarized = !history.isEmpty() && CodiCompaction.LABEL.equals(history.getFirst().question());
     for (int n = 0; n < history.size(); n++) {
       var exchange = history.get(n);
-      b.addUserMessage(exchange.question());
+      if (exchange.images().isEmpty()) b.addUserMessage(exchange.question());
+      else {
+        // 지난 턴 사진: 그 턴 자리에 그대로 둔다. 앞부분이 바뀌지 않으므로 마지막 답의 캐시 지점까지 함께 캐시된다.
+        var earlier = new ArrayList<BetaContentBlockParam>();
+        for (var p : exchange.images()) earlier.add(imageBlock(p.bytes(), p.mediaType().asString(), false));
+        earlier.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(exchange.question()).build()));
+        b.addUserMessageOfBetaContentBlockParams(earlier);
+      }
       var reply = BetaTextBlockParam.builder().text(exchange.answer());
       if (summarized && n == 0 || photos == null && n + 1 == history.size()) reply.cacheControl(cache);
       b.addAssistantMessageOfBetaContentBlockParams(
@@ -322,7 +341,7 @@ class CodiMessages implements AutoCloseable {
   /**
    * 넘침(provider_context)을 막고 회복하는 순서. 어느 단계든 성공하면 그 답을 낸다.
    * ⓪ 이번 사진이 많으면(PARTS_FROM 이상) 한 장씩 먼저 읽어 쪽별 요약을 만들고, 사진 대신 그 글로 분석한다.
-   * ① 넘치면 이전 대화를 요약으로 줄인다(턴 도중 넘쳤으면 한 번에 요약 하나로). 이전 대화는 글만 있고 사진은 다시 보내지 않는다.
+   * ① 넘치면 이전 대화를 요약으로 줄인다(턴 도중 넘쳤으면 한 번에 요약 하나로). 요약으로 접힌 턴의 다시 붙인 사진(최근 몇 장)도 함께 빠진다.
    * ② 턴 도중(도구 결과) 넘쳤으면 「나눠 읽기」 알림 한 줄을 붙여 한 번 더.
    * ③ 그래도 넘치고 이번 사진이 여러 장이면 ⓪처럼 나눠 읽어 다시.
    * ④ 그래도 넘치면 도구 없이 지금까지 읽은 내용으로 답하고, 범위를 좁히면 도구 자료까지 대조한다고 알린다.
@@ -475,7 +494,8 @@ class CodiMessages implements AutoCloseable {
               var block = start.contentBlock();
               if (block.mcpToolUse().isPresent() || block.serverToolUse().isPresent() || block.toolUse().isPresent())
                 call.tool();
-              block.mcpToolResult().filter(result -> result._isError().asKnown().orElse(false))
+              block.mcpToolResult().filter(result -> result._isError().asKnown().orElse(false)
+                      || CodiToolActivity.reportsError(CodiToolActivity.text(result)))
                   .ifPresent(failed -> call.toolError());
             });
             if (preview instanceof CodiToolActivity activity) event.contentBlockStart().ifPresent(start -> {

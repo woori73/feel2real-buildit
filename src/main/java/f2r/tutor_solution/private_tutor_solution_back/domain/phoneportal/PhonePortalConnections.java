@@ -147,6 +147,11 @@ public class PhonePortalConnections {
 
   /** 명령을 보내고 답을 기다린다(이 사용자 휴대폰에만). */
   public JsonNode call(long userId, PortalProtocol.Command command) {
+    return call(userId, command, commandTimeout);
+  }
+
+  /** 짧게만 기다리는 명령(상태 확인처럼 화면이 기다리는 것). */
+  public JsonNode call(long userId, PortalProtocol.Command command, Duration timeout) {
     var link = links.get(userId);
     if (link == null) throw new Offline();
     String id = UUID.randomUUID().toString();
@@ -154,7 +159,7 @@ public class PhonePortalConnections {
     link.pending.put(id, future);
     try {
       link.portal.send(PortalProtocol.encode(id, command));
-      return future.get(commandTimeout.toMillis(), TimeUnit.MILLISECONDS);
+      return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
     } catch (IOException | TimeoutException failed) {
       throw new Refused("phone_no_answer");
     } catch (InterruptedException interrupted) {
