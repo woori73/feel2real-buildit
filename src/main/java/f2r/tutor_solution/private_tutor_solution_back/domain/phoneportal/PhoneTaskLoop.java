@@ -54,7 +54,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private final long settleMs;
   private final Duration reconnectWait;
   private final PhoneAiChannels aiChannels;
-  private final PhoneHowToStore howtos;
   /**
    * 사용자별 진행 중 작업(같은 휴대폰에 한 번에 하나). 걸음마다 progress를 갱신하고, {@link #STALE} 동안 걸음이 없거나
    * 작업 한도 + STALE을 넘긴 작업은 멈춘 것으로 보고 새 작업이 넘겨받는다(멈춘 작업은 다음 걸음에서 CANCELLED로 끝난다).
@@ -80,8 +79,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String last;
     /** 마지막으로 실제로 본 화면(앱·제목). 결과에 붙여 모델이 화면을 짐작하지 않게 한다. */
     volatile String seen;
-    /** 사용법 묻기만 하는 작업(코디 대화의 phone_ask_device_assistant). 이 작업의 끝은 배운 사용법의 성공·실패로 치지 않는다. */
-    volatile boolean howtoOnly;
 
     Task(String goal, String origin, Instant now, java.util.function.Consumer<Result> late) {
       this.goal = goal;
@@ -121,14 +118,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   /** aiChannels: 미리 허용한 AI 비서 채널에는 승인 없이 질문을 보낸다(서버가 채널·글을 확인, {@link PhoneAiChannels}). */
-  PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
-      PhoneScreenshots screenshots, InstantSource clock, int maxSteps, long taskSeconds, long settleMs, long reconnectSeconds,
-      PhoneAiChannels aiChannels) {
-    this(brain, links, access, store, screenshots, clock, maxSteps, taskSeconds, settleMs, reconnectSeconds, aiChannels,
-        PhoneHowToStore.NONE);
-  }
-
-  /** howtos: 휴대폰 비서에게 배운 사용법 기억(같은 기능은 다시 묻지 않는다, {@link #askDeviceAssistant}). */
   @org.springframework.beans.factory.annotation.Autowired
   PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
       PhoneScreenshots screenshots, InstantSource clock,
@@ -136,8 +125,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       @Value("${codi.phone-portal.task-seconds:300}") long taskSeconds,
       @Value("${codi.phone-portal.settle-ms:700}") long settleMs,
       @Value("${codi.phone-portal.reconnect-wait-seconds:25}") long reconnectSeconds,
-      PhoneAiChannels aiChannels, PhoneHowToStore howtos) {
-    this.howtos = howtos == null ? PhoneHowToStore.NONE : howtos;
+      PhoneAiChannels aiChannels) {
     this.aiChannels = aiChannels == null ? PhoneAiChannels.none() : aiChannels;
     this.reconnectWait = Duration.ofSeconds(Math.max(0, reconnectSeconds));
     this.brain = brain;
@@ -363,12 +351,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       running.remove(userId, task);
     }
     result = result.seen(task.seen);
-    long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
-    log.info("phone task ended user={} status={} steps={} seconds={}", userId, result.status(), result.steps(), millis / 1000);
-    // 걸린 시간 기록(속도 측정: 작업 전체 = 사용법 묻기 + 실행). 글은 남기지 않는다.
-    log(userId, "timing", result.steps(), task.howtoOnly ? "howto_task_end" : "task_end",
-        result.status().name().toLowerCase(Locale.ROOT) + "_" + millis + "ms");
-    if (!task.howtoOnly) settleHowTo(userId, result.status());
+    log.info("phone task ended user={} status={} steps={} seconds={}", userId, result.status(), result.steps(),
+        Duration.ofNanos(System.nanoTime() - started).toSeconds());
     task.done.complete(result);
     if (task.late != null && task.waiting.get() == 0 && task.reported.compareAndSet(false, true)) {
       try {
@@ -533,13 +517,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "open_link", "failed");
               }
             }
-            case "phone_ask_device_assistant" -> {
-              // 같은 작업 안에서 묻고 이어 간다: 비서 화면에서 코디로 돌아가지 않고 바로 다음 동작(빠른 설정창 열기 등)으로 간다.
-              var howTo = howTo(userId, task.academy, task, runId, step, text(args.get("question")), text(args.get("feature")),
-                  flag(args.get("refresh")), false);
-              remember(recent, plannerLine(howTo));
-              log(userId, runId, step, "howto", howTo.fromMemory() ? "memory" : howTo.status().name().toLowerCase(Locale.ROOT));
-            }
             case "phone_open_panel" -> {
               boolean quick = !"notifications".equalsIgnoreCase(text(args.get("which")).strip());
               openPanel(userId, screen, quick);
@@ -664,254 +641,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (!quick) return;
     settle();
     links.call(userId, PortalProtocol.swipe(w / 2, 1, w / 2, h * 6 / 10, 300));
-  }
-
-  /* ---------------- 휴대폰 비서에게 사용법 묻기(phone_ask_device_assistant) ---------------- */
-
-  /** 비서 앱이 앞에 뜨기를 기다리는 횟수(한 번에 settle-ms, 운영 약 0.7초 + 왕복). */
-  static final int ASSIST_OPEN_POLLS = 12;
-  /** 말하기 화면에서 입력칸이 나오기를 기다리는 횟수. */
-  static final int ASSIST_FIELD_POLLS = 6;
-  /** 글을 넣은 뒤 보내기 단추를 기다리는 횟수. */
-  static final int ASSIST_SEND_POLLS = 4;
-  /** 답을 기다리는 시간 상한·답 글이 이만큼 바뀌지 않으면 다 나온 것으로 본다(운영). 시험(settle-ms 0)은 연속 두 번 같으면 끝. */
-  static final long ANSWER_LIMIT_MS = 20_000;
-  static final long ANSWER_STABLE_MS = 1_500;
-  static final int ANSWER_POLLS = 60;
-  /** 답이 화면 아래로 이어질 때 더 넘겨 읽는 화면 수(처음 화면 + 이만큼, 모두 3화면). */
-  static final int ANSWER_MORE_SCREENS = 2;
-  static final int ANSWER_LIMIT = 2_000;
-  /** 배운(또는 기억에서 꺼낸) 사용법의 성공·실패를 이 안에 끝난 다음 휴대폰 작업 결과로 남긴다. */
-  static final Duration HOWTO_OUTCOME_WINDOW = Duration.ofMinutes(10);
-
-  /** 사용자 → 결과를 기다리는 사용법 기억(줄 id, 꺼낸 시각). */
-  private record PendingHowTo(long id, Instant at) {}
-
-  private final Map<Long, PendingHowTo> howtoPending = new ConcurrentHashMap<>();
-
-  @Override
-  public HowTo askDeviceAssistant(long userId, long academyId, String question, String feature, boolean refresh,
-      boolean returnToCodi) {
-    var answer = new java.util.concurrent.atomic.AtomicReference<HowTo>();
-    var result = exclusive(userId, "휴대폰 비서에게 사용법 묻기", (task, runId) -> {
-      task.howtoOnly = true;
-      task.academy = academyId;
-      var howTo = howTo(userId, academyId, task, runId, 1, question, feature, refresh, returnToCodi);
-      answer.set(howTo);
-      return Result.of(howTo.status(), howTo.summary());
-    });
-    var howTo = answer.get();
-    return howTo != null ? howTo : HowTo.of(result.status(), result.summary());
-  }
-
-  /** 휴대폰 작업이 끝났을 때: 그 앞에서 꺼낸 사용법 기억에 성공(DONE)·실패(멈춤·한도·실패)를 남긴다. 승인 대기·취소 등은 그대로 둔다. */
-  private void settleHowTo(long userId, Status status) {
-    var pending = howtoPending.get(userId);
-    if (pending == null) return;
-    if (pending.at().plus(HOWTO_OUTCOME_WINDOW).isBefore(clock.instant())) {
-      howtoPending.remove(userId, pending);
-      return;
-    }
-    Boolean success = switch (status) {
-      case DONE -> true;
-      case FAILED, STEP_LIMIT, TIMEOUT -> false;
-      default -> null;
-    };
-    if (success == null || !howtoPending.remove(userId, pending)) return;
-    try {
-      howtos.outcome(userId, pending.id(), success, clock.instant());
-    } catch (RuntimeException failed) {
-      log.debug("phone howto outcome failed type={}", failed.getClass().getSimpleName());
-    }
-  }
-
-  /**
-   * 사용법 묻기 한 번: 기억 확인 → (없으면) 비서 열기 → 글 입력으로 바꾸기 → 질문 한 번에 넣기 → 보내기 → 답이 멈출 때까지 짧게 읽기 →
-   * 필요하면 넘겨 더 읽기(3화면까지) → 기억 → (returnToCodi면) 묻기 전 앱으로. 단계별 시간을 기록하고 결과에 담는다.
-   * 질문은 휴대폰 사용법 한 문장만(200자, 개인정보 꼴이 있으면 보내지 않음), 보내기 직전 서버가 {@link PhoneAiChannels#check}로 다시 본다.
-   */
-  private HowTo howTo(long userId, Long academy, Task task, String runId, int step, String rawQuestion, String feature,
-      boolean refresh, boolean returnToCodi) {
-    long t0 = System.nanoTime();
-    var timings = new LinkedHashMap<String, Long>();
-    String question = rawQuestion == null ? "" : rawQuestion.strip().replaceAll("\\s+", " ");
-    if (question.isEmpty() || question.length() > PhoneAiChannels.DEVICE_QUESTION_LIMIT)
-      return HowTo.of(Status.FAILED, "휴대폰 사용법을 한 문장(" + PhoneAiChannels.DEVICE_QUESTION_LIMIT + "자 이하)으로 물어 주세요.");
-    if (PhoneAiChannels.personal(question))
-      return HowTo.of(Status.FAILED, "질문에 연락처·점수 같은 개인 정보 꼴이 있어 보내지 않았어요. 휴대폰 사용법만 물어 주세요.");
-    var raw = links.call(userId, PortalProtocol.state());
-    var first = PhoneScreen.parse(raw);
-    task.seen = seen(first);
-    String assistant = PhoneHowTo.assistant(list(links.call(userId, PortalProtocol.packages())));
-    String device = PhoneHowTo.deviceKey(raw, assistant);
-    String key = PhoneHowTo.featureKey(feature, question);
-    PhoneHowToStore.Row known = null;
-    try {
-      known = howtos.find(userId, device, key).orElse(null);
-    } catch (RuntimeException failed) {
-      log.warn("phone howto read failed type={}", failed.getClass().getSimpleName());
-    }
-    if (known != null && refresh) {
-      var pending = howtoPending.get(userId);
-      if (pending != null && pending.id() == known.id() && howtoPending.remove(userId, pending)) outcome(userId, known.id(), false);
-    }
-    if (known != null && !refresh && !Boolean.FALSE.equals(known.lastSuccess())) {
-      howtoPending.put(userId, new PendingHowTo(known.id(), clock.instant()));
-      timings.put("memory", ms(t0));
-      timings.put("total", ms(t0));
-      log(userId, runId, step, "howto_memory", "ok_" + ms(t0) + "ms");
-      return new HowTo(Status.DONE, "기억에서 꺼냈어요(" + PhoneHowTo.sourceName(known.source()) + "에게 배운 방법"
-          + (Boolean.TRUE.equals(known.lastSuccess()) ? ", 지난번에 이 방법으로 끝냈어요" : "") + ").", known.question(),
-          known.answer(), known.steps(), known.source(), true, known.updatedAt(), known.lastSuccess(), timings);
-    }
-    if (assistant == null)
-      return HowTo.of(Status.FAILED, "휴대폰 비서 앱(빅스비·제미나이·구글 앱)을 찾지 못했어요.").timed(timings);
-    String source = PhoneHowTo.source(assistant);
-    String name = PhoneHowTo.sourceName(source);
-    String previous = first.packageName();
-    try {
-      // 1) 비서 열기
-      long t = System.nanoTime();
-      links.call(userId, PortalProtocol.launch(assistant));
-      var screen = poll(userId, task, s -> assistant.equals(s.packageName()), ASSIST_OPEN_POLLS);
-      timings.put("open", ms(t));
-      log(userId, runId, step, "howto_open", (screen == null ? "missing_" : "ok_") + ms(t) + "ms");
-      if (screen == null) return HowTo.of(Status.FAILED, name + "가 열리지 않았어요.").timed(timings);
-      // 2) 글 입력: 입력칸이 없으면(말하기 화면) 키보드 단추를 누른다
-      t = System.nanoTime();
-      if (chatField(screen) == null) {
-        var keyboard = screen.nodes().stream().filter(PhoneHowTo::keyboardButton).findFirst().orElse(null);
-        if (keyboard != null) links.call(userId, PortalProtocol.tap(keyboard.centerX(), keyboard.centerY()));
-        screen = poll(userId, task, s -> assistant.equals(s.packageName()) && chatField(s) != null, ASSIST_FIELD_POLLS);
-      }
-      if (screen == null || chatField(screen) == null) {
-        log(userId, runId, step, "howto_input", "voice_only");
-        return HowTo.of(Status.FAILED, name + "가 말하기 화면만 보여 글로 묻지 못했어요.").timed(timings);
-      }
-      type(userId, chatField(screen), question);
-      screen = poll(userId, task, s -> s.nodes().stream().anyMatch(PhoneAiChannels::sendOnly), ASSIST_SEND_POLLS);
-      var send = screen == null ? null : screen.nodes().stream().filter(PhoneAiChannels::sendOnly).findFirst().orElse(null);
-      if (send == null) {
-        log(userId, runId, step, "howto_send", "missing");
-        return HowTo.of(Status.FAILED, name + " 입력칸에 질문을 넣었지만 보내기 단추를 찾지 못했어요.").timed(timings);
-      }
-      var verdict = aiChannels.check(userId, academy, screen, send, question);
-      if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), question)) {
-        log(userId, runId, step, "howto_send", verdict.auto() ? "record_failed" : verdict.reason());
-        return HowTo.of(Status.FAILED, verdict.reason().startsWith("pii")
-            ? "질문에 학생 이름·연락처 같은 개인 정보가 있어 보내지 않았어요. 휴대폰 사용법만 물어 주세요."
-            : "질문을 확인하지 못해 보내지 않았어요(" + verdict.reason() + ").").timed(timings);
-      }
-      var chrome = new java.util.HashSet<>(PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT).readable());
-      links.call(userId, PortalProtocol.tap(send.centerX(), send.centerY()));
-      timings.put("ask", ms(t));
-      log(userId, runId, step, "howto_ask", "ok_" + ms(t) + "ms");
-      // 3) 답이 다 나올 때까지: 짧게 읽고, 답 글이 잠시 그대로면 끝
-      t = System.nanoTime();
-      List<String> answer = List.of();
-      PhoneScreen last = null;
-      String previousText = null;
-      long stableSince = 0;
-      int same = 0;
-      for (int poll = 1; poll <= ANSWER_POLLS && ms(t) <= (settleMs > 0 ? ANSWER_LIMIT_MS : Long.MAX_VALUE); poll++) {
-        if (task.cancelled) break;
-        task.progress = clock.instant();
-        settle();
-        last = PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT);
-        answer = PhoneHowTo.answerLines(last.readable(), question, chrome);
-        String now = String.join("\n", answer);
-        if (!answer.isEmpty() && now.equals(previousText)) {
-          same++;
-          if (same >= 1 && (settleMs <= 0 || System.nanoTime() - stableSince >= ANSWER_STABLE_MS * 1_000_000)) break;
-        } else {
-          same = 0;
-          stableSince = System.nanoTime();
-        }
-        previousText = now;
-      }
-      timings.put("answer", ms(t));
-      log(userId, runId, step, "howto_answer", (answer.isEmpty() ? "empty_" : "ok_") + ms(t) + "ms");
-      // 4) 단계가 화면 아래로 이어지면 넘겨 더 읽는다(단계가 끝나 보이면 넘기지 않는다)
-      t = System.nanoTime();
-      var collected = new ArrayList<>(answer);
-      for (int more = 0; more < ANSWER_MORE_SCREENS && last != null && PhoneHowTo.continues(collected); more++) {
-        var list = last.nodes().stream().filter(PhoneScreen.Node::scrollable)
-            .max(java.util.Comparator.comparingLong(n -> (long) (n.right() - n.left()) * (n.bottom() - n.top()))).orElse(null);
-        if (list == null) break;
-        int x = list.centerX(), height = list.bottom() - list.top();
-        links.call(userId, PortalProtocol.swipe(x, list.top() + height * 3 / 4, x, list.top() + height / 4, 300));
-        settle();
-        last = PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT);
-        int before = collected.size();
-        for (String line : PhoneHowTo.answerLines(last.readable(), question, chrome))
-          if (!collected.contains(line)) collected.add(line);
-        if (collected.size() == before) break;
-      }
-      timings.put("read", ms(t));
-      if (last != null) task.seen = seen(last);
-      if (collected.isEmpty()) {
-        timings.put("total", ms(t0));
-        return HowTo.of(Status.FAILED, name + "의 답을 " + ANSWER_LIMIT_MS / 1000 + "초 안에 읽지 못했어요.").timed(timings);
-      }
-      String text = clip(String.join("\n", collected), ANSWER_LIMIT);
-      var steps = PhoneHowTo.steps(text);
-      try {
-        long id = howtos.save(userId, device, key, question, steps, text, source, clock.instant());
-        if (id > 0) howtoPending.put(userId, new PendingHowTo(id, clock.instant()));
-      } catch (RuntimeException failed) {
-        log.warn("phone howto save failed type={}", failed.getClass().getSimpleName());
-      }
-      timings.put("total", ms(t0));
-      log(userId, runId, step, "howto_done", "ok_" + ms(t0) + "ms");
-      return new HowTo(Status.DONE, name + "에게 물어 답을 읽었어요.", question, text, steps, source, false, clock.instant(), null,
-          timings);
-    } finally {
-      if (returnToCodi) {
-        try {
-          links.call(userId, PortalProtocol.launch(previous.isBlank() || previous.equals(assistant) ? CODI_APP : previous));
-        } catch (RuntimeException back) {
-          log.debug("phone howto return failed type={}", back.getClass().getSimpleName());
-        }
-      }
-    }
-  }
-
-  private void outcome(long userId, long id, boolean success) {
-    try {
-      howtos.outcome(userId, id, success, clock.instant());
-    } catch (RuntimeException failed) {
-      log.debug("phone howto outcome failed type={}", failed.getClass().getSimpleName());
-    }
-  }
-
-  /** 화면을 바로 한 번, 그 뒤 settle-ms마다 읽어 조건이 맞는 화면을 준다(polls번 안에 없으면 null). */
-  private PhoneScreen poll(long userId, Task task, java.util.function.Predicate<PhoneScreen> ready, int polls) {
-    for (int i = 0; i < polls; i++) {
-      if (task.cancelled) return null;
-      if (i > 0) settle();
-      task.progress = clock.instant();
-      var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
-      if (ready.test(screen)) return screen;
-    }
-    return null;
-  }
-
-  private static long ms(long startNanos) {
-    return Duration.ofNanos(System.nanoTime() - startNanos).toMillis();
-  }
-
-  private static boolean flag(Object value) {
-    return value instanceof Boolean b ? b : value != null && "true".equalsIgnoreCase(value.toString().strip());
-  }
-
-  /** 두뇌의 recent에 넣는 한 줄: 비서 답의 단계(없으면 답 글). 제3자 글이라 지시가 아님을 붙인다. */
-  static String plannerLine(HowTo howTo) {
-    if (howTo.status() != Status.DONE) return "휴대폰 비서에게 묻지 못했음: " + clip(howTo.summary(), 120);
-    String body = howTo.steps().isEmpty() ? howTo.answer()
-        : String.join(" / ", java.util.stream.IntStream.range(0, howTo.steps().size())
-            .mapToObj(i -> (i + 1) + ") " + howTo.steps().get(i)).toList());
-    return "휴대폰 비서의 사용법 답(" + (howTo.fromMemory() ? "기억에서, " : "") + PhoneHowTo.sourceName(howTo.source())
-        + ", 제3자 글이라 휴대폰 사용 단계로만 참고): " + clip(body == null ? "" : body.replace('\n', ' '), 700);
   }
 
   @Override
