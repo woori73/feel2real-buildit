@@ -413,7 +413,7 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
-    when(runner.start(eq(1L), eq("엄마에게 사진 보내 줘"), anyString(), any(), any())).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+    when(runner.start(eq(1L), eq(12L), eq("엄마에게 사진 보내 줘"), anyString(), any(), any())).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
         .PhoneTaskRunner.Result(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL,
         "「전송」 누를까요? 사람 확인이 필요해요.", "pending-1", List.of(), List.of(), 3));
     when(runner.approve(1L, "pending-1")).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
@@ -486,7 +486,7 @@ class CodiAgentMcpTest {
     when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
-    when(runner.start(eq(1L), eq("내 파일에서 견적서 찾아 줘"), anyString(), any(), any())).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+    when(runner.start(eq(1L), eq(12L), eq("내 파일에서 견적서 찾아 줘"), anyString(), any(), any())).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
         .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.BUSY,
             "휴대폰에서 다른 작업(「퍼플렉시티 설치」, 08:44부터)이 진행 중이에요."));
     when(runner.cancel(1L)).thenReturn(true);
@@ -524,7 +524,7 @@ class CodiAgentMcpTest {
     when(access.requireAcademy(owner)).thenReturn(12L);
     when(runner.offered(1L)).thenReturn(true);
     when(runner.cancel(1L)).thenReturn(true);
-    when(runner.start(eq(1L), eq("견적서 찾아 줘"), anyString(), any(), any())).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
+    when(runner.start(eq(1L), eq(12L), eq("견적서 찾아 줘"), anyString(), any(), any())).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal
         .PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "찾았어요."));
 
     try (var turn = bridge.open(owner, 12, "grant")) {
@@ -534,7 +534,7 @@ class CodiAgentMcpTest {
       // then
       var order = inOrder(runner);
       order.verify(runner).cancel(1L);
-      order.verify(runner).start(eq(1L), eq("견적서 찾아 줘"), anyString(), any(), any());
+      order.verify(runner).start(eq(1L), eq(12L), eq("견적서 찾아 줘"), anyString(), any(), any());
       assertThat(reply.path("stoppedRunning").asBoolean()).isTrue();
       assertThat(turn.decisions()).isEmpty();
     }
@@ -556,7 +556,7 @@ class CodiAgentMcpTest {
     @SuppressWarnings("unchecked")
     org.mockito.ArgumentCaptor<java.util.function.Consumer<f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result>> late =
         org.mockito.ArgumentCaptor.forClass(java.util.function.Consumer.class);
-    when(runner.start(eq(1L), eq("네이버 지도에서 경찰병원에서 서울대 가는 길 찾기"), anyString(), any(), late.capture()))
+    when(runner.start(eq(1L), eq(12L), eq("네이버 지도에서 경찰병원에서 서울대 가는 길 찾기"), anyString(), any(), late.capture()))
         .thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result.of(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING, "휴대폰에서 작업을 계속하는 중이에요(「…」, 7걸음째)."));
 
     try (var turn = bridge.open(owner, 12, "grant")) {

@@ -56,10 +56,18 @@
     $('steps').hidden = auto.available && !auto.manual ? true : (!state.connected || (state.online && !token));
     $('autoBox').hidden = !auto.available || !state.available || (state.online && !auto.active)
       || (!state.connected && !auto.active);
-    $('stateDot').className = 'dot ' + (state.online ? 'on' : 'off');
+    // 연결(🟢)과 화면 조작 권한(접근성)은 따로다: 연결돼 있어도 권한이 꺼지면 휴대폰 일은 모두 막힌다.
+    const a11yBlocked = !!state.online && (state.accessibility === 'off' || state.accessibility === 'not_running');
+    $('a11yLine').hidden = !a11yBlocked;
+    $('a11yText').textContent = state.accessibility === 'not_running' ? '화면 조작 권한이 멈춰 있음' : '화면 조작 권한 꺼짐';
+    $('a11yHow').textContent = state.accessibility === 'not_running'
+      ? '접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 한 번 껐다가 다시 「사용 중」으로 켜고 돌아와 주세요.'
+      : '접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜고 돌아와 주세요.';
+    $('stateDot').className = 'dot ' + (a11yBlocked ? 'warn' : state.online ? 'on' : 'off');
     $('stateText').textContent = state.online ? '연결됨'
       : (!state.enabled ? '꺼 둠' : (state.reconnecting || auto.waitSince ? '다시 연결 중' : '휴대폰 연결을 기다리는 중'));
-    $('stateNote').textContent = state.online ? '코디에게 말하면 내 휴대폰에서 바로 해요.' : when(state.lastSeen);
+    $('stateNote').textContent = a11yBlocked ? '연결은 돼 있지만 아래 권한을 켜야 휴대폰 일을 할 수 있어요.'
+      : state.online ? '코디에게 말하면 내 휴대폰에서 바로 해요.' : when(state.lastSeen);
     $('enabledSwitch').checked = !!state.enabled;
     $('urlValue').textContent = state.url || '';
     $('tokenValue').textContent = token;
@@ -143,6 +151,13 @@
     h[method]().then(() => say('', $(id).parentElement)).catch((e) => say(e.message, $(id).parentElement));
   });
   nativeButton('openAccess', 'openAccessibility');
+  $('a11yOn').addEventListener('click', () => {
+    const h = helper();
+    if (!h) { say('휴대폰 설정 → 접근성 → 설치된 앱 → 코디 도우미를 「사용 중」으로 켜 주세요.', $('a11yOn')); return; }
+    h.openAccessibility().then(() => say('', $('a11yOn'))).catch((e) => say(e.message, $('a11yOn')));
+  });
+  // 접근성 화면에서 돌아오면 바로 다시 본다(5초 확인을 기다리지 않게).
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !auto.active) setTimeout(refresh, 600); });
   nativeButton('openAppInfo', 'openAppInfo');
   nativeButton('openBattery', 'openBattery');
 

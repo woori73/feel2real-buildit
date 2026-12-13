@@ -187,4 +187,45 @@ public class HelperLinkTest {
         assertEquals("error", HelperLink.bubbleError(null, null));
         assertEquals("error", HelperLink.bubbleError("error", ""));
     }
+
+    @Test
+    public void givenUpdateAddress_whenChecking_thenFixedHelperReleaseIsTheFirstHop() {
+        // given
+        String fixed = HelperLink.UPDATE_URL;
+
+        // when / then
+        assertEquals("https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk", fixed);
+        assertTrue(HelperLink.updateHop(fixed));
+        assertTrue(HelperLink.updateHop("https://github.com/woori73/codi-helper/releases/download/v0.8.10/codi-helper.apk"));
+    }
+
+    @Test
+    public void givenRedirectHops_whenChecking_thenOnlyHelperReleaseAndGithubAssetHostsPass() {
+        // given / when / then
+        assertTrue(HelperLink.updateHop("https://objects.githubusercontent.com/github-production-release-asset/1/2?X-Amz=1"));
+        assertTrue(HelperLink.updateHop("https://release-assets.githubusercontent.com/github-production-release-asset/1/2"));
+        assertFalse(HelperLink.updateHop("https://github.com/someone/else/releases/latest/download/codi-helper.apk"));
+        assertFalse(HelperLink.updateHop("https://github.com/woori73/codi-helper/archive/main.zip"));
+        assertFalse(HelperLink.updateHop("http://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk"));
+        assertFalse(HelperLink.updateHop("https://objects.githubusercontent.com.evil.example/x.apk"));
+        assertFalse(HelperLink.updateHop("https://raw.githubusercontent.com/woori73/codi-helper/main/x.apk"));
+        assertFalse(HelperLink.updateHop("https://user@objects.githubusercontent.com/x.apk"));
+        assertFalse(HelperLink.updateHop("https://objects.githubusercontent.com:8443/x.apk"));
+        assertFalse(HelperLink.updateHop("https://feel2real.co.kr/codi-helper.apk"));
+        assertFalse(HelperLink.updateHop(null));
+    }
+
+    @Test
+    public void givenRedirectLocation_whenResolving_thenAbsoluteAddressAgainstCurrent() {
+        // given
+        String current = "https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk";
+
+        // when / then
+        assertEquals("https://github.com/woori73/codi-helper/releases/download/v0.8.10/codi-helper.apk",
+            HelperLink.redirectTarget(current, "/woori73/codi-helper/releases/download/v0.8.10/codi-helper.apk"));
+        assertEquals("https://objects.githubusercontent.com/a?b=1",
+            HelperLink.redirectTarget(current, "https://objects.githubusercontent.com/a?b=1"));
+        assertEquals(null, HelperLink.redirectTarget(current, ""));
+        assertEquals(null, HelperLink.redirectTarget(current, null));
+    }
 }

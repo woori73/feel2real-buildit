@@ -119,6 +119,14 @@ npm run build:android
 
 검수: 폴드6에서 코디에 「재원생 가입 승인 어디서 해?」라고 묻고 카드 「열기」 → 권한이 없으면 서버의 한국어 안내(「코디로 돌아가기」), 비행기 모드에서 「열기」 → 앱 안내 → 뒤로 가기로 코디 대화.
 
+## 도우미 업데이트 카드 0.4.21(28)
+
+- 원장 2026-12-13: 설치된 「코디 도우미」(`kr.co.feel2real.codi.helper`)가 최신보다 낮으면 코디가 「도우미 새 버전이 있어요 (현재 0.8.8 → 0.8.10)」 카드를 띄운다. [업데이트] 한 번 → 코디가 APK를 받아 시스템 설치 창을 연다. 사람은 「업데이트」만 누른다(안드로이드 규칙). 같은 서명이라 연결은 그대로이고, 설치가 끝나면 카드가 사라진다.
+- `CodiHelper.status()`에 `helperVersionName`·`helperVersionCode`(PackageManager, `<queries>`에 도우미 패키지 있음)를 더했다. 최신 판은 서버 `GET /api/codi/phone`의 `helperLatest`(서버 설정, 도우미 릴리스 뒤 올림 — `docs/codi/CODI_PHONE_PORTAL_r1.md` §6-4 5번).
+- `CodiHelper.updateHelper()` → `{installed}`: 고정 주소 `https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk`에서만 받고, 넘겨주기는 github.com 도우미 릴리스 경로와 GitHub 릴리스 파일 저장소(`objects.githubusercontent.com`·`release-assets.githubusercontent.com`)만 따라간다(`HelperLink.updateHop`). 받은 뒤 패키지 이름·서명 지문을 첫 설치와 똑같이 대조하고 PackageInstaller 세션으로 연다. 출처 허용이 꺼져 있으면 `needs_source_permission` → 화면이 「이 출처 허용」을 열고 돌아오면 한 번 더 받는다. 예전 APK는 `updateHelper`가 없어 카드가 뜨지 않는다.
+- 대화 화면에는 하루 한 번만(「나중에」도 하루), 「내 폰 연결」 화면에는 낮은 동안 늘 보인다(`codi_helper_update.js`).
+- 검증: `./gradlew :app:testDebugUnitTest`(`HelperLinkTest.givenUpdateAddress_*`, `givenRedirectHops_*`, `givenRedirectLocation_*`), `node --test src/test/js/codi_helper_update.test.js`. 실기기에서 0.8.8 도우미 → 카드 → [업데이트] → 「업데이트」 → 카드 사라짐·「연결됨」 유지를 확인한다.
+
 ## 받아쓰기 정확도 0.4.20(27)
 
 - 폴드6 실기기(2026-12-12): 「퍼플렉시티와 연결이 되었다. 퍼플렉시티가 비서방에 글을 올리고 있다. 자네가 비서방에 가서 전체에게 알려 다오」가 「풀 플렉시티와 연결이 되었다 티가 비서방에 글을 올리고 있다 자네가 비서방에 가서 전에게 알려 다오」로 들어갔다. ① 인식기가 쉼에서 끝나고 다시 듣기까지 사이의 말이 빠졌고, ② 휴대폰 인식기는 이름(퍼플렉시티 등)을 잘 못 알아들었다.

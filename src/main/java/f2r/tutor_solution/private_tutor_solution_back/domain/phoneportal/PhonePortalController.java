@@ -36,16 +36,34 @@ class PhonePortalController {
   private final List<String> origins;
   private final String publicUrl;
   private final String installOverride;
+  private final Map<String, Object> helperLatest;
 
   PhonePortalController(PhonePortalAccess access, PhoneScreenshots screenshots,
       @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins,
       @Value("${codi.phone-portal.public-url:}") String publicUrl,
-      @Value("${codi.phone-portal.install-url:}") String installUrl) {
+      @Value("${codi.phone-portal.install-url:}") String installUrl,
+      @Value("${codi.phone-portal.helper-latest.version-code:0}") long helperLatestCode,
+      @Value("${codi.phone-portal.helper-latest.version-name:}") String helperLatestName) {
     this.access = access;
     this.screenshots = screenshots;
     this.origins = origins;
     this.publicUrl = publicUrl == null ? "" : publicUrl.strip();
     this.installOverride = installUrl == null ? "" : installUrl.strip();
+    this.helperLatest = helperLatest(helperLatestCode, helperLatestName);
+  }
+
+  /**
+   * 코디 도우미 최신 판 {versionCode, versionName}(원장 2026-12-13, 「도우미 업데이트」 카드). 도우미 릴리스 때 설정값으로 올린다.
+   * 판 번호가 없거나 이름이 판 꼴(숫자.숫자…)이 아니면 null — 화면은 카드를 띄우지 않는다(잘못된 값으로 업데이트를 조르지 않게).
+   */
+  static Map<String, Object> helperLatest(long versionCode, String versionName) {
+    String name = versionName == null ? "" : versionName.strip();
+    if (versionCode <= 0 || !name.matches("\\d+(\\.\\d+){1,3}")) return null;
+    return Map.of("versionCode", versionCode, "versionName", name);
+  }
+
+  Map<String, Object> helperLatest() {
+    return helperLatest;
   }
 
   @GetMapping("/codi/phone")
@@ -81,11 +99,14 @@ class PhonePortalController {
     body.put("connected", status.issued());
     body.put("enabled", status.enabled());
     body.put("online", status.online());
+    // 연결(🟢)과 따로: 휴대폰 「코디 도우미」의 화면 조작 권한(접근성). on · off · not_running · unknown.
+    body.put("accessibility", status.online() ? access.accessibility(userId) : PhonePortalAccess.A11Y_UNKNOWN);
     body.put("reconnecting", access.reconnecting(status));
     body.put("tokenHint", status.tokenHint());
     body.put("lastSeen", status.lastSeen() == null ? null : status.lastSeen().toString());
     body.put("url", socketUrl(request));
     body.put("installUrl", installUrl());
+    body.put("helperLatest", helperLatest);
     return body;
   }
 
@@ -93,6 +114,7 @@ class PhonePortalController {
    * 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용. 연결 전이면 늘 show, 열쇠는 있는데 휴대폰이 접속해 있지 않으면 휴대폰 작업이
    * 막 필요했을 때(needed)만 show. reason=new(처음 연결)|offline(다시 잇기). resume=연결 뒤 이어서 할 목표(한 번만, 없으면 null).
    * reconnecting=방금까지 붙어 있던 도우미가 스스로 다시 붙는 중(카드는 「다시 연결 중」으로 보이고 붙으면 저절로 닫힌다).
+   * reason=accessibility: 연결은 돼 있는데 화면 조작 권한(접근성)이 꺼짐 → 「켜기」 카드(켜지면 저절로 닫히고 하던 일을 잇는다).
    */
   @GetMapping("/api/codi/phone/offer")
   @ResponseBody
@@ -100,10 +122,13 @@ class PhonePortalController {
     var status = access.status(principal.userId());
     boolean needed = access.takeNeeded(principal.userId());
     boolean offline = status.issued() && !status.online();
+    String accessibility = status.online() ? access.accessibility(principal.userId()) : PhonePortalAccess.A11Y_UNKNOWN;
+    boolean a11yBlocked = status.available() && PhonePortalAccess.accessibilityBlocked(accessibility);
     var body = new LinkedHashMap<String, Object>();
-    body.put("show", status.available() && (!status.issued() || (needed && offline)));
+    body.put("show", status.available() && (!status.issued() || (needed && offline) || a11yBlocked));
     body.put("needed", needed);
-    body.put("reason", status.issued() ? "offline" : "new");
+    body.put("reason", a11yBlocked ? "accessibility" : status.issued() ? "offline" : "new");
+    body.put("accessibility", accessibility);
     body.put("reconnecting", access.reconnecting(status));
     body.put("resume", needed ? access.takeResume(principal.userId()) : null);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);

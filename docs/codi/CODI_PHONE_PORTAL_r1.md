@@ -42,6 +42,7 @@
 | 규칙 | 위치 |
 |---|---|
 | 결제·송금·이체·주문·구매·삭제·전송·보내기·발송·탈퇴·해지·신청·제출·로그인(영문 포함) 버튼은 누르기 전에 멈춤 → 승인 카드 | `PhoneSafety.finalAction` (글·힌트·resourceId 모두 봄, 그림 버튼의 `send_button`도 잡음) |
+| 예외(원장 결정 B안 2026-12-12): 미리 허용한 AI 비서 채널에 질문 보내기는 승인 없이 누른다. 조건(하나라도 어긋나면 승인 카드): ① 허용 목록이 비어 있지 않음 ② 앞 앱 패키지 + 화면 위쪽 20% 안 제목 글이 목록 한 줄과 정확히 같음(띄어쓰기만 맞춤) ③ 보내기 단추이고 다른 마지막 동작 글(결제·삭제·로그인·가격 등)이 섞이지 않음, 화면에 비밀번호·로그인 칸 없음 ④ 이번 작업에서 코디가 넣은 글이 입력칸에 그대로 있음 ⑤ 글에 학생 이름(그 학원 명단)·전화·이메일·주민번호·계좌·점수·등급 없음(학원을 모르면 승인) ⑥ 보내기 전에 `phone_ai_channel_sends`에 기록 성공. 허용 목록: 원장이 코디 설정(`/codi/setup` 「허용한 AI 채널」)에서 앱 + 채널 이름으로 넣고 지운다(원장·학원별 `phone_ai_channels`, 판단 때마다 새로 읽음, 비어 있으면 늘 승인). | `PhoneAiChannels.check`, `PhoneTaskLoop` |
 | 비밀번호·인증번호·보안카드·카드번호·CVC 칸에는 절대 입력하지 않음 → 「직접 넣어 주세요」 | `PhoneSafety.passwordField` (isPassword 또는 칸 이름) |
 | 로그인 아이디 칸 입력은 승인 후 | `PhoneSafety.loginField` |
 | 승인은 정확히 한 동작: `pending.remove(id, value)`로 한 번만, 10분 안, 같은 자리·같은 글의 요소가 아직 있어야 실행 | `PhoneTaskLoop.approve` |
@@ -96,6 +97,19 @@
 - **삼성 자동 차단(Auto Blocker)**: 켜져 있으면 스토어 밖 설치는 설치기와 관계없이 막힌다. 코디 앱 자체를 설치했다면 이미 꺼져 있는 상태다.
 - **Play 정책**: REQUEST_INSTALL_PACKAGES는 Play에서 핵심 기능일 때만 허용된다. 지금 코디 앱은 GitHub 릴리스 배포라 해당 없음.
   Play판에서 이 권한을 빼면 `canInstall=false`가 되어 예전 브라우저·스토어 설치 경로로 돌아간다(코드 변경 없음). 코디 앱은 여전히 접근성을 쓰지 않는다.
+
+### 5-2. 도우미 업데이트 (원장 2026-12-13, 코디 앱 0.4.21)
+
+- 설치된 도우미 판(`CodiHelper.status()`의 `helperVersionName`·`helperVersionCode`, PackageManager)이 서버 `GET /api/codi/phone`의
+  `helperLatest {versionCode, versionName}`보다 낮으면 카드 「도우미 새 버전이 있어요 (현재 0.8.8 → 0.8.10)」 [업데이트].
+  「내 폰 연결」 화면에는 낮은 동안 늘, 대화 화면에는 하루 한 번만(「나중에」도 하루) 보인다(`codi_helper_update.js`).
+- [업데이트] → `CodiHelper.updateHelper()`: 화면이 주소를 넘기지 않는다. 고정 주소 `https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk`
+  하나에서만 받고, 넘겨주기는 손으로 따라가며 github.com 도우미 릴리스 경로·`objects.githubusercontent.com`·`release-assets.githubusercontent.com`만 허용한다(`HelperLink.updateHop`).
+  받은 APK는 첫 설치와 같이 패키지 이름·서명 지문을 대조한 뒤 PackageInstaller 세션으로 시스템 창을 띄운다. 출처 허용이 꺼져 있으면 그 화면을 열고 돌아오면 한 번 더 받는다.
+- 사람이 누르는 것: [업데이트] 1 + 시스템 창 「업데이트」 1(출처 허용이 꺼져 있었으면 +2). 같은 서명이라 앱 데이터·연결 열쇠가 그대로 → 다시 연결 없음.
+  설치가 끝나면 판을 다시 보고 카드를 거둔다.
+- 최신 판 출처: 서버 설정 `codi.phone-portal.helper-latest.version-code`·`version-name`(`CODI_HELPER_LATEST_CODE`·`CODI_HELPER_LATEST_NAME`).
+  클라이언트는 GitHub API를 부르지 않는다. 값이 없거나 판 꼴이 아니면 `helperLatest=null`(카드 없음).
 
 ### 안드로이드가 반드시 보이게 하는 것(없앨 수 없음)
 
@@ -282,6 +296,9 @@
 2. F2R 서버 설정 `codi.phone-portal.install-url` = Play 페이지 또는 포크 릴리스 주소.
 3. 코디 앱 빌드 속성 `-PcodiHelperCertSha256=<포크 서명 SHA-256>` → 자동 연결 켜짐. 포크 빌드 속성 `-PcodiCertSha256=<코디 앱 서명 SHA-256>`.
 4. 확인: 코디 앱 「내 폰 연결」 → [코디 도우미와 연결] → 「코디와 연결할까요?」 → 「연결」 → 「연결됨」.
+5. **도우미 새 릴리스 때(매번)**: woori73/codi-helper 릴리스(`codi-helper.apk`)가 GitHub에 올라간 **뒤에** F2R 서버의
+   `codi.phone-portal.helper-latest.version-code`·`version-name`(application.yaml 기본값 또는 EC2 `/etc/f2r/env`의 `CODI_HELPER_LATEST_CODE`·`CODI_HELPER_LATEST_NAME`)을
+   그 릴리스의 versionCode·versionName으로 올린다. 먼저 올리면 받은 APK가 옛 판이라 카드가 남는다. 값을 내리지 않는다.
 
 ## 7. 서버 설정 (`application.yaml`, 비밀값 없음)
 
@@ -293,6 +310,7 @@
 | `codi.phone-portal.max-steps` / `task-seconds` / `settle-ms` | 25 / 100 / 700 | 작업 고리 상한·동작 뒤 기다림 |
 | `codi.phone-portal.public-url` | (빈 값=접속 주소로 wss 생성) | 휴대폰에 넣을 연결 주소 |
 | `codi.phone-portal.install-url` | (빈 값=원본 공식 릴리스) | 설치 버튼 주소 |
+| `codi.phone-portal.helper-latest.version-code` / `version-name` | 112 / 0.8.10 | 도우미 최신 판. 설치된 도우미가 낮으면 「도우미 업데이트」 카드(§5-2, 릴리스 뒤 §6-4 5번) |
 
 ## 8. 운영 확인 (수동)
 

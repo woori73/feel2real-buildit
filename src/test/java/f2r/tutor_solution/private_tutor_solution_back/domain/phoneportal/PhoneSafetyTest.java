@@ -101,4 +101,80 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.sendButton(button("구독 보내기"))).isFalse();
     assertThat(PhoneSafety.sendButton(button("설정"))).isFalse();
   }
+
+  static PhoneScreen.Node view(String type, String label) {
+    return new PhoneScreen.Node(1, type, label, "", "", 0, 0, 10, 10, true, false, false, false);
+  }
+
+  @Test
+  void givenRouteResultRowWithFare_whenChecking_thenNotFinal() {
+    // given: 폴드6 네이버 지도 길찾기 결과 줄(눌러도 결제가 아니라 경로 자세히 보기)
+    var row = view("ViewGroup", "최적 2시간 1분 다음날 오전 12:27 - 오전 2:28 2,500원");
+
+    // when
+    boolean stop = PhoneSafety.finalAction(row);
+
+    // then
+    assertThat(stop).isFalse();
+  }
+
+  @Test
+  void givenPayButtonWithAmount_whenChecking_thenFinal() {
+    // given
+    var pay = button("2,500원 결제");
+
+    // when
+    boolean stop = PhoneSafety.finalAction(pay);
+
+    // then
+    assertThat(stop).isTrue();
+  }
+
+  @Test
+  void givenTaxiCallButton_whenChecking_thenFinal() {
+    // given: 단추 모양이 아닌 묶음이어도 호출은 멈춘다
+    var call = view("ViewGroup", "택시 호출");
+
+    // when
+    boolean stop = PhoneSafety.finalAction(call);
+
+    // then
+    assertThat(stop).isTrue();
+    assertThat(PhoneSafety.finalAction(button("택시 호출"))).isTrue();
+  }
+
+  @Test
+  void givenStoreListPriceTile_whenChecking_thenNotFinalButBuyButtonIs() {
+    // given: 상품 목록 칸(안쪽 글 여러 개를 모은 묶음)과 상세 화면의 구매 단추
+    var tile = view("ViewGroup", "실리콘 폰 케이스 블랙 ₩2,500 무료배송 리뷰 1,234");
+    var buy = button("구매하기 ₩2,500");
+
+    // when
+    boolean tileStop = PhoneSafety.finalAction(tile);
+    boolean buyStop = PhoneSafety.finalAction(buy);
+
+    // then
+    assertThat(tileStop).isFalse();
+    assertThat(buyStop).isTrue();
+  }
+
+  @Test
+  void givenPriceOnlyElementInCheckout_whenChecking_thenFinalEvenIfNotButtonClass() {
+    // given: 결제 화면의 금액만 적힌 누를 수 있는 묶음(Compose 화면은 Button 종류가 아닐 수 있다)
+    var price = view("View", "총 2,500원");
+
+    // when
+    boolean stop = PhoneSafety.finalAction(price);
+
+    // then
+    assertThat(stop).isTrue();
+  }
+
+  @Test
+  void givenChargeSubscribeAndReserveConfirm_whenChecking_thenFinal() {
+    // given / when / then
+    assertThat(PhoneSafety.finalAction(button("충전하기"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("구독"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("예약 확정"))).isTrue();
+  }
 }
