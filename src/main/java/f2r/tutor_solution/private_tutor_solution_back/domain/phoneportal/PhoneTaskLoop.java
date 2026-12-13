@@ -542,38 +542,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   @Override
-  public ScreenRead readScreen(long userId) {
-    var stop = blocked(userId, "");
-    if (stop != null) return ScreenRead.unavailable(stop.status(), stop.summary(), false);
-    String runId = "read-" + UUID.randomUUID();
-    try {
-      var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT);
-      accessibilityOff.remove(userId);
-      byte[] jpeg = null;
-      try {
-        var png = links.call(userId, PortalProtocol.screenshot());
-        // 읽기 전용 길은 사진을 보관하지 않는다(keep 없음): 이번 답에만 쓰고 버린다.
-        jpeg = PhoneScreenshots.masked(png.asText(""), screen.width(), screen.height(), screen.passwordRects());
-      } catch (PhonePortalConnections.Refused noPicture) {
-        jpeg = null; // 화면 캡처를 막는 앱(은행 등): 글만 준다
-      }
-      log(userId, runId, 0, "read_screen", jpeg == null ? "text_only" : "ok");
-      return new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(), screen.title(), screen.readable(), jpeg);
-    } catch (PhonePortalConnections.Offline offline) {
-      log(userId, runId, 0, "read_screen", "offline");
-      access.markNeeded(userId, "");
-      return ScreenRead.unavailable(Status.OFFLINE, "휴대폰 연결이 끊어졌어요. 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면 다시 이어 줘요.",
-          false);
-    } catch (PhonePortalConnections.Refused refused) {
-      log(userId, runId, 0, "read_screen", "refused");
-      noteRefusal(userId, refused);
-      boolean off = accessibilityOff.containsKey(userId);
-      if (off) access.markNeeded(userId, "");
-      return ScreenRead.unavailable(Status.FAILED, refusal(refused.getMessage()), off);
-    }
-  }
-
-  @Override
   public Result approve(long userId, String pendingId) {
     var waiting = pendingId == null ? null : pending.get(pendingId);
     if (waiting == null || waiting.userId() != userId)

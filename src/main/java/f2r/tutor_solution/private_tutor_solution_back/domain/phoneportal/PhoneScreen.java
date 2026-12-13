@@ -68,61 +68,16 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     return body;
   }
 
-  /** 화면 읽기에서 요소 글 하나를 남기는 길이(말풍선·본문이 잘리지 않게). */
-  static final int READ_TEXT = 1000;
-  /** 화면 제목을 찾는 위쪽 비율(앱 윗줄·방 이름). */
-  static final double TITLE_AREA = 0.2;
-
-  /** 화면 제목: 위쪽 20% 안의 첫 글(누르는 단추·입력칸 아님). 없으면 빈 글. */
-  public String title() {
-    int limit = height > 0 ? (int) (height * TITLE_AREA) : Integer.MAX_VALUE;
-    return nodes.stream()
-        .filter(n -> n.top() <= limit && !n.clickable() && !n.editable() && !n.password() && !n.label().isEmpty())
-        .map(Node::label).findFirst().orElse("");
-  }
-
-  /**
-   * 사람이 읽는 화면 글(위→아래 한 줄씩). 단추는 「[버튼] 글」, 입력칸은 「[입력칸] 글 또는 (안내 글)」, 비밀번호 칸은 「(비밀번호 칸)」만.
-   * 안쪽 글을 모아 만든 묶음(다음 줄들이 그대로 되풀이되는 줄)과 바로 앞과 같은 줄은 뺀다.
-   */
-  public List<String> readable() {
-    var lines = new ArrayList<String>();
-    for (int i = 0; i < nodes.size(); i++) {
-      var node = nodes.get(i);
-      String line;
-      if (PhoneSafety.passwordField(node)) line = "[입력칸] (비밀번호 칸)";
-      else if (node.editable()) {
-        String shown = !node.label().isEmpty() ? node.label() : node.hint().isEmpty() ? "" : "(" + node.hint() + ")";
-        line = "[입력칸] " + shown;
-      } else {
-        if (node.label().isEmpty()) continue;
-        var next = i + 1 < nodes.size() ? nodes.get(i + 1) : null;
-        if (next != null && !next.label().isEmpty() && node.label().length() > next.label().length()
-            && node.label().startsWith(next.label()))
-          continue; // 안쪽 글을 모은 묶음: 안쪽 줄이 따로 나온다
-        line = node.clickable() ? "[버튼] " + node.label() : node.label();
-      }
-      line = line.strip();
-      if (!line.isEmpty() && (lines.isEmpty() || !lines.getLast().equals(line))) lines.add(line);
-    }
-    return List.copyOf(lines);
-  }
-
   private static final Pattern BOUNDS = Pattern.compile("\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*");
 
   /** state 결과를 읽는다. 전체 트리(boundsInScreen 객체)와 짧은 트리("l, t, r, b" 글) 둘 다 받는다. */
   static PhoneScreen parse(JsonNode state) {
-    return parse(state, MAX_TEXT);
-  }
-
-  /** 요소 글을 maxText 자까지 남기고 읽는다(화면 읽기 도구는 긴 글·말풍선을 자르지 않게 더 길게 본다). */
-  static PhoneScreen parse(JsonNode state, int maxText) {
     JsonNode phone = state.path("phone_state");
     JsonNode screen = state.path("device_context").path("screen_bounds");
     var nodes = new ArrayList<Node>();
     JsonNode tree = state.path("a11y_tree");
-    if (tree.isArray()) tree.forEach(root -> walk(root, nodes, maxText));
-    else if (tree.isObject()) walk(tree, nodes, maxText);
+    if (tree.isArray()) tree.forEach(root -> walk(root, nodes));
+    else if (tree.isObject()) walk(tree, nodes);
     renumber(nodes);
     int width = screen.path("width").asInt(0), height = screen.path("height").asInt(0);
     if (width <= 0 || height <= 0) {
@@ -131,11 +86,11 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
         height = Math.max(height, node.bottom());
       }
     }
-    return new PhoneScreen(clip(phone.path("currentApp").asText(""), MAX_TEXT), phone.path("packageName").asText(""),
+    return new PhoneScreen(clip(phone.path("currentApp").asText("")), phone.path("packageName").asText(""),
         phone.path("keyboardVisible").asBoolean(false), width, height, List.copyOf(nodes));
   }
 
-  private static String walk(JsonNode node, List<Node> out, int maxText) {
+  private static String walk(JsonNode node, List<Node> out) {
     if (node == null || !node.isObject()) return "";
     int[] box = bounds(node);
     boolean visible = node.path("isVisibleToUser").asBoolean(true) && box[2] > box[0] && box[3] > box[1];
@@ -149,15 +104,15 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     boolean password = node.path("isPassword").asBoolean(false);
     String hint = node.path("hint").asText("");
     for (JsonNode child : node.path("children")) {
-      String text = walk(child, out, maxText);
-      if (!text.isEmpty() && childText.length() < maxText) childText.append(childText.isEmpty() ? "" : " ").append(text);
+      String text = walk(child, out);
+      if (!text.isEmpty() && childText.length() < MAX_TEXT) childText.append(childText.isEmpty() ? "" : " ").append(text);
     }
-    String label = clip(own.isEmpty() ? childText.toString() : own, maxText);
+    String label = clip(own.isEmpty() ? childText.toString() : own);
     boolean worth = !own.isEmpty() || !hint.isEmpty() || clickable || editable || scrollable;
     if (visible && worth && out.size() < MAX_NODES) {
       String type = node.path("className").asText("");
       type = type.substring(type.lastIndexOf('.') + 1);
-      out.add(at, new Node(0, type, label, clip(hint, MAX_TEXT), node.path("resourceId").asText(""), box[0], box[1], box[2], box[3],
+      out.add(at, new Node(0, type, label, clip(hint), node.path("resourceId").asText(""), box[0], box[1], box[2], box[3],
           clickable, editable, password, scrollable));
     }
     return own.isEmpty() ? childText.toString() : own;
@@ -187,8 +142,8 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     return a.isBlank() ? b.strip() : a.strip();
   }
 
-  private static String clip(String text, int max) {
+  private static String clip(String text) {
     String flat = text.replaceAll("\\s+", " ").strip();
-    return flat.length() > max ? flat.substring(0, max) : flat;
+    return flat.length() > MAX_TEXT ? flat.substring(0, MAX_TEXT) : flat;
   }
 }
