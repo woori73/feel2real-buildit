@@ -111,20 +111,4 @@ class PortalProtocolTest {
     assertThat(reply.result().isObject()).isTrue();
     assertThat(reply.result().has("a11y_tree")).isTrue();
   }
-
-  @Test
-  void givenCommands_whenAskingReadOnlyAndPanel_thenOnlyReadsAreRetriableAndPanelUsesGlobalActions() {
-    // given / when / then: 다시 보내도 되는 것은 읽기 명령뿐(누르기·입력은 이미 했을 수 있다)
-    assertThat(PortalProtocol.readOnly(PortalProtocol.state())).isTrue();
-    assertThat(PortalProtocol.readOnly(PortalProtocol.screenshot())).isTrue();
-    assertThat(PortalProtocol.readOnly(PortalProtocol.accessibility())).isTrue();
-    assertThat(PortalProtocol.readOnly(PortalProtocol.packages())).isTrue();
-    assertThat(PortalProtocol.readOnly(PortalProtocol.tap(1, 2))).isFalse();
-    assertThat(PortalProtocol.readOnly(PortalProtocol.input("a"))).isFalse();
-    assertThat(PortalProtocol.readOnly(PortalProtocol.back())).isFalse();
-    assertThat(PortalProtocol.panel(true).params()).containsEntry("action", 5);
-    assertThat(PortalProtocol.panel(false).params()).containsEntry("action", 4);
-    assertThat(PortalProtocol.panel(true).method()).isEqualTo("global");
-  }
 }
-

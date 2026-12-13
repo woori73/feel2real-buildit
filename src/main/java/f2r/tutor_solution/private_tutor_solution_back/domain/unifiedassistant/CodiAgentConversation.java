@@ -32,6 +32,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentImages recentImages;
+  /** codi_past_conversations(2026-12-14): 이 방의 지난 대화 찾기. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPastConversations pastConversations;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentMcp mcp;
@@ -74,32 +76,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         List.copyOf(drafts)));
   }
 
-  /**
-   * codi_pending_approvals: 지금 대화에서 아직 누르지 않은 승인 카드(만든 뒤 30분 안, 승인·취소한 카드는 턴에서 이미 빠짐). 카드 승인도 지금 대화의
-   * 카드만 받으므로(decide) 같은 범위다. 휴대폰 카드(만료 없음, 누르기 전에는 아무것도 실행하지 않음)는 승인 대기가 아니라 넣지 않는다.
-   */
-  @Override
-  public List<CodiAgentMcp.PendingCard> pendingCards(AuthenticatedPrincipal owner, long academy) {
-    var room = room(owner, academy, false);
-    if (room == null) return List.of();
-    Instant now = clock.instant();
-    var cards = new ArrayList<CodiAgentMcp.PendingCard>();
-    for (var t : db.query(TURNS + " AND conversation_id=? AND id>? AND created_at>? ORDER BY id", (r, n) -> turn(r),
-        room.id().toString(), room.conversation().toString(), room.firstTurn(), Timestamp.from(now.minus(CARD_LIFETIME)))) {
-      for (var card : draftCards(t)) {
-        var d = t.decisions().stream().filter(x -> x.id().equals(card.id())).findFirst().orElseThrow();
-        String job = "f2r_confirm".equals(d.tool()) && d.arguments().hasNonNull("jobId")
-            ? d.arguments().get("jobId").asText() : null;
-        cards.add(new CodiAgentMcp.PendingCard(card.id(), card.type(), card.summary(), t.created(),
-            t.created().plus(CARD_LIFETIME), job));
-      }
-    }
-    return List.copyOf(cards);
-  }
-
-  /** 승인 카드가 유효한 시간(지나면 화면에서 사라지고 승인할 수 없다). */
-  static final Duration CARD_LIFETIME = Duration.ofMinutes(30);
-
   private static final tools.jackson.databind.json.JsonMapper RECEIPTS = tools.jackson.databind.json.JsonMapper.builder().build();
 
   private record Turn(
@@ -112,8 +88,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       Instant created, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> attachmentSources, UUID conversation,
       Card phoneCard) {
     String displayReply() {
-      // 카드 결정 턴의 서버 기록 줄(모델용)은 화면에 보이지 않는다.
-      String reply = CodiTurnRecord.withoutEcho(this.reply);
       if ("승인".equals(question) && reply.startsWith("처리 결과\n")) {
         try {
           return CodiApprovalReceipt.format(RECEIPTS.readTree(reply.substring("처리 결과\n".length())));
@@ -128,7 +102,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
 
     /** 방금 받은 답: 휴대폰 카드가 함께 나가므로 카드 문구는 글에서 뗀다. */
     String liveReply() {
-      return "승인".equals(question) ? displayReply() : CodiPhoneAction.visibleReply(CodiTurnRecord.withoutEcho(reply), true);
+      return "승인".equals(question) ? displayReply() : CodiPhoneAction.visibleReply(reply, true);
     }
   }
 
@@ -169,10 +143,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         r.getString(12) == null ? null : json.readValue(r.getString(12), Card.class));
   }
 
-  /** 이 대화(room.conversation)의 턴만. 다른 대화의 턴과 요약은 모델에 가지 않는다. */
+  /** 이 대화(room.conversation)의 턴만: 화면(다시 열기)과 카드 승인·취소에 쓴다. */
   private List<Turn> history(Room room) {
     return db.query(TURNS + " AND conversation_id=? AND id>? ORDER BY id", (r, n) -> turn(r),
         room.id().toString(), room.conversation().toString(), room.firstTurn());
+  }
+
+  /**
+   * 모델에 보낼 턴: 이 방(원장+업무 공간)의 모든 대화를 시간 순으로. 「새 대화」는 화면만 새로 열고 기억은 이어진다(원장 결정 2026-12-14
+   * 「기억 지우기 없애고 기억하기」). 몇 턴을 넣고 무엇을 요약할지는 방 전체 요약과 함께 CodiCompaction이 정한다.
+   */
+  private List<Turn> roomHistory(Room room) {
+    return db.query(TURNS + " AND id>? ORDER BY id", (r, n) -> turn(r), room.id().toString(), room.firstTurn());
   }
 
   /** 이 방에 저장된 requestId의 턴(어느 대화든). 다시 붙기·같은 요청 재전송은 그 턴의 대화로 돌아간다. */
@@ -211,7 +193,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   }
 
   private List<Card> draftCards(Turn t) {
-    if (!clock.instant().isBefore(t.created().plus(CARD_LIFETIME))) return List.of();
+    if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
         .map(d -> new Card(d.id(), cardType(d.tool(), d.noticeDraft()), d.displaySummary(), List.of(), "review_required", false))
         .toList();
@@ -361,13 +343,13 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               if (!conversation.equals(current.conversation()))
                 db.update("UPDATE codi_agent_rooms SET conversation_id=? WHERE id=?", conversation.toString(), current.id().toString());
               var room = current.in(conversation);
-              var history = history(room);
               if (body.action() != null) {
+                var history = history(room);
                 var answer = decide(p, academy, room, history, body);
                 release(room, lease);
                 return new Claim(room, history, answer);
               }
-              return new Claim(room, history, null);
+              return new Claim(room, roomHistory(room), null);
             });
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
@@ -510,7 +492,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var providerPrivacy = academy == CodiAppAccess.PERSONAL
           ? (java.util.function.UnaryOperator<String>) McpRedaction::text
           : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));
-      var stored = compaction.load(room.id().toString(), room.conversation().toString());
+      var stored = compaction.loadRoom(room.id().toString());
       if (stored != null && stored.throughTurnId() <= room.firstTurn()) stored = null;
       long through = stored == null ? room.firstTurn() : stored.throughTurnId();
       var pending = modelHistory(history.stream().filter(t -> t.id() > through).toList(), recentImages(room, history))
@@ -527,7 +509,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           () -> memories.subjects(p),
           next -> tx.executeWithoutResult(status -> {
             checkLease(room, lease);
-            compaction.store(room.id().toString(), room.conversation().toString(), next, chatSummary ? "ChatGPT" : "Claude");
+            compaction.storeRoom(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
           }));
       var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? question
@@ -710,14 +692,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private static List<CodiCompaction.Item> modelHistory(List<Turn> turns, Map<Long, List<CodiGradingPhotos.Photo>> images) {
     return turns.stream().map(t -> {
       boolean imported = CodiSharedMaterial.imported(t.model());
-      // 카드 승인·취소 턴(서버가 쓴 글): 화면 글 + 그때 저장한 결정 기록 줄(무엇을 승인·취소했고 결과 상태가 무엇인지).
-      boolean decision = !imported && t.model() == null && ("승인".equals(t.question()) || "초안 취소".equals(t.question()));
       var e = imported
           ? CodiSharedMaterial.history(t.question(), t.displayReply(), t.model())
-          : new CodiMessages.Exchange(t.question(), decision ? t.displayReply() + CodiTurnRecord.recorded(t.reply())
-              : "승인".equals(t.question()) ? t.displayReply() : t.reply());
+          : new CodiMessages.Exchange(t.question(), "승인".equals(t.question()) ? t.displayReply() : t.reply());
       // 모델이 답한 턴에는 그 턴에 실제로 한 일(도구 결과·카드)을 시각과 함께 붙인다. 승인 영수증·연결 초안·가져온 자료는 서버 글이라 붙이지 않는다.
-      boolean answered = !imported && !decision && !"승인".equals(t.question()) && !CONNECTOR_DRAFT.equals(t.model());
+      boolean answered = !imported && !"승인".equals(t.question()) && !CONNECTOR_DRAFT.equals(t.model());
       String answer = answered
           ? e.answer() + CodiTurnRecord.of(t.created(), t.tools(), t.decisions().size(), t.phoneCard() != null)
           : e.answer();
@@ -726,39 +705,40 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     }).toList();
   }
 
-  /** 지난 턴 첨부 안내(다시 붙이지 않은 경우). */
+  /** codi_past_conversations: 이 사용자·업무 공간의 방에서만 찾는다(방은 서버가 연 턴의 사용자·학원으로 찾는다). */
+  @Override
+  public Map<String, Object> pastConversations(AuthenticatedPrincipal owner, long academy, String query, Integer days) {
+    if (pastConversations == null) return null;
+    var room = room(owner, academy, false);
+    if (room == null) return Map.of("days", days == null ? CodiPastConversations.DEFAULT_DAYS : days, "summaries", List.of(),
+        "turns", List.of(), "count", 0, "note", "아직 지난 대화가 없습니다.");
+    java.util.function.UnaryOperator<String> privacy = academy == CodiAppAccess.PERSONAL
+        ? McpRedaction::text : handoffPrivacy.providerPrivacy(owner.forCodiAcademy(academy));
+    return pastConversations.search(room.id().toString(), room.conversation().toString(), query, days, clock.instant(),
+        text -> privacy.apply(McpRedaction.withoutCredentials(text)));
+  }
+
+  /** 지난 턴 첨부 안내(다시 붙이지 않은 경우). 요약·발췌에도 이 글이 들어간다. */
   static String withEarlierAttachments(String question, int count) {
     return withEarlierAttachments(question, count, 0);
   }
 
   /**
    * 지난 턴의 사진·첨부 안내 한 줄. resent: 이번 요청에 그 턴 사진을 몇 장 다시 붙였는가(CodiRecentImages, 최근 몇 장만).
-   * 2026-12-13 원장 실사용(1차): 다시 붙이지 않은 사진을 보이는 척 지어냈다 → 이번 요청에 들어 있지 않다는 사실을 적는다.
-   * 2026-12-13 원장 실사용(2차): 「지금은 볼 수 없음」만 보고 그 턴에 맞게 한 사진 설명을 지어낸 것이라며 거두었다 →
-   * 그 턴의 답은 첨부를 실제로 보고 쓴 기록이라는 사실과, 남은 사진을 다시 여는 도구(recent_attachment_view)를 함께 적는다.
+   * 다시 붙이지 않은 사진은 이번 요청에 들어 있지 않아 모델이 볼 수 없다는 사실을 분명히 적는다(2026-12-13 실사용: 보이는 척 지어낸 답).
    */
   static String withEarlierAttachments(String question, int count, int resent) {
     if (count <= 0) return question;
     int shown = Math.max(0, Math.min(resent, count));
-    String head = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것.";
-    String seen = " 이 턴의 답은 그 첨부를 실제로 보고 쓴 것이므로, 답에 적은 첨부 내용은 본 것에 근거한 기록입니다"
-        + "(지금 그림이 없다는 이유만으로 지어낸 것이라 고치지 않습니다).";
     String note;
     if (shown == 0)
-      note = head + seen + " 이번 요청에는 그 사진이 들어 있지 않습니다. 다시 봐야 하면 recent_attachment_view로 서버에 남은 최근 사진(최대 "
-          + CodiRecentImages.KEEP + "장)을 다시 보고, 남은 사진이 없으면 사용자에게 다시 보내 달라고 합니다.)";
+      note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 이번 요청에는 그 사진이 들어 있지 않아 지금은 볼 수 없습니다."
+          + " 그때 답에 적은 내용만 기록으로 남아 있습니다.)";
     else if (shown == count)
-      note = head + " 이 메시지에 그 사진을 다시 붙였습니다.)";
+      note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 이 메시지에 그 사진을 다시 붙였습니다.)";
     else
-      note = head + seen + " 그중 마지막 " + shown + "장은 이 메시지에 다시 붙였고, 나머지 " + (count - shown)
-          + "장은 이번 요청에 들어 있지 않습니다(서버에도 남아 있지 않아 다시 보려면 사용자가 다시 보내야 합니다).)";
-    return question == null || question.isBlank() ? note : question + "\n" + note;
-  }
-
-  /** 요약 모델에 넣을 첨부 사실(요약 모델은 사진을 보지 않는다). 그 턴의 답이 첨부를 보고 쓴 것이라는 사실만 남긴다. */
-  static String withAttachmentFact(String question, int count) {
-    if (count <= 0) return question;
-    String note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 그 턴의 답은 첨부를 실제로 보고 쓴 것)";
+      note = "(사진·첨부 " + count + "장 — 지난 턴에 보낸 것. 그중 마지막 " + shown + "장만 이 메시지에 다시 붙였고, 나머지 "
+          + (count - shown) + "장은 이번 요청에 들어 있지 않아 지금은 볼 수 없습니다.)";
     return question == null || question.isBlank() ? note : question + "\n" + note;
   }
 
@@ -777,7 +757,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             throw new ResponseStatusException(HttpStatus.GONE, "승인 시간이 지났습니다.");
           }
           String result = "초안을 취소했습니다.";
-          String outcomeStatus = null, outcomeJob = null;
           if (a.type().equals("APPROVE")) {
             try {
               boolean localAttendance = OWNER_ATTENDANCE.equals(d.tool()) && d.grant() == null;
@@ -786,9 +765,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                       json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))
                   : mcp.approve(p, academy, CONNECTOR_DRAFT.equals(t.model()) ? d.grant() : room.grant(), d);
               var response = json.valueToTree(receipt);
-              outcomeStatus = response.path("status").asText("");
-              outcomeJob = response.hasNonNull("jobId") ? response.get("jobId").asText()
-                  : d.arguments().hasNonNull("jobId") ? d.arguments().get("jobId").asText() : null;
               if (response.hasNonNull("jobId")
                   && response.hasNonNull("planHash")
                   && !d.tool().equals("f2r_confirm") && !localAttendance) {
@@ -842,14 +818,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                   }
                 });
           }
-          // 다음 턴의 모델이 「무엇을 승인·취소했고 결과가 무엇인지」를 지어내지 않게 서버 기록 한 줄을 붙인다(화면에는 안 보인다).
-          String record = CodiTurnRecord.decision(clock.instant(), a.type().equals("APPROVE"), d.displaySummary(), outcomeStatus,
-              outcomeJob, next.size());
           return save(
               room,
               body.requestId(),
               a.type().equals("APPROVE") ? "승인" : "초안 취소",
-              result + record,
+              result,
               null,
               next);
         }

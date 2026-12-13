@@ -27,8 +27,7 @@ final class CodiPhoneAction {
           + "(여러 비서에게 같은 질문을 묻고 답을 모으기는 ask_assistants, 비서마다 일 맡기기는 assistant_task_assign, 글 올리기는 assistant_room_post). "
           + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
           + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
-          + "F2R·코디 안의 기록(승인 대기 초안·작업 상태·학생·출결·수납·학생부 등)은 외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다"
-          + "(승인 기다리는 카드·초안은 codi_pending_approvals). "
+          + "F2R·코디 안의 기록(승인 대기 초안·작업 상태·학생·출결·수납·학생부 등)은 외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다. "
           + "코디에 F2R 도구가 연결돼 있으면 사용자의 Claude에 연결된 것과 같은 F2R 도구입니다. "
           + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
           + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
@@ -538,9 +537,6 @@ final class CodiPhoneAction {
       + " 보내기·결제·삭제·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 넣습니다.";
   /** 화면 읽기만 하는 도구(사실). 통화 중·다른 앱에서 「이 화면」을 물을 때 모델이 고른다. */
   static final String SCREEN_READ_CAN = "지금 앞 화면을 누르지 않고 읽기만 하려면 phone_screen_read(화면 글·가린 사진 한 장).";
-  /** 휴대폰 사용법 묻기(사실). 기능·설정 위치를 모를 때 모델이 고른다(낱말 분기 없음). */
-  static final String HOWTO_CAN = "휴대폰 기능·설정 위치를 모르면 phone_ask_device_assistant(휴대폰 비서에게 글로 묻기, 전에 배운 방법은 기억에서 바로)."
-      + " 실제로 할 일이면 phone_task가 같은 작업 안에서 묻고 바로 실행합니다.";
   private static final java.time.format.DateTimeFormatter HH_MM =
       java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
 
@@ -555,7 +551,7 @@ final class CodiPhoneAction {
     var line = new StringBuilder("\n[기기 상태] ");
     if (helper.ready()) {
       line.append("「코디 도우미」 연결됨: phone_task로 사용자 휴대폰 화면을 보고 눌러 일을 끝까지 할 수 있습니다(일정 만들기·카카오톡 방에 보내기·파일 찾기처럼 여러 단계인 일 포함). ")
-          .append(HELPER_CAN).append(" ").append(SCREEN_READ_CAN).append(" ").append(HOWTO_CAN);
+          .append(HELPER_CAN).append(" ").append(SCREEN_READ_CAN);
       if (helper.accessibilityOff())
         line.append(" 단, ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
             .append("에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다(휴대폰 설정에서 다시 켜야 함)."

@@ -108,24 +108,13 @@ class CodiPhoneTest {
     // given / when
     var demo = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null);
     var portal = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null, true);
-    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel·phone_ask_device_assistant까지 11개
+    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link까지 9개
     assertThat(demo.tools().orElseThrow()).hasSize(8);
-    assertThat(portal.tools().orElseThrow()).hasSize(11);
-    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKeys("phone_open_link", "phone_open_panel");
-    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKeys("phone_open_link", "phone_open_panel")
-        .containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
+    assertThat(portal.tools().orElseThrow()).hasSize(9);
+    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKey("phone_open_link");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKey("phone_open_link").containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
     assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache");
-    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(11);
-  }
-
-  @Test
-  void givenHelperBrain_whenBuildingRequest_thenItKnowsItCanOpenQuickSettingsAndNotificationShade() {
-    // given / when: 2026-12-13 실사용 「빠른 설정창이 열리지 않았습니다」 — 가운데에서 넘기는 phone_scroll로는 열리지 않는다
-    var demo = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null);
-    var portal = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null, true);
-    // then: 도우미 두뇌만 능력 사실(빠른 설정창·알림창 열기)을 받는다
-    assertThat(portal.system().toString()).contains("phone_open_panel", "quick_settings", "notifications", "알림창");
-    assertThat(demo.system().toString()).doesNotContain("phone_open_panel");
+    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(9);
   }
 
   @Test
@@ -142,17 +131,14 @@ class CodiPhoneTest {
   }
 
   @Test
-  void givenHelperBrain_whenBuildingRequest_thenItAsksTheDeviceAssistantToolBeforeTrialAndError() {
-    // given / when: 2026-12-13 폴드6 — 코디가 화면 녹화 「설정」 화면만 되풀이해 열고 빅스비에게 묻지 않았다
+  void givenHelperBrain_whenBuildingRequest_thenItCanFindSettingsBySearchThenAskTheDeviceAssistant() {
+    // given / when
     var demo = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null);
     var portal = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null, true);
-    // then: 낱말별 대본 없이 능력 지식만 — 위치를 모르거나 첫 시도가 빗나가면 사용법 묻기 도구 먼저, 기억·같은 작업에서 이어 가기
+    // then: 낱말별 대본 없이 능력 지식만 — 설정 검색 먼저, 그다음 휴대폰 자체 비서를 여는 패키지와 글로 묻고 답 읽기
     assertThat(portal.system().toString())
-        .contains("phone_ask_device_assistant", "첫 시도", "여기저기 눌러 보기 전에", "기억", "코디로 돌아가지 않으므로",
-            "refresh", "quick_settings", "다른 앱이 보여 준 글");
-    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS.get("phone_ask_device_assistant"))
-        .containsEntry("question", "string").containsEntry("feature", "string").containsEntry("refresh", "boolean");
-    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKey("phone_ask_device_assistant");
-    assertThat(demo.system().toString()).doesNotContain("phone_ask_device_assistant");
+        .contains("설정 앱", "검색", "com.samsung.android.bixby.agent", "com.google.android.apps.bard",
+            "com.google.android.googlequicksearchbox", "키보드", "기본 허용 채널", "답이 다 나올 때까지");
+    assertThat(demo.system().toString()).doesNotContain("com.samsung.android.bixby.agent");
   }
 }

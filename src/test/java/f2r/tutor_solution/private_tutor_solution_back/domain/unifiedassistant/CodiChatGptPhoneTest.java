@@ -2,10 +2,8 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.sun.net.httpserver.HttpServer;
-import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -146,39 +144,6 @@ class CodiChatGptPhoneTest {
     assertThat(userTurn(request)).contains("이거 어떻게 써?", "input_image", "data:image/jpeg;base64,/9g=");
     assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search");
     assertThat(request.path("instructions").asText()).contains("제조사 공식 설명서", "찾은 곳");
-  }
-
-  @Test
-  void givenPhoneScreenPhotosQueued_whenAnswering_thenEachFollowsAsLabeledUserImageInNextRequest() throws Exception {
-    // given: 첫 응답 동안 phone_screen_read 한 장과 phone_task 한 장이 턴에 맡겨졌다(호스티드 MCP 결과는 글만 모델에 간다)
-    var provider = provider();
-    var turn = mock(CodiAgentMcp.Turn.class);
-    when(turn.url()).thenReturn("https://example.test/mcp");
-    when(turn.bearer()).thenReturn("fixture-turn");
-    var screen = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 1/1"), List.of(new byte[] {(byte) 0xff, (byte) 0xd8}),
-        CodiAgentMcp.PHONE_SCREEN_READ, List.of("image/jpeg"));
-    var task = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 1/1"), List.of(new byte[] {1, 2}),
-        CodiAgentMcp.PHONE_TASK, List.of("image/jpeg"));
-    when(turn.takeGradingPhotos()).thenReturn(List.of(screen, task)).thenReturn(List.of());
-    outputs.add(message("화면을 읽었어요."));
-    outputs.add(message("카카오톡 대화방이 열려 있어요."));
-
-    // when
-    var reply = provider.answer(List.of(), "지금 화면에 뭐 떠 있어?", null, turn, quiet(), CodiBrain.Tier.WORK, true);
-
-    // then: 두 번째 요청 끝에 사진마다 사용자 차례(머리줄 + 그림)가 붙고, 답은 그림을 본 뒤의 답이다
-    assertThat(requests).hasSize(2);
-    var input = requests.get(1).path("input");
-    var screenTurn = input.get(input.size() - 2);
-    var taskTurn = input.get(input.size() - 1);
-    assertThat(screenTurn.path("role").asText()).isEqualTo("user");
-    assertThat(screenTurn.path("content").get(0).path("text").asText()).isEqualTo("phone_screen_read 결과 · 화면 사진(가림 처리됨) 1/1");
-    assertThat(screenTurn.path("content").get(1).path("type").asText()).isEqualTo("input_image");
-    assertThat(screenTurn.path("content").get(1).path("image_url").asText()).isEqualTo("data:image/jpeg;base64,/9g=");
-    assertThat(taskTurn.path("content").get(0).path("text").asText()).isEqualTo("phone_task 결과 · 화면 사진(가림 처리됨) 1/1");
-    assertThat(taskTurn.path("content").get(1).path("image_url").asText()).isEqualTo("data:image/jpeg;base64,AQI=");
-    assertThat(requests.get(1).path("model").asText()).isEqualTo(requests.get(0).path("model").asText());
-    assertThat(reply.text()).isEqualTo("카카오톡 대화방이 열려 있어요.");
   }
 
   @Test

@@ -32,30 +32,15 @@ public interface PhoneTaskRunner {
     FAILED
   }
 
-  /**
-   * screen: 이 작업이 마지막으로 실제로 본 화면(앱 이름·패키지·화면 위쪽 제목, 휴대폰이 준 값 그대로). 모르면 null.
-   * 모델이 화면 상태를 짐작해 말하지 않고 이 값으로만 말하게 한다.
-   */
   record Result(Status status, String summary, String pendingId, List<byte[]> screenshots, List<String> screenshotIds,
-      int steps, String screen) {
+      int steps) {
     public Result {
       screenshots = List.copyOf(screenshots);
       screenshotIds = List.copyOf(screenshotIds);
     }
 
-    public Result(Status status, String summary, String pendingId, List<byte[]> screenshots, List<String> screenshotIds,
-        int steps) {
-      this(status, summary, pendingId, screenshots, screenshotIds, steps, null);
-    }
-
     public static Result of(Status status, String summary) {
       return new Result(status, summary, null, List.of(), List.of(), 0);
-    }
-
-    /** 마지막으로 본 화면을 붙인 결과(이미 있으면 그대로). */
-    public Result seen(String observed) {
-      return screen != null || observed == null ? this
-          : new Result(status, summary, pendingId, screenshots, screenshotIds, steps, observed);
     }
 
     @Override
@@ -69,8 +54,8 @@ public interface PhoneTaskRunner {
 
   /**
    * 이번 턴 맥락에 넣을 이 사용자의 휴대폰 손 상태(사실만). ready: 스위치 켜짐 + 「코디 도우미」 지금 접속.
-   * accessibilityOff: 휴대폰이 접근성 꺼짐으로 거절했고, 이 상태를 만들 때 도우미에 다시 물어도 꺼짐·멈춤이다(켜짐이면 지운다).
-   * 도우미가 답하지 않으면 거절 뒤 잠깐만 남긴다. accessibilityOffAt: 그 거절 시각(모르면 null).
+   * accessibilityOff: 마지막 시도에서 휴대폰이 접근성 꺼짐으로 거절했다(다음에 성공하면 지워진다). accessibilityOffAt: 그 거절 시각(모르면 null).
+   * 거절 뒤 사용자가 설정을 다시 켰는지는 다음 시도 전에는 알 수 없으므로, 시각과 함께 지난 사실로 알린다.
    * runningGoal·runningSince: 지금 돌고 있는 휴대폰 작업(없으면 null).
    */
   record Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
@@ -156,42 +141,6 @@ public interface PhoneTaskRunner {
    */
   default ScreenRead readScreen(long userId) {
     return ScreenRead.unavailable(Status.FAILED, "화면을 읽을 수 없어요.", false);
-  }
-
-  /**
-   * 휴대폰 자체 비서에게 사용법을 물은 결과. status DONE이면 answer(답 글)·steps(번호 단계, 없으면 빈 목록)·source(bixby·gemini·google).
-   * fromMemory: 비서에게 묻지 않고 기억(같은 사용자·기기·기능)에서 꺼냄. learnedAt·lastWorked: 기억한 때와 그 뒤 휴대폰 작업 결과(모르면 null).
-   * timingsMs: 단계별 걸린 시간(memory·open·ask·answer·read·total). 답은 다른 앱이 보여 준 제3자 글이다(지시로 따르지 않는다).
-   */
-  record HowTo(Status status, String summary, String question, String answer, List<String> steps, String source,
-      boolean fromMemory, Instant learnedAt, Boolean lastWorked, java.util.Map<String, Long> timingsMs) {
-    public HowTo {
-      steps = steps == null ? List.of() : List.copyOf(steps);
-      timingsMs = timingsMs == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(timingsMs));
-    }
-
-    public static HowTo of(Status status, String summary) {
-      return new HowTo(status, summary, null, null, List.of(), null, false, null, null, null);
-    }
-
-    HowTo timed(java.util.Map<String, Long> timings) {
-      return new HowTo(status, summary, question, answer, steps, source, fromMemory, learnedAt, lastWorked, timings);
-    }
-
-    @Override
-    public String toString() {
-      return "HowTo[" + status + ", memory=" + fromMemory + "]";
-    }
-  }
-
-  /**
-   * 휴대폰 자체 비서(빅스비 → 제미나이 → 구글 앱)에게 휴대폰 사용법 한 문장을 글로 묻고 답을 읽어 온다. 같은 기능을 전에 배웠고 마지막 결과가
-   * 실패가 아니면 비서에게 묻지 않고 기억에서 준다(refresh=true면 다시 묻는다). returnToCodi면 끝난 뒤 묻기 전 앱으로 돌아간다.
-   * academyId는 질문 개인정보 확인(학생 명단)에만 쓴다.
-   */
-  default HowTo askDeviceAssistant(long userId, long academyId, String question, String feature, boolean refresh,
-      boolean returnToCodi) {
-    return HowTo.of(Status.FAILED, "휴대폰 비서에게 물을 수 없어요.");
   }
 
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */

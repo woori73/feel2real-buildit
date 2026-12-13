@@ -16,22 +16,9 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
   static final int MAX_NODES = 150;
   static final int MAX_TEXT = 100;
 
-  /**
-   * 화면 요소 하나. label은 자기 글이 없으면 안쪽 글을 모은 것(그림 버튼 안의 「보내기」 등).
-   * actionText는 이 요소 가운데를 눌렀을 때 실제로 눌리는 것의 글: 자기 글이 있으면 그 글, 없으면 안쪽 글 중 가운데 점을 덮지 않는
-   * 다른 누르는 요소(줄 안의 「삭제」 단추 등)의 글을 뺀 것. 안전 검사는 이 글로 본다(2026-12-13 폴드6 네이버 지도 최근 검색 줄).
-   */
+  /** 화면 요소 하나. label은 자기 글이 없으면 안쪽 글을 모은 것(그림 버튼 안의 「보내기」 등). */
   public record Node(int n, String type, String label, String hint, String resourceId, int left, int top, int right,
-      int bottom, boolean clickable, boolean editable, boolean password, boolean scrollable, String actionText) {
-    public Node {
-      if (actionText == null) actionText = label;
-    }
-
-    public Node(int n, String type, String label, String hint, String resourceId, int left, int top, int right, int bottom,
-        boolean clickable, boolean editable, boolean password, boolean scrollable) {
-      this(n, type, label, hint, resourceId, left, top, right, bottom, clickable, editable, password, scrollable, label);
-    }
-
+      int bottom, boolean clickable, boolean editable, boolean password, boolean scrollable) {
     public int centerX() {
       return (left + right) / 2;
     }
@@ -49,25 +36,9 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     return n >= 1 && n <= nodes.size() ? nodes.get(n - 1) : null;
   }
 
-  /**
-   * 승인한 요소가 아직 화면에 있는지 본다: 같은 자리·같은 글이면 그 요소. 자리가 바뀌었으면(대화상자가 움직임·카운트다운 등)
-   * 같은 글(또는 글 없는 그림 단추면 같은 resourceId)의 누르는 요소 중 원래 자리에 가장 가까운 것. 없으면 null(누르지 않음).
-   */
+  /** 승인 뒤 같은 화면인지 본다: 같은 자리·같은 글의 요소가 아직 있으면 그 요소. */
   Node find(Node target) {
-    var exact = nodes.stream().filter(n -> n.sameBounds(target) && n.label().equals(target.label())).findFirst();
-    if (exact.isPresent()) return exact.get();
-    return nodes.stream().filter(n -> n.clickable() == target.clickable() && sameElement(n, target))
-        .min(java.util.Comparator.comparingLong(n -> distance(n, target))).orElse(null);
-  }
-
-  private static boolean sameElement(Node a, Node b) {
-    if (!b.label().isEmpty()) return a.label().equals(b.label()) && a.resourceId().equals(b.resourceId());
-    return !b.resourceId().isEmpty() && a.label().isEmpty() && a.resourceId().equals(b.resourceId());
-  }
-
-  private static long distance(Node a, Node b) {
-    long dx = a.centerX() - b.centerX(), dy = a.centerY() - b.centerY();
-    return dx * dx + dy * dy;
+    return nodes.stream().filter(n -> n.sameBounds(target) && n.label().equals(target.label())).findFirst().orElse(null);
   }
 
   /** 화면 사진에서 가릴 칸(비밀번호 칸). */
@@ -164,23 +135,12 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
         phone.path("keyboardVisible").asBoolean(false), width, height, List.copyOf(nodes));
   }
 
-  /** 안쪽 글 조각 하나: box는 그 글을 품은 가장 가까운 누르는 요소(이 요소 아래 기준, 없으면 null). */
-  private record Piece(String text, int[] box) {}
-
-  /** walk 결과: 위로 올려 보낼 글(예전과 같음)과 글 조각들. */
-  private record Walked(String text, List<Piece> pieces) {}
-
   private static String walk(JsonNode node, List<Node> out, int maxText) {
-    return walked(node, out, maxText).text();
-  }
-
-  private static Walked walked(JsonNode node, List<Node> out, int maxText) {
-    if (node == null || !node.isObject()) return new Walked("", List.of());
+    if (node == null || !node.isObject()) return "";
     int[] box = bounds(node);
     boolean visible = node.path("isVisibleToUser").asBoolean(true) && box[2] > box[0] && box[3] > box[1];
     String own = first(node.path("text").asText(""), node.path("contentDescription").asText(""));
     var childText = new StringBuilder();
-    var pieces = new ArrayList<Piece>();
     int at = out.size();
     // 자식보다 먼저 자리를 잡아 화면 위→아래 순서와 번호를 맞춘다.
     boolean clickable = node.path("isClickable").asBoolean(false) || node.path("isLongClickable").asBoolean(false);
@@ -189,38 +149,18 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     boolean password = node.path("isPassword").asBoolean(false);
     String hint = node.path("hint").asText("");
     for (JsonNode child : node.path("children")) {
-      var sub = walked(child, out, maxText);
-      String text = sub.text();
+      String text = walk(child, out, maxText);
       if (!text.isEmpty() && childText.length() < maxText) childText.append(childText.isEmpty() ? "" : " ").append(text);
-      if (pieces.size() < MAX_PIECES) pieces.addAll(sub.pieces());
     }
     String label = clip(own.isEmpty() ? childText.toString() : own, maxText);
-    String action = own.isEmpty() ? clip(tapped(pieces, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2), maxText) : label;
     boolean worth = !own.isEmpty() || !hint.isEmpty() || clickable || editable || scrollable;
     if (visible && worth && out.size() < MAX_NODES) {
       String type = node.path("className").asText("");
       type = type.substring(type.lastIndexOf('.') + 1);
       out.add(at, new Node(0, type, label, clip(hint, MAX_TEXT), node.path("resourceId").asText(""), box[0], box[1], box[2], box[3],
-          clickable, editable, password, scrollable, action));
+          clickable, editable, password, scrollable));
     }
-    // 위로 올릴 조각: 자기 글이 있으면 그것 하나(예전 글 모으기와 같음). 누르는 요소면 아직 주인 없는 조각의 주인이 된다.
-    List<Piece> up = own.isEmpty() ? pieces : List.of(new Piece(own, null));
-    if (clickable) up = up.stream().map(p -> p.box() == null ? new Piece(p.text(), box) : p).toList();
-    return new Walked(own.isEmpty() ? childText.toString() : own, up);
-  }
-
-  /** 한 요소가 위로 올려 보내는 글 조각 수 상한(아주 큰 목록에서 일이 커지지 않게). */
-  static final int MAX_PIECES = 200;
-
-  /** (x, y)를 눌렀을 때 눌리는 쪽의 안쪽 글: 그 점을 덮지 않는 다른 누르는 요소 안의 글은 뺀다. */
-  private static String tapped(List<Piece> pieces, int x, int y) {
-    var text = new StringBuilder();
-    for (var piece : pieces) {
-      var b = piece.box();
-      if (b != null && !(x >= b[0] && x < b[2] && y >= b[1] && y < b[3])) continue;
-      text.append(text.isEmpty() ? "" : " ").append(piece.text());
-    }
-    return text.toString();
+    return own.isEmpty() ? childText.toString() : own;
   }
 
   private static void renumber(List<Node> out) {
@@ -228,7 +168,7 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
       var n = out.get(i);
       if (n.n() != i + 1)
         out.set(i, new Node(i + 1, n.type(), n.label(), n.hint(), n.resourceId(), n.left(), n.top(), n.right(), n.bottom(),
-            n.clickable(), n.editable(), n.password(), n.scrollable(), n.actionText()));
+            n.clickable(), n.editable(), n.password(), n.scrollable()));
     }
   }
 

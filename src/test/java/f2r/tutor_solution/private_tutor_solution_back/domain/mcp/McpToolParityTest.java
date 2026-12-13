@@ -243,10 +243,9 @@ class McpToolParityTest {
           var consentCard = app.remove(CodiAgentMcp.DEVICE_CONSENT);
           assertThat(consentCard != null).isEqualTo(!grant.contains(McpOAuth.DEVICE_CONTROL));
           assertThat(external).doesNotContainKey(CodiAgentMcp.DEVICE_CONSENT);
-          // 코디 대화 턴 전용 읽기 도구(코디 대화의 승인 카드·코디에 보낸 사진을 읽는다): 외부 커넥터에는 없다(2026-12-13)
-          app.remove(CodiAgentMcp.PENDING_APPROVALS);
-          app.remove(CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
-          assertThat(external).doesNotContainKeys(CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
+          // 코디 방의 지난 대화 찾기(2026-12-14)는 코디 대화 턴 전용이다
+          app.remove(CodiAgentMcp.PAST_CONVERSATIONS);
+          assertThat(external).doesNotContainKey(CodiAgentMcp.PAST_CONVERSATIONS);
           assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());

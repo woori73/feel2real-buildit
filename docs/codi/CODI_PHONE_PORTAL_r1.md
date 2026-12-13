@@ -19,7 +19,7 @@
                                                     ├ 두뇌(CodiBrain WORK, Claude는 prompt caching)가 다음 동작 하나
                                                     ├ 서버 코드 안전 검사(PhoneSafety) → 마지막 버튼이면 멈춤
                                                     └ tap/swipe/input/app/global 명령 → 되풀이(걸음·시간 상한)
-결과: 짧은 요약 + 가린 화면 사진 최대 3장(응답 뒤 사용자 차례에 그림으로, §5-3) / 멈추면 「사람 확인 필요」 승인 카드 → 승인 시 그 동작 하나만 실행
+결과: 짧은 요약 + 가린 화면 사진 최대 3장 / 멈추면 「사람 확인 필요」 승인 카드 → 승인 시 그 동작 하나만 실행
 ```
 
 - 휴대폰이 서버로 **바깥 방향 연결**(Reverse Connection)을 연다. USB·같은 와이파이·포트 열기 없음.
@@ -34,36 +34,23 @@
 | 폰→서버 답 | `{"id":"…","status":"success","result":…}` / `{"id":"…","status":"error","error":"…"}` |
 | 폰→서버 알림 | `{"method":"events/device","params":{…}}` (id 없음, 무시) |
 
-쓰는 method: `state{filter:true}`(전체 트리 + phone_state + device_context), `screenshot{hideOverlay:true}`(base64 PNG), `tap`, `swipe`, `global{action:1}`(뒤로)·`global{action:4|5}`(알림창·빠른 설정창, 두뇌 동작 `phone_open_panel` — 거절되면 화면 맨 위 가장자리에서 끌어내리기, 빠른 설정창은 두 번), `app{package,stopBeforeLaunch:false}`, `keyboard/input{base64_text,clear:true}`, `packages`.
+쓰는 method: `state{filter:true}`(전체 트리 + phone_state + device_context), `screenshot{hideOverlay:true}`(base64 PNG), `tap`, `swipe`, `global{action:1}`(뒤로), `app{package,stopBeforeLaunch:false}`, `keyboard/input{base64_text,clear:true}`, `packages`.
 시험 고정물: `PortalProtocolTest`. 휴대폰은 30초마다 WS ping, 서버도 30초마다 ping.
 
 ## 3. 안전 (모두 서버 코드, 프롬프트 대본 없음)
 
 | 규칙 | 위치 |
 |---|---|
-| 결제·송금·이체·주문·구매·삭제·전송·보내기·발송·탈퇴·해지·신청·제출·로그인(영문 포함) 버튼은 누르기 전에 멈춤 → 승인 카드 | `PhoneSafety.finalAction` (실제로 눌리는 요소의 글 `actionText`·힌트·resourceId를 봄, 그림 버튼의 `send_button`도 잡음). `actionText` = 자기 글, 없으면 안쪽 글 중 가운데 점을 덮지 않는 다른 누르는 요소(줄 안 「삭제」 단추 등)의 글을 뺀 것(2026-12-13 최근 검색 줄 오판). 가격만 적힌 요소는 멈추고, 요금이 보이는 정보 줄(시간 범위 또는 가격 뺀 글 3낱말 이상: 경로·상품 목록)은 Button 종류여도 멈추지 않음(결제·주문·호출 낱말이 있으면 멈춤) |
+| 결제·송금·이체·주문·구매·삭제·전송·보내기·발송·탈퇴·해지·신청·제출·로그인(영문 포함) 버튼은 누르기 전에 멈춤 → 승인 카드 | `PhoneSafety.finalAction` (글·힌트·resourceId 모두 봄, 그림 버튼의 `send_button`도 잡음) |
 | 예외(원장 결정 B안 2026-12-12): 미리 허용한 AI 비서 채널에 질문 보내기는 승인 없이 누른다. 조건(하나라도 어긋나면 승인 카드): ① 허용 목록이 비어 있지 않음 ② 앞 앱 패키지 + 화면 위쪽 20% 안 제목 글이 목록 한 줄과 정확히 같음(띄어쓰기만 맞춤) ③ 보내기 단추이고 다른 마지막 동작 글(결제·삭제·로그인·가격 등)이 섞이지 않음, 화면에 비밀번호·로그인 칸 없음 ④ 이번 작업에서 코디가 넣은 글이 입력칸에 그대로 있음 ⑤ 글에 학생 이름(그 학원 명단)·전화·이메일·주민번호·계좌·점수·등급 없음(학원을 모르면 승인) ⑥ 보내기 전에 `phone_ai_channel_sends`에 기록 성공. 허용 목록: 원장이 코디 설정(`/codi/setup` 「허용한 AI 채널」)에서 앱 + 채널 이름으로 넣고 지운다(원장·학원별 `phone_ai_channels`, 판단 때마다 새로 읽음, 비어 있으면 늘 승인). 휴대폰 자체 비서(제조사·OS 비서 앱 패키지, 2026-12-13)는 목록 없이 기본 허용 채널: ②의 제목 확인만 빼고 ③~⑥을 똑같이 보며, 글은 200자 이하(휴대폰 사용법 한 문장)만 바로 보낸다. 도우미가 설정 위치를 모를 때 설정 검색 → 휴대폰 비서에게 글로 묻기 → 답 읽고 진행(두뇌 지시문 `CodiPhonePlanner.PORTAL_SYSTEM`). | `PhoneAiChannels.check`·`deviceAssistant`, `PhoneTaskLoop` |
 | 비밀번호·인증번호·보안카드·카드번호·CVC 칸에는 절대 입력하지 않음 → 「직접 넣어 주세요」 | `PhoneSafety.passwordField` (isPassword 또는 칸 이름) |
 | 로그인 아이디 칸 입력은 승인 후 | `PhoneSafety.loginField` |
-| 승인은 정확히 한 동작: `pending.remove(id, value)`로 한 번만, 10분 안, 같은 글(글 없는 그림 단추는 같은 resourceId)의 요소가 아직 화면에 있어야 실행(자리가 바뀌었으면 원래 자리에 가장 가까운 것, 2026-12-13 「녹화 시작」). 사라졌으면 누르지 않음. 결과에 누른 뒤 화면(앱·제목)을 적음 | `PhoneTaskLoop.approve`, `PhoneScreen.find` |
+| 승인은 정확히 한 동작: `pending.remove(id, value)`로 한 번만, 10분 안, 같은 자리·같은 글의 요소가 아직 있어야 실행 | `PhoneTaskLoop.approve` |
 | 걸음 상한 25, 작업 100초, 명령 답 20초 | `codi.phone-portal.*` |
 | 멈춤 스위치: 사용자 본인(「코디가 내 휴대폰을 쓸 수 있게 하기」), 관리자 전체(`/api/admin/phone-portal/switch`), 서버 설정(`codi.phone-portal.enabled`) | `PhonePortalAccess` |
 | 행동 기록은 동작·결과만(화면 글 없음) | `phone_portal_events` |
 | 화면 사진: 알림줄(위 4%)·비밀번호 칸 검게, 폭 720 JPEG, 24시간 뒤 삭제, 본인만 열람(화면 읽기 `phone_screen_read`는 저장하지 않음) | `PhoneScreenshots`, `phone_portal_screens` |
 | 모델에게 주는 관찰: 비밀번호 칸 글은 「(비밀번호 칸)」으로 바꿈 | `PhoneScreen.observation` |
-
-### 3-1. 상태를 말하기 전에 다시 확인 (2026-12-13 폴드6 실사용)
-
-연결됨인데 「접근성 꺼짐」·「연결 카드를 눌러 주세요」·「다른 작업이 진행 중」이 되풀이된 원인과 규칙.
-
-| 상태 | 규칙 | 위치 |
-|---|---|---|
-| 접근성 꺼짐 | 도우미가 접근성 낱말로 거절하면 기억된 값을 버리고 `codi/a11y`로 바로 다시 묻는다. 켜짐이면 일시 거절(화면이 바뀌는 순간)로 보고 작업은 화면을 다시 읽어 이어 감(작업당 3번까지), 꺼짐·멈춤이면 「지금 꺼져 있어요(방금 확인)」 + [켜기] 카드. 옛 도우미라 모르면 거절을 믿되 대화 상태 줄에는 2분만 남김. 대화 상태 줄(`snapshot`)도 남은 거절을 다시 확인하고 켜짐이면 지움 | `PhoneTaskLoop.noteRefusal`·`stillOff` |
-| 접속 끊김 | 읽기 명령(state·screenshot·codi/a11y·packages)을 보내는 사이 도우미가 새 연결로 다시 붙으면 새 연결로 한 번 더 보냄(`reconnect-retry-seconds`, 기본 10초). 누르기·입력은 다시 보내지 않음. 작업 중 끊기면 다시 붙기를 기다려 화면을 새로 읽고 이어 가고(작업당 3번), 끝내 안 오면 OFFLINE + 연결 카드(이어 할 목표 포함) | `PhonePortalConnections.call`, `PhoneTaskLoop.loop` |
-| 다른 작업 진행 중 | 앞 작업이 그 사이 끝나 자리가 비었으면 다시 잡음. 끝난(완료·멈춤·시간 초과·실패·승인 대기) 작업은 늘 자리를 놓음. BUSY에는 그 작업의 목표·시작 시각·걸음이 들어감 | `PhoneTaskLoop.acquire`·`finish` |
-| 시간 초과 | 도우미가 명령에 20초 안에 답하지 않으면 「연결돼 있지만 답이 늦어요(시간 초과)」 | `PhoneTaskLoop.refusal` |
-| 본 화면 | 작업 결과에 마지막으로 실제로 본 화면(`screen`: 앱·패키지·화면 위쪽 글)을 실어 보냄. 코디 고정 지시(CORE)에 「휴대폰 화면 상태는 이번 턴의 최근 도구 결과로만 말하고, 없으면 phone_screen_read」 한 줄 | `PhoneTaskRunner.Result.screen`, `CodiMessages.CORE` |
-| 내 폰 연결 화면 | 연결됨 아래에 화면 조작 권한 상태(켜짐·꺼짐·확인 못 함)를 늘 한 줄로 보임(5초마다, 서버가 도우미에 물은 값) | `codi_phone_setup.js` `onlineNote` |
 
 ## 4. 모든 사용자, 사용자별 분리
 
@@ -130,10 +117,6 @@
 
 - 도구 `phone_screen_read`(인자 없음, 읽기 전용): 서버가 도우미에 `state`·`screenshot`만 보낸다. 누르기·입력·작업 자리 잡기 없음. 부를지는 모델이 정한다(낱말 분기 없음).
 - 모델이 받는 것: 앱 이름·패키지, 화면 제목(위 20% 안 첫 글), 화면 글(한 줄씩, `[버튼]`·`[입력칸]`, 비밀번호 칸은 「(비밀번호 칸)」), 가린 화면 사진 한 장.
-- 사진이 모델에 닿는 길(2026-12-13 버그 수정): 호스티드 MCP 도구 결과의 그림은 Claude·ChatGPT 모두 모델까지 가지 않아, 모델이 `images:1` 글만 보고 보지 않은 화면을 말했다.
-  이제 `phone_screen_read`(1장)·`phone_task`(최대 3장) 사진은 턴에 맡기고, 응답이 끝난 뒤 공급자 루프가 다음 사용자 차례에 사진마다
-  「phone_screen_read 결과 · 화면 사진(가림 처리됨) n/m」 한 줄과 그림으로 붙인다(채점 사진·`recent_attachment_view`와 같은 길). 도구 결과 글에는
-  「이 응답 바로 뒤 사용자 차례에 그림으로 붙입니다. 그림을 본 뒤 말하세요」(`imageDelivery:"pending_attachment"`)만 적는다. 같은 요청에서 같은 작업 사진은 한 번만 붙는다.
 - 남기지 않는 것: 화면 글·사진 모두 저장하지 않는다(24시간 보관 표에도 넣지 않음). 행동 기록은 `read_screen` 동작·결과만.
 - 다른 앱 화면 글은 제3자 내용 → 결과에 `untrusted` 안내, 턴에 tainted 표시(`CodiAgentMcp.Turn.tainted()`). 보안 PR의 phone_task taint 규칙과 이름을 맞춘다(코드 TODO).
 - 연결 전·끊김 → 연결 카드, 접근성 꺼짐 → [켜기] 카드(작업과 같은 `markNeeded`, 이어 할 목표 없음). 도우미가 없으면 「화면 보여주기」가 그대로 대안이다.
@@ -155,30 +138,6 @@
 - **내려 주기**: 로그인 없음(공개 앱 내려받기, GET·HEAD만). 디스크에서 흘려보내고 `Content-Length`·`ETag`(파일 sha256)·`Range`(206)·`If-None-Match`(304)를 지원한다. 확인본이 아직 없으면 503 + `Retry-After: 60`. 판 정보는 `GET /download/codi-helper.json` `{versionCode, versionName, sha256}`.
 - **코디 앱**: 첫 설치·업데이트 모두 `https://<빌드 대상 호스트>/download/codi-helper.apk` 하나만(`HelperLink.apkUrl`·`helperApkUrl`, 다른 호스트·경로·질문·포트 거절, 넘겨주기 안 따라감). 받은 뒤 패키지 이름·서명 지문 대조는 그대로.
 - **운영 앞단**: 운영은 ALB → EC2 Spring(:8080) 직행이고, EC2에 nginx가 있으면 배포가 시간 설정(`proxy_read_timeout 290s`)만 둔다. 내려받기는 응답이라 요청 크기 상한(`client_max_body_size`)과 상관없고, ALB(유휴 180초)·nginx 시간은 「무활동」 기준이라 계속 흐르는 내려받기는 끊기지 않는다. 앱 gzip은 APK 형식을 압축하지 않아 `Content-Length`가 그대로 간다. EC2에서 따로 바꿀 것은 없다(`/etc/f2r/env`에 `CODI_PHONE_HELPER_INSTALL_URL`을 GitHub 주소로 넣어 두었다면 지워야 한다 — 새 코디 앱은 GitHub 주소를 받지 않는다).
-
-### 5-5. 휴대폰 비서에게 사용법 묻기 + 기억 (원장 방향 2026-12-13 「빅스비는 비서방에 못 오니, 도우미로 빅스비에 가서 찾아 코디가 한다」)
-
-폴드6 실사용: 「화면 녹화 시작」에서 코디가 설정 앱의 「화면 녹화」(옵션 화면)만 되풀이해 열었고, 원장이 직접 빅스비에 물어 「빠른 설정창 → 화면 녹화 → 소리 선택 → 녹화 시작」으로 풀었다.
-원인: ① 두뇌 글이 「설정 검색 먼저, 못 찾으면 비서」 순서라 설정 검색이 옵션 화면을 **찾아 버리면** 비서로 넘어갈 계기가 없었다(「첫 시도가 빗나감」 조건 없음).
-② 비서로 가는 길이 6~7걸음 수동 순서(패키지 고르기·키보드·입력·보내기·기다리기·읽기)였고, 패키지를 고르는 기준(관찰 자료의 패키지)이 관찰 자료에 없었다(관찰 자료는 앱 이름만).
-③ 코디 대화 두뇌에는 이 길이 아예 없었고, 배운 방법을 기억하지 않았다.
-
-**도구 `phone_ask_device_assistant(question, feature, refresh)`** — 코디 대화 두뇌(`CodiAgentMcp`, 인자 `returnToCodi` 더 있음, 기본 true)와 휴대폰 작업 두뇌(`CodiPhonePlanner` 도우미 도구) 둘 다. 부를지는 모델이 설명을 보고 정한다(낱말 분기 없음): 위치를 모르거나 첫 시도가 실패했을 때, 여기저기 눌러 보기 전에.
-
-```
-기억 확인(사용자·기기·기능) ─있고 마지막이 실패 아님→ 휴대폰을 움직이지 않고 바로 답(「기억에서」)
-  └ 없음 → 비서 열기(빅스비 → 제미나이 → 구글 앱, 설치된 첫 것) → 입력칸 없으면 키보드 단추 → 질문 한 번에 넣기(keyboard/input, 글자마다 아님)
-          → 보내기 직전 서버 검사(PhoneAiChannels.check: 개인정보·학생 이름·로그인 화면·200자) → 기록 → 보내기
-          → 0.7초마다 읽어 답 글이 1.5초 그대로면 끝(20초 상한) → 마지막 줄이 번호 단계·「:」이면 넘겨 더 읽기(3화면까지, 새 줄 없으면 멈춤)
-          → 단계 나누기(1. / 1) / ① / 한 줄 안 번호 / 화살표) → 기억 → 대화 도구면 묻기 전 앱(코디)으로, 작업 두뇌면 그 자리에서 바로 다음 동작
-```
-
-- **같은 작업 안에서 이어 가기(속도)**: 작업 두뇌가 부르면 비서 화면에서 코디로 돌아가지 않는다. 답의 단계가 recent에 들어가고 두뇌가 곧바로 `phone_open_panel(quick_settings)` 등으로 실행한다. 「화면 녹화 시작해 줘」는 phone_task 한 번이 가장 빠르다(대화 도구로 묻고 phone_task를 따로 부르면 남의 글을 읽은 턴이라 시작 카드를 거친다).
-- **기억**(V1229 `phone_howtos`, 「한 번 해 준 설정은 기억한다」): 사용자·기기 열쇠(도우미가 state에 모델을 주면 `model:<모델>`, 아니면 비서 계열 `family:samsung|google|android`)·기능 열쇠(`feature` 또는 질문을 소문자·글자만·군말 빼기). 질문·단계·답(2,000자)·출처·마지막 결과·성공/실패 수. 기억을 꺼내거나 새로 배운 뒤 10분 안에 끝난 다음 휴대폰 작업이 DONE이면 성공, 실패·걸음 한도·시간 초과면 실패로 남긴다(승인 대기·취소는 그대로). 마지막 결과가 실패면 다음에는 비서에게 다시 묻는다. `refresh=true`는 기억을 건너뛰고, 방금 쓴 기억을 실패로 남긴다.
-- **안전**: 질문은 휴대폰 사용법 한 문장(200자)만. 연락처·점수 꼴이면 휴대폰을 움직이지 않고 거절, 학생 이름·로그인 화면이면 보내기 직전에 멈춤. 휴대폰 비서는 글로 받은 말을 **실행**(문자·전화 등)할 수 있으므로, 대화 도구는 이번 턴에 이미 남의 글을 읽었으면(tainted) 휴대폰을 움직이지 않는다(`NOT_ASKED`). 비서의 답은 제3자 글 → 결과에 `untrusted`, 대화 턴은 tainted(이후 phone_task는 시작 카드, #1774 규칙). 읽기만 하고 비서 화면의 다른 단추는 누르지 않는다.
-- **시간 기록**: 결과 `timingsMs`(memory·open·ask·answer·read·total)와 행동 기록 `howto_open|howto_ask|howto_answer|howto_done|howto_memory` `ok_<ms>ms`, 작업 끝 `task_end|howto_task_end` `<상태>_<ms>ms`(run_id `timing`). 목표: 비서 왕복 ≤ 10초, 「화면 녹화 시작」 같은 일 전체 ≤ 30초, 기억이 있으면 묻기 0초.
-- **한계(실기기 확인 필요)**: 빅스비·제미나이 화면은 판마다 다르다(입력칸·키보드 단추·보내기 단추의 글/리소스 id). 키보드 단추는 글·힌트·리소스 id의 「키보드·keyboard·텍스트 입력」으로만 찾고, 못 찾으면 「말하기 화면만 보여 글로 묻지 못했어요」로 끝낸다(음성만 받는 화면). 답이 카드·그림뿐이면 접근성 트리에 글이 없어 못 읽는다. 답이 3화면보다 길면 앞부분만(2,000자). 기기 모델은 지금 도우미 state에 없을 수 있어 같은 계열 휴대폰끼리 기억을 나눈다.
-- **바로 글 입력 모드로 열기**: 지금 도우미 명령은 `app`(패키지 실행)과 `app/deep-link`(ACTION_VIEW)뿐이라 ACTION_ASSIST·ACTION_VOICE_COMMAND·빅스비 글 입력 화면을 직접 열 수 없다(공개된 빅스비 글 입력 딥링크도 확인 못 함). 그래서 앱을 열고 키보드 단추를 누른다. 도우미 포크(§6)에 `intent{action,package,extras}` 명령을 더하면 한 걸음(약 1초) 줄일 수 있다 — 다음 도우미 판 과제.
 
 ### 안드로이드가 반드시 보이게 하는 것(없앨 수 없음)
 
@@ -384,7 +343,6 @@
 | `codi.phone-portal.max-connections` | 2000 | 전체 동시 연결 상한 |
 | `codi.phone-portal.command-timeout-seconds` | 20 | 명령 하나 답 기다림 |
 | `codi.phone-portal.max-steps` / `task-seconds` / `settle-ms` | 25 / 100 / 700 | 작업 고리 상한·동작 뒤 기다림 |
-| `codi.phone-portal.reconnect-retry-seconds` | 10 | 읽기 명령 도중 도우미가 다시 붙으면 새 연결을 기다려 한 번 더 보내는 시간(§3-1) |
 | `codi.phone-portal.public-url` | (빈 값=접속 주소로 wss 생성) | 휴대폰에 넣을 연결 주소 |
 | `codi.phone-portal.install-url` | `https://feel2real.co.kr/download/codi-helper.apk` | 설치 버튼 주소(빈 값이면 원본 공식 릴리스) |
 | `codi.phone-portal.helper-download.enabled` | true | false면 서버가 받지 않음(내려받기 503). 시험(gradle test)은 false |
@@ -405,4 +363,3 @@
 - 운영 앞단(ALB/nginx)에서 `/ws/phone-portal` Upgrade 통과.
 - 코디 앱 `CodiHelperPlugin`은 이 환경에 Android SDK가 없어 빌드하지 못함(`HelperLink` 순수 Java 부분만 시험).
 - 포크는 계획·패치만 있고 아직 만들지 않음.
-- 휴대폰 비서 묻기(§5-5): 가짜 빅스비 화면으로만 시험했다. 폴드6 실기기에서 빅스비 판의 입력칸·키보드·보내기 단추 모양, 답이 다 나오는 시간, 실제 걸린 시간(timingsMs)을 확인해야 한다.
