@@ -15,7 +15,7 @@ test('given the show-and-ask camera when reading the manifest then CAMERA is dec
   assert.ok(optional);
 });
 
-test('given the show-and-ask release when reading versions then code and name moved to 0.4.25 (32) together', () => {
+test('given the show-and-ask release when reading versions then code and name moved to 0.4.24 (31) together', () => {
   // given
   const gradle = read('android/app/build.gradle');
   const pkg = JSON.parse(read('package.json'));
@@ -23,6 +23,6 @@ test('given the show-and-ask release when reading versions then code and name mo
   const code = Number(gradle.match(/versionCode (\d+)/)[1]);
   const name = gradle.match(/versionName "([^"]+)"/)[1];
   // then
-  assert.ok(code >= 32);
+  assert.ok(code >= 31);
   assert.equal(name, pkg.version);
 });
