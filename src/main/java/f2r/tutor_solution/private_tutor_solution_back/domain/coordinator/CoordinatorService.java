@@ -196,7 +196,7 @@ public class CoordinatorService {
 
   /**
    * 재원생 앱 시험(예비고1 모의고사 1~7부) 배정 초안(2026-12-13). 학생부 「재원생 앱」 배정과 같은 경로로 학생마다 배정하며,
-   * 시작·마감 시각과 시험 버전이 없다. 같은 EXAM_ASSIGNMENT 종류로 대화 동의 → f2r_confirm만 확정한다.
+   * 시작·마감 시각과 시험 버전이 없다. 같은 EXAM_ASSIGNMENT 종류로 대화 동의 → f2r_confirm 또는 원장 승인 화면의 버튼으로만 확정한다.
    */
   public record AppAssignmentDraft(Long businessId, String examCode, String examTitle, Long classId, String groupName,
       String cohortName, List<Long> studentIds, List<String> maskedNames) {}
@@ -1226,6 +1226,15 @@ public class CoordinatorService {
     execute(p, job, hash, "DASHBOARD", "앱 수강료 승인", "코디 앱 수강료 승인");
   }
 
+  /**
+   * 원장 본인의 확인인가: 대화에서 동의한 뒤 AI가 부른 f2r_confirm(CHAT), 또는 원장이 로그인한 승인 화면(/admin/coord/approvals)에서
+   * 직접 누른 [승인하고 기록](USER). 승인 화면 버튼은 own()이 본인 초안·허용 사업체를 확인하고, 아래 execute가 planHash·30분·대기 중을
+   * 확인하므로 「원장이 카드에서 직접 누름」과 같은 승인이다(남의 글을 읽은 연결의 f2r_confirm이 원장 카드로 돌려지는 것과 같은 뜻).
+   */
+  static boolean ownerDecision(String actor) {
+    return "CHAT".equals(actor) || "USER".equals(actor);
+  }
+
   /** 승인 공통: planHash가 같고 대기 중일 때만. 실행 직전에 중복을 다시 확인하고, 기록 뒤 다시 읽어 확인한다. */
   private void execute(AuthenticatedPrincipal p, CoordJob j, String planHash, String actor, String label, String note) {
     LocalDateTime now = LocalDateTime.now(clock);
@@ -1236,15 +1245,17 @@ public class CoordinatorService {
         j.getPlanHash().getBytes(StandardCharsets.UTF_8))) {
       throw new IllegalStateException("화면의 내용이 최신이 아닙니다. 새로고침 후 다시 확인해 주세요.");
     }
-    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && !"CHAT".equals(actor)) {
+    // 시험 배정·학생 초대·청구·장부 변경은 원장 본인의 확인(대화 동의 CHAT 또는 승인 화면 버튼 USER)으로만 확정한다.
+    // 코디 앱 대시보드 빠른 승인(DASHBOARD) 같은 다른 길은 막는다.
+    if (KIND_EXAM_ASSIGNMENT.equals(j.getKind()) && !ownerDecision(actor)) {
       throw new IllegalStateException("시험 배정은 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
-    if (KIND_STUDENT_INVITE.equals(j.getKind()) && !"CHAT".equals(actor)) {
+    if (KIND_STUDENT_INVITE.equals(j.getKind()) && !ownerDecision(actor)) {
       throw new IllegalStateException("학생 초대는 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
-    if (CoordMonthlyBilling.isKind(j.getKind()) && !"CHAT".equals(actor))
+    if (CoordMonthlyBilling.isKind(j.getKind()) && !ownerDecision(actor))
       throw new IllegalStateException("코디 대화에서 청구·입금 초안을 확인해 주세요.");
-    if (ledgerChange(j.getKind()) && !"CHAT".equals(actor)) {
+    if (ledgerChange(j.getKind()) && !ownerDecision(actor)) {
       throw new IllegalStateException("장부 변경은 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
     j.moveTo(CoordJob.APPROVED, now);

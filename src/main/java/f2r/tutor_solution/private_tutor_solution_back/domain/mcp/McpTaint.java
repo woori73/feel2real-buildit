@@ -33,6 +33,8 @@ final class McpTaint {
 
   private final Map<String, Instant> grants = new ConcurrentHashMap<>();
   private final Map<String, Instant> jobs = new ConcurrentHashMap<>();
+  /** 원장 승인 카드를 이미 올린 초안(jobId + planHash). 초안을 만들 때 먼저 올리고, 나중의 f2r_confirm에서 같은 카드를 또 올리지 않는다. */
+  private final Map<String, Instant> carded = new ConcurrentHashMap<>();
 
   /**
    * 이 도구 결과에 원장·코디가 아닌 쪽이 쓴 내용이 들어 있으면 그 출처 이름, 아니면 null.
@@ -87,9 +89,24 @@ final class McpTaint {
     return tainted(grant, now) || draftTainted(jobId, now);
   }
 
+  /**
+   * 이 초안(jobId·planHash)의 원장 카드를 처음 올리는가. 처음이면 표시하고 true, {@link #WINDOW} 안에 이미 올렸으면 false.
+   * 비어 있는 값은 늘 true(표시하지 않음 — 카드를 빠뜨리지 않는 쪽).
+   */
+  boolean firstCard(String jobId, String planHash, Instant now) {
+    if (jobId == null || jobId.isBlank() || planHash == null || planHash.isBlank()) return true;
+    String key = jobId + "\n" + planHash;
+    Instant until = carded.get(key);
+    if (until != null && now.isBefore(until)) return false;
+    carded.put(key, now.plus(WINDOW));
+    if (carded.size() > PURGE_AT) purge(now);
+    return true;
+  }
+
   private void purge(Instant now) {
     grants.values().removeIf(until -> !now.isBefore(until));
     jobs.values().removeIf(until -> !now.isBefore(until));
+    carded.values().removeIf(until -> !now.isBefore(until));
   }
 
   private static JsonNode tree(Object result) {
