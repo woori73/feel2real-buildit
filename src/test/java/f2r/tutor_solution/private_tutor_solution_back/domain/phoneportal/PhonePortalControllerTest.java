@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.FakePortal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.MemoryStore;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -164,6 +165,86 @@ class PhonePortalControllerTest {
 
     // then
     assertThat(offer).containsEntry("show", true).containsEntry("reason", "new").containsEntry("resume", null);
+  }
+
+  FakePortal onlineHelper(String a11yAnswer) {
+    access.issue(7, true);
+    var phone = new FakePortal().attach(connections, 7).answer("codi/a11y", params -> a11yAnswer);
+    connections.open(7, phone);
+    return phone;
+  }
+
+  @Test
+  void givenOnlineHelperWithAccessibilityOff_whenCheckingStatusAndOffer_thenRedLineAndTurnOnCard() {
+    // given: 🟢 연결됨인데 도우미가 접근성 꺼짐이라고 답한다(0.8.12+)
+    onlineHelper("{\"state\":\"off\",\"bound\":false,\"enabledInSettings\":false}");
+    var controller = controller("", "");
+
+    // when
+    var status = controller.status(me, request("https", "feel2real.co.kr", 443)).getBody();
+    var offer = controller.offer(me).getBody();
+
+    // then
+    assertThat(status).containsEntry("online", true).containsEntry("accessibility", "off");
+    assertThat(offer).containsEntry("show", true).containsEntry("reason", "accessibility").containsEntry("accessibility", "off");
+  }
+
+  @Test
+  void givenOldHelperRefusingBecauseAccessibilityOff_whenCheckingStatus_thenOff() {
+    // given: 0.8.11 이하는 codi/a11y를 몰라도, 접근성이 꺼져 있으면 이렇게 거절한다
+    onlineHelper("!Accessibility Service not ready. Only version, timezone/get ... are available.");
+
+    // when
+    var status = controller("", "").status(me, request("https", "feel2real.co.kr", 443)).getBody();
+
+    // then
+    assertThat(status).containsEntry("accessibility", "off");
+  }
+
+  @Test
+  void givenOldHelperWithAccessibilityOn_whenCheckingStatusAndOffer_thenUnknownAndNoCard() {
+    // given: 옛 도우미 + 접근성 켜짐 → 모르는 명령으로 거절(경고하지 않는다)
+    onlineHelper("!Unknown method: codi/a11y");
+    var controller = controller("", "");
+
+    // when
+    var status = controller.status(me, request("https", "feel2real.co.kr", 443)).getBody();
+    var offer = controller.offer(me).getBody();
+
+    // then
+    assertThat(status).containsEntry("accessibility", "unknown");
+    assertThat(offer).containsEntry("show", false);
+  }
+
+  @Test
+  void givenAccessibilityOn_whenPageChecksTwiceQuickly_thenPhoneAskedOnceThenAgainAfterForget() {
+    // given
+    var phone = onlineHelper("{\"state\":\"on\",\"bound\":true,\"enabledInSettings\":true}");
+    var controller = controller("", "");
+    var request = request("https", "feel2real.co.kr", 443);
+
+    // when
+    var first = controller.status(me, request).getBody();
+    var second = controller.status(me, request).getBody();
+    access.forgetAccessibility(7);
+    controller.status(me, request);
+
+    // then
+    assertThat(first).containsEntry("accessibility", "on");
+    assertThat(second).containsEntry("accessibility", "on");
+    assertThat(phone.methods()).containsExactly("codi/a11y", "codi/a11y");
+  }
+
+  @Test
+  void givenHelperNotOnline_whenCheckingStatus_thenAccessibilityUnknownWithoutAskingPhone() {
+    // given
+    access.issue(7, true);
+
+    // when
+    var status = controller("", "").status(me, request("https", "feel2real.co.kr", 443)).getBody();
+
+    // then
+    assertThat(status).containsEntry("online", false).containsEntry("accessibility", "unknown");
   }
 
   @Test
