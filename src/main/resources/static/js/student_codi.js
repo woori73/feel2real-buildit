@@ -2,6 +2,12 @@
 (function () {
   const API = '/api/naesintest/app/codi';
   const MAX_TURNS = 6;
+  // $$…$$ · \[…\] · \(…\) · $…$(안쪽 끝이 빈칸이 아니고 뒤에 숫자가 오지 않을 때만 — 「$5와 $10」 같은 돈은 수식으로 보지 않는다).
+  const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g;
+  const TEX_SYMBOLS = { times: '×', div: '÷', cdot: '·', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠',
+    approx: '≈', pi: 'π', theta: 'θ', alpha: 'α', beta: 'β', gamma: 'γ', infty: '∞', therefore: '∴', because: '∵', angle: '∠',
+    triangle: '△', circ: '°', degree: '°', to: '→', rightarrow: '→', Rightarrow: '⇒', sum: 'Σ', int: '∫', lim: 'lim', log: 'log',
+    sin: 'sin', cos: 'cos', tan: 'tan', ldots: '…', cdots: '⋯', text: '', mathrm: '', operatorname: '' };
 
   const SC = {
     /** 휴대폰 사용 도와주기 단계(공식 설정 화면·링크로만 연결). */
@@ -210,6 +216,70 @@
           + '그 문항의 지문·내 답·정답·해설을 확인하고, 내 답이 왜 틀렸는지(맞았으면 정답 근거) 쉽게 설명해 줘.',
         shown: n + '번 문제 같이 보자'
       };
+    },
+
+    /**
+     * 코디 답의 수식 구간을 표시(\uE000번호\uE001)로 바꾸고 수식은 따로 모은다. 마크다운 렌더러가 수식 속 *·_를 건드리지 않게 하기 위해서다.
+     * 글 속 수식: \( … \) · $…$ / 따로 한 줄 수식: \[ … \] · $$…$$. 원래 글에 섞인 표시 글자는 먼저 지운다.
+     */
+    mathParts(text) {
+      const math = [];
+      const out = String(text == null ? '' : text).replace(/[\uE000\uE001]/g, '').replace(MATH, (all, dd, br, pa, d) => {
+        const display = dd != null || br != null;
+        const tex = (dd != null ? dd : br != null ? br : pa != null ? pa : d).trim();
+        if (!tex) return all;
+        math.push({ tex, display });
+        const mark = '\uE000' + (math.length - 1) + '\uE001';
+        return display ? '\n' + mark + '\n' : mark;
+      });
+      return { text: out, math };
+    },
+
+    /** 수식 그리기 전(또는 그리기 실패) 보일 읽을 수 있는 글: 자주 쓰는 기호만 바꾸고 \·{}는 지운다. */
+    texText(tex) {
+      return String(tex || '')
+        .replace(/\\(?:left|right|displaystyle|,|;|!|quad|qquad)/g, ' ')
+        .replace(/\\d?frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)')
+        .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
+        .replace(/\\([a-zA-Z]+)/g, (all, name) => TEX_SYMBOLS[name] != null ? TEX_SYMBOLS[name] : '')
+        .replace(/[{}\\]/g, '')
+        .replace(/\s+/g, ' ').trim();
+    },
+
+    /**
+     * 코디 답 → 화면(Claude 앱처럼 굵게·제목·목록·수식). 원장 코디와 같은 렌더러(codi_message_markup.js: HTML을 만들지 않고
+     * 글자 노드로만 그린다)를 쓰고, 수식 표시 자리에 수식 칸(span.sc-math, data-tex)을 끼운다. 실제 수식 모양은 typesetMath가 그린다.
+     */
+    renderAnswer(el, text) {
+      const parts = SC.mathParts(text);
+      el.replaceChildren();
+      globalThis.codiMessageMarkup(el, parts.text);
+      SC.swapMath(el, parts.math);
+      return el;
+    },
+
+    /** 그려진 글 속 수식 표시를 수식 칸으로 바꾼다(글자 노드만 건드린다). */
+    swapMath(node, math) {
+      if (!math.length) return;
+      const next = [];
+      let changed = false;
+      Array.from(node.childNodes || []).forEach(child => {
+        if (child.nodeType === 1) { SC.swapMath(child, math); next.push(child); return; }
+        const value = child.nodeType === 3 ? String(child.nodeValue) : '';
+        if (!value.includes('\uE000')) { next.push(child); return; }
+        changed = true;
+        value.split(/\uE000(\d+)\uE001/).forEach((piece, i) => {
+          if (i % 2 === 0) { if (piece) next.push(document.createTextNode(piece)); return; }
+          const m = math[Number(piece)];
+          if (!m) return;
+          const span = document.createElement('span');
+          span.className = m.display ? 'sc-math is-display' : 'sc-math';
+          span.setAttribute('data-tex', m.tex);
+          span.textContent = SC.texText(m.tex);
+          next.push(span);
+        });
+      });
+      if (changed) node.replaceChildren(...next);
     }
   };
 
@@ -268,6 +338,45 @@
     return li;
   }
 
+  // 수식 모양은 KaTeX(내려받아 둔 복사본, /vendor)로 그린다. 수식이 있는 답이 처음 올 때만 불러온다.
+  const KATEX = '/vendor/katex-0.19.1/';
+  let katexLoad = null;
+  function loadKatex() {
+    if (window.katex) return Promise.resolve(window.katex);
+    if (!katexLoad) {
+      katexLoad = new Promise((resolve, reject) => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = KATEX + 'katex.min.css';
+        document.head.appendChild(css);
+        const js = document.createElement('script');
+        js.src = KATEX + 'katex.min.js';
+        js.onload = () => (window.katex ? resolve(window.katex) : reject(new Error('katex')));
+        js.onerror = () => { katexLoad = null; reject(new Error('katex')); };
+        document.head.appendChild(js);
+      });
+    }
+    return katexLoad;
+  }
+
+  function typesetMath(el) {
+    const spans = el.querySelectorAll('.sc-math[data-tex]');
+    if (!spans.length) return;
+    loadKatex().then(katex => spans.forEach(span => {
+      try {
+        katex.render(span.getAttribute('data-tex'), span,
+          { displayMode: span.classList.contains('is-display'), throwOnError: false, output: 'htmlAndMathml' });
+      } catch (e) { /* 그리기 실패: 읽을 수 있는 글(texText) 그대로 */ }
+    })).catch(() => { /* 못 불러오면 읽을 수 있는 글 그대로 */ });
+  }
+
+  /** 코디 답(입력 답·사진 풀이·답 비교·문항 묻기)을 마크다운·수식으로 그린다. 오류·안내와 학생 말은 글자 그대로. */
+  function showAnswer(el, text) {
+    SC.renderAnswer(el, text);
+    el.classList.add('is-rich');
+    typesetMath(el);
+  }
+
   async function ask(feature, text, photo, shown) {
     const started = Date.now();
     const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이' }[feature];
@@ -282,7 +391,7 @@
     status('');
     try {
       const answer = await call('/ask', { method: 'POST', body: form });
-      wait.textContent = answer.text;
+      showAnswer(wait, answer.text);
       (answer.cards || []).forEach(addToolCard);
       history.push({ q: label || text, a: answer.text });
       showLimit(answer.usedToday, answer.dailyLimit);
@@ -474,12 +583,13 @@
     if (req.error) { status(req.error); return; }
     const out = $('scCmpResult');
     out.hidden = false;
+    $('scCmpReport').classList.remove('is-rich');
     $('scCmpReport').textContent = '비교하는 중…';
     $('scCmpGo').disabled = true;
     status('');
     try {
       const r = await call('/compare', json('POST', req.body));
-      $('scCmpReport').textContent = r.report;
+      showAnswer($('scCmpReport'), r.report);
       showLimit(r.usedToday, r.dailyLimit);
       out.scrollIntoView({ block: 'nearest' });
     } catch (e) {
@@ -748,6 +858,9 @@
     $('scHome').hidden = !home.consented;
     if (!home.consented) return;
     renderCards(home.cards);
+    // 방학에는 「수행평가 도와줘」 버튼만 숨긴다(서버 기능은 그대로). 설정: buildit.student-codi.performance-chip
+    const performance = document.querySelector('[data-feature="CHIP_PERFORMANCE"]');
+    if (performance) performance.hidden = home.performanceChip !== true;
     loadExams();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit);

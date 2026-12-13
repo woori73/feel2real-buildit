@@ -78,5 +78,6 @@ test('given 360px 화면에 글자 200% when 첫 화면을 보면 then 가로로
   // then
   await noHorizontalScroll(page);
   await expect(page.locator('#scSteps li')).toHaveCount(5);
-  await expect(page.getByRole('button', { name: '수행평가 도와줘' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '오늘 할 공부', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '수행평가 도와줘' })).toBeHidden();
 });

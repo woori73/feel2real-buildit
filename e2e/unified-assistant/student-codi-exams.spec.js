@@ -81,6 +81,8 @@ test('given 배정된 iBT 세트 when 시험 보기를 누르면 then 기존 tp-
   const started = [];
   await mockApi(page, [], started);
   await page.goto('/naesintest/app/codi');
+  await expect(page.locator('#scExams li')).toHaveCount(3);
+  await page.waitForLoadState('networkidle');
 
   // when
   await page.locator('#scExams li').first().getByRole('button', { name: '시험 보기' }).click();

@@ -12,11 +12,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-design">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-4">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-5-render-1">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script defer src="/js/student_codi.js?v=20261226-6"></script>
+  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1"></script>
+  <script defer src="/js/student_codi.js?v=20261226-7-render-1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
@@ -76,7 +77,7 @@
         <label class="sc-chip is-main" for="scPhoto">📷 모르는 문제 찍기</label>
         <input type="file" id="scPhoto" accept="image/*" capture="environment" class="na-sr">
         <button type="button" class="sc-chip" data-feature="CHIP_TODAY">오늘 할 공부</button>
-        <button type="button" class="sc-chip" data-feature="CHIP_PERFORMANCE">수행평가 도와줘</button>
+        <button type="button" class="sc-chip" data-feature="CHIP_PERFORMANCE" hidden>수행평가 도와줘</button>
         <button type="button" class="sc-chip" data-feature="CHIP_EXAM_DAYS">시험까지 며칠?</button>
         <button type="button" class="sc-chip" data-feature="CHIP_WEAK">약점 3문제</button>
         <a class="sc-chip" id="scCsat" href="/csat/2027-english">수능 해설·자료</a>
@@ -130,7 +131,7 @@
       <button type="button" class="na-btn sc-wide" id="scCmpGo">답 비교</button>
       <div class="sc-msg is-codi sc-cmp-result" id="scCmpResult" hidden aria-live="polite">
         <b>코디가 비교했어</b>
-        <p id="scCmpReport"></p>
+        <div id="scCmpReport"></div>
       </div>
     </details>
 

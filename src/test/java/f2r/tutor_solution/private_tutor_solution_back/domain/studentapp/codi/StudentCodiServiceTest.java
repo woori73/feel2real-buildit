@@ -322,6 +322,44 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 네 글자 이상 이름 when 호칭을 정하면 then 복성이면 두 글자를 빼고, 아니면 이름 전체(첫 글자를 성으로 떼지 않는다)")
+  void callNameLongNames() {
+    // given / when / then
+    assertThat(StudentCodiService.callName(null, "시험학생")).isEqualTo("시험학생");
+    assertThat(StudentCodiService.callName(null, "남궁하늘")).isEqualTo("하늘");
+    assertThat(StudentCodiService.callName(null, "제갈하늘별")).isEqualTo("하늘별");
+    assertThat(StudentCodiService.callName(null, "김민수")).isEqualTo("민수");
+    assertThat(StudentCodiService.callName(null, " 선우하늘 ")).isEqualTo("하늘");
+    assertThat(StudentCodiService.callName("별명", "남궁하늘")).isEqualTo("별명");
+  }
+
+  @Test
+  @DisplayName("given 기본 설정(방학) when 첫 화면을 열면 then 수행평가 버튼 표시값은 false")
+  void performanceChipHiddenByDefault() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    // when
+    var home = service.home(student(ME, CODE));
+    // then
+    assertThat(home.get("performanceChip")).isEqualTo(false);
+  }
+
+  @Test
+  @DisplayName("given 수행평가 버튼 켬(학기 중) when 첫 화면을 열면 then 표시값 true가 내려간다")
+  void performanceChipShownWhenEnabled() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true);
+    var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
+        Clock.systemDefaultZone());
+    // when
+    var home = svc.home(student(ME, CODE));
+    // then
+    assertThat(on.performanceChip).isTrue();
+    assertThat(home.get("performanceChip")).isEqualTo(true);
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   @DisplayName("given 학생 도구 when 물으면 then 로그인한 학생 범위 도구가 넘어가고, 도구가 만든 카드가 답에 붙는다")
   void askPassesStudentToolsAndReturnsCards() {
