@@ -165,6 +165,14 @@ public class StudentExamAdminService {
     return list;
   }
 
+  /** 예비고1 회차 정보(시험을 만들지 않고 목록에서만 찾는다). 코디 대화 배정 초안에서 쓴다. */
+  @Transactional(readOnly = true)
+  public Optional<ExamOption> preHighOption(String examCode) {
+    if (preHigh == null || !PreHighAppExams.isPreHigh(examCode)) return Optional.empty();
+    return preHigh.options().stream().filter(o -> o.examCode().equals(examCode)).findFirst()
+        .map(o -> new ExamOption(o.examCode(), o.title(), o.questionCount(), PreHighAppExams.KIND, PREHIGH_LABEL + " " + o.group()));
+  }
+
   public StudentPanel assign(Long businessId, Long studentId, String examCode, Long by) {
     EasyStudent s = student(studentId);
     if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
