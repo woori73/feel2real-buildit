@@ -105,6 +105,8 @@ public class McpGateway {
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
       Map.entry("academy_homepage_publish", "홈페이지 게시(확인 후)"),
       Map.entry(TESTPREP_OVERVIEW, "TESTPREP 현황(유형별 문항 수·최근 업데이트)"),
+      Map.entry("f2r_attendance_mark", "출석·출결 기록 초안"),
+      Map.entry("f2r_attendance_check", "출석·출결 조회"),
       Map.entry("f2r_ledger_summary", "장부 요약(손익·수집 상태)"),
       Map.entry("f2r_ledger_questions", "확인할 장부 거래"),
       Map.entry("f2r_ledger_answer", "거래 확인 답안 초안"),

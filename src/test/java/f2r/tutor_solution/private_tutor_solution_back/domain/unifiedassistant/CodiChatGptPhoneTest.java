@@ -209,7 +209,7 @@ class CodiChatGptPhoneTest {
     // then
     var request = requests.getFirst();
     assertThat(turnContext(request))
-        .contains("현재 한국 시간", "(내일 ", "[기기 상태] 「코디 도우미」 연결됨: phone_task");
+        .contains("현재 한국 시간", "(내일 ", "[기기 상태] 「코디 도우미」 연결됨.");
     assertThat(userTurn(request)).doesNotContain("[기기 상태]", "코디 도우미");
   }
 
@@ -227,9 +227,9 @@ class CodiChatGptPhoneTest {
     assertThat(CodiAgentConversation.deviceNote(body))
         .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
     var request = requests.getFirst();
-    assertThat(request.path("instructions").asText()).startsWith(CodiMessages.CORE).doesNotContain("[기기 상태]");
+    assertThat(request.path("instructions").asText()).startsWith(CodiMessages.HEADER).doesNotContain("[기기 상태]");
     assertThat(turnContext(request))
-        .contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).",
+        .contains(CodiPhoneAction.readinessNote(true).strip(),
             "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
     String input = userTurn(request);
     assertThat(input).contains("휴대폰 기능 찾아보겠니").doesNotContain("[기기 상태]", "다른 비서 앱");

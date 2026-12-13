@@ -75,8 +75,7 @@ class CodiWikiMaterials {
         "name", TOOL,
         "title", "내신 Wiki에 자료 올리기",
         "description", "원장이 이 대화에 첨부한 사진·PDF 전체를 한 PDF로 묶어 내신 Wiki의 해당 시험 Context(학교·학년·연도·학기·시험)에"
-            + " 학습자료(SCHOOL_PRINT) 또는 기출(PAST_EXAM)로 올리는 승인 카드를 만든다. 원장이 카드를 누르면 저장된다."
-            + " 시험 Context를 모르면 먼저 물어본다. 학생 답안·개인정보가 담긴 자료는 올리지 않는다.",
+            + " 학습자료(SCHOOL_PRINT) 또는 기출(PAST_EXAM)로 올리는 승인 카드를 만든다. 원장이 카드를 누르면 저장된다.",
         "inputSchema", Map.of(
             "type", "object",
             "properties", Map.of(

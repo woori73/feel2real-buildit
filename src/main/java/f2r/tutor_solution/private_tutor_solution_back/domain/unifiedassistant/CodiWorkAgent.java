@@ -791,7 +791,8 @@ public class CodiWorkAgent {
         try {
           plan = CodiPhoneAction.parse(args, c.phoneReady);
           if ("DELEGATE".equals(plan.action())) {
-            String content = c.ownerRequest + " " + plan.message();
+            // 외부 비서에게 가는 글(message)만 본다. 원장 요청 글은 넘어가지 않는다.
+            String content = plan.message();
             String blocked = CodiPhoneAction.privateMatch(content);
             if (blocked == null && !content.equals(reads.maskAttachmentText(p, content))) blocked = CodiPhoneAction.ROSTER_NAME_MATCH;
             if (blocked != null) throw new IllegalArgumentException(CodiPhoneAction.privateRefusal(blocked));

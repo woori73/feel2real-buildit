@@ -955,7 +955,7 @@ class CodiWorkAgentTest {
     verify(model, times(paraphrases.size())).workReply(turns.capture(), anyInt(), any());
     for (int i = 0; i < paraphrases.size(); i++) {
       var last = turns.getAllValues().get(i).getLast().parts().getFirst().text();
-      assertThat(last).startsWith(paraphrases.get(i)).contains("[기기 상태] 사용자 휴대폰 조작 사용 가능");
+      assertThat(last).startsWith(paraphrases.get(i)).contains(CodiPhoneAction.readinessNote(true).strip());
     }
     verify(notices, never()).saveForAcademy(any(), any(), any(), any());
     verifyNoInteractions(attendance, ledger);
@@ -970,7 +970,7 @@ class CodiWorkAgentTest {
     // then: 스토어 앱은 공유만
     assertThat(answer.cards()).singleElement().satisfies(card -> assertThat(card.status()).isEqualTo("phone_share_only"));
     verify(model, atLeastOnce()).workReply(turns.capture(), anyInt(), any());
-    assertThat(turns.getAllValues().getFirst().getLast().parts().getFirst().text()).contains("조작 꺼짐");
+    assertThat(turns.getAllValues().getFirst().getLast().parts().getFirst().text()).contains("직접 실행 꺼짐");
   }
 
   @Test void givenChangedText_whenModelCallsAgain_thenNewCardWithNewTextNotReusingOldOne() {

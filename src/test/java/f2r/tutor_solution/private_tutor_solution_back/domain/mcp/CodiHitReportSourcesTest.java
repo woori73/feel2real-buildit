@@ -168,7 +168,7 @@ class CodiHitReportSourcesTest {
   }
 
   @Test
-  void givenCodiAndClaudeApp_whenInitializing_thenBothGetTheSameServerGuide() {
+  void givenCodiAndClaudeApp_whenInitializing_thenClaudeAppKeepsTheGuideAndCodiGetsOneLine() {
     // given
     when(oauth.authenticate("Bearer external")).thenReturn(
         new McpOAuth.Identity("external", owner, Set.copyOf(McpOAuthController.CODI_PRESET)));
@@ -179,10 +179,11 @@ class CodiHitReportSourcesTest {
       var codiF2r = rpc(turn.bearer(), "/mcp", "initialize", Map.of());
       var codiWiki = rpc(turn.bearer(), "/mcp/wiki", "initialize", Map.of());
 
-      // then
-      assertThat(codiF2r.path("instructions").asText()).isEqualTo(claudeApp.path("instructions").asText())
-          .isEqualTo(McpServerGuide.F2R).contains("f2r_hit_report_draft", "get_final_context");
-      assertThat(codiWiki.path("instructions").asText()).isEqualTo(McpServerGuide.WIKI);
+      // then: 외부 커넥터는 그대로, 코디 턴은 사실 한 줄(2026-12-14 「코디 입구를 가볍게」)
+      assertThat(claudeApp.path("instructions").asText()).isEqualTo(McpServerGuide.F2R);
+      assertThat(codiF2r.path("instructions").asText()).isEqualTo(McpServerGuide.CODI_TURN);
+      assertThat(codiWiki.path("instructions").asText()).isEqualTo(McpServerGuide.CODI_TURN);
     }
   }
+
 }

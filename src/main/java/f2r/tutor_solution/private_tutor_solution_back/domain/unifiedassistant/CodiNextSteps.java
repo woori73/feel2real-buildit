@@ -15,10 +15,9 @@ final class CodiNextSteps {
   static final String ACCOUNT_SETUP_LINE = "수납 계좌는 학원 설정 화면에서 직접 입력해 주세요.";
   static final int MAX = 3;
 
-  /** 두 모델(Claude·ChatGPT)이 같이 쓰는 시스템 지시. 캐시되는 시스템 블록에 들어간다. */
+  /** 추천 버튼 기능이 어떻게 움직이는지(사실만). 시스템 머리말에 들어간다. */
   static final String INSTRUCTION = """
-      답 끝에 사용자가 고를 다음 할 일이 있으면 맨 마지막 줄에 [[다음: 할 일1 | 할 일2 | 할 일3]](1~3개, 사용자가 그대로 보낼 짧은 지시문)을 붙이면 입력창 위 추천 버튼으로 보입니다. 이 줄에는 학생·학부모 이름을 넣지 않습니다.
-      비밀번호·계좌번호·카드번호는 대화에서 묻거나 받지 않습니다. 수납 계좌는 [수납 계좌 설정](/codi/setup#billing-account) 화면에서 사용자가 직접 입력합니다.
+      답 맨 마지막 줄의 [[다음: 할 일1 | 할 일2 | 할 일3]](1~3개)은 글에서 지워지고 입력창 위 추천 버튼으로 보이며, 누르면 그 글이 그대로 보내집니다.
       """;
 
   record Split(String text, List<String> suggestions) {}
