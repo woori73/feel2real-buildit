@@ -75,33 +75,3 @@
 .codi-assist-note > span { flex: 1 1 100%; }
 .codi-assist-act { min-height: 44px; padding: 0 14px; border: 1px solid #b9ab95; border-radius: 22px; background: #fff; color: inherit; font: inherit; font-weight: 600; }
 .codi-assist-relay { flex: 1 1 100%; box-sizing: border-box; min-height: 6rem; padding: 8px; border: 1px solid #b9ab95; border-radius: 10px; font: inherit; color: inherit; background: #fff; }
-/* 2026-12-13 원장(폴드6 바깥 화면 390px·큰 글자): 이름이 「○ 사용」·「비서방」과 겹쳤다. 이름(한 낱말)은 줄일 수 없으므로
-   자리가 모자라면 겹치는 대신 표시를 이름 아래로, 「비서방」 단추를 줄 아래로 내린다. 설명 줄은 너비 계산에서 빼고(말줄임) 남는 칸만 쓴다. */
-.codi-assist-row { flex-wrap: wrap; row-gap: 2px; }
-.codi-assist-text strong { overflow-wrap: break-word; }
-.codi-assist-text small { contain: inline-size; }
-.codi-assist-line { flex-wrap: wrap; justify-content: flex-end; }
-.codi-assist-line > .codi-assist-row { flex: 1 1 0; width: auto; min-width: min-content; }
-/* 대화 안 「비서들에게 묻는 중」 칸(codi_ask_panel.js): 도착한 답이 위부터, 기다리는 비서는 한 줄, 아래에 종합 의견과 걸린 시간. */
-.codi-ask-panel { margin: 8px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, #fff);
-  display: flex; flex-direction: column; gap: 8px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
-.codi-ask-title { font-weight: 650; }
-.codi-ask-status, .codi-ask-waiting, .codi-ask-footer, .codi-ask-hint, .codi-ask-untrusted, .codi-ask-note { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.4; }
-.codi-ask-list { display: flex; flex-direction: column; gap: 8px; }
-.codi-ask-answer { padding: 10px; border-radius: 12px; background: #f6f1e9; }
-.codi-ask-answer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.codi-ask-seconds { flex: none; color: var(--muted); font-size: .8125rem; }
-.codi-ask-body { margin: 4px 0 0; line-height: 1.5; white-space: pre-wrap; }
-.codi-ask-body summary { cursor: pointer; white-space: pre-wrap; }
-.codi-ask-body[open] summary { color: var(--muted); font-size: .875rem; }
-.codi-ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
-.codi-ask-rate, .codi-ask-room, .codi-ask-fill { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid #d8cdbc; border-radius: 22px;
-  background: #fff; color: inherit; font: inherit; cursor: pointer; }
-.codi-ask-rate[aria-pressed="true"] { border-color: #207a58; background: #e3f1ea; }
-.codi-ask-room { margin-left: auto; border: 0; background: transparent; color: #207a58; font-weight: 600; }
-.codi-ask-handoffs { display: flex; flex-direction: column; gap: 6px; }
-.codi-ask-handoff { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.codi-ask-fill { font-weight: 600; }
-.codi-ask-summary { padding-top: 8px; border-top: 1px solid var(--line); }
-.codi-ask-summary-title { font-weight: 650; }
-.codi-ask-summary-text { margin: 4px 0 0; line-height: 1.55; white-space: pre-wrap; }

@@ -55,20 +55,4 @@ class JdbcRetentionStore implements RetentionStore {
   public int deletePhoneAiChannelSends(Instant cutoff, int limit) {
     return db.update("DELETE FROM phone_ai_channel_sends WHERE created_at<? LIMIT ?", Timestamp.from(cutoff), limit);
   }
-
-  /** 묻기 표의 created_at도 UTC LocalDateTime(CodiAskAssistants.now). 답 줄 글을 먼저, 그다음 묻기 줄 글을 비운다. */
-  @Override
-  public int clearCodiAskTexts(Instant cutoff, int limit) {
-    List<Long> ids = db.queryForList(
-        "SELECT id FROM codi_ask_runs WHERE created_at<? AND texts_cleared_at IS NULL ORDER BY created_at,id LIMIT ?",
-        Long.class, utc(cutoff), limit);
-    if (ids.isEmpty()) return 0;
-    db.update("UPDATE codi_ask_answers SET note=NULL, adoption_reason=NULL WHERE run_id IN (" + marks(ids.size()) + ")",
-        ids.toArray());
-    var args = new java.util.ArrayList<Object>();
-    args.add(Timestamp.valueOf(LocalDateTime.now(ZoneOffset.UTC)));
-    args.addAll(ids);
-    return db.update("UPDATE codi_ask_runs SET question=NULL, summary_text=NULL, texts_cleared_at=? WHERE id IN ("
-        + marks(ids.size()) + ")", args.toArray());
-  }
 }

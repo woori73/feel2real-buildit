@@ -25,8 +25,6 @@ class RetentionCleanupTest {
     final Deque<Integer> postBatches = new ArrayDeque<>();
     final Deque<Integer> eventBatches = new ArrayDeque<>();
     final Deque<Integer> sendBatches = new ArrayDeque<>();
-    final Deque<Integer> askBatches = new ArrayDeque<>();
-    Instant askCutoff;
     final List<String> calls = new ArrayList<>();
     List<String> keys = List.of();
     Instant postCutoff, eventCutoff, sendCutoff;
@@ -66,13 +64,6 @@ class RetentionCleanupTest {
       sendCutoff = cutoff;
       calls.add("sends");
       return sendBatches.isEmpty() ? 0 : sendBatches.poll();
-    }
-
-    @Override
-    public int clearCodiAskTexts(Instant cutoff, int limit) {
-      askCutoff = cutoff;
-      calls.add("askTexts");
-      return askBatches.isEmpty() ? 0 : askBatches.poll();
     }
   }
 
@@ -199,20 +190,5 @@ class RetentionCleanupTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new RetentionCleanup(store, storage, InstantSource.fixed(NOW), 365, 90, 90, 0, 100))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void ask_texts_follow_one_year_post_rule_and_drain_in_batches() {
-    // given
-    var store = new FakeStore();
-    store.askBatches.addAll(List.of(2, 1));
-
-    // when
-    var result = cleanup(store, mock(FileStorage.class), 2, 100).purge();
-
-    // then
-    assertThat(store.askCutoff).isEqualTo(NOW.minus(Duration.ofDays(365)));
-    assertThat(store.calls.stream().filter("askTexts"::equals).count()).isEqualTo(2);
-    assertThat(result).isEqualTo(new RetentionCleanup.Result(0, 0, 0));
   }
 }
