@@ -725,10 +725,49 @@ class CodiAgentAttendanceMySqlTest {
         List.of(), null, List.of(), null, newChat);
   }
 
+  /** 모델에 간 지난 대화(턴·요약)를 차례마다 모은다. */
+  @SuppressWarnings("unchecked")
+  private List<List<CodiMessages.Exchange>> recordHistories() {
+    var histories = new ArrayList<List<CodiMessages.Exchange>>();
+    when(messages.answer(anyList(), anyString(), isNull(), isNull(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+        .thenAnswer(call -> {
+          histories.add(List.copyOf((List<CodiMessages.Exchange>) call.getArgument(0)));
+          return new CodiMessages.Reply("답: " + call.getArgument(1), "mock");
+        });
+    return histories;
+  }
+
+  @Test
+  void givenTwoEarlierTurns_whenSendingAfterNewChat_thenModelStillGetsThemButTheNewScreenShowsOnlyTheNewTurn() {
+    // given: 앞 대화에 턴 두 개
+    var owner = newChatOwner();
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var histories = recordHistories();
+    var first = pilot.send(owner, academy, said(UUID.randomUUID(), null, "민수 결석했어", false), null);
+    UUID old = first.conversationId();
+    pilot.send(owner, academy, said(UUID.randomUUID(), old, "보강은 금요일로 하자", false), null);
+
+    // when: 메뉴 「새 대화」 뒤 첫 요청
+    var answer = pilot.send(owner, academy, said(UUID.randomUUID(), old, "오늘 할 일 정리해 줘", true), null);
+
+    // then: 모델에는 앞 대화의 턴이 시간 순으로 그대로 간다(기억은 이어진다)
+    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::question)
+        .containsExactly("민수 결석했어", "보강은 금요일로 하자");
+    assertThat(answer.conversationId()).isNotEqualTo(old);
+    // then: 화면은 새 대화의 글만 보이고, 지난 대화 목록에는 두 대화가 따로 있다
+    assertThat(pilot.resume(owner, academy).getFirst().turns()).extracting(CodiWorkAgent.RestoredTurn::question)
+        .containsExactly("오늘 할 일 정리해 줘");
+    assertThat(pilot.days(owner, academy)).extracting(CodiConversationDays.Day::conversationId, CodiConversationDays.Day::current)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(answer.conversationId().toString(), true),
+            org.assertj.core.groups.Tuple.tuple(old.toString(), false));
+    assertThat(pilot.resume(owner, academy, old).getFirst().turns()).extracting(CodiWorkAgent.RestoredTurn::question)
+        .containsExactly("민수 결석했어", "보강은 금요일로 하자");
+  }
+
   @Test
   @SuppressWarnings("unchecked")
-  void givenEarlierTurnsSummaryAndMemory_whenSendingAfterNewChat_thenModelSeesOnlyMemoryAndOldConversationStaysResumable() {
-    // given: 앞 대화(턴 1개 + 자동 압축 요약)와 기억 카드 하나
+  void givenEarlierTurnsSummaryAndMemory_whenSendingAfterNewChat_thenModelGetsSummaryAndMemoryAndOldConversationStaysResumable() {
+    // given: 앞 대화(턴 1개 + 「새 대화」 전 방 요약)와 기억 카드 하나
     var owner = newChatOwner();
     long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
     var histories = new ArrayList<List<CodiMessages.Exchange>>();
@@ -753,24 +792,16 @@ class CodiAgentAttendanceMySqlTest {
     // when: 메뉴 「새 대화」 뒤 첫 요청
     var answer = pilot.send(owner, academy, said(fresh, old, "오늘 할 일 정리해 줘", true), null);
 
-    // then: 모델에는 앞 대화의 턴·요약이 하나도 없고, 기억 카드는 간다
-    assertThat(histories.getLast()).isEmpty();
-    assertThat(contents.getLast()).contains("오전에 교재를 점검").doesNotContain("민수").doesNotContain("옛 대화 요약")
-        .doesNotContain("[새 대화]");
+    // then: 모델에는 앞 대화의 요약이 그대로 가고(요약에 든 턴은 다시 보내지 않음), 기억 카드도 간다. 안내 줄은 없다
+    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::question, CodiMessages.Exchange::answer)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(CodiCompaction.LABEL, "옛 대화 요약: 민수 결석 처리"));
+    assertThat(contents.getLast()).contains("오전에 교재를 점검").doesNotContain("[새 대화]");
     assertThat(answer.conversationId()).isNotEqualTo(old);
-    // then: 다시 열면(새 대화를 누르지 않고) 새 대화가 이어지고, 지난 대화 목록에 두 대화가 따로 보인다
-    var current = pilot.resume(owner, academy).getFirst();
-    assertThat(current.conversationId()).isEqualTo(answer.conversationId());
-    assertThat(current.turns()).extracting(CodiWorkAgent.RestoredTurn::question).containsExactly("오늘 할 일 정리해 줘");
-    assertThat(pilot.days(owner, academy)).extracting(CodiConversationDays.Day::conversationId, CodiConversationDays.Day::current)
-        .containsExactly(org.assertj.core.groups.Tuple.tuple(answer.conversationId().toString(), true),
-            org.assertj.core.groups.Tuple.tuple(old.toString(), false));
-    // then: 앞 대화를 열면 그 대화의 글만 보이고, 거기서 보내면 그 대화의 요약으로 이어진다
-    assertThat(pilot.resume(owner, academy, old).getFirst().turns()).extracting(CodiWorkAgent.RestoredTurn::question)
-        .containsExactly("민수 결석했어");
+    // then: 앞 대화를 열어 보내도 방 전체가 이어진다(요약 + 새 대화의 턴)
     var resumed = pilot.send(owner, academy, said(UUID.randomUUID(), old, "그 결석 보강은?", false), null);
     assertThat(resumed.conversationId()).isEqualTo(old);
-    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::answer).containsExactly("옛 대화 요약: 민수 결석 처리");
+    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::question)
+        .containsExactly(CodiCompaction.LABEL, "오늘 할 일 정리해 줘");
     assertThat(pilot.resume(owner, academy).getFirst().conversationId()).isEqualTo(old);
     // then: 새 대화 첫 요청을 다시 보내도(재시도) 대화를 또 만들지 않고 저장된 답을 그 대화로 돌려준다
     var retried = pilot.send(owner, academy, said(fresh, old, "오늘 할 일 정리해 줘", true), null);
@@ -783,6 +814,76 @@ class CodiAgentAttendanceMySqlTest {
     assertThatThrownBy(() -> pilot.resume(owner, academy, stranger)).hasMessageContaining("404");
     assertThatThrownBy(() -> pilot.send(owner, academy, said(UUID.randomUUID(), stranger, "안녕", false), null))
         .hasMessageContaining("400");
+  }
+
+  @Test
+  void givenOldRoomSummaryThatSkipsATurnOfAnotherConversation_whenSending_thenItIsNotUsedAndRawTurnsGoInstead() {
+    // given: 새 대화의 턴이 있는데, 그 뒤 앞 대화(방 id)만 따로 요약된 행(새 대화 턴이 요약 범위 안에 있지만 빠져 있다)
+    var owner = newChatOwner();
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    var histories = recordHistories();
+    UUID old = pilot.send(owner, academy, said(UUID.randomUUID(), null, "민수 결석했어", false), null).conversationId();
+    pilot.send(owner, academy, said(UUID.randomUUID(), old, "새 일 메모", true), null);
+    pilot.send(owner, academy, said(UUID.randomUUID(), old, "보강은 금요일", false), null);
+    String room = old.toString();
+    long last = db.queryForObject("SELECT MAX(id) FROM codi_agent_turns WHERE room_id=?", Long.class, room);
+    db.update("INSERT INTO codi_agent_compactions(room_id,conversation_id,through_turn_id,summary,model,updated_at)"
+        + " VALUES (?,?,?,?,'Claude',NOW(6))", room, room, last, "앞 대화만 요약");
+
+    // when
+    pilot.send(owner, academy, said(UUID.randomUUID(), old, "정리해 줘", false), null);
+
+    // then: 그 요약은 쓰지 않고 방 전체 턴을 시간 순으로 보낸다
+    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::question)
+        .containsExactly("민수 결석했어", "새 일 메모", "보강은 금요일");
+  }
+
+  @Test
+  void givenAnotherOwnersRoom_whenSendingAfterNewChat_thenItsTurnsAndSummaryNeverReachTheModel() {
+    // given: 다른 원장 방의 턴과 요약
+    var other = newChatOwner();
+    long otherAcademy = academies.findByTutor_UserId(other.userId()).orElseThrow().getAcademyId();
+    var histories = recordHistories();
+    pilot.send(other, otherAcademy, said(UUID.randomUUID(), null, "다른 원장의 비밀 메모", false), null);
+    String otherRoom = db.queryForObject("SELECT id FROM codi_agent_rooms WHERE owner_id=? AND academy_id=?", String.class,
+        other.userId(), otherAcademy);
+    db.update("INSERT INTO codi_agent_compactions(room_id,conversation_id,through_turn_id,summary,model,updated_at)"
+        + " VALUES (?,?,?,?,'Claude',NOW(6))", otherRoom, CodiCompaction.roomKey(otherRoom), 0L, "다른 원장의 요약");
+    var owner = newChatOwner();
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    UUID mine = pilot.send(owner, academy, said(UUID.randomUUID(), null, "내 메모", false), null).conversationId();
+
+    // when: 내 「새 대화」 뒤 첫 요청
+    pilot.send(owner, academy, said(UUID.randomUUID(), mine, "정리해 줘", true), null);
+
+    // then: 내 방의 턴만 가고 다른 원장의 턴·요약은 없다
+    assertThat(histories.getLast()).extracting(CodiMessages.Exchange::question).containsExactly("내 메모");
+    assertThat(histories.getLast().toString()).doesNotContain("다른 원장");
+  }
+
+  @Test
+  void givenWorkFactInChatA_whenSearchingPastConversationsFromNewChatB_thenOwnerFindsItAndAnotherOwnerDoesNot() {
+    // given: 대화 A에서 말한 업무 사실, 그 뒤 「새 대화」 B
+    var owner = newChatOwner();
+    long academy = academies.findByTutor_UserId(owner.userId()).orElseThrow().getAcademyId();
+    recordHistories();
+    UUID chatA = pilot.send(owner, academy, said(UUID.randomUUID(), null, "세무사 미팅은 목요일 3시로 정했어", false), null)
+        .conversationId();
+    UUID chatB = pilot.send(owner, academy, said(UUID.randomUUID(), chatA, "오늘 할 일 정리해 줘", true), null)
+        .conversationId();
+    var other = newChatOwner();
+    long otherAcademy = academies.findByTutor_UserId(other.userId()).orElseThrow().getAcademyId();
+    pilot.send(other, otherAcademy, said(UUID.randomUUID(), null, "다른 원장의 세무사 메모", false), null);
+
+    // when: 대화 B에서 지난 대화 찾기
+    var found = pilot.pastConversations(owner, academy, "세무사", 30);
+    var theirs = pilot.pastConversations(other, otherAcademy, "목요일", 30);
+
+    // then: 대화 A의 말이 나오고, 다른 원장의 글은 섞이지 않는다
+    assertThat(chatB).isNotEqualTo(chatA);
+    assertThat(found.get("count")).isEqualTo(1);
+    assertThat(found.toString()).contains("세무사 미팅은 목요일 3시로 정했어").doesNotContain("다른 원장");
+    assertThat(theirs.get("count")).isEqualTo(0);
   }
 
   @Test

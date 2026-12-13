@@ -61,7 +61,7 @@ class CodiStaleDelegationTest {
   }
 
   @Test
-  void givenEarlierDelegationInConversation_whenCompacting_thenOneOffHandoffIsNotSavedAsStandingRule() {
+  void givenEarlierDelegationInConversation_whenCompacting_thenWorkFactsMayBeRememberedAndLaterWordsWin() {
     // given: 앞선 대화에서 분석을 외부 비서에게 맡긴 일. 요약 모델은 흉내 낸다(지시문과 원문을 받아 둔다).
     var compaction = new CodiCompaction(10, 5, 1);
     var pending = List.of(
@@ -75,8 +75,8 @@ class CodiStaleDelegationTest {
     };
     // when
     var context = compaction.context(null, pending, model, List::of, stored -> {});
-    // then: 요약 지시는 그때의 선택을 규칙으로 남기지 말고 나중 말을 남기라고 하고, 기억 후보는 없으며, 최근 턴이 요약 뒤에 온다
-    assertThat(sent.getFirst()).contains("그때의 사정에 따른 선택", "memories에 넣지 않고", "나중 말을 남긴다");
+    // then: 요약 지시는 일에 관한 사실·결정·진행 중인 일도 기억으로 남길 수 있고 나중 말을 남기라고 하며, 최근 턴이 요약 뒤에 온다
+    assertThat(sent.getFirst()).contains("일에 관한 사실·결정·진행 중인 일", "나중 말을 남긴다").doesNotContain("memories에 넣지 않고");
     assertThat(context.memories()).isEmpty();
     assertThat(context.exchanges().getFirst().question()).isEqualTo(CodiCompaction.LABEL);
     assertThat(context.exchanges().getLast().question()).isEqualTo("사진 여섯 장 보낼게");
