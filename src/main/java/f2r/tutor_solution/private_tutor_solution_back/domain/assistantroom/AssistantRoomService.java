@@ -35,6 +35,10 @@ public class AssistantRoomService {
   public static final int TOPIC_LIMIT = 1000;
   public static final int LABEL_LIMIT = 20;
   public static final int PAGE = 50;
+  /** 원장 화면·비서 링크 화면이 처음 여는 최신 글 수(원장 지시 2026-12-14: 최신 글 먼저). */
+  public static final int RECENT_PAGE = 30;
+  /** 최신 순 한 쪽의 최대 글 수. */
+  public static final int RECENT_MAX = 100;
   public static final String OWNER_LABEL = "원장";
   public static final String CODI_LABEL = "코디";
   /** 사용자마다 하나씩 저절로 생기는 기본 방 이름과 주제. */
@@ -71,6 +75,12 @@ public class AssistantRoomService {
   }
 
   public record Transcript(RoomView room, List<PostView> posts, boolean hasMore, Long nextAfterPostId) {}
+
+  /**
+   * 최신 글부터 한 쪽(원장 지시 2026-12-14). posts는 최신 순(id 내림차순). hasOlder면 olderBeforePostId를
+   * beforePostId로 넘겨 이전 글을 이어 읽는다(더 없으면 null).
+   */
+  public record RecentPosts(RoomView room, List<PostView> posts, boolean hasOlder, Long olderBeforePostId) {}
 
   public record PostRequest(String requestId, String authorLabel, String body, Long replyTo) {}
 
@@ -246,6 +256,29 @@ public class AssistantRoomService {
     var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
     Long next = shown.isEmpty() ? afterPostId : Long.valueOf(shown.getLast().postId());
     return new Transcript(view(room), shown, more, next);
+  }
+
+  /** 최신 글부터 한 쪽(원장 화면). beforePostId가 있으면 그 글보다 앞선 글. 오래된 순 읽기(read)는 그대로 둔다(MCP 비서용). */
+  @Transactional(readOnly = true)
+  public RecentPosts recent(AuthenticatedPrincipal owner, long roomId, Long beforePostId, Integer limit) {
+    return recent(room(owner, roomId), beforePostId, limit);
+  }
+
+  /** 방 하나의 최신 순 한 쪽. 한 개 더 읽어 이전 글이 남았는지 안다(글 전체를 메모리에 올리지 않는다). */
+  RecentPosts recent(AssistantRoom room, Long beforePostId, Integer limit) {
+    int size = recentLimit(limit);
+    var one = org.springframework.data.domain.PageRequest.of(0, size + 1);
+    var found = beforePostId == null
+        ? posts.findByRoomIdOrderByIdDesc(room.getId(), one)
+        : posts.findByRoomIdAndIdLessThanOrderByIdDesc(room.getId(), beforePostId, one);
+    boolean older = found.size() > size;
+    var shown = withAttachments((older ? found.subList(0, size) : found).stream().map(AssistantRoomService::view).toList());
+    return new RecentPosts(view(room), shown, older, older ? Long.valueOf(shown.getLast().postId()) : null);
+  }
+
+  /** 한 쪽 글 수: 없거나 1보다 작으면 기본 30개, 많아도 100개까지. */
+  static int recentLimit(Integer limit) {
+    return limit == null || limit < 1 ? RECENT_PAGE : Math.min(limit, RECENT_MAX);
   }
 
   /** MCP로 연결한 외부 AI의 글. clientName은 서버가 연결 기록에서 읽은 이름(대조용). */

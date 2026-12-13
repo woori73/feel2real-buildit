@@ -72,7 +72,30 @@
     };
   }
 
-  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks, LINK_STATUS, API };
+  // 처음 여는 최신 글 수(원장 지시 2026-12-14: 비서방을 열면 가장 최신 글이 먼저).
+  const RECENT = 30;
+
+  // 최신 순 글 한 쪽 주소. beforePostId가 있으면 그 글보다 앞선 글(「이전 글 더 보기」).
+  function recentPath(roomId, beforePostId) {
+    return '/' + roomId + '/posts?limit=' + RECENT + (Number.isSafeInteger(beforePostId) && beforePostId > 0 ? '&beforePostId=' + beforePostId : '');
+  }
+
+  // 화면 글 목록(최신 글이 맨 위)에 새로 받은 글을 합친다. 같은 글은 한 번만.
+  // newer: 서버가 오래된 순으로 준 새 글 → 맨 위로(가장 최신이 첫째), older: 최신 순으로 준 이전 글 → 맨 아래로.
+  function mergeFeed(shown, incoming, where) {
+    const list = Array.isArray(shown) ? shown : [];
+    const seen = new Set(list.map(post => post.postId));
+    const fresh = (Array.isArray(incoming) ? incoming : []).filter(post => post && !seen.has(post.postId) && seen.add(post.postId));
+    if (where === 'newer') return fresh.sort((a, b) => b.postId - a.postId).concat(list);
+    return list.concat(fresh.sort((a, b) => b.postId - a.postId));
+  }
+
+  // 답글 표시 「#531 → #530」. 대상 글이 화면에 없어도(이전 글·지운 글) 번호 글자로 보인다.
+  function postMeta(post) {
+    return '#' + post.postId + (post.replyTo ? ' → #' + post.replyTo : '') + ' · ' + timeLabel(post.createdAt);
+  }
+
+  const api = { summaryPrompt, recentPath, mergeFeed, postMeta, RECENT, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks, LINK_STATUS, API };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -83,7 +106,8 @@
   if (!dialog || !opener) return;
   const listView = $('codiRoomListView'), roomView = $('codiRoomView'), status = $('codiRoomStatus');
   const list = $('codiRoomList'), postsBox = $('codiRoomPosts'), more = $('codiRoomMore');
-  let current = null, lastPostId = 0, busy = false;
+  // feed: 화면에 보이는 글(최신 글이 맨 위). older: 「이전 글 더 보기」 커서. newest: 새 글 확인 기준(본 글 가운데 가장 큰 번호).
+  let current = null, feed = [], older = null, newest = 0, busy = false;
 
   function say(text) { status.textContent = text || ''; }
   async function call(path, options) {
@@ -121,7 +145,7 @@
     chip.className = 'codi-room-chip';
     chip.textContent = authorChip(post);
     const meta = doc.createElement('small');
-    meta.textContent = '#' + post.postId + (post.replyTo ? ' → #' + post.replyTo : '') + ' · ' + timeLabel(post.createdAt);
+    meta.textContent = postMeta(post);
     const remove = doc.createElement('button');
     remove.type = 'button';
     remove.className = 'codi-room-remove';
@@ -130,7 +154,10 @@
     remove.addEventListener('click', async () => {
       if (busy || !current || !root.confirm('이 글을 지울까요? 되돌릴 수 없어요.')) return;
       busy = true;
-      try { await call('/' + current.roomId + '/posts/' + post.postId, { method: 'DELETE' }); item.remove(); say('글을 지웠어요.'); }
+      try {
+        await call('/' + current.roomId + '/posts/' + post.postId, { method: 'DELETE' });
+        feed = feed.filter(shown => shown.postId !== post.postId); item.remove(); say('글을 지웠어요.');
+      }
       catch (error) { say(error.message); } finally { busy = false; }
     });
     head.append(chip, meta, remove);
@@ -155,18 +182,57 @@
     return item;
   }
 
-  async function loadPosts(reset) {
-    if (reset) { postsBox.replaceChildren(); lastPostId = 0; }
-    const page = await call('/' + current.roomId + (lastPostId ? '?after=' + lastPostId : ''));
-    current = page.room;
+  function showRoomHead(room) {
+    current = room;
     $('codiRoomName').textContent = current.title + (current.status === 'CLOSED' ? ' (닫힘)' : '');
     $('codiRoomTopic').textContent = current.topic || '';
-    for (const post of page.posts) postsBox.append(renderPost(post));
-    if (page.posts.length) lastPostId = page.posts[page.posts.length - 1].postId;
-    more.hidden = !page.hasMore;
     $('codiRoomWrite').hidden = current.status !== 'OPEN';
     $('codiRoomCloseRoom').hidden = current.status !== 'OPEN';
-    if (!postsBox.childElementCount) say('아직 글이 없어요. 연결한 AI에게 「비서방 읽고 의견 올려 줘」라고 말해 보세요.');
+  }
+
+  function drawFeed() {
+    postsBox.replaceChildren(...feed.map(renderPost));
+    if (feed.length) newest = Math.max(newest, feed[0].postId);
+    more.hidden = !older;
+    if (!feed.length) say('아직 글이 없어요. 연결한 AI에게 「비서방 읽고 의견 올려 줘」라고 말해 보세요.');
+  }
+
+  // 처음 열 때: 가장 최신 글 30개를 최신 순으로(맨 위가 최신).
+  async function loadPosts() {
+    const id = current.roomId, page = await call(recentPath(id));
+    if (current?.roomId !== id) return;
+    showRoomHead(page.room);
+    feed = mergeFeed([], page.posts, 'older'); older = page.olderBeforePostId ?? null; newest = 0;
+    drawFeed();
+  }
+
+  // 「이전 글 더 보기」: 지금 보이는 가장 오래된 글 앞의 글 30개를 맨 아래에 붙인다.
+  async function loadOlder() {
+    if (!older) return;
+    const id = current.roomId, page = await call(recentPath(id, older));
+    if (current?.roomId !== id) return;
+    feed = mergeFeed(feed, page.posts, 'older'); older = page.olderBeforePostId ?? null;
+    drawFeed();
+  }
+
+  // 새 글 확인(글을 올린 뒤·열어 둔 동안): 본 글 다음 글을 맨 위에 붙인다. 너무 많이 쌓였으면 최신 30개로 다시 연다.
+  async function loadNewer() {
+    const id = current.roomId;
+    if (!newest) {
+      // 빈 방이었으면 최신 쪽을 다시 받는다(글이 없으면 화면·안내 글을 그대로 둔다).
+      const first = await call(recentPath(id));
+      if (current?.roomId !== id || !first.posts.length) return;
+      showRoomHead(first.room);
+      feed = mergeFeed([], first.posts, 'older'); older = first.olderBeforePostId ?? null;
+      return drawFeed();
+    }
+    const page = await call('/' + id + '?after=' + newest);
+    if (current?.roomId !== id) return;
+    if (page.hasMore) return loadPosts();
+    showRoomHead(page.room);
+    if (!page.posts.length) return;
+    feed = mergeFeed(feed, page.posts, 'newer');
+    drawFeed();
   }
 
   async function loadLinks() {
@@ -227,7 +293,8 @@
   async function showRoom(room) {
     current = room; listView.hidden = true; roomView.hidden = false; say('');
     showNewLinks([]);
-    try { await loadPosts(true); } catch (error) { say(error.message); }
+    feed = []; older = null; newest = 0; postsBox.replaceChildren(); more.hidden = true;
+    try { await loadPosts(); } catch (error) { say(error.message); }
     // 링크 칸은 늘 펼쳐 둔다. 접혀 있었다면 펼칠 때 toggle 이벤트가 목록을 읽는다.
     if ($('codiRoomLinks').open) loadLinks().catch(error => say(error.message));
     else $('codiRoomLinks').open = true;
@@ -247,7 +314,12 @@
   root.codiOpenDefaultRoom = () => { if (!dialog.open) dialog.showModal(); return openDefault(); };
   $('codiRoomClose').addEventListener('click', () => dialog.close());
   $('codiRoomBack').addEventListener('click', () => void showList());
-  more.addEventListener('click', async () => { try { await loadPosts(false); } catch (error) { say(error.message); } });
+  more.addEventListener('click', async () => { try { await loadOlder(); } catch (error) { say(error.message); } });
+  // 방을 열어 둔 동안 새 글을 맨 위에 붙인다(화면이 가려져 있으면 쉰다).
+  root.setInterval(() => {
+    if (!dialog.open || roomView.hidden || !current || doc.hidden || busy) return;
+    loadNewer().catch(() => { /* 다음 확인에서 다시 */ });
+  }, 20000);
 
   $('codiRoomNew').addEventListener('submit', async event => {
     event.preventDefault();
@@ -269,14 +341,14 @@
     try {
       await call('/' + current.roomId + '/posts', json('POST', { requestId: root.crypto.randomUUID(), body: text }));
       field.value = '';
-      await loadPosts(false);
+      await loadNewer();
     } catch (error) { say(error.message); } finally { busy = false; }
   });
 
   $('codiRoomCloseRoom').addEventListener('click', async () => {
     if (busy || !current || !root.confirm('이 방을 닫을까요? 닫으면 AI가 더 글을 올리지 못해요.')) return;
     busy = true;
-    try { await call('/' + current.roomId + '/close', { method: 'POST' }); await loadPosts(true); say('방을 닫았어요.'); }
+    try { await call('/' + current.roomId + '/close', { method: 'POST' }); await loadPosts(); say('방을 닫았어요.'); }
     catch (error) { say(error.message); } finally { busy = false; }
   });
 

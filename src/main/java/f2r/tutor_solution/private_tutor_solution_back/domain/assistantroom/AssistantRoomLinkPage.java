@@ -24,10 +24,11 @@ class AssistantRoomLinkPage {
   private final AssistantRoomLinks links;
 
   @GetMapping("/r/{token}")
-  String page(@PathVariable String token, Model model, HttpServletResponse response) {
+  String page(@PathVariable String token, @RequestParam(required = false) Long before, Model model,
+      HttpServletResponse response) {
     headers(response);
     try {
-      model.addAttribute("page", links.page(token));
+      model.addAttribute("page", links.page(token, before));
     } catch (ResponseStatusException e) {
       response.setStatus(e.getStatusCode().value());
       model.addAttribute("missing", true);

@@ -75,7 +75,6 @@ class AssistantRoomLinksTest {
   void givenIssuedLink_whenPageOpened_thenRoomPostsAndFormNonceAreGiven() {
     // given
     String token = issuedToken();
-    when(posts.findTop500ByRoomIdOrderByIdAsc(1L)).thenReturn(List.of());
 
     // when
     var page = sut.page(token);
@@ -84,6 +83,45 @@ class AssistantRoomLinksTest {
     assertThat(page.room().title()).isEqualTo("겨울 특강");
     assertThat(page.label()).isEqualTo("피클");
     assertThat(page.formNonce()).isEqualTo(sut.nonce(AssistantRoomLinks.hash(token), page.formRequestId()));
+  }
+
+  @Test
+  void givenRoomWith31Posts_whenLinkPageOpened_thenLatest30NewestFirstWithOlderCursor() {
+    // given: 글이 많은 방 — 오래된 글 500개가 아니라 가장 최신 글부터 보여야 한다
+    String token = issuedToken();
+    var newestFirst = new java.util.ArrayList<AssistantRoomPost>();
+    for (long id = 531; id >= 501; id--)
+      newestFirst.add(AssistantRoomServiceTest.withId(AssistantRoomPost.of(1L, "Claude",
+          AssistantRoomPost.AuthorKind.AI_CONNECTOR, null, "글" + id, null, REQUEST, null, NOW), id));
+    when(posts.findByRoomIdOrderByIdDesc(eq(1L), any())).thenReturn(newestFirst);
+
+    // when
+    var page = sut.page(token);
+
+    // then
+    assertThat(page.posts()).hasSize(30);
+    assertThat(page.posts().getFirst().postId()).isEqualTo(531L);
+    assertThat(page.posts().getLast().postId()).isEqualTo(502L);
+    assertThat(page.olderBeforePostId()).isEqualTo(502L);
+    assertThat(page.latestPage()).isTrue();
+    assertThat(page.latest().getFirst().postId()).isEqualTo(531L);
+  }
+
+  @Test
+  void givenBeforeCursor_whenLinkPageOpened_thenOlderPostsAndNotLatestPage() {
+    // given
+    String token = issuedToken();
+    when(posts.findByRoomIdAndIdLessThanOrderByIdDesc(eq(1L), eq(502L), any())).thenReturn(List.of(
+        AssistantRoomServiceTest.withId(AssistantRoomPost.of(1L, "원장", AssistantRoomPost.AuthorKind.OWNER, null,
+            "처음 글", null, REQUEST, null, NOW), 1L)));
+
+    // when
+    var page = sut.page(token, 502L);
+
+    // then
+    assertThat(page.posts()).extracting(AssistantRoomService.PostView::postId).containsExactly(1L);
+    assertThat(page.olderBeforePostId()).isNull();
+    assertThat(page.latestPage()).isFalse();
   }
 
   @Test
@@ -220,7 +258,6 @@ class AssistantRoomLinksTest {
   void givenLinkUsed_whenOwnerListsLinks_thenLastUsedShownAndNoTokenOrHash() {
     // given
     String token = issuedToken();
-    when(posts.findTop500ByRoomIdOrderByIdAsc(1L)).thenReturn(List.of());
     sut.page(token);
     when(links.findTop30ByRoomIdOrderByIdDesc(1L)).thenReturn(List.of(stored.get()));
 

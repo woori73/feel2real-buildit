@@ -43,14 +43,23 @@ public class AssistantRoomLinks {
   public record LinkView(long linkId, String label, String createdAt, String lastUsedAt, String expiresAt,
       String status) {}
 
-  /** 링크 화면 내용. 방 제목·주제와 글만(원장 정보 없음). formRequestId·formNonce는 이번 폼의 값. */
+  /**
+   * 링크 화면 내용. 방 제목·주제와 글만(원장 정보 없음). formRequestId·formNonce는 이번 폼의 값.
+   * posts는 최신 글부터(원장 지시 2026-12-14). olderBeforePostId가 있으면 「이전 글 더 보기」(?before=)로 이어 읽는다.
+   * latestPage는 맨 처음 쪽(가장 최신 글)인지.
+   */
   public record Page(AssistantRoomService.RoomView room, String label, List<AssistantRoomService.PostView> posts,
-      boolean open, String formRequestId, String formNonce) {
+      boolean open, String formRequestId, String formNonce, Long olderBeforePostId, boolean latestPage) {
+    public Page(AssistantRoomService.RoomView room, String label, List<AssistantRoomService.PostView> posts,
+        boolean open, String formRequestId, String formNonce) {
+      this(room, label, posts, open, formRequestId, formNonce, null, true);
+    }
+
     /** 화면 맨 위 글 요약에 보일 최근 글(최신 먼저, 최대 {@link #LATEST}개). 앞부분만 읽는 웹 읽기 도구도 새 글을 보게 한다. */
     public List<AssistantRoomService.PostView> latest() {
-      var recent = new java.util.ArrayList<>(posts.subList(Math.max(0, posts.size() - LATEST), posts.size()));
-      java.util.Collections.reverse(recent);
-      return recent;
+      return posts.stream()
+          .sorted(java.util.Comparator.comparingLong(AssistantRoomService.PostView::postId).reversed())
+          .limit(LATEST).toList();
     }
   }
 
@@ -139,18 +148,25 @@ public class AssistantRoomLinks {
     return links.revokeOpenForOwner(AssistantRoomService.owner(owner), rooms.now());
   }
 
-  /** 링크 화면. 없는·꺼진·만료된 링크는 모두 같은 404. 연 시각을 마지막 사용으로 남긴다. */
-  @Transactional
+  /** 링크 화면(최신 글 한 쪽). */
   public Page page(String token) {
+    return page(token, null);
+  }
+
+  /**
+   * 링크 화면. 없는·꺼진·만료된 링크는 모두 같은 404. 연 시각을 마지막 사용으로 남긴다.
+   * 글은 최신 글부터 30개(beforePostId가 있으면 그 글보다 앞선 글 30개, 원장 지시 2026-12-14).
+   */
+  @Transactional
+  public Page page(String token, Long beforePostId) {
     var link = usable(token);
     link.used(rooms.now());
     links.save(link);
     var room = roomRepository.findById(link.getRoomId()).orElseThrow(AssistantRoomLinks::missing);
-    var shown = rooms.withAttachments(
-        posts.findTop500ByRoomIdOrderByIdAsc(room.getId()).stream().map(AssistantRoomService::view).toList());
+    var recent = rooms.recent(room, beforePostId, null);
     String requestId = java.util.UUID.randomUUID().toString();
-    return new Page(AssistantRoomService.view(room), link.getLabel(), shown, room.isOpen(), requestId,
-        nonce(link.getTokenHash(), requestId));
+    return new Page(recent.room(), link.getLabel(), recent.posts(), room.isOpen(), requestId,
+        nonce(link.getTokenHash(), requestId), recent.olderBeforePostId(), beforePostId == null);
   }
 
   /** 링크 화면의 폼으로 쓴 글. 폼 값이 이 링크에서 나온 것이 아니면 400. 같은 requestId 재전송은 한 글. */

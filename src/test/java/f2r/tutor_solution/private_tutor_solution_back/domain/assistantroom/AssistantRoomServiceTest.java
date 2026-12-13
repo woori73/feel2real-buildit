@@ -331,6 +331,66 @@ class AssistantRoomServiceTest {
     assertThat(transcript.room().topic()).isEqualTo("준비 의논");
   }
 
+  static List<AssistantRoomPost> postsNewestFirst(long from, long to) {
+    var list = new ArrayList<AssistantRoomPost>();
+    for (long i = from; i >= to; i--)
+      list.add(withId(AssistantRoomPost.of(1L, "Claude", AssistantRoomPost.AuthorKind.AI_CONNECTOR, null, "글" + i,
+          null, REQUEST, null, NOW), i));
+    return list;
+  }
+
+  @Test
+  void givenRoomWith500PlusPosts_whenRecentRead_thenLatest30NewestFirstWithOlderCursor() {
+    // given: 31개만 읽어(30 + 하나 더) 이전 글이 남았는지 안다
+    var pageable = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+    when(posts.findByRoomIdOrderByIdDesc(eq(1L), pageable.capture())).thenReturn(postsNewestFirst(531, 501));
+
+    // when
+    var recent = service.recent(owner, 1L, null, null);
+
+    // then
+    assertThat(pageable.getValue().getPageSize()).isEqualTo(31);
+    assertThat(recent.posts()).hasSize(30);
+    assertThat(recent.posts()).extracting(AssistantRoomService.PostView::postId).startsWith(531L, 530L).endsWith(502L);
+    assertThat(recent.hasOlder()).isTrue();
+    assertThat(recent.olderBeforePostId()).isEqualTo(502L);
+    assertThat(recent.room().title()).isEqualTo("겨울 특강");
+  }
+
+  @Test
+  void givenBeforeCursorAtTheStart_whenRecentRead_thenLastOlderPostsAndNoMoreCursor() {
+    // given
+    when(posts.findByRoomIdAndIdLessThanOrderByIdDesc(eq(1L), eq(4L), any())).thenReturn(postsNewestFirst(3, 1));
+
+    // when
+    var recent = service.recent(owner, 1L, 4L, 30);
+
+    // then
+    assertThat(recent.posts()).extracting(AssistantRoomService.PostView::postId).containsExactly(3L, 2L, 1L);
+    assertThat(recent.hasOlder()).isFalse();
+    assertThat(recent.olderBeforePostId()).isNull();
+    verify(posts, never()).findByRoomIdOrderByIdDesc(anyLong(), any());
+  }
+
+  @Test
+  void givenLimitMissingTooSmallOrTooLarge_whenClamped_thenDefault30AndAtMost100() {
+    // given / when / then
+    assertThat(AssistantRoomService.recentLimit(null)).isEqualTo(30);
+    assertThat(AssistantRoomService.recentLimit(0)).isEqualTo(30);
+    assertThat(AssistantRoomService.recentLimit(10)).isEqualTo(10);
+    assertThat(AssistantRoomService.recentLimit(1000)).isEqualTo(100);
+  }
+
+  @Test
+  void givenAnotherOwner_whenRecentRead_thenNotFound() {
+    // given
+    var stranger = new AuthenticatedPrincipal(8L, "other", "TUTOR");
+
+    // when / then
+    assertThatThrownBy(() -> service.recent(stranger, 1L, null, null)).hasMessageContaining("404");
+    verify(posts, never()).findByRoomIdOrderByIdDesc(anyLong(), any());
+  }
+
   @Test
   void givenSameCreateRequestId_whenRetried_thenSameRoomIsReturned() {
     // given

@@ -2,12 +2,19 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 interface AssistantRoomPostRepository extends JpaRepository<AssistantRoomPost, Long> {
   List<AssistantRoomPost> findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(Long roomId, Long afterId);
+
+  /** 최신 글부터(id 내림차순) 한 쪽. (room_id, id) 색인을 거꾸로 읽어 필요한 만큼만 가져온다. */
+  List<AssistantRoomPost> findByRoomIdOrderByIdDesc(Long roomId, Pageable page);
+
+  /** beforeId보다 앞선 글을 최신 순으로 한 쪽(「이전 글 더 보기」). */
+  List<AssistantRoomPost> findByRoomIdAndIdLessThanOrderByIdDesc(Long roomId, Long beforeId, Pageable page);
 
   Optional<AssistantRoomPost> findByRoomIdAndRequestId(Long roomId, String requestId);
 
@@ -16,8 +23,6 @@ interface AssistantRoomPostRepository extends JpaRepository<AssistantRoomPost, L
   void deleteByRoomId(Long roomId);
 
   boolean existsByRoomId(Long roomId);
-
-  List<AssistantRoomPost> findTop500ByRoomIdOrderByIdAsc(Long roomId);
 
   long countByLinkIdAndCreatedAtAfter(Long linkId, java.time.LocalDateTime after);
 
