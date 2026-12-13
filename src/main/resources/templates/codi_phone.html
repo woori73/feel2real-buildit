@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/codi_phone.css?v=3-a11y">
   <script defer src="/js/codi_phone_setup.js?v=2-handoff"></script>
   <script defer src="/js/codi_phone.js?v=4-a11y"></script>
+  <script defer src="/js/codi_helper_update.js?v=1"></script>
 </head>
 <body class="codi-page" th:attr="data-install-url=${installUrl},data-from-play=${fromPlay}">
 <header><strong>F2R 코디</strong><a href="/codi">‹ 코디</a></header>
@@ -15,6 +16,9 @@
   <p class="lead">한 번만 연결하면 「카톡 열어서 ○○방에 사진 보내 줘」처럼 말만 해도 코디가 내 휴대폰에서 직접 해요.
     휴대폰에는 「코디 도우미」 앱이 함께 설치돼요.</p>
   <p id="phoneOff" class="warn" hidden>휴대폰 조작이 지금 꺼져 있어요. 잠시 뒤 다시 열어 주세요.</p>
+
+  <!-- 도우미가 최신보다 낮으면 「도우미 업데이트」 카드(codi_helper_update.js) -->
+  <div id="helperUpdateSlot" aria-live="polite"></div>
 
   <section id="stateBox" class="phone-card" hidden aria-live="polite">
     <div class="phone-state"><span id="stateDot" class="dot"></span><b id="stateText">확인 중…</b></div>

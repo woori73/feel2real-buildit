@@ -23,7 +23,7 @@ class PhonePortalControllerTest {
   final AuthenticatedPrincipal me = new AuthenticatedPrincipal(7L, "me", "TUTOR");
 
   PhonePortalController controller(String publicUrl, String installUrl) {
-    return new PhonePortalController(access, screenshots, List.of("https://feel2real.co.kr"), publicUrl, installUrl);
+    return new PhonePortalController(access, screenshots, List.of("https://feel2real.co.kr"), publicUrl, installUrl, 112, "0.8.10");
   }
 
   static MockHttpServletRequest request(String scheme, String host, int port) {
@@ -53,6 +53,29 @@ class PhonePortalControllerTest {
     assertThat(controller("", "").installUrl()).isEqualTo(PhonePortalController.OFFICIAL_RELEASE);
     assertThat(controller("", "https://play.google.com/store/apps/details?id=x").installUrl())
         .isEqualTo("https://play.google.com/store/apps/details?id=x");
+  }
+
+  @Test
+  void givenHelperLatestSetting_whenReadingPhoneStatus_thenLatestVersionCodeAndNameReturned() {
+    // given
+    var controller = controller("", "");
+
+    // when
+    var status = controller.status(me, request("https", "feel2real.co.kr", 443)).getBody();
+
+    // then
+    assertThat(status).containsEntry("helperLatest", java.util.Map.of("versionCode", 112L, "versionName", "0.8.10"));
+  }
+
+  @Test
+  void givenMissingOrMalformedHelperLatest_whenBuilding_thenNoLatestSoNoUpdateCard() {
+    // given / when / then
+    assertThat(PhonePortalController.helperLatest(0, "0.8.10")).isNull();
+    assertThat(PhonePortalController.helperLatest(112, "")).isNull();
+    assertThat(PhonePortalController.helperLatest(112, "latest")).isNull();
+    assertThat(PhonePortalController.helperLatest(113, " 0.8.11 ")).containsEntry("versionName", "0.8.11").containsEntry("versionCode", 113L);
+    assertThat(new PhonePortalController(access, screenshots, List.of(), "", "", 0, "").status(me,
+        request("https", "feel2real.co.kr", 443)).getBody()).containsEntry("helperLatest", null);
   }
 
   @Test

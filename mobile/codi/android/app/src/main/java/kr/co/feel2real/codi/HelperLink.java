@@ -47,6 +47,35 @@ final class HelperLink {
     return !"play.google.com".equals(uri.getHost().toLowerCase(Locale.ROOT));
   }
 
+  /** 「도우미 업데이트」가 받는 유일한 주소: 도우미 포크의 최신 서명 릴리스(원장 2026-12-13). 화면이 주소를 넘기지 않는다. */
+  static final String UPDATE_URL = "https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk";
+  private static final String UPDATE_RELEASES_PATH = "/woori73/codi-helper/releases/";
+  /** 업데이트 받기가 따라갈 수 있는 넘겨주기(redirect) 횟수. GitHub 은 릴리스 → 태그 주소 → 파일 저장소로 두세 번 넘긴다. */
+  static final int MAX_UPDATE_HOPS = 5;
+
+  /**
+   * 업데이트 받기에서 거쳐도 되는 주소인가: https 의 github.com 도우미 릴리스 경로, 또는 GitHub 릴리스 파일 저장소
+   * (objects.githubusercontent.com·release-assets.githubusercontent.com)만. 받은 뒤 서명 지문을 다시 본다.
+   */
+  static boolean updateHop(String url) {
+    URI uri = parse(url);
+    if (uri == null || !"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getPort() != -1) return false;
+    String host = uri.getHost().toLowerCase(Locale.ROOT);
+    if (host.equals("github.com")) return uri.getPath() != null && uri.getPath().startsWith(UPDATE_RELEASES_PATH);
+    return host.equals("objects.githubusercontent.com") || host.equals("release-assets.githubusercontent.com");
+  }
+
+  /** 넘겨주기 응답의 Location 을 지금 주소 기준으로 풀어 낸 절대 주소(풀 수 없으면 null). */
+  static String redirectTarget(String current, String location) {
+    URI base = parse(current);
+    if (base == null || location == null || location.isEmpty()) return null;
+    try {
+      return base.resolve(new URI(location)).toString();
+    } catch (URISyntaxException | IllegalArgumentException wrong) {
+      return null;
+    }
+  }
+
   /**
    * 설정의 ENABLED_ACCESSIBILITY_SERVICES(「패키지/클래스」를 ':'로 이은 글)에 도우미 서비스가 켜져 있는가.
    * 클래스는 짧은 꼴(.service.X)로 적히기도 해서 패키지로만 본다(도우미 접근성 서비스는 하나뿐).

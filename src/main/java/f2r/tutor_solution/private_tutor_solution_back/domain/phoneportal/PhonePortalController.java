@@ -36,16 +36,34 @@ class PhonePortalController {
   private final List<String> origins;
   private final String publicUrl;
   private final String installOverride;
+  private final Map<String, Object> helperLatest;
 
   PhonePortalController(PhonePortalAccess access, PhoneScreenshots screenshots,
       @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins,
       @Value("${codi.phone-portal.public-url:}") String publicUrl,
-      @Value("${codi.phone-portal.install-url:}") String installUrl) {
+      @Value("${codi.phone-portal.install-url:}") String installUrl,
+      @Value("${codi.phone-portal.helper-latest.version-code:0}") long helperLatestCode,
+      @Value("${codi.phone-portal.helper-latest.version-name:}") String helperLatestName) {
     this.access = access;
     this.screenshots = screenshots;
     this.origins = origins;
     this.publicUrl = publicUrl == null ? "" : publicUrl.strip();
     this.installOverride = installUrl == null ? "" : installUrl.strip();
+    this.helperLatest = helperLatest(helperLatestCode, helperLatestName);
+  }
+
+  /**
+   * 코디 도우미 최신 판 {versionCode, versionName}(원장 2026-12-13, 「도우미 업데이트」 카드). 도우미 릴리스 때 설정값으로 올린다.
+   * 판 번호가 없거나 이름이 판 꼴(숫자.숫자…)이 아니면 null — 화면은 카드를 띄우지 않는다(잘못된 값으로 업데이트를 조르지 않게).
+   */
+  static Map<String, Object> helperLatest(long versionCode, String versionName) {
+    String name = versionName == null ? "" : versionName.strip();
+    if (versionCode <= 0 || !name.matches("\\d+(\\.\\d+){1,3}")) return null;
+    return Map.of("versionCode", versionCode, "versionName", name);
+  }
+
+  Map<String, Object> helperLatest() {
+    return helperLatest;
   }
 
   @GetMapping("/codi/phone")
@@ -88,6 +106,7 @@ class PhonePortalController {
     body.put("lastSeen", status.lastSeen() == null ? null : status.lastSeen().toString());
     body.put("url", socketUrl(request));
     body.put("installUrl", installUrl());
+    body.put("helperLatest", helperLatest);
     return body;
   }
 
