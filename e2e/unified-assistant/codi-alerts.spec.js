@@ -8,7 +8,7 @@ const ALERTS = [
     actions:[{ type:'ASK', label:'코디에게 맡기기', value:'채점 대기 목록 보여 줘' }, { type:'OPEN', label:'열기', value:'/easy/records' }], hideKey:'GRADING' }
 ];
 
-test('given 360px 첫 화면 when 먼저 찾은 일을 맡기면 then 입력창만 채우고 보내지 않으며 가로 잘림이 없다', async ({ page }) => {
+test('given 360px 첫 화면 when 먼저 찾은 일을 맡기면 then 한 번에 코디에게 보내지고 가로 잘림이 없다', async ({ page }) => {
   // given
   const state = await open(page, { alerts:ALERTS });
   const box = page.locator('#codiAlerts');
@@ -16,8 +16,9 @@ test('given 360px 첫 화면 when 먼저 찾은 일을 맡기면 then 입력창�
   // when
   await box.getByRole('button', { name:'코디에게 맡기기' }).first().click();
   // then
-  await expect(page.locator('#codiWorkCommand')).toHaveValue('승인 기다리는 초안 보여 줘');
-  expect(state.calls).toHaveLength(0);
+  // 카드 단추 한 번으로 보낸다(#1802: 입력창에 채운 뒤 화살표를 또 누르지 않게).
+  await expect.poll(() => state.calls.length).toBe(1);
+  expect(JSON.stringify(state.calls[0])).toContain('승인 기다리는 초안 보여 줘');
   await expect(box.locator('img.codi-alert-face').first()).toHaveAttribute('src', /\/img\/agents\/codi\//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (const button of await box.locator('.codi-alert button:visible').all())
