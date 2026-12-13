@@ -2,6 +2,9 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.control
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ui.ExtendedModelMap;
@@ -31,5 +34,21 @@ class StudentAppPageControllerTest {
     controller.codi(model);
     // then
     assertThat(model.get("kakaoKey")).isEqualTo("");
+  }
+
+  @Test
+  @DisplayName("given 학생 코디 화면 템플릿 when 바로 시작 버튼을 보면 then 「수능 해설·자료」가 수능 영어 해설 화면으로 연결된다")
+  void studentCodiPageLinksCsatExplanation() throws Exception {
+    // given
+    String html;
+    try (InputStream in = getClass().getClassLoader().getResourceAsStream("templates/naesintest/codi.html")) {
+      html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    // when
+    var link = Jsoup.parse(html).getElementById("scCsat");
+    // then
+    assertThat(link).isNotNull();
+    assertThat(link.attr("href")).isEqualTo("/csat/2027-english");
+    assertThat(link.text()).isEqualTo("수능 해설·자료");
   }
 }

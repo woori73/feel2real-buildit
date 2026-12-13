@@ -92,7 +92,13 @@
     reviewUrl(kind, attemptId) {
       return (!kind || kind === 'NAESIN' ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
     },
-    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT' },
+    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사' },
+    /** 시험 종류 이름. 예비고1 모의고사는 코드(PREHIGH-)로도 알아본다. */
+    examLabel(e) {
+      if (!e) return '시험';
+      if (/^PREHIGH-/.test(String(e.examCode || ''))) return SC.KIND_LABELS.PREHIGH;
+      return SC.KIND_LABELS[e.kind] || '시험';
+    },
 
     /**
      * 내 시험 목록(/api/naesintest/app/me): 아직 안 낸 배정 시험은 「시험 보기·이어서 풀기」, 제출한 시험은 해설과 「코디에게 묻기」.
@@ -102,7 +108,7 @@
       const rows = [];
       ((me && me.exams) || []).forEach(e => {
         if (e.attempts && !e.inProgressAttemptId && (e.assignmentId || !e.available)) return; // 제출한 버전 배정은 아래 기록에
-        const meta = [SC.KIND_LABELS[e.kind] || '시험', e.questionCount + '문항'];
+        const meta = [SC.examLabel(e), e.questionCount + '문항'];
         let action;
         if (e.inProgressAttemptId) action = { kind: 'resume', label: '이어서 풀기', url: SC.runUrl(e.kind, e.inProgressAttemptId) };
         else if (e.assignmentId && !e.available) action = { kind: 'none', label: '응시 기간 외' };

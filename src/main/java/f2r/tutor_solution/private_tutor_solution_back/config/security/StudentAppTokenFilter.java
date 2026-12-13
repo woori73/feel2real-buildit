@@ -21,7 +21,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * 재원생 앱(/naesintest/app) 로그인 쿠키(F2R_STUDENT_APP) 확인.
  * <ul>
  *   <li>학생 앱 API(/api/naesintest/app/**)에서는 이 쿠키를 먼저 쓴다(같은 휴대폰에 네이버 로그인이 있어도 앱은 코드 학생으로 본다).</li>
- *   <li>문항 그림(/naesin/**, TOEIC·SAT 그림 /testprep/img/**)은 다른 로그인이 없을 때만 이 쿠키로 연다.</li>
+ *   <li>문항 그림(/naesin/**, TOEIC·SAT 그림 /testprep/img/**)과 수능 영어 해설 PDF(/csat/2027-english/pdf)는
+ *       다른 로그인이 없을 때만 이 쿠키로 연다(학생 코디 「수능 해설·자료」, 2026-12-13).</li>
  *   <li>요청마다 코드가 아직 사용 중인지(폐기·재발급·퇴원) DB로 확인한다. 실패하면 아무 인증도 넣지 않는다(fail-closed).</li>
  *   <li>그 밖의 경로(관리자·대시보드·일반 API)에는 이 쿠키가 아무 권한도 주지 않는다.</li>
  * </ul>
@@ -33,6 +34,8 @@ public class StudentAppTokenFilter extends OncePerRequestFilter {
   static final String IMAGE_PREFIX = "/naesin/";
   /** TOEIC Part 1 사진·SAT 그림(2026-11-24 TOEIC·SAT 회차 배정). */
   static final String TESTPREP_IMAGE_PREFIX = "/testprep/img/";
+  /** 2027 수능 영어 해설 PDF: 네이버 로그인이 없는 재원생 앱 학생도 받는다(익명은 여전히 로그인으로 보냄). */
+  static final String CSAT_PDF = "/csat/2027-english/pdf";
 
   private final JwtTokenProvider tokenProvider;
   private final ObjectProvider<StudentAppCodeService> codesProvider;
@@ -47,7 +50,7 @@ public class StudentAppTokenFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     String uri = request.getRequestURI();
     boolean api = uri.startsWith(API_PREFIX);
-    boolean image = uri.startsWith(IMAGE_PREFIX) || uri.startsWith(TESTPREP_IMAGE_PREFIX);
+    boolean image = uri.startsWith(IMAGE_PREFIX) || uri.startsWith(TESTPREP_IMAGE_PREFIX) || CSAT_PDF.equals(uri);
     Authentication before = SecurityContextHolder.getContext().getAuthentication();
     boolean set = false;
     if (api || (image && before == null)) {

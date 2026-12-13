@@ -12,11 +12,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-design">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-3">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-4">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script defer src="/js/student_codi.js?v=20261226-5"></script>
+  <script defer src="/js/student_codi.js?v=20261226-6"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
@@ -32,7 +32,7 @@
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
   <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
     <h2 id="scConsentTitle">F2R 학원 전용 코디 시작하기</h2>
-    <p>모르는 문제를 찍으면 우리 학교 자료로 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. 학원 재원생은 무료예요.</p>
+    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. 학원 재원생은 무료예요.</p>
     <p class="sc-notice" id="scUsageNotice"></p>
     <fieldset class="sc-age">
       <legend>나이를 골라 줘</legend>
@@ -78,6 +78,7 @@
         <button type="button" class="sc-chip" data-feature="CHIP_PERFORMANCE">수행평가 도와줘</button>
         <button type="button" class="sc-chip" data-feature="CHIP_EXAM_DAYS">시험까지 며칠?</button>
         <button type="button" class="sc-chip" data-feature="CHIP_WEAK">약점 3문제</button>
+        <a class="sc-chip" id="scCsat" href="/csat/2027-english">수능 해설·자료</a>
       </div>
       <p class="sc-tip">시험 시간에 찍은 문제는 받지 않아. 시험 끝나고 같이 보자!</p>
       <p class="sc-limit" id="scLimit"></p>

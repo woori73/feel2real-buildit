@@ -54,6 +54,28 @@ class StudentCodiPromptTest {
   }
 
   @Test
+  @DisplayName("given 페르소나 when 수능·모의고사 문제를 번호로만 말하는 경우를 읽으면 then 기억으로 풀지 않고 문항 자료나 사진을 받는다")
+  void csatNumberOnlyAsksForPhoto() {
+    // given
+    String persona = StudentCodiPrompt.PERSONA;
+    // when
+    String instructions = StudentCodiPrompt.instructions(CTX);
+    // then
+    assertThat(persona).contains("번호로만", "기억으로", "사진 한 장 찍어 줄래", "내 도구 결과에 그 시험의 문항");
+    assertThat(instructions).contains("번호로만");
+  }
+
+  @Test
+  @DisplayName("given 페르소나 when 사진 풀이 범위를 읽으면 then 수능·모의고사도 환영하고 「우리 학교 자료 기준으로만」 풀라는 제한이 없다")
+  void photoSolveNotLimitedToSchoolMaterials() {
+    // given / when
+    String persona = StudentCodiPrompt.PERSONA;
+    // then
+    assertThat(persona).contains("수능·모의고사", "수능 해설·자료")
+        .doesNotContain("[우리 학교 자료]와 학원 수업 범위를 기준으로 풀어");
+  }
+
+  @Test
   @DisplayName("given 자유대화 자리 when 요청을 만들면 then 캐시된 페르소나·맥락 뒤에 넘기기 약속만 캐시 없이 붙고 OpenAI 지시문에도 같은 규칙이 들어간다")
   void chatRuleKeepsCacheAndGuards() {
     // given / when

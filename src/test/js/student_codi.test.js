@@ -179,6 +179,20 @@ test('given 제출한 시험 when 기록 줄을 만들면 then 해설 화면 주
   assert.equal(rows[0].ask, 'SAT Set 02 틀린 문제 같이 보자');
 });
 
+test('given 예비고1 모의고사 회차(PREHIGH- 코드) when 내 시험 목록을 만들면 then 「예비고1 모의고사」로 표시된다', () => {
+  // given
+  const me = { exams: [
+    { examCode: 'PREHIGH-P1-R01', title: '예비고1 1회', questionCount: 30, attempts: 0, kind: 'PREHIGH', available: true },
+    { examCode: 'PREHIGH-P2-R01', title: '예비고1 2회', questionCount: 30, attempts: 0, available: true }
+  ], results: [] };
+  // when
+  const rows = SC.examRows(me);
+  // then
+  assert.equal(rows[0].meta, '예비고1 모의고사 · 30문항');
+  assert.equal(rows[1].meta, '예비고1 모의고사 · 30문항');
+  assert.equal(SC.examLabel({ examCode: 'TP-X', kind: 'UNKNOWN' }), '시험');
+});
+
 test('given 해설 화면의 「이 문제 코디에게 묻기」 주소 when 질문을 만들면 then 응시·문항 번호를 담아 묻고 화면엔 짧게 보인다', () => {
   // given
   const search = '?attempt=41&q=07';
