@@ -85,3 +85,24 @@ test('given 초대한 비서 when 돌아와서 이어 갈 일을 정하면 then 
   assert.equal(m.followUp(null), 'done');
   assert.match(m.retryText({ name: '퍼플렉시티' }), /퍼플렉시티 첫 화면 때문에.*\[다시 보내기\].*붙여넣기 하면 돼요/);
 });
+
+test('given 웹에서 도우미가 설치를 마쳤다고 서버가 알림 when 이어 갈 비서를 고르면 then 기다리던 비서만 초대로 이어 간다', () => {
+  // given: 웹은 설치 여부를 모른다(installed 빈 값)
+  const waiting = new Set(['a', 'b']);
+  const items = [item('a', { progress: { stage: 'INSTALLED', text: 'a 설치를 마쳤어요.' } }),
+    item('b', { progress: { stage: 'INSTALLING', text: '설치 중' } }), item('c', { progress: { stage: 'INSTALLED', text: 'c' } })];
+  // when
+  const ready = m.newlyInstalled(waiting, items, {});
+  // then
+  assert.deepEqual(ready.map(i => i.id), ['a']);
+});
+
+test('given 서버 진행 단계 when 도우미가 아직 일하는지 보면 then 설치·초대 중일 때만 계속 지켜본다', () => {
+  // given / when / then
+  assert.equal(m.working(item('a', { progress: { stage: 'INSTALLING' } })), true);
+  assert.equal(m.working(item('a', { progress: { stage: 'INVITING' } })), true);
+  assert.equal(m.working(item('a', { progress: { stage: 'INSTALLED' } })), false);
+  assert.equal(m.working(item('a', { progress: { stage: 'STOPPED' } })), false);
+  assert.equal(m.working(item('a')), false);
+  assert.equal(m.working(null), false);
+});
