@@ -857,10 +857,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return apps;
   }
 
-  /** 앱 이름(사용자가 부르는 이름)으로 설치된 앱 패키지를 찾는다: 이름이 같은 것 → 이름에 들어 있는 것 → 패키지 이름. */
+  /**
+   * 앱 이름(사용자가 부르는 이름)으로 설치된 앱 패키지를 찾는다: 패키지 이름 그대로 → 이름이 같은 것 → 이름에 들어 있는 것 → 패키지 이름 일부.
+   * 패키지 이름을 그대로 주면(예: 휴대폰 비서) 이름이 비슷한 다른 앱으로 가지 않는다.
+   */
   static String packageFor(List<JsonNode> apps, String name) {
     String wanted = name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
     if (wanted.isEmpty()) return null;
+    for (var app : apps)
+      if (app.path("packageName").asText("").toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
     for (var app : apps)
       if (app.path("label").asText("").strip().toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
     for (var app : apps) {

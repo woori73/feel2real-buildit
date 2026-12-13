@@ -369,4 +369,108 @@ class PhoneAiChannelSendTest {
     assertThat(PhoneAiChannels.sendOnly(screen.node(1))).isTrue();
     assertThat(PhoneAiChannels.sendOnly(screen.node(2))).isFalse();
   }
+
+  /* ---------------- 휴대폰 자체 비서 = 기본 허용 채널(원장 2026-12-13) ---------------- */
+
+  static final String DEVICE_PKG = "com.samsung.android.bixby.agent";
+
+  @Test
+  void givenDeviceAssistantAndHowToQuestion_whenSendingWithEmptyAllowlist_thenSentWithoutApprovalAndRecorded() {
+    // given: 허용 목록은 비어 있고, 앞에 뜬 앱은 휴대폰 비서(제목 줄 없음)
+    String question = "이 휴대폰에서 화면 녹화를 시작하는 방법 알려 줘";
+    var phone = phone(chat(DEVICE_PKG, "비서", question));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "화면 녹화 시작해 줘", "turn", null, null);
+
+    // then: 승인 없이 보냈고, 기본 채널 이름으로 기록됐다
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly(2050, 2150);
+    assertThat(store.aiSends).singleElement().satisfies(row -> {
+      assertThat(row[1]).isEqualTo(DEVICE_PKG);
+      assertThat(row[2]).isEqualTo("휴대폰 비서");
+      assertThat(row[5]).isEqualTo(question);
+    });
+  }
+
+  @Test
+  void givenDeviceAssistantAndStudentName_whenSending_thenStopsForApproval() {
+    // given
+    String question = "홍길동 학생에게 보낼 화면 녹화 방법 알려 줘";
+    var phone = phone(chat(DEVICE_PKG, "비서", question));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "화면 녹화 시작해 줘", "turn", null, null);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(taps(phone)).containsExactly(2050);
+    assertThat(store.aiSends).isEmpty();
+    assertThat(store.events).contains(USER + ":ai_channel:pii_student");
+  }
+
+  @Test
+  void givenDeviceAssistantAndPhoneNumber_whenSending_thenStopsForApproval() {
+    // given
+    String question = "010-1234-5678 번호 차단하는 방법 알려 줘";
+    var phone = phone(chat(DEVICE_PKG, "비서", question));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "번호 차단해 줘", "turn", null, null);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(store.aiSends).isEmpty();
+    assertThat(store.events).contains(USER + ":ai_channel:pii_pattern");
+  }
+
+  @Test
+  void givenDeviceAssistantAndLongText_whenSending_thenStopsForApproval() {
+    // given: 사용법 한 문장보다 긴 글
+    String question = "화면 녹화 방법 알려 줘 ".repeat(20).strip();
+    var phone = phone(chat(DEVICE_PKG, "비서", question));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "화면 녹화 시작해 줘", "turn", null, null);
+
+    // then
+    assertThat(question.length()).isGreaterThan(PhoneAiChannels.DEVICE_QUESTION_LIMIT);
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(store.aiSends).isEmpty();
+    assertThat(store.events).contains(USER + ":ai_channel:device_question_long");
+  }
+
+  @Test
+  void givenDeviceAssistantButAcademyUnknown_whenSending_thenStopsForApproval() {
+    // given: 학원을 모르는 시작(명단 확인 불가)
+    String question = "이 휴대폰에서 화면 녹화를 시작하는 방법 알려 줘";
+    var phone = phone(chat(DEVICE_PKG, "비서", question));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, "화면 녹화 시작해 줘", "turn", null, null);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(store.aiSends).isEmpty();
+    assertThat(store.events).contains(USER + ":ai_channel:academy_unknown");
+  }
+
+  @Test
+  void givenScreens_whenCheckingDeviceAssistant_thenOnlyDeviceAssistantPackagesAreBuiltInChannels() {
+    // given
+    var maker = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn(DEVICE_PKG, "비서")));
+    var os = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.google.android.googlequicksearchbox", "검색")));
+    var other = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn(PKG, "메신저")));
+
+    // when / then
+    assertThat(PhoneAiChannels.deviceAssistant(maker)).isEqualTo(new PhoneAiChannels.Channel(DEVICE_PKG, "휴대폰 비서"));
+    assertThat(PhoneAiChannels.deviceAssistant(os).pkg()).isEqualTo("com.google.android.googlequicksearchbox");
+    assertThat(PhoneAiChannels.deviceAssistant(other)).isNull();
+    assertThat(PhoneAiChannels.deviceAssistant(null)).isNull();
+  }
 }

@@ -120,4 +120,31 @@ public class CodiCallTest {
         // then
         assertEquals(-1, type);
     }
+
+    @Test
+    public void givenFoldedBubble_whenFaceTappedOrDragged_thenTapTogglesAndDragKeepsState() {
+        // given
+        boolean folded = false;
+        // when
+        boolean afterTap = CodiCall.expandedAfterTap(folded, false);
+        boolean afterSecondTap = CodiCall.expandedAfterTap(afterTap, false);
+        boolean afterDrag = CodiCall.expandedAfterTap(folded, true);
+        // then: 큰 카드는 사용자가 얼굴을 눌렀을 때만 펼친다
+        assertTrue(afterTap);
+        assertFalse(afterSecondTap);
+        assertFalse(afterDrag);
+    }
+
+    @Test
+    public void givenScreenHeight_whenPlacingFoldedBubble_thenRightEdgeBelowMiddleAndInsideScreen() {
+        // given
+        int height = 2000;
+        // when
+        int y = CodiCall.edgeY(height, 100);
+        // then
+        assertEquals(1100, y);
+        assertEquals(50, CodiCall.edgeY(100, 50));
+        assertEquals(0, CodiCall.edgeY(40, 100));
+        assertTrue(CodiCall.FACE_DP < 56);
+    }
 }

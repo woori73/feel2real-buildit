@@ -129,5 +129,16 @@ class CodiPhoneTest {
             "후보가 여럿이면", "정말 비슷할 때만");
     assertThat(demo.system().toString()).doesNotContain("kakaomap://", "nmap://");
   }
-}
 
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItCanFindSettingsBySearchThenAskTheDeviceAssistant() {
+    // given / when
+    var demo = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null, true);
+    // then: 낱말별 대본 없이 능력 지식만 — 설정 검색 먼저, 그다음 휴대폰 자체 비서를 여는 패키지와 글로 묻고 답 읽기
+    assertThat(portal.system().toString())
+        .contains("설정 앱", "검색", "com.samsung.android.bixby.agent", "com.google.android.apps.bard",
+            "com.google.android.googlequicksearchbox", "키보드", "기본 허용 채널", "답이 다 나올 때까지");
+    assertThat(demo.system().toString()).doesNotContain("com.samsung.android.bixby.agent");
+  }
+}

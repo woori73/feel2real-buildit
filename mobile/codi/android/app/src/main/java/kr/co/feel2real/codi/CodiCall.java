@@ -59,6 +59,25 @@ final class CodiCall {
     return calling && !appVisible && overlayAllowed;
   }
 
+  /** 접힌 떠 있는 코디(얼굴 하나)의 크기(dp). 다른 앱을 조작하는 동안 화면 내용을 가리지 않게 작게 둔다(2026-12-13 폴드6). */
+  static final int FACE_DP = 44;
+  /** 떠 있는 코디가 처음 놓이는 높이(화면 높이 대비 %). 위쪽 검색·메뉴 단추와 아래쪽 입력칸을 피해 오른쪽 가장자리 가운데 아래. */
+  static final int EDGE_Y_PERCENT = 55;
+
+  /**
+   * 얼굴을 누른 뒤 펼침 상태. 끌어서 옮겼으면 그대로, 그냥 눌렀으면 뒤집는다. 처음에는 접혀 있어(얼굴만) 큰 카드(코디 열기·화면 보여주기·
+   * 끝내기)는 사용자가 얼굴을 눌렀을 때만 보인다.
+   */
+  static boolean expandedAfterTap(boolean expanded, boolean moved) {
+    return moved ? expanded : !expanded;
+  }
+
+  /** 접힌 얼굴의 처음 세로 위치(px): 화면 높이의 EDGE_Y_PERCENT 지점, 얼굴이 화면 밖으로 나가지 않게. */
+  static int edgeY(int screenHeight, int faceSize) {
+    int y = screenHeight * EDGE_Y_PERCENT / 100;
+    return Math.max(0, Math.min(y, screenHeight - faceSize));
+  }
+
   /** 긴 변이 maxEdge를 넘으면 비율을 지켜 줄인 {너비, 높이}. 넘지 않으면 그대로. */
   static int[] scaled(int width, int height, int maxEdge) {
     int edge = Math.max(width, height);

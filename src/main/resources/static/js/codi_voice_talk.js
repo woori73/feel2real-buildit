@@ -171,13 +171,15 @@
    * 통화 중 다른 앱으로 가면 「코디 도우미」에게 떠 있는 코디를 부탁하고(원장 2026-12-12), 통화가 끝나면 거둔다.
    * - 코디로 돌아오면 도우미가 스스로 숨긴다(woori73/codi-helper #7). 그래서 돌아올 때는 거두라고 보내지 않고 기억만 지운다(forget):
    *   다시 다른 앱으로 가면 또 띄운다.
-   * - 코디 자신의 떠 있는 코디(「다른 앱 위에 표시」 허용)가 이미 뜨면 도우미에게는 부탁하지 않는다(두 개가 겹치지 않게).
+   * - 코디 자신의 떠 있는 코디(「다른 앱 위에 표시」 허용)가 이미 뜨면 도우미에게는 부탁하지 않고, 남아 있을 수 있는 도우미 것은 거둔다
+   *   (두 개가 겹치지 않게 — 2026-12-13 폴드6에서 큰 카드와 작은 동그라미가 함께 카카오톡 목록을 가렸다).
    * - 도우미가 없거나 오래된 코디 앱(showBubble 없음)이면 아무것도 하지 않는다.
    * 다음 할 일: show · hide · forget · null.
    */
   function bubbleStep({ calling, hidden, shown, ownBubble }) {
     if (shown) return !calling ? 'hide' : hidden ? null : 'forget';
-    return calling && hidden && !ownBubble ? 'show' : null;
+    if (!calling || !hidden) return null;
+    return ownBubble ? 'hide' : 'show';
   }
 
   function createHelperBubble(plugin, { ownBubble = async () => false } = {}) {
