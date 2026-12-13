@@ -123,4 +123,32 @@ class AssistantInvitesTest {
     assertThatThrownBy(() -> invites.relay(owner, "nobody", "r", "답")).hasMessageContaining("404");
     verify(rooms, never()).postAsRelay(any(), anyLong(), anyString(), anyString(), anyString(), any());
   }
+
+  @Test
+  void givenIdNameOrRoomLabel_whenResolving_thenSameAssistantAndUnknownIsEmpty() {
+    // given / when / then
+    assertThat(invites.resolve("linker")).get().extracting(AssistantCatalog.Entry::id).isEqualTo("linker");
+    assertThat(invites.resolve(" 링크 비서 ")).get().extracting(AssistantCatalog.Entry::id).isEqualTo("linker");
+    assertThat(invites.resolve("링크비서")).get().extracting(AssistantCatalog.Entry::id).isEqualTo("linker");
+    assertThat(invites.resolve("없는 비서")).isEmpty();
+    assertThat(invites.resolve(null)).isEmpty();
+    assertThat(invites.availableIds()).containsExactly("linker", "connector", "reader");
+  }
+
+  @Test
+  void givenOwnRoomId_whenInvited_thenLinkIsForThatRoomNotDefault() {
+    // given
+    var other = AssistantRoomServiceTest.withId(AssistantRoom.open(7L, "겨울 특강", "", null, java.time.LocalDateTime.of(2026, 12, 10, 5, 3)), 44L);
+    when(rooms.room(owner, 44L)).thenReturn(other);
+    when(links.issue(owner, 44L, "링크비서")).thenReturn(new AssistantRoomLinks.Issued(6L, "링크비서", TOKEN_PATH, "2027-01-11T14:00+09:00"));
+
+    // when
+    var invite = invites.invite(owner, "linker", 44L, BASE);
+
+    // then
+    assertThat(invite.room().roomId()).isEqualTo(44L);
+    assertThat(invite.room().title()).isEqualTo("겨울 특강");
+    assertThat(invite.url()).isEqualTo(BASE + TOKEN_PATH);
+    verify(rooms, never()).ensureDefault(any());
+  }
 }

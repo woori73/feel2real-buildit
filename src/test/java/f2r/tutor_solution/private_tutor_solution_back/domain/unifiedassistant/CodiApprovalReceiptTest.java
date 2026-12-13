@@ -103,4 +103,33 @@ class CodiApprovalReceiptTest {
     // then
     assertThat(visible).startsWith("비서 2곳에 묻는 중이에요.").contains("[비서들에게 묻는 중](/codi/ask/4)");
   }
+
+  @Test
+  void givenApprovedInviteLink_whenShownAndReopened_thenLinkLineStaysAndOldLinkOffIsSaid() {
+    // given: 토큰에 대소문자·밑줄이 섞인 실제 모양의 링크
+    var result = json.createObjectNode().put("assistantName", "Gemini").put("roomTitle", "내 비서방")
+        .put("inviteUrl", "https://example.test/r/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd")
+        .put("expiresAt", "2027-01-13T10:00+09:00").put("shareText", "https://example.test/r/AbCd 이 링크는 ...");
+
+    // when
+    String shown = CodiApprovalReceipt.inviteLink(result);
+    String reopened = CodiApprovalReceipt.stored(shown);
+
+    // then: 화면에 링크 한 줄, 다시 열어도 남는다
+    assertThat(shown).contains("「Gemini」용 비서방 링크를 새로 만들었어요", "전에 준 링크는 꺼졌어요", "2027-01-13까지",
+        "[내 비서방 링크](https://example.test/r/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd)");
+    assertThat(reopened).isEqualTo(shown);
+  }
+
+  @Test
+  void givenUnsafeInviteUrl_whenShown_thenNoLinkLine() {
+    // given
+    var result = json.createObjectNode().put("assistantName", "Gemini").put("inviteUrl", "javascript:alert(1)");
+
+    // when
+    String shown = CodiApprovalReceipt.inviteLink(result);
+
+    // then
+    assertThat(shown).doesNotContain("javascript").contains("다시 만들어 주세요");
+  }
 }
