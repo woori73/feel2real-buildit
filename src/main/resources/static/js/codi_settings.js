@@ -45,7 +45,7 @@
       lgForm.querySelector('button').disabled = !o.ready;
     }
     $('#notReady').hidden = o.ready;
-    $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개 · 오늘 코디가 ${o.usedToday ?? 0}번 썼어요`;
+    $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개` + (o.usedToday ? ` · 오늘 코디가 ${o.usedToday}번 썼어요` : '');
     for (const box of document.querySelectorAll('[data-switch]')) box.checked = !!o.switches[box.dataset.switch];
     $('#passwordBox').hidden = !o.switches.password;
     $('#cardBox').hidden = !o.switches.card;
@@ -68,7 +68,9 @@
       $('#approvals').innerHTML = approvals.length ? approvals.map((a) => `<li><span>${esc(time(a.createdAt))} · ${esc(a.siteLabel)} · ${esc(a.purposeLabel)}
         <small>${a.autoApproved ? '자동 승인(오늘 승인됨)' : esc(STATUS[a.status] || a.status)}${a.decidedAt && !a.autoApproved ? ' ' + esc(time(a.decidedAt).slice(11)) : ''}</small></span></li>`).join('') : '<li>승인 기록이 없습니다.</li>';
     } catch (e) { say(e.message); }
+    document.dispatchEvent(new CustomEvent('codi-vault-loaded'));
   }
+  document.addEventListener('codi-vault-changed', load);
 
   document.addEventListener('change', async (ev) => {
     const box = ev.target.closest('[data-switch]');
