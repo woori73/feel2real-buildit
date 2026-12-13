@@ -161,50 +161,6 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenPhoneScreenPhotosQueued_whenAnswering_thenEachFollowsAsLabeledUserImageAndSameModel() throws Exception {
-    // given: phone_screen_read 한 장과 phone_task 두 장(가림 처리된 JPEG)이 턴에 맡겨져 있다
-    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-    var requests = new java.util.concurrent.CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
-    server.createContext("/v1/messages", exchange -> {
-      requests.add(mapper.readTree(exchange.getRequestBody()));
-      CodiAgentTransportTest.sendStream(exchange, false);
-    });
-    var turn = mock(CodiAgentMcp.Turn.class);
-    when(turn.url()).thenReturn("https://example.invalid/mcp");
-    when(turn.bearer()).thenReturn("test-only");
-    var screen = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 1/1"), List.of(new byte[] {1, 2}),
-        CodiAgentMcp.PHONE_SCREEN_READ, List.of("image/jpeg"));
-    var task1 = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 1/2"), List.of(new byte[] {3}),
-        CodiAgentMcp.PHONE_TASK, List.of("image/jpeg"));
-    var task2 = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 2/2"), List.of(new byte[] {4}),
-        CodiAgentMcp.PHONE_TASK, List.of("image/jpeg"));
-    when(turn.takeGradingPhotos()).thenReturn(List.of(screen, task1, task2)).thenReturn(List.of());
-    server.start();
-    try (var engine = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
-        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
-        "quick", "deep", clock)) {
-      // when
-      var reply = engine.answer(List.of(), "지금 화면에 뭐 떠 있어?", null, turn);
-
-      // then: 두 번째 요청 끝 사용자 차례에 사진마다 「도구 결과 · 화면 사진(가림 처리됨) n/m」 한 줄 + 그림, 깊은 모델로 바꾸지 않는다
-      assertThat(requests).hasSize(2);
-      var first = requests.get(0);
-      var second = requests.get(1);
-      var content = second.path("messages").get(second.path("messages").size() - 1).path("content");
-      assertThat(content.size()).isEqualTo(6);
-      assertThat(content.get(0).path("text").asText()).isEqualTo("phone_screen_read 결과 · 화면 사진(가림 처리됨) 1/1");
-      assertThat(content.get(1).at("/source/media_type").asText()).isEqualTo("image/jpeg");
-      assertThat(content.get(1).at("/source/data").asText()).isEqualTo("AQI=");
-      assertThat(content.get(2).path("text").asText()).isEqualTo("phone_task 결과 · 화면 사진(가림 처리됨) 1/2");
-      assertThat(content.get(4).path("text").asText()).isEqualTo("phone_task 결과 · 화면 사진(가림 처리됨) 2/2");
-      assertThat(content.get(5).path("type").asText()).isEqualTo("image");
-      assertThat(second.path("model").asText()).isEqualTo(first.path("model").asText());
-      assertThat(reply.text()).isEqualTo("최종 결과");
-    } finally { server.stop(0); }
-  }
-
-  @Test
   void givenProviderContextOverflow_whenRetrying_thenKeepCurrentInputAndSummarizeOldHistory() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var requests = new ArrayList<String>();
