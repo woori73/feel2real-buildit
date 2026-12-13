@@ -75,7 +75,7 @@ class AssistantRoomLinksTest {
   void givenIssuedLink_whenPageOpened_thenRoomPostsAndFormNonceAreGiven() {
     // given
     String token = issuedToken();
-    when(posts.findTop500ByRoomIdOrderByIdAsc(1L)).thenReturn(List.of());
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(List.of());
 
     // when
     var page = sut.page(token);
@@ -84,6 +84,42 @@ class AssistantRoomLinksTest {
     assertThat(page.room().title()).isEqualTo("겨울 특강");
     assertThat(page.label()).isEqualTo("피클");
     assertThat(page.formNonce()).isEqualTo(sut.nonce(AssistantRoomLinks.hash(token), page.formRequestId()));
+  }
+
+  @Test
+  void givenRoomWithManyPosts_whenPageOpened_thenNewestFiftyFirstWithOlderCursor() {
+    // given: 글이 500개를 넘어도 새 글이 보여야 한다
+    String token = issuedToken();
+    var found = new java.util.ArrayList<AssistantRoomPost>();
+    for (long id = 554; id >= 504; id--)
+      found.add(AssistantRoomServiceTest.withId(AssistantRoomPost.of(1L, "뮤즈", AssistantRoomPost.AuthorKind.AI_LINK, null,
+          "글" + id, null, "r" + id, null, NOW), id));
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(found);
+
+    // when
+    var page = sut.page(token);
+
+    // then
+    assertThat(page.posts()).hasSize(50);
+    assertThat(page.posts().getFirst().postId()).isEqualTo(554L);
+    assertThat(page.olderBeforePostId()).isEqualTo(505L);
+    assertThat(page.latestPage()).isTrue();
+    assertThat(page.latest().getFirst().postId()).isEqualTo(554L);
+  }
+
+  @Test
+  void givenBeforeCursor_whenPageOpened_thenOlderPostsAskedAndNotLatestPage() {
+    // given
+    String token = issuedToken();
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, 505L)).thenReturn(List.of());
+
+    // when
+    var page = sut.page(token, 505L);
+
+    // then
+    assertThat(page.posts()).isEmpty();
+    assertThat(page.olderBeforePostId()).isNull();
+    assertThat(page.latestPage()).isFalse();
   }
 
   @Test
@@ -229,7 +265,7 @@ class AssistantRoomLinksTest {
     doAnswer(call -> Optional.ofNullable(saved.get(call.<String>getArgument(0)))).when(links).findByTokenHash(any());
     when(links.findByRoomIdAndLabelAndRevokedAtIsNull(1L, "제미나이"))
         .thenAnswer(call -> saved.values().stream().filter(l -> l.getRevokedAt() == null).toList());
-    when(posts.findTop500ByRoomIdOrderByIdAsc(1L)).thenReturn(List.of());
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(List.of());
     String pasted = sut.issue(owner, 1L, "제미나이").path().substring(AssistantRoomLinks.PATH.length());
 
     // when: 코디가 비서들에게 묻기를 두 번 돌린다
@@ -269,7 +305,7 @@ class AssistantRoomLinksTest {
   void givenLinkUsed_whenOwnerListsLinks_thenLastUsedShownAndNoTokenOrHash() {
     // given
     String token = issuedToken();
-    when(posts.findTop500ByRoomIdOrderByIdAsc(1L)).thenReturn(List.of());
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(List.of());
     sut.page(token);
     when(links.findTop30ByRoomIdOrderByIdDesc(1L)).thenReturn(List.of(stored.get()));
 

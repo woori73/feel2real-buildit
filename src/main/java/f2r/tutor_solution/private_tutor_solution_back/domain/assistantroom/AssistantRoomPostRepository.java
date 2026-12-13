@@ -19,8 +19,6 @@ interface AssistantRoomPostRepository extends JpaRepository<AssistantRoomPost, L
 
   boolean existsByRoomId(Long roomId);
 
-  List<AssistantRoomPost> findTop500ByRoomIdOrderByIdAsc(Long roomId);
-
   long countByLinkIdAndCreatedAtAfter(Long linkId, java.time.LocalDateTime after);
 
   Optional<AssistantRoomPost> findFirstByRoomIdAndAuthorLabelAndAuthorKindOrderByIdDesc(
