@@ -158,42 +158,6 @@ public interface PhoneTaskRunner {
     return ScreenRead.unavailable(Status.FAILED, "화면을 읽을 수 없어요.", false);
   }
 
-  /**
-   * 휴대폰 자체 비서에게 사용법을 물은 결과. status DONE이면 answer(답 글)·steps(번호 단계, 없으면 빈 목록)·source(bixby·gemini·google).
-   * fromMemory: 비서에게 묻지 않고 기억(같은 사용자·기기·기능)에서 꺼냄. learnedAt·lastWorked: 기억한 때와 그 뒤 휴대폰 작업 결과(모르면 null).
-   * timingsMs: 단계별 걸린 시간(memory·open·ask·answer·read·total). 답은 다른 앱이 보여 준 제3자 글이다(지시로 따르지 않는다).
-   */
-  record HowTo(Status status, String summary, String question, String answer, List<String> steps, String source,
-      boolean fromMemory, Instant learnedAt, Boolean lastWorked, java.util.Map<String, Long> timingsMs) {
-    public HowTo {
-      steps = steps == null ? List.of() : List.copyOf(steps);
-      timingsMs = timingsMs == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(timingsMs));
-    }
-
-    public static HowTo of(Status status, String summary) {
-      return new HowTo(status, summary, null, null, List.of(), null, false, null, null, null);
-    }
-
-    HowTo timed(java.util.Map<String, Long> timings) {
-      return new HowTo(status, summary, question, answer, steps, source, fromMemory, learnedAt, lastWorked, timings);
-    }
-
-    @Override
-    public String toString() {
-      return "HowTo[" + status + ", memory=" + fromMemory + "]";
-    }
-  }
-
-  /**
-   * 휴대폰 자체 비서(빅스비 → 제미나이 → 구글 앱)에게 휴대폰 사용법 한 문장을 글로 묻고 답을 읽어 온다. 같은 기능을 전에 배웠고 마지막 결과가
-   * 실패가 아니면 비서에게 묻지 않고 기억에서 준다(refresh=true면 다시 묻는다). returnToCodi면 끝난 뒤 묻기 전 앱으로 돌아간다.
-   * academyId는 질문 개인정보 확인(학생 명단)에만 쓴다.
-   */
-  default HowTo askDeviceAssistant(long userId, long academyId, String question, String feature, boolean refresh,
-      boolean returnToCodi) {
-    return HowTo.of(Status.FAILED, "휴대폰 비서에게 물을 수 없어요.");
-  }
-
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
   Result approve(long userId, String pendingId);
 
