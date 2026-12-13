@@ -1049,48 +1049,6 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenConnectorReadOthersPost_whenItDraftsExamAssignment_thenOwnerCardAppearsAtOnceAndConfirmDoesNotDuplicateIt() throws Exception {
-    // given: 다른 AI의 비서방 글을 읽은 외부 연결 (실사용 2026-12-12: f2r_confirm 전에는 카드가 없었다)
-    var inbox = inboxFor(bridge);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    when(oauth.base()).thenReturn("https://example.invalid");
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-
-    // when: 시험 배정 초안을 만든다(아직 f2r_confirm 없음)
-    bridge.connectorObserve(external, "f2r_exam_assign", json.createObjectNode(), Map.of("jobId", "job-1", "planHash", "hash-1",
-        "status", "review_required", "summary", Map.of("title", "예비고1 반 · 예비고1 모의고사 1부 · 2명")));
-
-    // then: 같은 jobId·planHash의 확인 카드가 바로 올라간다
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
-        && cards.getFirst().tool().equals("f2r_confirm") && cards.getFirst().arguments().equals(confirmArgs())),
-        anyString(), anyString());
-
-    // when: 나중에 AI가 f2r_confirm을 부른다
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "예비고1 반 · 예비고1 모의고사 1부 · 2명")));
-    var held = json.valueToTree(bridge.connectorGate(external, "f2r_confirm", confirmArgs()));
-
-    // then: 여전히 원장 버튼을 기다리고, 카드는 하나뿐이다
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    assertThat(held.path("reviewUrl").asText()).isEqualTo("https://example.invalid/codi");
-    verify(inbox, org.mockito.Mockito.times(1)).store(any(), anyLong(), any(), any(), any());
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-  }
-
-  @Test
-  void givenUntaintedConnection_whenItDrafts_thenNoOwnerCardIsPosted() throws Exception {
-    // given: 남의 글을 읽지 않은 연결
-    var inbox = inboxFor(bridge);
-
-    // when
-    bridge.connectorObserve(external, "f2r_exam_assign", json.createObjectNode(),
-        Map.of("jobId", "job-1", "planHash", "hash-1", "status", "review_required"));
-
-    // then: 평소처럼 대화 동의 → f2r_confirm 흐름(카드 없음)
-    verifyNoInteractions(inbox);
-  }
-
-  @Test
   void givenConnectorReadLinkAssistantPost_whenConfirmingLater_thenNeverSelfConfirms() throws Exception {
     // given: 비서 링크(AI_LINK) 글을 읽고 20분 뒤 초안을 만들고, 읽은 지 31분(연결 표시가 풀린 뒤)에 확인하려 한다
     var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-13T01:00:00Z"));

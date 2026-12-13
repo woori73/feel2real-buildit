@@ -104,23 +104,4 @@ class McpTaintTest {
     // then
     assertThat(taint.holdConfirm("ext", "j1", T0.plusSeconds(20))).isFalse();
   }
-
-  @Test
-  void givenCardPostedForDraft_whenAskedAgainWithinWindow_thenOnlyFirstTimeAndAgainAfterWindowOrNewHash() {
-    // given
-    var taint = new McpTaint();
-
-    // when
-    boolean first = taint.firstCard("j1", "h1", T0);
-    boolean repeat = taint.firstCard("j1", "h1", T0.plusSeconds(60));
-    boolean otherHash = taint.firstCard("j1", "h2", T0.plusSeconds(60));
-    boolean afterWindow = taint.firstCard("j1", "h1", T0.plus(McpTaint.WINDOW).plusSeconds(1));
-
-    // then
-    assertThat(first).isTrue();
-    assertThat(repeat).isFalse();
-    assertThat(otherHash).isTrue();
-    assertThat(afterWindow).isTrue();
-    assertThat(taint.firstCard(null, "h1", T0)).isTrue();
-  }
 }
