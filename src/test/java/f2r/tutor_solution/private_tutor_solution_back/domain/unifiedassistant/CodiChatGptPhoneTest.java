@@ -86,6 +86,20 @@ class CodiChatGptPhoneTest {
     return new CodiToolActivity(ignored -> {}, ignored -> {});
   }
 
+  /** 사용자 차례 바로 앞 developer 메시지(이번 턴 맥락). */
+  private static String turnContext(JsonNode request) {
+    var input = request.path("input");
+    var item = input.get(input.size() - 2);
+    assertThat(item.path("role").asText()).isEqualTo("developer");
+    return item.path("content").asText();
+  }
+
+  /** 마지막 사용자 차례. */
+  private static String userTurn(JsonNode request) {
+    var input = request.path("input");
+    return input.get(input.size() - 1).toString();
+  }
+
   private static JsonNode phoneFunction(JsonNode request) {
     for (var tool : request.path("tools"))
       if ("function".equals(tool.path("type").asText()) && CodiPhoneAction.TOOL.equals(tool.path("name").asText()))
@@ -182,7 +196,7 @@ class CodiChatGptPhoneTest {
   }
 
   @Test
-  void givenHelperConnected_whenTurnIsSentToChatGpt_thenInstructionsSayPhoneTaskCanDoItAndInputIsOnlyUserText() throws Exception {
+  void givenHelperConnected_whenTurnIsSentToChatGpt_thenTurnContextSaysPhoneTaskCanDoItAndUserTurnIsOnlyUserText() throws Exception {
     // given: 「코디 도우미」가 접속해 있는 턴
     var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "내일 오후 3시에 상담 일정 만들어 줘", null, null, false, List.of(),
         true, null, List.of());
@@ -194,13 +208,13 @@ class CodiChatGptPhoneTest {
         "내일 오후 3시에 상담 일정 만들어 줘", null, null, quiet(), true));
     // then
     var request = requests.getFirst();
-    assertThat(request.path("instructions").asText())
+    assertThat(turnContext(request))
         .contains("현재 한국 시간", "(내일 ", "[기기 상태] 「코디 도우미」 연결됨: phone_task");
-    assertThat(request.path("input").toString()).doesNotContain("[기기 상태]", "코디 도우미");
+    assertThat(userTurn(request)).doesNotContain("[기기 상태]", "코디 도우미");
   }
 
   @Test
-  void givenAssistantSlotsAndPhoneReady_whenTurnIsSent_thenDeviceLinesAreInInstructionsAndInputIsOnlyTheUserText() throws Exception {
+  void givenAssistantSlotsAndPhoneReady_whenTurnIsSent_thenDeviceLinesAreInTurnContextAndUserTurnIsOnlyTheUserText() throws Exception {
     // given
     var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "휴대폰 기능 찾아보겠니", null, null, false, List.of(),
         true, null, List.of(3, 1));
@@ -209,15 +223,15 @@ class CodiChatGptPhoneTest {
     // when
     CodiMessages.withSituation(situation, () -> turns(provider).answer("auto", ACADEMY, List.of(), "휴대폰 기능 찾아보겠니",
         "휴대폰 기능 찾아보겠니", null, null, quiet(), true));
-    // then: 기기 상태·등록 비서 앱 줄은 이번 턴 맥락(instructions 끝)에, 사용자 차례에는 사용자 글만
+    // then: 기기 상태·등록 비서 앱 줄은 이번 턴 맥락(사용자 차례 앞 developer 메시지)에, 사용자 차례에는 사용자 글만
     assertThat(CodiAgentConversation.deviceNote(body))
         .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
     var request = requests.getFirst();
-    assertThat(request.path("instructions").asText())
-        .startsWith(CodiMessages.CORE)
+    assertThat(request.path("instructions").asText()).startsWith(CodiMessages.CORE).doesNotContain("[기기 상태]");
+    assertThat(turnContext(request))
         .contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).",
             "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
-    String input = request.path("input").toString();
+    String input = userTurn(request);
     assertThat(input).contains("휴대폰 기능 찾아보겠니").doesNotContain("[기기 상태]", "다른 비서 앱");
   }
 

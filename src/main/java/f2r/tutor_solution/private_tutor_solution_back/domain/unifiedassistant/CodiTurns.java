@@ -27,7 +27,9 @@ class CodiTurns {
       String question, String prompt, CodiGradingPhotos photos, CodiAgentMcp.Turn turn, CodiToolActivity activity,
       boolean phoneReady) {
     var tier = route.first();
-    return CodiBrain.OPENAI.equals(brain.provider(tier, requested))
+    boolean openAi = CodiBrain.OPENAI.equals(brain.provider(tier, requested));
+    CodiTurnTiming.model(openAi ? "OpenAI" : "Claude", openAi ? chatGpt.model(tier) : brain.claudeModel(tier));
+    return openAi
         ? chatGpt.answer(history, prompt, photos, turn, activity, tier, phoneReady)
         : messages.answer(history, question, photos, turn, activity, prompt, phoneReady, brain.claudeModel(tier));
   }

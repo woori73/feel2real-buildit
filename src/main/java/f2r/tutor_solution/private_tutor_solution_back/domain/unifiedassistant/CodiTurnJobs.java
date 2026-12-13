@@ -58,6 +58,8 @@ class CodiTurnJobs {
     private final Map<Integer, CodiToolActivity.Step> steps = new LinkedHashMap<>();
     private final List<BlockingQueue<Event>> listeners = new ArrayList<>();
     private final CompletableFuture<CodiWorkAgent.Answer> done = new CompletableFuture<>();
+    /** 단계별 시간(끝날 때 INFO 한 줄). */
+    final CodiTurnTiming timing = new CodiTurnTiming();
     private State state = State.RUNNING;
     private CodiWorkAgent.Answer answer;
     private RuntimeException failure;
@@ -70,6 +72,7 @@ class CodiTurnJobs {
 
     private synchronized void text(String value) {
       if (value == null || value.isEmpty() || state != State.RUNNING) return;
+      timing.text();
       text.append(value);
       publish(Event.text(value));
     }
@@ -182,14 +185,18 @@ class CodiTurnJobs {
     var attributes = new ServletRequestAttributes(CodiDetachedRequest.create());
     SecurityContextHolder.setContext(security);
     RequestContextHolder.setRequestAttributes(attributes);
+    CodiTurnTiming.begin(job.timing);
     try {
       job.finish(work.apply(new CodiToolActivity(job::text, job::tool)), null);
+      job.timing.log("done");
     } catch (RuntimeException failure) {
       job.finish(null, failure);
+      job.timing.log("failed");
     } catch (Error fatal) {
       job.finish(null, new IllegalStateException("코디 작업이 중단되었습니다.", fatal));
       throw fatal;
     } finally {
+      CodiTurnTiming.end();
       attributes.requestCompleted();
       RequestContextHolder.resetRequestAttributes();
       SecurityContextHolder.clearContext();

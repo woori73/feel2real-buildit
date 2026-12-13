@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createVoiceInput, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, fallback, offlineStop } = require('../../main/resources/static/js/codi_voice_input.js');
+const { createVoiceInput, soundsFinished, talkQuietMs, TALK_END_MS, TALK_PAUSE_MS, insertTranscript, segmentText, trackPartial, sessionTail, useContinuous, fallback, offlineStop } = require('../../main/resources/static/js/codi_voice_input.js');
 
 function fixture(overrides = {}, callbacks = {}) {
   let value = '기존 메모', done, fail, listener, current = true;
@@ -181,7 +181,7 @@ test('given WebView 중간 결과 when 브라우저 최종 결과 후 종료 the
   assert.deepEqual(await result,{matches:['오늘 우리 학원 할 일 정리해 줘']});
 });
 
-test('given partial 지원 APK when 오늘 뒤에 잠깐 멈추고 계속 말하면 then 최종 문장만 2.5초 뒤 확정', async()=>{
+test('given partial 지원 APK when 오늘 뒤에 잠깐 멈추고 계속 말해 문장을 끝내면 then 기다리지 않고 바로 확정', async()=>{
   const handlers={}, finalized=[], previews=[];
   const f=fixture({available:async()=>({available:true,partialWithFinal:true}),
     addListener:async(name,callback)=>{handlers[name]=callback;return {remove:()=>{}};}
@@ -192,10 +192,12 @@ test('given partial 지원 APK when 오늘 뒤에 잠깐 멈추고 계속 말하
   assert.deepEqual(previews,['오늘']);assert.deepEqual(f.writes,[]);
   f.result(['오늘']); await tick();
   handlers.listeningState({status:'started'});
-  f.result(['2학기 기말 직보 수업을 한다']);await tick();
+  // when: 「오늘」은 끝난 말이 아니라 다시 듣고, 끝난 문장이 확정되면 다시 기다리지 않는다.
   assert.deepEqual(finalized,[]);
-  f.timeout(2500);f.result([]);await promise;
+  f.result(['2학기 기말 직보 수업을 한다']);await promise;
+  // then
   assert.deepEqual(finalized,['기존 메모 오늘 2학기 기말 직보 수업을 한다']);
+  assert.equal(f.starts.length,2);
 });
 
 test('given 앞 어절 확정 when 네트워크 오류 then 기존 글만 남고 자동 전송용 결과 없음',async()=>{
@@ -243,12 +245,12 @@ test('given 전화 모드의 첫 구간 when 다음 인식기가 준비되기 �
     schedule:(fn,ms)=>{timers.set(ms,fn);return ms;},unschedule:id=>timers.delete(id)});
   const running=c.start(); await tick();
   resolve({matches:['오늘 가람중 2학년']}); await tick();
-  assert.equal(timers.has(2500),false);
+  assert.equal(timers.has(TALK_PAUSE_MS),false);
   handlers.listeningState({status:'ready'});
-  assert.equal(timers.has(2500),true);
-  handlers.listeningState({status:'started'}); assert.equal(timers.has(2500),false);
+  assert.equal(timers.has(TALK_PAUSE_MS),true);
+  handlers.listeningState({status:'started'}); assert.equal(timers.has(TALK_PAUSE_MS),false);
   resolve({matches:['누리중 2학년 직보 수업']}); await tick();
-  handlers.listeningState({status:'ready'}); timers.get(2500)();
+  handlers.listeningState({status:'ready'}); timers.get(TALK_PAUSE_MS)();
   await running;
   assert.deepEqual(finalized,['오늘 가람중 2학년 누리중 2학년 직보 수업']);
 });
@@ -988,14 +990,14 @@ test('given 전화 모드에서 말을 확정 when 잡음으로 다시 말이 �
   // given
   const f = talkFixture('talk');
   const running = f.controller.start(); await tick(); await tick();
-  await f.say('응');
+  await f.say('내일 오후');
   f.handlers.listeningState({ status: 'ready' }); f.handlers.listeningState({ status: 'started' });
   f.handlers.listeningState({ status: 'stopped' });
-  // when: 2.5초 쉼 → 마지막 말 확인 요청 → 인식기는 「No match」
-  f.timers.get(2500)(); await tick();
+  // when: 끝나지 않은 말 뒤 쉼 → 마지막 말 확인 요청 → 인식기는 「No match」
+  f.timers.get(TALK_PAUSE_MS)(); await tick();
   f.fail('No match', 'SPEECH_7'); await running;
   // then
-  assert.deepEqual(f.finalized, ['응']);
+  assert.deepEqual(f.finalized, ['내일 오후']);
   assert.ok(!f.messages.some(m => /마지막 말을 확인하지 못했습니다/.test(m)));
 });
 
@@ -1040,4 +1042,78 @@ test('given 전화 대화 when 말을 마치고 다음 인식기 재시작이 �
   assert.equal(fixtures.length, 2);
   assert.equal(states.at(-1), 'listening');
   loop.stop(); fixtures[1].controller.cancel(); await tick();
+});
+
+// 전화 모드 말 끝 판단(원장 실사용 2026-12-13: 말을 마친 뒤 한참 있다가 보내짐).
+test('given 한국어 말끝 when soundsFinished·talkQuietMs then 끝난 문장은 1초, 조사·연결어미·명사로 멈춘 말은 더 기다린다', () => {
+  // given
+  const finished = ['응', '네', '아니', '좋아', '내일 세 시에 상담 잡아 줘', '오늘 할 일 알려 주세요', '관악캠퍼스가 맞다',
+    '수업 끝났어?', '고마워', '그거 어때 ', '확인했습니다.'];
+  const unfinished = ['오늘', '오늘 수업은', '숙제 내 주고', '그래서', '학생 이름을', '내일 오후', '그런데', '2학년', ''];
+  // when / then
+  for (const text of finished) {
+    assert.equal(soundsFinished(text), true, text);
+    assert.equal(talkQuietMs(text), TALK_END_MS, text);
+  }
+  for (const text of unfinished) {
+    assert.equal(soundsFinished(text), false, text);
+    assert.equal(talkQuietMs(text), TALK_PAUSE_MS, text);
+  }
+  assert.ok(TALK_END_MS <= 1500 && TALK_PAUSE_MS < 2500);
+});
+
+test('given 전화 모드 when 끝난 문장의 중간 결과 뒤 조용하면 then 1초 뒤 마지막 말을 확인해 바로 보낸다', async () => {
+  // given
+  const f = talkFixture('talk');
+  const running = f.controller.start(); await tick(); await tick();
+  f.handlers.listeningState({ status: 'ready' }); f.handlers.listeningState({ status: 'started' });
+  // when
+  f.handlers.partialResults({ matches: ['내일 세 시에 상담 잡아 줘'] });
+  // then: 1초 쉼 창만 있다(예전 2.5초 창 없음)
+  assert.equal(f.timers.has(TALK_END_MS), true);
+  assert.equal(f.timers.has(2500), false);
+  f.timers.get(TALK_END_MS)(); await tick();
+  f.fail('No match', 'SPEECH_7'); await running;
+  assert.deepEqual(f.finalized, ['내일 세 시에 상담 잡아 줘']);
+});
+
+test('given 전화 모드 when 조사로 멈춘 중간 결과 then 더 긴 쉼 창으로 말을 끊지 않는다', async () => {
+  // given
+  const f = talkFixture('talk');
+  const running = f.controller.start(); await tick(); await tick();
+  f.handlers.listeningState({ status: 'ready' }); f.handlers.listeningState({ status: 'started' });
+  // when
+  f.handlers.partialResults({ matches: ['내일 수업은'] });
+  // then
+  assert.equal(f.timers.has(TALK_PAUSE_MS), true);
+  assert.equal(f.timers.has(TALK_END_MS), false);
+  // when: 이어서 말해 문장을 끝내면 짧은 창으로 바뀐다
+  f.handlers.partialResults({ matches: ['내일 수업은 쉬어요'] });
+  // then
+  assert.equal(f.timers.has(TALK_END_MS), true);
+  f.controller.cancel(); await running;
+});
+
+test('given 전화 모드 when 인식기가 끝난 문장을 확정 then 다시 듣지 않고 바로 차례를 끝낸다', async () => {
+  // given
+  const f = talkFixture('talk');
+  const running = f.controller.start(); await tick(); await tick();
+  // when
+  await f.say('출석 체크해 줘'); await running;
+  // then
+  assert.deepEqual(f.finalized, ['출석 체크해 줘']);
+  assert.equal(f.starts(), 1);
+  assert.equal(f.controller.isRunning(), false);
+});
+
+test('given 마이크(받아쓰기) 모드 when 끝난 문장을 확정 then 자동으로 끝내지 않고 계속 듣는다', async () => {
+  // given
+  const f = talkFixture('dictation');
+  const running = f.controller.start(); await tick(); await tick();
+  // when
+  await f.say('출석 체크해 줘');
+  // then
+  assert.deepEqual(f.finalized, []);
+  assert.equal(f.controller.isRunning(), true);
+  f.controller.cancel(); await running;
 });
