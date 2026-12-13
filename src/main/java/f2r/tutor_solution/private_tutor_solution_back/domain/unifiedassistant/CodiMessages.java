@@ -476,11 +476,6 @@ class CodiMessages implements AutoCloseable {
         .addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
-  /** 스트림의 이 블록이 웹 검색·웹 읽기 결과(바깥 사이트 글)인가. */
-  static boolean readsWeb(com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock block) {
-    return block.isWebSearchToolResult() || block.isWebFetchToolResult();
-  }
-
   private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,
       boolean phoneReady, String model) {
     var messages =
@@ -503,8 +498,6 @@ class CodiMessages implements AutoCloseable {
               block.mcpToolResult().filter(result -> result._isError().asKnown().orElse(false)
                       || CodiToolActivity.reportsError(CodiToolActivity.text(result)))
                   .ifPresent(failed -> call.toolError());
-              // 웹 검색·웹 읽기 결과는 남의 글이다: 이번 턴에 휴대폰 작업을 바로 시작하지 않고 원장 카드로 돌린다(CodiAgentMcp.phone_task).
-              if (turn != null && readsWeb(block)) turn.markTainted("web");
             });
             if (preview instanceof CodiToolActivity activity) event.contentBlockStart().ifPresent(start -> {
               var block = start.contentBlock();

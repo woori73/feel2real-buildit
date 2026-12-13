@@ -460,14 +460,3 @@ test('given 휴대폰 단추 누르기 승인 카드 when 단추 글을 정하�
   assert.equal(batch.approve, '모두 기록 승인');
   assert.equal(reviewLabels('PHONE_CANCEL', false).approve, '진행 중인 작업 멈추기');
 });
-
-test('given 다른 비서 글을 읽은 뒤의 휴대폰 시작·다른 AI 기록 취소 카드 when 단추 글을 정하면 then 시작·취소 말로 보인다', () => {
-  // given
-  const { reviewLabels } = require('../../main/resources/static/js/codi_work_agent.js');
-  // when
-  const start = reviewLabels('PHONE_START', false);
-  const undo = reviewLabels('UNDO', false);
-  // then
-  assert.deepEqual(start, { hint: '다른 비서의 글을 읽은 뒤의 요청이에요', approve: '휴대폰에서 시작', discard: '취소' });
-  assert.deepEqual(undo, { hint: '10분 안에 취소할 수 있어요', approve: '기록 취소', discard: '그대로 두기' });
-});

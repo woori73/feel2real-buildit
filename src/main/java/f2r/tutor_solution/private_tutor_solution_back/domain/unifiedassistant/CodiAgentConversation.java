@@ -201,8 +201,6 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
       case CodiAgentMcp.PHONE_CANCEL -> "PHONE_CANCEL";
       case CodiAgentMcp.PHONE_APPROVE -> "PHONE_TAP";
-      case CodiAgentMcp.PHONE_START -> "PHONE_START";
-      case CodiAgentMcp.UNDO_CARD -> "UNDO";
       default -> noticeDraft ? "NOTICE" : "MCP";
     };
   }

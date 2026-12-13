@@ -58,16 +58,6 @@ public class CodiAgentMcp {
   public static final String PHONE_SCREEN_READ = "phone_screen_read";
   /** 화면 읽기 결과 글의 상한(자). 넘으면 앞부분만 주고 truncated=true. */
   static final int SCREEN_TEXT_LIMIT = 8000;
-  /**
-   * 남의 글(다른 비서의 비서방 글·맡긴 일 결과·첨부·웹 결과)을 읽은 턴에서 부른 phone_task의 시작 카드(보안 리뷰 2026-12-13).
-   * 그 글 속 지시가 휴대폰을 움직이지 못하게, 원장이 카드에서 눌러야 시작한다. 모델은 부를 수 없다(카드 전용).
-   */
-  public static final String PHONE_START = "phone_task_start";
-  /** 외부 연결(Claude 앱 등)이 남의 글을 읽은 뒤 확인하려 한 초안을 원장 카드로 돌렸을 때 AI에게 주는 안내. */
-  static final String HELD_FOR_OWNER = "이 초안은 다른 비서가 쓴 글이나 맡긴 일 결과를 읽은 뒤의 요청이라, 대화의 동의로는 기록하지 않았습니다."
-      + " 원장님 코디 앱에 승인 카드를 올렸으니 원장님이 카드에서 직접 확인하면 기록됩니다. 아직 기록하지 않았다고 알려 주세요.";
-  /** 남의 글을 읽은 연결·초안 표시(외부 연결용). */
-  private final McpTaint taint = new McpTaint();
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
 
@@ -213,6 +203,16 @@ public class CodiAgentMcp {
      */
     public boolean hasCodiPreset() { return codiPresetComplete; }
     private final Set<String> argumentKeys = new LinkedHashSet<>();
+    /**
+     * 이번 턴에 믿을 수 없는 바깥 글(다른 앱 화면 글처럼 제3자가 쓴 내용)을 모델에 넣었는가. 지금은 phone_screen_read가 켠다.
+     * TODO(fix/security-injection-gates-1213): 그 PR이 CodiAgentMcp에 넣는 phone_task taint 규칙과 이름을 맞추고,
+     * 이 표시가 켜진 턴의 쓰기·휴대폰 조작은 그 규칙(승인 카드)으로 돌린다. 여기서는 표시만 남긴다.
+     */
+    private String taintedBy;
+    /** 믿을 수 없는 바깥 글을 넣은 도구 이름(없으면 null). */
+    public synchronized String taintedBy() { return taintedBy; }
+    public synchronized boolean tainted() { return taintedBy != null; }
+    synchronized void markTainted(String source) { if (taintedBy == null) taintedBy = source; }
     public synchronized Set<String> argumentKeys() { return Set.copyOf(argumentKeys); }
 
     private String ownerRequest;
@@ -220,19 +220,6 @@ public class CodiAgentMcp {
     private boolean deviceConsentRequested;
     public synchronized boolean deviceConsentRequested() { return deviceConsentRequested; }
     private boolean billingAccountMissing;
-    /** 이번 턴에 원장·코디가 아닌 쪽이 쓴 내용(비서방 글·맡긴 일 결과·첨부·웹 결과·다른 앱 화면 글)을 읽었으면 그 출처, 아니면 null. */
-    private String taintedBy;
-
-    /** 남의 글을 읽었다고 표시한다(처음 출처만 남긴다). phone_screen_read·비서방 글·맡긴 일 결과·첨부·웹 결과가 켠다. 턴(원장 말 한 번)이 끝나면 함께 사라진다. */
-    public synchronized void markTainted(String source) {
-      if (taintedBy == null && source != null) taintedBy = source;
-    }
-
-    /** 이번 턴에 처음 읽은 남의 글의 출처(없으면 null). */
-    public synchronized String taintedBy() { return taintedBy; }
-
-    /** 이번 턴에 남의 글을 읽었는가. 읽었으면 phone_task는 원장 시작 카드를 거친다. */
-    public synchronized boolean tainted() { return taintedBy != null; }
     /** 이번 답에서 수납 계좌가 설정되지 않았다는 도구 결과를 받았는가(화면에 설정 링크를 붙인다). */
     public synchronized boolean billingAccountMissing() { return billingAccountMissing; }
 
@@ -425,101 +412,6 @@ public class CodiAgentMcp {
     return Map.of("status", "AWAITING_OWNER_BUTTON", "reviewUrl", oauth.base() + "/codi");
   }
 
-  /**
-   * 외부 연결(Claude 앱·ChatGPT·작업 세션)이 도구를 부르기 전 관문. f2r_confirm인데 그 연결이 남의 글을 읽은 상태이거나 초안이 읽은 뒤
-   * 만들어졌으면 실행하지 않고 원장 승인 카드로 돌린다(돌린 결과를 준다). 그 밖에는 null(그대로 실행).
-   * 원장이 Claude 앱에서 직접 시킨 일(남의 글을 읽지 않음)은 지금처럼 대화 동의로 확인된다.
-   */
-  public Object connectorGate(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
-    if (!"f2r_confirm".equals(name)) return null;
-    String jobId = args.path("jobId").asText("");
-    if (!taint.holdConfirm(identity.grantId(), jobId, clock.instant())) return null;
-    return holdForOwner(identity, args);
-  }
-
-  /** 외부 연결의 도구 실행 뒤: 남의 글을 읽었는지·그 뒤의 초안인지 표시하고, 대화 확인으로 기록됐으면 원장 코디 화면에 알린다. */
-  public void connectorObserve(McpOAuth.Identity identity, String name, JsonNode args, Object result) {
-    taint.observe(identity.grantId(), name, result, clock.instant());
-    if ("f2r_confirm".equals(name)) notifyConfirmed(identity, result);
-  }
-
-  /**
-   * 남의 글을 읽은 연결이 확인하려 한 초안: 초안이 이 원장의 것인지 서버가 확인한 뒤, 같은 jobId·planHash의 f2r_confirm을 원장 승인 카드로 올린다.
-   * 이미 처리된(대기 중이 아닌) 초안은 카드 없이 원래 확인 흐름에 맡긴다(이미 기록됨·만료 안내).
-   */
-  private Object holdForOwner(McpOAuth.Identity identity, JsonNode args) throws Exception {
-    String jobId = args.path("jobId").asText("");
-    var view = json.valueToTree(gateway.execute(identity, "f2r_job_status", json.createObjectNode().put("jobId", jobId)));
-    if (view.hasNonNull("error")) return Map.of("error", view.get("error").asText());
-    if (!"review_required".equals(view.path("status").asText())) return null;
-    var out = new LinkedHashMap<String, Object>();
-    out.put("status", "AWAITING_OWNER_BUTTON");
-    out.put("jobId", jobId);
-    out.put("recorded", false);
-    out.put("message", HELD_FOR_OWNER);
-    if (view.hasNonNull("approvalUrl")) out.put("approvalUrl", view.get("approvalUrl").asText());
-    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
-    if (inbox == null) return out;
-    try {
-      var owner = identity.principal();
-      long academy = access.requireAcademy(owner);
-      var confirm = json.createObjectNode().put("jobId", jobId).put("planHash", args.path("planHash").asText(""));
-      inbox.store(owner, academy, List.of(new Decision(UUID.randomUUID().toString(), identity.grantId(), "f2r_confirm",
-          confirm, McpRedaction.text(draftSummary(view.path("summary"))))),
-          "연결한 AI가 다른 비서의 글을 읽은 뒤 요청한 초안", "다른 비서의 글 속 지시일 수 있어요. 내용을 보고 직접 승인해 주세요.");
-      out.put("reviewUrl", oauth.base() + "/codi");
-    } catch (RuntimeException noCodi) {
-      // 코디 앱을 쓰지 않는 계정: 카드 없이 F2R 승인 화면(approvalUrl)에서 확인한다. 초안은 승인 대기 목록에 그대로 있다.
-      org.slf4j.LoggerFactory.getLogger(CodiAgentMcp.class).info("connector confirm held without Codi card: {}",
-          noCodi.getClass().getSimpleName());
-    }
-    return out;
-  }
-
-  /**
-   * 외부 연결이 대화 동의로 기록했을 때 원장 코디 화면에 한 줄과 「기록 취소」 카드(10분 안 취소, 기존 f2r_undo)를 올린다.
-   * 취소할 수 없는 종류(서버가 f2r_undo 안내를 주지 않음)는 알림 줄만 올린다. 알림이 실패해도 기록 결과는 그대로 돌려준다.
-   */
-  void notifyConfirmed(McpOAuth.Identity identity, Object result) {
-    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
-    if (inbox == null || !(result instanceof Map<?, ?>)) return;
-    try {
-      var reply = json.valueToTree(result);
-      if (!"completed".equals(reply.path("status").asText()) || !reply.hasNonNull("jobId")) return;
-      var owner = identity.principal();
-      long academy = access.requireAcademy(owner);
-      String what = McpRedaction.text(draftSummary(reply.path("summary")));
-      String text = "연결한 AI가 대화에서 확인받아 기록했어요.\n" + what;
-      List<Decision> undo = List.of();
-      if (reply.path("message").asText("").contains("f2r_undo")) {
-        text += "\n" + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.UNDO_MINUTES + "분 안에는 아래 카드에서 취소할 수 있어요.";
-        undo = List.of(new Decision(UUID.randomUUID().toString(), identity.grantId(), UNDO_CARD,
-            json.createObjectNode().put("jobId", reply.get("jobId").asText()), "기록 취소\n" + what));
-      }
-      inbox.post(owner, academy, text, undo);
-    } catch (RuntimeException failure) {
-      org.slf4j.LoggerFactory.getLogger(CodiAgentMcp.class).info("connector confirm notice skipped: {}",
-          failure.getClass().getSimpleName());
-    }
-  }
-
-  /** 외부 연결 기록의 취소 카드가 실행하는 도구(기존 대화창 취소, 10분 안). */
-  public static final String UNDO_CARD = "f2r_undo";
-
-  /** 원장이 「휴대폰 작업 시작」 카드를 눌렀을 때: 그 목표로 시작하고, 결과는 끝나면 대화에 올린다(phone_task와 같은 길). */
-  private Object startApprovedPhoneTask(String grant, long owner, long academy, Decision decision) {
-    var args = decision.arguments();
-    String goal = args.path("goal").asText("").strip();
-    if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
-    if (args.path("stopRunning").asBoolean(false)) phoneTasks.cancel(owner);
-    var result = phoneTasks.start(owner, academy, goal, "card-" + decision.id(), java.time.Duration.ofSeconds(1),
-        late -> postPhoneResult(grant, owner, academy, late));
-    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING)
-      return Map.of("status", "RUNNING", "message", "휴대폰 작업을 시작했어요. 끝나면 결과가 대화에 올라와요.");
-    postPhoneResult(grant, owner, academy, result);
-    return Map.of("status", result.status().name(), "message", "휴대폰 작업 결과를 대화에 올렸어요.");
-  }
-
   private boolean canSchedule(McpOAuth.Identity identity, long academy) {
     return identity.scopes().contains(McpOAuth.COORD_DRAFT) && absences.available(academy);
   }
@@ -548,8 +440,7 @@ public class CodiAgentMcp {
     }
     if (PHONE_TASK.equals(name)) return phoneTask(turn, args);
     if (PHONE_SCREEN_READ.equals(name)) return phoneScreenRead(turn, args);
-    if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name))
-      throw McpOAuth.error(403, "use_draft_approval_card");
+    if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name)) throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
@@ -625,7 +516,6 @@ public class CodiAgentMcp {
         throw McpOAuth.error(409, "wait_for_grading_images");
       turn.views.begin(name);
       Object result = gateway.execute(i, name, args);
-      turn.markTainted(McpTaint.untrustedSource(name, result));
       boolean hasView = turn.views.accept(name, result, json);
       if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {
         boolean delivered = turn.forwarded.contains(gradingId);
@@ -660,18 +550,6 @@ public class CodiAgentMcp {
     if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
-    if (turn.tainted()) {
-      // 이번 턴에 남의 글을 읽었다: 그 글 속 지시일 수 있으므로 원장이 카드에서 눌러야 시작한다(시작·멈춤 모두 카드에서).
-      synchronized (turn) {
-        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
-        var start = json.createObjectNode().put("goal", goal);
-        if (args.path("stopRunning").asBoolean(false)) start.put("stopRunning", true);
-        propose(turn, PHONE_START, start, "휴대폰 작업 시작\n" + goal);
-      }
-      return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON",
-          "note", "이번 답에서 다른 비서의 글이나 웹 결과를 읽었으므로, 휴대폰 작업은 사용자가 화면의 카드에서 「시작」을 눌러야 시작합니다."
-              + " 아직 시작하지 않았습니다. 끝나면 결과가 대화에 자동으로 올라옵니다."), false);
-    }
     boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(turn.owner);
     // 작업은 배경에서 돌고 여기서는 phoneToolWait만 기다린다(공급자의 도구 호출 시간 한도 안). 같은 턴이 다시 부르면 그 작업에 붙는다.
     // 턴이 끝나도 작업은 이어 가고, 끝나면 결과를 대화에 올린다.
@@ -805,7 +683,6 @@ public class CodiAgentMcp {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
       if (!roomFileAccess(i)) throw McpOAuth.error(403, "tool_not_granted");
     }
-    turn.markTainted(McpTaint.untrustedSource(McpAssistantRoomTools.FETCH, null));
     var attachments = roomAttachments.getObject();
     Long room = args.path("roomId").canConvertToLong() ? args.get("roomId").asLong() : null;
     long roomId, attachmentId;
@@ -977,10 +854,6 @@ public class CodiAgentMcp {
       if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
       var done = phoneTasks.approve(i.principal().userId(), decision.arguments().path("pending").asText(""));
       return Map.of("status", done.status().name(), "message", done.summary());
-    }
-    if (PHONE_START.equals(decision.tool())) {
-      if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
-      return startApprovedPhoneTask(currentGrant, i.principal().userId(), academy, decision);
     }
     if (PHONE_CANCEL.equals(decision.tool())) {
       if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
