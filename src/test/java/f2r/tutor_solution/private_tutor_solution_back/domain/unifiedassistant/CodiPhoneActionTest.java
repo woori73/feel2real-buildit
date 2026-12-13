@@ -255,7 +255,8 @@ class CodiPhoneActionTest {
     String off = CodiPhoneAction.readinessNote(true, disconnected);
     String noHelper = CodiPhoneAction.readinessNote(true, null);
     // then
-    assertThat(on).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "파일", "승인 카드", "할 수 있는 일")
+    assertThat(on).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "파일", "승인 카드", "할 수 있는 일",
+            "phone_screen_read")
         .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중인");
     assertThat(off).contains("「코디 도우미」 연결 안 됨", "phone_action 카드로 준비").doesNotContain("연결됨:");
     assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");

@@ -114,6 +114,35 @@ public interface PhoneTaskRunner {
     return start(userId, goal, origin, wait, late);
   }
 
+  /**
+   * 지금 앞 화면 읽기 결과(누르지 않음). status: DONE이면 읽음, 아니면 NOT_CONNECTED·OFFLINE·OFF·FAILED와 summary(이유).
+   * accessibilityOff: 휴대폰이 접근성 꺼짐으로 거절했다(대화에 [켜기] 카드가 뜬다). lines: 사람이 읽는 화면 글(비밀번호 칸은 가림).
+   * screenshot: 알림줄·비밀번호 칸을 검게 칠한 JPEG(저장하지 않음, 찍을 수 없는 화면이면 null).
+   */
+  record ScreenRead(Status status, String summary, boolean accessibilityOff, String app, String packageName, String title,
+      List<String> lines, byte[] screenshot) {
+    public ScreenRead {
+      lines = lines == null ? List.of() : List.copyOf(lines);
+    }
+
+    public static ScreenRead unavailable(Status status, String summary, boolean accessibilityOff) {
+      return new ScreenRead(status, summary, accessibilityOff, "", "", "", List.of(), null);
+    }
+
+    @Override
+    public String toString() {
+      return "ScreenRead[" + status + ", lines=" + lines.size() + "]";
+    }
+  }
+
+  /**
+   * 지금 휴대폰 앞 화면의 글(접근성 트리를 줄로 편 것)과 가린 화면 사진을 한 번 읽는다. 누르기·입력·작업 자리 잡기 없음(진행 중 작업과 함께 써도 된다).
+   * 화면 글과 사진은 저장하지 않는다(행동 기록에는 동작·결과만).
+   */
+  default ScreenRead readScreen(long userId) {
+    return ScreenRead.unavailable(Status.FAILED, "화면을 읽을 수 없어요.", false);
+  }
+
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
   Result approve(long userId, String pendingId);
 
