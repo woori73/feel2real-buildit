@@ -155,7 +155,8 @@ final class CodiChatGpt {
       CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiBrain.Tier tier, boolean phoneReady) {
     long deadline = System.nanoTime() + turnBudget.toNanos();
     var call = new CodiFailureLog.Call("OpenAI", model(tier));
-    var done = attempt(model(tier), input(history, prompt, photos), turn, activity, deadline, phoneReady, call);
+    var done = attempt(model(tier), withTurnContext(input(history, prompt, photos), CodiMessages.dynamicContext(clock)),
+        turn, activity, deadline, phoneReady, call);
     if (done.text().isEmpty() && (turn == null || turn.decisions().isEmpty() && !turn.deviceConsentRequested()))
       throw failure("empty_response", turn, call, null, null, null);
     return new CodiMessages.Reply(done.text(), done.model(),
@@ -255,6 +256,17 @@ final class CodiChatGpt {
   }
 
   /**
+   * 이번 턴 맥락(한국 시각(분 단위)·기억·기기 상태·먼저 알리기 요약)을 지난 대화 뒤, 사용자 차례 바로 앞의 developer 메시지로 둔다.
+   * instructions 끝에 두면 매 분·매 턴 바뀌는 글이 지난 대화보다 앞에 있어 공급자 자동 캐시가 지난 대화를 한 번도 재사용하지
+   * 못했다(긴 대화일수록 첫 글자가 늦어짐). 사용자 차례에는 지금처럼 사용자 글만 간다.
+   */
+  static List<Object> withTurnContext(List<Object> input, String context) {
+    if (context == null || context.isBlank()) return input;
+    input.add(input.size() - 1, Map.of("role", "developer", "content", context));
+    return input;
+  }
+
+  /**
    * phone_action 함수 호출은 Claude 쪽(CodiMessages.receive)과 같이 카드로 바꿔 바로 돌려주고, 값이 맞지 않으면 그 이유를
    * function_call_output으로 돌려 모델이 다시 묻게 한다.
    */
@@ -268,7 +280,8 @@ final class CodiChatGpt {
     }
     tools.add(Map.of("type", "web_search"));
     tools.add(PHONE_FUNCTION);
-    String instructions = CodiMessages.system(CodiMessages.OPENAI, turn != null) + "\n" + CodiMessages.dynamicContext(clock);
+    // 고정 지시만. 매번 바뀌는 이번 턴 맥락은 withTurnContext 가 지난 대화 뒤에 둔다(캐시 앞부분을 바꾸지 않게).
+    String instructions = CodiMessages.system(CodiMessages.OPENAI, turn != null);
     var live = activity;
 
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
@@ -279,6 +292,7 @@ final class CodiChatGpt {
           "include", List.of("reasoning.encrypted_content"),
           "input", input, "tools", tools, "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
       JsonNode response;
+      CodiTurnTiming.request();
       try {
         response = stream(request, key, deadline, turn, live, call);
       } catch (RateLimited limited) {
@@ -300,6 +314,9 @@ final class CodiChatGpt {
       inputTokens += usage.path("input_tokens").asLong();
       outputTokens += usage.path("output_tokens").asLong();
       cachedTokens += usage.path("input_tokens_details").path("cached_tokens").asLong();
+      CodiTurnTiming.usage(usage.path("input_tokens").asLong(),
+          usage.path("input_tokens_details").path("cached_tokens").asLong(), usage.path("output_tokens").asLong(),
+          usage.path("output_tokens_details").path("reasoning_tokens").asLong());
 
       var groups = turn == null ? List.<CodiAgentMcp.GradingImages>of() : turn.takeGradingPhotos();
       if (!groups.isEmpty()) {
@@ -528,7 +545,12 @@ final class CodiChatGpt {
         var data = new StringBuilder();
         boolean streamed = false;
         String line;
+        boolean first = true;
         while ((line = reader.readLine()) != null) {
+          if (first) {
+            CodiTurnTiming.firstByte();
+            first = false;
+          }
           if (line.startsWith("data:")) {
             if (!data.isEmpty()) data.append('\n');
             data.append(line.substring(5).stripLeading());
@@ -545,12 +567,16 @@ final class CodiChatGpt {
               case "response.output_item.added" -> {
                 var item = event.path("item");
                 String type = item.path("type").asText();
-                if (type.equals("mcp_call") || type.equals("web_search_call") || type.equals("function_call")) call.tool();
+                if (type.equals("mcp_call") || type.equals("web_search_call") || type.equals("function_call")) {
+                  call.tool();
+                  CodiTurnTiming.toolCall();
+                }
                 if ("mcp_call".equals(type))
                   activity.start(item.path("server_label").asText(), item.path("id").asText(), item.path("name").asText());
               }
               case "response.output_item.done" -> {
                 var item = event.path("item");
+                if ("mcp_list_tools".equals(item.path("type").asText())) CodiTurnTiming.toolsListed();
                 if ("mcp_call".equals(item.path("type").asText())) {
                   if (item.hasNonNull("error")) call.toolError();
                   activity.result(item.path("id").asText(), item.hasNonNull("error"), "도구에서 결과를 받았습니다.");
