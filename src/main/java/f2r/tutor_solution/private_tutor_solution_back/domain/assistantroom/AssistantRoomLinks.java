@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 비서 전용 글쓰기 링크(capability link). MCP 커넥터를 붙일 수 없는 비서 앱이 로그인 없이 그 방 하나에만 글을 쓴다.
- * 원장이 같은 이름으로 새 링크를 만들면 이전 링크는 꺼진다. 코디가 묻기·맡기기로 보내는 링크는 이전 링크를 끄지 않는다(issueKeepingOthers).
+ * 비서 하나·방 하나마다 켜진 링크는 하나다(같은 이름으로 새로 만들면 이전 링크는 꺼진다).
  * 주소의 토큰은 256비트 무작위 값이며 DB에는 SHA-256만 저장한다(토큰은 만들 때 한 번만 보이고 로그에 남기지 않는다).
  * 기본 30일 만료, 원장이 언제든 끈다.
  * 글쓰기 폼에는 토큰에 묶인 일회성 폼 값(HMAC)을 넣어 다른 링크·다른 사이트에서 만든 폼을 거절한다.
@@ -92,18 +92,6 @@ public class AssistantRoomLinks {
     return issue(room, AssistantRoomService.assistantLabel(label));
   }
 
-  /**
-   * 비서들에게 묻기·일 맡기기처럼 코디가 그때그때 보내는 링크(2026-12-14 운영: 묻기 한 번마다 같은 이름의 이전 링크가 꺼져,
-   * 원장이 이미 다른 비서 앱에 붙여 둔 링크가 「꺼졌거나 기간이 지났습니다」가 됐다). 같은 이름의 켜진 링크를 끄지 않고 새 링크를 하나 더 만든다.
-   * 원장이 「새 링크」를 직접 만들 때만 {@link #issue(AuthenticatedPrincipal, long, String)}가 이전 링크를 끈다.
-   */
-  @Transactional
-  public Issued issueKeepingOthers(AuthenticatedPrincipal owner, long roomId, String label) {
-    var room = rooms.room(owner, roomId);
-    if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 링크를 만들 수 없습니다.");
-    return mint(room, AssistantRoomService.assistantLabel(label));
-  }
-
   /** 기본 비서들(피클·제미나이·그록)의 링크를 한 번에 만든다. */
   @Transactional
   public List<Issued> issueDefaults(AuthenticatedPrincipal owner, long roomId) {
@@ -118,11 +106,6 @@ public class AssistantRoomLinks {
       old.revoke(now);
       links.save(old);
     }
-    return mint(room, name);
-  }
-
-  private Issued mint(AssistantRoom room, String name) {
-    var now = rooms.now();
     byte[] bytes = new byte[32];
     RANDOM.nextBytes(bytes);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

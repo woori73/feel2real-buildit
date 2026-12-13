@@ -217,55 +217,6 @@ class AssistantRoomLinksTest {
   }
 
   @Test
-  void givenOwnerAlreadyPastedLink_whenAskRunIssuesLinkForSameLabel_thenPreviousLinkStillResolves() {
-    // given: 원장이 다른 비서 앱에 붙여 둔 「제미나이」 링크 하나(모든 저장 링크를 해시로 찾게 한다)
-    var saved = new java.util.HashMap<String, AssistantRoomLink>();
-    doAnswer(call -> {
-      AssistantRoomLink link = call.getArgument(0);
-      if (link.getId() == null) AssistantRoomServiceTest.withId(link, ids.incrementAndGet());
-      saved.put(link.getTokenHash(), link);
-      return link;
-    }).when(links).save(any());
-    doAnswer(call -> Optional.ofNullable(saved.get(call.<String>getArgument(0)))).when(links).findByTokenHash(any());
-    when(links.findByRoomIdAndLabelAndRevokedAtIsNull(1L, "제미나이"))
-        .thenAnswer(call -> saved.values().stream().filter(l -> l.getRevokedAt() == null).toList());
-    when(posts.findTop500ByRoomIdOrderByIdAsc(1L)).thenReturn(List.of());
-    String pasted = sut.issue(owner, 1L, "제미나이").path().substring(AssistantRoomLinks.PATH.length());
-
-    // when: 코디가 비서들에게 묻기를 두 번 돌린다
-    String first = sut.issueKeepingOthers(owner, 1L, "제미나이").path().substring(AssistantRoomLinks.PATH.length());
-    sut.issueKeepingOthers(owner, 1L, "제미나이");
-
-    // then: 붙여 둔 링크와 묻기 링크가 모두 열린다
-    assertThat(sut.page(pasted).label()).isEqualTo("제미나이");
-    assertThat(sut.page(first).label()).isEqualTo("제미나이");
-    assertThat(saved.values()).allSatisfy(link -> assertThat(link.getRevokedAt()).isNull());
-  }
-
-  @Test
-  void givenAskLinksExist_whenOwnerIssuesNewLinkExplicitly_thenAllOldLinksForLabelAreTurnedOff() {
-    // given
-    var saved = new java.util.HashMap<String, AssistantRoomLink>();
-    doAnswer(call -> {
-      AssistantRoomLink link = call.getArgument(0);
-      if (link.getId() == null) AssistantRoomServiceTest.withId(link, ids.incrementAndGet());
-      saved.put(link.getTokenHash(), link);
-      return link;
-    }).when(links).save(any());
-    when(links.findByRoomIdAndLabelAndRevokedAtIsNull(1L, "제미나이"))
-        .thenAnswer(call -> saved.values().stream().filter(l -> l.getRevokedAt() == null).toList());
-    sut.issueKeepingOthers(owner, 1L, "제미나이");
-    sut.issueKeepingOthers(owner, 1L, "제미나이");
-
-    // when: 원장이 「새 링크」를 직접 만든다
-    String fresh = sut.issue(owner, 1L, "제미나이").path().substring(AssistantRoomLinks.PATH.length());
-
-    // then: 새 링크 하나만 켜져 있다
-    assertThat(saved.values()).filteredOn(link -> link.getRevokedAt() == null)
-        .singleElement().satisfies(link -> assertThat(link.getTokenHash()).isEqualTo(AssistantRoomLinks.hash(fresh)));
-  }
-
-  @Test
   void givenLinkUsed_whenOwnerListsLinks_thenLastUsedShownAndNoTokenOrHash() {
     // given
     String token = issuedToken();
