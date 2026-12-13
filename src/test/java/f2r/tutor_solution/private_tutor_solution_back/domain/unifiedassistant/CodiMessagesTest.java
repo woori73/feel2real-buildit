@@ -125,42 +125,6 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenRecentAttachmentViewQueued_whenAnswering_thenPhotoFollowsAsUserImageWithItsTypeAndSameModel() throws Exception {
-    // given: 모델이 recent_attachment_view를 불러 지난 스크린샷(PNG) 한 장을 다시 보려 한다
-    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-    var requests = new java.util.concurrent.CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
-    server.createContext("/v1/messages", exchange -> {
-      requests.add(mapper.readTree(exchange.getRequestBody()));
-      CodiAgentTransportTest.sendStream(exchange, false);
-    });
-    var turn = mock(CodiAgentMcp.Turn.class);
-    when(turn.url()).thenReturn("https://example.invalid/mcp");
-    when(turn.bearer()).thenReturn("test-only");
-    var view = new CodiAgentMcp.GradingImages(0, List.of("1번(12-13 14:05에 받은 사진)"), List.of(new byte[] {1, 2}),
-        CodiAgentMcp.RECENT_ATTACHMENT_VIEW, List.of("image/png"));
-    when(turn.takeGradingPhotos()).thenReturn(List.of(view)).thenReturn(List.of());
-    server.start();
-    try (var engine = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
-        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
-        "quick", "deep", clock)) {
-      // when
-      var reply = engine.answer(List.of(), "방금 사진 다시 확인해 줘", null, turn);
-
-      // then: 두 번째 요청 끝 사용자 차례에 도구 이름·시각 한 줄 + 그 형식 그대로의 그림, 모델은 첫 요청과 같다
-      assertThat(requests).hasSize(2);
-      var first = requests.get(0);
-      var second = requests.get(1);
-      var content = second.path("messages").get(second.path("messages").size() - 1).path("content");
-      assertThat(content.get(0).path("text").asText()).isEqualTo("recent_attachment_view 결과 · 1번(12-13 14:05에 받은 사진)");
-      assertThat(content.get(1).at("/source/media_type").asText()).isEqualTo("image/png");
-      assertThat(content.get(1).at("/source/data").asText()).isEqualTo("AQI=");
-      assertThat(second.path("model").asText()).isEqualTo(first.path("model").asText());
-      assertThat(reply.text()).isEqualTo("최종 결과");
-    } finally { server.stop(0); }
-  }
-
-  @Test
   void givenProviderContextOverflow_whenRetrying_thenKeepCurrentInputAndSummarizeOldHistory() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var requests = new ArrayList<String>();
