@@ -264,8 +264,8 @@ class CodiMessages implements AutoCloseable {
         blocks.add(imageBlock(group.images().get(i), group.mimeType(i),
             group == groups.getLast() && i + 1 == group.images().size()));
     }
-    // 채점 사진은 깊은 모델로 이어 가고, 지난 사진 다시 보기(recent_attachment_view)만이면 이번 턴의 모델·설정 그대로 이어 간다(캐시 유지).
-    boolean grading = groups.stream().anyMatch(g -> !CodiAgentMcp.RECENT_ATTACHMENT_VIEW.equals(g.tool()));
+    // 채점 사진은 깊은 모델로 이어 가고, 지난 사진 다시 보기·휴대폰 화면 사진만이면 이번 턴의 모델·설정 그대로 이어 간다(캐시 유지).
+    boolean grading = groups.stream().anyMatch(CodiAgentMcp.GradingImages::grading);
     if (!grading) return original.toBuilder().addUserMessageOfBetaContentBlockParams(blocks).build();
     return original.toBuilder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
         .thinking(BetaThinkingConfigAdaptive.builder().build()).addUserMessageOfBetaContentBlockParams(blocks).build();
