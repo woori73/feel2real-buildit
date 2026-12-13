@@ -83,7 +83,7 @@ class CodiPersonaTest {
     // then
     assertThat(instruction).contains("사용자의 개인 비서실장", "사용자의 선호·말투", "사용자 본인과 사용자의 일")
         .doesNotContain("원장");
-    assertThat(memoryTool).contains("사용자가 기억해 달라고 한", "사용자가 정한 호칭").doesNotContain("원장");
+    assertThat(memoryTool).contains("일에 관한 사실·결정·진행 중인 일", "사용자가 정한 호칭").doesNotContain("원장");
   }
 
   @Test
