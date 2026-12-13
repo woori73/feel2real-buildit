@@ -40,16 +40,18 @@ test('given 서버 알림 목록 when 정리하면 then 숨기기 키가 없거�
   assert.equal(safeHref('/dashboard/factory'), true);
 });
 
-test('given 알림 카드 when 「코디에게 맡기기」를 누르면 then 입력창만 채우고 보내지 않는다', () => {
+test('given 알림 카드 when 「코디에게 맡기기」를 누르면 then 채운 요청을 한 번에 바로 보낸다', () => {
   // given
   const doc = fakeDoc();
   const box = doc.createElement('details');
   const filled = [];
+  let sent = 0;
   // when
-  render(box, [ALERT], { input: 'INPUT', box, fill: (input, text) => filled.push([input, text]) });
+  render(box, [ALERT], { input: 'INPUT', box, fill: (input, text) => filled.push([input, text]), submit: () => sent++ });
   const ask = all(box).find(n => n.className === 'codi-alert-ask');
   ask.listeners.click();
   // then
+  assert.equal(sent, 1);
   assert.equal(box.hidden, false);
   assert.equal(box.open, true);
   assert.deepEqual(filled, [['INPUT', '채점 대기 목록 보여 줘']]);
@@ -235,4 +237,16 @@ test('given 화면이 숨겨진 상태 when 주기가 돌면 then 다시 읽지 
   listeners.visibilitychange();
   // then
   assert.equal(ticks, 2);
+});
+
+test('given 입력창이 잠겨 채우지 못하면 when 카드 단추를 누르면 then 보내지 않는다', () => {
+  // given
+  const doc = fakeDoc();
+  const box = doc.createElement('details');
+  let sent = 0;
+  // when
+  render(box, [ALERT], { input: 'INPUT', box, fill: () => false, submit: () => sent++ });
+  all(box).find(n => n.className === 'codi-alert-ask').listeners.click();
+  // then
+  assert.equal(sent, 0);
 });

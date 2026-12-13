@@ -36,7 +36,7 @@
     return [...base.filter(item => item !== MEETING_STARTER).slice(0, MAX - 1), MEETING_STARTER];
   }
 
-  // 입력창만 채운다(보내지 않음). 먼저 알리기 카드의 「코디에게 맡기기」도 같은 함수를 쓴다.
+  // 입력창만 채운다(보내지 않음). 먼저 알리기 카드의 「코디에게 맡기기」는 채운 뒤 바로 보낸다.
   function fill(input, text) {
     if (!input || input.readOnly) return false;
     input.value = text;

@@ -119,7 +119,9 @@
         ask.type = 'button';
         ask.addEventListener('click', () => {
           pendingRef = action.ref || null;
-          (opts.fill || root?.codiNextSteps?.fill)?.(opts.input, action.value);
+          // 카드 단추 한 번으로 바로 보낸다(입력창에 채운 뒤 화살표를 또 누르지 않게).
+          const filled = (opts.fill || root?.codiNextSteps?.fill)?.(opts.input, action.value);
+          if (filled !== false) (opts.submit || (() => opts.input?.form?.requestSubmit?.()))();
         });
         actions.append(ask);
       }
