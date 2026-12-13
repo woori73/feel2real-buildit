@@ -19,6 +19,7 @@
 .sc-chip { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: 48px; padding: 8px 16px;
   border: 1px solid var(--na-accent); border-radius: 999px; background: #fff; color: var(--na-accent); font-size: 1rem; font-weight: 700;
   cursor: pointer; max-width: 100%; text-align: center; }
+a.sc-chip { text-decoration: none; }
 .sc-chip.is-main { flex: 1 1 100%; border-radius: 14px; background: var(--na-accent); color: #fff; font-size: 1.1rem; min-height: 56px; }
 .sc-chip[aria-pressed="true"] { background: var(--na-accent); color: #fff; }
 .sc-credit { display: block; font-size: .72rem; font-weight: 400; opacity: .85; }

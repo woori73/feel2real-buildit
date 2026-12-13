@@ -140,4 +140,22 @@ class StudentAppTokenFilterTest {
     assertThat(image.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_STUDENT_APP");
     assertThat(page).isNull();
   }
+
+  @Test
+  @DisplayName("given 다른 로그인이 없을 때 when 수능 영어 해설 PDF를 받으면 then 앱 쿠키로 인증되고, 쿠키가 없거나 폐기된 코드면 인증 없음")
+  void csatPdf_appCookieOnly() throws Exception {
+    // given
+    active(3L, 7L);
+    when(codes.activeSession(4L, 8L)).thenReturn(Optional.empty());
+    // when
+    Authentication withApp = run("/csat/2027-english/pdf", token(7, 3)).get(0);
+    Authentication anonymous = run("/csat/2027-english/pdf", null).get(0);
+    Authentication revoked = run("/csat/2027-english/pdf", token(8, 4)).get(0);
+    Authentication page = run("/csat/2027-english", token(7, 3)).get(0);
+    // then
+    assertThat(withApp.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_STUDENT_APP");
+    assertThat(anonymous).isNull();
+    assertThat(revoked).isNull();
+    assertThat(page).isNull();
+  }
 }
