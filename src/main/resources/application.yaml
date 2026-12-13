@@ -18,8 +18,8 @@ buildit:
     disabled-user-ids: ${CODI_APP_DISABLED_USER_IDS:}
   # F2R 학원 전용 코디(재원생 파일럿, 2026-12-26~). 학생은 무료, 결제·한도 구매 화면 없음.
   student-codi:
-    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 10~15명 파일럿이라 넉넉하게.
-    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:60}
+    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-13: 30회.
+    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:30}
     # 원본 사용 기록 보관: 파일럿 끝 + retention-days. 주간 집계 숫자는 남는다.
     pilot-end: ${STUDENT_CODI_PILOT_END:2027-02-28}
     retention-days: ${STUDENT_CODI_RETENTION_DAYS:90}
