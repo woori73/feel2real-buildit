@@ -61,6 +61,16 @@ public class CodiAgentMcp {
    * 같은 사용자·기기·기능을 전에 배웠으면 비서에게 묻지 않고 기억에서 준다. 코디 대화 턴 전용(phone_task와 같은 조건). 부를지는 모델이 정한다.
    */
   public static final String PHONE_ASK_ASSISTANT = "phone_ask_device_assistant";
+  /**
+   * 최근 첨부 사진 다시 보기(2026-12-13 원장 실사용): 사용자가 앞 턴에 보낸 사진을 다음 턴에 다시 물으면 모델이 사진 없이 「안 보인다」며 맞게 한 설명을
+   * 거두었다. 서버에 남은 최근 사진(CodiRecentImages, 방마다 3장)을 모델이 스스로 골라 다시 본다. 부를지는 모델이 정한다(낱말로 고르지 않는다).
+   */
+  public static final String RECENT_ATTACHMENT_VIEW = "recent_attachment_view";
+  /**
+   * 승인 기다리는 카드·초안 목록(2026-12-13 원장 실사용): 「승인 기다리는 초안 보여 줘」가 외부 비서 위임 카드로 가고, 건수를 조회 없이 말했다.
+   * 코디 대화의 승인 카드와 F2R 승인 대기 초안을 한 번에 읽는다(읽기 전용).
+   */
+  public static final String PENDING_APPROVALS = "codi_pending_approvals";
   /** 화면 읽기 결과 글의 상한(자). 넘으면 앞부분만 주고 truncated=true. */
   static final int SCREEN_TEXT_LIMIT = 8000;
   /**
@@ -236,9 +246,45 @@ public class CodiAgentMcp {
     }
   }
 
-  public record GradingImages(long gradingId, List<String> labels, List<byte[]> images) {
+  /**
+   * 이번 응답 뒤 사용자 차례에 그림으로 붙일 사진 묶음. 호스티드 MCP 도구 결과에는 그림이 모델까지 가지 않으므로, 공급자 루프(CodiMessages·CodiChatGpt)가
+   * 응답이 끝난 뒤 이 묶음을 다음 요청에 붙인다. tool: 사진을 준 도구(f2r_grading_photos·recent_attachment_view), mimeTypes: 사진마다의 형식.
+   */
+  public record GradingImages(long gradingId, List<String> labels, List<byte[]> images, String tool, List<String> mimeTypes) {
+    public GradingImages(long gradingId, List<String> labels, List<byte[]> images) {
+      this(gradingId, labels, images, "f2r_grading_photos", Collections.nCopies(images.size(), "image/jpeg"));
+    }
+
+    /** 그림 앞에 붙는 한 줄: 어느 도구의 결과이고 무엇인지. */
+    public String header() {
+      String what = String.join(", ", labels);
+      if (RECENT_ATTACHMENT_VIEW.equals(tool)) return tool + " 결과 · " + what;
+      return tool + " 결과 · gradingId=" + gradingId + (what.isEmpty() ? "" : " · " + what);
+    }
+
+    public String mimeType(int index) {
+      return index < mimeTypes.size() ? mimeTypes.get(index) : "image/jpeg";
+    }
+
     @Override public String toString() { return "GradingImages"; }
   }
+
+  /** 서버에 남은 최근 첨부 사진 한 장(가장 최근이 앞). photoNumber: 그 턴에서 몇 번째 사진인가(1부터), thisConversation: 지금 대화의 사진인가. */
+  public record RecentAttachment(Instant sentAt, int photoNumber, int photosInTurn, String mediaType, byte[] bytes,
+      boolean thisConversation) {
+    @Override public String toString() { return "RecentAttachment"; }
+  }
+
+  /** 최근 첨부 사진 저장소(unifiedassistant.CodiRecentImages). 사용자 id·학원은 서버가 연 턴에서만 온다. */
+  public interface RecentAttachments {
+    List<RecentAttachment> recent(long owner, long academy);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<RecentAttachments> recentAttachments;
+
+  /** 코디 대화에서 아직 결정하지 않은 승인 카드 한 장. jobId: F2R 초안 확인 카드면 그 작업 id(아니면 null). */
+  public record PendingCard(String cardId, String kind, String title, Instant createdAt, Instant expiresAt, String jobId) {}
 
   /**
    * 이번 턴에 받아 둔 파일(원장 결정 2026-12-12). 지금은 비서방 글 첨부(source=ASSISTANT_ROOM)를 assistant_room_attachment_fetch로 받는다.
@@ -328,20 +374,29 @@ public class CodiAgentMcp {
     public String url() { return oauth.resource(); }
 
 
-    public synchronized boolean hasPendingPhotos() { return !pendingPhotos.isEmpty(); }
+    /** recent_attachment_view가 고른 사진(응답 뒤 사용자 차례에 그림으로 붙는다). */
+    private final List<GradingImages> pendingViews = new ArrayList<>();
+    /** 이번 요청에 이미 붙인 최근 사진 번호(0 = 전부). 같은 사진을 한 요청에 두 번 붙이지 않는다. */
+    private final Set<Integer> viewed = new HashSet<>();
+
+    public synchronized boolean hasPendingPhotos() { return !pendingPhotos.isEmpty() || !pendingViews.isEmpty(); }
 
     public synchronized List<GradingImages> takeGradingPhotos() {
-      if (pendingPhotos.isEmpty()) return List.of();
+      if (pendingPhotos.isEmpty() && pendingViews.isEmpty()) return List.of();
       if (live.get(bearer) != this || !until.isAfter(clock.instant()))
         throw McpOAuth.error(401, "invalid_token");
-      definition(identity(this), "f2r_grading_photos");
       var groups = new ArrayList<GradingImages>();
-      pendingPhotos.forEach((id, bundle) -> {
-        var labels = json.valueToTree(bundle.get("images"));
-        groups.add(new GradingImages(id, labels.valueStream().map(JsonNode::asText).toList(), bundle.images()));
-        forwarded.add(id);
-      });
-      pendingPhotos.clear();
+      if (!pendingPhotos.isEmpty()) {
+        definition(identity(this), "f2r_grading_photos");
+        pendingPhotos.forEach((id, bundle) -> {
+          var labels = json.valueToTree(bundle.get("images"));
+          groups.add(new GradingImages(id, labels.valueStream().map(JsonNode::asText).toList(), bundle.images()));
+          forwarded.add(id);
+        });
+        pendingPhotos.clear();
+      }
+      groups.addAll(pendingViews);
+      pendingViews.clear();
       return List.copyOf(groups);
     }
 
@@ -351,10 +406,13 @@ public class CodiAgentMcp {
      */
     public synchronized void restart() {
       forwarded.clear();
+      viewed.clear();
     }
 
     public synchronized void close() {
       pendingPhotos.clear();
+      pendingViews.clear();
+      viewed.clear();
       files.clear();
       forwarded.clear();
       live.remove(bearer);
@@ -409,6 +467,11 @@ public class CodiAgentMcp {
 
     /** 대화 턴이 끝난 뒤 끝난 휴대폰 작업의 결과를 대화에 코디의 말로 올린다(사용자 말풍선 없음). drafts: 함께 띄울 승인 카드(0~1개). */
     default void post(AuthenticatedPrincipal owner, long academy, String reply, List<Decision> drafts) {}
+
+    /** 지금 대화에서 아직 누르지 않은(만료 전) 승인 카드. 오래된 것부터. */
+    default List<PendingCard> pendingCards(AuthenticatedPrincipal owner, long academy) {
+      return List.of();
+    }
   }
 
   static boolean ownerDraftTool(String name) {
@@ -454,6 +517,11 @@ public class CodiAgentMcp {
           "annotations", Map.of("readOnlyHint", true)));
     }
     if (turn != null && roomFileAccess(identity)) available.add(McpAssistantRoomTools.fetchDefinition());
+    // 코디 대화 턴 전용 읽기 도구 둘: 사진·카드가 있든 없든 늘 같은 자리에 붙여 도구 목록(캐시 앞부분)이 턴마다 바뀌지 않게 한다.
+    if (turn != null && recentAttachments != null && recentAttachments.getIfAvailable() != null)
+      available.add(recentAttachmentViewDefinition());
+    if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
+      available.add(pendingApprovalsDefinition());
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
@@ -603,6 +671,8 @@ public class CodiAgentMcp {
     if (PHONE_TASK.equals(name)) return phoneTask(turn, args);
     if (PHONE_SCREEN_READ.equals(name)) return phoneScreenRead(turn, args);
     if (PHONE_ASK_ASSISTANT.equals(name)) return phoneAskAssistant(turn, args);
+    if (RECENT_ATTACHMENT_VIEW.equals(name)) return recentAttachmentView(turn, args);
+    if (PENDING_APPROVALS.equals(name)) return pendingApprovals(turn, i, args);
     if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name))
       throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
@@ -611,7 +681,9 @@ public class CodiAgentMcp {
           throw McpOAuth.error(403, "tool_not_granted");
         var draft = wikiMaterials.stage(i.principal(), args, turn.attachments());
         propose(turn, name, draft.arguments(), draft.summary());
-        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON", "summary", draft.summary()), false);
+        var reply = new LinkedHashMap<String, Object>(awaitingOwner(name));
+        reply.put("summary", draft.summary());
+        return new ToolReply(reply, false);
       }
     }
     if (CodiMemories.TOOL.equals(name)) {
@@ -620,14 +692,14 @@ public class CodiAgentMcp {
           throw McpOAuth.error(403, "tool_not_granted");
         var draft=memories.prepare(i.principal(),args);
         propose(turn,name,draft,draft.path("subject").asText()+" · "+draft.path("note").asText());
-        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+        return new ToolReply(awaitingOwner(name), false);
       }
     }
     if (CodiScheduledAbsences.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || !canSchedule(i, turn.academy)) throw McpOAuth.error(403, "tool_not_granted");
         propose(turn, name, args, CodiScheduledAbsences.preview(args));
-        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+        return new ToolReply(awaitingOwner(name), false);
       }
     }
     if (demoTool(name)) {
@@ -635,7 +707,7 @@ public class CodiAgentMcp {
         if (live.get(turn.bearer) != turn || !demo.allowed(name, turn.academy, i))
           throw McpOAuth.error(403, "tool_not_granted");
         propose(turn, name, args, demo.preview(name, args));
-        return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON"), false);
+        return new ToolReply(awaitingOwner(name), false);
       }
     }
     if (McpAssistantRoomTools.FETCH.equals(name)) return fetchRoomFile(turn, i, args);
@@ -804,6 +876,183 @@ public class CodiAgentMcp {
     return new ToolReply(howToReply(howTo), false);
   }
 
+  static Map<String, Object> recentAttachmentViewDefinition() {
+    return Map.of("name", RECENT_ATTACHMENT_VIEW,
+        "description", "사용자가 앞서 보낸 사진 중 서버에 남은 최근 사진(최대 " + RECENT_KEEP + "장, 가장 최근이 index 1)을 다시 봅니다. 읽기만 합니다."
+            + " 지난 턴에서 코디는 그 사진을 실제로 보고 답했고, 그때 답에 적은 사진 설명은 본 것에 근거한 기록입니다."
+            + " 지금 요청에 그 사진이 그림으로 들어 있지 않은데 사용자가 그 사진을 다시 묻거나 다시 확인해야 하면 이 도구로 다시 봅니다"
+            + "(지금 요청에 이미 그 그림이 붙어 있으면 부르지 않아도 됩니다)."
+            + " index를 비우면 남은 사진 전부를, index를 주면 그 한 장을 봅니다."
+            + " 결과 글에는 사진마다 보낸 시각(지난 턴 서버 기록과 같은 「MM-dd HH:mm」)과 지금 대화의 사진인지가 있고,"
+            + " 사진은 이 응답 바로 뒤 사용자 차례에 그림으로 붙으니 그림을 본 뒤 답합니다."
+            + " 남은 사진이 없으면(available=0) 오래되어 지워진 것이므로 사용자에게 다시 보내 달라고 합니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of("index", Map.of("type", "integer", "minimum", 1, "maximum", RECENT_KEEP,
+                "description", "1 = 가장 최근 사진. 비우면 남은 사진 전부")),
+            "additionalProperties", false),
+        "annotations", Map.of("readOnlyHint", true));
+  }
+
+  static Map<String, Object> pendingApprovalsDefinition() {
+    return Map.of("name", PENDING_APPROVALS,
+        "description", "지금 사용자의 승인을 기다리는 것을 읽습니다(읽기 전용):"
+            + " ① 코디 대화에 올라가 아직 누르지 않은 승인 카드(만든 뒤 30분 동안 유효)"
+            + " ② F2R 승인 대기 초안(만료 전, F2R 승인 화면·「먼저 알리기」 건수와 같은 기준)."
+            + " 결과: 전체 건수 count와 항목마다 제목·종류·만든 시각·만료 시각·상태·있는 곳(codiCard/f2rDraft)."
+            + " 「승인 기다리는 초안 보여 줘」「확인할 거 뭐 남았어?」처럼 승인·확인 대기 건을 물으면 이 도구로 바로 읽고, 건수와 목록은 이 결과대로 말합니다."
+            + " 이 기록은 코디·F2R 안에 있어 휴대폰의 다른 비서 앱은 볼 수 없으므로 그 비서에게 맡기지 않습니다."
+            + " 승인·취소는 사용자가 카드나 F2R 승인 화면에서 직접 누릅니다.",
+        "inputSchema", Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
+        "annotations", Map.of("readOnlyHint", true));
+  }
+
+  /** recent_attachment_view의 사진 상한(CodiRecentImages.KEEP과 같은 값). */
+  static final int RECENT_KEEP = 3;
+  private static final java.time.format.DateTimeFormatter TURN_TIME =
+      java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE);
+  private static final java.time.format.DateTimeFormatter LIST_TIME =
+      java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE);
+
+  /**
+   * 서버에 남은 최근 사진을 다시 본다. 사용자 id·학원은 턴에서만 가져온다(다른 사용자의 사진을 고를 길이 없다). 그림은 호스티드 MCP 결과로는
+   * 모델까지 가지 않으므로 턴에 맡겨 두고, 공급자 루프가 응답 뒤 사용자 차례에 붙인다(f2r_grading_photos와 같은 길). 사용자가 직접 보낸 사진이라
+   * 이번 턴 첨부처럼 남의 글로 표시하지 않는다.
+   */
+  private ToolReply recentAttachmentView(Turn turn, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    var store = recentAttachments == null ? null : recentAttachments.getIfAvailable();
+    if (store == null) throw McpOAuth.error(403, "tool_not_granted");
+    for (String key : args.propertyNames())
+      if (!"index".equals(key)) throw McpOAuth.error(400, "invalid_arguments");
+    Integer index = null;
+    if (args.has("index") && !args.get("index").isNull()) {
+      if (!args.get("index").canConvertToInt()) throw McpOAuth.error(400, "invalid_index");
+      index = args.get("index").asInt();
+      if (index < 1 || index > RECENT_KEEP) throw McpOAuth.error(400, "invalid_index");
+    }
+    var photos = store.recent(turn.owner, turn.academy);
+    var out = new LinkedHashMap<String, Object>();
+    out.put("available", photos.size());
+    var list = new ArrayList<Map<String, Object>>();
+    for (int n = 0; n < photos.size(); n++) list.add(recentPhotoLine(n + 1, photos.get(n)));
+    out.put("photos", list);
+    if (photos.isEmpty()) {
+      out.put("message", "서버에 남은 최근 사진이 없습니다(방마다 최근 " + RECENT_KEEP + "장만 두고 오래된 사진은 지웁니다). 다시 봐야 하면 사용자에게 사진을 다시 보내 달라고 하세요.");
+      return new ToolReply(out, false);
+    }
+    if (index != null && index > photos.size()) {
+      out.put("message", "index " + index + "번 사진은 없습니다. 남은 사진은 " + photos.size() + "장입니다.");
+      return new ToolReply(out, false);
+    }
+    int key = index == null ? 0 : index;
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if (turn.viewed.contains(key) || turn.viewed.contains(0)) {
+        out.put("imageDelivery", "attached");
+        out.put("message", "그 사진은 이번 요청에 이미 그림으로 붙어 있습니다.");
+        return new ToolReply(out, false);
+      }
+      var chosen = index == null ? photos : List.of(photos.get(index - 1));
+      var labels = new ArrayList<String>();
+      var images = new ArrayList<byte[]>();
+      var types = new ArrayList<String>();
+      for (int n = 0; n < chosen.size(); n++) {
+        int number = index == null ? n + 1 : index;
+        var photo = chosen.get(n);
+        labels.add(number + "번(" + TURN_TIME.format(photo.sentAt()) + "에 받은 사진"
+            + (photo.photosInTurn() > 1 ? ", 그 턴의 " + photo.photoNumber() + "/" + photo.photosInTurn() + "장" : "")
+            + (photo.thisConversation() ? "" : ", 앞 대화") + ")");
+        images.add(photo.bytes());
+        types.add(photo.mediaType());
+      }
+      turn.pendingViews.add(new GradingImages(0, labels, images, RECENT_ATTACHMENT_VIEW, types));
+      turn.viewed.add(key);
+    }
+    out.put("shown", index == null ? "all" : index);
+    out.put("imageDelivery", "pending_attachment");
+    out.put("message", "고른 사진을 이 응답 바로 뒤 사용자 차례에 그림으로 붙입니다. 그림을 본 뒤 답하세요.");
+    return new ToolReply(out, false);
+  }
+
+  private static Map<String, Object> recentPhotoLine(int index, RecentAttachment photo) {
+    var line = new LinkedHashMap<String, Object>();
+    line.put("index", index);
+    line.put("sentAt", TURN_TIME.format(photo.sentAt()));
+    if (photo.photosInTurn() > 1) line.put("photoInTurn", photo.photoNumber() + "/" + photo.photosInTurn());
+    line.put("thisConversation", photo.thisConversation());
+    return line;
+  }
+
+  /**
+   * 승인 기다리는 카드·초안 목록. 코디 대화 카드(OwnerDraftInbox.pendingCards)와 F2R 승인 대기 초안(f2r_job_status를 jobId 없이 부른 결과)을
+   * 합치고, 같은 jobId는 한 번만 센다. F2R 쪽을 읽지 못하면 그 사실을 결과에 적는다(건수를 지어내지 않게).
+   */
+  private ToolReply pendingApprovals(Turn turn, McpOAuth.Identity identity, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
+    if (inbox == null) throw McpOAuth.error(403, "tool_not_granted");
+    if (!args.isEmpty()) throw McpOAuth.error(400, "no_arguments");
+    var items = new ArrayList<Map<String, Object>>();
+    var jobs = new HashSet<String>();
+    int codiCards = 0;
+    for (var card : inbox.pendingCards(identity.principal(), turn.academy)) {
+      var item = new LinkedHashMap<String, Object>();
+      item.put("where", "codiCard");
+      item.put("title", card.title());
+      item.put("kind", card.kind());
+      item.put("status", "review_required");
+      item.put("createdAt", LIST_TIME.format(card.createdAt()));
+      item.put("expiresAt", LIST_TIME.format(card.expiresAt()));
+      if (card.jobId() != null) {
+        item.put("jobId", card.jobId());
+        jobs.add(card.jobId());
+      }
+      items.add(item);
+      codiCards++;
+    }
+    var out = new LinkedHashMap<String, Object>();
+    int f2rDrafts = 0;
+    boolean f2rRead = false;
+    if (gateway.tools(identity).stream().anyMatch(t -> "f2r_job_status".equals(t.get("name")))) {
+      try {
+        var reply = json.valueToTree(gateway.execute(identity, "f2r_job_status", json.createObjectNode()));
+        if (reply.hasNonNull("error")) out.put("f2rError", reply.get("error").asText());
+        else {
+          f2rRead = true;
+          for (JsonNode draft : reply.path("drafts")) {
+            String job = draft.path("jobId").asText("");
+            if (!job.isEmpty() && jobs.contains(job)) {
+              items.stream().filter(it -> job.equals(it.get("jobId"))).forEach(it -> it.put("alsoOnF2rApprovalScreen", true));
+              continue;
+            }
+            var item = new LinkedHashMap<String, Object>();
+            item.put("where", "f2rDraft");
+            item.put("title", draftSummary(draft.path("summary")));
+            item.put("kind", draft.path("kind").asText(""));
+            item.put("status", draft.path("status").asText(""));
+            item.put("createdAt", draft.path("createdAt").asText("").replace('T', ' '));
+            item.put("expiresAt", draft.path("expiresAt").asText("").replace('T', ' '));
+            if (!job.isEmpty()) item.put("jobId", job);
+            if (draft.hasNonNull("approvalUrl")) item.put("approvalUrl", draft.get("approvalUrl").asText());
+            items.add(item);
+            f2rDrafts++;
+          }
+        }
+      } catch (Exception failure) {
+        out.put("f2rError", "F2R 승인 대기 초안을 읽지 못했습니다.");
+      }
+    }
+    out.put("count", items.size());
+    out.put("codiCards", codiCards);
+    out.put("f2rDrafts", f2rDrafts);
+    out.put("f2rChecked", f2rRead);
+    out.put("checkedAt", LIST_TIME.format(clock.instant()));
+    out.put("items", items);
+    if (!f2rRead)
+      out.put("note", "F2R 승인 대기 초안은 확인하지 못했습니다. count는 코디 대화 카드만 센 값입니다.");
+    return new ToolReply(out, false);
+  }
+
   /** 화면 읽기 결과를 모델에 줄 모양으로. 화면 글에서 비밀값 꼴(「비밀번호: …」·API 키)은 한 번 더 가린다. */
   static LinkedHashMap<String, Object> screenReadReply(
       f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead read) {
@@ -967,11 +1216,20 @@ public class CodiAgentMcp {
 
   /** 승인 카드로 넘긴 쓰기 도구의 모델용 결과. 화면에는 나가지 않는다. */
   static Map<String, Object> awaitingOwner(String tool) {
+    var out = new LinkedHashMap<String, Object>();
+    out.put("status", "AWAITING_OWNER_BUTTON");
+    out.put("executed", false);
+    out.put("message", AWAITING_MESSAGE);
     if (McpGateway.SAVE_PARENT_NOTICE_DRAFT.equals(tool))
-      return Map.of("status", "AWAITING_OWNER_BUTTON",
-          "note", "사용자가 승인하면 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다. 대시보드로 가라고 안내하지 마세요.");
-    return Map.of("status", "AWAITING_OWNER_BUTTON");
+      out.put("note", "사용자가 승인하면 화면에 「카톡으로 보내기」 버튼이 바로 생깁니다. 대시보드로 가라고 안내하지 마세요.");
+    return out;
   }
+
+  /**
+   * 승인 카드로 넘긴 결과의 사실 한 줄(2026-12-13 원장 실사용: 카드만 올린 뒤 「취소 승인했습니다」라고 말함). 실행·기록 여부와 결과가 어디에 남는지만 적는다.
+   */
+  static final String AWAITING_MESSAGE = "사용자 화면에 승인 카드를 올렸습니다. 아직 실행·기록·취소하지 않았습니다."
+      + " 사용자가 카드에서 승인을 눌러야 실행되고, 그 결과는 대화의 다음 서버 기록에 남습니다.";
 
   private String draftSummary(Object summary) {
     var fields = json.valueToTree(summary);
