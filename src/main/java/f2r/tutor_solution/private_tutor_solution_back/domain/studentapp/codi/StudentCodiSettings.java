@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
  *   <li>dailyLimit: 학생 1명의 하루 AI 질문 수(사진 풀이 포함). 재원생 파일럿은 무료이고 10~15명 규모라 넉넉히 둔다.</li>
  *   <li>pilotEnd·retentionDays: 원본 사용 기록은 파일럿 끝 + retentionDays일까지 둔다. 주간 집계 숫자는 남는다.</li>
  *   <li>won-per-mtok-*: 1인당 AI 비용 추정용 단가(100만 토큰당 원). light = 짧은 대화, deep = 사진 풀이.</li>
+ *   <li>monthlyCostCapKrw: 학원(사업체) 전체 학생의 한 달(한국 시간 달력 월) 추정 AI 비용 상한(원). 0이면 바로 막힌다.</li>
  * </ul>
  */
 @Component
@@ -17,6 +18,7 @@ public class StudentCodiSettings {
   final int dailyLimit;
   final LocalDate pilotEnd;
   final int retentionDays;
+  final long monthlyCostCapKrw;
   final Rates light;
   final Rates deep;
 
@@ -32,6 +34,7 @@ public class StudentCodiSettings {
       @Value("${buildit.student-codi.daily-limit:30}") int dailyLimit,
       @Value("${buildit.student-codi.pilot-end:2027-02-28}") String pilotEnd,
       @Value("${buildit.student-codi.retention-days:90}") int retentionDays,
+      @Value("${buildit.student-codi.monthly-cost-cap-krw:30000}") long monthlyCostCapKrw,
       @Value("${buildit.student-codi.won-per-mtok.light-input:1500}") long lightIn,
       @Value("${buildit.student-codi.won-per-mtok.light-output:7500}") long lightOut,
       @Value("${buildit.student-codi.won-per-mtok.deep-input:4500}") long deepIn,
@@ -39,11 +42,12 @@ public class StudentCodiSettings {
     this.dailyLimit = Math.max(1, dailyLimit);
     this.pilotEnd = LocalDate.parse(pilotEnd);
     this.retentionDays = Math.max(1, retentionDays);
+    this.monthlyCostCapKrw = Math.max(0, monthlyCostCapKrw);
     this.light = new Rates(lightIn, lightOut, lightIn / 10);
     this.deep = new Rates(deepIn, deepOut, deepIn / 10);
   }
 
   static StudentCodiSettings defaults() {
-    return new StudentCodiSettings(60, "2027-02-28", 90, 1500, 7500, 4500, 22500);
+    return new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500);
   }
 }

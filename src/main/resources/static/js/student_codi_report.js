@@ -32,6 +32,9 @@
         kpi('초대(코드 발급)', r.invited), kpi('가입(코디 시작)', r.joined), kpi('이번 주 사용', r.activeWeek),
         kpi('주 3회 이상', r.active3PerWeek), kpi('4주 잔존', r.retention4wPct == null ? '집계 중' : r.retention4wPct + '%'),
         kpi('1인당 AI 비용(주)', r.costPerPersonWon + '원'), kpi('전체 AI 비용(주)', r.costTotalWon + '원'),
+        // 이번 달 학원 전체 학생 코디 비용 / 월 상한. 다 차면 학생 질문이 모델 호출 전에 막힌다.
+        kpi('이번 달 AI 비용 / 상한', r.monthBudget ? r.monthBudget.spentWon.toLocaleString('ko-KR') + ' / '
+          + r.monthBudget.capWon.toLocaleString('ko-KR') + '원' + (r.monthBudget.reached ? ' (다 참: 학생 질문 멈춤)' : '') : '-'),
         kpi('첫 사용까지(중앙값)', r.firstUseMedianMin == null ? '-' : r.firstUseMedianMin + '분'),
         kpi('버튼·사진 비율', r.buttonPct + '%'), kpi('버튼/사진/입력/음성', (ch.BUTTON || 0) + '/' + (ch.PHOTO || 0) + '/' + (ch.TYPED || 0) + '/' + (ch.VOICE || 0)),
         kpi('개선 반영', r.reflectedCount + '건')].join('');

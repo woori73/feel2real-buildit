@@ -76,6 +76,39 @@ public class StudentCodiUsage {
           cost_milliwon_total=cost_milliwon_total+values(cost_milliwon_total)""",
         e.businessId(), java.sql.Date.valueOf(weekStart(todayKst())), e.feature(),
         "FAIL".equals(e.outcome()) ? 1 : 0, "ABANDON".equals(e.outcome()) ? 1 : 0, latency, e.costMilliwon());
+    if (e.costMilliwon() > 0) {
+      // 월 비용 상한용 학원·월 합계. 학생이 원본을 지워도 줄지 않는다.
+      jdbc.update("""
+          insert into student_codi_usage_monthly(business_id, month_start, cost_milliwon_total) values (?,?,?)
+          on duplicate key update cost_milliwon_total=cost_milliwon_total+values(cost_milliwon_total)""",
+          e.businessId(), java.sql.Date.valueOf(monthStart(todayKst())), e.costMilliwon());
+    }
+  }
+
+  /** 한국 시간 기준 그 달 1일. 월 비용 상한의 기준. */
+  static LocalDate monthStart(LocalDate kstDay) {
+    return kstDay.withDayOfMonth(1);
+  }
+
+  /** 원장 화면용: 이번 달 학원 전체 학생 코디 추정 AI 비용과 상한(원). */
+  record MonthBudget(String month, long spentWon, long capWon, boolean reached) {}
+
+  static MonthBudget budget(LocalDate monthStart, long spentMilliwon, long capWon) {
+    return new MonthBudget(monthStart.toString().substring(0, 7), Math.round(spentMilliwon / 1000.0), capWon,
+        spentMilliwon >= capWon * 1000);
+  }
+
+  MonthBudget monthBudget(Long businessId) {
+    LocalDate month = monthStart(todayKst());
+    Long spent = jdbc.queryForObject("""
+        select coalesce(sum(cost_milliwon_total),0) from student_codi_usage_monthly where business_id=? and month_start=?""",
+        Long.class, businessId, java.sql.Date.valueOf(month));
+    return budget(month, spent == null ? 0 : spent, settings.monthlyCostCapKrw);
+  }
+
+  /** 이번 달(한국 시간) 학원 전체 학생 코디 비용이 상한에 닿았는가. 모델을 부르기 전에 본다. */
+  boolean monthCapReached(Long businessId) {
+    return monthBudget(businessId).reached();
   }
 
   /** 오늘(한국 시간) 이 학생이 AI를 부른 횟수(성공만). */

@@ -135,6 +135,7 @@ public class StudentCodiReport {
     out.put("retention4wPct", retention);
     out.put("costPerPersonWon", costPerPerson);
     out.put("costTotalWon", costMilli == null ? 0 : Math.round(costMilli / 1000.0));
+    out.put("monthBudget", usage.monthBudget(businessId));
     out.put("firstUseMedianMin", numbers.firstUseMedianMin());
     out.put("channels", channels);
     out.put("buttonPct", buttonPct);

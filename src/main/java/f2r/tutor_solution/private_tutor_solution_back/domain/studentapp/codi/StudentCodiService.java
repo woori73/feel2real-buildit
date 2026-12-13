@@ -42,6 +42,8 @@ public class StudentCodiService {
   public static final String BRAND = "F2R 학원 전용 코디";
   static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요.";
   static final String IDEA_NOTICE = "내가 낸 아이디어는 코디를 고치는 데 자유롭게 쓰이고, 반영되면 내가 허락한 별명으로만 표시돼요.";
+  /** 학원 전체 월 비용 상한(buildit.student-codi.monthly-cost-cap-krw)에 닿았을 때 학생에게 보이는 말. */
+  static final String MONTH_FULL = "이번 달 코디 사용량이 다 찼어. 원장님께 알려 줘.";
   static final long MAX_PHOTO_BYTES = 12L * 1024 * 1024;
   private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -259,6 +261,9 @@ public class StudentCodiService {
     if (used >= settings.dailyLimit) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
     }
+    if (usage.monthCapReached(me.businessId())) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
+    }
     String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
     StudentCodiPrompt.Photo image = null;
@@ -329,6 +334,9 @@ public class StudentCodiService {
     int used = usage.aiCallsToday(anon);
     if (used >= settings.dailyLimit) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
+    }
+    if (usage.monthCapReached(me.businessId())) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
     }
     var report = models.compareAssistants(answers);
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), StudentCodiFeatures.COMPARE, "OK",
