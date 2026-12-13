@@ -116,3 +116,51 @@ test('given 첨부 없는 글 when 첨부 줄을 만들면 then 아무것도 보
   // given / when / then
   assert.equal(require('../../main/resources/static/js/codi_assistant_room.js').attachmentLinks(3, { body: 'x' }).label, '');
 });
+
+const room = require('../../main/resources/static/js/codi_assistant_room.js');
+
+test('given 비서방 when 처음 열거나 이전 글을 더 볼 때 then 최신 30개 주소와 beforePostId 커서를 쓴다', () => {
+  // given / when / then
+  assert.equal(room.RECENT, 30);
+  assert.equal(room.recentPath(7), '/7/posts?limit=30');
+  assert.equal(room.recentPath(7, 502), '/7/posts?limit=30&beforePostId=502');
+  assert.equal(room.recentPath(7, null), '/7/posts?limit=30');
+  assert.equal(room.recentPath(7, 0), '/7/posts?limit=30');
+});
+
+test('given 최신 순 첫 쪽 when 화면 목록을 만들면 then 가장 최신 글이 맨 위다', () => {
+  // given: 서버는 최신 순으로 준다
+  const page = [{ postId: 531 }, { postId: 530 }, { postId: 502 }];
+  // when
+  const feed = room.mergeFeed([], page, 'older');
+  // then
+  assert.deepEqual(feed.map(p => p.postId), [531, 530, 502]);
+});
+
+test('given 최신 글이 보이는 목록 when 「이전 글 더 보기」로 받은 글을 합치면 then 맨 아래에 이어 붙고 겹친 글은 한 번만', () => {
+  // given
+  const shown = [{ postId: 531 }, { postId: 502 }];
+  const olderPage = [{ postId: 502 }, { postId: 501 }, { postId: 473 }];
+  // when
+  const feed = room.mergeFeed(shown, olderPage, 'older');
+  // then
+  assert.deepEqual(feed.map(p => p.postId), [531, 502, 501, 473]);
+});
+
+test('given 열어 둔 방 when 새 글(서버는 오래된 순)이 오면 then 맨 위에 최신 글부터 붙는다', () => {
+  // given
+  const shown = [{ postId: 531 }, { postId: 530 }];
+  const newer = [{ postId: 532 }, { postId: 533 }, { postId: 531 }];
+  // when
+  const feed = room.mergeFeed(shown, newer, 'newer');
+  // then
+  assert.deepEqual(feed.map(p => p.postId), [533, 532, 531, 530]);
+});
+
+test('given 답글 대상이 화면에 없는 글 when 글 머리를 그리면 then 「→ #번호」 글자로 보인다', () => {
+  // given
+  const post = { postId: 531, replyTo: 12, createdAt: '2026-12-14T09:05:00+09:00' };
+  // when / then
+  assert.equal(room.postMeta(post), '#531 → #12 · 12.14 09:05');
+  assert.equal(room.postMeta({ postId: 3, replyTo: null, createdAt: '' }), '#3 · ');
+});

@@ -61,6 +61,37 @@ class AssistantRoomLinkPageMySqlTest {
   }
 
   @Test
+  void givenRoomWith35Posts_whenOwnerAndLinkPageReadRecent_thenNewest30FirstAndOlderPageContinues() throws Exception {
+    // given
+    var room = rooms.create(owner, "많은 글", "", UUID.randomUUID().toString());
+    var ids = new java.util.ArrayList<Long>();
+    for (int i = 1; i <= 35; i++)
+      ids.add(rooms.postAsOwner(owner, room.roomId(), UUID.randomUUID().toString(), "글 " + i, null).postId());
+    var pickle = links.issue(owner, room.roomId(), "피클");
+
+    // when
+    var first = rooms.recent(owner, room.roomId(), null, null);
+    var older = rooms.recent(owner, room.roomId(), first.olderBeforePostId(), null);
+    var html = Jsoup.parse(mvc.perform(get(pickle.path())).andReturn().getResponse().getContentAsString());
+    var olderHtml = Jsoup.parse(mvc.perform(get(pickle.path() + "?before=" + first.olderBeforePostId()))
+        .andReturn().getResponse().getContentAsString());
+
+    // then
+    assertThat(first.posts()).hasSize(30);
+    assertThat(first.posts().getFirst().postId()).isEqualTo(ids.getLast());
+    assertThat(first.posts().getLast().postId()).isEqualTo(ids.get(5));
+    assertThat(first.hasOlder()).isTrue();
+    assertThat(older.posts()).extracting(AssistantRoomService.PostView::postId)
+        .containsExactly(ids.get(4), ids.get(3), ids.get(2), ids.get(1), ids.get(0));
+    assertThat(older.hasOlder()).isFalse();
+    assertThat(html.select(".posts > li")).hasSize(30);
+    assertThat(html.select(".posts > li").first().id()).isEqualTo("post-" + ids.getLast());
+    assertThat(html.select("#older-posts").attr("href")).isEqualTo("?before=" + ids.get(5));
+    assertThat(olderHtml.select(".posts > li")).hasSize(5);
+    assertThat(olderHtml.select("#older-posts")).isEmpty();
+  }
+
+  @Test
   void givenTurnedOffLink_whenOpened_then404() throws Exception {
     // given
     var room = rooms.create(owner, "겨울 특강", "", UUID.randomUUID().toString());

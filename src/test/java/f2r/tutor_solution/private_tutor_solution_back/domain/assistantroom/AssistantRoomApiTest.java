@@ -101,6 +101,19 @@ class AssistantRoomApiTest {
   }
 
   @Test
+  void givenRoom_whenReadingRecentPostsWithCursor_thenDelegatesNewestFirstPagingWithoutCache() {
+    // given
+    var response = new MockHttpServletResponse();
+
+    // when
+    api.recent(owner, 1L, 502L, 30, response);
+
+    // then
+    verify(rooms).recent(owner, 1L, 502L, 30);
+    org.assertj.core.api.Assertions.assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+  }
+
+  @Test
   void givenSameOrigin_whenOpening내비서방_thenDefaultRoomEnsuredForCaller() {
     // given
     var room = new AssistantRoomService.RoomView(3L, "내 비서방", "", "OPEN", "t", "t");

@@ -130,4 +130,42 @@ class AssistantRoomLinkTemplateTest {
     assertThat(html.select("#room-digest pre")).isEmpty();
     assertThat(html.select("#room-digest").text()).contains("아직 글이 없습니다", "맡을 수 있는 일");
   }
+
+  @Test
+  void givenOlderPostsRemain_whenLatestPageRendered_thenNewestFirstAndOnlyOlderPostsLinkToSamePage() throws Exception {
+    // given
+    var posts = List.of(
+        new AssistantRoomService.PostView(531L, "Claude", "AI_CONNECTOR", null, "최신 글", 530L, "2026-12-14T10:00+09:00"),
+        new AssistantRoomService.PostView(530L, "원장", "OWNER", null, "앞 글", null, "2026-12-14T09:00+09:00"));
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", posts, true, "req", "nonce", 530L, true);
+
+    // when
+    var html = render(Map.of("page", page));
+
+    // then
+    assertThat(html.select(".posts > li").first().id()).isEqualTo("post-531");
+    assertThat(html.select("#post-531").text()).contains("→ #530");
+    assertThat(html.select("a")).singleElement().satisfies(a -> {
+      assertThat(a.id()).isEqualTo("older-posts");
+      assertThat(a.attr("href")).isEqualTo("?before=530");
+      assertThat(a.text()).contains("이전 글 더 보기");
+    });
+    assertThat(html.select("#room-digest")).hasSize(1);
+  }
+
+  @Test
+  void givenOlderPage_whenRendered_thenNoLatestDigestAndNoOlderLinkAtTheStart() throws Exception {
+    // given
+    var post = new AssistantRoomService.PostView(1L, "원장", "OWNER", null, "처음 글", null, "2026-12-11T09:00+09:00");
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", List.of(post), true, "req", "nonce", null, false);
+
+    // when
+    var html = render(Map.of("page", page));
+
+    // then
+    assertThat(html.select("#room-digest")).isEmpty();
+    assertThat(html.select("#older-posts")).isEmpty();
+    assertThat(html.select("#post-1").text()).contains("처음 글");
+    assertThat(html.select("form textarea[name=body]")).hasSize(1);
+  }
 }

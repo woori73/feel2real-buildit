@@ -73,6 +73,18 @@ class AssistantRoomApi {
     return rooms.read(owner, roomId, after);
   }
 
+  /**
+   * 최신 글부터 한 쪽(원장 지시 2026-12-14: 비서방을 열면 가장 최신 글이 먼저). 처음엔 최근 30개,
+   * 「이전 글 더 보기」는 olderBeforePostId를 beforePostId로 넘긴다. 새 글 확인은 GET /{roomId}?after=(오래된 순)를 쓴다.
+   */
+  @GetMapping("/{roomId}/posts")
+  AssistantRoomService.RecentPosts recent(@AuthenticationPrincipal AuthenticatedPrincipal owner,
+      @PathVariable long roomId, @RequestParam(required = false) Long beforePostId,
+      @RequestParam(required = false) Integer limit, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return rooms.recent(owner, roomId, beforePostId, limit);
+  }
+
   @PostMapping(value = "/{roomId}/posts", consumes = MediaType.APPLICATION_JSON_VALUE)
   AssistantRoomService.PostView post(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable long roomId,
       @RequestBody Post body, HttpServletRequest req, HttpServletResponse res) {
