@@ -122,6 +122,18 @@ class PhoneScreenTest {
     assertThat(PhoneTaskLoop.packageFor(apps, "없는앱")).isNull();
   }
 
+  @Test
+  void givenExactPackageName_whenFindingPackage_thenThatAppEvenIfAnotherLabelIsContained() {
+    // given: 이름 「Google」 앱이 먼저 있어도 패키지 이름을 그대로 주면 그 앱
+    var apps = List.of(
+        PortalProtocol.JSON.readTree("{\"packageName\":\"com.google.android.googlequicksearchbox\",\"label\":\"Google\"}"),
+        PortalProtocol.JSON.readTree("{\"packageName\":\"com.google.android.apps.bard\",\"label\":\"Assistant\"}"));
+
+    // when / then
+    assertThat(PhoneTaskLoop.packageFor(apps, "com.google.android.apps.bard")).isEqualTo("com.google.android.apps.bard");
+    assertThat(PhoneTaskLoop.packageFor(apps, "COM.GOOGLE.ANDROID.APPS.BARD")).isEqualTo("com.google.android.apps.bard");
+  }
+
   private static int brightness(int rgb) {
     return ((rgb >> 16 & 0xff) + (rgb >> 8 & 0xff) + (rgb & 0xff)) / 3;
   }

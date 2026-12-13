@@ -48,7 +48,7 @@ public class CodiAgentMcp {
   /** 내 폰 연결(코디 도우미) 작업 도구. 코디 대화 턴 전용(외부 커넥터 목록에는 없다). */
   public static final String PHONE_TASK = "phone_task";
   /** phone_task가 마지막 버튼 앞에서 멈췄을 때 승인 카드가 실행하는 동작 하나. 모델은 부를 수 없다(카드 전용). */
-  static final String PHONE_APPROVE = "phone_task_approve";
+  public static final String PHONE_APPROVE = "phone_task_approve";
   /** 진행 중인 휴대폰 작업을 멈추는 카드(BUSY일 때 뜬다). 모델은 부를 수 없다(카드 전용, 모델은 phone_task의 stopRunning을 쓴다). */
   public static final String PHONE_CANCEL = "phone_task_cancel";
   @org.springframework.beans.factory.annotation.Autowired(required = false)

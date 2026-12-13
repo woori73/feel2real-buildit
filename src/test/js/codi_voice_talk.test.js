@@ -369,7 +369,7 @@ const { bubbleStep, createHelperBubble } = require('../../main/resources/static/
 test('given 통화·화면 숨김·떠 있는 코디 상태 when 다음 할 일을 정하면 then 통화 중 숨으면 띄우고, 돌아오면 기억만 지우고, 끝나면 거둔다', () => {
   // given / when / then
   assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: false }), 'show');
-  assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: true }), null); // 코디 자신의 떠 있는 코디가 이미 뜸
+  assert.equal(bubbleStep({ calling: true, hidden: true, shown: false, ownBubble: true }), 'hide'); // 코디 자신의 것이 뜸 → 남은 도우미 것은 거둔다
   assert.equal(bubbleStep({ calling: true, hidden: true, shown: true, ownBubble: false }), null);
   assert.equal(bubbleStep({ calling: true, hidden: false, shown: true }), 'forget'); // 돌아오면 도우미가 스스로 숨긴다
   assert.equal(bubbleStep({ calling: false, hidden: true, shown: true }), 'hide');
@@ -398,7 +398,7 @@ test('given 도우미 플러그인 when 통화 중 다른 앱으로 갔다 돌�
   assert.equal(bubble.isShown(), false);
 });
 
-test('given 도우미가 없거나(보내지 못함) 코디 자신의 떠 있는 코디가 뜰 때 when 통화 중 숨으면 then 도우미에게 거두라고도 하지 않는다', async () => {
+test('given 도우미가 없거나(보내지 못함) 코디 자신의 떠 있는 코디가 뜰 때 when 통화 중 숨으면 then 도우미에게 띄우라고 하지 않고, 코디 것이 뜨면 남은 도우미 것만 거둔다', async () => {
   // given
   const calls = [];
   const missing = { showBubble: async () => { calls.push('show'); return { sent: false }; }, hideBubble: async () => { calls.push('hide'); } };
@@ -411,7 +411,7 @@ test('given 도우미가 없거나(보내지 못함) 코디 자신의 떠 있는
   await b.sync({ calling: true, hidden: true });
   await b.sync({ calling: true, hidden: false });
   // then
-  assert.deepEqual(calls, ['show']);
+  assert.deepEqual(calls, ['show', 'own-hide']);
 });
 
 test('given 오래된 코디 앱(showBubble 없음)·브라우저 when 동기화하면 then 아무것도 하지 않는다', async () => {

@@ -49,7 +49,8 @@ import java.nio.ByteBuffer;
  *
  * <ul>
  *   <li>「코디 통화 중」 알림과 「끝내기」: 다른 앱으로 가도 마이크·소리·웹뷰의 대화 루프가 이어진다(Android 14 마이크 규칙).
- *   <li>떠 있는 코디(다른 앱 위에 표시 권한이 있을 때): 누르면 코디로 돌아가고, 「끝내기」로 끊고, 「화면 보여주기」로 지금 화면을
+ *   <li>떠 있는 코디(다른 앱 위에 표시 권한이 있을 때): 처음에는 오른쪽 가장자리에 작은 얼굴 하나만 접혀 있다(다른 앱 내용을 가리지
+ *       않게, 2026-12-13). 얼굴을 누르면 펼쳐져 「코디 열기」로 돌아가고, 「끝내기」로 끊고, 「화면 보여주기」로 지금 화면을
  *       한 장만 코디 대화에 붙인다. 화면 공유 동의는 통화마다 한 번 묻고, 통화가 끝나면 놓는다.
  * </ul>
  */
@@ -78,6 +79,10 @@ public final class CodiCallService extends Service {
   private int types = -1;
   private boolean ended;
   private View bubble;
+  /** 떠 있는 코디의 펼친 부분(코디 열기·화면 보여주기·끝내기). 접혀 있으면 얼굴만 보인다. */
+  private View bubbleActions;
+  private GradientDrawable bubbleBack;
+  private boolean bubbleExpanded;
   private MediaProjection projection;
   private VirtualDisplay display;
   private ImageReader reader;
@@ -301,26 +306,40 @@ public final class CodiCallService extends Service {
     if (bubble != null) return;
     WindowManager windows = getSystemService(WindowManager.class);
     if (windows == null) return;
+    // 처음에는 얼굴 하나만 가장자리에 접어 둔다(다른 앱을 조작하는 동안 내용을 가리지 않게). 얼굴을 누르면 펼친다.
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setGravity(Gravity.CENTER_HORIZONTAL);
-    box.setPadding(dp(6), dp(6), dp(6), dp(6));
-    GradientDrawable back = new GradientDrawable();
-    back.setColor(Color.parseColor("#F2CFF1E4"));
-    back.setCornerRadius(dp(20));
-    box.setBackground(back);
+    box.setPadding(dp(4), dp(4), dp(4), dp(4));
+    bubbleBack = new GradientDrawable();
+    bubbleBack.setColor(Color.parseColor("#F2CFF1E4"));
+    bubbleBack.setCornerRadius(dp(20));
 
     ImageView face = new ImageView(this);
     face.setImageResource(R.drawable.codi_widget_face);
     face.setContentDescription(CodiCall.OPEN);
-    box.addView(face, new LinearLayout.LayoutParams(dp(56), dp(56)));
+    box.addView(face, new LinearLayout.LayoutParams(dp(CodiCall.FACE_DP), dp(CodiCall.FACE_DP)));
 
+    LinearLayout actions = new LinearLayout(this);
+    actions.setOrientation(LinearLayout.VERTICAL);
+    actions.setGravity(Gravity.CENTER_HORIZONTAL);
+    Button open = smallButton(CodiCall.OPEN, "#2F6B57");
+    open.setOnClickListener(v -> {
+      setBubbleExpanded(false);
+      openCodi();
+    });
+    actions.addView(open);
     Button screen = smallButton(CodiCall.SHOW_SCREEN, "#2F6B57");
-    screen.setOnClickListener(v -> showScreen());
-    box.addView(screen);
+    screen.setOnClickListener(v -> {
+      setBubbleExpanded(false);
+      showScreen();
+    });
+    actions.addView(screen);
     Button hangUp = smallButton(CodiCall.HANG_UP, "#C62828");
     hangUp.setOnClickListener(v -> end(true));
-    box.addView(hangUp);
+    actions.addView(hangUp);
+    box.addView(actions);
+    bubbleActions = actions;
 
     int type =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -334,10 +353,10 @@ public final class CodiCallService extends Service {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT);
     params.gravity = Gravity.TOP | Gravity.END;
-    params.x = dp(8);
-    params.y = dp(120);
+    params.x = 0;
+    params.y = CodiCall.edgeY(getResources().getDisplayMetrics().heightPixels, dp(CodiCall.FACE_DP + 8));
 
-    // 얼굴을 끌면 옮기고, 그냥 누르면 코디 앱으로 돌아간다.
+    // 얼굴을 끌면 옮기고, 그냥 누르면 펼치거나 접는다(펼친 카드의 「코디 열기」로 코디로 돌아간다).
     face.setOnTouchListener(
         new View.OnTouchListener() {
           float downX, downY;
@@ -364,7 +383,7 @@ public final class CodiCallService extends Service {
                 }
                 return true;
               case MotionEvent.ACTION_UP:
-                if (!moved) openCodi();
+                setBubbleExpanded(CodiCall.expandedAfterTap(bubbleExpanded, moved));
                 return true;
               default:
                 return false;
@@ -374,10 +393,19 @@ public final class CodiCallService extends Service {
     try {
       windows.addView(box, params);
       bubble = box;
+      setBubbleExpanded(false);
     } catch (RuntimeException e) {
       // 권한이 방금 꺼졌으면 알림만으로 통화를 이어 간다.
       bubble = null;
+      bubbleActions = null;
     }
+  }
+
+  /** 접힘: 얼굴만(바탕 없음). 펼침: 바탕 카드 + 코디 열기·화면 보여주기·끝내기. */
+  private void setBubbleExpanded(boolean expanded) {
+    bubbleExpanded = expanded;
+    if (bubbleActions != null) bubbleActions.setVisibility(expanded ? View.VISIBLE : View.GONE);
+    if (bubble != null) bubble.setBackground(expanded ? bubbleBack : null);
   }
 
   private Button smallButton(String label, String color) {
@@ -413,6 +441,8 @@ public final class CodiCallService extends Service {
       // 이미 내려간 창
     }
     bubble = null;
+    bubbleActions = null;
+    bubbleExpanded = false;
   }
 
   private void openCodi() {

@@ -6,6 +6,7 @@ import java.time.InstantSource;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Component;
  * 하나라도 어긋나면 지금처럼 승인 카드로 멈춘다. 모델은 이 판단을 바꿀 수 없다(서버 코드가 화면 트리와 보낼 글을 직접 본다).
  *
  * <ul>
- *   <li>허용 목록이 비어 있지 않다(기본은 비어 있음 = 늘 승인).</li>
+ *   <li>허용 목록이 비어 있지 않다(기본은 비어 있음 = 늘 승인). 단 휴대폰 자체 비서는 기본 허용(아래).</li>
  *   <li>지금 앞에 뜬 앱 패키지와, 화면 위쪽 제목(대화방·채널 이름)이 목록의 한 줄과 둘 다 정확히 같다(띄어쓰기만 하나로 맞춤).</li>
  *   <li>누르려는 단추가 보내기 단추이고 결제·삭제·로그인 같은 다른 마지막 동작 글이 섞여 있지 않다. 화면에 비밀번호·로그인 칸이 없다.</li>
  *   <li>보낼 글은 이번 작업에서 코디가 입력칸에 넣은 글이고, 입력칸에 지금 그 글이 그대로 들어 있다.</li>
@@ -25,6 +26,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>허용 목록은 원장이 코디 설정 화면(「허용한 AI 채널」)에서 직접 넣고 지운다(원장·학원별 DB, V1225 {@code phone_ai_channels}).
  * 판단할 때마다 그 원장·학원의 목록을 새로 읽는다. 보낼 글·채널 이름·학생 이름은 로그와 동작 기록에 남기지 않는다.
+ *
+ * <p>휴대폰 자체 비서(제조사·OS 비서, {@link #DEVICE_ASSISTANTS})는 목록에 넣지 않아도 기본 허용 채널이다(원장 2026-12-13): 코디 도우미가
+ * 설정 위치를 모를 때 그 비서에게 휴대폰 사용법을 묻고 답을 읽어 이어 간다. 제목 확인만 빠지고 나머지 검사(보내기 단추만·로그인 화면
+ * 아님·코디가 넣은 글 그대로·개인정보 패턴·학생 이름)는 똑같이 하며, 짧은 질문({@link #DEVICE_QUESTION_LIMIT}자 이하)만 바로 보낸다.
  */
 @Slf4j
 @Component
@@ -53,6 +58,17 @@ public class PhoneAiChannels {
   /** 이름(성 뺀 부분) 뒤에 붙으면 사람을 부르는 말로 보는 꼬리. */
   private static final String CALL_SUFFIX = "(학생|씨|님|군|양|이가|이는|이를|이의|이랑|이한테|이에게|이도|이만|가|는|를|의|한테|에게)";
 
+  /**
+   * 기본 허용 채널: 휴대폰에 들어 있는 비서 앱 패키지 → 기록에 남길 채널 이름. 이 앱이 앞에 떠 있으면 허용 목록·제목 없이 채널로 본다.
+   * 제조사 비서(제조사 휴대폰), OS 회사 비서(그 밖의 안드로이드: 검색 앱·비서 앱).
+   */
+  static final Map<String, String> DEVICE_ASSISTANTS = Map.of(
+      "com.samsung.android.bixby.agent", "휴대폰 비서",
+      "com.google.android.googlequicksearchbox", "휴대폰 비서",
+      "com.google.android.apps.bard", "휴대폰 비서");
+  /** 휴대폰 비서에 바로 보내는 질문의 최대 길이(휴대폰 사용법 한 문장). 넘으면 승인. */
+  static final int DEVICE_QUESTION_LIMIT = 200;
+
   /** 원장 한 명·학원 하나가 둘 수 있는 채널 수. */
   static final int MAX_CHANNELS = 20;
   static final int NAME_LIMIT = 60;
@@ -71,9 +87,9 @@ public class PhoneAiChannels {
     this.clock = clock;
   }
 
-  /** 허용 목록이 비어 있는 구성(시험·기본값). 늘 승인. */
+  /** 허용 목록이 비어 있고 학원 명단을 모르는 구성(시험·기본값). 학원 작업은 늘 승인. */
   static PhoneAiChannels none() {
-    return new PhoneAiChannels(EMPTY, academy -> List.of(), null, Instant::now);
+    return new PhoneAiChannels(EMPTY, academy -> null, null, Instant::now);
   }
 
   private static final PhoneAiChannelStore EMPTY = new PhoneAiChannelStore() {
@@ -145,6 +161,13 @@ public class PhoneAiChannels {
     return null;
   }
 
+  /** 지금 앞에 뜬 앱이 휴대폰 자체 비서면 그 기본 채널, 아니면 null. */
+  static Channel deviceAssistant(PhoneScreen screen) {
+    if (screen == null) return null;
+    String name = DEVICE_ASSISTANTS.get(screen.packageName());
+    return name == null ? null : new Channel(screen.packageName(), name);
+  }
+
   /** 보내기 단추이고, 보내기 낱말을 빼면 다른 마지막 동작(결제·삭제·로그인·가격 등) 글이 없다. */
   static boolean sendOnly(PhoneScreen.Node node) {
     if (!PhoneSafety.sendButton(node)) return false;
@@ -167,21 +190,26 @@ public class PhoneAiChannels {
    */
   public Verdict check(long userId, Long academy, PhoneScreen screen, PhoneScreen.Node button, String typed) {
     if (academy == null) return Verdict.approval("academy_unknown");
-    List<Channel> channels;
-    try {
-      channels = channels(userId, academy);
-    } catch (RuntimeException failed) {
-      log.warn("phone ai channel list failed type={}", failed.getClass().getSimpleName());
-      return Verdict.approval("allowlist_unknown");
+    var channel = deviceAssistant(screen);
+    if (channel == null) {
+      List<Channel> channels;
+      try {
+        channels = channels(userId, academy);
+      } catch (RuntimeException failed) {
+        log.warn("phone ai channel list failed type={}", failed.getClass().getSimpleName());
+        return Verdict.approval("allowlist_unknown");
+      }
+      if (channels.isEmpty()) return Verdict.approval("no_allowlist");
+      channel = channelOn(screen, channels);
+      if (channel == null) return Verdict.approval("not_allowed_chat");
     }
-    if (channels.isEmpty()) return Verdict.approval("no_allowlist");
-    var channel = channelOn(screen, channels);
-    if (channel == null) return Verdict.approval("not_allowed_chat");
     if (button == null || !sendOnly(button)) return Verdict.approval("not_send_button");
     if (screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n)))
       return Verdict.approval("login_screen");
     if (typed == null || typed.isBlank()) return Verdict.approval("no_typed_text");
     if (!fieldHolds(screen, typed)) return Verdict.approval("field_mismatch");
+    if (DEVICE_ASSISTANTS.containsKey(channel.pkg()) && typed.strip().length() > DEVICE_QUESTION_LIMIT)
+      return Verdict.approval("device_question_long");
     if (personal(typed)) return Verdict.approval("pii_pattern");
     List<String> names;
     try {

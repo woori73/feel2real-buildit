@@ -185,15 +185,24 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   private List<Card> draftCards(Turn t) {
     if (!clock.instant().isBefore(t.created().plus(Duration.ofMinutes(30)))) return List.of();
     return t.decisions().stream()
-        .map(d -> new Card(d.id(), switch (d.tool()) {
-          case CodiMemories.TOOL -> "PERSON_MEMORY";
-          case CodiDemoTools.EXAM -> "DEMO_EXAM";
-          case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
-          case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
-          case CodiAgentMcp.PHONE_CANCEL -> "PHONE_CANCEL";
-          default -> d.noticeDraft() ? "NOTICE" : "MCP";
-        }, d.displaySummary(), List.of(), "review_required", false))
+        .map(d -> new Card(d.id(), cardType(d.tool(), d.noticeDraft()), d.displaySummary(), List.of(), "review_required", false))
         .toList();
+  }
+
+  /**
+   * 승인 카드 종류(화면의 단추 글을 정한다). 휴대폰 화면의 단추 하나를 누를지 묻는 카드는 PHONE_TAP — 장부 기록이 아니므로
+   * 「승인하고 기록」·「미기록」 대신 「눌러도 돼요」·「취소」로 보인다(2026-12-13 폴드6 실기기).
+   */
+  static String cardType(String tool, boolean noticeDraft) {
+    return switch (tool) {
+      case CodiMemories.TOOL -> "PERSON_MEMORY";
+      case CodiDemoTools.EXAM -> "DEMO_EXAM";
+      case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
+      case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
+      case CodiAgentMcp.PHONE_CANCEL -> "PHONE_CANCEL";
+      case CodiAgentMcp.PHONE_APPROVE -> "PHONE_TAP";
+      default -> noticeDraft ? "NOTICE" : "MCP";
+    };
   }
 
   /** 위임의 room 값은 대화 id다. 지난 대화에서 맡긴 일도 그 대화를 열어 이어 갈 수 있게 이 방의 대화면 받는다. */

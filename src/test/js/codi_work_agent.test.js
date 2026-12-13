@@ -445,3 +445,18 @@ test('given 카톡 공유 카드 when 공유창을 연 뒤 다시 그리면 then
   assert.match(before, /공유창에서/);
   assert.match(after, /^열었음/);
 });
+
+test('given 휴대폰 단추 누르기 승인 카드 when 단추 글을 정하면 then 「눌러도 돼요」·「취소」이고 기록·미기록 말이 없다', () => {
+  // given
+  const { reviewLabels } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const tap = reviewLabels('PHONE_TAP', false);
+  const ledger = reviewLabels('MCP', false);
+  const batch = reviewLabels('ATTENDANCE_BATCH', true);
+  // then
+  assert.deepEqual(tap, { hint: '휴대폰에서 누르기 전이에요', approve: '눌러도 돼요', discard: '취소' });
+  assert.doesNotMatch(Object.values(tap).join(' '), /기록/);
+  assert.deepEqual(ledger, { hint: '승인 전 · 미기록', approve: '승인하고 기록', discard: '초안 취소' });
+  assert.equal(batch.approve, '모두 기록 승인');
+  assert.equal(reviewLabels('PHONE_CANCEL', false).approve, '진행 중인 작업 멈추기');
+});

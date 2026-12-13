@@ -215,6 +215,16 @@
     if (outcome.missing) return accepted || resent ? 'lost' : 'resend';
     return 'error';
   }
+  // 승인 카드(review_required)의 안내 줄·승인·취소 단추 글. 휴대폰 단추 누르기(PHONE_TAP)는 장부 기록이 아니므로 「기록·미기록」 말이 없다.
+  const REVIEW_LABELS = {
+    PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
+    NOTICE: '승인하고 저장', GRADING: '승인하고 저장',
+    PHONE_CANCEL: '진행 중인 작업 멈추기', PHONE_TAP: '눌러도 돼요'
+  };
+  function reviewLabels(type, batch) {
+    if (type === 'PHONE_TAP') return { hint: '휴대폰에서 누르기 전이에요', approve: REVIEW_LABELS.PHONE_TAP, discard: '취소' };
+    return { hint: '승인 전 · 미기록', approve: REVIEW_LABELS[type] || (batch ? '모두 기록 승인' : '승인하고 기록'), discard: '초안 취소' };
+  }
   // 기기에 적어 둔 턴으로 같은 요청을 다시 만든다. 예전 기록(요청 본문 없음)은 글·첨부 출처로 만든다.
   function resendSubmission(turn, files) {
     const request = turn.request ? { ...turn.request } : payload(turn.requestId, null, turn.text || '');
@@ -222,7 +232,7 @@
     if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
     return { request, photos: files.length ? files : null, originals: files };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, LOST_TURN };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, LOST_TURN };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -749,14 +759,10 @@
       if (card.status === 'choice_required') {
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
-        const hint = document.createElement('p'); hint.textContent = '승인 전 · 미기록'; box.append(hint);
-        const labels = {
-          PERSON_MEMORY: '기억하기', DEMO_EXAM: '5문항 게시', DEMO_PAYMENT: '시험 결제 안내 만들기', DEMO_HOMETAX: '학원 PC에 맡기기',
-          NOTICE: '승인하고 저장', GRADING: '승인하고 저장',
-          PHONE_CANCEL: '진행 중인 작업 멈추기'
-        };
-        button(card, labels[card.type] || (batch ? '모두 기록 승인' : '승인하고 기록'), { type: 'APPROVE' }, box);
-        button(card, '초안 취소', { type: 'DISCARD' }, box);
+        const words = reviewLabels(card.type, batch);
+        const hint = document.createElement('p'); hint.textContent = words.hint; box.append(hint);
+        button(card, words.approve, { type: 'APPROVE' }, box);
+        button(card, words.discard, { type: 'DISCARD' }, box);
         if (card.summary) draftShares.push(card);
       } else if (!phone) {
         const receipt = document.createElement('p');
