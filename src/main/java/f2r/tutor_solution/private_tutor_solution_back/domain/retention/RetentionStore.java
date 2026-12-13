@@ -17,4 +17,12 @@ interface RetentionStore {
   int deletePhonePortalEvents(Instant cutoff, int limit);
 
   int deletePhoneAiChannelSends(Instant cutoff, int limit);
+
+  /**
+   * 비서들에게 묻기(V1231): cutoff보다 먼저 만든 묻기의 글(질문·종합 의견·채택 이유·안내)을 비운다. 통계 칸(시간·길이·채택·평가·분류)은 남긴다.
+   * 비운 묻기 수(최대 limit).
+   */
+  default int clearCodiAskTexts(Instant cutoff, int limit) {
+    return 0;
+  }
 }

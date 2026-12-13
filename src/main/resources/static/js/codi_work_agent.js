@@ -225,6 +225,8 @@
     if (type === 'PHONE_TAP') return { hint: '휴대폰에서 누르기 전이에요', approve: REVIEW_LABELS.PHONE_TAP, discard: '취소' };
     // 다른 비서의 글을 읽은 뒤 요청한 휴대폰 작업은 원장이 눌러야 시작한다. 다른 AI가 기록한 일은 10분 안에 여기서 취소한다.
     if (type === 'PHONE_START') return { hint: '다른 비서의 글을 읽은 뒤의 요청이에요', approve: '휴대폰에서 시작', discard: '취소' };
+    // 비서들에게 묻기: 카드에 보낼 앱과 지시문이 보인다. 누르면 코디 도우미가 차례로 보내고, 그 뒤로는 카드를 더 띄우지 않는다.
+    if (type === 'ASK_ASSISTANTS') return { hint: '비서 앱에 보내기 전이에요', approve: '비서들에게 묻기', discard: '취소' };
     if (type === 'UNDO') return { hint: '10분 안에 취소할 수 있어요', approve: '기록 취소', discard: '그대로 두기' };
     return { hint: '승인 전 · 미기록', approve: REVIEW_LABELS[type] || (batch ? '모두 기록 승인' : '승인하고 기록'), discard: '초안 취소' };
   }

@@ -2290,13 +2290,24 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 ## 기준선 복원으로 코드만 되돌린 표 (2026-12-14, 원장 승인 「13일 14시 상태로 되돌리기」)
 
-코디 두뇌를 2026-12-13 14:00(KST) 상태로 되돌리면서 코드만 되돌렸다. 이미 적용된 V 파일은 지우거나 고치지 않았고, 아래 표·열은 DB에 그대로 남아 있으나 지금 코드는 읽거나 쓰지 않는다.
+코디 두뇌를 2026-12-13 15:00(KST) 상태로(「비서들에게 묻기」는 원장 지시로 남김) 되돌리면서 코드만 되돌렸다. 이미 적용된 V 파일은 지우거나 고치지 않았고, 아래 표·열은 DB에 그대로 남아 있으나 지금 코드는 읽거나 쓰지 않는다.
 
 - `phone_howtos`(V1229, 휴대폰 자체 비서에게 배운 사용법 기억): 표는 남고 Entity·저장소 코드는 없다.
 - `mcp_grants.last_used_at`(V1230, 연결별 마지막 사용): 열은 남고(NULL 허용) 서버가 더 고치지 않는다.
-- `codi_ask_runs`·`codi_ask_answers`(V1231, 비서들에게 묻기): 표는 남고 Entity·화면·보관 정리 코드는 없다(보관 정리 대상에서도 빠짐).
 - `V1233`(#1800, 묻기 때문에 꺼진 비서방 링크 한 번 되살리기): 운영 마이그레이션이라 그대로 둔다. `codi_ask_runs`를 읽기만 하며 코드 의존은 없다.
 - 다시 쓰려면 해당 기능 PR을 다시 들여온다. 표를 지우려면 새 V 파일과 원장 승인이 필요하다.
+
+## 코디 비서들에게 묻기 — codi_ask_runs / codi_ask_answers (V1231, 원장 지시 2026-12-13)
+
+원장 질문 하나를 휴대폰의 비서 앱 여러 곳에 보내고 비서방에 올라온 답을 모아 코디가 종합 의견을 쓴다. Entity `CodiAskRun`·`CodiAskAnswer`(패키지 `domain.assistantroom`), 서비스 `CodiAskAssistants`, 규칙 `CodiAsk`. 상세: [docs/codi/CODI_ASK_ASSISTANTS_r1.md](codi/CODI_ASK_ASSISTANTS_r1.md).
+
+- `codi_ask_runs`(묻기 한 번): `id` PK, `owner_user_id`(원장 계정, FK 없음), `academy_id`, `room_id`·`question_post_id`(비서방 방·질문 글, **FK 없음** — 방을 지워도 통계가 남게), `code` VARCHAR(12)(질문 표시 `#질문-{code}`, 6자리 16진), `request_id` UUID(승인 카드 재시도 멱등), `question` VARCHAR(1000) NULL, `category` VARCHAR(24) NULL(코디가 붙인 분류 slug: general·research·writing·study·academy·planning·tech·life·other), `status` ASKING·SUMMARIZING·DONE, `wait_seconds`·`cap_seconds`(만든 때의 기다림·상한), `summary_text` TEXT NULL(종합 의견), 시각 `created_at`·`first_dispatch_at`·`first_answer_at`·`all_answered_at`·`summary_started_at`·`summary_done_at`·`texts_cleared_at`(모두 UTC). UNIQUE(`owner_user_id`,`request_id`), UNIQUE(`owner_user_id`,`code`), INDEX(`owner_user_id`,`created_at`), INDEX(`created_at`).
+- `codi_ask_answers`(비서 한 곳): `id` PK, `run_id` FK → `codi_ask_runs` **ON DELETE CASCADE**, `assistant_id`·`assistant_name`(비서 목록 id·이름), `route` HELPER·HANDOFF, `state` WAITING·SENDING·SENT·HANDOFF·STOPPED·ANSWERED·TIMEOUT, `note` VARCHAR(300) NULL(넘기기 까닭·도우미가 멈춘 까닭), `dispatch_started_at`·`sent_at`, `answer_post_id`(비서방 답 글, FK 없음 — 답 본문은 이 표에 없다)·`answered_at`·`answer_seconds`(보내기 시작부터, 없으면 묻기 시작부터)·`answer_length`, `adoption` ADOPTED·PARTIAL·NOT_USED NULL + `adoption_reason` VARCHAR(200)(종합 의견에서의 채택), `rating` UP·DOWN NULL(원장 👍/👎), `late_noticed`(종합 뒤 늦은 답을 알렸는가). UNIQUE(`run_id`,`assistant_id`), INDEX(`assistant_id`).
+- **CRUD**: 만들기 — 원장이 코디 승인 카드 [비서들에게 묻기]를 누를 때만(서버). 고치기 — 서버가 상태·시각·채택을 적고, 원장은 화면에서 👍/👎만 바꾼다(지우기 포함). 삭제 — 화면에 없음(통계 보존). 다른 계정의 묻기는 404.
+- **답 판정**: 비서방 글 중 서버가 정한 글쓴이 표지(링크 이름·MCP 클라이언트 계열·「· 코디 전달」)가 그 비서와 맞는 글만 답으로 본다. 글쓴이가 스스로 밝힌 이름은 쓰지 않는다.
+- **보관(원장 지시 2026-12-13)**: 글 없는 통계 칸(상태·시각·초·길이·채택 구분·평가·분류)은 계속 둔다. 글(`question`·`summary_text`·`note`·`adoption_reason`)은 비서방 글 1년 규칙(`buildit.retention.assistant-room-posts-days`)과 같이 `RetentionCleanup`이 비우고 `texts_cleared_at`을 적는다(`created_at` 인덱스로 1,000줄씩).
+- 통계는 원장 본인만 본다(`GET /api/codi/ask/stats`). 공개하려면 충분한 표본·공개한 방법·원장 승인이 필요하다.
+- 번호: 병합 순서상 V1229(#1780)·V1230 다음이라 V1231. 새 표 2개만 더하므로 1단계로 끝낸다.
 
 ## 비서방 맡긴 일·서버 작업 사용량 — assistant_tasks / server_task_usage (V1222)
 
