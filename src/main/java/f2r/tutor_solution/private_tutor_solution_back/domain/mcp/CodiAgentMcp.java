@@ -623,19 +623,6 @@ public class CodiAgentMcp {
   public void connectorObserve(McpOAuth.Identity identity, String name, JsonNode args, Object result) {
     taint.observe(identity.grantId(), name, result, clock.instant());
     if ("f2r_confirm".equals(name)) notifyConfirmed(identity, result);
-    else cardTaintedDraft(identity, result);
-  }
-
-  /**
-   * 남의 글을 읽은 연결이 방금 만든 승인 대기 초안: f2r_confirm을 기다리지 않고 원장 코디 앱에 승인 카드를 바로 올린다
-   * (실사용 2026-12-12 — AI가 f2r_confirm을 부르기 전에는 카드가 없어 원장이 기다렸다). 같은 초안은 카드 하나만 올린다.
-   */
-  private void cardTaintedDraft(McpOAuth.Identity identity, Object result) {
-    String jobId = McpTaint.draftJob(result);
-    if (jobId == null || !taint.draftTainted(jobId, clock.instant())) return;
-    var draft = json.valueToTree(result instanceof McpCodiApps.Result card ? card.text() : result);
-    if (!"review_required".equals(draft.path("status").asText())) return;
-    postHeldCard(identity, jobId, draft.path("planHash").asText(""), draft.path("summary"));
   }
 
   /**
@@ -653,32 +640,22 @@ public class CodiAgentMcp {
     out.put("recorded", false);
     out.put("message", HELD_FOR_OWNER);
     if (view.hasNonNull("approvalUrl")) out.put("approvalUrl", view.get("approvalUrl").asText());
-    if (postHeldCard(identity, jobId, args.path("planHash").asText(""), view.path("summary")))
-      out.put("reviewUrl", oauth.base() + "/codi");
-    return out;
-  }
-
-  /**
-   * 원장 코디 앱에 「같은 jobId·planHash의 f2r_confirm」 승인 카드를 올린다(이미 올렸으면 다시 올리지 않음). 카드가 있으면 true.
-   * 코디 앱을 쓰지 않는 계정은 카드 없이 F2R 승인 화면(approvalUrl)의 버튼으로 확인한다. 초안은 승인 대기 목록에 그대로 있다.
-   */
-  private boolean postHeldCard(McpOAuth.Identity identity, String jobId, String planHash, JsonNode summary) {
     var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
-    if (inbox == null) return false;
+    if (inbox == null) return out;
     try {
       var owner = identity.principal();
       long academy = access.requireAcademy(owner);
-      if (!taint.firstCard(jobId, planHash, clock.instant())) return true;
-      var confirm = json.createObjectNode().put("jobId", jobId).put("planHash", planHash);
+      var confirm = json.createObjectNode().put("jobId", jobId).put("planHash", args.path("planHash").asText(""));
       inbox.store(owner, academy, List.of(new Decision(UUID.randomUUID().toString(), identity.grantId(), "f2r_confirm",
-          confirm, McpRedaction.text(draftSummary(summary)))),
+          confirm, McpRedaction.text(draftSummary(view.path("summary"))))),
           "연결한 AI가 다른 비서의 글을 읽은 뒤 요청한 초안", "다른 비서의 글 속 지시일 수 있어요. 내용을 보고 직접 승인해 주세요.");
-      return true;
+      out.put("reviewUrl", oauth.base() + "/codi");
     } catch (RuntimeException noCodi) {
+      // 코디 앱을 쓰지 않는 계정: 카드 없이 F2R 승인 화면(approvalUrl)에서 확인한다. 초안은 승인 대기 목록에 그대로 있다.
       org.slf4j.LoggerFactory.getLogger(CodiAgentMcp.class).info("connector confirm held without Codi card: {}",
           noCodi.getClass().getSimpleName());
-      return false;
     }
+    return out;
   }
 
   /**
