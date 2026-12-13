@@ -194,4 +194,24 @@ class PhonePortalAccessTest {
     assertThat(accepted).isTrue();
     assertThat(attributes).containsEntry(PhonePortalSocket.USER, 7L);
   }
+
+  @Test
+  void givenHelperAnswersOrRefusals_whenReadingAccessibility_thenOnOffNotRunningOrUnknown() throws Exception {
+    // given
+    var json = PortalProtocol.JSON;
+
+    // when / then: 0.8.12+ 답
+    assertThat(PhonePortalAccess.accessibilityFrom(json.readTree("{\"state\":\"on\"}"), null)).isEqualTo("on");
+    assertThat(PhonePortalAccess.accessibilityFrom(json.readTree("{\"state\":\"not_running\"}"), null)).isEqualTo("not_running");
+    assertThat(PhonePortalAccess.accessibilityFrom(json.readTree("{\"bound\":false}"), null)).isEqualTo("off");
+    // when / then: 옛 도우미의 거절
+    assertThat(PhonePortalAccess.accessibilityFrom(null, "Accessibility Service not ready. Only version ...")).isEqualTo("off");
+    assertThat(PhonePortalAccess.accessibilityFrom(null, "Unknown method: codi/a11y")).isEqualTo("unknown");
+    assertThat(PhonePortalAccess.accessibilityFrom(null, "phone_no_answer")).isEqualTo("unknown");
+    // when / then: 막는 상태
+    assertThat(PhonePortalAccess.accessibilityBlocked("off")).isTrue();
+    assertThat(PhonePortalAccess.accessibilityBlocked("not_running")).isTrue();
+    assertThat(PhonePortalAccess.accessibilityBlocked("on")).isFalse();
+    assertThat(PhonePortalAccess.accessibilityBlocked("unknown")).isFalse();
+  }
 }

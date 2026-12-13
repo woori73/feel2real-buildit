@@ -451,6 +451,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (PhonePortalConnections.Refused refused) {
       log(userId, runId, step, "loop", "refused");
       noteRefusal(userId, refused);
+      // 접근성이 꺼져 있었다: 대화에 「화면 조작 권한 켜기」 카드를 띄우고, 켜지면 이 목표를 이어서 한다.
+      if (accessibilityOff.contains(userId)) access.markNeeded(userId, connectOnly(goal) ? "" : goal);
       return result(Status.FAILED, refusal(refused.getMessage()), null, shots, step);
     } catch (RuntimeException failed) {
       log.warn("phone task failed type={}", failed.getClass().getSimpleName());
@@ -475,7 +477,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   private void noteRefusal(long userId, PhonePortalConnections.Refused refused) {
-    if (refused.getMessage() != null && refused.getMessage().contains("Accessibility")) accessibilityOff.add(userId);
+    if (refused.getMessage() != null && refused.getMessage().contains("Accessibility")) {
+      accessibilityOff.add(userId);
+      access.forgetAccessibility(userId);
+    }
   }
 
   @Override
@@ -838,7 +843,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static String refusal(String message) {
     String text = message == null ? "" : message;
     if (text.contains("Accessibility"))
-      return "휴대폰의 「코디 도우미」 접근성 권한이 꺼져 있어요. 「내 폰 연결」 화면의 2단계를 다시 해 주세요.";
+      return "휴대폰의 「코디 도우미」 화면 조작 권한(접근성)이 꺼져 있어요. 화면에 뜬 카드의 [켜기]를 누르고 「코디 도우미」를 「사용 중」으로"
+          + " 켜 주세요. 켜지면 하던 일을 바로 이어 가요.";
     if (text.contains("phone_no_answer")) return "휴대폰이 답하지 않아요. 화면을 켜고 다시 말씀해 주세요.";
     return "휴대폰이 이 동작을 받지 못했어요. 다시 말씀해 주세요.";
   }
