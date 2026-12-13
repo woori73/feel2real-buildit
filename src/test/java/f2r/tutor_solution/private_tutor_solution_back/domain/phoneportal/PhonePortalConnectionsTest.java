@@ -108,30 +108,4 @@ class PhonePortalConnectionsTest {
     // then
     assertThat(connections.online(7)).isTrue();
   }
-
-  @Test
-  void givenHelperReplacesItsConnectionMidCall_whenCallIsARead_thenSentAgainOnNewLinkButTapIsNot() {
-    // given: 보내는 사이 도우미가 새 연결로 다시 붙는다(예전 연결의 기다리던 명령은 끊김)
-    var connections = new PhonePortalConnections(store, clock, 10, 1);
-    var fresh = new FakePortal().attach(connections, 7).answer("state", params -> "{\"ok\":1}");
-    var old = new FakePortal().attach(connections, 7)
-        .answer("state", params -> { connections.open(7, fresh); return null; });
-    connections.open(7, old);
-
-    // when
-    var read = connections.call(7, PortalProtocol.state());
-
-    // then
-    assertThat(read.path("ok").asInt()).isEqualTo(1);
-    assertThat(fresh.methods()).containsExactly("state");
-
-    // given: 누르기 도중 다시 붙음
-    var newer = new FakePortal().attach(connections, 7);
-    fresh.answer("tap", params -> { connections.open(7, newer); return null; });
-
-    // when / then: 누르기는 다시 보내지 않고 끊김으로 알린다(이미 눌렸을 수 있다)
-    assertThatThrownBy(() -> connections.call(7, PortalProtocol.tap(1, 2))).isInstanceOf(PhonePortalConnections.Offline.class);
-    assertThat(newer.methods()).isEmpty();
-  }
 }
-

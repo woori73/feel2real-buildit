@@ -82,18 +82,8 @@
     return !!canConnect && !!hasToken && !handoffFailed;
   }
 
-  /**
-   * 「내 폰 연결」 연결됨 아래 한 줄: 연결(🟢)과 따로 화면 조작 권한(접근성) 상태를 늘 보인다(서버가 도우미에 방금 물은 값).
-   * @param accessibility 'on'|'off'|'not_running'|'unknown'
-   */
-  function onlineNote(accessibility) {
-    if (accessibility === 'off' || accessibility === 'not_running') return '연결은 돼 있지만 아래 권한을 켜야 휴대폰 일을 할 수 있어요.';
-    if (accessibility === 'on') return '화면 조작 권한도 켜져 있어요. 코디에게 말하면 내 휴대폰에서 바로 해요.';
-    return '화면 조작 권한은 아직 확인하지 못했어요(도우미 응답 없음). 코디에게 시키면 그때 다시 확인해요.';
-  }
-
-  const api = { nextStep, SAY, returnUrl, connectSteps, handoffOutcome, copyHidden, onlineNote, COPY_FALLBACK, HANDED_OFF,
-    NOT_ARRIVED, RECONNECT_GRACE_MS };
+  const api = { nextStep, SAY, returnUrl, connectSteps, handoffOutcome, copyHidden, COPY_FALLBACK, HANDED_OFF, NOT_ARRIVED,
+    RECONNECT_GRACE_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.CodiPhoneSetup = api;
 })();
