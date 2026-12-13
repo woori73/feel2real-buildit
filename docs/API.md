@@ -110,7 +110,7 @@
 화면: `/naesintest/app/codi`(학생, 공개 빈 틀 — 데이터는 아래 API), `/easy/student-codi`(원장 주간 리포트, ADMIN). 설치 정보 `GET /manifest-codi-student.json`(start_url `/naesintest/app/codi`).
 
 **학생 API** `/api/naesintest/app/codi`(쿠키 `F2R_STUDENT_APP`, role `STUDENT_APP`). 학생·사업체 번호는 받지 않고 로그인 코드로만 정한다. 응답 `Cache-Control: private, no-store`.
-- `GET /home` → `{brand, callName, grade, consented, usageNotice, ideaNotice, nickname, creditOk, betaOk, promoOk, examTitle, examDate, cards[{kind, title, body, action{label, feature}}](1~3, 동의 뒤), daysLeft, dailyLimit, usedToday, candidates[], credits{feature: 문구}, assistants[]}`.
+- `GET /home` → `{brand, callName, grade, consented, usageNotice, ideaNotice, nickname, creditOk, betaOk, promoOk, examTitle, examDate, cards[{kind, title, body, action{label, feature}}](1~3, 동의 뒤), daysLeft, dailyLimit, usedToday, performanceChip, candidates[], credits{feature: 문구}, assistants[]}`. `performanceChip`(동의 뒤)은 「수행평가 도와줘」 버튼 표시 여부(`buildit.student-codi.performance-chip`, 기본 false = 방학에 숨김, 2026-12-13). `callName`은 별명 → 없으면 성을 뺀 이름(네 글자 이상은 복성일 때만 두 글자를 빼고 아니면 이름 전체).
 - `POST /consent {age14Plus, guardianConfirmed}` → home. 만 14세 미만인데 보호자 확인이 없으면 409.
 - `PUT /profile {nickname, creditOk, betaOk, promoOk, examTitle, examDate}` → home.
 - `POST /ask` multipart `feature`(PHOTO_SOLVE·CHIP_TODAY·CHIP_PERFORMANCE·CHIP_WEAK·ASK_TYPED·ASK_VOICE — 처음 안내 카드는 ASK_TYPED로 정해진 문장을 묻는다), `text?`, `q[]`·`a[]`(최근 6턴), `photo?`, `phoneReady?`(기기가 휴대폰 직접 조작 가능이라고 알릴 때 true, 기본 false) → `{text, usedToday, dailyLimit, cards[]}`. 동의 전 403, 하루 한도 초과 429, 학원 월 비용 상한 도달 429(「이번 달 코디 사용량이 다 찼어. 원장님께 알려 줘.」, 모델 호출 전), Claude 비활성 503, 연결 실패 502. 성공·실패·응답 시간·비용은 서버가 익명 ID로 기록한다.

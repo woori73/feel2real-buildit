@@ -117,13 +117,22 @@ public class StudentCodiService {
     return me;
   }
 
-  /** 호칭: 학생이 정한 별명, 없으면 성을 뺀 이름. */
+  /** 두 글자 성(복성). 네 글자 이상 이름이 이것으로 시작하면 두 글자를 뺀다. */
+  static final List<String> TWO_CHAR_SURNAMES = List.of("남궁", "황보", "제갈", "선우", "독고", "사공", "서문");
+
+  /**
+   * 호칭: 학생이 정한 별명, 없으면 성을 뺀 이름.
+   * 두 글자는 그대로, 세 글자는 첫 글자(성)를 뺀다(김민수 → 민수). 네 글자 이상은 복성(남궁 등)으로 시작할 때만
+   * 두 글자를 빼고, 아니면 이름 전체를 부른다(시험학생 → 시험학생). 성을 잘못 떼어 「험학생」처럼 부르지 않기 위해서다.
+   */
   static String callName(String nickname, String name) {
     if (nickname != null && !nickname.isBlank()) return nickname.strip();
     if (name == null || name.isBlank()) return "친구";
     String n = name.strip();
     int len = n.codePointCount(0, n.length());
-    return len >= 3 ? n.substring(n.offsetByCodePoints(0, 1)) : n;
+    if (len <= 2) return n;
+    if (len == 3) return n.substring(n.offsetByCodePoints(0, 1));
+    return TWO_CHAR_SURNAMES.stream().anyMatch(n::startsWith) ? n.substring(n.offsetByCodePoints(0, 2)) : n;
   }
 
   @SuppressWarnings("unchecked")
@@ -185,6 +194,7 @@ public class StudentCodiService {
     out.put("daysLeft", StudentCodiBriefing.daysLeft(pf.getExamDate(), today));
     out.put("dailyLimit", settings.dailyLimit);
     out.put("usedToday", usage.aiCallsToday(pf.getAnonId()));
+    out.put("performanceChip", settings.performanceChip);
     Map<String, Object> weekly = report.weekly(me.businessId(), null);
     out.put("candidates", weekly.get("candidates"));
     out.put("credits", ((List<Map<String, Object>>) weekly.get("reflected")).stream()

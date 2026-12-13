@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
  *   <li>pilotEnd·retentionDays: 원본 사용 기록은 파일럿 끝 + retentionDays일까지 둔다. 주간 집계 숫자는 남는다.</li>
  *   <li>won-per-mtok-*: 1인당 AI 비용 추정용 단가(100만 토큰당 원). light = 짧은 대화, deep = 사진 풀이.</li>
  *   <li>monthlyCostCapKrw: 학원(사업체) 전체 학생의 한 달(한국 시간 달력 월) 추정 AI 비용 상한(원). 0이면 바로 막힌다.</li>
+ *   <li>performanceChip: 「수행평가 도와줘」 버튼을 첫 화면에 보일지. 방학(수행평가 없음)에는 false로 숨긴다. 기능 자체는 그대로 둔다.</li>
  * </ul>
  */
 @Component
@@ -21,6 +22,7 @@ public class StudentCodiSettings {
   final long monthlyCostCapKrw;
   final Rates light;
   final Rates deep;
+  final boolean performanceChip;
 
   /** 100만 토큰당 원. cacheRead는 캐시에서 읽은 입력 토큰 단가. */
   record Rates(long input, long output, long cacheRead) {
@@ -38,16 +40,18 @@ public class StudentCodiSettings {
       @Value("${buildit.student-codi.won-per-mtok.light-input:1500}") long lightIn,
       @Value("${buildit.student-codi.won-per-mtok.light-output:7500}") long lightOut,
       @Value("${buildit.student-codi.won-per-mtok.deep-input:4500}") long deepIn,
-      @Value("${buildit.student-codi.won-per-mtok.deep-output:22500}") long deepOut) {
+      @Value("${buildit.student-codi.won-per-mtok.deep-output:22500}") long deepOut,
+      @Value("${buildit.student-codi.performance-chip:false}") boolean performanceChip) {
     this.dailyLimit = Math.max(1, dailyLimit);
     this.pilotEnd = LocalDate.parse(pilotEnd);
     this.retentionDays = Math.max(1, retentionDays);
     this.monthlyCostCapKrw = Math.max(0, monthlyCostCapKrw);
     this.light = new Rates(lightIn, lightOut, lightIn / 10);
     this.deep = new Rates(deepIn, deepOut, deepIn / 10);
+    this.performanceChip = performanceChip;
   }
 
   static StudentCodiSettings defaults() {
-    return new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500);
+    return new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, false);
   }
 }

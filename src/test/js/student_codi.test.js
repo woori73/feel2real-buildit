@@ -211,3 +211,101 @@ test('given q가 없거나 숫자가 아닌 주소 when 질문을 만들면 then
   assert.equal(SC.itemAsk('?attempt=41&q=7번'), null);
   assert.equal(SC.itemAsk('?attempt=abc&q=7'), null);
 });
+
+// 코디 답 그리기: 원장 코디와 같은 렌더러(codi_message_markup.js)를 가짜 DOM에 그려 본다.
+function fakeNode(tag) {
+  return {
+    nodeType: 1, tag, childNodes: [], attrs: {}, className: '',
+    append(...items) { this.childNodes.push(...items); },
+    replaceChildren(...items) { this.childNodes = items; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    get textContent() { return this._text != null ? this._text : this.childNodes.map(c => c.nodeType === 3 ? c.nodeValue : c.textContent).join(''); },
+    set textContent(v) { this._text = String(v); }
+  };
+}
+function renderWithFakeDom(text) {
+  globalThis.document = { createElement: fakeNode, createTextNode: t => ({ nodeType: 3, nodeValue: String(t) }) };
+  require('../../main/resources/static/js/codi_message_markup.js');
+  return SC.renderAnswer(fakeNode('li'), text);
+}
+function all(node, tag) {
+  return (node.childNodes || []).flatMap(c => (c.tag === tag ? [c] : []).concat(all(c, tag)));
+}
+function texts(node) {
+  return (node.childNodes || []).flatMap(c => c.nodeType === 3 ? [c.nodeValue] : texts(c));
+}
+
+test('given **굵게**가 있는 답 when 그리면 then strong 요소가 되고 별표는 보이지 않는다', () => {
+  // given
+  const answer = '험학생, **구하는 식 부분이 잘 안 보여.** 다시 찍어 줘.';
+  // when
+  const el = renderWithFakeDom(answer);
+  // then
+  const [strong] = all(el, 'strong');
+  assert.equal(strong.textContent, '구하는 식 부분이 잘 안 보여.');
+  assert.ok(texts(el).every(t => !t.includes('**')));
+});
+
+test('given ### 제목 줄 when 그리면 then h3 제목이 되고 # 기호는 보이지 않는다', () => {
+  // given / when
+  const el = renderWithFakeDom('### ① 힌트\n인수분해를 떠올려 봐.');
+  // then
+  const [h3] = all(el, 'h3');
+  assert.equal(h3.textContent, '① 힌트');
+  assert.ok(texts(el).every(t => !t.includes('#')));
+});
+
+test('given - 목록 when 그리면 then ul/li 목록이 된다', () => {
+  // given / when
+  const el = renderWithFakeDom('- 첫째: 식 세우기\n- 둘째: 인수분해');
+  // then
+  const items = all(el, 'li').filter(li => li !== el);
+  assert.equal(all(el, 'ul').length, 1);
+  assert.deepEqual(items.map(li => li.textContent), ['첫째: 식 세우기', '둘째: 인수분해']);
+});
+
+test('given 글 속 수식 \\( \\)·$…$ when 그리면 then 수식 칸(data-tex)에 원래 TeX가 남아 수식 렌더러가 그릴 수 있다', () => {
+  // given / when
+  const el = renderWithFakeDom('방정식 \\(x^2-5x+6=0\\)의 근은 $x=2$ 또는 \\(3\\)이야. 값은 $5와 $10.');
+  // then
+  const spans = all(el, 'span');
+  assert.deepEqual(spans.map(s => s.attrs['data-tex']), ['x^2-5x+6=0', 'x=2', '3']);
+  assert.ok(spans.every(s => s.className === 'sc-math'));
+  assert.equal(all(el, 'p').length, 1, '글 속 수식은 문단을 나누지 않는다');
+  const plain = texts(el).join('');
+  assert.ok(!plain.includes('\\(') && !plain.includes('\\)'));
+  assert.match(plain, /\$5와 \$10/, '돈 표기는 수식으로 보지 않는다');
+});
+
+test('given 따로 한 줄 수식 \\[ \\]·$$ $$ when 그리면 then 블록 수식 칸이 되고 *·_가 마크다운으로 바뀌지 않는다', () => {
+  // given
+  const answer = '인수분해하면\n\\[ x^2-5x+6=(x-2)(x-3)=0 \\]\n$$a_1*b_2*c$$\n끝.';
+  // when
+  const el = renderWithFakeDom(answer);
+  // then
+  const spans = all(el, 'span');
+  assert.deepEqual(spans.map(s => [s.className, s.attrs['data-tex']]),
+    [['sc-math is-display', 'x^2-5x+6=(x-2)(x-3)=0'], ['sc-math is-display', 'a_1*b_2*c']]);
+  assert.equal(all(el, 'strong').length, 0);
+  assert.ok(texts(el).every(t => !t.includes('\\[') && !t.includes('$$')));
+});
+
+test('given <script>가 섞인 답 when 그리면 then 요소가 되지 않고 글자로만 남는다', () => {
+  // given
+  const answer = '<script>alert(1)</script> **<img src=x onerror=alert(1)>** \\(<b>x</b>\\)';
+  // when
+  const el = renderWithFakeDom(answer);
+  // then
+  assert.equal(all(el, 'script').length, 0);
+  assert.equal(all(el, 'img').length, 0);
+  assert.equal(all(el, 'b').length, 0);
+  assert.ok(texts(el).join('').includes('<script>alert(1)</script>'));
+  assert.equal(all(el, 'span')[0].attrs['data-tex'], '<b>x</b>');
+});
+
+test('given TeX when 수식 렌더러 전 글로 바꾸면 then 자주 쓰는 기호는 읽을 수 있게, \\·{}는 지운다', () => {
+  // given / when / then
+  assert.equal(SC.texText('\\frac{1}{2} \\times 3 \\le \\sqrt{x}'), '(1)/(2) × 3 ≤ √(x)');
+  assert.equal(SC.texText('5\\text{cm}'), '5cm');
+  assert.deepEqual(SC.mathParts('a\uE0009\uE001b'), { text: 'a9b', math: [] }, '원래 글의 표시 글자는 지워서 수식으로 바뀌지 않는다');
+});
