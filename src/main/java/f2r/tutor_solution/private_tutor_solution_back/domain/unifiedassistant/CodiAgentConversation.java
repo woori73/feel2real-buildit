@@ -32,6 +32,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentImages recentImages;
+  /** 「새 대화」 뒤 처음 몇 턴에 넣는 지난 대화 요약·일 기록, codi_past_conversations(2026-12-14). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentWork recentWork;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentMcp mcp;
@@ -169,7 +171,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         r.getString(12) == null ? null : json.readValue(r.getString(12), Card.class));
   }
 
-  /** 이 대화(room.conversation)의 턴만. 다른 대화의 턴과 요약은 모델에 가지 않는다. */
+  /** 이 대화(room.conversation)의 턴만. 다른 대화는 대화 기록으로 가지 않고, 새 대화 처음 몇 턴에 CodiRecentWork 블록(요약·일 기록)으로만 간다. */
   private List<Turn> history(Room room) {
     return db.query(TURNS + " AND conversation_id=? AND id>? ORDER BY id", (r, n) -> turn(r),
         room.id().toString(), room.conversation().toString(), room.firstTurn());
@@ -537,7 +539,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String memory = body.sharedMaterial() == null
           ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question)))) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
-      String situation = turnContext(alerts, memory, body, mcp.phoneHelper(active))
+      // 「새 대화」는 화면만 새로: 지금 대화의 앞 턴이 적으면 같은 방의 지난 대화 요약·일 기록을 이번 턴 맥락(캐시 밖)에 넣는다.
+      String recent = recentWork(p, room, history.size(), providerPrivacy);
+      String situation = turnContext(alerts, memory + recent, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       var reply = CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
           route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
@@ -607,6 +611,36 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       return persisted;
     }
+  }
+
+  /**
+   * 「새 대화」 뒤 처음 몇 턴(앞 턴이 CodiRecentWork.FEW_TURNS보다 적을 때)의 최근 대화·일 기록 블록. 실패해도 답은 낸다.
+   * 이 방과 이 원장의 비서방만 읽는다.
+   */
+  private String recentWork(AuthenticatedPrincipal p, Room room, int earlierTurns,
+      java.util.function.UnaryOperator<String> privacy) {
+    if (recentWork == null || !CodiRecentWork.wanted(earlierTurns)) return "";
+    try {
+      return recentWork.block(room.id().toString(), room.conversation().toString(), p.userId(),
+          text -> privacy.apply(McpRedaction.withoutCredentials(text)));
+    } catch (RuntimeException failure) {
+      org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+          .warn("Codi recent work skipped: {}", failure.getClass().getSimpleName());
+      return "";
+    }
+  }
+
+  /** codi_past_conversations: 이 사용자·업무 공간의 방에서만 찾는다(방은 서버가 연 턴의 사용자·학원으로 찾는다). */
+  @Override
+  public Map<String, Object> pastConversations(AuthenticatedPrincipal owner, long academy, String query, Integer days) {
+    if (recentWork == null) return null;
+    var room = room(owner, academy, false);
+    if (room == null) return Map.of("days", days == null ? CodiRecentWork.DEFAULT_DAYS : days, "summaries", List.of(),
+        "turns", List.of(), "count", 0, "note", "아직 지난 대화가 없습니다.");
+    java.util.function.UnaryOperator<String> privacy = academy == CodiAppAccess.PERSONAL
+        ? McpRedaction::text : handoffPrivacy.providerPrivacy(owner.forCodiAcademy(academy));
+    return recentWork.search(room.id().toString(), room.conversation().toString(), query, days, clock.instant(),
+        text -> privacy.apply(McpRedaction.withoutCredentials(text)));
   }
 
   /** 이 요청을 보낸 기기의 휴대폰 조작 준비 상태와 등록한 비서 이름·번호(CodiWorkAgent와 같은 문구). */
@@ -803,6 +837,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                             response.path("summary").path("title").asText("준비한 초안을 확인해 주세요."))
                             .withProcessing(d.processingModel(), d.startedAt(), clicks));
                 result = "초안을 만들었습니다.";
+              } else if (CodiAgentMcp.ROOM_INVITE_LINK.equals(d.tool())) {
+                result = CodiApprovalReceipt.inviteLink(response);
               } else if (CodiMemories.TOOL.equals(d.tool())) {
                 result = "기억 카드에 저장했어요.";
               } else if (CodiDemoTools.HOMETAX.equals(d.tool())) {

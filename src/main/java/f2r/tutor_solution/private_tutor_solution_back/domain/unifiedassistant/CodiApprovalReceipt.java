@@ -48,6 +48,23 @@ final class CodiApprovalReceipt {
 
   private static final String NOTICE_PATH = "/dashboard/parent-notices";
 
+  /**
+   * 비서방 링크 승인 결과(assistant_room_invite_link): 만든 사실·이전 링크가 꺼진 사실·만료일, 그리고 링크 한 줄([이름](주소) 형식이라
+   * 다시 열어도 남는다). 링크가 안전한 주소가 아니면 링크 줄 없이 다시 만들어 달라는 문장만 둔다.
+   */
+  static String inviteLink(JsonNode result) {
+    String name = result.path("assistantName").asString("").replaceAll("[\\[\\]()<>\\n]", "").strip();
+    String room = result.path("roomTitle").asString("").replaceAll("[\\[\\]()<>\\n]", "").strip();
+    String url = result.path("inviteUrl").asString("");
+    String expires = result.path("expiresAt").asString("");
+    var lines = new ArrayList<String>();
+    lines.add("「" + name + "」용 비서방 링크를 새로 만들었어요. 같은 이름으로 전에 준 링크는 꺼졌어요.");
+    if (expires.length() >= 10) lines.add(expires.substring(0, 10) + "까지 쓸 수 있어요.");
+    if (safeUrl(url)) lines.add("[" + (room.isEmpty() ? "비서방" : room) + " 링크](" + url + ")");
+    else lines.add("링크를 화면에 보이지 못했어요. 다시 만들어 주세요.");
+    return String.join("\n", lines);
+  }
+
   static String recorded(JsonNode result) {
     var lines = new ArrayList<String>();
     lines.add("승인한 내용을 기록했습니다.");

@@ -1600,4 +1600,130 @@ class CodiAgentMcpTest {
       verify(gateway, never()).execute(any(), eq("f2r_task_cancel"), any());
     }
   }
+
+  // ---- 2026-12-14 원장 실사용: 새 대화 뒤 지난 일 찾기 · 비서방 링크 ----
+
+  private f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantInvites invitesWith(
+      f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService rooms,
+      f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomLinks links) {
+    var invites = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantInvites(rooms, links,
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog());
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "invites", invites);
+    return invites;
+  }
+
+  @Test
+  void givenCodiTurn_whenListingTools_thenPastConversationsAndInviteLinkAreThereOnlyInsideTurn() {
+    // given
+    provide("ownerDraftInbox", mock(CodiAgentMcp.OwnerDraftInbox.class));
+    invitesWith(mock(), mock());
+    grantedTurnIdentity(Set.of());
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+
+    // when / then: 코디 대화 턴에만 붙고(두 공급자가 같은 목록을 쓴다), 지난 대화 찾기는 읽기 전용이다
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      var names = bridge.tools(turn, identity).stream().map(t -> t.get("name")).toList();
+      assertThat(names).contains(CodiAgentMcp.PAST_CONVERSATIONS, CodiAgentMcp.ROOM_INVITE_LINK);
+    }
+    assertThat(CodiAgentMcp.pastConversationsDefinition().get("annotations")).isEqualTo(Map.of("readOnlyHint", true));
+    assertThat(CodiAgentMcp.roomInviteLinkDefinition()).doesNotContainKey("annotations");
+    assertThat(bridge.tools(null, identity).stream().map(t -> t.get("name")).toList())
+        .doesNotContain(CodiAgentMcp.PAST_CONVERSATIONS, CodiAgentMcp.ROOM_INVITE_LINK);
+    assertThat(CodiAgentMcp.pastConversationsDefinition().get("description").toString()).contains("「새 대화」는 화면만 새로");
+  }
+
+  @Test
+  void givenPastConversationsCall_whenModelPassesOwnerOrRoom_thenOnlyTurnOwnerAndAcademyAreUsed() throws Exception {
+    // given
+    grantedTurnIdentity(Set.of());
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    when(inbox.pastConversations(any(), eq(12L), eq("세무사"), eq(60)))
+        .thenReturn(Map.of("count", 1, "turns", List.of(Map.of("question", "세무사 자료 묶어 줘"))));
+    provide("ownerDraftInbox", inbox);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS,
+          json.createObjectNode().put("query", "세무사").put("days", 60)));
+
+      // then: 턴을 연 사용자·학원으로만 찾는다
+      assertThat(reply.path("count").asInt()).isEqualTo(1);
+      var who = org.mockito.ArgumentCaptor.forClass(AuthenticatedPrincipal.class);
+      verify(inbox).pastConversations(who.capture(), eq(12L), eq("세무사"), eq(60));
+      assertThat(who.getValue().userId()).isEqualTo(1L);
+      // 다른 방·다른 사용자를 고르는 인자, 범위 밖 기간은 받지 않는다
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS, json.createObjectNode().put("roomId", "x")));
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS, json.createObjectNode().put("owner", 2)));
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS, json.createObjectNode().put("days", 9999)));
+      assertThat(turn.decisions()).isEmpty();
+    }
+  }
+
+  @Test
+  void givenLinkAssistant_whenModelAsksForRoomLink_thenApprovalCardFirstAndUrlOnlyAfterApprove() throws Exception {
+    // given
+    grantedTurnIdentity(Set.of());
+    provide("ownerDraftInbox", mock(CodiAgentMcp.OwnerDraftInbox.class));
+    var rooms = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService.class);
+    var links = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomLinks.class);
+    invitesWith(rooms, links);
+    when(oauth.base()).thenReturn("https://example.invalid");
+    when(rooms.ensureDefault(any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService.RoomView(31L, "내 비서방", "", "OPEN", "t", "t"));
+    when(links.issue(any(), eq(31L), eq("제미나이"))).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomLinks.Issued(
+            5L, "제미나이", "/r/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd", "2027-01-13T10:00+09:00"));
+
+    CodiAgentMcp.Decision card;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when: 모델이 이름으로 부른다
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.ROOM_INVITE_LINK, json.createObjectNode().put("assistant", "제미나이")));
+
+      // then: 아직 링크를 만들지 않고(이전 링크가 꺼지므로) 승인 카드 하나만 올린다
+      assertThat(reply.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
+      assertThat(reply.toString()).doesNotContain("/r/");
+      card = turn.decisions().getFirst();
+      assertThat(card.tool()).isEqualTo(CodiAgentMcp.ROOM_INVITE_LINK);
+      assertThat(card.arguments().path("assistant").asText()).isEqualTo("gemini");
+      assertThat(card.displaySummary()).contains("Gemini", "전에 준 링크는 꺼져요");
+      verify(links, never()).issue(any(), anyLong(), anyString());
+      // 모델은 승인 없이 다시 부를 길이 없다(카드 결정은 approve만)
+    }
+
+    // when: 원장이 승인한다
+    var approved = json.valueToTree(bridge.approve(owner, 12, "grant", card));
+
+    // then: 링크는 승인 결과에 한 번만 나온다
+    assertThat(approved.path("inviteUrl").asText()).isEqualTo("https://example.invalid/r/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd");
+    assertThat(approved.path("expiresAt").asText()).startsWith("2027-01-13");
+    assertThat(approved.path("shareText").asText()).startsWith("https://example.invalid/r/");
+    verify(links, times(1)).issue(any(), eq(31L), eq("제미나이"));
+  }
+
+  @Test
+  void givenMcpOrUnknownAssistant_whenAskingForRoomLink_thenNoCardAndNoLinkIssued() throws Exception {
+    // given
+    grantedTurnIdentity(Set.of());
+    provide("ownerDraftInbox", mock(CodiAgentMcp.OwnerDraftInbox.class));
+    var rooms = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService.class);
+    var links = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomLinks.class);
+    invitesWith(rooms, links);
+    when(oauth.base()).thenReturn("https://example.invalid");
+    when(rooms.ensureDefault(any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService.RoomView(31L, "내 비서방", "", "OPEN", "t", "t"));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var claude = json.valueToTree(bridge.call(turn, CodiAgentMcp.ROOM_INVITE_LINK, json.createObjectNode().put("assistant", "claude")));
+      var unknown = json.valueToTree(bridge.call(turn, CodiAgentMcp.ROOM_INVITE_LINK, json.createObjectNode().put("assistant", "없는비서")));
+
+      // then
+      assertThat(claude.path("status").asText()).isEqualTo("NO_LINK_NEEDED");
+      assertThat(claude.path("roomId").asLong()).isEqualTo(31L);
+      assertThat(unknown.path("status").asText()).isEqualTo("UNKNOWN_ASSISTANT");
+      assertThat(unknown.path("available").toString()).contains("gemini");
+      assertThat(turn.decisions()).isEmpty();
+      verify(links, never()).issue(any(), anyLong(), anyString());
+    }
+  }
 }

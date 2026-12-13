@@ -40,11 +40,19 @@ public class AssistantInvites {
 
   /** base: 링크 앞에 붙일 사이트 주소(예: https://feel2real.co.kr). */
   public Invite invite(AuthenticatedPrincipal owner, String assistantId, String base) {
+    return invite(owner, assistantId, null, base);
+  }
+
+  /**
+   * roomId: 링크를 만들 비서방(내 방이어야 한다, 없으면 404). null이면 기본 방 「내 비서방」(없으면 만든다).
+   * 링크로 들어오는 비서는 같은 이름의 이전 링크를 끄고 새 링크를 만든다(원장이 직접 「새 링크」를 원할 때만 부른다).
+   */
+  public Invite invite(AuthenticatedPrincipal owner, String assistantId, Long roomId, String base) {
     var entry = catalog.find(assistantId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서 목록에 없는 비서입니다."));
     if (entry.status() != AssistantCatalog.Status.AVAILABLE)
       throw new ResponseStatusException(HttpStatus.CONFLICT, entry.name() + "는 아직 나오지 않았어요. 나오면 알려 드릴게요.");
-    var room = rooms.ensureDefault(owner);
+    var room = roomId == null ? rooms.ensureDefault(owner) : AssistantRoomService.view(rooms.room(owner, roomId));
     if (entry.join() == AssistantCatalog.Join.MCP) {
       String text = shareText(mcpInstruction(entry, room));
       return new Invite(room, entry.id(), entry.name(), entry.join(), null, null, text, entry.androidPackage(), false);
@@ -54,6 +62,23 @@ public class AssistantInvites {
     return new Invite(room, entry.id(), entry.name(), entry.join(), url, issued.expiresAt(),
         shareText(entry.join() == AssistantCatalog.Join.READ ? readInstruction(entry, url) : linkInstruction(entry, url)),
         entry.androidPackage(), false);
+  }
+
+  /** 비서 id·이름·비서방 이름 중 하나로 목록의 비서를 찾는다(대소문자·앞뒤 빈칸 무시). */
+  public java.util.Optional<AssistantCatalog.Entry> resolve(String idOrName) {
+    if (idOrName == null || idOrName.isBlank()) return java.util.Optional.empty();
+    var byId = catalog.find(idOrName);
+    if (byId.isPresent()) return byId;
+    String key = idOrName.strip();
+    return catalog.entries().stream()
+        .filter(e -> e.name().equalsIgnoreCase(key) || (e.roomLabel() != null && e.roomLabel().equalsIgnoreCase(key)))
+        .findFirst();
+  }
+
+  /** 지금 초대할 수 있는 비서들의 id(모르는 이름을 받았을 때 알려 준다). */
+  public java.util.List<String> availableIds() {
+    return catalog.entries().stream().filter(e -> e.status() == AssistantCatalog.Status.AVAILABLE)
+        .map(AssistantCatalog.Entry::id).toList();
   }
 
   /**

@@ -71,6 +71,18 @@ public class CodiAgentMcp {
    * 코디 대화의 승인 카드와 F2R 승인 대기 초안을 한 번에 읽는다(읽기 전용).
    */
   public static final String PENDING_APPROVALS = "codi_pending_approvals";
+  /**
+   * 지난 대화 찾기(2026-12-14 원장 실사용 「지금까지 일한 기억이 하나도 없음」): 「새 대화」 뒤에도 이 사용자의 코디 방에 저장된 지난 대화
+   * 원문·요약·일 기록을 읽는다(읽기 전용). 방은 서버가 연 턴의 사용자·업무 공간으로만 찾는다. 부를지는 모델이 정한다(낱말로 고르지 않는다).
+   */
+  public static final String PAST_CONVERSATIONS = "codi_past_conversations";
+  /**
+   * 비서방 링크 만들기(2026-12-14 원장 실사용: 「비서방 링크 줘」에 화면 버튼만 나옴). 링크로 들어오는 비서의 글쓰기 링크를 새로 만든다.
+   * 같은 이름의 이전 링크가 꺼지므로 원장 승인 카드를 거친다. 링크는 승인 결과에만 한 번 보인다(토큰은 로그에 남기지 않는다).
+   */
+  public static final String ROOM_INVITE_LINK = "assistant_room_invite_link";
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantInvites invites;
   /** 화면 읽기 결과 글의 상한(자). 넘으면 앞부분만 주고 truncated=true. */
   static final int SCREEN_TEXT_LIMIT = 8000;
   /**
@@ -527,6 +539,11 @@ public class CodiAgentMcp {
     default List<PendingCard> pendingCards(AuthenticatedPrincipal owner, long academy) {
       return List.of();
     }
+
+    /** codi_past_conversations: 이 사용자·업무 공간 방의 지난 대화(query·days로 거름). 지원하지 않으면 null. */
+    default Map<String, Object> pastConversations(AuthenticatedPrincipal owner, long academy, String query, Integer days) {
+      return null;
+    }
   }
 
   static boolean ownerDraftTool(String name) {
@@ -575,8 +592,13 @@ public class CodiAgentMcp {
     // 코디 대화 턴 전용 읽기 도구 둘: 사진·카드가 있든 없든 늘 같은 자리에 붙여 도구 목록(캐시 앞부분)이 턴마다 바뀌지 않게 한다.
     if (turn != null && recentAttachments != null && recentAttachments.getIfAvailable() != null)
       available.add(recentAttachmentViewDefinition());
-    if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
+    if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null) {
       available.add(pendingApprovalsDefinition());
+      available.add(pastConversationsDefinition());
+    }
+    if (turn != null && invites != null && Set.of("TUTOR", "ADMIN").contains(identity.principal().role())
+        && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
+      available.add(roomInviteLinkDefinition());
     if (turn != null && asks != null && Set.of("TUTOR", "ADMIN").contains(identity.principal().role())
         && ownerDraftInbox.getIfAvailable() != null)
       available.add(askAssistantsDefinition());
@@ -755,6 +777,8 @@ public class CodiAgentMcp {
     if (PHONE_ASK_ASSISTANT.equals(name)) return phoneAskAssistant(turn, args);
     if (RECENT_ATTACHMENT_VIEW.equals(name)) return recentAttachmentView(turn, args);
     if (PENDING_APPROVALS.equals(name)) return pendingApprovals(turn, i, args);
+    if (PAST_CONVERSATIONS.equals(name)) return pastConversations(turn, i, args);
+    if (ROOM_INVITE_LINK.equals(name)) return roomInviteLink(turn, i, args);
     if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name) || ASK_START.equals(name))
       throw McpOAuth.error(403, "use_draft_approval_card");
     if (CodiWikiMaterials.TOOL.equals(name)) {
@@ -1029,6 +1053,100 @@ public class CodiAgentMcp {
             + " 승인·취소는 사용자가 카드나 F2R 승인 화면에서 직접 누릅니다.",
         "inputSchema", Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
         "annotations", Map.of("readOnlyHint", true));
+  }
+
+  static Map<String, Object> pastConversationsDefinition() {
+    return Map.of("name", PAST_CONVERSATIONS,
+        "description", "이 사용자와 코디가 지난 대화에서 한 말과 일을 찾습니다(읽기 전용, 이 사용자의 코디 대화만)."
+            + " 「새 대화」는 화면만 새로 연 것이라 지난 대화와 일 기록은 그대로 남아 있습니다."
+            + " 결과: 대화 요약(summaries)과 턴(turns: 시각·사용자 말·코디 답·그 턴에 실제로 부른 도구와 카드 기록 record), 최근 것부터."
+            + " 이번 턴 맥락의 [최근 대화·일 기록]에 없는 더 오래된 일이나, 사용자가 전에 한 일·말한 것·맡긴 일을 물을 때 씁니다."
+            + " query를 주면 그 글이 든 대화만, 비우면 기간 안의 최근 대화를 봅니다. 결과는 그때의 기록이므로 지금 상태는 해당 도구로 다시 확인합니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of(
+                "query", Map.of("type", "string", "maxLength", 100, "description", "찾을 말(예: 학생 이름 대신 일 이름·도구 이름·날짜). 비우면 최근 대화"),
+                "days", Map.of("type", "integer", "minimum", 1, "maximum", 365, "description", "며칠 전까지 볼지(기본 30)")),
+            "additionalProperties", false),
+        "annotations", Map.of("readOnlyHint", true));
+  }
+
+  static Map<String, Object> roomInviteLinkDefinition() {
+    return Map.of("name", ROOM_INVITE_LINK,
+        "description", "사용자가 비서방 링크·주소를 달라고 하면, 링크로 들어오는 비서 앱(Gemini·Perplexity 등)이 비서방에 글을 쓰는 실제 링크를 만듭니다."
+            + " assistant에는 비서 id나 이름(gemini·perplexity·제미나이 등)을 넣습니다. roomId를 비우면 기본 방 「내 비서방」입니다."
+            + " 같은 이름으로 전에 만든 링크가 꺼지므로 사용자 화면에 승인 카드가 뜨고, 사용자가 승인하면 링크(만료일 포함)가 대화에 한 번 보입니다."
+            + " 아직 만들지 않았다고 짧게 말합니다. Claude·ChatGPT처럼 F2R 연결로 들어오는 비서는 링크가 필요 없어 카드 없이 방 번호와 보낼 글을 바로 줍니다."
+            + " 화면을 열어 달라는 말이면 [[화면: room]]을 씁니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of(
+                "assistant", Map.of("type", "string", "maxLength", 40, "description", "비서 id 또는 이름"),
+                "roomId", Map.of("type", "integer", "minimum", 1, "description", "비서방 번호(비우면 기본 방)")),
+            "required", List.of("assistant"), "additionalProperties", false));
+  }
+
+  /** 지난 대화 찾기. 사용자·학원은 턴에서만 가져온다(다른 사용자·다른 방을 고를 길이 없다). */
+  private ToolReply pastConversations(Turn turn, McpOAuth.Identity identity, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
+    if (inbox == null) throw McpOAuth.error(403, "tool_not_granted");
+    for (String key : args.propertyNames())
+      if (!"query".equals(key) && !"days".equals(key)) throw McpOAuth.error(400, "invalid_arguments");
+    String query = args.path("query").isString() ? args.get("query").asText() : null;
+    if (query != null && query.length() > 100) throw McpOAuth.error(400, "invalid_query");
+    Integer days = null;
+    if (args.has("days") && !args.get("days").isNull()) {
+      if (!args.get("days").canConvertToInt()) throw McpOAuth.error(400, "invalid_days");
+      days = args.get("days").asInt();
+      if (days < 1 || days > 365) throw McpOAuth.error(400, "invalid_days");
+    }
+    var found = inbox.pastConversations(identity.principal(), turn.academy, query, days);
+    if (found == null) throw McpOAuth.error(403, "tool_not_granted");
+    return new ToolReply(found, false);
+  }
+
+  /**
+   * 비서방 링크: 링크로 들어오는 비서면 승인 카드 하나(승인 뒤 {@link #approve}에서 만든다), F2R 연결로 들어오는 비서면 링크 없이 바로 안내.
+   * 링크 원문은 이 단계에서 만들지 않는다.
+   */
+  private ToolReply roomInviteLink(Turn turn, McpOAuth.Identity identity, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    if (invites == null || ownerDraftInbox == null || ownerDraftInbox.getIfAvailable() == null
+        || !Set.of("TUTOR", "ADMIN").contains(identity.principal().role()))
+      throw McpOAuth.error(403, "tool_not_granted");
+    for (String key : args.propertyNames())
+      if (!"assistant".equals(key) && !"roomId".equals(key)) throw McpOAuth.error(400, "invalid_arguments");
+    Long roomId = null;
+    if (args.has("roomId") && !args.get("roomId").isNull()) {
+      if (!args.get("roomId").canConvertToLong() || args.get("roomId").asLong() < 1) throw McpOAuth.error(400, "invalid_room");
+      roomId = args.get("roomId").asLong();
+    }
+    var entry = invites.resolve(args.path("assistant").asText(""));
+    if (entry.isEmpty())
+      return new ToolReply(Map.of("status", "UNKNOWN_ASSISTANT", "available", invites.availableIds(),
+          "message", "비서 목록에 없는 이름입니다. available 중 하나로 다시 부르거나 사용자에게 어느 비서인지 묻습니다."), false);
+    var assistant = entry.get();
+    if (assistant.status() != f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.Status.AVAILABLE)
+      return new ToolReply(Map.of("status", "NOT_AVAILABLE", "message", assistant.name() + "는 아직 나오지 않았습니다."), false);
+    if (assistant.join() == f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.Join.MCP) {
+      var invite = invites.invite(identity.principal(), assistant.id(), roomId, oauth.base());
+      var out = new LinkedHashMap<String, Object>();
+      out.put("status", "NO_LINK_NEEDED");
+      out.put("assistantName", invite.assistantName());
+      out.put("roomId", invite.room().roomId());
+      out.put("roomTitle", invite.room().title());
+      out.put("shareText", invite.shareText());
+      out.put("message", assistant.name() + "는 F2R 연결로 비서방에 들어오므로 링크가 없습니다. shareText를 그 앱에 보내면 됩니다.");
+      return new ToolReply(out, false);
+    }
+    var draft = json.createObjectNode().put("assistant", assistant.id());
+    if (roomId != null) draft.put("roomId", roomId);
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      propose(turn, ROOM_INVITE_LINK, draft, "「" + assistant.name() + "」 비서방 링크 새로 만들기\n같은 이름으로 전에 준 링크는 꺼져요.");
+    }
+    var reply = new LinkedHashMap<String, Object>(awaitingOwner(ROOM_INVITE_LINK));
+    reply.put("note", "사용자가 카드에서 승인하면 링크가 대화에 바로 보입니다. 아직 링크를 만들지 않았습니다.");
+    return new ToolReply(reply, false);
   }
 
   /** recent_attachment_view의 사진 상한(CodiRecentImages.KEEP과 같은 값). */
@@ -1451,6 +1569,19 @@ public class CodiAgentMcp {
       boolean stopped = phoneTasks.cancel(i.principal().userId());
       return Map.of("status", stopped ? "CANCELLED" : "IDLE",
           "message", stopped ? "진행 중이던 휴대폰 작업을 멈췄어요. 다시 시켜 주세요." : "진행 중인 휴대폰 작업이 없어요. 다시 시켜 주세요.");
+    }
+    if (ROOM_INVITE_LINK.equals(decision.tool())) {
+      if (invites == null) throw McpOAuth.error(403, "tool_not_granted");
+      var args = decision.arguments();
+      Long roomId = args.hasNonNull("roomId") ? args.get("roomId").asLong() : null;
+      var invite = invites.invite(i.principal(), args.path("assistant").asText(""), roomId, oauth.base());
+      var out = new LinkedHashMap<String, Object>();
+      out.put("assistantName", invite.assistantName());
+      out.put("roomTitle", invite.room().title());
+      out.put("inviteUrl", invite.url());
+      out.put("expiresAt", invite.expiresAt());
+      out.put("shareText", invite.shareText());
+      return out;
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");
