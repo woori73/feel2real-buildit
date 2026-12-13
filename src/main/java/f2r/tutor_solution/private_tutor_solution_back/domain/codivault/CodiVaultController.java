@@ -96,16 +96,19 @@ class CodiVaultController {
   @GetMapping("/logins")
   List<CodiVaultLogins.Row> logins(@ModelAttribute(name = "owner", binding = false) Owner owner,
       @AuthenticationPrincipal AuthenticatedPrincipal principal) {
-    return logins.rows(owner, connections(oauth.connectionStatus(principal), Instant.now(), oauth::codiGrant));
+    return logins.rows(owner, connections(oauth.connectionStatus(principal), oauth.lastUsedAt(principal), Instant.now(),
+        oauth::codiGrant));
   }
 
-  /** 살아 있는 바깥 AI 연결만. 끊긴 것과 코디 앱 자신의 연결은 뺀다. */
-  static List<CodiVaultLogins.Connection> connections(List<McpConnectionStatus> all, Instant now,
-      java.util.function.Predicate<String> codiGrant) {
+  /** 살아 있는 바깥 AI 연결만. 끊긴 것과 코디 앱 자신의 연결은 뺀다. lastUsed: 연결 id → 마지막으로 쓴 때(안 쓴 연결은 없음). */
+  static List<CodiVaultLogins.Connection> connections(List<McpConnectionStatus> all, Map<String, Instant> lastUsed,
+      Instant now, java.util.function.Predicate<String> codiGrant) {
     return all.stream()
         .filter(c -> !c.displayAt(now).label().equals("끊김") && !codiGrant.test(c.id()))
         .map(c -> new CodiVaultLogins.Connection(c.id(), c.name(),
-            LocalDateTime.ofInstant(c.created_at(), KstTime.ZONE), c.displayAt(now).reconnect()))
+            LocalDateTime.ofInstant(c.created_at(), KstTime.ZONE),
+            lastUsed.containsKey(c.id()) ? LocalDateTime.ofInstant(lastUsed.get(c.id()), KstTime.ZONE) : null,
+            c.displayAt(now).reconnect()))
         .toList();
   }
 

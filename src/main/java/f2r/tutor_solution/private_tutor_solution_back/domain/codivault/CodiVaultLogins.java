@@ -42,8 +42,8 @@ class CodiVaultLogins {
     this.clock = clock;
   }
 
-  /** 바깥 AI 연결 한 건(이름·연결한 때·곧 다시 연결해야 하는지). 열쇠 값은 없다. */
-  record Connection(String id, String name, LocalDateTime connectedAt, boolean renewSoon) {}
+  /** 바깥 AI 연결 한 건(이름·연결한 때·마지막으로 쓴 때(없으면 null)·곧 다시 연결해야 하는지). 열쇠 값은 없다. */
+  record Connection(String id, String name, LocalDateTime connectedAt, LocalDateTime lastUsedAt, boolean renewSoon) {}
 
   /**
    * 들어가는 방법 하나. remove: ITEM(금고 항목 지우기) · SESSION(로그인 상태 지우기) · CONNECTION(연결 끊기) · null(버튼 없음).
@@ -94,8 +94,7 @@ class CodiVaultLogins {
     }
     for (Connection c : connections) {
       add(names, ways, approvalSite, "CONNECTION:" + c.id(), c.name(), CodiVaultSiteCode.ETC,
-          new Way(c.renewSoon() ? "연결됨 · 곧 다시 연결" : "연결됨", null,
-              c.connectedAt() == null ? null : day(c.connectedAt().toLocalDate()) + " 연결", "CONNECTION", c.id()));
+          new Way(c.renewSoon() ? "연결됨 · 곧 다시 연결" : "연결됨", c.lastUsedAt(), connectionNote(c), "CONNECTION", c.id()));
     }
     LocalDateTime today = now.toLocalDate().atStartOfDay();
     List<Row> out = new ArrayList<>();
@@ -127,6 +126,12 @@ class CodiVaultLogins {
 
   private static LocalDateTime lastUsed(Row r) {
     return r.ways().stream().map(Way::lastUsedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+  }
+
+  /** 쓴 적이 있으면 메모 없음(화면이 「마지막 오늘 09:30」을 보인다). 안 썼으면 「아직 안 씀 · 12/11 연결」. */
+  static String connectionNote(Connection c) {
+    if (c.lastUsedAt() != null) return null;
+    return c.connectedAt() == null ? "아직 안 씀" : "아직 안 씀 · " + day(c.connectedAt().toLocalDate()) + " 연결";
   }
 
   static String day(LocalDate d) {
