@@ -77,14 +77,28 @@ class CodiChatGptTest {
         deltas.add(text);
         firstDelta.countDown();
       }, ignored -> {});
-      var result = provider.answer(List.of(), "장부와 범위를 확인해 줘", null, turn, activity,
-          CodiBrain.Tier.WORK);
+      var timing = new CodiTurnTiming();
+      CodiTurnTiming.begin(timing);
+      CodiMessages.Reply result;
+      try {
+        result = provider.answer(List.of(), "장부와 범위를 확인해 줘", null, turn, activity, CodiBrain.Tier.WORK);
+      } finally {
+        CodiTurnTiming.end();
+      }
+      // 턴 시간 한 줄: 공급자 요청 1번, 첫 응답·토큰 수(글은 없음)
+      assertThat(timing.line("done")).contains("requests=1", "input_tokens=100", "cached_tokens=75", "output_tokens=8")
+          .doesNotContain("first_byte_ms=-", "자료");
       assertThat(streamObserved.get()).isTrue();
       assertThat(deltas).containsExactly("자료를", " 확인했습니다.");
       assertThat(result.text()).isEqualTo("자료를 확인했습니다.");
       assertThat(result.usage()).isEqualTo(new CodiMessages.Usage(25, 8, 75, 0));
 
-      assertThat(request.get().path("instructions").asText()).contains("2026-12-10 목요일 18:25");
+      // 매 분 바뀌는 시각은 고정 지시(캐시 앞부분)가 아니라 사용자 차례 바로 앞 developer 메시지에 있다
+      assertThat(request.get().path("instructions").asText()).doesNotContain("18:25", "현재 한국 시간");
+      var input = request.get().path("input");
+      assertThat(input.get(input.size() - 2).path("role").asText()).isEqualTo("developer");
+      assertThat(input.get(input.size() - 2).path("content").asText()).contains("2026-12-10 목요일 18:25");
+      assertThat(input.get(input.size() - 1).path("role").asText()).isEqualTo("user");
       // 학원 도구가 붙은 턴은 Claude 앱이 커넥터에서 받는 것과 같은 F2R·Wiki 안내문을 받는다
       assertThat(request.get().path("instructions").asText())
           .contains(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.forCodi());

@@ -66,6 +66,11 @@ public final class PortalProtocol {
     return new Command("screenshot", ordered("hideOverlay", true));
   }
 
+  /** 「코디 도우미」 화면 조작 권한(접근성) 상태. 도우미 0.8.12+는 접근성이 꺼져 있어도 답한다. */
+  static Command accessibility() {
+    return new Command("codi/a11y", Map.of());
+  }
+
   static Command packages() {
     return new Command("packages", Map.of());
   }

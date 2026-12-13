@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -11,6 +12,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 내 폰 연결 열쇠와 스위치. 열쇠는 사용자마다 하나, 발급 때 한 번만 보여 주고 sha256만 저장한다.
@@ -144,6 +146,65 @@ public class PhonePortalAccess {
     return status.available() && status.issued() && status.enabled() && !status.online() && status.lastSeen() != null
         && status.lastSeen().isAfter(clock.instant().minus(PhoneTaskLoop.RECENT));
   }
+
+  /**
+   * 화면 조작 권한(휴대폰 「코디 도우미」 접근성) 상태. 연결(🟢)과 따로 본다: 연결은 돼 있어도 접근성이 꺼지면 휴대폰 일은 모두 막힌다.
+   * <ul>
+   *   <li>{@link #A11Y_ON} 켜짐 · {@link #A11Y_OFF} 꺼짐(설정에서 「사용 중」으로 켜야 함)</li>
+   *   <li>{@link #A11Y_NOT_RUNNING} 설정에선 켜짐인데 휴대폰이 멈춰 둠(한 번 껐다 켜기)</li>
+   *   <li>{@link #A11Y_UNKNOWN} 연결 안 됨·답 없음·옛 도우미가 켜진 상태라 모름(경고하지 않음)</li>
+   * </ul>
+   * 화면이 5초마다 묻기 때문에 잠깐 기억해 두고, 휴대폰에는 짧게만 기다린다.
+   */
+  public String accessibility(long userId) {
+    if (!connections.online(userId)) return A11Y_UNKNOWN;
+    Instant now = clock.instant();
+    var hit = a11y.get(userId);
+    if (hit != null && hit.at().plus(A11Y_TTL).isAfter(now)) return hit.state();
+    String state;
+    try {
+      state = accessibilityFrom(connections.call(userId, PortalProtocol.accessibility(), A11Y_WAIT), null);
+    } catch (PhonePortalConnections.Refused refused) {
+      state = accessibilityFrom(null, refused.getMessage());
+    } catch (PhonePortalConnections.Offline offline) {
+      return A11Y_UNKNOWN;
+    }
+    a11y.put(userId, new A11yCheck(state, now));
+    return state;
+  }
+
+  /** 휴대폰 일이 접근성 때문에 막혔거나 성공했을 때 기억을 지워 다음 확인이 바로 휴대폰에 묻게 한다. */
+  public void forgetAccessibility(long userId) {
+    a11y.remove(userId);
+  }
+
+  /**
+   * codi/a11y 답 또는 거절 글 → 상태. 옛 도우미(0.8.11 이하)는 이 명령을 몰라서, 접근성이 꺼져 있으면
+   * 「Accessibility Service not ready」로, 켜져 있으면 「Unknown method」로 거절한다 — 앞의 것만 꺼짐으로 본다.
+   */
+  static String accessibilityFrom(JsonNode result, String refusal) {
+    if (result != null && result.isObject()) {
+      String state = result.path("state").asText("");
+      if (A11Y_ON.equals(state) || A11Y_OFF.equals(state) || A11Y_NOT_RUNNING.equals(state)) return state;
+      if (result.has("bound")) return result.path("bound").asBoolean(false) ? A11Y_ON : A11Y_OFF;
+    }
+    if (refusal != null && refusal.contains("Accessibility Service not ready")) return A11Y_OFF;
+    return A11Y_UNKNOWN;
+  }
+
+  /** 휴대폰 일을 막는 상태인가(꺼짐·멈춤). */
+  public static boolean accessibilityBlocked(String state) {
+    return A11Y_OFF.equals(state) || A11Y_NOT_RUNNING.equals(state);
+  }
+
+  public static final String A11Y_ON = "on";
+  public static final String A11Y_OFF = "off";
+  public static final String A11Y_NOT_RUNNING = "not_running";
+  public static final String A11Y_UNKNOWN = "unknown";
+  static final Duration A11Y_TTL = Duration.ofSeconds(10);
+  static final Duration A11Y_WAIT = Duration.ofSeconds(3);
+  private record A11yCheck(String state, Instant at) {}
+  private final java.util.Map<Long, A11yCheck> a11y = new java.util.concurrent.ConcurrentHashMap<>();
 
   public Status status(long userId) {
     var device = store.device(userId);

@@ -8,6 +8,17 @@
     return String(text || '').replaceAll('**', '').replace(/\s+/g, ' ').trim().slice(0, 5000);
   }
 
+  /**
+   * 소리로 읽을 글을 첫 문장과 나머지로 나눈다. 첫 문장 소리만 먼저 만들어 바로 들려주고, 그동안 나머지를 만든다
+   * (전체 글의 소리를 다 만들 때까지 기다리지 않는다). 첫 문장은 8자 이상(「네.」만 따로 읽지 않게)이고, 문장 끝이 없으면 한 덩어리.
+   */
+  function speechParts(text) {
+    const clean = speakableText(text);
+    if (!clean) return [];
+    const first = /^(.{8,}?[.?!。？！])\s+(?=\S)/u.exec(clean);
+    return first ? [first[1], clean.slice(first[0].length)] : [clean];
+  }
+
   /** 통화 요약 카드 한 장의 표시 문구. 값이 없으면 「확인 필요」. */
   function callCardLines(card) {
     const missing = '확인 필요';
@@ -206,7 +217,7 @@
     };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -249,28 +260,44 @@
     });
   }
   let loadingAudio = null;
-  async function speak(text) {
-    stopPlayback();
-    const clean = speakableText(text);
-    if (!clean) return;
-    const loading = new AbortController();
-    loadingAudio = loading;
-    let url;
+  /** 한 덩어리의 코디 목소리. 서버 목소리가 꺼져 있으면(503) {device:true}, 멈췄으면 null. */
+  async function voiceClip(text, signal) {
     try {
       const response = await fetch('/api/codi/tts', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' }, signal: loading.signal, body: JSON.stringify({ text: clean, voice }) });
-      if (loading.signal.aborted) return;
-      if (response.status === 503) return deviceSpeak(clean);
+        headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify({ text, voice }) });
+      if (signal.aborted) return null;
+      if (response.status === 503) return { device: true };
       if (!response.ok) throw new Error('tts ' + response.status);
       const blob = await response.blob();
-      if (loading.signal.aborted) return;
-      url = URL.createObjectURL(blob);
+      return signal.aborted ? null : { url: URL.createObjectURL(blob) };
     } catch (error) {
-      if (loading.signal.aborted) return;
+      if (signal.aborted) return null;
       throw error;
+    }
+  }
+  // 첫 문장 소리를 받자마자 들려주고, 들려주는 동안 나머지 소리를 만든다. 멈추면(stopPlayback) 남은 것도 모두 멈춘다.
+  async function speak(text) {
+    stopPlayback();
+    const parts = speechParts(text);
+    if (!parts.length) return;
+    const loading = new AbortController();
+    loadingAudio = loading;
+    try {
+      let next = voiceClip(parts[0], loading.signal);
+      for (let i = 0; i < parts.length; i++) {
+        const clip = await next;
+        if (!clip || loading.signal.aborted) { if (clip?.url) URL.revokeObjectURL(clip.url); return; }
+        if (clip.device) return await deviceSpeak(parts.slice(i).join(' '));
+        next = i + 1 < parts.length ? voiceClip(parts[i + 1], loading.signal) : null;
+        next?.catch(() => {}); // 실패는 그 차례에 await 하며 받는다.
+        await playClip(clip.url);
+        if (loading.signal.aborted) return;
+      }
     } finally {
       if (loadingAudio === loading) loadingAudio = null;
     }
+  }
+  function playClip(url) {
     return new Promise((resolve, reject) => {
       const player = new Audio(url);
       audio = player;
