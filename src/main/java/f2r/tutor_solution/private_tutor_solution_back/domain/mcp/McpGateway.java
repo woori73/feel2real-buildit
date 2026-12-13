@@ -1115,8 +1115,10 @@ public class McpGateway {
             + " 사용자가 취소를 요청했을 때만 부르세요. reason에 사용자가 말한 이유를 짧게 적습니다.",
         Map.of("jobId", string(), "reason", string()), List.of("jobId")));
     out.add(tool("f2r_job_status",
-        "코디네이터 작업(출결 초안 등)의 상태를 봅니다: review_required(확인 대기)·completed·cancelled·rejected·expired·failed.",
-        Map.of("jobId", string()), List.of("jobId")));
+        "코디네이터 작업(출결 초안 등)의 상태를 봅니다: review_required(확인 대기)·completed·cancelled·rejected·expired·failed."
+            + " jobId 없이 부르면 지금 승인을 기다리는 초안(만료 전) 목록을 줍니다: 각 초안의 jobId·종류·summary·만료 시각·planHash."
+            + " 「승인 기다리는 초안 보여 줘」처럼 대기 중인 초안을 물으면 이 도구로 바로 봅니다.",
+        Map.of("jobId", string()), List.of()));
   }
 
   private void academyTools(List<Map<String, Object>> out) {
@@ -1640,7 +1642,9 @@ public class McpGateway {
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("reason") ? text(args, "reason") : null, oauth.base());
-          default -> coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
+          default -> text(args, "jobId") == null || text(args, "jobId").isBlank()
+              ? coord.pendingDrafts(identity.principal(), oauth.base())
+              : coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
         };
       } catch (org.springframework.web.server.ResponseStatusException e) {
         if ("f2r_pc_task_upload_begin".equals(name)) throw e;

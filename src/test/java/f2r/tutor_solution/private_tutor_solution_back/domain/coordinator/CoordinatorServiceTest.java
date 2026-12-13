@@ -383,6 +383,24 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 승인 대기 초안 when jobId 없이 상태 조회 then 가린 보기·planHash로 대기 목록을 준다")
+  void pendingDrafts_listsReviewRequiredWithoutJobId() {
+    // given: 대화의 「승인 기다리는 초안 보여 줘」(2026-12-13 실사용: 도구가 없어 외부 비서 위임 카드가 뜸)
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    when(jobs.findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(eq(1L), eq(CoordJob.REVIEW_REQUIRED), any()))
+        .thenReturn(List.of(store.get(jobId)));
+
+    // when
+    Map<String, Object> out = service.pendingDrafts(ADMIN, "https://f2r.test");
+
+    // then
+    assertThat(out.get("count")).isEqualTo(1);
+    assertThat(out.toString()).contains(jobId, store.get(jobId).getPlanHash(), "review_required").doesNotContain("김민수");
+    verify(jobs).findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(1L, CoordJob.REVIEW_REQUIRED, NOW);
+  }
+
+  @Test
   @DisplayName("given 초안 when 같은 planHash로 승인 then 기록·재확인 후 completed")
   void approve_records() {
     // given

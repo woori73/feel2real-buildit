@@ -980,6 +980,30 @@ public class CoordinatorService {
     return out;
   }
 
+  /**
+   * 대화에서 jobId 없이 상태를 물을 때: 이 사용자의 만료 전 승인 대기 초안(AI용 가린 보기, 최대 20건).
+   * 승인 화면·「먼저 알리기」 건수(CodiAlertReads.pendingApprovals)와 같은 기준이다. 볼 수 없는 초안(다른 학원·허용 밖 종류)은 뺀다.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> pendingDrafts(AuthenticatedPrincipal p, String baseUrl) {
+    requireOnboardingOperator(p);
+    var drafts = new ArrayList<Map<String, Object>>();
+    for (CoordJob j : jobs.findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(p.userId(),
+        CoordJob.REVIEW_REQUIRED, LocalDateTime.now(clock))) {
+      try {
+        access.requireAllowedBusiness(p, j.getBusinessId());
+        requireTutorJob(p, j);
+      } catch (AccessDeniedException | IllegalArgumentException hidden) {
+        continue;
+      }
+      drafts.add(view(j, baseUrl, false));
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("count", drafts.size());
+    out.put("drafts", drafts);
+    return out;
+  }
+
   /** 승인 화면의 [승인]. planHash가 같고 대기 중일 때만 실행한다. 응답에는 실명이 들어간다(사람용). */
   @Transactional
   public Map<String, Object> approve(AuthenticatedPrincipal p, String jobId, String planHash, String baseUrl) {
