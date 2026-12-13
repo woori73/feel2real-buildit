@@ -125,7 +125,7 @@
           : isToeic ? '<a class="btn btn-primary" href="/testprep/toeic">Back to TOEIC</a>' : '<a class="btn btn-primary" href="/testprep/learning">Practice wrong words again</a>')
           + '<a class="btn btn-outline" href="/testprep/scores">Back to My Scores</a>')
       + '</div>';
-    ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
+    ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: staff });
   }
   boot();
 })();

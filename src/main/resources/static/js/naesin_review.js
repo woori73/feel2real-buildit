@@ -70,7 +70,7 @@
     }
     else $('nt-again').addEventListener('click', again);
     if (examCode && !fixed()) { $('nt-list').href = NT.listUrl(examCode); const back = $('nt-back'); if (back) back.href = NT.listUrl(examCode); }
-    if (window.ExamCheck) ExamCheck.decorate($('review'), data.items, { attemptId, toggles: false, chips: false, ask: NT.isApp(), print: true });
+    if (window.ExamCheck) ExamCheck.decorate($('review'), data.items, { attemptId, toggles: false, chips: false, ask: NT.isApp(), print: staff() });
   }
 
   async function again() {
