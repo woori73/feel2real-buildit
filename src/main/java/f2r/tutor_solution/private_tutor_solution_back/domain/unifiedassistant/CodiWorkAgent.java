@@ -792,12 +792,11 @@ public class CodiWorkAgent {
           plan = CodiPhoneAction.parse(args, c.phoneReady);
           if ("DELEGATE".equals(plan.action())) {
             String content = c.ownerRequest + " " + plan.message();
-            if (CodiPhoneAction.restricted(content) || !content.equals(reads.maskAttachmentText(p, content)))
-              yield new Outcome(CodiPhoneAction.PRIVATE_NOTICE, List.of(), null, Map.of("status", "blocked"), true);
+            String blocked = CodiPhoneAction.privateMatch(content);
+            if (blocked == null && !content.equals(reads.maskAttachmentText(p, content))) blocked = CodiPhoneAction.ROSTER_NAME_MATCH;
+            if (blocked != null) throw new IllegalArgumentException(CodiPhoneAction.privateRefusal(blocked));
           }
         } catch (IllegalArgumentException | IllegalStateException rejected) {
-          if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
-            yield new Outcome(CodiPhoneAction.PRIVATE_NOTICE,List.of(),null,Map.of("status","blocked"),true);
           // 방 이름이 없거나 1:1 대화처럼 대상이 아니면 모델이 원장에게 다시 묻게 한다. 기기에는 아무것도 보내지 않는다.
           yield new Outcome(rejected.getMessage(), List.of(), null,
               Map.of("error", "PHONE_ACTION_REJECTED", "reason", rejected.getMessage()), false);

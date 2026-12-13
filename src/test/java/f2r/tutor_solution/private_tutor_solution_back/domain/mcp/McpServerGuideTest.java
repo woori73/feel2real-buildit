@@ -40,6 +40,15 @@ class McpServerGuideTest {
   }
 
   @Test
+  void givenCodiTurn_whenBuildingItsConnectorGuide_thenRoomPostAskAndTaskAssignAreTold() {
+    // given: 2026-12-14 질문만 올리고 비서마다 일은 맡기지 못한 일
+    String guide = McpServerGuide.forCodi();
+    // when / then: 맡기기는 assistant_task_assign(비서마다), 글·묻기만으로는 맡긴 일이 생기지 않음, 승인 전에는 맡겼다고 말하지 않음
+    assertThat(guide).contains("assistant_task_assign", "ask_assistants", "비서마다 한 번씩",
+        "맡긴 일(assistant_task_status 목록)이 생기지 않습니다", "승인 전에는 맡겼다고 말하지 않습니다");
+  }
+
+  @Test
   void givenExternalConnector_whenReadingItsGuide_thenTheOriginalTextIsUnchanged() {
     // given
     String external = McpServerGuide.F2R;

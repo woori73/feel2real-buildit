@@ -18,7 +18,9 @@ public final class McpRedaction {
               + " .]?(\\d{3,4})[- .]?(\\d{4})(?!\\d)");
   // Identifier-shaped free text is ambiguous; conservatively mask 10..19 contiguous digits.
   // JSON numeric amounts/IDs remain numbers unless their field explicitly identifies PII.
-  private static final Pattern LONG_NUMBER = Pattern.compile("(?<![\\d*])\\d{10,19}(?![\\d*])");
+  // Digits right after an underscore are the tail of a code, not PII (e.g. public notice id
+  // PBLN_000000000128296 in a source link, 2026-12-14). Phones still match PHONE first.
+  private static final Pattern LONG_NUMBER = Pattern.compile("(?<![\\d*_])\\d{10,19}(?![\\d*])");
   private static final Pattern CARD = Pattern.compile("(?<!\\d)(?:\\d{4}[- ]){3}(\\d{4})(?!\\d)");
   private static final Pattern EMAIL =
       Pattern.compile("(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");

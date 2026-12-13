@@ -27,6 +27,22 @@ public class ChiefOfStaffTest {
   }
 
   @Test
+  public void givenOwnersDoNotIncludeInstruction_whenChecking_thenSafe() {
+    // given: 「학생 이름·연락처는 쓰지 마세요」는 자료가 아니라 넣지 말라는 말이다(2026-12-14 원장 실사용)
+    String s = "[코디 위임] 2027년 AI 비서 앱 동향을 조사해 출처 링크를 달고, 학생 이름·연락처는 쓰지 마세요.";
+    // when / then
+    assertTrue(ChiefOfStaff.safe(s));
+    assertTrue(ChiefOfStaff.safe("[코디 위임] 출처 링크를 달고 학생 이름은 쓰지 마세요. 공개 자료만 찾아 줘"));
+  }
+
+  @Test
+  public void givenNegationButRealDataStillPresent_whenChecking_thenNotSent() {
+    // given / when / then: 이름이 이미 있거나 부정 뒤에 실제 자료를 요청하면 막는다
+    assertFalse(ChiefOfStaff.safe("가명민수 학생 이름은 쓰지 마"));
+    assertFalse(ChiefOfStaff.safe("학생 이름은 빼고 출결 기록을 정리해"));
+  }
+
+  @Test
   public void givenPrivateAcademyData_whenInInstruction_thenNotSent() {
     for (String s :
         new String[] {

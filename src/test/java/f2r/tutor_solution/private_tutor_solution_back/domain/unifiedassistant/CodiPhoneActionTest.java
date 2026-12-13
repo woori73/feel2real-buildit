@@ -90,7 +90,7 @@ class CodiPhoneActionTest {
     // given: 길이 상한을 걷어도 서버 개인정보 차단은 그대로다
     var args = Map.<String, Object>of("app","ASSISTANT_3","action","DELEGATE","message","우리 학원 학생 명단을 정리해 주세요. ".repeat(20));
     // when / then
-    assertThatThrownBy(() -> CodiPhoneAction.parse(args,false)).hasMessage(CodiPhoneAction.PRIVATE_NOTICE);
+    assertThatThrownBy(() -> CodiPhoneAction.parse(args,false)).hasMessage(CodiPhoneAction.privateRefusal("학원 학생"));
   }
 
   @Test void givenMailTask_whenDelegating_thenAllMailAndAccountRules() {
@@ -148,10 +148,50 @@ class CodiPhoneActionTest {
     assertThat(CodiPhoneAction.handoffRules("너는 어떤 걸 잘해?")).isEqualTo(CodiPhoneAction.QUESTION_RULE);
   }
 
-  @Test void givenStudentParentOrLedgerInformation_whenDelegating_thenNoticeWithoutCard() {
-    for (var text : List.of("학생: 가명나래의 여행 일정","가명나래 어머님 상담 기록","이번 달 장부와 매출을 정리해"))
+  @Test void givenStudentParentOrLedgerInformation_whenDelegating_thenModelToldWhatMatchedWithoutCard() {
+    // given / when / then: 막되, 모델이 걸린 말을 보고 다시 쓸 수 있게 그 말을 돌려준다
+    var matched = Map.of("학생: 가명나래의 여행 일정", "학생: 가명나래",
+        "가명나래 어머님 상담 기록", "가명나래 어머님", "이번 달 장부와 매출을 정리해", "장부");
+    matched.forEach((text, phrase) ->
       assertThatThrownBy(() -> CodiPhoneAction.parse(Map.of("app","ASSISTANT_A","action","DELEGATE","message",text), true))
-          .isInstanceOf(IllegalArgumentException.class).hasMessage(CodiPhoneAction.PRIVATE_NOTICE);
+          .isInstanceOf(IllegalArgumentException.class).hasMessage(CodiPhoneAction.privateRefusal(phrase))
+          .hasMessageContaining("「" + phrase + "」").hasMessageContaining("assistant_task_assign"));
+  }
+
+  /** 2026-12-14 원장 실사용 문장(받아쓰기 그대로). 하지 말라는 말은 학생 자료가 아니다. */
+  static final String OWNER_ROOM_REQUEST = "아 비 학교라에 질문 올리고 각 비서에게 일을 맡겨 줘. 질문: 2027년 코디 계획을 각자 조사해 주세요"
+      + " … 출처 링크를 달고, 학생 이름·연락처는 쓰지 마세요.";
+
+  @Test void givenOwnersOwnSafetyInstruction_whenCheckingPrivacy_thenNotRestricted() {
+    // given
+    var variants = List.of(OWNER_ROOM_REQUEST,
+        "출처 링크를 달고 학생 이름·연락처는 쓰지 마세요",
+        "우리 학원 학생 정보는 넣지 말고 공개 자료만 찾아 줘",
+        "학생 실명이나 연락처 같은 개인정보는 빼고 정리해 줘",
+        "학부모 연락처는 제외하고 설명회 일정만 찾아 줘");
+    // when / then
+    for (var text : variants) assertThat(CodiPhoneAction.restricted(text)).as(text).isFalse();
+    var plan = CodiPhoneAction.parse(Map.of("app", "ASSISTANTS", "action", "DELEGATE",
+        "message", "2027년 AI 비서 앱 동향을 조사해 출처 링크와 함께 정리해 주세요. 학생 이름·연락처는 쓰지 마세요."), true);
+    assertThat(plan.message()).contains("학생 이름·연락처는 쓰지 마세요");
+  }
+
+  @Test void givenRealStudentOrParentData_whenCheckingPrivacy_thenStillRestricted() {
+    // given: 가짜 이름만 쓴다
+    var real = List.of("가명민수 학생 점수 85점", "학부모 010-1234-5678", "출석부 정리해 줘",
+        "가명민수 학생 이름은 쓰지 마",   // 이름이 이미 글에 있다
+        "학생 이름은 빼고 출결 기록을 정리해",  // 부정 뒤 실제 자료 요청
+        "학생 명단을 정리해 줘");
+    // when / then
+    for (var text : real) assertThat(CodiPhoneAction.restricted(text)).as(text).isTrue();
+    assertThat(CodiPhoneAction.privateMatch("학부모 010-1234-5678")).isEqualTo(CodiPhoneAction.CONTACT_MATCH);
+    assertThat(CodiPhoneAction.privateMatch("가명민수 학생 점수 85점")).isEqualTo("가명민수 학생");
+  }
+
+  @Test void givenVerbEndingBeforeStudentWord_whenCheckingPrivacy_thenNotTakenAsName() {
+    // given / when / then: 「달고 학생」의 「달고」는 이름이 아니다
+    assertThat(CodiPhoneAction.restricted("링크를 달고 학생 이름은 쓰지 마세요")).isFalse();
+    assertThat(CodiPhoneAction.restricted("가명나래 학생 대전 여행")).isTrue();
   }
 
   @Test void givenReversibleActions_thenNoApprovalNeeded() {
