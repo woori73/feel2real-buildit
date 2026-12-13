@@ -95,4 +95,66 @@ class StudentCodiUsageTest {
     }
   }
 
+  @Test
+  @DisplayName("given 아무 날 when 달 시작을 구하면 then 그 달 1일(한국 날짜 기준)")
+  void monthStart() {
+    // given / when / then
+    assertThat(StudentCodiUsage.monthStart(LocalDate.of(2026, 12, 31))).isEqualTo(LocalDate.of(2026, 12, 1));
+    assertThat(StudentCodiUsage.monthStart(LocalDate.of(2027, 1, 1))).isEqualTo(LocalDate.of(2027, 1, 1));
+  }
+
+  @Test
+  @DisplayName("given 상한 30,000원 when 이번 달 합계가 상한 바로 아래·딱 상한이면 then 아래는 열리고 상한부터 막힌다")
+  void budgetReachedAtCap() {
+    // given
+    LocalDate month = LocalDate.of(2026, 12, 1);
+    // when
+    var below = StudentCodiUsage.budget(month, 29_999_999, 30_000);
+    var at = StudentCodiUsage.budget(month, 30_000_000, 30_000);
+    // then
+    assertThat(below.reached()).isFalse();
+    assertThat(below.spentWon()).isEqualTo(30_000);
+    assertThat(at.reached()).isTrue();
+    assertThat(at.month()).isEqualTo("2026-12");
+    assertThat(at.capWon()).isEqualTo(30_000);
+  }
+
+  @Test
+  @DisplayName("given 비용이 있는 성공 기록 when 기록하면 then 원본·주간 집계에 더해 학원·월 합계에도 더한다")
+  void recordsMonthlyCost() {
+    // given
+    var e = new StudentCodiUsage.Event(1L, "a", 2, "CHIP_TODAY", "OK", 120, 1000, 200, 0, 3_000);
+    // when
+    usage.record(e);
+    // then
+    verify(jdbc, times(3)).update(anyString(), any(Object[].class));
+    verify(jdbc).update(org.mockito.ArgumentMatchers.contains("student_codi_usage_monthly"), any(Object[].class));
+  }
+
+  @Test
+  @DisplayName("given 이번 달·지난달·다른 학원 합계 when 이번 달 예산을 보면 then 이 학원 이번 달 것만 세고 상한에 닿으면 막는다")
+  void monthBudgetReadsThisAcademyThisMonth() {
+    // given
+    var db = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+    try {
+      var t = new JdbcTemplate(db);
+      t.execute("create table student_codi_usage_monthly(business_id bigint, month_start date, cost_milliwon_total bigint)");
+      var counter = new StudentCodiUsage(t, StudentCodiSettings.defaults());
+      LocalDate month = StudentCodiUsage.monthStart(counter.todayKst());
+      String insert = "insert into student_codi_usage_monthly values (?,?,?)";
+      t.update(insert, 1L, java.sql.Date.valueOf(month), 12_345_000L);
+      t.update(insert, 1L, java.sql.Date.valueOf(month.minusMonths(1)), 99_000_000L);
+      t.update(insert, 2L, java.sql.Date.valueOf(month), 99_000_000L);
+      // when
+      var budget = counter.monthBudget(1L);
+      // then
+      assertThat(budget.spentWon()).isEqualTo(12_345);
+      assertThat(budget.capWon()).isEqualTo(30_000);
+      assertThat(counter.monthCapReached(1L)).isFalse();
+      assertThat(counter.monthCapReached(2L)).isTrue();
+      assertThat(counter.monthCapReached(3L)).isFalse();
+    } finally {
+      db.shutdown();
+    }
+  }
 }

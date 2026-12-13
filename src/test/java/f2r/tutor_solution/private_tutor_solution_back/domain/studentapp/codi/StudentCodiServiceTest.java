@@ -182,6 +182,23 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 학원 이번 달 비용 상한에 닿음 when 묻거나 답 비교를 하면 then 429 「이번 달 코디 사용량이 다 찼어」이고 모델을 부르지 않는다")
+  void monthlyCostCap() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.monthCapReached(BUSINESS)).thenReturn(true);
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429")
+        .hasMessageContaining("이번 달 코디 사용량이 다 찼어. 원장님께 알려 줘.");
+    assertThatThrownBy(() -> service.compare(student(ME, CODE), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429")
+        .hasMessageContaining("이번 달 코디 사용량이 다 찼어");
+    verifyNoInteractions(models);
+    verify(usage, never()).record(any());
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   @DisplayName("given 칩 「오늘 할 공부」 when 누르면 then 서버가 정한 문장으로 묻고 비용·응답 시간을 익명 ID로 기록한다")
   void chipAsksAndRecords() {
