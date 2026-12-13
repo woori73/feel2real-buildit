@@ -85,9 +85,9 @@ public final class McpServerGuide {
       "학부모 안내는 save_parent_notice_draft로 문구 초안만 저장합니다(출결·수납 사실은 f2r_attendance_check·f2r_tuition_status로 확인하되"
           + " 문구에 학생 실명·연락처는 넣지 않음). 결과의 shareUrl을 주면 사용자가 열어 카카오톡 공유로 직접 보냅니다. 지난 초안은 list_parent_notice_drafts."
           + " 학부모 연락처를 묻지 않고, 은행·계좌번호·예금주·카드번호·비밀번호도 대화에서 묻거나 받지 않습니다(수납 계좌는 /codi/setup#billing-account 화면에서 사용자가 입력).",
-      "비서방: 비서방 글 올리기는 코디 이름으로 글만 올리고, ask_assistants는 같은 질문을 비서 앱 여러 곳에 보내 답을 비서방에 모읍니다."
+      "비서방: 비서방 글 올리기는 코디 이름으로 글만 올립니다."
           + " 비서마다 일을 맡기는 것은 assistant_task_assign이며 비서마다 한 번씩 부르고, 여러 비서면 같은 차례에 모두 불러 승인 카드를 함께 올립니다."
-          + " 글을 올리거나 묻기만 해서는 맡긴 일(assistant_task_status 목록)이 생기지 않습니다. 카드는 사용자가 승인해야 실행되므로 승인 전에는 맡겼다고 말하지 않습니다.",
+          + " 글을 올리기만 해서는 맡긴 일(assistant_task_status 목록)이 생기지 않습니다. 카드는 사용자가 승인해야 실행되므로 승인 전에는 맡겼다고 말하지 않습니다.",
       "LMS는 academy_lms_overview·academy_lms_enrollments로 보고 공개·비공개·수강 허용·회수는 academy_lms_change 카드로 합니다."
           + " 홈페이지 문구는 academy_homepage_read → academy_homepage_draft로 작업본에 저장하고 previewUrl로 보여 주며,"
           + " 게시는 사용자가 지시하면 academy_homepage_publish 카드로 합니다.",

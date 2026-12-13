@@ -24,7 +24,7 @@ final class CodiPhoneAction {
           + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다. "
           + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
           + "비서방에 글·질문을 올리거나 비서방 비서에게 일을 맡기는 것은 비서방 도구로 합니다"
-          + "(여러 비서에게 같은 질문을 묻고 답을 모으기는 ask_assistants, 비서마다 일 맡기기는 assistant_task_assign, 글 올리기는 assistant_room_post). "
+          + "(비서마다 일 맡기기는 assistant_task_assign, 글 올리기는 assistant_room_post). "
           + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
           + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
           + "F2R·코디 안의 기록(승인 대기 초안·작업 상태·학생·출결·수납·학생부 등)은 외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다. "
@@ -148,7 +148,7 @@ final class CodiPhoneAction {
     return "외부 비서에게 보내지 않았습니다. 지시 또는 요청에 「" + matched + "」이(가) 있어 학원·개인 자료로 보입니다."
         + " 휴대폰의 다른 비서 앱에는 학생·학부모·출결·수납·장부 자료와 연락처를 보내지 않습니다."
         + " 그 자료 없이 할 수 있는 일이면 그 말을 빼고 message를 다시 쓰고,"
-        + " 비서방에 올리거나 비서방 비서에게 맡기는 일이면 비서방 도구(ask_assistants·assistant_task_assign·assistant_room_post)로 합니다.";
+        + " 비서방에 올리거나 비서방 비서에게 맡기는 일이면 비서방 도구(assistant_task_assign·assistant_room_post)로 합니다.";
   }
 
   /** 모델이 다시 쓸 수 없는 차례(답이 이미 끝남)에 사용자에게 보이는 글: 같은 안내 + 걸린 말. */
