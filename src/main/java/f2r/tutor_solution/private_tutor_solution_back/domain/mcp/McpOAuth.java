@@ -654,7 +654,39 @@ public class McpOAuth {
             hash(header.substring(7)),
             Timestamp.from(Instant.now()));
     if (t.isEmpty()) throw error(401, "invalid_token");
-    return identity((String) t.getFirst().get("grant_id"));
+    Identity identity = identity((String) t.getFirst().get("grant_id"));
+    touch(identity.grantId(), Instant.now());
+    return identity;
+  }
+
+  /** 마지막 사용 기록 간격: 연결마다 이 간격 안에서는 다시 쓰지 않는다(호출마다 DB 쓰기를 막는다). */
+  static final java.time.Duration LAST_USED_STEP = java.time.Duration.ofMinutes(1);
+  private final Map<String, Instant> lastTouched = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * 바깥 AI가 이 연결의 열쇠로 들어온 때를 mcp_grants.last_used_at에 남긴다. 같은 서버에서는 메모리로, 여러 서버 사이에서는
+   * SQL 조건으로 1분에 한 번만 쓴다. expires_at=expires_at은 만료 시각이 같이 바뀌지 않게 한다. 기록 실패는 연결을 막지 않는다(화면의 「마지막 사용」만 늦어진다).
+   */
+  void touch(String grantId, Instant now) {
+    Instant before = lastTouched.get(grantId);
+    if (before != null && now.isBefore(before.plus(LAST_USED_STEP))) return;
+    lastTouched.put(grantId, now);
+    try {
+      db.update("UPDATE mcp_grants SET last_used_at=?, expires_at=expires_at WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)",
+          Timestamp.from(now), grantId, Timestamp.from(now.minus(LAST_USED_STEP)));
+    } catch (org.springframework.dao.DataAccessException e) {
+      LOG.warn("MCP last_used_at not recorded type={}", e.getClass().getSimpleName());
+    }
+  }
+
+  /** 이 계정 연결마다 바깥 AI가 마지막으로 쓴 때. 한 번도 안 쓴 연결은 빠진다. */
+  public Map<String, Instant> lastUsedAt(AuthenticatedPrincipal p) {
+    if (p == null) throw error(401, "login_required");
+    Map<String, Instant> out = new HashMap<>();
+    db.query("SELECT id, last_used_at FROM mcp_grants WHERE user_id=? AND last_used_at IS NOT NULL",
+        (org.springframework.jdbc.core.RowCallbackHandler) row ->
+            out.put(row.getString("id"), row.getTimestamp("last_used_at").toInstant()), p.userId());
+    return out;
   }
 
   public void revoke(String token) {
