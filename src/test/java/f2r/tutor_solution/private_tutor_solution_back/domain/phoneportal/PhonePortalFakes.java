@@ -53,6 +53,15 @@ final class PhonePortalFakes {
       events.add(userId + ":" + action + ":" + outcome);
     }
 
+    final List<Object[]> aiSends = new ArrayList<>();
+    boolean failAiSend;
+
+    @Override public void recordAiChannelSend(long userId, String runId, String appPackage, String channelName,
+        String textSha256, int textLength, String question, Instant now) {
+      if (failAiSend) throw new IllegalStateException("db down");
+      aiSends.add(new Object[] {userId, appPackage, channelName, textSha256, textLength, question});
+    }
+
     @Override public void saveScreen(String id, long userId, String runId, byte[] jpeg, Instant now, Instant expiresAt) {
       screens.put(id, new Object[] {userId, jpeg, expiresAt});
     }

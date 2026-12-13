@@ -30,7 +30,65 @@
     }, WATCH_MS);
   }
 
+  // 연결은 돼 있는데 화면 조작 권한(접근성)이 꺼짐: [켜기] 한 번으로 접근성 화면을 열고, 켜지면 저절로 닫고 하던 일을 잇는다.
+  const A11Y_DISMISS = 'codiPhoneA11yLater';
+  const a11yBlocked = (state) => state === 'off' || state === 'not_running';
+  function watchAccessibility(box, offer) {
+    let tries = 0;
+    const timer = setInterval(async () => {
+      if (!box.isConnected || ++tries > WATCH_LIMIT) { clearInterval(timer); return; }
+      try {
+        const res = await fetch('/api/codi/phone', {credentials: 'same-origin', cache: 'no-store'});
+        if (!res.ok) return;
+        const now = await res.json();
+        if (!now.online || a11yBlocked(now.accessibility)) return;
+        clearInterval(timer);
+        box.remove(); shown = false;
+        if (offer.resume) window.codiSendWhenReady?.(offer.resume);
+      } catch (_) { /* 다음 확인 때 */ }
+    }, WATCH_MS);
+  }
+
+  function accessibilityCard(offer) {
+    const stopped = offer.accessibility === 'not_running';
+    const box = document.createElement('section');
+    box.className = 'codi-vault-offer';
+    box.setAttribute('role', 'alert');
+    box.setAttribute('aria-label', '화면 조작 권한');
+    const q = document.createElement('p');
+    q.className = 'codi-vault-offer-q';
+    q.textContent = stopped ? '휴대폰의 「코디 도우미」 화면 조작 권한이 멈춰 있어요.' : '휴대폰의 「코디 도우미」 화면 조작 권한이 꺼져 있어요.';
+    const note = document.createElement('p');
+    note.className = 'codi-vault-offer-note';
+    note.textContent = (stopped
+      ? '[켜기]를 누르면 접근성 화면이 열려요. 「설치된 앱 → 코디 도우미」를 한 번 껐다가 다시 「사용 중」으로 켜 주세요.'
+      : '[켜기]를 누르면 접근성 화면이 열려요. 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜 주세요.')
+      + ' 켜지면 이 카드는 저절로 닫히고 하던 일을 바로 이어 가요.';
+    const row = document.createElement('div');
+    row.className = 'codi-vault-offer-actions';
+    const status = document.createElement('p');
+    status.className = 'codi-vault-offer-status';
+    status.setAttribute('role', 'status');
+    const on = document.createElement('button');
+    on.type = 'button';
+    on.dataset.answer = 'YES';
+    on.textContent = '켜기';
+    const later = document.createElement('button');
+    later.type = 'button';
+    later.textContent = '나중에';
+    on.addEventListener('click', async () => {
+      try { await helper().openAccessibility(); status.textContent = ''; }
+      catch (_) { status.textContent = '휴대폰 설정 → 접근성 → 설치된 앱 → 코디 도우미를 「사용 중」으로 켜 주세요.'; }
+    });
+    later.addEventListener('click', () => { remember(A11Y_DISMISS, '1', sessionStorage); box.remove(); shown = false; });
+    row.append(on, later);
+    box.append(q, note, row, status);
+    watchAccessibility(box, offer);
+    return box;
+  }
+
   function card(offer) {
+    if (offer.reason === 'accessibility') return accessibilityCard(offer);
     const again = offer.reason === 'offline';
     const back = again && offer.reconnecting;
     const box = document.createElement('section');
@@ -90,7 +148,13 @@
       const res = await fetch('/api/codi/phone/offer', {credentials: 'same-origin', cache: 'no-store'});
       if (!res.ok) return;
       const offer = await res.json();
-      if (!offer.show || (skipped() && !offer.needed)) return;
+      if (!offer.show) return;
+      if (offer.reason === 'accessibility') {
+        // 「나중에」는 이 창에서만(다음에 휴대폰 일이 막히면 needed로 다시 뜬다).
+        let later = false;
+        try { later = sessionStorage.getItem(A11Y_DISMISS) === '1'; } catch (_) { /* 없음 */ }
+        if (later && !offer.needed) return;
+      } else if (skipped() && !offer.needed) return;
       const host = document.getElementById('codiWorkArea') || document.getElementById('codiChat') || document.body;
       host.prepend(card(offer));
       shown = true;

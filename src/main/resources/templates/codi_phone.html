@@ -4,9 +4,9 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>내 폰 연결 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
-  <link rel="stylesheet" href="/css/codi_phone.css?v=2-auto">
+  <link rel="stylesheet" href="/css/codi_phone.css?v=3-a11y">
   <script defer src="/js/codi_phone_setup.js?v=2-handoff"></script>
-  <script defer src="/js/codi_phone.js?v=3-handoff"></script>
+  <script defer src="/js/codi_phone.js?v=4-a11y"></script>
   <script defer src="/js/codi_helper_update.js?v=1"></script>
 </head>
 <body class="codi-page" th:attr="data-install-url=${installUrl},data-from-play=${fromPlay}">
@@ -23,6 +23,11 @@
   <section id="stateBox" class="phone-card" hidden aria-live="polite">
     <div class="phone-state"><span id="stateDot" class="dot"></span><b id="stateText">확인 중…</b></div>
     <p id="stateNote" class="note"></p>
+    <div id="a11yLine" class="a11y-off" role="alert" hidden>
+      <span><b id="a11yText">화면 조작 권한 꺼짐</b> — 휴대폰 일은 이 권한이 켜져야 해요.</span>
+      <button type="button" id="a11yOn" class="primary">켜기</button>
+      <p id="a11yHow" class="note">접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜고 돌아와 주세요.</p>
+    </div>
     <label class="switch"><input type="checkbox" id="enabledSwitch"> 코디가 내 휴대폰을 쓸 수 있게 하기</label>
     <div class="actions">
       <button type="button" id="reconnect">다시 연결하기</button>

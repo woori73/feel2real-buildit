@@ -22,9 +22,16 @@ public final class PhoneSafety {
 
   private static final Pattern FINAL_ACTION = Pattern.compile(
       "결제|송금|이체|입금|출금|주문|구매|구입|삭제|지우기|휴지통|비우기|전송|보내기|발송|탈퇴|해지|해약|신청|제출|가입하기|로그인|확인\\s*및\\s*동의"
+          + "|호출|충전|구독|예약\\s*(확정|하기)"
           + "|\\b(pay|payment|checkout|purchase|buy|order|transfer|delete|remove|erase|trash|send|submit|sign\\s*in|log\\s*in|login)\\b"
-          // 가격이 적힌 단추(유료 앱 「₩3,300」)와 계정 고르기도 사람이 누른다(비서 설치 대행, 2026-12-12).
-          + "|[₩$€£]\\s*\\d|\\d[\\d,.]*\\s*원(?![가-힣])|계정\\s*(선택|고르기)|\\bchoose\\s+an?\\s+account\\b");
+          // 계정 고르기도 사람이 누른다(비서 설치 대행, 2026-12-12).
+          + "|계정\\s*(선택|고르기)|\\bchoose\\s+an?\\s+account\\b");
+  // 가격이 적힌 단추(유료 앱 「₩3,300」, 결제 화면의 금액 단추)도 사람이 누른다. 단 정보 줄은 아니다(아래 infoRow).
+  private static final Pattern PRICE = Pattern.compile("[₩$€£]\\s*\\d[\\d,.]*|\\d[\\d,.]*\\s*원(?![가-힣])");
+  // 「오전 12:27 - 오전 2:28」 같은 시간 범위: 길찾기 결과·시간표 줄에 있고 결제 단추에는 없다.
+  private static final Pattern TIME_RANGE = Pattern.compile(
+      "\\d{1,2}:\\d{2}\\s*[-~–]\\s*(오전|오후|am|pm)?\\s*\\d{1,2}:\\d{2}", Pattern.CASE_INSENSITIVE);
+  private static final int INFO_WORDS = 3;
   private static final Pattern SECRET_FIELD = Pattern.compile(
       "비밀\\s*번호|패스\\s*워드|암호|인증\\s*번호|보안\\s*카드|주민\\s*(등록)?\\s*번호|카드\\s*번호|cvc|cvv"
           + "|\\b(password|passwd|passcode|pin|otp)\\b");
@@ -40,9 +47,27 @@ public final class PhoneSafety {
     return node != null && (node.password() || node.editable() && SECRET_FIELD.matcher(haystack(node)).find());
   }
 
-  /** 누르기 전에 사람 확인이 필요한 버튼인가. */
+  /**
+   * 누르기 전에 사람 확인이 필요한 버튼인가. 결제·구매·호출 같은 마지막 동작 낱말은 언제나 멈춘다. 가격만 적힌 요소는 단추일 때 멈추고,
+   * 요금이 함께 보이는 정보 줄(길찾기 결과·상품 목록 칸)은 멈추지 않는다(2026-12-13 폴드6 네이버 지도 길찾기 실기기).
+   */
   public static boolean finalAction(PhoneScreen.Node node) {
-    return node != null && FINAL_ACTION.matcher(haystack(node)).find();
+    if (node == null) return false;
+    String text = haystack(node);
+    if (FINAL_ACTION.matcher(text).find()) return true;
+    return PRICE.matcher(text).find() && !infoRow(node);
+  }
+
+  /**
+   * 요금이 함께 보이는 정보 줄인가(앱 이름이 아니라 접근성 요소의 생김새로 본다): Button 종류가 아니고, 시간 범위가 있거나
+   * 가격을 뺀 글이 여러 낱말(목록 칸처럼 안쪽 글 여러 개를 모은 묶음)이면 정보 줄이다. 가격만 있는 짧은 요소는 결제 단추로 본다.
+   */
+  static boolean infoRow(PhoneScreen.Node node) {
+    if (node.type().endsWith("Button")) return false;
+    String label = node.label();
+    if (TIME_RANGE.matcher(label).find()) return true;
+    String rest = PRICE.matcher(label).replaceAll(" ").strip();
+    return !rest.isEmpty() && rest.split("\\s+").length >= INFO_WORDS;
   }
 
   /** 글을 넣기 전에 사람 확인이 필요한 칸인가(로그인 아이디). */

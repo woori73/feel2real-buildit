@@ -6268,6 +6268,9 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | POST | /imports/{id}/confirm, /imports/{id}/undo | planHash로 NEW만 확정, 10분 이내 기존 규칙에 따라 되돌리기 |
 | PUT, POST | /students/{id}, /students/{id}/withdraw | 재원생 학교·학년·반·수강료·메모 수정, 퇴원 처리 |
 | GET | /students/withdrawn-cleanup | 이 사업체 묶음에 남은 퇴원생의 `{planHash, students[{studentId,name,classes}], assignmentCount}` 미리보기 |
+| GET | /ai-channels | 이 원장·학원의 허용 AI 채널 `{channels[{id, appPackage, appName?, channelName}], apps[{name, androidPackage}]}`. `apps`는 코디 비서 목록 중 안드로이드 패키지가 있는 앱(고르기용), `appName`은 그 목록에 있는 앱일 때만. |
+| POST | /ai-channels | `{appPackage, channelName}`으로 한 줄 추가 → 위 채널 한 줄. 패키지 모양·이름 1~60자(띄어쓰기는 하나로 맞춤)가 아니면 400, 같은 줄이 있거나 20줄을 넘으면 409. 휴대폰 손은 여기 있는 채널(앱 패키지 + 대화방 위 제목이 정확히 같음)에만 질문을 승인 없이 보내고, 글에 학생·학부모 정보가 있으면 그래도 승인 카드로 멈춘다. |
+| DELETE | /ai-channels/{id} | 이 원장·학원의 줄만 물리 삭제. 없거나 남의 줄이면 400. |
 | POST | /students/withdrawn-cleanup | `{planHash}`로 미리 본 배정을 일괄 해제하고 `{releasedAssignments}` 반환. 대상이 바뀌면 409. 학생 원장·출결·수납은 보존 |
 
 네이버 재인증은 `GET /oauth2/authorization/naver?billingAccountReauth=true`로 시작한다. 네이버에서 재로그인을 마친 뒤 같은 연결 계정과 현재 로그인 세션이 일치하면 서버가 수납 계좌 전용 HttpOnly 쿠키를 발급한다. 클라이언트가 보내는 인증 시각은 사용하지 않는다. 코디 앱에서 누르면 휴대폰 브라우저로 학원 설정을 연다.
@@ -6616,11 +6619,11 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | 메서드·경로 | 입력과 결과 |
 |---|---|
 | GET `/codi/phone` | 「내 폰 연결」 화면(로그인 사용자). |
-| GET `/api/codi/phone` | `{available, connected, enabled, online, reconnecting, tokenHint, lastSeen, url, installUrl, helperLatest}`. 열쇠 글은 없다. `helperLatest`=`{versionCode, versionName}`(서버 설정 `codi.phone-portal.helper-latest.*`, 없거나 판 꼴이 아니면 null) — 코디 앱이 설치된 도우미 판과 견줘 「도우미 업데이트」 카드를 띄운다(2026-12-13). `reconnecting`=열쇠·스위치는 그대로이고 방금(6분 안)까지 붙어 있던 도우미가 다시 붙는 중(화면은 「다시 연결 중」, 새 열쇠를 바로 만들지 않음). |
+| GET `/api/codi/phone` | `{available, connected, enabled, online, accessibility, reconnecting, tokenHint, lastSeen, url, installUrl, helperLatest}`. 열쇠 글은 없다. `helperLatest`=`{versionCode, versionName}`(서버 설정 `codi.phone-portal.helper-latest.*`, 없거나 판 꼴이 아니면 null) — 코디 앱이 설치된 도우미 판과 견줘 「도우미 업데이트」 카드를 띄운다(2026-12-13). `accessibility`=휴대폰 「코디 도우미」 화면 조작 권한(접근성) `on`\|`off`\|`not_running`(설정에선 켜짐인데 멈춤)\|`unknown`(접속 없음·옛 도우미가 켜진 상태). 접속 중일 때만 도우미에 `codi/a11y`로 묻고(3초, 10초 기억) 연결(🟢)과 따로 보인다 — `off`/`not_running`이면 화면에 「화면 조작 권한 꺼짐 — [켜기]」. `reconnecting`=열쇠·스위치는 그대로이고 방금(6분 안)까지 붙어 있던 도우미가 다시 붙는 중(화면은 「다시 연결 중」, 새 열쇠를 바로 만들지 않음). |
 | POST `/api/codi/phone/token` | `{consent:true}` 필수(없으면 400). 새 열쇠 `token`(`f2rp_…`)을 이 응답에서 한 번만 준다. 이전 열쇠·연결은 즉시 끊김. 전체 꺼짐이면 503. |
 | DELETE `/api/codi/phone` | 「연결 끊기」: 열쇠 삭제 + 연결 닫기. 204. |
 | PUT `/api/codi/phone/enabled` | `{enabled}` 본인 스위치. 끄면 연결을 닫고 접속을 받지 않는다. 204. |
-| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, reconnecting, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`. `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). `reconnecting`이면 카드는 「다시 연결 중」으로 보이고 도우미가 붙으면 저절로 닫힌 뒤 `resume`을 이어서 보낸다. |
+| GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, accessibility, reconnecting, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`\|`accessibility`(접속은 돼 있는데 화면 조작 권한이 꺼짐 → 「켜기」 카드, 켜지면 저절로 닫히고 `resume`을 잇는다). `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). `reconnecting`이면 카드는 「다시 연결 중」으로 보이고 도우미가 붙으면 저절로 닫힌 뒤 `resume`을 이어서 보낸다. |
 | GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
 | GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
 | WS `/ws/phone-portal` | 휴대폰 → 서버. `Authorization: Bearer f2rp_…` 머리글로 사용자를 정한다(틀리거나 끊긴 열쇠 401, 상한 초과 503). 사용자당 1연결(새 연결이 오면 이전 것 4000). 메시지는 원본 앱의 JSON-RPC 모양 `{id,method,params}` → `{id,status,result|error}`. |
