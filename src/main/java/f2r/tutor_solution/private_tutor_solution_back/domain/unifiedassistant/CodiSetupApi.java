@@ -29,7 +29,6 @@ class CodiSetupApi {
   private final NaverBillingReauth naverReauth;
   private final PhoneAiChannels aiChannels;
   private final AssistantCatalog catalog;
-  private final CodiDisconnectAll disconnectAll;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
@@ -136,12 +135,6 @@ class CodiSetupApi {
   @DeleteMapping("/ai-channels/{id}")
   void removeAiChannel(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id) {
     aiChannels.remove(owner.userId(), owner.codiAcademyId(), id);
-  }
-
-  /** 「모든 연결 끊기」: 화면에서 확인 창을 거친 뒤 부른다. 바깥 AI 연결·비서방 링크·내 폰 연결 열쇠를 끊고 개수를 돌려준다. */
-  @PostMapping("/disconnect-all")
-  CodiDisconnectAll.Result disconnectAll(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) {
-    return disconnectAll.run(owner);
   }
 
   private static AiChannelView view(PhoneAiChannelStore.Row row, List<AiApp> apps) {

@@ -307,13 +307,6 @@
     await refreshAiChannels();
     $('notice').textContent = 'AI 채널을 추가했습니다.';
   }); };
-  // 모든 연결 끊기: 확인 창에서 「확인」을 눌러야만 끊는다.
-  $('disconnectAll').onclick = () => run(async () => {
-    if (!confirm('연결한 AI 비서, 비서방 링크, 내 폰 연결을 모두 끊을까요?\n다시 쓰려면 하나씩 다시 연결해야 합니다.')) return;
-    const result = await api('/disconnect-all', 'POST');
-    $('notice').textContent = 'AI 연결 ' + result.mcpConnections + '개, 비서방 링크 ' + result.assistantRoomLinks
-      + '개, 내 폰 연결 ' + result.phoneHelper + '개를 끊었습니다.';
-  });
   $('classForm').onreset = event => { event.preventDefault(); setClass(null); };
   $('classForm').onsubmit = event => { event.preventDefault(); run(async () => {
     const f=event.target.elements;

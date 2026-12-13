@@ -85,13 +85,6 @@ public class PhonePortalAccess {
     connections.disconnect(userId);
   }
 
-  /** 「모든 연결 끊기」: 열쇠를 지우고 지금 연결을 닫는다. 끄기 전에 쓸 수 있는 열쇠가 있었으면 true. */
-  public boolean revokeActive(long userId) {
-    boolean had = store.device(userId).filter(PhonePortalStore.Device::active).isPresent();
-    revoke(userId);
-    return had;
-  }
-
   /** 사용자 본인 스위치. 끄면 휴대폰 연결을 닫고 다시 켤 때까지 받지 않는다. */
   public void setEnabled(long userId, boolean enabled) {
     store.setEnabled(userId, enabled);

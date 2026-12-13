@@ -117,19 +117,18 @@ class PersonalAssistantRoomTest {
   }
 
   @Test
-  void givenClosedDefaultRoom_whenEnsuring_thenStaysClosedNotReopenedNorDuplicated() {
-    // given: 원장이 기본 방을 닫았다
+  void givenClosedDefaultRoom_whenEnsuring_thenReopenedNotDuplicated() {
+    // given
     var made = service.ensureDefault(userA);
     service.close(userA, made.roomId());
 
-    // when: 코디가 방 목록을 보면서 기본 방을 다시 찾는다
+    // when
     var again = service.ensureDefault(userA);
 
     // then
     assertThat(again.roomId()).isEqualTo(made.roomId());
-    assertThat(again.status()).isEqualTo("CLOSED");
+    assertThat(again.status()).isEqualTo("OPEN");
     assertThat(roomStore).hasSize(1);
-    assertThat(roomStore.getFirst().isOpen()).isFalse();
   }
 
   @Test

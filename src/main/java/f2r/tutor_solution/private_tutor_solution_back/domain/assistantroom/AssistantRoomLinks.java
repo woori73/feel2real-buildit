@@ -133,12 +133,6 @@ public class AssistantRoomLinks {
     links.save(link);
   }
 
-  /** 「모든 연결 끊기」: 이 원장의 모든 방에서 아직 쓸 수 있는 글쓰기 링크를 끈다. 끈 개수. */
-  @Transactional
-  public int revokeAll(AuthenticatedPrincipal owner) {
-    return links.revokeOpenForOwner(AssistantRoomService.owner(owner), rooms.now());
-  }
-
   /** 링크 화면. 없는·꺼진·만료된 링크는 모두 같은 404. 연 시각을 마지막 사용으로 남긴다. */
   @Transactional
   public Page page(String token) {
