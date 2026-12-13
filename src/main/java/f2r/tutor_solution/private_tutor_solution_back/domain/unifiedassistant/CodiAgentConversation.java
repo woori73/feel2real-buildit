@@ -230,6 +230,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       case CodiAgentMcp.PHONE_CANCEL -> "PHONE_CANCEL";
       case CodiAgentMcp.PHONE_APPROVE -> "PHONE_TAP";
       case CodiAgentMcp.PHONE_START -> "PHONE_START";
+      case CodiAgentMcp.ASK_START -> "ASK_ASSISTANTS";
       case CodiAgentMcp.UNDO_CARD -> "UNDO";
       default -> noticeDraft ? "NOTICE" : "MCP";
     };

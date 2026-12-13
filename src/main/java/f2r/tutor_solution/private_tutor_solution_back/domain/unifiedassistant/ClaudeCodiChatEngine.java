@@ -95,6 +95,29 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg, portal), false);
   }
 
+  /** 비서들에게 묻기 종합 의견: 고정 지시는 prompt caching, 글 조각은 나오는 대로 delta로. 도구·학원 자료 없음. */
+  String streamText(String system, String input, int maxTokens, java.util.function.Consumer<String> delta) {
+    requireAvailable();
+    var params = MessageCreateParams.builder()
+        .model(chatModel)
+        .maxTokens(maxTokens)
+        .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(system)
+            .cacheControl(CacheControlEphemeral.builder().build()).build()))
+        .addUserMessage(input)
+        .build();
+    var messages = client.withOptions(o -> o.timeout(Duration.ofSeconds(120)).maxRetries(0)).messages();
+    var text = new StringBuilder();
+    try (var events = messages.createStreaming(params)) {
+      events.stream().forEachOrdered(event -> event.contentBlockDelta()
+          .flatMap(block -> block.delta().text())
+          .ifPresent(part -> {
+            text.append(part.text());
+            delta.accept(part.text());
+          }));
+    }
+    return text.toString();
+  }
+
   /** 비서실장 시연: 외부 비서 두 곳의 답(번호·메일 가림)을 한 번 비교한다. 도구·학원 자료 없음. */
   Message chiefReview(String plan, List<CodiChiefCompare.Answer> answers) {
     requireAvailable();
