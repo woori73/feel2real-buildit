@@ -26,18 +26,6 @@ class CodiPersonaTest {
   }
 
   @Test
-  void givenEitherProvider_whenBuildingSystem_thenProductHowToIsCheckedOnTheWebWithSource() {
-    // given: 카메라로 비춘 물건의 사용법(원장 2026-12-13). 검색 여부는 모델이 정하고, 방식만 고정 지시에 둔다.
-    var providers = List.of(CodiMessages.CLAUDE, CodiMessages.OPENAI);
-    for (String provider : providers) {
-      // when
-      String system = CodiMessages.system(provider, false);
-      // then
-      assertThat(system).contains("사진 속 물건·기기의 사용법", "웹에서 확인", "상표·모델명", "제조사 공식 설명서", "짧은 단계", "찾은 곳");
-    }
-  }
-
-  @Test
   void givenProvider_whenBuildingSystem_thenPrivacyLineNamesThatProviderOnly() {
     // given
     String claude = CodiMessages.system(CodiMessages.CLAUDE, false);

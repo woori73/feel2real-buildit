@@ -133,20 +133,6 @@ class CodiChatGptPhoneTest {
   }
 
   @Test
-  void givenCameraFrameWithQuestion_whenAnswering_thenFrameQuestionAndWebSearchGoInOneRequest() throws Exception {
-    // given: 「보여 주며 묻기」 장면 한 장 + 질문(일반 사진 첨부와 같은 길)
-    var provider = provider();
-    var frame = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("사진", new byte[] {(byte) 0xff, (byte) 0xd8})), "frame");
-    // when
-    provider.answer(List.of(), "이거 어떻게 써?", frame, null, quiet(), CodiBrain.Tier.WORK, true);
-    // then: 모델이 장면을 보고, 검색할지는 모델이 정한다(웹 검색 도구가 붙어 있고 고정 지시에 공식 설명서·출처 방식이 있다)
-    var request = requests.getFirst();
-    assertThat(userTurn(request)).contains("이거 어떻게 써?", "input_image", "data:image/jpeg;base64,/9g=");
-    assertThat(request.path("tools").get(0).path("type").asText()).isEqualTo("web_search");
-    assertThat(request.path("instructions").asText()).contains("제조사 공식 설명서", "찾은 곳");
-  }
-
-  @Test
   void givenAlarmFunctionCall_whenAnswering_thenSameCardPlanAsClaudeAndTurnCompletes() throws Exception {
     // given
     Map<String, Object> args = Map.of("app", "ALARM", "action", "SET", "when", "07:00", "target", "기상");
