@@ -19,6 +19,21 @@ class McpRedactionTest {
   }
 
   @Test
+  void givenPublicNoticeIdInSourceLink_whenMasking_thenLinkKeptButBarePhoneAndLongNumberStillMasked() {
+    // given: 공고 링크의 PBLN_ 번호는 연락처가 아니다(2026-12-14 비서방 출처 링크가 깨진 일)
+    String link = "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/view.do?pblancId=PBLN_000000000128296";
+    String contacts = "연락처 01012345678 / 번호 1234567890123";
+    // when
+    String keptLink = McpRedaction.text(link);
+    String maskedContacts = McpRedaction.text(contacts);
+    // then
+    assertEquals(link, keptLink);
+    assertFalse(maskedContacts.contains("01012345678"));
+    assertFalse(maskedContacts.contains("1234567890123"));
+    assertEquals("가입 tel_010-****-5678", McpRedaction.text("가입 tel_010-1234-5678"));
+  }
+
+  @Test
   void residentRegistrationNumberIsMasked() {
     // given / when
     String masked = McpRedaction.text("주민번호 900101-1234567");

@@ -140,7 +140,7 @@ class CodiAgentAttendanceMySqlTest {
         .thenReturn(new CodiMessages.Reply("대전 교통편을 조사합니다.","시험",null,plan));
     var result = pilot.send(owner,academy,new CodiWorkAgent.Request(UUID.randomUUID(),null,
         "가명나래 학생 대전 여행을 비서에게 맡겨 줘",null),null);
-    assertThat(result.message()).isEqualTo(CodiPhoneAction.PRIVATE_NOTICE);
+    assertThat(result.message()).isEqualTo(CodiPhoneAction.privateNotice("가명나래 학생"));
     assertThat(result.cards()).isEmpty();
     assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_delegations WHERE owner_id=?",
         Integer.class,owner.userId())).isZero();

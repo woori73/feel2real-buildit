@@ -23,6 +23,8 @@ final class CodiPhoneAction {
           + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
           + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다. "
           + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
+          + "비서방에 글·질문을 올리거나 비서방 비서에게 일을 맡기는 것은 비서방 도구로 합니다"
+          + "(여러 비서에게 같은 질문을 묻고 답을 모으기는 ask_assistants, 비서마다 일 맡기기는 assistant_task_assign, 글 올리기는 assistant_room_post). "
           + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
           + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
           + "F2R·코디 안의 기록(승인 대기 초안·작업 상태·학생·출결·수납·학생부 등)은 외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다"
@@ -123,8 +125,55 @@ final class CodiPhoneAction {
   }
 
   static boolean restricted(String text) {
-    return text != null && (PRIVATE.matcher(text).find()
-        || !text.equals(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(text)));
+    return privateMatch(text) != null;
+  }
+
+  /** 학원 명단의 이름이 들어 있어 막을 때 걸린 말(이름 자체는 다시 적지 않는다). */
+  static final String ROSTER_NAME_MATCH = "학원 명단에 있는 이름";
+  /** 연락처 모양(전화·이메일·계좌·긴 번호)이 있어 막을 때 privateMatch가 돌려주는 말. */
+  static final String CONTACT_MATCH = "전화번호·이메일·계좌 같은 번호";
+
+  /**
+   * 외부 비서에게 넘기면 안 되는 자료가 있으면 걸린 말(모델이 그 말을 빼고 다시 쓸 수 있게), 없으면 null.
+   * 「학생 이름·연락처는 쓰지 마세요」처럼 넣지 말라는 말은 자료가 아니므로 먼저 지운 뒤 본다(2026-12-14 원장 실사용 오차단).
+   */
+  static String privateMatch(String text) {
+    if (text == null) return null;
+    var found = PRIVATE.matcher(withoutNegatedMentions(text));
+    if (found.find()) return found.group().strip();
+    return text.equals(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction.text(text)) ? null : CONTACT_MATCH;
+  }
+
+  /** 막힌 위임을 모델에 돌려주는 글: 무엇이 걸렸는지와 다시 쓰는 길(사실만). 기기에는 아무것도 가지 않는다. */
+  static String privateRefusal(String matched) {
+    return "외부 비서에게 보내지 않았습니다. 지시 또는 요청에 「" + matched + "」이(가) 있어 학원·개인 자료로 보입니다."
+        + " 휴대폰의 다른 비서 앱에는 학생·학부모·출결·수납·장부 자료와 연락처를 보내지 않습니다."
+        + " 그 자료 없이 할 수 있는 일이면 그 말을 빼고 message를 다시 쓰고,"
+        + " 비서방에 올리거나 비서방 비서에게 맡기는 일이면 비서방 도구(ask_assistants·assistant_task_assign·assistant_room_post)로 합니다.";
+  }
+
+  /** 모델이 다시 쓸 수 없는 차례(답이 이미 끝남)에 사용자에게 보이는 글: 같은 안내 + 걸린 말. */
+  static String privateNotice(String matched) {
+    return PRIVATE_NOTICE + " (걸린 말: 「" + matched + "」)";
+  }
+
+  /** 넣지 말라는 말 뒤에 오는 말. */
+  private static final String NEGATION =
+      "(?:(?:쓰지|넣지|적지|싣지|담지|포함하지|포함시키지|언급하지|밝히지|남기지|공개하지|노출하지|보내지|드러내지)\\s*(?:마|말|않)"
+          + "|빼고|빼\\s*(?:주|줘)|제외|금지|없이|가려|가리고|가린|말고)";
+  private static final String DATA_WORD =
+      "(?:실명|이름|명단|개인\\s*정보|정보|기록|연락처|연락|전화\\s*번호|번호|성적|점수|출결|출석|수납)";
+  /**
+   * 「(우리 학원) 학생 이름·연락처는 쓰지 마세요」 같은 넣지 말라는 말. 같은 문장 안(마침표·줄바꿈·숫자 없이 12자 이내)에서 부정이 와야 한다.
+   * 대상이 「학생」이면 그 낱말은 남겨 「가명 학생 이름은 쓰지 마」처럼 실제 이름 표시는 그대로 PRIVATE에 걸린다.
+   */
+  static final Pattern NEGATED = Pattern.compile(
+      "(?:(?:우리|내|저희|학원)\\s*)*(학생|학부모|보호자|원생|아이)?\\s*" + DATA_WORD
+          + "(?:\\s*(?:[·,/]|및|와|과|이나|나|랑|이랑)\\s*(?:학생|학부모|보호자)?\\s*" + DATA_WORD + ")*"
+          + "[^.!?\\n\\d]{0,12}?" + NEGATION);
+
+  static String withoutNegatedMentions(String text) {
+    return NEGATED.matcher(text).replaceAll(m -> "학생".equals(m.group(1)) ? " 학생 " : " ");
   }
 
   enum App {
@@ -294,7 +343,7 @@ final class CodiPhoneAction {
       Pattern.compile(
           "출결|출석부|결석|지각|등원|하원|수납|미납|원비|수강료|장부|매출|입금|계좌|상담\\s*기록|주민등록|성적표"
               + "|(우리|내|학원)\\s*(학생|원생|아이|학부모)|원생|(?:학생|학부모|보호자)[:：]\\s*[가-힣]{2,4}|[가-힣]{2,4}\\s*(?:어머님|아버님)|학부모\\s*(연락|번호|전화|이름|명단)|학생\\s*(이름|명단|정보|기록|연락)"
-              + "|[가-힣]{2,4}\\s+(학생|군|양)(?![가-힣])|(의|이)\\s*(점수|성적|등수)|(학생|아이)\\s*(점수|성적|등수)|\\d{1,3}\\s*점(?![가-힣])");
+              + "|[가-힣]{2,4}(?<![고며]|는데|지만|니까|해서|하면)\\s+(학생|군|양)(?![가-힣])|(의|이)\\s*(점수|성적|등수)|(학생|아이)\\s*(점수|성적|등수)|\\d{1,3}\\s*점(?![가-힣])");
 
   /** 위임 지시의 최소 낱말 수. 받는 비서가 그 글만 보고 할 일을 알려면 적어도 대상·할 일·결과가 있어야 한다. */
   static final int DELEGATE_MIN_WORDS = 3;
@@ -349,7 +398,8 @@ final class CodiPhoneAction {
         message = handoffText(message);
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty(), "외부 비서에게 맡길 일을 알려 주세요.");
-        require(!restricted(target + " " + message), PRIVATE_NOTICE);
+        String blocked = privateMatch(target + " " + message);
+        if (blocked != null) throw new IllegalArgumentException(privateRefusal(blocked));
         String unclear = notInstruction(message, target);
         if (unclear != null) throw new IllegalArgumentException(unclear);
         noContacts(message);

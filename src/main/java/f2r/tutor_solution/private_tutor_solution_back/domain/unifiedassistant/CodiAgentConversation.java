@@ -544,9 +544,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           Boolean.TRUE.equals(body.phoneReady())));
       if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
         String content = question + " " + reply.phone().message();
-        if (CodiPhoneAction.restricted(content) || (academy != CodiAppAccess.PERSONAL
-            && !content.equals(handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), content))))
-          reply = new CodiMessages.Reply(CodiPhoneAction.PRIVATE_NOTICE, reply.model(), reply.usage());
+        String blocked = CodiPhoneAction.privateMatch(content);
+        if (blocked == null && academy != CodiAppAccess.PERSONAL
+            && !content.equals(handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), content)))
+          blocked = CodiPhoneAction.ROSTER_NAME_MATCH;
+        if (blocked != null)
+          reply = new CodiMessages.Reply(CodiPhoneAction.privateNotice(blocked), reply.model(), reply.usage());
       }
       activity.finish();
       var answer = reply;

@@ -1225,13 +1225,16 @@ public class McpGateway {
   /** 비서방 맡긴 일·서버 작업 도구. */
   private void taskTools(List<Map<String, Object>> out) {
     out.add(writeTool(McpAssistantTaskTools.ASSIGN,
-        "비서방에서 비서 하나에게 일을 맡깁니다. 학생 실명·연락처·비밀번호는 넣지 마세요.",
+        "비서방에서 비서 하나에게 일을 맡깁니다. 여러 비서에게 맡기려면 비서마다 한 번씩 부릅니다(assignee에 그 비서 이름)."
+            + " 맡기면 비서방에 맡긴 일 글이 올라가고 상태는 assistant_task_status로 봅니다."
+            + " assistant_room_post로 글만 올리거나 ask_assistants로 묻는 것은 맡긴 일 목록에 들지 않습니다."
+            + " 학생 실명·연락처·비밀번호는 넣지 마세요.",
         Map.of("assignee", Map.of("type", "string", "maxLength", 20),
             "instruction", Map.of("type", "string", "maxLength", 1000),
             "expectedOutput", Map.of("type", "string", "enum", List.of("TEXT", "FILE", "LEDGER_FILE")),
             "dueMinutes", integer(10, 4320), "roomId", positiveId(), "requestId", string()),
         List.of("assignee", "instruction", "requestId")));
-    out.add(tool(McpAssistantTaskTools.STATUS, "맡긴 일의 상태와 결과를 봅니다. taskId가 없으면 최근 목록.",
+    out.add(tool(McpAssistantTaskTools.STATUS, "assistant_task_assign로 맡긴 일의 상태와 결과를 봅니다. taskId가 없으면 최근 목록.",
         Map.of("taskId", positiveId()), List.of()));
     out.add(writeTool(McpServerTaskTools.REQUEST,
         "장부 입력·분개(LEDGER) 또는 내신 Wiki 자료 올리기(WIKI)를 맡깁니다. 결과는 승인 카드로 돌아옵니다.",

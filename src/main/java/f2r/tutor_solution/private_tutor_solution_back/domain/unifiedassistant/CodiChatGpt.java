@@ -369,9 +369,6 @@ final class CodiChatGpt {
           return new Attempt(CodiPhoneAction.withCard(lead, plan), answerModel,
               inputTokens, outputTokens, cachedTokens, plan);
         } catch (IllegalArgumentException | IllegalStateException rejected) {
-          if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
-            return new Attempt(CodiPhoneAction.PRIVATE_NOTICE, answerModel, inputTokens, outputTokens,
-                cachedTokens, null);
           rejection = rejected.getMessage() == null ? "값을 확인해 주세요." : rejected.getMessage();
         }
         // 값이 맞지 않으면(방 이름 없음·연락처 포함 등) 모델이 사용자에게 다시 묻게 한다. 기기에는 아무것도 넘기지 않는다.

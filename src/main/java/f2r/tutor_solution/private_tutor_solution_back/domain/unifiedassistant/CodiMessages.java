@@ -558,9 +558,7 @@ class CodiMessages implements AutoCloseable {
             String visible = CodiPhoneAction.withCard(text.toString(), plan);
             return new Reply(visible, response.model().asString(), new Usage(input, output, cacheRead, cacheWrite), plan);
           } catch (IllegalArgumentException | IllegalStateException rejected) {
-            if (CodiPhoneAction.PRIVATE_NOTICE.equals(rejected.getMessage()))
-              return new Reply(CodiPhoneAction.PRIVATE_NOTICE, response.model().asString(), new Usage(input, output, cacheRead, cacheWrite));
-            // 값이 맞지 않으면(방 이름 없음·연락처 포함 등) 모델이 원장에게 다시 묻게 한다. 기기에는 아무것도 넘기지 않는다.
+            // 값이 맞지 않으면(방 이름 없음·연락처·학원 자료 포함 등) 모델이 걸린 말을 보고 다시 쓰거나 원장에게 묻게 한다. 기기에는 아무것도 넘기지 않는다.
             var result = BetaToolResultBlockParam.builder().toolUseId(use.id()).isError(true)
                 .content(rejected.getMessage()).build();
             params = params.toBuilder().addMessage(response.toParam())
