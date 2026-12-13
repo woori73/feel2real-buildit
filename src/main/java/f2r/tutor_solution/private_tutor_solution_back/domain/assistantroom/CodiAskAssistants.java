@@ -235,7 +235,7 @@ public class CodiAskAssistants {
     String safe = forApps(user, question);
     var urls = new LinkedHashMap<String, String>();
     for (var entry : entries)
-      if (entry.join() != AssistantCatalog.Join.MCP) urls.put(entry.id(), base + links.issue(owner, room.roomId(), entry.roomLabel()).path());
+      if (entry.join() != AssistantCatalog.Join.MCP) urls.put(entry.id(), base + links.issueKeepingOthers(owner, room.roomId(), entry.roomLabel()).path());
     var targets = targets(owner, entries, room.roomId(), code, safe, urls);
     var run = runs.save(CodiAskRun.start(user, academy, room.roomId(), post.postId(), code, requestId, question,
         Math.max(10, waitSeconds), Math.max(waitSeconds, capSeconds), now()));

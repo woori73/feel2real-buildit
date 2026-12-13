@@ -79,7 +79,7 @@ class CodiAskAssistantsTest {
     when(rooms.ensureDefault(owner)).thenReturn(new AssistantRoomService.RoomView(5L, "비서방", null, "OPEN", null, null));
     when(rooms.postAsCodi(eq(owner), eq(5L), anyString(), anyString(), any()))
         .thenReturn(new AssistantRoomService.PostView(100L, "코디", "CODI", null, "질문", null, null, List.of()));
-    when(links.issue(eq(owner), eq(5L), anyString()))
+    when(links.issueKeepingOthers(eq(owner), eq(5L), anyString()))
         .thenAnswer(i -> new AssistantRoomLinks.Issued(1L, i.getArgument(2), "/assistant-room/l/abc", null));
     when(menu.helperReady(7L)).thenReturn(true);
     // Claude·ChatGPT·제미나이는 비서방에 들어온 적이 있고, Perplexity는 아직 없다.
@@ -171,8 +171,10 @@ class CodiAskAssistantsTest {
 
     // then
     verify(rooms).postAsCodi(eq(owner), eq(5L), anyString(), org.mockito.ArgumentMatchers.contains("#질문-"), eq(null));
-    verify(links).issue(owner, 5L, "제미나이");
-    verify(links, never()).issue(owner, 5L, "Claude");
+    verify(links).issueKeepingOthers(owner, 5L, "제미나이");
+    verify(links, never()).issueKeepingOthers(owner, 5L, "Claude");
+    // 묻기는 원장이 이미 다른 비서 앱에 붙여 둔 링크를 끄지 않는다(이전 링크를 끄는 issue는 부르지 않는다)
+    verify(links, never()).issue(any(), anyLong(), anyString());
     assertThat(background).hasSize(1);
     assertThat(answerOf("perplexity").getState()).isEqualTo("HANDOFF");
     assertThat(asks.view(owner, askId).pending()).filteredOn(a -> a.assistantId().equals("perplexity"))
