@@ -32,6 +32,13 @@ public interface PhonePortalStore {
   /** 동작 기록. 화면 글은 넣지 않는다(동작 종류·결과만). */
   void logEvent(long userId, String runId, int step, String action, String outcome, Instant now);
 
+  /**
+   * AI 비서 채널에 승인 없이 보낸 질문 한 건(V1225). 개인정보 검사를 통과한 질문만 오므로 원문(question)도 둔다.
+   * 기록에 실패하면 보내지 않는다(기록 먼저).
+   */
+  void recordAiChannelSend(long userId, String runId, String appPackage, String channelName, String textSha256,
+      int textLength, String question, Instant now);
+
   void saveScreen(String id, long userId, String runId, byte[] jpeg, Instant now, Instant expiresAt);
 
   /** 본인 것이고 아직 만료되지 않은 화면 사진만 준다. */

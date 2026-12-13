@@ -170,7 +170,7 @@ const serviceKeys = { keys: [
   { name: 'DEMO_API_KEY', label: '답변 AI 열쇠', usedFor: '코디 답변', status: 'SET', statusLabel: '넣음', updatedAt: '2026-12-10T09:00:00' },
   { name: 'DEMO_MAIL_KEY', label: '메일 보내기 열쇠', usedFor: '안내 메일', status: 'EMPTY', statusLabel: '서버 설정 사용' }],
   backup: { repo: 'example/worker', status: '어제 백업' } };
-async function openPage(page, url, template) {
+async function openPage(page, url, template, apis = {}) {
   await page.setViewportSize({ width: W, height: H });
   await page.route('**/*', async route => {
     const request = route.request(), target = new URL(request.url());
@@ -182,6 +182,7 @@ async function openPage(page, url, template) {
       return route.fulfill({ contentType: 'text/html', body: html });
     }
     const p = target.pathname;
+    if (apis[p]) return apis[p](route);
     if (p === '/api/dashboard/codi-agent/memories') return route.fulfill({ json: memoryData });
     if (p === '/api/codi/vault') return route.fulfill({ json: { ready: true, switches: {}, items: [], alerts: [], devices: [], savedCount: 2, usedToday: 1 } });
     if (p === '/api/admin/service-keys') return route.fulfill({ json: serviceKeys });
@@ -210,3 +211,47 @@ for (const [name, url, template] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+// 첫 세팅 「허용한 AI 채널」(원장 결정 B안): 390px에서 목록·추가(직접 입력 패키지)·삭제. 가명 앱·가명 채널만.
+test('29 첫 세팅 · 허용한 AI 채널', async ({ page }) => {
+  const apps = [{ name: '테스트비서', androidPackage: 'com.test.assistant' }];
+  const rows = [{ id: 1, appPackage: 'com.test.assistant', appName: '테스트비서', channelName: '테스트비서' }];
+  const sent = [];
+  await openPage(page, '/codi/setup', 'codi_setup', {
+    '/api/dashboard/codi-setup': route => route.fulfill({ json: { profile: { name: '가명 새싹학원', billingReauthMethod: 'PASSWORD' },
+      classes: [], students: [], recentImportId: null } }),
+    '/api/dashboard/codi-setup/ai-channels': route => {
+      const request = route.request();
+      if (request.method() === 'POST') {
+        const body = request.postDataJSON();
+        sent.push(body);
+        rows.push({ id: 2, appPackage: body.appPackage, appName: null, channelName: body.channelName });
+        return route.fulfill({ json: rows.at(-1) });
+      }
+      return route.fulfill({ json: { channels: rows, apps } });
+    },
+    '/api/dashboard/codi-setup/ai-channels/1': route => {
+      rows.splice(0, 1);
+      return route.fulfill({ status: 200, body: '' });
+    }
+  });
+  const section = page.locator('#ai-channels');
+  await expect(page.locator('#profile input[name=name]')).toHaveValue('가명 새싹학원');
+  await expect(section).toContainText('여기 있는 AI 비서 채널에는 코디가 질문을 바로 보냅니다. 학생·학부모 정보가 들어가면 그래도 묻습니다.');
+  await expect(section.locator('li')).toHaveCount(1);
+  await expect(section.locator('li').first()).toContainText('테스트비서 · 테스트비서');
+  await expect(section.getByLabel('앱 패키지')).toBeHidden();
+  await page.locator('#aiChannelApp').selectOption('__other__');
+  await section.getByLabel('앱 패키지').fill('com.typed.app');
+  await section.getByLabel('채널 이름').fill('가명   채널');
+  await section.getByRole('button', { name: '추가', exact: true }).click();
+  await expect(section.locator('li')).toHaveCount(2);
+  expect(sent).toEqual([{ appPackage: 'com.typed.app', channelName: '가명   채널' }]);
+  await expect(page.locator('#notice')).toHaveText('AI 채널을 추가했습니다.');
+  await shot(page, '29-setup-ai-channels', { fullPage: true });
+  page.once('dialog', dialog => dialog.accept());
+  await section.locator('li').first().getByRole('button', { name: '삭제' }).click();
+  await expect(section.locator('li')).toHaveCount(1);
+  await expect(section.locator('li').first()).toContainText('com.typed.app');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
