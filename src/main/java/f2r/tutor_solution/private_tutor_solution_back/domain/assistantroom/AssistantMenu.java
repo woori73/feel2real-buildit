@@ -3,16 +3,11 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalAccess;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import lombok.extern.slf4j.Slf4j;
@@ -35,10 +30,6 @@ import org.springframework.web.server.ResponseStatusException;
  *       멈춘 결과가 서버 기록에만 남았다.)</li>
  *   <li>초대 전달: 사용자가 초대를 누르면, 코디 도우미가 연결돼 있을 때 그 앱의 처음 안내·구독 권유를 닫기만 눌러 넘기고 입력칸에
  *       지시문을 넣어 보내기까지 누른다({@link PhoneTaskRunner#deliverInvite}).</li>
- *   <li>진행 표시(원장 지시 2026-12-13, 코디 첫 화면 비서 목록): 코디 도우미가 뒤에서 하는 설치·초대의 지금 단계와 결과 한 줄을
- *       사용자·비서별로 메모리에 잠깐({@link #PROGRESS_TTL}) 두고 목록({@link #mine})에 실어 보낸다. 화면이 그 줄을 대화 화면에 보인다.
- *       (전에는 결과가 서버 기록에만 남아 사용자가 멈춘 까닭을 몰랐다.)</li>
- *   <li>코디 도우미는 지금 접속 중이고, 마지막 시도에서 접근성 꺼짐으로 거절되지 않았을 때만 설치를 맡는다.</li>
  * </ul>
  */
 @Slf4j
@@ -50,24 +41,10 @@ public class AssistantMenu {
   public enum Route { HELPER, USER, NONE }
 
   static final String MARKET = "market://details?id=";
-  /** 진행 표시를 남겨 두는 시간. 설치(최대 약 3분)와 초대를 다 보고 돌아올 만큼. */
-  static final Duration PROGRESS_TTL = Duration.ofMinutes(15);
 
-  /**
-   * 코디 도우미가 뒤에서 하는 일의 단계. INSTALLING: 설치 누르는 중 · INSTALLED: 설치 끝(화면이 비서방 초대를 이어 감) ·
-   * INVITING: 그 앱에 지시문 넣는 중 · INVITED: 보내기까지 누름 · STOPPED: 사람이 할 화면이거나 실패(글에 까닭).
-   */
-  public enum Stage { INSTALLING, INSTALLED, INVITING, INVITED, STOPPED }
-
-  public record Progress(Stage stage, String text, Instant at) {}
-
-  /**
-   * join: READ면 링크로 읽기만 하고 답은 사용자가 코디에 붙여 옮긴다(메뉴에 한 줄로 알린다).
-   * weakAt·connectHow: 첫 화면 카드의 아쉬운 점·연결 방식 한 줄. progress: 코디 도우미가 이 비서로 하는 일의 지금 단계(없으면 null).
-   */
-  public record Item(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage,
-      String playUrl, String iosUrl, AssistantCatalog.Status status, String availableFrom, State state,
-      AssistantCatalog.Join join, Progress progress) {}
+  /** join: READ면 링크로 읽기만 하고 답은 사용자가 코디에 붙여 옮긴다(메뉴에 한 줄로 알린다). */
+  public record Item(String id, String name, String goodAt, String androidPackage, String playUrl, String iosUrl,
+      AssistantCatalog.Status status, String availableFrom, State state, AssistantCatalog.Join join) {}
 
   /** helper: 코디 도우미가 지금 연결돼 있어 설치를 대신 누를 수 있는가. */
   public record Mine(List<Item> assistants, boolean helper) {}
@@ -80,8 +57,6 @@ public class AssistantMenu {
   private final PhoneTaskRunner phoneTasks;
   private final Executor background;
   private final Runnable pause;
-  private final Clock clock;
-  private final Map<Long, Map<String, Progress>> progress = new ConcurrentHashMap<>();
 
   @Autowired
   public AssistantMenu(AssistantCatalog catalog, AssistantRoomPostRepository posts, PhonePortalAccess phone,
@@ -96,18 +71,12 @@ public class AssistantMenu {
 
   AssistantMenu(AssistantCatalog catalog, AssistantRoomPostRepository posts, PhonePortalAccess phone,
       PhoneTaskRunner phoneTasks, Executor background, Runnable pause) {
-    this(catalog, posts, phone, phoneTasks, background, pause, Clock.systemUTC());
-  }
-
-  AssistantMenu(AssistantCatalog catalog, AssistantRoomPostRepository posts, PhonePortalAccess phone,
-      PhoneTaskRunner phoneTasks, Executor background, Runnable pause, Clock clock) {
     this.catalog = catalog;
     this.posts = posts;
     this.phone = phone;
     this.phoneTasks = phoneTasks;
     this.background = background;
     this.pause = pause;
-    this.clock = clock;
   }
 
   private static void waitBusy() {
@@ -121,12 +90,10 @@ public class AssistantMenu {
   /** 메뉴 목록: 지금 부를 수 있는 비서 먼저, 곧 나올 비서 뒤. 쿼리 하나. */
   public Mine mine(AuthenticatedPrincipal owner) {
     var active = activeIds(catalog.entries(), posts.activitySignals(owner.userId()));
-    var now = progressOf(owner.userId());
     var items = catalog.entries().stream()
         .sorted(Comparator.comparing(e -> e.status() == AssistantCatalog.Status.AVAILABLE ? 0 : 1))
-        .map(e -> new Item(e.id(), e.name(), e.goodAt(), e.weakAt(), e.connectHow(), e.androidPackage(), e.playUrl(),
-            e.iosUrl(), e.status(), e.availableFrom(), active.contains(e.id()) ? State.ACTIVE : State.NONE, e.join(),
-            now.get(e.id())))
+        .map(e -> new Item(e.id(), e.name(), e.goodAt(), e.androidPackage(), e.playUrl(), e.iosUrl(), e.status(),
+            e.availableFrom(), active.contains(e.id()) ? State.ACTIVE : State.NONE, e.join()))
         .toList();
     return new Mine(items, helperReady(owner.userId()));
   }
@@ -138,16 +105,12 @@ public class AssistantMenu {
     var plan = plan(entry, helperReady(owner.userId()));
     if (plan.route() == Route.HELPER) {
       long userId = owner.userId();
-      note(userId, entry.id(), Stage.INSTALLING, "코디가 Play 스토어에서 「설치」를 누르는 중이에요.");
       background.execute(() -> {
         try {
           var result = phoneTasks.installApp(userId, entry.androidPackage(), entry.name());
           log.info("assistant install helper user={} assistant={} status={}", userId, entry.id(), result.status());
-          note(userId, entry.id(), result.status() == PhoneTaskRunner.Status.DONE ? Stage.INSTALLED : Stage.STOPPED,
-              installText(entry, result));
         } catch (RuntimeException e) {
           log.warn("assistant install helper failed user={} assistant={}", userId, entry.id(), e);
-          note(userId, entry.id(), Stage.STOPPED, "설치를 마치지 못했어요. 열린 Play 화면에서 「설치」를 눌러 주세요.");
         }
       });
     }
@@ -161,7 +124,6 @@ public class AssistantMenu {
   public AssistantInvites.Invite deliver(AuthenticatedPrincipal owner, AssistantInvites.Invite invite) {
     if (invite.androidPackage() == null || !helperReady(owner.userId())) return invite;
     long userId = owner.userId();
-    note(userId, invite.assistantId(), Stage.INVITING, "코디가 " + invite.assistantName() + "에 지시문을 넣는 중이에요.");
     background.execute(() -> {
       try {
         PhoneTaskRunner.Result result = null;
@@ -172,11 +134,8 @@ public class AssistantMenu {
         }
         log.info("assistant invite helper user={} assistant={} status={}", userId, invite.assistantId(),
             result == null ? null : result.status());
-        boolean sent = result != null && result.status() == PhoneTaskRunner.Status.DONE;
-        note(userId, invite.assistantId(), sent ? Stage.INVITED : Stage.STOPPED, inviteText(invite, result));
       } catch (RuntimeException e) {
         log.warn("assistant invite helper failed user={} assistant={}", userId, invite.assistantId(), e);
-        note(userId, invite.assistantId(), Stage.STOPPED, "지시문을 보내지 못했어요. 「비서방에 들이기」를 다시 눌러 주세요.");
       }
     });
     return invite.withHelper(true);
@@ -184,42 +143,9 @@ public class AssistantMenu {
 
   static final int BUSY_RETRIES = 4;
 
-  /** 코디 도우미가 지금 접속 중이고, 마지막 시도에서 접근성 꺼짐으로 거절되지 않았는가. */
   private boolean helperReady(long userId) {
     var status = phone.status(userId);
-    if (!(status.available() && status.issued() && status.enabled() && status.online())) return false;
-    var snapshot = phoneTasks.snapshot(userId);
-    return snapshot == null || !snapshot.accessibilityOff();
-  }
-
-  /** 이 사용자의 아직 살아 있는 진행 표시(오래된 것은 지운다). */
-  Map<String, Progress> progressOf(long userId) {
-    var mine = progress.get(userId);
-    if (mine == null) return Map.of();
-    var cutoff = clock.instant().minus(PROGRESS_TTL);
-    mine.values().removeIf(p -> p.at().isBefore(cutoff));
-    return Map.copyOf(mine);
-  }
-
-  private void note(long userId, String assistantId, Stage stage, String text) {
-    progress.computeIfAbsent(userId, id -> new ConcurrentHashMap<>())
-        .put(assistantId, new Progress(stage, text, clock.instant()));
-  }
-
-  /** 설치 결과 한 줄(순수 함수). 끝났으면 비서방으로 이어 간다고, 아니면 휴대폰 작업이 남긴 까닭 그대로. */
-  static String installText(AssistantCatalog.Entry entry, PhoneTaskRunner.Result result) {
-    if (result.status() == PhoneTaskRunner.Status.DONE) return entry.name() + " 설치를 마쳤어요. 비서방에 들이는 중이에요.";
-    if (result.status() == PhoneTaskRunner.Status.BUSY) return "휴대폰에서 다른 일을 하는 중이에요. 끝나면 「받기」를 다시 눌러 주세요.";
-    String why = result.summary();
-    return why == null || why.isBlank() ? "설치를 마치지 못했어요. 열린 Play 화면에서 「설치」를 눌러 주세요." : why;
-  }
-
-  /** 초대 결과 한 줄(순수 함수). */
-  static String inviteText(AssistantInvites.Invite invite, PhoneTaskRunner.Result result) {
-    if (result != null && result.status() == PhoneTaskRunner.Status.DONE)
-      return invite.assistantName() + "에 비서방 지시문을 보냈어요. 로그인이 필요하면 그 앱에서 직접 해 주세요.";
-    String why = result == null ? null : result.summary();
-    return why == null || why.isBlank() ? "지시문을 보내지 못했어요. 「비서방에 들이기」를 다시 눌러 주세요." : why;
+    return status.available() && status.issued() && status.enabled() && status.online();
   }
 
   /** 설치 길 정하기(순수 함수). */

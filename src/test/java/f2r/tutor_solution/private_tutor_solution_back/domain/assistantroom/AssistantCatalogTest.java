@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class AssistantCatalogTest {
   static AssistantCatalog.Raw raw(String id, String pkg, String ios, String status) {
-    return new AssistantCatalog.Raw(id, "비서", "자료 찾기", "긴 글은 나눠 맡겨요", "비서방 링크로 이어져요", pkg, ios, "LINK", status, null, "비서", List.of("Google"));
+    return new AssistantCatalog.Raw(id, "비서", "자료 찾기", pkg, ios, "LINK", status, null, "비서", List.of("Google"));
   }
 
   static AssistantCatalog.CatalogFile file(List<String> lines, AssistantCatalog.Raw... entries) {
@@ -98,42 +98,12 @@ class AssistantCatalogTest {
     // given / when: 퍼플렉시티 앱은 비서방 링크를 읽기만 한다(2026-12-12 실기기)
     var catalog = new AssistantCatalog();
     var read = new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("reader", "비서", "자료 찾기",
-        "아쉬운 점", "연결 방식", "com.example.reader", null, "READ", "AVAILABLE", null, "읽는비서", List.of()))).find("reader").orElseThrow();
+        "com.example.reader", null, "READ", "AVAILABLE", null, "읽는비서", List.of()))).find("reader").orElseThrow();
 
     // then
     assertThat(catalog.find("perplexity").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
     assertThat(read.join()).isEqualTo(AssistantCatalog.Join.READ);
     assertThatThrownBy(() -> new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("bad", "비서",
-        "자료 찾기", "아쉬운 점", "연결 방식", "com.example.bad", null, "WRITE", "AVAILABLE", null, "비서", List.of())))).hasMessageContaining("join");
-  }
-
-  @Test
-  void givenBundledCatalog_whenLoaded_thenEveryAssistantHasOneLineStrengthWeaknessAndConnection() {
-    // given / when: 코디 첫 화면 비서 목록(원장 지시 2026-12-13)
-    var entries = new AssistantCatalog().entries();
-
-    // then
-    for (var entry : entries) {
-      for (String line : List.of(entry.goodAt(), entry.weakAt(), entry.connectHow())) {
-        assertThat(line).as(entry.id()).isNotBlank().hasSizeLessThanOrEqualTo(AssistantCatalog.LINE_LIMIT).doesNotContain("\n");
-        assertThat(line).as(entry.id()).doesNotContainPattern("https?://|MCP|/r/");
-      }
-    }
-    assertThat(entries).filteredOn(e -> e.join() == AssistantCatalog.Join.MCP).extracting(AssistantCatalog.Entry::connectHow)
-        .allMatch(text -> text.contains("F2R 연결"));
-  }
-
-  @Test
-  void givenMissingOrSecretAskingWeakness_whenValidated_thenRejected() {
-    // given
-    var guide = List.of("앱 안에서 로그인해요.");
-    var missing = new AssistantCatalog.Raw("a", "비서", "자료 찾기", " ", "링크로 이어져요", "com.x.y", null, "LINK", "AVAILABLE",
-        null, "비서", List.of());
-    var asking = new AssistantCatalog.Raw("a", "비서", "자료 찾기", "아쉬운 점", "비밀번호를 코디에 알려 주세요", "com.x.y", null,
-        "LINK", "AVAILABLE", null, "비서", List.of());
-
-    // when / then
-    assertThatThrownBy(() -> new AssistantCatalog(file(guide, missing))).hasMessageContaining("weakAt");
-    assertThatThrownBy(() -> new AssistantCatalog(file(guide, asking))).hasMessageContaining("비밀번호");
+        "자료 찾기", "com.example.bad", null, "WRITE", "AVAILABLE", null, "비서", List.of())))).hasMessageContaining("join");
   }
 }

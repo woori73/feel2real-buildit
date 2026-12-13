@@ -6,9 +6,6 @@
 // 설치 여부를 모르는 웹에서 활동 중 → 비서방. 목록·초대는 서버에서만 받는다.
 // 초대 뒤 코디로 돌아왔는데 그 비서가 아직 들어오지 않았으면(첫 화면 때문에 지시문이 빠진 경우) [다시 보내기] 줄을 보인다.
 // 읽기만 하는 비서(join READ, 예: 퍼플렉시티)는 그 앱의 답을 붙여 넣으면 코디가 비서방에 「· 코디 전달」로 옮긴다(2026-12-12 실기기).
-// 코디 첫 화면 비서 목록(codi_home_assistants.js, 원장 2026-12-13)도 이 흐름을 그대로 쓴다: 목록·설치 여부는 'codi-assistants' 이벤트로,
-// 줄 안내는 'codi-assistant-note' 이벤트로 함께 보내고, 누름은 codiMenuAssistants.act로 받는다.
-// 코디 도우미가 뒤에서 설치·초대하는 동안에는 목록을 몇 초마다 다시 받아 서버의 진행 한 줄(progress)을 보인다.
 (function (root) {
   'use strict';
   const API = '/api/dashboard/codi-agent/assistant-catalog';
@@ -53,18 +50,9 @@
     return { rows: ordered.slice(0, max), more: ordered.length > max };
   }
 
-  /**
-   * 설치를 기다리던 비서 가운데 지금 설치된 것(돌아오면 초대를 이어 간다). 휴대폰이 설치를 알려 주거나,
-   * 설치 여부를 모르는 웹에서는 코디 도우미가 설치를 마쳤다고 서버가 알려 줄 때(progress INSTALLED).
-   */
+  /** 설치를 기다리던 비서 가운데 지금 설치된 것(돌아오면 초대를 이어 간다). */
   function newlyInstalled(waiting, items, installed) {
-    return (items || []).filter(i => waiting.has(i.id)
-      && (i.androidPackage && installed?.[i.androidPackage] === true || i.progress?.stage === 'INSTALLED'));
-  }
-
-  /** 코디 도우미가 아직 뒤에서 일하는 중인가(목록을 다시 받아 진행 한 줄을 고칠 때). */
-  function working(item) {
-    return item?.progress?.stage === 'INSTALLING' || item?.progress?.stage === 'INVITING';
+    return (items || []).filter(i => waiting.has(i.id) && i.androidPackage && installed?.[i.androidPackage] === true);
   }
 
   /** 줄 아래 작은 글: 잘하는 일, 읽기만 하는 비서는 방에서 하는 일을 한 줄로 덧붙인다. */
@@ -88,9 +76,7 @@
     return name + ' 첫 화면 때문에 지시문이 안 들어갔다면 [다시 보내기]를 눌러 주세요. 입력칸에 붙여넣기 하면 돼요.';
   }
 
-  const POLL_MS = 3000, POLL_LIMIT = 80;
-  const api = { API, MAX_ROWS, POLL_MS, POLL_LIMIT, rowState, mark, tapAction, secondary, visibleRows, newlyInstalled, working,
-    subline, followUp, retryText };
+  const api = { API, MAX_ROWS, rowState, mark, tapAction, secondary, visibleRows, newlyInstalled, subline, followUp, retryText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiMenuAssistants = api;
@@ -100,19 +86,13 @@
   const list = $('codiMenuAssistants');
   if (!list) return;
   const gather = () => root.codiAssistantGather;
-  const waiting = new Set(), invited = new Set(), watched = new Set();
+  const waiting = new Set(), invited = new Set();
   const notes = new Map(); // id → { text, actions } — 다시 그려도 안내가 남게
-  const shown = new Map(); // id → 마지막으로 보인 서버 진행 한 줄
-  let items = [], installed = {}, helper = false, loading = null, polls = 0, pollTimer = null;
+  let items = [], installed = {}, loading = null;
 
   function line(id, text, actions = []) {
     if (text) notes.set(id, { text, actions }); else notes.delete(id);
     paint(id);
-    root.dispatchEvent(new CustomEvent('codi-assistant-note', { detail: { id, text: text || '' } }));
-  }
-
-  function announce() {
-    root.dispatchEvent(new CustomEvent('codi-assistants', { detail: { items, installed, helper } }));
   }
 
   function paint(id) {
@@ -138,32 +118,6 @@
   async function sendInvite(item) {
     const made = await gather()?.invite?.(item, text => line(item.id, text));
     if (made) invited.add(item.id);
-    if (made?.helper) watch(item.id);
-  }
-
-  // 코디 도우미가 뒤에서 하는 일: 끝날 때까지(또는 POLL_LIMIT번) 목록을 다시 받아 진행 한 줄을 고치고, 설치가 끝나면 초대를 이어 간다.
-  function watch(id) {
-    watched.add(id);
-    polls = 0;
-    if (!pollTimer) pollTimer = root.setTimeout(poll, POLL_MS);
-  }
-
-  async function poll() {
-    pollTimer = null;
-    try { if (await fetchMine()) { render(); await progressed(); } } catch (_) { /* 다음에 다시 */ }
-    if (watched.size && ++polls < POLL_LIMIT) pollTimer = root.setTimeout(poll, POLL_MS);
-  }
-
-  async function progressed() {
-    for (const item of items) {
-      const text = item.progress?.text || '';
-      if (text && shown.get(item.id) !== text) { shown.set(item.id, text); line(item.id, text); }
-      if (!working(item)) watched.delete(item.id);
-    }
-    for (const item of newlyInstalled(waiting, items, installed)) {
-      waiting.delete(item.id);
-      await sendInvite(item);
-    }
   }
 
   // 읽기만 하는 비서의 답 가져오기: 붙여 넣은 답을 사용자가 「비서방에 올리기」로 누르면 RELAYED로 올린다.
@@ -220,9 +174,6 @@
     } catch (_) { /* 스토어는 그대로 연다 */ }
     waiting.add(item.id);
     line(item.id, plan?.note || '설치를 누르면 코디가 이어서 연결해요');
-    if (plan?.route === 'HELPER') watch(item.id);
-    // 웹에서 도우미가 맡으면 휴대폰이 Play 화면을 직접 연다(이 컴퓨터에 스토어를 열 까닭이 없다).
-    if (plan?.route === 'HELPER' && !gather()?.native?.()) return;
     await openStore(item, plan);
   }
 
@@ -249,7 +200,6 @@
   }
 
   function tap(item, state) { act(item, tapAction(state)); }
-  api.act = act;
 
   function render() {
     const { rows, more } = visibleRows(items);
@@ -311,7 +261,6 @@
       list.append(li);
     }
     list.hidden = rows.length === 0;
-    announce();
   }
 
   async function checkInstalled() {
@@ -321,9 +270,7 @@
   async function fetchMine() {
     const response = await fetch(API + '/mine', { credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) return false;
-    const mine = await response.json();
-    items = mine?.assistants || [];
-    helper = Boolean(mine?.helper);
+    items = (await response.json())?.assistants || [];
     return true;
   }
 
@@ -332,13 +279,6 @@
       if (!(await fetchMine())) return;
       await checkInstalled();
       render();
-      // 앱을 다시 열었을 때도 도우미가 하던 일(진행 중이거나 멈춘 까닭)을 이어 보인다.
-      for (const item of items) {
-        if (!item.progress?.text || shown.get(item.id) === item.progress.text) continue;
-        shown.set(item.id, item.progress.text);
-        line(item.id, item.progress.text);
-        if (working(item)) watch(item.id);
-      }
     } catch (_) { /* 목록이 없으면 줄을 숨긴 채 둔다 */ }
   }
 
