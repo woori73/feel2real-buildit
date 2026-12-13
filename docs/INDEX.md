@@ -94,7 +94,6 @@
 - **자동 제작 연결·클라우드 작업자 바로 깨우기(12.11)**: [WORKER_WORKFLOW_r1](codi/WORKER_WORKFLOW_r1.md) — 문제제작·인강을 맡기면 서버가 원장 작업자 저장소에 repository_dispatch → 원장 Claude 요금제 세션이 바로 처리. 설정은 /mcp/connections 「자동 제작 연결」에 두 값(Claude 토큰·GitHub 토큰) 한 번. 작업마다 짧은 작업 열쇠(F2R·Wiki MCP 공통, 범위 = 원장 연결). 끊기면 한 줄로 알리고 다시 연결하면 남은 작업 재시작.
 - **코디 앞으로 할 일(12월 결선까지)**: [CODI_ROADMAP_r1](codi/CODI_ROADMAP_r1.md) — 순위·담당·마감·의존 관계 표, 경쟁 서비스 확인 기록, 5층 진행 상태.
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
-- **코디 비서들에게 묻기(원장 지시 12.13)**: [CODI_ASK_ASSISTANTS_r1](codi/CODI_ASK_ASSISTANTS_r1.md) — 한 질문을 휴대폰의 비서 앱 여러 곳에 보내고(승인 카드 하나), 비서방 답을 도착 순서로 모아 모두 답하면 종합 의견. 답 판정은 서버 표지만, 통계는 원장 본인만.
 - **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
 - **코디 회의·강의 기록(원장 결정 12.9)**: [CODI_MEETING_RECORD_r1](codi/CODI_MEETING_RECORD_r1.md) — 미트 녹화·휴대폰 녹음 파일 → AWS Transcribe → Claude 정리 → 내 사업계획서 HWPX 칸 반영 제안. 원본 즉시 삭제, 멘토·강사에게는 요약만.
 - **코디 논문 도움(원장 결정 12.9)**: [CODI_PAPER_r1](codi/CODI_PAPER_r1.md) — 인용 검증 3단(존재·DOI·쪽, 못 찾으면 [unverified]·지어내지 않음), 내 자료만 근거, 투고 규격 맞춤(공고 프로필 재사용), 심사 대응표, 미공개 원고 보호.

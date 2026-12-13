@@ -1165,48 +1165,6 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenModelCallsAskAssistants_whenOwnerPressesCard_thenOneCardThenStartOnlyAfterApproval() throws Exception {
-    // given
-    var asks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.class);
-    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "asks", asks);
-    inboxFor(bridge);
-    var identity = new McpOAuth.Identity("grant", owner, Set.of());
-    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
-    when(access.requireAcademy(owner)).thenReturn(12L);
-    var target = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.Target("claude", "Claude",
-        "HELPER", "코디 도우미가 보내요.", "com.anthropic.claude", "SHARE_INTENT", "F2R 비서방 질문 #질문-ab12cd: 특강?");
-    var plan = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.Plan(
-        "3f2b8c1e-0000-4000-8000-000000000001", "ab12cd", 5L, "특강?", List.of(target), "비서들에게 묻기\n질문: 특강?");
-    when(asks.plan(argThat(p -> p.userId() == 1L), eq("특강?"), eq(List.of("claude")))).thenReturn(plan);
-    when(asks.start(any(), eq(12L), any())).thenReturn(Map.of("askId", 4L, "status", "QUEUED", "askPanelUrl", "/codi/ask/4"));
-
-    try (var turn = bridge.open(owner, 12, "grant")) {
-      assertThat(bridge.tools(turn, identity)).anySatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.ASK_ASSISTANTS));
-      // when
-      var args = json.createObjectNode().put("question", "특강?");
-      args.putArray("assistants").add("claude");
-      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.ASK_ASSISTANTS, args));
-
-      // then: 카드 하나만, 아직 보내지 않음
-      assertThat(reply.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-      assertThat(turn.decisions()).singleElement().satisfies(card -> {
-        assertThat(card.tool()).isEqualTo(CodiAgentMcp.ASK_START);
-        assertThat(card.summary()).contains("질문: 특강?");
-      });
-      verify(asks, never()).start(any(), anyLong(), any());
-      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.ASK_START, turn.decisions().getFirst().arguments()));
-
-      // when: 원장이 카드에서 누른다
-      var done = bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
-
-      // then
-      assertThat(done.toString()).contains("/codi/ask/4");
-      verify(asks, times(1)).start(argThat(p -> p.userId() == 1L), eq(12L), argThat(a -> a.path("code").asText().equals("ab12cd")));
-    }
-    assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.ASK_ASSISTANTS));
-  }
-
-  @Test
   void givenPhoneTasksOffered_whenListingCodiTurnTools_thenDeviceAssistantHowToToolAppearsOnlyInsideTurn() {
     // given
     screenRunner();

@@ -185,7 +185,7 @@ public class AssistantMenu {
   static final int BUSY_RETRIES = 4;
 
   /** 코디 도우미가 지금 접속 중이고, 마지막 시도에서 접근성 꺼짐으로 거절되지 않았는가. */
-  boolean helperReady(long userId) {
+  private boolean helperReady(long userId) {
     var status = phone.status(userId);
     if (!(status.available() && status.issued() && status.enabled() && status.online())) return false;
     var snapshot = phoneTasks.snapshot(userId);

@@ -90,17 +90,4 @@ class CodiApprovalReceiptTest {
     String exam = "다섯 문항을 게시했습니다. [디지털 모의고사 열기](https://example.test/exam/1)";
     assertThat(CodiApprovalReceipt.stored(exam)).isEqualTo(exam);
   }
-
-  @Test
-  void givenAskAssistantsStarted_whenPresenting_thenPanelLinkLineForLiveChatPanel() {
-    // given
-    var receipt = json.createObjectNode().put("message", "비서 2곳에 묻는 중이에요. 코디 도우미가 2곳에 차례로 보내요.")
-        .put("status", "QUEUED").put("askPanelUrl", "/codi/ask/4");
-
-    // when
-    var visible = CodiApprovalReceipt.format(receipt);
-
-    // then
-    assertThat(visible).startsWith("비서 2곳에 묻는 중이에요.").contains("[비서들에게 묻는 중](/codi/ask/4)");
-  }
 }

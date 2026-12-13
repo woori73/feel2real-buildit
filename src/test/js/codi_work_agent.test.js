@@ -471,10 +471,3 @@ test('given 다른 비서 글을 읽은 뒤의 휴대폰 시작·다른 AI 기�
   assert.deepEqual(start, { hint: '다른 비서의 글을 읽은 뒤의 요청이에요', approve: '휴대폰에서 시작', discard: '취소' });
   assert.deepEqual(undo, { hint: '10분 안에 취소할 수 있어요', approve: '기록 취소', discard: '그대로 두기' });
 });
-
-test('given 비서들에게 묻기 카드 when 단추 글을 정하면 then 기록 말 없이 「비서들에게 묻기」·취소', () => {
-  // given / when
-  const words = require('../../main/resources/static/js/codi_work_agent.js').reviewLabels('ASK_ASSISTANTS', false);
-  // then
-  assert.deepEqual(words, { hint: '비서 앱에 보내기 전이에요', approve: '비서들에게 묻기', discard: '취소' });
-});

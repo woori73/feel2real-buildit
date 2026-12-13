@@ -509,57 +509,6 @@ final class CodiChatGpt {
     }
   }
 
-  /**
-   * 도구 없는 짧은 글을 스트리밍으로(비서들에게 묻기 종합 의견). 고정 지시(instructions)가 앞이라 OpenAI 자동 prompt caching이 붙는다.
-   * 글 조각은 나오는 대로 delta로 넘기고, 끝나면 전체 글을 돌려준다.
-   */
-  String textStream(boolean work, String instruction, String input, int maxTokens, Consumer<String> delta) {
-    String model = model(work);
-    var call = new CodiFailureLog.Call("OpenAI", model);
-    Map<String, Object> body = Map.of("model", model, "store", false, "stream", true, "instructions", instruction,
-        "input", input, "max_output_tokens", maxTokens);
-    try {
-      var request = HttpRequest.newBuilder(endpoint)
-          .timeout(Duration.ofSeconds(120))
-          .header("Content-Type", "application/json")
-          .header("Accept", "text/event-stream")
-          .header("Authorization", "Bearer " + key(model))
-          .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-      var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-      try (var stream = response.body()) {
-        if (response.statusCode() != 200)
-          throw httpFailure(response.statusCode(), new String(stream.readNBytes(4096), StandardCharsets.UTF_8), null, call,
-              response.headers());
-        var text = new StringBuilder();
-        var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
-        String line;
-        while ((line = reader.readLine()) != null) {
-          if (!line.startsWith("data:")) continue;
-          String data = line.substring(5).strip();
-          if (data.isEmpty() || "[DONE]".equals(data)) continue;
-          var event = json.readTree(data);
-          switch (event.path("type").asText()) {
-            case "response.output_text.delta" -> {
-              String part = event.path("delta").asText();
-              text.append(part);
-              delta.accept(part);
-            }
-            case "response.completed" -> { return text.toString(); }
-            case "response.failed", "response.incomplete", "error" ->
-                throw failure("stream_failed", null, call, event.path("type").asText(), null, null);
-            default -> { }
-          }
-        }
-        return text.toString();
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw failure("provider_connection", null, call, "interrupted", null, e);
-    } catch (IOException | tools.jackson.core.JacksonException e) {
-      throw failure("provider_connection", null, call, CodiFailureLog.timedOut(e) ? "provider_timeout" : "io", null, e);
-    }
-  }
-
   private JsonNode post(Map<String, Object> body, String key, CodiFailureLog.Call call) {
     try {
       var request = HttpRequest.newBuilder(endpoint)
