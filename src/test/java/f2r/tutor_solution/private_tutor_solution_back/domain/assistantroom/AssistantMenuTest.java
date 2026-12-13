@@ -43,7 +43,7 @@ class AssistantMenuTest {
   void givenPostsLinksAndRelays_whenComputingActive_thenOnlyMatchingAvailableAssistants() {
     // given: 링크 글(방 이름), MCP 글(클라이언트 이름), 코디 전달 글, 쓰인 링크, 모르는 이름
     var signals = List.of(new Signal("제미나이", null), new Signal("내 비서", "claude-ai"),
-        new Signal("퍼플렉시티 · 코디 전달", null), new Signal("ChatGPT", null), new Signal("그록", null));
+        new Signal("퍼플렉시티 · 코디 전달", null), new Signal("ChatGPT", null), new Signal("딥시크", null));
 
     // when
     var active = AssistantMenu.activeIds(catalog.entries(), signals);
