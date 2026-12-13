@@ -1,14 +1,14 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction;
-import java.util.ArrayList;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,8 +23,8 @@ import org.springframework.stereotype.Component;
  *   <li>그 글에 학생 이름(원장 학원 명단)·전화번호·이메일·주민번호·계좌·점수·등급이 없다. 명단을 확인할 수 없으면 승인.</li>
  * </ul>
  *
- * <p>허용 목록은 설정 {@code codi.phone.ai-channels}(환경변수 {@code CODI_PHONE_AI_CHANNELS})에 「앱패키지|채널 이름」을 쉼표로 이어 넣는다.
- * 실제 서비스 이름은 저장소에 넣지 않는다. 보낼 글과 학생 이름은 로그에 남기지 않는다.
+ * <p>허용 목록은 원장이 코디 설정 화면(「허용한 AI 채널」)에서 직접 넣고 지운다(원장·학원별 DB, V1225 {@code phone_ai_channels}).
+ * 판단할 때마다 그 원장·학원의 목록을 새로 읽는다. 보낼 글·채널 이름·학생 이름은 로그와 동작 기록에 남기지 않는다.
  */
 @Slf4j
 @Component
@@ -53,37 +53,77 @@ public class PhoneAiChannels {
   /** 이름(성 뺀 부분) 뒤에 붙으면 사람을 부르는 말로 보는 꼬리. */
   private static final String CALL_SUFFIX = "(학생|씨|님|군|양|이가|이는|이를|이의|이랑|이한테|이에게|이도|이만|가|는|를|의|한테|에게)";
 
-  private final List<Channel> channels;
+  /** 원장 한 명·학원 하나가 둘 수 있는 채널 수. */
+  static final int MAX_CHANNELS = 20;
+  static final int NAME_LIMIT = 60;
+  private static final Pattern PACKAGE = Pattern.compile("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+");
+
+  private final PhoneAiChannelStore store;
   private final PhoneStudentNames roster;
+  private final PhonePortalStore events;
+  private final InstantSource clock;
 
   @Autowired
-  public PhoneAiChannels(@Value("${codi.phone.ai-channels:}") List<String> entries, PhoneStudentNames roster) {
-    this.channels = parse(entries);
+  public PhoneAiChannels(PhoneAiChannelStore store, PhoneStudentNames roster, PhonePortalStore events, InstantSource clock) {
+    this.store = store;
     this.roster = roster;
+    this.events = events;
+    this.clock = clock;
   }
 
   /** 허용 목록이 비어 있는 구성(시험·기본값). 늘 승인. */
   static PhoneAiChannels none() {
-    return new PhoneAiChannels(List.of(), academy -> List.of());
+    return new PhoneAiChannels(EMPTY, academy -> List.of(), null, Instant::now);
   }
 
-  static List<Channel> parse(Collection<String> entries) {
-    var out = new ArrayList<Channel>();
-    if (entries == null) return List.of();
-    for (String entry : entries) {
-      if (entry == null) continue;
-      int bar = entry.indexOf('|');
-      if (bar <= 0) continue;
-      String pkg = entry.substring(0, bar).strip();
-      String name = normalize(entry.substring(bar + 1));
-      if (pkg.isEmpty() || name.isEmpty()) continue;
-      out.add(new Channel(pkg, name));
+  private static final PhoneAiChannelStore EMPTY = new PhoneAiChannelStore() {
+    @Override public List<Row> list(long userId, long academyId) { return List.of(); }
+    @Override public long add(long userId, long academyId, String appPackage, String channelName, Instant now) {
+      throw new IllegalStateException("저장할 수 없어요.");
     }
-    return List.copyOf(out);
+    @Override public boolean delete(long userId, long academyId, long id) { return false; }
+  };
+
+  /* ---------------- 원장 설정(코디 설정 화면) ---------------- */
+
+  /** 이 원장·학원이 허용한 채널(넣은 순서). */
+  public List<PhoneAiChannelStore.Row> list(long userId, long academyId) {
+    return store.list(userId, academyId);
   }
 
-  public boolean configured() {
-    return !channels.isEmpty();
+  /** 채널 한 줄을 더한다. 앱 패키지 모양·이름 길이를 보고, 같은 줄이 있으면 IllegalStateException. */
+  public PhoneAiChannelStore.Row add(long userId, long academyId, String appPackage, String channelName) {
+    String pkg = appPackage == null ? "" : appPackage.strip();
+    String name = normalize(channelName);
+    if (pkg.length() > 200 || !PACKAGE.matcher(pkg).matches()) throw new IllegalArgumentException("앱을 골라 주세요.");
+    if (name.isEmpty() || name.length() > NAME_LIMIT || name.chars().anyMatch(Character::isISOControl))
+      throw new IllegalArgumentException("채널 이름을 확인해 주세요.");
+    if (store.list(userId, academyId).size() >= MAX_CHANNELS)
+      throw new IllegalStateException("AI 채널은 " + MAX_CHANNELS + "개까지 넣을 수 있어요.");
+    var now = clock.instant();
+    long id = store.add(userId, academyId, pkg, name, now);
+    event(userId, "ai_channel_add");
+    return new PhoneAiChannelStore.Row(id, pkg, name, now);
+  }
+
+  /** 채널 한 줄을 지운다(물리 삭제). 이 원장·학원의 줄이 아니면 IllegalArgumentException. */
+  public void remove(long userId, long academyId, long id) {
+    if (!store.delete(userId, academyId, id)) throw new IllegalArgumentException("지울 채널을 찾지 못했어요.");
+    event(userId, "ai_channel_delete");
+  }
+
+  /** 설정 변경 기록: 동작 종류만(채널 이름·앱은 남기지 않는다). */
+  private void event(long userId, String action) {
+    if (events == null) return;
+    try {
+      events.logEvent(userId, "settings", 0, action, "ok", clock.instant());
+    } catch (RuntimeException failed) {
+      log.debug("phone ai channel event log failed type={}", failed.getClass().getSimpleName());
+    }
+  }
+
+  private List<Channel> channels(long userId, long academyId) {
+    return store.list(userId, academyId).stream().map(r -> new Channel(r.appPackage(), normalize(r.channelName()))).toList();
   }
 
   /** 띄어쓰기를 하나로 맞추고 앞뒤를 자른다(대소문자는 그대로 = 정확히 같은 이름만). */
@@ -92,7 +132,7 @@ public class PhoneAiChannels {
   }
 
   /** 지금 화면이 허용된 채널 대화방인가: 패키지가 같고, 위쪽 제목 글 하나가 채널 이름과 정확히 같다. */
-  Channel channelOn(PhoneScreen screen) {
+  static Channel channelOn(PhoneScreen screen, List<Channel> channels) {
     if (screen == null || channels.isEmpty()) return null;
     int limit = screen.height() > 0 ? (int) (screen.height() * TITLE_AREA) : Integer.MAX_VALUE;
     for (var channel : channels) {
@@ -121,12 +161,21 @@ public class PhoneAiChannels {
   /**
    * 이 보내기를 사람 승인 없이 해도 되는가.
    *
-   * @param academy 이번 작업의 학원 id(개인 비서는 0). null이면 명단을 확인할 수 없으므로 승인.
+   * @param userId 휴대폰 주인(원장)
+   * @param academy 이번 작업의 학원 id(개인 비서는 0). null이면 목록·명단을 확인할 수 없으므로 승인.
    * @param typed 이번 작업에서 코디가 마지막으로 입력칸에 넣은 글(없으면 null)
    */
-  public Verdict check(Long academy, PhoneScreen screen, PhoneScreen.Node button, String typed) {
+  public Verdict check(long userId, Long academy, PhoneScreen screen, PhoneScreen.Node button, String typed) {
+    if (academy == null) return Verdict.approval("academy_unknown");
+    List<Channel> channels;
+    try {
+      channels = channels(userId, academy);
+    } catch (RuntimeException failed) {
+      log.warn("phone ai channel list failed type={}", failed.getClass().getSimpleName());
+      return Verdict.approval("allowlist_unknown");
+    }
     if (channels.isEmpty()) return Verdict.approval("no_allowlist");
-    var channel = channelOn(screen);
+    var channel = channelOn(screen, channels);
     if (channel == null) return Verdict.approval("not_allowed_chat");
     if (button == null || !sendOnly(button)) return Verdict.approval("not_send_button");
     if (screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n)))
@@ -134,7 +183,6 @@ public class PhoneAiChannels {
     if (typed == null || typed.isBlank()) return Verdict.approval("no_typed_text");
     if (!fieldHolds(screen, typed)) return Verdict.approval("field_mismatch");
     if (personal(typed)) return Verdict.approval("pii_pattern");
-    if (academy == null) return Verdict.approval("roster_unknown");
     List<String> names;
     try {
       names = academy <= 0 ? List.of() : roster.names(academy);

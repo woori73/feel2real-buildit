@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class PhoneAiChannelSendTest {
   static final String PKG = "com.test.messenger";
   static final String CHANNEL = "테스트비서";
-  static final String ENTRY = PKG + "|" + CHANNEL;
+  static final String[] ENTRY = {PKG, CHANNEL};
   static final long USER = 7;
   static final long ACADEMY = 12;
 
@@ -33,8 +33,38 @@ class PhoneAiChannelSendTest {
   /** 가짜 학원 명단(가상의 이름). */
   final List<String> roster = List.of("홍길동", "김가상");
 
-  PhoneAiChannels channels(List<String> entries) {
-    return new PhoneAiChannels(entries, academy -> academy == ACADEMY ? roster : List.of());
+  final MemoryChannels saved = new MemoryChannels();
+
+  /** 원장(USER)·학원(ACADEMY)의 허용 목록을 저장소에 넣고 그 저장소를 읽는 판단기를 만든다. */
+  PhoneAiChannels channels(List<String[]> entries) {
+    for (var entry : entries) saved.add(USER, ACADEMY, entry[0], entry[1], now);
+    return new PhoneAiChannels(saved, academy -> academy == ACADEMY ? roster : List.of(), store, clock);
+  }
+
+  /** 시험용 허용 목록 저장소(DB 대신). */
+  static final class MemoryChannels implements PhoneAiChannelStore {
+    final java.util.List<Object[]> rows = new java.util.ArrayList<>();
+    long next = 1;
+
+    @Override public List<Row> list(long userId, long academyId) {
+      return rows.stream().filter(r -> (long) r[1] == userId && (long) r[2] == academyId)
+          .map(r -> new Row((long) r[0], (String) r[3], (String) r[4], now())).toList();
+    }
+
+    @Override public long add(long userId, long academyId, String appPackage, String channelName, Instant now) {
+      if (list(userId, academyId).stream().anyMatch(r -> r.appPackage().equals(appPackage) && r.channelName().equals(channelName)))
+        throw new IllegalStateException("이미 허용한 채널이에요.");
+      rows.add(new Object[] {next, userId, academyId, appPackage, channelName});
+      return next++;
+    }
+
+    @Override public boolean delete(long userId, long academyId, long id) {
+      return rows.removeIf(r -> (long) r[0] == id && (long) r[1] == userId && (long) r[2] == academyId);
+    }
+
+    private static Instant now() {
+      return Instant.parse("2026-12-12T00:00:00Z");
+    }
   }
 
   PhoneTaskLoop loop(PhoneAiChannels channels) {
@@ -80,7 +110,7 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, ACADEMY, "테스트비서에게 질문해 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "테스트비서에게 질문해 줘", "turn", null, null);
 
     // then: 입력칸 누름(2050) 뒤 전송(2150)을 승인 없이 눌렀고, 질문 한 건이 기록됐다(글 원문은 기록 표에만, 동작 기록에는 없음)
     assertThat(result.status()).isEqualTo(Status.DONE);
@@ -105,7 +135,7 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -122,7 +152,7 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -139,7 +169,7 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, ACADEMY, "보내 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "보내 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -156,7 +186,7 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of())).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -172,11 +202,11 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, "질문해 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, "질문해 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
-    assertThat(store.events).contains(USER + ":ai_channel:roster_unknown");
+    assertThat(store.events).contains(USER + ":ai_channel:academy_unknown");
   }
 
   @Test
@@ -188,7 +218,7 @@ class PhoneAiChannelSendTest {
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -202,7 +232,7 @@ class PhoneAiChannelSendTest {
     moves.add(move("phone_tap", "node", 3));
 
     // when
-    var result = loop(channels(List.of(ENTRY))).start(USER, ACADEMY, "보내 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "보내 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -217,7 +247,7 @@ class PhoneAiChannelSendTest {
         text(CHANNEL, 1500), node("android.widget.EditText", "질문", "", "", 2000, true, true, false), button("전송", 2100))));
 
     // when
-    var channel = channels(List.of(ENTRY)).channelOn(screen);
+    var channel = PhoneAiChannels.channelOn(screen, List.of(new PhoneAiChannels.Channel(PKG, CHANNEL)));
 
     // then
     assertThat(channel).isNull();
@@ -229,19 +259,83 @@ class PhoneAiChannelSendTest {
     var screen = PhoneScreen.parse(PortalProtocol.JSON.readTree(chat("com.other.app", CHANNEL, "질문")));
 
     // when / then
-    assertThat(channels(List.of(ENTRY)).channelOn(screen)).isNull();
+    assertThat(PhoneAiChannels.channelOn(screen, List.of(new PhoneAiChannels.Channel(PKG, CHANNEL)))).isNull();
   }
 
   @Test
-  void givenEntriesWithExtraSpaces_whenParsing_thenWhitespaceNormalizedAndBrokenEntriesSkipped() {
+  void givenOwnerList_whenAddingWithExtraSpacesAndDeleting_thenNormalizedStoredDeletedAndLoggedWithoutNames() {
     // given
-    var entries = List.of(" com.test.messenger |  테스트   비서 ", "no-bar", "|빈패키지", "com.x|  ");
+    var channels = channels(List.<String[]>of());
 
     // when
-    var parsed = PhoneAiChannels.parse(entries);
+    var row = channels.add(USER, ACADEMY, " com.test.messenger ", "  테스트   비서 ");
+    var listed = channels.list(USER, ACADEMY);
+    channels.remove(USER, ACADEMY, row.id());
 
     // then
-    assertThat(parsed).containsExactly(new PhoneAiChannels.Channel("com.test.messenger", "테스트 비서"));
+    assertThat(listed).singleElement().satisfies(r -> {
+      assertThat(r.appPackage()).isEqualTo("com.test.messenger");
+      assertThat(r.channelName()).isEqualTo("테스트 비서");
+    });
+    assertThat(channels.list(USER, ACADEMY)).isEmpty();
+    assertThat(store.events).containsExactly(USER + ":ai_channel_add:ok", USER + ":ai_channel_delete:ok");
+    assertThat(String.join(" ", store.events)).doesNotContain("테스트", "messenger");
+  }
+
+  @Test
+  void givenAnotherOwnersRow_whenDeleting_thenRefusedAndRowKept() {
+    // given
+    var channels = channels(List.<String[]>of(ENTRY));
+    long id = channels.list(USER, ACADEMY).getFirst().id();
+
+    // when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.remove(99, ACADEMY, id))
+        .isInstanceOf(IllegalArgumentException.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.remove(USER, 99, id))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(channels.list(USER, ACADEMY)).hasSize(1);
+  }
+
+  @Test
+  void givenBadInput_whenAdding_thenRejectedAndNothingStored() {
+    // given
+    var channels = channels(List.<String[]>of());
+
+    // when / then
+    for (String[] bad : new String[][] {{"not a package", CHANNEL}, {PKG, " "}, {PKG, "가".repeat(61)}, {null, CHANNEL}})
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.add(USER, ACADEMY, bad[0], bad[1]))
+          .isInstanceOf(IllegalArgumentException.class);
+    assertThat(channels.list(USER, ACADEMY)).isEmpty();
+  }
+
+  @Test
+  void givenSameEntryOrFullList_whenAdding_thenConflict() {
+    // given
+    var channels = channels(List.<String[]>of(ENTRY));
+
+    // when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.add(USER, ACADEMY, PKG, CHANNEL))
+        .isInstanceOf(IllegalStateException.class);
+    for (int i = 1; i < PhoneAiChannels.MAX_CHANNELS; i++) channels.add(USER, ACADEMY, PKG, "채널" + i);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.add(USER, ACADEMY, PKG, "하나 더"))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void givenListOfAnotherOwner_whenSending_thenStopsForApproval() {
+    // given: 다른 원장(8)이 같은 채널을 허용했을 뿐, 이 원장(7)의 목록은 비어 있다
+    String question = "중학생 영어 단어 외우는 좋은 방법 알려 줘";
+    var phone = phone(chat(PKG, CHANNEL, question));
+    typeThenSend(question);
+    var channels = channels(List.<String[]>of());
+    saved.add(8, ACADEMY, PKG, CHANNEL, now);
+
+    // when
+    var result = loop(channels).start(USER, ACADEMY, "질문해 줘", "turn", null, null);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(taps(phone)).containsExactly(2050);
   }
 
   @Test

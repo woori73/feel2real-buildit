@@ -398,9 +398,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             if ("phone_ask_approval".equals(tool))
               return pause(userId, runId, step, "tap", node, null, screen, shots);
             if (PhoneSafety.finalAction(node)) {
-              var verdict = aiChannels.check(task.academy, screen, node, typed);
+              var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
               if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
-                if (aiChannels.configured()) log(userId, runId, step, "ai_channel", verdict.reason());
+                if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                 return pause(userId, runId, step, "tap", node, null, screen, shots);
               }
               links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
