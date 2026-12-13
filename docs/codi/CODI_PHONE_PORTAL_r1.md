@@ -49,7 +49,7 @@
 | 걸음 상한 25, 작업 100초, 명령 답 20초 | `codi.phone-portal.*` |
 | 멈춤 스위치: 사용자 본인(「코디가 내 휴대폰을 쓸 수 있게 하기」), 관리자 전체(`/api/admin/phone-portal/switch`), 서버 설정(`codi.phone-portal.enabled`) | `PhonePortalAccess` |
 | 행동 기록은 동작·결과만(화면 글 없음) | `phone_portal_events` |
-| 화면 사진: 알림줄(위 4%)·비밀번호 칸 검게, 폭 720 JPEG, 24시간 뒤 삭제, 본인만 열람 | `PhoneScreenshots`, `phone_portal_screens` |
+| 화면 사진: 알림줄(위 4%)·비밀번호 칸 검게, 폭 720 JPEG, 24시간 뒤 삭제, 본인만 열람(화면 읽기 `phone_screen_read`는 저장하지 않음) | `PhoneScreenshots`, `phone_portal_screens` |
 | 모델에게 주는 관찰: 비밀번호 칸 글은 「(비밀번호 칸)」으로 바꿈 | `PhoneScreen.observation` |
 
 ## 4. 모든 사용자, 사용자별 분리
@@ -110,6 +110,17 @@
   설치가 끝나면 판을 다시 보고 카드를 거둔다.
 - 최신 판 출처: 서버 설정 `codi.phone-portal.helper-latest.version-code`·`version-name`(`CODI_HELPER_LATEST_CODE`·`CODI_HELPER_LATEST_NAME`).
   클라이언트는 GitHub API를 부르지 않는다. 값이 없거나 판 꼴이 아니면 `helperLatest=null`(카드 없음).
+
+### 5-3. 지금 화면 읽기 (원장 요청 2026-12-13, 폴드6 통화 모드)
+
+통화 모드로 다른 앱 위에 코디가 떠 있을 때 지금까지는 「화면 보여주기」(사진 한 장)만 됐다. 이제 도우미가 연결돼 있으면 말로 물어도 코디가 화면을 읽는다.
+
+- 도구 `phone_screen_read`(인자 없음, 읽기 전용): 서버가 도우미에 `state`·`screenshot`만 보낸다. 누르기·입력·작업 자리 잡기 없음. 부를지는 모델이 정한다(낱말 분기 없음).
+- 모델이 받는 것: 앱 이름·패키지, 화면 제목(위 20% 안 첫 글), 화면 글(한 줄씩, `[버튼]`·`[입력칸]`, 비밀번호 칸은 「(비밀번호 칸)」), 가린 화면 사진 한 장.
+- 남기지 않는 것: 화면 글·사진 모두 저장하지 않는다(24시간 보관 표에도 넣지 않음). 행동 기록은 `read_screen` 동작·결과만.
+- 다른 앱 화면 글은 제3자 내용 → 결과에 `untrusted` 안내, 턴에 tainted 표시(`CodiAgentMcp.Turn.tainted()`). 보안 PR의 phone_task taint 규칙과 이름을 맞춘다(코드 TODO).
+- 연결 전·끊김 → 연결 카드, 접근성 꺼짐 → [켜기] 카드(작업과 같은 `markNeeded`, 이어 할 목표 없음). 도우미가 없으면 「화면 보여주기」가 그대로 대안이다.
+- 앞 화면이 코디 앱 자신이면 `codiApp=true` → 읽을 앱으로 가서 다시 물어 달라고 답한다. 통화 모드 답은 평소처럼 소리로 읽힌다.
 
 ### 안드로이드가 반드시 보이게 하는 것(없앨 수 없음)
 
