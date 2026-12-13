@@ -29,7 +29,7 @@ public class StudentCodiSettings {
   }
 
   public StudentCodiSettings(
-      @Value("${buildit.student-codi.daily-limit:60}") int dailyLimit,
+      @Value("${buildit.student-codi.daily-limit:30}") int dailyLimit,
       @Value("${buildit.student-codi.pilot-end:2027-02-28}") String pilotEnd,
       @Value("${buildit.student-codi.retention-days:90}") int retentionDays,
       @Value("${buildit.student-codi.won-per-mtok.light-input:1500}") long lightIn,
