@@ -108,6 +108,19 @@ test('given 수납 계좌 설정 링크 when 그리면 then 같은 앱의 설정
   assert.equal(link.textContent, '수납 계좌 설정');
 });
 
+test('given 비서들에게 묻기 영수증 when 그리면 then /codi/ask/{번호}만 앱 링크가 된다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '비서 2곳에 묻는 중이에요.\n[비서들에게 묻는 중](/codi/ask/4)\n[다른 곳](/codi/ask/x)');
+  // then
+  const found = links(root);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].href, '/codi/ask/4');
+  assert.equal(found[0].textContent, '비서들에게 묻는 중');
+});
+
 test('given 두 칸 표 when 표 틀을 만들면 then 화면 너비에 맞춰 줄바꿈하는 틀이고 표는 표 그대로다', () => {
   // given
   const render = load('https://feel2real.co.kr');

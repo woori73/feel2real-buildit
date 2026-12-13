@@ -413,3 +413,52 @@ test('given 내 링크로 3명 가입 when 390px에서 초대 화면을 열면 t
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('button', { name: '초대' })).toBeFocused();
 });
+
+// 2026-12-13 원장(폴드6 바깥 화면 390px): 권장 비서 줄에서 이름이 「○ 사용」 표시·「비서방」 단추와 겹쳤다. 글자 크기를 키워도 겹치지 않아야 한다.
+for (const scale of [100, 130, 150, 200]) {
+  test(`given 390px 글자 ${scale}% 설치된 비서 when 메뉴를 열면 then 이름·설명·사용 표시·비서방 단추가 서로 겹치지 않는다`, async ({ page }, testInfo) => {
+    // given
+    await page.addInitScript(() => {
+      const plugin = { status: async ({ packages }) => ({ installed: Object.fromEntries(packages.map(p => [p, true])) }),
+        openStore: async () => {}, invite: async () => ({ route: 'SHARE' }), openApp: async () => ({}) };
+      window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: name => name === 'CodiAssistants',
+        Plugins: { CodiAssistants: plugin } };
+    });
+    const assistant = (id, name, goodAt, extra) => ({ id, name, goodAt, androidPackage: 'com.example.' + id, playUrl: null, iosUrl: null,
+      status: 'AVAILABLE', availableFrom: null, state: 'NONE', join: 'MCP', ...extra });
+    await open(page, { width: 390, menuAssistants: { helper: true, assistants: [
+      assistant('claude', 'Claude', '긴 글 쓰기·자료 정리·코딩·깊은 생각', { state: 'ACTIVE' }),
+      assistant('chatgpt', 'ChatGPT', '이미지 만들기·음성 대화·폭넓은 질문'),
+      assistant('gemini', 'Gemini', 'Google 서비스와 함께 쓰기', { join: 'LINK' }),
+      assistant('perplexity', 'Perplexity', '출처를 단 최신 정보 찾기', { join: 'LINK', state: 'ACTIVE' })] } });
+    await page.evaluate(scale => { document.documentElement.style.webkitTextSizeAdjust = scale + '%'; }, scale);
+
+    // when
+    await page.getByRole('button', { name: '메뉴 열기' }).tap();
+
+    // then
+    const lines = page.locator('#codiMenuAssistants .codi-assist-line');
+    await expect(lines).toHaveCount(4);
+    await expect(page.locator('#codiMenuAssistants .codi-assist-side').first()).toBeVisible();
+    await page.waitForFunction(() => document.getElementById('codiDrawer').getBoundingClientRect().left >= 0
+      && !document.getElementById('codiDrawer').getAnimations().length);
+    const boxes = await page.locator('#codiMenuAssistants').evaluate(list => [...list.querySelectorAll('.codi-assist-line')].map(line => {
+      const textBox = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+      const pick = selector => { const node = line.querySelector(selector); return node ? textBox(node) : null; };
+      const plain = r => r && { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      // 설명 줄은 넘치면 말줄임(…)으로 잘리므로 보이는 칸(요소 상자)으로 잰다. 이름은 글자 자체로 잰다.
+      return { name: plain(pick('.codi-assist-text strong')), sub: plain(line.querySelector('.codi-assist-text small')?.getBoundingClientRect()),
+        mark: plain(pick('.codi-assist-mark')), side: plain(line.querySelector('.codi-assist-side')?.getBoundingClientRect()),
+        right: line.getBoundingClientRect().right };
+    }));
+    const overlap = (a, b) => a && b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    for (const box of boxes) {
+      for (const [a, b] of [['name', 'mark'], ['name', 'side'], ['sub', 'mark'], ['sub', 'side'], ['mark', 'side']])
+        expect(overlap(box[a], box[b]), `${a}↔${b} ${JSON.stringify(box)}`).toBeFalsy();
+      expect(box.side.right).toBeLessThanOrEqual(box.right + 0.5);
+    }
+    expect(boxes.filter(b => b.mark).length).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await testInfo.attach(`menu-assistants-overlap-390-${scale}`, { body: await page.screenshot(), contentType: 'image/png' });
+  });
+}
