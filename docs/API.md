@@ -6269,6 +6269,9 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 | POST | /imports/{id}/confirm, /imports/{id}/undo | planHash로 NEW만 확정, 10분 이내 기존 규칙에 따라 되돌리기 |
 | PUT, POST | /students/{id}, /students/{id}/withdraw | 재원생 학교·학년·반·수강료·메모 수정, 퇴원 처리 |
 | GET | /students/withdrawn-cleanup | 이 사업체 묶음에 남은 퇴원생의 `{planHash, students[{studentId,name,classes}], assignmentCount}` 미리보기 |
+| GET | /ai-channels | 이 원장·학원의 허용 AI 채널 `{channels[{id, appPackage, appName?, channelName}], apps[{name, androidPackage}]}`. `apps`는 코디 비서 목록 중 안드로이드 패키지가 있는 앱(고르기용), `appName`은 그 목록에 있는 앱일 때만. |
+| POST | /ai-channels | `{appPackage, channelName}`으로 한 줄 추가 → 위 채널 한 줄. 패키지 모양·이름 1~60자(띄어쓰기는 하나로 맞춤)가 아니면 400, 같은 줄이 있거나 20줄을 넘으면 409. 휴대폰 손은 여기 있는 채널(앱 패키지 + 대화방 위 제목이 정확히 같음)에만 질문을 승인 없이 보내고, 글에 학생·학부모 정보가 있으면 그래도 승인 카드로 멈춘다. |
+| DELETE | /ai-channels/{id} | 이 원장·학원의 줄만 물리 삭제. 없거나 남의 줄이면 400. |
 | POST | /students/withdrawn-cleanup | `{planHash}`로 미리 본 배정을 일괄 해제하고 `{releasedAssignments}` 반환. 대상이 바뀌면 409. 학생 원장·출결·수납은 보존 |
 
 네이버 재인증은 `GET /oauth2/authorization/naver?billingAccountReauth=true`로 시작한다. 네이버에서 재로그인을 마친 뒤 같은 연결 계정과 현재 로그인 세션이 일치하면 서버가 수납 계좌 전용 HttpOnly 쿠키를 발급한다. 클라이언트가 보내는 인증 시각은 사용하지 않는다. 코디 앱에서 누르면 휴대폰 브라우저로 학원 설정을 연다.
