@@ -31,7 +31,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p
 | `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
 | `CODI_KEY_ALIAS` | `codi-release` |
 
-이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.24-31**을 다운로드해 ZIP 안의 `codi-0.4.24-31.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.25-32**을 다운로드해 ZIP 안의 `codi-0.4.25-32.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
 
 ## 아이콘과 폴드6 검수
 
@@ -44,7 +44,7 @@ python3 test/test_assets.py
 npm test
 ```
 
-1. 폴드6에서 같은 정식 키로 서명된 0.4.24(31) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
+1. 폴드6에서 같은 정식 키로 서명된 0.4.25(34) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
 2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
 3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
 
@@ -113,6 +113,13 @@ npm run build:android
 
 업무 마이크와 전화 대화는 최종 인식 결과를 입력창에 표시한 뒤 전송한다. Android 네이티브에서 약 2.5초의 문장 끝 무음 힌트와 마지막 결과를 기다리는 finish 동작을 쓰려면 이 브리지 패치를 포함해 APK를 다시 빌드한다. 전화 대화는 최종 문장을 1.5초 동안 보여 준다. 네·아니요·취소 같은 짧은 대답, 직전 질문이나 승인 카드에 대한 답은 일반 메시지로 전송한다. 그 밖의 한두 어절 조각이나 네트워크 오류 때는 입력창에 남긴다. 실제 무음 감지는 휴대폰의 인식 서비스에 따라 다를 수 있다.
 
+## 도우미는 F2R 홈페이지에서 받기 0.4.25(32)
+
+- 원장 결정 2026-12-13: 사용자는 코디만 먼저 설치하고, 「코디 도우미」는 코디가 승인 후 **F2R 홈페이지**에서 받아 설치한다(GitHub 아님).
+- 첫 설치(`CodiHelper.install({url})`)·업데이트(`CodiHelper.updateHelper()`) 모두 코디 서버의 `https://<빌드 대상 호스트>/download/codi-helper.apk` 하나에서만 받는다(`HelperLink.apkUrl`·`helperApkUrl`, 호스트는 빌드 설정의 시작 주소에서 정해진다). 다른 호스트·경로·질문(?)·포트는 거절하고, 넘겨주기(redirect)는 따라가지 않는다. 브라우저로 여는 설치 주소(`installUrl`)도 Play 스토어·코디 서버만 허용한다.
+- 받은 APK의 패키지 이름(`kr.co.feel2real.codi.helper`)·서명 지문(`codiHelperCertSha256`) 대조는 그대로다. 서버도 내려 주기 전에 같은 두 가지와 판을 확인한다(`docs/codi/CODI_PHONE_PORTAL_r1.md` §5-4).
+- 검증: `./gradlew :app:testDebugUnitTest`(`HelperLinkTest.givenDownloadUrls_*`, `givenOrigin_whenBuildingHelperApkUrl_*`). 실기기에서 도우미 없는 휴대폰 → [코디 도우미 설치하고 연결] → 시스템 설치 창, 0.8.x 도우미 → [업데이트] → 「업데이트」를 확인한다.
+
 ## 보여 주며 묻기 0.4.24(31)
 
 - 원장 요청(2026-12-13): 카메라를 켜고 전자기기·물건을 보여 주며 사용법을 물으면, 코디가 실시간으로 찾아 알려 준다.
@@ -138,7 +145,7 @@ npm run build:android
 
 - 원장 2026-12-13: 설치된 「코디 도우미」(`kr.co.feel2real.codi.helper`)가 최신보다 낮으면 코디가 「도우미 새 버전이 있어요 (현재 0.8.8 → 0.8.10)」 카드를 띄운다. [업데이트] 한 번 → 코디가 APK를 받아 시스템 설치 창을 연다. 사람은 「업데이트」만 누른다(안드로이드 규칙). 같은 서명이라 연결은 그대로이고, 설치가 끝나면 카드가 사라진다.
 - `CodiHelper.status()`에 `helperVersionName`·`helperVersionCode`(PackageManager, `<queries>`에 도우미 패키지 있음)를 더했다. 최신 판은 서버 `GET /api/codi/phone`의 `helperLatest`(서버 설정, 도우미 릴리스 뒤 올림 — `docs/codi/CODI_PHONE_PORTAL_r1.md` §6-4 5번).
-- `CodiHelper.updateHelper()` → `{installed}`: 고정 주소 `https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk`에서만 받고, 넘겨주기는 github.com 도우미 릴리스 경로와 GitHub 릴리스 파일 저장소(`objects.githubusercontent.com`·`release-assets.githubusercontent.com`)만 따라간다(`HelperLink.updateHop`). 받은 뒤 패키지 이름·서명 지문을 첫 설치와 똑같이 대조하고 PackageInstaller 세션으로 연다. 출처 허용이 꺼져 있으면 `needs_source_permission` → 화면이 「이 출처 허용」을 열고 돌아오면 한 번 더 받는다. 예전 APK는 `updateHelper`가 없어 카드가 뜨지 않는다.
+- `CodiHelper.updateHelper()` → `{installed}`: (0.4.25부터 F2R 홈페이지 `/download/codi-helper.apk`에서 받음, 위 절) 고정 주소 `https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk`에서만 받고, 넘겨주기는 github.com 도우미 릴리스 경로와 GitHub 릴리스 파일 저장소(`objects.githubusercontent.com`·`release-assets.githubusercontent.com`)만 따라간다(`HelperLink.updateHop`). 받은 뒤 패키지 이름·서명 지문을 첫 설치와 똑같이 대조하고 PackageInstaller 세션으로 연다. 출처 허용이 꺼져 있으면 `needs_source_permission` → 화면이 「이 출처 허용」을 열고 돌아오면 한 번 더 받는다. 예전 APK는 `updateHelper`가 없어 카드가 뜨지 않는다.
 - 대화 화면에는 하루 한 번만(「나중에」도 하루), 「내 폰 연결」 화면에는 낮은 동안 늘 보인다(`codi_helper_update.js`).
 - 검증: `./gradlew :app:testDebugUnitTest`(`HelperLinkTest.givenUpdateAddress_*`, `givenRedirectHops_*`, `givenRedirectLocation_*`), `node --test src/test/js/codi_helper_update.test.js`. 실기기에서 0.8.8 도우미 → 카드 → [업데이트] → 「업데이트」 → 카드 사라짐·「연결됨」 유지를 확인한다.
 

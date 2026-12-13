@@ -103,8 +103,8 @@
 - 설치된 도우미 판(`CodiHelper.status()`의 `helperVersionName`·`helperVersionCode`, PackageManager)이 서버 `GET /api/codi/phone`의
   `helperLatest {versionCode, versionName}`보다 낮으면 카드 「도우미 새 버전이 있어요 (현재 0.8.8 → 0.8.10)」 [업데이트].
   「내 폰 연결」 화면에는 낮은 동안 늘, 대화 화면에는 하루 한 번만(「나중에」도 하루) 보인다(`codi_helper_update.js`).
-- [업데이트] → `CodiHelper.updateHelper()`: 화면이 주소를 넘기지 않는다. 고정 주소 `https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk`
-  하나에서만 받고, 넘겨주기는 손으로 따라가며 github.com 도우미 릴리스 경로·`objects.githubusercontent.com`·`release-assets.githubusercontent.com`만 허용한다(`HelperLink.updateHop`).
+- [업데이트] → `CodiHelper.updateHelper()`: 화면이 주소를 넘기지 않는다. 코디 앱 0.4.25부터 코디 서버의 `https://feel2real.co.kr/download/codi-helper.apk`
+  하나에서만 받고 넘겨주기는 따라가지 않는다(§5-4). (0.4.21~0.4.24는 GitHub 릴리스 고정 주소 + `HelperLink.updateHop` 넘겨주기 허용 목록이었다.)
   받은 APK는 첫 설치와 같이 패키지 이름·서명 지문을 대조한 뒤 PackageInstaller 세션으로 시스템 창을 띄운다. 출처 허용이 꺼져 있으면 그 화면을 열고 돌아오면 한 번 더 받는다.
 - 사람이 누르는 것: [업데이트] 1 + 시스템 창 「업데이트」 1(출처 허용이 꺼져 있었으면 +2). 같은 서명이라 앱 데이터·연결 열쇠가 그대로 → 다시 연결 없음.
   설치가 끝나면 판을 다시 보고 카드를 거둔다.
@@ -121,6 +121,23 @@
 - 다른 앱 화면 글은 제3자 내용 → 결과에 `untrusted` 안내, 턴에 tainted 표시(`CodiAgentMcp.Turn.tainted()`). 보안 PR의 phone_task taint 규칙과 이름을 맞춘다(코드 TODO).
 - 연결 전·끊김 → 연결 카드, 접근성 꺼짐 → [켜기] 카드(작업과 같은 `markNeeded`, 이어 할 목표 없음). 도우미가 없으면 「화면 보여주기」가 그대로 대안이다.
 - 앞 화면이 코디 앱 자신이면 `codiApp=true` → 읽을 앱으로 가서 다시 물어 달라고 답한다. 통화 모드 답은 평소처럼 소리로 읽힌다.
+
+### 5-4. 도우미는 F2R 홈페이지에서 받기 (원장 결정 2026-12-13, 코디 앱 0.4.25)
+
+사용자는 **코디만 먼저 설치**한다. 「코디 도우미」는 코디가 승인 후 **F2R 홈페이지**(`/download/codi-helper.apk`)에서 받아 설치한다. GitHub에서 직접 받지 않는다.
+
+```
+도우미 공개 릴리스(GitHub) ──서버만 받음──▶ F2R 서버: 서명·패키지·판 확인 ──통과한 것만 디스크──▶ GET /download/codi-helper.apk ──▶ 코디 앱: 패키지·서명 다시 대조 ──▶ 시스템 설치 창
+```
+
+- **서버**(`HelperDownloads`·`HelperApk`·`ApkSigning`·`ApkManifest`, 외부 라이브러리 없이 JDK만): 공개 릴리스 고정 주소(`helper-download.source-url`)에서 받아
+  ① 서명 블록 v3(없으면 v2)의 서명자가 하나이고, 서명을 인증서 공개 키로 검증하고, 내용 요약(1MB 조각 요약)을 다시 계산해 같으며, 인증서 SHA-256이 `helper-download.cert-sha256`(= 코디 앱 `codiHelperCertSha256`)과 같음
+  ② 패키지 이름 `kr.co.feel2real.codi.helper` ③ versionCode ≥ `helper-latest.version-code`(그리고 지금 확인본 이상 — 판 내림 금지)
+  를 모두 통과한 것만 `helper-download.dir`에 `codi-helper-<판>-<sha 앞 12자>.apk`로 둔다(지금 것과 바로 앞 것만 남김). 어긋나면 버리고 WARN, 이전 확인본을 계속 내려 준다.
+- **받는 때**: 확인본 없음 · 확인본이 설정 최신 판보다 낮음 · 마지막 시도 뒤 `refresh-hours`(6) 경과. 실패 뒤 `retry-minutes`(10) 안에는 다시 받지 않는다. 5분마다 「받을 때인가」만 보고, 받기는 전용 스레드 하나에서 한다(요청은 기다리지 않음). 서버가 다시 뜨면 디스크의 파일을 다시 확인해 바로 쓴다.
+- **내려 주기**: 로그인 없음(공개 앱 내려받기, GET·HEAD만). 디스크에서 흘려보내고 `Content-Length`·`ETag`(파일 sha256)·`Range`(206)·`If-None-Match`(304)를 지원한다. 확인본이 아직 없으면 503 + `Retry-After: 60`. 판 정보는 `GET /download/codi-helper.json` `{versionCode, versionName, sha256}`.
+- **코디 앱**: 첫 설치·업데이트 모두 `https://<빌드 대상 호스트>/download/codi-helper.apk` 하나만(`HelperLink.apkUrl`·`helperApkUrl`, 다른 호스트·경로·질문·포트 거절, 넘겨주기 안 따라감). 받은 뒤 패키지 이름·서명 지문 대조는 그대로.
+- **운영 앞단**: 운영은 ALB → EC2 Spring(:8080) 직행이고, EC2에 nginx가 있으면 배포가 시간 설정(`proxy_read_timeout 290s`)만 둔다. 내려받기는 응답이라 요청 크기 상한(`client_max_body_size`)과 상관없고, ALB(유휴 180초)·nginx 시간은 「무활동」 기준이라 계속 흐르는 내려받기는 끊기지 않는다. 앱 gzip은 APK 형식을 압축하지 않아 `Content-Length`가 그대로 간다. EC2에서 따로 바꿀 것은 없다(`/etc/f2r/env`에 `CODI_PHONE_HELPER_INSTALL_URL`을 GitHub 주소로 넣어 두었다면 지워야 한다 — 새 코디 앱은 GitHub 주소를 받지 않는다).
 
 ### 안드로이드가 반드시 보이게 하는 것(없앨 수 없음)
 
@@ -304,12 +321,14 @@
 ### 6-4. 배포·연결 순서
 
 1. 공개 포크 저장소 생성 → 위 패치 → 포크 서명 키로 릴리스 APK(가능하면 Play 등록 심사, 접근성 사용 신고서에 「사용자가 요청한 작업 대행」 명시).
-2. F2R 서버 설정 `codi.phone-portal.install-url` = Play 페이지 또는 포크 릴리스 주소.
+2. F2R 서버 설정 `codi.phone-portal.install-url` = F2R 홈페이지 내려받기 주소(기본 `https://feel2real.co.kr/download/codi-helper.apk`, §5-4). 서버가 릴리스를 받아 확인한 뒤 내려 준다.
 3. 코디 앱 빌드 속성 `-PcodiHelperCertSha256=<포크 서명 SHA-256>` → 자동 연결 켜짐. 포크 빌드 속성 `-PcodiCertSha256=<코디 앱 서명 SHA-256>`.
 4. 확인: 코디 앱 「내 폰 연결」 → [코디 도우미와 연결] → 「코디와 연결할까요?」 → 「연결」 → 「연결됨」.
 5. **도우미 새 릴리스 때(매번)**: woori73/codi-helper 릴리스(`codi-helper.apk`)가 GitHub에 올라간 **뒤에** F2R 서버의
    `codi.phone-portal.helper-latest.version-code`·`version-name`(application.yaml 기본값 또는 EC2 `/etc/f2r/env`의 `CODI_HELPER_LATEST_CODE`·`CODI_HELPER_LATEST_NAME`)을
    그 릴리스의 versionCode·versionName으로 올린다. 먼저 올리면 받은 APK가 옛 판이라 카드가 남는다. 값을 내리지 않는다.
+   서버는 값이 오른 것을 보고(재시작 뒤 첫 확인, 그 뒤 5분마다) 릴리스를 다시 받아 그 판 이상인 것만 `/download/codi-helper.apk`로 바꾼다(§5-4).
+   서명 키를 바꾸면 코디 앱 `codiHelperCertSha256`과 서버 `helper-download.cert-sha256`(`CODI_HELPER_CERT_SHA256`)을 함께 바꾼다.
 
 ## 7. 서버 설정 (`application.yaml`, 비밀값 없음)
 
@@ -320,8 +339,13 @@
 | `codi.phone-portal.command-timeout-seconds` | 20 | 명령 하나 답 기다림 |
 | `codi.phone-portal.max-steps` / `task-seconds` / `settle-ms` | 25 / 100 / 700 | 작업 고리 상한·동작 뒤 기다림 |
 | `codi.phone-portal.public-url` | (빈 값=접속 주소로 wss 생성) | 휴대폰에 넣을 연결 주소 |
-| `codi.phone-portal.install-url` | (빈 값=원본 공식 릴리스) | 설치 버튼 주소 |
-| `codi.phone-portal.helper-latest.version-code` / `version-name` | 112 / 0.8.10 | 도우미 최신 판. 설치된 도우미가 낮으면 「도우미 업데이트」 카드(§5-2, 릴리스 뒤 §6-4 5번) |
+| `codi.phone-portal.install-url` | `https://feel2real.co.kr/download/codi-helper.apk` | 설치 버튼 주소(빈 값이면 원본 공식 릴리스) |
+| `codi.phone-portal.helper-download.enabled` | true | false면 서버가 받지 않음(내려받기 503). 시험(gradle test)은 false |
+| `codi.phone-portal.helper-download.source-url` | 도우미 공개 릴리스 `…/releases/latest/download/codi-helper.apk` | 서버만 받는 원본 주소 |
+| `codi.phone-portal.helper-download.dir` | `${java.io.tmpdir}/codi-helper` | 확인본을 두는 곳(지워져도 다시 받음) |
+| `codi.phone-portal.helper-download.cert-sha256` | 도우미 서명 지문(공개 값) | 코디 앱 `codiHelperCertSha256`과 같아야 함 |
+| `codi.phone-portal.helper-download.refresh-hours` / `retry-minutes` / `max-mb` | 6 / 10 / 120 | 다시 받기 간격·실패 뒤 쉬는 시간·크기 상한 |
+| `codi.phone-portal.helper-latest.version-code` / `version-name` | 114 / 0.8.12 | 도우미 최신 판. 설치된 도우미가 낮으면 「도우미 업데이트」 카드(§5-2, 릴리스 뒤 §6-4 5번) |
 
 ## 8. 운영 확인 (수동)
 

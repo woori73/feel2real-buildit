@@ -384,6 +384,9 @@ public class SecurityConfig {
             // 내 폰 연결: 휴대폰(Portal)은 로그인 대신 내 폰 연결 열쇠(Bearer f2rp_…)를 handshake에서 검사한다.
             // 화면·API는 로그인한 코디 사용자 누구나(자기 휴대폰만). 관리자 전체 스위치는 아래 /api/admin/**.
             .requestMatchers("/ws/phone-portal").permitAll()
+            // 코디 도우미 APK·판 정보 공개 내려받기(원장 결정 2026-12-13: 코디가 승인 후 F2R 홈페이지에서 받아 설치). 읽기만 연다.
+            .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
