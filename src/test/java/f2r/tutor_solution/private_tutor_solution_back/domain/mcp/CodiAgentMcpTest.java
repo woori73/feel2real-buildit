@@ -65,7 +65,7 @@ class CodiAgentMcpTest {
     }
 
     // then: 모델 호출은 승인 카드만 만들고 글은 올리지 않는다
-    assertThat(reply).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+    assertThat(reply).isEqualTo(CodiAgentMcp.awaitingOwner(name));
     assertThat(card.displaySummary()).isEqualTo("비서방에 글 올리기\nClaude는 문제, ChatGPT는 안내문을 맡아 주세요.")
         .doesNotContain(name, "requestId", "fixture-internal-id");
     verify(gateway, never()).execute(any(), eq(name), any());
@@ -388,7 +388,9 @@ class CodiAgentMcpTest {
     // then
     assertThat(noticeReply).containsEntry("status", "AWAITING_OWNER_BUTTON");
     assertThat(noticeReply.get("note").toString()).contains("카톡으로 보내기").contains("대시보드로 가라고 안내하지");
-    assertThat(otherReply).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+    assertThat(otherReply).containsEntry("status", "AWAITING_OWNER_BUTTON").containsEntry("executed", false)
+        .doesNotContainKey("note");
+    assertThat(otherReply.get("message").toString()).contains("아직 실행·기록·취소하지 않았습니다", "승인을 눌러야 실행");
   }
 
   @Test
@@ -742,7 +744,7 @@ class CodiAgentMcpTest {
       bridge.call(turn, McpAssistantRoomTools.FETCH, json.createObjectNode().put("roomId", 3).put("attachmentId", 301));
       assertThatThrownBy(() -> bridge.call(turn, McpAssistantRoomTools.POST, echo))
           .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("옮겨 쓰지 않습니다");
-      assertThat(bridge.call(turn, McpAssistantRoomTools.POST, summary)).isEqualTo(Map.of("status", "AWAITING_OWNER_BUTTON"));
+      assertThat(bridge.call(turn, McpAssistantRoomTools.POST, summary)).isEqualTo(CodiAgentMcp.awaitingOwner(McpAssistantRoomTools.POST));
       assertThat(turn.decisions()).hasSize(1);
     }
   }
@@ -1159,6 +1161,200 @@ class CodiAgentMcpTest {
       assertThat(reply.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
       assertThat(turn.decisions()).singleElement().satisfies(card -> assertThat(card.tool()).isEqualTo(CodiAgentMcp.PHONE_START));
       verify(runner, never()).start(anyLong(), anyLong(), anyString(), anyString(), any(), any());
+    }
+  }
+
+  // ---- 2026-12-13 원장 실사용: 지난 사진 다시 보기 · 승인 대기 목록 ----
+
+  @SuppressWarnings("unchecked")
+  private <T> void provide(String field, T bean) {
+    org.springframework.beans.factory.ObjectProvider<T> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(bean);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, field, provider);
+  }
+
+  private McpOAuth.Identity grantedTurnIdentity(Set<String> scopes) {
+    var identity = new McpOAuth.Identity("grant", owner, scopes);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    return new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), scopes);
+  }
+
+  @Test
+  void givenStoresAvailable_whenListingCodiTurnTools_thenRecentViewAndPendingApprovalsAreReadOnlyAndOnlyInsideTurn() {
+    // given
+    provide("recentAttachments", mock(CodiAgentMcp.RecentAttachments.class));
+    provide("ownerDraftInbox", mock(CodiAgentMcp.OwnerDraftInbox.class));
+    grantedTurnIdentity(Set.of());
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+
+    // when / then: 코디 대화 턴에만, 읽기 전용으로 붙는다(외부 커넥터 목록에는 없다)
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      var names = bridge.tools(turn, identity).stream().map(t -> t.get("name")).toList();
+      assertThat(names).contains(CodiAgentMcp.RECENT_ATTACHMENT_VIEW, CodiAgentMcp.PENDING_APPROVALS);
+      assertThat(CodiAgentMcp.recentAttachmentViewDefinition().get("annotations")).isEqualTo(Map.of("readOnlyHint", true));
+      assertThat(CodiAgentMcp.pendingApprovalsDefinition().get("annotations")).isEqualTo(Map.of("readOnlyHint", true));
+    }
+    assertThat(bridge.tools(null, identity).stream().map(t -> t.get("name")).toList())
+        .doesNotContain(CodiAgentMcp.RECENT_ATTACHMENT_VIEW, CodiAgentMcp.PENDING_APPROVALS);
+    // 설명이 고르는 기준을 사실로 적는다: 그때 본 설명은 기록이고, 승인 대기는 외부 비서가 볼 수 없다
+    assertThat(CodiAgentMcp.recentAttachmentViewDefinition().get("description").toString())
+        .contains("실제로 보고 답했고", "본 것에 근거한 기록", "다시 보내 달라고");
+    assertThat(CodiAgentMcp.pendingApprovalsDefinition().get("description").toString())
+        .contains("승인 기다리는 초안 보여 줘", "건수와 목록은 이 결과대로", "다른 비서 앱은 볼 수 없으므로");
+  }
+
+  @Test
+  void givenRetainedPhotos_whenModelViewsAll_thenMetadataListsTimesAndImagesFollowOncePerRequest() throws Exception {
+    // given: 서버에 남은 사진 2장(가장 최근이 앞), 앞 것은 지금 대화, 뒤 것은 앞 대화의 두 장 중 둘째
+    grantedTurnIdentity(Set.of());
+    var store = mock(CodiAgentMcp.RecentAttachments.class);
+    when(store.recent(1L, 12L)).thenReturn(List.of(
+        new CodiAgentMcp.RecentAttachment(Instant.parse("2026-12-13T05:05:00Z"), 1, 1, "image/png", new byte[] {1}, true),
+        new CodiAgentMcp.RecentAttachment(Instant.parse("2026-12-12T23:10:00Z"), 2, 2, "image/jpeg", new byte[] {2}, false)));
+    provide("recentAttachments", store);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode()));
+
+      // then: 글에는 사진마다 번호·보낸 시각(KST)·지금 대화인지, 그림은 응답 뒤 사용자 차례에 붙도록 턴에 맡겨진다
+      assertThat(reply.path("available").asInt()).isEqualTo(2);
+      assertThat(reply.path("photos").get(0).path("sentAt").asText()).isEqualTo("12-13 14:05");
+      assertThat(reply.path("photos").get(1).path("photoInTurn").asText()).isEqualTo("2/2");
+      assertThat(reply.path("photos").get(1).path("thisConversation").asBoolean()).isFalse();
+      assertThat(reply.path("imageDelivery").asText()).isEqualTo("pending_attachment");
+      assertThat(turn.hasPendingPhotos()).isTrue();
+      assertThat(turn.takeGradingPhotos()).singleElement().satisfies(group -> {
+        assertThat(group.tool()).isEqualTo(CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
+        assertThat(group.header()).startsWith("recent_attachment_view 결과 · 1번(12-13 14:05에 받은 사진)")
+            .contains("2번(12-13 08:10에 받은 사진, 그 턴의 2/2장, 앞 대화)");
+        assertThat(group.images()).hasSize(2);
+        assertThat(group.mimeType(0)).isEqualTo("image/png");
+        assertThat(group.mimeType(1)).isEqualTo("image/jpeg");
+      });
+      // 같은 요청에서 다시 부르면 그림을 또 붙이지 않는다. 남의 글로 표시하지 않는다(사용자가 직접 보낸 사진)
+      var again = json.valueToTree(bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode().put("index", 1)));
+      assertThat(again.path("imageDelivery").asText()).isEqualTo("attached");
+      assertThat(turn.takeGradingPhotos()).isEmpty();
+      assertThat(turn.tainted()).isFalse();
+      // 넘침으로 같은 턴을 처음부터 다시 보내면 새 요청에 다시 붙는다
+      turn.restart();
+      bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode().put("index", 2));
+      assertThat(turn.takeGradingPhotos()).singleElement().satisfies(group -> {
+        assertThat(group.images()).singleElement().isEqualTo(new byte[] {2});
+        assertThat(group.labels().getFirst()).startsWith("2번(");
+      });
+      assertThat(turn.decisions()).isEmpty();
+    }
+  }
+
+  @Test
+  void givenNoRetainedPhotoOrMissingIndex_whenModelViews_thenNothingIsQueuedAndResultSaysWhatToDo() throws Exception {
+    // given
+    grantedTurnIdentity(Set.of());
+    var store = mock(CodiAgentMcp.RecentAttachments.class);
+    when(store.recent(1L, 12L)).thenReturn(List.of()).thenReturn(List.of(
+        new CodiAgentMcp.RecentAttachment(Instant.parse("2026-12-13T05:05:00Z"), 1, 1, "image/jpeg", new byte[] {1}, true)));
+    provide("recentAttachments", store);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var none = json.valueToTree(bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode()));
+      var missing = json.valueToTree(bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode().put("index", 3)));
+
+      // then
+      assertThat(none.path("available").asInt()).isZero();
+      assertThat(none.path("message").asText()).contains("다시 보내 달라고");
+      assertThat(missing.path("message").asText()).contains("3번 사진은 없습니다", "남은 사진은 1장");
+      assertThat(turn.hasPendingPhotos()).isFalse();
+      // 범위 밖 값·모르는 인자는 받지 않는다
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode().put("index", 9)));
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.RECENT_ATTACHMENT_VIEW, json.createObjectNode().put("owner", 2)));
+    }
+  }
+
+  @Test
+  void givenChatCardAndF2rDrafts_whenListingPendingApprovals_thenOneCountedListWithTitlesTimesAndStatus() throws Exception {
+    // given: 코디 대화 카드 1장(F2R 초안 j1의 확인 카드) + F2R 승인 대기 초안 2건(j1, j2)
+    var scoped = grantedTurnIdentity(Set.of(McpOAuth.COORD_DRAFT));
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_job_status", "annotations", Map.of("readOnlyHint", true))));
+    when(gateway.execute(eq(scoped), eq("f2r_job_status"), argThat((tools.jackson.databind.JsonNode node) -> node.isEmpty()))).thenReturn(Map.of("count", 2, "drafts", List.of(
+        Map.of("jobId", "j1", "kind", "ATTENDANCE", "status", "review_required", "createdAt", "2026-12-13T14:00",
+            "expiresAt", "2026-12-14T14:00", "summary", Map.of("title", "출결 초안")),
+        Map.of("jobId", "j2", "kind", "TUITION", "status", "review_required", "createdAt", "2026-12-13T14:10",
+            "expiresAt", "2026-12-14T14:10", "approvalUrl", "https://f2r.invalid/admin/coord/approvals?id=j2",
+            "summary", Map.of("title", "12월 수강료 청구")))));
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    when(inbox.pendingCards(any(), eq(12L))).thenReturn(List.of(new CodiAgentMcp.PendingCard("c1", "MCP", "김*수 · 등원 15:00",
+        Instant.parse("2026-12-13T05:00:00Z"), Instant.parse("2026-12-13T05:30:00Z"), "j1")));
+    provide("ownerDraftInbox", inbox);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PENDING_APPROVALS, json.createObjectNode()));
+
+      // then: 같은 jobId는 한 번만 센다. 건수·제목·시각·상태가 결과에 그대로 있다
+      assertThat(reply.path("count").asInt()).isEqualTo(2);
+      assertThat(reply.path("codiCards").asInt()).isEqualTo(1);
+      assertThat(reply.path("f2rDrafts").asInt()).isEqualTo(1);
+      assertThat(reply.path("f2rChecked").asBoolean()).isTrue();
+      var card = reply.path("items").get(0);
+      assertThat(card.path("where").asText()).isEqualTo("codiCard");
+      assertThat(card.path("title").asText()).isEqualTo("김*수 · 등원 15:00");
+      assertThat(card.path("createdAt").asText()).isEqualTo("2026-12-13 14:00");
+      assertThat(card.path("expiresAt").asText()).isEqualTo("2026-12-13 14:30");
+      assertThat(card.path("status").asText()).isEqualTo("review_required");
+      assertThat(card.path("alsoOnF2rApprovalScreen").asBoolean()).isTrue();
+      var draft = reply.path("items").get(1);
+      assertThat(draft.path("where").asText()).isEqualTo("f2rDraft");
+      assertThat(draft.path("title").asText()).isEqualTo("12월 수강료 청구");
+      assertThat(draft.path("createdAt").asText()).isEqualTo("2026-12-13 14:10");
+      assertThat(draft.path("jobId").asText()).isEqualTo("j2");
+      assertThat(turn.decisions()).isEmpty();
+      // 인자는 받지 않는다
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PENDING_APPROVALS, json.createObjectNode().put("jobId", "j9")));
+    }
+  }
+
+  @Test
+  void givenF2rDraftsUnreadable_whenListingPendingApprovals_thenCountIsCardsOnlyAndSaysSo() throws Exception {
+    // given: F2R 승인 대기 도구가 없는 연결(코디 카드만 셀 수 있음)
+    var scoped = grantedTurnIdentity(Set.of());
+    when(gateway.tools(scoped)).thenReturn(List.of());
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    when(inbox.pendingCards(any(), eq(12L))).thenReturn(List.of());
+    provide("ownerDraftInbox", inbox);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PENDING_APPROVALS, json.createObjectNode()));
+
+      // then: 0건이라고 지어내지 않도록 F2R 쪽을 확인하지 못했다는 사실을 적는다
+      assertThat(reply.path("count").asInt()).isZero();
+      assertThat(reply.path("f2rChecked").asBoolean()).isFalse();
+      assertThat(reply.path("note").asText()).contains("확인하지 못했습니다", "코디 대화 카드만");
+      verify(gateway, never()).execute(any(), eq("f2r_job_status"), any());
+    }
+  }
+
+  @Test
+  void givenWriteToolGoesToCard_whenModelReadsResult_thenResultSaysNothingWasExecutedYet() throws Exception {
+    // given: 모델이 대기열 취소(쓰기 도구)를 부른다
+    var scoped = grantedTurnIdentity(Set.of(McpOAuth.COORD_DRAFT));
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_task_cancel", "description", "작업 취소")));
+    var args = json.createObjectNode().put("taskId", 5);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, "f2r_task_cancel", args));
+
+      // then: 「취소했습니다」라고 말할 근거가 없음을 결과가 분명히 말한다
+      assertThat(reply.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
+      assertThat(reply.path("executed").asBoolean(true)).isFalse();
+      assertThat(reply.path("message").asText()).contains("아직 실행·기록·취소하지 않았습니다");
+      assertThat(turn.decisions()).singleElement().satisfies(card -> assertThat(card.tool()).isEqualTo("f2r_task_cancel"));
+      verify(gateway, never()).execute(any(), eq("f2r_task_cancel"), any());
     }
   }
 }

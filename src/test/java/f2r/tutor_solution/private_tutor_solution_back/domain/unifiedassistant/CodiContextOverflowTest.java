@@ -190,7 +190,8 @@ class CodiContextOverflowTest {
 
     // then
     assertThat(images(request)).isEqualTo(2);
-    assertThat(request.path("messages").get(0).toString()).contains("사진·첨부 4장 — 지난 턴에 보낸 것", "지금은 볼 수 없습니다");
+    assertThat(request.path("messages").get(0).toString()).contains("사진·첨부 4장 — 지난 턴에 보낸 것",
+        "이번 요청에는 그 사진이 들어 있지 않습니다");
   }
 
   @Test
@@ -346,15 +347,18 @@ class CodiContextOverflowTest {
 
   @Test
   void givenEarlierAttachments_whenWritingHistory_thenNoteSaysWhetherThePhotoIsInThisRequest() {
-    // given / when / then: 다시 붙이지 않은 사진은 이번 요청에서 볼 수 없다는 사실을 분명히 적는다
+    // given / when / then: 다시 붙이지 않은 사진은 이번 요청에 없다는 사실과, 그 턴의 답은 실제로 보고 쓴 기록이며 다시 볼 길을 적는다
     assertThat(CodiAgentConversation.withEarlierAttachments("봐 줘", 0)).isEqualTo("봐 줘");
     assertThat(CodiAgentConversation.withEarlierAttachments("봐 줘", 6)).isEqualTo("봐 줘\n(사진·첨부 6장 — 지난 턴에 보낸 것."
-        + " 이번 요청에는 그 사진이 들어 있지 않아 지금은 볼 수 없습니다. 그때 답에 적은 내용만 기록으로 남아 있습니다.)");
+        + " 이 턴의 답은 그 첨부를 실제로 보고 쓴 것이므로, 답에 적은 첨부 내용은 본 것에 근거한 기록입니다"
+        + "(지금 그림이 없다는 이유만으로 지어낸 것이라 고치지 않습니다). 이번 요청에는 그 사진이 들어 있지 않습니다."
+        + " 다시 봐야 하면 recent_attachment_view로 서버에 남은 최근 사진(최대 3장)을 다시 보고, 남은 사진이 없으면 사용자에게 다시 보내 달라고 합니다.)");
     assertThat(CodiAgentConversation.withEarlierAttachments("", 2)).startsWith("(사진·첨부 2장 — 지난 턴에 보낸 것.");
     assertThat(CodiAgentConversation.withEarlierAttachments("봐 줘", 2, 2))
         .isEqualTo("봐 줘\n(사진·첨부 2장 — 지난 턴에 보낸 것. 이 메시지에 그 사진을 다시 붙였습니다.)");
     assertThat(CodiAgentConversation.withEarlierAttachments("봐 줘", 5, 3))
-        .contains("그중 마지막 3장만 이 메시지에 다시 붙였고, 나머지 2장은 이번 요청에 들어 있지 않아 지금은 볼 수 없습니다.");
+        .contains("그 첨부를 실제로 보고 쓴 것", "그중 마지막 3장은 이 메시지에 다시 붙였고, 나머지 2장은 이번 요청에 들어 있지 않습니다",
+            "다시 보려면 사용자가 다시 보내야 합니다");
   }
 
   @Test
