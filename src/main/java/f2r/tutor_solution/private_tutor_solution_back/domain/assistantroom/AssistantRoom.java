@@ -65,11 +65,6 @@ public class AssistantRoom {
     updatedAt = now;
   }
 
-  void reopen(LocalDateTime now) {
-    status = Status.OPEN.name();
-    updatedAt = now;
-  }
-
   /** 기본 방 정하기·옮기기에서만 요청 ID를 바꾼다(ensureDefault). */
   void assignRequestId(String requestId) {
     this.requestId = requestId;

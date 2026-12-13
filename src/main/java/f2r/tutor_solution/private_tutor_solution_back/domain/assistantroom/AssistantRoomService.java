@@ -101,6 +101,22 @@ public class AssistantRoomService {
     this.transactions = manager == null ? null : new org.springframework.transaction.support.TransactionTemplate(manager);
   }
 
+  /** 방을 닫을 때 그 방의 글쓰기 링크를 끈다. 단위 테스트처럼 없으면 끄지 않는다. */
+  private AssistantRoomLinkRepository links;
+
+  @Autowired(required = false)
+  void setLinks(AssistantRoomLinkRepository links) {
+    this.links = links;
+  }
+
+  /** 학생 이름 가리기용 학원 명단. 단위 테스트처럼 없으면 이름은 가리지 않는다. */
+  private AssistantRoomRoster roster;
+
+  @Autowired(required = false)
+  void setRoster(AssistantRoomRoster roster) {
+    this.roster = roster;
+  }
+
   @Autowired
   public AssistantRoomService(AssistantRoomRepository rooms, AssistantRoomPostRepository posts) {
     this(rooms, posts, Clock.systemUTC());
@@ -126,8 +142,10 @@ public class AssistantRoomService {
   @Transactional
   public RoomView create(AuthenticatedPrincipal owner, String title, String topic, String requestId) {
     long user = owner(owner);
-    String cleanTitle = clean(title, TITLE_LIMIT, "방 이름", false);
-    String cleanTopic = topic == null || topic.isBlank() ? "" : clean(topic, TOPIC_LIMIT, "주제", true);
+    var names = rosterNames(user);
+    String cleanTitle = McpRedaction.maskNames(clean(title, TITLE_LIMIT, "방 이름", false), names);
+    String cleanTopic = topic == null || topic.isBlank() ? ""
+        : McpRedaction.maskNames(clean(topic, TOPIC_LIMIT, "주제", true), names);
     String request = requestId == null || requestId.isBlank() ? null : requestId(requestId);
     if (request != null) {
       var existing = rooms.findByOwnerUserIdAndRequestId(user, request);
@@ -144,7 +162,8 @@ public class AssistantRoomService {
   /**
    * 사용자마다 하나뿐인 기본 방(원장 지시 2026-12-12). 처음 필요할 때(코디가 바깥 비서에게 일을 넘기거나 사용자가 ☰ 「비서방」을 열 때)
    * 정하고, 다시 불러도 같은 방을 돌려준다. 사용자별 고정 요청 ID(이름 기반 UUID)와 (owner_user_id, request_id) 유일 키로
-   * 동시에 두 번 불려도 기본 방은 하나다. 닫혀 있으면 다시 연다(일을 넘길 곳이 늘 있어야 한다). 지우면 다음에 새로 정한다.
+   * 동시에 두 번 불려도 기본 방은 하나다. 원장이 닫은 기본 방은 닫힌 채로 돌려준다(코디가 방 목록을 볼 때 저절로 다시 열지 않는다 —
+   * 다시 쓰려면 원장이 지우고 새로 정한다). 지우면 다음에 새로 정한다.
    * <p>이미 쓰던 열린 방이 있으면 새 빈 방을 만들지 않고 가장 최근에 활동한 열린 방을 기본 방으로 삼는다(이름은 그대로).
    * 앞선 버전이 쓰던 방을 두고 빈 「내 비서방」을 만든 사용자는, 그 빈 방을 닫고 글이 있는 가장 최근 방으로 기본 방을 옮긴다
    * (마이그레이션 없이 다음 열기에 고쳐진다. 빈 방은 지우지 않는다).
@@ -158,10 +177,6 @@ public class AssistantRoomService {
       var room = existing.get();
       var moved = emptyAutoRoom(room) ? activeRoomWithPosts(user, room.getId()) : java.util.Optional.<AssistantRoom>empty();
       if (moved.isPresent()) return switchDefault(user, request, room, moved.get());
-      if (!room.isOpen()) {
-        room.reopen(now());
-        rooms.save(room);
-      }
       return view(room);
     }
     var open = rooms.findTop30ByOwnerUserIdAndStatusOrderByUpdatedAtDescIdDesc(user, AssistantRoom.Status.OPEN.name());
@@ -267,7 +282,7 @@ public class AssistantRoomService {
     String value = raw == null ? "" : raw.strip();
     if (value.isEmpty() || value.length() > LABEL_LIMIT || CONTROL.matcher(value).find())
       throw bad("relayedFrom은 " + LABEL_LIMIT + "자 이내의 원래 비서 이름(예: 코파일럿)으로 쓰세요.");
-    if (Set.of(OWNER_LABEL, CODI_LABEL, "codi").contains(value.toLowerCase(Locale.ROOT)))
+    if (reservedIdentity(value))
       throw bad("relayedFrom에는 「원장」「코디」가 아닌 원래 비서 이름을 쓰세요.");
     return value;
   }
@@ -282,7 +297,7 @@ public class AssistantRoomService {
   private PostView post(AssistantRoom room, String requestId, String label,
       AssistantRoomPost.AuthorKind kind, String clientName, String rawBody, Long replyTo, Long linkId) {
     String request = requestId(requestId);
-    String body = clean(rawBody, BODY_LIMIT, "글", true);
+    String body = McpRedaction.maskNames(clean(rawBody, BODY_LIMIT, "글", true), rosterNames(room.getOwnerUserId()));
     var existing = posts.findByRoomIdAndRequestId(room.getId(), request);
     if (existing.isPresent()) return same(existing.get(), label, kind, body, replyTo);
     if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 글을 올릴 수 없습니다.");
@@ -310,10 +325,13 @@ public class AssistantRoomService {
   @Transactional
   public RoomView close(AuthenticatedPrincipal owner, long roomId) {
     var room = room(owner, roomId);
+    var now = now();
     if (room.isOpen()) {
-      room.close(now());
+      room.close(now);
       rooms.save(room);
     }
+    // 닫힌 방은 링크로 읽지도 못하게 그 방의 켜진 글쓰기 링크를 모두 끈다(이미 닫힌 방을 다시 닫아도 남은 링크를 끈다).
+    if (links != null) links.revokeOpenForRoom(room.getId(), now);
     return view(room);
   }
 
@@ -408,18 +426,60 @@ public class AssistantRoomService {
     String value = raw == null ? "" : raw.strip();
     if (value.isEmpty() || value.length() > LABEL_LIMIT || CONTROL.matcher(value).find())
       throw bad("비서 이름은 " + LABEL_LIMIT + "자 이내의 자기 이름(예: Claude, ChatGPT)으로 쓰세요.");
-    if (Set.of(OWNER_LABEL, CODI_LABEL, "codi").contains(value.toLowerCase(Locale.ROOT)))
+    if (reservedIdentity(value))
       throw bad("「원장」「코디」는 AI 이름으로 쓸 수 없습니다. 자기 이름으로 쓰세요.");
     return value;
   }
 
-  /** 앞뒤 공백을 지우고 길이를 확인한 뒤 열쇠·전화번호·이메일 형태를 가린다. */
+  private static final Set<String> RESERVED_NAMES = Set.of("원장", "코디", "codi", "owner");
+  private static final List<String> HONORIFICS = List.of("선생님", "선생", "님", "쌤", "씨");
+  private static final Pattern NAME_NOISE = Pattern.compile("[\\s\\p{Z}\\p{P}\\p{S}\\p{Cf}]+");
+
+  /**
+   * 원장·코디를 사칭하는 이름인가. 호환 문자 정리(NFKC)·소문자·공백·문장부호·기호를 지운 뒤 끝의 호칭(님·선생님·쌤·씨)을 떼고
+   * 「원장」「코디」「codi」「owner」와 같거나, 「코디 전달」(코디가 대신 올린 글 표시)을 품으면 true.
+   * 「코디 앱」처럼 다른 낱말이 붙은 이름은 사칭으로 보지 않는다.
+   */
+  public static boolean reservedIdentity(String raw) {
+    if (raw == null) return false;
+    String n = NAME_NOISE.matcher(java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC)
+        .toLowerCase(Locale.ROOT)).replaceAll("");
+    if (n.contains("코디전달")) return true;
+    boolean stripped = true;
+    while (stripped) {
+      stripped = false;
+      for (String h : HONORIFICS) {
+        if (n.length() > h.length() && n.endsWith(h)) {
+          n = n.substring(0, n.length() - h.length());
+          stripped = true;
+        }
+      }
+    }
+    return RESERVED_NAMES.contains(n);
+  }
+
+  /** 앞뒤 공백을 지우고 길이를 확인한 뒤 열쇠·링크 토큰·전화번호·이메일 형태를 가린다. */
   static String clean(String raw, int limit, String label, boolean multiline) {
     String value = raw == null ? "" : raw.strip();
     if (value.isEmpty() || value.length() > limit)
       throw bad(label + "은(는) 1~" + limit + "자로 써 주세요.");
     if (!multiline && CONTROL.matcher(value).find()) throw bad(label + "은(는) 한 줄로 써 주세요.");
-    return McpRedaction.text(McpRedaction.withoutCredentials(value));
+    return McpRedaction.text(McpRedaction.withoutRoomLinks(McpRedaction.withoutCredentials(value)));
+  }
+
+  /**
+   * 방 주인 학원의 학생 이름(가리기용). 명단이 없으면(학원 없음·단위 테스트) 빈 목록. 명단을 읽지 못하면 이름이 새지 않도록
+   * 글을 받지 않는다(503).
+   */
+  private List<String> rosterNames(long ownerUserId) {
+    if (roster == null) return List.of();
+    try {
+      var names = roster.names(ownerUserId);
+      if (names == null) throw new IllegalStateException("roster_unknown");
+      return names;
+    } catch (RuntimeException failed) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "잠시 뒤 다시 올려 주세요.");
+    }
   }
 
   private static String requestId(String input) {

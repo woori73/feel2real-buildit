@@ -34,6 +34,7 @@ class CodiSetupAiChannelsApiTest {
   final CodiAppAccess access = mock(CodiAppAccess.class);
   final PhoneAiChannels channels = mock(PhoneAiChannels.class);
   final AssistantCatalog catalog = mock(AssistantCatalog.class);
+  final CodiDisconnectAll disconnectAll = mock(CodiDisconnectAll.class);
   MockMvc mvc;
 
   @BeforeEach
@@ -44,7 +45,8 @@ class CodiSetupAiChannelsApiTest {
             AssistantCatalog.Status.AVAILABLE, null, "테스트비서", List.of(), null),
         new AssistantCatalog.Entry("web", "웹비서", "질문", null, null, "https://apps.apple.com/app/id123456",
             AssistantCatalog.Join.LINK, AssistantCatalog.Status.AVAILABLE, null, "웹비서", List.of(), null)));
-    var api = new CodiSetupApi(access, mock(CodiFirstSetup.class), mock(NaverBillingReauth.class), channels, catalog);
+    var api = new CodiSetupApi(access, mock(CodiFirstSetup.class), mock(NaverBillingReauth.class), channels, catalog,
+        disconnectAll);
     ReflectionTestUtils.setField(api, "origins", List.of(ORIGIN));
     mvc = MockMvcBuilders.standaloneSetup(api).setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
     SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
@@ -121,5 +123,28 @@ class CodiSetupAiChannelsApiTest {
         .andExpect(jsonPath("$.message").value("이미 허용한 채널이에요."));
     mvc.perform(delete("/api/dashboard/codi-setup/ai-channels/9").header("Origin", ORIGIN)).andExpect(status().isBadRequest());
     assertThat(owner.codiAcademyId()).isNull(); // 학원은 서버가 정한다(요청 값 아님)
+  }
+
+  @Test
+  void givenSameOrigin_whenDisconnectingAll_thenRunsForThisOwnerAndReturnsCounts() throws Exception {
+    // given
+    when(disconnectAll.run(any())).thenReturn(new CodiDisconnectAll.Result(2, 3, 1));
+
+    // when / then
+    mvc.perform(post("/api/dashboard/codi-setup/disconnect-all").header("Origin", ORIGIN))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.mcpConnections").value(2))
+        .andExpect(jsonPath("$.assistantRoomLinks").value(3))
+        .andExpect(jsonPath("$.phoneHelper").value(1));
+    verify(disconnectAll).run(argThat(p -> p.userId() == 7L && p.codiAcademyId() == 12L));
+  }
+
+  @Test
+  void givenOtherOrigin_whenDisconnectingAll_thenRefusedAndNothingCut() {
+    // given / when / then
+    assertThatThrownBy(() -> mvc.perform(post("/api/dashboard/codi-setup/disconnect-all").header("Origin", "https://evil.example")))
+        .hasRootCauseInstanceOf(AccessDeniedException.class);
+    verify(disconnectAll, never()).run(any());
   }
 }
