@@ -192,3 +192,22 @@ test('given 예비고1 모의고사 회차(PREHIGH- 코드) when 내 시험 목�
   assert.equal(rows[1].meta, '예비고1 모의고사 · 30문항');
   assert.equal(SC.examLabel({ examCode: 'TP-X', kind: 'UNKNOWN' }), '시험');
 });
+
+test('given 해설 화면의 「이 문제 코디에게 묻기」 주소 when 질문을 만들면 then 응시·문항 번호를 담아 묻고 화면엔 짧게 보인다', () => {
+  // given
+  const search = '?attempt=41&q=07';
+  // when
+  const item = SC.itemAsk(search);
+  // then
+  assert.match(item.text, /응시 번호 41/);
+  assert.match(item.text, /7번 문제/);
+  assert.equal(item.shown, '7번 문제 같이 보자');
+});
+
+test('given q가 없거나 숫자가 아닌 주소 when 질문을 만들면 then 묻지 않는다', () => {
+  // given / when / then
+  assert.equal(SC.itemAsk(''), null);
+  assert.equal(SC.itemAsk('?attempt=41'), null);
+  assert.equal(SC.itemAsk('?attempt=41&q=7번'), null);
+  assert.equal(SC.itemAsk('?attempt=abc&q=7'), null);
+});

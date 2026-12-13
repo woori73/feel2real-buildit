@@ -194,6 +194,22 @@
       if (status === 503) return '코디가 아직 준비 중이야. 원장님께 알려 줘.';
       if (status === 0) return '인터넷 연결이 잠깐 끊겼어.';
       return '잠깐 문제가 생겼어.';
+    },
+
+    /**
+     * 해설 화면 「이 문제 코디에게 묻기」(?attempt=응시&q=문항)로 들어왔을 때 보낼 질문. 숫자만 받고, 없거나 틀리면 null.
+     * text는 코디가 my_attempt_review(attemptId·orderNo)로 그 문항을 읽게 응시·문항 번호를 담고, shown은 대화창에 보일 짧은 말.
+     */
+    itemAsk(search) {
+      const p = new URLSearchParams(search || '');
+      const a = (p.get('attempt') || '').trim(), q = (p.get('q') || '').trim();
+      if (!/^\d{1,12}$/.test(a) || !/^\d{1,4}$/.test(q)) return null;
+      const n = Number(q);
+      return {
+        text: '방금 해설 화면에서 본 시험(응시 번호 ' + a + ')의 ' + n + '번 문제를 같이 보자. '
+          + '그 문항의 지문·내 답·정답·해설을 확인하고, 내 답이 왜 틀렸는지(맞았으면 정답 근거) 쉽게 설명해 줘.',
+        shown: n + '번 문제 같이 보자'
+      };
     }
   };
 
@@ -252,10 +268,10 @@
     return li;
   }
 
-  async function ask(feature, text, photo) {
+  async function ask(feature, text, photo, shown) {
     const started = Date.now();
     const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이' }[feature];
-    addLog('me', label || text);
+    addLog('me', label || shown || text);
     const wait = addLog('codi', '생각하는 중…');
     const form = new FormData();
     form.append('feature', feature);
@@ -273,7 +289,7 @@
     } catch (e) {
       wait.remove();
       if (e.status === 0) report(feature, 'FAIL', Date.now() - started);
-      status(e.message, e.status === 429 ? null : () => ask(feature, text, photo));
+      status(e.message, e.status === 429 ? null : () => ask(feature, text, photo, shown));
     }
   }
 
@@ -733,6 +749,7 @@
     if (!home.consented) return;
     renderCards(home.cards);
     loadExams();
+    askFromLink();
     showLimit(home.usedToday, home.dailyLimit);
     $('scExamTitle').value = home.examTitle || '';
     $('scExamDate').value = home.examDate || '';
@@ -744,6 +761,14 @@
       const chip = document.querySelector('[data-feature="' + feature + '"]');
       if (chip && !chip.querySelector('.sc-credit')) chip.insertAdjacentHTML('beforeend', '<small class="sc-credit">' + SC.esc(text) + '</small>');
     });
+  }
+
+  // 해설 화면에서 「이 문제 코디에게 묻기」로 왔으면 그 문항을 한 번만 묻고, 새로 고침에 다시 묻지 않게 주소에서 지운다.
+  function askFromLink() {
+    const item = SC.itemAsk(location.search);
+    if (!item) return;
+    window.history.replaceState(null, '', location.pathname);
+    ask('ASK_TYPED', item.text, null, item.shown);
   }
 
   async function load() {
