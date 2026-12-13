@@ -44,7 +44,10 @@
   /** 결과 문장(완료·실패·거절·시간 초과). */
   function resultText(job) {
     if (!job) return '';
-    if (job.status === 'completed' && job.result && !job.result.at) return job.result.label + ' 완료';
+    if (job.status === 'completed' && job.result && !job.result.at) {
+      const label = String(job.result.label || '');
+      return /완료$/.test(label) ? label : label + ' 완료';
+    }
     if (job.status === 'completed' && job.result) return job.result.label + ' 기록 완료 (' + when(job.result.at) + ')';
     if (job.status === 'failed') return '기록하지 못했습니다: ' + (job.error || '알 수 없는 오류');
     if (job.status === 'rejected') return '거절했습니다. 기록하지 않았습니다.';
@@ -53,5 +56,17 @@
     return '';
   }
 
-  return { eventLabel, statusLabel, when, headline, detailLine, canDecide, resultText };
+  /**
+   * 완료 뒤 원장이 이어서 할 화면: 학생 안내 카드(카톡 공유)가 있으면 그것, 아니면 결과 화면. 서버가 준 사이트 안 경로(/로 시작)만.
+   */
+  function resultLink(job) {
+    const r = job && job.status === 'completed' && job.result;
+    if (!r) return null;
+    const safe = p => typeof p === 'string' && /^\/[^/\\]/.test(p);
+    if (safe(r.inviteCardPath)) return { href: r.inviteCardPath, label: '학생 안내 카드 열기' };
+    if (safe(r.linkPath)) return { href: r.linkPath, label: '결과 화면 열기' };
+    return null;
+  }
+
+  return { eventLabel, statusLabel, when, headline, detailLine, canDecide, resultText, resultLink };
 });

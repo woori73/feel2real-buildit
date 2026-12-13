@@ -224,6 +224,16 @@ final class CodiChatGpt {
           input.add(Map.of("type", "function_call_output", "call_id", call.path("call_id").asText(),
               "output", tools.run(call.path("name").asText(), arguments == null ? Map.of() : arguments)));
         }
+        // 도구가 읽어 둔 그림(문항 지문 그림 등): 함수 결과 글에는 그림이 없으므로 바로 뒤 사용자 차례에 그림으로 붙인다.
+        var shots = tools.takeImages();
+        if (!shots.isEmpty()) {
+          var content = new ArrayList<Map<String, Object>>();
+          for (var shot : shots) {
+            content.add(Map.of("type", "input_text", "text", shot.label()));
+            content.add(image(shot.bytes(), shot.mimeType()));
+          }
+          input.add(Map.of("role", "user", "content", content));
+        }
         continue;
       }
       if (!calls.isEmpty()) throw failure("tool_rounds", null, studentCall, null, null, null);

@@ -1,5 +1,6 @@
 /**
- * AI 코디네이터 승인 화면. AI(MCP)가 만든 출결 초안을 보고 [승인]하면 F2R 출결부에 기록된다. 본인 요청만 보인다.
+ * AI 코디네이터 승인 화면. AI(MCP)가 만든 초안(출결·시험 배정·학생 초대 등)을 보고 [승인]하면 기록된다. 본인 요청만 보인다.
+ * 원장이 로그인한 이 화면에서 직접 누르는 [승인]은 「원장 버튼」 승인이다(남의 글을 읽은 연결의 초안도 여기서 확정할 수 있다).
  * ?id=<jobId>가 있으면 그 요청을 위에 크게 보여 준다(AI가 알려 준 승인 링크).
  */
 (function () {
@@ -15,6 +16,11 @@
     try { return await res.json(); } catch (e) { return {}; }
   }
 
+  function link(job) {
+    const l = V.resultLink(job);
+    return l ? `<p class="coord-result"><a href="${esc(l.href)}">${esc(l.label)}</a></p>` : '';
+  }
+
   function card(job, big) {
     const decide = V.canDecide(job);
     return `
@@ -27,7 +33,7 @@
         ${decide ? `<div class="coord-actions">
             <button type="button" class="coord-approve" data-approve="${esc(job.jobId)}" data-hash="${esc(job.planHash)}">승인하고 기록</button>
             <button type="button" class="coord-reject" data-reject="${esc(job.jobId)}">거절</button>
-          </div>` : `<p class="coord-result">${esc(V.resultText(job))}</p>`}
+          </div>` : `<p class="coord-result">${esc(V.resultText(job))}</p>${link(job)}`}
         <p class="coord-error" hidden></p>
       </article>`;
   }

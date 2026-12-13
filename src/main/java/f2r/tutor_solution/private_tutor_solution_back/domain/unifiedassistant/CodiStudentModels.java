@@ -3,12 +3,15 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 import com.anthropic.core.JsonValue;
 import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlock;
+import com.anthropic.models.messages.Base64ImageSource;
 import com.anthropic.models.messages.ContentBlockParam;
+import com.anthropic.models.messages.ImageBlockParam;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.MessageParam;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlock;
+import com.anthropic.models.messages.TextBlockParam;
 import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.ToolResultBlockParam;
 import com.anthropic.models.messages.ToolUseBlock;
@@ -52,6 +55,22 @@ public class CodiStudentModels {
     List<ToolSpec> specs();
 
     String run(String name, Map<String, Object> arguments);
+
+    /**
+     * 도구 실행 중 서버가 읽어 둔 그림(예: my_attempt_review의 문항 지문 그림)을 꺼내고 비운다. 도구 결과 글에는 그림이 없으므로
+     * 두 공급자 루프가 도구 결과 바로 뒤 사용자 차례에 그림으로 붙인다(원장 코디 takeGradingPhotos와 같은 방식).
+     */
+    default List<Image> takeImages() {
+      return List.of();
+    }
+  }
+
+  /** 도구가 모델에게 보여 줄 그림 한 장: 그림 앞 한 줄 설명·형식(image/webp 등)·바이트. */
+  public record Image(String label, String mimeType, byte[] bytes) {
+    @Override
+    public String toString() {
+      return "Image[" + label + "]";
+    }
   }
 
   /** 비서 답 비교 보고(학생 비서실장). */
@@ -148,9 +167,11 @@ public class CodiStudentModels {
       cacheRead += u.cacheReadInputTokens().orElse(0L);
       boolean toolUse = reply.stopReason().filter(StopReason.TOOL_USE::equals).isPresent();
       if (toolUse && tools != null && round < MAX_TOOL_ROUNDS) {
+        var blocks = results(reply, tools);
+        blocks.addAll(imageBlocks(tools.takeImages()));
         params = params.toBuilder().addMessage(MessageParam.builder().role(MessageParam.Role.ASSISTANT)
             .contentOfBlockParams(reply.content().stream().map(ContentBlock::toParam).toList()).build())
-            .addUserMessageOfBlockParams(results(reply, tools)).build();
+            .addUserMessageOfBlockParams(blocks).build();
         continue;
       }
       boolean refused = reply.stopReason().filter(StopReason.REFUSAL::equals).isPresent();
@@ -161,6 +182,31 @@ public class CodiStudentModels {
       return new Result(text, reply.model().asString(), label, input, output, cacheRead);
     }
     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
+  }
+
+  /**
+   * 도구가 읽어 둔 그림을 도구 결과 블록 뒤(같은 사용자 차례)에 붙인다. 캐시 표시는 붙이지 않는다 — 학생 요청은 이미 캐시 표시 4개
+   * (지시문 2·지난 대화 1·도구 정의 1)를 쓰고 있고, 이 그림은 그 뒤 접두로 같은 턴 다음 라운드에서 자동으로 재사용된다.
+   */
+  static List<ContentBlockParam> imageBlocks(List<Image> images) {
+    var out = new ArrayList<ContentBlockParam>();
+    if (images == null) return out;
+    for (Image image : images) {
+      out.add(ContentBlockParam.ofText(TextBlockParam.builder().text(image.label()).build()));
+      out.add(ContentBlockParam.ofImage(ImageBlockParam.builder().source(Base64ImageSource.builder()
+          .mediaType(mediaType(image.mimeType()))
+          .data(java.util.Base64.getEncoder().encodeToString(image.bytes())).build()).build()));
+    }
+    return out;
+  }
+
+  static Base64ImageSource.MediaType mediaType(String mime) {
+    return switch (mime == null ? "" : mime) {
+      case "image/png" -> Base64ImageSource.MediaType.IMAGE_PNG;
+      case "image/gif" -> Base64ImageSource.MediaType.IMAGE_GIF;
+      case "image/webp" -> Base64ImageSource.MediaType.IMAGE_WEBP;
+      default -> Base64ImageSource.MediaType.IMAGE_JPEG;
+    };
   }
 
   private static List<ContentBlockParam> results(Message reply, Tools tools) {

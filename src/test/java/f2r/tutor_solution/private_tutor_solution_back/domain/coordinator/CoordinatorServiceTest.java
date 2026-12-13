@@ -827,4 +827,103 @@ class CoordinatorServiceTest {
     assertThat(out).containsEntry("status", CoordJob.COMPLETED);
     verify(billing).check(3L, java.time.YearMonth.of(2026, 12));
   }
+
+  /** 예비고1 재원생 앱 시험 배정 초안(학생 2명, 안내 링크 없음). 남의 글을 읽은 연결이 만든 초안과 같은 모양이다. */
+  private Map<String, Object> preHighDraft(CoordinatorService svc,
+      f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService exams,
+      f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments assignments) {
+    org.springframework.test.util.ReflectionTestUtils.setField(svc, "studentExamAdmin", exams);
+    org.springframework.test.util.ReflectionTestUtils.setField(svc, "examAssignments", assignments);
+    when(exams.preHighOption("PREHIGH-P1-R01")).thenReturn(Optional.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.ExamOption(
+            "PREHIGH-P1-R01", "예비고1 모의고사 1부", 20, "PREHIGH", "예비고1")));
+    when(assignments.appTarget(any(), any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.AppTarget(
+            "예비고1 반", List.of(11L, 12L), List.of("김○수", "김○수")));
+    var request = new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
+        3L, "PREHIGH-P1-R01", 5L, null, null, null, null);
+    return svc.requestExamAssignment(ADMIN, "grant-1", REQ, request, false, "https://f2r.test");
+  }
+
+  @Test
+  void givenExamAssignmentDraft_whenOwnerPressesApproveOnApprovalsPage_thenAssignsWithoutChatConsent() {
+    // given: 원장이 로그인한 승인 화면(/admin/coord/approvals)의 [승인하고 기록]
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    String jobId = (String) preHighDraft(service, exams, assignments).get("jobId");
+
+    // when
+    Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo(CoordJob.COMPLETED);
+    assertThat(out.toString()).contains("재원생 앱 시험 배정 완료", "/easy/student-app");
+    verify(exams).assign(3L, 11L, "PREHIGH-P1-R01", 1L);
+    verify(exams).assign(3L, 12L, "PREHIGH-P1-R01", 1L);
+  }
+
+  @Test
+  void givenStudentInviteDraft_whenOwnerPressesApproveOnApprovalsPage_thenCreatesInviteCard() {
+    // given
+    var invites = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "studentInvites", invites);
+    var mode = f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Mode.MISSING_ONLY;
+    var counts = new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Counts(2, 2, 0);
+    var draft = new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Draft(
+        3L, 5L, List.of(11L, 12L), mode, counts);
+    when(invites.prepare(ADMIN, 3L, 5L, null, mode)).thenReturn(draft);
+    when(invites.confirm(eq(ADMIN), any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Receipt(
+            "/dashboard/student-invites/b1", 2, 0, "2026-11-26T16:05"));
+    String jobId = (String) service.requestStudentInvite(ADMIN, "grant-1", REQ, 3L, 5L, null, mode, "https://f2r.test").get("jobId");
+
+    // when
+    Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo(CoordJob.COMPLETED);
+    assertThat(out.toString()).contains("/dashboard/student-invites/b1");
+    verify(invites).confirm(eq(ADMIN), any());
+  }
+
+  @Test
+  void givenExamAssignmentDraft_whenAnotherBusinessOwnerApproves_thenDeniedAndNothingAssigned() {
+    // given
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    String jobId = (String) preHighDraft(service, exams, assignments).get("jobId");
+    var other = new AuthenticatedPrincipal(9L, "other", "ADMIN");
+
+    // when & then
+    assertThatThrownBy(() -> service.approve(other, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
+    verify(exams, never()).assign(anyLong(), anyLong(), anyString(), anyLong());
+  }
+
+  @Test
+  void givenExamAssignmentDraft_whenApprovedWithStaleHashOrAfter30Minutes_thenRefusedAndNothingAssigned() {
+    // given
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    String jobId = (String) preHighDraft(service, exams, assignments).get("jobId");
+    var later = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(31)));
+
+    // when & then
+    assertThatThrownBy(() -> service.approve(ADMIN, jobId, "deadbeef", ""))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("최신");
+    assertThatThrownBy(() -> later.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("30분");
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.EXPIRED);
+    verify(exams, never()).assign(anyLong(), anyLong(), anyString(), anyLong());
+  }
+
+  @Test
+  void givenActors_whenOwnerDecisionChecked_thenOnlyChatConsentAndApprovalsPageButtonCount() {
+    // given & when & then
+    assertThat(CoordinatorService.ownerDecision("CHAT")).isTrue();
+    assertThat(CoordinatorService.ownerDecision("USER")).isTrue();
+    assertThat(CoordinatorService.ownerDecision("DASHBOARD")).isFalse();
+    assertThat(CoordinatorService.ownerDecision(null)).isFalse();
+  }
 }

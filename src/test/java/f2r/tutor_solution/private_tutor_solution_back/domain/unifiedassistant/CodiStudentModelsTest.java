@@ -314,4 +314,89 @@ class CodiStudentModelsTest {
     verify(gpt, org.mockito.Mockito.never()).student(any(), any(), any(), any(), any(), any(), any());
   }
 
+  /** my_attempt_review 흉내: 부르면 문항 그림 한 장을 줄 세운다(서버 저장소에서 읽은 것처럼). */
+  static final class ImageTools implements CodiStudentModels.Tools {
+    final java.util.List<CodiStudentModels.Image> pending = new java.util.ArrayList<>();
+
+    @Override
+    public List<CodiStudentModels.ToolSpec> specs() {
+      var schema = Map.<String, Object>of("type", "object", "properties", Map.of(), "required", List.of(),
+          "additionalProperties", false);
+      return List.of(new CodiStudentModels.ToolSpec("my_attempt_review", "내 응시", schema));
+    }
+
+    @Override
+    public String run(String name, Map<String, Object> args) {
+      pending.add(new CodiStudentModels.Image("2번 문항 그림 1/1", "image/webp", new byte[] {7, 7, 7}));
+      return "{\"item\":{\"orderNo\":2},\"imageDelivery\":\"pending_attachment\"}";
+    }
+
+    @Override
+    public List<CodiStudentModels.Image> takeImages() {
+      var out = List.copyOf(pending);
+      pending.clear();
+      return out;
+    }
+  }
+
+  @Test
+  void givenChatGptStudentReviewsImageItem_whenToolQueuesPassageImage_thenNextRequestCarriesItAsInputImage() throws Exception {
+    // given: 학생 코디가 ChatGPT일 때, my_attempt_review가 지문 그림을 줄 세운다
+    calls.put("terra", "my_attempt_review");
+    texts.put("terra", "그림 속 지문을 보면 주제는 환경이야.");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    var tools = new ImageTools();
+
+    // when
+    var result = models.reply(INSTRUCTIONS, List.of(), "2번 지문 설명해 줘", null, null, claudeParams, tools);
+
+    // then: 함수 결과 바로 뒤 사용자 차례에 그림(input_image)이 붙고, 줄은 비워진다
+    assertThat(result.text()).contains("지문");
+    var input = requests.get(1).path("input");
+    var last = input.get(input.size() - 1);
+    assertThat(last.path("role").asText()).isEqualTo("user");
+    assertThat(last.path("content").get(0).path("text").asText()).isEqualTo("2번 문항 그림 1/1");
+    assertThat(last.path("content").get(1).path("type").asText()).isEqualTo("input_image");
+    assertThat(last.path("content").get(1).path("image_url").asText()).startsWith("data:image/webp;base64,BwcH");
+    assertThat(input.get(input.size() - 2).path("type").asText()).isEqualTo("function_call_output");
+    assertThat(tools.pending).isEmpty();
+  }
+
+  @Test
+  void givenClaudeStudentReviewsImageItem_whenToolQueuesPassageImage_thenImageFollowsToolResultInSameUserTurn() {
+    // given: 학생 코디가 Claude일 때
+    var brain = new CodiBrain("claude", "", "", "", "claude-chat", "claude-light", "claude-work");
+    var use = claudeToolUse("my_attempt_review");
+    var done = claudeReply("그림 속 지문을 보면 주제는 환경이야.", "claude-light");
+    var seen = new java.util.ArrayList<MessageCreateParams>();
+    when(engine.studentAttempt(any(), eq(true))).thenAnswer(inv -> {
+      seen.add(inv.getArgument(0));
+      return seen.size() == 1 ? use : done;
+    });
+    var models = new CodiStudentModels(brain, mock(CodiChatGpt.class), engine);
+
+    // when
+    var result = models.reply(INSTRUCTIONS, List.of(), "2번 지문 설명해 줘", null, null, claudeParams, new ImageTools());
+
+    // then: 도구 결과 블록이 먼저, 그 뒤 그림 설명 한 줄과 webp 그림 블록
+    assertThat(result.text()).contains("지문");
+    var blocks = seen.get(1).messages().getLast().content().asBlockParams();
+    assertThat(blocks).hasSize(3);
+    assertThat(blocks.get(0).isToolResult()).isTrue();
+    assertThat(blocks.get(1).asText().text()).isEqualTo("2번 문항 그림 1/1");
+    var image = blocks.get(2).asImage().source().asBase64();
+    assertThat(image.mediaType()).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_WEBP);
+    assertThat(image.data()).isEqualTo("BwcH");
+  }
+
+  @Test
+  void givenMimeTypes_whenMappedForClaude_thenKnownTypesKeptAndOthersBecomeJpeg() {
+    // given & when & then
+    assertThat(CodiStudentModels.mediaType("image/png")).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_PNG);
+    assertThat(CodiStudentModels.mediaType("image/webp")).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_WEBP);
+    assertThat(CodiStudentModels.mediaType("image/gif")).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_GIF);
+    assertThat(CodiStudentModels.mediaType("image/jpeg")).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_JPEG);
+    assertThat(CodiStudentModels.mediaType(null)).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_JPEG);
+    assertThat(CodiStudentModels.imageBlocks(null)).isEmpty();
+  }
 }
