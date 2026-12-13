@@ -488,6 +488,9 @@ final class CodiPhoneAction {
       + " 보내기·결제·삭제·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 넣습니다.";
   /** 화면 읽기만 하는 도구(사실). 통화 중·다른 앱에서 「이 화면」을 물을 때 모델이 고른다. */
   static final String SCREEN_READ_CAN = "지금 앞 화면을 누르지 않고 읽기만 하려면 phone_screen_read(화면 글·가린 사진 한 장).";
+  /** 휴대폰 사용법 묻기(사실). 기능·설정 위치를 모를 때 모델이 고른다(낱말 분기 없음). */
+  static final String HOWTO_CAN = "휴대폰 기능·설정 위치를 모르면 phone_ask_device_assistant(휴대폰 비서에게 글로 묻기, 전에 배운 방법은 기억에서 바로)."
+      + " 실제로 할 일이면 phone_task가 같은 작업 안에서 묻고 바로 실행합니다.";
   private static final java.time.format.DateTimeFormatter HH_MM =
       java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
 
@@ -502,7 +505,7 @@ final class CodiPhoneAction {
     var line = new StringBuilder("\n[기기 상태] ");
     if (helper.ready()) {
       line.append("「코디 도우미」 연결됨: phone_task로 사용자 휴대폰 화면을 보고 눌러 일을 끝까지 할 수 있습니다(일정 만들기·카카오톡 방에 보내기·파일 찾기처럼 여러 단계인 일 포함). ")
-          .append(HELPER_CAN).append(" ").append(SCREEN_READ_CAN);
+          .append(HELPER_CAN).append(" ").append(SCREEN_READ_CAN).append(" ").append(HOWTO_CAN);
       if (helper.accessibilityOff())
         line.append(" 단, ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
             .append("에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다(휴대폰 설정에서 다시 켜야 함)."
