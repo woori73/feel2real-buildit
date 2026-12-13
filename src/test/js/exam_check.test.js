@@ -86,3 +86,30 @@ test('given 예비고1 내 응시 기록 화면(<body data-notes-api>) when 보�
     global.document = saved;
   }
 });
+
+test('given 해설 화면 주소 when 열 문항 번호를 구하면 then ?q=7과 #q-7 모두 받고, 숫자가 아니면 null', () => {
+  // given / when / then
+  assert.equal(EC.targetOrder('?attempt=41&q=7', ''), '7');
+  assert.equal(EC.targetOrder('?attempt=41', '#q-12'), '12');
+  assert.equal(EC.targetOrder('?q=07', ''), '7');
+  assert.equal(EC.targetOrder('?q=abc', '#q-x'), null);
+  assert.equal(EC.targetOrder('', ''), null);
+});
+
+test('given 응시·문항 번호 when 코디에게 묻기 주소를 만들면 then 학생 코디로 attempt·q를 넘기고, 숫자가 아니면 버튼이 없다', () => {
+  // given / when / then
+  assert.equal(EC.askUrl(41, 7), '/naesintest/app/codi?attempt=41&q=7');
+  assert.equal(EC.askUrl('41', '7'), '/naesintest/app/codi?attempt=41&q=7');
+  assert.equal(EC.askUrl(null, 7), null);
+  assert.equal(EC.askUrl('41"><script>', 7), null);
+  assert.match(EC.askHtml(41, 7), /href="\/naesintest\/app\/codi\?attempt=41&amp;q=7">이 문제 코디에게 묻기<\/a>/);
+  assert.equal(EC.askHtml(null, 7), '');
+});
+
+test('given 해설 화면 when PDF로 저장 버튼을 그리면 then 인쇄 버튼 하나(서버 PDF 없음)', () => {
+  // given / when
+  const html = EC.PRINT_HTML;
+  // then
+  assert.match(html, /data-ec-print/);
+  assert.match(html, />PDF로 저장</);
+});

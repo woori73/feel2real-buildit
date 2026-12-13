@@ -80,6 +80,32 @@
         + it.orderNo + '번 ' + (EC.isBlank(it) ? '무응답' : '오답') + '">' + EC.esc(it.orderNo) + '</button>').join('') + '</nav>';
   };
 
+  /**
+   * 해설 화면 주소에서 열 문항 번호: ?q=7 또는 #q-7(학생 코디 카드·다른 화면에서 문항을 집어 연다). 숫자가 아니면 null.
+   */
+  EC.targetOrder = function (search, hash) {
+    const q = new URLSearchParams(search || '').get('q');
+    if (q != null && /^\d{1,4}$/.test(q.trim())) return String(Number(q.trim()));
+    const m = /^#q-(\d{1,4})$/.exec(String(hash || ''));
+    return m ? String(Number(m[1])) : null;
+  };
+
+  /** 학생 코디에서 이 문항을 묻는 주소(응시 번호·문항 번호가 숫자일 때만). */
+  EC.askUrl = function (attemptId, orderNo) {
+    const a = String(attemptId == null ? '' : attemptId), q = String(orderNo == null ? '' : orderNo);
+    if (!/^\d{1,12}$/.test(a) || !/^\d{1,4}$/.test(q)) return null;
+    return '/naesintest/app/codi?attempt=' + a + '&q=' + q;
+  };
+
+  /** 문항 카드 아래 「이 문제 코디에게 묻기」(재원생 앱에서만). */
+  EC.askHtml = function (attemptId, orderNo) {
+    const url = EC.askUrl(attemptId, orderNo);
+    return url ? '<p class="ec-ask-row"><a class="ec-ask" href="' + EC.esc(url) + '">이 문제 코디에게 묻기</a></p>' : '';
+  };
+
+  /** 「PDF로 저장」: 브라우저 인쇄 창(대상에서 PDF로 저장)을 연다. 서버에서 PDF를 만들지 않는다. */
+  EC.PRINT_HTML = '<div class="ec-tools"><button type="button" class="ec-print" data-ec-print>PDF로 저장</button></div>';
+
   /* ---------------- 브라우저 ---------------- */
 
   const body = () => (typeof document !== 'undefined' && document.body) || null;
@@ -235,7 +261,8 @@
 
   /**
    * 해설 화면이 문항 카드를 그린 뒤 부른다(다시 그릴 때마다 다시 불러도 된다).
-   * opts: { attemptId, toggles(TestPrep 전체/틀린 문항만), chips(맨 위 틀린 문항 번호), onlyWrong(처음 보기를 틀린 문항만으로) }
+   * opts: { attemptId, toggles(TestPrep 전체/틀린 문항만), chips(맨 위 틀린 문항 번호), onlyWrong(처음 보기를 틀린 문항만으로),
+   *         ask(문항마다 「이 문제 코디에게 묻기」, 재원생 앱), print(맨 위 「PDF로 저장」) }
    */
   EC.decorate = async function (root, items, opts) {
     opts = opts || {};
@@ -248,12 +275,17 @@
     const mode = EC.mode();
     const wrong = items.filter(EC.isWrong);
     if (opts.chips && !root.querySelector('.ec-chips')) root.insertAdjacentHTML('afterbegin', EC.chipsHtml(wrong));
+    if (opts.print && !root.querySelector('[data-ec-print]')) {
+      root.insertAdjacentHTML('afterbegin', EC.PRINT_HTML);
+      root.querySelector('[data-ec-print]').addEventListener('click', EC.print);
+    }
     if (state.error && mode === 'staff') root.insertAdjacentHTML('afterbegin', '<p class="ec-error">점검 칸을 불러오지 못했습니다: ' + EC.esc(state.error) + '</p>');
     items.forEach(it => {
       const card = root.querySelector('[data-qid="' + it.questionId + '"]');
       if (!card || card.hasAttribute('data-ec-done')) return;
       card.setAttribute('data-ec-done', '');
       markEvidence(card, it);
+      if (opts.ask) card.insertAdjacentHTML('beforeend', EC.askHtml(opts.attemptId, it.orderNo));
       if (!EC.isWrong(it)) return;
       card.classList.add('ec-wrong');
       if (EC.isBlank(it)) card.classList.add('ec-blank');
@@ -272,14 +304,29 @@
       b.addEventListener('click', () => focus(root, wrong, wrong.findIndex(w => String(w.questionId) === b.dataset.ecJump), opts));
     });
     root.classList.toggle('ec-only-wrong', state.onlyWrong);
-    if (!wrong.length) return;
     if (first && !state.focusDone) {
       state.focusDone = true;
-      const q = new URLSearchParams(location.search).get('q');
-      const at = q == null ? -1 : wrong.findIndex(w => String(w.orderNo) === String(q));
+      const q = EC.targetOrder(location.search, location.hash);
+      const at = q == null ? -1 : wrong.findIndex(w => String(w.orderNo) === q);
       if (at >= 0) { focus(root, wrong, at, opts, true); return; }
+      if (q != null) focusOrder(root, q); // 맞힌 문항도 코디·주소에서 집어 열 수 있다(틀린 문항 이동 막대와는 따로)
     }
+    if (!wrong.length) return;
     renderBar(root, wrong, opts);
+  };
+
+  function focusOrder(root, order) {
+    const card = root.querySelector('[data-order="' + order + '"]');
+    if (!card) return;
+    if (state.onlyWrong && !card.classList.contains('ec-wrong')) { state.onlyWrong = false; root.classList.remove('ec-only-wrong'); }
+    card.classList.add('ec-focus');
+    if (card.scrollIntoView) card.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
+
+  /** 접힌 설명(<details>)까지 펼친 뒤 인쇄 창을 연다(학생이 「PDF로 저장」을 고른다). */
+  EC.print = function () {
+    document.querySelectorAll('details').forEach(d => { d.open = true; });
+    window.print();
   };
 
   if (typeof window !== 'undefined') window.ExamCheck = EC;
