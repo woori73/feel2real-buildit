@@ -26,7 +26,7 @@ test('given 통화 없음 when 코디 화면 then 통화 카드 영역 숨김', 
 test('given 남성 목소리 when 「소리로 답해」라고 말하면 then 답 글은 그대로·선택한 목소리로 TTS 요청, 답 아래 「소리로 듣기」 단추는 없다', async ({ page }) => {
   // given
   const tts = [];
-  await page.addInitScript(() => { window.speechSynthesis.speak = () => {}; });
+  await page.addInitScript(() => { window.spokenTexts = []; window.speechSynthesis.speak = u => { window.spokenTexts.push(u.text); }; });
   await open(page, { tts });
   await page.locator('#codiMenuButton').click();
   await page.locator('#codiSettingsOpen').click();
@@ -131,7 +131,7 @@ test('given 인식 응답 없음 when 전화 모드 30초 경과 then 이유를 
 test('given 390px 가명 대화 when 읽기·계속·끄기를 요청하면 then 새 답만 요청한 횟수로 읽는다', async ({page}, info) => {
   const tts = [];
   const answer = '내일 첫 수업은 오후 두 시예요.\n가명반의 준비물은 연습장입니다.';
-  await page.addInitScript(() => { window.speechSynthesis.speak = () => {}; });
+  await page.addInitScript(() => { window.spokenTexts = []; window.speechSynthesis.speak = u => { window.spokenTexts.push(u.text); }; });
   await open(page, { width:390, height:844, personal:true, agentEngine:true, tts, personalReply:answer });
   const completed = page.locator('#codiWorkLog article[data-complete]');
   await say(page, '대답을 소리로 하세요');
@@ -139,7 +139,9 @@ test('given 390px 가명 대화 when 읽기·계속·끄기를 요청하면 then
   const path = info.outputPath('codi-requested-voice-390.png');
   await page.screenshot({path});
   await info.attach('가명 대화 · 요청한 답 읽는 중 · 390px',{path,contentType:'image/png'});
-  expect(tts.map(x=>x.text)).toEqual([answer.replace('\n',' ')]);
+  // 첫 문장 소리만 먼저 요청한다. 서버 목소리가 꺼져 있으면(503) 기기 목소리가 답 전체를 한 번 읽는다.
+  expect(tts.map(x=>x.text)).toEqual(['내일 첫 수업은 오후 두 시예요.']);
+  await expect.poll(() => page.evaluate(() => window.spokenTexts)).toEqual([answer.replace('\n',' ')]);
   await say(page, '다음 수업은 언제야?');
   await expect(completed).toHaveCount(2);
   expect(tts).toHaveLength(1);
@@ -152,6 +154,7 @@ test('given 390px 가명 대화 when 읽기·계속·끄기를 요청하면 then
   await say(page, '준비물 다시 알려 줘');
   await expect(completed).toHaveCount(6);
   expect(tts).toHaveLength(3);
+  expect(await page.evaluate(() => window.spokenTexts.length)).toBe(3);
 });
 
 test('given 자동 읽기의 TTS 요청 대기 중 when 전화 시작 then 늦게 도착한 답을 재생하지 않는다', async ({page}) => {
