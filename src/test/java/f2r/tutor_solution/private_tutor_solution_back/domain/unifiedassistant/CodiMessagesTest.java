@@ -284,6 +284,22 @@ class CodiMessagesTest {
   }
 
   @Test
+  void givenCameraFrameWithQuestion_whenBuildingClaudeRequest_thenFrameAndWebToolsGoTogether() {
+    // given: 「보여 주며 묻기」 장면 한 장 + 질문, 학원 도구 없는 턴
+    var messages = new CodiMessages(null, "quick", "deep", clock);
+    var frame = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("사진", new byte[] {(byte) 0xff, (byte) 0xd8})), "frame");
+    // when
+    var request = messages.request(List.of(), "이거 어떻게 써?", frame, null);
+    // then: 장면은 이번 사용자 차례의 그림 블록, 웹 검색·가져오기는 그대로 붙고 고정 지시는 캐시된다
+    String user = request.messages().getLast().toString();
+    assertThat(user).contains("이거 어떻게 써?", "image");
+    String tools = request.tools().orElseThrow().toString();
+    assertThat(tools).contains("web_search_20260318", "web_fetch_20260318");
+    var system = request.system().orElseThrow().toString();
+    assertThat(system).contains("제조사 공식 설명서", "cacheControl");
+  }
+
+  @Test
   void givenAcademyTurn_whenBuildingRequest_thenCachedSystemCarriesTheSameConnectorGuideAsTheClaudeApp() {
     // given
     var turn = mock(CodiAgentMcp.Turn.class);

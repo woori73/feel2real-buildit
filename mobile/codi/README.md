@@ -31,7 +31,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p
 | `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
 | `CODI_KEY_ALIAS` | `codi-release` |
 
-이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.23-30**을 다운로드해 ZIP 안의 `codi-0.4.23-30.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.24-31**을 다운로드해 ZIP 안의 `codi-0.4.24-31.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
 
 ## 아이콘과 폴드6 검수
 
@@ -44,7 +44,7 @@ python3 test/test_assets.py
 npm test
 ```
 
-1. 폴드6에서 같은 정식 키로 서명된 0.4.23(30) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
+1. 폴드6에서 같은 정식 키로 서명된 0.4.24(31) APK를 열고 **업데이트**를 누른다. 시험판과 서명이 달라 업데이트가 거절될 때만 기존 앱 삭제 후 설치하고 다시 로그인한다.
 2. 홈 화면을 캡처한다. 둥근 사각 아이콘의 연녹색 바탕, 오른쪽 아래 흰 F 심볼 배지, 새싹 잎과 양발 전체, 아이콘 아래 **코디** 이름이 보이는지 확인한다.
 3. 앱을 새로 열어 스플래시에 배지 없는 코디가 보이는지 확인한다. **F2R 코디 시작**을 눌러 처음 연결 안내 또는 재연결 안내를 거친 뒤 Claude 설치 기기는 앱, 미설치 기기는 Play 스토어로 이동하는지 확인한다. 활성 연결 기기는 바로 이동한다.
 
@@ -112,6 +112,14 @@ npm run build:android
 - 검증: `npm test`(버튼·명령·딥링크 JS), `./gradlew :app:testDebugUnitTest`(문구·딥링크 규칙), PR의 **Codi Android home widget** 워크플로가 에뮬레이터에서 위젯을 실제로 그려 `codi-widget-render` 아티팩트로 남긴다. 실기기에서는 버튼 → 런처 확인창 → 홈 화면 위젯 → 탭 시 음성 대화 이동을 녹화한다.
 
 업무 마이크와 전화 대화는 최종 인식 결과를 입력창에 표시한 뒤 전송한다. Android 네이티브에서 약 2.5초의 문장 끝 무음 힌트와 마지막 결과를 기다리는 finish 동작을 쓰려면 이 브리지 패치를 포함해 APK를 다시 빌드한다. 전화 대화는 최종 문장을 1.5초 동안 보여 준다. 네·아니요·취소 같은 짧은 대답, 직전 질문이나 승인 카드에 대한 답은 일반 메시지로 전송한다. 그 밖의 한두 어절 조각이나 네트워크 오류 때는 입력창에 남긴다. 실제 무음 감지는 휴대폰의 인식 서비스에 따라 다를 수 있다.
+
+## 보여 주며 묻기 0.4.24(31)
+
+- 원장 요청(2026-12-13): 카메라를 켜고 전자기기·물건을 보여 주며 사용법을 물으면, 코디가 실시간으로 찾아 알려 준다.
+- 입력창 ＋ → **보여주며 묻기**를 누르면 코디 화면 안(입력창 위)에 뒷카메라 화면이 켜진다(WebView `getUserMedia`, `codi_show_ask.js`). 켜 둔 채 적거나 마이크·전화 버튼으로 말하면, 보낼 때마다 지금 장면 한 장이 일반 사진 첨부와 같은 길(크기 맞춤·최근 사진 보관 규칙)로 질문과 함께 간다. 무엇인지 알아보고 웹 검색으로 공식 설명서를 찾을지는 모델이 정한다.
+- 이를 위해 `android.permission.CAMERA`와 `android.hardware.camera`(required=false)를 넣었다. 처음 누를 때 안드로이드 카메라 권한 창이 한 번 뜬다(Capacitor `BridgeWebChromeClient`가 요청). 이 권한이 생기면 기존 「사진 찍기」도 첫 사용 때 같은 권한을 묻는다.
+- 다른 앱으로 가거나 화면을 떠나면 카메라는 꺼진다. 다시 켜는 것은 사람이 누른다.
+- 검증: `npm test`(`test/camera.test.mjs`), `node --test src/test/js/codi_show_ask.test.js`, `e2e/unified-assistant/codi-show-ask.spec.js`(가짜 카메라). 실기기: 처음 누를 때 권한 창 → 허용 → 화면 → 「이거 어떻게 써?」 → 답에 모델명·짧은 단계·출처.
 
 ## 떠 있는 코디를 접어 두기 0.4.23(30)
 

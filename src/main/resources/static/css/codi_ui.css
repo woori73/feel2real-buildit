@@ -192,20 +192,35 @@ body:has(#codiChat) { background: var(--codi-paper); color: var(--codi-ink); }
 .codi-mic[aria-pressed=true], #codiPhotoToggle[aria-expanded=true], #codiPhotoToggle[aria-pressed=true] { background: var(--codi-accent-soft); color: var(--codi-accent); border: 0; }
 #codiWorkSend { background: var(--codi-accent); color: var(--codi-accent-ink); }
 #codiWorkSend:disabled { background: var(--codi-hover); color: var(--codi-muted); }
-/* 첨부 고르기: 카메라 · 사진 · 파일 세 칸(같은 크기, 아이콘 + 글) */
+/* 첨부 고르기: 카메라 · 보여 주며 묻기 · 사진 · 파일 네 칸(같은 크기, 아이콘 + 글) */
 #codiGradingPhotos {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--codi-s2); margin: 0 0 var(--codi-s2); padding: var(--codi-s2);
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--codi-s2); margin: 0 0 var(--codi-s2); padding: var(--codi-s2);
   border: 1px solid var(--codi-line); border-radius: var(--codi-r-card); background: var(--codi-surface); max-height: none; overflow: visible;
 }
 #codiGradingPhotos[hidden] { display: none; }
-#codiGradingPhotos .codi-photo-add, #codiGradingPhotos #codiCapture {
+#codiGradingPhotos .codi-photo-add, #codiGradingPhotos #codiCapture, #codiGradingPhotos #codiShowAskOpen {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--codi-s1);
   min-height: 72px; width: 100%; margin: 0; padding: var(--codi-s2); border: 0; border-radius: var(--codi-r-field);
   background: var(--codi-raised); color: var(--codi-ink); font: inherit; font-size: var(--codi-t-sm); cursor: pointer;
 }
-#codiGradingPhotos .codi-photo-add:hover, #codiGradingPhotos #codiCapture:hover { background: var(--codi-hover); }
+#codiGradingPhotos .codi-photo-add:hover, #codiGradingPhotos #codiCapture:hover, #codiGradingPhotos #codiShowAskOpen:hover { background: var(--codi-hover); }
+#codiGradingPhotos #codiShowAskOpen { padding-inline: 2px; text-align: center; line-height: 1.25; word-break: keep-all; overflow-wrap: normal; }
 #codiGradingPhotos svg { width: 24px; height: 24px; color: var(--codi-accent); }
-#codiGradingPhotos #codiCapture:disabled { opacity: .5; }
+#codiGradingPhotos #codiCapture:disabled, #codiGradingPhotos #codiShowAskOpen:disabled { opacity: .5; }
+/* 보여 주며 묻기: 입력창 바로 위 카메라 화면(대화 기록은 위에 그대로 보인다) */
+.codi-show-ask { position: relative; margin: 0 0 var(--codi-s2); border-radius: var(--codi-r-card); overflow: hidden; background: #000; }
+.codi-show-ask[hidden] { display: none; }
+.codi-show-ask video { display: block; width: 100%; height: min(34dvh, 300px); object-fit: cover; background: #000; }
+/* 카메라가 켜진 동안은 얼굴을 위 줄의 작은 얼굴로 줄여 대화와 입력창 자리를 남긴다. */
+#codiChat.show-ask-active .codi-face { --codi-face: 64px; padding-bottom: 0; }
+#codiChat.show-ask-active .codi-face-name { display: none; }
+.codi-show-ask #codiShowAskClose {
+  position: absolute; top: var(--codi-s2); right: var(--codi-s2); display: grid; place-items: center; width: 44px; height: 44px;
+  border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer;
+}
+.codi-show-ask #codiShowAskClose svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 2; fill: none; }
+.codi-show-ask p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: var(--codi-s2) var(--codi-s3);
+  background: linear-gradient(transparent, rgba(0, 0, 0, .6)); color: #fff; font-size: var(--codi-t-sm); }
 
 /* ---------- 4. 시트 한 가지 ---------- */
 #codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect {
