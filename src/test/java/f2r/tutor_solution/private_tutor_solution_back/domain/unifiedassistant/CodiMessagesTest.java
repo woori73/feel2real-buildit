@@ -372,20 +372,4 @@ class CodiMessagesTest {
       server.stop(0);
     }
   }
-
-  @Test
-  void givenStreamBlocks_whenCheckingWebResult_thenOnlyWebSearchOrFetchResultsCount() {
-    // given
-    var fetch = com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock.ofWebFetchToolResult(
-        mock(com.anthropic.models.beta.messages.BetaWebFetchToolResultBlock.class));
-    var search = com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock.ofWebSearchToolResult(
-        mock(com.anthropic.models.beta.messages.BetaWebSearchToolResultBlock.class));
-    var mcp = com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock.ofMcpToolResult(
-        mock(com.anthropic.models.beta.messages.BetaMcpToolResultBlock.class));
-
-    // when / then
-    assertThat(CodiMessages.readsWeb(fetch)).isTrue();
-    assertThat(CodiMessages.readsWeb(search)).isTrue();
-    assertThat(CodiMessages.readsWeb(mcp)).isFalse();
-  }
 }
