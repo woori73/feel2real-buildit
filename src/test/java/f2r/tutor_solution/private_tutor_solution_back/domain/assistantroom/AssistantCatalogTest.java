@@ -94,6 +94,22 @@ class AssistantCatalogTest {
   }
 
   @Test
+  void givenBundledCatalog_whenLoaded_thenFiveMainAssistantsComeFirst() {
+    // given: 원장 지시(2026-12-14) 코디 비서 목록은 Claude·ChatGPT·뮤즈·피클·그록 중심
+    var catalog = new AssistantCatalog();
+
+    // when
+    var ids = catalog.entries().stream().map(AssistantCatalog.Entry::id).toList();
+
+    // then
+    assertThat(ids.subList(0, 5)).containsExactly("claude", "chatgpt", "muse", "pickle", "grok");
+    assertThat(catalog.find("muse").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.MCP);
+    assertThat(catalog.find("pickle").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
+    assertThat(catalog.find("grok").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
+    assertThat(ids).contains("perplexity", "gemini");
+  }
+
+  @Test
   void givenBundledPerplexity_whenLoaded_thenReadOnlyJoinAndReadJoinParses() {
     // given / when: 퍼플렉시티 앱은 비서방 링크를 읽기만 한다(2026-12-12 실기기)
     var catalog = new AssistantCatalog();
