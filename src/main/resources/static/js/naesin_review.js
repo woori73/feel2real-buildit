@@ -70,7 +70,7 @@
     }
     else $('nt-again').addEventListener('click', again);
     if (examCode && !fixed()) { $('nt-list').href = NT.listUrl(examCode); const back = $('nt-back'); if (back) back.href = NT.listUrl(examCode); }
-    if (window.ExamCheck) ExamCheck.decorate($('review'), data.items, { attemptId, toggles: false, chips: false });
+    if (window.ExamCheck) ExamCheck.decorate($('review'), data.items, { attemptId, toggles: false, chips: false, ask: NT.isApp(), print: true });
   }
 
   async function again() {
@@ -98,6 +98,9 @@
     }
     data.items.sort((a, b) => (a.orderNo || 0) - (b.orderNo || 0));
     if (!data.items.some(i => !i.isCorrect)) filter = 'all';
+    // ?q=7·#q-7로 연 문항이 「틀린 문제」 보기에 없으면(맞힌 문항) 전체로 열어 그 문항을 보여 준다.
+    const target = window.ExamCheck && ExamCheck.targetOrder(location.search, location.hash);
+    if (target && data.items.some(i => String(i.orderNo) === target && !((!data.versionHash || i.autoScore) && !i.isCorrect))) filter = 'all';
     document.title = '채점 결과 · ' + data.examTitle;
     render();
   }
