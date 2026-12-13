@@ -310,7 +310,7 @@ class McpAssistantRoomToolsTest {
     for (var row : rows) assertThat(((Map<?, ?>) row).keySet()).map(String::valueOf)
         .contains("id", "name", "goodAt", "join", "status")
         .doesNotContain("playUrl", "iosUrl", "androidPackage", "loginPlan");
-    assertThat((String) result.get("note")).contains("[[화면: gather]]").contains("비밀번호·인증번호를 묻거나 받지 마세요");
+    assertThat((String) result.get("note")).contains("[[화면: gather]]").contains("비밀번호·인증번호는 코디를 거치지 않습니다");
     verifyNoInteractions(rooms);
   }
 

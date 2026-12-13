@@ -107,13 +107,14 @@ class CodiAssistantNamesTest {
   }
 
   @Test
-  void givenBothEngines_whenSystemPromptsAreRead_thenHandoffTextCarriesOnlyTheOwnersTask() {
+  void givenBothEngines_whenSystemPromptsAreRead_thenOnlyTheOldEngineCarriesTheHandoffRule() {
     // given: 지시문에 기기 상태·등록 비서 목록이 들어간 일(2026-12-11)
     String rule = CodiPhoneAction.ASSISTANT_NAME_RULE;
     // when / then
     assertThat(rule).contains("카드 대상 값과 기기 상태는 코디 안쪽 값입니다");
     assertThat(CodiAgentPrompt.SYSTEM).contains(rule);
-    assertThat(CodiMessages.system(CodiMessages.CLAUDE, false)).contains(rule);
+    // 새 코디 입구(2026-12-14)는 규칙 없이 사실 머리말만 둔다. 등록 비서 이름은 이번 턴 맥락의 데이터 줄로 간다.
+    assertThat(CodiMessages.system(CodiMessages.CLAUDE, false)).doesNotContain(rule);
   }
 
   @Test
@@ -141,7 +142,7 @@ class CodiAssistantNamesTest {
   }
 
   @Test
-  void givenBothEngines_whenSystemPromptsAreRead_thenTheyCarryTheNameOnlyRule() {
+  void givenBothEngines_whenSystemPromptsAreRead_thenOnlyTheOldEngineCarriesTheNameRule() {
     // given
     String rule = CodiPhoneAction.ASSISTANT_NAME_RULE;
     // when
@@ -150,6 +151,6 @@ class CodiAssistantNamesTest {
     // then
     assertThat(rule).contains("사용자가 붙인 앱 이름").contains("그 이름으로 말합니다");
     assertThat(work).contains(rule);
-    assertThat(agent).contains(rule);
+    assertThat(agent).doesNotContain(rule);
   }
 }

@@ -30,7 +30,7 @@ class CodiDefaultBrainRoutingTest {
     // given
     var engine = mock(ClaudeCodiChatEngine.class);
     var gpt = mock(CodiChatGpt.class);
-    when(gpt.text(eq(true), anyString(), anyString(), eq(1200)))
+    when(gpt.text(eq(true), anyString(), anyString(), eq(CodiLimits.OUTPUT_TOKENS)))
         .thenReturn(new CodiChatGpt.Completion(" 일치: 없음 010-1234-5678 ", "work", 30, 4, 0));
     var chief = new CodiChiefCompare(engine, gpt, chatgpt);
     // when
@@ -39,8 +39,8 @@ class CodiDefaultBrainRoutingTest {
     // then
     assertThat(compared).isEqualTo(new CodiChiefCompare.Report("일치: 없음 가림", 30, 4));
     assertThat(reviewed.text()).isEqualTo("일치: 없음 가림");
-    verify(gpt).text(eq(true), eq(CodiChiefCompare.rules(null)), contains("[비서 A]"), eq(1200));
-    verify(gpt).text(eq(true), eq(CodiChiefCompare.REVIEW_RULES), contains("[원래 계획]\n주말 전시 조사"), eq(1200));
+    verify(gpt).text(eq(true), eq(CodiChiefCompare.rules(null)), contains("[비서 A]"), eq(CodiLimits.OUTPUT_TOKENS));
+    verify(gpt).text(eq(true), eq(CodiChiefCompare.REVIEW_RULES), contains("[원래 계획]\n주말 전시 조사"), eq(CodiLimits.OUTPUT_TOKENS));
     verifyNoInteractions(engine);
   }
 

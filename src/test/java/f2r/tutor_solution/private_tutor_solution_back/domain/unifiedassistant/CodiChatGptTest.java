@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -42,6 +43,8 @@ class CodiChatGptTest {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.test/mcp");
     when(turn.bearer()).thenReturn("fixture-turn");
+    when(turn.visibleTools()).thenReturn(Map.of(CodiAgentMcp.F2R_SERVER, List.of("assistant_room_read"),
+        CodiAgentMcp.WIKI_SERVER, List.of("get_final_context"), CodiAgentMcp.LOCAL_TOOLS, List.of()));
     var request = new AtomicReference<JsonNode>();
     var firstDelta = new CountDownLatch(1);
     var streamObserved = new AtomicReference<Boolean>();
@@ -99,16 +102,18 @@ class CodiChatGptTest {
       assertThat(input.get(input.size() - 2).path("role").asText()).isEqualTo("developer");
       assertThat(input.get(input.size() - 2).path("content").asText()).contains("2026-12-10 목요일 18:25");
       assertThat(input.get(input.size() - 1).path("role").asText()).isEqualTo("user");
-      // 학원 도구가 붙은 턴은 Claude 앱이 커넥터에서 받는 것과 같은 F2R·Wiki 안내문을 받는다
-      assertThat(request.get().path("instructions").asText())
-          .contains(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.forCodi());
+      // 학원 도구가 붙은 턴은 사실 머리말(원장·승인 카드)만 받는다(2026-12-14 대본 삭제)
+      assertThat(request.get().path("instructions").asText()).isEqualTo(CodiMessages.system(CodiMessages.OPENAI, true));
       assertThat(request.get().path("store").asBoolean()).isFalse();
       var tools = request.get().path("tools");
       assertThat(tools.get(0).path("server_url").asText()).isEqualTo("https://example.test/mcp");
       assertThat(tools.get(1).path("server_url").asText()).isEqualTo("https://example.test/mcp/wiki");
-      assertThat(tools.get(0).path("allowed_tools").isMissingNode()).isTrue();
+      // 두 연결 모두 이번 턴에 보이는 도구(핵심·찾은 도구)만 허용하고, 그다음 웹 검색·f2r_find_tools
+      assertThat(tools.get(0).path("allowed_tools").toString()).isEqualTo("[\"assistant_room_read\"]");
+      assertThat(tools.get(1).path("allowed_tools").toString()).isEqualTo("[\"get_final_context\"]");
       assertThat(tools.get(1).path("authorization").asText()).isEqualTo("fixture-turn");
       assertThat(tools.get(2).path("type").asText()).isEqualTo("web_search");
+      assertThat(tools.get(3).path("name").asText()).isEqualTo(CodiAgentMcp.FIND_TOOLS);
     } finally {
       server.stop(0);
     }

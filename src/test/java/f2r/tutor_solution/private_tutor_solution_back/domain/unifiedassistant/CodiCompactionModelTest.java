@@ -70,6 +70,8 @@ class CodiCompactionModelTest {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
     when(turn.bearer()).thenReturn("test-bearer");
+    when(turn.visibleTools()).thenReturn(java.util.Map.of(CodiAgentMcp.F2R_SERVER, java.util.List.of("assistant_room_read"),
+        CodiAgentMcp.WIKI_SERVER, java.util.List.of("get_final_context"), CodiAgentMcp.LOCAL_TOOLS, java.util.List.<String>of()));
     var messages = new CodiMessages(null, "quick", "deep", clock);
     var history = List.of(
         new CodiMessages.Exchange(CodiCompaction.LABEL, "결정된 일"),

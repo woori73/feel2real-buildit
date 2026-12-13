@@ -200,20 +200,19 @@ class CodiAttachmentContextTest {
     String line = CodiPhoneAction.readinessNote(true, helper);
 
     // then
-    assertThat(line).contains("08:44 시도에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다",
-        "그 뒤 사용자가 다시 켰는지는 다음 시도에서 확인됩니다");
+    assertThat(line).contains("08:44 시도에서 접근성 꺼짐으로 거절됨");
   }
 
   // ---- 3. 위임 대신 직접 ----
 
   @Test
-  void givenPhoneToolDescription_whenRead_thenF2rRecordsAreLookedUpWithF2rTools() {
+  void givenPhoneToolDescription_whenRead_thenItIsTwoFactualSentences() {
     // given / when
     String description = CodiPhoneAction.DESCRIPTION;
 
-    // then: 외부 비서는 F2R 기록을 볼 수 없다는 사실(승인 대기 초안 포함)
-    assertThat(description).contains("F2R·코디 안의 기록(승인 대기 초안", "외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다",
-        "codi_pending_approvals");
+    // then: 할 수 있는 일과 실행 주체만 적은 두 문장(규칙·대본 없음, 입구를 가볍게 2026-12-14)
+    assertThat(description).contains("DELEGATE", "사용자가 카드에서 확인해 실행");
+    assertThat(description.split("(?<=[.!?])\\s+")).hasSize(2);
   }
 
   // ---- 4. 지난 사진을 맞게 설명한 답을 거두지 않기(2차 실사용) ----

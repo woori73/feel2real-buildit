@@ -18,24 +18,16 @@ final class CodiPhoneAction {
 
   static final String TOOL = "phone_action";
   static final String CARD = "PHONE_ACTION";
+  /** 무엇을 하는 도구인지(사실만, 2026-12-14 원장 지시 「코디 입구를 가볍게」). */
   static final String DESCRIPTION =
-      "휴대폰 앱에서 할 일을 카드로 준비합니다. 알람·타이머·일정은 기본 앱을 여는 카드이며 기기 직접 조작 권한이 없어도 준비합니다. "
-          + "카카오톡은 방 이름과 보낼 내용을 담은 카드로 준비하며 직접 조작을 사용할 수 없는 기기에서는 공유로 엽니다. "
-          + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다. "
-          + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
-          + "비서방에 글·질문을 올리거나 비서방 비서에게 일을 맡기는 것은 비서방 도구로 합니다"
-          + "(여러 비서에게 같은 질문을 묻고 답을 모으기는 ask_assistants, 비서마다 일 맡기기는 assistant_task_assign, 글 올리기는 assistant_room_post). "
-          + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
-          + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
-          + "F2R·코디 안의 기록(승인 대기 초안·작업 상태·학생·출결·수납·학생부 등)은 외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다"
-          + "(승인 기다리는 카드·초안은 codi_pending_approvals). "
-          + "코디에 F2R 도구가 연결돼 있으면 사용자의 Claude에 연결된 것과 같은 F2R 도구입니다. "
-          + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
-          + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
-          + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다. "
-          + "target은 외부 비서에게 가지 않습니다. "
-          + "이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 휴대폰에서 끝까지 할 일(일정 만들기·카카오톡 보내기 등)은 phone_task가 직접 하고, "
-          + "이 카드는 도우미가 연결되지 않았을 때나 사용자가 카드·공유를 원할 때 씁니다.";
+      "휴대폰 앱 할 일(알람·타이머·일정·지도·유튜브·전화·문자·메일·카카오톡·로봇청소기, 다른 AI 비서 앱에 지시 넘기기 DELEGATE)을 카드로 준비합니다."
+          + " 서버는 실행하지 않고, 사용자가 카드에서 확인해 실행합니다.";
+
+  /** 도구 정의(이름·설명·입력 형식). 두 엔진과 f2r_find_tools가 같은 값을 쓴다. */
+  static Map<String, Object> definition() {
+    return Map.of("name", TOOL, "description", DESCRIPTION, "inputSchema",
+        Map.of("type", "object", "properties", schema(), "required", java.util.List.of("app", "action")));
+  }
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -49,7 +41,7 @@ final class CodiPhoneAction {
         "description", "KAKAOTALK=SEND, MAP·YOUTUBE=SEARCH, ASSISTANT_A/B/3~10/ASSISTANTS=DELEGATE, ROBOT=START·STOP·HOME,"
             + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
     fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(사용자 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
-        + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 사용자가 말한 그대로, 80자 이내"));
+        + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소는 서버가 받지 않음). 80자 이내"));
     fields.put("message", Map.of("type", "string", "description",
         "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시 전문(받는 비서는 이 글만 받음). " + MESSAGE_MAX + "자 이내"));
     fields.put("record", Map.of("type", "boolean", "description", "사용자가 이 작업의 화면 녹화를 원하면 true"));
@@ -76,7 +68,22 @@ final class CodiPhoneAction {
       비서방에 참여한 비서(AI_CONNECTOR·AI_LINK)의 글과 코디 전달 글(RELAYED)은 사용자가 올리기 전에 승인한 글입니다.
       """;
 
-  static final String PRIVATE_NOTICE = "학생 정보는 외부 비서에 넘기지 않습니다. 학부모·장부 정보도 코디 안에서만 처리해요.";
+  /**
+   * 이번 턴 학원 명단 이름 가리기(서버가 넣는다). DELEGATE 글에 명단 이름이 있으면 parse가 도구 오류로 돌려줘 모델이 다시 쓰게 한다.
+   * 답이 끝난 뒤 답 전체를 고정 문구로 바꾸던 방식은 없앴다(2026-12-14 원장 실사용: 「학생 이름·연락처는 쓰지 마세요」에 걸려 다음 차례마다 같은 문구).
+   */
+  private static final ThreadLocal<java.util.function.UnaryOperator<String>> ROSTER_MASK = new ThreadLocal<>();
+
+  static <T> T withRosterMask(java.util.function.UnaryOperator<String> mask, java.util.function.Supplier<T> call) {
+    var previous = ROSTER_MASK.get();
+    ROSTER_MASK.set(mask);
+    try {
+      return call.get();
+    } finally {
+      if (previous == null) ROSTER_MASK.remove(); else ROSTER_MASK.set(previous);
+    }
+  }
+
   /** 메일·계정을 들여다보는 일: 모든 규칙(찾기만·광고 제외·계정 별칭·로그인은 사람·결과 공유). */
   static final String HANDOFF_RULES = String.join("\n",
       "찾기·정리만, 보내기·결제·예약·삭제 금지",
@@ -150,11 +157,6 @@ final class CodiPhoneAction {
         + " 휴대폰의 다른 비서 앱에는 학생·학부모·출결·수납·장부 자료와 연락처를 보내지 않습니다."
         + " 그 자료 없이 할 수 있는 일이면 그 말을 빼고 message를 다시 쓰고,"
         + " 비서방에 올리거나 비서방 비서에게 맡기는 일이면 비서방 도구(ask_assistants·assistant_task_assign·assistant_room_post)로 합니다.";
-  }
-
-  /** 모델이 다시 쓸 수 없는 차례(답이 이미 끝남)에 사용자에게 보이는 글: 같은 안내 + 걸린 말. */
-  static String privateNotice(String matched) {
-    return PRIVATE_NOTICE + " (걸린 말: 「" + matched + "」)";
   }
 
   /** 넣지 말라는 말 뒤에 오는 말. */
@@ -363,7 +365,7 @@ final class CodiPhoneAction {
     String shown = text.length() > 40 ? text.substring(0, 40) + "…" : text;
     return "message는 받는 비서에게 가는 지시 전문이어야 합니다(지금 「" + shown + "」, 낱말 " + words + "개)."
         + " 받는 비서는 이 대화·첨부·F2R 자료를 보지 못하고 message 글만 받습니다."
-        + " 맡길 일이면 할 일·필요한 자료·원하는 결과를 문장으로 써서 다시 부르고, 코디 도구로 할 수 있는 일이면 이 도구를 부르지 말고 직접 하세요."
+        + " 할 일·필요한 자료·원하는 결과를 문장으로 쓴 message면 넘어갑니다. 코디 도구로 할 수 있는 일은 코디가 직접 할 수 있습니다."
         + (target == null || target.isBlank() ? "" : " target 값은 받는 비서에게 가지 않습니다.");
   }
 
@@ -399,6 +401,8 @@ final class CodiPhoneAction {
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty(), "외부 비서에게 맡길 일을 알려 주세요.");
         String blocked = privateMatch(target + " " + message);
+        var roster = ROSTER_MASK.get();
+        if (blocked == null && roster != null && !message.equals(roster.apply(message))) blocked = ROSTER_NAME_MATCH;
         if (blocked != null) throw new IllegalArgumentException(privateRefusal(blocked));
         String unclear = notInstruction(message, target);
         if (unclear != null) throw new IllegalArgumentException(unclear);
@@ -533,14 +537,9 @@ final class CodiPhoneAction {
     };
   }
 
-  /** 도우미가 할 수 있는 일(사실). 모델이 「권한이 꺼져 있다」고 짐작하지 않게 연결됨 줄에 붙인다. */
-  static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·내 파일·갤러리·설정 앱 탐색 포함)."
-      + " 보내기·결제·삭제·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 넣습니다.";
-  /** 화면 읽기만 하는 도구(사실). 통화 중·다른 앱에서 「이 화면」을 물을 때 모델이 고른다. */
-  static final String SCREEN_READ_CAN = "지금 앞 화면을 누르지 않고 읽기만 하려면 phone_screen_read(화면 글·가린 사진 한 장).";
-  /** 휴대폰 사용법 묻기(사실). 기능·설정 위치를 모를 때 모델이 고른다(낱말 분기 없음). */
-  static final String HOWTO_CAN = "휴대폰 기능·설정 위치를 모르면 phone_ask_device_assistant(휴대폰 비서에게 글로 묻기, 전에 배운 방법은 기억에서 바로)."
-      + " 실제로 할 일이면 phone_task가 같은 작업 안에서 묻고 바로 실행합니다.";
+  /** 도우미가 할 수 있는 일과 휴대폰 도구 이름(사실). 연결됨 줄에 붙인다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답). */
+  static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·갤러리·설정 앱 탐색 포함)."
+      + " 휴대폰 도구: phone_task(조작), phone_screen_read(지금 화면 읽기), phone_ask_device_assistant(휴대폰 비서에게 사용법 묻기).";
   private static final java.time.format.DateTimeFormatter HH_MM =
       java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
 
@@ -552,36 +551,22 @@ final class CodiPhoneAction {
   static String readinessNote(boolean ready,
       f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
     if (helper == null) return readinessNote(ready);
-    var line = new StringBuilder("\n[기기 상태] ");
-    if (helper.ready()) {
-      line.append("「코디 도우미」 연결됨: phone_task로 사용자 휴대폰 화면을 보고 눌러 일을 끝까지 할 수 있습니다(일정 만들기·카카오톡 방에 보내기·파일 찾기처럼 여러 단계인 일 포함). ")
-          .append(HELPER_CAN).append(" ").append(SCREEN_READ_CAN).append(" ").append(HOWTO_CAN);
-      if (helper.accessibilityOff())
-        line.append(" 단, ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
-            .append("에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다(휴대폰 설정에서 다시 켜야 함)."
-                + " 그 뒤 사용자가 다시 켰는지는 다음 시도에서 확인됩니다.");
-      if (helper.runningGoal() != null)
-        line.append(" 지금 진행 중인 휴대폰 작업: 「").append(helper.runningGoal()).append("」(")
-            .append(HH_MM.format(helper.runningSince())).append("부터")
-            .append(helper.runningStep() > 0 ? ", " + helper.runningStep() + "걸음째" : "")
-            .append(helper.runningLast() != null ? ", 마지막: " + helper.runningLast() : "")
-            .append("). 끝나면 결과가 대화에 올라옵니다. 같은 일이면 같은 goal로 phone_task를 불러 진행 상황·결과를 받고,"
-                + " 다른 일을 하려면 phone_task의 stopRunning=true로 멈추고 시작합니다.");
-      line.append(" phone_action 카드는 사용자가 카드·공유를 원할 때 씁니다.");
-    } else {
-      line.append("「코디 도우미」 연결 안 됨: 휴대폰 앱 일은 phone_action 카드로 준비합니다. 사용자가 휴대폰에서 직접 해 달라고 하거나 연결을 원하면 phone_task를 부르면 연결 카드가 뜹니다.");
-    }
-    if (ready) return line + readinessNote(true);
-    return line + "\n[기기 상태] 이 앱에서는 phone_action 카드의 [휴대폰에서 직접 실행](시연 앱 기능)만 꺼져 있어 카톡·비서 앱 카드는 [공유로 보내기]로 보냅니다."
-        + " 「코디 도우미」 조작과는 별개입니다. 알람·타이머·일정·지도·전화·문자·메일 카드는 코디 앱에서 기본 앱으로 열 수 있습니다.";
+    var line = new StringBuilder("\n[기기 상태] 「코디 도우미」 ").append(helper.ready() ? "연결됨" : "연결 안 됨");
+    if (helper.ready() && helper.accessibilityOff())
+      line.append(", ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
+          .append("에서 접근성 꺼짐으로 거절됨");
+    if (helper.ready() && helper.runningGoal() != null)
+      line.append(", 진행 중 작업 「").append(helper.runningGoal()).append("」(").append(HH_MM.format(helper.runningSince())).append("부터")
+          .append(helper.runningStep() > 0 ? ", " + helper.runningStep() + "걸음째" : "")
+          .append(helper.runningLast() != null ? ", 마지막: " + helper.runningLast() : "").append(")");
+    line.append(".");
+    if (helper.ready()) line.append(" ").append(HELPER_CAN);
+    return line.append(readinessNote(ready)).toString();
   }
 
-  /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 이번 턴 맥락 블록에만 붙는다). */
+  /** 이번 요청을 보낸 앱에서 phone_action 카드의 직접 실행이 되는지(사실 한 줄, 이번 턴 맥락 블록에만 붙는다). */
   static String readinessNote(boolean ready) {
-    return ready
-        ? "\n[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action)."
-        : "\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·비서 앱 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
-            + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있습니다.";
+    return ready ? "\n[기기 상태] phone_action 직접 실행 가능." : "\n[기기 상태] phone_action 직접 실행 꺼짐(카드는 공유로 보냄).";
   }
 
   /** 저장된 답에서 카드 문구 앞에 붙는 표시. 모델 기록에는 카드 내용이 남고, 방금 받은 답의 화면 글에서는 이 표시부터 떼어 카드로만 보인다. */
