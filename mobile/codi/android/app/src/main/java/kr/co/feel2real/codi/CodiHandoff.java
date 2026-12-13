@@ -67,6 +67,8 @@ final class CodiHandoff {
   static final String PASTE_TOAST = "지시문을 복사했어요. 입력창을 길게 눌러 붙여넣기 하세요";
   /** 공유를 받는다고 하고 글을 버리는 앱(예: 일부 비서 앱)이 있어, 공유로 넘길 때도 복사해 둔다. */
   static final String SHARE_TOAST = "지시문도 복사해 두었어요. 입력창이 비어 있으면 길게 눌러 붙여넣기 하세요";
+  /** 공유창(앱 고르기)으로 넘길 때도 글을 복사해 둔다. 고른 앱이 글을 버려도 붙여넣기로 이어진다. */
+  static final String OPEN_TOAST = "글도 복사해 두었어요. 받는 앱 입력창이 비어 있으면 길게 눌러 붙여넣기 하세요";
 
   /** 글을 넘기는 길: 공유로 바로 / 복사 뒤 앱 열기 / 복사 뒤 기본 비서 열기. */
   enum Route {

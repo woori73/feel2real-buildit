@@ -383,6 +383,24 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 승인 대기 초안 when jobId 없이 상태 조회 then 가린 보기·planHash로 대기 목록을 준다")
+  void pendingDrafts_listsReviewRequiredWithoutJobId() {
+    // given: 대화의 「승인 기다리는 초안 보여 줘」(2026-12-13 실사용: 도구가 없어 외부 비서 위임 카드가 뜸)
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    when(jobs.findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(eq(1L), eq(CoordJob.REVIEW_REQUIRED), any()))
+        .thenReturn(List.of(store.get(jobId)));
+
+    // when
+    Map<String, Object> out = service.pendingDrafts(ADMIN, "https://f2r.test");
+
+    // then
+    assertThat(out.get("count")).isEqualTo(1);
+    assertThat(out.toString()).contains(jobId, store.get(jobId).getPlanHash(), "review_required").doesNotContain("김민수");
+    verify(jobs).findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(1L, CoordJob.REVIEW_REQUIRED, NOW);
+  }
+
+  @Test
   @DisplayName("given 초안 when 같은 planHash로 승인 then 기록·재확인 후 completed")
   void approve_records() {
     // given
@@ -713,6 +731,47 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 확인한 채점 기록 정리 when 관리자가 10분 안 되돌리기 then 돌린 수와 선생님이 고쳐 건너뛴 수를 알린다")
+  void gradingCleanup_undoReportsSkippedRows() {
+    // given
+    withRecordAndCleanupActions();
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", Map.of("gradingRows", 2), "gradingIds", List.of(1L, 2L), "resultGradingIds", List.of()), "정리", "정리");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.execute(eq(CoordGradingCleanup.KIND), any())).thenReturn(Map.of("label", "정리",
+        "batchId", "b-1", "counts", Map.of(), "weaknessStudentIds", List.of()));
+    when(cleanupActions.undoCounted(any(), any())).thenReturn(Map.of("restored", 1, "skippedChanged", 1, "skippedOldBackup", 0));
+    var view = service.requestGradingCleanup(ADMIN, "grant", REQ, 3L, "");
+    service.confirmFromChat(ADMIN, (String) view.get("jobId"), (String) view.get("planHash"), "");
+
+    // when
+    var undone = service.undoFromChat(ADMIN, (String) view.get("jobId"), null, "");
+
+    // then
+    assertThat(undone.get("status")).isEqualTo("cancelled");
+    assertThat((String) undone.get("message")).contains("1건을 정리 전 값으로", "선생님이 고친 기록 1건은 덮어쓰지 않고")
+        .doesNotContain("예전 백업");
+    assertThat(undone.get("undoCounts")).isEqualTo(Map.of("restored", 1, "skippedChanged", 1, "skippedOldBackup", 0));
+    verify(cleanupActions, never()).undo(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 되돌리기 건수 when 문구 then 건너뛴 것이 없으면 돌린 수만, 예전 백업은 따로 알린다")
+  void gradingCleanupUndoMessage() {
+    // given
+    Map<String, Integer> clean = Map.of("restored", 3, "skippedChanged", 0, "skippedOldBackup", 0);
+    Map<String, Integer> old = Map.of("restored", 0, "skippedChanged", 0, "skippedOldBackup", 2);
+
+    // when
+    String a = CoordinatorService.gradingCleanupUndoMessage(clean);
+    String b = CoordinatorService.gradingCleanupUndoMessage(old);
+
+    // then
+    assertThat(a).isEqualTo("채점 기록 3건을 정리 전 값으로 되돌렸습니다.");
+    assertThat(b).contains("0건을", "예전 백업 2건은 안전한지 확인할 수 없어 되돌리지 않았습니다.").doesNotContain("선생님");
+  }
+
+  @Test
   @DisplayName("given 정리할 기록 없음 when 채점 기록 정리 초안 then 초안을 만들지 않고 NOTHING_TO_CLEAN")
   void gradingCleanup_nothingToClean() {
     // given
@@ -728,5 +787,44 @@ class CoordinatorServiceTest {
     // then
     assertThat(out).containsEntry("status", "NOTHING_TO_CLEAN");
     verify(jobs, never()).save(any());
+  }
+
+  @Test
+  void givenNoBusinessId_whenOwnerAsksForOneStudentMonthlyBillDraft_thenUsesTheOnlyBusinessInsteadOfFailing() {
+    // given: businessId is optional in f2r_tuition_bill_month. The owner has one business (3).
+    CoordMonthlyBilling billing = mock(CoordMonthlyBilling.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "billing", billing);
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("requestId", REQ).put("month", "2026-12").put("studentId", 11);
+    when(billing.draft(3L, args)).thenReturn(new CoordActions.Draft(CoordMonthlyBilling.BILL,
+        Map.of("month", "2026-12", "studentId", 11L, "needsBankAccount", false), "가○수 · 12월", "가○수 · 12월"));
+
+    // when
+    var out = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.BILL, null, args, "https://f2r.test");
+    var replay = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.BILL, null, args, "https://f2r.test");
+
+    // then: a draft for business 3, and the same requestId returns the same draft
+    assertThat(out).containsEntry("status", CoordJob.REVIEW_REQUIRED).containsKey("jobId");
+    assertThat(store.get((String) out.get("jobId")).getBusinessId()).isEqualTo(3L);
+    assertThat(replay.get("jobId")).isEqualTo(out.get("jobId"));
+    verify(billing).draft(3L, args);
+    verify(billing, never()).businessForMatch(anyLong());
+  }
+
+  @Test
+  void givenNoBusinessId_whenOwnerChecksDeposits_thenUsesTheOnlyBusinessInsteadOfFailing() {
+    // given
+    CoordMonthlyBilling billing = mock(CoordMonthlyBilling.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "billing", billing);
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("requestId", REQ).put("month", "2026-12");
+    when(billing.check(3L, java.time.YearMonth.of(2026, 12))).thenReturn(Map.of("label", "자동 기록 0건 · 확인 필요 0건 · 미납 0명"));
+
+    // when
+    var out = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.CHECK, null, args, "https://f2r.test");
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.COMPLETED);
+    verify(billing).check(3L, java.time.YearMonth.of(2026, 12));
   }
 }

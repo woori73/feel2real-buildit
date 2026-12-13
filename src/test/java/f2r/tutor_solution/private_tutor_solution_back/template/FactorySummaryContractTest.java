@@ -64,13 +64,13 @@ class FactorySummaryContractTest {
   }
 
   @Test
-  @DisplayName("given 관리자 위 메뉴 when 읽기 then 전체 메뉴 「콘텐츠·제작」에 제작 공장·학습지·학생 문제 풀기가 있다")
+  @DisplayName("given 화면 목록 when 읽기 then 「전체 기능」에 제작 공장·학습지·학생 문제 풀기가 있다")
   void adminTopnav_listsFactory() throws IOException {
     // given & when
-    String nav = read("templates/fragments/_admin_topnav.html");
+    String catalogue = read("screens/screen-catalogue.json");
 
     // then
-    String group = nav.substring(nav.indexOf("콘텐츠·제작"), nav.indexOf("새출발"));
-    assertThat(group).contains("href=\"/dashboard/factory\"", "href=\"/dashboard/worksheets\"", "href=\"/learn\"");
+    assertThat(catalogue).contains("\"/dashboard/factory\"", "\"/dashboard/worksheets\"", "\"/learn\"");
+    assertThat(read("templates/fragments/_admin_topnav.html")).contains("href=\"/dashboard/features\"");
   }
 }

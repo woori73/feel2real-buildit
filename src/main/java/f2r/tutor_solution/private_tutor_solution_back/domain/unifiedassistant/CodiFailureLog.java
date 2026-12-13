@@ -79,6 +79,17 @@ final class CodiFailureLog {
         cause);
   }
 
+  /**
+   * 실패가 아닌 「기다렸다 다시 묻기」 한 줄. reason: 고정 분류(예: rate_limit), detail: 공급자 오류 code, attempt: 이 턴의 몇 번째
+   * 다시 묻기인지. 공급자 오류 문장·대화 글은 넣지 않는다.
+   */
+  static void retry(String reason, Call call, String detail, long waitMs, int attempt) {
+    LOG.warn("Codi model retry={} wait_ms={} attempt={} provider={} model={} error_type={} elapsed_ms={} tool_calls={}"
+            + " request={}",
+        safe(reason), waitMs, attempt, safe(call.provider), safe(call.model), safe(detail), call.elapsedMs(),
+        call.started < 0 ? "-" : Integer.toString(call.tools), safe(REQUEST.get()));
+  }
+
   private static void write(int status, String route, String kind, String provider, String model, String detail,
       String elapsedMs, String toolCalls, String toolErrors, String providerRequest, Throwable cause) {
     LOG.warn("Codi model HTTP {} route={} code={} provider={} model={} error_type={} elapsed_ms={} tool_calls={}"

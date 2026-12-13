@@ -26,7 +26,19 @@
     const live = Array.isArray(list) ? list.find(a => a?.slot === slot)?.label : '';
     return cleanName(savedName) || cleanName(live) || '비서 ' + slot;
   }
-  if (typeof module !== 'undefined') module.exports = {candidates, targetSlots, delegationLabel};
+  // 진행 카드 한 줄: 「Claude에게 맡긴 일: (지시 첫 줄) — 결과를 받으면 여기에 보입니다」. 지시 글은 이 기기에만 있으므로 없으면 첫 줄 없이.
+  // 예전에는 「Claude · 공개조사 · 맡김 · 결과 기다리는 중」처럼 낱말로 고른 분류(공개조사 등)를 보여 무슨 일인지 알 수 없었다(2026-12-11).
+  const STATE_LINE = {WAITING:'결과를 받으면 여기에 보입니다', RETURNED:'결과를 받아 검토했어요',
+    EXPIRED:'30분 동안 결과가 돌아오지 않았어요.'};
+  function instructionLine(text) {
+    const line = String(text ?? '').replace(/^\s*\[코디 위임\]\s*/, '').split('\n').map(l => l.trim()).find(Boolean) || '';
+    return line.length > 60 ? line.slice(0, 60) + '…' : line;
+  }
+  function progressTitle(label, text, state) {
+    const line = instructionLine(text);
+    return label + '에게 맡긴 일' + (line ? ': ' + line : '') + ' — ' + (STATE_LINE[state] || STATE_LINE.WAITING);
+  }
+  if (typeof module !== 'undefined') module.exports = {candidates, targetSlots, delegationLabel, instructionLine, progressTitle};
   if (typeof document === 'undefined') return;
   const local = () => window.codiLocalAttachments;
   const native = () => window.Capacitor?.Plugins?.CodiShare;
@@ -78,6 +90,7 @@
     bind(account, conversation);
     const epoch = revision;
     const id = crypto.randomUUID();
+    // 서버 위임 표의 분류 칸(정해진 세 값만 저장, 지시 원문은 서버로 보내지 않음). 화면에는 보이지 않는다.
     const summary = /여행|일정|당일치기/.test(text) ? '일정조사' : /비교/.test(text) ? '자료비교' : '공개조사';
     const start = {id,room:conversation,card:cardId,slot,summary};
     if (window.codiChatPrivacy?.hasMobileNumber(text)) throw Error();
@@ -122,20 +135,21 @@
   async function show(row, saved, box, epoch, list) {
     const title = document.createElement('p');
     const label = delegationLabel(row.slot, saved?.name, list);
-    title.textContent = label + ' · ' + row.summary + ' · ' +
-      ({WAITING:'맡김 · 결과 기다리는 중',RETURNED:'검토 완료',EXPIRED:'30분 동안 결과가 돌아오지 않았어요.'}[row.state]);
+    title.textContent = progressTitle(label, saved?.text, row.state);
     box.append(title);
     if (saved?.text) {
       const detail = document.createElement('details'), label = document.createElement('summary');
-      label.textContent = '맡긴 내용'; detail.append(label,document.createTextNode(saved.text)); box.append(detail);
+      label.textContent = '맡긴 지시 전체 보기'; detail.append(label,document.createTextNode(saved.text)); box.append(detail);
     }
     if (saved?.report) {
       const result = document.createElement('p');
       result.style.whiteSpace = 'pre-wrap'; result.textContent = saved.report; box.append(result);
     }
-    if (row.state !== 'EXPIRED') return;
     const route = '/' + row.room + '/' + row.id;
     async function dismiss() { await api(route + '/dismiss',{}); await refresh(); }
+    // 기다리는 중에도 언제든 거둘 수 있다(외부 앱에 이미 보낸 글은 그 앱에서 지운다).
+    if (row.state === 'WAITING') { btn(box,'취소',dismiss); return; }
+    if (row.state !== 'EXPIRED') return;
     if (saved) {
       async function reopen(a) {
         if (epoch !== revision) return;

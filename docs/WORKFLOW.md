@@ -161,7 +161,7 @@ EC2/systemd, IAM, S3 CORS/lifecycle, ALB 180초 inactivity gate, `/var/tmp` 용�
 - `unchanged`(기본): 아무것도 바꾸지 않는다. `on`: `/opt/f2r-voice`에 python3.11 venv + `supertonic==1.3.1` + `scripts/lecture/tts_free.py` + 실행 래퍼 `tts`(모델 캐시 고정, `nice -n 10`)를 설치하고, 한 문장을 F1·M1로 만들어 시간·최대 메모리를 배포 로그(`[DEPLOY] codi voice:`)에 남긴다. 최대 메모리 1.5GB 이하이고 생성 뒤에도 400MB 이상 남을 때만 `CODI_SUPERTONIC_ENABLED=true`·`CODI_SUPERTONIC_COMMAND=/opt/f2r-voice/tts`를 기록한다. 불합격·설치 실패면 env를 그대로 두고 경고만 남긴다(배포는 계속). `off`: `CODI_SUPERTONIC_ENABLED=false`.
 - 로직: `scripts/deploy/f2r_codi_voice.sh`(테스트: `f2r_codi_voice.test.sh`, Build Check에서 실행). 운영 서버에는 ffmpeg가 없어 무료 목소리는 wav로 응답한다.
 - 첫 `on`은 모델(약 250MB)을 내려받아 몇 분 더 걸린다. 배포라 앱이 한 번 재시작되므로 학원 수업 시간을 피한다.
-- 확인: 코디 앱에서 답의 「소리로 듣기」 → 여성 F1·남성 M1. 실패하면 앱이 기기 목소리로 대신 읽는다.
+- 확인: 코디 앱에서 「소리로 답해」라고 보내면 답을 읽는다 → 여성 F1·남성 M1. 실패하면 앱이 기기 목소리로 대신 읽는다.
 
 ## 입시상담 AI 공개 답변 스위치 (Deploy to EC2 입력 `admissions_public`)
 

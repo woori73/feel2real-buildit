@@ -48,6 +48,41 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenExamAssignTool_whenDiscovered_thenOnlyRequestAndExamCodeAreRequiredForPreHighRoundsWithoutWindow() {
+    // given
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var grant = new McpOAuth.Identity("test-grant", new AuthenticatedPrincipal(2L, "test", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+
+    // when
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_exam_assign".equals(t.get("name"))).findFirst().orElseThrow());
+
+    // then
+    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\",\"examCode\"]");
+    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-");
+  }
+
+  @Test
+  void givenOptionalKstTimes_whenParsed_thenMissingIsNullAndBadFormatIsExplained() {
+    // given
+    var json = JsonMapper.builder().build();
+    var args = json.createObjectNode().put("opensAt", "2026-12-14T15:00").put("closesAt", "next monday").put("blank", " ");
+
+    // when
+    var opens = McpGateway.kst(args, "opensAt");
+    var missing = McpGateway.kst(args, "nothing");
+    var blank = McpGateway.kst(args, "blank");
+
+    // then
+    assertThat(opens).isEqualTo(java.time.LocalDateTime.of(2026, 12, 14, 15, 0));
+    assertThat(missing).isNull();
+    assertThat(blank).isNull();
+    assertThatThrownBy(() -> McpGateway.kst(args, "closesAt")).isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("closesAt");
+  }
+
+  @Test
   @DisplayName("given coord:draft가 운영 허용 목록에 없음 when 도구 목록 then 코디네이터 도구 숨김")
   void hiddenWhenScopeNotAllowed() {
     // given
@@ -371,5 +406,62 @@ class McpCoordinatorToolsTest {
     assertThat(result).isEqualTo(Map.of("items", List.of()));
     verify(service).list("STARTUP", "2026-12-01", true, 100);
     assertThat(rejected).isEqualTo(Map.of("error", "profile 오류"));
+  }
+
+  @Test
+  void givenConnectorConfirmHeldByGate_whenCalled_thenGatewayConfirmNeverRunsAndHeldReplyReturned() throws Exception {
+    // given
+    var json = JsonMapper.builder().build();
+    var oauth = mock(McpOAuth.class);
+    var gateway = mock(McpGateway.class);
+    var codi = mock(CodiAgentMcp.class);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.authenticate("Bearer example")).thenReturn(identity);
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", codi);
+    var privacy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codiPrivacy", privacy);
+    var request = json.readTree("""
+        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_confirm","arguments":{"jobId":"j","planHash":"h"}}}
+        """);
+    when(codi.connectorGate(identity, "f2r_confirm", request.at("/params/arguments")))
+        .thenReturn(Map.of("status", "AWAITING_OWNER_BUTTON"));
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer example");
+
+    // when
+    var result = json.valueToTree(controller.rpc(request, http).getBody()).path("result");
+
+    // then
+    assertThat(result.at("/content/0/text").asString()).contains("AWAITING_OWNER_BUTTON");
+    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
+    verify(codi, never()).connectorObserve(any(), any(), any(), any());
+  }
+
+  @Test
+  void givenConnectorToolPassesGate_whenCalled_thenGatewayRunsAndResultIsObserved() throws Exception {
+    // given
+    var json = JsonMapper.builder().build();
+    var oauth = mock(McpOAuth.class);
+    var gateway = mock(McpGateway.class);
+    var codi = mock(CodiAgentMcp.class);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.authenticate("Bearer example")).thenReturn(identity);
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", codi);
+    var request = json.readTree("""
+        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_confirm","arguments":{"jobId":"j","planHash":"h"}}}
+        """);
+    var args = request.at("/params/arguments");
+    when(gateway.execute(identity, "f2r_confirm", args)).thenReturn(Map.of("status", "completed"));
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer example");
+
+    // when
+    controller.rpc(request, http);
+
+    // then
+    verify(gateway).execute(identity, "f2r_confirm", args);
+    verify(codi).connectorObserve(identity, "f2r_confirm", args, Map.of("status", "completed"));
   }
 }

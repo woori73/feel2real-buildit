@@ -129,6 +129,9 @@ public class AcademyService {
       // 회원이 입력한 강사 목록(JSON 배열 문자열)과 섹션 제목. 값이 없으면 섹션은 렌더되지 않는다.
       "teachersJson",
       "teachersSectionTitle",
+      // ── 링크 목록(sec-linklist, 2026-12-12) ──
+      // 여러 칸으로 나눈 바로가기 목록(JSON 객체 문자열, LinkListDraft). 값이 없으면 섹션은 렌더되지 않는다.
+      "linkListJson",
       // Mobile-first brand/typography tokens. Values are registry IDs or bounded pixel numbers.
       "typographyPreset", "headingFont", "bodyFont",
       "logoSizeDesktop", "logoSizeMobile", "headingSizeMobile", "bodySizeMobile",
@@ -185,6 +188,7 @@ public class AcademyService {
   private static final String DEFAULT_LOGO_RESOURCE = "static/img/demo_logo.png";
   static final List<String> DEFAULT_SECTION_ORDER = List.of(
       "sec-hero",
+      "sec-linklist",
       "sec-featured",
       "sec-intro",
       "sec-principal",
@@ -1119,6 +1123,10 @@ public class AcademyService {
       }
       if ("teachersSectionTitle".equals(key)) {
         TeachersDraft.validateSectionTitle(value);
+        continue;
+      }
+      if ("linkListJson".equals(key)) {
+        LinkListDraft.validate(value);
         continue;
       }
       int maxLength = LONG_BUILDER_DRAFT_KEYS.contains(key)

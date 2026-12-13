@@ -19,5 +19,30 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "hallmark": {
+      "source": {
+        "source": "github",
+        "repo": "Nutlope/hallmark"
+      }
+    },
+    "emilkowalski": {
+      "source": {
+        "source": "github",
+        "repo": "emilkowalski/skills"
+      }
+    },
+    "ui-ux-pro-max-skill": {
+      "source": {
+        "source": "github",
+        "repo": "nextlevelbuilder/ui-ux-pro-max-skill"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "hallmark@hallmark": true,
+    "emil@emilkowalski": true,
+    "ui-ux-pro-max@ui-ux-pro-max-skill": true
   }
 }

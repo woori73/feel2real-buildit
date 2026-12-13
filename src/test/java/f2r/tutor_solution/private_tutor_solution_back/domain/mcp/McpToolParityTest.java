@@ -118,7 +118,8 @@ class McpToolParityTest {
         .thenReturn(json.valueToTree(Map.of("tools", names.stream().map(name -> Map.of("name", name)).toList())));
     assertThat(catalog("fixture")).containsKeys("get_final_context", "f2r_lecture_request");
     try (var turn = codi.open(identity.principal(), 12, "app")) {
-      assertThat(catalog(turn.bearer())).containsKeys("get_final_context", "f2r_lecture_request");
+      // 코디 대화 턴에서는 같은 이름의 f2r get_final_context를 빼고 Wiki 쪽(전체 Context) 하나만 둔다(원장 승인 2026-12-11)
+      assertThat(catalog(turn.bearer())).containsKey("f2r_lecture_request").doesNotContainKey("get_final_context");
       var request = json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/list", "id", 1));
       var wiki = new MockHttpServletRequest("POST", "/mcp/wiki");
       wiki.addHeader("Authorization", "Bearer " + turn.bearer());
@@ -126,6 +127,7 @@ class McpToolParityTest {
       assertThat(response.getStatusCode().value()).isEqualTo(200);
       var tools = json.valueToTree(response.getBody()).path("result").path("tools");
       assertThat(tools).hasSize(names.size());
+      assertThat(tools.toString()).contains("get_final_context");
       var external = new MockHttpServletRequest("POST", "/mcp/wiki");
       external.addHeader("Authorization", "Bearer fixture");
       assertThat(controller.rpc(request, external).getStatusCode().value()).isEqualTo(403);
@@ -154,6 +156,52 @@ class McpToolParityTest {
     }
   }
 
+  @Test
+  void givenFullOwnerGrant_whenCodiChatAndExternalConnectorListTools_thenChatHidesWorkerToolsAndHasOneFinalContext() throws Exception {
+    // given: 모든 동의가 있는 원장, 내신 Wiki도 붙어 있다
+    var identity = connect("ADMIN", scopes);
+    when(wikiScope.rpc(any(), eq("list"), eq(""), any()))
+        .thenReturn(json.valueToTree(Map.of("tools", List.of(Map.of("name", "get_final_context"), Map.of("name", "save_final")))));
+
+    // when
+    var external = catalog("fixture");
+    Map<String, JsonNode> chat;
+    JsonNode wikiTools;
+    try (var turn = codi.open(identity.principal(), 12, "app")) {
+      chat = catalog(turn.bearer());
+      var wiki = new MockHttpServletRequest("POST", "/mcp/wiki");
+      wiki.addHeader("Authorization", "Bearer " + turn.bearer());
+      wikiTools = json.valueToTree(controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/list", "id", 1)), wiki)
+          .getBody()).path("result").path("tools");
+    }
+
+    // then: 외부 커넥터는 그대로, 코디 대화는 작업 세션 전용 도구를 빼고 맡기기·현황·취소·게시 승인은 남긴다
+    assertThat(external).containsKeys(CodiAgentMcp.CODI_CHAT_HIDDEN.toArray(String[]::new)).containsKey("get_final_context");
+    assertThat(chat).doesNotContainKeys(CodiAgentMcp.CODI_CHAT_HIDDEN.toArray(String[]::new))
+        .containsKeys("f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_pc_task_publish", "f2r_job_status",
+            "f2r_lecture_request", "f2r_lecture_status", "list_studio_assets");
+    // 「승인 기다리는 초안 보여 줘」: jobId 없이도 부를 수 있어 코디가 직접 본다(외부 비서 위임 대신, 2026-12-13 실사용)
+    assertThat(chat.get("f2r_job_status").toString()).contains("jobId 없이 부르면 지금 승인을 기다리는 초안");
+    assertThat(chat.get("f2r_job_status").path("inputSchema").path("required")).isEmpty();
+    long finalContexts = chat.keySet().stream().filter("get_final_context"::equals).count()
+        + java.util.stream.StreamSupport.stream(wikiTools.spliterator(), false)
+            .filter(t -> "get_final_context".equals(t.path("name").asText())).count();
+    assertThat(finalContexts).isEqualTo(1);
+  }
+
+  @Test
+  void givenToolListWithoutWiki_whenFilteringForCodiChat_thenF2rFinalContextStaysAndWorkerToolsGo() {
+    // given
+    List<Map<String, Object>> tools = List.of(Map.of("name", "get_final_context"), Map.of("name", "f2r_pc_task_claim"),
+        Map.of("name", "f2r_pc_task_request"));
+    // when
+    var withoutWiki = CodiAgentMcp.forCodiChat(tools, false);
+    var withWiki = CodiAgentMcp.forCodiChat(tools, true);
+    // then: Wiki가 없으면 f2r 쪽 get_final_context가 유일한 것이라 남긴다
+    assertThat(withoutWiki).extracting(t -> t.get("name")).containsExactly("get_final_context", "f2r_pc_task_request");
+    assertThat(withWiki).extracting(t -> t.get("name")).containsExactly("f2r_pc_task_request");
+  }
+
   private Map<String, JsonNode> catalog(String bearer) {
     Map<String, JsonNode> tools = new TreeMap<>();
     for (var tool : rpc(bearer, "tools/list", Map.of()).path("tools")) {
@@ -180,7 +228,10 @@ class McpToolParityTest {
 
   @Test
   void givenEqualOwnerGrants_whenBothClientsListTools_thenOnlyNamedMigrationsMayDiffer() throws Exception {
-    var allowed = migrations();
+    // 이관 중인 도구 + 코디 대화에서 일부러 빼는 도구(작업 세션 전용·Wiki와 같은 이름의 get_final_context, 원장 승인 2026-12-11)
+    var allowed = new TreeSet<>(migrations());
+    allowed.addAll(CodiAgentMcp.CODI_CHAT_HIDDEN);
+    allowed.add(CodiAgentMcp.WIKI_FINAL_CONTEXT);
     var differences = new TreeSet<String>();
     var inventory = new TreeSet<String>();
     for (String role : List.of("ADMIN", "TUTOR")) {
@@ -192,6 +243,10 @@ class McpToolParityTest {
           var consentCard = app.remove(CodiAgentMcp.DEVICE_CONSENT);
           assertThat(consentCard != null).isEqualTo(!grant.contains(McpOAuth.DEVICE_CONTROL));
           assertThat(external).doesNotContainKey(CodiAgentMcp.DEVICE_CONSENT);
+          // 코디 대화 턴 전용 읽기 도구(코디 대화의 승인 카드·코디에 보낸 사진을 읽는다): 외부 커넥터에는 없다(2026-12-13)
+          app.remove(CodiAgentMcp.PENDING_APPROVALS);
+          app.remove(CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
+          assertThat(external).doesNotContainKeys(CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
           assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());
@@ -247,5 +302,81 @@ class McpToolParityTest {
     connect("TUTOR", Set.of("studio:read"));
     assertThat(call("fixture", CodiDemoTools.PAYMENT, Map.of()).path("isError").asBoolean()).isTrue();
     verifyNoMoreInteractions(inbox);
+  }
+
+  @Test
+  void givenEveryWikiWrite_whenCodiModelCallsWikiEndpointAndOwnerApproves_thenApplyRunsOnlyAfterCard() throws Exception {
+    // given: 내신 Wiki 동의가 있는 원장의 코디 대화 턴
+    var owner = connect("ADMIN", Set.of(McpOAuth.COORD_DRAFT, "wiki:read")).principal();
+    for (String tool : List.of("save_final", "save_jikbo", "save_generated_test", "save_generated_questions",
+        "save_class_insights", "register_weekly_exam_draft")) {
+      var args = json.createObjectNode().put("school", "가상고").put("exam", "기말");
+      when(wikiScope.rpc(any(), eq("prepare"), eq(tool), eq(args)))
+          .thenReturn(json.createObjectNode().put("summary", tool + " 요약"));
+      when(wikiScope.rpc(any(), eq("apply"), eq(tool), eq(args)))
+          .thenReturn(json.createObjectNode().put("isError", false));
+      try (var turn = codi.open(owner, 12, "app")) {
+        // when: 모델이 /mcp/wiki로 저장을 부른다
+        var http = new MockHttpServletRequest("POST", "/mcp/wiki");
+        http.addHeader("Authorization", "Bearer " + turn.bearer());
+        var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/call", "id", 1,
+            "params", Map.of("name", tool, "arguments", args))), http);
+
+        // then: 카드만 생기고, 원장이 누른 뒤에만 Wiki에 쓴다
+        assertThat(json.valueToTree(response.getBody()).toString()).contains("needs_confirmation");
+        verify(wikiScope, never()).rpc(any(), eq("apply"), eq(tool), any());
+        assertThat(turn.decisions()).singleElement().extracting(CodiAgentMcp.Decision::summary).isEqualTo(tool + " 요약");
+        assertThat(codi.approve(owner, 12, "app", turn.decisions().getFirst()).toString()).contains("내신 Wiki에 저장했습니다");
+        verify(wikiScope).rpc(any(), eq("apply"), eq(tool), eq(args));
+      }
+    }
+  }
+
+  @Test
+  void givenAttachedPhotosAndWikiConsent_whenModelSavesMaterial_thenOwnerCardThenUpload() throws Exception {
+    // given: 원장이 이 턴에 사진 두 장을 붙였고 내신 Wiki 동의가 있다
+    var materials = mock(CodiWikiMaterials.class);
+    ReflectionTestUtils.setField(codi, "wikiMaterials", materials);
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT, "wiki:read")).principal();
+    var staged = json.createObjectNode().put("school", "가상고").put("upload", "staged-key").put("files", 2);
+    when(materials.stage(any(), any(), any()))
+        .thenReturn(new CodiWikiMaterials.Draft(staged, "내신 Wiki 자료 올리기 · 가상고 · 파일 2장"));
+    when(materials.apply(any(), eq(staged))).thenReturn(Map.of("saved", true, "message", "내신 Wiki에 자료를 올렸습니다."));
+    try (var turn = codi.open(owner, 12, "app")) {
+      assertThat(catalog(turn.bearer())).doesNotContainKey(CodiWikiMaterials.TOOL);
+      turn.bindAttachments(List.of(new byte[] {1}, new byte[] {2}));
+
+      // when
+      var listed = catalog(turn.bearer());
+      var reply = call(turn.bearer(), CodiWikiMaterials.TOOL, Map.of("school", "가상고", "grade", "고2", "year", 2026,
+          "semester", "1학기", "exam", "기말", "material_type", "SCHOOL_PRINT"));
+
+      // then: 목록에 보이고, 부르면 카드만 생기며 업로드는 원장이 누른 뒤
+      assertThat(listed).containsKey(CodiWikiMaterials.TOOL);
+      assertThat(reply.toString()).contains("AWAITING_OWNER_BUTTON");
+      verify(materials, never()).apply(any(), any());
+      var card = turn.decisions().getFirst();
+      assertThat(card.displaySummary()).contains("가상고", "파일 2장");
+      assertThat(codi.approve(owner, 12, "app", card).toString()).contains("내신 Wiki에 자료를 올렸습니다");
+      verify(materials).apply(any(), eq(staged));
+    }
+  }
+
+  @Test
+  void givenAttachedPhotosWithoutWikiConsent_whenListingAndCalling_thenMaterialToolIsNotOffered() throws Exception {
+    // given
+    var materials = mock(CodiWikiMaterials.class);
+    ReflectionTestUtils.setField(codi, "wikiMaterials", materials);
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT)).principal();
+    try (var turn = codi.open(owner, 12, "app")) {
+      turn.bindAttachments(List.of(new byte[] {1}));
+      // when
+      var listed = catalog(turn.bearer());
+      var reply = call(turn.bearer(), CodiWikiMaterials.TOOL, Map.of("school", "가상고"));
+      // then
+      assertThat(listed).doesNotContainKey(CodiWikiMaterials.TOOL);
+      assertThat(reply.path("isError").asBoolean()).isTrue();
+      verifyNoInteractions(materials);
+    }
   }
 }

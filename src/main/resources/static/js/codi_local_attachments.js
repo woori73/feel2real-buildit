@@ -109,5 +109,15 @@
     delegation, draft:(owner,value) => write(owner,'draft',value,DAY),
     // 서버에 보낸 뒤 아직 답을 받지 못한 턴(requestId·글·첨부). 화면이 돌아오면 다시 보내지 않고 이 턴에 다시 붙는다.
     turn:(owner,value) => write(owner,'turn',value,DAY),
+    // 서버가 그 턴을 받았다고 적는다(한 번의 읽고-쓰기). 이미 지운 턴은 되살리지 않는다.
+    acceptTurn:(owner,requestId) => transaction((active,session,items) => {
+      if (!owner || owner !== active) return;
+      const req = items.get([owner,'turn']);
+      req.onsuccess = () => {
+        const row = req.result;
+        if (row?.value?.requestId === requestId && !row.value.accepted && row.expires > Date.now())
+          items.put({...row, value:{...row.value, accepted:true}});
+      };
+    }),
     purge:() => transaction((active,session,items) => prune(items))};
 })(globalThis);

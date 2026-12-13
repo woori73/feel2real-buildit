@@ -134,3 +134,34 @@ test('given another academy host when script runs then logos and sections are un
   assert.strictEqual(styles.length, 0);
   assert.ok(logos.every((l) => l.attrs.src === '/api/academies/x/logo'));
 });
+
+test('given 이미 그린 기말 배너와 링크 목록 섹션 when script runs then 링크 목록을 학교 카드(.efb-schools) 바로 뒤로 옮긴다', () => {
+  // given
+  const { document, window } = makeDom('eduholic.feel2real.co.kr');
+  const moved = [];
+  const schools = { nextElementSibling: null, insertAdjacentElement(pos, el) { moved.push({ pos, el }); } };
+  const banner = { querySelector: (sel) => (sel === '.efb-schools' ? schools : null) };
+  const linkList = { id: 'sec-linklist' };
+  const original = document.getElementById;
+  document.getElementById = (id) => (id === 'eduholicFinalBanner' ? banner : id === 'sec-linklist' ? linkList : original(id));
+  // when
+  vm.runInNewContext(SRC, { document, window, MutationObserver: function () {}, setTimeout() {} });
+  // then
+  assert.strictEqual(moved.length, 1);
+  assert.strictEqual(moved[0].pos, 'afterend');
+  assert.strictEqual(moved[0].el, linkList);
+});
+
+test('given 링크 목록 섹션이 없는 홈페이지 when script runs then 아무것도 옮기지 않는다', () => {
+  // given
+  const { document, window } = makeDom('eduholic.feel2real.co.kr');
+  const moved = [];
+  const schools = { nextElementSibling: null, insertAdjacentElement(pos, el) { moved.push({ pos, el }); } };
+  const banner = { querySelector: (sel) => (sel === '.efb-schools' ? schools : null) };
+  const original = document.getElementById;
+  document.getElementById = (id) => (id === 'eduholicFinalBanner' ? banner : original(id));
+  // when
+  vm.runInNewContext(SRC, { document, window, MutationObserver: function () {}, setTimeout() {} });
+  // then
+  assert.strictEqual(moved.length, 0);
+});

@@ -11,6 +11,15 @@ test('given human approval when building action then no mutable title student id
 test('given first message when building payload then omit old public conversation id', () => {
   assert.deepEqual(payload('request',null,'안내문'), { requestId:'request', message:'안내문' });
 });
+test('given 지금 대화 또는 지난 대화에서 연 대화 when 복원 주소를 만들면 then 연 대화 id만 붙는다', () => {
+  // given
+  const { sessionUrl } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(sessionUrl(null), '/api/dashboard/codi-agent/session');
+  assert.equal(sessionUrl('0f8fad5b-d9cb-469f-a165-70867728950e'),
+    '/api/dashboard/codi-agent/session?conversation=0f8fad5b-d9cb-469f-a165-70867728950e');
+  assert.equal(sessionUrl('a&b'), '/api/dashboard/codi-agent/session?conversation=a%26b');
+});
 test('given errors when describing failure then no success or unsafe automatic retry claim', () => {
   assert.match(failure(403),/권한/); assert.match(failure(409),/새 요청/); assert.match(failure(410),/만료/);
   assert.match(failure(502),/같은 요청/); assert.match(failure(429),/한도/);
@@ -305,4 +314,167 @@ test('given a handoff card when choosing its guidance then one short line that n
     assert.ok(!line.includes('\n'));
     assert.ok(!/받을 앱과 대상|비서 앱이 열리면/.test(line));
   }
+});
+
+test('given a poll with no network or a restarting server when deciding then keep following the server turn', () => {
+  // given
+  const { transientPoll } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(transientPoll(null), true);
+  for (const status of [502, 503, 504]) assert.equal(transientPoll({ status }), true);
+  for (const status of [403, 500]) assert.equal(transientPoll({ status }), false);
+});
+
+test('given repeated transient poll failures when waiting then the interval grows up to ten seconds', () => {
+  // given
+  const { pollDelay } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const delays = [0, 1, 2, 3, 10].map(n => pollDelay(n, 2000));
+  // then
+  assert.deepEqual(delays, [2000, 4000, 8000, 10000, 10000]);
+});
+
+test('given a draft saved for a sent turn when the device still holds that unanswered turn then the draft is not put back in the composer', () => {
+  // given
+  const { draftHeldByTurn } = require('../../main/resources/static/js/codi_work_agent.js');
+  const draft = { text: '비서방 대화 정리해 줘', pendingId: 'turn-1', files: [] };
+  // when / then
+  assert.equal(draftHeldByTurn(draft, { requestId: 'turn-1' }), true);
+  assert.equal(draftHeldByTurn(draft, { requestId: 'other' }), false);
+  assert.equal(draftHeldByTurn(draft, null), false);
+  assert.equal(draftHeldByTurn({ text: '쓰던 글', pendingId: null }, { requestId: 'turn-1' }), false);
+});
+
+test('given the server does not know a turn when deciding then resend only turns the server never accepted', () => {
+  // given
+  const { missingTurnAction } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(missingTurnAction({ requestId: 'turn-1' }), 'resend');
+  assert.equal(missingTurnAction({ requestId: 'turn-1', accepted: true }), 'ask');
+});
+
+test('given 스트림이 끊긴 뒤 다시 붙은 결과 when 화면이 할 일을 고르면 then 서버가 실패라고 할 때만 실패 안내다', () => {
+  // given
+  const { followOutcome } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then: 서버가 끝낸 답은 그린다
+  assert.equal(followOutcome({ answer: { conversationId: 'room', message: '비서방에 올렸어요.' } }), 'answer');
+  // when / then: 서버가 받은 적 없는 턴은 같은 requestId로 한 번 다시 보낸다
+  assert.equal(followOutcome({ missing: true }, { accepted: false }), 'resend');
+  // when / then: 다시 보낸 뒤에도 모르거나, 받은 뒤 잃었으면(배포 재시작) 실패가 아니라 「다시 이어서」
+  assert.equal(followOutcome({ missing: true }, { accepted: false, resent: true }), 'lost');
+  assert.equal(followOutcome({ missing: true }, { accepted: true }), 'lost');
+  // when / then: 서버가 실패라고 했을 때만 실패
+  assert.equal(followOutcome({ error: '답변을 완료하지 못했습니다.' }, { accepted: true }), 'error');
+  // when / then: 화면이 떠나 멈췄으면 아무것도 보이지 않는다(돌아오면 다시 붙음)
+  assert.equal(followOutcome(null), 'stop');
+});
+
+test('given 서버가 받은 턴을 잃음 when 안내를 만들면 then 실패 문구가 아니라 다시 이어서로 고르게 한다', () => {
+  // given
+  const { LOST_TURN } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(LOST_TURN.label, '다시 이어서');
+  assert.doesNotMatch(LOST_TURN.message, /완료하지 못했습니다|실패/);
+  assert.match(LOST_TURN.message, /이어서/);
+});
+
+test('given a saved unanswered turn when resending then the same request id, text and photo sources go out again', () => {
+  // given
+  const { resendSubmission } = require('../../main/resources/static/js/codi_work_agent.js');
+  const photo = new File([new Uint8Array([1])], 'exam.jpg', { type: 'image/jpeg' });
+  const saved = { requestId: 'turn-1', text: '채점해 줘', files: [{ file: photo, name: 'exam.jpg', source: 'inbox-1' }],
+    request: { requestId: 'turn-1', conversationId: 'room', message: '채점해 줘', brain: 'auto', attachmentSources: ['inbox-1'] } };
+  // when
+  const submission = resendSubmission(saved, [photo]);
+  // then
+  assert.deepEqual(submission.request, saved.request);
+  assert.notEqual(submission.request, saved.request);
+  assert.deepEqual(submission.photos, [photo]);
+  assert.deepEqual(submission.originals, [photo]);
+});
+
+test('given an older saved turn without the request body when resending then rebuild it from the text and attachment sources', () => {
+  // given
+  const { resendSubmission } = require('../../main/resources/static/js/codi_work_agent.js');
+  const photo = new File([new Uint8Array([1])], 'exam.jpg', { type: 'image/jpeg' });
+  // when
+  const withPhoto = resendSubmission({ requestId: 'turn-2', text: '', files: [{ file: photo, name: 'exam.jpg' }] }, [photo]);
+  const textOnly = resendSubmission({ requestId: 'turn-3', text: '지난주 출결 분석해 줘', files: [] }, []);
+  // then
+  assert.deepEqual(withPhoto.request, { requestId: 'turn-2', message: '', attachmentSources: [null] });
+  assert.deepEqual(textOnly, { request: { requestId: 'turn-3', message: '지난주 출결 분석해 줘' }, photos: null, originals: [] });
+});
+
+test('given 열어 둔 휴대폰 카드 when 앱이 돌아와 대화를 다시 그리면 then 저장된 열었음 상태를 읽어 같은 카드에 이어 보인다', () => {
+  // given
+  const { phoneCardOpened, markPhoneCardOpened, phoneHint } = require('../../main/resources/static/js/codi_work_agent.js');
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const calendar = { id:'card-1', type:'PHONE_ACTION', status:'phone_intent', phone:{ app:'CALENDAR', action:'ADD', target:'상담' } };
+  const intent = { direct:true, share:false, primary:'direct', intent:true };
+  assert.equal(phoneCardOpened('card-1', storage), false);
+  assert.match(phoneHint(calendar, intent, false), /^아직 열지 않음/);
+  // when
+  markPhoneCardOpened('card-1', storage);
+  // then
+  assert.equal(phoneCardOpened('card-1', storage), true);
+  assert.equal(phoneCardOpened('card-2', storage), false);
+  assert.match(phoneHint(calendar, intent, true), /^열었음/);
+});
+
+test('given 저장소를 쓸 수 없는 기기 when 열었음 상태를 읽고 쓰면 then 오류 없이 열지 않은 것으로 본다', () => {
+  // given
+  const { phoneCardOpened, markPhoneCardOpened } = require('../../main/resources/static/js/codi_work_agent.js');
+  const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+  // when / then
+  assert.doesNotThrow(() => markPhoneCardOpened('card-1', broken));
+  assert.equal(phoneCardOpened('card-1', broken), false);
+  assert.equal(phoneCardOpened('', undefined), false);
+});
+
+test('given 카톡 공유 카드 when 공유창을 연 뒤 다시 그리면 then 공유 단추 안내가 열었음으로 바뀐다', () => {
+  // given
+  const { phoneButtons, phoneHint } = require('../../main/resources/static/js/codi_work_agent.js');
+  const kakao = { id:'k', type:'PHONE_ACTION', status:'phone_share_only',
+    phone:{ app:'KAKAOTALK', action:'SEND', target:'우리 좋아', message:'테스트' } };
+  const phone = phoneButtons(kakao, false, false);
+  // when
+  const before = phoneHint(kakao, phone, false), after = phoneHint(kakao, phone, true);
+  // then
+  assert.deepEqual(phone, { direct:false, share:true, primary:'share' });
+  assert.match(before, /공유창에서/);
+  assert.match(after, /^열었음/);
+});
+
+test('given 휴대폰 단추 누르기 승인 카드 when 단추 글을 정하면 then 「눌러도 돼요」·「취소」이고 기록·미기록 말이 없다', () => {
+  // given
+  const { reviewLabels } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const tap = reviewLabels('PHONE_TAP', false);
+  const ledger = reviewLabels('MCP', false);
+  const batch = reviewLabels('ATTENDANCE_BATCH', true);
+  // then
+  assert.deepEqual(tap, { hint: '휴대폰에서 누르기 전이에요', approve: '눌러도 돼요', discard: '취소' });
+  assert.doesNotMatch(Object.values(tap).join(' '), /기록/);
+  assert.deepEqual(ledger, { hint: '승인 전 · 미기록', approve: '승인하고 기록', discard: '초안 취소' });
+  assert.equal(batch.approve, '모두 기록 승인');
+  assert.equal(reviewLabels('PHONE_CANCEL', false).approve, '진행 중인 작업 멈추기');
+});
+
+test('given 다른 비서 글을 읽은 뒤의 휴대폰 시작·다른 AI 기록 취소 카드 when 단추 글을 정하면 then 시작·취소 말로 보인다', () => {
+  // given
+  const { reviewLabels } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const start = reviewLabels('PHONE_START', false);
+  const undo = reviewLabels('UNDO', false);
+  // then
+  assert.deepEqual(start, { hint: '다른 비서의 글을 읽은 뒤의 요청이에요', approve: '휴대폰에서 시작', discard: '취소' });
+  assert.deepEqual(undo, { hint: '10분 안에 취소할 수 있어요', approve: '기록 취소', discard: '그대로 두기' });
+});
+
+test('given 비서들에게 묻기 카드 when 단추 글을 정하면 then 기록 말 없이 「비서들에게 묻기」·취소', () => {
+  // given / when
+  const words = require('../../main/resources/static/js/codi_work_agent.js').reviewLabels('ASK_ASSISTANTS', false);
+  // then
+  assert.deepEqual(words, { hint: '비서 앱에 보내기 전이에요', approve: '비서들에게 묻기', discard: '취소' });
 });

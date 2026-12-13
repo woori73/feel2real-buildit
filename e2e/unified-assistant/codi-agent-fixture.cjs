@@ -39,6 +39,13 @@ async function open(page, options = {}) {
     if (url.pathname === '/api/dashboard/codi-agent/catalog')
       return route.fulfill({ json:{ cards:require('../../src/main/resources/codi/task_catalog.json'), personal:[], counts:{} } });
     if (url.pathname === '/api/codi/vault/facts') return route.fulfill({ json:{ facts:[] } });
+    // 사이드 메뉴 권장 비서: 주면 그 목록, 없으면 빈 목록(줄을 숨긴다). 설치 누름은 options.menuInstalls에 남긴다.
+    if (url.pathname === '/api/dashboard/codi-agent/assistant-catalog/mine')
+      return route.fulfill({ json:options.menuAssistants || { assistants:[], helper:false } });
+    if (/^\/api\/dashboard\/codi-agent\/assistant-catalog\/[^/]+\/install$/.test(url.pathname) && options.menuAssistants) {
+      (options.menuInstalls || []).push(url.pathname.split('/')[5]);
+      return route.fulfill({ json:options.menuInstallPlan || { route:'USER', marketUrl:null, playUrl:null, note:'설치를 누르면 코디가 이어서 연결해요' } });
+    }
     // 코디가 먼저 찾은 일: 기본은 빈 목록. 숨김 요청은 options.alertHides에 남긴다.
     if (url.pathname === '/api/dashboard/codi-agent/alerts') return route.fulfill({ json:{ alerts:options.alerts || [] } });
     if (url.pathname === '/api/dashboard/codi-agent/alerts/hide') { (options.alertHides || []).push(request.postDataJSON()); return route.fulfill({ status:204, body:'' }); }
@@ -50,7 +57,8 @@ async function open(page, options = {}) {
       } });
     if (url.pathname === '/api/dashboard/codi-agent/session') {
       const turns = lastAnswer ? [{ question:lastQuestion, reply:lastAnswer.message,
-        cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status)) }] : [];
+        // 서버처럼 승인 전 카드와 휴대폰 카드(PHONE_ACTION, 턴과 함께 저장)는 다시 그릴 때도 돌려준다.
+        cards:lastAnswer.cards.filter(c => ['review_required','choice_required'].includes(c.status) || c.type === 'PHONE_ACTION') }] : [];
       return route.fulfill({ json:{ agentEngine: Boolean(options.agentEngine), toolsConnected: Boolean(options.toolsConnected), academyName:options.personal ? null : (options.academyName || '원장님의 학원'), personal:Boolean(options.personal), conversations:turns.length ? [{ conversationId:token, turns }] : [] } });
     }
     if (url.pathname === '/api/dashboard/codi-agent/meeting-records/notifications') return route.fulfill({ json:options.meetingNotifications || [] });

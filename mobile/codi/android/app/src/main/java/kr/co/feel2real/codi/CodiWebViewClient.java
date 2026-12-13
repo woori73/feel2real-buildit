@@ -1,0 +1,55 @@
+package kr.co.feel2real.codi;
+
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import com.getcapacitor.Bridge;
+import com.getcapacitor.BridgeWebViewClient;
+
+/**
+ * 우리 서버 화면(메인 프레임)이 실패하면 안드로이드 기본 오류 화면 대신 앱 안의 한국어 안내 화면을 연다.
+ * 그 밖의 실패(다른 사이트, 화면 속 이미지·스크립트)는 Capacitor 기본 처리 그대로다.
+ */
+final class CodiWebViewClient extends BridgeWebViewClient {
+    private final Bridge bridge;
+    private final String origin;
+
+    CodiWebViewClient(Bridge bridge, String origin) {
+        super(bridge);
+        this.bridge = bridge;
+        this.origin = origin;
+    }
+
+    @Override
+    public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+        String url = request.getUrl().toString();
+        if (!CodiErrorPage.handles(url, origin, request.isForMainFrame())) {
+            super.onReceivedError(view, request, error);
+            return;
+        }
+        showAppPage(view, url);
+    }
+
+    @Override
+    public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+        String url = request.getUrl().toString();
+        if (!CodiErrorPage.handles(url, origin, request.isForMainFrame())) {
+            super.onReceivedHttpError(view, request, response);
+            return;
+        }
+        switch (CodiErrorPage.onHttpError(response.getStatusCode(), response.getMimeType())) {
+            case RECONNECT -> super.onReceivedHttpError(view, request, response);
+            case SHOW_APP_PAGE -> showAppPage(view, url);
+            case SHOW_SERVER_PAGE -> {
+                // 서버 오류 화면에 「코디로 돌아가기」가 있다. 덮어쓰지 않는다.
+            }
+        }
+    }
+
+    // 실패한 이동의 기본 오류 화면이 그려진 뒤에 안내 화면을 연다(콜백 안에서 바로 열면 기본 화면이 덮을 수 있다).
+    private void showAppPage(WebView view, String failedUrl) {
+        String page = CodiErrorPage.pageUrl(bridge.getLocalUrl(), failedUrl, origin);
+        view.post(() -> view.loadUrl(page));
+    }
+}

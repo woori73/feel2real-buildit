@@ -1,7 +1,4 @@
-/* 코디 목소리: 소리로 듣기 · 음성 대화 · 전화 비서 통화 요약 카드 */
-.codi-listen-row { margin: -.2em 0 .4em; }
-.codi-listen { min-height: 44px; padding: 4px 12px; border: 1px solid var(--line, #d6ded4); border-radius: 14px;
-  background: white; color: var(--leaf, #315c48); font-size: .8125rem; }
+/* 코디 목소리: 음성 대화 · 전화 비서 통화 요약 카드 */
 .codi-talk svg { fill: currentColor; stroke: none; }
 .codi-talk[aria-pressed=true] { background: #c0392b; color: white; animation: codi-talk-pulse 1.4s ease-in-out infinite; }
 @keyframes codi-talk-pulse { 50% { box-shadow: 0 0 0 6px rgba(192, 57, 43, .18); } }

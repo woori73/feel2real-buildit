@@ -48,7 +48,7 @@
               type="checkbox"
               name="scopes"
               th:value="${permissionScope}"
-              th:checked="${permissionScope == 'catalog:read' or permissionScope == 'studio:read'}"
+              th:checked="${checkedScopes != null and checkedScopes.contains(permissionScope)}"
               style="
                 width: auto;
                 display: inline;

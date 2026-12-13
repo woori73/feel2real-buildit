@@ -45,7 +45,7 @@
       lgForm.querySelector('button').disabled = !o.ready;
     }
     $('#notReady').hidden = o.ready;
-    $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개 · 오늘 코디가 ${o.usedToday ?? 0}번 썼어요`;
+    $('#vaultSummary').textContent = `저장된 것 ${o.savedCount ?? o.items.length}개` + (o.usedToday ? ` · 오늘 코디가 ${o.usedToday}번 썼어요` : '');
     for (const box of document.querySelectorAll('[data-switch]')) box.checked = !!o.switches[box.dataset.switch];
     $('#passwordBox').hidden = !o.switches.password;
     $('#cardBox').hidden = !o.switches.card;
@@ -68,7 +68,11 @@
       $('#approvals').innerHTML = approvals.length ? approvals.map((a) => `<li><span>${esc(time(a.createdAt))} · ${esc(a.siteLabel)} · ${esc(a.purposeLabel)}
         <small>${a.autoApproved ? '자동 승인(오늘 승인됨)' : esc(STATUS[a.status] || a.status)}${a.decidedAt && !a.autoApproved ? ' ' + esc(time(a.decidedAt).slice(11)) : ''}</small></span></li>`).join('') : '<li>승인 기록이 없습니다.</li>';
     } catch (e) { say(e.message); }
+    document.dispatchEvent(new CustomEvent('codi-vault-loaded'));
   }
+  document.addEventListener('codi-vault-changed', load);
+  // 지운 뒤에는 금고 화면 전체(맨 위 목록·요약·로그인 유지·열쇠 한곳)가 다시 읽는다.
+  const changed = () => document.dispatchEvent(new CustomEvent('codi-vault-changed'));
 
   document.addEventListener('change', async (ev) => {
     const box = ev.target.closest('[data-switch]');
@@ -81,8 +85,8 @@
     const del = ev.target.closest('[data-delete]');
     const dev = ev.target.closest('[data-device]');
     try {
-      if (del && confirm('이 항목을 삭제할까요?')) { await api('/items/' + encodeURIComponent(del.dataset.delete), { method: 'DELETE' }); load(); }
-      if (dev && confirm('이 PC 연결을 끊을까요?')) { await api('/devices/' + encodeURIComponent(dev.dataset.device), { method: 'DELETE' }); load(); }
+      if (del && confirm('이 항목을 삭제할까요?')) { await api('/items/' + encodeURIComponent(del.dataset.delete), { method: 'DELETE' }); changed(); }
+      if (dev && confirm('이 PC 연결을 끊을까요?')) { await api('/devices/' + encodeURIComponent(dev.dataset.device), { method: 'DELETE' }); changed(); }
     } catch (e) { say(e.message); }
   });
 
@@ -90,7 +94,15 @@
     $(id).addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const form = ev.target;
-      try { await send(form); form.reset(); say('저장했습니다.'); load(); } catch (e) { say(e.message); }
+      try {
+        await send(form);
+        // 「열쇠 한곳」에서 바꾸기로 연 경우: 새 값을 저장한 뒤 예전 항목을 지운다.
+        const old = form.dataset.replaces;
+        delete form.dataset.replaces;
+        if (old) await api('/items/' + encodeURIComponent(old), { method: 'DELETE' });
+        form.reset(); say('저장했습니다.'); load();
+        document.dispatchEvent(new CustomEvent('codi-vault-changed'));
+      } catch (e) { say(e.message); }
     });
   }
   const fields = (form) => Object.fromEntries(new FormData(form).entries());
@@ -114,7 +126,7 @@
   });
   $('#deleteAll').addEventListener('click', async () => {
     if (!confirm('금고의 비밀번호·카드·인증서·LG 열쇠·내 정보·로그인 유지를 모두 지우고 PC 연결도 끊습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
-    try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); load(); } catch (e) { say(e.message); }
+    try { const r = await api('?confirm=ALL', { method: 'DELETE' }); say(`${r.deleted}개를 삭제했습니다.`); changed(); } catch (e) { say(e.message); }
   });
   load();
 })();

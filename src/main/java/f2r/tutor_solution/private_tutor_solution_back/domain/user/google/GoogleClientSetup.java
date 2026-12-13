@@ -59,6 +59,8 @@ public final class GoogleClientSetup {
     }
 
     static void applyClient(ConfigurableEnvironment environment, Map<String, Object> client) {
+        // 「열쇠 한곳」(금고)에 Google 로그인 ID·비밀이 있으면 그 값이 이긴다(VaultBootKeys).
+        if (environment.containsProperty("f2r.vault.google-client")) return;
         // Both registrations must use the same installed ID/secret pair, even when a
         // previous deployment supplied credentials through systemd environment variables.
         String prefix = "spring.security.oauth2.client.registration.";

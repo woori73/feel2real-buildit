@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.problemgenerator.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,7 +61,7 @@ public class GeminiProblemGenerationService {
 
   private String resolveApiKey(String requestApiKey) {
     if (requestApiKey != null && !requestApiKey.isBlank()) return requestApiKey.trim();
-    String serverKey = System.getenv("GEMINI_API_KEY");
+    String serverKey = ServiceKeys.lookup(ServiceKey.GEMINI_API_KEY, System.getenv("GEMINI_API_KEY"));
     if (serverKey != null && !serverKey.isBlank()) return serverKey.trim();
     throw new IllegalArgumentException("Gemini API 키가 설정되지 않았습니다. 서버 환경변수 GEMINI_API_KEY를 등록해 주세요.");
   }

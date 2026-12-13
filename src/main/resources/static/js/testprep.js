@@ -394,6 +394,34 @@
       </div></div>`;
   };
 
+  // 예비고1 디지털 모의고사(PREHIGH): 밴드·토플 문구 없이 맞힌 문항 수(문항당 1점)와 영역별 정답 수만 보여 준다.
+  // 제출 직후 화면(card)과 해설 화면(rv)이 같은 모양(sections·accuracy·bandDisclaimer)을 받는다.
+  TP.PREHIGH_SECTION_NAMES = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법' };
+  TP.preHighScoreHtml = function (view) {
+    const sections = view.sections || [];
+    const sum = key => sections.reduce((acc, s) => acc + (s[key] || 0), 0);
+    const correct = sum('correct');
+    const total = sum('autoCount');
+    // 영역이 하나뿐이면(어법·어휘 회차) 합계와 같은 숫자라 영역 칸은 생략한다.
+    const stats = sections.length < 2 ? '' : sections.map(s =>
+      '<div class="stat"><b>' + s.correct + ' / ' + s.autoCount + '</b><span>'
+      + TP.esc(TP.PREHIGH_SECTION_NAMES[s.section] || s.section) + '</span></div>').join('');
+    return '<div class="stat-row">'
+      + '<div class="stat"><b>' + correct + ' / ' + total + '</b><span>맞힌 문항</span></div>'
+      + '<div class="stat"><b>' + (view.accuracy != null ? view.accuracy + '%' : '—') + '</b><span>정답률</span></div>'
+      + stats + '</div>'
+      + '<p class="disclaimer">' + TP.esc(view.bandDisclaimer) + '</p>';
+  };
+  TP.preHighScorecardHtml = function (card, auto) {
+    return `<div class="q-card" style="text-align:center">
+      <div class="q-type">${auto ? '시간이 끝나 자동 제출했습니다' : '제출했습니다'}</div>
+      ${TP.preHighScoreHtml(card)}
+      <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <a class="btn btn-primary" href="${TP.esc(TP.reviewUrl(card.attemptId))}">정답·해설 보기</a>
+        <a class="btn btn-outline" href="${TP.esc(TP.homeUrl('/testprep/scores'))}">${TP.isApp() ? '앱 첫 화면' : '내 점수'}</a>
+      </div></div>`;
+  };
+
   // 내 학습 오답 목록의 문항 칸. TOEIC은 실제 문항 번호를 앞에 붙인다("No. 131 · …"), 그 밖은 발문만.
   TP.wrongItemLabel = function (w) {
     return (TP.toeicPart(w.taskType) && w.orderNo != null ? 'No. ' + w.orderNo + ' · ' : '') + (w.promptShort || '');

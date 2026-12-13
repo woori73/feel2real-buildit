@@ -86,12 +86,15 @@
 - **코디 설계 원칙(먼저 읽기, 원장 확정 12.7)**: [CODI_DESIGN_PRINCIPLE_r1](codi/CODI_DESIGN_PRINCIPLE_r1.md) — 코디 = Claude 같은 범용 비서 + 학원 업무 특화. 「학원 업무만」 제한 금지, 지킬 것은 승인 전 기록 금지·개인정보·발송은 원장·추측 금지·구독 한도 5가지뿐.
 - **코디 원천기술(원장 제공 12.7)**: [f2r-llm/ORIGIN_TECH_r1](f2r-llm/ORIGIN_TECH_r1.md) — 사명, 기준축·복구축·단독 통제 모드·동태밀도·미시존재 원문(변경 금지)과 코디 헌장·코어 시드·주의 엔진 설계.
 - **코디 실사용 검증 원칙(먼저 읽기, 원장 확정 12.10)**: [CODI_REAL_USE_r1](codi/CODI_REAL_USE_r1.md) — 모델 능력 그대로 + 실제 사용이 곧 실험. 가상 시험 통과는 완료가 아니고, 실제로 써서 된 것만 완료.
+- **전체 기능·화면 목록·코디 화면 찾기(원장 요청 12.11)**: 「○○ 어디서 해?」 — 화면 목록 단일 출처 `src/main/resources/screens/screen-catalogue.json`, 화면 `/dashboard/features`, MCP `f2r_screen_find`, 새 화면 빠짐 방지 테스트 `ScreenCatalogueCoverageTest`. [API](API.md) 「전체 기능 화면 · 화면 목록 · 코디 화면 찾기」 절. **새 화면(@GetMapping 화면·뷰)을 만들면 목록에 함께 넣는다.**
 - **코디 둘러보기(맡길 수 있는 일, 12.8)**: [CODI_TASK_CATALOG_r1](codi/CODI_TASK_CATALOG_r1.md) — 다른 원장들이 맡긴 일을 카드로. 숫자는 실제 집계만, 10 미만 숨김. 피클 화면 복제 금지.
 - **코디 화면 카드(글 대신 화면, 12.8)**: [CODI_UI_CARDS_r1](codi/CODI_UI_CARDS_r1.md) — 서버가 도구 결과로 만드는 보기 카드 6종. AI가 화면 코드를 만들지 않음, 버튼은 입력창 채우기만.
+- **열쇠 한곳(원장 결정 12.11)**: [KEYS_ONE_PLACE_r1](codi/KEYS_ONE_PLACE_r1.md) — 모든 API 열쇠·비밀값을 코디 금고 한 화면에서 넣고 바꾼다. 금고 값 먼저, 비면 환경변수. 서버 환경에는 DB 비밀번호·금고 마스터 키만. GitHub secret은 비공개 작업자 저장소에만, 금고 백업은 암호문만.
 - **코디 로그인(넘겨받기·금고, 12.8)**: [CODI_LOGIN_HANDOFF_r1](codi/CODI_LOGIN_HANDOFF_r1.md) — 휴대폰으로 직접 로그인 또는 코디 금고(#1503). Claude는 비밀번호를 보지 않음, 인증·마지막 버튼은 사람.
 - **자동 제작 연결·클라우드 작업자 바로 깨우기(12.11)**: [WORKER_WORKFLOW_r1](codi/WORKER_WORKFLOW_r1.md) — 문제제작·인강을 맡기면 서버가 원장 작업자 저장소에 repository_dispatch → 원장 Claude 요금제 세션이 바로 처리. 설정은 /mcp/connections 「자동 제작 연결」에 두 값(Claude 토큰·GitHub 토큰) 한 번. 작업마다 짧은 작업 열쇠(F2R·Wiki MCP 공통, 범위 = 원장 연결). 끊기면 한 줄로 알리고 다시 연결하면 남은 작업 재시작.
 - **코디 앞으로 할 일(12월 결선까지)**: [CODI_ROADMAP_r1](codi/CODI_ROADMAP_r1.md) — 순위·담당·마감·의존 관계 표, 경쟁 서비스 확인 기록, 5층 진행 상태.
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
+- **코디 비서들에게 묻기(원장 지시 12.13)**: [CODI_ASK_ASSISTANTS_r1](codi/CODI_ASK_ASSISTANTS_r1.md) — 한 질문을 휴대폰의 비서 앱 여러 곳에 보내고(승인 카드 하나), 비서방 답을 도착 순서로 모아 모두 답하면 종합 의견. 답 판정은 서버 표지만, 통계는 원장 본인만.
 - **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
 - **코디 회의·강의 기록(원장 결정 12.9)**: [CODI_MEETING_RECORD_r1](codi/CODI_MEETING_RECORD_r1.md) — 미트 녹화·휴대폰 녹음 파일 → AWS Transcribe → Claude 정리 → 내 사업계획서 HWPX 칸 반영 제안. 원본 즉시 삭제, 멘토·강사에게는 요약만.
 - **코디 논문 도움(원장 결정 12.9)**: [CODI_PAPER_r1](codi/CODI_PAPER_r1.md) — 인용 검증 3단(존재·DOI·쪽, 못 찾으면 [unverified]·지어내지 않음), 내 자료만 근거, 투고 규격 맞춤(공고 프로필 재사용), 심사 대응표, 미공개 원고 보호.

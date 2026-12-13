@@ -271,6 +271,163 @@ class CoordGradingCleanupTest {
     assertThat(examRows.get(0).getWrongItems()).isEqualTo(beforeExam);
   }
 
+  /** 정리를 확인하고 결과(batchId 포함)를 돌려준다. */
+  Map<String, Object> cleanUp() {
+    return cleanup.execute(CoordGradingCleanup.KIND, plan(cleanup.prepare(CoordGradingCleanup.KIND, 3L, null, null)));
+  }
+
+  Map<String, Integer> undo(Map<String, Object> result) {
+    return cleanup.undoCounted(JSON.valueToTree(Map.of("businessId", 3L)), JSON.valueToTree(result));
+  }
+
+  /** 선생님이 학생부 화면에서 채점 기록 맞은 수를 고친 것과 같다. */
+  static void teacherEdits(EasyGradingRecord g, Integer correct) {
+    g.update(g.getLessonRecord(), g.getGradedOn(), g.getSubjectArea(), g.getMaterial(), g.getTotalCount(), correct,
+        g.getWrongItems(), g.getFeedback(), g.getStatus());
+  }
+
+  @Test
+  @DisplayName("given 정리 when 백업 then 줄마다 정리 직후 값의 지문(afterHash)을 남긴다")
+  void backupRecordsAfterHash() {
+    // given
+    pollutedAcademy();
+
+    // when
+    cleanUp();
+
+    // then
+    assertThat(saved).extracting(GradingCleanupBackup::getAfterHash).doesNotContainNull();
+    assertThat(saved.get(0).getAfterHash()).isEqualTo(CoordGradingCleanup.fingerprint(rows.get(0)));
+    assertThat(saved.get(3).getAfterHash()).isEqualTo(CoordGradingCleanup.fingerprint(examRows.get(0)));
+  }
+
+  @Test
+  @DisplayName("given 정리 뒤 아무도 고치지 않은 기록 when 되돌리기 then 정리 전 값으로 돌아오고 restored로 센다")
+  void undoRestoresUnchangedRow() {
+    // given
+    pollutedAcademy();
+    String before = rows.get(2).getWrongItems();
+    Map<String, Object> result = cleanUp();
+
+    // when
+    Map<String, Integer> counts = undo(result);
+
+    // then
+    assertThat(rows.get(2).getTotalCount()).isEqualTo(4);
+    assertThat(rows.get(2).getWrongItems()).isEqualTo(before);
+    assertThat(counts).containsEntry("restored", 4).containsEntry("skippedChanged", 0).containsEntry("skippedOldBackup", 0);
+  }
+
+  @Test
+  @DisplayName("given 정리 뒤 선생님이 고친 채점 기록 when 되돌리기 then 건너뛰고 선생님 값을 그대로 둔다")
+  void undoSkipsTeacherEditedRow() {
+    // given
+    pollutedAcademy();
+    Map<String, Object> result = cleanUp();
+    teacherEdits(rows.get(2), 1); // 정리 뒤 맞은 수 2 → 1로 고침
+
+    // when
+    Map<String, Integer> counts = undo(result);
+
+    // then
+    EasyGradingRecord edited = rows.get(2);
+    assertThat(edited.getCorrectCount()).isEqualTo(1);
+    assertThat(edited.getTotalCount()).isEqualTo(2);
+    assertThat(edited.getWrongItems()).doesNotContain("정답 없음");
+    assertThat(counts).containsEntry("skippedChanged", 1);
+  }
+
+  @Test
+  @DisplayName("given 고친 줄·고치지 않은 줄이 섞인 묶음 when 되돌리기 then 고치지 않은 줄만 돌리고 건수를 나눠 센다")
+  void undoMixedBatchCounts() {
+    // given: 채점 기록 3 + 응시 기록 1 중 채점 기록 1·응시 기록 1을 선생님이 고침
+    pollutedAcademy();
+    Map<String, Object> result = cleanUp();
+    teacherEdits(rows.get(0), 2); // 시간 초과로 정리된 기록에 맞은 수를 넣음
+    examRows.get(0).rescore(3, 2, "[" + WRONG + "]");
+
+    // when
+    Map<String, Integer> counts = undo(result);
+
+    // then
+    assertThat(counts).containsEntry("restored", 2).containsEntry("skippedChanged", 2).containsEntry("skippedOldBackup", 0);
+    assertThat(rows.get(0).getStatus()).isEqualTo("TIMEOUT");
+    assertThat(rows.get(0).getCorrectCount()).isEqualTo(2);
+    assertThat(examRows.get(0).getTotalCount()).isEqualTo(3);
+    assertThat(rows.get(1).getStatus()).isEqualTo("GRADED");
+    assertThat(rows.get(2).getTotalCount()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("given 고친 뒤 값이 없는 예전 백업(V1213 전) when 되돌리기 then 덮어쓰지 않고 skippedOldBackup으로 센다")
+  void undoSkipsOldBackupWithoutAfterValues() {
+    // given: 예전 방식 백업 — 정리 전 값만 있다
+    EasyGradingRecord g = grading(7L, mine, 17L, "APP", null, null, "");
+    g.update(g.getLessonRecord(), g.getGradedOn(), g.getSubjectArea(), g.getMaterial(), null, null, "[]",
+        g.getFeedback(), "TIMEOUT");
+    saved.add(new GradingCleanupBackup("old-batch", 3L, GradingCleanupBackup.GRADING, 7L, "GRADED", 3, 1,
+        "[" + WRONG + "]", null, NOW));
+
+    // when
+    Map<String, Integer> counts = undo(Map.of("batchId", "old-batch"));
+
+    // then
+    assertThat(g.getStatus()).isEqualTo("TIMEOUT");
+    assertThat(g.getWrongItems()).isEqualTo("[]");
+    assertThat(counts).containsEntry("restored", 0).containsEntry("skippedChanged", 0).containsEntry("skippedOldBackup", 1);
+  }
+
+  @Test
+  @DisplayName("given 두 학원을 각각 정리 when 한 학원 묶음을 되돌리기 then 다른 학원 기록은 정리된 그대로")
+  void undoLeavesOtherAcademyRows() {
+    // given
+    pollutedAcademy();
+    Map<String, Object> mineResult = cleanUp();
+    Map<String, Object> otherPlan = new java.util.LinkedHashMap<>(cleanup.prepare(CoordGradingCleanup.KIND, 9L, null, null).plan());
+    otherPlan.put("businessId", 9L);
+    cleanup.execute(CoordGradingCleanup.KIND, JSON.valueToTree(otherPlan));
+    assertThat(rows.get(5).getStatus()).isEqualTo("NOT_TAKEN");
+    // 내 학원 묶음에 다른 학원 줄 번호가 끼어 있어도
+    saved.add(new GradingCleanupBackup((String) mineResult.get("batchId"), 3L, GradingCleanupBackup.GRADING, 6L, "GRADED",
+        2, 0, "[]", CoordGradingCleanup.fingerprint(rows.get(5)), NOW));
+
+    // when
+    Map<String, Integer> counts = undo(mineResult);
+
+    // then
+    assertThat(rows.get(0).getStatus()).isEqualTo("GRADED");
+    assertThat(rows.get(5).getStatus()).isEqualTo("NOT_TAKEN");
+    assertThat(rows.get(5).getTotalCount()).isNull();
+    assertThat(examRows.get(2).getWrongItems()).doesNotContain("정답 없음");
+    assertThat(counts).containsEntry("restored", 4).containsEntry("skippedChanged", 1);
+  }
+
+  @Test
+  @DisplayName("given 같은 값 when 지문 then 같고, 값 하나만 달라도 다르다")
+  void fingerprint() {
+    // given / when
+    String a = CoordGradingCleanup.fingerprint("GRADED", 2, 1, "[]");
+
+    // then
+    assertThat(a).hasSize(64).isEqualTo(CoordGradingCleanup.fingerprint("GRADED", 2, 1, "[]"));
+    assertThat(a).isNotEqualTo(CoordGradingCleanup.fingerprint("GRADED", 2, 2, "[]"))
+        .isNotEqualTo(CoordGradingCleanup.fingerprint(null, 2, 1, "[]"))
+        .isNotEqualTo(CoordGradingCleanup.fingerprint("GRADED", 2, 1, null));
+  }
+
+  @Test
+  @DisplayName("given 한글 오답 기록 when 지문 then DOMAIN.md 복원 SQL의 MySQL SHA2(CONCAT(JSON_QUOTE…))와 같은 값")
+  void fingerprintMatchesMySqlRestoreSql() {
+    // given: MySQL 8에서 SHA2(CONCAT('[',JSON_QUOTE('GRADED'),',',2,',','null',',',JSON_QUOTE(w),']'),256)으로 구한 값
+    String w = "[" + WRONG + "]";
+
+    // when
+    String h = CoordGradingCleanup.fingerprint("GRADED", 2, null, w);
+
+    // then
+    assertThat(h).isEqualTo("5c8cf99c64365776c70894605c759568483b2a1849e86191b24162c02edffb11");
+  }
+
   @Test
   @DisplayName("given 다른 학원 묶음 번호 when 되돌리기 then 거절")
   void restoreOtherAcademyBatch() {

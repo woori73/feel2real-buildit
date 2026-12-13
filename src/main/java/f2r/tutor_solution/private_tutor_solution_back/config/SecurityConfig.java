@@ -176,7 +176,11 @@ public class SecurityConfig {
 
     http
         .csrf(AbstractHttpConfigurer::disable)
-        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        // STATELESS(JWT)에서는 SessionManagementFilter가 매 요청을 「새 로그인」으로 보고 세션 ID를 바꾼다.
+        // 동시에 나간 요청(화면·CSS·JS)이 서로 다른 새 ID를 받아 브라우저 세션 응시(예비고1 등)가 사라지므로
+        // 이 체인의 로그인은 세션이 아닌 JWT 쿠키라 세션 고정 보호가 지킬 것이 없다 → 세션 ID를 바꾸지 않는다(2026-12-12).
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            .sessionFixation(fixation -> fixation.none()))
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin())
@@ -377,6 +381,13 @@ public class SecurityConfig {
             .requestMatchers("/codi/settings", "/api/codi/vault", "/api/codi/vault/**").hasAnyRole("ADMIN", "TUTOR")
             // 학원 PC 워커는 로그인 대신 금고 PC 열쇠(Bearer cv_…)를 컨트롤러가 검사한다.
             .requestMatchers("/api/codi-vault-worker/**").permitAll()
+            // 내 폰 연결: 휴대폰(Portal)은 로그인 대신 내 폰 연결 열쇠(Bearer f2rp_…)를 handshake에서 검사한다.
+            // 화면·API는 로그인한 코디 사용자 누구나(자기 휴대폰만). 관리자 전체 스위치는 아래 /api/admin/**.
+            .requestMatchers("/ws/phone-portal").permitAll()
+            // 코디 도우미 APK·판 정보 공개 내려받기(원장 결정 2026-12-13: 코디가 승인 후 F2R 홈페이지에서 받아 설치). 읽기만 연다.
+            .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
@@ -498,7 +509,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
-                "/mcp/inbox/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
+                "/mcp/inbox/uploads", "/mcp/assistant-room/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",

@@ -20,12 +20,13 @@ test('given 새 응시 기록 when 그리면 then 학생·회차·몇 번째·�
     totalCount: 40, durationSec: 754, submittedAt: '2026-11-26T16:12:00', checkedAt: null,
     wrongItems: [{ no: '3', topic: '관계대명사', reason: '' }, { no: '7', topic: '', reason: '' }] };
   // when
-  const fresh = ER.item(r);
-  const checked = ER.item(Object.assign({}, r, { checkedAt: '2026-11-26T18:00:00' }));
+  const fresh = ER.item(r, 1);
+  const checked = ER.item(Object.assign({}, r, { checkedAt: '2026-11-26T18:00:00' }), 1);
   // then
   assert.match(fresh, /가명 학생A · 1회 · 2번째 응시/);
   assert.match(fresh, /80\/100점/);
-  assert.match(fresh, /틀린 문항: 3번\(관계대명사\), 7번/);
+  assert.match(fresh, /href="\/dashboard\/exam-results\/3\/review\?businessId=1&amp;q=3" title="3번 · 관계대명사/);
+  assert.match(fresh, /틀린 문항 점검/);
   assert.match(fresh, /data-check="3"/);
   assert.ok(!/data-check/.test(checked));
   assert.match(checked, /11월 26일 18:00 점검/);
@@ -61,4 +62,40 @@ test('given 화면 밖에 열린 학생 칸 when reveal하면 then 그 칸 위�
   assert.deepEqual(calls, [{ behavior: 'smooth', block: 'start' }]);
   assert.equal(none, false);
   assert.equal(plain, false);
+});
+
+
+test('given 오답과 연속 무응답 when 칩을 그리면 then 오답은 번호마다, 무응답은 101–120처럼 묶고 누르면 그 문항 점검 화면', () => {
+  // given
+  const wrongItems = [{ no: '5', topic: '', reason: '내 답 ② · 정답 ③' }, { no: '37', topic: '', reason: '내 답 ① · 정답 ④' }];
+  for (let n = 101; n <= 120; n++) wrongItems.push({ no: String(n), topic: '', reason: '내 답 없음 · 정답 ①' });
+  const r = { resultId: 8, wrongItems };
+  // when
+  const html = ER.chips(r, 2);
+  // then
+  assert.match(html, /오답<\/span><a class="er-chip" href="\/dashboard\/exam-results\/8\/review\?businessId=2&amp;q=5"/);
+  assert.match(html, /q=37/);
+  assert.match(html, /무응답<\/span><a class="er-chip is-blank" href="[^"]*q=101"[^>]*>101–120<\/a>/);
+  assert.deepEqual(ER.ranges([1, 2, 3, 5]), [[1, 3], [5, 5]]);
+});
+
+test('given 답 없이 5일 뒤 제출된 응시 when 그리면 then 0점 대신 미응시 / 시간 초과, 걸린 시간 대신 제한 시간 표시', () => {
+  // given
+  const r = { resultId: 9, studentName: '가명 학생B', examTitle: 'TOEIC 1회', attemptNo: 1, score: 10, maxScore: 990, correctCount: 0,
+    totalCount: 120, unansweredCount: 120, durationSec: 7543 * 60, timedOut: true, timeLimitSec: 7200,
+    submittedAt: '2026-12-06T08:00:00', checkedAt: null, wrongItems: [], reviewDone: 0, reviewTotal: 120 };
+  // when
+  const html = ER.item(r, 1);
+  // then
+  assert.match(html, /미응시 \/ 시간 초과/);
+  assert.ok(!/10\/990점/.test(html));
+  assert.match(html, /시간 초과\(제한 120분 지나 제출\)/);
+  assert.ok(!/7543분/.test(html));
+});
+
+test('given 제때 낸 응시·시간 정보 없는 긴 응시 when 걸린 시간을 쓰면 then 분·초, 6시간 넘으면 확인 필요', () => {
+  // given / when / then
+  assert.equal(ER.duration({ durationSec: 754, timedOut: false }), '12분 34초');
+  assert.equal(ER.duration({ durationSec: 7 * 3600, timedOut: false, timeLimitSec: null }), '확인 필요(6시간 넘게 열려 있었음)');
+  assert.equal(ER.scoreText({ score: 700, maxScore: 990, correctCount: 80, totalCount: 120, unansweredCount: 3, timedOut: true }), '700/990점 · 시간 초과');
 });

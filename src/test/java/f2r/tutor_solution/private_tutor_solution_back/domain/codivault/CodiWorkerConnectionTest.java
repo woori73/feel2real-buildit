@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.goterl.lazysodium.interfaces.Box;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +15,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,97 +26,100 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.json.JsonMapper;
 
-@DisplayName("CodiWorkerConnection — 자동 제작 연결: 두 값 봉인 저장·작업자 저장소 secret 동기화·연결 상태")
+@DisplayName("CodiWorkerConnection — 자동 제작 연결: GitHub 호출 토큰만 봉인 저장, Claude 토큰은 받지 않는다")
 class CodiWorkerConnectionTest {
   static final String CLAUDE = "sk-ant-oat01-test-claude-token-value-0001";
   static final String GITHUB = "github_pat_test_token_value_0000000001";
   static final AuthenticatedPrincipal ADMIN = new AuthenticatedPrincipal(7L, "owner", "ADMIN");
-  static final JsonMapper JSON = JsonMapper.builder().build();
   final Clock clock = Clock.fixed(LocalDateTime.of(2026, 12, 11, 15, 0).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
   final List<String[]> calls = new ArrayList<>();
-  final byte[] publicKey = new byte[Box.PUBLICKEYBYTES];
-  final byte[] secretKey = new byte[Box.SECRETKEYBYTES];
   JdbcTemplate db;
   CodiVaultCipher cipher;
   ApplicationEventPublisher publisher;
-  int keyStatus = 200;
-  int putStatus = 201;
+  int repoStatus = 200;
 
   @BeforeEach
   void setUp() {
     db = new JdbcTemplate(new DriverManagerDataSource(
         "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", ""));
-    db.execute("CREATE TABLE codi_worker_connections(user_id BIGINT PRIMARY KEY, claude_token_sealed TEXT, github_token_sealed TEXT,"
-        + " status VARCHAR(20), status_reason VARCHAR(200), secret_synced_at TIMESTAMP, test_sent_at TIMESTAMP,"
+    // V1214 이후 스키마: Claude 토큰 칸이 없다.
+    db.execute("CREATE TABLE codi_worker_connections(user_id BIGINT PRIMARY KEY, github_token_sealed TEXT,"
+        + " status VARCHAR(20), status_reason VARCHAR(200), test_sent_at TIMESTAMP,"
         + " test_passed_at TIMESTAMP, updated_at TIMESTAMP)");
+    db.execute("CREATE TABLE codi_worker_legacy_claude_secret(id TINYINT PRIMARY KEY, f2r_synced_at DATETIME NOT NULL,"
+        + " state VARCHAR(20) NOT NULL, note VARCHAR(300), checked_at DATETIME)");
     byte[] key = new byte[32];
     new SecureRandom().nextBytes(key);
     cipher = new CodiVaultCipher(Base64.getEncoder().encodeToString(key));
     publisher = mock(ApplicationEventPublisher.class);
-    CodiWorkerConnection.Sodium.BOX.cryptoBoxKeypair(publicKey, secretKey);
   }
 
   CodiWorkerConnection connection(String envToken) {
     CodiWorkerConnection.GitHub github = (method, path, token, body) -> {
       calls.add(new String[] {method, path, token, body});
-      if ("GET".equals(method))
-        return new CodiWorkerConnection.GitHub.Reply(keyStatus,
-            "{\"key_id\":\"kid-1\",\"key\":\"" + Base64.getEncoder().encodeToString(publicKey) + "\"}");
-      return new CodiWorkerConnection.GitHub.Reply(putStatus, "");
+      return new CodiWorkerConnection.GitHub.Reply(repoStatus, "{\"private\":true}");
     };
     return new CodiWorkerConnection(db, cipher, github, publisher, "woori73/f2r-worker", envToken, clock);
   }
 
-  String openSealedBox(String encryptedValue) {
-    byte[] sealed = Base64.getDecoder().decode(encryptedValue);
-    byte[] plain = new byte[sealed.length - Box.SEALBYTES];
-    assertThat(CodiWorkerConnection.Sodium.BOX.cryptoBoxSealOpen(plain, sealed, sealed.length, publicKey, secretKey)).isTrue();
-    return new String(plain, StandardCharsets.UTF_8);
-  }
-
   @Test
-  @DisplayName("given 두 토큰 / when 저장 / then DB에는 금고 암호문만 남고 화면 상태에는 값이 없다")
-  void saveStoresCiphertextOnly() {
+  @DisplayName("given GitHub 토큰 / when 저장 / then DB에는 그 토큰의 금고 암호문만, GitHub에는 저장소 확인(GET) 한 번뿐 secret 쓰기는 없다")
+  void saveStoresGithubTokenOnlyAndWritesNoSecret() {
     // given
     var connection = connection("");
 
     // when
-    var status = connection.save(ADMIN, CLAUDE, GITHUB);
+    var status = connection.save(ADMIN, Map.of("githubToken", GITHUB));
 
     // then
     var row = db.queryForMap("SELECT * FROM codi_worker_connections WHERE user_id=7");
-    String claudeSealed = (String) row.get("CLAUDE_TOKEN_SEALED");
-    String githubSealed = (String) row.get("GITHUB_TOKEN_SEALED");
-    assertThat(row.values().toString()).doesNotContain(CLAUDE).doesNotContain(GITHUB);
-    assertThat(new String(cipher.open(claudeSealed, CodiWorkerConnection.aad(7L, "claude")), StandardCharsets.UTF_8)).isEqualTo(CLAUDE);
-    assertThat(new String(cipher.open(githubSealed, CodiWorkerConnection.aad(7L, "github")), StandardCharsets.UTF_8)).isEqualTo(GITHUB);
+    assertThat(row).doesNotContainKey("CLAUDE_TOKEN_SEALED");
+    assertThat(row.values().toString()).doesNotContain(GITHUB);
+    assertThat(new String(cipher.open((String) row.get("GITHUB_TOKEN_SEALED"), CodiWorkerConnection.aad(7L, "github")),
+        StandardCharsets.UTF_8)).isEqualTo(GITHUB);
+    assertThat(calls).hasSize(1);
+    assertThat(calls.get(0)[0]).isEqualTo("GET");
+    assertThat(calls.get(0)[1]).isEqualTo("/repos/woori73/f2r-worker");
+    assertThat(calls).noneMatch(c -> c[1].contains("/actions/secrets"));
     assertThat(status.connected()).isTrue();
-    assertThat(status.label()).isEqualTo("연결됨");
-    assertThat(status.toString()).doesNotContain(CLAUDE).doesNotContain(GITHUB);
+    assertThat(status.claudeNote()).isEqualTo("Claude 토큰은 GitHub에서 직접 관리합니다");
+    assertThat(status.toString()).doesNotContain(GITHUB);
+    verify(publisher).publishEvent(new CodiWorkerConnection.Reconnected(7L));
   }
 
   @Test
-  @DisplayName("given 저장소 공개키 / when 저장 / then GitHub secrets API에 sealed box로 암호화한 Claude 토큰을 넣고 남은 작업 재호출을 알린다")
-  void secretSyncSendsEncryptedValue() {
+  @DisplayName("given Claude 토큰이 섞인 요청 / when 연결 API 저장 / then 400으로 거절하고 아무것도 저장·호출하지 않는다")
+  void rejectsClaudeTokenField() {
     // given
     var connection = connection("");
+    Map<String, Object> camel = Map.of("claudeToken", CLAUDE, "githubToken", GITHUB);
+    Map<String, Object> envName = Map.of("CLAUDE_CODE_OAUTH_TOKEN", CLAUDE, "githubToken", GITHUB);
+
+    // when + then
+    for (Map<String, Object> body : List.of(camel, envName)) {
+      assertThatThrownBy(() -> connection.save(ADMIN, body)).isInstanceOf(ResponseStatusException.class)
+          .hasMessageContaining("400").hasMessageContaining("GitHub").hasMessageNotContaining(CLAUDE);
+    }
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM codi_worker_connections", Integer.class)).isZero();
+    assertThat(calls).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 빈 Claude 토큰 칸(예전 화면) / when 연결 API 저장 / then 빈 칸은 무시하고 GitHub 토큰만 저장한다")
+  void ignoresBlankClaudeField() {
+    // given
+    var connection = connection("");
+    Map<String, Object> body = new HashMap<>();
+    body.put("claudeToken", " ");
+    body.put("githubToken", GITHUB);
 
     // when
-    connection.save(ADMIN, CLAUDE, GITHUB);
+    var status = connection.save(ADMIN, body);
 
     // then
-    assertThat(calls).hasSize(2);
-    assertThat(calls.get(0)[1]).isEqualTo("/repos/woori73/f2r-worker/actions/secrets/public-key");
-    assertThat(calls.get(1)[0]).isEqualTo("PUT");
-    assertThat(calls.get(1)[1]).isEqualTo("/repos/woori73/f2r-worker/actions/secrets/CLAUDE_CODE_OAUTH_TOKEN");
-    assertThat(calls.get(1)[2]).isEqualTo(GITHUB);
-    assertThat(calls.get(1)[3]).doesNotContain(CLAUDE);
-    var body = JSON.readTree(calls.get(1)[3]);
-    assertThat(body.path("key_id").asText()).isEqualTo("kid-1");
-    assertThat(openSealedBox(body.path("encrypted_value").asText())).isEqualTo(CLAUDE);
-    verify(publisher).publishEvent(new CodiWorkerConnection.Reconnected(7L));
+    assertThat(status.connected()).isTrue();
+    assertThat(db.queryForMap("SELECT * FROM codi_worker_connections WHERE user_id=7").values().toString()).doesNotContain(CLAUDE);
   }
 
   @Test
@@ -123,14 +127,13 @@ class CodiWorkerConnectionTest {
   void expiredGithubTokenShowsDisconnected() {
     // given
     var connection = connection("");
-    keyStatus = 401;
+    repoStatus = 401;
 
     // when
-    var status = connection.save(ADMIN, CLAUDE, GITHUB);
+    var status = connection.save(ADMIN, GITHUB);
 
     // then
     assertThat(status.connected()).isFalse();
-    assertThat(status.label()).isEqualTo("끊김");
     assertThat(status.reason()).isEqualTo(CodiWorkerConnection.REASON_GITHUB_AUTH);
     assertThat(connection.access()).isEmpty();
     assertThat(connection.brokenReason()).contains(CodiWorkerConnection.REASON_GITHUB_AUTH);
@@ -141,7 +144,7 @@ class CodiWorkerConnectionTest {
   @DisplayName("given 연결됨 / when 호출용 값을 꺼냄 / then 저장소·GitHub 토큰·연결 주인, 환경변수 토큰이 있으면 그 값이 이긴다")
   void accessUsesVaultUnlessEnvOverrides() {
     // given
-    connection("").save(ADMIN, CLAUDE, GITHUB);
+    connection("").save(ADMIN, GITHUB);
 
     // when
     var fromVault = connection("").access().orElseThrow();
@@ -150,6 +153,7 @@ class CodiWorkerConnectionTest {
     // then
     assertThat(fromVault).isEqualTo(new CodiWorkerConnection.Access("woori73/f2r-worker", GITHUB, 7L));
     assertThat(fromEnv.githubToken()).isEqualTo("env-dispatch-token");
+    assertThat(connection("").anyGithubToken()).contains(GITHUB);
   }
 
   @Test
@@ -162,24 +166,24 @@ class CodiWorkerConnectionTest {
     assertThat(connection.access()).isEmpty();
     assertThat(connection.brokenReason()).isEmpty();
     assertThat(connection.status(ADMIN).label()).isEqualTo("끊김");
+    assertThat(connection.status(ADMIN).claudeNote()).isEqualTo(CodiWorkerConnection.CLAUDE_NOTE);
   }
 
   @Test
-  @DisplayName("given 처음 연결 / when 한 값만 / then 거부, 다시 연결 때는 빈 칸이 저장된 값을 그대로 쓴다")
-  void firstSaveNeedsBothThenBlankKeepsStored() {
+  @DisplayName("given 처음 연결 / when 빈 값 / then 거부, 다시 연결 때는 빈 칸이 저장된 값을 그대로 쓴다")
+  void firstSaveNeedsTokenThenBlankKeepsStored() {
     // given
     var connection = connection("");
-    assertThatThrownBy(() -> connection.save(ADMIN, CLAUDE, "")).isInstanceOf(ResponseStatusException.class);
-    connection.save(ADMIN, CLAUDE, GITHUB);
+    assertThatThrownBy(() -> connection.save(ADMIN, "")).isInstanceOf(ResponseStatusException.class);
+    connection.save(ADMIN, GITHUB);
     calls.clear();
 
     // when
-    connection.save(ADMIN, "sk-ant-oat01-replaced-claude-token-0002", " ");
+    var status = connection.save(ADMIN, " ");
 
     // then
-    assertThat(calls.get(1)[2]).isEqualTo(GITHUB);
-    assertThat(openSealedBox(JSON.readTree(calls.get(1)[3]).path("encrypted_value").asText()))
-        .isEqualTo("sk-ant-oat01-replaced-claude-token-0002");
+    assertThat(status.connected()).isTrue();
+    assertThat(calls.get(0)[2]).isEqualTo(GITHUB);
   }
 
   @Test
@@ -190,18 +194,21 @@ class CodiWorkerConnectionTest {
     var connection = connection("");
 
     // when + then
-    assertThatThrownBy(() -> connection.save(tutor, CLAUDE, GITHUB)).isInstanceOf(ResponseStatusException.class)
+    assertThatThrownBy(() -> connection.save(tutor, GITHUB)).isInstanceOf(ResponseStatusException.class)
         .hasMessageContaining("403");
     assertThatThrownBy(() -> connection.status(tutor)).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test
-  @DisplayName("given 끊긴 연결 / when 시험 작업 성공 알림 / then 연결됨으로 돌리고 남은 작업 재호출을 알린다")
-  void testPassedReconnects() {
+  @DisplayName("given 예전 Claude 토큰을 지웠다는 안내 / when 상태를 보고 시험 성공 / then 안내 한 줄이 보이다가 시험 성공 뒤 사라진다")
+  void legacyNoteShownUntilTestPasses() {
     // given
     var connection = connection("");
-    connection.save(ADMIN, CLAUDE, GITHUB);
-    connection.markDisconnected(7L, CodiWorkerConnection.REASON_CLAUDE);
+    connection.save(ADMIN, GITHUB);
+    connection.markDisconnected(7L, CodiWorkerConnection.REASON_CLAUDE_MISSING);
+    db.update("INSERT INTO codi_worker_legacy_claude_secret(id,f2r_synced_at,state,note) VALUES (1,'2026-12-11 10:00:00',?,?)",
+        CodiWorkerLegacySecretCleanup.DELETED, CodiWorkerLegacySecretCleanup.NOTE_DELETED);
+    assertThat(connection.status(ADMIN).legacyNote()).isEqualTo(CodiWorkerLegacySecretCleanup.NOTE_DELETED);
 
     // when
     connection.testPassed(7L);
@@ -210,6 +217,7 @@ class CodiWorkerConnectionTest {
     var status = connection.status(ADMIN);
     assertThat(status.connected()).isTrue();
     assertThat(status.testPassedAt()).isEqualTo("2026-12-11 15:00");
+    assertThat(status.legacyNote()).isNull();
     verify(publisher, org.mockito.Mockito.times(2)).publishEvent(new CodiWorkerConnection.Reconnected(7L));
   }
 }

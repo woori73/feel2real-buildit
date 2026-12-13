@@ -35,6 +35,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamAssignmentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamItemCheckRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamVersions;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
@@ -66,7 +67,7 @@ class TestPrepSetAssignmentTest {
   TpQuestionRepository questions = mock(TpQuestionRepository.class);
   StudentExamAdminService admin = new StudentExamAdminService(studentAssignments, mock(StudentExamResultRepository.class),
       mock(StudentExamViewerRepository.class), mock(StudentAppCodeService.class), students, exams, questions,
-      mock(UserRepository.class), new ObjectMapper());
+      mock(UserRepository.class), new ObjectMapper(), mock(TpAttemptRepository.class), mock(StudentExamItemCheckRepository.class));
   ExamAssignments service = new ExamAssignments(access, mock(EasyClassRepository.class), mock(EasyClassMemberRepository.class),
       students, identity, versions, mock(TpExamAssignmentRepository.class), mock(TpAttemptRepository.class),
       mock(TestPrepService.class), jdbc, mock(StudentAppCodeService.class), new ObjectMapper(), admin);

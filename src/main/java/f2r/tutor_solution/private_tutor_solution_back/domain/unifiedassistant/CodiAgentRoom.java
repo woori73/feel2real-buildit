@@ -20,4 +20,8 @@ class CodiAgentRoom {
 
   @Column(name = "grant_id")
   String grantId;
+
+  /** 지금 대화(V1216). NULL이면 예전 대화 = 방 id. */
+  @Column(name = "conversation_id", length = 36)
+  String conversationId;
 }

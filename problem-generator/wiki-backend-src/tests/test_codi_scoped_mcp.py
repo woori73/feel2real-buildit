@@ -92,3 +92,26 @@ class CodiScopedMcpTest(WorkspaceIsolationTest):
         self.assertIn('덕명여자중학교', result.text)
         wrong_level = self.rpc('t1', 'read', 'get_final_context', {'school':'덕명중','grade':'고2','exam':'기말'})
         self.assertNotIn('가명 시험 자료', wrong_level.text)
+
+    def test_givenCodiAttachmentPdf_whenOwnerApprovedUploadArrives_thenMaterialIsOnlyInOwnWorkspace(self):
+        # given: 코디가 원장 승인 뒤 보내는 요청과 같은 모양(서명된 신원 + multipart PDF, 학습자료·기출)
+        owner, other = identity_headers('t1', 'fixture-t1'), identity_headers('t2', 'fixture-t2')
+        self.client.get('/api/schools', headers=other)
+        form = {'core_type': 'school_print', 'material_type': 'PAST_EXAM', 'subject': '영어', 'title': '코디 첨부',
+                **{key: str(value) for key, value in EXAM.items()}}
+        pdf = b'%PDF-1.7\n% codi attachment\n'
+
+        # when
+        saved = self.client.post('/api/exam-materials', headers=owner, data=form,
+                                 files={'original': ('codi-material.pdf', pdf, 'application/pdf')})
+
+        # then
+        self.assertEqual(saved.status_code, 201, saved.text)
+        self.assertEqual(saved.json()['material_type'], 'PAST_EXAM')
+        query = {**{key: str(value) for key, value in EXAM.items()}, 'material_type': 'PAST_EXAM'}
+        mine = self.client.get('/api/exam-materials', headers=owner, params=query).json()
+        theirs = self.client.get('/api/exam-materials', headers=other, params=query).json()
+        self.assertEqual([item['title'] for item in mine], ['코디 첨부'])
+        self.assertEqual(theirs, [])
+        original = self.client.get(f"/api/exam-materials/{saved.json()['id']}/original", headers=owner)
+        self.assertEqual(original.content, pdf)

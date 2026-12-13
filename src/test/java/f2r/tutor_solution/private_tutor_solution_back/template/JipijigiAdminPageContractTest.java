@@ -51,7 +51,7 @@ class JipijigiAdminPageContractTest {
 
     @Test
     void topnavLinksToAgentScreen() throws Exception {
-        assertThat(read("templates/fragments/_admin_topnav.html"))
-                .contains("/admin/newstart/jipijigi");
+        assertThat(read("screens/screen-catalogue.json"))
+                .contains("\"/admin/newstart/jipijigi\"");
     }
 }

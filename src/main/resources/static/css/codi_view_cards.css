@@ -19,3 +19,6 @@
 .codi-view-card details summary span {display:block;font-size:.9em}
 .codi-attendance-students {margin:0;padding:0;list-style:none}
 .codi-attendance-students li {display:grid;grid-template-columns:minmax(3em,1fr) auto 3em;gap:8px;padding:8px 0;border-bottom:1px solid #b7c5be}
+.codi-view-card.codi-view-line {margin:8px 0;padding:8px 12px;display:block}
+.codi-view-failures {margin:0;padding-inline-start:1.2em}
+.codi-view-failures li {padding:2px 0}

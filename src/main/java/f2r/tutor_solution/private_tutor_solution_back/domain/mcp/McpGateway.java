@@ -81,6 +81,12 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService> admissionsChat;
 
+  /** 「○○ 어디서 해?」 — 화면 목록에서 부른 사람의 역할이 열 수 있는 화면을 찾는다(읽기 전용, 고정 데이터). */
+  static final String SCREEN_FIND = "f2r_screen_find";
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenCatalogue> screenCatalogue;
+
   /** TESTPREP 현황(관리자만, 읽기). 지문·정답은 읽지 않는다. */
   static final String TESTPREP_OVERVIEW = "testprep_overview";
 
@@ -94,6 +100,7 @@ public class McpGateway {
   /** 클로드 앱 등 도구 목록에 보이는 이름. 내부 도구 이름(f2r_pc_task_*)은 그대로 두고 화면 이름만 「문제제작」으로 보이게 한다. */
   static final Map<String, String> TOOL_TITLES = Map.ofEntries(
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
+      Map.entry(SCREEN_FIND, "F2R 화면 찾기(어디서 하나요)"),
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
       Map.entry("academy_homepage_publish", "홈페이지 게시(확인 후)"),
@@ -102,6 +109,7 @@ public class McpGateway {
       Map.entry("f2r_ledger_questions", "확인할 장부 거래"),
       Map.entry("f2r_ledger_answer", "거래 확인 답안 초안"),
       Map.entry("f2r_ledger_rule_change", "장부 자동 정리 규칙 초안"),
+      Map.entry("f2r_ledger_file_prepare", "거래내역 파일 → 장부 저장 초안"),
       Map.entry("f2r_ledger_export", "장부 원장 내보내기"),
       Map.entry("f2r_tax_filing_pack", "종합소득세 신고 참고 자료"),
       Map.entry("f2r_tax_accountant_pack", "세무사용 장부 묶음"),
@@ -124,7 +132,14 @@ public class McpGateway {
       Map.entry(McpAssistantRoomTools.LIST, "비서방 목록"),
       Map.entry(McpAssistantRoomTools.READ, "비서방 읽기"),
       Map.entry(McpAssistantRoomTools.POST, "비서방에 글 올리기"),
-      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"));
+      Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"),
+      Map.entry(McpAssistantRoomTools.CATALOG, "비서 모으기 목록"),
+      Map.entry(McpAssistantRoomTools.ATTACH_BEGIN, "비서방 글에 파일 붙이기"),
+      Map.entry(McpAssistantTaskTools.ASSIGN, "비서에게 일 맡기기"),
+      Map.entry(McpAssistantTaskTools.STATUS, "맡긴 일 상태"),
+      Map.entry(McpServerTaskTools.REQUEST, "세븐에게 맡기기"),
+      Map.entry(McpServerTaskTools.LIST, "세븐에게 맡긴 일 현황"),
+      Map.entry(McpServerTaskTools.CANCEL, "세븐에게 맡긴 일 취소"));
 
   static final Set<String> CAFE_TOOLS = Set.of("cafe_status", "cafe_publication_history", "publish_cafe_article");
   static final String SAVE_PARENT_NOTICE_DRAFT = "save_parent_notice_draft";
@@ -141,6 +156,12 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<McpAssistantRoomTools> assistantRooms;
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<McpAssistantTaskTools> assistantTasks;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<McpServerTaskTools> serverTasks;
+
   /** 내 학원 관리(academy:manage, 학원 원장 계정). LMS 공개·수강은 대화 확인 후, 홈페이지는 작업본만. */
   static final Set<String> ACADEMY_TOOLS = Set.of("academy_lms_overview", "academy_lms_enrollments", "academy_lms_change",
       "academy_homepage_read", "academy_homepage_draft", "academy_homepage_publish");
@@ -151,7 +172,7 @@ public class McpGateway {
    */
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
-      "f2r_ledger_rule_change", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+      "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
@@ -174,7 +195,7 @@ public class McpGateway {
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
-      "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
+      "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
 
   /** 결과 파일(문제제작 PDF·인강 mp4) 1회용 업로드 티켓 응답. */
@@ -276,6 +297,8 @@ public class McpGateway {
             if (McpInbox.tool(name)) return !oauth.scopeAllowed(McpOAuth.INBOX_WRITE);
             if (name.equals("read_academy_move") || name.equals("post_academy_move")) return !oauth.scopeAllowed(McpOAuth.ACADEMY_MOVE_WRITE);
             if (McpAssistantRoomTools.TOOLS.contains(name)) return !McpAssistantRoomTools.exposed(oauth, name);
+            if (McpAssistantTaskTools.TOOLS.contains(name)) return !McpAssistantTaskTools.exposed(oauth, name);
+            if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
             if (CAFE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.CAFE_WRITE);
@@ -319,10 +342,18 @@ public class McpGateway {
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
+        .filter(t -> !McpAssistantRoomTools.ATTACH_BEGIN.equals(t.get("name"))
+            || !codi.getAsBoolean() && McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(),
+                McpAssistantRoomTools.ATTACH_BEGIN))
         .filter(t -> !McpAssistantRoomTools.TOOLS.contains(t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"))
             || McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
                 codi.getAsBoolean()))
+        .filter(t -> !McpAssistantTaskTools.TOOLS.contains(t.get("name"))
+            || McpAssistantTaskTools.allowed(identity.scopes(), identity.principal().role(), (String) t.get("name"),
+                codi.getAsBoolean()))
+        .filter(t -> !McpServerTaskTools.TOOLS.contains(t.get("name"))
+            || McpServerTaskTools.allowed(identity.scopes(), identity.principal().role(), identity.grantId()))
         .toList();
   }
 
@@ -423,6 +454,9 @@ public class McpGateway {
                 "limit",
                 integer(1, 20000)),
             List.of("fileId")));
+    out.add(tool(SCREEN_FIND,
+        "F2R 웹사이트에서 어떤 기능이 어느 화면에 있는지 찾습니다. 부른 사람의 역할로 열 수 있는 화면만 주소·가는 길·하는 일·주요 버튼과 함께 돌려줍니다.",
+        Map.of("query", string(), "limit", integer(1, 10)), List.of("query")));
     studioTools(out);
     cafeTools(out);
     coordTools(out);
@@ -439,6 +473,7 @@ public class McpGateway {
         "최근 학부모 안내 초안 10건을 봅니다. parent-notice:draft 별도 동의가 필요합니다.",
         Map.of(), List.of()));
     assistantRoomTools(out);
+    taskTools(out);
     out.add(tool("read_academy_move","학원이사 이슈별 글·AI 정리·대화를 읽습니다. 관리자와 academy-move:write 별도 동의가 필요합니다. 원문 파일은 제외합니다.",Map.of(),List.of()));
     out.add(writeTool("post_academy_move","학원이사 글을 해당 이슈에 올리고 AI가 핵심·미확정 사항·다음 행동을 정리해 함께 답합니다. 같은 idempotencyKey 재시도는 중복 저장하지 않습니다. 관리자와 academy-move:write 별도 동의가 필요합니다.",
         Map.of("title",string(),"content",string(),"issue",Map.of("type","string","enum",List.of("원상복구","교습소 전환","명칭·로고")),"idempotencyKey",string()),List.of("content","issue","idempotencyKey")));
@@ -453,13 +488,16 @@ public class McpGateway {
         + " 사이트에 표시된 조회 건수(expectedCount)와 금액 합계(expectedTotal, 입출금을 빼지 않고 모두 더한 값)가 rows와 다르면 아무것도 저장하지 않습니다."
         + " rows 항목: {date:YYYY-MM-DD, direction:IN|OUT, amount:원 단위 양의 정수, counterparty, description, approvalNo, balance, cancelOfDate(카드 취소의 원승인일)}. 카드 취소는 사용 IN·매출 OUT으로 보내며 approvalNo+cancelOfDate가 있으면 원거래와 연결됩니다. 계좌·카드 전체 번호는 넣지 않습니다."
         + " 기관이 예약·예정으로 표시한 행의 번호(1부터)만 scheduledRows에 넣으세요. 이 행은 장부에 저장되지 않으며 예정 건수로 표시합니다."
-        + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다. 관리자와 easy-collect:write 별도 동의가 필요합니다.",
+        + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다."
+        + " 저장 전에 같은 값에 preview:true를 더해 부르면 저장하지 않고 summary(새로 넣을 건수·합계 / 이미 장부에 있어 제외할 건수·합계)를 돌려줍니다. 그 summary를 원장에게 보여 주고 동의하면 preview 없이 저장합니다."
+        + " 장부에 이미 있는 거래는 넣지 않습니다(승인번호 없는 카드 행은 카드사 표기가 달라도 같은 날·금액이면 이미 있는 것으로 봅니다). 관리자와 easy-collect:write 별도 동의가 필요합니다.",
         Map.ofEntries(Map.entry("businessId",integer(1,Integer.MAX_VALUE)), Map.entry("siteCode",string()),
             Map.entry("dataset",Map.of("type","string","enum",List.of("BANK_ACCOUNT","CARD_PURCHASE","CARD_SALES"))),
             Map.entry("accountRef",string()), Map.entry("from",string()), Map.entry("to",string()),
             Map.entry("expectedCount",integer(1,2000)), Map.entry("expectedTotal",Map.of("type","integer","minimum",1)),
             Map.entry("idempotencyKey",string()), Map.entry("rows",Map.of("type","array","maxItems",2000,"items",Map.of("type","object"))),
-            Map.entry("scheduledRows",Map.of("type","array","maxItems",2000,"items",integer(1,2000)))),
+            Map.entry("scheduledRows",Map.of("type","array","maxItems",2000,"items",integer(1,2000))),
+            Map.entry("preview",Map.of("type","boolean"))),
         List.of("businessId","siteCode","dataset","accountRef","from","to","expectedCount","expectedTotal","idempotencyKey","rows")));
 
     out.add(
@@ -744,6 +782,18 @@ public class McpGateway {
                 "required",List.of("txnId","choice","remember"))),
             "rules",Map.of("type","array","items",Map.of("type","object","properties",condition,
                 "required",List.of("txnId","target","direction","choice")))),List.of("requestId","answers")));
+    out.add(draftTool("f2r_ledger_file_prepare",
+        "원장이 코디 대화에 첨부한 거래내역 파일(은행 거래내역 엑셀·CSV, 여신금융협회 카드매출 엑셀·CSV)을 읽어 장부 저장 초안을 만듭니다."
+            + " 형식은 머리글 이름으로 알아봅니다. 결과 summary의 기관·기간·건수·입금 합계·출금 합계(카드매출은 승인·취소)를 그대로 보여 주고"
+            + " 동의하면 f2r_confirm으로 저장합니다(원본 보존·중복 제외·자동분류·카드 취소 역분개). fileId는 이번 턴 첨부 안내의 값이고,"
+            + " 없으면 가장 최근 첨부 파일을 씁니다. 은행 파일은 siteCode(KB_BANK·SHINHAN_BANK 등)가 필요합니다. accountRef는 「국민-운영통장」처럼"
+            + " 계좌를 구분하는 짧은 이름이며 계좌번호는 넣지 않습니다. 원장이 은행 화면의 건수·합계를 말했으면 expected 값으로 넣어 대조합니다."
+            + " 머리글을 못 찾으면 원장에게 파일 맨 위 열 이름 줄을 그대로 알려 달라고 하세요. 비밀번호·계좌번호·카드번호는 묻지 않습니다.",
+        Map.of("fileId", string(), "businessId", id, "siteCode", string(), "accountRef", string(), "requestId", string(),
+            "expectedCount", Map.of("type", "integer", "minimum", 0),
+            "expectedDepositTotal", Map.of("type", "integer", "minimum", 0),
+            "expectedWithdrawTotal", Map.of("type", "integer", "minimum", 0)),
+        List.of()));
     var ruleFields = new LinkedHashMap<String,Object>(condition);
     ruleFields.putAll(Map.of("businessId",id,"requestId",string(),"merchant",string(),"remove",Map.of("type","boolean")));
     out.add(draftTool("f2r_ledger_rule_change", "선택한 가맹점·이체 상대·요일 조건 규칙을 변경합니다. 기존 merchant 또는 현재 사업체의 txnId를 사용하세요. PAYEE·TRANSFER는 이체 거래 번호가 필요하며 TRANSFER는 weekday 필수. remove=true면 동일 조건만 없앱니다. 동의 뒤 f2r_confirm.",
@@ -864,7 +914,7 @@ public class McpGateway {
         List.of("requestId", "type")));
     out.add(writeTool("f2r_lecture_usage_record",
         "F2R 관리자 작업자 전용. 렌더 완료 뒤 작업 UUID와 실제 영상 길이(초)로 사용량을 기록합니다."
-            + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다.",
+            + " academyId를 생략하면 F2R 내부 실적입니다. 실패·취소·미완료는 호출하지 않습니다(원장이 취소한 인강은 거절).",
         Map.of("jobId", string(), "actualSeconds", integer(1, 86400), "academyId", id),
         List.of("jobId", "actualSeconds")));
     out.add(tool("get_final_context", "로그인한 원장의 내신 Wiki에서 같은 학교·학년·연도·학기·시험의 학교 자료로 범위를 대조합니다. 자료가 없으면 범위를 추측하지 않습니다.",
@@ -924,7 +974,8 @@ public class McpGateway {
                 Map.of("label", string(), "url", string())))),
         List.of("jobId", "summary")));
     out.add(writeTool("f2r_lecture_cancel",
-        "인강 취소(소프트): 콘티·승인 상태의 인강만 취소합니다(cancelled). 렌더 중·완료된 인강은 취소하지 않습니다.",
+        "인강 취소(소프트): 콘티·승인 상태 또는 하루 넘게 멈춘 렌더 중 인강을 취소합니다(cancelled, 예약 환원·청구 없음)."
+            + " 한창 렌더 중·완료된 인강은 취소하지 않습니다.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
@@ -939,7 +990,7 @@ public class McpGateway {
         List.of()));
     out.add(tool("f2r_pc_task_list",
         "문제제작 현황(제작 대기열): open(대기·처리 중, 오래된 순). worker(ACADEMY_PC·HOME_LAPTOP·CLOUD)를 주면 그 기기가 지금 가져갈 수 있는지(claimable)."
-            + " includeDone=true면 최근 끝난 작업도. 학원 원장은 자기 요청만 봅니다.",
+            + " stalled=true는 하루 넘게 멈춘 작업(f2r_pc_task_cancel로 취소 가능). includeDone=true면 최근 끝난 작업도(요약은 짧게). 학원 원장은 자기 요청만 봅니다.",
         Map.of("worker", string(), "includeDone", Map.of("type", "boolean")), List.of()));
     out.add(writeTool("f2r_pc_task_claim",
         "(PC·노트북·클라우드의 Claude Code용) 대기 작업 하나를 가져갑니다(처리 중으로). worker는 이 기기 이름(CLAUDE.md에 적힌 값)."
@@ -992,12 +1043,14 @@ public class McpGateway {
             + " 같은 jobId + confirm_token으로 다시 부르세요. 원장님 답 없이 다시 부르지 마세요(토큰 30분).",
         Map.of("jobId", string(), "confirm_token", string()), List.of("jobId")));
     out.add(writeTool("f2r_pc_task_cancel",
-        "아직 아무 기기도 가져가지 않은 대기 작업을 취소합니다.",
+        "본인 제작 작업을 취소합니다: 아직 아무 기기도 가져가지 않은 대기 작업, 또는 f2r_pc_task_list에서 stalled=true인(하루 넘게 멈춘) 처리 중 작업.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(draftTool("f2r_exam_assign",
-        "게시된 디지털 모의고사(내신) 또는 TestPrep 세트(TOEIC·iBT·어휘·SAT)를 반(classId) 또는 학생 묶음(groupName, studentIds)에"
-            + " 배정할 초안을 만듭니다. 내신은 opensAt·closesAt(ISO 날짜와 시각, KST, 예: 2026-12-02T15:00)이 필요하고,"
-            + " TestPrep 세트는 기간 없이 학생 앱·학생 코디 목록에 바로 들어갑니다. examCode는 testprep_overview 등에서 확인합니다."
+        "게시된 디지털 모의고사(내신), TestPrep 세트(TOEIC·iBT·어휘·SAT) 또는 예비고1 모의고사 회차(PREHIGH-로 시작하는 코드)를"
+            + " 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
+            + " 내신은 opensAt·closesAt(ISO 날짜와 시각, KST, 예: 2026-12-02T15:00)이 필요합니다."
+            + " TestPrep 세트와 예비고1 회차는 기간 없이 학생 앱 목록에 바로 들어가므로 opensAt·closesAt을 받지 않습니다."
+            + " examCode는 f2r_assignment_status의 assignableExams 등에서 확인합니다."
             + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
             + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
             + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
@@ -1056,7 +1109,7 @@ public class McpGateway {
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
         "f2r_attendance_mark·f2r_student_import·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
-            + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change"
+            + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change·f2r_ledger_file_prepare"
             + "·f2r_hit_report_prepare_confirmation으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
@@ -1068,8 +1121,10 @@ public class McpGateway {
             + " 사용자가 취소를 요청했을 때만 부르세요. reason에 사용자가 말한 이유를 짧게 적습니다.",
         Map.of("jobId", string(), "reason", string()), List.of("jobId")));
     out.add(tool("f2r_job_status",
-        "코디네이터 작업(출결 초안 등)의 상태를 봅니다: review_required(확인 대기)·completed·cancelled·rejected·expired·failed.",
-        Map.of("jobId", string()), List.of("jobId")));
+        "코디네이터 작업(출결 초안 등)의 상태를 봅니다: review_required(확인 대기)·completed·cancelled·rejected·expired·failed."
+            + " jobId 없이 부르면 지금 승인을 기다리는 초안(만료 전) 목록을 줍니다: 각 초안의 jobId·종류·summary·만료 시각·planHash."
+            + " 「승인 기다리는 초안 보여 줘」처럼 대기 중인 초안을 물으면 이 도구로 바로 봅니다.",
+        Map.of("jobId", string()), List.of()));
   }
 
   private void academyTools(List<Map<String, Object>> out) {
@@ -1116,7 +1171,7 @@ public class McpGateway {
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
 
-  /** 비서방 4개 도구. 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
+  /** 비서방 6개 도구(목록·읽기·글·방 만들기·비서 모으기 목록·파일 붙이기). 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
   private void assistantRoomTools(List<Map<String, Object>> out) {
     var roomId = positiveId();
     out.add(tool(McpAssistantRoomTools.LIST,
@@ -1147,6 +1202,50 @@ public class McpGateway {
         Map.of("title", Map.of("type", "string", "maxLength", 100), "topic", Map.of("type", "string", "maxLength", 1000),
             "requestId", string()),
         List.of("title")));
+    out.add(tool(McpAssistantRoomTools.CATALOG,
+        "사용자가 비서방에 불러올 수 있는 바깥 AI 비서 목록(이름·잘하는 일·들어오는 길 LINK/MCP·상태 AVAILABLE/COMING)을 봅니다."
+            + " 지금 일이 다른 비서가 더 잘하는 일이면 이 목록에서 골라 제안하세요. 가입·로그인은 사용자가 그 앱에서 직접 하며 비밀번호를 묻지 않습니다.",
+        Map.of(), List.of()));
+    var roomFile = Map.<String, Object>of("type", "object", "properties", Map.of("filename", string(), "name", string(),
+        "file_id", string(), "download_url", string(), "mime_type", string()));
+    var attach = new LinkedHashMap<>(writeTool(McpAssistantRoomTools.ATTACH_BEGIN,
+        "원장님이 맡긴 사이트 자료(카드·은행·여신협회 내역 등)를 내가 직접 로그인해 내려받았으면, 파일을 F2R로 돌려줄 때 씁니다."
+            + " 먼저 assistant_room_post로 「○○ 내역 파일 올립니다」 같은 글을 올리고, 그 postId로 이 도구를 부르세요(내가 24시간 안에 쓴 글만)."
+            + " 파일마다 일회용 upload_url·ticket을 받으면 10분 안에 파일 바이트를 그대로 POST합니다(헤더 X-Room-Attachment-Ticket,"
+            + " Content-Type application/octet-stream). ChatGPT는 file 인자(download_url)로 보내면 서버가 바로 받습니다."
+            + " 형식은 xlsx·xls·csv·pdf·jpg·png, 파일 하나 10MB, 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
+            + " 파일 내용을 글 본문에 옮겨 쓰지 말고, 아이디·비밀번호·인증번호는 어디에도 쓰지 마세요.",
+        Map.of("roomId", roomId, "postId", positiveId(),
+            "files", Map.of("type", "array", "minItems", 1, "maxItems", 5, "items", roomFile), "file", roomFile),
+        List.of("roomId", "postId")));
+    attach.put("_meta", Map.of("openai/fileParams", List.of("file")));
+    out.add(attach);
+  }
+
+  /** 비서방 맡긴 일·서버 작업 도구. */
+  private void taskTools(List<Map<String, Object>> out) {
+    out.add(writeTool(McpAssistantTaskTools.ASSIGN,
+        "비서방에서 비서 하나에게 일을 맡깁니다. 학생 실명·연락처·비밀번호는 넣지 마세요.",
+        Map.of("assignee", Map.of("type", "string", "maxLength", 20),
+            "instruction", Map.of("type", "string", "maxLength", 1000),
+            "expectedOutput", Map.of("type", "string", "enum", List.of("TEXT", "FILE", "LEDGER_FILE")),
+            "dueMinutes", integer(10, 4320), "roomId", positiveId(), "requestId", string()),
+        List.of("assignee", "instruction", "requestId")));
+    out.add(tool(McpAssistantTaskTools.STATUS, "맡긴 일의 상태와 결과를 봅니다. taskId가 없으면 최근 목록.",
+        Map.of("taskId", positiveId()), List.of()));
+    out.add(writeTool(McpServerTaskTools.REQUEST,
+        "장부 입력·분개(LEDGER) 또는 내신 Wiki 자료 올리기(WIKI)를 맡깁니다. 결과는 승인 카드로 돌아옵니다.",
+        Map.of("type", Map.of("type", "string", "enum", List.of("LEDGER", "WIKI")),
+            "instructions", Map.of("type", "string", "maxLength", 3000),
+            "source", Map.of("type", "string", "maxLength", 300), "requestId", string()),
+        List.of("type", "instructions", "requestId")));
+    out.add(tool(McpServerTaskTools.LIST, "맡긴 일 현황: tasks(장부·Wiki 서버 작업 최근 10건),"
+        + " open(코디 「맡긴 일」 카드와 같은 끝나지 않은 제작·인강·서버 작업 전부 — jobId·kind·phase·title·cancellable).",
+        Map.of(), List.of()));
+    out.add(writeTool(McpServerTaskTools.CANCEL,
+        "맡긴 일 취소: f2r_task_list의 open에서 cancellable=true인 jobIds를 한 번에 취소합니다(본인 작업만)."
+            + " 제작은 대기 중·하루 넘게 멈춘 것, 인강은 렌더 시작 전·하루 넘게 멈춘 렌더(예약 환원·청구 없음), 서버 작업은 시작 전만. 안 되는 것은 skipped에 이유가 옵니다.",
+        Map.of("jobIds", Map.of("type", "array", "items", string(), "maxItems", 50)), List.of("jobIds")));
   }
 
   /** 이 도구는 실행 전 검토할 초안까지만 만들며 학원 원장 기록이나 외부 상태를 변경하지 않는다. */
@@ -1210,6 +1309,35 @@ public class McpGateway {
             true,
             "openWorldHint",
             false));
+  }
+
+  /** 화면 찾기 결과. 주소(path)와 바로 여는 절대 주소(url), 가는 길(steps)을 함께 준다. */
+  Map<String, Object> screenFind(String role, String query, int limit) {
+    var screens = screenCatalogue == null ? null : screenCatalogue.getIfAvailable();
+    var catalogue = screens == null
+        ? new f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenCatalogue() : screens;
+    String base = oauth == null ? "" : oauth.base();
+    List<Map<String, Object>> found = new ArrayList<>();
+    for (var s : catalogue.find(query, role, Math.max(1, Math.min(10, limit)))) {
+      var item = new LinkedHashMap<String, Object>();
+      item.put("name", s.name());
+      item.put("path", s.path());
+      item.put("url", base + s.path());
+      item.put("group", catalogue.groupName(s.group()));
+      item.put("purpose", s.purpose());
+      item.put("actions", s.actions());
+      item.put("steps", catalogue.steps(s));
+      item.put("related", s.related().stream().flatMap(r -> catalogue.byId(r).stream())
+          .filter(r -> r.openableBy(role)).map(r -> Map.of("name", r.name(), "path", r.path())).toList());
+      if (s.screenshot() != null) item.put("screenshot", base + s.screenshot());
+      found.add(item);
+    }
+    var out = new LinkedHashMap<String, Object>();
+    out.put("query", query);
+    out.put("screens", found);
+    if (Set.of("ADMIN", "TUTOR").contains(role))
+      out.put("allFeaturesUrl", base + "/dashboard/features?q=" + URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8));
+    return out;
   }
 
   /** 학부모 안내 화면에서 그 초안을 바로 띄우는 링크. */
@@ -1295,6 +1423,11 @@ public class McpGateway {
       return result;
     }
     if (McpInbox.tool(name)) return inbox.getObject().call(name,identity,args);
+    if (SCREEN_FIND.equals(name)) {
+      rate.check("screens:" + identity.grantId(), 60);
+      return screenFind(identity.principal().role(), text(args, "query"),
+          args.hasNonNull("limit") ? args.get("limit").asInt() : 3);
+    }
     if (TESTPREP_OVERVIEW.equals(name)) {
       if (!"ADMIN".equals(identity.principal().role())) throw McpOAuth.error(403, "admin_only");
       rate.check("testprep:" + identity.grantId(), 30);
@@ -1359,6 +1492,8 @@ public class McpGateway {
               coord.requestBilling(identity.principal(),identity.grantId(),name.substring(4).toUpperCase(java.util.Locale.ROOT),bid,args,oauth.base());
           case "f2r_student_import" -> coord.requestStudentImport(identity.principal(), identity.grantId(),
               text(args, "requestId"), bid, args, oauth.base());
+          case "f2r_ledger_file_prepare" -> coord.requestLedgerFile(identity.principal(), identity.grantId(), bid, args,
+              oauth.base());
           case "f2r_student_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "STUDENT",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
           case "f2r_class_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "CLASS",
@@ -1420,9 +1555,8 @@ public class McpGateway {
               args.hasNonNull("limit") ? args.get("limit").asInt() : null);
           case "f2r_lecture_usage_record" -> {
             String jobId = java.util.UUID.fromString(text(args, "jobId")).toString();
-            productionUsage.getObject().recordLectureCompletion(
-                args.hasNonNull("academyId") ? args.get("academyId").asLong() : 0L,
-                jobId, args.get("actualSeconds").asInt());
+            lectures.getObject().recordWorkerUsage(jobId,
+                args.hasNonNull("academyId") ? args.get("academyId").asLong() : 0L, args.get("actualSeconds").asInt());
             yield Map.of("recorded", true, "jobId", jobId);
           }
           case "f2r_lecture_request" -> lectures.getObject().request(identity.principal(), identity.grantId(), args);
@@ -1498,8 +1632,7 @@ public class McpGateway {
                 new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
                     bid, text(args, "examCode"), classId,
                     args.path("groupName").asString(null), studentIds,
-                    args.hasNonNull("opensAt") ? java.time.LocalDateTime.parse(text(args, "opensAt")) : null,
-                    args.hasNonNull("closesAt") ? java.time.LocalDateTime.parse(text(args, "closesAt")) : null),
+                    kst(args, "opensAt"), kst(args, "closesAt")),
                 include.isBoolean() ? include.asBoolean() : null, oauth.base());
           }
           case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
@@ -1516,7 +1649,9 @@ public class McpGateway {
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("reason") ? text(args, "reason") : null, oauth.base());
-          default -> coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
+          default -> text(args, "jobId") == null || text(args, "jobId").isBlank()
+              ? coord.pendingDrafts(identity.principal(), oauth.base())
+              : coord.get(identity.principal(), text(args, "jobId"), oauth.base(), false);
         };
       } catch (org.springframework.web.server.ResponseStatusException e) {
         if ("f2r_pc_task_upload_begin".equals(name)) throw e;
@@ -1572,6 +1707,22 @@ public class McpGateway {
           "shareUrl", parentNoticeShareUrl(draft.id()),
           "message", "안내문 초안을 저장했습니다.");
     }
+    if (McpAssistantTaskTools.TOOLS.contains(name)) {
+      if (!McpAssistantTaskTools.allowed(identity.scopes(), identity.principal().role(), name, codiGrant(identity)))
+        throw McpOAuth.error(403, "assistant_room_consent_required");
+      rate.check("assistant-task:" + identity.grantId(), 30);
+      var board = assistantTasks == null ? null : assistantTasks.getIfAvailable();
+      if (board == null) throw McpOAuth.error(503, "assistant_room_unavailable");
+      return board.call(identity.principal(), name, args);
+    }
+    if (McpServerTaskTools.TOOLS.contains(name)) {
+      if (!McpServerTaskTools.allowed(identity.scopes(), identity.principal().role(), identity.grantId()))
+        throw McpOAuth.error(403, "coord_consent_required");
+      rate.check("server-task:" + identity.grantId(), 20);
+      var server = serverTasks == null ? null : serverTasks.getIfAvailable();
+      if (server == null) throw McpOAuth.error(503, "server_task_unavailable");
+      return server.call(identity, name, args);
+    }
     if (McpAssistantRoomTools.TOOLS.contains(name)) {
       boolean codi = codiGrant(identity);
       if (!McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), name, codi))
@@ -1579,7 +1730,9 @@ public class McpGateway {
       rate.check("assistant-room:" + identity.grantId(), 30);
       var room = assistantRooms == null ? null : assistantRooms.getIfAvailable();
       if (room == null) throw McpOAuth.error(503, "assistant_room_unavailable");
-      String client = McpAssistantRoomTools.POST.equals(name) && !codi ? oauth.clientName(identity.grantId()) : null;
+      String client = (McpAssistantRoomTools.POST.equals(name) || McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) && !codi
+          ? oauth.clientName(identity.grantId()) : null;
+      if (McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) return room.beginUpload(identity, args, client);
       return room.call(identity.principal(), name, args, client, codi);
     }
     if (name.equals("read_academy_move") || name.equals("post_academy_move")) {
@@ -1619,10 +1772,19 @@ public class McpGateway {
       if(name.equals("easy_collection_sites")) return withFreshness(sites.catalog(identity.principal()));
       try {
         var request = siteRowsRequest(args);
+        if (args.path("preview").asBoolean(false)) return sites.preview(identity.principal(), request);
         var saved = sites.save(identity.principal(), request);
         if (!"BANK_ACCOUNT".equalsIgnoreCase(request.dataset()) || saved.run() == null) return saved;
-        return Map.of("run", saved.run(), "rowErrors",saved.rowErrors(), "scheduledCount", saved.scheduledCount(),
-            "next","입금 확인도 할까요? → f2r_tuition_deposit_check");
+        var out = new LinkedHashMap<String, Object>();
+        out.put("run", saved.run());
+        out.put("rowErrors", saved.rowErrors());
+        out.put("scheduledCount", saved.scheduledCount());
+        if (saved.existingCount() != null) {
+          out.put("existingCount", saved.existingCount());
+          out.put("existingTotal", saved.existingTotal());
+        }
+        out.put("next", "입금 확인도 할까요? → f2r_tuition_deposit_check");
+        return out;
       } catch (IllegalArgumentException | IllegalStateException e) {
         // 검증 실패 사유(건수·합계 불일치 등)는 AI가 고쳐 다시 보낼 수 있게 그대로 돌려준다. 아무것도 저장되지 않았다.
         return Map.of("saved",false,"reason",e.getMessage());
@@ -1994,6 +2156,17 @@ public class McpGateway {
     if (value.isMissingNode() || value.isNull()) return null;
     if (!value.isTextual()) throw McpOAuth.error(400, "invalid_argument_type:" + key);
     return value.asText();
+  }
+
+  /** KST 날짜·시각(없으면 null). 예비고1 재원생 앱 배정은 시각이 없다. */
+  static java.time.LocalDateTime kst(JsonNode args, String key) {
+    String value = text(args, key);
+    if (value == null || value.isBlank()) return null;
+    try {
+      return java.time.LocalDateTime.parse(value.strip());
+    } catch (java.time.format.DateTimeParseException e) {
+      throw new IllegalArgumentException(key + "는 2026-12-02T15:00 형식의 KST 날짜와 시각으로 입력해 주세요.");
+    }
   }
 
   /** 카탈로그 URL을 설정된 공개 주소로 바꾼 사본. */

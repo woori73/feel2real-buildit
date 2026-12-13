@@ -973,6 +973,23 @@ jobs:
             echo 'codi voice not requested; env left unchanged'
           fi
 
+          # 비공개 핵심(core/prompts): 배포 실행이 비공개 저장소에서 받아 S3에 올린 경우에만 바꾼다. 없으면 이전 것을 그대로 둔다.
+          if aws s3 cp "s3://${BUCKET}/core-private.tgz" /tmp/core-private.tgz 2>/dev/null; then
+            rm -rf /opt/f2r/core-private.new
+            install -d -m 755 /opt/f2r /opt/f2r/core-private.new
+            if tar -xzf /tmp/core-private.tgz -C /opt/f2r/core-private.new; then
+              chmod -R a+rX,go-w /opt/f2r/core-private.new
+              rm -rf /opt/f2r/core-private && mv /opt/f2r/core-private.new /opt/f2r/core-private
+              echo '[DEPLOY] private core updated'
+            else
+              rm -rf /opt/f2r/core-private.new
+              echo '::warning::private core archive unreadable; left unchanged'
+            fi
+            rm -f /tmp/core-private.tgz
+          else
+            echo 'private core not staged; left unchanged'
+          fi
+
           # Preserve the legacy OpenRouter sync for any remaining consumers.
           if [ -r /etc/buildit-wiki.env ] && grep -qE '^OPENROUTER_API_KEY=.+' /etc/buildit-wiki.env; then
             install -d -m 755 /etc/f2r
@@ -1185,6 +1202,35 @@ jobs:
           shred -u /tmp/bizinfo-api-key.staging 2>/dev/null || rm -f /tmp/bizinfo-api-key.staging
           unset BIZINFO_API_KEY
           echo "BIZINFO_API_KEY staged in S3 (transient, value hidden)"
+
+      - name: Stage private core in S3
+        shell: bash
+        env:
+          CORE_TOKEN: ${{ secrets.F2R_CORE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 비공개 저장소의 core/prompts만 받아 S3에 올린다(읽기 전용 열쇠). 열쇠가 없거나 받기에 실패하면 배포는 그대로 진행한다.
+          if [ -z "${CORE_TOKEN:-}" ]; then
+            echo "::warning::F2R_CORE_READ_TOKEN not set; private core left unchanged"
+            exit 0
+          fi
+          rm -rf /tmp/core-src
+          if ! git clone -q --depth 1 "https://x-access-token:${CORE_TOKEN}@github.com/woori73/f2r-worker.git" /tmp/core-src 2>/dev/null; then
+            rm -rf /tmp/core-src
+            echo "::warning::private core checkout failed; left unchanged"
+            exit 0
+          fi
+          unset CORE_TOKEN
+          if [ ! -d /tmp/core-src/core/prompts ]; then
+            rm -rf /tmp/core-src
+            echo "::warning::core/prompts missing; left unchanged"
+            exit 0
+          fi
+          tar -czf /tmp/core-private.tgz -C /tmp/core-src/core prompts
+          rm -rf /tmp/core-src
+          aws s3 cp /tmp/core-private.tgz s3://${DEPLOY_BUCKET}/core-private.tgz --sse AES256 >/dev/null
+          rm -f /tmp/core-private.tgz
+          echo "private core staged"
 
       - name: Stage assistant switch mode in S3 (transient)
         shell: bash

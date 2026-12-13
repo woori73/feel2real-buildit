@@ -29,6 +29,13 @@ buildit:
       light-output: ${STUDENT_CODI_WON_LIGHT_OUT:7500}
       deep-input: ${STUDENT_CODI_WON_DEEP_IN:4500}
       deep-output: ${STUDENT_CODI_WON_DEEP_OUT:22500}
+  # 기록 보관 기간(원장 승인 2026-12-13). 한 시간마다 기간이 지난 줄을 batch-size씩, 표마다 max-batches 번까지 지운다.
+  retention:
+    assistant-room-posts-days: ${RETENTION_ASSISTANT_ROOM_POSTS_DAYS:365}   # 비서방 글(RELAYED 포함). 방은 남긴다
+    phone-portal-events-days: ${RETENTION_PHONE_PORTAL_EVENTS_DAYS:90}      # 휴대폰 동작 기록
+    phone-ai-channel-sends-days: ${RETENTION_PHONE_AI_CHANNEL_SENDS_DAYS:90} # 허용 AI 채널에 보낸 질문(행째 삭제)
+    batch-size: 1000
+    max-batches: 100
 
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
@@ -109,6 +116,38 @@ elevenlabs:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
+  # 비서들에게 묻기(원장 지시 2026-12-13, docs/codi/CODI_ASK_ASSISTANTS_r1.md): 첫 보내기부터 wait 지나면 한 줄 상태, cap 지나면 도착한 답으로 종합.
+  ask:
+    wait-seconds: ${CODI_ASK_WAIT_SECONDS:60}
+    cap-seconds: ${CODI_ASK_CAP_SECONDS:180}
+  # 내 폰 연결(원장 확정 2026-12-12, docs/codi/CODI_PHONE_PORTAL_r1.md): 휴대폰의 「코디 도우미」가 /ws/phone-portal로 붙는다. 비밀값 없음.
+  phone-portal:
+    enabled: true                 # 서버 전체 끄기(관리자 스위치와 AND)
+    max-connections: 2000         # 전체 동시 연결 상한(사용자당 1)
+    command-timeout-seconds: 20
+    max-steps: 60                 # 여러 앱·여러 단계 목표(출발지→도착지→경로)도 끝까지
+    task-seconds: 300             # 작업은 배경에서 돈다(도구 호출은 tool-wait-seconds만 기다림)
+    tool-wait-seconds: 40         # phone_task 한 번이 결과를 기다리는 시간(호스티드 MCP 도구 한도보다 짧게). 넘으면 RUNNING, 끝나면 대화에 결과를 올린다
+    reconnect-wait-seconds: 25    # 끊긴 도우미가 다시 붙기를 기다린 뒤에만 연결 카드
+    settle-ms: 700
+    public-url: ${CODI_PHONE_PORTAL_URL:}      # 빈 값이면 접속 주소로 wss://…/ws/phone-portal
+    # 코디 도우미 설치 주소(원장 결정 2026-12-13): 사용자는 코디만 먼저 설치하고, 도우미는 코디가 승인 후 F2R 홈페이지에서 받는다(GitHub 아님).
+    install-url: ${CODI_PHONE_HELPER_INSTALL_URL:https://feel2real.co.kr/download/codi-helper.apk}
+    # GET /download/codi-helper.apk 가 내려 주는 파일: 서버가 공개 릴리스에서 받아 패키지 이름·서명 지문·판(helper-latest 이상)을 확인한 것만 디스크에 둔다.
+    helper-download:
+      enabled: ${CODI_HELPER_DOWNLOAD_ENABLED:true}   # false면 받지 않는다(내려받기는 503)
+      source-url: ${CODI_HELPER_SOURCE_URL:https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk}
+      dir: ${CODI_HELPER_DOWNLOAD_DIR:${java.io.tmpdir}/codi-helper}
+      # 도우미 서명 인증서 SHA-256(공개 값, 코디 앱 gradle.properties의 codiHelperCertSha256과 같아야 한다)
+      cert-sha256: ${CODI_HELPER_CERT_SHA256:5C:0E:83:6C:AF:25:BC:AC:29:10:B5:54:9A:27:0B:2C:BB:1B:39:BA:39:B9:B7:E8:F4:96:89:39:34:44:BF:2A}
+      refresh-hours: 6            # 확인본이 최신 판이어도 이 시간마다 한 번 다시 받아 본다
+      retry-minutes: 10           # 실패하면 이 시간 안에는 다시 받지 않는다(이전 확인본을 계속 내려 줌)
+      max-mb: 120
+    # 코디 도우미 최신 판(원장 2026-12-13): 설치된 도우미가 이보다 낮으면 코디가 「도우미 업데이트」 카드를 띄운다.
+    # 도우미 릴리스(woori73/codi-helper)를 GitHub에 올린 뒤에만 이 두 값을 그 판으로 올린다(먼저 올리면 받은 APK가 옛 판이라 카드가 남는다).
+    helper-latest:
+      version-code: ${CODI_HELPER_LATEST_CODE:116}
+      version-name: ${CODI_HELPER_LATEST_NAME:0.8.14}
   # 자동 제작 연결(원장 결정 2026-12-11): 작업 호출을 받는 비공개 작업자 저장소. 토큰은 여기 두지 않는다(/mcp/connections에서 붙여 넣어 금고에 봉인).
   worker:
     repo: ${F2R_WORKER_REPO:woori73/f2r-worker}
@@ -138,6 +177,10 @@ codi:
     # 예전 단일 설정. 값이 있으면 위 세 자리를 모두 덮어쓴다(하위 호환).
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}
+  # 받아쓰기 다듬기(POST /api/codi/dictation): 마이크 받아쓰기를 마치면 녹음을 OpenAI 받아쓰기 모델로 다시 받아쓴다. 열쇠는 위 ChatGPT 열쇠와 같다.
+  dictation:
+    enabled: ${CODI_DICTATION_ENABLED:true}
+    model: ${CODI_DICTATION_MODEL:gpt-transcribe}
   # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고
   # 최근 keep-turns문답·keep-tokens 안쪽은 원문 그대로 둔다. 200K 창에서 도구·지시·사진·출력 여유를 빼고도 넉넉하게 잡았다.
   compact:

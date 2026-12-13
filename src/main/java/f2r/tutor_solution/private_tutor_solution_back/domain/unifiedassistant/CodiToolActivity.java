@@ -43,7 +43,9 @@ final class CodiToolActivity implements Consumer<String> {
   void result(String id, boolean failed, String summary) {
     var old = calls.get(id);
     if (old == null || !old.status().equals("running")) return;
-    var step = new Step(old.index(),old.label(),failed ? "failed" : "done", failed ? "결과를 받지 못했습니다." : summary);
+    boolean error = failed || ERROR_RESULT.equals(summary);
+    var step = new Step(old.index(), old.label(), error ? "failed" : "done",
+        error ? (failed ? "결과를 받지 못했습니다." : ERROR_RESULT) : summary);
     calls.put(id,step);
     notify.accept(step);
   }
@@ -58,20 +60,49 @@ final class CodiToolActivity implements Consumer<String> {
 
   // Only structural counts may leave this boundary. Never use provider text as a label or summary.
   static String summarize(com.anthropic.models.beta.messages.BetaMcpToolResultBlock result) {
+    return summarize(text(result));
+  }
+
+  /** Claude 도구 결과의 글(한 덩어리일 때만). 없으면 null. */
+  static String text(com.anthropic.models.beta.messages.BetaMcpToolResultBlock result) {
     var content = result._content().asKnown().orElse(null);
-    if (content == null) return "도구에서 결과를 받았습니다.";
-    String text = content.string().orElseGet(() -> content.betaMcpToolResultBlock()
+    if (content == null) return null;
+    return content.string().orElseGet(() -> content.betaMcpToolResultBlock()
         .filter(parts -> parts.size() == 1).flatMap(parts -> parts.getFirst()._text().asKnown()).orElse(""));
+  }
+
+  /** 도구 결과 글(공급자 공통)에서 건수만 읽어 서버 고정 문구로. 오류 결과면 실패 문구. */
+  static String summarize(String text) {
+    if (text == null) return RECEIVED;
+    if (reportsError(text)) return ERROR_RESULT;
     if (text.length() <= 65536 && (text.startsWith("{") || text.startsWith("["))) {
       try {
         var data = JSON.readTree(text);
         if (data.isArray()) return count(data.size());
-        for (String key : List.of("items", "rows", "classes", "students", "records", "entries", "matches")) {
+        for (String key : List.of("items", "rows", "classes", "students", "records", "entries", "matches", "drafts",
+            "posts", "rooms", "tasks")) {
           if (data.path(key).isArray()) return count(data.get(key).size());
         }
       } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) { /* Unstructured result. */ }
     }
-    return "도구에서 결과를 받았습니다.";
+    return RECEIVED;
+  }
+
+  static final String RECEIVED = "도구에서 결과를 받았습니다.";
+  static final String ERROR_RESULT = "도구가 오류를 돌려주었습니다.";
+
+  /**
+   * F2R 도구는 막힌 요청을 MCP 오류가 아니라 정상 결과 {"error": "..."}로 돌려준다(McpGateway). 공급자는 이것을 성공으로 표시하므로
+   * 그대로 두면 단계 기록이 「완료」가 되어 다음 턴에 실패가 성공처럼 남는다(2026-12-13 실사용). 맨 위 error 값이 있으면 실패다.
+   */
+  static boolean reportsError(String text) {
+    if (text == null || text.length() > 65536 || !text.stripLeading().startsWith("{")) return false;
+    try {
+      var data = JSON.readTree(text);
+      return data.isObject() && data.hasNonNull("error") && !data.get("error").asText("").isBlank();
+    } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+      return false;
+    }
   }
 
   private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();

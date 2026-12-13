@@ -274,6 +274,46 @@
     await refresh();
     $('notice').textContent = '수납 계좌 변경 요청을 취소했습니다.';
   });
+  // 허용한 AI 채널: 앱(코디가 아는 비서 앱 또는 직접 입력한 패키지) + 대화방 위에 보이는 채널 이름.
+  const OTHER_APP = '__other__';
+  async function refreshAiChannels() {
+    const {channels, apps} = await api('/ai-channels');
+    const select = $('aiChannelApp'), chosen = select.value;
+    select.replaceChildren(new Option('앱 고르기', ''));
+    for (const app of apps) select.add(new Option(app.name, app.androidPackage));
+    select.add(new Option('목록에 없는 앱(패키지 직접 입력)', OTHER_APP));
+    select.value = [...select.options].some(o => o.value === chosen) ? chosen : '';
+    $('aiChannelPackage').hidden = select.value !== OTHER_APP;
+    $('aiChannelEmpty').hidden = channels.length > 0;
+    $('aiChannelList').replaceChildren(...channels.map(channel => {
+      const line = el('li');
+      line.append(el('span', channel.channelName + ' · ' + (channel.appName || channel.appPackage)),
+        button('삭제', async () => {
+          if (!confirm('「' + channel.channelName + '」 채널을 지울까요? 이 채널에도 보내기 전에 먼저 묻습니다.')) return;
+          await api('/ai-channels/' + channel.id, 'DELETE');
+          await refreshAiChannels();
+          $('notice').textContent = 'AI 채널을 지웠습니다.';
+        }));
+      return line;
+    }));
+  }
+  $('aiChannelApp').onchange = () => { $('aiChannelPackage').hidden = $('aiChannelApp').value !== OTHER_APP; };
+  $('ai-channels').onsubmit = event => { event.preventDefault(); run(async () => {
+    const f = event.target.elements;
+    const appPackage = f.app.value === OTHER_APP ? f.pkg.value.trim() : f.app.value;
+    if (!appPackage) throw new Error('앱을 골라 주세요.');
+    await api('/ai-channels', 'POST', {appPackage, channelName: f.channel.value.trim()});
+    f.channel.value = ''; f.pkg.value = '';
+    await refreshAiChannels();
+    $('notice').textContent = 'AI 채널을 추가했습니다.';
+  }); };
+  // 모든 연결 끊기: 확인 창에서 「확인」을 눌러야만 끊는다.
+  $('disconnectAll').onclick = () => run(async () => {
+    if (!confirm('연결한 AI 비서, 비서방 링크, 내 폰 연결을 모두 끊을까요?\n다시 쓰려면 하나씩 다시 연결해야 합니다.')) return;
+    const result = await api('/disconnect-all', 'POST');
+    $('notice').textContent = 'AI 연결 ' + result.mcpConnections + '개, 비서방 링크 ' + result.assistantRoomLinks
+      + '개, 내 폰 연결 ' + result.phoneHelper + '개를 끊었습니다.';
+  });
   $('classForm').onreset = event => { event.preventDefault(); setClass(null); };
   $('classForm').onsubmit = event => { event.preventDefault(); run(async () => {
     const f=event.target.elements;
@@ -339,6 +379,7 @@
   $('finish').onclick=() => run(async () => { await refresh(); if (data.students.length) step(4); });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   row(); step(1); run(async () => {
+    try { await refreshAiChannels(); } catch { $('aiChannelEmpty').textContent = 'AI 채널 목록을 불러오지 못했습니다.'; }
     await refresh();
     if (location.hash === '#billing-account') $('billing-account').scrollIntoView();
   });

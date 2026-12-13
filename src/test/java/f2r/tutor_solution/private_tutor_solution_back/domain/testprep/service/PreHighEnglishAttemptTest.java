@@ -59,6 +59,23 @@ class PreHighEnglishAttemptTest {
   }
 
   @Test
+  @org.junit.jupiter.api.DisplayName("given 어휘까지 끝낸 응시, when 채점 결과를 보면, then 어휘는 보기 다섯 개를, 독해는 보기 없이(그림) 돌려준다")
+  void reviewCarriesWordChoicesForWrongItemDetail() {
+    // given
+    var attempt = new PreHighEnglishAttempt(ROUND, START);
+    attempt.act("reading-done", 0, 0, START);
+    attempt.act("words-start", 0, 0, START);
+    attempt.act("word-answer", 1, 3, START.plusSeconds(1));
+    // when
+    var review = attempt.act("word-answer", 2, 5, START.plusSeconds(2));
+    // then
+    assertEquals(CHOICES, review.wordResults().get(0).choices());
+    assertEquals(3, review.wordResults().get(0).chosen());
+    assertEquals(2, review.wordResults().get(0).answer());
+    assertNull(review.readingResults().get(0).choices());
+  }
+
+  @Test
   void reviewTimeAddsActivePeriodsAndExcludesBreakBeforeWords() {
     var attempt = new PreHighEnglishAttempt(ROUND, START);
     attempt.act("reading-done", 0, 0, START.plusMillis(12_500));

@@ -1,6 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighAttemptRecorder;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheet;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt.State;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyBank;
@@ -9,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -32,11 +35,20 @@ public final class PreHighVocabularyController {
 
   private final PreHighVocabularyBank bank;
   private final List<String> origins;
+  private final PreHighAttemptRecorder recorder;
 
+  public PreHighVocabularyController(PreHighVocabularyBank bank, List<String> origins) {
+    this(bank, origins, PreHighAttemptRecorder.NONE);
+  }
+
+  /** recorder: 다 푼 응시를 학원 학생의 새 응시 기록에 남긴다(학원에 연결되지 않은 회원은 그대로 세션 응시). */
+  @Autowired
   public PreHighVocabularyController(PreHighVocabularyBank bank,
-      @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins) {
+      @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins,
+      PreHighAttemptRecorder recorder) {
     this.bank = bank;
     this.origins = origins;
+    this.recorder = recorder;
   }
 
   @GetMapping(PAGE)
@@ -68,15 +80,16 @@ public final class PreHighVocabularyController {
           attempt = new PreHighVocabularyAttempt(questions, now);
           session.setAttribute(key, attempt);
         }
-        return noStore(attempt.state(now));
+        return noStore(record(principal, part, round, attempt, attempt.state(now), now));
       }
       if (attempt == null || !attempt.id().equals(command.attempt())) {
         throw new ResponseStatusException(HttpStatus.CONFLICT);
       }
       try {
         return switch (command.action()) {
-          case "state", "next" -> noStore(attempt.state(now));
-          case "answer" -> noStore(attempt.answer(command.number(), command.choice(), now));
+          case "state", "next" -> noStore(record(principal, part, round, attempt, attempt.state(now), now));
+          case "answer" -> noStore(record(principal, part, round, attempt,
+              attempt.answer(command.number(), command.choice(), now), now));
           case "restart" -> {
             if (attempt.finished()) {
               attempt = new PreHighVocabularyAttempt(questions, now);
@@ -90,6 +103,14 @@ public final class PreHighVocabularyController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
       }
     }
+  }
+
+  /** 다 풀었으면 응시 기록에 알린다(같은 응시는 한 번만 남는다). */
+  private State record(AuthenticatedPrincipal principal, int part, int round, PreHighVocabularyAttempt attempt, State state,
+      Instant now) {
+    var sheet = PreHighSheet.of(part, round, attempt, state, now);
+    if (sheet != null) recorder.finished(principal, sheet);
+    return state;
   }
 
   private List<Question> questions(int part, int round) {

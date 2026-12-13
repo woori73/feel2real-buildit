@@ -1,6 +1,9 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog;
+import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneAiChannelStore;
+import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneAiChannels;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverBillingReauth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,6 +27,9 @@ class CodiSetupApi {
   private final CodiAppAccess access;
   private final CodiFirstSetup setup;
   private final NaverBillingReauth naverReauth;
+  private final PhoneAiChannels aiChannels;
+  private final AssistantCatalog catalog;
+  private final CodiDisconnectAll disconnectAll;
   @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}")
   private List<String> origins;
 
@@ -102,6 +108,46 @@ class CodiSetupApi {
   }
   @PostMapping("/students/{id}/withdraw")
   void withdraw(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id) { setup.editStudent(owner, id, null, true); }
+
+  /* ---------- 허용한 AI 채널(원장 결정 B안): 여기 있는 채널에는 코디 휴대폰 손이 질문을 승인 없이 보낸다 ---------- */
+
+  record AiChannelInput(String appPackage, String channelName) {}
+  record AiChannelView(long id, String appPackage, String appName, String channelName) {}
+  record AiApp(String name, String androidPackage) {}
+  record AiChannels(List<AiChannelView> channels, List<AiApp> apps) {}
+
+  /** 이 원장·학원의 허용 채널 + 앱 고르기 목록(코디가 아는 비서 앱 중 안드로이드 패키지가 있는 것). */
+  @GetMapping("/ai-channels")
+  AiChannels aiChannels(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) {
+    var apps = catalog.entries().stream().filter(e -> e.androidPackage() != null)
+        .map(e -> new AiApp(e.name(), e.androidPackage())).toList();
+    var rows = aiChannels.list(owner.userId(), owner.codiAcademyId()).stream().map(r -> view(r, apps)).toList();
+    return new AiChannels(rows, apps);
+  }
+
+  @PostMapping("/ai-channels")
+  AiChannelView addAiChannel(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner,
+      @RequestBody AiChannelInput input) {
+    var apps = catalog.entries().stream().filter(e -> e.androidPackage() != null)
+        .map(e -> new AiApp(e.name(), e.androidPackage())).toList();
+    return view(aiChannels.add(owner.userId(), owner.codiAcademyId(), input.appPackage(), input.channelName()), apps);
+  }
+
+  @DeleteMapping("/ai-channels/{id}")
+  void removeAiChannel(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner, @PathVariable long id) {
+    aiChannels.remove(owner.userId(), owner.codiAcademyId(), id);
+  }
+
+  /** 「모든 연결 끊기」: 화면에서 확인 창을 거친 뒤 부른다. 바깥 AI 연결·비서방 링크·내 폰 연결 열쇠를 끊고 개수를 돌려준다. */
+  @PostMapping("/disconnect-all")
+  CodiDisconnectAll.Result disconnectAll(@ModelAttribute(name = "owner", binding = false) AuthenticatedPrincipal owner) {
+    return disconnectAll.run(owner);
+  }
+
+  private static AiChannelView view(PhoneAiChannelStore.Row row, List<AiApp> apps) {
+    String name = apps.stream().filter(a -> a.androidPackage().equals(row.appPackage())).map(AiApp::name).findFirst().orElse(null);
+    return new AiChannelView(row.id(), row.appPackage(), name, row.channelName());
+  }
 
   @ExceptionHandler(CodiFirstSetup.BillingReauthRequired.class)
   @ResponseStatus(HttpStatus.FORBIDDEN)

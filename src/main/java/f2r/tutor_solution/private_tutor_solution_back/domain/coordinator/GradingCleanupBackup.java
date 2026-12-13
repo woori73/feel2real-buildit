@@ -11,7 +11,10 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 채점 기록 정리(V1208 grading_cleanup_backups) 전 값 한 줄. 되돌리기에만 쓴다. */
+/**
+ * 채점 기록 정리(V1208 grading_cleanup_backups) 전 값 한 줄. 되돌리기에만 쓴다. afterHash(V1213) = 고친 뒤 값의 지문 —
+ * 되돌릴 때 지금 값이 이와 같을 때만 돌린다(정리 뒤 선생님이 고친 기록은 덮어쓰지 않음). NULL = V1213 전 백업(되돌리지 않음).
+ */
 @Entity
 @Table(name = "grading_cleanup_backups")
 @Getter
@@ -50,11 +53,14 @@ public class GradingCleanupBackup {
   @Column(name = "wrong_items", columnDefinition = "MEDIUMTEXT")
   private String wrongItems;
 
+  @Column(name = "after_hash", length = 64)
+  private String afterHash;
+
   @Column(name = "created_at", nullable = false)
   private LocalDateTime createdAt;
 
   public GradingCleanupBackup(String batchId, Long businessId, String targetTable, Long rowId, String status,
-      Integer totalCount, Integer correctCount, String wrongItems, LocalDateTime createdAt) {
+      Integer totalCount, Integer correctCount, String wrongItems, String afterHash, LocalDateTime createdAt) {
     this.batchId = batchId;
     this.businessId = businessId;
     this.targetTable = targetTable;
@@ -63,6 +69,7 @@ public class GradingCleanupBackup {
     this.totalCount = totalCount;
     this.correctCount = correctCount;
     this.wrongItems = wrongItems;
+    this.afterHash = afterHash;
     this.createdAt = createdAt;
   }
 }

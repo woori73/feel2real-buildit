@@ -203,3 +203,36 @@ test('given 단추로 채운 뒤 when 입력창을 비우거나 연결값이 이
   assert.equal(normalize([odd])[0].actions[0].ref, undefined);
   assert.equal(normalize([ALERT])[0].actions[0].ref, undefined);
 });
+
+test('given 맡긴 일 카드와 일반 알림 when 정리하면 then 맡긴 일 카드는 따로 세고 펼침 줄은 「자세히」 안에만 보인다', () => {
+  // given
+  const work = { kind: 'WORK', title: '세븐이 「장부 정리」 하고 있어요.', detail: '', hideKey: 'WORK:abc-1',
+    actions: [], more: ['이번 일 약 120원 · 이번 달 청구 예정 1,200원 (MVP 기간 무료)'] };
+  const list = [work, ALERT, ALERT, ALERT, ALERT];
+  const doc = fakeDoc();
+  const box = doc.createElement('details');
+  // when
+  const shown = normalize(list);
+  render(box, [work], { box });
+  // then
+  assert.equal(shown.length, MAX + 1);
+  const more = all(box).find(n => n.className === 'codi-alert-more');
+  assert.ok(more, '펼침 영역');
+  assert.deepEqual(texts(more), ['자세히', work.more[0]]);
+});
+
+test('given 화면이 숨겨진 상태 when 주기가 돌면 then 다시 읽지 않고 보일 때만 읽는다', () => {
+  // given
+  const { startPolling } = require('../../main/resources/static/js/codi_proactive_alerts.js');
+  let tickFn = null; let ticks = 0; const listeners = {};
+  const win = { setInterval(fn) { tickFn = fn; return 1; } };
+  const doc = { visibilityState: 'hidden', addEventListener(type, fn) { listeners[type] = fn; } };
+  startPolling(win, doc, () => ticks++);
+  // when
+  tickFn();
+  doc.visibilityState = 'visible';
+  tickFn();
+  listeners.visibilitychange();
+  // then
+  assert.equal(ticks, 2);
+});

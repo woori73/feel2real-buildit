@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,86 @@ class CodiMessagesTest {
       assertThat(images.get(2).at("/cache_control/type").asText()).isEqualTo("ephemeral");
       assertThat(images.size()).isEqualTo(3);
       assertThat(second.path("model").asText()).isEqualTo("deep");
+      assertThat(reply.text()).isEqualTo("최종 결과");
+    } finally { server.stop(0); }
+  }
+
+  @Test
+  void givenRecentAttachmentViewQueued_whenAnswering_thenPhotoFollowsAsUserImageWithItsTypeAndSameModel() throws Exception {
+    // given: 모델이 recent_attachment_view를 불러 지난 스크린샷(PNG) 한 장을 다시 보려 한다
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
+    server.createContext("/v1/messages", exchange -> {
+      requests.add(mapper.readTree(exchange.getRequestBody()));
+      CodiAgentTransportTest.sendStream(exchange, false);
+    });
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-only");
+    var view = new CodiAgentMcp.GradingImages(0, List.of("1번(12-13 14:05에 받은 사진)"), List.of(new byte[] {1, 2}),
+        CodiAgentMcp.RECENT_ATTACHMENT_VIEW, List.of("image/png"));
+    when(turn.takeGradingPhotos()).thenReturn(List.of(view)).thenReturn(List.of());
+    server.start();
+    try (var engine = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      // when
+      var reply = engine.answer(List.of(), "방금 사진 다시 확인해 줘", null, turn);
+
+      // then: 두 번째 요청 끝 사용자 차례에 도구 이름·시각 한 줄 + 그 형식 그대로의 그림, 모델은 첫 요청과 같다
+      assertThat(requests).hasSize(2);
+      var first = requests.get(0);
+      var second = requests.get(1);
+      var content = second.path("messages").get(second.path("messages").size() - 1).path("content");
+      assertThat(content.get(0).path("text").asText()).isEqualTo("recent_attachment_view 결과 · 1번(12-13 14:05에 받은 사진)");
+      assertThat(content.get(1).at("/source/media_type").asText()).isEqualTo("image/png");
+      assertThat(content.get(1).at("/source/data").asText()).isEqualTo("AQI=");
+      assertThat(second.path("model").asText()).isEqualTo(first.path("model").asText());
+      assertThat(reply.text()).isEqualTo("최종 결과");
+    } finally { server.stop(0); }
+  }
+
+  @Test
+  void givenPhoneScreenPhotosQueued_whenAnswering_thenEachFollowsAsLabeledUserImageAndSameModel() throws Exception {
+    // given: phone_screen_read 한 장과 phone_task 두 장(가림 처리된 JPEG)이 턴에 맡겨져 있다
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
+    server.createContext("/v1/messages", exchange -> {
+      requests.add(mapper.readTree(exchange.getRequestBody()));
+      CodiAgentTransportTest.sendStream(exchange, false);
+    });
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("test-only");
+    var screen = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 1/1"), List.of(new byte[] {1, 2}),
+        CodiAgentMcp.PHONE_SCREEN_READ, List.of("image/jpeg"));
+    var task1 = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 1/2"), List.of(new byte[] {3}),
+        CodiAgentMcp.PHONE_TASK, List.of("image/jpeg"));
+    var task2 = new CodiAgentMcp.GradingImages(0, List.of("화면 사진(가림 처리됨) 2/2"), List.of(new byte[] {4}),
+        CodiAgentMcp.PHONE_TASK, List.of("image/jpeg"));
+    when(turn.takeGradingPhotos()).thenReturn(List.of(screen, task1, task2)).thenReturn(List.of());
+    server.start();
+    try (var engine = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      // when
+      var reply = engine.answer(List.of(), "지금 화면에 뭐 떠 있어?", null, turn);
+
+      // then: 두 번째 요청 끝 사용자 차례에 사진마다 「도구 결과 · 화면 사진(가림 처리됨) n/m」 한 줄 + 그림, 깊은 모델로 바꾸지 않는다
+      assertThat(requests).hasSize(2);
+      var first = requests.get(0);
+      var second = requests.get(1);
+      var content = second.path("messages").get(second.path("messages").size() - 1).path("content");
+      assertThat(content.size()).isEqualTo(6);
+      assertThat(content.get(0).path("text").asText()).isEqualTo("phone_screen_read 결과 · 화면 사진(가림 처리됨) 1/1");
+      assertThat(content.get(1).at("/source/media_type").asText()).isEqualTo("image/jpeg");
+      assertThat(content.get(1).at("/source/data").asText()).isEqualTo("AQI=");
+      assertThat(content.get(2).path("text").asText()).isEqualTo("phone_task 결과 · 화면 사진(가림 처리됨) 1/2");
+      assertThat(content.get(4).path("text").asText()).isEqualTo("phone_task 결과 · 화면 사진(가림 처리됨) 2/2");
+      assertThat(content.get(5).path("type").asText()).isEqualTo("image");
+      assertThat(second.path("model").asText()).isEqualTo(first.path("model").asText());
       assertThat(reply.text()).isEqualTo("최종 결과");
     } finally { server.stop(0); }
   }
@@ -251,7 +332,7 @@ class CodiMessagesTest {
     // then
     var blocks = request.system().orElseThrow().asBetaTextBlockParams();
     assertThat(blocks).hasSize(2);
-    assertThat(blocks.get(0).text()).isEqualTo(CodiMessages.SYSTEM);
+    assertThat(blocks.get(0).text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
     assertThat(blocks.get(0).cacheControl()).isPresent();
     assertThat(blocks.get(1).text()).contains("한국 시간", "채점 기다리는 답지가 2건");
     assertThat(blocks.get(1).cacheControl()).isEmpty();
@@ -280,6 +361,42 @@ class CodiMessagesTest {
     assertThat(base.text()).contains("결제·송금·이체는 사용자가 승인").doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
+  }
+
+  @Test
+  void givenCameraFrameWithQuestion_whenBuildingClaudeRequest_thenFrameAndWebToolsGoTogether() {
+    // given: 「보여 주며 묻기」 장면 한 장 + 질문, 학원 도구 없는 턴
+    var messages = new CodiMessages(null, "quick", "deep", clock);
+    var frame = new CodiGradingPhotos(List.of(new CodiGradingPhotos.Photo("사진", new byte[] {(byte) 0xff, (byte) 0xd8})), "frame");
+    // when
+    var request = messages.request(List.of(), "이거 어떻게 써?", frame, null);
+    // then: 장면은 이번 사용자 차례의 그림 블록, 웹 검색·가져오기는 그대로 붙고 고정 지시는 캐시된다
+    String user = request.messages().getLast().toString();
+    assertThat(user).contains("이거 어떻게 써?", "image");
+    String tools = request.tools().orElseThrow().toString();
+    assertThat(tools).contains("web_search_20260318", "web_fetch_20260318");
+    var system = request.system().orElseThrow().toString();
+    assertThat(system).contains("제조사 공식 설명서", "cacheControl");
+  }
+
+  @Test
+  void givenAcademyTurn_whenBuildingRequest_thenCachedSystemCarriesTheSameConnectorGuideAsTheClaudeApp() {
+    // given
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://feel2real.co.kr/mcp");
+    when(turn.bearer()).thenReturn("synthetic");
+
+    // when
+    var connected = messages.request(List.of(), "적중 분석해 줘", null, turn).system().orElseThrow()
+        .asBetaTextBlockParams().getFirst();
+    var personal = messages.request(List.of(), "안녕", null, null).system().orElseThrow()
+        .asBetaTextBlockParams().getFirst();
+
+    // then: F2R·Wiki 커넥터 안내문(적중 리포트·내신 Wiki 사용법)이 캐시되는 고정 블록에 들어가고, 도구 없는 대화는 그대로다
+    assertThat(connected.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, true))
+        .contains("f2r_hit_report_draft", "get_jikbo_context");
+    assertThat(connected.cacheControl()).isPresent();
+    assertThat(personal.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
   }
 
   @Test
@@ -334,5 +451,21 @@ class CodiMessagesTest {
     } finally {
       server.stop(0);
     }
+  }
+
+  @Test
+  void givenStreamBlocks_whenCheckingWebResult_thenOnlyWebSearchOrFetchResultsCount() {
+    // given
+    var fetch = com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock.ofWebFetchToolResult(
+        mock(com.anthropic.models.beta.messages.BetaWebFetchToolResultBlock.class));
+    var search = com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock.ofWebSearchToolResult(
+        mock(com.anthropic.models.beta.messages.BetaWebSearchToolResultBlock.class));
+    var mcp = com.anthropic.models.beta.messages.BetaRawContentBlockStartEvent.ContentBlock.ofMcpToolResult(
+        mock(com.anthropic.models.beta.messages.BetaMcpToolResultBlock.class));
+
+    // when / then
+    assertThat(CodiMessages.readsWeb(fetch)).isTrue();
+    assertThat(CodiMessages.readsWeb(search)).isTrue();
+    assertThat(CodiMessages.readsWeb(mcp)).isFalse();
   }
 }

@@ -184,16 +184,19 @@ class CodiChatGptModelsTest {
   }
 
   @Test
-  void givenPlainRateLimit_whenTerraIsCalled_thenNormalModelFailureAndNoFallback() throws Exception {
-    // given
+  void givenPlainRateLimit_whenTerraIsCalled_thenRetriesTwiceThenNormalModelFailureAndNoFallback() throws Exception {
+    // given: 분당 한도는 같은 모델로 두 번까지 기다렸다 다시 묻고, 다른 모델로 넘기지 않는다
     errors.put("terra", Map.entry(429, "{\"error\":{\"message\":\"Rate limit reached for requests\","
         + "\"code\":\"rate_limit_exceeded\"}}"));
     var provider = provider();
+    var sleeps = new java.util.ArrayList<Long>();
+    provider.sleeper = sleeps::add;
     // when / then
     assertThatThrownBy(() -> turns(provider).answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false))
         .isInstanceOfSatisfying(CodiMessages.ModelFailure.class,
             failure -> assertThat(failure.code).startsWith("openai_provider_http_429"));
-    assertThat(models()).containsExactly("terra");
+    assertThat(models()).containsExactly("terra", "terra", "terra");
+    assertThat(sleeps).containsExactly(10_000L, 10_000L);
   }
 
   @Test

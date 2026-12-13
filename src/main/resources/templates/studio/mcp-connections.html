@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/agent_studio.css" />
     <link rel="stylesheet" href="/css/codi_start.css" />
     <script defer src="/js/codi_guide.js"></script>
-    <script src="/js/mcp_connections.js?v=worker-connect" defer></script>
+    <script src="/js/mcp_connections.js?v=worker-connect-github-only" defer></script>
   </head>
   <body>
     <main>
@@ -77,22 +77,28 @@
         <h2>자동 제작 연결</h2>
         <p>
           코디에게 문제제작·인강을 맡기면 원장님 Claude 요금제로 작업 세션이 바로 시작됩니다.
-          두 값을 한 번만 붙여 넣으면 됩니다.
+          F2R은 Claude 토큰을 받거나 보관하지 않습니다. Claude 토큰은 원장님이 GitHub에 직접 넣습니다.
         </p>
+        <ol>
+          <li>내 컴퓨터 터미널에서 <code>claude setup-token</code>을 실행하고 나온 값을 복사합니다.</li>
+          <li>GitHub → <span th:text="${workerConnection.repo}"></span> → Settings → Secrets and variables → Actions →
+            <code>CLAUDE_CODE_OAUTH_TOKEN</code>에 직접 붙여 넣습니다.</li>
+          <li>아래 칸에 GitHub 호출 토큰을 붙여 넣습니다
+            (<span th:text="${workerConnection.repo}"></span> 하나만 · Contents 읽기/쓰기).</li>
+          <li>「시험 실행」을 누릅니다.</li>
+        </ol>
         <p>
           <strong id="worker-status" th:text="${workerConnection.label}"></strong>
           <span id="worker-reason" th:text="${workerConnection.reason != null ? ' — ' + workerConnection.reason : ''}"></span>
         </p>
+        <p id="worker-claude-note" th:text="${workerConnection.claudeNote}"></p>
+        <p id="worker-legacy-note" th:if="${workerConnection.legacyNote != null}" th:text="${workerConnection.legacyNote}"></p>
         <p th:if="${workerConnection.testPassedAt != null}"
            th:text="'시험 실행 성공 ' + ${workerConnection.testPassedAt}"></p>
-        <button type="button" id="worker-reconnect" th:text="${workerConnection.connected ? '토큰 바꾸기' : '다시 연결'}"></button>
+        <button type="button" id="worker-reconnect" th:text="${workerConnection.connected ? 'GitHub 토큰 바꾸기' : '다시 연결'}"></button>
         <form id="worker-form" th:hidden="${workerConnection.connected}" autocomplete="off">
           <label>
-            Claude 토큰 (터미널에서 <code>claude setup-token</code> 실행 결과)
-            <input type="password" name="claudeToken" autocomplete="off" spellcheck="false" />
-          </label>
-          <label>
-            GitHub 토큰 (<span th:text="${workerConnection.repo}"></span> 하나만 · Contents·Secrets 읽기/쓰기, Actions 읽기)
+            GitHub 호출 토큰 (<span th:text="${workerConnection.repo}"></span> 하나만 · Contents 읽기/쓰기)
             <input type="password" name="githubToken" autocomplete="off" spellcheck="false" />
           </label>
           <p>이미 저장한 값은 빈 칸으로 두면 그대로 씁니다.</p>

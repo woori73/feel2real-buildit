@@ -6,10 +6,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 
 class StudentCodiUsageTest {
   JdbcTemplate jdbc = mock(JdbcTemplate.class);
@@ -63,4 +67,32 @@ class StudentCodiUsageTest {
     // then: 1500원 + 150원
     assertThat(m).isEqualTo(1_650_000);
   }
+
+  @Test
+  @DisplayName("오늘 성공한 답 비교와 일반 질문만 학생의 하루 AI 한도에 포함")
+  void successfulComparisonsCountTowardDailyLimit() {
+    var db = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+    try {
+      var events = new JdbcTemplate(db);
+      events.execute("""
+          create table student_codi_events(
+            anon_id varchar(40), created_at timestamp, outcome varchar(20), feature varchar(40)
+          )
+          """);
+      var counter = new StudentCodiUsage(events, StudentCodiSettings.defaults());
+      var start = KstTime.fromKst(counter.todayKst().atStartOfDay());
+      String insert = "insert into student_codi_events(anon_id, created_at, outcome, feature) values (?,?,?,?)";
+      events.update(insert, "a", Timestamp.valueOf(start), "OK", StudentCodiFeatures.COMPARE);
+      events.update(insert, "a", Timestamp.valueOf(start), "OK", StudentCodiFeatures.TYPED);
+      events.update(insert, "a", Timestamp.valueOf(start), "FAIL", StudentCodiFeatures.COMPARE);
+      events.update(insert, "a", Timestamp.valueOf(start), "OK", StudentCodiFeatures.ASSISTANT_SEND);
+      events.update(insert, "b", Timestamp.valueOf(start), "OK", StudentCodiFeatures.COMPARE);
+      events.update(insert, "a", Timestamp.valueOf(start.minusSeconds(1)), "OK", StudentCodiFeatures.COMPARE);
+
+      assertThat(counter.aiCallsToday("a")).isEqualTo(2);
+    } finally {
+      db.shutdown();
+    }
+  }
+
 }

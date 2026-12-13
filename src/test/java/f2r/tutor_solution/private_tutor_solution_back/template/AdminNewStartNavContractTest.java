@@ -37,18 +37,17 @@ class AdminNewStartNavContractTest {
   }
 
   @Test
-  @DisplayName("ADMIN topnav에 새출발 메뉴가 기존 패턴으로 존재하고 /admin/newstart를 가리킨다")
+  @DisplayName("ADMIN topnav의 「전체 기능」과 화면 목록에 새출발 관리(/admin/newstart)와 기존 ADMIN 화면이 모두 있다")
   void topnavHasNewStartMenu() {
     String html = render("admin/dashboard", "dashboard");
 
-    assertThat(html).contains("href=\"/admin/newstart\"");
-    assertThat(html).contains("새출발");
+    // 상단에는 「전체 기능」 버튼, 새출발·학생·회원·랜딩은 그 화면(화면 목록)에서 연다.
+    assertThat(html).contains("href=\"/dashboard/features\"");
     assertThat(html).contains("admin-nav-link");
-    // 기존 ADMIN 메뉴 회귀 방지 — 기존 링크 전부 유지
-    assertThat(html).contains("href=\"/admin/students\"");
-    assertThat(html).contains("href=\"/admin/members\"");
-    assertThat(html).contains("href=\"/admin/landing\"");
     assertThat(html).contains("href=\"/easy\"");
+    var paths = new f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenCatalogue().screens().stream()
+        .map(s -> s.path()).toList();
+    assertThat(paths).contains("/admin/newstart", "/admin/students", "/admin/members", "/admin/landing");
   }
 
   @Test

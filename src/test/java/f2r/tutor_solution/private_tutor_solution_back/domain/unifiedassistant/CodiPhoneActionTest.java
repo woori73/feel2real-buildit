@@ -121,7 +121,7 @@ class CodiPhoneActionTest {
     // given: 지시문에 기기 상태·등록 비서 목록이 그대로 들어가 「딥시크가 왜 나오나」가 된 일(2026-12-11)
     String leaked = "코디와 연결해서 어떤 기능을 함께 할 수 있는지 알려 주세요."
         + CodiPhoneAction.readinessNote(false)
-        + "\n[기기에 등록한 비서] 「예시 비서」=ASSISTANT_A, 「다른 비서」=ASSISTANT_3, 「피클」=ASSISTANT_4";
+        + "\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「예시 비서」=ASSISTANT_A, 「다른 비서」=ASSISTANT_3, 「피클」=ASSISTANT_4";
     var args = Map.<String, Object>of("app","ASSISTANT_4","action","DELEGATE","message",leaked);
     // when
     var plan = CodiPhoneAction.parse(args, false);
@@ -221,5 +221,72 @@ class CodiPhoneActionTest {
   @Test void givenSchemaAndRules_thenBasicFeaturesDescribedWithoutContactValues() {
     assertThat(CodiPhoneAction.schema()).containsKeys("when", "minutes", "subject");
     assertThat(CodiPhoneAction.readinessNote(false)).contains("휴대폰 직접 조작 꺼짐", "알람·타이머·일정");
+  }
+
+  @Test void givenModelLeadAndCard_whenStoredAndShownLive_thenCardTextStaysOutOfTheAnswerBody() {
+    // given: 모델 글과 알람 카드
+    var plan = CodiPhoneAction.parse(Map.of("app", "ALARM", "action", "SET", "when", "07:00", "target", "기상"), true);
+    // when
+    String stored = CodiPhoneAction.withCard("알람을 준비했어요.", plan);
+    // then: 저장(모델 기록)에는 카드 내용이 남고, 방금 받은 답 화면에는 모델 글만 보인다
+    assertThat(stored).isEqualTo("알람을 준비했어요.\n\n" + CodiPhoneAction.CARD_RECORD + plan.summary());
+    assertThat(CodiPhoneAction.visibleReply(stored, true)).isEqualTo("알람을 준비했어요.");
+  }
+
+  @Test void givenCardOnlyReply_whenShownLiveOrReopened_thenLiveSaysSeeCardAndReopenedKeepsCardText() {
+    // given: 모델이 글 없이 카드만 만들었다(다시 연 대화에는 카드가 저장되지 않는다)
+    var plan = CodiPhoneAction.parse(Map.of("app", "TIMER", "action", "START", "minutes", 10), true);
+    String stored = CodiPhoneAction.withCard("  ", plan);
+    // when
+    String live = CodiPhoneAction.visibleReply(stored, true);
+    String reopened = CodiPhoneAction.visibleReply(stored, false);
+    // then
+    assertThat(live).isEqualTo(CodiPhoneAction.CARD_BELOW);
+    assertThat(reopened).isEqualTo(plan.summary()).doesNotContain(CodiPhoneAction.CARD_RECORD);
+    assertThat(CodiPhoneAction.visibleReply("그냥 답", true)).isEqualTo("그냥 답");
+  }
+
+  @Test void givenHelperConnected_whenBuildingDeviceLine_thenModelIsToldPhoneTaskCanDoItDirectlyAndCardIsFallback() {
+    // given
+    var connected = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true);
+    var disconnected = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false);
+    // when
+    String on = CodiPhoneAction.readinessNote(true, connected);
+    String off = CodiPhoneAction.readinessNote(true, disconnected);
+    String noHelper = CodiPhoneAction.readinessNote(true, null);
+    // then
+    assertThat(on).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "파일", "승인 카드", "할 수 있는 일",
+            "phone_screen_read", "phone_ask_device_assistant")
+        .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중인");
+    assertThat(off).contains("「코디 도우미」 연결 안 됨", "phone_action 카드로 준비").doesNotContain("연결됨:");
+    assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");
+  }
+
+  @Test void givenHelperConnectedOnStoreApp_whenBuildingDeviceLine_thenCardDirectRunOffIsNotReadAsPhonePermissionOff() {
+    // given: 스토어 앱(phoneReady=false) + 도우미 접속 + 진행 중 작업 + 접근성 거절
+    var helper = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot(true, true, "퍼플렉시티 설치", java.time.Instant.parse("2026-12-11T23:44:00Z"));
+    // when
+    String line = CodiPhoneAction.readinessNote(false, helper);
+    // then
+    assertThat(line).contains("「코디 도우미」 연결됨", "진행 중인 휴대폰 작업: 「퍼플렉시티 설치」(08:44부터)", "stopRunning=true",
+            "접근성 꺼짐으로 거절", "[휴대폰에서 직접 실행](시연 앱 기능)만 꺼져", "「코디 도우미」 조작과는 별개")
+        .doesNotContain("휴대폰 직접 조작 꺼짐");
+  }
+
+  @Test void givenPhoneActionDescription_thenCardIsFallbackWhenHelperIsNotConnected() {
+    // given / when / then
+    assertThat(CodiPhoneAction.DESCRIPTION).contains("「코디 도우미」 연결됨", "phone_task", "도우미가 연결되지 않았을 때");
+  }
+
+  @Test void givenStoredCardTurn_whenReopened_thenOnlyLeadTextBecauseCardIsRedrawn() {
+    // given: 일정 카드가 저장된 턴
+    var plan = CodiPhoneAction.parse(Map.of("app", "CALENDAR", "action", "ADD", "target", "상담", "when", "2026-12-13T15:00"), true);
+    String stored = CodiPhoneAction.withCard("", plan);
+    // when
+    String withCard = CodiPhoneAction.visibleReply(stored, true);
+    String legacy = CodiPhoneAction.visibleReply(stored, false);
+    // then: 카드가 함께 오면 카드 문구는 글에 겹치지 않는다. 카드가 없는 예전 턴만 글로 남긴다.
+    assertThat(withCard).isEqualTo(CodiPhoneAction.CARD_BELOW);
+    assertThat(legacy).contains("일정 「상담」 2026-12-13 15:00");
   }
 }

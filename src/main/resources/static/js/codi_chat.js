@@ -13,7 +13,16 @@
     return null;
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination };
+  /**
+   * 화면 보임이 바뀔 때 할 일. 코디 통화 중(앱의 「코디 통화 중」 알림)에는 다른 앱으로 가거나 돌아와도 세션을 내리거나
+   * 다시 그리지 않는다(대화 루프가 다른 앱 위에서도 듣고 보내고 답한다). 통화가 끝나면 예전처럼 숨김 → 멈춤, 보임 → 다시 확인.
+   */
+  function visibilityAction({ hidden, calling }) {
+    if (calling) return 'keep';
+    return hidden ? 'suspend' : 'refresh';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination, visibilityAction };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), avatar = $('codiAvatar');
@@ -122,12 +131,16 @@
   navigator.serviceWorker?.addEventListener('message', event => {
     if (event.data === 'codi-local-logout') suspend();
   });
-  document.addEventListener('resume', () => { if (!document.hidden) void refreshSession(); });
+  const calling = () => Boolean(window.codiCallActive?.());
+  document.addEventListener('resume', () => {
+    if (visibilityAction({ hidden: document.hidden, calling: calling() }) === 'refresh') void refreshSession();
+  });
   window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) suspend();
-    else void refreshSession();
+    const action = visibilityAction({ hidden: document.hidden, calling: calling() });
+    if (action === 'suspend') suspend();
+    else if (action === 'refresh') void refreshSession();
   });
   for (const event of ['codi-voice-pose', 'codi-work-pose']) {
     window.addEventListener(event, e => { if (Object.hasOwn(poses, e.detail)) setPose(e.detail); });

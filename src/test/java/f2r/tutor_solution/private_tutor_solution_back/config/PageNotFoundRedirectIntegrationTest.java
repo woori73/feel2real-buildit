@@ -79,6 +79,35 @@ class PageNotFoundRedirectIntegrationTest {
     assertThat(response.statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
   }
 
+  @Test
+  @DisplayName("given 원장 화면이 403을 던짐 when 코디 앱 WebView처럼 화면으로 열면 then text/html 한국어 안내와 「코디로 돌아가기」가 온다")
+  void forbidden_page_navigation_returns_html_with_way_back() throws Exception {
+    // given
+    HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + ForbiddenPage.PATH))
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header("Cookie", "ACCESS_TOKEN=" + tokenProvider.issue(2L, "test-tutor", "TUTOR"))
+        .GET().build();
+
+    // when
+    HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+    // then
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.FORBIDDEN.value());
+    assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith("text/html"));
+    assertThat(response.body()).contains("코디로 돌아가기", "href=\"/codi\"", "이 화면을 열 수 있는 권한이 없습니다");
+  }
+
+  /** 운영 「재원생 가입 승인」처럼 연결된 학원이 없으면 403을 던지는 화면. */
+  @org.springframework.stereotype.Controller
+  static class ForbiddenPage {
+    static final String PATH = "/academy/enrolled-approvals";
+
+    @org.springframework.web.bind.annotation.GetMapping(PATH)
+    String view() {
+      throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+  }
+
   private HttpResponse<Void> requestForStudent(String method, String path) throws Exception {
     HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
         .method(method, HttpRequest.BodyPublishers.noBody())
@@ -101,6 +130,7 @@ class PageNotFoundRedirectIntegrationTest {
       SecurityConfig.class,
       WebMvcConfig.class,
       AcademyPathRedirectInterceptor.class,
+      ForbiddenPage.class,
       RoleModelInterceptor.class,
       JwtTokenProvider.class,
       CookieUtil.class

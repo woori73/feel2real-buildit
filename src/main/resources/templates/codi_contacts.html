@@ -8,11 +8,12 @@
   <title>연락처 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_contacts.css?v=1">
+  <link rel="stylesheet" href="/css/codi_ui.css?v=3">
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_contacts.js?v=1"></script>
 </head>
-<body th:data-kakao-key="${kakaoKey}" th:data-match-open="${matchOpen}" th:data-match-from="${matchFromText}">
+<body class="codi-page" th:data-kakao-key="${kakaoKey}" th:data-match-open="${matchOpen}" th:data-match-from="${matchFromText}">
   <main id="codiContacts">
     <header class="cc-bar">
       <a class="cc-round" href="/codi" aria-label="코디로 돌아가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>

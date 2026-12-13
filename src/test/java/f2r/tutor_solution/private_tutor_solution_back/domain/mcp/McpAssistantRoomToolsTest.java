@@ -51,7 +51,7 @@ class McpAssistantRoomToolsTest {
     // given / when / then
     assertThat(names("TUTOR", Set.of())).isEmpty();
     assertThat(names("TUTOR", Set.of(McpOAuth.COORD_DRAFT)))
-        .containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ);
+        .containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ, McpAssistantRoomTools.CATALOG);
     assertThat(names("ADMIN", Set.of(McpOAuth.ASSISTANT_ROOM_WRITE))).containsExactlyInAnyOrderElementsOf(McpAssistantRoomTools.TOOLS);
     assertThat(names("STUDENT", Set.of(McpOAuth.ASSISTANT_ROOM_WRITE))).isEmpty();
   }
@@ -89,8 +89,9 @@ class McpAssistantRoomToolsTest {
     var tutorTools = names("TUTOR", Set.of(McpOAuth.COORD_DRAFT));
     var studentTools = names("STUDENT", Set.of(McpOAuth.COORD_DRAFT));
 
-    // then
-    assertThat(tutorTools).containsExactlyInAnyOrderElementsOf(McpAssistantRoomTools.TOOLS);
+    // then: 코디 앱은 파일 붙이기(바깥 비서용)를 쓰지 않는다
+    assertThat(tutorTools).containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ,
+        McpAssistantRoomTools.POST, McpAssistantRoomTools.CREATE, McpAssistantRoomTools.CATALOG);
     assertThat(studentTools).isEmpty();
   }
 
@@ -264,5 +265,126 @@ class McpAssistantRoomToolsTest {
     assertThat(post.get("title")).isEqualTo("비서방에 글 올리기");
     assertThat(((Map<?, ?>) post.get("inputSchema")).get("required"))
         .isEqualTo(List.of("roomId", "authorLabel", "body", "requestId"));
+  }
+
+  @Test
+  void givenCodiAppConnection_whenListingRooms_thenDefaultRoomEnsuredFirst() throws Exception {
+    // given
+    when(oauth.codiGrant("grant")).thenReturn(true);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    when(rooms.list(tutor, true)).thenReturn(List.of());
+
+    // when
+    gateway.execute(identity, McpAssistantRoomTools.LIST, args("{}"));
+
+    // then
+    var order = inOrder(rooms);
+    order.verify(rooms).ensureDefault(tutor);
+    order.verify(rooms).list(tutor, true);
+  }
+
+  @Test
+  void givenExternalConnection_whenListingRooms_thenNoRoomIsCreated() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+    when(rooms.list(tutor, true)).thenReturn(List.of());
+
+    // when
+    gateway.execute(identity, McpAssistantRoomTools.LIST, args("{}"));
+
+    // then
+    verify(rooms, never()).ensureDefault(any());
+  }
+
+  @Test
+  void givenCatalogTool_whenCalled_thenEntriesWithoutInstallLinksAndNoPasswordAsk() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+
+    // when
+    var result = (Map<?, ?>) gateway.execute(identity, McpAssistantRoomTools.CATALOG, args("{}"));
+
+    // then
+    var rows = (List<?>) result.get("assistants");
+    assertThat(rows).isNotEmpty();
+    for (var row : rows) assertThat(((Map<?, ?>) row).keySet()).map(String::valueOf)
+        .contains("id", "name", "goodAt", "join", "status")
+        .doesNotContain("playUrl", "iosUrl", "androidPackage", "loginPlan");
+    assertThat((String) result.get("note")).contains("[[화면: gather]]").contains("비밀번호·인증번호를 묻거나 받지 마세요");
+    verifyNoInteractions(rooms);
+  }
+
+  /** 파일 붙이기(V1219) 시험용: 실제 도구 + 가짜 첨부 서비스. */
+  McpAssistantRoomTools uploadTools(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments files) {
+    @SuppressWarnings("unchecked")
+    ObjectProvider<McpAssistantRoomTools> provider = mock(ObjectProvider.class);
+    var tools = new McpAssistantRoomTools(rooms, files, oauth, null);
+    when(provider.getIfAvailable()).thenReturn(tools);
+    ReflectionTestUtils.setField(gateway, "assistantRooms", provider);
+    when(oauth.base()).thenReturn("https://feel2real.co.kr");
+    return tools;
+  }
+
+  @Test
+  void givenConnectorsOwnPost_whenBeginningUploadAndPostingBytes_thenTicketIsSingleUseAndFileGoesToThatPost() throws Exception {
+    // given
+    var files = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class);
+    var tools = uploadTools(files);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(files.checkConnectorUpload(tutor, 1L, 20L, "ChatGPT", List.of("카드.xlsx"))).thenReturn(List.of("카드.xlsx"));
+    var view = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.AttachmentView(
+        301L, "카드.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 10, true, "t");
+    when(files.receiveFromConnector(eq(tutor), eq(1L), eq(20L), eq("ChatGPT"), eq("카드.xlsx"), any())).thenReturn(view);
+
+    // when
+    @SuppressWarnings("unchecked")
+    var begun = (Map<String, Object>) gateway.execute(identity, McpAssistantRoomTools.ATTACH_BEGIN,
+        args("{\"roomId\":1,\"postId\":20,\"files\":[{\"filename\":\"카드.xlsx\"}]}"));
+    @SuppressWarnings("unchecked")
+    var upload = ((List<Map<String, String>>) begun.get("uploads")).getFirst();
+    var received = tools.redeem(upload.get("ticket"), new java.io.ByteArrayInputStream(new byte[] {1}));
+
+    // then
+    assertThat(upload).containsEntry("upload_url", "https://feel2real.co.kr/mcp/assistant-room/uploads")
+        .containsEntry("ticket_header", "X-Room-Attachment-Ticket");
+    assertThat(received).isEqualTo(view);
+    assertThatThrownBy(() -> tools.redeem(upload.get("ticket"), new java.io.ByteArrayInputStream(new byte[] {1})))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("invalid_or_expired_upload_ticket");
+  }
+
+  @Test
+  void givenConsentRemovedAfterBegin_whenPostingBytes_thenRefusedAndNothingStored() throws Exception {
+    // given
+    var files = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class);
+    var tools = uploadTools(files);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+    when(files.checkConnectorUpload(any(), anyLong(), anyLong(), any(), any())).thenReturn(List.of("a.pdf"));
+    @SuppressWarnings("unchecked")
+    var begun = (Map<String, Object>) gateway.execute(identity, McpAssistantRoomTools.ATTACH_BEGIN,
+        args("{\"roomId\":1,\"postId\":20,\"files\":[{\"filename\":\"a.pdf\"}]}"));
+    @SuppressWarnings("unchecked")
+    String ticket = ((List<Map<String, String>>) begun.get("uploads")).getFirst().get("ticket");
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT)));
+
+    // when / then
+    assertThatThrownBy(() -> tools.redeem(ticket, new java.io.ByteArrayInputStream(new byte[] {1})))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("assistant_room_consent_required");
+    verify(files, never()).receiveFromConnector(any(), anyLong(), anyLong(), any(), any(), any());
+  }
+
+  @Test
+  void givenCodiConnectionOnly_whenBeginningUpload_thenConsentRequired() {
+    // given
+    var files = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class);
+    uploadTools(files);
+    when(oauth.codiGrant("grant")).thenReturn(true);
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, McpAssistantRoomTools.ATTACH_BEGIN,
+        args("{\"roomId\":1,\"postId\":20,\"files\":[{\"filename\":\"a.pdf\"}]}")))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("assistant_room_consent_required");
+    verifyNoInteractions(files);
   }
 }

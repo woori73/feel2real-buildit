@@ -140,6 +140,9 @@ class PreHighPart6ControllerTest {
     assertThat(new String(image, 8, 4, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("WEBP");
     assertThat(state.path("phase").asText()).isEqualTo("REVIEW");
     assertThat(state.path("wordResults")).hasSize(50);
+    // 틀린 어휘 상세(내 답 ✘·정답 ✔)는 보기 글자가 있어야 그린다.
+    assertThat(state.path("wordResults").get(0).path("choices")).hasSize(5);
+    assertThat(state.path("wordResults").get(0).path("chosen").asInt()).isEqualTo(1);
     JsonNode results = state.path("readingResults");
     assertThat(results).hasSize(28);
     assertThat(results.get(0).path("chosen").asInt()).isEqualTo(answer);

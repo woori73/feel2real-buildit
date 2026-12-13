@@ -3,6 +3,10 @@
 (function (root) {
   'use strict';
   const MAX = 4;
+  // 맡긴 일 카드(상태·결과)는 일반 알림 수와 따로 센다.
+  const LIVE = ['WORK', 'ATASK'];
+  const LIVE_MAX = 3;
+  const POLL_MS = 30000;
   const FACE = '/img/agents/codi/idle.webp?v=codi-3d-1';
   const KEY = /^[A-Z_]{3,20}(:[a-z0-9-]{1,40})?$/;
   const DEFAULT_HIDES = [{ scope: 'TODAY', label: '다음에' }, { scope: 'KIND', label: '다시 보지 않기' }];
@@ -14,12 +18,13 @@
   function normalize(list) {
     return (Array.isArray(list) ? list : [])
       .filter(a => a && typeof a.title === 'string' && a.title.trim() && KEY.test(a.hideKey || ''))
-      .slice(0, MAX)
+      .filter(limiter())
       .map(a => ({
         kind: String(a.kind || ''),
         title: a.title.trim(),
         detail: typeof a.detail === 'string' ? a.detail.trim() : '',
         hideKey: a.hideKey,
+        more: (Array.isArray(a.more) ? a.more : []).filter(m => typeof m === 'string' && m.trim()).slice(0, 4).map(m => m.trim()),
         actions: (Array.isArray(a.actions) ? a.actions : [])
           .filter(x => x && (x.type === 'ASK' && typeof x.value === 'string' && x.value.trim()
             || x.type === 'OPEN' && safeHref(x.value)))
@@ -28,6 +33,11 @@
             ...(x.type === 'ASK' && typeof x.ref === 'string' && REF.test(x.ref) ? { ref: x.ref } : {}) })),
         hides: hideButtons(a.actions)
       }));
+  }
+
+  function limiter() {
+    let live = 0, rest = 0;
+    return a => LIVE.includes(a.kind) ? ++live <= LIVE_MAX : ++rest <= MAX;
   }
 
   // 서버가 HIDE 동작(ITEM 「이번 건만 넘기기」·KIND 「이 알림 끄기」)을 주면 그 단추를, 없으면 기본 「다음에」·「다시 보지 않기」.
@@ -91,6 +101,13 @@
     const body = el(doc, 'div', 'codi-alert-body');
     body.append(el(doc, 'strong', '', alert.title));
     if (alert.detail) body.append(el(doc, 'p', '', alert.detail));
+    if (alert.more && alert.more.length) {
+      // 금액·작업 번호 같은 줄은 펼쳐야 보인다.
+      const more = el(doc, 'details', 'codi-alert-more');
+      more.append(el(doc, 'summary', '', '자세히'));
+      for (const line of alert.more) more.append(el(doc, 'p', '', line));
+      body.append(more);
+    }
     const actions = el(doc, 'div', 'codi-alert-actions');
     for (const action of alert.actions) {
       if (action.type === 'OPEN') {
@@ -143,7 +160,8 @@
       ...json, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, scope })
     }).catch(() => {});
     let epoch = 0;
-    async function refresh() {
+    let last = null;
+    async function refresh(opts = {}) {
       const mine = ++epoch;
       try {
         const briefing = wantsBriefing(win.location.search);
@@ -151,6 +169,9 @@
         if (!response.ok || mine !== epoch) return;
         const data = await response.json();
         if (mine !== epoch) return;
+        const sig = JSON.stringify(data.alerts || []);
+        if (opts.quiet && sig === last) return;
+        last = sig;
         render(box, data.alerts, { input, box, onHide: hide, briefing: briefing ? data : null });
         if (briefing) {
           const url = new URL(win.location.href);
@@ -163,10 +184,20 @@
     }
     doc.getElementById('codiWorkForm')?.addEventListener('submit', () => { box.open = false; });
     input?.addEventListener('input', () => { if (!input.value.trim()) dropRef(); });
+    startPolling(win, doc, () => refresh({ quiet: true }));
     return { refresh, collapse() { box.open = false; }, takeRef };
   }
 
-  const api = { normalize, hideButtons, safeHref, wantsBriefing, render, bind, takeRef, dropRef, MAX };
+  // 맡긴 일 상태가 바뀌면 카드도 바뀌도록, 화면이 보일 때만 주기적으로 다시 읽는다(바뀐 것이 없으면 그리지 않음).
+  function startPolling(win, doc, tick, every = POLL_MS) {
+    if (!win || typeof win.setInterval !== 'function') return null;
+    const visible = () => !doc || doc.visibilityState !== 'hidden';
+    const timer = win.setInterval(() => { if (visible()) tick(); }, every);
+    doc?.addEventListener?.('visibilitychange', () => { if (visible()) tick(); });
+    return timer;
+  }
+
+  const api = { normalize, hideButtons, safeHref, wantsBriefing, render, bind, takeRef, dropRef, startPolling, MAX, LIVE_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) root.codiAlerts = bind(root, root.document) || api;
 })(typeof window !== 'undefined' ? window : null);

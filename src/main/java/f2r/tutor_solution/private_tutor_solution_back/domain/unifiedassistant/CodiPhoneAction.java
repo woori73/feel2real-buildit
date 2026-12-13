@@ -24,8 +24,16 @@ final class CodiPhoneAction {
           + "공유 방법을 요청하면 mode=SHARE를 씁니다. 실행과 전송은 사용자가 카드에서 확인합니다. "
           + "F2R 비서방은 카카오톡 방이 아니므로 이 도구로 보내지 않습니다. "
           + "외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기기는 사용자가 그 일을 다른 비서에게 맡기라고 할 때, 또는 코디가 가진 도구로 할 수 없는 일일 때 씁니다. "
+          + "코디가 가진 도구에는 첨부 사진·파일 읽기, 분석·보고서·문서 작성, 웹 검색, 연결된 F2R·내신 Wiki 도구가 들어 있습니다. "
+          + "F2R·코디 안의 기록(승인 대기 초안·작업 상태·학생·출결·수납·학생부 등)은 외부 비서가 볼 수 없으므로 그 조회는 F2R 도구로 합니다"
+          + "(승인 기다리는 카드·초안은 codi_pending_approvals). "
+          + "코디에 F2R 도구가 연결돼 있으면 사용자의 Claude에 연결된 것과 같은 F2R 도구입니다. "
           + "후자는 사용자의 Claude(F2R이 연결된 Claude 앱·Claude Code)에 지시를 채워 넘기며, 그 작업은 F2R이 아니라 사용자의 Claude 요금제로 처리됩니다. "
-          + "message에는 받는 비서가 바로 이어서 할 수 있는 지시를 씁니다.";
+          + "받는 비서는 이 대화·첨부 사진·파일·F2R 자료를 보지 못하고 message 글만 받습니다. "
+          + "message에는 받는 비서가 그 글만 보고 바로 할 수 있도록 할 일·필요한 자료·원하는 결과를 모두 씁니다. "
+          + "target은 외부 비서에게 가지 않습니다. "
+          + "이번 턴 맥락의 [기기 상태]에 「코디 도우미」 연결됨이 있으면 휴대폰에서 끝까지 할 일(일정 만들기·카카오톡 보내기 등)은 phone_task가 직접 하고, "
+          + "이 카드는 도우미가 연결되지 않았을 때나 사용자가 카드·공유를 원할 때 씁니다.";
 
   /** 도구 입력 형식. 두 엔진(agent·work)이 같은 값을 쓰고, 순서를 고정해 도구 캐시가 깨지지 않게 한다. */
   static Map<String, Map<String, Object>> schema() {
@@ -40,7 +48,8 @@ final class CodiPhoneAction {
             + " ALARM=SET, TIMER=START, CALENDAR=ADD, NAVIGATE=SEARCH·ROUTE, PHONE=DIAL, SMS·EMAIL=COMPOSE"));
     fields.put("target", Map.of("type", "string", "description", "카톡 단체 채팅방 이름(사용자 혼자 있는 방은 「나와의 채팅」), 지도·유튜브 검색어·목적지,"
         + " 알람·타이머 이름, 일정 제목, 또는 전화·문자·메일 받는 사람을 부르는 말(번호·주소 금지). 사용자가 말한 그대로, 80자 이내"));
-    fields.put("message", Map.of("type", "string", "description", "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시. 1000자 이내"));
+    fields.put("message", Map.of("type", "string", "description",
+        "카톡·문자·메일로 보낼 문장 전체, 일정 메모, 또는 외부 비서에게 맡길 지시 전문(받는 비서는 이 글만 받음). " + MESSAGE_MAX + "자 이내"));
     fields.put("record", Map.of("type", "boolean", "description", "사용자가 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
         "description", "사용자가 「공유로」라고 하면 SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 DIRECT"));
@@ -50,10 +59,13 @@ final class CodiPhoneAction {
     return fields;
   }
 
-  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 등록 비서 줄이 무엇인지(사실만, 상황별 대본 없음 — 2026-12-11). */
+  /** 등록 비서 앱 줄 머리말. 이 이름의 앱은 코디 밖의 다른 AI 앱이라 이 대화와 자료를 보지 못한다(사실). */
+  static final String ASSISTANTS_LABEL = "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함]";
+
+  /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 등록 비서 앱 줄이 무엇인지(사실만, 상황별 대본 없음 — 2026-12-11). */
   static final String ASSISTANT_NAME_RULE = """
-      사용자 차례 끝의 [기기에 등록한 비서]에는 사용자가 붙인 비서 이름과 그 비서의 카드 대상(phone_action app 값)이 있습니다. 사용자에게는 비서를 그 이름으로 말합니다. 카드 대상 값과 기기 상태는 코디 안쪽 값입니다.
-      """;
+      이번 턴 맥락의 %s에는 사용자가 붙인 앱 이름과 그 앱의 카드 대상(phone_action app 값)이 있습니다. 사용자에게는 그 이름으로 말합니다. 카드 대상 값과 기기 상태는 코디 안쪽 값입니다.
+      """.formatted(ASSISTANTS_LABEL);
 
   /** 두 엔진의 시스템 프롬프트에 같은 문장으로 들어간다: 비서방이 무엇이고 글이 어떻게 올라가는지(사실만, 상황별 대본 없음 — 2026-12-11). */
   static final String ASSISTANT_ROOM_RULE = """
@@ -90,7 +102,8 @@ final class CodiPhoneAction {
     return QUESTION_RULE;
   }
 
-  private static final Pattern INTERNAL_MARKER = Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]");
+  private static final Pattern INTERNAL_MARKER =
+      Pattern.compile("\\[기기 상태]|\\[기기에 등록한 비서]|" + Pattern.quote(ASSISTANTS_LABEL));
   private static final Pattern INTERNAL_CODE =
       Pattern.compile("\\s*=\\s*ASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bASSISTANTS?(?:_[A-Z0-9]+)?\\b|\\bphone_action\\b");
 
@@ -145,6 +158,11 @@ final class CodiPhoneAction {
       this.intent = intent;
     }
 
+    /** 외부 비서(ASSISTANT_*·ASSISTANTS)에게 넘기는 카드 대상인가. */
+    boolean assistant() {
+      return this == ASSISTANTS || slot() > 0;
+    }
+
     /** 외부 비서 카드 대상의 칸 번호(ASSISTANT_A=1, B=2, ASSISTANT_n=n). 그 밖(ASSISTANTS 포함)은 0. */
     int slot() {
       if (this == ASSISTANT_A) return 1;
@@ -157,6 +175,18 @@ final class CodiPhoneAction {
       String name = names == null || slot() == 0 ? null : names.get(slot());
       return name == null || name.isBlank() ? label : name;
     }
+  }
+
+  /** message 최대 길이. 위임 지시는 앞에 「[코디 위임] 」, 뒤에 규칙 줄이 붙어도 위임 검토(plan 1800자) 안에 든다. */
+  static final int MESSAGE_MAX = 1000;
+
+  /** 위임 카드에 붙는 사실 한 줄: 이번 턴에 첨부가 있었으면 그 첨부는 받는 비서에게 가지 않는다(공유는 글만 넘긴다). */
+  static final String ATTACHMENTS_STAY = "첨부한 사진·파일은 함께 가지 않습니다. 받는 비서에게 필요하면 그 앱에서 직접 첨부해 주세요.";
+
+  /** 위임(DELEGATE)이고 이번 턴에 첨부가 있었으면 글 끝에 ATTACHMENTS_STAY를 붙인다. 그 밖에는 그대로. */
+  static String withAttachmentNote(String text, Plan plan, boolean attached) {
+    if (text == null || plan == null || !attached || !"DELEGATE".equals(plan.action())) return text;
+    return text + "\n" + ATTACHMENTS_STAY;
   }
 
   /** 외부 비서 칸 수(기기 비서 설정과 같다). 1~5는 예전 뜻 그대로다. */
@@ -266,6 +296,28 @@ final class CodiPhoneAction {
               + "|(우리|내|학원)\\s*(학생|원생|아이|학부모)|원생|(?:학생|학부모|보호자)[:：]\\s*[가-힣]{2,4}|[가-힣]{2,4}\\s*(?:어머님|아버님)|학부모\\s*(연락|번호|전화|이름|명단)|학생\\s*(이름|명단|정보|기록|연락)"
               + "|[가-힣]{2,4}\\s+(학생|군|양)(?![가-힣])|(의|이)\\s*(점수|성적|등수)|(학생|아이)\\s*(점수|성적|등수)|\\d{1,3}\\s*점(?![가-힣])");
 
+  /** 위임 지시의 최소 낱말 수. 받는 비서가 그 글만 보고 할 일을 알려면 적어도 대상·할 일·결과가 있어야 한다. */
+  static final int DELEGATE_MIN_WORDS = 3;
+  /** 띄어 쓰지 않는 글(일본어·중국어 등)은 낱말 수 대신 공백을 뺀 글자 수로 본다. */
+  static final int DELEGATE_MIN_CHARS = 12;
+
+  /**
+   * 위임 message가 받는 비서 혼자 할 수 있는 지시 글이 아니면(낱말 {@value #DELEGATE_MIN_WORDS}개 미만이면서 공백 뺀 글자
+   * {@value #DELEGATE_MIN_CHARS}자 미만) 모델에 돌려줄 도구 오류 글, 맞으면 null.
+   * 사용자에게 막는 글이 아니라 모델이 지시 전문을 다시 쓰거나 직접 하게 하는 값 오류다. 지시가 「NO」 한 낱말·학교 이름 한 줄로 넘어간
+   * 일(2026-12-11) — 값이 비어 있지만 않으면 무엇이든 카드·기기 글이 됐다. 낱말 뜻은 보지 않는다.
+   */
+  static String notInstruction(String message, String target) {
+    String text = message == null ? "" : message.strip();
+    int words = text.isEmpty() ? 0 : text.split("\\s+").length;
+    if (words >= DELEGATE_MIN_WORDS || text.replaceAll("\\s+", "").length() >= DELEGATE_MIN_CHARS) return null;
+    String shown = text.length() > 40 ? text.substring(0, 40) + "…" : text;
+    return "message는 받는 비서에게 가는 지시 전문이어야 합니다(지금 「" + shown + "」, 낱말 " + words + "개)."
+        + " 받는 비서는 이 대화·첨부·F2R 자료를 보지 못하고 message 글만 받습니다."
+        + " 맡길 일이면 할 일·필요한 자료·원하는 결과를 문장으로 써서 다시 부르고, 코디 도구로 할 수 있는 일이면 이 도구를 부르지 말고 직접 하세요."
+        + (target == null || target.isBlank() ? "" : " target 값은 받는 비서에게 가지 않습니다.");
+  }
+
   /** phoneReady=false(스토어 앱 등)여도 카드는 만든다: 공유로 보내기만 보인다. 공유할 수 없는 로봇청소기만 거절한다. */
   static Plan parse(Map<String, Object> args, boolean phoneReady) {
     App app;
@@ -275,8 +327,9 @@ final class CodiPhoneAction {
       throw new IllegalArgumentException("지원하지 않는 앱입니다.");
     }
     String action = text(args, "action", 20).toUpperCase(Locale.ROOT);
-    String target = text(args, "target", 80).strip();
-    String message = text(args, "message", 1000).strip();
+    // 위임에서 target은 쓰지 않는다(받는 비서에게 가지 않음). 모델이 지시를 target에 적어도 길이 오류로 헷갈리지 않게 한도를 message와 같게 둔다.
+    String target = text(args, "target", app.assistant() ? MESSAGE_MAX : 80).strip();
+    String message = text(args, "message", MESSAGE_MAX).strip();
     switch (app) {
       case KAKAOTALK -> {
         require("SEND".equals(action), "카카오톡은 채팅방에 보내기만 할 수 있어요.");
@@ -297,6 +350,8 @@ final class CodiPhoneAction {
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty(), "외부 비서에게 맡길 일을 알려 주세요.");
         require(!restricted(target + " " + message), PRIVATE_NOTICE);
+        String unclear = notInstruction(message, target);
+        if (unclear != null) throw new IllegalArgumentException(unclear);
         noContacts(message);
         target = "";
       }
@@ -405,10 +460,18 @@ final class CodiPhoneAction {
     if (!ok) throw new IllegalArgumentException(message);
   }
 
+  /**
+   * 길이를 넘으면 한도와 지금 길이를 함께 돌려준다. 「값이 너무 깁니다」만 돌려주자 모델이 다시 부르면서 지시문을 학교 이름 한 낱말로
+   * 줄여 버린 일(2026-12-11) — 얼마나 줄이면 되는지 알면 내용을 지키며 줄인다.
+   */
   private static String text(Map<String, Object> args, String key, int max) {
     Object value = args.get(key);
+    // 참·거짓·목록·객체가 글자로 바뀌어 지시·문장이 되지 않게 한다(예: message=false → 「false」).
+    if (value instanceof Boolean || value instanceof Map || value instanceof java.util.Collection)
+      throw new IllegalArgumentException(key + "는 글(문자열)로 넣어 주세요.");
     String s = value == null ? "" : value.toString();
-    if (s.length() > max) throw new IllegalArgumentException(key + " 값이 너무 깁니다.");
+    if (s.length() > max)
+      throw new IllegalArgumentException(key + "는 " + max + "자 이내여야 합니다(지금 " + s.length() + "자). 내용은 지키고 길이만 줄여 다시 불러 주세요.");
     return s;
   }
 
@@ -420,11 +483,78 @@ final class CodiPhoneAction {
     };
   }
 
-  /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 사용자 차례에만 붙는다). */
+  /** 도우미가 할 수 있는 일(사실). 모델이 「권한이 꺼져 있다」고 짐작하지 않게 연결됨 줄에 붙인다. */
+  static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·내 파일·갤러리·설정 앱 탐색 포함)."
+      + " 보내기·결제·삭제·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 비밀번호·인증번호는 사용자가 넣습니다.";
+  /** 화면 읽기만 하는 도구(사실). 통화 중·다른 앱에서 「이 화면」을 물을 때 모델이 고른다. */
+  static final String SCREEN_READ_CAN = "지금 앞 화면을 누르지 않고 읽기만 하려면 phone_screen_read(화면 글·가린 사진 한 장).";
+  /** 휴대폰 사용법 묻기(사실). 기능·설정 위치를 모를 때 모델이 고른다(낱말 분기 없음). */
+  static final String HOWTO_CAN = "휴대폰 기능·설정 위치를 모르면 phone_ask_device_assistant(휴대폰 비서에게 글로 묻기, 전에 배운 방법은 기억에서 바로)."
+      + " 실제로 할 일이면 phone_task가 같은 작업 안에서 묻고 바로 실행합니다.";
+  private static final java.time.format.DateTimeFormatter HH_MM =
+      java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
+
+  /**
+   * helper: 「코디 도우미」(내 폰 연결) 상태. null = 이 턴에 phone_task 없음(기존 한 줄만). 연결 여부·접근성 거절·진행 중 작업·할 수 있는 일을
+   * 사실로만 알리고, 어느 도구를 쓸지는 모델이 정한다(낱말로 고르지 않는다). 도우미가 있는 턴의 ready=false(스토어 앱 등) 줄은 phone_action
+   * 카드의 직접 실행만 꺼졌다는 뜻이라, 휴대폰 권한이 꺼진 것으로 읽히지 않게 따로 적는다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답).
+   */
+  static String readinessNote(boolean ready,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
+    if (helper == null) return readinessNote(ready);
+    var line = new StringBuilder("\n[기기 상태] ");
+    if (helper.ready()) {
+      line.append("「코디 도우미」 연결됨: phone_task로 사용자 휴대폰 화면을 보고 눌러 일을 끝까지 할 수 있습니다(일정 만들기·카카오톡 방에 보내기·파일 찾기처럼 여러 단계인 일 포함). ")
+          .append(HELPER_CAN).append(" ").append(SCREEN_READ_CAN).append(" ").append(HOWTO_CAN);
+      if (helper.accessibilityOff())
+        line.append(" 단, ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
+            .append("에서 휴대폰이 「코디 도우미」 접근성 꺼짐으로 거절했습니다(휴대폰 설정에서 다시 켜야 함)."
+                + " 그 뒤 사용자가 다시 켰는지는 다음 시도에서 확인됩니다.");
+      if (helper.runningGoal() != null)
+        line.append(" 지금 진행 중인 휴대폰 작업: 「").append(helper.runningGoal()).append("」(")
+            .append(HH_MM.format(helper.runningSince())).append("부터")
+            .append(helper.runningStep() > 0 ? ", " + helper.runningStep() + "걸음째" : "")
+            .append(helper.runningLast() != null ? ", 마지막: " + helper.runningLast() : "")
+            .append("). 끝나면 결과가 대화에 올라옵니다. 같은 일이면 같은 goal로 phone_task를 불러 진행 상황·결과를 받고,"
+                + " 다른 일을 하려면 phone_task의 stopRunning=true로 멈추고 시작합니다.");
+      line.append(" phone_action 카드는 사용자가 카드·공유를 원할 때 씁니다.");
+    } else {
+      line.append("「코디 도우미」 연결 안 됨: 휴대폰 앱 일은 phone_action 카드로 준비합니다. 사용자가 휴대폰에서 직접 해 달라고 하거나 연결을 원하면 phone_task를 부르면 연결 카드가 뜹니다.");
+    }
+    if (ready) return line + readinessNote(true);
+    return line + "\n[기기 상태] 이 앱에서는 phone_action 카드의 [휴대폰에서 직접 실행](시연 앱 기능)만 꺼져 있어 카톡·비서 앱 카드는 [공유로 보내기]로 보냅니다."
+        + " 「코디 도우미」 조작과는 별개입니다. 알람·타이머·일정·지도·전화·문자·메일 카드는 코디 앱에서 기본 앱으로 열 수 있습니다.";
+  }
+
+  /** 이번 요청에서 휴대폰 조작을 쓸 수 있는지 모델에 알리는 한 줄(캐시 경계 뒤, 이번 턴 맥락 블록에만 붙는다). */
   static String readinessNote(boolean ready) {
     return ready
-        ? "\n\n[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action)."
-        : "\n\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·외부 비서 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
+        ? "\n[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action)."
+        : "\n[기기 상태] 휴대폰 직접 조작 꺼짐. 카톡·비서 앱 카드는 [공유로 보내기]로만 보낼 수 있고 로봇청소기는 움직일 수 없습니다."
             + " 알람·타이머·일정·지도·전화·문자·메일은 코디 앱에서 기본 앱으로 열 수 있습니다.";
+  }
+
+  /** 저장된 답에서 카드 문구 앞에 붙는 표시. 모델 기록에는 카드 내용이 남고, 방금 받은 답의 화면 글에서는 이 표시부터 떼어 카드로만 보인다. */
+  static final String CARD_RECORD = "[phone_action 카드 — 화면에는 카드로만 보임]\n";
+  /** 모델이 카드만 만들고 글을 쓰지 않았을 때 화면 글. */
+  static final String CARD_BELOW = "아래 카드에서 확인해 주세요.";
+
+  /** 모델 글(lead)과 카드 문구를 저장용 한 글로 잇는다. 카드 문구는 CARD_RECORD 뒤에 온다. */
+  static String withCard(String lead, Plan plan) {
+    String text = lead == null ? "" : lead.strip();
+    return (text.isEmpty() ? "" : text + "\n\n") + CARD_RECORD + plan.summary();
+  }
+
+  /**
+   * 저장된 답을 화면 글로. live(방금 받은 답 — 카드가 함께 나감)면 카드 문구를 떼어 모델 글만(없으면 CARD_BELOW),
+   * 다시 연 대화(카드는 저장하지 않음)면 표시만 빼고 카드 문구를 글로 남긴다. 표시가 없으면 그대로.
+   */
+  static String visibleReply(String reply, boolean live) {
+    if (reply == null) return null;
+    int at = reply.indexOf(CARD_RECORD);
+    if (at < 0) return reply;
+    String lead = reply.substring(0, at).strip();
+    if (live) return lead.isEmpty() ? CARD_BELOW : lead;
+    return (lead.isEmpty() ? "" : lead + "\n\n") + reply.substring(at + CARD_RECORD.length());
   }
 }

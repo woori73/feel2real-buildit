@@ -641,6 +641,151 @@ class EasyCollectionLedgerSaveTest {
     assertThat(txnByAmount(50_000).isReversal()).isFalse();
   }
 
+  // ------------------------------------------------ 장부에 이미 있는 카드 행 다시 보내기 (원장 12/12)
+
+  private static EasySiteCollectionService.SiteRow sale(String date, long amount, String cardCo, String approvalNo) {
+    return new EasySiteCollectionService.SiteRow(date, "IN", amount, cardCo, "카드매출", approvalNo, null, null);
+  }
+
+  private static EasySiteCollectionService.SiteRowsRequest cardSales(String key, String from, String to,
+      List<EasySiteCollectionService.SiteRow> rows) {
+    long total = rows.stream().mapToLong(EasySiteCollectionService.SiteRow::amount).sum();
+    return new EasySiteCollectionService.SiteRowsRequest(BIZ, "CREFIA_CARDSALES", "CARD_SALES", "합성-가맹점",
+        from, to, rows.size(), total, key, rows);
+  }
+
+  private List<EasySiteCollectionService.SiteRow> novemberWithApproval() {
+    return List.of(
+        sale("2026-11-03", 300_000L, "롯데카드", "11110001"),
+        sale("2026-11-10", 250_000L, "신한카드", "11110002"),
+        sale("2026-11-20", 300_000L, "롯데카드", "11110003"));
+  }
+
+  @Test
+  @DisplayName("given 11월 카드매출이 승인번호·「롯데카드」로 이미 장부에 있음 when 승인번호 없이 「롯데」로 다시 보냄 then 새로 넣는 행은 0건이다")
+  void cardSalesResentWithoutApprovalAreNotSavedTwice() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, cardSales("card-key-1", "2026-11-01", "2026-11-30", novemberWithApproval()));
+    var resent = List.of(
+        sale("2026-11-03", 300_000L, "롯데", null),
+        sale("2026-11-10", 250_000L, "신한", null),
+        sale("2026-11-20", 300_000L, "롯데", null));
+
+    // when
+    var preview = sites.preview(SITE_ADMIN, cardSales("card-key-2", "2026-11-01", "2026-11-30", resent));
+    var saved = sites.save(SITE_ADMIN, cardSales("card-key-2", "2026-11-01", "2026-11-30", resent));
+
+    // then
+    assertThat(preview).containsEntry("newCount", 0).containsEntry("existingCount", 3)
+        .containsEntry("existingTotal", 850_000L).containsEntry("saved", false);
+    assertThat(preview.get("summary")).isEqualTo("새로 넣을 0건 · 0원 / 이미 장부에 있어 제외 3건 · 850,000원");
+    assertThat(saved.existingCount()).isEqualTo(3);
+    assertThat(saved.existingTotal()).isEqualTo(850_000L);
+    assertThat(saved.run().ledgerSavedCount()).isZero();
+    assertThat(pipeline.txnCount()).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("given 11월만 장부에 있음 when 11월+12월을 승인번호 없이 보냄 then 12월만 새로 저장되고 미리보기도 12월만 센다")
+  void mixedMonthsSaveOnlyNewMonth() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, cardSales("card-key-3", "2026-11-01", "2026-11-30", novemberWithApproval()));
+    var rows = List.of(
+        sale("2026-11-03", 300_000L, "롯데", null),
+        sale("2026-11-10", 250_000L, "신한", null),
+        sale("2026-11-20", 300_000L, "롯데", null),
+        sale("2026-12-02", 280_000L, "롯데", null),
+        sale("2026-12-05", 120_000L, "현대", null));
+    var request = cardSales("card-key-4", "2026-11-01", "2026-12-10", rows);
+
+    // when
+    var preview = sites.preview(SITE_ADMIN, request);
+    var saved = sites.save(SITE_ADMIN, request);
+
+    // then
+    assertThat(preview).containsEntry("newCount", 2).containsEntry("newTotal", 400_000L)
+        .containsEntry("existingCount", 3).containsEntry("existingTotal", 850_000L);
+    assertThat(saved.run().ledgerSavedCount()).isEqualTo(2);
+    assertThat(saved.existingCount()).isEqualTo(3);
+    assertThat(pipeline.txnCount()).isEqualTo(5);
+    assertThat(pipeline.txns.values().stream().filter(t -> t.getOccurredOn().getMonthValue() == 12).count())
+        .isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("given 같은 날·같은 금액 카드매출이 장부에 1건 when 파일에 2건 then 1건만 제외하고 1건은 저장한다")
+  void sameDaySameAmountExcludesOnlyLedgerCount() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, cardSales("card-key-5", "2026-11-01", "2026-11-30",
+        List.of(sale("2026-11-03", 300_000L, "롯데카드", "22220001"))));
+    var rows = List.of(sale("2026-11-03", 300_000L, "롯데", null), sale("2026-11-03", 300_000L, "삼성", null));
+
+    // when
+    var preview = sites.preview(SITE_ADMIN, cardSales("card-key-6", "2026-11-01", "2026-11-30", rows));
+    var saved = sites.save(SITE_ADMIN, cardSales("card-key-6", "2026-11-01", "2026-11-30", rows));
+
+    // then
+    assertThat(preview).containsEntry("newCount", 1).containsEntry("existingCount", 1);
+    assertThat(saved.run().ledgerSavedCount()).isEqualTo(1);
+    assertThat(pipeline.txnCount()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("given 같은 날·같은 금액 은행 입금이 장부에 있음 when 적요가 다른 은행 행을 보냄 then 느슨하게 맞추지 않고 저장한다")
+  void bankRowsAreNotLooselyMatched() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, siteRequest("KB_BANK", "BANK_ACCOUNT", "bank-key-1", List.of(
+        new EasySiteCollectionService.SiteRow("2026-10-02", "IN", 300_000L, "김학부", "수강료", null, 1_300_000L, null))));
+
+    // when
+    var saved = sites.save(SITE_ADMIN, siteRequest("KB_BANK", "BANK_ACCOUNT", "bank-key-2", List.of(
+        new EasySiteCollectionService.SiteRow("2026-10-02", "IN", 300_000L, "이학부", "수강료", null, 1_600_000L, null))));
+
+    // then
+    assertThat(saved.run().ledgerSavedCount()).isEqualTo(1);
+    assertThat(pipeline.txnCount()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("given 같은 날·같은 금액 카드매출이 장부에 있음 when 다른 승인번호 행을 보냄 then 승인번호가 있는 행은 다른 거래로 저장한다")
+  void rowsWithApprovalNumberAreNotLooselyMatched() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, cardSales("card-key-7", "2026-11-01", "2026-11-30",
+        List.of(sale("2026-11-03", 300_000L, "롯데카드", "33330001"))));
+
+    // when
+    var preview = sites.preview(SITE_ADMIN, cardSales("card-key-8", "2026-11-01", "2026-11-30",
+        List.of(sale("2026-11-03", 300_000L, "롯데카드", "33330002"))));
+    var saved = sites.save(SITE_ADMIN, cardSales("card-key-8", "2026-11-01", "2026-11-30",
+        List.of(sale("2026-11-03", 300_000L, "롯데카드", "33330002"))));
+
+    // then
+    assertThat(preview).containsEntry("newCount", 1).containsEntry("existingCount", 0);
+    assertThat(saved.run().ledgerSavedCount()).isEqualTo(1);
+    assertThat(pipeline.txnCount()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("given 건수·합계가 보낸 전체 행과 다름 when 미리보기 then 장부에 있는 행이 있어도 전체 행 기준으로 거절한다")
+  void previewChecksTotalsAgainstAllRows() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, cardSales("card-key-9", "2026-11-01", "2026-11-30", novemberWithApproval()));
+    var rows = List.of(sale("2026-11-03", 300_000L, "롯데", null), sale("2026-12-02", 280_000L, "롯데", null));
+    var onlyNewTotals = new EasySiteCollectionService.SiteRowsRequest(BIZ, "CREFIA_CARDSALES", "CARD_SALES",
+        "합성-가맹점", "2026-11-01", "2026-12-10", 1, 280_000L, "card-key-10", rows);
+
+    // when / then
+    assertThatThrownBy(() -> sites.preview(SITE_ADMIN, onlyNewTotals))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("건수가 맞지 않습니다");
+    assertThat(pipeline.txnCount()).isEqualTo(3);
+  }
+
   // ================================================================ helpers
 
   private void addSource(Long id, String code) {

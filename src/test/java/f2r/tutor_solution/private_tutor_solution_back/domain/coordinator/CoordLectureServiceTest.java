@@ -8,12 +8,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,11 +43,13 @@ class CoordLectureServiceTest {
   final Clock clock = Clock.fixed(LocalDateTime.of(2026, 12, 2, 10, 0).atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
   CoordLectureService service;
   CodiProductionUsage usage;
+  CoordJobRepository jobs;
+  CoordJobEventRepository events;
 
   @BeforeEach
   void setUp() {
-    CoordJobRepository jobs = mock(CoordJobRepository.class);
-    CoordJobEventRepository events = mock(CoordJobEventRepository.class);
+    jobs = mock(CoordJobRepository.class);
+    events = mock(CoordJobEventRepository.class);
     when(jobs.save(any())).thenAnswer(i -> {
       CoordJob j = i.getArgument(0);
       store.put(j.getJobId(), j);
@@ -502,6 +506,112 @@ class CoordLectureServiceTest {
     // then
     verify(usage).recordLectureCompletion(0L, jobId, 18);
     verify(usage).releaseLectureReservation(eq(0L), any(), eq(20));
+  }
+
+  /** 같은 저장소를 쓰되 시계만 hours 뒤인 서비스(멈춤 판정용). */
+  CoordLectureService later(int hours) {
+    CoordLectureService s = new CoordLectureService(jobs, events, usage, Clock.offset(clock, Duration.ofHours(hours)));
+    s.setFactoryFiles(files);
+    return s;
+  }
+
+  String rendering() {
+    String jobId = approved(20);
+    service.claim(ADMIN, jobId, "ACADEMY_PC", "s");
+    return jobId;
+  }
+
+  @Test
+  @DisplayName("given 하루 넘게 변화 없는 렌더 중 인강 / when 원장이 취소 / then cancelled·예약 환원·사용량 무효·「멈춘 인강 취소」 기록")
+  void cancel_stalledRunningReleasesAndVoids() {
+    // given
+    String jobId = rendering();
+
+    // when
+    Map<String, Object> out = later(25).cancel(ADMIN, jobId);
+
+    // then
+    assertThat(out.get("status")).isEqualTo(CoordJob.CANCELLED);
+    verify(usage).releaseLectureReservation(eq(0L), any(), eq(20));
+    verify(usage).voidLectureUsage(jobId);
+    assertThat(history.getLast().getMessage()).isEqualTo("멈춘 인강 취소(예약 환원·청구 없음)");
+  }
+
+  @Test
+  @DisplayName("given 방금 렌더를 시작한 인강 / when 취소 / then 거부되고 렌더 중 그대로·예약 유지")
+  void cancel_freshRunningRefused() {
+    // given
+    String jobId = rendering();
+
+    // when + then
+    assertThatThrownBy(() -> later(2).cancel(ADMIN, jobId)).isInstanceOf(IllegalStateException.class);
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.RUNNING);
+    verify(usage, never()).releaseLectureReservation(anyLong(), any(), org.mockito.ArgumentMatchers.anyInt());
+  }
+
+  @Test
+  @DisplayName("given 렌더 중이고 20시간 뒤 진행률 보고 / when 25시간 뒤 취소 / then 진행률도 변화로 보아 멈춤이 아니라 거부된다")
+  void cancel_progressCountsAsChange() {
+    // given
+    String jobId = rendering();
+    later(20).progress(ADMIN, jobId, 60, "장면 6/10");
+
+    // when + then
+    assertThatThrownBy(() -> later(25).cancel(ADMIN, jobId)).isInstanceOf(IllegalStateException.class);
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.RUNNING);
+  }
+
+  @Test
+  @DisplayName("given 멈춰서 취소된 인강 / when 늦게 끝난 작업자가 finish·progress / then 거부되고 상태·사용량이 바뀌지 않는다")
+  void finish_onCancelledRecordsNoUsage() {
+    // given
+    String jobId = rendering();
+    later(25).cancel(ADMIN, jobId);
+
+    // when + then
+    assertThatThrownBy(() -> later(26).finish(ADMIN, jobId, finishArgs("DONE", 18, true)))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("취소한 인강");
+    assertThatThrownBy(() -> later(26).progress(ADMIN, jobId, 90, "거의 끝"))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("취소한 인강");
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.CANCELLED);
+    verify(usage, never()).recordLectureCompletion(anyLong(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+  }
+
+  @Test
+  @DisplayName("given 취소된 인강 / when f2r_lecture_usage_record(작업자 사용량 기록) / then 거부하고 기록하지 않는다")
+  void recordWorkerUsage_refusesCancelled() {
+    // given
+    String jobId = rendering();
+    later(25).cancel(ADMIN, jobId);
+
+    // when + then
+    assertThatThrownBy(() -> service.recordWorkerUsage(jobId, 0L, 18)).isInstanceOf(IllegalStateException.class);
+    verify(usage, never()).recordLectureCompletion(anyLong(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+  }
+
+  @Test
+  @DisplayName("given coord_jobs에 없는 작업 ID / when 작업자 사용량 기록 / then 그대로 기록한다(외부 파이프라인 호환)")
+  void recordWorkerUsage_unknownJobStillRecords() {
+    // given + when
+    service.recordWorkerUsage("ext-job", 0L, 75);
+
+    // then
+    verify(usage).recordLectureCompletion(0L, "ext-job", 75);
+  }
+
+  @Test
+  @DisplayName("given 다른 학원 원장이 맡긴 멈춘 렌더 인강 / when 관리자 계정이 원장 취소 / then 본인 작업이 아니라 거부된다")
+  void cancel_otherUsersStalledJobRefused() {
+    // given
+    String jobId = (String) service.request(TUTOR, "Claude", req("lec-0002", 20)).get("jobId");
+    service.contiSave(TUTOR, jobId, JSON.createObjectNode().set("scenes", scenes(8, 8, 4)));
+    String token = (String) service.approve(TUTOR, jobId, null).get("confirm_token");
+    service.approve(TUTOR, jobId, token);
+    service.claim(ADMIN, jobId, "ACADEMY_PC", "s");
+
+    // when + then
+    assertThatThrownBy(() -> later(25).cancel(ADMIN, jobId)).isInstanceOf(AccessDeniedException.class);
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.RUNNING);
   }
 
   @Test

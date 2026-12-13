@@ -1,0 +1,121 @@
+/* 링크 목록(sec-linklist, 2026-12-12) — 모든 선택자는 .bi-linklist 아래로 격리한다(전역 선택자·리셋 없음).
+   마크업 정본은 academy_sections.js(renderLinkList). 넓은 카드 하나 안에 칸(PC 2~4열, 휴대폰 1열)과
+   항목(한 줄에 하나: 이름 · 보조 글 · →)을 둔다. 카드는 흰 바탕이라 어두운 배너 안에 옮겨 넣어도 글자가 묻히지 않는다. */
+
+.bi-linklist.section-wrap {
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+
+.bi-linklist .bi-linklist__card {
+  background: #ffffff;
+  color: #141c2e;
+  border: 1px solid #e3e8f0;
+  border: 1px solid var(--brand-border, #e3e8f0);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 10px 30px rgba(20, 28, 46, 0.08);
+  text-align: left;
+}
+
+.bi-linklist .bi-linklist__title {
+  /* 공개 페이지는 #publicView 제목의 margin을 0으로 덮으므로 간격은 padding으로 둔다. */
+  margin: 0;
+  padding: 0 0 16px;
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 800;
+  color: #141c2e;
+  word-break: keep-all;
+}
+
+.bi-linklist .bi-linklist__cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+.bi-linklist .bi-linklist__heading {
+  margin: 0;
+  padding: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1f3b8a;
+  color: var(--brand-primary, #1f3b8a);
+}
+
+.bi-linklist .bi-linklist__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.bi-linklist .bi-linklist__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid #e3e8f0;
+  border-radius: 12px;
+  background: #f7f9fc;
+  color: #141c2e;
+  text-decoration: none;
+}
+
+.bi-linklist .bi-linklist__item:hover,
+.bi-linklist .bi-linklist__item:focus-visible {
+  border-color: #1f3b8a;
+  border-color: var(--brand-primary, #1f3b8a);
+  background: #eef3ff;
+}
+
+.bi-linklist .bi-linklist__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.bi-linklist .bi-linklist__meta {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: #5b6577;
+  white-space: nowrap;
+}
+
+.bi-linklist .bi-linklist__arrow {
+  flex: 0 0 auto;
+  color: #1f3b8a;
+  color: var(--brand-primary, #1f3b8a);
+  font-weight: 800;
+}
+
+.bi-linklist .bi-linklist__notes {
+  margin: 16px 0 0;
+  padding: 12px 14px 12px 30px;
+  border-radius: 12px;
+  background: #fff8e6;
+  color: #6b4a00;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 첫 화면 버튼(기본 히어로 .hero-actions 안). 휴대폰에서는 다른 두 버튼 아래 한 줄 전체 폭으로 내려 글이 꺾이지 않게 한다. */
+.bi-linklist-hero-btn.btn.outline {
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .bi-linklist-hero-btn.btn.outline { flex: 1 1 100%; order: 1; }
+}
+
+@media (max-width: 640px) {
+  .bi-linklist .bi-linklist__card { padding: 18px 16px; border-radius: 16px; }
+  .bi-linklist .bi-linklist__title { font-size: 19px; }
+  .bi-linklist .bi-linklist__cols { grid-template-columns: 1fr; gap: 16px; }
+}

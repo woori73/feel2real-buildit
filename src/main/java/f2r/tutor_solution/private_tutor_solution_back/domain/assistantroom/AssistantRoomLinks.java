@@ -5,7 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -16,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -41,13 +45,29 @@ public class AssistantRoomLinks {
 
   /** 링크 화면 내용. 방 제목·주제와 글만(원장 정보 없음). formRequestId·formNonce는 이번 폼의 값. */
   public record Page(AssistantRoomService.RoomView room, String label, List<AssistantRoomService.PostView> posts,
-      boolean open, String formRequestId, String formNonce) {}
+      boolean open, String formRequestId, String formNonce) {
+    /** 화면 맨 위 글 요약에 보일 최근 글(최신 먼저, 최대 {@link #LATEST}개). 앞부분만 읽는 웹 읽기 도구도 새 글을 보게 한다. */
+    public List<AssistantRoomService.PostView> latest() {
+      var recent = new java.util.ArrayList<>(posts.subList(Math.max(0, posts.size() - LATEST), posts.size()));
+      java.util.Collections.reverse(recent);
+      return recent;
+    }
+  }
+
+  static final int LATEST = 20;
 
   private final AssistantRoomService rooms;
   private final AssistantRoomRepository roomRepository;
   private final AssistantRoomLinkRepository links;
   private final AssistantRoomPostRepository posts;
   private final byte[] formKey;
+  /** 글 첨부(V1219). 없으면 파일을 받지 않는다. */
+  private AssistantRoomAttachments attachments;
+
+  @Autowired(required = false)
+  void setAttachments(AssistantRoomAttachments attachments) {
+    this.attachments = attachments;
+  }
 
   @Autowired
   public AssistantRoomLinks(AssistantRoomService rooms, AssistantRoomRepository roomRepository,
@@ -113,6 +133,12 @@ public class AssistantRoomLinks {
     links.save(link);
   }
 
+  /** 「모든 연결 끊기」: 이 원장의 모든 방에서 아직 쓸 수 있는 글쓰기 링크를 끈다. 끈 개수. */
+  @Transactional
+  public int revokeAll(AuthenticatedPrincipal owner) {
+    return links.revokeOpenForOwner(AssistantRoomService.owner(owner), rooms.now());
+  }
+
   /** 링크 화면. 없는·꺼진·만료된 링크는 모두 같은 404. 연 시각을 마지막 사용으로 남긴다. */
   @Transactional
   public Page page(String token) {
@@ -120,7 +146,8 @@ public class AssistantRoomLinks {
     link.used(rooms.now());
     links.save(link);
     var room = roomRepository.findById(link.getRoomId()).orElseThrow(AssistantRoomLinks::missing);
-    var shown = posts.findTop500ByRoomIdOrderByIdAsc(room.getId()).stream().map(AssistantRoomService::view).toList();
+    var shown = rooms.withAttachments(
+        posts.findTop500ByRoomIdOrderByIdAsc(room.getId()).stream().map(AssistantRoomService::view).toList());
     String requestId = java.util.UUID.randomUUID().toString();
     return new Page(AssistantRoomService.view(room), link.getLabel(), shown, room.isOpen(), requestId,
         nonce(link.getTokenHash(), requestId));
@@ -128,11 +155,58 @@ public class AssistantRoomLinks {
 
   /** 링크 화면의 폼으로 쓴 글. 폼 값이 이 링크에서 나온 것이 아니면 400. 같은 requestId 재전송은 한 글. */
   public AssistantRoomService.PostView post(String token, String requestId, String formNonce, String body) {
+    return post(token, requestId, formNonce, body, List.of());
+  }
+
+  /**
+   * 파일을 붙인 글(V1219). 파일은 글을 만들기 전에 모두 검사한다(형식·10MB·5개) — 하나라도 어긋나면 글도 만들지 않는다.
+   * 글 본문 없이 파일만 보내면 본문은 「첨부 파일을 올렸습니다.」. 같은 requestId 재전송은 이미 붙은 파일을 다시 붙이지 않는다.
+   * 파일 내용은 글 본문에 넣지 않는다.
+   */
+  public AssistantRoomService.PostView post(String token, String requestId, String formNonce, String body,
+      List<MultipartFile> files) {
     var link = usable(token);
     if (requestId == null || formNonce == null
         || !MessageDigest.isEqual(nonce(link.getTokenHash(), requestId).getBytes(StandardCharsets.US_ASCII),
             formNonce.getBytes(StandardCharsets.US_ASCII)))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "화면을 새로 열고 다시 보내 주세요.");
+    var chosen = files == null ? List.<MultipartFile>of()
+        : files.stream().filter(f -> f != null && !(f.isEmpty() && (f.getOriginalFilename() == null
+            || f.getOriginalFilename().isBlank()))).toList();
+    if (chosen.isEmpty()) return send(link, requestId, body);
+    if (attachments == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "지금은 파일을 받을 수 없습니다.");
+    if (chosen.size() > AssistantRoomFiles.MAX_PER_POST) throw AssistantRoomFiles.tooMany();
+    var staged = new ArrayList<AssistantRoomFiles.Staged>();
+    try {
+      for (var file : chosen) {
+        if (file.getSize() > AssistantRoomFiles.MAX_BYTES) throw AssistantRoomFiles.tooLarge();
+        try (var in = file.getInputStream()) {
+          staged.add(AssistantRoomFiles.stage(file.getOriginalFilename(), in));
+        }
+      }
+      var saved = send(link, requestId, body == null || body.isBlank() ? FILES_ONLY_BODY : body);
+      if (attachments.views(List.of(saved.postId())).isEmpty()) {
+        var room = roomRepository.findById(link.getRoomId()).orElseThrow(AssistantRoomLinks::missing);
+        return saved.withAttachments(attachments.attach(room, saved.postId(), staged));
+      }
+      return saved;
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } finally {
+      for (var file : staged) {
+        try {
+          file.close();
+        } catch (IOException ignored) {
+          // 임시 파일은 OS가 정리한다.
+        }
+      }
+    }
+  }
+
+  /** 파일만 보냈을 때의 글 본문. */
+  static final String FILES_ONLY_BODY = "첨부 파일을 올렸습니다.";
+
+  private AssistantRoomService.PostView send(AssistantRoomLink link, String requestId, String body) {
     var saved = rooms.postViaLink(link, requestId, body);
     link.used(rooms.now());
     links.save(link);

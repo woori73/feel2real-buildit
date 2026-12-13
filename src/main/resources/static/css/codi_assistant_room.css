@@ -18,6 +18,9 @@
 .codi-room-post p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .codi-room-post-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .codi-room-post-head small { color: var(--muted); }
+.codi-room-files { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, rgba(0,0,0,.04)); }
+.codi-room-files small { color: var(--muted); font-weight: 700; }
+.codi-room-files a, .codi-room-files span { overflow-wrap: anywhere; }
 .codi-room-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #ebe3d6; font-weight: 650; font-size: .9rem; }
 .codi-room-owner .codi-room-chip { background: var(--leaf); color: #fff; }
 #codiRoom .codi-room-remove { min-height: 32px; margin-left: auto; padding: 0 10px; font-size: .85rem; color: var(--muted); }
@@ -29,3 +32,76 @@
 .codi-room-link-cards { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .codi-room-link-cards li { padding: 10px; border: 1px solid var(--line, #e4dccf); border-radius: 12px; }
 .codi-room-link-cards textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font: inherit; font-size: .9rem; }
+/* 「비서 모으기」 창: 비서 한 줄 = 이름·상태 칩·잘하는 일·단추. */
+#codiGather { width: min(30rem, 96vw); max-height: 92dvh; padding: 16px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--ink); box-sizing: border-box; overflow-y: auto; }
+#codiGather::backdrop { background: rgba(30, 24, 18, .38); }
+#codiGather button:not(.codi-round) { min-height: 44px; padding: 0 14px; border: 1px solid #d8cdbc; border-radius: 22px;
+  background: transparent; color: var(--ink); font: inherit; }
+.codi-gather-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.codi-gather-item { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.codi-gather-item p { margin: 4px 0 0; color: var(--muted); }
+.codi-gather-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.codi-gather-chip { padding: 2px 10px; border-radius: 999px; background: #ebe3d6; font-size: .85rem; }
+.codi-gather-login { margin: 10px 0; padding: 8px 12px; border: 1px dashed #d8cdbc; border-radius: 12px; }
+.codi-gather-login summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+.codi-gather-login li { margin: 4px 0; line-height: 1.5; }
+#codiGatherStatus { color: var(--muted); min-height: 1.2em; }
+/* 사이드 메뉴 「권장 비서」: 비서방 바로 아래 작은 줄. 이름 + 한 줄, 오른쪽에 상태(활동 중 ● · 사용 · 곧). */
+.codi-menu-assistants { list-style: none; margin: 0 0 4px; padding: 0 0 0 30px; display: flex; flex-direction: column; gap: 0; }
+.codi-menu-assistants[hidden] { display: none; }
+.codi-assist-row, .codi-assist-more { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 4px 14px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.codi-assist-row:hover, .codi-assist-row:focus-visible, .codi-assist-more:hover { background: #ebe3d6; }
+.codi-assist-row:disabled { opacity: .5; cursor: default; }
+.codi-assist-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.codi-assist-text strong { font-size: .9375rem; font-weight: 600; line-height: 1.3; }
+.codi-assist-text small { color: var(--muted); font-size: .8125rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.codi-assist-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .8125rem; }
+.codi-assist-row[data-state=active] .codi-assist-mark { color: #207a58; font-weight: 600; }
+.codi-assist-row[data-state=active] .codi-assist-mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #207a58; }
+.codi-assist-row[data-state=installed] .codi-assist-mark { color: #207a58; }
+.codi-assist-row[data-state=installed] .codi-assist-mark::before { content: ""; width: 8px; height: 8px; border: 1.5px solid #207a58; border-radius: 50%; box-sizing: border-box; }
+.codi-assist-more { color: var(--muted); font-size: .875rem; }
+/* 「사용」 줄 오른쪽 작은 「비서방」·「초대」(원장 2026-12-12: 줄은 그 앱 열기, 비서방은 따로). */
+.codi-assist-line { display: flex; align-items: center; }
+.codi-assist-line > .codi-assist-row { flex: 1 1 auto; min-width: 0; }
+.codi-assist-side { flex: none; min-height: 44px; min-width: 44px; margin: 0 8px 0 0; padding: 0 10px; border: 0; border-radius: 22px; background: transparent;
+  color: #207a58; font: inherit; font-size: .8125rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.codi-assist-side:hover, .codi-assist-side:focus-visible { background: #ebe3d6; }
+.codi-assist-note { margin: 0 14px 6px; color: var(--muted); font-size: .8125rem; line-height: 1.4; }
+.codi-assist-note[hidden] { display: none; }
+.codi-assist-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.codi-assist-note > span { flex: 1 1 100%; }
+.codi-assist-act { min-height: 44px; padding: 0 14px; border: 1px solid #b9ab95; border-radius: 22px; background: #fff; color: inherit; font: inherit; font-weight: 600; }
+.codi-assist-relay { flex: 1 1 100%; box-sizing: border-box; min-height: 6rem; padding: 8px; border: 1px solid #b9ab95; border-radius: 10px; font: inherit; color: inherit; background: #fff; }
+/* 2026-12-13 원장(폴드6 바깥 화면 390px·큰 글자): 이름이 「○ 사용」·「비서방」과 겹쳤다. 이름(한 낱말)은 줄일 수 없으므로
+   자리가 모자라면 겹치는 대신 표시를 이름 아래로, 「비서방」 단추를 줄 아래로 내린다. 설명 줄은 너비 계산에서 빼고(말줄임) 남는 칸만 쓴다. */
+.codi-assist-row { flex-wrap: wrap; row-gap: 2px; }
+.codi-assist-text strong { overflow-wrap: break-word; }
+.codi-assist-text small { contain: inline-size; }
+.codi-assist-line { flex-wrap: wrap; justify-content: flex-end; }
+.codi-assist-line > .codi-assist-row { flex: 1 1 0; width: auto; min-width: min-content; }
+/* 대화 안 「비서들에게 묻는 중」 칸(codi_ask_panel.js): 도착한 답이 위부터, 기다리는 비서는 한 줄, 아래에 종합 의견과 걸린 시간. */
+.codi-ask-panel { margin: 8px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, #fff);
+  display: flex; flex-direction: column; gap: 8px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.codi-ask-title { font-weight: 650; }
+.codi-ask-status, .codi-ask-waiting, .codi-ask-footer, .codi-ask-hint, .codi-ask-untrusted, .codi-ask-note { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.4; }
+.codi-ask-list { display: flex; flex-direction: column; gap: 8px; }
+.codi-ask-answer { padding: 10px; border-radius: 12px; background: #f6f1e9; }
+.codi-ask-answer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.codi-ask-seconds { flex: none; color: var(--muted); font-size: .8125rem; }
+.codi-ask-body { margin: 4px 0 0; line-height: 1.5; white-space: pre-wrap; }
+.codi-ask-body summary { cursor: pointer; white-space: pre-wrap; }
+.codi-ask-body[open] summary { color: var(--muted); font-size: .875rem; }
+.codi-ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.codi-ask-rate, .codi-ask-room, .codi-ask-fill { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid #d8cdbc; border-radius: 22px;
+  background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.codi-ask-rate[aria-pressed="true"] { border-color: #207a58; background: #e3f1ea; }
+.codi-ask-room { margin-left: auto; border: 0; background: transparent; color: #207a58; font-weight: 600; }
+.codi-ask-handoffs { display: flex; flex-direction: column; gap: 6px; }
+.codi-ask-handoff { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.codi-ask-fill { font-weight: 600; }
+.codi-ask-summary { padding-top: 8px; border-top: 1px solid var(--line); }
+.codi-ask-summary-title { font-weight: 650; }
+.codi-ask-summary-text { margin: 4px 0 0; line-height: 1.55; white-space: pre-wrap; }

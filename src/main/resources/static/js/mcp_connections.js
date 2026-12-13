@@ -43,7 +43,8 @@ document.querySelectorAll("[data-setting]").forEach(setting => {
   });
 });
 
-// 자동 제작 연결: 두 값 붙여 넣기 · 다시 연결 · 시험 실행. 토큰 값은 화면에 다시 보이지 않는다.
+// 자동 제작 연결: GitHub 호출 토큰 붙여 넣기 · 다시 연결 · 시험 실행. 토큰 값은 화면에 다시 보이지 않는다.
+// Claude 토큰은 F2R에 보내지 않는다(원장이 GitHub secret에 직접 넣는다).
 (() => {
   const section = document.getElementById("worker-connection");
   if (!section) return;
@@ -73,7 +74,6 @@ document.querySelectorAll("[data-setting]").forEach(setting => {
     button.disabled = true;
     try {
       const status = await call("/api/mcp/worker-connection", {
-        claudeToken: form.claudeToken.value,
         githubToken: form.githubToken.value,
       });
       form.reset();

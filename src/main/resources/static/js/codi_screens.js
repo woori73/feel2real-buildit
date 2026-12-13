@@ -6,6 +6,7 @@
   // open: 누를 단추 id(앱 안 창) · href: 이동할 화면 · academy: 학원 업무 공간에서만
   const SCREENS = Object.freeze({
     room: { label: '비서방 열기', open: 'codiRoomOpen' },
+    gather: { label: '준비하기', open: 'codiGatherOpen' },
     history: { label: '지난 대화 보기', open: 'codiHistoryOpen' },
     assistants: { label: '비서 설정 열기', open: 'codiRegisterAssistant', fallback: 'settings' },
     settings: { label: '설정 열기', sheet: true },
@@ -76,6 +77,7 @@
   }
   $('codiSettingsOpen')?.addEventListener('click', openSettings);
   $('codiSettingsClose')?.addEventListener('click', () => settings?.close());
+  $('codiPhoneConnect')?.addEventListener('click', () => { location.href = '/codi/phone'; });
   settings?.addEventListener('click', event => { if (event.target === settings) settings.close(); });
   // 설정 안의 줄이 다른 창을 열면 설정은 닫는다(창이 겹치지 않게).
   settings?.addEventListener('click', event => {

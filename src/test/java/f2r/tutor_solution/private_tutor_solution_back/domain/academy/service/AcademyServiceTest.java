@@ -1041,7 +1041,7 @@ class AcademyServiceTest {
     assertThat(response.pageSettings().builderDraft()).isEqualTo(draft);
     assertThat(response.pageSettings().sectionOrder())
         .containsExactlyInAnyOrderElementsOf(AcademyService.DEFAULT_SECTION_ORDER)
-        .startsWith("sec-hero", "sec-featured")
+        .startsWith("sec-hero", "sec-linklist", "sec-featured")
         .containsSubsequence("sec-intro", "sec-lessons", "sec-principal");
   }
 
@@ -1113,7 +1113,7 @@ class AcademyServiceTest {
     List<String> saved = response.pageSettings().sectionOrder();
     assertThat(saved).containsExactlyInAnyOrderElementsOf(AcademyService.DEFAULT_SECTION_ORDER);
     assertThat(saved.indexOf("sec-cta") + 1).isEqualTo(saved.indexOf("sec-social"));
-    assertThat(saved.subList(0, 3)).containsExactly("sec-hero", "sec-featured", "sec-lessons");
+    assertThat(saved.subList(0, 3)).containsExactly("sec-hero", "sec-linklist", "sec-lessons");
     // 기존 15개 섹션 전체의 상대 순서 보존: sec-cta를 제거하면 입력 순서와 완전히 동일해야 한다.
     List<String> savedWithoutCta = new ArrayList<>(saved);
     savedWithoutCta.remove("sec-cta");

@@ -37,10 +37,14 @@ public class TestPrepService {
   public static final String KIND_SAT = "SAT";
   public static final String KIND_NAESIN = "NAESIN";
   public static final String KIND_TOEIC = "TOEIC";
+  /** 예비고1·고2 디지털 영어 모의고사(1~7부)를 재원생 앱 배정용으로 옮긴 회차(2026-12-12). 맞힌 문항 수로 채점한다. */
+  public static final String KIND_PREHIGH = "PREHIGH";
   public static final String TOEIC_DISCLAIMER =
       "F2R internal score estimate — not an official ETS TOEIC score.";
   public static final String NAESIN_DISCLAIMER =
       "F2R 예상문제 연습 점수입니다. 실제 학교 시험 점수가 아닙니다.";
+  public static final String PREHIGH_DISCLAIMER =
+      "F2R 예비고1 디지털 모의고사 연습 점수(맞힌 문항 수)입니다. 실제 모의고사 등급이 아닙니다.";
   public static final String FIRST_SET_ONLY_MESSAGE =
       "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
   /** 일반 회원에게 첫 세트만 여는 종류. 내신은 NaesinAccessService 규칙(1회·타과목)을 따른다. */
@@ -193,6 +197,38 @@ public class TestPrepService {
     return toScorecard(attempt, exam, version);
   }
 
+  /** {@link #closeExpiredUnversioned} 결과: 저장된 답으로 마감 시각에 채점함. */
+  public static final String CLOSED_GRADED = "GRADED";
+  /** {@link #closeExpiredUnversioned} 결과: 답이 하나도 없어 응시를 끝냄(ABANDONED, 점수·기록 없음). */
+  public static final String CLOSED_ABANDONED = "ABANDONED";
+
+  /**
+   * 재원생 앱의 개인 배정 응시(배정 버전 없음)가 마감 + 유예(30초)를 넘긴 채 다시 열리거나 제출될 때 정리한다(2026-12-11).
+   * 예전에는 며칠 뒤 「이어 풀기」로 열면 남은 시간 0초에서 화면 타이머가 빈 답안을 자동 제출해 0점·「걸린 시간 7543분」 기록이 남았다.
+   * <ul>
+   *   <li>저장된 답이 있으면 버전 배정 시험과 같이 그 답으로 <b>마감 시각에</b> 채점한다(걸린 시간 = 제한 시간). 요청의 새 답은 받지 않는다.</li>
+   *   <li>답이 하나도 없으면 ABANDONED로 끝낸다(채점·점수 없음). 학생은 새 응시를 시작한다.</li>
+   * </ul>
+   * 마감 전, 이미 끝난 응시, 버전 배정 응시는 건드리지 않고 null을 돌려준다.
+   */
+  @Transactional
+  public String closeExpiredUnversioned(AuthenticatedPrincipal principal, Long attemptId) {
+    TpAttempt attempt = ownedAttempt(principal, attemptId, true);
+    if (attempt.getAssignmentId() != null || !"IN_PROGRESS".equals(attempt.getStatus()) || attempt.getDeadlineAt() == null
+        || now(attempt).isBefore(attempt.getDeadlineAt().plusSeconds(ASSIGNED_SUBMISSION_GRACE_SEC))) {
+      return null;
+    }
+    boolean answered = answerRepository.findByAttemptId(attemptId).stream()
+        .anyMatch(a -> a.getAnswerText() != null && !a.getAnswerText().isBlank());
+    if (!answered) {
+      attempt.setStatus(CLOSED_ABANDONED);
+      attemptRepository.save(attempt);
+      return CLOSED_ABANDONED;
+    }
+    grade(attempt, examOf(attempt, null), null, null, attempt.getDeadlineAt());
+    return CLOSED_GRADED;
+  }
+
   void finalizeExpiredAssignment(Long attemptId, LocalDateTime cutoff) {
     var attempt = attemptRepository.findForUpdate(attemptId).orElse(null);
     if (attempt == null || attempt.getAssignmentId() == null || !"IN_PROGRESS".equals(attempt.getStatus())
@@ -249,7 +285,8 @@ public class TestPrepService {
 
     String kind = exam.getKind();
     boolean sat = KIND_SAT.equals(kind);
-    boolean naesin = KIND_NAESIN.equals(kind);
+    // 예비고1 모의고사도 내신처럼 맞힌 문항의 배점 합(문항당 1점)으로 채점한다.
+    boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind);
     boolean toeic = KIND_TOEIC.equals(kind);
     List<SectionScore> sections = new ArrayList<>();
     for (TpQuestion q : questions) {
@@ -296,7 +333,21 @@ public class TestPrepService {
 
   @Transactional(readOnly = true)
   public ReviewView review(AuthenticatedPrincipal principal, Long attemptId) {
-    TpAttempt attempt = ownedAttempt(principal, attemptId);
+    return reviewOf(ownedAttempt(principal, attemptId));
+  }
+
+  /**
+   * 원장·지정 강사가 학생과 함께 보는 해설(2026-12-11 틀린 문항 점검). 권한은 호출자(StudentExamReviewService)가
+   * 응시 기록(student_exam_results)의 사업체로 확인한 뒤에만 부른다. 화면은 학생 해설과 같은 모양을 받는다.
+   */
+  @Transactional(readOnly = true)
+  public ReviewView reviewForStaff(Long attemptId) {
+    return reviewOf(attemptRepository.findById(attemptId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "attempt not found")));
+  }
+
+  private ReviewView reviewOf(TpAttempt attempt) {
+    Long attemptId = attempt.getAttemptId();
     if (!"SUBMITTED".equals(attempt.getStatus())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "attempt is not submitted yet");
     }
@@ -643,6 +694,7 @@ public class TestPrepService {
 
   static String disclaimerFor(String kind) {
     if (KIND_NAESIN.equals(kind)) return NAESIN_DISCLAIMER;
+    if (KIND_PREHIGH.equals(kind)) return PREHIGH_DISCLAIMER;
     if (KIND_TOEIC.equals(kind)) return TOEIC_DISCLAIMER;
     return KIND_SAT.equals(kind) ? SAT_DISCLAIMER : BAND_DISCLAIMER;
   }

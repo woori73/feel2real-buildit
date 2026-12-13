@@ -102,4 +102,57 @@ class CodiPhoneTest {
         .containsKey("phone_ask_approval")
         .doesNotContainKey("phone_approve");
   }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenOnlyItGetsOpenLinkAndMultiStepGuidance() {
+    // given / when
+    var demo = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null, true);
+    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel·phone_ask_device_assistant까지 11개
+    assertThat(demo.tools().orElseThrow()).hasSize(8);
+    assertThat(portal.tools().orElseThrow()).hasSize(11);
+    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKeys("phone_open_link", "phone_open_panel");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKeys("phone_open_link", "phone_open_panel")
+        .containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
+    assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache");
+    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(11);
+  }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItKnowsItCanOpenQuickSettingsAndNotificationShade() {
+    // given / when: 2026-12-13 실사용 「빠른 설정창이 열리지 않았습니다」 — 가운데에서 넘기는 phone_scroll로는 열리지 않는다
+    var demo = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null, true);
+    // then: 도우미 두뇌만 능력 사실(빠른 설정창·알림창 열기)을 받는다
+    assertThat(portal.system().toString()).contains("phone_open_panel", "quick_settings", "notifications", "알림창");
+    assertThat(demo.system().toString()).doesNotContain("phone_open_panel");
+  }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItKnowsOfficialMapDeepLinksAndCandidateChoice() {
+    // given / when
+    var demo = CodiPhonePlanner.request("test", "경찰병원에서 서울대 가는 가장 빠른 길", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "경찰병원에서 서울대 가는 가장 빠른 길", "{}", null, true);
+    // then: 도우미 두뇌만 공식 바로가기와 후보 고르기 안내를 받는다(검색어별 대본 없이 능력 지식만)
+    assertThat(portal.system().toString())
+        .contains("nmap://route/public?slat=", "route/car", "route/walk", "appname=kr.co.feel2real.codi",
+            "kakaomap://route?sp=", "by=PUBLICTRANSIT", "kakaomap://search?q=", "tel:", "sms:", "geo:",
+            "후보가 여럿이면", "정말 비슷할 때만");
+    assertThat(demo.system().toString()).doesNotContain("kakaomap://", "nmap://");
+  }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItAsksTheDeviceAssistantToolBeforeTrialAndError() {
+    // given / when: 2026-12-13 폴드6 — 코디가 화면 녹화 「설정」 화면만 되풀이해 열고 빅스비에게 묻지 않았다
+    var demo = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "화면 녹화 시작해 줘", "{}", null, true);
+    // then: 낱말별 대본 없이 능력 지식만 — 위치를 모르거나 첫 시도가 빗나가면 사용법 묻기 도구 먼저, 기억·같은 작업에서 이어 가기
+    assertThat(portal.system().toString())
+        .contains("phone_ask_device_assistant", "첫 시도", "여기저기 눌러 보기 전에", "기억", "코디로 돌아가지 않으므로",
+            "refresh", "quick_settings", "다른 앱이 보여 준 글");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS.get("phone_ask_device_assistant"))
+        .containsEntry("question", "string").containsEntry("feature", "string").containsEntry("refresh", "boolean");
+    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKey("phone_ask_device_assistant");
+    assertThat(demo.system().toString()).doesNotContain("phone_ask_device_assistant");
+  }
 }

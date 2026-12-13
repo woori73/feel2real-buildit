@@ -166,6 +166,63 @@ class ExamAssignmentMySqlTest {
   }
 
   @Test
+  void givenPreHighRoundForClass_whenDraftedWithoutWindowAndConfirmedInChat_thenStudentAppShowsRoundAndNoTimedAssignment() throws Exception {
+    // given
+    Owner own = owner("prehigh");
+    var first = student("예비가나다");
+    var second = student("예비라마바");
+    var group = clazz(own, "예비고1 반", first, second);
+    var request = new ExamAssignments.Request(own.id(), "PREHIGH-P4-R01", group.getClassId(), null, null, null, null);
+
+    // when
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "prehigh-draft", request, false, ""));
+    int beforeConfirm = jdbc.queryForObject("select count(*) from student_exam_assignments where business_id=?", Integer.class, own.id());
+    var result = as(own, () -> codi.confirmFromChat(own.principal(), (String) draft.get("jobId"), (String) draft.get("planHash"), ""));
+
+    // then
+    assertThat(draft.toString()).contains("PREHIGH-P4-R01", "재원생 앱(기간 없음)", "2명").doesNotContain("예비가나다", "예비라마바");
+    assertThat(beforeConfirm).isZero();
+    assertThat(((Map<?, ?>) result.get("result")).get("assigned")).isEqualTo(2);
+    assertThat(jdbc.queryForList("select student_id from student_exam_assignments where business_id=? and exam_code=?",
+        Long.class, own.id(), "PREHIGH-P4-R01"))
+        .containsExactlyInAnyOrder(first.getStudentId(), second.getStudentId());
+    assertThat(currentCount(own)).isZero();
+    var me = response(mvc.perform(get(APP + "/me").cookie(app(own, first))).andExpect(status().isOk()).andReturn());
+    assertThat(me.path("exams").toString()).contains("PREHIGH-P4-R01");
+  }
+
+  @Test
+  void givenPreHighDraft_whenClassRosterChangesBeforeConfirm_thenConfirmIsRejectedAndNothingIsAssigned() {
+    // given
+    Owner own = owner("prehigh-roster");
+    var first = student("명단가나다");
+    var group = clazz(own, "명단 반", first);
+    var request = new ExamAssignments.Request(own.id(), "PREHIGH-P4-R01", group.getClassId(), null, null, null, null);
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "prehigh-roster", request, false, ""));
+    members.save(new EasyClassMember(group, student("명단라마바"), LocalDate.now(KST)));
+    em.flush();
+
+    // when / then
+    assertThatThrownBy(() -> as(own, () -> codi.confirmFromChat(own.principal(), (String) draft.get("jobId"),
+        (String) draft.get("planHash"), ""))).hasMessageContaining("배정 대상이 바뀌었습니다");
+    assertThat(jdbc.queryForObject("select count(*) from student_exam_assignments where business_id=?", Integer.class, own.id()))
+        .isZero();
+  }
+
+  @Test
+  void givenUnknownPreHighCode_whenDrafted_thenRejectedWithoutCreatingExam() {
+    // given
+    Owner own = owner("prehigh-unknown");
+    var group = clazz(own, "없는 회차 반", student("없음가나다"));
+    var request = new ExamAssignments.Request(own.id(), "PREHIGH-P9-R99", group.getClassId(), null, null, null, null);
+
+    // when / then
+    assertThatThrownBy(() -> as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "prehigh-unknown", request, false, "")))
+        .hasMessageContaining("예비고1 모의고사 회차가 아닙니다");
+    assertThat(jdbc.queryForObject("select count(*) from tp_exams where exam_code=?", Integer.class, "PREHIGH-P9-R99")).isZero();
+  }
+
+  @Test
   void givenDisabledDefaultAndAnOldInvite_whenReissued_thenInvalidatesUnusedInviteAndKeepsAppSession() throws Exception {
     Owner own = owner("reissue");
     var student = student("다시초대");

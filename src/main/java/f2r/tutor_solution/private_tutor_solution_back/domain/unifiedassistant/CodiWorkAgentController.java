@@ -25,6 +25,8 @@ public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired private CodiDelegations delegations;
   @org.springframework.beans.factory.annotation.Autowired private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiTurnJobs jobs = new CodiTurnJobs();
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentConversation conversation;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -101,7 +103,7 @@ public class CodiWorkAgentController {
     return proactiveAlerts.briefing(principal);
   }
 
-  /** 지난 대화 목록(한국 날짜별). 본인 방만. */
+  /** 지난 대화 목록(대화마다 한국 날짜별). 본인 방만. */
   @GetMapping("/conversations")
   public Map<String, List<CodiConversationDays.Day>> conversations(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       HttpServletResponse response) {
@@ -109,10 +111,11 @@ public class CodiWorkAgentController {
     return Map.of("days", conversation.days(principal, access.requireWorkspace(principal)));
   }
 
-  /** 그날 대화 글만 지운다. 승인된 기록·기억 카드는 남는다. */
+  /** 그날 대화 글만 지운다(conversation이 있으면 그 대화의 그날 글만). 승인된 기록·기억 카드는 남는다. */
   @DeleteMapping("/conversations/{day}")
   public Map<String, Integer> deleteConversation(@AuthenticationPrincipal AuthenticatedPrincipal principal,
-      @PathVariable String day, HttpServletRequest request, HttpServletResponse response) {
+      @PathVariable String day, @RequestParam(name = "conversation", required = false) java.util.UUID chat,
+      HttpServletRequest request, HttpServletResponse response) {
     requireOrigin(request, response);
     java.time.LocalDate date;
     try {
@@ -120,7 +123,7 @@ public class CodiWorkAgentController {
     } catch (java.time.format.DateTimeParseException invalid) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "날짜를 확인해 주세요.");
     }
-    return Map.of("deleted", conversation.deleteTurns(principal, access.requireWorkspace(principal), date));
+    return Map.of("deleted", conversation.deleteTurns(principal, access.requireWorkspace(principal), date, chat));
   }
 
   /** 내 대화 글을 모두 지운다. 승인된 기록·기억 카드는 남는다. */
@@ -149,7 +152,7 @@ public class CodiWorkAgentController {
     long academy = access.requireWorkspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
-    var attachments = CodiGradingPhotos.read(images, photos);
+    var attachments = attachments(principal, body, photos);
     return job(principal, academy, body, attachments).await();
   }
 
@@ -166,6 +169,14 @@ public class CodiWorkAgentController {
     var job = jobs.find(new CodiTurnJobs.Key(principal.userId(), academy, requestId));
     if (job != null) {
       var now = job.snapshot();
+      if (now.state() == CodiTurnJobs.State.FAILED) {
+        // 이 실행은 실패했어도 같은 턴의 답이 대화에 저장됐으면(다른 실행·다른 서버가 끝냄) 그 답이 사실이다.
+        var saved = conversation.savedAnswer(principal, academy, requestId);
+        if (saved != null) return Map.of("state", CodiTurnJobs.State.DONE.name(), "answer", saved);
+        // 방을 다른 실행이 쥐고 있어 이 실행만 시작하지 못했다(같은 턴이 아직 도는 중) → 실패가 아니라 일하는 중.
+        if (busy(now.failure()) && conversation.working(principal, academy))
+          return Map.of("state", CodiTurnJobs.State.RUNNING.name(), "text", now.text(), "tools", now.tools());
+      }
       var body = new java.util.LinkedHashMap<String, Object>();
       body.put("state", now.state().name());
       body.put("elapsedSeconds", now.elapsedSeconds());
@@ -191,6 +202,12 @@ public class CodiWorkAgentController {
         activity -> conversation.send(principal, academy, body, photos, activity));
   }
 
+  /** 방 차례(lease)를 얻지 못한 실패(409). 이 턴이 실패한 것이 아니라 다른 실행이 방을 쓰는 중이다. */
+  static boolean busy(RuntimeException failure) {
+    return failure instanceof ResponseStatusException status
+        && status.getStatusCode().value() == HttpStatus.CONFLICT.value();
+  }
+
   private static String failureMessage(RuntimeException failure) {
     return CodiQuota.isExhausted(failure) ? CodiQuota.MESSAGE : "답변을 완료하지 못했습니다.";
   }
@@ -212,7 +229,34 @@ public class CodiWorkAgentController {
     long academy = access.requireWorkspace(principal);
     CodiChatPrivacy.rejectMobileNumber(body.message());
     checkReferences(principal, body, photos);
-    stream(principal, academy, body, CodiGradingPhotos.read(images, photos), response);
+    stream(principal, academy, body, attachments(principal, body, photos), response);
+  }
+
+  /**
+   * 첨부를 두 갈래로 나눈다. 거래내역 파일(.xlsx·.xls·.csv)은 그림으로 바꾸지 않고 올린 사람 앞으로 잠깐 맡겨 두어 코디가 장부
+   * 초안 도구로 읽게 하고, 사진·PDF는 지금처럼 그림으로 읽는다. 사진·PDF가 없으면 null.
+   */
+  CodiGradingPhotos attachments(AuthenticatedPrincipal principal, CodiWorkAgent.Request body, List<MultipartFile> files) {
+    var rest = new java.util.ArrayList<MultipartFile>();
+    int staged = 0;
+    for (MultipartFile file : files == null ? List.<MultipartFile>of() : files) {
+      String extension = file == null || file.isEmpty() || statementFiles == null || body == null || body.requestId() == null
+          ? null : f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.extension(file.getOriginalFilename());
+      if (extension == null) {
+        rest.add(file);
+        continue;
+      }
+      if (file.getSize() > f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.MAX_BYTES)
+        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "거래내역 파일은 10MB까지 읽습니다.");
+      try {
+        statementFiles.stage(principal.userId(), body.requestId().toString(), extension, file.getBytes());
+        staged++;
+      } catch (java.io.IOException | IllegalArgumentException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "거래내역 파일(.xlsx·.xls·.csv)을 확인해 주세요.");
+      }
+    }
+    if (staged > 0 && rest.stream().allMatch(file -> file == null || file.isEmpty())) return null;
+    return CodiGradingPhotos.read(images, rest);
   }
 
   private void checkReferences(AuthenticatedPrincipal owner, CodiWorkAgent.Request request, List<MultipartFile> files) {

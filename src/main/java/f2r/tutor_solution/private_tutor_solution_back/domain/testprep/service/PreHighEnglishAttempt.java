@@ -13,7 +13,9 @@ import java.util.UUID;
 public final class PreHighEnglishAttempt {
   public enum Phase { READING, WORD_READY, WORDS, REVIEW }
   public record Item(int number, String text, List<String> choices) {}
-  public record Result(int number, int chosen, int answer, String explanation, String word, String meaning, List<Mark> marks) {}
+  /** 채점 결과 한 줄. 어휘 문항은 학생이 고른 보기 글자를 보여 주도록 보기(choices)도 담는다(독해는 그림이라 null). */
+  public record Result(int number, int chosen, int answer, String explanation, String word, String meaning, List<Mark> marks,
+      List<String> choices) {}
   public record State(UUID id, Phase phase, long remainingMillis, long elapsedMillis, int[] readingAnswers, int wordCount,
       Item word, List<Result> readingResults, List<Result> wordResults) {}
 
@@ -22,6 +24,7 @@ public final class PreHighEnglishAttempt {
   private final int[] readingAnswers;
   private final int[] wordAnswers;
   private final int readingSeconds;
+  private final Instant startedAt;
   private Phase phase = Phase.READING;
   private Instant deadline;
   private int wordIndex;
@@ -35,12 +38,15 @@ public final class PreHighEnglishAttempt {
   public PreHighEnglishAttempt(Round round, Instant now, int readingSeconds) {
     this.round = round;
     this.readingSeconds = readingSeconds;
+    this.startedAt = now;
     this.readingAnswers = new int[round.reading().size()];
     this.wordAnswers = new int[round.words().size()];
     deadline = now.plusSeconds(readingSeconds);
   }
 
   public UUID id() { return id; }
+  /** 응시를 시작한 때(새 응시 기록의 응시 일시·걸린 시간). */
+  public Instant startedAt() { return startedAt; }
   public Round round() { return round; }
 
   public synchronized State act(String action, int number, int choice, Instant now) {
@@ -106,11 +112,12 @@ public final class PreHighEnglishAttempt {
     if (phase == Phase.REVIEW) {
       readingResults = java.util.stream.IntStream.range(0, readingAnswers.length).mapToObj(i -> {
         var item = round.reading().get(i);
-        return new Result(i + 1, readingAnswers[i], item.answer(), item.explanation(), null, null, item.marks());
+        return new Result(i + 1, readingAnswers[i], item.answer(), item.explanation(), null, null, item.marks(), null);
       }).toList();
       wordResults = java.util.stream.IntStream.range(0, wordAnswers.length).mapToObj(i -> {
         var item = round.words().get(i);
-        return new Result(i + 1, wordAnswers[i], item.answer(), null, item.text(), item.choices().get(item.answer() - 1), null);
+        return new Result(i + 1, wordAnswers[i], item.answer(), null, item.text(), item.choices().get(item.answer() - 1), null,
+            item.choices());
       }).toList();
     }
     long remaining = (phase == Phase.READING || phase == Phase.WORDS) ? deadline.toEpochMilli() - now.toEpochMilli() : 0;
