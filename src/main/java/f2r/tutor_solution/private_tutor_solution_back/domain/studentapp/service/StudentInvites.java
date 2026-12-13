@@ -109,13 +109,25 @@ public class StudentInvites {
     return create(principal, businessId, ids, Mode.MISSING_ONLY, assignment);
   }
 
+  /** TestPrep 세트 배정 확정과 같은 트랜잭션에서, 방금 확인한 대상에게 학생 링크를 만든다(카드 제목은 세트 이름, 마감 없음). */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Receipt forStudents(AuthenticatedPrincipal principal, Long businessId, List<Long> studentIds, String examTitle) {
+    access.requireAllowedBusiness(principal, businessId);
+    return create(principal, businessId, studentIds.stream().sorted().toList(), Mode.MISSING_ONLY, null, examTitle);
+  }
+
   private Receipt create(AuthenticatedPrincipal principal, Long businessId, List<Long> ids, Mode mode,
       ExamAssignments.Status assignment) {
+    return create(principal, businessId, ids, mode, assignment, assignment == null ? null : assignment.examTitle());
+  }
+
+  private Receipt create(AuthenticatedPrincipal principal, Long businessId, List<Long> ids, Mode mode,
+      ExamAssignments.Status assignment, String examTitle) {
     String batchId = UUID.randomUUID().toString();
     LocalDateTime now = LocalDateTime.now(clock);
     LocalDateTime expiresAt = now.plusHours(24);
     batches.saveAndFlush(new StudentInviteBatch(batchId, businessId, assignment == null ? null : assignment.assignmentId(),
-        assignment == null ? null : assignment.examTitle(), assignment == null ? null : assignment.closesAt(),
+        examTitle, assignment == null ? null : assignment.closesAt(),
         expiresAt, now.plusDays(7)));
     List<StudentInviteLink> issued = new ArrayList<>();
     int skipped = 0;

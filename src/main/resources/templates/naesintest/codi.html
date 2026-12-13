@@ -16,7 +16,7 @@
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script defer src="/js/student_codi.js?v=20261226-3"></script>
+  <script defer src="/js/student_codi.js?v=20261226-4"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
@@ -60,6 +60,12 @@
     <section aria-labelledby="scBriefTitle">
       <h2 class="sc-h" id="scBriefTitle">코디가 먼저 알려 줄게</h2>
       <ul class="sc-cards" id="scCards"></ul>
+    </section>
+
+    <!-- 내 시험: 원장님이 배정한 TestPrep 세트·디지털 모의고사, 제출한 시험은 코디에게 바로 묻기 -->
+    <section aria-labelledby="scExamsTitle" id="scExamsBox" hidden>
+      <h2 class="sc-h" id="scExamsTitle">내 시험</h2>
+      <ul class="sc-cards" id="scExams"></ul>
     </section>
 
     <!-- 질문을 몰라도 누르면 바로 결과 -->

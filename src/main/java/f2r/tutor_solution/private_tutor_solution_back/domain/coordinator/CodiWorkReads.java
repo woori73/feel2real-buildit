@@ -79,6 +79,8 @@ public class CodiWorkReads {
         rows(data, book, "gradings", names, 5, "gradedOn", "subjectArea", "correctCount", "totalCount", "status");
         rows(data, book, "wrongTopics", names, 5, "topic", "count");
         if (book.get("weakness") != null) data.put("weakness", fields(book.get("weakness"), names, "summary"));
+        if (book.get("learningRecord") != null) data.put("learningRecord", masked(book.get("learningRecord"), names));
+        if (book.get("reviewPath") != null) data.put("latestReviewPath", book.get("reviewPath"));
       }
       case "f2r_grading_pending" -> rows(data, records.pending(business, student), "pending", names, 50,
           "displayName", "gradedOn", "subjectArea", "material");
@@ -117,6 +119,13 @@ public class CodiWorkReads {
     List<?> list = (List<?>) source.get(key);
     data.put(key + "Total", list.size());
     data.put(key, list.stream().limit(limit).map(row -> fields(row, names, keys)).toList());
+  }
+
+  /** 학습 기록(시험 제목·유형 태그·선생님 메모): 학생 실명이 섞였으면 가린 이름으로 바꾼다. */
+  static Object masked(Object value, List<String> names) {
+    String text = JSON.writeValueAsString(value);
+    for (String name : names) text = text.replace(name, CoordinatorService.maskName(name));
+    return JSON.readValue(text, Object.class);
   }
 
   private static Map<String, Object> fields(Object row, List<String> names, String... keys) {
