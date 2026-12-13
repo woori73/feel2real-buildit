@@ -3,7 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-/** 코디 대화의 최근 사진(V1225). 방마다 최근 몇 장만 둔다. 읽기·쓰기는 CodiRecentImages가 JdbcTemplate로 한다. */
+/** 코디 대화의 최근 사진(V1226). 방마다 최근 몇 장만 둔다. 읽기·쓰기는 CodiRecentImages가 JdbcTemplate로 한다. */
 @Entity
 @Table(name = "codi_agent_turn_images")
 class CodiAgentTurnImage {

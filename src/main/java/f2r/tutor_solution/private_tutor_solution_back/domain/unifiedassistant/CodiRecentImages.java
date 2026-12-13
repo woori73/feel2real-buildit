@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 코디 대화의 최근 사진(V1225 codi_agent_turn_images). 사진을 보낸 뒤 「방금 사진 다시 확인해 줘」처럼 이어 묻는 턴에서 모델이
+ * 코디 대화의 최근 사진(V1226 codi_agent_turn_images). 사진을 보낸 뒤 「방금 사진 다시 확인해 줘」처럼 이어 묻는 턴에서 모델이
  * 실제 사진을 다시 보게 한다(2026-12-13 원장 실사용: 지난 턴 사진이 글 한 줄로만 가서 「보인다」「안 보인다」가 엇갈림).
  *
  * <p>모델에 보낸 크기(CodiGradingPhotos.forModel)의 사진만, 방마다 가장 최근 KEEP장까지 둔다. 새 사진이 저장되면 그보다 오래된 사진은
