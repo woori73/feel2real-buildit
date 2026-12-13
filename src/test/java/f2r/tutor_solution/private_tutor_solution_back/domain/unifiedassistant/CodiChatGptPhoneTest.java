@@ -276,7 +276,7 @@ class CodiChatGptPhoneTest {
     assertThat(CodiAgentConversation.deviceNote(body))
         .isEqualTo(CodiPhoneAction.readinessNote(true) + "\n[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");
     var request = requests.getFirst();
-    assertThat(request.path("instructions").asText()).startsWith(CodiMessages.CORE).doesNotContain("[기기 상태]");
+    assertThat(request.path("instructions").asText()).startsWith(CodiMessages.HEADER).doesNotContain("[기기 상태]");
     assertThat(turnContext(request))
         .contains("[기기 상태] 사용자 휴대폰 조작 사용 가능(phone_action).",
             "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 이름 없음=ASSISTANT_A, 이름 없음=ASSISTANT_3");

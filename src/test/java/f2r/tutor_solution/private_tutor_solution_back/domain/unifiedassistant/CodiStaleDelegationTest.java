@@ -186,7 +186,7 @@ class CodiStaleDelegationTest {
         "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「예시 비서」=ASSISTANT_A");
     assertThat(context.indexOf("수납 확인")).isLessThan(context.indexOf("[코디 기억]"));
     assertThat(context.indexOf("[코디 기억]")).isLessThan(context.indexOf("[기기 상태]"));
-    assertThat(sent.path("system").get(0).path("text").asText()).startsWith(CodiMessages.CORE);
+    assertThat(sent.path("system").get(0).path("text").asText()).startsWith(CodiMessages.HEADER);
   }
 
   @Test

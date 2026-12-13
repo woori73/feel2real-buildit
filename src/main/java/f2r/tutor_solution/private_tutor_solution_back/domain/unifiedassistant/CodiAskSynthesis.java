@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 final class CodiAskSynthesis implements AskSynthesizer {
-  static final int MAX_TOKENS = 1500;
+  static final int MAX_TOKENS = CodiLimits.OUTPUT_TOKENS;
 
   private final ClaudeCodiChatEngine engine;
   private final CodiChatGpt chatGpt;

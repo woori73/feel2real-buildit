@@ -99,9 +99,8 @@ class CodiChatGptTest {
       assertThat(input.get(input.size() - 2).path("role").asText()).isEqualTo("developer");
       assertThat(input.get(input.size() - 2).path("content").asText()).contains("2026-12-10 목요일 18:25");
       assertThat(input.get(input.size() - 1).path("role").asText()).isEqualTo("user");
-      // 학원 도구가 붙은 턴은 Claude 앱이 커넥터에서 받는 것과 같은 F2R·Wiki 안내문을 받는다
-      assertThat(request.get().path("instructions").asText())
-          .contains(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.forCodi());
+      // 학원 도구가 붙은 턴은 사실 머리말(원장·승인 카드)만 받는다(2026-12-14 대본 삭제)
+      assertThat(request.get().path("instructions").asText()).isEqualTo(CodiMessages.system(CodiMessages.OPENAI, true));
       assertThat(request.get().path("store").asBoolean()).isFalse();
       var tools = request.get().path("tools");
       assertThat(tools.get(0).path("server_url").asText()).isEqualTo("https://example.test/mcp");

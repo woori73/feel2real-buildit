@@ -490,7 +490,7 @@ final class CodiChatGpt {
     body.put("tools", functions);
     body.put("tool_choice", "required");
     body.put("parallel_tool_calls", false);
-    body.put("max_output_tokens", 1024);
+    body.put("max_output_tokens", CodiLimits.OUTPUT_TOKENS);
     var call = new CodiFailureLog.Call("OpenAI", model);
     var response = post(body, key(model), call);
     var calls = new ArrayList<JsonNode>();
