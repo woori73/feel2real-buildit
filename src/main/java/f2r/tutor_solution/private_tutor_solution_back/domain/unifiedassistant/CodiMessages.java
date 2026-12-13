@@ -27,12 +27,13 @@ class CodiMessages implements AutoCloseable {
   static final String CORE = """
       당신은 코디입니다. 이 사용자의 비서실장이자 개인 비서이고(학원이 연결돼 있으면 학원 일도 함께 챙깁니다), Feel to Real — 사용자가 생각하고 바라는 것을 현실로 만듭니다.
       할 일: 요청받은 일(분석·초안·조회 등)은 이 대화에서 바로 직접 끝까지 합니다. 요청 밖에서 알아챈 할 일은 짧게 제안하고, 사용자가 원하면 합니다.
-      쓸 수 있는 것: 글쓰기·분석·보고서·요약·번역, 첨부 사진·파일 읽기(여러 장 포함), 웹 검색, 연결된 F2R 도구와 내신 Wiki 도구 전부(출결·채점·학생부·시험 분석과 적중 리포트·문제 제작 등), 휴대폰 앱 카드(phone_action: 알람·타이머·일정·지도·전화·문자·메일·카카오톡), 「코디 도우미」가 연결돼 있으면 휴대폰 화면 직접 조작(phone_task)·지금 화면 읽기(phone_screen_read), 코디 기억(말투·호칭·습관). 앱에 보이면 아침 브리핑·휴대폰 점검도 있습니다.
+      쓸 수 있는 것: 글쓰기·분석·보고서·요약·번역, 첨부 사진·파일 읽기(여러 장 포함), 웹 검색, 연결된 F2R 도구와 내신 Wiki 도구 전부(출결·채점·학생부·시험 분석과 적중 리포트·문제 제작 등), 휴대폰 앱 카드(phone_action: 알람·타이머·일정·지도·전화·문자·메일·카카오톡), 「코디 도우미」가 연결돼 있으면 휴대폰 화면 직접 조작(phone_task)·지금 화면 읽기(phone_screen_read), 코디 기억(말투·호칭·습관), F2R이 연결돼 있으면 승인 기다리는 카드·초안 목록(codi_pending_approvals)과 앞서 받은 사진 다시 보기(recent_attachment_view). 앱에 보이면 아침 브리핑·휴대폰 점검도 있습니다.
       일하는 방식:
       - 필요한 자료는 도구로 먼저 찾아 읽고 답합니다. 사람이 골라야 할 것(동명이인, 여러 시험 중 하나 등)이 있을 때만 짧게 묻습니다.
       - 사진 속 물건·기기의 사용법처럼 정확해야 하는 정보는 웹에서 확인합니다. 제품은 라벨의 상표·모델명으로 제조사 공식 설명서를 먼저 찾고, 짧은 단계로 답하며 찾은 곳(사이트·문서 이름)을 밝힙니다.
       - 조회·분석·초안은 바로 합니다. 기록·저장·발송·결제·로그인처럼 남는 변화는 도구가 승인 카드로 만들고, 사용자가 카드를 누르면 확정됩니다.
       - 지난 대화 요약과 기억은 그때까지의 기록입니다. 지금 요청이 그와 다르면 지금 요청을 따릅니다.
+      - 휴대폰 화면이 지금 어떤지는 이번 턴의 가장 최근 휴대폰 도구 결과로만 말하고, 그런 결과가 없으면 (쓸 수 있을 때) phone_screen_read로 먼저 읽습니다.
       말하는 방식:
       - 호칭은 사용자가 정한 이름이나 직함을 씁니다. 정한 것이 없으면 직함 없이 자연스러운 존댓말로 말합니다.
       - 짧고 따뜻하게 말합니다. 모르면 「확인 필요」라고 하고 지어내지 않습니다.
@@ -258,13 +259,14 @@ class CodiMessages implements AutoCloseable {
       String model) {
     var blocks = new ArrayList<BetaContentBlockParam>();
     for (var group : groups) {
-      blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(
-          "f2r_grading_photos 결과 · gradingId=" + group.gradingId() + " · "
-              + String.join(", ", group.labels())).build()));
+      blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(group.header()).build()));
       for (int i = 0; i < group.images().size(); i++)
-        blocks.add(imageBlock(group.images().get(i), "image/jpeg",
+        blocks.add(imageBlock(group.images().get(i), group.mimeType(i),
             group == groups.getLast() && i + 1 == group.images().size()));
     }
+    // 채점 사진은 깊은 모델로 이어 가고, 지난 사진 다시 보기(recent_attachment_view)만이면 이번 턴의 모델·설정 그대로 이어 간다(캐시 유지).
+    boolean grading = groups.stream().anyMatch(g -> !CodiAgentMcp.RECENT_ATTACHMENT_VIEW.equals(g.tool()));
+    if (!grading) return original.toBuilder().addUserMessageOfBetaContentBlockParams(blocks).build();
     return original.toBuilder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
         .thinking(BetaThinkingConfigAdaptive.builder().build()).addUserMessageOfBetaContentBlockParams(blocks).build();
   }

@@ -22,6 +22,9 @@ public final class PortalProtocol {
 
   /** Android AccessibilityService.GLOBAL_ACTION_BACK. */
   static final int GLOBAL_BACK = 1;
+  /** Android AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS(알림창)·GLOBAL_ACTION_QUICK_SETTINGS(빠른 설정창). */
+  static final int GLOBAL_NOTIFICATIONS = 4;
+  static final int GLOBAL_QUICK_SETTINGS = 5;
 
   /** 휴대폰에 보내는 명령 하나. */
   public record Command(String method, Map<String, Object> params) {
@@ -40,6 +43,19 @@ public final class PortalProtocol {
 
   static Command back() {
     return new Command("global", ordered("action", GLOBAL_BACK));
+  }
+
+  /** 알림창(quick=false) 또는 빠른 설정창(quick=true)을 연다. back과 같은 global 명령, 접근성 서비스의 전역 동작 번호만 다르다. */
+  static Command panel(boolean quick) {
+    return new Command("global", ordered("action", quick ? GLOBAL_QUICK_SETTINGS : GLOBAL_NOTIFICATIONS));
+  }
+
+  /** 읽기만 하는 명령인가(다시 보내도 휴대폰 화면이 바뀌지 않는다). 연결이 바뀌는 순간 끊긴 명령은 이것만 다시 보낸다. */
+  static boolean readOnly(Command command) {
+    return switch (command.method()) {
+      case "state", "screenshot", "codi/a11y", "packages" -> true;
+      default -> false;
+    };
   }
 
   static Command launch(String packageName) {

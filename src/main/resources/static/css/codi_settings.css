@@ -10,3 +10,6 @@ header a{color:#205c41}.lead,.note{color:#40564a;line-height:1.55;font-size:.93r
 .summary{margin:-4px 0 12px;font-weight:700;color:#205c41}select{min-height:44px;width:100%;font:inherit}
 
 .list.keys li{flex-wrap:wrap}.list.keys li>span{flex:1 1 200px}.list.keys .actions{display:flex;gap:6px;flex:none}.list.keys form{flex:1 1 100%;margin:0}.list.keys form input{flex:1 1 180px;min-width:0}.list.keys .warn{margin:4px 0;font-size:.86rem}
+.list.logins li{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;align-items:stretch;gap:6px}.list.logins li>b{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0;overflow-wrap:anywhere}
+.list.logins li>b small{font-weight:400;flex:none}.list.logins small.ok{color:#205c41}.list.logins .way{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.list.logins .way span{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}.list.logins li.empty{display:block;color:#5c6f63}

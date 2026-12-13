@@ -42,29 +42,36 @@ public final class PhoneSafety {
         .toLowerCase(Locale.ROOT);
   }
 
+  /** 누르는 요소 자신의 글(줄 안 다른 단추의 글은 뺀 actionText)·힌트·resourceId. */
+  private static String tapHaystack(PhoneScreen.Node node) {
+    return (node.actionText() + " " + node.hint() + " " + node.resourceId().replace('_', ' ').replace('/', ' ').replace(':', ' '))
+        .toLowerCase(Locale.ROOT);
+  }
+
   /** 비밀번호·인증번호처럼 사람이 직접 넣어야 하는 칸인가. */
   public static boolean passwordField(PhoneScreen.Node node) {
     return node != null && (node.password() || node.editable() && SECRET_FIELD.matcher(haystack(node)).find());
   }
 
   /**
-   * 누르기 전에 사람 확인이 필요한 버튼인가. 결제·구매·호출 같은 마지막 동작 낱말은 언제나 멈춘다. 가격만 적힌 요소는 단추일 때 멈추고,
-   * 요금이 함께 보이는 정보 줄(길찾기 결과·상품 목록 칸)은 멈추지 않는다(2026-12-13 폴드6 네이버 지도 길찾기 실기기).
+   * 누르기 전에 사람 확인이 필요한 버튼인가. 실제로 눌리는 요소의 글(actionText: 줄 안에 따로 있는 「삭제」 같은 단추 글은 뺌)·힌트·
+   * resourceId로 본다. 결제·구매·호출 같은 마지막 동작 낱말은 언제나 멈춘다. 가격만 적힌 요소(「₩3,300」·「총 2,500원」)는 멈추고,
+   * 요금이 함께 보이는 정보 줄(길찾기 결과·상품 목록 칸)은 단추 종류여도 멈추지 않는다(2026-12-13 폴드6 네이버 지도 길찾기 실기기).
    */
   public static boolean finalAction(PhoneScreen.Node node) {
     if (node == null) return false;
-    String text = haystack(node);
+    String text = tapHaystack(node);
     if (FINAL_ACTION.matcher(text).find()) return true;
     return PRICE.matcher(text).find() && !infoRow(node);
   }
 
   /**
-   * 요금이 함께 보이는 정보 줄인가(앱 이름이 아니라 접근성 요소의 생김새로 본다): Button 종류가 아니고, 시간 범위가 있거나
-   * 가격을 뺀 글이 여러 낱말(목록 칸처럼 안쪽 글 여러 개를 모은 묶음)이면 정보 줄이다. 가격만 있는 짧은 요소는 결제 단추로 본다.
+   * 요금이 함께 보이는 정보 줄인가(앱 이름이 아니라 요소의 글 모양으로 본다): 시간 범위가 있거나 가격을 뺀 글이 여러 낱말
+   * (경로·상품 목록 칸처럼 안쪽 글 여러 개를 모은 묶음)이면 정보 줄이다. 결제·주문·호출 낱말이 있으면 finalAction이 먼저 멈춘다.
+   * 가격만 있는 짧은 요소는 결제 단추로 본다. 접근성 종류(Button 등)는 보지 않는다: 목록 줄을 Button으로 내는 앱이 있다.
    */
   static boolean infoRow(PhoneScreen.Node node) {
-    if (node.type().endsWith("Button")) return false;
-    String label = node.label();
+    String label = node.actionText();
     if (TIME_RANGE.matcher(label).find()) return true;
     String rest = PRICE.matcher(label).replaceAll(" ").strip();
     return !rest.isEmpty() && rest.split("\\s+").length >= INFO_WORDS;
