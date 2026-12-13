@@ -29,6 +29,13 @@ buildit:
       light-output: ${STUDENT_CODI_WON_LIGHT_OUT:7500}
       deep-input: ${STUDENT_CODI_WON_DEEP_IN:4500}
       deep-output: ${STUDENT_CODI_WON_DEEP_OUT:22500}
+  # 기록 보관 기간(원장 승인 2026-12-13). 한 시간마다 기간이 지난 줄을 batch-size씩, 표마다 max-batches 번까지 지운다.
+  retention:
+    assistant-room-posts-days: ${RETENTION_ASSISTANT_ROOM_POSTS_DAYS:365}   # 비서방 글(RELAYED 포함). 방은 남긴다
+    phone-portal-events-days: ${RETENTION_PHONE_PORTAL_EVENTS_DAYS:90}      # 휴대폰 동작 기록
+    phone-ai-channel-sends-days: ${RETENTION_PHONE_AI_CHANNEL_SENDS_DAYS:90} # 허용 AI 채널에 보낸 질문(행째 삭제)
+    batch-size: 1000
+    max-batches: 100
 
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)

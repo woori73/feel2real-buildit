@@ -214,4 +214,23 @@ class PhonePortalAccessTest {
     assertThat(PhonePortalAccess.accessibilityBlocked("on")).isFalse();
     assertThat(PhonePortalAccess.accessibilityBlocked("unknown")).isFalse();
   }
+
+  @Test
+  void givenIssuedKey_whenRevokingActive_thenTrueAndKeyNoLongerWorks() {
+    // given
+    var issued = access.issue(7, true);
+
+    // when
+    boolean had = access.revokeActive(7);
+
+    // then
+    assertThat(had).isTrue();
+    assertThat(access.authenticate("Bearer " + issued.token())).isEmpty();
+  }
+
+  @Test
+  void givenNoKey_whenRevokingActive_thenFalse() {
+    // given / when / then
+    assertThat(access.revokeActive(8)).isFalse();
+  }
 }

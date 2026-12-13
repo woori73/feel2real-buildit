@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
@@ -307,7 +308,7 @@ public class McpOAuth {
     if (db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class) > 5000)
       throw error(429, "registration_limit");
     String name = String.valueOf(body.getOrDefault("client_name", "MCP client"));
-    if (name.length() > 100) throw error(400, "invalid_client_metadata");
+    if (name.length() > 100 || AssistantRoomService.reservedIdentity(name)) throw error(400, "invalid_client_metadata");
     String id = random();
     db.update(
         "INSERT INTO mcp_clients(id,name,redirect_uris) VALUES (?,?,?)",
@@ -706,6 +707,24 @@ public class McpOAuth {
     audit(new Identity(id, p, Set.of()), "oauth_revoke", null, "ALLOW", 0);
   }
 
+  /**
+   * 「모든 연결 끊기」: 이 원장의 바깥 AI 연결(OAuth grant)을 모두 폐기한다. 코디 앱 내부 연결(client_id=f2r-codi-agent)은
+   * 바깥 비서가 아니므로 남긴다. 끊은 개수.
+   */
+  public int disconnectAll(AuthenticatedPrincipal p) {
+    if (p == null) throw error(401, "login_required");
+    var ids = db.queryForList("SELECT id FROM mcp_grants WHERE user_id=? AND revoked=FALSE AND client_id<>?",
+        String.class, p.userId(), CodiAgentConsent.CLIENT);
+    int count = 0;
+    for (String id : ids) {
+      if (db.update("UPDATE mcp_grants SET revoked=TRUE WHERE id=? AND user_id=? AND revoked=FALSE", id, p.userId()) > 0) {
+        count++;
+        audit(new Identity(id, p, Set.of()), "oauth_revoke_all", null, "ALLOW", 0);
+      }
+    }
+    return count;
+  }
+
   public void audit(Identity i, String tool, String endpoint, String outcome, long ms) {
     db.update(
         "INSERT INTO mcp_audit(grant_id,user_id,tool,endpoint_id,outcome,duration_ms) VALUES"
@@ -718,7 +737,10 @@ public class McpOAuth {
         ms);
   }
 
-  /** 등록 client 이름(예: ChatGPT). 클라이언트가 스스로 신고한 값이며 모델 추론의 증명은 아니다. */
+  /**
+   * 등록 client 이름(예: ChatGPT). 클라이언트가 스스로 신고한 값이며 모델 추론의 증명은 아니다.
+   * 원장·코디를 사칭하는 이름(예전에 등록된 것 포함)은 「MCP client」로 보인다.
+   */
   public String clientName(String grantId) {
     return db
         .query(
@@ -727,6 +749,7 @@ public class McpOAuth {
             grantId)
         .stream()
         .findFirst()
+        .filter(name -> !AssistantRoomService.reservedIdentity(name))
         .orElse("MCP client");
   }
 

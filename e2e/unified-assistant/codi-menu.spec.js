@@ -115,7 +115,7 @@ test('given 코디 앱에서 설치 안 된 비서 when 누르고 설치 뒤 돌
   await rows.nth(1).click();
 
   // then: 설치 길을 묻고 스토어를 열고 한 줄 안내
-  await expect(page.getByText('설치를 누르면 코디가 이어서 연결해요')).toBeVisible();
+  await expect(page.locator('#codiMenuAssistants').getByText('설치를 누르면 코디가 이어서 연결해요')).toBeVisible();
   expect(installs).toEqual(['two']);
   expect(await page.evaluate(() => window.__codiStore)).toEqual(['com.example.two']);
 
@@ -161,7 +161,7 @@ test('given 코디 도우미 연결·읽기만 하는 비서 when 설치·초대
   await row.click();
 
   // then: 도우미 길이어도 스토어(상세 화면)를 연다
-  await expect(page.getByText('코디가 설치를 눌러요. 안 되면 「설치」를 한 번 눌러 주세요.')).toBeVisible();
+  await expect(page.locator('#codiMenuAssistants').getByText('코디가 설치를 눌러요. 안 되면 「설치」를 한 번 눌러 주세요.')).toBeVisible();
   expect(installs).toEqual(['reader']);
   expect(await page.evaluate(() => window.__codiStore)).toEqual(['com.example.reader']);
 

@@ -20,13 +20,13 @@ class AssistantInvitesTest {
   final AssistantCatalog catalog = new AssistantCatalog(new AssistantCatalog.CatalogFile(
       new AssistantCatalog.Guide("같은 계정으로 바로 시작하기", List.of("앱 안에서 로그인해요.")),
       List.of(
-          new AssistantCatalog.Raw("linker", "링크 비서", "자료 찾기", "com.example.linker", null, "LINK", "AVAILABLE", null,
+          new AssistantCatalog.Raw("linker", "링크 비서", "자료 찾기", "아쉬운 점", "연결 방식", "com.example.linker", null, "LINK", "AVAILABLE", null,
               "링크비서", List.of("Google")),
-          new AssistantCatalog.Raw("connector", "연결 비서", "문서 정리", "com.example.connector", null, "MCP", "AVAILABLE", null,
+          new AssistantCatalog.Raw("connector", "연결 비서", "문서 정리", "아쉬운 점", "연결 방식", "com.example.connector", null, "MCP", "AVAILABLE", null,
               "연결비서", List.of("Google")),
-          new AssistantCatalog.Raw("reader", "읽는 비서", "최신 정보", "com.example.reader", null, "READ", "AVAILABLE", null,
+          new AssistantCatalog.Raw("reader", "읽는 비서", "최신 정보", "아쉬운 점", "연결 방식", "com.example.reader", null, "READ", "AVAILABLE", null,
               "읽는비서", List.of("Google")),
-          new AssistantCatalog.Raw("soon", "곧 비서", "민원", null, null, "LINK", "COMING", "2026-12-15", "곧비서", List.of()))));
+          new AssistantCatalog.Raw("soon", "곧 비서", "민원", "아쉬운 점", "연결 방식", null, null, "LINK", "COMING", "2026-12-15", "곧비서", List.of()))));
   final AssistantInvites invites = new AssistantInvites(rooms, links, catalog);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner@example.com", "TUTOR");
   final AssistantRoomService.RoomView room = new AssistantRoomService.RoomView(31L, "내 비서방", "", "OPEN", "t", "t");

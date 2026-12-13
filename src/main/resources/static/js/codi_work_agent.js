@@ -362,6 +362,8 @@
     addPhotos([file]); controls(); persistDraft();
     return attachments.length > before;
   };
+  // 「보여 주며 묻기」(codi_show_ask.js): 이미 붙인 첨부가 있으면 장면을 더 붙이지 않는다.
+  window.codiAttachmentCount = () => attachments.length;
   function resetPhotos() {
     attachments = [];
     if (photoInput) photoInput.value = '';

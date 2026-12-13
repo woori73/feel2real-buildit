@@ -74,6 +74,42 @@ class AssistantRoomLinkPageMySqlTest {
     assertThat(status).isEqualTo(404);
   }
 
+  @Test
+  void givenRoomWithLinks_whenOwnerClosesRoom_thenLinksTurnedOffAnd404() throws Exception {
+    // given
+    var room = rooms.create(owner, "겨울 특강", "", UUID.randomUUID().toString());
+    var issued = links.issue(owner, room.roomId(), "그록");
+
+    // when
+    rooms.close(owner, room.roomId());
+    int status = mvc.perform(get(issued.path())).andReturn().getResponse().getStatus();
+
+    // then
+    assertThat(status).isEqualTo(404);
+    assertThat(links.list(owner, room.roomId())).singleElement()
+        .satisfies(link -> assertThat(link.status()).isEqualTo("REVOKED"));
+  }
+
+  @Test
+  void givenLinksInTwoRoomsAndAnotherOwner_whenRevokingAll_thenOnlyThisOwnersLinksTurnedOff() throws Exception {
+    // given
+    var first = rooms.create(owner, "겨울 특강", "", UUID.randomUUID().toString());
+    var second = rooms.create(owner, "상담", "", UUID.randomUUID().toString());
+    var other = new AuthenticatedPrincipal(990_002L, "other-test", "TUTOR");
+    var otherRoom = rooms.create(other, "남의 방", "", UUID.randomUUID().toString());
+    links.issue(owner, first.roomId(), "그록");
+    links.issue(owner, second.roomId(), "제미나이");
+    var othersLink = links.issue(other, otherRoom.roomId(), "그록");
+
+    // when
+    int count = links.revokeAll(owner);
+
+    // then
+    assertThat(count).isEqualTo(2);
+    assertThat(links.revokeAll(owner)).isZero();
+    assertThat(mvc.perform(get(othersLink.path())).andReturn().getResponse().getStatus()).isEqualTo(200);
+  }
+
   @Autowired AssistantRoomAttachments attachments;
 
   @Test

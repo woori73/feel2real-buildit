@@ -49,7 +49,7 @@
 | 걸음 상한 25, 작업 100초, 명령 답 20초 | `codi.phone-portal.*` |
 | 멈춤 스위치: 사용자 본인(「코디가 내 휴대폰을 쓸 수 있게 하기」), 관리자 전체(`/api/admin/phone-portal/switch`), 서버 설정(`codi.phone-portal.enabled`) | `PhonePortalAccess` |
 | 행동 기록은 동작·결과만(화면 글 없음) | `phone_portal_events` |
-| 화면 사진: 알림줄(위 4%)·비밀번호 칸 검게, 폭 720 JPEG, 24시간 뒤 삭제, 본인만 열람 | `PhoneScreenshots`, `phone_portal_screens` |
+| 화면 사진: 알림줄(위 4%)·비밀번호 칸 검게, 폭 720 JPEG, 24시간 뒤 삭제, 본인만 열람(화면 읽기 `phone_screen_read`는 저장하지 않음) | `PhoneScreenshots`, `phone_portal_screens` |
 | 모델에게 주는 관찰: 비밀번호 칸 글은 「(비밀번호 칸)」으로 바꿈 | `PhoneScreen.observation` |
 
 ## 4. 모든 사용자, 사용자별 분리
@@ -103,15 +103,26 @@
 - 설치된 도우미 판(`CodiHelper.status()`의 `helperVersionName`·`helperVersionCode`, PackageManager)이 서버 `GET /api/codi/phone`의
   `helperLatest {versionCode, versionName}`보다 낮으면 카드 「도우미 새 버전이 있어요 (현재 0.8.8 → 0.8.10)」 [업데이트].
   「내 폰 연결」 화면에는 낮은 동안 늘, 대화 화면에는 하루 한 번만(「나중에」도 하루) 보인다(`codi_helper_update.js`).
-- [업데이트] → `CodiHelper.updateHelper()`: 화면이 주소를 넘기지 않는다. 코디 앱 0.4.27부터 코디 서버의 `https://feel2real.co.kr/download/codi-helper.apk`
-  하나에서만 받고 넘겨주기는 따라가지 않는다(§5-3). (0.4.21~0.4.23은 GitHub 릴리스 고정 주소 + `HelperLink.updateHop` 넘겨주기 허용 목록이었다.)
+- [업데이트] → `CodiHelper.updateHelper()`: 화면이 주소를 넘기지 않는다. 코디 앱 0.4.25부터 코디 서버의 `https://feel2real.co.kr/download/codi-helper.apk`
+  하나에서만 받고 넘겨주기는 따라가지 않는다(§5-4). (0.4.21~0.4.24는 GitHub 릴리스 고정 주소 + `HelperLink.updateHop` 넘겨주기 허용 목록이었다.)
   받은 APK는 첫 설치와 같이 패키지 이름·서명 지문을 대조한 뒤 PackageInstaller 세션으로 시스템 창을 띄운다. 출처 허용이 꺼져 있으면 그 화면을 열고 돌아오면 한 번 더 받는다.
 - 사람이 누르는 것: [업데이트] 1 + 시스템 창 「업데이트」 1(출처 허용이 꺼져 있었으면 +2). 같은 서명이라 앱 데이터·연결 열쇠가 그대로 → 다시 연결 없음.
   설치가 끝나면 판을 다시 보고 카드를 거둔다.
 - 최신 판 출처: 서버 설정 `codi.phone-portal.helper-latest.version-code`·`version-name`(`CODI_HELPER_LATEST_CODE`·`CODI_HELPER_LATEST_NAME`).
   클라이언트는 GitHub API를 부르지 않는다. 값이 없거나 판 꼴이 아니면 `helperLatest=null`(카드 없음).
 
-### 5-3. 도우미는 F2R 홈페이지에서 받기 (원장 결정 2026-12-13, 코디 앱 0.4.27)
+### 5-3. 지금 화면 읽기 (원장 요청 2026-12-13, 폴드6 통화 모드)
+
+통화 모드로 다른 앱 위에 코디가 떠 있을 때 지금까지는 「화면 보여주기」(사진 한 장)만 됐다. 이제 도우미가 연결돼 있으면 말로 물어도 코디가 화면을 읽는다.
+
+- 도구 `phone_screen_read`(인자 없음, 읽기 전용): 서버가 도우미에 `state`·`screenshot`만 보낸다. 누르기·입력·작업 자리 잡기 없음. 부를지는 모델이 정한다(낱말 분기 없음).
+- 모델이 받는 것: 앱 이름·패키지, 화면 제목(위 20% 안 첫 글), 화면 글(한 줄씩, `[버튼]`·`[입력칸]`, 비밀번호 칸은 「(비밀번호 칸)」), 가린 화면 사진 한 장.
+- 남기지 않는 것: 화면 글·사진 모두 저장하지 않는다(24시간 보관 표에도 넣지 않음). 행동 기록은 `read_screen` 동작·결과만.
+- 다른 앱 화면 글은 제3자 내용 → 결과에 `untrusted` 안내, 턴에 tainted 표시(`CodiAgentMcp.Turn.tainted()`). 보안 PR의 phone_task taint 규칙과 이름을 맞춘다(코드 TODO).
+- 연결 전·끊김 → 연결 카드, 접근성 꺼짐 → [켜기] 카드(작업과 같은 `markNeeded`, 이어 할 목표 없음). 도우미가 없으면 「화면 보여주기」가 그대로 대안이다.
+- 앞 화면이 코디 앱 자신이면 `codiApp=true` → 읽을 앱으로 가서 다시 물어 달라고 답한다. 통화 모드 답은 평소처럼 소리로 읽힌다.
+
+### 5-4. 도우미는 F2R 홈페이지에서 받기 (원장 결정 2026-12-13, 코디 앱 0.4.25)
 
 사용자는 **코디만 먼저 설치**한다. 「코디 도우미」는 코디가 승인 후 **F2R 홈페이지**(`/download/codi-helper.apk`)에서 받아 설치한다. GitHub에서 직접 받지 않는다.
 
@@ -310,13 +321,13 @@
 ### 6-4. 배포·연결 순서
 
 1. 공개 포크 저장소 생성 → 위 패치 → 포크 서명 키로 릴리스 APK(가능하면 Play 등록 심사, 접근성 사용 신고서에 「사용자가 요청한 작업 대행」 명시).
-2. F2R 서버 설정 `codi.phone-portal.install-url` = F2R 홈페이지 내려받기 주소(기본 `https://feel2real.co.kr/download/codi-helper.apk`, §5-3). 서버가 릴리스를 받아 확인한 뒤 내려 준다.
+2. F2R 서버 설정 `codi.phone-portal.install-url` = F2R 홈페이지 내려받기 주소(기본 `https://feel2real.co.kr/download/codi-helper.apk`, §5-4). 서버가 릴리스를 받아 확인한 뒤 내려 준다.
 3. 코디 앱 빌드 속성 `-PcodiHelperCertSha256=<포크 서명 SHA-256>` → 자동 연결 켜짐. 포크 빌드 속성 `-PcodiCertSha256=<코디 앱 서명 SHA-256>`.
 4. 확인: 코디 앱 「내 폰 연결」 → [코디 도우미와 연결] → 「코디와 연결할까요?」 → 「연결」 → 「연결됨」.
 5. **도우미 새 릴리스 때(매번)**: woori73/codi-helper 릴리스(`codi-helper.apk`)가 GitHub에 올라간 **뒤에** F2R 서버의
    `codi.phone-portal.helper-latest.version-code`·`version-name`(application.yaml 기본값 또는 EC2 `/etc/f2r/env`의 `CODI_HELPER_LATEST_CODE`·`CODI_HELPER_LATEST_NAME`)을
    그 릴리스의 versionCode·versionName으로 올린다. 먼저 올리면 받은 APK가 옛 판이라 카드가 남는다. 값을 내리지 않는다.
-   서버는 값이 오른 것을 보고(재시작 뒤 첫 확인, 그 뒤 5분마다) 릴리스를 다시 받아 그 판 이상인 것만 `/download/codi-helper.apk`로 바꾼다(§5-3).
+   서버는 값이 오른 것을 보고(재시작 뒤 첫 확인, 그 뒤 5분마다) 릴리스를 다시 받아 그 판 이상인 것만 `/download/codi-helper.apk`로 바꾼다(§5-4).
    서명 키를 바꾸면 코디 앱 `codiHelperCertSha256`과 서버 `helper-download.cert-sha256`(`CODI_HELPER_CERT_SHA256`)을 함께 바꾼다.
 
 ## 7. 서버 설정 (`application.yaml`, 비밀값 없음)
