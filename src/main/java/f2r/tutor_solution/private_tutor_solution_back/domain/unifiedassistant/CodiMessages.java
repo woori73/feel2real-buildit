@@ -459,12 +459,12 @@ class CodiMessages implements AutoCloseable {
   private Reply receive(MessageCreateParams params, CodiAgentMcp.Turn turn, java.util.function.Consumer<String> preview,
       boolean phoneReady, String model) {
     var messages =
-        client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).beta().messages();
+        client.withOptions(o -> o.timeout(CodiLimits.TURN_BUDGET).maxRetries(0)).beta().messages();
     var call = new CodiFailureLog.Call("Claude", model);
     var text = new StringBuilder();
     long input = 0, output = 0, cacheRead = 0, cacheWrite = 0;
     boolean continued = false;
-    long deadline = System.nanoTime() + Duration.ofSeconds(235).toNanos();
+    long deadline = System.nanoTime() + CodiLimits.TURN_BUDGET.toNanos();
     try {
       do {
         var accumulator = BetaMessageAccumulator.create();

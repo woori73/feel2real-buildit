@@ -204,6 +204,17 @@
   function missingTurnAction(turn) {
     return turn?.accepted ? 'ask' : 'resend';
   }
+  // 서버가 받은 턴을 잃었을 때(배포로 서버가 다시 켜짐 등)의 안내. 실패가 아니라 멈춘 일이므로 「다시 이어서」로 고르게 한다.
+  const LOST_TURN = { message: '서버를 새로 고치는 동안 이 일이 멈췄어요. 같은 요청으로 이어서 할까요?', label: '다시 이어서' };
+  // 연결이 끊긴 뒤 다시 붙기(followTurn)의 결과로 화면이 할 일. 서버가 실패라고 말했을 때만 실패 안내를 보인다.
+  // answer: 답을 그린다 · resend: 서버가 받은 적 없는 턴이라 같은 requestId로 한 번 다시 보낸다
+  // · lost: 서버가 받은 뒤 잃었다(「다시 이어서」) · error: 서버가 실패라고 했다 · stop: 화면이 떠나 멈췄다(돌아오면 다시 붙음)
+  function followOutcome(outcome, { accepted = false, resent = false } = {}) {
+    if (!outcome) return 'stop';
+    if (outcome.answer) return 'answer';
+    if (outcome.missing) return accepted || resent ? 'lost' : 'resend';
+    return 'error';
+  }
   // 기기에 적어 둔 턴으로 같은 요청을 다시 만든다. 예전 기록(요청 본문 없음)은 글·첨부 출처로 만든다.
   function resendSubmission(turn, files) {
     const request = turn.request ? { ...turn.request } : payload(turn.requestId, null, turn.text || '');
@@ -211,7 +222,7 @@
     if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
     return { request, photos: files.length ? files : null, originals: files };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, LOST_TURN };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -849,7 +860,7 @@
     presence.hidden = false;
     pose('read'); controls();
     if (!retry && !action && currentTurn) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
-    let preview, trace, streamingText = '';
+    let preview, trace, streamingText = '', resend = null;
     const timer = setTimeout(() => controller.abort(), 240000);
     const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
     const drawPreview = () => {
@@ -961,8 +972,19 @@
           if (turn.text && turn.text !== streamingText) { streamingText = turn.text; drawPreview(); }
         });
         if (pending !== controller || principal !== owner || !outcome) return;
+        const next = followOutcome(outcome, { accepted: acceptedTurns.has(request.requestId), resent: Boolean(submission.resent) });
+        if (next === 'resend') {
+          // 서버가 받은 적 없는 턴(보내는 중 끊김): 같은 requestId로 한 번만 다시 보낸다. 서버는 같은 턴을 두 번 돌리지 않는다.
+          submission.resent = true; resend = submission; return;
+        }
+        if (next === 'lost') {
+          // 서버가 받은 뒤 잃었다(배포로 다시 켜짐 등): 실패가 아니라 멈춘 일. 턴 기록은 남겨 돌아와도 같은 안내를 보인다.
+          trace?.failOpen(); failed = submission;
+          offerRetry(submission, LOST_TURN.message, LOST_TURN.label);
+          pose('error'); return;
+        }
         try {
-          if (outcome.answer) { await complete(outcome.answer); return; }
+          if (next === 'answer') { await complete(outcome.answer); return; }
         } catch (unexpected) { error = unexpected; }
         if (outcome.error) error = new Error(outcome.error);
         if (outcome.keep) keep = true;
@@ -983,6 +1005,7 @@
         log.before(presence);
         controls();
       }
+      if (resend && principal === owner) void send(null, null, resend);
     }
   }
   function rememberTurn(owner, request, originals) {
@@ -997,9 +1020,9 @@
     acceptedTurns.add(requestId);
     void local.acceptTurn(owner, requestId).catch(() => {});
   }
-  function offerRetry(submission, message) {
+  function offerRetry(submission, message, label = '같은 요청 다시 확인') {
     status.textContent = message;
-    const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = '같은 요청 다시 확인';
+    const retryButton = document.createElement('button'); retryButton.type = 'button'; retryButton.textContent = label;
     retryButton.addEventListener('click', () => void send(null, null, submission)); status.append(retryButton);
   }
   function forgetTurn(owner, requestId) {
@@ -1094,10 +1117,10 @@
       show();
       if (outcome.missing) {
         // 서버가 이 턴을 모른다. 받은 적이 없으면(사진 올리는 중 끊김 등) 같은 요청을 그대로 다시 보낸다.
-        // 받은 뒤 잃었으면(서버 재시작) 몰래 다시 돌리지 않고 「같은 요청 다시 확인」을 보인다. 턴 기록은 남긴다.
+        // 받은 뒤 잃었으면(서버 재시작) 몰래 다시 돌리지 않고 「다시 이어서」를 보인다(실패가 아니라 멈춘 일). 턴 기록은 남긴다.
         if (missingTurnAction(saved) === 'resend') { resend = resendSubmission(saved, files); return; }
         trace?.failOpen();
-        offerRetry(resendSubmission(saved, files), '이 요청의 답을 찾지 못했습니다.');
+        offerRetry(resendSubmission(saved, files), LOST_TURN.message, LOST_TURN.label);
         pose('error'); return;
       }
       if (outcome.error) {

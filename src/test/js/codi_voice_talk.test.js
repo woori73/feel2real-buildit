@@ -76,13 +76,48 @@ test('given 답이 비어 옴 when 음성 대화 then 멈추고 안내', async (
   assert.match(messages[0], /답을 받지 못해/);
 });
 
-test('given 전화 대화 when 한두 어절만 확정되면 then 글은 직접 확인하고 자동 전송하지 않는다',async()=>{
-  for(const fragment of ['오늘','오늘 수업']){
-    let sends=0;const messages=[];
-    const loop=createTalkLoop({listen:async()=>fragment,send:async()=>{sends++;},speak:async()=>{},state:()=>{},message:s=>messages.push(s)});
-    loop.start();await tick();
-    assert.equal(sends,0);assert.equal(loop.isRunning(),false);assert.match(messages[0],/입력 내용/);
+test('given 코디가 질문한 뒤 when 「관악캠퍼스가 맞다」 두 어절 대답 then 멈추지 않고 그대로 보낸다', async () => {
+  // given: 「서울대학교 관악캠퍼스로 가시는 게 맞나요?」에 대한 대답
+  const sent = [], messages = [];
+  const loop = createTalkLoop({
+    listen: async () => '관악캠퍼스가 맞다', send: async text => { sent.push(text); return ''; },
+    speak: async () => {}, state() {}, message: m => messages.push(m)
+  });
+  // when
+  loop.start(); for (let i = 0; i < 5; i++) await tick();
+  // then: 짧다고 멈추지 않고 메시지로 보낸다(답이 비어 멈춘 안내만 남는다).
+  assert.deepEqual(sent, ['관악캠퍼스가 맞다']);
+  assert.ok(!messages.some(m => /짧게 들렸어요/.test(m)));
+});
+
+test('given 한 어절 대답·일반 짧은 말 when 전화 대화 then 그대로 보낸다', async () => {
+  for (const spoken of ['응', '오늘', '오늘 수업', '취소해']) {
+    // given
+    const sent = [];
+    const loop = createTalkLoop({
+      listen: async () => spoken, send: async text => { sent.push(text); return ''; },
+      speak: async () => {}, state() {}, message() {}
+    });
+    // when
+    loop.start(); await tick();
+    // then
+    assert.deepEqual(sent, [spoken]);
   }
+});
+
+test('given 빈 결과·문장부호만 두 번 when 전화 대화 then 보내지 않고 기존 안내로 멈춘다', async () => {
+  // given
+  const heard = ['', '…'], sent = [], messages = [];
+  const loop = createTalkLoop({
+    listen: async () => heard.shift() ?? '', send: async text => { sent.push(text); return '답'; },
+    speak: async () => {}, state() {}, message: m => messages.push(m)
+  });
+  // when
+  loop.start(); for (let i = 0; i < 5; i++) await tick();
+  // then
+  assert.deepEqual(sent, []);
+  assert.equal(loop.isRunning(), false);
+  assert.deepEqual(messages, ['말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.']);
 });
 
 test('given 짧은 대답 when 끝 문장부호가 있어도 then 들은 말을 메시지로 전송', async () => {
@@ -100,7 +135,7 @@ test('given 짧은 대답 when 끝 문장부호가 있어도 then 들은 말을 
 test('given 승인 카드나 직전 질문 when 그거 해 then 짧은 답을 메시지로 한 번 전송', async () => {
   const sent = [];
   const loop = createTalkLoop({
-    expectsReply: () => true, listen: async () => '그거 해',
+    listen: async () => '그거 해',
     send: async text => { sent.push(text); return ''; }, speak: async () => {}, state() {}, message() {}
   });
   loop.start(); await tick();
