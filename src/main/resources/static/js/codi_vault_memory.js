@@ -45,6 +45,9 @@
   async function load() {
     try { render(await api('/memory')); } catch (e) { say(e.message); }
   }
+  // 바꾸거나 지우면 금고 화면 전체(맨 위 목록·요약 포함)가 다시 읽는다. 이 칸도 같은 신호로 다시 읽는다.
+  const changed = () => document.dispatchEvent(new CustomEvent('codi-vault-changed'));
+  document.addEventListener('codi-vault-changed', load);
 
   document.addEventListener('submit', async (ev) => {
     const form = ev.target.closest('form[data-field]');
@@ -54,7 +57,7 @@
     try {
       await api('/profile', json('PUT', { field: form.dataset.field, value, itemId: form.dataset.item || null }));
       say('저장했습니다.');
-      load();
+      changed();
     } catch (e) { say(e.message); }
     form.reset();
   });
@@ -64,7 +67,7 @@
     if (!box) return;
     if (!box.checked && !confirm('이 사이트 로그인 유지를 끄고 저장된 로그인 상태를 지울까요?')) { box.checked = true; return; }
     try { await api('/sites', json('PUT', { site: box.dataset.keep, keepLogin: box.checked })); say(''); } catch (e) { say(e.message); }
-    load();
+    changed();
   });
 
   document.addEventListener('click', async (ev) => {
@@ -73,11 +76,11 @@
     try {
       if (forget && confirm('저장된 로그인 상태를 지울까요? 다음 작업 때 다시 로그인합니다.')) {
         await api('/sessions?site=' + encodeURIComponent(forget.dataset.forget), { method: 'DELETE' });
-        load();
+        changed();
       }
       if (remove && confirm('이 배송지를 지울까요?')) {
         await api('/items/' + encodeURIComponent(remove.dataset.remove), { method: 'DELETE' });
-        load();
+        changed();
       }
     } catch (e) { say(e.message); }
   });
@@ -88,7 +91,7 @@
     try {
       await api('/profile', json('PUT', { field: 'SHIPPING_ADDRESS', value: f.elements.value.value, label: f.elements.label.value || null }));
       say('배송지를 더했습니다.');
-      load();
+      changed();
     } catch (e) { say(e.message); }
     f.reset();
   });

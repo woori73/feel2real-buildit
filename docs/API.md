@@ -66,6 +66,23 @@
 - **Muse(Meta AI) 연결 — 고정 공개 클라이언트 `f2r-meta-ai`(V1215).** Muse는 사용자가 Client ID를 직접 넣는 방식이라 DCR 대신 이 고정 클라이언트를 쓴다. 원장 입력값: 서버 주소 `https://feel2real.co.kr/mcp` · Client ID `f2r-meta-ai` · Client Secret **비워 둠**(무엇을 넣어도 서버가 무시) · 동의 화면에서 F2R 로그인. Client ID 칸에 로그인 ID(예: 관리자 ID)를 넣으면 `invalid_redirect_uri`로 거절된다. callback은 정확히 `https://agent.meta.ai/api/hatch/oauth/callback`만 통과(다른 경로·http·쿼리 거절), PKCE S256·resource·scope 검사는 다른 클라이언트와 같다. Muse에는 scope 입력 칸이 없어 `scope=studio:read`(때로 `offline_access`)만 보내므로, 동의 화면이 허용 가능한 범위 전부를 보여 주고 원장이 고른 범위로 발급한다(아래 `/mcp/oauth/authorize`).
 - 추가 순서: ① 비서 앱에서 커넥터를 한 번 연결 시도 → ② 서버 로그 `MCP OAuth redirect rejected host=...` WARN(호스트만, host마다 1회)으로 호스트 확인 → ③ 그 비서의 공식 문서·개발자 화면에서 정확한 callback 주소 확인 → ④ `APP_MCP_ASSISTANT_REDIRECT_URIS`에 추가 후 재시작. callback 주소를 추측해서 넣지 않는다.
 
+## 코디 비서들에게 묻기 (V1231, 2026-12-13)
+
+원장이 코디에게 물은 질문을 휴대폰의 AI 비서 앱 여러 곳에 보내고, 비서방에 올라온 답을 도착 순서로 모아 종합 의견을 쓴다. 상세: [docs/codi/CODI_ASK_ASSISTANTS_r1.md](codi/CODI_ASK_ASSISTANTS_r1.md).
+
+**코디 대화 도구**(코디 앱 대화 턴 안, TUTOR·ADMIN, 원장 대화 받은편지함이 있을 때만 목록에 나옴)
+- `ask_assistants {question(1~1000자), assistants?[](≤6, 비서 목록 id — 비우면 지금 부를 수 있는 모든 비서)}` → `{status:"AWAITING_OWNER_BUTTON", assistants:[{id,name,route:HELPER|HANDOFF,reason}], note}`. 아무것도 보내거나 쓰지 않고 승인 카드 하나(`type=ASK_ASSISTANTS`, 도구 `ask_assistants_start`)를 올린다. 목록에 없는 id·`COMING` 400. 모델이 `ask_assistants_start`를 직접 부르면 거절(`use_draft_approval_card`).
+- 카드 승인 → `{askId, status:"QUEUED", message, askPanelUrl:"/codi/ask/{askId}"}`. 영수증에 `[비서들에게 묻는 중](/codi/ask/{askId})` 줄이 생기고 화면이 이 줄을 칸으로 바꾼다. 같은 카드(같은 `requestId`) 재승인은 같은 묻기를 돌려준다.
+
+**화면 API** `/api/codi/ask`(ADMIN·TUTOR, 원장 본인의 묻기만 — 다른 계정은 404, 응답 `Cache-Control: no-store`, POST는 같은 출처 `Origin`만 — 아니면 403)
+
+| 메서드·경로 | 입력과 결과 |
+|---|---|
+| GET `/{askId}` | `RunView {askId, code("#질문-x"), roomId, status(ASKING·SUMMARIZING·DONE), arrived[](도착 순, 답 본문 포함), pending[](답 전 — HANDOFF는 `handoffText`, 도우미가 공유로 보내는 중이면 `dispatchText`), waiting[](기다리는 비서 이름), statusLine(기다림 시간이 지나고 종합 전일 때 한 줄, 아니면 null), summary(스트리밍 중이면 지금까지, 끝나면 최종), summarizing, untrusted(답이 하나라도 있으면 true — 제3자 글), elapsedSeconds, totalSeconds(끝난 뒤), timings{firstDispatch, firstAnswer, allAnswered, summary}, waitSeconds, capSeconds}`. 답 하나: `{assistantId, name, state, route, note, seconds, dispatchSeconds, postId, body, rating, adoption, adoptionReason, handoffText, dispatchText, androidPackage, method}`. 볼 때마다 답 도착을 맞춘다(서버가 다시 떠도 이어 감). |
+| POST `/{askId}/handoff` `{assistantId}` | [지시 채우기]로 그 앱을 열었음 → 그 비서를 「보냄」으로 적어 기다린다. `RunView`. 이 묻기에 없는 비서 404. |
+| POST `/{askId}/rating` `{assistantId, rating:"UP"\|"DOWN"\|""}` | 답 카드 👍/👎(빈 값이면 지움) → 204. 답이 오기 전 409, 다른 값 400. |
+| GET `/stats?category=` | 원장 본인 비서별 모음(끝난 묻기만, 공개용 아님) `{category, categories:[{slug,label}], assistants:[{assistantId, name, asked, answered, answerRate, medianSeconds, adoptedRate, adopted, partial, ratedUp, ratedDown, upRate}], note}`. `category`는 slug(general·research·writing·study·academy·planning·tech·life·other, 모르는 값은 other). |
+
 ## 비서방 맡긴 일·서버 작업 (V1222, 2026-12-12)
 
 **MCP 도구**
@@ -6480,7 +6497,7 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 | DELETE | `/api/codi/vault/items/{id}` | 항목 삭제(물리) + 기록 |
 | DELETE | `/api/codi/vault?confirm=ALL` | 전체 삭제: 항목 전부 삭제, PC 연결 해제, 모두 끄기. `{deleted}` |
 | GET | `/api/codi/vault/events` | 최근 50건 사용·삭제 기록 |
-| GET | `/api/codi/vault/logins` | 「코디 금고 화면 하나」: 사이트마다 코디가 들어가는 방법 `[{site, approvedToday, ways[{method,lastUsedAt,note,remove,removeId}]}]`. 기존 데이터만 읽음(금고 항목·로그인 유지·이 계정의 살아 있는 바깥 AI 연결, 코디 앱 자신의 연결 제외). `method` 예: 「PC가 저장된 비밀번호로」·「공동인증서」·「로그인 유지 MM/DD까지」·「연결됨」·「저장된 카드 •••• 1234」·「신청서 칸 채우기 N칸」. `approvedToday`: 홈택스·카드매출·카드사만 true/false(오늘 원장이 승인했는지), 나머지 null. `remove`: `ITEM`→`DELETE /api/codi/vault/items/{removeId}`, `SESSION`→`DELETE /api/codi/vault/sessions?site={removeId}`, `CONNECTION`→`POST /api/mcp/connections/{removeId}/revoke`, null→버튼 없음(「내 정보」 묶음 줄). 값은 없다 |
+| GET | `/api/codi/vault/logins` | 「코디 금고 화면 하나」: 사이트마다 코디가 들어가는 방법 `[{site, approvedToday, ways[{method,lastUsedAt,note,remove,removeId}]}]`. 기존 데이터만 읽음(금고 항목·로그인 유지·이 계정의 살아 있는 바깥 AI 연결, 코디 앱 자신의 연결 제외). `method` 예: 「PC가 저장된 비밀번호로」·「공동인증서」·「로그인 유지 MM/DD까지」·「연결됨」·「저장된 카드 •••• 1234」·「신청서 칸 채우기 N칸」. 바깥 AI 연결 줄: 쓴 적이 있으면 `lastUsedAt`=마지막 사용(`mcp_grants.last_used_at`, 1분 단위)·`note` null → 화면 「마지막 오늘 09:30」, 안 썼으면 `lastUsedAt` null·`note` 「아직 안 씀 · MM/DD 연결」. `approvedToday`: 홈택스·카드매출·카드사만 true/false(오늘 원장이 승인했는지), 나머지 null. `remove`: `ITEM`→`DELETE /api/codi/vault/items/{removeId}`, `SESSION`→`DELETE /api/codi/vault/sessions?site={removeId}`, `CONNECTION`→`POST /api/mcp/connections/{removeId}/revoke`, null→버튼 없음(「내 정보」 묶음 줄). 값은 없다 |
 | GET | `/api/codi/vault/facts` | 코디(Claude)에 넘겨도 되는 메타 `{facts:["홈택스 공동인증서 있음(만료 2027-03-31, 114일 남음)"], alerts}` |
 | POST | `/api/codi/vault/devices` | `{name}` → `{id,name,token,notice}` 학원 PC 열쇠(한 번만 보임) |
 | DELETE | `/api/codi/vault/devices/{id}` | PC 연결 해제 |

@@ -57,6 +57,8 @@ final class CodiApprovalReceipt {
 
   private static List<String> links(JsonNode result) {
     var values = new LinkedHashMap<String,String>();
+    // 비서들에게 묻기: 대화 화면이 이 줄을 살아 있는 「비서들에게 묻는 중」 칸으로 바꾼다(codi_ask_panel.js).
+    values.put("비서들에게 묻는 중", result.path("askPanelUrl").asString(""));
     values.put("카톡 공유 화면 열기", result.path("sendPageUrl").asString(""));
     values.put("공유 화면 열기", result.path("shareUrl").asString(""));
     values.put("대시보드 열기", result.path("dashboardUrl").asString(""));

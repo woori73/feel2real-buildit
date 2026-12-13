@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
  *   <li>비서방 글(assistant_room_posts, RELAYED 포함) 1년 — 첨부 행은 CASCADE, 남은 저장소 파일도 지운다. 방은 남긴다.</li>
  *   <li>휴대폰 동작 기록(phone_portal_events) 90일.</li>
  *   <li>허용 AI 채널에 보낸 질문(phone_ai_channel_sends) 90일 — 행째 지운다(이 표를 세는 화면·감사가 없다).</li>
+ *   <li>비서들에게 묻기(codi_ask_runs·codi_ask_answers) 글은 비서방 글과 같이 1년 뒤 비운다. 통계 칸(글 없음)은 계속 둔다.</li>
  * </ul>
  * MySQL 잠금을 짧게 하려고 batch-size 줄씩 나눠 지우고, 한 번 돌 때 표마다 max-batches 번까지만 지운다(나머지는 다음 시간).
  */
@@ -84,6 +85,8 @@ public class RetentionCleanup {
         safely("assistant_room_posts", () -> drain(() -> deletePostBatch(postsCutoff))),
         safely("phone_portal_events", () -> drain(() -> store.deletePhonePortalEvents(eventsCutoff, batchSize))),
         safely("phone_ai_channel_sends", () -> drain(() -> store.deletePhoneAiChannelSends(sendsCutoff, batchSize))));
+    int askTexts = safely("codi_ask_texts", () -> drain(() -> store.clearCodiAskTexts(postsCutoff, batchSize)));
+    if (askTexts > 0) log.info("retention purge: codi_ask_texts={}", askTexts);
     if (result.assistantRoomPosts() + result.phonePortalEvents() + result.phoneAiChannelSends() > 0)
       log.info("retention purge: assistant_room_posts={} phone_portal_events={} phone_ai_channel_sends={}",
           result.assistantRoomPosts(), result.phonePortalEvents(), result.phoneAiChannelSends());
