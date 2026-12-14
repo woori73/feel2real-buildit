@@ -26,19 +26,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 받아쓰기 다듬기. 휴대폰이 받아쓰기 한 번의 녹음(WAV)을 보내면 OpenAI 받아쓰기 모델로 다시 받아써 글만 돌려준다.
+ * 받아쓰기(ChatGPT 앱 방식, 원장 2026-12-14). 코디 화면이 말 한 번을 통째로 녹음해(브라우저 MediaRecorder: webm·mp4·ogg,
+ * 예전 앱은 WAV) 보내면 OpenAI 받아쓰기 모델로 한 번 받아써 글만 돌려준다. 휴대폰 음성 인식기의 중간 결과는 쓰지 않는다.
  *
  * <ul>
  *   <li>녹음은 메모리에서만 다루고 저장·기록하지 않는다. 받아쓴 글도 로그에 남기지 않는다.
+ *   <li>말 길이에 자체 상한을 두지 않는다. 크기 한도는 OpenAI 받아쓰기 파일 한도(25MB)뿐이다.
  *   <li>모델에 주는 낱말 힌트(prompt)는 코디 용어와 비서 이름 목록({@code codi/assistant-catalog.json})뿐이다. 학생 이름은 넣지 않는다.
  *   <li>{@code codi.dictation.enabled}(기본 true)가 꺼졌거나 ChatGPT 열쇠(금고 또는 {@code CODI_OPENAI_KEY_FILE})가 없으면 503.
  * </ul>
  */
 @Service
 public class CodiDictation {
-  /** 16kHz·모노·16비트로 3분 = 5,760,000바이트 + WAV 머리. */
-  static final int MAX_BYTES = 6_000_000;
-  static final int MAX_SECONDS = 180;
+  /** OpenAI 받아쓰기 파일 한도(25MB). 코디 자체 상한은 없다. opus 녹음이면 한 시간이 넘는 말도 들어간다. */
+  static final int MAX_BYTES = 25 * 1024 * 1024;
   static final String DISABLED = "받아쓰기 다듬기가 꺼져 있습니다.";
   static final String TERMS = "코디, 비서방, 도우미, 원장님, F2R, 내신 Wiki";
 
@@ -81,18 +82,20 @@ public class CodiDictation {
     return "코디에게 하는 말을 받아쓴 글입니다. 자주 나오는 이름: " + String.join(", ", words) + ".";
   }
 
-  /** WAV 녹음을 받아써 글을 돌려준다. 빈 글이면 빈 문자열. */
-  public String transcribe(byte[] wav) {
+  /** 녹음 한 번을 받아써 글을 돌려준다. 빈 글이면 빈 문자열. */
+  public String transcribe(byte[] audio, String contentType) {
     if (!enabled || model.isEmpty()) throw new DemoFeatureDisabledException(DISABLED);
-    double seconds = seconds(wav);
-    if (seconds > MAX_SECONDS) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "받아쓰기는 3분까지입니다.");
+    String fileName = fileName(contentType);
+    if (audio == null || audio.length == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "녹음이 비어 있습니다.");
+    if (audio.length > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "녹음은 25MB까지 받아쓸 수 있습니다.");
     String apiKey = key.get();
     if (apiKey == null || apiKey.isBlank()) throw new DemoFeatureDisabledException(DISABLED);
     String boundary = "codi-" + UUID.randomUUID();
     try {
-      Reply reply = transport.post(endpoint, apiKey, "multipart/form-data; boundary=" + boundary, multipart(boundary, wav));
+      Reply reply = transport.post(endpoint, apiKey, "multipart/form-data; boundary=" + boundary,
+          multipart(boundary, audio, fileName, mediaType(contentType)));
       if (reply.status() / 100 != 2 || reply.body() == null)
-        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰기를 다듬지 못했습니다.");
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰지 못했습니다.");
       return json.readTree(reply.body()).path("text").asText("").strip();
     } catch (IOException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰기 서버에 연결하지 못했습니다.");
@@ -102,24 +105,31 @@ public class CodiDictation {
     }
   }
 
-  /** WAV 머리(RIFF·WAVE, 28번째 바이트의 초당 바이트 수)로 길이를 잰다. WAV가 아니면 400. */
-  static double seconds(byte[] wav) {
-    if (wav == null || wav.length <= 44 || wav[0] != 'R' || wav[1] != 'I' || wav[2] != 'F' || wav[3] != 'F'
-        || wav[8] != 'W' || wav[9] != 'A' || wav[10] != 'V' || wav[11] != 'E')
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "WAV 녹음만 받습니다.");
-    long byteRate = (wav[28] & 0xffL) | (wav[29] & 0xffL) << 8 | (wav[30] & 0xffL) << 16 | (wav[31] & 0xffL) << 24;
-    if (byteRate <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "WAV 녹음만 받습니다.");
-    return (wav.length - 44) / (double) byteRate;
+  /** 녹음 형식(Content-Type의 앞부분). */
+  private static String mediaType(String contentType) {
+    return contentType == null ? "" : contentType.split(";", 2)[0].strip().toLowerCase(java.util.Locale.ROOT);
   }
 
-  private byte[] multipart(String boundary, byte[] wav) throws IOException {
-    var out = new ByteArrayOutputStream(wav.length + 1024);
+  /** OpenAI는 파일 이름의 확장자로 형식을 안다. 브라우저 녹음 형식과 예전 앱의 WAV만 받는다(그 밖은 415). */
+  static String fileName(String contentType) {
+    return switch (mediaType(contentType)) {
+      case "audio/webm" -> "dictation.webm";
+      case "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac" -> "dictation.mp4";
+      case "audio/ogg" -> "dictation.ogg";
+      case "audio/mpeg", "audio/mp3" -> "dictation.mp3";
+      case "audio/wav", "audio/x-wav", "audio/wave" -> "dictation.wav";
+      default -> throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "녹음 형식을 받아쓸 수 없습니다.");
+    };
+  }
+
+  private byte[] multipart(String boundary, byte[] audio, String fileName, String type) throws IOException {
+    var out = new ByteArrayOutputStream(audio.length + 1024);
     field(out, boundary, "model", model);
     field(out, boundary, "prompt", prompt);
     field(out, boundary, "response_format", "json");
-    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\n"
-        + "Content-Type: audio/wav\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-    out.write(wav);
+    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n"
+        + "Content-Type: " + type + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+    out.write(audio);
     out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
     return out.toByteArray();
   }
@@ -146,7 +156,7 @@ public class CodiDictation {
     HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     return (uri, apiKey, contentType, body) -> {
       HttpRequest request = HttpRequest.newBuilder(uri)
-          .timeout(Duration.ofSeconds(30))
+          .timeout(Duration.ofMinutes(5)) // 긴 말도 끝까지 받아쓰게(자체 상한 아님)
           .header("Authorization", "Bearer " + apiKey)
           .header("Content-Type", contentType)
           .POST(HttpRequest.BodyPublishers.ofByteArray(body))
