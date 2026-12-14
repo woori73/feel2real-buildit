@@ -1115,5 +1115,66 @@ class PhoneTaskLoopTest {
     assertThat(failed.summary()).doesNotContain("접근성");
     assertThat(next.status()).isEqualTo(Status.DONE);
   }
+
+  @Test
+  void givenModelWritesAPlan_whenTheLoopTakesSteps_thenEveryStepGetsAScreenshotAndThePlanAndScreenHistoryComeBack() {
+    // given: 다른 AI 앱에 묻는 작업 — 모델이 첫 걸음에 계획을 적는다
+    var jpegs = new ArrayList<String>();
+    var seen = new ArrayList<String>();
+    var planned = new ArrayDeque<PhoneBrain.Move>(List.of(
+        new PhoneBrain.Move("phone_tap", Map.of("node", 1), "계획: 입력칸에 질문 넣기 → 보내기 → 답 기다려 읽기"),
+        new PhoneBrain.Move("phone_done", Map.of("result", "끝"))));
+    PhoneBrain recording = (goal, observation, jpeg) -> {
+      jpegs.add(jpeg);
+      seen.add(observation);
+      return planned.removeFirst();
+    };
+    var loop = new PhoneTaskLoop(recording, connections, access, store, screenshots, clock, 5, 60, 0);
+    phone(7, state("AI 비서", button("새 대화", 300)));
+    // when
+    var result = loop.run(7, "AI 비서 앱에 오늘 날씨 물어봐");
+    // then: 사진은 매 걸음, 둘째 걸음은 계획과 지난 화면을 돌려받는다
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(jpegs).hasSize(2).doesNotContainNull();
+    assertThat(seen.get(0)).doesNotContain("\"plan\"");
+    assertThat(seen.get(1)).contains("\"plan\"", "입력칸에 질문 넣기", "\"history\"", "1걸음", "AI 비서");
+  }
+
+  @Test
+  void givenALongAnswerOnScreen_whenBuildingTheObservation_thenTheCutTextComesWhole() {
+    // given: 트리 글은 100자에서 잘린다
+    String answer = "가".repeat(150);
+    var raw = PortalProtocol.JSON.readTree(state("AI 비서", text(answer, 400), button("보내기", 2000)));
+    // when
+    String observation = PhoneTaskLoop.observation(PhoneScreen.parse(raw), PhoneScreen.parse(raw, PhoneScreen.READ_TEXT),
+        new ArrayDeque<>(), new ArrayDeque<>(), "계획: 읽기", 3, 60);
+    // then
+    assertThat(observation).contains("\"long_text\"", answer, "\"plan\":\"계획: 읽기\"").doesNotContain("\"history\"");
+  }
+
+  @Test
+  void givenAnAnswerStillGrowing_whenComparingScreens_thenTheSignatureChangesUntilItStops() {
+    // given
+    var growing = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("AI 비서", text("답의 앞부분", 400))), PhoneScreen.READ_TEXT);
+    var grown = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("AI 비서", text("답의 앞부분 그리고 뒷부분", 400))),
+        PhoneScreen.READ_TEXT);
+    var again = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("AI 비서", text("답의 앞부분 그리고 뒷부분", 400))),
+        PhoneScreen.READ_TEXT);
+    // when / then
+    assertThat(PhoneTaskLoop.signature(growing)).isNotEqualTo(PhoneTaskLoop.signature(grown));
+    assertThat(PhoneTaskLoop.signature(grown)).isEqualTo(PhoneTaskLoop.signature(again));
+  }
+
+  @Test
+  void givenAnotherAiAppsLongAnswer_whenTheModelFinishes_thenTheWholeAnswerIsReturned() {
+    // given
+    String answer = "공공 AI 앱의 답: " + "나".repeat(1500);
+    moves.add(move("phone_done", "result", answer));
+    phone(7, state("AI 비서", text("답", 400)));
+    // when
+    var result = loop(5, 60).run(7, "공공 AI 앱에 물어봐");
+    // then
+    assertThat(result.summary()).isEqualTo(answer);
+  }
 }
 

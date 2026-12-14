@@ -154,4 +154,34 @@ class CodiPhoneTest {
     assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKey("phone_ask_device_assistant");
     assertThat(demo.system().toString()).doesNotContain("phone_ask_device_assistant");
   }
+
+  @Test
+  void givenAnyPhoneRequest_whenBuilt_thenToolChoiceIsAutoWithOneCallAndHelperKnowsHowToChatWithAnotherAiApp() {
+    // given / when: 현재 모델은 강제 도구 선택(any)을 거절하고 thinking과도 함께 못 쓴다
+    var demo = CodiPhonePlanner.request("test", "공공 AI 앱에 물어봐", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "공공 AI 앱에 물어봐", "{}", null, true);
+    // then
+    for (var request : List.of(demo, portal)) {
+      assertThat(request.toolChoice().orElseThrow().isAuto()).isTrue();
+      assertThat(request.toolChoice().orElseThrow().asAuto().disableParallelToolUse()).contains(true);
+      assertThat(request.system().toString()).contains("매번 도구 하나를 꼭 부릅니다");
+    }
+    assertThat(portal.system().toString())
+        .contains("다른 AI 비서 앱", "입력칸", "보내기", "phone_screen으로 기다립니다", "long_text", "phone_done(result)에 그 비서의 답",
+            "계획:", "plan", "history");
+    assertThat(demo.system().toString()).doesNotContain("다른 AI 비서 앱");
+  }
+
+  @Test
+  void givenModelWritesTextBeforeItsTool_whenReadingTheNote_thenThePlanIsKeptAndNoTextMeansNull() {
+    // given
+    var withPlan = mock(com.anthropic.models.messages.Message.class);
+    when(withPlan.content()).thenReturn(List.of(com.anthropic.models.messages.ContentBlock.ofText(
+        com.anthropic.models.messages.TextBlock.builder().text(" 계획: 보내기 누르기 ").citations(List.of()).build())));
+    var silent = mock(com.anthropic.models.messages.Message.class);
+    when(silent.content()).thenReturn(List.of());
+    // when / then
+    assertThat(CodiPhonePlanner.note(withPlan)).isEqualTo("계획: 보내기 누르기");
+    assertThat(CodiPhonePlanner.note(silent)).isNull();
+  }
 }

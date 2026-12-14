@@ -89,10 +89,10 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     return phoneStep(goal, observation, jpeg, false);
   }
 
-  /** portal=true: 「코디 도우미」 두뇌 요청(phone_open_link 포함). */
+  /** portal=true: 「코디 도우미」 두뇌 요청(phone_open_link 포함). 화면 조작은 여러 단계 판단이라 adaptive thinking을 켠다. */
   Message phoneStep(String goal, String observation, String jpeg, boolean portal) {
     requireAvailable();
-    return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg, portal), false);
+    return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg, portal), true);
   }
 
   /** 비서들에게 묻기 종합 의견: 고정 지시는 prompt caching, 글 조각은 나오는 대로 delta로. 도구·학원 자료 없음. */
