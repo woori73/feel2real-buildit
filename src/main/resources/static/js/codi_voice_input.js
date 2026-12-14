@@ -260,6 +260,7 @@
     mic.setAttribute('aria-label', '학원 업무 ' + (busy ? '음성 입력 멈추기' : '음성 입력'));
     input.placeholder = busy ? hints[value] : placeholder;
     app.classList.toggle('voice-active', busy);
+    window.dispatchEvent(new Event('codi-voice-state')); // ↑ 단추가 받아쓰는 중에도 눌리게(codi_work_agent.js)
     window.dispatchEvent(new CustomEvent('codi-voice-pose', { detail: busy ? (value === 'converting' ? 'read' : 'input') : input.value ? 'read' : 'idle' }));
     controls();
   }

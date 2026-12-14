@@ -57,11 +57,13 @@ test('given 전화 대화 when 쉬어 가며 길게 말한 뒤 조용해지면 t
   const parts = ['내일 오후 세 시 수업을 네 시로 옮기고 ', '학부모님들께 안내 문자 보낼 준비해 줘 ', '그리고 보강 일정도 같이 정리해 줘'];
   await page.locator('#codiTalk').click();
   await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
-  // when: 말 → 1초 쉼(끊지 않음) → 말 → 조용
+  // when: 말(0.5초 소리) → 1초 쉼(끊지 않음) → 말(0.5초 소리) → 조용
   await page.evaluate(text => window.mediaProbe.say(text), parts[0]);
+  await page.waitForTimeout(500);
   await page.evaluate(() => window.mediaProbe.silence());
   await page.waitForTimeout(1000);
   await page.evaluate(texts => texts.forEach(text => window.mediaProbe.say(text)), parts.slice(1));
+  await page.waitForTimeout(500);
   await page.evaluate(() => window.mediaProbe.silence());
   // then
   await expect.poll(() => session.calls.length, { timeout: 10000 }).toBe(1);

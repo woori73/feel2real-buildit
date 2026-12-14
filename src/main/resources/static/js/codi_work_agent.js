@@ -406,7 +406,8 @@
     photoToggle.disabled = blocked;
     for (const field of [photoInput,$('codiPdf'),$('codiVideoInput')].filter(Boolean)) field.disabled = blocked;
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
-    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
+    // 받아쓰는 중(입력창은 아직 비어 있음)에도 ↑ 로 녹음을 끝내 받아쓰고 바로 보낼 수 있다.
+    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length && !app.classList.contains('voice-active'));
     for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
       button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
     }
@@ -1470,5 +1471,6 @@
   });
   window.addEventListener('pagehide', clear);
   window.visualViewport?.addEventListener('resize', controls);
+  window.addEventListener('codi-voice-state', controls);
   controls();
 })();
