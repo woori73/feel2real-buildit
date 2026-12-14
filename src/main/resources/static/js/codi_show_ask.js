@@ -27,6 +27,36 @@
     return new File([bytes], 'camera-' + now + '.jpg', { type: 'image/jpeg' });
   }
 
+  // 「넘기며 찍기」(원장 2026-12-14): 카메라를 켠 채 시험지·교재를 한 장씩 넘기면, 화면이 움직였다가 멈춘 순간 코디가 알아서 찍어 첨부에 쌓는다.
+  // 다 넘긴 뒤 「채점해 줘」라고 한 번 말하면 찍힌 장이 모두 함께 간다. 판단은 작은 흑백 견본(32×24)의 밝기 차이만 본다.
+  const AUTO = { sampleMs: 250, move: 18, still: 6, stillSamples: 3, duplicate: 10 };
+
+  /** 두 견본(같은 길이의 밝기 배열)의 평균 밝기 차이(0~255). 견본이 없거나 길이가 다르면 255(완전히 다름). */
+  function diffScore(a, b) {
+    if (!a || !b || a.length !== b.length || a.length === 0) return 255;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / a.length;
+  }
+
+  /**
+   * 넘기며 찍기의 다음 상태. state = {moving, still}. diff는 직전 견본과의 차이, sinceShot은 마지막으로 찍은 장과의 차이.
+   * 화면이 크게 움직인 뒤(moving) stillSamples번 이어 멈추면 한 장 찍는다. 마지막 장과 거의 같으면(같은 쪽) 찍지 않는다.
+   */
+  function nextAutoState(state, diff, sinceShot, opts = AUTO) {
+    const moving = state.moving || diff >= opts.move;
+    if (!moving) return { state: { moving: false, still: 0 }, capture: false };
+    const still = diff <= opts.still ? state.still + 1 : 0;
+    if (still < opts.stillSamples) return { state: { moving: true, still }, capture: false };
+    return { state: { moving: false, still: 0 }, capture: sinceShot >= opts.duplicate };
+  }
+
+  /** 찍은 장 수 안내 한 줄. */
+  function autoNote(count) {
+    if (count <= 0) return '한 장씩 넘겨 주세요. 넘긴 뒤 멈추면 코디가 찍어요.';
+    return count + '장 찍었어요. 다 넘겼으면 「채점해 줘」처럼 말해 주세요.';
+  }
+
   /** 카메라를 켜지 못한 이유(사람이 할 일만 짧게). */
   function cameraMessage(error) {
     const name = error?.name || '';
@@ -38,18 +68,21 @@
     return '카메라를 켜지 못했어요. 잠시 뒤 다시 눌러 주세요.';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { frameSize, shouldAttachFrame, dataUrlFile, cameraMessage };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { frameSize, shouldAttachFrame, dataUrlFile, cameraMessage, diffScore, nextAutoState, autoNote, AUTO };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), panel = $('codiShowAsk'), openButton = $('codiShowAskOpen'),
     closeButton = $('codiShowAskClose'), note = $('codiShowAskNote'), form = $('codiWorkForm'), input = $('codiWorkCommand'),
-    sendButton = $('codiWorkSend'), photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle');
+    sendButton = $('codiWorkSend'), photoPanel = $('codiGradingPhotos'), photoToggle = $('codiPhotoToggle'),
+    shutter = $('codiShowAskShot'), autoButton = $('codiShowAskAuto');
   if (!panel || !openButton || !form || !input) return;
   let stream = null, video = null, principal = null, owner = null, starting = 0;
+  let autoTimer = null, autoState = { moving: false, still: 0 }, lastSample = null, lastShot = null, shots = 0;
 
   function stop() {
     starting++;
+    stopAuto();
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     // 카메라 화면은 켤 때만 만든다(평소 화면에는 영상 요소가 코디 얼굴 하나뿐).
@@ -103,6 +136,50 @@
     return dataUrlFile(canvas.toDataURL('image/jpeg', 0.92));
   }
 
+  /** 작은 흑백 견본(32×24 밝기 배열). 화면이 없으면 null. */
+  function sample() {
+    if (!video || !(video.videoWidth > 0)) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 32; canvas.height = 24;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(video, 0, 0, 32, 24);
+    const rgba = context.getImageData(0, 0, 32, 24).data, gray = new Array(32 * 24);
+    for (let i = 0; i < gray.length; i++) gray[i] = (rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10;
+    return gray;
+  }
+
+  /** 지금 장면을 첨부에 한 장 더한다(보내지 않음). 붙였으면 true. */
+  function shoot(signature) {
+    const file = frame();
+    if (!file || !window.codiAttachScreen?.(file)) return false;
+    lastShot = signature || sample();
+    shots++;
+    note.textContent = autoNote(shots);
+    return true;
+  }
+
+  function tick() {
+    const current = sample();
+    if (!current) return;
+    const step = nextAutoState(autoState, diffScore(lastSample, current), diffScore(lastShot, current));
+    autoState = step.state; lastSample = current;
+    if (step.capture) shoot(current);
+  }
+
+  function startAuto() {
+    if (autoTimer || !stream) return;
+    autoState = { moving: true, still: 0 }; lastSample = null; lastShot = null; shots = 0;
+    autoTimer = setInterval(tick, AUTO.sampleMs);
+    autoButton?.setAttribute('aria-pressed', 'true');
+    note.textContent = autoNote(0);
+  }
+
+  function stopAuto() {
+    if (autoTimer) clearInterval(autoTimer);
+    autoTimer = null;
+    autoButton?.setAttribute('aria-pressed', 'false');
+  }
+
   // 대화 화면의 보내기(↑ 단추·Enter·전화 모드의 자동 보내기)보다 먼저 장면을 붙인다. 붙인 뒤 보내기는 평소대로 한다.
   document.addEventListener('submit', event => {
     if (event.target !== form) return;
@@ -115,6 +192,10 @@
 
   openButton.addEventListener('click', () => { if (stream) stop(); else void start(); });
   closeButton?.addEventListener('click', stop);
+  shutter?.addEventListener('click', () => { if (stream) shoot(); });
+  autoButton?.addEventListener('click', () => { if (autoTimer) { stopAuto(); note.textContent = autoNote(shots); } else startAuto(); });
+  // 보내면(채점해 줘 등) 찍은 장은 그 질문과 함께 갔으니 넘기며 찍기를 멈춘다.
+  form.addEventListener('submit', () => { if (autoTimer) stopAuto(); });
   // 다른 앱으로 가거나 화면을 떠나면 카메라를 끈다(돌아와서 다시 켜는 것은 사람).
   document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(); });
   window.addEventListener('pagehide', stop);

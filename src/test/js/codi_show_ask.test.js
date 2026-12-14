@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { frameSize, shouldAttachFrame, dataUrlFile, cameraMessage } = require('../../main/resources/static/js/codi_show_ask.js');
+const { frameSize, shouldAttachFrame, dataUrlFile, cameraMessage, diffScore, nextAutoState, autoNote, AUTO } = require('../../main/resources/static/js/codi_show_ask.js');
 
 test('given a 4K camera frame when sizing then the long side shrinks to 2000 like photo attachments', () => {
   // given
@@ -71,4 +71,54 @@ test('given camera errors when explaining then the person gets one short next st
   assert.match(messages[2], /다른 앱이 카메라/);
   assert.match(messages[3], /사진 찍기/);
   assert.match(messages[4], /다시 눌러/);
+});
+
+test('given same and different brightness samples when scoring then same is 0 and missing or mismatched is 255', () => {
+  // given
+  const a = [10, 20, 30], b = [10, 20, 30], c = [40, 50, 60];
+  // when
+  const same = diffScore(a, b), changed = diffScore(a, c), missing = diffScore(null, a), mismatched = diffScore(a, [1]);
+  // then
+  assert.equal(same, 0);
+  assert.equal(changed, 30);
+  assert.equal(missing, 255);
+  assert.equal(mismatched, 255);
+});
+
+test('given a page turn then the camera settles when stepping auto capture then one shot after the settle', () => {
+  // given: 크게 움직임 → 멈춤 3번
+  let state = { moving: false, still: 0 };
+  const diffs = [40, 2, 2, 2];
+  const shots = [];
+  // when
+  for (const diff of diffs) {
+    const step = nextAutoState(state, diff, 50);
+    state = step.state; shots.push(step.capture);
+  }
+  // then
+  assert.deepEqual(shots, [false, false, false, true]);
+  assert.deepEqual(state, { moving: false, still: 0 });
+});
+
+test('given a still camera or the same page as the last shot when stepping auto capture then no shot', () => {
+  // given
+  const resting = { moving: false, still: 0 }, settling = { moving: true, still: AUTO.stillSamples - 1 };
+  // when
+  const idle = nextAutoState(resting, 2, 99);
+  const samePage = nextAutoState(settling, 1, AUTO.duplicate - 1);
+  const shaking = nextAutoState(settling, AUTO.still + 1, 99);
+  // then
+  assert.equal(idle.capture, false);
+  assert.equal(samePage.capture, false);
+  assert.equal(shaking.capture, false);
+  assert.equal(shaking.state.still, 0);
+});
+
+test('given shot counts when writing the note then guide turning pages first and asking to grade after', () => {
+  // given / when
+  const none = autoNote(0), three = autoNote(3);
+  // then
+  assert.match(none, /넘겨/);
+  assert.match(three, /^3장 찍었어요/);
+  assert.match(three, /채점해 줘/);
 });
