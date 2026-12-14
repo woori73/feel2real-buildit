@@ -59,6 +59,9 @@ public final class CodiCallService extends Service {
   interface Listener {
     void hangUp();
 
+    /** 알림·떠 있는 코디의 「말 보내기」: 지금 듣는 차례를 끝내 받아쓰고 보낸다. */
+    void sendTurn();
+
     void screen(String jpegBase64);
 
     void ended();
@@ -67,6 +70,7 @@ public final class CodiCallService extends Service {
   static final String ACTION_START = "kr.co.feel2real.codi.CALL_START";
   static final String ACTION_HANG_UP = "kr.co.feel2real.codi.CALL_HANG_UP";
   static final String ACTION_SHOW_SCREEN = "kr.co.feel2real.codi.CALL_SHOW_SCREEN";
+  static final String ACTION_SEND_TURN = "kr.co.feel2real.codi.CALL_SEND_TURN";
   private static final int NOTIFICATION_ID = 4173;
   private static final long CAPTURE_SETTLE_MS = 350L;
   private static final long CAPTURE_TIMEOUT_MS = 2000L;
@@ -152,6 +156,10 @@ public final class CodiCallService extends Service {
     }
     if (ACTION_SHOW_SCREEN.equals(action)) {
       if (running == this) showScreen();
+      return START_NOT_STICKY;
+    }
+    if (ACTION_SEND_TURN.equals(action)) {
+      if (running == this) sendTurn();
       return START_NOT_STICKY;
     }
     if (ended) {
@@ -248,6 +256,7 @@ public final class CodiCallService extends Service {
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setContentIntent(openApp())
+        .addAction(0, CodiCall.SEND_TURN, self(ACTION_SEND_TURN, 2))
         .addAction(0, CodiCall.HANG_UP, self(ACTION_HANG_UP, 1))
         .build();
   }
@@ -266,6 +275,12 @@ public final class CodiCallService extends Service {
     Intent intent = new Intent(this, CodiCallService.class).setAction(action);
     return PendingIntent.getService(
         this, code, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  /** 말 보내기: 웹 화면의 전화 루프가 지금 차례를 끝내 받아쓰고 보낸다. */
+  private void sendTurn() {
+    Listener page = listener;
+    if (page != null) page.sendTurn();
   }
 
   /** 끝내기: 떠 있는 코디·화면 공유·알림을 모두 거둔다. 여러 번 불려도 한 번만 처리한다. */
@@ -323,6 +338,12 @@ public final class CodiCallService extends Service {
     LinearLayout actions = new LinearLayout(this);
     actions.setOrientation(LinearLayout.VERTICAL);
     actions.setGravity(Gravity.CENTER_HORIZONTAL);
+    Button send = smallButton(CodiCall.SEND_TURN, "#2F6B57");
+    send.setOnClickListener(v -> {
+      setBubbleExpanded(false);
+      sendTurn();
+    });
+    actions.addView(send);
     Button open = smallButton(CodiCall.OPEN, "#2F6B57");
     open.setOnClickListener(v -> {
       setBubbleExpanded(false);
@@ -356,12 +377,13 @@ public final class CodiCallService extends Service {
     params.x = 0;
     params.y = CodiCall.edgeY(getResources().getDisplayMetrics().heightPixels, dp(CodiCall.FACE_DP + 8));
 
-    // 얼굴을 끌면 옮기고, 그냥 누르면 펼치거나 접는다(펼친 카드의 「코디 열기」로 코디로 돌아간다).
+    // 얼굴을 끌면 옮기고, 한 번 누르면 말을 보내고(코디가 답한다), 길게 누르면 카드를 펼치거나 접는다.
     face.setOnTouchListener(
         new View.OnTouchListener() {
           float downX, downY;
           int startX, startY;
           boolean moved;
+          long downAt;
 
           @Override
           public boolean onTouch(View view, MotionEvent event) {
@@ -372,6 +394,7 @@ public final class CodiCallService extends Service {
                 startX = params.x;
                 startY = params.y;
                 moved = false;
+                downAt = event.getEventTime();
                 return true;
               case MotionEvent.ACTION_MOVE:
                 float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
@@ -383,7 +406,12 @@ public final class CodiCallService extends Service {
                 }
                 return true;
               case MotionEvent.ACTION_UP:
-                setBubbleExpanded(CodiCall.expandedAfterTap(bubbleExpanded, moved));
+                CodiCall.FaceTap tap = CodiCall.faceTap(bubbleExpanded, moved, event.getEventTime() - downAt);
+                if (tap == CodiCall.FaceTap.TOGGLE) setBubbleExpanded(!bubbleExpanded);
+                if (tap == CodiCall.FaceTap.SEND) {
+                  sendTurn();
+                  toast(CodiCall.SENT_TURN);
+                }
                 return true;
               default:
                 return false;

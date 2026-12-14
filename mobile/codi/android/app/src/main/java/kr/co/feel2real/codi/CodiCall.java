@@ -15,6 +15,8 @@ final class CodiCall {
   static final String TITLE = "코디 통화 중";
   static final String TEXT = "다른 앱을 써도 코디가 계속 듣고 답해요.";
   static final String HANG_UP = "끝내기";
+  /** 지금까지 한 말을 받아쓰고 코디에게 보낸다(코디 화면의 ↑ 와 같다). */
+  static final String SEND_TURN = "말 보내기";
   static final String SHOW_SCREEN = "화면 보여주기";
   static final String OPEN = "코디 열기";
   static final String SCREEN_SENT = "화면 1장을 코디에게 보냈어요";
@@ -64,12 +66,21 @@ final class CodiCall {
   /** 떠 있는 코디가 처음 놓이는 높이(화면 높이 대비 %). 위쪽 검색·메뉴 단추와 아래쪽 입력칸을 피해 오른쪽 가장자리 가운데 아래. */
   static final int EDGE_Y_PERCENT = 55;
 
+  /** 얼굴을 뗐을 때 할 일. */
+  enum FaceTap { NONE, SEND, TOGGLE }
+
+  /** 이만큼 누르고 있으면 「길게 누름」: 카드(코디 열기·화면 보여주기·끝내기)를 펼치거나 접는다. */
+  static final long LONG_PRESS_MS = 500L;
+  static final String SENT_TURN = "말을 코디에게 보냈어요";
+
   /**
-   * 얼굴을 누른 뒤 펼침 상태. 끌어서 옮겼으면 그대로, 그냥 눌렀으면 뒤집는다. 처음에는 접혀 있어(얼굴만) 큰 카드(코디 열기·화면 보여주기·
-   * 끝내기)는 사용자가 얼굴을 눌렀을 때만 보인다.
+   * 원장 요청(2026-12-15): 접힌 얼굴을 한 번 누르면 지금까지 한 말을 보내 코디가 답하게 한다(코디 화면의 ↑ 와 같다). 길게 누르면 카드를
+   * 펼치고, 펼친 카드는 얼굴을 다시 누르면 접는다. 끌어서 옮겼으면 아무것도 하지 않는다.
    */
-  static boolean expandedAfterTap(boolean expanded, boolean moved) {
-    return moved ? expanded : !expanded;
+  static FaceTap faceTap(boolean expanded, boolean moved, long heldMs) {
+    if (moved) return FaceTap.NONE;
+    if (expanded || heldMs >= LONG_PRESS_MS) return FaceTap.TOGGLE;
+    return FaceTap.SEND;
   }
 
   /** 접힌 얼굴의 처음 세로 위치(px): 화면 높이의 EDGE_Y_PERCENT 지점, 얼굴이 화면 밖으로 나가지 않게. */

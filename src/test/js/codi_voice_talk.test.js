@@ -481,3 +481,28 @@ test('given 재생이 막힘 when playParts then 그 덩어리부터 기본 목�
   assert.deepEqual(spoken, ['하나. 둘.']);
   assert.deepEqual(stopped, []);
 });
+
+test('given 다른 앱에서 통화 중 when 떠 있는 코디·알림의 「말 보내기」(send 이벤트) then 지금 차례를 끝내 보낸다', async () => {
+  // given
+  const plugin = fakeCallPlugin();
+  let sent = 0;
+  const bridge = createCallBridge(plugin, { hangUp: () => {}, screen: () => {}, send: () => { sent++; } });
+  await bridge.state('listening');
+  // when
+  plugin.listeners.send();
+  // then
+  assert.equal(sent, 1);
+});
+
+test('given 통화가 끝난 뒤 when 늦게 온 「말 보내기」 then 무시한다', async () => {
+  // given
+  const plugin = fakeCallPlugin();
+  let sent = 0;
+  const bridge = createCallBridge(plugin, { hangUp: () => {}, screen: () => {}, send: () => { sent++; } });
+  await bridge.state('listening');
+  await bridge.state('idle');
+  // when
+  plugin.listeners.send();
+  // then
+  assert.equal(sent, 0);
+});

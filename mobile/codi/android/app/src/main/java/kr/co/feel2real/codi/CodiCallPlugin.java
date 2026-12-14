@@ -116,6 +116,11 @@ public class CodiCallPlugin extends Plugin implements CodiCallService.Listener {
   }
 
   @Override
+  public void sendTurn() {
+    notifyListeners("send", new JSObject());
+  }
+
+  @Override
   public void screen(String jpegBase64) {
     JSObject data = new JSObject();
     data.put("image", jpegBase64);
