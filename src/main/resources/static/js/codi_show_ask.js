@@ -29,7 +29,7 @@
 
   // 「넘기며 찍기」(원장 2026-12-14): 카메라를 켠 채 시험지·교재를 한 장씩 넘기면, 화면이 움직였다가 멈춘 순간 코디가 알아서 찍어 첨부에 쌓는다.
   // 다 넘긴 뒤 「채점해 줘」라고 한 번 말하면 찍힌 장이 모두 함께 간다. 판단은 작은 흑백 견본(32×24)의 밝기 차이만 본다.
-  const AUTO = { sampleMs: 250, move: 18, still: 6, stillSamples: 3, duplicate: 10 };
+  const AUTO = { sampleMs: 250, move: 18, still: 6, stillSamples: 3, duplicate: 10, limit: 20 };
 
   /** 두 견본(같은 길이의 밝기 배열)의 평균 밝기 차이(0~255). 견본이 없거나 길이가 다르면 255(완전히 다름). */
   function diffScore(a, b) {
@@ -52,7 +52,8 @@
   }
 
   /** 찍은 장 수 안내 한 줄. */
-  function autoNote(count) {
+  function autoNote(count, attached = count) {
+    if (attached >= AUTO.limit) return AUTO.limit + '장이 찼어요. 「채점해 줘」로 먼저 보낸 뒤 이어서 넘겨 주세요.';
     if (count <= 0) return '한 장씩 넘겨 주세요. 넘긴 뒤 멈추면 코디가 찍어요.';
     return count + '장 찍었어요. 다 넘겼으면 「채점해 줘」처럼 말해 주세요.';
   }
@@ -154,7 +155,9 @@
     if (!file || !window.codiAttachScreen?.(file)) return false;
     lastShot = signature || sample();
     shots++;
-    note.textContent = autoNote(shots);
+    const attached = window.codiAttachmentCount?.() || shots;
+    note.textContent = autoNote(shots, attached);
+    if (attached >= AUTO.limit) stopAuto();
     return true;
   }
 

@@ -122,3 +122,12 @@ test('given shot counts when writing the note then guide turning pages first and
   assert.match(three, /^3장 찍었어요/);
   assert.match(three, /채점해 줘/);
 });
+
+test('given the attachment tray is full when writing the note then ask to send first and continue', () => {
+  // given / when
+  const full = autoNote(5, AUTO.limit);
+  // then
+  assert.equal(AUTO.limit, 20);
+  assert.match(full, /^20장이 찼어요/);
+  assert.match(full, /채점해 줘/);
+});
