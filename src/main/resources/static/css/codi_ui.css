@@ -219,6 +219,12 @@ body:has(#codiChat) { background: var(--codi-paper); color: var(--codi-ink); }
   border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer;
 }
 .codi-show-ask #codiShowAskClose svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 2; fill: none; }
+.codi-show-ask-tools { position: absolute; top: var(--codi-s2); left: var(--codi-s2); display: flex; gap: var(--codi-s2); align-items: center; }
+.codi-show-ask-tools button { min-height: 44px; border: 0; border-radius: 22px; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; }
+#codiShowAskAuto { padding: 0 var(--codi-s3); font-size: var(--codi-t-sm); }
+#codiShowAskAuto[aria-pressed="true"] { background: #d9480f; }
+#codiShowAskShot { display: grid; place-items: center; width: 44px; }
+#codiShowAskShot svg { width: 24px; height: 24px; fill: #fff; }
 .codi-show-ask p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: var(--codi-s2) var(--codi-s3);
   background: linear-gradient(transparent, rgba(0, 0, 0, .6)); color: #fff; font-size: var(--codi-t-sm); }
 
