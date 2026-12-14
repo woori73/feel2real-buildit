@@ -249,3 +249,12 @@ test('given 지금 앱의 전화 듣는 중 when 전화를 끊으면 then 녹음
   await tick();
   assert.ok(plugin.stops > stopsBefore);
 });
+
+test('given 서버가 거절한 받아쓰기 when 오류 한 줄 then 상태 번호를 붙인다', () => {
+  // given
+  const error = Object.assign(new Error('dictation 415'), { status: 415 });
+  // when
+  const line = voiceError(error);
+  // then
+  assert.equal(line, failed + ' (415)');
+});
