@@ -43,7 +43,10 @@
     return BRAINS.includes(value) ? value : 'auto';
   }
 
-  const api = { SCREENS, target, cardKey, brainChoice };
+  function tappedOutside(rect, x, y) {
+    return !!rect && (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom);
+  }
+  const api = { SCREENS, target, cardKey, brainChoice, tappedOutside };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || typeof document === 'undefined') return;
 
@@ -79,6 +82,13 @@
   $('codiSettingsClose')?.addEventListener('click', () => settings?.close());
   $('codiPhoneConnect')?.addEventListener('click', () => { location.href = '/codi/phone'; });
   settings?.addEventListener('click', event => { if (event.target === settings) settings.close(); });
+  // 바깥(어두운 곳)을 누르면 코디 화면으로 돌아간다(원장 2026-12-14). 회의 기록 창은 실수로 닫히지 않게 뺀다.
+  for (const id of ['codiHistory', 'codiExplore', 'codiMorning', 'codiReceive', 'codiLgConnect']) {
+    const sheet = $(id);
+    sheet?.addEventListener('click', event => {
+      if (event.target === sheet && tappedOutside(sheet.getBoundingClientRect(), event.clientX, event.clientY)) sheet.close();
+    });
+  }
   // 설정 안의 줄이 다른 창을 열면 설정은 닫는다(창이 겹치지 않게).
   settings?.addEventListener('click', event => {
     if (event.target.closest('#codiMorningOpen, #codiPhoneSetup, #codiPhoneStart, #codiPhoneDiagnose')) settings.close();

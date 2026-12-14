@@ -234,6 +234,11 @@ body:has(#codiChat) { background: var(--codi-paper); color: var(--codi-ink); }
 :is(#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect, #codiAttachmentDialog)::backdrop,
 #codiDrawer::backdrop { background: rgba(30, 24, 18, .38); }
 @keyframes codi-sheet-in { from { transform: translateY(24px); opacity: .6; } }
+/* 글을 내려도 시트 제목줄과 닫기(×)가 늘 위에 보이게(원장 2026-12-14) */
+:is(#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect) > .codi-drawer-head {
+  position: sticky; top: calc(-1 * var(--codi-s4)); z-index: 3; flex-shrink: 0;
+  margin-top: calc(-1 * var(--codi-s4)); padding: var(--codi-s4) 0 var(--codi-s2); background: var(--codi-paper);
+}
 @media (prefers-reduced-motion: reduce) { :is(#codiSettings, #codiHistory, #codiRoom, #codiExplore, #codiInviteSheet, #meetingDialog, #codiMorning, #codiReceive, #codiLgConnect)[open] { animation: none; } }
 /* 시트 머리: 제목 + 둥근 닫기(×) 하나 */
 .codi-drawer-head, .codi-catalog-head, #codiAttachmentDialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--codi-s2); }
