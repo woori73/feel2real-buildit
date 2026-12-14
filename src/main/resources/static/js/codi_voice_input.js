@@ -114,9 +114,17 @@
       if (done) return;
       done = true; close(); recording.cancel(); settle(null);
     }
+    /** 지금 차례를 끝낸다(↑ 한 번). 주변이 시끄러워 조용함을 못 알아채도 사람이 끝낼 수 있다. 녹음 전에 누르면 녹음 없이 끝. */
+    function finish() {
+      if (done) return;
+      done = true; close();
+      recording.stop().then(settle, fail);
+    }
     recording.start().then(stream => {
       if (done || !stream) return;
       context = new Context();
+      // 휴대폰 WebView는 소리 분석기를 멈춘 채(suspended) 만들 수 있다. 멈춰 있으면 말소리 크기가 늘 0이라 차례가 끝나지 않는다.
+      if (context.state === 'suspended') void context.resume?.()?.catch?.(() => {});
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       context.createMediaStreamSource(stream).connect(analyser);
@@ -130,7 +138,7 @@
         recording.stop().then(settle, fail);
       }, FRAME_MS);
     }, error => { if (done) return; done = true; close(); recording.cancel(); fail(error); });
-    return { result, cancel };
+    return { result, cancel, finish };
   }
 
   // 0.4.25 이하 코디 앱은 WebView 녹음 권한(MODIFY_AUDIO_SETTINGS)이 없어 getUserMedia가 거절된다. 그 앱에서는 같은 일을
@@ -200,7 +208,12 @@
         return;
       }
     })().catch(error => { if (done) return; done = true; void nativeTake(plugin); fail(error); });
-    return { result, cancel() { if (done) return; done = true; void nativeTake(plugin); settle(null); } };
+    return {
+      result,
+      cancel() { if (done) return; done = true; void nativeTake(plugin); settle(null); },
+      /** ↑ 한 번: 인식기가 말 끝을 못 알아채도 그때까지의 녹음 전체로 차례를 끝낸다. */
+      finish() { if (done) return; done = true; nativeTake(plugin).then(settle, fail); }
+    };
   }
   function nativePlugin() {
     const cap = typeof window !== 'undefined' ? window.Capacitor : null;
@@ -236,7 +249,7 @@
           webMicBlocked = true; current = nativeTurn(plugin);
           return current.result;
         });
-        return { result, cancel() { cancelled = true; current.cancel(); } };
+        return { result, cancel() { cancelled = true; current.cancel(); }, finish() { current.finish(); } };
       }
     };
   }

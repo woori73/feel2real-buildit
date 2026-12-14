@@ -396,6 +396,12 @@
     return text;
   }
   function stopListening() { turnInput?.cancel(); turnInput=null; }
+  /** 전화로 듣는 중 ↑ 한 번: 지금까지 말한 것으로 차례를 끝내 받아쓰고 보낸다. 끝낼 차례가 있었으면 true. */
+  function finishListening() {
+    if (!turnInput || !loop.isRunning() || typeof turnInput.finish !== 'function') return false;
+    turnInput.finish();
+    return true;
+  }
 
   // ---------- 음성 대화 버튼 ----------
   const talk = document.createElement('button');
@@ -403,7 +409,7 @@
   talk.setAttribute('aria-pressed', 'false'); talk.setAttribute('aria-label', '코디와 음성 대화 시작');
   talk.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z"/></svg>';
   form.insertBefore(talk, sendButton || null);
-  const labels = { listening: '듣는 중… 말씀하세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
+  const labels = { listening: '듣는 중… 다 말하면 ↑ 를 누르세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
   const loop = createTalkLoop({
     listen,
     prepare: () => gate.beginCall(),
@@ -421,6 +427,7 @@
       talk.setAttribute('aria-pressed', String(on));
       talk.setAttribute('aria-label', on ? '음성 대화 끝내기' : '코디와 음성 대화 시작');
       app.classList.toggle('talk-active', on);
+      window.dispatchEvent(new Event('codi-voice-state')); // ↑ 단추를 전화 중에도 눌리게(codi_work_agent.js)
       if (!on) gate.endCall();
       void call.state(value);
       // 코디 얼굴: 통화 내내 크게, 말할 때 조금 더(codi_character.js). 대화 내용은 싣지 않는다.
@@ -493,6 +500,11 @@
     });
   });
   input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
+  // 전화로 듣는 중(입력창 빈칸) ↑: 보낼 글이 아직 없으니 차례를 끝내 받아쓰기로 넘긴다. 그 뒤 보내기는 전화가 한다.
+  form.addEventListener('submit', event => {
+    if (input.value.trim() || !finishListening()) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+  }, true);
   window.addEventListener('pagehide', endTalk);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && endsWhenHidden({ calling: loop.isRunning(), background: call.isActive() })) endTalk();

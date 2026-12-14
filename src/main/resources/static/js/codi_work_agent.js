@@ -430,7 +430,8 @@
     for (const field of [photoInput,$('codiPdf'),$('codiVideoInput')].filter(Boolean)) field.disabled = blocked;
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     // 받아쓰는 중(입력창은 아직 비어 있음)에도 ↑ 로 녹음을 끝내 받아쓰고 바로 보낼 수 있다.
-    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length && !app.classList.contains('voice-active'));
+    // 전화로 듣는 중에도 ↑ 로 그 차례를 끝낼 수 있다(codi_voice_talk.js).
+    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length && !app.classList.contains('voice-active') && !app.classList.contains('talk-active'));
     for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
       button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
     }
