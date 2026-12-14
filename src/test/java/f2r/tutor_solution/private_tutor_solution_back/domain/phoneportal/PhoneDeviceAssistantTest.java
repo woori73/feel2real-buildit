@@ -261,7 +261,7 @@ class PhoneDeviceAssistantTest {
     moves.add(new PhoneBrain.Move("phone_ask_device_assistant",
         Map.of("question", QUESTION, "feature", "화면 녹화 시작", "refresh", false)));
     moves.add(new PhoneBrain.Move("phone_open_panel", Map.of("which", "quick_settings")));
-    moves.add(new PhoneBrain.Move("phone_done", Map.of("result", "화면 녹화 타일을 찾았어요")));
+    moves.add(new PhoneBrain.Move("phone_done", Map.of("result", "화면 녹화 타일을 찾았어요", "stay", true)));
 
     // when
     var result = loop().start(USER, ACADEMY, "화면 녹화 시작해 줘", "turn", null, null);
