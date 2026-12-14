@@ -15,9 +15,11 @@ import org.junit.jupiter.api.Test;
  */
 class CodiPromptGuardTest {
 
+  /** 코디 쪽 머리말만 검사한다. 뒤에 붙는 서버 안내문(SERVER_GUIDE)은 Claude 앱이 받는 것과 같은 서버 글이라 여기서 빼고 본다. */
   static List<String> systems() {
     return List.of(CodiMessages.system(CodiMessages.CLAUDE, true), CodiMessages.system(CodiMessages.CLAUDE, false),
-        CodiMessages.system(CodiMessages.OPENAI, true), CodiMessages.system(CodiMessages.OPENAI, false));
+        CodiMessages.system(CodiMessages.OPENAI, true), CodiMessages.system(CodiMessages.OPENAI, false))
+        .stream().map(s -> s.replace(CodiMessages.SERVER_GUIDE, "")).toList();
   }
 
   static List<String> toolDescriptions() {
@@ -49,9 +51,10 @@ class CodiPromptGuardTest {
   void givenConnectedTurn_whenSystemBuilt_thenOnlyFactualHeader() {
     // given / when
     String system = CodiMessages.system(CodiMessages.OPENAI, true);
-    // then: 정체성·원장과 도구 찾기·승인 카드·공급자·화면/추천 버튼 표시 사실만 있다
+    // then: 정체성·원장과 승인 카드·공급자·화면/추천 버튼 표시 사실만 있다
     assertThat(system).isEqualTo(CodiMessages.HEADER + CodiMessages.ACADEMY + "지금 답하는 AI: " + CodiMessages.OPENAI + ".\n"
-        + CodiScreens.INSTRUCTION + CodiNextSteps.INSTRUCTION);
-    assertThat(CodiMessages.system(CodiMessages.OPENAI, false)).doesNotContain(CodiMessages.ACADEMY);
+        + CodiScreens.INSTRUCTION + CodiNextSteps.INSTRUCTION + CodiMessages.SERVER_GUIDE);
+    assertThat(CodiMessages.system(CodiMessages.OPENAI, false)).doesNotContain(CodiMessages.ACADEMY)
+        .doesNotContain(CodiMessages.SERVER_GUIDE);
   }
 }

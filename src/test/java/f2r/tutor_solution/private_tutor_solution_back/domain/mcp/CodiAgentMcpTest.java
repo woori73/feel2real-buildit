@@ -1472,8 +1472,8 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenAskAndStoresAvailable_whenOpeningCodiTurn_thenAskAndPendingAreCoreAndRecentViewIsFoundOnDemand() {
-    // given: 비서들에게 묻기·승인 대기는 매 턴 보내는 핵심 도구, 지난 사진 다시 보기는 f2r_find_tools로 찾는다(입구를 가볍게 2026-12-14)
+  void givenAskAndStoresAvailable_whenOpeningCodiTurn_thenAskPendingAndRecentViewAreAllVisible() {
+    // given: Claude 앱처럼 이 연결의 도구 전부를 매 턴 보낸다(찾기 단계 없음, 2026-12-14)
     org.springframework.test.util.ReflectionTestUtils.setField(bridge, "asks",
         mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.class));
     provide("recentAttachments", mock(CodiAgentMcp.RecentAttachments.class));
@@ -1482,15 +1482,10 @@ class CodiAgentMcpTest {
 
     try (var turn = bridge.open(owner, 12, "grant")) {
       // when
-      var core = turn.visibleTools().get(CodiAgentMcp.F2R_SERVER);
-      var found = bridge.findTools(turn, "사진 다시 보기", List.of());
+      var visible = turn.visibleTools().get(CodiAgentMcp.F2R_SERVER);
 
       // then
-      assertThat(core).contains(CodiAgentMcp.ASK_ASSISTANTS, CodiAgentMcp.PENDING_APPROVALS)
-          .doesNotContain(CodiAgentMcp.RECENT_ATTACHMENT_VIEW).isSubsetOf(CodiAgentMcp.CORE_TOOLS);
-      var names = ((List<?>) found.get("tools")).stream().map(t -> String.valueOf(((Map<?, ?>) t).get("name"))).toList();
-      assertThat(names).contains(CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
-      assertThat(turn.visibleTools().get(CodiAgentMcp.F2R_SERVER)).contains(CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
+      assertThat(visible).contains(CodiAgentMcp.ASK_ASSISTANTS, CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
     }
   }
 
@@ -1693,19 +1688,16 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenCodiTurn_whenModelSearchesPastConversations_thenToolIsFoundOnDemandNotSentEveryTurn() {
-    // given: 방 전체 최근 턴·요약·기억은 매 턴 자동으로 가므로, 더 오래된 대화 찾기는 f2r_find_tools로 찾는다
+  void givenCodiTurn_whenListingVisibleTools_thenPastConversationsIsSentEveryTurn() {
+    // given: 지난 대화 찾기 도구(예전에는 찾기로만 닿음)도 매 턴 보낸다
     pastConversationTurn(mock(CodiAgentMcp.OwnerDraftInbox.class));
 
     try (var turn = bridge.open(owner, 12, "grant")) {
       // when
-      var core = turn.visibleTools().get(CodiAgentMcp.F2R_SERVER);
-      var found = bridge.findTools(turn, "지난 대화", List.of());
+      var visible = turn.visibleTools().get(CodiAgentMcp.F2R_SERVER);
 
       // then
-      assertThat(core).doesNotContain(CodiAgentMcp.PAST_CONVERSATIONS);
-      var names = ((List<?>) found.get("tools")).stream().map(t -> String.valueOf(((Map<?, ?>) t).get("name"))).toList();
-      assertThat(names).contains(CodiAgentMcp.PAST_CONVERSATIONS);
+      assertThat(visible).contains(CodiAgentMcp.PAST_CONVERSATIONS);
     }
   }
 
@@ -1809,7 +1801,7 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenOwnerCodiTurn_whenListingCoreTools_thenRoomVideoCardIsCoreAndOnlyInsideTurn() {
+  void givenOwnerCodiTurn_whenListingVisibleTools_thenRoomVideoCardIsVisibleAndOnlyInsideTurn() {
     // given
     provide("ownerDraftInbox", mock(CodiAgentMcp.OwnerDraftInbox.class));
     grantedTurnIdentity(Set.of());
@@ -1823,7 +1815,6 @@ class CodiAgentMcpTest {
       assertThat(core).contains(CodiAgentMcp.ROOM_VIDEO_CARD);
     }
     assertThat(bridge.tools(null, identity).stream().map(t -> t.get("name")).toList()).doesNotContain(CodiAgentMcp.ROOM_VIDEO_CARD);
-    assertThat(CodiAgentMcp.CORE_TOOLS).contains(CodiAgentMcp.ROOM_VIDEO_CARD);
     assertThat(CodiAgentMcp.roomVideoCardDefinition().get("description").toString()).contains("비서방", "동영상", "카드");
   }
 
