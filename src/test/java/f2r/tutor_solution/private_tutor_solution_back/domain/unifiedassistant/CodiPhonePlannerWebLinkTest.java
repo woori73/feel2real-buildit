@@ -31,5 +31,6 @@ class CodiPhonePlannerWebLinkTest {
     assertThat(knowsKakao).isTrue();
     assertThat(knowsAdotAll).isTrue();
     assertThat(system).contains("본인 인증").contains("제공 가능한 서비스를 모두 알려 줘");
+    assertThat(system).contains("모두의 AI 톡톡박사").contains("tel:100");
   }
 }
