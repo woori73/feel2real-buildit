@@ -640,9 +640,9 @@ class CodiAgentAttendanceMySqlTest {
       var reply = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(200);
       assertThat(reply.body()).contains("protocolVersion");
-      // 코디 턴은 짧은 사실 한 줄만 받는다(도구 사용법은 각 도구 설명에, 2026-12-14 「코디 입구를 가볍게」)
+      // 코디 턴도 Claude 앱과 같은 F2R 안내문을 받는다(2026-12-14 원장 지시)
       assertThat(json.readTree(reply.body()).path("result").path("instructions").asText())
-          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.CODI_TURN);
+          .isEqualTo(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R);
     }
     when(messages.answer(anyList(), eq("준호 3시에 왔어"), isNull(), any(), any(), eq("준○ 3시에 왔어"), org.mockito.ArgumentMatchers.anyBoolean(), any())).thenAnswer(call -> {
       // 사용자 차례에는 (가린) 사용자 글만, 기기 상태 줄은 이번 턴 맥락(캐시 밖 시스템 블록)에 있다.

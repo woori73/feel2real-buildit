@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class CodiAgentMcpPromptGuardTest {
 
   static List<Map<String, Object>> codiTools() {
-    return List.of(CodiAgentMcp.phoneTaskDefinition(), CodiAgentMcp.findToolsDefinition(),
+    return List.of(CodiAgentMcp.phoneTaskDefinition(),
         McpAssistantRoomTools.fetchDefinition(), CodiWikiMaterials.definition(),
         CodiAgentMcp.phoneScreenReadDefinition(), CodiAgentMcp.phoneAskAssistantDefinition(), CodiAgentMcp.askAssistantsDefinition(),
         CodiAgentMcp.pendingApprovalsDefinition(), CodiAgentMcp.recentAttachmentViewDefinition(),

@@ -363,11 +363,13 @@ class CodiMessagesTest {
     assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(request.thinking()).isPresent();
     assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
-    // 웹 검색·웹 읽기·f2r_find_tools·F2R 묶음(핵심 도구만 켬). Wiki는 찾은 도구가 없으면 붙이지 않는다.
+    // 웹 검색·웹 읽기·phone_action·F2R 묶음(도구 전부 켬). Wiki는 도구 목록이 비면(응답 없음) 붙이지 않는다.
     assertThat(request.mcpServers().orElseThrow()).hasSize(1);
     assertThat(request.tools().orElseThrow()).hasSize(4);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains(CodiAgentMcp.FIND_TOOLS).doesNotContain("인강", "대전");
+    assertThat(base.text()).doesNotContain("f2r_find_tools", "인강", "대전");
+    assertThat(request.tools().orElseThrow().getLast().asMcpToolset().defaultConfig().orElseThrow().enabled()).contains(true);
+    assertThat(request.tools().orElseThrow().getLast().asMcpToolset().cacheControl()).isPresent();
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }
@@ -388,7 +390,7 @@ class CodiMessagesTest {
   }
 
   @Test
-  void givenAcademyTurn_whenBuildingRequest_thenCachedSystemSaysToolsAreFoundOnDemand() {
+  void givenAcademyTurn_whenBuildingRequest_thenCachedSystemCarriesTheSameServerGuideAsClaudeApp() {
     // given
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://feel2real.co.kr/mcp");
@@ -401,9 +403,11 @@ class CodiMessagesTest {
     var personal = messages.request(List.of(), "안녕", null, null).system().orElseThrow()
         .asBetaTextBlockParams().getFirst();
 
-    // then: 긴 커넥터 안내문 대신 「도구는 f2r_find_tools로 찾는다」 한 줄이 캐시되는 고정 블록에 들어간다
+    // then: Claude 앱과 같은 F2R·Wiki 서버 안내문이 캐시되는 고정 블록에 들어가고, 찾기 단계는 없다
     assertThat(connected.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, true))
-        .contains(CodiAgentMcp.FIND_TOOLS).doesNotContain("f2r_hit_report_draft", "get_jikbo_context");
+        .contains(f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R,
+            f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.WIKI)
+        .doesNotContain("f2r_find_tools");
     assertThat(connected.cacheControl()).isPresent();
     assertThat(personal.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
   }
@@ -453,13 +457,14 @@ class CodiMessagesTest {
       assertThat(body.path("tools").get(0).path("type").asText()).isEqualTo("web_search_20260318");
       assertThat(body.path("tools").get(1).path("type").asText()).isEqualTo("web_fetch_20260318");
       assertThat(body.path("tools").get(1).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
-      assertThat(body.path("tools").get(2).path("name").asText()).isEqualTo(CodiAgentMcp.FIND_TOOLS);
+      assertThat(body.path("tools").get(2).path("name").asText()).isEqualTo(CodiPhoneAction.TOOL);
+      assertThat(body.path("tools").toString()).doesNotContain("f2r_find_tools");
       assertThat(body.path("stream").asBoolean()).isTrue();
       assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
       assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())
           .isEqualTo("synthetic-turn-only");
       assertThat(body.path("tools").get(3).path("mcp_server_name").asText()).isEqualTo("f2r");
-      assertThat(body.path("tools").get(3).path("default_config").path("enabled").asBoolean()).isFalse();
+      assertThat(body.path("tools").get(3).path("default_config").path("enabled").asBoolean()).isTrue();
     } finally {
       server.stop(0);
     }

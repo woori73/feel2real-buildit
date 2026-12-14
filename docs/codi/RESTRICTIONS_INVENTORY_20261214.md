@@ -14,7 +14,7 @@
 | # | 위치 | 전에는 | 이제는 |
 |---:|---|---|---|
 | A1 | `domain/mcp/CodiAgentMcp.java` `forCodiChat` | 코디 대화 턴에서 제작·렌더·검수 단계 도구 18개(`CODI_CHAT_HIDDEN`: `f2r_pc_task_claim`·`review`·`finish`, `f2r_lecture_claim`·`finish`, `upload_studio_asset` 등)를 숨겼다. 같은 원장이 Claude 앱에서는 쓰고 코디에서는 못 썼다. | 외부 커넥터와 같은 도구 전부. 내신 Wiki가 붙은 턴의 f2r `get_final_context`만 이름 겹침 정리로 뺀다(같은 일은 Wiki 쪽 도구가 한다). 권한 검사는 그대로 서버가 한다. |
-| A2 | `domain/mcp/CodiAgentMcp.java` `tools(turn)`·`findTools` | 코디 대화 턴의 도구 설명을 앞 두 문장으로 잘랐다(`brief`). 승인 흐름·입력 규칙 같은 사용법이 모델에 가지 않았다. `f2r_find_tools` 결과도 잘린 설명이었다. | 외부 커넥터와 같은 설명 전문. 턴마다 켜지는 도구는 여전히 핵심 도구 + `f2r_find_tools`로 찾은 도구뿐이라 입구는 가볍다. |
+| A2 | `domain/mcp/CodiAgentMcp.java` `tools(turn)`·`findTools` | 코디 대화 턴의 도구 설명을 앞 두 문장으로 잘랐다(`brief`). 승인 흐름·입력 규칙 같은 사용법이 모델에 가지 않았다. `f2r_find_tools` 결과도 잘린 설명이었다. | 외부 커넥터와 같은 설명 전문. (이후 2026-12-14 찾기 단계도 없앰: 턴마다 이 연결의 도구 전부를 보낸다.) |
 | A3 | `src/test/resources/codi-guard/caps.properties`, `CodiPromptGuardTest`·`CodiAgentMcpPromptGuardTest`의 크기 검사 | 코디 머리말 655자, 코디 로컬 도구 설명 1,060자, 코디 전용 MCP 도구 설명 1,880자 상한. 넘으면 CI 실패 → 도구 사용법을 빼게 만들었다. | 글자 수 상한 삭제. 금지어 검사(`CodiPromptGuard.PROHIBITION`)는 제한 문장이 다시 들어오는 것을 막는 쪽이라 남겼다. |
 | A4 | `domain/mcp/McpServerGuide.java` `F2R` | 「학생 이름 수정·메모·동일인 처리를 하지 않습니다.」 | 삭제. 학생 수정은 `f2r_student_change` 초안 → 승인 카드로 그대로 기록된다. |
 | A5 | 같은 곳 + `McpGateway` `f2r_naesin_answer_key` 설명 | 정답을 못 찾으면 「채점하지 말고 … Claude가 직접 풀어서 채점할까요?」라고 묻고 동의 뒤에만 풀었다(대본). | 정답을 못 찾으면 Claude가 바로 풀어 채점하고 「Claude 풀이 기준」·「확인 필요」를 밝힌다. 학생부 저장은 그대로 승인 카드. |

@@ -128,8 +128,6 @@ final class CodiChatGpt {
    * 서버는 실행하지 않고 카드로 바꾼다 — 실행·전송은 사용자가 카드에서 승인한다.
    */
   static final Map<String, Object> PHONE_FUNCTION = function(CodiPhoneAction.definition());
-  /** f2r_find_tools(엔진이 직접 처리): 찾은 도구는 다음 요청부터 MCP allowed_tools에 들어간다. */
-  static final Map<String, Object> FIND_FUNCTION = function(CodiAgentMcp.findToolsDefinition());
 
   /** 엔진이 직접 처리하는 도구 정의(name·description·inputSchema) → Responses 함수 도구. */
   static Map<String, Object> function(Map<String, Object> definition) {
@@ -144,7 +142,8 @@ final class CodiChatGpt {
   }
 
   /**
-   * 이번 요청의 도구: (학원 도구 턴) 핵심·찾은 도구만 허용한 F2R·Wiki MCP → 웹 검색 → f2r_find_tools → (찾았거나 개인 턴이면) phone_action.
+   * 이번 요청의 도구(Claude 앱과 같이 전부): (학원 도구 턴) 이 연결의 도구 전부를 허용한 F2R·Wiki MCP → 웹 검색 → phone_action.
+   * 순서가 턴마다 같아 앞부분 캐시가 유지된다.
    */
   static List<Map<String, Object>> tools(CodiAgentMcp.Turn turn) {
     var tools = new ArrayList<Map<String, Object>>();
@@ -159,8 +158,7 @@ final class CodiChatGpt {
     if (!visible.getOrDefault(CodiAgentMcp.WIKI_SERVER, List.of()).isEmpty())
       tools.add(server(CodiAgentMcp.WIKI_SERVER, turn.url() + "/wiki", turn.bearer(), visible.getOrDefault(CodiAgentMcp.WIKI_SERVER, List.of())));
     tools.add(Map.of("type", "web_search"));
-    tools.add(FIND_FUNCTION);
-    if (visible.getOrDefault(CodiAgentMcp.LOCAL_TOOLS, List.of()).contains(CodiPhoneAction.TOOL)) tools.add(PHONE_FUNCTION);
+    tools.add(PHONE_FUNCTION);
     return tools;
   }
 
@@ -371,22 +369,8 @@ final class CodiChatGpt {
         }
       }
       String answerModel = response.path("model").asText(model);
-      if (turn != null && !calls.isEmpty()
-          && calls.stream().allMatch(fn -> CodiAgentMcp.FIND_TOOLS.equals(fn.path("name").asText()))) {
-        // f2r_find_tools: 찾은 도구 정의를 돌려주고, 다음 요청부터 그 도구가 allowed_tools에 들어간다.
-        response.path("output").forEach(input::add);
-        withoutToolListings(input);
-        for (var fn : calls) {
-          var output = new java.util.LinkedHashMap<String, Object>();
-          output.put("type", "function_call_output");
-          output.put("call_id", fn.path("call_id").asText());
-          output.put("output", findOutput(turn, fn));
-          input.add(output);
-        }
-        continue;
-      }
       if (!calls.isEmpty()) {
-        // 그 밖의 로컬 함수는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(사용자가 카드에서 방식을 고르고 승인).
+        // 로컬 함수는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(사용자가 카드에서 방식을 고르고 승인).
         String rejection;
         try {
           if (!CodiPhoneAction.TOOL.equals(calls.getFirst().path("name").asText()))
@@ -413,15 +397,6 @@ final class CodiChatGpt {
           inputTokens, outputTokens, cachedTokens, null);
     }
     throw failure("provider_timeout", turn, call, "deadline", null, null);
-  }
-
-  /**
-   * 지난 응답의 MCP 도구 목록(mcp_list_tools)을 input에서 뺀다. 목록이 input에 남아 있으면 OpenAI는 다시 받지 않고 그 목록을 써서,
-   * f2r_find_tools로 allowed_tools에 더한 도구를 모델이 부르지 못한다(2026-12-14 실사용: 「출석 기록 도구는 찾았지만 실행하지 못해」).
-   * 빼면 다음 요청에서 늘어난 allowed_tools로 목록을 새로 받는다.
-   */
-  static void withoutToolListings(List<Object> input) {
-    input.removeIf(item -> item instanceof JsonNode node && "mcp_list_tools".equals(node.path("type").asText()));
   }
 
   /**
@@ -480,18 +455,6 @@ final class CodiChatGpt {
       this.streamed = streamed;
       this.type = RATE_LIMIT;
       this.original = original;
-    }
-  }
-
-  /** f2r_find_tools 한 번의 결과 글(찾은 도구 정의 JSON 또는 걸린 이유). */
-  private String findOutput(CodiAgentMcp.Turn turn, JsonNode call) {
-    try {
-      var found = turn.findTools(java.util.Objects.toString(arguments(call).get("query"), null), List.of(CodiPhoneAction.definition()));
-      return json.writeValueAsString(found);
-    } catch (org.springframework.web.server.ResponseStatusException | IllegalArgumentException rejected) {
-      String reason = rejected instanceof org.springframework.web.server.ResponseStatusException status ? status.getReason()
-          : rejected.getMessage();
-      return reason == null ? "도구를 찾지 못했습니다." : reason;
     }
   }
 

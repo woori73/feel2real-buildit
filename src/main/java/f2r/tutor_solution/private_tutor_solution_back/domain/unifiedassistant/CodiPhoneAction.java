@@ -23,7 +23,7 @@ final class CodiPhoneAction {
       "휴대폰 앱 할 일(알람·타이머·일정·지도·유튜브·전화·문자·메일·카카오톡·로봇청소기, 다른 AI 비서 앱에 지시 넘기기 DELEGATE)을 카드로 준비합니다."
           + " 서버는 실행하지 않고, 사용자가 카드에서 확인해 실행합니다.";
 
-  /** 도구 정의(이름·설명·입력 형식). 두 엔진과 f2r_find_tools가 같은 값을 쓴다. */
+  /** 도구 정의(이름·설명·입력 형식). 두 엔진이 같은 값을 쓴다. */
   static Map<String, Object> definition() {
     return Map.of("name", TOOL, "description", DESCRIPTION, "inputSchema",
         Map.of("type", "object", "properties", schema(), "required", java.util.List.of("app", "action")));

@@ -24,8 +24,13 @@ class CodiMessages implements AutoCloseable {
    */
   static final String HEADER = "당신은 코디, 이 사용자의 AI 비서입니다.\n";
   /** 학원 도구가 붙은 턴에만 붙는 사실. */
-  static final String ACADEMY = "사용자는 학원 원장입니다. F2R(학원 업무)·내신 Wiki 도구는 f2r_find_tools로 찾아 바로 쓸 수 있고,"
-      + " 기록·저장·발송처럼 남는 변화는 승인 카드를 사용자가 눌러 확정합니다.\n";
+  static final String ACADEMY = "사용자는 학원 원장입니다. 기록·저장·발송처럼 남는 변화는 승인 카드를 사용자가 눌러 확정합니다.\n";
+  /**
+   * 학원 도구 턴에 붙는 F2R·내신 Wiki 서버 안내문 — Claude 앱이 MCP initialize로 받는 것과 같은 글(2026-12-14 원장 지시 「코디는 Claude 앱처럼」).
+   * Anthropic mcp_servers·OpenAI mcp 도구는 서버 instructions를 모델에 넘기지 않아, 같은 글을 캐시되는 시스템 블록에 둔다.
+   */
+  static final String SERVER_GUIDE = "\n[F2R 서버 안내]\n" + f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.F2R
+      + "\n\n[내신 Wiki 서버 안내]\n" + f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpServerGuide.WIKI + "\n";
   /** 답을 만드는 공급자 이름. */
   static final String CLAUDE = "Anthropic의 Claude";
   static final String OPENAI = "OpenAI의 GPT";
@@ -55,12 +60,12 @@ class CodiMessages implements AutoCloseable {
     Reply(String text, String model) { this(text, model, null, null); }
   }
 
-  /** 휴대폰 카드 도구(phone_action). 학원 도구가 붙은 턴에는 f2r_find_tools로 찾으면 붙고, 붙지 않은 턴(개인)에는 늘 붙는다. */
+  /** 휴대폰 카드 도구(phone_action). 모든 턴에 늘 붙는다. */
   static BetaTool phoneTool() {
     return localTool(CodiPhoneAction.definition());
   }
 
-  /** 엔진이 직접 처리하는 도구(phone_action·f2r_find_tools) 정의 → Claude 도구. */
+  /** 엔진이 직접 처리하는 도구(phone_action) 정의 → Claude 도구. */
   static BetaTool localTool(Map<String, Object> definition) {
     var schema = (Map<?, ?>) definition.get("inputSchema");
     var properties = BetaTool.InputSchema.Properties.builder();
@@ -73,29 +78,20 @@ class CodiMessages implements AutoCloseable {
   }
 
   /**
-   * 이번 요청의 도구: 웹 검색·웹 읽기 → f2r_find_tools → (찾았거나 개인 턴이면) phone_action → F2R·Wiki MCP 도구 묶음.
-   * MCP 묶음은 기본 꺼짐이고 핵심 도구와 이번 턴에 찾은 도구만 켠다(CodiAgentMcp.visibleTools). 마지막 도구에 캐시 지점을 둔다.
+   * 이번 요청의 도구(Claude 앱과 같이 전부, 2026-12-14 원장 지시): 웹 검색·웹 읽기 → phone_action → F2R·Wiki MCP 도구 묶음(서버가 나열하는 도구 전부).
+   * 순서가 턴마다 같아 캐시 앞부분이 유지된다. 마지막 도구에 캐시 지점을 둔다.
    */
   static List<BetaToolUnion> tools(CodiAgentMcp.Turn turn) {
     var out = new ArrayList<BetaToolUnion>();
     out.add(BetaToolUnion.ofWebSearchTool20260318(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build()));
     out.add(BetaToolUnion.ofWebFetchTool20260318(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
         .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build()));
-    if (turn == null) {
-      out.add(BetaToolUnion.ofBetaTool(phoneTool()));
-      return out;
-    }
-    var visible = turn.visibleTools();
-    out.add(BetaToolUnion.ofBetaTool(localTool(CodiAgentMcp.findToolsDefinition())));
-    if (visible.getOrDefault(CodiAgentMcp.LOCAL_TOOLS, List.of()).contains(CodiPhoneAction.TOOL)) out.add(BetaToolUnion.ofBetaTool(phoneTool()));
+    out.add(BetaToolUnion.ofBetaTool(phoneTool()));
+    if (turn == null) return out;
     var servers = servers(turn);
     for (int n = 0; n < servers.size(); n++) {
-      String name = servers.get(n).name();
-      var configs = BetaMcpToolset.Configs.builder();
-      for (String tool : visible.getOrDefault(name, List.of()))
-        configs.putAdditionalProperty(tool, com.anthropic.core.JsonValue.from(Map.of("enabled", true)));
-      var toolset = BetaMcpToolset.builder().mcpServerName(name)
-          .defaultConfig(BetaMcpToolDefaultConfig.builder().enabled(false).build()).configs(configs.build());
+      var toolset = BetaMcpToolset.builder().mcpServerName(servers.get(n).name())
+          .defaultConfig(BetaMcpToolDefaultConfig.builder().enabled(true).build());
       if (n + 1 == servers.size()) toolset.cacheControl(BetaCacheControlEphemeral.builder().build());
       out.add(BetaToolUnion.ofMcpToolset(toolset.build()));
     }
@@ -106,7 +102,7 @@ class CodiMessages implements AutoCloseable {
     return out;
   }
 
-  /** 켜진 도구가 있는 MCP 서버만(F2R은 핵심 도구가 있으면, Wiki는 찾은 도구가 있을 때). */
+  /** 도구가 있는 MCP 서버(F2R, 내신 Wiki가 응답하면 Wiki). */
   static List<BetaRequestMcpServerUrlDefinition> servers(CodiAgentMcp.Turn turn) {
     var visible = turn.visibleTools();
     var out = new ArrayList<BetaRequestMcpServerUrlDefinition>();
@@ -176,12 +172,14 @@ class CodiMessages implements AutoCloseable {
   }
 
   /**
-   * 고정 시스템 머리말: 정체성 한 줄 → (학원 도구가 붙은 턴) 원장·도구 찾기·승인 카드 사실 → 지금 답하는 공급자 → 화면·추천 버튼 표시.
+   * 고정 시스템 머리말: 정체성 한 줄 → (학원 도구가 붙은 턴) 원장·승인 카드 사실 → 지금 답하는 공급자 → 화면·추천 버튼 표시
+   * → (학원 도구가 붙은 턴) Claude 앱과 같은 F2R·Wiki 서버 안내문.
    * 현재 한국 시각과 이번 턴 맥락(기억·기기 상태·등록 비서 앱·먼저 알릴 일)은 캐시 밖 블록(dynamicContext)으로 붙는다.
    * provider는 {@link #CLAUDE} 또는 {@link #OPENAI}.
    */
   static String system(String provider, boolean connected) {
-    return HEADER + (connected ? ACADEMY : "") + "지금 답하는 AI: " + provider + ".\n" + CodiScreens.INSTRUCTION + CodiNextSteps.INSTRUCTION;
+    return HEADER + (connected ? ACADEMY : "") + "지금 답하는 AI: " + provider + ".\n" + CodiScreens.INSTRUCTION + CodiNextSteps.INSTRUCTION
+        + (connected ? SERVER_GUIDE : "");
   }
 
   private List<BetaTextBlockParam> systemBlocks(boolean connected) {
@@ -561,17 +559,7 @@ class CodiMessages implements AutoCloseable {
         }
         if (stop.equals(BetaStopReason.TOOL_USE)) {
           var uses = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
-          // f2r_find_tools: 찾은 도구를 이번 턴에 켜고(다음 요청의 도구 묶음) 정의를 도구 결과로 돌려준다.
-          if (turn != null && !uses.isEmpty() && uses.stream().allMatch(use -> CodiAgentMcp.FIND_TOOLS.equals(use.name()))) {
-            var results = new ArrayList<BetaContentBlockParam>();
-            for (var use : uses) results.add(BetaContentBlockParam.ofToolResult(findResult(turn, use.id(), use._input())));
-            params = params.toBuilder().addMessage(response.toParam()).addUserMessageOfBetaContentBlockParams(results)
-                .mcpServers(servers(turn)).tools(tools(turn)).build();
-            text.setLength(0);
-            continued = true;
-            continue;
-          }
-          // 그 밖의 로컬 도구는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(원장이 카드에서 방식을 고르고 승인).
+          // 로컬 도구는 phone_action 하나뿐이다. 서버는 실행하지 않고 카드로 바꿔 돌려준다(원장이 카드에서 방식을 고르고 승인).
           if (uses.isEmpty() || uses.stream().anyMatch(use -> !CodiPhoneAction.TOOL.equals(use.name())))
             throw new Incomplete("unexpected_tool_use");
           var use = uses.getFirst();
@@ -617,19 +605,6 @@ class CodiMessages implements AutoCloseable {
     } catch (RuntimeException e) {
       throw new ModelFailure("incomplete_response", turn != null, call,
           e instanceof Incomplete incomplete ? incomplete.kind : null, null, e);
-    }
-  }
-
-  /** f2r_find_tools 한 번: 결과(찾은 도구 정의) 또는 걸린 이유를 도구 결과로. */
-  private static BetaToolResultBlockParam findResult(CodiAgentMcp.Turn turn, String id, com.anthropic.core.JsonValue input) {
-    var result = BetaToolResultBlockParam.builder().toolUseId(id);
-    try {
-      Map<String, Object> args = input.convert(new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
-      var found = turn.findTools(args == null ? null : Objects.toString(args.get("query"), null), List.of(CodiPhoneAction.definition()));
-      return result.content(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(found)).build();
-    } catch (ResponseStatusException | com.fasterxml.jackson.core.JsonProcessingException rejected) {
-      String reason = rejected instanceof ResponseStatusException status ? status.getReason() : null;
-      return result.isError(true).content(reason == null ? "도구를 찾지 못했습니다." : reason).build();
     }
   }
 
