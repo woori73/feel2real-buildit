@@ -83,6 +83,11 @@ public class CodiAgentMcp {
    * 부를지는 모델이 정한다. 부르면 보낼 앱·지시문을 담은 승인 카드 하나가 뜨고, 원장이 누르면 {@link #ASK_START}가 시작한다.
    */
   public static final String ASK_ASSISTANTS = "ask_assistants";
+  /**
+   * 비서방에 휴대폰 영상·파일 올리기 카드(원장 실사용 2026-12-14 「오늘 촬영한 동영상 비서방으로 보내거라」가 다른 비서 위임 카드로 갔다).
+   * 웹 화면은 휴대폰 갤러리를 스스로 읽을 수 없으므로, 대화에 [동영상 고르기] 카드(보기 카드 ROOM_VIDEO_UPLOAD)를 띄우고 사용자가 골라 올린다.
+   */
+  public static final String ROOM_VIDEO_CARD = "room_video_upload_card";
   /** ask_assistants 승인 카드가 실행하는 시작. 모델은 부를 수 없다(카드 전용). */
   public static final String ASK_START = "ask_assistants_start";
   @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -187,6 +192,29 @@ public class CodiAgentMcp {
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
                     "description", "물을 비서 id(claude·chatgpt·gemini·perplexity 등). 비우면 지금 부를 수 있는 모든 비서")),
             "required", List.of("question"), "additionalProperties", false));
+  }
+
+  static Map<String, Object> roomVideoCardDefinition() {
+    return Map.of("name", ROOM_VIDEO_CARD,
+        "description", "휴대폰 동영상·파일을 비서방에 올리는 카드를 대화에 띄웁니다."
+            + " [동영상 고르기]가 갤러리를 영상 목록으로 열면 사용자나 코디 도우미(phone_task)가 고르고, [올리기]가 올리며 30MB로 나눕니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of("roomId", Map.of("type", "integer", "minimum", 1, "description", "비서방(비우면 최근 방)"),
+                "splitMb", Map.of("type", "integer", "minimum", 5, "maximum", 100, "description", "조각 MB(기본 30)")),
+            "additionalProperties", false));
+  }
+
+  /** room_video_upload_card: 보기 카드 하나를 이번 답에 붙인다. 파일은 사용자가 카드에서 직접 고르고 올린다(서버는 아무것도 올리지 않는다). */
+  private ToolReply roomVideoCard(Turn turn, JsonNode args) {
+    Long roomId = args.path("roomId").canConvertToLong() && args.path("roomId").asLong() > 0 ? args.path("roomId").asLong() : null;
+    int splitMb = args.path("splitMb").canConvertToInt() ? args.path("splitMb").asInt() : CodiViewCards.ROOM_VIDEO_SPLIT_MB;
+    if (splitMb < 5 || splitMb > 100) throw McpOAuth.error(400, "invalid_split_mb");
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      turn.views.roomVideo(ROOM_VIDEO_CARD, roomId, splitMb);
+    }
+    return new ToolReply(Map.of("status", "CARD_SHOWN",
+        "note", "이 답과 함께 대화 화면에 「비서방에 올리기」 카드가 보입니다. [동영상 고르기]로 갤러리에서 영상을 고르고 [올리기]를 누르면 올라갑니다. 파일은 아직 올라가지 않았습니다."), true);
   }
 
   /** ask_assistants: 보낼 곳·지시문을 정해 승인 카드 하나로 올린다. 실제 보내기는 카드 승인 뒤. */
@@ -601,6 +629,10 @@ public class CodiAgentMcp {
       available.add(askAssistantsDefinition());
     if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
       available.add(pastConversationsDefinition());
+    // 비서방 영상 올리기 카드: 원장 코디 대화(카드를 그리는 코디 앱)에서만.
+    if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null
+        && Set.of("TUTOR", "ADMIN").contains(identity.principal().role()))
+      available.add(roomVideoCardDefinition());
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox == null || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
@@ -618,11 +650,11 @@ public class CodiAgentMcp {
   public static final String F2R_SERVER = "f2r", WIKI_SERVER = "wiki", LOCAL_TOOLS = "local";
   /**
    * 코디 대화 턴마다 보내는 핵심 도구(2026-12-14 원장 지시 「모델이 코디 입구에서 너무 힘들어한다」). 이 연결에 있는 것만 간다.
-   * 기억 저장·승인 대기·비서들에게 묻기·비서방 읽기/쓰기/맡기기. 나머지는 f2r_find_tools로 찾으면 그 턴 동안 부를 수 있다.
+   * 기억 저장·승인 대기·비서들에게 묻기·비서방 읽기/쓰기/맡기기·비서방에 휴대폰 영상 올리기 카드. 나머지는 f2r_find_tools로 찾으면 그 턴 동안 부를 수 있다.
    */
   public static final List<String> CORE_TOOLS = List.of(CodiMemories.TOOL, PENDING_APPROVALS, ASK_ASSISTANTS,
       McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ, McpAssistantRoomTools.POST,
-      McpAssistantTaskTools.ASSIGN, McpAssistantTaskTools.STATUS);
+      McpAssistantTaskTools.ASSIGN, McpAssistantTaskTools.STATUS, ROOM_VIDEO_CARD);
   /** f2r_find_tools가 한 번에 돌려주는 도구 수. */
   static final int FIND_LIMIT = 8;
 
@@ -943,6 +975,10 @@ public class CodiAgentMcp {
     if (PHONE_ASK_ASSISTANT.equals(name)) return phoneAskAssistant(turn, args);
     if (RECENT_ATTACHMENT_VIEW.equals(name)) return recentAttachmentView(turn, args);
     if (PENDING_APPROVALS.equals(name)) return pendingApprovals(turn, i, args);
+    if (ROOM_VIDEO_CARD.equals(name)) {
+      if (!Set.of("TUTOR", "ADMIN").contains(i.principal().role())) throw McpOAuth.error(403, "tool_not_granted");
+      return roomVideoCard(turn, args);
+    }
     if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name) || ASK_START.equals(name))
       throw McpOAuth.error(403, "use_draft_approval_card");
     if (PAST_CONVERSATIONS.equals(name)) return pastConversations(turn, i, args);
@@ -1463,7 +1499,7 @@ public class CodiAgentMcp {
     return Map.of("name", ROOM_PHOTOS, "title", "대화 사진을 비서방에 올리기",
         "description", "원장님이 코디 대화에 보낸 최근 사진(서버에 남은 최대 3장, recent_attachment_view의 순서: 1이 가장 최근)을"
             + " 비서방 새 글(작성자 「코디」)에 파일로 붙입니다. 원장님이 승인 카드를 누르면 올라갑니다."
-            + " 대화 사진은 모델에 보낸 크기(줄인 JPEG·PNG)로 남아 있어 원본 화질이 아닙니다. 영상은 대화에 남지 않으므로 비서방 화면의 📎 첨부로 올립니다.",
+            + " 대화 사진은 모델에 보낸 크기(줄인 JPEG·PNG)로 남아 있어 원본 화질이 아닙니다. 휴대폰 영상은 room_video_upload_card 카드로 올립니다.",
         "inputSchema", Map.of("type", "object", "properties", Map.of(
                 "roomId", Map.of("type", "integer", "minimum", 1),
                 "body", Map.of("type", "string", "maxLength", 1000, "description", "글 본문(비우면 파일 이름)"),

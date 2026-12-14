@@ -210,3 +210,39 @@ test('given 큰 파일·나누기 실패 상태 when 안내를 고르면 then �
   assert.match(room.failure(422), /나누지 못/);
   assert.match(room.failure(503), /잠시 후/);
 });
+
+test('given 원장 📎 고르기 창 when accept 목록을 보면 then 영상 형식(MIME)이 들어 있어 안드로이드가 영상을 숨기지 않는다', () => {
+  // given
+  const { ACCEPT, VIDEO_ACCEPT } = require('../../main/resources/static/js/codi_assistant_room.js');
+  // when
+  const types = ACCEPT.split(',');
+  // then
+  for (const type of ['video/*', 'video/mp4', 'video/quicktime', 'video/webm', 'image/jpeg', 'application/pdf', 'text/csv', '.xlsx', '.mp4'])
+    assert.ok(types.includes(type), type);
+  assert.equal(VIDEO_ACCEPT, 'video/*');
+});
+
+test('given 영상·사진 파일 when 영상인지 보면 then 형식이나 이름으로 영상만 고른다', () => {
+  // given
+  const { isVideoFile } = require('../../main/resources/static/js/codi_assistant_room.js');
+  // when / then
+  assert.equal(isVideoFile({ name: '20261214_101010.mp4', type: '' }), true);
+  assert.equal(isVideoFile({ name: '1000012345', type: 'video/mp4' }), true);
+  assert.equal(isVideoFile({ name: 'clip.MOV', type: 'video/quicktime' }), true);
+  assert.equal(isVideoFile({ name: '답지.jpg', type: 'image/jpeg' }), false);
+  assert.equal(isVideoFile(null), false);
+});
+
+test('given 확장자 없는 갤러리 영상 when 올릴 이름을 만들고 검사하면 then 형식으로 확장자를 붙여 통과한다', () => {
+  // given
+  const { uploadName, checkFiles } = require('../../main/resources/static/js/codi_assistant_room.js');
+  const file = { name: '1000012345', type: 'video/mp4', size: 40 * 1024 * 1024 };
+  // when
+  const name = uploadName(file);
+  // then
+  assert.equal(name, '1000012345.mp4');
+  assert.equal(uploadName({ name: '', type: 'video/webm' }), 'video.webm');
+  assert.equal(uploadName({ name: 'a.mov', type: 'video/quicktime' }), 'a.mov');
+  assert.equal(checkFiles([file]), '');
+  assert.match(checkFiles([{ name: 'clip.3gp', type: 'video/3gpp', size: 10 }]), /mp4·mov·webm/);
+});

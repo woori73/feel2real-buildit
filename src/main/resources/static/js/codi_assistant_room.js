@@ -72,13 +72,37 @@
   const SPLIT_MB = 30;
   const VIDEO_EXT = Object.freeze(['mp4', 'mov', 'webm']);
   const FILE_EXT = Object.freeze(['xlsx', 'xls', 'csv', 'pdf', 'jpg', 'jpeg', 'png', ...VIDEO_EXT]);
-  const ACCEPT = FILE_EXT.map(ext => '.' + ext).join(',');
+  // 파일 형식(MIME) → 확장자. 안드로이드 갤러리가 확장자 없는 이름을 줄 때 올릴 이름을 만든다.
+  const TYPE_EXT = Object.freeze({
+    'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm',
+    'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf', 'text/csv': 'csv',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.ms-excel': 'xls'
+  });
+  // 고르기 창 accept: 확장자만 쓰면 안드로이드가 사진·문서 고르기만 열고 영상을 숨긴다(원장 실사용 2026-12-14, 폴드6).
+  // 형식(MIME)을 함께 적는다. 서버는 그대로 파일 내용으로 다시 검사한다.
+  const ACCEPT = ['image/jpeg', 'image/png', 'video/*', 'video/mp4', 'video/quicktime', 'video/webm', 'application/pdf',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'text/csv',
+    ...FILE_EXT.map(ext => '.' + ext)].join(',');
+  // 「동영상」 단추 전용: 영상만 고르게 하면 안드로이드 갤러리가 영상 목록으로 열린다.
+  const VIDEO_ACCEPT = 'video/*';
 
   function fileExt(name) {
     const match = /\.([A-Za-z0-9]+)$/.exec(String(name || ''));
     return match ? match[1].toLowerCase() : '';
   }
   function isVideoName(name) { return VIDEO_EXT.includes(fileExt(name)); }
+  // 영상 파일인가: 형식이 video/* 이거나 이름이 mp4·mov·webm.
+  function isVideoFile(file) {
+    return String(file?.type || '').toLowerCase().startsWith('video/') || isVideoName(file?.name);
+  }
+  // 서버에 보낼 이름: 이름에 받을 수 있는 확장자가 없으면 형식으로 붙인다(「1000012345」+video/mp4 → 「1000012345.mp4」).
+  function uploadName(file) {
+    const name = String(file?.name || '').trim();
+    if (FILE_EXT.includes(fileExt(name))) return name;
+    const ext = TYPE_EXT[String(file?.type || '').toLowerCase()];
+    if (!ext) return name;
+    return (name || (ext === 'mp4' || ext === 'mov' || ext === 'webm' ? 'video' : 'file')) + '.' + ext;
+  }
 
   // 「340KB」「12.5MB」.
   function sizeLabel(bytes) {
@@ -93,10 +117,11 @@
     const list = Array.from(files || []);
     if (list.length > MAX_FILES) return '파일은 한 번에 ' + MAX_FILES + '개까지 올릴 수 있어요.';
     for (const file of list) {
-      if (!FILE_EXT.includes(fileExt(file?.name))) return (file?.name || '파일') + ': 엑셀·CSV·PDF·사진·영상(mp4·mov·webm)만 올릴 수 있어요.';
-      if (!(Number(file.size) > 0)) return file.name + ': 빈 파일이에요.';
-      const max = isVideoName(file.name) ? VIDEO_MAX : OTHER_MAX;
-      if (file.size > max) return file.name + ': ' + (isVideoName(file.name) ? '영상은 300MB' : '파일은 10MB') + '까지 올릴 수 있어요.';
+      const name = uploadName(file);
+      if (!FILE_EXT.includes(fileExt(name))) return (file?.name || '파일') + ': 엑셀·CSV·PDF·사진·영상(mp4·mov·webm)만 올릴 수 있어요.';
+      if (!(Number(file.size) > 0)) return name + ': 빈 파일이에요.';
+      const max = isVideoName(name) ? VIDEO_MAX : OTHER_MAX;
+      if (file.size > max) return name + ': ' + (isVideoName(name) ? '영상은 300MB' : '파일은 10MB') + '까지 올릴 수 있어요.';
     }
     return '';
   }
@@ -159,9 +184,64 @@
     return !!box && box.scrollHeight - box.scrollTop - box.clientHeight > margin;
   }
 
+  // 실패: 안내 문장 + 상태 코드(연결 끊김은 0). 코디 대화의 영상 카드가 상태별로 다르게 안내한다.
+  function failed(status, message) {
+    const error = new Error(message || failure(status));
+    error.status = status;
+    return error;
+  }
+  async function call(path, options) {
+    const response = await fetch(API + path, { credentials: 'same-origin', cache: 'no-store', ...(options || {}) });
+    if (!response.ok) throw failed(response.status);
+    return response.status === 204 ? null : response.json();
+  }
+  const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  // multipart 한 번(XHR: 올리기 진행률을 받는다). onProgress(loaded, total).
+  function send(path, form, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new root.XMLHttpRequest();
+      xhr.open('POST', API + path);
+      xhr.withCredentials = true;
+      xhr.responseType = 'json';
+      xhr.upload.onprogress = event => { if (event.lengthComputable && onProgress) onProgress(event.loaded, event.total); };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(xhr.response) : reject(failed(xhr.status)));
+      xhr.onerror = () => reject(failed(0, '연결이 끊겼어요. 다시 올려 주세요.'));
+      xhr.send(form);
+    });
+  }
+
+  // 원장 글 + 파일 올리기. 합계가 크면 글을 먼저 올리고 나머지를 그 글에 이어 붙인다.
+  // onProgress(loaded, total, step, steps). 돌려주는 값: 올린 글(attachments에 이어 붙인 파일까지).
+  async function uploadPost(roomId, files, text, onProgress) {
+    const batches = uploadBatches(files);
+    const first = new root.FormData();
+    first.append('requestId', root.crypto.randomUUID());
+    if (text) first.append('body', text);
+    for (const file of batches[0]) first.append('files', file, uploadName(file));
+    const step = i => (loaded, total) => onProgress?.(loaded, total, i + 1, batches.length);
+    const saved = await send('/' + roomId + '/posts', first, step(0));
+    const attachments = Array.isArray(saved?.attachments) ? saved.attachments.slice() : [];
+    for (let i = 1; i < batches.length; i++) {
+      const more = new root.FormData();
+      for (const file of batches[i]) more.append('files', file, uploadName(file));
+      attachments.push(...(await send('/' + roomId + '/posts/' + saved.postId + '/attachments', more, step(i)) || []));
+    }
+    return { ...saved, attachments };
+  }
+
+  // 영상 첨부 나누기(targetMb 이하 조각, 같은 방 새 글). 돌려주는 값: { parts, ... }.
+  function splitVideo(roomId, attachmentId, targetMb = SPLIT_MB) {
+    return call(splitPath(roomId, attachmentId), json('POST', { targetMb }));
+  }
+  // 원장 방 목록(최근 활동 순)과 기본 방(없으면 서버가 만든다).
+  function listRooms() { return call(''); }
+  function defaultRoom() { return call('/default', { method: 'POST' }); }
+
   const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
-    postsPath, farFromBottom, outsideSheet, fileExt, isVideoName, sizeLabel, checkFiles, uploadBatches, progressLabel,
-    splitPath, LINK_STATUS, API, ACCEPT, MAX_FILES, OTHER_MAX, VIDEO_MAX, REQUEST_MAX };
+    postsPath, farFromBottom, outsideSheet, fileExt, isVideoName, isVideoFile, uploadName, sizeLabel, checkFiles, uploadBatches,
+    progressLabel, splitPath, uploadPost, splitVideo, listRooms, defaultRoom,
+    LINK_STATUS, API, ACCEPT, VIDEO_ACCEPT, MAX_FILES, OTHER_MAX, VIDEO_MAX, REQUEST_MAX, SPLIT_MB, MB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -176,12 +256,6 @@
   let current = null, oldestPostId = 0, busy = false;
 
   function say(text) { status.textContent = text || ''; }
-  async function call(path, options) {
-    const response = await fetch(API + path, { credentials: 'same-origin', cache: 'no-store', ...(options || {}) });
-    if (!response.ok) throw new Error(failure(response.status));
-    return response.status === 204 ? null : response.json();
-  }
-  const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   async function showList() {
     current = null; roomView.hidden = true; listView.hidden = false; say('불러오는 중…');
@@ -257,7 +331,7 @@
             if (busy || !current || !root.confirm(file.name + '을(를) 30MB 이하 조각으로 나눠 새 글에 올릴까요? 원본은 그대로 남아요.')) return;
             busy = true; split.disabled = true; say('영상을 나누는 중…');
             try {
-              const done = await call(splitPath(current.roomId, file.attachmentId), json('POST', { targetMb: 30 }));
+              const done = await splitVideo(current.roomId, file.attachmentId, SPLIT_MB);
               await loadPosts(true);
               say(done.parts + '개로 나눠 올렸어요.');
             } catch (error) { say(error.message); split.disabled = false; } finally { busy = false; }
@@ -366,6 +440,8 @@
     void openDefault();
   });
   root.codiOpenDefaultRoom = () => { if (!dialog.open) dialog.showModal(); return openDefault(); };
+  // 코디 대화의 영상 카드 「비서방 열기」: 그 방을 바로 연다.
+  root.codiOpenRoom = room => { if (!dialog.open) dialog.showModal(); return showRoom(room); };
   $('codiRoomClose').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog && outsideSheet(dialog.getBoundingClientRect(), event.clientX, event.clientY)) dialog.close();
@@ -387,10 +463,11 @@
     } catch (error) { say(error.message); } finally { busy = false; }
   });
 
-  // 📎 첨부: 고른 파일(이름·크기)을 보이고, 올릴 때 진행률을 보인다.
-  const picker = $('codiRoomFiles'), chosenBox = $('codiRoomChosen'), progress = $('codiRoomProgress');
+  // 📎 첨부·🎬 동영상: 고른 파일(이름·크기)을 보이고, 올릴 때 진행률을 보인다.
+  const picker = $('codiRoomFiles'), videoPicker = $('codiRoomVideos'), chosenBox = $('codiRoomChosen'), progress = $('codiRoomProgress');
   let chosen = [];
   if (picker) picker.accept = ACCEPT;
+  if (videoPicker) videoPicker.accept = VIDEO_ACCEPT;
   function showChosen() {
     if (!chosenBox) return;
     chosenBox.replaceChildren();
@@ -402,45 +479,23 @@
     chosenBox.hidden = !chosen.length;
   }
   $('codiRoomAttach')?.addEventListener('click', () => picker?.click());
-  picker?.addEventListener('change', () => {
-    const files = Array.from(picker.files || []);
-    const problem = checkFiles(files);
-    chosen = problem ? [] : files;
-    if (problem) picker.value = '';
-    showChosen();
-    say(problem);
-  });
-
-  // multipart 한 번(XHR: 올리기 진행률을 받는다).
-  function send(path, form, step, steps) {
-    return new Promise((resolve, reject) => {
-      const xhr = new root.XMLHttpRequest();
-      xhr.open('POST', API + path);
-      xhr.withCredentials = true;
-      xhr.responseType = 'json';
-      xhr.upload.onprogress = event => {
-        if (!event.lengthComputable) return;
-        if (progress) { progress.hidden = false; progress.value = Math.floor(event.loaded / event.total * 100); }
-        say(progressLabel(event.loaded, event.total, step, steps));
-      };
-      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(xhr.response) : reject(new Error(failure(xhr.status))));
-      xhr.onerror = () => reject(new Error('연결이 끊겼어요. 다시 올려 주세요.'));
-      xhr.send(form);
+  $('codiRoomVideo')?.addEventListener('click', () => videoPicker?.click());
+  for (const field of [picker, videoPicker].filter(Boolean)) {
+    field.addEventListener('change', () => {
+      const files = Array.from(field.files || []);
+      const problem = checkFiles(files);
+      chosen = problem ? [] : files;
+      if (problem) field.value = '';
+      showChosen();
+      say(problem);
     });
   }
 
-  async function postWithFiles(text) {
-    const batches = uploadBatches(chosen);
-    const first = new root.FormData();
-    first.append('requestId', root.crypto.randomUUID());
-    if (text) first.append('body', text);
-    for (const file of batches[0]) first.append('files', file, file.name);
-    const saved = await send('/' + current.roomId + '/posts', first, 1, batches.length);
-    for (let i = 1; i < batches.length; i++) {
-      const more = new root.FormData();
-      for (const file of batches[i]) more.append('files', file, file.name);
-      await send('/' + current.roomId + '/posts/' + saved.postId + '/attachments', more, i + 1, batches.length);
-    }
+  function postWithFiles(text) {
+    return uploadPost(current.roomId, chosen, text, (loaded, total, step, steps) => {
+      if (progress) { progress.hidden = false; progress.value = Math.floor(loaded / total * 100); }
+      say(progressLabel(loaded, total, step, steps));
+    });
   }
 
   $('codiRoomWrite').addEventListener('submit', async event => {
@@ -454,6 +509,7 @@
       field.value = '';
       chosen = [];
       if (picker) picker.value = '';
+      if (videoPicker) videoPicker.value = '';
       showChosen();
       say('');
       await loadPosts(true);

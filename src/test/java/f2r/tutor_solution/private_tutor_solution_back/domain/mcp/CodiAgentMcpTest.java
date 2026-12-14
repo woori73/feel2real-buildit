@@ -1808,4 +1808,71 @@ class CodiAgentMcpTest {
     // then
     verify(inbox, times(1)).phoneDone(argThat(p -> p.userId() == 1L), eq(12L), eq("앱 「설정」(x)"));
   }
+
+  @Test
+  void givenOwnerCodiTurn_whenListingCoreTools_thenRoomVideoCardIsCoreAndOnlyInsideTurn() {
+    // given
+    provide("ownerDraftInbox", mock(CodiAgentMcp.OwnerDraftInbox.class));
+    grantedTurnIdentity(Set.of());
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+
+    // when
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      var core = turn.visibleTools().get(CodiAgentMcp.F2R_SERVER);
+
+      // then: 코디 대화 턴의 핵심 도구로 늘 보이고, 외부 커넥터 목록에는 없다
+      assertThat(core).contains(CodiAgentMcp.ROOM_VIDEO_CARD);
+    }
+    assertThat(bridge.tools(null, identity).stream().map(t -> t.get("name")).toList()).doesNotContain(CodiAgentMcp.ROOM_VIDEO_CARD);
+    assertThat(CodiAgentMcp.CORE_TOOLS).contains(CodiAgentMcp.ROOM_VIDEO_CARD);
+    assertThat(CodiAgentMcp.roomVideoCardDefinition().get("description").toString()).contains("비서방", "동영상", "카드");
+  }
+
+  @Test
+  void givenRoomAndSplit_whenModelCallsRoomVideoCard_thenViewCardCarriesRoomAndSplitOnly() throws Exception {
+    // given
+    grantedTurnIdentity(Set.of());
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.ROOM_VIDEO_CARD, json.createObjectNode().put("roomId", 7).put("splitMb", 20)));
+
+      // then
+      assertThat(reply.path("status").asText()).isEqualTo("CARD_SHOWN");
+      assertThat(turn.views()).singleElement().satisfies(view -> {
+        assertThat(view.type()).isEqualTo(CodiViewCards.ROOM_VIDEO_UPLOAD);
+        assertThat(view.rows()).extracting(CodiViewCards.Row::label, CodiViewCards.Row::value)
+            .containsExactly(tuple("roomId", 7L), tuple("splitMb", 20L));
+      });
+    }
+  }
+
+  @Test
+  void givenNoArguments_whenModelCallsRoomVideoCard_thenRecentRoomAndThirtyMb() throws Exception {
+    // given
+    grantedTurnIdentity(Set.of());
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      bridge.call(turn, CodiAgentMcp.ROOM_VIDEO_CARD, json.createObjectNode());
+      bridge.call(turn, CodiAgentMcp.ROOM_VIDEO_CARD, json.createObjectNode());
+
+      // then: 두 번 불러도 카드는 하나
+      assertThat(turn.views()).singleElement().satisfies(view ->
+          assertThat(view.rows()).extracting(CodiViewCards.Row::value).containsExactly(null, 30L));
+    }
+  }
+
+  @Test
+  void givenSplitOutOfRange_whenModelCallsRoomVideoCard_thenRejectedWithoutCard() {
+    // given
+    grantedTurnIdentity(Set.of());
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when / then
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.ROOM_VIDEO_CARD, json.createObjectNode().put("splitMb", 300)))
+          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+      assertThat(turn.views()).isEmpty();
+    }
+  }
 }
