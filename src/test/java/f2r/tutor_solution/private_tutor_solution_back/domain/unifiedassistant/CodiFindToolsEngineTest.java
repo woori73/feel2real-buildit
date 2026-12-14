@@ -41,7 +41,7 @@ class CodiFindToolsEngineTest {
   }
 
   @Test
-  void givenAcademyTurn_whenBuildingClaudeTools_thenOnlyCoreAndFindToolAreSent() {
+  void givenAcademyTurn_whenBuildingClaudeTools_thenOnlyCoreFindAndPhoneToolsAreSent() {
     // given
     try (var turn = openTurn()) {
       // when
@@ -53,7 +53,7 @@ class CodiFindToolsEngineTest {
       assertThat(enabled(f2r.getFirst())).containsExactly("assistant_room_read", "assistant_room_post");
       assertThat(f2r.getFirst().asMcpToolset().defaultConfig().orElseThrow().enabled()).contains(false);
       assertThat(tools.stream().filter(t -> t.isBetaTool()).map(t -> t.asBetaTool().name()))
-          .containsExactly(CodiAgentMcp.FIND_TOOLS);
+          .containsExactly(CodiAgentMcp.FIND_TOOLS, "phone_action");
       assertThat(tools.size() - 1 + enabled(f2r.getFirst()).size()).isLessThanOrEqualTo(12);
     }
   }

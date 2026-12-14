@@ -52,6 +52,21 @@ class CodiFindToolsTest {
   }
 
   @Test
+  void givenAnOwnerTurn_whenNothingWasSearched_thenPhoneToolsAreAlreadyVisible() throws Exception {
+    // given
+    givenRealToolCatalogForAcademy12();
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var visible = turn.visibleTools();
+
+      // then: 휴대폰 앱 카드(phone_action)는 찾기 없이 늘 보이고, 핵심 목록에 휴대폰 도우미 도구가 들어 있다
+      assertThat(visible.get(CodiAgentMcp.LOCAL_TOOLS)).contains("phone_action");
+      assertThat(CodiAgentMcp.CORE_TOOLS).contains(CodiAgentMcp.PHONE_TASK, CodiAgentMcp.PHONE_SCREEN_READ,
+          CodiAgentMcp.PHONE_ASK_ASSISTANT);
+    }
+  }
+
+  @Test
   void givenAFoundTool_whenModelCallsItInTheSameTurn_thenItIsVisibleAndRunsAsADraftCard() throws Exception {
     // given
     givenRealToolCatalogForAcademy12();
@@ -104,12 +119,12 @@ class CodiFindToolsTest {
   }
 
   @Test
-  void givenCodiTurn_whenCountingCoreTools_thenAtMostTwelveWithTheFindTool() {
+  void givenCodiTurn_whenCountingCoreTools_thenAtMostSixteenWithTheFindTool() {
     // given: 핵심 도구 + f2r_find_tools + 웹 검색·웹 읽기
     int sentEveryTurn = CodiAgentMcp.CORE_TOOLS.size() + 1 + 2;
 
     // when / then
-    assertThat(sentEveryTurn).isLessThanOrEqualTo(12);
+    assertThat(sentEveryTurn).isLessThanOrEqualTo(16);
     assertThat(CodiAgentMcp.CORE_TOOLS).doesNotContain(CodiAgentMcp.FIND_TOOLS).doesNotHaveDuplicates();
   }
 
@@ -125,7 +140,7 @@ class CodiFindToolsTest {
       assertThat(visible.get(CodiAgentMcp.F2R_SERVER)).isSubsetOf(CodiAgentMcp.CORE_TOOLS)
           .contains(McpAssistantRoomTools.READ, McpAssistantRoomTools.POST);
       assertThat(visible.get(CodiAgentMcp.WIKI_SERVER)).isEmpty();
-      assertThat(visible.get(CodiAgentMcp.LOCAL_TOOLS)).isEmpty();
+      assertThat(visible.get(CodiAgentMcp.LOCAL_TOOLS)).containsExactly("phone_action");
     }
   }
 

@@ -642,11 +642,16 @@ public class CodiAgentMcp {
   public static final String F2R_SERVER = "f2r", WIKI_SERVER = "wiki", LOCAL_TOOLS = "local";
   /**
    * 코디 대화 턴마다 보내는 핵심 도구(2026-12-14 원장 지시 「모델이 코디 입구에서 너무 힘들어한다」). 이 연결에 있는 것만 간다.
-   * 기억 저장·승인 대기·비서들에게 묻기·비서방 읽기/쓰기/맡기기·비서방에 휴대폰 영상 올리기 카드. 나머지는 f2r_find_tools로 찾으면 그 턴 동안 부를 수 있다.
+   * 기억 저장·승인 대기·비서들에게 묻기·비서방 읽기/쓰기/맡기기·비서방에 휴대폰 영상 올리기 카드·휴대폰 조작(도우미·화면 읽기·휴대폰 비서·앱 카드).
+   * 나머지는 f2r_find_tools로 찾으면 그 턴 동안 부를 수 있다. 휴대폰 도구는 찾기 뒤에 숨기지 않는다(2026-12-14 실사용: 「카카오톡 열어」에
+   * 「실행 도구가 연결되지 않았다」 — 기존 기능 제한 금지).
    */
   public static final List<String> CORE_TOOLS = List.of(CodiMemories.TOOL, PENDING_APPROVALS, ASK_ASSISTANTS,
       McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ, McpAssistantRoomTools.POST,
-      McpAssistantTaskTools.ASSIGN, McpAssistantTaskTools.STATUS, ROOM_VIDEO_CARD);
+      McpAssistantTaskTools.ASSIGN, McpAssistantTaskTools.STATUS, ROOM_VIDEO_CARD,
+      PHONE_TASK, PHONE_SCREEN_READ, PHONE_ASK_ASSISTANT);
+  /** 코디 앱이 카드로 바꾸는 휴대폰 앱 도구(phone_action). 핵심 도구처럼 늘 보낸다. */
+  static final String PHONE_ACTION_LOCAL = "phone_action";
   /** f2r_find_tools가 한 번에 돌려주는 도구 수. */
   static final int FIND_LIMIT = 8;
 
@@ -681,7 +686,10 @@ public class CodiAgentMcp {
     var out = new LinkedHashMap<String, List<String>>();
     out.put(F2R_SERVER, List.copyOf(f2r));
     out.put(WIKI_SERVER, turn.found(WIKI_SERVER));
-    out.put(LOCAL_TOOLS, turn.found(LOCAL_TOOLS));
+    var local = new ArrayList<String>();
+    local.add(PHONE_ACTION_LOCAL);
+    for (String name : turn.found(LOCAL_TOOLS)) if (!local.contains(name)) local.add(name);
+    out.put(LOCAL_TOOLS, List.copyOf(local));
     return out;
   }
 
