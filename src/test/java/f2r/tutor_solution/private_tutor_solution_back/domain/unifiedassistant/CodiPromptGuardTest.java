@@ -9,14 +9,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * 원장 코디 시스템 머리말과 코디 쪽 도구 설명의 금지어·크기 검사(2026-12-14 원장 지시).
+ * 원장 코디 시스템 머리말과 코디 쪽 도구 설명의 금지어 검사(2026-12-14 원장 지시).
  * 코디가 잘못하면 규칙·금지·대본을 붙이지 말고 원인(데이터·도구·기억)을 고친다. 이 검사를 우회·완화하려면 원장 승인이 필요하다.
+ * 글자 수 상한 검사는 2026-12-14 「현재 모든 제한 전부 철거」로 없앴다.
  */
 class CodiPromptGuardTest {
-  /** 정적 시스템 머리말(기억·이번 턴 맥락 제외) 상한: 정리 뒤 크기 + 10%(caps.properties). */
-  static final int SYSTEM_CAP = CodiPromptGuard.cap("owner.system");
-  /** 코디 쪽 도구 설명(phone_action·기억·결석 예약) 합계 상한: 정리 뒤 크기 + 10%(caps.properties). */
-  static final int TOOL_DESCRIPTION_CAP = CodiPromptGuard.cap("owner.codiToolDescriptions");
 
   static List<String> systems() {
     return List.of(CodiMessages.system(CodiMessages.CLAUDE, true), CodiMessages.system(CodiMessages.CLAUDE, false),
@@ -46,24 +43,6 @@ class CodiPromptGuardTest {
     for (String text : texts) hits.addAll(CodiPromptGuard.violations("owner", text));
     // then
     assertThat(hits).isEmpty();
-  }
-
-  @Test
-  void givenOwnerSystem_whenMeasured_thenWithinSizeCap() {
-    // given / when
-    int longest = systems().stream().mapToInt(String::length).max().orElseThrow();
-    // then
-    System.out.println("codi-guard owner.system=" + longest);
-    assertThat(longest).isLessThanOrEqualTo(SYSTEM_CAP);
-  }
-
-  @Test
-  void givenOwnerCodiTools_whenMeasured_thenWithinSizeCap() {
-    // given / when
-    int total = CodiPromptGuard.totalChars(toolDescriptions());
-    // then
-    System.out.println("codi-guard owner.codiToolDescriptions=" + total);
-    assertThat(total).isLessThanOrEqualTo(TOOL_DESCRIPTION_CAP);
   }
 
   @Test

@@ -50,7 +50,7 @@ public class McpStudioUploadController {
     if (!identity.scopes().contains("studio:read")
         || !identity.scopes().contains(McpOAuth.STUDIO_PROPOSE))
       throw McpOAuth.error(403, "studio_propose_scope_required");
-    rate.check("write:" + identity.grantId(), 30);
+    rate.check("write:" + identity.grantId(), McpRateLimit.PER_GRANT);
     if (projectId != null && !projectId.isBlank()) {
       if (!projectId.matches("[A-Za-z0-9_-]{1,64}")) throw McpOAuth.error(400, "invalid_project_id");
       http.setAttribute(StudioService.MCP_PROJECT_ATTRIBUTE, projectId);
@@ -97,7 +97,7 @@ public class McpStudioUploadController {
     if (ticket == null) throw McpOAuth.error(401, "invalid_or_expired_upload_ticket");
     McpOAuth.Identity identity = ticket.identity();
     var a = ticket.args();
-    rate.check("write:" + identity.grantId(), 30);
+    rate.check("write:" + identity.grantId(), McpRateLimit.PER_GRANT);
     if (a.projectId() != null) http.setAttribute(StudioService.MCP_PROJECT_ATTRIBUTE, a.projectId());
     long declared = http.getContentLengthLong();
     if (declared == 0 || declared > StudioService.MAX_FILE) throw McpOAuth.error(413, "file_size_1B_to_100MiB");

@@ -24,8 +24,10 @@ import java.util.List;
 final class StudentCodiPrompt {
   private StudentCodiPrompt() {}
 
-  static final int MAX_HISTORY = 6;
-  static final int MAX_TURN_CHARS = 2000;
+  /** 모델에 보내는 최근 대화 수(2026-12-14 「현재 모든 제한 전부 철거」: 6 → 12. 앞 대화는 캐시로 읽는다). */
+  static final int MAX_HISTORY = 12;
+  /** 한 차례 글 길이 상한(2026-12-14: 2000 → 8000자. 수행평가 초안 전체를 붙여도 잘리지 않게). */
+  static final int MAX_TURN_CHARS = 8000;
   static final long MAX_TOKENS = 8192;
 
   static final String PERSONA = """

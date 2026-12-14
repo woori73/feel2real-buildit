@@ -29,8 +29,8 @@ class McpServerGuideTest {
   void givenExternalConnector_whenReadingItsGuide_thenTheOriginalTextIsUnchanged() {
     // given
     String external = McpServerGuide.F2R;
-    // when / then: 외부 /mcp 안내문은 예전 그대로(확정 절차 포함). 코디 판 안내문은 2026-12-14에 없앴다.
-    assertThat(external).contains("f2r_confirm", "confirm_token", "Claude가 직접 풀어서");
+    // when / then: 외부 /mcp 안내문은 확정 절차를 그대로 둔다(정답을 못 찾으면 묻지 않고 Claude가 풀어 채점, 2026-12-14). 코디 판 안내문은 2026-12-14에 없앴다.
+    assertThat(external).contains("f2r_confirm", "confirm_token", "Claude가 직접 풀어 채점");
     assertThat(McpServerGuide.WIKI).contains("confirm_token");
   }
 }
