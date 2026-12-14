@@ -127,6 +127,11 @@ final class CodiChatGpt {
           rooms.computeIfAbsent(room, ignored -> new java.util.HashMap<>()).put(label, new Listed(item, allowed(tool)));
     }
 
+    /** 이 방의 지난 목록을 버린다(OpenAI가 받지 않았을 때). */
+    synchronized void forget(String room) {
+      if (room != null) rooms.remove(room);
+    }
+
     synchronized int rooms() {
       return rooms.size();
     }
@@ -395,7 +400,8 @@ final class CodiChatGpt {
     String room = ROOM.get();
     var tools = tools(turn);
     // 지난 턴에 받은 도구 목록을 맨 앞에 둔다: OpenAI가 우리 서버에서 도구를 다시 가져오지 않는다(첫 글자가 빨라짐).
-    input.addAll(0, listedTools.reuse(room, tools));
+    var reused = listedTools.reuse(room, tools);
+    input.addAll(0, reused);
     while (System.nanoTime() < deadline) {
       var request = new java.util.LinkedHashMap<String, Object>();
       request.put("model", model);
@@ -411,7 +417,14 @@ final class CodiChatGpt {
       JsonNode response;
       CodiTurnTiming.request();
       try {
-        response = stream(request, key, deadline, turn, live, call);
+        response = stream(request, key, deadline, turn, live, call, !reused.isEmpty());
+      } catch (ListsRejected rejected) {
+        // 지난 턴 도구 목록을 넣은 요청이 4xx면 그 목록을 빼고 한 번 다시 보낸다(OpenAI가 도구를 새로 가져온다).
+        input.subList(0, reused.size()).clear();
+        reused = List.of();
+        listedTools.forget(room);
+        LOG.warn("Codi reused tool list rejected; resending without it");
+        continue;
       } catch (SummaryUnavailable unavailable) {
         reasoningSummary = false;
         LOG.warn("Codi reasoning summary unavailable for this key; continuing without it");
@@ -543,6 +556,13 @@ final class CodiChatGpt {
   /** 이 키·모델이 생각 요약(reasoning.summary)을 받지 않는다는 400. attempt 가 요약 없이 같은 요청을 다시 보낸다. */
   private static final class SummaryUnavailable extends RuntimeException {
     SummaryUnavailable() {
+      super(null, null, false, false);
+    }
+  }
+
+  /** 지난 턴 도구 목록을 넣은 요청이 4xx를 받았다. attempt 가 목록을 빼고 다시 보낸다. */
+  private static final class ListsRejected extends RuntimeException {
+    ListsRejected() {
       super(null, null, false, false);
     }
   }
@@ -700,7 +720,7 @@ final class CodiChatGpt {
   }
 
   private JsonNode stream(Map<String, Object> body, String key, long deadline,
-      CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiFailureLog.Call call) {
+      CodiAgentMcp.Turn turn, CodiToolActivity activity, CodiFailureLog.Call call, boolean reusedLists) {
     try {
       long timeout = Math.max(1, deadline - System.nanoTime());
       var request = HttpRequest.newBuilder(endpoint)
@@ -716,6 +736,7 @@ final class CodiChatGpt {
           String detail = new String(input.readNBytes(4096), StandardCharsets.UTF_8);
           // 사용 한도 소진(insufficient_quota 등)은 CodiQuota 가 맡고 다시 묻지 않는다. 분당 한도만 기다렸다 다시 묻는다.
           if (body.containsKey("reasoning") && summaryRejected(status, errorParam(detail))) throw new SummaryUnavailable();
+          if (reusedLists && status >= 400 && status < 500 && status != 429) throw new ListsRejected();
           if (CodiQuota.openAiCode(status, detail) == null && RATE_LIMIT.equals(errorType(detail)))
             throw new RateLimited(rateLimitWaitMs(response.headers().firstValue("retry-after-ms").orElse(null),
                 response.headers().firstValue("retry-after").orElse(null), errorMessage(detail)), false,

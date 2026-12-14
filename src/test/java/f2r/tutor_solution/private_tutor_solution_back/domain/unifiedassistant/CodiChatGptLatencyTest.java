@@ -240,4 +240,31 @@ class CodiChatGptLatencyTest {
       server.stop(0);
     }
   }
+
+  @Test
+  void givenReusedToolListRejectedWith4xx_whenAnswer_thenResendsOnceWithoutItAndForgetsRoomCache() throws Exception {
+    // given: 첫 턴이 도구 목록을 남기고, 다음 턴에 그 목록을 넣은 요청이 400을 받는다
+    var requests = new CopyOnWriteArrayList<JsonNode>();
+    var server = serve(List.of(events(COMPLETED_WITH_LIST),
+        new Reply(400, "{\"error\":{\"type\":\"invalid_request_error\",\"param\":\"input\",\"message\":\"bad item\"}}"),
+        events(COMPLETED)), requests);
+    var allowed = List.of("f2r_student_search");
+    try {
+      var provider = provider(server);
+      CodiChatGpt.inRoom("room-a", () -> provider.answer(List.of(), "민수 찾아 줘", null, turn(allowed),
+          new CodiToolActivity(ignored -> {}, ignored -> {}), CodiBrain.Tier.WORK));
+      // when
+      var reply = CodiChatGpt.inRoom("room-a", () -> provider.answer(List.of(), "다음", null, turn(allowed),
+          new CodiToolActivity(ignored -> {}, ignored -> {}), CodiBrain.Tier.WORK));
+      // then: 목록을 넣은 요청 → 4xx → 목록 없이 한 번 다시 보내 답한다. 그 방의 지난 목록은 버렸다
+      assertThat(reply.text()).isEqualTo("확인했습니다.");
+      assertThat(requests).hasSize(3);
+      assertThat(requests.get(1).path("input").get(0).path("type").asText()).isEqualTo("mcp_list_tools");
+      assertThat(requests.get(2).path("input").get(0).path("type").asText()).isNotEqualTo("mcp_list_tools");
+      assertThat(requests.get(2).path("input").size()).isEqualTo(requests.get(1).path("input").size() - 1);
+      assertThat(provider.listedTools.reuse("room-a", CodiChatGpt.tools(turn(allowed)))).isEmpty();
+    } finally {
+      server.stop(0);
+    }
+  }
 }
