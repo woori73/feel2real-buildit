@@ -142,6 +142,41 @@ class CodiDictationVoiceTest {
   }
 
   @Test
+  void given_열쇠가_받아쓰기_모델을_못_쓸_때_403_when_받아쓰기_then_whisper_1로_다시_시도해_글을_돌려준다() {
+    // given: 서버 기록(12/14) 그대로 gpt-4o-transcribe는 403, whisper-1은 성공
+    var sent = new ArrayList<Sent>();
+    var dictation = new CodiDictation(true, "gpt-4o-transcribe", "", ENDPOINT, () -> "sk-test", (uri, key, type, body) -> {
+      sent.add(new Sent(key, type, new String(body, StandardCharsets.ISO_8859_1)));
+      return sent.size() == 1
+          ? new CodiDictation.Reply(403, "{\"error\":{\"code\":\"model_not_found\"}}")
+          : new CodiDictation.Reply(200, "{\"text\":\"출석 확인해 줘\"}");
+    });
+    // when
+    String text = dictation.transcribe(wav(1), "audio/wav");
+    // then
+    assertThat(text).isEqualTo("출석 확인해 줘");
+    assertThat(sent).hasSize(2);
+    assertThat(sent.get(1).body()).contains("whisper-1");
+  }
+
+  @Test
+  void given_OpenAI_오류_응답_when_기록용_코드_then_짧은_코드만_남긴다() {
+    // given
+    String withCode = "{\"error\":{\"message\":\"긴 설명\",\"code\":\"model_not_found\"}}";
+    String withType = "{\"error\":{\"type\":\"invalid_request_error\"}}";
+    // when
+    String a = CodiDictation.errorCode(withCode);
+    String b = CodiDictation.errorCode(withType);
+    String c = CodiDictation.errorCode(null);
+    String d = CodiDictation.errorCode("<html>");
+    // then
+    assertThat(a).isEqualTo("model_not_found");
+    assertThat(b).isEqualTo("invalid_request_error");
+    assertThat(c).isEqualTo("none");
+    assertThat(d).isEqualTo("unparsed");
+  }
+
+  @Test
   void given_설정_모델_when_시도_목록_then_설정값이_먼저이고_중복이_없다() {
     // given
     String configured = "whisper-1";
