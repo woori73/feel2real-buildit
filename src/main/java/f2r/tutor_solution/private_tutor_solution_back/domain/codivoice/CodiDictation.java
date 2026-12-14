@@ -112,6 +112,12 @@ public class CodiDictation {
     }
   }
 
+  /** 기록용 녹음 형식: 「audio/○○」 꼴의 짧은 이름만, 그 밖은 other. */
+  static String traceType(String contentType) {
+    String type = mediaType(contentType);
+    return type.matches("[a-z0-9.+-]{1,20}/[a-z0-9.+-]{1,30}") ? type : (type.isEmpty() ? "none" : "other");
+  }
+
   /** 녹음 형식(Content-Type의 앞부분). */
   private static String mediaType(String contentType) {
     return contentType == null ? "" : contentType.split(";", 2)[0].strip().toLowerCase(java.util.Locale.ROOT);

@@ -46,13 +46,31 @@ public class CodiVoiceController {
   @PostMapping(value = "/dictation", consumes = "audio/*", produces = MediaType.APPLICATION_JSON_VALUE)
   public Map<String, String> dictation(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       HttpServletRequest request, HttpServletResponse response) throws IOException {
-    requireOrigin(request, response);
-    access.requireWorkspace(principal);
-    if (request.getContentLengthLong() > CodiDictation.MAX_BYTES) throw tooLarge();
-    byte[] audio = request.getInputStream().readNBytes(CodiDictation.MAX_BYTES + 1);
-    if (audio.length > CodiDictation.MAX_BYTES) throw tooLarge();
-    return Map.of("text", dictation.transcribe(audio, request.getContentType()));
+    long started = System.nanoTime();
+    String type = CodiDictation.traceType(request.getContentType());
+    int bytes = -1;
+    try {
+      requireOrigin(request, response);
+      access.requireWorkspace(principal);
+      if (request.getContentLengthLong() > CodiDictation.MAX_BYTES) throw tooLarge();
+      byte[] audio = request.getInputStream().readNBytes(CodiDictation.MAX_BYTES + 1);
+      bytes = audio.length;
+      if (audio.length > CodiDictation.MAX_BYTES) throw tooLarge();
+      String text = dictation.transcribe(audio, request.getContentType());
+      LOG.info("Codi dictation type={} bytes={} outcome={} chars={} ms={}", type, bytes, text.isEmpty() ? "empty" : "ok",
+          text.length(), (System.nanoTime() - started) / 1_000_000);
+      return Map.of("text", text);
+    } catch (RuntimeException failure) {
+      // 받아쓰기 실패 원인 한 줄(녹음 내용·글은 남기지 않는다): 형식·크기·상태 코드만.
+      String outcome = failure instanceof ResponseStatusException status ? "http_" + status.getStatusCode().value()
+          : failure.getClass().getSimpleName();
+      LOG.warn("Codi dictation type={} bytes={} outcome={} ms={}", type, bytes, outcome,
+          (System.nanoTime() - started) / 1_000_000);
+      throw failure;
+    }
   }
+
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiVoiceController.class);
 
   private static ResponseStatusException tooLarge() {
     return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "녹음은 25MB까지 받아쓸 수 있습니다.");

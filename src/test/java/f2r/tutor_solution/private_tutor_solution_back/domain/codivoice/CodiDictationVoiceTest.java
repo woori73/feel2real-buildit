@@ -150,4 +150,12 @@ class CodiDictationVoiceTest {
     // then
     assertThat(models).containsExactly("whisper-1", "gpt-4o-transcribe");
   }
+
+  @Test
+  void given_여러_형식_when_기록용_형식_then_짧은_이름만_남긴다() {
+    // given / when / then
+    assertThat(CodiDictation.traceType("audio/webm;codecs=opus")).isEqualTo("audio/webm");
+    assertThat(CodiDictation.traceType(null)).isEqualTo("none");
+    assertThat(CodiDictation.traceType("audio/webm 이상한 값 <script>")).isEqualTo("other");
+  }
 }

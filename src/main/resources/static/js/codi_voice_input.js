@@ -7,6 +7,7 @@
   const unsupported = '이 화면에서는 마이크 녹음을 쓸 수 없습니다. 코디 앱을 최신 버전으로 업데이트해 주세요.';
   const permissionDenied = '마이크 권한을 허용해 주세요(설정 → 앱 → 코디 → 권한).';
   const failed = '받아쓰지 못했습니다. 다시 말씀해 주세요.';
+  const noSound = '녹음된 소리가 없습니다. 마이크를 누르고 말한 뒤 다시 눌러 주세요.';
   const switchedOff = '받아쓰기가 꺼져 있습니다. 입력창에 직접 써 주세요.';
 
   /** 받아쓴 글을 선택 영역(커서) 자리에 넣은 입력창 값. 글이 없으면 null. */
@@ -74,7 +75,8 @@
     if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return permissionDenied;
     if (error?.name === 'NotFoundError' || error?.name === 'NotSupportedError' || error?.name === 'TypeError') return unsupported;
     if (error?.status === 503) return switchedOff;
-    return failed;
+    // 서버가 거절한 번호를 붙여 둔다(화면 사진 한 장으로 원인을 찾게).
+    return error?.status ? failed + ' (' + error.status + ')' : failed;
   }
 
   // 전화 차례의 끝: 말소리가 난 뒤 TURN_QUIET_MS 동안 조용하면 끝이다. 말 길이에는 상한이 없다.
@@ -216,7 +218,7 @@
     return { getStream: () => media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }), Recorder, Context };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, switchedOff };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
   if (typeof window !== 'undefined') {
     window.codiSpeech = {
       /** 녹음 한 번을 받아쓴다. 네이티브 녹음이 없어 인식기의 최종 글만 있으면({text}) 그 글. */
@@ -302,7 +304,7 @@
     try {
       const blob = await mine.recording.stop();
       if (blob) text = await window.codiSpeech.transcribe(blob);
-      else status.textContent = failed;
+      else status.textContent = noSound;
     } catch (error) {
       status.textContent = voiceError(error);
     }
