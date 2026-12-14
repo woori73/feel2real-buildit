@@ -134,6 +134,8 @@ public class CodiAgentMcp {
       drafts = List.of(new Decision(UUID.randomUUID().toString(), grant, PHONE_APPROVE,
           json.valueToTree(Map.of("pending", result.pendingId())), McpRedaction.text(result.summary())));
     inbox.post(principal, academy, phoneResultText(result), drafts);
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE)
+      inbox.phoneDone(principal, academy, result.screen());
   }
 
   /** 대화에 올릴 한 줄: 끝났으면 결과, 멈췄으면 어디까지 했고 왜 멈췄는지(요약에 들어 있다). */
@@ -528,6 +530,9 @@ public class CodiAgentMcp {
     default List<PendingCard> pendingCards(AuthenticatedPrincipal owner, long academy) {
       return List.of();
     }
+
+    /** 휴대폰 작업이 끝까지 됐다(DONE). screen: 작업이 마지막으로 본 화면(앱 이름). 할 줄 아는 것에 남긴다(2026-12-14). */
+    default void phoneDone(AuthenticatedPrincipal owner, long academy, String screen) {}
 
     /** codi_past_conversations: 이 사용자·업무 공간 방의 지난 대화(query·days로 거름). 지원하지 않으면 null. */
     default Map<String, Object> pastConversations(AuthenticatedPrincipal owner, long academy, String query, Integer days) {
@@ -1073,6 +1078,14 @@ public class CodiAgentMcp {
     long owner = turn.owner, academy = turn.academy;
     var result = phoneTasks.start(owner, academy, goal, turn.bearer, phoneToolWait,
         late -> postPhoneResult(grant, owner, academy, late));
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE
+        && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null) {
+      try {
+        ownerDraftInbox.getIfAvailable().phoneDone(identity(turn).principal(), academy, result.screen());
+      } catch (RuntimeException skipped) {
+        // 할 줄 아는 것 기록이 안 돼도 작업 결과는 그대로 돌려준다.
+      }
+    }
     var metadata = new LinkedHashMap<String, Object>();
     metadata.put("status", result.status().name());
     metadata.put("summary", result.summary());

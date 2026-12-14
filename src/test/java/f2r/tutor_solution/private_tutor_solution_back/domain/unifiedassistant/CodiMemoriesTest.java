@@ -274,4 +274,74 @@ class CodiMemoriesTest {
     assertThat(CodiMemories.addressOf("")).isEmpty();
     assertThat(CodiMemories.addressOf("저를 부를 때는 항상 이름 뒤에 님을 붙여서 불러 주세요")).isEmpty();
   }
+
+  @Test
+  void givenExistingKnowHowCard_whenLearningSameSkillAgain_thenSameCardIsRefreshedNotDuplicated() {
+    // given
+    var existing = new CodiPersonMemory();
+    existing.id = UUID.randomUUID().toString();
+    existing.ownerId = 46L;
+    existing.academyId = 12L;
+    existing.category = OWNER;
+    existing.subject = "할 줄 아는 것 · 휴대폰 조작";
+    existing.updatedAt = Instant.parse("2026-12-01T00:00:00Z");
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(existing));
+    when(cipher.encrypt(any(), any(), anyLong())).thenReturn(new byte[] {7});
+
+    // when
+    boolean learned = memories.learn(owner, "할 줄 아는 것 · 휴대폰 조작", "휴대폰 도우미로 앱을 열고 화면을 보고 눌러 일을 끝낼 수 있음");
+
+    // then
+    assertThat(learned).isTrue();
+    var saved = org.mockito.ArgumentCaptor.forClass(CodiPersonMemory.class);
+    verify(repo).save(saved.capture());
+    assertThat(saved.getValue()).isSameAs(existing);
+    assertThat(saved.getValue().updatedAt).isAfter(Instant.parse("2026-12-01T00:00:00Z"));
+    assertThat(saved.getValue().noteEnc).containsExactly(7);
+  }
+
+  @Test
+  void givenOwnerMemoryOffOrPrivateText_whenLearning_thenNothingIsSaved() {
+    // given
+    var off = new CodiMemoryChoice();
+    off.id = 3L;
+    off.enabled = false;
+
+    // when / then: 숫자가 든 글은 검사에서 걸린다
+    assertThat(memories.learn(owner, "할 줄 아는 것 · 전화", "010-1234-5678로 걸 수 있음")).isFalse();
+    when(choices.findFirstByOwnerIdAndAcademyIdAndCategoryOrderByIdDesc(46L, 12L, OWNER)).thenReturn(Optional.of(off));
+    assertThat(memories.learn(owner, "할 줄 아는 것 · 휴대폰 조작", "휴대폰 도우미로 앱을 열 수 있음")).isFalse();
+    verify(repo, never()).save(any());
+  }
+
+  @Test
+  void givenManyKnowHowCards_whenBuildingContext_thenOnlyMostRecentTenAreSentWithOtherOwnerCards() {
+    // given: 최근 것부터 할 줄 아는 것 12장 + 호칭 1장
+    var all = new ArrayList<CodiPersonMemory>();
+    for (int i = 0; i < 12; i++) {
+      var card = new CodiPersonMemory();
+      card.id = "k" + i;
+      card.category = OWNER;
+      card.subject = "할 줄 아는 것 · 일" + (char) ('가' + i);
+      card.ownerId = 46L;
+      card.academyId = 12L;
+      all.add(card);
+    }
+    var address = new CodiPersonMemory();
+    address.id = "a";
+    address.category = OWNER;
+    address.subject = "호칭";
+    address.ownerId = 46L;
+    address.academyId = 12L;
+    all.add(address);
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(all);
+    when(cipher.decrypt(any(), any(), eq(46L))).thenReturn("할 수 있음");
+
+    // when
+    String prompt = memories.context(owner, "새 대화", true).prompt();
+
+    // then
+    assertThat(prompt).contains("할 줄 아는 것 · 일가", "할 줄 아는 것 · 일" + (char) ('가' + 9), "호칭")
+        .doesNotContain("할 줄 아는 것 · 일" + (char) ('가' + 10), "할 줄 아는 것 · 일" + (char) ('가' + 11));
+  }
 }

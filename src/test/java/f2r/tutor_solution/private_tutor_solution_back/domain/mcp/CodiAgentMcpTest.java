@@ -1764,4 +1764,48 @@ class CodiAgentMcpTest {
       assertThat(turn.decisions()).isEmpty();
     }
   }
+
+  // ---- 2026-12-14: 할 줄 아는 것 — 휴대폰 작업이 끝까지 되면 그 길을 남긴다 ----
+
+  @Test
+  void givenPhoneTaskFinishesInsideTurn_whenModelCallsPhoneTask_thenInboxLearnsTheAppPath() throws Exception {
+    // given
+    var runner = screenRunner();
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    provide("ownerDraftInbox", inbox);
+    String screen = "앱 「내 파일」(com.sec.android.app.myfiles), 화면 위쪽 글 「다운로드」";
+    when(runner.start(eq(1L), eq(12L), eq("내 파일에서 어제 받은 파일 찾아 줘"), anyString(), any(), any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result(
+            f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "찾았어요.", null,
+            List.of(), List.of(), 4, screen));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PHONE_TASK,
+          json.createObjectNode().put("goal", "내 파일에서 어제 받은 파일 찾아 줘")));
+
+      // then: 턴을 연 사용자·학원으로만 남긴다
+      assertThat(reply.path("status").asText()).isEqualTo("DONE");
+      verify(inbox).phoneDone(argThat(p -> p.userId() == 1L), eq(12L), eq(screen));
+    }
+  }
+
+  @Test
+  void givenPhoneTaskEndsAfterTurn_whenResultIsPosted_thenOnlyDoneResultIsLearned() {
+    // given
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    provide("ownerDraftInbox", inbox);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of()));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var status = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.class;
+
+    // when
+    bridge.postPhoneResult("grant", 1L, 12L, new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result(
+        Enum.valueOf(status, "FAILED"), "멈췄어요.", null, List.of(), List.of(), 2, "앱 「설정」(x)"));
+    bridge.postPhoneResult("grant", 1L, 12L, new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result(
+        Enum.valueOf(status, "DONE"), "끝냈어요.", null, List.of(), List.of(), 3, "앱 「설정」(x)"));
+
+    // then
+    verify(inbox, times(1)).phoneDone(argThat(p -> p.userId() == 1L), eq(12L), eq("앱 「설정」(x)"));
+  }
 }

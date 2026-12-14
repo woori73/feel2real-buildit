@@ -19,7 +19,13 @@ final class CodiToolActivity implements Consumer<String> {
       Map.entry("f2r_grading_pending","채점 대기 확인"), Map.entry("f2r_grading_photos","채점 자료 확인"),
       Map.entry("f2r_grading_save","채점 초안 준비"), Map.entry("f2r_attendance_mark","출결 초안 준비"),
       Map.entry("f2r_gov_support_list","지원 공고 확인"), Map.entry("get_final_context","시험 범위 확인"),
-      Map.entry("f2r_lecture_request","인강 제작 요청 준비"));
+      Map.entry("f2r_lecture_request","인강 제작 요청 준비"),
+      // 했던 일 기록이 「F2R 도구」 대신 무엇을 했는지 읽히게(2026-12-14).
+      Map.entry("phone_task","휴대폰 도우미 조작"), Map.entry("phone_screen_read","휴대폰 화면 읽기"),
+      Map.entry("phone_ask_device_assistant","휴대폰 비서에게 묻기"), Map.entry("assistant_room_list","비서방 목록 확인"),
+      Map.entry("assistant_room_read","비서방 읽기"), Map.entry("assistant_room_post","비서방 글 준비"),
+      Map.entry("assistant_task_assign","비서에게 맡기기 준비"), Map.entry("assistant_task_status","맡긴 일 확인"),
+      Map.entry("codi_past_conversations","지난 대화 찾기"), Map.entry("codi_pending_approvals","승인 대기 확인"));
   static String knownLabel(String tool) { return LABELS.get(tool); }
 
   private final Map<String,Step> calls = new LinkedHashMap<>();
