@@ -344,6 +344,8 @@
   }
   function addPhotos(fileList) {
     for (const file of Array.from(fileList || [])) {
+      // 영상은 모델에 보내지 않고 「비서방에 올릴까요?」 카드로 넘긴다(codi_video_to_room.js).
+      if (window.codiAssistantRoom?.isVideoFile(file) && window.codiVideoToRoom?.offer(file)) continue;
       if (attachments.length >= maxPhotos) { status.textContent = '사진은 한 번에 ' + maxPhotos + '장까지 올릴 수 있습니다.'; break; }
       if (statementExtension(file) && file.size > maxStatementBytes) { status.textContent = '거래내역 파일은 10MB까지 읽을 수 있습니다. 기간을 나눠 주세요.'; continue; }
       if (file.size > maxPhotoBytes) { status.textContent = '사진은 한 장에 12MB까지 올릴 수 있습니다.'; continue; }
@@ -397,7 +399,7 @@
     const blocked = composerBlocked({principal, restoring, pending});
     $('codiCapture').disabled = blocked;
     photoToggle.disabled = blocked;
-    for (const field of [photoInput,$('codiPdf')]) field.disabled = blocked;
+    for (const field of [photoInput,$('codiPdf'),$('codiVideoInput')].filter(Boolean)) field.disabled = blocked;
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length);
     for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
@@ -639,7 +641,7 @@
       }
     }
     for (const view of answer.views || []) {
-      const box = window.CodiViewCards.render(view,input);
+      const box = window.codiVideoToRoom?.viewCard(view) || window.CodiViewCards.render(view,input);
       if (box) row.append(box);
     }
     // 카드 단추는 주·보조 두 개까지. 초안 「공유」는 카드 밖 답 아래 줄(복사와 같은 작은 글 단추)로 둔다.
@@ -1374,7 +1376,7 @@
     if (photoPanel.hidden) {
       photoPanel.hidden = false;
       photoToggle.setAttribute('aria-expanded', 'true');
-      input.placeholder = '사진이나 PDF를 먼저 보내도 돼요';
+      input.placeholder = '사진·파일·영상을 먼저 보내도 돼요';
     } else {
       photoPanel.hidden = true;
       photoToggle.setAttribute('aria-expanded', 'false');
@@ -1422,7 +1424,7 @@
     void restoreSession(event.detail);
   });
   window.setInterval(() => { if (principal) void local.purge().catch(() => {}); },60000);
-  for (const field of [photoInput,$('codiPdf'),$('codiWebCapture')].filter(Boolean)) {
+  for (const field of [photoInput,$('codiPdf'),$('codiVideoInput'),$('codiWebCapture')].filter(Boolean)) {
     field.addEventListener('click', beginPicker);
     field.addEventListener('cancel', () => finishPicker([]));
     field.addEventListener('change', () => {
