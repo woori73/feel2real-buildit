@@ -489,3 +489,40 @@ test('modelLabel: 관리자에게는 실제 모델 이름까지 보인다', () =
   assert.equal(admin, '처리한 AI · ChatGPT (gpt-6.1-sol)');
   assert.equal(tutor, '처리한 AI · ChatGPT');
 });
+test('given running thinking step when building live step line then label and headline only while running', () => {
+  // given
+  const { stepLine } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(stepLine({ index: 1, label: '생각 중', status: 'running', summary: '출결 기록 확인' }), '생각 중 · 출결 기록 확인');
+  assert.equal(stepLine({ index: 1, label: '생각 중', status: 'running', summary: '' }), '생각 중');
+  assert.equal(stepLine({ index: 1, label: '생각 중', status: 'done', summary: '생각을 정리했습니다.' }), '');
+  assert.equal(stepLine(null), '');
+});
+test('given many text deltas in one frame when batching preview then markup is drawn once per frame', () => {
+  // given
+  const { frameBatcher } = require('../../main/resources/static/js/codi_work_agent.js');
+  const frames = [];
+  let draws = 0;
+  const draw = frameBatcher(() => { draws++; }, fn => frames.push(fn));
+  // when
+  draw(); draw(); draw();
+  frames.shift()();
+  draw();
+  frames.shift()();
+  // then
+  assert.equal(draws, 2);
+  assert.equal(frames.length, 0);
+});
+test('given queued frame when preview is cancelled then the late frame draws nothing', () => {
+  // given
+  const { frameBatcher } = require('../../main/resources/static/js/codi_work_agent.js');
+  const frames = [];
+  let draws = 0;
+  const draw = frameBatcher(() => { draws++; }, fn => frames.push(fn));
+  draw();
+  // when
+  draw.cancel();
+  frames.shift()();
+  // then
+  assert.equal(draws, 0);
+});

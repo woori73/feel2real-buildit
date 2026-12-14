@@ -411,6 +411,34 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     }
   }
 
+  /** 답 뒤에 따로 끝난 압축 결과(방 id → 새 요약을 만들었는가·저장한 기억). 다음 턴 답이 한 번 가져가 화면에 알린다. */
+  record FinishedCompaction(boolean compacted, List<CodiMemories.Remembered> remembered) {}
+  private final Map<String, FinishedCompaction> finishedCompactions = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** 답을 저장한 뒤 접기: 요약 모델을 부르고 요약을 저장한다(대화를 그새 지웠으면 저장하지 않는다). 실패하면 다음 턴 뒤에 다시 한다. */
+  void compactLater(AuthenticatedPrincipal p, String roomId, CodiCompaction.Stored stored,
+      List<CodiCompaction.Item> pending, CodiCompaction.Summarizer summarizer, String model) {
+    compaction.later(roomId, () -> {
+      boolean[] saved = {false};
+      var done = compaction.context(stored, pending, summarizer, () -> memories.subjects(p),
+          next -> tx.executeWithoutResult(status -> {
+            if (!compaction.turnExists(roomId, next.throughTurnId())) return;
+            compaction.storeRoom(roomId, next, model);
+            saved[0] = true;
+          }));
+      List<CodiMemories.Remembered> remembered = List.of();
+      if (saved[0] && !done.memories().isEmpty()) {
+        try {
+          remembered = memories.remember(p, done.memories());
+        } catch (RuntimeException failure) {
+          org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+              .warn("Codi compaction memory skipped: {}", failure.getClass().getSimpleName());
+        }
+      }
+      if (saved[0]) finishedCompactions.put(roomId, new FinishedCompaction(true, remembered));
+    });
+  }
+
   /** 답을 만드는 동안 차례(lease)를 늘리는 간격. 차례 길이(300초)보다 짧아야 한다. */
   static final Duration LEASE_RENEW = Duration.ofSeconds(60);
   private static final java.util.concurrent.ScheduledExecutorService LEASE_KEEPER =
@@ -533,14 +561,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String summaryModel = brain.claudeModel(CodiBrain.Tier.LIGHT);
       CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize
           : (instruction, transcript) -> messages.summarize(instruction, transcript, summaryModel);
-      long[] folded = {through};
-      var compacted = compaction.context(stored, pending, summarizer,
-          () -> memories.subjects(p),
-          next -> tx.executeWithoutResult(status -> {
-            checkLease(room, lease);
-            compaction.storeRoom(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
-            folded[0] = next.throughTurnId();
-          }));
+      // 답 전에는 요약 모델을 부르지 않는다: 저장된 요약 + 그 뒤 턴으로 바로 답하고, 접기는 답을 저장한 뒤 따로 한다.
+      String roomId = room.id().toString();
+      var compacted = compaction.current(stored, pending);
+      var earlier = finishedCompactions.remove(roomId);
       var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? question
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
@@ -548,16 +572,17 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
       String memory = body.sharedMaterial() == null
           ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question))))
-              + workLog(history, room.firstTurn(), folded[0], providerPrivacy) : "";
+              + workLog(history, room.firstTurn(), through, providerPrivacy) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       String situation = turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
           : text -> handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), text);
-      var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
+      var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation,
+          () -> CodiChatGpt.inRoom(roomId, () -> turns.answer(body.brain(),
           route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
-          Boolean.TRUE.equals(body.phoneReady()))));
+          Boolean.TRUE.equals(body.phoneReady())))));
       activity.finish();
       var answer = reply;
       var assistantNames = body.assistantNameMap();
@@ -574,17 +599,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
         active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
-      // 압축 때 고른 기억은 바로 저장하고(원장 결정) 답 아래에 「기억했어요」 줄과 [취소]를 붙인다. 실패해도 답은 낸다.
-      List<CodiMemories.Remembered> remembered = List.of();
-      if (!compacted.memories().isEmpty()) {
-        try {
-          remembered = memories.remember(p, compacted.memories());
-        } catch (RuntimeException failure) {
-          org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
-              .warn("Codi compaction memory skipped: {}", failure.getClass().getSimpleName());
-        }
-      }
-      final var rememberedCards = remembered;
+      // 지난 답 뒤에 따로 끝난 압축이 고른 기억(이미 저장됨)은 이번 답 아래에 「기억했어요」 줄과 [취소]로 붙인다.
+      final var rememberedCards = earlier == null ? List.<CodiMemories.Remembered>of() : earlier.remembered();
       var persisted = tx.execute(
           status -> {
             checkLease(room, lease);
@@ -608,8 +624,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             }
             return new Answer(saved.conversationId(), saved.message(), cards,
                 saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views(), tail.suggestions(),
-                compacted.compacted());
+                earlier != null && earlier.compacted());
           });
+      // 답을 저장한 뒤: 기준을 넘었으면 접어 요약을 저장한다(다음 턴이 씀). 고른 기억은 바로 저장하고 다음 답에 알린다.
+      if (compaction.due(stored, pending))
+        compactLater(p, roomId, stored, pending, summarizer, chatSummary ? "ChatGPT" : "Claude");
       if (decisions.isEmpty() && !deviceConsent && answer.phone() == null) {
         boolean failed = activity.steps().stream().anyMatch(step -> "failed".equals(step.status()));
         CodiToolActivity.record(model, failed ? CodiToolActivity.Outcome.FAILED : CodiToolActivity.Outcome.COMPLETED,

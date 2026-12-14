@@ -242,7 +242,23 @@
     if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
     return { request, photos: files.length ? files : null, originals: files };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { modelLabel, readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, LOST_TURN };
+  // 진행 줄 한 개를 「일하는 중」 카드에 붙일 글로(생각 중이면 생각 제목까지). 끝난 줄은 빈 글.
+  function stepLine(step) {
+    if (!step || step.status !== 'running' || typeof step.label !== 'string') return '';
+    return step.label + (step.summary ? ' · ' + step.summary : '');
+  }
+  // 글 조각이 올 때마다 다시 그리지 않고 한 화면 그리기(frame)에 한 번만 그린다. cancel: 기다리던 그리기를 버린다.
+  function frameBatcher(draw, schedule = globalThis.requestAnimationFrame ? fn => globalThis.requestAnimationFrame(fn) : fn => setTimeout(fn, 16)) {
+    let queued = false;
+    const request = () => {
+      if (queued) return;
+      queued = true;
+      schedule(() => { if (!queued) return; queued = false; draw(); });
+    };
+    request.cancel = () => { queued = false; };
+    return request;
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { stepLine, frameBatcher, modelLabel, readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, LOST_TURN };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -880,16 +896,19 @@
     presence.hidden = false;
     pose('read'); controls();
     if (!retry && !action && currentTurn) currentTurn.scrollIntoView({block: 'start', behavior: 'instant'});
-    let preview, trace, streamingText = '', resend = null;
+    let preview, trace, streamingText = '', resend = null, liveStep = '';
+    const sentAt = Date.now();
     const timer = setTimeout(() => controller.abort(), 240000);
-    const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true); } }, LONG_WORK_MS);
-    const drawPreview = () => {
+    const longWork = setTimeout(() => { if (pending === controller) { pose('work'); runCard(true, Date.now() - sentAt, liveStep); } }, LONG_WORK_MS);
+    const drawNow = () => {
+      if (pending !== controller) return;
       if (!preview) preview = bubble(false, '');
       preview.replaceChildren();
       const shown = window.codiNextSteps ? window.codiNextSteps.visibleText(streamingText) : streamingText;
       if (window.codiMessageMarkup) window.codiMessageMarkup(preview, shown);
       else preview.textContent = shown;
     };
+    const drawPreview = frameBatcher(drawNow);
     const complete = async answer => {
       if (principal !== owner || pending !== controller) return;
       if (!answer.conversationId || typeof answer.message !== 'string') throw new Error(failure());
@@ -974,7 +993,9 @@
         if (principal !== owner || pending !== controller) return;
         if (!trace) trace = toolCard([]);
         trace.update(step);
-
+        // 생각 중·도구 준비 같은 진행 줄은 「일하는 중」 카드에 바로 보인다(짧은 일은 2.5초 뒤부터).
+        liveStep = stepLine(step);
+        if (Date.now() - sentAt >= LONG_WORK_MS) runCard(true, Date.now() - sentAt, liveStep);
       });
       await complete(answer);
     } catch (caught) {
@@ -1017,6 +1038,7 @@
       pose('error');
     } finally {
       sending.delete(request.requestId);
+      drawPreview.cancel();
       preview?.remove();
       clearTimeout(timer); clearTimeout(longWork);
       if (pending === controller) {

@@ -67,6 +67,85 @@ final class CodiChatGpt {
 
   record Completion(String text, String model, long input, long output, long cached) {}
 
+  /** 이 요청이 이어 가는 방(코디 대화방). 원장 대화 턴만 둔다(prompt_cache_key·도구 목록 재사용의 열쇠). */
+  private static final ThreadLocal<String> ROOM = new ThreadLocal<>();
+
+  /** call 안에서 만드는 대화 요청이 room 방의 것임을 알린다(캐시 열쇠·지난 도구 목록). */
+  static <T> T inRoom(String room, java.util.function.Supplier<T> call) {
+    String previous = ROOM.get();
+    if (room == null) ROOM.remove(); else ROOM.set(room);
+    try {
+      return call.get();
+    } finally {
+      if (previous == null) ROOM.remove(); else ROOM.set(previous);
+    }
+  }
+
+  /**
+   * OpenAI prompt_cache_key: 방마다 고정된 값이라 같은 대화의 요청이 같은 캐시 자리로 가 앞부분(지시·도구·지난 대화)을 다시 쓴다.
+   * 방 id를 그대로 보내지 않고 이름 기반 UUID로 바꾼다.
+   */
+  static String cacheKey(String room) {
+    return java.util.UUID.nameUUIDFromBytes(("codi-prompt-cache:" + room).getBytes(StandardCharsets.UTF_8)).toString();
+  }
+
+  /**
+   * 방마다 마지막으로 받은 MCP 도구 목록(mcp_list_tools 항목, 서버 이름별). store=false라 OpenAI는 매 턴 우리 서버에서 도구를
+   * 다시 가져온다(initialize·tools/list). 지난 목록을 다음 턴 input 맨 앞에 두면 다시 가져오지 않는다. 허용 도구가 바뀌면 버린다.
+   */
+  static final class ListedTools {
+    static final int ROOMS = 500;
+    private record Listed(Object item, List<String> allowed) {}
+    private final Map<String, Map<String, Listed>> rooms = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+      @Override
+      protected boolean removeEldestEntry(Map.Entry<String, Map<String, Listed>> eldest) {
+        return size() > ROOMS;
+      }
+    };
+
+    /** 이번 요청 도구(tools)에 같은 서버·같은 허용 도구로 있는 지난 목록만. 허용 도구가 바뀐 목록은 버린다. */
+    synchronized List<Object> reuse(String room, List<Map<String, Object>> tools) {
+      var listed = room == null ? null : rooms.get(room);
+      if (listed == null) return List.of();
+      var items = new ArrayList<Object>();
+      for (var tool : tools) {
+        if (!"mcp".equals(tool.get("type"))) continue;
+        String label = String.valueOf(tool.get("server_label"));
+        var entry = listed.get(label);
+        if (entry == null) continue;
+        if (entry.allowed().equals(allowed(tool))) items.add(entry.item());
+        else listed.remove(label);
+      }
+      return items;
+    }
+
+    /** 응답에 온 도구 목록 항목을 이 방의 것으로 둔다(오류가 난 목록은 두지 않는다). */
+    synchronized void keep(String room, Object item, String label, boolean failed, List<Map<String, Object>> tools) {
+      if (room == null || failed) return;
+      for (var tool : tools)
+        if ("mcp".equals(tool.get("type")) && label.equals(tool.get("server_label")))
+          rooms.computeIfAbsent(room, ignored -> new java.util.HashMap<>()).put(label, new Listed(item, allowed(tool)));
+    }
+
+    synchronized int rooms() {
+      return rooms.size();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> allowed(Map<String, Object> tool) {
+      var allowed = tool.get("allowed_tools");
+      return allowed instanceof List<?> list ? List.copyOf((List<String>) list) : List.of();
+    }
+  }
+
+  final ListedTools listedTools = new ListedTools();
+
+  /**
+   * 생각 요약(reasoning.summary=auto)을 받아 답 전에 「생각 중」 줄을 띄운다. 생각 정도(effort)는 바꾸지 않는다.
+   * 이 키가 생각 요약을 쓸 수 없다고 400을 주면(조직 확인 전 등) 그 요청을 요약 없이 다시 보내고 이후로는 붙이지 않는다.
+   */
+  volatile boolean reasoningSummary = true;
+
   record Call(String name, Map<String, Object> arguments, long input, long output, long cached) {}
 
   @Autowired
@@ -313,15 +392,30 @@ final class CodiChatGpt {
 
     long inputTokens = 0, outputTokens = 0, cachedTokens = 0;
     int retries = 0;
+    String room = ROOM.get();
+    var tools = tools(turn);
+    // 지난 턴에 받은 도구 목록을 맨 앞에 둔다: OpenAI가 우리 서버에서 도구를 다시 가져오지 않는다(첫 글자가 빨라짐).
+    input.addAll(0, listedTools.reuse(room, tools));
     while (System.nanoTime() < deadline) {
-      var request = Map.of("model", model, "store", false, "stream", true,
-          "instructions", instructions,
-          "include", List.of("reasoning.encrypted_content"),
-          "input", input, "tools", tools(turn), "max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
+      var request = new java.util.LinkedHashMap<String, Object>();
+      request.put("model", model);
+      request.put("store", false);
+      request.put("stream", true);
+      request.put("instructions", instructions);
+      request.put("include", List.of("reasoning.encrypted_content"));
+      if (reasoningSummary) request.put("reasoning", Map.of("summary", "auto"));
+      if (room != null) request.put("prompt_cache_key", cacheKey(room));
+      request.put("input", input);
+      request.put("tools", tools);
+      request.put("max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
       JsonNode response;
       CodiTurnTiming.request();
       try {
         response = stream(request, key, deadline, turn, live, call);
+      } catch (SummaryUnavailable unavailable) {
+        reasoningSummary = false;
+        LOG.warn("Codi reasoning summary unavailable for this key; continuing without it");
+        continue;
       } catch (RateLimited limited) {
         // 분당 한도: 앞 라운드까지 쌓인 input 은 그대로 두고 같은 요청을 다시 보낸다(store=false).
         // 실패한 응답 안의 도구 호출은 사라져 모델이 다시 부를 수 있다 — F2R 쓰기는 f2r_confirm 이 있어 겹쳐 기록되지 않는다.
@@ -337,6 +431,9 @@ final class CodiChatGpt {
         if (live != null) live.progress(RATE_LIMIT_STEP, RATE_LIMIT_LABEL, "기다린 뒤 이어서 진행했습니다.", true);
         continue;
       }
+      for (var item : response.path("output"))
+        if ("mcp_list_tools".equals(item.path("type").asText()))
+          listedTools.keep(room, item, item.path("server_label").asText(), item.hasNonNull("error"), tools);
       var usage = response.path("usage");
       inputTokens += usage.path("input_tokens").asLong();
       outputTokens += usage.path("output_tokens").asLong();
@@ -443,6 +540,18 @@ final class CodiChatGpt {
    * 분당 한도 초과(rate_limit_exceeded). attempt 가 기다렸다 다시 묻고, 못 하면 original(원래 실패, 502 한 줄)로 바꾼다.
    * 원래 실패는 만들 때 실패 줄을 남기므로 다시 묻는 동안에는 만들지 않는다. type 은 고정 분류만이다.
    */
+  /** 이 키·모델이 생각 요약(reasoning.summary)을 받지 않는다는 400. attempt 가 요약 없이 같은 요청을 다시 보낸다. */
+  private static final class SummaryUnavailable extends RuntimeException {
+    SummaryUnavailable() {
+      super(null, null, false, false);
+    }
+  }
+
+  /** 400 오류가 생각 요약 칸(reasoning.summary) 때문인가. */
+  static boolean summaryRejected(int status, String param) {
+    return status == 400 && param != null && param.startsWith("reasoning");
+  }
+
   private static final class RateLimited extends RuntimeException {
     final long waitMs;
     final boolean streamed;
@@ -606,6 +715,7 @@ final class CodiChatGpt {
           int status = response.statusCode();
           String detail = new String(input.readNBytes(4096), StandardCharsets.UTF_8);
           // 사용 한도 소진(insufficient_quota 등)은 CodiQuota 가 맡고 다시 묻지 않는다. 분당 한도만 기다렸다 다시 묻는다.
+          if (body.containsKey("reasoning") && summaryRejected(status, errorParam(detail))) throw new SummaryUnavailable();
           if (CodiQuota.openAiCode(status, detail) == null && RATE_LIMIT.equals(errorType(detail)))
             throw new RateLimited(rateLimitWaitMs(response.headers().firstValue("retry-after-ms").orElse(null),
                 response.headers().firstValue("retry-after").orElse(null), errorMessage(detail)), false,
@@ -618,6 +728,7 @@ final class CodiChatGpt {
             });
         var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         var data = new StringBuilder();
+        var thinking = new StringBuilder();
         boolean streamed = false;
         String line;
         boolean first = true;
@@ -639,9 +750,25 @@ final class CodiChatGpt {
                   streamed = true;
                 }
               }
+              case "response.reasoning_summary_part.added" -> thinking.setLength(0);
+              case "response.reasoning_summary_text.delta" -> {
+                // 생각 요약은 답 글이 아니다: 「생각 중」 진행 줄로만 보인다(제목 한 줄, 기록에는 남지 않음).
+                thinking.append(event.path("delta").asText());
+                if (activity != null) activity.thinking(thinking.toString());
+              }
               case "response.output_item.added" -> {
                 var item = event.path("item");
                 String type = item.path("type").asText();
+                if (activity != null) {
+                  if ("reasoning".equals(type)) {
+                    thinking.setLength(0);
+                    activity.thinking("");
+                  } else activity.thought();
+                  if ("mcp_list_tools".equals(type))
+                    activity.liveProgress(item.path("id").asText(), CodiToolActivity.TOOLS_LABEL, "", false);
+                  if ("web_search_call".equals(type))
+                    activity.progress(item.path("id").asText(), CodiToolActivity.WEB_LABEL, "", false);
+                }
                 if (type.equals("mcp_call") || type.equals("web_search_call") || type.equals("function_call")) {
                   call.tool();
                   CodiTurnTiming.toolCall();
@@ -653,7 +780,14 @@ final class CodiChatGpt {
               }
               case "response.output_item.done" -> {
                 var item = event.path("item");
-                if ("mcp_list_tools".equals(item.path("type").asText())) CodiTurnTiming.toolsListed();
+                String doneType = item.path("type").asText();
+                if (activity != null && "reasoning".equals(doneType)) activity.thought();
+                if (activity != null && "mcp_list_tools".equals(doneType))
+                  activity.liveProgress(item.path("id").asText(), CodiToolActivity.TOOLS_LABEL,
+                      CodiToolActivity.TOOLS_DONE, true);
+                if (activity != null && "web_search_call".equals(doneType))
+                  activity.progress(item.path("id").asText(), CodiToolActivity.WEB_LABEL, CodiToolActivity.WEB_DONE, true);
+                if ("mcp_list_tools".equals(doneType)) CodiTurnTiming.toolsListed();
                 if ("mcp_call".equals(item.path("type").asText())) {
                   // F2R 도구는 막힌 요청을 정상 결과 {"error":...}로 돌려준다. 그것도 실패로 남겨 다음 턴 기록에 성공처럼 남지 않게 한다.
                   String output = item.path("output").isString() ? item.path("output").asText() : null;
@@ -751,6 +885,16 @@ final class CodiChatGpt {
       var error = json.readTree(detail).path("error");
       String code = error.path("code").isString() ? error.path("code").asText() : "";
       return code.isBlank() ? error.path("type").asText("") : code;
+    } catch (RuntimeException unreadable) {
+      return null;
+    }
+  }
+
+  /** OpenAI 오류 본문의 error.param(어느 칸이 문제인지). 읽을 수 없으면 null. */
+  private String errorParam(String detail) {
+    try {
+      var param = json.readTree(detail).path("error").path("param");
+      return param.isString() ? param.asText() : null;
     } catch (RuntimeException unreadable) {
       return null;
     }
