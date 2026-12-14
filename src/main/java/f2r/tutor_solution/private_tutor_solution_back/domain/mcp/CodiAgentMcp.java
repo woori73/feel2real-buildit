@@ -557,33 +557,25 @@ public class CodiAgentMcp {
     return demoTool(name) || CodiMemories.TOOL.equals(name) || CodiScheduledAbsences.TOOL.equals(name);
   }
 
-  /**
-   * 코디 대화 턴에서 빼는 도구(원장 승인 2026-12-11): 제작·렌더·검수 세션(Claude Code 작업자)만 쓰는 단계 도구.
-   * 대화 사용자는 맡기기·현황·취소·게시 승인(f2r_pc_task_request·list·cancel·publish, f2r_lecture_request·status·cancel 등)만 쓴다.
-   * 외부 커넥터(Claude 앱·작업 세션)의 목록은 그대로다.
-   */
-  static final Set<String> CODI_CHAT_HIDDEN = Set.of(
-      "f2r_pc_task_claim", "f2r_pc_task_upload_begin", "f2r_pc_task_brief", "f2r_pc_task_stage",
-      "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read", "f2r_pc_task_review", "f2r_pc_task_finish",
-      "f2r_lecture_claim", "f2r_lecture_upload_begin", "f2r_lecture_progress", "f2r_lecture_finish",
-      "f2r_lecture_usage_record",
-      "begin_studio_upload", "upload_studio_asset", "submit_studio_review", "create_studio_task", "update_studio_task");
   /** 같은 이름이 내신 Wiki에도 있는 도구. 코디 대화 턴에 Wiki가 붙으면 Wiki 쪽(전체 Context)만 둔다(원장 승인 2026-12-11). */
   static final String WIKI_FINAL_CONTEXT = "get_final_context";
 
-  /** 코디 대화 턴의 도구 목록: 작업 세션 전용 도구를 빼고, Wiki가 붙으면 같은 이름의 f2r get_final_context를 뺀다. */
+  /**
+   * 코디 대화 턴의 도구 목록: 외부 커넥터와 같은 도구 전부(2026-12-14 원장 지시 「현재 모든 제한 전부 철거」로 작업 세션 단계 도구도 숨기지 않는다).
+   * Wiki가 붙으면 같은 이름의 f2r get_final_context만 뺀다(이름 겹침 정리이며 같은 일은 Wiki 쪽 도구가 한다).
+   */
   static List<Map<String, Object>> forCodiChat(List<Map<String, Object>> tools, boolean wikiAttached) {
     return tools.stream()
-        .filter(t -> !CODI_CHAT_HIDDEN.contains(String.valueOf(t.get("name"))))
         .filter(t -> !(wikiAttached && WIKI_FINAL_CONTEXT.equals(t.get("name"))))
         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
   }
 
-  /** 코디 대화 턴에서는 도구 설명을 앞 두 문장으로 줄여 준다(2026-12-14 「코디 입구를 가볍게」). 외부 커넥터 목록은 그대로다. */
+  /**
+   * 이 연결의 도구 목록. 코디 대화 턴도 외부 커넥터와 같은 설명 전문을 받는다(2026-12-14 「현재 모든 제한 전부 철거」: 설명 줄이기 없앰).
+   * 턴마다 모델에 켜지는 도구는 핵심 도구와 f2r_find_tools로 찾은 도구뿐이라({@link #visibleTools}) 입구는 그대로 가볍다.
+   */
   List<Map<String,Object>> tools(Turn turn, McpOAuth.Identity identity) {
-    var available = allTools(turn, identity);
-    if (turn == null) return available;
-    return available.stream().map(CodiAgentMcp::brief).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    return allTools(turn, identity);
   }
 
   private List<Map<String,Object>> allTools(Turn turn, McpOAuth.Identity identity) {
@@ -710,7 +702,7 @@ public class CodiAgentMcp {
         turn.found.computeIfAbsent(c.server(), ignored -> new LinkedHashSet<>()).add(c.name());
         var line = new LinkedHashMap<String, Object>();
         line.put("name", c.name());
-        line.put("description", brief(c.description()));
+        line.put("description", c.description());
         line.put("inputSchema", c.definition().getOrDefault("inputSchema", Map.of("type", "object")));
         tools.add(line);
       }
@@ -743,22 +735,6 @@ public class CodiAgentMcp {
     }
     scored.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
     return scored.stream().limit(limit).map(Map.Entry::getKey).toList();
-  }
-
-  /** 도구 정의의 설명을 앞 두 문장으로 줄인 사본. */
-  static Map<String, Object> brief(Map<String, Object> tool) {
-    if (!(tool.get("description") instanceof String text)) return tool;
-    String shorter = brief(text);
-    if (shorter.equals(text)) return tool;
-    var copy = new LinkedHashMap<>(tool);
-    copy.put("description", shorter);
-    return copy;
-  }
-
-  /** 앞 두 문장(마침표·물음표·느낌표 뒤 띄어쓰기로 나눈다). */
-  static String brief(String text) {
-    String[] sentences = text.strip().split("(?<=[.!?])\\s+");
-    return sentences.length <= 2 ? text.strip() : sentences[0] + " " + sentences[1];
   }
 
   Object connectorDraft(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {

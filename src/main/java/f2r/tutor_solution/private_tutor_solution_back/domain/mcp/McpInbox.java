@@ -41,7 +41,7 @@ class McpInbox {
     consent(who);
     var owner = inbox.owner(who.principal());
     if (LIST.equals(name)) return Map.of("items", inbox.statuses(owner, a.path("page").asInt(0)));
-    rate.check("inbox:" + who.grantId(), 30);
+    rate.check("inbox:" + who.grantId(), McpRateLimit.PER_GRANT);
     var pending = new ArrayList<Pending>();
     var saved = new ArrayList<InboxService.Status>();
     var inputs = new ArrayList<JsonNode>();

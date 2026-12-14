@@ -1106,7 +1106,7 @@ class McpStudioMySqlTest {
     db.update(
         "DELETE FROM mcp_rate_limits WHERE bucket_key=?", McpOAuth.hash("user:" + editor.userId()));
     var rates = new McpRateLimit(db);
-    for (int i = 0; i < 60; i++) rates.check("user:" + editor.userId(), 60);
+    for (int i = 0; i < McpRateLimit.PER_USER; i++) rates.check("user:" + editor.userId(), McpRateLimit.PER_USER);
     String ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
     assertEquals(429, post("/mcp", ping, "application/json", a).statusCode());
     assertEquals(200, post("/mcp", ping, "application/json", b).statusCode());

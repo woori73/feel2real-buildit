@@ -875,7 +875,7 @@ public class McpGateway {
     out.add(tool("f2r_naesin_answer_key",
         "채점 참고용: 홈페이지 「디지털 내신문제」(학교별 내신 예상문제)의 문항별 정답·해설. examCode 없이 부르면 시험 목록(query로 학교·범위"
             + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없으면 사용자에게 묻기 전에 먼저 이것과 내신 Wiki로 정답을 찾습니다."
-            + " 둘 다 없을 때만 「Claude가 직접 풀어서 채점할까요?」라고 묻고, 동의한 뒤 풀어 채점합니다(결과에 「Claude 풀이 기준」 표시).",
+            + " 둘 다 없으면 Claude가 직접 풀어 채점합니다(결과에 「Claude 풀이 기준」 표시).",
         Map.of("examCode", string(), "query", string()), List.of()));
     out.add(tool(ADMISSIONS_SEARCH,
         "입시상담: 대입 질문(2027 대학별 수시·정시 일정·전형·모집인원·수능 최저·지난해 입시결과, 2028 내신 5등급제·통합형 수능·대학별 시행계획)에"
@@ -1436,13 +1436,13 @@ public class McpGateway {
     }
     if (McpInbox.tool(name)) return inbox.getObject().call(name,identity,args);
     if (SCREEN_FIND.equals(name)) {
-      rate.check("screens:" + identity.grantId(), 60);
+      rate.check("screens:" + identity.grantId(), McpRateLimit.PER_GRANT);
       return screenFind(identity.principal().role(), text(args, "query"),
           args.hasNonNull("limit") ? args.get("limit").asInt() : 3);
     }
     if (TESTPREP_OVERVIEW.equals(name)) {
       if (!"ADMIN".equals(identity.principal().role())) throw McpOAuth.error(403, "admin_only");
-      rate.check("testprep:" + identity.grantId(), 30);
+      rate.check("testprep:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var overview = testprepOverview == null ? null : testprepOverview.getIfAvailable();
       if (overview == null) throw McpOAuth.error(503, "testprep_unavailable");
       return overview.overview(args.hasNonNull("days") ? args.get("days").asInt() : null);
@@ -1470,7 +1470,7 @@ public class McpGateway {
       if (!canUseCoordTool(identity, name))
         throw McpOAuth.error(403, identity.scopes().contains(McpOAuth.COORD_DRAFT)
             ? "coord_role_required" : "coord_admin_consent_required");
-      rate.check("coord:" + identity.grantId(), 30);
+      rate.check("coord:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var coord = coordinator == null ? null : coordinator.getIfAvailable();
       if (coord == null) throw McpOAuth.error(503, "coord_unavailable");
       Long bid = args.hasNonNull("businessId") ? args.get("businessId").asLong() : null;
@@ -1677,7 +1677,7 @@ public class McpGateway {
           || !Set.of("TUTOR", "ADMIN").contains(identity.principal().role())) {
         throw McpOAuth.error(403, "academy_manage_consent_required");
       }
-      rate.check("academy:" + identity.grantId(), 30);
+      rate.check("academy:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var tools = academyTools == null ? null : academyTools.getIfAvailable();
       if (tools == null) throw McpOAuth.error(503, "academy_tools_unavailable");
       var p = identity.principal();
@@ -1703,7 +1703,7 @@ public class McpGateway {
           || !oauth.noticeAllowed(identity.principal())) {
         throw McpOAuth.error(403, "parent_notice_consent_required");
       }
-      rate.check("parent-notice:" + identity.grantId(), 12);
+      rate.check("parent-notice:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var notices = parentNotices == null ? null : parentNotices.getIfAvailable();
       if (notices == null) throw McpOAuth.error(503, "parent_notice_unavailable");
       if (LIST_PARENT_NOTICE_DRAFTS.equals(name)) {
@@ -1722,7 +1722,7 @@ public class McpGateway {
     if (McpAssistantTaskTools.TOOLS.contains(name)) {
       if (!McpAssistantTaskTools.allowed(identity.scopes(), identity.principal().role(), name, codiGrant(identity)))
         throw McpOAuth.error(403, "assistant_room_consent_required");
-      rate.check("assistant-task:" + identity.grantId(), 30);
+      rate.check("assistant-task:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var board = assistantTasks == null ? null : assistantTasks.getIfAvailable();
       if (board == null) throw McpOAuth.error(503, "assistant_room_unavailable");
       return board.call(identity.principal(), name, args);
@@ -1730,7 +1730,7 @@ public class McpGateway {
     if (McpServerTaskTools.TOOLS.contains(name)) {
       if (!McpServerTaskTools.allowed(identity.scopes(), identity.principal().role(), identity.grantId()))
         throw McpOAuth.error(403, "coord_consent_required");
-      rate.check("server-task:" + identity.grantId(), 20);
+      rate.check("server-task:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var server = serverTasks == null ? null : serverTasks.getIfAvailable();
       if (server == null) throw McpOAuth.error(503, "server_task_unavailable");
       return server.call(identity, name, args);
@@ -1739,7 +1739,7 @@ public class McpGateway {
       boolean codi = codiGrant(identity);
       if (!McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), name, codi))
         throw McpOAuth.error(403, "assistant_room_consent_required");
-      rate.check("assistant-room:" + identity.grantId(), 30);
+      rate.check("assistant-room:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var room = assistantRooms == null ? null : assistantRooms.getIfAvailable();
       if (room == null) throw McpOAuth.error(503, "assistant_room_unavailable");
       String client = (McpAssistantRoomTools.POST.equals(name) || McpAssistantRoomTools.ATTACH_BEGIN.equals(name)) && !codi
@@ -1750,7 +1750,7 @@ public class McpGateway {
     if (name.equals("read_academy_move") || name.equals("post_academy_move")) {
       if (!identity.scopes().contains(McpOAuth.ACADEMY_MOVE_WRITE) || !"ADMIN".equals(identity.principal().role()))
         throw McpOAuth.error(403,"academy_move_admin_consent_required");
-      rate.check("academy-move:"+identity.grantId(),12);
+      rate.check("academy-move:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var moves=academyMove==null?null:academyMove.getIfAvailable();
       if(moves==null) throw McpOAuth.error(503,"academy_move_unavailable");
       if(name.equals("read_academy_move")) return moves.mcpRead(identity.principal());
@@ -1760,7 +1760,7 @@ public class McpGateway {
     if (name.equals("read_admin_dashboard")) {
       if (!identity.scopes().contains(McpOAuth.STUDENT_ROSTER_READ) || !"ADMIN".equals(identity.principal().role()))
         throw McpOAuth.error(403,"admin_dashboard_consent_required");
-      rate.check("admin-dashboard:"+identity.grantId(),12);
+      rate.check("admin-dashboard:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var overview=adminOverview==null?null:adminOverview.getIfAvailable();
       if(overview==null) throw McpOAuth.error(503,"admin_dashboard_unavailable");
       Long bid=args.hasNonNull("businessId")?args.get("businessId").asLong():null;
@@ -1769,7 +1769,7 @@ public class McpGateway {
     if (name.equals("read_student_roster")) {
       if (!identity.scopes().contains(McpOAuth.STUDENT_ROSTER_READ) || !"ADMIN".equals(identity.principal().role()))
         throw McpOAuth.error(403,"student_roster_admin_consent_required");
-      rate.check("student-roster:"+identity.grantId(),12);
+      rate.check("student-roster:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var roster=studentRoster==null?null:studentRoster.getIfAvailable();
       if(roster==null) throw McpOAuth.error(503,"student_roster_unavailable");
       return roster.mcpRead(identity.principal());
@@ -1778,7 +1778,7 @@ public class McpGateway {
       if (!identity.scopes().contains(McpOAuth.EASY_COLLECT_WRITE)
           || !CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
         throw McpOAuth.error(403,"easy_collect_consent_required");
-      rate.check("easy-collect:"+identity.grantId(),30);
+      rate.check("easy-collect:" + identity.grantId(), McpRateLimit.PER_GRANT);
       var sites=easySiteCollection==null?null:easySiteCollection.getIfAvailable();
       if(sites==null) throw McpOAuth.error(503,"easy_collect_unavailable");
       if(name.equals("easy_collection_sites")) return withFreshness(sites.catalog(identity.principal()));
@@ -1887,7 +1887,7 @@ public class McpGateway {
     boolean write = PROPOSE_TOOLS.contains(name);
     if (write && !identity.scopes().contains("studio:propose"))
       throw McpOAuth.error(403, "studio_propose_scope_required");
-    rate.check((write ? "write:" : "read:") + identity.grantId(), write ? 30 : 120);
+    rate.check((write ? "write:" : "read:") + identity.grantId(), McpRateLimit.PER_GRANT);
     String project = args.path("projectId").asText("");
     if (!project.isBlank()) {
       if (!project.matches("[A-Za-z0-9_-]{1,64}")) throw McpOAuth.error(400, "invalid_project_id");
@@ -2213,7 +2213,7 @@ public class McpGateway {
         || base.getQuery() != null
         || !Set.of("", "/").contains(base.getPath()))
       throw McpOAuth.error(503, "invalid_internal_configuration");
-    rate.check("read:" + identity.grantId(), 120);
+    rate.check("read:" + identity.grantId(), McpRateLimit.PER_GRANT);
     AutoCloseable permit = limiter.acquire(identity.principal().userId());
     if (permit == null) throw McpOAuth.error(429, "concurrency_limit");
     try {

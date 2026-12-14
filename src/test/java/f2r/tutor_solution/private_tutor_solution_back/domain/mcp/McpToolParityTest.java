@@ -157,7 +157,7 @@ class McpToolParityTest {
   }
 
   @Test
-  void givenFullOwnerGrant_whenCodiChatAndExternalConnectorListTools_thenChatHidesWorkerToolsAndHasOneFinalContext() throws Exception {
+  void givenFullOwnerGrant_whenCodiChatAndExternalConnectorListTools_thenChatKeepsWorkerToolsAndHasOneFinalContext() throws Exception {
     // given: 모든 동의가 있는 원장, 내신 Wiki도 붙어 있다
     var identity = connect("ADMIN", scopes);
     when(wikiScope.rpc(any(), eq("list"), eq(""), any()))
@@ -175,9 +175,11 @@ class McpToolParityTest {
           .getBody()).path("result").path("tools");
     }
 
-    // then: 외부 커넥터는 그대로, 코디 대화는 작업 세션 전용 도구를 빼고 맡기기·현황·취소·게시 승인은 남긴다
-    assertThat(external).containsKeys(CodiAgentMcp.CODI_CHAT_HIDDEN.toArray(String[]::new)).containsKey("get_final_context");
-    assertThat(chat).doesNotContainKeys(CodiAgentMcp.CODI_CHAT_HIDDEN.toArray(String[]::new))
+    // then: 코디 대화도 외부 커넥터처럼 제작·검수 단계 도구까지 모두 가진다(2026-12-14 제한 철거)
+    var workerTools = new String[] {"f2r_pc_task_claim", "f2r_pc_task_upload_begin", "f2r_pc_task_review", "f2r_pc_task_finish",
+        "f2r_lecture_claim", "f2r_lecture_finish", "upload_studio_asset", "submit_studio_review"};
+    assertThat(external).containsKeys(workerTools).containsKey("get_final_context");
+    assertThat(chat).containsKeys(workerTools)
         .containsKeys("f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_pc_task_publish", "f2r_job_status",
             "f2r_lecture_request", "f2r_lecture_status", "list_studio_assets");
     // 「승인 기다리는 초안 보여 줘」: jobId 없이도 부를 수 있어 코디가 직접 본다(외부 비서 위임 대신, 2026-12-13 실사용)
@@ -190,16 +192,16 @@ class McpToolParityTest {
   }
 
   @Test
-  void givenToolListWithoutWiki_whenFilteringForCodiChat_thenF2rFinalContextStaysAndWorkerToolsGo() {
+  void givenToolListWithoutWiki_whenFilteringForCodiChat_thenF2rFinalContextStaysAndWorkerToolsStay() {
     // given
     List<Map<String, Object>> tools = List.of(Map.of("name", "get_final_context"), Map.of("name", "f2r_pc_task_claim"),
         Map.of("name", "f2r_pc_task_request"));
     // when
     var withoutWiki = CodiAgentMcp.forCodiChat(tools, false);
     var withWiki = CodiAgentMcp.forCodiChat(tools, true);
-    // then: Wiki가 없으면 f2r 쪽 get_final_context가 유일한 것이라 남긴다
-    assertThat(withoutWiki).extracting(t -> t.get("name")).containsExactly("get_final_context", "f2r_pc_task_request");
-    assertThat(withWiki).extracting(t -> t.get("name")).containsExactly("f2r_pc_task_request");
+    // then: Wiki가 없으면 f2r 쪽 get_final_context가 유일한 것이라 남긴다. 작업 단계 도구도 숨기지 않는다.
+    assertThat(withoutWiki).extracting(t -> t.get("name")).containsExactly("get_final_context", "f2r_pc_task_claim", "f2r_pc_task_request");
+    assertThat(withWiki).extracting(t -> t.get("name")).containsExactly("f2r_pc_task_claim", "f2r_pc_task_request");
   }
 
   private Map<String, JsonNode> catalog(String bearer) {
@@ -228,9 +230,8 @@ class McpToolParityTest {
 
   @Test
   void givenEqualOwnerGrants_whenBothClientsListTools_thenOnlyNamedMigrationsMayDiffer() throws Exception {
-    // 이관 중인 도구 + 코디 대화에서 일부러 빼는 도구(작업 세션 전용·Wiki와 같은 이름의 get_final_context, 원장 승인 2026-12-11)
+    // 이관 중인 도구 + 코디 대화에서 빼는 도구(Wiki와 같은 이름의 get_final_context, 이름 겹침 정리)
     var allowed = new TreeSet<>(migrations());
-    allowed.addAll(CodiAgentMcp.CODI_CHAT_HIDDEN);
     allowed.add(CodiAgentMcp.WIKI_FINAL_CONTEXT);
     var differences = new TreeSet<String>();
     var inventory = new TreeSet<String>();
@@ -250,11 +251,8 @@ class McpToolParityTest {
           app.remove(CodiAgentMcp.ROOM_VIDEO_CARD);
           assertThat(external).doesNotContainKeys(CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW,
               CodiAgentMcp.ROOM_VIDEO_CARD);
-          // 코디 쪽은 같은 도구·같은 입력 형식이고 설명만 앞 두 문장으로 줄인다(입구를 가볍게 2026-12-14)
-          var briefed = new TreeMap<String, JsonNode>();
-          external.forEach((name, tool) -> briefed.put(name,
-              json.valueToTree(CodiAgentMcp.brief(json.convertValue(tool, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {})))));
-          assertThat(briefed.entrySet()).containsAll(app.entrySet());
+          // 코디 쪽은 같은 도구·같은 입력 형식·같은 설명 전문이다(2026-12-14 설명 줄이기 철거)
+          assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());
           assertThat(allowed).containsAll(missing);

@@ -10,6 +10,14 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class McpRateLimit {
+  /**
+   * 연결(grant)·기능 묶음별 분당 상한. 2026-12-14 원장 지시 「현재 모든 제한 전부 철거」로 기능별 12~30회를 끝없이 도는 호출만 막는
+   * 남용 방지 수준으로 올렸다. 외부 카페 게시(스팸 방지)·LG 기기 조작(실제 기기 보호)·입시 검색(다른 작업 브랜치 담당)은 따로 둔다.
+   */
+  public static final int PER_GRANT = 120;
+  /** 사용자 한 명의 /mcp 요청 전체 분당 상한(전송 계층 상한과 같은 남용 방지 수준). */
+  public static final int PER_USER = 300;
+
   private final JdbcTemplate db;
 
   public void check(String key, int maximum) {

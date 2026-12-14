@@ -7,9 +7,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** 원장 코디 전용 도구 설명에 금지·대본 문장이 다시 들어오지 않게 지키고, 설명 전체 크기를 묶는다. */
+/** 원장 코디 전용 도구 설명에 금지·대본 문장이 다시 들어오지 않게 지킨다(설명 글자 수 상한은 2026-12-14 철거). */
 class CodiAgentMcpPromptGuardTest {
-  static final int TOOL_DESCRIPTION_CAP = CodiPromptGuard.cap("owner.codiMcpToolDescriptions");
 
   static List<Map<String, Object>> codiTools() {
     return List.of(CodiAgentMcp.phoneTaskDefinition(), CodiAgentMcp.findToolsDefinition(),
@@ -31,18 +30,6 @@ class CodiAgentMcpPromptGuardTest {
     for (String text : texts) hits.addAll(CodiPromptGuard.violations("tool", text));
     // then
     assertThat(hits).isEmpty();
-  }
-
-  @Test
-  void givenOwnerCodiToolDefinitions_whenMeasured_thenWithinSizeCap() {
-    // given: 코디 턴에 실제로 가는 모양(설명 앞 두 문장, CodiAgentMcp.brief)
-    var texts = new ArrayList<String>();
-    codiTools().forEach(t -> texts.addAll(CodiPromptGuard.descriptions(CodiAgentMcp.brief(t))));
-    // when
-    int total = CodiPromptGuard.totalChars(texts);
-    // then
-    System.out.println("codi-guard owner.codiMcpToolDescriptions=" + total);
-    assertThat(total).isLessThanOrEqualTo(TOOL_DESCRIPTION_CAP);
   }
 
   @Test

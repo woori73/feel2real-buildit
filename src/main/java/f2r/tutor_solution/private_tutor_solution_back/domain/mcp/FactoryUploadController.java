@@ -44,7 +44,7 @@ public class FactoryUploadController {
           || !"ADMIN".equals(identity.principal().role()) || !oauth.coordinatorAllowed(identity.principal())) {
         throw McpOAuth.error(403, "coordinator_scope_required");
       }
-      rate.check("factory-upload:" + identity.grantId(), 30);
+      rate.check("factory-upload:" + identity.grantId(), McpRateLimit.PER_GRANT);
       long declared = http.getContentLengthLong();
       if (declared == 0 || declared > FactoryFiles.MAX_BYTES) throw sizeError();
       temp = Files.createTempFile("factory-upload-", ".tmp");
