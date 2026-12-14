@@ -659,7 +659,13 @@ final class CodiChatGpt {
                   // F2R 도구는 막힌 요청을 정상 결과 {"error":...}로 돌려준다. 그것도 실패로 남겨 다음 턴 기록에 성공처럼 남지 않게 한다.
                   String output = item.path("output").isString() ? item.path("output").asText() : null;
                   boolean failed = item.hasNonNull("error");
-                  if (failed || CodiToolActivity.reportsError(output)) call.toolError();
+                  if (failed || CodiToolActivity.reportsError(output)) {
+                    call.toolError();
+                    // 실패 원인만 남긴다(인자·결과 본문은 남기지 않음).
+                    String why = failed ? item.path("error").toString() : output;
+                    LOG.warn("Codi mcp_call failed tool={} error={}", item.path("name").asText(),
+                        why == null ? "" : why.substring(0, Math.min(200, why.length())));
+                  }
                   activity.result(item.path("id").asText(), failed, failed ? "" : CodiToolActivity.summarize(output));
                 }
               }
