@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
  * 모델에 가는 시스템 머리말·도구 설명에 금지·명령형 제한 문장이 다시 들어오면 테스트가 실패한다.
  * 법·안전 최소 사항(승인 카드·비밀값·외부 비서 개인정보 가림·학원 분리)은 서버 코드가 지키며, 문장으로 꼭 남겨야 하면
  * {@link #ALLOWED}에 그 문장 조각을 원장 승인과 함께(PR에 이유) 넣는다.
+ * 지시문·도구 설명의 글자 수 상한(caps.properties)은 2026-12-14 원장 지시 「현재 모든 제한 전부 철거」로 없앴다
+ * (설명을 줄이려고 도구 사용법을 빼게 만드는 제한이라서). 금지어 검사는 제한이 다시 들어오는 것을 막는 쪽이라 남긴다.
  */
 public final class CodiPromptGuard {
   private CodiPromptGuard() {}
@@ -28,20 +30,6 @@ public final class CodiPromptGuard {
       if (in == null) throw new IllegalStateException("codi-guard/allowlist.txt missing");
       return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().map(String::strip)
           .filter(l -> !l.isEmpty() && !l.startsWith("#")).collect(java.util.stream.Collectors.toUnmodifiableSet());
-    } catch (java.io.IOException e) {
-      throw new java.io.UncheckedIOException(e);
-    }
-  }
-
-  /** 크기 상한(caps.properties). 없는 키는 실패. */
-  public static int cap(String key) {
-    try (var in = CodiPromptGuard.class.getResourceAsStream("/codi-guard/caps.properties")) {
-      if (in == null) throw new IllegalStateException("codi-guard/caps.properties missing");
-      var p = new java.util.Properties();
-      p.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
-      String v = p.getProperty(key);
-      if (v == null) throw new IllegalStateException("cap missing: " + key);
-      return Integer.parseInt(v.strip());
     } catch (java.io.IOException e) {
       throw new java.io.UncheckedIOException(e);
     }
@@ -76,7 +64,4 @@ public final class CodiPromptGuard {
     return out;
   }
 
-  public static int totalChars(List<String> texts) {
-    return texts.stream().mapToInt(String::length).sum();
-  }
 }

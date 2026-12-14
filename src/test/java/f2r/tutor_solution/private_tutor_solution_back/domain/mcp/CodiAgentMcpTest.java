@@ -171,8 +171,8 @@ class CodiAgentMcpTest {
       var app = codi.tools(turn, identity);
       var external = codi.tools(null, identity);
 
-      // then: 같은 도구·같은 입력 형식, 코디 쪽 설명만 앞 두 문장으로 줄인다(입구를 가볍게 2026-12-14)
-      assertThat(app).isEqualTo(external.stream().map(CodiAgentMcp::brief).toList());
+      // then: 같은 도구·같은 입력 형식·같은 설명 전문(2026-12-14 설명 줄이기 철거)
+      assertThat(app).isEqualTo(external);
       assertThat(app).extracting(tool -> tool.get("name")).contains(
           "f2r_tuition_bill_month", "f2r_record_change", "f2r_grading_photos", "f2r_grading_save",
           "f2r_pc_task_request", "f2r_ledger_questions", "academy_lms_overview")
@@ -603,7 +603,6 @@ class CodiAgentMcpTest {
     String description = String.valueOf(CodiAgentMcp.phoneTaskDefinition().get("description"));
     // then
     assertThat(description).contains("「코디 도우미」", "승인 카드");
-    assertThat(CodiAgentMcp.brief(description)).isEqualTo(description);
   }
 
   /** 비서방 첨부 받기(V1219) 시험 준비: 코디 연결(coord:draft) + 가짜 첨부 서비스·장부 파일 연결. */
@@ -1418,11 +1417,11 @@ class CodiAgentMcpTest {
     screenRunner();
     var identity = new McpOAuth.Identity("grant", owner, Set.of());
 
-    // when / then: 설명은 사실만(낱말 분기 없음), 코디 턴 목록에는 앞 두 문장으로 간다
+    // when / then: 설명은 사실만(낱말 분기 없음), 코디 턴 목록에도 설명 전문이 간다
     try (var turn = bridge.open(owner, 12, "grant")) {
       assertThat(bridge.tools(turn, identity)).anySatisfy(t -> {
         assertThat(t.get("name")).isEqualTo(CodiAgentMcp.PHONE_ASK_ASSISTANT);
-        assertThat(t).isEqualTo(CodiAgentMcp.brief(CodiAgentMcp.phoneAskAssistantDefinition()));
+        assertThat(t).isEqualTo(CodiAgentMcp.phoneAskAssistantDefinition());
       });
     }
     assertThat((String) CodiAgentMcp.phoneAskAssistantDefinition().get("description")).contains("빅스비", "기억에서", "phone_task", "제3자");

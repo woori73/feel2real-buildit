@@ -38,7 +38,7 @@ public class McpController {
       turn = caller.turn();
       identity = caller.identity();
       if (wiki && turn == null) throw McpOAuth.error(403, "codi_session_required");
-      rate.check("user:" + identity.principal().userId(), 60);
+      rate.check("user:" + identity.principal().userId(), McpRateLimit.PER_USER);
     } catch (org.springframework.web.server.ResponseStatusException e) {
       oauth.audit(null, "authentication", null, "DENY", 0);
       if (e.getStatusCode().value() == 429)

@@ -36,8 +36,8 @@ import tools.jackson.databind.JsonNode;
 public class CodiStudentModels {
   /** 학생에게 보이는 연결 오류(공급자 오류 원문은 학생 입력이 섞일 수 있어 돌려주지 않는다). */
   static final String RETRY = "코디 연결이 잠깐 끊겼어. 다시 눌러 줘.";
-  /** 한 턴에서 도구를 부르고 다시 묻는 최대 횟수(무한 반복 방지). */
-  static final int MAX_TOOL_ROUNDS = 6;
+  /** 한 턴에서 도구를 부르고 다시 묻는 최대 횟수(무한 반복 방지만, 2026-12-14 「현재 모든 제한 전부 철거」로 6 → 20). */
+  static final int MAX_TOOL_ROUNDS = 20;
 
   public record Exchange(String question, String answer) {}
 

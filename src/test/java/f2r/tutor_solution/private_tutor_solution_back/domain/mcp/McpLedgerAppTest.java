@@ -148,15 +148,16 @@ class McpLedgerAppTest {
   }
 
   @Test
-  @org.junit.jupiter.api.DisplayName("given 정답지 없이 채점 요청 when 서버 안내 읽기 then 내신 Wiki에서 먼저 정답을 찾고 없을 때만 Claude 풀이 여부를 묻는다")
-  void givenNoAnswerSheet_whenInitialized_thenInstructionsSearchWikiFirstThenAsk() {
+  @org.junit.jupiter.api.DisplayName("given 정답지 없이 채점 요청 when 서버 안내 읽기 then 내신 Wiki에서 먼저 정답을 찾고 없으면 묻지 않고 Claude가 풀어 채점한다")
+  void givenNoAnswerSheet_whenInitialized_thenInstructionsSearchWikiFirstThenSolve() {
     // given / when
     String instructions = rpc("initialize", Map.of()).at("/result/instructions").asText();
 
-    // then
+    // then: 묻기 대본 없이 바로 풀어 채점하고 근거를 밝힌다(2026-12-14 제한 철거)
     assertThat(instructions).contains("묻지 말고 먼저 정답을 자동으로 찾습니다", "f2r_naesin_answer_key", "내신 Wiki",
-        "Claude가 직접 풀어서 채점할까요?", "동의한 뒤에만", "Claude 풀이 기준");
-    assertThat(instructions.indexOf("자동으로 찾습니다")).isLessThan(instructions.indexOf("Claude가 직접 풀어서 채점할까요?"));
+        "Claude가 직접 풀어 채점", "Claude 풀이 기준")
+        .doesNotContain("Claude가 직접 풀어서 채점할까요?", "동의한 뒤에만", "학생 이름 수정·메모·동일인 처리를 하지 않습니다");
+    assertThat(instructions.indexOf("자동으로 찾습니다")).isLessThan(instructions.indexOf("Claude가 직접 풀어 채점"));
   }
 
   @Test

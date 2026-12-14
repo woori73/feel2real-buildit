@@ -13,11 +13,11 @@ class StudentCodiPromptTest {
       "p.30~42", "워크북 p.40", List.of("관계대명사"), List.of("디지털 내신문제: 가명중 2학년 기말"));
 
   @Test
-  @DisplayName("given 대화 기록 when 요청을 만들면 then 시스템 2블록·마지막 답에 캐시가 걸리고 최근 6턴만 보낸다")
+  @DisplayName("given 대화 기록 when 요청을 만들면 then 시스템 2블록·마지막 답에 캐시가 걸리고 최근 12턴만 보낸다")
   void cachesSystemAndHistory() {
     // given
     List<StudentCodiPrompt.Turn> history = new ArrayList<>();
-    for (int i = 0; i < 8; i++) history.add(new StudentCodiPrompt.Turn("q" + i, "a" + i));
+    for (int i = 0; i < 14; i++) history.add(new StudentCodiPrompt.Turn("q" + i, "a" + i));
     // when
     var params = StudentCodiPrompt.params("m", CTX, history, "다음 문제", null);
     // then
@@ -26,10 +26,21 @@ class StudentCodiPromptTest {
     assertThat(system.get(0).text()).contains("F2R 학원 전용 코디");
     assertThat(system.get(1).text()).contains("기말고사", "관계대명사").doesNotContain("q0");
     var messages = params.messages();
-    assertThat(messages).hasSize(13);
+    assertThat(messages).hasSize(25);
     assertThat(messages.get(0).toString()).contains("q2");
-    assertThat(messages.get(11).toString()).contains("a7", "CacheControlEphemeral");
-    assertThat(messages.get(9).toString()).doesNotContain("CacheControlEphemeral");
+    assertThat(messages.get(23).toString()).contains("a13", "CacheControlEphemeral");
+    assertThat(messages.get(21).toString()).doesNotContain("CacheControlEphemeral");
+  }
+
+  @Test
+  @DisplayName("given 6000자 수행평가 초안 when 요청을 만들면 then 글이 잘리지 않는다")
+  void longTurnIsNotClipped() {
+    // given
+    String draft = "가".repeat(6000);
+    // when
+    var params = StudentCodiPrompt.params("m", CTX, List.of(), draft, null);
+    // then
+    assertThat(params.messages().getLast().toString()).contains(draft);
   }
 
   @Test

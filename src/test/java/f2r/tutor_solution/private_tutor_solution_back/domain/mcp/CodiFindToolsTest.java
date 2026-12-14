@@ -130,14 +130,20 @@ class CodiFindToolsTest {
   }
 
   @Test
-  void givenLongDescription_whenBriefed_thenOnlyTwoSentencesRemain() {
-    // given
-    String text = "첫 문장입니다. 둘째 문장입니다. 셋째는 규칙입니다. 넷째도 있습니다.";
+  void givenFoundTool_whenReturned_thenFullDescriptionIsKept() {
+    // given: 실제 F2R 도구 목록(설명이 여러 문장인 출결 초안 도구)
+    givenRealToolCatalogForAcademy12();
+    String full = String.valueOf(gateway.tools(scoped).stream()
+        .filter(t -> "f2r_attendance_mark".equals(t.get("name"))).findFirst().orElseThrow().get("description"));
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var found = bridge.findTools(turn, "출석", List.of());
 
-    // when
-    String brief = CodiAgentMcp.brief(text);
-
-    // then
-    assertThat(brief).isEqualTo("첫 문장입니다. 둘째 문장입니다.");
+      // then: 설명을 줄이지 않고 외부 커넥터와 같은 전문을 준다(2026-12-14 제한 철거)
+      @SuppressWarnings("unchecked")
+      var tools = (List<Map<String, Object>>) found.get("tools");
+      var mark = tools.stream().filter(t -> "f2r_attendance_mark".equals(t.get("name"))).findFirst().orElseThrow();
+      assertThat(mark.get("description")).isEqualTo(full);
+    }
   }
 }
