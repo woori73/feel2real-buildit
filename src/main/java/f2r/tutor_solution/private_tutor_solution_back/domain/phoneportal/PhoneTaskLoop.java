@@ -449,6 +449,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               task.seen = seen(last);
               capture(userId, runId, last, shots);
               log(userId, runId, step, "done", "ok");
+              if (!Boolean.TRUE.equals(args.get("stay"))) returnToCodi(userId);
               return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
             }
             case "phone_ask_approval", "phone_tap" -> {
@@ -1005,6 +1006,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   static final String PLAY_STORE = "com.android.vending";
   static final String CODI_APP = "kr.co.feel2real.codi";
+
+  /** 일을 마치면 코디 화면으로 돌아가 결과를 보여 준다(원장 실사용 2026-12-14). 돌아가지 못해도 결과는 그대로 준다. */
+  private void returnToCodi(long userId) {
+    try {
+      links.call(userId, PortalProtocol.launch(CODI_APP));
+    } catch (RuntimeException back) {
+      log.debug("phone return to codi failed type={}", back.getClass().getSimpleName());
+    }
+  }
   /** Play 상세 화면이 뜨기를 기다리는 횟수(한 번에 settle-ms, 운영 약 0.7초 + 왕복). */
   static final int PAGE_POLLS = 30;
   static final int INSTALL_POLLS = 200;

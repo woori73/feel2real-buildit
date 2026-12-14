@@ -496,6 +496,34 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenReadingTask_whenDone_thenReturnsToCodiScreen() {
+    // given: 정보를 읽어 오는 일(머물 필요 없음)
+    var phone = phone(7, state("GitHub", text("Pull requests", 200)));
+    moves.add(move("phone_done", "result", "PR 3개"));
+
+    // when
+    var result = loop(5, 60).run(7, "GitHub PR 목록 읽어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+  }
+
+  @Test
+  void givenStayTask_whenDoneWithStay_thenKeepsThatScreen() {
+    // given: 영상 틀기처럼 그 화면을 계속 쓸 일
+    var phone = phone(7, state("YouTube", text("재생 중", 200)));
+    moves.add(move("phone_done", "result", "틀었어요", "stay", true));
+
+    // when
+    var result = loop(5, 60).run(7, "유튜브에서 영상 틀어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(launches(phone)).isEmpty();
+  }
+
+  @Test
   void givenActions_whenRunning_thenEventLogHasNoScreenText() {
     // given
     phone(7, state("카카오톡", button("엄마에게 보낸 비밀 메시지", 300), button("검색", 600)));
