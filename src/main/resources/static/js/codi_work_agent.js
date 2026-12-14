@@ -100,6 +100,11 @@
   // 휴대폰 카드를 한 번 열었는지(이 기기에만, 카드 id별). 앱이 다른 앱에 갔다 돌아와 대화를 서버 기준으로 다시 그려도
   // 카드·버튼은 그대로 두고 「열었음」 상태만 이어 보인다. 저장소를 못 쓰면 열지 않은 것으로 본다(카드는 그대로 보임).
   const PHONE_OPENED = 'codi-phone-opened:';
+  /** 진단 정보의 모델 표시. 관리자에게는 실제 모델 이름(예: gpt-6.1-sol)까지 보인다. */
+  function modelLabel(model, admin) {
+    const family = model.startsWith('claude-') ? 'Claude' : /^gpt-|^o[1-9]/.test(model) ? 'ChatGPT' : model;
+    return '처리한 AI · ' + family + (admin && family !== model ? ' (' + model + ')' : '');
+  }
   function phoneCardOpened(id, storage = globalThis.localStorage) {
     try { return Boolean(id) && storage?.getItem(PHONE_OPENED + id) === '1'; } catch (_) { return false; }
   }
@@ -237,7 +242,7 @@
     if (files.length && !request.attachmentSources) request.attachmentSources = (turn.files || []).map(entry => entry.source || null);
     return { request, photos: files.length ? files : null, originals: files };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, LOST_TURN };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { modelLabel, readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, LOST_TURN };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -630,7 +635,7 @@
       const label = document.createElement('small');
       const model = answer.model;
       label.className = 'codi-model-info';
-      label.textContent = '처리한 AI · ' + (model.startsWith('claude-') ? 'Claude' : /^gpt-|^o[1-9]/.test(model) ? 'ChatGPT' : model);
+      label.textContent = modelLabel(model, principal?.startsWith('ADMIN/'));
       details.card.append(label);
       if (answer.usage && principal?.startsWith('ADMIN/')) {
         const usage = document.createElement('small');
