@@ -81,6 +81,13 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService> admissionsChat;
 
+  /** NewStart 지피지기 자료 검색·본문(읽기 전용, 가림 처리). newstart:read 동의 + 관리자. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeRetrievalService> newstartRetrieval;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeService> newstartKnowledge;
+
   /** 「○○ 어디서 해?」 — 화면 목록에서 부른 사람의 역할이 열 수 있는 화면을 찾는다(읽기 전용, 고정 데이터). */
   static final String SCREEN_FIND = "f2r_screen_find";
 
@@ -100,6 +107,8 @@ public class McpGateway {
   /** 클로드 앱 등 도구 목록에 보이는 이름. 내부 도구 이름(f2r_pc_task_*)은 그대로 두고 화면 이름만 「문제제작」으로 보이게 한다. */
   static final Map<String, String> TOOL_TITLES = Map.ofEntries(
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
+      Map.entry(McpNewstartTools.SEARCH, "지피지기 자료 검색"),
+      Map.entry(McpNewstartTools.READ, "지피지기 자료 읽기"),
       Map.entry(SCREEN_FIND, "F2R 화면 찾기(어디서 하나요)"),
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
@@ -303,6 +312,7 @@ public class McpGateway {
             if (McpAssistantTaskTools.TOOLS.contains(name)) return !McpAssistantTaskTools.exposed(oauth, name);
             if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
+            if (McpNewstartTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpNewstartTools.SCOPE);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
             if (CAFE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.CAFE_WRITE);
             if (PARENT_NOTICE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.PARENT_NOTICE_DRAFT);
@@ -343,6 +353,8 @@ public class McpGateway {
                 && CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
         .filter(t -> academyConsent || !ACADEMY_TOOLS.contains(t.get("name")))
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
+        .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name"))
+            || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
         .filter(t -> !McpAssistantRoomTools.ATTACH_BEGIN.equals(t.get("name"))
@@ -507,7 +519,7 @@ public class McpGateway {
         tool(
             "activity_history",
             "본인 MCP 호출 감사 이력. 서비스별 변경 이력은 read_studio(events), read_buildit(audit),"
-                + " read_newstart(history)를 사용합니다. 재무는 read_easy의 허용 사업체 월 요약만 제공합니다.",
+                + " read_newstart(history)를 사용합니다. 지피지기 사례는 newstart_case_search·newstart_case_read. 재무는 read_easy의 허용 사업체 월 요약만 제공합니다.",
             Map.of(),
             List.of()));
   }
@@ -883,6 +895,10 @@ public class McpGateway {
             + " 없으면 evidence만 근거로 answerRules를 지켜 답한 뒤 sources를 출처로 밝힙니다. notes가 있으면 함께 반영하세요."
             + " 근거에 없는 숫자·날짜·대학명을 만들지 말고 합격 가능성은 판단하지 않습니다. academicYear(2027·2028)는 질문에 학년도가 없을 때만.",
         Map.of("question", string(), "academicYear", integer(2027, 2028)), List.of("question")));
+    out.add(tool(McpNewstartTools.SEARCH, McpNewstartTools.SEARCH_DESCRIPTION,
+        Map.of("query", string(), "limit", integer(1, McpNewstartTools.MAX_LIMIT)), List.of("query")));
+    out.add(tool(McpNewstartTools.READ, McpNewstartTools.READ_DESCRIPTION,
+        Map.of("id", positiveId()), List.of("id")));
     out.add(tool(TESTPREP_OVERVIEW,
         "TESTPREP(모의고사·디지털 내신) 현황: 시험 종류(kind)별 게시·미게시 시험 수, 문항 수, 유형(taskType)별 문항 수와 최근 days일(기본 14)에"
             + " 새로 올라간 시험 목록(제목·문항 수·유형). 「테스트프렙에 뭐가 얼마나 올라갔어?」에 씁니다. 관리자만.",
@@ -1453,6 +1469,20 @@ public class McpGateway {
       if (admissions == null) throw McpOAuth.error(503, "admissions_unavailable");
       return admissionsResult(admissions.retrieve(text(args, "question"),
           args.hasNonNull("academicYear") ? args.get("academicYear").asInt() : null));
+    }
+    if (McpNewstartTools.TOOLS.contains(name)) {
+      if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
+        throw McpOAuth.error(403, "newstart_admin_consent_required");
+      rate.check("newstart:" + identity.grantId(), 30);
+      if (McpNewstartTools.SEARCH.equals(name)) {
+        var retrieval = newstartRetrieval == null ? null : newstartRetrieval.getIfAvailable();
+        if (retrieval == null) throw McpOAuth.error(503, "newstart_unavailable");
+        return McpNewstartTools.search(retrieval, text(args, "query"),
+            args.hasNonNull("limit") ? args.get("limit").asInt() : 5);
+      }
+      var knowledge = newstartKnowledge == null ? null : newstartKnowledge.getIfAvailable();
+      if (knowledge == null) throw McpOAuth.error(503, "newstart_unavailable");
+      return McpNewstartTools.read(knowledge, args.get("id").asLong());
     }
     if (CAFE_TOOLS.contains(name)) {
       if (!identity.scopes().contains(McpOAuth.CAFE_WRITE) || !"ADMIN".equals(identity.principal().role()))
@@ -2246,11 +2276,15 @@ public class McpGateway {
           Object data;
           if (type.contains("json")) {
             data = redact(json.readTree(text.isBlank() ? "null" : text));
+            // NewStart·입시상담 자료는 자유 글에 이름·주소가 섞인다: 이름(홍○동)·시·구 아래 주소까지 가린다(2026-12-14).
+            if (Set.of("newstart", "admissions").contains(service)) data = McpPersonalInfoMask.mask((JsonNode) data);
           } else if (type.contains("html")) {
             var doc = Jsoup.parse(text);
             doc.select("script,style,noscript,input[type=hidden]").remove();
             data = McpRedaction.text(doc.body().text());
           } else data = McpRedaction.text(text);
+          if (data instanceof String plain && Set.of("newstart", "admissions").contains(service))
+            data = McpPersonalInfoMask.mask(plain);
           return Map.of(
               "url",
               url,
