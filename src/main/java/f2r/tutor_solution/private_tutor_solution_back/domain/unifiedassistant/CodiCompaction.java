@@ -260,6 +260,70 @@ class CodiCompaction {
   }
 
   /**
+   * 이번 턴에 넣을 대화(요약 모델을 부르지 않는다): 저장된 요약 + 요약 뒤 턴 전부. 접기·새 요약은 답을 저장한 뒤
+   * {@link #later}가 따로 하고, 다음 턴이 그 요약을 쓴다(2026-12-14: 요약 때문에 답이 15~60초 멈추던 일).
+   * 요약이 거듭 실패해 쌓인 턴이 기준의 두 배를 넘으면 넘는 앞부분만 기존 발췌 요약으로 줄인다(모델 호출 없음).
+   */
+  Context current(Stored stored, List<Item> pending) {
+    String summary = stored == null ? "" : stored.summary();
+    long total = tokens(summary);
+    for (var item : pending) total += item.tokens();
+    List<Item> keep = pending;
+    if (total > 2L * triggerTokens || pending.size() > 2 * CodiLimits.HISTORY) {
+      var plan = plan(summary, pending);
+      for (var item : plan.fold()) summary = CodiConversationSummary.add(summary, item.notedQuestion(), item.answer());
+      keep = plan.keep();
+    }
+    var exchanges = new ArrayList<CodiMessages.Exchange>();
+    if (!summary.isBlank()) exchanges.add(new CodiMessages.Exchange(LABEL, summary));
+    for (var item : keep) exchanges.add(item.exchange());
+    return new Context(List.copyOf(exchanges), false, List.of());
+  }
+
+  /** 접을 때가 되었는가(저장된 요약 뒤 턴이 기준을 넘음). */
+  boolean due(Stored stored, List<Item> pending) {
+    return plan(stored == null ? "" : stored.summary(), pending).needed();
+  }
+
+  /** 답을 저장한 뒤 접기를 돌리는 자리. 시험은 바로 돌리거나 모아 두는 것으로 바꿔 끼운다. */
+  java.util.concurrent.Executor background = BACKGROUND;
+  private static final java.util.concurrent.ExecutorService BACKGROUND =
+      java.util.concurrent.Executors.newCachedThreadPool(task -> {
+        var thread = new Thread(task, "codi-compaction");
+        thread.setDaemon(true);
+        return thread;
+      });
+  private final java.util.Set<String> running = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  /** 답을 저장한 뒤 같은 방의 접기(work)를 따로 돌린다(방마다 한 번에 하나). 이미 돌고 있으면 새로 시작하지 않는다(false). */
+  boolean later(String room, Runnable work) {
+    if (!running.add(room)) return false;
+    try {
+      background.execute(() -> {
+        try {
+          work.run();
+        } catch (RuntimeException failure) {
+          LOG.warn("Codi background compaction skipped: {}", failure.getClass().getSimpleName());
+        } finally {
+          running.remove(room);
+        }
+      });
+    } catch (RuntimeException rejected) {
+      running.remove(room);
+      LOG.warn("Codi background compaction not started: {}", rejected.getClass().getSimpleName());
+      return false;
+    }
+    return true;
+  }
+
+  /** 요약 범위 끝 턴이 아직 있는가(접는 동안 대화를 지웠으면 저장하지 않는다). */
+  boolean turnExists(String roomId, long turnId) {
+    Integer found = db.queryForObject("SELECT COUNT(*) FROM codi_agent_turns WHERE room_id=? AND id=?",
+        Integer.class, roomId, turnId);
+    return found != null && found > 0;
+  }
+
+  /**
    * 방 전체 요약이 들어가는 한 행의 열쇠(conversation_id 칸). 요약 표의 기본키가 대화 id(V1217)라 방마다 고정 값 하나를 쓴다.
    * 실제 대화 id(무작위 UUID·방 id)와 겹치지 않는 이름 기반 UUID다.
    */
