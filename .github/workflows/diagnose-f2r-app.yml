@@ -51,6 +51,8 @@ jobs:
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -o short-iso | grep -E 'Codi model HTTP' | tail -40 || true",
             "journalctl -u f2r-app.service --since \"3 hours ago\" --no-pager -o short-iso | grep -E 'Codi turn timing|Codi model|codi.*mcp|McpController|tool_error|CodiFailureLog|CodiAgentMcp' | tail -80 || true",
             "journalctl -u f2r-app.service --since \"3 hours ago\" --no-pager -o short-iso | grep -iE 'WARN|ERROR' | grep -viE 'oauth2|Invalid character' | tail -60 || true",
+            "echo \"=== codi dictation (last 3h) ===\"",
+            "journalctl -u f2r-app.service --since \"3 hours ago\" --no-pager -o short-iso | grep -iE 'dictation|codivoice|CodiVoice|transcri' | tail -60 || true",
             "echo \"=== phone portal handshake rejects (last 12h) ===\"",
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -o short-iso | grep -E 'phone portal handshake rejected' | tail -20 || true",
             "echo \"=== exception search (last 12h, max 5000 lines) ===\"",
