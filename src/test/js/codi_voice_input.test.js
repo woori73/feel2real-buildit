@@ -258,3 +258,56 @@ test('given 서버가 거절한 받아쓰기 when 오류 한 줄 then 상태 번
   // then
   assert.equal(line, failed + ' (415)');
 });
+
+test('given 시끄러워 조용함을 못 알아채는 전화 차례 when ↑ 로 차례를 끝내면 then 그때까지의 녹음 전체를 돌려주고 소리 분석을 닫는다', async () => {
+  // given: 소리가 계속 커서(0.3) 스스로는 끝나지 않는다
+  const media = fakeMedia();
+  let tickFn = null, closed = 0, cleared = 0;
+  const Context = class {
+    createAnalyser() { return { fftSize: 4, getFloatTimeDomainData: out => out.fill(0.3) }; }
+    createMediaStreamSource() { return { connect() {} }; }
+    close() { closed++; }
+  };
+  const turn = recordTurn({ ...media, Context, every: fn => { tickFn = fn; return 1; }, unevery: () => { cleared++; }, quietMs: 200 });
+  await tick();
+  media.recorders[0].speak('시끄러운 곳에서 한 말');
+  for (let i = 0; i < 50; i++) tickFn();
+  // when
+  turn.finish();
+  const blob = await turn.result;
+  // then
+  assert.equal(await blob.text(), '시끄러운 곳에서 한 말');
+  assert.equal(closed, 1); assert.equal(cleared, 1); assert.equal(media.stopped, 1);
+});
+
+test('given 멈춘 상태로 만들어진 소리 분석기 when 전화 차례 녹음을 시작하면 then 분석기를 깨운다', async () => {
+  // given
+  const media = fakeMedia();
+  let resumed = 0;
+  const Context = class {
+    constructor() { this.state = 'suspended'; }
+    resume() { resumed++; return Promise.resolve(); }
+    createAnalyser() { return { fftSize: 4, getFloatTimeDomainData: out => out.fill(0) }; }
+    createMediaStreamSource() { return { connect() {} }; }
+    close() {}
+  };
+  // when
+  const turn = recordTurn({ ...media, Context, every: () => 1, unevery: () => {} });
+  await tick();
+  // then
+  assert.equal(resumed, 1);
+  turn.cancel();
+});
+
+test('given 지금 앱의 전화 듣는 중(인식기가 말 끝을 못 알아챔) when ↑ 로 차례를 끝내면 then 그때까지의 네이티브 녹음을 돌려준다', async () => {
+  // given
+  const plugin = fakeNativePlugin();
+  const turn = nativeTurn(plugin, { pause: async () => {} });
+  await tick(); await tick();
+  plugin.heard = 'RIFF 끝을 못 알아챈 말';
+  // when
+  turn.finish();
+  const blob = await turn.result;
+  // then
+  assert.equal(await blob.text(), 'RIFF 끝을 못 알아챈 말');
+});
