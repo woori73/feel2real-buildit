@@ -17,7 +17,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAd
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 
-/** read_admin_dashboard MCP 도구 — ADMIN + student-roster:read 동의가 있어야 읽고, 읽기만 한다. */
+/** read_admin_dashboard MCP 도구 — 학원 원장(TUTOR)·ADMIN + student-roster:read 동의가 있어야 읽고, 읽기만 한다. */
 class McpAdminDashboardTest {
   private final AuthenticatedPrincipal admin = new AuthenticatedPrincipal(1L, "admin", "ADMIN");
 
@@ -60,10 +60,24 @@ class McpAdminDashboardTest {
   }
 
   @Test
-  void givenTutorWithConsent_whenRead_thenRejected() {
+  void givenTutorWithConsent_whenRead_thenDelegatesAsThatOwner() throws Exception {
+    // given — 원장 결정(2026-12-14): 원장도 자기 학원 현황을 읽는다. 학원 범위는 서비스가 로그인한 원장으로 정한다.
+    var overview = mock(EasyAdminOverviewService.class);
+    var tutor = new AuthenticatedPrincipal(2L, "tutor", "TUTOR");
+    when(overview.mcpOverview(tutor, null)).thenReturn(Map.of("month", "2026-12"));
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.STUDENT_ROSTER_READ));
+    // when
+    Object out = gateway("", overview).execute(identity, "read_admin_dashboard", JsonMapper.builder().build().createObjectNode());
+    // then
+    verify(overview).mcpOverview(tutor, null);
+    assertEquals(Map.of("month", "2026-12"), out);
+  }
+
+  @Test
+  void givenStudentWithConsent_whenRead_thenRejected() {
     // given
     var overview = mock(EasyAdminOverviewService.class);
-    var identity = new McpOAuth.Identity("grant", new AuthenticatedPrincipal(2L, "tutor", "TUTOR"), Set.of(McpOAuth.STUDENT_ROSTER_READ));
+    var identity = new McpOAuth.Identity("grant", new AuthenticatedPrincipal(30L, "s", "STUDENT"), Set.of(McpOAuth.STUDENT_ROSTER_READ));
     // when / then
     assertThrows(ResponseStatusException.class,
         () -> gateway("", overview).execute(identity, "read_admin_dashboard", JsonMapper.builder().build().createObjectNode()));
