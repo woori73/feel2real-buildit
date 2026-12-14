@@ -240,7 +240,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       case CodiDemoTools.PAYMENT -> "DEMO_PAYMENT";
       case CodiDemoTools.HOMETAX -> "DEMO_HOMETAX";
       case CodiAgentMcp.PHONE_CANCEL -> "PHONE_CANCEL";
-      case CodiAgentMcp.PHONE_APPROVE -> "PHONE_TAP";
+      case CodiAgentMcp.PHONE_APPROVE,
+          f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.APPROVE -> "PHONE_TAP";
       case CodiAgentMcp.PHONE_START -> "PHONE_START";
       case CodiAgentMcp.ASK_START -> "ASK_ASSISTANTS";
       case CodiAgentMcp.UNDO_CARD -> "UNDO";

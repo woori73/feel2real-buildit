@@ -105,6 +105,9 @@ public class CodiAgentMcp {
   public static final String PAST_CONVERSATIONS = "codi_past_conversations";
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
+  /** 코디 앱 안 브라우저(2026-12-14): 대화 모델이 휴대폰에서 웹 페이지를 직접 열고 읽고 누른다. 코디 대화 턴 전용. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools browser;
 
   /**
    * 이번 턴의 휴대폰 손 상태: null = phone_task를 쓰지 않는 턴, ready=true = 「코디 도우미」가 지금 접속해 있어 phone_task로 바로 조작,
@@ -593,6 +596,8 @@ public class CodiAgentMcp {
       available.add(phoneScreenReadDefinition());
       available.add(phoneAskAssistantDefinition());
     }
+    if (turn != null && browser != null)
+      available.addAll(f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.definitions());
     if (turn != null && !turn.hasDeviceControl() && oauth.scopeAllowed(McpOAuth.DEVICE_CONTROL)) {
       available.add(Map.of("name", DEVICE_CONSENT,
           "description", "LG ThinQ 기기 제어 권한이 없는 상태에서 연결을 요청하면 기기 제어 동의 카드를 표시합니다. 이 도구는 권한을 켜거나 기기를 움직이지 않습니다.",
@@ -871,7 +876,10 @@ public class CodiAgentMcp {
       if (!Set.of("TUTOR", "ADMIN").contains(i.principal().role())) throw McpOAuth.error(403, "tool_not_granted");
       return roomVideoCard(turn, args);
     }
-    if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name) || ASK_START.equals(name))
+    if (browser != null && f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.NAMES.contains(name))
+      return browserTool(turn, name, args);
+    if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name) || ASK_START.equals(name)
+        || f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.APPROVE.equals(name))
       throw McpOAuth.error(403, "use_draft_approval_card");
     if (PAST_CONVERSATIONS.equals(name)) return pastConversations(turn, i, args);
     if (CodiWikiMaterials.TOOL.equals(name)) {
@@ -1050,6 +1058,32 @@ public class CodiAgentMcp {
     return new ToolReply(metadata, false);
   }
 
+  /**
+   * 코디 앱 안 브라우저 도구. 사용자 id는 턴에서만 가져온다. 멈춘 누르기는 승인 카드로 올리고, 화면 사진은 휴대폰 화면 사진과 같은 길로 맡긴다.
+   * 웹 페이지 글은 제3자 내용이라 읽어 온 턴은 tainted로 표시한다(웹 검색 결과와 같다).
+   */
+  private ToolReply browserTool(Turn turn, String name, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    var reply = browser.call(turn.owner, name, args);
+    var body = new LinkedHashMap<String, Object>(reply.body());
+    if ("DONE".equals(body.get("status"))
+        && !f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.SCREENSHOT.equals(name))
+      turn.markTainted("browser");
+    if (reply.pendingId() != null) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+        propose(turn, f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.APPROVE,
+            json.valueToTree(Map.of("pending", reply.pendingId())), reply.summary());
+      }
+    }
+    if (reply.image() != null) {
+      int queued = queueScreens(turn, name, List.of(reply.image()), List.of(), "앱 안 브라우저 화면 사진");
+      body.putAll(screenDelivery(queued, 1));
+      if (queued > 0) body.put("imageMessage", "앱 안 브라우저 화면 사진 한 장을 이 응답 바로 뒤 사용자 차례에 그림으로 붙입니다. 그림을 본 뒤 화면을 말하세요.");
+    }
+    return new ToolReply(body, false);
+  }
+
   /** phone_task가 사용자 차례에 붙이는 화면 사진 상한(작업 결과 사진 수와 같다). */
   static final int PHONE_TASK_MAX_IMAGES = 3;
 
@@ -1059,6 +1093,10 @@ public class CodiAgentMcp {
    * 「도구 결과 · 화면 사진(가림 처리됨) n/m」. ids가 있으면 이번 요청에 이미 붙인 사진은 건너뛴다. 맡긴 사진 수를 돌려준다.
    */
   private int queueScreens(Turn turn, String tool, List<byte[]> images, List<String> ids) {
+    return queueScreens(turn, tool, images, ids, "화면 사진(가림 처리됨)");
+  }
+
+  private int queueScreens(Turn turn, String tool, List<byte[]> images, List<String> ids, String label) {
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
       var fresh = new ArrayList<byte[]>();
@@ -1067,7 +1105,7 @@ public class CodiAgentMcp {
         fresh.add(images.get(n));
       }
       for (int n = 0; n < fresh.size(); n++)
-        turn.pendingViews.add(new GradingImages(0, List.of("화면 사진(가림 처리됨) " + (n + 1) + "/" + fresh.size()),
+        turn.pendingViews.add(new GradingImages(0, List.of(label + " " + (n + 1) + "/" + fresh.size()),
             List.of(fresh.get(n)), tool, List.of("image/jpeg")));
       return fresh.size();
     }
@@ -1648,6 +1686,10 @@ public class CodiAgentMcp {
       if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
       var done = phoneTasks.approve(i.principal().userId(), decision.arguments().path("pending").asText(""));
       return Map.of("status", done.status().name(), "message", done.summary());
+    }
+    if (f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.APPROVE.equals(decision.tool())) {
+      if (browser == null) throw McpOAuth.error(403, "tool_not_granted");
+      return browser.approveClick(i.principal().userId(), decision.arguments().path("pending").asText(""));
     }
     if (ASK_START.equals(decision.tool())) {
       if (asks == null) throw McpOAuth.error(403, "tool_not_granted");

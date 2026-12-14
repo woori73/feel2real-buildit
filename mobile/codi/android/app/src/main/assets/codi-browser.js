@@ -1,0 +1,137 @@
+// 코디 앱 안 브라우저가 웹 페이지에 넣는 스크립트(CodiBrowserPlugin이 evaluateJavascript로 넣는다).
+// 누르거나 쓸 수 있는 요소에 data-codi-ref를 달고, 페이지를 {url,title,loading,text,elements}로 읽고, ref로 누르고 쓴다.
+// 비밀번호 칸의 값은 읽지도 쓰지도 않는다(사용자가 직접 넣는다).
+(function (root) {
+  'use strict';
+  var MAX_TEXT = 8000;
+  var MAX_ELEMENTS = 150;
+  var MAX_NAME = 120;
+  var INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],'
+    + '[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[onclick],[contenteditable=""],[contenteditable=true]';
+
+  /** 글을 한 줄로 줄이고 max자까지 자른다. */
+  function clip(text, max) {
+    var s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    return s.length > max ? s.slice(0, max) : s;
+  }
+
+  /** 요소의 역할: role 속성이 먼저, 없으면 태그·type으로. */
+  function roleOf(tag, type, role) {
+    if (role) return String(role).toLowerCase();
+    tag = String(tag || '').toLowerCase();
+    type = String(type || '').toLowerCase();
+    if (tag === 'a') return 'link';
+    if (tag === 'button' || tag === 'summary') return 'button';
+    if (tag === 'select') return 'combobox';
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'input') {
+      if (type === 'checkbox' || type === 'radio') return type;
+      if (type === 'submit' || type === 'button' || type === 'reset' || type === 'image') return 'button';
+      return 'textbox';
+    }
+    return 'generic';
+  }
+
+  /** 서버에 보일 type: 폼을 실제로 제출하는 단추만 「submit」, 단추는 「button」, 입력칸은 그 type. */
+  function typeOf(tag, type, inForm) {
+    tag = String(tag || '').toLowerCase();
+    type = String(type || '').toLowerCase();
+    if (tag === 'button' || (tag === 'input' && (type === 'submit' || type === 'image'))) {
+      return inForm && (type === 'submit' || type === 'image' || type === '') ? 'submit' : 'button';
+    }
+    if (tag === 'input') return type || 'text';
+    if (tag === 'textarea') return 'textarea';
+    if (tag === 'select') return 'select';
+    return '';
+  }
+
+  var api = { clip: clip, roleOf: roleOf, typeOf: typeOf };
+  if (typeof root.document === 'undefined') {
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    return;
+  }
+  if (root.__codiBrowser) return;
+  var doc = root.document;
+  var next = 1;
+
+  function visible(el) {
+    var rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    var style = root.getComputedStyle(el);
+    return style.visibility !== 'hidden' && style.display !== 'none';
+  }
+
+  function nameOf(el) {
+    var label = el.getAttribute('aria-label') || '';
+    if (!label && el.labels && el.labels.length) label = el.labels[0].innerText;
+    if (!label && el.tagName === 'INPUT' && /^(submit|button|reset)$/i.test(el.type)) label = el.value;
+    if (!label) label = el.innerText || '';
+    if (!label) label = el.getAttribute('placeholder') || el.getAttribute('title') || el.getAttribute('alt') || '';
+    if (!label) { var img = el.querySelector && el.querySelector('img[alt]'); if (img) label = img.alt; }
+    return clip(label, MAX_NAME);
+  }
+
+  function valueOf(el, type) {
+    if (type === 'password') return '';
+    if (el.tagName === 'SELECT') return clip(el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '', MAX_NAME);
+    if (type === 'checkbox' || type === 'radio') return el.checked ? 'checked' : '';
+    if (el.isContentEditable) return clip(el.innerText, MAX_NAME);
+    return 'value' in el && typeof el.value === 'string' && el.tagName !== 'BUTTON' ? clip(el.value, MAX_NAME) : '';
+  }
+
+  function snapshot() {
+    var elements = [];
+    var nodes = doc.querySelectorAll(INTERACTIVE);
+    for (var i = 0; i < nodes.length && elements.length < MAX_ELEMENTS; i++) {
+      var el = nodes[i];
+      if (el.disabled || !visible(el)) continue;
+      var ref = el.getAttribute('data-codi-ref');
+      if (!ref) { ref = 'e' + next++; el.setAttribute('data-codi-ref', ref); }
+      var tag = el.tagName.toLowerCase();
+      var type = typeOf(tag, el.getAttribute('type') || (tag === 'button' ? 'submit' : ''), !!el.form);
+      var item = { ref: ref, role: roleOf(tag, el.getAttribute('type'), el.getAttribute('role')), name: nameOf(el), type: type,
+        value: valueOf(el, type) };
+      if (tag === 'a') item.href = clip(el.href, 300);
+      elements.push(item);
+    }
+    return {
+      url: root.location.href, title: doc.title || '', loading: doc.readyState !== 'complete',
+      text: clip(doc.body ? doc.body.innerText : '', MAX_TEXT), elements: elements
+    };
+  }
+
+  function find(ref) {
+    return doc.querySelector('[data-codi-ref="' + String(ref).replace(/["\\]/g, '') + '"]');
+  }
+
+  function click(ref) {
+    var el = find(ref);
+    if (!el) return { error: 'unknown_ref' };
+    el.scrollIntoView({ block: 'center' });
+    if (el.focus) el.focus();
+    el.click();
+    return { ok: true };
+  }
+
+  // React·Vue 페이지는 value를 바로 바꾸면 모른다: 원래 setter로 넣고 input·change를 알린다.
+  function type(ref, text) {
+    var el = find(ref);
+    if (!el) return { error: 'unknown_ref' };
+    if (el.type === 'password') return { error: 'password_field' };
+    el.scrollIntoView({ block: 'center' });
+    if (el.focus) el.focus();
+    if (el.isContentEditable) {
+      el.innerText = text;
+    } else {
+      var proto = el.tagName === 'TEXTAREA' ? root.HTMLTextAreaElement.prototype
+        : el.tagName === 'SELECT' ? root.HTMLSelectElement.prototype : root.HTMLInputElement.prototype;
+      var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(el, text);
+    }
+    el.dispatchEvent(new root.Event('input', { bubbles: true }));
+    el.dispatchEvent(new root.Event('change', { bubbles: true }));
+    return { ok: true };
+  }
+
+  root.__codiBrowser = { snapshot: snapshot, click: click, type: type };
+})(typeof window !== 'undefined' ? window : globalThis);

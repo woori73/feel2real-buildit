@@ -58,6 +58,11 @@ public final class PhoneSafety {
    * resourceId로 본다. 결제·구매·호출 같은 마지막 동작 낱말은 언제나 멈춘다. 가격만 적힌 요소(「₩3,300」·「총 2,500원」)는 멈추고,
    * 요금이 함께 보이는 정보 줄(길찾기 결과·상품 목록 칸)은 단추 종류여도 멈추지 않는다(2026-12-13 폴드6 네이버 지도 길찾기 실기기).
    */
+  /** 웹 페이지 단추 글(코디 앱 안 브라우저)이 마지막 동작 낱말(결제·송금·삭제·보내기·로그인 등)을 담았는가. */
+  public static boolean finalActionText(String text) {
+    return text != null && FINAL_ACTION.matcher(text.toLowerCase(Locale.ROOT)).find();
+  }
+
   public static boolean finalAction(PhoneScreen.Node node) {
     if (node == null) return false;
     String text = tapHaystack(node);
