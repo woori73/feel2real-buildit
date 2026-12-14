@@ -108,6 +108,8 @@ class ParentNoticeMeteringMySqlTest {
     }
   }
 
+  @Autowired ParentNoticeDraftRepository drafts;
+  @Autowired ParentNoticeLinkRepository links;
   @Autowired ParentNoticeService notices;
   @Autowired JdbcTemplate jdbc;
   @Autowired AtomicReference<Instant> testTime;
@@ -119,12 +121,14 @@ class ParentNoticeMeteringMySqlTest {
     assertThat(number("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()")).isZero();
     new ResourceDatabasePopulator(
         new ClassPathResource("db/migration/V1119__add_parent_notice_drafts.sql"),
-        new ClassPathResource("db/migration/V1145__codi_parent_notice_metering.sql")).execute(dataSource);
+        new ClassPathResource("db/migration/V1145__codi_parent_notice_metering.sql"),
+        new ClassPathResource("db/migration/V1179__extend_parent_notice_body.sql")).execute(dataSource);
   }
 
   @BeforeEach void setUp() {
     jdbc.update("DELETE FROM codi_usage_counter");
     jdbc.update("DELETE FROM codi_task_ledger");
+    jdbc.update("DELETE FROM parent_notice_links");
     jdbc.update("DELETE FROM parent_notice_drafts");
     testTime.set(NOVEMBER);
     context("ACADEMY_OWNER", 7, 7);
@@ -151,12 +155,47 @@ class ParentNoticeMeteringMySqlTest {
     assertThat(number("SELECT COALESCE(SUM(reserved_qty),0) FROM codi_usage_counter")).isZero();
   }
 
+  @Test void givenTwoNotices_whenOneLinkExpiresOrIsRevoked_thenOnlyThatLinkReturns404() {
+    // given: real transaction and MySQL, synthetic notices only
+    var first = notices.save(OWNER, notice(), DASHBOARD);
+    var second = notices.save(OWNER, new ParentNoticeService.Request(UUID.randomUUID().toString(), ParentNoticeService.Kind.NOTICE, "새 일정", "둘째 주 안내입니다."), DASHBOARD);
+    var schools = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository.class);
+    var school = mock(f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy.class);
+    when(academy.codiOwnerAcademyId(OWNER)).thenReturn(7L);
+    when(schools.findById(7L)).thenReturn(java.util.Optional.of(school));
+    when(school.getName()).thenReturn("가상 학원");
+    var service = new ParentNoticeLinks(drafts,links,notices,academy,schools,
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService.class),
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordIdentityRepository.class));
+    var tx = new TransactionTemplate(transactions);
+    String prefix = "/parent-notices/read/";
+    assertThat(number("SELECT COUNT(*) FROM parent_notice_links")).isZero();
+    // when
+    String a = tx.execute(status -> service.issue(OWNER, first.id(), true)).substring(prefix.length());
+    String b = tx.execute(status -> service.issue(OWNER, second.id(), true)).substring(prefix.length());
+    // then
+    assertThat(service.read(a).body()).isEqualTo(first.body());
+    tx.executeWithoutResult(status -> service.revoke(OWNER, first.id()));
+    assertThatThrownBy(() -> service.read(a)).hasMessageContaining("404");
+    assertThat(service.read(b).body()).isEqualTo(second.body());
+    jdbc.update("UPDATE parent_notice_links SET expires_at=UTC_TIMESTAMP() - INTERVAL 1 SECOND WHERE draft_id=?", second.id());
+    assertThatThrownBy(() -> service.read(b)).hasMessageContaining("404");
+  }
+
+  @Test void given900CharacterNotice_whenSaved_thenFullBodyPersistsWithoutPublicLink() {
+    String body = "가".repeat(900);
+    var draft = notices.save(OWNER, new ParentNoticeService.Request(UUID.randomUUID().toString(),
+        ParentNoticeService.Kind.NOTICE, "수업 공지", body), DASHBOARD);
+    assertThat(jdbc.queryForObject("SELECT body FROM parent_notice_drafts WHERE id=?", String.class, draft.id())).isEqualTo(body);
+    assertThat(number("SELECT COUNT(*) FROM parent_notice_links")).isZero();
+  }
+
   @Test void givenAgentNotice_whenOwnerApprovesAndRetries_thenOneDraftAndOneMonthlyUse() {
     // given: real MySQL save, ledger and counter. Only Claude output is mocked.
     var model = mock(CodiAgentModel.class);
     var attendance = mock(DashboardAttendanceService.class);
     var budget = new AssistantModelBudget(20,20,3);
-    var agent = new CodiWorkAgent(notices,attendance,model,budget, null, null, null);
+    var agent = new CodiWorkAgent(notices,attendance,model,budget, null, null, null, null, null);
     when(model.workReply(org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.any()))
         .thenReturn(java.util.List.of(CodiAgentModel.Part.call(
             "draft","save_parent_notice_draft",Map.of("title","휴원 안내","body","금요일은 휴원합니다."))));

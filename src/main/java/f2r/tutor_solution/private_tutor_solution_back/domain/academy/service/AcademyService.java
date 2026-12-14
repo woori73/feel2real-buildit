@@ -129,6 +129,9 @@ public class AcademyService {
       // 회원이 입력한 강사 목록(JSON 배열 문자열)과 섹션 제목. 값이 없으면 섹션은 렌더되지 않는다.
       "teachersJson",
       "teachersSectionTitle",
+      // ── 링크 목록(sec-linklist, 2026-12-12) ──
+      // 여러 칸으로 나눈 바로가기 목록(JSON 객체 문자열, LinkListDraft). 값이 없으면 섹션은 렌더되지 않는다.
+      "linkListJson",
       // Mobile-first brand/typography tokens. Values are registry IDs or bounded pixel numbers.
       "typographyPreset", "headingFont", "bodyFont",
       "logoSizeDesktop", "logoSizeMobile", "headingSizeMobile", "bodySizeMobile",
@@ -185,6 +188,7 @@ public class AcademyService {
   private static final String DEFAULT_LOGO_RESOURCE = "static/img/demo_logo.png";
   static final List<String> DEFAULT_SECTION_ORDER = List.of(
       "sec-hero",
+      "sec-linklist",
       "sec-featured",
       "sec-intro",
       "sec-principal",
@@ -745,7 +749,9 @@ public class AcademyService {
   }
 
   /**
-   * handle로 지정된 Academy를 소유한 TUTOR만 통과시킨다. 학원 LMS 운영 화면이 사용한다.
+   * handle로 지정된 Academy의 소유자만 통과시킨다(TUTOR 또는 그 학원을 소유한 ADMIN). 학원 LMS 운영 화면과
+   * MCP {@code academy:manage} 도구가 사용한다. 웹 화면은 SecurityConfig가 TUTOR로 먼저 막으므로 ADMIN은
+   * MCP 연결에서만 여기까지 온다. 다른 회원의 학원은 ADMIN이어도 거절한다(소유권 보호 유지).
    *
    * <p><b>{@link #requireMyAcademy}와 목적이 다르다.</b> 그쪽은 principal로 "내 Academy"를 찾으므로
    * URL의 handle을 아예 보지 않는다 — 학원 B의 URL로 들어온 학원 A 강사에게 A의 화면을 렌더해 주는
@@ -759,7 +765,7 @@ public class AcademyService {
   public Academy requireOwnedAcademyByHandle(String handle) {
     Academy academy = academyRepository.findByHandle(handle)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Academy를 찾을 수 없습니다."));
-    authResolver.verifyOwnsAcademy(academy);
+    authResolver.verifyOwnsAcademyForBuilder(academy);
     return academy;
   }
 
@@ -1117,6 +1123,10 @@ public class AcademyService {
       }
       if ("teachersSectionTitle".equals(key)) {
         TeachersDraft.validateSectionTitle(value);
+        continue;
+      }
+      if ("linkListJson".equals(key)) {
+        LinkListDraft.validate(value);
         continue;
       }
       int maxLength = LONG_BUILDER_DRAFT_KEYS.contains(key)

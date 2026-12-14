@@ -8,7 +8,7 @@ const source = fs.readFileSync(
   path.resolve(__dirname, '../../main/resources/static/js/parent_notices.js'), 'utf8');
 const wait = () => new Promise(resolve => setImmediate(resolve));
 
-async function setup(key, search, getMonthly) {
+async function setup(key, search, getMonthly, nativeOpen) {
   const ids = new Map();
   const posted = [];
   const shared = [];
@@ -27,17 +27,19 @@ async function setup(key, search, getMonthly) {
     return ids.get(id);
   };
   get('pnKind').value = 'NOTICE';
+  get('pnTitle').value = '공지';
   const head = node();
   const document = {
     head, getElementById: get, createElement: node,
     addEventListener(event, fn) { this[event] = fn; }
   };
-  vm.runInNewContext(source, {
-    window: { Kakao: { init(key) { assert.equal(key, 'public-js-key'); },
+  let issues = 0;
+  const context = vm.createContext({
+    window: { Capacitor: {isPluginAvailable: () => Boolean(nativeOpen), Plugins:{CodiKakaoShare:{open:nativeOpen}}}, Kakao: { init(key) { assert.equal(key, 'public-js-key'); },
       Share: { sendDefault(message) { shared.push(message); } } } },
     document,
-    location: { search: search || '' },
-    URLSearchParams,
+    location: { origin: 'https://feel2real.co.kr', search: search || '' },
+    URLSearchParams, URL,
     navigator: { clipboard: { async writeText(value) { clipboard.push(value); } },
       async share(value) { shared.push(value); } },
     crypto: { randomUUID: () => 'd1c86876-1c4b-4cec-96ac-2a3f4a23fbd4' },
@@ -46,16 +48,23 @@ async function setup(key, search, getMonthly) {
         if (getMonthly) return getMonthly();
         return { ok: true, json: async () => ({ monthlyConfirmed: 0 }) };
       }
-      if (opts.method === 'POST') posted.push(JSON.parse(opts.body));
+      if (url.endsWith('/share')) { issues++; return {ok: true, json: async () => ({shareUrl: '/parent-notices/read/example'})}; }
+      if (opts.method === 'POST') {
+        const draft = JSON.parse(opts.body);
+        posted.push(draft);
+        return {ok: true, json: async () => ({...draft, id: 'test-draft'})};
+      }
       return { ok: true, json: async () => ({ javascriptKey: key, drafts: [{
         id: '6f1c2b3a-0000-4000-8000-000000000001', kind: 'NOTICE', source: 'MCP', title: '예시 공지', body: '12월은 정상 수업입니다.',
         createdAt: '2026-11-18T00:00:00Z'
       }] }) };
     }
   });
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../main/resources/static/js/codi_kakao_share.js'), 'utf8'), context);
+  vm.runInContext(source, context);
   document.DOMContentLoaded();
   await wait();
-  return { get, head, posted, shared, clipboard };
+  return { get, head, posted, shared, clipboard, issues:() => issues };
 }
 
 test('greeting draft from MCP becomes editable and creates an idempotent dashboard save', async () => {
@@ -76,13 +85,13 @@ test('sharing a promotion requires owner confirmation and the Kakao picker gets 
   get('pnKind').events.change();
   get('pnBody').value = 'F2R 겨울특강 안내';
   get('pnBody').events.input();
-  get('pnKakao').events.click();
+  await get('pnKakao').events.click();
   assert.equal(shared.length, 0);
   get('pnConsent').checked = true;
   get('pnConsent').events.change();
-  get('pnKakao').events.click();
+  await get('pnKakao').events.click();
   assert.equal(shared[0].text, '(광고) F2R 겨울특강 안내');
-  assert.equal(shared[0].link.webUrl, 'https://feel2real.co.kr/');
+  assert.equal(shared[0].link.webUrl, 'https://feel2real.co.kr/parent-notices/read/example');
   assert.equal(Object.hasOwn(shared[0], 'receiver_uuids'), false);
 });
 
@@ -158,4 +167,37 @@ test('저장 전 조회가 늦게 도착해도 저장 후 받은 건수가 유�
   finishEarlier({ ok: true, json: async () => ({ monthlyConfirmed: 1 }) });
   await wait();
   assert.equal(get('pnMonthlyConfirmed').textContent, '2건');
+});
+
+test('given 900자 공지 when 저장 후 카톡 공유 then 전문은 저장하고 카드는 200자 요약과 읽기 링크', async () => {
+  const {get, posted, shared, head} = await setup('public-js-key');
+  head.children[0].onload();
+  get('pnBody').value = '가'.repeat(900);
+  await get('pnForm').events.submit({preventDefault() {}});
+  assert.equal(posted[0].body.length, 900);
+  assert.equal(shared.length, 0);
+  await get('pnKakao').events.click();
+  assert.equal(shared[0].text, '가'.repeat(199) + '…');
+  assert.match(shared[0].link.webUrl, /parent-notices\/read\//);
+});
+
+
+test('given 승인한 안내문 when 카톡 열기가 실패하고 다시 누르면 then 같은 링크로 수신자 선택만 재시도한다', async () => {
+  const attempts = [];
+  const {get,posted,issues} = await setup('', '', null, async payload => {
+    attempts.push(payload);
+    if (attempts.length === 1) throw new Error('picker unavailable');
+  });
+  get('pnDrafts').children[0].children[0].events.click();
+  const open = get('pnKakao');
+  await open.events.click();
+  assert.equal(open.hidden, false);
+  assert.equal(open.disabled, false);
+  assert.equal(open.textContent, '카톡 열기');
+  assert.match(get('pnShareStatus').textContent, /다시/);
+  await open.events.click();
+  assert.equal(issues(), 1);
+  assert.equal(posted.length, 0);
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.match(get('pnShareStatus').textContent, /선택/);
 });

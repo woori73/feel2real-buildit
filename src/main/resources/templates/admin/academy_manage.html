@@ -61,6 +61,14 @@
       <p class="ah-sub">저장 버튼(아래 "작업본 저장")을 눌러야 작업본에 반영돼요. 공개 홈페이지는 게시 전까지 바뀌지 않아요.</p>
     </section>
 
+    <section class="ah-card am-card" id="amLinkListCard">
+      <h2>링크 목록</h2>
+      <p class="ah-sub">여러 칸으로 나눈 바로가기 카드예요(JSON). 형식: {"title":"제목","heroButton":"첫 화면 버튼 글","columns":[{"heading":"칸 제목","items":[{"label":"항목","meta":"보조 글","url":"https://..."}]}],"notes":["안내 한 줄"]}. 비우면 카드와 첫 화면 버튼이 사라져요.</p>
+      <label class="ah-label" for="amLinkList">링크 목록 JSON</label>
+      <textarea class="ah-input" id="amLinkList" rows="8" maxlength="8000" spellcheck="false"></textarea>
+      <p class="ah-sub">저장 버튼("작업본 저장")을 눌러야 작업본에 반영돼요. 공개 홈페이지는 게시 전까지 바뀌지 않아요.</p>
+    </section>
+
     <section class="ah-card am-card">
       <h2>미리보기 (공개 전)</h2>
       <div class="am-row">
@@ -115,6 +123,6 @@
   </div>
   <div class="ah-toast" id="ahToast" role="status" hidden></div>
 </div>
-<script src="/js/admin_manage.js?v=20261012-3"></script>
+<script src="/js/admin_manage.js?v=20261212-1"></script>
 </body>
 </html>

@@ -13,6 +13,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 class ParentNoticePageController {
   private final ParentNoticeService notices;
 
+  private final ParentNoticeLinks links;
+
+  @GetMapping("/parent-notices/read/{token}")
+  String read(@org.springframework.web.bind.annotation.PathVariable String token,
+      org.springframework.ui.Model model, HttpServletResponse response) {
+    response.setHeader("Cache-Control", "private, no-store");
+    response.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    model.addAttribute("notice", links.read(token));
+    return "parent_notice_read";
+  }
+
   @GetMapping("/dashboard/parent-notices")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam(required = false) String draft, HttpServletResponse response) {

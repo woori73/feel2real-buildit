@@ -218,6 +218,17 @@ class TestPrepScoringTest {
   }
 
   @Test
+  @DisplayName("given 예비고1 모의고사(PREHIGH) when disclaimerFor면 then TOEFL 밴드 안내가 아니라 맞힌 문항 수 연습 점수 안내")
+  void preHighDisclaimer() {
+    // given
+    String kind = TestPrepService.KIND_PREHIGH;
+    // when
+    String text = TestPrepService.disclaimerFor(kind);
+    // then
+    assertThat(text).isEqualTo(TestPrepService.PREHIGH_DISCLAIMER);
+  }
+
+  @Test
   @DisplayName("given 시험 종류, when disclaimerFor면 SAT은 College Board 안내, 그 밖은 ETS 안내")
   void disclaimerByKind() {
     assertThat(TestPrepService.disclaimerFor("SAT")).isEqualTo(TestPrepService.SAT_DISCLAIMER);

@@ -6,7 +6,10 @@ import java.util.List;
 public interface CodiChatEngine {
   record PublicExchange(String question, String answer) {}
   record SourceLink(String title, String url) {}
-  record PublicAnswer(String text, List<SourceLink> sources) {}
+  record PublicAnswer(String text, List<SourceLink> sources, String model, CodiMessages.Usage usage) {
+    public PublicAnswer(String text, List<SourceLink> sources, String model) { this(text, sources, model, null); }
+    public PublicAnswer(String text, List<SourceLink> sources) { this(text, sources, ""); }
+  }
 
   void requireAvailable();
   PublicAnswer reply(List<PublicExchange> history, String question, boolean webSearch);

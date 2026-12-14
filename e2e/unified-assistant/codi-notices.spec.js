@@ -12,14 +12,13 @@ test('given 자연어 안내문 when 초안 승인 then 저장은 승인 후·�
   expect(state.calls[1].action).toEqual({ type:'APPROVE',cardId:'draft-one' });
   expect(state.calls[1]).not.toHaveProperty('title'); expect(state.general).toHaveLength(0);
 });
-test('given 안내문 저장 응답 유실 when 재시도 then 승인 내용 동일·사용량 1 증가', async ({ page }) => {
+test('given 안내문 저장 응답 유실 when 코디가 자동으로 한 번 재시도 then 승인 내용 동일·사용량 1 증가', async ({ page }) => {
   // given
   const state = await open(page,{ notice:true,lost:true }); await say(page,'금요일 휴원 안내문');
+  // when: 첫 저장 응답이 502로 끊기면 코디가 잠시 뒤 같은 요청을 한 번 다시 보낸다
   await page.getByRole('button',{ name:'승인하고 저장',exact:true }).click();
-  // when
-  await page.getByRole('button',{ name:'같은 요청 다시 확인' }).click();
   // then
-  await expect(page.locator('#codiWorkUsage')).toHaveText('이번 달 안내문 3건');
+  await expect(page.locator('#codiWorkUsage')).toHaveText('이번 달 안내문 3건',{ timeout:15000 });
   expect(state.calls[1]).toEqual(state.calls[2]); expect(state.count()).toBe(3);
 });
 test('given 업무 화면 when 초안 작성 then 자유대화에 입력·이력 전송 0', async ({ page }) => {

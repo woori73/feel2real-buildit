@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
@@ -36,6 +37,25 @@ public class McpOAuth {
   private List<String> redirects;
 
   /**
+   * 새 비서 앱(예: 사용자 지정 커넥터를 쓰는 비서)의 OAuth callback. 비밀값이 아닌 정확한 https 주소 목록이다(와일드카드 불가).
+   * 배포 스크립트가 덮어쓰는 app.mcp.redirect-uris와 따로 두어, 비서를 추가할 때 이 목록에만 정확한 주소를 더한다.
+   */
+  @Value("${app.mcp.assistant-redirect-uris:}")
+  private List<String> assistantRedirects = List.of();
+
+  /**
+   * 코드에 고정한 비서 callback. 운영 env(APP_MCP_ASSISTANT_REDIRECT_URIS)가 비어 있거나 다른 비서 주소만 들어 있어도
+   * 사라지지 않도록 설정 목록과 합쳐서 본다. 정확한 https 주소만(와일드카드·다른 경로 불가).
+   * Muse(Meta AI) 사용자 지정 커넥터 — 고정 공개 클라이언트 f2r-meta-ai(V1215).
+   */
+  static final List<String> BUILT_IN_ASSISTANT_REDIRECTS =
+      List.of("https://agent.meta.ai/api/hatch/oauth/callback");
+
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(McpOAuth.class);
+  /** 거절한 callback host는 host마다 한 번만 WARN으로 남긴다(토큰·쿼리는 남기지 않음). */
+  private final Set<String> rejectedHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  /**
    * 운영에서 외부 AI에 열어 줄 scope 허용 목록(공백 구분). 비어 있으면 전체. 목록 밖 scope는 메타데이터·동의 화면·도구 목록에서
    * 빠지고, 이전에 발급된 grant에 있어도 실행 시 무시된다.
    */
@@ -65,7 +85,10 @@ public class McpOAuth {
   }
 
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
+    return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
+            || Set.of("TUTOR","ADMIN").contains(p.role()))
+        && (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))
+        && (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
             || CoordinatorMcpPolicy.allowsOnboarding(p))
         && (!PARENT_NOTICE_DRAFT.equals(scope) || noticeAllowed(p));
   }
@@ -111,9 +134,14 @@ public class McpOAuth {
   public static final String CAFE_WRITE = "cafe:write";
   public static final String PARENT_NOTICE_DRAFT = "parent-notice:draft";
   /** F2R AI Coordinator: 학생 검색·출결 조회·출결 기록(대화에서 사용자가 확인하거나 승인 화면에서 승인해야 실행, 10분 안 취소). 관리자 또는 명시적으로 허용된 시험 원장, 자기 학원만. */
+  public static final String BIZPLAN="bizplan:write";
+  public static final String DEVICE_CONTROL = "device:control";
+  public static final String INBOX_WRITE = "inbox:write";
   public static final String COORD_DRAFT = "coord:draft";
   /** 내 학원 관리(학원 원장 계정): LMS 강의 공개·수강 허용(대화 확인 후), 홈페이지 문구는 작업본에만. 자기 학원만. */
   public static final String ACADEMY_MANAGE = "academy:manage";
+  /** 비서방: 연결한 AI가 원장의 비서방을 만들고 글을 올리고 읽는다(원장 계정만, 자기 방만, 글 수정·삭제 불가). */
+  public static final String ASSISTANT_ROOM_WRITE = "assistant-room:write";
 
   public record Identity(String grantId, AuthenticatedPrincipal principal, Set<String> scopes) {}
 
@@ -218,11 +246,47 @@ public class McpOAuth {
     all.add(CAFE_WRITE);
     all.add(PARENT_NOTICE_DRAFT);
     all.add(COORD_DRAFT);
+    all.add(INBOX_WRITE);
+    all.add(DEVICE_CONTROL);
+    all.add(BIZPLAN);
     all.add(ACADEMY_MANAGE);
+    all.add(ASSISTANT_ROOM_WRITE);
     return all;
   }
 
   boolean allowedRedirect(String value) {
+    boolean allowed = knownRedirect(value) || assistantRedirect(value);
+    if (!allowed) warnRejected(value);
+    return allowed;
+  }
+
+  /** 설정한 비서 callback과 정확히 같고, https·host 있음·와일드카드/fragment 없음일 때만. */
+  boolean assistantRedirect(String value) {
+    if (value == null
+        || !(BUILT_IN_ASSISTANT_REDIRECTS.contains(value)
+            || (assistantRedirects != null && assistantRedirects.contains(value)))
+        || value.contains("*") || value.contains("#")) return false;
+    try {
+      var uri = java.net.URI.create(value);
+      return "https".equals(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isBlank() && uri.getUserInfo() == null;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+  }
+
+  private void warnRejected(String value) {
+    String host;
+    try {
+      host = value == null ? "(none)" : java.util.Objects.toString(java.net.URI.create(value).getHost(), "(no-host)");
+    } catch (IllegalArgumentException e) {
+      host = "(invalid)";
+    }
+    host = host.length() > 100 ? host.substring(0, 100) : host;
+    if (rejectedHosts.size() < 200 && rejectedHosts.add(host))
+      LOG.warn("MCP OAuth redirect rejected host={} (add the exact callback to app.mcp.assistant-redirect-uris to allow)", host);
+  }
+
+  private boolean knownRedirect(String value) {
     if (value == null || !redirects.contains(value)) return false;
     // Callback IDs come from the product's management page. No host/path wildcard registration.
     return value.equals("https://claude.ai/api/mcp/auth_callback")
@@ -244,7 +308,7 @@ public class McpOAuth {
     if (db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class) > 5000)
       throw error(429, "registration_limit");
     String name = String.valueOf(body.getOrDefault("client_name", "MCP client"));
-    if (name.length() > 100) throw error(400, "invalid_client_metadata");
+    if (name.length() > 100 || AssistantRoomService.reservedIdentity(name)) throw error(400, "invalid_client_metadata");
     String id = random();
     db.update(
         "INSERT INTO mcp_clients(id,name,redirect_uris) VALUES (?,?,?)",
@@ -273,10 +337,10 @@ public class McpOAuth {
         scope = q.getOrDefault("scope", "");
     var c = db.queryForList("SELECT * FROM mcp_clients WHERE id=?", client);
     if (c.isEmpty()
-        || !allowedRedirect(redirect)
-        || !json.readTree((String) c.getFirst().get("redirect_uris"))
-            .valueStream()
-            .anyMatch(n -> redirect.equals(n.asText()))) throw error(400, "invalid_redirect_uri");
+        || !(CodiAgentConsent.CLIENT.equals(client)
+            ? (base() + CodiAgentConsent.CALLBACK).equals(redirect)
+            : allowedRedirect(redirect) && json.readTree((String) c.getFirst().get("redirect_uris"))
+                .valueStream().anyMatch(n -> redirect.equals(n.asText())))) throw error(400, "invalid_redirect_uri");
     if (!"code".equals(q.get("response_type"))
         || !"S256".equals(q.get("code_challenge_method"))
         || !q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")
@@ -339,8 +403,11 @@ public class McpOAuth {
             || selected.contains(EASY_COLLECT_WRITE)
             || selected.contains(CAFE_WRITE)
             || selected.contains(PARENT_NOTICE_DRAFT)
+            || selected.contains(DEVICE_CONTROL)
+            || selected.contains(INBOX_WRITE)
             || selected.contains(COORD_DRAFT)
             || selected.contains(ACADEMY_MANAGE)
+            || selected.contains(ASSISTANT_ROOM_WRITE)
             || "ADMIN".equals(p.role())
                 && selected.stream()
                     .anyMatch(
@@ -362,11 +429,10 @@ public class McpOAuth {
             Timestamp.from(Instant.now()));
     if (rows.isEmpty()) throw error(400, "consent_expired");
     var q = json.readTree((String) rows.getFirst().get("request_json"));
+    // 원장이 동의 화면에서 고른 범위를 그대로 발급한다. 요청 scope의 부분집합일 필요는 없다
+    // (RFC 6749 §3.3: 요청과 다른 범위를 발급할 수 있고, 토큰 응답의 scope에 실제 범위를 적는다).
+    // 이 계정이 허용할 수 있는 범위(운영 허용 목록·역할 포함) 밖이거나 알 수 없는 scope는 거절한다.
     if (selected.isEmpty() || !scopes(p).containsAll(selected)) throw error(400, "invalid_scope");
-    String requested = q.get("scope").asText();
-    if (!requested.isBlank()
-        && !new HashSet<>(List.of(requested.split(" +"))).containsAll(selected))
-      throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
     if ("TUTOR".equals(p.role()) && (selected.contains(COORD_DRAFT) || selected.contains(EASY_COLLECT_WRITE))) {
@@ -430,6 +496,30 @@ public class McpOAuth {
         + encode(q.get("state").asText())
         + "&iss="
         + encode(base());
+  }
+
+  /**
+   * 토큰 요청의 클라이언트 인증 정리. 우리 클라이언트는 모두 공개 클라이언트(PKCE)라 비밀값을 발급하지 않는다.
+   * 비서 앱이 빈 값이나 임의 값을 client_secret(client_secret_post) 또는 Authorization: Basic(client_secret_basic)으로
+   * 보내도 그것만으로 거절하지 않고 비밀값은 버린다. Basic에서는 client_id만 읽는다. 양쪽 client_id가 다르면 거절.
+   * PKCE·redirect_uri·resource·code와 client 일치 검사는 token()에서 그대로 한다.
+   */
+  static Map<String, String> publicClientParams(Map<String, String> params, String authorization) {
+    var out = new LinkedHashMap<>(params);
+    out.remove("client_secret");
+    if (authorization == null || !authorization.regionMatches(true, 0, "Basic ", 0, 6)) return out;
+    String id;
+    try {
+      String decoded = new String(Base64.getDecoder().decode(authorization.substring(6).trim()), StandardCharsets.UTF_8);
+      int colon = decoded.indexOf(':');
+      id = java.net.URLDecoder.decode(colon < 0 ? decoded : decoded.substring(0, colon), StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException e) {
+      throw error(400, "invalid_client");
+    }
+    if (id.isBlank() || (out.containsKey("client_id") && !id.equals(out.get("client_id"))))
+      throw error(400, "invalid_client");
+    out.put("client_id", id);
+    return out;
   }
 
   @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -543,6 +633,17 @@ public class McpOAuth {
             .collect(java.util.stream.Collectors.toUnmodifiableSet()));
   }
 
+  /** 작업 열쇠(f2rj_…, 작업마다 서버가 만듦). 연결 주인(관리자) 계정, 범위는 그 계정의 일반 연결과 같다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private McpWorkerJobTokens jobTokens;
+
+  Identity authenticateWorker(String header) {
+    enabled();
+    if (jobTokens == null) throw error(401, "invalid_token");
+    var grant = jobTokens.verify(header);
+    return new Identity(grant.grantKey(), grant.owner(), Set.copyOf(scopes(grant.owner())));
+  }
+
   public Identity authenticate(String header) {
     enabled();
     if (header == null || !header.startsWith("Bearer ") || header.length() > 200)
@@ -553,7 +654,39 @@ public class McpOAuth {
             hash(header.substring(7)),
             Timestamp.from(Instant.now()));
     if (t.isEmpty()) throw error(401, "invalid_token");
-    return identity((String) t.getFirst().get("grant_id"));
+    Identity identity = identity((String) t.getFirst().get("grant_id"));
+    touch(identity.grantId(), Instant.now());
+    return identity;
+  }
+
+  /** 마지막 사용 기록 간격: 연결마다 이 간격 안에서는 다시 쓰지 않는다(호출마다 DB 쓰기를 막는다). */
+  static final java.time.Duration LAST_USED_STEP = java.time.Duration.ofMinutes(1);
+  private final Map<String, Instant> lastTouched = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * 바깥 AI가 이 연결의 열쇠로 들어온 때를 mcp_grants.last_used_at에 남긴다. 같은 서버에서는 메모리로, 여러 서버 사이에서는
+   * SQL 조건으로 1분에 한 번만 쓴다. expires_at=expires_at은 만료 시각이 같이 바뀌지 않게 한다. 기록 실패는 연결을 막지 않는다(화면의 「마지막 사용」만 늦어진다).
+   */
+  void touch(String grantId, Instant now) {
+    Instant before = lastTouched.get(grantId);
+    if (before != null && now.isBefore(before.plus(LAST_USED_STEP))) return;
+    lastTouched.put(grantId, now);
+    try {
+      db.update("UPDATE mcp_grants SET last_used_at=?, expires_at=expires_at WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)",
+          Timestamp.from(now), grantId, Timestamp.from(now.minus(LAST_USED_STEP)));
+    } catch (org.springframework.dao.DataAccessException e) {
+      LOG.warn("MCP last_used_at not recorded type={}", e.getClass().getSimpleName());
+    }
+  }
+
+  /** 이 계정 연결마다 바깥 AI가 마지막으로 쓴 때. 한 번도 안 쓴 연결은 빠진다. */
+  public Map<String, Instant> lastUsedAt(AuthenticatedPrincipal p) {
+    if (p == null) throw error(401, "login_required");
+    Map<String, Instant> out = new HashMap<>();
+    db.query("SELECT id, last_used_at FROM mcp_grants WHERE user_id=? AND last_used_at IS NOT NULL",
+        (org.springframework.jdbc.core.RowCallbackHandler) row ->
+            out.put(row.getString("id"), row.getTimestamp("last_used_at").toInstant()), p.userId());
+    return out;
   }
 
   public void revoke(String token) {
@@ -606,6 +739,24 @@ public class McpOAuth {
     audit(new Identity(id, p, Set.of()), "oauth_revoke", null, "ALLOW", 0);
   }
 
+  /**
+   * 「모든 연결 끊기」: 이 원장의 바깥 AI 연결(OAuth grant)을 모두 폐기한다. 코디 앱 내부 연결(client_id=f2r-codi-agent)은
+   * 바깥 비서가 아니므로 남긴다. 끊은 개수.
+   */
+  public int disconnectAll(AuthenticatedPrincipal p) {
+    if (p == null) throw error(401, "login_required");
+    var ids = db.queryForList("SELECT id FROM mcp_grants WHERE user_id=? AND revoked=FALSE AND client_id<>?",
+        String.class, p.userId(), CodiAgentConsent.CLIENT);
+    int count = 0;
+    for (String id : ids) {
+      if (db.update("UPDATE mcp_grants SET revoked=TRUE WHERE id=? AND user_id=? AND revoked=FALSE", id, p.userId()) > 0) {
+        count++;
+        audit(new Identity(id, p, Set.of()), "oauth_revoke_all", null, "ALLOW", 0);
+      }
+    }
+    return count;
+  }
+
   public void audit(Identity i, String tool, String endpoint, String outcome, long ms) {
     db.update(
         "INSERT INTO mcp_audit(grant_id,user_id,tool,endpoint_id,outcome,duration_ms) VALUES"
@@ -618,7 +769,10 @@ public class McpOAuth {
         ms);
   }
 
-  /** 등록 client 이름(예: ChatGPT). 클라이언트가 스스로 신고한 값이며 모델 추론의 증명은 아니다. */
+  /**
+   * 등록 client 이름(예: ChatGPT). 클라이언트가 스스로 신고한 값이며 모델 추론의 증명은 아니다.
+   * 원장·코디를 사칭하는 이름(예전에 등록된 것 포함)은 「MCP client」로 보인다.
+   */
   public String clientName(String grantId) {
     return db
         .query(
@@ -627,7 +781,15 @@ public class McpOAuth {
             grantId)
         .stream()
         .findFirst()
+        .filter(name -> !AssistantRoomService.reservedIdentity(name))
         .orElse("MCP client");
+  }
+
+  /** 이 연결(grant)이 코디 앱 내부 연결(client_id=f2r-codi-agent)인가. 클라이언트 이름이 아닌 등록 id로 판단한다. */
+  public boolean codiGrant(String grantId) {
+    return grantId != null && db != null
+        && db.query("SELECT client_id FROM mcp_grants WHERE id=?", (rs, n) -> rs.getString(1), grantId)
+            .stream().anyMatch(CodiAgentConsent.CLIENT::equals);
   }
 
   public List<Map<String, Object>> history(Identity i) {

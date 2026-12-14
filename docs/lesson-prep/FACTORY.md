@@ -151,7 +151,10 @@ Create-only에 가까운 까닭: 대기열이 처음부터 「삭제·수정 API
 4. 원장(또는 원장 계정으로 들어온 개발 세션)이 현황판에서 학생 페이지 주소(예 `/naesintest/school/singu-m2`)를 적고 「게시됨으로 표시」.
 
 
-## 6. 검수 3곳 변경이 닿은 곳
+## 6. 검수 수 변경이 닿은 곳
+
+> **2026-12-09 원장 지시: 검수 3곳 → 1곳.** 비용·시간을 줄이기 위해 `REQUIRED_REVIEWS`를 1로 낮춘다. 만든 세션 자기 검수 금지·확인 항목 5개·FIX 뒤 재검수·원장 게시 승인은 그대로다. 아래 3곳 관련 기록은 2026-11-22~12-09 이력이다.
+
 
 - 코드: `CoordPcTaskService.REQUIRED_REVIEWS`(2 → 3), 검수 안내 문장(「n곳 더」), 지시서·작업 지시문의 「최소 3회」·「3곳」, `McpGateway` 도구 설명 4곳(request·claim·review·finish), `McpController` 서버 안내 문구.
 - 문서: [API.md](../API.md)·[FLOWS.md](../FLOWS.md)·[DOMAIN.md](../DOMAIN.md), `tools/f2r-pc/CLAUDE.md`·`README.md`(학원 PC 작업 폴더 안내), [SITE_PLAN.md](SITE_PLAN.md).

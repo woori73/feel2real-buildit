@@ -11,6 +11,7 @@ window.bindCodiGradingPhoto = function ({ request, context, beginActivity }) {
   const feedback = byId('uaPhotoFeedback');
   const targets = new Map();
   const path = '/grading-photo-targets';
+  const LOADING = '채점 기록을 불러오고 있습니다.';
   let generation = 0;
   let previewUrl = '';
   let selected = null;
@@ -80,7 +81,7 @@ window.bindCodiGradingPhoto = function ({ request, context, beginActivity }) {
     if (nextBefore) query.set('before', nextBefore);
     loading = true;
     sync();
-    feedback.textContent = '채점 기록을 불러오고 있습니다.';
+    feedback.textContent = LOADING;
     try {
       const page = await request(path + '?' + query);
       if (current !== generation) return;
@@ -102,7 +103,8 @@ window.bindCodiGradingPhoto = function ({ request, context, beginActivity }) {
       more.textContent = '이전 기록 더 보기';
       if (!targets.size) feedback.textContent = '이 사업체에는 사진을 첨부할 채점 기록이 없습니다.';
       else if (previewReady) feedback.textContent = '사진을 선택했습니다. 대상 기록과 사진 종류를 확인해 주세요.';
-      else feedback.textContent = '';
+      // 목록을 기다리는 사이 사진 확인 결과(용량·형식 안내)가 먼저 나왔으면 지우지 않는다.
+      else if (feedback.textContent === LOADING) feedback.textContent = '';
     } catch (err) {
       if (current !== generation) return;
       forbidden = err.status === 403;

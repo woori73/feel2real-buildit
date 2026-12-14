@@ -11,7 +11,9 @@
 - `feel2real-unified` MCP: **`POST https://feel2real.co.kr/mcp`** + OAuth(`/.well-known/oauth-protected-resource/mcp`, `/mcp/oauth/{register,token,revoke}`), 도구 21개. → 클로드 커스텀 커넥터로 연결 가능한 구조.
 - **⚠️ 단, 운영 `APP_MCP_ALLOWED_SCOPES`는 제작소 협업 범위만 외부 개방**: `studio:read studio:propose originals:read offline_access academy-move:write student-roster:read easy-collect:write`. → **출결·안내문·채점·수납은 외부 연결에서 제외**(의도적 보안). `/ai-agent-studio`·`/api/studio/**`는 **ADMIN/modu 전용**.
 
-## 백엔드 작업 (AWS/백엔드 담당) — **스테이징·시험학원 우선, 운영 신중**
+> **스테이징 폐지(원장 결정 2026-12-10)**: 아래의 `codi-staging`·8083 관련 절차는 더 이상 쓰지 않는다. 시험은 운영의 시험학원·허용 계정·스위치로 한다.
+
+## 백엔드 작업 (AWS/백엔드 담당) — **시험학원 우선, 운영 신중**
 1. **MCP 허용 scope 확장**: `APP_MCP_ALLOWED_SCOPES`에 **`coord:draft`(출결·수납·학생부/채점)·`parent-notice:draft`(안내문)** 추가(필요 scope는 MCP instructions 기준 재확인). → 동의 화면·tools/list에 학원 업무 도구가 뜨게.
 2. **원장(TUTOR) 계정** 자기 **학원 범위**로 해당 도구 OAuth 동의·사용 허용. (현재 Studio 경로는 ADMIN/modu 전용 → 학원 업무 도구는 **owner 스코프**로 개방; 다른 학원 데이터 차단 유지.)
 3. **보안 유지(필수)**: 각 도구 **draft→동의→confirm** 그대로, **학원 범위 스코프**, rate limit(사용자당 60/분·동시 8), 읽기전용/rollback. **운영 전면 개방은 별도 보안 승인** 후.

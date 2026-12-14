@@ -29,7 +29,7 @@ public class ParentNoticeDraft {
   @Column(nullable = false, length = 80)
   private String title;
 
-  @Column(nullable = false, length = 200)
+  @Column(nullable = false, length = 1000)
   private String body;
 
   @Column(nullable = false, length = 12)

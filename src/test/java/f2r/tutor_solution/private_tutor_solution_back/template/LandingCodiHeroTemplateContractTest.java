@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -154,14 +155,16 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 홈 템플릿 when 연결 안내를 보면 then 사용 설명서 앞에 앱과 같은 5단계 연결 조각과 복사 스크립트가 있다")
-  void givenHome_whenConnectSectionRead_thenSharedFiveStepGuideBeforeManual() throws IOException {
+  @DisplayName("given 공개 랜딩 when 코디 소개를 열면 then 앱과 사용 설명서는 보이고 커넥터 안내와 바로가기는 없다")
+  void givenPublicLanding_whenRead_thenShowsCodiAppWithoutConnectorGuide() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
     // when
-    int connect = html.indexOf("id=\"connect\"");
+    var page = Jsoup.parse(html);
     // then
-    assertThat(connect).isPositive().isLessThan(html.indexOf("id=\"how\""));
-    assertThat(html).contains("fragments/codi_connection_guide :: steps", "/js/codi_guide.js");
+    assertThat(page.select("#codi-app")).hasSize(1);
+    assertThat(page.select("#how")).hasSize(1);
+    assertThat(page.select("#connect, a[href$=#connect], script[src*=/js/codi_guide.js]")).isEmpty();
+    assertThat(html).doesNotContain("fragments/codi_connection_guide");
   }
 }

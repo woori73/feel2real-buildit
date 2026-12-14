@@ -90,6 +90,7 @@ final class AssistantDesignCatalog {
     SECTIONS.put("sec-intro", "학원 소개");
     SECTIONS.put("sec-principal", "원장 소개");
     SECTIONS.put("sec-teachers", "강사진");
+    SECTIONS.put("sec-linklist", "링크 목록");
     SECTIONS.put("sec-philosophy", "학습 철학");
     SECTIONS.put("sec-videos", "수업 영상");
     SECTIONS.put("sec-minilectures", "미니 강의");

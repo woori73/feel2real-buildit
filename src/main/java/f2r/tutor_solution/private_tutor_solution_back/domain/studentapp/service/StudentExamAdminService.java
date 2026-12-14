@@ -1,18 +1,23 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamAssignment;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamItemCheck;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamViewer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamAssignmentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamItemCheckRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamViewerRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService.CodeStatus;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExam;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpAttemptRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpQuestionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
@@ -20,11 +25,16 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,10 +62,23 @@ public class StudentExamAdminService {
   private final TpQuestionRepository questions;
   private final UserRepository users;
   private final ObjectMapper objectMapper;
+  private final TpAttemptRepository attempts;
+  private final StudentExamItemCheckRepository itemChecks;
+  /** 예비고1 모의고사 1~7부 배정(2026-12-12). 없으면(단위 테스트) 1~7부는 배정 목록에 나오지 않는다. */
+  private final PreHighAppExams preHigh;
 
   public StudentExamAdminService(StudentExamAssignmentRepository assignments, StudentExamResultRepository results,
       StudentExamViewerRepository viewers, StudentAppCodeService codes, EasyStudentRepository students,
-      TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper) {
+      TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper,
+      TpAttemptRepository attempts, StudentExamItemCheckRepository itemChecks) {
+    this(assignments, results, viewers, codes, students, exams, questions, users, objectMapper, attempts, itemChecks, null);
+  }
+
+  @Autowired
+  public StudentExamAdminService(StudentExamAssignmentRepository assignments, StudentExamResultRepository results,
+      StudentExamViewerRepository viewers, StudentAppCodeService codes, EasyStudentRepository students,
+      TpExamRepository exams, TpQuestionRepository questions, UserRepository users, ObjectMapper objectMapper,
+      TpAttemptRepository attempts, StudentExamItemCheckRepository itemChecks, PreHighAppExams preHigh) {
     this.assignments = assignments;
     this.results = results;
     this.viewers = viewers;
@@ -65,6 +88,9 @@ public class StudentExamAdminService {
     this.questions = questions;
     this.users = users;
     this.objectMapper = objectMapper;
+    this.attempts = attempts;
+    this.itemChecks = itemChecks;
+    this.preHigh = preHigh;
   }
 
   /**
@@ -74,6 +100,8 @@ public class StudentExamAdminService {
   public static final Map<String, String> KIND_LABELS = Map.of(
       TestPrepService.KIND_NAESIN, "내신", TestPrepService.KIND_TOEIC, "TOEIC", "PRACTICE", "iBT", "VOCAB", "어휘",
       TestPrepService.KIND_SAT, "SAT");
+  /** 예비고1 모의고사 묶음 이름 앞머리(원장 배정 목록). */
+  public static final String PREHIGH_LABEL = "예비고1 모의고사";
   /** 배정 목록에 보일 순서. */
   public static final List<String> ASSIGNABLE_KINDS =
       List.of(TestPrepService.KIND_NAESIN, TestPrepService.KIND_TOEIC, "PRACTICE", "VOCAB", TestPrepService.KIND_SAT);
@@ -87,9 +115,14 @@ public class StudentExamAdminService {
   public record StudentPanel(Long studentId, String name, String status, CodeStatus code, List<AssignedExam> assignments,
       List<ResultView> results) {}
 
+  /**
+   * 응시 기록 한 줄. 2026-12-11: 틀린 문항 함께 점검 진행(reviewDone/reviewTotal), 무응답 수(unansweredCount),
+   * 시간 초과(timedOut: 마감+유예 뒤 제출)·제한 시간(timeLimitSec)을 더했다. durationSec은 저장된 값 그대로다.
+   */
   public record ResultView(Long resultId, Long studentId, String studentName, String examCode, String examTitle,
       int attemptNo, String submittedAt, int durationSec, Integer score, Integer maxScore, int totalCount, int correctCount,
-      List<WrongItem> wrongItems, String checkedAt, Long gradingId) {}
+      List<WrongItem> wrongItems, String checkedAt, Long gradingId, int unansweredCount, boolean timedOut,
+      Integer timeLimitSec, int reviewDone, int reviewTotal) {}
 
   public record ViewerView(Long userId, String loginId, String name, String role, String grantedAt) {}
 
@@ -116,26 +149,69 @@ public class StudentExamAdminService {
     return new StudentPanel(s.getStudentId(), s.getName(), s.getStatus().name(), codes.status(businessId, studentId), list, done);
   }
 
-  /** 배정할 수 있는 시험: 공개된 디지털 회차 전부(내신·TOEIC·iBT·어휘·SAT 순, 종류 안에서는 올라온 순서). */
+  /**
+   * 배정할 수 있는 시험: 공개된 디지털 회차 전부(내신·TOEIC·iBT·어휘·SAT 순, 종류 안에서는 올라온 순서),
+   * 그 뒤에 예비고1 모의고사 1~7부 회차(부마다 한 묶음, 2026-12-12).
+   */
   @Transactional(readOnly = true)
   public List<ExamOption> exams() {
-    return assignableExams().stream()
+    List<ExamOption> list = new ArrayList<>(assignableExams().stream()
         .map(e -> new ExamOption(e.getExamCode(), e.getTitle(), questions.countByExamId(e.getExamId()), e.getKind(),
             KIND_LABELS.get(e.getKind())))
-        .toList();
+        .toList());
+    if (preHigh != null) {
+      preHigh.options().forEach(o -> list.add(new ExamOption(o.examCode(), o.title(), o.questionCount(),
+          PreHighAppExams.KIND, PREHIGH_LABEL + " " + o.group())));
+    }
+    return list;
+  }
+
+  /** 예비고1 회차 정보(시험을 만들지 않고 목록에서만 찾는다). 코디 대화 배정 초안에서 쓴다. */
+  @Transactional(readOnly = true)
+  public Optional<ExamOption> preHighOption(String examCode) {
+    if (preHigh == null || !PreHighAppExams.isPreHigh(examCode)) return Optional.empty();
+    return preHigh.options().stream().filter(o -> o.examCode().equals(examCode)).findFirst()
+        .map(o -> new ExamOption(o.examCode(), o.title(), o.questionCount(), PreHighAppExams.KIND, PREHIGH_LABEL + " " + o.group()));
   }
 
   public StudentPanel assign(Long businessId, Long studentId, String examCode, Long by) {
     EasyStudent s = student(studentId);
     if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
-    TpExam exam = exams.findByExamCodeAndStatus(examCode, "PUBLISHED")
-        .filter(e -> ASSIGNABLE_KINDS.contains(e.getKind()))
-        .orElseThrow(() -> new IllegalArgumentException("배정할 수 있는 시험이 아닙니다."));
-    LocalDateTime now = LocalDateTime.now();
-    assignments.findByBusinessIdAndStudentIdAndExamCode(businessId, studentId, exam.getExamCode())
-        .ifPresentOrElse(a -> { if (!a.isActive()) a.restore(by, now); },
-            () -> assignments.save(new StudentExamAssignment(businessId, studentId, exam.getExamCode(), by, now)));
+    put(businessId, studentId, assignable(examCode), by, LocalDateTime.now());
     return panel(businessId, studentId);
+  }
+
+  /**
+   * 여러 학생에게 같은 회차를 배정한다(반·학생 묶음 배정의 TestPrep 세트, 코디 f2r_exam_assign 확정). 이미 배정된 학생은 그대로 두고,
+   * 뺐던 배정은 다시 연다. 대상 확인(사업체에 연결된 재원생)은 호출한 쪽(ExamAssignments)이 이미 했다. 새로 들어간 수를 돌려준다.
+   */
+  public int assignAll(Long businessId, List<Long> studentIds, String examCode, Long by) {
+    TpExam exam = assignable(examCode);
+    LocalDateTime now = LocalDateTime.now();
+    int added = 0;
+    for (Long id : studentIds) if (put(businessId, id, exam, by, now)) added++;
+    return added;
+  }
+
+  private TpExam assignable(String examCode) {
+    // 예비고1 모의고사 회차는 처음 배정할 때 그 회차만 시험으로 만든다(PreHighAppExams).
+    Optional<TpExam> found = preHigh != null && PreHighAppExams.isPreHigh(examCode) ? preHigh.ensure(examCode)
+        : exams.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> ASSIGNABLE_KINDS.contains(e.getKind()));
+    return found.orElseThrow(() -> new IllegalArgumentException("배정할 수 있는 시험이 아닙니다."));
+  }
+
+  /** 한 학생 배정(없으면 만들고, 뺐던 것은 다시 연다). 새로 열렸으면 true. */
+  private boolean put(Long businessId, Long studentId, TpExam exam, Long by, LocalDateTime now) {
+    EasyStudent s = student(studentId);
+    if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
+    var existing = assignments.findByBusinessIdAndStudentIdAndExamCode(businessId, studentId, exam.getExamCode());
+    if (existing.isPresent()) {
+      if (existing.get().isActive()) return false;
+      existing.get().restore(by, now);
+      return true;
+    }
+    assignments.save(new StudentExamAssignment(businessId, studentId, exam.getExamCode(), by, now));
+    return true;
   }
 
   /** 배정을 뺀다. 이미 본 응시 기록은 그대로 남는다. */
@@ -173,7 +249,14 @@ public class StudentExamAdminService {
         : results.findTop200ByBusinessIdOrderBySubmittedAtDesc(businessId);
     Map<Long, String> names = students.findAllById(list.stream().map(StudentExamResult::getStudentId).distinct().toList())
         .stream().collect(Collectors.toMap(EasyStudent::getStudentId, s -> String.valueOf(s.getName())));
-    return list.stream().map(r -> view(r, names.getOrDefault(r.getStudentId(), ""))).toList();
+    // 예비고1 기록은 TestPrep 응시가 없다(attemptId null).
+    Map<Long, TpAttempt> byAttempt = attempts.findAllById(list.stream().map(StudentExamResult::getAttemptId)
+            .filter(java.util.Objects::nonNull).toList())
+        .stream().collect(Collectors.toMap(TpAttempt::getAttemptId, Function.identity(), (a, b) -> a));
+    Map<Long, Long> done = itemChecks.findByResultIdIn(list.stream().map(StudentExamResult::getResultId).toList()).stream()
+        .filter(StudentExamItemCheck::isDone).collect(Collectors.groupingBy(StudentExamItemCheck::getResultId, Collectors.counting()));
+    return list.stream().map(r -> view(r, names.getOrDefault(r.getStudentId(), ""), byAttempt.get(r.getAttemptId()),
+        done.getOrDefault(r.getResultId(), 0L).intValue())).toList();
   }
 
   @Transactional(readOnly = true)
@@ -222,16 +305,37 @@ public class StudentExamAdminService {
     return new ViewerView(u.getUserId(), u.getLoginId(), u.getName(), u.getRole().name(), str(v.getGrantedAt()));
   }
 
-  ResultView view(StudentExamResult r, String name) {
-    List<WrongItem> wrong;
-    try {
-      wrong = r.getWrongItems() == null ? List.of() : objectMapper.readValue(r.getWrongItems(), WRONG);
-    } catch (Exception e) {
-      wrong = List.of();
-    }
+  public ResultView view(StudentExamResult r, String name) {
+    int done = (int) itemChecks.findByResultId(r.getResultId()).stream().filter(StudentExamItemCheck::isDone).count();
+    return view(r, name, r.getAttemptId() == null ? null : attempts.findById(r.getAttemptId()).orElse(null), done);
+  }
+
+  public ResultView view(StudentExamResult r, String name, TpAttempt attempt, int done) {
+    List<WrongItem> wrong = wrongItems(r);
+    LocalDateTime deadline = attempt == null ? null : attempt.getDeadlineAt();
+    Integer limit = deadline == null || r.getStartedAt() == null ? null
+        : (int) Math.max(0, Duration.between(r.getStartedAt(), deadline).getSeconds());
     return new ResultView(r.getResultId(), r.getStudentId(), name, r.getExamCode(), r.getExamTitle(), r.getAttemptNo(),
         str(r.getSubmittedAt()), r.getDurationSec(), r.getScore(), r.getMaxScore(), r.getTotalCount(), r.getCorrectCount(),
-        wrong, str(r.getCheckedAt()), r.getGradingId());
+        wrong, str(r.getCheckedAt()), r.getGradingId(), (int) wrong.stream().filter(StudentExamAdminService::unanswered).count(),
+        StudentExamTimeouts.late(deadline, r.getSubmittedAt()), limit, Math.min(done, wrong.size()), wrong.size());
+  }
+
+  /** 저장된 틀린 문항 목록(JSON). 읽지 못하면 빈 목록. */
+  public List<WrongItem> wrongItems(StudentExamResult r) {
+    try {
+      return r.getWrongItems() == null ? List.of() : objectMapper.readValue(r.getWrongItems(), WRONG);
+    } catch (Exception e) {
+      return List.of();
+    }
+  }
+
+  /**
+   * 답을 고르지 않은 문항(무응답). 응시 기록을 남길 때 틀린 문항 이유를 「내 답 없음 · 정답 ③」으로 쓴다
+   * (StudentExamAppService.wrongItem·circ). 답한 오답은 「내 답 ② · 정답 ③」.
+   */
+  public static boolean unanswered(WrongItem w) {
+    return w != null && w.reason() != null && w.reason().startsWith("내 답 없음");
   }
 
   private List<TpExam> assignableExams() {
@@ -239,7 +343,8 @@ public class StudentExamAdminService {
   }
 
   private Map<String, TpExam> examMap() {
-    return assignableExams().stream()
+    return Stream.concat(assignableExams().stream(),
+            exams.findByKindAndStatusOrderByExamIdAsc(PreHighAppExams.KIND, "PUBLISHED").stream())
         .collect(Collectors.toMap(TpExam::getExamCode, Function.identity(), (a, b) -> a));
   }
 
@@ -252,7 +357,8 @@ public class StudentExamAdminService {
     return students.findById(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
   }
 
+  /** 서버 기본 시간대(운영 UTC)로 기록한 시각 → 화면용 한국 시간 글자(2026-12-13, 「9시간 늦게 보임」). */
   private static String str(LocalDateTime t) {
-    return t == null ? null : t.withNano(0).toString();
+    return t == null ? null : KstTime.toKst(t).withNano(0).toString();
   }
 }

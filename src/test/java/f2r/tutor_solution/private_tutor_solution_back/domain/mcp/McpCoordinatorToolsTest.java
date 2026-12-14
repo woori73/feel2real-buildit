@@ -24,6 +24,65 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenSharedAttendanceTool_whenBothClientsDiscoverAndQuery_thenDateOnlyUsesDaySheetAndStudentUsesLegacyShape() throws Exception {
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var coord = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(coord);
+    ReflectionTestUtils.setField(gateway, "coordinator", provider);
+    var owner = new AuthenticatedPrincipal(2L, "test", "TUTOR");
+    var grant = new McpOAuth.Identity("test-grant",owner,Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_attendance_check".equals(t.get("name"))).findFirst().orElseThrow());
+    assertThat(tool.at("/inputSchema/required").size()).isZero();
+    assertThat(tool.at("/inputSchema/properties").has("classId")).isTrue();
+    assertThat(tool.at("/annotations/readOnlyHint").asBoolean()).isTrue();
+    var args = json.createObjectNode().put("date","2026-12-08");
+    gateway.execute(grant,"f2r_attendance_check",args);
+    verify(coord).dailyAttendance(owner,null,null,"2026-12-08");
+    var original = Map.<String,Object>of("studentId",46,"date","2026-12-08","businessId",1,"events",List.of());
+    when(coord.checkAttendance(owner,null,46L,"2026-12-08")).thenReturn(original);
+    assertThat(gateway.execute(grant,"f2r_attendance_check",args.put("studentId",46))).isEqualTo(original);
+  }
+
+  @Test
+  void givenExamAssignTool_whenDiscovered_thenOnlyRequestAndExamCodeAreRequiredForPreHighRoundsWithoutWindow() {
+    // given
+    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var grant = new McpOAuth.Identity("test-grant", new AuthenticatedPrincipal(2L, "test", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+
+    // when
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_exam_assign".equals(t.get("name"))).findFirst().orElseThrow());
+
+    // then
+    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\",\"examCode\"]");
+    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-");
+  }
+
+  @Test
+  void givenOptionalKstTimes_whenParsed_thenMissingIsNullAndBadFormatIsExplained() {
+    // given
+    var json = JsonMapper.builder().build();
+    var args = json.createObjectNode().put("opensAt", "2026-12-14T15:00").put("closesAt", "next monday").put("blank", " ");
+
+    // when
+    var opens = McpGateway.kst(args, "opensAt");
+    var missing = McpGateway.kst(args, "nothing");
+    var blank = McpGateway.kst(args, "blank");
+
+    // then
+    assertThat(opens).isEqualTo(java.time.LocalDateTime.of(2026, 12, 14, 15, 0));
+    assertThat(missing).isNull();
+    assertThat(blank).isNull();
+    assertThatThrownBy(() -> McpGateway.kst(args, "closesAt")).isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("closesAt");
+  }
+
+  @Test
   @DisplayName("given coord:draft가 운영 허용 목록에 없음 when 도구 목록 then 코디네이터 도구 숨김")
   void hiddenWhenScopeNotAllowed() {
     // given
@@ -57,8 +116,8 @@ class McpCoordinatorToolsTest {
     McpGateway.TUTOR_COORD_TOOLS.stream().filter(n -> !n.startsWith("f2r_lecture_")).forEach(everyOwner::add);
     assertThat(tutorGrant).extracting(t -> (String) t.get("name")).filteredOn(McpGateway.COORD_TOOLS::contains)
         .containsExactlyInAnyOrderElementsOf(everyOwner)
-        .contains("f2r_attendance_mark", "f2r_grading_save", "f2r_tuition_status")
-        .doesNotContain("f2r_lecture_order", "f2r_weakness_save", "f2r_naesin_answer_key", "f2r_pc_task_publish");
+        .contains("f2r_attendance_mark", "f2r_grading_save", "f2r_tuition_status", "f2r_weakness_save", "f2r_grading_cleanup")
+        .doesNotContain("f2r_lecture_order", "f2r_naesin_answer_key", "f2r_pc_task_publish");
     assertThat(consenting).extracting(t -> (String) t.get("name"))
         .noneMatch(n -> n.matches(".*(approve|delete|send|execute).*"));
   }
@@ -75,7 +134,8 @@ class McpCoordinatorToolsTest {
     assertThat(names).containsAll(McpGateway.TUTOR_COORD_TOOLS)
                 .containsAll(McpGateway.ONBOARDING_COORD_TOOLS)
         .contains("f2r_lecture_order", "f2r_exam_assign", "f2r_assignment_status")
-        .doesNotContain("f2r_lecture_claim", "f2r_lecture_finish", "f2r_class_change", "f2r_pc_task_publish", "f2r_weakness_save");
+        .contains("f2r_weakness_save", "f2r_grading_cleanup")
+        .doesNotContain("f2r_lecture_claim", "f2r_lecture_finish", "f2r_class_change", "f2r_pc_task_publish");
     assertThat(oauth.scopes(pilot)).contains(McpOAuth.COORD_DRAFT);
     assertThat(oauth.scopes(new AuthenticatedPrincipal(6L, "other", "TUTOR")))
         .contains(McpOAuth.COORD_DRAFT);
@@ -91,7 +151,7 @@ class McpCoordinatorToolsTest {
     var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
     assertThatThrownBy(() -> gateway.execute(identity, "f2r_pc_task_claim",
         JsonMapper.builder().build().createObjectNode().put("jobId", "example").put("worker", "CLOUD")))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_role_required");
     assertThat(org.springframework.security.core.context.SecurityContextHolder.getContext()).isSameAs(previous);
   }
 
@@ -188,7 +248,7 @@ class McpCoordinatorToolsTest {
     var tools = gateway.tools(new McpOAuth.Identity("g1", admin, Set.of(McpOAuth.COORD_DRAFT)));
 
     // then
-    for (String name : List.of("f2r_confirm", "f2r_undo", "f2r_student_change", "f2r_class_change", "f2r_tuition_change", "f2r_record_change", "f2r_grading_save", "f2r_weakness_save")) {
+    for (String name : List.of("f2r_confirm", "f2r_undo", "f2r_student_change", "f2r_class_change", "f2r_tuition_change", "f2r_record_change", "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup")) {
       var tool = tools.stream().filter(t -> name.equals(t.get("name"))).findFirst().orElseThrow();
       assertThat(((Map<?, ?>) tool.get("annotations")).get("readOnlyHint")).isEqualTo(false);
       assertThat((String) tool.get("description")).containsAnyOf("사용자", "학생부");
@@ -215,7 +275,7 @@ class McpCoordinatorToolsTest {
       assertThat(((Map<?, ?>) tool.get("annotations")).get("readOnlyHint")).isEqualTo(true);
     }
     var review = tools.stream().filter(t -> "f2r_pc_task_review".equals(t.get("name"))).findFirst().orElseThrow();
-    assertThat((String) review.get("description")).contains("새 세션").contains("3곳").doesNotContain("2곳").contains("original").contains("다섯 다 true");
+    assertThat((String) review.get("description")).contains("새 세션").contains("1곳").doesNotContain("2곳").doesNotContain("3곳").contains("original").contains("다섯 다 true");
     var request = tools.stream().filter(t -> "f2r_pc_task_request".equals(t.get("name"))).findFirst().orElseThrow();
     assertThat((String) request.get("description")).contains("track").contains("다른 회사 지문·문항·그림은 싣지 않음");
     assertThat(((Map<String, Object>) ((Map<String, Object>) request.get("inputSchema")).get("properties")).keySet())
@@ -266,8 +326,8 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  @DisplayName("given coord:draft when 관리자·학원 원장·파일럿 원장이 도구 목록 조회 then 정부 지원 공고 도구는 관리자에게만 보인다")
-  void givenGovSupportTool_whenListing_thenAdminOnly() {
+  @DisplayName("given coord:draft when 관리자·학원 원장·파일럿 원장이 도구 목록 조회 then 정부 지원 공고 도구는 관리자와 허용된 시범 원장에게 보인다")
+  void givenGovSupportTool_whenListing_thenOnlyAdminAndConsentingPilotSeeIt() {
     // given
     var oauth = oauth("coord:draft");
     ReflectionTestUtils.setField(oauth, "tutorPolicy",
@@ -293,32 +353,37 @@ class McpCoordinatorToolsTest {
         .contains("매칭은 후보일 뿐이고 자격은 공고 원문으로 확인한다.")
         .contains("모르는 사업자 정보(개업일, 매출, 법인 여부)는 '확인 필요'로 적는다.");
     assertThat(((Map<?, ?>) tool.get("annotations")).get("readOnlyHint")).isEqualTo(true);
-    assertThat(pilotNames).doesNotContain("f2r_gov_support_list");
+    assertThat(pilotNames).contains("f2r_gov_support_list").doesNotContain("f2r_pc_task_claim");
     assertThat(tutorNames).doesNotContain("f2r_gov_support_list");
   }
 
-  @Test
-  @DisplayName("given 학원 원장 when 정부 지원 공고 도구 실행 then 서비스 호출 전 403")
-  void givenTutor_whenCallingGovSupport_thenDenied() {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"6,coord:draft,coord_role_required", "5,catalog:read,coord_admin_consent_required"})
+  void givenUnlistedTutorOrMissingConsent_whenCallingGovSupport_thenDenied(long uid, String scope, String reason) {
     // given
     var oauth = oauth("coord:draft");
     ReflectionTestUtils.setField(oauth, "tutorPolicy",
         new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
     var gateway = new McpGateway(null, oauth, null, null, null, null, null);
-    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(5L, "pilot", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(uid, "tutor", "TUTOR"), Set.of(scope));
 
     // when / then
+    assertThat(gateway.tools(identity)).extracting(t -> t.get("name")).doesNotContain("f2r_gov_support_list");
     assertThatThrownBy(() -> gateway.execute(identity, "f2r_gov_support_list",
         JsonMapper.builder().build().createObjectNode()))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining(reason);
   }
 
-  @Test
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"1,ADMIN", "5,TUTOR"})
   @SuppressWarnings("unchecked")
-  @DisplayName("given 관리자 when 정부 지원 공고 도구를 인자와 함께 실행 then profile·since·includeClosed·limit를 그대로 서비스에 넘긴다")
-  void givenAdmin_whenCallingGovSupport_thenArgsPassedThrough() throws Exception {
+  @DisplayName("given 관리자 또는 허용된 시범 원장 when 정부 지원 공고 도구를 인자와 함께 실행 then profile·since·includeClosed·limit를 그대로 서비스에 넘긴다")
+  void givenConsentingAdminOrPilot_whenCallingGovSupport_thenPublicResultsReturned(long uid, String role) throws Exception {
     // given
-    var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, mock(McpRateLimit.class));
     var coordProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
     when(coordProvider.getIfAvailable()).thenReturn(
         mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class));
@@ -329,7 +394,7 @@ class McpCoordinatorToolsTest {
     ReflectionTestUtils.setField(gateway, "govSupport", govProvider);
     when(service.list("STARTUP", "2026-12-01", true, 100)).thenReturn(Map.of("items", List.of()));
     when(service.list(null, null, null, null)).thenThrow(new IllegalArgumentException("profile 오류"));
-    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(1L, "owner", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(uid, "owner", role), Set.of(McpOAuth.COORD_DRAFT));
     var json = JsonMapper.builder().build();
 
     // when
@@ -341,5 +406,62 @@ class McpCoordinatorToolsTest {
     assertThat(result).isEqualTo(Map.of("items", List.of()));
     verify(service).list("STARTUP", "2026-12-01", true, 100);
     assertThat(rejected).isEqualTo(Map.of("error", "profile 오류"));
+  }
+
+  @Test
+  void givenConnectorConfirmHeldByGate_whenCalled_thenGatewayConfirmNeverRunsAndHeldReplyReturned() throws Exception {
+    // given
+    var json = JsonMapper.builder().build();
+    var oauth = mock(McpOAuth.class);
+    var gateway = mock(McpGateway.class);
+    var codi = mock(CodiAgentMcp.class);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.authenticate("Bearer example")).thenReturn(identity);
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", codi);
+    var privacy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codiPrivacy", privacy);
+    var request = json.readTree("""
+        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_confirm","arguments":{"jobId":"j","planHash":"h"}}}
+        """);
+    when(codi.connectorGate(identity, "f2r_confirm", request.at("/params/arguments")))
+        .thenReturn(Map.of("status", "AWAITING_OWNER_BUTTON"));
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer example");
+
+    // when
+    var result = json.valueToTree(controller.rpc(request, http).getBody()).path("result");
+
+    // then
+    assertThat(result.at("/content/0/text").asString()).contains("AWAITING_OWNER_BUTTON");
+    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
+    verify(codi, never()).connectorObserve(any(), any(), any(), any());
+  }
+
+  @Test
+  void givenConnectorToolPassesGate_whenCalled_thenGatewayRunsAndResultIsObserved() throws Exception {
+    // given
+    var json = JsonMapper.builder().build();
+    var oauth = mock(McpOAuth.class);
+    var gateway = mock(McpGateway.class);
+    var codi = mock(CodiAgentMcp.class);
+    var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    when(oauth.authenticate("Bearer example")).thenReturn(identity);
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", codi);
+    var request = json.readTree("""
+        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_confirm","arguments":{"jobId":"j","planHash":"h"}}}
+        """);
+    var args = request.at("/params/arguments");
+    when(gateway.execute(identity, "f2r_confirm", args)).thenReturn(Map.of("status", "completed"));
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer example");
+
+    // when
+    controller.rpc(request, http);
+
+    // then
+    verify(gateway).execute(identity, "f2r_confirm", args);
+    verify(codi).connectorObserve(identity, "f2r_confirm", args, Map.of("status", "completed"));
   }
 }

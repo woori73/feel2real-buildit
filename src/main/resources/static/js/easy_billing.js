@@ -11,7 +11,7 @@
     MULTIPLE_BILLS: '맞는 청구가 여러 개',
     MULTIPLE_DEPOSITS: '같은 청구에 맞는 입금이 여러 개'
   };
-  const LINK_STATES = { NONE: '링크 없음', ACTIVE: '링크 열림', EXPIRED: '기한 지남', REVOKED: '회수됨' };
+  const LINK_STATES = { NONE: '링크 없음', ACCOUNT_REVIEW_PENDING: '원장 확인 대기', ACTIVE: '링크 열림', EXPIRED: '기한 지남', REVOKED: '회수됨' };
 
   async function init() {
     await Easy.guardAdmin();
@@ -104,7 +104,7 @@
       if (r.balance > 0) {
         btns.appendChild(button(r.linkState === 'ACTIVE' ? '새로 만들기' : '링크 만들기', 'btn-edit-link', () => createLink(r)));
       }
-      if (r.linkState === 'ACTIVE') {
+      if (['ACTIVE', 'ACCOUNT_REVIEW_PENDING'].includes(r.linkState)) {
         btns.appendChild(button('회수', 'btn-danger-link', () => revokeLink(r)));
       }
       li.appendChild(row(r.balance > 0 ? '' : '납부 완료', btns));
@@ -117,9 +117,6 @@
     if (r.linkState === 'ACTIVE' && !confirm('이미 보낸 링크는 열리지 않게 됩니다. 새로 만들까요?')) return;
     const res = await post('/links', {
       paymentId: r.paymentId,
-      bankName: document.getElementById('bBank').value,
-      bankAccountNo: document.getElementById('bAccount').value,
-      bankAccountHolder: document.getElementById('bHolder').value,
       ttlDays: Number(document.getElementById('bTtl').value) || null
     });
     if (!res.ok) { Easy.showError('linkError', await res.text() || '링크를 만들지 못했습니다.'); return; }

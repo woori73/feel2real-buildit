@@ -99,3 +99,7 @@
 - track 기본값: 기존 행은 SCHOOL·영어, 옛 MCP 호출은 그대로 동작한다.
 - SCHOOL 게이트: 기출이 없으면 작업 0건과 needsPastExam, 있으면 작업이 생성된다. `allowWithoutPastExam`이면 생성되고 표시도 붙는다.
 - 2단계: SAT 요청 claim 시 workInstructions에 `get_test_context`가 있고 `get_final_context`가 없다.
+
+## 2026-12-06 제작 공장의 과목 연결
+
+`OTHER`는 학교 시험이다. 과목 이름은 자유 입력하며 예를 들어 한국사와 일본어가 같은 학교의 같은 기말고사라도 별도 Context로 저장된다. 과목을 보내지 않은 이전 자료와 호출은 영어로 읽는다. 기출·범위 자료는 수업 준비 자료실에서 과목을 지정해 올린다. FINAL·직보·생성 시험·주간 시험의 조회와 저장에 같은 과목을 전달한다.

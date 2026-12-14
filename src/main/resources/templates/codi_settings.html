@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>코디 금고 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_settings.css?v=one-screen-1"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
+  <script defer src="/js/codi_vault_logins.js?v=one-screen-1"></script>
+  <script defer src="/js/codi_settings.js?v=one-screen-2"></script>
+  <script defer src="/js/codi_service_keys.js?v=keys-one-place-1"></script>
+  <script defer src="/js/codi_vault_memory.js?v=one-screen-2"></script>
+  <script defer src="/js/codi_assistant_settings.js?v=6"></script>
+</head>
+<body class="codi-page">
+<header><strong>F2R 코디</strong><a href="/codi">‹ 코디</a></header>
+<main>
+  <h1>코디 금고</h1>
+  <p id="vaultSummary" class="summary" role="status"></p>
+  <fieldset id="loginBox"><legend>코디가 들어가는 방법 <small>사이트마다 한 줄</small></legend>
+    <ul id="logins" class="list logins"></ul>
+    <p class="note">휴대폰 앱 로그인은 휴대폰의 자동 로그인(구글·삼성 패스)이 맡습니다. 코디는 비밀번호를 보지 않습니다.</p>
+  </fieldset>
+  <p class="lead">켠 항목만 저장합니다. 값은 서버 키로 암호화해 두고 화면에는 뒷자리·만료일만 보입니다.
+    코디(Claude) 대화에는 값이 들어가지 않고 「홈택스 인증서 있음」 같은 사실만 전달됩니다.
+    주민등록번호·CVC·카드 비밀번호는 저장하지 않습니다. 홈택스·카드사·인증서는 원장님이 승인한 뒤에만 쓰고(같은 날 같은 사이트는 한 번),
+    간편인증·문자·OTP와 제출·결제 마지막 버튼은 원장님이 누릅니다.</p>
+  <p id="notReady" class="warn" hidden>서버에 금고 키가 아직 설정되지 않아 저장할 수 없습니다.</p>
+  <div id="alerts" role="status"></div>
+
+  <fieldset id="keysOnePlace" th:attr="data-admin=${serviceKeysAdmin}"><legend>열쇠 한곳 <small>모든 열쇠·비밀번호를 여기서 넣고 바꿉니다</small></legend>
+    <p class="note">넣은 값은 다시 보이지 않습니다(원장님도, 코디도). 「바꾸기」로 새 값을 넣으면 덮어씁니다.
+      비어 있으면 지금처럼 서버 설정을 그대로 씁니다.</p>
+    <ul id="keyRows" class="list keys"></ul>
+    <div id="backupBox" hidden>
+      <p class="note">금고 백업: 비공개 작업자 저장소에 암호문만 올립니다. 금고 마스터 키는 어느 저장소에도 없습니다.
+        <b id="backupStatus"></b></p>
+      <div class="row">
+        <button type="button" id="backupNow">지금 백업</button>
+        <button type="button" id="restoreOpen">백업에서 되살리기</button>
+      </div>
+      <form id="restoreForm" class="row" autocomplete="off" hidden>
+        <input name="githubToken" type="password" autocomplete="new-password" spellcheck="false" maxlength="500"
+               placeholder="GitHub 열쇠(금고가 비었을 때만)" aria-label="GitHub 열쇠">
+        <button class="primary">되살리기</button>
+      </form>
+    </div>
+  </fieldset>
+
+  <button type="button" id="codiRegisterAssistant" hidden><span class="codi-row-label">비서 설정</span> <small id="codiAssistantNames"></small></button>
+    <fieldset id="lg-thinq" th:if="${lgPilot}"><legend>LG 청소기</legend>
+    <a href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer">LG에서 열쇠 만들기</a>
+    <form id="lgKeyForm" autocomplete="off">
+      <label>LG 열쇠<input name="pat" type="password" autocomplete="new-password" required minlength="8" maxlength="2048" spellcheck="false"></label>
+      <button type="submit">금고에 저장</button>
+    </form>
+    <p id="lgKeyStatus" role="status"></p>
+  </fieldset>
+
+  <fieldset id="profileBox"><legend>내 정보 <small>한 번 적으면 다시 묻지 않아요</small></legend>
+    <p class="note">주문서·신청서 칸 채우기에 씁니다. 화면에는 일부만 보이고, 새 값을 적으면 덮어씁니다. 적은 값은 다시 보여 주지 않습니다.</p>
+    <ul id="profileFields" class="list profile"></ul>
+    <form id="shippingAdd" class="row" autocomplete="off" hidden>
+      <input name="label" maxlength="40" placeholder="배송지 이름(학원·집)" aria-label="배송지 이름">
+      <input name="value" required maxlength="200" placeholder="새 배송지 주소" aria-label="새 배송지 주소">
+      <button>배송지 더하기</button>
+    </form>
+  </fieldset>
+
+  <fieldset id="siteBox"><legend>로그인 유지 <small>사이트별, 최대 90일</small></legend>
+    <p class="note">학원 PC가 로그인에 성공한 사이트만 보입니다. 끄면 저장된 로그인 상태를 바로 지웁니다.</p>
+    <ul id="sites" class="list"></ul>
+  </fieldset>
+
+  <fieldset><legend>항목별 켜기/끄기 <small>기본 꺼짐</small></legend>
+    <label class="switch"><input type="checkbox" data-switch="password"> 비밀번호(사이트 로그인)</label>
+    <label class="switch"><input type="checkbox" data-switch="card"> 카드</label>
+    <label class="switch"><input type="checkbox" data-switch="certificate"> 공동인증서(파일 + 인증서 비밀번호)</label>
+  </fieldset>
+
+  <fieldset><legend>저장된 항목</legend><ul id="items" class="list"></ul></fieldset>
+
+  <fieldset id="passwordBox" hidden><legend>비밀번호 저장</legend>
+    <form id="passwordForm" autocomplete="off">
+      <label>이름<input name="label" required maxlength="40" placeholder="예: 홈택스"></label>
+      <label>사이트<select name="site">
+        <option value="ETC">기타 사이트</option><option value="HOMETAX">홈택스</option><option value="CARDSALES">여신금융협회 카드매출</option>
+        <option value="CARD_SHINHAN">신한카드</option><option value="CARD_KB">KB국민카드</option><option value="CARD_SAMSUNG">삼성카드</option>
+        <option value="CARD_HYUNDAI">현대카드</option><option value="CARD_LOTTE">롯데카드</option><option value="CARD_BC">BC카드</option>
+        <option value="CARD_HANA">하나카드</option><option value="CARD_WOORI">우리카드</option><option value="CARD_NH">NH농협카드</option>
+      </select></label>
+      <label>아이디<input name="loginId" required maxlength="120" autocomplete="off"></label>
+      <label>비밀번호<input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
+      <button class="primary">암호화해서 저장</button>
+    </form>
+  </fieldset>
+
+  <fieldset id="cardBox" hidden><legend>카드 저장</legend>
+    <form id="cardForm" autocomplete="off">
+      <label>이름<input name="label" required maxlength="40" placeholder="예: 학원 법인카드"></label>
+      <label>카드번호<input name="number" required inputmode="numeric" maxlength="23" autocomplete="off"></label>
+      <label>유효기간(MM/YY)<input name="expiry" required maxlength="5" placeholder="12/28" autocomplete="off"></label>
+      <p class="note">CVC·카드 비밀번호는 저장하지 않습니다.</p>
+      <button class="primary">암호화해서 저장</button>
+    </form>
+  </fieldset>
+
+  <fieldset id="certificateBox" hidden><legend>공동인증서 저장</legend>
+    <form id="certificateForm" autocomplete="off">
+      <label>이름<input name="label" required maxlength="40" placeholder="예: 홈택스"></label>
+      <label>사이트<select name="site">
+        <option value="HOMETAX">홈택스</option><option value="ETC">기타 사이트</option><option value="CARDSALES">여신금융협회 카드매출</option>
+        <option value="CARD_SHINHAN">신한카드</option><option value="CARD_KB">KB국민카드</option><option value="CARD_SAMSUNG">삼성카드</option>
+        <option value="CARD_HYUNDAI">현대카드</option><option value="CARD_LOTTE">롯데카드</option><option value="CARD_BC">BC카드</option>
+        <option value="CARD_HANA">하나카드</option><option value="CARD_WOORI">우리카드</option><option value="CARD_NH">NH농협카드</option>
+      </select></label>
+      <label>인증서 파일(signCert.der·signPri.key 또는 .pfx, 최대 4개)<input name="files" type="file" multiple required></label>
+      <label>인증서 비밀번호<input name="password" type="password" required maxlength="200" autocomplete="new-password"></label>
+      <label>만료일 <small>signCert.der가 있으면 자동으로 읽습니다</small><input name="expiresOn" type="date"></label>
+      <button class="primary">암호화해서 저장</button>
+    </form>
+  </fieldset>
+
+  <fieldset id="phoneBox"><legend>내 폰 연결 <small>말만 하면 코디가 내 휴대폰에서 직접 해요</small></legend>
+    <p class="note">휴대폰에 「코디 도우미」를 한 번 설치·연결하면 됩니다. 결제·송금·삭제·보내기는 누르기 전에 꼭 묻습니다.</p>
+    <a class="primary" href="/codi/phone">내 폰 연결</a>
+  </fieldset>
+
+  <fieldset><legend>학원 PC 연결</legend>
+    <p class="note">홈택스 자동 작성 같은 PC 작업만 금고 값을 꺼낼 수 있습니다. 연결 열쇠는 한 번만 보입니다.</p>
+    <ul id="devices" class="list"></ul>
+    <form id="deviceForm" class="row"><input name="name" required maxlength="40" placeholder="예: 학원 데스크 PC"><button>PC 연결 열쇠 만들기</button></form>
+    <p id="deviceToken" class="token" hidden></p>
+  </fieldset>
+
+  <fieldset id="approvalBox"><legend>승인 기록 <small>최근 30건</small></legend>
+    <p class="note">학원 PC가 홈택스·카드사·인증서를 쓰기 전에 코디 앱에서 묻습니다. 15분 안에 답이 없으면 작업이 멈춥니다.</p>
+    <ul id="approvals" class="list small"></ul>
+  </fieldset>
+
+  <fieldset><legend>사용·삭제 기록</legend><ul id="events" class="list small"></ul></fieldset>
+
+  <button id="deleteAll" class="danger" type="button">금고 전체 삭제</button>
+  <p id="message" role="alert"></p>
+</main>
+</body>
+</html>

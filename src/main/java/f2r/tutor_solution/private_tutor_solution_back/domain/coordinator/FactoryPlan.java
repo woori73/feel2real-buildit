@@ -12,17 +12,17 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * 제작 공장(대표 지시 2026-11-22) — 제작 요청에 붙는 「공장」 정보. 새 테이블 없이 {@code coord_jobs.plan_json}의 {@code factory}
- * 안에 담는다: 과목·시험 구분(9종), 시험 범위(여러 쪽수 구간), 기출·시험범위 자료 위치, 문항 표시(3종).
+ * 안에 담는다: 과목·시험 구분(10종), 시험 범위(여러 쪽수 구간), 기출·시험범위 자료 위치, 문항 표시(3종).
  */
 final class FactoryPlan {
 
   private FactoryPlan() {}
 
-  /** 과목·시험 구분 9종(화면에 보이는 순서). */
+  /** 과목·시험 구분 10종(화면에 보이는 순서). */
   static final Map<String, String> TRACK_LABEL = ordered("NAESIN", "내신(영어)", "CSAT", "수능", "IBT", "iBT", "SAT", "SAT",
-      "TOEIC", "TOEIC", "KOREAN", "국어", "MATH", "수학", "SOCIAL", "사회", "SCIENCE", "과학");
+      "TOEIC", "TOEIC", "KOREAN", "국어", "MATH", "수학", "SOCIAL", "사회", "SCIENCE", "과학", "OTHER", "기타 과목(직접 입력)");
   /** 학교 시험 구분 — 학교·학년·연도가 필요하다. 나머지(수능·공인시험)는 학교 없이 맡길 수 있다. */
-  static final Set<String> SCHOOL_TRACKS = Set.of("NAESIN", "KOREAN", "MATH", "SOCIAL", "SCIENCE");
+  static final Set<String> SCHOOL_TRACKS = Set.of("NAESIN", "KOREAN", "MATH", "SOCIAL", "SCIENCE", "OTHER");
   /** 구분을 적지 않은 예전 작업은 내신(영어)으로 본다(대기열이 처음부터 내신 영어용이었다). */
   static final String DEFAULT_TRACK = "NAESIN";
   /** 문항 표시 3종. 모두 F2R이 새로 쓴 문항이고, 무엇을 근거로 썼는지만 다르다. */
@@ -44,6 +44,17 @@ final class FactoryPlan {
     }
     Map<String, Object> f = new LinkedHashMap<>();
     f.put("track", track);
+    if (SCHOOL_TRACKS.contains(track)) {
+      String subject = switch (track) {
+        case "NAESIN" -> "영어";
+        case "OTHER" -> text(a, "subject");
+        default -> TRACK_LABEL.get(track);
+      };
+      if (subject.isBlank() || subject.length() > 80 || subject.chars().anyMatch(Character::isISOControl)) {
+        throw new IllegalArgumentException("과목 이름을 한 줄로 1~80자 입력해 주세요.");
+      }
+      f.put("subject", subject);
+    }
     List<Map<String, Integer>> ranges = ranges(a == null ? null : a.get("ranges"));
     if (!ranges.isEmpty()) f.put("ranges", ranges);
     f.put("pastExamRef", clip(text(a, "pastExamRef"), 500));

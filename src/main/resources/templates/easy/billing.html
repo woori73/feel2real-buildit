@@ -33,20 +33,7 @@
             <input type="number" id="bTtl" min="1" max="60" value="14">
           </div>
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="bBank" class="required">은행</label>
-            <input type="text" id="bBank" maxlength="40" placeholder="예: OO은행">
-          </div>
-          <div class="form-group">
-            <label for="bHolder" class="required">예금주</label>
-            <input type="text" id="bHolder" maxlength="40">
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="bAccount" class="required">학원 수납 계좌번호</label>
-          <input type="text" id="bAccount" maxlength="40" inputmode="numeric" placeholder="숫자와 - 만">
-        </div>
+        <p class="desc">링크에는 학원에 등록된 수납 계좌를 사용합니다. <a href="/codi/setup#billing-account">수납 계좌 설정</a></p>
         <p class="error-msg" id="linkError"></p>
         <div class="easy-card" id="newLinkBox" style="display:none;background:#f0fff4">
           <h2>링크가 만들어졌습니다</h2>
@@ -95,6 +82,6 @@
 
   <script src="/js/api.js"></script>
   <script src="/js/easy_api.js"></script>
-  <script src="/js/easy_billing.js"></script>
+  <script src="/js/easy_billing.js?v=registered-account-1"></script>
 </body>
 </html>

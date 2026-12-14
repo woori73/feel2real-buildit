@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 제작 공장의 시험 묶음 제출·읽기와 학생 풀이 페이지 탑재({@link FactoryExamContract}).
  *
- * <p>순서: 제작 세션이 처리 중인 작업에 묶음을 제출(MCP {@code f2r_pc_task_exam_submit}) → 검수 세션 3곳이 같은 묶음을 읽고
+ * <p>순서: 제작 세션이 처리 중인 작업에 묶음을 제출(MCP {@code f2r_pc_task_exam_submit}) → 검수 세션 1곳이 같은 묶음을 읽고
  * ({@code f2r_pc_task_exam_read}) PASS → 작업 완료 → 원장이 제작 현황판에서 「게시 승인」하면 {@link #publish}가 {@code tp_exams}·
  * {@code tp_questions}에 status=PUBLISHED로 넣는다. 제출 뒤에 남은 PASS만 센다(제출을 바꾸면 검수를 다시 받아야 한다).
  * 게시 내림은 {@code tp_exams.status=ARCHIVED}(응시 기록이 있으므로 지우지 않는다).
@@ -74,7 +74,10 @@ public class FactoryExamPublisher {
   /** (제작 세션) 처리 중 작업에 시험 묶음을 제출한다. 다시 내면 바뀌고, 그 앞의 검수 PASS는 게시에 세지 않는다. */
   @Transactional
   public Map<String, Object> submit(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordinatorService.requireAdmin(p);
+    CoordJob j = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, CoordPcTaskService.KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireOwner(p, j);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업에만 시험 묶음을 낼 수 있습니다(지금: " + j.getStatus() + ").");
     String track = track(j);
     JsonNode exam = a == null ? null : a.get("exam");
@@ -135,7 +138,7 @@ public class FactoryExamPublisher {
   }
 
   /**
-   * 학생 풀이 페이지에 넣는다(원장 게시 승인 때 호출). 검수 3곳이 제출 뒤 판을 통과했어야 한다. 학생 페이지 주소를 돌려준다.
+   * 학생 풀이 페이지에 넣는다(원장 게시 승인 때 호출). 검수 1곳이 제출 뒤 판을 통과했어야 한다. 학생 페이지 주소를 돌려준다.
    * 시험 코드가 그사이 다른 곳에서 쓰였으면 거절한다.
    */
   @Transactional
@@ -144,9 +147,41 @@ public class FactoryExamPublisher {
     if (pkg.isPublished()) throw new IllegalStateException("이미 게시된 묶음입니다.");
     requirePublishable(jobId, history);
     Exam e = exam(pkg);
+    TpExam row = register(e, "실제 시험처럼 풀이 중에는 해설이 없습니다. 제출하면 문항별 채점 결과와 해설을 볼 수 있습니다. (F2R 제작 공장 · 검수 "
+        + CoordPcTaskService.REQUIRED_REVIEWS + "곳 통과)");
+    pkg.published(row.getExamId(), LocalDateTime.now(clock));
+    return FactoryExamContract.studentUrl(pkg.getTrack());
+  }
+
+  /** 코디의 원장 승인 카드 전용. 모델이 시험 코드나 게시 상태를 지정할 수 없다. */
+  @Transactional
+  public void publishDemoFive(JsonNode args) {
+    var exam = parseDemoFive(args);
+    register(exam, "시연 학원 · 원장이 확인한 영어 연습문제 5개");
+  }
+
+  public String previewDemoFive(JsonNode args) {
+    var exam = parseDemoFive(args);
+    return exam.title() + " · 5문항 게시\n" + exam.questions().stream()
+        .map(q -> q.no() + ". " + q.prompt()).collect(java.util.stream.Collectors.joining("\n"));
+  }
+
+  private Exam parseDemoFive(JsonNode args) {
+    if (!args.path("questions").isArray() || args.path("questions").size() != 5)
+      throw new IllegalArgumentException("대화에서 만든 다섯 문항을 보내 주세요.");
+    var data = JSON.createObjectNode();
+    data.put("title", args.path("title").asText(""));
+    data.put("examCode", "TP-NAESIN-DEMO-" + java.util.UUID.randomUUID().toString()
+        .replace("-", "").substring(0, 18).toUpperCase(java.util.Locale.ROOT) + "-R01");
+    int total = args.get("questions").valueStream().mapToInt(q -> q.path("points").asInt()).sum();
+    data.put("subtitle", "대화에서 만든 영어 연습문제 · 5문항 · " + total + "점");
+    data.set("questions", args.get("questions"));
+    return FactoryExamContract.parse("NAESIN", data, imageExists);
+  }
+
+  private TpExam register(Exam e, String description) {
     TpExam row = TpExam.create(e.examCode(), "NAESIN", e.title(), e.subtitle(),
-        "실제 시험처럼 풀이 중에는 해설이 없습니다. 제출하면 문항별 채점 결과와 해설을 볼 수 있습니다. (F2R 제작 공장 · 검수 "
-            + CoordPcTaskService.REQUIRED_REVIEWS + "곳 통과)", e.timeLimitSec(), PUBLISHED);
+        description, e.timeLimitSec(), PUBLISHED);
     exams.save(row);
     List<TpQuestion> rows = new ArrayList<>();
     for (Question q : e.questions()) {
@@ -155,11 +190,10 @@ public class FactoryExamPublisher {
     }
     questions.saveAll(rows);
     versions.captureLatest(e.examCode());
-    pkg.published(row.getExamId(), LocalDateTime.now(clock));
-    return FactoryExamContract.studentUrl(pkg.getTrack());
+    return row;
   }
 
-  /** 게시하기 전 확인: 지금 판으로 검수 3곳, 시험 코드가 그사이 다른 곳에서 쓰이지 않았는지. 어긋나면 이유와 함께 거절. */
+  /** 게시하기 전 확인: 지금 판으로 검수 1곳, 시험 코드가 그사이 다른 곳에서 쓰이지 않았는지. 어긋나면 이유와 함께 거절. */
   @Transactional(readOnly = true)
   public void requirePublishable(String jobId, List<CoordJobEvent> history) {
     FactoryExamPackage pkg = packages.findById(jobId).orElseThrow(() -> new IllegalStateException("제출된 시험 묶음이 없습니다."));
@@ -235,8 +269,12 @@ public class FactoryExamPublisher {
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
     CoordinatorService.requireAdmin(p);
     CoordJob j = jobs.findById(jobId == null ? "" : jobId).orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
-    if (!j.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
+    requireOwner(p, j);
     if (!CoordPcTaskService.KIND.equals(j.getKind())) throw new IllegalArgumentException("제작 작업이 아닙니다.");
     return j;
+  }
+
+  private static void requireOwner(AuthenticatedPrincipal p, CoordJob job) {
+    if (!job.getUserId().equals(p.userId())) throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
   }
 }

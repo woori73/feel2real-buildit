@@ -1,0 +1,1119 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
+
+import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class PhoneTaskLoopTest {
+  final MemoryStore store = new MemoryStore();
+  Instant now = Instant.parse("2026-12-12T00:00:00Z");
+  final InstantSource clock = () -> now;
+  final PhonePortalConnections connections = new PhonePortalConnections(store, clock, 10, 1);
+  final PhonePortalAccess access = new PhonePortalAccess(store, connections, clock, true);
+  final PhoneScreenshots screenshots = new PhoneScreenshots(store, clock);
+  final Deque<PhoneBrain.Move> moves = new ArrayDeque<>();
+  final List<String> observations = new ArrayList<>();
+  final PhoneBrain brain = (goal, observation, jpeg) -> {
+    observations.add(observation);
+    return moves.isEmpty() ? new PhoneBrain.Move("phone_back", Map.of()) : moves.removeFirst();
+  };
+
+  PhoneTaskLoop loop(int maxSteps, long seconds) {
+    return new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, maxSteps, seconds, 0);
+  }
+
+  FakePortal phone(long user, String state) {
+    access.issue(user, true);
+    var phone = new FakePortal().attach(connections, user).answer("state", params -> state).answer("screenshot", params -> PNG);
+    connections.open(user, phone);
+    return phone;
+  }
+
+  static PhoneBrain.Move move(String tool, Object... args) {
+    var map = new java.util.LinkedHashMap<String, Object>();
+    for (int i = 0; i < args.length; i += 2) map.put((String) args[i], args[i + 1]);
+    return new PhoneBrain.Move(tool, map);
+  }
+
+  @Test
+  void givenHelperStates_whenAskingReady_thenTrueOnlyWhileIssuedEnabledAndOnline() {
+    // given
+    var loop = loop(5, 60);
+    // when / then: 연결 전
+    assertThat(loop.ready(7)).isFalse();
+    // when / then: 열쇠는 있지만 접속 전
+    access.issue(7, true);
+    assertThat(loop.ready(7)).isFalse();
+    // when / then: 코디 도우미가 접속해 있다
+    phone(7, state("홈", button("설정", 300)));
+    assertThat(loop.ready(7)).isTrue();
+    // when / then: 다른 사용자는 여전히 아니다
+    assertThat(loop.ready(8)).isFalse();
+  }
+
+  /** 첫 작업이 두뇌를 기다리는 동안 hook을 한 번 실행한다(같은 사용자에 두 번째 작업이 들어오는 순간을 한 줄기로 재현). */
+  PhoneTaskLoop loopWithHook(java.util.function.Function<PhoneTaskLoop, Object> hook, List<Object> seen) {
+    var holder = new PhoneTaskLoop[1];
+    var fired = new java.util.concurrent.atomic.AtomicBoolean();
+    PhoneBrain waiting = (goal, observation, jpeg) -> {
+      if (fired.compareAndSet(false, true)) seen.add(hook.apply(holder[0]));
+      return new PhoneBrain.Move("phone_done", Map.of("result", "끝"));
+    };
+    holder[0] = new PhoneTaskLoop(waiting, connections, access, store, screenshots, clock, 5, 100, 0);
+    return holder[0];
+  }
+
+  @Test
+  void givenTaskRunning_whenAnotherGoalArrives_thenBusyNamesRunningTaskAndSnapshotShowsIt() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> List.of(self.run(7, "내 파일에서 견적서 찾아 줘"), self.snapshot(7)), seen);
+    // when
+    var first = loop.run(7, "퍼플렉시티 설치");
+    // then
+    @SuppressWarnings("unchecked") var inner = (List<Object>) seen.getFirst();
+    var busy = (PhoneTaskRunner.Result) inner.get(0);
+    var snapshot = (PhoneTaskRunner.Snapshot) inner.get(1);
+    assertThat(busy.status()).isEqualTo(Status.BUSY);
+    assertThat(busy.summary()).contains("「퍼플렉시티 설치」", "09:00부터");
+    assertThat(snapshot.ready()).isTrue();
+    assertThat(snapshot.runningGoal()).isEqualTo("퍼플렉시티 설치");
+    assertThat(first.status()).isEqualTo(Status.DONE);
+    assertThat(loop.snapshot(7).runningGoal()).isNull(); // 끝난 작업은 자리를 놓는다
+  }
+
+  @Test
+  void givenTaskStuckWithoutProgress_whenNewGoalArrivesAfterStale_thenNewTaskTakesOverAndOldOneStops() {
+    // given: 첫 작업이 두뇌에서 멈춘 채(걸음 없음) STALE을 넘긴다
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> {
+      now = now.plus(PhoneTaskLoop.STALE).plusSeconds(1);
+      return self.run(7, "견적서 찾아 줘");
+    }, seen);
+    // when
+    var stuck = loop.run(7, "퍼플렉시티 설치");
+    // then: 새 작업은 자리를 넘겨받아 끝났고, 멈췄던 작업은 다음 걸음에서 CANCELLED로 끝난다
+    assertThat(((PhoneTaskRunner.Result) seen.getFirst()).status()).isEqualTo(Status.DONE);
+    assertThat(stuck.status()).isEqualTo(Status.CANCELLED);
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenTaskRunning_whenOwnerCancels_thenTaskStopsAndLockIsReleasedForTheNextGoal() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> List.of(self.cancel(7), self.run(7, "견적서 찾아 줘").status()), seen);
+    // when
+    var cancelled = loop.run(7, "퍼플렉시티 설치");
+    // then
+    assertThat(seen.getFirst()).isEqualTo(List.of(true, Status.DONE));
+    assertThat(cancelled.status()).isEqualTo(Status.CANCELLED);
+    assertThat(loop.cancel(7)).isFalse(); // 남은 작업 없음
+  }
+
+  @Test
+  void givenHelperDroppedByServerRestart_whenTaskArrivesAndHelperReconnectsWithinWait_thenTaskRunsWithoutReconnectCard()
+      throws Exception {
+    // given: 열쇠는 있고 배포로 연결만 끊긴 상태. 도우미는 0.3초 뒤 스스로 다시 붙는다.
+    access.issue(7, true);
+    moves.add(move("phone_done", "result", "끝"));
+    var loop = new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 0, 5);
+    var reconnect = new Thread(() -> {
+      try { Thread.sleep(300); } catch (InterruptedException ignored) { return; }
+      var phone = new FakePortal().attach(connections, 7).answer("state", params -> state("홈", button("설정", 300)))
+          .answer("screenshot", params -> PNG);
+      connections.open(7, phone);
+    });
+    // when
+    reconnect.start();
+    var result = loop.run(7, "카톡 열어 줘");
+    reconnect.join();
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(access.takeNeeded(7)).isFalse();
+  }
+
+  @Test
+  void givenHelperDroppedAndNotBack_whenWaitEnds_thenOfflineCardAsBefore() {
+    // given
+    access.issue(7, true);
+    var loop = new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 0, 1);
+    // when
+    long started = System.nanoTime();
+    var result = loop.run(7, "카톡 열어 줘");
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+    assertThat(access.takeNeeded(7)).isTrue();
+  }
+
+  @Test
+  void givenHelperSeenMinutesAgo_whenAskingReady_thenTreatedAsReconnectingUntilRecentWindowPasses() {
+    // given: 서버 재시작 직전까지 붙어 있던 도우미(마지막 접속 기록만 있음)
+    access.issue(7, true);
+    store.touch(7, now.minusSeconds(200));
+    var loop = loop(5, 60);
+    // when / then
+    assertThat(loop.ready(7)).isTrue();
+    now = now.plus(PhoneTaskLoop.RECENT);
+    assertThat(loop.ready(7)).isFalse();
+  }
+
+  @Test
+  void givenHelperDroppedMomentsAgo_whenRunningOffline_thenSaysReconnectingNotNewKey() {
+    // given: 배포·다른 앱 사용 중 방금 끊긴 도우미(마지막 접속 1분 전)
+    access.issue(7, true);
+    store.touch(7, now.minusSeconds(60));
+
+    // when
+    var result = loop(5, 60).run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(result.summary()).contains("다시 연결하는 중").doesNotContain("카드의 버튼");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
+  void givenNoPhoneConnected_whenRunning_thenAsksToConnectOnce() {
+    // given / when
+    var result = loop(5, 60).run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NOT_CONNECTED);
+    assertThat(result.summary()).contains("내 폰 연결");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
+  void givenIssuedButPhoneNotOnline_whenRunning_thenOfflineAndCardRequestedWithGoal() {
+    // given
+    access.issue(7, true);
+
+    // when
+    var result = loop(5, 60).run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(result.summary()).contains("카드");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
+  void givenConnectRequest_whenNotConnected_thenCardWithoutResumeAndWhenOnline_thenAlreadyConnected() {
+    // given
+    var notYet = loop(5, 60).run(7, "내 폰 연결해 줘");
+    access.takeNeeded(7);
+    String resume = access.takeResume(7);
+    phone(8, "{}");
+
+    // when
+    var online = loop(5, 60).run(8, "내 폰 연결해 줘");
+
+    // then
+    assertThat(notYet.status()).isEqualTo(Status.NOT_CONNECTED);
+    assertThat(resume).isNull();
+    assertThat(online.status()).isEqualTo(Status.DONE);
+    assertThat(online.summary()).contains("이미 연결");
+  }
+
+  @Test
+  void givenGoals_whenCheckingConnectOnly_thenOnlyConnectRequestsMatch() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.connectOnly("내 폰 연결해 줘")).isTrue();
+    assertThat(PhoneTaskLoop.connectOnly("휴대폰 연결")).isTrue();
+    assertThat(PhoneTaskLoop.connectOnly("코디 도우미 설치해 줘")).isTrue();
+    assertThat(PhoneTaskLoop.connectOnly("카톡 열어서 사진 보내 줘")).isFalse();
+    assertThat(PhoneTaskLoop.connectOnly("와이파이 연결해 줘")).isFalse();
+    assertThat(PhoneTaskLoop.connectOnly(null)).isFalse();
+  }
+
+  @Test
+  void givenBrainNeverFinishes_whenRunning_thenStopsAtStepCap() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)));
+
+    // when
+    var result = loop(3, 60).run(7, "아무거나");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.STEP_LIMIT);
+    assertThat(phone.methods().stream().filter("global"::equals).count()).isEqualTo(3);
+    assertThat(store.events).contains("7:loop:step_limit");
+  }
+
+  @Test
+  void givenSlowSteps_whenDeadlinePasses_thenStopsWithTimeout() {
+    // given: 두뇌가 한 번 생각할 때마다 40초가 흐른다
+    var phone = phone(7, state("홈", button("설정", 300)));
+    var slow = new PhoneTaskLoop((goal, observation, jpeg) -> {
+      now = now.plus(Duration.ofSeconds(40));
+      return new PhoneBrain.Move("phone_back", Map.of());
+    }, connections, access, store, screenshots, clock, 25, 100, 0);
+
+    // when
+    var result = slow.run(7, "아무거나");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.TIMEOUT);
+    assertThat(phone.methods().stream().filter("global"::equals).count()).isEqualTo(3);
+  }
+
+  @Test
+  void givenTapOnPaymentButton_whenRunning_thenPausesWithoutTappingAndShowsScreenshot() {
+    // given
+    var phone = phone(7, state("쇼핑", button("결제하기", 300)));
+    moves.add(move("phone_tap", "node", 1));
+
+    // when
+    var result = loop(5, 60).run(7, "주문 마무리해 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(result.summary()).contains("결제하기").contains("사람 확인");
+    assertThat(result.pendingId()).isNotBlank();
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(result.screenshots()).hasSize(1);
+  }
+
+  @Test
+  void givenSendIconWithoutText_whenTapping_thenResourceIdTriggersPause() {
+    // given: 글 없는 그림 버튼이지만 resourceId가 보내기
+    var phone = phone(7, state("카카오톡", node("android.widget.ImageButton", "", "", "com.kakao.talk:id/send_button", 2000, true, false, false)));
+    moves.add(move("phone_tap", "node", 1));
+
+    // when
+    var result = loop(5, 60).run(7, "방에 보내 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenDeleteAndOrderWords_whenCheckingSafety_thenBothNeedApproval() {
+    // given
+    var screen = PhoneScreen.parse(PortalProtocol.JSON.readTree(state("파일", button("삭제", 100), button("주문하기", 300),
+        button("검색", 500))));
+
+    // when / then
+    assertThat(PhoneSafety.finalAction(screen.node(1))).isTrue();
+    assertThat(PhoneSafety.finalAction(screen.node(2))).isTrue();
+    assertThat(PhoneSafety.finalAction(screen.node(3))).isFalse();
+  }
+
+  @Test
+  void givenPasswordField_whenBrainTypes_thenNeverTypesAndHandsToHuman() {
+    // given
+    var phone = phone(7, state("은행", field("비밀번호", "com.bank:id/pw", 300, true)));
+    moves.add(move("phone_type", "node", 1, "text", "1234"));
+
+    // when
+    var result = loop(5, 60).run(7, "로그인해 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(phone.methods()).doesNotContain("keyboard/input", "tap");
+    assertThat(observations.getFirst()).doesNotContain("1234");
+  }
+
+  @Test
+  void givenFieldNamedLikePasswordButNotFlagged_whenTyping_thenStillRefused() {
+    // given: isPassword가 꺼진 앱이라도 칸 이름이 인증번호면 넣지 않는다
+    var phone = phone(7, state("문자", field("인증번호 6자리", "", 300, false)));
+    moves.add(move("phone_type", "node", 1, "text", "000000"));
+
+    // when
+    var result = loop(5, 60).run(7, "인증번호 넣어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(phone.methods()).doesNotContain("keyboard/input");
+  }
+
+  @Test
+  void givenPausedSend_whenOwnerApprovesTwice_thenExactlyOneTapRuns() {
+    // given
+    var phone = phone(7, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "보내 줘");
+
+    // when
+    var first = loop.approve(7, paused.pendingId());
+    var second = loop.approve(7, paused.pendingId());
+
+    // then
+    assertThat(first.status()).isEqualTo(Status.DONE);
+    assertThat(second.status()).isEqualTo(Status.FAILED);
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+    var tap = phone.sent.stream().filter(n -> "tap".equals(n.path("method").asText())).findFirst().orElseThrow();
+    assertThat(tap.path("params").path("x").asInt()).isEqualTo(300);
+    assertThat(tap.path("params").path("y").asInt()).isEqualTo(2050);
+  }
+
+  @Test
+  void givenAnotherUser_whenApprovingSomeoneElsesPause_thenNothingRunsAndOwnerCanStillApprove() {
+    // given
+    var mine = phone(7, state("카카오톡", button("전송", 2000)));
+    var theirs = phone(8, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "보내 줘");
+
+    // when
+    var stolen = loop.approve(8, paused.pendingId());
+
+    // then
+    assertThat(stolen.status()).isEqualTo(Status.FAILED);
+    assertThat(mine.methods()).doesNotContain("tap");
+    assertThat(theirs.methods()).doesNotContain("tap");
+    assertThat(loop.approve(7, paused.pendingId()).status()).isEqualTo(Status.DONE);
+  }
+
+  @Test
+  void givenScreenChangedBeforeApproval_whenApproving_thenDoesNotTap() {
+    // given
+    var phone = phone(7, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "보내 줘");
+    phone.answer("state", params -> state("카카오톡", button("다른 버튼", 900)));
+
+    // when
+    var result = loop.approve(7, paused.pendingId());
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.FAILED);
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenExpiredApproval_whenApproving_thenRefused() {
+    // given
+    var phone = phone(7, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "보내 줘");
+    now = now.plus(Duration.ofMinutes(11));
+
+    // when
+    var result = loop.approve(7, paused.pendingId());
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.FAILED);
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenUserKillSwitchOff_whenRunningOrApproving_thenNothingIsSent() {
+    // given
+    var phone = phone(7, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "보내 줘");
+    int sentBefore = phone.sent.size();
+
+    // when
+    access.setEnabled(7, false);
+
+    // then
+    assertThat(loop.run(7, "다시").status()).isIn(Status.OFF, Status.OFFLINE);
+    assertThat(loop.approve(7, paused.pendingId()).status()).isIn(Status.OFF, Status.OFFLINE);
+    assertThat(phone.sent).hasSize(sentBefore);
+  }
+
+  @Test
+  void givenAdminSwitchOff_whenRunning_thenOffAndToolNotOffered() {
+    // given
+    phone(7, state("홈", button("설정", 300)));
+
+    // when
+    access.setGlobal(1, false);
+
+    // then
+    var loop = loop(5, 60);
+    assertThat(loop.offered(7)).isFalse();
+    assertThat(loop.run(7, "설정 열어 줘").status()).isEqualTo(Status.OFF);
+  }
+
+  @Test
+  void givenOrdinarySteps_whenDone_thenSummaryAndAtMostThreeMaskedScreenshots() {
+    // given
+    var phone = phone(7, state("지도", field("검색", "", 200, false), button("카페 A", 600)));
+    moves.add(move("phone_screen", "image", true));
+    moves.add(move("phone_type", "node", 1, "text", "학원 근처 카페"));
+    moves.add(move("phone_screen", "image", true));
+    moves.add(move("phone_scroll", "dir", "down"));
+    moves.add(move("phone_screen", "image", true));
+    moves.add(move("phone_done", "result", "카페 A\n카페 B\n카페 C"));
+
+    // when
+    var result = loop(10, 60).run(7, "학원 근처 카페 찾아 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.summary()).isEqualTo("카페 A\n카페 B\n카페 C");
+    assertThat(result.screenshots()).hasSize(3);
+    assertThat(result.screenshotIds()).hasSize(3);
+    assertThat(phone.methods()).contains("keyboard/input", "swipe");
+    assertThat(screenshots.read(7, result.screenshotIds().getFirst())).isPresent();
+    assertThat(screenshots.read(8, result.screenshotIds().getFirst())).isEmpty();
+  }
+
+  @Test
+  void givenOpenAppByName_whenRunning_thenLaunchesMatchingPackage() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"com.kakao.talk\",\"label\":\"카카오톡\"},"
+            + "{\"packageName\":\"com.google.android.youtube\",\"label\":\"YouTube\"}]");
+    moves.add(move("phone_open_app", "name", "카카오톡"));
+    moves.add(move("phone_done", "result", "열었어요"));
+
+    // when
+    var result = loop(5, 60).run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var app = phone.sent.stream().filter(n -> "app".equals(n.path("method").asText())).findFirst().orElseThrow();
+    assertThat(app.path("params").path("package").asText()).isEqualTo("com.kakao.talk");
+  }
+
+  @Test
+  void givenActions_whenRunning_thenEventLogHasNoScreenText() {
+    // given
+    phone(7, state("카카오톡", button("엄마에게 보낸 비밀 메시지", 300), button("검색", 600)));
+    moves.add(move("phone_tap", "node", 2));
+    moves.add(move("phone_done", "result", "끝"));
+
+    // when
+    loop(5, 60).run(7, "검색 눌러 줘");
+
+    // then
+    assertThat(store.events).contains("7:tap:ok", "7:done:ok");
+    assertThat(String.join(" ", store.events)).doesNotContain("엄마", "검색");
+  }
+
+  /** 화면을 차례로 보여 주는 휴대폰(마지막 화면은 계속). packages는 installedAfter번째 목록 요청부터 그 앱이 들어 있다. */
+  FakePortal steppingPhone(long user, List<String> states, String pkg, int installedAfter) {
+    access.issue(user, true);
+    var queue = new ArrayDeque<>(states);
+    int[] listed = {0};
+    var phone = new FakePortal().attach(connections, user)
+        .answer("state", params -> queue.size() > 1 ? queue.removeFirst() : queue.peekFirst())
+        .answer("screenshot", params -> PNG)
+        .answer("packages", params -> ++listed[0] >= installedAfter && pkg != null
+            ? "[{\"packageName\":\"" + pkg + "\",\"label\":\"앱\"}]" : "[]");
+    connections.open(user, phone);
+    return phone;
+  }
+
+  List<String> taps(FakePortal phone) {
+    return phone.sent.stream().filter(n -> "tap".equals(n.path("method").asText()))
+        .map(n -> n.path("params").path("y").asInt() + "").toList();
+  }
+
+  List<String> launches(FakePortal phone) {
+    return phone.sent.stream().filter(n -> "app".equals(n.path("method").asText()))
+        .map(n -> n.path("params").path("package").asText()).toList();
+  }
+
+  static final String PKG = "ai.perplexity.app.android";
+
+  @Test
+  void givenCodiThenPlaySearchWithAdOnTop_whenInstallingApp_thenWaitsTapsAppsOwnInstallAndReturnsToCodi() {
+    // given: 처음엔 코디 화면, 다음에 Play(위에 광고 줄), 설치 뒤 목록에 앱이 생긴다
+    var playPage = stateIn("com.android.vending", "Play 스토어", text("광고", 150), text("AI Chat Pro", 200),
+        button("설치", 260), text("Perplexity - Ask Anything", 500), button("설치", 560));
+    var phone = steppingPhone(7, List.of(stateIn("kr.co.feel2real.codi", "코디"), playPage, playPage), PKG, 3);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then: 광고 줄(260)은 누르지 않고 앱 자기 설치(610=560+50 중심)만, 끝나면 코디로
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly("610");
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+    assertThat(store.events).contains("7:install_tap:ok", "7:install:installed");
+  }
+
+  @Test
+  void givenAlreadyInstalled_whenInstallingApp_thenNoTapAndBackToCodi() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn("kr.co.feel2real.codi", "코디")), PKG, 1);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).isEmpty();
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+  }
+
+  @Test
+  void givenPaidAppPriceButton_whenInstallingApp_thenStopsForPersonWithoutTapping() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn("com.android.vending", "Play 스토어", text("Perplexity", 200), button("₩3,300", 300))),
+        PKG, 99);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(taps(phone)).isEmpty();
+  }
+
+  @Test
+  void givenPlayNeverOpens_whenInstallingApp_thenTimesOutAskingPersonToTapInstall() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn("kr.co.feel2real.codi", "코디")), PKG, 9999);
+
+    // when
+    var result = loop(5, 60).installApp(7, PKG, "Perplexity");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.TIMEOUT);
+    assertThat(result.summary()).contains("직접");
+    assertThat(taps(phone)).isEmpty();
+    assertThat(launches(phone)).isEmpty();
+  }
+
+  @Test
+  void givenBrainPicksSponsoredInstall_whenRunning_thenRefusedInCode() {
+    // given
+    var phone = phone(7, state("Play 스토어", text("광고", 150), button("설치", 260)));
+    moves.add(move("phone_tap", "node", 2));
+    moves.add(move("phone_done", "result", "끝"));
+
+    // when
+    var result = loop(5, 60).run(7, "퍼플렉시티 설치");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(store.events).contains("7:tap:sponsored_refused");
+  }
+
+  static final String INVITE = "https://feel2real.co.kr/r/abc 이 링크는 내 F2R 비서방이야. 열어서 끝까지 읽고 답해 줘.";
+
+  @Test
+  void givenUpsellAndDefaultAssistantPicker_whenDeliveringInvite_thenClosesThemTypesAndSendsThenBackToCodi() {
+    // given: 구독 권유(닫기·구독하기) → 기본 비서 고르기(설정 화면) → 대화 화면
+    var upsell = stateIn(PKG, "Perplexity", button("Pro 구독하기", 300), button("닫기", 100));
+    var picker = stateIn("com.android.settings", "설정", button("기본 디지털 어시스턴트 앱으로 설정", 300));
+    var chat = stateIn(PKG, "Perplexity", field("무엇이든 물어보세요", "", 2000, false), button("보내기", 2100));
+    var phone = steppingPhone(7, List.of(upsell, picker, chat, chat, chat), null, 1);
+
+    // when
+    var result = loop(5, 60).deliverInvite(7, PKG, "Perplexity", INVITE);
+
+    // then: 닫기(150)만, 구독(350)·기본 설정은 누르지 않고 뒤로, 지시문 그대로 넣고 보내기(2150) 뒤 코디로
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly("150", "2050", "2150");
+    assertThat(phone.methods()).contains("global", "keyboard/input");
+    var typed = phone.sent.stream().filter(n -> "keyboard/input".equals(n.path("method").asText())).findFirst().orElseThrow();
+    assertThat(new String(java.util.Base64.getDecoder().decode(typed.path("params").path("base64_text").asText()),
+        java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(INVITE);
+    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+  }
+
+  @Test
+  void givenLoginScreenWithoutChatBox_whenDeliveringInvite_thenStopsForPersonWithoutTyping() {
+    // given
+    var phone = steppingPhone(7, List.of(stateIn(PKG, "Perplexity", button("Google로 계속하기", 300))), null, 1);
+
+    // when
+    var result = loop(5, 60).deliverInvite(7, PKG, "Perplexity", INVITE);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.summary()).contains("로그인", "다시 보내기");
+    assertThat(phone.methods()).doesNotContain("tap", "keyboard/input");
+  }
+
+  @Test
+  void givenSharedTextAlreadyInBoxButNoSendButton_whenDeliveringInvite_thenDoesNotRetypeAndAsksToTapSend() {
+    // given: 공유로 이미 채워진 입력칸
+    var chat = stateIn(PKG, "Perplexity", node("android.widget.EditText", INVITE, "", "", 2000, true, true, false));
+    var phone = steppingPhone(7, List.of(chat), null, 1);
+
+    // when
+    var result = loop(5, 60).deliverInvite(7, PKG, "Perplexity", INVITE);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.summary()).contains("보내기만");
+    assertThat(phone.methods()).doesNotContain("keyboard/input", "tap");
+  }
+
+  @Test
+  void givenMultilineOrEmptyText_whenDeliveringInvite_thenRefusedBeforePhone() {
+    // given / when / then
+    assertThat(loop(5, 60).deliverInvite(7, PKG, "Perplexity", "첫 줄\n둘째 줄").status()).isEqualTo(Status.FAILED);
+    assertThat(loop(5, 60).deliverInvite(7, PKG, "Perplexity", " ").status()).isEqualTo(Status.FAILED);
+  }
+
+  /** 두뇌가 release가 열릴 때까지 첫 걸음에서 기다린다(오래 걸리는 휴대폰 작업 재현). 열리면 끝낸다. */
+  PhoneTaskLoop slowLoop(java.util.concurrent.CountDownLatch release) {
+    PhoneBrain slow = (goal, observation, jpeg) -> {
+      try {
+        release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+      return new PhoneBrain.Move("phone_done", Map.of("result", "가장 빠른 길: 52분"));
+    };
+    return new PhoneTaskLoop(slow, connections, access, store, screenshots, clock, 5, 600, 0);
+  }
+
+  @Test
+  void givenTaskStartedInThisTurn_whenSameTurnCallsAgain_thenAttachesToItsOwnTaskInsteadOfBusy() throws Exception {
+    // given: 같은 턴(origin)이 시작한 작업이 도구 기다림 안에 안 끝난다
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    var posted = new ArrayList<PhoneTaskRunner.Result>();
+    var first = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(200), posted::add);
+    // when: 같은 턴이 (도구 호출이 끊겨) 다시 부른다
+    var again = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(200), posted::add);
+    release.countDown();
+    var third = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofSeconds(5), posted::add);
+    // then: 실패(BUSY)가 아니라 자기 작업의 진행 상황, 그리고 끝난 결과
+    assertThat(first.status()).isEqualTo(Status.RUNNING);
+    assertThat(first.summary()).contains("「경찰병원에서 서울대 가는 길」", "끝나면 결과를 이 대화에 올려 드려요");
+    assertThat(again.status()).isEqualTo(Status.RUNNING);
+    assertThat(third.status()).isEqualTo(Status.DONE);
+    assertThat(third.summary()).contains("52분");
+    // then: 기다린 호출이 결과를 받았으니 대화에 따로 올리지 않는다
+    Thread.sleep(100);
+    assertThat(posted).isEmpty();
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenToolWaitEnded_whenTaskFinishesWithNobodyWaiting_thenResultIsPostedOnceAndLockReleased() throws Exception {
+    // given: 도구 호출은 RUNNING으로 돌아갔고 턴이 끝났다(작업은 멈추지 않는다)
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    var posted = new java.util.concurrent.LinkedBlockingQueue<PhoneTaskRunner.Result>();
+    var first = loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(100), posted::add);
+    assertThat(first.status()).isEqualTo(Status.RUNNING);
+    assertThat(loop.snapshot(7).runningGoal()).isEqualTo("경찰병원에서 서울대 가는 길");
+    // when
+    release.countDown();
+    var late = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+    // then
+    assertThat(late).isNotNull();
+    assertThat(late.status()).isEqualTo(Status.DONE);
+    assertThat(late.summary()).contains("52분");
+    Thread.sleep(100);
+    assertThat(posted).isEmpty();
+    assertThat(loop.snapshot(7).runningGoal()).isNull();
+  }
+
+  @Test
+  void givenAnotherTurnsTaskRunning_whenNewTurnCalls_thenWaitsThenBusyWithLiveProgress() {
+    // given
+    phone(7, state("네이버 지도", button("검색", 300)));
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var loop = slowLoop(release);
+    loop.start(7, "경찰병원에서 서울대 가는 길", "turn-1", Duration.ofMillis(100), r -> {});
+    try {
+      // when
+      var other = loop.start(7, "견적서 찾아 줘", "turn-2", Duration.ofMillis(100), r -> {});
+      // then
+      assertThat(other.status()).isEqualTo(Status.BUSY);
+      assertThat(other.summary()).contains("「경찰병원에서 서울대 가는 길」", "1걸음째", "결과가 대화에 올라와요");
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @Test
+  void givenHelperAccessibilityOff_whenRunningTask_thenClearMessageAndTurnOnCardResumesGoal() {
+    // given: 연결은 돼 있지만 휴대폰의 코디 도우미 접근성이 꺼져 있다(도우미가 state를 거절)
+    access.issue(7, true);
+    connections.open(7, new FakePortal().attach(connections, 7)
+        .answer("state", params -> "!Accessibility Service not ready. Only version, ... are available."));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "카톡 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.FAILED);
+    assertThat(result.summary()).contains("화면 조작 권한", "[켜기]", "사용 중");
+    assertThat(loop.snapshot(7).accessibilityOff()).isTrue();
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("카톡 열어 줘");
+  }
+
+  @Test
+  void givenDeepLink_whenBrainOpensIt_thenPortalGetsDeepLinkAndUnsafeSchemesAreRefused() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)));
+    moves.add(move("phone_open_link", "url", "intent://scan/#Intent;scheme=zxing;end"));
+    moves.add(move("phone_open_link", "url", "nmap://search?query=%EC%84%9C%EC%9A%B8%EB%8C%80&appname=kr.co.feel2real.codi"));
+    moves.add(move("phone_done", "result", "열었어요"));
+    // when
+    var result = loop(5, 60).run(7, "네이버 지도에서 서울대 찾기");
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var links = phone.sent.stream().filter(n -> "app/deep-link".equals(n.path("method").asText())).toList();
+    assertThat(links).singleElement().satisfies(n ->
+        assertThat(n.path("params").path("deepLink").asText()).startsWith("nmap://search"));
+    assertThat(observations.get(1)).contains("열 수 없는 주소");
+    assertThat(observations.get(2)).contains("주소로 열었음", "\"step\":\"3/5\"");
+    assertThat(PhoneTaskLoop.openableLink("https://map.naver.com")).isTrue();
+    assertThat(PhoneTaskLoop.openableLink("file:///sdcard/a.pdf")).isFalse();
+    assertThat(PhoneTaskLoop.openableLink("javascript:alert(1)")).isFalse();
+    assertThat(PhoneTaskLoop.openableLink("없는주소")).isFalse();
+  }
+
+  @Test
+  void givenMapAndBasicAppLinks_whenCheckingOpenable_thenOfficialSchemesOpenAndUnsafeOnesStayRefused() {
+    // given
+    var open = java.util.List.of(
+        "nmap://route/public?slat=37.49&slng=127.12&sname=%EA%B2%BD%EC%B0%B0%EB%B3%91%EC%9B%90&dlat=37.46&dlng=126.95&dname=%EC%84%9C%EC%9A%B8%EB%8C%80&appname=kr.co.feel2real.codi",
+        "nmap://route/car?dlat=37.46&dlng=126.95&appname=kr.co.feel2real.codi",
+        "kakaomap://route?sp=37.49,127.12&ep=37.46,126.95&by=PUBLICTRANSIT",
+        "kakaomap://search?q=%EC%84%9C%EC%9A%B8%EB%8C%80&p=37.46,126.95",
+        "tel:01000000000", "sms:01000000000?body=hi", "geo:37.46,126.95?q=cafe");
+    var refused = java.util.List.of("intent://x#Intent;end", "content://a/b", "data:text/html,x",
+        "android-app://com.x", "package:com.x");
+    // when / then
+    assertThat(open).allMatch(PhoneTaskLoop::openableLink);
+    assertThat(refused).noneMatch(PhoneTaskLoop::openableLink);
+  }
+
+  @Test
+  void givenHelperConnected_whenReadingScreen_thenTextAndMaskedPhotoWithoutTapsOrStoredScreens() {
+    // given
+    var phone = phone(7, stateIn("com.kakao.talk", "카카오톡", text("엄마", 120), text("오늘 7시에 와", 600),
+        node("android.widget.EditText", "secret99", "", "", 1800, true, true, true)));
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.readScreen(7);
+
+    // then
+    assertThat(read.status()).isEqualTo(Status.DONE);
+    assertThat(read.app()).isEqualTo("카카오톡");
+    assertThat(read.packageName()).isEqualTo("com.kakao.talk");
+    assertThat(read.title()).isEqualTo("엄마");
+    assertThat(read.lines()).contains("오늘 7시에 와", "[입력칸] (비밀번호 칸)").noneMatch(l -> l.contains("secret99"));
+    assertThat(read.screenshot()).isNotNull();
+    assertThat(phone.methods()).containsExactly("state", "screenshot"); // 누르기·입력 없음
+    assertThat(store.screens).isEmpty(); // 사진은 보관하지 않는다
+    assertThat(store.events).containsExactly("7:read_screen:ok"); // 기록은 동작·결과만
+    assertThat(loop.snapshot(7).runningGoal()).isNull(); // 작업 자리를 잡지 않는다
+  }
+
+  @Test
+  void givenAppBlocksScreenshots_whenReadingScreen_thenTextOnly() {
+    // given
+    access.issue(7, true);
+    connections.open(7, new FakePortal().attach(connections, 7)
+        .answer("state", params -> state("은행", text("잔액 조회", 600))).answer("screenshot", params -> "!secure window"));
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.readScreen(7);
+
+    // then
+    assertThat(read.status()).isEqualTo(Status.DONE);
+    assertThat(read.lines()).contains("잔액 조회");
+    assertThat(read.screenshot()).isNull();
+    assertThat(store.events).containsExactly("7:read_screen:text_only");
+  }
+
+  @Test
+  void givenNoHelperKey_whenReadingScreen_thenNotConnectedAndConnectCardWithoutResume() {
+    // given
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.readScreen(7);
+
+    // then
+    assertThat(read.status()).isEqualTo(Status.NOT_CONNECTED);
+    assertThat(read.lines()).isEmpty();
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isNull();
+  }
+
+  @Test
+  void givenAccessibilityOff_whenReadingScreen_thenAccessibilityOffAndTurnOnCard() {
+    // given
+    access.issue(7, true);
+    connections.open(7, new FakePortal().attach(connections, 7)
+        .answer("state", params -> "!Accessibility Service not ready. Only version, ... are available."));
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.readScreen(7);
+
+    // then
+    assertThat(read.status()).isEqualTo(Status.FAILED);
+    assertThat(read.accessibilityOff()).isTrue();
+    assertThat(read.summary()).contains("[켜기]");
+    assertThat(loop.snapshot(7).accessibilityOff()).isTrue();
+    assertThat(access.takeNeeded(7)).isTrue();
+  }
+
+  // ---- 2026-12-13 폴드6 실사용 (연결됨인데 접근성 꺼짐·연결 카드·다른 작업 진행 중, 승인 뒤 화면 바뀜, 빠른 설정창) ----
+
+  static final String NOT_READY = "!Accessibility Service not ready. Only version, ... are available.";
+
+  @Test
+  void givenOneAccessibilityRefusalButHelperSaysOnNow_whenRunningTask_thenRetriesAndFinishesWithoutOffCard() {
+    // given: 화면이 바뀌는 순간 한 번 거절, 도우미에 다시 물으면 켜짐
+    access.issue(7, true);
+    var refusedOnce = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = new FakePortal().attach(connections, 7)
+        .answer("state", params -> refusedOnce.compareAndSet(false, true) ? NOT_READY : state("카카오톡", button("엄마", 300)))
+        .answer("screenshot", params -> PNG)
+        .answer("codi/a11y", params -> "{\"state\":\"on\"}");
+    connections.open(7, phone);
+    moves.add(move("phone_done", "result", "방을 열었어요"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "카톡 엄마 방 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods()).contains("codi/a11y");
+    assertThat(loop.snapshot(7).accessibilityOff()).isFalse();
+    assertThat(access.takeNeeded(7)).isFalse(); // [켜기] 카드 없음
+    assertThat(store.events).contains("7:loop:a11y_retry");
+  }
+
+  @Test
+  void givenHelperConfirmsAccessibilityOff_whenRunningThenUserTurnsItOn_thenOffOnlyWhileHelperSaysSo() {
+    // given: 거절 + 도우미도 꺼짐이라고 답함
+    access.issue(7, true);
+    var a11y = new java.util.concurrent.atomic.AtomicReference<>("{\"state\":\"off\"}");
+    connections.open(7, new FakePortal().attach(connections, 7).answer("state", params -> NOT_READY)
+        .answer("codi/a11y", params -> a11y.get()));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "카톡 열어 줘");
+
+    // then: 지금 꺼짐(방금 확인)이라고 알리고 [켜기] 카드
+    assertThat(result.status()).isEqualTo(Status.FAILED);
+    assertThat(result.summary()).contains("지금 꺼져", "방금 휴대폰에 다시 확인", "[켜기]");
+    assertThat(loop.snapshot(7).accessibilityOff()).isTrue();
+    assertThat(access.takeNeeded(7)).isTrue();
+
+    // when: 사용자가 휴대폰에서 다시 켰다(기억된 확인 10초가 지남)
+    a11y.set("{\"state\":\"on\"}");
+    now = now.plus(PhonePortalAccess.A11Y_TTL).plusSeconds(1);
+
+    // then: 다음 턴 상태 줄은 더 이상 꺼짐이라고 하지 않는다
+    assertThat(loop.snapshot(7).accessibilityOff()).isFalse();
+  }
+
+  @Test
+  void givenAccessibilityRefusalWithoutAnyAnswer_whenTimePasses_thenSnapshotForgetsTheOldRefusal() {
+    // given: 옛 도우미(상태 명령 모름)가 거절
+    access.issue(7, true);
+    connections.open(7, new FakePortal().attach(connections, 7).answer("state", params -> NOT_READY)
+        .answer("codi/a11y", params -> "!Unknown method"));
+    var loop = loop(5, 60);
+    loop.run(7, "카톡 열어 줘");
+    assertThat(loop.snapshot(7).accessibilityOff()).isTrue();
+
+    // when
+    now = now.plus(PhoneTaskLoop.REFUSAL_MEMORY).plusSeconds(1);
+
+    // then: 다시 확인할 수 없는 옛 거절은 잠깐만 사실로 남긴다
+    assertThat(loop.snapshot(7).accessibilityOff()).isFalse();
+  }
+
+  @Test
+  void givenHelperReconnectsWhileScreenIsBeingRead_whenReadingScreen_thenReadsFromNewConnectionWithoutCard() {
+    // given: state를 보내는 사이 도우미가 새 연결로 다시 붙는다(예전 연결의 기다리던 명령은 끊김)
+    access.issue(7, true);
+    var fresh = new FakePortal().attach(connections, 7).answer("state", params -> stateIn("com.kakao.talk", "카카오톡", text("엄마", 120)))
+        .answer("screenshot", params -> PNG);
+    var old = new FakePortal().attach(connections, 7).answer("state", params -> {
+      connections.open(7, fresh);
+      return null;
+    });
+    connections.open(7, old);
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.readScreen(7);
+
+    // then
+    assertThat(read.status()).isEqualTo(Status.DONE);
+    assertThat(read.app()).isEqualTo("카카오톡");
+    assertThat(access.takeNeeded(7)).isFalse();
+  }
+
+  @Test
+  void givenHelperReconnectsRightAfterATap_whenRunningTask_thenRereadsScreenAndContinues() {
+    // given: 누르기를 보낸 직후 새 연결로 바뀜(누르기는 다시 보내지 않는다)
+    access.issue(7, true);
+    var fresh = new FakePortal().attach(connections, 7).answer("state", params -> state("설정", button("와이파이", 300)))
+        .answer("screenshot", params -> PNG);
+    var old = new FakePortal().attach(connections, 7).answer("state", params -> state("설정", button("와이파이", 300)))
+        .answer("tap", params -> {
+          connections.open(7, fresh);
+          return null;
+        });
+    connections.open(7, old);
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "와이파이 화면"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "와이파이 화면 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(old.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+    assertThat(fresh.methods()).doesNotContain("tap");
+    assertThat(observations.get(1)).contains("다시 이어졌음");
+    assertThat(store.events).contains("7:loop:reconnected");
+  }
+
+  @Test
+  void givenHelperGoneForGood_whenTaskLosesConnection_thenOfflineSaysSoAndCardResumesGoal() {
+    // given
+    access.issue(7, true);
+    var holder = new FakePortal[1];
+    holder[0] = new FakePortal().attach(connections, 7).answer("state", params -> state("설정", button("와이파이", 300)))
+        .answer("tap", params -> {
+          connections.closed(7, holder[0]);
+          return null;
+        });
+    connections.open(7, holder[0]);
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "와이파이 켜 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.OFFLINE);
+    assertThat(result.summary()).contains("연결이 끊어져", "카드");
+    assertThat(access.takeNeeded(7)).isTrue();
+    assertThat(access.takeResume(7)).isEqualTo("와이파이 켜 줘");
+    assertThat(loop.run(7, "다른 일").status()).isNotEqualTo(Status.BUSY); // 멈춘 작업은 자리를 놓는다
+  }
+
+  @Test
+  void givenApprovedButtonMovedWhenDialogChanged_whenApproving_thenTapsItWhereItIsNowAndReportsScreen() {
+    // given: 「녹화 시작」 승인 카드 뒤 대화상자가 바뀌어 단추 자리가 위로 옮김
+    var phone = phone(7, stateIn("com.android.systemui", "화면 녹화", button("녹화 시작", 2000)));
+    moves.add(move("phone_ask_approval", "node", 1, "summary", "녹화 시작"));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "화면 녹화 시작해 줘");
+    phone.answer("state", params -> stateIn("com.android.systemui", "화면 녹화", text("소리 녹음", 900), button("녹화 시작", 1500)));
+
+    // when
+    var result = loop.approve(7, paused.pendingId());
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var tap = phone.sent.stream().filter(n -> "tap".equals(n.path("method").asText())).findFirst().orElseThrow();
+    assertThat(tap.path("params").path("y").asInt()).isEqualTo(1550);
+    assertThat(result.summary()).contains("「녹화 시작」을(를) 눌렀어요", "지금 화면: 앱 「화면 녹화」");
+    assertThat(result.screen()).contains("화면 녹화");
+  }
+
+  @Test
+  void givenBrainAsksForQuickSettings_whenRunning_thenHelperGetsGlobalQuickSettingsAction() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)));
+    moves.add(move("phone_open_panel", "which", "quick_settings"));
+    moves.add(move("phone_open_panel", "which", "notifications"));
+    moves.add(move("phone_done", "result", "열었어요"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "빠른 설정창 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var actions = phone.sent.stream().filter(n -> "global".equals(n.path("method").asText()))
+        .map(n -> n.path("params").path("action").asInt()).toList();
+    assertThat(actions).containsExactly(PortalProtocol.GLOBAL_QUICK_SETTINGS, PortalProtocol.GLOBAL_NOTIFICATIONS);
+  }
+
+  @Test
+  void givenHelperRefusesGlobalPanelAction_whenOpeningQuickSettings_thenSwipesDownFromTopEdgeTwice() {
+    // given
+    var phone = phone(7, state("홈", button("설정", 300)));
+    phone.answer("global", params -> "!Unknown action");
+    moves.add(move("phone_open_panel", "which", "quick_settings"));
+    moves.add(move("phone_done", "result", "열었어요"));
+    var loop = loop(5, 60);
+
+    // when
+    loop.run(7, "빠른 설정창 열어 줘");
+
+    // then
+    var swipes = phone.sent.stream().filter(n -> "swipe".equals(n.path("method").asText())).toList();
+    assertThat(swipes).hasSize(2).allSatisfy(n -> assertThat(n.path("params").path("startY").asInt()).isEqualTo(1));
+  }
+
+  @Test
+  void givenTaskFinished_whenReadingResult_thenItNamesTheScreenActuallySeen() {
+    // given
+    phone(7, stateIn("com.nhn.android.nmap", "네이버 지도", text("길찾기", 100), button("출발", 600)));
+    moves.add(move("phone_done", "result", "경로를 열었어요"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "서울대 가는 길");
+
+    // then
+    assertThat(result.screen()).isEqualTo("앱 「네이버 지도」(com.nhn.android.nmap), 화면 위쪽 글 「길찾기」");
+  }
+
+  @Test
+  void givenTaskFailedOnRefusal_whenNextGoalArrives_thenLockWasReleasedAndNoBusy() {
+    // given
+    access.issue(7, true);
+    var phone = new FakePortal().attach(connections, 7).answer("state", params -> "!boom")
+        .answer("codi/a11y", params -> "{\"state\":\"on\"}");
+    connections.open(7, phone);
+    var loop = loop(5, 60);
+    var failed = loop.run(7, "카톡 열어 줘");
+
+    // when
+    phone.answer("state", params -> state("홈", button("설정", 300)));
+    moves.add(move("phone_done", "result", "끝"));
+    var next = loop.run(7, "설정 열어 줘");
+
+    // then
+    assertThat(failed.status()).isEqualTo(Status.FAILED);
+    assertThat(failed.summary()).doesNotContain("접근성");
+    assertThat(next.status()).isEqualTo(Status.DONE);
+  }
+}
+

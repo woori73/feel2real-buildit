@@ -90,3 +90,13 @@ test('given 글자 when esc·setName then 꺾쇠를 바꾸고 제목 끝 괄호 
   assert.equal(LH.setName('iBT Practice Set 01'), 'iBT Practice Set 01');
   assert.equal(LH.setName(null), '');
 });
+
+test('given 홈페이지 카드의 부 바로가기 주소 조각 when partAnchor then #prehigh-1~7만 그 줄 id로 받고 나머지는 버린다', () => {
+  // given & when & then
+  assert.equal(LH.partAnchor('#prehigh-1'), 'prehigh-1');
+  assert.equal(LH.partAnchor('#prehigh-7'), 'prehigh-7');
+  assert.equal(LH.partAnchor('#prehigh-8'), null);
+  assert.equal(LH.partAnchor('#prehigh-1"><img>'), null);
+  assert.equal(LH.partAnchor(''), null);
+  assert.equal(LH.partAnchor(undefined), null);
+});

@@ -17,6 +17,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusine
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog.Dataset;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRow;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionService.SiteRowsRequest;
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +36,8 @@ class EasySiteCollectionServiceTest {
   private static final AuthenticatedPrincipal ADMIN = new AuthenticatedPrincipal(1L, "admin", "ADMIN");
   private final EasyCollectionIngestService ingest = mock(EasyCollectionIngestService.class);
   private final EasyTutorAccessService access = mock(EasyTutorAccessService.class);
-  private final EasySiteCollectionService service = new EasySiteCollectionService(ingest, access);
+  private final EasySiteCollectionService service = new EasySiteCollectionService(ingest, access,
+      Clock.fixed(Instant.parse("2026-12-10T07:00:00Z"), KstTime.ZONE));
 
   private static SiteRow row(String date, String direction, long amount, String counterparty) {
     return new SiteRow(date, direction, amount, counterparty, "적요", null, null, null);
@@ -42,6 +46,53 @@ class EasySiteCollectionServiceTest {
   private static SiteRowsRequest bankRequest(List<SiteRow> rows, int count, long total, String key) {
     return new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "국민-운영통장", "2026-10-01",
         "2026-10-31", count, total, key, rows);
+  }
+
+  @Test
+  void givenFutureBankRowWithoutReservation_whenSaving_thenRequireSourceCheckBeforeAnyWrite() {
+    // given
+    var rows = List.of(row("2026-12-10", "IN", 1000, "입금"), row("2026-12-25", "OUT", 500, "확인 필요"));
+    var request = new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "운영통장", "2026-12-01",
+        "2026-12-31", 2, 1500L, "scheduled-1", rows);
+
+    // when / then
+    assertThatThrownBy(() -> service.save(ADMIN, request))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("원본 날짜와 예약 여부");
+    verifyNoInteractions(ingest);
+  }
+
+  @Test
+  void givenExplicitScheduledBankRow_whenSaving_thenOnlyPostedRowsAreHandedOff() {
+    // given
+    var rows = List.of(row("2026-12-10", "IN", 1000, "입금"), row("2026-12-25", "OUT", 500, "예약이체"));
+    var request = new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "운영통장", "2026-12-01",
+        "2026-12-31", 2, 1500L, "scheduled-1", rows, List.of(2));
+    when(ingest.ingestSiteRows(any(), anyString(), anyString(), anyString(), any()))
+        .thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyCollectionIngestResponse(null, List.of()));
+
+    // when
+    var result = service.save(ADMIN, request);
+
+    // then
+    assertThat(result.scheduledCount()).isEqualTo(1);
+    verify(ingest).ingestSiteRows(eq(7L), anyString(), anyString(), anyString(),
+        org.mockito.ArgumentMatchers.argThat(entries -> entries.size() == 1
+            && entries.getFirst().occurredOn().equals(LocalDate.of(2026, 12, 10))));
+  }
+
+  @Test
+  void givenOnlyScheduledRows_whenSaving_thenReturnScheduledCountWithoutAnyLedgerWrite() {
+    // given
+    var request = new SiteRowsRequest(7L, "KB_BANK", "BANK_ACCOUNT", "운영통장", "2026-12-01",
+        "2026-12-31", 1, 500L, "scheduled-2", List.of(row("2026-12-25", "OUT", 500, "예약이체")), List.of(1));
+
+    // when
+    var result = service.save(ADMIN, request);
+
+    // then
+    assertThat(result.scheduledCount()).isEqualTo(1);
+    assertThat(result.run()).isNull();
+    verifyNoInteractions(ingest);
   }
 
   @Test
@@ -287,5 +338,38 @@ class EasySiteCollectionServiceTest {
     assertThat((List<Map<String, Object>>) out.get("businesses"))
         .containsExactly(Map.of("businessId", 7L, "name", "테스트학원"));
     assertThat(out.get("saveTool")).isEqualTo("save_easy_site_rows");
+  }
+
+  @Test
+  @DisplayName("given 검증을 통과한 카드 행 when 미리보기 then 저장 경로를 부르지 않고 새 건수·제외 건수 요약을 준다")
+  @SuppressWarnings("unchecked")
+  void previewSummarizesWithoutSaving() {
+    // given
+    var rows = List.of(row("2026-11-03", "IN", 300_000, "롯데"), row("2026-12-02", "IN", 280_000, "롯데"));
+    var request = new SiteRowsRequest(7L, "CREFIA_CARDSALES", "CARD_SALES", "가맹점", "2026-11-01",
+        "2026-12-09", 2, 580_000L, "preview-key-1", rows);
+    when(ingest.previewSiteRows(eq(7L), anyString(), any(List.class)))
+        .thenReturn(new EasyCollectionIngestService.LedgerPreview(1, 280_000, 1, 300_000, 0));
+
+    // when
+    var out = service.preview(ADMIN, request);
+
+    // then
+    assertThat(out).containsEntry("saved", false).containsEntry("newCount", 1).containsEntry("existingCount", 1)
+        .containsEntry("summary", "새로 넣을 1건 · 280,000원 / 이미 장부에 있어 제외 1건 · 300,000원");
+    verify(ingest, org.mockito.Mockito.never()).ingestSiteRows(any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 미리보기 결과 when 요약 문장 then 새 건수·합계와 제외 건수·합계를 천 단위로 쓴다")
+  void previewSummaryText() {
+    // given
+    var preview = new EasyCollectionIngestService.LedgerPreview(2, 1_234_000, 0, 0, 0);
+
+    // when
+    String text = EasySiteCollectionService.previewSummary(preview);
+
+    // then
+    assertThat(text).isEqualTo("새로 넣을 2건 · 1,234,000원 / 이미 장부에 있어 제외 0건 · 0원");
   }
 }

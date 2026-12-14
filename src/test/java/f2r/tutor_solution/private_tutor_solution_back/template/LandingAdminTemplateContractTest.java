@@ -12,19 +12,19 @@ class LandingAdminTemplateContractTest {
 
   private static final Path TEMPLATE =
       Path.of("src/main/resources/templates/admin/landing.html");
-  private static final Path TOPNAV =
-      Path.of("src/main/resources/templates/fragments/_admin_topnav.html");
+  private static final Path CATALOGUE =
+      Path.of("src/main/resources/screens/screen-catalogue.json");
   private static final Path SCRIPT =
       Path.of("src/main/resources/static/js/admin_landing.js");
   private static final Path STYLE =
       Path.of("src/main/resources/static/css/admin_landing.css");
 
   @Test
-  @DisplayName("given 관리자 템플릿 when 읽기 then active nav·3슬롯 host·접근성 피드백을 제공한다")
+  @DisplayName("given 관리자 템플릿 when 읽기 then 전체 기능 목록 등록·3슬롯 host·접근성 피드백을 제공한다")
   void admin_template_has_page_and_accessibility_contract() throws Exception {
     // given
     String html = Files.readString(TEMPLATE);
-    String nav = Files.readString(TOPNAV);
+    String catalogue = Files.readString(CATALOGUE);
 
     // when & then
     assertThat(html)
@@ -38,10 +38,9 @@ class LandingAdminTemplateContractTest {
         .contains("/css/admin_landing.css")
         .containsSubsequence("/js/api.js", "/js/admin_landing.js")
         .doesNotContain("data-delete", ">삭제<");
-    assertThat(nav)
-        .contains("activeMenu == 'landing'")
-        .contains("href=\"/admin/landing\"")
-        .contains("랜딩 페이지 관리");
+    assertThat(catalogue)
+        .contains("\"path\": \"/admin/landing\"")
+        .contains("\"name\": \"랜딩 페이지 관리\"");
   }
 
   @Test

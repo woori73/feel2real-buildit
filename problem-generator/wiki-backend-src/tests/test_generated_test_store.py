@@ -70,6 +70,19 @@ class GeneratedTestStoreTest(unittest.TestCase):
         payload.update(overrides)
         return mcp_server.save_generated_test(**payload)
 
+    def test_given_identical_external_id_when_subjects_differ_then_each_context_has_its_own_test_and_questions(self):
+        # given
+        args = dict(external_id='subject-test', questions=[_mc('study')])
+        first = self._save(subject='정보', **args)
+        second = self._save(subject='한국사', **args)
+        # when
+        context = mcp_server.get_final_context('신사중', '3학년', 2026, '2학기', '전체', subject='한국사')
+        # then
+        self.assertNotEqual(first['test_id'], second['test_id'])
+        self.assertEqual([second['test_id']], [r['id'] for r in context['generated_tests']])
+        self.assertEqual([second['test_id']], [q['test_id'] for q in context['generated_questions']])
+        self.assertTrue(self._save(subject='정보', **args)['duplicate'])
+
     def test_full_25_question_test_round_trips(self):
         result = self._save()
         self.assertTrue(result['saved'])

@@ -14,11 +14,16 @@ final class TuitionBillingTestFixtures {
 
   static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 5, 10, 0);
 
+  static final String ACCOUNT = "0".repeat(6) + "5678";
+  static final String NEXT_ACCOUNT = "0".repeat(6) + "0987";
+
   private TuitionBillingTestFixtures() {}
 
   static EasyTuitionPayment payment(long id, String studentName, long billed, long paid) {
     EasyBusiness business = EasyBusiness.builder().code("ACADEMY").name("시험학원").active(true).build();
     ReflectionTestUtils.setField(business, "businessId", 1L);
+    business.scheduleBillingAccount(new EasyBusiness.BillingAccount("시험은행", ACCOUNT, "시험학원"),
+        NOW.minusDays(2));
     EasyStudent student = EasyStudent.builder().name(studentName).grade((byte) 1)
         .parentPhone("010-0000-0000").build();
     EasyTuitionPayment payment = EasyTuitionPayment.builder().student(student).business(business)
@@ -30,7 +35,7 @@ final class TuitionBillingTestFixtures {
   static EasyTuitionBillLink link(long id, EasyTuitionPayment payment, String token, String code) {
     EasyTuitionBillLink link = EasyTuitionBillLink.builder().payment(payment)
         .tokenHash(TuitionBillTokens.hash(token)).depositorCode(code).bankName("시험은행")
-        .bankAccountNo("110-123-456789").bankAccountHolder("시험학원").expiresAt(NOW.plusDays(14))
+        .bankAccountNo(ACCOUNT).bankAccountHolder("시험학원").expiresAt(NOW.plusDays(14))
         .build();
     ReflectionTestUtils.setField(link, "linkId", id);
     ReflectionTestUtils.setField(link, "createdAt", NOW.minusDays(1));

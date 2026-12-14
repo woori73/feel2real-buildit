@@ -301,6 +301,11 @@ test('일반 대화가 학원 업무 초안과 분리되고 조합 중 입력·�
   await expect(input).toHaveValue('');
   await expect(log).toContainText('공개 정보만 입력');
   await expect(page.locator('#codiAttach')).toBeHidden();
+  await input.fill('안내문 011 000 1234');
+  await input.press('Enter');
+  await expect(log).toContainText('전화번호는 코디에 입력하지 않아요.');
+  await expect(log).not.toContainText('011 000 1234');
+  expect(sent).toHaveLength(0);
   // A local work-flow keyword must reach the general route as plain text.
   await input.fill('학생 등록하고 싶어');
   await input.dispatchEvent('compositionstart');

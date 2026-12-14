@@ -13,6 +13,8 @@
 | **local** | `main` | `local` | Docker MySQL `localhost:3308` / `f2r_db` | `./scripts/run-local.sh` | `db/migration` + `db/dev-seed` | 개발·테스트 기본 환경 |
 | **prd** | remote `main` | `prd` | EC2/RDS 환경변수 | GitHub Actions 자동 배포·수동 재실행 | `db/migration`만 | 운영 |
 
+> **스테이징 전면 폐지 (원장 결정 2026-12-10).** 원격 스테이징은 두지 않는다. 코디 스테이징(`codi-staging.feel2real.co.kr`, 8083, `codi-staging.service`, 프로필 `codi-staging`, DB `feel2real_codi_staging`), 휴대폰 시연 앱(`kr.co.feel2real.codi.demo`, `codi-phone-demo.yml`), 출판 스테이징(`buildit-staging.service`, `staging-ec2.yml`, DB `feel2real_staging`)을 모두 없앴다. 모든 기능은 **운영(prd)에서만** 실행하고, 새 기능은 기존처럼 운영 스위치(기본 OFF·허용 계정)로 연다. 로컬 `stg` 프로필(아래 §6, Docker 3310)은 원격 환경이 아니라 마이그레이션 검증용 로컬 도구라 그대로 둔다. AWS 자원 정리는 저장소 밖 철거 런북으로 원장이 진행한다.
+
 ### 로컬 DB 자동 생성/재사용
 
 > Windows에서 처음 세팅한다면 [LOCAL_SETUP_WINDOWS.md](LOCAL_SETUP_WINDOWS.md)를 먼저 본다.
@@ -152,6 +154,14 @@ EC2/systemd, IAM, S3 CORS/lifecycle, ALB 180초 inactivity gate, `/var/tmp` 용�
 - Muse Python Worker(`/opt/hwpx-worker`)가 운영에 연결되기 전까지는 `off`로 배포한다. 연결 후에는 `on`으로 한 번 배포하면 활성화된다(코드·DB 변경 불필요).
 - 변경 전 `/etc/f2r/env.bak-hwpx-<시각>`에 백업하고, 대상 키는 지우고 다시 쓴다. assistant 스위치보다 먼저 적용하며, 배포(health)가 실패하면 가장 이른 백업 하나로 두 스위치 변경을 함께 되돌리고 서비스를 재시작한다.
 - 확인: 로그인 상태 `POST /api/hwpx/jobs` → 503, `hwpx_jobs` 건수·저장 파일 불변, 비로그인 401.
+
+## 코디 무료 목소리 스위치 (Deploy to EC2 입력 `codi_voice`)
+
+- 원장 결정(2026-12-07): 코디 평소 목소리는 무료 CPU 모델 Supertonic(여성 F1·남성 M1). ElevenLabs 미나는 시연 모드(`CODI_VOICE_DEMO_MODE`)에서만 쓰며 이 스위치는 시연 모드·ElevenLabs를 건드리지 않는다.
+- `unchanged`(기본): 아무것도 바꾸지 않는다. `on`: `/opt/f2r-voice`에 python3.11 venv + `supertonic==1.3.1` + `scripts/lecture/tts_free.py` + 실행 래퍼 `tts`(모델 캐시 고정, `nice -n 10`)를 설치하고, 한 문장을 F1·M1로 만들어 시간·최대 메모리를 배포 로그(`[DEPLOY] codi voice:`)에 남긴다. 최대 메모리 1.5GB 이하이고 생성 뒤에도 400MB 이상 남을 때만 `CODI_SUPERTONIC_ENABLED=true`·`CODI_SUPERTONIC_COMMAND=/opt/f2r-voice/tts`를 기록한다. 불합격·설치 실패면 env를 그대로 두고 경고만 남긴다(배포는 계속). `off`: `CODI_SUPERTONIC_ENABLED=false`.
+- 로직: `scripts/deploy/f2r_codi_voice.sh`(테스트: `f2r_codi_voice.test.sh`, Build Check에서 실행). 운영 서버에는 ffmpeg가 없어 무료 목소리는 wav로 응답한다.
+- 첫 `on`은 모델(약 250MB)을 내려받아 몇 분 더 걸린다. 배포라 앱이 한 번 재시작되므로 학원 수업 시간을 피한다.
+- 확인: 코디 앱에서 「소리로 답해」라고 보내면 답을 읽는다 → 여성 F1·남성 M1. 실패하면 앱이 기기 목소리로 대신 읽는다.
 
 ## 입시상담 AI 공개 답변 스위치 (Deploy to EC2 입력 `admissions_public`)
 

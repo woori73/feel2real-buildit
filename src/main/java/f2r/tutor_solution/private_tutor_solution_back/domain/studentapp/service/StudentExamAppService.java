@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
@@ -108,7 +109,9 @@ public class StudentExamAppService {
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public AppMe me(AuthenticatedPrincipal p) {
     StudentAppCode code = session(p);
-    List<StudentExamResult> mine = results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(code.getBusinessId(), code.getStudentId());
+    // 예비고1 모의고사 기록(attemptId 없음)은 회원 화면(/naesintest/pre-high)에서 본다. 앱 목록에는 넣지 않는다.
+    List<StudentExamResult> mine = results.findByBusinessIdAndStudentIdOrderBySubmittedAtDesc(code.getBusinessId(), code.getStudentId())
+        .stream().filter(r -> !r.isPreHigh()).toList();
     List<AttemptSummary> history = testPrep.history(p);
     List<AppExam> list = new ArrayList<>();
     for (StudentExamAssignment a : assignments.findByBusinessIdAndStudentIdAndRemovedAtIsNullOrderByAssignedAtDesc(
@@ -121,7 +124,7 @@ public class StudentExamAppService {
           .map(AttemptSummary::attemptId).findFirst().orElse(null);
       list.add(new AppExam(a.getExamCode(), exam.get().getTitle(), questions.countByExamId(exam.get().getExamId()), done.size(),
           last == null ? null : last.getScore(), last == null ? null : last.getMaxScore(),
-          last == null ? null : str(last.getSubmittedAt()), inProgress, exam.get().getKind()));
+          last == null ? null : str(KstTime.toKst(last.getSubmittedAt())), inProgress, exam.get().getKind()));
     }
     var pinned = versioned.forStudent(code.getBusinessId(), code.getStudentId());
     for (var a : pinned) {
@@ -157,7 +160,8 @@ public class StudentExamAppService {
     Optional<Long> inProgress = testPrep.history(p).stream()
         .filter(h -> a.getExamCode().equals(h.examCode()) && "IN_PROGRESS".equals(h.status()))
         .map(AttemptSummary::attemptId).findFirst();
-    if (inProgress.isPresent()) return testPrep.resume(p, inProgress.get());
+    if (inProgress.isPresent() && closeExpired(p, inProgress.get()) == null) return testPrep.resume(p, inProgress.get());
+    // 시간이 끝난 응시는 정리했으므로(답이 있으면 마감 시각 채점·기록, 없으면 ABANDONED) 새 응시를 시작한다.
     return testPrep.start(p, new StartAttemptRequest(a.getExamCode(), null));
   }
 
@@ -205,6 +209,30 @@ public class StudentExamAppService {
         || versioned.visibleToStudent(a.getAssignmentId(), code.getBusinessId(), code.getStudentId()));
   }
 
+  public static final String EXPIRED_MESSAGE = "시험 시간이 지나 답 없이 끝난 응시입니다. 앱 첫 화면에서 다시 시작해 주세요.";
+
+  /**
+   * 응시를 열거나 제출하기 전에 컨트롤러가 먼저 부른다(따로 커밋되므로 뒤에서 410을 던져도 정리 결과가 남는다).
+   * 답 없이 시간이 끝난 응시면 ABANDONED로 끝내고 410. 저장된 답이 있으면 마감 시각에 채점·기록한 뒤 이어서
+   * 열기(→ 해설로 이동)·제출(→ 저장된 결과)이 진행된다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public String closeExpiredAttempt(AuthenticatedPrincipal p, Long attemptId) {
+    return closeExpired(p, attemptId);
+  }
+
+  /**
+   * 개인 배정(버전 없는) 응시가 마감 + 유예를 넘겼으면 정리한다({@link TestPrepService#closeExpiredUnversioned}).
+   * 저장된 답으로 마감 시각에 채점했으면 응시 기록·학생부 기록을 남긴다.
+   * @return null(정리 안 함) · {@link TestPrepService#CLOSED_GRADED} · {@link TestPrepService#CLOSED_ABANDONED}
+   */
+  String closeExpired(AuthenticatedPrincipal p, Long attemptId) {
+    if (requireAssignmentTenant(p, attemptId)) return null; // 버전 배정 응시는 기존 규칙(마감 시각 자동 채점) 그대로
+    String closed = testPrep.closeExpiredUnversioned(p, attemptId);
+    if (TestPrepService.CLOSED_GRADED.equals(closed)) record(p, attemptId);
+    return closed;
+  }
+
   private void finalizeExpiredForRead(AuthenticatedPrincipal p, Long attemptId) {
     StudentAppCode code = session(p);
     if (versioned.verifyAttemptBusiness(attemptId, p.userId(), code.getBusinessId())) {
@@ -230,9 +258,12 @@ public class StudentExamAppService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "응시를 찾을 수 없습니다."));
     TpExam exam = exams.findById(attempt.getExamId()).orElseThrow();
     ReviewView review = testPrep.review(p, attemptId);
-    int total = review.items().size();
-    int correct = (int) review.items().stream().filter(i -> Boolean.TRUE.equals(i.isCorrect())).count();
-    List<WrongItem> wrong = review.items().stream().filter(i -> !Boolean.TRUE.equals(i.isCorrect()))
+    // 정답 키가 없는 문항(녹음·서술형)은 채점 대상이 아니므로 전체·맞은 수·틀린 문항에 넣지 않는다.
+    List<ReviewItem> keyed = review.items().stream().filter(StudentExamAppService::hasKey).toList();
+    int ungraded = review.items().size() - keyed.size();
+    int total = keyed.size();
+    int correct = (int) keyed.stream().filter(i -> Boolean.TRUE.equals(i.isCorrect())).count();
+    List<WrongItem> wrong = keyed.stream().filter(i -> !Boolean.TRUE.equals(i.isCorrect()))
         .map(StudentExamAppService::wrongItem).toList();
     int attemptNo = (int) results.countByBusinessIdAndStudentIdAndExamCode(code.getBusinessId(), code.getStudentId(), exam.getExamCode()) + 1;
     LocalDateTime submittedAt = attempt.getSubmittedAt();
@@ -240,9 +271,10 @@ public class StudentExamAppService {
     String title = clip(exam.getTitle(), 150);
     String feedback = "재원생 앱 자동 기록 · " + attemptNo + "번째 응시"
         + (review.totalScaled() == null ? "" : " · 점수 " + review.totalScaled() + "/" + review.totalMax())
-        + " · 걸린 시간 " + minSec(durationSec);
+        + " · 걸린 시간 " + minSec(durationSec)
+        + (ungraded == 0 ? "" : " · 채점 대상 아님 " + ungraded + "문항(녹음·서술형)");
     var grading = lessonRecords.createGrading(code.getBusinessId(), code.getStudentId(), new GradingForm(null,
-        submittedAt.toLocalDate().toString(), SUBJECT, title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
+        KstTime.toKst(submittedAt).toLocalDate().toString(), SUBJECT, title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
         "GRADED"), SOURCE);
     return results.save(StudentExamResult.builder().businessId(code.getBusinessId()).studentId(code.getStudentId())
         .attemptId(attemptId).gradingId(grading.gradingId()).examCode(exam.getExamCode()).examTitle(clip(exam.getTitle(), 200))
@@ -251,10 +283,23 @@ public class StudentExamAppService {
         .wrongItems(json(wrong)).createdAt(LocalDateTime.now()).build());
   }
 
+  /** 학생 자기 응시의 응시 기록(같은 사업체·같은 학생만). 틀린 문항 점검을 학생 해설에 보여 줄 때 쓴다. */
+  @Transactional(readOnly = true)
+  public Optional<StudentExamResult> ownResult(AuthenticatedPrincipal p, Long attemptId) {
+    StudentAppCode code = session(p);
+    return results.findByAttemptId(attemptId)
+        .filter(r -> r.getBusinessId().equals(code.getBusinessId()) && r.getStudentId().equals(code.getStudentId()));
+  }
+
   /** 요청마다 코드가 아직 쓰이는지 확인한다(폐기·재발급·퇴원이면 401). */
   StudentAppCode session(AuthenticatedPrincipal p) {
     return codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "접속 코드로 다시 로그인해 주세요."));
+  }
+
+  /** 자동 채점 문항이고 정답 키가 있으면 채점 대상. */
+  static boolean hasKey(ReviewItem i) {
+    return i.autoScore() && i.correctAnswer() != null && !i.correctAnswer().isBlank();
   }
 
   static WrongItem wrongItem(ReviewItem i) {
@@ -287,7 +332,7 @@ public class StudentExamAppService {
   }
 
   static AppResult view(StudentExamResult r, String kind) {
-    return new AppResult(r.getAttemptId(), r.getExamCode(), r.getExamTitle(), r.getAttemptNo(), str(r.getSubmittedAt()),
+    return new AppResult(r.getAttemptId(), r.getExamCode(), r.getExamTitle(), r.getAttemptNo(), str(KstTime.toKst(r.getSubmittedAt())),
         r.getDurationSec(), r.getScore(), r.getMaxScore(), r.getTotalCount(), r.getCorrectCount(), kind);
   }
 

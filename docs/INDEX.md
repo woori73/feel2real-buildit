@@ -14,6 +14,7 @@
 | **Claude 코드 세션에서 내신·수능 한 줄 지시 / 출제 검수 스크립트** | [exam/NAESIN_CODE_SESSION.md](exam/NAESIN_CODE_SESSION.md) + `scripts/naesin/exam_check.py`·`exam_build.py` |
 | **출제 기준(기출 형식·난이도·오답 선지·지문 변형·정답 유일성·검수·원장 반려 사유) / 수능 변형 수치 기준** | [exam/EXAM_CRITERIA_DETAIL.md](exam/EXAM_CRITERIA_DETAIL.md) |
 | **DB 스키마 / 마이그레이션 / Entity** | [WORKFLOW.md](WORKFLOW.md) §4 번호정책 + [DOMAIN.md](DOMAIN.md) |
+| **새로 합류한 개발자 첫날 (읽는 순서·실행·규칙)** | [ONBOARDING_DEVELOPER_r1.md](ONBOARDING_DEVELOPER_r1.md) |
 | **로컬 실행 / DB 자동 생성 / PR / 배포** | [WORKFLOW.md](WORKFLOW.md) |
 | **ChatGPT Work / Codex 세션에서 repo 열기 (stale checkout·`origin/main` 오판 방지)** | [WORK_GIT_WORKSPACE_WORKFLOW.md](WORK_GIT_WORKSPACE_WORKFLOW.md) |
 | **Windows에서 처음 환경 세팅 (WSL2/Docker/JDK)** | [LOCAL_SETUP_WINDOWS.md](LOCAL_SETUP_WINDOWS.md) |
@@ -48,7 +49,7 @@
 | **내신 시험지 한글(hwp) 조판 / 기출 형식 자동 편집** | [tools/exam-hwp/README.md](../tools/exam-hwp/README.md) + [exam/내신_시험지_제작원칙.md](exam/내신_시험지_제작원칙.md) §10 |
 | **GitHub 이슈 / PR 작성** | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | **F2R AI Coordinator(폴드6 음성·사진 → PC Claude Code·Codex → F2R 업무, 설계 단계)** | [f2r-coordinator/README.md](f2r-coordinator/README.md) — Audit 먼저 |
-| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) · 오픈소스 출제 모델 훈련: [f2r-llm/QGEN_TRAINING_PLAN.md](f2r-llm/QGEN_TRAINING_PLAN.md) |
+| **자체 LLM(sLLM) 파이프라인 / 학습·평가 / 다이내믹 덴서티 / 클로드·GPT 협업 분담** | [f2r-llm/PLAN.md](f2r-llm/PLAN.md) + [f2r-llm/TASKS.md](f2r-llm/TASKS.md) + [f2r-llm/DYNAMIC_DENSITY.md](f2r-llm/DYNAMIC_DENSITY.md) + [f2r-llm/EVAL_RESULTS.md](f2r-llm/EVAL_RESULTS.md) · 오픈소스 출제 모델 훈련: [f2r-llm/QGEN_TRAINING_PLAN.md](f2r-llm/QGEN_TRAINING_PLAN.md) · 코디 단계별 모델 나눔: [f2r-llm/CODI_TIERED_MODELS_PLAN.md](f2r-llm/CODI_TIERED_MODELS_PLAN.md) |
 
 ## 문서 동기화 규칙 (어느 하나만 수정 금지)
 
@@ -79,10 +80,37 @@
 - 공개 홈(`/`) AI Coordinator 중심 개편(2026-11-21, 섹션 순서·메뉴 4묶음·부정행위 방지 소개): [검증](verification/home-coordinator-20261121/README.md).
 - 공개 홈 맞춤문제 삭제·「서비스 도입 문의」(전화·이메일) 연결(2026-11-23): [FLOWS.md](FLOWS.md) 「공개 홈 서비스 도입 문의」.
 - 수업 준비 › 학습지(`/dashboard/worksheets`, V1138) 현황 표·CRUD 범위·대표 결정 목록·2차 이후 순서: [lesson-prep/README.md](lesson-prep/README.md).
-- F2R 학습 사이트 두 페이지 구조(학생 풀이 / Claude와 함께 제작): [lesson-prep/SITE_PLAN.md](lesson-prep/SITE_PLAN.md). 제작 공장(`/dashboard/factory`, 공정 6단계·검수 3곳·게시 절차·CRUD 범위): [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
+- F2R 학습 사이트 두 페이지 구조(학생 풀이 / Claude와 함께 제작): [lesson-prep/SITE_PLAN.md](lesson-prep/SITE_PLAN.md). 제작 공장(`/dashboard/factory`, 공정 6단계·검수 1곳·게시 절차·CRUD 범위): [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
 - 학생이 문제 푸는 페이지(`/learn`, 과목·시험 탭 → 풀기, TOEIC 파트·유형별, 타과목 게시 계약): [learn-hub/README.md](learn-hub/README.md).
 - 수강료 청구 링크·입금 자동 대조·결제창 뼈대(시험 모드, 스위치 기본 OFF): [방식 비교](easy/payment/TUITION_PAYMENT_RESEARCH.md), [설계·대표 결정 목록](easy/payment/TUITION_PAYMENT_DESIGN.md), [화면](verification/tuition-payment-20261122/README.md).
 - 매일 자료 수집(반자동, 2026-11-23): `/admin/hub` "오늘 자료 수집" 점검 칸·Claude 요청 문구 — [11_MCP_SITE_COLLECTION.md](easy/auto-collection/11_MCP_SITE_COLLECTION.md) 9절. 결제선생은 자동수집 목록에서 빼고 `/admin/hub` "자주 가는 곳" 바로가기로(같은 문서 8절).
+- **코디 설계 원칙(먼저 읽기, 원장 확정 12.7)**: [CODI_DESIGN_PRINCIPLE_r1](codi/CODI_DESIGN_PRINCIPLE_r1.md) — 코디 = Claude 같은 범용 비서 + 학원 업무 특화. 「학원 업무만」 제한 금지, 지킬 것은 승인 전 기록 금지·개인정보·발송은 원장·추측 금지·구독 한도 5가지뿐.
+- **코디 원천기술(원장 제공 12.7)**: [f2r-llm/ORIGIN_TECH_r1](f2r-llm/ORIGIN_TECH_r1.md) — 사명, 기준축·복구축·단독 통제 모드·동태밀도·미시존재 원문(변경 금지)과 코디 헌장·코어 시드·주의 엔진 설계.
+- **코디 실사용 검증 원칙(먼저 읽기, 원장 확정 12.10)**: [CODI_REAL_USE_r1](codi/CODI_REAL_USE_r1.md) — 모델 능력 그대로 + 실제 사용이 곧 실험. 가상 시험 통과는 완료가 아니고, 실제로 써서 된 것만 완료.
+- **전체 기능·화면 목록·코디 화면 찾기(원장 요청 12.11)**: 「○○ 어디서 해?」 — 화면 목록 단일 출처 `src/main/resources/screens/screen-catalogue.json`, 화면 `/dashboard/features`, MCP `f2r_screen_find`, 새 화면 빠짐 방지 테스트 `ScreenCatalogueCoverageTest`. [API](API.md) 「전체 기능 화면 · 화면 목록 · 코디 화면 찾기」 절. **새 화면(@GetMapping 화면·뷰)을 만들면 목록에 함께 넣는다.**
+- **코디 둘러보기(맡길 수 있는 일, 12.8)**: [CODI_TASK_CATALOG_r1](codi/CODI_TASK_CATALOG_r1.md) — 다른 원장들이 맡긴 일을 카드로. 숫자는 실제 집계만, 10 미만 숨김. 피클 화면 복제 금지.
+- **코디 화면 카드(글 대신 화면, 12.8)**: [CODI_UI_CARDS_r1](codi/CODI_UI_CARDS_r1.md) — 서버가 도구 결과로 만드는 보기 카드 6종. AI가 화면 코드를 만들지 않음, 버튼은 입력창 채우기만.
+- **열쇠 한곳(원장 결정 12.11)**: [KEYS_ONE_PLACE_r1](codi/KEYS_ONE_PLACE_r1.md) — 모든 API 열쇠·비밀값을 코디 금고 한 화면에서 넣고 바꾼다. 금고 값 먼저, 비면 환경변수. 서버 환경에는 DB 비밀번호·금고 마스터 키만. GitHub secret은 비공개 작업자 저장소에만, 금고 백업은 암호문만.
+- **코디 로그인(넘겨받기·금고, 12.8)**: [CODI_LOGIN_HANDOFF_r1](codi/CODI_LOGIN_HANDOFF_r1.md) — 휴대폰으로 직접 로그인 또는 코디 금고(#1503). Claude는 비밀번호를 보지 않음, 인증·마지막 버튼은 사람.
+- **자동 제작 연결·클라우드 작업자 바로 깨우기(12.11)**: [WORKER_WORKFLOW_r1](codi/WORKER_WORKFLOW_r1.md) — 문제제작·인강을 맡기면 서버가 원장 작업자 저장소에 repository_dispatch → 원장 Claude 요금제 세션이 바로 처리. 설정은 /mcp/connections 「자동 제작 연결」에 두 값(Claude 토큰·GitHub 토큰) 한 번. 작업마다 짧은 작업 열쇠(F2R·Wiki MCP 공통, 범위 = 원장 연결). 끊기면 한 줄로 알리고 다시 연결하면 남은 작업 재시작.
+- **코디 앞으로 할 일(12월 결선까지)**: [CODI_ROADMAP_r1](codi/CODI_ROADMAP_r1.md) — 순위·담당·마감·의존 관계 표, 경쟁 서비스 확인 기록, 5층 진행 상태.
+- **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
+- **코디 비서들에게 묻기(원장 지시 12.13)**: [CODI_ASK_ASSISTANTS_r1](codi/CODI_ASK_ASSISTANTS_r1.md) — 한 질문을 휴대폰의 비서 앱 여러 곳에 보내고(승인 카드 하나), 비서방 답을 도착 순서로 모아 모두 답하면 종합 의견. 답 판정은 서버 표지만, 통계는 원장 본인만.
+- **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
+- **코디 회의·강의 기록(원장 결정 12.9)**: [CODI_MEETING_RECORD_r1](codi/CODI_MEETING_RECORD_r1.md) — 미트 녹화·휴대폰 녹음 파일 → AWS Transcribe → Claude 정리 → 내 사업계획서 HWPX 칸 반영 제안. 원본 즉시 삭제, 멘토·강사에게는 요약만.
+- **코디 논문 도움(원장 결정 12.9)**: [CODI_PAPER_r1](codi/CODI_PAPER_r1.md) — 인용 검증 3단(존재·DOI·쪽, 못 찾으면 [unverified]·지어내지 않음), 내 자료만 근거, 투고 규격 맞춤(공고 프로필 재사용), 심사 대응표, 미공개 원고 보호.
+- **코디 마케팅 키워드(원장 결정 12.9)**: [CODI_MARKETING_KEYWORD_r1](codi/CODI_MARKETING_KEYWORD_r1.md) — 공식 검색광고·데이터랩 API로 검색량·연관 키워드·경쟁·입찰가 표와 황금 키워드, 글 초안까지. 긁어 오기 금지, 게시·광고 집행은 사람.
+- **코디 지시문 점검(원장 승인 12.9)**: [CODI_PROMPT_AUDIT_r1](codi/CODI_PROMPT_AUDIT_r1.md) — 「짧게 묻고 바로 해결, 막혔을 때만 한 줄로 한계」 방향. 지울 것·줄일 것·둘 것(안전 원칙)·더할 것과 #1516 원인 후보, 제안 diff H0~H13(미적용).
+- **코디 비서실장(원장 결정 12.9)**: [CODI_CHIEF_OF_STAFF_r1](codi/CODI_CHIEF_OF_STAFF_r1.md) — 사용자는 코디 한 곳에 말하고, 코디가 휴대폰의 외부 AI 비서 앱에 일을 나눠 시켜 토큰을 아낀다. 통로 순서 MCP → 공유 → 화면 조작, 앱별 사용법 카드, 신뢰 등급, 학생·학부모·장부 정보 차단.
+- **코디 긴급 도움(원장 결정 12.8)**: [CODI_EMERGENCY_r1](codi/CODI_EMERGENCY_r1.md) — 「코디야 도와줘」로 가족 알림(미리 동의·10초 취소·자동 발송 예외)과 112·119 연결 준비(통화는 사람). 출시 전 위치정보 법률 확인.
+- **코디 돌봄 보조 로봇(원장 지시 12.9)**: [CODI_CARE_ROBOT_r1](codi/CODI_CARE_ROBOT_r1.md) — 일어서기 받쳐 주기·같이 걷기(실내 먼저)·옮기기는 로봇이 들지 않고 119·가족 연결. [멈춤] 세 곳, 손 놓으면 정지, 의료 판단 금지.
+- **코디 학교 지킴이 아이디어(12.8)**: [CODI_SCHOOL_SECURITY_IDEA_r1](codi/CODI_SCHOOL_SECURITY_IDEA_r1.md) — 교내 서버 이상 접근 아침 브리핑·시험 기간 점검·의무 서류 초안 + 시험 부정 방지(렌즈 찾기·무선 기기 점검·시험지 기록). 나이스 제외, 차단·신고는 사람이.
+- **코디 모델 정책(원장 확정 12.8)**: [CODI_MODEL_POLICY_r1](codi/CODI_MODEL_POLICY_r1.md) — 두뇌는 Claude 하나. 사용자 모델 선택 금지. 국가 제공 AI API는 공개 자료만, 관리자 스위치로 시험 연동.
+- **코디 시연 기능 목록(12.7)**: [codi/DEMO_FEATURES_r1](codi/DEMO_FEATURES_r1.md) — 구현 우선 원칙, 결선 시연 기능 10개와 일정.
+- **코디 다시 만들기(최우선, 원장 확정 12.7)**: [CODI_REBUILD_r1](codi/CODI_REBUILD_r1.md) — Claude 능력 전부 + F2R MCP 도구 전체 + 기억 + 위키. 학원 한정·제한 위주 설계 폐기. 합격 기준: Claude 앱보다 같거나 더 편함.
+- **코디 회고(12.7)**: [CODI_RETRO_r1](codi/CODI_RETRO_r1.md) — 자체 엔진·제한 우선·땜질·검증 부재가 코디를 퇴보시킨 구조. 코디 작업 전에 읽기.
+- **코디는 모두의 것(12.10)**: [CODI_FOR_EVERYONE_r1](codi/CODI_FOR_EVERYONE_r1.md) — 학원장 전용 가정 점검, 중립 호칭, 「뭘 할 수 있어?」·연락처·금고 설명, 원장 결정이 필요한 접근 막기 목록.
+- **코디 관계 설계(먼저 읽기, 12.7)**: [CODI_RELATIONSHIP_r1](codi/CODI_RELATIONSHIP_r1.md) — 끝나지 않는 대화·원장 기억·함께한 역사·먼저 말 걸기·한결같은 성격. 먼저 해 주고 꼭 필요할 때만 한 줄로 묻는다.
 - **코디 앱 재시작 스펙(원장 12.5)**: [CODI_APP_RESTART_SPEC_r1](codi/CODI_APP_RESTART_SPEC_r1.md) — 코디 앱 = 학원운영 프로그램(Claude 가입 앱 종료). 응대는 Muse Spark, 문제제작·사업계획서는 Claude 대기열. 첫 확장은 정부지원코디·사업계획서코디.
 - 코디 M3-a 학원 업무 에이전트(폼 폐기·사람 선택·승인 게이트): [스펙](codi/M3_CODI_AGENT_REBUILD_r1.md), [구현·검증](verification/codi-m3-agent-20261129/README.md).
 
@@ -94,3 +122,5 @@
 - 학부모 번호 받기 — 암호화 저장·가린 표시·청구 알림톡 준비(2026-12-05 원장 결정) [작업 지시서 E](codi/PARENT_PHONE_CODI_r1.md).
 - 코디 작업 큐·지시서: [CODEX_WORK_ORDER](codi/CODEX_WORK_ORDER_r1.md) · 클로드 앱 전환 [TRANSITION](codi/CODI_TO_CLAUDE_MCP_TRANSITION_r1.md) · 스킨(MCP Apps) [CODI_SKIN](codi/CODI_SKIN_MCP_APPS_r1.md) · 문제제작 [FACTORY](codi/M3B_PROBLEM_FACTORY_SPEC_r1.md) · 인강 [LECTURE r2](codi/LECTURE_VIDEO_SPEC_r2.md) · 판매 패키지 [SALES](codi/CODI_SALES_PACKAGE_r1.md) · 장부 수집 [AUTO_COLLECT](codi/F2R_AUTO_COLLECT_AWS_SPEC_r1.md) · 시험지 서버 조판 PDF·HWPX [TYPESET](codi/EXAM_TYPESET_r1.md) · 사업계획서 코디(말로 쓰고 HWPX 양식) [BIZPLAN_CODI](codi/BIZPLAN_CODI_r1.md) · 작성 노하우 [ADVICE](codi/BIZPLAN_ADVICE_r1.md).
 - 정부지원코디(기업마당 공고 주 2회 수집 + `f2r_gov_support_list`): [지시서 r1](gov-support/GOV_SUPPORT_CODI_SPEC_r1.md).
+
+- [회의·강의 기록과 공고 양식](codi/CODI_MEETING_RECORD_r1.md) · [문서 출력기 설정](../ops/codi/meeting-render.md)

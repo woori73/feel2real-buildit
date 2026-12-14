@@ -1,0 +1,15 @@
+#codiExplore { box-sizing:border-box; width:min(38rem, 100%); max-width:calc(100vw - 16px); max-height:86dvh; padding:16px; border:1.5px solid #c8ceca; border-radius:16px; color:#1c2722; background:#fff; overflow:auto; }
+#codiExplore::backdrop { background:rgb(22 29 24 / 42%); }
+.codi-catalog-head, .codi-task-foot, .codi-catalog-chips { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.codi-catalog-head { justify-content:space-between; }
+.codi-catalog-head h2 { margin:0; font-size:1.25rem; }
+.codi-catalog-chips { margin:16px 0; }
+#codiExplore button, .codi-task-card button { padding:4px 12px; font:inherit; color:inherit; border:1.5px solid #c8ceca; border-radius:8px; background:#fff; }
+#codiExplore [aria-pressed="true"], .codi-task-card .codi-task-foot button { border-color:#207A58; color:#207A58; font-weight:600; }
+.codi-catalog-list, .codi-task-recommend { display:grid; gap:16px; min-width:0; }
+.codi-task-recommend { margin-top:16px; }
+.codi-task-card { display:grid; gap:8px; min-width:0; padding:16px; background:#fff; color:#1c2722; border:1.5px solid #c8ceca; border-radius:12px; overflow-wrap:anywhere; word-break:keep-all; }
+.codi-task-card h3, .codi-task-card p { margin:0; line-height:1.45; }
+.codi-task-card h3 { font-size:1rem; }
+.codi-task-card p, .codi-task-foot, .codi-task-card small { font-size:.875rem; }
+.codi-task-foot button { margin-inline-start:auto; }

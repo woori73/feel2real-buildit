@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,9 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 「학원 PC에 맡겨줘」처럼 preferredWorker를 정하면 그 기기가 먼저 가져가고, 맡긴 뒤 waitMinutes(기본 30분) 안에 가져가지 않으면 다른
  * 기기가 가져갈 수 있다. preferredWorker=ANY면 바로 아무 기기나.
  *
- * <p>검수(사용자 지시 2026-11-19, 2026-11-22 대표 지시로 2곳 → 3곳): 학습지·예상문제·직보·주간 시험지는 만든 세션이 아닌
- * <b>다른 세션 3곳 이상</b>이 기출 대조·모델 HTML 반영·원장 요구 반영·F2R 로고를 확인하고 {@code f2r_pc_task_review}로 PASS를 남겨야
- * DONE으로 끝낼 수 있다. FIX가 나오면 고친 뒤 다시 3곳의 PASS가 필요하다. 순서: 제작 → 검수 3회 → 원장님께 알림·동의 → 내신 Wiki 저장
+ * <p>검수(사용자 지시 2026-11-19, 2026-11-22 대표 지시로 2곳 → 3곳, 2026-12-09 원장 지시로 1곳): 학습지·예상문제·직보·주간 시험지는 만든 세션이 아닌
+ * <b>다른 세션 1곳 이상</b>이 기출 대조·모델 HTML 반영·원장 요구 반영·F2R 로고를 확인하고 {@code f2r_pc_task_review}로 PASS를 남겨야
+ * DONE으로 끝낼 수 있다. FIX가 나오면 고친 뒤 다시 1곳의 PASS가 필요하다. 순서: 제작 → 검수 1회 → 원장님께 알림·동의 → 내신 Wiki 저장
  * → (원장 지시가 있으면) 디지털 모의고사 탑재 준비.
  *
  * <p>제작 공장(대표 지시 2026-11-22): 요청에 track(과목·시험 구분 9종)을 주면 시험 범위 쪽수 구간·기출/시험범위 자료 위치·문항 표시를
@@ -60,13 +61,21 @@ public class CoordPcTaskService {
   static final String DEFAULT_WORKER = "CLOUD";
   /** 검수가 필요한 작업 종류(OTHER는 내용이 제각각이라 제외). */
   static final Set<String> REVIEWED_TYPES = Set.of("WORKSHEET", "EXPECTED", "JIKBO", "WEEKLY");
-  /** 대표 지시 2026-11-22: 만든 세션이 아닌 세션 최소 3곳. */
-  static final int REQUIRED_REVIEWS = 3;
+  /** 대표 지시 2026-11-22: 만든 세션이 아닌 세션 최소 1곳(2026-12-09 원장 지시로 3곳 → 1곳). */
+  static final int REQUIRED_REVIEWS = 1;
   /** 검수 체크 항목 — PASS면 모두 true여야 한다. original은 대표 결정(2026-11-22)으로 더한 다섯째 항목. */
   static final List<String> REVIEW_CHECKS = List.of("pastExamStyle", "modelHtml", "operatorRequest", "logo", "original");
+  private static final int EXAM_BRIEF_VERSION = 2;
+  private static final String SESSION_MODEL = "제작·검수 세션 모델: Sonnet 5.5. 제작 세션과 독립 검수 세션 모두 같은 모델을 선택한다.";
+  private static final String LESSON_SCOPE = "시험 범위 레슨의 문법·어휘만 쓴다.";
+  private static final String SOURCE_RULE = "학습지·교재의 영영풀이·예문·해설도 그대로 옮기지 않는다.";
+  private static final String FONT_SETUP = "조판 전에 F2R 저장소 루트에서 `bash ops/fonts/ko/install.sh`를 실행한다."
+      + " 저장소가 없으면 woori73/feel2real-buildit을 받아 실행한다. 지문은 나눔명조 또는 고운바탕, 발문·표는 Pretendard를 우선한다.";
+  private static final String PDF_CHECK = "PDF에 사용한 글꼴이 포함됐는지 확인하고 모든 쪽을 열어 한글 깨짐 없음(□ 0개)을 확인한다.";
+  private static final String EXAM_INSTRUCTIONS = SESSION_MODEL + "\n" + LESSON_SCOPE + " " + SOURCE_RULE + "\n" + FONT_SETUP + " " + PDF_CHECK;
   static final Map<String, String> CHECK_LABEL = Map.of("pastExamStyle", "기출 발문·선택지·편집·부호 대조",
-      "modelHtml", "기존 학습지 HTML 모델 반영", "operatorRequest", "원장님 요구 반영", "logo", "첫 페이지 F2R 로고",
-      "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음)");
+      "modelHtml", "기존 학습지 HTML 모델 반영 및 수식·그림 깨짐 없음. " + PDF_CHECK, "operatorRequest", "원장님 요구 반영. 요청자에 맞는 형식이 모두 있다. " + LESSON_SCOPE, "logo", "첫 페이지 F2R 로고",
+      "original", "새로 쓴 문항(다른 회사 지문·문항·그림 없음). " + SOURCE_RULE);
   /** 기출 형식과 새로 쓰기의 경계(원장 지시 2026-12-02 국어 시범: 발문 유사를 FIX로 보는 검수가 반복됨). 지시서에는 넣지 않는다(briefHash 불변). */
   static final String STEM_RULE = "발문(질문 틀, 예: 「윗글에 대한 이해로 적절한 것은?」)은 기출 형식을 따르는 것이므로 기출과 같아도 FIX 사유가 아니다."
       + " 지문·보기·선지·해설 문장은 기출과 한 줄씩 대조해 같거나 거의 같은 문장이 없어야 한다(정답이 되는 핵심 내용은 같아도 되고 문장만 달라야 한다).";
@@ -83,6 +92,7 @@ public class CoordPcTaskService {
   /** 문제제작 완료 메일. 없으면(시험 등) 메일 없이 완료만 한다. */
   private FactoryResultMailer mailer;
   private FactoryFiles factoryFiles;
+  @Autowired private CodiHometaxJobs hometax;
 
   @Autowired
   void setFactoryFiles(FactoryFiles factoryFiles) {
@@ -91,6 +101,8 @@ public class CoordPcTaskService {
   /** 다운로드 링크는 F2R 사이트 주소만 받는다(다른 사이트 링크를 메일로 퍼뜨리지 않음). */
   static final List<String> DOWNLOAD_HOSTS = List.of("https://feel2real.co.kr/", "https://www.feel2real.co.kr/");
   static final int MAX_DOWNLOADS = 10;
+  /** 끝난 작업 목록에 싣는 요약 길이. */
+  static final int DONE_SUMMARY_MAX = 120;
 
   private final CodiProductionUsage usage;
 
@@ -113,6 +125,22 @@ public class CoordPcTaskService {
 
   private CodiSettingsService settings;
 
+  /** 클라우드 작업자 바로 깨우기. 없거나 설정이 없으면 지금처럼 대기열에만 올린다. */
+  private CodiWorkerDispatch workerDispatch;
+
+  @Autowired(required = false)
+  void setWorkerDispatch(CodiWorkerDispatch workerDispatch) {
+    this.workerDispatch = workerDispatch;
+  }
+
+  private boolean autoStart(String preferred) {
+    return workerDispatch != null && cloud(preferred) && workerDispatch.configured();
+  }
+
+  private static boolean cloud(String preferred) {
+    return "CLOUD".equals(preferred) || "ANY".equals(preferred);
+  }
+
   /** 원장 설정(Wiki 자동 저장). 없으면 기본값 켜짐. */
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   void setSettings(CodiSettingsService settings) {
@@ -128,7 +156,8 @@ public class CoordPcTaskService {
   /** source: 요청이 들어온 곳 — MCP(Claude 대화) 또는 WEB(제작 현황판 화면). */
   @Transactional
   public Map<String, Object> request(AuthenticatedPrincipal p, String source, String clientName, JsonNode a) {
-    boolean tutor = p != null && "TUTOR".equals(p.role()) && "MCP".equals(source);
+    boolean inbox = "INBOX".equals(source) && p != null && p.codiAcademyId() != null;
+    boolean tutor = inbox || p != null && "TUTOR".equals(p.role()) && "MCP".equals(source);
     if (!tutor) CoordinatorService.requireAdmin(p);
     var account = tutor ? usage.account(p) : new CodiProductionUsage.Account(
         CodiProductionUsage.F2R_ACADEMY, CodiProductionUsage.F2R_BUSINESS);
@@ -151,12 +180,21 @@ public class CoordPcTaskService {
     plan.put("academyId", account.academyId());
     plan.put("action", KIND);
     plan.put("type", type);
+    if (REVIEWED_TYPES.contains(type)) {
+      plan.put("briefVersion", EXAM_BRIEF_VERSION);
+      plan.put("requesterType", FactoryAudience.parse(text(a, "requesterType")).name());
+    }
     Map<String, Object> factory = FactoryPlan.section(a);
     boolean school = factory == null || FactoryPlan.SCHOOL_TRACKS.contains(factory.get("track"));
     Map<String, Object> exam = examContext(a, type, school);
+    if (school) exam.put("subject", factory == null ? "영어" : factory.get("subject"));
     plan.put("exam", exam);
     if (factory != null) plan.put("factory", factory);
-    if (a.has("modelFrom") && a.get("modelFrom").isObject()) plan.put("modelFrom", examContext(a.get("modelFrom"), "OTHER", true));
+    if (a.has("modelFrom") && a.get("modelFrom").isObject()) {
+      var model = examContext(a.get("modelFrom"), "OTHER", true);
+      if (school) model.put("subject", exam.get("subject"));
+      plan.put("modelFrom", model);
+    }
     if (a.hasNonNull("count")) {
       int count = a.get("count").asInt();
       if (count < 1 || count > 200) throw new IllegalArgumentException("문항 수는 1~200입니다.");
@@ -186,7 +224,7 @@ public class CoordPcTaskService {
     }
     String track = factory == null ? FactoryPlan.DEFAULT_TRACK : (String) factory.get("track");
     List<String> head = new ArrayList<>(List.of("제작 작업"));
-    if (!FactoryPlan.DEFAULT_TRACK.equals(track)) head.add(FactoryPlan.TRACK_LABEL.get(track));
+    if (!FactoryPlan.DEFAULT_TRACK.equals(track)) head.add("OTHER".equals(track) ? (String) exam.get("subject") : FactoryPlan.TRACK_LABEL.get(track));
     if (!examLabel(exam).isEmpty()) head.add(examLabel(exam));
     String title = String.join(" · ", head) + " · " + TYPE_LABEL.get(type)
         + (plan.containsKey("count") ? " " + plan.get("count") + "문항" : "");
@@ -200,6 +238,8 @@ public class CoordPcTaskService {
     job.moveTo(CoordJob.QUEUED, now);
     jobs.save(job);
     log(job, source, p.loginId(), null, CoordJob.QUEUED, "PC 작업 맡김 · " + TYPE_LABEL.get(type));
+    boolean autoStart = autoStart(preferred);
+    if (autoStart) workerDispatch.jobReady(job.getJobId(), KIND, CoordJob.QUEUED);
     Map<String, Object> out = view(job, false);
     if (tutor) {
       out.put("message", "학원 제작 요청을 대기열에 올렸습니다. 진행과 완료 파일은 f2r_pc_task_list에서 확인할 수 있습니다.");
@@ -209,7 +249,12 @@ public class CoordPcTaskService {
         + ("ANY".equals(preferred) ? "" : ", " + wait + "분 안에 가져가지 않으면 다른 기기가 대신 처리할 수 있습니다") + ". "
         + ("ACADEMY_PC".equals(preferred) || "HOME_LAPTOP".equals(preferred)
             ? "휴대폰 Claude 앱 → Code → " + WORKER_LABEL.get(preferred) + " 세션에서 「대기 작업 처리해줘」라고 하면 됩니다."
-            : "클라우드 제작 세션이 매시간 대기열을 확인해 자동으로 처리합니다(제작 → 다른 세션 검수 3곳 → 완료). 끝나면 받을 이메일로 내려받기 링크가 갑니다."
+            : autoStart
+                ? "클라우드 작업 세션을 바로 부릅니다(제작 → 다른 세션 검수 1곳 → 완료). 세션이 시작되면 「" + CodiWorkerDispatch.STARTED_LABEL
+                    + "」으로 보이고, 끝나면 받을 이메일로 내려받기 링크가 갑니다."
+                : cloud(preferred) && workerDispatch != null && workerDispatch.disconnectedNotice().isPresent()
+                ? workerDispatch.disconnectedNotice().get()
+                : "클라우드 제작 세션이 매시간 대기열을 확인해 자동으로 처리합니다(제작 → 다른 세션 검수 1곳 → 완료). 끝나면 받을 이메일로 내려받기 링크가 갑니다."
                 + " 바로 시작하려면 Claude 앱 → Code → 새 세션에서 「F2R 대기 작업 처리해줘(worker=CLOUD)」라고 하면 됩니다.")
         + " 진행은 f2r_pc_task_list로 봅니다.");
     return out;
@@ -237,6 +282,10 @@ public class CoordPcTaskService {
       if (includeDone) jobs.findTop10ByUserIdAndKindAndStatusNotInOrderByCreatedAtDesc(p.userId(), KIND, active)
           .reversed().forEach(j -> jobsToShow.put(j.getJobId(), j));
     } else {
+      if (CodiHometaxJobs.PC.equalsIgnoreCase(worker) && hometax != null) {
+        Long demoAcademy = hometax.academy(p);
+        if (demoAcademy != null) jobs.findHometaxQueue(demoAcademy, LocalDateTime.now(clock)).forEach(j -> jobsToShow.put(j.getJobId(), j));
+      }
       if ("CLOUD".equalsIgnoreCase(worker)) {
         jobs.findCloudQueue(p.userId()).forEach(j -> jobsToShow.put(j.getJobId(), j));
       }
@@ -244,6 +293,10 @@ public class CoordPcTaskService {
           .forEach(j -> jobsToShow.putIfAbsent(j.getJobId(), j));
     }
     for (CoordJob j : jobsToShow.values()) {
+      if (CodiHometaxJobs.SOURCE.equals(j.getSource()) && (hometax == null
+          || !Objects.equals(hometax.academy(p), academyId(j))
+          || CoordJob.QUEUED.equals(j.getStatus()) && !LocalDateTime.now(clock).isBefore(j.getExpiresAt())
+          || worker != null && !worker.isBlank() && !CodiHometaxJobs.PC.equalsIgnoreCase(worker))) continue;
       if (tutor && !tenantJob(j, account)) continue;
       boolean active = CoordJob.QUEUED.equals(j.getStatus()) || CoordJob.RUNNING.equals(j.getStatus());
       if (active) {
@@ -251,9 +304,12 @@ public class CoordPcTaskService {
         if (!tutor && worker != null && !worker.isBlank() && CoordJob.QUEUED.equals(j.getStatus())) {
           v.put("claimable", waitLeftMinutes(j, worker.strip().toUpperCase()) == 0);
         }
+        if (CoordFactoryService.stalled(j, events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId()), LocalDateTime.now(clock))) {
+          v.put("stalled", true);
+        }
         open.add(v);
       }
-      else if (includeDone) done.add(view(j, false));
+      else if (includeDone) done.add(compactDone(view(j, false)));
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("open", open);
@@ -274,8 +330,15 @@ public class CoordPcTaskService {
 
   @Transactional
   public Map<String, Object> claim(AuthenticatedPrincipal p, String jobId, String worker, String session, String grantId) {
-    CoordJob j = own(p, jobId);
+    CoordinatorService.requireAdmin(p);
+    CoordJob j = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireWorkerOwns(p, j);
     String w = worker == null ? "" : worker.strip().toUpperCase();
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())
+        && (!CodiHometaxJobs.PC.equals(w) || !LocalDateTime.now(clock).isBefore(j.getExpiresAt()))) {
+      throw new AccessDeniedException("유효한 시연 작업을 해당 학원 PC에서 가져와 주세요.");
+    }
     if (!WORKERS.contains(w)) throw new IllegalArgumentException("worker는 ACADEMY_PC·HOME_LAPTOP·CLOUD 중 하나입니다(이 기기의 CLAUDE.md 참고).");
     if (!CoordJob.QUEUED.equals(j.getStatus())) throw new IllegalStateException("대기 중인 작업만 가져갈 수 있습니다(지금: " + j.getStatus() + ").");
     long left = waitLeftMinutes(j, w);
@@ -289,10 +352,15 @@ public class CoordPcTaskService {
     log(j, "PC", p.loginId(), CoordJob.QUEUED, CoordJob.RUNNING, WORKER_LABEL.get(w) + "가 가져감 · " + MAKER_MARK + maker);
     Map<String, Object> out = view(j, true);
     out.put("makerSession", maker);
-    if (grantId != null) {
+    if (grantId != null && !CodiHometaxJobs.SOURCE.equals(j.getSource())) {
       String token = UUID.randomUUID().toString();
       j.bindFactoryUpload(factoryClaimHash(grantId, token));
       out.put("upload_session", token);
+    }
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())) {
+      String ticket = UUID.randomUUID().toString();
+      j.bindFactoryUpload(CodiWorkScreen.ticketHash(j.getJobId(), ticket));
+      out.put("screen_ticket", ticket);
     }
     JsonNode plan = JSON.readTree(j.getPlanJson());
     out.put("workInstructions", workInstructions(plan, j.getJobId()));
@@ -346,12 +414,14 @@ public class CoordPcTaskService {
     boolean school = FactoryPlan.isSchool(plan);
     StringBuilder s = new StringBuilder();
     s.append("[검수] ").append(plan.path("title").asText()).append(" (jobId ").append(jobId).append(")\n");
-    s.append("새로 띄운 세션이다. 만든 세션의 설명을 믿지 말고 파일과 기출만 보고 판단한다. 판단 기준은 briefMarkdown(제작 지시서)뿐이다.\n");
+    s.append(SESSION_MODEL).append("\n");
+    s.append("새로 띄운 세션이다. 만든 세션의 설명을 믿지 말고 파일과 기출만 보고 판단한다. 원장님 요청은 briefMarkdown(제작 지시서)에서 읽고, 아래 체크리스트에 따라 검수한다.\n");
     s.append("1. briefMarkdown을 끝까지 읽는다. 함께 받은 briefHash는 3번에 그대로 넣는다.\n");
-    s.append("2. ").append(school ? "get_final_context(" + ctxArgs(plan.path("exam")) + ")로 같은 시험의 past_exams·final_deliverables를 읽고"
+    s.append("2. ").append(school ? "get_final_context(" + ctxArgs(plan, plan.path("exam")) + ")로 같은 시험의 past_exams·final_deliverables를 읽고"
         : "지시서의 「기출 자료 위치」·「시험범위 자료 위치」에 적힌 자료를 읽고")
         .append(", outputs/").append(jobId).append("/ 의 결과물을 문항마다 대조한다. 확인 항목 ").append(REVIEW_CHECKS.size()).append("개:\n");
     for (String c : REVIEW_CHECKS) s.append("   - ").append(c).append(": ").append(CHECK_LABEL.get(c)).append("\n");
+    s.append(subjectInstructions(plan));
     s.append("   정답은 가리고 직접 풀어 확인한다. 시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
     s.append("   기출 형식과 새로 쓰기의 경계: ").append(STEM_RULE).append("\n");
     s.append("3. f2r_pc_task_review(jobId, reviewer=<받은 이름>, briefHash, verdict=PASS|FIX, checks{").append(String.join(", ", REVIEW_CHECKS))
@@ -367,7 +437,7 @@ public class CoordPcTaskService {
    */
   @Transactional
   public Map<String, Object> review(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordJob j = lockTask(p, jobId);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 검수할 수 있습니다(지금: " + j.getStatus() + ").");
     String expectedHash = briefHash(brief(JSON.readTree(j.getPlanJson()), j.getJobId()));
     if (!expectedHash.equals(text(a, "briefHash"))) {
@@ -411,7 +481,7 @@ public class CoordPcTaskService {
    */
   @Transactional
   public Map<String, Object> stage(AuthenticatedPrincipal p, String jobId, JsonNode a) {
-    CoordJob j = own(p, jobId);
+    CoordJob j = lockTask(p, jobId);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 단계를 남길 수 있습니다(지금: " + j.getStatus() + ").");
     String stage = text(a, "stage").toUpperCase();
     if (!FactoryStage.REPORTABLE.contains(stage)) throw new IllegalArgumentException("stage는 SCOPE·DRAFT·REVIEW 중 하나입니다.");
@@ -432,6 +502,17 @@ public class CoordPcTaskService {
     requireWorkerOwns(p, j);
     if (!CoordJob.RUNNING.equals(j.getStatus())) throw new IllegalStateException("처리 중인 작업만 끝낼 수 있습니다(지금: " + j.getStatus() + ").");
     boolean ok = !"FAILED".equalsIgnoreCase(text(a, "outcome"));
+    if (CodiHometaxJobs.SOURCE.equals(j.getSource())) {
+      var now = LocalDateTime.now(clock);
+      String outcome = text(a, "outcome");
+      if (!Set.of("DONE", "FAILED").contains(outcome))
+        throw new IllegalArgumentException("DONE 또는 FAILED 결과가 필요합니다.");
+      String summary = ok ? "가명 장부 입력 연습 완료 · 원장 확인 대기" : "학원 PC에서 입력 연습을 확인해 주세요.";
+      if (ok) j.complete(JSON.writeValueAsString(Map.of("summary", summary)), now);
+      else j.fail(summary, now);
+      log(j, "PC", p.loginId(), CoordJob.RUNNING, j.getStatus(), summary);
+      return view(j, false);
+    }
     String summary = clip(text(a, "summary"), 2000);
     if (summary.isEmpty()) throw new IllegalArgumentException("summary(무엇을 만들어 어디에 저장했는지)가 필요합니다.");
     String type = JSON.readTree(j.getPlanJson()).path("type").asText();
@@ -450,12 +531,27 @@ public class CoordPcTaskService {
     for (var file : downloads) {
       FactoryFiles.downloadFileId(file.get("url")).ifPresent(fileId -> factoryFiles.requireJobFile(j.getJobId(), fileId));
     }
+    JsonNode plan = JSON.readTree(j.getPlanJson());
+    if (ok && plan.has("requesterType")) {
+      Map<String, String> filenames = new LinkedHashMap<>();
+      if (factoryFiles != null) {
+        for (var file : factoryFiles.boardFiles(List.of(jobId)).getOrDefault(jobId, List.of())) {
+          filenames.put(file.get("path"), file.get("filename"));
+        }
+      }
+      FactoryAudience.parse(plan.get("requesterType").asText()).verifyDownloads(downloads, filenames);
+    }
     if (!downloads.isEmpty()) result.put("downloads", downloads);
     if (ok && REVIEWED_TYPES.contains(type)) {
       usage.recordExamCompletion(academyId(j), j.getJobId(), j.getSource());
     }
+    if (ok && plan.has("requesterType")) {
+      var formats = FactoryAudience.parse(plan.path("requesterType").asText()).formats;
+      result.put("formats", formats);
+      summary += "\n제공 형식: " + String.join(", ", formats);
+      result.put("summary", summary);
+    }
     if (ok && mailer != null) {
-      JsonNode plan = JSON.readTree(j.getPlanJson());
       result.put("delivery", mailer.deliver(j.getUserId(), plan.path("deliverTo").asText(""),
           plan.path("title").asText(), summary, downloads));
     }
@@ -486,26 +582,59 @@ public class CoordPcTaskService {
     return out;
   }
 
-  /** 대기 중인 작업 취소(이미 처리 중이면 거절). */
+  /**
+   * 대기 중인 작업 취소. 처리 중이면 현황판 「멈춘 작업 취소」와 같은 규칙({@link CoordFactoryService#stalled})으로
+   * 하루 넘게 멈춘 것만 취소하고, 아직 움직이는 작업은 거절한다.
+   */
   @Transactional
   public Map<String, Object> cancel(AuthenticatedPrincipal p, String jobId) {
     if (!CoordinatorMcpPolicy.allowsOnboarding(p)) throw new AccessDeniedException("원장 또는 관리자만 쓸 수 있습니다.");
     CoordJob j = findTask(jobId);
     if (!j.getUserId().equals(p.userId())
         || "TUTOR".equals(p.role()) && !tenantJob(j, usage.account(p))) throw new AccessDeniedException("본인 작업만 취소할 수 있습니다.");
+    if (CoordJob.RUNNING.equals(j.getStatus())) return cancelStalled(p, j);
     if (!CoordJob.QUEUED.equals(j.getStatus())) throw new IllegalStateException("대기 중인 작업만 취소할 수 있습니다.");
     j.moveTo(CoordJob.CANCELLED, LocalDateTime.now(clock));
     log(j, "MCP", p.loginId(), CoordJob.QUEUED, CoordJob.CANCELLED, "PC 작업 취소");
     return view(j, false);
   }
 
+  /** 처리 중 작업은 잠근 뒤 이력을 읽어, 그사이 단계 보고가 들어왔으면 취소하지 않는다. */
+  private Map<String, Object> cancelStalled(AuthenticatedPrincipal p, CoordJob found) {
+    CoordJob j = jobs.findLockedByJobIdAndKind(found.getJobId(), KIND).orElse(found);
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (!CoordFactoryService.stalled(j, events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId()), now)) {
+      throw new IllegalStateException("기기가 처리 중인 작업이라 취소할 수 없어요. 하루 넘게 멈추면 취소할 수 있어요.");
+    }
+    j.moveTo(CoordJob.CANCELLED, now);
+    log(j, "MCP", p.loginId(), CoordJob.RUNNING, CoordJob.CANCELLED, "원장이 멈춘 제작 작업을 취소");
+    return view(j, false);
+  }
+
+  /** 끝난 작업 목록은 짧게: 요약·실패 이유를 줄여 대화 토큰을 아낀다(내려받기 링크는 그대로). */
+  private static Map<String, Object> compactDone(Map<String, Object> v) {
+    if (v.get("result") instanceof Map<?, ?> r && r.get("summary") instanceof String summary) {
+      Map<String, Object> result = new LinkedHashMap<>();
+      r.forEach((k, val) -> result.put(String.valueOf(k), val));
+      result.put("summary", shorten(summary));
+      v.put("result", result);
+    }
+    if (v.get("error") instanceof String error) v.put("error", shorten(error));
+    return v;
+  }
+
+  private static String shorten(String s) {
+    return s.length() > DONE_SUMMARY_MAX ? s.substring(0, DONE_SUMMARY_MAX) + "…" : s;
+  }
+
   /* ---------------- 할 일 지시문 ---------------- */
 
   /**
    * PC의 Claude Code가 따를 지시문. 기존 내신 Wiki 「문제 만들기」 흐름, 그 학교 최근 기출(past_exams), Wiki의 기존 완성본 HTML을 모델로
-   * 쓰고, 다른 세션 3회 검수 → 원장님 알림·동의 → Wiki 저장 → (지시 시) 디지털 모의고사 탑재 준비 순서를 따른다.
+   * 쓰고, 다른 세션 1회 검수 → 원장님 알림·동의 → Wiki 저장 → (지시 시) 디지털 모의고사 탑재 준비 순서를 따른다.
    */
   static String brief(JsonNode plan, String jobId) {
+    if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
     String type = plan.path("type").asText();
     StringBuilder s = new StringBuilder();
     s.append("# 제작 지시서 — ").append(plan.path("title").asText()).append("\n\n");
@@ -526,6 +655,10 @@ public class CoordPcTaskService {
       List<String> labels = FactoryPlan.itemLabels(plan);
       s.append("- 문항 표시: ").append(labels.isEmpty() ? "지정 없음" : String.join(" / ", labels) + " — 문항마다 어느 것인지 적는다").append("\n");
     }
+    if (plan.path("exam").has("subject")) {
+      s.append("- 내신 Wiki 과목: ").append(plan.path("exam").path("subject").asText()).append("\n");
+      s.append(subjectInstructions(plan));
+    }
     s.append("- 문항 수: ").append(plan.hasNonNull("count") ? plan.get("count").asInt() + "문항" : "지정 없음(기출·모델과 같게)").append("\n");
     if (plan.has("modelFrom")) {
       s.append("- 모델로 삼을 다른 시험: ").append(examLabel(JSON.convertValue(plan.path("modelFrom"), Map.class))).append("\n");
@@ -535,6 +668,14 @@ public class CoordPcTaskService {
     String note = plan.path("instructions").asText("");
     s.append(note.isBlank() ? "> (따로 지시 없음)" : "> " + note.replace("\n", "\n> ")).append("\n\n");
     s.append("## 제작 기준 (모두 지킬 것)\n\n");
+    // 배포 전 생성된 작업은 검수자가 이미 받은 Markdown과 해시를 그대로 재현한다.
+    boolean revisedBrief = plan.path("briefVersion").asInt(1) == EXAM_BRIEF_VERSION;
+    if (plan.has("requesterType")) {
+      s.append(FactoryAudience.parse(plan.path("requesterType").asText()).instructions()).append("\n");
+    }
+    if (revisedBrief) {
+      s.append(EXAM_INSTRUCTIONS).append("\n\n");
+    }
     s.append("1. **기출 형식**: ").append(school ? "내신 Wiki `past_exams`에서 이 학교의 가장 최근 기출부터 보고"
             : "이 시험의 가장 최근 기출부터 보고(공인시험은 출제 방식이 바뀌었는지 먼저 확인)")
         .append(" 발문 문구·선택지(①~⑤)·문항 배치·편집·")
@@ -553,11 +694,13 @@ public class CoordPcTaskService {
     if (REVIEWED_TYPES.contains(type)) {
       s.append("## 검수 체크리스트 (검수 세션은 문항마다 확인)\n\n");
       s.append("- [ ] pastExamStyle — 발문·선택지·편집·부호가 ").append(school ? "이 학교" : "이 시험").append(" 최근 기출과 같다\n");
-      s.append("- [ ] modelHtml — 기존 학습지 HTML의 레이아웃·머리글·번호·교사용 답안을 따랐다\n");
+      s.append("- [ ] modelHtml — 기존 학습지 HTML의 레이아웃·머리글·번호·교사용 답안을 따랐다").append(revisedBrief ? ". " + PDF_CHECK : "").append("\n");
       s.append("- [ ] operatorRequest — 문항 수").append(plan.hasNonNull("count") ? "(" + plan.get("count").asInt() + ")" : "")
-          .append("와 위 「원장님 지시」의 항목을 하나도 빠짐없이 지켰고, 정답을 직접 풀어 맞았다\n");
+          .append("와 위 「원장님 지시」의 항목을 하나도 빠짐없이 지켰고, 정답을 직접 풀어 맞았다").append(revisedBrief ? ". " + LESSON_SCOPE : "")
+          .append(plan.has("requesterType") ? " 요청자에 맞는 형식이 모두 있다." : "").append("\n");
       s.append("- [ ] logo — 첫 페이지에 F2R 로고가 있다\n");
-      s.append("- [ ] original — 지문·보기·선지·해설이 모두 새로 쓴 것이다(기출·교재·다른 회사 자료의 지문·문항·그림을 옮기지 않았다)\n\n");
+      s.append("- [ ] original — 지문·보기·선지·해설이 모두 새로 쓴 것이다(기출·교재·다른 회사 자료의 지문·문항·그림을 옮기지 않았다)")
+          .append(revisedBrief ? ". " + SOURCE_RULE : "").append("\n\n");
       s.append("시험 범위 구간을 벗어난 문항이 없는지도 함께 본다.\n");
       s.append("하나라도 어긋나면 FIX와 고칠 점(문항 번호 포함)을 남긴다. 검수 세션은 파일을 고치지 않는다.\n\n");
       s.append("## 순서\n\n① 기출 분석 → ② 시험범위 자료 → ③ 변형·유사 문제 제작 → ④ 다른 세션 ").append(REQUIRED_REVIEWS)
@@ -573,14 +716,27 @@ public class CoordPcTaskService {
     return CoordinatorService.sha256(brief).substring(0, 12);
   }
 
+  private static String subjectInstructions(JsonNode plan) {
+    String track = FactoryPlan.track(plan);
+    if (!Set.of("MATH", "SCIENCE", "OTHER").contains(track)) return "";
+    String layout = "Sonnet 5.5로 제작·검수한다. bash ops/math/install.sh 실행 후 수식은 KaTeX(또는 MathJax)로 조판하고 PDF에서 수식 깨짐 0을 확인한다. "
+        + "그래프·도형·실험 그림은 SVG로 직접 그리고 다른 회사 그림은 쓰지 않는다.\n";
+    return Set.of("MATH", "SCIENCE").contains(track) ? layout + "정답을 가린 채 다른 풀이로 한 번 더 검산한다.\n" : layout;
+  }
+
   static String workInstructions(JsonNode plan, String jobId) {
+    if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
     String type = plan.path("type").asText();
     JsonNode exam = plan.path("exam");
-    String ctx = ctxArgs(exam);
+    String ctx = ctxArgs(plan, exam);
     boolean reviewed = REVIEWED_TYPES.contains(type);
     boolean school = FactoryPlan.isSchool(plan);
     StringBuilder s = new StringBuilder();
     s.append("[제작 작업] ").append(plan.path("title").asText()).append(" (jobId ").append(jobId).append(")\n");
+    if (reviewed) {
+      s.append(EXAM_INSTRUCTIONS).append("\n");
+    }
+    s.append(subjectInstructions(plan));
     s.append("0. 먼저 이 결과의 briefMarkdown(제작 지시서)을 outputs/").append(jobId).append("/BRIEF.md로 저장하고 끝까지 읽는다.")
         .append(" 아래 모든 단계는 이 지시서를 기준으로 한다.\n");
     s.append("   공정 보고(원장님 제작 현황판에 보인다): 기출 분석을 마치면 f2r_pc_task_stage(jobId, stage=SCOPE, note), 시험범위 자료를 확인하고")
@@ -598,7 +754,7 @@ public class CoordPcTaskService {
     s.append("3. 모델 HTML: ").append(school ? "final_deliverables[].html_text(기존 학습지·완성본)와 weekly_exam_finals를 모델로" : "기존 F2R 학습지·완성본을 모델로")
         .append(" 같은 A4 레이아웃·머리글·").append("문항 번호·서식·교사용 답안 구성을 따른다.");
     if (plan.has("modelFrom")) {
-      s.append(" 이 시험에 완성본이 없으면 get_final_context(").append(ctxArgs(plan.path("modelFrom")))
+      s.append(" 이 시험에 완성본이 없으면 get_final_context(").append(ctxArgs(plan, plan.path("modelFrom")))
           .append(")의 final_deliverables[].html_text를 모델로 쓴다.");
     }
     s.append(" 모델이 하나도 없으면 원장님께 알리고 기존 FINAL 형식(A4 2단)으로 만든다.\n");
@@ -619,7 +775,7 @@ public class CoordPcTaskService {
           .append("④ 첫 쪽 안내 문구(출제 유형 등)가 실제 문항과 맞는지 ⑤ 지문·자료가 시험 범위 안인지 ")
           .append("⑥ 선지·지문 문장을 기출과 한 줄씩 대조(").append(STEM_RULE).append(") 확인하고, 어긋나면 고친 뒤 검수에 넘긴다.\n");
       s.append(step++).append(". 검수(필수, 최소 ").append(REQUIRED_REVIEWS).append("회, 자동 — 원장님께 검수 세션을 열어 달라고 하지 않는다): 제작을 마치면 f2r_pc_task_stage(REVIEW) 뒤 ")
-          .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, 서로 다른 reviewer 이름 AUTO-REVIEW-1·2·3). ")
+          .append("이 세션에서 **새 하위 에이전트 ").append(REQUIRED_REVIEWS).append("개를 검수마다 따로** 띄운다(Agent 도구, reviewer 이름 AUTO-REVIEW-1, 다시 띄우면 AUTO-REVIEW-2처럼 새 이름). ")
           .append("각 하위 에이전트에는 jobId=").append(jobId).append("·outputs 파일 경로·시험 정보·원본 자료(기출·시험범위 파일) 위치만 주고, 제작 과정의 설명·판단은 주지 않는다. ")
           .append("하위 에이전트를 쓸 수 없는 환경이면 터미널에서 claude -p \"F2R 검수 jobId=").append(jobId).append(" reviewer=REVIEW-1\"처럼 새 세션으로 자동 실행한다. 검수 세션은 outputs 파일과 ").append(school ? "get_final_context의 기출" : "지시서에 적힌 기출 자료").append("을 문항마다 대조해 ① 기출 발문·선택지·편집·부호")
           .append(" ② 기존 학습지 HTML 모델 반영 ③ 원장님 요구(f2r_pc_task_list의 이 작업 count·instructions — 원장님께 다시 묻지 않음) 반영 ④ 첫 페이지 F2R 로고 ⑤ 지문·보기·선지·해설을 새로 썼는지(다른 회사 지문·문항·그림 없음)를 확인하고 f2r_pc_task_review")
@@ -637,6 +793,7 @@ public class CoordPcTaskService {
     }
     if (school) {
       if (!autoSave) s.append(step++).append(". 원장님 동의 후 내신 Wiki 저장: ");
+      s.append("모든 Wiki 저장 도구에 subject=").append(JSON.writeValueAsString(wikiSubject(plan))).append("을 전달한다. ");
       switch (type) {
         case "JIKBO" -> s.append("save_jikbo(").append(ctx).append(", title, html_text)");
         case "WEEKLY" -> s.append("register_weekly_exam_draft(문제지·해설지 canonical A4 HTML, 검토 대기 REVIEW)");
@@ -658,12 +815,16 @@ public class CoordPcTaskService {
     } else {
       s.append("   디지털 모의고사 탑재는 원장님이 따로 지시할 때만 한다.\n");
     }
-    s.append(step++).append(". 완성 파일(문제지·정답 해설 PDF, 필요하면 HTML·HWPX)을 ")
+    if (reviewed) {
+      var audience = FactoryAudience.parse(plan.path("requesterType").asText(""));
+      s.append(audience.instructions()).append(" 각 파일 이름과 다운로드 표시 이름에 형식을 적는다.\n");
+    }
+    s.append(step++).append(". 요청자용 완성 파일을 ")
         .append("f2r_pc_task_upload_begin(jobId, filename, label, upload_session=claim 응답값)으로 파일마다 티켓을 받아 ")
         .append("curl --data-binary로 F2R에 올린다. 받은 url을 다음 단계의 downloads에 넣는다. ")
         .append("셸이 없으면 올리기를 건너뛰고 완료 보고에 그 사유를 적는다.\n");
     s.append(step).append(". 끝나면 f2r_pc_task_finish(jobId, outcome=DONE, summary=무엇을 어디에 저장했는지, wikiRef=Wiki 자료 id·제목,"
-        + " downloads=[{label, url}] — 완성 PDF·HWPX의 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
+        + " downloads=[{label, url}] — 위 형식별 다운로드 이름과 https://feel2real.co.kr/ 링크. 요청자 이메일로 링크가 함께 갑니다).")
         .append(" 못 하면 outcome=FAILED와 이유.\n");
     s.append("   게시(학생 풀이 페이지 탑재)는 원장님이 제작 현황판(/dashboard/factory)에서 승인한다 — 세션이 스스로 올리지 않는다.\n");
     if (FactoryPlan.DEFAULT_TRACK.equals(FactoryPlan.track(plan))) {
@@ -734,6 +895,10 @@ public class CoordPcTaskService {
     out.put("updatedAt", j.getUpdatedAt().format(MINUTE));
     boolean running = CoordJob.RUNNING.equals(j.getStatus());
     boolean reviewed = REVIEWED_TYPES.contains(plan.path("type").asText());
+    if (CoordJob.QUEUED.equals(j.getStatus()) && workerDispatch != null && cloud(plan.path("preferredWorker").asText())) {
+      if (events.existsByJobIdAndActor(j.getJobId(), CodiWorkerDispatch.ACTOR)) out.put("progress", CodiWorkerDispatch.STARTED_LABEL);
+      workerDispatch.disconnectedNotice().ifPresent(notice -> out.put("autoStart", notice));
+    }
     if (running && (reviewed || cardStages != null)) {
       var history = events.findAllByJobIdOrderByAtAscEventIdAsc(j.getJobId());
       if (reviewed) {
@@ -800,9 +965,25 @@ public class CoordPcTaskService {
     return v == null || v.isBlank() ? "적지 않음" : v;
   }
 
-  private static String ctxArgs(JsonNode e) {
+  private static String wikiSubject(JsonNode plan) {
+    String track = FactoryPlan.track(plan);
+    String previous = FactoryPlan.DEFAULT_TRACK.equals(track) ? "영어" : FactoryPlan.TRACK_LABEL.get(track);
+    return FactoryPlan.isSchool(plan) ? plan.path("exam").path("subject").asText(previous) : "";
+  }
+
+  private static String ctxArgs(JsonNode plan, JsonNode e) {
+    String subject = wikiSubject(plan);
     return "school='" + e.path("school").asText() + "', grade='" + e.path("grade").asText() + "', year="
-        + e.path("year").asText("") + ", semester='" + e.path("semester").asText() + "', exam='" + e.path("exam").asText() + "'";
+        + e.path("year").asText("") + ", semester='" + e.path("semester").asText() + "', exam='" + e.path("exam").asText() + "'"
+        + (subject.isEmpty() ? "" : ", subject=" + JSON.writeValueAsString(subject));
+  }
+
+  private CoordJob lockTask(AuthenticatedPrincipal p, String jobId) {
+    CoordinatorService.requireAdmin(p);
+    CoordJob job = jobs.findLockedByJobIdAndKind(jobId == null ? "" : jobId, KIND)
+        .orElseThrow(() -> new IllegalArgumentException("작업을 찾을 수 없습니다."));
+    requireWorkerOwns(p, job);
+    return job;
   }
 
   private CoordJob own(AuthenticatedPrincipal p, String jobId) {
@@ -813,6 +994,10 @@ public class CoordPcTaskService {
   }
 
   private void requireWorkerOwns(AuthenticatedPrincipal p, CoordJob job) {
+    if (CodiHometaxJobs.SOURCE.equals(job.getSource())
+        && (hometax == null || !Objects.equals(hometax.academy(p), academyId(job)))) {
+      throw new AccessDeniedException("본인 시연 학원의 학원 PC에서만 처리할 수 있습니다.");
+    }
     if (!job.getUserId().equals(p.userId()) && !tenantJob(job)) {
       throw new AccessDeniedException("본인 작업만 다룰 수 있습니다.");
     }

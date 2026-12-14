@@ -86,4 +86,25 @@ class CsatEnglishPageControllerTest {
     assertThat(new ClassPathResource(CsatEnglishPageController.PDF_PATH).exists()).isTrue();
     assertThat(new ClassPathResource("static/" + CsatEnglishPageController.PDF_PATH).exists()).isFalse();
   }
+
+  @Test
+  @DisplayName("given 재원생 앱 코드 로그인 학생(네이버 로그인 없음) when PDF then 로그인으로 보내지 않고 PDF를 준다")
+  void studentAppSessionGetsPdf() throws Exception {
+    // given
+    Resource pdf = new ByteArrayResource("%PDF-1.7 test".getBytes()) {
+      @Override
+      public boolean exists() {
+        return true;
+      }
+    };
+    var controller = new CsatEnglishPageController(pdf);
+    var appStudent = new AuthenticatedPrincipal(-7L, "app:3", "STUDENT_APP");
+
+    // when
+    var res = controller.pdf(appStudent);
+
+    // then
+    assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(res.getBody()).isSameAs(pdf);
+  }
 }

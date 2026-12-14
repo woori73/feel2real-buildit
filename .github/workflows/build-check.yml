@@ -57,6 +57,7 @@ jobs:
         run: |
           bash scripts/deploy/f2r_app_guard.test.sh
           bash scripts/deploy/f2r_luna_env.test.sh
+          bash scripts/deploy/f2r_codi_voice.test.sh
 
       - name: Sitewide Luna router contract tests
         run: python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_sitewide_luna.py -v
@@ -67,8 +68,13 @@ jobs:
           python3 -m pip install -q -r problem-generator/wiki-backend-src/requirements.txt
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_mcp_confirm_important_saves.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_contexts.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_factory_subjects.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_material_pages.py -v
           python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_pdf.py -v
+          python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_weekly_exam_manage.py -v
+
+      - name: SES inbox receipt policy
+        run: python3 -m unittest discover -s ops/codi-inbox -v
 
       - name: Dynamic density (T02) unit tests
         # 순수 함수(표준 라이브러리만): D 점수·노이즈 비율·컨텍스트 토큰 예산 배정 — docs/f2r-llm/DYNAMIC_DENSITY.md
@@ -77,6 +83,10 @@ jobs:
       - name: Exam security paper mark simulation tests
         # 표준 라이브러리만: 사람 눈·카메라 모형, 좌석 코드, 다이내믹 덴서티 배정 — docs/exam-security/PAPER_MARK.md
         run: python3 -m unittest discover -s scripts/exam_security -p 'test_*.py' -v
+
+      - name: Pre-high mock exam missing explanation census tests
+        # 예비고1 모의고사 1~7부 해설 빠진 문항 세기 — docs/temp/csat-missing-explanations.md
+        run: python3 -m unittest discover -s scripts/prehigh -p 'test_missing_explanations.py' -v
 
       - name: Naesin Library classification and production import guard
         run: python3 -m unittest discover -s scripts/naesin -p 'test_*.py' -v
@@ -114,18 +124,38 @@ jobs:
           node --test
           src/test/js/grammar_review_batch.test.js
           src/test/js/studio_catalog.test.js
+          src/test/js/codi_scroll_bottom.test.js
+          src/test/js/codi_message_markup.test.js
+          src/test/js/codi_view_cards.test.js
+          src/test/js/codi_app_update.test.js
+          src/test/js/codi_assistant_gather.test.js
+          src/test/js/codi_menu_assistants.test.js
+          src/test/js/codi_home_assistants.test.js
+          src/test/js/codi_character.test.js
+          src/test/js/codi_show_ask.test.js
           src/test/js/easy_attendance_view.test.js
           src/test/js/easy_connections_view.test.js
           src/test/js/hub_view.test.js
           src/test/js/coord_approvals_view.test.js
           src/test/js/easy_records_view.test.js
           src/test/js/pwa.test.js
+          src/test/js/exam_check.test.js
+          src/test/js/pre_high_review.test.js
+          src/test/js/pre_high_records.test.js
+          src/test/js/naesin_common.test.js
+          src/test/js/student_app_admin.test.js
           src/test/js/factory_summary.test.js
           src/test/js/wiki_materials.test.js
           src/test/js/exam_security_lens.test.js
           src/test/js/codi_voice_input.test.js
           src/test/js/codi_chat.test.js
+          src/test/js/student_codi.test.js
           src/test/js/codi_work_agent.test.js
+          src/test/js/codi_next_steps.test.js
+          src/test/js/codi_assistant_settings.test.js
+          src/test/js/codi_proactive_alerts.test.js
+          src/test/js/codi_morning_brief.test.js
+          src/test/js/codi_conversation_history.test.js
           src/test/js/parent_notices.test.js
           src/test/js/admin_members_view.test.js
           src/test/js/account_password_email.test.js
@@ -212,9 +242,6 @@ jobs:
           tar -czf /tmp/buildit-wiki-backend.tgz -C /tmp/buildit-wiki-backend-src backend requirements.txt
           echo "wiki frontend baked into static resources; backend tgz ready"
 
-      - name: Codi staging launcher isolation tests
-        run: python3 -m unittest discover -s ops/codi-staging -p 'test_*.py'
-
       - name: Build bootJar only (no deploy)
         run: ./gradlew clean bootJar --no-daemon
 
@@ -233,6 +260,10 @@ jobs:
           ./gradlew test --no-daemon
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyPathRedirectInterceptorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.KstTimeTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.PageNotFoundRedirectControllerTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.config.PageNotFoundRedirectIntegrationTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenAvailabilityTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpScreenFindTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
@@ -284,9 +315,16 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticePreviewTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiNoticeCompositionTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiGeneralConversationTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReadsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
+          --tests "*McpToolParityTest"
+          --tests "*LgMcpTest"
+          --tests "*LgThinQTest"
+          --tests "*CodiVaultServiceTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScheduledAbsencesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiClaudeTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstart.cafe.*"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminCredentialServiceTest"
@@ -315,6 +353,10 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsageTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordAnswerKeyServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCoordinatorToolsTest"
+          --tests "*McpInboxTest"
+          --tests "*InboxMailReceiverTest"
+          --tests "*InboxApprovalTest"
+          --tests "*InboxPreviewTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadTicketsTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFilesTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpLedgerAppTest"
@@ -511,6 +553,10 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart6StoreTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighPart6ControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.PreHighPart6TemplateTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighReviewBuilderTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheetTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighRecorderHookTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighVocabularyControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ReturnUrlPolicyTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.security.AcademyLmsSecurityIntegrationTest"
@@ -591,12 +637,8 @@ jobs:
           retention-days: 7
 
       - name: Stage build artifacts (SHA-bound)
-        # 운영 배포용 main JAR 또는 모바일 파일럿 내부 PR의 스테이징 JAR.
-        # PR 아티팩트 이름에는 실제 빌드한 테스트 병합 커밋의 SHA를 쓴다.
-        if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'pull_request' && github.base_ref == 'feat/codi-mobile-pilot' &&
-           github.event.pull_request.head.repo.full_name == github.repository)
+        # 운영 배포용 main JAR (스테이징은 2026-12-10 폐지 — 운영만 빌드한다).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
@@ -610,10 +652,7 @@ jobs:
           echo "app.jar SHA256: $(sha256sum /tmp/build-artifacts/app.jar | cut -d' ' -f1)"
 
       - name: Upload bootJar artifact (SHA-bound)
-        if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'pull_request' && github.base_ref == 'feat/codi-mobile-pilot' &&
-           github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: app-jar-${{ github.sha }}
@@ -692,6 +731,16 @@ jobs:
           fc-match -f '%{family}\n' 'Noto Sans KR'
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
+      - name: Ensure screen recording is available
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Install browser test client for Codi onboarding
+        run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
+
       - name: Raise MySQL max_connections for cached Spring test contexts
         # 테스트 JVM이 Spring 컨텍스트를 캐시하고 컨텍스트마다 Hikari 풀(기본 10)을 유지한다.
         # 컨텍스트 15개 이상이 되면 MySQL 기본 max_connections(151)에 닿아, 마지막에 뜨는 컨텍스트가
@@ -701,10 +750,11 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SET GLOBAL max_connections=500"
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SHOW VARIABLES LIKE 'max_connections'"
       - name: Prepare isolated schemas for notice metering and onboarding tests
-        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE codi_agent_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
       - name: Run MySQL integration tests
         env:
           F2R_STUDIO_MYSQL_TEST: 'true'
+          CODI_AGENT_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_agent_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_onboarding_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
           CODI_ONBOARDING_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
           CODI_ONBOARDING_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
@@ -726,13 +776,17 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AcademyAssistantResetRestartMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.AdminAnalyticsBreakdownMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteEventMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAbsenceScheduleMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAttendanceMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLessonRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMySqlTest"
+          --tests "*InboxMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.FactoryUploadMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordLectureQuotaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpTutorPilotMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpCodiOnboardingMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentAttendanceMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiFirstSetupMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.AdminCredentialRotationMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.controller.TemporaryPasswordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.controller.AssistantSwitchOffMySqlTest"
@@ -751,6 +805,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.AcademyEasyBusinessSchemaIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyTutorCsvWorkflowMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyLedgerAutopilotMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyFixedExpenseMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.user.google.EnrolledApprovalMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyAgentFlowMySqlTest"
@@ -760,6 +815,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionConfirmBypassIndependentMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.EasyCollectionReviewHashMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.ExamAssignmentMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.PreHighExamRecordMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.TestPrepFlowMySqlIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.TestPrepPagesMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.program.ProgramPublicEntryMySqlTest"
@@ -783,6 +839,17 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.agentmedia.AgentDashboardBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioEntryLinkBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsPublicApiDefaultOffMySqlTest"
+
+      - name: Print complete Codi browser output on MySQL test failure
+        if: failure()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for log in build/verification/codi-browser/*.log; do
+            echo "::group::${log##*/}"
+            cat "$log"
+            echo "::endgroup::"
+          done
 
       - name: Admissions member Muse smoke (one real call, isolated DB only)
         # Reuse the successful one-call evidence for d72d921c; do not repeat paid Muse calls on merge updates.
@@ -820,6 +887,23 @@ jobs:
           path: build/reports/studio-entry-qa
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Upload synthetic Codi memory card rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-person-memory/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-person-memory-390
+          path: build/reports/codi-person-memory
+          retention-days: 30
+
+      - name: Upload Codi work screen rehearsal
+        if: ${{ !cancelled() && hashFiles('build/reports/codi-work-screen/timing.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codi-work-screen-390
+          path: build/reports/codi-work-screen
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload MySQL test report
         if: always()

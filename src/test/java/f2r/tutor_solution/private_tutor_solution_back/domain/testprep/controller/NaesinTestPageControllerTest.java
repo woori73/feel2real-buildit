@@ -14,6 +14,15 @@ class NaesinTestPageControllerTest {
   }
 
   @Test
+  void givenPublishedDemo_whenSchoolListOpens_thenOnePaperIsVisibleUnderDemoSchool() {
+    var exams = List.of(exam("TP-NAESIN-DEMO-ABC-R01", "시연 시험", "", 5));
+    var rows = NaesinTestPageController.schoolRows(exams);
+    assertThat(rows).filteredOn(r -> r.school().slug().equals("codi-demo"))
+        .singleElement().satisfies(r -> assertThat(r.rounds()).isEqualTo(1));
+    assertThat(NaesinTestPageController.toRow(exams.getFirst()).questionCount()).isEqualTo(5);
+  }
+
+  @Test
   @DisplayName("given 내신 회차 제목·부제, when toRow면 회차·세트명·묶음·범위·시간·만점을 나눈다")
   void toRowSplitsTitle() {
     // given

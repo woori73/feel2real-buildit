@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -31,6 +32,8 @@ public class StudentAppCodeService {
   static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   static final int LENGTH = 8;
   public static final String APP_PATH = "/naesintest/app";
+  /** F2R 학원 전용 코디(재원생 파일럿 2026-12-26). 초대 링크로 들어온 학생의 첫 화면. */
+  public static final String CODI_PATH = "/naesintest/app/codi";
 
   private final StudentAppCodeRepository codes;
   private final EasyStudentRepository students;
@@ -143,8 +146,9 @@ public class StudentAppCodeService {
     return new CodeStatus(c.isActive(), c.getCodeTail(), str(c.getIssuedAt()), str(c.getLastUsedAt()));
   }
 
+  /** 서버 기본 시간대(운영 UTC)로 기록한 시각 → 화면용 한국 시간 글자(2026-12-13, 「9시간 늦게 보임」). */
   private static String str(LocalDateTime t) {
-    return t == null ? null : t.withNano(0).toString();
+    return t == null ? null : KstTime.toKst(t).withNano(0).toString();
   }
 
   EasyStudent lockEnrolled(Long studentId) {

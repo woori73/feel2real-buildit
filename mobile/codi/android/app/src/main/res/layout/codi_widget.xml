@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/codi_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/codi_widget_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="12dp">
+
+    <!-- 입체 새싹 코디(대기). 교체는 res/drawable-nodpi/codi_widget_face.webp 한 파일만 바꾼다. -->
+    <ImageView
+        android:id="@+id/codi_widget_face"
+        android:layout_width="96dp"
+        android:layout_height="96dp"
+        android:contentDescription="@string/codi_widget_face"
+        android:scaleType="fitCenter"
+        android:src="@drawable/codi_widget_face" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/codi_widget_title"
+            android:textColor="#1F5137"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView android:id="@+id/codi_widget_line1" style="@style/CodiWidgetLine" android:text="@string/codi_widget_loading" />
+        <TextView android:id="@+id/codi_widget_line2" style="@style/CodiWidgetLine" android:visibility="gone" />
+        <TextView android:id="@+id/codi_widget_line3" style="@style/CodiWidgetLine" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

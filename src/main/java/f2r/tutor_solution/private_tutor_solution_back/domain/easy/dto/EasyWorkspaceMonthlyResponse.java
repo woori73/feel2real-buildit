@@ -22,8 +22,32 @@ public record EasyWorkspaceMonthlyResponse(
     boolean periodClosed,
     Sources sources,
     List<EasyWorkspaceTransactionResponse> recentTransactions,
-    List<EasyDashboardResponse.EasyOverdueStudent> overdueStudents
+    List<EasyDashboardResponse.EasyOverdueStudent> overdueStudents,
+    Upcoming upcoming
 ) {
+  public EasyWorkspaceMonthlyResponse(String month, Long businessId, String businessName, long income,
+      long expense, long profit, long receivable, long studentCount, long collectedCount,
+      long importStagedCount, long ledgerSavedCount, long journalPostedCount, long openReviewCount,
+      long evidenceReviewCount, String closingStatus, boolean periodClosed, Sources sources,
+      List<EasyWorkspaceTransactionResponse> recentTransactions,
+      List<EasyDashboardResponse.EasyOverdueStudent> overdueStudents) {
+    this(month, businessId, businessName, income, expense, profit, receivable, studentCount, collectedCount,
+        importStagedCount, ledgerSavedCount, journalPostedCount, openReviewCount, evidenceReviewCount,
+        closingStatus, periodClosed, sources, recentTransactions, overdueStudents, Upcoming.none(profit));
+  }
+
+  /**
+   * 예정(고정 지출·미래 날짜 지출) — 손익(profit)에 넣지 않는다. expectedProfit = profit − total(예정 포함 예상 손익).
+   */
+  public record Upcoming(List<UpcomingItem> items, long total, long expectedProfit) {
+    public static Upcoming none(long profit) {
+      return new Upcoming(List.of(), 0L, profit);
+    }
+  }
+
+  public record UpcomingItem(String kind, Long fixedExpenseId, Long txnId, String date, String name, long amount,
+      String label) {}
+
   public record Sources(
       String amounts,
       String collection,

@@ -14,7 +14,7 @@
   WM.KIND = { PAST_EXAM: '기출문제', SCHOOL_PRINT: '시험범위 · 학교 프린트', EXAM_ANALYSIS: '기출 분석', AI_WORK_LOG: 'AI 작업기록', final: '완성본(FINAL)', jikbo: '직보' };
 
   /** 시험 Context 한 줄 이름: 「신구중 2학년 2026 2학기 기말」 */
-  WM.label = c => [c.school, c.grade, c.year, c.semester, c.exam].filter(v => v !== undefined && v !== null && String(v) !== '').join(' ');
+  WM.label = c => [c.school, c.grade, c.year, c.semester, c.exam, c.subject].filter(v => v !== undefined && v !== null && String(v) !== '').join(' ');
 
   /** Context 목록을 학교·학년으로 묶는다: [{name, contexts:[…]}] (위키가 준 순서 그대로). */
   WM.group = contexts => {
@@ -34,7 +34,8 @@
   };
 
   /** 쿼리 문자열(학교·학년·연도·학기·시험). */
-  WM.query = c => ['school', 'grade', 'year', 'semester', 'exam'].map(k => k + '=' + encodeURIComponent(c[k] == null ? '' : c[k])).join('&');
+  WM.query = c => ['school', 'grade', 'year', 'semester', 'exam'].map(k => k + '=' + encodeURIComponent(c[k] == null ? '' : c[k])).join('&')
+    + (c.subject ? '&subject=' + encodeURIComponent(c.subject) : '');
 
   /** 올리기 전 확인: 빈 칸·확장자·크기. 문제가 없으면 ''. */
   WM.checkUpload = (v, file) => {
@@ -77,6 +78,7 @@
     const problem = WM.checkUpload(v, file);
     if (problem) throw new Error(problem);
     const fd = new FormData();
+    if (v.subject) fd.append('subject', v.subject.trim());
     fd.append('core_type', 'school_print');
     fd.append('material_type', v.type);
     ['school', 'grade', 'year', 'semester', 'exam'].forEach(k => fd.append(k, String(v[k]).trim()));

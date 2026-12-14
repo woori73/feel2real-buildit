@@ -52,29 +52,87 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
       @Param("includeUnassigned") boolean includeUnassigned);
 
-  interface MonthlyRow {
-    Long getStudentId();
-    String getName();
-    Long getFee();
-    Long getPaymentId();
-    Long getBalance();
-    Number getHasLink();
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT s.name FROM easy_students s JOIN links l ON l.student_id=s.student_id WHERE l.business_id=:bid
+      """, nativeQuery = true)
+  List<String> linkedNames(@Param("bid") long businessId);
+
+  interface SetupCounts {
+    long getEnrolled();
+    long getUnassigned();
+    long getNoFee();
+    long getClasses();
+    long getBills();
   }
 
   @Query(value = """
       WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
       """ + BUSINESS_LINKS + """
+      , assigned AS (
+        SELECT DISTINCT m.student_id FROM easy_class_members m JOIN easy_classes c ON c.class_id=m.class_id
+        WHERE c.business_id=:bid AND c.status='ACTIVE' AND m.released_on IS NULL
+      )
+      SELECT COUNT(*) AS enrolled, COUNT(*)-COUNT(a.student_id) AS unassigned,
+             COUNT(*)-COUNT(s.monthly_fee) AS noFee,
+             (SELECT COUNT(*) FROM easy_classes WHERE business_id=:bid AND status='ACTIVE') AS classes,
+             (SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=:bid AND target_month=:month) AS bills
+      FROM (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
+      JOIN easy_students s ON s.student_id=b.student_id LEFT JOIN assigned a ON a.student_id=b.student_id
+      """, nativeQuery = true)
+  SetupCounts setupCounts(@Param("bid") long businessId, @Param("month") String month);
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE status='ENROLLED'),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT student_id FROM links WHERE business_id=:bid
+      """, nativeQuery = true)
+  List<Long> enrolledIds(@Param("bid") long businessId);
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE student_id=:id),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT business_id FROM links
+      """, nativeQuery = true)
+  List<Long> studentBusinesses(@Param("id") long studentId);
+
+  interface MonthlyRow {
+    Long getStudentId();
+    String getName();
+    Long getFee();
+    Long getPaymentId();
+    Long getBilledAmount();
+    Long getBalance();
+    Number getHasLink();
+  }
+
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students
+                      WHERE status='ENROLLED' AND (:studentId IS NULL OR student_id=:studentId)),
+      """ + BUSINESS_LINKS + """
       SELECT s.student_id AS studentId,s.name,s.monthly_fee AS fee,p.payment_id AS paymentId,
-             GREATEST(p.billed_amount-p.paid_amount,0) AS balance,
+             p.billed_amount AS billedAmount, GREATEST(p.billed_amount-p.paid_amount,0) AS balance,
              EXISTS(SELECT 1 FROM easy_tuition_bill_links l WHERE l.payment_id=p.payment_id
-                    AND l.status='ACTIVE' AND l.expires_at>:now) AS hasLink
+                    AND l.status='ACTIVE' AND l.expires_at>:now
+                    AND CAST(l.bank_name AS BINARY) = CAST((CASE WHEN eb.pending_billing_effective_at <= :now
+                         THEN eb.pending_billing_bank_name ELSE eb.billing_bank_name END) AS BINARY)
+                    AND REPLACE(l.bank_account_no, '-', '') = REPLACE((CASE WHEN eb.pending_billing_effective_at <= :now
+                         THEN eb.pending_billing_account_no ELSE eb.billing_account_no END), '-', '')
+                    AND CAST(l.bank_account_holder AS BINARY) = CAST((CASE WHEN eb.pending_billing_effective_at <= :now
+                         THEN eb.pending_billing_account_holder ELSE eb.billing_account_holder END) AS BINARY)) AS hasLink
       FROM easy_students s JOIN (SELECT DISTINCT student_id FROM links WHERE business_id=:bid) b
         ON s.student_id=b.student_id
+      JOIN easy_businesses eb ON eb.business_id=:bid
       LEFT JOIN easy_tuition_payments p ON p.business_id=:bid AND p.student_id=s.student_id AND p.target_month=:month
       ORDER BY s.student_id LIMIT 301
       """, nativeQuery = true)
   List<MonthlyRow> monthlyRoster(@Param("bid") long bid, @Param("month") String month,
-      @Param("now") java.time.LocalDateTime now);
+      @Param("now") java.time.LocalDateTime now, @Param("studentId") Long studentId);
+
+  default List<MonthlyRow> monthlyRoster(long bid, String month, java.time.LocalDateTime now) {
+    return monthlyRoster(bid, month, now, null);
+  }
 
   default List<Row> rows(Long businessId, Collection<Long> ids) {
     return rows(businessId, ids, true);

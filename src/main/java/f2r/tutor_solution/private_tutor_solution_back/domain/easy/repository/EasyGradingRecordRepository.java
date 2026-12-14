@@ -13,6 +13,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EasyGradingRecordRepository extends JpaRepository<EasyGradingRecord, Long> {
+  List<EasyGradingRecord> findTop10ByBusiness_BusinessIdAndStatusAndGradedOnBetweenOrderByGradedOnDescGradingIdDesc(
+      Long businessId, String status, java.time.LocalDate from, java.time.LocalDate through);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select g from EasyGradingRecord g where g.business.businessId = :businessId and g.gradingId = :gradingId")
   Optional<EasyGradingRecord> lockResult(@Param("businessId") Long businessId, @Param("gradingId") Long gradingId);
@@ -40,4 +43,8 @@ public interface EasyGradingRecordRepository extends JpaRepository<EasyGradingRe
   List<EasyGradingRecord> findByLessonRecord_LessonRecordId(Long lessonRecordId);
 
   List<EasyGradingRecord> findByBusiness_BusinessIdAndStatusOrderByGradedOnDescGradingIdDesc(Long businessId, String status);
+
+  /** 채점 기록 정리(f2r_grading_cleanup): 한 학원의 특정 출처·상태 기록. */
+  List<EasyGradingRecord> findByBusiness_BusinessIdAndSourceAndStatusOrderByGradingIdAsc(Long businessId, String source,
+      String status);
 }

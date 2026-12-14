@@ -17,16 +17,20 @@ public final class PreHighVocabularyAttempt {
   private final UUID id = UUID.randomUUID();
   private final List<Question> questions;
   private final int[] answers;
+  private final Instant startedAt;
   private int index;
   private Instant deadline;
 
   public PreHighVocabularyAttempt(List<Question> questions, Instant now) {
     this.questions = List.copyOf(questions);
     this.answers = new int[questions.size()];
+    this.startedAt = now;
     deadline = now.plusSeconds(questions.getFirst().seconds());
   }
 
   public UUID id() { return id; }
+  /** 응시를 시작한 때(새 응시 기록의 응시 일시·걸린 시간). */
+  public Instant startedAt() { return startedAt; }
   public boolean finished() { return index == answers.length; }
 
   public State state(Instant now) {

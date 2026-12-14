@@ -32,6 +32,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 import uuid
 
@@ -40,6 +41,7 @@ if __package__:
 else:
     import workspace as wiki_workspace
 
+from jsonschema import Draft202012Validator
 from mcp.server.mcpserver import MCPServer
 from pydantic import ValidationError
 from starlette.applications import Starlette
@@ -54,7 +56,7 @@ mcp = MCPServer(
     name='buildit-wiki',
     # tool 수정 시 bump — 일부 MCP client가 serverInfo.version 변화로
     # tool 목록 캐시를 무효화한다(재접속 없이도 새 tool을 다시 discover하도록).
-    version='10',
+    version='12',
     instructions=(
         '내신 Wiki 시험 Context(학교/학년/연도/학기/시험)를 읽고 FINAL/직보 완성본을 '
         '저장한다. get_final_context/get_jikbo_context가 반환한 자료를 다시 스스로 '
@@ -87,8 +89,11 @@ def _confirm_secret() -> bytes:
 
 
 def _confirm_digest(tool: str, payload: dict, expires: int) -> str:
-    body = json.dumps({'tool': tool, 'payload': payload, 'expires': expires},
-                      ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    envelope = {'tool': tool, 'payload': payload, 'expires': expires}
+    if identity := wiki_workspace.current_identity():
+        envelope['owner'] = identity.user_id
+        envelope['workspace'] = wiki_workspace.current_workspace().workspace_id
+    body = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
     return hmac.new(_confirm_secret(), body.encode('utf-8'), hashlib.sha256).hexdigest()
 
 
@@ -119,7 +124,7 @@ def _exam_label(school: str, grade: str, year, semester: str, exam: str) -> str:
 
 
 @mcp.tool()
-def get_final_context(school: str, grade: str, year: int, semester: str, exam: str) -> dict:
+def get_final_context(school: str, grade: str, year: int | None = None, semester: str = '', exam: str = '', subject: str = '영어') -> dict:
     """FINAL Workspace Context를 반환한다. 실제 기출 원본(PAST_EXAM), 기출 분석(EXAM_ANALYSIS, exam_analyses), AI 작업기록(AI_WORK_LOG),
     출제자 Digital Twin, 학교 프린트, 학생 오답, 수업 인사이트, 기존 제작 문제, 기존 FINAL 완성본을
     시험 Context(학교/학년/연도/학기/시험) 기준으로 한 번에 담아 반환한다. 운영
@@ -132,17 +137,25 @@ def get_final_context(school: str, grade: str, year: int, semester: str, exam: s
     (조용히 빠지지 않는다). PDF·이미지·HWP(X) 기출은 body_text 없이 original_api_path만 노출한다 —
     PDF·이미지 원본(기출·학교 프린트)은 get_material_pages(material_id=항목 id)로 쪽 그림을 받아 읽는다."""
     from main import get_final_workspace_context
-    return get_final_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam)
+    return get_final_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam, subject=subject)
 
 
 @mcp.tool()
-def get_jikbo_context(school: str, grade: str, year: int, semester: str, exam: str) -> dict:
+def get_jikbo_context(school: str, grade: str, year: int | None = None, semester: str = '', exam: str = '', subject: str = '영어') -> dict:
     """직보 Workspace Context를 반환한다. 직보는 학교 프린트(학습지 원본)를 근거로 만든다.
     school_prints(본문 포함), latest_final(있으면), FINAL 이후 수업 인사이트, 학생 반복 오답을
     담는다. FINAL이 없어도 학교 프린트가 있으면 ready=true다. 제작 문제/Digital Twin 전체는
     담지 않는다. 운영 GET /api/workspaces/jikbo/context와 완전히 같은 데이터다."""
     from main import get_jikbo_workspace_context
-    return get_jikbo_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam)
+    return get_jikbo_workspace_context(school=school, grade=grade, year=year, semester=semester, exam=exam, subject=subject)
+
+
+@mcp.tool()
+def list_exam_contexts() -> list[dict]:
+    """원장 작업 공간에서 학교 자료가 있는 학교·학년·연도·학기·시험·과목과 자료 건수를 봅니다.
+    시험 자료 원문과 학생 정보는 포함하지 않습니다."""
+    from main import list_material_contexts
+    return list_material_contexts()
 
 
 @mcp.tool()
@@ -162,7 +175,7 @@ def get_material_pages(material_id: int, start_page: int = 1, page_count: int = 
     from mcp.server.mcpserver.utilities.types import Image
     with get_db() as conn:
         row = conn.execute(
-            'SELECT id,title,material_type,core_type,school,grade,year,semester,exam,original_name,original_type,original_blob '
+            'SELECT id,title,material_type,core_type,school,grade,year,semester,exam,student_id,original_name,original_type,original_blob '
             'FROM exam_material_sets WHERE id=?', (int(material_id),)).fetchone()
     if not row:
         raise ValueError(f'자료 {material_id}를 찾지 못했습니다.')
@@ -177,6 +190,9 @@ def get_material_pages(material_id: int, start_page: int = 1, page_count: int = 
     if result['kind'] == 'text':
         head['text'] = result['text']
         head['text_truncated'] = result['text_truncated']
+    if wiki_workspace.current_identity() and row['student_id'] is not None:
+        head['original_images_withheld'] = True
+        return [json.dumps(head, ensure_ascii=False)]
     return [json.dumps(head, ensure_ascii=False)] + [Image(data=p['jpeg'], format='jpeg') for p in result['pages']]
 
 
@@ -194,7 +210,9 @@ def get_csat_weakness(student: str) -> dict:
     if not name:
         raise ValueError('student(학생 이름)는 비어 있을 수 없습니다.')
     students = list_students()
-    matched = [s for s in students if (s.get('name') or '').strip() == name]
+    matched = [s for s in students if (s.get('name') or '').strip() == name
+               or (wiki_workspace.current_identity() and
+                   _student_alias((s.get('name') or '').strip()) == name)]
     if not matched:
         candidates = [s.get('name') for s in students if name in (s.get('name') or '')][:10]
         raise ValueError(f"학생 '{name}'을(를) 찾을 수 없습니다. 후보: {candidates}")
@@ -259,7 +277,7 @@ def get_csat_problem_context(student: str, include_questions: bool = True) -> di
 
 
 def _save_deliverable(kind: str, school: str, grade: str, year: int, semester: str, exam: str,
-                       title: str, html_text: str, json_text: str) -> dict:
+                       title: str, html_text: str, json_text: str, subject: str = '영어') -> dict:
     school, grade, semester, exam = school.strip(), grade.strip(), semester.strip(), exam.strip()
     if not school or not grade or not semester or not exam:
         raise ValueError('school/grade/semester/exam은 비어 있을 수 없습니다.')
@@ -270,7 +288,7 @@ def _save_deliverable(kind: str, school: str, grade: str, year: int, semester: s
     try:
         return create_final_deliverable(
             kind, school, grade, year, semester, exam, title,
-            None, None, json_text, html_text=html_text,
+            None, None, json_text, html_text=html_text, subject=subject,
         )
     except HTTPException as exc:
         raise ValueError(str(exc.detail)) from exc
@@ -278,21 +296,21 @@ def _save_deliverable(kind: str, school: str, grade: str, year: int, semester: s
 
 def _deliverable_with_confirmation(tool: str, kind_label: str, kind: str, school: str, grade: str, year: int,
                                    semester: str, exam: str, title: str, html_text: str, json_text: str,
-                                   confirm_token: str) -> dict:
-    payload = {'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam,
+                                   confirm_token: str, subject: str = '영어') -> dict:
+    payload = {'subject': subject, 'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam,
                'title': title, 'html_text': html_text, 'json_text': json_text}
-    summary = (f'{_exam_label(school, grade, year, semester, exam)} {kind_label} 완성본 저장'
+    summary = (f'{_exam_label(school, grade, year, semester, exam)} {kind_label} 완성본 저장 · {subject}'
                + (f' · 제목 「{title.strip()}」' if title.strip() else '')
                + f' · HTML {len(html_text)}자 / JSON {len(json_text)}자')
     pending = _needs_confirmation(tool, payload, confirm_token, summary)
     if pending:
         return pending
-    return _save_deliverable(kind, school, grade, year, semester, exam, title, html_text, json_text)
+    return _save_deliverable(kind, school, grade, year, semester, exam, title, html_text, json_text, subject)
 
 
 @mcp.tool()
 def save_final(school: str, grade: str, year: int, semester: str, exam: str,
-               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '') -> dict:
+               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '', subject: str = '영어') -> dict:
     """LLM이 완성한 FINAL 결과물을 kind='final'로 저장한다. html_text(완성된 HTML) 또는
     json_text(구조화된 JSON 결과물) 중 최소 하나는 반드시 있어야 한다. 기존
     POST /api/final-deliverables와 완전히 같은 저장 경로를 그대로 사용하며, 새 저장
@@ -300,18 +318,18 @@ def save_final(school: str, grade: str, year: int, semester: str, exam: str,
     [확인 필요] confirm_token 없이 부르면 저장하지 않고 needs_confirmation·summary·confirm_token을
     돌려준다. 사용자에게 summary를 보여 주고 동의하면 같은 값 + confirm_token으로 다시 부른다."""
     return _deliverable_with_confirmation('save_final', 'FINAL', 'final', school, grade, year, semester, exam,
-                                          title, html_text, json_text, confirm_token)
+                                          title, html_text, json_text, confirm_token, subject)
 
 
 @mcp.tool()
 def save_jikbo(school: str, grade: str, year: int, semester: str, exam: str,
-               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '') -> dict:
+               title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '', subject: str = '영어') -> dict:
     """LLM이 완성한 직보 결과물을 kind='jikbo'로 저장한다. save_final과 같은 저장
     경로를 kind만 바꿔 그대로 사용한다. 저장 직후 get_jikbo_context를 다시 호출하면
     jikbo_deliverables에서 결과가 보인다.
     [확인 필요] save_final과 같이 confirm_token 없이 부르면 확인 요청만 돌려준다."""
     return _deliverable_with_confirmation('save_jikbo', '직보', 'jikbo', school, grade, year, semester, exam,
-                                          title, html_text, json_text, confirm_token)
+                                          title, html_text, json_text, confirm_token, subject)
 
 
 @mcp.tool()
@@ -363,7 +381,7 @@ def save_generated_test(school: str, grade: str, source_material: str, questions
                         target_vocabulary: list[str] = [], target_grammar: list[str] = [],
                         target_passage: str = '', year: int | None = None, semester: str = '',
                         exam: str = '전체', publisher: str = '', lesson: str = '',
-                        material_type: str = '', external_id: str = '') -> dict:
+                        material_type: str = '', external_id: str = '', subject: str = '영어') -> dict:
     """Wiki에서 생성한 시험문항을 '시험(Test)' 단위로 Generated Question Store에 영구 저장한다.
 
     Wiki 학습자료로 문제를 생성했으면 사용자가 따로 저장을 지시하지 않아도 문제 생성 workflow의
@@ -393,7 +411,7 @@ def save_generated_test(school: str, grade: str, source_material: str, questions
 
     try:
         payload = GeneratedTestCreate(
-            school=school, grade=grade, source_material=source_material, questions=list(questions or []),
+            subject=subject, school=school, grade=grade, source_material=source_material, questions=list(questions or []),
             source_page=source_page, test_type=test_type, title=title, digital_twin=digital_twin,
             twin_pattern=twin_pattern, difficulty=difficulty, target_vocabulary=list(target_vocabulary or []),
             target_grammar=list(target_grammar or []), target_passage=target_passage, year=year,
@@ -449,7 +467,7 @@ def register_weekly_exam_draft(
     answer_explanation_name: str = 'answer-explanation.html',
     production_verification_name: str = 'production-verification.md',
     source_material_ids: list[int] | None = None,
-    confirm_token: str = '',
+    confirm_token: str = '', subject: str = '영어',
 ) -> dict:
     """[쓰기 도구] 문제지·해설지를 하나의 Weekly Exam으로 등록한다. 제작·검수 MD는
     있으면 production_verification_md로 함께 전달하고, 없으면 생략한다.
@@ -464,7 +482,7 @@ def register_weekly_exam_draft(
     from weekly_exam import WeeklyExamReviewRequest, register_draft
     try:
         payload = WeeklyExamReviewRequest(
-            school=school, grade=grade, year=year, semester=semester, examType=exam_type,
+            subject=subject, school=school, grade=grade, year=year, semester=semester, examType=exam_type,
             round=round, setType=set_type, questionCount=question_count,
             studentPaper=student_paper_html, answerExplanation=answer_explanation_html,
             productionVerification=production_verification_md, contextStatus=context_status,
@@ -475,13 +493,13 @@ def register_weekly_exam_draft(
     except ValidationError as exc:
         raise ValueError('Weekly Exam DRAFT 검증 실패: ' + str(exc)) from exc
     confirm_payload = {
-        'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam_type': exam_type,
+        'subject': subject, 'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam_type': exam_type,
         'round': round, 'set_type': set_type, 'question_count': question_count,
         'student_paper_html': student_paper_html, 'answer_explanation_html': answer_explanation_html,
         'production_verification_md': production_verification_md, 'context_status': context_status,
         'source_material_ids': list(source_material_ids or []),
     }
-    summary = (f'{_exam_label(school, grade, year, semester, exam_type)} {round}회차 {set_type} '
+    summary = (f'{_exam_label(school, grade, year, semester, exam_type)} {subject} {round}회차 {set_type} '
                f'Weekly Exam 등록(등록 즉시 완성본으로 보임) · {question_count}문항')
     pending = _needs_confirmation('register_weekly_exam_draft', confirm_payload, confirm_token, summary)
     if pending:
@@ -492,6 +510,200 @@ def register_weekly_exam_draft(
         raise ValueError('Weekly Exam DRAFT 검증 실패: ' + str(exc)) from exc
     except HTTPException as exc:
         raise ValueError(str(exc.detail)) from exc
+
+
+_CODI_READS = frozenset(('get_final_context', 'get_jikbo_context', 'get_material_pages', 'list_exam_contexts',
+                         'get_csat_problem_context', 'get_csat_weakness'))
+_CODI_CONFIRM = frozenset(('save_final', 'save_jikbo', 'register_weekly_exam_draft'))
+_CODI_OTHER_WRITES = {
+    'save_generated_questions': '제작 문항 저장',
+    'save_generated_test': '제작 시험 저장',
+    'save_class_insights': '수업 인사이트 저장',
+}
+_CODI_WRITES = _CODI_CONFIRM | _CODI_OTHER_WRITES.keys()
+_PRIVATE_FIELDS = re.compile(r'password|secret|api_?key|auth_?key|token|credential|phone|mobile|'
+                             r'account_?(?:no|number)|email|contact|parent_?name|guardian_?name', re.I)
+_PRIVATE_NUMBERS = re.compile(
+    r'[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\d)(?:\+82[- .]?|0)1\d[- .]?\d{3,4}[- .]?\d{4}(?!\d)'
+    r'|(?<![\d-])(?!(?:19|20)\d\d-\d\d-\d\d(?!\d))\d{2,6}-\d{2,6}-\d{2,8}(?![\d-])'
+    r'|(?<![\w-])sk-[\w-]{16,}|(?<![\d-])\d{10,19}(?![\d-])')
+
+
+def _student_alias(name):
+    return (name[0] + '○' if len(name) == 2 else
+            name[0] + '○' * (len(name) - 2) + name[-1] if len(name) > 2 else '○')
+
+
+def _private_text(value, names):
+    for name in names:
+        value = value.replace(name, _student_alias(name))
+    value = re.sub(r'((?:비밀번호|password|api[ _-]?(?:key|키))\s*[:=]\s*)[^\s,;]+',
+                   r'\1[가림]', value, flags=re.I)
+    return _PRIVATE_NUMBERS.sub('[가림]', value)
+
+
+def _private_value(value, names):
+    if isinstance(value, dict):
+        return {k: _private_value(v, names) for k, v in value.items() if not _PRIVATE_FIELDS.search(k)}
+    if isinstance(value, list):
+        return [_private_value(v, names) for v in value]
+    if isinstance(value, str):
+        return _private_text(value, names)
+    return value
+
+
+def _codi_content(result, names):
+    # MCP returns image blocks alongside text for original pages, and structured data for other tools.
+    if isinstance(result, tuple):
+        blocks, structured = result
+    else:
+        blocks = getattr(result, 'content', result)
+        structured = getattr(result, 'structured_content', None)
+    if isinstance(result, dict):
+        structured = result
+        blocks = []
+    content = []
+    for block in blocks or []:
+        data = block.model_dump(mode='json', by_alias=True, exclude_none=True)
+        if data['type'] == 'text':
+            try:
+                data['text'] = json.dumps(_private_value(json.loads(data['text']), names), ensure_ascii=False)
+            except (TypeError, ValueError):
+                data['text'] = _private_text(data['text'], names)
+        content.append(data)
+    response = {'content': content, 'isError': bool(getattr(result, 'is_error', False))}
+    if structured is not None:
+        response['structuredContent'] = _private_value(structured, names)
+    return response
+
+
+def _codi_payload(result):
+    if isinstance(result, tuple):
+        return result[1]
+    if isinstance(result, dict):
+        return result
+    payload = getattr(result, 'structured_content', None)
+    if payload is not None:
+        return payload
+    if len(result.content) == 1 and result.content[0].type == 'text':
+        return json.loads(result.content[0].text)
+    return None
+
+
+async def scoped_codi_rpc(request, database_path):
+    """Use the same registered tools in the signed owner's workspace, without the global key."""
+    from main import list_students
+
+    try:
+        identity = wiki_workspace.verify_identity(request.headers)
+        if request.method != 'POST' or identity.role not in ('ADMIN', 'TUTOR'):
+            raise ValueError()
+        body = await request.body()
+        timestamp = request.headers.get('x-buildit-codi-time', '')
+        if abs(time.time() - int(timestamp)) > 15:
+            raise ValueError()
+        digest = hashlib.sha256(body).hexdigest()
+        signed = f'codi-wiki-rpc\n{identity.user_id}\n{timestamp}\n{digest}'.encode()
+        expected = hmac.new(wiki_workspace.identity_secret().encode(), signed, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, request.headers.get('x-buildit-codi-signature', '')):
+            raise ValueError()
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'unauthorized'}, status_code=403)
+
+    try:
+        data = json.loads(body)
+        phase, name, args = data['phase'], data['tool'], data['arguments']
+        if not isinstance(args, dict) or not isinstance(name, str) or 'confirm_token' in args:
+            raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        return JSONResponse({'error': 'invalid_request'}, status_code=400)
+
+    if phase == 'list':
+        tools = await mcp.list_tools()
+        return JSONResponse({'tools': [tool.model_dump(mode='json', by_alias=True, exclude_none=True) for tool in tools]})
+    if not ((phase == 'read' and name in _CODI_READS) or
+            (phase in ('prepare', 'apply') and name in _CODI_WRITES)):
+        return JSONResponse({'error': 'tool_not_granted'}, status_code=403)
+
+    workspace = wiki_workspace.existing_workspace(identity, database_path)
+    if workspace is None:
+        return JSONResponse({'error': 'workspace_not_provisioned'}, status_code=409)
+    workspace_token = wiki_workspace.set_current_workspace(workspace)
+    identity_token = wiki_workspace.set_current_identity(identity)
+    read_token = wiki_workspace._read_only_context.set(phase != 'apply')
+    try:
+        names = sorted({s['name'].strip() for s in list_students() if s.get('name') and s['name'].strip()},
+                       key=len, reverse=True)
+        if phase == 'read':
+            return JSONResponse(_codi_content(await mcp.call_tool(name, args), names))
+
+        if name in _CODI_CONFIRM:
+            # The canonical Wiki confirmation always uses the same args and the signed owner.
+            # Its token is never returned to Java, the model, or the browser.
+            prepared = await mcp.call_tool(name, args)
+            pending = _codi_payload(prepared)
+            if not isinstance(pending, dict) or pending.get('status') != 'needs_confirmation':
+                return JSONResponse({'isError': True, 'content': [
+                    {'type': 'text', 'text': '내신 Wiki 저장 내용을 확인할 수 없습니다.'}]})
+            if phase == 'prepare':
+                return JSONResponse({'summary': _private_text(pending['summary'], names)})
+            args = {**args, 'confirm_token': pending['confirm_token']}
+        elif phase == 'prepare':
+            tool = next(tool for tool in await mcp.list_tools() if tool.name == name)
+            if not Draft202012Validator(tool.input_schema).is_valid(args):
+                return JSONResponse({'isError': True, 'content': [
+                    {'type': 'text', 'text': '내신 Wiki 저장 내용을 확인해 주세요.'}]})
+            label = _CODI_OTHER_WRITES[name]
+            details = [str(args.get(key) or '').strip() for key in ('school', 'grade', 'exam', 'title', 'exam_title')]
+            summary = ' · '.join([label] + [part for part in details if part])
+            if isinstance(args.get('questions'), list):
+                summary += f" · 문항 {len(args['questions'])}개"
+            if name == 'save_class_insights':
+                summary += ' · ' + str(args.get('content') or '')[:400]
+            return JSONResponse({'summary': _private_text(summary, names)})
+
+        return JSONResponse(_codi_content(await mcp.call_tool(name, args), names))
+    except Exception:
+        # Tool/validation exceptions can echo arguments and student details.
+        return JSONResponse({'isError': True, 'content': [
+            {'type': 'text', 'text': '내신 Wiki에서 입력과 자료를 확인하지 못했습니다.'}]})
+    finally:
+        wiki_workspace._read_only_context.reset(read_token)
+        wiki_workspace.reset_current_identity(identity_token)
+        wiki_workspace.reset_current_workspace(workspace_token)
+
+
+WORKER_SIGNATURE_PURPOSE = 'mcp-worker'
+
+
+def verify_worker_identity(headers, *, now: int | None = None):
+    """F2R가 작업 열쇠(f2rj_…)를 확인한 클라우드 작업 세션의 요청이면 그 신원을, 아니면 None.
+
+    F2R 프록시는 열쇠 원문 대신 신원 서명(X-BuildIt-*)과 작업자 서명(X-BuildIt-Worker-*)을 붙인다.
+    둘 다 같은 서버 간 비밀(identity_secret)로 확인하고, 5분이 지난 서명은 받지 않는다.
+    """
+    try:
+        identity = wiki_workspace.verify_identity(headers, now=now)
+    except ValueError:
+        return None
+    timestamp = str(headers.get('x-buildit-worker-time', '')).strip()
+    supplied = str(headers.get('x-buildit-worker-signature', '')).strip().lower()
+    secret = wiki_workspace.identity_secret()
+    if not secret or not timestamp or not supplied:
+        return None
+    try:
+        issued_at = int(timestamp)
+    except ValueError:
+        return None
+    if abs((now or int(time.time())) - issued_at) > 300:
+        return None
+    payload = f'{WORKER_SIGNATURE_PURPOSE}\n{identity.user_id}\n{timestamp}'.encode()
+    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+    return identity if hmac.compare_digest(expected, supplied) else None
+
+
+def _scope_headers(scope: Scope) -> dict:
+    return {name.decode('latin-1').lower(): value.decode('latin-1') for name, value in (scope.get('headers') or [])}
 
 
 class _BearerAuthMiddleware:
@@ -506,6 +718,10 @@ class _BearerAuthMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope['type'] != 'http':
+            await self.app(scope, receive, send)
+            return
+        if verify_worker_identity(_scope_headers(scope)) is not None:
+            # F2R가 확인한 작업 열쇠 요청(API 키 대신 서명).
             await self.app(scope, receive, send)
             return
         if not self.api_key:
@@ -566,12 +782,21 @@ class McpEndpointMiddleware:
             mcp_scope = dict(scope)
             mcp_scope['path'] = '/'
             mcp_scope['raw_path'] = b'/'
-            token = wiki_workspace.set_current_workspace(self.workspace) if self.workspace else None
+            workspace = self.workspace
+            identity_token = None
+            worker = verify_worker_identity(_scope_headers(scope)) if self.workspace else None
+            if worker is not None:
+                # 작업 열쇠 요청은 그 연결 주인의 작업 공간(관리자는 legacy)으로 연다.
+                workspace = wiki_workspace.resolve_workspace(worker, self.workspace.database_path)
+                identity_token = wiki_workspace.set_current_identity(worker)
+            token = wiki_workspace.set_current_workspace(workspace) if workspace else None
             try:
                 await self.mcp_app(mcp_scope, receive, send)
             finally:
                 if token is not None:
                     wiki_workspace.reset_current_workspace(token)
+                if identity_token is not None:
+                    wiki_workspace.reset_current_identity(identity_token)
             return
         await self.app(scope, receive, send)
 

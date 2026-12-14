@@ -58,4 +58,36 @@ class CodiSettingsServiceTest {
     // when / then
     assertThatThrownBy(() -> service.updateWikiAutoSave(9L, true)).isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  @DisplayName("given 새 원장 계정 when 연락처로 나를 찾기 조회 then 기본값은 꺼짐")
+  void contactDiscoverableDefaultsOff() {
+    // given
+    when(users.findById(7L)).thenReturn(Optional.of(owner()));
+
+    // when
+    boolean on = service.contactDiscoverable(7L);
+
+    // then
+    assertThat(on).isFalse();
+    assertThat(service.contactDiscoverable(null)).isFalse();
+  }
+
+  @Test
+  @DisplayName("given 원장 계정 when 연락처로 나를 찾기를 켰다 끔 then 계정 값이 따라 바뀐다")
+  void contactDiscoverableToggles() {
+    // given
+    User u = owner();
+    when(users.findById(7L)).thenReturn(Optional.of(u));
+
+    // when
+    boolean turnedOn = service.updateContactDiscoverable(7L, true);
+    boolean afterOn = service.contactDiscoverable(7L);
+    service.updateContactDiscoverable(7L, false);
+
+    // then
+    assertThat(turnedOn).isTrue();
+    assertThat(afterOn).isTrue();
+    assertThat(u.isCodiContactDiscoverable()).isFalse();
+  }
 }

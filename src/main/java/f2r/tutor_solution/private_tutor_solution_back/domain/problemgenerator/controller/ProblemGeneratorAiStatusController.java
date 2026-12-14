@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.problemgenerator.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
+
 import f2r.tutor_solution.private_tutor_solution_back.domain.problemgenerator.service.GeminiProblemGenerationService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.problemgenerator.service.LunaProblemTransformationService;
 import java.util.Map;
@@ -24,7 +27,7 @@ public class ProblemGeneratorAiStatusController {
   }
 
   private boolean present(String name) {
-    String value = System.getenv(name);
+    String value = ServiceKeys.lookup(ServiceKey.valueOf(name), System.getenv(name));
     return value != null && !value.isBlank();
   }
 }

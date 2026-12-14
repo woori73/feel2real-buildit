@@ -13,25 +13,51 @@
     return null;
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination };
+  /**
+   * 화면 보임이 바뀔 때 할 일. 코디 통화 중(앱의 「코디 통화 중」 알림)에는 다른 앱으로 가거나 돌아와도 세션을 내리거나
+   * 다시 그리지 않는다(대화 루프가 다른 앱 위에서도 듣고 보내고 답한다). 통화가 끝나면 예전처럼 숨김 → 멈춤, 보임 → 다시 확인.
+   */
+  function visibilityAction({ hidden, calling }) {
+    if (calling) return 'keep';
+    return hidden ? 'suspend' : 'refresh';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination, visibilityAction };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
-  const app = $('codiChat'), avatar = $('codiAvatar'), portrait = $('codiPortrait');
+  const app = $('codiChat'), avatar = $('codiAvatar');
+  const poseImages = app.querySelectorAll('.codi-pose-image');
   const status = $('codiWorkStatus');
   const loginPath = '/?login=required&returnUrl=%2Fcodi';
   let authCheck = 0;
   function session(principal) {
     window.dispatchEvent(new CustomEvent('codi-session', { detail: principal ? { principal } : null }));
   }
-  function setPose(next) {
-    const pose = next;
+  function setPose(pose) {
+    if (avatar.dataset.pose === pose) return;
     avatar.dataset.look = 'codi';
     avatar.dataset.pose = pose;
     avatar.setAttribute('aria-label', '새싹 코디, ' + poses[pose]);
     $('codiPoseText').textContent = poses[pose];
-    const src = '/img/agents/codi/' + pose + '.webp?v=matte-2';
-    if (portrait.getAttribute('src') !== src) portrait.src = src;
+    const base = '/img/agents/codi/' + pose;
+    for (const picture of poseImages) {
+      picture.querySelector('source').srcset = base + '-loop.webp';
+      picture.querySelector('img').src = base + '.webp?v=codi-3d-1';
+    }
+  }
 
+  // Let persistent actions (login, retry) and a live recording keep their feedback.
+  for (const note of [status, $('codiWorkVoiceStatus')]) {
+    let timer;
+    new MutationObserver(() => {
+      clearTimeout(timer);
+      note.hidden = false;
+      if (!note.textContent || note.querySelector('a,button')) return;
+      timer = setTimeout(() => {
+        if (note === $('codiWorkVoiceStatus') && app.matches('.voice-active, .talk-active')) return;
+        note.hidden = true;
+      }, 3000);
+    }).observe(note, {childList: true, characterData: true, subtree: true});
   }
 
   function viewport() {
@@ -42,16 +68,18 @@
     app.classList.toggle('compact', height < 520 || (document.activeElement === $('codiWorkCommand') && window.innerHeight - height > 100));
   }
 
-  function leaveSession(path) {
+  async function leaveSession(path) {
     session(null);
     authCheck++;
     if (path === loginPath) {
       try { sessionStorage.removeItem('currentUser'); } catch (_) {}
     }
+    await window.codiLocalAttachments?.activate(null).catch(() => {});
     window.location.replace(path);
   }
 
   function showAccountRequired() {
+    void window.codiLocalAttachments?.activate(null).catch(() => {});
     status.textContent = '학원 계정으로 로그인해 주세요. ';
     const link = document.createElement('a');
     link.href = loginPath;
@@ -97,11 +125,22 @@
     app.classList.add('checking');
     session(null);
   }
+  window.Capacitor?.Plugins?.App?.addListener?.('appStateChange', event => {
+    if (event.isActive) void refreshSession(); else suspend();
+  });
+  navigator.serviceWorker?.addEventListener('message', event => {
+    if (event.data === 'codi-local-logout') suspend();
+  });
+  const calling = () => Boolean(window.codiCallActive?.());
+  document.addEventListener('resume', () => {
+    if (visibilityAction({ hidden: document.hidden, calling: calling() }) === 'refresh') void refreshSession();
+  });
   window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) suspend();
-    else void refreshSession();
+    const action = visibilityAction({ hidden: document.hidden, calling: calling() });
+    if (action === 'suspend') suspend();
+    else if (action === 'refresh') void refreshSession();
   });
   for (const event of ['codi-voice-pose', 'codi-work-pose']) {
     window.addEventListener(event, e => { if (Object.hasOwn(poses, e.detail)) setPose(e.detail); });
@@ -110,5 +149,6 @@
   window.visualViewport?.addEventListener('scroll', viewport);
   window.addEventListener('resize', viewport);
   viewport();
-  void refreshSession();
+  // Other deferred scripts subscribe to codi-session before the first auth response.
+  document.addEventListener('DOMContentLoaded', refreshSession, { once: true });
 })();

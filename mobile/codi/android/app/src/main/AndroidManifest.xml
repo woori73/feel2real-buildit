@@ -1,9 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 코디 카드의 「알람 맞추기」: 시계 앱의 알람 화면을 공식 intent 로 연다(일반 권한, 설치 시 자동). -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <queries>
         <package android:name="com.anthropic.claude" />
+        <!-- 비서 설정 「새 비서 추가」: 글 공유를 받지 않는 AI 비서 앱도 설치돼 있으면 보인다(CodiHandoff.KNOWN_ASSISTANTS 와 같게). -->
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.microsoft.copilot" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="ai.x.grok" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="com.samsung.android.bixby.agent" />
+        <!-- 제미나이 앱이 따로 없을 때(삼성 등) 구글 앱·기본 비서로 「제미나이(기본 비서)」를 연다. -->
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <intent><action android:name="android.intent.action.ASSIST" /></intent>
+        <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
+        <!-- 코디 카드의 길 안내: 설치된 지도 앱 순서(네이버 지도 → 카카오맵 → geo:)로 연다. -->
+        <package android:name="com.nhn.android.nmap" />
+        <package android:name="net.daum.android.map" />
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <!-- 코디 답을 외부 AI 비서 앱으로 넘기기: 글 공유(ACTION_SEND)를 받는 앱만 보인다. 패키지 이름은 빌드 때 Secrets 로 받는다. -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <!-- 「내 폰 연결」: 휴대폰 조작 앱 「코디 도우미」(공개 포크) 또는 그 원본이 설치돼 있는지 본다. -->
+        <package android:name="kr.co.feel2real.codi.helper" />
+        <package android:name="com.mobilerun.portal" />
     </queries>
 
     <application
@@ -29,7 +55,85 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="audio/mp4" />
+                <data android:mimeType="audio/m4a" />
+                <data android:mimeType="audio/x-m4a" />
+                <data android:mimeType="audio/mpeg" />
+                <data android:mimeType="audio/mp3" />
+                <data android:mimeType="video/mp4" />
+                <data android:mimeType="video/webm" />
+                <data android:mimeType="audio/webm" />
+                <!-- 은행·카드 앱에서 내려받은 거래내역(엑셀·CSV)과 PDF를 코디 대화 첨부로 받는다. 새 권한은 없다. -->
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+            </intent-filter>
+
+            <!-- 다른 앱에서 글을 골라 「코디에게」: 고른 글을 공유받은 글과 같은 확인 창으로 받는다(원문을 바꾸지 않는다). -->
+            <intent-filter android:label="@string/process_text_codi">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- 홈 화면 코디 위젯을 누르면 codi://voice 로 음성 대화를 바로 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="codi" android:host="voice" />
+            </intent-filter>
+
+            <!-- 「코디 도우미」의 「코디에서 연결하기」(codi://phone)가 코디의 「내 폰 연결」 화면을 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="codi" android:host="phone" />
+            </intent-filter>
+
+            <!-- 기본 디지털 비서 후보: 설정 > 기본 앱 > 디지털 비서 앱에서 코디를 고르면 비서 호출 동작이 코디 음성 대화를 연다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- 런처 길게 누르기·빅스비 루틴의 앱 바로가기 「코디에게 묻기」. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+
         </activity>
+
+        <receiver
+            android:name=".CodiWidgetProvider"
+            android:exported="false"
+            android:label="@string/codi_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/codi_widget_info" />
+        </receiver>
+
+        <!-- 코디 통화: 전화 버튼으로 켠 동안만 돈다. 「코디 통화 중」 알림·끝내기, 다른 앱에서도 듣기(마이크)·답 읽기(소리),
+             떠 있는 코디의 「화면 보여주기」(누를 때 한 장, 통화마다 한 번 동의).
+             shortService: 위 종류로 띄우지 못할 때 강제 종료를 피하려고 잠깐 띄웠다 바로 내리는 마지막 수단(권한 조건 없음). -->
+        <service
+            android:name=".CodiCallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback|mediaProjection|shortService" />
+
+        <activity
+            android:name=".ScreenConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -43,8 +147,28 @@
     </application>
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 「보여 주며 묻기」: 코디 화면 안 뒷카메라 미리보기(WebView getUserMedia). 사용자가 누를 때만 묻고, 장면은 질문할 때 한 장씩만 보낸다. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 코디 연락처: 원장 동의 화면 뒤에만 요청. 번호는 휴대폰에서 해시로 바꿔 「코디 사용 중」 맞추기에만 쓴다. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- 아침 알림: 원장이 켤 때만 묻는다. 일정은 개수·시각·제목을 기기 안 알림에만 쓰고 서버로 보내지 않는다.
+         문자·통화 기록·다른 앱 알림 읽기·접근성 서비스는 쓰지 않는다. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- 코디 통화(전화 버튼)를 다른 앱으로 넘어가도 이어 가기: 통화 중에만 포그라운드 서비스와 알림을 띄운다. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- 통화 중 다른 앱 위에 작은 코디를 띄운다. 사용자가 설정에서 직접 켤 때만(거부해도 통화는 알림으로 이어짐). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 「코디 도우미 설치하고 연결」: 서명 지문이 맞는 도우미 APK 하나만 시스템 설치 창으로 설치한다(「설치」는 사람).
+         스토어판에서 이 줄을 빼면 예전처럼 브라우저·스토어 설치로 돌아간다(CodiHelperPlugin.canInstall). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

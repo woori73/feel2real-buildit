@@ -35,7 +35,8 @@ T08~T12의 코드와 테스트를 추가했습니다. T07 내보내기·T05 검�
 | 모델 | 크기 | 라이선스 | 상업 이용 | 한국어·영어 | 비고 |
 |---|---|---|---|---|---|
 | [Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) | 약 7B | [Apache-2.0 원문](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/main/LICENSE) | 조건 준수 시 가능 | F2R 이밸류에이션 필요 | 초기 학습 설정 후보. 40자리 모델 commit 고정 필요 |
-| [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | 약 8B | [Apache-2.0 원문](https://huggingface.co/Qwen/Qwen3-8B/blob/main/LICENSE) | 조건 준수 시 가능 | F2R 이밸류에이션 필요 | v0 비교 후보. thinking 모드·응답 마스크 확인 전 QLoRA 허용 목록에 추가하지 않음 |
+| [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | 약 8B | [Apache-2.0 원문](https://huggingface.co/Qwen/Qwen3-8B/blob/main/LICENSE) | 조건 준수 시 가능 | F2R 이밸류에이션 필요 | **2026-12-06 대표 결정: 코디 자체 모델 기본 후보.** revision `b968826d9c46dd6066d109eabc6255188de91218`(LICENSE Apache-2.0, `Qwen3ForCausalLM`, 낱말 151,936개 확인). thinking 모드: 학습·생성 모두 `enable_thinking=False`(`training/common.py` `chat_template_kwargs`) — transformers 4.57.6 + 실제 토크나이저로 정답 글자만 학습 대상이 되는 것 확인(켜 두면 빈 `<think></think>`까지 학습됨). QLoRA 허용 목록에 추가 |
+| [Kanana-2-3B-Instruct](https://huggingface.co/kakaocorp/kanana-2-3b-instruct) | 약 3B | Kanana Open License | **제외(2026-12-06 대표 결정)** | 입시상담 평가 기록 있음(EVAL_RESULTS) | 구조는 `Qwen3ForCausalLM`이지만 카카오가 처음부터 학습한 모델(낱말 128,256개). 자체 서비스 운영은 허가 없이 가능하나 ① 학원 PC 등 고객사 설치·기기 탑재·API 제공은 카카오 별도 상업 허가 필요(4.1조) ② 「Powered by Kanana」 표시·파생 모델 이름 앞 「Kanana」 의무(3.1조 v). PLAN 4-7·4-8(학원 PC·교육용 로봇)과 맞지 않아 학습 허용 목록에서 뺌. `training/eney/`의 기기 비교 실험은 별도(이번 결정으로 고치지 않음) |
 
 배포 시 라이선스 사본·관련 고지를 보존하고 수정 사실을 표시하며, 원본에 NOTICE가 있으면 해당 고지도 반영합니다. 가중치·어댑터·토크나이저를 함께 배포할 때 각각의 출처와 고정 revision을 기록합니다. 교사 모델의 생성 결과를 트레이닝에 사용할 수 있는지는 해당 공급자의 약관을 별도로 확인합니다. 이름이 비슷한 다른 크기·배포본의 라이선스를 이 표로 대신하지 않습니다.
 

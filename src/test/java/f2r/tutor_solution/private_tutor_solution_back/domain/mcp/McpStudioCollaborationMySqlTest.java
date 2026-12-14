@@ -312,10 +312,10 @@ class McpStudioCollaborationMySqlTest {
     // 읽기 전용 연결은 쓰기 도구를 쓸 수 없다.
     assertTrue(
         denied(readOnly, "submit_studio_review", Map.of("revisionId", v1, "verdict", "PASS", "summary", "x"))
-            .contains("studio_propose_scope_required"));
+            .contains(McpStudioMySqlTest.consentDenied(McpOAuth.STUDIO_PROPOSE)));
     assertTrue(
         denied(readOnly, "create_studio_task", Map.of("workId", workId, "title", "x", "instructions", "x"))
-            .contains("studio_propose_scope_required"));
+            .contains(McpStudioMySqlTest.consentDenied(McpOAuth.STUDIO_PROPOSE)));
   }
 
   @Test
@@ -457,8 +457,8 @@ class McpStudioCollaborationMySqlTest {
     var state=ok(token,"read_academy_move",Map.of());
     assertTrue(state.get("entries").toString().contains("격리 합성 자료"));
     assertTrue(state.get("conversation").toString().contains("[원상복구]"));
-    assertTrue(denied(claude,"read_academy_move",Map.of()).contains("consent"));
-    assertTrue(denied(claude,"list_studio_assets",Map.of("projectId","academy-relocation")).contains("consent"));
+    assertTrue(denied(claude,"read_academy_move",Map.of()).contains(McpStudioMySqlTest.consentDenied(McpOAuth.ACADEMY_MOVE_WRITE)));
+    assertTrue(denied(claude,"list_studio_assets",Map.of("projectId","academy-relocation")).contains(McpStudioMySqlTest.consentDenied(McpOAuth.ACADEMY_MOVE_WRITE)));
     assertTrue(denied(token,"post_academy_move",Map.of("issue","원상복구","title","격리 합성 자료","content","changed","idempotencyKey",key)).contains("같은 요청 키"));
     } finally {org.springframework.test.util.ReflectionTestUtils.setField(relocation,"aiEnabled",previousAi);}
   }

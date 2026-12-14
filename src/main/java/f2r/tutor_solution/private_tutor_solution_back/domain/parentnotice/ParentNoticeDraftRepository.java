@@ -10,6 +10,10 @@ interface ParentNoticeDraftRepository extends JpaRepository<ParentNoticeDraft, S
   List<ParentNoticeDraft> findTop30ByOwnerIdAndOwnerRoleOrderByCreatedAtDescIdDesc(
       Long ownerId, String ownerRole);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @org.springframework.data.jpa.repository.Query("select d from ParentNoticeDraft d where d.id = :id and d.ownerId = :owner and d.ownerRole = :role")
+  Optional<ParentNoticeDraft> lockForShare(String id, Long owner, String role);
+
   // The actor check can establish a repeatable-read snapshot before a concurrent writer commits.
   @Lock(LockModeType.PESSIMISTIC_READ)
   Optional<ParentNoticeDraft> findByIdAndOwnerIdAndOwnerRole(

@@ -24,6 +24,7 @@ public class TuitionSharePage {
   private final EasyTuitionBillLinkRepository links;
   private final EasyTutorAccessService access;
   private final TuitionBillingSwitch billing;
+  private final TuitionBillLinkService linkService;
   private final StudentInviteCipher cipher;
 
   public record Row(long id, String maskedName, long amount, String code, String path) {}
@@ -53,6 +54,7 @@ public class TuitionSharePage {
                     && l.getShareUntil() != null
                     && now.isBefore(l.getShareUntil())
                     && l.isOpen(now)
+                    && linkService.matchesRegisteredAccount(l, now)
                     && l.getShareTokenEnc() != null)
         .map(
             l ->

@@ -178,13 +178,16 @@ public class CoordTuitionActions implements CoordActions {
     YearMonth first = YearMonth.from(f);
     YearMonth last = YearMonth.from(t);
     if (first.plusMonths(24).isBefore(last)) return null;
+    List<Map<String,Object>> monthly = new ArrayList<>();
     long income = 0, expense = 0;
     for (YearMonth m = first; !m.isAfter(last); m = m.plusMonths(1)) {
       var month = ledger.summary(bid, m);
+      monthly.add(Map.of("month",m.toString(),"profit",month.income()-month.expense()));
       income += month.income();
       expense += month.expense();
     }
     Map<String, Object> out = new LinkedHashMap<>();
+    out.put("monthly", monthly);
     out.put("months", first.equals(last) ? first.toString() : first + "~" + last);
     out.put("income", income);
     out.put("expense", expense);
@@ -192,6 +195,41 @@ public class CoordTuitionActions implements CoordActions {
     out.put("message", "장부 화면(학원 장부 대시보드) 기준 " + out.get("months") + " 수입 " + won(income) + ", 지출 " + won(expense)
         + ". 원장님께는 이 숫자를 먼저 말하고, 분개 기준 revenue는 「분개를 마친 금액」이라고 구분해서 말하세요.");
     return out;
+  }
+
+  /** Read only posted account totals. Individual counterparties are never included in a shareable result. */
+  List<Map<String,Object>> monthlyReview(long bid, LocalDate end) {
+    var rows = new ArrayList<Map<String,Object>>();
+    YearMonth last = YearMonth.from(end);
+    Long previous = null;
+    for (YearMonth m = last.minusMonths(3); !m.isAfter(last); m = m.plusMonths(1)) {
+      var statement = financial.incomeStatement(bid, m.atDay(1), m.equals(last) ? end : m.atEndOfMonth());
+      long payroll = 0, fixed = 0;
+      for (var line : statement.expenseLines()) {
+        if ("EXPENSE_SALARY".equals(line.accountCode())) payroll += line.amount();
+        if (Set.of("EXPENSE_RENT","EXPENSE_ADMIN").contains(line.accountCode())) fixed += line.amount();
+      }
+      if (previous != null) {
+        Map<String,Object> point = new LinkedHashMap<>();
+        point.put("month",m.toString());
+        point.put("through",m.equals(last) ? end : m.atEndOfMonth());
+        point.put("income",statement.revenue());
+        point.put("expense",statement.expense());
+        point.put("fixedCosts",fixed);
+        point.put("fixedShareOfExpensePct",percent(fixed,statement.expense()));
+        point.put("payroll",payroll);
+        point.put("payrollShareOfIncomePct",percent(payroll,statement.revenue()));
+        point.put("payrollChange",payroll - previous);
+        rows.add(point);
+      }
+      previous = payroll;
+    }
+    return rows;
+  }
+
+  private static java.math.BigDecimal percent(long part, long total) {
+    return total <= 0 ? null : java.math.BigDecimal.valueOf(part).movePointRight(2)
+        .divide(java.math.BigDecimal.valueOf(total),1,java.math.RoundingMode.HALF_UP);
   }
 
   /* ---------------- 초안 ---------------- */

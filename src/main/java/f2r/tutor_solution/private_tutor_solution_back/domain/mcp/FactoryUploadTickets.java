@@ -4,8 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.Factory
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 /** Claim-bound, single-use upload tickets. Only the token digest is retained. */
@@ -17,7 +16,7 @@ public class FactoryUploadTickets {
   record Pending(McpOAuth.Identity identity, Upload upload, Instant expiresAt) {}
 
   private final Clock clock;
-  private final Map<String, Pending> pending = new HashMap<>();
+  private final UploadTicketPool<Pending> pool;
 
   public FactoryUploadTickets() {
     this(Clock.systemUTC());
@@ -25,21 +24,16 @@ public class FactoryUploadTickets {
 
   FactoryUploadTickets(Clock clock) {
     this.clock = clock;
+    pool = new UploadTicketPool<>(clock);
   }
 
   synchronized String issue(McpOAuth.Identity identity, Upload upload) {
-    Instant now = clock.instant();
-    pending.values().removeIf(p -> !now.isBefore(p.expiresAt()));
-    long jobPending = pending.values().stream().filter(p -> p.upload().jobId().equals(upload.jobId())).count();
-    if (jobPending >= MAX_PENDING_PER_JOB) throw McpOAuth.error(429, "too_many_pending_upload_tickets");
-    String token = McpOAuth.random();
-    pending.put(McpOAuth.hash(token), new Pending(identity, upload, now.plus(TTL)));
-    return token;
+    return pool.issue(
+            upload.jobId(), List.of(new Pending(identity, upload, clock.instant().plus(TTL))))
+        .getFirst();
   }
 
-  synchronized Pending redeem(String token) {
-    if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) return null;
-    Pending value = pending.remove(McpOAuth.hash(token));
-    return value != null && clock.instant().isBefore(value.expiresAt()) ? value : null;
+  Pending redeem(String token) {
+    return pool.redeem(token);
   }
 }

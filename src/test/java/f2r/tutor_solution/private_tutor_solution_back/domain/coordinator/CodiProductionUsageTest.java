@@ -17,6 +17,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTu
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -164,5 +166,36 @@ class CodiProductionUsageTest {
 
     // then
     verify(jdbc).update(anyString(), eq(120), eq(ACADEMY), eq(LocalDate.of(2026, 12, 1)), eq("LECTURE_MINUTE"));
+  }
+
+  @Test
+  @DisplayName("given 취소된 인강에 확정 사용량 75초(12월 1일 KST) / when 무효 처리 / then 원장 행은 VOIDED로 남고 그 달 합계에서 뺀다")
+  void voidLectureUsage_marksVoidedAndSubtracts() {
+    // given — created_at은 UTC 2026-11-30 16:00 = KST 12월 1일 01:00
+    when(jdbc.queryForList(anyString(), eq("job-1"), eq("LECTURE_MINUTE"))).thenReturn(List.of(
+        Map.of("academy_id", ACADEMY, "qty", 75, "created_at", LocalDateTime.of(2026, 11, 30, 16, 0))));
+
+    // when
+    int voided = usage.voidLectureUsage("job-1");
+
+    // then
+    assertThat(voided).isEqualTo(75);
+    verify(jdbc).update(org.mockito.ArgumentMatchers.contains("status='VOIDED'"), eq("job-1"), eq("LECTURE_MINUTE"));
+    verify(jdbc).update(org.mockito.ArgumentMatchers.contains("confirmed_qty - ?"), eq(75), eq(ACADEMY),
+        eq(LocalDate.of(2026, 12, 1)), eq("LECTURE_MINUTE"));
+  }
+
+  @Test
+  @DisplayName("given 기록된 사용량 없음 / when 무효 처리 / then 아무것도 바꾸지 않는다")
+  void voidLectureUsage_noopWhenNothingRecorded() {
+    // given
+    when(jdbc.queryForList(anyString(), eq("job-2"), eq("LECTURE_MINUTE"))).thenReturn(List.of());
+
+    // when
+    int voided = usage.voidLectureUsage("job-2");
+
+    // then
+    assertThat(voided).isZero();
+    verify(jdbc, never()).update(anyString(), any(), any());
   }
 }

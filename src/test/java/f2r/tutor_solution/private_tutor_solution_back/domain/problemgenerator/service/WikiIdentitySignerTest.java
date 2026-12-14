@@ -52,4 +52,25 @@ class WikiIdentitySignerTest {
     assertThatThrownBy(() -> new WikiIdentitySigner("short-secret"))
         .isInstanceOf(IllegalStateException.class);
   }
+
+  @Test
+  @DisplayName("given 작업 열쇠로 확인된 연결 주인 when 작업자 서명 then 신원 서명 + Python verify_worker_identity와 같은 payload의 작업자 서명을 싣는다")
+  void signWorkerAddsWorkerSignature() throws Exception {
+    // given
+    WikiIdentitySigner signer = new WikiIdentitySigner(SECRET);
+    JwtTokenProvider.AuthenticatedPrincipal owner = new JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "ADMIN");
+    HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:8000/api/mcp"));
+
+    // when
+    signer.signWorker(builder, owner);
+    HttpRequest request = builder.build();
+
+    // then
+    assertThat(request.headers().firstValue("X-BuildIt-Signature")).isPresent();
+    String time = request.headers().firstValue("X-BuildIt-Worker-Time").orElseThrow();
+    Mac mac = Mac.getInstance("HmacSHA256");
+    mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+    String expected = java.util.HexFormat.of().formatHex(mac.doFinal(("mcp-worker\n7\n" + time).getBytes(StandardCharsets.UTF_8)));
+    assertThat(request.headers().firstValue("X-BuildIt-Worker-Signature")).contains(expected);
+  }
 }

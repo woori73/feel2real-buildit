@@ -1,0 +1,311 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const SC = require('../../main/resources/static/js/student_codi.js');
+
+test('given 시험 날짜 when 시험까지 며칠? then AI 없이 D-n으로 바로 답한다', () => {
+  // given / when / then
+  assert.equal(SC.examDaysText('하늘', 12, '기말고사'), '하늘, 기말고사까지 12일 남았어(D-12).');
+  assert.match(SC.examDaysText('하늘', 0, null), /오늘이 시험이야/);
+  assert.equal(SC.examDaysText('하늘', null, null), null);
+});
+
+test('given 시험 제목·날짜 when 캘린더 파일을 만들면 then 하루 종일 일정 + 하루 전 알림', () => {
+  // given
+  const now = new Date('2026-12-10T01:02:03.000Z');
+  // when
+  const ics = SC.ics('기말;고사', '2027-01-09', now);
+  // then
+  assert.match(ics, /DTSTART;VALUE=DATE:20270109/);
+  assert.match(ics, /DTEND;VALUE=DATE:20270110/);
+  assert.match(ics, /DTSTAMP:20261210T010203Z/);
+  assert.match(ics, /SUMMARY:기말 고사/);
+  assert.match(ics, /TRIGGER:-P1D/);
+  assert.equal(SC.ics('시험', '1월 9일', now), null);
+});
+
+test('given 긴 대화 when 보낼 기록을 고르면 then 최근 6턴만', () => {
+  // given
+  const h = Array.from({ length: 9 }, (_, i) => ({ q: 'q' + i, a: 'a' + i }));
+  // when
+  const out = SC.trimHistory(h);
+  // then
+  assert.equal(out.length, 6);
+  assert.equal(out[0].q, 'q3');
+});
+
+test('given 오류 상태 when 안내를 고르면 then 짧은 안내(결제 안내 없음)', () => {
+  // given / when / then
+  assert.match(SC.failureText(429), /오늘은 여기까지/);
+  assert.match(SC.failureText(0), /인터넷/);
+  assert.equal(SC.failureText(500), '잠깐 문제가 생겼어.');
+  for (const s of [0, 401, 429, 500, 503]) assert.doesNotMatch(SC.failureText(s), /결제|구매/);
+});
+
+test('given 휴대폰 안내 when 단계를 보면 then 5단계이고 각 단계 기능 이름이 정해져 있다', () => {
+  // given / when / then
+  assert.deepEqual(SC.PHONE_STEPS.map(s => s.id),
+    ['PHONE_HOME', 'PHONE_NOTIFY', 'PHONE_ASSISTANT', 'PHONE_FOCUS', 'PHONE_CALENDAR']);
+  assert.equal(SC.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
+});
+
+test('given 학생 도구 링크 카드 when 버튼을 만들면 then 같은 사이트·https 주소만 링크가 된다', () => {
+  // given
+  const card = { type: 'STUDENT_LINKS', summary: '내 디지털 모의고사', links: [
+    { label: '3회 · 시험 보기', url: '/naesintest/app' },
+    { label: '해설', url: '/naesintest/app/review?attempt=41' },
+    { label: '나쁜 링크', url: 'javascript:alert(1)' },
+    { label: '다른 사이트', url: '//evil.example' },
+    { label: 'http', url: 'http://example.com' }] };
+  // when
+  const out = SC.cardButtons(card, false);
+  // then
+  assert.deepEqual(out.map(b => b.url), ['/naesintest/app', '/naesintest/app/review?attempt=41']);
+});
+
+test('given 휴대폰 카드 when 버튼을 만들면 then 기본 기능은 직접 실행·일정 파일, 보내기·맡기기는 공유(누르는 것이 승인)', () => {
+  // given
+  const alarm = { type: 'PHONE_ACTION', phone: { app: 'ALARM', action: 'SET', when: '07:30' } };
+  const calendar = { type: 'PHONE_ACTION', phone: { app: 'CALENDAR', action: 'ADD', target: '단어 시험', when: '2026-12-28T19:00', minutes: '30' } };
+  const kakao = { type: 'PHONE_ACTION', phone: { app: 'KAKAOTALK', action: 'SEND', target: '나와의 채팅', message: '단어 외우기' } };
+  const delegate = { type: 'PHONE_ACTION', phone: { app: 'ASSISTANTS', action: 'DELEGATE', message: '기말 범위 조사' } };
+  const link = { type: 'PHONE_ACTION', phone: { app: 'LINK', action: 'OPEN', url: 'https://www.ebsi.co.kr' } };
+  // when / then
+  assert.equal(SC.cardButtons(alarm, true)[0].kind, 'intent');
+  assert.equal(SC.cardButtons(alarm, false)[0].kind, 'none');
+  assert.equal(SC.cardButtons(calendar, false)[0].kind, 'ics');
+  assert.deepEqual(SC.cardButtons(kakao, false)[0], { kind: 'share', label: '공유로 보내기', text: '단어 외우기' });
+  assert.equal(SC.cardButtons(delegate, false)[0].label, '비서 앱에 맡기기(공유)');
+  assert.equal(SC.cardButtons(link, false)[0].url, 'https://www.ebsi.co.kr');
+  assert.deepEqual(SC.cardButtons({ type: 'PHONE_ACTION', phone: { app: 'LINK', url: 'http://x.com' } }, false), []);
+});
+
+test('given 시각이 있는 일정 when 일정 파일을 만들면 then 시작·끝 시각이 들어간다', () => {
+  // when
+  const ics = SC.eventIcs('단어;시험', '2026-12-28T19:00', 30, new Date('2026-12-10T00:00:00Z'));
+  // then
+  assert.match(ics, /DTSTART:20261228T190000/);
+  assert.match(ics, /DTEND:20261228T193000/);
+  assert.match(ics, /SUMMARY:단어 시험/);
+  assert.equal(SC.eventIcs('x', '내일', 30), null);
+});
+
+test('given 서버가 준 초대 경로 when 링크를 만들면 then /i/{10자}만 받고 문구에 개인정보가 없다', () => {
+  // given / when / then
+  assert.equal(SC.inviteLink('https://f2r.example', '/i/k7m2p9x4qa'), 'https://f2r.example/i/k7m2p9x4qa');
+  assert.equal(SC.inviteLink('https://f2r.example', '/i/k7m2p9x4qa?name=하늘'), '');
+  assert.equal(SC.inviteLink('https://f2r.example', '//evil.example/i/k7m2p9x4qa'), '');
+  assert.equal(SC.inviteLink('https://f2r.example', null), '');
+  assert.doesNotMatch(SC.INVITE_TEXT, /학원|학교|\d{3}/);
+});
+
+test('given 기기 기능 when 처음 안내 카드를 고르면 then 앱에서는 알람, 웹에서는 일정, 공유가 되면 초대까지', () => {
+  // when
+  const app = SC.guideCards({ intents: true, share: true });
+  const web = SC.guideCards({ intents: false, share: false });
+  // then
+  assert.deepEqual(app.map(g => g.id), ['MOCK', 'COMPARE', 'ALARM', 'INVITE']);
+  assert.match(app[2].text, /알람/);
+  assert.deepEqual(web.map(g => g.id), ['MOCK', 'COMPARE', 'ALARM']);
+  assert.match(web[2].text, /일정/);
+  for (const g of app) assert.ok(g.label.length <= 20, g.label);
+});
+
+test('given 두 AI 답 when 답 비교 요청을 만들면 then 둘 다 있고 4000자 이내일 때만 비서 A·B로 보낸다', () => {
+  // when
+  const ok = SC.compareRequest(' 답 하나 ', '답 둘');
+  const missing = SC.compareRequest('답 하나', '  ');
+  const long = SC.compareRequest('x'.repeat(4001), '답 둘');
+  // then
+  assert.deepEqual(ok.body, { answers: [{ source: '비서 A', text: '답 하나', ok: true }, { source: '비서 B', text: '답 둘', ok: true }] });
+  assert.match(missing.error, /모두/);
+  assert.match(long.error, /4000자/);
+});
+
+test('given 등록된 AI 앱 when 보낼 곳을 고르면 then 앞의 두 곳이 첫째·둘째 답 칸이 된다', () => {
+  // given
+  const list = [{ source: '비서 1', label: '공부 AI', slot: 1 }, { source: '비서 2', slot: 2 }, { source: '비서 3', slot: 3 }, {}];
+  // when
+  const out = SC.assistantChoices(list);
+  // then
+  assert.deepEqual(out, [{ source: '비서 1', label: '공부 AI', box: 0 }, { source: '비서 2', label: '비서 2', box: 1 }]);
+  assert.deepEqual(SC.assistantChoices(undefined), []);
+});
+
+test('given 공유로 돌아온 답 when 넣을 칸을 고르면 then 물어본 앱의 칸, 없으면 빈 칸, 다 차면 null', () => {
+  // given
+  const sentTo = { '비서 2': 1 };
+  // when / then
+  assert.equal(SC.answerSlot('비서 2', sentTo, ['', '']), 1);
+  assert.equal(SC.answerSlot('비서 9', sentTo, ['', '']), 0);
+  assert.equal(SC.answerSlot(null, sentTo, ['첫 답', '']), 1);
+  assert.equal(SC.answerSlot('비서 2', sentTo, ['', '이미 있음']), 0);
+  assert.equal(SC.answerSlot(null, {}, ['a', 'b']), null);
+});
+
+test('given 질문 when 전화번호·메일이 있으면 then AI 앱으로 보내기 전에 막는다', () => {
+  // given / when / then
+  assert.equal(SC.hasContact('010-1234-5678로 연락해'), true);
+  assert.equal(SC.hasContact('메일 test@example.com'), true);
+  assert.equal(SC.hasContact('광합성 설명해 줘 2026년'), false);
+});
+
+test('given 배정 시험(안 봄·푸는 중·기간 외·TOEIC 세트) when 내 시험 목록을 만들면 then 기존 학생 앱 시험 화면으로 여는 버튼이 나온다', () => {
+  // given
+  const me = { exams: [
+    { examCode: 'TP-TOEIC-07', title: 'TOEIC Set 07', questionCount: 30, attempts: 0, kind: 'TOEIC', available: true },
+    { examCode: 'TP-IBT-07', title: 'iBT Set 07', questionCount: 20, attempts: 0, kind: 'PRACTICE', inProgressAttemptId: 55, available: true },
+    { examCode: 'TP-NAESIN-A', title: '모의고사 1회', questionCount: 25, attempts: 0, kind: 'NAESIN', assignmentId: 9, available: false },
+    { examCode: 'TP-NAESIN-B', title: '모의고사 2회', questionCount: 25, attempts: 1, kind: 'NAESIN', assignmentId: 10, available: false }
+  ], results: [] };
+  // when
+  const rows = SC.examRows(me);
+  // then
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0].action, { kind: 'start', label: '시험 보기', examCode: 'TP-TOEIC-07', assignmentId: null, examKind: 'TOEIC' });
+  assert.equal(rows[0].meta, 'TOEIC · 30문항');
+  assert.equal(rows[1].action.url, '/naesintest/app/tp-run?attempt=55');
+  assert.equal(rows[2].action.kind, 'none');
+});
+
+test('given 제출한 시험 when 기록 줄을 만들면 then 해설 화면 주소와 코디에게 물을 말이 나온다', () => {
+  // given
+  const me = { exams: [], results: [{ attemptId: 41, examTitle: 'SAT Set 02', kind: 'SAT', score: 600, maxScore: 800,
+    correctCount: 20, totalCount: 27 }] };
+  // when
+  const rows = SC.resultRows(me);
+  // then
+  assert.equal(rows[0].reviewUrl, '/naesintest/app/tp-review?attempt=41');
+  assert.equal(rows[0].meta, '600/800점 · 20/27 정답');
+  assert.equal(rows[0].ask, 'SAT Set 02 틀린 문제 같이 보자');
+});
+
+test('given 예비고1 모의고사 회차(PREHIGH- 코드) when 내 시험 목록을 만들면 then 「예비고1 모의고사」로 표시된다', () => {
+  // given
+  const me = { exams: [
+    { examCode: 'PREHIGH-P1-R01', title: '예비고1 1회', questionCount: 30, attempts: 0, kind: 'PREHIGH', available: true },
+    { examCode: 'PREHIGH-P2-R01', title: '예비고1 2회', questionCount: 30, attempts: 0, available: true }
+  ], results: [] };
+  // when
+  const rows = SC.examRows(me);
+  // then
+  assert.equal(rows[0].meta, '예비고1 모의고사 · 30문항');
+  assert.equal(rows[1].meta, '예비고1 모의고사 · 30문항');
+  assert.equal(SC.examLabel({ examCode: 'TP-X', kind: 'UNKNOWN' }), '시험');
+});
+
+test('given 해설 화면의 「이 문제 코디에게 묻기」 주소 when 질문을 만들면 then 응시·문항 번호를 담아 묻고 화면엔 짧게 보인다', () => {
+  // given
+  const search = '?attempt=41&q=07';
+  // when
+  const item = SC.itemAsk(search);
+  // then
+  assert.match(item.text, /응시 번호 41/);
+  assert.match(item.text, /7번 문제/);
+  assert.equal(item.shown, '7번 문제 같이 보자');
+});
+
+test('given q가 없거나 숫자가 아닌 주소 when 질문을 만들면 then 묻지 않는다', () => {
+  // given / when / then
+  assert.equal(SC.itemAsk(''), null);
+  assert.equal(SC.itemAsk('?attempt=41'), null);
+  assert.equal(SC.itemAsk('?attempt=41&q=7번'), null);
+  assert.equal(SC.itemAsk('?attempt=abc&q=7'), null);
+});
+
+// 코디 답 그리기: 원장 코디와 같은 렌더러(codi_message_markup.js)를 가짜 DOM에 그려 본다.
+function fakeNode(tag) {
+  return {
+    nodeType: 1, tag, childNodes: [], attrs: {}, className: '',
+    append(...items) { this.childNodes.push(...items); },
+    replaceChildren(...items) { this.childNodes = items; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    get textContent() { return this._text != null ? this._text : this.childNodes.map(c => c.nodeType === 3 ? c.nodeValue : c.textContent).join(''); },
+    set textContent(v) { this._text = String(v); }
+  };
+}
+function renderWithFakeDom(text) {
+  globalThis.document = { createElement: fakeNode, createTextNode: t => ({ nodeType: 3, nodeValue: String(t) }) };
+  require('../../main/resources/static/js/codi_message_markup.js');
+  return SC.renderAnswer(fakeNode('li'), text);
+}
+function all(node, tag) {
+  return (node.childNodes || []).flatMap(c => (c.tag === tag ? [c] : []).concat(all(c, tag)));
+}
+function texts(node) {
+  return (node.childNodes || []).flatMap(c => c.nodeType === 3 ? [c.nodeValue] : texts(c));
+}
+
+test('given **굵게**가 있는 답 when 그리면 then strong 요소가 되고 별표는 보이지 않는다', () => {
+  // given
+  const answer = '험학생, **구하는 식 부분이 잘 안 보여.** 다시 찍어 줘.';
+  // when
+  const el = renderWithFakeDom(answer);
+  // then
+  const [strong] = all(el, 'strong');
+  assert.equal(strong.textContent, '구하는 식 부분이 잘 안 보여.');
+  assert.ok(texts(el).every(t => !t.includes('**')));
+});
+
+test('given ### 제목 줄 when 그리면 then h3 제목이 되고 # 기호는 보이지 않는다', () => {
+  // given / when
+  const el = renderWithFakeDom('### ① 힌트\n인수분해를 떠올려 봐.');
+  // then
+  const [h3] = all(el, 'h3');
+  assert.equal(h3.textContent, '① 힌트');
+  assert.ok(texts(el).every(t => !t.includes('#')));
+});
+
+test('given - 목록 when 그리면 then ul/li 목록이 된다', () => {
+  // given / when
+  const el = renderWithFakeDom('- 첫째: 식 세우기\n- 둘째: 인수분해');
+  // then
+  const items = all(el, 'li').filter(li => li !== el);
+  assert.equal(all(el, 'ul').length, 1);
+  assert.deepEqual(items.map(li => li.textContent), ['첫째: 식 세우기', '둘째: 인수분해']);
+});
+
+test('given 글 속 수식 \\( \\)·$…$ when 그리면 then 수식 칸(data-tex)에 원래 TeX가 남아 수식 렌더러가 그릴 수 있다', () => {
+  // given / when
+  const el = renderWithFakeDom('방정식 \\(x^2-5x+6=0\\)의 근은 $x=2$ 또는 \\(3\\)이야. 값은 $5와 $10.');
+  // then
+  const spans = all(el, 'span');
+  assert.deepEqual(spans.map(s => s.attrs['data-tex']), ['x^2-5x+6=0', 'x=2', '3']);
+  assert.ok(spans.every(s => s.className === 'sc-math'));
+  assert.equal(all(el, 'p').length, 1, '글 속 수식은 문단을 나누지 않는다');
+  const plain = texts(el).join('');
+  assert.ok(!plain.includes('\\(') && !plain.includes('\\)'));
+  assert.match(plain, /\$5와 \$10/, '돈 표기는 수식으로 보지 않는다');
+});
+
+test('given 따로 한 줄 수식 \\[ \\]·$$ $$ when 그리면 then 블록 수식 칸이 되고 *·_가 마크다운으로 바뀌지 않는다', () => {
+  // given
+  const answer = '인수분해하면\n\\[ x^2-5x+6=(x-2)(x-3)=0 \\]\n$$a_1*b_2*c$$\n끝.';
+  // when
+  const el = renderWithFakeDom(answer);
+  // then
+  const spans = all(el, 'span');
+  assert.deepEqual(spans.map(s => [s.className, s.attrs['data-tex']]),
+    [['sc-math is-display', 'x^2-5x+6=(x-2)(x-3)=0'], ['sc-math is-display', 'a_1*b_2*c']]);
+  assert.equal(all(el, 'strong').length, 0);
+  assert.ok(texts(el).every(t => !t.includes('\\[') && !t.includes('$$')));
+});
+
+test('given <script>가 섞인 답 when 그리면 then 요소가 되지 않고 글자로만 남는다', () => {
+  // given
+  const answer = '<script>alert(1)</script> **<img src=x onerror=alert(1)>** \\(<b>x</b>\\)';
+  // when
+  const el = renderWithFakeDom(answer);
+  // then
+  assert.equal(all(el, 'script').length, 0);
+  assert.equal(all(el, 'img').length, 0);
+  assert.equal(all(el, 'b').length, 0);
+  assert.ok(texts(el).join('').includes('<script>alert(1)</script>'));
+  assert.equal(all(el, 'span')[0].attrs['data-tex'], '<b>x</b>');
+});
+
+test('given TeX when 수식 렌더러 전 글로 바꾸면 then 자주 쓰는 기호는 읽을 수 있게, \\·{}는 지운다', () => {
+  // given / when / then
+  assert.equal(SC.texText('\\frac{1}{2} \\times 3 \\le \\sqrt{x}'), '(1)/(2) × 3 ≤ √(x)');
+  assert.equal(SC.texText('5\\text{cm}'), '5cm');
+  assert.deepEqual(SC.mathParts('a\uE0009\uE001b'), { text: 'a9b', math: [] }, '원래 글의 표시 글자는 지워서 수식으로 바뀌지 않는다');
+});

@@ -35,7 +35,11 @@ final class McpCodiApps {
     String card = CARDS.get(tool.get("name"));
     if (card == null) return tool;
     var app = new LinkedHashMap<>(tool);
-    app.put("_meta", Map.of("ui", Map.of("resourceUri", PREFIX + card, "visibility", List.of("model"))));
+    var metadata = new LinkedHashMap<String, Object>();
+    if (tool.get("_meta") instanceof Map<?, ?> existing)
+      existing.forEach((key, value) -> metadata.put((String) key, value));
+    metadata.put("ui", Map.of("resourceUri", PREFIX + card, "visibility", List.of("model")));
+    app.put("_meta", metadata);
     return app;
   }
 

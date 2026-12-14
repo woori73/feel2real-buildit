@@ -7,6 +7,11 @@
 
 # 도메인 모델
 
+## 코디 전화 비서 통화 요약 — codi_call_summaries (V1172)
+
+- ElevenLabs 전화 비서 통화 종료 webhook 한 건 = 한 행. `conversation_id`(UNIQUE, 재전송 중복 방지), `academy_id`, `caller_name`·`purpose`·`callback_time`(에이전트 분석 항목), `summary`(통화 요약), `caller_last4`(발신 번호 뒷 4자리만, 전체 번호·녹취·전사 원문은 저장하지 않음), `call_started_at`, `duration_secs`, `received_at`.
+- 생성은 서명 검증된 webhook만, 조회는 그 학원 원장(코디 허용 학원)만. 화면 수정·삭제는 v1 시연판 범위 밖(필요 시 확인 처리·삭제 추가).
+
 ## 재원생 가입 승인 (V1143)
 
 `enrolled_signup_approvals`는 재원생·사업체·승인자·확인 방식·안내 버전·승인 시각을 기록한다. 단회 코드와 승인 이메일은 검증용 해시로 보관하고 사용 시 지운다. 미사용 승인은 48시간 유효하고 철회·재발급·자동 만료를 지원한다. 사용 시 가입한 회원을 연결해 탈퇴 시 승인 기록도 삭제한다.
@@ -189,7 +194,33 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 | role | ENUM | STUDENT / ADMIN / **TUTOR** |
 | password_change_required | TINYINT(1) | 임시 비밀번호 상태(V1118). 1이면 로그인 직후 새 비밀번호 설정 화면만 쓸 수 있다. 회원이 비밀번호를 바꾸면 0 |
 | temp_password_expires_at | DATETIME(6) NULL | V1148 이후 NULL(기간 제한 없음). 기존 임시 상태의 만료값도 마이그레이션에서 제거 |
-| codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 3곳 PASS 뒤 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
+| codi_contact_discoverable | TINYINT(1) NOT NULL DEFAULT 0 | 코디 「연락처로 나를 찾을 수 있게 하기」(V1187). 1인 TUTOR만 연락처 맞추기 결과(「코디 사용 중」)에 나온다. 기본 꺼짐 |
+| codi_wiki_auto_save | TINYINT(1) DEFAULT 1 | 코디 설정(V1156). 1이면 문제제작 결과가 검수 1곳 PASS 뒤(2026-12-09 3곳 → 1곳) 묻지 않고 내신 Wiki에 저장된다. 요청 때 plan.wikiAutoSave로 고정. 학생 풀이 페이지 게시는 이 값과 상관없이 원장 승인 |
+
+### 4.1-b codi_invite_codes · codi_invite_joins (V1189)
+
+코디 나만의 초대 링크(`/i/{code}`)와 「누가 데려왔는지」. **전화번호·이름은 두지 않는다.** 초대 메시지는 원장이 공유 버튼으로 직접 보낸다.
+
+`codi_invite_codes` — 원장 계정당 한 행. 초대 화면을 처음 열 때 만든다. 수정·삭제 API 없음(코드를 바꾸면 이미 보낸 링크가 깨진다).
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| user_id | BIGINT PK | 초대 링크 주인(users.user_id, FK 없음) |
+| code | VARCHAR(16) UNIQUE | 10자 무작위(SecureRandom, `23456789abcdefghjkmnpqrstuvwxyz`) |
+| created_at | DATETIME(6) NOT NULL | |
+
+`codi_invite_joins` — 귀속된 가입 한 건당 한 행. Create-only(가입 기록). 계정 하나는 한 번만 귀속(`invitee_user_id` UNIQUE).
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | BIGINT PK | |
+| inviter_user_id | BIGINT NOT NULL, INDEX | 초대한 계정 |
+| invitee_user_id | BIGINT NOT NULL UNIQUE | 가입한 계정 |
+| joined_at | DATETIME(6) NOT NULL | 귀속 시각(한국 시각) |
+
+- 세지 않음: 자기 초대(같은 계정·초대한 원장과 같은 휴대폰), 이미 귀속된 계정, 같은 휴대폰의 다른 계정이 이미 귀속(같은 사람 중복 가입, 비교는 `users.phone`으로만 하고 이 표에 번호를 복사하지 않는다), 링크를 누르기 전부터 있던 계정.
+- 보상: 정책 미정(원장 결정 대기). `CodiInviteService.grantReward`는 아무것도 하지 않는다. 남은 초대 수 제한 없음.
+- **코디 자동 열기(2026-12-08)**: 이 표에 `invitee_user_id`로 있는 계정은 코디가 설정 추가·재시작 없이 열린다(원장 학원이 있으면 그 학원, 없으면 업무 공간 0 = 개인 비서). 초대 없이 가입한 학원은 관리자 켬(`buildit.codi-app.academy-ids`)에 넣어야 열린다. 관리자 끔(`buildit.codi-app.disabled-academy-ids`)이 둘보다 우선한다. 개인 비서는 `personal-enabled=false`(전체)·`disabled-user-ids`(계정별)로 끈다. 초대받은 사람은 초대한 사람의 학원에 들어가지 않는다(개인 비서의 초대도 같음). 귀속은 서버가 서명한 쿠키(HMAC)로만 한다. 학생·학부모 계정은 열지 않는다. 스키마 변경 없음.
 
 ### 4.1-a temporary_password_issues (V1118)
 
@@ -480,7 +511,7 @@ TUTOR가 소유하는 공개 강사/학원 페이지. 한 TUTOR는 Academy를 1�
 | intro | TEXT | 소개문 |
 | lecture_minute_limit | INT NULL | 코디 인강 월 한도(분). null이면 설정 `codi.lecture.default-monthly-minute-limit`(기본 60분)을 쓰고, 0 이하면 무제한. F2R 내부 academy_id=0은 코드에서 항상 무제한. 사용/예약은 `codi_usage_counter`(LECTURE_MINUTE)로 집계(V1157) |
 | status | ENUM | DRAFT / PUBLISHED. 현재 생성 시 PUBLISHED |
-| page_settings | JSON NULL | 공개페이지 표시전용 설정(blogUrl/storeUrl/naverMapUrl/heroYoutubeUrl/sectionVisibility/sectionOrder/builderDraft/businessInfo). 쿼리 대상 아님(V924). `sectionOrder`는 공개 섹션 전체 순서 배열이며 canonical default는 `sec-hero`, `sec-featured`, `sec-intro`, `sec-principal`, `sec-philosophy`, `sec-videos`, `sec-reviews`, `sec-lessons`, `sec-curriculum`, `sec-effect`, `sec-digitaltwin`, `sec-market`, `sec-payment`, `sec-social`. hero는 항상 index 0. 저장 시 빠진 관리 섹션은 canonical 위치로 채워 완전한 순서로 정규화한다(옛/캐시된 클라이언트 호환 — 예전 size-lock 400 제거). `sec-featured`(시즌/Featured 프로그램)·`sec-digitaltwin`(AI Native 교육 과정)은 opt-in 섹션이라 `sectionVisibility[id] === true`일 때만 렌더되고(기본 OFF, 기존 사이트 불변), 나머지 데이터 섹션은 명시적 `false`일 때만 숨는다. builderDraft는 허용 key 기반 Builder 상세 소개/커리큘럼 문구와 히어로 지표(`monthlyTuition`, `scoreImprovement`, `operationYears`), Education Storefront 문구(`featured*`, `aiProcess*` — 재사용 가능한 generic key, 학교명·연도·학원명 하드코딩 없음), 섹션별 독립 제목(`videosSectionTitle`·`socialSectionTitle` — 미설정 시 학원명 파생값/고정 문구 fallback) key-value이며 홈페이지 업로드 영상 참조는 양의 정수 문자열 `heroVideoId`/`principalVideoId`로 저장한다. 가변 리스트(원장 약력 `principalCareer`, 학원 특징 `introFeatures`)는 개행 결합 문자열 1개 key로 저장하며 long key 상한은 2000자다. `businessInfo`의 직접 저장값은 상호명·대표·주소·사업자등록번호·통신판매업신고번호·전화·이메일 7개다. `businessInfoUrl` record field는 legacy JSON 호환용이며 server가 사업자등록번호 숫자 10자리에서 canonical FTC URL로 파생한다. Null/blank raw는 공개 홈·블로그 목록·상세에서 필드별 마스킹 dummy로 표시하되 저장값으로 역유입하지 않는다. Footer는 `sectionOrder`/`sectionVisibility` 밖 fixed page chrome이라 항상 ordered sections 다음에 존재한다. |
+| page_settings | JSON NULL | 공개페이지 표시전용 설정(blogUrl/storeUrl/naverMapUrl/heroYoutubeUrl/sectionVisibility/sectionOrder/builderDraft/businessInfo). 쿼리 대상 아님(V924). `sectionOrder`는 공개 섹션 전체 순서 배열이며 canonical default는 `sec-hero`, `sec-linklist`, `sec-featured`, `sec-intro`, `sec-principal`, `sec-philosophy`, `sec-videos`, `sec-reviews`, `sec-lessons`, `sec-curriculum`, `sec-effect`, `sec-digitaltwin`, `sec-market`, `sec-payment`, `sec-social`. hero는 항상 index 0. 저장 시 빠진 관리 섹션은 canonical 위치로 채워 완전한 순서로 정규화한다(옛/캐시된 클라이언트 호환 — 예전 size-lock 400 제거). `sec-featured`(시즌/Featured 프로그램)·`sec-digitaltwin`(AI Native 교육 과정)은 opt-in 섹션이라 `sectionVisibility[id] === true`일 때만 렌더되고(기본 OFF, 기존 사이트 불변), 나머지 데이터 섹션은 명시적 `false`일 때만 숨는다. builderDraft는 허용 key 기반 Builder 상세 소개/커리큘럼 문구와 히어로 지표(`monthlyTuition`, `scoreImprovement`, `operationYears`), Education Storefront 문구(`featured*`, `aiProcess*` — 재사용 가능한 generic key, 학교명·연도·학원명 하드코딩 없음), 섹션별 독립 제목(`videosSectionTitle`·`socialSectionTitle` — 미설정 시 학원명 파생값/고정 문구 fallback) key-value이며 홈페이지 업로드 영상 참조는 양의 정수 문자열 `heroVideoId`/`principalVideoId`로 저장한다. 가변 리스트(원장 약력 `principalCareer`, 학원 특징 `introFeatures`)는 개행 결합 문자열 1개 key로 저장하며 long key 상한은 2000자다. `businessInfo`의 직접 저장값은 상호명·대표·주소·사업자등록번호·통신판매업신고번호·전화·이메일 7개다. `businessInfoUrl` record field는 legacy JSON 호환용이며 server가 사업자등록번호 숫자 10자리에서 canonical FTC URL로 파생한다. Null/blank raw는 공개 홈·블로그 목록·상세에서 필드별 마스킹 dummy로 표시하되 저장값으로 역유입하지 않는다. Footer는 `sectionOrder`/`sectionVisibility` 밖 fixed page chrome이라 항상 ordered sections 다음에 존재한다. |
 
 #### 시드 Academy (edu-holic)
 
@@ -1859,6 +1890,8 @@ HOME practical grid는 5개 진입점으로 고정: 금감원 민원·추심 대
 
 **강사진(`builderDraft.teachersJson`, `teachersSectionTitle`)**: 스키마 변경 없이 기존 `page_settings.builderDraft` 문자열 키로 저장한다(계약·제한은 API.md '강사진' 절). 작업본·게시·버전·감사·충돌 보호는 키 단위로 기존 구조를 그대로 탄다.
 
+**링크 목록(`builderDraft.linkListJson`, 2026-12-12)**: 스키마 변경 없이 `page_settings.builderDraft` 문자열 키(JSON 객체)로 저장한다(계약·제한은 API.md '링크 목록' 절). 섹션 `sec-linklist`는 `sec-hero` 바로 뒤이며 값이 없으면 렌더되지 않는다.
+
 불변식: 관리자 수정·미리보기·복원·되돌리기는 공개 테이블(`academies`)을 쓰지 않는다. 공개본은 `POST /api/admin/academies/{id}/builder/publish`에서만 바뀌며, 그때 직전 공개 내용이 `academy_page_versions`에 보관된다. 감사 기록과 변경은 한 트랜잭션이다.
 
 ### academy_visual_editor_proposal / academy_visual_editor_agent_token ✅ 시각 편집기 AI 제안 (V1058)
@@ -1876,6 +1909,7 @@ HOME practical grid는 5개 진입점으로 고정: 금감원 민원·추심 대
 ## academy_easy_business_links (V1072)
 
 Academy와 Easy 사업체의 권한 연결표다. `link_id` PK, `academy_id` FK → `academies`, `business_id` FK → `easy_businesses`, `(academy_id, business_id)` UNIQUE, 감사시각을 저장한다. 양쪽 FK는 삭제 시 연결 row만 CASCADE한다. 기존 Easy 사업체는 연결 row가 없어도 ADMIN API에서 그대로 동작한다. TUTOR 접근은 활성·공개 Academy의 소유자이고 활성 EasyBusiness 연결 row가 있을 때만 허용한다.
+- V1221(2026-12-12): 교습소(business 1)와 연결된 학원에 출판사 장부(business 2)를 연결하는 데이터 행 하나를 넣는다(대상이 없거나 이미 있으면 무변경).
 
 
 ## F2R 출결부 — easy_classes / easy_class_members / easy_attendance_events (V1106)
@@ -1887,7 +1921,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `easy_attendance_events`: `event_id` PK, `business_id` FK, `class_id` FK NULL(진행표처럼 반 없이 들어온 기록), `student_id` FK, `occurred_on`(DATE), `occurred_at`(DATETIME, KST 그대로), `event_type` CHECK_IN/CHECK_OUT/ABSENT/LATE/EARLY_LEAVE, `note`, `source` MANUAL/ROSTER_IMPORT, `source_key` UNIQUE(가져오기 중복 방지, `ROSTER:{business}:{year}:{student}:{date}`), `corrects_event_id` FK self, `correction_reason`, `superseded`. **삭제 없음** — 정정은 사유 필수, 새 행을 만들고 이전 행은 `superseded=TRUE`로 남긴다. 현재 상태 조회는 `superseded=FALSE`만 쓴다. 예외: AI 코디네이터 대화창 취소(기록 뒤 10분 안)는 새 행 없이 `superseded=TRUE`만 남기고, 사유는 `coord_job_events`에 둔다.
 - **학생부 (V1124, 2026-11-19, 관리자 전용)** — 수정·삭제 가능(사용자 결정). 채점은 F2R 서버가 하지 않는다: 원장이 채점 전에 문제지·정답지·학생 답안 사진을 올리면(PENDING) 휴대폰 Claude가 MCP로 사진을 받아 채점하고 결과를 바로 저장한다(GRADED). 이미 채점된 답지를 대화에 올려 기록하는 경로도 있다.
   - `easy_lesson_records`: `lesson_record_id` PK, `business_id` FK, `student_id` FK, `class_id` FK NULL, `lesson_date` DATE, `lesson_range`(수업 범위), `homework_check` DONE/PARTIAL/NOT_DONE/NULL(지난 숙제 확인), `homework_done_note`(해 온 숙제·과제), `next_homework`(낸 숙제), `teacher_note`, `source` WEB/MCP. 삭제하면 연결된 채점 기록은 남기고 연결(`lesson_record_id`)만 NULL.
-  - `easy_grading_records`: `grading_id` PK, `business_id` FK, `student_id` FK, `lesson_record_id` FK NULL, `graded_on` DATE, `subject_area`(분야), `material`(교재·범위), `total_count`·`correct_count`(맞은 수 ≤ 전체), `wrong_items` TEXT JSON `[{no, topic, reason}]`(오답 기록, 200개까지), `feedback`, `status` PENDING(사진만, 채점 전)/GRADED, `source` WEB/MCP. 오답 기록 화면은 `topic`(없으면 분야)별 틀린 횟수를 모은다.
+  - `easy_grading_records`: `grading_id` PK, `business_id` FK, `student_id` FK, `lesson_record_id` FK NULL, `graded_on` DATE, `subject_area`(분야), `material`(교재·범위), `total_count`·`correct_count`(맞은 수 ≤ 전체), `wrong_items` TEXT JSON `[{no, topic, reason}]`(오답 기록, 200개까지), `feedback`, `status` PENDING(사진만, 채점 전)/GRADED/TIMEOUT·NOT_TAKEN(디지털 모의고사 정리로만 씀 — 아래 「채점 기록 정리」), `source` WEB/MCP/APP. 오답 기록 화면은 `topic`(없으면 분야)별 틀린 횟수를 모은다.
   - `coord_grading_events` (V1147): `event_key` CHAR(64) PK는 사업체·학생·출처 MCP·시험 식별자(없으면 수업 날짜)의 SHA-256입니다. `grading_id`는 `easy_grading_records`를 참조하는 UNIQUE FK이며 채점 삭제 시 같이 삭제됩니다. 한 트랜잭션에서 키를 선점하고 채점 ID를 연결합니다. 기존 MCP 기록은 학생·사업체·날짜별 최초 ID에 연결합니다.
   - `easy_grading_photos`: `photo_id` PK, `grading_id` FK, `kind` QUESTION(문제지)/ANSWER_KEY(정답지)/STUDENT(학생 답안)/GRADED(채점된 답지), `storage_key`(FileStorage 로컬/S3), `content_type`(항상 image/jpeg), `size_bytes`. 받는 형식 JPEG·PNG·WebP(앞 바이트로 판별)·10MB 이하·채점 1건당 10장 → `ImageSanitizer`로 긴 변 1600px JPEG 재인코딩(위치 등 메타데이터 제거) 후 저장. 채점 기록을 지우면 사진 행을 지우고 파일은 커밋 뒤 삭제.
   - `easy_student_weakness_notes`: `note_id` PK, `business_id` FK, `student_id` FK, `summary`(3000자), `topics` TEXT JSON `[{topic, level HIGH/MEDIUM/LOW, evidence}]`, `source` WEB/MCP. 쌓아 두고 최신 것이 현재 약점 정리(학생부에 최신 + 이전 9건). 삭제 가능.
@@ -1900,11 +1934,39 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 홈페이지 개편 지시서 6번. 재원생이 휴대폰에 학생용 앱(PWA, `/naesintest/app`, manifest `manifest-naesintest.json` — 원장 앱과 따로)을 설치하고 원장이 발급한 접속 코드로만 들어온다. 이름·연락처는 받지 않는다. 사용자 결정(2026-11-21): 코드 재발급·폐기 가능 / 학생이 그만두어도 응시 기록은 남김 / '새 응시 기록'은 원장과 원장이 지정한 사람만.
 
 - `student_app_codes`: `code_id` PK, `business_id` FK, `student_id` FK(easy_students), `code_hash` CHAR(64) UNIQUE(SHA-256, 원문 저장 안 함), `code_tail`(끝 2글자 표시용), `status` ACTIVE/REVOKED, `issued_by`, `issued_at`, `revoked_at`, `last_used_at`. 학생마다 ACTIVE 하나(재발급하면 이전 코드 REVOKED). 코드 8글자(0·O·1·I 제외). 로그인은 재원 중(ENROLLED) 학생만. 삭제 없음.
-- `student_exam_assignments`: `assignment_id` PK, `business_id`, `student_id`, `exam_code`(tp_exams PUBLISHED — kind NAESIN·TOEIC·PRACTICE·VOCAB·SAT, 2026-11-24 전에는 NAESIN만; 스키마 변경 없음), `assigned_by`, `assigned_at`, `removed_at`(빼기 = 표시만). UNIQUE(business_id, student_id, exam_code) — 다시 넣으면 removed_at을 비운다.
+- `student_exam_assignments`: `assignment_id` PK, `business_id`, `student_id`, `exam_code`(tp_exams PUBLISHED — kind NAESIN·TOEIC·PRACTICE·VOCAB·SAT, 2026-11-24 전에는 NAESIN만; 2026-12-12부터 예비고1 모의고사 1~7부 `PREHIGH-…`도 — 처음 배정할 때 그 회차만 `tp_exams.kind='PREHIGH'`·`tp_questions`로 옮겨 적는다; 스키마 변경 없음), `assigned_by`, `assigned_at`, `removed_at`(빼기 = 표시만). UNIQUE(business_id, student_id, exam_code) — 다시 넣으면 removed_at을 비운다. 2026-12-11부터 원장 배정 화면·코디 `f2r_exam_assign`에서 반/학생 묶음으로 TestPrep 세트(TOEIC·PRACTICE·VOCAB·SAT)를 고르면 학생마다 이 표에 한 줄씩 넣는다(기간 없음, 스키마 변경 없음). 디지털 모의고사(NAESIN)는 `tp_exam_assignments` 버전 배정을 쓴다.
 - `student_exam_results`: `result_id` PK, `business_id`, `student_id`, `attempt_id` UNIQUE FK(tp_attempts), `grading_id` FK NULL(easy_grading_records, ON DELETE SET NULL), `exam_code`, `exam_title`, `attempt_no`(같은 회차 몇 번째 응시), `started_at`, `submitted_at`, `duration_sec`, `score`/`max_score`(배점 합), `total_count`, `correct_count`, `wrong_items` TEXT JSON `[{no, topic, reason}]`(topic = 해설의 '어법 포인트' 또는 첫 줄 유형, reason = 내 답·정답), `checked_by`/`checked_at`(NULL이면 '새 응시 기록'), `created_at`. 제출하면 바로 만들어지고 지우는 기능은 없다(퇴원 후에도 남음).
+- `student_exam_results` 예비고1 기록 (V1224, 2026-12-12 원장 승인 「예비고1 응시를 새 응시 기록에」): `attempt_id`를 NULL 허용으로 바꾸고(예비고1 응시는 `tp_attempts`가 없다 — 브라우저 세션 응시), `attempt_key` VARCHAR(64) NULL UNIQUE(예비고1 세션 응시 UUID — 같은 응시는 한 줄), `answer_sheet` MEDIUMTEXT NULL(JSON `[{section READING/WORD/GRAMMAR/VOCAB, number, chosen(0=무응답), answer}]`, 시험지 순서)을 더했다. 예비고1 줄은 `attempt_id` NULL·`attempt_key`·`answer_sheet`가 있고 `exam_code` = `prehigh:p{부}:r{회}`(3부 `prehigh:p3:{exam}`), `grading_id` NULL(학생부 채점 기록은 만들지 않는다). 해설은 `answer_sheet` + 현재 문항 자료로 다시 만든다. 학원 연결 = `enrolled_signup_approvals.used_by`가 로그인 회원이고 `used_at`이 있으며 재원생 ENROLLED·사업체 active(가장 최근 연결 하나). 틀린 문항 점검(`student_exam_item_checks`)의 `question_id`는 시험지 순서 번호 1..N이다. 기존 시험 줄(`attempt_id` 있음)은 그대로다.
 - `student_exam_viewers`: `viewer_id` PK, `business_id`, `user_id` FK(users, TUTOR·ADMIN만 지정), `granted_by`, `granted_at`, `revoked_at`(해제 = 표시만). UNIQUE(business_id, user_id).
+- `student_exam_item_checks` (V1212, 2026-12-11 원장 요청 「틀린 문항을 누르면 강사와 학생 함께 점검」): `check_id` PK, `result_id` FK(student_exam_results), `question_id`(tp_questions 또는 버전 스냅숏 문항 id), `order_no`(화면 문항 번호), `reason` MISTAKE(실수)/CONCEPT(개념)/TIME(시간 부족)/BLANK(무응답)/OTHER(기타) NULL, `memo` VARCHAR(300) NULL, `done_by`/`done_at`(점검 완료, NULL이면 점검 중), `updated_by`, `created_at`, `updated_at`. UNIQUE(result_id, question_id). 틀린 문항(정답 키가 있는 자동 채점 문항 중 맞지 않은 것, 무응답 포함)에만 만든다. 무응답 문항은 처음 저장할 때 이유를 BLANK로 채운다. 틀린 문항을 모두 점검 완료하면 `student_exam_results.checked_at`을 채운다(기존 점검 표시). 지우는 기능 없음. 학생은 자기 응시의 줄만 읽는다.
+- 응시 기록의 읽기 파생 값(DB 변경 없음, `ResultView`): `unansweredCount`(틀린 문항 이유가 「내 답 없음」으로 시작 = 무응답), `timedOut`(`tp_attempts.deadline_at` + 30초 뒤 제출 — 학생부 `TIMEOUT`과 같은 규칙), `timeLimitSec`(마감 − 시작), `reviewDone`/`reviewTotal`(점검 완료 수/틀린 문항 수). 화면은 맞은 0·모두 무응답이면 점수 대신 「미응시 / 시간 초과」(제때 냈으면 「미응시(답 없음)」), 시간 초과면 걸린 시간 대신 「시간 초과(제한 N분 지나 제출)」로 보인다. 저장된 `duration_sec`·`score`는 바꾸지 않는다.
 - 응시 자체는 기존 `tp_attempts`/`tp_attempt_answers`를 쓴다. 앱 학생의 `tp_attempts.user_id`는 **-student_id**(회원 번호와 겹치지 않는 음수, FK 없음).
-- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다.
+- 시간이 지난 개인 회차 배정 응시(버전 없음, 2026-12-11, 스키마 변경 없음): 마감(`deadline_at`) + 30초 뒤 다시 열리거나 제출되면 저장된 답이 있을 때 `submitted_at = deadline_at`으로 채점·기록하고(걸린 시간 = 제한 시간), 답이 없으면 `tp_attempts.status = ABANDONED`(채점·`student_exam_results` 없음)로 끝낸다. 학생은 같은 시험을 새 응시로 시작한다. 버전 배정 응시·이미 만들어진 기록은 그대로다.
+- 내신 그림 열람 예외(스키마 변경 없음): `student_exam_viewers`의 해제 안 된 지정자는 그 학원 `student_exam_results.exam_code` 시험의 `tp_questions`(prompt·body_text·choices_json·explanation)가 쓰는 `/naesin/…` 그림만 받는다.
+- 학생부 연동: 제출할 때 `easy_grading_records`에 `source='APP'`, `subject_area='디지털 모의고사'`, `material='{시험 제목} · N번째 응시'`, `graded_on`=제출일, 정답 수·오답·피드백(점수·걸린 시간)으로 한 줄 넣는다. 오답 기록(`wrongTopics`)은 종이 시험 채점과 합쳐 유형별로 모인다. 정답 키가 없는 문항(녹음·서술형, `auto_score=false` 또는 정답 없음)은 전체·맞은 수·틀린 문항에 넣지 않고 피드백에 「채점 대상 아님 N문항」으로만 적는다(2026-12-11).
+  - 학생부 읽기 파생 상태(DB `status`는 GRADED 그대로, 마이그레이션 없음): APP 기록 중 응시 마감(`tp_attempts.deadline_at`) + 30초 뒤에 제출된 것은 `TIMEOUT`(시간 초과), 정답 있는 문항을 하나도 풀지 않은 것(맞은 0, 틀린 문항 이유가 모두 「내 답 없음」)은 `NOT_TAKEN`(미응시)으로 보이고 `totalCount`·`correctCount`·`wrongItems`를 비워 점수·오답 집계에서 뺀다. 예전 기록의 「… · 정답 없음」 틀린 문항도 읽을 때 빼고 전체 수에서 덜어 낸다.
+  - **채점 기록 정리 (V1208·V1213, 2026-12-11, 원장 승인)** — MCP `f2r_grading_cleanup` 초안(건수만) → 대화 동의 → `f2r_confirm`으로 예전 저장값을 위 읽기 판정과 같게 고친다(`CoordGradingCleanup`, coord_jobs.kind `GRADING_CLEANUP`). 범위: 그 학원의 `source='APP'`·`status='GRADED'` 채점 기록과 연결된 `student_exam_results`만. 한 트랜잭션.
+    - 시간 초과·미응시: `easy_grading_records.status`를 `TIMEOUT`/`NOT_TAKEN`으로 바꾸고 `total_count`·`correct_count`를 NULL, `wrong_items`를 `[]`로(피드백은 그대로). 평균·오답 집계(`status='GRADED'`만 셈)에서 빠진다. 학생부 읽기 판정은 그대로 두며 정리 뒤에도 같은 모양으로 보인다.
+    - 정답 없는 문항(이유가 「정답 없음」으로 끝남): `wrong_items`에서 빼고 `total_count`에서 그 수만큼 덜어 낸다. 연결된 `student_exam_results`도 `total_count`·`wrong_items`를 같게 고친다(`correct_count`·`score`·`max_score`는 그대로 — 정답 없는 문항은 원래 맞은 수·득점에 들어가지 않았다). 응시 기록에는 상태 칸이 없어 시간 초과·미응시 표시는 채점 기록에만 남는다.
+    - 약점 정리는 고치지 않는다. 확인 결과 `weaknessStudentIds`(바뀐 기록이 있고 약점 정리가 있는 학생 ID)를 받아 AI가 `f2r_student_book` → `f2r_weakness_save`로 다시 정리한다.
+    - 다시 실행하면 0건(`NOTHING_TO_CLEAN`).
+  - `grading_cleanup_backups` (V1208): `backup_id` PK, `batch_id`(확인 한 번의 묶음 UUID = coord_jobs.result_json.batchId), `business_id`, `target_table` easy_grading_records/student_exam_results, `row_id`, `status`(채점 기록만), `total_count`, `correct_count`, `wrong_items` MEDIUMTEXT, `after_hash` CHAR(64) NULL(V1213), `created_at`. 고치기 전 값과 고친 뒤 값의 지문을 남기고 지우지 않는다.
+    - `after_hash` = 정리 직후 값의 SHA-256(hex): JSON 배열 `[status, total_count, correct_count, wrong_items]`를 공백 없이 쓴 문자열(응시 기록은 status=null). MySQL로는 `SHA2(CONCAT('[',IFNULL(JSON_QUOTE(status),'null'),',',IFNULL(total_count,'null'),',',IFNULL(correct_count,'null'),',',IFNULL(JSON_QUOTE(wrong_items),'null'),']'),256)`과 같다(utf8mb4 연결). V1213 전 백업은 NULL.
+    - 되돌리기: 확인 뒤 10분 안에는 관리자가 `f2r_undo`. **줄마다 지금 값의 지문이 `after_hash`와 같을 때만** 백업 값으로 돌린다 — 정리 뒤 선생님이 고친 기록은 덮어쓰지 않는다. `after_hash`가 NULL인 예전 백업은 안전한지 알 수 없어 돌리지 않는다. 결과 `undoCounts {restored, skippedChanged, skippedOldBackup}`와 건너뛴 수를 쓴 문구를 돌려준다(지워진 줄·다른 학원 줄도 skippedChanged).
+    - 10분 뒤에는 운영자가 아래 SQL로(`?` = batch_id). 같은 조건(지금 값 지문 = `after_hash`)을 걸어 선생님이 고친 줄은 건드리지 않는다:
+      `UPDATE easy_grading_records g JOIN grading_cleanup_backups b ON b.target_table='easy_grading_records' AND b.row_id=g.grading_id AND b.business_id=g.business_id SET g.status=b.status, g.total_count=b.total_count, g.correct_count=b.correct_count, g.wrong_items=b.wrong_items WHERE b.batch_id=? AND b.after_hash=SHA2(CONCAT('[',IFNULL(JSON_QUOTE(g.status),'null'),',',IFNULL(g.total_count,'null'),',',IFNULL(g.correct_count,'null'),',',IFNULL(JSON_QUOTE(g.wrong_items),'null'),']'),256);`
+      `UPDATE student_exam_results r JOIN grading_cleanup_backups b ON b.target_table='student_exam_results' AND b.row_id=r.result_id AND b.business_id=r.business_id SET r.total_count=b.total_count, r.correct_count=b.correct_count, r.wrong_items=b.wrong_items WHERE b.batch_id=? AND b.after_hash=SHA2(CONCAT('[null,',IFNULL(r.total_count,'null'),',',IFNULL(r.correct_count,'null'),',',IFNULL(JSON_QUOTE(r.wrong_items),'null'),']'),256);`
+
+## 학원 전용 코디(학생용 파일럿) — student_codi_* (V1202, 2026-12-26 파일럿)
+
+재원생이 초대 링크(`/s/{code}`)로 들어오면 `/naesintest/app/codi`(「F2R 학원 전용 코디」)가 첫 화면이다. 학생 식별은 접속 코드(`student_app_codes`)로만 정하며, 학생 API는 학생·사업체 번호를 받지 않는다. 학원 학생부(`EasyLessonRecordService.studentBook`)에서는 학생 본인의 수업 범위·다음 숙제·약점만 읽는다(원장 메모·출결·다른 학생 없음). 대화 원문과 사진은 서버에 저장하지 않는다.
+
+- `student_codi_profiles`: `profile_id` PK, `business_id`, `student_id`, `anon_id` VARCHAR(16) UNIQUE(리포트·사용 기록용 익명 ID, 학생이 기록을 지우면 새로 바뀜), `nickname`(학생이 정한 별명, 표시 허락용), `credit_ok`(「○○ 학생 제안으로 만들었어요」에 별명 표시 허락), `beta_ok`, `promo_ok`(홍보용 성과 요약 포함 허락), `consent_kind` SELF/GUARDIAN/ACADEMY_PAPER(만 14세 미만은 보호자 확인 또는 원장이 서면 동의 확인), `consent_at`, `exam_title`·`exam_date`(학생이 입력한 다음 시험), `created_at`, `first_use_at`. UNIQUE(business_id, student_id).
+- `student_codi_events`: 익명 사용 기록 원본. `anon_id`, `grade`, `feature`(정해진 기능 이름만), `channel` BUTTON/PHOTO/TYPED/VOICE, `outcome` OK/FAIL/ABANDON, `latency_ms`, 토큰 수, `cost_milliwon`, `created_at`. 대화 원문·사진 없음. 보관: 파일럿 끝(`buildit.student-codi.pilot-end`) + `retention-days`(기본 90일)가 지나면 매일 새벽 삭제. 학생이 「내 기록 지우기」로 직접 삭제 가능.
+- `student_codi_usage_weekly`: 주(월요일)·기능별 집계(uses·fails·abandons·응답 시간 합·비용 합). PK(business_id, week_start, feature). 원본을 지워도 남는다(학생 식별 정보 없음).
+- `student_codi_usage_monthly`(V1232): 학원·월(한국 시간 1일) 추정 AI 비용 합 `cost_milliwon_total`. PK(business_id, month_start). 월 비용 상한(`buildit.student-codi.monthly-cost-cap-krw`, 기본 130,000원)에 닿으면 학생 AI 질문을 모델 호출 전 429로 막는다. 비용이 있는 기록에서만 더하고, 학생이 원본을 지워도 줄지 않는다. 자동 삭제 없음. JdbcTemplate로만 쓰므로 Entity 없음(다른 student_codi_* 집계 표와 같음).
+- `student_codi_contributions`: 코디 함께 만들기 — `kind` FEEDBACK/SUGGESTION/ISSUE/REQUEST(대화에서 감지한 요구 분류 이름만), `summary`(전화번호·메일 가림, 200자), `rating` ±1, `status` NEW/ADOPTED/REFLECTED/DECLINED, `feature_key`, `release_ref`(PR·릴리스 번호), `reflected_on`. 학년·익명 ID로만.
+- `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
 
 ## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)
 
@@ -2016,7 +2078,10 @@ Easy 대화형 Agent의 홈페이지 채팅과 분리된 전용 감사 모델이
   - 최신본 보호 예외(감독 결정 2026-11-12): 감독이 지정한 작업 ID는 최신본까지 전체 보관(ITEM)할 수 있다. 다른 차단 사유는 그대로이고, 버전 하나라도 막히면 그 작업 ID는 통째로 제외한다. 같은 작업 ID 안에서의 상호 언급은 참조로 세지 않는다. ITEM 범위의 최신본을 영구 삭제하면 head를 부모로 옮기고, 마지막 버전까지 지우면 `studio_items` 행도 지운다.
   - 자동 차단(보관·삭제 공통): 최신본(head, ITEM 예외 제외), 승인본, 원본(`source-*` 또는 origin ORIGINAL), 진행 중인 JOB(WAITING·WORKING·REVIEW), 현재 기준 자료(`project-memory`, 작업 ID에 PRINCIPLES·CONTI·BLOCKING_MAP·FACE_SHEET·_REF·HANDOFF·PRODUCTION_LOG가 들어간 것), studio_tasks가 참조하는 버전과 그 검수 보고서, 다른 자료 본문이 버전 ID를 적어 둔 버전.
   - 정리 대상에서 빠지는 프로젝트: `naesin-*`, `student-roster`, `academy-relocation`(다른 서비스가 같은 표를 쓰기 때문).
-- `mcp_clients`, `mcp_pending`, `mcp_grants`, `mcp_codes`, `mcp_tokens`: 사용자 OAuth 동의, S256 PKCE, 일회용 코드, hash-only opaque token, 15분 access·최대 30일 갱신·refresh 재사용 시 연결 폐기. 사용자 role·자격 증명 stamp를 매 호출 재검사한다. OAuth 행은 제한된 JDBC 명령으로 관리하며 외부 DTO에 비밀값을 넣지 않는다.
+- `mcp_clients`, `mcp_pending`, `mcp_grants`, `mcp_codes`, `mcp_tokens`: 사용자 OAuth 동의, S256 PKCE, 일회용 코드, hash-only opaque token, 15분 access·최대 30일 갱신·refresh 재사용 시 연결 폐기. 사용자 role·자격 증명 stamp를 매 호출 재검사한다. OAuth 행은 제한된 JDBC 명령으로 관리하며 외부 DTO에 비밀값을 넣지 않는다. 고정 공개 클라이언트(마이그레이션으로 넣음): `f2r-codi-agent`(코디 앱, V1180), `f2r-meta-ai`(Muse(Meta AI), callback `https://agent.meta.ai/api/hatch/oauth/callback`, V1215). `mcp_grants.last_used_at`(V1230, TIMESTAMP NULL): 바깥 AI가 이 연결의 access token으로 들어온 마지막 때. `McpOAuth.authenticate` 성공 시 연결마다 1분에 한 번만 고친다(메모리 + SQL 조건, 기록 실패는 연결을 막지 않음). NULL = 아직 안 씀. 기존 연결은 `mcp_audit`의 허용된 도구 호출(연결 끊기 기록 제외) 마지막 때로 채웠다. 「코디 금고 화면 하나」의 「마지막 사용」에 쓴다.
+- `codi_worker_connections`(V1209, 2026-12-11 · V1214에서 Claude 토큰 칸 삭제): 「자동 제작 연결」. `user_id` PK·FK users(관리자), `github_token_sealed`(GitHub 호출 토큰, 코디 금고 키 AES-256-GCM 봉투, AAD `worker-connection:{userId}:github` — 원문 저장 없음), `status`(`CONNECTED`/`DISCONNECTED`), `status_reason`(끊긴 이유 한 줄, 값 없음), `test_sent_at`·`test_passed_at`(시험 실행), `updated_at`. 관리자 본인만 저장·교체(같은 행 덮어씀). 삭제 API 없음 — 끊으려면 토큰을 GitHub에서 폐기하면 다음 호출에서 끊김이 된다. **Claude 구독 토큰(`CLAUDE_CODE_OAUTH_TOKEN`)은 F2R이 받거나 저장하지 않는다**(V1214가 예전 `claude_token_sealed`·`secret_synced_at` 칸을 지움). 원장이 작업자 저장소 GitHub secret에 직접 넣는다.
+- `codi_worker_legacy_claude_secret`(V1214): 예전에 F2R이 작업자 저장소에 넣었던 Claude 토큰 secret을 한 번 치우기 위한 한 줄(값 없음). `id`(늘 1), `f2r_synced_at`(F2R이 마지막으로 그 secret을 넣은 시각, KST), `state`(`PENDING`/`DELETED`/`OWNER_KEPT`/`ABSENT`/`UNKNOWN`), `note`(원장에게 보일 한 줄), `checked_at`. F2R이 넣은 기록이 없으면 행이 없다. `CodiWorkerLegacySecretCleanup`이 GitHub secret의 `updated_at`이 `f2r_synced_at`+2분 이하일 때만 지우고(그 뒤 바뀌었으면 원장 값이라 그대로), 확인할 수 없으면 지우지 않고 `note`만 남긴다.
+- `codi_worker_job_tokens`(V1209): 작업마다 서버가 만드는 작업 열쇠. `token_hash` CHAR(64) PK(SHA-256, 원문 저장 없음), `grant_key` UNIQUE(MCP 감사용 연결 id `w-…`), `job_id`(coord_jobs.job_id 또는 시험 `TEST-…`), `kind`(`PC_TASK`/`LECTURE`/`TEST`), `user_id` FK users(연결 주인), `academy_id`(그 작업 plan_json.academyId), `expires_at`(만든 때 + 3시간, 시험 45분), `revoked_at`(결과 알림·보내기 실패·작업 종료 확인 시 설정, 행 삭제 없음), `created_at`. 그 작업이 대기·승인·처리 중일 때만 유효. MCP Identity 범위는 연결 주인의 일반 OAuth 연결과 같다(따로 좁히지 않음). 설계: [codi/WORKER_WORKFLOW_r1.md](codi/WORKER_WORKFLOW_r1.md).
 - `mcp_audit`, `mcp_rate_limits`: 원문/토큰/검색문을 제외한 감사 이력과 DB 기반 호출 상한. 새 RDS·서버·유료 AI/임베딩 API 없음.
 
 설계·실측·실제 연결 미검증 범위: [통합 보고서](ai-agent-studio/REPORT.md). 운영 DB에 이 마이그레이션을 적용하지 않았다. 병합 직전 최신 main과 V번호 충돌을 재확인한다.
@@ -2122,7 +2187,7 @@ AI가 MCP로 만든 업무 초안과 사람 승인 기록. 1단계는 출결(`ki
 | 테이블 | 핵심 칸 | 비고 |
 |---|---|---|
 | `coord_jobs` | job_id(UUID), user_id, business_id, request_id(UNIQUE user_id+request_id), kind(`ATTENDANCE`/`STUDENT_CREATE`/`STUDENT_UPDATE`/`CLASS_CREATE`/`CLASS_ASSIGN`/`CLASS_MOVE`/`CLASS_RELEASE`/`WEEKDAYS`/`TUITION_BILL`/`TUITION_PAY`/`LESSON_RECORD`/`GRADING_RECORD`/`GRADING_RESULT`/`WEAKNESS_SAVE`/`PC_TASK`/`LECTURE`), status(`review_required`/`approved`/`completed`/`cancelled`/`rejected`/`expired`/`failed`/`queued`/`running`/`conti`; `cancelled` = 대화창 기록 후 10분 안 취소 또는 PC 작업 대기 중 취소, `queued`·`running` = 학원 PC 작업 대기·처리 중(business_id 0, expires_at 생성 + 14일), `conti` = 코디 인강 콘티 작업 중(승인 전, 2026-12-02)), source(`MCP`; 제작 현황판 화면에서 올린 PC 작업은 `WEB`), client_name(MCP grant id; 화면은 「제작 현황판」), plan_json(실명 포함 계획 — 승인 화면에만 표시), plan_hash(SHA-256), result_json, error, version(낙관적 잠금), created_at·updated_at·expires_at(생성 + 30분) | 승인은 plan_hash 일치 + 대기 상태에서만. 삭제·수정 API 없음 |
-| `coord_job_events` | event_id, job_id(FK), at, actor(`MCP`/`USER`(승인 화면)/`CHAT`(대화창 확인·취소)/`SERVER`/`PC`(PC 작업 가져감·끝냄, 제작 세션 이름 기록)/`REVIEW`(PC 작업 검수 `PASS·FIX · 검수 세션 · 메모`)/`STAGE`(PC 작업 제작 세션의 공정 단계 보고 `SCOPE·DRAFT·REVIEW · 메모`, 2026-11-22)/`PUBLISH`(완료된 PC 작업의 게시 기록 `APPROVED` · `PUBLISHED · /학생 페이지 주소[ · 화면에서 올린 시험 코드]` · `WITHDRAWN · 사유`, 2026-11-22)/`WEB`(제작 현황판 화면에서 맡김)), actor_login_id, from_status, to_status, message | 감사 기록. 삭제·수정 API 없음 |
+| `coord_job_events` | event_id, job_id(FK), at, actor(`MCP`/`USER`(승인 화면)/`CHAT`(대화창 확인·취소)/`SERVER`/`PC`(PC 작업 가져감·끝냄, 제작 세션 이름 기록)/`REVIEW`(PC 작업 검수 `PASS·FIX · 검수 세션 · 메모`)/`STAGE`(PC 작업 제작 세션의 공정 단계 보고 `SCOPE·DRAFT·REVIEW · 메모`, 2026-11-22)/`PUBLISH`(완료된 PC 작업의 게시 기록 `APPROVED` · `PUBLISHED · /학생 페이지 주소[ · 화면에서 올린 시험 코드]` · `WITHDRAWN · 사유`, 2026-11-22)/`WEB`(제작 현황판 화면에서 맡김)/`DISPATCH`(클라우드 작업자 호출 성공 `제작 시작됨 · …`, 2026-12-11 — 있으면 재시도하지 않음, 다시 연결·시험 성공 뒤에는 대기 작업을 다시 부름)), actor_login_id, from_status, to_status, message | 감사 기록. 삭제·수정 API 없음 |
 
 학생·수업·채점·출결·수납 작업의 이벤트 메시지 첫 부분에는 사업체와 실제 귀속 대상 ID, 학생의 가린 이름·학년을 저장한다. 생성된 기록 ID는 완료·취소 이벤트에서 확인한다. 기존 일반 텍스트 이벤트도 그대로 조회할 수 있다. 약점 정리 직접 저장은 같은 트랜잭션에서 완료 작업과 귀속 이벤트를 기록한다.
 
@@ -2132,7 +2197,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 코디 인강(2026-12-02): 인강 작업(`kind=LECTURE`)은 `coord_jobs`·`coord_job_events`(actor `LECTURE`)를 재사용한다. `plan_json` = `{concept, lengthSec, style(CHALK·SLIDE·CHARACTER·MIX), voice?, source?, deliverTo?, academyId, contiVersion, scenes[{no,sec,screen,narration,visual?}], lectureReservedSec?, lectureReservedPeriod?}`(뒤 두 키는 승인 시 잡은 예약량·예약 월, 환원하면 지운다). 상태 흐름 `conti`→`approved`(승인·렌더 대기)→`running`→`completed`/`failed`, 콘티·승인은 `cancelled`로 소프트 취소. 승인(`f2r_lecture_order`, confirm_token = 현재 콘티 plan_hash)·렌더 작업자(claim/progress/finish)·완성 메일(`FactoryResultMailer`)·사용량(`CodiProductionUsage.recordLectureCompletion`, LECTURE_MINUTE 초 단위)을 `CoordLectureService`가 다룬다. **학원별 월 인강 한도**(`academies.lecture_minute_limit`, null이면 설정 `codi.lecture.default-monthly-minute-limit` 기본 60분, 0 이하·academy_id=0은 무제한): 승인 시 한도 검사 후 예상 길이를 `codi_usage_counter.reserved_qty`에 예약 → 완료 시 `confirmed_qty`로 확정하고 예약 환원 → 실패·취소·재승인(콘티 변경) 시 예약 환원. 요청·콘티·승인·취소는 관리자·학원 원장(자기 학원만, academyId로 격리), 작업자 도구는 F2R 관리자 전용. 승인 뒤 콘티 변경 시 재승인. 마이그레이션 `V1157`(academies.lecture_minute_limit 추가). 설계: [codi/LECTURE_VIDEO_SPEC_r2.md](codi/LECTURE_VIDEO_SPEC_r2.md).
 
-제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 3곳(`CoordPcTaskService.REQUIRED_REVIEWS`). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
+제작 공장(2026-11-22, 스키마 변경 없음): PC 작업(`kind=PC_TASK`)의 `plan_json.factory` = `{track(NAESIN·CSAT·IBT·SAT·TOEIC·KOREAN·MATH·SOCIAL·SCIENCE), ranges[{from,to}](시험 범위 쪽수 구간), pastExamRef, scopeRef, itemLabels[PAST_ELEMENT·SCOPE_LINKED·CONCEPT]}`(track 없이 맡긴 예전 작업에는 없음 = 내신 영어로 봄). 공정 6단계와 게시 상태는 저장하지 않고 status + `coord_job_events`(actor `STAGE`·`REVIEW`·`PUBLISH`)에서 읽는다. 검수 필요 수 1곳(`CoordPcTaskService.REQUIRED_REVIEWS`, 2026-12-09 원장 지시). 상세: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md).
 
 제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업(`PC_TASK`) 또는 인강(`LECTURE`)을 가져간 MCP 연결과 세션 토큰의 해시다. 문제제작은 pdf·html·hwpx·zip, 인강은 완성 mp4(`video/mp4`)만 올린다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
 
@@ -2155,6 +2220,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 - 처음 3편(1-①·1-②·1-③, 2026-11-13)은 V1111에 함께 들어 있다. 이후 글은 관리자 화면 `/admin/admissions/articles`에서 배포 없이 추가한다.
 - 후속 3편(4-후속①·1-후속①·1-후속②, 2026-11-19)은 V1122에 `INSERT IGNORE`로 들어 있다(관리자 화면에서 같은 회차를 먼저 올렸으면 건너뜀).
+- 밀린 33편(7-④~11-⑥, 게시일 2026-12-03~12-13, 하루 3편)은 V1169에 같은 방식(`INSERT IGNORE`)으로 들어 있다. 배포 시점에 게시일이 지난 글은 바로, 나머지는 게시일 0시(KST)부터 공개된다.
 - CRUD: 공개 읽기(비로그인) / 관리자 추가·수정·숨김. 물리 삭제 없음.
 
 ## 학부모 카카오톡 초안
@@ -2168,7 +2234,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 | 테이블 | 키와 필드 | 기록 기준 |
 |---|---|---|
 | `codi_usage_counter` | `id` BIGINT PK. `(academy_id, period_start, task_type)` UNIQUE. `period_start`·`period_end` DATE, `task_type` VARCHAR(32), `confirmed_qty`·`reserved_qty` BIGINT, `plan_version` VARCHAR(32) NULL | 한국 시간 기준 월의 첫날과 마지막 날을 포함한다. `PARENT_NOTICE`·`EXAM_SET`은 확정 수량만 증가한다. `LECTURE_MINUTE`(초 단위)는 인강 승인 시 `reserved_qty`에 예약, 완료 시 `confirmed_qty`로 확정하며 예약을 깎고, 실패·취소·재승인 시 예약을 `GREATEST(reserved_qty-?,0)`로 환원한다(학원별 월 한도 비교 분모 = confirmed+reserved). 두 수량의 기본값은 0이고 음수는 허용하지 않는다. |
-| `codi_task_ledger` | `id` BIGINT PK. `task_id` CHAR(36) UUID UNIQUE, `academy_id` BIGINT, `task_type` VARCHAR(32), `channel` VARCHAR(16), `request_key`·`result_id` VARCHAR(100) 각각 UNIQUE, `result_kind` VARCHAR(32), `qty` INT 기본 1, `status` VARCHAR(16), `created_at` DATETIME(UTC) | 업무는 `PARENT_NOTICE`, 채널은 `DASHBOARD` 또는 `MCP`다. 요청 키와 결과 ID에는 저장된 초안 ID를 사용한다. 결과 종류는 `PARENT_NOTICE_DRAFT`, 수량은 1, 상태는 `CONFIRMED`다. |
+| `codi_task_ledger` | `id` BIGINT PK. `task_id` CHAR(36) UUID UNIQUE, `academy_id` BIGINT, `task_type` VARCHAR(32), `channel` VARCHAR(16), `request_key`·`result_id` VARCHAR(100) 각각 UNIQUE, `result_kind` VARCHAR(32), `qty` INT 기본 1, `status` VARCHAR(16), `created_at` DATETIME(UTC) | 업무는 `PARENT_NOTICE`, 채널은 `DASHBOARD` 또는 `MCP`다. 요청 키와 결과 ID에는 저장된 초안 ID를 사용한다. 결과 종류는 `PARENT_NOTICE_DRAFT`, 수량은 1, 상태는 `CONFIRMED`다. 인강 사용량(`LECTURE_MINUTE`)은 원장이 취소한 인강이면 행을 지우지 않고 `VOIDED`로 바꾸며 그 달 `codi_usage_counter.confirmed_qty`에서 뺀다(2026-12-12, 마이그레이션 없음). |
 
 기본 학원은 AcademyCraft 원장 컨텍스트에서 결정한다. 선택 가능한 학원이 여러 곳이면 해당 기본 학원에 귀속하고 모호성을 로그에 표시한다. ADMIN의 개인 초안은 학원 집계에서 제외한다.
 
@@ -2189,16 +2255,58 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 제작 세션이 학생 풀이 페이지(디지털 모의고사)에 올릴 시험 묶음을 작업마다 하나 둔다. 설계: [lesson-prep/FACTORY.md](lesson-prep/FACTORY.md) §5.
 
 - `job_id` PK·FK(coord_jobs), `track`(NAESIN/KOREAN/MATH/SOCIAL/SCIENCE), `exam_code`(게시할 `tp_exams.exam_code`), `package_json` MEDIUMTEXT(검증을 통과한 제목·문항), `package_hash`(SHA-256, 검수한 판), `question_count`, `submitted_by`, `submitted_at`(마지막 제출), `exam_id` NULL(게시한 `tp_exams.exam_id`), `published_at`.
-- 다시 내면 같은 줄을 덮어쓴다(게시 뒤에는 거절). 게시 승인은 마지막 제출 기록(`coord_job_events` actor STAGE, `EXAM · …`) 뒤의 서로 다른 검수 PASS 3곳이 있어야 한다.
+- 다시 내면 같은 줄을 덮어쓴다(게시 뒤에는 거절). 게시 승인은 마지막 제출 기록(`coord_job_events` actor STAGE, `EXAM · …`) 뒤의 서로 다른 검수 PASS가 `REQUIRED_REVIEWS`(1곳) 이상 있어야 한다.
 - 게시 = `tp_exams`(kind=NAESIN, status=PUBLISHED) 1행 + `tp_questions`(audio_mode NONE, auto_score 1) N행. 내림 = `tp_exams.status=ARCHIVED`(행·응시 기록 보존), 다시 승인하면 PUBLISHED. 삭제 기능 없음.
 
 ### 장부 자동 정리
 
 - `easy_businesses.auto_ledger`는 기본 켜짐이며 신규 거래에 적용한다. `tax_industry_code`의 기본값은 `education`이다. `tax_partner_interest`는 사업체별 관심 표시이며 연락처를 기록하지 않는다.
 - `easy_transactions.ledger_question`은 분류 확신 부족(`LOW`·`MEDIUM`), 중복 의심(`DUPLICATE`), 원천 확인(`SOURCE_REVIEW`), 마감(`PERIOD_CLOSED`) 중 하나다. V1161은 출판사를 포함해 자동 정리가 켜진 모든 사업장의 기존 거래 중 금액이 양수이고 손익 대상이며 활성 분개가 없는 건을 확인 목록에 올린다. 같은 사업장의 해당 회계연도가 마감(`CLOSED`)되었으면 제외한다. `ledger_auto_basis`는 자동 정리 근거(`RULE:<id>`, `HISTORY:<count>`)를 남긴다. `ledger_account_selected`는 명시 선택의 이력이고 `ledger_merchant_key`는 정규화한 가맹점의 해시다.
-- `easy_ledger_merchant_rules`는 사업체·수입/지출·가맹점 키로 격리한다. 일치 규칙 또는 동일 가맹점에서 원장이 같은 계정을 고른 과거 2건 이상을 자동 적용한다. 온보딩 장부의 기존 여신협회 수강료 매핑은 확인된 원천 규칙으로 기록한다. 원본 거래의 출처·참조·fingerprint·취소 대상은 보존한다.
+- V1198에서 `easy_ledger_merchant_rules`는 사업체·방향·거래처 해시·대상(target)·요일(weekday) 조합으로 유일하다. 기존 행은 MERCHANT·요일 무관(0)이다. PAYEE는 같은 키의 이체만, TRANSFER는 빈 키와 지정 요일의 이체만 매칭한다. 사용자에게 받은 원문 이름·연락처를 새 규칙에 저장하지 않는다. 동일 대상에서는 요일 지정이 우선이며 거래처·상대 지정은 이체 전체보다 우선한다. 일치 규칙 또는 동일 가맹점에서 원장이 같은 계정을 고른 과거 2건 이상을 자동 적용한다. 온보딩 장부의 기존 여신협회 수강료 매핑은 확인된 원천 규칙으로 기록한다. 원본 거래의 출처·참조·fingerprint·취소 대상은 보존한다.
 - `easy_journal_entries.auto_basis`는 분개 시점의 근거를 보존한다. 원장이 수정해 기존 분개가 무효화돼도 그 근거는 세무사용 내보내기에 남는다.
+
+### 고정 지출·예정 지출 (V1204, 원장 확인 2026-12-10)
+
+- `easy_fixed_expenses`: `fixed_expense_id` PK, `business_id` FK, `name` VARCHAR(60), `account_id` FK(활성 EXPENSE 계정만), `amount` BIGINT CHECK>0, `day_of_month` TINYINT 1~31(그 달에 없는 날이면 말일), `match_hint?` VARCHAR(100)(은행 적요·거래처 단서), `start_month` CHAR(7) YYYY-MM, `created_at`/`updated_at`. 원장 화면(`/easy` 대시보드)에서 등록·수정·삭제하며 삭제는 물리 삭제다.
+- `easy_transactions.fixed_expense_id?` FK → `easy_fixed_expenses` **ON DELETE SET NULL**: 고정 지출을 지워도 이미 짝지어진 거래·분개는 남고 연결만 끊긴다.
+- `easy_transactions.ledger_scheduled` BOOLEAN NOT NULL DEFAULT FALSE: 오늘(한국 날짜)보다 미래 날짜의 지출(수집 행·직접 입력·고정 지출 모두)은 「예정」으로 저장하고 분개하지 않는다(`EasyJournalService.repost`가 기존 분개만 무효화). 매일 0시 7분 `EasyScheduledLedgerJob`이 날짜가 된 예정 거래를 저장 직후와 같은 규칙으로 분개·질문한다. 날짜를 바꾸지 않은 수정은 예정 여부를 바꾸지 않는다 — V1204 전에 이미 분개된 미래 날짜 거래(예: 원장 월세)는 그대로 둔다.
+- 짝짓기(`EasyFixedExpenseService.pair`, 자동 정리 사업체): 지출 거래가 고정 지출 예정일 ±3일 안이고 거래처·적요에 단서가 있거나 계정이 같으면 대상이다. 금액이 같으면 연결 후 `ledger_auto_basis=FIXED:<id>`로 한 번 분개한다. 같은 달에 같은 고정 지출 거래(연결된 거래, 또는 연결 없는 예전 거래 중 금액·예정일 ±3일·단서/계정이 맞는 것)가 이미 있으면 `ledger_question=DUPLICATE`(새 분개 없음). 금액만 다르면 `ledger_question=FIXED_AMOUNT`로 기존 확인 질문 흐름에 올린다. 예정일+3일이 지나도 거래가 없으면 `f2r_ledger_questions`의 `fixedExpenseChecks`로 묻는다.
+- 예정은 손익(분개)에 들어가지 않는다. 화면·코디는 「예정 · 25일 월세 N원」 목록과 「예정 포함 예상 손익」(손익 − 예정 합계)을 따로 보여 준다.
 - `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
+
+## 비서방 — assistant_rooms / assistant_room_posts / assistant_room_links (V1205, 원장 지시 2026-12-10)
+
+원장이 F2R MCP에 연결한 외부 AI 비서들이 글을 올리고 서로 읽는 방. Entity `AssistantRoom`·`AssistantRoomPost`(패키지 `domain.assistantroom`), 서비스 `AssistantRoomService`.
+
+- `assistant_rooms`: `id` PK, `owner_user_id` BIGINT(원장 계정, FK 없음 — 방은 계정 단위이며 학원과 묶지 않는다), `title` VARCHAR(100), `topic` VARCHAR(1000) 기본 '', `status` VARCHAR(10) `OPEN`·`CLOSED`(CHECK), `request_id` VARCHAR(36) NULL(만들기 재시도 중복 방지, `(owner_user_id, request_id)` UNIQUE), `created_at`·`updated_at` DATETIME(6)(UTC 벽시계, 화면·MCP에는 한국 시간). 글이 올라오면 `updated_at`이 바뀐다.
+- `assistant_room_posts`: `id` PK, `room_id` FK → `assistant_rooms` **ON DELETE CASCADE**, `author_label` VARCHAR(40)(AI가 밝힌 이름 또는 「원장」, V1206에서 20→40 — 전달 글 이름 「{비서 이름} · 코디 전달」), `author_kind` VARCHAR(16) `AI_CONNECTOR`·`AI_LINK`·`OWNER`·`CODI`·`RELAYED`(CHECK, `CODI`는 코디 앱이 원장 승인 뒤 쓴 글 — 이름 「코디」, `RELAYED`는 비서방에 직접 들어오지 못하는 비서의 답을 코디가 원장 승인 뒤 대신 올린 글(V1206) — 지시가 아닌 참고 자료이며 지시로 따를 수 있는 글은 `OWNER`·`CODI`뿐), `mcp_client_name` VARCHAR(200) NULL(서버가 MCP 연결 기록에서 읽은 클라이언트 이름 — 라벨 대조용), `body` VARCHAR(4000)(저장 전 열쇠·전화번호·이메일·계좌 형태 가림), `reply_to` BIGINT NULL(같은 방 글 번호, FK 없음 — 지운 글을 가리킬 수 있음), `request_id` VARCHAR(36)(`(room_id, request_id)` UNIQUE — 같은 요청 재시도는 한 글), `link_id` FK → `assistant_room_links` ON DELETE SET NULL(링크로 쓴 글), `created_at` DATETIME(6). 인덱스 `(link_id, created_at)`는 링크당 시간당 10개 제한용.
+- 글은 추가만 한다(수정 없음). 원장만 글 하나 또는 방 전체(글 포함)를 물리 삭제한다. 닫힌 방에는 새 글을 올릴 수 없고 읽기는 된다. 학생 실명·연락처는 저장 대상이 아니다(도구 설명으로 금지 + 서버 가림).
+- `assistant_room_links`(Entity `AssistantRoomLink`, 서비스 `AssistantRoomLinks`): `id` PK, `room_id` FK CASCADE, `label` VARCHAR(20)(링크로 쓴 글의 이름), `token_hash` VARCHAR(64) UNIQUE(SHA-256 hex, 원문 미저장), `created_at`, `expires_at`(기본 30일), `revoked_at` NULL(끈 시각), `last_used_at` NULL(마지막으로 화면을 열거나 글을 쓴 시각). 원장이 같은 이름으로 새로 만들면 그 이름의 켜진 링크를 모두 끈다. 코디가 비서들에게 묻기로 보내는 링크는 이전 링크를 끄지 않고 하나 더 만든다(2026-12-14, 원장이 붙여 둔 링크가 묻기마다 꺼지던 문제). V1233(한 번만)이 그때 묻기 때문에만 꺼진 링크를 다시 켰다: 꺼진 시각이 같은 방·이름 새 링크의 생성 시각과 2초 안이고, 같은 원장·방의 `codi_ask_runs` 시작이 그 새 링크 생성과 10초 안이며, 만료 전·방 OPEN인 링크만(새 링크도 켜 둔다). 원장이 메뉴로 끈 링크·직접 새 링크로 바꾼 링크·만료·닫힌 방은 그대로. CRUD: 원장 만들기(하나 또는 기본 피클·제미나이·그록 한 번에)·목록·끄기(행은 남김). 수정 없음. 방을 지우면 함께 삭제.
+- **기본 방 「내 비서방」(2026-12-12, 스키마 변경 없음)**: 사용자(TUTOR·ADMIN)마다 하나. `request_id`에 사용자별 고정 UUID(`AssistantRoomService.defaultRequestId`)를 넣어 기존 `(owner_user_id, request_id)` UNIQUE로 하나만 생기게 한다. 처음 필요할 때(☰ 「비서방」, 「비서 모으기」 [방에 초대], 코디 연결의 `assistant_room_list`) 저절로 만든다. 닫혀 있으면 다시 열고, 지우면 다음에 새로 만든다. 다른 방과 똑같이 계정 단위로 분리되며 삭제 정책도 같다(원장 물리 삭제, 글·링크 CASCADE).
+- **비서 목록**은 테이블이 아니라 설정 파일 `codi/assistant-catalog.json`(서비스 `AssistantCatalog`)이다. 비서마다 `goodAt`(잘하는 일)·`weakAt`(아쉬운 점)·`connectHow`(코디와 연결 방식) 한 줄씩이 있고, 코디 첫 화면 「연결할 수 있는 비서」 카드가 그대로 보인다(원장 2026-12-13). 코디 도우미의 설치·초대 진행(`AssistantMenu.Progress`)은 테이블 없이 서버 메모리에 15분만 둔다. 바꾸려면 파일을 고쳐 배포한다(화면에서 고치지 않음). `join`: `LINK`(링크 화면 폼으로 씀)·`MCP`(F2R 연결 도구)·`READ`(링크로 읽기만, 답은 사용자가 코디에 붙이면 `RELAYED`로 옮김 — 퍼플렉시티).
+- 번호: 병합 시점 main의 운영 마이그레이션 max(V1204) + 1 = V1205. 신규 테이블 3개만 추가하므로 1단계로 끝낸다.
+- `assistant_room_attachments`(V1219, Entity `AssistantRoomAttachment`, 서비스 `AssistantRoomAttachments`, 원장 결정 2026-12-12): 바깥 비서가 사이트에서 내려받아 글에 붙인 파일. `id` PK, `room_id` FK CASCADE, `post_id` FK → `assistant_room_posts` CASCADE, `filename` VARCHAR(180)(경로 제거·긴 숫자 가림), `content_type` VARCHAR(100)(서버가 확장자로 정함), `byte_size` BIGINT(≤10MB), `sha256` CHAR(64), `storage_key` VARCHAR(500) NULL(비공개 저장소 키 — 보관 기간이 지나면 파일을 지우고 NULL), `created_at`, `expires_at`(올린 뒤 30일). 글 하나에 5개. CRUD: 만들기 — 링크 화면 폼·MCP 올리기 열쇠(자기 글만). 읽기(내려받기) — 방 주인만(원장 화면·코디 대화 턴). 수정 없음. 삭제 — 글·방 삭제 시 행 CASCADE + 저장소 파일은 커밋 뒤 삭제, 30일 뒤 저장소 파일 자동 삭제(`purgeExpired`, 매시간). 번호: main max V1218, 열린 PR이 쓰는 번호(≤V1213)와 겹치지 않는 V1219.
+- `phone_howtos`(V1229, V1228은 다른 브랜치용으로 비워 둠): 휴대폰 자체 비서에게 배운 사용법 기억(「한 번 해 준 설정은 기억한다」). `user_id`·`device_key`(≤80, `model:<기기 모델>` 또는 `family:samsung|google|android`)·`feature_key`(≤100, 기능 이름을 소문자·글자만으로 맞춘 것)·`question`(≤200, 개인정보 검사를 통과한 휴대폰 사용법 질문)·`steps_text`(줄마다 한 단계)·`answer_text`(≤2,000자)·`source`(bixby·gemini·google)·`last_success`(NULL=모름)·`success_count`·`fail_count`·`created_at`·`updated_at`, UNIQUE(`user_id`,`device_key`,`feature_key`). 다시 배우면 같은 줄을 바꾸고 `last_success`를 NULL로. 본인 것만 읽고 쓴다. 지우기 화면은 없다(Create/Update만 — 휴대폰 사용법만 담고 개인정보가 없어 사용자 삭제 화면은 다음 과제, 필요하면 이 표만 지우면 된다).
+- **보관 기간(원장 승인 2026-12-13, V1227)**: 비서방 글(`assistant_room_posts`, `RELAYED` 포함)은 쓴 뒤 1년(`buildit.retention.assistant-room-posts-days`, 기본 365)이 지나면 `RetentionCleanup`(패키지 `domain.retention`, 매시간)이 물리 삭제한다. 첨부 행은 FK CASCADE로 함께 지워지고, 저장소에 남은 첨부 파일(30일 자동 삭제가 실패한 것)도 지운다. 방(`assistant_rooms`)·링크는 남긴다. `reply_to`·`assistant_tasks.task_post_id`·`result_post_id`는 FK가 없어 지운 글을 가리킬 수 있다(화면은 빈 결과로 처리). 지우기는 `created_at` 인덱스(`idx_assistant_room_post_created`)로 1,000줄씩, 한 번에 100묶음까지 나눠 한다.
+
+## 코디 비서들에게 묻기 — codi_ask_runs / codi_ask_answers (V1231, 원장 지시 2026-12-13)
+
+원장 질문 하나를 휴대폰의 비서 앱 여러 곳에 보내고 비서방에 올라온 답을 모아 코디가 종합 의견을 쓴다. Entity `CodiAskRun`·`CodiAskAnswer`(패키지 `domain.assistantroom`), 서비스 `CodiAskAssistants`, 규칙 `CodiAsk`. 상세: [docs/codi/CODI_ASK_ASSISTANTS_r1.md](codi/CODI_ASK_ASSISTANTS_r1.md).
+
+- `codi_ask_runs`(묻기 한 번): `id` PK, `owner_user_id`(원장 계정, FK 없음), `academy_id`, `room_id`·`question_post_id`(비서방 방·질문 글, **FK 없음** — 방을 지워도 통계가 남게), `code` VARCHAR(12)(질문 표시 `#질문-{code}`, 6자리 16진), `request_id` UUID(승인 카드 재시도 멱등), `question` VARCHAR(1000) NULL, `category` VARCHAR(24) NULL(코디가 붙인 분류 slug: general·research·writing·study·academy·planning·tech·life·other), `status` ASKING·SUMMARIZING·DONE, `wait_seconds`·`cap_seconds`(만든 때의 기다림·상한), `summary_text` TEXT NULL(종합 의견), 시각 `created_at`·`first_dispatch_at`·`first_answer_at`·`all_answered_at`·`summary_started_at`·`summary_done_at`·`texts_cleared_at`(모두 UTC). UNIQUE(`owner_user_id`,`request_id`), UNIQUE(`owner_user_id`,`code`), INDEX(`owner_user_id`,`created_at`), INDEX(`created_at`).
+- `codi_ask_answers`(비서 한 곳): `id` PK, `run_id` FK → `codi_ask_runs` **ON DELETE CASCADE**, `assistant_id`·`assistant_name`(비서 목록 id·이름), `route` HELPER·HANDOFF, `state` WAITING·SENDING·SENT·HANDOFF·STOPPED·ANSWERED·TIMEOUT, `note` VARCHAR(300) NULL(넘기기 까닭·도우미가 멈춘 까닭), `dispatch_started_at`·`sent_at`, `answer_post_id`(비서방 답 글, FK 없음 — 답 본문은 이 표에 없다)·`answered_at`·`answer_seconds`(보내기 시작부터, 없으면 묻기 시작부터)·`answer_length`, `adoption` ADOPTED·PARTIAL·NOT_USED NULL + `adoption_reason` VARCHAR(200)(종합 의견에서의 채택), `rating` UP·DOWN NULL(원장 👍/👎), `late_noticed`(종합 뒤 늦은 답을 알렸는가). UNIQUE(`run_id`,`assistant_id`), INDEX(`assistant_id`).
+- **CRUD**: 만들기 — 원장이 코디 승인 카드 [비서들에게 묻기]를 누를 때만(서버). 고치기 — 서버가 상태·시각·채택을 적고, 원장은 화면에서 👍/👎만 바꾼다(지우기 포함). 삭제 — 화면에 없음(통계 보존). 다른 계정의 묻기는 404.
+- **답 판정**: 비서방 글 중 서버가 정한 글쓴이 표지(링크 이름·MCP 클라이언트 계열·「· 코디 전달」)가 그 비서와 맞는 글만 답으로 본다. 글쓴이가 스스로 밝힌 이름은 쓰지 않는다.
+- **보관(원장 지시 2026-12-13)**: 글 없는 통계 칸(상태·시각·초·길이·채택 구분·평가·분류)은 계속 둔다. 글(`question`·`summary_text`·`note`·`adoption_reason`)은 비서방 글 1년 규칙(`buildit.retention.assistant-room-posts-days`)과 같이 `RetentionCleanup`이 비우고 `texts_cleared_at`을 적는다(`created_at` 인덱스로 1,000줄씩).
+- 통계는 원장 본인만 본다(`GET /api/codi/ask/stats`). 공개하려면 충분한 표본·공개한 방법·원장 승인이 필요하다.
+- 번호: 병합 순서상 V1229(#1780)·V1230 다음이라 V1231. 새 표 2개만 더하므로 1단계로 끝낸다.
+
+## 비서방 맡긴 일·서버 작업 사용량 — assistant_tasks / server_task_usage (V1222)
+
+- `assistant_tasks`(Entity `AssistantTask`, 서비스 `AssistantTaskBoard`): `id` PK, `owner_user_id` BIGINT, `room_id` FK → `assistant_rooms` ON DELETE CASCADE, `task_post_id` BIGINT(맡긴 글), `code` VARCHAR(12)(`#작업-<code>`, `(owner_user_id, code)` UNIQUE), `assignee` VARCHAR(20), `instruction` VARCHAR(1000), `expected_output` `TEXT`·`FILE`·`LEDGER_FILE`(CHECK), `status` `REQUESTED`·`IN_PROGRESS`·`DONE`·`FAILED`·`TIMED_OUT`(CHECK), `result_post_id` BIGINT NULL, `request_id` VARCHAR(36)(`(owner_user_id, request_id)` UNIQUE), `due_at`, `created_at`, `updated_at` DATETIME(6)(UTC). CRUD: 만들기(MCP `assistant_task_assign`)·읽기·상태 변경(보냄·그만두기·답글 자동 완료·시간 초과). 수정·삭제 API 없음 — 방을 지우면 함께 삭제.
+- `server_task_usage`(서비스 `ServerTaskUsage`): `job_id` PK FK → `coord_jobs`, `user_id`, `input_tokens`·`output_tokens`·`cache_read_tokens`·`cache_write_tokens` BIGINT, `steps` INT, `cost_krw` DECIMAL(12,2), `created_at`, `updated_at`. 인덱스 `(user_id, created_at)`(월 합계). 단계마다 더하기만 한다.
+- `coord_jobs.kind=SERVER_TASK`(서비스 `ServerTaskService`): `business_id=0`, `plan_json` `{academyId, action, type(LEDGER|WIKI), title, instructions, source, grant, role}`, `result_json` `{summary, approvals}`. 상태 queued → running → completed/failed. 이벤트 actor `SERVER`.
+- `AssistantRoomService`는 새 글을 저장하면 `AssistantRoomPosted(roomId, postId)` 이벤트를 낸다(맡긴 일 완료 판정용).
 
 ## 학교별 적중 리포트 (V1162)
 
@@ -2213,3 +2321,127 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `matched_profiles`(`ACADEMY`·`STARTUP` 쉼표 목록)와 `match_keywords`는 서버 규칙 매칭 결과다(LLM 없음, 키워드는 `GovSupportMatcher` 상수가 단일 출처). 매칭되지 않거나 제외된 공고는 NULL이며 코디 도구에 나오지 않는다. 매칭은 후보일 뿐 자격 판정이 아니다.
 - 같은 공고가 다시 오면 본문 필드·매칭과 `last_seen_at`만 갱신하고 `first_seen_at`은 유지한다(upsert). 사용자가 만들거나 고치는 객체가 아니며, 마감 후 180일이 지난 공고는 수집 스케줄(월·목 07:10 KST)에서 물리 삭제한다.
 - `gov_support_collection_runs`는 수집 1회의 시작·종료 시각, 받은 건수, 새 건수, 결과(`OK`/`FAILED`/`SKIPPED`)와 실패 사유를 남긴다. 키(`BIZINFO_API_KEY`)가 없으면 `SKIPPED`·`skipped: no key`다. 인증키와 키가 든 요청 주소는 저장하지 않는다(사유의 `crtfcKey`는 가린다).
+
+### 내신 Wiki의 학교 시험 과목
+
+작업공간별 SQLite에서 학교 자료·완성본·Digital Twin·수업 인사이트·생성 문항·생성 시험·원자료·주간 시험에 `subject`를 보관한다. 이전 행의 기본값은 영어다. 원자료 식별 키, 생성 시험 external_id 및 주간 회차의 버전 키에 과목을 포함한다.
+
+### 코디 첫 세팅의 수납 계좌
+
+V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_account_no`, `billing_account_holder`를 추가한다. 세 값은 한 계좌로 함께 저장한다. V1200은 `billing_account_effective_at`과 `pending_billing_bank_name`, `pending_billing_account_no`, `pending_billing_account_holder`, `pending_billing_effective_at`을 모두 nullable로 추가한다. 기존 학원 설정의 등록 계좌는 현재 계좌로 이어진다. 기존 청구 링크의 계좌를 등록 계좌로 가져오지 않는다.
+
+원장의 비밀번호와 계정 이메일 알림을 확인한 변경 요청은 등록 시각부터 24시간 대기한다. 적용 전에는 기존 계좌가 유효하고 원장은 요청을 취소할 수 있다. 적용 시각부터 새 계좌를 조회·발급에 사용한다. 이후 다음 변경을 등록할 때 기존 대기열의 적용 계좌를 현재 계좌로 정리한다. 청구 링크의 발급 당시 계좌는 보존한다. 계좌가 현재 등록과 달라진 링크는 공개 화면에서 원장 확인 대기로 표시한다.
+
+### 코디 받은 자료함 (V1167)
+
+`codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
+
+`codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
+
+### 학부모 공지 읽기 링크 (V1179)
+`parent_notice_drafts.body`는 VARCHAR(1000)이다. 별도 `parent_notice_links`는 명시적 공유마다 무작위 토큰의 SHA-256, 초안 FK, 공유 당시 학원명, UTC 만료시각을 저장한다. 초안 저장은 링크를 만들지 않는다. 링크 폐기는 해당 초안의 링크만 삭제하며 원본 공지는 보존한다.
+
+### 코디 대화 이력 (V1180)
+codi_agent_rooms는 사용자와 서버에서 조회한 학원 조합마다 한 개의 대화방을 둔다. V1216~V1218(원장 결정 2026-12-11 「새 대화」): 방 안에 대화가 여럿 있다. `codi_agent_rooms.conversation_id`(nullable)는 지금 이어 가는 대화이고 NULL이면 예전 대화(= 방 id)다. `codi_agent_turns.conversation_id`(NOT NULL, 기존 행은 방 id로 채움, 인덱스 `(room_id, conversation_id, id)`)는 턴이 속한 대화다. 앱 메뉴 「새 대화」 뒤 첫 요청은 새 대화 id를 만들고, 대화 id를 보낸 요청은 그 대화를 이어 가며, 둘 다 지금 대화를 바꾼다. 모델에는 그 대화의 턴·요약만 간다. 별도 대화 표는 두지 않는다(턴이 남은 대화만 목록에 보인다). 대화 삭제 정책은 기존과 같다(글만 물리 삭제, 날짜 또는 대화+날짜 단위). `academy_id=0`은 업무 공간 없는 개인 비서(초대 가입했지만 원장 학원이 없는 계정)의 대화방이다(학원 id는 1부터, FK 없음). 이 방에는 grant_id가 없어 학원 도구가 붙지 않는다. grant_id는 코디 전용 OAuth 동의 식별자다. inflight_id와 inflight_until은 모델 응답을 기다리는 동안 DB 잠금을 놓고 중복 처리를 방지한다. codi_agent_turns는 대화방별 질문·답변·모델·요청 식별자와 만료 전 승인할 도구 인수를 보관한다. 승인 또는 폐기한 인수는 지운다. V1223의 nullable JSON 컬럼 `phone_card`에는 그 턴의 휴대폰 카드 하나(`{id,type:PHONE_ACTION,summary,status,phone{app,action,target,message,record,when?,minutes?,subject?}}`)를 저장해 다시 그려도 카드로 복원한다(만료 없음, 실행은 사용자가 버튼을 누를 때만). 번호·주소는 카드 값에 들어가지 않는다(`CodiPhoneAction.noContacts`). 기존 행은 NULL이다. V1194의 nullable JSON 컬럼 `view_cards`에는 실제 도구 결과에서 추린 보기 카드(가린 학생 이름·출결 상태·시각·집계 등)를 저장한다. 조회 때 NULL은 빈 카드 목록으로 복원한다. V1183의 tool_steps에는 호출 순번·표시용 도구명·처리 상태·결과 건수 또는 정해진 안내만 담는다. 기존 행은 NULL이다. 사진 원본과 MCP 접근 토큰은 이 테이블에 저장하지 않는다. V1226의 `codi_agent_turn_images`(id, room_id, turn_id FK→`codi_agent_turns.id` ON DELETE CASCADE, position, media_type, bytes MEDIUMBLOB, created_at; UNIQUE(turn_id, position), INDEX(room_id, turn_id))는 다음 턴에서 모델이 지난 사진을 다시 보게 하려고 모델에 보낸 크기(긴 변 1600px 이하 JPEG 등)의 사진만 방마다 가장 최근 3장까지 둔다(2026-12-13 원장 실사용). 새 사진이 저장되면 그보다 오래된 사진은 바로 물리 삭제하고, 턴을 지우면 함께 지워진다. 원본 파일·파일 이름은 두지 않는다. 모델에는 지금 대화의 최근 10턴 안의 사진만 그 턴의 사용자 차례에 다시 붙고, 그 밖의 지난 사진은 「이번 요청에 들어 있지 않음, 그 턴의 답은 첨부를 실제로 보고 쓴 기록」 한 줄로 가며, 남은 사진은 모델이 코디 턴 전용 읽기 도구 `recent_attachment_view`로 골라 다시 본다(2026-12-13 2차 실사용, 보관 장수·삭제 규칙은 같다). 카드를 누른 턴(「승인」·「초안 취소」)의 reply 끝에는 모델용 서버 기록 한 줄(무엇을 승인·취소했고 결과 상태·jobId)이 저장되고 화면에서는 뗀다. 대화 이력은 앱 재실행 뒤에도 원장 본인 화면에서 이어진다. 승인 초안의 기존 JSON에 처리 모델·요청 시작 시각·중간 승인 횟수를 담아 다음 승인으로 잇는다. 완료·승인·취소·실패 시 기존 앱 활동 로그에 모델, 결과, 서버로 들어온 승인·취소 클릭 수, 경과 밀리초를 기록한다. 활동 로그에는 사용자 식별자·도구 인수·대화 원문을 담지 않는다.
+
+V1196의 `attachment_sources`는 보낸 첨부 순서대로 받은 자료함 UUID 또는 직접 첨부를 뜻하는 null을 담는다. 사진·PDF 본문, 축소본, 원래 파일명은 이 컬럼에 저장하지 않는다. 기기의 전송 전 초안은 24시간, 전송 후 축소 미리보기는 7일 동안 같은 사용자에게만 제공한다.
+
+
+### 코디 결석 알림 예약 (V1181)
+
+`codi_absence_schedules`는 (원장, 학원)마다 서울 시각의 일일 알림 하나를 보관한다. `minute_of_day`는 자정부터 센 분, `next_run`은 다음 조회 시각이다. 완료 후 `reported_at`과 `absent_count`에 마지막 조회 시각과 서로 다른 결석 학생 수를 함께 저장한다. 해제하면 해당 예약과 마지막 집계를 삭제한다. 원 출결 기록은 기존 출결부에 있다.
+
+### 코디 자동 압축 요약 (V1201)
+
+- `codi_agent_compactions`는 코디 대화마다 한 행이다(V1218부터 기본키 `conversation_id`, 예전 대화는 방 id. 그 전에는 방마다 한 행). `room_id`는 FK(방 삭제 시 CASCADE)와 인덱스로 남는다. `through_turn_id` 이하의 `codi_agent_turns`를 같은 모델이 요약한 글(`summary`), 요약한 공급자(`model`), 갱신 시각을 둔다. 방을 지우면 함께 삭제된다(FK CASCADE).
+- 요약 뒤에 쌓인 턴의 추정 토큰이 `codi.compact.trigger-tokens`(기본 100,000) 또는 64문답을 넘으면 최근 `keep-turns`(16)문답·`keep-tokens`(30,000) 안쪽만 원문으로 두고 앞부분을 요약에 합쳐 이 행을 덮어쓴다. 모델 입력 순서는 시스템 → 요약 → 최근 턴이다.
+- 요약은 모델에 보내기 전 기존 providerPrivacy·자격 정보 제거를 거친 글로 만들고, 저장 전에 다시 연락처·계좌·자격 정보를 가린다. 원문 대화(`codi_agent_turns`)는 압축으로 지우지 않는다.
+- 원장이 대화를 모두 지우면 이 행을 물리 삭제한다. 날짜별로 지울 때는 지운 대화가 요약 범위(`through_turn_id` 이하)에 있으면 물리 삭제한다. 다음 호출에서 남은 대화로 다시 요약한다. 기억 카드(`codi_person_memories`)는 남는다.
+- 압축 때 모델이 고른 오래 남길 사실(최대 3개: 선호·운영 규칙·반복 지시·사람·관계·호칭·말투 예시·자주 쓰는 표현·판단 기준·목표)은 승인 카드 없이 **바로** `codi_person_memories`에 저장한다(원장 결정 2026-12-10, 「승인된 것만 기록」의 예외: 기억은 업무 기록이 아니라 사용자를 아는 것이고 언제든 취소·삭제할 수 있다). 답 아래 「기억했어요: 대상 · 내용」 줄의 [취소]는 새 카드면 물리 삭제하고, 기존 카드를 갱신한 경우면 응답에 담긴 이전 값으로 되돌리며(새 컬럼 없음), 기억 화면에서 언제든 보고·고치고·지울 수 있다. 같은 항목·대상 카드가 있으면 새 카드를 만들지 않고 그 카드를 갱신한다. 연락처·계좌·꺼진 항목·기존 검사(긴 숫자·주민번호·비밀값)에 걸린 값·학생 성적 원문은 저장하지 않는다. 목표(반복해서 바라는 목표·고민)는 OWNER 항목 안에 대상 「목표 · 짧은 이름」으로 둔다(따로 켜고 끄는 설정 없음).
+
+### 코디 사람별 기억 (V1182)
+
+- 기억 표의 `academy_id`도 업무 공간 id다. 개인 비서는 `0`으로 저장한다(사용자별로 owner_id가 달라 섞이지 않음).
+- `codi_person_memories`는 원장·학원·항목별 카드다. 대상 이름은 표시용이며 카드 UUID로 수정·삭제한다. 내용은 매번 새 nonce로 암호화하고 학원·원장·카드·항목을 AES-GCM 추가 인증 데이터에 바인딩한다. 카드 삭제는 물리 삭제한다.
+- `codi_memory_choices`는 원장·학원·항목별 변경 이력이다. 최신 행을 적용한다. 켤 때 동의한 문구 버전과 시각을 남긴다. 이력이 없으면 습관·일정과 학생 특징·학습 기록만 켜진다. 끈 뒤 남겨 둔 카드는 다음 요청의 모델 문맥에서 제외한다.
+
+### 코디 금고 (V1190)
+
+원장이 「코디 기억 설정」에서 켠 항목만 저장하는 학원(academy) 단위 금고다. 값은 서버 키(`CODI_VAULT_KEY`, base64 32바이트) AES-256-GCM 암호문만 DB에 두고, AAD에 `학원·종류·항목 id`를 묶어 다른 학원 행으로 옮기면 열리지 않는다. 주민등록번호 꼴 입력은 어느 칸이든 거부한다. 카드 CVC·카드 비밀번호는 받지 않는다.
+
+- `codi_vault_settings`: 학원당 한 행. `password_enabled`·`card_enabled`·`certificate_enabled`(기본 FALSE, 행이 없으면 모두 꺼짐). 꺼진 종류는 저장·PC 사용이 막힌다(이미 저장된 항목은 남고 「사용 꺼짐」으로 보인다).
+- `codi_vault_items`: `kind`(PASSWORD·CARD·CERTIFICATE), `label`(예: 홈택스), `hint`(화면용 가림 값: 아이디 앞 두 글자, 카드 끝 4자리, 인증서 파일 수), `expires_on`(카드 유효기간 말일·인증서 만료일), `key_version`, `cipher_text`(봉투 base64: 버전 1바이트 + nonce 12바이트 + 암호문·태그). 암호문 안: 비밀번호=`loginId·password`, 카드=`number·expiry`, 인증서=`password·files[{name,base64}]`. 삭제는 물리 삭제.
+
+LG 청소기 열쇠는 학원별로 기존 `codi_vault_items`에 한 건을 저장한다. 종류는 `LG_PAT`, 사이트는 `LG_THINQ`다. 학원 행을 잠근 뒤 저장·교체하며 AES-GCM AAD에 학원·종류·항목 ID를 묶는다. `hint`에는 저장 여부와 끝 네 자리만 둔다. 학원 PC와 대화용 금고 사실 목록에는 제공하지 않는다. 기존 VARCHAR 컬럼을 그대로 사용한다.
+
+- `codi_vault_events`: SAVE·USE·DELETE·DELETE_ALL·SETTING·DEVICE_ADD·DEVICE_REMOVE 기록. 항목 id·종류·이름·목적(`purpose`, 예: HOMETAX_FILL)·PC 작업 id·행위자(`USER:{id}` / `DEVICE:{PC 이름}`)만 남기고 값은 남기지 않는다. 전체 삭제 뒤에도 남는다.
+- `codi_vault_devices`: 금고 값을 받을 수 있는 학원 PC. 발급 때 한 번만 보여 주는 열쇠(`cv_…`)의 sha256만 `token_hash`에 둔다. 연결 해제·전체 삭제 시 `revoked_at`.
+- 인증서 만료 알림: 만료 30일 이내(지난 것 포함) 인증서를 `alerts`로 계산한다(저장 없음). 코디가 먼저 말 걸기에서 이 값을 쓴다.
+
+#### 내 정보·로그인 유지 (V1191)
+
+원장 원칙 「정보를 저장해 두어야 편하고, 편해야 매일 쓴다」 — 한 번 알려 준 것은 다시 묻지 않는다. 저장 방식은 위 금고와 같다(AES-256-GCM, 학원 격리, 화면엔 가린 힌트, 평문은 학원 PC 워커만).
+
+- `codi_vault_items` 추가 칸: `field`(PROFILE 칸 이름), `site`(SESSION 사이트 호스트), `expires_at`(SESSION 만료 시각), `updated_at`(덮어쓴 시각). `kind`에 `PROFILE`(내 정보)·`SESSION`(로그인 유지) 추가. 켜기/끄기 3종(`codi_vault_settings`)과 무관하게 저장된다.
+  - PROFILE: 칸마다 한 행(OWNER_NAME·OWNER_PHONE·EMAIL·ACADEMY_NAME·ACADEMY_ADDRESS·ACADEMY_PHONE·BUSINESS_NUMBER·BUSINESS_TYPE·TAX_EMAIL·ORDER_MEMO), SHIPPING_ADDRESS만 최대 5행. 암호문 안 `{field, value}`. 수정은 **같은 행 덮어쓰기**(같은 id·AAD로 다시 봉인, 이벤트 UPDATE). 값은 다시 보여 주지 않는다.
+  - SESSION: 사이트마다 한 행. 암호문 안 Playwright storageState(cookies·origins). `expires_at` = min(가장 늦은 쿠키 만료, 저장 시각+90일). `created_by`=0(학원 PC가 저장). 만료 행은 매시간 정리(이벤트 EXPIRE)하고, 꺼낼 때 만료면 바로 지운다.
+- `codi_vault_sites`: 학원·사이트당 한 행(값 없음). `keep_login`(기본 TRUE, 끄면 저장된 SESSION 즉시 삭제·이후 저장 안 함), `offer_state`: NULL → PENDING(첫 저장) → SHOWN(앱에 한 번 보여 줌) → YES/NO. NO면 SESSION 삭제 + `keep_login`=FALSE.
+- 이벤트 추가: UPDATE·SESSION_SAVE·SESSION_OFF·EXPIRE·KEEP_ON·KEEP_OFF·OFFER_YES·OFFER_NO. 「내 정보」 읽기는 `kind=PROFILE`, `label="내 정보 n칸"`인 USE 한 줄.
+- 코디(Claude) 사실(`codiFacts`): 「내 정보 저장됨: 원장 이름, 사업자번호…」(칸 이름만), 「홈택스 로그인 유지 중(2027-03-07까지)」. 값·쿠키는 넣지 않는다.
+- 전체 삭제는 PROFILE·SESSION 행과 `codi_vault_sites`도 지운다.
+
+#### 열쇠 한곳 (V1211)
+
+근거: [codi/KEYS_ONE_PLACE_r1.md](codi/KEYS_ONE_PLACE_r1.md). 서버 API 열쇠·비밀값·비공개 작업자 저장소 secret을 코디 금고 키(CODI_VAULT_KEY, AES-256-GCM)로 봉인해 한곳에 둔다. 쓰는 곳은 「금고 값 먼저, 비어 있으면 기존 환경변수」.
+
+- `service_keys`: 열쇠 하나당 한 행. `key_name`(PK, `ServiceKey` 이름: ANTHROPIC_API_KEY·CODI_OPENAI_API_KEY·OPENROUTER_API_KEY·NVIDIA_API_KEY·META_VISION_API_KEY·META_JIPJIGI_API_KEY·NEWSTART_CAFE_NAVER_CLIENT_ID/SECRET·SNS_META_APP_ID/SECRET·SMTP_PASSWORD·F2R_WORKER_GITHUB_TOKEN·JWT_SECRET·SNS_TOKEN_KEY_BASE64·NEWSTART_CAFE_TOKEN_KEY_BASE64·GOOGLE_CLIENT_ID/SECRET·F2R_PAYMENT_WEBHOOK_SECRET), `key_version`, `cipher_text`(봉투 base64, AAD `service-key:v1:{key_name}`; **NULL = 지움 → 환경변수 사용**, 바꾼 날은 남김), `updated_by`, `updated_at`, `github_synced_at`·`github_status`(예전 GitHub 전용 열쇠용, 지금은 쓰지 않음 — F2R은 GitHub secret을 넣지 않는다). 엔티티 `ServiceKeySecret`. Claude 구독 토큰(`CLAUDE_CODE_OAUTH_TOKEN`) 행은 V1214가 지웠고 다시 넣을 수 없다(모르는 이름 400).
+- 지우기는 값만 비운다(행·바꾼 날 유지). 관리자(ADMIN)만 넣기·바꾸기·지우기. 화면·API·로그에 값은 없다.
+- 백업: 바뀔 때마다 비공개 작업자 저장소 `vault/backup.enc`에 `service_keys`(값 있고 `ServiceKey` 목록에 있는 줄 — 예전 Claude 토큰 줄은 백업·되살리기 모두에서 빠짐)와 `codi_vault_items`(SESSION 제외)의 암호문·메타만 올린다. 「백업에서 되살리기」는 같은 마스터 키로 열리는지 먼저 본 뒤 없는 줄만 넣는다.
+
+#### 승인 한 번 · 로그인 뒤 한 번 묻기 · 목적 제한 (V1192)
+
+근거: [codi/CODI_LOGIN_HANDOFF_r1.md](codi/CODI_LOGIN_HANDOFF_r1.md) §0-1·§2·§3-2·§4. 매번 입력은 불편하니 저장해 두고, 홈택스·카드사·인증서는 원장 승인 한 번 뒤에만 학원 PC가 쓴다.
+
+- `codi_vault_items.site_code`: 비밀번호·인증서가 쓰일 사이트 묶음 `HOMETAX`·`CARDSALES`(여신금융협회 카드매출)·`CARD_발급사`(예: `CARD_SHINHAN`)·`ETC`(NULL=ETC). 값 아님. SESSION은 호스트로 묶음을 정한다(hometax.go.kr→HOMETAX, cardsales.or.kr→CARDSALES, shinhancard.com→CARD_SHINHAN 등, 모르는 호스트 ETC).
+- 목적(purpose) 허용 목록: HOMETAX는 `HOMETAX_VIEW`·`HOMETAX_FILL`만, CARDSALES·CARD_*는 `CARD_SALES_VIEW`·`CARD_STATEMENT_DOWNLOAD`만(결제·이체·한도·해지 400), ETC는 자유 형식(대문자_밑줄). 값 꺼내기(`secrets`)·로그인 유지 열기(`sessions/open`)·승인 요청에 같이 적용.
+- `codi_vault_approvals`: `id`(UUID), `academy_id`, `item_id`(NULL이면 site 단위), `site`(묶음 코드), `purpose`, `job_id`, `status` PENDING → APPROVED/DENIED/EXPIRED, `auto_approved`, `question`(예: 「홈택스에 공동인증서로 들어갈까요?」), `requested_by`(`DEVICE:{PC 이름}`), `created_at`, `expires_at`(요청+15분), `decided_at`, `decided_by`(`USER:{id}`·`AUTO`·`SYSTEM`). 값 없음. 삭제하지 않는다(전체 삭제 뒤에도 남는 기록).
+  - 인증서 전부, 그리고 site가 ETC가 아닌 항목은 `secrets` 호출에 유효한 승인 id가 있어야 값이 나간다(없으면 409). 유효 = APPROVED + 같은 site·purpose + (항목을 정했으면 같은 항목) + **오늘(KST)** 승인.
+  - (12-08 원장 결정) 로그인 유지 열기(`sessions/open`)도 홈택스·여신협회 카드매출·카드사 호스트면 같은 승인 id가 필요하다. 유효 = 같은 학원·APPROVED·같은 site·같은 purpose·오늘(KST) 승인(항목은 보지 않음). 없으면 409. 스키마 변경 없음.
+  - (#1547 리뷰 후속) 승인 확인은 세션 조회보다 먼저 한다. 만료 세션 삭제·EXPIRE 기록은 404를 던져도 롤백하지 않는다. `codi_vault_sites.label`(60자)은 저장 때 자른다. 같은 (학원, 사이트) 첫 저장 경합은 새 트랜잭션에서 재조회로 처리한다. ORDER_MEMO는 카드번호 꼴을 거절한다. 스키마 변경 없음.
+  - 같은 날 같은 site에 원장이 직접 승인한 기록이 있으면 새 요청은 바로 APPROVED·`auto_approved=TRUE`(「자동 승인(오늘 승인됨)」). 다음 날은 다시 묻는다.
+  - PENDING이 15분 지나면 EXPIRED(매분 정리, 조회 때도 바로 바꿈). 워커는 「승인을 기다려요」로 멈춘다.
+  - 그날 첫 원장 승인이면 `needsBiometric=true` — 앱은 생체인증 플러그인이 있을 때 지문·얼굴 확인 뒤 보낸다(웹은 버튼만). 서버는 그 결과를 저장하지 않는다.
+- `codi_vault_sites.last_job_id`(로그인 상태를 저장한 작업, 작업 끝에 비움)·`drop_job_id`: 「다음부터 코디가 로그인할까요?」에 **아니요**면 `keep_login`=FALSE로 바꾸고, 저장한 작업이 아직 돌면 그 작업이 끝날 때(`jobs/{id}/finish`) SESSION을 지운다(그 작업 안에서는 계속 쓸 수 있음). 작업이 이미 끝났거나 jobId 없이 저장했으면 바로 지운다. 끝 신호가 12시간 안 오면 매시간 정리에서 지운다. 원장이 로그인 유지를 다시 켜면 `drop_job_id`를 비운다.
+- 이벤트 추가: APPROVE_ASK·APPROVE·APPROVE_AUTO·DENY·APPROVE_EXPIRE·JOB_DROP. 화면 요약 「저장된 것 N개 · 오늘 코디가 M번 썼어요」의 M = 오늘(KST) USE 기록 수.
+
+### 코디 둘러보기 시작 기록
+
+`V1193__codi_task_starts.sql`의 `codi_task_starts`는 서버 카탈로그 카드 ID와 원장 사용자 ID를 한 쌍으로 보관한다. 같은 계정의 반복 클릭은 한 건이며 사용자 삭제 시 함께 삭제한다. 질문·기억·학생 정보는 보관하지 않는다. 표시용 집계는 완료된 `codi_agent_turns.tool_steps`와 시작 기록의 서로 다른 원장 수이고 10명부터 공개한다. V1193는 머지 시 번호를 재확인한다.
+
+### 회의·강의 기록과 공고 프로필
+
+V1197의 `codi_plan_forms`는 원장·학원·사업체별 빈 HWPX, 양식 구분 이름, 등록 시각, 확인 상태, 공고 프로필을 보관한다. 새 기수 등록은 별도 행이다. 현재 양식의 칸 주소는 기수 사이에 복사하지 않는다. 확인 후에는 해당 프로필을 고정한다.
+
+`codi_record_jobs`는 참석자 동의 시각, 입력 형식, 처리 단계, 작업 임대, 본인용 별칭 기록·요약과 알림 확인 시각을 보관한다. 원본 미디어는 DB에 저장하지 않는다. `codi_plan_versions`는 양식별 버전 번호, 사용자가 선택한 칸 변경과 조언의 시각·인용을 보관한다. 기록 삭제 이후에도 사용자가 반영한 문서 버전은 유지한다.
+
+### 코디 먼저 알리기 숨김
+
+V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾은 일」 카드에서 사용자가 숨긴 것만 보관한다: 사용자(`owner_id`)·업무 공간(`academy_id`, 개인 비서는 0)·`scope`·`hide_key`·`hidden_on`(한국 날짜). `scope=DAY`(「다음에」)는 `hidden_on` 그날만 그 키를 숨기고, `scope=KIND`(「다시 보지 않기」)는 그 종류(`APPROVAL`, `RELEASE` 등)를 계속 숨긴다. 「이번 건만 넘기기」(API scope `ITEM`)는 표를 바꾸지 않고 `scope=KIND` 줄에 종류 대신 전체 키(예: `ABSENCE_MAKEUP:42`)를 넣어 그 키 하나만 계속 숨긴다. 보강 알림(`ABSENCE_MAKEUP`)은 이 줄들 중 가장 큰 숫자(= 넘긴 마지막 결석 `easy_attendance_events.event_id`)보다 새 결석만 다시 알린다. 결석 하나를 해결로 남길 때(알림 단추에서 시작해 승인·저장한 안내문, 또는 「보강」 등원·지각)는 `scope=KIND` 줄에 `ABSENCE_MAKEUP:event-<event_id>`를 결석마다 넣어 그 결석만 빼며, 이 줄은 넘기기 기준 숫자로 읽지 않는다(새 마이그레이션 없음). 같은 사용자·공간·scope·키는 한 줄이며 다시 숨기면 날짜만 바뀐다. 알림 내용·건수·학생 정보는 저장하지 않는다(알림은 매번 기존 기록에서 규칙으로 다시 만든다). 삭제·되살리기 화면은 아직 없다(향후). 번호는 병합 시점 main의 운영 마이그레이션 max(V1202) + 1인 V1203이다. 카드 첫 줄의 호칭은 코디 기억의 OWNER 「호칭」 카드에서 읽고(없으면 호칭 없이), 학원 기록이 없는 사용자에게는 수업·수납·채점 카드와 줄을 만들지 않는다.
+
+### 코디 내 폰 연결 (V1220)
+
+JPA Entity 없이 JDBC(`JdbcPhonePortalStore`)로만 쓴다. 상세: docs/codi/CODI_PHONE_PORTAL_r1.md.
+- `phone_portal_devices`: 사용자(`user_id` PK)당 한 줄. `token_hash`(SHA-256, UNIQUE, 끊으면 NULL)·`token_hint`(끝 4자)·`enabled`(본인 스위치)·`consented_at`·`created_at`·`revoked_at`·`last_seen_at`(최대 5분마다 갱신). 열쇠 원문은 저장하지 않는다.
+- `phone_portal_events`: 휴대폰 동작 기록. `user_id`·`run_id`·`step`·`action`(tap·type·scroll·back·open_app·pause_tap 등)·`outcome`·`created_at`. 화면 글은 넣지 않는다.
+- `phone_portal_screens`: 가린 화면 사진(JPEG `MEDIUMBLOB`)·`user_id`·`run_id`·`expires_at`(24시간). 시간마다 지운다. 본인만 읽는다.
+- `phone_portal_switch`: 관리자 전체 스위치 한 줄(`id=1`).
+- `phone_ai_channel_sends`(V1225): 미리 허용한 AI 비서 채널에 코디가 승인 없이 보낸 질문 한 건당 한 줄. `user_id`·`run_id`·`app_package`·`channel_name`·`text_sha256`·`text_length`·`question_text`(개인정보 검사를 통과한 질문만, NULL 가능)·`created_at`. 보내기 전에 먼저 기록하고, 기록에 실패하면 보내지 않고 승인 카드로 멈춘다.
+- `phone_ai_channels`(V1225): 원장이 코디 설정 「허용한 AI 채널」에서 넣은 허용 목록. `user_id`·`academy_id`·`app_package`(≤200)·`channel_name`(≤60, 띄어쓰기 하나로 맞춤)·`created_at`, UNIQUE(`user_id`,`academy_id`,`app_package`,`channel_name`). 원장·학원당 20줄까지. 삭제는 물리 삭제. 넣기·지우기는 `phone_portal_events`에 `ai_channel_add`·`ai_channel_delete`(run_id `settings`)로 남기고 앱·이름은 남기지 않는다. 비어 있으면 모든 보내기가 승인(휴대폰 자체 비서 앱만 예외 — 코드 상수 `PhoneAiChannels.DEVICE_ASSISTANTS`, 표에는 넣지 않는다).
+- **보관 기간(원장 승인 2026-12-13, V1227)**: `phone_portal_events`(`buildit.retention.phone-portal-events-days`)와 `phone_ai_channel_sends`(`buildit.retention.phone-ai-channel-sends-days`)는 쓴 뒤 90일이 지나면 `RetentionCleanup`(매시간)이 행째 물리 삭제한다. `phone_ai_channel_sends`는 `question_text`만 비우지 않고 행을 지운다 — 이 표를 읽어 세는 화면·감사·한도가 없고(쓰기 전용 기록), sha256·길이만 남겨도 쓸 곳이 없기 때문이다. 두 표 모두 `created_at` 인덱스(V1227)로 `DELETE … LIMIT 1000`을 나눠 돌린다.
+연결 목록·승인 대기(10분)·「설치 카드 다시 보이기」 표시는 서버 메모리에만 있다(EC2 한 대 전제).
+
+### 코디 외부 비서 위임
+
+V1199의 `codi_delegations`와 Entity `CodiDelegation`은 위임 1회마다 원장·학원·대화·계획 카드 UUID, 비서 번호(1~10, V1207에서 1~5 CHECK를 `ck_codi_delegations_slot` 1~10으로 넓힘), 계획의 구분 요약, 공유 화면을 연 시각을 보관한다. 같은 위임 UUID 재전송은 최초 시각을 유지한다. 설치 앱 이름·패키지·별칭은 기기에만 있다. 위임 표에는 지시문과 결과 원문을 넣는 열이 없다.
+
+상태는 WAITING, RETURNED, EXPIRED다. 30분이 지나면 EXPIRED로 표시한다. 늦은 결과는 원장이 위임을 직접 골라 연결할 수 있다. 취소는 dismissed로 표시하고 후보에서 뺀다. 같은 원장·학원에서 하나의 수신 UUID는 하나의 위임에만 연결된다. notified는 같은 건의 시간 초과 안내를 한 번만 표시하기 위한 값이다.

@@ -269,7 +269,7 @@
   };
 
   function codiPoseUrl(pose) {
-    return '/img/agents/codi/' + pose + '.webp?v=matte-2';
+    return '/img/agents/codi/' + pose + '.webp?v=codi-3d-1';
   }
 
   // Retain the live portrait when a reply or academy history is replaced.

@@ -34,7 +34,7 @@ class WeeklyExamWorkflowTest(unittest.TestCase):
         wiki_workspace.reset_current_workspace(self.workspace_token)
         self.tmp.cleanup()
 
-    def context(self, school, grade, year, semester, exam):
+    def context(self, school, grade, year, semester, exam, subject='영어'):
         return {
             'exam_context': dict(school=school, grade=grade, year=year, semester=semester, exam=exam),
             'digital_twin': {'id': 7, 'version': 3},

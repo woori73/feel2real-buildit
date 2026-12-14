@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -70,6 +71,21 @@ class CoordStudentIdentityTest {
         assertThat(e.details().toString()).contains("김○수").doesNotContain("김민수");
       });
     }
+  }
+
+  @Test void givenWithdrawnHomonym_whenSelectingAttendanceCandidate_thenOnlyTheEnrolledStudentIsEligible() {
+    var repo = mock(CoordIdentityRepository.class);
+    var enrolled = student(11L, "김민수", 2);
+    var withdrawn = student(12L, "김민수", 2);
+    withdrawn.update(withdrawn.getName(), null, (byte) 2, null, null, EasyStudentStatus.WITHDRAWN, null, null);
+    when(repo.findByNameOrderByStudentIdAsc("김민수")).thenReturn(List.of(enrolled, withdrawn));
+    when(repo.rows(3L, List.of(11L))).thenReturn(List.of(row(11L, "가반")));
+    var guard = new CoordStudentIdentity(repo, "unit-only");
+
+    assertThat(guard.requireAttendance(3L, 11L, "김민수", null, null, null, false).studentId()).isEqualTo(11L);
+    assertThatThrownBy(() -> guard.requireAttendance(3L, 12L, "김민수", null, null, null, false))
+        .isInstanceOf(IllegalArgumentException.class);
+    verify(repo, never()).rows(3L, List.of(11L, 12L));
   }
 
   @Test void givenIdenticalGradeAndClass_whenUsingOnlyLabels_thenAskForExplicitNumberAndReference() {

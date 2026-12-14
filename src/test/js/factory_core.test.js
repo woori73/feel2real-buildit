@@ -94,3 +94,9 @@ test('given 게시용 파일 글 when readPack then 객체로 읽고, JSON이 �
   assert.throws(() => PF.readPack('{"title":"x","questions":[]}'), /문항/);
   assert.throws(() => PF.readPack('{"questions":[{}]}'), /시험 이름/);
 });
+
+test('given 직접 입력한 학교 과목 when 요청 생성 then 과목 이름을 그대로 보낸다', () => {
+  const input = {track: 'OTHER', type: 'EXPECTED', subject: ' 물리학Ⅰ '};
+  assert.equal(PF.payload(input, 'subject-001').subject, '물리학Ⅰ');
+  assert.equal(PF.payload({...input, track: 'SCIENCE'}, 'subject-002').subject, undefined);
+});

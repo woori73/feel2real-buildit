@@ -63,6 +63,20 @@ class CoordinatorServiceTest {
     service = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW));
   }
 
+  @Test
+  void givenClaudeAppAdminWithoutCodiAcademy_whenDailyAttendanceSelectsBusiness_thenReadsThatBusiness() {
+    DailyAttendance daily = mock(DailyAttendance.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "dailyAttendance", daily);
+    var day = LocalDate.of(2026, 12, 8);
+    var expected = new DailyAttendance.Sheet(day.toString(), List.of(), null, "오늘 예정된 학생 정보 없음");
+    when(daily.read(7L, day, null)).thenReturn(expected);
+
+    assertThat(service.dailyAttendance(ADMIN, 7L, null, day.toString())).isSameAs(expected);
+
+    verify(access).requireAllowedBusiness(ADMIN, 7L);
+    verify(access, never()).allowedBusinesses(any());
+  }
+
   static Clock clock(LocalDateTime t) {
     return Clock.fixed(t.atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
   }
@@ -205,7 +219,8 @@ class CoordinatorServiceTest {
     assertThatThrownBy(() -> ownerService.checkAttendance(owner, 3L, 77L, null))
         .isInstanceOf(AccessDeniedException.class);
     verify(attendance, never()).studentHistory(3L, 77L);
-    ownerService.checkAttendance(owner, 3L, 11L, null);
+    assertThat(ownerService.checkAttendance(owner, 3L, 11L, "2026-12-08"))
+        .isEqualTo(Map.of("businessId",3L,"studentId",11L,"date","2026-12-08","events",List.of()));
     verify(attendance).studentHistory(3L, 11L);
   }
 
@@ -300,8 +315,6 @@ class CoordinatorServiceTest {
         .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
     assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "CLASS", REQ, 3L, "CREATE", null, ""))
         .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
-    assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, null, ""))
-        .isInstanceOf(AccessDeniedException.class).hasMessage("관리자만 쓸 수 있습니다.");
     assertThat(adminJob.getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
     verify(jobs, never()).save(any());
     verify(events, never()).save(any());
@@ -370,6 +383,24 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 승인 대기 초안 when jobId 없이 상태 조회 then 가린 보기·planHash로 대기 목록을 준다")
+  void pendingDrafts_listsReviewRequiredWithoutJobId() {
+    // given: 대화의 「승인 기다리는 초안 보여 줘」(2026-12-13 실사용: 도구가 없어 외부 비서 위임 카드가 뜸)
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    when(jobs.findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(eq(1L), eq(CoordJob.REVIEW_REQUIRED), any()))
+        .thenReturn(List.of(store.get(jobId)));
+
+    // when
+    Map<String, Object> out = service.pendingDrafts(ADMIN, "https://f2r.test");
+
+    // then
+    assertThat(out.get("count")).isEqualTo(1);
+    assertThat(out.toString()).contains(jobId, store.get(jobId).getPlanHash(), "review_required").doesNotContain("김민수");
+    verify(jobs).findTop20ByUserIdAndStatusAndExpiresAtAfterOrderByCreatedAtAsc(1L, CoordJob.REVIEW_REQUIRED, NOW);
+  }
+
+  @Test
   @DisplayName("given 초안 when 같은 planHash로 승인 then 기록·재확인 후 completed")
   void approve_records() {
     // given
@@ -411,8 +442,7 @@ class CoordinatorServiceTest {
     // given
     when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
     String jobId = (String) mark(null).get("jobId");
-    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.of(
-        new EventView(5L, "CHECK_IN", "등원", NOW, null, "MANUAL", null, null)));
+    when(attendance.alreadyRecordedForApproval(anyLong(), anyLong(), anyString(), any())).thenReturn(true);
 
     // when
     Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
@@ -597,5 +627,303 @@ class CoordinatorServiceTest {
     assertThat(undone.get("status")).isEqualTo("cancelled");
     verify(actions).undo(eq(CoordStudentActions.CLASS_ASSIGN), any(), any());
     assertThat(store.get(draft.get("jobId")).getKind()).isEqualTo(CoordStudentActions.CLASS_ASSIGN);
+  }
+
+  /* ---------------- 약점 정리(원장 허용)·채점 기록 정리 ---------------- */
+
+  private CoordRecordActions recordActions;
+  private CoordGradingCleanup cleanupActions;
+
+  private void withRecordAndCleanupActions() {
+    recordActions = mock(CoordRecordActions.class);
+    when(recordActions.areas()).thenReturn(java.util.Set.of("RECORD"));
+    when(recordActions.kinds()).thenReturn(java.util.Set.of(CoordRecordActions.GRADING_RECORD));
+    cleanupActions = mock(CoordGradingCleanup.class);
+    when(cleanupActions.areas()).thenReturn(java.util.Set.of(CoordGradingCleanup.KIND));
+    when(cleanupActions.kinds()).thenReturn(java.util.Set.of(CoordGradingCleanup.KIND));
+    service = new CoordinatorService(jobs, events, attendance, access, identities, List.of(recordActions, cleanupActions),
+        clock(NOW));
+  }
+
+  private static tools.jackson.databind.JsonNode weaknessArgs(long studentId) {
+    return tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(Map.of("studentId", studentId,
+        "summary", "관계대명사 약함", "topics", List.of(Map.of("topic", "관계대명사", "level", "HIGH", "evidence", "12/1 3번"))));
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) 자기 학원 학생 when 약점 정리 저장 then 저장하고 기록을 남긴다")
+  void weaknessSave_ownerOwnStudent() {
+    // given
+    withRecordAndCleanupActions();
+    allowPilot();
+    var args = weaknessArgs(11L);
+    when(recordActions.saveWeakness(3L, args)).thenReturn(Map.of("studentId", 11L, "displayName", "김○수",
+        "studentGrade", 2, "saved", true, "noteId", 70L, "bookPath", "/easy/records?studentId=11"));
+
+    // when
+    var result = service.weaknessSave(PILOT, 3L, args, "https://f2r.test");
+
+    // then
+    assertThat(result).containsEntry("saved", true).containsEntry("bookUrl", "https://f2r.test/easy/records?studentId=11");
+    verify(identities).requireLinkedStudent(3L, 11L);
+    verify(jobs).save(org.mockito.ArgumentMatchers.argThat(j -> "WEAKNESS_SAVE".equals(j.getKind())));
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) when 다른 학원 학생·다른 학원으로 약점 정리 저장 then 거절하고 쓰지 않는다")
+  void weaknessSave_ownerOtherAcademyRefused() {
+    // given
+    withRecordAndCleanupActions();
+    allowPilot();
+    when(identities.requireLinkedStudent(3L, 99L)).thenThrow(new IllegalArgumentException("이 사업체에서 대상 학생을 찾을 수 없습니다."));
+    org.mockito.Mockito.doThrow(new AccessDeniedException("다른 학원")).when(access).requireAllowedBusiness(PILOT, 9L);
+
+    // when & then
+    assertThatThrownBy(() -> service.weaknessSave(PILOT, 3L, weaknessArgs(99L), ""))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.weaknessSave(PILOT, 9L, weaknessArgs(11L), ""))
+        .isInstanceOf(AccessDeniedException.class);
+    verify(recordActions, never()).saveWeakness(any(), any());
+    verify(jobs, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("given 관리자 when 그 학원 학생이 아닌 학생의 약점 정리 then 거절한다")
+  void weaknessSave_adminOtherAcademyStudentRefused() {
+    // given
+    withRecordAndCleanupActions();
+    identities = mock(CoordStudentIdentity.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "identities", identities);
+    when(identities.describe(3L, 99L)).thenThrow(new IllegalArgumentException("이 사업체에서 대상 학생을 찾을 수 없습니다."));
+
+    // when & then
+    assertThatThrownBy(() -> service.weaknessSave(ADMIN, 3L, weaknessArgs(99L), ""))
+        .isInstanceOf(IllegalArgumentException.class);
+    verify(recordActions, never()).saveWeakness(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) when 채점 기록 정리 초안 → 대화 확인 then 학생 선택 없이 학원 단위로 실행하고 약점 다시 정리할 학생 수를 알린다")
+  void gradingCleanup_ownerDraftThenConfirm() {
+    // given
+    withRecordAndCleanupActions();
+    allowPilot();
+    Map<String, Object> counts = Map.of("timeoutRows", 1L, "notTakenRows", 0L, "keylessRows", 2L, "keylessItems", 3,
+        "gradingRows", 2, "examResultRows", 1, "studentsAffected", 2, "weaknessToRegenerate", 1L);
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", counts, "gradingIds", List.of(1L, 2L), "resultGradingIds", List.of(2L)), "정리 요약", "정리 요약");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.execute(eq(CoordGradingCleanup.KIND), any())).thenReturn(Map.of("label", "디지털 모의고사 채점 기록 정리",
+        "batchId", "b-1", "counts", counts, "weaknessStudentIds", List.of(11L)));
+
+    // when
+    var view = service.requestGradingCleanup(PILOT, "grant", REQ, 3L, "");
+    @SuppressWarnings("unchecked") var summary = (Map<String, Object>) view.get("summary");
+    var done = service.confirmFromChat(PILOT, (String) view.get("jobId"), (String) view.get("planHash"), "");
+
+    // then
+    assertThat(summary.get("title")).isEqualTo("정리 요약");
+    assertThat(summary.get("counts").toString()).contains("timeoutRows");
+    assertThat(done.get("status")).isEqualTo(CoordJob.COMPLETED);
+    assertThat((String) done.get("message")).contains("백업", "약점 정리를 다시 할 학생 1명");
+    verify(cleanupActions).execute(eq(CoordGradingCleanup.KIND), any());
+    verify(identities, never()).requireLinkedStudent(anyLong(), anyLong());
+  }
+
+  @Test
+  @DisplayName("given 확인한 채점 기록 정리 when 관리자가 10분 안 되돌리기 then 돌린 수와 선생님이 고쳐 건너뛴 수를 알린다")
+  void gradingCleanup_undoReportsSkippedRows() {
+    // given
+    withRecordAndCleanupActions();
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", Map.of("gradingRows", 2), "gradingIds", List.of(1L, 2L), "resultGradingIds", List.of()), "정리", "정리");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.execute(eq(CoordGradingCleanup.KIND), any())).thenReturn(Map.of("label", "정리",
+        "batchId", "b-1", "counts", Map.of(), "weaknessStudentIds", List.of()));
+    when(cleanupActions.undoCounted(any(), any())).thenReturn(Map.of("restored", 1, "skippedChanged", 1, "skippedOldBackup", 0));
+    var view = service.requestGradingCleanup(ADMIN, "grant", REQ, 3L, "");
+    service.confirmFromChat(ADMIN, (String) view.get("jobId"), (String) view.get("planHash"), "");
+
+    // when
+    var undone = service.undoFromChat(ADMIN, (String) view.get("jobId"), null, "");
+
+    // then
+    assertThat(undone.get("status")).isEqualTo("cancelled");
+    assertThat((String) undone.get("message")).contains("1건을 정리 전 값으로", "선생님이 고친 기록 1건은 덮어쓰지 않고")
+        .doesNotContain("예전 백업");
+    assertThat(undone.get("undoCounts")).isEqualTo(Map.of("restored", 1, "skippedChanged", 1, "skippedOldBackup", 0));
+    verify(cleanupActions, never()).undo(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 되돌리기 건수 when 문구 then 건너뛴 것이 없으면 돌린 수만, 예전 백업은 따로 알린다")
+  void gradingCleanupUndoMessage() {
+    // given
+    Map<String, Integer> clean = Map.of("restored", 3, "skippedChanged", 0, "skippedOldBackup", 0);
+    Map<String, Integer> old = Map.of("restored", 0, "skippedChanged", 0, "skippedOldBackup", 2);
+
+    // when
+    String a = CoordinatorService.gradingCleanupUndoMessage(clean);
+    String b = CoordinatorService.gradingCleanupUndoMessage(old);
+
+    // then
+    assertThat(a).isEqualTo("채점 기록 3건을 정리 전 값으로 되돌렸습니다.");
+    assertThat(b).contains("0건을", "예전 백업 2건은 안전한지 확인할 수 없어 되돌리지 않았습니다.").doesNotContain("선생님");
+  }
+
+  @Test
+  @DisplayName("given 정리할 기록 없음 when 채점 기록 정리 초안 then 초안을 만들지 않고 NOTHING_TO_CLEAN")
+  void gradingCleanup_nothingToClean() {
+    // given
+    withRecordAndCleanupActions();
+    var draft = new CoordActions.Draft(CoordGradingCleanup.KIND,
+        Map.of("counts", Map.of("gradingRows", 0), "gradingIds", List.of(), "resultGradingIds", List.of()), "0건", "0건");
+    when(cleanupActions.prepare(CoordGradingCleanup.KIND, 3L, null, null)).thenReturn(draft);
+    when(cleanupActions.nothingToClean(draft)).thenReturn(true);
+
+    // when
+    var out = service.requestGradingCleanup(ADMIN, "grant", REQ, 3L, "");
+
+    // then
+    assertThat(out).containsEntry("status", "NOTHING_TO_CLEAN");
+    verify(jobs, never()).save(any());
+  }
+
+  @Test
+  void givenNoBusinessId_whenOwnerAsksForOneStudentMonthlyBillDraft_thenUsesTheOnlyBusinessInsteadOfFailing() {
+    // given: businessId is optional in f2r_tuition_bill_month. The owner has one business (3).
+    CoordMonthlyBilling billing = mock(CoordMonthlyBilling.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "billing", billing);
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("requestId", REQ).put("month", "2026-12").put("studentId", 11);
+    when(billing.draft(3L, args)).thenReturn(new CoordActions.Draft(CoordMonthlyBilling.BILL,
+        Map.of("month", "2026-12", "studentId", 11L, "needsBankAccount", false), "가○수 · 12월", "가○수 · 12월"));
+
+    // when
+    var out = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.BILL, null, args, "https://f2r.test");
+    var replay = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.BILL, null, args, "https://f2r.test");
+
+    // then: a draft for business 3, and the same requestId returns the same draft
+    assertThat(out).containsEntry("status", CoordJob.REVIEW_REQUIRED).containsKey("jobId");
+    assertThat(store.get((String) out.get("jobId")).getBusinessId()).isEqualTo(3L);
+    assertThat(replay.get("jobId")).isEqualTo(out.get("jobId"));
+    verify(billing).draft(3L, args);
+    verify(billing, never()).businessForMatch(anyLong());
+  }
+
+  @Test
+  void givenNoBusinessId_whenOwnerChecksDeposits_thenUsesTheOnlyBusinessInsteadOfFailing() {
+    // given
+    CoordMonthlyBilling billing = mock(CoordMonthlyBilling.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "billing", billing);
+    var args = tools.jackson.databind.json.JsonMapper.builder().build().createObjectNode()
+        .put("requestId", REQ).put("month", "2026-12");
+    when(billing.check(3L, java.time.YearMonth.of(2026, 12))).thenReturn(Map.of("label", "자동 기록 0건 · 확인 필요 0건 · 미납 0명"));
+
+    // when
+    var out = service.requestBilling(ADMIN, "grant-1", CoordMonthlyBilling.CHECK, null, args, "https://f2r.test");
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.COMPLETED);
+    verify(billing).check(3L, java.time.YearMonth.of(2026, 12));
+  }
+
+  /** 예비고1 재원생 앱 시험 배정 초안(학생 2명, 안내 링크 없음). 남의 글을 읽은 연결이 만든 초안과 같은 모양이다. */
+  private Map<String, Object> preHighDraft(CoordinatorService svc,
+      f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService exams,
+      f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments assignments) {
+    org.springframework.test.util.ReflectionTestUtils.setField(svc, "studentExamAdmin", exams);
+    org.springframework.test.util.ReflectionTestUtils.setField(svc, "examAssignments", assignments);
+    when(exams.preHighOption("PREHIGH-P1-R01")).thenReturn(Optional.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.ExamOption(
+            "PREHIGH-P1-R01", "예비고1 모의고사 1부", 20, "PREHIGH", "예비고1")));
+    when(assignments.appTarget(any(), any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.AppTarget(
+            "예비고1 반", List.of(11L, 12L), List.of("김○수", "김○수")));
+    var request = new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
+        3L, "PREHIGH-P1-R01", 5L, null, null, null, null);
+    return svc.requestExamAssignment(ADMIN, "grant-1", REQ, request, false, "https://f2r.test");
+  }
+
+  @Test
+  void givenExamAssignmentDraft_whenOwnerPressesApproveOnApprovalsPage_thenAssignsWithoutChatConsent() {
+    // given: 원장이 로그인한 승인 화면(/admin/coord/approvals)의 [승인하고 기록]
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    String jobId = (String) preHighDraft(service, exams, assignments).get("jobId");
+
+    // when
+    Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo(CoordJob.COMPLETED);
+    assertThat(out.toString()).contains("재원생 앱 시험 배정 완료", "/easy/student-app");
+    verify(exams).assign(3L, 11L, "PREHIGH-P1-R01", 1L);
+    verify(exams).assign(3L, 12L, "PREHIGH-P1-R01", 1L);
+  }
+
+  @Test
+  void givenStudentInviteDraft_whenOwnerPressesApproveOnApprovalsPage_thenCreatesInviteCard() {
+    // given
+    var invites = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "studentInvites", invites);
+    var mode = f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Mode.MISSING_ONLY;
+    var counts = new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Counts(2, 2, 0);
+    var draft = new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Draft(
+        3L, 5L, List.of(11L, 12L), mode, counts);
+    when(invites.prepare(ADMIN, 3L, 5L, null, mode)).thenReturn(draft);
+    when(invites.confirm(eq(ADMIN), any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.Receipt(
+            "/dashboard/student-invites/b1", 2, 0, "2026-11-26T16:05"));
+    String jobId = (String) service.requestStudentInvite(ADMIN, "grant-1", REQ, 3L, 5L, null, mode, "https://f2r.test").get("jobId");
+
+    // when
+    Map<String, Object> out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
+
+    // then
+    assertThat(out.get("status")).isEqualTo(CoordJob.COMPLETED);
+    assertThat(out.toString()).contains("/dashboard/student-invites/b1");
+    verify(invites).confirm(eq(ADMIN), any());
+  }
+
+  @Test
+  void givenExamAssignmentDraft_whenAnotherBusinessOwnerApproves_thenDeniedAndNothingAssigned() {
+    // given
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    String jobId = (String) preHighDraft(service, exams, assignments).get("jobId");
+    var other = new AuthenticatedPrincipal(9L, "other", "ADMIN");
+
+    // when & then
+    assertThatThrownBy(() -> service.approve(other, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
+    verify(exams, never()).assign(anyLong(), anyLong(), anyString(), anyLong());
+  }
+
+  @Test
+  void givenExamAssignmentDraft_whenApprovedWithStaleHashOrAfter30Minutes_thenRefusedAndNothingAssigned() {
+    // given
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    String jobId = (String) preHighDraft(service, exams, assignments).get("jobId");
+    var later = new CoordinatorService(jobs, events, attendance, access, identities, clock(NOW.plusMinutes(31)));
+
+    // when & then
+    assertThatThrownBy(() -> service.approve(ADMIN, jobId, "deadbeef", ""))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("최신");
+    assertThatThrownBy(() -> later.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), ""))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("30분");
+    assertThat(store.get(jobId).getStatus()).isEqualTo(CoordJob.EXPIRED);
+    verify(exams, never()).assign(anyLong(), anyLong(), anyString(), anyLong());
+  }
+
+  @Test
+  void givenActors_whenOwnerDecisionChecked_thenOnlyChatConsentAndApprovalsPageButtonCount() {
+    // given & when & then
+    assertThat(CoordinatorService.ownerDecision("CHAT")).isTrue();
+    assertThat(CoordinatorService.ownerDecision("USER")).isTrue();
+    assertThat(CoordinatorService.ownerDecision("DASHBOARD")).isFalse();
+    assertThat(CoordinatorService.ownerDecision(null)).isFalse();
   }
 }

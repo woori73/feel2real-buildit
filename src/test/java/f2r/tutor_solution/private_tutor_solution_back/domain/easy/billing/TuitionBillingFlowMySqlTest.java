@@ -23,6 +23,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,7 +77,10 @@ class TuitionBillingFlowMySqlTest {
   private EasyTuitionPayment bill(String studentName, long billed) {
     EasyStudent student = students.save(EasyStudent.builder().name(studentName).grade((byte) 1)
         .parentPhone("010-0000-0000").status(EasyStudentStatus.ENROLLED).build());
-    return payments.save(EasyTuitionPayment.builder().student(student).business(business())
+    var business = business();
+    business.scheduleBillingAccount(new EasyBusiness.BillingAccount("시험은행", TuitionBillingTestFixtures.ACCOUNT, "시험학원"),
+        LocalDateTime.now().minusDays(2));
+    return payments.save(EasyTuitionPayment.builder().student(student).business(business)
         .targetMonth("2026-11").billedAmount(billed).paidAmount(0).build());
   }
 
@@ -90,8 +94,9 @@ class TuitionBillingFlowMySqlTest {
   private JsonNode createLink(Long paymentId) throws Exception {
     String body = mockMvc.perform(post("/api/admin/easy/billing/links").cookie(admin())
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"paymentId\":" + paymentId + ",\"bankName\":\"시험은행\","
-                + "\"bankAccountNo\":\"110-123-456789\",\"bankAccountHolder\":\"시험학원\"}"))
+            .content(JSON.writeValueAsString(java.util.Map.of("paymentId", paymentId,
+                "bankName", "다른 은행", "bankAccountNo", TuitionBillingTestFixtures.NEXT_ACCOUNT,
+                "bankAccountHolder", "다른 예금주"))))
         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     return JSON.readTree(body);
   }
@@ -132,9 +137,14 @@ class TuitionBillingFlowMySqlTest {
         .andExpect(header().string("Referrer-Policy", "no-referrer"))
         .andReturn().getResponse().getContentAsString();
     // then
-    assertThat(html).contains("가*다").contains("300,000원").contains("110-123-456789")
+    assertThat(html).contains("가*다").contains("300,000원").contains("****5678").contains("시험은행")
+        .doesNotContain(TuitionBillingTestFixtures.ACCOUNT, "다른 은행", "다른 예금주")
         .contains(created.get("depositorCode").asText())
         .doesNotContain("가나다").doesNotContain("010-0000-0000");
+    // 현재 등록과 일치하는 링크의 사용자가 눌러서 복사할 수 있다.
+    mockMvc.perform(post(url + "/account-copy")).andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.accountNumber").value(TuitionBillingTestFixtures.ACCOUNT));
     String token = url.substring("/pay/".length());
     entityManager.flush();
     assertThat(jdbc.queryForObject(
@@ -143,6 +153,25 @@ class TuitionBillingFlowMySqlTest {
     assertThat(jdbc.queryForObject(
         "SELECT COUNT(*) FROM easy_tuition_bill_links WHERE token_hash = ?", Integer.class,
         TuitionBillTokens.hash(token))).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("given 이전 계좌 링크 when 새 계좌가 적용되면 then 원장 확인 대기 화면만 보인다")
+  void changedAccountHidesPaymentActions() throws Exception {
+    // given
+    var payment = bill("가나다", 300_000);
+    String url = createLink(payment.getPaymentId()).path("url").asText();
+    business().scheduleBillingAccount(
+        new EasyBusiness.BillingAccount("새 시험은행", TuitionBillingTestFixtures.NEXT_ACCOUNT, "시험학원"),
+        LocalDateTime.now().minusHours(25));
+    entityManager.flush();
+    entityManager.clear();
+    // when / then
+    String html = mockMvc.perform(get(url)).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString();
+    assertThat(html).contains("원장 확인 대기").doesNotContain("계좌번호 복사", "300,000원", "****5678");
+    mockMvc.perform(post(url + "/account-copy")).andExpect(status().isNotFound());
+    mockMvc.perform(post(url + "/checkout")).andExpect(status().isNotFound());
   }
 
   @Test

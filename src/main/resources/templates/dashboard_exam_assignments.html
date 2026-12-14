@@ -93,7 +93,7 @@
         <span th:text="|제출 ${assignment.submitted}/${assignment.targets}명|"></span>
       </li>
     </ul>
-    <p>Claude의 F2R 코디에서 시험 코드, 반 또는 학생 목록, 시작·마감 시각으로 배정을 요청하세요.</p>
+    <p>Claude의 F2R 코디에서 시험 코드, 반 또는 학생 목록, 시작·마감 시각으로 배정을 요청하세요. TestPrep 세트(TOEIC·iBT·어휘·SAT)는 기간 없이 학생 앱 목록에 들어가고, 제출 결과는 <a th:href="@{/dashboard/exam-results}">응시 기록</a>에서 봅니다.</p>
   </section>
   <section class="easy-card" th:if="${selected != null}" aria-labelledby="exam-status-title"
            th:data-report-id="${selected.assignmentId}" th:data-report-business="${businessId}">
@@ -162,6 +162,6 @@
     </ul>
   </section>
 </main>
-<script src="/js/exam_assignments.js?v=3" defer></script>
+<script src="/js/exam_assignments.js?v=4" defer></script>
 </body>
 </html>

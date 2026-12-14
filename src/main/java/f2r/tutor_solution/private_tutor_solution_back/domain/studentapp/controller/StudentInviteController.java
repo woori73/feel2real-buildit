@@ -50,7 +50,7 @@ public class StudentInviteController {
     if (attempt.limited()) return redirect("/s/wait");
     if (attempt.value().isEmpty()) return redirect("/s/expired");
     StudentAppController.startSession(attempt.value().orElseThrow(), tokens, properties, response);
-    return redirect(StudentAppCodeService.APP_PATH);
+    return redirect(StudentAppCodeService.CODI_PATH);
   }
 
   private boolean sameOrigin(HttpServletRequest request) {

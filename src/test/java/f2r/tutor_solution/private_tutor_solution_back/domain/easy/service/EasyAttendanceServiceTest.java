@@ -85,6 +85,7 @@ class EasyAttendanceServiceTest {
       return c;
     });
     when(classRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(classes.get(i.getArgument(0))));
+    when(classRepository.findLockedByClassId(any())).thenAnswer(i -> Optional.ofNullable(classes.get(i.getArgument(0))));
     when(classRepository.findAllByBusiness_BusinessIdOrderByStatusAscNameAsc(any())).thenAnswer(i ->
         classes.values().stream().filter(c -> c.getBusiness().getBusinessId().equals(i.getArgument(0))).toList());
     when(memberRepository.save(any(EasyClassMember.class))).thenAnswer(i -> {
@@ -145,6 +146,35 @@ class EasyAttendanceServiceTest {
   Long newClass(String name, Integer capacity) {
     return service.createClass(BIZ, new ClassForm(name, "가나", null, List.of("MON", "WED"), "15:00", "16:30",
         "201호", capacity)).classId();
+  }
+
+  @Test
+  void givenLegacyWithdrawals_whenReadingRoster_thenOnlyCurrentMembersCountAndPriorAttendanceIsVisible() {
+    long classId = newClass("진행표 전체", 3);
+    var enrolled = student("재원 가상 학생");
+    var withdrawn = student("기록 있는 가상 학생");
+    var noRecord = student("기록 없는 가상 학생", EasyStudentStatus.WITHDRAWN);
+    LocalDate today = LocalDate.now(CLOCK);
+    service.assign(BIZ, classId, enrolled.getStudentId());
+    service.assign(BIZ, classId, withdrawn.getStudentId());
+    members.add(new EasyClassMember(classes.get(classId), noRecord, today));
+    var recorded = service.record(BIZ, new RecordForm(classId, withdrawn.getStudentId(), "CHECK_IN", null, null));
+    withdrawn.update(withdrawn.getName(), null, (byte) 0, null, null, EasyStudentStatus.WITHDRAWN, null, null);
+
+    assertThat(service.listClasses(BIZ, false)).extracting(EasyAttendanceService.ClassView::memberCount).containsExactly(1);
+    assertThat(service.members(BIZ, classId)).extracting(EasyAttendanceService.MemberView::studentId)
+        .containsExactly(enrolled.getStudentId());
+    assertThat(service.studentOverview(BIZ)).extracting(EasyAttendanceService.StudentOverviewRow::studentId)
+        .containsExactly(enrolled.getStudentId());
+    assertThat(service.sheet(BIZ, classId, today)).extracting(EasyAttendanceService.SheetRow::studentId)
+        .containsExactlyInAnyOrder(enrolled.getStudentId(), withdrawn.getStudentId());
+
+    service.release(BIZ, classId, withdrawn.getStudentId());
+    var history = service.sheet(BIZ, classId, today).stream()
+        .filter(row -> row.studentId().equals(withdrawn.getStudentId())).findFirst().orElseThrow();
+    assertThat(history.canRecord()).isFalse();
+    assertThat(history.events()).containsExactly(recorded);
+    assertThat(service.studentHistory(BIZ, withdrawn.getStudentId())).containsExactly(recorded);
   }
 
   @Test
@@ -434,6 +464,27 @@ class EasyAttendanceServiceTest {
     assertThat(none.weekdays()).isEmpty();
     assertThat(none.weekdaySource()).isNull();
     assertThat(none.classes()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 4주 전 등원만 있는 학생 when 기준일을 옮겨 학생 요약 then 그 기준일의 4주로 다시 보고 반 요일로 돌아간다")
+  void studentOverviewAsOf() {
+    // given — 11-02(월) 등원 기록, 반 요일은 월·수
+    Long classId = newClass("A반", null);
+    EasyStudent ganada = student("가나");
+    service.assign(BIZ, classId, ganada.getStudentId());
+    members.forEach(m -> ReflectionTestUtils.setField(m, "assignedOn", LocalDate.of(2026, 10, 1)));
+    service.record(BIZ, new RecordForm(classId, ganada.getStudentId(), "CHECK_IN", "2026-11-02T15:00", null));
+
+    // when
+    var near = service.studentOverview(BIZ, LocalDate.of(2026, 11, 10)).getFirst();
+    var later = service.studentOverview(BIZ, LocalDate.of(2026, 12, 11)).getFirst();
+
+    // then
+    assertThat(near.weekdaySource()).isEqualTo("ATTENDANCE");
+    assertThat(near.weekdays()).containsExactly("MON");
+    assertThat(later.weekdaySource()).isEqualTo("CLASS");
+    assertThat(later.weekdays()).containsExactly("MON", "WED");
   }
 
   @Test

@@ -70,6 +70,8 @@
     if (g.status === 'PENDING') {
       return g.photos.length ? '채점 전 — 휴대폰 Claude에게 「이 학생 채점해줘」라고 말하세요.' : '채점 전 — 문제지·정답지·학생 답안 사진을 올려 주세요.';
     }
+    if (g.status === 'NOT_TAKEN') return '미응시 — 푼 문항이 없어 채점·오답 집계에서 뺐습니다.';
+    if (g.status === 'TIMEOUT') return '시간 초과 — 제한 시간이 지나 제출돼 채점·오답 집계에서 뺐습니다.';
     return '';
   }
 

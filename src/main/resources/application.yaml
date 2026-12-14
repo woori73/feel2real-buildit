@@ -1,6 +1,45 @@
 buildit:
+  phone-agent:
+    enabled: ${CODI_PHONE_DEMO_ENABLED:false}
+    owner-id: ${CODI_PHONE_DEMO_OWNER_ID:0}
+    public-key: ${CODI_PHONE_DEMO_PUBLIC_KEY:}
+  codi-chat:
+    model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
+    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}
+  # 코디 「먼저 알리기」의 새 소식 카드(코디 앱 새 버전·새 비서 앱). "키|제목(코디 말투)|링크"를 쉼표로. 비우면 없음.
+  codi-alerts:
+    releases: ${CODI_ALERT_RELEASES:}
   codi-app:
+    # 관리자 강제 켜기(초대 가입이 아닌 학원도 연다) / 강제 끄기(초대 가입이어도 닫는다).
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
+    disabled-academy-ids: ${CODI_APP_DISABLED_ACADEMY_IDS:}
+    # 개인 비서(업무 공간 0) 전체 끄기 / 계정별 끄기(쉼표 id)
+    personal-enabled: ${CODI_APP_PERSONAL_ENABLED:true}
+    disabled-user-ids: ${CODI_APP_DISABLED_USER_IDS:}
+  # F2R 학원 전용 코디(재원생 파일럿, 2026-12-26~). 학생은 무료, 결제·한도 구매 화면 없음.
+  student-codi:
+    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-13: 30회.
+    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:30}
+    # 원본 사용 기록 보관: 파일럿 끝 + retention-days. 주간 집계 숫자는 남는다.
+    pilot-end: ${STUDENT_CODI_PILOT_END:2027-02-28}
+    retention-days: ${STUDENT_CODI_RETENTION_DAYS:90}
+    # 학원 전체(사업체) 한 달(한국 시간 달력 월) AI 비용 상한(원). 다 차면 새 질문을 모델 호출 전에 막는다. 원장 확정 2026-12-13.
+    monthly-cost-cap-krw: ${STUDENT_CODI_MONTHLY_COST_CAP_KRW:130000}
+    # 1인당 AI 비용 추정 단가(100만 토큰당 원). light = 대화, deep = 사진 풀이.
+    won-per-mtok:
+      light-input: ${STUDENT_CODI_WON_LIGHT_IN:1500}
+      light-output: ${STUDENT_CODI_WON_LIGHT_OUT:7500}
+      deep-input: ${STUDENT_CODI_WON_DEEP_IN:4500}
+      deep-output: ${STUDENT_CODI_WON_DEEP_OUT:22500}
+    # 첫 화면 「수행평가 도와줘」 버튼. 겨울방학(수행평가 없음)에는 숨긴다(기능은 그대로). 학기 중에는 true.
+    performance-chip: ${STUDENT_CODI_PERFORMANCE_CHIP:false}
+  # 기록 보관 기간(원장 승인 2026-12-13). 한 시간마다 기간이 지난 줄을 batch-size씩, 표마다 max-batches 번까지 지운다.
+  retention:
+    assistant-room-posts-days: ${RETENTION_ASSISTANT_ROOM_POSTS_DAYS:365}   # 비서방 글(RELAYED 포함). 방은 남긴다
+    phone-portal-events-days: ${RETENTION_PHONE_PORTAL_EVENTS_DAYS:90}      # 휴대폰 동작 기록
+    phone-ai-channel-sends-days: ${RETENTION_PHONE_AI_CHANNEL_SENDS_DAYS:90} # 허용 AI 채널에 보낸 질문(행째 삭제)
+    batch-size: 1000
+    max-batches: 100
 
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
@@ -63,11 +102,107 @@ springdoc:
 anthropic:
   enabled: false
 
+# ElevenLabs(코디 목소리·전화 비서) 전역 스위치. anthropic.enabled와 같은 방식으로 기본 OFF.
+# 켜면 POST /api/codi/tts, POST /internal/elevenlabs/post-call 이 동작한다.
+# 비밀값은 yaml에 두지 않는다: ELEVENLABS_API_KEY(TTS), ELEVENLABS_WEBHOOK_SECRET(통화 종료 webhook 서명) 환경변수로만.
+elevenlabs:
+  enabled: ${ELEVENLABS_ENABLED:false}
+  voice-id: aiUUgjHa4mpHf6UenZuf        # female = Mina(인강·전화 비서와 같은 목소리, 원장 결정 12-07)
+  tts-model: eleven_v3                   # 전화 비서 eleven_v3_conversational(에이전트 전용)의 일반 TTS판
+  tts-prefix: "[cheerfully]"             # 문장 앞 목소리 태그
+  tts-speed: 1.2                        # 말 속도(원장 확정 12-07)
+  tts-stability: 0.5                    # 전화 비서 에이전트와 같은 값
+  tts-similarity: 0.8
+  phone-agent:
+    id: agent_7501m981rmfeerqtse6msdbn42nt
+    academy-id: ${CODI_PHONE_ACADEMY_ID:}  # 통화 요약 카드를 보여 줄 학원(비우면 저장하지 않음)
+
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
+  # 비서들에게 묻기(원장 지시 2026-12-13, docs/codi/CODI_ASK_ASSISTANTS_r1.md): 첫 보내기부터 wait 지나면 한 줄 상태, cap 지나면 도착한 답으로 종합.
+  ask:
+    wait-seconds: ${CODI_ASK_WAIT_SECONDS:60}
+    cap-seconds: ${CODI_ASK_CAP_SECONDS:180}
+  # 내 폰 연결(원장 확정 2026-12-12, docs/codi/CODI_PHONE_PORTAL_r1.md): 휴대폰의 「코디 도우미」가 /ws/phone-portal로 붙는다. 비밀값 없음.
+  phone-portal:
+    enabled: true                 # 서버 전체 끄기(관리자 스위치와 AND)
+    max-connections: 2000         # 전체 동시 연결 상한(사용자당 1)
+    command-timeout-seconds: 20
+    max-steps: 60                 # 여러 앱·여러 단계 목표(출발지→도착지→경로)도 끝까지
+    task-seconds: 300             # 작업은 배경에서 돈다(도구 호출은 tool-wait-seconds만 기다림)
+    tool-wait-seconds: 40         # phone_task 한 번이 결과를 기다리는 시간(호스티드 MCP 도구 한도보다 짧게). 넘으면 RUNNING, 끝나면 대화에 결과를 올린다
+    reconnect-wait-seconds: 25    # 끊긴 도우미가 다시 붙기를 기다린 뒤에만 연결 카드
+    settle-ms: 700
+    public-url: ${CODI_PHONE_PORTAL_URL:}      # 빈 값이면 접속 주소로 wss://…/ws/phone-portal
+    # 코디 도우미 설치 주소(원장 결정 2026-12-13): 사용자는 코디만 먼저 설치하고, 도우미는 코디가 승인 후 F2R 홈페이지에서 받는다(GitHub 아님).
+    install-url: ${CODI_PHONE_HELPER_INSTALL_URL:https://feel2real.co.kr/download/codi-helper.apk}
+    # GET /download/codi-helper.apk 가 내려 주는 파일: 서버가 공개 릴리스에서 받아 패키지 이름·서명 지문·판(helper-latest 이상)을 확인한 것만 디스크에 둔다.
+    helper-download:
+      enabled: ${CODI_HELPER_DOWNLOAD_ENABLED:true}   # false면 받지 않는다(내려받기는 503)
+      source-url: ${CODI_HELPER_SOURCE_URL:https://github.com/woori73/codi-helper/releases/latest/download/codi-helper.apk}
+      dir: ${CODI_HELPER_DOWNLOAD_DIR:${java.io.tmpdir}/codi-helper}
+      # 도우미 서명 인증서 SHA-256(공개 값, 코디 앱 gradle.properties의 codiHelperCertSha256과 같아야 한다)
+      cert-sha256: ${CODI_HELPER_CERT_SHA256:5C:0E:83:6C:AF:25:BC:AC:29:10:B5:54:9A:27:0B:2C:BB:1B:39:BA:39:B9:B7:E8:F4:96:89:39:34:44:BF:2A}
+      refresh-hours: 6            # 확인본이 최신 판이어도 이 시간마다 한 번 다시 받아 본다
+      retry-minutes: 10           # 실패하면 이 시간 안에는 다시 받지 않는다(이전 확인본을 계속 내려 줌)
+      max-mb: 120
+    # 코디 도우미 최신 판(원장 2026-12-13): 설치된 도우미가 이보다 낮으면 코디가 「도우미 업데이트」 카드를 띄운다.
+    # 도우미 릴리스(woori73/codi-helper)를 GitHub에 올린 뒤에만 이 두 값을 그 판으로 올린다(먼저 올리면 받은 APK가 옛 판이라 카드가 남는다).
+    helper-latest:
+      version-code: ${CODI_HELPER_LATEST_CODE:116}
+      version-name: ${CODI_HELPER_LATEST_NAME:0.8.14}
+  # 자동 제작 연결(원장 결정 2026-12-11): 작업 호출을 받는 비공개 작업자 저장소. 토큰은 여기 두지 않는다(/mcp/connections에서 붙여 넣어 금고에 봉인).
+  worker:
+    repo: ${F2R_WORKER_REPO:woori73/f2r-worker}
+  # 세 자리(chat=자유대화, light=일반 업무·백그라운드·학생 공부, work=학원 핵심 업무)의 공급자. 원장 결정 2026-12-10(CODI_MODEL_POLICY_r1 §3-1).
+  # default-brain(chatgpt|claude)은 세 자리를 한 번에 정하는 지름길. 자리별 provider(openai|claude)를 적으면 그 값이 이긴다(빈 값 = 지름길을 따름).
+  # 화면에서 Claude/ChatGPT를 직접 고르면 그 턴은 모든 자리가 그 공급자다. 학생 코디는 chat·light만 쓴다.
+  default-brain: ${CODI_DEFAULT_BRAIN:chatgpt}
+  tier:
+    chat:
+      provider: ${CODI_CHAT_PROVIDER:}
+    light:
+      provider: ${CODI_LIGHT_PROVIDER:}
+    work:
+      provider: ${CODI_WORK_PROVIDER:}
+  # Claude 쪽 자리별 모델. 기본값은 지금 쓰는 모델(짧은 대화 = buildit.codi-chat.model, 깊은 답 = grading-model) 그대로다.
+  claude:
+    chat-model: ${CODI_CLAUDE_CHAT_MODEL:${buildit.codi-chat.model}}
+    light-model: ${CODI_CLAUDE_LIGHT_MODEL:${buildit.codi-chat.grading-model}}
+    work-model: ${CODI_CLAUDE_WORK_MODEL:${buildit.codi-chat.grading-model}}
+  openai:
+    # 세 자리. 이름은 환경변수로만 바꾼다.
+    # chat = 자유대화 자리. 원장 결정 2026-12-11로 대화 턴의 첫 단계로 쓰지 않는다(설정만 남음). 턴은 light/work에서 한 번에 답한다.
+    # light = 일반 업무·백그라운드(압축 요약·기억 후보·회의 정리), work = 학원 핵심 업무(학원 도구·사진·첨부·승인 카드·비서 비교·화면 조작).
+    chat-model: ${CODI_OPENAI_CHAT_MODEL:gpt-6-luna}
+    light-model: ${CODI_OPENAI_LIGHT_MODEL:gpt-6.1-terra}
+    work-model: ${CODI_OPENAI_WORK_MODEL:gpt-6.1-sol}
+    # 예전 단일 설정. 값이 있으면 위 세 자리를 모두 덮어쓴다(하위 호환).
+    model: ${CODI_OPENAI_MODEL:}
+    key-file: ${CODI_OPENAI_KEY_FILE:}
+  # 받아쓰기 다듬기(POST /api/codi/dictation): 마이크 받아쓰기를 마치면 녹음을 OpenAI 받아쓰기 모델로 다시 받아쓴다. 열쇠는 위 ChatGPT 열쇠와 같다.
+  dictation:
+    enabled: ${CODI_DICTATION_ENABLED:true}
+    model: ${CODI_DICTATION_MODEL:gpt-transcribe}
+  # 자동 압축(비밀 아님). 요약 뒤 쌓인 대화가 trigger-tokens(추정) 또는 64문답을 넘으면 앞부분을 같은 모델의 요약 하나로 바꾸고
+  # 최근 keep-turns문답·keep-tokens 안쪽은 원문 그대로 둔다. 200K 창에서 도구·지시·사진·출력 여유를 빼고도 넉넉하게 잡았다.
+  compact:
+    trigger-tokens: ${CODI_COMPACT_TRIGGER_TOKENS:100000}
+    keep-tokens: ${CODI_COMPACT_KEEP_TOKENS:30000}
+    keep-turns: ${CODI_COMPACT_KEEP_TURNS:16}
+  # 코디 평소 목소리 = 무료 CPU 모델 Supertonic(여성 F1, 남성 M1). 서버에 scripts/lecture/tts_free.py와 supertonic을 설치한 뒤 켠다.
+  # demo-mode=true일 때만 여성이 ElevenLabs 미나(크레딧 사용). 원장 결정 12-07: 시연 때만 켠다.
+  voice:
+    demo-mode: ${CODI_VOICE_DEMO_MODE:false}
+    supertonic:
+      enabled: ${CODI_SUPERTONIC_ENABLED:false}
+      command: ${CODI_SUPERTONIC_COMMAND:}   # 예: python3 /opt/f2r/tts_free.py
   lecture:
     default-monthly-minute-limit: ${CODI_LECTURE_DEFAULT_MINUTE_LIMIT:60}
+  # 코디 연락처 맞추기 시작일(한국 시간). 처리방침 시행일 전에는 맞추기 API가 503으로 멈춘다. 2026-12-08 리뷰.
+  contacts:
+    match-from: ${CODI_CONTACTS_MATCH_FROM:2026-12-15}
 
 # BuildIt Chart 전국 Living Archive 조사.
 # re-research-days: RESEARCHED 지역이 며칠 뒤 DUE(재조사 대상)로 돌아오는지. 전국 초기 구축에서는

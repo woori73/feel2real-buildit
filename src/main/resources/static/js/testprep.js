@@ -136,6 +136,59 @@
     return q.section + ' · ' + String(q.taskType || '').replace(/_/g, ' ') + ' · Q' + (index + 1) + (total ? '/' + total : '');
   };
 
+  // 응시 화면 글자(2026-12-13, 재원생 실증 리허설 「예비고1 시험 화면이 영어」).
+  // 예비고1(PREHIGH)·내신(NAESIN) 시험이거나 재원생 앱(/naesintest/app/...)에서 열면 한국어, 그 밖(회원 TOEIC·iBT·SAT)은 영어 그대로.
+  TP.isKoreanRun = function (kind) {
+    return kind === 'PREHIGH' || kind === 'NAESIN' || TP.isApp();
+  };
+  TP.RUN_LABELS = {
+    en: { title: 'Practice test', submit: 'Submit', prev: '← Previous', next: 'Next →', reviewSubmit: 'Review & Submit',
+      saved: 'Answer saved', loading: 'Loading your attempt…', play: '▶ Play audio', answered: (done, total) => done + ' / ' + total + ' answered' },
+    ko: { title: '시험', submit: '제출', prev: '← 이전', next: '다음 →', reviewSubmit: '검토하고 제출',
+      saved: '답 저장됨', loading: '불러오는 중…', play: '▶ 듣기', answered: (done, total) => done + ' / ' + total + ' 문항 답함' }
+  };
+  TP.runLabels = function (kind) {
+    return TP.isKoreanRun(kind) ? TP.RUN_LABELS.ko : TP.RUN_LABELS.en;
+  };
+  // 영역 이름(탭·문항 머리말). TOEIC 탭("Part 5")처럼 목록에 없는 이름은 그대로 둔다.
+  TP.SECTION_NAMES_KO = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법', LISTENING: '듣기', WRITING: '쓰기', SPEAKING: '말하기' };
+  TP.sectionName = function (section, korean) {
+    return korean ? (TP.SECTION_NAMES_KO[section] || section) : section;
+  };
+  // 한국어 응시 화면의 문항·묶음 머리말: 「독해 · 3/21번」, 「독해 · 3–5/21번」. TOEIC은 실제 시험 번호 머리말 그대로.
+  TP.runQuestionLabel = function (q, index, total, korean) {
+    if (!korean || TP.toeicPart(q.taskType)) return TP.questionLabel(q, index, total);
+    return TP.sectionName(q.section, true) + ' · ' + (index + 1) + (total ? '/' + total : '') + '번';
+  };
+  TP.runGroupLabel = function (group, total, korean) {
+    const first = group.questions[0];
+    if (!korean || TP.toeicPart(first.taskType)) return TP.groupLabel(group, total);
+    return TP.sectionName(first.section, true) + ' · ' + (group.start + 1) + '–' + (group.start + group.questions.length) + (total ? '/' + total : '') + '번';
+  };
+
+  // 앱 첫 화면이 응시 시작(POST) 응답을 응시 화면에 넘겨, 같은 문항을 한 번 더 받지 않게 한다(첫 화면 「불러오는 중」 시간 줄이기).
+  // 한 번만 쓰고 지운다. 오래된(60초 넘은) 것이나 다른 응시의 것은 쓰지 않는다. 남은 시간은 넘긴 뒤 지난 시간만큼 줄인다.
+  TP.HANDOFF_MAX_AGE_MS = 60000;
+  TP.handoffKey = function (attemptId) {
+    return 'tp-attempt:' + attemptId;
+  };
+  TP.handoffView = function (raw, attemptId, now) {
+    let saved = null;
+    try { saved = raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+    if (!saved || !saved.view || typeof saved.at !== 'number' || String(saved.view.attemptId) !== String(attemptId)) return null;
+    const age = now - saved.at;
+    if (age < 0 || age > TP.HANDOFF_MAX_AGE_MS || saved.view.status !== 'IN_PROGRESS') return null;
+    return Object.assign({}, saved.view, { remainingSec: Math.max(0, saved.view.remainingSec - Math.ceil(age / 1000)) });
+  };
+  TP.takeHandoff = function (attemptId) {
+    try {
+      const key = TP.handoffKey(attemptId);
+      const raw = window.sessionStorage.getItem(key);
+      if (raw != null) window.sessionStorage.removeItem(key);
+      return TP.handoffView(raw, attemptId, Date.now());
+    } catch (e) { return null; }
+  };
+
   // TOEIC 영역 이름과 추정 점수 표시("395 / 495"). 점수가 없으면 —.
   TP.TOEIC_SECTION_NAMES = { LISTENING: 'Listening', READING: 'Reading' };
   TP.scaledText = function (scaled, max) {
@@ -391,6 +444,34 @@
       <div style="margin-top:16px;display:flex;gap:10px;justify-content:center">
         <a class="btn btn-primary" href="${TP.esc(TP.reviewUrl(card.attemptId))}">Review answers &amp; explanations</a>
         <a class="btn btn-outline" href="${TP.esc(TP.homeUrl('/testprep/toeic'))}">${TP.isApp() ? '앱 첫 화면' : 'TOEIC sets'}</a>
+      </div></div>`;
+  };
+
+  // 예비고1 디지털 모의고사(PREHIGH): 밴드·토플 문구 없이 맞힌 문항 수(문항당 1점)와 영역별 정답 수만 보여 준다.
+  // 제출 직후 화면(card)과 해설 화면(rv)이 같은 모양(sections·accuracy·bandDisclaimer)을 받는다.
+  TP.PREHIGH_SECTION_NAMES = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법' };
+  TP.preHighScoreHtml = function (view) {
+    const sections = view.sections || [];
+    const sum = key => sections.reduce((acc, s) => acc + (s[key] || 0), 0);
+    const correct = sum('correct');
+    const total = sum('autoCount');
+    // 영역이 하나뿐이면(어법·어휘 회차) 합계와 같은 숫자라 영역 칸은 생략한다.
+    const stats = sections.length < 2 ? '' : sections.map(s =>
+      '<div class="stat"><b>' + s.correct + ' / ' + s.autoCount + '</b><span>'
+      + TP.esc(TP.PREHIGH_SECTION_NAMES[s.section] || s.section) + '</span></div>').join('');
+    return '<div class="stat-row">'
+      + '<div class="stat"><b>' + correct + ' / ' + total + '</b><span>맞힌 문항</span></div>'
+      + '<div class="stat"><b>' + (view.accuracy != null ? view.accuracy + '%' : '—') + '</b><span>정답률</span></div>'
+      + stats + '</div>'
+      + '<p class="disclaimer">' + TP.esc(view.bandDisclaimer) + '</p>';
+  };
+  TP.preHighScorecardHtml = function (card, auto) {
+    return `<div class="q-card" style="text-align:center">
+      <div class="q-type">${auto ? '시간이 끝나 자동 제출했습니다' : '제출했습니다'}</div>
+      ${TP.preHighScoreHtml(card)}
+      <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <a class="btn btn-primary" href="${TP.esc(TP.reviewUrl(card.attemptId))}">정답·해설 보기</a>
+        <a class="btn btn-outline" href="${TP.esc(TP.homeUrl('/testprep/scores'))}">${TP.isApp() ? '앱 첫 화면' : '내 점수'}</a>
       </div></div>`;
   };
 

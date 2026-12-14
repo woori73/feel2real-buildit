@@ -7,11 +7,40 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 class AcademyAssistantAdapterTest {
   final AcademyCraftGateway gateway=mock(AcademyCraftGateway.class);
   final AcademyAssistantAdapter adapter=new AcademyAssistantAdapter(gateway);
   final AuthenticatedPrincipal p=new AuthenticatedPrincipal(1L,"owner","TUTOR");
   void response(String method,String path,String data) throws Exception {when(gateway.exchange(eq(p),eq(method),eq(path),any())).thenReturn(ResponseEntity.ok(data.getBytes(StandardCharsets.UTF_8)));}
+  @Test void givenReadOnlyCaller_whenResolvingOwner_thenHttpRunsOutsideTheTransaction() throws Exception {
+    var tx = new DataSourceTransactionManager(new DriverManagerDataSource("jdbc:h2:mem:owner_lookup", "sa", ""));
+    var interceptor = new TransactionInterceptor();
+    interceptor.setTransactionManager(tx);
+    interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+    var factory = new ProxyFactory(adapter);
+    factory.addAdvice(interceptor);
+    var ownerLookup = (AcademyAssistantAdapter) factory.getProxy();
+    var caller = new TransactionTemplate(tx);
+    caller.setReadOnly(true);
+    when(gateway.exchange(eq(p),eq("GET"),eq("/api/rea/integration/context"),any())).thenAnswer(call -> {
+      assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+      return ResponseEntity.ok("{\"role\":\"ACADEMY_OWNER\",\"builditAcademyId\":7}".getBytes(StandardCharsets.UTF_8));
+    });
+
+    caller.executeWithoutResult(status -> {
+      assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isTrue();
+      assertThat(ownerLookup.codiOwnerAcademyId(p)).isEqualTo(7L);
+      assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+    });
+  }
+
   @Test void givenFractionalOrTextIdentifier_whenValidated_thenRejectedWithoutCoercion() {
     for(String value:new String[]{"1.5","-1","\"1\""}) assertThatThrownBy(()->AcademyAssistantAdapter.id(AssistantJson.read("{\"studentId\":"+value+"}"),"studentId")).isInstanceOf(IllegalArgumentException.class);
   }

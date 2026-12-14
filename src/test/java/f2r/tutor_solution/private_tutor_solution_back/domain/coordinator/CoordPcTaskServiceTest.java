@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @SuppressWarnings("unchecked")
-@DisplayName("CoordPcTaskService — 학원 PC 작업 대기열(우선 기기·대기 시간·다른 세션 3회 검수·공장 정보·단계 보고)")
+@DisplayName("CoordPcTaskService — 학원 PC 작업 대기열(우선 기기·대기 시간·다른 세션 1회 검수·공장 정보·단계 보고)")
 class CoordPcTaskServiceTest {
 
   static final JsonMapper JSON = JsonMapper.builder().build();
@@ -71,7 +71,59 @@ class CoordPcTaskServiceTest {
   }
 
   ObjectNode done() {
-    return JSON.createObjectNode().put("outcome", "DONE").put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12");
+    return FactoryTestDownloads.academyFiles(JSON.createObjectNode().put("outcome", "DONE").put("summary", "Wiki FINAL 저장").put("wikiRef", "final #12"));
+  }
+
+  @Test
+  @DisplayName("given 새 예상문제 when 제작·검수 지시를 받으면 then Sonnet과 범위·원문·PDF 조판 기준이 전달된다")
+  void examSessionsReceiveTheProductionAndReviewRules() {
+    // given
+    String id = queued();
+
+    // when
+    var claim = service.claim(ADMIN, id, "CLOUD", "MAKER-1");
+    var brief = service.brief(ADMIN, id);
+
+    // then
+    String markdown = (String) brief.get("briefMarkdown");
+    assertThat(claim.get("briefMarkdown")).isEqualTo(markdown);
+    for (String instructions : List.of(markdown, (String) claim.get("workInstructions"))) {
+      assertThat(instructions).contains("제작·검수 세션 모델: Sonnet 5.5", "독립 검수 세션 모두 같은 모델",
+          "bash ops/fonts/ko/install.sh", "저장소가 없으면", "woori73/feel2real-buildit",
+          "나눔명조 또는 고운바탕", "발문·표는 Pretendard", "PDF에 사용한 글꼴이 포함",
+          "시험 범위 레슨의 문법·어휘만", "학습지·교재의 영영풀이·예문·해설도 그대로 옮기지",
+          "한글 깨짐 없음(□ 0개)");
+    }
+    String checklist = markdown.substring(markdown.indexOf("## 검수 체크리스트"));
+    for (String instructions : List.of(checklist, (String) brief.get("reviewInstructions"))) {
+      assertThat(instructions).contains("시험 범위 레슨의 문법·어휘만", "학습지·교재의 영영풀이·예문·해설",
+          "PDF에 사용한 글꼴이 포함", "한글 깨짐 없음");
+    }
+    assertThat((String) brief.get("reviewInstructions")).contains("제작·검수 세션 모델: Sonnet 5.5");
+  }
+
+  @Test
+  @DisplayName("given 배포 전 RUNNING 작업 when 기존 지시서 해시로 검수 then 같은 작업에 PASS가 남는다")
+  void runningTaskKeepsItsBriefHash() {
+    // given
+    String id = "legacy-running";
+    String plan = """
+        {"type":"EXPECTED","title":"시험","exam":{}}
+        """;
+    LocalDateTime now = LocalDateTime.now(clock);
+    CoordJob job = new CoordJob(id, ADMIN.userId(), 1L, "legacy-request", CoordPcTaskService.KIND, "MCP",
+        "maker", plan, CoordinatorService.sha256(plan), now, now.plusDays(1));
+    job.moveTo(CoordJob.RUNNING, now);
+    store.put(id, job);
+
+    // when
+    var brief = service.brief(ADMIN, id);
+    String previousHash = "9b40a9d9140c"; // 같은 작업에 대해 검수 1곳 규칙(2026-12-09) 반영 뒤 main이 발급한 값
+
+    // then
+    assertThat(brief.get("briefHash")).isEqualTo(previousHash);
+    assertThat(service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true).put("briefHash", previousHash)))
+        .containsEntry("reviewsPassed", 1);
   }
 
   @Test
@@ -142,7 +194,7 @@ class CoordPcTaskServiceTest {
     String w = (String) out.get("workInstructions");
     assertThat(out).containsEntry("status", CoordJob.RUNNING).containsEntry("makerSession", "CLOUD-MAKER");
     assertThat(w).contains("past_exams").contains("발문").contains("부호").contains(CoordPcTaskService.LOGO_URL)
-        .contains("claude -p").contains("f2r_pc_task_review").contains("하위 에이전트 3개").contains("AUTO-REVIEW-1")
+        .contains("claude -p").contains("f2r_pc_task_review").contains("하위 에이전트 1개").contains("AUTO-REVIEW-1")
         .contains("원장님께 검수 세션을 열어 달라고 하지 않는다").contains("save_final").contains("디지털 모의고사 탑재는 원장님이 따로 지시할 때만");
     assertThat(w.indexOf("f2r_pc_task_review")).isLessThan(w.indexOf("save_final"));
     assertThat(w).contains("자체 점검").contains("유형별 문항 수").contains("중복 문항").contains("첫 쪽 안내 문구");
@@ -178,44 +230,39 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
-  @DisplayName("given 검수 없음·1곳·2곳만 PASS when finish DONE then 거절, 서로 다른 3곳 PASS 뒤에는 완료(대표 지시 2026-11-22)")
-  void finishNeedsThreeReviews() {
+  @DisplayName("given 검수 없음 when finish DONE then 거절, 만든 세션이 아닌 다른 세션 1곳 PASS 뒤에는 완료(원장 지시 2026-12-09)")
+  void finishNeedsOneReview() {
     // given
     String id = queued();
     service.claim(ADMIN, id, "CLOUD", "MAKER-1");
 
     // when & then
-    assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("0곳");
-    service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true));
-    service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true));
-    assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("1곳");
-    assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-2", "PASS", true)).get("message"))
-        .contains("검수 통과 2/3").contains("1곳 더");
-    assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("3곳 필요").hasMessageContaining("2곳");
-    assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-3", "PASS", true)).get("message")).contains("3/3");
+    assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("1곳 필요").hasMessageContaining("0곳");
+    assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true)).get("message"))
+        .contains("검수 통과 1/1").doesNotContain("곳 더");
     Map<String, Object> out = service.finish(ADMIN, id, done());
     assertThat(out).containsEntry("status", CoordJob.COMPLETED);
-    assertThat((Map<String, Object>) out.get("result")).containsEntry("reviewedBy", List.of("REVIEW-1", "REVIEW-2", "REVIEW-3"));
+    assertThat((Map<String, Object>) out.get("result")).containsEntry("reviewedBy", List.of("REVIEW-1"));
   }
 
   @Test
-  @DisplayName("given PASS 3곳 뒤 FIX when finish then 다시 3곳 필요")
+  @DisplayName("given PASS 1곳 뒤 FIX when finish then 거절되고, 새 PASS 1곳이 있어야 완료")
   void fixResetsReviews() {
     // given
     String id = queued();
     service.claim(ADMIN, id, "CLOUD", "MAKER-1");
     service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true));
-    service.review(ADMIN, id, review(id, "REVIEW-2", "PASS", true));
-    service.review(ADMIN, id, review(id, "REVIEW-3", "PASS", true));
 
     // when
-    Map<String, Object> fix = service.review(ADMIN, id, review(id, "REVIEW-4", "FIX", false));
+    Map<String, Object> fix = service.review(ADMIN, id, review(id, "REVIEW-2", "FIX", false));
 
     // then
-    assertThat((String) fix.get("message")).contains("다른 세션 3곳");
+    assertThat((String) fix.get("message")).contains("다른 세션 1곳");
     assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("0곳");
     assertThat(service.list(ADMIN, false, null).get("open")).asList().first()
-        .satisfies(v -> assertThat((Map<String, Object>) v).containsEntry("reviewsPassed", 0).containsEntry("reviewsRequired", 3));
+        .satisfies(v -> assertThat((Map<String, Object>) v).containsEntry("reviewsPassed", 0).containsEntry("reviewsRequired", 1));
+    assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-3", "PASS", true)).get("message")).contains("검수 통과 1/1");
+    assertThat(service.finish(ADMIN, id, done())).containsEntry("status", CoordJob.COMPLETED);
   }
 
   @Test
@@ -244,7 +291,7 @@ class CoordPcTaskServiceTest {
     assertThat(CoordPcTaskService.REVIEW_CHECKS).containsExactly("pastExamStyle", "modelHtml", "operatorRequest", "logo", "original");
     assertThatThrownBy(() -> service.review(ADMIN, id, fourOnly)).isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("다섯 항목").hasMessageContaining("새로 쓴 문항").hasMessageNotContaining("F2R 로고");
-    assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true)).get("message")).contains("1/3");
+    assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true)).get("message")).contains("1/1");
   }
 
   @Test
@@ -324,6 +371,76 @@ class CoordPcTaskServiceTest {
     assertThatThrownBy(() -> service.cancel(ADMIN, b)).isInstanceOf(IllegalStateException.class);
   }
 
+  @Test
+  @DisplayName("given 하루 넘게 멈춘 처리 중 작업 when cancel then 현황판과 같은 규칙으로 취소된다")
+  void cancelStalledRunning() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", null);
+    clock.plusMinutes(25 * 60);
+
+    // when
+    var out = service.cancel(ADMIN, id);
+
+    // then
+    assertThat(out).containsEntry("status", CoordJob.CANCELLED);
+    assertThat(history.getLast().getMessage()).isEqualTo("원장이 멈춘 제작 작업을 취소");
+  }
+
+  @Test
+  @DisplayName("given 방금 가져간 처리 중 작업 when cancel then 짧은 안내로 거절한다")
+  void cancelFreshRunningRefused() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", null);
+    clock.plusMinutes(60);
+
+    // when & then
+    assertThatThrownBy(() -> service.cancel(ADMIN, id)).isInstanceOf(IllegalStateException.class)
+        .hasMessage("기기가 처리 중인 작업이라 취소할 수 없어요. 하루 넘게 멈추면 취소할 수 있어요.");
+    assertThat(store.get(id).getStatus()).isEqualTo(CoordJob.RUNNING);
+  }
+
+  @Test
+  @DisplayName("given 다른 사람의 멈춘 작업 when cancel then 본인 작업만 취소할 수 있다")
+  void cancelOthersStalledRefused() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", null);
+    clock.plusMinutes(25 * 60);
+    var stranger = new AuthenticatedPrincipal(2L, "other", "ADMIN");
+
+    // when & then
+    assertThatThrownBy(() -> service.cancel(stranger, id)).isInstanceOf(AccessDeniedException.class);
+    assertThat(store.get(id).getStatus()).isEqualTo(CoordJob.RUNNING);
+  }
+
+  @Test
+  @DisplayName("given 멈춘 작업·긴 요약의 끝난 작업 when list then stalled 표시와 120자 요약")
+  void listMarksStalledAndTrimsDone() {
+    // given
+    String stalled = queued();
+    service.claim(ADMIN, stalled, "CLOUD", null);
+    clock.plusMinutes(25 * 60);
+    String fresh = (String) service.request(ADMIN, "c", expected("req-pc-0007")).get("jobId");
+    String finished = (String) service.request(ADMIN, "c", expected("req-pc-0008")).get("jobId");
+    String longSummary = "가".repeat(500);
+    store.get(finished).complete(JSON.writeValueAsString(Map.of("summary", longSummary)), LocalDateTime.now(clock));
+
+    // when
+    var out = service.list(ADMIN, true, null);
+
+    // then
+    var open = (List<Map<String, Object>>) out.get("open");
+    assertThat(open).filteredOn(v -> v.get("jobId").equals(stalled)).singleElement()
+        .satisfies(v -> assertThat(v).containsEntry("stalled", true));
+    assertThat(open).filteredOn(v -> v.get("jobId").equals(fresh)).singleElement()
+        .satisfies(v -> assertThat(v).doesNotContainKey("stalled"));
+    var done = (List<Map<String, Object>>) out.get("done");
+    var summary = (String) ((Map<String, Object>) done.getFirst().get("result")).get("summary");
+    assertThat(summary).hasSize(CoordPcTaskService.DONE_SUMMARY_MAX + 1).endsWith("…");
+  }
+
   /** 테스트에서 시간을 앞으로 돌리는 시계. */
   static final class MutableClock extends Clock {
     private Instant now;
@@ -391,7 +508,7 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
-  @DisplayName("given 공장 요청 when 제작 지시서 then 구분·범위 구간·자료 위치·문항 표시와 「새로 쓰기」 원칙, 검수 3곳·공정 6단계가 들어간다")
+  @DisplayName("given 공장 요청 when 제작 지시서 then 구분·범위 구간·자료 위치·문항 표시와 「새로 쓰기」 원칙, 검수 1곳·공정 6단계가 들어간다")
   void factoryBrief() {
     // given
     String id = (String) service.request(ADMIN, "c", toeic("req-pc-0105")).get("jobId");
@@ -402,9 +519,9 @@ class CoordPcTaskServiceTest {
 
     // then
     assertThat(md).contains("과목·시험 구분: TOEIC").contains("12~45쪽, 72~83쪽, 92~115쪽").contains("공개 기출 2회분 메모")
-        .contains("기출 평가 요소 기반 / 개념 연습").contains(FactoryPlan.ORIGINALITY).contains("다른 세션 3곳 검수 PASS")
+        .contains("기출 평가 요소 기반 / 개념 연습").contains(FactoryPlan.ORIGINALITY).contains("다른 세션 1곳 검수 PASS")
         .contains("① 기출 분석").contains("⑥ 게시").doesNotContain("내신 Wiki `past_exams`");
-    assertThat(w).contains("f2r_pc_task_stage").contains("최소 3회").contains(FactoryPlan.ORIGINALITY).contains("원장님이 정한 곳에 저장")
+    assertThat(w).contains("f2r_pc_task_stage").contains("최소 1회").contains(FactoryPlan.ORIGINALITY).contains("원장님이 정한 곳에 저장")
         .contains("/dashboard/factory").doesNotContain("get_final_context");
   }
 
@@ -468,7 +585,7 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
-  @DisplayName("given 검수받는 작업 when 지시서를 받음 then 검수 절차(확인 항목 다섯 개·필요한 검수 3곳)가 서버 값으로 함께 내려오고 briefHash는 그대로다")
+  @DisplayName("given 검수받는 작업 when 지시서를 받음 then 검수 절차(확인 항목 다섯 개·필요한 검수 1곳)가 서버 값으로 함께 내려오고 briefHash는 그대로다")
   void briefCarriesReviewInstructions() {
     // given
     String id = queued();
@@ -478,7 +595,7 @@ class CoordPcTaskServiceTest {
 
     // then
     String r = (String) out.get("reviewInstructions");
-    assertThat(r).startsWith("[검수]").contains("get_final_context").contains("확인 항목 5개").contains("검수 세션 3곳").contains("f2r_pc_task_review");
+    assertThat(r).startsWith("[검수]").contains("get_final_context").contains("확인 항목 5개").contains("검수 세션 1곳").contains("f2r_pc_task_review");
     for (String c : CoordPcTaskService.REVIEW_CHECKS) assertThat(r).contains("- " + c + ": " + CoordPcTaskService.CHECK_LABEL.get(c));
     assertThat(r).contains(CoordPcTaskService.STEM_RULE);
     assertThat((String) out.get("briefMarkdown")).doesNotContain(CoordPcTaskService.STEM_RULE);
@@ -509,10 +626,10 @@ class CoordPcTaskServiceTest {
     assertThat(guide).doesNotContain("REVIEW-1").doesNotContain("3회").doesNotContain("세 번");
   }
 
-  String reviewedThreeTimes(ObjectNode request) {
+  String reviewedOnce(ObjectNode request) {
     String id = (String) service.request(ADMIN, "Claude", request).get("jobId");
     service.claim(ADMIN, id, "CLOUD", "MAKER-1");
-    for (String r : List.of("REVIEW-1", "REVIEW-2", "REVIEW-3")) service.review(ADMIN, id, review(id, r, "PASS", true));
+    service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true));
     return id;
   }
 
@@ -523,19 +640,18 @@ class CoordPcTaskServiceTest {
     FactoryResultMailer mailer = mock(FactoryResultMailer.class);
     service.setMailer(mailer);
     when(mailer.deliver(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("teacher@example.com"),
-        anyString(), org.mockito.ArgumentMatchers.eq("Wiki FINAL 저장"), any()))
+        anyString(), org.mockito.ArgumentMatchers.contains("한글 시험지 HWPX, 인쇄용 PDF"), any()))
         .thenReturn(Map.of("emailed", true, "to", "te***@example.com"));
-    String id = reviewedThreeTimes(expected("req-pc-mail-01").put("deliverTo", " Teacher@Example.com "));
+    String id = reviewedOnce(expected("req-pc-mail-01").put("deliverTo", " Teacher@Example.com "));
     ObjectNode finish = done();
-    finish.putArray("downloads").addObject().put("label", "문제지 PDF").put("url", "https://feel2real.co.kr/studio/a/1.pdf");
+
 
     // when
     Map<String, Object> out = service.finish(ADMIN, id, finish);
 
     // then
     Map<String, Object> result = (Map<String, Object>) out.get("result");
-    assertThat((List<Map<String, String>>) result.get("downloads")).singleElement()
-        .satisfies(d -> assertThat(d).containsEntry("label", "문제지 PDF"));
+    assertThat((List<Map<String, String>>) result.get("downloads")).anySatisfy(d -> assertThat(d).containsEntry("label", "문제지 PDF"));
     assertThat((Map<String, Object>) result.get("delivery")).containsEntry("emailed", true);
     assertThat(service.list(ADMIN, true, null).toString()).doesNotContain("teacher@example.com");
   }
@@ -544,7 +660,7 @@ class CoordPcTaskServiceTest {
   @DisplayName("given F2R 사이트가 아닌 링크·잘못된 이메일 when 완료·요청 then 거절한다")
   void rejectsForeignLinksAndBadEmail() {
     // given
-    String id = reviewedThreeTimes(expected("req-pc-mail-02"));
+    String id = reviewedOnce(expected("req-pc-mail-02"));
     ObjectNode finish = done();
     finish.putArray("downloads").addObject().put("label", "x").put("url", "https://evil.example.com/a.pdf");
 
@@ -558,9 +674,9 @@ class CoordPcTaskServiceTest {
   @DisplayName("given 메일 기능이 없는 환경 when 완료 then 메일 없이 완료하고 링크만 남긴다")
   void finishWithoutMailerStillCompletes() {
     // given
-    String id = reviewedThreeTimes(expected("req-pc-mail-04"));
+    String id = reviewedOnce(expected("req-pc-mail-04"));
     ObjectNode finish = done();
-    finish.putArray("downloads").addObject().put("url", "https://feel2real.co.kr/wiki/final/12");
+    finish.withArray("downloads").addObject().put("url", "https://feel2real.co.kr/wiki/final/12");
 
     // when
     Map<String, Object> out = service.finish(ADMIN, id, finish);
@@ -569,7 +685,51 @@ class CoordPcTaskServiceTest {
     assertThat(out).containsEntry("status", CoordJob.COMPLETED);
     Map<String, Object> result = (Map<String, Object>) out.get("result");
     assertThat(result).doesNotContainKey("delivery");
-    assertThat((List<Map<String, String>>) result.get("downloads")).singleElement()
-        .satisfies(d -> assertThat(d).containsEntry("label", "파일 1"));
+    assertThat((List<Map<String, String>>) result.get("downloads")).anySatisfy(d -> assertThat(d).containsEntry("label", "파일 3"));
   }
+  @Test
+  void givenRequesterTypes_whenPreparingTheBrief_thenUseTheRequestedFormats() {
+    for (FactoryAudience audience : FactoryAudience.values()) {
+      var request = expected("formats-" + audience.name()).put("requesterType", audience.name());
+      String job = (String) service.request(ADMIN, "c", request).get("jobId");
+      var brief = service.brief(ADMIN, job);
+      assertThat((String) brief.get("briefMarkdown")).contains(audience.instructions(), "요청자에 맞는 형식이 모두 있다");
+      assertThat(audience.formats).containsExactlyElementsOf(audience == FactoryAudience.ACADEMY
+          ? List.of("한글 시험지 HWPX", "인쇄용 PDF") : List.of("문제지 PDF", "정답·해설 PDF", "휴대폰용 HTML"));
+    }
+  }
+
+  @Test
+  void givenStudentDownloads_whenMissingAnAnswerFileOrIncludingHwpx_thenRefuseCompletion() {
+    var paper = Map.of("label", "문제지 PDF", "url", "https://feel2real.co.kr/work/q.pdf");
+    var answers = Map.of("label", "정답·해설 PDF", "url", "https://feel2real.co.kr/work/a.pdf");
+    var mobile = Map.of("label", "휴대폰용 HTML", "url", "https://feel2real.co.kr/work/m.html");
+    var hwpx = Map.of("label", "한글 시험지 HWPX", "url", "https://feel2real.co.kr/work/q.hwpx");
+    assertThatThrownBy(() -> FactoryAudience.STUDENT.verifyDownloads(List.of(paper, mobile), Map.of())).hasMessageContaining("정답·해설 PDF");
+    assertThatThrownBy(() -> FactoryAudience.PARENT.verifyDownloads(List.of(paper, answers, mobile, hwpx), Map.of())).hasMessageContaining("HWPX");
+    FactoryAudience.STUDENT.verifyDownloads(List.of(paper, answers, mobile), Map.of());
+  }
+
+  @Test
+  void givenCustomSchoolSubject_whenRequested_thenWorkerAndReviewerUseTheSameWikiSubject() {
+    var request = expected("req-history-01").put("track", "OTHER").put("subject", "물리학Ⅰ");
+    String id = (String) service.request(ADMIN, "c", request).get("jobId");
+
+    var brief = service.brief(ADMIN, id);
+    assertThat((String) brief.get("briefMarkdown")).contains("물리학Ⅰ", "Sonnet 5.5", "KaTeX", "SVG", "PDF에서 수식 깨짐 0");
+    assertThat((String) brief.get("reviewInstructions")).contains("subject=\"물리학Ⅰ\"", "수식·그림 깨짐 없음");
+    assertThatThrownBy(() -> service.request(ADMIN, "c", expected("req-empty-01").put("track", "OTHER")))
+        .hasMessageContaining("과목 이름");
+  }
+
+  @Test
+  void givenMathAndScience_whenWritingInstructions_thenBlindlyVerifyUsingAnotherSolution() {
+    for (String track : List.of("MATH", "SCIENCE")) {
+      var plan = JSON.createObjectNode().put("type", "EXPECTED");
+      plan.putObject("factory").put("track", track);
+      assertThat(CoordPcTaskService.workInstructions(plan, "test")).contains("정답을 가린 채 다른 풀이로 한 번 더 검산",
+          "수식은 KaTeX", "SVG로 직접", "다른 회사 그림은 쓰지 않는다");
+    }
+  }
+
 }

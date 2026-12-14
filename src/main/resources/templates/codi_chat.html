@@ -3,42 +3,342 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#f8f9f5">
+  <meta name="theme-color" content="#f3eee6">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/css/codi_share.css?v=share-3-quote-1-chief-1-names-1-empty-1">
+  <script defer src="/js/codi_meeting_record.js?v=2-one-button"></script>
+  <script defer src="/js/codi_delegations.js?v=4"></script>
+  <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1-statement-1"></script>
   <title>F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/codi_chat.css?v=grading-1">
-  <script defer src="/js/codi_voice_input.js?v=work-only-voice-2"></script>
-  <script defer src="/js/codi_chat.js?v=work-only"></script>
-  <script defer src="/js/codi_work_agent.js?v=work-only"></script>
+  <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-table-3-menu-minimal-1-photo-x-1-no-listen-1-alert-more-1-mic-live-1">
+  <link rel="stylesheet" href="/css/codi_voice_talk.css?v=3-no-listen">
+  <link rel="stylesheet" href="/css/codi_widget.css?v=1">
+  <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
+  <script defer src="/js/codi_lg.js?v=consent-card-2"></script>
+  <script defer src="/js/codi_voice_input.js?v=voice-lifecycle-1-cold-mic-1-gaps-1-continuous-1-long-1-pause-1-live-1-call-send-1-call-end-1"></script>
+  <script defer src="/js/codi_chat.js?v=local-draft-voice-1-call-bg-1"></script>
+  <script defer src="/js/codi_chat_privacy.js?v=1"></script>
+  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1"></script>
+  <script defer src="/js/codi_absence_schedule.js?v=1"></script>
+  <link rel="stylesheet" href="/css/codi_view_cards.css?v=production-1">
+  <script defer src="/js/codi_view_cards.js?v=ledger-review-1-ui-unify-1-screens-1-production-1"></script>
+  <link rel="stylesheet" href="/css/codi_catalog.css?v=1">
+  <script defer src="/js/codi_catalog.js?v=2"></script>
+  <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1-turn-2"></script>
+  <script defer src="/js/pwa.js"></script>
+  <script defer src="/js/codi_attachment_preview.js?v=2-statement-1"></script>
+  <script defer src="/js/codi_next_steps.js?v=3-starters"></script>
+  <script defer src="/js/codi_proactive_alerts.js?v=4"></script>
+  <script defer src="/js/codi_morning_brief.js?v=2-row"></script>
+  <script defer src="/js/codi_conversation_history.js?v=2-open"></script>
+  <script defer src="/js/codi_screens.js?v=3-phone"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1-alert-ref-1-resume-2-handoff-fold-1-ui-unify-2-new-chat-2-call-screen-1-statement-1-phone-resume-1-phone-card-keep-2-show-ask-1-ask-assistants-1"></script>
+  <script defer src="/js/codi_show_ask.js?v=3"></script>
+  <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1-row-1-no-listen-1-call-bg-2-bubble-short-reply-1-first-sentence-1"></script>
+  <script defer src="/js/codi_widget.js?v=2"></script>
+  <script defer src="/js/codi_scroll_bottom.js?v=keep-place-1"></script>
+  <script defer src="/js/codi_app_update.js?v=1"></script>
+  <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+    integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="/js/codi_drawer.js?v=4"></script>
+  <script defer src="/js/codi_invite.js?v=2"></script>
+  <script defer src="/js/codi_vault_offer.js?v=2"></script>
+  <script defer src="/js/codi_phone_offer.js?v=3-a11y"></script>
+  <script defer src="/js/codi_helper_update.js?v=1"></script>
+  <script defer src="/js/codi_vault_approval.js?v=1"></script>
+  <script defer src="/js/codi_phone_intents.js?v=1"></script>
+  <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
+  <script defer src="/js/codi_assistant_settings.js?v=6"></script>
+  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=7-assist-wrap-ask-panel">
+  <script defer src="/js/codi_ask_panel.js?v=1"></script>
+  <script defer src="/js/codi_assistant_room.js?v=4-default-room-attach"></script>
+  <script defer src="/js/codi_assistant_gather.js?v=4-connect-how"></script>
+  <script defer src="/js/codi_menu_assistants.js?v=4-home-progress"></script>
+  <link rel="stylesheet" href="/css/codi_home_assistants.css?v=1">
+  <script defer src="/js/codi_home_assistants.js?v=1"></script>
+  <!-- 코디 화면 한 벌(토큰·카드·단추·시트). 다른 CSS보다 뒤에 둔다. -->
+  <link rel="stylesheet" href="/css/codi_ui.css?v=5-show-ask-2">
+  <!-- 코디 얼굴(9가지 모습 영상). codi_ui.css 뒤에 둔다. -->
+  <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
+  <script defer src="/js/codi_character.js?v=3-bigger"></script>
 </head>
-<body>
-  <main id="codiChat" class="work-mode">
+<body th:data-kakao-key="${kakaoKey}">
+  <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
     <header class="codi-bar">
-      <h1><span>F2R</span> 코디</h1>
+      <button type="button" id="codiMenuButton" disabled class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
+      </button>
+      <h1><img src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36"><span>코디</span></h1>
+      <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
+      <dialog id="codiDrawer" aria-label="코디 메뉴">
+        <div class="codi-drawer-head">
+          <strong>코디</strong>
+          <button type="button" id="codiMenuClose" class="codi-round" aria-label="메뉴 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <!-- 학원 이름은 위쪽 제목 대신 여기만. 대화 세션(academyName)으로 채우고, 업무 공간이 없으면 숨긴다. -->
+        <p id="codiWorkspace" class="codi-workspace" hidden>내 업무 공간: <span id="codiWorkspaceName"></span></p>
+        <!-- 메뉴는 네 줄만(원장 2026-12-11: 기능을 나열하지 않는다). 다른 화면은 코디에게 말하면 「열기」 카드로 연다(codi_screens.js). -->
+        <nav id="codiMenu" aria-label="메뉴">
+          <button type="button" id="codiNewChat" class="codi-row">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="codi-row-label">새 대화</span>
+          </button>
+          <button type="button" id="codiHistoryOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiHistory">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/></svg><span class="codi-row-label">지난 대화</span>
+          </button>
+          <!-- 비서방: 연결한 AI 비서들이 올린 글을 보고 원장으로 쓰고 코디에게 정리를 부탁한다. -->
+          <button type="button" id="codiRoomOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiRoom">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h14v9H9l-4 3z"/></svg><span class="codi-row-label">비서방</span>
+          </button>
+          <!-- 권장 비서(원장 2026-12-12): 비서방 바로 아래 작은 줄. 활동 중·사용 표시, 한 번 누르면 설치·초대·비서방으로(codi_menu_assistants.js). -->
+          <ul id="codiMenuAssistants" class="codi-menu-assistants" aria-label="권장 비서" hidden></ul>
+          <button type="button" id="codiSettingsOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiSettings">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span class="codi-row-label">설정</span>
+          </button>
+        </nav>
+        <!-- 메뉴에 두지 않는 화면의 여는 단추(코디의 「열기」 카드·첫 화면 추천이 누른다). 각 스크립트가 id로 찾는다. -->
+        <div hidden>
+          <button type="button" id="codiExploreOpen" aria-haspopup="dialog" data-academy-only th:unless="${personal}">둘러보기</button>
+          <button type="button" id="meetingOpen" data-academy-only th:unless="${personal}">회의·강의 기록</button>
+        </div>
+      </dialog>
+      <!-- 설정: 사용자가 실제로 바꾸는 것만(비서·목소리·아침 알림). 목소리·아침 알림 줄은 각 스크립트가 #codiSettingsMain에 넣는다. -->
+      <dialog id="codiSettings" class="codi-sheet" aria-labelledby="codiSettingsTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiSettingsTitle">설정</strong>
+          <button type="button" id="codiSettingsClose" class="codi-round" aria-label="설정 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div id="codiSettingsMain" class="codi-group">
+          <button type="button" id="codiRegisterAssistant" class="codi-row" hidden><span class="codi-row-label">비서</span><span class="codi-row-value" id="codiAssistantNames"></span></button>
+          <button type="button" id="codiPhoneConnect" class="codi-row codi-row-go"><span class="codi-row-label">내 폰 연결<small class="codi-row-hint">코디가 내 휴대폰에서 직접 해요</small></span></button>
+        </div>
+        <details id="codiAdvanced" class="codi-group codi-advanced">
+          <summary class="codi-row"><span class="codi-row-label">고급<small class="codi-row-hint">보통은 건드리지 않아도 돼요</small></span></summary>
+          <div class="codi-row codi-row-stack">
+            <span class="codi-row-label" id="codiBrainLabel">답변 AI<small class="codi-row-hint">코디가 일에 맞게 골라요</small></span>
+            <div class="codi-segment" role="radiogroup" aria-labelledby="codiBrainLabel">
+              <button type="button" role="radio" data-brain="auto" aria-checked="true">자동</button>
+              <button type="button" role="radio" data-brain="claude" aria-checked="false">Claude</button>
+              <button type="button" role="radio" data-brain="chatgpt" aria-checked="false">ChatGPT</button>
+            </div>
+            <select id="codiBrain" disabled hidden aria-hidden="true" tabindex="-1">
+              <option value="auto">자동</option>
+              <option value="claude">Claude</option>
+              <option value="chatgpt">ChatGPT</option>
+            </select>
+          </div>
+          <!-- 비서 모으기: 보통은 코디가 일에 필요할 때 「준비하기」 카드로 연다. 여기서는 직접 볼 때만. -->
+          <button type="button" id="codiGatherOpen" class="codi-row" aria-haspopup="dialog" aria-controls="codiGather"><span class="codi-row-label">비서 모으기<small class="codi-row-hint">내 비서방에 부를 다른 AI 비서</small></span></button>
+          <label id="codiDebugOption" class="codi-row" hidden><span class="codi-row-label">답변 진단 정보</span><input id="codiDebug" type="checkbox"></label>
+          <!-- 휴대폰 시연: 시연 앱 안에서 원장(principal) 세션일 때만 codi_phone_demo.js 가 보인다. -->
+          <button type="button" id="codiPhoneSetup" class="codi-row" hidden>휴대폰 시연 설정</button>
+          <button type="button" id="codiPhoneStart" class="codi-row" hidden>휴대폰으로 실행</button>
+          <button type="button" id="codiPhoneDiagnose" class="codi-row" hidden>카톡 화면 진단</button>
+        </details>
+      </dialog>
+      <dialog id="codiHistory" aria-labelledby="codiHistoryTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiHistoryTitle">지난 대화</strong>
+          <button type="button" id="codiHistoryClose" class="codi-round" aria-label="지난 대화 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="codi-history-note">대화만 지워지고 승인된 기록·기억은 남습니다.</p>
+        <ul id="codiHistoryList" class="codi-history-list" aria-label="날짜별 대화"></ul>
+        <p id="codiHistoryStatus" role="status"></p>
+        <button type="button" id="codiHistoryClear" class="codi-history-clear" hidden>대화 모두 지우기</button>
+      </dialog>
+      <dialog id="codiGather" aria-labelledby="codiGatherTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiGatherTitle">비서 모으기</strong>
+          <button type="button" id="codiGatherClose" class="codi-round" aria-label="비서 모으기 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="codi-history-note">내 비서방에 부르면 코디가 일을 나누고 결과를 모아 드려요.</p>
+        <ul id="codiGatherList" class="codi-gather-list" aria-label="부를 수 있는 비서"></ul>
+        <details id="codiGatherLogin" class="codi-gather-login">
+          <summary id="codiGatherLoginTitle">같은 계정으로 바로 시작하기</summary>
+          <ul id="codiGatherLoginLines"></ul>
+        </details>
+        <p id="codiGatherStatus" role="status"></p>
+      </dialog>
+      <dialog id="codiRoom" aria-labelledby="codiRoomTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiRoomTitle">비서방</strong>
+          <button type="button" id="codiRoomClose" class="codi-round" aria-label="비서방 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <section id="codiRoomListView">
+          <p class="codi-history-note">Claude 앱·ChatGPT 등 F2R에 연결한 AI 비서들이 글을 올리고 서로 읽는 방이에요.</p>
+          <form id="codiRoomNew" class="codi-room-new">
+            <input id="codiRoomNewTitle" maxlength="100" required aria-label="새 방 이름" placeholder="새 방 이름 (예: 겨울 특강 준비)">
+            <textarea id="codiRoomNewTopic" maxlength="1000" rows="2" aria-label="의논할 주제" placeholder="의논할 주제 (선택)"></textarea>
+            <button type="submit">방 만들기</button>
+          </form>
+          <ul id="codiRoomList" class="codi-history-list" aria-label="비서방 목록"></ul>
+        </section>
+        <section id="codiRoomView" hidden>
+          <button type="button" id="codiRoomBack" class="codi-room-back">← 방 목록</button>
+          <h2 id="codiRoomName" class="codi-room-name"></h2>
+          <p id="codiRoomTopic" class="codi-history-note"></p>
+          <ol id="codiRoomPosts" class="codi-room-posts" aria-label="비서방 글"></ol>
+          <button type="button" id="codiRoomMore" class="codi-room-more" hidden>이전 글 더 보기</button>
+          <form id="codiRoomWrite" class="codi-room-write">
+            <textarea id="codiRoomBody" maxlength="4000" rows="3" aria-label="원장으로 글쓰기" placeholder="원장으로 글쓰기 (학생 실명·연락처는 쓰지 마세요)"></textarea>
+            <button type="submit">올리기</button>
+          </form>
+          <details id="codiRoomLinks" class="codi-room-links" open>
+            <summary>비서 링크 (피클·제미나이·그록 등)</summary>
+            <p class="codi-history-note">MCP 연결이 없는 비서 앱에게 이 방에만 글을 쓰는 링크를 줍니다(로그인 없음, 30일 뒤 만료, 언제든 끄기). 같은 이름으로 새로 만들면 이전 링크는 꺼집니다.</p>
+            <button type="button" id="codiRoomLinkDefaults" class="codi-room-primary">비서 링크 한 번에 만들기</button>
+            <form id="codiRoomLinkForm" class="codi-room-new">
+              <input id="codiRoomLinkLabel" maxlength="20" required aria-label="비서 이름" placeholder="다른 비서 이름으로 링크 하나 만들기">
+              <button type="submit">링크 만들기</button>
+            </form>
+            <div id="codiRoomLinkNew" hidden>
+              <p class="codi-history-note">아래 주소는 지금 한 번만 보여요. 각 비서에게 안내문째로 붙여 넣으세요.</p>
+              <ul id="codiRoomLinkNewList" class="codi-room-link-cards" aria-label="새로 만든 비서 링크"></ul>
+            </div>
+            <ul id="codiRoomLinkList" class="codi-history-list" aria-label="비서 링크 목록"></ul>
+          </details>
+          <div class="codi-room-actions">
+            <button type="button" id="codiRoomSummary" class="codi-room-primary">코디에게 정리 부탁</button>
+            <button type="button" id="codiRoomCloseRoom">방 닫기</button>
+            <button type="button" id="codiRoomDelete">방 지우기</button>
+          </div>
+        </section>
+        <div class="codi-room-jump">
+          <button type="button" id="codiRoomToBottom" class="codi-room-to-bottom" aria-label="맨 아래로 내려가기" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          </button>
+        </div>
+        <p id="codiRoomStatus" role="status"></p>
+      </dialog>
+      <dialog id="codiExplore" aria-labelledby="codiExploreTitle">
+        <div class="codi-catalog-head">
+          <h2 id="codiExploreTitle">둘러보기</h2>
+          <button type="button" id="codiExploreClose" aria-label="닫기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </div>
+        <nav class="codi-catalog-chips" aria-label="일 분류"></nav>
+        <section class="codi-catalog-list" aria-live="polite" aria-label="맡길 수 있는 일"></section>
+      </dialog>
+      <dialog id="codiInviteSheet" aria-labelledby="codiInviteTitle">
+        <div class="codi-drawer-head">
+          <strong id="codiInviteTitle">코디 초대하기</strong>
+          <button type="button" id="codiInviteClose" class="codi-round" aria-label="초대 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="codi-invite-lead"><span data-academy-only th:unless="${personal}">아는 원장님께</span><span data-personal-only hidden th:if="${personal}">아는 분께</span> 내 링크를 직접 보내 주세요. 링크로 가입하면 아래 숫자가 올라가요.</p>
+        <label class="codi-invite-link">내 초대 링크
+          <input id="codiInviteLink" type="text" readonly value="" aria-describedby="codiInviteHelp">
+        </label>
+        <div class="codi-invite-actions">
+          <button type="button" id="codiInviteCopy">링크 복사</button>
+          <button type="button" id="codiInviteKakao" class="codi-invite-kakao">카카오톡으로 보내기</button>
+          <button type="button" id="codiInviteShare">휴대폰 공유</button>
+        </div>
+        <p id="codiInviteJoined" class="codi-invite-joined" role="status"></p>
+        <a id="codiInviteContacts" class="codi-invite-contacts" href="/codi/contacts" data-academy-only th:unless="${personal}">주소록에서 찾기</a>
+        <p id="codiInviteHelp" class="codi-invite-help">코디는 아무에게도 먼저 보내지 않아요. 보낼 사람은 <span data-academy-only th:unless="${personal}">원장님이</span><span data-personal-only hidden th:if="${personal}">직접</span> 고릅니다.</p>
+      </dialog>
     </header>
-    <section id="codiPresence" aria-label="코디 학원 업무">
+    <!-- 코디 얼굴(원장 2026-12-12): 위쪽 가운데 큰 원형 영상 + 이름표. 처음엔 그림만, 화면이 뜬 뒤 영상 하나만 받는다(codi_character.js).
+         처음엔 인사, 그 뒤 9가지 모습 파일은 /video/codi/character/manifest.json(없는 모습은 대기 영상). -->
+    <div id="codiFace" class="codi-face" data-size="stage" data-state="hello" aria-hidden="true">
+      <div class="codi-face-ring">
+        <video id="codiFaceVideo" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback
+          width="480" height="480" poster="/video/codi/character/hello-480.webp"></video>
+      </div>
+      <span class="codi-face-name">코디</span>
+    </div>
+    <section hidden id="codiPresence" aria-label="코디 학원 업무">
       <div id="codiAvatar" data-look="codi" data-pose="idle" role="img" aria-label="새싹 코디, 대기 중">
-        <img id="codiPortrait" src="/img/agents/codi/idle.webp?v=matte-2" width="512" height="512" alt="">
+        <picture class="codi-pose-image">
+          <source media="(prefers-reduced-motion: no-preference)" srcset="/img/agents/codi/idle-loop.webp">
+          <img id="codiPortrait" src="/img/agents/codi/idle.webp?v=codi-3d-1" width="512" height="512" alt="">
+        </picture>
       </div>
       <p id="codiActivity" role="status"><span aria-hidden="true"></span><span id="codiPoseText">학원 업무</span></p>
+      <span id="codiWorkRun"><span id="codiWorkRunText"></span><progress id="codiWorkProgress" aria-label="코디 작업 진행 중" hidden></progress></span>
+    </section>
+    <small id="codiMemory" hidden></small>
+    <section id="codiAgentConnect" data-academy-only th:unless="${personal}" aria-label="F2R 도구 연결" hidden>
+      <strong>F2R 도구 연결이 필요합니다</strong>
+      <p>내 학원의 수업·학생·수강료·장부 자료를 Claude에서 조회하고 업무 초안을 만듭니다. 기록은 직접 승인합니다.</p>
+      <details><summary>이용 범위</summary>목록·위키·학습·입시 자료 읽기, 장부 수집, 학원 관리, 코디 업무와 학부모 안내문 초안, 30일 연결 갱신. 계정에 허용된 범위만 연결됩니다.</details>
+      <button id="codiConsent" type="button">동의하고 연결</button>
+      <span id="codiConsentStatus" role="status"></span>
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <p id="codiWorkUsage" role="status"></p>
+      <p id="codiAbsenceSchedule" role="status" hidden></p>
+      <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>
+      <div id="codiDelegationNote" role="status"></div>
       <div id="codiWorkLog" role="log" aria-label="학원 업무 대화 기록" aria-live="polite" aria-relevant="additions"></div>
+      <!-- 첫 화면 「연결할 수 있는 비서」(원장 2026-12-13): 빈 대화에서만, 접을 수 있게. 글·단추는 codi_home_assistants.js가 목록 파일로 채운다. -->
+      <details id="codiHomeAssistants" aria-label="연결할 수 있는 비서" hidden>
+        <summary>연결할 수 있는 비서 <small>받으면 코디가 비서방에 불러요</small></summary>
+        <ul id="codiHomeAssistantList" aria-label="비서 목록"></ul>
+      </details>
     </section>
     <footer id="codiWorkComposer">
-      <p id="codiWorkStatus" role="status"></p>
-      <section id="codiGradingPhotos" aria-label="채점 사진" hidden>
-        <label class="codi-photo-add">사진 추가 (최대 20장)
-          <input id="codiPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      <div class="codi-composer-notes">
+        <p id="codiWorkStatus" role="status"></p>
+        <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
+      </div>
+      <!-- 첨부 고르기(Claude 앱의 ＋): 카메라 · 사진 · 파일 세 칸. -->
+      <section id="codiGradingPhotos" aria-label="첨부 고르기" hidden>
+        <input type="file" id="codiWebCapture" accept="image/*" capture="environment" hidden>
+        <button type="button" id="codiCapture" aria-label="사진 찍기" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span aria-hidden="true">카메라</span>
+        </button>
+        <button type="button" id="codiShowAskOpen" aria-pressed="false" aria-controls="codiShowAsk" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m16 10 5-3v10l-5-3"/></svg><span>보여주며 묻기</span>
+        </button>
+        <label class="codi-photo-add">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>사진
+          <input id="codiPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
         </label>
-        <ul id="codiPhotoList" class="codi-photo-list" aria-live="polite"></ul>
+        <label class="codi-photo-add">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>파일
+          <input type="file" id="codiPdf" multiple accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
+        </label>
       </section>
+      <dialog th:if="${lgPilot}" id="codiLgConnect" aria-labelledby="codiLgTitle">
+        <h2 id="codiLgTitle">LG 청소기 연결</h2>
+        <p><a href="/codi/settings#lg-thinq">설정에서 LG 열쇠를 붙여 넣어 주세요</a></p>
+        <p><label><input type="checkbox" id="codiLgGrant"> 기기 제어에 동의합니다</label></p>
+        <button type="button" id="codiLgSave">연결 확인</button>
+        <button type="button" id="codiLgClose">닫기</button>
+        <p role="status" id="codiLgStatus"></p>
+      </dialog>
+      <!-- 보여 주며 묻기(codi_show_ask.js): 뒷카메라 화면. 물을 때마다 지금 장면 한 장이 일반 사진 첨부처럼 함께 간다. -->
+      <section id="codiShowAsk" class="codi-show-ask" aria-label="보여주며 묻기" hidden>
+        <button type="button" id="codiShowAskClose" aria-label="카메라 끄기">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+        <p id="codiShowAskNote" role="status"></p>
+      </section>
+      <ul id="codiPhotoList" class="codi-photo-list" aria-label="보낼 첨부" hidden></ul>
+      <dialog id="codiAttachmentDialog" aria-labelledby="codiAttachmentTitle">
+        <header><h2 id="codiAttachmentTitle">첨부 미리보기</h2><button type="button" data-close aria-label="닫기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+        <div class="codi-attachment-content"></div>
+        <nav aria-label="PDF 쪽 이동" hidden><button type="button" data-page="-1">이전</button><output></output><button type="button" data-page="1">다음</button></nav>
+      </dialog>
+      <!-- 코디가 먼저 찾은 일: 제안만 보여 준다. 실행은 원장이 승인한 뒤에만(codi_proactive_alerts.js). -->
+      <details id="codiAlerts" class="codi-alerts" aria-label="코디가 먼저 찾은 일" hidden></details>
+      <div id="codiNextSteps" class="codi-next-steps" role="group" aria-label="다음 지시 추천" hidden></div>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
-        <textarea id="codiWorkCommand" rows="1" maxlength="2000" aria-label="학원 업무 메시지" placeholder="예: 민수 결석했어" enterkeyhint="enter"></textarea>
-        <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="채점 사진 첨부" aria-expanded="false" aria-controls="codiGradingPhotos" disabled>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>
+        <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="코디에게 말하기" enterkeyhint="enter"></textarea>
+        <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·파일 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <button type="button" id="codiWorkMic" class="codi-mic" aria-label="학원 업무 음성 입력" aria-pressed="false" aria-describedby="codiWorkVoiceStatus" disabled>
           <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
@@ -47,14 +347,68 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
         </button>
       </form>
-      <div class="codi-composer-notes">
-        <p id="codiWorkVoiceStatus" class="codi-voice-status" role="status" aria-live="polite"></p>
-      </div>
     </footer>
     <div id="codiCharacter" aria-label="앱 캐릭터">
-      <img src="/img/agents/codi/idle.webp?v=matte-2" width="28" height="28" alt="">
+      <picture class="codi-pose-image">
+        <source media="(prefers-reduced-motion: no-preference)" srcset="/img/agents/codi/idle-loop.webp">
+        <img src="/img/agents/codi/idle.webp?v=codi-3d-1" width="28" height="28" alt="">
+      </picture>
       <span>새싹 코디</span>
     </div>
   </main>
+  <button id="meetingDone" class="codi-done-card" data-academy-only type="button" hidden aria-live="polite">회의 정리가 끝났어요 · 정리 보기</button>
+  <!-- 회의·강의 기록: 한 화면, 한 버튼(원장 2026-12-11). 양식(공고 서식)은 접힌 「고급」 안에 둔다. -->
+  <dialog id="meetingDialog" class="codi-sheet" aria-labelledby="meetingTitle">
+    <div class="codi-drawer-head">
+      <strong id="meetingTitle">회의 기록</strong>
+      <button type="button" id="meetingClose" class="codi-round" aria-label="회의 기록 닫기">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p class="codi-sheet-lead">말하는 내용을 받아 적고, 끝나면 코디가 정리해 드려요.</p>
+    <label id="meetingBusinessRow" class="codi-row" hidden><span class="codi-row-label">사업체</span><select id="meetingBusiness"></select></label>
+    <!-- 앱에서 바로 녹음: 참석자 동의를 받은 뒤 누른다. 녹음 중에는 시간과 「끝내기」만 보인다. -->
+    <section id="meetingStart">
+      <p class="codi-row-hint">참석자 모두 녹음에 동의했을 때만 눌러 주세요. 학생 수업은 녹음하지 않아요.</p>
+      <button type="button" id="meetingRecord" class="codi-primary-big">기록 시작</button>
+    </section>
+    <section id="meetingLive" hidden aria-live="polite">
+      <p class="codi-rec"><span class="codi-rec-dot" aria-hidden="true"></span><span>녹음 중</span> <strong id="meetingTimer">0:00</strong></p>
+      <button type="button" id="meetingStop" class="codi-primary-big">끝내기</button>
+    </section>
+    <!-- 다른 앱에서 공유받은 녹음 파일 -->
+    <section id="meetingConsent" hidden>
+      <p><strong>참석자 모두 녹화·기록에 동의했나요?</strong></p>
+      <p class="codi-row-hint">학생 수업 녹음은 제외해 주세요. 받아쓰기가 끝나면 원본을 삭제합니다.</p>
+      <button type="button" id="meetingAccept" class="codi-primary-big">예, 기록 시작</button>
+      <button type="button" id="meetingDecline" class="codi-row">아니요</button>
+    </section>
+    <p id="meetingStatus" role="status"></p>
+    <section id="meetingJobs" aria-label="지난 기록"></section>
+    <details class="codi-group codi-advanced">
+      <summary class="codi-row"><span class="codi-row-label">고급<small class="codi-row-hint">정부지원 공고 서식에 맞춰 정리할 때만</small></span></summary>
+      <label class="codi-row"><span class="codi-row-label">정리할 서식</span><select aria-label="공고 양식" id="meetingForms"></select></label>
+      <button type="button" id="meetingReview" class="codi-row">서식 기준 보기</button>
+      <details><summary class="codi-row">새 서식 등록</summary>
+        <p><label>서식 이름 <input id="meetingSeries" maxlength="100" placeholder="같은 서식을 찾을 때 쓰는 이름"></label></p>
+        <p><label>빈 HWPX 서식 <input id="meetingTemplate" type="file" accept=".hwpx"></label></p>
+        <label>공고문 또는 작성 안내 <textarea id="meetingNotice" maxlength="64000"></textarea></label>
+        <button type="button" id="meetingRegister" class="codi-row">서식 기준 읽기</button>
+      </details>
+      <section id="meetingProfile"></section>
+    </details>
+  </dialog>
+  <dialog id="codiReceive" aria-labelledby="codiReceiveTitle">
+    <h2 id="codiReceiveTitle">공유받은 자료</h2>
+    <textarea id="codiReceiveText" aria-label="공유받은 글" maxlength="9993"></textarea>
+    <img id="codiReceiveImage" alt="공유받은 사진" hidden>
+    <label id="codiReceiveSourceLabel" hidden>직전 위임과 연결
+      <select id="codiReceiveSource">
+        <option value="공유 자료">일반 자료</option><option>비서 A</option><option>비서 B</option>
+      </select>
+    </label>
+    <p id="codiReceiveNote" role="status"></p>
+    <footer><button type="button" id="codiReceiveDismiss">취소</button><button type="button" id="codiReceiveAdd">대화에 추가</button></footer>
+  </dialog>
 </body>
 </html>

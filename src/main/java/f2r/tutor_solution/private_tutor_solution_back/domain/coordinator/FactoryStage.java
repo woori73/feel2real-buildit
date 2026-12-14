@@ -8,7 +8,7 @@ import java.util.Map;
  * 제작 공정 6단계 판정(대표 지시 2026-11-22). 새 저장 칸 없이 작업 상태({@code coord_jobs.status})와 기록({@code coord_job_events})만 읽는다.
  *
  * <pre>
- * ① 기출 분석 → ② 시험범위 자료 → ③ 변형·유사 문제 제작 → ④ 검수(다른 세션 3곳) → ⑤ 검수 후 수정 → ⑥ 게시
+ * ① 기출 분석 → ② 시험범위 자료 → ③ 변형·유사 문제 제작 → ④ 검수(다른 세션 1곳) → ⑤ 검수 후 수정 → ⑥ 게시
  * </pre>
  *
  * <ul>
@@ -37,7 +37,11 @@ final class FactoryStage {
   }
 
   static Result of(String status, boolean reviewed, List<CoordJobEvent> history) {
-    if (CoordJob.QUEUED.equals(status)) return new Result("ANALYSIS", "WAITING", "대기 중 — 아직 맡은 세션이 없습니다");
+    if (CoordJob.QUEUED.equals(status)) {
+      return CodiWorkerDispatch.started(history)
+          ? new Result("ANALYSIS", "STARTING", CodiWorkerDispatch.STARTED_LABEL + " — 클라우드 작업 세션을 불렀습니다")
+          : new Result("ANALYSIS", "WAITING", "대기 중 — 아직 맡은 세션이 없습니다");
+    }
     if (CoordJob.COMPLETED.equals(status)) {
       return switch (publishState(history)) {
         case "PUBLISHED" -> new Result("PUBLISH", "PUBLISHED", "게시됨 — 학생 풀이 페이지에 올라감");

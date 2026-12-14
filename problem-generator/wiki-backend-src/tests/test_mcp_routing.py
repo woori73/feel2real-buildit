@@ -181,3 +181,64 @@ def test_non_mcp_wiki_api_is_unchanged():
 
     assert response.status_code == 200
     assert response.json() == {'wiki': True}
+
+
+def _worker_headers(secret: str, *, issued_at: int, user_id: str = '1', login_id: str = 'owner', role: str = 'ADMIN'):
+    import hashlib
+    import hmac
+    identity = wiki_workspace.WikiIdentity(user_id, login_id, role)
+    ts = str(issued_at)
+    return {
+        'X-BuildIt-User-Id': user_id,
+        'X-BuildIt-Login-Id': login_id,
+        'X-BuildIt-Role': role,
+        'X-BuildIt-Timestamp': ts,
+        'X-BuildIt-Signature': hmac.new(secret.encode(), wiki_workspace.signature_payload(identity, ts), hashlib.sha256).hexdigest(),
+        'X-BuildIt-Worker-Time': ts,
+        'X-BuildIt-Worker-Signature': hmac.new(secret.encode(), f'mcp-worker\n{user_id}\n{ts}'.encode(), hashlib.sha256).hexdigest(),
+    }
+
+
+def test_given_f2r_verified_job_token_when_calling_wiki_mcp_then_owner_workspace_opens_without_api_key(monkeypatch, tmp_path):
+    # given: F2R 프록시가 작업 열쇠를 확인하고 연결 주인(관리자) 신원 + 작업자 서명을 붙였다
+    import time
+    secret = 's' * 40
+    monkeypatch.setenv('WIKI_IDENTITY_SECRET', secret)
+    monkeypatch.setenv('BUILDIT_WIKI_WORKSPACE_CATALOG', str(tmp_path / 'catalog.db'))
+    headers = _worker_headers(secret, issued_at=int(time.time()))
+
+    # when
+    response = _test_app(api_key='').post('/api/mcp', headers=headers)
+
+    # then: API 키 설정 없이도 열리고, 관리자는 legacy 작업 공간
+    assert response.status_code == 200
+    assert response.json()['workspace_id'] == wiki_workspace.LEGACY_WORKSPACE_ID
+
+
+def test_given_expired_worker_signature_when_calling_wiki_mcp_then_rejected(monkeypatch):
+    # given: 5분이 지난 작업자 서명(만료된 작업 열쇠로 만든 요청과 같다)
+    import time
+    secret = 's' * 40
+    monkeypatch.setenv('WIKI_IDENTITY_SECRET', secret)
+    headers = _worker_headers(secret, issued_at=int(time.time()) - 600)
+
+    # when
+    response = _test_app().post('/api/mcp', headers=headers)
+
+    # then
+    assert response.status_code == 401
+
+
+def test_given_identity_signature_without_worker_signature_when_calling_wiki_mcp_then_rejected(monkeypatch):
+    # given: 일반 화면 신원 서명만 있고 작업자 서명은 없다
+    import time
+    secret = 's' * 40
+    monkeypatch.setenv('WIKI_IDENTITY_SECRET', secret)
+    headers = _worker_headers(secret, issued_at=int(time.time()))
+    headers.pop('X-BuildIt-Worker-Signature')
+
+    # when
+    response = _test_app().post('/api/mcp', headers=headers)
+
+    # then
+    assert response.status_code == 401

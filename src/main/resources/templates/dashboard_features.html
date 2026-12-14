@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>전체 기능 | F2R</title>
+  <th:block th:replace="~{fragments/_admin_topnav :: head}"></th:block>
+  <link rel="stylesheet" href="/css/screen_features.css?v=20261211-2">
+  <script defer src="/js/screen_features.js?v=20261211-2"></script>
+</head>
+<body data-no-assistant-welcome>
+<th:block th:replace="~{fragments/_admin_topnav :: topnav('features')}"></th:block>
+<main class="sf-main">
+  <h1 class="sf-title">전체 기능</h1>
+  <p class="sf-sub">하고 싶은 일을 검색하거나 묶음에서 고르세요. 누르면 그 화면이 열립니다. 코디에게 「○○ 어디서 해?」라고 물어도 찾아 줍니다.</p>
+  <label class="sf-search" for="featureSearch">
+    <span class="sf-sr">기능 검색</span>
+    <input id="featureSearch" type="search" autocomplete="off" placeholder="예: 오답, 출결, 수납, 학습지" th:value="${query}">
+  </label>
+  <p class="sf-count" id="featureCount" aria-live="polite"></p>
+  <p class="sf-empty" id="featureEmpty" hidden>찾는 기능이 없어요. 다른 말로 찾거나 코디에게 「○○ 어디서 해?」라고 물어보세요.</p>
+  <section class="sf-group" th:each="section : ${sections}" th:attr="aria-labelledby='g-' + ${section.group.id}">
+    <h2 th:id="'g-' + ${section.group.id}" th:text="${section.group.name}">묶음</h2>
+    <ul class="sf-list">
+      <li th:each="s : ${section.screens}">
+        <a class="sf-item" th:href="${s.path}"
+           th:attr="data-search=${s.name + ' ' + s.purpose + ' ' + #strings.listJoin(s.keywords, ' ') + ' ' + #strings.listJoin(s.actions, ' ')}">
+          <span class="sf-name" th:text="${s.name}">이름</span>
+          <span class="sf-purpose" th:text="${s.purpose}">하는 일</span>
+          <span class="sf-open" aria-hidden="true">열기 ›</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

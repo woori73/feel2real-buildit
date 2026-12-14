@@ -86,6 +86,9 @@ public class TuitionPgOrderService {
     if (order.getStatus() == EasyTuitionPgOrder.Status.FAILED) {
       return Outcome.DECLINED;
     }
+    if (!linkService.matchesRegisteredAccount(order.getLink(), now)) {
+      return Outcome.BILL_CHANGED;
+    }
     if (claimedAmount != order.getAmount()) {
       order.markFailed();
       return Outcome.AMOUNT_MISMATCH;

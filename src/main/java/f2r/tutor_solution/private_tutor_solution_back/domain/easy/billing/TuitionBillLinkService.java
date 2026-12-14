@@ -1,6 +1,9 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness.BillingAccount;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTuitionPayment;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTuitionPaymentRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,8 +31,10 @@ public class TuitionBillLinkService {
   private final EasyTuitionBillLinkRepository linkRepository;
   private final EasyTuitionPaymentRepository paymentRepository;
 
-  public record CreateRequest(Long paymentId, String bankName, String bankAccountNo,
-      String bankAccountHolder, Integer ttlDays) {}
+  private final EasyBusinessRepository businesses;
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public record CreateRequest(Long paymentId, Integer ttlDays) {}
 
   /** token은 이 응답에서만 볼 수 있다(DB에는 해시만 남는다). */
   public record CreatedLink(Long linkId, String token, String depositorCode,
@@ -43,24 +48,27 @@ public class TuitionBillLinkService {
   /** 학부모 공개 화면용. 학생 실명·연락처를 담지 않는다. */
   public record PublicBill(String academyName, String maskedStudentName, String targetMonth,
       long billedAmount, long balance, boolean paid, String bankName, String bankAccountNo,
-      String bankAccountHolder, String depositorCode, LocalDate expiresOn) {}
+      String bankAccountHolder, String depositorCode, LocalDate expiresOn, boolean accountReviewPending) {}
 
   @Transactional
   public CreatedLink create(CreateRequest request, LocalDateTime now) {
     if (request == null || request.paymentId() == null) {
       throw new IllegalArgumentException("청구할 수납을 선택해 주세요.");
     }
+    long businessId = paymentRepository.findBillingBusinessId(request.paymentId())
+        .orElseThrow(() -> new IllegalArgumentException("수납을 찾을 수 없습니다."));
+    var business = businesses.lockById(businessId)
+        .orElseThrow(() -> new IllegalArgumentException("수납할 학원을 찾을 수 없습니다."));
     EasyTuitionPayment payment = paymentRepository.findLockedByPaymentId(request.paymentId())
+        .filter(row -> row.getBusiness().getBusinessId().equals(businessId))
         .orElseThrow(() -> new IllegalArgumentException("수납을 찾을 수 없습니다."));
     if (payment.getBalance() <= 0) {
       throw new IllegalArgumentException("남은 청구 금액이 없어 링크를 만들 수 없습니다.");
     }
-    String bankName = requireText(request.bankName(), "은행 이름", 40);
-    String accountNo = requireText(request.bankAccountNo(), "계좌번호", 40);
-    if (!accountNo.matches("[0-9-]{6,40}")) {
-      throw new IllegalArgumentException("계좌번호는 숫자와 - 만 적어 주세요.");
+    BillingAccount account = business.billingAccountAt(now);
+    if (account == null) {
+      throw new IllegalStateException("학원 설정에서 수납 계좌를 등록하고 적용될 때까지 기다려 주세요.");
     }
-    String holder = requireText(request.bankAccountHolder(), "예금주", 40);
     int ttlDays = request.ttlDays() == null ? DEFAULT_TTL_DAYS : request.ttlDays();
     if (ttlDays < 1 || ttlDays > MAX_TTL_DAYS) {
       throw new IllegalArgumentException("링크 기한은 1~" + MAX_TTL_DAYS + "일 사이여야 합니다.");
@@ -75,9 +83,9 @@ public class TuitionBillLinkService {
         .payment(payment)
         .tokenHash(TuitionBillTokens.hash(token))
         .depositorCode(newUniqueDepositorCode())
-        .bankName(bankName)
-        .bankAccountNo(accountNo)
-        .bankAccountHolder(holder)
+        .bankName(account.bank())
+        .bankAccountNo(account.number())
+        .bankAccountHolder(account.holder())
         .expiresAt(now.plusDays(ttlDays))
         .build());
     return new CreatedLink(link.getLinkId(), token, link.getDepositorCode(), link.getExpiresAt());
@@ -120,17 +128,48 @@ public class TuitionBillLinkService {
 
   /** 열 수 있는 링크면 공개 화면 내용을 돌려준다. 없는·회수된·만료된 토큰은 구분 없이 비어 있다. */
   public Optional<PublicBill> publicView(String token, LocalDateTime now) {
-    return findOpen(token, now).map(link -> {
+    return findOpenToken(token, now).map(link -> {
+      if (!matchesRegisteredAccount(link, now)) {
+        return new PublicBill(null, null, null, 0, 0, false, null, null, null, null, null, true);
+      }
       EasyTuitionPayment payment = link.getPayment();
       return new PublicBill(payment.getBusiness().getName(),
           TuitionNameMasker.mask(payment.getStudent().getName()), payment.getTargetMonth(),
           payment.getBilledAmount(), payment.getBalance(), payment.getBalance() <= 0,
-          link.getBankName(), link.getBankAccountNo(), link.getBankAccountHolder(),
-          link.getDepositorCode(), link.getExpiresAt().toLocalDate());
+          link.getBankName(), snapshot(link).maskedNumber(), link.getBankAccountHolder(),
+          link.getDepositorCode(), link.getExpiresAt().toLocalDate(), false);
     });
   }
 
+  public Optional<String> accountForCopy(String token, LocalDateTime now) {
+    return findOpen(token, now).filter(link -> link.getPayment().getBalance() > 0)
+        .map(EasyTuitionBillLink::getBankAccountNo);
+  }
+
   Optional<EasyTuitionBillLink> findOpen(String token, LocalDateTime now) {
+    return findOpenToken(token, now).filter(link -> matchesRegisteredAccount(link, now));
+  }
+
+  boolean matchesRegisteredAccount(EasyTuitionBillLink link, LocalDateTime now) {
+    return snapshot(link).matches(link.getPayment().getBusiness().billingAccountAt(now));
+  }
+
+  public record RegisteredAccount(String display, String revision) {}
+
+  public Optional<RegisteredAccount> registeredAccount(long businessId, LocalDateTime now) {
+    return businesses.findById(businessId).flatMap(business ->
+        Optional.ofNullable(business.billingAccountAt(now)).map(account -> {
+          var effectiveAt = business.billingAccountEffectiveAt(now);
+          return new RegisteredAccount(account.bank() + " " + account.maskedNumber(),
+              effectiveAt == null ? "legacy" : effectiveAt.toString());
+        }));
+  }
+
+  private BillingAccount snapshot(EasyTuitionBillLink link) {
+    return new BillingAccount(link.getBankName(), link.getBankAccountNo(), link.getBankAccountHolder());
+  }
+
+  private Optional<EasyTuitionBillLink> findOpenToken(String token, LocalDateTime now) {
     String hash = TuitionBillTokens.hash(token);
     if (hash == null) {
       return Optional.empty();
@@ -145,7 +184,8 @@ public class TuitionBillLinkService {
     if (link.getStatus() == EasyTuitionBillLink.Status.REVOKED) {
       return "REVOKED";
     }
-    return link.isOpen(now) ? "ACTIVE" : "EXPIRED";
+    if (!link.isOpen(now)) return "EXPIRED";
+    return matchesRegisteredAccount(link, now) ? "ACTIVE" : "ACCOUNT_REVIEW_PENDING";
   }
 
   private String newUniqueDepositorCode() {
@@ -158,14 +198,4 @@ public class TuitionBillLinkService {
     throw new IllegalStateException("입금자 확인 번호를 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
   }
 
-  private String requireText(String value, String label, int max) {
-    if (value == null || value.isBlank()) {
-      throw new IllegalArgumentException(label + "을(를) 적어 주세요.");
-    }
-    String trimmed = value.trim();
-    if (trimmed.length() > max) {
-      throw new IllegalArgumentException(label + "은(는) " + max + "자 이내여야 합니다.");
-    }
-    return trimmed;
-  }
 }

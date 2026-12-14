@@ -5,6 +5,8 @@
   let businesses = [];
   let businessId = null;
   let month = currentMonth();
+  let expenseAccounts = [];
+  let fixedEditingId = null;
 
   function currentMonth() {
     const d = new Date();
@@ -26,6 +28,11 @@
     renderSwitch();
     document.getElementById('prevMonth').addEventListener('click', () => shiftMonth(-1));
     document.getElementById('nextMonth').addEventListener('click', () => shiftMonth(1));
+    document.getElementById('fxSave').addEventListener('click', () => saveFixed().catch(e => Easy.showError('fxError', e.message)));
+    document.getElementById('fxCancel').addEventListener('click', resetFixedForm);
+    expenseAccounts = await loadExpenseAccounts();
+    renderAccountOptions();
+    resetFixedForm();
     await load();
   }
 
@@ -41,6 +48,7 @@
       btn.addEventListener('click', () => {
         businessId = t.businessId;
         renderSwitch();
+        resetFixedForm();
         load();
         notifyScope();
       });
@@ -68,9 +76,173 @@
     document.getElementById('scopeLabel').textContent =
       '범위: ' + scopeName + ' · ' + Easy.fmtMonth(month);
     renderStats(s);
+    renderUpcoming(s);
+    await loadFixed();
     renderWorkspaceStatus(s);
     renderRecent((s.recentTransactions || []).map(item => item.transaction));
     renderOverdue(s.overdueStudents || []);
+  }
+
+  /** 예정(고정 지출·미래 날짜 지출) — 손익에 넣지 않고 따로 보여 준다. */
+  function renderUpcoming(s) {
+    const upcoming = s.upcoming || { items: [], total: 0, expectedProfit: s.profit };
+    const ul = document.getElementById('upcomingList');
+    ul.innerHTML = '';
+    if (!upcoming.items.length) {
+      ul.innerHTML = '<li class="empty">이번 달 예정 지출이 없습니다.</li>';
+    }
+    upcoming.items.forEach(item => {
+      const li = document.createElement('li');
+      li.className = 'item';
+      const row = document.createElement('div');
+      row.className = 'row';
+      const label = document.createElement('span');
+      label.className = 't';
+      label.textContent = item.label;
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = '예정';
+      row.appendChild(label);
+      row.appendChild(badge);
+      li.appendChild(row);
+      ul.appendChild(li);
+    });
+    document.getElementById('upcomingTotal').textContent =
+      upcoming.total ? '예정 합계 ' + Easy.fmtWon(upcoming.total) : '';
+    document.getElementById('expectedProfit').textContent = upcoming.total
+      ? '예정 포함 예상 손익 ' + Easy.fmtWon(upcoming.expectedProfit) + ' (손익 카드에는 예정이 들어가지 않습니다)'
+      : '';
+  }
+
+  async function loadExpenseAccounts() {
+    try {
+      const res = await fetchAuth('/api/admin/easy/accounts');
+      if (!res.ok) return [];
+      return (await res.json()).filter(a => a.direction === 'EXPENSE' && a.active !== false);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function renderAccountOptions() {
+    const select = document.getElementById('fxAccount');
+    select.innerHTML = '';
+    expenseAccounts.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = String(a.accountId);
+      opt.textContent = a.name;
+      if (a.code === 'EXPENSE_RENT') opt.selected = true;
+      select.appendChild(opt);
+    });
+  }
+
+  async function loadFixed() {
+    const res = await fetchAuth('/api/admin/easy/fixed-expenses?businessId=' + encodeURIComponent(businessId));
+    const ul = document.getElementById('fixedList');
+    ul.innerHTML = '';
+    if (!res.ok) {
+      ul.innerHTML = '<li class="empty">고정 지출을 불러오지 못했습니다.</li>';
+      return;
+    }
+    const rows = await res.json();
+    if (!rows.length) {
+      ul.innerHTML = '<li class="empty">등록한 고정 지출이 없습니다.</li>';
+      return;
+    }
+    rows.forEach(f => {
+      const li = document.createElement('li');
+      li.className = 'item';
+      const top = document.createElement('div');
+      top.className = 'row';
+      const title = document.createElement('span');
+      title.className = 't';
+      title.textContent = '매달 ' + f.dayOfMonth + '일 ' + f.name + ' · ' + (f.accountName || '');
+      const amt = document.createElement('span');
+      amt.className = 'amt out';
+      amt.textContent = Easy.fmtWon(f.amount);
+      top.appendChild(title);
+      top.appendChild(amt);
+      const sub = document.createElement('div');
+      sub.className = 'row';
+      const s = document.createElement('span');
+      s.className = 's';
+      s.textContent = f.startMonth + '부터' + (f.matchHint ? ' · 단서 「' + f.matchHint + '」' : '');
+      const actions = document.createElement('span');
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn-edit-link';
+      edit.textContent = '수정';
+      edit.addEventListener('click', () => startFixedEdit(f));
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn-edit-link';
+      del.textContent = '삭제';
+      del.addEventListener('click', () => deleteFixed(f).catch(e => Easy.showError('fxError', e.message)));
+      actions.appendChild(edit);
+      actions.appendChild(del);
+      sub.appendChild(s);
+      sub.appendChild(actions);
+      li.appendChild(top);
+      li.appendChild(sub);
+      ul.appendChild(li);
+    });
+  }
+
+  function startFixedEdit(f) {
+    fixedEditingId = f.fixedExpenseId;
+    document.getElementById('fxName').value = f.name;
+    document.getElementById('fxAccount').value = String(f.accountId);
+    document.getElementById('fxAmount').value = f.amount;
+    document.getElementById('fxDay').value = f.dayOfMonth;
+    document.getElementById('fxHint').value = f.matchHint || '';
+    document.getElementById('fxStart').value = f.startMonth;
+    document.getElementById('fxSave').textContent = '고정 지출 수정';
+    document.getElementById('fxCancel').style.display = '';
+  }
+
+  function resetFixedForm() {
+    fixedEditingId = null;
+    ['fxName', 'fxAmount', 'fxDay', 'fxHint'].forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('fxStart').value = currentMonth();
+    document.getElementById('fxSave').textContent = '고정 지출 등록';
+    document.getElementById('fxCancel').style.display = 'none';
+    Easy.hideMsg('fxError');
+    Easy.hideMsg('fxOk');
+  }
+
+  async function saveFixed() {
+    Easy.hideMsg('fxError');
+    Easy.hideMsg('fxOk');
+    const body = {
+      businessId: businessId,
+      name: document.getElementById('fxName').value.trim(),
+      accountId: Number(document.getElementById('fxAccount').value) || null,
+      amount: Number(document.getElementById('fxAmount').value) || null,
+      dayOfMonth: Number(document.getElementById('fxDay').value) || null,
+      matchHint: document.getElementById('fxHint').value.trim(),
+      startMonth: document.getElementById('fxStart').value
+    };
+    const editing = fixedEditingId;
+    const url = '/api/admin/easy/fixed-expenses' + (editing ? '/' + encodeURIComponent(editing) : '');
+    const res = await fetchAuth(url, {
+      method: editing ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error(await res.text() || '저장하지 못했습니다.');
+    resetFixedForm();
+    Easy.showOk('fxOk', editing ? '고정 지출을 고쳤습니다.' : '고정 지출을 등록했습니다.');
+    await load();
+  }
+
+  async function deleteFixed(f) {
+    if (!confirm('「' + f.name + '」 고정 지출을 지울까요? 이미 장부에 기입된 거래는 그대로 남습니다.')) return;
+    const res = await fetchAuth('/api/admin/easy/fixed-expenses/' + encodeURIComponent(f.fixedExpenseId)
+      + '?businessId=' + encodeURIComponent(businessId), { method: 'DELETE' });
+    if (!res.ok) throw new Error(await res.text() || '지우지 못했습니다.');
+    if (fixedEditingId === f.fixedExpenseId) resetFixedForm();
+    Easy.showOk('fxOk', '고정 지출을 지웠습니다.');
+    await load();
   }
 
   function renderWorkspaceStatus(s) {

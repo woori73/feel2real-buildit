@@ -211,4 +211,107 @@ class EasyLessonRecordServiceTest {
         List.of(new EasyLessonRecordService.WeaknessTopic("관계대명사", "VERY", null)), "MCP")).hasMessageContaining("HIGH");
     assertThatThrownBy(() -> service.saveWeakness(3L, 11L, " ", List.of(), "MCP")).hasMessageContaining("약점 정리");
   }
+
+  private EasyGradingRecord appGrading(long id, String day, int total, int correct, List<WrongItem> wrong) {
+    EasyStudent st = EasyStudent.builder().name("김민수").status(EasyStudentStatus.ENROLLED).build();
+    ReflectionTestUtils.setField(st, "studentId", 11L);
+    EasyGradingRecord g = EasyGradingRecord.builder().business(biz).student(st).gradedOn(java.time.LocalDate.parse(day))
+        .subjectArea("디지털 모의고사").material("기말 1회 · 1번째 응시").totalCount(total).correctCount(correct)
+        .wrongItems(EasyLessonRecordService.wrongJson(wrong)).feedback("재원생 앱 자동 기록").status("GRADED").source("APP")
+        .build();
+    ReflectionTestUtils.setField(g, "gradingId", id);
+    return g;
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<GradingView> bookGradings() {
+    return (List<GradingView>) service.studentBook(3L, 11L).get("gradings");
+  }
+
+  @Test
+  @DisplayName("given 문항을 하나도 풀지 않은 앱 응시(0/3, 모두 「내 답 없음」) when 학생부 then 미응시로 보이고 점수·오답 집계에서 빠진다")
+  void studentBook_emptyAppAttemptIsNotTaken() {
+    // given
+    when(gradings.findByBusiness_BusinessIdAndStudent_StudentIdOrderByGradedOnDescGradingIdDesc(3L, 11L)).thenReturn(List.of(
+        appGrading(1L, "2026-12-05", 3, 0, List.of(new WrongItem("1", "", "내 답 없음 · 정답 ②"),
+            new WrongItem("2", "", "내 답 없음 · 정답 ③"), new WrongItem("3", "", "내 답 없음 · 정답 ①")))));
+
+    // when
+    var book = service.studentBook(3L, 11L);
+    var g = bookGradings().get(0);
+
+    // then
+    assertThat(g.status()).isEqualTo(EasyLessonRecordService.NOT_TAKEN);
+    assertThat(g.totalCount()).isNull();
+    assertThat(g.correctCount()).isNull();
+    assertThat(g.wrongItems()).isEmpty();
+    assertThat((List<?>) book.get("wrongTopics")).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 제한 시간을 넘겨 제출된 앱 응시 when 학생부 then 시간 초과로 보이고 점수·오답 집계에서 빠진다")
+  void studentBook_lateAppAttemptIsTimeout() {
+    // given
+    when(gradings.findByBusiness_BusinessIdAndStudent_StudentIdOrderByGradedOnDescGradingIdDesc(3L, 11L)).thenReturn(List.of(
+        appGrading(2L, "2026-12-08", 3, 1, List.of(new WrongItem("1", "어법", "내 답 ① · 정답 ②"),
+            new WrongItem("2", "", "내 답 없음 · 정답 ③")))));
+    service.setAppTimeouts(ids -> java.util.Set.of(2L));
+
+    // when
+    var book = service.studentBook(3L, 11L);
+    var g = bookGradings().get(0);
+
+    // then
+    assertThat(g.status()).isEqualTo(EasyLessonRecordService.TIMEOUT);
+    assertThat(g.totalCount()).isNull();
+    assertThat(g.wrongItems()).isEmpty();
+    assertThat((List<?>) book.get("wrongTopics")).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 정답 없는 문항(녹음·서술형 — 「정답 없음」)이 섞인 앱 응시 when 학생부 then 그 문항은 틀린 문항·전체 수에서 빠진다")
+  void studentBook_keylessItemsExcluded() {
+    // given
+    when(gradings.findByBusiness_BusinessIdAndStudent_StudentIdOrderByGradedOnDescGradingIdDesc(3L, 11L)).thenReturn(List.of(
+        appGrading(3L, "2026-12-09", 4, 1, List.of(new WrongItem("2", "어법", "내 답 ① · 정답 ②"),
+            new WrongItem("3", "", "내 답 [녹음 응답 저장됨 — 길이 12KB] · 정답 없음"), new WrongItem("4", "", "내 답 없음 · 정답 없음")))));
+
+    // when
+    var book = service.studentBook(3L, 11L);
+    var g = bookGradings().get(0);
+
+    // then
+    assertThat(g.status()).isEqualTo("GRADED");
+    assertThat(g.totalCount()).isEqualTo(2);
+    assertThat(g.correctCount()).isEqualTo(1);
+    assertThat(g.wrongItems()).extracting(WrongItem::no).containsExactly("2");
+    assertThat((List<EasyLessonRecordService.TopicCount>) book.get("wrongTopics"))
+        .containsExactly(new EasyLessonRecordService.TopicCount("어법", 1, "2026-12-09"));
+  }
+
+  @Test
+  @DisplayName("given 정상 앱 응시와 원장 채점(WEB) when 학생부 then 둘 다 그대로(GRADED·점수·틀린 문항 유지)")
+  void studentBook_normalRecordsUnchanged() {
+    // given
+    EasyGradingRecord web = EasyGradingRecord.builder().business(biz).student(appGrading(9L, "2026-12-01", 1, 1, List.of()).getStudent())
+        .gradedOn(java.time.LocalDate.parse("2026-12-01")).subjectArea("문법").totalCount(10).correctCount(0)
+        .wrongItems(EasyLessonRecordService.wrongJson(List.of(new WrongItem("1", "시제", "내 답 없음 · 정답 없음"))))
+        .status("GRADED").source("WEB").build();
+    ReflectionTestUtils.setField(web, "gradingId", 5L);
+    when(gradings.findByBusiness_BusinessIdAndStudent_StudentIdOrderByGradedOnDescGradingIdDesc(3L, 11L)).thenReturn(List.of(
+        appGrading(4L, "2026-12-10", 3, 2, List.of(new WrongItem("1", "어법", "내 답 ① · 정답 ②"))), web));
+    service.setAppTimeouts(ids -> java.util.Set.of());
+
+    // when
+    var list = bookGradings();
+
+    // then
+    assertThat(list.get(0).status()).isEqualTo("GRADED");
+    assertThat(list.get(0).totalCount()).isEqualTo(3);
+    assertThat(list.get(0).correctCount()).isEqualTo(2);
+    assertThat(list.get(0).wrongItems()).hasSize(1);
+    assertThat(list.get(1).status()).isEqualTo("GRADED");
+    assertThat(list.get(1).totalCount()).isEqualTo(10);
+    assertThat(list.get(1).wrongItems()).hasSize(1);
+  }
 }

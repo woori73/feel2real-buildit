@@ -1,4 +1,0 @@
-# Provision the same test gateway secret (at least 32 UTF-8 bytes) on the local AcademyCraft upstream.
-[Service]
-LoadCredential=academycraft-gateway-secret:/etc/f2r-codi-staging/secrets/academycraft-gateway-secret
-IPAddressAllow=127.0.0.1/32

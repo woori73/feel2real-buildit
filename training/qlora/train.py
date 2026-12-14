@@ -4,11 +4,12 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path
-from training.common import check_split, fingerprint, messages_for, read_jsonl, require_revision, write_json
+from training.common import chat_template_kwargs, check_split, fingerprint, messages_for, read_jsonl, require_revision, write_json
 
 
-# Kanana-2 3B: 카카오 자체 사전학습(Kanana Open License — 자체 서비스 사용 가능, "Powered by Kanana" 표시). 2026-12-01 입시상담 기본 모델로 결정.
-TRAINING_MODELS = {"Qwen/Qwen2.5-7B-Instruct", "kakaocorp/kanana-2-3b-instruct"}
+# 2026-12-06 대표 결정: Kanana 제외, Qwen3-8B(Apache-2.0)로 진행. Kanana Open License는 학원 PC 설치·기기 탑재·API 제공에
+# 카카오 별도 상업 허가가 필요하고 「Powered by Kanana」 표시 의무가 있어 F2R 계획(PLAN 4-7·4-8)과 맞지 않는다.
+TRAINING_MODELS = {"Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen3-8B"}
 
 
 def load_config(path):
@@ -30,16 +31,17 @@ def load_config(path):
     return config
 
 
-def encode_response(tokenizer, row, max_length):
+def encode_response(tokenizer, row, max_length, template_kwargs=None):
     messages = messages_for(row)
     output = row["output"]
     if not isinstance(output, str):
         output = json.dumps(output, ensure_ascii=False)
     if not output.strip():
         raise ValueError("empty training response")
-    prompt = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True)
+    extra = template_kwargs or {}
+    prompt = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, **extra)
     full = tokenizer.apply_chat_template(messages + [{"role": "assistant", "content": output}],
-                                         tokenize=True, add_generation_prompt=False)
+                                         tokenize=True, add_generation_prompt=False, **extra)
     if full[:len(prompt)] != prompt or len(full) <= len(prompt):
         raise ValueError("chat template prefix mismatch; response mask cannot be established")
     if len(full) > max_length:
@@ -75,6 +77,7 @@ def main():
     train, holdout = read_jsonl(args.train), read_jsonl(args.eval)
     check_split(train, holdout, args.cutoff)
     manifest = {"schema_version": "f2r-train-v1", "base_model": config["model"],
+                "chat_template_kwargs": chat_template_kwargs(config["model"]),
                 "revision": args.revision, "config": config, "train_rows": len(train),
                 "holdout_rows": len(holdout), "cutoff": args.cutoff,
                 "train_sha256": fingerprint(args.train), "holdout_sha256": fingerprint(args.eval)}
@@ -99,7 +102,7 @@ def main():
         tokenizer.pad_token = tokenizer.eos_token
     if tokenizer.pad_token_id is None:
         raise ValueError("tokenizer has no padding or EOS token")
-    features = [encode_response(tokenizer, row, config["max_seq_length"]) for row in train]
+    features = [encode_response(tokenizer, row, config["max_seq_length"], chat_template_kwargs(config["model"])) for row in train]
     skipped = sum(f is None for f in features)
     features = [f for f in features if f is not None]
     if not features:

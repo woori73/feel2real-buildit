@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -109,7 +110,18 @@ public class CoordStudentIdentity {
   }
 
   Candidate require(Long bid, Long target, String name, String ref, Integer grade, String className, boolean linkedOnly) {
-    var peers = repo.findByNameOrderByStudentIdAsc(name);
+    return requireAmong(bid, target, ref, grade, className, linkedOnly, repo.findByNameOrderByStudentIdAsc(name));
+  }
+
+  Candidate requireAttendance(Long bid, Long target, String name, String ref, Integer grade, String className,
+      boolean linkedOnly) {
+    var enrolled = repo.findByNameOrderByStudentIdAsc(name).stream()
+        .filter(student -> student.getStatus() == EasyStudentStatus.ENROLLED).toList();
+    return requireAmong(bid, target, ref, grade, className, linkedOnly || currentTutor(), enrolled);
+  }
+
+  private Candidate requireAmong(Long bid, Long target, String ref, Integer grade, String className, boolean linkedOnly,
+      List<EasyStudent> peers) {
     var classes = classes(bid, peers.stream().map(EasyStudent::getStudentId).toList(), linkedOnly);
     var candidates = peers.stream().filter(s -> classes.containsKey(s.getStudentId()))
         .map(s -> candidate(bid, s, classes.get(s.getStudentId()))).toList();

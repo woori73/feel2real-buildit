@@ -109,6 +109,7 @@ class ExamAssignmentMySqlTest {
   @Autowired CoordinatorService codi;
   @Autowired CodiSettingsService settings;
   @Autowired TransactionTemplate tx;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentLearningRecord learning;
   @LocalServerPort int port;
 
   @Test
@@ -143,7 +144,7 @@ class ExamAssignmentMySqlTest {
     assertThat(mvc.perform(post(invitePath).header("Sec-Fetch-Site", "cross-site"))
         .andReturn().getResponse().getRedirectedUrl()).isEqualTo("/s/expired");
     var destination = redeem(invitePath, "192.0.2.20");
-    assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(destination.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
     assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/s/expired");
     em.clear(); // The next request reads the consumed link in a fresh persistence context in production.
@@ -162,6 +163,63 @@ class ExamAssignmentMySqlTest {
     assertThat(jdbc.queryForObject("""
         select count(*) from student_invite_links where batch_id=? and encrypted_token is not null
         """, Integer.class, batchId)).isZero();
+  }
+
+  @Test
+  void givenPreHighRoundForClass_whenDraftedWithoutWindowAndConfirmedInChat_thenStudentAppShowsRoundAndNoTimedAssignment() throws Exception {
+    // given
+    Owner own = owner("prehigh");
+    var first = student("예비가나다");
+    var second = student("예비라마바");
+    var group = clazz(own, "예비고1 반", first, second);
+    var request = new ExamAssignments.Request(own.id(), "PREHIGH-P4-R01", group.getClassId(), null, null, null, null);
+
+    // when
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "prehigh-draft", request, false, ""));
+    int beforeConfirm = jdbc.queryForObject("select count(*) from student_exam_assignments where business_id=?", Integer.class, own.id());
+    var result = as(own, () -> codi.confirmFromChat(own.principal(), (String) draft.get("jobId"), (String) draft.get("planHash"), ""));
+
+    // then
+    assertThat(draft.toString()).contains("PREHIGH-P4-R01", "재원생 앱(기간 없음)", "2명").doesNotContain("예비가나다", "예비라마바");
+    assertThat(beforeConfirm).isZero();
+    assertThat(((Map<?, ?>) result.get("result")).get("assigned")).isEqualTo(2);
+    assertThat(jdbc.queryForList("select student_id from student_exam_assignments where business_id=? and exam_code=?",
+        Long.class, own.id(), "PREHIGH-P4-R01"))
+        .containsExactlyInAnyOrder(first.getStudentId(), second.getStudentId());
+    assertThat(currentCount(own)).isZero();
+    var me = response(mvc.perform(get(APP + "/me").cookie(app(own, first))).andExpect(status().isOk()).andReturn());
+    assertThat(me.path("exams").toString()).contains("PREHIGH-P4-R01");
+  }
+
+  @Test
+  void givenPreHighDraft_whenClassRosterChangesBeforeConfirm_thenConfirmIsRejectedAndNothingIsAssigned() {
+    // given
+    Owner own = owner("prehigh-roster");
+    var first = student("명단가나다");
+    var group = clazz(own, "명단 반", first);
+    var request = new ExamAssignments.Request(own.id(), "PREHIGH-P4-R01", group.getClassId(), null, null, null, null);
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "prehigh-roster", request, false, ""));
+    members.save(new EasyClassMember(group, student("명단라마바"), LocalDate.now(KST)));
+    em.flush();
+
+    // when / then
+    assertThatThrownBy(() -> as(own, () -> codi.confirmFromChat(own.principal(), (String) draft.get("jobId"),
+        (String) draft.get("planHash"), ""))).hasMessageContaining("배정 대상이 바뀌었습니다");
+    assertThat(jdbc.queryForObject("select count(*) from student_exam_assignments where business_id=?", Integer.class, own.id()))
+        .isZero();
+  }
+
+  @Test
+  void givenUnknownPreHighCode_whenDrafted_thenRejectedWithoutCreatingExam() {
+    // given
+    Owner own = owner("prehigh-unknown");
+    var group = clazz(own, "없는 회차 반", student("없음가나다"));
+    var request = new ExamAssignments.Request(own.id(), "PREHIGH-P9-R99", group.getClassId(), null, null, null, null);
+
+    // when / then
+    assertThatThrownBy(() -> as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "prehigh-unknown", request, false, "")))
+        .hasMessageContaining("예비고1 모의고사 회차가 아닙니다");
+    assertThat(jdbc.queryForObject("select count(*) from tp_exams where exam_code=?", Integer.class, "PREHIGH-P9-R99")).isZero();
   }
 
   @Test
@@ -191,7 +249,7 @@ class ExamAssignmentMySqlTest {
     assertThat(old.getRedirectedUrl()).isEqualTo("/s/expired");
     assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
     mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
-    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(login(originalAppCode)).isNotNull();
     for (int i = 0; i < 5; i++) {
       assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
@@ -230,7 +288,7 @@ class ExamAssignmentMySqlTest {
     List<Callable<MockHttpServletResponse>> entrances = new ArrayList<>();
     for (String link : links) entrances.add(() -> redeem(link, wifi));
     var results = concurrently(entrances);
-    assertThat(results).filteredOn(result -> "/naesintest/app".equals(result.getRedirectedUrl())).hasSize(20)
+    assertThat(results).filteredOn(result -> "/naesintest/app/codi".equals(result.getRedirectedUrl())).hasSize(20)
         .allSatisfy(result -> assertThat(result.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull());
     assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/s/expired");
 
@@ -268,7 +326,7 @@ class ExamAssignmentMySqlTest {
     jdbc.update("update student_invite_batches set expires_at=utc_timestamp(6) - interval 1 second where batch_id=?", batch);
     em.clear();
     assertThat(cardHtml(card, owner)).doesNotContain(validLink);
-    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/naesintest/app");
+    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     var draft = as(owner, () -> codi.requestStudentInvite(owner.principal(), "test-grant", "expiry-renewed",
         owner.id(), null, List.of(first.getStudentId()), StudentInvites.Mode.REISSUE, ""));
     String renewedCard = as(owner, () -> confirmResult(owner, draft)).path("inviteCardUrl").asText();
@@ -340,8 +398,10 @@ class ExamAssignmentMySqlTest {
       driver.findElement(By.cssSelector("[data-copy-invite]")).click();
       assertThat(driver.executeScript("return window.copied")).isEqualTo(shared);
       driver.get(base + java.net.URI.create(shared).getPath());
+      // 초대 링크는 학원 전용 코디로 들어오고(2026-12-26 파일럿), 배정 시험은 기존 앱 화면에 그대로 있다.
+      wait.until(d -> d.getCurrentUrl().equals(base + "/naesintest/app/codi"));
+      driver.get(base + "/naesintest/app");
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
-      assertThat(driver.getCurrentUrl()).isEqualTo(base + "/naesintest/app");
       assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isTrue();
       driver.navigate().refresh();
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
@@ -349,6 +409,87 @@ class ExamAssignmentMySqlTest {
     } finally {
       driver.quit();
     }
+  }
+
+  @Test
+  void givenIbtSetDraftConfirmedForClass_whenStudentSubmitsBlank_thenAppListsItAndOwnerBookLinksOnlyOwnAcademyReview()
+      throws Exception {
+    // given: 학원 A의 반에 iBT 세트를 코디 초안 → 대화 동의 → 확정으로 배정(기간 없음)
+    Owner own = owner("set");
+    Owner foreign = owner("set-foreign");
+    var student = student("세트가나다");
+    var group = clazz(own, "세트 반", student);
+    String code = "SET-" + UUID.randomUUID().toString().substring(0, 8);
+    var set = exams.saveAndFlush(TpExam.create(code, "PRACTICE", "iBT 검증 세트", null, null, 900, "PUBLISHED"));
+    var item = TpQuestion.create(set.getExamId(), "READING", "MC4",
+        "모의 문항", "모의 지문", "[\"A\",\"B\",\"C\",\"D\"]", "B", "모의 해설", 1, 1);
+    item.setAutoScore(true);
+    questions.saveAndFlush(item);
+    var req = new ExamAssignments.Request(own.id(), code, group.getClassId(), null, null, null, null);
+    var draft = as(own, () -> codi.requestExamAssignment(own.principal(), "test-grant", "set-draft", req, false, ""));
+    assertThat(draft.toString()).contains("iBT 세트", "기간 없이");
+    assertThat(jdbc.queryForObject("select count(*) from student_exam_assignments where exam_code=?", Integer.class, code)).isZero();
+    var confirmed = as(own, () -> confirmResult(own, draft));
+    assertThat(confirmed.path("examCode").asText()).isEqualTo(code);
+
+    // when: 학생 앱 목록에서 시작하고 답 없이 제출
+    Cookie cookie = app(own, student);
+    var me = response(mvc.perform(get(APP + "/me").cookie(cookie)).andExpect(status().isOk()).andReturn());
+    assertThat(me.path("exams").get(0).path("kind").asText()).isEqualTo("PRACTICE");
+    long attempt = response(mvc.perform(post(APP + "/attempts").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn())
+        .path("attemptId").asLong();
+    mvc.perform(post(APP + "/attempts/" + attempt + "/submit").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("answers", List.of())))).andExpect(status().isOk());
+    em.flush();
+
+    // then: 학습 기록에 무응답 문항, 원장 학생부에 이 학원 결과 검토 링크. 다른 학원은 학생부를 못 본다.
+    var record = learning.build(own.id(), student.getStudentId(), true);
+    assertThat(record.get("attempts").toString()).contains("iBT 검증 세트", "UNANSWERED");
+    assertThat(learning.build(foreign.id(), student.getStudentId(), false).get("attempts").toString()).isEqualTo("[]");
+    var book = as(own, () -> codi.studentBook(own.principal(), own.id(), student.getStudentId(), "https://f2r.test"));
+    assertThat(book.get("latestReviewUrl")).isEqualTo("https://f2r.test/dashboard/exam-results?businessId=" + own.id()
+        + "&attempt=" + attempt + "&q=1");
+    assertThatThrownBy(() -> as(foreign, () -> codi.studentBook(foreign.principal(), own.id(), student.getStudentId(), "")))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void givenClassNaesinAssignmentNotStarted_whenLearningRecordIsRead_thenItIsAssignedUnfinished() {
+    // given
+    Owner own = owner("record");
+    var student = student("기록가나다");
+    var group = clazz(own, "기록 반", student);
+    assign(own, request(own, simpleExam(), group.getClassId(), null), "record-unfinished");
+    em.flush();
+
+    // when
+    var record = learning.build(own.id(), student.getStudentId(), false);
+
+    // then
+    assertThat(record.get("assignedUnfinished").toString()).contains("초대 검증 시험", "NOT_STARTED");
+    assertThat(record.get("attempts").toString()).isEqualTo("[]");
+  }
+
+  @Test
+  void givenClassNaesinAssignmentSubmittedBlank_whenLearningRecordIsRead_thenVersionedAttemptHasUnansweredItem()
+      throws Exception {
+    // given
+    Owner own = owner("record-done");
+    var student = student("제출가나다");
+    var group = clazz(own, "제출 반", student);
+    long assignment = assign(own, request(own, simpleExam(), group.getClassId(), null), "record-done");
+    Cookie cookie = app(own, student);
+    long attempt = start(cookie, assignment).path("attemptId").asLong();
+    submit(cookie, attempt, List.of());
+    em.flush();
+
+    // when
+    var record = learning.build(own.id(), student.getStudentId(), false);
+
+    // then
+    assertThat(record.get("attempts").toString()).contains("CLASS", "assignmentId=" + assignment, "UNANSWERED");
+    assertThat(record.get("assignedUnfinished").toString()).isEqualTo("[]");
   }
 
   private String simpleExam() {

@@ -43,6 +43,15 @@ public class NaesinTestPageController {
       new School("apgujeong-m1", "압구정중학교", "1학년", "TP-NAESIN-APM1-", "Lesson 3~5"),
       new School("deokmyeong-m2", "덕명여자중학교", "2학년", "TP-NAESIN-DMM2-", "Lesson 5~7"));
 
+  static final School DEMO = new School("codi-demo", "시연 학원", "2학년", "TP-NAESIN-DEMO-", "대화에서 만든 5문항");
+
+  private static List<School> schoolsWithPublishedDemo(List<ExamListItem> exams) {
+    var schools = new ArrayList<>(SCHOOLS);
+    if (exams.stream().anyMatch(e -> e.examCode() != null && e.examCode().startsWith(DEMO.codePrefix())))
+      schools.add(DEMO);
+    return schools;
+  }
+
   private static final Pattern ROUND = Pattern.compile("기말 (\\d+회) · (.+)$");
   private static final Pattern TRAILING_ROUND = Pattern.compile("예상문제\\s*(\\d+회)$");
   private static final Pattern SET_SUFFIX = Pattern.compile("\\s*예상문제\\s*\\d+회$");
@@ -69,9 +78,10 @@ public class NaesinTestPageController {
 
   @GetMapping("/naesintest/school/{slug}")
   public String school(@PathVariable String slug, Model model) {
-    School school = SCHOOLS.stream().filter(s -> s.slug().equals(slug)).findFirst()
+    var exams = testPrepService.listExams(TestPrepService.KIND_NAESIN);
+    School school = schoolsWithPublishedDemo(exams).stream().filter(s -> s.slug().equals(slug)).findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-    List<ExamListItem> mine = testPrepService.listExams(TestPrepService.KIND_NAESIN).stream()
+    List<ExamListItem> mine = exams.stream()
         .filter(e -> e.examCode() != null && e.examCode().startsWith(school.codePrefix()))
         .sorted(java.util.Comparator.comparing(ExamListItem::examCode)).toList();
     model.addAttribute("canonical", "https://feel2real.co.kr/naesintest/school/" + slug);
@@ -94,7 +104,7 @@ public class NaesinTestPageController {
   }
 
   static List<SchoolRow> schoolRows(List<ExamListItem> exams) {
-    return SCHOOLS.stream().map(s -> new SchoolRow(s, (int) exams.stream()
+    return schoolsWithPublishedDemo(exams).stream().map(s -> new SchoolRow(s, (int) exams.stream()
         .filter(e -> e.examCode() != null && e.examCode().startsWith(s.codePrefix())).count())).toList();
   }
 

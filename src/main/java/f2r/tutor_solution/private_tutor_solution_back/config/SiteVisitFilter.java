@@ -60,7 +60,8 @@ public class SiteVisitFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
 
     String uri = request.getRequestURI();
-    boolean candidate = !uri.startsWith("/s/") && !uri.startsWith("/dashboard/student-invites/")
+    // /r/{token}: 비서방 글쓰기 링크 — 주소 자체가 열쇠라 방문 기록(DB)에 남기지 않는다.
+    boolean candidate = !uri.startsWith("/s/") && !uri.startsWith("/r/") && !uri.startsWith("/dashboard/student-invites/")
         && !Boolean.TRUE.equals(request.getAttribute("f2r.mcp.readOnly"))
         && "GET".equalsIgnoreCase(request.getMethod())
         && !EXCLUDED_EXACT.contains(uri)

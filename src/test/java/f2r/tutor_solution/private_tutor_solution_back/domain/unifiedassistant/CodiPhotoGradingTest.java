@@ -28,10 +28,49 @@ class CodiPhotoGradingTest {
   private final DashboardGradingService records = mock(DashboardGradingService.class);
   private final CodiAgentModel model = mock(CodiAgentModel.class);
   private final CodiGradingVision.Model vision = mock(CodiGradingVision.Model.class);
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads reads = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
   private final CodiWorkAgent agent = new CodiWorkAgent(notices, students, model,
-      new AssistantModelBudget(20, 20, 3), records, vision, null);
+      new AssistantModelBudget(20, 20, 3), records, vision, null, reads, null);
   private final CodiGradingPhotos photos = new CodiGradingPhotos(
       List.of(new CodiGradingPhotos.Photo("학생 답안", new byte[] { 1 })), "answer-digest");
+
+  @Test void givenPdf_whenParsed_thenEachPageCountsAndNinePagesAreRejected() throws Exception {
+    // given
+    try (var document = new org.apache.pdfbox.pdmodel.PDDocument()) {
+      document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+      var out = new java.io.ByteArrayOutputStream();
+      document.save(out);
+      var pdf = new MockMultipartFile("photos", "자료.pdf", "application/pdf", out.toByteArray());
+      // when / then
+      assertThat(CodiGradingPhotos.read(null, List.of(pdf)).items()).hasSize(1);
+      for (int page = 1; page < 9; page++) document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+      out.reset(); document.save(out);
+      var oversized = new MockMultipartFile("photos", "자료.pdf", "application/pdf", out.toByteArray());
+      assertThatThrownBy(() -> CodiGradingPhotos.read(null, List.of(oversized))).hasMessageContaining("413");
+    }
+  }
+
+  @Test void givenUploadedMaterial_whenAskedForSummary_thenReturnReadOnlyAnswer() {
+    // given
+    var offered = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null, null, null), photos);
+    when(vision.describe(eq(photos), anyString())).thenReturn(new CodiGradingVision.Description("핵심 개념 두 가지입니다.","claude-sonnet-5-5"));
+    when(reads.maskAttachmentText(eq(owner), anyString())).thenAnswer(call -> call.getArgument(1));
+    // when
+    var answer = agent.send(owner,new CodiWorkAgent.Request(UUID.randomUUID(), offered.conversationId(), "자료 요약",null));
+    // then
+    assertThat(answer.message()).contains("핵심 개념");
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(students, records);
+  }
+
+  @Test void givenPhotoOnly_whenUploaded_thenOffersNextStepsWithoutRecordOrModelCall() {
+    // given / when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null, "", null), photos);
+    // then
+    assertThat(answer.message()).contains("무엇을 할까요?");
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(vision, records, students);
+  }
 
   @Test
   void givenDuplicateNames_whenOwnerSelectsThenApprovesAndRetries_thenOnlySelectedStudentIsSaved() {
@@ -47,7 +86,7 @@ class CodiPhotoGradingTest {
     when(records.confirm(eq(owner), any())).thenReturn(new DashboardGradingService.Receipt(123L, false));
 
     // when
-    var request = new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점", null);
+    var request = new CodiWorkAgent.Request(UUID.randomUUID(), null, "김민수 채점해서 저장", null);
     var choice = agent.send(owner, request, photos).cards().getFirst();
     assertThat(choice.choices()).extracting(CodiWorkAgent.Choice::label)
         .allSatisfy(label -> assertThat(label).contains("김○수").doesNotContain("김민수"));
@@ -94,6 +133,37 @@ class CodiPhotoGradingTest {
   }
 
   @Test
+  void givenSpokenSentenceWithGrading_whenPhotosAttached_thenFirstWordIsSearchedAsStudentName() {
+    // given: 말로 길게 요청한 문장(이름 + 설명 + 채점)
+    when(notices.ownerAcademyId(owner)).thenReturn(1L);
+    when(students.search(owner, new DashboardAttendanceService.Search(null, "태은"))).thenReturn(Map.of(
+        "businessId", 2L, "matches", List.of(candidate(10, 2), candidate(11, 3))));
+
+    // when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안이다 채점하고 결과를 알려 달라고", null), photos);
+
+    // then: 400으로 거절하지 않고 그 이름으로 학생을 찾는다
+    assertThat(answer.cards()).isNotEmpty();
+    verify(students).search(owner, new DashboardAttendanceService.Search(null, "태은"));
+  }
+
+  @Test
+  void givenSentenceWithoutGrading_whenPhotosAttached_thenDescribeWithoutStudentSearchOrRecord() {
+    // given
+    when(vision.describe(eq(photos), anyString())).thenReturn(
+        new CodiGradingVision.Description("문제지와 답안이 첨부됐습니다.", "test"));
+    when(reads.maskAttachmentText(eq(owner), anyString())).thenAnswer(call -> call.getArgument(1));
+    // when
+    var answer = agent.send(owner, new CodiWorkAgent.Request(UUID.randomUUID(), null,
+        "태은 문제지와 답안입니다", null), photos);
+    // then
+    assertThat(answer.message()).isEqualTo("문제지와 답안이 첨부됐습니다.");
+    assertThat(answer.cards()).isEmpty();
+    verifyNoInteractions(students, records);
+  }
+
+  @Test
   void givenUnreadableAndConflictingItems_whenValidatingAnalysis_thenDiscardUncertainNumbersAndScore() {
     // given
     var response = new LinkedHashMap<>(result("KEY"));
@@ -116,7 +186,7 @@ class CodiPhotoGradingTest {
   }
 
   @Test
-  void givenPhotoUpload_whenDecoded_thenRealMimeIsReencodedAndFakeImageIsRejected() throws Exception {
+  void givenPhotoUpload_whenDecoded_thenImageBytesArePreservedAndFakeImageIsRejected() throws Exception {
     // given / when
     var stream = new ByteArrayOutputStream();
     ImageIO.write(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", stream);
@@ -124,11 +194,71 @@ class CodiPhotoGradingTest {
     var sanitized = CodiGradingPhotos.read(new ImageSanitizer(), List.of(valid));
 
     // then
-    assertThat(sanitized.items().getFirst().jpeg()).startsWith((byte) 0xff, (byte) 0xd8);
+    assertThat(sanitized.items().getFirst().bytes()).containsExactly(stream.toByteArray());
     assertThat(sanitized.toString()).doesNotContain("private-name");
     assertThatThrownBy(() -> CodiGradingPhotos.read(new ImageSanitizer(),
         List.of(new MockMultipartFile("photos", "fake.jpg", "image/jpeg", "not a real image".getBytes()))))
         .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test void givenLargeExamPhoto_whenPreparing_thenLongSideBecomes1600AndBytesShrink() throws Exception {
+    // given: 긴 변 2400픽셀 시험지 사진(서버가 직접 줄인다. 예전에는 2,000픽셀을 넘으면 거절).
+    var image = new BufferedImage(2400, 1800, BufferedImage.TYPE_INT_RGB);
+    var g = image.createGraphics();
+    g.setColor(java.awt.Color.WHITE);
+    g.fillRect(0, 0, 2400, 1800);
+    g.setColor(java.awt.Color.BLACK);
+    g.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 28));
+    for (int y = 40; y < 1800; y += 36) g.drawString("1. Which of the following best fits the passage? (A) (B) (C) " + y, 40, y);
+    g.dispose();
+    var png = new ByteArrayOutputStream();
+    ImageIO.write(image, "jpeg", png);
+
+    // when
+    var photo = CodiGradingPhotos.read(new ImageSanitizer(), List.of(new MockMultipartFile("photos", png.toByteArray()))).items().getFirst();
+
+    // then
+    var size = new ImageSanitizer().readDimension(photo.bytes());
+    assertThat(size.width()).isEqualTo(1600);
+    assertThat(size.height()).isEqualTo(1200);
+    assertThat(photo.mediaType().asString()).isEqualTo("image/jpeg");
+    assertThat(photo.bytes().length).isLessThan(png.size());
+  }
+
+  @Test void givenSmallLightPhoto_whenFittingForModel_thenKeepOriginalPixels() throws Exception {
+    // given
+    var image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB);
+    var original = new CodiGradingPhotos.Photo("사진 1", new byte[]{1, 2, 3});
+
+    // when
+    var fitted = CodiGradingPhotos.forModel(original, image);
+
+    // then
+    assertThat(fitted).isSameAs(original);
+  }
+
+  @Test void givenJpegCommentAndTrailingBytes_whenPreparing_thenKeepOriginalCodedPixelsOnly() throws Exception {
+    // given
+    var jpeg = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(1500,20,BufferedImage.TYPE_INT_RGB),"jpeg",jpeg);
+    byte[] pixels = jpeg.toByteArray();
+    var file = new ByteArrayOutputStream();
+    file.write(pixels,0,2);
+    file.write(new byte[]{(byte)0xff,(byte)0xfe,0,5,1,2,3});
+    file.write(pixels,2,pixels.length-2);
+    file.write(new byte[]{7,8,9});
+    // when
+    var photo = CodiGradingPhotos.read(new ImageSanitizer(),List.of(new MockMultipartFile("photos",file.toByteArray()))).items().getFirst();
+    // then: a light photo within the 1600-pixel model edge keeps its entropy-coded JPEG data unchanged
+    assertThat(new ImageSanitizer().readDimension(photo.bytes()).width()).isEqualTo(1500);
+    assertThat(CodiPhotoPayload.clean("test",pixels).bytes()).containsExactly(photo.bytes());
+    assertThat(photo.mediaType().asString()).isEqualTo("image/jpeg");
+  }
+
+  @Test void givenUnreadableAnswer_whenFormattingItemResults_thenReturnVerdictWithoutInventingAnswer() {
+    var item = Map.of("no","1","studentAnswer","확인 필요","keyAnswer","③","verdict","확인 필요","reason","필기가 흐립니다.");
+    var result = CodiGradingVision.itemResults(Map.of("items",List.of(item)),"가명");
+    assertThat(result).isEqualTo("1번 · 확인 필요 · 학생 답 확인 필요 · 정답 ③ · 필기가 흐립니다.");
   }
 
   private static Map<String, Object> candidate(long id, int grade) {

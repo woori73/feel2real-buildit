@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>첫 세팅 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
+  <script defer src="/vendor/read-excel-file-5.8.8/read-excel-file.min.js"></script>
+  <script defer src="/js/codi_setup.js?v=disconnect-all-1"></script>
+</head>
+<body class="codi-page">
+<header><strong>F2R 코디</strong><button id="later" type="button">나중에</button></header>
+<main>
+  <nav aria-label="세팅 단계"><button data-step="1">학원 정보</button><button data-step="2">반</button><button data-step="3">학생 명단</button></nav>
+  <section id="step1">
+    <p class="kicker">첫 세팅 · 1 / 3</p><h1>학원 정보</h1>
+    <form id="profile"><fieldset><label>학원 이름<input name="name" required maxlength="100" autocomplete="organization"></label></fieldset>
+      <button class="primary">저장하고 다음</button>
+    </form>
+    <form id="billing-account">
+      <fieldset><legend>수납 계좌</legend>
+        <p id="activeBillingAccount"></p>
+        <p id="pendingBillingAccount" hidden></p>
+        <button type="button" id="cancelBillingAccount" hidden>변경 요청 취소</button>
+        <p>본인 확인 뒤 변경 요청을 코디에 표시하고, 이메일이 있으면 메일로도 알립니다. 새 계좌는 24시간 뒤 적용됩니다.</p>
+        <p id="billingAccountNotice" role="status" hidden></p>
+        <div id="naverBillingReauth" hidden>
+          <a id="naverBillingLogin" href="/oauth2/authorization/naver?billingAccountReauth=true">네이버로 다시 로그인</a>
+          <p id="billingReauthStatus" role="status"></p>
+        </div>
+        <label>은행<input name="bank" required maxlength="40"></label>
+        <label>새 계좌번호<input name="number" type="password" required maxlength="40" inputmode="numeric" autocomplete="off"></label>
+        <label>예금주<input name="holder" required maxlength="40"></label>
+        <label id="billingPassword" hidden>현재 비밀번호<input name="password" type="password" disabled autocomplete="current-password"></label>
+        <button id="requestBillingAccount" disabled>수납 계좌 변경 요청</button>
+      </fieldset>
+    </form>
+    <form id="ai-channels" aria-labelledby="aiChannelsTitle">
+      <fieldset><legend id="aiChannelsTitle">허용한 AI 채널</legend>
+        <p>여기 있는 AI 비서 채널에는 코디가 질문을 바로 보냅니다. 학생·학부모 정보가 들어가면 그래도 묻습니다.</p>
+        <ul id="aiChannelList" class="ai-channel-list"></ul>
+        <p id="aiChannelEmpty">아직 없어요. 없으면 보내기 전에 늘 먼저 묻습니다.</p>
+        <label>앱<select name="app" id="aiChannelApp"><option value="">앱 고르기</option></select></label>
+        <label id="aiChannelPackage" hidden>앱 패키지<input name="pkg" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="com.example.app"></label>
+        <label>채널 이름<input name="channel" required maxlength="60" autocomplete="off"></label>
+        <p>대화방 맨 위에 보이는 이름을 글자 그대로 적어 주세요.</p>
+        <button id="addAiChannel">추가</button>
+      </fieldset>
+    </form>
+    <fieldset id="disconnect-all" aria-labelledby="disconnectAllTitle"><legend id="disconnectAllTitle">모든 연결 끊기</legend>
+      <p>연결한 AI 비서, 비서방 링크, 내 폰 연결(코디 도우미)을 한 번에 끊습니다. 다시 쓰려면 하나씩 다시 연결해야 합니다.</p>
+      <button type="button" id="disconnectAll">모든 연결 끊기</button>
+    </fieldset>
+  </section>
+  <section id="step2" hidden>
+    <p class="kicker">첫 세팅 · 2 / 3</p><h1>반 <small>선택</small></h1>
+    <div id="classList"></div>
+    <form id="classForm"><fieldset><legend id="classTitle">반 만들기</legend>
+      <label>반 이름<input name="name" required maxlength="60"></label><div id="weekdays" aria-label="수업 요일"></div>
+      <div class="pair"><label>시작 시각<input name="start" type="time"></label><label>종료 시각<input name="end" type="time"></label></div>
+      <button>반 저장</button><button type="reset">입력 지우기</button></fieldset>
+    </form><button class="primary" id="toStudents">학생 명단으로</button>
+  </section>
+  <section id="step3" hidden>
+    <p class="kicker">첫 세팅 · 3 / 3</p><h1>학생 명단</h1>
+    <fieldset><legend>학생 등록</legend>
+      <label>파일로 불러오기<input type="file" id="file" accept=".xlsx,.csv"></label>
+      <p>첫 줄에 열 이름이 있는 엑셀 또는 CSV를 올리거나 아래 표에 직접 입력하세요. 한 번에 100명까지 등록할 수 있습니다.</p>
+      <div id="mapping" hidden></div>
+      <div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+      <div class="actions"><button id="add">행 추가</button><button id="preview">미리보기</button></div>
+      <div id="previewBox" hidden><h2>등록 미리보기</h2><p id="totals"></p><ul id="previewRows"></ul><button id="confirm" class="primary">등록</button></div>
+      <button id="undo" hidden>이번 등록 되돌리기</button>
+    </fieldset>
+    <fieldset><legend>재원생 <span id="studentCount"></span></legend><div id="roster"></div></fieldset>
+    <button id="previewWithdrawn" type="button" aria-controls="withdrawnPreview">퇴원생 정리</button>
+    <section id="withdrawnPreview" hidden aria-labelledby="withdrawnTitle">
+      <h2 id="withdrawnTitle" tabindex="-1">퇴원생 정리 미리보기</h2>
+      <p id="withdrawnTotals"></p>
+      <ul id="withdrawnRows"></ul>
+      <button id="confirmWithdrawn" type="button" class="primary">묶음에서 제외</button>
+      <button id="cancelWithdrawn" type="button">닫기</button>
+    </section>
+    <button id="finish" class="primary">세팅 완료</button>
+  </section>
+  <section id="step4" class="finish" hidden>
+    <img src="/img/agents/codi/result.webp" alt="" width="100" height="100">
+    <h1>첫 세팅을 마쳤어요</h1><p>호준 출석처럼 말해 보세요.</p><a class="primary" href="/codi">업무 화면으로</a>
+  </section>
+  <p id="notice" role="status" aria-live="polite"></p>
+</main></body></html>

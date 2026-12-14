@@ -117,11 +117,33 @@ function ledger(data) {
 
 function ledgerQuestions(data) {
   const parent = element("div");
-  parent.append(element("p", text(data.month) + " · " + amount(data.count, "건"), "muted"));
+  const selected = new Map();
+  const rows = data.questions ?? [];
+  parent.append(element("p", data.total == null ? text(data.month) + " · " + amount(data.count, "건")
+    : text(data.monthLabel, text(data.month)) + " 거래 " + amount(data.total, "건") + " · 자동 정리 " + amount(data.autoReady, "건")
+      + " · 확인 필요 " + amount(data.needsCheck, "건")));
+  const review = element("button", "고른 거래 함께 검토");
+  review.type = "button";
+  review.disabled = true;
+  function requestDraft(button, prompt) {
+    if (!initialized || !canMessage) { linkStatus.textContent = "선택한 거래와 답을 대화에 입력해 주세요."; return; }
+    const id = ++requestId;
+    pendingAnswers.set(id, {button});
+    button.disabled = true;
+    post({id, method:"ui/message", params:{role:"user", content:[{type:"text", text:prompt}]}});
+  }
+  review.onclick = () => {
+    const answers = Array.from(selected, ([txnId, item]) => ({txnId, choice:item.choice,
+      remember:Boolean(item.remember?.checked && item.choice !== "SAME")}));
+    requestDraft(review, "사업체 " + data.businessId + "에서 고른 거래 답 " + JSON.stringify(answers)
+      + "를 f2r_ledger_answer 초안 하나로 보여 주세요. 승인 전에는 저장하지 마세요.");
+  };
   if (!data.questions?.length) parent.append(element("p", "확인할 거래가 없습니다."));
   for (const row of data.questions ?? []) {
     const block = section(parent, text(row.date) + " · " + text(row.merchant, "거래") + " · " + amount(row.amount, "원"));
     block.append(element("p", text(row.message)));
+    if (row.reason) block.append(element("p", (row.suggested ? "추천 " + row.suggested.label + " · " : "") + row.reason));
+    const buttons = [];
     const remember = row.canRemember ? element("input") : null;
     if (remember) {
       remember.type = "checkbox";
@@ -135,21 +157,27 @@ function ledgerQuestions(data) {
       const button = element("button", text(item.label));
       button.type = "button";
       button.addEventListener("click", () => {
+        if (rows.length > 1) {
+          const clear = button.getAttribute("aria-pressed") === "true";
+          buttons.forEach(other => other.setAttribute("aria-pressed", String(!clear && other === button)));
+          if (clear) selected.delete(row.txnId);
+          else selected.set(row.txnId, {choice:item.choice, remember});
+          review.disabled = selected.size === 0;
+          review.textContent = "고른 거래 " + selected.size + "건 함께 검토";
+          return;
+        }
         const prompt = "거래 " + row.txnId + "에 「" + item.label + "」를 골랐습니다. 사업체 " + data.businessId
           + "의 f2r_ledger_answer 초안을 만들어 주세요. choice=" + item.choice
           + ", remember=" + Boolean(remember?.checked && item.choice !== "SAME") + ". 저장 전에 대화로 물어봐 주세요.";
-        if (!initialized || !canMessage) {
-          linkStatus.textContent = prompt;
-          return;
-        }
-        const id = ++requestId;
-        pendingAnswers.set(id, {button, prompt});
-        button.disabled = true;
-        post({id, method: "ui/message", params: {role: "user", content: [{type: "text", text: prompt}]}});
+        requestDraft(button, prompt);
       });
+      if (rows.length > 1) button.setAttribute("aria-pressed","false");
+      buttons.push(button);
       block.append(button);
     }
   }
+  if (rows.length > 1) parent.append(review);
+  parent.append(element("p", "승인 전에는 장부에 아무것도 저장되지 않습니다.", "notice"));
   return parent;
 }
 
@@ -426,7 +454,7 @@ window.addEventListener("message", ({source, data: message}) => {
     pendingAnswers.delete(message.id);
     const failed = message.error || message.result?.isError;
     answer.button.disabled = false;
-    linkStatus.textContent = failed ? answer.prompt : "답을 대화에 보냈습니다. 초안을 확인해 주세요.";
+    linkStatus.textContent = failed ? "대화로 전달하지 못했어요. 고른 답을 다시 보낼 수 있어요." : "답을 대화에 보냈습니다. 초안을 확인해 주세요.";
     return;
   }
   if (pendingLinks.delete(message.id) && message.error) {

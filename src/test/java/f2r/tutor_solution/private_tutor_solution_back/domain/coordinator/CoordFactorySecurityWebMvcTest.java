@@ -100,10 +100,10 @@ class CoordFactorySecurityWebMvcTest {
   @DisplayName("given 검수가 모자란 작업 when 게시 승인 then 409와 안내 문장")
   void conflictReturns409() throws Exception {
     // given
-    when(service.approvePublish(any(), eq("job-2"))).thenThrow(new IllegalStateException("검수 통과가 3곳 필요합니다(이 작업은 2곳)."));
+    when(service.approvePublish(any(), eq("job-2"))).thenThrow(new IllegalStateException("검수 통과가 1곳 필요합니다(이 작업은 0곳)."));
 
     // when & then
     mockMvc.perform(post("/api/admin/coord/factory/job-2/publish/approve").cookie(cookie("ADMIN")))
-        .andExpect(status().isConflict()).andExpect(content().string("검수 통과가 3곳 필요합니다(이 작업은 2곳)."));
+        .andExpect(status().isConflict()).andExpect(content().string("검수 통과가 1곳 필요합니다(이 작업은 0곳)."));
   }
 }

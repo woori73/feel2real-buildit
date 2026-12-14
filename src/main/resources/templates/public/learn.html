@@ -14,7 +14,7 @@
     ogDescription='과목·시험을 고르면 바로 푸는 디지털 풀이 화면',
     ogImage=null)}"></th:block>
   <link rel="stylesheet" href="/css/learn_hub.css?v=20261122-3">
-  <script src="/js/learn_hub.js?v=20261124-free" defer></script>
+  <script src="/js/learn_hub.js?v=20261212-2" defer></script>
 </head>
 <body class="lh-page">
 <th:block layout:fragment="content">
@@ -71,7 +71,7 @@
           <p class="lh-empty" th:if="${#lists.isEmpty(s.rows)}" th:text="${s.emptyText}">준비 중</p>
           <table class="lh-table" th:unless="${#lists.isEmpty(s.rows)}">
             <tbody>
-            <tr th:each="r : ${s.rows}">
+            <tr th:each="r : ${s.rows}" th:id="${s.key == 'csat-mock' and #strings.contains(r.title, '부 · ')} ? ${'prehigh-' + #strings.substringBefore(r.title, '부')} : null">
               <td class="lh-cell-title">
                 <strong><span class="lh-badge" th:if="${r.badge != null}" th:text="${r.badge}">집중</span><span th:text="${r.title}">1회 · Lesson 7 예상문제 1회</span></strong>
                 <span class="lh-sub" th:if="${r.sub != null}" th:text="${r.sub}">범위</span>

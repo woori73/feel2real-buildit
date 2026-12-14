@@ -26,9 +26,10 @@ public class CodiSpeechBridgeTest {
         var titles = new ArrayBlockingQueue<String>(1);
         String html = "<!doctype html><title>loading</title><script>(async () => {"
             + "const speech = window.Capacitor?.Plugins?.SpeechRecognition;"
-            + "if (!speech) { document.title = 'probe:absent'; return; }"
-            + "try { const result = await speech.available();"
-            + "document.title = 'probe:' + window.Capacitor.getPlatform() + ':' + typeof result.available; }"
+            + "if (!speech || !window.Capacitor?.Plugins?.Camera?.getPhoto) { document.title = 'probe:absent'; return; }"
+            + "try { await speech.stop(); await speech.stop(); const result = await speech.available();"
+            + "document.title = 'probe:' + window.Capacitor.getPlatform() + ':' + typeof result.available"
+            + " + ':segmented=' + result.segmentedSession; }"
             + "catch { document.title = 'probe:error'; }"
             + "})();</script>";
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
@@ -53,8 +54,9 @@ public class CodiSpeechBridgeTest {
         }
     }
 
+    // The test emulator runs Android 15 (API 35), so the bridge must offer the continuous (segmented) session.
     @Test public void givenProductionOrigin_whenDocumentStarts_thenNativeSpeechAvailableResponds() throws Exception {
-        assertEquals("probe:android:boolean", probe("https://feel2real.co.kr"));
+        assertEquals("probe:android:boolean:segmented=true", probe("https://feel2real.co.kr"));
     }
 
     @Test public void givenUnlistedOrigin_whenDocumentStarts_thenSpeechProxyIsAbsent() throws Exception {

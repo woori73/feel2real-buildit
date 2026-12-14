@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "fallback": "idle",
+  "states": {
+    "hello": { "label": "인사(처음 열 때)", "file": "hello" },
+    "idle": { "label": "대기", "file": "idle" },
+    "input": { "label": "듣는 중(입력·마이크·통화)", "file": "input" },
+    "read": { "label": "생각 중(첫 글자 기다림·자료 읽기)", "file": "read" },
+    "write": { "label": "답을 쓰는 중", "file": "write" },
+    "work": { "label": "도구·작업 처리 중", "file": "work" },
+    "phone": { "label": "휴대폰 조작 중", "file": "phone" },
+    "repair": { "label": "다시 시도·고치는 중", "file": "repair" },
+    "error": { "label": "오류", "file": "error" },
+    "result": { "label": "완료·결과(승인 카드 포함)", "file": "result" }
+  }
+}

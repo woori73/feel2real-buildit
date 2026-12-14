@@ -1,7 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.source.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import f2r.tutor_solution.private_tutor_solution_back.config.DemoFeatureDisabledException;
 import com.anthropic.models.messages.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.source.dto.ExamAnalysisResult;
@@ -81,7 +81,7 @@ public class ExamMetaInferenceService {
       FileStorage fileStorage) {
     this.anthropicEnabled = anthropicEnabled;
     // 데모(anthropic.enabled=false)에서는 클라이언트 미생성 → ANTHROPIC_API_KEY 없이 부팅.
-    this.client = anthropicEnabled ? AnthropicOkHttpClient.fromEnv() : null;
+    this.client = anthropicEnabled ? ClaudeClients.fromEnv() : null;
     this.objectMapper = objectMapper;
     this.fileStorage = fileStorage;
   }

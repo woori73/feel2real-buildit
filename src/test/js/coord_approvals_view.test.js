@@ -54,3 +54,26 @@ test('학생·반 작업: title을 제목으로, 완료 문구는 label 기준',
   assert.equal(V.resultText(j), '반 배정 완료');
   assert.equal(V.detailLine(j), '');
 });
+
+test('resultText: label이 이미 「완료」로 끝나면 두 번 붙이지 않는다', () => {
+  // given
+  const j = { jobId: 'j3', status: 'completed', summary: { title: '예비고1 모의고사 · 2명' }, result: { label: '재원생 앱 시험 배정 완료' } };
+  // when
+  const text = V.resultText(j);
+  // then
+  assert.equal(text, '재원생 앱 시험 배정 완료');
+});
+
+test('resultLink: 학생 안내 카드가 있으면 그 링크, 없으면 결과 화면, 사이트 밖 주소는 버린다', () => {
+  // given
+  const invite = { status: 'completed', result: { label: '시험 배정 완료', linkPath: '/easy/student-app', inviteCardPath: '/dashboard/student-invites/b1' } };
+  const plain = { status: 'completed', result: { label: '시험 배정 완료', linkPath: '/easy/student-app' } };
+  const outside = { status: 'completed', result: { label: 'x', linkPath: '//evil.test/a', inviteCardPath: 'https://evil.test' } };
+  const pending = { status: 'review_required', result: { linkPath: '/easy/student-app' } };
+  // when & then
+  assert.deepEqual(V.resultLink(invite), { href: '/dashboard/student-invites/b1', label: '학생 안내 카드 열기' });
+  assert.deepEqual(V.resultLink(plain), { href: '/easy/student-app', label: '결과 화면 열기' });
+  assert.equal(V.resultLink(outside), null);
+  assert.equal(V.resultLink(pending), null);
+  assert.equal(V.resultLink(null), null);
+});

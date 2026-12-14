@@ -219,6 +219,11 @@
     }
     generalConversationId = turn.data?.conversationId || null;
     const response = bubble('assistant', turn.message, log);
+    if (turn.data?.model) response.append(el('small', '답한 모델 · ' + turn.data.model));
+    if (turn.data?.usage) {
+      const u = turn.data.usage;
+      response.append(el('small', '입력 ' + u.input + ' · 출력 ' + u.output + ' · 캐시 읽기 ' + u.cacheRead + ' · 캐시 쓰기 ' + u.cacheWrite + ' 토큰'));
+    }
     const links = el('ul', null, 'codi-sources');
     links.setAttribute('aria-label', '답변의 출처');
     for (const source of turn.data?.sources || []) {
@@ -309,6 +314,10 @@
     setBusy(true);
     const general = opts.mode === 'general';
     const log = $(general ? 'codiGeneralLog' : 'uaDrafts');
+    if (window.codiChatPrivacy.hasMobileNumber(message)) {
+      bubble('assistant', window.codiChatPrivacy.notice, log);
+      activity('result'); setBusy(false); return true;
+    }
     if (!opts.silent) bubble('user', message, log);
     try {
       let payload;

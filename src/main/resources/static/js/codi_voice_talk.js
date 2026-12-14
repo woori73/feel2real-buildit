@@ -1,0 +1,546 @@
+(function () {
+  'use strict';
+  // 코디 목소리: 「읽어 줘」 요청 때 답 읽기, 통화처럼 말하는 음성 대화, 전화 비서 통화 요약 카드.
+  // 대화 엔진(codi_work_agent.js)은 건드리지 않고, 입력창에 넣고 보내는 화면 동작만 이어 붙인다.
+
+  /** 답 글에서 읽을 텍스트만 뽑는다(굵게 표시 제거, 공백 정리). */
+  function speakableText(text) {
+    return String(text || '').replaceAll('**', '').replace(/\s+/g, ' ').trim().slice(0, 5000);
+  }
+
+  /**
+   * 소리로 읽을 글을 첫 문장과 나머지로 나눈다. 첫 문장 소리만 먼저 만들어 바로 들려주고, 그동안 나머지를 만든다
+   * (전체 글의 소리를 다 만들 때까지 기다리지 않는다). 첫 문장은 8자 이상(「네.」만 따로 읽지 않게)이고, 문장 끝이 없으면 한 덩어리.
+   */
+  function speechParts(text) {
+    const clean = speakableText(text);
+    if (!clean) return [];
+    const first = /^(.{8,}?[.?!。？！])\s+(?=\S)/u.exec(clean);
+    return first ? [first[1], clean.slice(first[0].length)] : [clean];
+  }
+
+  /** 통화 요약 카드 한 장의 표시 문구. 값이 없으면 「확인 필요」. */
+  function callCardLines(card) {
+    const missing = '확인 필요';
+    const when = card.callStartedAt || card.receivedAt;
+    const time = when ? new Date(when).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    return {
+      title: (card.callerName || '이름 미확인') + (card.callerLast4 ? ' (뒷자리 ' + card.callerLast4 + ')' : ''),
+      purpose: '용건: ' + (card.purpose || missing),
+      callback: '회신 희망: ' + (card.callbackTime || missing),
+      time
+    };
+  }
+
+  function readCommand(message) {
+    const text = String(message || '').trim().replace(/[.!?。！？~]+$/u, '').trimEnd();
+    const compact = text.replace(/\s+/g, '');
+    if (/(?:그만읽어|글로만(?:답변|대답|답|말)?(?:해|하)?|(?:음성|소리|읽기|자동재생)(?:를|을)?(?:꺼|끄기|끄|그만|중지)|(?:읽|읽어주|소리내|소리로(?:대답|답변|답|말)?하)지(?:마|말아))(?:줘|주세요|세요|요)?$/.test(compact)) return 'off';
+    const audible = /(?:소리로|음성으로|(?<!정)말로)(?:대답|답변|답|말)?(?:을|를)?(?:해|하|읽어|알려)?(?:줘|주세요|세요|요)?$|읽어(?:줘|주세요|봐|줄래|줄래요)$/.exec(compact);
+    if (!audible) return null;
+    return /(?:계속|앞으로|이제부터|항상|매번)(?:(?:답변|대답|답)(?:은|을|는)?)?$/.test(compact.slice(0, audible.index)) ? 'always' : 'once';
+  }
+
+  class RecognitionNotice extends Error {}
+
+  /**
+   * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
+   * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
+   */
+  function createTalkLoop({ listen, send, speak, state, message, maxMisses = 2,
+    prepare = async () => {} }) {
+    let running = false, generation = 0;
+    async function run(turn) {
+      let misses = 0, notice = '';
+      // 전화 시작 전에 재생 중인 소리를 멈추고 스피커·마이크가 풀릴 때까지 기다린다.
+      try { await prepare(); } catch (error) { /* 소리 정리가 실패해도 듣기는 시도한다 */ }
+      if (!running || turn !== generation) return;
+      while (running && turn === generation) {
+        state('listening');
+        let heard = '';
+        try { heard = speakableText(await listen()); } catch (error) {
+          notice = error instanceof RecognitionNotice ? error.message : '음성 연결이 끊겼어요. 입력 내용을 확인해 주세요.';
+          break;
+        }
+        if (!running || turn !== generation) return;
+        // 한국어는 한두 어절도 온전한 대답이다(「관악캠퍼스가 맞다」「응」). 글자가 있으면 보내고 판단은 코디가 한다.
+        if (!heard.replace(/[\p{P}\s]+/gu, '')) {
+          if (++misses >= maxMisses) { notice = '말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'; break; }
+          continue;
+        }
+        misses = 0;
+        state('thinking');
+        let answer = '';
+        try { answer = speakableText(await send(heard, () => running && turn === generation)); } catch (error) { answer = ''; }
+        if (!running || turn !== generation) return;
+        if (!answer) { notice = '코디 답을 받지 못해 음성 대화를 멈췄습니다.'; break; }
+        state('speaking');
+        try { await speak(answer); } catch (error) { /* 소리가 실패해도 글 답은 화면에 있다 */ }
+      }
+      if (turn === generation) {
+        running = false; state('idle');
+        if (notice) message(notice);
+      }
+    }
+    return {
+      start() { if (running) return; running = true; void run(++generation); },
+      stop() { if (!running) return; running = false; generation++; state('idle'); },
+      isRunning: () => running
+    };
+  }
+
+  /**
+   * 전화(음성 대화)와 답 읽기가 스피커·마이크를 동시에 쓰지 않게 하는 문지기.
+   * 전화가 시작되면 재생 중인 소리를 멈추고(오디오 포커스를 놓게) 잠깐 기다린 뒤 듣기를 시작하고,
+   * 전화 중에는 답 읽기를 하지 않는다.
+   */
+  function createAudioGate({ stopPlayback, settle = ms => new Promise(resolve => setTimeout(resolve, ms)), settleMs = 400 }) {
+    let calling = false;
+    return {
+      async beginCall() {
+        calling = true;
+        if (stopPlayback()) await settle(settleMs);
+      },
+      endCall() { calling = false; },
+      canListenAloud: () => !calling,
+      isCalling: () => calling
+    };
+  }
+
+  /** 전화 버튼을 눌렀는데 시작할 수 없을 때 이유를 알려 준다(조용히 무시하지 않는다). */
+  function talkBlockedReason({ signedIn, dictating, draft }) {
+    if (!signedIn) return '로그인을 확인한 뒤 전화 버튼을 눌러 주세요.';
+    if (dictating) return '받아쓰기를 끝낸 뒤 전화 버튼을 눌러 주세요.';
+    if (String(draft || '').trim()) return '입력창의 글을 보내거나 지운 뒤 전화 버튼을 눌러 주세요.';
+    return '';
+  }
+
+  /**
+   * 화면이 숨겨질 때(다른 앱으로 감) 통화를 끝낼지. 앱의 통화 알림(마이크 서비스)이 켜져 있으면 다른 앱에서도 이어 가고,
+   * 그런 장치가 없는 브라우저에서는 예전처럼 끝낸다.
+   */
+  function endsWhenHidden({ calling, background }) {
+    return Boolean(calling) && !background;
+  }
+
+  const overlayQuestion = '코디 통화 중에 다른 앱을 쓰면 화면 가장자리에 작은 코디가 떠 있어요. ' +
+    '누르면 코디로 돌아오고, 「끝내기」로 통화를 끝내고, 「화면 보여주기」로 지금 화면 한 장을 코디에게 보여 줄 수 있어요.\n\n' +
+    '다음 화면에서 코디의 「다른 앱 위에 표시」를 켜 주세요. 켜지 않아도 통화는 알림으로 계속됩니다.';
+  const overlayLater = '「다른 앱 위에 표시」를 켠 뒤 돌아와 전화 버튼을 다시 눌러 주세요.';
+
+  /** 앱이 보낸 화면 한 장(JPEG Base64)을 입력창에 붙일 사진 파일로 만든다. */
+  function screenFile(image, mime = 'image/jpeg', now = Date.now()) {
+    const text = typeof image === 'string' ? image : '';
+    if (!text) return null;
+    const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    return new File([bytes], 'screen-' + now + '.jpg', { type: mime || 'image/jpeg' });
+  }
+
+  /**
+   * 앱의 코디 통화(「코디 통화 중」 알림·떠 있는 코디)와 대화 루프를 잇는다. 플러그인이 없으면(브라우저) 아무것도 하지 않는다.
+   * - 듣기를 시작할 때마다 start: 처음이면 알림을 띄우고, 마이크 권한을 막 받았으면 마이크 사용을 더한다.
+   * - 루프가 멈추면 stop: 알림·떠 있는 코디·화면 공유를 모두 거둔다.
+   * - 알림이나 떠 있는 코디의 「끝내기」는 hangUp, 「화면 보여주기」 한 장은 screen 으로 전한다(통화 중일 때만).
+   */
+  function createCallBridge(plugin, { hangUp, screen, confirm = () => false, asked = () => true, remember = () => {} }) {
+    let active = false;
+    if (plugin) {
+      void plugin.addListener?.('hangup', () => { if (active) hangUp(); });
+      void plugin.addListener?.('screen', event => { if (active && event?.image) screen(event); });
+    }
+    return {
+      available: Boolean(plugin),
+      isActive: () => active,
+      /** 전화 버튼을 누른 직후. 떠 있는 코디 권한을 처음 한 번만 설명하고 묻는다. 설정으로 갔으면 false(통화는 돌아와서). */
+      async prepare() {
+        if (!plugin || asked()) return true;
+        remember();
+        let status = null;
+        try { status = await plugin.overlayStatus(); } catch (_) { return true; }
+        if (!status || status.overlay) return true;
+        if (!confirm(overlayQuestion)) return true;
+        try { await plugin.openOverlaySettings(); } catch (_) { return true; }
+        return false;
+      },
+      async state(value) {
+        if (!plugin) return;
+        if (value === 'idle') {
+          if (!active) return;
+          active = false;
+          try { await plugin.stop(); } catch (_) { /* 이미 끝남 */ }
+          return;
+        }
+        if (value !== 'listening') return;
+        active = true;
+        try { await plugin.start(); } catch (_) { return; /* 알림 없이도 앱 안에서는 통화가 된다 */ }
+        if (!active) { try { await plugin.stop(); } catch (_) { /* 이미 끝남 */ } }
+      }
+    };
+  }
+
+  /**
+   * 통화 중 다른 앱으로 가면 「코디 도우미」에게 떠 있는 코디를 부탁하고(원장 2026-12-12), 통화가 끝나면 거둔다.
+   * - 코디로 돌아오면 도우미가 스스로 숨긴다(woori73/codi-helper #7). 그래서 돌아올 때는 거두라고 보내지 않고 기억만 지운다(forget):
+   *   다시 다른 앱으로 가면 또 띄운다.
+   * - 코디 자신의 떠 있는 코디(「다른 앱 위에 표시」 허용)가 이미 뜨면 도우미에게는 부탁하지 않고, 남아 있을 수 있는 도우미 것은 거둔다
+   *   (두 개가 겹치지 않게 — 2026-12-13 폴드6에서 큰 카드와 작은 동그라미가 함께 카카오톡 목록을 가렸다).
+   * - 도우미가 없거나 오래된 코디 앱(showBubble 없음)이면 아무것도 하지 않는다.
+   * 다음 할 일: show · hide · forget · null.
+   */
+  function bubbleStep({ calling, hidden, shown, ownBubble }) {
+    if (shown) return !calling ? 'hide' : hidden ? null : 'forget';
+    if (!calling || !hidden) return null;
+    return ownBubble ? 'hide' : 'show';
+  }
+
+  function createHelperBubble(plugin, { ownBubble = async () => false } = {}) {
+    let shown = false, busy = Promise.resolve();
+    const usable = Boolean(plugin && typeof plugin.showBubble === 'function' && typeof plugin.hideBubble === 'function');
+    async function step(view) {
+      if (!usable) return null;
+      let own = false;
+      if (!shown && view.calling && view.hidden) { try { own = Boolean(await ownBubble()); } catch (_) { own = false; } }
+      const next = bubbleStep({ ...view, shown, ownBubble: own });
+      if (next === 'show') {
+        try { shown = Boolean((await plugin.showBubble({ reason: 'call' }))?.sent); } catch (_) { shown = false; }
+      } else if (next === 'forget') {
+        shown = false;
+      } else if (next === 'hide') {
+        shown = false;
+        try { await plugin.hideBubble(); } catch (_) { /* 도우미가 없으면 그대로 */ }
+      }
+      return next;
+    }
+    return {
+      available: usable,
+      isShown: () => shown,
+      /** 화면 숨김·통화 상태가 바뀔 때마다 부른다. 차례대로 하나씩(빠르게 오가도 순서가 섞이지 않게). */
+      sync(view) { busy = busy.then(() => step(view)); return busy; }
+    };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
+  if (typeof document === 'undefined') return;
+
+  const $ = id => document.getElementById(id);
+  const app = $('codiChat'), log = $('codiWorkLog'), form = $('codiWorkForm'), input = $('codiWorkCommand'),
+    area = $('codiWorkArea'), sendButton = $('codiWorkSend'), voiceStatus = $('codiWorkVoiceStatus');
+  if (!app || !log || !form || !input) return;
+  let principal = null, audio = null, speechPlugin = null, webRecognizer = null, stopAudio = null;
+
+  // ---------- 목소리 고르기: female = 평소 Supertonic F1, 시연 모드 미나(ElevenLabs), male = Supertonic M1 ----------
+  let voice = 'female';
+  try { if (localStorage.getItem('codiVoice') === 'male') voice = 'male'; } catch (error) { /* 기본 여성 */ }
+  // 설정 시트의 한 줄: 「목소리」 + 오른쪽 회색 값(여성·남성). 누르면 바뀐다.
+  const voicePick = document.createElement('button');
+  voicePick.type = 'button'; voicePick.className = 'codi-voice-pick codi-row';
+  const voiceName = document.createElement('span'), voiceValue = document.createElement('span');
+  voiceName.className = 'codi-row-label'; voiceName.textContent = '목소리';
+  voiceValue.className = 'codi-row-value';
+  voicePick.append(voiceName, voiceValue);
+  function showVoice() {
+    voiceValue.textContent = voice === 'male' ? '남성' : '여성';
+    voicePick.setAttribute('aria-label', '코디 목소리 바꾸기, 지금 ' + (voice === 'male' ? '남성' : '여성'));
+  }
+  voicePick.addEventListener('click', () => {
+    voice = voice === 'male' ? 'female' : 'male'; showVoice();
+    try { localStorage.setItem('codiVoice', voice); } catch (error) { /* 저장 못 해도 이번 화면에서는 적용 */ }
+  });
+  showVoice();
+  ($('codiSettingsMain') || form).append(voicePick);
+
+  // ---------- 소리 내기 ----------
+  function deviceSpeak(text) {
+    return new Promise(resolve => {
+      if (!('speechSynthesis' in window)) return resolve();
+      const utterance = new SpeechSynthesisUtterance(text);
+      const done = () => { if (stopAudio === stop) stopAudio = null; resolve(); };
+      const stop = () => { window.speechSynthesis.cancel(); done(); };
+      utterance.lang = 'ko-KR'; utterance.onend = done; utterance.onerror = done;
+      stopAudio = stop;
+      window.speechSynthesis.speak(utterance);
+    });
+  }
+  let loadingAudio = null;
+  /** 한 덩어리의 코디 목소리. 서버 목소리가 꺼져 있으면(503) {device:true}, 멈췄으면 null. */
+  async function voiceClip(text, signal) {
+    try {
+      const response = await fetch('/api/codi/tts', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify({ text, voice }) });
+      if (signal.aborted) return null;
+      if (response.status === 503) return { device: true };
+      if (!response.ok) throw new Error('tts ' + response.status);
+      const blob = await response.blob();
+      return signal.aborted ? null : { url: URL.createObjectURL(blob) };
+    } catch (error) {
+      if (signal.aborted) return null;
+      throw error;
+    }
+  }
+  // 첫 문장 소리를 받자마자 들려주고, 들려주는 동안 나머지 소리를 만든다. 멈추면(stopPlayback) 남은 것도 모두 멈춘다.
+  async function speak(text) {
+    stopPlayback();
+    const parts = speechParts(text);
+    if (!parts.length) return;
+    const loading = new AbortController();
+    loadingAudio = loading;
+    try {
+      let next = voiceClip(parts[0], loading.signal);
+      for (let i = 0; i < parts.length; i++) {
+        const clip = await next;
+        if (!clip || loading.signal.aborted) { if (clip?.url) URL.revokeObjectURL(clip.url); return; }
+        if (clip.device) return await deviceSpeak(parts.slice(i).join(' '));
+        next = i + 1 < parts.length ? voiceClip(parts[i + 1], loading.signal) : null;
+        next?.catch(() => {}); // 실패는 그 차례에 await 하며 받는다.
+        await playClip(clip.url);
+        if (loading.signal.aborted) return;
+      }
+    } finally {
+      if (loadingAudio === loading) loadingAudio = null;
+    }
+  }
+  function playClip(url) {
+    return new Promise((resolve, reject) => {
+      const player = new Audio(url);
+      audio = player;
+      let finished = false;
+      const done = error => {
+        if (finished) return; finished = true;
+        URL.revokeObjectURL(url);
+        if (audio === player) audio = null;
+        if (stopAudio === stop) stopAudio = null;
+        if (error) reject(error); else resolve();
+      };
+      // 멈출 때 소스를 비워 WebView가 미디어 세션(오디오 포커스)을 놓게 한다.
+      const stop = () => { player.pause(); player.removeAttribute('src'); try { player.load(); } catch (error) { /* 무시 */ } done(); };
+      stopAudio = stop;
+      audio.onended = () => done(); audio.onerror = () => done(new Error('audio'));
+      audio.play().catch(done);
+    });
+  }
+
+  /** 재생 중인 소리를 모두 멈춘다. 멈춘 것이 있었으면 true. */
+  function stopPlayback() {
+    const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+    const playing = Boolean(loadingAudio || stopAudio) || Boolean(synth && (synth.speaking || synth.pending));
+    loadingAudio?.abort();
+    if (stopAudio) stopAudio();
+    if (synth) synth.cancel();
+    return playing;
+  }
+  const gate = createAudioGate({ stopPlayback });
+  // ---------- 답 읽기(「읽어 줘」라고 말했을 때만) ----------
+  // 답 아래 「소리로 듣기」 단추는 없앴다(원장 2026-12-11). 사용자가 읽어 달라고 하면 그 답을 바로 읽는다.
+  function answerText(node) {
+    return Array.from(node.children).filter(el => el.matches('p,ul,ol,.codi-table-scroll'))
+      .map(el => el.innerText || el.textContent).join('\n');
+  }
+  async function readAnswer(node) {
+    if (!(node instanceof HTMLElement) || !node.matches('article.codi-answer[data-complete], article.codi-first-message')) return;
+    if (!gate.canListenAloud()) return;
+    window.dispatchEvent(new CustomEvent('codi-speaking', { detail: true }));
+    try { await speak(answerText(node)); } catch (error) { if (voiceStatus) voiceStatus.textContent = '소리를 내지 못했습니다. 잠시 뒤 다시 말씀해 주세요.'; }
+    finally { window.dispatchEvent(new CustomEvent('codi-speaking', { detail: false })); }
+  }
+
+  // 다음 코디 답을 기다린다(글 답 또는 승인 카드).
+  function nextAnswer(timeoutMs = 110000) {
+    return new Promise(resolve => {
+      const observer = new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (node.matches('article.codi-answer[data-complete]')) return finish(answerText(node));
+          if (node.matches('section.codi-work-card')) return finish(node.querySelector(':scope > p')?.textContent || '');
+        }
+      });
+      const timer = setTimeout(() => finish(''), timeoutMs);
+      function finish(text) { observer.disconnect(); clearTimeout(timer); resolve(text); }
+      observer.observe(log, { childList: true, subtree: true });
+    });
+  }
+
+  // ---------- 듣기(받아쓰기) ----------
+  let turnInput;
+  function listen() {
+    return new Promise((resolve, reject) => {
+      const owner = principal;
+      let finalText = '', notice = '';
+      turnInput = window.codiSpeech.createVoiceInput({
+        plugin: window.codiSpeech.speechPlugin(), mode: 'talk',
+        current: () => principal === owner && loop.isRunning(),
+        maxLength: Infinity,
+        readDraft: () => ({value: input.value, start: input.value.length, end: input.value.length}),
+        writeDraft: text => {
+          input.value = text;
+          input.dataset.voiceDraft = 'true';
+          input.dispatchEvent(new Event('input', {bubbles: true}));
+        },
+        onFinalized: text => { finalText = text; },
+        interim: text => { voiceStatus.textContent = text; },
+        message: text => { notice = text; },
+        state: value => {
+          if (value !== 'idle') return;
+          turnInput = null;
+          if (!finalText && notice) reject(new RecognitionNotice(notice));
+          else resolve(finalText);
+        }
+      });
+      void turnInput.start();
+    });
+  }
+  function stopListening() { turnInput?.cancel(); turnInput=null; }
+
+  // ---------- 음성 대화 버튼 ----------
+  const talk = document.createElement('button');
+  talk.type = 'button'; talk.id = 'codiTalk'; talk.className = 'codi-mic codi-talk';
+  talk.setAttribute('aria-pressed', 'false'); talk.setAttribute('aria-label', '코디와 음성 대화 시작');
+  talk.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z"/></svg>';
+  form.insertBefore(talk, sendButton || null);
+  const labels = { listening: '듣는 중… 말씀하세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
+  const loop = createTalkLoop({
+    listen,
+    prepare: () => gate.beginCall(),
+    send: async (text, sameTurn) => {
+      const owner=principal;
+      // 앱의 통화 알림이 켜져 있으면 다른 앱 위에서도 보낸다.
+      if (!sameTurn() || owner!==principal || (document.hidden && !call.isActive()) || speakableText(input.value)!==text) return '';
+      const answer = nextAnswer();
+      form.requestSubmit();
+      return answer;
+    },
+    speak,
+    state: value => {
+      const on = value !== 'idle';
+      talk.setAttribute('aria-pressed', String(on));
+      talk.setAttribute('aria-label', on ? '음성 대화 끝내기' : '코디와 음성 대화 시작');
+      app.classList.toggle('talk-active', on);
+      if (!on) gate.endCall();
+      void call.state(value);
+      // 코디 얼굴: 통화 내내 크게, 말할 때 조금 더(codi_character.js). 대화 내용은 싣지 않는다.
+      window.dispatchEvent(new CustomEvent('codi-voice-call', { detail: value }));
+      if (!on) void bubble.sync({ calling: false, hidden: document.hidden });
+      if (voiceStatus) voiceStatus.textContent = on ? '🎙 음성 대화 · ' + labels[value] + ' (전화 버튼을 다시 누르면 끝)' : '';
+      window.dispatchEvent(new CustomEvent('codi-voice-pose', { detail: value === 'listening' ? 'input' : value === 'thinking' ? 'read' : 'idle' }));
+    },
+    message: text => { if (voiceStatus) voiceStatus.textContent = text; }
+  });
+  function endTalk() { loop.stop(); stopListening(); stopPlayback(); }
+  // 앱(코디 통화 알림·떠 있는 코디)과 잇기. 브라우저에서는 플러그인이 없어 예전 그대로다.
+  const callPlugin = window.Capacitor?.isPluginAvailable?.('CodiCall') ? window.Capacitor.Plugins.CodiCall : null;
+  const askedKey = 'codiBubbleAsked';
+  const call = createCallBridge(callPlugin, {
+    hangUp: endTalk,
+    screen: event => {
+      const file = screenFile(event.image, event.mime);
+      if (file && window.codiAttachScreen?.(file)) {
+        if (voiceStatus) voiceStatus.textContent = '화면 1장을 붙였어요. 이어서 말씀하시면 함께 보냅니다.';
+        void callPlugin.screenAttached().catch(() => {});
+      }
+    },
+    confirm: text => window.confirm(text),
+    asked: () => { try { return localStorage.getItem(askedKey) === '1'; } catch (_) { return false; } },
+    remember: () => { try { localStorage.setItem(askedKey, '1'); } catch (_) { /* 이번 화면만 */ } }
+  });
+  window.codiCallActive = () => loop.isRunning() && call.isActive();
+  // 통화 중 다른 앱으로 가면 도우미의 떠 있는 코디(코디 자신의 떠 있는 코디가 없을 때만).
+  const helperPlugin = window.Capacitor?.isPluginAvailable?.('CodiHelper') ? window.Capacitor.Plugins.CodiHelper : null;
+  const bubble = createHelperBubble(helperPlugin, {
+    ownBubble: async () => Boolean(callPlugin && (await callPlugin.overlayStatus())?.overlay)
+  });
+  const syncBubble = hidden => void bubble.sync({ calling: window.codiCallActive(), hidden });
+
+  // Bind to a submitted turn. A history render, greeting or streaming preview never requests playback.
+  let readRoom = null;
+  const preferenceKey = 'codiReadAloudRoom';
+  function remember(room) {
+    readRoom = room;
+    try {
+      if (room) sessionStorage.setItem(preferenceKey, JSON.stringify([principal, room]));
+      else sessionStorage.removeItem(preferenceKey);
+    } catch (_) { /* Current page still remembers the preference. */ }
+  }
+  window.codiReadAloud = (message, room) => {
+    const command = readCommand(message);
+    const phoneTurn = loop.isRunning();
+    if (command === 'off') {
+      remember(null);
+      endTalk();
+      return;
+    }
+    const read = command || (room && readRoom === room);
+    return (completedRoom, row) => {
+      if (command === 'always') remember(completedRoom);
+      if (read && !phoneTurn && gate.canListenAloud() && !document.hidden) void readAnswer(row);
+    };
+  };
+  talk.addEventListener('click', () => {
+    if (loop.isRunning()) { endTalk(); return; }
+    const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
+    if (blocked) { if (voiceStatus) voiceStatus.textContent = blocked; return; }
+    // 답을 읽는 중이면 prepare 에서 멈추고 전화를 시작한다. 앱에서는 처음 한 번 떠 있는 코디 권한을 설명한다.
+    void call.prepare().then(start => {
+      if (start) loop.start();
+      else if (voiceStatus) voiceStatus.textContent = overlayLater;
+    });
+  });
+  input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
+  window.addEventListener('pagehide', endTalk);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && endsWhenHidden({ calling: loop.isRunning(), background: call.isActive() })) endTalk();
+    syncBubble(document.hidden);
+  });
+  // 코디 앱의 멈춤·다시 열림(앱 수명 이벤트). 화면 숨김 이벤트가 늦거나 빠지는 휴대폰도 같은 규칙으로.
+  document.addEventListener('pause', () => syncBubble(true));
+  document.addEventListener('resume', () => syncBubble(false));
+
+  // ---------- 전화 비서 통화 요약 카드 ----------
+  const calls = document.createElement('section');
+  calls.id = 'codiCalls'; calls.className = 'codi-calls'; calls.hidden = true;
+  calls.setAttribute('aria-label', '전화 비서 통화 요약');
+  area.insertBefore(calls, area.firstChild);
+  let callTimer = null;
+  function renderCalls(cards) {
+    calls.replaceChildren();
+    if (!Array.isArray(cards) || cards.length === 0) { calls.hidden = true; return; }
+    const heading = document.createElement('h2'); heading.textContent = '📞 전화 비서가 받은 전화'; calls.append(heading);
+    for (const card of cards.slice(0, 5)) {
+      const lines = callCardLines(card);
+      const box = document.createElement('article'); box.className = 'codi-call-card';
+      const title = document.createElement('strong'); title.textContent = lines.title;
+      const time = document.createElement('time'); time.textContent = lines.time;
+      const purpose = document.createElement('p'); purpose.textContent = lines.purpose;
+      const callback = document.createElement('p'); callback.textContent = lines.callback;
+      box.append(title, time, purpose, callback);
+      calls.append(box);
+    }
+    calls.hidden = false;
+  }
+  async function loadCalls() {
+    if (!principal || document.hidden) return;
+    const owner = principal;
+    try {
+      const response = await fetch('/api/codi/calls', { credentials: 'same-origin', cache: 'no-store' });
+      if (owner !== principal) return;
+      renderCalls(response.ok ? await response.json() : []);
+    } catch (error) { /* 다음 주기에 다시 읽는다 */ }
+  }
+
+  window.addEventListener('codi-session', event => {
+    const next = event.detail?.principal || null;
+    if (next !== principal) {
+      endTalk(); renderCalls([]); readRoom = null;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(preferenceKey));
+        if (next && saved?.[0] === next) readRoom = saved[1];
+        else if (next) remember(null);
+      } catch (_) { remember(null); }
+    }
+    principal = next;
+    talk.disabled = !principal;
+    clearInterval(callTimer);
+    if (principal) { void loadCalls(); callTimer = setInterval(loadCalls, 30000); }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadCalls(); });
+  talk.disabled = true;
+
+})();

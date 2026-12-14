@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>코디 · 홈택스 입력 연습</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f5;color:#182d29;margin:0;font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:28px 18px}h1{font-size:1.65rem;margin:3px 0}
+h2{font-size:1rem;margin:0 0 16px}p{margin:0 0 18px;color:#41625a}
+section{padding:18px;margin:14px 0;background:white;border:1px solid #d7e2dd;border-radius:12px}
+label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+input{min-width:0;width:48%;border:1px solid #aec3b8;border-radius:6px;padding:6px 8px;text-align:right;font:inherit}
+footer{padding:16px;color:#154936;background:#e3f2e9;border-radius:8px;font-weight:650}
+</style>
+<main>
+<p>솔빛시연학원(가명) · 학원 PC</p>
+<h1>부가세 입력 연습</h1><p>2026년 12월 가명 장부 · 예시 금액</p>
+<section><h2>매출</h2><label>공급가액(원)<input id="income_supply" readonly></label><label>세액(원)<input id="income_vat" readonly></label></section>
+<section><h2>매입</h2><label>공급가액(원)<input id="expense_supply" readonly></label><label>세액(원)<input id="expense_vat" readonly></label></section>
+<footer id="status" role="status">입력 대기</footer>
+</main></html>

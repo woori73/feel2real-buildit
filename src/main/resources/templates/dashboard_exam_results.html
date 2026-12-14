@@ -14,7 +14,17 @@
     .er-list li { border-top: 1px solid #edf2f7; padding: 12px 0; display: grid; gap: 6px; }
     .er-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
     .er-score { font-weight: 700; color: #C4362E; }
-    .er-wrong { font-size: 13px; color: #4a5568; }
+    .er-wrong { font-size: 13px; color: #4a5568; display: grid; gap: 6px; }
+    .er-score.is-timeout { color: #8a5a00; }
+    .er-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .er-chip-label { font-size: 12px; color: #4a5568; min-width: 40px; }
+    .er-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 36px; padding: 2px 10px; border-radius: 10px; border: 1px solid #f4a6a0; background: #fff; color: #b42318; font-weight: 700; font-size: 14px; text-decoration: none; }
+    .er-chip:hover, .er-chip:focus-visible { background: #fde8e7; }
+    .er-chip.is-blank { border-style: dashed; border-color: #c58a00; color: #8a5a00; }
+    .er-chip.is-blank:hover { background: #fff4d6; }
+    .er-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .er-review { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 14px; border-radius: 10px; background: #2D6590; color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; }
+    .er-progress { font-size: 13px; font-weight: 700; color: #2D6590; }
     .er-list button { width: auto; margin: 0; padding: 5px 12px; font-size: 12px; }
     .tabs { display: flex; gap: 6px; }
     .tabs button { width: auto; margin: 0; }
@@ -25,7 +35,7 @@
 <th:block th:replace="~{fragments/_admin_topnav :: topnav('dashboard')}"></th:block>
 <div class="easy-container">
   <div class="easy-title er-title">새 응시 기록</div>
-  <p class="easy-sub er-title">재원생 앱에서 학생이 끝낸 디지털 모의고사입니다. 원장과 원장이 지정한 사람만 봅니다. 점검하면 '새 기록'에서 빠지고, 기록은 지우지 않습니다.</p>
+  <p class="easy-sub er-title">재원생 앱에서 학생이 끝낸 디지털 모의고사입니다. 원장과 원장이 지정한 사람만 봅니다. 틀린 문항 번호를 누르면 학생과 함께 그 문항을 점검합니다. 점검하면 '새 기록'에서 빠지고, 기록은 지우지 않습니다.</p>
   <div class="easy-card">
     <div class="form-row">
       <div class="form-group"><label for="business">사업체</label><select id="business"></select></div>
@@ -36,6 +46,6 @@
   </div>
 </div>
 <script src="/js/api.js"></script>
-<script src="/js/exam_results.js?v=20261121-1"></script>
+<script src="/js/exam_results.js?v=20261211-2"></script>
 </body>
 </html>

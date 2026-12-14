@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,14 @@ public class CoordFactoryController {
   @GetMapping("/{jobId}/brief")
   public Map<String, Object> brief(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable String jobId) {
     return service.brief(p, jobId);
+  }
+
+  public record CancelStalled(List<String> jobIds) {}
+
+  @PostMapping("/cancel-stalled")
+  public Map<String, Object> cancelStalled(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody CancelStalled body) {
+    return service.cancelStalled(p, body.jobIds());
   }
 
   @PostMapping("/{jobId}/cancel")

@@ -52,6 +52,7 @@
     const out = { requestId, track: v.track, type: v.type, preferredWorker: v.worker, ranges: PF.parseRanges(v.ranges).lines, itemLabels: v.labels || [] };
     [['school', v.school], ['grade', v.grade], ['semester', v.semester], ['exam', v.exam], ['pastExamRef', v.past], ['scopeRef', v.scope], ['instructions', v.note]]
       .forEach(([k, val]) => { if (val && String(val).trim()) out[k] = String(val).trim(); });
+    if (v.track === 'OTHER') out.subject = (v.subject || '').trim();
     if (v.year) out.year = Number(v.year);
     if (v.count) out.count = Number(v.count);
     return out;

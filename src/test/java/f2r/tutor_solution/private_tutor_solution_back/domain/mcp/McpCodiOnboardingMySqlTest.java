@@ -49,6 +49,7 @@ class McpCodiOnboardingMySqlTest {
   @Autowired McpGateway gateway;
   @Autowired CoordPcTaskService tasks;
   @Autowired JdbcTemplate jdbc;
+  @Autowired jakarta.persistence.EntityManager entityManager;
   @Autowired org.springframework.test.web.servlet.MockMvc mvc;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider jwt;
 
@@ -123,7 +124,11 @@ class McpCodiOnboardingMySqlTest {
           .forEach(check -> checks.put(check, true));
       tasks.review(actor, job, review);
     }
-    tasks.finish(actor, job, JSON.createObjectNode().put("outcome", "DONE").put("summary", "검수 완료"));
+    var completed = JSON.createObjectNode().put("outcome", "DONE").put("summary", "검수 완료");
+    var downloads = completed.putArray("downloads");
+    downloads.addObject().put("label", "한글 시험지 HWPX").put("url", "https://feel2real.co.kr/test/exam.hwpx");
+    downloads.addObject().put("label", "인쇄용 PDF").put("url", "https://feel2real.co.kr/test/exam.pdf");
+    tasks.finish(actor, job, completed);
     var cancelled = call(identity, "f2r_pc_task_request", taskRequest.deepCopy().put("requestId", requestId()));
     call(identity, "f2r_pc_task_cancel", JSON.createObjectNode().put("jobId", cancelled.path("jobId").asText()));
     var failed = call(identity, "f2r_pc_task_request", taskRequest.deepCopy().put("requestId", requestId()));
@@ -148,6 +153,61 @@ class McpCodiOnboardingMySqlTest {
     assertThatThrownBy(() -> call(identity, "f2r_student_change", JSON.createObjectNode().put("requestId", requestId())
         .put("action", "CREATE").put("name", "테스트").put("businessId", away)))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void givenTwoPseudonymStudents_whenOneTuitionBillIsApproved_thenOnlyThatStudentGetsTheLink() throws Exception {
+    // given
+    var owner = signup("한 명 청구 시험 학원");
+    var actor = consent(owner);
+    long business = business(owner);
+    long selected = billingStudent(business, "가명 새싹", 8000L, "ENROLLED");
+    long other = billingStudent(business, "가명 나무", 9000L, "ENROLLED");
+    String month = "2026-12";
+    var req = billRequest(business, month).put("studentId", selected).put("billedAmount", 1000);
+    var definition = gateway.tools(actor).stream().filter(tool -> "f2r_tuition_bill_month".equals(tool.get("name")))
+        .findFirst().orElseThrow();
+    var properties = JSON.valueToTree(definition).path("inputSchema").path("properties").propertyNames();
+    assertThat(properties).contains("studentId", "billedAmount").doesNotContain("bankName", "bankAccountNo", "bankAccountHolder");
+    var needsSetup = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(needsSetup.path("setupUrl").asText()).endsWith("/codi/setup#billing-account");
+    assertThat(needsSetup.has("jobId")).isFalse();
+    jdbc.update("UPDATE easy_businesses SET billing_bank_name=?,billing_account_no=?,billing_account_holder=? WHERE business_id=?",
+        "가명 은행", "000-000-0000", "가명 예금주", business);
+    // Setup is committed before the next request in the app. Drop the test transaction’s old account snapshot.
+    entityManager.flush();
+    entityManager.clear();
+
+    // when
+    var draft = call(actor, "f2r_tuition_bill_month", req);
+    assertThat(draft.path("jobId").asText()).isNotBlank();
+    assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(1000L);
+    assertThat(draft.at("/summary/counts/links").asLong()).isOne();
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND target_month=?",
+        Long.class, business, month)).isZero();
+    var confirmed = call(actor, "f2r_confirm", approval(draft));
+    var retried = call(actor, "f2r_confirm", approval(draft));
+
+    // then
+    assertThat(confirmed.path("sendPageUrl").asText())
+        .as("청구 승인 상태 %s, 오류 %s", confirmed.path("status").asText(""), confirmed.path("error").asText(""))
+        .contains("/easy/billing/send/");
+    assertThat(retried.path("sendPageUrl")).isEqualTo(confirmed.path("sendPageUrl"));
+    assertThat(jdbc.queryForObject("SELECT billed_amount FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
+        Long.class, business, selected, month)).isEqualTo(1000L);
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_tuition_payments WHERE business_id=? AND student_id=? AND target_month=?",
+        Long.class, business, other, month)).isZero();
+    assertThat(jdbc.queryForObject("""
+        SELECT l.bank_account_no FROM easy_tuition_bill_links l JOIN easy_tuition_payments p USING (payment_id)
+        WHERE p.business_id=? AND p.student_id=? AND p.target_month=?
+        """, String.class, business, selected, month)).isEqualTo("000-000-0000");
+    var page = sendPage(owner, draft.path("jobId").asText())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
+    @SuppressWarnings("unchecked")
+    var shared = (List<f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionSharePage.Row>)
+        page.getModelAndView().getModel().get("rows");
+    assertThat(shared).singleElement().satisfies(link -> assertThat(link.amount()).isEqualTo(1000L));
+    assertThat(confirmed.toString()).doesNotContain("000-000-0000", "가명 새싹", "가명 나무");
   }
 
   @Test
@@ -295,6 +355,39 @@ class McpCodiOnboardingMySqlTest {
     assertThat(studentCount("백행학습자0")).isZero();
   }
 
+  @Test
+  void givenOwnerWithOneAcademy_whenBillingOneStudentWithoutBusinessId_thenDraftsInsteadOfServerError() throws Exception {
+    // given: 일일 점검과 같은 호출 — businessId 없이 month·studentId만 보낸다.
+    var owner = signup("사업체 생략 청구 시험 학원");
+    var actor = consent(owner);
+    long business = business(owner);
+    long student = billingStudent(business, "가명 하늘", 7000L, "ENROLLED");
+    var noAccount = JSON.createObjectNode().put("requestId", requestId()).put("month", "2026-12").put("studentId", student);
+
+    // when: 수납 계좌가 없을 때
+    var needsSetup = call(actor, "f2r_tuition_bill_month", noAccount);
+
+    // then: 서버 오류가 아니라 계좌 설정 안내
+    assertThat(needsSetup.path("needsBankAccount").asBoolean()).isTrue();
+    assertThat(needsSetup.path("setupUrl").asText()).endsWith("/codi/setup#billing-account");
+
+    // given: 계좌를 등록한 뒤 새 요청
+    registerTestAccount(business);
+    entityManager.flush();
+    entityManager.clear();
+    var req = JSON.createObjectNode().put("requestId", requestId()).put("month", "2026-12").put("studentId", student);
+
+    // when: 같은 requestId로 두 번 부른다
+    var draft = call(actor, "f2r_tuition_bill_month", req);
+    var replay = call(actor, "f2r_tuition_bill_month", req.deepCopy());
+
+    // then: 원장의 하나뿐인 학원으로 초안이 생기고 재시도는 같은 초안을 돌려준다
+    assertThat(draft.path("jobId").asText()).isNotBlank();
+    assertThat(draft.at("/summary/target/businessId").asLong()).isEqualTo(business);
+    assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(7000L);
+    assertThat(replay.path("jobId").asText()).isEqualTo(draft.path("jobId").asText());
+  }
+
   private long billingStudent(long business, String name, Long fee, String status) {
     jdbc.update(
         "INSERT INTO easy_students(name,school,grade,status,monthly_fee) VALUES (?,'',1,?,?)",
@@ -318,11 +411,9 @@ class McpCodiOnboardingMySqlTest {
         .put("month", month);
   }
 
-  private ObjectNode withBank(ObjectNode request) {
-    return request
-        .put("bankName", "테스트은행")
-        .put("bankAccountNo", "123-45678")
-        .put("bankAccountHolder", "수납계좌");
+  private void registerTestAccount(long business) {
+    jdbc.update("UPDATE easy_businesses SET billing_bank_name=?, billing_account_no=?, billing_account_holder=? WHERE business_id=?",
+        "테스트은행", "0".repeat(6) + "5678", "수납계좌", business);
   }
 
   @Test
@@ -359,7 +450,8 @@ class McpCodiOnboardingMySqlTest {
     var incomplete = call(actor, "f2r_tuition_bill_month", req);
     assertThat(incomplete.path("needsBankAccount").asBoolean()).isTrue();
     assertThat(incomplete.has("jobId")).isFalse();
-    var draft = call(actor, "f2r_tuition_bill_month", withBank(req));
+    registerTestAccount(bid);
+    var draft = call(actor, "f2r_tuition_bill_month", req);
     assertThat(draft.at("/summary/counts/newBills").asInt()).as(draft.toString()).isOne();
     assertThat(draft.at("/summary/counts/totalAmount").asLong()).isEqualTo(30000);
     assertThat(draft.at("/summary/counts/existing").asInt()).isOne();
@@ -466,7 +558,8 @@ class McpCodiOnboardingMySqlTest {
     long bid = business(owner);
     billingStudent(bid, "검증첫째", 100L, "ENROLLED");
     billingStudent(bid, "검증둘째", 200L, "ENROLLED");
-    var draft = call(actor, "f2r_tuition_bill_month", withBank(billRequest(bid, "2026-12")));
+    registerTestAccount(bid);
+    var draft = call(actor, "f2r_tuition_bill_month", billRequest(bid, "2026-12"));
     org.mockito.Mockito.doCallRealMethod()
         .doThrow(new IllegalStateException("암호화 실패 검증"))
         .when(shareCipher)
@@ -498,7 +591,8 @@ class McpCodiOnboardingMySqlTest {
     for (int i = 1; i <= 3; i++) billingStudent(bid, "수납학생" + i, (long) i * 100, "ENROLLED");
     var today = java.time.LocalDate.now();
     String month = java.time.YearMonth.from(today).toString();
-    var bill = call(actor, "f2r_tuition_bill_month", withBank(billRequest(bid, month)));
+    registerTestAccount(bid);
+    var bill = call(actor, "f2r_tuition_bill_month", billRequest(bid, month));
     assertThat(call(actor, "f2r_confirm", approval(bill)).path("status").asText())
         .isEqualTo("completed");
     var req =

@@ -3,7 +3,9 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controlle
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighAttemptRecorder;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishAttempt;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheet;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishAttempt.State;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Round;
@@ -22,6 +24,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -64,15 +67,25 @@ public class PreHighEnglishController {
   private final PreHighPart6Store part6;
   private final PreHighGrammarBank grammar;
   private final List<String> origins;
+  private final PreHighAttemptRecorder recorder;
 
   public PreHighEnglishController(PreHighEnglishStore store, PreHighPart2Store part2, PreHighPart6Store part6,
+      PreHighGrammarBank grammar, List<String> origins) {
+    this(store, part2, part6, grammar, origins, PreHighAttemptRecorder.NONE);
+  }
+
+  /** recorder: 채점이 끝난 응시를 학원 학생의 새 응시 기록에 남긴다(학원에 연결되지 않은 회원은 그대로 세션 응시). */
+  @Autowired
+  public PreHighEnglishController(PreHighEnglishStore store, PreHighPart2Store part2, PreHighPart6Store part6,
       PreHighGrammarBank grammar,
-      @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins) {
+      @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins,
+      PreHighAttemptRecorder recorder) {
     this.store = store;
     this.part2 = part2;
     this.part6 = part6;
     this.grammar = grammar;
     this.origins = origins;
+    this.recorder = recorder;
   }
 
   @GetMapping(PAGE)
@@ -143,7 +156,7 @@ public class PreHighEnglishController {
           attempt = new PreHighGrammarAttempt(content, now);
           session.setAttribute(key, attempt);
         }
-        return noStore(attempt.act("state", 0, 0, now));
+        return noStore(recordGrammar(principal, exam, attempt, attempt.act("state", 0, 0, now), now));
       }
       if (attempt == null || !attempt.id().equals(command.attempt())) {
         throw new ResponseStatusException(HttpStatus.CONFLICT);
@@ -153,11 +166,11 @@ public class PreHighEnglishController {
           attempt = new PreHighGrammarAttempt(content, now);
           session.setAttribute(key, attempt);
         }
-        return noStore(attempt.act("state", 0, 0, now));
+        return noStore(recordGrammar(principal, exam, attempt, attempt.act("state", 0, 0, now), now));
       }
       try {
-        return noStore(attempt.act(command.action(), Objects.requireNonNullElse(command.number(), 0),
-            Objects.requireNonNullElse(command.choice(), 0), now));
+        return noStore(recordGrammar(principal, exam, attempt, attempt.act(command.action(),
+            Objects.requireNonNullElse(command.number(), 0), Objects.requireNonNullElse(command.choice(), 0), now), now));
       } catch (IllegalArgumentException error) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
       }
@@ -243,7 +256,8 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = store.get(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return noStore(run(content, attemptKey(principal, round), PreHighEnglishStore.READING_SECONDS, command, request));
+    return noStore(run(content, 1, attemptKey(principal, round), PreHighEnglishStore.READING_SECONDS, command, request,
+        principal));
   }
 
   @PostMapping(API2 + "/{round}")
@@ -253,7 +267,8 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = part2.get(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return noStore(run(content, part2Key(principal, round), PreHighPart2Store.READING_SECONDS, command, request));
+    return noStore(run(content, 2, part2Key(principal, round), PreHighPart2Store.READING_SECONDS, command, request,
+        principal));
   }
 
   @PostMapping(API6 + "/{round}")
@@ -263,7 +278,8 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = part6.get(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return noStore(run(content, part6Key(principal, round), PreHighPart2Store.READING_SECONDS, command, request));
+    return noStore(run(content, 6, part6Key(principal, round), PreHighPart2Store.READING_SECONDS, command, request,
+        principal));
   }
 
   @PostMapping(API + "/part5/{round}")
@@ -273,7 +289,8 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = store.getGrade2(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    State state = run(content, grade2Key(principal, round), PreHighEnglishStore.READING_SECONDS, command, request);
+    State state = run(content, 5, grade2Key(principal, round), PreHighEnglishStore.READING_SECONDS, command, request,
+        principal);
     // Send the reading images with start/resume, so navigating questions needs no session-backed image requests.
     List<ReadingImages> images = "start".equals(command.action()) || "restart".equals(command.action())
         ? content.reading().stream().map(item -> new ReadingImages(item.image(), item.passage())).toList()
@@ -281,8 +298,8 @@ public class PreHighEnglishController {
     return noStore(new Grade2State(state, images));
   }
 
-  private State run(Round content, String key, int readingSeconds, Action command,
-      HttpServletRequest request) {
+  private State run(Round content, int part, String key, int readingSeconds, Action command,
+      HttpServletRequest request, AuthenticatedPrincipal principal) {
     HttpSession session = request.getSession();
     if (command.action() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     synchronized (session) {
@@ -298,15 +315,29 @@ public class PreHighEnglishController {
           attempt = new PreHighEnglishAttempt(content, now, readingSeconds);
           session.setAttribute(key, attempt);
         }
-        return attempt.act("state", 0, 0, now);
+        return record(principal, part, attempt, attempt.act("state", 0, 0, now), now);
       }
       if (attempt == null || !attempt.id().equals(command.attempt())) throw new ResponseStatusException(HttpStatus.CONFLICT);
       try {
-        return attempt.act(command.action(), command.number(), command.choice(), now);
+        return record(principal, part, attempt, attempt.act(command.action(), command.number(), command.choice(), now), now);
       } catch (IllegalArgumentException error) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
       }
     }
+  }
+
+  /** 채점 결과가 나왔으면 응시 기록에 알린다(같은 응시는 한 번만 남는다). */
+  private State record(AuthenticatedPrincipal principal, int part, PreHighEnglishAttempt attempt, State state, Instant now) {
+    var sheet = PreHighSheet.of(part, attempt.round().number(), attempt, state, now);
+    if (sheet != null) recorder.finished(principal, sheet);
+    return state;
+  }
+
+  private PreHighGrammarAttempt.State recordGrammar(AuthenticatedPrincipal principal, String exam,
+      PreHighGrammarAttempt attempt, PreHighGrammarAttempt.State state, Instant now) {
+    var sheet = PreHighSheet.of(exam, attempt, state, now);
+    if (sheet != null) recorder.finished(principal, sheet);
+    return state;
   }
 
   @GetMapping(API + "/{round}/image/{number}/{part}")

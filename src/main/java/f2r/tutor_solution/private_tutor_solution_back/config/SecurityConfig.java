@@ -13,6 +13,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.analytics.service.SiteVisitRecordingService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.CookieOAuth2AuthorizationRequestRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverBillingReauth;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverOAuth2LoginFailureHandler;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverOAuth2LoginSuccessHandler;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wemade.oauth.WemadeOAuth2LoginSuccessHandler;
@@ -103,6 +104,7 @@ public class SecurityConfig {
       // local/dev/stg/테스트 슬라이스에서는 oauth2Login을 아예 구성하지 않고 기존과 동일하게 둔다.
       org.springframework.beans.factory.ObjectProvider<ClientRegistrationRepository>
           clientRegistrationRepositoryProvider,
+      org.springframework.beans.factory.ObjectProvider<NaverBillingReauth> naverBillingReauthProvider,
       // STEP 2. JPA 레포를 갖고 있어 @WebMvcTest 슬라이스엔 없을 수 있다 — 다른 JPA 의존 빈들과
       // 동일하게 ObjectProvider로 지연 조회한다.
       org.springframework.beans.factory.ObjectProvider<
@@ -174,7 +176,11 @@ public class SecurityConfig {
 
     http
         .csrf(AbstractHttpConfigurer::disable)
-        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        // STATELESS(JWT)에서는 SessionManagementFilter가 매 요청을 「새 로그인」으로 보고 세션 ID를 바꾼다.
+        // 동시에 나간 요청(화면·CSS·JS)이 서로 다른 새 ID를 받아 브라우저 세션 응시(예비고1 등)가 사라지므로
+        // 이 체인의 로그인은 세션이 아닌 JWT 쿠키라 세션 고정 보호가 지킬 것이 없다 → 세션 ID를 바꾸지 않는다(2026-12-12).
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            .sessionFixation(fixation -> fixation.none()))
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin())
@@ -299,6 +305,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/assistant"),
                         PathPatternRequestMatcher.withDefaults().matcher("/codi"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/codi/setup"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/info"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/parent-notices"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/hit-reports"),
@@ -354,17 +361,34 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
-            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*").permitAll()
+            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*", "/parent-notices/read/*").permitAll()
+            // 비서 전용 글쓰기 링크: 추측 불가 토큰 주소만(토큰이 곧 권한, 컨트롤러가 회수·만료·폼 값 검사).
+            .requestMatchers(HttpMethod.GET, "/r/*").permitAll()
+            .requestMatchers(HttpMethod.POST, "/r/*").permitAll()
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
             .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
             // 수업 준비 › 학습지 화면 — 원장·관리자. 데이터는 /api/tutor/easy/worksheets(사업체 권한), 배정은 /api/admin/easy/worksheets(ADMIN).
             .requestMatchers("/dashboard/worksheets", "/dashboard/worksheets/**").hasAnyRole("ADMIN", "TUTOR")
             // 제작 공장(Claude와 함께 문제 제작) 화면 — 틀은 원장·관리자, 데이터는 /api/admin/coord/factory(ADMIN, 본인 작업만).
             .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "TUTOR")
+            .requestMatchers(HttpMethod.GET, "/mcp/inbox/files/*").permitAll()
+            .requestMatchers("/codi/inbox/**").hasAnyRole("ADMIN","TUTOR")
+            // 코디 금고: 원장 화면·API는 ADMIN·TUTOR(학원은 컨트롤러가 CodiAppAccess로 고정).
+            .requestMatchers("/codi/settings", "/api/codi/vault", "/api/codi/vault/**").hasAnyRole("ADMIN", "TUTOR")
+            // 학원 PC 워커는 로그인 대신 금고 PC 열쇠(Bearer cv_…)를 컨트롤러가 검사한다.
+            .requestMatchers("/api/codi-vault-worker/**").permitAll()
+            // 내 폰 연결: 휴대폰(Portal)은 로그인 대신 내 폰 연결 열쇠(Bearer f2rp_…)를 handshake에서 검사한다.
+            // 화면·API는 로그인한 코디 사용자 누구나(자기 휴대폰만). 관리자 전체 스위치는 아래 /api/admin/**.
+            .requestMatchers("/ws/phone-portal").permitAll()
+            // 코디 도우미 APK·판 정보 공개 내려받기(원장 결정 2026-12-13: 코디가 승인 후 F2R 홈페이지에서 받아 설치). 읽기만 연다.
+            .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
+            .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.
@@ -377,7 +401,7 @@ public class SecurityConfig {
             .requestMatchers("/help/academycraft", "/help/academycraft/**", "/api/help/academycraft/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/easy/records").hasAnyRole("ADMIN", "TUTOR")
             // Easy 회계·학생원장 SSR 화면 — ADMIN 전용. 데이터는 /api/admin/easy/** (ROLE_ADMIN).
-            .requestMatchers("/easy/billing/send/*").hasAnyRole("TUTOR", "ADMIN")
+            .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")
             // CHOONGGI Creator SSR — ADMIN or the scoped CHOONGGI CREATOR role only; public vlog
             // routes remain unchanged. CREATOR is NOT global admin — it unlocks only this SSR
@@ -385,6 +409,12 @@ public class SecurityConfig {
             // /api/admin/** ADMIN-only catch-all — first-match-wins per this file's convention).
             .requestMatchers("/choonggi/admin", "/choonggi/admin/**").hasAnyRole("ADMIN", "CREATOR")
             // GPU 작업자 API는 로그인 대신 Bearer 작업자 토큰(SNS_WORKER_TOKEN)을 컨트롤러에서 검사한다.
+            .requestMatchers(HttpMethod.POST, "/api/codi-demo-worker/screens/*/frames/*").permitAll()
+            .requestMatchers("/codi/work-screen/**", "/api/dashboard/codi-agent/work-screen/**",
+                "/api/dashboard/codi-agent/catalog", "/api/dashboard/codi-agent/catalog/**",
+                "/codi/memories", "/api/dashboard/codi-agent/memories", "/api/dashboard/codi-agent/memories/**",
+                "/api/dashboard/codi-agent/assistant-rooms", "/api/dashboard/codi-agent/assistant-rooms/**",
+                "/codi/contacts", "/api/dashboard/codi-agent/contacts/match", "/api/dashboard/codi-agent/contacts/discoverable", "/api/dashboard/codi-agent/invite").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/sns/worker/**").permitAll()
             // 인스타그램 서버가 image_url로 가져가는 게시물 이미지 — 추측 불가 토큰 주소만, GET만.
             .requestMatchers(HttpMethod.GET, "/api/sns/media/**").permitAll()
@@ -453,6 +483,7 @@ public class SecurityConfig {
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
             .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/i/*").permitAll()  // 코디 나만의 초대 링크
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/s/*").permitAll()
@@ -478,11 +509,11 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.HEAD, PUBLIC_PAGES).permitAll()
             .requestMatchers(HttpMethod.POST, "/auth/google/**", "/mcp/oauth/authorize",
-                "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
+                "/mcp/inbox/uploads", "/mcp/assistant-room/uploads", "/internal/codi-inbox/mail", "/internal/elevenlabs/post-call", "/mcp/studio/files", "/mcp/studio/uploads", "/mcp/factory/uploads").permitAll()
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",
-                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-naesintest.json",
+                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-naesintest.json", "/manifest-codi-student.json",
                 "/sw.js", "/offline.html").permitAll()
 
             // 인증 관련 public API
@@ -692,23 +723,34 @@ public class SecurityConfig {
     ClientRegistrationRepository clientRegistrationRepository =
         clientRegistrationRepositoryProvider.getIfAvailable();
     if (clientRegistrationRepository != null) {
+      var billingReauth = naverBillingReauthProvider.getIfAvailable();
+      var normalSuccess = new WemadeOAuth2LoginSuccessHandler(
+          naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
+          newStartMemberProfileServiceProvider.getIfAvailable(),
+          new NaverOAuth2LoginSuccessHandler(
+              naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
+              newStartMemberProfileServiceProvider.getIfAvailable()));
+      var normalFailure = new NaverOAuth2LoginFailureHandler();
       http.oauth2Login(oauth2 -> oauth2
           .clientRegistrationRepository(clientRegistrationRepository)
-          .authorizationEndpoint(endpoint -> endpoint.authorizationRequestRepository(
-              // HttpSession 대신 단명 쿠키에 저장 — 앱 전역 STATELESS 정책을 유지한다.
-              new CookieOAuth2AuthorizationRequestRepository(jwtProperties.secureCookie())))
-          // 기본값(HttpSessionOAuth2AuthorizedClientRepository)은 access token을 세션에 저장한다.
-          // response.id만 쓰고 버리면 되므로 access token을 어디에도 남기지 않는다 — STATELESS 유지.
+          .authorizationEndpoint(endpoint -> {
+            endpoint.authorizationRequestRepository(new CookieOAuth2AuthorizationRequestRepository(jwtProperties.secureCookie()));
+            if (billingReauth != null) endpoint.authorizationRequestResolver(billingReauth.resolver(clientRegistrationRepository));
+          })
+          // Only the provider identity is needed, so do not save the provider access token in an HTTP session.
           .authorizedClientRepository(new NoOpOAuth2AuthorizedClientRepository())
           .userInfoEndpoint(userInfo -> userInfo.userService(new NaverOAuth2UserService()))
-          .successHandler(new WemadeOAuth2LoginSuccessHandler(
-              naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
-              newStartMemberProfileServiceProvider.getIfAvailable(),
-              // 기존 naver 플로우는 delegate가 그대로 처리 — 동작 변경 없음
-              new NaverOAuth2LoginSuccessHandler(
-                  naverAccountResolutionServiceProvider.getIfAvailable(), tokenProvider, cookieUtil,
-                  newStartMemberProfileServiceProvider.getIfAvailable())))
-          .failureHandler(new NaverOAuth2LoginFailureHandler()));
+          .successHandler((request, response, authentication) -> {
+            if (billingReauth != null && billingReauth.isCallback(request)) {
+              billingReauth.complete(request, response, authentication);
+            } else {
+              normalSuccess.onAuthenticationSuccess(request, response, authentication);
+            }
+          })
+          .failureHandler((request, response, failure) -> {
+            if (billingReauth != null && billingReauth.isCallback(request)) billingReauth.fail(response);
+            else normalFailure.onAuthenticationFailure(request, response, failure);
+          }));
     }
 
     return http.build();
