@@ -78,12 +78,15 @@
   }
 
   // 아래로 내려갈 거리가 남았을 때만 ↓ 단추를 보인다(맨 아래 근처면 숨김).
+  function outsideSheet(rect, x, y) {
+    return !!rect && (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom);
+  }
   function farFromBottom(box, margin = 160) {
     return !!box && box.scrollHeight - box.scrollTop - box.clientHeight > margin;
   }
 
   const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
-    postsPath, farFromBottom, LINK_STATUS, API };
+    postsPath, farFromBottom, outsideSheet, LINK_STATUS, API };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -264,6 +267,9 @@
   });
   root.codiOpenDefaultRoom = () => { if (!dialog.open) dialog.showModal(); return openDefault(); };
   $('codiRoomClose').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog && outsideSheet(dialog.getBoundingClientRect(), event.clientX, event.clientY)) dialog.close();
+  });
   $('codiRoomBack').addEventListener('click', () => { void showList(); if (toBottom) toBottom.hidden = true; });
   dialog.addEventListener('scroll', syncToBottom, { passive: true });
   toBottom?.addEventListener('click', () => dialog.scrollTo({ top: dialog.scrollHeight, behavior: 'smooth' }));

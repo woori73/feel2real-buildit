@@ -112,3 +112,6 @@
   display: inline-flex; align-items: center; justify-content: center; }
 #codiRoom .codi-room-to-bottom[hidden] { display: none; }
 .codi-room-to-bottom svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* 글을 내려도 닫기(×)가 늘 보이게 */
+#codiRoom > .codi-drawer-head { position: sticky; top: calc(-1 * var(--codi-s4)); z-index: 3;
+  margin-top: calc(-1 * var(--codi-s4)); padding: var(--codi-s4) 0 var(--codi-s2); background: var(--codi-paper); }
