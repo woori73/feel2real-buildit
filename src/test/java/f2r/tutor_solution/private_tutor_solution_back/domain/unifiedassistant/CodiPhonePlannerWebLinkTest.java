@@ -19,4 +19,17 @@ class CodiPhonePlannerWebLinkTest {
     assertThat(system).contains("phone_open_link로 바로 엽니다");
     assertThat(system).contains("https://github.com/search?q=이름&type=repositories");
   }
+
+  @Test
+  void given_도우미_두뇌_when_시스템_글을_보면_then_공공_AI_비서의_기능과_가는_길을_안다() {
+    // given
+    String system = CodiPhonePlanner.PORTAL_SYSTEM;
+    // when
+    boolean knowsKakao = system.contains("카카오 AI 국민비서") && system.contains("com.kakao.talk");
+    boolean knowsAdotAll = system.contains("sms:1532-1000?body=");
+    // then
+    assertThat(knowsKakao).isTrue();
+    assertThat(knowsAdotAll).isTrue();
+    assertThat(system).contains("본인 인증").contains("제공 가능한 서비스를 모두 알려 줘");
+  }
 }
