@@ -245,6 +245,20 @@ public class CodiMemories {
         .toList();
   }
 
+  /**
+   * 지금 남아 있는 기억 카드(id → 내용). 다시 그린 「기억했어요」 카드가 아직 그대로인지·취소됐는지·나중에 고쳤는지 가리는 데 쓴다.
+   * 없는 id(지운 카드)는 결과에 없다.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Card> current(AuthenticatedPrincipal p, java.util.Collection<String> ids) {
+    if (ids == null || ids.isEmpty()) return Map.of();
+    long academy = access.requireWorkspace(p);
+    var found = new java.util.HashMap<String, Card>();
+    for (var c : cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy))
+      if (ids.contains(c.id)) found.put(c.id, display(c, true));
+    return Map.copyOf(found);
+  }
+
   @Transactional
   public void erase(AuthenticatedPrincipal p, Category type, UUID id) {
     long academy = access.requireWorkspace(p);

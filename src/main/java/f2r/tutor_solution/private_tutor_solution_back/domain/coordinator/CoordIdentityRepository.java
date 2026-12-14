@@ -52,6 +52,14 @@ public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   List<Row> rows(@Param("businessId") Long businessId, @Param("ids") Collection<Long> ids,
       @Param("includeUnassigned") boolean includeUnassigned);
 
+  /** 이 학생에 기록(반·수납·출결·학생부·배정 등)이 있는 모든 사업체. 학생 원부는 학원 사이에 공유된다. */
+  @Query(value = """
+      WITH wanted AS (SELECT student_id FROM easy_students WHERE student_id = :studentId),
+      """ + BUSINESS_LINKS + """
+      SELECT DISTINCT business_id FROM links
+      """, nativeQuery = true)
+  List<Long> linkedBusinessIds(@Param("studentId") Long studentId);
+
   @Query(value = """
       WITH wanted AS (SELECT student_id FROM easy_students),
       """ + BUSINESS_LINKS + """

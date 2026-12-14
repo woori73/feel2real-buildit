@@ -344,7 +344,7 @@ final class CodiChatGpt {
       for (var item : response.path("output")) {
         if (!"message".equals(item.path("type").asText())) continue;
         for (var part : item.path("content")) {
-          if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
+          if ("output_text".equals(part.path("type").asText())) text.append(CodiCitations.clean(part.path("text").asText()));
           if ("refusal".equals(part.path("type").asText())) refused = true;
         }
       }
@@ -474,7 +474,8 @@ final class CodiChatGpt {
         if (!"message".equals(item.path("type").asText())) continue;
         for (var part : item.path("content")) {
           String type = part.path("type").asText();
-          if ("output_text".equals(type)) answer.append(part.path("text").asText());
+          // 웹 검색 출처 「([사이트](주소))」는 도메인 칩으로 그리기 좋게 다듬고, 쓸 수 없는 출처는 빈 괄호 없이 뺀다.
+          if ("output_text".equals(type)) answer.append(CodiCitations.clean(part.path("text").asText()));
           if ("refusal".equals(type)) answer.append(part.path("refusal").asText());
         }
       }
@@ -813,7 +814,13 @@ final class CodiChatGpt {
                   // F2R 도구는 막힌 요청을 정상 결과 {"error":...}로 돌려준다. 그것도 실패로 남겨 다음 턴 기록에 성공처럼 남지 않게 한다.
                   String output = item.path("output").isString() ? item.path("output").asText() : null;
                   boolean failed = item.hasNonNull("error");
-                  if (failed || CodiToolActivity.reportsError(output)) call.toolError();
+                  if (failed || CodiToolActivity.reportsError(output)) {
+                    call.toolError();
+                    // 실패 원인만 남긴다(인자·결과 본문은 남기지 않음).
+                    String why = failed ? item.path("error").toString() : output;
+                    LOG.warn("Codi mcp_call failed tool={} error={}", item.path("name").asText(),
+                        why == null ? "" : why.substring(0, Math.min(200, why.length())));
+                  }
                   activity.result(item.path("id").asText(), failed, failed ? "" : CodiToolActivity.summarize(output));
                 }
               }

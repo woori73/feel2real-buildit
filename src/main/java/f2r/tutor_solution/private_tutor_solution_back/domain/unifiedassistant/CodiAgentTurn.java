@@ -34,6 +34,10 @@ class CodiAgentTurn {
   @Column(columnDefinition = "json")
   String attachmentSources;
 
+  /** 그 턴의 「기억했어요」 카드(V1234). 다시 그려도 카드와 [취소]가 남는다. */
+  @Column(columnDefinition = "json")
+  String memoryCards;
+
   String model;
   Instant createdAt;
 }

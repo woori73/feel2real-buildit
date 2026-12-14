@@ -311,9 +311,8 @@ class CoordinatorServiceTest {
     // when / then
     assertThatThrownBy(() -> service.confirmFromChat(PILOT, adminJob.getJobId(), adminJob.getPlanHash(), ""))
         .isInstanceOf(AccessDeniedException.class).hasMessage("본인 요청만 볼 수 있습니다.");
-    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "STUDENT", REQ, 3L, "UPDATE", null, ""))
-        .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
-    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "CLASS", REQ, 3L, "CREATE", null, ""))
+    // 원장 결정(2026-12-14): 학생·반·수강료·학생부 밖의 작업 묶음은 이 길로 만들 수 없다.
+    assertThatThrownBy(() -> service.requestChange(PILOT, "MCP", "g", "PC_TASK", REQ, 3L, "CREATE", null, ""))
         .isInstanceOf(AccessDeniedException.class).hasMessage("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
     assertThat(adminJob.getStatus()).isEqualTo(CoordJob.REVIEW_REQUIRED);
     verify(jobs, never()).save(any());

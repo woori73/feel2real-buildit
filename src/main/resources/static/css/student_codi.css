@@ -85,6 +85,9 @@ a.sc-chip { text-decoration: none; }
 .sc-main .is-rich th, .sc-main .is-rich td { padding: .4em .55em; border: 1px solid var(--na-line); text-align: start; vertical-align: top; }
 .sc-main .is-rich th { background: var(--na-bg); font-weight: 600; }
 .sc-main .is-rich .codi-message-link { color: var(--na-accent); }
+.sc-main .is-rich .codi-source-chip { display: inline-flex; align-items: center; min-height: 26px; max-width: 100%; margin: 2px;
+  padding: 0 9px; border: 1px solid var(--na-line); border-radius: 999px; background: var(--na-bg); color: var(--na-sub);
+  font-size: .8125rem; font-weight: 500; line-height: 1.2; text-decoration: none; overflow-wrap: anywhere; }
 .sc-math.is-display { display: block; margin: .5em 0; overflow-x: auto; overflow-y: hidden; text-align: center; }
 .sc-math .katex { font-size: 1.05em; }
 .sc-math .katex-display { margin: 0; }

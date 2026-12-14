@@ -182,6 +182,9 @@ public class McpController {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
             if (!(e instanceof org.springframework.web.server.ResponseStatusException))
               log.warn("MCP tool failed tool={} type={}", name, e.getClass().getName(), e);
+            else if (turn != null)
+              log.warn("Codi MCP tool denied tool={} reason={}", name,
+                  ((org.springframework.web.server.ResponseStatusException) e).getReason());
             String message = McpToolErrors.message(e);
             toolResult = Map.of(
                 "content", List.of(Map.of("type", "text", "text", message)), "isError", true);

@@ -1,34 +1,91 @@
 // Only text, emphasis, lists, tables, quotes and https links. Model output never becomes HTML.
 (function (root) {
   'use strict';
-  const LINK = /(!?\[[^\]\n]+\]\((?:[^\s()]|\([^\s()]*\))+\)|`[^`\n]+`|\*\*[^*\n]+\*\*|(?:https?:\/\/|www\.)[^\s<>()\[\]"'`]+)/g;
+  // 웹 검색 출처 「문장. ([사이트](주소))」: 괄호째 출처 칩이 된다. 출처가 다 빠져도 빈 「()」는 남기지 않는다(원장 실사용 2026-12-14).
+  const TARGET = String.raw`(?:[^\s()]|\([^\s()]*\))+`;
+  const SOURCE = String.raw`(?:\[[^\]\n]*\]\(${TARGET}\)|https?:\/\/[^\s<>()\[\]"'\x60]+)`;
+  const CITE = String.raw`[ \t]*\(\s*${SOURCE}(?:\s*[,;·]?\s*${SOURCE})*\s*\)`;
+  const EMPTY = String.raw`(?:[ \t]+|(?<=[.。!?가-힣]))\(\s*\)(?=[\s.,!?;:)]|$)`;
+  const LINK = new RegExp(String.raw`(${CITE}|${EMPTY}|!?\[[^\]\n]+\]\(${TARGET}\)|\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*|(?:https?:\/\/|www\.)[^\s<>()\[\]"'\x60]+)`, 'g');
+  const CITE_PART = new RegExp('^' + CITE + '$');
+  const CITE_ITEM = new RegExp(String.raw`\[([^\]\n]*)\]\((${TARGET})\)|(https?:\/\/[^\s<>()\[\]"'\x60]+)`, 'g');
   const APP_LINK = /^(?:\/codi\/(?:agent\/connect|settings|setup|memories|work-screen\/[\da-f-]{36}|ask\/\d{1,18})|\/codi|\/dashboard\/parent-notices|\/pay\/[\w-]+)(?:[?#].*)?$/;
   const INTERNAL = /(?:^|\/)(?:api|mcp)(?:\/|$)/i;
+  const origin = () => typeof location !== 'undefined' ? location.origin : 'https://example.invalid';
 
-  function appendLink(element, label, address, links, named) {
-    const origin = typeof location !== 'undefined' ? location.origin : 'https://example.invalid';
+  // 링크로 열 수 있는 주소만 돌려준다. 앱 밖 주소는 http·https이고 아이디·비밀번호가 없어야 한다.
+  // 「/api」·「/mcp」 같은 엔진 내부 주소는 이 앱(같은 서버) 주소일 때만 막는다 — 바깥 뉴스 사이트는 막지 않는다.
+  function destination(address) {
     try {
       const relative = address.startsWith('/');
-      if (relative && !APP_LINK.test(address)) return;
-      const url = new URL(address.startsWith('www.') ? 'https://' + address : address, origin);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || INTERNAL.test(url.pathname)) return;
-      const href = relative ? url.pathname + url.search + url.hash : url.href;
-      const visible = label && !/^(?:https?:\/\/|www\.)/i.test(label) ? label :
-        url.pathname === '/dashboard/parent-notices' ? '안내문 열기' :
-        url.pathname.startsWith('/pay/') ? '결제 화면' : '출처 보기';
-      const prior = links.get(url.href);
-      if (prior) {
-        if (named && !prior.named) prior.anchor.textContent = visible;
-        return;
-      }
-      const anchor = document.createElement('a');
-      anchor.className = 'codi-message-link';
-      anchor.href = href;
-      anchor.textContent = visible;
-      if (url.origin !== origin) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
-      links.set(url.href, { anchor, named });
-      element.append(anchor);
-    } catch (_) { /* An invalid or credential-bearing destination never becomes a link. */ }
+      if (relative && !APP_LINK.test(address)) return null;
+      const url = new URL(address.startsWith('www.') ? 'https://' + address : address, origin());
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+      const own = url.origin === origin();
+      if (own && INTERNAL.test(url.pathname)) return null;
+      return { url, own, href: relative ? url.pathname + url.search + url.hash : url.href };
+    } catch (_) { return null; } // An invalid or credential-bearing destination never becomes a link.
+  }
+
+  // 출처 칩: 작은 둥근 알약 + 사이트 이름(도메인)만. 제목은 길게 눌렀을 때만(title).
+  function sourceChip(element, label, address) {
+    const target = destination(address);
+    if (!target || target.own) return false;
+    const site = target.url.hostname.replace(/^www\./i, '');
+    const anchor = document.createElement('a');
+    anchor.className = 'codi-source-chip';
+    anchor.href = target.href;
+    anchor.textContent = site;
+    anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+    if (label && label !== site && !/^(?:https?:\/\/|www\.)/i.test(label)) anchor.title = label;
+    anchor.setAttribute('aria-label', '출처 ' + site + (anchor.title ? ', ' + anchor.title : ''));
+    element.append(anchor);
+    return true;
+  }
+
+  function citation(element, part) {
+    const shown = new Set();
+    const chips = [];
+    for (const item of part.matchAll(CITE_ITEM)) {
+      const address = item[2] || item[3];
+      const target = destination(address);
+      if (!target || shown.has(target.url.href)) continue;
+      shown.add(target.url.href);
+      chips.push([item[1] || '', address]);
+    }
+    if (!chips.length) return;
+    for (const [label, address] of chips) {
+      element.append(document.createTextNode(' '));
+      if (!sourceChip(element, label, address)) appendLink(element, label, address, new Map(), Boolean(label));
+    }
+  }
+
+  function appendLink(element, label, address, links, named) {
+    const target = destination(address);
+    if (!target) return;
+    const { url, href } = target;
+    // 이름 없이 적힌 바깥 주소도 출처 칩으로 보인다(「출처 보기」 대신 사이트 이름).
+    if (!named && !target.own) {
+      if (links.has(url.href)) return;
+      links.set(url.href, { named: false, chip: true });
+      sourceChip(element, '', address);
+      return;
+    }
+    const visible = label && !/^(?:https?:\/\/|www\.)/i.test(label) ? label :
+      url.pathname === '/dashboard/parent-notices' ? '안내문 열기' :
+      url.pathname.startsWith('/pay/') ? '결제 화면' : '출처 보기';
+    const prior = links.get(url.href);
+    if (prior) {
+      if (named && !prior.named && prior.anchor) prior.anchor.textContent = visible;
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.className = 'codi-message-link';
+    anchor.href = href;
+    anchor.textContent = visible;
+    if (!target.own) { anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; }
+    links.set(url.href, { anchor, named });
+    element.append(anchor);
   }
 
   function inline(element, text, links) {
@@ -42,6 +99,10 @@
         const code = document.createElement('code');
         code.textContent = part.slice(1, -1);
         element.append(code);
+      } else if (CITE_PART.test(part)) {
+        citation(element, part);
+      } else if (/^\s*\(\s*\)$/.test(part)) {
+        continue;
       } else {
         const link = /^(!?)\[([^\]]+)\]\((.*)\)$/.exec(part);
         if (link) {
