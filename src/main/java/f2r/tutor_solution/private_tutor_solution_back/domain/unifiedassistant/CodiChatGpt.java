@@ -661,10 +661,9 @@ final class CodiChatGpt {
                   boolean failed = item.hasNonNull("error");
                   if (failed || CodiToolActivity.reportsError(output)) {
                     call.toolError();
-                    // 실패 원인만 남긴다(인자·결과 본문은 남기지 않음).
-                    String why = failed ? item.path("error").toString() : output;
-                    LOG.warn("Codi mcp_call failed tool={} error={}", item.path("name").asText(),
-                        why == null ? "" : why.substring(0, Math.min(200, why.length())));
+                    // 고정 오류 코드만 남긴다(인자·결과·오류 본문은 남기지 않음).
+                    LOG.warn("Codi mcp_call failed call={} tool={} code={}", item.path("id").asText(),
+                        item.path("name").asText(), failed ? mcpErrorCode(item.path("error")) : "tool_reported_error");
                   }
                   activity.result(item.path("id").asText(), failed, failed ? "" : CodiToolActivity.summarize(output));
                 }
@@ -713,6 +712,17 @@ final class CodiChatGpt {
         event.path("error").path("message"), event.path("message")))
       if (value.isString() && !value.asText().isBlank()) return value.asText();
     return null;
+  }
+
+  /** mcp_call 오류의 고정 코드(type·code)만. 사람이 읽는 메시지는 남기지 않는다. */
+  static String mcpErrorCode(JsonNode error) {
+    if (error.isString()) return "string_error";
+    for (var key : List.of("code", "type"))
+      if (error.path(key).isString() || error.path(key).isNumber()) {
+        String v = error.path(key).asText();
+        if (v.matches("[A-Za-z0-9_.-]{1,60}")) return v;
+      }
+    return "unknown";
   }
 
   private static Map<String, Object> server(String name, String url, String bearer, List<String> allowed) {
