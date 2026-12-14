@@ -575,6 +575,7 @@ public class CodiAgentMcp {
           "annotations", Map.of("readOnlyHint", true)));
     }
     if (turn != null && roomFileAccess(identity)) available.add(McpAssistantRoomTools.fetchDefinition());
+    if (turn != null && roomPhotoAccess(identity)) available.add(roomPhotosDefinition());
     // 코디 대화 턴 전용 읽기 도구 둘: 사진·카드가 있든 없든 늘 같은 자리에 붙여 도구 목록(캐시 앞부분)이 턴마다 바뀌지 않게 한다.
     if (turn != null && recentAttachments != null && recentAttachments.getIfAvailable() != null)
       available.add(recentAttachmentViewDefinition());
@@ -929,6 +930,7 @@ public class CodiAgentMcp {
       }
     }
     if (McpAssistantRoomTools.FETCH.equals(name)) return fetchRoomFile(turn, i, args);
+    if (ROOM_PHOTOS.equals(name)) return proposeRoomPhotos(turn, i, args);
     if (McpAssistantRoomTools.POST.equals(name)) {
       synchronized (turn) {
         if (echoesFile(args.path("body").asText(""), turn.files)) throw McpOAuth.error(409, ROOM_ECHO);
@@ -1382,6 +1384,92 @@ public class CodiAgentMcp {
         && McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), McpAssistantRoomTools.READ, true);
   }
 
+  /** 코디 대화 턴 전용: 서버에 남은 최근 대화 사진(최대 3장)을 원장 승인 뒤 비서방 새 글(이름 「코디」)에 붙인다. */
+  public static final String ROOM_PHOTOS = "assistant_room_post_photos";
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<
+          f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomOwnerFiles> roomOwnerFiles;
+
+  /** 대화 사진을 비서방에 올릴 수 있는가: 코디 연결(coord:draft)로 비서방 쓰기가 되고, 최근 사진 저장소와 첨부 서비스가 있다. */
+  private boolean roomPhotoAccess(McpOAuth.Identity identity) {
+    return roomOwnerFiles != null && roomOwnerFiles.getIfAvailable() != null
+        && recentAttachments != null && recentAttachments.getIfAvailable() != null
+        && McpAssistantRoomTools.exposed(oauth, McpAssistantRoomTools.POST)
+        && McpAssistantRoomTools.allowed(identity.scopes(), identity.principal().role(), McpAssistantRoomTools.POST, true);
+  }
+
+  static Map<String, Object> roomPhotosDefinition() {
+    return Map.of("name", ROOM_PHOTOS, "title", "대화 사진을 비서방에 올리기",
+        "description", "원장님이 코디 대화에 보낸 최근 사진(서버에 남은 최대 3장, recent_attachment_view의 순서: 1이 가장 최근)을"
+            + " 비서방 새 글(작성자 「코디」)에 파일로 붙입니다. 원장님이 승인 카드를 누르면 올라갑니다."
+            + " 대화 사진은 모델에 보낸 크기(줄인 JPEG·PNG)로 남아 있어 원본 화질이 아닙니다. 영상은 대화에 남지 않으므로 비서방 화면의 📎 첨부로 올립니다.",
+        "inputSchema", Map.of("type", "object", "properties", Map.of(
+                "roomId", Map.of("type", "integer", "minimum", 1),
+                "body", Map.of("type", "string", "maxLength", 1000, "description", "글 본문(비우면 파일 이름)"),
+                "photos", Map.of("type", "array", "minItems", 1, "maxItems", 3, "uniqueItems", true,
+                    "items", Map.of("type", "integer", "minimum", 1, "maximum", 3),
+                    "description", "올릴 사진 순서(1 = 가장 최근). 비우면 [1]")),
+            "required", List.of("roomId"), "additionalProperties", false));
+  }
+
+  /** 고른 사진 순서(1부터, 중복 없이). 비었으면 [1]. */
+  static List<Integer> photoPicks(JsonNode args) {
+    var picks = new ArrayList<Integer>();
+    if (args.path("photos").isArray()) args.get("photos").forEach(n -> {
+      int k = n.asInt(0);
+      if (k < 1 || k > 3) throw McpOAuth.error(400, "photos는 1~3입니다.");
+      if (!picks.contains(k)) picks.add(k);
+    });
+    return picks.isEmpty() ? List.of(1) : picks;
+  }
+
+  /** 사진 파일 이름: 「코디 사진 1.jpg」(PNG면 .png). */
+  static String photoFilename(int pick, String mediaType) {
+    return "코디 사진 " + pick + ("image/png".equals(mediaType) ? ".png" : ".jpg");
+  }
+
+  private ToolReply proposeRoomPhotos(Turn turn, McpOAuth.Identity i, JsonNode args) {
+    synchronized (turn) {
+      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+      if (!roomPhotoAccess(i)) throw McpOAuth.error(403, "tool_not_granted");
+      long roomId = args.path("roomId").asLong(0);
+      if (roomId < 1) throw McpOAuth.error(400, "roomId가 필요합니다.");
+      var picks = photoPicks(args);
+      int kept = recentAttachments.getObject().recent(turn.owner, turn.academy).size();
+      if (picks.stream().anyMatch(k -> k > kept))
+        throw McpOAuth.error(404, "서버에 남은 대화 사진은 " + kept + "장입니다.");
+      String body = args.path("body").asText("").strip();
+      var normalized = json.createObjectNode();
+      normalized.put("roomId", roomId);
+      if (!body.isEmpty()) normalized.put("body", body);
+      var list = normalized.putArray("photos");
+      picks.forEach(list::add);
+      propose(turn, ROOM_PHOTOS, normalized, "비서방 #" + roomId + "에 대화 사진 " + picks.size() + "장 올리기"
+          + (body.isEmpty() ? "" : " · " + body));
+      return new ToolReply(awaitingOwner(ROOM_PHOTOS), false);
+    }
+  }
+
+  /** 승인된 카드: 지금 서버에 남은 최근 사진에서 고른 순서의 사진을 다시 읽어 비서방 글에 붙인다. */
+  private Object postRoomPhotos(AuthenticatedPrincipal owner, long academy, String decisionId, JsonNode args) {
+    var recent = recentAttachments.getObject().recent(owner.userId(), academy);
+    var files = new ArrayList<f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomOwnerFiles.Bytes>();
+    for (int pick : photoPicks(args)) {
+      if (pick > recent.size()) throw McpOAuth.error(404, "고른 대화 사진이 더 이상 서버에 없습니다.");
+      var photo = recent.get(pick - 1);
+      files.add(new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomOwnerFiles.Bytes(
+          photoFilename(pick, photo.mediaType()), photo.bytes()));
+    }
+    String body = args.path("body").asText("");
+    var post = roomOwnerFiles.getObject().postAsCodi(owner, args.path("roomId").asLong(), decisionId,
+        body.isBlank() ? null : body, files);
+    var out = new LinkedHashMap<String, Object>();
+    out.put("message", "비서방에 사진 " + files.size() + "장을 올렸습니다.");
+    if (post != null) out.put("postId", post.postId());
+    return out;
+  }
+
   /**
    * assistant_room_attachment_fetch: 원장의 비서방 글 첨부를 이번 턴의 파일로 받는다(원장 계정의 방만, 다른 계정은 404).
    * 모델에는 파일 정보와 fileId만 돌려주고 파일 바이트는 턴에 둔다 — 장부 파일 도구가 {@link Turn#files()}로 읽는다.
@@ -1586,6 +1674,10 @@ public class CodiAgentMcp {
       boolean stopped = phoneTasks.cancel(i.principal().userId());
       return Map.of("status", stopped ? "CANCELLED" : "IDLE",
           "message", stopped ? "진행 중이던 휴대폰 작업을 멈췄어요. 다시 시켜 주세요." : "진행 중인 휴대폰 작업이 없어요. 다시 시켜 주세요.");
+    }
+    if (ROOM_PHOTOS.equals(decision.tool())) {
+      if (!roomPhotoAccess(i)) throw McpOAuth.error(403, "tool_not_granted");
+      return postRoomPhotos(i.principal(), academy, decision.id(), decision.arguments());
     }
     if (CodiMemories.TOOL.equals(decision.tool())) {
       if (!i.scopes().contains(McpOAuth.COORD_DRAFT)) throw McpOAuth.error(403,"tool_not_granted");

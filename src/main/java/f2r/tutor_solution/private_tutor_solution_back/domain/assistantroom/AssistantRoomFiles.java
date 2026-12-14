@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -24,22 +25,29 @@ import org.springframework.web.server.ResponseStatusException;
  * 서버는 파일을 열어 실행하거나 변환하지 않고 그대로 비공개 저장소에 둔다.
  */
 final class AssistantRoomFiles {
+  /** 영상이 아닌 파일 하나의 상한. */
   static final long MAX_BYTES = 10L * 1024 * 1024;
+  /** 영상(mp4·mov·webm) 파일 하나의 상한(원장 결정 2026-12-14: 화면 녹화 영상). */
+  static final long MAX_VIDEO_BYTES = 300L * 1024 * 1024;
   static final int MAX_PER_POST = 5;
-  static final String ACCEPT = ".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png";
-  static final Map<String, String> TYPES = Map.of(
-      "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "xls", "application/vnd.ms-excel",
-      "csv", "text/csv",
-      "pdf", "application/pdf",
-      "jpg", "image/jpeg",
-      "jpeg", "image/jpeg",
-      "png", "image/png");
+  static final String ACCEPT = ".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.mp4,.mov,.webm";
+  static final Map<String, String> TYPES = Map.ofEntries(
+      Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+      Map.entry("xls", "application/vnd.ms-excel"),
+      Map.entry("csv", "text/csv"),
+      Map.entry("pdf", "application/pdf"),
+      Map.entry("jpg", "image/jpeg"),
+      Map.entry("jpeg", "image/jpeg"),
+      Map.entry("png", "image/png"),
+      Map.entry("mp4", "video/mp4"),
+      Map.entry("mov", "video/quicktime"),
+      Map.entry("webm", "video/webm"));
   private static final Pattern NAME = Pattern.compile("[^/\\\\\\p{Cntrl}]{1,180}");
   /** 카드·계좌 번호처럼 숫자가 10개 이상 이어진 부분(공백·하이픈 포함). 날짜(8자리)는 남는다. */
   private static final Pattern LONG_NUMBER = Pattern.compile("\\d[\\d -]{8,}\\d");
   private static final byte[] OLE = HexFormat.of().parseHex("d0cf11e0a1b11ae1");
   private static final byte[] PNG = HexFormat.of().parseHex("89504e470d0a1a0a");
+  private static final byte[] EBML = HexFormat.of().parseHex("1a45dfa3");
 
   /** 서버에 잠시 받아 둔 검사 끝난 파일. 닫으면 임시 파일을 지운다. */
   record Staged(Path path, String filename, String contentType, long size, String sha256) implements AutoCloseable {
@@ -77,8 +85,26 @@ final class AssistantRoomFiles {
     return TYPES.get(ext(filename));
   }
 
-  /** 받아서 크기(10MB)·형식(첫 바이트)을 확인한 뒤 임시 파일로 둔다. 실패하면 임시 파일은 남지 않는다. */
+  /** 영상 형식(mp4·mov·webm)인가. */
+  static boolean video(String filename) {
+    return TYPES.get(ext(filename)).startsWith("video/");
+  }
+
+  /** 이 파일 이름의 크기 상한: 영상 300MB, 그 밖 10MB. */
+  static long maxBytes(String filename) {
+    return video(filename) ? MAX_VIDEO_BYTES : MAX_BYTES;
+  }
+
+  /**
+   * 받아서 크기(영상 300MB·그 밖 10MB)·형식(첫 바이트)을 확인한 뒤 임시 파일로 둔다. 받는 동안 임시 파일에 흘려 쓰며 해시를 함께 구하므로
+   * 큰 영상도 메모리에 올리지 않는다. 실패하면 임시 파일은 남지 않는다.
+   */
   static Staged stage(String rawName, InputStream in) throws IOException {
+    return stage(rawName, in, maxBytes(filename(rawName)));
+  }
+
+  /** {@link #stage(String, InputStream)}를 정한 상한(max)으로. */
+  static Staged stage(String rawName, InputStream in, long max) throws IOException {
     String name = filename(rawName);
     Path temp = Files.createTempFile("assistant-room-", ".upload");
     try {
@@ -89,7 +115,7 @@ final class AssistantRoomFiles {
         int n;
         while ((n = in.read(buf)) != -1) {
           size += n;
-          if (size > MAX_BYTES) throw tooLarge();
+          if (size > max) throw tooLarge();
           out.write(buf, 0, n);
         }
       }
@@ -119,8 +145,21 @@ final class AssistantRoomFiles {
       case "xls" -> head.length >= 8 && Arrays.equals(Arrays.copyOf(head, 8), OLE);
       case "xlsx" -> workbook(file);
       case "csv" -> text(head);
+      case "mp4" -> isoMedia(head, false);
+      case "mov" -> isoMedia(head, true);
+      case "webm" -> head.length >= 4 && Arrays.equals(Arrays.copyOf(head, 4), EBML);
       default -> false;
     };
+  }
+
+  /**
+   * ISO 기반 미디어(mp4·mov): 4번째 바이트부터 「ftyp」 상자. mov는 「qt  」 상표만 쓰는 옛 파일도 있어 첫 상자가 moov·mdat·wide·free인 것도 받는다.
+   */
+  static boolean isoMedia(byte[] head, boolean quickTime) {
+    if (head.length < 12) return false;
+    String box = new String(head, 4, 4, StandardCharsets.ISO_8859_1);
+    if ("ftyp".equals(box)) return true;
+    return quickTime && List.of("moov", "mdat", "wide", "free").contains(box);
   }
 
   private static boolean workbook(Path file) throws IOException {
@@ -141,11 +180,11 @@ final class AssistantRoomFiles {
   }
 
   static ResponseStatusException unsupported() {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "xlsx·xls·csv·pdf·jpg·png 파일만 올릴 수 있습니다.");
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "xlsx·xls·csv·pdf·jpg·png·mp4·mov·webm 파일만 올릴 수 있습니다.");
   }
 
   static ResponseStatusException tooLarge() {
-    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "파일 하나는 10MB까지 올릴 수 있습니다.");
+    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "파일 하나는 10MB(영상 mp4·mov·webm은 300MB)까지 올릴 수 있습니다.");
   }
 
   static ResponseStatusException tooMany() {

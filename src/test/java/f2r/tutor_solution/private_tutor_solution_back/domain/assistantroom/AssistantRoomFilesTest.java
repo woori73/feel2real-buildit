@@ -101,4 +101,85 @@ class AssistantRoomFilesTest {
     assertThat(AssistantRoomFiles.filename("../../계좌 110123456789 내역.csv")).isEqualTo("계좌 **** 내역.csv");
     assertThatThrownBy(() -> AssistantRoomFiles.filename(".xlsx")).isInstanceOf(ResponseStatusException.class);
   }
+
+  static byte[] mp4(String brand, int size) {
+    byte[] bytes = new byte[size];
+    byte[] head = ("\0\0\0\u0018ftyp" + brand).getBytes(StandardCharsets.ISO_8859_1);
+    System.arraycopy(head, 0, bytes, 0, head.length);
+    return bytes;
+  }
+
+  @Test
+  void givenVideoFilesWithMatchingMagic_whenStaged_thenAcceptedWithVideoContentType() throws Exception {
+    // given
+    byte[] webm = new byte[32];
+    System.arraycopy(java.util.HexFormat.of().parseHex("1a45dfa3"), 0, webm, 0, 4);
+
+    // when
+    var mp4 = AssistantRoomFiles.stage("화면녹화.mp4", in(mp4("isom", 64)));
+    var mov = AssistantRoomFiles.stage("화면녹화.MOV", in(mp4("qt  ", 64)));
+    var web = AssistantRoomFiles.stage("녹화.webm", in(webm));
+
+    // then
+    assertThat(mp4.contentType()).isEqualTo("video/mp4");
+    assertThat(mov.contentType()).isEqualTo("video/quicktime");
+    assertThat(web.contentType()).isEqualTo("video/webm");
+    mp4.close();
+    mov.close();
+    web.close();
+  }
+
+  @Test
+  void givenVideoNameWithWrongBytes_whenStaged_then400() {
+    // given / when / then: ftyp이 없는 mp4, EBML이 아닌 webm
+    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.mp4", in("%PDF-1.7 not a video".getBytes(StandardCharsets.ISO_8859_1))))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("맞지 않습니다");
+    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.webm", in(mp4("isom", 64))))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenOldQuickTimeWithoutFtyp_whenSniffed_thenMovAcceptedButMp4Rejected() {
+    // given
+    byte[] moov = "\0\0\0\u0010moov\0\0\0\0".getBytes(StandardCharsets.ISO_8859_1);
+
+    // when / then
+    assertThat(AssistantRoomFiles.isoMedia(moov, true)).isTrue();
+    assertThat(AssistantRoomFiles.isoMedia(moov, false)).isFalse();
+    assertThat(AssistantRoomFiles.isoMedia(new byte[4], true)).isFalse();
+  }
+
+  @Test
+  void givenVideoAndOtherNames_whenCapsChecked_thenVideo300MbOthers10Mb() {
+    // given / when / then
+    assertThat(AssistantRoomFiles.maxBytes("a.mp4")).isEqualTo(300L * 1024 * 1024);
+    assertThat(AssistantRoomFiles.maxBytes("a.webm")).isEqualTo(AssistantRoomFiles.MAX_VIDEO_BYTES);
+    assertThat(AssistantRoomFiles.maxBytes("a.png")).isEqualTo(10L * 1024 * 1024);
+    assertThat(AssistantRoomFiles.video("a.mov")).isTrue();
+    assertThat(AssistantRoomFiles.video("a.csv")).isFalse();
+  }
+
+  @Test
+  void givenVideoOverTenMegabytes_whenStaged_thenAcceptedWhileSameSizePdfIsNot() throws Exception {
+    // given
+    int size = (int) AssistantRoomFiles.MAX_BYTES + 1;
+
+    // when
+    var video = AssistantRoomFiles.stage("긴 녹화.mp4", in(mp4("mp42", size)));
+
+    // then
+    assertThat(video.size()).isEqualTo(size);
+    video.close();
+  }
+
+  @Test
+  void givenStreamOverCap_whenStaged_then413() {
+    // given: 상한을 작게 준 같은 받기 길(300MB를 실제로 만들지 않고 상한 초과를 본다)
+    byte[] bytes = mp4("isom", 2048);
+
+    // when / then
+    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.mp4", in(bytes), 1024))
+        .isInstanceOf(ResponseStatusException.class)
+        .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(413));
+  }
 }

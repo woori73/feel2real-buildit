@@ -201,7 +201,7 @@ public class AssistantRoomLinks {
   }
 
   /**
-   * 파일을 붙인 글(V1219). 파일은 글을 만들기 전에 모두 검사한다(형식·10MB·5개) — 하나라도 어긋나면 글도 만들지 않는다.
+   * 파일을 붙인 글(V1219). 파일은 글을 만들기 전에 모두 검사한다(형식·10MB(영상 300MB)·5개) — 하나라도 어긋나면 글도 만들지 않는다.
    * 글 본문 없이 파일만 보내면 본문은 「첨부 파일을 올렸습니다.」. 같은 requestId 재전송은 이미 붙은 파일을 다시 붙이지 않는다.
    * 파일 내용은 글 본문에 넣지 않는다.
    */
@@ -221,7 +221,8 @@ public class AssistantRoomLinks {
     var staged = new ArrayList<AssistantRoomFiles.Staged>();
     try {
       for (var file : chosen) {
-        if (file.getSize() > AssistantRoomFiles.MAX_BYTES) throw AssistantRoomFiles.tooLarge();
+        if (file.getSize() > AssistantRoomFiles.maxBytes(AssistantRoomFiles.filename(file.getOriginalFilename())))
+          throw AssistantRoomFiles.tooLarge();
         try (var in = file.getInputStream()) {
           staged.add(AssistantRoomFiles.stage(file.getOriginalFilename(), in));
         }

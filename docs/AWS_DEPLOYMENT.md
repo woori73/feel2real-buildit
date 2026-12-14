@@ -45,7 +45,9 @@ Cleanup worker ── abort/delete/head-confirm ── durable cleanup outbox
 
 Spring `spring.servlet.multipart.*`는 문서/이미지/랜딩 영상과 Academy 영상의 servlet multipart
 하드컷이다. Academy 원본 200MiB와 multipart 경계 오버헤드를 수용하도록 file 200MB/request 205MB를
-유지한다. 실제 업무 상한은 `app.video.max-upload-bytes`가 다시 판정한다.
+두었고, 비서방 영상 첨부(원장 결정 2026-12-14, 파일 하나 300MB)를 위해 file 300MB/request 305MB로 연다.
+실제 업무 상한은 `app.video.max-upload-bytes`(Academy 200MiB)·비서방 서비스(영상 300MB, 그 밖 10MB)가 다시 판정한다.
+EC2 앞단에 nginx를 두는 경우 `client_max_body_size`가 305m 이상이어야 한다(저장소의 배포 스크립트는 nginx 크기 상한을 쓰지 않는다).
 
 ## 3. EC2 instance profile — S3 최소 권한
 

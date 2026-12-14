@@ -774,6 +774,73 @@ class CodiAgentMcpTest {
     assertThat(CodiAgentMcp.statementExtension(null)).isNull();
   }
 
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenRecentChatPhotos_whenCodiPostsThemToRoom_thenApprovalCardFirstAndPostedAfterApproval() throws Exception {
+    // given
+    roomFiles(mock(CodiAgentMcp.StatementFileHandoff.class));
+    var ownerFiles = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomOwnerFiles.class);
+    org.springframework.beans.factory.ObjectProvider<Object> filesProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(filesProvider.getIfAvailable()).thenReturn(ownerFiles);
+    when(filesProvider.getObject()).thenReturn(ownerFiles);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "roomOwnerFiles", filesProvider);
+    var recent = mock(CodiAgentMcp.RecentAttachments.class);
+    byte[] newest = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1}, older = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 2};
+    when(recent.recent(1L, 12L)).thenReturn(List.of(
+        new CodiAgentMcp.RecentAttachment(java.time.Instant.now(), 1, 1, "image/jpeg", newest, true),
+        new CodiAgentMcp.RecentAttachment(java.time.Instant.now(), 1, 1, "image/jpeg", older, true)));
+    org.springframework.beans.factory.ObjectProvider<Object> recentProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(recentProvider.getIfAvailable()).thenReturn(recent);
+    when(recentProvider.getObject()).thenReturn(recent);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "recentAttachments", recentProvider);
+    var args = json.createObjectNode().put("roomId", 3).put("body", "칠판 사진 공유");
+    args.putArray("photos").add(1);
+
+    // when
+    Object reply;
+    CodiAgentMcp.Decision card;
+    List<String> listed;
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      listed = bridge.tools(turn, bridge.identity(turn)).stream().map(t -> (String) t.get("name")).toList();
+      reply = bridge.call(turn, CodiAgentMcp.ROOM_PHOTOS, args);
+      card = turn.decisions().getFirst();
+    }
+    verify(ownerFiles, never()).postAsCodi(any(), anyLong(), any(), any(), any());
+    bridge.approve(owner, 12, "grant", card);
+
+    // then
+    assertThat(listed).contains(CodiAgentMcp.ROOM_PHOTOS);
+    assertThat((Map<String, Object>) reply).containsEntry("status", "AWAITING_OWNER_BUTTON");
+    assertThat(card.summary()).contains("비서방 #3", "사진 1장");
+    var sources = org.mockito.ArgumentCaptor.forClass(List.class);
+    verify(ownerFiles).postAsCodi(any(), eq(3L), eq(card.id()), eq("칠판 사진 공유"), sources.capture());
+    var posted = (List<f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomOwnerFiles.Bytes>) sources.getValue();
+    assertThat(posted).singleElement().satisfies(b -> {
+      assertThat(b.filename()).isEqualTo("코디 사진 1.jpg");
+      assertThat(b.bytes()).isEqualTo(newest);
+    });
+  }
+
+  @Test
+  void givenPhotoPicks_whenNormalized_thenDistinctOneToThreeAndDefaultMostRecent() {
+    // given / when / then
+    assertThat(CodiAgentMcp.photoPicks(json.createObjectNode())).containsExactly(1);
+    var picks = json.createObjectNode();
+    picks.putArray("photos").add(2).add(1).add(2);
+    assertThat(CodiAgentMcp.photoPicks(picks)).containsExactly(2, 1);
+    var bad = json.createObjectNode();
+    bad.putArray("photos").add(4);
+    assertThatThrownBy(() -> CodiAgentMcp.photoPicks(bad)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  }
+
+  @Test
+  void givenMediaType_whenPhotoNamed_thenRoomAcceptedExtension() {
+    // given / when / then
+    assertThat(CodiAgentMcp.photoFilename(1, "image/jpeg")).isEqualTo("코디 사진 1.jpg");
+    assertThat(CodiAgentMcp.photoFilename(2, "image/png")).isEqualTo("코디 사진 2.png");
+    assertThat(CodiAgentMcp.roomPhotosDefinition().get("name")).isEqualTo(CodiAgentMcp.ROOM_PHOTOS);
+  }
+
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner screenRunner() {
     var runner = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
     org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", runner);

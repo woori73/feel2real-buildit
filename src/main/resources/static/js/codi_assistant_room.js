@@ -35,6 +35,9 @@
     if (status === 403) return '원장 계정에서만 쓸 수 있어요. 다시 로그인해 주세요.';
     if (status === 404) return '비서방을 찾을 수 없어요. 목록을 새로 열어 주세요.';
     if (status === 409) return '닫힌 방이거나 이미 처리된 요청이에요.';
+    if (status === 413) return '파일이 너무 커요. 영상은 300MB, 그 밖은 10MB까지예요.';
+    if (status === 422) return '영상을 나누지 못했어요. 다른 크기로 다시 해 보세요.';
+    if (status === 503) return '지금은 처리할 수 없어요. 잠시 후 다시 시도해 주세요.';
     return '잠시 후 다시 시도해 주세요.';
   }
 
@@ -58,18 +61,89 @@
     return (Array.isArray(list) ? list : []).filter(link => link?.status === 'ACTIVE');
   }
 
-  // 글 첨부(바깥 비서가 사이트에서 내려받아 돌려준 파일): 「첨부 N개」와 원장만 쓰는 내려받기 주소. 기간이 지난 파일은 주소 없이.
+  // 원장 첨부(📎): 서버와 같은 규칙. 영상은 파일 하나 300MB, 그 밖은 10MB, 글 하나에 5개.
+  const MB = 1024 * 1024;
+  const MAX_FILES = 5;
+  const OTHER_MAX = 10 * MB;
+  const VIDEO_MAX = 300 * MB;
+  // 한 요청에 담는 파일 합계 상한(서버 multipart 요청 305MB 안). 넘으면 글을 먼저 올리고 나머지를 그 글에 이어 붙인다.
+  const REQUEST_MAX = 300 * MB;
+  // 「30MB로 나누기」 기준(다른 AI가 받는 파일 크기).
+  const SPLIT_MB = 30;
+  const VIDEO_EXT = Object.freeze(['mp4', 'mov', 'webm']);
+  const FILE_EXT = Object.freeze(['xlsx', 'xls', 'csv', 'pdf', 'jpg', 'jpeg', 'png', ...VIDEO_EXT]);
+  const ACCEPT = FILE_EXT.map(ext => '.' + ext).join(',');
+
+  function fileExt(name) {
+    const match = /\.([A-Za-z0-9]+)$/.exec(String(name || ''));
+    return match ? match[1].toLowerCase() : '';
+  }
+  function isVideoName(name) { return VIDEO_EXT.includes(fileExt(name)); }
+
+  // 「340KB」「12.5MB」.
+  function sizeLabel(bytes) {
+    const n = Math.max(0, Number(bytes) || 0);
+    if (n < MB) return Math.max(1, Math.round(n / 1024)) + 'KB';
+    const mb = n / MB;
+    return (mb >= 100 ? Math.round(mb) : Math.round(mb * 10) / 10) + 'MB';
+  }
+
+  // 고른 파일 검사: 개수·형식·크기. 맞으면 '', 아니면 안내 한 줄.
+  function checkFiles(files) {
+    const list = Array.from(files || []);
+    if (list.length > MAX_FILES) return '파일은 한 번에 ' + MAX_FILES + '개까지 올릴 수 있어요.';
+    for (const file of list) {
+      if (!FILE_EXT.includes(fileExt(file?.name))) return (file?.name || '파일') + ': 엑셀·CSV·PDF·사진·영상(mp4·mov·webm)만 올릴 수 있어요.';
+      if (!(Number(file.size) > 0)) return file.name + ': 빈 파일이에요.';
+      const max = isVideoName(file.name) ? VIDEO_MAX : OTHER_MAX;
+      if (file.size > max) return file.name + ': ' + (isVideoName(file.name) ? '영상은 300MB' : '파일은 10MB') + '까지 올릴 수 있어요.';
+    }
+    return '';
+  }
+
+  // 요청 하나에 담을 파일 묶음(합계 REQUEST_MAX 이하, 고른 순서 유지). 첫 묶음은 글과 함께, 나머지는 그 글에 이어 붙인다.
+  function uploadBatches(files, limit = REQUEST_MAX) {
+    const batches = [];
+    let batch = [], total = 0;
+    for (const file of Array.from(files || [])) {
+      if (batch.length && total + file.size > limit) { batches.push(batch); batch = []; total = 0; }
+      batch.push(file); total += file.size;
+    }
+    if (batch.length) batches.push(batch);
+    return batches;
+  }
+
+  // 올리기 진행: 「올리는 중 45% (2/3)」.
+  function progressLabel(loaded, total, step, steps) {
+    const percent = total > 0 ? Math.min(100, Math.floor(loaded / total * 100)) : 0;
+    return '올리는 중 ' + percent + '%' + (steps > 1 ? ' (' + step + '/' + steps + ')' : '');
+  }
+
+  // 글 첨부: 「첨부 N개」와 원장만 쓰는 주소. 영상은 재생 주소(href)와 내려받기 주소, 30MB가 넘으면 나누기 단추. 기간이 지난 파일은 주소 없이.
   function attachmentLinks(roomId, post) {
     const files = Array.isArray(post?.attachments) ? post.attachments : [];
     return {
       label: files.length ? '첨부 ' + files.length + '개' : '',
-      files: files.map(file => ({
-        name: String(file.filename || '파일'),
-        size: Math.max(1, Math.round(Number(file.byteSize || 0) / 1024)) + 'KB',
-        href: file.available && Number.isInteger(roomId) && Number.isInteger(file.attachmentId)
-          ? API + '/' + roomId + '/attachments/' + file.attachmentId : ''
-      }))
+      files: files.map(file => {
+        const href = file.available && Number.isInteger(roomId) && Number.isInteger(file.attachmentId)
+          ? API + '/' + roomId + '/attachments/' + file.attachmentId : '';
+        const video = String(file.contentType || '').startsWith('video/') || isVideoName(file.filename);
+        return {
+          attachmentId: file.attachmentId,
+          name: String(file.filename || '파일'),
+          size: sizeLabel(file.byteSize),
+          href,
+          video,
+          downloadHref: href && video ? href + '?download=true' : href,
+          splittable: !!href && video && Number(file.byteSize) > SPLIT_MB * MB
+        };
+      })
     };
+  }
+
+  // 영상 나누기 주소.
+  function splitPath(roomId, attachmentId) {
+    return '/' + roomId + '/attachments/' + attachmentId + '/split';
   }
 
   // 원장 화면은 최신 글부터 읽는다. oldestPostId가 있으면 그보다 오래된 글(「이전 글 더 보기」).
@@ -86,7 +160,8 @@
   }
 
   const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
-    postsPath, farFromBottom, outsideSheet, LINK_STATUS, API };
+    postsPath, farFromBottom, outsideSheet, fileExt, isVideoName, sizeLabel, checkFiles, uploadBatches, progressLabel,
+    splitPath, LINK_STATUS, API, ACCEPT, MAX_FILES, OTHER_MAX, VIDEO_MAX, REQUEST_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;
@@ -160,10 +235,35 @@
       title.textContent = attached.label;
       box.append(title);
       for (const file of attached.files) {
-        const line = doc.createElement(file.href ? 'a' : 'span');
+        if (file.video && file.href) {
+          const player = doc.createElement('video');
+          player.controls = true;
+          player.preload = 'metadata';
+          player.playsInline = true;
+          player.src = file.href;
+          player.className = 'codi-room-video';
+          box.append(player);
+        }
+        const line = doc.createElement(file.downloadHref ? 'a' : 'span');
         line.textContent = file.name + ' · ' + file.size + (file.href ? '' : ' · 기간 지남');
-        if (file.href) { line.href = file.href; line.setAttribute('download', file.name); }
+        if (file.downloadHref) { line.href = file.downloadHref; line.setAttribute('download', file.name); }
         box.append(line);
+        if (file.splittable) {
+          const split = doc.createElement('button');
+          split.type = 'button';
+          split.className = 'codi-room-split';
+          split.textContent = '30MB로 나누기';
+          split.addEventListener('click', async () => {
+            if (busy || !current || !root.confirm(file.name + '을(를) 30MB 이하 조각으로 나눠 새 글에 올릴까요? 원본은 그대로 남아요.')) return;
+            busy = true; split.disabled = true; say('영상을 나누는 중…');
+            try {
+              const done = await call(splitPath(current.roomId, file.attachmentId), json('POST', { targetMb: 30 }));
+              await loadPosts(true);
+              say(done.parts + '개로 나눠 올렸어요.');
+            } catch (error) { say(error.message); split.disabled = false; } finally { busy = false; }
+          });
+          box.append(split);
+        }
       }
       item.append(box);
     }
@@ -287,17 +387,81 @@
     } catch (error) { say(error.message); } finally { busy = false; }
   });
 
+  // 📎 첨부: 고른 파일(이름·크기)을 보이고, 올릴 때 진행률을 보인다.
+  const picker = $('codiRoomFiles'), chosenBox = $('codiRoomChosen'), progress = $('codiRoomProgress');
+  let chosen = [];
+  if (picker) picker.accept = ACCEPT;
+  function showChosen() {
+    if (!chosenBox) return;
+    chosenBox.replaceChildren();
+    for (const file of chosen) {
+      const item = doc.createElement('li');
+      item.textContent = file.name + ' · ' + sizeLabel(file.size);
+      chosenBox.append(item);
+    }
+    chosenBox.hidden = !chosen.length;
+  }
+  $('codiRoomAttach')?.addEventListener('click', () => picker?.click());
+  picker?.addEventListener('change', () => {
+    const files = Array.from(picker.files || []);
+    const problem = checkFiles(files);
+    chosen = problem ? [] : files;
+    if (problem) picker.value = '';
+    showChosen();
+    say(problem);
+  });
+
+  // multipart 한 번(XHR: 올리기 진행률을 받는다).
+  function send(path, form, step, steps) {
+    return new Promise((resolve, reject) => {
+      const xhr = new root.XMLHttpRequest();
+      xhr.open('POST', API + path);
+      xhr.withCredentials = true;
+      xhr.responseType = 'json';
+      xhr.upload.onprogress = event => {
+        if (!event.lengthComputable) return;
+        if (progress) { progress.hidden = false; progress.value = Math.floor(event.loaded / event.total * 100); }
+        say(progressLabel(event.loaded, event.total, step, steps));
+      };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(xhr.response) : reject(new Error(failure(xhr.status))));
+      xhr.onerror = () => reject(new Error('연결이 끊겼어요. 다시 올려 주세요.'));
+      xhr.send(form);
+    });
+  }
+
+  async function postWithFiles(text) {
+    const batches = uploadBatches(chosen);
+    const first = new root.FormData();
+    first.append('requestId', root.crypto.randomUUID());
+    if (text) first.append('body', text);
+    for (const file of batches[0]) first.append('files', file, file.name);
+    const saved = await send('/' + current.roomId + '/posts', first, 1, batches.length);
+    for (let i = 1; i < batches.length; i++) {
+      const more = new root.FormData();
+      for (const file of batches[i]) more.append('files', file, file.name);
+      await send('/' + current.roomId + '/posts/' + saved.postId + '/attachments', more, i + 1, batches.length);
+    }
+  }
+
   $('codiRoomWrite').addEventListener('submit', async event => {
     event.preventDefault();
     const field = $('codiRoomBody'), text = field.value.trim();
-    if (busy || !current || !text) return;
+    if (busy || !current || (!text && !chosen.length)) return;
     busy = true;
     try {
-      await call('/' + current.roomId + '/posts', json('POST', { requestId: root.crypto.randomUUID(), body: text }));
+      if (chosen.length) await postWithFiles(text);
+      else await call('/' + current.roomId + '/posts', json('POST', { requestId: root.crypto.randomUUID(), body: text }));
       field.value = '';
+      chosen = [];
+      if (picker) picker.value = '';
+      showChosen();
+      say('');
       await loadPosts(true);
       dialog.scrollTo?.({ top: 0, behavior: 'smooth' });
-    } catch (error) { say(error.message); } finally { busy = false; }
+    } catch (error) { say(error.message); } finally {
+      busy = false;
+      if (progress) progress.hidden = true;
+    }
   });
 
   $('codiRoomCloseRoom').addEventListener('click', async () => {

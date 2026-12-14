@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * 비서 전용 글쓰기 링크 화면(/r/{token}, 로그인 없음). 웹 화면을 읽고 쓰는 비서가 쓰기 쉽게 글 목록과 글쓰기 칸 하나만 둔다.
  * 검색 제외·리퍼러 차단·캐시 금지. 사이트의 다른 메뉴로 가는 링크는 두지 않는다.
- * 글에 파일(xlsx·xls·csv·pdf·jpg·png, 10MB·5개)을 붙일 수 있다(V1219). 링크 화면에는 첨부 개수만 보이고 내려받기는 원장만 한다.
+ * 글에 파일(xlsx·xls·csv·pdf·jpg·png 10MB, mp4·mov·webm 영상 300MB, 5개)을 붙일 수 있다(V1219). 링크 화면에는 첨부 개수만 보이고 내려받기는 원장만 한다.
  */
 @Controller
 @RequiredArgsConstructor

@@ -144,3 +144,69 @@ test('given 비서방 시트 when 시트 바깥 어두운 곳을 누르면 then 
   assert.equal(inside, false);
   assert.equal(outsideSheet(null, 1, 1), false);
 });
+
+const room = require('../../main/resources/static/js/codi_assistant_room.js');
+const MB = 1024 * 1024;
+
+test('given 영상·문서 파일 when 고른 파일을 검사하면 then 영상 300MB·그 밖 10MB·5개 규칙을 지킨다', () => {
+  // given
+  const ok = [{ name: '화면녹화.MP4', size: 250 * MB }, { name: '카드.xlsx', size: 2 * MB }];
+  const bigVideo = [{ name: 'a.mov', size: 301 * MB }];
+  const bigPdf = [{ name: 'a.pdf', size: 11 * MB }];
+  const six = Array.from({ length: 6 }, (_, i) => ({ name: i + '.png', size: 1 }));
+  const wrong = [{ name: 'a.exe', size: 1 }];
+  // when / then
+  assert.equal(room.checkFiles(ok), '');
+  assert.match(room.checkFiles(bigVideo), /300MB/);
+  assert.match(room.checkFiles(bigPdf), /10MB/);
+  assert.match(room.checkFiles(six), /5개/);
+  assert.match(room.checkFiles(wrong), /영상/);
+  assert.match(room.checkFiles([{ name: 'a.webm', size: 0 }]), /빈 파일/);
+});
+
+test('given 큰 영상 여러 개 when 요청 묶음을 나누면 then 묶음마다 합계가 300MB 이하이고 순서를 지킨다', () => {
+  // given
+  const files = [{ name: '1.mp4', size: 200 * MB }, { name: '2.mp4', size: 150 * MB }, { name: '3.pdf', size: 5 * MB }];
+  // when
+  const batches = room.uploadBatches(files);
+  // then
+  assert.deepEqual(batches.map(b => b.map(f => f.name)), [['1.mp4'], ['2.mp4', '3.pdf']]);
+  assert.deepEqual(room.uploadBatches([]), []);
+});
+
+test('given 크기·진행 when 글자를 만들면 then KB·MB와 퍼센트·단계', () => {
+  // given / when / then
+  assert.equal(room.sizeLabel(2048), '2KB');
+  assert.equal(room.sizeLabel(12.5 * MB), '12.5MB');
+  assert.equal(room.sizeLabel(170 * MB), '170MB');
+  assert.equal(room.progressLabel(45, 100, 1, 1), '올리는 중 45%');
+  assert.equal(room.progressLabel(1, 2, 2, 3), '올리는 중 50% (2/3)');
+  assert.equal(room.progressLabel(0, 0, 1, 1), '올리는 중 0%');
+});
+
+test('given 영상 첨부 when 첨부 주소를 만들면 then 재생 주소·내려받기 주소와 30MB 넘으면 나누기 표시', () => {
+  // given
+  const post = { attachments: [
+    { attachmentId: 5, filename: '수업.mp4', contentType: 'video/mp4', byteSize: 170 * MB, available: true },
+    { attachmentId: 6, filename: '짧은.webm', contentType: 'video/webm', byteSize: 3 * MB, available: true },
+    { attachmentId: 7, filename: '카드.csv', contentType: 'text/csv', byteSize: 500, available: true }] };
+  // when
+  const { label, files } = room.attachmentLinks(3, post);
+  // then
+  assert.equal(label, '첨부 3개');
+  assert.equal(files[0].href, room.API + '/3/attachments/5');
+  assert.equal(files[0].downloadHref, room.API + '/3/attachments/5?download=true');
+  assert.equal(files[0].video, true);
+  assert.equal(files[0].splittable, true);
+  assert.equal(files[1].splittable, false);
+  assert.equal(files[2].video, false);
+  assert.equal(files[2].downloadHref, room.API + '/3/attachments/7');
+  assert.equal(room.splitPath(3, 5), '/3/attachments/5/split');
+});
+
+test('given 큰 파일·나누기 실패 상태 when 안내를 고르면 then 상황별 안내', () => {
+  // given / when / then
+  assert.match(room.failure(413), /300MB/);
+  assert.match(room.failure(422), /나누지 못/);
+  assert.match(room.failure(503), /잠시 후/);
+});
