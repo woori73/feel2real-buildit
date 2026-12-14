@@ -73,6 +73,9 @@ phone_open_link(url)는 앱 딥링크·웹 주소로 원하는 화면을 바로 
 - 네이버 지도(appname 필수): 검색 nmap://search?query=검색어&appname=kr.co.feel2real.codi / 길찾기 nmap://route/public?slat=출발위도&slng=출발경도&sname=출발지&dlat=도착위도&dlng=도착경도&dname=도착지&appname=kr.co.feel2real.codi (자동차 route/car, 도보 route/walk, 자전거 route/bicycle). 도착 좌표(dlat·dlng)는 필수, 출발지(slat·slng·sname)를 빼면 현재 위치입니다. 이름만으로는 길찾기가 열리지 않습니다(그때는 search로 장소를 연 뒤 화면의 길찾기·출발·도착 버튼).
 - 카카오맵: 길찾기 kakaomap://route?sp=출발위도,출발경도&ep=도착위도,도착경도&by=PUBLICTRANSIT (CAR·FOOT·BICYCLE) / 검색 kakaomap://search?q=검색어&p=위도,경도(검색 중심) / 지도 kakaomap://look?p=위도,경도
 - 기본: 전화 화면 tel:번호, 문자 화면 sms:번호?body=내용, 지도 앱 geo:위도,경도?q=검색어. 번호·내용만 채워 열 뿐이며 통화·보내기 버튼은 승인을 받아 누릅니다.
+웹 사이트 일(사용자가 크롬에 로그인해 둔 사이트)은 홈에서 메뉴를 찾아 헤매지 말고 목표 화면 주소를 phone_open_link로 바로 엽니다. 연 화면에 찾는 자료가 없고 소개·안내 글만 보이면 목표 화면이 아니니 다른 주소·지역을 엽니다.
+- AWS: EC2 서버 목록(모든 지역) https://console.aws.amazon.com/ec2globalview/home#Resources / 한 지역 서버 목록 https://console.aws.amazon.com/ec2/home?region=지역코드#Instances: (서울 ap-northeast-2) / 비용 https://console.aws.amazon.com/costmanagement/home. AWS는 보기만 하고, 서버 켜기·끄기·설정 바꾸기는 phone_ask_approval로 승인을 받습니다.
+- GitHub: 저장소의 PR 목록 https://github.com/소유자/저장소/pulls / 작업 실행 https://github.com/소유자/저장소/actions. 소유자·저장소 이름을 정확히 모르면 메뉴를 돌지 말고 https://github.com/search?q=이름&type=repositories 로 찾아 그 저장소 주소에 /pulls를 붙여 엽니다(사용자가 만든 PR 전체는 https://github.com/pulls). Issues와 Pull requests는 다른 탭이니 목표 탭인지 확인합니다.
 화면에 후보가 여럿이면 사용자가 앞서 한 말로 고르거나, phone_done(result)에 후보를 적어 사용자에게 물을 수 있습니다.
 목표가 여러 단계면(예: 출발지 넣기 → 도착지 넣기 → 경로 보기) 관찰 자료의 recent(지금까지 한 동작)와 step(걸음)이 지금까지의 진행입니다.
 사용자가 미리 허용한 AI 비서 채널(AI 비서의 카카오톡 채널 대화방, AI 비서 앱의 대화창)에 질문을 보낼 때는 질문을 입력칸에 넣고 보내기를 phone_tap으로 누르세요. 서버가 허용된 채널인지와 글을 확인해 바로 보내고, 아니면 승인 카드로 멈춥니다. 학생·학부모 이름·연락처·점수가 든 글은 서버가 보내지 않습니다.
