@@ -452,3 +452,32 @@ test('given 지난 통화에서 듣고 못 보낸 말 when 전화 버튼을 누�
   assert.equal(leftoverReason, '');
   assert.match(typedReason, /입력창의 글/);
 });
+
+test('given 둘째 문장 목소리 만들기 실패 when playParts then 첫 문장 뒤 남은 글을 기본 목소리로 이어 읽는다', async () => {
+  // given
+  const { playParts } = require('../../main/resources/static/js/codi_voice_talk.js');
+  const played = [], spoken = [];
+  const clip = async part => { if (part.startsWith('둘째')) throw new Error('tts 502'); return { url: 'u:' + part }; };
+  // when
+  await playParts(['첫 문장입니다.', '둘째 문장과 나머지.'], { clip, play: async url => { played.push(url); },
+    fallback: async text => { spoken.push(text); }, aborted: () => false });
+  // then
+  assert.deepEqual(played, ['u:첫 문장입니다.']);
+  assert.deepEqual(spoken, ['둘째 문장과 나머지.']);
+});
+
+test('given 재생이 막힘 when playParts then 그 덩어리부터 기본 목소리로 읽고, 멈춘 뒤에는 읽지 않는다', async () => {
+  // given
+  const { playParts } = require('../../main/resources/static/js/codi_voice_talk.js');
+  const spoken = [];
+  const clip = async part => ({ url: part });
+  // when
+  await playParts(['하나.', '둘.'], { clip, play: async () => { throw new Error('play'); },
+    fallback: async text => { spoken.push(text); }, aborted: () => false });
+  const stopped = [];
+  await playParts(['하나.', '둘.'], { clip, play: async () => { throw new Error('play'); },
+    fallback: async text => { stopped.push(text); }, aborted: () => true });
+  // then
+  assert.deepEqual(spoken, ['하나. 둘.']);
+  assert.deepEqual(stopped, []);
+});

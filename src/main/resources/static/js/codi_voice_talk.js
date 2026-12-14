@@ -19,6 +19,24 @@
     return first ? [first[1], clean.slice(first[0].length)] : [clean];
   }
 
+  /**
+   * 나눈 글을 차례로 소리 낸다. 다음 덩어리는 앞 덩어리를 들려주는 동안 만든다.
+   * 코디 목소리를 만들거나 틀지 못하면 남은 글 전체를 휴대폰 기본 목소리로 이어 읽는다(첫 문장만 나오고 끊기지 않게, 원장 2026-12-14).
+   */
+  async function playParts(parts, { clip, play, fallback, aborted, release = () => {} }) {
+    let next = clip(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      let got;
+      try { got = await next; } catch (_) { return fallback(parts.slice(i).join(' ')); }
+      if (!got || aborted()) { if (got?.url) release(got.url); return; }
+      if (got.device) return fallback(parts.slice(i).join(' '));
+      next = i + 1 < parts.length ? clip(parts[i + 1]) : null;
+      next?.catch(() => {}); // 실패는 그 차례에 받는다.
+      try { await play(got.url); } catch (_) { if (aborted()) return; return fallback(parts.slice(i).join(' ')); }
+      if (aborted()) return;
+    }
+  }
+
   /** 통화 요약 카드 한 장의 표시 문구. 값이 없으면 「확인 필요」. */
   function callCardLines(card) {
     const missing = '확인 필요';
@@ -220,7 +238,7 @@
     };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, playParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -286,16 +304,8 @@
     const loading = new AbortController();
     loadingAudio = loading;
     try {
-      let next = voiceClip(parts[0], loading.signal);
-      for (let i = 0; i < parts.length; i++) {
-        const clip = await next;
-        if (!clip || loading.signal.aborted) { if (clip?.url) URL.revokeObjectURL(clip.url); return; }
-        if (clip.device) return await deviceSpeak(parts.slice(i).join(' '));
-        next = i + 1 < parts.length ? voiceClip(parts[i + 1], loading.signal) : null;
-        next?.catch(() => {}); // 실패는 그 차례에 await 하며 받는다.
-        await playClip(clip.url);
-        if (loading.signal.aborted) return;
-      }
+      await playParts(parts, { clip: part => voiceClip(part, loading.signal), play: playClip, fallback: deviceSpeak,
+        aborted: () => loading.signal.aborted, release: url => URL.revokeObjectURL(url) });
     } finally {
       if (loadingAudio === loading) loadingAudio = null;
     }
