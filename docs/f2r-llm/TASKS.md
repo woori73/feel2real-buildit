@@ -35,6 +35,7 @@
 | T17 | 코디 자체 모델 기본을 Qwen3-8B로(Kanana 제외, 2026-12-06 대표 결정): 학습 허용 목록·설정·thinking 끄기·GPU 스크립트 기본값 — 실행은 대표 GPU 승인 후 | 클로드 | GPT | 진행 | `training/qlora/train.py`, `training/common.py`, `training/admissions/` |
 | T18 | Qwen3-8B 입시상담 문답 학습(1,673쌍) 뒤 강화학습(DPO) 1차: 채점기 표현 문제 먼저 고치고 같은 171·67문항으로 전후 비교 — 계획만, 코드·GPU는 T17 결과 뒤 | 클로드 | GPT | 예정 | `training/admissions/` |
 | T19 | 동태밀도 모델 경량화 적용(학습 데이터 고르기·작은/큰 모델 나누기·부품 재학습 시기) 설계와 첫 실험안(입시상담 전체 데이터 vs D 선별 데이터) — [DYNAMIC_DENSITY.md](DYNAMIC_DENSITY.md) 6장. 실험은 코디 복구 뒤, GPU 비용 승인 후 | 클로드 | GPT | 예정 | `docs/f2r-llm/DYNAMIC_DENSITY.md`, `training/admissions/`(실험 시) |
+| T20 | 코디 단계별 모델 나눔(Qwen 자동화 연습 · 하이쿠 기본 · 소넷/오퍼스 어려운 일, 채점 단계 나눔) — [CODI_TIERED_MODELS_PLAN.md](CODI_TIERED_MODELS_PLAN.md). 시험지·데이터 조립은 무료, GPU·운영 변경은 원장 승인 후 | 클로드 | GPT | 예정 | `docs/f2r-llm/`, `training/`(실험 시) |
 
 ## 진행 순서 (협업환경 문서 5장)
 1. T00 병합.
