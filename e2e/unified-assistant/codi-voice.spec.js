@@ -117,3 +117,33 @@ test('given 받아쓴 휴대폰 번호 when 전송 then 카톡 안내만 표시�
   expect(state.calls).toHaveLength(0);
   expect(state.general).toHaveLength(0);
 });
+
+test('given 브라우저 녹음 권한이 없는 0.4.25 이하 앱 when 마이크로 길게 말하고 멈추면 then 네이티브 녹음 전체(WAV)를 한 번 받아쓴다', async ({ page }) => {
+  // given
+  await fakeMicrophone(page, { denied: true });
+  await page.addInitScript(() => {
+    const probe = window.nativeProbe = { starts: 0, heard: '' };
+    window.Capacitor = { getPlatform: () => 'android', Plugins: { SpeechRecognition: {
+      available: async () => ({ available: true, recording: true }),
+      checkPermissions: async () => ({ speechRecognition: 'granted' }),
+      requestPermissions: async () => ({ speechRecognition: 'granted' }),
+      start: () => { probe.starts++; return new Promise(() => {}); },
+      stop: async () => {},
+      takeRecording: async () => {
+        const audio = probe.heard; probe.heard = '';
+        return audio ? { audio: btoa(String.fromCharCode(...new TextEncoder().encode(audio))), mime: 'audio/wav' } : {};
+      }
+    } } };
+  });
+  const state = await open(page); const posts = await fakeDictation(page);
+  const said = '내일 오후 세 시에 김 선생님 반 수업을 네 시로 옮기고 학부모님들께 안내 문자 보낼 준비해 줘';
+  // when
+  await page.locator('#codiWorkMic').click();
+  await expect.poll(() => page.evaluate(() => window.nativeProbe.starts)).toBe(1);
+  await page.evaluate(text => { window.nativeProbe.heard = text; }, said);
+  await page.locator('#codiWorkMic').click();
+  // then
+  await expect(page.locator('#codiWorkCommand')).toHaveValue(said);
+  expect(posts).toHaveLength(1); expect(posts[0].type).toBe('audio/wav');
+  expect(state.calls).toHaveLength(0);
+});

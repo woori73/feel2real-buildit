@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { insertTranscript, createRecording, transcribe, voiceError, createTurnDetector, recordTurn, recorderType,
+const { insertTranscript, createRecording, createNativeRecording, nativeTurn, transcribe, voiceError, createTurnDetector, recordTurn, recorderType,
   unsupported, permissionDenied, failed, switchedOff } = require('../../main/resources/static/js/codi_voice_input.js');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -160,4 +160,92 @@ test('given 마이크 권한 거부 when 전화 차례 녹음 then 오류로 끝
   const turn = recordTurn({ getStream: async () => { throw denied; }, Recorder: fakeMedia().Recorder, Context: class {} });
   // then
   await assert.rejects(turn.result, error => voiceError(error) === permissionDenied);
+});
+
+// 0.4.25 이하 앱의 네이티브 받아쓰기 녹음(DictationRecorder)을 흉내 낸다: 인식기를 켜면 녹음이 시작되고,
+// 인식기 회차가 끝나도 녹음은 이어지며, takeRecording이 그동안의 소리 전체를 WAV(base64)로 한 번 준다.
+function fakeNativePlugin({ runs = [], recording = true } = {}) {
+  const plugin = { starts: [], stops: 0, takes: 0, heard: '', pending: null };
+  plugin.available = async () => ({ available: true, recording });
+  plugin.checkPermissions = async () => ({ speechRecognition: 'granted' });
+  plugin.requestPermissions = async () => ({ speechRecognition: 'granted' });
+  plugin.start = options => {
+    plugin.starts.push(options);
+    const run = runs.shift();
+    if (run) return run();
+    return new Promise((resolve, reject) => { plugin.pending = { resolve, reject }; });
+  };
+  plugin.stop = async () => { plugin.stops++; plugin.pending?.reject(new Error('CANCELLED')); plugin.pending = null; };
+  plugin.takeRecording = async () => {
+    plugin.takes++;
+    const audio = plugin.heard; plugin.heard = '';
+    return audio ? { audio: Buffer.from(audio).toString('base64'), mime: 'audio/wav' } : {};
+  };
+  return plugin;
+}
+
+test('given 브라우저 녹음 권한이 없는 지금 앱 when 마이크 받아쓰기 then 네이티브 녹음 전체를 WAV 하나로 돌려주고 인식기 글은 쓰지 않는다', async () => {
+  // given
+  const plugin = fakeNativePlugin();
+  const recording = createNativeRecording(plugin);
+  await recording.start();
+  plugin.heard = 'RIFF 긴 말 전체(쉼 포함 40단어)';
+  // when
+  const blob = await recording.stop();
+  // then
+  assert.equal(await blob.text(), 'RIFF 긴 말 전체(쉼 포함 40단어)');
+  assert.equal(blob.type, 'audio/wav');
+  assert.equal(plugin.starts.length, 1);
+  assert.equal(plugin.starts[0].record, true);
+  assert.equal(plugin.starts[0].segmented, true);
+});
+
+test('given 네이티브 녹음이 없는 휴대폰 when 마이크 받아쓰기 then 시작하지 않고 쓸 수 없다고 알린다', async () => {
+  // given
+  const plugin = fakeNativePlugin({ recording: false });
+  // when
+  const error = await createNativeRecording(plugin).start().catch(e => e);
+  // then
+  assert.equal(voiceError(error), unsupported);
+  assert.equal(plugin.starts.length, 0);
+});
+
+test('given 지금 앱의 전화 차례 when 말 없는 회차 뒤 말이 끝나면 then 빈 회차 녹음은 버리고 말한 회차 녹음 전체를 돌려준다', async () => {
+  // given
+  let plugin;
+  const runs = [
+    async () => { plugin.heard = '잡음'; throw new Error('No speech input'); },
+    async () => { plugin.heard = 'RIFF 한 차례 긴 말'; return { matches: ['인식기의 글'] }; }
+  ];
+  plugin = fakeNativePlugin({ runs });
+  let clock = 0;
+  // when
+  const turn = nativeTurn(plugin, { pause: async () => {}, now: () => (clock += 2000) });
+  const blob = await turn.result;
+  // then
+  assert.equal(await blob.text(), 'RIFF 한 차례 긴 말');
+  assert.equal(plugin.starts.length, 2);
+});
+
+test('given 지금 앱의 전화 차례 when 녹음이 비면(인식기가 마이크를 가져감) then 그 회차 인식기의 최종 글 하나를 쓴다', async () => {
+  // given
+  const plugin = fakeNativePlugin({ runs: [async () => ({ matches: ['내일 수업 옮겨 줘'] })] });
+  // when
+  const got = await nativeTurn(plugin, { pause: async () => {} }).result;
+  // then
+  assert.deepEqual(got, { text: '내일 수업 옮겨 줘' });
+});
+
+test('given 지금 앱의 전화 듣는 중 when 전화를 끊으면 then 녹음 없이 끝나고 인식기를 멈춘다', async () => {
+  // given
+  const plugin = fakeNativePlugin();
+  const turn = nativeTurn(plugin, { pause: async () => {} });
+  await tick(); await tick();
+  const stopsBefore = plugin.stops;
+  // when
+  turn.cancel();
+  // then
+  assert.equal(await turn.result, null);
+  await tick();
+  assert.ok(plugin.stops > stopsBefore);
 });

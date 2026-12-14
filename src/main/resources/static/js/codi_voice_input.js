@@ -131,6 +131,83 @@
     return { result, cancel };
   }
 
+  // 0.4.25 이하 코디 앱은 WebView 녹음 권한(MODIFY_AUDIO_SETTINGS)이 없어 getUserMedia가 거절된다. 그 앱에서는 같은 일을
+  // 네이티브 받아쓰기 녹음(DictationRecorder: 탭 하나의 소리 전체를 WAV로)이 한다. 녹음기가 소리를 받으려면 인식기를 켜야
+  // 하지만, 인식기의 글은 쓰지 않고 녹음 전체를 같은 받아쓰기에 한 번 보낸다.
+  const NATIVE_START = { language: 'ko-KR', maxResults: 1, partialResults: true, waitForFinal: true, popup: false, record: true };
+  function nativeBlob(recording) {
+    const bytes = Uint8Array.from(atob(recording.audio), c => c.charCodeAt(0));
+    return new Blob([bytes], { type: recording.mime || 'audio/wav' });
+  }
+  async function nativeReady(plugin) {
+    const availability = await plugin.available();
+    if (!availability?.recording) throw Object.assign(new Error('no native recording'), { name: 'NotSupportedError' });
+    let permission = await plugin.checkPermissions();
+    if (permission.speechRecognition !== 'granted') permission = await plugin.requestPermissions();
+    if (permission.speechRecognition !== 'granted') throw Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+    await plugin.stop().catch(() => {});
+    await plugin.takeRecording().catch(() => {}); // 지난 녹음은 버린다.
+  }
+  /** 인식기를 멈추고 녹음 전체(WAV Blob, 없으면 null)를 꺼낸다. 녹음기는 인식기 한 번이 끝나도 탭이 끝날 때까지 계속 녹음한다. */
+  async function nativeTake(plugin) {
+    await plugin.stop().catch(() => {});
+    const recording = await plugin.takeRecording().catch(() => null);
+    return recording?.audio ? nativeBlob(recording) : null;
+  }
+  /** 마이크 받아쓰기용 네이티브 녹음. createRecording과 같은 모양. */
+  function createNativeRecording(plugin) {
+    let over = false;
+    return {
+      async start() {
+        await nativeReady(plugin);
+        if (over) return null;
+        // 쉼에도 끊기지 않는 연속 세션. 끝나는 것은 인식기뿐이고 녹음은 이어진다.
+        plugin.start({ ...NATIVE_START, segmented: true, quiet: true }).catch(() => {});
+        return true;
+      },
+      async stop() { if (over) return null; over = true; return nativeTake(plugin); },
+      cancel() { if (over) return; over = true; void nativeTake(plugin); }
+    };
+  }
+  /**
+   * 전화 한 차례용 네이티브 녹음. 인식기가 말이 끝났다고 답하면(쉼 2.5초) 그때까지의 녹음 전체를 돌려준다. 말이 없던 회차는
+   * 녹음을 비우고 다시 듣는다. 녹음이 없으면(인식기가 마이크를 가져간 휴대폰) 인식기의 그 한 번의 최종 글을 { text }로 준다.
+   */
+  function nativeTurn(plugin, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
+    let done = false, settle, fail;
+    const result = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
+    (async () => {
+      await nativeReady(plugin);
+      let quick = 0;
+      while (!done) {
+        const began = now();
+        let said = '';
+        try {
+          said = String((await plugin.start(NATIVE_START)).matches?.[0] || '').trim();
+        } catch (error) {
+          if (done || error?.message === 'CANCELLED') return;
+          if (['Missing permission', 'Insufficient permissions'].includes(error?.message)) throw Object.assign(error, { name: 'NotAllowedError' });
+          if (now() - began < 1000 && ++quick > 5) throw error; // 곧바로 끝나기만 반복하면 멈춘다.
+        }
+        if (done) return;
+        if (now() - began >= 1000) quick = 0;
+        if (!said) { await plugin.takeRecording().catch(() => {}); await pause(300); continue; }
+        done = true;
+        const blob = await nativeTake(plugin);
+        settle(blob || { text: said });
+        return;
+      }
+    })().catch(error => { if (done) return; done = true; void nativeTake(plugin); fail(error); });
+    return { result, cancel() { if (done) return; done = true; void nativeTake(plugin); settle(null); } };
+  }
+  function nativePlugin() {
+    const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+    const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
+    return typeof plugin?.takeRecording === 'function' ? plugin : null;
+  }
+  // 이 화면에서 브라우저 녹음이 한 번 거절되면(0.4.25 이하 앱) 그 뒤로는 바로 네이티브 녹음을 쓴다.
+  let webMicBlocked = false;
+
   function browserMedia() {
     const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
     const Recorder = typeof window !== 'undefined' ? window.MediaRecorder : null;
@@ -139,13 +216,26 @@
     return { getStream: () => media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }), Recorder, Context };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, switchedOff };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, switchedOff };
   if (typeof window !== 'undefined') {
     window.codiSpeech = {
-      transcribe: blob => transcribe(blob),
+      /** 녹음 한 번을 받아쓴다. 네이티브 녹음이 없어 인식기의 최종 글만 있으면({text}) 그 글. */
+      transcribe: got => (typeof got?.text === 'string' ? Promise.resolve(got.text) : transcribe(got)),
       voiceError,
-      /** 전화 한 차례. 마이크·녹음을 못 쓰는 화면이면 null. */
-      recordTurn: () => { const media = browserMedia(); return media?.Context ? recordTurn(media) : null; }
+      /** 전화 한 차례. 브라우저 녹음이 거절되면(0.4.25 이하 앱) 네이티브 녹음으로 바꾼다. 둘 다 없으면 null. */
+      recordTurn: () => {
+        const media = webMicBlocked ? null : browserMedia(), plugin = nativePlugin();
+        if (!media?.Context) return plugin ? nativeTurn(plugin) : null;
+        const web = recordTurn(media);
+        if (!plugin) return web;
+        let current = web, cancelled = false;
+        const result = web.result.catch(error => {
+          if (cancelled) return null;
+          webMicBlocked = true; current = nativeTurn(plugin);
+          return current.result;
+        });
+        return { result, cancel() { cancelled = true; current.cancel(); } };
+      }
     };
   }
   if (typeof document === 'undefined') return;
@@ -179,17 +269,24 @@
     setState('idle');
   }
   async function start() {
-    const media = browserMedia();
-    if (!media) { status.textContent = unsupported; return; }
+    const media = webMicBlocked ? null : browserMedia(), plugin = nativePlugin();
+    if (!media && !plugin) { status.textContent = unsupported; return; }
     status.textContent = '';
-    const owner = principal, recording = createRecording(media);
+    const owner = principal;
     const draft = { value: input.value, start: input.selectionStart ?? input.value.length, end: input.selectionEnd ?? input.value.length };
-    active = { recording, draft, owner, state: 'listening' };
+    const mine = active = { recording: media ? createRecording(media) : createNativeRecording(plugin), draft, owner, state: 'listening' };
     setState('listening');
-    const mine = active;
     asking = true; // 처음 권한 창이 화면을 가려도 이 녹음을 취소하지 않는다.
     try {
-      await recording.start();
+      try {
+        await mine.recording.start();
+      } catch (error) {
+        // 0.4.25 이하 앱: 브라우저 녹음이 거절되면 네이티브 녹음으로 같은 탭을 이어 간다.
+        if (!media || !plugin || active !== mine) throw error;
+        webMicBlocked = true;
+        mine.recording = createNativeRecording(plugin);
+        await mine.recording.start();
+      }
     } catch (error) {
       if (active === mine) { active = null; setState('idle'); status.textContent = voiceError(error); }
     } finally { asking = false; }
@@ -203,7 +300,7 @@
     let text = '';
     try {
       const blob = await mine.recording.stop();
-      if (blob) text = await transcribe(blob);
+      if (blob) text = await window.codiSpeech.transcribe(blob);
       else status.textContent = failed;
     } catch (error) {
       status.textContent = voiceError(error);
