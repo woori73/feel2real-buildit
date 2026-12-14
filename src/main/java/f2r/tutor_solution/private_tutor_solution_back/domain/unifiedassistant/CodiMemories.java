@@ -304,7 +304,7 @@ public class CodiMemories {
         "name",
         TOOL,
         "description",
-        "코디 기억 카드(승인 카드)를 만든다. category=OWNER: 사용자 자신과 사용자의 일(습관·일정, 호칭·말투 예시·자주 쓰는 표현·판단 기준·목표, 목표는 대상 「목표 · 짧은 이름」),"
+        "코디 기억 카드(승인 카드)를 만든다. category=OWNER: 사용자 자신과 사용자의 일(일에 관한 사실·결정·진행 중인 일, 습관·일정, 호칭·말투 예시·자주 쓰는 표현·판단 기준·목표, 목표는 대상 「목표 · 짧은 이름」),"
             + " category=STUDENT: 학생·학부모별 학습·상담 메모(대상에 사람 이름과 관계, 예: 민수 어머님). 전화번호·계좌 값은 서버가 기억에 넣지 않고 코디 기억 설정에서 사용자가 입력한다.",
         "inputSchema",
         Map.of(
@@ -430,6 +430,40 @@ public class CodiMemories {
     return List.copyOf(saved);
   }
 
+  /**
+   * 할 줄 아는 것(2026-12-14): 성공한 길을 OWNER 기억 카드로 남긴다(승인 없이, 사용자가 기억 설정에서 보고 지운다). 같은 대상 카드가 있으면
+   * 내용과 저장 시각을 새로 써서 최근에 쓴 길이 앞에 오게 한다. 사용자 기억이 꺼져 있거나 검사에 걸리면 남기지 않는다(false).
+   * 대화 저장과 따로 돌도록 새 트랜잭션에서 쓴다.
+   */
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+  public boolean learn(AuthenticatedPrincipal p, String subject, String note) {
+    long academy = access.requireWorkspace(p);
+    Draft draft;
+    try {
+      draft = validate(new Draft(Category.OWNER, subject, note));
+    } catch (ResponseStatusException rejected) {
+      return false;
+    }
+    if (!choice(p.userId(), academy, Category.OWNER).enabled()) return false;
+    cards.lockOwner(p.userId());
+    var card = cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy).stream()
+        .filter(c -> c.category == Category.OWNER && c.subject.equals(draft.subject()))
+        .findFirst()
+        .orElseGet(() -> {
+          var created = new CodiPersonMemory();
+          created.id = UUID.randomUUID().toString();
+          created.ownerId = p.userId();
+          created.academyId = academy;
+          created.category = Category.OWNER;
+          return created;
+        });
+    card.subject = draft.subject();
+    card.noteEnc = cipher.encrypt(draft.note(), card.cipherContext(), p.userId());
+    card.updatedAt = clock.instant();
+    cards.save(card);
+    return true;
+  }
+
   @Transactional
   public void approve(AuthenticatedPrincipal p, String id, JsonNode args) {
     save(
@@ -473,8 +507,12 @@ public class CodiMemories {
     var privateValues = new ArrayList<String>();
     var privateCandidates = new EnumMap<Category, List<CodiPersonMemory>>(Category.class);
     boolean recentStudentAdded = false;
+    int knowHow = 0;
     for (var c : cards.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(p.userId(), academy)) {
       if (!allowed.computeIfAbsent(c.category, t -> choice(p.userId(), academy, t)).enabled())
+        continue;
+      // 할 줄 아는 것은 최근에 쓴 것부터 몇 줄만(프롬프트를 짧게).
+      if (c.category == Category.OWNER && CodiWorkLog.knowHow(c.subject) && ++knowHow > CodiWorkLog.KNOW_HOW_LIMIT)
         continue;
       boolean mentions = query.contains(c.subject.replaceAll("\\s+", ""));
       if (c.category != Category.OWNER

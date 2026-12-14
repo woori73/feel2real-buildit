@@ -15,6 +15,7 @@ class CodiAgentMcpPromptGuardTest {
         McpAssistantRoomTools.fetchDefinition(), CodiWikiMaterials.definition(),
         CodiAgentMcp.phoneScreenReadDefinition(), CodiAgentMcp.phoneAskAssistantDefinition(), CodiAgentMcp.askAssistantsDefinition(),
         CodiAgentMcp.pendingApprovalsDefinition(), CodiAgentMcp.recentAttachmentViewDefinition(),
+        CodiAgentMcp.pastConversationsDefinition(),
         CodiAgentMcp.roomVideoCardDefinition());
   }
 

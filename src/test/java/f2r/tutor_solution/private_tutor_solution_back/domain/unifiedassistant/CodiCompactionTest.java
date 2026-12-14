@@ -239,6 +239,64 @@ class CodiCompactionTest {
   }
 
   @Test
+  void givenTwoRooms_whenMakingRoomKeys_thenEachRoomHasItsOwnStableKeyUnlikeItsId() {
+    // given
+    String room = "11111111-1111-1111-1111-111111111111", other = "22222222-2222-2222-2222-222222222222";
+    // when
+    String key = CodiCompaction.roomKey(room);
+    // then: 같은 방은 늘 같은 열쇠, 다른 방과 방 id 자신과는 다르다(36자 UUID)
+    assertThat(key).isEqualTo(CodiCompaction.roomKey(room)).isNotEqualTo(CodiCompaction.roomKey(other)).isNotEqualTo(room)
+        .hasSize(36);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenRoomSummaryRow_whenLoadingRoom_thenItIsUsedWithoutLookingAtOlderRows() {
+    // given
+    var db = mock(JdbcTemplate.class);
+    var withDb = new CodiCompaction(100, 40, 2, db, InstantSource.fixed(Instant.EPOCH));
+    when(db.query(contains("WHERE room_id=? AND conversation_id=?"), any(RowMapper.class), eq("room"),
+        eq(CodiCompaction.roomKey("room")))).thenReturn(List.of(new CodiCompaction.Stored(12, "방 요약")));
+    // when
+    var stored = withDb.loadRoom("room");
+    // then
+    assertThat(stored).isEqualTo(new CodiCompaction.Stored(12, "방 요약"));
+    verify(db, never()).query(anyString(), any(RowMapper.class), eq("room"), eq("room"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenOnlyTheSummaryFromBeforeNewChat_whenLoadingRoom_thenItIsCarriedOverOnlyIfNoOtherConversationTurnIsInsideIt() {
+    // given: 방 요약 행은 아직 없고, 「새 대화」 전 방 요약(대화 id = 방 id)만 있다
+    var db = mock(JdbcTemplate.class);
+    var withDb = new CodiCompaction(100, 40, 2, db, InstantSource.fixed(Instant.EPOCH));
+    when(db.query(contains("WHERE room_id=? AND conversation_id=?"), any(RowMapper.class), eq("room"),
+        eq(CodiCompaction.roomKey("room")))).thenReturn(List.of());
+    when(db.query(contains("WHERE room_id=? AND conversation_id=?"), any(RowMapper.class), eq("room"), eq("room")))
+        .thenReturn(List.of(new CodiCompaction.Stored(5, "옛 요약")));
+    when(db.queryForObject(contains("conversation_id<>?"), eq(Integer.class), eq("room"), eq("room"), eq(5L)))
+        .thenReturn(0, 1);
+    // when
+    var clean = withDb.loadRoom("room");
+    var skipping = withDb.loadRoom("room");
+    // then: 범위 안에 다른 대화의 턴이 없으면 이어받고, 있으면(그 턴이 빠진 요약) 쓰지 않는다
+    assertThat(clean).isEqualTo(new CodiCompaction.Stored(5, "옛 요약"));
+    assertThat(skipping).isNull();
+  }
+
+  @Test
+  void givenNewSummary_whenStoringRoom_thenUpsertsTheRoomKeyRow() {
+    // given
+    var db = mock(JdbcTemplate.class);
+    var withDb = new CodiCompaction(100, 40, 2, db, InstantSource.fixed(Instant.EPOCH));
+    // when
+    withDb.storeRoom("room", new CodiCompaction.Stored(9, "요약"), "Claude");
+    // then
+    verify(db).update(contains("ON DUPLICATE KEY UPDATE"), eq("room"), eq(CodiCompaction.roomKey("room")), eq(9L),
+        eq("요약"), eq("Claude"), eq(Timestamp.from(Instant.EPOCH)));
+  }
+
+  @Test
   void givenDeletedConversation_whenForgetting_thenAllOrOverlappingSummaryIsPhysicallyDeleted() {
     // given
     var db = mock(JdbcTemplate.class);

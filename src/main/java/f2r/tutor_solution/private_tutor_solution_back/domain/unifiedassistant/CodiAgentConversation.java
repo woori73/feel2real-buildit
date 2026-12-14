@@ -32,6 +32,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentImages recentImages;
+  /** codi_past_conversations(2026-12-14): 이 방의 지난 대화 찾기. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPastConversations pastConversations;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
   private final CodiAgentMcp mcp;
@@ -169,10 +171,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         r.getString(12) == null ? null : json.readValue(r.getString(12), Card.class));
   }
 
-  /** 이 대화(room.conversation)의 턴만. 다른 대화의 턴과 요약은 모델에 가지 않는다. */
+  /** 이 대화(room.conversation)의 턴만: 화면(다시 열기)과 카드 승인·취소에 쓴다. */
   private List<Turn> history(Room room) {
     return db.query(TURNS + " AND conversation_id=? AND id>? ORDER BY id", (r, n) -> turn(r),
         room.id().toString(), room.conversation().toString(), room.firstTurn());
+  }
+
+  /**
+   * 모델에 보낼 턴: 이 방(원장+업무 공간)의 모든 대화를 시간 순으로. 「새 대화」는 화면만 새로 열고 기억은 이어진다(원장 결정 2026-12-14
+   * 「기억 지우기 없애고 기억하기」). 몇 턴을 넣고 무엇을 요약할지는 방 전체 요약과 함께 CodiCompaction이 정한다.
+   */
+  private List<Turn> roomHistory(Room room) {
+    return db.query(TURNS + " AND id>? ORDER BY id", (r, n) -> turn(r), room.id().toString(), room.firstTurn());
   }
 
   /** 이 방에 저장된 requestId의 턴(어느 대화든). 다시 붙기·같은 요청 재전송은 그 턴의 대화로 돌아간다. */
@@ -361,13 +371,13 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               if (!conversation.equals(current.conversation()))
                 db.update("UPDATE codi_agent_rooms SET conversation_id=? WHERE id=?", conversation.toString(), current.id().toString());
               var room = current.in(conversation);
-              var history = history(room);
               if (body.action() != null) {
+                var history = history(room);
                 var answer = decide(p, academy, room, history, body);
                 release(room, lease);
                 return new Claim(room, history, answer);
               }
-              return new Claim(room, history, null);
+              return new Claim(room, roomHistory(room), null);
             });
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
@@ -510,7 +520,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var providerPrivacy = academy == CodiAppAccess.PERSONAL
           ? (java.util.function.UnaryOperator<String>) McpRedaction::text
           : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));
-      var stored = compaction.load(room.id().toString(), room.conversation().toString());
+      var stored = compaction.loadRoom(room.id().toString());
       if (stored != null && stored.throughTurnId() <= room.firstTurn()) stored = null;
       long through = stored == null ? room.firstTurn() : stored.throughTurnId();
       var pending = modelHistory(history.stream().filter(t -> t.id() > through).toList(), recentImages(room, history))
@@ -523,11 +533,13 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String summaryModel = brain.claudeModel(CodiBrain.Tier.LIGHT);
       CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize
           : (instruction, transcript) -> messages.summarize(instruction, transcript, summaryModel);
+      long[] folded = {through};
       var compacted = compaction.context(stored, pending, summarizer,
           () -> memories.subjects(p),
           next -> tx.executeWithoutResult(status -> {
             checkLease(room, lease);
-            compaction.store(room.id().toString(), room.conversation().toString(), next, chatSummary ? "ChatGPT" : "Claude");
+            compaction.storeRoom(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
+            folded[0] = next.throughTurnId();
           }));
       var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? question
@@ -535,7 +547,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       // 사용자 차례에는 사용자가 쓴 글만 간다. 기억·기기 상태·등록 비서 앱·먼저 알리기 요약은 이번 턴 맥락(캐시 밖 시스템 블록)으로 간다.
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
       String memory = body.sharedMaterial() == null
-          ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question)))) : "";
+          ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question))))
+              + workLog(history, room.firstTurn(), folded[0], providerPrivacy) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       String situation = turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
@@ -720,6 +733,65 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     }).toList();
   }
 
+  /**
+   * 했던 일 기록(2026-12-14): 요약으로 접혀 원문이 모델에 가지 않는 턴(id ≤ folded) 중 실제로 일한 턴의 서버 기록. 새 저장소 없이 저장된 턴에서 만든다.
+   * 요청 글은 모델에 가는 대화와 같은 가림(providerPrivacy)을 거친다. 접힌 턴이 없으면 빈 글(최근 턴은 원문과 서버 기록 줄이 이미 간다).
+   */
+  static String workLog(List<Turn> history, long firstTurn, long folded, java.util.function.UnaryOperator<String> privacy) {
+    var entries = new ArrayList<CodiWorkLog.Entry>();
+    for (var t : history) {
+      if (t.id() <= firstTurn || t.id() > folded || CodiSharedMaterial.imported(t.model())) continue;
+      boolean decision = t.model() == null && ("승인".equals(t.question()) || "초안 취소".equals(t.question()));
+      String request = decision || CONNECTOR_DRAFT.equals(t.model()) ? "" : t.question();
+      String result = decision ? CodiWorkLog.decisionFact(CodiTurnRecord.recorded(t.reply()))
+          : CONNECTOR_DRAFT.equals(t.model()) ? CodiTurnRecord.withoutEcho(t.reply()).strip().split("\n", 2)[0] : null;
+      entries.add(new CodiWorkLog.Entry(t.created(), privacy.apply(McpRedaction.withoutCredentials(request)), t.tools(),
+          decision ? 0 : t.decisions().size(), t.phoneCard() != null,
+          result == null ? null : privacy.apply(McpRedaction.withoutCredentials(result))));
+    }
+    return CodiWorkLog.block(entries);
+  }
+
+  /** 할 줄 아는 것: 대화 저장이 확정된 뒤 기억 카드에 남긴다(실패해도 대화는 그대로). */
+  private void learnAfterCommit(AuthenticatedPrincipal p, CodiWorkLog.Skill skill) {
+    if (skill == null) return;
+    Runnable learn = () -> {
+      try {
+        memories.learn(p, skill.subject(), skill.note());
+      } catch (RuntimeException failure) {
+        org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+            .info("Codi know-how skipped: {}", failure.getClass().getSimpleName());
+      }
+    };
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      learn.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+        new org.springframework.transaction.support.TransactionSynchronization() {
+          @Override public void afterCommit() { learn.run(); }
+        });
+  }
+
+  /** 휴대폰 작업이 끝났다(DONE): 그 앱을 다루는 길을 할 줄 아는 것에 남긴다. */
+  @Override
+  public void phoneDone(AuthenticatedPrincipal owner, long academy, String screen) {
+    learnAfterCommit(owner, CodiWorkLog.phone(screen));
+  }
+
+  /** codi_past_conversations: 이 사용자·업무 공간의 방에서만 찾는다(방은 서버가 연 턴의 사용자·학원으로 찾는다). */
+  @Override
+  public Map<String, Object> pastConversations(AuthenticatedPrincipal owner, long academy, String query, Integer days) {
+    if (pastConversations == null) return null;
+    var room = room(owner, academy, false);
+    if (room == null) return Map.of("days", days == null ? CodiPastConversations.DEFAULT_DAYS : days, "summaries", List.of(),
+        "turns", List.of(), "count", 0, "note", "아직 지난 대화가 없습니다.");
+    java.util.function.UnaryOperator<String> privacy = academy == CodiAppAccess.PERSONAL
+        ? McpRedaction::text : handoffPrivacy.providerPrivacy(owner.forCodiAcademy(academy));
+    return pastConversations.search(room.id().toString(), room.conversation().toString(), query, days, clock.instant(),
+        text -> privacy.apply(McpRedaction.withoutCredentials(text)));
+  }
+
   /** 지난 턴 첨부 안내(다시 붙이지 않은 경우). */
   static String withEarlierAttachments(String question, int count) {
     return withEarlierAttachments(question, count, 0);
@@ -780,6 +852,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                       json.treeToValue(d.arguments(), DashboardAttendanceService.Decision.class))
                   : mcp.approve(p, academy, CONNECTOR_DRAFT.equals(t.model()) ? d.grant() : room.grant(), d);
               var response = json.valueToTree(receipt);
+              learnAfterCommit(p, localAttendance ? CodiWorkLog.recorded("ATTENDANCE") : CodiWorkLog.approved(d.tool(), response));
               outcomeStatus = response.path("status").asText("");
               outcomeJob = response.hasNonNull("jobId") ? response.get("jobId").asText()
                   : d.arguments().hasNonNull("jobId") ? d.arguments().get("jobId").asText() : null;

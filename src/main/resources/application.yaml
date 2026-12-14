@@ -177,7 +177,7 @@ codi:
     # light = 일반 업무·백그라운드(압축 요약·기억 후보·회의 정리), work = 학원 핵심 업무(학원 도구·사진·첨부·승인 카드·비서 비교·화면 조작).
     chat-model: ${CODI_OPENAI_CHAT_MODEL:gpt-6-luna}
     light-model: ${CODI_OPENAI_LIGHT_MODEL:gpt-6.1-terra}
-    work-model: ${CODI_OPENAI_WORK_MODEL:gpt-6.1-sol}
+    work-model: ${CODI_OPENAI_WORK_MODEL:gpt-6.1-terra}
     # 예전 단일 설정. 값이 있으면 위 세 자리를 모두 덮어쓴다(하위 호환).
     model: ${CODI_OPENAI_MODEL:}
     key-file: ${CODI_OPENAI_KEY_FILE:}

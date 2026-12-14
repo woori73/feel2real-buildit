@@ -62,7 +62,7 @@ public class CodiWorkAgent {
    */
   /**
    * newChat: 사용자가 화면 메뉴 「새 대화」를 누른 뒤 보내는 첫 요청이면 true. 서버가 새 대화를 만들어 그 대화에 저장하고,
-   * 모델에는 앞 대화의 턴·요약을 보내지 않는다(CodiAgentConversation, V1216~V1218). 기억 카드는 그대로 쓴다.
+   * 화면에는 새 대화만 보인다. 모델에는 방 전체(앞 대화 포함)의 최근 턴과 요약이 시간 순으로 그대로 간다(CodiAgentConversation, 2026-12-14).
    */
   public record Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput, List<UUID> attachmentSources, Boolean phoneReady, CodiSharedMaterial sharedMaterial, List<Integer> assistantSlots, String brain, List<NamedAssistant> assistants, String alertRef, Boolean newChat) {
     public Request(UUID requestId, UUID conversationId, String message, Action action, String replyToCardId, Boolean voiceInput,
