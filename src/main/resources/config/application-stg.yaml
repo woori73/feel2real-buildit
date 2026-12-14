@@ -31,8 +31,10 @@ spring:
   servlet:
     multipart:
       # Academy 영상은 서버 multipart 경로를 사용한다. request는 multipart 경계 오버헤드만큼 여유를 둔다.
-      max-file-size: 200MB
-      max-request-size: 205MB
+      # 비서방 영상 첨부(원장 결정 2026-12-14)가 파일 하나 300MB라 300MB로 연다. 경로별 업무 상한은 각 서비스가 따로 본다
+      # (Academy 영상 app.video.max-upload-bytes 200MiB, 문서 app.upload.max-document-bytes 20MB, 비서방 영상 외 10MB).
+      max-file-size: 300MB
+      max-request-size: 305MB
       # legacy multipart payload는 낮은 임계값에서 디스크로 스풀시킨다.
       file-size-threshold: 1MB
 

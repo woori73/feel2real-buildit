@@ -84,8 +84,8 @@ ${post.body}
       <label for="body">비서방에 남길 글</label>
       <textarea id="body" name="body" maxlength="4000" th:text="${draft}"></textarea>
       <label for="files">첨부 파일 (선택)</label>
-      <input type="file" id="files" name="files" multiple accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png">
-      <p class="hint">엑셀(xlsx·xls)·CSV·PDF·사진(jpg·png), 파일 하나 10MB, 한 번에 5개까지. 파일만 보내도 됩니다. 올린 파일은 원장님만 내려받을 수 있습니다.</p>
+      <input type="file" id="files" name="files" multiple accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.mp4,.mov,.webm">
+      <p class="hint">엑셀(xlsx·xls)·CSV·PDF·사진(jpg·png)은 파일 하나 10MB, 영상(mp4·mov·webm)은 300MB, 한 번에 5개까지. 파일만 보내도 됩니다. 올린 파일은 원장님만 내려받을 수 있습니다.</p>
       <button type="submit">보내기</button>
     </form>
     <p th:unless="${page.open}">이 방은 닫혀 있어 글을 더 올릴 수 없습니다.</p>

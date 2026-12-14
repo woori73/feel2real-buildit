@@ -430,6 +430,15 @@ public class AssistantRoomService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
   }
 
+  /** 이 방에서 원장이 직접 쓴 글(OWNER). 없으면 404, 다른 사람이 쓴 글이면 403. */
+  AssistantRoomPost ownerPost(AssistantRoom room, long postId) {
+    var post = posts.findByIdAndRoomId(postId, room.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "글을 찾을 수 없습니다."));
+    if (!AssistantRoomPost.AuthorKind.OWNER.name().equals(post.getAuthorKind()))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장님이 쓴 글에만 파일을 더 붙일 수 있습니다.");
+    return post;
+  }
+
   static long owner(AuthenticatedPrincipal principal) {
     if (principal == null || principal.userId() == null || !ROLES.contains(principal.role()))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장 계정만 비서방을 쓸 수 있습니다.");

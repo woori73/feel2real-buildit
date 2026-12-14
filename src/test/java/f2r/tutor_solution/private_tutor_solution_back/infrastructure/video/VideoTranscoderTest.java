@@ -313,4 +313,18 @@ class VideoTranscoderTest {
       assertThat(VideoTranscoder.thumbnailSeekSeconds(0.1)).isEqualTo("0.050");
     }
   }
+
+  @Test
+  @DisplayName("given 자리가 없는 변환기 when withSlot then 기다리지 않고 혼잡 예외, 자리가 있으면 작업 결과를 돌려주고 자리를 돌려놓는다")
+  void withSlot_sharesTranscodeConcurrencyGuard() throws Exception {
+    // given
+    var busy = transcoderWith(new StubProcessRunner(), 0);
+    var free = transcoderWith(new StubProcessRunner(), 1);
+
+    // when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> busy.withSlot(() -> "x"))
+        .isInstanceOf(VideoTranscoderBusyException.class);
+    org.assertj.core.api.Assertions.assertThat(free.withSlot(() -> "done")).isEqualTo("done");
+    org.assertj.core.api.Assertions.assertThat(free.withSlot(() -> "again")).isEqualTo("again");
+  }
 }

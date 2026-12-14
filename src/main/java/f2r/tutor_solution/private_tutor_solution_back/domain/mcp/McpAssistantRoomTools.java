@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog;
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments;
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomVideoSplit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
@@ -34,7 +35,9 @@ public class McpAssistantRoomTools {
   public static final String ATTACH_BEGIN = "assistant_room_attach_begin";
   /** 코디 대화 턴 전용: 비서방 글 첨부를 이번 턴의 첨부로 받는다(외부 연결 목록에는 없다). */
   public static final String FETCH = "assistant_room_attachment_fetch";
-  public static final Set<String> TOOLS = Set.of(LIST, READ, POST, CREATE, CATALOG, ATTACH_BEGIN);
+  /** 비서방 영상 첨부를 정한 크기(기본 30MB) 이하 조각으로 나눠 같은 방의 새 글에 붙인다(쓰기 도구, 코디 앱은 승인 카드 뒤). */
+  public static final String SPLIT = "assistant_room_video_split";
+  public static final Set<String> TOOLS = Set.of(LIST, READ, POST, CREATE, CATALOG, ATTACH_BEGIN, SPLIT);
   static final String TICKET_HEADER = "X-Room-Attachment-Ticket";
   static final String UPLOAD_PATH = "/mcp/assistant-room/uploads";
   static final Set<String> READS = Set.of(LIST, READ, CATALOG);
@@ -60,6 +63,13 @@ public class McpAssistantRoomTools {
   private final McpOAuth oauth;
   private final McpFileFetcher files;
   private final UploadTicketPool<Pending> tickets;
+  /** 영상 나누기. 없으면 assistant_room_video_split은 503. */
+  private AssistantRoomVideoSplit videoSplit;
+
+  @Autowired(required = false)
+  void setVideoSplit(AssistantRoomVideoSplit videoSplit) {
+    this.videoSplit = videoSplit;
+  }
 
   McpAssistantRoomTools(AssistantRoomService rooms) {
     this(rooms, new AssistantCatalog(), null, null, null, Clock.systemUTC());
@@ -148,6 +158,12 @@ public class McpAssistantRoomTools {
               new AssistantRoomService.PostRequest(text(args, "requestId"), text(args, "authorLabel"), text(args, "body"),
                   optionalLong(args, "replyTo")), clientName),
           "note", "올렸습니다. 다른 AI의 답은 나중에 assistant_room_read의 afterPostId로 이어 읽으세요.");
+      case SPLIT -> {
+        if (videoSplit == null) throw McpOAuth.error(503, "assistant_room_unavailable");
+        var done = videoSplit.split(owner, args.path("roomId").asLong(), args.path("attachmentId").asLong(),
+            optionalLong(args, "targetMb") == null ? null : optionalLong(args, "targetMb").intValue());
+        yield Map.of("split", done, "note", "조각은 같은 비서방의 새 글(코디)에 붙었습니다. 원본 첨부는 그대로 있습니다.");
+      }
       case CREATE -> Map.of("room", rooms.create(owner, text(args, "title"), text(args, "topic"), text(args, "requestId")),
           "note", "비서방을 만들었습니다. 첫 글로 의논할 내용과 나눌 일을 제안하세요.");
       default -> throw McpOAuth.error(400, "unknown_tool");
@@ -196,7 +212,7 @@ public class McpAssistantRoomTools {
           "upload_url", oauth.base() + UPLOAD_PATH, "method", "POST", "content_type", "application/octet-stream"));
     return Map.of("uploads", uploads, "received", received,
         "note", "파일마다 upload_url에 파일 바이트 그대로를 POST하세요(헤더 " + TICKET_HEADER + "에 ticket, Content-Type"
-            + " application/octet-stream, 10분 안·한 번). 파일 내용을 글 본문에 옮겨 쓰지 마세요.");
+            + " application/octet-stream, 10분 안·한 번, 파일 하나 10MB·영상 mp4·mov·webm 300MB). 파일 내용을 글 본문에 옮겨 쓰지 마세요.");
   }
 
   /** 올리기 열쇠를 쓴 파일 받기. 열쇠는 한 번만 쓰이고, 연결이 끊겼거나 동의가 빠졌거나 원장이 바뀌었으면 거절한다. */
@@ -218,10 +234,11 @@ public class McpAssistantRoomTools {
         "description", "비서방 글에 붙은 파일(바깥 비서가 내려받아 돌려준 카드·은행 내역 등)을 이번 대화의 첨부로 받습니다."
             + " author·fileType만 주면 그 비서의 가장 최근 맞는 첨부를 고르고, roomId·attachmentId를 주면 그 파일을 받습니다."
             + " 결과가 ambiguous면 candidates(파일 이름·postHint)가 오고, all=true면 받지 않고 후보 목록만 돌려줍니다."
-            + " 거래내역 파일이면 결과에 ledgerFileId가 있어 f2r_ledger_file_prepare로 읽을 수 있습니다. 결과에는 파일 정보와 fileId가 있습니다.",
+            + " 거래내역 파일이면 결과에 ledgerFileId가 있어 f2r_ledger_file_prepare로 읽을 수 있습니다. 결과에는 파일 정보와 fileId가 있습니다."
+            + " 10MB가 넘는 파일(영상 등)은 대화 첨부로 받지 않습니다(413).",
         "inputSchema", Map.of("type", "object", "properties", Map.of("roomId", id, "attachmentId", id,
                 "author", Map.of("type", "string", "maxLength", 80, "description", "올린 비서 이름(일부만 맞아도 됨)"),
-                "fileType", Map.of("type", "string", "enum", List.of("spreadsheet", "xlsx", "xls", "csv", "pdf", "image")),
+                "fileType", Map.of("type", "string", "enum", List.of("spreadsheet", "xlsx", "xls", "csv", "pdf", "image", "video")),
                 "all", Map.of("type", "boolean", "description", "여러 파일을 한 번에(「11·12월 둘 다」) 넣을 때 true — 받지 않고 후보 목록만 돌려줌")),
             "additionalProperties", false),
         "annotations", Map.of("readOnlyHint", true));

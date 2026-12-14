@@ -137,6 +137,7 @@ public class McpGateway {
       Map.entry(McpAssistantRoomTools.CREATE, "비서방 만들기"),
       Map.entry(McpAssistantRoomTools.CATALOG, "비서 모으기 목록"),
       Map.entry(McpAssistantRoomTools.ATTACH_BEGIN, "비서방 글에 파일 붙이기"),
+      Map.entry(McpAssistantRoomTools.SPLIT, "비서방 영상 나누기"),
       Map.entry(McpAssistantTaskTools.ASSIGN, "비서에게 일 맡기기"),
       Map.entry(McpAssistantTaskTools.STATUS, "맡긴 일 상태"),
       Map.entry(McpServerTaskTools.REQUEST, "세븐에게 맡기기"),
@@ -1173,7 +1174,7 @@ public class McpGateway {
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
 
-  /** 비서방 6개 도구(목록·읽기·글·방 만들기·비서 모으기 목록·파일 붙이기). 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
+  /** 비서방 7개 도구(목록·읽기·글·방 만들기·비서 모으기 목록·파일 붙이기·영상 나누기). 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
   private void assistantRoomTools(List<Map<String, Object>> out) {
     var roomId = positiveId();
     out.add(tool(McpAssistantRoomTools.LIST,
@@ -1215,13 +1216,19 @@ public class McpGateway {
             + " 먼저 assistant_room_post로 「○○ 내역 파일 올립니다」 같은 글을 올리고, 그 postId로 이 도구를 부르세요(내가 24시간 안에 쓴 글만)."
             + " 파일마다 일회용 upload_url·ticket을 받으면 10분 안에 파일 바이트를 그대로 POST합니다(헤더 X-Room-Attachment-Ticket,"
             + " Content-Type application/octet-stream). ChatGPT는 file 인자(download_url)로 보내면 서버가 바로 받습니다."
-            + " 형식은 xlsx·xls·csv·pdf·jpg·png, 파일 하나 10MB, 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
+            + " 형식은 xlsx·xls·csv·pdf·jpg·png(파일 하나 10MB)와 영상 mp4·mov·webm(파일 하나 300MB), 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
             + " 파일 내용을 글 본문에 옮겨 쓰지 말고, 아이디·비밀번호·인증번호는 어디에도 쓰지 마세요.",
         Map.of("roomId", roomId, "postId", positiveId(),
             "files", Map.of("type", "array", "minItems", 1, "maxItems", 5, "items", roomFile), "file", roomFile),
         List.of("roomId", "postId")));
     attach.put("_meta", Map.of("openai/fileParams", List.of("file")));
     out.add(attach);
+    out.add(writeTool(McpAssistantRoomTools.SPLIT,
+        "비서방 글에 붙은 영상(mp4·mov·webm) 첨부 하나를 targetMb(기본 30, 5~100) 이하 조각으로 나눕니다."
+            + " 다시 인코딩하지 않고 장면 단위로 잘라, 조각은 같은 방의 새 글(작성자 「코디」)에 5개씩 붙고 이름은 「원본 1of6.mp4」 꼴입니다."
+            + " 원본 첨부는 그대로 남고 조각도 30일 보관합니다. attachmentId는 assistant_room_read의 attachments에 있습니다.",
+        Map.of("roomId", roomId, "attachmentId", positiveId(), "targetMb", integer(5, 100)),
+        List.of("roomId", "attachmentId")));
   }
 
   /** 비서방 맡긴 일·서버 작업 도구. */

@@ -163,10 +163,46 @@ public class AssistantRoomAttachments {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "첨부 파일을 찾을 수 없습니다."));
     if (!a.available(now()))
       throw new ResponseStatusException(HttpStatus.GONE, "보관 기간(30일)이 지나 파일을 지웠습니다. 비서에게 다시 받아 달라고 하세요.");
+    if (a.getByteSize() > AssistantRoomFiles.MAX_BYTES)
+      throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+          "10MB가 넘는 파일(영상 등)은 대화 첨부로 받지 않습니다. 비서방 화면에서 재생하거나 내려받으세요.");
     byte[] bytes = storage.readSingleLimited(a.getStorageKey(), "UNKNOWN", AssistantRoomFiles.MAX_BYTES);
     var post = posts.findById(a.getPostId());
     return new Download(a.getFilename(), a.getContentType(), bytes, a.getSha256(), a.getPostId(),
         post.map(AssistantRoomPost::getAuthorLabel).orElse(null), post.map(p -> hint(p.getBody())).orElse(null));
+  }
+
+  /** 흘려 보낼 첨부 하나(내용 없음). 파일 내용은 {@link #openRange(Stored, long, long)}로 필요한 구간만 연다. */
+  public record Stored(long attachmentId, long roomId, long postId, String filename, String contentType, long size,
+      String storageKey) {
+    public boolean video() {
+      return contentType != null && contentType.startsWith("video/");
+    }
+
+    @Override
+    public String toString() {
+      return "Stored[" + attachmentId + "]";
+    }
+  }
+
+  /**
+   * 방 주인(원장)이 받을 첨부의 정보(다른 계정의 방은 404, 보관 기간이 지났으면 410). 300MB 영상도 메모리에 올리지 않도록
+   * 내용은 읽지 않고 저장 위치만 돌려준다 — 원장 화면 내려받기·재생(Range)과 영상 나누기가 쓴다.
+   */
+  @Transactional(readOnly = true)
+  public Stored stored(AuthenticatedPrincipal owner, long roomId, long attachmentId) {
+    var room = rooms.findByIdAndOwnerUserId(roomId, AssistantRoomService.owner(owner)).orElseThrow(AssistantRoomAttachments::missing);
+    var a = attachments.findByIdAndRoomId(attachmentId, room.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "첨부 파일을 찾을 수 없습니다."));
+    if (!a.available(now()))
+      throw new ResponseStatusException(HttpStatus.GONE, "보관 기간(30일)이 지나 파일을 지웠습니다. 비서에게 다시 받아 달라고 하세요.");
+    return new Stored(a.getId(), a.getRoomId(), a.getPostId(), a.getFilename(), a.getContentType(), a.getByteSize(),
+        a.getStorageKey());
+  }
+
+  /** 첨부의 [start, end] 구간(양끝 포함)을 저장소에서 흘려 읽는다. 호출자가 닫는다. */
+  public InputStream openRange(Stored file, long start, long end) throws IOException {
+    return storage.openRange(file.storageKey(), start, end);
   }
 
   /** 글 번호 없이 고른 후보 하나. 파일 내용은 들어 있지 않다. */
@@ -179,7 +215,7 @@ public class AssistantRoomAttachments {
   /**
    * 원장이 「비서방에 피클이 올린 카드매출 파일」처럼 글 번호 없이 말할 때 쓸 첨부를 찾는다.
    * 원장의 방(roomId가 있으면 그 방, 없으면 최근 방 30개)에서 아직 보관 중인 첨부를 최신순으로 보고, 작성자 이름(포함, 대소문자·띄어쓰기 무시)과
-   * 파일 종류(spreadsheet·xlsx·xls·csv·pdf·image)에 맞는 가장 최근 글을 고른다. 돌려주는 목록은 그 글에서 맞는 파일들이다 —
+   * 파일 종류(spreadsheet·xlsx·xls·csv·pdf·image·video)에 맞는 가장 최근 글을 고른다. 돌려주는 목록은 그 글에서 맞는 파일들이다 —
    * 1개면 바로 쓰고, 여러 개면 코디가 글 앞부분·파일 이름으로 가리거나 원장에게 묻는다. all=true면 글을 가리지 않고 맞는 파일을
    * 최근 {@value #MAX_CANDIDATES}개까지 돌려준다(여러 파일을 한 번에 넣으라는 지시). 맞는 파일이 없으면 404.
    */
@@ -223,6 +259,7 @@ public class AssistantRoomAttachments {
     return switch (want) {
       case "spreadsheet", "excel", "엑셀", "표", "sheet" -> List.of("xlsx", "xls", "csv").contains(ext);
       case "image", "photo", "사진", "이미지", "jpg", "jpeg" -> List.of("jpg", "jpeg", "png").contains(ext);
+      case "video", "영상", "동영상" -> List.of("mp4", "mov", "webm").contains(ext);
       default -> want.equals(ext);
     };
   }

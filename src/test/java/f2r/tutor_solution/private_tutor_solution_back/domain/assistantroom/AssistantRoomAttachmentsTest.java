@@ -264,6 +264,9 @@ class AssistantRoomAttachmentsTest {
     assertThat(AssistantRoomAttachments.typeMatches("a.pdf", "spreadsheet")).isFalse();
     assertThat(AssistantRoomAttachments.typeMatches("a.pdf", null)).isTrue();
     assertThat(AssistantRoomAttachments.typeMatches("a.csv", ".CSV")).isTrue();
+    assertThat(AssistantRoomAttachments.typeMatches("a.mov", "video")).isTrue();
+    assertThat(AssistantRoomAttachments.typeMatches("a.webm", "영상")).isTrue();
+    assertThat(AssistantRoomAttachments.typeMatches("a.png", "video")).isFalse();
   }
 
   @Test
@@ -292,5 +295,51 @@ class AssistantRoomAttachmentsTest {
     assertThat(AssistantRoomAttachments.hint("교습소\n\n카드")).isEqualTo("교습소 카드");
     assertThat(AssistantRoomAttachments.hint("가".repeat(130))).hasSize(121).endsWith("…");
     assertThat(AssistantRoomAttachments.hint(null)).isNull();
+  }
+
+  AssistantRoomAttachment videoRow(long size) {
+    var row = AssistantRoomServiceTest.withId(AssistantRoomAttachment.of(1L, 20L, "수업.mp4", "video/mp4", size, "s".repeat(64),
+        "users/7/v.mp4", NOW, NOW.plusDays(30)), 77L);
+    when(attachments.findByIdAndRoomId(77L, 1L)).thenReturn(Optional.of(row));
+    return row;
+  }
+
+  @Test
+  void givenOwnersVideo_whenStoredInfoRead_thenNoBytesLoadedAndRangeOpensStorage() throws Exception {
+    // given
+    videoRow(170L * 1024 * 1024);
+    when(storage.openRange("users/7/v.mp4", 0, 99)).thenReturn(new ByteArrayInputStream(new byte[100]));
+
+    // when
+    var stored = sut.stored(owner, 1L, 77L);
+    var in = sut.openRange(stored, 0, 99);
+
+    // then
+    assertThat(stored.video()).isTrue();
+    assertThat(stored.size()).isEqualTo(170L * 1024 * 1024);
+    assertThat(in.readAllBytes()).hasSize(100);
+    verify(storage, never()).readSingleLimited(anyString(), anyString(), anyLong());
+  }
+
+  @Test
+  void givenStrangerOrExpired_whenStoredInfoRead_then404Or410() {
+    // given
+    var row = videoRow(1024);
+
+    // when / then
+    assertThatThrownBy(() -> sut.stored(stranger, 1L, 77L)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    row.expire();
+    assertThatThrownBy(() -> sut.stored(owner, 1L, 77L)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("410");
+  }
+
+  @Test
+  void givenVideoOver10Mb_whenDownloadedIntoChatTurn_then413WithoutReading() {
+    // given
+    videoRow(50L * 1024 * 1024);
+
+    // when / then
+    assertThatThrownBy(() -> sut.download(owner, 1L, 77L)).isInstanceOf(ResponseStatusException.class)
+        .hasMessageContaining("413");
+    verifyNoInteractions(storage);
   }
 }

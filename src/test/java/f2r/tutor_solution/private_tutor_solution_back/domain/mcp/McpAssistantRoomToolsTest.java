@@ -91,7 +91,7 @@ class McpAssistantRoomToolsTest {
 
     // then: 코디 앱은 파일 붙이기(바깥 비서용)를 쓰지 않는다
     assertThat(tutorTools).containsExactlyInAnyOrder(McpAssistantRoomTools.LIST, McpAssistantRoomTools.READ,
-        McpAssistantRoomTools.POST, McpAssistantRoomTools.CREATE, McpAssistantRoomTools.CATALOG);
+        McpAssistantRoomTools.POST, McpAssistantRoomTools.CREATE, McpAssistantRoomTools.CATALOG, McpAssistantRoomTools.SPLIT);
     assertThat(studentTools).isEmpty();
   }
 
@@ -386,5 +386,48 @@ class McpAssistantRoomToolsTest {
         args("{\"roomId\":1,\"postId\":20,\"files\":[{\"filename\":\"a.pdf\"}]}")))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("assistant_room_consent_required");
     verifyNoInteractions(files);
+  }
+
+  @Test
+  void givenRoomConsent_whenSplitToolCalled_thenVideoSplitRunsForCallerWithTargetSize() {
+    // given
+    var split = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomVideoSplit.class);
+    var tools = new McpAssistantRoomTools(rooms);
+    tools.setVideoSplit(split);
+    var done = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomVideoSplit.Result(
+        "수업.mp4", 6, 30, List.of());
+    when(split.split(tutor, 1L, 5L, 20)).thenReturn(done);
+
+    // when
+    var result = (Map<?, ?>) tools.call(tutor, McpAssistantRoomTools.SPLIT, args("{\"roomId\":1,\"attachmentId\":5,\"targetMb\":20}"),
+        "ChatGPT");
+
+    // then
+    assertThat(result.get("split")).isEqualTo(done);
+  }
+
+  @Test
+  void givenNoSplitService_whenSplitToolCalled_then503() {
+    // given
+    var tools = new McpAssistantRoomTools(rooms);
+
+    // when / then
+    assertThatThrownBy(() -> tools.call(tutor, McpAssistantRoomTools.SPLIT, args("{\"roomId\":1,\"attachmentId\":5}"), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("assistant_room_unavailable");
+  }
+
+  @Test
+  void givenCodiConnection_whenListingTools_thenSplitIsAWriteToolBehindApproval() {
+    // given
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE));
+
+    // when
+    var split = gateway.tools(identity).stream().filter(t -> McpAssistantRoomTools.SPLIT.equals(t.get("name"))).findFirst();
+
+    // then
+    assertThat(split).isPresent();
+    assertThat(String.valueOf(split.get().get("description"))).contains("30", "mp4");
+    assertThat(McpAssistantRoomTools.allowed(Set.of(McpOAuth.COORD_DRAFT), "TUTOR", McpAssistantRoomTools.SPLIT, true)).isTrue();
+    assertThat(McpAssistantRoomTools.allowed(Set.of(McpOAuth.COORD_DRAFT), "TUTOR", McpAssistantRoomTools.SPLIT, false)).isFalse();
   }
 }

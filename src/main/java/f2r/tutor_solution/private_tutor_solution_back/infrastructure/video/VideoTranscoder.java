@@ -52,6 +52,27 @@ public class VideoTranscoder {
     this.transcodeSlots = new Semaphore(maxConcurrentTranscodes);
   }
 
+  /** {@link #withSlot}로 돌리는 ffmpeg 작업. */
+  @FunctionalInterface
+  public interface SlotWork<T> {
+    T run() throws IOException;
+  }
+
+  /**
+   * 영상 변환과 같은 동시 실행 상한(app.video.max-concurrent-transcodes) 안에서 다른 ffmpeg 작업(비서방 영상 나누기 등)을 돌린다.
+   * 자리가 없으면 기다리지 않고 {@link VideoTranscoderBusyException}.
+   */
+  public <T> T withSlot(SlotWork<T> work) throws IOException {
+    if (!transcodeSlots.tryAcquire()) {
+      throw new VideoTranscoderBusyException("영상 처리가 혼잡합니다. 잠시 후 다시 시도해 주세요.");
+    }
+    try {
+      return work.run();
+    } finally {
+      transcodeSlots.release();
+    }
+  }
+
   /**
    * 원본의 해상도·코덱·길이를 읽는다. 업로드 제한 재검증은 이 결과로만 판정한다.
    *
