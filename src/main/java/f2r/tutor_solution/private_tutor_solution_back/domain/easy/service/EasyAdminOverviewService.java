@@ -46,9 +46,13 @@ public class EasyAdminOverviewService {
     this.clock = clock;
   }
 
-  /** MCP 도구 read_admin_dashboard. businessId가 없으면 첫 사업체. ADMIN만. */
+  /**
+   * MCP 도구 read_admin_dashboard. businessId가 없으면 첫 사업체. 관리자와 학원 원장(TUTOR, 원장 결정 2026-12-14).
+   * 원장은 allowedBusinesses·requireAllowedBusiness가 자기 학원 사업체로만 좁힌다(businessId는 그 안에서 고르는 선택자).
+   */
   public Map<String, Object> mcpOverview(AuthenticatedPrincipal p, Long businessId) {
-    if (p == null || !"ADMIN".equals(p.role())) throw new AccessDeniedException("관리자만 볼 수 있습니다.");
+    if (p == null || !("ADMIN".equals(p.role()) || "TUTOR".equals(p.role())))
+      throw new AccessDeniedException("학원 원장 또는 관리자만 볼 수 있습니다.");
     List<EasyBusinessResponse> businesses = accessService.allowedBusinesses(p);
     if (businesses.isEmpty()) return Map.of("instruction", INSTRUCTION, "businesses", List.of(), "message", "사업체가 없습니다.");
     Long bid = businessId != null ? businessId : businesses.get(0).businessId();

@@ -186,9 +186,11 @@ public class McpGateway {
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
       "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list");
 
-  // The owner pilot exposes only academy work with a draft/confirm boundary, not admin/factory writes.
+  // 원장(TUTOR)은 자기 학원 일 전체를 초안 → 확인으로 한다(원장 결정 2026-12-14: 반 관리·학생 정보 수정·채점 정답 참고 포함).
+  // 학원은 언제나 로그인한 원장으로 정해진다(서비스의 allowedBusiness·requireLinkedStudent). 제작·렌더 작업자 도구와 게시는 F2R 관리자 몫이다.
   static final Set<String> TUTOR_COORD_TOOLS = Set.of("f2r_student_search", "f2r_attendance_check",
-      "f2r_attendance_mark", "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
+      "f2r_attendance_mark", "f2r_class_list", "f2r_class_change", "f2r_student_change", "f2r_naesin_answer_key",
+      "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_lecture_request", "f2r_lecture_conti_save",
       "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo",
@@ -482,7 +484,7 @@ public class McpGateway {
         Map.of("title",string(),"content",string(),"issue",Map.of("type","string","enum",List.of("원상복구","교습소 전환","명칭·로고")),"idempotencyKey",string()),List.of("content","issue","idempotencyKey")));
     out.add(tool("read_student_roster","학생명단(시간표) 연도별 Word에서 만든 이름 없는 집계(연도·월별 학생 수·수업 수·신규/재원·유지율·요일·재원 기간, 가명 S001…)를 읽고 교습소·학원 발전 방안을 논의합니다. 관리자와 student-roster:read 별도 동의가 필요합니다. 실명·원본 파일은 제공하지 않습니다.",Map.of(),List.of()));
     out.add(tool("read_admin_dashboard","F2R 장부·출결부의 학원 현황(이번 달 수납·지출·미수금·원생 수, 요일별 수업 학생 수, 학생별 반·수업 요일·이번 달 등원 수)을 읽고 운영자와 할 일을 의논합니다."
-        + " 학생은 가명(S01…)이며 실명·학교·연락처는 주지 않습니다. 읽기 전용. 관리자와 student-roster:read 별도 동의가 필요합니다.",
+        + " 학생은 가명(S01…)이며 실명·학교·연락처는 주지 않습니다. 읽기 전용. 학원 원장(자기 학원만)·관리자가 student-roster:read에 따로 동의해야 합니다.",
         Map.of("businessId",integer(1,Integer.MAX_VALUE)),List.of()));
 
     out.add(tool("easy_collection_sites","F2R 장부 자료 수집용 은행·카드사·홈택스·여신금융협회 공식 주소, 내려받기 순서, 안전 규칙, 저장할 사업체 목록, 자료 종류별 마지막 수집일·밀린 기간(collectionStatus)을 읽습니다."
@@ -746,7 +748,7 @@ public class McpGateway {
     out.add(draftTool("f2r_student_change",
         "학생 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(등록: name 필수, school·grade·enrolledOn·memo)"
             + " · UPDATE(수정: studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원은 status=WITHDRAWN, 졸업 GRADUATED)."
-            + " 학원 원장은 자기 학원 학생 등록 및 UPDATE의 기본 수강료 변경·해제(monthlyFee 원 단위 정수, 해제는 null)가 가능합니다. 사업체가 여러 곳이면 businessId를 지정하세요."
+            + " 기본 수강료 변경·해제는 monthlyFee(원 단위 정수, 해제는 null)만 따로 보냅니다. 학원 원장은 자기 학원 학생만 바꿉니다(다른 학원에도 기록이 있는 학생의 이름·상태 등은 바꾸지 않음). 사업체가 여러 곳이면 businessId를 지정하세요."
             + " 학생·학부모 연락처는 받지 않습니다. 결과 summary.title을 사용자에게 보여 주고 동의하면 f2r_confirm.",
         Map.ofEntries(Map.entry("requestId",string()),Map.entry("action",string()),Map.entry("studentId",id),
             Map.entry("name",string()),Map.entry("school",string()),Map.entry("grade",integer(0,12)),
@@ -1758,7 +1760,8 @@ public class McpGateway {
           text(args,"title"),text(args,"content"),text(args,"issue"),text(args,"idempotencyKey")),identity.grantId());
     }
     if (name.equals("read_admin_dashboard")) {
-      if (!identity.scopes().contains(McpOAuth.STUDENT_ROSTER_READ) || !"ADMIN".equals(identity.principal().role()))
+      // 원장(TUTOR)도 자기 학원 현황을 읽는다(2026-12-14). 사업체 범위는 서비스가 로그인한 원장으로 정한다.
+      if (!identity.scopes().contains(McpOAuth.STUDENT_ROSTER_READ) || !CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
         throw McpOAuth.error(403,"admin_dashboard_consent_required");
       rate.check("admin-dashboard:"+identity.grantId(),12);
       var overview=adminOverview==null?null:adminOverview.getIfAvailable();

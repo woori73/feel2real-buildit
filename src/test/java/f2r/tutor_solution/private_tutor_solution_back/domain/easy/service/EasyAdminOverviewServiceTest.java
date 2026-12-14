@@ -86,12 +86,31 @@ class EasyAdminOverviewServiceTest {
   }
 
   @Test
-  @DisplayName("given 관리자가 아님 when 읽으면 then 거절한다")
-  void adminOnly() {
+  @DisplayName("given 학원 원장·관리자가 아님 when 읽으면 then 거절한다")
+  void ownerOrAdminOnly() {
     // when / then
-    assertThatThrownBy(() -> service.mcpOverview(new AuthenticatedPrincipal(2L, "t", "TUTOR"), 7L))
+    assertThatThrownBy(() -> service.mcpOverview(new AuthenticatedPrincipal(30L, "s", "STUDENT"), 7L))
         .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> service.mcpOverview(null, 7L)).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("given 학원 A 원장(TUTOR) when 자기 학원 현황 then 읽고, 학원 B 사업체를 주면 거절하고 B 자료를 읽지 않는다")
+  void givenTutor_whenReadingOwnOrOtherAcademy_thenOwnOnly() {
+    // given
+    var ownerA = new AuthenticatedPrincipal(2L, "owner-a", "TUTOR");
+    when(access.allowedBusinesses(ownerA)).thenReturn(List.of(new EasyBusinessResponse(7L, "AE", "압구정에듀홀릭학원")));
+    org.mockito.Mockito.doThrow(new AccessDeniedException("연결되지 않은 사업체입니다."))
+        .when(access).requireAllowedBusiness(ownerA, 9L);
+
+    // when
+    var own = service.mcpOverview(ownerA, null);
+
+    // then
+    assertThat(own.get("business")).isEqualTo(Map.of("businessId", 7L, "name", "압구정에듀홀릭학원"));
+    assertThatThrownBy(() -> service.mcpOverview(ownerA, 9L)).isInstanceOf(AccessDeniedException.class);
+    org.mockito.Mockito.verify(workspace, org.mockito.Mockito.never()).monthly(eq(9L), any());
+    org.mockito.Mockito.verify(attendance, org.mockito.Mockito.never()).studentOverview(9L);
   }
 
   @Test

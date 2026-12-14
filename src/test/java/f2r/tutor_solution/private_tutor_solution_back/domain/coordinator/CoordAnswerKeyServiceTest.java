@@ -96,4 +96,43 @@ class CoordAnswerKeyServiceTest {
     // given & when & then
     assertThatThrownBy(() -> service.lookup(ADMIN, "TP-NAESIN-NONE", null)).isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  @DisplayName("given 학원 원장(TUTOR) when 정답·해설 조회 then F2R 공개(PUBLISHED) 디지털 내신 공용 자료만 읽는다")
+  void givenTutor_whenLookup_thenReadsSharedPublishedNaesinOnly() {
+    // given
+    var tutor = new AuthenticatedPrincipal(8L, "owner-a", "TUTOR");
+
+    // when
+    Map<String, Object> list = service.lookup(tutor, null, "신구중");
+    Map<String, Object> keys = service.lookup(tutor, "TP-NAESIN-SGM2-2602-R11", null);
+
+    // then
+    assertThat((List<Map<String, Object>>) list.get("exams")).singleElement()
+        .satisfies(m -> assertThat(m).containsEntry("examCode", "TP-NAESIN-SGM2-2602-R11"));
+    assertThat((List<Map<String, Object>>) keys.get("questions")).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("given 학원 원장이 아닌 계정(학생·로그인 없음) when 정답·해설 조회 then 거절한다")
+  void givenNotOwner_whenLookup_thenDenied() {
+    // when / then
+    assertThatThrownBy(() -> service.lookup(new AuthenticatedPrincipal(30L, "s", "STUDENT"), null, null))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    assertThatThrownBy(() -> service.lookup(null, null, null))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("given 공개되지 않았거나 내신이 아닌 시험 코드 when 원장이 조회 then 찾을 수 없다고 거절한다")
+  void givenUnpublishedOrOtherKind_whenTutorLookup_thenNotFound() {
+    // given
+    var tutor = new AuthenticatedPrincipal(8L, "owner-a", "TUTOR");
+    TpExam toeic = entity(TpExam.class, Map.of("examId", 8L, "examCode", "TP-TOEIC-1", "kind", "TOEIC", "title", "토익"));
+    when(exams.findByExamCodeAndStatus("TP-TOEIC-1", "PUBLISHED")).thenReturn(Optional.of(toeic));
+
+    // when / then
+    assertThatThrownBy(() -> service.lookup(tutor, "TP-NAESIN-PRIVATE-DRAFT", null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.lookup(tutor, "TP-TOEIC-1", null)).isInstanceOf(IllegalArgumentException.class);
+  }
 }

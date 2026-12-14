@@ -82,6 +82,17 @@ public class CoordStudentIdentity {
     return candidate(bid, student, memberships.get(studentId));
   }
 
+  /**
+   * 학생 원부(이름·학교·학년·상태·메모·기본 수강료)를 원장이 바꾸기 전 학원 간 분리 확인(2026-12-14). 학생 원부는 학원 사이에 공유되므로,
+   * 이 학생의 기록이 원장 학원 사업체(allowedBusinessIds) 밖에 하나라도 있으면 다른 학원 화면이 바뀌지 않게 거절한다.
+   */
+  public void requireOwnedOnly(Long studentId, Collection<Long> allowedBusinessIds) {
+    var linked = repo.linkedBusinessIds(studentId);
+    if (linked.isEmpty() || !allowedBusinessIds.containsAll(linked))
+      throw new org.springframework.security.access.AccessDeniedException(
+          "다른 학원에도 기록이 있는 학생이라 학생 정보는 바꿀 수 없습니다. 이 학원의 반·수업 요일·학생부는 그대로 관리할 수 있습니다.");
+  }
+
   Candidate requireCurrentSelection(Long bid, Long studentId, String ref, boolean linkedOnly) {
     EasyStudent student = repo.findById(studentId).orElseThrow(CoordStudentIdentity::missing);
     var memberships = classes(bid, List.of(studentId), linkedOnly);

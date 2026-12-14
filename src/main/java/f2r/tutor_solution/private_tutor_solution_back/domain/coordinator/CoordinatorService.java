@@ -125,7 +125,30 @@ public class CoordinatorService {
       CoordMonthlyBilling.BILL, CoordMonthlyBilling.CHECK, CoordMonthlyBilling.DECIDE, CoordStudentActions.STUDENT_FEE,
       CoordStudentImport.KIND, CoordStudentActions.STUDENT_CREATE, KIND_EXAM_ASSIGNMENT, KIND_STUDENT_INVITE,
       CoordLedgerActions.ANSWER, CoordLedgerActions.RULE, KIND_HIT_REPORT, CoordGradingCleanup.KIND,
-      CoordLedgerFileImport.KIND);
+      CoordLedgerFileImport.KIND,
+      // 원장 결정(2026-12-14): 원장은 코디로 자기 학원 전체를 관리한다 — 학생 정보 수정·반 관리·학생부 수업 기록.
+      CoordStudentActions.STUDENT_UPDATE, CoordStudentActions.CLASS_CREATE, CoordStudentActions.CLASS_ASSIGN,
+      CoordStudentActions.CLASS_MOVE, CoordStudentActions.CLASS_RELEASE, CoordStudentActions.WEEKDAYS,
+      CoordRecordActions.LESSON_RECORD);
+
+  /** 원장이 requestChange로 초안을 만들 수 있는 작업 묶음(학원은 언제나 로그인한 원장으로 정한다). */
+  private static final Set<String> TUTOR_AREAS = Set.of("STUDENT", "CLASS", "TUITION", "RECORD");
+
+  /** 원장이 대화창에서 10분 안에 되돌릴 수 있는 종류(출결·명단 가져오기 외, 2026-12-14). */
+  private static final Set<String> TUTOR_UNDO_KINDS = Set.of(KIND_ATTENDANCE, CoordStudentImport.KIND,
+      CoordStudentActions.STUDENT_UPDATE, CoordStudentActions.CLASS_CREATE, CoordStudentActions.CLASS_ASSIGN,
+      CoordStudentActions.CLASS_MOVE, CoordStudentActions.CLASS_RELEASE, CoordStudentActions.WEEKDAYS,
+      CoordRecordActions.LESSON_RECORD);
+
+  /** 학생 원부(easy_students)는 학원 사이에 공유되므로, 원장은 자기 학원에만 기록이 있는 학생의 원부만 바꾼다. */
+  private static boolean sharedStudentWrite(String kind) {
+    return CoordStudentActions.STUDENT_UPDATE.equals(kind) || CoordStudentActions.STUDENT_FEE.equals(kind);
+  }
+
+  private void requireOwnedStudent(AuthenticatedPrincipal p, long studentId) {
+    identities.requireOwnedOnly(studentId,
+        access.allowedBusinesses(p).stream().map(EasyBusinessResponse::businessId).toList());
+  }
 
   private void requireTutorJob(AuthenticatedPrincipal p, CoordJob job) {
     if ("TUTOR".equals(p.role()) && (!"MCP".equals(job.getSource()) || !TUTOR_KINDS.contains(job.getKind())
@@ -143,9 +166,10 @@ public class CoordinatorService {
         || CoordLedgerFileImport.KIND.equals(kind);
   }
 
-  /** 학생 한 명에 묶인 초안(원장 MCP는 연결된 학생 확인). 학원 단위 작업(온보딩·채점 기록 정리)은 아니다. */
+  /** 학생 한 명에 묶인 초안(원장 MCP는 연결된 학생 확인). 학원 단위 작업(온보딩·채점 기록 정리·반 만들기)은 아니다. */
   private static boolean studentBound(String kind) {
-    return !onboardingKind(kind) && !CoordGradingCleanup.KIND.equals(kind);
+    return !onboardingKind(kind) && !CoordGradingCleanup.KIND.equals(kind)
+        && !CoordStudentActions.CLASS_CREATE.equals(kind);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -834,11 +858,11 @@ public class CoordinatorService {
     boolean feeUpdate = "STUDENT".equals(area) && "UPDATE".equalsIgnoreCase(action) && args != null && args.has("monthlyFee");
     if (feeUpdate) billing.requireEnabled();
     if (tutor && feeUpdate && (!"MCP".equals(source) || !Set.of("businessId","requestId","action","studentId","monthlyFee").containsAll(args.propertyNames())))
-      throw new AccessDeniedException("원장은 기본 수강료만 바꿀 수 있습니다.");
+      throw new AccessDeniedException("기본 수강료는 다른 학생 정보와 따로 바꿔 주세요.");
     if (tutorRegistration || tutor && feeUpdate) requireOnboardingOperator(p);
     else requireOperator(p);
-    if (tutor && !(tutorRegistration || feeUpdate || "TUITION".equals(area)
-        || "RECORD".equals(area) && "GRADING".equalsIgnoreCase(action)))
+    // 원장 초안은 MCP(코디·Claude 앱 연결) 길로만 만든다 — saveDraft가 그 길에서 학생 연결·학원 분리를 확인한다.
+    if (tutor && (!TUTOR_AREAS.contains(area) || !"MCP".equals(source)))
       throw new AccessDeniedException("원장에게 허용된 학원 업무만 초안으로 만들 수 있습니다.");
     Long bid = allowedBusiness(p, businessId);
     if ("TUTOR".equals(p.role())) jobs.lockDraftOwner(p.userId());
@@ -855,6 +879,7 @@ public class CoordinatorService {
       return view(existing.get(), baseUrl, false);
     }
     if (feeUpdate) identities.requireLinkedStudent(bid,args.path("studentId").asLong());
+    if (feeUpdate && tutor) requireOwnedStudent(p, args.path("studentId").asLong());
     var handler = forArea(area);
     CoordActions.Draft d = tutorRegistration
         ? ((CoordStudentActions) handler).prepareStudent(action, args, false)
@@ -1012,6 +1037,7 @@ public class CoordinatorService {
       } else if (studentBound(d.kind())) {
         Long studentId = ((Number) plan.get("studentId")).longValue();
         plan.put("mcpStudentRef", identities.requireLinkedStudent(bid, studentId).studentRef());
+        if (sharedStudentWrite(d.kind())) requireOwnedStudent(p, studentId);
       }
     }
     String planJson = JSON.writeValueAsString(plan);
@@ -1165,7 +1191,7 @@ public class CoordinatorService {
     if (CoordMonthlyBilling.isKind(j.getKind())) throw new IllegalStateException("청구·입금 기록 정정은 수납 화면에서 확인해 주세요.");
     if (CoordLedgerFileImport.KIND.equals(j.getKind()))
       throw new IllegalStateException("장부에 저장한 거래는 원본과 함께 보존합니다. 장부 화면에서 정정해 주세요.");
-    if ("TUTOR".equals(p.role()) && !KIND_ATTENDANCE.equals(j.getKind()) && !CoordStudentImport.KIND.equals(j.getKind()))
+    if ("TUTOR".equals(p.role()) && !TUTOR_UNDO_KINDS.contains(j.getKind()))
       throw new AccessDeniedException("수납·학생부 기록 정정은 해당 화면에서 확인해 주세요.");
     if (!CoordJob.COMPLETED.equals(j.getStatus())) throw new IllegalStateException("기록이 끝난 요청만 취소할 수 있습니다.");
     if ("DASHBOARD".equals(j.getSource()) && CoordTuitionActions.KINDS.contains(j.getKind())) {
@@ -1316,6 +1342,9 @@ public class CoordinatorService {
     if ("TUTOR".equals(p.role()) && "MCP".equals(j.getSource()) && studentBound(j.getKind()))
       identities.requireCurrentSelection(j.getBusinessId(), plan.path("studentId").asLong(),
           plan.path("mcpStudentRef").asString(null), true);
+    // 초안 뒤에 학생이 다른 학원에도 기록되었으면 원부를 바꾸지 않는다(학원 간 분리, 2026-12-14).
+    if ("TUTOR".equals(p.role()) && sharedStudentWrite(j.getKind()))
+      requireOwnedStudent(p, plan.path("studentId").asLong());
     if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordMonthlyBilling.DECIDE.equals(j.getKind())) {
       var result = CoordMonthlyBilling.BILL.equals(j.getKind()) ? billing.bill(j.getBusinessId(),j.getJobId(),plan)
           : billing.decide(j.getBusinessId(),plan);
