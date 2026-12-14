@@ -260,7 +260,8 @@ class CodiPhoneActionTest {
 
   @Test void givenSchemaAndRules_thenBasicFeaturesDescribedWithoutContactValues() {
     assertThat(CodiPhoneAction.schema()).containsKeys("when", "minutes", "subject");
-    assertThat(CodiPhoneAction.readinessNote(false)).contains("휴대폰 직접 조작 꺼짐", "알람·타이머·일정");
+    assertThat(CodiPhoneAction.readinessNote(false)).contains("phone_action 직접 실행 꺼짐");
+    assertThat(CodiPhoneAction.DESCRIPTION).contains("알람·타이머·일정");
   }
 
   @Test void givenModelLeadAndCard_whenStoredAndShownLive_thenCardTextStaysOutOfTheAnswerBody() {
@@ -295,10 +296,10 @@ class CodiPhoneActionTest {
     String off = CodiPhoneAction.readinessNote(true, disconnected);
     String noHelper = CodiPhoneAction.readinessNote(true, null);
     // then
-    assertThat(on).contains("「코디 도우미」 연결됨", "phone_task", "일정 만들기", "카카오톡", "파일", "승인 카드", "할 수 있는 일",
-            "phone_screen_read", "phone_ask_device_assistant")
-        .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중인");
-    assertThat(off).contains("「코디 도우미」 연결 안 됨", "phone_action 카드로 준비").doesNotContain("연결됨:");
+    // then: 기기 상태는 사실만(연결 여부·할 수 있는 일·휴대폰 도구 이름), 무엇을 할지는 모델이 정한다
+    assertThat(on).contains("「코디 도우미」 연결됨", "할 수 있는 일", "phone_task", "phone_screen_read", "phone_ask_device_assistant")
+        .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중");
+    assertThat(off).contains("「코디 도우미」 연결 안 됨").doesNotContain("연결됨", "할 수 있는 일");
     assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");
   }
 
@@ -308,14 +309,14 @@ class CodiPhoneActionTest {
     // when
     String line = CodiPhoneAction.readinessNote(false, helper);
     // then
-    assertThat(line).contains("「코디 도우미」 연결됨", "진행 중인 휴대폰 작업: 「퍼플렉시티 설치」(08:44부터)", "stopRunning=true",
-            "접근성 꺼짐으로 거절", "[휴대폰에서 직접 실행](시연 앱 기능)만 꺼져", "「코디 도우미」 조작과는 별개")
+    assertThat(line).contains("「코디 도우미」 연결됨", "진행 중 작업 「퍼플렉시티 설치」(08:44부터)",
+            "접근성 꺼짐으로 거절", "phone_action 직접 실행 꺼짐(카드는 공유로 보냄)")
         .doesNotContain("휴대폰 직접 조작 꺼짐");
   }
 
-  @Test void givenPhoneActionDescription_thenCardIsFallbackWhenHelperIsNotConnected() {
-    // given / when / then
-    assertThat(CodiPhoneAction.DESCRIPTION).contains("「코디 도우미」 연결됨", "phone_task", "도우미가 연결되지 않았을 때");
+  @Test void givenPhoneActionDescription_thenItSaysTheUserRunsTheCard() {
+    // given / when / then: 카드는 서버가 실행하지 않고 사용자가 확인해 실행한다는 사실만
+    assertThat(CodiPhoneAction.DESCRIPTION).contains("카드", "서버는 실행하지 않고").doesNotContain("하지 마세요");
   }
 
   @Test void givenStoredCardTurn_whenReopened_thenOnlyLeadTextBecauseCardIsRedrawn() {

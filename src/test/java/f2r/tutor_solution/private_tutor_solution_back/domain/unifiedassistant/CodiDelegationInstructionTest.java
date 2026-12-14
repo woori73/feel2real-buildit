@@ -35,7 +35,7 @@ class CodiDelegationInstructionTest {
         .hasMessageContaining("지시 전문")
         .hasMessageContaining("「NO」, 낱말 1개")
         .hasMessageContaining("message 글만 받습니다")
-        .hasMessageContaining("직접 하세요");
+        .hasMessageContaining("코디가 직접 할 수 있습니다");
   }
 
   @Test
@@ -107,7 +107,7 @@ class CodiDelegationInstructionTest {
         transport -> transport.answer(List.of(), REQUEST, null, null, ignored -> {}, REQUEST, true));
     // then: 모델은 도구 오류(지시 전문·직접 하기)를 들었고, 카드 없이 일한 답이 나온다
     assertThat(bodies).hasSize(2);
-    assertThat(bodies.get(1).toString()).contains("tool_result", "is_error", "지시 전문", "직접 하세요");
+    assertThat(bodies.get(1).toString()).contains("tool_result", "is_error", "지시 전문", "코디가 직접 할 수 있습니다");
     assertThat(reply.phone()).isNull();
     assertThat(reply.text()).isEqualTo("오늘 수업 정리입니다.").doesNotContain("[코디 위임]");
   }
@@ -141,10 +141,12 @@ class CodiDelegationInstructionTest {
   }
 
   @Test
-  void givenToolDescription_whenRead_thenStatesTheSameF2rToolsAndThatTargetIsNotSent() {
+  void givenToolDescription_whenRead_thenStatesDelegationAndThatNumbersAreNotSent() {
     // given / when
     String description = CodiPhoneAction.DESCRIPTION;
-    // then: 사용자의 Claude에 F2R 일을 넘길 까닭이 없다는 사실, target은 가지 않는다는 사실
-    assertThat(description).contains("사용자의 Claude에 연결된 것과 같은 F2R 도구입니다", "target은 외부 비서에게 가지 않습니다");
+    String target = String.valueOf(((Map<?, ?>) CodiPhoneAction.schema().get("target")).get("description"));
+    // then: 다른 AI 비서 앱에 넘길 수 있다는 사실, 번호·주소는 서버가 받지 않는다는 사실(입구를 가볍게 2026-12-14)
+    assertThat(description).contains("다른 AI 비서 앱에 지시 넘기기 DELEGATE");
+    assertThat(target).contains("번호·주소는 서버가 받지 않음");
   }
 }

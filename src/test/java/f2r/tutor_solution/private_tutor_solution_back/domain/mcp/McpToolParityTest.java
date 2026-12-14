@@ -247,7 +247,11 @@ class McpToolParityTest {
           app.remove(CodiAgentMcp.PENDING_APPROVALS);
           app.remove(CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
           assertThat(external).doesNotContainKeys(CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW);
-          assertThat(external.entrySet()).containsAll(app.entrySet());
+          // 코디 쪽은 같은 도구·같은 입력 형식이고 설명만 앞 두 문장으로 줄인다(입구를 가볍게 2026-12-14)
+          var briefed = new TreeMap<String, JsonNode>();
+          external.forEach((name, tool) -> briefed.put(name,
+              json.valueToTree(CodiAgentMcp.brief(json.convertValue(tool, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {})))));
+          assertThat(briefed.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
           missing.removeAll(app.keySet());
           assertThat(allowed).containsAll(missing);

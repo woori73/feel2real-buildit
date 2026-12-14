@@ -81,6 +81,7 @@ class CodiMessagesTest {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
     when(turn.bearer()).thenReturn("synthetic-turn");
+    when(turn.visibleTools()).thenReturn(visible(true));
     server.start();
     try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
         .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
@@ -292,6 +293,12 @@ class CodiMessagesTest {
     assertThat(activity.steps()).extracting(CodiToolActivity.Step::status).containsExactly("failed");
   }
 
+  /** 핵심 도구(비서방 읽기)만 켜진 턴, wiki=true면 Wiki 도구를 찾은 턴. */
+  static Map<String, List<String>> visible(boolean wiki) {
+    return Map.of(CodiAgentMcp.F2R_SERVER, List.of("assistant_room_read"),
+        CodiAgentMcp.WIKI_SERVER, wiki ? List.of("get_final_context") : List.of(), CodiAgentMcp.LOCAL_TOOLS, List.of());
+  }
+
   final Clock clock = Clock.fixed(Instant.parse("2026-12-07T09:25:00Z"), ZoneOffset.UTC);
   final CodiMessages messages =
       new CodiMessages(false, false, "", "claude-haiku-5-5", "claude-sonnet-5-5", clock);
@@ -345,6 +352,7 @@ class CodiMessagesTest {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://feel2real.co.kr/mcp");
     when(turn.bearer()).thenReturn("synthetic");
+    when(turn.visibleTools()).thenReturn(visible(false));
     var request =
         messages.request(
             List.of(new CodiMessages.Exchange("질문", "이전 답")),
@@ -355,10 +363,11 @@ class CodiMessagesTest {
     assertThat(request.model().asString()).isEqualTo("claude-sonnet-5-5");
     assertThat(request.thinking()).isPresent();
     assertThat(request.maxTokens()).isGreaterThanOrEqualTo(8192);
-    assertThat(request.mcpServers().orElseThrow()).hasSize(2);
-    assertThat(request.tools().orElseThrow()).hasSize(5);
+    // 웹 검색·웹 읽기·f2r_find_tools·F2R 묶음(핵심 도구만 켬). Wiki는 찾은 도구가 없으면 붙이지 않는다.
+    assertThat(request.mcpServers().orElseThrow()).hasSize(1);
+    assertThat(request.tools().orElseThrow()).hasSize(4);
     var base = request.system().orElseThrow().asBetaTextBlockParams().getFirst();
-    assertThat(base.text()).contains("결제·송금·이체는 사용자가 승인").doesNotContain("인강", "대전");
+    assertThat(base.text()).contains(CodiAgentMcp.FIND_TOOLS).doesNotContain("인강", "대전");
     assertThat(base.cacheControl()).isPresent();
     assertThat(request.messages().toString()).contains("cacheControl", "이전 답");
   }
@@ -375,16 +384,16 @@ class CodiMessagesTest {
     assertThat(user).contains("이거 어떻게 써?", "image");
     String tools = request.tools().orElseThrow().toString();
     assertThat(tools).contains("web_search_20260318", "web_fetch_20260318");
-    var system = request.system().orElseThrow().toString();
-    assertThat(system).contains("제조사 공식 설명서", "cacheControl");
+    assertThat(request.system().orElseThrow().toString()).contains("cacheControl");
   }
 
   @Test
-  void givenAcademyTurn_whenBuildingRequest_thenCachedSystemCarriesTheSameConnectorGuideAsTheClaudeApp() {
+  void givenAcademyTurn_whenBuildingRequest_thenCachedSystemSaysToolsAreFoundOnDemand() {
     // given
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://feel2real.co.kr/mcp");
     when(turn.bearer()).thenReturn("synthetic");
+    when(turn.visibleTools()).thenReturn(visible(false));
 
     // when
     var connected = messages.request(List.of(), "적중 분석해 줘", null, turn).system().orElseThrow()
@@ -392,9 +401,9 @@ class CodiMessagesTest {
     var personal = messages.request(List.of(), "안녕", null, null).system().orElseThrow()
         .asBetaTextBlockParams().getFirst();
 
-    // then: F2R·Wiki 커넥터 안내문(적중 리포트·내신 Wiki 사용법)이 캐시되는 고정 블록에 들어가고, 도구 없는 대화는 그대로다
+    // then: 긴 커넥터 안내문 대신 「도구는 f2r_find_tools로 찾는다」 한 줄이 캐시되는 고정 블록에 들어간다
     assertThat(connected.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, true))
-        .contains("f2r_hit_report_draft", "get_jikbo_context");
+        .contains(CodiAgentMcp.FIND_TOOLS).doesNotContain("f2r_hit_report_draft", "get_jikbo_context");
     assertThat(connected.cacheControl()).isPresent();
     assertThat(personal.text()).isEqualTo(CodiMessages.system(CodiMessages.CLAUDE, false));
   }
@@ -420,6 +429,7 @@ class CodiMessagesTest {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
     when(turn.bearer()).thenReturn("synthetic-turn-only");
+    when(turn.visibleTools()).thenReturn(visible(false));
     try (var transport =
         new CodiMessages(
             com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
@@ -440,14 +450,16 @@ class CodiMessagesTest {
       assertThat(reply.usage().output()).isEqualTo(15);
       assertThat(beta.get()).contains("mcp-client-2025-11-20");
       var body = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent.get());
-      assertThat(body.path("tools").get(2).path("type").asText()).isEqualTo("web_search_20260318");
-      assertThat(body.path("tools").get(3).path("type").asText()).isEqualTo("web_fetch_20260318");
-      assertThat(body.path("tools").get(3).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
+      assertThat(body.path("tools").get(0).path("type").asText()).isEqualTo("web_search_20260318");
+      assertThat(body.path("tools").get(1).path("type").asText()).isEqualTo("web_fetch_20260318");
+      assertThat(body.path("tools").get(1).path("max_uses").asInt()).isEqualTo(CodiLimits.WEB_USES);
+      assertThat(body.path("tools").get(2).path("name").asText()).isEqualTo(CodiAgentMcp.FIND_TOOLS);
       assertThat(body.path("stream").asBoolean()).isTrue();
       assertThat(body.path("thinking").path("type").asText()).isEqualTo("adaptive");
       assertThat(body.path("mcp_servers").get(0).path("authorization_token").asText())
           .isEqualTo("synthetic-turn-only");
-      assertThat(body.path("tools").get(0).path("mcp_server_name").asText()).isEqualTo("f2r");
+      assertThat(body.path("tools").get(3).path("mcp_server_name").asText()).isEqualTo("f2r");
+      assertThat(body.path("tools").get(3).path("default_config").path("enabled").asBoolean()).isFalse();
     } finally {
       server.stop(0);
     }

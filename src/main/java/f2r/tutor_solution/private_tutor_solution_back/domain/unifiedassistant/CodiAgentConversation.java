@@ -539,18 +539,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       String situation = turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
-      var reply = CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
+      // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
+      java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
+          : text -> handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), text);
+      var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
           route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
-          Boolean.TRUE.equals(body.phoneReady())));
-      if (reply.phone() != null && "DELEGATE".equals(reply.phone().action())) {
-        String content = question + " " + reply.phone().message();
-        String blocked = CodiPhoneAction.privateMatch(content);
-        if (blocked == null && academy != CodiAppAccess.PERSONAL
-            && !content.equals(handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), content)))
-          blocked = CodiPhoneAction.ROSTER_NAME_MATCH;
-        if (blocked != null)
-          reply = new CodiMessages.Reply(CodiPhoneAction.privateNotice(blocked), reply.model(), reply.usage());
-      }
+          Boolean.TRUE.equals(body.phoneReady()))));
       activity.finish();
       var answer = reply;
       var assistantNames = body.assistantNameMap();

@@ -76,10 +76,10 @@ class CodiNextStepsTest {
   }
 
   @Test
-  void givenSharedSystemPrompt_whenBothProvidersUseIt_thenItAsksForBlockAndForbidsAccountQuestions() {
+  void givenSharedSystemPrompt_whenBothProvidersUseIt_thenItExplainsTheBlockAndLeavesAccountSafetyToTheServer() {
     // given / when
     String system = CodiMessages.system(CodiMessages.CLAUDE, false);
-    // then
-    assertThat(system).contains("[[다음:").contains("/codi/setup#billing-account").contains("계좌번호·카드번호는 대화에서 묻거나 받지 않습니다");
+    // then: 추천 버튼 표시는 설명하고, 계좌 질문은 서버가 답을 마칠 때 설정 링크로 바꾼다(위 두 시험)
+    assertThat(system).contains("[[다음:").doesNotContain("계좌번호·카드번호");
   }
 }

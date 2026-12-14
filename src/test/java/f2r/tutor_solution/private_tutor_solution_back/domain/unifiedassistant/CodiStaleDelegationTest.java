@@ -53,11 +53,10 @@ class CodiStaleDelegationTest {
     // when
     var recall = memories.context(owner, LATER_REQUEST, false);
     String memory = recall.memory(LATER_REQUEST);
-    // then: 기억 자료는 요청과 떨어진 맥락 블록용 글이고, 날짜가 붙은 참고 자료이며 「승인한」 지시로 불리지 않고 지금 요청이 우선이라고 적혀 있다
+    // then: 기억 자료는 요청과 떨어진 맥락 블록용 글이고, 날짜가 붙은 기록이며 「승인한」 지시로 불리지 않는다
     assertThat(recall.prompt()).isEqualTo(LATER_REQUEST + memory);
     assertThat(memory).startsWith(CodiMemories.RECALL_HEADER).doesNotContain(LATER_REQUEST);
-    assertThat(memory).contains("\"저장일\":\"2026-12-09\"", "지금 요청이 기억과 다르면 지금 요청을 따릅니다")
-        .doesNotContain("사용자가 승인한");
+    assertThat(memory).contains("\"저장일\":\"2026-12-09\"", "마지막 저장일").doesNotContain("사용자가 승인한");
   }
 
   @Test
@@ -92,12 +91,11 @@ class CodiStaleDelegationTest {
     var reply = CodiMessagesPhoneTest.withServer(bodies,
         (exchange, call) -> CodiAgentTransportTest.sendStream(exchange, false, "분석 자료를 만들었습니다."),
         transport -> transport.answer(history, LATER_REQUEST, null, null, ignored -> {}, LATER_REQUEST, true));
-    // then: 시스템은 지난 처리 방식이 그 일의 기록이고 지금 말이 우선이라는 사실을, 위임 도구는 받는 비서가 글만 받는다는 사실을 담는다
+    // then: 시스템은 사실 머리말뿐이고(규칙 없음), 위임 도구는 다른 AI 비서 앱에 지시를 넘길 수 있다는 사실만 담는다
     var body = bodies.getFirst();
-    assertThat(body.path("system").toString()).contains("지난 대화 요약과 기억은 그때까지의 기록입니다. 지금 요청이 그와 다르면 지금 요청을 따릅니다.");
+    assertThat(body.path("system").toString()).doesNotContain("지금 요청을 따릅니다");
     var tools = body.path("tools");
-    assertThat(tools.get(tools.size() - 1).path("description").asText())
-        .contains("message 글만 받습니다", "첨부 사진·파일 읽기, 분석·보고서·문서 작성");
+    assertThat(tools.get(tools.size() - 1).path("description").asText()).contains("다른 AI 비서 앱에 지시 넘기기 DELEGATE");
     assertThat(CodiMessagesPhoneTest.lastUserText(body)).isEqualTo(LATER_REQUEST);
     assertThat(reply.phone()).isNull();
   }
@@ -186,7 +184,7 @@ class CodiStaleDelegationTest {
         "[휴대폰의 다른 비서 앱 — 이 대화·자료를 보지 못함] 「예시 비서」=ASSISTANT_A");
     assertThat(context.indexOf("수납 확인")).isLessThan(context.indexOf("[코디 기억]"));
     assertThat(context.indexOf("[코디 기억]")).isLessThan(context.indexOf("[기기 상태]"));
-    assertThat(sent.path("system").get(0).path("text").asText()).startsWith(CodiMessages.CORE);
+    assertThat(sent.path("system").get(0).path("text").asText()).startsWith(CodiMessages.HEADER);
   }
 
   @Test

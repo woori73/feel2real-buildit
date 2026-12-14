@@ -140,9 +140,7 @@ public class CoordStatementFiles {
     for (Staged s : files) {
       parts.add(s.fileId() + "(" + s.extension() + ", " + Math.max(1, s.bytes().length / 1024) + "KB, " + s.origin() + ")");
     }
-    return "\n[이번 턴 첨부 거래내역 파일] " + String.join(", ", parts)
-        + " — 은행·카드매출 거래내역이면 f2r_ledger_file_prepare(fileId)로 읽어 기관·기간·건수·입금합계·출금합계를 보여 주세요."
-        + " 은행 파일은 어느 은행인지(siteCode) 대화에서 알 수 있으면 함께 넣습니다.\n";
+    return "\n[이번 턴 첨부 거래내역 파일] " + String.join(", ", parts) + " (f2r_ledger_file_prepare가 fileId로 읽음)\n";
   }
 
   private void purge(Deque<Staged> list) {
