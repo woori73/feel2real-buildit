@@ -522,6 +522,13 @@ class CodiMessages implements AutoCloseable {
             });
             if (preview instanceof CodiToolActivity activity) event.contentBlockStart().ifPresent(start -> {
               var block = start.contentBlock();
+              // 답 전에 생각하는 동안 「생각 중」 한 줄(기록에 남지 않음). 다음 블록이 시작되면 끝난 것으로 바꾼다.
+              if (block.isThinking() || block.isRedactedThinking()) activity.thinking("");
+              else activity.thought();
+              block.serverToolUse().filter(use -> "web_search".equals(use.name().asString()))
+                  .ifPresent(use -> activity.progress(use.id(), CodiToolActivity.WEB_LABEL, "", false));
+              block.webSearchToolResult().ifPresent(result -> activity.progress(result.toolUseId(),
+                  CodiToolActivity.WEB_LABEL, CodiToolActivity.WEB_DONE, true));
               block.mcpToolUse().ifPresent(use -> activity.start(use.serverName(),use.id(),use.name()));
               block.mcpToolResult().ifPresent(result -> {
                 boolean failed = result._isError().asKnown().orElse(false);

@@ -245,7 +245,7 @@
   const app = $('codiChat'), log = $('codiWorkLog'), form = $('codiWorkForm'), input = $('codiWorkCommand'),
     area = $('codiWorkArea'), sendButton = $('codiWorkSend'), voiceStatus = $('codiWorkVoiceStatus');
   if (!app || !log || !form || !input) return;
-  let principal = null, audio = null, speechPlugin = null, webRecognizer = null, stopAudio = null;
+  let principal = null, audio = null, stopAudio = null;
 
   // ---------- 목소리 고르기: female = 평소 Supertonic F1, 시연 모드 미나(ElevenLabs), male = Supertonic M1 ----------
   let voice = 'female';
@@ -371,33 +371,29 @@
   }
 
   // ---------- 듣기(받아쓰기) ----------
+  // ChatGPT 앱처럼: 말 한 차례를 통째로 녹음하고(조용해지면 끝) 서버 받아쓰기로 한 번에 글로 바꾼다. 말 길이 상한 없음.
   let turnInput;
-  function listen() {
-    return new Promise((resolve, reject) => {
-      const owner = principal;
-      let finalText = '', notice = '';
-      turnInput = window.codiSpeech.createVoiceInput({
-        plugin: window.codiSpeech.speechPlugin(), mode: 'talk',
-        current: () => principal === owner && loop.isRunning(),
-        maxLength: Infinity,
-        readDraft: () => ({value: input.value, start: input.value.length, end: input.value.length}),
-        writeDraft: text => {
-          input.value = text;
-          input.dataset.voiceDraft = 'true';
-          input.dispatchEvent(new Event('input', {bubbles: true}));
-        },
-        onFinalized: text => { finalText = text; },
-        interim: text => { voiceStatus.textContent = text; },
-        message: text => { notice = text; },
-        state: value => {
-          if (value !== 'idle') return;
-          turnInput = null;
-          if (!finalText && notice) reject(new RecognitionNotice(notice));
-          else resolve(finalText);
-        }
-      });
-      void turnInput.start();
-    });
+  async function listen() {
+    const owner = principal;
+    const turn = window.codiSpeech?.recordTurn();
+    if (!turn) throw new RecognitionNotice('이 화면에서는 음성 대화를 쓸 수 없습니다. 코디 앱을 최신 버전으로 업데이트해 주세요.');
+    turnInput = turn;
+    let text = '';
+    try {
+      const blob = await turn.result;
+      if (!blob || turnInput !== turn || principal !== owner || !loop.isRunning()) return '';
+      if (voiceStatus) voiceStatus.textContent = '🎙 음성 대화 · 받아쓰는 중…';
+      text = await window.codiSpeech.transcribe(blob);
+    } catch (error) {
+      throw new RecognitionNotice(window.codiSpeech.voiceError(error));
+    } finally {
+      if (turnInput === turn) turnInput = null;
+    }
+    if (principal !== owner || !loop.isRunning()) return '';
+    input.value = text;
+    input.dataset.voiceDraft = 'true';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    return text;
   }
   function stopListening() { turnInput?.cancel(); turnInput=null; }
 

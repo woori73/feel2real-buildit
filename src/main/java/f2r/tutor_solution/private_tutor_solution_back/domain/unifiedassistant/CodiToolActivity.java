@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Only server-defined labels, ordinal numbers and outcomes reach the browser or history. */
+/**
+ * Only server-defined labels, ordinal numbers and outcomes reach history. The one exception is the live 「생각 중」 line:
+ * its reasoning-summary headline is shown on screen only and replaced by a fixed phrase before anything is saved.
+ */
 final class CodiToolActivity implements Consumer<String> {
   record Step(int index, String label, String status, String summary) {}
   private static final Map<String,String> LABELS = Map.ofEntries(
@@ -32,6 +35,9 @@ final class CodiToolActivity implements Consumer<String> {
   static String knownLabel(String tool) { return LABELS.get(tool); }
 
   private final Map<String,Step> calls = new LinkedHashMap<>();
+  /** 화면에만 보이고 대화 기록(steps)에는 남지 않는 줄(생각 중·도구 준비). */
+  private final java.util.Set<String> live = new java.util.HashSet<>();
+  private String thinkingShown;
   private final Consumer<String> text;
   private final Consumer<Step> notify;
 
@@ -65,6 +71,52 @@ final class CodiToolActivity implements Consumer<String> {
     var step = new Step(old == null ? calls.size() + 1 : old.index(), label, done ? "done" : "running", summary);
     calls.put(id, step);
     notify.accept(step);
+  }
+
+  static final String THINKING_STEP = "thinking";
+  static final String THINKING_LABEL = "생각 중";
+  static final String THINKING_DONE = "생각을 정리했습니다.";
+  static final String TOOLS_LABEL = "도구 준비";
+  static final String TOOLS_DONE = "도구를 준비했습니다.";
+  static final String WEB_LABEL = "웹 검색";
+  static final String WEB_DONE = "검색을 마쳤습니다.";
+  static final int HEADLINE_CHARS = 80;
+
+  /**
+   * 모델이 답 전에 생각하는 동안 「생각 중」 한 줄을 띄운다. summary: 지금까지 받은 생각 요약 글(없으면 빈 줄).
+   * 요약의 제목 한 줄만 화면에 잠깐 보이고, 생각이 끝나면 서버 고정 문구로 바뀐다. 이 줄은 대화 기록에 남지 않는다.
+   */
+  void thinking(String summary) {
+    String headline = headline(summary);
+    var old = calls.get(THINKING_STEP);
+    if (old != null && old.status().equals("running") && headline.equals(thinkingShown)) return;
+    thinkingShown = headline;
+    live.add(THINKING_STEP);
+    progress(THINKING_STEP, THINKING_LABEL, headline, false);
+  }
+
+  /** 생각이 끝났다(답 글·도구 호출로 넘어감). 「생각 중」 줄이 돌고 있을 때만 고친다. */
+  void thought() {
+    var old = calls.get(THINKING_STEP);
+    thinkingShown = null;
+    if (old != null && old.status().equals("running")) progress(THINKING_STEP, THINKING_LABEL, THINKING_DONE, true);
+  }
+
+  /** 화면에만 잠깐 보이는 진행 줄(도구 준비 등). 대화 기록에는 남지 않는다. */
+  void liveProgress(String id, String label, String summary, boolean done) {
+    live.add(id);
+    progress(id, label, summary, done);
+  }
+
+  /** 생각 요약 글에서 화면에 보일 제목 한 줄: 마지막 「**제목**」, 없으면 첫 줄. 길면 자른다. */
+  static String headline(String summary) {
+    if (summary == null || summary.isBlank()) return "";
+    String text = summary.strip();
+    int close = text.lastIndexOf("**");
+    int open = close > 0 ? text.lastIndexOf("**", close - 1) : -1;
+    String line = open >= 0 && close > open + 2 ? text.substring(open + 2, close) : text.lines().findFirst().orElse("");
+    line = line.replace("**", "").replace('#', ' ').strip();
+    return line.length() <= HEADLINE_CHARS ? line : line.substring(0, HEADLINE_CHARS - 1) + "…";
   }
 
   // Only structural counts may leave this boundary. Never use provider text as a label or summary.
@@ -130,6 +182,18 @@ final class CodiToolActivity implements Consumer<String> {
         modelLabel(model, "unknown"), outcome, clicks, Math.max(0, java.time.Duration.between(started, end).toMillis()));
   }
 
-  void finish() { List.copyOf(calls.keySet()).forEach(id -> result(id, true, "")); }
-  List<Step> steps() { return List.copyOf(calls.values()); }
+  void finish() {
+    thought();
+    List.copyOf(calls.keySet()).forEach(id -> {
+      if (live.contains(id)) {
+        var old = calls.get(id);
+        if (old.status().equals("running")) progress(id, old.label(), "", true);
+      } else result(id, true, "");
+    });
+  }
+
+  /** 대화 기록에 남길 줄(화면에만 잠깐 보인 생각 중·도구 준비 줄은 뺀다). */
+  List<Step> steps() {
+    return calls.entrySet().stream().filter(e -> !live.contains(e.getKey())).map(Map.Entry::getValue).toList();
+  }
 }

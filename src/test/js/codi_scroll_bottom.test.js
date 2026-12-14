@@ -75,3 +75,11 @@ test('given 자리를 비운 사이 새 답이 옴 when 돌아오면 then 새 �
   // then
   assert.equal(target, 'newest');
 });
+test('given 맨 아래에 붙은 대화 when 그린 뒤 글 높이가 커지면 then 맨 아래로 다시 맞추고 읽던 자리는 그대로 둔다', () => {
+  // given
+  const { stickTop } = require('../../main/resources/static/js/codi_scroll_bottom.js');
+  // when / then
+  assert.equal(stickTop(true, 2028, 800, 1200), 2028);
+  assert.equal(stickTop(true, 2000, 800, 1200), null);
+  assert.equal(stickTop(false, 2028, 800, 300), null);
+});

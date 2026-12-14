@@ -42,8 +42,8 @@ public class CodiVoiceController {
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(audioType(audio))).body(audio);
   }
 
-  /** 받아쓰기 한 번의 녹음(WAV, 3분·6MB까지)을 다시 받아쓴다. 녹음은 메모리에서만 쓰고 저장하지 않는다. */
-  @PostMapping(value = "/dictation", consumes = "audio/wav", produces = MediaType.APPLICATION_JSON_VALUE)
+  /** 말 한 번의 녹음(브라우저 녹음 webm·mp4·ogg 또는 WAV, 25MB까지)을 받아쓴다. 녹음은 메모리에서만 쓰고 저장하지 않는다. */
+  @PostMapping(value = "/dictation", consumes = "audio/*", produces = MediaType.APPLICATION_JSON_VALUE)
   public Map<String, String> dictation(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       HttpServletRequest request, HttpServletResponse response) throws IOException {
     requireOrigin(request, response);
@@ -51,11 +51,11 @@ public class CodiVoiceController {
     if (request.getContentLengthLong() > CodiDictation.MAX_BYTES) throw tooLarge();
     byte[] audio = request.getInputStream().readNBytes(CodiDictation.MAX_BYTES + 1);
     if (audio.length > CodiDictation.MAX_BYTES) throw tooLarge();
-    return Map.of("text", dictation.transcribe(audio));
+    return Map.of("text", dictation.transcribe(audio, request.getContentType()));
   }
 
   private static ResponseStatusException tooLarge() {
-    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "받아쓰기는 3분까지입니다.");
+    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "녹음은 25MB까지 받아쓸 수 있습니다.");
   }
 
   /** 무료 목소리(Supertonic)는 wav, ElevenLabs(시연 모드)는 mp3다. 파일 머리(RIFF)로 구분한다. */

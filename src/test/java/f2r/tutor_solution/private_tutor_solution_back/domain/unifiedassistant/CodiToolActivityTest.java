@@ -31,4 +31,32 @@ class CodiToolActivityTest {
       capture.stop();
     }
   }
+
+  @Test
+  void givenReasoningSummaryText_whenMakingHeadline_thenLastBoldTitleOrFirstLineWithinLimit() {
+    // given / when / then
+    assertThat(CodiToolActivity.headline("**출결 확인**\n\n학생을 찾는다.\n\n**수납 정리**\n\n이번 달")).isEqualTo("수납 정리");
+    assertThat(CodiToolActivity.headline("학생을 찾는다.\n다음 줄")).isEqualTo("학생을 찾는다.");
+    assertThat(CodiToolActivity.headline(null)).isEmpty();
+    assertThat(CodiToolActivity.headline("가".repeat(200))).hasSize(CodiToolActivity.HEADLINE_CHARS);
+  }
+
+  @Test
+  void givenThinkingThenTool_whenTurnFinishes_thenThinkingEndsDoneAndOnlyToolStaysInRecord() {
+    // given
+    var shown = new java.util.ArrayList<CodiToolActivity.Step>();
+    var activity = new CodiToolActivity(ignored -> {}, shown::add);
+    activity.thinking("");
+    activity.thinking("**학생 찾기**");
+    activity.thinking("**학생 찾기**"); // 같은 제목은 다시 알리지 않는다
+    activity.start("f2r", "mcp_1", "f2r_student_search");
+    activity.result("mcp_1", false, "결과 1건을 확인했습니다.");
+    // when
+    activity.finish();
+    // then
+    assertThat(shown).extracting(CodiToolActivity.Step::summary)
+        .containsExactly("", "학생 찾기", "", "결과 1건을 확인했습니다.", CodiToolActivity.THINKING_DONE);
+    assertThat(shown.getLast().status()).isEqualTo("done");
+    assertThat(activity.steps()).extracting(CodiToolActivity.Step::label).containsExactly("학생 찾기");
+  }
 }

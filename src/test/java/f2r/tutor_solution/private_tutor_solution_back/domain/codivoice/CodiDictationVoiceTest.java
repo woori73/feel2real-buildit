@@ -49,12 +49,12 @@ class CodiDictationVoiceTest {
   }
 
   @Test
-  void given_받아쓰기_녹음_when_다듬기_then_모델과_힌트와_녹음을_보내고_글만_돌려준다() {
+  void given_예전_앱_WAV_녹음_when_받아쓰기_then_모델과_힌트와_녹음을_보내고_글만_돌려준다() {
     // given
     var sent = new ArrayList<Sent>();
     CodiDictation dictation = dictation(sent, 200, "{\"text\":\" 퍼플렉시티와 연결이 되었다. \"}");
     // when
-    String text = dictation.transcribe(wav(2));
+    String text = dictation.transcribe(wav(2), "audio/wav");
     // then
     assertThat(text).isEqualTo("퍼플렉시티와 연결이 되었다.");
     assertThat(sent).hasSize(1);
@@ -65,17 +65,43 @@ class CodiDictationVoiceTest {
   }
 
   @Test
-  void given_3분_넘는_녹음_또는_WAV_아님_when_다듬기_then_보내지_않고_거절() {
+  void given_브라우저가_통째로_녹음한_긴_말_webm_when_받아쓰기_then_길이_상한_없이_webm_그대로_한_번_보낸다() {
+    // given: 5분짜리 말 한 번(opus 약 4KB/초). 예전 3분 상한이면 잘렸다.
+    var sent = new ArrayList<Sent>();
+    CodiDictation dictation = dictation(sent, 200, "{\"text\":\"내일 오후 세 시 수업을 네 시로 옮기고 학부모님들께 안내 문자 보낼 준비해 줘\"}");
+    byte[] webm = new byte[5 * 60 * 4000];
+    webm[0] = 0x1a; webm[1] = 0x45; webm[2] = (byte) 0xdf; webm[3] = (byte) 0xa3;
+    // when
+    String text = dictation.transcribe(webm, "audio/webm;codecs=opus");
+    // then
+    assertThat(text).isEqualTo("내일 오후 세 시 수업을 네 시로 옮기고 학부모님들께 안내 문자 보낼 준비해 줘");
+    assertThat(sent).hasSize(1);
+    assertThat(sent.getFirst().body()).contains("filename=\"dictation.webm\"", "Content-Type: audio/webm\r\n");
+  }
+
+  @Test
+  void given_녹음_형식별_when_파일_이름_then_OpenAI가_아는_확장자() {
+    // given / when / then
+    assertThat(CodiDictation.fileName("audio/mp4")).isEqualTo("dictation.mp4");
+    assertThat(CodiDictation.fileName("audio/ogg;codecs=opus")).isEqualTo("dictation.ogg");
+    assertThat(CodiDictation.fileName("audio/wav")).isEqualTo("dictation.wav");
+  }
+
+  @Test
+  void given_25MB_넘는_녹음_또는_빈_녹음_또는_모르는_형식_when_받아쓰기_then_보내지_않고_거절() {
     // given
     var sent = new ArrayList<Sent>();
     CodiDictation dictation = dictation(sent, 200, "{\"text\":\"x\"}");
     // when / then
-    assertThatThrownBy(() -> dictation.transcribe(wav(181)))
+    assertThatThrownBy(() -> dictation.transcribe(new byte[CodiDictation.MAX_BYTES + 1], "audio/webm"))
         .isInstanceOfSatisfying(ResponseStatusException.class,
             e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE));
-    assertThatThrownBy(() -> dictation.transcribe("not audio at all, definitely more than forty four bytes long".getBytes()))
+    assertThatThrownBy(() -> dictation.transcribe(new byte[0], "audio/webm"))
         .isInstanceOfSatisfying(ResponseStatusException.class,
             e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    assertThatThrownBy(() -> dictation.transcribe(new byte[10], "video/quicktime"))
+        .isInstanceOfSatisfying(ResponseStatusException.class,
+            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE));
     assertThat(sent).isEmpty();
   }
 
@@ -85,8 +111,8 @@ class CodiDictationVoiceTest {
     var off = new CodiDictation(false, "gpt-transcribe", "", ENDPOINT, () -> "sk-test", (u, k, t, b) -> null);
     var noKey = new CodiDictation(true, "gpt-transcribe", "", ENDPOINT, () -> null, (u, k, t, b) -> null);
     // when / then
-    assertThatThrownBy(() -> off.transcribe(wav(1))).isInstanceOf(DemoFeatureDisabledException.class);
-    assertThatThrownBy(() -> noKey.transcribe(wav(1))).isInstanceOf(DemoFeatureDisabledException.class);
+    assertThatThrownBy(() -> off.transcribe(wav(1), "audio/wav")).isInstanceOf(DemoFeatureDisabledException.class);
+    assertThatThrownBy(() -> noKey.transcribe(wav(1), "audio/wav")).isInstanceOf(DemoFeatureDisabledException.class);
   }
 
   @Test
@@ -94,7 +120,7 @@ class CodiDictationVoiceTest {
     // given
     CodiDictation dictation = dictation(new ArrayList<>(), 500, "{\"error\":{}}");
     // when / then
-    assertThatThrownBy(() -> dictation.transcribe(wav(1)))
+    assertThatThrownBy(() -> dictation.transcribe(wav(1), "audio/wav"))
         .isInstanceOfSatisfying(ResponseStatusException.class,
             e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
   }
