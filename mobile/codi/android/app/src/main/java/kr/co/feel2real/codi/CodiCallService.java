@@ -377,12 +377,13 @@ public final class CodiCallService extends Service {
     params.x = 0;
     params.y = CodiCall.edgeY(getResources().getDisplayMetrics().heightPixels, dp(CodiCall.FACE_DP + 8));
 
-    // 얼굴을 끌면 옮기고, 그냥 누르면 펼치거나 접는다(펼친 카드의 「코디 열기」로 코디로 돌아간다).
+    // 얼굴을 끌면 옮기고, 한 번 누르면 말을 보내고(코디가 답한다), 길게 누르면 카드를 펼치거나 접는다.
     face.setOnTouchListener(
         new View.OnTouchListener() {
           float downX, downY;
           int startX, startY;
           boolean moved;
+          long downAt;
 
           @Override
           public boolean onTouch(View view, MotionEvent event) {
@@ -393,6 +394,7 @@ public final class CodiCallService extends Service {
                 startX = params.x;
                 startY = params.y;
                 moved = false;
+                downAt = event.getEventTime();
                 return true;
               case MotionEvent.ACTION_MOVE:
                 float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
@@ -404,7 +406,12 @@ public final class CodiCallService extends Service {
                 }
                 return true;
               case MotionEvent.ACTION_UP:
-                setBubbleExpanded(CodiCall.expandedAfterTap(bubbleExpanded, moved));
+                CodiCall.FaceTap tap = CodiCall.faceTap(bubbleExpanded, moved, event.getEventTime() - downAt);
+                if (tap == CodiCall.FaceTap.TOGGLE) setBubbleExpanded(!bubbleExpanded);
+                if (tap == CodiCall.FaceTap.SEND) {
+                  sendTurn();
+                  toast(CodiCall.SENT_TURN);
+                }
                 return true;
               default:
                 return false;

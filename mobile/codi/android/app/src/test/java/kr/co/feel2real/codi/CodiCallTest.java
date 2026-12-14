@@ -123,17 +123,14 @@ public class CodiCallTest {
     }
 
     @Test
-    public void givenFoldedBubble_whenFaceTappedOrDragged_thenTapTogglesAndDragKeepsState() {
+    public void givenFoldedFace_whenTappedOnce_thenSendsTurnAndLongPressOpensCard() {
         // given
-        boolean folded = false;
-        // when
-        boolean afterTap = CodiCall.expandedAfterTap(folded, false);
-        boolean afterSecondTap = CodiCall.expandedAfterTap(afterTap, false);
-        boolean afterDrag = CodiCall.expandedAfterTap(folded, true);
-        // then: 큰 카드는 사용자가 얼굴을 눌렀을 때만 펼친다
-        assertTrue(afterTap);
-        assertFalse(afterSecondTap);
-        assertFalse(afterDrag);
+        boolean folded = false, expanded = true;
+        // when / then: 한 번 누름 = 말 보내기, 길게 누름 = 카드 펼침, 펼친 뒤 누름 = 접기, 끌기 = 아무것도 안 함
+        assertEquals(CodiCall.FaceTap.SEND, CodiCall.faceTap(folded, false, 120L));
+        assertEquals(CodiCall.FaceTap.TOGGLE, CodiCall.faceTap(folded, false, CodiCall.LONG_PRESS_MS));
+        assertEquals(CodiCall.FaceTap.TOGGLE, CodiCall.faceTap(expanded, false, 120L));
+        assertEquals(CodiCall.FaceTap.NONE, CodiCall.faceTap(folded, true, 120L));
     }
 
     @Test
