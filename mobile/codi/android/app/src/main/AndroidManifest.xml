@@ -153,6 +153,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 코디 화면 녹음(getUserMedia): WebView가 마이크를 열 때 RECORD_AUDIO와 함께 이 권한을 요구한다. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 「보여 주며 묻기」: 코디 화면 안 뒷카메라 미리보기(WebView getUserMedia). 사용자가 누를 때만 묻고, 장면은 질문할 때 한 장씩만 보낸다. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- 코디 연락처: 원장 동의 화면 뒤에만 요청. 번호는 휴대폰에서 해시로 바꿔 「코디 사용 중」 맞추기에만 쓴다. -->

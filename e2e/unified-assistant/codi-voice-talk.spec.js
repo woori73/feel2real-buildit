@@ -1,5 +1,6 @@
 const { test } = require('@playwright/test');
 const { open, say, expect } = require('./codi-agent-fixture.cjs');
+const { fakeMicrophone, fakeDictation } = require('./codi-voice-media.cjs');
 
 test('given 전화 비서 통화 when 코디 화면 then 이름·용건·회신 시간 카드', async ({ page }) => {
   // given
@@ -44,64 +45,37 @@ test('given 남성 목소리 when 「소리로 답해」라고 말하면 then �
 });
 
 async function openAndroidVoice(page, options = {}) {
-  await page.addInitScript(() => {
-    const listeners = { partialResults: new Set(), listeningState: new Set() };
-    let result, failure;
-    const probe = window.speechProbe = {
-      starts: 0, stops: 0, peakListeners: 0,
-      count: () => listeners.partialResults.size + listeners.listeningState.size,
-      partial: text => listeners.partialResults.forEach(callback => callback({ matches: [text] })),
-      fail: () => failure(new Error('Network error')),
-      final: text => result({ matches: [text] })
-    };
-    window.Capacitor = { getPlatform: () => 'android', Plugins: { SpeechRecognition: {
-      available: async () => ({ available: true, partialWithFinal: true, readyEvents: true }),
-      checkPermissions: async () => ({ speechRecognition: 'granted' }),
-      async addListener(name, callback) {
-        const group = listeners[name];
-        group.add(callback);
-        probe.peakListeners = Math.max(probe.peakListeners, group.size);
-        return { remove: async () => { group.delete(callback); } };
-      },
-      start(options) {
-        if (!options.partialResults || !options.waitForFinal) throw Error('expected partial and final callbacks');
-        probe.starts++;
-        return new Promise((resolve, reject) => { result = resolve; failure = reject; });
-      },
-      async stop() { probe.stops++; failure?.(new Error('CANCELLED')); }
-    } } };
-  });
-  return open(page, options);
+  await fakeMicrophone(page);
+  const session = await open(page, options);
+  await fakeDictation(page);
+  return session;
 }
 
-test('given 첫 전화 인식 when 중간 결과 뒤 실패 then 상태 줄에 글·오류 안내가 보이고 마이크 받아쓰기 가능', async ({ page }) => {
+test('given 전화 대화 when 쉬어 가며 길게 말한 뒤 조용해지면 then 한 차례 녹음 전체를 한 번 받아써 그대로 보낸다', async ({ page }) => {
+  // given
   const session = await openAndroidVoice(page);
-  const status = page.locator('#codiWorkVoiceStatus');
-  await page.clock.install();
+  const parts = ['내일 오후 세 시 수업을 네 시로 옮기고 ', '학부모님들께 안내 문자 보낼 준비해 줘 ', '그리고 보강 일정도 같이 정리해 줘'];
   await page.locator('#codiTalk').click();
-  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
-  await page.evaluate(() => window.speechProbe.partial('내일 수업'));
-  await expect(status).toHaveText('내일 수업');
-  await page.clock.runFor(3100);
-  await expect(status).toBeVisible();
-  await expect(page.locator('#codiWorkCommand')).toHaveValue('');
-  await page.evaluate(() => window.speechProbe.fail());
-  await expect(status).toContainText('키보드의 마이크');
-  await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
-
-  await page.locator('#codiWorkMic').click();
-  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(2);
-  await page.evaluate(() => window.speechProbe.final('다음 수업을 준비해 줘'));
-  await expect(page.locator('#codiWorkCommand')).toHaveValue('다음 수업을 준비해 줘');
-  expect(session.calls).toHaveLength(0);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
+  // when: 말 → 1초 쉼(끊지 않음) → 말 → 조용
+  await page.evaluate(text => window.mediaProbe.say(text), parts[0]);
+  await page.evaluate(() => window.mediaProbe.silence());
+  await page.waitForTimeout(1000);
+  await page.evaluate(texts => texts.forEach(text => window.mediaProbe.say(text)), parts.slice(1));
+  await page.evaluate(() => window.mediaProbe.silence());
+  // then
+  await expect.poll(() => session.calls.length, { timeout: 10000 }).toBe(1);
+  expect(session.calls[0].message).toBe(parts.join(''));
+  await page.locator('#codiTalk').click();
+  await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('given 전화 인식 when 버튼·화면 숨김·페이지 이탈로 세 번 끝내면 then 이벤트별 리스너 최대 하나·종료 후 모두 제거', async ({ page }) => {
+test('given 전화 듣는 중 when 버튼·화면 숨김·페이지 이탈로 세 번 끝내면 then 매번 마이크를 반납한다', async ({ page }) => {
   await openAndroidVoice(page);
   const talk = page.locator('#codiTalk');
   for (const [index, reason] of ['button', 'hidden', 'pagehide'].entries()) {
     await talk.click();
-    await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(index + 1);
+    await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(index + 1);
     if (reason === 'button') await talk.click();
     else if (reason === 'hidden') await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: true });
@@ -111,21 +85,16 @@ test('given 전화 인식 when 버튼·화면 숨김·페이지 이탈로 세 �
     });
     else await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await expect(talk).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
-    await expect.poll(() => page.evaluate(() => window.speechProbe.stops)).toBe(2 * (index + 1));
+    await expect.poll(() => page.evaluate(() => window.mediaProbe.stopped)).toBe(index + 1);
   }
-  expect(await page.evaluate(() => window.speechProbe.peakListeners)).toBe(1);
 });
 
-test('given 인식 응답 없음 when 전화 모드 30초 경과 then 이유를 알리고 마이크를 반납', async ({ page }) => {
-  await openAndroidVoice(page);
-  await page.clock.install();
+test('given 마이크 권한 거부 when 전화 then 이유를 알리고 전화를 끝낸다', async ({ page }) => {
+  await fakeMicrophone(page, { denied: true });
+  await open(page);
   await page.locator('#codiTalk').click();
-  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
-  await page.clock.fastForward(30001);
-  await expect(page.locator('#codiWorkVoiceStatus')).toContainText('시간이 끝났습니다');
+  await expect(page.locator('#codiWorkVoiceStatus')).toContainText('마이크 권한을 허용해 주세요');
   await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(() => page.evaluate(() => window.speechProbe.count())).toBe(0);
 });
 
 test('given 390px 가명 대화 when 읽기·계속·끄기를 요청하면 then 새 답만 요청한 횟수로 읽는다', async ({page}, info) => {
@@ -173,7 +142,7 @@ test('given 자동 읽기의 TTS 요청 대기 중 when 전화 시작 then 늦�
   await page.locator('#codiTalk').click();
   release();
   await cancelled;
-  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
   expect(await page.evaluate(() => window.spoken)).toBe(0);
   await page.locator('#codiTalk').click();
 });
@@ -186,7 +155,7 @@ test('given 자동 읽기를 요청한 답 대기 중 when 전화가 먼저 시�
   await arrived;
   const phone = page.locator('#codiTalk');
   await phone.click();
-  await expect.poll(() => page.evaluate(() => window.speechProbe.starts)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
   session.release();
 
   await expect(page.locator('article.codi-answer[data-complete]')).toBeVisible();
@@ -220,27 +189,18 @@ test('given 계속 읽던 대화 when 새로고침하면 then 지난 답은 조�
 
 // ---------- 앱(코디 통화 알림)에서는 다른 앱으로 가도 통화가 이어진다 ----------
 async function openAppCall(page, { overlay = true } = {}) {
+  await fakeMicrophone(page);
   await page.addInitScript(overlayGranted => {
-    const listeners = { partialResults: new Set(), listeningState: new Set() };
     const callListeners = {};
-    let result, failure;
     const probe = window.callProbe = {
-      starts: 0, stops: 0, callStarts: 0, callStops: 0, attached: 0, confirms: 0,
-      final: text => result({ matches: [text] }),
+      callStarts: 0, callStops: 0, attached: 0, confirms: 0,
       hangup: () => callListeners.hangup?.({}),
       screen: image => callListeners.screen?.({ image, mime: 'image/jpeg' })
     };
     window.confirm = () => { probe.confirms++; return false; };
     window.Capacitor = { getPlatform: () => 'android', isNativePlatform: () => true,
-      isPluginAvailable: name => name === 'CodiCall' || name === 'SpeechRecognition',
+      isPluginAvailable: name => name === 'CodiCall',
       Plugins: {
-        SpeechRecognition: {
-          available: async () => ({ available: true, partialWithFinal: true, readyEvents: true }),
-          checkPermissions: async () => ({ speechRecognition: 'granted' }),
-          async addListener(name, callback) { listeners[name]?.add(callback); return { remove: async () => { listeners[name]?.delete(callback); } }; },
-          start() { probe.starts++; return new Promise((resolve, reject) => { result = resolve; failure = reject; }); },
-          async stop() { probe.stops++; failure?.(new Error('CANCELLED')); }
-        },
         CodiCall: {
           async addListener(name, callback) { callListeners[name] = callback; return { remove: async () => {} }; },
           async start() { probe.callStarts++; return { overlay: overlayGranted, active: true }; },
@@ -259,9 +219,9 @@ test('given 앱에서 코디 통화 중 when 다른 앱으로 가 화면이 숨�
   await openAppCall(page);
   const talk = page.locator('#codiTalk');
   await talk.click();
-  await expect.poll(() => page.evaluate(() => window.callProbe.starts)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.callProbe.callStarts)).toBe(1);
-  const stopsBefore = await page.evaluate(() => window.callProbe.stops); // 듣기 시작 전 정리 1회
+  const stopsBefore = await page.evaluate(() => window.mediaProbe.stopped); 
   // when
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
@@ -270,7 +230,7 @@ test('given 앱에서 코디 통화 중 when 다른 앱으로 가 화면이 숨�
   });
   // then
   await expect(talk).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => window.callProbe.stops)).toBe(stopsBefore);
+  expect(await page.evaluate(() => window.mediaProbe.stopped)).toBe(stopsBefore);
   expect(await page.evaluate(() => window.callProbe.callStops)).toBe(0);
   await expect(page.locator('#codiChat')).not.toHaveClass(/checking/);
 });
@@ -280,13 +240,13 @@ test('given 앱에서 코디 통화 중 when 알림·떠 있는 코디의 「끝
   await openAppCall(page);
   const talk = page.locator('#codiTalk');
   await talk.click();
-  await expect.poll(() => page.evaluate(() => window.callProbe.starts)).toBe(1);
-  const stopsBefore = await page.evaluate(() => window.callProbe.stops);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
+  const stopsBefore = await page.evaluate(() => window.mediaProbe.stopped);
   // when
   await page.evaluate(() => window.callProbe.hangup());
   // then
   await expect(talk).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(() => page.evaluate(() => window.callProbe.stops)).toBeGreaterThan(stopsBefore);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.stopped)).toBeGreaterThan(stopsBefore);
   await expect.poll(() => page.evaluate(() => window.callProbe.callStops)).toBe(1);
 });
 
@@ -311,11 +271,11 @@ test('given 처음 통화·떠 있는 코디 권한 없음 when 전화 버튼 th
   // when
   await talk.click();
   // then
-  await expect.poll(() => page.evaluate(() => window.callProbe.starts)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(1);
   expect(await page.evaluate(() => window.callProbe.confirms)).toBe(1);
   await talk.click();
   await expect(talk).toHaveAttribute('aria-pressed', 'false');
   await talk.click();
-  await expect.poll(() => page.evaluate(() => window.callProbe.starts)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(2);
   expect(await page.evaluate(() => window.callProbe.confirms)).toBe(1);
 });
