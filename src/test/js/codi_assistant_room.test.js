@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, postsPath, farFromBottom } = require('../../main/resources/static/js/codi_assistant_room.js');
+const { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, postsPath, farFromBottom, outsideSheet } = require('../../main/resources/static/js/codi_assistant_room.js');
 
 test('given 비서방 when 정리 부탁 문장을 만들면 then 방 번호와 네 가지 정리 항목이 들어간다', () => {
   // given
@@ -131,4 +131,16 @@ test('given 스크롤 위치 when 아래까지 거리를 보면 then 멀 때만 
   assert.equal(farFromBottom(top), true);
   assert.equal(farFromBottom(bottom), false);
   assert.equal(farFromBottom(null), false);
+});
+
+test('given 비서방 시트 when 시트 바깥 어두운 곳을 누르면 then 닫기 대상이고 시트 안은 아니다', () => {
+  // given
+  const rect = { left: 0, right: 400, top: 80, bottom: 800 };
+  // when
+  const above = outsideSheet(rect, 200, 40);
+  const inside = outsideSheet(rect, 200, 300);
+  // then
+  assert.equal(above, true);
+  assert.equal(inside, false);
+  assert.equal(outsideSheet(null, 1, 1), false);
 });

@@ -30,6 +30,9 @@ test('given 두 도구 when 결과 수신 then 접힌 카드 하나와 펼친 �
   });
   await expect(page.getByText('이번 달 청구가 2건 있습니다. 출결 조회는 다시 확인해 주세요.')).toBeVisible();
   await expect(card).toHaveCount(1);
+  // 원장 화면에는 처리 내역이 보이지 않는다(원장 2026-12-14). 진단 정보를 켠 관리자에게만 보인다.
+  await expect(card).toBeHidden();
+  await page.evaluate(() => document.getElementById('codiChat').classList.add('debug-model'));
   await expect(title).toHaveText('처리 내역');
   await expect(card.locator('.codi-model-info')).toBeHidden();
   await expect(card.locator('ul')).toBeHidden();
@@ -80,6 +83,12 @@ test('given 저장한 학원 할 일 답변 when 원장이 다시 열면 then �
   }}));
   await page.reload();
   const card=page.locator('.codi-tool-trace');
+  await expect(card).toBeHidden();
+  await page.locator('#codiMenuButton').click();
+  await page.locator('#codiSettingsOpen').click();
+  await page.locator('#codiAdvanced > summary').click();
+  await page.getByLabel('답변 진단 정보').check();
+  await page.keyboard.press('Escape');
   await expect(card.locator('summary')).toHaveText('처리 내역');
   await expect(card.locator('li').first()).toBeHidden();
   await expect(page.locator('.codi-model-info')).toBeHidden();
@@ -90,9 +99,5 @@ test('given 저장한 학원 할 일 답변 when 원장이 다시 열면 then �
     await info.attach(state,{path,contentType:'image/png'});
   }
   await expect(card.locator('li')).toHaveCount(3);
-  await page.locator('#codiMenuButton').click();
-  await page.locator('#codiSettingsOpen').click();
-  await page.locator('#codiAdvanced > summary').click();
-  await page.getByLabel('답변 진단 정보').check();
   await expect(page.locator('.codi-model-info')).toContainText('시연 모델');
 });

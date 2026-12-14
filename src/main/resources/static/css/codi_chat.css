@@ -203,6 +203,7 @@ footer { flex: none; min-width: 0; padding-top: 6px; }
 .codi-tool-trace ul { padding-inline-start: 1em; list-style: none; }
 .codi-tool-trace small { display: block; color: var(--muted); }
 #codiChat:not(.debug-model) .codi-model-usage { display: none; }
+#codiChat:not(.debug-model) .codi-tool-trace { display: none; }
 /* 새 코디 화면(2026-12): 따뜻한 중간톤, 얼굴 있는 비서, 말풍선 없는 답 + 카드. 배치만 바꾸고 동작은 그대로 둔다. */
 .codi-bar { padding-block: 6px 8px; }
 .codi-bar nav .codi-setup-badge { color: var(--leaf); font-weight: 600; }

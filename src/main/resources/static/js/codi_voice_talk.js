@@ -19,6 +19,24 @@
     return first ? [first[1], clean.slice(first[0].length)] : [clean];
   }
 
+  /**
+   * 나눈 글을 차례로 소리 낸다. 다음 덩어리는 앞 덩어리를 들려주는 동안 만든다.
+   * 코디 목소리를 만들거나 틀지 못하면 남은 글 전체를 휴대폰 기본 목소리로 이어 읽는다(첫 문장만 나오고 끊기지 않게, 원장 2026-12-14).
+   */
+  async function playParts(parts, { clip, play, fallback, aborted, release = () => {} }) {
+    let next = clip(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      let got;
+      try { got = await next; } catch (_) { return fallback(parts.slice(i).join(' ')); }
+      if (!got || aborted()) { if (got?.url) release(got.url); return; }
+      if (got.device) return fallback(parts.slice(i).join(' '));
+      next = i + 1 < parts.length ? clip(parts[i + 1]) : null;
+      next?.catch(() => {}); // 실패는 그 차례에 받는다.
+      try { await play(got.url); } catch (_) { if (aborted()) return; return fallback(parts.slice(i).join(' ')); }
+      if (aborted()) return;
+    }
+  }
+
   /** 통화 요약 카드 한 장의 표시 문구. 값이 없으면 「확인 필요」. */
   function callCardLines(card) {
     const missing = '확인 필요';
@@ -108,10 +126,11 @@
   }
 
   /** 전화 버튼을 눌렀는데 시작할 수 없을 때 이유를 알려 준다(조용히 무시하지 않는다). */
-  function talkBlockedReason({ signedIn, dictating, draft }) {
+  function talkBlockedReason({ signedIn, dictating, draft, voiceDraft = false }) {
     if (!signedIn) return '로그인을 확인한 뒤 전화 버튼을 눌러 주세요.';
     if (dictating) return '받아쓰기를 끝낸 뒤 전화 버튼을 눌러 주세요.';
-    if (String(draft || '').trim()) return '입력창의 글을 보내거나 지운 뒤 전화 버튼을 눌러 주세요.';
+    // 지난 통화에서 듣고 못 보낸 말(다른 앱에 갔다 온 경우 등)은 막지 않는다: 새 통화가 지우고 다시 듣는다(원장 2026-12-14).
+    if (String(draft || '').trim() && !voiceDraft) return '입력창의 글을 보내거나 지운 뒤 전화 버튼을 눌러 주세요.';
     return '';
   }
 
@@ -219,7 +238,7 @@
     };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, playParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -285,16 +304,8 @@
     const loading = new AbortController();
     loadingAudio = loading;
     try {
-      let next = voiceClip(parts[0], loading.signal);
-      for (let i = 0; i < parts.length; i++) {
-        const clip = await next;
-        if (!clip || loading.signal.aborted) { if (clip?.url) URL.revokeObjectURL(clip.url); return; }
-        if (clip.device) return await deviceSpeak(parts.slice(i).join(' '));
-        next = i + 1 < parts.length ? voiceClip(parts[i + 1], loading.signal) : null;
-        next?.catch(() => {}); // 실패는 그 차례에 await 하며 받는다.
-        await playClip(clip.url);
-        if (loading.signal.aborted) return;
-      }
+      await playParts(parts, { clip: part => voiceClip(part, loading.signal), play: playClip, fallback: deviceSpeak,
+        aborted: () => loading.signal.aborted, release: url => URL.revokeObjectURL(url) });
     } finally {
       if (loadingAudio === loading) loadingAudio = null;
     }
@@ -475,8 +486,10 @@
   };
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
-    const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
+    const voiceDraft = input.dataset.voiceDraft === 'true';
+    const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value, voiceDraft });
     if (blocked) { if (voiceStatus) voiceStatus.textContent = blocked; return; }
+    if (voiceDraft && input.value) { input.value = ''; delete input.dataset.voiceDraft; input.dispatchEvent(new Event('input', {bubbles: true})); }
     // 답을 읽는 중이면 prepare 에서 멈추고 전화를 시작한다. 앱에서는 처음 한 번 떠 있는 코디 권한을 설명한다.
     void call.prepare().then(start => {
       if (start) loop.start();

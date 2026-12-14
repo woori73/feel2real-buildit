@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SCREENS, target, cardKey, brainChoice } = require('../../main/resources/static/js/codi_screens.js');
+const { SCREENS, target, cardKey, brainChoice, tappedOutside } = require('../../main/resources/static/js/codi_screens.js');
 const resources = path.join(__dirname, '../../main/resources');
 
 test('given 화면 키 when 고르면 then 앱 안 창은 단추 id, 다른 화면은 주소로 연다', () => {
@@ -75,4 +75,15 @@ test('given 설정 시트 when 열면 then 비서·고급만 템플릿에 있고
   assert.match(sheet, /보통은 건드리지 않아도 돼요/);
   assert.match(sheet, /<option value="auto">자동<\/option>/);
   assert.match(sheet, /data-brain="auto" aria-checked="true">자동</);
+});
+
+test('given 코디 시트 when 시트 위쪽 어두운 곳을 누르면 then 닫기 대상이고 시트 안은 아니다', () => {
+  // given
+  const rect = { left: 0, right: 400, top: 120, bottom: 900 };
+  // when
+  const above = tappedOutside(rect, 200, 60);
+  const inside = tappedOutside(rect, 200, 500);
+  // then
+  assert.equal(above, true);
+  assert.equal(inside, false);
 });
