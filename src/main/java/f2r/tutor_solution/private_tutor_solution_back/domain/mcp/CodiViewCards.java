@@ -67,6 +67,20 @@ public final class CodiViewCards {
     return List.copyOf(latest.values());
   }
 
+  /** 비서방에 영상 올리기 카드의 기본 조각 크기(MB). */
+  public static final int ROOM_VIDEO_SPLIT_MB = 30;
+  public static final String ROOM_VIDEO_UPLOAD = "ROOM_VIDEO_UPLOAD";
+
+  /**
+   * 비서방에 휴대폰 영상 올리기 카드(코디 앱 codi_video_to_room.js가 그린다). 행: 「roomId」(null이면 최근 방)·「splitMb」.
+   * 표시 자료만 담는다(파일은 사용자가 카드에서 고른다).
+   */
+  void roomVideo(String tool, Long roomId, int splitMb) {
+    latest.remove(tool);
+    latest.put(tool, new View(ROOM_VIDEO_UPLOAD, "비서방에 올리기",
+        List.of(new Row("roomId", roomId, null, null), new Row("splitMb", (long) splitMb, null, null)), List.of(), List.of(), null));
+  }
+
   void begin(String tool) {
     latest.remove(tool);
   }
