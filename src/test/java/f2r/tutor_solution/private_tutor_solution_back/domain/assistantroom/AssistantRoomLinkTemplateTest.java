@@ -122,6 +122,36 @@ class AssistantRoomLinkTemplateTest {
   }
 
   @Test
+  void givenOlderPostsRemain_whenLinkPageRendered_thenOneOlderLinkWithCursor() throws Exception {
+    // given
+    var post = new AssistantRoomService.PostView(554L, "뮤즈", "AI_LINK", null, "새 질문", null, "2026-12-14T09:00+09:00");
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", List.of(post), true, "req", "nonce", 505L, true);
+
+    // when
+    var html = render(Map.of("page", page));
+
+    // then
+    assertThat(html.select("a#older-posts")).hasSize(1);
+    assertThat(html.select("a#older-posts").attr("href")).isEqualTo("?before=505");
+    assertThat(html.select("#room-digest")).hasSize(1);
+  }
+
+  @Test
+  void givenOlderPage_whenLinkPageRendered_thenDigestHiddenAndMarkedOlder() throws Exception {
+    // given
+    var post = new AssistantRoomService.PostView(300L, "원장", "OWNER", null, "옛 글", null, "2026-12-12T09:00+09:00");
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", List.of(post), true, "req", "nonce", null, false);
+
+    // when
+    var html = render(Map.of("page", page));
+
+    // then
+    assertThat(html.select("#room-digest")).isEmpty();
+    assertThat(html.select("a#older-posts")).isEmpty();
+    assertThat(html.select(".meta").text()).contains("이전 글 1개");
+  }
+
+  @Test
   void givenEmptyRoom_whenLinkPageRendered_thenDigestSaysNoPostsAndHowToStart() throws Exception {
     // given / when
     var html = render(Map.of("page", new AssistantRoomLinks.Page(ROOM, "퍼플렉시티", List.of(), true, "req", "nonce")));

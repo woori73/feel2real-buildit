@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine } = require('../../main/resources/static/js/codi_assistant_room.js');
+const { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, postsPath, farFromBottom } = require('../../main/resources/static/js/codi_assistant_room.js');
 
 test('given 비서방 when 정리 부탁 문장을 만들면 then 방 번호와 네 가지 정리 항목이 들어간다', () => {
   // given
@@ -115,4 +115,20 @@ test('given 첨부가 붙은 글 when 첨부 줄을 만들면 then 「첨부 N�
 test('given 첨부 없는 글 when 첨부 줄을 만들면 then 아무것도 보이지 않는다', () => {
   // given / when / then
   assert.equal(require('../../main/resources/static/js/codi_assistant_room.js').attachmentLinks(3, { body: 'x' }).label, '');
+});
+
+test('given 방 번호 when 글 주소를 만들면 then 최신 글부터, 더 보기는 가장 오래 본 글 앞부터', () => {
+  // given / when / then
+  assert.equal(postsPath(3, 0), '/3?newest=true');
+  assert.equal(postsPath(3, 120), '/3?newest=true&before=120');
+});
+
+test('given 스크롤 위치 when 아래까지 거리를 보면 then 멀 때만 ↓ 단추를 보인다', () => {
+  // given
+  const top = { scrollHeight: 3000, scrollTop: 0, clientHeight: 800 };
+  const bottom = { scrollHeight: 3000, scrollTop: 2150, clientHeight: 800 };
+  // when / then
+  assert.equal(farFromBottom(top), true);
+  assert.equal(farFromBottom(bottom), false);
+  assert.equal(farFromBottom(null), false);
 });

@@ -248,6 +248,21 @@ public class AssistantRoomService {
     return new Transcript(view(room), shown, more, next);
   }
 
+  /**
+   * 원장 화면용: 최신 글부터(beforePostId 앞의 글, 새 글 → 옛 글 순, 한 번에 최대 50개).
+   * nextAfterPostId에는 「이전 글 더 보기」에 넘길 가장 오래된 글 번호가 담긴다.
+   */
+  @Transactional(readOnly = true)
+  public Transcript readNewest(AuthenticatedPrincipal owner, long roomId, Long beforePostId) {
+    var room = room(owner, roomId);
+    long before = beforePostId == null || beforePostId <= 0 ? Long.MAX_VALUE : beforePostId;
+    var page = posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(room.getId(), before);
+    boolean more = page.size() > PAGE;
+    var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
+    Long next = shown.isEmpty() ? beforePostId : Long.valueOf(shown.getLast().postId());
+    return new Transcript(view(room), shown, more, next);
+  }
+
   /** MCP로 연결한 외부 AI의 글. clientName은 서버가 연결 기록에서 읽은 이름(대조용). */
   public PostView postAsConnector(AuthenticatedPrincipal owner, long roomId, PostRequest request, String clientName) {
     String label = assistantLabel(request.authorLabel());

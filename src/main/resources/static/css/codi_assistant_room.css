@@ -105,3 +105,10 @@
 .codi-ask-summary { padding-top: 8px; border-top: 1px solid var(--line); }
 .codi-ask-summary-title { font-weight: 650; }
 .codi-ask-summary-text { margin: 4px 0 0; line-height: 1.55; white-space: pre-wrap; }
+/* ↓ 맨 아래로: 창 아래쪽 오른편에 떠 있는 둥근 단추(높이 0 상자에 붙여 글 흐름을 밀지 않음). */
+.codi-room-jump { position: sticky; bottom: 8px; height: 0; align-self: flex-end; flex: none; }
+#codiRoom .codi-room-to-bottom { position: absolute; right: 0; bottom: 0; width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  background: var(--leaf); border-color: var(--leaf); color: #fff; box-shadow: 0 4px 12px rgba(30, 24, 18, .25);
+  display: inline-flex; align-items: center; justify-content: center; }
+#codiRoom .codi-room-to-bottom[hidden] { display: none; }
+.codi-room-to-bottom svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

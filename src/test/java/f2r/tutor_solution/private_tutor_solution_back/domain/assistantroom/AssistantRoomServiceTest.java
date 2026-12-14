@@ -332,6 +332,39 @@ class AssistantRoomServiceTest {
   }
 
   @Test
+  void givenFiftyOneNewestPosts_whenReadNewest_thenNewestFiftyFirstWithOldestCursor() {
+    // given
+    var page = new ArrayList<AssistantRoomPost>();
+    for (long i = 61; i >= 11; i--)
+      page.add(withId(AssistantRoomPost.of(1L, "Claude", AssistantRoomPost.AuthorKind.AI_CONNECTOR, null, "글" + i,
+          null, REQUEST, null, NOW), i));
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(page);
+
+    // when
+    var transcript = service.readNewest(owner, 1L, null);
+
+    // then
+    assertThat(transcript.posts()).hasSize(50);
+    assertThat(transcript.posts().getFirst().postId()).isEqualTo(61L);
+    assertThat(transcript.hasMore()).isTrue();
+    assertThat(transcript.nextAfterPostId()).isEqualTo(12L);
+  }
+
+  @Test
+  void givenBeforeCursor_whenReadNewest_thenOlderPostsAreAsked() {
+    // given
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, 12L)).thenReturn(List.of());
+
+    // when
+    var transcript = service.readNewest(owner, 1L, 12L);
+
+    // then
+    assertThat(transcript.posts()).isEmpty();
+    assertThat(transcript.hasMore()).isFalse();
+    assertThat(transcript.nextAfterPostId()).isEqualTo(12L);
+  }
+
+  @Test
   void givenSameCreateRequestId_whenRetried_thenSameRoomIsReturned() {
     // given
     var existing = withId(AssistantRoom.open(7L, "겨울 특강", "", REQUEST, NOW), 5L);

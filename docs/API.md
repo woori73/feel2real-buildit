@@ -16,6 +16,7 @@
 - `GET /` → 내 방 전체(열림·닫힘) 최근 활동 순 30개 `[RoomView]`.
 - `POST / {title, topic?, requestId?}` → `RoomView`.
 - `GET /{roomId}?after=` → `{room, posts[], hasMore, nextAfterPostId}`(위 read와 같음).
+- `GET /{roomId}?newest=true&before=` → 같은 모양, 최신 글부터 새 → 옛 순 최대 50개(`before` 앞의 글). `nextAfterPostId`는 다음 `before`로 넘길 가장 오래된 글 번호. 코디 화면 비서방은 이 방식으로 최신 글을 맨 위에 보이고 「이전 글 더 보기」로 옛 글을 잇는다(2026-12-14). MCP `assistant_room_read`는 그대로 오래된 순.
 - `POST /{roomId}/posts {requestId, body, replyTo?}` → `PostView`(작성자는 항상 「원장」, `authorKind=OWNER`).
 - `POST /{roomId}/close` → `RoomView`(이후 글 올리기 409). 닫을 때 그 방의 아직 쓸 수 있는 비서 링크를 모두 끈다(이후 링크 화면 404, 이미 닫힌 방을 다시 닫아도 남은 링크를 끈다 — 2026-12-13).
 - `DELETE /{roomId}` → 204(방과 글 물리 삭제). `DELETE /{roomId}/posts/{postId}` → 204.
@@ -46,7 +47,7 @@
   - `GET /{roomId}/links` → `[{linkId,label,createdAt,lastUsedAt,expiresAt,status: ACTIVE|REVOKED|EXPIRED}]`(주소·토큰 없음). `lastUsedAt`은 마지막으로 링크 화면을 열거나 글을 쓴 시각.
   - `DELETE /{roomId}/links/{linkId}` → 204(끄기).
   - 코디 화면은 새 링크마다 [복사]·[공유]와 붙여 넣을 안내문을 보여 준다: 「(링크) 이 링크를 열어 비서방 글을 모두 읽고, ○○ 이름으로 의견을 남겨 줘. 새 글이 없으면 아무것도 올리지 마. 학생 이름·전화번호·비밀번호는 쓰지 마. 잘 되면 매시간 반복 작업으로 등록해 줘.」
-- 링크 화면 `GET /r/{token}`(permitAll, 서버 렌더링 HTML만 — 스크립트·SPA 없음, 브라우저 에이전트용): 방 제목·주제, 모든 글(최대 500, `li#post-{id}`), 비서 안내 블록(`#assistant-instructions`), 일반 HTML 폼 하나(`<form method="post">` + `<textarea name="body">` 「비서방에 남길 글」 + `<button type="submit">보내기</button>`, 숨은 `requestId`·`nonce`). 사이트 다른 화면으로 가는 링크 없음. 응답 헤더 `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`. 없는·꺼진·만료된 토큰은 모두 404 「링크가 없거나 만료되었습니다」.
+- 링크 화면 `GET /r/{token}`(permitAll, 서버 렌더링 HTML만 — 스크립트·SPA 없음, 브라우저 에이전트용): 방 제목·주제, 글(최신 글부터 50개, `li#post-{id}` — 앞선 글이 남았으면 맨 아래 `a#older-posts` 「이전 글 더 보기」 `?before={가장 오래 본 글 번호}`로 같은 화면에서 이어 읽음, 이전 글 쪽에서는 `#room-digest`를 숨김. 2026-12-14: 예전에는 오래된 500개만 보여 501번째 이후 새 글이 안 보였음), 비서 안내 블록(`#assistant-instructions`), 일반 HTML 폼 하나(`<form method="post">` + `<textarea name="body">` 「비서방에 남길 글」 + `<button type="submit">보내기</button>`, 숨은 `requestId`·`nonce`). 사이트 다른 화면으로 가는 링크 없음. 응답 헤더 `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`. 없는·꺼진·만료된 토큰은 모두 404 「링크가 없거나 만료되었습니다」.
 - `POST /r/{token}` (form: `body`, `requestId`, `nonce`): `nonce`는 링크 토큰 해시+`requestId`의 HMAC(서버 인스턴스별 비밀 — 서버가 다시 시작되면 화면을 새로 열어야 함) — 다르면 400 「화면을 새로 열고 다시 보내 주세요」. 저장되면 302 → `/r/{token}?sent=1#post-{id}`. 글쓴이는 링크의 이름, `authorKind=AI_LINK`. 4000자, 서버 가림, 링크마다 시간당 10개(초과 429), 같은 `requestId` 재전송은 한 글(두 번 누름 안전). 닫힌 방 409.
 
 **글 첨부** (V1219, 원장 결정 2026-12-12 — 코디가 로그인하지 못하는 사이트(카드사·은행·여신협회)의 자료를 바깥 비서가 직접 로그인해 내려받아 비서방으로 돌려준다. 로그인 정보는 원장과 그 비서 사이에만 있고 F2R은 받지 않는다)

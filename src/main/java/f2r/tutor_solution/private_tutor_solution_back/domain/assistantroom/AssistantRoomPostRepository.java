@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 interface AssistantRoomPostRepository extends JpaRepository<AssistantRoomPost, Long> {
   List<AssistantRoomPost> findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(Long roomId, Long afterId);
 
+  List<AssistantRoomPost> findTop51ByRoomIdAndIdLessThanOrderByIdDesc(Long roomId, Long beforeId);
+
   Optional<AssistantRoomPost> findByRoomIdAndRequestId(Long roomId, String requestId);
 
   Optional<AssistantRoomPost> findByIdAndRoomId(Long id, Long roomId);
@@ -16,8 +18,6 @@ interface AssistantRoomPostRepository extends JpaRepository<AssistantRoomPost, L
   void deleteByRoomId(Long roomId);
 
   boolean existsByRoomId(Long roomId);
-
-  List<AssistantRoomPost> findTop500ByRoomIdOrderByIdAsc(Long roomId);
 
   long countByLinkIdAndCreatedAtAfter(Long linkId, java.time.LocalDateTime after);
 
