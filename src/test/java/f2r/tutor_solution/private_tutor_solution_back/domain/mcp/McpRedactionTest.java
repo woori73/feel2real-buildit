@@ -6,6 +6,23 @@ import org.junit.jupiter.api.Test;
 
 class McpRedactionTest {
   @Test
+  void givenNewsArticleNumberInUrl_whenMasking_thenUrlKeptButPiiQueryAndBareNumbersMasked() {
+    // given: 뉴스 주소 안의 기사 번호는 가리지 않는다(원장 승인 2026-12-14)
+    String article = "출처 https://www.yna.co.kr/view/AKR20261214012345678 와 https://n.news.naver.com/article/001/0015123456";
+    String piiQuery = "https://example.com/form?phone_no=1234567890123&id=9876543210";
+    String bare = "계좌 1234567890123 / 주소 밖 숫자";
+    // when
+    String keptArticle = McpRedaction.text(article);
+    String maskedQuery = McpRedaction.text(piiQuery);
+    String maskedBare = McpRedaction.text(bare);
+    // then
+    assertEquals(article, keptArticle);
+    assertFalse(maskedQuery.contains("1234567890123"));
+    assertTrue(maskedQuery.contains("id=9876543210"));
+    assertFalse(maskedBare.contains("1234567890123"));
+  }
+
+  @Test
   void phoneEmailAndAccountInFreeTextAreMasked() {
     // given
     String text = "학부모 010-1234-5678 / kim.parent@example.com / 계좌 110-123-456789";

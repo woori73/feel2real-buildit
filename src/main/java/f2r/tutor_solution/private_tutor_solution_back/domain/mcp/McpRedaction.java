@@ -133,15 +133,39 @@ public final class McpRedaction {
     out = INTERNATIONAL_PHONE.matcher(out).replaceAll("+82-$1-****-$3");
     out = PHONE.matcher(out).replaceAll("$1-****-$3");
     out = CARD.matcher(out).replaceAll("****-****-****-$1");
+    final String card = out;
+    var urls = new java.util.ArrayList<int[]>();
+    for (var u = WEB_URL.matcher(card); u.find(); ) urls.add(new int[] {u.start(), u.end()});
     out =
         LONG_NUMBER
-            .matcher(out)
+            .matcher(card)
             .replaceAll(
                 m ->
-                    "*".repeat(m.group().length() - 4)
-                        + m.group().substring(m.group().length() - 4));
+                    articleNumberInUrl(card, urls, m.start())
+                        ? m.group()
+                        : "*".repeat(m.group().length() - 4)
+                            + m.group().substring(m.group().length() - 4));
     out = EMAIL.matcher(out).replaceAll("$1***@$2");
     return ACCOUNT.matcher(out).replaceAll("$1-****-$3");
+  }
+
+  /** 웹 주소(http·https). 주소 안의 긴 숫자는 기사 번호 같은 식별자라 가리지 않는다(원장 승인 2026-12-14 — 출처 링크가 깨짐). */
+  private static final Pattern WEB_URL = Pattern.compile("(?i)https?://[^\\s<>\"'()\\[\\]]+");
+
+  /**
+   * at 위치의 긴 숫자가 웹 주소 안에 있고, 그 값의 이름(?·& 뒤 = 앞)이 전화·계좌·카드 같은 개인정보 이름이 아니면 true.
+   * 주소 안이라도 phone=…·account_no=… 값은 그대로 가린다. 전화·카드·주민번호 모양은 이 함수와 상관없이 앞에서 가린다.
+   */
+  static boolean articleNumberInUrl(String text, java.util.List<int[]> urls, int at) {
+    for (int[] u : urls) {
+      if (at < u[0] || at >= u[1]) continue;
+      String before = text.substring(u[0], at);
+      int eq = before.lastIndexOf('=');
+      int sep = Math.max(before.lastIndexOf('?'), before.lastIndexOf('&'));
+      if (eq > sep && sep >= 0 && PII_KEY.matcher(before.substring(sep + 1, eq)).matches()) return false;
+      return true;
+    }
+    return false;
   }
 
   /** 키 이름이 개인·금융 식별정보를 가리키면 값 전체를 마지막 4자만 남기고 가린다. */
