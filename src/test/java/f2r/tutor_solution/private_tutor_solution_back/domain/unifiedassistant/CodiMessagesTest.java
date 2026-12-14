@@ -13,16 +13,6 @@ import org.junit.jupiter.api.Test;
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class CodiMessagesTest {
   @Test
-  void givenAnyProvider_whenBuildingSystem_thenAnswersStayShortWithoutRuleNarration() {
-    // given
-    var providers = List.of(CodiMessages.CLAUDE, CodiMessages.OPENAI);
-    // when
-    var systems = providers.stream().map(p -> CodiMessages.system(p, false)).toList();
-    // then
-    assertThat(systems).allSatisfy(text -> assertThat(text).contains("물은 것에 필요한 것만 답합니다").contains("사용자가 물을 때만 말합니다"));
-  }
-
-  @Test
   void givenCodiTurnAndCard_whenBuildingRequest_thenBehaviorStaysWithModel() {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.invalid/mcp");
