@@ -100,8 +100,8 @@ public class CodiDictation {
             multipart(boundary, candidate, audio, fileName, mediaType(contentType)));
         if (reply.status() / 100 == 2 && reply.body() != null)
           return json.readTree(reply.body()).path("text").asText("").strip();
-        LOG.warn("Codi dictation rejected model={} status={}", candidate, reply.status());
-        if (reply.status() != 400 && reply.status() != 404) break;
+        LOG.warn("Codi dictation rejected model={} status={} code={}", candidate, reply.status(), errorCode(reply.body()));
+        if (reply.status() != 400 && reply.status() != 403 && reply.status() != 404) break;
       }
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰지 못했습니다.");
     } catch (IOException e) {
@@ -136,6 +136,19 @@ public class CodiDictation {
   }
 
   /** 시도할 받아쓰기 모델: 설정값 먼저, 그다음 알려진 모델. 같은 이름은 한 번만. */
+  /** OpenAI 오류 응답의 짧은 code·type 낱말(기록용, 글 내용은 남기지 않음). */
+  static String errorCode(String body) {
+    if (body == null || body.isBlank()) return "none";
+    try {
+      var error = new tools.jackson.databind.ObjectMapper().readTree(body).path("error");
+      String code = error.path("code").asText("");
+      if (code.isBlank()) code = error.path("type").asText("");
+      return code.matches("[A-Za-z0-9_.-]{1,60}") ? code : "other";
+    } catch (RuntimeException e) {
+      return "unparsed";
+    }
+  }
+
   static List<String> models(String configured) {
     var all = new LinkedHashSet<String>();
     if (configured != null && !configured.isBlank()) all.add(configured.strip());
