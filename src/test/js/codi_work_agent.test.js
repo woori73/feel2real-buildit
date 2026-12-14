@@ -478,3 +478,14 @@ test('given 비서들에게 묻기 카드 when 단추 글을 정하면 then 기�
   // then
   assert.deepEqual(words, { hint: '비서 앱에 보내기 전이에요', approve: '비서들에게 묻기', discard: '취소' });
 });
+
+test('modelLabel: 관리자에게는 실제 모델 이름까지 보인다', () => {
+  // given
+  const { modelLabel } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when
+  const admin = modelLabel('gpt-6.1-sol', true);
+  const tutor = modelLabel('gpt-6.1-sol', false);
+  // then
+  assert.equal(admin, '처리한 AI · ChatGPT (gpt-6.1-sol)');
+  assert.equal(tutor, '처리한 AI · ChatGPT');
+});
