@@ -33,6 +33,30 @@ class CoordStudentIdentityTest {
     };
   }
 
+  @Test void givenStudentRecordedOnlyInOwnAcademy_whenRequireOwnedOnly_thenAllowed() {
+    // given
+    var repo = mock(CoordIdentityRepository.class);
+    when(repo.linkedBusinessIds(11L)).thenReturn(List.of(3L, 4L));
+    var guard = new CoordStudentIdentity(repo, "unit-only");
+
+    // when / then — 학원 A의 사업체 3·4에만 기록이 있으면 학원 A 원장이 원부를 바꿀 수 있다
+    assertThatCode(() -> guard.requireOwnedOnly(11L, List.of(3L, 4L))).doesNotThrowAnyException();
+  }
+
+  @Test void givenStudentAlsoRecordedInOtherAcademy_whenRequireOwnedOnly_thenDenied() {
+    // given
+    var repo = mock(CoordIdentityRepository.class);
+    when(repo.linkedBusinessIds(12L)).thenReturn(List.of(3L, 9L));
+    when(repo.linkedBusinessIds(13L)).thenReturn(List.of());
+    var guard = new CoordStudentIdentity(repo, "unit-only");
+
+    // when / then — 학원 B(사업체 9)에도 기록이 있거나 어디에도 기록이 없으면 거절
+    assertThatThrownBy(() -> guard.requireOwnedOnly(12L, List.of(3L)))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class).hasMessageContaining("다른 학원");
+    assertThatThrownBy(() -> guard.requireOwnedOnly(13L, List.of(3L)))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
   @Test void givenTutorAndSharedOrphan_whenPreparingChange_thenOnlyOwnLinkedCandidatesAreUsed() {
     var repo = mock(CoordIdentityRepository.class);
     var own = student(11L, "김민수", 2);

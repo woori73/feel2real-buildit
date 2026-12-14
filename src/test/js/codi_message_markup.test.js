@@ -143,3 +143,79 @@ test('given 다섯 칸 표 when 표 틀을 만들면 then 옆으로 밀어 보�
   assert.equal(frame.tabIndex, 0);
   assert.equal(frame.attrs['aria-label'], '표, 옆으로 밀어 보기');
 });
+
+// 웹 검색 출처 칩(원장 실사용 2026-12-14: 「어떤 출처는 ( )만 나옴」, 「웹페이지 링크 같음」).
+const flat = root => root.children.flatMap(p => p.children || []);
+const chips = root => flat(root).filter(c => c.tag === 'a' && c.className === 'codi-source-chip');
+const shownText = root => flat(root).map(textOf).join('');
+
+test('given 「([제목](주소))」 출처가 달린 답 when 그리면 then 괄호 없이 도메인만 보이는 출처 칩 하나가 된다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, 'AI 교육 지원이 늘어납니다. ([모두의 AI 공지](https://www.ai4all.go.kr/notice/12?utm_source=openai))');
+  // then
+  const [chip] = chips(root);
+  assert.equal(chips(root).length, 1);
+  assert.equal(chip.textContent, 'ai4all.go.kr');
+  assert.equal(chip.title, '모두의 AI 공지');
+  assert.equal(chip.target, '_blank');
+  assert.equal(chip.rel, 'noopener noreferrer');
+  assert.doesNotMatch(shownText(root), /\(|\)/);
+});
+
+test('given 두 문장이 같은 출처를 댄 답 when 그리면 then 두 문장 모두 칩이 보이고 빈 「()」가 남지 않는다', () => {
+  // given — 예전에는 두 번째 같은 주소를 「이미 그렸다」며 빼서 괄호만 남았다.
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  const cite = '([ai4all.go.kr](https://ai4all.go.kr/main?utm_source=openai))';
+  // when
+  render(root, `첫 문장입니다. ${cite}\n둘째 문장입니다. ${cite}`);
+  // then
+  assert.equal(chips(root).length, 2);
+  assert.doesNotMatch(shownText(root), /\(\s*\)/);
+});
+
+test('given 링크로 열 수 없는 주소만 든 출처와 빈 괄호 when 그리면 then 칩도 「()」도 없이 문장만 남는다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '신청은 내일까지입니다. ([안내](https://user:pw@example.com/a))\n공고가 나왔습니다. ()');
+  // then
+  assert.equal(flat(root).filter(c => c.tag === 'a').length, 0);
+  assert.doesNotMatch(shownText(root), /\(|\)/);
+});
+
+test('given 제목이 빈 출처·여러 출처·「/api」 경로의 바깥 뉴스 when 그리면 then 모두 도메인 칩이다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '발표했습니다. ([](https://news.example.co.kr/api/view/1), [연합](https://www.yna.co.kr/view/AKR1))');
+  // then
+  assert.deepEqual(chips(root).map(c => c.textContent), ['news.example.co.kr', 'yna.co.kr']);
+  assert.equal(chips(root)[0].title, undefined);
+});
+
+test('given 이름 없이 적힌 바깥 주소 when 그리면 then 「출처 보기」 대신 사이트 이름 칩이 된다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '자세한 내용 https://www.korea.kr/news/1');
+  // then
+  assert.deepEqual(chips(root).map(c => c.textContent), ['korea.kr']);
+});
+
+test('given 함수 호출 「f()」와 이 앱 내부 api 주소 when 그리면 then 괄호는 글자로 남고 내부 주소는 링크가 아니다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '함수 f()를 부릅니다. ([x](https://feel2real.co.kr/api/codi))');
+  // then
+  assert.equal(flat(root).filter(c => c.tag === 'a').length, 0);
+  assert.match(shownText(root), /f\(\)/);
+});

@@ -138,7 +138,7 @@ test('given an admin agent session when a long answer streams then usage appears
 });
 
 
-test('given split Markdown on a 390px phone when the answer ends then headings, list, table, and one named safe link render', async ({page}) => {
+test('given split Markdown on a 390px phone when the answer ends then headings, list, table, and one source chip render', async ({page}) => {
   await open(page, {agentEngine:true, toolsConnected:true, width:390});
   const url = 'https://example.test/long-reference';
   const chunks = ['##', '# 자료 확인\n- **수업** `1회`\n', '| 항목 | 내용 |\n| --- | --- |\n',
@@ -154,8 +154,9 @@ test('given split Markdown on a 390px phone when the answer ends then headings, 
   await expect(message.locator('li strong')).toHaveText('수업');
   await expect(message.locator('pre code')).toContainText('<button');
   await expect(message.locator('pre button')).toHaveCount(0);
-  await expect(message.getByRole('link', {name:'출처 확인'})).toHaveAttribute('href', url);
+  // 같은 주소는 출처 칩 하나로만 보인다(이름은 사이트 이름)
   await expect(message.getByRole('link')).toHaveCount(1);
+  await expect(message.getByRole('link')).toHaveAttribute('href', url);
   await expect(message).not.toContainText(/###|\*\*|\| --- \||https:\/\//);
   expect(await page.locator('html').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   expect(await message.locator('.codi-table-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);

@@ -117,7 +117,9 @@ class McpCoordinatorToolsTest {
     assertThat(tutorGrant).extracting(t -> (String) t.get("name")).filteredOn(McpGateway.COORD_TOOLS::contains)
         .containsExactlyInAnyOrderElementsOf(everyOwner)
         .contains("f2r_attendance_mark", "f2r_grading_save", "f2r_tuition_status", "f2r_weakness_save", "f2r_grading_cleanup")
-        .doesNotContain("f2r_lecture_order", "f2r_naesin_answer_key", "f2r_pc_task_publish");
+        // 원장 결정(2026-12-14): 자기 학원 반 관리·학생 정보 수정·채점 정답 참고도 원장이 코디로 한다.
+        .contains("f2r_class_list", "f2r_class_change", "f2r_student_change", "f2r_naesin_answer_key")
+        .doesNotContain("f2r_lecture_order", "f2r_pc_task_publish", "f2r_pc_task_claim", "f2r_lecture_claim");
     assertThat(consenting).extracting(t -> (String) t.get("name"))
         .noneMatch(n -> n.matches(".*(approve|delete|send|execute).*"));
   }
@@ -135,7 +137,8 @@ class McpCoordinatorToolsTest {
                 .containsAll(McpGateway.ONBOARDING_COORD_TOOLS)
         .contains("f2r_lecture_order", "f2r_exam_assign", "f2r_assignment_status")
         .contains("f2r_weakness_save", "f2r_grading_cleanup")
-        .doesNotContain("f2r_lecture_claim", "f2r_lecture_finish", "f2r_class_change", "f2r_pc_task_publish");
+        .contains("f2r_class_change", "f2r_class_list", "f2r_naesin_answer_key")
+        .doesNotContain("f2r_lecture_claim", "f2r_lecture_finish", "f2r_pc_task_publish");
     assertThat(oauth.scopes(pilot)).contains(McpOAuth.COORD_DRAFT);
     assertThat(oauth.scopes(new AuthenticatedPrincipal(6L, "other", "TUTOR")))
         .contains(McpOAuth.COORD_DRAFT);
@@ -235,6 +238,41 @@ class McpCoordinatorToolsTest {
     // when & then
     assertThatThrownBy(() -> gateway.execute(identity, "f2r_attendance_mark", args))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("coord_admin_consent_required");
+  }
+
+  @Test
+  @DisplayName("given 학원 A 원장 연결 when 반 목록·반 변경·학생 수정 호출 then 연결한 원장 본인으로 서비스에 넘기고 businessId는 선택자로만 쓴다")
+  void givenOwnerGrant_whenCallingClassAndStudentTools_thenBearerOwnerIsTheAcademy() throws Exception {
+    // given
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "base", "https://f2r.test");
+    var gateway = new McpGateway(null, oauth, null, null, null, null, mock(McpRateLimit.class));
+    var coord = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(coord);
+    ReflectionTestUtils.setField(gateway, "coordinator", provider);
+    var ownerA = new AuthenticatedPrincipal(8L, "owner-a", "TUTOR");
+    var grant = new McpOAuth.Identity("g-a", ownerA, Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+    when(coord.classes(ownerA, 9L, null, false))
+        .thenThrow(new org.springframework.security.access.AccessDeniedException("연결되지 않은 사업체입니다."));
+
+    // when
+    gateway.execute(grant, "f2r_class_list", json.createObjectNode());
+    var classChange = json.createObjectNode().put("requestId", "4c1d2e3f-0a1b-4c2d-9e8f-7a6b5c4d3e2f")
+        .put("action", "ASSIGN").put("classId", 5).put("studentId", 11);
+    gateway.execute(grant, "f2r_class_change", classChange);
+    var studentChange = json.createObjectNode().put("requestId", "5d2e3f40-1b2c-4d3e-8f90-8b7c6d5e4f30")
+        .put("action", "UPDATE").put("studentId", 11).put("status", "WITHDRAWN");
+    gateway.execute(grant, "f2r_student_change", studentChange);
+
+    // then
+    verify(coord).classes(ownerA, null, null, false);
+    verify(coord).requestChange(eq(ownerA), eq("MCP"), eq("g-a"), eq("CLASS"), anyString(), isNull(), eq("ASSIGN"), eq(classChange), any());
+    verify(coord).requestChange(eq(ownerA), eq("MCP"), eq("g-a"), eq("STUDENT"), anyString(), isNull(), eq("UPDATE"), eq(studentChange), any());
+    assertThatThrownBy(() -> gateway.execute(grant, "f2r_class_list", json.createObjectNode().put("businessId", 9)))
+        .isInstanceOf(Exception.class);
   }
 
   @Test

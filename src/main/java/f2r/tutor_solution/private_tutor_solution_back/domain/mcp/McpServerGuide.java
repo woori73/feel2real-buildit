@@ -45,7 +45,4 @@ public final class McpServerGuide {
           + "분명히 동의하면 같은 값에 confirm_token만 더해 다시 부른다. 사용자 답 없이 다시 부르지 마라. "
           + "예외: F2R 문제제작 작업 지시문(workInstructions)이 원장 설정 「제작 완료 후 내신 Wiki 자동 저장」이 "
           + "켜져 있다고 적었으면, 원장이 미리 동의한 것이므로 검수 통과 뒤 묻지 않고 confirm_token을 붙여 저장한다.";
-
-  /** 코디 대화 턴 연결(codi-turn 열쇠)의 안내문. 도구 사용법은 각 도구 설명에 있다(2026-12-14 「코디 입구를 가볍게」). */
-  public static final String CODI_TURN = "F2R 코디 대화 턴 연결입니다.";
 }

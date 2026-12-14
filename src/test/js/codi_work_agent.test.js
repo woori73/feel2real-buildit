@@ -489,3 +489,65 @@ test('modelLabel: 관리자에게는 실제 모델 이름까지 보인다', () =
   assert.equal(admin, '처리한 AI · ChatGPT (gpt-6.1-sol)');
   assert.equal(tutor, '처리한 AI · ChatGPT');
 });
+test('given running thinking step when building live step line then label and headline only while running', () => {
+  // given
+  const { stepLine } = require('../../main/resources/static/js/codi_work_agent.js');
+  // when / then
+  assert.equal(stepLine({ index: 1, label: '생각 중', status: 'running', summary: '출결 기록 확인' }), '생각 중 · 출결 기록 확인');
+  assert.equal(stepLine({ index: 1, label: '생각 중', status: 'running', summary: '' }), '생각 중');
+  assert.equal(stepLine({ index: 1, label: '생각 중', status: 'done', summary: '생각을 정리했습니다.' }), '');
+  assert.equal(stepLine(null), '');
+});
+test('given many text deltas in one frame when batching preview then markup is drawn once per frame', () => {
+  // given
+  const { frameBatcher } = require('../../main/resources/static/js/codi_work_agent.js');
+  const frames = [];
+  let draws = 0;
+  const draw = frameBatcher(() => { draws++; }, fn => frames.push(fn));
+  // when
+  draw(); draw(); draw();
+  frames.shift()();
+  draw();
+  frames.shift()();
+  // then
+  assert.equal(draws, 2);
+  assert.equal(frames.length, 0);
+});
+test('given queued frame when preview is cancelled then the late frame draws nothing', () => {
+  // given
+  const { frameBatcher } = require('../../main/resources/static/js/codi_work_agent.js');
+  const frames = [];
+  let draws = 0;
+  const draw = frameBatcher(() => { draws++; }, fn => frames.push(fn));
+  draw();
+  // when
+  draw.cancel();
+  frames.shift()();
+  // then
+  assert.equal(draws, 0);
+});
+
+test('given 다시 그린 대화의 기억 카드 when 상태를 보면 then 그대로면 [취소]가 남고 취소·수정된 카드는 취소됨·고친 기억으로 [취소] 없이 보인다', () => {
+  // given: 다른 앱에 갔다 돌아와 대화를 다시 그렸을 때 서버가 준 「기억했어요」 카드들
+  const { memoryCardState } = require('../../main/resources/static/js/codi_work_agent.js');
+  const saved = { id: 'm1', type: 'MEMORY_SAVED', summary: '기억했어요: 목표 · 비서실장', choices: [{ id: 'OWNER', label: '취소' }], status: 'saved' };
+  const cancelled = { ...saved, choices: [], status: 'cancelled' };
+  const changed = { ...saved, choices: [], status: 'changed' };
+  // when
+  const states = [saved, cancelled, changed].map(memoryCardState);
+  // then
+  assert.deepEqual(states[0], { cancellable: true, note: '' });
+  assert.deepEqual(states[1], { cancellable: false, note: '취소됨' });
+  assert.equal(states[2].cancellable, false);
+  assert.match(states[2].note, /고친 기억/);
+});
+
+test('given 다시 그린 대화 when 기억 카드를 그리면 then 방금 받은 답과 같은 render 경로로 카드와 [취소]가 그려진다', () => {
+  // given: 화면 코드
+  const source = require('node:fs').readFileSync(require.resolve('../../main/resources/static/js/codi_work_agent.js'), 'utf8');
+  // when: 대화 복원은 저장된 턴의 cards를 그대로 render에 넘긴다
+  const replay = source.includes('render({ conversationId, message: turn.reply || \'\', cards: turn.cards');
+  // then: 기억 카드 분기는 상태를 보고 [취소]를 붙인다
+  assert.equal(replay, true);
+  assert.match(source, /card\.type === 'MEMORY_SAVED'[\s\S]*memoryCardState\(card\)[\s\S]*if \(state\.cancellable\) box\.append\(cancel\)/);
+});

@@ -22,7 +22,12 @@
     return 'anchor';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { farFromBottom, restoreTarget, THRESHOLD };
+  // 맨 아래에 붙어 있던 대화의 글·표가 그린 뒤에 커지면(늦게 그린 글꼴·마크업 등) 맨 아래를 지킨다. 붙어 있지 않으면 그대로 둔다.
+  function stickTop(stuck, scrollHeight, clientHeight, scrollTop) {
+    return stuck && scrollHeight - scrollTop - clientHeight > 0 ? scrollHeight : null;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { farFromBottom, restoreTarget, stickTop, THRESHOLD };
   if (typeof document === 'undefined') return;
 
   const MESSAGES = '.codi-question, .codi-answer, .codi-first-message';
@@ -54,7 +59,7 @@
 
   // ---------- 읽던 자리 지키기 ----------
   function keepPlace(log) {
-    let owner = null, saved = null, restoring = true, settle = 0, until = 0;
+    let owner = null, saved = null, restoring = true, settle = 0, until = 0, stuck = false;
     // 새로고침(앱 업데이트 등)에도 자리를 잃지 않게 탭 안에만 둔다. 다른 계정이면 쓰지 않는다.
     try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (_) { saved = null; }
     const messages = () => log.querySelectorAll(MESSAGES);
@@ -69,6 +74,7 @@
       for (let i = 0; i < list.length; i++) if (list[i].getBoundingClientRect().bottom > top) { index = i; break; }
       saved = { owner, index, offset: Math.round(list[index].getBoundingClientRect().top - top),
         top: log.scrollTop, answers: answers(), atBottom: !farFromBottom(log.scrollHeight, log.scrollTop, log.clientHeight) };
+      stuck = log.scrollHeight - log.scrollTop - log.clientHeight < 4;
       try { sessionStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {}
     }
     function place() {
@@ -76,7 +82,8 @@
       if (!list.length) return false;
       const mine = saved && saved.owner === owner ? saved : null;
       const target = restoreTarget(mine, answers());
-      if (target === 'bottom') log.scrollTop = log.scrollHeight;
+      stuck = target === 'bottom';
+      if (stuck) log.scrollTop = log.scrollHeight;
       else if (target === 'newest') {
         const questions = log.querySelectorAll('.codi-question');
         const start = questions[questions.length - 1] || list[list.length - 1];
@@ -88,6 +95,16 @@
       return true;
     }
     function finish() { restoring = false; settle = 0; remember(); }
+    // 그린 뒤 DOM 변화 없이 글·표 높이만 바뀌어도(글꼴·마크업이 늦게 자리 잡음) 맨 아래에 붙어 있었으면 맨 아래를 지킨다.
+    if (typeof ResizeObserver === 'function') {
+      const sizes = new ResizeObserver(() => {
+        const top = stickTop(stuck, log.scrollHeight, log.clientHeight, log.scrollTop);
+        if (top !== null) log.scrollTop = top;
+      });
+      const watch = () => { for (const node of messages()) sizes.observe(node); };
+      new MutationObserver(watch).observe(log, { childList: true, subtree: true });
+      watch();
+    }
     // 다시 그리는 동안(사진·카드가 늦게 붙어도) 그리기 바로 뒤, 화면에 보이기 전에 자리를 맞춘다.
     new MutationObserver(() => {
       if (!restoring || !owner) return;

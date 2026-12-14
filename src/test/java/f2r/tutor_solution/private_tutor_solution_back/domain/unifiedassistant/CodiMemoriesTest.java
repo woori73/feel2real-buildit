@@ -344,4 +344,22 @@ class CodiMemoriesTest {
     assertThat(prompt).contains("할 줄 아는 것 · 일가", "할 줄 아는 것 · 일" + (char) ('가' + 9), "호칭")
         .doesNotContain("할 줄 아는 것 · 일" + (char) ('가' + 10), "할 줄 아는 것 · 일" + (char) ('가' + 11));
   }
+
+  @Test
+  void givenRememberedCardIds_whenReadingCurrentMemories_thenOnlyThoseStillStoredAreReturnedDecrypted() {
+    // given: 다시 그린 대화의 기억 카드 두 개 중 하나는 지워졌다
+    var kept = card("44444444-4444-4444-4444-444444444444", OWNER, "목표 · 비서실장");
+    var other = card("55555555-5555-5555-5555-555555555555", OWNER, "말투");
+    when(repo.findByOwnerIdAndAcademyIdOrderByUpdatedAtDescIdAsc(46L, 12L)).thenReturn(List.of(kept, other));
+    when(cipher.decrypt(any(), eq(kept.cipherContext()), eq(46L))).thenReturn("코디를 비서실장으로");
+
+    // when
+    var now = memories.current(owner, Set.of(kept.id, "66666666-6666-6666-6666-666666666666"));
+
+    // then: 남은 카드만, 내용은 풀어서 돌려준다(묻지 않은 카드는 풀지 않는다)
+    assertThat(now).containsOnlyKeys(kept.id);
+    assertThat(now.get(kept.id).note()).isEqualTo("코디를 비서실장으로");
+    verify(cipher, never()).decrypt(any(), eq(other.cipherContext()), anyLong());
+    assertThat(memories.current(owner, Set.of())).isEmpty();
+  }
 }

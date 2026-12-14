@@ -112,7 +112,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String model,
       List<CodiAgentMcp.Decision> decisions,
       Instant created, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> attachmentSources, UUID conversation,
-      Card phoneCard) {
+      Card phoneCard, List<Card> memoryCards) {
     String displayReply() {
       // 카드 결정 턴의 서버 기록 줄(모델용)은 화면에 보이지 않는다.
       String reply = CodiTurnRecord.withoutEcho(this.reply);
@@ -153,8 +153,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   }
 
   private static final String TURNS =
-      "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards,attachment_sources,conversation_id,phone_card"
-          + " FROM codi_agent_turns WHERE room_id=?";
+      "SELECT id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards,attachment_sources,conversation_id,phone_card,"
+          + "memory_cards FROM codi_agent_turns WHERE room_id=?";
 
   private Turn turn(java.sql.ResultSet r) throws java.sql.SQLException {
     return new Turn(
@@ -168,7 +168,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         r.getString(9) == null ? List.of() : List.of(json.readValue(r.getString(9), View[].class)),
         r.getString(10) == null ? List.of() : java.util.Arrays.asList(json.readValue(r.getString(10), UUID[].class)),
         UUID.fromString(r.getString(11)),
-        r.getString(12) == null ? null : json.readValue(r.getString(12), Card.class));
+        r.getString(12) == null ? null : json.readValue(r.getString(12), Card.class),
+        r.getString(13) == null ? List.of() : List.of(json.readValue(r.getString(13), Card[].class)));
   }
 
   /** 이 대화(room.conversation)의 턴만: 화면(다시 열기)과 카드 승인·취소에 쓴다. */
@@ -214,9 +215,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   /** 승인 초안 카드(30분 뒤 만료) + 저장된 휴대폰 카드(만료 없음: 누르기 전에는 아무것도 실행하지 않는 카드다). */
   private List<Card> cards(Turn t) {
     var drafts = draftCards(t);
-    if (t.phoneCard() == null) return drafts;
+    if (t.phoneCard() == null && t.memoryCards().isEmpty()) return drafts;
     var all = new ArrayList<Card>(drafts);
-    all.add(t.phoneCard());
+    if (t.phoneCard() != null) all.add(t.phoneCard());
+    all.addAll(t.memoryCards());
     return List.copyOf(all);
   }
 
@@ -266,12 +268,40 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     if (conversation != null && !owns(current, conversation))
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "대화를 찾지 못했습니다.");
     var room = conversation == null ? current : current.in(conversation);
+    var turns = history(room);
+    var memoryNow = rememberedNow(p, turns);
     return List.of(
         new RestoredConversation(
             room.conversation(),
-            history(room).stream()
-                .map(t -> new RestoredTurn(t.question(), t.displayReply(), cards(t), t.model(), t.tools(), t.views(), t.request(), t.attachmentSources()))
+            turns.stream()
+                .map(t -> new RestoredTurn(t.question(), t.displayReply(), restoredCards(t, memoryNow), t.model(), t.tools(), t.views(),
+                    t.request(), t.attachmentSources()))
                 .toList()));
+  }
+
+  /**
+   * 다시 그린 대화의 「기억했어요」 카드가 가리키는 기억의 지금 값(id → 내용). 기억을 읽지 못하면 null — 그때는 저장한 카드를 그대로 보인다
+   * ([취소]가 실패하면 화면이 「기억 화면에서 지워 주세요」로 안내한다).
+   */
+  private Map<String, CodiMemories.Card> rememberedNow(AuthenticatedPrincipal p, List<Turn> turns) {
+    var ids = turns.stream().flatMap(t -> t.memoryCards().stream()).map(Card::id).collect(java.util.stream.Collectors.toSet());
+    if (ids.isEmpty()) return Map.of();
+    try {
+      return memories.current(p, ids);
+    } catch (RuntimeException failure) {
+      org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+          .warn("Codi remembered card state skipped: {}", failure.getClass().getSimpleName());
+      return null;
+    }
+  }
+
+  /** 다시 그릴 때의 카드: 승인·휴대폰 카드 + 기억 카드(지금 기억 상태에 맞춘 것). memoryNow=null이면 저장한 그대로. */
+  private List<Card> restoredCards(Turn t, Map<String, CodiMemories.Card> memoryNow) {
+    if (t.memoryCards().isEmpty() || memoryNow == null) return cards(t);
+    var shown = cards(t);
+    var all = new ArrayList<Card>(shown.subList(0, shown.size() - t.memoryCards().size()));
+    for (var card : t.memoryCards()) all.add(rememberedState(card, memoryNow.get(card.id())));
+    return List.copyOf(all);
   }
 
   /** 지난 대화 목록: 내 방의 대화를 대화마다 한국 날짜별로 묶는다. */
@@ -411,6 +441,34 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     }
   }
 
+  /** 답 뒤에 따로 끝난 압축 결과(방 id → 새 요약을 만들었는가·저장한 기억). 다음 턴 답이 한 번 가져가 화면에 알린다. */
+  record FinishedCompaction(boolean compacted, List<CodiMemories.Remembered> remembered) {}
+  private final Map<String, FinishedCompaction> finishedCompactions = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** 답을 저장한 뒤 접기: 요약 모델을 부르고 요약을 저장한다(대화를 그새 지웠으면 저장하지 않는다). 실패하면 다음 턴 뒤에 다시 한다. */
+  void compactLater(AuthenticatedPrincipal p, String roomId, CodiCompaction.Stored stored,
+      List<CodiCompaction.Item> pending, CodiCompaction.Summarizer summarizer, String model) {
+    compaction.later(roomId, () -> {
+      boolean[] saved = {false};
+      var done = compaction.context(stored, pending, summarizer, () -> memories.subjects(p),
+          next -> tx.executeWithoutResult(status -> {
+            if (!compaction.turnExists(roomId, next.throughTurnId())) return;
+            compaction.storeRoom(roomId, next, model);
+            saved[0] = true;
+          }));
+      List<CodiMemories.Remembered> remembered = List.of();
+      if (saved[0] && !done.memories().isEmpty()) {
+        try {
+          remembered = memories.remember(p, done.memories());
+        } catch (RuntimeException failure) {
+          org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+              .warn("Codi compaction memory skipped: {}", failure.getClass().getSimpleName());
+        }
+      }
+      if (saved[0]) finishedCompactions.put(roomId, new FinishedCompaction(true, remembered));
+    });
+  }
+
   /** 답을 만드는 동안 차례(lease)를 늘리는 간격. 차례 길이(300초)보다 짧아야 한다. */
   static final Duration LEASE_RENEW = Duration.ofSeconds(60);
   private static final java.util.concurrent.ScheduledExecutorService LEASE_KEEPER =
@@ -533,14 +591,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String summaryModel = brain.claudeModel(CodiBrain.Tier.LIGHT);
       CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize
           : (instruction, transcript) -> messages.summarize(instruction, transcript, summaryModel);
-      long[] folded = {through};
-      var compacted = compaction.context(stored, pending, summarizer,
-          () -> memories.subjects(p),
-          next -> tx.executeWithoutResult(status -> {
-            checkLease(room, lease);
-            compaction.storeRoom(room.id().toString(), next, chatSummary ? "ChatGPT" : "Claude");
-            folded[0] = next.throughTurnId();
-          }));
+      // 답 전에는 요약 모델을 부르지 않는다: 저장된 요약 + 그 뒤 턴으로 바로 답하고, 접기는 답을 저장한 뒤 따로 한다.
+      String roomId = room.id().toString();
+      var compacted = compaction.current(stored, pending);
+      var earlier = finishedCompactions.remove(roomId);
       var exchanges = compacted.exchanges();
       String contentForModel = body.sharedMaterial() == null ? question
           : CodiSharedMaterial.history(question, "", body.sharedMaterial().modelLabel()).question();
@@ -548,16 +602,17 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String prompt = providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(contentForModel)));
       String memory = body.sharedMaterial() == null
           ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question))))
-              + workLog(history, room.firstTurn(), folded[0], providerPrivacy) : "";
+              + workLog(history, room.firstTurn(), through, providerPrivacy) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       String situation = turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
           : text -> handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), text);
-      var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation, () -> turns.answer(body.brain(),
+      var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation,
+          () -> CodiChatGpt.inRoom(roomId, () -> turns.answer(body.brain(),
           route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
-          Boolean.TRUE.equals(body.phoneReady()))));
+          Boolean.TRUE.equals(body.phoneReady())))));
       activity.finish();
       var answer = reply;
       var assistantNames = body.assistantNameMap();
@@ -574,17 +629,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
         active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
-      // 압축 때 고른 기억은 바로 저장하고(원장 결정) 답 아래에 「기억했어요」 줄과 [취소]를 붙인다. 실패해도 답은 낸다.
-      List<CodiMemories.Remembered> remembered = List.of();
-      if (!compacted.memories().isEmpty()) {
-        try {
-          remembered = memories.remember(p, compacted.memories());
-        } catch (RuntimeException failure) {
-          org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
-              .warn("Codi compaction memory skipped: {}", failure.getClass().getSimpleName());
-        }
-      }
-      final var rememberedCards = remembered;
+      // 지난 답 뒤에 따로 끝난 압축이 고른 기억(이미 저장됨)은 이번 답 아래에 「기억했어요」 줄과 [취소]로 붙이고,
+      // 턴과 함께 저장해 다시 그려도 카드가 남는다(2026-12-14 실사용).
+      final var rememberedCards = withRememberedCards(List.of(),
+          earlier == null ? List.<CodiMemories.Remembered>of() : earlier.remembered());
       var persisted = tx.execute(
           status -> {
             checkLease(room, lease);
@@ -596,11 +644,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 recall.forTranscript(McpRedaction.withoutCredentials(visible)),
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources(),
-                phoneCard(answer.phone(), assistantNames, attached));
+                phoneCard(answer.phone(), assistantNames, attached), rememberedCards);
             // 이번 턴 사진은 다음 턴에 다시 볼 수 있게 최근 몇 장만 남긴다(방마다 CodiRecentImages.KEEP장).
             if (recentImages != null && photos != null)
               recentImages.keep(room.id().toString(), body.requestId().toString(), photos, clock.instant());
-            var cards = CodiScreens.withScreenCards(withRememberedCards(saved.cards(), rememberedCards), screens.screens());
+            var cards = CodiScreens.withScreenCards(saved.cards(), screens.screens());
             if (deviceConsent) {
               cards = new ArrayList<>(cards);
               cards.add(new Card(UUID.randomUUID().toString(), "DEVICE_CONSENT",
@@ -608,8 +656,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             }
             return new Answer(saved.conversationId(), saved.message(), cards,
                 saved.monthlyConfirmed(), saved.model(), answer.usage(), saved.tools(), saved.views(), tail.suggestions(),
-                compacted.compacted());
+                earlier != null && earlier.compacted());
           });
+      // 답을 저장한 뒤: 기준을 넘었으면 접어 요약을 저장한다(다음 턴이 씀). 고른 기억은 바로 저장하고 다음 답에 알린다.
+      if (compaction.due(stored, pending))
+        compactLater(p, roomId, stored, pending, summarizer, chatSummary ? "ChatGPT" : "Claude");
       if (decisions.isEmpty() && !deviceConsent && answer.phone() == null) {
         boolean failed = activity.steps().stream().anyMatch(step -> "failed".equals(step.status()));
         CodiToolActivity.record(model, failed ? CodiToolActivity.Outcome.FAILED : CodiToolActivity.Outcome.COMPLETED,
@@ -681,7 +732,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   /**
    * 자동 저장한 기억 카드마다 「기억했어요: 대상 · 내용」 줄. choices 하나(id=항목, label=취소).
    * [취소]: 새 카드면 기억 삭제 API(DELETE /memories/cards/{항목}/{id})로 물리 삭제하고, 기존 카드를 갱신했으면
-   * previous(이전 대상·내용)로 기억 수정 API(PUT /memories/cards/{id})를 불러 되돌린다. 저장하지 않으므로 방금 받은 답에만 붙는다.
+   * previous(이전 대상·내용)로 기억 수정 API(PUT /memories/cards/{id})를 불러 되돌린다. 턴의 memory_cards(V1234)에 함께 저장해
+   * 다시 그려도 보이고, 그때는 rememberedState가 지금 기억 상태에 맞춘다.
    */
   static List<Card> withRememberedCards(List<Card> cards, List<CodiMemories.Remembered> remembered) {
     if (remembered == null || remembered.isEmpty()) return cards;
@@ -690,10 +742,33 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var memory = entry.card();
       var before = entry.previous() == null ? null : Map.of("category", entry.previous().category().name(),
           "subject", entry.previous().subject(), "note", entry.previous().note());
-      all.add(new Card(memory.id(), MEMORY_SAVED, "기억했어요: " + memory.subject() + " · " + memory.note(),
+      all.add(new Card(memory.id(), MEMORY_SAVED, rememberedSummary(memory.subject(), memory.note()),
           List.of(new CodiWorkAgent.Choice(memory.category().name(), "취소")), "saved", true, List.of(), null, before));
     }
     return List.copyOf(all);
+  }
+
+  static String rememberedSummary(String subject, String note) {
+    return "기억했어요: " + subject + " · " + note;
+  }
+
+  /** 다시 그린 기억 카드: 이미 취소했다(지움·이전 값으로 되돌림). [취소] 없이 「취소됨」으로 보인다. */
+  static final String MEMORY_CANCELLED = "cancelled";
+  /** 다시 그린 기억 카드: 그 뒤 기억 화면이나 다른 대화에서 고쳤다. 되돌리면 고친 값을 덮으므로 [취소]를 두지 않는다. */
+  static final String MEMORY_CHANGED = "changed";
+
+  /**
+   * 저장한 「기억했어요」 카드를 지금 기억(now, 지웠으면 null)에 맞춘다. 그대로면 [취소]가 남고, 지웠거나 이전 값으로 돌아갔으면 cancelled,
+   * 그 밖에 바뀌었으면 changed(둘 다 선택지 없음). 문구는 저장할 때 그대로 둔다.
+   */
+  static Card rememberedState(Card saved, CodiMemories.Card now) {
+    if (!MEMORY_SAVED.equals(saved.type())) return saved;
+    if (now != null && rememberedSummary(now.subject(), now.note()).equals(saved.summary())) return saved;
+    var before = saved.previous();
+    boolean restored = now != null && before != null && Objects.equals(before.get("subject"), now.subject())
+        && Objects.equals(before.get("note"), now.note());
+    String state = now == null || restored ? MEMORY_CANCELLED : MEMORY_CHANGED;
+    return new Card(saved.id(), saved.type(), saved.summary(), List.of(), state, false, List.of(), null, saved.previous());
   }
 
   private void checkLease(Room room, String lease) {
@@ -935,16 +1010,16 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
 
   private Answer save(Room room, UUID request, String question, String reply, String model,
       List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> sources) {
-    return save(room, request, question, reply, model, decisions, tools, views, sources, null);
+    return save(room, request, question, reply, model, decisions, tools, views, sources, null, List.of());
   }
 
   private Answer save(Room room, UUID request, String question, String reply, String model,
       List<CodiAgentMcp.Decision> decisions, List<CodiToolActivity.Step> tools, List<View> views, List<UUID> sources,
-      Card phoneCard) {
+      Card phoneCard, List<Card> memoryCards) {
     Instant now = clock.instant();
     db.update(
-        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards,attachment_sources,conversation_id,phone_card)"
-            + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO codi_agent_turns(room_id,request_id,question,reply,model,decisions,created_at,tool_steps,view_cards,attachment_sources,conversation_id,phone_card,"
+            + "memory_cards) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         room.id().toString(),
         request.toString(),
         question,
@@ -954,9 +1029,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
         Timestamp.from(now), tools.isEmpty() ? null : json.writeValueAsString(tools),
         views.isEmpty() ? null : json.writeValueAsString(views),
         sources.isEmpty() ? null : json.writeValueAsString(sources), room.conversation().toString(),
-        phoneCard == null ? null : json.writeValueAsString(phoneCard));
+        phoneCard == null ? null : json.writeValueAsString(phoneCard),
+        memoryCards.isEmpty() ? null : json.writeValueAsString(memoryCards));
     var turn = new Turn(0, request.toString(), question, reply, model, decisions, now, tools, views, sources, room.conversation(),
-        phoneCard);
+        phoneCard, memoryCards);
     return new Answer(room.conversation(), turn.liveReply(), cards(turn), null, model, null, tools, views);
   }
 

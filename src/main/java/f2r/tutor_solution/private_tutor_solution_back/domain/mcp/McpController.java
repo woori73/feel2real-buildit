@@ -86,7 +86,7 @@ public class McpController {
                   "serverInfo",
                   Map.of("name", wiki ? "BuildIt Wiki" : SERVER_NAME, "title", wiki ? "내신 Wiki" : SERVER_NAME, "version", wiki ? "1.2.0" : "1.1.0"),
                   "instructions",
-                  turn != null ? McpServerGuide.CODI_TURN : wiki ? McpServerGuide.WIKI : McpServerGuide.F2R);
+                  wiki ? McpServerGuide.WIKI : McpServerGuide.F2R);
           break;
         case "ping":
           result = Map.of();
@@ -182,6 +182,10 @@ public class McpController {
             oauth.audit(identity, name, endpoint, "DENY", (System.nanoTime() - start) / 1000000);
             if (!(e instanceof org.springframework.web.server.ResponseStatusException))
               log.warn("MCP tool failed tool={} type={}", name, e.getClass().getName(), e);
+            else if (turn != null)
+              log.warn("Codi MCP tool denied tool={} status={} reason={}", name,
+                  ((org.springframework.web.server.ResponseStatusException) e).getStatusCode().value(),
+                  deniedCode(((org.springframework.web.server.ResponseStatusException) e).getReason()));
             String message = McpToolErrors.message(e);
             toolResult = Map.of(
                 "content", List.of(Map.of("type", "text", "text", message)), "isError", true);
@@ -239,5 +243,10 @@ public class McpController {
       out.add(Map.of("type", "image", "mimeType", "image/jpeg", "data", java.util.Base64.getEncoder().encodeToString(img)));
     }
     return out;
+  }
+
+  /** 거절 사유가 고정 코드(tool_not_granted 등)일 때만 그대로, 문장이면 "message"로 남긴다. */
+  static String deniedCode(String reason) {
+    return reason != null && reason.matches("[a-z0-9_]{1,60}") ? reason : "message";
   }
 }
