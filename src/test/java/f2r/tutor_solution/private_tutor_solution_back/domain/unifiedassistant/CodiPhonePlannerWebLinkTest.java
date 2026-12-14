@@ -17,5 +17,6 @@ class CodiPhonePlannerWebLinkTest {
     assertThat(hasAws).isTrue();
     assertThat(hasGithub).isTrue();
     assertThat(system).contains("phone_open_link로 바로 엽니다");
+    assertThat(system).contains("https://github.com/search?q=이름&type=repositories");
   }
 }
