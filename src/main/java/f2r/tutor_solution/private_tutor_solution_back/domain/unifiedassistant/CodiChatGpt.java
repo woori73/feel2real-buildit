@@ -260,7 +260,7 @@ final class CodiChatGpt {
       for (var item : response.path("output")) {
         if (!"message".equals(item.path("type").asText())) continue;
         for (var part : item.path("content")) {
-          if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
+          if ("output_text".equals(part.path("type").asText())) text.append(CodiCitations.clean(part.path("text").asText()));
           if ("refusal".equals(part.path("type").asText())) refused = true;
         }
       }
@@ -364,7 +364,8 @@ final class CodiChatGpt {
         if (!"message".equals(item.path("type").asText())) continue;
         for (var part : item.path("content")) {
           String type = part.path("type").asText();
-          if ("output_text".equals(type)) answer.append(part.path("text").asText());
+          // 웹 검색 출처 「([사이트](주소))」는 도메인 칩으로 그리기 좋게 다듬고, 쓸 수 없는 출처는 빈 괄호 없이 뺀다.
+          if ("output_text".equals(type)) answer.append(CodiCitations.clean(part.path("text").asText()));
           if ("refusal".equals(type)) answer.append(part.path("refusal").asText());
         }
       }
