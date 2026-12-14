@@ -41,6 +41,8 @@ public class CodiDictation {
   /** OpenAI 받아쓰기 파일 한도(25MB). 코디 자체 상한은 없다. opus 녹음이면 한 시간이 넘는 말도 들어간다. */
   static final int MAX_BYTES = 25 * 1024 * 1024;
   static final String DISABLED = "받아쓰기 다듬기가 꺼져 있습니다.";
+  static final List<String> FALLBACK_MODELS = List.of("gpt-4o-transcribe", "whisper-1");
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiDictation.class);
   static final String TERMS = "코디, 비서방, 도우미, 원장님, F2R, 내신 Wiki";
 
   /** 외부 호출 경계. 단위 테스트에서 바꿔 끼운다. */
@@ -90,13 +92,18 @@ public class CodiDictation {
     if (audio.length > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "녹음은 25MB까지 받아쓸 수 있습니다.");
     String apiKey = key.get();
     if (apiKey == null || apiKey.isBlank()) throw new DemoFeatureDisabledException(DISABLED);
-    String boundary = "codi-" + UUID.randomUUID();
     try {
-      Reply reply = transport.post(endpoint, apiKey, "multipart/form-data; boundary=" + boundary,
-          multipart(boundary, audio, fileName, mediaType(contentType)));
-      if (reply.status() / 100 != 2 || reply.body() == null)
-        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰지 못했습니다.");
-      return json.readTree(reply.body()).path("text").asText("").strip();
+      // 설정한 모델이 거절되면(이름 변경·미지원) 알려진 받아쓰기 모델로 한 번씩 더 시도한다.
+      for (String candidate : models(model)) {
+        String boundary = "codi-" + UUID.randomUUID();
+        Reply reply = transport.post(endpoint, apiKey, "multipart/form-data; boundary=" + boundary,
+            multipart(boundary, candidate, audio, fileName, mediaType(contentType)));
+        if (reply.status() / 100 == 2 && reply.body() != null)
+          return json.readTree(reply.body()).path("text").asText("").strip();
+        LOG.warn("Codi dictation rejected model={} status={}", candidate, reply.status());
+        if (reply.status() != 400 && reply.status() != 404) break;
+      }
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰지 못했습니다.");
     } catch (IOException e) {
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "받아쓰기 서버에 연결하지 못했습니다.");
     } catch (InterruptedException e) {
@@ -122,7 +129,15 @@ public class CodiDictation {
     };
   }
 
-  private byte[] multipart(String boundary, byte[] audio, String fileName, String type) throws IOException {
+  /** 시도할 받아쓰기 모델: 설정값 먼저, 그다음 알려진 모델. 같은 이름은 한 번만. */
+  static List<String> models(String configured) {
+    var all = new LinkedHashSet<String>();
+    if (configured != null && !configured.isBlank()) all.add(configured.strip());
+    all.addAll(FALLBACK_MODELS);
+    return List.copyOf(all);
+  }
+
+  private byte[] multipart(String boundary, String model, byte[] audio, String fileName, String type) throws IOException {
     var out = new ByteArrayOutputStream(audio.length + 1024);
     field(out, boundary, "model", model);
     field(out, boundary, "prompt", prompt);

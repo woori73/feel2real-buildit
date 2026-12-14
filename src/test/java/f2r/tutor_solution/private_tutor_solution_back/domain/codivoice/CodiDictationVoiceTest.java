@@ -124,4 +124,30 @@ class CodiDictationVoiceTest {
         .isInstanceOfSatisfying(ResponseStatusException.class,
             e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
   }
+
+  @Test
+  void given_설정_모델이_거절될_때_when_받아쓰기_then_알려진_모델로_다시_시도해_글을_돌려준다() {
+    // given: 첫 모델은 400, 다음 모델은 성공
+    var sent = new ArrayList<Sent>();
+    var dictation = new CodiDictation(true, "gpt-transcribe", "", ENDPOINT, () -> "sk-test", (uri, key, type, body) -> {
+      sent.add(new Sent(key, type, new String(body, StandardCharsets.ISO_8859_1)));
+      return sent.size() == 1 ? new CodiDictation.Reply(400, "{\"error\":{}}") : new CodiDictation.Reply(200, "{\"text\":\"안녕\"}");
+    });
+    // when
+    String text = dictation.transcribe(wav(1), "audio/wav");
+    // then
+    assertThat(text).isEqualTo("안녕");
+    assertThat(sent).hasSize(2);
+    assertThat(sent.get(1).body()).contains("gpt-4o-transcribe");
+  }
+
+  @Test
+  void given_설정_모델_when_시도_목록_then_설정값이_먼저이고_중복이_없다() {
+    // given
+    String configured = "whisper-1";
+    // when
+    List<String> models = CodiDictation.models(configured);
+    // then
+    assertThat(models).containsExactly("whisper-1", "gpt-4o-transcribe");
+  }
 }
