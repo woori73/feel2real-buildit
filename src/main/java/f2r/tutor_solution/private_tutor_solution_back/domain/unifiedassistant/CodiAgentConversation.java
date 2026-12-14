@@ -205,7 +205,13 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
    * 이 요청이 이어 갈 대화: 「새 대화」 뒤 첫 요청(newChat)이면 새 대화, 대화 id를 보냈으면 그 대화(이 방의 것만), 없으면 지금 대화.
    * 카드 승인·취소(action)는 카드가 있는 그 대화에서만 한다.
    */
+  /** 자동 점검 대화: 방마다 하나로 정해진 숨은 대화. 원장이 보던 대화를 바꾸지 않고, 점검이 끝나면 지운다. */
+  static UUID selfCheckConversation(UUID room) {
+    return UUID.nameUUIDFromBytes(("codi-self-check:" + room).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
   private UUID chosen(Room room, Request body) {
+    if (selfCheckConversation(room.id()).equals(body.conversationId())) return body.conversationId();
     if (body.action() == null && Boolean.TRUE.equals(body.newChat())) return UUID.randomUUID();
     if (body.conversationId() == null) return room.conversation();
     if (!owns(room, body.conversationId())) throw invalid();
@@ -399,7 +405,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이전 답변을 마친 뒤 다시 보내 주세요.");
               // 이 턴은 처음 고른 대화에 저장된다(답을 만드는 동안 다른 대화로 바뀌어도). 다시 열면 이 대화가 이어진다.
               var conversation = chosen(current, body);
-              if (!conversation.equals(current.conversation()))
+              if (!conversation.equals(current.conversation()) && !conversation.equals(selfCheckConversation(current.id())))
                 db.update("UPDATE codi_agent_rooms SET conversation_id=? WHERE id=?", conversation.toString(), current.id().toString());
               var room = current.in(conversation);
               if (body.action() != null) {
@@ -439,6 +445,22 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     } finally {
       keeper.cancel(false);
       release(room, lease);
+    }
+  }
+
+  /**
+   * 코디 자동 점검 한 번: 실제 코디 대화 엔진(모델·F2R 도구)에 과제를 시키고 답을 돌려준다. 원장 방의 숨은 점검 대화에서 돌리고
+   * 끝나면 그 대화를 지운다(원장 대화 목록·지금 대화는 그대로). 원장이 그때 대화 중이면 409(CONFLICT)로 끝난다.
+   */
+  Answer selfCheck(AuthenticatedPrincipal p, long academy, String question) {
+    var room = room(p, academy, false);
+    if (room == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "코디 방이 없습니다.");
+    UUID conversation = selfCheckConversation(room.id());
+    var body = new Request(UUID.randomUUID(), conversation, question, null, null, false, List.of(), false, null, List.of(), null);
+    try {
+      return send(p, academy, body, null);
+    } finally {
+      db.update("DELETE FROM codi_agent_turns WHERE room_id=? AND conversation_id=?", room.id().toString(), conversation.toString());
     }
   }
 
