@@ -32,7 +32,8 @@ import tools.jackson.databind.JsonNode;
 public class PhoneTaskLoop implements PhoneTaskRunner {
   static final int MAX_SCREENSHOTS = 3;
   static final Duration APPROVAL_WINDOW = Duration.ofMinutes(10);
-  static final int RESULT_LIMIT = 500;
+  /** phone_done 결과 글 상한(다른 AI 비서 앱의 답을 옮겨 적을 수 있게 넉넉히). */
+  static final int RESULT_LIMIT = 2_000;
 
   record Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires) {
     @Override
@@ -393,8 +394,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     try {
       Instant deadline = clock.instant().plus(taskLimit);
       Deque<String> recent = new ArrayDeque<>();
+      // 지난 걸음들의 화면(앱·제목)과 모델이 걸음마다 고쳐 적는 계획: 걸음 사이 맥락을 잇는다.
+      Deque<String> screens = new ArrayDeque<>();
+      String plan = null;
+      // phone_screen이 찍어 결과용으로 보관한 사진(다음 걸음에 그대로 쓴다).
+      String kept = null;
       List<JsonNode> apps = null;
-      boolean wantImage = false;
       // 이번 작업에서 코디가 입력칸에 마지막으로 넣은 글(AI 비서 채널 자동 보내기 확인용). 로그에 남기지 않는다.
       String typed = null;
       // 연결 바뀜·일시 거절에서 다시 이어 간 횟수(같은 작업 안).
@@ -410,17 +415,18 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             log(userId, runId, step, "loop", "timeout");
             return result(Status.TIMEOUT, "시간 안에 끝내지 못해 멈췄어요" + reached(task) + ". 이어서 하려면 다시 말씀해 주세요.", null, shots, step - 1);
           }
-          var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+          var state = links.call(userId, PortalProtocol.state());
+          var screen = PhoneScreen.parse(state);
           accessibilityOff.remove(userId);
           task.seen = seen(screen);
-          String jpeg = null;
-          if (wantImage) {
-            wantImage = false;
-            var shot = capture(userId, runId, screen, shots);
-            if (shot != null) jpeg = Base64.getEncoder().encodeToString(shot.jpeg());
-          }
+          // 매 걸음 지금 화면 사진을 함께 준다(보관하지 않음). 캡처를 막는 앱이면 글만.
+          String jpeg = kept != null ? kept : peek(userId, screen);
+          kept = null;
           task.step = step;
-          var move = brain.next(goal, observation(screen, recent, step, maxSteps), jpeg);
+          var move = brain.next(goal, observation(screen, PhoneScreen.parse(state, PhoneScreen.READ_TEXT), recent,
+              screens, plan, step, maxSteps), jpeg);
+          if (move.note() != null && !move.note().isBlank()) plan = clip(move.note(), PLAN_LIMIT);
+          addLimited(screens, step + "걸음: " + (task.seen == null ? "(화면 이름 없음)" : task.seen), HISTORY_SCREENS);
           if (task.cancelled) {
             log(userId, runId, step, "loop", "cancelled");
             return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
@@ -430,7 +436,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           String tool = move.tool() == null ? "" : move.tool();
           switch (tool) {
             case "phone_screen" -> {
-              wantImage = true;
+              // 기다렸다 다시 보기: 답이 나오는 중·불러오는 중인 화면이 멈출 때까지(상한 있음).
+              settleScreen(userId, task, ANSWER_STABLE_MS, ANSWER_LIMIT_MS);
+              var shot = capture(userId, runId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
+              if (shot != null) kept = Base64.getEncoder().encodeToString(shot.jpeg());
+              remember(recent, "화면이 멈출 때까지 기다렸다 다시 봤음");
               log(userId, runId, step, "screen", "ok");
               continue;
             }
@@ -466,7 +476,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
                 log(userId, runId, step, "ai_channel_send", "ok");
                 task.last = recent.peekLast();
-                settle();
+                settleScreen(userId, task, ANSWER_STABLE_MS, ANSWER_LIMIT_MS);
                 continue;
               }
               links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
@@ -552,7 +562,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             }
           }
           task.last = recent.peekLast();
-          settle();
+          settleScreen(userId, task, SETTLE_STABLE_MS, SETTLE_LIMIT_MS);
         } catch (PhonePortalConnections.Offline offline) {
           // 도우미가 다시 붙는 중(새 연결이 예전 연결을 바꿈·잠깐 끊김): 다시 붙으면 화면을 새로 읽고 이어 간다.
           if (++recoveries > MAX_RECOVERIES || !links.awaitOnline(userId, reconnectWait)) throw offline;
@@ -1296,17 +1306,77 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   /** 두뇌에 주는 관찰 자료: 지금 화면(앱 이름 포함) + 몇 번째 걸음인지 + 지금까지 한 동작(최근 RECENT_ACTIONS개). */
   static String observation(PhoneScreen screen, Deque<String> recent, int step, int maxSteps) {
+    return observation(screen, null, recent, new ArrayDeque<>(), null, step, maxSteps);
+  }
+
+  /**
+   * 관찰 자료 + 걸음 사이 맥락: plan(모델이 지난 걸음에 적은 계획), history(지난 걸음들의 화면), long_text(트리에서 잘린 긴 글 전체,
+   * full = 같은 화면을 READ_TEXT로 읽은 것). 다른 AI 비서 앱의 긴 답을 끝까지 읽게 한다.
+   */
+  static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
+      int step, int maxSteps) {
     var body = new LinkedHashMap<String, Object>(screen.observation());
+    if (full != null) {
+      var cut = full.nodes().stream().filter(n -> n.label().length() > PhoneScreen.MAX_TEXT && !PhoneSafety.passwordField(n))
+          .map(n -> n.n() + ": " + n.label()).toList();
+      if (!cut.isEmpty()) body.put("long_text", cut);
+    }
     body.put("step", step + "/" + maxSteps);
+    if (plan != null) body.put("plan", plan);
+    if (!screens.isEmpty()) body.put("history", List.copyOf(screens));
     if (!recent.isEmpty()) body.put("recent", List.copyOf(recent));
     return PortalProtocol.JSON.writeValueAsString(body);
   }
 
-  static final int RECENT_ACTIONS = 10;
+  static final int RECENT_ACTIONS = 16;
+  /** history에 두는 지난 화면 수·plan 글 상한. */
+  static final int HISTORY_SCREENS = 8;
+  static final int PLAN_LIMIT = 600;
+  /** 동작 뒤 화면이 멈췄다고 보는 시간(연속 두 번 읽어 같으면)·기다림 상한. 답을 기다릴 때는 ANSWER_STABLE_MS·ANSWER_LIMIT_MS. */
+  static final long SETTLE_STABLE_MS = 300;
+  static final long SETTLE_LIMIT_MS = 4_000;
 
   private void remember(Deque<String> recent, String line) {
-    recent.addLast(line);
-    while (recent.size() > RECENT_ACTIONS) recent.removeFirst();
+    addLimited(recent, line, RECENT_ACTIONS);
+  }
+
+  private static void addLimited(Deque<String> lines, String line, int limit) {
+    lines.addLast(line);
+    while (lines.size() > limit) lines.removeFirst();
+  }
+
+  /** 지금 화면 사진(가린 JPEG, base64). 보관하지 않는다. 화면 캡처를 막는 앱이면 null. */
+  private String peek(long userId, PhoneScreen screen) {
+    try {
+      var png = links.call(userId, PortalProtocol.screenshot());
+      byte[] jpeg = PhoneScreenshots.masked(png.asText(""), screen.width(), screen.height(), screen.passwordRects());
+      return jpeg == null ? null : Base64.getEncoder().encodeToString(jpeg);
+    } catch (PhonePortalConnections.Refused unavailable) {
+      if (accessibilityWord(unavailable)) throw unavailable;
+      return null;
+    }
+  }
+
+  /**
+   * 고정 시간 대신 화면이 멈출 때까지 기다린다: stableMs 간격으로 읽어 화면 글(앱·긴 글 포함)이 연속 두 번 같으면 끝, limitMs가 상한.
+   * 답이 흘러나오는 채팅 앱은 다 나온 뒤에 읽게 된다. 시험(settle-ms 0)은 기다리지 않는다.
+   */
+  private void settleScreen(long userId, Task task, long stableMs, long limitMs) {
+    if (settleMs <= 0) return;
+    long start = System.nanoTime();
+    String previous = null;
+    while (!task.cancelled) {
+      sleep(stableMs);
+      task.progress = clock.instant();
+      String now = signature(PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT));
+      if (now.equals(previous) || ms(start) >= limitMs) return;
+      previous = now;
+    }
+  }
+
+  /** 화면이 바뀌었는지 비교하는 값: 앞에 뜬 앱 + 사람이 읽는 화면 글 전체. */
+  static String signature(PhoneScreen screen) {
+    return screen.packageName() + "\n" + String.join("\n", screen.readable());
   }
 
   private static String describe(PhoneScreen.Node node) {
@@ -1349,8 +1419,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   private void settle() {
     if (settleMs <= 0) return;
+    sleep(settleMs);
+  }
+
+  private static void sleep(long millis) {
     try {
-      Thread.sleep(settleMs);
+      Thread.sleep(millis);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
     }
