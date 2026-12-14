@@ -39,6 +39,23 @@ class CodiChatGptTest {
   final Clock clock = Clock.fixed(Instant.parse("2026-12-10T09:25:00Z"), ZoneOffset.UTC);
 
   @Test
+  void givenFoundToolsAfterAToolListing_whenPreparingNextRequest_thenOldListingIsDroppedSoToolsAreListedAgain() throws Exception {
+    // given: 지난 응답에 핵심 도구만 담긴 MCP 도구 목록과 찾기 호출이 있다
+    var mapper = JsonMapper.builder().build();
+    var input = new ArrayList<Object>();
+    input.add(Map.of("role", "user", "content", "한준 출석"));
+    input.add(mapper.readTree("{\"type\":\"mcp_list_tools\",\"server_label\":\"f2r\",\"tools\":[{\"name\":\"assistant_room_read\"}]}"));
+    input.add(mapper.readTree("{\"type\":\"function_call\",\"name\":\"f2r_find_tools\",\"call_id\":\"c1\"}"));
+
+    // when
+    CodiChatGpt.withoutToolListings(input);
+
+    // then: 도구 목록만 빠지고 사용자 말과 찾기 호출은 남는다(다음 요청에서 늘어난 allowed_tools로 목록을 새로 받음)
+    assertThat(input).hasSize(2);
+    assertThat(input.toString()).doesNotContain("mcp_list_tools").contains("f2r_find_tools");
+  }
+
+  @Test
   void givenAnAuthorizedRoom_whenChatGptStreams_thenBothConnectorsAndFirstDeltaArriveBeforeCompletion() throws Exception {
     var turn = mock(CodiAgentMcp.Turn.class);
     when(turn.url()).thenReturn("https://example.test/mcp");

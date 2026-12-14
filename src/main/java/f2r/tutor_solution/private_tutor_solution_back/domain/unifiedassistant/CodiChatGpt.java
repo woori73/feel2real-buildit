@@ -375,6 +375,7 @@ final class CodiChatGpt {
           && calls.stream().allMatch(fn -> CodiAgentMcp.FIND_TOOLS.equals(fn.path("name").asText()))) {
         // f2r_find_tools: 찾은 도구 정의를 돌려주고, 다음 요청부터 그 도구가 allowed_tools에 들어간다.
         response.path("output").forEach(input::add);
+        withoutToolListings(input);
         for (var fn : calls) {
           var output = new java.util.LinkedHashMap<String, Object>();
           output.put("type", "function_call_output");
@@ -412,6 +413,15 @@ final class CodiChatGpt {
           inputTokens, outputTokens, cachedTokens, null);
     }
     throw failure("provider_timeout", turn, call, "deadline", null, null);
+  }
+
+  /**
+   * 지난 응답의 MCP 도구 목록(mcp_list_tools)을 input에서 뺀다. 목록이 input에 남아 있으면 OpenAI는 다시 받지 않고 그 목록을 써서,
+   * f2r_find_tools로 allowed_tools에 더한 도구를 모델이 부르지 못한다(2026-12-14 실사용: 「출석 기록 도구는 찾았지만 실행하지 못해」).
+   * 빼면 다음 요청에서 늘어난 allowed_tools로 목록을 새로 받는다.
+   */
+  static void withoutToolListings(List<Object> input) {
+    input.removeIf(item -> item instanceof JsonNode node && "mcp_list_tools".equals(node.path("type").asText()));
   }
 
   /**
