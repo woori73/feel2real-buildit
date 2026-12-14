@@ -108,10 +108,11 @@
   }
 
   /** 전화 버튼을 눌렀는데 시작할 수 없을 때 이유를 알려 준다(조용히 무시하지 않는다). */
-  function talkBlockedReason({ signedIn, dictating, draft }) {
+  function talkBlockedReason({ signedIn, dictating, draft, voiceDraft = false }) {
     if (!signedIn) return '로그인을 확인한 뒤 전화 버튼을 눌러 주세요.';
     if (dictating) return '받아쓰기를 끝낸 뒤 전화 버튼을 눌러 주세요.';
-    if (String(draft || '').trim()) return '입력창의 글을 보내거나 지운 뒤 전화 버튼을 눌러 주세요.';
+    // 지난 통화에서 듣고 못 보낸 말(다른 앱에 갔다 온 경우 등)은 막지 않는다: 새 통화가 지우고 다시 듣는다(원장 2026-12-14).
+    if (String(draft || '').trim() && !voiceDraft) return '입력창의 글을 보내거나 지운 뒤 전화 버튼을 눌러 주세요.';
     return '';
   }
 
@@ -475,8 +476,10 @@
   };
   talk.addEventListener('click', () => {
     if (loop.isRunning()) { endTalk(); return; }
-    const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value });
+    const voiceDraft = input.dataset.voiceDraft === 'true';
+    const blocked = talkBlockedReason({ signedIn: Boolean(principal), dictating: app.classList.contains('voice-active'), draft: input.value, voiceDraft });
     if (blocked) { if (voiceStatus) voiceStatus.textContent = blocked; return; }
+    if (voiceDraft && input.value) { input.value = ''; delete input.dataset.voiceDraft; input.dispatchEvent(new Event('input', {bubbles: true})); }
     // 답을 읽는 중이면 prepare 에서 멈추고 전화를 시작한다. 앱에서는 처음 한 번 떠 있는 코디 권한을 설명한다.
     void call.prepare().then(start => {
       if (start) loop.start();

@@ -440,3 +440,15 @@ test('given 코디 답 when speechParts then 첫 문장을 따로 떼어 먼저 
   assert.deepEqual(speechParts('끝났어요.'), ['끝났어요.']);
   assert.deepEqual(speechParts('   '), []);
 });
+
+test('given 지난 통화에서 듣고 못 보낸 말 when 전화 버튼을 누르면 then 막지 않고, 직접 쓴 글은 그대로 막는다', () => {
+  // given
+  const leftover = { signedIn: true, dictating: false, draft: '어 지도 화면이 열리는데', voiceDraft: true };
+  const typed = { signedIn: true, dictating: false, draft: '직접 쓴 글', voiceDraft: false };
+  // when
+  const leftoverReason = talkBlockedReason(leftover);
+  const typedReason = talkBlockedReason(typed);
+  // then
+  assert.equal(leftoverReason, '');
+  assert.match(typedReason, /입력창의 글/);
+});
