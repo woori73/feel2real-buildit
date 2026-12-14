@@ -1692,4 +1692,76 @@ class CodiAgentMcpTest {
       verify(gateway, never()).execute(any(), eq("f2r_task_cancel"), any());
     }
   }
+
+  @Test
+  void givenCodiTurn_whenModelSearchesPastConversations_thenToolIsFoundOnDemandNotSentEveryTurn() {
+    // given: 방 전체 최근 턴·요약·기억은 매 턴 자동으로 가므로, 더 오래된 대화 찾기는 f2r_find_tools로 찾는다
+    pastConversationTurn(mock(CodiAgentMcp.OwnerDraftInbox.class));
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var core = turn.visibleTools().get(CodiAgentMcp.F2R_SERVER);
+      var found = bridge.findTools(turn, "지난 대화", List.of());
+
+      // then
+      assertThat(core).doesNotContain(CodiAgentMcp.PAST_CONVERSATIONS);
+      var names = ((List<?>) found.get("tools")).stream().map(t -> String.valueOf(((Map<?, ?>) t).get("name"))).toList();
+      assertThat(names).contains(CodiAgentMcp.PAST_CONVERSATIONS);
+    }
+  }
+
+  // ---- 2026-12-14: 새 대화 뒤 지난 대화 찾기 ----
+
+  @SuppressWarnings("unchecked")
+  private McpOAuth.Identity pastConversationTurn(CodiAgentMcp.OwnerDraftInbox inbox) {
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(inbox);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "ownerDraftInbox", provider);
+    return identity;
+  }
+
+  @Test
+  void givenCodiTurn_whenListingTools_thenPastConversationsIsThereOnlyInsideTurnAndReadOnly() {
+    // given
+    var identity = pastConversationTurn(mock(CodiAgentMcp.OwnerDraftInbox.class));
+
+    // when / then: 코디 대화 턴에만 붙고, 읽기 전용이며, 외부 커넥터 목록에는 없다
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      var names = bridge.tools(turn, bridge.identity(turn)).stream().map(t -> t.get("name")).toList();
+      assertThat(names).contains(CodiAgentMcp.PAST_CONVERSATIONS);
+    }
+    assertThat(CodiAgentMcp.pastConversationsDefinition().get("annotations")).isEqualTo(Map.of("readOnlyHint", true));
+    assertThat(bridge.tools(null, identity).stream().map(t -> t.get("name")).toList())
+        .doesNotContain(CodiAgentMcp.PAST_CONVERSATIONS);
+    assertThat(CodiAgentMcp.pastConversationsDefinition().get("description").toString()).contains("「새 대화」는 화면만 새로");
+  }
+
+  @Test
+  void givenPastConversationsCall_whenModelPassesOwnerOrRoom_thenOnlyTurnOwnerAndAcademyAreUsed() throws Exception {
+    // given
+    var inbox = mock(CodiAgentMcp.OwnerDraftInbox.class);
+    when(inbox.pastConversations(any(), eq(12L), eq("세무사"), eq(60)))
+        .thenReturn(Map.of("count", 1, "turns", List.of(Map.of("question", "세무사 자료 묶어 줘"))));
+    pastConversationTurn(inbox);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS,
+          json.createObjectNode().put("query", "세무사").put("days", 60)));
+
+      // then: 턴을 연 사용자·학원으로만 찾는다
+      assertThat(reply.path("count").asInt()).isEqualTo(1);
+      var who = org.mockito.ArgumentCaptor.forClass(AuthenticatedPrincipal.class);
+      verify(inbox).pastConversations(who.capture(), eq(12L), eq("세무사"), eq(60));
+      assertThat(who.getValue().userId()).isEqualTo(1L);
+      // 다른 방·다른 사용자를 고르는 인자, 범위 밖 기간은 받지 않는다
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS, json.createObjectNode().put("roomId", "x")));
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS, json.createObjectNode().put("owner", 2)));
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.PAST_CONVERSATIONS, json.createObjectNode().put("days", 9999)));
+      assertThat(turn.decisions()).isEmpty();
+    }
+  }
 }

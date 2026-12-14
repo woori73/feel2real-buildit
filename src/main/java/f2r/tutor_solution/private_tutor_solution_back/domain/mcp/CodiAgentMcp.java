@@ -93,6 +93,11 @@ public class CodiAgentMcp {
       + " 원장님 코디 앱에 승인 카드를 올렸으니 원장님이 카드에서 직접 확인하면 기록됩니다. 아직 기록하지 않았다고 알려 주세요.";
   /** 남의 글을 읽은 연결·초안 표시(외부 연결용). */
   private final McpTaint taint = new McpTaint();
+  /**
+   * 지난 대화 찾기(2026-12-14): 「새 대화」 뒤에도 이 사용자의 코디 방에 저장된 지난 대화 원문·요약·일 기록을 읽는다(읽기 전용).
+   * 방은 서버가 연 턴의 사용자·업무 공간으로만 찾는다. 코디 대화 턴 전용(외부 커넥터 목록에는 없다).
+   */
+  public static final String PAST_CONVERSATIONS = "codi_past_conversations";
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
 
@@ -523,6 +528,11 @@ public class CodiAgentMcp {
     default List<PendingCard> pendingCards(AuthenticatedPrincipal owner, long academy) {
       return List.of();
     }
+
+    /** codi_past_conversations: 이 사용자·업무 공간 방의 지난 대화(query·days로 거름). 지원하지 않으면 null. */
+    default Map<String, Object> pastConversations(AuthenticatedPrincipal owner, long academy, String query, Integer days) {
+      return null;
+    }
   }
 
   static boolean ownerDraftTool(String name) {
@@ -584,6 +594,8 @@ public class CodiAgentMcp {
     if (turn != null && asks != null && Set.of("TUTOR", "ADMIN").contains(identity.principal().role())
         && ownerDraftInbox.getIfAvailable() != null)
       available.add(askAssistantsDefinition());
+    if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
+      available.add(pastConversationsDefinition());
     if (!identity.scopes().contains(McpOAuth.COORD_DRAFT) || ownerDraftInbox == null || ownerDraftInbox.getIfAvailable() == null)
       return available;
     Long academy = turn == null ? access.enabledAcademy(identity.principal()) : Long.valueOf(turn.academy);
@@ -874,6 +886,40 @@ public class CodiAgentMcp {
 
   record ToolReply(Object value, boolean hasView) {}
 
+  static Map<String, Object> pastConversationsDefinition() {
+    return Map.of("name", PAST_CONVERSATIONS,
+        "description", "이 사용자와 코디가 지난 대화에서 한 말과 일을 찾습니다(읽기 전용, 이 사용자의 코디 대화만)."
+            + " 「새 대화」는 화면만 새로 연 것이라 지난 대화와 일 기록은 그대로 남아 있습니다."
+            + " 결과: 대화 요약(summaries)과 턴(turns: 시각·사용자 말·코디 답·그 턴에 실제로 부른 도구와 카드 기록 record), 최근 것부터."
+            + " query를 주면 그 글이 든 대화만, 비우면 기간 안의 최근 대화를 봅니다. 결과는 그때의 기록이므로 지금 상태는 해당 도구로 다시 확인합니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of(
+                "query", Map.of("type", "string", "maxLength", 100, "description", "찾을 말. 비우면 최근 대화"),
+                "days", Map.of("type", "integer", "minimum", 1, "maximum", 365, "description", "며칠 전까지 볼지(기본 30)")),
+            "additionalProperties", false),
+        "annotations", Map.of("readOnlyHint", true));
+  }
+
+  /** 지난 대화 찾기. 사용자·학원은 턴에서만 가져온다(다른 사용자·다른 방을 고를 길이 없다). */
+  private ToolReply pastConversations(Turn turn, McpOAuth.Identity identity, JsonNode args) {
+    if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
+    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
+    if (inbox == null) throw McpOAuth.error(403, "tool_not_granted");
+    for (String key : args.propertyNames())
+      if (!"query".equals(key) && !"days".equals(key)) throw McpOAuth.error(400, "invalid_arguments");
+    String query = args.path("query").isString() ? args.get("query").asText() : null;
+    if (query != null && query.length() > 100) throw McpOAuth.error(400, "invalid_query");
+    Integer days = null;
+    if (args.has("days") && !args.get("days").isNull()) {
+      if (!args.get("days").canConvertToInt()) throw McpOAuth.error(400, "invalid_days");
+      days = args.get("days").asInt();
+      if (days < 1 || days > 365) throw McpOAuth.error(400, "invalid_days");
+    }
+    var found = inbox.pastConversations(identity.principal(), turn.academy, query, days);
+    if (found == null) throw McpOAuth.error(403, "tool_not_granted");
+    return new ToolReply(found, false);
+  }
+
   ToolReply callForModel(Turn turn, String name, JsonNode args) throws Exception {
     var i = identity(turn);
     synchronized (turn) { turn.argumentKeys.addAll(args.propertyNames()); }
@@ -894,6 +940,7 @@ public class CodiAgentMcp {
     if (PENDING_APPROVALS.equals(name)) return pendingApprovals(turn, i, args);
     if (PHONE_APPROVE.equals(name) || PHONE_CANCEL.equals(name) || PHONE_START.equals(name) || ASK_START.equals(name))
       throw McpOAuth.error(403, "use_draft_approval_card");
+    if (PAST_CONVERSATIONS.equals(name)) return pastConversations(turn, i, args);
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
