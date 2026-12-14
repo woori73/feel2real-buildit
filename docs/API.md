@@ -6449,6 +6449,10 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 로그인한 ADMIN·TUTOR가 `GET /api/dashboard/codi-agent/absence-schedule`을 호출하면 본인 학원 예약의 `time`, `nextRun`, `reportedAt`, `absentCount`를 배열로 받는다. 예약이 없으면 빈 배열이다. 첫 조회 전에는 최근 결과 두 값이 null이며, 시간은 서울 현지 시각이다. 서버는 이름이나 학생 명단을 이 응답에 담지 않는다.
 
+### 코디 자동 점검 결과 (원장 승인 2026-12-14)
+
+`GET /api/dashboard/codi-agent/self-check` (ADMIN만). 서버가 하루 세 번(서울 8:37·13:37·19:37, `codi.self-check.cron`) 코디에 연결한 운영자 원장의 코디 대화 엔진에 읽기 과제 4개(반 목록·오늘 출결·이번 달 미납·장부 요약)를 시키고, 맞는 도구 단계를 끝까지 마쳤는지와 답이 있는지 판정한다. 응답은 최근 결과 최대 60건(새것부터)이며 각 항목은 `at`, `question`, `ok`, `reason`(`ok`·`tool_not_used`·`tool_failed`·`empty_reply`·`http_409` 등), `millis`. 점검 대화는 원장 방의 숨은 대화에서 돌고 끝나면 지운다. 결과는 서버 메모리에만 두며 재시작하면 비워진다. 끄기: `CODI_SELF_CHECK_ENABLED=false`.
+
 ### 코디 앱 연락처 맞추기와 초대
 
 로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).

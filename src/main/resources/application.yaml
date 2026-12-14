@@ -120,6 +120,10 @@ elevenlabs:
 # 코디 인강 학원별 월 한도(분)의 기본값. 학원별 academies.lecture_minute_limit가 null일 때 이 값을 쓴다.
 # 0 이하면 무제한. 실제 값은 원장이 요금제에 맞춰 정한다(현재는 안전 기본치). 2026-12-02.
 codi:
+  # 코디 자동 점검(원장 승인 2026-12-14): 하루 3번 운영자 원장의 코디에 학원 기본 업무 과제를 시키고 결과를 기록(읽기 과제만).
+  self-check:
+    enabled: ${CODI_SELF_CHECK_ENABLED:true}
+    cron: ${CODI_SELF_CHECK_CRON:0 37 8,13,19 * * *}
   # 비서들에게 묻기(원장 지시 2026-12-13, docs/codi/CODI_ASK_ASSISTANTS_r1.md): 첫 보내기부터 wait 지나면 한 줄 상태, cap 지나면 도착한 답으로 종합.
   ask:
     wait-seconds: ${CODI_ASK_WAIT_SECONDS:60}
