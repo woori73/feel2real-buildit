@@ -192,5 +192,16 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.finalAction(view("Button", "최적 2시간 1분 2,500원 결제"))).isTrue();
     assertThat(PhoneSafety.finalAction(view("Button", "택시 호출 예상 12,000원"))).isTrue();
   }
+
+  @Test
+  void givenWebButtonTexts_whenCheckingFinalActionText_thenOnlyLastStepWordsNeedPerson() {
+    // given / when / then: 웹 페이지 단추 글도 같은 낱말 기준(결제·보내기·로그인)으로 멈춘다
+    assertThat(PhoneSafety.finalActionText("결제하기")).isTrue();
+    assertThat(PhoneSafety.finalActionText("Sign in")).isTrue();
+    assertThat(PhoneSafety.finalActionText("메시지 보내기")).isTrue();
+    assertThat(PhoneSafety.finalActionText("다음 페이지")).isFalse();
+    assertThat(PhoneSafety.finalActionText("검색")).isFalse();
+    assertThat(PhoneSafety.finalActionText(null)).isFalse();
+  }
 }
 

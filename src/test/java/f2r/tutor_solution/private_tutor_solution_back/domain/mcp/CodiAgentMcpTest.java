@@ -1865,4 +1865,47 @@ class CodiAgentMcpTest {
       assertThat(turn.views()).isEmpty();
     }
   }
+
+  @Test
+  void givenInAppBrowser_whenModelClicksPayButton_thenApprovalCardAndOnlyCardClicks() throws Exception {
+    // given
+    var links = new f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserLinks();
+    var browser = new f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools(links);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "browser", browser);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var sent = new ArrayList<String>();
+    var app = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PortalLink() {
+      @Override public void send(String text) {
+        var command = json.readTree(text);
+        sent.add(command.path("method").asText());
+        var page = Map.of("url", "https://shop.example/", "title", "가게", "text", "장바구니",
+            "elements", List.of(Map.of("ref", "e1", "role", "button", "name", "결제하기", "type", "button")));
+        links.message(1L, this, json.writeValueAsString(Map.of("id", command.path("id").asText(), "status", "success", "result", page)));
+      }
+      @Override public void ping() {}
+      @Override public void close(int code, String reason) {}
+    };
+    links.open(1L, app);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var read = json.valueToTree(bridge.call(turn, "browser_read", json.createObjectNode()));
+      var click = json.valueToTree(bridge.call(turn, "browser_click", json.createObjectNode().put("ref", "e1")));
+
+      // then
+      assertThat(bridge.tools(turn, identity)).anySatisfy(t -> assertThat(t.get("name")).isEqualTo("browser_open"));
+      assertThat(read.path("title").asText()).isEqualTo("가게");
+      assertThat(turn.tainted()).isTrue();
+      assertThat(click.path("status").asText()).isEqualTo("NEEDS_APPROVAL");
+      assertThat(sent).containsExactly("read");
+      var card = turn.decisions().getFirst();
+      assertThat(card.tool()).isEqualTo("browser_click_approve");
+      assertThatThrownBy(() -> bridge.call(turn, "browser_click_approve", card.arguments()));
+      bridge.approve(owner, 12, "grant", card);
+      assertThat(sent).containsExactly("read", "click");
+    }
+    assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo("browser_open"));
+  }
 }

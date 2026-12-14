@@ -35,4 +35,16 @@ class CodiAgentCardTypeTest {
     assertThat(CodiAgentConversation.cardType(CodiAgentMcp.PHONE_START, false)).isEqualTo("PHONE_START");
     assertThat(CodiAgentConversation.cardType(CodiAgentMcp.UNDO_CARD, false)).isEqualTo("UNDO");
   }
+
+  @Test
+  void givenBrowserClickApproval_whenChoosingCardType_thenSameTapButtonWords() {
+    // given
+    String tool = f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.APPROVE;
+
+    // when
+    String type = CodiAgentConversation.cardType(tool, false);
+
+    // then: 앱 안 브라우저 단추 누르기도 「눌러도 돼요」·「취소」 카드
+    assertThat(type).isEqualTo("PHONE_TAP");
+  }
 }

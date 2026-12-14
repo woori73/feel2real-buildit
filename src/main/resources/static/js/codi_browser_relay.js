@@ -1,0 +1,59 @@
+// 코디 앱 안 브라우저 중계(2026-12-14). 코디 앱(안드로이드)의 대화 화면이 서버 wss://…/ws/codi-browser에 붙어,
+// 서버가 보낸 명령 {id, method, params}를 앱의 CodiBrowser 플러그인에 넘기고 답 {id, status, result|error}를 돌려준다.
+// 대화 모델이 도구(browser_open·browser_read 등)로 휴대폰 안 브라우저를 직접 다루는 길이다. 플러그인이 없는 옛 앱·PC 웹에서는 붙지 않는다.
+(function (root) {
+  'use strict';
+  const PATH = '/ws/codi-browser';
+  const METHODS = ['open', 'read', 'click', 'type', 'back', 'screenshot'];
+
+  /** 지금 페이지 주소에서 같은 호스트의 WebSocket 주소. */
+  function socketUrl(location) {
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + PATH;
+  }
+
+  /** 서버 글을 명령으로 읽는다. 아는 동작이 아니거나 모양이 다르면 null. */
+  function parseCommand(text) {
+    let command;
+    try { command = JSON.parse(text); } catch (e) { return null; }
+    if (!command || typeof command.id !== 'string' || !METHODS.includes(command.method)) return null;
+    const params = command.params && typeof command.params === 'object' ? command.params : {};
+    return { id: command.id, method: command.method, params };
+  }
+
+  function success(id, result) {
+    return JSON.stringify({ id, status: 'success', result: result ?? {} });
+  }
+
+  function failure(id, error) {
+    const message = (error && (error.message || error.code)) || String(error || 'browser_error');
+    return JSON.stringify({ id, status: 'error', error: String(message).slice(0, 200) });
+  }
+
+  /** 다시 붙기까지 기다릴 시간: 1초부터 두 배씩, 최대 30초. */
+  function backoff(attempt) {
+    return Math.min(30000, 1000 * 2 ** Math.max(0, attempt));
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, METHODS };
+  if (!root || typeof root.WebSocket === 'undefined') return;
+  const plugin = () => (root.Capacitor?.isPluginAvailable?.('CodiBrowser') ? root.Capacitor.Plugins.CodiBrowser : null);
+  if (!plugin()) return;
+
+  let attempt = 0;
+  function connect() {
+    const socket = new root.WebSocket(socketUrl(root.location));
+    socket.onopen = () => { attempt = 0; };
+    socket.onmessage = async event => {
+      const command = parseCommand(event.data);
+      if (!command) return;
+      try {
+        const result = await plugin()[command.method](command.params);
+        socket.send(success(command.id, result));
+      } catch (error) {
+        socket.send(failure(command.id, error));
+      }
+    };
+    socket.onclose = () => { root.setTimeout(connect, backoff(attempt++)); };
+  }
+  connect();
+})(typeof window !== 'undefined' ? window : null);

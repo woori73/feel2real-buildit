@@ -98,7 +98,7 @@ public final class PortalProtocol {
   }
 
   /** 명령 하나를 보낼 글로 만든다. */
-  static String encode(String id, Command command) {
+  public static String encode(String id, Command command) {
     var body = new LinkedHashMap<String, Object>();
     body.put("id", id);
     body.put("method", command.method());
@@ -110,7 +110,7 @@ public final class PortalProtocol {
   public record Reply(String id, boolean ok, JsonNode result, String error) {}
 
   /** 받은 글을 답으로 읽는다. 알림(id 없음)·형식이 다른 글·요청 모양(method 있음)은 비어 있다. */
-  static Optional<Reply> decode(String text) {
+  public static Optional<Reply> decode(String text) {
     JsonNode node;
     try {
       node = JSON.readTree(text);

@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiMorningPlugin.class);
         registerPlugin(CodiCallPlugin.class);
         registerPlugin(CodiAssistantsPlugin.class);
+        registerPlugin(CodiBrowserPlugin.class);
         super.onCreate(savedInstanceState);
         // 우리 서버 화면 열기가 실패하면 기본 오류 화면 대신 「다시 시도」·「코디로 돌아가기」 안내를 연다.
         if (getBridge() != null) getBridge().setWebViewClient(new CodiWebViewClient(getBridge(), codiOrigin()));
@@ -42,6 +43,8 @@ public class MainActivity extends BridgeActivity {
     // 뒤로 가기: WebView 앞 화면(예: 학원 관리 홈 → 코디 대화)이 있으면 돌아가고, 없을 때만 앱을 뒤로 보낸다(종료하지 않음).
     // 화면 열기 실패 안내에서는 실패한 화면으로 되돌아가지 않고 코디 대화를 연다.
     private void goBackOrBackground() {
+        // 앱 안 브라우저가 떠 있으면 그 안에서 뒤로(더 갈 곳이 없으면 닫기).
+        if (CodiBrowserPlugin.onBack(getBridge())) return;
         WebView view = getBridge() == null ? null : getBridge().getWebView();
         boolean onError = view != null && CodiErrorPage.isShowing(view.getUrl(), getBridge().getLocalUrl());
         BackNavigation.Action action = BackNavigation.onBack(view != null && view.canGoBack(), onError);
