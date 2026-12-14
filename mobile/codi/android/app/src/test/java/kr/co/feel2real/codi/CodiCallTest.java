@@ -97,6 +97,7 @@ public class CodiCallTest {
         // given / when / then
         assertEquals("코디 통화 중", CodiCall.TITLE);
         assertEquals("끝내기", CodiCall.HANG_UP);
+        assertEquals("말 보내기", CodiCall.SEND_TURN);
         assertEquals("화면 보여주기", CodiCall.SHOW_SCREEN);
         assertEquals("화면 1장을 코디에게 보냈어요", CodiCall.SCREEN_SENT);
     }

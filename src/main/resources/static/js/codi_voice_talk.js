@@ -161,11 +161,13 @@
    * - 루프가 멈추면 stop: 알림·떠 있는 코디·화면 공유를 모두 거둔다.
    * - 알림이나 떠 있는 코디의 「끝내기」는 hangUp, 「화면 보여주기」 한 장은 screen 으로 전한다(통화 중일 때만).
    */
-  function createCallBridge(plugin, { hangUp, screen, confirm = () => false, asked = () => true, remember = () => {} }) {
+  function createCallBridge(plugin, { hangUp, screen, send = () => {}, confirm = () => false, asked = () => true, remember = () => {} }) {
     let active = false;
     if (plugin) {
       void plugin.addListener?.('hangup', () => { if (active) hangUp(); });
       void plugin.addListener?.('screen', event => { if (active && event?.image) screen(event); });
+      // 다른 앱 위 떠 있는 코디·통화 알림의 「말 보내기」(0.4.28+): 코디 화면의 ↑ 와 같다.
+      void plugin.addListener?.('send', () => { if (active) send(); });
     }
     return {
       available: Boolean(plugin),
@@ -444,6 +446,7 @@
   const askedKey = 'codiBubbleAsked';
   const call = createCallBridge(callPlugin, {
     hangUp: endTalk,
+    send: () => { finishListening(); },
     screen: event => {
       const file = screenFile(event.image, event.mime);
       if (file && window.codiAttachScreen?.(file)) {

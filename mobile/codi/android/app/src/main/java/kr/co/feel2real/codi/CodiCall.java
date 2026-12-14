@@ -15,6 +15,8 @@ final class CodiCall {
   static final String TITLE = "코디 통화 중";
   static final String TEXT = "다른 앱을 써도 코디가 계속 듣고 답해요.";
   static final String HANG_UP = "끝내기";
+  /** 지금까지 한 말을 받아쓰고 코디에게 보낸다(코디 화면의 ↑ 와 같다). */
+  static final String SEND_TURN = "말 보내기";
   static final String SHOW_SCREEN = "화면 보여주기";
   static final String OPEN = "코디 열기";
   static final String SCREEN_SENT = "화면 1장을 코디에게 보냈어요";
