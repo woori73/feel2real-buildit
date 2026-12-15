@@ -42,7 +42,8 @@
     const wrong = state.results.filter(r => r.chosen !== r.question.answer);
     const omissions = wrong.filter(r => r.chosen === 0).length;
     const sections = [{ label: '어휘', items: state.results.map(result => ({
-      qid: 'v' + result.number, num: result.number, chosen: result.chosen, answer: result.question.answer, result })) }];
+      qid: 'v' + result.number, num: result.number, chosen: result.chosen, answer: result.question.answer,
+      explanation: result.explanation, result })) }];
     body.innerHTML = '<section class="nt-page nt-score"><div class="nt-score-pen"><b>' + state.score
       + '</b><span>/ 100</span></div><div class="nt-score-text"><h2 class="nt-score-big" tabindex="-1">채점 결과</h2>'
       + '<p>정답 ' + (state.count - wrong.length) + '개 · 오답 ' + (wrong.length - omissions) + '개 · 미응답 '

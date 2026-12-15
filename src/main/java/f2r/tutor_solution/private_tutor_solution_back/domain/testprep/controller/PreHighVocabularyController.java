@@ -5,6 +5,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.Pr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheet;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt.State;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGloss;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGlossSource;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyBank;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyBank.Question;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +38,7 @@ public final class PreHighVocabularyController {
   private final PreHighVocabularyBank bank;
   private final List<String> origins;
   private final PreHighAttemptRecorder recorder;
+  private PreHighWordGlossSource glossSource;
 
   public PreHighVocabularyController(PreHighVocabularyBank bank, List<String> origins) {
     this(bank, origins, PreHighAttemptRecorder.NONE);
@@ -110,7 +113,26 @@ public final class PreHighVocabularyController {
       Instant now) {
     var sheet = PreHighSheet.of(part, round, attempt, state, now);
     if (sheet != null) recorder.finished(principal, sheet);
-    return state;
+    return withGloss(state);
+  }
+
+  /** 채점 결과의 문항마다 보기별 오답 이유 해설을 붙인다(사전이 없으면 그대로). */
+  State withGloss(State state) {
+    if (glossSource == null || state == null || state.results() == null) return state;
+    PreHighWordGloss gloss = glossSource.get();
+    var results = state.results().stream().map(r -> {
+      Question q = r.question();
+      String explanation = q.sentence() == null
+          ? gloss.meaningExplanation(q.term(), q.meaning(), q.choices(), q.answer())
+          : gloss.clozeExplanation(q.completed(), q.translation(), q.meaning(), q.choices(), q.answer());
+      return new PreHighVocabularyAttempt.Result(r.number(), r.chosen(), q, r.completed(), explanation);
+    }).toList();
+    return new State(state.id(), state.remainingMillis(), state.count(), state.item(), state.score(), results);
+  }
+
+  @Autowired(required = false)
+  void setGlossSource(PreHighWordGlossSource glossSource) {
+    this.glossSource = glossSource;
   }
 
   private List<Question> questions(int part, int round) {

@@ -10,6 +10,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.Pr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart2Store;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart6Store;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyBank;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGloss;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +67,7 @@ public class PreHighAppExams {
   private final TpExamRepository exams;
   private final TpQuestionRepository questions;
   private final ObjectMapper json;
+  private volatile PreHighWordGloss gloss;
 
   public PreHighAppExams(PreHighEnglishStore store, PreHighPart2Store part2, PreHighPart6Store part6,
       PreHighGrammarBank grammar, PreHighVocabularyBank vocabulary, TpExamRepository exams,
@@ -164,7 +166,8 @@ public class PreHighAppExams {
           r.explanation()));
     }
     for (PreHighEnglishStore.Word w : content.words()) {
-      items.add(new Item("VOCAB", "VOCAB_E2S", w.text(), null, w.choices(), w.answer(), null));
+      items.add(new Item("VOCAB", "VOCAB_E2S", w.text(), null, w.choices(), w.answer(),
+          gloss().meaningExplanation(w.text(), w.choices().get(w.answer() - 1), w.choices(), w.answer())));
     }
     int readingSeconds = part == 2 || part == 6 ? PreHighPart2Store.READING_SECONDS : PreHighEnglishStore.READING_SECONDS;
     return new Built(title(part, round + "회"), minutes(readingSeconds + content.words().size() * PreHighEnglishStore.WORD_SECONDS), items);
@@ -198,13 +201,21 @@ public class PreHighAppExams {
     for (PreHighVocabularyBank.Question q : list) {
       seconds += q.seconds();
       if (q.sentence() == null) {
-        items.add(new Item("VOCAB", "VOCAB_E2S", q.term(), null, q.choices(), q.answer(), null));
+        items.add(new Item("VOCAB", "VOCAB_E2S", q.term(), null, q.choices(), q.answer(),
+            gloss().meaningExplanation(q.term(), q.meaning(), q.choices(), q.answer())));
       } else {
         items.add(new Item("VOCAB", "VOCAB_CLOZE", "빈칸에 알맞은 말을 고르세요.", q.sentence(), q.choices(), q.answer(),
-            q.completed() + "\n" + q.translation()));
+            gloss().clozeExplanation(q.completed(), q.translation(), q.meaning(), q.choices(), q.answer())));
       }
     }
     return new Built(title(part, round + "회"), minutes(seconds), items);
+  }
+
+  /** 어휘 해설 사전(처음 쓸 때 한 번 만든다). */
+  private PreHighWordGloss gloss() {
+    PreHighWordGloss current = gloss;
+    if (current == null) gloss = current = PreHighWordGloss.from(vocabulary, part2, part6);
+    return current;
   }
 
   static String grammarExplanation(PreHighGrammarBank.Question q) {

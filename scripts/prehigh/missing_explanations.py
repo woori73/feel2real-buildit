@@ -2,6 +2,7 @@
 """예비고1 디지털 영어 모의고사 1~7부에서 해설이 빠진 문항을 센다(2026-12-12).
 
 채점 결과의 문항 상세는 해설이 없으면 「해설 준비 중」을 보여 준다. 이 스크립트는 그런 문항을 부 · 회차 · 문항으로 적는다.
+독해는 해설이 있어도 오답 보기마다 「왜 틀렸나」 줄이 있는지 본다(2026-12-15, 오답 문항 페이지가 그 줄을 보여 준다).
 
 - 2부·6부(실전 독해 18~45번 + 어휘 50): src/main/resources/prehigh-part2|6/rNN/round.json
   독해는 explanation, 어휘는 정답 보기(뜻)가 해설이다.
@@ -32,12 +33,80 @@ def blank(value):
     return value is None or str(value).strip() == ''
 
 
+CIRCLED = '①②③④⑤'
+LETTERS = 'ABCDE'
+_LIST = re.compile(r'^([①-⑤](?:\s*[,·/및~∼-]?\s*[①-⑤])*)\s*([:：]?)\s*(.*)$')
+_RANGE = re.compile(r'([①-⑤])\s*[~∼-]\s*([①-⑤])')
+
+
+def why_wrong_line(explanation, index):
+    """해설에서 보기 index(0부터)를 따로 설명한 줄. 없으면 None.
+
+    학생 오답 화면(static/js/exam_check.js EC.whyWrongLine)과 같은 규칙: 「[오답 분석]」 아래 「② …」「①②: …」「①~③ …」
+    「3) ③ …」 줄, 밑줄 문항의 「(b) …」(숫자 답이라 「(A)」「B.」는 보기로 보지 않는다). 오답 칸 밖의 줄은 오답 칸에 없을 때만 쓴다. 「정답 …」 줄은 건너뛴다.
+    """
+    if not explanation or not 0 <= index < 5:
+        return None
+    letter = LETTERS[index]
+
+    def pick(line):
+        body = re.sub(r'^\d{1,2}\)\s*', '', line)
+        circled = _LIST.match(body)
+        if circled:
+            chosen = _RANGE.sub(lambda m: CIRCLED[CIRCLED.index(m.group(1)):CIRCLED.index(m.group(2)) + 1], circled.group(1))
+            if CIRCLED[index] not in chosen:
+                return None
+            text = circled.group(3) if circled.group(2) else body
+            return text if len(text) >= 4 else None
+        # 보기가 ①~⑤인 독해에서는 밑줄 기호 「(b)」만 보기로 본다(「(A)」는 순서·요약 문항의 문단·빈칸 기호).
+        head = '(' + letter.lower() + ')' if body.startswith('(' + letter.lower() + ')') else None
+        if not head:
+            return None
+        after = body[len(head):]
+        if re.match(r'^\s*[:：·\-–—]', after):
+            text = re.sub(r'^[\s:：·\-–—]+', '', after).strip()
+        elif re.match(r'^\s', after):
+            text = after.strip()
+        else:
+            text = body
+        return text if len(text) >= 4 else None
+
+    in_wrong, fallback = False, None
+    for line in (l.strip() for l in str(explanation).split('\n')):
+        if not line:
+            continue
+        if re.match(r'^\[[^\]]*오답[^\]]*\]', line):
+            in_wrong = True
+            continue
+        if line.startswith('['):
+            in_wrong = False
+            continue
+        if re.match(r'^정답\s', line):
+            continue
+        hit = pick(line)
+        if hit and in_wrong:
+            return hit
+        if hit and fallback is None:
+            fallback = hit
+    return fallback
+
+
+def wrong_reason_missing(item):
+    """독해 문항 한 개에서 「왜 틀렸나」 줄이 없는 오답 보기(①~⑤ 글자). 해설이 없거나 정답을 모르면 빈 글."""
+    answer = item.get('answer')
+    if blank(item.get('explanation')) or not isinstance(answer, int) or not 1 <= answer <= 5:
+        return ''
+    return ''.join(CIRCLED[i] for i in range(5) if i != answer - 1 and why_wrong_line(item['explanation'], i) is None)
+
+
 def reading_missing(round_data, first_number):
     """독해·어휘 회차 한 개(rounds 형식)에서 해설이 빠진 문항. [('독해', 18), ('어휘', 3)] 꼴."""
     out = []
     for i, item in enumerate(round_data.get('reading') or []):
         if blank(item.get('explanation')):
             out.append(('독해', first_number + i))
+        elif wrong_reason_missing(item):
+            out.append((f'독해 오답 이유({wrong_reason_missing(item)})', first_number + i))
     for i, word in enumerate(round_data.get('words') or []):
         choices = word.get('choices') or []
         answer = word.get('answer') or 0
@@ -137,7 +206,7 @@ def report(summary, rows, outside):
     """마크다운 보고서. summary: [(부, 이름, 회차 수, 문항 수, 빠진 수)]."""
     lines = ['# 예비고1 디지털 영어 모의고사 1~7부 — 해설이 빠진 문항', '',
              '`python3 scripts/prehigh/missing_explanations.py`로 만든다. 해설이 빠진 문항은 채점 결과 문항 상세에 「해설 준비 중」으로 보인다.', '',
-             '| 부 | 시험 | 회차 | 문항 | 해설 빠짐 |', '|---|---|---:|---:|---:|']
+             '| 부 | 시험 | 회차 | 문항 | 해설·오답 이유 빠짐 |', '|---|---|---:|---:|---:|']
     for part, name, rounds, total, missing in summary:
         lines.append(f'| {part} | {name} | {rounds if rounds is not None else "-"} | {total if total is not None else "-"} | '
                      f'{missing if missing is not None else "저장소 밖 자료"} |')
@@ -148,7 +217,8 @@ def report(summary, rows, outside):
         lines += [f'- {o}' for o in outside]
     lines += ['', '## 참고', '',
               '- 2부·6부 독해 해설, 1부·5부 독해 해설은 자료를 싣거나 등록할 때 빈칸이면 거절된다(PreHighPart2Store.validate · PreHighEnglishStore.readPackage).',
-              '- 독해에 딸린 어휘 문항의 해설은 정답 보기(뜻)다.',
+              '- 독해에 딸린 어휘 문항의 해설은 정답 보기(뜻)다. 오답 보기의 뜻은 화면에서 어휘 사전(PreHighWordGloss)으로 붙인다.',
+              '- 「독해 오답 이유(②④)」: 해설은 있지만 그 오답 보기를 왜 틀렸는지 설명한 줄이 없다(학생 오답 화면의 EC.whyWrongLine과 같은 규칙).',
               '- 3부 보기 해석(choiceTranslations)은 필요한 보기에만 있는 선택 항목이라 세지 않는다.', '']
     return '\n'.join(lines)
 
