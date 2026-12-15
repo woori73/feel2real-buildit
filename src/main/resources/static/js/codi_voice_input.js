@@ -149,9 +149,10 @@
     const bytes = Uint8Array.from(atob(recording.audio), c => c.charCodeAt(0));
     return new Blob([bytes], { type: recording.mime || 'audio/wav' });
   }
-  async function nativeReady(plugin) {
+  // recording=false: 녹음이 필요 없는 같이 듣기(인식기 글만 씀)는 녹음기가 없는 앱에서도 시작한다.
+  async function nativeReady(plugin, { recording = true } = {}) {
     const availability = await plugin.available();
-    if (!availability?.recording) throw Object.assign(new Error('no native recording'), { name: 'NotSupportedError' });
+    if (recording && !availability?.recording) throw Object.assign(new Error('no native recording'), { name: 'NotSupportedError' });
     let permission = await plugin.checkPermissions();
     if (permission.speechRecognition !== 'granted') permission = await plugin.requestPermissions();
     if (permission.speechRecognition !== 'granted') throw Object.assign(new Error('denied'), { name: 'NotAllowedError' });
@@ -223,6 +224,152 @@
       finish() { if (done) return; done = true; nativeTake(plugin).then(settle, fail); }
     };
   }
+  // ---------- 같이 듣기(원장 2026-12-15): 긴 대화를 줄 단위로 바로바로 기록 ----------
+  // 전화 차례(nativeTurn)는 인식기가 말 끝(쉼 2.5초)을 알려야 끝나고, 빈 회차의 녹음은 버린다. 스피커처럼 멀리서 쉬지 않고
+  // 들리는 말은 끝이 안 나거나 빈 회차만 되어 3분 동안 0줄, ↑ 를 눌러야 마지막 토막(「이」)만 남았다(폴드6 실측).
+  // 같이 듣기는 녹음·서버 받아쓰기 없이 휴대폰 인식기의 글(중간 글·최종 글)로 줄을 만든다(기록 줄마다 모델 비용 없음).
+  // 줄은 말이 MEETING_PAUSE_MS 동안 멈추면 끊고, 쉬지 않아도 MEETING_MAX_MS마다 끊는다(5초 고정은 문장을 자른다).
+  // 「코디야」가 들리면 그 앞의 말을 한 줄로 먼저 내고, 질문은 쉼에서 끊는다(질문이 8초에 잘리지 않게 MEETING_ASK_MAX_MS 상한).
+  const MEETING_PAUSE_MS = 1500, MEETING_MAX_MS = 8000, MEETING_ASK_MAX_MS = 30000, MEETING_IDLE_MS = 60000, MEETING_TICK_MS = 250;
+  // 쉼에도 끊기지 않는 연속 세션(안드로이드 13+). 녹음(record)은 하지 않는다: 50분 녹음이 앱 메모리에 쌓이지 않게.
+  const MEETING_START = { language: 'ko-KR', maxResults: 1, partialResults: true, waitForFinal: true, popup: false, segmented: true, quiet: true };
+  const WAKE_WORD = /^\p{P}*(?:코디|고디|꼬디)(?:야|아|[,，!.])/u, WAKE_NAME = /^\p{P}*(?:코디|고디|꼬디)\p{P}*$/u, WAKE_CALL = /^(?:야|아)(?!\p{L})/u;
+
+  /** 낱말 목록에서 「코디야」(코디 야·고디야·꼬디야 포함)가 시작하는 자리. 없으면 -1. */
+  function wakeAt(words) {
+    return words.findIndex((word, i) => WAKE_WORD.test(word) || (WAKE_NAME.test(word) && WAKE_CALL.test(words[i + 1] || '')));
+  }
+
+  /**
+   * 같이 듣기 듣기 흐름. 인식기를 계속 켜 두고 줄이 끊길 때마다 next()로 한 줄씩 준다.
+   * next(): 다음 줄(Promise<string>). 오래(idleMs) 조용하면 ''를 줘서 듣기 고리가 50분 멈춤을 잴 수 있게 한다.
+   * flush(): ↑ 한 번 — 지금까지 들은 말을 바로 한 줄로. close(): 인식기를 멈추고 아직 내지 않은 줄(배열)을 돌려준다.
+   * onPartial(글): 아직 줄로 내지 않은, 지금 듣고 있는 말(카드에 바로 보여 줌). 줄을 내면 남은 말(대개 '')로 다시 부른다.
+   */
+  function meetingStream(plugin, { every = setInterval, unevery = clearInterval, now = Date.now, onPartial = () => {},
+    pause = ms => new Promise(resolve => setTimeout(resolve, ms)), pauseMs = MEETING_PAUSE_MS, maxMs = MEETING_MAX_MS,
+    askMaxMs = MEETING_ASK_MAX_MS, idleMs = MEETING_IDLE_MS } = {}) {
+    // carry: 끝난 회차에서 아직 줄로 안 낸 낱말 · run: 지금 회차의 중간 글(낱말) · used: run 중 이미 줄로 낸 낱말 수.
+    // 인식기는 한 회차 안에서 중간 글을 처음부터 다시 보내므로, 이미 낸 앞부분은 낱말 수로 건너뛴다(앞 글을 고쳐 써도 겹치지 않게).
+    let closed = false, failure = null, carry = [], run = [], used = 0, firstAt = null, changedAt = 0, asking = false, quietSince = now();
+    const lines = [], waiters = [], handles = [];
+    const words = text => String(text || '').trim().split(/\s+/).filter(Boolean);
+    const pending = () => carry.concat(run.slice(used));
+    const show = () => { if (!closed) onPartial(pending().join(' ')); };
+    function deliver(line) {
+      const waiter = waiters.shift();
+      if (waiter) waiter.resolve(line); else lines.push(line);
+    }
+    /** 앞에서 count 낱말을 한 줄로 낸다. */
+    function cut(count = pending().length) {
+      const take = pending().slice(0, count);
+      if (!take.length) return;
+      if (count <= carry.length) carry = carry.slice(count);
+      else { used += count - carry.length; carry = []; }
+      asking = false;
+      firstAt = pending().length ? now() : null;
+      deliver(take.join(' '));
+    }
+    /** 들은 글이 바뀌었다: 쉼 시계를 다시 재고, 「코디야」가 중간에 들리면 그 앞을 먼저 끊는다. */
+    function changed() {
+      const at = now();
+      changedAt = quietSince = at;
+      if (firstAt === null) firstAt = at;
+      const wake = wakeAt(pending());
+      if (wake > 0) { cut(wake); firstAt = at; }
+      if (wake >= 0) asking = true;
+      show();
+    }
+    function partial(text) {
+      const next = words(text);
+      if (closed || next.join(' ') === run.join(' ')) return;
+      run = next;
+      if (run.length > used) changed();
+    }
+    /** 인식기 회차(또는 구간)가 끝났다. 최종 글이 비면 마지막 중간 글을 그대로 쓴다(들은 말은 버리지 않는다). */
+    function endRun(final) {
+      const got = words(final);
+      const before = run.slice(used).join(' '), fresh = (got.length ? got : run).slice(used);
+      run = []; used = 0;
+      if (!fresh.length) return;
+      carry = carry.concat(fresh);
+      if (fresh.join(' ') !== before) changed();
+    }
+    const timer = every(() => {
+      if (closed) return;
+      const at = now(), all = pending();
+      if (all.length) {
+        if (at - changedAt >= pauseMs) { cut(); show(); }
+        // 쉬지 않고 이어지는 말: 상한에서 끊되, 아직 바뀌는 중일 수 있는 마지막 낱말은 다음 줄로 남긴다.
+        else if (at - firstAt >= (asking ? askMaxMs : maxMs)) { cut(all.length > 1 ? all.length - 1 : 1); show(); }
+      } else if (waiters.length && at - quietSince >= idleMs) { quietSince = at; waiters.shift().resolve(''); }
+    }, MEETING_TICK_MS);
+    if (plugin.addListener) {
+      for (const [name, take] of [['partialResults', partial], ['segmentResults', endRun]]) {
+        Promise.resolve(plugin.addListener(name, event => { if (!closed) take(event?.matches?.[0]); }))
+          .then(handle => { if (closed) handle?.remove?.(); else handles.push(handle); }, () => {});
+      }
+    }
+    /** 아직 줄로 안 낸 말을 비우고 그 글을 돌려준다. */
+    function drain() {
+      const rest = pending().join(' ');
+      carry = []; run = []; used = 0;
+      return rest;
+    }
+    function shut() {
+      closed = true; unevery(timer);
+      handles.splice(0).forEach(handle => handle?.remove?.());
+      void plugin.stop().catch(() => {});
+      onPartial('');
+    }
+    /** 멈추고, 아직 받아 가지 않은 줄과 듣던 말을 줄 배열로 돌려준다(전화를 끊어도 들은 말은 기록에 남게). */
+    function close() {
+      const rest = lines.splice(0);
+      if (closed) return rest;
+      const tail = drain();
+      if (tail) rest.push(tail);
+      shut();
+      waiters.splice(0).forEach(waiter => waiter.resolve(''));
+      return rest;
+    }
+    (async () => {
+      await nativeReady(plugin, { recording: false });
+      let quick = 0;
+      while (!closed) {
+        const began = now();
+        let final = '';
+        try {
+          final = (await plugin.start(MEETING_START))?.matches?.[0] || '';
+        } catch (error) {
+          if (closed) return;
+          if (['Missing permission', 'Insufficient permissions'].includes(error?.message)) throw Object.assign(error, { name: 'NotAllowedError' });
+          if (now() - began < 1000 && ++quick > 5) throw error; // 곧바로 끝나기만 반복하면 멈춘다.
+        }
+        if (closed) return;
+        if (now() - began >= 1000) quick = 0;
+        endRun(final);
+        await pause(300);
+      }
+    })().catch(error => {
+      if (closed) return;
+      failure = error;
+      const tail = drain();
+      if (tail) lines.push(tail); // 듣던 말은 close()가 돌려준다.
+      shut();
+      waiters.splice(0).forEach(waiter => waiter.reject(error));
+    });
+    return {
+      next() {
+        if (lines.length) return Promise.resolve(lines.shift());
+        if (failure) return Promise.reject(failure);
+        if (closed) return Promise.resolve('');
+        return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+      },
+      flush() { if (closed) return; cut(); show(); },
+      close
+    };
+  }
+
   function nativePlugin() {
     const cap = typeof window !== 'undefined' ? window.Capacitor : null;
     const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
@@ -239,7 +386,7 @@
     return { getStream: () => media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }), Recorder, Context };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, MEETING_PAUSE_MS, MEETING_MAX_MS, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
   if (typeof window !== 'undefined') {
     window.codiSpeech = {
       /** 녹음 한 번을 받아쓴다. 네이티브 녹음이 없어 인식기의 최종 글만 있으면({text}) 그 글. */
@@ -254,6 +401,11 @@
         if (plugin) return nativeTurn(plugin, { onPartial });
         const media = webMicBlocked ? null : browserMedia();
         return media?.Context ? recordTurn(media) : null;
+      },
+      /** 같이 듣기 듣기 흐름(코디 앱). 앱이 아니면 null — 그때는 전화 차례(recordTurn)로 한 줄씩 듣는다. */
+      meetingStream: ({ onPartial } = {}) => {
+        const plugin = nativePlugin();
+        return plugin ? meetingStream(plugin, { onPartial }) : null;
       }
     };
   }

@@ -335,6 +335,13 @@
     return { kind: wantsMeetingSummary(question) ? 'summary' : 'ask', question };
   }
 
+  /** 기록 카드의 「지금 듣는 말」 한 줄: 번호를 가리고, 길면 끝부분만(방금 들은 말이 보이게). 없으면 ''. */
+  function meetingLiveText(text, keep = 60) {
+    const clean = maskMeetingText(speakableText(text));
+    if (!clean) return '';
+    return '… ' + (clean.length > keep ? clean.slice(-keep) : clean);
+  }
+
   /** 기록 카드 표시: 마지막 줄 몇 개와 줄 수. */
   function meetingCardView(meeting, keep = 3) {
     return { title: (meeting.active ? '듣고 기록 중' : '같이 듣기 기록') + ' · ' + meeting.lines.length + '줄',
@@ -342,7 +349,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, playParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater,
-    meetingNotice, meetingSummaryRequest, meetingStartCommand, wakeQuestion, wantsMeetingSummary, maskMeetingText, emptyMeeting, appendMeetingLine, fitLines, meetingQuestionMessage, meetingSummaryMessage, meetingRoute, meetingCardView };
+    meetingNotice, meetingSummaryRequest, meetingStartCommand, wakeQuestion, wantsMeetingSummary, maskMeetingText, emptyMeeting, appendMeetingLine, fitLines, meetingQuestionMessage, meetingSummaryMessage, meetingRoute, meetingCardView, meetingLiveText };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -478,6 +485,12 @@
   // ChatGPT 앱처럼: 말 한 차례를 통째로 녹음하고(조용해지면 끝) 서버 받아쓰기로 한 번에 글로 바꾼다. 말 길이 상한 없음.
   let turnInput;
   async function listen() {
+    // 같이 듣기(코디 앱): 인식기를 켜 둔 채 줄 단위로 바로 기록한다(listenMeeting). 평소 음성 대화는 아래 그대로.
+    if (!meeting.active) keepMeetingRest();
+    else {
+      meetingListen ||= window.codiSpeech?.meetingStream?.({ onPartial: showMeetingLive }) || null;
+      if (meetingListen) return listenMeeting(meetingListen);
+    }
     const owner = principal;
     const turn = window.codiSpeech?.recordTurn({ onPartial: heard => {
       // 말하는 동안 알아들은 글을 입력창에 보여 준다. 보내는 글은 녹음 전체를 받아쓴 최종 글이다.
@@ -504,7 +517,44 @@
     input.dispatchEvent(new Event('input', {bubbles: true}));
     return text;
   }
-  function stopListening() { turnInput?.cancel(); turnInput=null; }
+  function stopListening() { turnInput?.cancel(); turnInput=null; keepMeetingRest(); }
+
+  // ---------- 같이 듣기: 줄 단위 듣기 ----------
+  // 줄은 휴대폰 인식기의 글로 만든다(서버 받아쓰기·모델 호출 없음). 「코디야 …」 줄만 지금처럼 코디에게 보낸다.
+  let meetingListen = null, meetingLive = '', liveLine = null;
+  /** 듣기 흐름을 멈추고, 아직 기록하지 않은 줄을 기록장에 남긴다(끊어도·정리해도 들은 말은 버리지 않는다). */
+  function keepMeetingRest() {
+    const stream = meetingListen;
+    meetingListen = null;
+    for (const line of stream ? stream.close() : []) saveMeeting(appendMeetingLine(meeting, line));
+    showMeetingLive('');
+  }
+  /** 지금 듣고 있는 말(아직 줄이 안 된 것)을 카드에 바로 보여 준다. 카드 전체를 다시 그리지 않는다(단추 누름이 끊기지 않게). */
+  function showMeetingLive(text) {
+    meetingLive = meetingLiveText(text);
+    if (!liveLine?.isConnected) return;
+    liveLine.textContent = meetingLive;
+    liveLine.hidden = !meetingLive;
+  }
+  async function listenMeeting(stream) {
+    const owner = principal;
+    const turn = { cancel: keepMeetingRest, finish: () => stream.flush() }; // ↑ 한 번: 지금까지 들은 말을 바로 한 줄로
+    turnInput = turn;
+    let text = '';
+    try {
+      text = await stream.next();
+    } catch (error) {
+      keepMeetingRest(); // 멈춘 흐름은 버리고(다음 전화에서 새로 켠다) 듣던 말은 기록에 남긴다.
+      throw new RecognitionNotice(window.codiSpeech.voiceError(error));
+    } finally {
+      if (turnInput === turn) turnInput = null;
+    }
+    if (!text || principal !== owner || !loop.isRunning()) return '';
+    input.value = text;
+    input.dataset.voiceDraft = 'true';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    return text;
+  }
   /** 전화로 듣는 중 ↑ 한 번: 지금까지 말한 것으로 차례를 끝내 받아쓰고 보낸다. 끝낼 차례가 있었으면 true. */
   function finishListening() {
     if (!turnInput || !loop.isRunning() || typeof turnInput.finish !== 'function') return false;
@@ -542,6 +592,7 @@
   }
   function renderMeeting() {
     meetingCard.replaceChildren();
+    liveLine = null;
     const running = loop.isRunning();
     const hasRecord = meeting.lines.length > 0 && !meeting.summarized;
     if (!principal || (!meeting.active && !hasRecord && !running)) { meetingCard.hidden = true; return; }
@@ -559,6 +610,11 @@
       meetingCard.append(notice);
     }
     for (const line of view.recent) { const p = document.createElement('p'); p.textContent = line; meetingCard.append(p); }
+    if (meeting.active) {
+      liveLine = document.createElement('p'); liveLine.className = 'codi-meeting-live';
+      liveLine.textContent = meetingLive; liveLine.hidden = !meetingLive;
+      meetingCard.append(liveLine);
+    }
     const actions = document.createElement('div'); actions.className = 'codi-meeting-actions';
     actions.append(meetingButton('정리', summarizeMeeting));
     if (meeting.active) actions.append(meetingButton('그만', stopMeeting));
@@ -571,11 +627,13 @@
   }
   /** [그만]: 듣기를 끝낸다(기록은 정리를 보낼 때까지 남긴다). 끝난 뒤 말이 코디에게 가지 않게 음성 대화도 끝낸다. */
   function stopMeeting() {
+    keepMeetingRest();
     saveMeeting({ ...meeting, active: false });
     endTalk();
   }
   /** [정리]: 전체 기록을 코디에게 보낸다. */
   function summarizeMeeting() {
+    keepMeetingRest();
     const message = meetingSummaryMessage(meeting, '');
     const running = loop.isRunning();
     saveMeeting({ ...meeting, active: false, sent: meeting.lines.length, summarized: true });
@@ -607,6 +665,8 @@
         // 같이 듣기: 들은 말은 기록만. 「코디야 …」면 새 기록과 질문을, 「코디야 정리해 줘」면 전체 기록을 보낸다.
         const route = meetingRoute(text);
         if (route.kind === 'record') { saveMeeting(appendMeetingLine(meeting, text)); clearVoiceDraft(); return ''; }
+        // 질문·정리: 듣기를 멈춰 코디의 답 소리가 기록되지 않게 한다(답한 뒤 다음 듣기에서 다시 켠다). 그새 들은 말은 기록에 남긴다.
+        keepMeetingRest();
         const question = maskMeetingText(route.question);
         let message;
         if (route.kind === 'summary') {
