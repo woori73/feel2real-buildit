@@ -127,6 +127,7 @@ public class McpGateway {
       Map.entry("f2r_hit_report_draft", "학교별 적중 리포트 초안"),
       Map.entry("f2r_hit_report_decide", "적중 리포트 문항 판정"),
       Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
+      Map.entry("f2r_hit_report_publish", "적중 리포트 홈페이지 공개"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
@@ -183,7 +184,7 @@ public class McpGateway {
    * 기록 뒤 10분 안에는 취소(undo)할 수 있다. 승인 화면에서 승인해도 된다.
    */
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
-      "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
+      "f2r_hit_report_prepare_confirmation", "f2r_hit_report_publish", "f2r_ledger_questions", "f2r_ledger_answer",
       "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
@@ -206,7 +207,7 @@ public class McpGateway {
       "f2r_job_status");
 
   static final Set<String> ONBOARDING_COORD_TOOLS = Set.of(
-      "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
+      "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation", "f2r_hit_report_publish",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
@@ -1133,6 +1134,12 @@ public class McpGateway {
         "확인 중 문항이 0인 리포트의 확정 요청을 준비합니다. summary와 화면 링크를 원장에게 확인시킨 뒤"
             + " 공유와 PDF 발행에 명시적으로 동의하면 f2r_confirm(jobId, planHash)을 쓰세요.",
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
+    out.add(writeTool("f2r_hit_report_publish",
+        "확정한 적중 리포트를 홈페이지(학교별 적중 리포트 목록·검색 노출)에 올리거나(publish=true) 내립니다(false)."
+            + " 확정 뒤 원장에게 「홈페이지에 공개할까요?」라고 묻고 원장이 이 대화에서 분명히 동의했을 때만 부르세요."
+            + " 공개 화면에는 학생 정보와 원문이 실리지 않습니다. 결과의 publicUrl을 원장에게 알려 주세요.",
+        Map.of("reportId", integer(1, Integer.MAX_VALUE), "publish", Map.of("type", "boolean")),
+        List.of("reportId", "publish")));
     out.add(writeTool("f2r_confirm",
         "f2r_attendance_mark·f2r_student_import·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
             + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change·f2r_ledger_file_prepare"
@@ -1187,12 +1194,15 @@ public class McpGateway {
 
   private Map<String, Object> hitReportSummary(HitReports.Workspace workspace) {
     var report = workspace.report();
-    return Map.of("reportId", report.heading().id(),
-        "screenUrl", oauth.base() + "/dashboard/hit-reports/" + report.heading().id(),
-        "summary", Map.of("exam", report.heading().title(), "basisQuestions", report.rate().total(),
-            "basis", report.basisNote() == null ? "시험 전체" : report.basisNote(),
-            "confirmedHits", report.rate().hits(), "suggestedHits", workspace.suggestedHits(),
-            "unverified", report.unverified()));
+    var out = new LinkedHashMap<String, Object>();
+    out.put("reportId", report.heading().id());
+    out.put("screenUrl", oauth.base() + "/dashboard/hit-reports/" + report.heading().id());
+    out.put("summary", Map.of("exam", report.heading().title(), "basisQuestions", report.rate().total(),
+        "basis", report.basisNote() == null ? "시험 전체" : report.basisNote(),
+        "confirmedHits", report.rate().hits(), "suggestedHits", workspace.suggestedHits(),
+        "unverified", report.unverified()));
+    if (workspace.publicPath() != null) out.put("publicUrl", oauth.base() + workspace.publicPath());
+    return out;
   }
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
@@ -1692,6 +1702,11 @@ public class McpGateway {
           case "f2r_hit_report_decide" -> hitReportSummary(hitReports.decide(identity.principal(),
               args.path("reportId").asLong(), args.path("questionNo").asInt(),
               HitReports.decode(args.path("decision"), HitReports.Decision.class)));
+          case "f2r_hit_report_publish" -> {
+            if (!args.path("publish").isBoolean()) throw new IllegalArgumentException("publish는 true 또는 false입니다.");
+            yield hitReportSummary(hitReports.publish(identity.principal(), args.path("reportId").asLong(),
+                args.path("publish").asBoolean()));
+          }
           case "f2r_hit_report_prepare_confirmation" -> coord.requestHitReportConfirmation(identity.principal(),
               identity.grantId(), text(args, "requestId"), args.path("reportId").asLong(), oauth.base());
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),

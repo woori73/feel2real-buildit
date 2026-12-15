@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
 import f2r.tutor_solution.private_tutor_solution_back.domain.landing.dto.LandingVideoRenderItem;
 import f2r.tutor_solution.private_tutor_solution_back.domain.landing.dto.HomeBankTransfer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.landing.dto.HomeExamOffer;
@@ -7,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.landing.entity.Land
 import f2r.tutor_solution.private_tutor_solution_back.domain.landing.service.LandingVideoService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.landing.service.HomeAgentTrailerService;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,10 @@ public class LandingPageController {
 
   private final LandingVideoService landingVideoService;
   private final HomeAgentTrailerService homeAgentTrailerService;
+  private final HitReports hitReports;
+
+  // 홈 「적중 리포트」 칸에 보이는 최근 공개 리포트 수(원장 확정 2026-12-15).
+  static final int HOME_HIT_REPORTS = 3;
 
   // User-approved class ad (2026-11-20, replaces the 2026-10-29 exam ad). An explicit empty setting still disables it.
   public static final String DEFAULT_PROMO_PATH = "/video/landing/f2r-class-ad-20261120.mp4";
@@ -54,7 +60,17 @@ public class LandingPageController {
   @GetMapping("/")
   public String home(Model model) {
     model.addAttribute("homeAccountLinks", true);
+    model.addAttribute("hitReports", publishedHitReports());
     return "public/landing_codi";
+  }
+
+  /** 공개 적중 리포트를 못 읽어도 홈은 그대로 뜬다(칸만 숨김). */
+  List<HitReports.PublicCard> publishedHitReports() {
+    try {
+      return hitReports.published(HOME_HIT_REPORTS);
+    } catch (RuntimeException e) {
+      return List.of();
+    }
   }
 
   @GetMapping("/admin/landing/preview")

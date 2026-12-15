@@ -365,7 +365,7 @@ public class SecurityConfig {
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
-            .requestMatchers(HttpMethod.GET, "/hit-reports/share/*", "/parent-notices/read/*").permitAll()
+            .requestMatchers(HttpMethod.GET, "/hit-reports", "/hit-reports/*", "/hit-reports/share/*", "/parent-notices/read/*").permitAll()
             // 비서 전용 글쓰기 링크: 추측 불가 토큰 주소만(토큰이 곧 권한, 컨트롤러가 회수·만료·폼 값 검사).
             .requestMatchers(HttpMethod.GET, "/r/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/r/*").permitAll()

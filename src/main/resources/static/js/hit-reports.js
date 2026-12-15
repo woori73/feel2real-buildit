@@ -114,6 +114,14 @@
   document.querySelector('[data-action="revoke"]')?.addEventListener('click', () => {
     if (window.confirm('학부모 공유 링크를 회수할까요?')) change('DELETE', reportApi + '/share');
   });
+  document.querySelector('[data-action="publish"]')?.addEventListener('click', () => {
+    if (window.confirm('이 리포트를 홈페이지 적중 리포트 목록에 공개할까요? 검색에도 보일 수 있습니다.')) {
+      change('PUT', reportApi + '/publish', { publish: true });
+    }
+  });
+  document.querySelector('[data-action="unpublish"]')?.addEventListener('click', () => {
+    if (window.confirm('홈페이지 공개를 내릴까요?')) change('PUT', reportApi + '/publish', { publish: false });
+  });
   document.querySelector('[data-action="delete"]')?.addEventListener('click', () => {
     if (window.confirm('리포트를 삭제하고 공유 링크를 끊을까요?')) change('DELETE', reportApi, undefined, dashboard);
   });

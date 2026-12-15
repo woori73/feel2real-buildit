@@ -12,6 +12,9 @@ interface HitReportRepository extends JpaRepository<HitReport, Long> {
   Optional<HitReport> findByIdAndDeletedFalse(Long id);
   Optional<HitReport> findByShareTokenAndStatusAndDeletedFalse(String token, HitReports.Status status);
 
+  List<HitReport> findTop50ByPublishedAtIsNotNullAndStatusAndDeletedFalseOrderByPublishedAtDesc(HitReports.Status status);
+  Optional<HitReport> findByIdAndPublishedAtIsNotNullAndStatusAndDeletedFalse(Long id, HitReports.Status status);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<HitReport> findLockedByIdAndDeletedFalse(Long id);
 }

@@ -317,6 +317,18 @@
       <p class="f2r-shell f2r-short-note">이름은 가렸습니다. 학교용 부정행위 방지 기술은 <a href="/exam-security">기술·기사 정리</a>에서 볼 수 있고, 시연은 아래 문의로 신청합니다.</p>
     </section>
 
+    <!-- 2026-12-15 원장 확정: 쇼츠 6편(적중코디)의 실제 결과. 원장이 「홈페이지에 공개」를 고른 확정 리포트만, 없으면 칸을 숨긴다. -->
+    <section class="f2r-shell f2r-section f2r-hit-reports" id="hit-reports" aria-labelledby="hit-reports-title"
+             th:if="${hitReports != null and !#lists.isEmpty(hitReports)}">
+      <h2 id="hit-reports-title">적중 리포트<span>시험 전에 만든 예상문제와 실제 학교 시험을 원장이 직접 대조해 확정했습니다</span></h2>
+      <ul class="f2r-hit-list">
+        <li th:each="card : ${hitReports}">
+          <a th:href="${card.path()}"><b th:text="${card.title()}"></b> <span th:text="${card.academyName()}"></span> <strong th:text="${card.rate()}"></strong></a>
+        </li>
+      </ul>
+      <p><a href="/hit-reports">학교별 적중 리포트 모두 보기</a></p>
+    </section>
+
     <!-- 2026-12-02 원장 지시: 코디 설명과 함께 AI 원천기술 — 제출한 사업계획서(docs/codi/BIZPLAN_1R_FULL.md 「코디의 원천기술」)와 같은 내용 -->
     <section class="f2r-section f2r-tech" id="tech" aria-labelledby="tech-title">
       <div class="f2r-shell">

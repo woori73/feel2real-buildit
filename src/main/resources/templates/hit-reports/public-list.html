@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>학교별 적중 리포트 · Feel to Real</title>
+  <meta name="description" content="학원이 시험 전에 만든 예상문제가 실제 학교 시험과 얼마나 맞았는지, 원장이 직접 확인해 공개한 학교별 적중 리포트입니다.">
+  <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+  <link rel="stylesheet" href="/css/hit-reports.css">
+</head>
+<body>
+<main>
+  <nav><a href="/">Feel to Real</a></nav>
+  <h1>학교별 적중 리포트</h1>
+  <p>시험 전에 만든 예상문제와 실제 학교 시험을 원장이 직접 대조해 확정한 결과입니다.</p>
+  <p th:if="${#lists.isEmpty(cards)}">아직 공개된 적중 리포트가 없습니다.</p>
+  <ul class="report-list" th:unless="${#lists.isEmpty(cards)}">
+    <li th:each="card : ${cards}">
+      <a th:href="${card.path()}" th:text="${card.title()}"></a>
+      <span th:text="${card.academyName()}"></span>
+      <strong th:text="${card.rate()}"></strong>
+    </li>
+  </ul>
+</main>
+</body>
+</html>

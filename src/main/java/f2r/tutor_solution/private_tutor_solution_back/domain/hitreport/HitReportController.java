@@ -61,6 +61,22 @@ public class HitReportController {
     return "hit-reports/detail";
   }
 
+  /** 원장이 「홈페이지에 공개」한 확정 리포트 목록. 검색에 뜨도록 noindex를 붙이지 않는다. */
+  @GetMapping(HitReports.PUBLIC_PATH)
+  String publicList(Model model, HttpServletResponse response) {
+    publicHeaders(response);
+    model.addAttribute("cards", reports.published(50));
+    return "hit-reports/public-list";
+  }
+
+  @GetMapping(HitReports.PUBLIC_PATH + "/{id:\\d+}")
+  String publicDetail(@PathVariable Long id, Model model, HttpServletResponse response) {
+    publicHeaders(response);
+    model.addAttribute("report", reports.publicReport(id));
+    model.addAttribute("publicPage", true);
+    return "hit-reports/detail";
+  }
+
   @GetMapping(API)
   @PreAuthorize(MANAGER)
   @ResponseBody
@@ -120,6 +136,19 @@ public class HitReportController {
     return reports.confirm(actor, id, confirmation.revision());
   }
 
+  record Publication(Boolean publish) {}
+
+  @PutMapping(path = API + "/{id}/publish", consumes = JSON)
+  @PreAuthorize(MANAGER)
+  @ResponseBody
+  HitReports.Workspace publish(@AuthenticationPrincipal AuthenticatedPrincipal actor, @RequestHeader(name = "Origin", required = false) String origin,
+                              @PathVariable Long id, @RequestBody JsonNode request, HttpServletResponse response) {
+    mutation(origin, response);
+    var publication = HitReports.decode(request, Publication.class);
+    if (publication.publish() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "publish가 필요합니다.");
+    return reports.publish(actor, id, publication.publish());
+  }
+
   @DeleteMapping(API + "/{id}/share")
   @PreAuthorize(MANAGER)
   @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -161,6 +190,10 @@ public class HitReportController {
   private void mutation(String origin, HttpServletResponse response) {
     privateHeaders(response);
     if (origin == null || !allowedOrigins.contains(origin)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "동일 출처 요청만 허용합니다.");
+  }
+
+  private static void publicHeaders(HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-cache");
   }
 
   private static void privateHeaders(HttpServletResponse response) {

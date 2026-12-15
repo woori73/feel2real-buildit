@@ -6284,12 +6284,22 @@ MCP(제작·검수 세션, 원장 계정 연결):
 | DELETE | `/{id}` | 소프트 삭제 및 공유 링크 회수, 204 |
 | GET | `/{id}/preview.pdf` | 원장용 인라인 PDF, 초안이면 모든 페이지에 초안 표시 |
 | GET | `/{id}/pdf` | 확정 PDF 첨부 다운로드. 초안은 409 |
+| PUT | `/{id}/publish` | `{"publish": true/false}`. 확정·확인 중 0인 리포트만 홈페이지에 공개(초안은 409), `false`는 공개 내리기. 결과에 공개 경로 `publicPath` |
 
 초안 필드에는 `businessId`, `school`, `grade`, `examYear`, `semester`, `examType`(`MIDTERM`/`FINAL`), `subject`, `totalQuestions`(0~100), `trendSummary`, `preparedSummary`, `preparedRounds`, `preparedQuestions`가 있다. 초안에서 범위를 지정할 때는 `basisType: RANGE`와 기준 요약 `basisNote`, 제외 문항 배열 `excludedQuestions`를 함께 보낸다. 원장이 선택하면 3명 이상일 때만 `studentSummary`에 `count`, `average`, `highest`를 남긴다. 1~2명으로 집계 제출 시 400을 반환한다. `items`의 선택 제안은 `questionNo`, `questionType`, 평가 요소 요약 `note`, `suggestedVerdict`, `suggestedEvidence`를 받는다. 근거 객체는 회차·번호 숫자 `round`·`question`과 선택 유형 `type`을 받는다. 판정은 `SAME`, `SIMILAR`, `MISS`, `UNVERIFIED` 중 하나다. 지원하지 않는 입력 필드는 거부된다. 시험·예상문제·외부 자료의 원문이나 학생 개인정보는 요약 칸에도 넣지 않는다.
 
 `GET /hit-reports/share/{token}`은 확정된 리포트만 로그인 없이 보여 준다. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`를 반환한다. 회수·수정·삭제 이후 이전 토큰은 404다.
 
-MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다.
+홈페이지 공개(원장 확정 2026-12-15): 원장이 `「홈페이지에 공개」`를 고른 확정 리포트만 로그인 없이 검색에 노출한다(기본은 비공개). 공유 토큰 링크와는 별개이며, 공유 링크 회수는 공개 상태를 바꾸지 않는다.
+
+| 메서드 | 경로 | 결과 |
+|---|---|---|
+| GET | `/hit-reports` | 공개 리포트 목록(최신 공개 순 50건): 학교·시험, 학원, 적중률 「분자/분모 · %」, 상세 링크. noindex 없음, `Cache-Control: no-cache` |
+| GET | `/hit-reports/{id}` | 공개 리포트 상세. 수강생 집계는 싣지 않는다. 비공개·삭제·확정 해제(판정·기준 수정) 리포트는 404 |
+
+판정·기준을 고치거나 삭제하면 공개가 자동으로 내려간다. 홈(`/`)의 「적중 리포트」 칸은 최근 공개 3건을 보여 주고, 없으면 칸을 숨긴다.
+
+MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험지 사진은 대화에서 대조하고 요약과 매칭 제안만 API에 전달한다. `f2r_hit_report_decide`는 원장이 확인한 판정만 기록한다. `f2r_hit_report_prepare_confirmation`으로 요약과 승인 계획을 받아 원장에게 확인시킨 뒤 기존 `f2r_confirm(jobId, planHash)`으로 확정한다. 확정 뒤 「홈페이지에 공개할까요?」라고 묻고 원장이 분명히 동의하면 `f2r_hit_report_publish(reportId, publish)`를 부른다. 결과에 공개 주소 `publicUrl`이 있다.
 
 ### 학교 시험 제작의 과목
 

@@ -161,6 +161,64 @@ class HitReportMySqlTest {
   }
 
   @Test
+  void onlyPublishedConfirmedReportsAreListedIndexableAndUnpublishingHidesThem() throws Exception {
+    // given
+    var admin = actor(Role.ADMIN);
+    var business = business();
+    var identity = new McpOAuth.Identity(UUID.randomUUID().toString(), admin, Set.of(McpOAuth.COORD_DRAFT));
+    var confirmed = confirm(admin, business);
+    long id = confirmed.report().heading().id();
+    String path = "/hit-reports/" + id;
+    var draftId = draft(admin, business).report().heading().id();
+
+    // when / then — 확정만 했고 공개는 고르지 않았다: 목록·상세·홈 어디에도 없다(기본 비공개)
+    assertThat(confirmed.publicPath()).isNull();
+    mvc.perform(get("/hit-reports")).andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("href=\"" + path + "\""))));
+    mvc.perform(get(path)).andExpect(status().isNotFound());
+    assertThat(reports.published(50)).extracting(HitReports.PublicCard::id).doesNotContain(id);
+
+    // when / then — 초안은 공개할 수 없다
+    assertThatThrownBy(() -> reports.publish(admin, draftId, true))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("확정한 리포트만");
+
+    // when — 원장이 동의해 코디가 공개
+    var published = tool(identity, "f2r_hit_report_publish", JSON.createObjectNode().put("reportId", id).put("publish", true));
+
+    // then — 목록에 적중률과 함께 보이고, 상세는 noindex 없이 열리며 수강생 집계는 없다
+    assertThat(published.path("publicUrl").asText()).endsWith(path);
+    mvc.perform(get("/hit-reports")).andExpect(status().isOk())
+        .andExpect(header().doesNotExist("X-Robots-Tag"))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"" + path + "\"")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("1/2 · 50.0%")))
+        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("noindex"))));
+    mvc.perform(get(path)).andExpect(status().isOk())
+        .andExpect(header().doesNotExist("X-Robots-Tag"))
+        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("noindex"))))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("1/2 · 50.0%")))
+        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("수강생 결과"))));
+    mvc.perform(get("/")).andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"hit-reports\"")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"" + path + "\"")));
+    // 공유 링크는 그대로 noindex
+    mvc.perform(get(confirmed.sharePath())).andExpect(header().string("X-Robots-Tag", "noindex"));
+
+    // when / then — 공개 내리기
+    tool(identity, "f2r_hit_report_publish", JSON.createObjectNode().put("reportId", id).put("publish", false));
+    mvc.perform(get(path)).andExpect(status().isNotFound());
+    assertThat(reports.published(50)).extracting(HitReports.PublicCard::id).doesNotContain(id);
+
+    // when / then — 다시 공개한 뒤 판정을 고치면(확정 해제) 공개도 자동으로 내려간다
+    reports.publish(admin, id, true);
+    mvc.perform(get(path)).andExpect(status().isOk());
+    reports.decide(admin, id, 2, hit());
+    mvc.perform(get(path)).andExpect(status().isNotFound());
+    assertThat(jdbc.queryForObject("select published_at from hit_reports where id = ?", java.sql.Timestamp.class, id)).isNull();
+    assertThat(jdbc.queryForObject("select count(*) from hit_report_events where report_id = ? and action in ('PUBLISH','UNPUBLISH')",
+        Integer.class, id)).isEqualTo(3);
+  }
+
+  @Test
   void mysqlRejectsDuplicateShareToken() {
     // given
     var admin = actor(Role.ADMIN);

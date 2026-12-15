@@ -18,9 +18,11 @@ import org.springframework.ui.Model;
 class LandingPageControllerTest {
 
   private final LandingVideoService service = mock(LandingVideoService.class);
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports hitReports =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports.class);
   private final f2r.tutor_solution.private_tutor_solution_back.domain.landing.service.HomeAgentTrailerService trailer =
       mock(f2r.tutor_solution.private_tutor_solution_back.domain.landing.service.HomeAgentTrailerService.class);
-  private final LandingPageController controller = new LandingPageController(service, trailer);
+  private final LandingPageController controller = new LandingPageController(service, trailer, hitReports);
 
   @Test
   @DisplayName("given 제품 영상 슬롯 when 루트 렌더 then Shorts/Report 슬롯을 모델에 담고 랜딩 뷰를 반환한다")
@@ -53,6 +55,37 @@ class LandingPageControllerTest {
         .hasSize(8);
     // 홈 '부정행위 방지 기술' 영역의 최근 기사 3건(/exam-security와 같은 자료 파일)
     assertThat((List<?>) model.getAttribute("examSecurityNews")).hasSize(LandingPageController.HOME_SECURITY_NEWS);
+  }
+
+  @Test
+  @DisplayName("given 공개한 적중 리포트 when 홈 렌더 then 최근 공개 리포트를 hitReports로 담는다")
+  void home_sets_published_hit_reports() {
+    // given
+    var card = new f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports.PublicCard(
+        7L, "가나중 1학년 2학기 기말 영어", "가나 학원", "18/20 · 90%", "/hit-reports/7");
+    when(hitReports.published(LandingPageController.HOME_HIT_REPORTS)).thenReturn(List.of(card));
+    Model model = new ConcurrentModel();
+
+    // when
+    String view = controller.home(model);
+
+    // then
+    assertThat(view).isEqualTo("public/landing_codi");
+    assertThat(model.getAttribute("hitReports")).isEqualTo(List.of(card));
+  }
+
+  @Test
+  @DisplayName("given 적중 리포트 조회 실패 when 홈 렌더 then 빈 목록으로 홈은 그대로 뜬다")
+  void home_hides_hit_reports_when_lookup_fails() {
+    // given
+    when(hitReports.published(LandingPageController.HOME_HIT_REPORTS)).thenThrow(new IllegalStateException("db"));
+    Model model = new ConcurrentModel();
+
+    // when
+    controller.home(model);
+
+    // then
+    assertThat((List<?>) model.getAttribute("hitReports")).isEmpty();
   }
 
   @Test

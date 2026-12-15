@@ -159,6 +159,42 @@ class HitReportTest {
     }
   }
 
+  @Test
+  void publicCardLinksToTheIndexablePageWithTheBasisRate() {
+    // given
+    var report = report(2);
+    report.id = 41L;
+    var rows = IntStream.rangeClosed(1, 2).mapToObj(number -> {
+      var row = new HitReportItem();
+      row.questionNo = number;
+      row.inBasis = true;
+      row.verdict = number == 1 ? HitReports.Verdict.SAME : HitReports.Verdict.MISS;
+      return row;
+    }).toList();
+    // when
+    var card = HitReports.card(HitReports.view(report, "시험 학원", rows));
+    // then
+    assertThat(card.path()).isEqualTo("/hit-reports/41");
+    assertThat(card.rate()).isEqualTo("1/2 · 50.0%");
+    assertThat(card.academyName()).isEqualTo("시험 학원");
+    assertThat(card.title()).contains("시험중");
+  }
+
+  @Test
+  void publicViewDropsTheStudentSummary() {
+    // given
+    var report = report(2);
+    report.studentSummary = new HitReports.StudentSummary(3, BigDecimal.valueOf(90), BigDecimal.valueOf(99));
+    var view = HitReports.view(report, "시험 학원", List.of());
+    assertThat(view.studentSummary()).isNotNull();
+    // when
+    var shown = HitReports.withoutStudents(view);
+    // then
+    assertThat(shown.studentSummary()).isNull();
+    assertThat(shown.heading()).isEqualTo(view.heading());
+    assertThat(shown.rate()).isEqualTo(view.rate());
+  }
+
   private static HitReport report(int questions) {
     var report = new HitReport();
     report.school = "시험중";
