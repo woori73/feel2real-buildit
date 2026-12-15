@@ -16,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>「초대 가입」: 코디 사용자의 초대 링크로 새로 가입한 계정(codi_invite_joins에 기록됨).</li>
  *   <li>「관리자 켬」: 설정 {@code buildit.codi-app.academy-ids}에 넣은 학원.</li>
  *   <li>「시연 학원」: 설정으로 정한 가명 시연 학원({@link CodiDemoAcademy})을 가진 TUTOR 원장.</li>
+ *   <li>「휴대폰당 1계정」(원장 확정 2026-12-16, {@code buildit.codi-app.open-all}): 위에 없는 원장 계정도 연다. 한 휴대폰에서는
+ *       처음 코디를 연 계정 하나만({@link CodiPhoneSeat}).</li>
  * </ul>
  * 설정 {@code buildit.codi-app.disabled-academy-ids}는 관리자 강제 끄기로, 위 두 길보다 우선한다.
  * 개인 비서 끄기: {@code buildit.codi-app.personal-enabled=false}(전체) 또는 {@code disabled-user-ids}(계정별, 학원 원장 포함).
@@ -33,14 +35,38 @@ public class CodiAppAccess {
   private final boolean personalEnabled;
   private final Set<Long> disabledUserIds;
   private final CodiDemoAcademy demo;
+  private CodiPhoneSeat seat;
+  private boolean openAll;
+  private Set<Long> operatorIds = Set.of();
 
   @Autowired
   CodiAppAccess(AcademyAssistantAdapter academy, CodiInviteJoinRepository joins,
       @Value("${buildit.codi-app.academy-ids:}") Set<Long> academyIds,
       @Value("${buildit.codi-app.disabled-academy-ids:}") Set<Long> disabledIds,
       @Value("${buildit.codi-app.personal-enabled:true}") boolean personalEnabled,
-      @Value("${buildit.codi-app.disabled-user-ids:}") Set<Long> disabledUserIds, CodiDemoAcademy demo) {
+      @Value("${buildit.codi-app.disabled-user-ids:}") Set<Long> disabledUserIds, CodiDemoAcademy demo,
+      @Value("${buildit.codi-app.open-all:true}") boolean openAll, CodiPhoneSeat seat,
+      @Value("${buildit.codi-app.operator-user-ids:}") Set<Long> operatorIds) {
     this(academy, joins::existsByInviteeUserId, academyIds, disabledIds, personalEnabled, disabledUserIds, demo);
+    openPerPhone(openAll, seat);
+    this.operatorIds = Set.copyOf(operatorIds);
+  }
+
+  /** 운영자는 휴대폰당 1계정에서 빠진다(원장 2026-12-16 「운영자는 예외」): ADMIN 또는 설정한 운영자 계정. */
+  boolean operator(AuthenticatedPrincipal principal) {
+    return "ADMIN".equals(principal.role()) || operatorIds.contains(principal.userId());
+  }
+
+  CodiAppAccess operators(Set<Long> ids) {
+    this.operatorIds = Set.copyOf(ids);
+    return this;
+  }
+
+  /** 「휴대폰당 1계정」으로 모든 원장 계정을 연다(테스트·설정용). */
+  CodiAppAccess openPerPhone(boolean openAll, CodiPhoneSeat seat) {
+    this.openAll = openAll && seat != null;
+    this.seat = seat;
+    return this;
   }
 
   CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds) {
@@ -75,11 +101,22 @@ public class CodiAppAccess {
     if (disabledUserIds.contains(principal.userId())) return null;
     boolean byInvite = invited.test(principal.userId());
     Long demoAcademy = demo != null && "TUTOR".equals(principal.role()) ? demo.ownedBy(principal.userId()) : null;
-    if (!byInvite && academyIds.isEmpty() && demoAcademy == null) return null;
+    if (!openAll && !byInvite && academyIds.isEmpty() && demoAcademy == null) return null;
     Long id = ownerAcademy(principal);
-    if (id == null) return byInvite && personalEnabled ? PERSONAL : null;
-    if (disabledIds.contains(id)) return null;
-    return byInvite || academyIds.contains(id) || id.equals(demoAcademy) ? id : null;
+    if (id != null && disabledIds.contains(id)) return null;
+    boolean listed = byInvite || (id != null && (academyIds.contains(id) || id.equals(demoAcademy)));
+    if (!listed && !(openAll && (operator(principal) || seat.allows(principal.userId())))) return null;
+    if (id == null) return personalEnabled ? PERSONAL : null;
+    return id;
+  }
+
+  /** 다른 계정이 이 휴대폰 자리를 가져서 코디가 닫혔는지(안내 문구용). */
+  public boolean seatTakenByOther(AuthenticatedPrincipal principal) {
+    if (!openAll || principal == null || principal.userId() == null || operator(principal)) return false;
+    if (!(org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+        instanceof org.springframework.web.context.request.ServletRequestAttributes attrs)) return false;
+    Long owner = seat.owner(attrs.getRequest());
+    return owner != null && owner.longValue() != principal.userId();
   }
 
   /** 학원 업무(출결·채점·수납·학생부 등)를 쓸 수 있는 학원 id. 개인 비서는 null. */
