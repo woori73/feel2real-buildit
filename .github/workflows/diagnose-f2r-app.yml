@@ -55,6 +55,7 @@ jobs:
             "journalctl -u f2r-app.service --since \"3 hours ago\" --no-pager -o short-iso | grep -iE 'WARN|ERROR' | grep -viE 'oauth2|Invalid character' | tail -60 || true",
             "echo \"=== phone portal handshake rejects (last 12h) ===\"",
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -o short-iso | grep -E 'phone portal handshake rejected' | tail -20 || true",
+            "journalctl -u f2r-app.service --since \"3 hours ago\" --no-pager -o short-iso | grep -iE 'AssistantRoom|room.*(upload|attach|video|split)|Phone(Task|Portal|Loop)|phone_task|phone_done|helper' | grep -v MCP_AUTH | tail -80 || true",
             "echo \"=== exception search (last 12h, max 5000 lines) ===\"",
             "journalctl -u f2r-app.service --since \"12 hours ago\" --no-pager -n 5000 | grep -i -B5 -A60 -E 'EasyLedgerService|easy_transactions|DataIntegrityViolationException|ConstraintViolationException|SQLIntegrityConstraintViolationException|foreign key|Caused by|ERROR' | head -600 || true",
             "echo \"=== recent err level (last 12h) ===\"",
