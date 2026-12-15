@@ -56,6 +56,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private final Duration reconnectWait;
   private final PhoneAiChannels aiChannels;
   private final PhoneHowToStore howtos;
+  private final PhoneRecipeStore recipes;
   /**
    * 사용자별 진행 중 작업(같은 휴대폰에 한 번에 하나). 걸음마다 progress를 갱신하고, {@link #STALE} 동안 걸음이 없거나
    * 작업 한도 + STALE을 넘긴 작업은 멈춘 것으로 보고 새 작업이 넘겨받는다(멈춘 작업은 다음 걸음에서 CANCELLED로 끝난다).
@@ -83,6 +84,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String seen;
     /** 사용법 묻기만 하는 작업(코디 대화의 phone_ask_device_assistant). 이 작업의 끝은 배운 사용법의 성공·실패로 치지 않는다. */
     volatile boolean howtoOnly;
+    /** 공용 앱 사용법 표지(없으면 null — 사용법을 따라 하지도 남기지도 않는다). */
+    volatile RecipeHint hint;
+    /** 이번 작업에서 실제로 한 동작의 길(공용 사용법 후보). */
+    volatile PhoneRecipe.Recorder recorder;
+    /** 따라 한 공용 사용법 줄 id(0=따라 하지 않음)와, 중간에 화면이 달라 평소 고리로 넘어갔는가. */
+    volatile long recipeId;
+    volatile boolean recipeFellBack;
 
     Task(String goal, String origin, Instant now, java.util.function.Consumer<Result> late) {
       this.goal = goal;
@@ -135,6 +143,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   /** howtos: 휴대폰 비서에게 배운 사용법 기억(같은 기능은 다시 묻지 않는다, {@link #askDeviceAssistant}). */
+  PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
+      PhoneScreenshots screenshots, InstantSource clock, int maxSteps, long taskSeconds, long settleMs, long reconnectSeconds,
+      PhoneAiChannels aiChannels, PhoneHowToStore howtos) {
+    this(brain, links, access, store, screenshots, clock, maxSteps, taskSeconds, settleMs, reconnectSeconds, aiChannels, howtos,
+        PhoneRecipeStore.NONE);
+  }
+
+  /** recipes: 공용 앱 사용법(모든 사용자가 함께 쓰는 길, {@link PhoneRecipe}). */
   @org.springframework.beans.factory.annotation.Autowired
   PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
       PhoneScreenshots screenshots, InstantSource clock,
@@ -142,8 +158,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       @Value("${codi.phone-portal.task-seconds:300}") long taskSeconds,
       @Value("${codi.phone-portal.settle-ms:700}") long settleMs,
       @Value("${codi.phone-portal.reconnect-wait-seconds:25}") long reconnectSeconds,
-      PhoneAiChannels aiChannels, PhoneHowToStore howtos) {
+      PhoneAiChannels aiChannels, PhoneHowToStore howtos, PhoneRecipeStore recipes) {
     this.howtos = howtos == null ? PhoneHowToStore.NONE : howtos;
+    this.recipes = recipes == null ? PhoneRecipeStore.NONE : recipes;
     this.aiChannels = aiChannels == null ? PhoneAiChannels.none() : aiChannels;
     this.reconnectWait = Duration.ofSeconds(Math.max(0, reconnectSeconds));
     this.brain = brain;
@@ -305,8 +322,19 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return begin(userId, academyId, goal, origin, wait, late);
   }
 
+  @Override
+  public Result start(long userId, long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late, RecipeHint hint) {
+    return begin(userId, academyId, goal, origin, wait, late, hint);
+  }
+
   private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
       java.util.function.Consumer<Result> late) {
+    return begin(userId, academyId, goal, origin, wait, late, null);
+  }
+
+  private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late, RecipeHint hint) {
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
@@ -324,6 +352,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           + " 그 작업이 끝나면 결과가 대화에 올라와요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
     }
     task.academy = academyId;
+    task.hint = usable(hint) ? hint : null;
     try {
       workers.execute(() -> finish(userId, task));
     } catch (java.util.concurrent.RejectedExecutionException closing) {
@@ -375,6 +404,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     log(userId, "timing", result.steps(), task.howtoOnly ? "howto_task_end" : "task_end",
         result.status().name().toLowerCase(Locale.ROOT) + "_" + millis + "ms");
     if (!task.howtoOnly) settleHowTo(userId, result.status());
+    settleRecipe(task, result.status());
     task.done.complete(result);
     if (task.late != null && task.waiting.get() == 0 && task.reported.compareAndSet(false, true)) {
       try {
@@ -409,7 +439,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       String typed = null;
       // 연결 바뀜·일시 거절에서 다시 이어 간 횟수(같은 작업 안).
       int recoveries = 0;
-      for (step = 1; step <= maxSteps; step++) {
+      int first = 1;
+      if (task.hint != null) {
+        // 공용 앱 사용법: 성공한 길이 있으면 먼저 표지를 확인하며 따라 하고, 다르면 그 자리에서 아래 고리로 이어 간다.
+        task.recorder = new PhoneRecipe.Recorder(task.hint.appPackage(), task.hint.payload(),
+            aiChannels.studentNames(task.academy));
+        var replay = replay(userId, task, runId, recent, shots);
+        if (replay.result() != null) return replay.result();
+        typed = replay.typed();
+        first = replay.steps() + 1;
+      }
+      for (step = first; step <= maxSteps; step++) {
         try {
           if (task.cancelled) {
             log(userId, runId, step, "loop", "cancelled");
@@ -442,6 +482,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           switch (tool) {
             case "phone_screen" -> {
               // 기다렸다 다시 보기: 답이 나오는 중·불러오는 중인 화면이 멈출 때까지(상한 있음).
+              if (task.recorder != null) task.recorder.waitScreen();
               settleScreen(userId, task, ANSWER_STABLE_MS, ANSWER_LIMIT_MS);
               var shot = capture(userId, runId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), shots);
               if (shot != null) kept = Base64.getEncoder().encodeToString(shot.jpeg());
@@ -477,6 +518,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                   return pause(userId, runId, step, "tap", node, null, screen, shots);
                 }
+                if (task.recorder != null) task.recorder.send(screen, node);
                 links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
                 typed = null;
                 remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
@@ -485,6 +527,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 settleScreen(userId, task, ANSWER_STABLE_MS, ANSWER_LIMIT_MS);
                 continue;
               }
+              if (task.recorder != null) task.recorder.tap(screen, node);
               links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
               remember(recent, "눌렀음: " + describe(node));
               log(userId, runId, step, "tap", "ok");
@@ -504,17 +547,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                     null, shots, step);
               }
               if (PhoneSafety.loginField(node)) return pause(userId, runId, step, "type", node, value, screen, shots);
+              if (task.recorder != null) task.recorder.type(screen, node, value);
               type(userId, node, value);
               typed = value;
               remember(recent, "입력했음: " + describe(node));
               log(userId, runId, step, "type", "ok");
             }
             case "phone_scroll" -> {
+              if (task.recorder != null) task.recorder.scroll(text(args.get("dir")));
               scroll(userId, screen, text(args.get("dir")));
               remember(recent, "넘겼음: " + text(args.get("dir")));
               log(userId, runId, step, "scroll", "ok");
             }
             case "phone_back" -> {
+              if (task.recorder != null) task.recorder.back();
               links.call(userId, PortalProtocol.back());
               remember(recent, "뒤로 갔음");
               log(userId, runId, step, "back", "ok");
@@ -528,12 +574,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "open_app", "missing");
                 continue;
               }
+              if (task.recorder != null) task.recorder.openApp(target, version(apps, target));
               links.call(userId, PortalProtocol.launch(target));
               remember(recent, "앱을 열었음: " + clip(name, 40));
               log(userId, runId, step, "open_app", "ok");
             }
             case "phone_open_link" -> {
               String link = text(args.get("url")).strip();
+              if (task.recorder != null) task.recorder.taint("open_link");
               if (!openableLink(link)) {
                 remember(recent, "열 수 없는 주소: " + clip(link, 60));
                 log(userId, runId, step, "open_link", "refused");
@@ -551,6 +599,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             }
             case "phone_ask_device_assistant" -> {
               // 같은 작업 안에서 묻고 이어 간다: 비서 화면에서 코디로 돌아가지 않고 바로 다음 동작(빠른 설정창 열기 등)으로 간다.
+              if (task.recorder != null) task.recorder.taint("device_assistant");
               var howTo = howTo(userId, task.academy, task, runId, step, text(args.get("question")), text(args.get("feature")),
                   flag(args.get("refresh")), false);
               remember(recent, plannerLine(howTo));
@@ -558,6 +607,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             }
             case "phone_open_panel" -> {
               boolean quick = !"notifications".equalsIgnoreCase(text(args.get("which")).strip());
+              if (task.recorder != null) task.recorder.panel(quick);
               openPanel(userId, screen, quick);
               remember(recent, quick ? "빠른 설정창을 열었음" : "알림창을 열었음");
               log(userId, runId, step, quick ? "quick_settings" : "notifications", "ok");
@@ -616,6 +666,171 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (java.security.NoSuchAlgorithmException | RuntimeException failed) {
       log.warn("phone ai channel record failed type={}", failed.getClass().getSimpleName());
       return false;
+    }
+  }
+
+  /* ---------------- 공용 앱 사용법(V1236, PhoneRecipe) ---------------- */
+
+  /** 따라 하기에서 단계의 요소가 화면에 나오기를 기다리는 횟수(한 번에 settle-ms). */
+  static final int RECIPE_POLLS = 8;
+
+  /** 따라 하기 결과: 따라 한 단계 수, 입력칸에 마지막으로 넣은 글(보내기 검사용), 작업을 멈춘 결과(승인 대기 등, 없으면 null). */
+  private record Replay(int steps, String typed, Result result) {}
+
+  /** 쓸 수 있는 표지인가: 기능 열쇠와 넣을 글이 있다. */
+  static boolean usable(RecipeHint hint) {
+    return hint != null && hint.featureKey() != null && !hint.featureKey().isBlank() && hint.featureKey().length() <= 100
+        && hint.payload() != null && !hint.payload().isBlank();
+  }
+
+  /** 설치 앱 목록에 판 이름이 있으면 그 값(도우미 판에 따라 없을 수 있다). */
+  static String version(List<JsonNode> apps, String pkg) {
+    if (apps == null || pkg == null) return null;
+    for (var app : apps)
+      if (pkg.equals(app.path("packageName").asText(""))) {
+        String version = app.path("versionName").asText("").strip();
+        return version.isEmpty() ? null : version;
+      }
+    return null;
+  }
+
+  /**
+   * 공용 앱 사용법 따라 하기: 단계마다 그 앱 화면에서 표지로 요소 하나를 찾고 두뇌 없이 같은 동작을 한다. 안전 검사는 평소 고리와 같다 —
+   * 마지막 동작 단추·광고 설치 단추는 누르지 않고(평소 고리로 넘김), 비밀번호·로그인 칸에는 넣지 않고, 「전송」은 허용 채널·글·개인정보 검사를
+   * 다시 거쳐 통과할 때만 누르고 아니면 승인 대기로 멈춘다. 표지가 다르면 실패를 하나 남기고 그 자리에서 평소 고리로 넘긴다.
+   */
+  private Replay replay(long userId, Task task, String runId, Deque<String> recent, Deque<Shot> shots) {
+    var hint = task.hint;
+    var recorder = task.recorder;
+    PhoneRecipeStore.Row row;
+    try {
+      row = recipes.find(hint.appPackage(), hint.featureKey(), PhoneRecipe.ANY_DEVICE).orElse(null);
+    } catch (RuntimeException failed) {
+      log.warn("phone recipe read failed type={}", failed.getClass().getSimpleName());
+      return new Replay(0, null, null);
+    }
+    if (!PhoneRecipe.replayable(row)) return new Replay(0, null, null);
+    var steps = PhoneRecipe.decode(row.stepsJson());
+    task.recipeId = row.id();
+    recorder.adopt(row.appPackage(), row.appVersion());
+    String typed = null;
+    int done = 0;
+    for (var recipeStep : steps) {
+      if (task.cancelled) break;
+      int step = done + 1;
+      task.step = step;
+      task.progress = clock.instant();
+      String miss = null;
+      switch (recipeStep.kind()) {
+        case OPEN_APP -> {
+          links.call(userId, PortalProtocol.launch(recipeStep.arg()));
+          if (poll(userId, task, s -> recipeStep.arg().equals(s.packageName()), ASSIST_OPEN_POLLS) == null) miss = "open";
+          else remember(recent, "앱을 열었음: " + clip(recipeStep.arg(), 40));
+        }
+        case TAP, TYPE, SEND -> {
+          var screen = poll(userId, task,
+              s -> row.appPackage().equals(s.packageName()) && PhoneRecipe.find(s, recipeStep) != null, RECIPE_POLLS);
+          var node = screen == null ? null : PhoneRecipe.find(screen, recipeStep);
+          if (node == null) {
+            miss = "anchor";
+          } else if (recipeStep.kind() == PhoneRecipe.Kind.TYPE) {
+            if (PhoneSafety.passwordField(node) || PhoneSafety.loginField(node)) miss = "guarded";
+            else {
+              type(userId, node, hint.payload());
+              typed = hint.payload();
+              remember(recent, "입력했음: " + describe(node));
+            }
+          } else if (PhoneSafety.sponsoredInstall(screen, node)) {
+            miss = "guarded";
+          } else if (PhoneSafety.finalAction(node)) {
+            if (recipeStep.kind() != PhoneRecipe.Kind.SEND) {
+              miss = "guarded";
+            } else {
+              var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
+              if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
+                if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
+                return new Replay(done, typed, pause(userId, runId, step, "tap", node, null, screen, shots));
+              }
+              links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+              typed = null;
+              remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
+              log(userId, runId, step, "ai_channel_send", "ok");
+            }
+          } else {
+            links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+            remember(recent, "눌렀음: " + describe(node));
+          }
+        }
+        case SCROLL -> {
+          scroll(userId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), recipeStep.arg());
+          remember(recent, "넘겼음: " + recipeStep.arg());
+        }
+        case BACK -> {
+          links.call(userId, PortalProtocol.back());
+          remember(recent, "뒤로 갔음");
+        }
+        case PANEL -> {
+          boolean quick = !"notifications".equals(recipeStep.arg());
+          openPanel(userId, PhoneScreen.parse(links.call(userId, PortalProtocol.state())), quick);
+          remember(recent, quick ? "빠른 설정창을 열었음" : "알림창을 열었음");
+        }
+        case WAIT -> remember(recent, "화면이 멈출 때까지 기다렸다 다시 봤음");
+      }
+      if (miss != null) {
+        task.recipeFellBack = true;
+        recipeOutcome(row.id(), false);
+        log(userId, runId, step, "recipe", "miss_" + recipeStep.kind().name().toLowerCase(Locale.ROOT) + "_" + miss);
+        remember(recent, "공용 사용법이 지금 화면과 달라 여기서부터 화면을 보고 이어 감(이미 한 동작은 되풀이하지 마세요)");
+        task.last = recent.peekLast();
+        return new Replay(done, typed, null);
+      }
+      recorder.replayed(recipeStep);
+      done++;
+      log(userId, runId, step, "recipe", recipeStep.kind().name().toLowerCase(Locale.ROOT));
+      task.last = recent.peekLast();
+      boolean sent = recipeStep.kind() == PhoneRecipe.Kind.SEND || recipeStep.kind() == PhoneRecipe.Kind.WAIT;
+      settleScreen(userId, task, sent ? ANSWER_STABLE_MS : SETTLE_STABLE_MS, sent ? ANSWER_LIMIT_MS : SETTLE_LIMIT_MS);
+    }
+    log(userId, runId, done, "recipe", "replayed");
+    remember(recent, "공용 사용법을 끝까지 따라 했음(위 동작은 이미 끝남): 이제 화면을 보고 남은 일(답 읽기 등)만 마치세요");
+    return new Replay(done, typed, null);
+  }
+
+  /**
+   * 작업이 끝났을 때 공용 사용법을 정리한다. 성공(DONE): 따라 한 길이 그대로 통했으면 성공 하나, 아니면(처음이거나 중간에 화면이 달랐음)
+   * 이번에 실제로 한 길을 새 사용법으로 남긴다(깨끗한 길만). 실패·한도·시간 초과: 끝까지 따라 한 사용법에 실패 하나(중간에 달랐으면 이미 남김).
+   * 승인 대기·취소·연결 끊김은 길의 잘잘못이 아니라 남기지 않는다.
+   */
+  private void settleRecipe(Task task, Status status) {
+    var recorder = task.recorder;
+    if (recorder == null || task.hint == null) return;
+    try {
+      if (status == Status.DONE) {
+        if (task.recipeId > 0 && !task.recipeFellBack) {
+          recipes.outcome(task.recipeId, true, clock.instant());
+          return;
+        }
+        var steps = recorder.steps();
+        if (steps.isEmpty()) {
+          if (recorder.tainted() != null) log.info("phone recipe not kept reason={}", recorder.tainted());
+          return;
+        }
+        recipes.saveSuccess(recorder.pkg(), task.hint.featureKey(), PhoneRecipe.ANY_DEVICE, recorder.version(),
+            PhoneRecipe.encode(steps.get()), clock.instant());
+      } else if (task.recipeId > 0 && !task.recipeFellBack
+          && (status == Status.FAILED || status == Status.STEP_LIMIT || status == Status.TIMEOUT)) {
+        recipes.outcome(task.recipeId, false, clock.instant());
+      }
+    } catch (RuntimeException failed) {
+      log.warn("phone recipe save failed type={}", failed.getClass().getSimpleName());
+    }
+  }
+
+  private void recipeOutcome(long id, boolean success) {
+    try {
+      recipes.outcome(id, success, clock.instant());
+    } catch (RuntimeException failed) {
+      log.debug("phone recipe outcome failed type={}", failed.getClass().getSimpleName());
     }
   }
 

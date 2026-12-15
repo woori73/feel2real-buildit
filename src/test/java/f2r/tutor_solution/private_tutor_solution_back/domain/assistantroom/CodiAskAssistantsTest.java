@@ -429,7 +429,7 @@ class CodiAskAssistantsTest {
   @Test
   void givenRelayAnswerRead_whenRelaying_thenPostedAsRelayReplyAndMatchedToThatAssistant() {
     // given
-    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any()))
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.BUSY, "다른 작업"),
             PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "  에이닷올 답: 월수금 저녁반이 좋아요.  "));
     when(rooms.postAsRelay(eq(owner), eq(5L), anyString(), eq("에이닷올"), anyString(), eq(100L))).thenAnswer(i -> {
@@ -452,7 +452,7 @@ class CodiAskAssistantsTest {
   @Test
   void givenHelperStopped_whenRelaying_thenStoppedWithReasonAndNoPost() {
     // given
-    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any()))
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.HUMAN_INPUT, "로그인 화면이에요."));
     long askId = started("kt-eumcube");
 
@@ -485,6 +485,41 @@ class CodiAskAssistantsTest {
     // then
     assertThat(kakaoGoal).contains("카카오톡").contains("톡톡박사").endsWith("질문: 방학 특강 추천");
     assertThat(adotGoal).contains("phone_open_app").contains("에이닷올").contains("로그인");
+  }
+
+  @Test
+  void givenRelayEntries_whenBuildingRecipeHint_thenFeatureKeyPerAssistantAndQuestionOnlyAsPayload() {
+    // given
+    var kakao = catalog.find("kakao-toktok").orElseThrow();
+    var adot = catalog.find("adot-all").orElseThrow();
+
+    // when
+    var kakaoHint = CodiAskAssistants.recipeHint(kakao, "방학 특강 추천");
+    var adotHint = CodiAskAssistants.recipeHint(adot, "방학 특강 추천");
+
+    // then: 같은 비서에게 묻기는 모든 사용자가 같은 열쇠(공용 사용법), 앱 패키지를 모르면 비워 둔다(처음 연 앱으로 정함)
+    assertThat(kakaoHint.featureKey()).isEqualTo("ask:kakao-toktok");
+    assertThat(kakaoHint.appPackage()).isEqualTo("com.kakao.talk");
+    assertThat(adotHint.featureKey()).isEqualTo("ask:adot-all");
+    assertThat(adotHint.appPackage()).isNull();
+    assertThat(adotHint.payload()).isEqualTo("방학 특강 추천");
+    assertThat(adotHint.toString()).doesNotContain("방학");
+  }
+
+  @Test
+  void givenRelay_whenStartingPhoneTask_thenPassesRecipeHint() {
+    // given
+    var hint = ArgumentCaptor.forClass(PhoneTaskRunner.RecipeHint.class);
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), hint.capture()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.HUMAN_INPUT, "로그인 화면이에요."));
+    long askId = started("kt-eumcube");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+
+    // then
+    assertThat(hint.getValue().featureKey()).isEqualTo("ask:kt-eumcube");
+    assertThat(hint.getValue().payload()).isNotBlank();
   }
 
   @Test
