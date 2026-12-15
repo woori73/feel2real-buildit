@@ -46,7 +46,14 @@
   function tappedOutside(rect, x, y) {
     return !!rect && (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom);
   }
-  const api = { SCREENS, target, cardKey, brainChoice, tappedOutside };
+  /** 다른 계정으로 로그인: 묻고 → 로그아웃 → 코디 주소로 가면 서버가 로그인 화면으로 보내고, 로그인 뒤 코디로 돌아온다. */
+  async function switchAccount(ask, logout, go) {
+    if (!ask('로그아웃하고 다른 계정으로 로그인할까요? 대화 기록은 계정에 그대로 남아요.')) return false;
+    try { await logout(); } catch (_) { /* 쿠키를 못 지워도 로그인 화면에서 다시 고를 수 있다 */ }
+    go('/codi');
+    return true;
+  }
+  const api = { SCREENS, target, cardKey, brainChoice, tappedOutside, switchAccount };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || typeof document === 'undefined') return;
 
@@ -81,6 +88,10 @@
   $('codiSettingsOpen')?.addEventListener('click', openSettings);
   $('codiSettingsClose')?.addEventListener('click', () => settings?.close());
   $('codiPhoneConnect')?.addEventListener('click', () => { location.href = '/codi/phone'; });
+  $('codiSwitchAccount')?.addEventListener('click', () => switchAccount(
+    message => root.confirm(message),
+    () => fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }),
+    href => { location.href = href; }));
   settings?.addEventListener('click', event => { if (event.target === settings) settings.close(); });
   // 바깥(어두운 곳)을 누르면 코디 화면으로 돌아간다(원장 2026-12-14). 회의 기록 창은 실수로 닫히지 않게 뺀다.
   for (const id of ['codiHistory', 'codiExplore', 'codiMorning', 'codiReceive', 'codiLgConnect']) {
