@@ -83,6 +83,14 @@ public class CodiAskAnswer {
   @Column(name = "late_noticed", nullable = false)
   private boolean lateNoticed;
 
+  /** 코디가 답을 확인한 표지(V1239, 쉼표로 잇는 낱말: off_topic·retried·no_source·handed). 글은 없다. */
+  @Column(length = 100)
+  private String checks;
+
+  /** 코디가 대신 묻는 비서의 단계별 초(V1239, 예: found=7;sent=12;answer=41;posted=43, 실패 x, 확인 못함 ?). */
+  @Column(length = 200)
+  private String stages;
+
   static CodiAskAnswer of(long runId, String assistantId, String name, Route route, String note) {
     var answer = new CodiAskAnswer();
     answer.runId = runId;
@@ -143,6 +151,32 @@ public class CodiAskAnswer {
 
   void noticeLate() {
     lateNoticed = true;
+  }
+
+  /** 확인 표지를 켜거나 끈다(같은 낱말은 한 번만). */
+  void check(String token, boolean on) {
+    var set = new java.util.LinkedHashSet<>(CodiAsk.tokens(checks));
+    if (on) set.add(token);
+    else set.remove(token);
+    checks = set.isEmpty() ? null : String.join(",", set);
+  }
+
+  boolean checked(String token) {
+    return CodiAsk.tokens(checks).contains(token);
+  }
+
+  /** 단계 하나를 적는다(같은 단계는 새 값으로). value: 초(숫자)·x(실패)·?(확인 못함). */
+  void stage(String name, String value) {
+    var map = CodiAsk.stageMap(stages);
+    map.put(name, value);
+    var out = new StringBuilder();
+    map.forEach((k, v) -> out.append(out.isEmpty() ? "" : ";").append(k).append('=').append(v));
+    stages = out.length() <= 200 ? out.toString() : out.substring(0, 200);
+  }
+
+  /** 보내기 시작부터 지금까지 초(시작 전이면 0). */
+  long since(LocalDateTime at) {
+    return dispatchStartedAt == null || at == null ? 0 : Math.max(0, Duration.between(dispatchStartedAt, at).toSeconds());
   }
 
   private static String clip(String text) {

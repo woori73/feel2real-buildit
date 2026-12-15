@@ -70,3 +70,23 @@ test('given 👍를 누른 답 when 같은 것을 다시 누르면 then 지워�
   assert.equal(p.nextRating('UP', 'DOWN'), 'DOWN');
   assert.equal(p.handoffLabel({ name: 'Perplexity' }), 'Perplexity에 지시 채우기');
 });
+
+test('given 코디가 확인한 표지 when 한 줄로 쓰면 then 「확인 필요 · 다시 물음」, 없으면 빈 줄', () => {
+  // given
+  const offTopic = { labels: ['확인 필요', '다시 물음'] };
+  const plain = { labels: [] };
+  // when / then
+  assert.equal(p.marksLine(offTopic), '확인 필요 · 다시 물음');
+  assert.equal(p.marksLine({ labels: ['출처 없음'] }), '출처 없음');
+  assert.equal(p.marksLine(plain), '');
+  assert.equal(p.marksLine(null), '');
+});
+
+test('given 단계 기록 when 펼칠 글을 만들면 then 서버 한 줄 그대로, 없으면 빈 줄', () => {
+  // given
+  const relay = { stageLine: '찾음 7초 · 보냄 12초 · 답 41초 · 정리됨' };
+  // when / then
+  assert.equal(p.stageText(relay), '찾음 7초 · 보냄 12초 · 답 41초 · 정리됨');
+  assert.equal(p.stageText({ stageLine: null }), '');
+  assert.equal(p.stageText(undefined), '');
+});

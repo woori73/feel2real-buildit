@@ -69,6 +69,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     /** 승인 카드로 미리 승인한 보내기 하나(「비서들에게 묻기」). null이면 없음. 한 번 쓰면 grantUsed. */
     volatile SendGrant grant;
     volatile boolean grantUsed;
+    /** 승인한 앱 화면에 닿았음을 이미 알렸는가(한 번만). */
+    volatile boolean grantReached;
     final Instant since;
     final java.util.function.Consumer<Result> late;
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -439,6 +441,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           var screen = PhoneScreen.parse(state);
           accessibilityOff.remove(userId);
           task.seen = seen(screen);
+          if (task.grant != null && !task.grantReached) {
+            if (apps == null) apps = grantApps(userId, task.grant);
+            if (PhoneAiChannels.reached(screen, grantPackage(task.grant, apps), task.grant.label())) {
+              task.grantReached = true;
+              task.grant.report(GrantStage.REACHED);
+            }
+          }
           // 매 걸음 지금 화면 사진을 함께 준다(보관하지 않음). 캡처를 막는 앱이면 글만.
           String jpeg = kept != null ? kept : peek(userId, screen);
           kept = null;
@@ -500,12 +509,19 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                   return pause(userId, runId, step, "tap", node, null, screen, shots);
                 }
+                int before = PhoneAiChannels.bubbles(screen, typed);
+                String sentText = typed;
                 links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
                 typed = null;
                 remember(recent, "허용된 AI 비서 채널에 질문을 보냈음(답을 기다려 읽으세요): " + clip(verdict.channel().name(), 40));
                 log(userId, runId, step, "ai_channel_send", "ok");
                 task.last = recent.peekLast();
                 settleScreen(userId, task, ANSWER_STABLE_MS, ANSWER_LIMIT_MS);
+                if (task.grant != null) {
+                  // 누른 것만으로 보냈다고 하지 않는다: 보낸 글이 대화에 새로 보여야 「보냄」.
+                  var after = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+                  task.grant.report(PhoneAiChannels.bubbles(after, sentText) > before ? GrantStage.SENT : GrantStage.SENT_UNSEEN);
+                }
                 continue;
               }
               links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));

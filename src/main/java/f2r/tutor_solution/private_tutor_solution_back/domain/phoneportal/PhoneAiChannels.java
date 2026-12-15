@@ -321,6 +321,30 @@ public class PhoneAiChannels {
     return null;
   }
 
+  /** 승인한 그 앱(메신저면 그 대화방 제목까지) 화면에 닿았는가. 패키지를 모르면 false. */
+  static boolean reached(PhoneScreen screen, String grantPackage, String label) {
+    if (screen == null || grantPackage == null || grantPackage.isBlank() || !grantPackage.equals(screen.packageName()))
+      return false;
+    return !MESSENGERS.contains(grantPackage) || titleHas(screen, label);
+  }
+
+  /**
+   * 대화 글(입력칸 아님) 중 보낸 글이 든 칸 수. 화면 글은 잘릴 수 있어 앞 20자(띄어쓰기 무시)로 본다. 보내기 전후 수를 견주어
+   * 「보낸 글이 대화에 새로 보임」을 확인한다(같은 질문을 다시 물을 때 앞 글과 섞이지 않게).
+   */
+  static int bubbles(PhoneScreen screen, String sent) {
+    String want = sent == null ? "" : sent.replaceAll("\\s+", "");
+    if (screen == null || want.isEmpty()) return 0;
+    String head = want.length() > 20 ? want.substring(0, 20) : want;
+    int count = 0;
+    for (var node : screen.nodes()) {
+      if (node.editable()) continue;
+      String have = node.label() == null ? "" : node.label().replaceAll("\\s+", "");
+      if (have.contains(head)) count++;
+    }
+    return count;
+  }
+
   /** 입력칸(비밀번호·로그인 칸이 아닌 첫 칸)에 지금 그 글이 그대로 있는가. 화면 글은 100자에서 잘리므로 잘린 경우 앞부분으로 본다. */
   static boolean fieldHolds(PhoneScreen screen, String typed) {
     var field = PhoneTaskLoop.chatField(screen);

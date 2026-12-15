@@ -558,4 +558,159 @@ class CodiAskAssistantsTest {
     // then
     assertThat(ran).containsExactly("background");
   }
+
+  // ---------------------------------------------------------------- 답 확인·단계(원장 지시 2026-12-15 「넣기」)
+
+  /** 휴대폰 쪽이 단계를 알리는 것처럼: 앱 찾음 7초 → 보낸 글 확인 12초, 답은 41초에 돌려준다. */
+  org.mockito.stubbing.Answer<PhoneTaskRunner.Result> phoneAnswers(String... replies) {
+    var left = new java.util.ArrayDeque<>(List.of(replies));
+    return i -> {
+      PhoneTaskRunner.SendGrant grant = i.getArgument(6);
+      clock.plus(7);
+      grant.stages().accept(PhoneTaskRunner.GrantStage.REACHED);
+      clock.plus(5);
+      grant.stages().accept(PhoneTaskRunner.GrantStage.SENT);
+      clock.plus(29);
+      return PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, left.isEmpty() ? "" : left.removeFirst());
+    };
+  }
+
+  void relayPostsReply(String label) {
+    when(rooms.postAsRelay(eq(owner), eq(5L), anyString(), eq(label), anyString(), eq(100L))).thenAnswer(i -> {
+      reply(201, AssistantRoomPost.AuthorKind.RELAYED, label + AssistantRoomService.RELAY_SUFFIX, null, i.getArgument(4));
+      return null;
+    });
+  }
+
+  @Test
+  void givenFirstReplyOffTopic_whenRelaying_thenSameAppAskedOnceMoreWithApprovedTextAndStagesRecorded() {
+    // given: 첫 답은 되묻기, 두 번째 답은 질문에 맞는 답
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
+        .thenAnswer(phoneAnswers("무슨 뜻인지 조금 더 알려주시겠어요?", "월수금 저녁 7시 두 시간 특강이 좋아요. 출처: 교육청 방과후 안내"));
+    relayPostsReply("에이닷올");
+    long askId = started("adot-all");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+
+    // then: 같은 앱·카드에서 승인한 글 그대로 두 번(다시 묻기 한 번), 두 번째 답만 올림
+    var grants = ArgumentCaptor.forClass(PhoneTaskRunner.SendGrant.class);
+    verify(phone, times(2)).start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), grants.capture());
+    assertThat(grants.getAllValues()).extracting(PhoneTaskRunner.SendGrant::question).containsOnly(
+        grants.getAllValues().getFirst().question());
+    var body = ArgumentCaptor.forClass(String.class);
+    verify(rooms).postAsRelay(eq(owner), eq(5L), anyString(), eq("에이닷올"), body.capture(), eq(100L));
+    assertThat(body.getValue()).contains("월수금 저녁").doesNotContain("무슨 뜻");
+    var view = asks.view(owner, askId).arrived().getFirst();
+    assertThat(view.labels()).containsExactly("다시 물음");
+    assertThat(view.stageLine()).isEqualTo("찾음 48초 · 보냄 53초 · 답 82초 · 정리됨");
+  }
+
+  @Test
+  void givenSecondReplyAlsoOffTopic_whenRelaying_thenStopsShowsCheckNeededAndSynthesisLeavesItOut() {
+    // given: 두 번 다 거절
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
+        .thenAnswer(phoneAnswers("코드 작성 기능은 현재 지원하지 않습니다.", "코드 작성 기능은 현재 지원하지 않습니다.", "세 번째는 없어야 함"));
+    relayPostsReply("에이닷올");
+    long askId = started("adot-all");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+    asks.view(owner, askId);
+    background.getLast().run();
+    var view = asks.view(owner, askId);
+
+    // then: 다시 묻기는 한 번뿐, 넘기기도 없음, 답은 「확인 필요」로 보이고 종합에 넣지 않는다
+    verify(phone, times(2)).start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any());
+    assertThat(answerStore.values()).extracting(CodiAskAnswer::getAssistantId).containsExactly("adot-all");
+    var answer = view.arrived().getFirst();
+    assertThat(answer.labels()).containsExactly("확인 필요", "다시 물음", "출처 없음");
+    assertThat(answer.stageLine()).endsWith("정리됨");
+    assertThat(answer.adoption()).isEqualTo("NOT_USED");
+    assertThat(answer.adoptionReason()).isEqualTo(CodiAskAssistants.OFF_TOPIC_REASON);
+    assertThat(modelInputs).isEmpty();
+    assertThat(view.summary()).contains("질문에 맞는 답이 없어요").contains("확인 필요");
+  }
+
+  @Test
+  void givenHelperFailsToFindApp_whenRelaying_thenFoundStageMarkedFailed() {
+    // given: 앱을 찾기 전에 멈춤
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.STEP_LIMIT, "정한 걸음 안에 끝내지 못했어요."));
+    long askId = started("kakao-toktok");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+
+    // then
+    var pending = asks.view(owner, askId).pending().getFirst();
+    assertThat(pending.stageLine()).isEqualTo("찾기 실패");
+  }
+
+  @Test
+  void givenDirectAssistantOffTopic_whenArriving_thenHandedOnceToBestOtherAssistantAndSecondOffTopicStops() {
+    // given
+    when(phone.deliverInvite(anyLong(), anyString(), anyString(), anyString()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "보냄"));
+    long askId = started("claude");
+    asks.dispatch(askId, 7L);
+    clock.plus(10);
+    reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "claude-ai", "#질문-" + runStore.get(askId).getCode()
+        + "\n죄송해요, 그 요청은 도와드릴 수 없어요.");
+
+    // when: 첫 답이 맞지 않음 → 다른 비서 한 곳에 넘기기 카드
+    asks.view(owner, askId);
+
+    // then
+    var handed = answerStore.values().stream().filter(a -> !a.getAssistantId().equals("claude")).toList();
+    assertThat(handed).singleElement().satisfies(a -> {
+      assertThat(a.getRoute()).isEqualTo("HANDOFF");
+      assertThat(a.getNote()).contains("Claude의 답이 질문과 맞지 않아");
+    });
+    String target = handed.getFirst().getAssistantId();
+    var pending = asks.view(owner, askId).pending().stream().filter(a -> a.assistantId().equals(target)).findFirst().orElseThrow();
+    assertThat(pending.handoffText()).contains("#질문-");
+    assertThat(answerOf("claude").checked(CodiAsk.OFF_TOPIC)).isTrue();
+
+    // when: 넘긴 비서의 답도 맞지 않음
+    asks.handoffOpened(owner, askId, target);
+    var entry = catalog.find(target).orElseThrow();
+    if (entry.join() == AssistantCatalog.Join.LINK)
+      reply(102, AssistantRoomPost.AuthorKind.AI_LINK, entry.roomLabel(), null, "무슨 뜻인지 조금 더 알려주시겠어요?");
+    else
+      reply(102, AssistantRoomPost.AuthorKind.AI_CONNECTOR, entry.roomLabel(), entry.id(), "무슨 뜻인지 조금 더 알려주시겠어요?");
+    var view = asks.view(owner, askId);
+
+    // then: 더 넘기지 않고 둘 다 「확인 필요」
+    assertThat(answerStore).hasSize(2);
+    assertThat(view.arrived()).allSatisfy(a -> assertThat(a.labels()).contains("확인 필요"));
+  }
+
+  @Test
+  void givenModelJudgesIrrelevantAndUnsourced_whenSynthesizing_thenNotUsedWithCheckNeededAndNoSourceLabels() {
+    // given
+    when(phone.deliverInvite(anyLong(), anyString(), anyString(), anyString()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "보냄"));
+    modelOutput = "결론: 클로드 답을 따르세요.\n<<<DATA>>>\n{\"category\":\"academy\",\"assistants\":["
+        + "{\"id\":\"claude\",\"use\":\"채택\",\"why\":\"구체적\",\"relevant\":true,\"sourced\":true},"
+        + "{\"id\":\"chatgpt\",\"use\":\"일부\",\"why\":\"주제 밖\",\"relevant\":false,\"sourced\":false}]}";
+    long askId = started("claude", "chatgpt");
+    asks.dispatch(askId, 7L);
+    clock.plus(12);
+    reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "claude-ai", "월수금 저녁반이 좋아요. 학년별로 나누세요.");
+    reply(102, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "ChatGPT", "chatgpt", "겨울에는 스키장이 붐벼요. 일찍 예약하세요.");
+
+    // when
+    asks.view(owner, askId);
+    background.getLast().run();
+    var view = asks.view(owner, askId);
+
+    // then: 모델이 맞지 않다고 본 답은 「확인 필요」+미채택, 모델이 출처 있다고 본 답은 「출처 없음」을 지운다
+    var claude = view.arrived().stream().filter(a -> a.assistantId().equals("claude")).findFirst().orElseThrow();
+    var gpt = view.arrived().stream().filter(a -> a.assistantId().equals("chatgpt")).findFirst().orElseThrow();
+    assertThat(claude.labels()).isEmpty();
+    assertThat(claude.adoption()).isEqualTo("ADOPTED");
+    assertThat(gpt.labels()).containsExactly("확인 필요", "출처 없음");
+    assertThat(gpt.adoption()).isEqualTo("NOT_USED");
+  }
 }

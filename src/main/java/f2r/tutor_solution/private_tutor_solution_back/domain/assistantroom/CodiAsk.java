@@ -171,19 +171,30 @@ final class CodiAsk {
       근거: 비서별 한 줄 요약(「Claude: …」).
       답하지 않은 비서가 있으면 마지막에 「아직 답하지 않음: 이름」 한 줄을 쓴다. 답에 없는 사실을 지어내지 않는다.
       학생·학부모 이름이나 연락처는 쓰지 않는다.
+      먼저 비서마다 답이 질문에 실제로 답하는지 본다. 질문과 다른 이야기·거절(「지원하지 않습니다」 등)·되묻기(「조금 더 알려 주시겠어요?」)는
+      질문과 맞지 않는 답이다. 그런 답은 결론·공통 의견·코디 추천에 쓰지 않고 「미채택」으로 둔다.
+      출처(주소·기관명)가 없거나, 바뀌는 정보(금액·일정·제도·시세)에 기준 날짜가 없는 답은 출처 없음으로 본다. 그 답의 숫자는 「확인 필요」를 붙인다.
+      입력에 [질문과 맞지 않는 답이라 뺀 비서]가 있으면 근거에 「이름: 질문과 맞지 않는 답」 한 줄만 쓴다.
       글이 끝나면 새 줄에 <<<DATA>>> 를 쓰고 그 다음 줄에 JSON 한 줄만 쓴다:
-      {"category":"<general|research|writing|study|academy|planning|tech|life|other 중 하나>","assistants":[{"id":"<비서 id>","use":"<채택|일부|미채택>","why":"<한 줄 이유>"}]}
-      assistants에는 답이 온 비서만, 입력에 적힌 id 그대로 넣는다.
+      {"category":"<general|research|writing|study|academy|planning|tech|life|other 중 하나>","assistants":[{"id":"<비서 id>","use":"<채택|일부|미채택>","why":"<한 줄 이유>","relevant":<true|false>,"sourced":<true|false>}]}
+      assistants에는 답이 온 비서만, 입력에 적힌 id 그대로 넣는다. relevant는 질문에 실제로 답했는가, sourced는 출처와(바뀌는 정보면) 날짜가 있는가.
       """;
 
   record AnswerInput(String assistantId, String name, long seconds, String text) {}
 
   /** 모델 입력: 질문 + 비서별 답(도착 순) + 답하지 않은 비서. */
   static String input(String question, List<AnswerInput> answers, List<String> missing) {
+    return input(question, answers, missing, List.of());
+  }
+
+  /** 모델 입력에 코디가 미리 확인해 뺀 비서(질문과 맞지 않는 답)도 적는다. 그 답 글은 넣지 않는다. */
+  static String input(String question, List<AnswerInput> answers, List<String> missing, List<String> offTopic) {
     var body = new StringBuilder("[질문]\n").append(question == null ? "" : question.strip()).append("\n\n");
     for (var a : answers)
       body.append("[비서 id=").append(a.assistantId()).append(" 이름=").append(a.name()).append(" · ").append(a.seconds())
           .append("초]\n").append(a.text() == null ? "" : a.text().strip()).append("\n\n");
+    if (!offTopic.isEmpty())
+      body.append("[질문과 맞지 않는 답이라 뺀 비서]\n").append(String.join(", ", offTopic)).append("\n\n");
     if (!missing.isEmpty()) body.append("[아직 답하지 않음]\n").append(String.join(", ", missing)).append('\n');
     return body.toString();
   }
@@ -198,7 +209,12 @@ final class CodiAsk {
     return raw;
   }
 
-  record Adopted(CodiAskAnswer.Adoption use, String why) {}
+  /** relevant·sourced: 모델이 판정하지 않았으면 null. */
+  record Adopted(CodiAskAnswer.Adoption use, String why, Boolean relevant, Boolean sourced) {
+    Adopted(CodiAskAnswer.Adoption use, String why) {
+      this(use, why, null, null);
+    }
+  }
 
   record Synthesis(String text, Category category, Map<String, Adopted> adoption) {}
 
@@ -220,7 +236,8 @@ final class CodiAsk {
           for (JsonNode a : node.path("assistants")) {
             String id = a.path("id").asText("").strip().toLowerCase(Locale.ROOT);
             var use = use(a.path("use").asText(""));
-            if (!id.isEmpty() && use != null) adoption.put(id, new Adopted(use, a.path("why").asText("").strip()));
+            if (!id.isEmpty() && use != null)
+              adoption.put(id, new Adopted(use, a.path("why").asText("").strip(), flag(a.path("relevant")), flag(a.path("sourced"))));
           }
         } catch (RuntimeException broken) {
           // 글은 그대로 둔다.
@@ -228,6 +245,14 @@ final class CodiAsk {
       }
     }
     return new Synthesis(text, category, adoption);
+  }
+
+  /** JSON true/false(글 "true"·"false"도)만 읽고, 없거나 다른 값이면 null. */
+  static Boolean flag(JsonNode node) {
+    if (node == null || node.isMissingNode() || node.isNull()) return null;
+    if (node.isBoolean()) return node.asBoolean();
+    String text = node.asText("").strip().toLowerCase(Locale.ROOT);
+    return "true".equals(text) ? Boolean.TRUE : "false".equals(text) ? Boolean.FALSE : null;
   }
 
   static CodiAskAnswer.Adoption use(String label) {
@@ -241,7 +266,8 @@ final class CodiAsk {
 
   /** 비서별 통계(글 없음). 답률 = 답 / 보낸 수, 중앙값 초, 채택률 = (채택+일부) / 판정 받은 답, 👍 비율 = 👍 / 평가. */
   record Stat(String assistantId, String name, int asked, int answered, double answerRate, Integer medianSeconds,
-      double adoptedRate, int adopted, int partial, int ratedUp, int ratedDown, Double upRate) {}
+      double adoptedRate, int adopted, int partial, int ratedUp, int ratedDown, Double upRate, int completed,
+      double completedRate) {}
 
   static List<Stat> stats(List<? extends CodiAskAnswerRepository.StatRow> rows, String category) {
     var groups = new LinkedHashMap<String, List<CodiAskAnswerRepository.StatRow>>();
@@ -251,13 +277,14 @@ final class CodiAsk {
     }
     var out = new ArrayList<Stat>();
     groups.forEach((id, list) -> {
-      int asked = 0, answered = 0, adopted = 0, partial = 0, judged = 0, up = 0, down = 0;
+      int asked = 0, answered = 0, adopted = 0, partial = 0, judged = 0, up = 0, down = 0, completed = 0;
       var seconds = new ArrayList<Integer>();
       for (var row : list) {
         if (row.getAsked() != null && row.getAsked() == 1) asked++;
         if (CodiAskAnswer.State.ANSWERED.name().equals(row.getState())) {
           answered++;
           if (row.getAnswerSeconds() != null) seconds.add(row.getAnswerSeconds());
+          if (!tokens(row.getChecks()).contains(OFF_TOPIC)) completed++;
         }
         if (row.getAdoption() != null) {
           judged++;
@@ -268,9 +295,135 @@ final class CodiAsk {
         if (CodiAskAnswer.Rating.DOWN.name().equals(row.getRating())) down++;
       }
       out.add(new Stat(id, list.getFirst().getAssistantName(), asked, answered, ratio(answered, asked), median(seconds),
-          ratio(adopted + partial, judged), adopted, partial, up, down, up + down == 0 ? null : ratio(up, up + down)));
+          ratio(adopted + partial, judged), adopted, partial, up, down, up + down == 0 ? null : ratio(up, up + down),
+          completed, ratio(completed, asked)));
     });
     return out;
+  }
+
+  // ---------------------------------------------------------------- 답 확인(원장 지시 2026-12-15 「넣기」)
+
+  /** 확인 표지(codi_ask_answers.checks, 저장 값이라 바꾸지 않는다). */
+  static final String OFF_TOPIC = "off_topic";
+  static final String RETRIED = "retried";
+  static final String NO_SOURCE = "no_source";
+  static final String HANDED = "handed";
+  /** 화면에 보일 이름(이 순서로). */
+  private static final Map<String, String> CHECK_LABELS = Map.of(OFF_TOPIC, "확인 필요", RETRIED, "다시 물음",
+      HANDED, "다른 비서에게 넘김", NO_SOURCE, "출처 없음");
+  private static final List<String> CHECK_ORDER = List.of(OFF_TOPIC, RETRIED, HANDED, NO_SOURCE);
+
+  /** 단계(codi_ask_answers.stages): 앱·대화방 찾음 → 보낸 글이 대화에 보임 → 답 받음 → 묻기 카드에 올림. */
+  static final String FOUND = "found";
+  static final String SENT = "sent";
+  static final String ANSWER = "answer";
+  static final String POSTED = "posted";
+  static final String FAILED = "x";
+  static final String UNSEEN = "?";
+
+  static List<String> tokens(String checks) {
+    if (checks == null || checks.isBlank()) return List.of();
+    return java.util.Arrays.stream(checks.split(",")).map(String::strip).filter(t -> !t.isEmpty()).toList();
+  }
+
+  /** 화면 표지: 「확인 필요」(질문과 맞지 않는 답)「다시 물음」「다른 비서에게 넘김」「출처 없음」 중 켜진 것. */
+  static List<String> labels(String checks) {
+    var on = tokens(checks);
+    return CHECK_ORDER.stream().filter(on::contains).map(CHECK_LABELS::get).toList();
+  }
+
+  static LinkedHashMap<String, String> stageMap(String stages) {
+    var out = new LinkedHashMap<String, String>();
+    if (stages == null || stages.isBlank()) return out;
+    for (String part : stages.split(";")) {
+      int eq = part.indexOf('=');
+      if (eq > 0) out.put(part.substring(0, eq).strip(), part.substring(eq + 1).strip());
+    }
+    return out;
+  }
+
+  /** 단계 한 줄. 예: 「찾음 7초 · 보냄 12초 · 답 41초 · 정리됨」, 「찾음 7초 · 보내기 실패」. 기록이 없으면 null. */
+  static String stageLine(String stages) {
+    var map = stageMap(stages);
+    if (map.isEmpty()) return null;
+    var parts = new ArrayList<String>();
+    for (var name : List.of(FOUND, SENT, ANSWER, POSTED)) {
+      String value = map.get(name);
+      if (value == null) continue;
+      String word = switch (name) {
+        case FOUND -> "찾음";
+        case SENT -> "보냄";
+        case ANSWER -> "답";
+        default -> "정리됨";
+      };
+      if (FAILED.equals(value)) {
+        parts.add(switch (name) {
+          case FOUND -> "찾기 실패";
+          case SENT -> "보내기 실패";
+          case ANSWER -> "답 못 받음";
+          default -> "정리 실패";
+        });
+        break;
+      }
+      if (UNSEEN.equals(value)) parts.add(word + "(대화에서 확인 못함)");
+      else if (POSTED.equals(name)) parts.add(word);
+      else parts.add(word + " " + value + "초");
+    }
+    return String.join(" · ", parts);
+  }
+
+  private static final List<String> REFUSALS = List.of("지원하지 않", "지원되지 않", "도와드릴 수 없", "도와드리기 어렵", "답변드리기 어렵",
+      "답변해 드릴 수 없", "답변할 수 없", "제공하지 않", "제공할 수 없", "할 수 없어요", "할 수 없습니다", "이해하지 못했", "잘 모르겠어요");
+  private static final List<String> ASK_BACKS = List.of("무슨 뜻", "조금 더 알려", "좀 더 알려", "더 자세히 알려", "구체적으로 알려",
+      "다시 말씀", "다시 한번 말씀", "어떤 것을 말씀", "무엇을 말씀", "어떤 도움이 필요");
+
+  /**
+   * 답 같지 않은 답인가(모델 없이 빠르게 보는 것, 확실한 것만): 빈 답, 짧은 글에 거절 문구, 짧은 글에 되묻기·짧은 질문으로 끝남.
+   * 긴 답 끝의 「더 궁금한 점 있으신가요?」 같은 인사는 걸리지 않게 길이로 나눈다. 애매하면 false(종합에서 모델이 본다).
+   */
+  static boolean nonAnswer(String text) {
+    String body = text == null ? "" : text.replaceAll(MARK + "[0-9a-f]{6}", "").strip();
+    String flat = body.replaceAll("\\s+", "");
+    if (flat.isEmpty()) return true;
+    if (flat.length() <= 120 && REFUSALS.stream().anyMatch(p -> flat.contains(p.replace(" ", "")))) return true;
+    if (flat.length() <= 150 && ASK_BACKS.stream().anyMatch(p -> flat.contains(p.replace(" ", "")))) return true;
+    // 한 문장짜리 짧은 질문만(앞에 마침표·느낌표로 끝난 문장이 있으면 답 뒤의 인사로 본다).
+    boolean oneSentence = !flat.substring(0, flat.length() - 1).matches(".*[.!?。].*");
+    return flat.length() <= 60 && oneSentence && (flat.endsWith("?") || flat.endsWith("까요") || flat.endsWith("나요"));
+  }
+
+  /** 출처 표시가 있는가(모델 판정 전 기본값): 주소(http·www) 또는 「출처」「참고」「자료:」「기준」 같은 낱말. */
+  static boolean cited(String text) {
+    if (text == null) return false;
+    String lower = text.toLowerCase(Locale.ROOT);
+    return lower.contains("http://") || lower.contains("https://") || lower.contains("www.") || text.contains("출처")
+        || text.contains("참고:") || text.contains("참고 자료") || text.contains("자료:") || text.contains("기준)")
+        || text.contains(" 기준");
+  }
+
+  /**
+   * 질문과 맞지 않는 답이 왔을 때 넘길 비서 한 곳: 지금 부를 수 있고(나옴·휴대폰 앱 있음) 비서방에 직접 답하는 비서(MCP·LINK) 중
+   * 이번 묻기에 없는 곳. 실제로 끝낸 기록(완료율 = 질문에 맞는 답이 카드에 오른 수 / 보낸 수)이 높은 순, 같으면 채택률, 그다음 답이 빠른 순
+   * (속도는 동점일 때만), 기록이 없으면 목록 순서. 없으면 empty.
+   */
+  static Optional<AssistantCatalog.Entry> handoffTarget(List<AssistantCatalog.Entry> entries, List<Stat> stats,
+      Set<String> exclude) {
+    var byId = new LinkedHashMap<String, Stat>();
+    for (var stat : stats) byId.put(stat.assistantId(), stat);
+    Comparator<AssistantCatalog.Entry> order = Comparator.comparingDouble(e -> -completed(byId.get(e.id())));
+    order = order.thenComparingDouble(e -> byId.get(e.id()) == null ? 0 : -byId.get(e.id()).adoptedRate())
+        .thenComparingInt(e -> {
+          var stat = byId.get(e.id());
+          return stat == null || stat.medianSeconds() == null ? Integer.MAX_VALUE : stat.medianSeconds();
+        });
+    return entries.stream()
+        .filter(e -> e.status() == AssistantCatalog.Status.AVAILABLE && e.androidPackage() != null
+            && (e.join() == AssistantCatalog.Join.MCP || e.join() == AssistantCatalog.Join.LINK) && !exclude.contains(e.id()))
+        .sorted(order).findFirst();
+  }
+
+  private static double completed(Stat stat) {
+    return stat == null ? 0 : stat.completedRate();
   }
 
   static Integer median(List<Integer> values) {

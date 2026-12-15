@@ -71,8 +71,18 @@
     return current === pressed ? '' : pressed;
   }
 
+  /** 코디가 답을 확인한 표지 한 줄: 「확인 필요 · 다시 물음」「출처 없음」. 없으면 ''. 비서의 글은 고치지 않는다. */
+  function marksLine(answer) {
+    return (answer?.labels || []).filter(Boolean).join(' · ');
+  }
+
+  /** 펼쳐 보는 단계 한 줄(서버가 만든 「찾음 7초 · 보냄 12초 · 답 41초 · 정리됨」). 없으면 ''. */
+  function stageText(answer) {
+    return String(answer?.stageLine || '');
+  }
+
   const api = { API, POLL_MS, askIdFrom, orderArrived, waitingLine, secondsLabel, shouldPoll, prefillTargets, footer, title,
-    handoffLabel, nextRating };
+    handoffLabel, nextRating, marksLine, stageText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAskPanel = api;
@@ -117,6 +127,8 @@
     card.dataset.assistant = answer.assistantId;
     const head = el('div', 'codi-ask-answer-head');
     head.append(el('strong', 'codi-ask-name', answer.name), el('span', 'codi-ask-seconds', secondsLabel(answer.seconds)));
+    const marks = marksLine(answer);
+    if (marks) head.append(el('span', 'codi-ask-marks', marks));
     const body = String(answer.body || '');
     let text;
     if (body.length > LONG) {
@@ -145,7 +157,14 @@
       doc.getElementById('codiDrawer')?.close?.();
       doc.getElementById('codiRoomOpen')?.click();
     }));
-    card.append(head, text, actions);
+    card.append(head, text);
+    const stage = stageText(answer);
+    if (stage) {
+      const steps = el('details', 'codi-ask-stages');
+      steps.append(el('summary', null, '진행 단계'), el('p', null, stage));
+      card.append(steps);
+    }
+    card.append(actions);
     return card;
   }
 
@@ -190,6 +209,7 @@
         const row = el('div', 'codi-ask-handoff');
         row.append(button(handoffLabel(a), 'codi-ask-fill', () => void handoff(id, a)));
         if (a.note) row.append(el('span', 'codi-ask-note', a.note));
+        if (stageText(a)) row.append(el('span', 'codi-ask-note', stageText(a)));
         box.append(row);
       }
       box.append(hint);
