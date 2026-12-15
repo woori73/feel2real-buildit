@@ -17,6 +17,7 @@
 .codi-meeting > strong { display: block; color: #c0392b; }
 .codi-meeting p { margin: .15em 0 0; overflow-wrap: anywhere; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .codi-meeting .codi-meeting-notice { color: var(--muted, #55675b); font-size: .8125rem; white-space: normal; }
+.codi-meeting .codi-meeting-live { color: var(--muted, #55675b); font-style: italic; }
 .codi-meeting-actions { display: flex; gap: 8px; margin-top: .4em; }
 .codi-meeting button { min-height: 36px; padding: 2px 14px; border: 1px solid var(--line, #d6ded4); border-radius: 18px;
   background: white; color: var(--leaf, #315c48); font-size: .875rem; }

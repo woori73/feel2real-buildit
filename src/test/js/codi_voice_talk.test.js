@@ -506,3 +506,27 @@ test('given 통화가 끝난 뒤 when 늦게 온 「말 보내기」 then 무시
   // then
   assert.equal(sent, 0);
 });
+
+test('given 전화 중 보통 차례 when 같이 듣기로 바꾸면 then 그 차례를 끊고 받아 적힌 말은 첫 줄로 남긴다', () => {
+  // given
+  const { meetingSwitch } = require('../../main/resources/static/js/codi_voice_talk.js');
+  // when
+  const change = meetingSwitch({ cancel() {} }, '  겨울방학 특강   상담입니다 ');
+  // then
+  assert.deepEqual(change, { cancelTurn: true, line: '겨울방학 특강 상담입니다' });
+});
+
+test('given 이미 줄 단위 듣기 차례 when 같이 듣기로 바꾸면 then 끊지 않는다', () => {
+  // given
+  const { meetingSwitch } = require('../../main/resources/static/js/codi_voice_talk.js');
+  // when / then
+  assert.deepEqual(meetingSwitch({ meeting: true, cancel() {} }, '무엇'), { cancelTurn: false, line: '' });
+  assert.deepEqual(meetingSwitch(null, ''), { cancelTurn: false, line: '' });
+});
+
+test('given 보통 차례인데 입력창이 비었으면 when 바꾸면 then 끊기만 하고 줄은 없다', () => {
+  // given
+  const { meetingSwitch } = require('../../main/resources/static/js/codi_voice_talk.js');
+  // when / then
+  assert.deepEqual(meetingSwitch({ cancel() {} }, '   '), { cancelTurn: true, line: '' });
+});

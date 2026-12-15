@@ -9,7 +9,6 @@ import java.time.*;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,16 +18,16 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class CodiScheduledAbsences {
   public static final String TOOL = "f2r_demo_absence_schedule";
-  @Value("${buildit.codi-demo.academy-id:0}") private long demoAcademy;
   private final CodiAppAccess access;
   private final UserRepository users;
   private final EasyTutorAccessService businesses;
   private final EasyAttendanceEventRepository events;
   private final CodiAbsenceScheduleRepository schedules;
   private final InstantSource clock;
+  private final CodiDemoAcademy demoAcademy;
 
   public boolean available(long academy) {
-    return academy > 0 && academy == demoAcademy;
+    return demoAcademy.is(academy);
   }
 
   public static Map<String, Object> definition() {
@@ -72,7 +71,8 @@ public class CodiScheduledAbsences {
   }
 
   List<Long> due() {
-    return demoAcademy > 0 ? schedules.due(demoAcademy, now()) : List.of();
+    long demo = demoAcademy.id();
+    return demo > 0 ? schedules.due(demo, now()) : List.of();
   }
 
   private LocalDateTime now() { return LocalDateTime.ofInstant(clock.instant(), KstTime.ZONE); }

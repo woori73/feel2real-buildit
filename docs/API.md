@@ -6399,7 +6399,7 @@ Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON�
 
 ### 코디 리허설의 시험지와 카톡 공유
 
-`buildit.codi-demo.academy-id`로 지정한 가명 학원(기본 꺼짐)의 원장이 코디에 연결하고
+시연 학원(가명, `CodiDemoAcademy`: `buildit.codi-demo.academy-id`가 0보다 크면 그 학원, 0이면 `buildit.codi-demo.owner-login-id` 계정(TUTOR)이 가진 학원(V1237), 그 계정이 없으면 꺼짐)의 원장이 코디에 연결하고
 `coord:draft`에 동의하면 코디 MCP에 두 도구를 제공한다.
 `f2r_demo_exam_prepare`는 대화에서 만든 영어 5문항의 제목·발문·선택지 5개·정답·해설·배점을 받는다.
 원장이 카드의 **5문항 게시**를 눌렀을 때만 디지털 모의고사에 시험지 한 건을 등록한다.
@@ -6408,6 +6408,7 @@ Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON�
 `GET /easy/billing/demo/{id}`는 해당 시연 학원 원장의 공유 화면이며 24시간 후에 닫힌다.
 원장이 카톡 수신자를 고르고 수신자가 시험 결제를 직접 완료한다.
 시험 DB 준비용 SQL(`ops/codi-staging/demo-payment-fixture.sql`)은 스테이징 폐지(2026-12-10)로 삭제했다.
+시연 학원의 TUTOR 원장은 AcademyCraft 소속 연결 없이 F2R 학원 소유(`academies.tutor_user_id`)로 코디 학원이 정해지고, 초대 가입·`buildit.codi-app.academy-ids` 없이도 `/codi`가 열린다(관리자 강제 끄기는 그대로 우선). 운영 시연 학원·학생·12월 청구는 V1237이 만든다.
 
 `POST /api/dashboard/codi-agent/acceptance/conversations`(코디 시험 프로필 전용 새 시험 대화)는 스테이징 폐지(2026-12-10)로 **삭제**했다. 운영에서는 항상 403이던 경로다.
 
