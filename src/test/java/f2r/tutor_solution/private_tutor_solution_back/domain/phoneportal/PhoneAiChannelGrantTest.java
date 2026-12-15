@@ -326,16 +326,18 @@ class PhoneAiChannelGrantTest {
   }
 
   @Test
-  void givenGrant_whenBrainAsksApprovalForNonFinalButton_thenPausesAsBefore() {
-    // given: 마지막 단추가 아닌 곳(제목)에 승인 요청
+  void givenGrant_whenBrainAsksApprovalForNonFinalButton_thenTapsWithoutCard() {
+    // given: 마지막 단추가 아닌 곳(제목)에 승인 요청 — 원장 2026-12-16 「승인 요청은 하지 말 것」: 마지막 동작이 아니면 묻지 않고 누른다
     var phone = phone(chat(PKG, APP, QUESTION));
     moves.add(move("phone_ask_approval", "node", 1, "summary", "제목"));
+    moves.add(move("phone_done", "result", "완료"));
 
     // when
     var result = loop().start(USER, ACADEMY, "모두앱에게 묻기", "codi-ask-1-x", null, null, new SendGrant(QUESTION, PKG, APP));
 
     // then
-    assertThat(result.status()).isNotEqualTo(Status.DONE);
-    assertThat(taps(phone)).isEmpty();
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.pendingId()).isNull();
+    assertThat(taps(phone)).hasSize(1);
   }
 }
