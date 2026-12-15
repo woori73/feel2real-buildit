@@ -94,10 +94,10 @@ class AssistantCatalogApiTest {
     var response = new MockHttpServletResponse();
 
     // when
-    api.relay(owner, "perplexity", new AssistantCatalogApi.RelayRequest("relay-1", "답"), request, response);
+    api.relay(owner, "grok", new AssistantCatalogApi.RelayRequest("relay-1", "답"), request, response);
 
     // then
-    verify(invites).relay(owner, "perplexity", "relay-1", "답");
+    verify(invites).relay(owner, "grok", "relay-1", "답");
     assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
   }
 
@@ -108,7 +108,7 @@ class AssistantCatalogApiTest {
     request.addHeader("Origin", "https://other.example");
 
     // when / then
-    assertThatThrownBy(() -> api.relay(owner, "perplexity", new AssistantCatalogApi.RelayRequest("r", "답"), request,
+    assertThatThrownBy(() -> api.relay(owner, "grok", new AssistantCatalogApi.RelayRequest("r", "답"), request,
         new MockHttpServletResponse())).hasMessageContaining("403");
     verifyNoInteractions(invites);
   }

@@ -147,7 +147,7 @@ final class CodiAsk {
     return answers.stream().filter(a -> expected(a) && !a.answered()).map(CodiAskAnswer::getAssistantName).toList();
   }
 
-  /** 기다림 시간이 지났는데 아직 다 오지 않았을 때 한 줄(종합 의견이 아니다). 예: 「3곳 답 도착, Perplexity 기다리는 중」. */
+  /** 기다림 시간이 지났는데 아직 다 오지 않았을 때 한 줄(종합 의견이 아니다). 예: 「3곳 답 도착, Gemini 기다리는 중」. */
   static String statusLine(List<CodiAskAnswer> answers) {
     long arrived = answers.stream().filter(CodiAskAnswer::answered).count();
     var left = waiting(answers);

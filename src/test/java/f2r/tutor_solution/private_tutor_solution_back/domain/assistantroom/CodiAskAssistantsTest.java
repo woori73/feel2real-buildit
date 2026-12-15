@@ -85,7 +85,7 @@ class CodiAskAssistantsTest {
     when(links.issueKeepingOthers(eq(owner), eq(5L), anyString()))
         .thenAnswer(i -> new AssistantRoomLinks.Issued(1L, i.getArgument(2), "/assistant-room/l/abc", null));
     when(menu.helperReady(7L)).thenReturn(true);
-    // Claude·ChatGPT·그록은 비서방에 들어온 적이 있고, Perplexity는 아직 없다.
+    // Claude·ChatGPT·그록은 비서방에 들어온 적이 있고, 피클은 아직 없다.
     when(posts.activitySignals(7L)).thenReturn(List.of(new Signal("Claude", "claude-ai"), new Signal("ChatGPT", "chatgpt"),
         new Signal("그록", null)));
     when(posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(anyLong(), anyLong()))
@@ -149,13 +149,13 @@ class CodiAskAssistantsTest {
   @Test
   void givenMixedAssistants_whenPlanning_thenOneCardWithRoutesAndNoWrites() {
     // given / when
-    var plan = asks.plan(owner, "겨울방학 특강 시간표를 어떻게 짤까요? 김민수 학생 포함", List.of("claude", "grok", "perplexity"));
+    var plan = asks.plan(owner, "겨울방학 특강 시간표를 어떻게 짤까요? 김민수 학생 포함", List.of("claude", "grok", "pickle"));
 
     // then
     assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsExactly("HELPER", "HELPER", "HANDOFF");
     assertThat(plan.targets().getFirst().instruction()).contains("#질문-" + plan.code()).doesNotContain("김민수");
     assertThat(plan.targets().get(1).instruction()).startsWith("(비서방 링크)");
-    assertThat(plan.summary()).contains("코디 도우미가 차례로 보냄: Claude·Grok").contains("직접 보내기(누르면 지시가 채워져요): Perplexity");
+    assertThat(plan.summary()).contains("코디 도우미가 차례로 보냄: Claude·Grok").contains("직접 보내기(누르면 지시가 채워져요): 피클");
     verify(rooms, never()).postAsCodi(any(), anyLong(), anyString(), anyString(), any());
     verifyNoInteractions(phone);
     assertThat(runStore).isEmpty();
@@ -171,7 +171,7 @@ class CodiAskAssistantsTest {
   @Test
   void givenApproval_whenStarting_thenQuestionPostedLinkIssuedAndDispatchQueued() {
     // given / when
-    long askId = started("claude", "grok", "perplexity");
+    long askId = started("claude", "grok", "pickle");
 
     // then
     verify(rooms).postAsCodi(eq(owner), eq(5L), anyString(), org.mockito.ArgumentMatchers.contains("#질문-"), eq(null));
@@ -180,8 +180,8 @@ class CodiAskAssistantsTest {
     // 묻기는 원장이 이미 다른 비서 앱에 붙여 둔 링크를 끄지 않는다(이전 링크를 끄는 issue는 부르지 않는다)
     verify(links, never()).issue(any(), anyLong(), anyString());
     assertThat(background).hasSize(1);
-    assertThat(answerOf("perplexity").getState()).isEqualTo("HANDOFF");
-    assertThat(asks.view(owner, askId).pending()).filteredOn(a -> a.assistantId().equals("perplexity"))
+    assertThat(answerOf("pickle").getState()).isEqualTo("HANDOFF");
+    assertThat(asks.view(owner, askId).pending()).filteredOn(a -> a.assistantId().equals("pickle"))
         .extracting(CodiAskAssistants.AnswerView::handoffText).allMatch(t -> t.contains("/assistant-room/l/abc"));
   }
 
@@ -294,7 +294,7 @@ class CodiAskAssistantsTest {
     // given
     when(phone.deliverInvite(anyLong(), anyString(), anyString(), anyString()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "보냄"));
-    long askId = started("claude", "chatgpt", "perplexity");
+    long askId = started("claude", "chatgpt", "pickle");
     asks.dispatch(askId, 7L);
     clock.plus(30);
     reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "claude-ai", "클로드 답");
@@ -304,10 +304,10 @@ class CodiAskAssistantsTest {
     asks.view(owner, askId);
     background.get(1).run();
 
-    // then: 상한에서 도착한 답으로 종합, 보낸 ChatGPT만 답하지 않은 비서(보내지 않은 Perplexity 넘기기는 빼고)
+    // then: 상한에서 도착한 답으로 종합, 보낸 ChatGPT만 답하지 않은 비서(보내지 않은 피클 넘기기는 빼고)
     assertThat(answerOf("chatgpt").getState()).isEqualTo("TIMEOUT");
-    assertThat(answerOf("perplexity").getState()).isEqualTo("HANDOFF");
-    assertThat(modelInputs.getFirst()).contains("[아직 답하지 않음]\nChatGPT").doesNotContain("Perplexity");
+    assertThat(answerOf("pickle").getState()).isEqualTo("HANDOFF");
+    assertThat(modelInputs.getFirst()).contains("[아직 답하지 않음]\nChatGPT").doesNotContain("피클");
 
     // when: 늦은 답
     clock.plus(20);
@@ -326,14 +326,14 @@ class CodiAskAssistantsTest {
   @Test
   void givenHandoffOpened_whenViewing_thenAssistantBecomesExpected() {
     // given
-    long askId = started("perplexity");
+    long askId = started("pickle");
 
     // when
-    var view = asks.handoffOpened(owner, askId, "perplexity");
+    var view = asks.handoffOpened(owner, askId, "pickle");
 
     // then
-    assertThat(answerOf("perplexity").getState()).isEqualTo("SENT");
-    assertThat(view.waiting()).containsExactly("Perplexity");
+    assertThat(answerOf("pickle").getState()).isEqualTo("SENT");
+    assertThat(view.waiting()).containsExactly("피클");
   }
 
   @Test

@@ -13,17 +13,17 @@ test('given 승인 영수증 링크 when 묻기 번호를 읽으면 then /codi/a
 
 test('given 순서가 섞인 답 when 화면에 놓으면 then 먼저 도착한 답이 위', () => {
   // given
-  const arrived = [{ assistantId: 'claude', seconds: 14, postId: 21 }, { assistantId: 'perplexity', seconds: 9, postId: 22 },
+  const arrived = [{ assistantId: 'claude', seconds: 14, postId: 21 }, { assistantId: 'grok', seconds: 9, postId: 22 },
     { assistantId: 'chatgpt', seconds: 14, postId: 20 }];
   // when
   const order = p.orderArrived(arrived).map(a => a.assistantId);
   // then
-  assert.deepEqual(order, ['perplexity', 'chatgpt', 'claude']);
+  assert.deepEqual(order, ['grok', 'chatgpt', 'claude']);
   assert.equal(arrived[0].assistantId, 'claude'); // 원본은 그대로
 });
 
 test('given 기다리는 비서 when 한 줄로 쓰면 then 「대기 중: …」, 없으면 빈 줄', () => {
-  assert.equal(p.waitingLine(['Gemini', 'Perplexity']), '대기 중: Gemini, Perplexity');
+  assert.equal(p.waitingLine(['Gemini', 'Grok']), '대기 중: Gemini, Grok');
   assert.equal(p.waitingLine([]), '');
 });
 
@@ -68,7 +68,7 @@ test('given 👍를 누른 답 when 같은 것을 다시 누르면 then 지워�
   assert.equal(p.nextRating('', 'UP'), 'UP');
   assert.equal(p.nextRating('UP', 'UP'), '');
   assert.equal(p.nextRating('UP', 'DOWN'), 'DOWN');
-  assert.equal(p.handoffLabel({ name: 'Perplexity' }), 'Perplexity에 지시 채우기');
+  assert.equal(p.handoffLabel({ name: 'Grok' }), 'Grok에 지시 채우기');
 });
 
 test('given 코디가 확인한 표지 when 한 줄로 쓰면 then 「확인 필요 · 다시 물음」, 없으면 빈 줄', () => {

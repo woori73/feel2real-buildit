@@ -73,7 +73,7 @@ class AssistantLineupTest {
   void givenFixedOrOtherAssistant_whenSwitching_thenBadRequest() {
     // given / when / then
     assertThatThrownBy(() -> lineup.setOptional(7L, "pickle", false)).isInstanceOf(ResponseStatusException.class);
-    assertThatThrownBy(() -> lineup.setOptional(7L, "perplexity", true)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> lineup.setOptional(7L, "public-ai", true)).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test

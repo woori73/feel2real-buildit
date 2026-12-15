@@ -19,7 +19,7 @@
     return [...(arrived || [])].sort((a, b) => (a.seconds ?? 1e9) - (b.seconds ?? 1e9) || (a.postId ?? 0) - (b.postId ?? 0));
   }
 
-  /** 「대기 중: Gemini, Perplexity」 한 줄. 없으면 ''. */
+  /** 「대기 중: Gemini, 그록」 한 줄. 없으면 ''. */
   function waitingLine(waiting) {
     return waiting && waiting.length ? '대기 중: ' + waiting.join(', ') : '';
   }

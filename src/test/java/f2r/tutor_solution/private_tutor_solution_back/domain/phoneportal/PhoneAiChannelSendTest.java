@@ -513,6 +513,23 @@ class PhoneAiChannelSendTest {
   }
 
   @Test
+  void givenPerplexityOrChineseAiApp_whenCheckingAiApp_thenNotAutoApproved() {
+    // given: 원장 결정 2026-12-15 — 퍼플렉시티(일반 AI 모델)·중국 AI 앱(자료가 중국 서버로 감)은 코디 비서에서 뺐다
+    var perplexityPkg = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("ai.perplexity.app.android", "앱")));
+    var perplexityName = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.test.px", "Perplexity")));
+    var perplexityKo = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.test.px", "퍼플렉시티")));
+    var deepseek = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.test.ds", "DeepSeek")));
+    var deepseekKo = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.test.ds", "딥시크")));
+
+    // when / then: 자동 승인 채널이 아니다(보내기는 원장 승인 뒤)
+    assertThat(PhoneAiChannels.aiApp(perplexityPkg)).isNull();
+    assertThat(PhoneAiChannels.aiApp(perplexityName)).isNull();
+    assertThat(PhoneAiChannels.aiApp(perplexityKo)).isNull();
+    assertThat(PhoneAiChannels.aiApp(deepseek)).isNull();
+    assertThat(PhoneAiChannels.aiApp(deepseekKo)).isNull();
+  }
+
+  @Test
   void givenAiAppAndStudentName_whenSending_thenStillStopsForApproval() {
     // given: AI 앱이어도 학생 이름이 든 글은 승인
     String question = "홍길동 학생 영어 공부법 알려 줘";

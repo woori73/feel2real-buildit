@@ -109,18 +109,16 @@ class AssistantCatalogTest {
     assertThat(catalog.find("muse").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.MCP);
     assertThat(catalog.find("pickle").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
     assertThat(catalog.find("grok").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
-    assertThat(ids).contains("perplexity", "gemini");
+    assertThat(ids).contains("gemini").doesNotContain("perplexity"); // 원장 2026-12-15: 퍼플렉시티는 비서가 아닌 일반 AI 모델 — 목록에서 뺌
   }
 
   @Test
-  void givenBundledPerplexity_whenLoaded_thenReadOnlyJoinAndReadJoinParses() {
-    // given / when: 퍼플렉시티 앱은 비서방 링크를 읽기만 한다(2026-12-12 실기기)
-    var catalog = new AssistantCatalog();
+  void givenReadJoin_whenLoaded_thenReadOnlyJoinParsesAndUnknownJoinFails() {
+    // given / when: 링크를 읽기만 하는 비서(READ)
     var read = new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("reader", "비서", "자료 찾기",
         "아쉬운 점", "연결 방식", "com.example.reader", null, "READ", "AVAILABLE", null, "읽는비서", List.of()))).find("reader").orElseThrow();
 
     // then
-    assertThat(catalog.find("perplexity").orElseThrow().join()).isEqualTo(AssistantCatalog.Join.LINK);
     assertThat(read.join()).isEqualTo(AssistantCatalog.Join.READ);
     assertThatThrownBy(() -> new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), new AssistantCatalog.Raw("bad", "비서",
         "자료 찾기", "아쉬운 점", "연결 방식", "com.example.bad", null, "WRITE", "AVAILABLE", null, "비서", List.of())))).hasMessageContaining("join");
@@ -182,7 +180,7 @@ class AssistantCatalogTest {
         .extracting(AssistantCatalog.Entry::id, AssistantCatalog.Entry::tierLabel)
         .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("chatgpt", "ChatGPT dots"),
             org.assertj.core.groups.Tuple.tuple("claude", "Claude 듀엣"), org.assertj.core.groups.Tuple.tuple("grok", "그록"));
-    assertThat(catalog.find("perplexity").orElseThrow().tier()).isEqualTo(AssistantCatalog.Tier.OTHER);
+    assertThat(catalog.find("perplexity")).isEmpty();
   }
 
   @Test

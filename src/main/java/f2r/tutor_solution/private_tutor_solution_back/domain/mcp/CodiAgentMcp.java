@@ -183,7 +183,7 @@ public class CodiAgentMcp {
 
   static Map<String, Object> askAssistantsDefinition() {
     return Map.of("name", ASK_ASSISTANTS,
-        "description", "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳(Claude·ChatGPT·Gemini·Perplexity 등 비서 목록의 앱)에 보내"
+        "description", "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳(Claude·ChatGPT·Gemini 등 비서 목록의 앱)에 보내"
             + " 각 비서가 F2R 비서방에 답을 올리게 하고, 코디 화면에 도착 순서대로 모아 보인 뒤 모두 답하면 코디가 종합 의견을 씁니다."
             + " 부르면 사용자 화면에 보낼 앱과 지시문을 보여 주는 승인 카드 하나가 뜨고, 사용자가 누르면 시작합니다."
             + " 코디 도우미(내 폰 연결)가 있고 비서방에 들어온 적이 있는 비서는 코디가 차례로 보내고, 아닌 비서는 [지시 채우기] 단추로 사용자가 보냅니다."
@@ -203,7 +203,7 @@ public class CodiAgentMcp {
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문: 사용자가 한 말 그대로(「셋에게 물어봐:」 같은 부르는 말만 빼고). 사용자가 말한 길이·형식(예: 「한 줄」)도 그대로 두고, 새 길이·형식 지시는 더하지 않습니다."),
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
-                    "description", "물을 비서 id(claude·chatgpt·muse·pickle·grok·gemini·perplexity·adot-all·kakao-toktok·kt-eumcube·원장이 추가한 my-번호). 비우면 코디가 고른 두 곳"),
+                    "description", "물을 비서 id(claude·chatgpt·muse·pickle·grok·gemini·adot-all·kakao-toktok·kt-eumcube·원장이 추가한 my-번호). 비우면 코디가 고른 두 곳"),
                 "category", Map.of("type", "string", "enum", List.of("general", "research", "writing", "study", "academy", "planning",
                     "tech", "life", "other"), "description", "이 일의 분야(비서 고르기에 씀). 비우면 모든 분야의 기록으로 고릅니다.")),
             "required", List.of("question"), "additionalProperties", false));

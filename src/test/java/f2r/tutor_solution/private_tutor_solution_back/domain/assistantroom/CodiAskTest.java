@@ -85,7 +85,7 @@ class CodiAskTest {
     assertThat(CodiAsk.from(entry("chatgpt"), post)).isTrue();
     assertThat(CodiAsk.from(entry("claude"), post(6, "AI_CONNECTOR", "Claude", null, "답", null))).isFalse();
     assertThat(CodiAsk.from(entry("gemini"), post(7, "AI_LINK", "제미나이", null, "답", null))).isTrue();
-    assertThat(CodiAsk.from(entry("perplexity"), post(8, "RELAYED", "퍼플렉시티 · 코디 전달", null, "답", null))).isTrue();
+    assertThat(CodiAsk.from(entry("pickle"), post(8, "RELAYED", "피클 · 코디 전달", null, "답", null))).isTrue();
     assertThat(CodiAsk.from(entry("claude"), post(9, "CODI", "코디", null, "답", null))).isFalse();
   }
 
@@ -106,20 +106,20 @@ class CodiAskTest {
 
   @Test
   void givenAnswersArrivingOutOfCatalogOrder_whenOrdering_thenFirstArrivalOnTop() {
-    // given: 목록 순서는 Claude → ChatGPT → Perplexity, 도착은 Perplexity → Claude, ChatGPT는 아직
+    // given: 목록 순서는 Claude → ChatGPT → 피클, 도착은 피클 → Claude, ChatGPT는 아직
     var claude = answer("claude", "Claude", CodiAskAnswer.Route.HELPER);
     var chatgpt = answer("chatgpt", "ChatGPT", CodiAskAnswer.Route.HELPER);
-    var perplexity = answer("perplexity", "Perplexity", CodiAskAnswer.Route.HELPER);
-    perplexity.arrived(20, T0.plusSeconds(9), 100, T0);
+    var pickle = answer("pickle", "피클", CodiAskAnswer.Route.HELPER);
+    pickle.arrived(20, T0.plusSeconds(9), 100, T0);
     claude.arrived(21, T0.plusSeconds(14), 300, T0);
 
     // when
-    var order = CodiAsk.arrivalOrder(List.of(claude, chatgpt, perplexity));
+    var order = CodiAsk.arrivalOrder(List.of(claude, chatgpt, pickle));
 
     // then
-    assertThat(order).extracting(CodiAskAnswer::getAssistantId).containsExactly("perplexity", "claude");
+    assertThat(order).extracting(CodiAskAnswer::getAssistantId).containsExactly("pickle", "claude");
     assertThat(order).extracting(CodiAskAnswer::getAnswerSeconds).containsExactly(9, 14);
-    assertThat(CodiAsk.statusLine(List.of(claude, chatgpt, perplexity))).isEqualTo("2곳 답 도착, ChatGPT 기다리는 중");
+    assertThat(CodiAsk.statusLine(List.of(claude, chatgpt, pickle))).isEqualTo("2곳 답 도착, ChatGPT 기다리는 중");
   }
 
   @Test
@@ -319,21 +319,21 @@ class CodiAskTest {
 
   @Test
   void givenTrackRecords_whenChoosingHandoff_thenCompletionBeatsSpeedAndAskedOnesSkipped() {
-    // given: 그록은 빠르지만 끝낸 기록이 낮고, 퍼플렉시티는 느리지만 끝까지 맞는 답을 냈다
+    // given: 그록은 빠르지만 끝낸 기록이 낮고, 피클는 느리지만 끝까지 맞는 답을 냈다
     var catalog = new AssistantCatalog();
     var rows = List.of(new Row("grok", "Grok", "life", "ANSWERED", 5, "NOT_USED", null, 1, "off_topic"),
         new Row("grok", "Grok", "life", "ANSWERED", 6, "ADOPTED", null, 1, null),
-        new Row("perplexity", "Perplexity", "life", "ANSWERED", 60, "ADOPTED", null, 1, null),
-        new Row("perplexity", "Perplexity", "life", "ANSWERED", 70, "PARTIAL", null, 1, null));
+        new Row("pickle", "피클", "life", "ANSWERED", 60, "ADOPTED", null, 1, null),
+        new Row("pickle", "피클", "life", "ANSWERED", 70, "PARTIAL", null, 1, null));
     var stats = CodiAsk.stats(rows, null);
 
     // when
     var pick = CodiAsk.handoffTarget(catalog.entries(), stats, java.util.Set.of("claude"));
-    var withoutPerplexity = CodiAsk.handoffTarget(catalog.entries(), stats, java.util.Set.of("perplexity"));
+    var withoutPickle = CodiAsk.handoffTarget(catalog.entries(), stats, java.util.Set.of("pickle"));
 
     // then
-    assertThat(pick).map(AssistantCatalog.Entry::id).contains("perplexity");
-    assertThat(withoutPerplexity).map(AssistantCatalog.Entry::id).contains("grok");
+    assertThat(pick).map(AssistantCatalog.Entry::id).contains("pickle");
+    assertThat(withoutPickle).map(AssistantCatalog.Entry::id).contains("grok");
   }
 
   @Test
@@ -349,9 +349,9 @@ class CodiAskTest {
 
   @Test
   void givenAdoptionsPerCategory_whenBestFor_thenHighestAdoptedRateWinsAndThinSamplesSkipped() {
-    // given: 정보 찾기는 퍼플렉시티 2/2 채택 · Claude 1/2, 글쓰기는 Claude 1번 판정뿐(표본 적음)
-    var rows = List.of(new Row("perplexity", "Perplexity", "research", "ANSWERED", 15, "ADOPTED", null, 1),
-        new Row("perplexity", "Perplexity", "research", "ANSWERED", 25, "PARTIAL", null, 1),
+    // given: 정보 찾기는 피클 2/2 채택 · Claude 1/2, 글쓰기는 Claude 1번 판정뿐(표본 적음)
+    var rows = List.of(new Row("pickle", "피클", "research", "ANSWERED", 15, "ADOPTED", null, 1),
+        new Row("pickle", "피클", "research", "ANSWERED", 25, "PARTIAL", null, 1),
         new Row("claude", "Claude", "research", "ANSWERED", 40, "ADOPTED", null, 1),
         new Row("claude", "Claude", "research", "ANSWERED", 50, "NOT_USED", null, 1),
         new Row("claude", "Claude", "writing", "ANSWERED", 30, "ADOPTED", null, 1));
@@ -360,7 +360,7 @@ class CodiAskTest {
     var best = CodiAsk.bestFor(rows);
 
     // then
-    assertThat(best).containsEntry("정보 찾기", "perplexity").doesNotContainKey("글쓰기·번역");
+    assertThat(best).containsEntry("정보 찾기", "pickle").doesNotContainKey("글쓰기·번역");
   }
 
   @Test
