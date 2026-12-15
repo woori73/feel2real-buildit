@@ -9,7 +9,12 @@ import java.util.stream.IntStream;
 
 public final class PreHighVocabularyAttempt {
   public record Item(int number, boolean cloze, String prompt, List<String> choices, int seconds, int selected) {}
-  public record Result(int number, int chosen, Question question, String completed) {
+  /** explanation: 보기별 오답 이유가 든 해설(PreHighWordGloss). 풀이 객체는 비워 두고 화면으로 보낼 때 채운다. */
+  public record Result(int number, int chosen, Question question, String completed, String explanation) {
+    public Result(int number, int chosen, Question question, String completed) {
+      this(number, chosen, question, completed, null);
+    }
+
     boolean correct() { return chosen == question.answer(); }
   }
   public record State(UUID id, long remainingMillis, int count, Item item, Integer score, List<Result> results) {}

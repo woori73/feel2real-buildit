@@ -42,6 +42,31 @@ class ReadingMissingTest(unittest.TestCase):
         self.assertEqual(out, [('독해', 19), ('어휘', 2)])
 
 
+class WrongReasonTest(unittest.TestCase):
+    def test_given_wrong_analysis_lines_when_why_wrong_then_same_rule_as_screen(self):
+        # given
+        exp = '정답 ③ · 빈칸 (2점)\n[풀이 과정]\n1) ② 앞 문장과 반대입니다.\n[오답 분석]\n①~② 글의 흐름과 무관합니다.\n(d) 가리키는 사람이 다릅니다.\n[어휘] a'
+        # when / then
+        self.assertEqual(lib.why_wrong_line(exp, 0), '①~② 글의 흐름과 무관합니다.')
+        self.assertEqual(lib.why_wrong_line(exp, 1), '①~② 글의 흐름과 무관합니다.')
+        self.assertEqual(lib.why_wrong_line(exp, 3), '가리키는 사람이 다릅니다.')
+        self.assertIsNone(lib.why_wrong_line(exp, 4))
+        self.assertIsNone(lib.why_wrong_line('[오답 분석]\n(A)를 먼저 놓으면 흐름이 끊깁니다.', 0))
+
+    def test_given_item_when_wrong_reason_missing_then_lists_uncovered_wrong_choices(self):
+        # given
+        item = {'answer': 3, 'explanation': '정답 ③ · 순서\n[오답 분석]\n① 연결이 끊깁니다.\n②④ 지시어가 맞지 않습니다.'}
+        # when / then
+        self.assertEqual(lib.wrong_reason_missing(item), '⑤')
+        self.assertEqual(lib.wrong_reason_missing({'answer': None, 'explanation': 'x'}), '')
+
+    def test_given_round_with_partial_reasons_when_scan_then_reason_row(self):
+        # given
+        data = {'reading': [{'answer': 1, 'explanation': '[오답 분석]\n②③④ 다릅니다.'}], 'words': []}
+        # when / then
+        self.assertEqual(lib.reading_missing(data, 18), [('독해 오답 이유(⑤)', 18)])
+
+
 class GrammarMissingTest(unittest.TestCase):
     def test_given_full_question_when_check_then_nothing_missing_and_choice_translations_ignored(self):
         # given

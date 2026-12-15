@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Round;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Word;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart2Store.Info;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,11 @@ public class PreHighPart6Store {
   /** 회차 자료(그림은 base64). 없는 회차면 null. */
   public Round get(int number) {
     return rounds.get(number);
+  }
+
+  /** 회차의 어휘 문항만(그림을 읽지 않는다). */
+  public List<Word> words(int number) {
+    return rounds.words(number);
   }
 
   /** 내려받기용 문제지 PDF. 없는 회차면 null. */

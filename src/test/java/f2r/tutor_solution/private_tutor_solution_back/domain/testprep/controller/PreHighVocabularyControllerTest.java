@@ -76,4 +76,28 @@ class PreHighVocabularyControllerTest {
         .content(json.writeValueAsBytes(body))).andExpect(status().isOk()).andReturn();
     return json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
   }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("given 채점이 끝난 어휘 결과 when 해설 사전을 붙이면 then 문항마다 [오답 분석]이 든 해설, 사전이 없으면 그대로")
+  void withGloss_addsWrongChoiceExplanations() throws Exception {
+    // given
+    var bank = new PreHighVocabularyBank(json);
+    var questions = bank.get(4, 1);
+    var attempt = new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt(
+        questions, java.time.Instant.EPOCH);
+    var now = java.time.Instant.EPOCH;
+    for (int n = 1; n <= questions.size(); n++) attempt.answer(n, 1, now);
+    var state = attempt.state(now);
+    var controller = new PreHighVocabularyController(bank, List.of(ORIGIN));
+    // when
+    var bare = controller.withGloss(state);
+    controller.setGlossSource(new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGlossSource(
+        bank, null, null));
+    var glossed = controller.withGloss(state);
+    // then
+    assertThat(bare).isSameAs(state);
+    assertThat(glossed.results()).hasSize(questions.size());
+    assertThat(glossed.results().get(0).explanation()).startsWith(questions.get(0).term() + " = ").contains("[오답 분석]");
+    assertThat(glossed.results().get(30).explanation()).startsWith(questions.get(30).completed()).contains("[오답 분석]");
+  }
 }
