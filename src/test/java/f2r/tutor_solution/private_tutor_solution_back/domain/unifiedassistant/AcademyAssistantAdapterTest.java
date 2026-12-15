@@ -74,4 +74,32 @@ class AcademyAssistantAdapterTest {
     var d=new AssistantDraft(1L,"TUTOR",7L,null,"CONSULT_CREATE","{\"studentId\":1,\"title\":\"상담\",\"content\":\"기록\"}","{}","x");
     assertThat(adapter.execute(p,d).path("recordId").asLong()).isEqualTo(8);
   }
+
+  @Test void givenDemoAcademyTutor_whenResolvingOwner_thenUsesOwnedDemoAcademyWithoutAcademyCraft() throws Exception {
+    // given
+    var demo=mock(CodiDemoAcademy.class);
+    when(demo.ownedBy(1L)).thenReturn(31L);
+    var withDemo=new AcademyAssistantAdapter(gateway,demo);
+    // when
+    long academy=withDemo.codiOwnerAcademyId(p);
+    // then
+    assertThat(academy).isEqualTo(31L);
+    verifyNoInteractions(gateway);
+  }
+
+  @Test void givenTutorOutsideDemoAcademy_whenResolvingOwner_thenAcademyCraftDecides() throws Exception {
+    // given
+    var demo=mock(CodiDemoAcademy.class);
+    when(demo.ownedBy(1L)).thenReturn(null);
+    var withDemo=new AcademyAssistantAdapter(gateway,demo);
+    response("GET","/api/rea/integration/context","{\"role\":\"ACADEMY_OWNER\",\"builditAcademyId\":7}");
+    // when / then
+    assertThat(withDemo.codiOwnerAcademyId(p)).isEqualTo(7L);
+    // given: 관리자는 시연 학원으로 우회하지 않는다
+    var admin=new AuthenticatedPrincipal(1L,"admin","ADMIN");
+    when(gateway.exchange(eq(admin),eq("GET"),eq("/api/rea/integration/context"),any()))
+        .thenReturn(ResponseEntity.ok("{\"role\":\"ACADEMY_OWNER\",\"builditAcademyId\":8}".getBytes(StandardCharsets.UTF_8)));
+    assertThat(withDemo.codiOwnerAcademyId(admin)).isEqualTo(8L);
+    verify(demo,times(1)).ownedBy(1L);
+  }
 }

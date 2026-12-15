@@ -24,6 +24,14 @@ public interface AcademyRepository extends JpaRepository<Academy, Long> {
 
   Optional<Academy> findByTutor_UserId(Long tutorUserId);
 
+  @Query("select a.academyId from Academy a where a.tutor.loginId = :loginId and a.tutor.role = :role")
+  Optional<Long> findAcademyIdByTutorLoginIdAndRole(@Param("loginId") String loginId,
+      @Param("role") f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role role);
+
+  @Query("select a.academyId from Academy a where a.tutor.userId = :userId and a.tutor.role = :role")
+  Optional<Long> findAcademyIdByTutorUserIdAndRole(@Param("userId") Long userId,
+      @Param("role") f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role role);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select a from Academy a where a.tutor.userId = :tutorUserId")
   Optional<Academy> findForUpdateByTutorUserId(@Param("tutorUserId") Long tutorUserId);

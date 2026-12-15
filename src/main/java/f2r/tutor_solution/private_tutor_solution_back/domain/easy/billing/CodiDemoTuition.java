@@ -5,9 +5,9 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Aca
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTuitionPaymentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInviteCipher;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiDemoAcademy;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,13 +28,14 @@ public class CodiDemoTuition {
   private final AcademyEasyBusinessLinkRepository academies;
   private final StudentInviteCipher cipher;
   private final TuitionPaymentGateway gateway;
-  @Value("${buildit.codi-demo.academy-id:0}") private long demoAcademy;
+  private final CodiDemoAcademy demoAcademy;
 
-  public boolean available(long academy) { return academy > 0 && academy == demoAcademy; }
+  public boolean available(long academy) { return demoAcademy.is(academy); }
 
   /** 이 사업체가 시연 학원에 연결되어 있는가(카톡 청구 시연은 이 사업체의 시연 학생에게만 가짜 연결로 보낸다). */
   public boolean isDemoBusiness(long businessId) {
-    return demoAcademy > 0 && academies.existsByAcademy_AcademyIdAndBusiness_BusinessId(demoAcademy, businessId);
+    long demo = demoAcademy.id();
+    return demo > 0 && academies.existsByAcademy_AcademyIdAndBusiness_BusinessId(demo, businessId);
   }
   public boolean fakeCheckout() {
     return billing.isCardTestEnabled() && FakeTuitionPaymentGateway.CODE.equals(gateway.code());
