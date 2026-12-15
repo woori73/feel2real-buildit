@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>카톡 청구 미리 보기 | F2R 코디</title>
+  <style>
+    body { margin: 0; background: #b2c7d9; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: #191919; }
+    .wrap { max-width: 420px; margin: 0 auto; padding: 16px; }
+    .note { background: #fff8d6; border-radius: 10px; padding: 8px 12px; font-size: 13px; text-align: center; margin-bottom: 14px; }
+    .from { font-size: 13px; margin: 0 0 6px 4px; }
+    .bubble { background: #fff; border-radius: 4px 16px 16px 16px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .head { background: #fee500; padding: 12px 16px; font-weight: 700; }
+    .body { padding: 16px; }
+    .row { display: flex; justify-content: space-between; margin: 6px 0; font-size: 15px; }
+    .amount { font-size: 24px; font-weight: 800; margin: 12px 0; }
+    .btn { display: block; width: 100%; padding: 14px; border: 0; border-radius: 8px; background: #191919; color: #fff; font-size: 16px; font-weight: 700; }
+    .done { text-align: center; padding: 12px; border-radius: 8px; background: #e8f5e9; color: #1b5e20; font-weight: 700; }
+    .fail { text-align: center; padding: 12px; border-radius: 8px; background: #fdecea; color: #8a1c1c; }
+    .meta { font-size: 12px; color: #555; margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p class="note">시험 · 돈이 움직이지 않아요</p>
+    <p class="from" th:text="${bill.academyName}">학원</p>
+    <section class="bubble">
+      <div class="head">수강료 청구서가 도착했어요</div>
+      <div class="body">
+        <div class="row"><span>보낸 곳</span><b th:text="${bill.academyName}">학원</b></div>
+        <div class="row"><span>상품</span><b th:text="${bill.productName}">12월 수강료</b></div>
+        <div class="amount" th:text="${#numbers.formatInteger(bill.amount,1,'COMMA') + '원'}">0원</div>
+        <div th:if="${bill.paid}" class="done">결제 완료 · 수납에 기록했어요</div>
+        <div th:if="${bill.failed}" class="fail">청구서를 보내지 못했어요</div>
+        <form th:if="${!bill.paid and !bill.failed}" method="post" th:action="@{/easy/billing/talkpay-demo/{id}/pay(id=${bill.id})}">
+          <button class="btn" type="submit">결제하기</button>
+        </form>
+        <p class="meta" th:text="${'받는 번호 ' + bill.maskedPhone + ' (시험용 번호)'}">받는 번호</p>
+      </div>
+    </section>
+  </main>
+</body></html>
