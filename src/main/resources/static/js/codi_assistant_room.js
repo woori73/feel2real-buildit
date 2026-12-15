@@ -489,7 +489,12 @@
   const picker = $('codiRoomFiles'), videoPicker = $('codiRoomVideos'), chosenBox = $('codiRoomChosen'), progress = $('codiRoomProgress');
   // 올리기 진행·결과는 올리기 단추 바로 아래에 보인다(화면 맨 아래 상태 줄은 링크 칸 밑이라 보이지 않았다, 원장 실사용 2026-12-15).
   const writeStatus = $('codiRoomWriteStatus');
-  function sayWrite(text) { if (writeStatus) writeStatus.textContent = text || ''; else say(text); }
+  // 올린 뒤에는 글 목록 맨 위(새 글)로 올라가므로, 결과 한 줄을 글 목록 위에도 같이 보인다(원장 실사용 2026-12-15).
+  const resultTop = $('codiRoomResult');
+  function sayWrite(text) {
+    if (writeStatus) writeStatus.textContent = text || ''; else say(text);
+    if (resultTop) resultTop.textContent = text || '';
+  }
   let chosen = [];
   if (picker) picker.accept = ACCEPT;
   if (videoPicker) videoPicker.accept = VIDEO_ACCEPT;
