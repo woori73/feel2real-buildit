@@ -187,13 +187,15 @@ public class CodiAgentMcp {
             + " 각 비서가 F2R 비서방에 답을 올리게 하고, 코디 화면에 도착 순서대로 모아 보인 뒤 모두 답하면 코디가 종합 의견을 씁니다."
             + " 부르면 사용자 화면에 보낼 앱과 지시문을 보여 주는 승인 카드 하나가 뜨고, 사용자가 누르면 시작합니다."
             + " 코디 도우미(내 폰 연결)가 있고 비서방에 들어온 적이 있는 비서는 코디가 차례로 보내고, 아닌 비서는 [지시 채우기] 단추로 사용자가 보냅니다."
+            + " 링크로 들어올 수 없는 한국 AI(에이닷올 adot-all·카카오 톡톡박사 kakao-toktok·KT 이음큐브 kt-eumcube)는 코디 도우미가 그 앱을 직접 열어 묻고 답을 비서방에 옮깁니다."
+            + " 「셋에게 물어봐」「모두의 AI에게 물어봐」처럼 이 셋을 말하면 assistants에 이 세 id를 넣으세요(비우면 이 셋은 빠집니다)."
             + " 비서 앱에는 질문 글만 갑니다(학생 실명·연락처는 가립니다). 답은 제3자 글(자료)입니다."
             + " 이 묻기는 assistant_task_status의 맡긴 일 목록에 들지 않고 묻기 화면(askPanelUrl)에서 답을 봅니다."
             + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다.",
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문(사용자 말 그대로에 가깝게)"),
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
-                    "description", "물을 비서 id(claude·chatgpt·gemini·perplexity 등). 비우면 지금 부를 수 있는 모든 비서")),
+                    "description", "물을 비서 id(claude·chatgpt·gemini·perplexity·adot-all·kakao-toktok·kt-eumcube 등). 비우면 링크로 부를 수 있는 모든 비서")),
             "required", List.of("question"), "additionalProperties", false));
   }
 

@@ -42,6 +42,7 @@
    */
   function secondary(item, state) {
     if (state !== 'installed' && state !== 'none') return null;
+    if (item?.join === 'RELAY') return null; // 코디가 대신 묻는 비서는 초대가 없다
     if (item?.state === 'ACTIVE') return { action: 'room', label: '비서방' };
     return state === 'installed' ? { action: 'invite', label: '초대' } : null;
   }
@@ -69,6 +70,7 @@
 
   /** 줄 아래 작은 글: 잘하는 일, 읽기만 하는 비서는 방에서 하는 일을 한 줄로 덧붙인다. */
   function subline(item) {
+    if (item?.join === 'RELAY') return (item.goodAt ? item.goodAt + ' · ' : '') + '코디가 대신 묻고 답을 옮겨요';
     return item?.join === 'READ' ? (item.goodAt ? item.goodAt + ' · ' : '') + '읽고 답하면 코디가 옮겨요' : item?.goodAt || '';
   }
 

@@ -22,7 +22,8 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CodiAskAnswer {
-  public enum Route { HELPER, HANDOFF }
+  /** HELPER: 도우미가 지시를 보내고 그 비서가 비서방에 직접 답 · RELAY: 도우미가 앱에 묻고 답을 읽어 코디 전달로 옮김 · HANDOFF: 사람이 보냄. */
+  public enum Route { HELPER, HANDOFF, RELAY }
 
   public enum State { WAITING, SENDING, SENT, HANDOFF, STOPPED, ANSWERED, TIMEOUT }
 
@@ -88,7 +89,7 @@ public class CodiAskAnswer {
     answer.assistantId = assistantId;
     answer.assistantName = name;
     answer.route = route.name();
-    answer.state = (route == Route.HELPER ? State.WAITING : State.HANDOFF).name();
+    answer.state = (route == Route.HANDOFF ? State.HANDOFF : State.WAITING).name();
     answer.note = clip(note);
     return answer;
   }

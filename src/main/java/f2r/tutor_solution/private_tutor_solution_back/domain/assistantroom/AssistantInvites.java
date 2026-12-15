@@ -44,6 +44,9 @@ public class AssistantInvites {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서 목록에 없는 비서입니다."));
     if (entry.status() != AssistantCatalog.Status.AVAILABLE)
       throw new ResponseStatusException(HttpStatus.CONFLICT, entry.name() + "는 아직 나오지 않았어요. 나오면 알려 드릴게요.");
+    if (entry.join() == AssistantCatalog.Join.RELAY)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, entry.name()
+          + "는 초대 없이 코디가 대신 물어요. 코디에게 「" + entry.roomLabel() + "에게도 물어봐」라고 말해 주세요.");
     var room = rooms.ensureDefault(owner);
     if (entry.join() == AssistantCatalog.Join.MCP) {
       String text = shareText(mcpInstruction(entry, room));
