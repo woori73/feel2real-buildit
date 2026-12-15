@@ -3,7 +3,9 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -215,5 +217,67 @@ class PreHighAppExamsTest {
     // then
     assertThat(rows.get(0).getExplanation()).contains("\n[오답 분석]\n").doesNotContain("null");
     assertThat(rows.get(rows.size() - 1).getExplanation()).contains("\n[오답 분석]\n").contains("빈칸에는");
+  }
+
+  /** 이미 운영에 만들어진 회차처럼: 지금 자료로 만든 문항을 받아 두고 저장 기록은 지운다. */
+  private List<TpQuestion> existingRows(String code) {
+    service.ensure(code);
+    List<TpQuestion> rows = savedQuestions();
+    clearInvocations(questions);
+    when(questions.findByExamIdOrderByOrderNoAsc(any())).thenReturn(rows);
+    return rows;
+  }
+
+  @Test
+  @DisplayName("given 예전 해설이 남은 6부 회차 when 해설을 갱신하면 then 다른 해설만 지금 해설로 바뀌고 정답은 그대로다")
+  void refreshExplanations_replacesOnlyChangedExplanations() {
+    // given
+    List<TpQuestion> rows = existingRows("PREHIGH-P6-R02");
+    String current = rows.get(0).getExplanation();
+    String answer = rows.get(0).getAnswerKey();
+    rows.get(0).setExplanation("정답 ④ · 글의 목적\n예전 짧은 해설");
+    TpExam exam = TpExam.create("PREHIGH-P6-R02", PreHighAppExams.KIND, "t", "s", "d", 60, "PUBLISHED");
+    // when
+    int changed = service.refreshExplanations(exam);
+    // then
+    assertThat(changed).isEqualTo(1);
+    assertThat(rows.get(0).getExplanation()).isEqualTo(current).contains("[오답 분석]");
+    assertThat(rows.get(0).getAnswerKey()).isEqualTo(answer);
+    assertThat(savedQuestions()).containsExactly(rows.get(0));
+  }
+
+  @Test
+  @DisplayName("given 정답이 다른 문항이 있는 회차 when 해설을 갱신하면 then 다른 자료로 만든 회차로 보고 손대지 않는다")
+  void refreshExplanations_skipsRoundWithDifferentAnswers() {
+    // given
+    List<TpQuestion> rows = existingRows("PREHIGH-P2-R01");
+    rows.get(0).setExplanation("예전 해설");
+    rows.get(1).setAnswerKey(rows.get(1).getAnswerKey().equals("A") ? "B" : "A");
+    TpExam exam = TpExam.create("PREHIGH-P2-R01", PreHighAppExams.KIND, "t", "s", "d", 60, "PUBLISHED");
+    // when
+    int changed = service.refreshExplanations(exam);
+    // then
+    assertThat(changed).isZero();
+    assertThat(rows.get(0).getExplanation()).isEqualTo("예전 해설");
+    verify(questions, never()).saveAll(anyList());
+  }
+
+  @Test
+  @DisplayName("given 만들어 둔 예비고1 회차들 when 기동 뒤 전체 갱신하면 then 회차마다 갱신하고 한 회차가 실패해도 나머지는 계속한다")
+  void refreshAllExplanations_continuesAfterFailure() {
+    // given
+    List<TpQuestion> rows = existingRows("PREHIGH-P4-R01");
+    rows.get(0).setExplanation("예전 해설");
+    TpExam broken = TpExam.create("PREHIGH-P2-R01", PreHighAppExams.KIND, "t", "s", "d", 60, "PUBLISHED");
+    TpExam vocab = TpExam.create("PREHIGH-P4-R01", PreHighAppExams.KIND, "t", "s", "d", 60, "PUBLISHED");
+    broken.setExamId(1L);
+    vocab.setExamId(2L);
+    when(exams.findByKindAndStatusOrderByExamIdAsc(PreHighAppExams.KIND, "PUBLISHED")).thenReturn(List.of(broken, vocab));
+    doThrow(new IllegalStateException("db")).when(questions).findByExamIdOrderByOrderNoAsc(1L);
+    when(questions.findByExamIdOrderByOrderNoAsc(2L)).thenReturn(rows);
+    // when
+    service.refreshAllExplanations();
+    // then
+    assertThat(rows.get(0).getExplanation()).isNotEqualTo("예전 해설").contains("[오답 분석]");
   }
 }
