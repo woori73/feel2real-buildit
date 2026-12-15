@@ -103,6 +103,102 @@
     return url ? '<p class="ec-ask-row"><a class="ec-ask" href="' + EC.esc(url) + '">이 문제 코디에게 묻기</a></p>' : '';
   };
 
+  /* ---------------- 오답 문항 페이지(2026-12-15) ----------------
+   * 틀린 번호를 누르면 그 문항만 한 페이지로 보인다(지문·발문·보기, 내 답·정답, 해설, 내가 고른 답이 왜 틀렸는지).
+   * 위에 「결과로 돌아가기」「이전 오답」「다음 오답」. 주소는 ?one=문항id라 새로고침·뒤로 가기가 된다.
+   */
+  const CIRCLED = ['①', '②', '③', '④', '⑤'];
+  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+
+  /** 고른 답(숫자 1~5 또는 A~E) → 보기 번호(0부터). 모르면 -1. */
+  EC.choiceIndex = function (answer) {
+    const a = String(answer == null ? '' : answer).trim().toUpperCase();
+    if (/^[1-5]$/.test(a)) return Number(a) - 1;
+    const at = LETTERS.indexOf(a);
+    return a.length === 1 ? at : -1;
+  };
+
+  /** 화면에 보일 보기 이름: 1 → ②가 아니라 ①, 'B' → (B). */
+  EC.choiceLabel = function (answer) {
+    const a = String(answer == null ? '' : answer).trim().toUpperCase();
+    if (/^[1-5]$/.test(a)) return CIRCLED[Number(a) - 1];
+    return /^[A-E]$/.test(a) ? '(' + a + ')' : a;
+  };
+
+  /**
+   * 해설에서 내가 고른 보기를 따로 설명한 줄(「[오답 분석]」 아래 「② …」, 「(B) …」 등)을 찾는다.
+   * 해설에 그 보기 설명이 없으면 null(지어내지 않는다). 정답 줄(「정답 ③ …」)은 건너뛴다.
+   */
+  EC.whyWrongLine = function (explanation, answer) {
+    const i = EC.choiceIndex(answer);
+    if (i < 0 || !explanation) return null;
+    const lines = String(explanation).split(/\n+/).map(l => l.trim()).filter(Boolean);
+    const letter = LETTERS[i];
+    // 「② …」「①②: …」「④⑤: …」「3) ③ …」(풀이 과정 번호 줄), 영어 해설은 「(B) …」「B. …」「B) …」
+    const pick = line => {
+      const body = line.replace(/^\d{1,2}\)\s*/, '');
+      const circled = /^([①-⑤](?:\s*[,·/및]?\s*[①-⑤])*)\s*([:：]?)\s*(.*)$/.exec(body);
+      if (circled) {
+        if (!circled[1].includes(CIRCLED[i])) return null;
+        const text = circled[2] ? circled[3] : body;
+        return text.length >= 4 ? text : null;
+      }
+      // 밑줄 어휘 문항은 ①~⑤ = (a)~(e)
+      const head = ['(' + letter + ')', '(' + letter.toLowerCase() + ')', letter + '.', letter + ')'].find(h => body.startsWith(h));
+      if (!head) return null;
+      const after = body.slice(head.length);
+      const text = /^\s*[:：·\-–—]/.test(after) ? after.replace(/^[\s:：·\-–—]+/, '').trim() : /^\s/.test(after) ? after.trim() : body;
+      return text.length >= 4 ? text : null;
+    };
+    let inWrong = false, fallback = null;
+    for (const line of lines) {
+      if (/^\[[^\]]*오답[^\]]*\]/.test(line)) { inWrong = true; continue; }
+      if (/^\[/.test(line)) { inWrong = false; continue; }
+      if (/^정답\s/.test(line)) continue;
+      const hit = pick(line);
+      if (hit && inWrong) return hit;
+      if (hit && !fallback) fallback = hit;
+    }
+    return fallback;
+  };
+
+  /** 「내가 고른 ② — 왜 틀렸나요」 칸. 설명할 글이 없으면 빈 글. */
+  EC.whyWrongHtml = function (it) {
+    if (!it || EC.isBlank(it) || it.isCorrect === true) return '';
+    const text = it.whyWrong || EC.whyWrongLine(it.explanation, it.yourAnswer);
+    if (!text) return '';
+    // 보기가 ①~⑤로 보이는 시험(예비고1)은 B 대신 ②로 부른다
+    const at = EC.choiceIndex(it.yourAnswer);
+    const label = at >= 0 && /[①-⑤]/.test(String(it.explanation || '')) ? CIRCLED[at] : EC.choiceLabel(it.yourAnswer);
+    return '<div class="ec-why"><b>내가 고른 ' + EC.esc(label) + ' — 왜 틀렸나요</b><p>' + EC.esc(text) + '</p></div>';
+  };
+
+  /** 오답 문항 페이지 위 이동 줄. */
+  EC.onePageNavHtml = function (wrong, index) {
+    const it = wrong[index];
+    const nb = EC.neighbors(wrong, index);
+    return '<nav class="ec-one-nav" aria-label="오답 문항 이동">'
+      + '<button type="button" class="ec-one-back" data-ec-one-back>← 결과로 돌아가기</button>'
+      + '<span class="ec-one-pos">' + (EC.isBlank(it) ? '무응답' : '오답') + ' ' + (index + 1) + '/' + wrong.length + ' · ' + EC.esc(it.orderNo) + '번</span>'
+      + '<span class="ec-one-steps"><button type="button" data-ec-one-step="-1"' + (nb.prev ? '' : ' disabled') + '>◀ 이전 오답</button>'
+      + '<button type="button" data-ec-one-step="1"' + (nb.next ? '' : ' disabled') + '>다음 오답 ▶</button></span></nav>';
+  };
+
+  /** 주소의 ?one=문항id(영문·숫자·밑줄·하이픈 40자까지). 아니면 null. */
+  EC.oneTarget = function (search) {
+    const v = new URLSearchParams(search || '').get('one');
+    return v != null && /^[\w-]{1,40}$/.test(v) ? v : null;
+  };
+
+  /** 지금 주소에 ?one=을 넣거나(문항 id) 뺀(null) 주소. 다른 값(attempt 등)은 그대로 둔다. */
+  EC.oneUrl = function (href, questionId) {
+    const u = new URL(href);
+    if (questionId == null) u.searchParams.delete('one'); else u.searchParams.set('one', String(questionId));
+    u.searchParams.delete('q');
+    u.hash = '';
+    return u.pathname + u.search;
+  };
+
   /** 「PDF로 저장」: 브라우저 인쇄 창(대상에서 PDF로 저장)을 연다. 서버에서 PDF를 만들지 않는다. */
   EC.PRINT_HTML = '<div class="ec-tools"><button type="button" class="ec-print" data-ec-print>PDF로 저장</button></div>';
 
@@ -203,13 +299,99 @@
       focus(root, wrong, to, opts);
     }));
     bar.querySelectorAll('[data-ec-filter]').forEach(b => b.addEventListener('click', () => {
+      if (state.one) EC.exitOne();
       state.onlyWrong = b.dataset.ecFilter === 'wrong';
       root.classList.toggle('ec-only-wrong', state.onlyWrong);
       renderBar(root, wrong, opts);
     }));
   }
 
+  /** 오답 문항 페이지: 그 문항 카드(같은 지문 묶음이면 지문도)만 남기고 나머지 결과 화면을 숨긴다. */
+  function hideOthers(root, card) {
+    root.querySelectorAll('.ec-one-hide').forEach(e => e.classList.remove('ec-one-hide'));
+    let node = card;
+    while (node && node !== root && node.parentElement) {
+      const level = node;
+      Array.from(node.parentElement.children).forEach(sib => {
+        if (sib === level || sib.classList.contains('ec-one-nav')) return;
+        if (level === card && sib.classList.contains('rv-passage')) return; // 같은 지문 묶음의 지문은 남긴다
+        sib.classList.add('ec-one-hide');
+      });
+      node = node.parentElement;
+    }
+  }
+
+  function showOne(root, wrong, index, opts, how) {
+    const it = wrong[index];
+    const card = it && root.querySelector('[data-qid="' + it.questionId + '"]');
+    if (!card) return false;
+    state.index = index;
+    state.one = { root, wrong, opts };
+    root.classList.add('ec-one');
+    root.querySelectorAll('.ec-focus').forEach(e => e.classList.remove('ec-focus'));
+    card.classList.add('ec-focus');
+    hideOthers(root, card);
+    const old = root.querySelector('.ec-one-nav');
+    if (old) old.remove();
+    root.insertAdjacentHTML('afterbegin', EC.onePageNavHtml(wrong, index));
+    const nav = root.querySelector('.ec-one-nav');
+    nav.querySelector('[data-ec-one-back]').addEventListener('click', () => EC.exitOne());
+    nav.querySelectorAll('[data-ec-one-step]').forEach(b => b.addEventListener('click', () => {
+      const to = Math.max(0, Math.min(wrong.length - 1, state.index + Number(b.dataset.ecOneStep)));
+      showOne(root, wrong, to, opts, 'replace');
+    }));
+    if (how && typeof history !== 'undefined' && history.pushState) {
+      const url = EC.oneUrl(location.href, it.questionId);
+      if (how === 'push' && !state.pushedOne) { state.pushedOne = true; history.pushState({ ecOne: it.questionId }, '', url); } else history.replaceState({ ecOne: it.questionId }, '', url);
+    }
+    if (typeof window !== 'undefined' && window.scrollTo) {
+      const top = root.getBoundingClientRect ? root.getBoundingClientRect().top + (window.pageYOffset || 0) - 12 : 0;
+      window.scrollTo(0, Math.max(0, top));
+    }
+    renderBar(root, wrong, opts);
+    return true;
+  }
+
+  /** 지금 오답 문항 페이지를 보고 있는지. */
+  EC.isOne = () => !!(state && state.one);
+
+  /** 틀린 문항 id로 오답 문항 페이지를 연다(칩·다른 화면에서). 열면 true. */
+  EC.openOne = function (questionId) {
+    if (!state || !state.wrongList) return false;
+    const at = state.wrongList.findIndex(w => String(w.questionId) === String(questionId));
+    return at >= 0 && showOne(state.root, state.wrongList, at, state.opts, 'push');
+  };
+
+  /** 결과 화면으로 돌아간다. fromHistory: 뒤로 가기로 이미 주소가 바뀐 경우. */
+  EC.exitOne = function (fromHistory) {
+    if (!EC.isOne()) return;
+    const { root, wrong, opts } = state.one;
+    state.one = null;
+    root.classList.remove('ec-one');
+    root.querySelectorAll('.ec-one-hide').forEach(e => e.classList.remove('ec-one-hide'));
+    const nav = root.querySelector('.ec-one-nav');
+    if (nav) nav.remove();
+    if (!fromHistory && typeof history !== 'undefined' && history.replaceState) {
+      if (state.pushedOne) { state.pushedOne = false; history.back(); }
+      else history.replaceState(null, '', EC.oneUrl(location.href, null));
+    }
+    const top = document.getElementById('ph-rv-top') || root.querySelector('.ec-chips') || root;
+    if (top.scrollIntoView) top.scrollIntoView({ block: 'start', behavior: 'auto' });
+    renderBar(root, wrong, opts);
+  };
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('popstate', () => {
+      if (!state || !state.wrongList) return;
+      const qid = EC.oneTarget(location.search);
+      const at = qid == null ? -1 : state.wrongList.findIndex(w => String(w.questionId) === qid);
+      if (at >= 0) showOne(state.root, state.wrongList, at, state.opts, null);
+      else { state.pushedOne = false; EC.exitOne(true); }
+    });
+  }
+
   function focus(root, wrong, index, opts, instant) {
+    if (state.one) return showOne(root, wrong, index, opts, 'replace');
     state.index = index;
     const it = wrong[index];
     if (!it) return renderBar(root, wrong, opts);
@@ -254,6 +436,7 @@
   EC.reset = function () {
     state = null;
     if (typeof document === 'undefined') return;
+    if (typeof history !== 'undefined' && history.replaceState && EC.oneTarget(location.search) != null) history.replaceState(null, '', EC.oneUrl(location.href, null));
     const bar = document.getElementById('ec-bar');
     if (bar) bar.remove();
     if (document.body) document.body.classList.remove('has-ec-bar');
@@ -274,6 +457,7 @@
     }
     const mode = EC.mode();
     const wrong = items.filter(EC.isWrong);
+    state.root = root; state.wrongList = wrong; state.opts = opts;
     if (opts.chips && !root.querySelector('.ec-chips')) root.insertAdjacentHTML('afterbegin', EC.chipsHtml(wrong));
     if (opts.print && !root.querySelector('[data-ec-print]')) {
       root.insertAdjacentHTML('afterbegin', EC.PRINT_HTML);
@@ -285,6 +469,7 @@
       if (!card || card.hasAttribute('data-ec-done')) return;
       card.setAttribute('data-ec-done', '');
       markEvidence(card, it);
+      if (EC.isWrong(it)) card.insertAdjacentHTML('beforeend', EC.whyWrongHtml(it));
       if (opts.ask) card.insertAdjacentHTML('beforeend', EC.askHtml(opts.attemptId, it.orderNo));
       if (!EC.isWrong(it)) return;
       card.classList.add('ec-wrong');
@@ -301,11 +486,15 @@
     root.querySelectorAll('[data-ec-jump]').forEach(b => {
       if (b.hasAttribute('data-ec-bound')) return;
       b.setAttribute('data-ec-bound', '');
-      b.addEventListener('click', () => focus(root, wrong, wrong.findIndex(w => String(w.questionId) === b.dataset.ecJump), opts));
+      // 번호를 누르면 그 문항만 보이는 오답 문항 페이지가 열린다(이전·다음 오답, 결과로 돌아가기).
+      b.addEventListener('click', () => showOne(root, wrong, wrong.findIndex(w => String(w.questionId) === b.dataset.ecJump), opts, 'push'));
     });
     root.classList.toggle('ec-only-wrong', state.onlyWrong);
     if (first && !state.focusDone) {
       state.focusDone = true;
+      const one = EC.oneTarget(location.search);
+      const oneAt = one == null ? -1 : wrong.findIndex(w => String(w.questionId) === one);
+      if (oneAt >= 0 && showOne(root, wrong, oneAt, opts, null)) return;
       const q = EC.targetOrder(location.search, location.hash);
       const at = q == null ? -1 : wrong.findIndex(w => String(w.orderNo) === q);
       if (at >= 0) { focus(root, wrong, at, opts, true); return; }

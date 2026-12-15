@@ -213,6 +213,16 @@ public class PreHighAppExams {
     if (q.translation() != null) lines.add(q.translation());
     if (q.principle() != null) lines.add("[원리] " + q.principle());
     if (q.evidence() != null) lines.add("[근거] " + q.evidence());
+    // 보기별 오답 이유: 결과 화면이 학생이 고른 보기의 줄을 「왜 틀렸나요」로 보여 준다(exam_check.js whyWrongLine).
+    List<String> wrong = new ArrayList<>();
+    for (int i = 0; q.reasons() != null && i < q.reasons().size() && i < CIRCLED.size(); i++) {
+      String reason = q.reasons().get(i);
+      if (i + 1 != q.answer() && reason != null && !reason.isBlank()) wrong.add(CIRCLED.get(i) + " " + reason.strip());
+    }
+    if (!wrong.isEmpty()) {
+      lines.add("[오답 분석]");
+      lines.addAll(wrong);
+    }
     return String.join("\n", lines);
   }
 

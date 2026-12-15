@@ -124,3 +124,18 @@ test('given 브라우저 밖 when mount·leave·EC.reset하면 then 오류 없�
   assert.doesNotThrow(() => PH.leave());
   assert.doesNotThrow(() => EC.reset());
 });
+
+test('given 해설·보기별 이유가 있는 결과 when checkItems하면 then exam_check에 해설·왜 틀렸는지를 넘긴다(없으면 null)', () => {
+  // given
+  const sections = [{ label: '어법', items: [
+    { qid: 'g1', num: 1, chosen: 2, answer: 3, whyWrong: '주어가 단수입니다.' },
+    { qid: 'r2', num: 2, chosen: 1, answer: 1, explanation: '[오답 분석]\n② 틀림' },
+    { qid: 'v3', num: 3, chosen: 0, answer: 4 }] }];
+  // when
+  const items = PH.checkItems(sections);
+  // then
+  assert.equal(items[0].whyWrong, '주어가 단수입니다.');
+  assert.equal(items[1].explanation, '[오답 분석]\n② 틀림');
+  assert.equal(items[2].explanation, null);
+  assert.equal(items[2].whyWrong, null);
+});

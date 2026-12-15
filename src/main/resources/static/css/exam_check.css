@@ -15,6 +15,20 @@ mark.ec-evidence { background: #fff1a8; padding: 0 2px; border-radius: 3px; box-
 .ec-only-wrong [data-qid]:not(.ec-wrong) { display: none; }
 .ec-only-wrong .rv-group:not(:has(.ec-wrong)) { display: none; }
 
+/* 오답 문항 페이지(2026-12-15): 번호를 누르면 그 문항만 보인다 */
+.ec-one .ec-one-hide { display: none !important; }
+.ec-one .ec-focus { outline: 0; }
+.ec-one-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: #f4f8fc; border: 1px solid #c9d8e6; }
+.ec-one-nav button { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid #a9bfd3; background: #fff; color: #1a365d; font-size: 15px; font-weight: 600; cursor: pointer; width: auto; margin: 0; }
+.ec-one-nav button:disabled { opacity: .45; cursor: default; }
+.ec-one-back { background: #2D6590 !important; border-color: #2D6590 !important; color: #fff !important; }
+.ec-one-pos { font-weight: 700; color: #b42318; font-size: 15px; }
+.ec-one-steps { display: flex; gap: 6px; margin-left: auto; }
+@media (max-width: 520px) { .ec-one-steps { margin-left: 0; width: 100%; } .ec-one-steps button { flex: 1 1 0; } }
+.ec-why { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #fff5f4; border-left: 4px solid #d92d20; }
+.ec-why b { display: block; color: #b42318; font-size: 15px; margin-bottom: 4px; }
+.ec-why p { margin: 0; font-size: 15px; line-height: 1.6; color: #3b2a2a; }
+
 .ec-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; }
 .ec-chips b { margin-right: 4px; font-size: 14px; }
 .ec-chip { min-width: 40px; min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid #f4a6a0; background: #fff; color: #b42318; font-weight: 700; font-size: 15px; cursor: pointer; }
@@ -67,7 +81,7 @@ body[data-staff-review] .nt-page { font-size: 18px; }
 @media print {
   @page { margin: 14mm 12mm; }
   body, body.nt-body { background: #fff !important; color: #000; font-size: 11pt; line-height: 1.6; padding-bottom: 0 !important; }
-  .tp-nav, .footer, .nt-top, .nt-filter, .nt-review-actions, .rv-actions, .ec-bar, .ec-chips, .ec-tools, .ec-ask-row, .ec-panel { display: none !important; }
+  .tp-nav, .footer, .nt-top, .nt-filter, .nt-review-actions, .rv-actions, .ec-bar, .ec-chips, .ec-one-nav, .ec-tools, .ec-ask-row, .ec-panel { display: none !important; }
   .wrap { max-width: none; padding: 0; }
   .q-card, .nt-item { break-inside: avoid; page-break-inside: avoid; box-shadow: none; border: 1px solid #999; margin: 0 0 10pt; }
   /* 지문 묶음(TOEIC·iBT)은 묶음마다 새 쪽에서 시작한다 */
