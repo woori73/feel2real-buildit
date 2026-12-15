@@ -87,3 +87,42 @@ test('given 코디 시트 when 시트 위쪽 어두운 곳을 누르면 then 닫
   assert.equal(above, true);
   assert.equal(inside, false);
 });
+
+test('given 다른 계정으로 로그인 when 승인하면 then 로그아웃 뒤 코디 주소로 간다', async () => {
+  // given
+  const { switchAccount } = require('../../main/resources/static/js/codi_screens.js');
+  const calls = [];
+  // when
+  const done = await switchAccount(() => true, async () => calls.push('logout'), href => calls.push(href));
+  // then
+  assert.equal(done, true);
+  assert.deepEqual(calls, ['logout', '/codi']);
+});
+
+test('given 다른 계정으로 로그인 when 취소하면 then 로그아웃하지 않는다', async () => {
+  // given
+  const { switchAccount } = require('../../main/resources/static/js/codi_screens.js');
+  const calls = [];
+  // when
+  const done = await switchAccount(() => false, async () => calls.push('logout'), href => calls.push(href));
+  // then
+  assert.equal(done, false);
+  assert.deepEqual(calls, []);
+});
+
+test('given 로그아웃 요청이 실패해도 when 승인하면 then 코디 주소로 가서 로그인 화면을 연다', async () => {
+  // given
+  const { switchAccount } = require('../../main/resources/static/js/codi_screens.js');
+  const calls = [];
+  // when
+  await switchAccount(() => true, async () => { throw new Error('offline'); }, href => calls.push(href));
+  // then
+  assert.deepEqual(calls, ['/codi']);
+});
+
+test('given 코디 설정 when 열면 then 다른 계정으로 로그인 줄이 있다', () => {
+  // given / when
+  const html = fs.readFileSync(path.join(resources, 'templates/codi_chat.html'), 'utf8');
+  // then
+  assert.match(html, /id="codiSwitchAccount"[^>]*>.*다른 계정으로 로그인/);
+});
