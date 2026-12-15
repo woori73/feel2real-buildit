@@ -330,4 +330,13 @@ class CodiPhoneActionTest {
     assertThat(withCard).isEqualTo(CodiPhoneAction.CARD_BELOW);
     assertThat(legacy).contains("일정 「상담」 2026-12-13 15:00");
   }
+
+  @Test
+  void given_비서방_사실_when_휴대폰_영상을_올리라고_하면_then_카드로_올리고_나누는_길을_안다() {
+    // given
+    String rule = CodiPhoneAction.ASSISTANT_ROOM_RULE;
+    // when / then: 파일 앱을 도우미로 누르지 않고 카드로, 큰 영상은 나누기 도구로
+    assertThat(rule).contains("room_video_upload_card").contains("[동영상 고르기]")
+        .contains("파일 앱(내 파일)").contains("assistant_room_video_split");
+  }
 }
