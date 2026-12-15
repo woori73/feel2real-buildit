@@ -9,7 +9,8 @@ function doc(nodes) {
 test('given 시작 화면(구글) when 열림 then 구글 로그인 양식을 바로 보낸다', () => {
   // given
   let sent = false;
-  const form = { tagName: 'FORM', submit: () => { sent = true; } };
+  const form = { tagName: 'FORM', submit: () => { sent = 'plain'; },
+    querySelector: () => ({ click: () => { sent = true; } }) };
   const d = doc({ '[data-app-login-start]': { getAttribute: () => 'google' }, 'form[action="/auth/google/quick"]': form });
   // when
   const r = AppLogin.run(d, { location: { assign() {} } });
@@ -116,4 +117,14 @@ test('given 다른 링크 when linkVia then 간편 로그인이 아니다', () =
   const link = { hasAttribute: () => false, getAttribute: () => '/codi' };
   // when / then
   assert.equal(AppLogin.linkVia(link), null);
+});
+
+test('given 단추 없는 양식 when submitQuick then 양식을 그대로 보낸다', () => {
+  // given
+  let sent = false;
+  const form = { querySelector: () => null, submit: () => { sent = true; } };
+  // when
+  AppLogin.submitQuick(form);
+  // then
+  assert.equal(sent, true);
 });

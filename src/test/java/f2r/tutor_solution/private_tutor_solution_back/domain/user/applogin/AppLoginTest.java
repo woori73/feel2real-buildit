@@ -120,21 +120,36 @@ class AppLoginTest {
   }
 
   @Test
-  @DisplayName("given 표시 쿠키 when 로그인 뒤 「/」 then finish로 보낸다, 쿠키 없으면 그대로")
+  @DisplayName("given 표시 쿠키와 로그인 쿠키 when 로그인 뒤 어느 화면이든 then finish로 보낸다, 로그인 전·쿠키 없음·로그인 중간 화면은 그대로")
   void returnFilter() throws Exception {
     // given
-    var filter = new AppLoginReturnFilter();
-    var marked = new MockHttpServletRequest("GET", "/");
-    marked.setCookies(new jakarta.servlet.http.Cookie(AppLoginController.MARK_COOKIE, "1"));
+    var filter = new AppLoginReturnFilter("tok");
+    var mark = new jakarta.servlet.http.Cookie(AppLoginController.MARK_COOKIE, "1");
+    var token = new jakarta.servlet.http.Cookie("tok", "jwt");
+    var home = new MockHttpServletRequest("GET", "/");
+    home.setCookies(mark, token);
+    var codi = new MockHttpServletRequest("GET", "/codi");
+    codi.setCookies(mark, token);
+    var notYet = new MockHttpServletRequest("GET", "/");
+    notYet.setCookies(mark);
+    var midway = new MockHttpServletRequest("GET", "/auth/google/complete");
+    midway.setCookies(mark, token);
     var plain = new MockHttpServletRequest("GET", "/");
-    var r1 = new MockHttpServletResponse();
-    var r2 = new MockHttpServletResponse();
+    plain.setCookies(token);
+    var r = new MockHttpServletResponse[] {new MockHttpServletResponse(), new MockHttpServletResponse(),
+        new MockHttpServletResponse(), new MockHttpServletResponse(), new MockHttpServletResponse()};
     // when
-    filter.doFilter(marked, r1, new MockFilterChain());
-    filter.doFilter(plain, r2, new MockFilterChain());
+    filter.doFilter(home, r[0], new MockFilterChain());
+    filter.doFilter(codi, r[1], new MockFilterChain());
+    filter.doFilter(notYet, r[2], new MockFilterChain());
+    filter.doFilter(midway, r[3], new MockFilterChain());
+    filter.doFilter(plain, r[4], new MockFilterChain());
     // then
-    assertThat(r1.getRedirectedUrl()).isEqualTo("/auth/app-login/finish");
-    assertThat(r2.getRedirectedUrl()).isNull();
+    assertThat(r[0].getRedirectedUrl()).isEqualTo("/auth/app-login/finish");
+    assertThat(r[1].getRedirectedUrl()).isEqualTo("/auth/app-login/finish");
+    assertThat(r[2].getRedirectedUrl()).isNull();
+    assertThat(r[3].getRedirectedUrl()).isNull();
+    assertThat(r[4].getRedirectedUrl()).isNull();
   }
 
   @Test

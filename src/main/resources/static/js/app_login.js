@@ -51,6 +51,12 @@
     if (via === 'naver') return doc.querySelector('[data-app-login-naver]');
     return doc.querySelector('form[action="/auth/google/quick"]');
   }
+  /** 양식의 로그인 단추를 누른다(단추의 confirm14=true가 같이 가야 서버가 바로 로그인한다. form.submit()은 단추 값을 빼먹는다). */
+  function submitQuick(form) {
+    var button = form.querySelector && form.querySelector('button[type="submit"]');
+    if (button && button.click) button.click();
+    else form.submit();
+  }
   function run(doc, win) {
     var start = doc.querySelector('[data-app-login-start]');
     if (start && inApp(win)) {
@@ -60,7 +66,7 @@
     }
     if (start) {
       var target = startTarget(doc, start.getAttribute('data-via'));
-      if (target && target.tagName === 'FORM') target.submit();
+      if (target && target.tagName === 'FORM') submitQuick(target);
       else if (target) win.location.assign(target.getAttribute('href'));
       return 'start';
     }
@@ -71,6 +77,6 @@
     }
     return wireApp(doc, win) ? 'app' : null;
   }
-  if (typeof module !== 'undefined') module.exports = { run: run, startTarget: startTarget, wireApp: wireApp, linkVia: linkVia };
+  if (typeof module !== 'undefined') module.exports = { run: run, submitQuick: submitQuick, startTarget: startTarget, wireApp: wireApp, linkVia: linkVia };
   else run(document, window);
 })();
