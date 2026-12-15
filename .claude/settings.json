@@ -1,5 +1,29 @@
 {
   "permissions": {
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit",
+      "mcp__BuildIt_Wiki",
+      "mcp__AI_Agent_Studio",
+      "mcp__github",
+      "mcp__claude-code-remote"
+    ],
+    "ask": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "mcp__AI_Agent_Studio__f2r_tuition_change",
+      "mcp__AI_Agent_Studio__f2r_tuition_deposit_decide",
+      "mcp__AI_Agent_Studio__f2r_student_change",
+      "mcp__AI_Agent_Studio__publish_cafe_article",
+      "mcp__AI_Agent_Studio__academy_homepage_publish"
+    ],
     "deny": [
       "mcp__c457d4e8-3564-49aa-b7c3-7dbd1adb6708__creative_generate_video",
       "mcp__c457d4e8-3564-49aa-b7c3-7dbd1adb6708__creative_generate_in_flow",
