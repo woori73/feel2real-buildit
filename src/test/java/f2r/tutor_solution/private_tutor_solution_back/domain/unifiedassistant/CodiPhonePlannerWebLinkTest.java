@@ -33,4 +33,13 @@ class CodiPhonePlannerWebLinkTest {
     assertThat(system).contains("본인 인증").contains("제공 가능한 서비스를 모두 알려 줘");
     assertThat(system).contains("모두의 AI 톡톡박사").contains("tel:100");
   }
+
+  @Test
+  void givenScreenRecordRequest_whenReadingPortalPrompt_thenTapsStartDirectlyWithMicrophoneSound() {
+    // given / when
+    String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
+
+    // then: 녹화 시작은 승인 카드 없이 직접 누르고, 목소리가 담기게 마이크 소리를 고른다(2026-12-15 실사용)
+    assertThat(prompt).contains("승인 카드 없이 직접 누름", "「미디어 소리와 마이크」", "「녹화 시작」", "「녹화 중지」");
+  }
 }
