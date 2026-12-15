@@ -174,7 +174,7 @@
   function reviewSections() {
     return [
       { label: '독해', items: current.readingResults.map(r => ({ qid: 'r' + r.number, num: no(r.number - 1), chosen: r.chosen, answer: r.answer, explanation: r.explanation, result: r })) },
-      { label: '어휘', items: current.wordResults.map(r => ({ qid: 'w' + r.number, num: r.number, order: '어휘 ' + r.number, chosen: r.chosen, answer: r.answer, result: r })) }
+      { label: '어휘', items: current.wordResults.map(r => ({ qid: 'w' + r.number, num: r.number, order: '어휘 ' + r.number, chosen: r.chosen, answer: r.answer, explanation: r.explanation, result: r })) }
     ];
   }
 

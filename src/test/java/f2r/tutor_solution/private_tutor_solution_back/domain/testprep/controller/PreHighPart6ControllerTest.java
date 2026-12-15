@@ -51,6 +51,9 @@ class PreHighPart6ControllerTest {
     part6 = new PreHighPart6Store(mapper);
     var controller = new PreHighEnglishController(new PreHighEnglishStore(mapper, temporary.toString()),
         new PreHighPart2Store(mapper), part6, new PreHighGrammarBank(mapper), List.of(ORIGIN));
+    controller.setGlossSource(new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGlossSource(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyBank(mapper),
+        new PreHighPart2Store(mapper), part6));
     mvc = MockMvcBuilders.standaloneSetup(controller)
         .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
         .build();
@@ -143,6 +146,8 @@ class PreHighPart6ControllerTest {
     // 틀린 어휘 상세(내 답 ✘·정답 ✔)는 보기 글자가 있어야 그린다.
     assertThat(state.path("wordResults").get(0).path("choices")).hasSize(5);
     assertThat(state.path("wordResults").get(0).path("chosen").asInt()).isEqualTo(1);
+    // 어휘도 보기별 오답 이유 해설이 붙는다(PreHighWordGloss).
+    assertThat(state.path("wordResults").get(0).path("explanation").asText()).contains("\n[오답 분석]\n");
     JsonNode results = state.path("readingResults");
     assertThat(results).hasSize(28);
     assertThat(results.get(0).path("chosen").asInt()).isEqualTo(answer);

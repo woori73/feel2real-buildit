@@ -205,4 +205,15 @@ class PreHighAppExamsTest {
       else assertThat(text).contains(line);
     }
   }
+
+  @Test
+  @DisplayName("given 4부 1회 when 시험을 만들면 then 어휘 문항 해설에 보기별 오답 이유([오답 분석])가 들어간다")
+  void ensure_vocabularyExplanationListsWrongChoices() {
+    // when
+    service.ensure("PREHIGH-P4-R01");
+    List<TpQuestion> rows = savedQuestions();
+    // then
+    assertThat(rows.get(0).getExplanation()).contains("\n[오답 분석]\n").doesNotContain("null");
+    assertThat(rows.get(rows.size() - 1).getExplanation()).contains("\n[오답 분석]\n").contains("빈칸에는");
+  }
 }

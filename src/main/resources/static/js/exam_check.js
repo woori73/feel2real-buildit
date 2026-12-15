@@ -137,9 +137,11 @@
     // 「② …」「①②: …」「④⑤: …」「3) ③ …」(풀이 과정 번호 줄), 영어 해설은 「(B) …」「B. …」「B) …」
     const pick = line => {
       const body = line.replace(/^\d{1,2}\)\s*/, '');
-      const circled = /^([①-⑤](?:\s*[,·/및]?\s*[①-⑤])*)\s*([:：]?)\s*(.*)$/.exec(body);
+      const circled = /^([①-⑤](?:\s*[,·/및~∼-]?\s*[①-⑤])*)\s*([:：]?)\s*(.*)$/.exec(body);
       if (circled) {
-        if (!circled[1].includes(CIRCLED[i])) return null;
+        // 「①~③」은 ①②③으로 본다
+        const set = circled[1].replace(/([①-⑤])\s*[~∼-]\s*([①-⑤])/g, (all, x, y) => CIRCLED.slice(CIRCLED.indexOf(x), CIRCLED.indexOf(y) + 1).join(''));
+        if (!set.includes(CIRCLED[i])) return null;
         const text = circled[2] ? circled[3] : body;
         return text.length >= 4 ? text : null;
       }

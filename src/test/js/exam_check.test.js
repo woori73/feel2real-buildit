@@ -133,6 +133,8 @@ test('given 오답 분석이 있는 해설 when whyWrongLine하면 then 내가 �
   assert.equal(EC.whyWrongLine('[풀이 과정]\n1) ① 74%로 높습니다. (일치)\n[오답 분석]\n①②: 화제를 소개하는 단계입니다.', '1'), '화제를 소개하는 단계입니다.');
   assert.equal(EC.whyWrongLine('[풀이 과정]\n1) ① 74%로 높습니다. (일치)\n[오답 분석]\n계산해서 확인합니다.', '1'), '① 74%로 높습니다. (일치)');
   assert.equal(EC.whyWrongLine('[오답 분석]\n④⑤: 흐름이 맞지 않습니다.', '5'), '흐름이 맞지 않습니다.');
+  assert.equal(EC.whyWrongLine('[오답 분석]\n①~③은 시간 순서를 따릅니다.', '2'), '①~③은 시간 순서를 따릅니다.');
+  assert.equal(EC.whyWrongLine('[오답 분석]\n①~③은 시간 순서를 따릅니다.', '4'), null);
   assert.equal(EC.whyWrongLine('정답 ② 보기 설명', '2'), null);
   assert.equal(EC.whyWrongLine(exp, '5'), null);
   assert.equal(EC.whyWrongLine(letters, 'B'), 'This choice reverses the cause and effect.');

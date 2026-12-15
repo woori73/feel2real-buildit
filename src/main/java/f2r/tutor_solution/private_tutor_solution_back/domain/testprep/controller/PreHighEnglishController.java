@@ -7,6 +7,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.Pr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheet;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishAttempt.State;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGloss;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGlossSource;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Round;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart2Store;
@@ -68,6 +70,7 @@ public class PreHighEnglishController {
   private final PreHighGrammarBank grammar;
   private final List<String> origins;
   private final PreHighAttemptRecorder recorder;
+  private PreHighWordGlossSource glossSource;
 
   public PreHighEnglishController(PreHighEnglishStore store, PreHighPart2Store part2, PreHighPart6Store part6,
       PreHighGrammarBank grammar, List<String> origins) {
@@ -330,7 +333,24 @@ public class PreHighEnglishController {
   private State record(AuthenticatedPrincipal principal, int part, PreHighEnglishAttempt attempt, State state, Instant now) {
     var sheet = PreHighSheet.of(part, attempt.round().number(), attempt, state, now);
     if (sheet != null) recorder.finished(principal, sheet);
-    return state;
+    return withGloss(state);
+  }
+
+  /** 어휘 채점 결과마다 보기별 오답 이유 해설을 붙인다(사전이 없거나 이미 해설이 있으면 그대로). */
+  State withGloss(State state) {
+    if (glossSource == null || state == null || state.wordResults() == null) return state;
+    PreHighWordGloss gloss = glossSource.get();
+    var words = state.wordResults().stream().map(r -> r.explanation() != null || r.choices() == null ? r
+        : new PreHighEnglishAttempt.Result(r.number(), r.chosen(), r.answer(),
+            gloss.meaningExplanation(r.word(), r.meaning(), r.choices(), r.answer()), r.word(), r.meaning(), r.marks(),
+            r.choices())).toList();
+    return new State(state.id(), state.phase(), state.remainingMillis(), state.elapsedMillis(), state.readingAnswers(),
+        state.wordCount(), state.word(), state.readingResults(), words);
+  }
+
+  @Autowired(required = false)
+  void setGlossSource(PreHighWordGlossSource glossSource) {
+    this.glossSource = glossSource;
   }
 
   private PreHighGrammarAttempt.State recordGrammar(AuthenticatedPrincipal principal, String exam,

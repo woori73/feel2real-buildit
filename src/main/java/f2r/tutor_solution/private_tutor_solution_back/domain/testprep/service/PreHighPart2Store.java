@@ -87,6 +87,13 @@ public class PreHighPart2Store {
     return rounds.computeIfAbsent(number, this::load);
   }
 
+  /** 회차의 어휘 문항만(그림을 읽지 않는다). 어휘 해설 사전(PreHighWordGloss)에 쓴다. 없는 회차면 빈 목록. */
+  public List<Word> words(int number) {
+    if (number < 1 || number > roundCount) return List.of();
+    List<Word> words = readFile(number).words();
+    return words == null ? List.of() : words;
+  }
+
   /** 내려받기용 문제지 PDF. */
   public byte[] paper(int number) {
     if (number < 1 || number > roundCount) return null;
