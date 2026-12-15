@@ -38,6 +38,19 @@ class JdbcAssistantRoomRosterTest {
   }
 
   @Test
+  void givenOwnerName_whenReadingNames_thenOwnerNameComesFirstWithStudents() {
+    // given: 원장 본인 이름(가상의 이름)과 학생 명단
+    when(db.queryForList(contains("FROM academies WHERE tutor_user_id=?"), eq(Long.class), eq(7L))).thenReturn(List.of(1L));
+    when(db.queryForList(contains("FROM users WHERE user_id=?"), eq(String.class), eq(7L))).thenReturn(List.of("홍원장"));
+
+    // when
+    var names = new JdbcAssistantRoomRoster(db, academy -> List.of("김민수")).names(7L);
+
+    // then
+    assertThat(names).containsExactly("홍원장", "김민수");
+  }
+
+  @Test
   void givenRosterUnknown_whenReadingNames_thenFails() {
     // given
     when(db.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(1L));

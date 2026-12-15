@@ -22,10 +22,12 @@ class JdbcAssistantRoomRoster implements AssistantRoomRoster {
   @Override
   public List<String> names(long ownerUserId) {
     var academies = db.queryForList("SELECT academy_id FROM academies WHERE tutor_user_id=?", Long.class, ownerUserId);
-    return academies.stream().flatMap(id -> {
+    // 원장 본인 이름도 가린다(2026-12-15 원장: 비서방 글에 내 이름이 그대로 올라감).
+    var own = db.queryForList("SELECT name FROM users WHERE user_id=?", String.class, ownerUserId);
+    return java.util.stream.Stream.concat(own.stream().filter(java.util.Objects::nonNull), academies.stream().flatMap(id -> {
       var names = students.names(id);
       if (names == null) throw new IllegalStateException("roster_unknown");
       return names.stream();
-    }).distinct().toList();
+    })).distinct().toList();
   }
 }
