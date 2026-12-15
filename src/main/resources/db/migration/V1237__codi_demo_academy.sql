@@ -34,13 +34,13 @@ SELECT CONCAT('ACADEMY-', @demo_academy), '시연 학원', TRUE, 1000, 'V1237', 
   FROM DUAL
  WHERE @demo_academy IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM `academy_easy_business_links` l WHERE l.`academy_id` = @demo_academy)
-   AND NOT EXISTS (SELECT 1 FROM `easy_businesses` b WHERE b.`code` = CONCAT('ACADEMY-', @demo_academy));
+   AND NOT EXISTS (SELECT 1 FROM `easy_businesses` b WHERE BINARY b.`code` = BINARY CONCAT('ACADEMY-', @demo_academy));
 
 INSERT INTO `academy_easy_business_links` (`academy_id`, `business_id`, `created_by`, `updated_by`)
 SELECT @demo_academy, b.`business_id`, 'V1237', 'V1237'
   FROM `easy_businesses` b
  WHERE @demo_academy IS NOT NULL
-   AND b.`code` = CONCAT('ACADEMY-', @demo_academy)
+   AND BINARY b.`code` = BINARY CONCAT('ACADEMY-', @demo_academy)
    AND NOT EXISTS (SELECT 1 FROM `academy_easy_business_links` l WHERE l.`academy_id` = @demo_academy);
 
 SET @demo_business := (SELECT MIN(l.`business_id`) FROM `academy_easy_business_links` l
