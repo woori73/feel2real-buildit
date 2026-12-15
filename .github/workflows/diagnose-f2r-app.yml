@@ -47,6 +47,7 @@ jobs:
             "systemctl is-active f2r-app.service",
             "echo \"=== room link /r/ requests (nginx, token redacted) ===\"",
             "for f in /var/log/nginx/access.log /var/log/nginx/access.log.1; do [ -f $f ] && grep -E '\"(GET|POST|HEAD) /r/' $f | tail -40 | sed -E 's#/r/[A-Za-z0-9_-]+#/r/<t>#g'; done; ls /var/log/nginx 2>/dev/null | head; true",
+            "for f in /var/log/nginx/access.log; do [ -f $f ] && grep -E 'assistant-room' $f | grep -vE '\"GET ' | tail -40 | sed -E 's#/r/[A-Za-z0-9_-]+#/r/<t>#g;s#/l/[A-Za-z0-9_-]+#/l/<t>#g' ; done; grep -E 'assistant-room' /var/log/nginx/error.log 2>/dev/null | tail -10; true",
             "journalctl -u f2r-app.service --since \"1 hour ago\" --no-pager -o short-iso | grep -iE 'RoomLink|/r/' | sed -E 's#/r/[A-Za-z0-9_-]+#/r/<t>#g' | tail -30 || true",
             "echo \"=== codi dictation (last 3h) ===\"",
             "journalctl -u f2r-app.service --since \"3 hours ago\" --no-pager -o short-iso | grep -iE 'dictation|codivoice|CodiVoice|transcri' | tail -60 || true",
