@@ -369,6 +369,8 @@ public class SecurityConfig {
             // 비서 전용 글쓰기 링크: 추측 불가 토큰 주소만(토큰이 곧 권한, 컨트롤러가 회수·만료·폼 값 검사).
             .requestMatchers(HttpMethod.GET, "/r/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/r/*").permitAll()
+            // 링크를 읽는 비서(웹 읽기 도구)는 HEAD를 먼저 보내기도 한다: 로그인으로 돌리면 「페이지를 열지 못함」(에이닷올, 2026-12-15).
+            .requestMatchers(HttpMethod.HEAD, "/r/*").permitAll()
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
             .requestMatchers("/dashboard/exam-results", "/dashboard/exam-assignments", "/api/exam-results", "/api/exam-results/**").hasAnyRole("ADMIN", "TUTOR")
             // 수업 준비 › 학습지 화면 — 원장·관리자. 데이터는 /api/tutor/easy/worksheets(사업체 권한), 배정은 /api/admin/easy/worksheets(ADMIN).
