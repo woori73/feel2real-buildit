@@ -19,6 +19,10 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class PreHighAppExams {
+  private static final Logger log = LoggerFactory.getLogger(PreHighAppExams.class);
   public static final String KIND = TestPrepService.KIND_PREHIGH;
   public static final String CODE_PREFIX = "PREHIGH-";
   static final List<String> LETTERS = List.of("A", "B", "C", "D", "E");
@@ -125,6 +130,45 @@ public class PreHighAppExams {
     }
     questions.saveAll(rows);
     return Optional.of(exam);
+  }
+
+  /**
+   * 이미 만든 회차의 해설을 지금 자료의 해설로 바꾼다(원장 승인 2026-12-15: 6부 상세 해설·2부 보기별 오답 이유·어휘 오답 해설 반영).
+   * 해설 칸만 바꾸고 문항·보기·정답·응시 기록은 그대로 둔다. 문항 수가 다르거나 한 문항이라도 정답이 다르면
+   * 다른 자료로 만든 회차로 보고 손대지 않는다. 바꾼 문항 수를 돌려준다.
+   */
+  public int refreshExplanations(TpExam exam) {
+    Built built = build(exam.getExamCode());
+    if (built == null) return 0;
+    List<TpQuestion> rows = questions.findByExamIdOrderByOrderNoAsc(exam.getExamId());
+    if (rows.size() != built.items().size()) return 0;
+    for (int i = 0; i < rows.size(); i++) {
+      if (!LETTERS.get(built.items().get(i).answer() - 1).equals(rows.get(i).getAnswerKey())) return 0;
+    }
+    List<TpQuestion> changed = new ArrayList<>();
+    for (int i = 0; i < rows.size(); i++) {
+      String explanation = built.items().get(i).explanation();
+      if (explanation != null && !explanation.equals(rows.get(i).getExplanation())) {
+        rows.get(i).setExplanation(explanation);
+        changed.add(rows.get(i));
+      }
+    }
+    questions.saveAll(changed);
+    return changed.size();
+  }
+
+  /** 배포(기동) 뒤 한 번: 이미 만든 예비고1 회차 전부의 해설을 맞춘다. 같으면 아무것도 바꾸지 않는다. */
+  @EventListener(ApplicationReadyEvent.class)
+  public void refreshAllExplanations() {
+    int total = 0;
+    for (TpExam exam : exams.findByKindAndStatusOrderByExamIdAsc(KIND, "PUBLISHED")) {
+      try {
+        total += refreshExplanations(exam);
+      } catch (RuntimeException e) {
+        log.warn("예비고1 해설 갱신 실패 {}: {}", exam.getExamCode(), e.getMessage());
+      }
+    }
+    if (total > 0) log.info("예비고1 배정 시험 해설 {}문항 갱신", total);
   }
 
   /** 독해 문항 그림(webp). 배정용으로 만든 회차의 그림만 연다. 없으면 null. */
