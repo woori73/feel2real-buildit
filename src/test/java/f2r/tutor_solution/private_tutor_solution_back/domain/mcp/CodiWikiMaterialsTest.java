@@ -148,4 +148,60 @@ class CodiWikiMaterialsTest {
     assertThat(materials.stagedCount()).isZero();
     verifyNoInteractions(http);
   }
+
+  @Test
+  void givenAttachedExamPhotos_whenStagingHitReport_thenPastExamDraftWithHitPurposeAndSummary() throws Exception {
+    // given
+    var materials = materials(Clock.fixed(now, ZoneOffset.UTC));
+    var args = json.createObjectNode().put("school", "가상중").put("grade", "1학년").put("year", 2026)
+        .put("semester", "2학기").put("exam", "기말고사");
+
+    // when
+    var draft = materials.stageHitReport(owner, args, List.of(jpeg(20, 20), jpeg(20, 20)));
+
+    // then
+    assertThat(draft.arguments().path("purpose").asText()).isEqualTo(CodiWikiMaterials.HIT_TOOL);
+    assertThat(draft.arguments().path("material_type").asText()).isEqualTo("PAST_EXAM");
+    assertThat(draft.arguments().path("title").asText()).isEqualTo("기출 시험지");
+    assertThat(draft.summary()).startsWith("적중률 리포트 맡기기 · 가상중 · 1학년 · 2026 2학기 기말고사 · 영어 · 기출 시험지 2장");
+    assertThat(materials.stagedCount()).isEqualTo(1);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenStagedHitReport_whenOwnerApproves_thenInboxQueuesJobWithPdfAndNothingGoesToWiki() throws Exception {
+    // given
+    var materials = materials(Clock.fixed(now, ZoneOffset.UTC));
+    var inbox = mock(f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(materials, "inbox", inbox);
+    when(inbox.hitReport(any(), any(), any(), any())).thenReturn(java.util.Map.of("jobId", "job-1"));
+    var draft = materials.stageHitReport(owner, json.createObjectNode().put("school", "가상중").put("grade", "1학년")
+        .put("year", 2026).put("semester", "2학기").put("exam", "기말고사"), List.of(jpeg(20, 20)));
+
+    // when
+    var queued = materials.applyHitReport(owner, draft.arguments());
+
+    // then
+    var pdf = ArgumentCaptor.forClass(byte[].class);
+    var exam = ArgumentCaptor.forClass(java.util.Map.class);
+    verify(inbox).hitReport(eq(owner), pdf.capture(), eq("기출 시험지"), exam.capture());
+    assertThat(new String(pdf.getValue(), 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+    assertThat(exam.getValue()).containsEntry("school", "가상중").containsEntry("year", 2026).containsEntry("subject", "영어");
+    assertThat(queued).containsEntry("queued", true).containsEntry("jobId", "job-1");
+    verifyNoInteractions(http);
+    assertThat(materials.stagedCount()).isZero();
+  }
+
+  @Test
+  void givenPlainWikiDraft_whenApplyingAsHitReport_thenRejected() throws Exception {
+    // given
+    var materials = materials(Clock.fixed(now, ZoneOffset.UTC));
+    org.springframework.test.util.ReflectionTestUtils.setField(materials, "inbox",
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService.class));
+    var draft = materials.stage(owner, args(), List.of(jpeg(20, 20)));
+
+    // when & then
+    assertThatThrownBy(() -> materials.applyHitReport(owner, draft.arguments())).isInstanceOf(ResponseStatusException.class);
+    assertThat(materials.stagedCount()).isEqualTo(1);
+  }
 }

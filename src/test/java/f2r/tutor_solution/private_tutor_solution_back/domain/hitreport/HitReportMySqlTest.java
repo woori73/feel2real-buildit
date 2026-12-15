@@ -45,6 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 @SpringBootTest(properties = "anthropic.enabled=false")
 @AutoConfigureMockMvc
 @Transactional
+@org.springframework.test.context.event.RecordApplicationEvents
 class HitReportMySqlTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -57,6 +58,7 @@ class HitReportMySqlTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired JwtTokenProvider jwt;
   @Autowired MockMvc mvc;
+  @Autowired org.springframework.test.context.event.ApplicationEvents events;
 
   @Test
   void unverifiedItemsBlockConfirmationSharingAndPdfEvenOutsideBasis() throws Exception {
@@ -158,6 +160,26 @@ class HitReportMySqlTest {
     assertThat(reports.list(admin)).extracting(HitReports.Heading::id).doesNotContain(second.report().heading().id());
     assertThat(jdbc.queryForObject("select deleted from hit_reports where id = ?", Boolean.class,
         second.report().heading().id())).isTrue();
+  }
+
+  @Test
+  void confirmingDraftAnnouncesOnceForWikiSyncButReconfirmingDoesNot() {
+    // given
+    var admin = actor(Role.ADMIN);
+    var business = business();
+
+    // when
+    var confirmed = confirm(admin, business);
+    long id = confirmed.report().heading().id();
+    reports.confirm(admin, id, confirmed.revision());
+
+    // then: 초안 → 확정 한 번만 Wiki 등록 신호가 나간다(커밋 뒤 HitReportWikiSync가 받음)
+    assertThat(events.stream(HitReportConfirmed.class))
+        .singleElement()
+        .satisfies(e -> {
+          assertThat(e.reportId()).isEqualTo(id);
+          assertThat(e.actor().userId()).isEqualTo(admin.userId());
+        });
   }
 
   @Test

@@ -322,7 +322,8 @@ public final class CodiViewCards {
 
   private static final Map<String, String> JOB_TYPES =
       Map.of(
-          "WORKSHEET", "학습지", "EXPECTED", "예상문제", "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료");
+          "WORKSHEET", "학습지", "EXPECTED", "예상문제", "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료",
+          "HIT_REPORT", "적중률 리포트");
 
   /** 「예상문제 · 가명중 2학년 기말 · 이유」. 사람이 쓴 글은 publicText로 거르고 짧게 자른다. */
   static String jobLine(JsonNode job, boolean withReason) {

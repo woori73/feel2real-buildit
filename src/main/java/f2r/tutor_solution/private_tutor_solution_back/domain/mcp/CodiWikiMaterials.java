@@ -38,6 +38,8 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 class CodiWikiMaterials {
   static final String TOOL = "save_wiki_material";
+  /** 기출 시험지를 적중률 리포트 공정(PC 작업 HIT_REPORT)에 맡기는 도구(원장 지시 2026-12-15). 첨부를 묶는 방식은 위와 같다. */
+  static final String HIT_TOOL = "hit_report_request";
   static final Map<String, String> TYPES = Map.of("SCHOOL_PRINT", "학습자료", "PAST_EXAM", "기출");
   /** 승인 카드는 30분 동안 누를 수 있다. 조금 더 두고 지운다. */
   static final Duration KEEP = Duration.ofMinutes(40);
@@ -54,6 +56,7 @@ class CodiWikiMaterials {
   private final Clock clock;
   private final Map<String, Staged> staged = new LinkedHashMap<>();
   private HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+  @Autowired(required = false) private f2r.tutor_solution.private_tutor_solution_back.domain.inbox.InboxService inbox;
 
   @Autowired
   CodiWikiMaterials(WikiIdentitySigner signer, ObjectMapper json,
@@ -87,6 +90,59 @@ class CodiWikiMaterials {
             "required", List.of("school", "grade", "year", "semester", "exam", "material_type"),
             "additionalProperties", false),
         "annotations", Map.of("readOnlyHint", false, "destructiveHint", false));
+  }
+
+  static Map<String, Object> hitDefinition() {
+    var text = Map.of("type", "string", "minLength", 1, "maxLength", 100);
+    return Map.of(
+        "name", HIT_TOOL,
+        "title", "적중률 리포트 맡기기",
+        "description", "원장이 이 대화에 첨부한 기출 시험지 사진·PDF 전체를 한 PDF로 묶어 적중률 리포트 공정에 맡기는 승인 카드를 만든다."
+            + " 원장이 카드를 누르면 작업자가 내신 Wiki 자료와 대조해 리포트 초안(판정 제안)과 블로그 카드를 만들어 코디로 돌려준다."
+            + " 판정 확정은 원장이 하고, 확정되면 기출 원본과 확정 분석이 내신 Wiki에 올라간다.",
+        "inputSchema", Map.of(
+            "type", "object",
+            "properties", Map.of(
+                "school", text, "grade", text, "semester", text, "exam", text,
+                "year", Map.of("type", "integer", "minimum", 2000, "maximum", 2100),
+                "subject", Map.of("type", "string", "maxLength", 80, "default", "영어"),
+                "title", Map.of("type", "string", "maxLength", 150)),
+            "required", List.of("school", "grade", "year", "semester", "exam"),
+            "additionalProperties", false),
+        "annotations", Map.of("readOnlyHint", false, "destructiveHint", false));
+  }
+
+  /** 적중률 리포트 맡기기: 기출로 묶어 잠시 두고, 카드에는 맡길 시험과 쪽 수를 보인다. */
+  Draft stageHitReport(AuthenticatedPrincipal owner, JsonNode args, List<byte[]> pages) {
+    var copy = args.isObject() ? ((ObjectNode) args).deepCopy() : json.createObjectNode();
+    copy.put("material_type", "PAST_EXAM");
+    if (copy.path("title").asText("").isBlank()) copy.put("title", "기출 시험지");
+    var staged = stage(owner, copy, pages);
+    var draft = staged.arguments();
+    draft.put("purpose", HIT_TOOL);
+    String context = String.join(" · ", draft.get("school").asText(), draft.get("grade").asText(),
+        draft.get("year").asInt() + " " + draft.get("semester").asText() + " " + draft.get("exam").asText(), draft.get("subject").asText());
+    return new Draft(draft, "적중률 리포트 맡기기 · " + context + " · 기출 시험지 " + draft.get("files").asInt()
+        + "장 · 판정 확정은 원장님, 확정 뒤 기출·분석을 내신 Wiki에 올림");
+  }
+
+  /** 원장이 카드를 누른 뒤에만: 잠시 둔 PDF를 자료함에 두고 HIT_REPORT 작업을 대기열에 올린다. */
+  Map<String, Object> applyHitReport(AuthenticatedPrincipal owner, JsonNode args) throws Exception {
+    if (inbox == null || !HIT_TOOL.equals(args.path("purpose").asText())) throw McpOAuth.error(403, "tool_not_granted");
+    Staged file;
+    String key = args.path("upload").asText("");
+    synchronized (this) {
+      expire();
+      file = staged.get(key);
+    }
+    if (file == null || file.owner() != owner.userId()) throw McpOAuth.error(409, "올려 둔 첨부가 만료됐습니다. 사진을 다시 보내 주세요.");
+    Map<String, Object> exam = new LinkedHashMap<>();
+    for (String field : List.of("school", "grade", "semester", "exam", "subject")) exam.put(field, args.path(field).asText(""));
+    exam.put("year", args.path("year").asInt());
+    var job = inbox.hitReport(owner, file.pdf(), args.path("title").asText("기출 시험지"), exam);
+    synchronized (this) { staged.remove(key); }
+    return Map.of("queued", true, "jobId", job.get("jobId"), "pages", file.pages(),
+        "message", "적중률 리포트 작업을 맡겼습니다. 끝나면 판정 제안과 카드를 코디로 알려 드립니다.");
   }
 
   /** 모델 인자를 확인하고 첨부를 한 PDF로 묶어 잠시 둔다. 돌려준 인자(upload 열쇠 포함)가 승인 카드에 저장된다. */

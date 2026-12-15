@@ -386,4 +386,57 @@ class McpToolParityTest {
       verifyNoInteractions(materials);
     }
   }
+
+  @Test
+  void givenAttachedExamPhotosAndWikiConsent_whenModelRequestsHitReport_thenOwnerCardThenJobQueued() throws Exception {
+    // given: 원장이 기출 시험지 사진을 붙였고 내신 Wiki 동의·작업 초안 권한이 있다
+    var materials = mock(CodiWikiMaterials.class);
+    ReflectionTestUtils.setField(codi, "wikiMaterials", materials);
+    var owner = connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT, "wiki:read")).principal();
+    var staged = json.createObjectNode().put("school", "가상중").put("upload", "staged-key").put("files", 2)
+        .put("purpose", CodiWikiMaterials.HIT_TOOL);
+    when(materials.stageHitReport(any(), any(), any()))
+        .thenReturn(new CodiWikiMaterials.Draft(staged, "적중률 리포트 맡기기 · 가상중 · 기출 시험지 2장"));
+    when(materials.applyHitReport(any(), eq(staged))).thenReturn(Map.of("queued", true, "jobId", "job-1",
+        "message", "적중률 리포트 작업을 맡겼습니다."));
+    try (var turn = codi.open(owner, 12, "app")) {
+      assertThat(catalog(turn.bearer())).doesNotContainKey(CodiWikiMaterials.HIT_TOOL);
+      turn.bindAttachments(List.of(new byte[] {1}, new byte[] {2}));
+
+      // when
+      var listed = catalog(turn.bearer());
+      var reply = call(turn.bearer(), CodiWikiMaterials.HIT_TOOL, Map.of("school", "가상중", "grade", "1학년", "year", 2026,
+          "semester", "2학기", "exam", "기말고사"));
+
+      // then: 목록에 보이고, 부르면 카드만 생기며 작업은 원장이 누른 뒤 원장 학원으로 맡겨진다
+      assertThat(listed).containsKey(CodiWikiMaterials.HIT_TOOL);
+      assertThat(reply.toString()).contains("AWAITING_OWNER_BUTTON");
+      verify(materials, never()).applyHitReport(any(), any());
+      var card = turn.decisions().getFirst();
+      assertThat(card.displaySummary()).contains("적중률 리포트 맡기기", "기출 시험지 2장");
+      assertThat(codi.approve(owner, 12, "app", card).toString()).contains("적중률 리포트 작업을 맡겼습니다");
+      var principal = org.mockito.ArgumentCaptor.forClass(
+          f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal.class);
+      verify(materials).applyHitReport(principal.capture(), eq(staged));
+      assertThat(principal.getValue().codiAcademyId()).isEqualTo(12L);
+    }
+  }
+
+  @Test
+  void givenAttachedPhotosWithoutDraftScope_whenListing_thenHitReportToolIsNotOffered() throws Exception {
+    // given
+    var materials = mock(CodiWikiMaterials.class);
+    ReflectionTestUtils.setField(codi, "wikiMaterials", materials);
+    var owner = connect("TUTOR", Set.of("wiki:read")).principal();
+    try (var turn = codi.open(owner, 12, "app")) {
+      turn.bindAttachments(List.of(new byte[] {1}));
+      // when
+      var listed = catalog(turn.bearer());
+      var reply = call(turn.bearer(), CodiWikiMaterials.HIT_TOOL, Map.of("school", "가상중"));
+      // then
+      assertThat(listed).doesNotContainKey(CodiWikiMaterials.HIT_TOOL);
+      assertThat(reply.path("isError").asBoolean()).isTrue();
+      verifyNoInteractions(materials);
+    }
+  }
 }

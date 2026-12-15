@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -94,6 +95,7 @@ public class HitReports {
   private final HitReportItemRepository items;
   private final EasyTutorAccessService access;
   private final JdbcTemplate jdbc;
+  private final ApplicationEventPublisher events;
 
   public List<EasyBusinessResponse> businesses(AuthenticatedPrincipal actor) {
     return access.allowedBusinesses(actor);
@@ -237,6 +239,7 @@ public class HitReports {
       report.confirmedAt = report.updatedAt = now();
       report.confirmedBy = actor.userId();
       report.shareToken = UUID.randomUUID().toString();
+      events.publishEvent(new HitReportConfirmed(report.id, actor));
     }
     return savedWorkspace(actor, report);
   }

@@ -594,6 +594,9 @@ public class CodiAgentMcp {
         : forCodiChat(gateway.tools(identity), wikiConsent(identity));
     if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity))
       available.add(CodiWikiMaterials.definition());
+    if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity)
+        && identity.scopes().contains(McpOAuth.COORD_DRAFT))
+      available.add(CodiWikiMaterials.hitDefinition());
     if (turn != null && phoneTasks != null && phoneTasks.offered(turn.owner)) {
       available.add(phoneTaskDefinition());
       available.add(phoneScreenReadDefinition());
@@ -890,6 +893,17 @@ public class CodiAgentMcp {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))
           throw McpOAuth.error(403, "tool_not_granted");
         var draft = wikiMaterials.stage(i.principal(), args, turn.attachments());
+        propose(turn, name, draft.arguments(), draft.summary());
+        var reply = new LinkedHashMap<String, Object>(awaitingOwner(name));
+        reply.put("summary", draft.summary());
+        return new ToolReply(reply, false);
+      }
+    }
+    if (CodiWikiMaterials.HIT_TOOL.equals(name)) {
+      synchronized (turn) {
+        if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i) || !i.scopes().contains(McpOAuth.COORD_DRAFT))
+          throw McpOAuth.error(403, "tool_not_granted");
+        var draft = wikiMaterials.stageHitReport(i.principal(), args, turn.attachments());
         propose(turn, name, draft.arguments(), draft.summary());
         var reply = new LinkedHashMap<String, Object>(awaitingOwner(name));
         reply.put("summary", draft.summary());
@@ -1684,6 +1698,11 @@ public class CodiAgentMcp {
     if (CodiWikiMaterials.TOOL.equals(decision.tool())) {
       if (!wikiConsent(i) || wikiMaterials == null) throw McpOAuth.error(403, "wiki_consent_required");
       return wikiMaterials.apply(i.principal(), decision.arguments());
+    }
+    if (CodiWikiMaterials.HIT_TOOL.equals(decision.tool())) {
+      if (!wikiConsent(i) || wikiMaterials == null || !i.scopes().contains(McpOAuth.COORD_DRAFT))
+        throw McpOAuth.error(403, "tool_not_granted");
+      return wikiMaterials.applyHitReport(i.principal().forCodiAcademy(academy), decision.arguments());
     }
     if (PHONE_APPROVE.equals(decision.tool())) {
       if (phoneTasks == null) throw McpOAuth.error(403, "tool_not_granted");
