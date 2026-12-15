@@ -21,9 +21,10 @@ public final class PhoneSafety {
   private PhoneSafety() {}
 
   private static final Pattern FINAL_ACTION = Pattern.compile(
-      "결제|송금|이체|입금|출금|주문|구매|구입|삭제|지우기|휴지통|비우기|전송|보내기|발송|탈퇴|해지|해약|신청|제출|가입하기|로그인|확인\\s*및\\s*동의"
+      // 「주문내역」「결제 내역」처럼 지난 기록을 보는 메뉴는 마지막 동작이 아니다(쿠팡 주문내역, 2026-12-15 실사용).
+      "(결제|송금|이체|입금|출금|주문|구매|구입)(?!\\s*(내역|목록|조회|상세|기록|현황|배송))|삭제|지우기|휴지통|비우기|전송|보내기|발송|탈퇴|해지|해약|신청|제출|가입하기|로그인|확인\\s*및\\s*동의"
           + "|호출|충전|구독|예약\\s*(확정|하기)"
-          + "|\\b(pay|payment|checkout|purchase|buy|order|transfer|delete|remove|erase|trash|send|submit|sign\\s*in|log\\s*in|login)\\b"
+          + "|\\b(pay|payment|checkout|purchase|buy|order(?!\\s*(list|history|status|details?)\\b)|transfer|delete|remove|erase|trash|send|submit|sign\\s*in|log\\s*in|login)\\b"
           // 계정 고르기도 사람이 누른다(비서 설치 대행, 2026-12-12).
           + "|계정\\s*(선택|고르기)|\\bchoose\\s+an?\\s+account\\b");
   // 가격이 적힌 단추(유료 앱 「₩3,300」, 결제 화면의 금액 단추)도 사람이 누른다. 단 정보 줄은 아니다(아래 infoRow).

@@ -405,6 +405,31 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenOwnerApprovesFromCodiScreen_whenApproving_thenReopensPausedAppAndTaps() {
+    // given: 쿠팡에서 멈췄고, 원장이 코디 화면으로 와서 [눌러도 돼요]를 누른다(2026-12-15 실사용)
+    var phone = phone(7, stateIn("com.coupang.mobile", "쿠팡", button("결제", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+    var paused = loop.run(7, "결제 눌러 줘");
+    var front = new String[] {PhoneTaskLoop.CODI_APP};
+    phone.answer("state", params -> PhoneTaskLoop.CODI_APP.equals(front[0])
+        ? stateIn(PhoneTaskLoop.CODI_APP, "코디", button("눌러도 돼요", 900))
+        : stateIn("com.coupang.mobile", "쿠팡", button("결제", 2000)));
+    phone.answer("app", params -> {
+      front[0] = params.path("package").asText();
+      return "\"ok\"";
+    });
+
+    // when
+    var result = loop.approve(7, paused.pendingId());
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(front[0]).isEqualTo("com.coupang.mobile");
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+  }
+
+  @Test
   void givenExpiredApproval_whenApproving_thenRefused() {
     // given
     var phone = phone(7, state("카카오톡", button("전송", 2000)));
@@ -854,6 +879,33 @@ class PhoneTaskLoopTest {
     assertThat(store.screens).isEmpty(); // 사진은 보관하지 않는다
     assertThat(store.events).containsExactly("7:read_screen:ok"); // 기록은 동작·결과만
     assertThat(loop.snapshot(7).runningGoal()).isNull(); // 작업 자리를 잡지 않는다
+  }
+
+  @Test
+  void givenTaskJustReturnedToCodi_whenReadingScreen_thenReadsTheAppItWorkedIn() {
+    // given: 도우미가 플레이 스토어에서 일을 마치고 코디로 돌아왔다(2026-12-15 「AI 찾아보자」 실사용)
+    var front = new String[] {"com.android.vending"};
+    var phone = phone(7, "");
+    phone.answer("state", params -> PhoneTaskLoop.CODI_APP.equals(front[0])
+        ? stateIn(PhoneTaskLoop.CODI_APP, "코디", text("AI 찾아보자", 300))
+        : stateIn("com.android.vending", "Play 스토어", text("AI 검색 결과", 300)));
+    phone.answer("app", params -> {
+      front[0] = params.path("package").asText();
+      return "\"ok\"";
+    });
+    moves.add(move("phone_done", "result", "검색했어요"));
+    var loop = loop(5, 60);
+    loop.run(7, "AI 찾아보자");
+    assertThat(front[0]).isEqualTo(PhoneTaskLoop.CODI_APP);
+
+    // when
+    var read = loop.readScreen(7);
+
+    // then: 코디 대화창이 아니라 플레이 스토어를 읽고, 다시 코디로 돌아온다
+    assertThat(read.status()).isEqualTo(Status.DONE);
+    assertThat(read.packageName()).isEqualTo("com.android.vending");
+    assertThat(read.lines()).contains("AI 검색 결과");
+    assertThat(front[0]).isEqualTo(PhoneTaskLoop.CODI_APP);
   }
 
   @Test

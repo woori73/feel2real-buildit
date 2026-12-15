@@ -203,5 +203,18 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.finalActionText("검색")).isFalse();
     assertThat(PhoneSafety.finalActionText(null)).isFalse();
   }
-}
 
+  @Test
+  void givenHistoryMenus_whenCheckingFinalAction_thenOnlyRealOrderButtonsStop() {
+    // given / when / then: 지난 기록을 보는 메뉴는 그냥 누른다(쿠팡 「주문내역」, 2026-12-15 실사용)
+    assertThat(PhoneSafety.finalAction(button("주문내역"))).isFalse();
+    assertThat(PhoneSafety.finalAction(button("결제 내역"))).isFalse();
+    assertThat(PhoneSafety.finalAction(button("주문목록"))).isFalse();
+    assertThat(PhoneSafety.finalAction(button("Order history"))).isFalse();
+    // 실제 주문·결제 단추는 여전히 멈춘다
+    assertThat(PhoneSafety.finalAction(button("주문하기"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("결제"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("구매하기"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("Place order"))).isTrue();
+  }
+}
