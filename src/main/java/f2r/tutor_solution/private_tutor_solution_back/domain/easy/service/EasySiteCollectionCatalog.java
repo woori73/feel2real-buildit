@@ -70,7 +70,7 @@ public final class EasySiteCollectionCatalog {
       card("NH_CARD", "NH농협카드", "https://card.nonghyup.com/"),
       new Site("HOMETAX", Category.HOMETAX, "국세청 홈택스", "https://www.hometax.go.kr/", null,
           List.of(Dataset.CARD_PURCHASE),
-          "사업용 신용카드 사용내역은 카드사 사이트와 같은 자료입니다. 한 곳에서만 올리세요. 전자세금계산서·현금영수증은 은행 거래와 겹쳐"
+          "사업용 신용카드 사용내역은 카드사 사이트와 같은 자료입니다. 카드사 자료를 먼저 올렸으면 같은 날·같은 금액 거래는 중복으로 빠집니다(홈택스를 먼저 올리고 카드사를 나중에 올리면 겹칠 수 있으니 한 곳에서만 올리세요). 전자세금계산서·현금영수증은 은행 거래와 겹쳐"
               + " 두 번 잡히므로 장부에 올리지 말고 대조용으로만 봅니다."),
       new Site("CREFIA_CARDSALES", Category.CREFIA, "여신금융협회 카드매출 조회", "https://www.cardsales.or.kr/",
           null, List.of(Dataset.CARD_SALES),

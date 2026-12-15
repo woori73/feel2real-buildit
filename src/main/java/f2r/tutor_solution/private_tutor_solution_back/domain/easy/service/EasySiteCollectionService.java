@@ -224,6 +224,11 @@ public class EasySiteCollectionService {
     }
   }
 
+  /** 홈택스에서 내려받은 사업용 신용카드 매입 자료인가(카드사 자료와 같은 거래). */
+  static boolean isHometaxCardCopy(Site site, Dataset dataset) {
+    return site.category() == EasySiteCollectionCatalog.Category.HOMETAX && dataset == Dataset.CARD_PURCHASE;
+  }
+
   static CollectionParsedRow toParsedRow(int rowNo, SiteRow row, Site site, Dataset dataset,
       String accountRef, LocalDate from, LocalDate to, Map<String, Integer> occurrence) {
     LocalDate occurredOn = parseDate(row.date(), "rows[" + rowNo + "].date");
@@ -239,6 +244,12 @@ public class EasySiteCollectionService {
     String counterparty = maskLongDigits(clip(row.counterparty(), 100));
     String description = maskLongDigits(clip(row.description(), 200));
     String approvalNo = clip(row.approvalNo(), 40);
+    // 홈택스 사업용 신용카드 = 카드사 사용내역의 사본. 승인번호를 쓰지 않아 「같은 날·같은 방향·같은 금액 카드 거래」 중복 판정
+    // (EasyLedgerOverlap)을 타게 한다 → 카드사 파일로 이미 넣은 거래는 두 번째 비용으로 잡히지 않는다.
+    boolean hometaxCardCopy = isHometaxCardCopy(site, dataset);
+    if (hometaxCardCopy) {
+      approvalNo = null;
+    }
 
     String payMethod = switch (dataset) {
       case BANK_ACCOUNT -> "계좌";
@@ -258,6 +269,9 @@ public class EasySiteCollectionService {
     putIfPresent(raw, "counterparty", counterparty);
     putIfPresent(raw, "description", description);
     putIfPresent(raw, "approval_no", approvalNo);
+    if (hometaxCardCopy) {
+      raw.put("dedupe_note", "홈택스 사업용 신용카드: 카드사 자료와 같은 날·같은 금액이면 중복으로 제외");
+    }
     if (row.balance() != null) {
       raw.put("balance", row.balance());
     }

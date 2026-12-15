@@ -93,6 +93,85 @@ class CoordLedgerFileImportTest {
   }
 
   @Test
+  void givenCardCompanyUsageCsv_whenPrepareWithCardSiteCode_thenCardPurchaseDraftWithUseAndCancelTotals() {
+    // given
+    var file = files.stage(1L, "req-1", "csv", StatementFixtures.cardUsageCsv());
+
+    // when
+    var draft = importer.prepare(OWNER, 7L, file, "shinhan_card", null, null);
+
+    // then
+    assertThat(draft.plan()).containsEntry("siteCode", "SHINHAN_CARD").containsEntry("dataset", "CARD_PURCHASE")
+        .containsEntry("accountRef", "신한카드 사업용카드").containsEntry("count", 3).containsEntry("grossTotal", 186_000L);
+    assertThat(draft.aiTitle()).isEqualTo("신한카드 카드 사용내역 · 2026-11-04 ~ 2026-11-15 · 3건 · 사용 153,000원 · 취소 33,000원"
+        + " → 장부 저장 · 출처 원장 첨부");
+  }
+
+  @Test
+  void givenCardUsageWithoutOrWithBankSiteCode_whenPrepare_thenAsksWhichCardCompany() {
+    // given
+    var file = files.stage(1L, "req-1", "csv", StatementFixtures.cardUsageCsv());
+
+    // when & then
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, file, null, null, null))
+        .hasMessageContaining("카드 사용내역입니다").hasMessageContaining("SHINHAN_CARD");
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, file, "KB_BANK", null, null))
+        .hasMessageContaining("카드사 siteCode가 아닙니다");
+  }
+
+  @Test
+  void givenHometaxBusinessCardXlsx_whenPrepare_thenHometaxSiteCardPurchaseAndDedupeNote() {
+    // given
+    var file = files.stage(1L, "req-1", "xlsx", uncheck(StatementFixtures::hometaxCardXlsx));
+
+    // when
+    var draft = importer.prepare(OWNER, 7L, file, "SHINHAN_CARD", null, null);
+
+    // then
+    assertThat(draft.plan()).containsEntry("siteCode", "HOMETAX").containsEntry("dataset", "CARD_PURCHASE")
+        .containsEntry("count", 2);
+    assertThat(draft.aiTitle()).contains("사업용 신용카드 사용내역").contains("사용 153,000원")
+        .contains("같은 날·같은 금액 거래는 빼고 저장");
+  }
+
+  @Test
+  void givenHometaxTaxInvoiceOrCashReceipt_whenPrepare_thenEvidenceOnlySummaryAndNoPreview() {
+    // given
+    var invoice = files.stage(1L, "req-1", "csv", StatementFixtures.hometaxTaxInvoiceCsv());
+    var receipt = files.stage(1L, "req-2", "csv", StatementFixtures.hometaxCashReceiptCsv());
+
+    // when & then
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, invoice, null, null, null))
+        .isInstanceOfSatisfying(CoordLedgerFileImport.EvidenceOnly.class, e -> {
+          assertThat(e.summary()).containsEntry("status", "EVIDENCE_ONLY").containsEntry("kind", "전자세금계산서")
+              .containsEntry("count", 2).containsEntry("issuedTotal", 385_000L);
+          assertThat(e.getMessage()).contains("대조용").doesNotContain("000-00-");
+        });
+    assertThatThrownBy(() -> importer.prepare(OWNER, 7L, receipt, null, null, null))
+        .isInstanceOfSatisfying(CoordLedgerFileImport.EvidenceOnly.class,
+            e -> assertThat(e.summary()).containsEntry("kind", "현금영수증").containsEntry("cancelTotal", 10_000L));
+    org.mockito.Mockito.verifyNoInteractions(sites);
+  }
+
+  @Test
+  void givenFormats_whenDatasetAndDefaultRef_thenReuseExistingDatasets() {
+    // given
+    var hometax = f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasySiteCollectionCatalog
+        .find("HOMETAX").orElseThrow();
+    var fmt = f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyStatementFileParser.Format.class;
+
+    // when / then
+    assertThat(CoordLedgerFileImport.dataset(Enum.valueOf(fmt, "CARD_PURCHASE"))).isEqualTo("CARD_PURCHASE");
+    assertThat(CoordLedgerFileImport.dataset(Enum.valueOf(fmt, "HOMETAX_CARD_PURCHASE"))).isEqualTo("CARD_PURCHASE");
+    assertThat(CoordLedgerFileImport.dataset(Enum.valueOf(fmt, "BANK"))).isEqualTo("BANK_ACCOUNT");
+    assertThat(CoordLedgerFileImport.dataset(Enum.valueOf(fmt, "CREFIA_CARDSALES"))).isEqualTo("CARD_SALES");
+    assertThatThrownBy(() -> CoordLedgerFileImport.dataset(Enum.valueOf(fmt, "HOMETAX_TAX_INVOICE")))
+        .hasMessageContaining("대조용");
+    assertThat(CoordLedgerFileImport.defaultRef(Enum.valueOf(fmt, "HOMETAX_CARD_PURCHASE"), hometax))
+        .isEqualTo("국세청 홈택스 사업용카드");
+  }
+
+  @Test
   void givenOwnerScreenTotalsDifferent_whenPrepare_thenRejectedWithoutDraft() {
     // given
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());

@@ -278,6 +278,42 @@ class EasySiteCollectionServiceTest {
   }
 
   @Test
+  @DisplayName("given 홈택스 사업용 신용카드 행(승인번호 있음) when 행 변환 then 승인번호를 버려 카드사 자료와 같은 날·금액 중복 판정을 탄다")
+  void hometaxCardRowIsLooseForDedupe() {
+    // given
+    var site = EasySiteCollectionCatalog.find("HOMETAX").orElseThrow();
+    var use = new SiteRow("2026-10-02", "OUT", 33_000L, "가나문구", "사업용 신용카드 사용내역", "71110001", null, null);
+
+    // when
+    var parsed = EasySiteCollectionService.toParsedRow(1, use, site, Dataset.CARD_PURCHASE, "홈택스 사업용카드",
+        LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), new HashMap<>());
+
+    // then
+    assertThat(parsed.rawJson()).doesNotContain("approval_no").contains("dedupe_note");
+    assertThat(parsed.externalId()).isNull();
+    assertThat(EasyLedgerOverlap.isLooseCardRow(parsed)).isTrue();
+  }
+
+  @Test
+  @DisplayName("given 카드사 사이트 행 when 행 변환 then 승인번호를 그대로 둔다(느슨한 중복 판정 아님)")
+  void cardCompanyRowKeepsApprovalNo() {
+    // given
+    var site = EasySiteCollectionCatalog.find("SHINHAN_CARD").orElseThrow();
+    var use = new SiteRow("2026-10-02", "OUT", 33_000L, "가나문구", null, "71110001", null, null);
+
+    // when
+    var parsed = EasySiteCollectionService.toParsedRow(1, use, site, Dataset.CARD_PURCHASE, "신한 사업용카드",
+        LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), new HashMap<>());
+
+    // then
+    assertThat(parsed.rawJson()).contains("\"approval_no\":\"71110001\"").doesNotContain("dedupe_note");
+    assertThat(EasyLedgerOverlap.isLooseCardRow(parsed)).isFalse();
+    assertThat(EasySiteCollectionService.isHometaxCardCopy(site, Dataset.CARD_PURCHASE)).isFalse();
+    assertThat(EasySiteCollectionService.isHometaxCardCopy(EasySiteCollectionCatalog.find("HOMETAX").orElseThrow(),
+        Dataset.CARD_PURCHASE)).isTrue();
+  }
+
+  @Test
   @DisplayName("given 원승인일 없는 카드 취소 when 행 변환 then 연결 없이 검토 메모를 단다")
   void unlinkedCardCancellationGetsReviewNote() {
     // given

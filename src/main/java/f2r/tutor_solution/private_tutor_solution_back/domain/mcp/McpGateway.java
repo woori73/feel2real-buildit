@@ -507,7 +507,7 @@ public class McpGateway {
         + " 기관이 예약·예정으로 표시한 행의 번호(1부터)만 scheduledRows에 넣으세요. 이 행은 장부에 저장되지 않으며 예정 건수로 표시합니다."
         + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다."
         + " 저장 전에 같은 값에 preview:true를 더해 부르면 저장하지 않고 summary(새로 넣을 건수·합계 / 이미 장부에 있어 제외할 건수·합계)를 돌려줍니다. 그 summary를 원장에게 보여 주고 동의하면 preview 없이 저장합니다."
-        + " 장부에 이미 있는 거래는 넣지 않습니다(승인번호 없는 카드 행은 카드사 표기가 달라도 같은 날·금액이면 이미 있는 것으로 봅니다). 관리자와 easy-collect:write 별도 동의가 필요합니다.",
+        + " 장부에 이미 있는 거래는 넣지 않습니다(승인번호 없는 카드 행은 카드사 표기가 달라도 같은 날·금액이면 이미 있는 것으로 봅니다. siteCode=HOMETAX의 CARD_PURCHASE는 카드사 자료의 사본이라 승인번호가 있어도 이 규칙으로 중복을 뺍니다). 관리자와 easy-collect:write 별도 동의가 필요합니다.",
         Map.ofEntries(Map.entry("businessId",integer(1,Integer.MAX_VALUE)), Map.entry("siteCode",string()),
             Map.entry("dataset",Map.of("type","string","enum",List.of("BANK_ACCOUNT","CARD_PURCHASE","CARD_SALES"))),
             Map.entry("accountRef",string()), Map.entry("from",string()), Map.entry("to",string()),
@@ -805,11 +805,11 @@ public class McpGateway {
             "rules",Map.of("type","array","items",Map.of("type","object","properties",condition,
                 "required",List.of("txnId","target","direction","choice")))),List.of("requestId","answers")));
     out.add(draftTool("f2r_ledger_file_prepare",
-        "원장이 코디 대화에 첨부한 거래내역 파일(은행 거래내역 엑셀·CSV, 여신금융협회 카드매출 엑셀·CSV)을 읽어 장부 저장 초안을 만듭니다."
+        "원장이 코디 대화에 첨부한 거래내역 파일(은행 거래내역, 여신금융협회 카드매출, 카드사 사용내역, 홈택스 사업용 신용카드·전자세금계산서·현금영수증 엑셀·CSV)을 읽어 장부 저장 초안을 만듭니다."
             + " 형식은 머리글 이름으로 알아봅니다. 결과 summary의 기관·기간·건수·입금 합계·출금 합계(카드매출은 승인·취소)를 그대로 보여 주고"
             + " 동의하면 f2r_confirm으로 저장합니다(원본 보존·중복 제외·자동분류·카드 취소 역분개). fileId는 이번 턴 첨부 안내의 값이고,"
             + " 없으면 가장 최근 첨부 파일을 씁니다. 은행 파일은 siteCode(KB_BANK·SHINHAN_BANK 등)가 필요합니다. accountRef는 「국민-운영통장」처럼"
-            + " 계좌를 구분하는 짧은 이름이며 계좌번호는 넣지 않습니다. 원장이 은행 화면의 건수·합계를 말했으면 expected 값으로 넣어 대조합니다."
+            + " 계좌를 구분하는 짧은 이름이며 계좌번호는 넣지 않습니다. 카드사 사용내역은 siteCode(SHINHAN_CARD·KB_CARD 등)가 필요하고, 홈택스 사업용 신용카드는 카드사 파일로 이미 넣은 같은 날·같은 금액 거래를 빼고 저장하며, 세금계산서·현금영수증은 은행·카드와 겹치므로 저장하지 않고 status=EVIDENCE_ONLY 요약(대조용)만 돌려줍니다. 원장이 은행 화면의 건수·합계를 말했으면 expected 값으로 넣어 대조합니다."
             + " 머리글을 못 찾으면 원장에게 파일 맨 위 열 이름 줄을 그대로 알려 달라고 하세요. 비밀번호·계좌번호·카드번호는 묻지 않습니다.",
         Map.of("fileId", string(), "businessId", id, "siteCode", string(), "accountRef", string(), "requestId", string(),
             "expectedCount", Map.of("type", "integer", "minimum", 0),
