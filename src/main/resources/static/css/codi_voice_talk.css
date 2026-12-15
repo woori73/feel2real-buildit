@@ -11,3 +11,12 @@
 .codi-call-card p { grid-column: 1 / -1; margin: 0; font-size: .875rem; overflow-wrap: anywhere; }
 .codi-voice-pick:not(.codi-row) { min-height: 44px; margin-top: .2em; padding: 2px 12px; border: 1px solid var(--line, #d6ded4); border-radius: 12px;
   background: white; color: var(--muted, #55675b); font-size: .8125rem; }
+/* 같이 듣기: 듣고 기록 중 카드(입력창 바로 위) */
+.codi-meeting { margin: 0 0 .4em; padding: .5em .7em; border: 1px solid var(--line, #d6ded4); border-left: 4px solid #c0392b;
+  border-radius: 12px; background: white; font-size: .875rem; }
+.codi-meeting > strong { display: block; color: #c0392b; }
+.codi-meeting p { margin: .15em 0 0; overflow-wrap: anywhere; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.codi-meeting .codi-meeting-notice { color: var(--muted, #55675b); font-size: .8125rem; white-space: normal; }
+.codi-meeting-actions { display: flex; gap: 8px; margin-top: .4em; }
+.codi-meeting button { min-height: 36px; padding: 2px 14px; border: 1px solid var(--line, #d6ded4); border-radius: 18px;
+  background: white; color: var(--leaf, #315c48); font-size: .875rem; }
