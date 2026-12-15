@@ -129,12 +129,15 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         CodiCallService.appVisible(true);
+        TaskBubble.stop();
     }
 
     @Override
     public void onStop() {
         super.onStop();
         CodiCallService.appVisible(false);
+        // 휴대폰 작업이 다른 앱에서 돌아가면 그 화면 위에 코디가 하는 일·원장님 차례를 보인다.
+        TaskBubble.watch(this);
     }
 
     @Override
