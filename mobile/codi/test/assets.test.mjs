@@ -56,3 +56,13 @@ test('given the 0.4.2 launcher when resolving platform labels and package IDs th
   const ids = [...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map(match => match[1]);
   assert.deepEqual([...new Set(ids)], ['kr.co.feel2real.codi']);
 });
+
+test('given the Codi app when the first screen opens then the server already sees the app login mark', () => {
+  // given / when
+  const config = source('capacitor.config.js');
+  const marker = source('android/app/src/main/java/kr/co/feel2real/codi/AppLogin.java');
+
+  // then
+  assert.match(config, /appendUserAgent: 'CodiApp\/login1'/);
+  assert.match(marker, /UA_MARK = "CodiApp\/login1"/);
+});

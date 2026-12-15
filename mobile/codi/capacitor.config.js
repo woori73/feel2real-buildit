@@ -6,7 +6,8 @@ module.exports = {
   // Native bridge debug payloads can contain recognized speech. Never log them.
   loggingBehavior: 'none',
   ios: { includePlugins: ['@capacitor/app-launcher', '@capacitor/camera', '@capacitor/clipboard'] },
-  android: { webContentsDebuggingEnabled: false },
+  // 서버가 「앱 간편 로그인」(크롬 로그인 → 앱으로 돌아오기)을 쓸 새 앱인지 알도록, 첫 화면을 열기 전부터 표시를 붙인다(AppLogin.UA_MARK).
+  android: { webContentsDebuggingEnabled: false, appendUserAgent: 'CodiApp/login1' },
   webDir: '.build/www',
   server: { allowNavigation: [new URL(origin).hostname], errorPath: 'offline.html' }
 };
