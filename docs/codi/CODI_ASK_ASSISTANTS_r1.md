@@ -30,7 +30,7 @@
 
 - 보내기는 앱마다 10~12초 안: 서버가 `SENDING`으로 적는 순간 화면이 그 앱 공유 화면으로 입력칸을 먼저 채우고(`dispatchText`),
   도우미는 채워진 칸을 보고 보내기만 누른다. 공유가 안 오면 도우미가 약 4초 뒤 앱을 직접 열고 입력칸에 넣는다.
-- 지시문은 한 줄·600자 이내: 「F2R 비서방(roomId N) 질문 #질문-x: {질문} — 3~5문장으로 답해 assistant_room_post로 「이름」 이름으로 올려 줘」.
+- 지시문은 한 줄·600자 이내: 「F2R 비서방(roomId N) 질문 #질문-x: {질문} — 이 질문에 답해 assistant_room_post로 「이름」 이름으로 올려 줘」.
   질문을 넣어 비서가 비서방을 다시 읽지 않게 한다. 600자를 넘으면 질문 번호만 넣고 assistant_room_read로 읽게 한다.
 - 앱별 길 표: `src/main/resources/codi/ask-dispatch.json`(코드 수정 없이 고침). 지금은 네 앱 모두 `SHARE_INTENT`·`verified:false`(가정).
   실제 휴대폰에서 끝까지 해 본 앱만 `verified:true`로 바꾼다. 표에 없는 비서는 `UI_TYPE`(도우미가 직접 입력).

@@ -62,15 +62,15 @@ final class CodiAsk {
     String tag = MARK + code;
     String withQuestion, withoutQuestion;
     if (linkUrl != null) {
-      withQuestion = linkUrl + " F2R 비서방 질문 " + tag + ": " + oneLine(question) + " — 3~5문장으로 답해 이 링크 화면에 「"
+      withQuestion = linkUrl + " F2R 비서방 질문 " + tag + ": " + oneLine(question) + " — 이 질문에 답해 이 링크 화면에 「"
           + entry.roomLabel() + "」 이름으로 남겨 줘. 첫 줄에 " + tag + "를 적어 줘.";
-      withoutQuestion = linkUrl + " 이 링크의 F2R 비서방 질문 " + tag + "에 3~5문장으로 답해 「" + entry.roomLabel()
+      withoutQuestion = linkUrl + " 이 링크의 F2R 비서방 질문 " + tag + "에 답해 「" + entry.roomLabel()
           + "」 이름으로 남겨 줘. 첫 줄에 " + tag + "를 적어 줘.";
     } else {
       withQuestion = "F2R 비서방(roomId " + roomId + ") 질문 " + tag + ": " + oneLine(question)
-          + " — 3~5문장으로 답해 assistant_room_post로 「" + entry.roomLabel() + "」 이름으로 올려 줘. 첫 줄에 " + tag + "를 적어 줘.";
+          + " — 이 질문에 답해 assistant_room_post로 「" + entry.roomLabel() + "」 이름으로 올려 줘. 첫 줄에 " + tag + "를 적어 줘.";
       withoutQuestion = "F2R 비서방(roomId " + roomId + ") 질문 " + tag
-          + "을 assistant_room_read로 읽고 3~5문장으로 답해 assistant_room_post로 「" + entry.roomLabel() + "」 이름으로 올려 줘.";
+          + "을 assistant_room_read로 읽고 답해 assistant_room_post로 「" + entry.roomLabel() + "」 이름으로 올려 줘.";
     }
     if (question != null && !question.isBlank() && withQuestion.length() <= INSTRUCTION_LIMIT) return withQuestion;
     return withoutQuestion;
@@ -83,7 +83,7 @@ final class CodiAsk {
 
   static String questionPost(String code, String question) {
     return "[코디 질문 " + MARK + code + "]\n" + question.strip()
-        + "\n3~5문장으로 답해 이 글에 답글로 올려 주세요(답글이 어려우면 첫 줄에 " + MARK + code + "를 적어 주세요).";
+        + "\n이 글에 답글로 답해 주세요(답글이 어려우면 첫 줄에 " + MARK + code + "를 적어 주세요).";
   }
 
   static String oneLine(String text) {

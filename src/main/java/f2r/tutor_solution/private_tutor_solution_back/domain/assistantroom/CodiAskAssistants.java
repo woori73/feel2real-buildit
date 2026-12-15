@@ -350,6 +350,7 @@ public class CodiAskAssistants {
    * 코디가 대신 묻는 비서(RELAY)에 한 곳씩: 도우미가 앱을 이름으로 열어 질문을 넣고 보내고, 답이 다 나오면 읽어 온다.
    * 읽어 온 답은 고치지 않고 「{방 이름} · 코디 전달」로 비서방 질문 글에 답글로 올린다(맞추기가 그 글을 그 비서의 답으로 본다).
    * AI 앱 대화창의 「전송」은 서버가 확인해 바로 누르고(학생 이름·연락처가 든 글은 승인 카드), 결제·발급·로그인은 누르지 않는다.
+   * 원장이 묻기 카드에서 승인한 그 앱·그 질문의 「전송」 한 번은 앱마다 다시 묻지 않는다({@link #grant}).
    */
   void relay(long runId, long userId, long academy) {
     for (var answer : answers.findByRunIdOrderByIdAsc(runId)) {
@@ -370,7 +371,7 @@ public class CodiAskAssistants {
       try {
         for (int attempt = 0; attempt < BUSY_RETRIES; attempt++) {
           result = phoneTasks.start(userId, academy, relayGoal(entry, question), "codi-ask-" + runId + "-" + entry.id(), null,
-              late -> {});
+              late -> {}, grant(entry, question));
           if (result.status() != PhoneTaskRunner.Status.BUSY) break;
           pause.run();
         }
@@ -403,10 +404,19 @@ public class CodiAskAssistants {
     }
   }
 
+  /**
+   * 승인 카드로 미리 승인한 보내기(원장 결정 2026-12-15 「카드 승인으로 보내기」): 카드가 보인 그 앱(패키지, 카카오톡은 대화방 이름)에
+   * 카드가 보인 그 질문을 보내는 「전송」 한 번. 휴대폰 쪽이 다른 검사를 모두 다시 하고 한 번만 쓴다.
+   */
+  static PhoneTaskRunner.SendGrant grant(AssistantCatalog.Entry entry, String question) {
+    return new PhoneTaskRunner.SendGrant(question, entry.androidPackage(), entry.roomLabel());
+  }
+
   /** 도우미에게 주는 목표: 그 앱을 열어 질문을 그대로 묻고, 답이 끝날 때까지 기다려 답 전체를 고치지 않고 돌려준다. */
   static String relayGoal(AssistantCatalog.Entry entry, String question) {
     String open = entry.androidPackage() != null && entry.androidPackage().equals("com.kakao.talk")
         ? "카카오톡을 열고 채팅 탭 위쪽이나 친구 탭의 「" + entry.roomLabel() + "」 대화방(모두의 AI)을 여세요."
+            + " 거기 없으면 아래 「더보기」 탭에서 「모두의AI」 아이콘을 눌러 「" + entry.roomLabel() + "」 대화방을 여세요."
         : "「" + entry.roomLabel() + "」 앱을 phone_open_app으로 여세요(이름: " + entry.roomLabel() + ").";
     return entry.name() + "에게 질문하고 답을 받아 오는 일입니다. " + open
         + " 대화 입력칸에 아래 질문을 한 글자도 바꾸지 말고 넣고 「전송」을 phone_tap으로 누르세요. 답이 다 나올 때까지(글이 더 늘지 않을 때까지)"

@@ -429,7 +429,7 @@ class CodiAskAssistantsTest {
   @Test
   void givenRelayAnswerRead_whenRelaying_thenPostedAsRelayReplyAndMatchedToThatAssistant() {
     // given
-    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any()))
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.BUSY, "다른 작업"),
             PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "  에이닷올 답: 월수금 저녁반이 좋아요.  "));
     when(rooms.postAsRelay(eq(owner), eq(5L), anyString(), eq("에이닷올"), anyString(), eq(100L))).thenAnswer(i -> {
@@ -452,7 +452,7 @@ class CodiAskAssistantsTest {
   @Test
   void givenHelperStopped_whenRelaying_thenStoppedWithReasonAndNoPost() {
     // given
-    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any()))
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.HUMAN_INPUT, "로그인 화면이에요."));
     long askId = started("kt-eumcube");
 
@@ -463,6 +463,41 @@ class CodiAskAssistantsTest {
     verify(rooms, never()).postAsRelay(any(), anyLong(), anyString(), anyString(), anyString(), any());
     assertThat(answerOf("kt-eumcube").getState()).isEqualTo("STOPPED");
     assertThat(answerOf("kt-eumcube").getNote()).startsWith("로그인 화면이에요.").contains("이음큐브");
+  }
+
+  @Test
+  void givenApprovedAskCard_whenRelaying_thenPhoneTaskCarriesSendGrantForThatAppAndQuestion() {
+    // given: 원장이 카드에서 승인(원장 결정 2026-12-15 「카드 승인으로 보내기」)
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any(), any()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.HUMAN_INPUT, "멈춤"));
+    long askId = started("kakao-toktok");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+
+    // then: 카드에 보인 질문 그대로·그 앱 패키지·대화방 이름이 그 작업에만 실린다
+    var goal = ArgumentCaptor.forClass(String.class);
+    var grant = ArgumentCaptor.forClass(PhoneTaskRunner.SendGrant.class);
+    verify(phone).start(eq(7L), eq(3L), goal.capture(), eq("codi-ask-" + askId + "-kakao-toktok"), eq(null), any(),
+        grant.capture());
+    assertThat(grant.getValue().pkg()).isEqualTo("com.kakao.talk");
+    assertThat(grant.getValue().label()).isEqualTo("톡톡박사");
+    assertThat(grant.getValue().question()).contains("겨울방학 특강 시간표를 어떻게 짤까요?").doesNotContain("김민수");
+    assertThat(goal.getValue()).endsWith("질문: " + grant.getValue().question());
+  }
+
+  @Test
+  void givenCatalogEntryWithoutPackage_whenMakingGrant_thenNameUsedToFindApp() {
+    // given
+    var adot = new AssistantCatalog().find("adot-all").orElseThrow();
+
+    // when
+    var grant = CodiAskAssistants.grant(adot, "학원 겨울방학 특강 홍보 문구 한 줄");
+
+    // then
+    assertThat(grant.pkg()).isNull();
+    assertThat(grant.label()).isEqualTo("에이닷올");
+    assertThat(grant.question()).isEqualTo("학원 겨울방학 특강 홍보 문구 한 줄");
   }
 
   @Test
@@ -483,7 +518,9 @@ class CodiAskAssistantsTest {
     String adotGoal = CodiAskAssistants.relayGoal(adot, "방학 특강 추천");
 
     // then
-    assertThat(kakaoGoal).contains("카카오톡").contains("톡톡박사").endsWith("질문: 방학 특강 추천");
+    assertThat(kakaoGoal).contains("카카오톡").contains("톡톡박사").contains("채팅 탭").contains("친구 탭")
+        .contains("「더보기」 탭").contains("「모두의AI」 아이콘").endsWith("질문: 방학 특강 추천");
+    assertThat(adotGoal).doesNotContain("더보기");
     assertThat(adotGoal).contains("phone_open_app").contains("에이닷올").contains("로그인");
   }
 
