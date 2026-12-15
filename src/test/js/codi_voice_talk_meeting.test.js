@@ -135,3 +135,34 @@ test('given 같이 듣기 중 when 기록만 하는 차례(답 없음)와 빈 �
   assert.deepEqual(spoken, ['답입니다']);
   listening = false;
 });
+
+test('given 같이 듣기 중 when 말소리 없는 차례가 49분 동안 이어지면 then 멈추지 않는다', async () => {
+  // given: 빈 차례마다 1분씩 흐른다
+  let clock = 0, turns = 0; const notices = [];
+  const loop = createTalkLoop({
+    listen: async () => { turns++; clock += 60 * 1000; if (turns >= 49) loop.stop(); return ''; },
+    send: async () => '', speak: async () => {},
+    state: () => {}, message: text => notices.push(text), patient: () => true, now: () => clock
+  });
+  // when
+  loop.start();
+  for (let i = 0; i < 120; i++) await tick();
+  // then
+  assert.equal(turns, 49);
+  assert.deepEqual(notices, []);
+});
+
+test('given 같이 듣기 중 when 마지막 말소리 뒤 50분이 지나면 then 같이 듣기를 멈추고 알린다', async () => {
+  // given
+  let clock = 0; const notices = [];
+  const loop = createTalkLoop({
+    listen: async () => { clock += 10 * 60 * 1000; return ''; },
+    send: async () => '', speak: async () => {},
+    state: () => {}, message: text => notices.push(text), patient: () => true, now: () => clock
+  });
+  // when
+  loop.start();
+  for (let i = 0; i < 40; i++) await tick();
+  // then
+  assert.deepEqual(notices, ['50분 동안 말소리가 없어 같이 듣기를 멈췄습니다.']);
+});

@@ -65,12 +65,15 @@
    * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
    * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
    */
+  /** 같이 듣기에서 말소리 없이 기다리는 시간(원장 2026-12-15: 20번 → 50분). */
+  const PATIENT_SILENCE_MS = 50 * 60 * 1000;
+
   function createTalkLoop({ listen, send, speak, state, message, maxMisses = 2,
-    prepare = async () => {}, patient = () => false }) {
+    prepare = async () => {}, patient = () => false, now = Date.now, patientMs = PATIENT_SILENCE_MS }) {
     // patient(): 같이 듣기 중에는 조용한 차례나 답 없는 차례(기록만 함)에도 멈추지 않고 계속 듣는다.
     let running = false, generation = 0;
     async function run(turn) {
-      let misses = 0, notice = '';
+      let misses = 0, notice = '', lastHeard = now();
       // 전화 시작 전에 재생 중인 소리를 멈추고 스피커·마이크가 풀릴 때까지 기다린다.
       try { await prepare(); } catch (error) { /* 소리 정리가 실패해도 듣기는 시도한다 */ }
       if (!running || turn !== generation) return;
@@ -84,11 +87,16 @@
         if (!running || turn !== generation) return;
         // 한국어는 한두 어절도 온전한 대답이다(「관악캠퍼스가 맞다」「응」). 글자가 있으면 보내고 판단은 코디가 한다.
         if (!heard.replace(/[\p{P}\s]+/gu, '')) {
-          // 같이 듣기 중에는 잡음 차례가 이어져도 한참(20번) 더 듣는다. 계속 빈 차례만 돌면 멈춘다.
-          if (++misses >= (patient() ? 20 : maxMisses)) { notice = patient() ? '말소리를 여러 번 듣지 못해 음성 대화를 멈췄습니다.' : '말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'; break; }
+          // 같이 듣기 중에는 횟수 대신 시간으로 본다: 마지막 말소리 뒤 50분 동안 계속 듣는다(원장 2026-12-15).
+          // 듣기만 하는 동안은 모델 토큰이 들지 않는다(받아쓰기만).
+          if (patient()) {
+            if (now() - lastHeard >= patientMs) { notice = '50분 동안 말소리가 없어 같이 듣기를 멈췄습니다.'; break; }
+            continue;
+          }
+          if (++misses >= maxMisses) { notice = '말소리를 두 번 듣지 못해 음성 대화를 멈췄습니다.'; break; }
           continue;
         }
-        misses = 0;
+        misses = 0; lastHeard = now();
         state('thinking');
         let answer = '';
         try { answer = speakableText(await send(heard, () => running && turn === generation)); } catch (error) { answer = ''; }
