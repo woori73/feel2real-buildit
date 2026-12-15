@@ -17,8 +17,9 @@
    * 화면 보임이 바뀔 때 할 일. 코디 통화 중(앱의 「코디 통화 중」 알림)에는 다른 앱으로 가거나 돌아와도 세션을 내리거나
    * 다시 그리지 않는다(대화 루프가 다른 앱 위에서도 듣고 보내고 답한다). 통화가 끝나면 예전처럼 숨김 → 멈춤, 보임 → 다시 확인.
    */
-  function visibilityAction({ hidden, calling }) {
-    if (calling) return 'keep';
+  // 파일 고르기(동영상·사진 고르기 창)로 잠깐 나갔다 올 때도 그대로 둔다(원장 실사용 2026-12-15: 돌아오며 대화를 다시 그려 고른 영상 카드가 지워졌다).
+  function visibilityAction({ hidden, calling, picking }) {
+    if (calling || picking) return 'keep';
     return hidden ? 'suspend' : 'refresh';
   }
 
@@ -125,7 +126,21 @@
     app.classList.add('checking');
     session(null);
   }
+  // 파일 고르기 창이 열려 있는 동안(+돌아온 뒤 잠깐)은 세션을 내리거나 다시 그리지 않는다.
+  let pickUntil = 0;
+  const picking = () => {
+    if (Date.now() >= pickUntil) return false;
+    if (!document.hidden) pickUntil = Math.min(pickUntil, Date.now() + 3000);
+    return true;
+  };
+  document.addEventListener('click', event => {
+    if (event.target instanceof HTMLInputElement && event.target.type === 'file') pickUntil = Date.now() + 30 * 60 * 1000;
+  }, true);
+  for (const name of ['change', 'cancel']) document.addEventListener(name, event => {
+    if (event.target instanceof HTMLInputElement && event.target.type === 'file') pickUntil = Math.min(pickUntil, Date.now() + 3000);
+  }, true);
   window.Capacitor?.Plugins?.App?.addListener?.('appStateChange', event => {
+    if (picking()) return;
     if (event.isActive) void refreshSession(); else suspend();
   });
   navigator.serviceWorker?.addEventListener('message', event => {
@@ -133,12 +148,12 @@
   });
   const calling = () => Boolean(window.codiCallActive?.());
   document.addEventListener('resume', () => {
-    if (visibilityAction({ hidden: document.hidden, calling: calling() }) === 'refresh') void refreshSession();
+    if (visibilityAction({ hidden: document.hidden, calling: calling(), picking: picking() }) === 'refresh') void refreshSession();
   });
-  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pagehide', () => { if (!picking()) suspend(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void refreshSession(); });
   document.addEventListener('visibilitychange', () => {
-    const action = visibilityAction({ hidden: document.hidden, calling: calling() });
+    const action = visibilityAction({ hidden: document.hidden, calling: calling(), picking: picking() });
     if (action === 'suspend') suspend();
     else if (action === 'refresh') void refreshSession();
   });

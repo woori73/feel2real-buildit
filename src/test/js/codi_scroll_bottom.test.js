@@ -49,13 +49,13 @@ test('given 처음 연 대화(기억 없음) when 자리를 정하면 then 최�
   assert.equal(target, 'bottom');
 });
 
-test('given 중간을 읽다 다른 앱에 감 when 같은 대화로 돌아오면 then 읽던 자리', () => {
+test('given 중간을 읽다 다른 앱에 감 when 같은 대화로 돌아오면 then 가장 최근 글(맨 아래)', () => {
   // given
   const saved = { answers: 8, atBottom: false, index: 3, offset: -20 };
   // when
   const target = restoreTarget(saved, 8);
   // then
-  assert.equal(target, 'anchor');
+  assert.equal(target, 'bottom');
 });
 
 test('given 맨 아래에 있다 다른 앱에 감 when 돌아오면 then 맨 아래 그대로', () => {

@@ -234,13 +234,35 @@
   function splitVideo(roomId, attachmentId, targetMb = SPLIT_MB) {
     return call(splitPath(roomId, attachmentId), json('POST', { targetMb }));
   }
+  // 비서방에서 올린 뒤 나눌 영상(원장 실사용 2026-12-15): SPLIT_MB보다 큰 영상마다 올린 글의 첨부 번호.
+  function splitTargets(files, post, splitMb = SPLIT_MB) {
+    const attachments = Array.isArray(post?.attachments) ? post.attachments : [];
+    const ids = [];
+    for (const file of Array.isArray(files) ? files : []) {
+      if (!isVideoFile(file) || !(Number(file.size) > splitMb * MB)) continue;
+      const free = a => a?.attachmentId != null && !ids.includes(a.attachmentId);
+      const found = attachments.find(a => free(a) && a.filename === uploadName(file))
+        || attachments.find(a => free(a) && (String(a.contentType || '').startsWith('video/') || isVideoName(a.filename)));
+      if (found?.attachmentId != null) ids.push(found.attachmentId);
+    }
+    return ids;
+  }
+
+  // 올린 뒤 한 줄: 「올렸어요」 · 「올렸어요 · 4조각으로 나눴어요」 · 나누기 실패면 그 사실.
+  function uploadDoneMessage(parts, splitFailed, splitMb = SPLIT_MB) {
+    let text = '올렸어요.';
+    if (splitFailed) text += ' ' + splitMb + 'MB로 나누지 못했어요. 영상 글의 「나누기」를 다시 눌러 주세요.';
+    else if (Number(parts) > 1) text += ' ' + splitMb + 'MB 이하 ' + parts + '조각으로 나눴어요.';
+    return text;
+  }
+
   // 원장 방 목록(최근 활동 순)과 기본 방(없으면 서버가 만든다).
   function listRooms() { return call(''); }
   function defaultRoom() { return call('/default', { method: 'POST' }); }
 
   const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
     postsPath, farFromBottom, outsideSheet, fileExt, isVideoName, isVideoFile, uploadName, sizeLabel, checkFiles, uploadBatches,
-    progressLabel, splitPath, uploadPost, splitVideo, listRooms, defaultRoom,
+    progressLabel, splitPath, uploadPost, splitVideo, listRooms, defaultRoom, splitTargets, uploadDoneMessage,
     LINK_STATUS, API, ACCEPT, VIDEO_ACCEPT, MAX_FILES, OTHER_MAX, VIDEO_MAX, REQUEST_MAX, SPLIT_MB, MB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
@@ -491,11 +513,22 @@
     });
   }
 
-  function postWithFiles(text) {
-    return uploadPost(current.roomId, chosen, text, (loaded, total, step, steps) => {
+  // 올리고, 30MB보다 큰 영상은 바로 30MB 이하로 나눈다. 돌려주는 값: 결과 한 줄.
+  async function postWithFiles(text) {
+    const files = chosen;
+    const post = await uploadPost(current.roomId, files, text, (loaded, total, step, steps) => {
       if (progress) { progress.hidden = false; progress.value = Math.floor(loaded / total * 100); }
       say(progressLabel(loaded, total, step, steps));
     });
+    const targets = splitTargets(files, post);
+    let parts = 0, splitFailed = false;
+    for (const id of targets) {
+      if (progress) progress.hidden = true;
+      say('올렸어요. ' + SPLIT_MB + 'MB 이하로 나누는 중…');
+      try { parts += Number((await splitVideo(current.roomId, id))?.parts) || 0; }
+      catch (error) { if (error?.status !== 409) splitFailed = true; }
+    }
+    return uploadDoneMessage(parts, splitFailed);
   }
 
   $('codiRoomWrite').addEventListener('submit', async event => {
@@ -503,18 +536,19 @@
     const field = $('codiRoomBody'), text = field.value.trim();
     if (busy || !current || (!text && !chosen.length)) return;
     busy = true;
+    let done = '';
     try {
-      if (chosen.length) await postWithFiles(text);
+      if (chosen.length) done = await postWithFiles(text);
       else await call('/' + current.roomId + '/posts', json('POST', { requestId: root.crypto.randomUUID(), body: text }));
       field.value = '';
       chosen = [];
       if (picker) picker.value = '';
       if (videoPicker) videoPicker.value = '';
       showChosen();
-      say('');
+      say(done);
       await loadPosts(true);
       dialog.scrollTo?.({ top: 0, behavior: 'smooth' });
-    } catch (error) { say(error.message); } finally {
+    } catch (error) { say('올리지 못했어요. ' + (error.message || '')); } finally {
       busy = false;
       if (progress) progress.hidden = true;
     }

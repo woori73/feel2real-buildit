@@ -246,3 +246,36 @@ test('given 확장자 없는 갤러리 영상 when 올릴 이름을 만들고 �
   assert.equal(checkFiles([file]), '');
   assert.match(checkFiles([{ name: 'clip.3gp', type: 'video/3gpp', size: 10 }]), /mp4·mov·webm/);
 });
+
+test('given 30MB보다 큰 영상과 작은 사진 when 올린 뒤 나눌 대상을 고르면 then 큰 영상의 첨부 번호만', () => {
+  // given
+  const files = [
+    { name: 'clip.mp4', type: 'video/mp4', size: 105 * room.MB },
+    { name: 'small.mp4', type: 'video/mp4', size: 10 * room.MB },
+    { name: 'photo.jpg', type: 'image/jpeg', size: 2 * room.MB },
+  ];
+  const post = { attachments: [
+    { attachmentId: 7, filename: 'clip.mp4', contentType: 'video/mp4' },
+    { attachmentId: 8, filename: 'small.mp4', contentType: 'video/mp4' },
+    { attachmentId: 9, filename: 'photo.jpg', contentType: 'image/jpeg' },
+  ] };
+  // when
+  const ids = room.splitTargets(files, post);
+  // then
+  assert.deepEqual(ids, [7]);
+});
+
+test('given 서버가 이름을 바꿔 저장 when 나눌 대상을 고르면 then 영상 첨부로 찾는다', () => {
+  // given
+  const files = [{ name: '1000035496', type: 'video/mp4', size: 105 * room.MB }];
+  const post = { attachments: [{ attachmentId: 3, filename: 'video-1.mp4', contentType: 'video/mp4' }] };
+  // when / then
+  assert.deepEqual(room.splitTargets(files, post), [3]);
+});
+
+test('given 올리기 결과 when 한 줄을 만들면 then 성공·조각 수·나누기 실패를 알린다', () => {
+  // given / when / then
+  assert.equal(room.uploadDoneMessage(0, false), '올렸어요.');
+  assert.equal(room.uploadDoneMessage(4, false), '올렸어요. 30MB 이하 4조각으로 나눴어요.');
+  assert.match(room.uploadDoneMessage(0, true), /올렸어요\. 30MB로 나누지 못했어요/);
+});
