@@ -53,7 +53,7 @@
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
   <link rel="stylesheet" href="/css/codi_assistant_room.css?v=10-video-pick">
   <script defer src="/js/codi_ask_panel.js?v=1"></script>
-  <script defer src="/js/codi_assistant_room.js?v=9-tidy"></script>
+  <script defer src="/js/codi_assistant_room.js?v=10-short"></script>
   <script defer src="/js/codi_video_to_room.js?v=2"></script>
   <script defer src="/js/codi_assistant_gather.js?v=4-connect-how"></script>
   <script defer src="/js/codi_menu_assistants.js?v=4-home-progress"></script>
@@ -189,13 +189,11 @@
           <button type="button" id="codiRoomBack" class="codi-room-back">← 방 목록</button>
           <h2 id="codiRoomName" class="codi-room-name"></h2>
           <p id="codiRoomTopic" class="codi-history-note"></p>
-          <p class="codi-history-note codi-room-hint">영상은 코디에게 「비서방에 영상 올려 줘」라고 말하면 카드로 올려 드려요.</p>
+          <p class="codi-history-note codi-room-hint">대부분은 코디 대화에서 말하면 돼요(예: 「비서방에 영상 올려 줘」, 「비서들에게 물어봐」).</p>
           <p id="codiRoomResult" class="codi-room-write-status" role="status" aria-live="polite"></p>
           <ol id="codiRoomPosts" class="codi-room-posts" aria-label="비서방 글"></ol>
           <button type="button" id="codiRoomMore" class="codi-room-more" hidden>이전 글 더 보기</button>
-          <!-- 원장 실사용(2026-12-15): 지난 글이 길고 아래에 올리기·링크가 늘 펼쳐져 정신없음 → 접어 두고, 평소에는 코디 대화에서 말하면 카드로 한다. -->
-          <details id="codiRoomTools" class="codi-room-tools">
-            <summary>직접 하기 (올리기 · 비서 링크 · 방 관리)</summary>
+          <!-- 원장 실사용(2026-12-15): 비상시에도 올리기·비서 링크는 바로 보이게 두고, 비서 글은 짧게 접는다. 평소에는 코디 대화에서 말하면 카드로 한다. -->
           <form id="codiRoomWrite" class="codi-room-write">
             <textarea id="codiRoomBody" maxlength="4000" rows="3" aria-label="원장으로 글쓰기" placeholder="원장으로 글쓰기 (학생 실명·연락처는 쓰지 마세요)"></textarea>
             <input type="file" id="codiRoomFiles" multiple hidden accept="image/jpeg,image/png,video/*,video/mp4,video/quicktime,video/webm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,.xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.mp4,.mov,.webm">
@@ -223,14 +221,17 @@
             </div>
             <ul id="codiRoomLinkList" class="codi-history-list" aria-label="비서 링크 목록"></ul>
           </details>
+
+          <div class="codi-room-actions">
+            <button type="button" id="codiRoomSummary" class="codi-room-primary">코디에게 정리 부탁</button>
+          </div>
+          <details class="codi-room-tools">
+            <summary>방 관리</summary>
             <div class="codi-room-actions">
               <button type="button" id="codiRoomCloseRoom">방 닫기</button>
               <button type="button" id="codiRoomDelete">방 지우기</button>
             </div>
           </details>
-          <div class="codi-room-actions">
-            <button type="button" id="codiRoomSummary" class="codi-room-primary">코디에게 정리 부탁</button>
-          </div>
         </section>
         <div class="codi-room-jump">
           <button type="button" id="codiRoomToBottom" class="codi-room-to-bottom" aria-label="맨 아래로 내려가기" hidden>
