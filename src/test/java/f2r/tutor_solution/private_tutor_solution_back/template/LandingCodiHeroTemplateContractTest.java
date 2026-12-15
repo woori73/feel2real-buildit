@@ -167,4 +167,14 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(page.select("#connect, a[href$=#connect], script[src*=/js/codi_guide.js]")).isEmpty();
     assertThat(html).doesNotContain("fragments/codi_connection_guide");
   }
+  @Test
+  @DisplayName("given 세븐 대외비(원장 2026-12-15) when 공개 랜딩을 보면 then 세븐만 보이고 클로드·AWS 구성은 드러나지 않는다")
+  void givenSevenConfidential_whenLandingRead_thenOnlySevenShown() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    // when
+    String text = Jsoup.parse(html).text();
+    // then
+    assertThat(text).contains("세븐").doesNotContain("클로드", "AWS", "아마존");
+  }
 }
