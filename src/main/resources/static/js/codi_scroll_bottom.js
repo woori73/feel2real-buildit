@@ -13,13 +13,12 @@
   /**
    * 다시 그린 대화를 어디에 둘지.
    * saved: 떠나기 전 기억(없으면 처음 연 것). answers: 다시 그린 뒤 답 개수.
-   * 처음 열면 맨 아래(최신 답), 자리를 비운 사이 새 답이 왔으면 새 질문의 시작, 맨 아래에 있었으면 맨 아래, 아니면 읽던 자리.
+   * 처음 열면 맨 아래(최신 답), 자리를 비운 사이 새 답이 왔으면 새 질문의 시작, 그 밖에는 맨 아래(최신 글).
+   * 원장 실사용 2026-12-15: 다른 앱에 갔다 오면 「가장 최근 글로 시작」해야 한다(읽던 자리 되돌리기는 맨 위로 가는 일이 남아 뺐다).
    */
   function restoreTarget(saved, answers) {
-    if (!saved) return 'bottom';
-    if (answers > saved.answers) return 'newest';
-    if (saved.atBottom) return 'bottom';
-    return 'anchor';
+    if (saved && answers > saved.answers) return 'newest';
+    return 'bottom';
   }
 
   // 맨 아래에 붙어 있던 대화의 글·표가 그린 뒤에 커지면(늦게 그린 글꼴·마크업 등) 맨 아래를 지킨다. 붙어 있지 않으면 그대로 둔다.
@@ -59,7 +58,7 @@
 
   // ---------- 읽던 자리 지키기 ----------
   function keepPlace(log) {
-    let owner = null, saved = null, restoring = true, settle = 0, until = 0, stuck = false;
+    let owner = null, saved = null, restoring = true, settle = 0, until = 0, stuck = false, placed = false;
     // 새로고침(앱 업데이트 등)에도 자리를 잃지 않게 탭 안에만 둔다. 다른 계정이면 쓰지 않는다.
     try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (_) { saved = null; }
     const messages = () => log.querySelectorAll(MESSAGES);
@@ -88,10 +87,8 @@
         const questions = log.querySelectorAll('.codi-question');
         const start = questions[questions.length - 1] || list[list.length - 1];
         log.scrollTop += start.getBoundingClientRect().top - log.getBoundingClientRect().top;
-      } else {
-        const anchor = list[Math.min(mine.index, list.length - 1)];
-        log.scrollTop += anchor.getBoundingClientRect().top - log.getBoundingClientRect().top - mine.offset;
       }
+      placed = true;
       return true;
     }
     function finish() { restoring = false; settle = 0; remember(); }
@@ -114,7 +111,8 @@
       settle = setTimeout(finish, SETTLE_MS);
     }).observe(log, { childList: true, subtree: true });
     // 사용자가 직접 움직이거나 입력·보내기를 하면 되돌리기를 멈춘다(새로 보낸 질문은 codi_work_agent.js가 맞춘다).
-    const stop = () => { if (restoring && owner) { clearTimeout(settle); finish(); } };
+    // 다시 그린 대화를 한 번이라도 맞추기 전(빈 화면)에 닿은 손길로는 멈추지 않는다(멈추면 맨 위에서 시작했다).
+    const stop = () => { if (restoring && owner && placed) { clearTimeout(settle); finish(); } };
     for (const type of ['touchstart', 'wheel', 'keydown', 'pointerdown', 'submit', 'input'])
       document.addEventListener(type, stop, { capture: true, passive: true });
     log.addEventListener('scroll', remember, { passive: true });
@@ -124,7 +122,7 @@
       if (!next) { restoring = true; clearTimeout(settle); settle = 0; return; } // 숨는 중: 지운 화면을 기억하지 않는다.
       if (saved && saved.owner !== next) saved = null;
       owner = next;
-      restoring = true; until = Date.now() + 10000;
+      restoring = true; placed = false; until = Date.now() + 10000;
       if (messages().length && place()) { clearTimeout(settle); settle = setTimeout(finish, SETTLE_MS); }
     });
   }

@@ -153,7 +153,7 @@ test('given 긴 대화 when 처음 열면 then 최신 답이 보이는 맨 아�
   await expect.poll(() => page.locator('#codiWorkLog').evaluate(l => l.scrollHeight - l.scrollTop - l.clientHeight)).toBeLessThan(4);
 });
 
-test('given 대화 중간을 읽던 중 when 다른 앱에 갔다 돌아오면 then 읽던 자리 그대로다', async ({ page }) => {
+test('given 대화 중간을 읽던 중 when 다른 앱에 갔다 돌아오면 then 가장 최근 글(맨 아래)에서 시작한다', async ({ page }) => {
   // given
   await open(page, { agentEngine:true, toolsConnected:true, width:412, height:915 });
   await page.route('**/codi-agent/session', route => route.fulfill({ json:session(long(8)) }));
@@ -169,8 +169,9 @@ test('given 대화 중간을 읽던 중 when 다른 앱에 갔다 돌아오면 t
   await expect(page.locator('#codiWorkLog .codi-answer')).toHaveCount(8);
   await page.waitForTimeout(400);
   await shot(page, 'scroll-after-return');
-  // then
-  expect(Math.abs(await log.evaluate(l => l.scrollTop) - before)).toBeLessThan(4);
+  // then: 원장 결정 2026-12-15 — 돌아오면 읽던 자리 대신 가장 최근 글
+  expect(before).toBeGreaterThan(0);
+  await expect.poll(() => log.evaluate(l => l.scrollHeight - l.scrollTop - l.clientHeight)).toBeLessThan(4);
 });
 
 test('given 자리를 비운 사이 새 답이 옴 when 돌아오면 then 새 질문과 답의 시작이 보인다', async ({ page }) => {

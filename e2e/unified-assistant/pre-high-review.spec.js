@@ -88,6 +88,10 @@ test('given 6부 1회를 일부 틀리고 비운 응시 when 결과에서 칩을
   const blank = page.locator('[data-qid="r4"]');
   await expect(blank).toHaveClass(/ec-focus/);
   await expect(blank.locator('.ph-rv-yours.is-blank')).toContainText('무응답');
+  // 번호를 누르면 그 문항만 보이는 오답 문항 페이지(#1852) — 칩은 결과 화면에 있으므로 먼저 결과로 돌아간다
+  await expect(page.locator('.ec-one-nav')).toContainText('21번');
+  await page.locator('.ec-one-nav [data-ec-one-back]').click();
+  await expect(page.locator('.ec-one-nav')).toHaveCount(0);
   // 해설이 없으면 빈칸 대신 「해설 준비 중」
   await page.locator('[data-ec-jump="r1"]').click();
   await expect(page.locator('[data-qid="r1"] .ph-rv-pending')).toHaveText('해설 준비 중');

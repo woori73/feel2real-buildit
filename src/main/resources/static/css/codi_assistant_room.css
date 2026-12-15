@@ -137,3 +137,5 @@
 .codi-video-room button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #86a594; background: #fff; color: var(--ink); font: inherit; }
 .codi-video-room .codi-video-room-go { background: var(--leaf); border-color: var(--leaf); color: #fff; font-weight: 600; }
 .codi-video-room .codi-video-room-pick-big { width: 100%; min-height: 56px; margin: 4px 0 8px; background: var(--leaf); border-color: var(--leaf); color: #fff; font-weight: 700; font-size: 1.05rem; }
+.codi-room-write-status { margin: 6px 2px 0; font-size: 1rem; font-weight: 600; color: #20563d; }
+.codi-room-write-status:empty { display: none; }

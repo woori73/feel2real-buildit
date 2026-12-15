@@ -33,3 +33,14 @@ test('given 통화가 아닐 때 when 숨김·보임 then 예전처럼 멈추고
   assert.equal(leaving, 'suspend');
   assert.equal(returning, 'refresh');
 });
+
+test('given 동영상 고르기 창으로 잠깐 나감 when 숨김·보임 then 대화를 내리거나 다시 그리지 않는다', () => {
+  // given
+  const picking = true;
+  // when
+  const leaving = visibilityAction({ hidden: true, calling: false, picking });
+  const returning = visibilityAction({ hidden: false, calling: false, picking });
+  // then
+  assert.equal(leaving, 'keep');
+  assert.equal(returning, 'keep');
+});
