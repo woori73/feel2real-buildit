@@ -193,6 +193,19 @@ def init_db():
             created_at TEXT NOT NULL
         )''')
         conn.execute('CREATE INDEX IF NOT EXISTS idx_final_deliverable_context ON final_deliverables(school, grade, year, semester, exam, kind)')
+        # 적중률 리포트(원장 지시 2026-12-15): 실제 시험지와 우리 예상문제·직보를 대조한 결과물을 시험 Context별로 보관한다.
+        # final_deliverables의 kind CHECK를 다시 만들지 않으려고 같은 모양의 별도 테이블로 둔다.
+        conn.execute('''CREATE TABLE IF NOT EXISTS hit_report_deliverables (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject TEXT NOT NULL DEFAULT '영어',
+            school TEXT NOT NULL DEFAULT '', grade TEXT NOT NULL DEFAULT '',
+            year INTEGER NOT NULL, semester TEXT NOT NULL DEFAULT '', exam TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            original_name TEXT NOT NULL DEFAULT '', original_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+            original_blob BLOB NOT NULL, html_text TEXT NOT NULL DEFAULT '', json_text TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        )''')
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_hit_report_context ON hit_report_deliverables(school, grade, year, semester, exam)')
         # 교과서 DB(TextbookDatabase). 예전에는 원본 파일이 브라우저 IndexedDB, 목록이 localStorage에만
         # 있어서 브라우저 정리·기기 변경·workspace namespace 변경으로 통째로 사라졌다. 이제 학교 프린트와
         # 같은 방식으로 원본 blob + 추출 HTML을 서버 SQLite(/opt/buildit-wiki/data/app.db, 배포 시 보존)에
@@ -2142,6 +2155,74 @@ def open_final_deliverable_json(deliverable_id: int):
         return Response(row['json_text'], media_type='application/json; charset=utf-8')
 
 
+@app.post('/api/hit-report-deliverables', status_code=201)
+def create_hit_report_deliverable(school: str = Form(...), grade: str = Form(...), year: int = Form(...),
+                                  semester: str = Form(...), exam: str = Form(...), title: str = Form(''),
+                                  original: Optional[UploadFile] = File(None),
+                                  json_file: Optional[UploadFile] = File(None), json_text: str = Form(''),
+                                  html_text: str = Form(''), subject: Annotated[str, Form(min_length=1, max_length=80)] = '영어'):
+    """적중률 리포트 1건 저장(원장 지시 2026-12-15). FINAL 완성본 저장과 같은 원본+HTML+JSON 방식이다."""
+    has_original = bool(original and original.filename)
+    canonical_html = html_text.strip()
+    if not has_original and not canonical_html:
+        raise HTTPException(status_code=400, detail='리포트 파일을 올리거나 HTML을 붙여넣어 주세요.')
+    original_name, original_type, original_bytes = '', 'application/octet-stream', b''
+    if has_original:
+        original_bytes = original.file.read()
+        if not original_bytes or len(original_bytes) > 30 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail='리포트 파일은 30MB 이하여야 합니다.')
+        original_name, original_type = original.filename[:255], original.content_type or 'application/octet-stream'
+    canonical_json = _validate_json_upload(json_file, json_text, required=False)
+    now = datetime.now().isoformat()
+    with get_db() as conn:
+        cursor = conn.execute('''INSERT INTO hit_report_deliverables
+            (subject, school, grade, year, semester, exam, title, original_name, original_type,
+             original_blob, html_text, json_text, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (subject.strip(), school.strip(), grade.strip(), year, semester.strip(), exam.strip(),
+             title.strip()[:150], original_name, original_type, original_bytes, canonical_html, canonical_json, now))
+        row = conn.execute('''SELECT id,subject,school,grade,year,semester,exam,title,original_name,created_at,
+            (CASE WHEN html_text <> '' THEN 1 ELSE 0 END) AS has_html
+            FROM hit_report_deliverables WHERE id=?''', (cursor.lastrowid,)).fetchone()
+        return dict(row)
+
+
+@app.get('/api/hit-report-deliverables')
+def list_hit_report_deliverables(school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어'):
+    with get_db() as conn:
+        rows = conn.execute('''SELECT id,subject,school,grade,year,semester,exam,title,original_name,created_at,
+            (CASE WHEN html_text <> '' THEN 1 ELSE 0 END) AS has_html
+            FROM hit_report_deliverables WHERE subject=? AND school=? AND grade=? AND year=? AND semester=? AND exam=?
+            ORDER BY id DESC''', (subject, school, grade, year, semester, exam)).fetchall()
+        return [dict(row) for row in rows]
+
+
+@app.get('/api/hit-report-deliverables/{report_id}/html')
+def open_hit_report_html(report_id: int):
+    with get_db() as conn:
+        row = conn.execute('SELECT html_text FROM hit_report_deliverables WHERE id=?', (report_id,)).fetchone()
+        if not row: raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
+        return Response(row['html_text'] or '', media_type='text/html; charset=utf-8')
+
+
+@app.get('/api/hit-report-deliverables/{report_id}/original')
+def open_hit_report_original(report_id: int):
+    with get_db() as conn:
+        row = conn.execute('SELECT original_blob,original_type,original_name FROM hit_report_deliverables WHERE id=?', (report_id,)).fetchone()
+        if not row or not row['original_name']: raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
+        safe_name = re.sub(r'[^0-9A-Za-z._-]', '_', row['original_name'])
+        return Response(row['original_blob'], media_type=row['original_type'], headers={'Content-Disposition': f'inline; filename="{safe_name}"'})
+
+
+@app.delete('/api/hit-report-deliverables/{report_id}', status_code=204)
+def delete_hit_report_deliverable(report_id: int):
+    """적중률 리포트 1건 삭제. FINAL 완성본 삭제와 같이 행을 지운다(되돌릴 수 없음)."""
+    with get_db() as conn:
+        if not conn.execute('SELECT 1 FROM hit_report_deliverables WHERE id=?', (report_id,)).fetchone():
+            raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
+        conn.execute('DELETE FROM hit_report_deliverables WHERE id=?', (report_id,))
+    return Response(status_code=204)
+
+
 # ==================================================================================
 # Digital Twin — HTML 업로드 기반 (AI 분석/Digital Twin 자동 생성 기능은 완전히 삭제됨)
 # ==================================================================================
@@ -3537,6 +3618,21 @@ def _final_deliverable_context_items(conn, kind: str, school: str, grade: str, y
     return items
 
 
+def _hit_report_context_items(conn, school: str, grade: str, year: int, semester: str, exam: str, subject: str = '영어') -> list:
+    """같은 시험 Context에 저장된 적중률 리포트. 지난 리포트를 다음 시험 준비·코디 답변에 참고한다."""
+    rows = conn.execute(
+        '''SELECT id, title, original_name, html_text, created_at FROM hit_report_deliverables
+           WHERE school=? AND grade=? AND year=? AND semester=? AND exam=? AND subject=? ORDER BY id DESC''',
+        (school, grade, year, semester, exam, subject),
+    ).fetchall()
+    return [{
+        'id': row['id'], 'type': 'hit_report', 'title': row['title'] or '적중률 리포트',
+        'created_at': row['created_at'], 'source': 'hit_report_deliverables',
+        'has_original': bool(row['original_name']), 'has_html': bool(row['html_text']),
+        'html_text': (row['html_text'] or '')[:_CONTEXT_BODY_MAX_CHARS] or None,
+    } for row in rows]
+
+
 def _final_original_html_body(conn, deliverable_id: int, original_name: str) -> Optional[str]:
     """html_text 없이 원본 HTML만 저장된 완성본(이미지가 base64로 들어 있어 큰 파일)은 읽을 때
     원본에서 본문을 뽑아 준다. 이미지(data URI)·script·style은 빠지고, DB 값은 바꾸지 않는다."""
@@ -3617,6 +3713,7 @@ def get_final_workspace_context(school: str, grade: str, year: int | None = None
         student_errors = _material_context_items(conn, 'student_wrong_note', school, grade, year, semester, exam, subject=subject)
         final_deliverables = _final_deliverable_context_items(conn, 'final', school, grade, year, semester, exam, subject=subject)
         generated_tests = _generated_test_context_items(conn, school, grade, exam, subject=subject)
+        hit_reports = _hit_report_context_items(conn, school, grade, year, semester, exam, subject=subject)
     weekly_exam_finals = weekly_exam.final_context_items(school, grade, year, semester, exam, subject=subject)
     context_budget = _apply_context_body_budget(past_exams, exam_analyses, ai_work_logs)
     return {
@@ -3633,6 +3730,7 @@ def get_final_workspace_context(school: str, grade: str, year: int | None = None
         'generated_tests': generated_tests,
         'final_deliverables': final_deliverables,
         'weekly_exam_finals': weekly_exam_finals,
+        'hit_report_deliverables': hit_reports,
     }
 
 

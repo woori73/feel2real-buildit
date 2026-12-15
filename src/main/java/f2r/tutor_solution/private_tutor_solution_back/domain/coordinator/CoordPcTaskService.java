@@ -49,9 +49,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class CoordPcTaskService {
 
   public static final String KIND = "PC_TASK";
-  static final Set<String> TYPES = Set.of("WORKSHEET", "EXPECTED", "JIKBO", "WEEKLY", "OTHER");
+  /** 적중률 리포트(원장 지시 2026-12-15): 실제 시험지와 우리 예상문제·직보를 대조하는 시험 뒤 공정. */
+  static final String HIT_REPORT = "HIT_REPORT";
+  static final Set<String> TYPES = Set.of("WORKSHEET", "EXPECTED", "JIKBO", "WEEKLY", "OTHER", HIT_REPORT);
   static final Map<String, String> TYPE_LABEL = Map.of("WORKSHEET", "학습지", "EXPECTED", "예상문제(FINAL)",
-      "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료");
+      "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료", HIT_REPORT, "적중률 리포트");
   static final int KEEP_DAYS = 14;
   static final Set<String> WORKERS = Set.of("ACADEMY_PC", "HOME_LAPTOP", "CLOUD");
   static final Map<String, String> WORKER_LABEL = Map.of("ACADEMY_PC", "학원 PC", "HOME_LAPTOP", "집 노트북", "CLOUD", "클라우드",
@@ -172,8 +174,8 @@ public class CoordPcTaskService {
       return view(job, !tutor);
     }
     String type = text(a, "type").toUpperCase();
-    if (!TYPES.contains(type)) throw new IllegalArgumentException("type은 WORKSHEET(학습지)·EXPECTED·JIKBO·WEEKLY·OTHER 중 하나입니다.");
-    if (tutor && !REVIEWED_TYPES.contains(type)) {
+    if (!TYPES.contains(type)) throw new IllegalArgumentException("type은 WORKSHEET(학습지)·EXPECTED·JIKBO·WEEKLY·OTHER·HIT_REPORT 중 하나입니다.");
+    if (tutor && !REVIEWED_TYPES.contains(type) && !HIT_REPORT.equals(type)) {
       throw new IllegalArgumentException("학원 제작 요청은 학습지·예상문제·직보·주간 시험지 중에서 골라 주세요.");
     }
     Map<String, Object> plan = new LinkedHashMap<>();
@@ -470,7 +472,7 @@ public class CoordPcTaskService {
     out.put("message", "FIX".equals(verdict)
         ? "고칠 점을 남겼습니다. 제작 세션이 고친 뒤 다시 다른 세션 " + REQUIRED_REVIEWS + "곳의 PASS가 필요합니다."
         : "검수 통과 " + passed + "/" + REQUIRED_REVIEWS + (passed >= REQUIRED_REVIEWS
-            ? " — 이제 원장님께 결과를 알리고 동의를 받아 내신 Wiki에 저장하세요."
+            ? " — 코디가 맡긴 일이라 이미 승인된 것이니, 묻지 않고 내신 Wiki에 저장한 뒤 원장님께 결과를 알리세요."
             : " — 다른 세션 " + (REQUIRED_REVIEWS - passed) + "곳 더 검수가 필요합니다."));
     return out;
   }
@@ -712,6 +714,38 @@ public class CoordPcTaskService {
     return s.toString();
   }
 
+  /**
+   * 적중률 리포트 공정 지시문(원장 지시 2026-12-15). 시험이 끝난 뒤 실제 시험지와 우리 자료(예상문제·직보·학습지·디지털 모의고사)를
+   * 문항마다 대조해 리포트를 만들고, 판정은 「제안」으로만 남긴다(확정은 원장). 끝나면 내신 Wiki(save_hit_report)와 F2R 적중 리포트 초안에 남긴다.
+   */
+  static String hitReportInstructions(JsonNode plan, String jobId) {
+    String ctx = ctxArgs(plan, plan.path("exam"));
+    StringBuilder s = new StringBuilder();
+    s.append("[적중률 리포트] ").append(plan.path("title").asText()).append(" (jobId ").append(jobId).append(")\n");
+    s.append("기준 문서: 저장소 docs/codi/HIT_REPORT_SPEC_r1.md와 docs/codi/HIT_REPORT_PROCESS_r1.md(있으면 이 공정 문서가 우선)를 먼저 끝까지 읽는다.\n");
+    s.append("1. 실제 시험지: 원장님 지시(instructions)에 적힌 사진·파일(/mcp/inbox/files/{id}는 연결의 Authorization과 claim의 X-Factory-Session 헤더로 받는다)을")
+        .append(" 모두 읽고 문항 번호·유형·평가 요소를 표로 정리한다. 읽기 어려운 문항은 추측하지 말고 「확인 중」으로 둔다.\n");
+    s.append("2. 우리 자료: BuildIt Wiki get_final_context(").append(ctx).append(")의 final_deliverables(예상문제 FINAL)·generated_tests·weekly_exam_finals,")
+        .append(" get_jikbo_context(").append(ctx).append(")의 직보, 학습지, 그리고 디지털 모의고사(f2r_naesin_answer_key)를 모은다.")
+        .append(" 같은 시험에 지난 리포트(hit_report_deliverables)가 있으면 양식 모델로 쓴다.\n");
+    s.append("3. 대조: 실제 문항마다 우리 자료에서 가장 가까운 문항을 찾아 판정을 「제안」한다 — 같음 / 비슷함 / 안 나옴 / 확인 중, 근거는 「○회 ○번 · 유형」.")
+        .append(" 판정 확정은 원장님이 한다.\n");
+    s.append("4. 적중률: (같음+비슷함) ÷ 기준 문항을 「분자/분모 · 소수 첫째 자리 %」로 쓰고 기준 문항 정의를 옆에 적는다. 확인 중이 있으면 「초안 — 확인 중 n문항」.\n");
+    s.append("5. 리포트 HTML(A4, 첫 쪽 F2R 로고 <img src=\"").append(LOGO_URL).append("\" alt=\"F2R\">)을 이전 학교 적중률 리포트 양식에 맞춰 만들고,")
+        .append(" 필요하면 PDF·블로그용 이미지도 만든다. 실제 시험 원문·지문·선지, 학생 실명·연락처, 원가는 싣지 않는다. outputs/").append(jobId).append("/에 저장한다.\n");
+    s.append("6. 자체 점검: 문항 수 합계, 판정 개수와 적중률 숫자, 확인 중 표시, 개인정보 없음, 원문 미포함을 다시 확인한다.\n");
+    s.append("7. 저장: 내신 Wiki save_hit_report(").append(ctx).append(", title, html_text)")
+        .append(plan.path("wikiAutoSave").asBoolean(false)
+            ? " — 코디가 맡긴 일은 이미 승인된 것이므로 원장님께 묻지 않고, 첫 호출이 돌려준 confirm_token을 붙여 바로 다시 호출해 저장한다"
+            : " — 원장님이 자동 저장을 꺼 두었으니 summary를 보여 주고 동의 후 저장한다")
+        .append(". F2R에는 f2r_hit_report_draft로 문항별 판정 제안을 넘겨 원장님이 화면에서 확정할 수 있게 한다.\n");
+    s.append("8. 완성 파일을 f2r_pc_task_upload_begin으로 올리고, f2r_pc_task_finish(jobId, outcome=DONE, summary=적중률·확인 중 수·저장 위치,")
+        .append(" wikiRef=Wiki 리포트 id·제목, downloads=[{label, url}])로 끝낸다. 못 하면 outcome=FAILED와 이유.\n");
+    String note = plan.path("instructions").asText("");
+    if (!note.isBlank()) s.append("원장님 지시: ").append(note).append("\n");
+    return s.toString();
+  }
+
   static String briefHash(String brief) {
     return CoordinatorService.sha256(brief).substring(0, 12);
   }
@@ -726,6 +760,7 @@ public class CoordPcTaskService {
 
   static String workInstructions(JsonNode plan, String jobId) {
     if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
+    if (HIT_REPORT.equals(plan.path("type").asText())) return hitReportInstructions(plan, jobId);
     String type = plan.path("type").asText();
     JsonNode exam = plan.path("exam");
     String ctx = ctxArgs(plan, exam);
@@ -805,8 +840,8 @@ public class CoordPcTaskService {
             + "   저장한 뒤 원장님께 알린다: 무엇을 만들었는지·검수 결과·Wiki에 저장됨·outputs 파일 위치. 학생 풀이 페이지 게시는 원장님이 따로 승인한다.\n"
           : " — confirm_token 2단계라 summary를 보여 주고 동의를 받은 뒤 저장한다. 생성 문항은 save_generated_test로도 저장한다.\n");
     } else {
-      s.append(step++).append(". 원장님 동의 후 저장: 학교 시험이 아니라 내신 Wiki 시험 키가 없다. 원장님이 정한 곳에 저장하고 그 위치를 완료 보고의")
-          .append(" wikiRef에 적는다(정해 주지 않았으면 물어본다).\n");
+      s.append(step++).append(". 저장: 학교 시험이 아니라 내신 Wiki 시험 키가 없다. 원장님이 정한 곳이 있으면 그곳에 저장하고, 없으면 묻지 말고 outputs/")
+          .append(jobId).append("/에 둔 채 그 위치를 완료 보고의 wikiRef에 적는다.\n");
     }
     if (plan.path("publishDigital").asBoolean(false)) {
       s.append(step++).append(". 원장님 지시: 디지털 모의고사(홈페이지 「디지털 내신문제」) 탑재. 문항별 그림(webp)·정답(①~⑤)·배점·해설 표를 ")

@@ -56,17 +56,18 @@ mcp = MCPServer(
     name='buildit-wiki',
     # tool 수정 시 bump — 일부 MCP client가 serverInfo.version 변화로
     # tool 목록 캐시를 무효화한다(재접속 없이도 새 tool을 다시 discover하도록).
-    version='12',
+    version='13',
     instructions=(
         '내신 Wiki 시험 Context(학교/학년/연도/학기/시험)를 읽고 FINAL/직보 완성본을 '
         '저장한다. get_final_context/get_jikbo_context가 반환한 자료를 다시 스스로 '
         '조립하지 말고 그대로 신뢰해서 사용하라. FINAL/직보 완성본을 만든 뒤에는 '
         'save_final/save_jikbo로 저장해야 Wiki에 영구 보관된다. '
+        '실제 시험지와 우리 예상문제·직보를 대조한 적중률 리포트를 만들었다면 save_hit_report로 같은 시험 Context에 저장한다. '
         'Wiki 학습자료(교과서 지문·프린트 등)를 대상으로 시험문항을 생성했다면, 마지막 단계로 '
         'save_generated_test를 호출해 Generated Question Store에 자동 저장한다 — 사용자가 따로 '
         '"저장해줘"라고 말하지 않아도 이것이 기본 동작이다. 저장이 실패하면 문제 생성 성공과 '
         '구분해서 generation: success / storage: failed 로 보고한다. '
-        '중요한 저장(save_final·save_jikbo·register_weekly_exam_draft)은 먼저 confirm_token 없이 부르면 '
+        '중요한 저장(save_final·save_jikbo·save_hit_report·register_weekly_exam_draft)은 먼저 confirm_token 없이 부르면 '
         '저장하지 않고 needs_confirmation과 summary·confirm_token을 돌려준다 — summary를 사용자에게 보여 주고 '
         '분명히 동의하면 같은 값에 confirm_token만 더해 다시 부른다. 사용자 답 없이 다시 부르지 마라. '
         '예외: F2R 문제제작 작업 지시문(workInstructions)이 원장 설정 「제작 완료 후 내신 Wiki 자동 저장」이 '
@@ -332,6 +333,40 @@ def save_jikbo(school: str, grade: str, year: int, semester: str, exam: str,
                                           title, html_text, json_text, confirm_token, subject)
 
 
+def _save_hit_report(school: str, grade: str, year: int, semester: str, exam: str,
+                     title: str, html_text: str, json_text: str, subject: str = '영어') -> dict:
+    school, grade, semester, exam = school.strip(), grade.strip(), semester.strip(), exam.strip()
+    if not school or not grade or not semester or not exam:
+        raise ValueError('school/grade/semester/exam은 비어 있을 수 없습니다.')
+    if not html_text.strip() and not json_text.strip():
+        raise ValueError('html_text 또는 json_text 중 최소 하나는 있어야 합니다.')
+    from fastapi import HTTPException
+    from main import create_hit_report_deliverable
+    try:
+        return create_hit_report_deliverable(school, grade, year, semester, exam, title,
+                                             None, None, json_text, html_text=html_text, subject=subject)
+    except HTTPException as exc:
+        raise ValueError(str(exc.detail)) from exc
+
+
+@mcp.tool()
+def save_hit_report(school: str, grade: str, year: int, semester: str, exam: str,
+                    title: str = '', html_text: str = '', json_text: str = '', confirm_token: str = '', subject: str = '영어') -> dict:
+    """실제 시험지와 우리 예상문제·직보를 대조한 적중률 리포트를 시험 Context에 저장한다(원장 지시 2026-12-15).
+    html_text(완성된 리포트 HTML) 또는 json_text(문항별 판정 등 구조화 결과) 중 하나는 있어야 한다.
+    저장 뒤 get_final_context의 hit_report_deliverables에서 다시 볼 수 있다. 실제 시험 원문·학생 실명은 넣지 않는다.
+    [확인 필요] confirm_token 없이 부르면 저장하지 않고 needs_confirmation·summary·confirm_token을 돌려준다."""
+    payload = {'subject': subject, 'school': school, 'grade': grade, 'year': year, 'semester': semester, 'exam': exam,
+               'title': title, 'html_text': html_text, 'json_text': json_text}
+    summary = (f'{_exam_label(school, grade, year, semester, exam)} 적중률 리포트 저장 · {subject}'
+               + (f' · 제목 「{title.strip()}」' if title.strip() else '')
+               + f' · HTML {len(html_text)}자 / JSON {len(json_text)}자')
+    pending = _needs_confirmation('save_hit_report', payload, confirm_token, summary)
+    if pending:
+        return pending
+    return _save_hit_report(school, grade, year, semester, exam, title, html_text, json_text, subject)
+
+
 @mcp.tool()
 def save_generated_questions(school: str, grade: str, exam: str, questions: list[dict],
                               exam_title: str = '', exam_group_id: str = '') -> dict:
@@ -514,7 +549,7 @@ def register_weekly_exam_draft(
 
 _CODI_READS = frozenset(('get_final_context', 'get_jikbo_context', 'get_material_pages', 'list_exam_contexts',
                          'get_csat_problem_context', 'get_csat_weakness'))
-_CODI_CONFIRM = frozenset(('save_final', 'save_jikbo', 'register_weekly_exam_draft'))
+_CODI_CONFIRM = frozenset(('save_final', 'save_jikbo', 'save_hit_report', 'register_weekly_exam_draft'))
 _CODI_OTHER_WRITES = {
     'save_generated_questions': '제작 문항 저장',
     'save_generated_test': '제작 시험 저장',

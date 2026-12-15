@@ -911,7 +911,7 @@ public class McpGateway {
             + " 새로 올라간 시험 목록(제목·문항 수·유형). 「테스트프렙에 뭐가 얼마나 올라갔어?」에 씁니다. 관리자만.",
         Map.of("days", integer(1, 365)), List.of()));
     out.add(writeTool("f2r_pc_task_request",
-        "문제제작 맡기기: 학습지·예상문제 등 제작 작업을 대기열에 올립니다(바로 실행 안 함 — 클라우드 제작 세션이 순서대로 처리). type: WORKSHEET(학습지)·EXPECTED(예상문제 FINAL)·JIKBO(직보)·WEEKLY·OTHER."
+        "문제제작 맡기기: 학습지·예상문제 등 제작 작업을 대기열에 올립니다(바로 실행 안 함 — 클라우드 제작 세션이 순서대로 처리). type: WORKSHEET(학습지)·EXPECTED(예상문제 FINAL)·JIKBO(직보)·WEEKLY·OTHER·HIT_REPORT(적중률 리포트 — 시험 뒤 실제 시험지 사진을 f2r_inbox_upload_begin(kind=PAST_EXAM)으로 올리고 instructions에 /mcp/inbox/files/{id}를 적으면 공정이 우리 예상문제·직보와 대조해 리포트를 만들고 내신 Wiki save_hit_report로 등록)."
             + " school·grade·year·semester·exam(내신 Wiki 시험), count(문항 수), instructions(원장님 지시), modelFrom(모델로 삼을 다른 시험"
             + " {school,grade,year,semester,exam}). preferredWorker 기본은 CLOUD(클라우드가 바로 처리)."
             + " TUTOR의 자기 학원 요청은 F2R 클라우드로 보내며 게시 요청과 OTHER는 지원하지 않습니다."

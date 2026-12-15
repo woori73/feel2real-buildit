@@ -203,6 +203,65 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given 시험지 사진과 적중률 리포트 요청 when 클라우드가 claim then 대조·제안·Wiki save_hit_report·초안 순서의 공정 지시문을 받는다")
+  void hitReportClaimGivesHitReportInstructions() {
+    // given
+    ObjectNode a = JSON.createObjectNode().put("requestId", "req-hit-0001").put("type", "HIT_REPORT").put("school", "가상중")
+        .put("grade", "중1").put("year", 2026).put("semester", "2학기").put("exam", "기말")
+        .put("instructions", "실제 시험지: /mcp/inbox/files/abc 외 5장");
+    String id = (String) service.request(ADMIN, "Claude", a).get("jobId");
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "CLOUD-MAKER").get("workInstructions");
+
+    // then
+    assertThat(w).startsWith("[적중률 리포트]").contains("적중률 리포트").contains("HIT_REPORT_SPEC_r1.md")
+        .contains("/mcp/inbox/files/abc").contains("get_jikbo_context").contains("「제안」")
+        .contains("save_hit_report(school='가상중', grade='1학년', year=2026").contains("f2r_hit_report_draft").contains("f2r_pc_task_finish");
+    assertThat(w).doesNotContain("AUTO-REVIEW-1");
+    assertThat(w.indexOf("save_hit_report")).isLessThan(w.indexOf("f2r_pc_task_finish"));
+  }
+
+  @Test
+  @DisplayName("given 코디가 맡긴 적중률 리포트(기본 자동 저장) when claim then 원장님께 묻지 않고 confirm_token을 붙여 바로 Wiki에 저장한다")
+  void hitReportSavesWithoutAskingWhenHandedByCodi() {
+    // given
+    ObjectNode a = JSON.createObjectNode().put("requestId", "req-hit-0002").put("type", "HIT_REPORT").put("school", "가상중")
+        .put("grade", "중1").put("year", 2026).put("semester", "2학기").put("exam", "기말");
+    String id = (String) service.request(ADMIN, "Claude", a).get("jobId");
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "CLOUD-MAKER").get("workInstructions");
+
+    // then
+    assertThat(w).contains("원장님께 묻지 않고, 첫 호출이 돌려준 confirm_token을 붙여 바로 다시 호출해 저장")
+        .doesNotContain("동의 후 저장");
+  }
+
+  @Test
+  @DisplayName("given 학교 시험이 아닌 작업(토익) when claim then 저장 위치를 묻지 않고 outputs에 둔 채 완료 보고한다")
+  void nonSchoolJobDoesNotAskWhereToSave() {
+    // given
+    String id = (String) service.request(ADMIN, "Claude", toeic("req-other-0001")).get("jobId");
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "CLOUD-MAKER").get("workInstructions");
+
+    // then
+    assertThat(w).contains("없으면 묻지 말고 outputs/").doesNotContain("물어본다").doesNotContain("원장님 동의 후 저장");
+  }
+
+  @Test
+  @DisplayName("given 잘못된 type when 요청 then 안내에 HIT_REPORT까지 나온다")
+  void unknownTypeListsHitReport() {
+    // given
+    ObjectNode a = expected("req-bad-0001").put("type", "POSTER");
+
+    // when / then
+    assertThatThrownBy(() -> service.request(ADMIN, "Claude", a)).hasMessageContaining("HIT_REPORT");
+  }
+
+  @Test
   @DisplayName("given 학교 시험 작업 when claim then PDF·이미지 기출은 get_material_pages로 읽으라는 안내가 들어감")
   void claimPointsToMaterialPages() {
     // given
@@ -239,7 +298,7 @@ class CoordPcTaskServiceTest {
     // when & then
     assertThatThrownBy(() -> service.finish(ADMIN, id, done())).hasMessageContaining("1곳 필요").hasMessageContaining("0곳");
     assertThat((String) service.review(ADMIN, id, review(id, "REVIEW-1", "PASS", true)).get("message"))
-        .contains("검수 통과 1/1").doesNotContain("곳 더");
+        .contains("검수 통과 1/1").contains("묻지 않고 내신 Wiki에 저장").doesNotContain("곳 더").doesNotContain("동의를 받아");
     Map<String, Object> out = service.finish(ADMIN, id, done());
     assertThat(out).containsEntry("status", CoordJob.COMPLETED);
     assertThat((Map<String, Object>) out.get("result")).containsEntry("reviewedBy", List.of("REVIEW-1"));
