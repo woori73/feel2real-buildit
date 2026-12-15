@@ -35,7 +35,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** phone_done 결과 글 상한(다른 AI 비서 앱의 답을 옮겨 적을 수 있게 넉넉히). */
   static final int RESULT_LIMIT = 2_000;
 
-  record Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires) {
+  record Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires, String app) {
     @Override
     public String toString() {
       return "Pending[" + kind + "]";
@@ -108,6 +108,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    */
   private final Map<Long, java.time.Instant> accessibilityOff = new ConcurrentHashMap<>();
   private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+  /** 사용자 → 일을 마치고 코디로 돌아오기 직전 앞에 있던 앱. 「화면 읽기」가 코디 대화창만 보게 되는 일을 막는다(2026-12-15 실사용). */
+  private final Map<Long, LastApp> lastApp = new ConcurrentHashMap<>();
+  private record LastApp(String packageName, Instant at) {}
+  /** 이 시간 안에 코디가 보던 앱만 다시 연다. */
+  static final Duration LAST_APP_WINDOW = Duration.ofMinutes(10);
 
   PhoneTaskLoop(PhoneBrain brain, PhonePortalConnections links, PhonePortalAccess access, PhonePortalStore store,
       PhoneScreenshots screenshots, InstantSource clock, int maxSteps, long taskSeconds, long settleMs) {
@@ -449,7 +454,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               task.seen = seen(last);
               capture(userId, runId, last, shots);
               log(userId, runId, step, "done", "ok");
-              if (!Boolean.TRUE.equals(args.get("stay"))) returnToCodi(userId);
+              if (!Boolean.TRUE.equals(args.get("stay"))) returnToCodi(userId, last.packageName());
               return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
             }
             case "phone_ask_approval", "phone_tap" -> {
@@ -933,6 +938,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     try {
       var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT);
       accessibilityOff.remove(userId);
+      // 코디 대화창에서 「화면 봐 줘」라고 하면 코디 자신이 아니라 방금 일하던 앱을 본다: 그 앱을 다시 열어 읽고 코디로 돌아온다.
+      String reopened = CODI_APP.equals(screen.packageName()) ? recentApp(userId) : null;
+      if (reopened != null) {
+        links.call(userId, PortalProtocol.launch(reopened));
+        settle();
+        screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()), PhoneScreen.READ_TEXT);
+      }
       byte[] jpeg = null;
       try {
         var png = links.call(userId, PortalProtocol.screenshot());
@@ -942,6 +954,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         jpeg = null; // 화면 캡처를 막는 앱(은행 등): 글만 준다
       }
       log(userId, runId, 0, "read_screen", jpeg == null ? "text_only" : "ok");
+      if (reopened != null) returnToCodi(userId, reopened);
       return new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(), screen.title(), screen.readable(), jpeg);
     } catch (PhonePortalConnections.Offline offline) {
       log(userId, runId, 0, "read_screen", "offline");
@@ -971,6 +984,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (!waiting.expires().isAfter(clock.instant())) return Result.of(Status.FAILED, "승인 시간이 지났어요. 다시 시켜 주세요.");
       var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
       accessibilityOff.remove(userId);
+      // 승인 카드는 코디 화면에서 누르므로 그 사이 앞 화면이 코디로 바뀐다: 멈췄던 앱을 다시 열고 찾는다(2026-12-15 실사용).
+      if (screen.find(waiting.target()) == null && !waiting.app().isBlank() && !waiting.app().equals(screen.packageName())) {
+        links.call(userId, PortalProtocol.launch(waiting.app()));
+        settle();
+        screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      }
       // 같은 글(또는 같은 resourceId)의 요소가 아직 있으면 자리가 조금 바뀌었어도 그것을 누른다. 사라졌을 때만 누르지 않는다.
       var target = screen.find(waiting.target());
       if (target == null) {
@@ -1008,13 +1027,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static final String CODI_APP = "kr.co.feel2real.codi";
 
   /** 일을 마치면 코디 화면으로 돌아가 결과를 보여 준다(원장 실사용 2026-12-14). 돌아가지 못해도 결과는 그대로 준다. */
-  private void returnToCodi(long userId) {
+  private void returnToCodi(long userId, String from) {
+    if (from != null && !from.isBlank() && !CODI_APP.equals(from)) lastApp.put(userId, new LastApp(from, clock.instant()));
     try {
       links.call(userId, PortalProtocol.launch(CODI_APP));
     } catch (RuntimeException back) {
       log.debug("phone return to codi failed type={}", back.getClass().getSimpleName());
     }
   }
+  /** 최근(LAST_APP_WINDOW 안)에 코디가 일하던 앱. 없으면 null. */
+  private String recentApp(long userId) {
+    var last = lastApp.get(userId);
+    return last != null && last.at().plus(LAST_APP_WINDOW).isAfter(clock.instant()) ? last.packageName() : null;
+  }
+
   /** Play 상세 화면이 뜨기를 기다리는 횟수(한 번에 settle-ms, 운영 약 0.7초 + 왕복). */
   static final int PAGE_POLLS = 30;
   static final int INSTALL_POLLS = 200;
@@ -1236,7 +1262,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private Result pause(long userId, String runId, int step, String kind, PhoneScreen.Node node, String value,
       PhoneScreen screen, Deque<Shot> shots) {
     String id = UUID.randomUUID().toString();
-    pending.put(id, new Pending(id, userId, runId, kind, node, value, clock.instant().plus(APPROVAL_WINDOW)));
+    pending.put(id, new Pending(id, userId, runId, kind, node, value, clock.instant().plus(APPROVAL_WINDOW),
+        screen.packageName() == null ? "" : screen.packageName()));
     capture(userId, runId, screen, shots);
     log(userId, runId, step, "pause_" + kind, "awaiting_approval");
     // 카드에는 실제로 눌리는 요소의 글(줄 안 다른 단추 글은 뺀 것)을 보인다.
