@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.Assis
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments;
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomVideoSplit;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
@@ -55,7 +56,13 @@ public class McpAssistantRoomTools {
   /** 비서 목록을 줄 때 함께 주는 안내. 추천은 제안이고, 설치·로그인은 사용자가 그 앱에서 한다. */
   static final String CATALOG_NOTE = "답 끝 [[화면: gather]]는 비서 준비하기(설치·비서방 초대) 「준비하기」 단추로 보입니다."
       + " 가입·로그인은 사용자가 그 앱에서 Google·카카오·네이버 계정으로 직접 하고, 비밀번호·인증번호는 코디를 거치지 않습니다."
-      + " status=COMING은 아직 나오지 않은 비서입니다.";
+      + " status=COMING은 아직 나오지 않은 비서입니다."
+      + " 고르는 법: 사용자가 시킨 일을 다른 비서가 더 잘하면 goodAt과 record(이 원장의 지난 묻기 성적: adoptedRate 채택률·"
+      + "medianSeconds 답 시간·bestFor 1등 분야, 「표본 적음」이면 goodAt 우선)로 가장 잘하는 비서 한 곳을 골라 코디가 직접 시키고"
+      + " (질문·조사는 ask_assistants, 기한 있는 일·파일은 assistant_task_assign, 그 앱 화면에서 해야 하는 예약·조회는 phone_task로 그 앱을 열어),"
+      + " 답을 받아 확인한 뒤 결과로 보고합니다. 사용자에게 「그 앱에서 직접 해 보세요」로 넘기지 않습니다."
+      + " 여러 곳에 묻는 것은 사용자가 원하거나 누가 잘할지 확실치 않을 때만 합니다."
+      + " 비밀번호·인증번호 입력과 결제·송금·최종 보내기는 그 앱에서 사용자가 직접 누릅니다.";
 
   private final AssistantRoomService rooms;
   private final AssistantCatalog catalog;
@@ -69,6 +76,14 @@ public class McpAssistantRoomTools {
   @Autowired(required = false)
   void setVideoSplit(AssistantRoomVideoSplit videoSplit) {
     this.videoSplit = videoSplit;
+  }
+
+  /** 비서별 지난 묻기 성적. 없으면 목록에 record를 붙이지 않는다. */
+  private CodiAskAssistants asks;
+
+  @Autowired(required = false)
+  void setAsks(CodiAskAssistants asks) {
+    this.asks = asks;
   }
 
   McpAssistantRoomTools(AssistantRoomService rooms) {
@@ -136,7 +151,7 @@ public class McpAssistantRoomTools {
             "note", "열린 비서방만 최근 활동 순으로 보입니다. 사용자의 기본 방도 이 목록에 있습니다(이름은 방마다 다를 수 있음)."
                 + " assistant_room_read로 roomId의 글을 끝까지 읽으세요.");
       }
-      case CATALOG -> Map.of("assistants", catalog.entries().stream().map(McpAssistantRoomTools::catalogRow).toList(),
+      case CATALOG -> Map.of("assistants", catalogRows(catalog.entries(), records(owner)),
           "loginGuide", catalog.view().loginTitle(), "note", CATALOG_NOTE);
       case READ -> {
         var transcript = rooms.read(owner, args.path("roomId").asLong(), optionalLong(args, "afterPostId"));
@@ -170,12 +185,34 @@ public class McpAssistantRoomTools {
     };
   }
 
+  /** 이 원장의 비서별 성적. 성적을 못 읽어도(표 없음 등) 목록은 그대로 준다. */
+  private Map<String, Map<String, Object>> records(AuthenticatedPrincipal owner) {
+    if (asks == null) return Map.of();
+    try {
+      return asks.trackRecords(owner);
+    } catch (RuntimeException unavailable) {
+      return Map.of();
+    }
+  }
+
+  /** 비서 줄마다 그 비서의 지난 성적(record)이 있으면 붙인다. 한 번도 묻지 않은 비서는 record가 없다. */
+  static List<Map<String, Object>> catalogRows(List<AssistantCatalog.Entry> entries,
+      Map<String, Map<String, Object>> records) {
+    return entries.stream().<Map<String, Object>>map(entry -> {
+      var row = catalogRow(entry);
+      var record = records.get(entry.id());
+      if (record != null) row.put("record", record);
+      return row;
+    }).toList();
+  }
+
   /** 모델에게 주는 비서 한 줄: 설치 주소·패키지는 빼고 고르는 데 필요한 것만. */
-  static Map<String, Object> catalogRow(AssistantCatalog.Entry entry) {
+  static LinkedHashMap<String, Object> catalogRow(AssistantCatalog.Entry entry) {
     var row = new LinkedHashMap<String, Object>();
     row.put("id", entry.id());
     row.put("name", entry.name());
     row.put("goodAt", entry.goodAt());
+    row.put("weakAt", entry.weakAt());
     row.put("join", entry.join().name());
     row.put("status", entry.status().name());
     if (entry.availableFrom() != null) row.put("availableFrom", entry.availableFrom());

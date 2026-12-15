@@ -44,7 +44,7 @@
     {
       "id": "muse",
       "name": "Meta Muse",
-      "goodAt": "무료 사용량이 넉넉하고 웹 찾기·정리를 잘해요",
+      "goodAt": "메일·일정을 이어 오래 걸리는 일을 끝까지 챙기고, 웹 찾기·정리를 잘해요",
       "weakAt": "메타 계정으로 로그인해야 써요",
       "connectHow": "F2R 연결로 비서방 글을 직접 읽고 써요",
       "androidPackage": "com.facebook.aura",
@@ -59,7 +59,7 @@
     {
       "id": "pickle",
       "name": "피클",
-      "goodAt": "전화·예약·주문처럼 한국 생활 서비스 대행",
+      "goodAt": "대신 전화 걸기, 식당·병원·KTX 예약, 사이트 조회·신청, 정해진 시각 확인·알림",
       "weakAt": "하루 무료 사용량이 정해져 있어요",
       "connectHow": "비서방 전용 링크를 열어 읽고 글을 남겨요",
       "androidPackage": "com.pickle.client",
