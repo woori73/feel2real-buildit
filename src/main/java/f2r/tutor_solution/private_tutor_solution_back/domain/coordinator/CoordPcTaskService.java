@@ -472,7 +472,7 @@ public class CoordPcTaskService {
     out.put("message", "FIX".equals(verdict)
         ? "고칠 점을 남겼습니다. 제작 세션이 고친 뒤 다시 다른 세션 " + REQUIRED_REVIEWS + "곳의 PASS가 필요합니다."
         : "검수 통과 " + passed + "/" + REQUIRED_REVIEWS + (passed >= REQUIRED_REVIEWS
-            ? " — 이제 원장님께 결과를 알리고 동의를 받아 내신 Wiki에 저장하세요."
+            ? " — 코디가 맡긴 일이라 이미 승인된 것이니, 묻지 않고 내신 Wiki에 저장한 뒤 원장님께 결과를 알리세요."
             : " — 다른 세션 " + (REQUIRED_REVIEWS - passed) + "곳 더 검수가 필요합니다."));
     return out;
   }
@@ -734,8 +734,10 @@ public class CoordPcTaskService {
     s.append("5. 리포트 HTML(A4, 첫 쪽 F2R 로고 <img src=\"").append(LOGO_URL).append("\" alt=\"F2R\">)을 이전 학교 적중률 리포트 양식에 맞춰 만들고,")
         .append(" 필요하면 PDF·블로그용 이미지도 만든다. 실제 시험 원문·지문·선지, 학생 실명·연락처, 원가는 싣지 않는다. outputs/").append(jobId).append("/에 저장한다.\n");
     s.append("6. 자체 점검: 문항 수 합계, 판정 개수와 적중률 숫자, 확인 중 표시, 개인정보 없음, 원문 미포함을 다시 확인한다.\n");
-    s.append("7. 저장: 내신 Wiki save_hit_report(").append(ctx).append(", title, html_text) — confirm_token 2단계라 summary를 원장님께 보여 주고 동의 후 저장한다")
-        .append(plan.path("wikiAutoSave").asBoolean(false) ? "(원장님 설정 「제작 완료 후 내신 Wiki 자동 저장」이 켜져 있으면 묻지 않고 confirm_token을 붙여 저장)" : "")
+    s.append("7. 저장: 내신 Wiki save_hit_report(").append(ctx).append(", title, html_text)")
+        .append(plan.path("wikiAutoSave").asBoolean(false)
+            ? " — 코디가 맡긴 일은 이미 승인된 것이므로 원장님께 묻지 않고, 첫 호출이 돌려준 confirm_token을 붙여 바로 다시 호출해 저장한다"
+            : " — 원장님이 자동 저장을 꺼 두었으니 summary를 보여 주고 동의 후 저장한다")
         .append(". F2R에는 f2r_hit_report_draft로 문항별 판정 제안을 넘겨 원장님이 화면에서 확정할 수 있게 한다.\n");
     s.append("8. 완성 파일을 f2r_pc_task_upload_begin으로 올리고, f2r_pc_task_finish(jobId, outcome=DONE, summary=적중률·확인 중 수·저장 위치,")
         .append(" wikiRef=Wiki 리포트 id·제목, downloads=[{label, url}])로 끝낸다. 못 하면 outcome=FAILED와 이유.\n");
@@ -838,8 +840,8 @@ public class CoordPcTaskService {
             + "   저장한 뒤 원장님께 알린다: 무엇을 만들었는지·검수 결과·Wiki에 저장됨·outputs 파일 위치. 학생 풀이 페이지 게시는 원장님이 따로 승인한다.\n"
           : " — confirm_token 2단계라 summary를 보여 주고 동의를 받은 뒤 저장한다. 생성 문항은 save_generated_test로도 저장한다.\n");
     } else {
-      s.append(step++).append(". 원장님 동의 후 저장: 학교 시험이 아니라 내신 Wiki 시험 키가 없다. 원장님이 정한 곳에 저장하고 그 위치를 완료 보고의")
-          .append(" wikiRef에 적는다(정해 주지 않았으면 물어본다).\n");
+      s.append(step++).append(". 저장: 학교 시험이 아니라 내신 Wiki 시험 키가 없다. 원장님이 정한 곳이 있으면 그곳에 저장하고, 없으면 묻지 말고 outputs/")
+          .append(jobId).append("/에 둔 채 그 위치를 완료 보고의 wikiRef에 적는다.\n");
     }
     if (plan.path("publishDigital").asBoolean(false)) {
       s.append(step++).append(". 원장님 지시: 디지털 모의고사(홈페이지 「디지털 내신문제」) 탑재. 문항별 그림(webp)·정답(①~⑤)·배점·해설 표를 ")
