@@ -204,7 +204,7 @@ public class CoordLedgerFileImport {
   static String title(String institution, EasyStatementFileParser.Parsed parsed, String dataset) {
     if ("CARD_PURCHASE".equals(dataset)) {
       String note = parsed.format() == EasyStatementFileParser.Format.HOMETAX_CARD_PURCHASE
-          ? " · 카드사 파일로 이미 넣은 같은 날·같은 금액 거래는 빼고 저장" : "";
+          ? " · 카드사 자료로 이미 넣은 같은 날·같은 금액 거래는 빼고 저장" : "";
       return institution + " " + parsed.format().label() + " · " + parsed.from() + " ~ " + parsed.to() + " · "
           + parsed.count() + "건 · 사용 " + won(parsed.withdrawTotal()) + " · 취소 " + won(parsed.depositTotal())
           + " → 장부 저장" + note;

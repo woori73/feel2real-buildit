@@ -786,6 +786,119 @@ class EasyCollectionLedgerSaveTest {
     assertThat(pipeline.txnCount()).isEqualTo(3);
   }
 
+  // ---------------------------------------------------------------- 카드사 ↔ 홈택스 사업용 신용카드 (순서와 상관없이 비용 1번)
+
+  /** 홈택스 사본을 대조용으로 바꿀 때 쓰는 삭제·분개 void·정정 기록을 하네스에 잇는다. */
+  private EasySiteCollectionService cardSiteService() {
+    org.mockito.Mockito.doAnswer(inv -> {
+      EasyTransaction txn = inv.getArgument(0);
+      pipeline.txns.remove(txn.getTxnId());
+      return null;
+    }).when(pipeline.txnRepository).delete(any(EasyTransaction.class));
+    when(pipeline.entryRepository.findByTxn_TxnIdOrderByEntryIdDesc(any()))
+        .thenAnswer(inv -> pipeline.entries.values().stream()
+            .filter(e -> e.getTxn() != null && e.getTxn().getTxnId().equals(inv.getArgument(0)))
+            .sorted(Comparator.comparing(
+                f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalEntry::getEntryId)
+                .reversed()).toList());
+    ReflectionTestUtils.setField(service, "journalService", pipeline.journalService);
+    ReflectionTestUtils.setField(service, "correctionService", pipeline.correctionService);
+    return siteService();
+  }
+
+  private static EasySiteCollectionService.SiteRowsRequest fileRequest(EasyStatementFileParser.Parsed parsed,
+      String site, String ref, String key) {
+    return new EasySiteCollectionService.SiteRowsRequest(BIZ, site, "CARD_PURCHASE", ref, parsed.from().toString(),
+        parsed.to().toString(), parsed.count(), parsed.depositTotal() + parsed.withdrawTotal(), key, parsed.rows());
+  }
+
+  private static EasySiteCollectionService.SiteRowsRequest purchases(String site, String ref, String key,
+      List<EasySiteCollectionService.SiteRow> rows) {
+    long total = rows.stream().mapToLong(EasySiteCollectionService.SiteRow::amount).sum();
+    return new EasySiteCollectionService.SiteRowsRequest(BIZ, site, "CARD_PURCHASE", ref, "2026-11-01", "2026-11-30",
+        rows.size(), total, key, rows);
+  }
+
+  private long expenseCount() {
+    return pipeline.txns.values().stream().filter(t -> t.getDirection() == EasyTxnDirection.EXPENSE).count();
+  }
+
+  private long postedEntriesOf(Long txnId) {
+    return pipeline.entries.values().stream()
+        .filter(e -> e.getTxn() != null && e.getTxn().getTxnId().equals(txnId)
+            && e.getStatus() == f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalStatus.POSTED)
+        .count();
+  }
+
+  @Test
+  @DisplayName("given 카드사 사용내역 파일이 먼저 장부에 있음 when 홈택스 사업용 신용카드 파일 then 같은 날·금액은 빠지고 비용은 한 번")
+  void cardFileFirstThenHometaxFileKeepsOneExpense() throws Exception {
+    // given: 코디 첨부 경로와 같은 파서 결과(합성 파일)
+    var sites = cardSiteService();
+    var card = EasyStatementFileParser.parse(StatementFixtures.cardUsageCsv(), "statement.csv");
+    var hometax = EasyStatementFileParser.parse(StatementFixtures.hometaxCardXlsx(), "statement.xlsx");
+    sites.save(SITE_ADMIN, fileRequest(card, "SHINHAN_CARD", "신한카드 사업용카드", "order-card-1"));
+
+    // when
+    var saved = sites.save(SITE_ADMIN, fileRequest(hometax, "HOMETAX", "국세청 홈택스 사업용카드", "order-hometax-1"));
+
+    // then
+    assertThat(saved.existingCount()).isEqualTo(2);
+    assertThat(expenseCount()).isEqualTo(2);
+    assertThat(pipeline.txns.values()).noneMatch(EasyLedgerOverlap::isHometaxCopy);
+  }
+
+  @Test
+  @DisplayName("given 홈택스 사업용 신용카드 파일이 먼저 장부에 있음 when 카드사 사용내역 파일 then 카드사 행이 이기고 홈택스 거래는 대조용(분개 void)")
+  void hometaxFileFirstThenCardFileReplacesHometaxCopy() throws Exception {
+    // given
+    var sites = cardSiteService();
+    var card = EasyStatementFileParser.parse(StatementFixtures.cardUsageCsv(), "statement.csv");
+    var hometax = EasyStatementFileParser.parse(StatementFixtures.hometaxCardXlsx(), "statement.xlsx");
+    sites.save(SITE_ADMIN, fileRequest(hometax, "HOMETAX", "국세청 홈택스 사업용카드", "order-hometax-2"));
+    List<Long> hometaxTxnIds = pipeline.txns.values().stream().filter(EasyLedgerOverlap::isHometaxCopy)
+        .map(EasyTransaction::getTxnId).toList();
+    assertThat(hometaxTxnIds).hasSize(2);
+
+    // when
+    var saved = sites.save(SITE_ADMIN, fileRequest(card, "SHINHAN_CARD", "신한카드 사업용카드", "order-card-2"));
+
+    // then: 사용 2건은 카드사 행만 남고, 취소 1건은 새로 들어간다
+    assertThat(saved.run().ledgerSavedCount()).isEqualTo(3);
+    assertThat(expenseCount()).isEqualTo(2);
+    assertThat(pipeline.txns.values()).noneMatch(EasyLedgerOverlap::isHometaxCopy);
+    assertThat(hometaxTxnIds).allSatisfy(id -> {
+      assertThat(pipeline.txns).doesNotContainKey(id);
+      assertThat(postedEntriesOf(id)).isZero();
+    });
+    assertThat(raws.values().stream().filter(r -> r.getRawPayload().contains("dedupe_note")).count())
+        .as("홈택스 원본 행은 대조 근거로 보존").isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("given 외부 비서가 홈택스 행을 먼저 저장 when save_easy_site_rows로 카드사 행 then 비용은 한 번(양방향 동일)")
+  void assistantPathIsSymmetric() {
+    // given
+    var sites = cardSiteService();
+    var hometaxRow = new EasySiteCollectionService.SiteRow("2026-11-07", "OUT", 45_000L, "자차문구", null,
+        "88880001", null, null);
+    var cardRow = new EasySiteCollectionService.SiteRow("2026-11-07", "OUT", 45_000L, "자차문구(주)", "일시불",
+        "88880001", null, null);
+
+    // when: 홈택스 → 카드사
+    sites.save(SITE_ADMIN, purchases("HOMETAX", "홈택스카드", "asst-h-1", List.of(hometaxRow)));
+    sites.save(SITE_ADMIN, purchases("KB_CARD", "국민카드", "asst-c-1", List.of(cardRow)));
+    long afterHometaxFirst = expenseCount();
+    // 다시 홈택스를 보내도(새 키) 늘지 않는다
+    var again = sites.save(SITE_ADMIN, purchases("HOMETAX", "홈택스카드", "asst-h-2", List.of(hometaxRow)));
+
+    // then
+    assertThat(afterHometaxFirst).isEqualTo(1);
+    assertThat(again.existingCount()).isEqualTo(1);
+    assertThat(expenseCount()).isEqualTo(1);
+    assertThat(pipeline.txns.values()).noneMatch(EasyLedgerOverlap::isHometaxCopy);
+  }
+
   // ================================================================ helpers
 
   private void addSource(Long id, String code) {
