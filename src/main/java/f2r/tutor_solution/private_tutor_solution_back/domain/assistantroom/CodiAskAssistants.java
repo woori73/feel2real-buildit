@@ -63,7 +63,8 @@ public class CodiAskAssistants {
 
   public record AnswerView(String assistantId, String name, String state, String route, String note, Integer seconds,
       Integer dispatchSeconds, Long postId, String body, String rating, String adoption, String adoptionReason,
-      String handoffText, String dispatchText, String androidPackage, String method) {}
+      String handoffText, String dispatchText, String androidPackage, String method, List<String> labels,
+      String stageLine) {}
 
   public record RunView(long askId, String code, long roomId, String status, List<AnswerView> arrived,
       List<AnswerView> pending, List<String> waiting, String statusLine, String summary, boolean summarizing,
@@ -367,18 +368,28 @@ public class CodiAskAssistants {
           runs.save(run);
         });
       }
+      long answerId = answer.getId();
+      var reached = new java.util.concurrent.atomic.AtomicBoolean();
+      var sent = new java.util.concurrent.atomic.AtomicBoolean();
       PhoneTaskRunner.Result result = null;
-      try {
-        for (int attempt = 0; attempt < BUSY_RETRIES; attempt++) {
-          result = phoneTasks.start(userId, academy, relayGoal(entry, question), "codi-ask-" + runId + "-" + entry.id(), null,
-              late -> {}, grant(entry, question));
-          if (result.status() != PhoneTaskRunner.Status.BUSY) break;
-          pause.run();
-        }
-      } catch (RuntimeException e) {
-        LOG.warn("codi ask relay failed run={} assistant={}", runId, entry.id(), e);
+      String reply = "";
+      // 답이 질문과 맞지 않으면(거절·되묻기·딴소리) 같은 앱에 같은 질문(카드에서 승인한 글 그대로)을 한 번만 다시 묻는다.
+      // 두 번째도 맞지 않으면 멈추고 「확인 필요」로 원장에게 보인다(종합에서 채택하지 않는다).
+      for (int ask = 0; ask < 2; ask++) {
+        result = askRelay(runId, userId, academy, entry, question, answerId, reached, sent);
+        reply = result != null && result.status() == PhoneTaskRunner.Status.DONE ? relayText(result.summary()) : "";
+        if (reply.isEmpty() || !CodiAsk.nonAnswer(reply)) break;
+        boolean again = ask == 0;
+        mark(runId, answerId, a -> a.check(again ? CodiAsk.RETRIED : CodiAsk.OFF_TOPIC, true));
+        LOG.info("codi-metric ask_off_topic assistant={} retry={}", entry.id(), again);
       }
-      String reply = result != null && result.status() == PhoneTaskRunner.Status.DONE ? relayText(result.summary()) : "";
+      String finalReply = reply;
+      mark(runId, answerId, a -> {
+        if (!finalReply.isEmpty()) a.stage(CodiAsk.ANSWER, String.valueOf(a.since(now())));
+        else if (!reached.get()) a.stage(CodiAsk.FOUND, CodiAsk.FAILED);
+        else if (!sent.get()) a.stage(CodiAsk.SENT, CodiAsk.FAILED);
+        else a.stage(CodiAsk.ANSWER, CodiAsk.FAILED);
+      });
       boolean posted = false;
       if (!reply.isEmpty()) {
         var run = runs.findById(runId).orElse(null);
@@ -395,12 +406,62 @@ public class CodiAskAssistants {
       }
       synchronized (lock(runId)) {
         var fresh = answers.findById(answer.getId()).orElse(answer);
-        if (posted) fresh.sent(now());
-        else fresh.stopped(relayStop(entry, result));
+        if (posted) {
+          fresh.sent(now());
+          fresh.stage(CodiAsk.POSTED, String.valueOf(fresh.since(now())));
+        } else {
+          if (!reply.isEmpty()) fresh.stage(CodiAsk.POSTED, CodiAsk.FAILED);
+          fresh.stopped(relayStop(entry, result));
+        }
         answers.save(fresh);
       }
       LOG.info("codi-metric ask_relay assistant={} status={} posted={}", entry.id(),
           result == null ? "ERROR" : result.status(), posted);
+    }
+  }
+
+  /** 대신 묻기 한 번(휴대폰이 바쁘면 잠깐 기다려 다시). 단계(앱 찾음·보낸 글 확인)는 오는 대로 그 비서 줄에 초로 적는다. */
+  private PhoneTaskRunner.Result askRelay(long runId, long userId, long academy, AssistantCatalog.Entry entry, String question,
+      long answerId, java.util.concurrent.atomic.AtomicBoolean reached, java.util.concurrent.atomic.AtomicBoolean sent) {
+    java.util.function.Consumer<PhoneTaskRunner.GrantStage> stages = stage -> {
+      switch (stage) {
+        case REACHED -> {
+          reached.set(true);
+          mark(runId, answerId, a -> a.stage(CodiAsk.FOUND, String.valueOf(a.since(now()))));
+        }
+        case SENT -> {
+          reached.set(true);
+          sent.set(true);
+          mark(runId, answerId, a -> a.stage(CodiAsk.SENT, String.valueOf(a.since(now()))));
+        }
+        case SENT_UNSEEN -> {
+          reached.set(true);
+          sent.set(true);
+          mark(runId, answerId, a -> a.stage(CodiAsk.SENT, CodiAsk.UNSEEN));
+        }
+      }
+    };
+    PhoneTaskRunner.Result result = null;
+    try {
+      for (int attempt = 0; attempt < BUSY_RETRIES; attempt++) {
+        result = phoneTasks.start(userId, academy, relayGoal(entry, question), "codi-ask-" + runId + "-" + entry.id(), null,
+            late -> {}, grant(entry, question, stages));
+        if (result.status() != PhoneTaskRunner.Status.BUSY) break;
+        pause.run();
+      }
+    } catch (RuntimeException e) {
+      LOG.warn("codi ask relay failed run={} assistant={}", runId, entry.id(), e);
+    }
+    return result;
+  }
+
+  /** 그 비서 줄을 잠금 안에서 새로 읽어 고치고 저장한다. */
+  private void mark(long runId, long answerId, java.util.function.Consumer<CodiAskAnswer> change) {
+    synchronized (lock(runId)) {
+      answers.findById(answerId).ifPresent(a -> {
+        change.accept(a);
+        answers.save(a);
+      });
     }
   }
 
@@ -409,7 +470,12 @@ public class CodiAskAssistants {
    * 카드가 보인 그 질문을 보내는 「전송」 한 번. 휴대폰 쪽이 다른 검사를 모두 다시 하고 한 번만 쓴다.
    */
   static PhoneTaskRunner.SendGrant grant(AssistantCatalog.Entry entry, String question) {
-    return new PhoneTaskRunner.SendGrant(question, entry.androidPackage(), entry.roomLabel());
+    return grant(entry, question, null);
+  }
+
+  static PhoneTaskRunner.SendGrant grant(AssistantCatalog.Entry entry, String question,
+      java.util.function.Consumer<PhoneTaskRunner.GrantStage> stages) {
+    return new PhoneTaskRunner.SendGrant(question, entry.androidPackage(), entry.roomLabel(), stages);
   }
 
   /** 도우미에게 주는 목표: 그 앱을 열어 질문을 그대로 묻고, 답이 끝날 때까지 기다려 답 전체를 고치지 않고 돌려준다. */
@@ -469,9 +535,10 @@ public class CodiAskAssistants {
     boolean summarize = false;
     synchronized (lock(given.getId())) {
       var run = runs.findById(given.getId()).orElse(given);
-      var list = answers.findByRunIdOrderByIdAsc(run.getId());
+      var list = new ArrayList<>(answers.findByRunIdOrderByIdAsc(run.getId()));
       var found = run.getRoomId() == null || run.getQuestionPostId() == null ? List.<AssistantRoomPost>of()
           : posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(run.getRoomId(), run.getQuestionPostId());
+      CodiAskAnswer offTopic = null;
       for (var answer : list) {
         if (answer.answered()) continue;
         var entry = catalog.find(answer.getAssistantId()).orElse(null);
@@ -479,10 +546,21 @@ public class CodiAskAssistants {
         var post = CodiAsk.answerOf(entry, found, run.getQuestionPostId(), run.getCode());
         if (post.isEmpty()) continue;
         var at = post.get().getCreatedAt() == null ? now() : post.get().getCreatedAt();
-        answer.arrived(post.get().getId(), at, post.get().getBody() == null ? 0 : post.get().getBody().length(), run.getCreatedAt());
+        String body = post.get().getBody();
+        answer.arrived(post.get().getId(), at, body == null ? 0 : body.length(), run.getCreatedAt());
+        // 출처 표시 기본값(종합에서 모델이 다시 본다). 코디가 직접 몰지 않는 비서의 답이 질문과 맞지 않으면 다른 비서 한 곳에 넘긴다(묻기마다 한 번).
+        answer.check(CodiAsk.NO_SOURCE, !CodiAsk.cited(body));
+        if (!CodiAskAnswer.Route.RELAY.name().equals(answer.getRoute()) && CodiAsk.nonAnswer(body)) {
+          answer.check(CodiAsk.OFF_TOPIC, true);
+          if (offTopic == null) offTopic = answer;
+        }
         answers.save(answer);
         run.answered(at);
         LOG.info("codi-metric ask_answer assistant={} seconds={}", answer.getAssistantId(), answer.getAnswerSeconds());
+      }
+      if (offTopic != null) {
+        handOff(run, list, offTopic, principal != null ? principal : owners.get(run.getId()));
+        answers.save(offTopic);
       }
       boolean all = CodiAsk.allAnswered(list);
       if (all) run.allAnswered(list.stream().filter(CodiAskAnswer::answered).map(CodiAskAnswer::getAnsweredAt)
@@ -517,16 +595,58 @@ public class CodiAskAssistants {
     }
   }
 
+  /**
+   * 질문과 맞지 않는 답이 온 비서 대신 다른 비서 한 곳에 같은 질문을 넘긴다(묻기마다 한 번, 원장 규칙 2026-12-15: 다시 묻기든 넘기기든 한 번).
+   * 카드에서 승인하지 않은 앱이라 코디가 보내지 않고 [지시 채우기] 단추(넘기기)로 둔다. 고르는 기준은 실제로 끝낸 기록({@link CodiAsk#handoffTarget}).
+   * 넘긴 비서의 답도 맞지 않으면 더 넘기지 않고 「확인 필요」로 둔다. 넘길 곳이 없으면 아무것도 하지 않는다.
+   */
+  void handOff(CodiAskRun run, List<CodiAskAnswer> list, CodiAskAnswer off, AuthenticatedPrincipal owner) {
+    if (owner == null || run.getSummaryStartedAt() != null || list.stream().anyMatch(a -> a.checked(CodiAsk.HANDED))) return;
+    var exclude = new java.util.HashSet<String>();
+    list.forEach(a -> exclude.add(a.getAssistantId()));
+    var target = CodiAsk.handoffTarget(catalog.entries(), CodiAsk.stats(answers.statRows(run.getOwnerUserId()), null), exclude);
+    if (target.isEmpty()) return;
+    var entry = target.get();
+    String safe = forApps(run.getOwnerUserId(), run.getQuestion());
+    String link = null;
+    try {
+      if (entry.join() == AssistantCatalog.Join.LINK)
+        link = base + links.issueKeepingOthers(owner, run.getRoomId(), entry.roomLabel()).path();
+    } catch (RuntimeException e) {
+      LOG.warn("codi ask handoff link failed run={} assistant={}", run.getId(), entry.id(), e);
+      return;
+    }
+    var made = answers.save(CodiAskAnswer.of(run.getId(), entry.id(), entry.name(), CodiAskAnswer.Route.HANDOFF,
+        off.getAssistantName() + "의 답이 질문과 맞지 않아 " + entry.name() + "에게 넘겨요. 아래 단추로 보내 주세요."));
+    made.check(CodiAsk.HANDED, true);
+    answers.save(made);
+    off.check(CodiAsk.HANDED, true);
+    list.add(made);
+    texts.computeIfAbsent(run.getId(), id -> new ConcurrentHashMap<>())
+        .put(entry.id(), CodiAsk.instruction(entry, run.getRoomId(), run.getCode(), safe, link));
+    LOG.info("codi-metric ask_handoff from={} to={}", off.getAssistantId(), entry.id());
+  }
+
   /** 종합 의견 쓰기(한 번). 글 조각은 화면 조회에 바로 보이고, 끝나면 대화에 코디의 말로 올린다. */
   void synthesize(long runId, AuthenticatedPrincipal principal) {
     var run = runs.findById(runId).orElseThrow();
     var list = answers.findByRunIdOrderByIdAsc(runId);
-    var arrived = CodiAsk.arrivalOrder(list);
+    var all = CodiAsk.arrivalOrder(list);
+    // 질문과 맞지 않는 답(다시 물어도·넘겨도 맞지 않음)은 종합에 넣지 않고 「확인 필요」로 둔다.
+    var offTopic = all.stream().filter(a -> a.checked(CodiAsk.OFF_TOPIC)).toList();
+    var arrived = all.stream().filter(a -> !a.checked(CodiAsk.OFF_TOPIC)).toList();
+    for (var a : offTopic) {
+      a.adopt(CodiAskAnswer.Adoption.NOT_USED, OFF_TOPIC_REASON);
+      answers.save(a);
+    }
     var missing = list.stream().filter(a -> !a.answered() && CodiAsk.expected(a) || CodiAskAnswer.State.TIMEOUT.name()
         .equals(a.getState())).map(CodiAskAnswer::getAssistantName).distinct().toList();
     String text;
     CodiAsk.Category category = CodiAsk.Category.OTHER;
-    if (arrived.isEmpty()) {
+    if (arrived.isEmpty() && !offTopic.isEmpty()) {
+      text = "질문에 맞는 답이 없어요(" + String.join("·", offTopic.stream().map(CodiAskAnswer::getAssistantName).toList())
+          + " — 확인 필요). 위 답을 직접 봐 주세요.";
+    } else if (arrived.isEmpty()) {
       text = "아직 답한 비서가 없어요" + (missing.isEmpty() ? "." : "(" + String.join("·", missing) + ").")
           + " 답이 오면 위 「비서들에게 묻는 중」에 바로 보여 드릴게요.";
     } else {
@@ -542,7 +662,8 @@ public class CodiAskAssistants {
       try {
         var writer = synthesizer.getIfAvailable();
         if (writer == null) throw new IllegalStateException("no synthesizer");
-        String raw = writer.write(CodiAsk.SYSTEM, CodiAsk.input(run.getQuestion(), inputs, missing), delta -> {
+        String raw = writer.write(CodiAsk.SYSTEM, CodiAsk.input(run.getQuestion(), inputs, missing,
+            offTopic.stream().map(CodiAskAnswer::getAssistantName).toList()), delta -> {
           synchronized (buffer) {
             buffer.append(delta);
           }
@@ -559,7 +680,7 @@ public class CodiAskAssistants {
       for (var a : arrived) {
         var adopted = result.adoption().get(a.getAssistantId());
         if (adopted == null) continue;
-        a.adopt(adopted.use(), adopted.why());
+        apply(a, adopted);
         answers.save(a);
       }
     }
@@ -578,6 +699,19 @@ public class CodiAskAssistants {
           CodiAsk.seconds(fresh.getCreatedAt(), fresh.getSummaryDoneAt()));
       post(fresh, principal, "종합 의견 · 비서 " + arrived.size() + "곳\n" + finalText);
     }
+  }
+
+  static final String OFF_TOPIC_REASON = "확인 필요: 질문과 맞지 않는 답";
+
+  /** 종합의 판정을 그 비서 줄에: 질문과 맞지 않으면 「확인 필요」+미채택, 출처 판정이 있으면 「출처 없음」을 맞춘다. */
+  static void apply(CodiAskAnswer answer, CodiAsk.Adopted adopted) {
+    if (Boolean.FALSE.equals(adopted.relevant())) {
+      answer.check(CodiAsk.OFF_TOPIC, true);
+      answer.adopt(CodiAskAnswer.Adoption.NOT_USED, OFF_TOPIC_REASON);
+    } else {
+      answer.adopt(adopted.use(), adopted.why());
+    }
+    if (adopted.sourced() != null) answer.check(CodiAsk.NO_SOURCE, !adopted.sourced());
   }
 
   private void post(CodiAskRun run, AuthenticatedPrincipal principal, String text) {
@@ -643,7 +777,7 @@ public class CodiAskAssistants {
     return new AnswerView(a.getAssistantId(), a.getAssistantName(), a.getState(), a.getRoute(), a.getNote(),
         a.getAnswerSeconds(), dispatch, a.getAnswerPostId(), body, a.getRating(), a.getAdoption(), a.getAdoptionReason(),
         handoffText, dispatchText, entry.map(AssistantCatalog.Entry::androidPackage).orElse(null),
-        table.route(a.getAssistantId()).method().name());
+        table.route(a.getAssistantId()).method().name(), CodiAsk.labels(a.getChecks()), CodiAsk.stageLine(a.getStages()));
   }
 
   /**

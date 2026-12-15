@@ -135,12 +135,32 @@ public interface PhoneTaskRunner {
    * question: 카드에 보인 질문(앱에 넣을 글 그대로). pkg: 앱 패키지(모르면 null — 서버가 설치 앱 목록에서 label로 찾는다).
    * label: 앱 이름(패키지를 모를 때 찾는 이름)·카카오톡 안 대화방 이름(카카오톡이면 화면 위쪽 제목에 있어야 한다).
    */
-  record SendGrant(String question, String pkg, String label) {
+  record SendGrant(String question, String pkg, String label, java.util.function.Consumer<GrantStage> stages) {
+    SendGrant(String question, String pkg, String label) {
+      this(question, pkg, label, null);
+    }
+
+    /** 단계 알림(받는 쪽이 없거나 실패해도 작업은 이어 간다). */
+    void report(GrantStage stage) {
+      if (stages == null) return;
+      try {
+        stages.accept(stage);
+      } catch (RuntimeException ignored) {
+        // 기록 실패는 휴대폰 작업을 멈추지 않는다.
+      }
+    }
+
     @Override
     public String toString() {
       return "SendGrant[" + pkg + "]";
     }
   }
+
+  /**
+   * 미리 승인한 보내기 작업의 단계(「비서들에게 묻기」가 단계별로 시각을 적는다). REACHED: 그 앱(카카오톡은 그 대화방) 화면에 닿음 ·
+   * SENT: 「전송」을 누른 뒤 보낸 글이 대화에 새로 보임 · SENT_UNSEEN: 눌렀지만 보낸 글을 대화에서 확인하지 못함.
+   */
+  enum GrantStage { REACHED, SENT, SENT_UNSEEN }
 
   /**
    * 승인 카드로 미리 승인한 보내기 하나를 지닌 작업. 그 작업에서만, 한 번만, 서버가 다른 검사(보내기 단추만·로그인 화면 아님·코디가 넣은 글

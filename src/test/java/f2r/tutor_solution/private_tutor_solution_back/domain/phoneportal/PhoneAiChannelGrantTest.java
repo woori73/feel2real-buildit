@@ -291,4 +291,62 @@ class PhoneAiChannelGrantTest {
     assertThat(PhoneAiChannels.titleHas(bottom, "가상비서방")).isFalse();
     assertThat(PhoneAiChannels.titleHas(top, " ")).isFalse();
   }
+
+  // ---------------------------------------------------------------- 단계 알림(원장 지시 2026-12-15: 찾음·보냄을 따로 확인)
+
+  @Test
+  void givenSentTextAppearsInChat_whenSendingWithGrant_thenReachedThenSentReported() {
+    // given: 「전송」을 누르면 입력칸이 비고 대화에 보낸 글이 새로 보인다
+    var phone = phone(chat(PKG, APP, QUESTION));
+    phone.answer("state", params -> taps(phone).contains(2150)
+        ? chat(PKG, APP, "", text(QUESTION, 1500)) : chat(PKG, APP, QUESTION));
+    var stages = new java.util.ArrayList<PhoneTaskRunner.GrantStage>();
+
+    // when
+    var result = send(QUESTION, new SendGrant(QUESTION, PKG, APP, stages::add));
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(stages).containsExactly(PhoneTaskRunner.GrantStage.REACHED, PhoneTaskRunner.GrantStage.SENT);
+  }
+
+  @Test
+  void givenSendPressedButTextNotInChat_whenSendingWithGrant_thenSentUnseenReported() {
+    // given: 눌렀지만 대화에 보낸 글이 보이지 않는다(입력칸에 그대로)
+    phone(chat(PKG, APP, QUESTION));
+    var stages = new java.util.ArrayList<PhoneTaskRunner.GrantStage>();
+
+    // when
+    send(QUESTION, new SendGrant(QUESTION, PKG, APP, stages::add));
+
+    // then: 누른 것만으로 「보냄」이라 하지 않는다
+    assertThat(stages).containsExactly(PhoneTaskRunner.GrantStage.REACHED, PhoneTaskRunner.GrantStage.SENT_UNSEEN);
+  }
+
+  @Test
+  void givenSameQuestionAlreadyInChat_whenCountingBubbles_thenOnlyNewBubbleCounts() {
+    // given: 앞서 물은 같은 질문이 대화에 이미 하나 있다(다시 묻기)
+    var before = PhoneScreen.parse(PortalProtocol.JSON.readTree(chat(PKG, APP, QUESTION, text(QUESTION, 900))));
+    var after = PhoneScreen.parse(PortalProtocol.JSON.readTree(chat(PKG, APP, "", text(QUESTION, 900), text(QUESTION, 1500))));
+
+    // when / then: 입력칸 글은 세지 않고, 대화 글만 센다
+    assertThat(PhoneAiChannels.bubbles(before, QUESTION)).isEqualTo(1);
+    assertThat(PhoneAiChannels.bubbles(after, QUESTION)).isEqualTo(2);
+    assertThat(PhoneAiChannels.bubbles(after, "")).isZero();
+  }
+
+  @Test
+  void givenOtherAppOrOtherKakaoRoom_whenCheckingReached_thenFalse() {
+    // given
+    var mine = PhoneScreen.parse(PortalProtocol.JSON.readTree(chat(PKG, APP, "")));
+    var kakaoOther = PhoneScreen.parse(PortalProtocol.JSON.readTree(chat("com.kakao.talk", "다른 방", "")));
+    var kakaoMine = PhoneScreen.parse(PortalProtocol.JSON.readTree(chat("com.kakao.talk", "톡톡박사", "")));
+
+    // when / then
+    assertThat(PhoneAiChannels.reached(mine, PKG, APP)).isTrue();
+    assertThat(PhoneAiChannels.reached(mine, "com.other", APP)).isFalse();
+    assertThat(PhoneAiChannels.reached(mine, null, APP)).isFalse();
+    assertThat(PhoneAiChannels.reached(kakaoOther, "com.kakao.talk", "톡톡박사")).isFalse();
+    assertThat(PhoneAiChannels.reached(kakaoMine, "com.kakao.talk", "톡톡박사")).isTrue();
+  }
 }

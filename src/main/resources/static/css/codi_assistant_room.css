@@ -86,7 +86,7 @@
 .codi-ask-panel { margin: 8px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, #fff);
   display: flex; flex-direction: column; gap: 8px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .codi-ask-title { font-weight: 650; }
-.codi-ask-status, .codi-ask-waiting, .codi-ask-footer, .codi-ask-hint, .codi-ask-untrusted, .codi-ask-note { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.4; }
+.codi-ask-status, .codi-ask-waiting, .codi-ask-footer, .codi-ask-hint, .codi-ask-untrusted, .codi-ask-note, .codi-ask-marks, .codi-ask-stages { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.4; }
 .codi-ask-list { display: flex; flex-direction: column; gap: 8px; }
 .codi-ask-answer { padding: 10px; border-radius: 12px; background: #f6f1e9; }
 .codi-ask-answer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
