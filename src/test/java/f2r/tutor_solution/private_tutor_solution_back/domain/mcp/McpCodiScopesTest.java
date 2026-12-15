@@ -24,6 +24,17 @@ class McpCodiScopesTest {
   }
 
   @Test
+  void givenRoomWriteAllowed_whenPickingCodiScopes_thenAssistantsCanReadAndWriteRoom() {
+    // given (원장 2026-12-15: 비서들이 비서방을 읽고 쓰게)
+    var allowed = List.of("offline_access", "coord:draft", McpOAuth.ASSISTANT_ROOM_WRITE);
+    // when
+    var picked = McpOAuthController.codiScopes(allowed);
+    // then
+    assertThat(picked).containsExactly("coord:draft", McpOAuth.ASSISTANT_ROOM_WRITE, "offline_access");
+    assertThat(McpAssistantRoomTools.allowed(Set.copyOf(picked), "TUTOR", McpAssistantRoomTools.POST)).isTrue();
+  }
+
+  @Test
   void givenSensitiveExtras_whenReadingPreset_thenPresetLeavesThemOut() {
     // given
     var excluded = List.of("originals:read", "studio:propose", "cafe:write", "academy-move:write", "student-roster:read", "easy:read", "members:read", "academy:read");

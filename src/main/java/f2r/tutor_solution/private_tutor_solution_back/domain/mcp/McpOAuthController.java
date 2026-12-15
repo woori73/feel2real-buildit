@@ -161,6 +161,7 @@ public class McpOAuthController {
    * 「코디 연결하기」 한 번에 함께 허용하는 범위(2026-12-05 원장 지시: 체크칸 없이 버튼 하나).
    * 코디 15가지 일에 필요한 것만. 원본 파일·제작소 등록·카페·학원이사·학생명단 집계·관리자 원자료 읽기는 넣지 않는다.
    * 지피지기(newstart:read)·입시상담(admissions:read)은 커넥터 묶음에 함께 넣는다(2026-12-14 원장 지시). 지피지기 사례 도구는 관리자만 쓴다.
+   * 비서방 읽기·글쓰기(assistant-room:write)도 묶음에 넣는다(2026-12-15 원장 지시: 비서들이 비서방을 읽고 쓰게).
    */
   static final List<String> CODI_PRESET =
       List.of(
@@ -174,6 +175,7 @@ public class McpOAuthController {
           McpOAuth.PARENT_NOTICE_DRAFT,
           McpOAuth.ACADEMY_MANAGE,
           McpOAuth.BIZPLAN,
+          McpOAuth.ASSISTANT_ROOM_WRITE,
           "offline_access");
 
   /** 요청이 scope를 비워 보냈을 때 미리 체크하는 기본 범위. */
