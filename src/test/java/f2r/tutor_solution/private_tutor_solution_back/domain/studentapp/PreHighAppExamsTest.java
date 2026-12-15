@@ -187,4 +187,22 @@ class PreHighAppExamsTest {
     assertThat(service.image("p2/r01/99-question.webp")).isNull();
     assertThat(service.image("../p2/r01/1-question.webp")).isNull();
   }
+
+  @Test
+  @DisplayName("given 보기별 이유가 있는 어법 문항 when 3부 시험을 만들면 then 해설의 [오답 분석] 아래 정답을 뺀 보기마다 「② 이유」 줄")
+  void ensure_grammarExplanationListsWrongChoiceReasons() {
+    // given
+    var q = grammar.get("1-1").questions().get(0);
+    String[] circled = {"①", "②", "③", "④", "⑤"};
+    // when
+    service.ensure("PREHIGH-P3-C01A");
+    String text = savedQuestions().get(0).getExplanation();
+    // then
+    assertThat(text).contains("\n[오답 분석]\n");
+    for (int i = 0; i < 5; i++) {
+      String line = circled[i] + " " + q.reasons().get(i).strip();
+      if (i + 1 == q.answer()) assertThat(text).doesNotContain(line);
+      else assertThat(text).contains(line);
+    }
+  }
 }

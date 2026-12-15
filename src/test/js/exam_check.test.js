@@ -113,3 +113,74 @@ test('given 해설 화면 when PDF로 저장 버튼을 그리면 then 인쇄 버
   assert.match(html, /data-ec-print/);
   assert.match(html, />PDF로 저장</);
 });
+
+test('given 숫자·글자 답 when choiceIndex·choiceLabel하면 then 1~5와 A~E를 같은 보기 번호로, 화면 이름은 ①·(B)', () => {
+  // given / when / then
+  assert.equal(EC.choiceIndex('2'), 1);
+  assert.equal(EC.choiceIndex('b'), 1);
+  assert.equal(EC.choiceIndex(''), -1);
+  assert.equal(EC.choiceIndex('7'), -1);
+  assert.equal(EC.choiceLabel('2'), '②');
+  assert.equal(EC.choiceLabel('B'), '(B)');
+});
+
+test('given 오답 분석이 있는 해설 when whyWrongLine하면 then 내가 고른 보기 줄만, 정답 줄은 건너뛰고, 없으면 null', () => {
+  // given
+  const exp = '정답 ③ · 목적 (2점)\n[정답 근거] 본문 끝 문장\n[오답 분석]\n② 상담 일정은 언급되지 않습니다.\n④ 회비는 무료라고 했습니다.';
+  const letters = 'The answer is C.\n(B) This choice reverses the cause and effect.\nD. Too narrow.';
+  // when / then
+  assert.equal(EC.whyWrongLine(exp, '2'), '② 상담 일정은 언급되지 않습니다.');
+  assert.equal(EC.whyWrongLine('[풀이 과정]\n1) ① 74%로 높습니다. (일치)\n[오답 분석]\n①②: 화제를 소개하는 단계입니다.', '1'), '화제를 소개하는 단계입니다.');
+  assert.equal(EC.whyWrongLine('[풀이 과정]\n1) ① 74%로 높습니다. (일치)\n[오답 분석]\n계산해서 확인합니다.', '1'), '① 74%로 높습니다. (일치)');
+  assert.equal(EC.whyWrongLine('[오답 분석]\n④⑤: 흐름이 맞지 않습니다.', '5'), '흐름이 맞지 않습니다.');
+  assert.equal(EC.whyWrongLine('정답 ② 보기 설명', '2'), null);
+  assert.equal(EC.whyWrongLine(exp, '5'), null);
+  assert.equal(EC.whyWrongLine(letters, 'B'), 'This choice reverses the cause and effect.');
+  assert.equal(EC.whyWrongLine(letters, 'D'), 'Too narrow.');
+  assert.equal(EC.whyWrongLine('[오답 분석]\n(b) bond: 다음 문장과 이어집니다.\n(c)는 she와 you가 헷갈립니다.', '2'), 'bond: 다음 문장과 이어집니다.');
+  assert.equal(EC.whyWrongLine('[오답 분석]\n(c)는 she와 you가 헷갈립니다.', '3'), '(c)는 she와 you가 헷갈립니다.');
+  assert.equal(EC.whyWrongLine(null, '2'), null);
+});
+
+test('given 오답·무응답·정답 문항 when whyWrongHtml하면 then 오답만 「내가 고른 ② — 왜 틀렸나요」, 직접 준 이유가 먼저, 근거 없으면 빈 글', () => {
+  // given
+  const exp = '[오답 분석]\n② 상담 일정은 언급되지 않습니다.';
+  const wrong = { yourAnswer: '2', isCorrect: false, explanation: exp };
+  const given = { yourAnswer: '2', isCorrect: false, explanation: exp, whyWrong: '<시제> 불일치' };
+  // when
+  const html = EC.whyWrongHtml(wrong);
+  // then
+  assert.match(html, /class="ec-why"/);
+  assert.match(html, /내가 고른 ② — 왜 틀렸나요/);
+  assert.match(html, /상담 일정은 언급되지 않습니다/);
+  assert.match(EC.whyWrongHtml(given), /&lt;시제&gt; 불일치/);
+  assert.match(EC.whyWrongHtml({ yourAnswer: 'B', isCorrect: false, explanation: exp }), /내가 고른 ② — 왜 틀렸나요/);
+  assert.match(EC.whyWrongHtml({ yourAnswer: 'B', isCorrect: false, explanation: '(B) reverses the cause.' }), /내가 고른 \(B\) — 왜 틀렸나요/);
+  assert.equal(EC.whyWrongHtml({ yourAnswer: null, isCorrect: false, explanation: exp }), '');
+  assert.equal(EC.whyWrongHtml({ yourAnswer: '3', isCorrect: true, explanation: exp }), '');
+  assert.equal(EC.whyWrongHtml({ yourAnswer: '4', isCorrect: false, explanation: exp }), '');
+});
+
+test('given 틀린 문항 3개 when 오답 문항 페이지 이동 줄을 그리면 then 결과로 돌아가기·이전·다음, 처음엔 이전이 꺼지고 위치는 오답 1/3', () => {
+  // given
+  const wrong = [{ questionId: 'r3', orderNo: 3, yourAnswer: '2' }, { questionId: 'r5', orderNo: 5, yourAnswer: null }, { questionId: 'r9', orderNo: 9, yourAnswer: '1' }];
+  // when
+  const first = EC.onePageNavHtml(wrong, 0);
+  const mid = EC.onePageNavHtml(wrong, 1);
+  // then
+  assert.match(first, /data-ec-one-back>← 결과로 돌아가기/);
+  assert.match(first, /data-ec-one-step="-1" disabled>◀ 이전 오답/);
+  assert.match(first, /data-ec-one-step="1">다음 오답 ▶/);
+  assert.match(first, /오답 1\/3 · 3번/);
+  assert.match(mid, /무응답 2\/3 · 5번/);
+  assert.doesNotMatch(mid, /disabled/);
+});
+
+test('given 주소 when ?one=을 읽고 만들면 then 문항 id만 받고, 다른 값은 두고 ?q=·#은 뺀다', () => {
+  // given / when / then
+  assert.equal(EC.oneTarget('?attempt=7&one=r12'), 'r12');
+  assert.equal(EC.oneTarget('?one=<script>'), null);
+  assert.equal(EC.oneTarget(''), null);
+  assert.equal(EC.oneUrl('https://x.test/naesintest/app/tp-review?attempt=7&q=3#q-3', 'g4'), '/naesintest/app/tp-review?attempt=7&one=g4');
+  assert.equal(EC.oneUrl('https://x.test/p?attempt=7&one=g4', null), '/p?attempt=7');
+});

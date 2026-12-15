@@ -85,7 +85,7 @@
   PH.explanationOr = html => PH.hasText(html) ? html : '<p class="ph-rv-pending">' + PH.PENDING + '</p>';
 
   /**
-   * 문항 카드. it: { qid, num, chosen, answer }, title: 카드 제목, inner: 지문·보기·해설 HTML.
+   * 문항 카드. it: { qid, num, chosen, answer, explanation?(해설 글), whyWrong?(내가 고른 보기가 왜 틀렸는지) }, title: 카드 제목, inner: 지문·보기·해설 HTML.
    * 맞힌 문항은 「정답」 표시, 틀린 문항 표시(오답/무응답)는 exam_check.js가 붙인다.
    */
   PH.cardHtml = function (it, title, inner) {
@@ -101,7 +101,7 @@
   PH.checkItems = sections => [].concat(...sections.map(s => s.items.map(it => ({
     questionId: it.qid, orderNo: it.order || it.num, autoScore: true,
     yourAnswer: it.chosen ? String(it.chosen) : null, correctAnswer: String(it.answer),
-    isCorrect: it.chosen === it.answer, explanation: null, bodyText: null
+    isCorrect: it.chosen === it.answer, explanation: it.explanation || null, whyWrong: it.whyWrong || null, bodyText: null
   }))));
 
   /** 결과 화면 맨 위(점수·칩) 묶음. */
@@ -127,6 +127,7 @@
       root.addEventListener('click', event => {
         const back = event.target.closest && event.target.closest('[data-ph-back]');
         if (!back) return;
+        if (EC.isOne && EC.isOne()) { EC.exitOne(); return; }
         const top = document.getElementById('ph-rv-top');
         if (!top) return;
         top.scrollIntoView({ block: 'start', behavior: 'smooth' });

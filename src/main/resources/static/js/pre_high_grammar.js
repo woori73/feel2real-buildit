@@ -50,7 +50,8 @@
     const isCorrect = result => result.chosen === result.question.answer;
     const score = current.results.filter(isCorrect).length;
     const sections = [{ label: '어법', items: current.results.map(result => ({
-      qid: 'g' + result.number, num: result.number, chosen: result.chosen, answer: result.question.answer, result })) }];
+      qid: 'g' + result.number, num: result.number, chosen: result.chosen, answer: result.question.answer,
+      whyWrong: result.chosen ? result.question.reasons?.[result.chosen - 1] : null, result })) }];
     body.innerHTML = '<section class="nt-page nt-score"><div class="nt-score-pen"><b>' + score
       + '</b><span>/ ' + current.count + '</span></div><div class="nt-score-text">'
       + '<p class="nt-score-big">채점 결과</p><p>맞힌 문항 ' + score + '개 · 미응답 '
