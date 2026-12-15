@@ -29,7 +29,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** {@code POST /api/auth/login}의 "로그인 상태 유지"(rememberMe) — 쿠키 유지 기간. */
-@DisplayName("로그인 상태 유지 — rememberMe면 30일, 아니면 기본 만료")
+@DisplayName("로그인 상태 유지 — rememberMe면 1년, 아니면 기본 만료")
 @WebMvcTest(controllers = AuthController.class)
 @AutoConfigureMockMvc
 @Import({SecurityConfig.class, JwtTokenProvider.class, CookieUtil.class})
@@ -60,7 +60,7 @@ class LoginRememberMeWebMvcTest {
   }
 
   @Test
-  @DisplayName("rememberMe=true → 쿠키 30일")
+  @DisplayName("rememberMe=true → 쿠키 1년")
   void rememberMe_true_keepsThirtyDays() throws Exception {
     // given
     String body = "{\"loginId\":\"student01\",\"password\":\"pw\",\"rememberMe\":true}";

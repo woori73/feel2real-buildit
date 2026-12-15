@@ -26,6 +26,11 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         // 우리 서버 화면 열기가 실패하면 기본 오류 화면 대신 「다시 시도」·「코디로 돌아가기」 안내를 연다.
         if (getBridge() != null) getBridge().setWebViewClient(new CodiWebViewClient(getBridge(), codiOrigin()));
+        // 서버가 앱 간편 로그인(크롬 로그인 → 앱으로 돌아오기)을 쓸 수 있는 새 앱인지 알도록 표시를 붙인다.
+        if (getBridge() != null) {
+            WebSettings web = getBridge().getWebView().getSettings();
+            if (!web.getUserAgentString().contains(AppLogin.UA_MARK)) web.setUserAgentString(web.getUserAgentString() + " " + AppLogin.UA_MARK);
+        }
         // 「내려받기」 단추: 우리 서버 파일을 휴대폰 「다운로드」 폴더로 받는다(CodiDownloads).
         if (getBridge() != null) getBridge().getWebView().setDownloadListener((url, userAgent, disposition, mime, length) ->
             CodiDownloads.start(this, codiOrigin(), url, userAgent, disposition, mime));
@@ -67,6 +72,18 @@ public class MainActivity extends BridgeActivity {
         openVoiceIfRequested(intent);
         openBriefingIfRequested(intent);
         openPhoneIfRequested(intent);
+        openLoginIfRequested(intent);
+    }
+
+    // 크롬에서 로그인을 마치면 서버가 codi://login?code=… 로 돌려보낸다 → 그 코드로 앱 화면에 로그인 쿠키를 받는다.
+    private void openLoginIfRequested(Intent intent) {
+        if (intent == null || getBridge() == null) return;
+        String url = AppLogin.exchangeUrl(intent.getDataString(), codiOrigin());
+        if (url == null) return;
+        WebView view = getBridge().getWebView();
+        if (view != null) view.loadUrl(url);
+        intent.setData(null);
+        intent.setAction(Intent.ACTION_MAIN);
     }
 
     // 「코디 도우미」의 「코디에서 연결하기」·접근성을 켠 뒤 돌아오기(codi://phone) → 코디의 「내 폰 연결」 화면.

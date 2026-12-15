@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>코디 로그인 · F2R</title>
+  <link rel="stylesheet" href="/css/study-hub.css">
+  <link rel="stylesheet" href="/css/account_menu.css">
+</head>
+<body>
+<main class="article" data-app-login-start th:attr="data-via=${via}">
+  <h1>코디 로그인</h1>
+  <p>로그인하면 코디 앱으로 바로 돌아갑니다.</p>
+  <th:block th:if="${googleSignup == true}"><th:block th:replace="~{fragments/_google_quick :: quick('login-modal-google')}"></th:block></th:block>
+  <th:block th:replace="~{fragments/_kakao_quick :: quick}"></th:block>
+  <a class="login-modal-naver" href="/auth/naver/start" data-app-login-naver><span>네이버 로그인</span></a>
+</main>
+<script defer src="/js/app_login.js?v=20261216"></script>
+</body>
+</html>

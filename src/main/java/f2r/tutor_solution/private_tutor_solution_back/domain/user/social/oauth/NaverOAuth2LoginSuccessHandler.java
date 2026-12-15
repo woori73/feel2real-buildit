@@ -103,8 +103,10 @@ public class NaverOAuth2LoginSuccessHandler implements AuthenticationSuccessHand
     }
 
     // JWT는 절대 URL에 싣지 않는다 — 기존 쿠키 발급 경로(CookieUtil)만 사용한다.
-    String token = tokenProvider.issue(user.getUserId(), user.getLoginId(), user.getRole().name());
-    cookieUtil.writeAccessToken(response, token);
+    // 간편 로그인은 1년 유지(원장 2026-12-16: 보안보다 편의).
+    long ttl = f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.SocialLoginTtl.SECONDS;
+    String token = tokenProvider.issue(user.getUserId(), user.getLoginId(), user.getRole().name(), null, false, ttl);
+    cookieUtil.writeAccessToken(response, token, ttl);
 
     // 복귀 URL 처리: 쿠키에 저장된 내부 URL이 있으면 검증 후 이동
     String redirectPath = resolveReturnUrl(request);

@@ -990,7 +990,7 @@ LMS 주소가 성립하지 않는다(404).
       "rememberMe": true
     }
     ```
-  - `rememberMe`(선택, 기본 false): "로그인 상태 유지" 체크. `true`면 토큰 만료와 쿠키 `Max-Age`를 30일로 발급한다. 없거나 `false`면 기존 기본값(`app.jwt.expiration-seconds`, 24시간). 임시 비밀번호 로그인(`passwordChangeRequired=true`)은 체크해도 기본값으로 발급한다.
+  - `rememberMe`(선택, 기본 false): "로그인 상태 유지" 체크. `true`면 토큰 만료와 쿠키 `Max-Age`를 1년으로 발급한다(2026-12-16 원장: 보안보다 편의, 매번 로그인시키지 않는다. 로그인 화면은 기본으로 체크돼 있다). 없거나 `false`면 기존 기본값(`app.jwt.expiration-seconds`, 24시간). 임시 비밀번호 로그인(`passwordChangeRequired=true`)은 체크해도 기본값으로 발급한다.
 - Response:
   - 성공: `200 OK`, `Set-Cookie`로 access token 저장, body:
     ```json
@@ -1153,6 +1153,13 @@ LMS 주소가 성립하지 않는다(404).
   - `AdminPasswordChangeService.changePassword`
   - `AdminPasswordChangeRequest`
 - 주의: 평문·해시를 로그·응답에 포함하지 않는다. 기존 학생/강사 변경(`PATCH /api/me`)과 무관하며 ADMIN은 해당 경로에서 거부되므로 이 endpoint가 유일한 운영자 변경 경로다.
+
+### ✅ GET /auth/app-login/start · /finish · /exchange (코디 앱 간편 로그인)
+
+- 목적: 코디 앱(WebView)에서 구글·카카오·네이버 간편 로그인을 한 번 누르면 끝나게 한다. 구글 등은 앱 안 WebView 로그인을 막으므로 Chrome에서 로그인하고 결과만 앱으로 돌려받는다.
+- 흐름: ① 앱(User-Agent에 `CodiApp/login1`)이 간편 로그인 단추를 누르면 `GET /auth/app-login/start?via=google|kakao|naver`를 Chrome으로 연다(표시 쿠키 `f2r_app_login`, 10분). 시작 화면은 해당 간편 로그인을 바로 진행한다. 잘못된 `via`는 google. ② 로그인 성공 뒤 `/`로 돌아오면 `AppLoginReturnFilter`가 표시 쿠키를 보고 `GET /auth/app-login/finish`로 보낸다. finish는 한 번만 쓰는 코드(3분, 32바이트 난수)를 만들어 `intent://login?code=…#Intent;scheme=codi;package=kr.co.feel2real.codi;end`로 앱을 연다(로그인 안 됐으면 `/`로). ③ 앱이 `codi://login?code=…`를 받아 WebView에서 `GET /auth/app-login/exchange?code=`를 연다. 코드가 맞으면 1년 로그인 쿠키(비밀번호 변경이 필요한 계정은 기본 24시간)를 주고 `/codi`로, 틀리거나 지난 코드는 쿠키 없이 `/codi`로 보낸다.
+- 간편 로그인(구글·카카오·네이버) 유지 기간은 웹·앱 모두 1년(`SocialLoginTtl`).
+- 공개 경로: `/auth/app-login/**`.
 
 ### ✅ POST /api/auth/logout
 

@@ -21,6 +21,22 @@ final class CodiWebViewClient extends BridgeWebViewClient {
         this.origin = origin;
     }
 
+    // 앱 간편 로그인 시작은 크롬에서 연다(구글·카카오가 앱 안 화면 로그인을 막음). 로그인 뒤 codi://login 으로 돌아온다.
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        String url = request.getUrl() == null ? null : request.getUrl().toString();
+        if (request.isForMainFrame() && AppLogin.isStart(url, origin)) {
+            try {
+                view.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, request.getUrl())
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (android.content.ActivityNotFoundException ignored) {
+                return false;
+            }
+        }
+        return super.shouldOverrideUrlLoading(view, request);
+    }
+
     @Override
     public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
         String url = request.getUrl().toString();

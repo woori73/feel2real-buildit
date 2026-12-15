@@ -60,7 +60,7 @@ public class SecurityConfig {
   private static final String[] PUBLIC_PAGES = {
       "/", "/home", "/eduholic", "/eduholic-midterm-2026.html", "/manual/**", "/faq", "/privacy", "/policies/**", "/register", "/signin/reset/**",
       "/login", "/login.html", "/account/password-change",
-      "/auth/naver/start", "/auth/kakao/retry", "/auth/google/**",
+      "/auth/naver/start", "/auth/kakao/retry", "/auth/google/**", "/auth/app-login/**",
       "/mcp/oauth/authorize", "/mcp/connections",
       "/learn", "/csat/2027-english", "/csat/2027-english/pdf", "/analyzes/**", "/codi/consult", "/study/**", "/admissions/articles/**",
       "/academies/**", "/subdomain-home", "/academy-posts",

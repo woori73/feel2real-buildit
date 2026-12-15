@@ -70,7 +70,7 @@ public class AuthController {
     }
 
     /**
-     * rememberMe=true면 토큰과 쿠키를 {@link #REMEMBER_ME_SECONDS}(30일) 동안 유지한다. 임시 비밀번호 로그인은
+     * rememberMe=true면 토큰과 쿠키를 {@link #REMEMBER_ME_SECONDS}(1년) 동안 유지한다. 임시 비밀번호 로그인은
      * 설정 전용 토큰이므로 길게 주지 않는다.
      */
     private void writeLoginCookie(HttpServletResponse response, LoginResponse user, boolean rememberMe) {
@@ -81,8 +81,8 @@ public class AuthController {
         cookieUtil.writeAccessToken(response, token, ttl);
     }
 
-    /** "로그인 상태 유지" 유지 기간: 30일. */
-    static final long REMEMBER_ME_SECONDS = 30L * 24 * 60 * 60;
+    /** "로그인 상태 유지" 유지 기간: 1년(간편 로그인과 같음). */
+    static final long REMEMBER_ME_SECONDS = f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.SocialLoginTtl.SECONDS;
 
     public record TemporaryPasswordChangeRequest(String newPassword, String confirmPassword) {}
 
