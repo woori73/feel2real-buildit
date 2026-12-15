@@ -487,6 +487,9 @@
 
   // 📎 첨부·🎬 동영상: 고른 파일(이름·크기)을 보이고, 올릴 때 진행률을 보인다.
   const picker = $('codiRoomFiles'), videoPicker = $('codiRoomVideos'), chosenBox = $('codiRoomChosen'), progress = $('codiRoomProgress');
+  // 올리기 진행·결과는 올리기 단추 바로 아래에 보인다(화면 맨 아래 상태 줄은 링크 칸 밑이라 보이지 않았다, 원장 실사용 2026-12-15).
+  const writeStatus = $('codiRoomWriteStatus');
+  function sayWrite(text) { if (writeStatus) writeStatus.textContent = text || ''; else say(text); }
   let chosen = [];
   if (picker) picker.accept = ACCEPT;
   if (videoPicker) videoPicker.accept = VIDEO_ACCEPT;
@@ -509,7 +512,7 @@
       chosen = problem ? [] : files;
       if (problem) field.value = '';
       showChosen();
-      say(problem);
+      sayWrite(problem);
     });
   }
 
@@ -518,13 +521,13 @@
     const files = chosen;
     const post = await uploadPost(current.roomId, files, text, (loaded, total, step, steps) => {
       if (progress) { progress.hidden = false; progress.value = Math.floor(loaded / total * 100); }
-      say(progressLabel(loaded, total, step, steps));
+      sayWrite(progressLabel(loaded, total, step, steps));
     });
     const targets = splitTargets(files, post);
     let parts = 0, splitFailed = false;
     for (const id of targets) {
       if (progress) progress.hidden = true;
-      say('올렸어요. ' + SPLIT_MB + 'MB 이하로 나누는 중…');
+      sayWrite('올렸어요. ' + SPLIT_MB + 'MB 이하로 나누는 중…');
       try { parts += Number((await splitVideo(current.roomId, id))?.parts) || 0; }
       catch (error) { if (error?.status !== 409) splitFailed = true; }
     }
@@ -545,10 +548,10 @@
       if (picker) picker.value = '';
       if (videoPicker) videoPicker.value = '';
       showChosen();
-      say(done);
+      sayWrite(done);
       await loadPosts(true);
       dialog.scrollTo?.({ top: 0, behavior: 'smooth' });
-    } catch (error) { say('올리지 못했어요. ' + (error.message || '')); } finally {
+    } catch (error) { sayWrite('올리지 못했어요. ' + (error.message || '')); } finally {
       busy = false;
       if (progress) progress.hidden = true;
     }
