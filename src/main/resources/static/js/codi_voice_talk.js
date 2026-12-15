@@ -65,6 +65,15 @@
    * 통화처럼 말하기: 듣기 → 보내기 → 답 기다리기 → 소리로 답하기를 멈출 때까지 반복한다.
    * 의존성을 모두 주입받아 테스트에서 화면·마이크 없이 돌린다.
    */
+  /**
+   * 전화 중 [같이 듣기]로 바꿀 때: 진행 중인 보통 차례(받아쓰기)는 끊어야 다음 차례부터 줄 단위 듣기가 켜진다
+   * (2026-12-15 3차 훈련 A7: 보통 차례가 계속 입력창에만 글을 써서 0줄). 그새 입력창에 받아 적힌 말은 첫 줄로 남긴다.
+   */
+  function meetingSwitch(turn, draft) {
+    const line = speakableText(draft);
+    return { cancelTurn: Boolean(turn) && !turn.meeting, line: turn && !turn.meeting && line ? line : '' };
+  }
+
   /** 같이 듣기에서 말소리 없이 기다리는 시간(원장 2026-12-15: 20번 → 50분). */
   const PATIENT_SILENCE_MS = 50 * 60 * 1000;
 
@@ -349,7 +358,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { speakableText, speechParts, playParts, callCardLines, createTalkLoop, createAudioGate, talkBlockedReason, readCommand, endsWhenHidden, screenFile, createCallBridge, bubbleStep, createHelperBubble, overlayQuestion, overlayLater,
-    meetingNotice, meetingSummaryRequest, meetingStartCommand, wakeQuestion, wantsMeetingSummary, maskMeetingText, emptyMeeting, appendMeetingLine, fitLines, meetingQuestionMessage, meetingSummaryMessage, meetingRoute, meetingCardView, meetingLiveText };
+    meetingNotice, meetingSummaryRequest, meetingStartCommand, wakeQuestion, wantsMeetingSummary, maskMeetingText, emptyMeeting, appendMeetingLine, fitLines, meetingQuestionMessage, meetingSummaryMessage, meetingRoute, meetingCardView, meetingLiveText, meetingSwitch };
   if (typeof document === 'undefined') return;
 
   const $ = id => document.getElementById(id);
@@ -538,7 +547,7 @@
   }
   async function listenMeeting(stream) {
     const owner = principal;
-    const turn = { cancel: keepMeetingRest, finish: () => stream.flush() }; // ↑ 한 번: 지금까지 들은 말을 바로 한 줄로
+    const turn = { meeting: true, cancel: keepMeetingRest, finish: () => stream.flush() }; // ↑ 한 번: 지금까지 들은 말을 바로 한 줄로
     turnInput = turn;
     let text = '';
     try {
@@ -598,7 +607,7 @@
     if (!principal || (!meeting.active && !hasRecord && !running)) { meetingCard.hidden = true; return; }
     if (!meeting.active && !hasRecord) {
       // 음성 대화 중: 「같이 듣기」로 바꾸는 작은 단추만.
-      meetingCard.append(meetingButton('같이 듣기', startMeeting));
+      meetingCard.append(meetingButton('같이 듣기', startMeetingInCall));
       meetingCard.hidden = false; return;
     }
     const view = meetingCardView(meeting);
@@ -624,6 +633,18 @@
   /** 같이 듣기 시작. 정리를 아직 안 보낸 기록이 있으면 그 뒤에 이어 적는다. */
   function startMeeting() {
     saveMeeting({ ...(meeting.summarized ? emptyMeeting() : meeting), active: true, summarized: false });
+  }
+  /** 전화 중 [같이 듣기]: 모드를 바꾸고, 진행 중인 보통 차례를 끊어 바로 줄 단위 듣기로 넘어간다. */
+  function startMeetingInCall() {
+    const change = meetingSwitch(turnInput, input.value);
+    startMeeting();
+    if (change.line) saveMeeting(appendMeetingLine(meeting, change.line));
+    if (change.cancelTurn) {
+      const turn = turnInput;
+      turnInput = null;
+      clearVoiceDraft();
+      turn.cancel();
+    }
   }
   /** [그만]: 듣기를 끝낸다(기록은 정리를 보낼 때까지 남긴다). 끝난 뒤 말이 코디에게 가지 않게 음성 대화도 끝낸다. */
   function stopMeeting() {
