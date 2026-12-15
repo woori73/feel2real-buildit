@@ -382,7 +382,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     final String cleanedInput = input;
     rate.check("codi-agent:" + p.userId(), 30);
     String lease = UUID.randomUUID().toString();
-    var claim =
+    Claim claim;
+    try {
+      claim =
         tx.execute(
             status -> {
               var current = room(p, academy, true);
@@ -416,6 +418,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               }
               return new Claim(room, roomHistory(room), null);
             });
+    } catch (CardFailed failed) {
+      // 위 트랜잭션은 되돌려졌다(카드도 그대로). 새 트랜잭션에서 그 카드만 빼고 무엇이 안 됐는지 대화에 남긴다.
+      return tx.execute(status -> dropFailedCard(p, academy, body, failed));
+    }
     if (claim.answer() != null) return claim.answer();
     var room = claim.room();
     Instant started = clock.instant();
@@ -989,7 +995,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
             } catch (Exception e) {
               CodiToolActivity.record(d.processingModel(), CodiToolActivity.Outcome.FAILED, clicks, d.startedAt(), clock.instant());
               if (e instanceof ResponseStatusException status) throw status;
-              throw new ResponseStatusException(HttpStatus.CONFLICT, "처리 결과를 확인해 주세요.");
+              // 서버 쪽 실패(저장 막힘 등): 409로 끝내면 카드가 그대로 남아 다시 눌러도 같은 409, 새로 물어도 「이미 대기 중」이 됐다
+              // (2026-12-15 실사용 「셋에게 물어봐」). 카드를 정리하고 무엇이 안 됐는지 대화에 남긴다.
+              org.slf4j.LoggerFactory.getLogger(CodiAgentConversation.class)
+                  .warn("codi card approve failed tool={} card={}", d.tool(), d.id(), e);
+              throw new CardFailed(d.id(), d.displaySummary(), e);
             }
           }
           db.update(
@@ -1019,6 +1029,45 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               next);
         }
     throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리했거나 다른 대화의 카드입니다.");
+  }
+
+  /** 승인한 카드가 서버 오류로 실행되지 못함(decide에서 던지고 send가 받는다). 그 트랜잭션은 되돌린다. */
+  static final class CardFailed extends RuntimeException {
+    final String cardId;
+    final String summary;
+
+    CardFailed(String cardId, String summary, Throwable cause) {
+      super("card approve failed", cause);
+      this.cardId = cardId;
+      this.summary = summary;
+    }
+  }
+
+  /**
+   * 실행하지 못한 카드를 이 대화에서 빼고(같은 카드를 다시 눌러 같은 오류가 나는 고리를 끊는다) 안내 한 줄과 서버 기록을 남긴다.
+   * 같은 요청(requestId)을 다시 보내면 저장된 이 답을 돌려준다. 같은 일을 다시 말하면 모델이 새 카드를 만든다.
+   */
+  private Answer dropFailedCard(AuthenticatedPrincipal p, long academy, Request body, CardFailed failed) {
+    var current = room(p, academy, true);
+    var previous = answered(current, body.requestId().toString());
+    if (previous != null)
+      return new Answer(previous.conversation(), previous.displayReply(), cards(previous), null, previous.model(), null,
+          previous.tools(), previous.views());
+    var room = current.in(chosen(current, body));
+    for (var t : history(room))
+      if (t.decisions().stream().anyMatch(x -> x.id().equals(failed.cardId)))
+        db.update("UPDATE codi_agent_turns SET decisions=? WHERE id=?",
+            json.writeValueAsString(t.decisions().stream().filter(x -> !x.id().equals(failed.cardId)).toList()), t.id());
+    return save(room, body.requestId(), "승인", cardFailedReply(failed.summary) + CodiTurnRecord.failed(clock.instant(), failed.summary),
+        null, List.of());
+  }
+
+  /** 실행하지 못한 카드의 안내(사용자에게 보이는 글). 카드 요약의 첫 줄(예: 「비서들에게 묻기」)로 무엇이 안 됐는지 밝힌다. */
+  static String cardFailedReply(String summary) {
+    String first = summary == null ? "" : summary.strip().lines().findFirst().orElse("").strip();
+    String what = first.isEmpty() ? "승인한 작업" : "「" + (first.length() > 40 ? first.substring(0, 40) + "…" : first) + "」";
+    return what + "을(를) 서버 오류로 시작하지 못했습니다. 아무것도 보내거나 기록하지 않았고, 이 카드는 정리했어요."
+        + " 같은 요청을 다시 말씀해 주시면 새 카드를 만들게요.";
   }
 
   private Answer save(

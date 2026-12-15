@@ -493,4 +493,32 @@ class CodiAskAssistantsTest {
     assertThat(CodiAskAssistants.relayText(null)).isEmpty();
     assertThat(CodiAskAssistants.relayText("가".repeat(4000))).hasSize(3501).endsWith("…");
   }
+
+  @Test
+  void givenOpenTransaction_whenStartingBackground_thenItWaitsForCommitSoOtherThreadsSeeTheRows() {
+    // given: 코디 대화의 승인 트랜잭션 안(동기화 켜짐)
+    var ran = new ArrayList<String>();
+    org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+    try {
+      // when
+      CodiAskAssistants.afterCommit(() -> ran.add("background"));
+      // then: 커밋 전에는 띄우지 않고, 커밋 뒤에 띄운다
+      assertThat(ran).isEmpty();
+      for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
+        sync.afterCommit();
+      assertThat(ran).containsExactly("background");
+    } finally {
+      org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void givenNoTransaction_whenStartingBackground_thenItRunsAtOnce() {
+    // given
+    var ran = new ArrayList<String>();
+    // when
+    CodiAskAssistants.afterCommit(() -> ran.add("background"));
+    // then
+    assertThat(ran).containsExactly("background");
+  }
 }

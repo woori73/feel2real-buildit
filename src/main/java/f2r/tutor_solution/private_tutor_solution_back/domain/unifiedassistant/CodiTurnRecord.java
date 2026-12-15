@@ -69,6 +69,13 @@ final class CodiTurnRecord {
     return line.toString();
   }
 
+  /** 승인했지만 서버 오류로 실행하지 못해 카드를 정리한 기록(다음 턴의 모델이 「아직 대기 중」이라 말하지 않게). */
+  static String failed(Instant at, String title) {
+    String card = title == null || title.isBlank() ? "" : " 「" + title.strip().replaceAll("\\s*\\n\\s*", " / ") + "」";
+    return "\n\n" + MARK + " · " + WHEN.format(at) + " 카드 결정〕 사용자가 승인 카드" + card
+        + "를 승인했지만 서버 오류로 실행하지 못함 → 실행·기록하지 않았고 카드는 정리함(대기 중인 카드 없음). 다시 하려면 도구를 다시 불러 새 카드를 만듦";
+  }
+
   private static final Pattern RECORD = Pattern.compile("\\n*(" + Pattern.quote(MARK) + "[^〕]*〕[^\\n]*)");
 
   /** 저장된 글 속 서버 기록 줄(앞 빈 줄 포함). 없으면 빈 글. */

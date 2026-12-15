@@ -42,4 +42,13 @@ class CodiPhonePlannerWebLinkTest {
     // then: 녹화 시작은 승인 카드 없이 직접 누르고, 목소리가 담기게 마이크 소리를 고른다(2026-12-15 실사용)
     assertThat(prompt).contains("승인 카드 없이 직접 누름", "「미디어 소리와 마이크」", "「녹화 시작」", "「녹화 중지」");
   }
+
+  @Test
+  void givenSettingsResumesLastScreen_whenReadingPortalPrompt_thenChecksTitleAndGoesBackOrSearchesBeforeDone() {
+    // given: 2026-12-15 실사용 「와이파이 설정 화면 열어 줘」가 설정 앱의 마지막 화면(무선 디버깅)에서 끝남
+    String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
+    // when / then
+    assertThat(prompt).contains("마지막에 보던 화면").contains("무선 디버깅")
+        .contains("phone_back으로 설정 첫 화면까지").contains("원하는 화면의 제목이 보인 뒤에만 phone_done");
+  }
 }
