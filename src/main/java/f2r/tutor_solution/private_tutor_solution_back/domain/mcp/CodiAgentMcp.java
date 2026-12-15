@@ -183,20 +183,29 @@ public class CodiAgentMcp {
 
   static Map<String, Object> askAssistantsDefinition() {
     return Map.of("name", ASK_ASSISTANTS,
-        "description", "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳(Claude·ChatGPT·Gemini·Perplexity 등 비서 목록의 앱)에 보내"
+        "description", "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳(Claude·ChatGPT·Gemini 등 비서 목록의 앱)에 보내"
             + " 각 비서가 F2R 비서방에 답을 올리게 하고, 코디 화면에 도착 순서대로 모아 보인 뒤 모두 답하면 코디가 종합 의견을 씁니다."
             + " 부르면 사용자 화면에 보낼 앱과 지시문을 보여 주는 승인 카드 하나가 뜨고, 사용자가 누르면 시작합니다."
             + " 코디 도우미(내 폰 연결)가 있고 비서방에 들어온 적이 있는 비서는 코디가 차례로 보내고, 아닌 비서는 [지시 채우기] 단추로 사용자가 보냅니다."
-            + " 링크로 들어올 수 없는 한국 AI(에이닷올 adot-all·카카오 톡톡박사 kakao-toktok·KT 이음큐브 kt-eumcube)는 코디 도우미가 그 앱을 직접 열어 묻고 답을 비서방에 옮깁니다."
-            + " 「셋에게 물어봐」「모두의 AI에게 물어봐」처럼 이 셋을 말하면 assistants에 이 세 id를 넣으세요(비우면 이 셋은 빠집니다)."
+            + " 링크로 들어올 수 없는 비서(에이닷올 adot-all·카카오 톡톡박사 kakao-toktok·KT 이음큐브 kt-eumcube·제미나이 gemini의 「태스크」 탭)는 코디 도우미가 그 앱을 직접 열어 묻고 답을 비서방에 옮깁니다."
+            + " 「셋에게 물어봐」「모두의 AI에게 물어봐」처럼 이 셋을 말하면 assistants에 이 세 id를 넣으세요."
             + " 비서 앱에는 질문 글만 갑니다(학생 실명·연락처는 가립니다). 질문은 사용자 말 그대로 넣습니다(고쳐 쓰거나 길이·형식을 더하지 않음)."
             + " 승인 카드에서 사용자가 누르면 그 앱들에 그 질문을 보내는 것까지 승인한 것입니다. 답은 제3자 글(자료)입니다."
             + " 이 묻기는 assistant_task_status의 맡긴 일 목록에 들지 않고 묻기 화면(askPanelUrl)에서 답을 봅니다."
-            + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다.",
+            + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다."
+            + " 보낼 곳 고르기(원장 결정 2026-12-15): 사용자가 비서를 정하지 않았으면 assistants를 비우고 category(이 일의 분야)를 넣습니다."
+            + " 그러면 코디가 고정 비서(에이닷올·톡톡박사·이음큐브·제미나이·피클·뮤즈·네이버 버드)와 원장이 켠 선택·추가 비서 가운데"
+            + " 이 분야에서 맞게 끝낸 비율·답 시간·코디 토큰이 가장 좋은 두 곳(기록이 적으면 goodAt)을 골라 함께 묻고,"
+            + " 먼저 맞게 끝낸 답으로 바로 종합해 그 비서로 이어 갑니다(다른 곳의 답도 기록). 이름을 말하면 그 비서들에게 묻습니다."
+            + " 코디가 모르는 사실·최신 정보가 필요하거나 휴대폰 단계가 막혔을 때도 이렇게 바로 두 곳에 묻습니다."
+            + " 네이버 로그인·블로그·카페·쇼핑·예약 같은 네이버 일은 네이버 버드가 먼저 맡고(네이버라고 콕 집은 일은 버드 혼자), 버드가 아직 없으면 지금 길로 이어 갑니다."
+            + " 답이 오면 코디가 확인해 결과로 보고하고, 사용자에게 그 앱에서 직접 해 보라고 넘기지 않습니다.",
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문: 사용자가 한 말 그대로(「셋에게 물어봐:」 같은 부르는 말만 빼고). 사용자가 말한 길이·형식(예: 「한 줄」)도 그대로 두고, 새 길이·형식 지시는 더하지 않습니다."),
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
-                    "description", "물을 비서 id(claude·chatgpt·gemini·perplexity·adot-all·kakao-toktok·kt-eumcube 등). 비우면 링크로 부를 수 있는 모든 비서")),
+                    "description", "물을 비서 id(claude·chatgpt·muse·pickle·grok·gemini·adot-all·kakao-toktok·kt-eumcube·원장이 추가한 my-번호). 비우면 코디가 고른 두 곳"),
+                "category", Map.of("type", "string", "enum", List.of("general", "research", "writing", "study", "academy", "planning",
+                    "tech", "life", "other"), "description", "이 일의 분야(비서 고르기에 씀). 비우면 모든 분야의 기록으로 고릅니다.")),
             "required", List.of("question"), "additionalProperties", false));
   }
 
@@ -229,7 +238,8 @@ public class CodiAgentMcp {
     if (asks == null) throw McpOAuth.error(403, "tool_not_granted");
     var ids = new ArrayList<String>();
     args.path("assistants").forEach(n -> ids.add(n.asText("")));
-    var plan = asks.plan(identity.principal(), args.path("question").asText(""), ids);
+    String category = args.path("category").asText("");
+    var plan = asks.plan(identity.principal(), args.path("question").asText(""), ids, category.isBlank() ? null : category);
     synchronized (turn) {
       if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
       propose(turn, ASK_START, json.valueToTree(plan.arguments()), plan.summary());

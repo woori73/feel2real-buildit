@@ -247,4 +247,29 @@ class CodiAppAccessTest {
     }
     verifyNoInteractions(academy);
   }
+
+  @Test void givenDemoAcademyTutor_whenNoInviteAndNoAdminList_thenOnlyTheDemoAcademyOpens() {
+    // given
+    var demo = mock(CodiDemoAcademy.class);
+    when(demo.ownedBy(54L)).thenReturn(31L);
+    when(demo.ownedBy(55L)).thenReturn(null);
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(31L);
+    var access = new CodiAppAccess(academy, userId -> false, Set.of(), Set.of(), true, Set.of(), demo);
+    var other = new AuthenticatedPrincipal(55L, "other", "TUTOR");
+    // when / then
+    assertThat(access.workspace(tutor)).isEqualTo(31L);
+    assertThat(access.requireAcademy(tutor)).isEqualTo(31L);
+    assertThat(access.workspace(other)).isNull();
+    verify(academy, never()).codiOwnerAcademyId(other);
+  }
+
+  @Test void givenDemoAcademyDisabledByAdmin_whenOpening_thenStaysClosed() {
+    // given
+    var demo = mock(CodiDemoAcademy.class);
+    when(demo.ownedBy(54L)).thenReturn(31L);
+    when(academy.codiOwnerAcademyId(tutor)).thenReturn(31L);
+    var access = new CodiAppAccess(academy, userId -> false, Set.of(), Set.of(31L), true, Set.of(), demo);
+    // when / then
+    assertThat(access.workspace(tutor)).isNull();
+  }
 }

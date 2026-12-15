@@ -1382,7 +1382,7 @@ class CodiAgentMcpTest {
         "HELPER", "코디 도우미가 보내요.", "com.anthropic.claude", "SHARE_INTENT", "F2R 비서방 질문 #질문-ab12cd: 특강?");
     var plan = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.Plan(
         "3f2b8c1e-0000-4000-8000-000000000001", "ab12cd", 5L, "특강?", List.of(target), "비서들에게 묻기\n질문: 특강?");
-    when(asks.plan(argThat(p -> p.userId() == 1L), eq("특강?"), eq(List.of("claude")))).thenReturn(plan);
+    when(asks.plan(argThat(p -> p.userId() == 1L), eq("특강?"), eq(List.of("claude")), org.mockito.ArgumentMatchers.isNull())).thenReturn(plan);
     when(asks.start(any(), eq(12L), any())).thenReturn(Map.of("askId", 4L, "status", "QUEUED", "askPanelUrl", "/codi/ask/4"));
 
     try (var turn = bridge.open(owner, 12, "grant")) {

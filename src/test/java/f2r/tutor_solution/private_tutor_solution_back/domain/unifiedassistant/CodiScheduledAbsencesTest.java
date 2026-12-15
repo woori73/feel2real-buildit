@@ -26,10 +26,8 @@ class CodiScheduledAbsencesTest {
   private final LocalDateTime now = LocalDateTime.parse("2026-12-07T09:00");
   private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(46L, "demo", "TUTOR");
   private final CodiScheduledAbsences schedules = new CodiScheduledAbsences(access, users, businesses, events, rows,
-      Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"), ZoneOffset.UTC));
+      Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"), ZoneOffset.UTC), CodiDemoAcademy.fixed(12L));
   private final JsonMapper json = JsonMapper.builder().build();
-
-  CodiScheduledAbsencesTest() { setField(schedules, "demoAcademy", 12L); }
 
   @Test void givenTimeInKorea_whenApproved_thenStoreOneOwnersDailyScheduleOrStopIt() {
     when(access.requireAcademy(owner)).thenReturn(12L);

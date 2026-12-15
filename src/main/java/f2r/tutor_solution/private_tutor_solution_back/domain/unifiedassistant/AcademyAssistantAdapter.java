@@ -5,20 +5,30 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.academycraft.AcademyCraftGateway;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-@Component @RequiredArgsConstructor
+@Component
 public class AcademyAssistantAdapter {
   /** Only a definite rejection of the write request qualifies; failed readback remains UNKNOWN. */
   static class WriteRejected extends ResponseStatusException {
     WriteRejected(org.springframework.http.HttpStatusCode status) {super(status,"학원 API가 저장 요청을 거부했습니다.");}
   }
   private final AcademyCraftGateway gateway;
+  /** 시연 학원(가명). 그 학원의 TUTOR 원장은 AcademyCraft 소속 연결 없이 F2R 학원 소유로 코디 학원을 정한다. 시험에서는 null. */
+  private final CodiDemoAcademy demo;
+
+  @Autowired
+  public AcademyAssistantAdapter(AcademyCraftGateway gateway, CodiDemoAcademy demo) {
+    this.gateway = gateway;
+    this.demo = demo;
+  }
+
+  AcademyAssistantAdapter(AcademyCraftGateway gateway) { this(gateway, null); }
   public JsonNode request(AuthenticatedPrincipal p,String method,String path,JsonNode body) {
     try {
       var response=gateway.exchange(p,method,path,body==null?new byte[0]:AssistantJson.write(body).getBytes(StandardCharsets.UTF_8));
@@ -35,6 +45,9 @@ public class AcademyAssistantAdapter {
   /** Resolve the F2R ID for the same default academy the dashboard loads from AcademyCraft. */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public long codiOwnerAcademyId(AuthenticatedPrincipal principal) {
+    Long demoAcademy = principal == null || demo == null || !"TUTOR".equals(principal.role()) ? null
+        : demo.ownedBy(principal.userId());
+    if (demoAcademy != null) return demoAcademy;
     JsonNode context = context(principal);
     if (!"ACADEMY_OWNER".equals(context.path("role").asText())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학원 원장만 이용할 수 있습니다.");

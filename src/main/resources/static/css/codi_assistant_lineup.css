@@ -1,0 +1,11 @@
+/* 설정 「비서 고르기」(codi_assistant_lineup.js) */
+.codi-lineup { padding: 4px 14px 12px; }
+.codi-lineup h4 { margin: 12px 0 4px; font-size: 13px; color: #6f6458; font-weight: 600; }
+.codi-lineup-fixed { margin: 0; font-size: 14px; }
+.codi-lineup-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee6dc; }
+.codi-lineup-item span { flex: 1; min-width: 0; }
+.codi-lineup-item small { display: block; color: #8a7f72; font-size: 12px; overflow-wrap: anywhere; }
+.codi-lineup-item button { font-size: 12px; padding: 4px 8px; }
+.codi-lineup-empty { margin: 4px 0; font-size: 13px; color: #8a7f72; }
+.codi-lineup form { display: grid; gap: 6px; margin-top: 8px; }
+.codi-lineup form input, .codi-lineup form select { width: 100%; box-sizing: border-box; min-height: 36px; }

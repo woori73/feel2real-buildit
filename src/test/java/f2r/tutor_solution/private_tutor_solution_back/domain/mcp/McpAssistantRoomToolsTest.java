@@ -430,4 +430,56 @@ class McpAssistantRoomToolsTest {
     assertThat(McpAssistantRoomTools.allowed(Set.of(McpOAuth.COORD_DRAFT), "TUTOR", McpAssistantRoomTools.SPLIT, true)).isTrue();
     assertThat(McpAssistantRoomTools.allowed(Set.of(McpOAuth.COORD_DRAFT), "TUTOR", McpAssistantRoomTools.SPLIT, false)).isFalse();
   }
+
+  @Test
+  void givenTrackRecords_whenCatalogCalled_thenRecordAttachedOnlyToAskedAssistants() throws Exception {
+    // given: 이 원장이 피클에게만 물어 본 적이 있음
+    var asks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.class);
+    when(asks.trackRecords(tutor)).thenReturn(Map.of("pickle", Map.of("asked", 3, "adoptedRate", 1.0)));
+    var tools = new McpAssistantRoomTools(rooms);
+    tools.setAsks(asks);
+
+    // when
+    var result = (Map<?, ?>) tools.call(tutor, McpAssistantRoomTools.CATALOG, json.readTree("{}"), "Codi", true);
+
+    // then
+    var rows = (List<?>) result.get("assistants");
+    var pickle = rows.stream().map(r -> (Map<?, ?>) r).filter(r -> "pickle".equals(r.get("id"))).findFirst().orElseThrow();
+    var claude = rows.stream().map(r -> (Map<?, ?>) r).filter(r -> "claude".equals(r.get("id"))).findFirst().orElseThrow();
+    assertThat(pickle.get("record")).isEqualTo(Map.of("asked", 3, "adoptedRate", 1.0));
+    assertThat(pickle.get("weakAt")).isNotNull();
+    assertThat(claude.containsKey("record")).isFalse();
+    assertThat((String) result.get("note")).contains("가장 잘하는 비서 한 곳").contains("직접 해 보세요");
+  }
+
+  @Test
+  void givenTrackRecordsFail_whenCatalogCalled_thenCatalogStillReturnedWithoutRecords() throws Exception {
+    // given: 성적 표를 읽지 못함
+    var asks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.class);
+    when(asks.trackRecords(tutor)).thenThrow(new IllegalStateException("no table"));
+    var tools = new McpAssistantRoomTools(rooms);
+    tools.setAsks(asks);
+
+    // when
+    var result = (Map<?, ?>) tools.call(tutor, McpAssistantRoomTools.CATALOG, json.readTree("{}"), "Codi", true);
+
+    // then
+    var rows = (List<?>) result.get("assistants");
+    assertThat(rows).isNotEmpty();
+    for (var row : rows) assertThat(((Map<?, ?>) row).containsKey("record")).isFalse();
+  }
+
+  @Test
+  void givenCatalogEntries_whenRowsForModel_thenTierAndOwnerLabelShown() {
+    // given
+    var catalog = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog();
+
+    // when
+    var claude = McpAssistantRoomTools.catalogRow(catalog.find("claude").orElseThrow());
+    var pickle = McpAssistantRoomTools.catalogRow(catalog.find("pickle").orElseThrow());
+
+    // then
+    assertThat(claude).containsEntry("tier", "OPTIONAL").containsEntry("tierLabel", "Claude 듀엣");
+    assertThat(pickle).containsEntry("tier", "FIXED").doesNotContainKey("tierLabel");
+  }
 }

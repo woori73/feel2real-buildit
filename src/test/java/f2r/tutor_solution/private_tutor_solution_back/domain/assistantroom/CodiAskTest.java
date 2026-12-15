@@ -85,7 +85,7 @@ class CodiAskTest {
     assertThat(CodiAsk.from(entry("chatgpt"), post)).isTrue();
     assertThat(CodiAsk.from(entry("claude"), post(6, "AI_CONNECTOR", "Claude", null, "답", null))).isFalse();
     assertThat(CodiAsk.from(entry("gemini"), post(7, "AI_LINK", "제미나이", null, "답", null))).isTrue();
-    assertThat(CodiAsk.from(entry("perplexity"), post(8, "RELAYED", "퍼플렉시티 · 코디 전달", null, "답", null))).isTrue();
+    assertThat(CodiAsk.from(entry("pickle"), post(8, "RELAYED", "피클 · 코디 전달", null, "답", null))).isTrue();
     assertThat(CodiAsk.from(entry("claude"), post(9, "CODI", "코디", null, "답", null))).isFalse();
   }
 
@@ -106,20 +106,20 @@ class CodiAskTest {
 
   @Test
   void givenAnswersArrivingOutOfCatalogOrder_whenOrdering_thenFirstArrivalOnTop() {
-    // given: 목록 순서는 Claude → ChatGPT → Perplexity, 도착은 Perplexity → Claude, ChatGPT는 아직
+    // given: 목록 순서는 Claude → ChatGPT → 피클, 도착은 피클 → Claude, ChatGPT는 아직
     var claude = answer("claude", "Claude", CodiAskAnswer.Route.HELPER);
     var chatgpt = answer("chatgpt", "ChatGPT", CodiAskAnswer.Route.HELPER);
-    var perplexity = answer("perplexity", "Perplexity", CodiAskAnswer.Route.HELPER);
-    perplexity.arrived(20, T0.plusSeconds(9), 100, T0);
+    var pickle = answer("pickle", "피클", CodiAskAnswer.Route.HELPER);
+    pickle.arrived(20, T0.plusSeconds(9), 100, T0);
     claude.arrived(21, T0.plusSeconds(14), 300, T0);
 
     // when
-    var order = CodiAsk.arrivalOrder(List.of(claude, chatgpt, perplexity));
+    var order = CodiAsk.arrivalOrder(List.of(claude, chatgpt, pickle));
 
     // then
-    assertThat(order).extracting(CodiAskAnswer::getAssistantId).containsExactly("perplexity", "claude");
+    assertThat(order).extracting(CodiAskAnswer::getAssistantId).containsExactly("pickle", "claude");
     assertThat(order).extracting(CodiAskAnswer::getAnswerSeconds).containsExactly(9, 14);
-    assertThat(CodiAsk.statusLine(List.of(claude, chatgpt, perplexity))).isEqualTo("2곳 답 도착, ChatGPT 기다리는 중");
+    assertThat(CodiAsk.statusLine(List.of(claude, chatgpt, pickle))).isEqualTo("2곳 답 도착, ChatGPT 기다리는 중");
   }
 
   @Test
@@ -172,10 +172,17 @@ class CodiAskTest {
   }
 
   record Row(String getAssistantId, String getAssistantName, String getCategory, String getState, Integer getAnswerSeconds,
-      String getAdoption, String getRating, Integer getAsked, String getChecks) implements CodiAskAnswerRepository.StatRow {
+      String getAdoption, String getRating, Integer getAsked, String getChecks, Integer getCodiTokens)
+      implements CodiAskAnswerRepository.StatRow {
     Row(String getAssistantId, String getAssistantName, String getCategory, String getState, Integer getAnswerSeconds,
         String getAdoption, String getRating, Integer getAsked) {
       this(getAssistantId, getAssistantName, getCategory, getState, getAnswerSeconds, getAdoption, getRating, getAsked, null);
+    }
+
+    Row(String getAssistantId, String getAssistantName, String getCategory, String getState, Integer getAnswerSeconds,
+        String getAdoption, String getRating, Integer getAsked, String getChecks) {
+      this(getAssistantId, getAssistantName, getCategory, getState, getAnswerSeconds, getAdoption, getRating, getAsked, getChecks,
+          null);
     }
   }
 
@@ -312,21 +319,21 @@ class CodiAskTest {
 
   @Test
   void givenTrackRecords_whenChoosingHandoff_thenCompletionBeatsSpeedAndAskedOnesSkipped() {
-    // given: 그록은 빠르지만 끝낸 기록이 낮고, 퍼플렉시티는 느리지만 끝까지 맞는 답을 냈다
+    // given: 그록은 빠르지만 끝낸 기록이 낮고, 피클는 느리지만 끝까지 맞는 답을 냈다
     var catalog = new AssistantCatalog();
     var rows = List.of(new Row("grok", "Grok", "life", "ANSWERED", 5, "NOT_USED", null, 1, "off_topic"),
         new Row("grok", "Grok", "life", "ANSWERED", 6, "ADOPTED", null, 1, null),
-        new Row("perplexity", "Perplexity", "life", "ANSWERED", 60, "ADOPTED", null, 1, null),
-        new Row("perplexity", "Perplexity", "life", "ANSWERED", 70, "PARTIAL", null, 1, null));
+        new Row("pickle", "피클", "life", "ANSWERED", 60, "ADOPTED", null, 1, null),
+        new Row("pickle", "피클", "life", "ANSWERED", 70, "PARTIAL", null, 1, null));
     var stats = CodiAsk.stats(rows, null);
 
     // when
     var pick = CodiAsk.handoffTarget(catalog.entries(), stats, java.util.Set.of("claude"));
-    var withoutPerplexity = CodiAsk.handoffTarget(catalog.entries(), stats, java.util.Set.of("perplexity"));
+    var withoutPickle = CodiAsk.handoffTarget(catalog.entries(), stats, java.util.Set.of("pickle"));
 
     // then
-    assertThat(pick).map(AssistantCatalog.Entry::id).contains("perplexity");
-    assertThat(withoutPerplexity).map(AssistantCatalog.Entry::id).contains("grok");
+    assertThat(pick).map(AssistantCatalog.Entry::id).contains("pickle");
+    assertThat(withoutPickle).map(AssistantCatalog.Entry::id).contains("grok");
   }
 
   @Test
@@ -338,5 +345,246 @@ class CodiAskTest {
 
     // when / then
     assertThat(CodiAsk.handoffTarget(catalog.entries(), List.of(), everyone)).isEmpty();
+  }
+
+  @Test
+  void givenAdoptionsPerCategory_whenBestFor_thenHighestAdoptedRateWinsAndThinSamplesSkipped() {
+    // given: 정보 찾기는 피클 2/2 채택 · Claude 1/2, 글쓰기는 Claude 1번 판정뿐(표본 적음)
+    var rows = List.of(new Row("pickle", "피클", "research", "ANSWERED", 15, "ADOPTED", null, 1),
+        new Row("pickle", "피클", "research", "ANSWERED", 25, "PARTIAL", null, 1),
+        new Row("claude", "Claude", "research", "ANSWERED", 40, "ADOPTED", null, 1),
+        new Row("claude", "Claude", "research", "ANSWERED", 50, "NOT_USED", null, 1),
+        new Row("claude", "Claude", "writing", "ANSWERED", 30, "ADOPTED", null, 1));
+
+    // when
+    var best = CodiAsk.bestFor(rows);
+
+    // then
+    assertThat(best).containsEntry("정보 찾기", "pickle").doesNotContainKey("글쓰기·번역");
+  }
+
+  @Test
+  void givenNoAdoptionInCategory_whenBestFor_thenCategoryLeftEmpty() {
+    // given: 판정은 충분하지만 채택이 한 번도 없음
+    var rows = List.of(new Row("grok", "Grok", "life", "ANSWERED", 10, "NOT_USED", null, 1),
+        new Row("grok", "Grok", "life", "ANSWERED", 12, "NOT_USED", null, 1));
+
+    // when / then
+    assertThat(CodiAsk.bestFor(rows)).isEmpty();
+  }
+
+  @Test
+  void givenStatRows_whenTrackRecords_thenRatesBestForAndThinSampleNote() {
+    // given
+    var rows = List.of(new Row("pickle", "피클", "life", "ANSWERED", 60, "ADOPTED", null, 1),
+        new Row("pickle", "피클", "life", "ANSWERED", 80, "ADOPTED", null, 1),
+        new Row("muse", "Meta Muse", "research", "ANSWERED", 20, "PARTIAL", null, 1),
+        new Row("muse", "Meta Muse", "research", "TIMEOUT", null, null, null, 1));
+
+    // when
+    var records = CodiAsk.trackRecords(rows);
+
+    // then
+    var pickle = records.get("pickle");
+    assertThat(pickle).containsEntry("asked", 2).containsEntry("answerRate", 1.0).containsEntry("medianSeconds", 70)
+        .containsEntry("adoptedRate", 1.0).containsEntry("bestFor", List.of("생활·건강"));
+    var muse = records.get("muse");
+    assertThat(muse).containsEntry("asked", 2).containsEntry("answerRate", 0.5).containsEntry("note", "표본 적음")
+        .doesNotContainKeys("adoptedRate", "bestFor");
+  }
+
+  @Test
+  void givenNoRows_whenTrackRecords_thenEmpty() {
+    // given / when / then
+    assertThat(CodiAsk.trackRecords(List.of())).isEmpty();
+  }
+
+  // ---------------------------------------------------------------- 일마다 두 곳 고르기(원장 결정 2026-12-15)
+
+  static List<AssistantCatalog.Entry> fixedPool() {
+    return new AssistantLineup(new AssistantCatalog(), org.mockito.Mockito.mock(CodiOwnerAssistantRepository.class)).pool(7L);
+  }
+
+  @Test
+  void givenNoRecords_whenPickingTopTwo_thenGoodAtMatchingTheTaskWins() {
+    // given: 기록 없음, KTX 예매 질문
+    var pool = fixedPool();
+
+    // when
+    var picks = CodiAsk.topTwo(pool, List.of(), CodiAsk.Category.LIFE, "12월 20일 서울에서 부산 KTX 예매 가능한 시간 알려 줘");
+
+    // then: 잘하는 일에 KTX·예매가 있는 에이닷올이 먼저, 그다음 KTX가 있는 피클
+    assertThat(picks).extracting(p -> p.entry().id()).containsExactly("adot-all", "pickle");
+    assertThat(picks.getFirst().why()).startsWith("잘하는 일:");
+  }
+
+  @Test
+  void givenRecords_whenPickingTopTwo_thenCompletedRateThenSecondsThenTokens() {
+    // given: 뮤즈·피클은 다 맞게 끝냄(뮤즈가 빠름), 이음큐브는 반만, 톡톡박사는 한 번뿐(기록 적음 → goodAt)
+    var rows = List.of(new Row("muse", "Meta Muse", "research", "ANSWERED", 20, null, null, 1),
+        new Row("muse", "Meta Muse", "research", "ANSWERED", 30, null, null, 1),
+        new Row("pickle", "피클", "research", "ANSWERED", 60, null, null, 1),
+        new Row("pickle", "피클", "research", "ANSWERED", 80, null, null, 1),
+        new Row("kt-eumcube", "KT 이음큐브", "research", "ANSWERED", 5, null, null, 1),
+        new Row("kt-eumcube", "KT 이음큐브", "research", "ANSWERED", 5, null, null, 1, "off_topic"),
+        new Row("kakao-toktok", "카카오 톡톡박사", "research", "ANSWERED", 3, null, null, 1));
+
+    // when
+    var picks = CodiAsk.topTwo(fixedPool(), rows, CodiAsk.Category.RESEARCH, "지원사업 찾아 줘");
+
+    // then
+    assertThat(picks).extracting(p -> p.entry().id()).containsExactly("muse", "pickle");
+    assertThat(picks.getFirst().why()).isEqualTo("지난 기록: 맞게 끝냄 100% · 보통 25초");
+  }
+
+  @Test
+  void givenSameRateAndSeconds_whenPickingTopTwo_thenFewerCodiTokensFirst() {
+    // given
+    var rows = List.of(new Row("muse", "Meta Muse", "life", "ANSWERED", 20, null, null, 1, null, 900),
+        new Row("muse", "Meta Muse", "life", "ANSWERED", 20, null, null, 1, null, 900),
+        new Row("pickle", "피클", "life", "ANSWERED", 20, null, null, 1, null, 300),
+        new Row("pickle", "피클", "life", "ANSWERED", 20, null, null, 1, null, 300));
+
+    // when
+    var picks = CodiAsk.topTwo(fixedPool(), rows, CodiAsk.Category.LIFE, "질문");
+
+    // then
+    assertThat(picks).extracting(p -> p.entry().id()).containsExactly("pickle", "muse");
+  }
+
+  @Test
+  void givenRecordsInOtherCategoryOnly_whenPickingTopTwo_thenThatCategoryFallsBackToGoodAt() {
+    // given: 글쓰기 기록만 있음
+    var rows = List.of(new Row("muse", "Meta Muse", "writing", "ANSWERED", 20, null, null, 1),
+        new Row("muse", "Meta Muse", "writing", "ANSWERED", 20, null, null, 1));
+
+    // when
+    var life = CodiAsk.topTwo(fixedPool(), rows, CodiAsk.Category.LIFE, "KTX 예매");
+    var any = CodiAsk.topTwo(fixedPool(), rows, null, "KTX 예매");
+
+    // then
+    assertThat(life).extracting(p -> p.entry().id()).containsExactly("adot-all", "pickle");
+    assertThat(any.getFirst().entry().id()).isEqualTo("muse");
+  }
+
+  @Test
+  void givenAssistantThatNeverFinished_whenPickingTopTwo_thenItGoesLast() {
+    // given: 그록만 기록이 있고 한 번도 맞게 끝내지 못함, 후보는 그록·피클·뮤즈
+    var catalog = new AssistantCatalog();
+    var pool = List.of(catalog.find("grok").orElseThrow(), catalog.find("pickle").orElseThrow(), catalog.find("muse").orElseThrow());
+    var rows = List.of(new Row("grok", "Grok", "life", "TIMEOUT", null, null, null, 1),
+        new Row("grok", "Grok", "life", "TIMEOUT", null, null, null, 1));
+
+    // when
+    var picks = CodiAsk.topTwo(pool, rows, CodiAsk.Category.LIFE, "질문");
+    var onlyGrok = CodiAsk.topTwo(pool.subList(0, 1), rows, CodiAsk.Category.LIFE, "질문");
+
+    // then
+    assertThat(picks).extracting(p -> p.entry().id()).doesNotContain("grok").hasSize(2);
+    assertThat(onlyGrok).singleElement().satisfies(p -> assertThat(p.why()).contains("다른 후보가 없어요"));
+  }
+
+  @Test
+  void givenGoodAtWords_whenScoring_thenQuestionWordsTwoPointsCategoryWordsOne() {
+    // given
+    var adot = new AssistantCatalog().find("adot-all").orElseThrow();
+
+    // when / then
+    assertThat(CodiAsk.goodAtScore(adot, "KTX 예매", null)).isEqualTo(4);
+    assertThat(CodiAsk.goodAtScore(adot, "아무 말", CodiAsk.Category.LIFE)).isEqualTo(1);
+    assertThat(CodiAsk.goodAtScore(adot, null, null)).isZero();
+  }
+
+  @Test
+  void givenTokenRows_whenMedianTokens_thenMedianOrNullWhenNoCounter() {
+    // given
+    var rows = List.of(new Row("muse", "Meta Muse", "life", "ANSWERED", 20, null, null, 1, null, 100),
+        new Row("muse", "Meta Muse", "life", "ANSWERED", 20, null, null, 1, null, 300),
+        new Row("pickle", "피클", "life", "ANSWERED", 20, null, null, 1));
+
+    // when / then
+    assertThat(CodiAsk.medianTokens(rows, "muse", "life")).isEqualTo(200);
+    assertThat(CodiAsk.medianTokens(rows, "muse", "writing")).isNull();
+    assertThat(CodiAsk.medianTokens(rows, "pickle", null)).isNull();
+  }
+
+  @Test
+  void givenFirstArrivalOffTopic_whenFirstPassing_thenSecondArrivalWins() {
+    // given
+    var t0 = java.time.LocalDateTime.of(2026, 12, 15, 10, 0);
+    var off = CodiAskAnswer.of(1L, "adot-all", "에이닷올", CodiAskAnswer.Route.RELAY, null);
+    off.arrived(201L, t0.plusSeconds(10), 10, t0);
+    off.check(CodiAsk.OFF_TOPIC, true);
+    var good = CodiAskAnswer.of(1L, "pickle", "피클", CodiAskAnswer.Route.HANDOFF, null);
+    good.arrived(202L, t0.plusSeconds(20), 10, t0);
+    var none = CodiAskAnswer.of(1L, "muse", "Meta Muse", CodiAskAnswer.Route.HANDOFF, null);
+
+    // when / then
+    assertThat(CodiAsk.firstPassing(List.of(off, good, none))).map(CodiAskAnswer::getAssistantId).contains("pickle");
+    assertThat(CodiAsk.firstPassing(List.of(off, none))).isEmpty();
+  }
+
+  /** 버드가 휴대폰에서 찾아졌다고 치고(AVAILABLE) 고정 비서 묶음 맨 뒤에 넣은 후보. */
+  private List<AssistantCatalog.Entry> poolWithBird() {
+    var b = entry(CodiAsk.NAVER_ID);
+    var found = new AssistantCatalog.Entry(b.id(), b.name(), b.goodAt(), b.weakAt(), b.connectHow(), "com.example.bird", b.playUrl(),
+        b.iosUrl(), b.join(), AssistantCatalog.Status.AVAILABLE, b.availableFrom(), b.roomLabel(), b.socialLogins(), b.loginPlan(),
+        b.tier(), b.tierLabel(), b.relayHow());
+    var pool = new java.util.ArrayList<>(fixedPool());
+    pool.add(found);
+    return pool;
+  }
+
+  @Test
+  void givenBirdOnPhone_whenBlogOrShoppingAsked_thenBirdPickedFirstWithOneOther() {
+    // given: 버드가 휴대폰에 있고 기록은 없다
+    var pool = poolWithBird();
+
+    // when: 블로그·쇼핑 일(네이버라고 말하진 않음)
+    var blog = CodiAsk.topTwo(pool, List.of(), CodiAsk.Category.LIFE, "학원 겨울특강 블로그 글 올려 줘");
+    var shop = CodiAsk.topTwo(pool, List.of(), null, "교재 쇼핑 최저가 찾아서 주문해 줘");
+
+    // then: 버드가 첫째, 두 곳 중 하나는 다른 비서
+    assertThat(blog).hasSize(2);
+    assertThat(blog.get(0).entry().id()).isEqualTo(CodiAsk.NAVER_ID);
+    assertThat(blog.get(0).why()).contains("버드");
+    assertThat(blog.get(1).entry().id()).isNotEqualTo(CodiAsk.NAVER_ID);
+    assertThat(shop.get(0).entry().id()).isEqualTo(CodiAsk.NAVER_ID);
+  }
+
+  @Test
+  void givenBirdOnPhone_whenNaverNamedTask_thenBirdAlone() {
+    // given
+    var pool = poolWithBird();
+
+    // when: 네이버라고 콕 집은 일(로그인 상태가 필요한 네이버 서비스)
+    var picks = CodiAsk.topTwo(pool, List.of(), null, "네이버 로그인해서 스마트스토어 주문 확인해 줘");
+
+    // then: 버드 혼자
+    assertThat(picks).extracting(p -> p.entry().id()).containsExactly(CodiAsk.NAVER_ID);
+  }
+
+  @Test
+  void givenBirdNotYetOnPhone_whenNaverTask_thenCurrentRouteWithoutBird() {
+    // given: 버드는 아직 COMING이라 후보(고정 비서 묶음)에 없다
+    var pool = fixedPool();
+
+    // when
+    var picks = CodiAsk.topTwo(pool, List.of(), null, "네이버 블로그 글 올려 줘");
+
+    // then: 지금처럼 두 곳, 버드는 없음
+    assertThat(picks).hasSize(2);
+    assertThat(picks).extracting(p -> p.entry().id()).doesNotContain(CodiAsk.NAVER_ID);
+  }
+
+  @Test
+  void givenQuestions_whenNaverTaskChecked_thenOnlyNaverServiceWorkMatches() {
+    // given / when / then: 학원 말 「학생 지도」는 네이버 일이 아니다
+    assertThat(CodiAsk.naverTask("네이버 메일 확인해 줘")).isTrue();
+    assertThat(CodiAsk.naverOnly("네이버 메일 확인해 줘")).isTrue();
+    assertThat(CodiAsk.naverTask("카페에 공지 올려 줘")).isTrue();
+    assertThat(CodiAsk.naverOnly("카페에 공지 올려 줘")).isFalse();
+    assertThat(CodiAsk.naverTask("이번 주 학생 지도 계획 정리해 줘")).isFalse();
+    assertThat(CodiAsk.naverTask(null)).isFalse();
   }
 }

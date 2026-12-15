@@ -147,7 +147,7 @@ final class CodiAsk {
     return answers.stream().filter(a -> expected(a) && !a.answered()).map(CodiAskAnswer::getAssistantName).toList();
   }
 
-  /** 기다림 시간이 지났는데 아직 다 오지 않았을 때 한 줄(종합 의견이 아니다). 예: 「3곳 답 도착, Perplexity 기다리는 중」. */
+  /** 기다림 시간이 지났는데 아직 다 오지 않았을 때 한 줄(종합 의견이 아니다). 예: 「3곳 답 도착, Gemini 기다리는 중」. */
   static String statusLine(List<CodiAskAnswer> answers) {
     long arrived = answers.stream().filter(CodiAskAnswer::answered).count();
     var left = waiting(answers);
@@ -424,6 +424,180 @@ final class CodiAsk {
 
   private static double completed(Stat stat) {
     return stat == null ? 0 : stat.completedRate();
+  }
+
+  /** 분야 1등·채택률을 믿으려면 판정(채택·일부·미채택)을 받은 답이 이만큼은 있어야 한다. */
+  static final int MIN_JUDGED = 2;
+
+  /**
+   * 비서를 고를 때 모델이 보는 지난 성적(원장 지시 2026-12-15 「가장 잘하는 비서를 불러 완수」). 비서 id마다
+   * 보낸 수·답률·답 시간(중앙값)·채택률과, 그 비서가 1등인 분야(bestFor)를 준다. 판정이 {@link #MIN_JUDGED}개보다 적으면
+   * 채택률 대신 「표본 적음」으로 두어 우연한 한두 번에 끌려가지 않게 한다. 글은 담지 않는다.
+   */
+  static Map<String, Map<String, Object>> trackRecords(List<? extends CodiAskAnswerRepository.StatRow> rows) {
+    var best = bestFor(rows);
+    var out = new LinkedHashMap<String, Map<String, Object>>();
+    for (var stat : stats(rows, null)) {
+      var record = new LinkedHashMap<String, Object>();
+      record.put("asked", stat.asked());
+      record.put("answerRate", stat.answerRate());
+      if (stat.medianSeconds() != null) record.put("medianSeconds", stat.medianSeconds());
+      if (judged(rows, stat.assistantId(), null) >= MIN_JUDGED) record.put("adoptedRate", stat.adoptedRate());
+      else record.put("note", "표본 적음");
+      var strong = best.entrySet().stream().filter(e -> e.getValue().equals(stat.assistantId())).map(Map.Entry::getKey).toList();
+      if (!strong.isEmpty()) record.put("bestFor", strong);
+      out.put(stat.assistantId(), record);
+    }
+    return out;
+  }
+
+  /** 분야(이름) → 그 분야에서 채택률이 가장 높은 비서 id. 판정이 모자라거나 채택이 한 번도 없으면 그 분야는 비운다. 같으면 판정이 많은 쪽. */
+  static Map<String, String> bestFor(List<? extends CodiAskAnswerRepository.StatRow> rows) {
+    var out = new LinkedHashMap<String, String>();
+    for (var category : Category.values()) {
+      String bestId = null;
+      double bestRate = 0;
+      int bestJudged = 0;
+      for (var stat : stats(rows, category.slug)) {
+        int judged = judged(rows, stat.assistantId(), category.slug);
+        if (judged < MIN_JUDGED || stat.adoptedRate() <= 0) continue;
+        if (stat.adoptedRate() > bestRate || stat.adoptedRate() == bestRate && judged > bestJudged) {
+          bestId = stat.assistantId();
+          bestRate = stat.adoptedRate();
+          bestJudged = judged;
+        }
+      }
+      if (bestId != null) out.put(category.label, bestId);
+    }
+    return out;
+  }
+
+  private static int judged(List<? extends CodiAskAnswerRepository.StatRow> rows, String assistantId, String category) {
+    int count = 0;
+    for (var row : rows)
+      if (assistantId.equals(row.getAssistantId()) && row.getAdoption() != null
+          && (category == null || category.equals(row.getCategory()))) count++;
+    return count;
+  }
+
+  // ---------------------------------------------------------------- 일마다 두 곳 고르기(원장 결정 2026-12-15)
+
+  /** 한 일에 함께 물을 비서 수. */
+  static final int TOP = 2;
+
+  /** 고른 비서와 고른 까닭(카드에 보일 짧은 말). */
+  record Pick(AssistantCatalog.Entry entry, String why) {}
+
+  /**
+   * 이 일(분야)에 가장 잘할 두 곳. 후보(pool)는 고정 비서 + 켠 선택·추가 비서다.
+   * <ol>
+   *   <li>그 분야에서 보낸 기록이 {@link #MIN_JUDGED}번 이상이고 질문에 맞게 끝낸 적이 있는 비서: 끝낸 비율(질문에 맞는 답 / 보낸 수)이
+   *       높은 순 → 답 시간(중앙값)이 짧은 순 → 코디 토큰(중앙값)이 적은 순.</li>
+   *   <li>기록이 모자란 비서: 목록의 잘하는 일(goodAt)이 질문·분야와 겹치는 낱말 수가 많은 순, 같으면 후보 순서(고정 비서 먼저).</li>
+   *   <li>기록은 있는데 한 번도 맞게 끝내지 못한 비서는 맨 뒤.</li>
+   * </ol>
+   * 네이버 일({@link #naverTask})이고 버드가 후보에 있으면 버드가 첫째, 네이버라고 콕 집은 일({@link #naverOnly})이면 버드 혼자.
+   * category가 null이면 모든 분야의 기록을 본다. 후보가 두 곳보다 적으면 있는 만큼.
+   */
+  static List<Pick> topTwo(List<AssistantCatalog.Entry> pool, List<? extends CodiAskAnswerRepository.StatRow> rows,
+      Category category, String question) {
+    String slug = category == null ? null : category.slug;
+    var byId = new LinkedHashMap<String, Stat>();
+    for (var stat : stats(rows, slug)) byId.put(stat.assistantId(), stat);
+    var proven = new ArrayList<AssistantCatalog.Entry>();
+    var fresh = new ArrayList<AssistantCatalog.Entry>();
+    var failing = new ArrayList<AssistantCatalog.Entry>();
+    for (var entry : pool) {
+      var stat = byId.get(entry.id());
+      if (stat == null || stat.asked() < MIN_JUDGED) fresh.add(entry);
+      else if (stat.completedRate() > 0) proven.add(entry);
+      else failing.add(entry);
+    }
+    proven.sort(Comparator.<AssistantCatalog.Entry>comparingDouble(e -> -byId.get(e.id()).completedRate())
+        .thenComparingInt(e -> orMax(byId.get(e.id()).medianSeconds()))
+        .thenComparingInt(e -> orMax(medianTokens(rows, e.id(), slug))));
+    var scores = new LinkedHashMap<String, Integer>();
+    for (var e : fresh) scores.put(e.id(), goodAtScore(e, question, category));
+    fresh.sort(Comparator.comparingInt(e -> -scores.get(e.id())));
+    var out = new ArrayList<Pick>();
+    var bird = pool.stream().filter(e -> NAVER_ID.equals(e.id())).findFirst();
+    if (bird.isPresent() && naverTask(question)) {
+      out.add(new Pick(bird.get(), "네이버 일은 버드가 먼저 맡아요"));
+      if (naverOnly(question)) return out;
+      proven.remove(bird.get());
+      fresh.remove(bird.get());
+      failing.remove(bird.get());
+    }
+    for (var e : proven) {
+      if (out.size() == TOP) return out;
+      var stat = byId.get(e.id());
+      out.add(new Pick(e, "지난 기록: 맞게 끝냄 " + Math.round(stat.completedRate() * 100) + "%"
+          + (stat.medianSeconds() == null ? "" : " · 보통 " + stat.medianSeconds() + "초")));
+    }
+    for (var e : fresh) {
+      if (out.size() == TOP) return out;
+      out.add(new Pick(e, scores.get(e.id()) > 0 ? "잘하는 일: " + e.goodAt() : "아직 기록이 적어 먼저 해 봐요"));
+    }
+    for (var e : failing) {
+      if (out.size() == TOP) return out;
+      out.add(new Pick(e, "지난 기록이 낮지만 다른 후보가 없어요"));
+    }
+    return out;
+  }
+
+  /**
+   * 네이버 버드(원장 결정 2026-12-15: 네이버 로그인·서비스가 필요한 일은 버드에게 먼저).
+   * TODO(버드 앱 패키지): 12월 16일 오후에 나와 안드로이드 패키지·딥링크를 아직 모른다. 확인되면 assistant-catalog.json의
+   * naver-assistant에 androidPackage를 넣고 status를 AVAILABLE로 바꾼다(지어낸 값은 넣지 않는다). 그 전까지는 후보에서 빠진다.
+   */
+  static final String NAVER_ID = "naver-assistant";
+  private static final List<String> NAVER_ONLY = List.of("네이버", "스마트스토어", "naver");
+  private static final List<String> NAVER_LIKE = List.of("블로그", "카페", "쇼핑", "주문", "예약", "지도앱", "지도에서", "길찾기");
+
+  /** 네이버라고 콕 집은 일(네이버 로그인·네이버 서비스) — 버드 혼자 맡는다. */
+  static boolean naverOnly(String question) {
+    String q = norm(question);
+    return NAVER_ONLY.stream().anyMatch(q::contains);
+  }
+
+  /** 네이버 서비스로 하기 좋은 일(블로그·카페·쇼핑·예약·지도) — 버드가 두 곳 중 첫째. */
+  static boolean naverTask(String question) {
+    String q = norm(question);
+    return naverOnly(question) || NAVER_LIKE.stream().anyMatch(q::contains);
+  }
+
+  private static final Set<String> STOP_WORDS = Set.of("질문", "안내", "모두의", "ai", "잘해요", "하는", "일", "같은", "등");
+
+  /** 잘하는 일 낱말(가운뎃점·쉼표·괄호·공백으로 나눈 두 글자 이상) 가운데 질문에 든 것 2점, 분야 이름에 든 것 1점. */
+  static int goodAtScore(AssistantCatalog.Entry entry, String question, Category category) {
+    String q = norm(question);
+    String c = category == null ? "" : norm(category.label);
+    int score = 0;
+    for (String raw : (entry.goodAt() == null ? "" : entry.goodAt()).split("[·,()、/\\s]+")) {
+      String word = norm(raw);
+      if (word.length() < 2 || STOP_WORDS.contains(word)) continue;
+      if (q.contains(word)) score += 2;
+      else if (!c.isEmpty() && (c.contains(word) || word.contains(c))) score += 1;
+    }
+    return score;
+  }
+
+  /** 그 비서(그 분야)의 답마다 코디가 쓴 토큰의 중앙값. 기록이 없으면 null. */
+  static Integer medianTokens(List<? extends CodiAskAnswerRepository.StatRow> rows, String assistantId, String category) {
+    var values = new ArrayList<Integer>();
+    for (var row : rows)
+      if (assistantId.equals(row.getAssistantId()) && row.getCodiTokens() != null
+          && (category == null || category.equals(row.getCategory()))) values.add(row.getCodiTokens());
+    return median(values);
+  }
+
+  private static int orMax(Integer value) {
+    return value == null ? Integer.MAX_VALUE : value;
+  }
+
+  /** 두 곳에 함께 물은 일에서 먼저 맞게 끝낸 답(도착 순서로 첫째, 「확인 필요」 표지가 없는 답). 없으면 empty. */
+  static Optional<CodiAskAnswer> firstPassing(List<CodiAskAnswer> answers) {
+    return arrivalOrder(answers).stream().filter(a -> !a.checked(OFF_TOPIC)).findFirst();
   }
 
   static Integer median(List<Integer> values) {

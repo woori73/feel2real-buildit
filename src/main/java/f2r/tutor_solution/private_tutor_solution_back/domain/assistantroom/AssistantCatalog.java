@@ -30,7 +30,7 @@ public class AssistantCatalog {
   /** 첫 화면 카드 한 줄(잘하는 일·아쉬운 점·연결 방식)의 최대 길이. 390px 화면에서 두 줄을 넘기지 않게. */
   static final int LINE_LIMIT = 60;
   private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,39}");
-  private static final Pattern PACKAGE = Pattern.compile("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+");
+  static final Pattern PACKAGE = Pattern.compile("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+");
   private static final Pattern IOS = Pattern.compile("https://apps\\.apple\\.com/app/id\\d{6,12}");
   /** 안내 글에 들어가면 안 되는 말(비밀번호를 묻거나 받는 문장). 「비밀번호를 묻지 않아요」처럼 부정하는 문장은 괜찮다. */
   private static final Pattern ASKS_SECRET =
@@ -39,12 +39,18 @@ public class AssistantCatalog {
   /** 비서방에 들어오는 길: 비서 전용 글쓰기 링크(/r/…) 또는 F2R 연결(MCP 커넥터). */
   /**
    * LINK: 비서 전용 링크로 읽고 링크 화면 폼으로 글을 쓴다 · MCP: F2R 연결 도구로 읽고 쓴다 ·
-   * READ: 링크로 읽기만 하고(폼을 보낼 수 없는 앱, 예: 퍼플렉시티 앱 2026-12-12 실기기) 답은 그 앱 대화에 남긴다.
+   * READ: 링크로 읽기만 하고(폼을 보낼 수 없는 앱) 답은 그 앱 대화에 남긴다.
    * 사용자가 그 답을 코디에 붙이면 코디가 「{방 이름} · 코디 전달」(RELAYED)로 대신 올린다.
    * RELAY: 링크·연결을 받지 않는 비서 앱(모두의 AI 에이닷올·톡톡박사·이음큐브, 2026-12-15). 코디 도우미가 그 앱을 이름으로 열어
    * 직접 묻고, 답을 읽어 「{방 이름} · 코디 전달」로 옮긴다(원장 지시 「셋에게 묻고 합치기」). 설치 주소가 없어도 된다.
    */
   public enum Join { LINK, MCP, READ, RELAY }
+
+  /**
+   * 코디가 일마다 고르는 비서 묶음(원장 결정 2026-12-15). FIXED: 늘 고르는 고정 비서 7곳(아직 안 나온 비서는 나온 뒤부터) · OPTIONAL: 원장이 설정에서 켤 때만 고르는 선택 비서 ·
+   * OTHER: 자동으로 고르지 않음(원장이 이름을 말하면 묻는다).
+   */
+  public enum Tier { FIXED, OPTIONAL, OTHER }
 
   /** AVAILABLE: 지금 설치해 부를 수 있음 · COMING: 곧 나옴(설치·초대 단추 없음). */
   public enum Status { AVAILABLE, COMING }
@@ -56,7 +62,13 @@ public class AssistantCatalog {
 
   record Raw(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage, String iosUrl,
       String join, String status,
-      String availableFrom, String roomLabel, List<String> socialLogins) {}
+      String availableFrom, String roomLabel, List<String> socialLogins, String tier, String tierLabel, String relayHow) {
+    Raw(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage, String iosUrl,
+        String join, String status, String availableFrom, String roomLabel, List<String> socialLogins) {
+      this(id, name, goodAt, weakAt, connectHow, androidPackage, iosUrl, join, status, availableFrom, roomLabel, socialLogins,
+          null, null, null);
+    }
+  }
 
   record CatalogFile(Guide loginGuide, List<Raw> assistants) {}
 
@@ -67,10 +79,21 @@ public class AssistantCatalog {
   public record LoginPlan(String androidPackage, List<String> providers, List<String> buttonTexts,
       List<String> stopBefore) {}
 
-  /** weakAt: 아쉬운 점 한 줄 · connectHow: 코디(비서방)와 이어지는 방식 한 줄. */
+  /**
+   * weakAt: 아쉬운 점 한 줄 · connectHow: 코디(비서방)와 이어지는 방식 한 줄 · tier: 고정·선택·그 밖 · tierLabel: 설정 화면에 보일 이름
+   * (원장이 부르는 이름, 예: 「Claude 듀엣」) · relayHow: 코디 도우미가 그 앱의 입력칸까지 가는 길(RELAY, 없으면 앱 이름으로 연다).
+   */
   public record Entry(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage,
       String playUrl, String iosUrl,
-      Join join, Status status, String availableFrom, String roomLabel, List<String> socialLogins, LoginPlan loginPlan) {}
+      Join join, Status status, String availableFrom, String roomLabel, List<String> socialLogins, LoginPlan loginPlan,
+      Tier tier, String tierLabel, String relayHow) {
+    public Entry(String id, String name, String goodAt, String weakAt, String connectHow, String androidPackage, String playUrl,
+        String iosUrl, Join join, Status status, String availableFrom, String roomLabel, List<String> socialLogins,
+        LoginPlan loginPlan) {
+      this(id, name, goodAt, weakAt, connectHow, androidPackage, playUrl, iosUrl, join, status, availableFrom, roomLabel,
+          socialLogins, loginPlan, Tier.OTHER, null, null);
+    }
+  }
 
   public record View(String loginTitle, List<String> loginLines, List<Entry> assistants) {}
 
@@ -134,9 +157,12 @@ public class AssistantCatalog {
         throw invalid(raw.id() + "는 설치 주소가 하나는 있어야 합니다.");
       List<String> logins = raw.socialLogins() == null ? List.of()
           : raw.socialLogins().stream().map(p -> require(p, 20, raw.id() + ".socialLogins")).toList();
+      Tier tier = blank(raw.tier()) ? Tier.OTHER : enumOf(Tier.class, raw.tier(), raw.id() + ".tier");
+      String tierLabel = blank(raw.tierLabel()) ? null : require(raw.tierLabel(), 40, raw.id() + ".tierLabel");
+      String relayHow = blank(raw.relayHow()) ? null : noSecretAsk(require(raw.relayHow(), 200, raw.id() + ".relayHow"));
       entries.add(new Entry(raw.id(), name, goodAt, weakAt, connectHow, pkg, pkg == null ? null : PLAY + pkg, ios, join, status,
           blank(raw.availableFrom()) ? null : raw.availableFrom().strip(), label, logins,
-          new LoginPlan(pkg, logins, buttonTexts(logins), STOP_BEFORE)));
+          new LoginPlan(pkg, logins, buttonTexts(logins), STOP_BEFORE), tier, tierLabel, relayHow));
     }
     return new View(guide.title().strip(), guide.lines().stream().map(String::strip).toList(), List.copyOf(entries));
   }
@@ -153,7 +179,7 @@ public class AssistantCatalog {
     return List.copyOf(texts);
   }
 
-  private static String noSecretAsk(String text) {
+  static String noSecretAsk(String text) {
     if (ASKS_SECRET.matcher(text).find()) throw invalid("안내 글에 비밀번호·인증번호를 묻는 말이 있습니다.");
     return text;
   }

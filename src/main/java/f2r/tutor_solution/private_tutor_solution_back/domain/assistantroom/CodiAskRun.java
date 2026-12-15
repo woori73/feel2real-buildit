@@ -83,6 +83,16 @@ public class CodiAskRun {
   @Column(name = "texts_cleared_at")
   private LocalDateTime textsClearedAt;
 
+  /** 고른 방식(V1240): TOP2면 코디가 고른 두 곳에 함께 묻고 먼저 맞게 끝낸 답으로 바로 종합한다. null이면 예전처럼 모두 기다림. */
+  @Column(length = 8)
+  private String pick;
+
+  /** TOP2에서 먼저 맞게 끝낸 비서 id(V1240). 이어서 할 일은 이 비서에게 맡긴다. */
+  @Column(name = "winner_assistant_id", length = 40)
+  private String winnerAssistantId;
+
+  static final String TOP2 = "TOP2";
+
   static CodiAskRun start(long owner, long academy, long roomId, long questionPostId, String code, String requestId,
       String question, int waitSeconds, int capSeconds, LocalDateTime now) {
     var run = new CodiAskRun();
@@ -125,6 +135,23 @@ public class CodiAskRun {
     this.category = category;
     summaryDoneAt = at;
     status = Status.DONE.name();
+  }
+
+  /** 두 곳에 함께 묻는 일로 표시하고, 고를 때 쓴 분야를 미리 적는다(종합이 분야를 다시 정하면 그 값으로 바뀐다). */
+  void top2(String categorySlug) {
+    pick = TOP2;
+    if (categorySlug != null) category = categorySlug;
+  }
+
+  boolean isTop2() {
+    return TOP2.equals(pick);
+  }
+
+  /** 먼저 맞게 끝낸 비서를 적는다. 처음 적으면 true(두 번 바꾸지 않는다). */
+  boolean win(String assistantId) {
+    if (winnerAssistantId != null || assistantId == null) return false;
+    winnerAssistantId = assistantId;
+    return true;
   }
 
   /** 기다리는 시간 기준 시각: 첫 보내기(없으면 만든 때). */

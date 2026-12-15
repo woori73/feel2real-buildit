@@ -54,10 +54,22 @@ public class CodiAskAssistants {
       String instruction) {}
 
   /** 승인 카드 재료. arguments는 승인 때 그대로 돌아온다. */
-  public record Plan(String requestId, String code, long roomId, String question, List<Target> targets, String summary) {
+  /** top2: 코디가 고른 두 곳에 함께 묻고 먼저 맞게 끝낸 답으로 이어 감(원장 결정 2026-12-15). category: 고를 때 쓴 분야 slug. */
+  public record Plan(String requestId, String code, long roomId, String question, List<Target> targets, String summary,
+      boolean top2, String category) {
+    public Plan(String requestId, String code, long roomId, String question, List<Target> targets, String summary) {
+      this(requestId, code, roomId, question, targets, summary, false, null);
+    }
+
     public Map<String, Object> arguments() {
-      return Map.of("requestId", requestId, "code", code, "question", question,
-          "assistants", targets.stream().map(Target::assistantId).toList());
+      var out = new LinkedHashMap<String, Object>();
+      out.put("requestId", requestId);
+      out.put("code", code);
+      out.put("question", question);
+      out.put("assistants", targets.stream().map(Target::assistantId).toList());
+      if (top2) out.put("pick", CodiAskRun.TOP2);
+      if (category != null) out.put("category", category);
+      return out;
     }
   }
 
@@ -69,7 +81,7 @@ public class CodiAskAssistants {
   public record RunView(long askId, String code, long roomId, String status, List<AnswerView> arrived,
       List<AnswerView> pending, List<String> waiting, String statusLine, String summary, boolean summarizing,
       boolean untrusted, long elapsedSeconds, Long totalSeconds, Map<String, Long> timings, int waitSeconds,
-      int capSeconds) {}
+      int capSeconds, boolean top2, String winner) {}
 
   public record StatsView(String category, List<Map<String, String>> categories, List<CodiAsk.Stat> assistants,
       String note) {}
@@ -77,6 +89,7 @@ public class CodiAskAssistants {
   private final AssistantRoomService rooms;
   private final AssistantRoomLinks links;
   private final AssistantCatalog catalog;
+  private final AssistantLineup lineup;
   private final AssistantMenu menu;
   private final AssistantRoomPostRepository posts;
   private final CodiAskRunRepository runs;
@@ -104,15 +117,17 @@ public class CodiAskAssistants {
   String base = "https://feel2real.co.kr";
 
   @Autowired
-  public CodiAskAssistants(AssistantRoomService rooms, AssistantRoomLinks links, AssistantCatalog catalog, AssistantMenu menu,
+  public CodiAskAssistants(AssistantRoomService rooms, AssistantRoomLinks links, AssistantCatalog catalog,
+      AssistantLineup lineup, AssistantMenu menu,
       AssistantRoomPostRepository posts, CodiAskRunRepository runs, CodiAskAnswerRepository answers, AskDispatchTable table,
       PhoneTaskRunner phoneTasks, ObjectProvider<AskSynthesizer> synthesizer,
       ObjectProvider<CodiAgentMcp.OwnerDraftInbox> inbox, ObjectProvider<AssistantRoomRoster> roster) {
-    this(rooms, links, catalog, menu, posts, runs, answers, table, phoneTasks, synthesizer, inbox, roster,
+    this(rooms, links, catalog, lineup, menu, posts, runs, answers, table, phoneTasks, synthesizer, inbox, roster,
         Executors.newVirtualThreadPerTaskExecutor(), CodiAskAssistants::second, Clock.systemUTC());
   }
 
-  CodiAskAssistants(AssistantRoomService rooms, AssistantRoomLinks links, AssistantCatalog catalog, AssistantMenu menu,
+  CodiAskAssistants(AssistantRoomService rooms, AssistantRoomLinks links, AssistantCatalog catalog, AssistantLineup lineup,
+      AssistantMenu menu,
       AssistantRoomPostRepository posts, CodiAskRunRepository runs, CodiAskAnswerRepository answers, AskDispatchTable table,
       PhoneTaskRunner phoneTasks, ObjectProvider<AskSynthesizer> synthesizer,
       ObjectProvider<CodiAgentMcp.OwnerDraftInbox> inbox, ObjectProvider<AssistantRoomRoster> roster, Executor background,
@@ -120,6 +135,7 @@ public class CodiAskAssistants {
     this.rooms = rooms;
     this.links = links;
     this.catalog = catalog;
+    this.lineup = lineup;
     this.menu = menu;
     this.posts = posts;
     this.runs = runs;
@@ -144,27 +160,52 @@ public class CodiAskAssistants {
 
   // ---------------------------------------------------------------- 준비(승인 카드)
 
-  /** 보낼 비서와 길·지시문을 정한다. 비서 id가 비면 지금 부를 수 있는 모든 비서. 아직 아무것도 보내거나 쓰지 않는다. */
+  /** 보낼 비서와 길·지시문을 정한다. 비서 id가 비면 코디가 이 일에 가장 잘할 두 곳을 고른다. 아직 아무것도 보내거나 쓰지 않는다. */
   public Plan plan(AuthenticatedPrincipal owner, String rawQuestion, List<String> assistantIds) {
+    return plan(owner, rawQuestion, assistantIds, null);
+  }
+
+  /**
+   * category(분야 slug, 없으면 모든 분야의 기록)는 비서를 고를 때만 쓴다. 이름을 말하면 그 비서들에게(묶음에 없거나 꺼진 비서도),
+   * 말하지 않으면 고정 비서 + 켠 선택·추가 비서 중 {@link CodiAsk#topTwo}로 두 곳.
+   */
+  public Plan plan(AuthenticatedPrincipal owner, String rawQuestion, List<String> assistantIds, String category) {
     long user = owner(owner);
     String question = question(rawQuestion);
-    var entries = chosen(assistantIds);
+    boolean top2 = assistantIds == null || assistantIds.stream().allMatch(id -> id == null || id.isBlank());
+    CodiAsk.Category picked = category == null || category.isBlank() ? null : CodiAsk.Category.of(category);
+    List<CodiAsk.Pick> picks = top2 ? CodiAsk.topTwo(lineup.pool(user), answers.statRows(user), picked, question) : List.of();
+    if (top2 && picks.isEmpty()) throw bad("물을 비서가 없어요. 설정의 비서 목록에서 비서를 켜 주세요.");
+    var entries = top2 ? picks.stream().map(CodiAsk.Pick::entry).toList() : chosen(user, assistantIds);
     var room = rooms.ensureDefault(owner);
     String code = newCode(user);
     String safe = forApps(user, question);
     var targets = targets(owner, entries, room.roomId(), code, safe, null);
-    return new Plan(UUID.randomUUID().toString(), code, room.roomId(), question, targets, summary(question, targets));
+    String summary = summary(question, targets);
+    if (top2) summary = birdLine(picks, question) + pickLine(picks) + "\n" + summary;
+    return new Plan(UUID.randomUUID().toString(), code, room.roomId(), question, targets, summary, top2,
+        picked == null ? null : picked.slug);
   }
 
-  private List<AssistantCatalog.Entry> chosen(List<String> ids) {
-    var available = catalog.entries().stream()
-        .filter(e -> e.status() == AssistantCatalog.Status.AVAILABLE && e.androidPackage() != null
-            && e.join() != AssistantCatalog.Join.RELAY).toList();
-    // 이름을 말하지 않으면 예전처럼 직접 답하는 비서들(모두의 AI처럼 코디가 대신 묻는 비서는 이름을 말할 때만, 몇 분 걸림).
-    if (ids == null || ids.isEmpty()) return available;
+  /** 네이버 일인데 버드가 아직 휴대폰에 없을 때(후보에 없을 때) 알리는 줄. 그 밖에는 빈 글. */
+  static String birdLine(List<CodiAsk.Pick> picks, String question) {
+    if (!CodiAsk.naverTask(question)) return "";
+    if (picks.stream().anyMatch(p -> CodiAsk.NAVER_ID.equals(p.entry().id()))) return "";
+    return "네이버 일은 버드에게 먼저 맡기는데, 버드가 아직 없어요. 지금 길로 이어서 할게요.\n";
+  }
+
+  /** 승인 카드 첫 줄: 고른 두 곳과 까닭. */
+  static String pickLine(List<CodiAsk.Pick> picks) {
+    var parts = picks.stream().map(p -> p.entry().name() + "(" + p.why() + ")").toList();
+    return "가장 잘할 " + picks.size() + "곳에 함께 묻고 먼저 맞게 끝낸 답으로 이어 가요: " + String.join(" · ", parts);
+  }
+
+  private List<AssistantCatalog.Entry> chosen(long user, List<String> ids) {
+    var available = lineup.entries(user).stream().filter(e -> e.status() == AssistantCatalog.Status.AVAILABLE).toList();
+    if (ids == null || ids.isEmpty()) return lineup.pool(user);
     var out = new ArrayList<AssistantCatalog.Entry>();
     for (String id : ids) {
-      var entry = catalog.find(id)
+      var entry = lineup.find(user, id)
           .orElseThrow(() -> bad("비서 목록에 없는 비서입니다: " + id + ". 쓸 수 있는 id: "
               + String.join(", ", available.stream().map(AssistantCatalog.Entry::id).toList())));
       if (entry.status() != AssistantCatalog.Status.AVAILABLE) throw bad(entry.name() + "는 아직 나오지 않았어요.");
@@ -180,7 +221,7 @@ public class CodiAskAssistants {
    */
   List<Target> targets(AuthenticatedPrincipal owner, List<AssistantCatalog.Entry> entries, long roomId, String code,
       String question, Map<String, String> linkUrls) {
-    var active = AssistantMenu.activeIds(catalog.entries(), posts.activitySignals(owner.userId()));
+    var active = AssistantMenu.activeIds(lineup.entries(owner.userId()), posts.activitySignals(owner.userId()));
     boolean helper = menu.helperReady(owner.userId());
     var out = new ArrayList<Target>();
     for (var entry : entries) {
@@ -191,6 +232,9 @@ public class CodiAskAssistants {
       } else if (entry.join() == AssistantCatalog.Join.READ) {
         route = CodiAskAnswer.Route.HANDOFF.name();
         reason = "비서방에 직접 쓰지 못하는 비서라 직접 보내고 답을 옮겨 주세요.";
+      } else if (entry.androidPackage() == null) {
+        route = CodiAskAnswer.Route.HANDOFF.name();
+        reason = "휴대폰 앱 패키지를 몰라 코디 도우미가 보낼 수 없어요. 직접 보내 주세요.";
       } else if (!active.contains(entry.id())) {
         route = CodiAskAnswer.Route.HANDOFF.name();
         reason = "아직 비서방에 들어온 적이 없어요. 처음 한 번은 그 앱에서 F2R 연결 허용을 직접 눌러 주세요.";
@@ -238,7 +282,9 @@ public class CodiAskAssistants {
     String question = question(args.path("question").asText(""));
     var ids = new ArrayList<String>();
     args.path("assistants").forEach(n -> ids.add(n.asText("")));
-    var entries = chosen(ids);
+    var entries = chosen(user, ids);
+    boolean top2 = CodiAskRun.TOP2.equals(args.path("pick").asText(""));
+    String category = args.path("category").asText("");
     var room = rooms.ensureDefault(owner);
     var post = rooms.postAsCodi(owner, room.roomId(), requestId, CodiAsk.questionPost(code, question), null);
     String safe = forApps(user, question);
@@ -249,6 +295,10 @@ public class CodiAskAssistants {
     long relays = targets.stream().filter(t -> CodiAskAnswer.Route.RELAY.name().equals(t.route())).count();
     var run = runs.save(CodiAskRun.start(user, academy, room.roomId(), post.postId(), code, requestId, question,
         Math.max(10, waitSeconds), capFor(Math.max(waitSeconds, capSeconds), relays), now()));
+    if (top2) {
+      run.top2(category.isBlank() ? null : CodiAsk.Category.of(category).slug);
+      run = runs.save(run);
+    }
     var made = new ArrayList<CodiAskAnswer>();
     var instruction = new ConcurrentHashMap<String, String>();
     for (var t : targets) {
@@ -263,6 +313,8 @@ public class CodiAskAssistants {
         targets.stream().filter(t -> CodiAskAnswer.Route.HELPER.name().equals(t.route())).count());
     afterCommit(() -> background.execute(() -> {
       try {
+        // 두 곳 묻기는 먼저 맞게 끝낸 답을 바로 잡아야 하므로, 휴대폰이 다음 앱에 묻는 동안에도 답 맞추기를 함께 돌린다.
+        if (top2) background.execute(() -> watch(runId));
         dispatch(runId, user);
         relay(runId, user, academy);
         watch(runId);
@@ -308,7 +360,7 @@ public class CodiAskAssistants {
   void dispatch(long runId, long userId) {
     for (var answer : answers.findByRunIdOrderByIdAsc(runId)) {
       if (!CodiAskAnswer.Route.HELPER.name().equals(answer.getRoute())) continue;
-      var entry = catalog.find(answer.getAssistantId()).orElse(null);
+      var entry = lineup.find(userId, answer.getAssistantId()).orElse(null);
       String text = texts.getOrDefault(runId, Map.of()).get(answer.getAssistantId());
       if (entry == null || text == null) continue;
       synchronized (lock(runId)) {
@@ -356,7 +408,7 @@ public class CodiAskAssistants {
   void relay(long runId, long userId, long academy) {
     for (var answer : answers.findByRunIdOrderByIdAsc(runId)) {
       if (!CodiAskAnswer.Route.RELAY.name().equals(answer.getRoute())) continue;
-      var entry = catalog.find(answer.getAssistantId()).orElse(null);
+      var entry = lineup.find(userId, answer.getAssistantId()).orElse(null);
       String question = texts.getOrDefault(runId, Map.of()).get(answer.getAssistantId());
       if (entry == null || question == null || question.isBlank()) continue;
       synchronized (lock(runId)) {
@@ -483,6 +535,7 @@ public class CodiAskAssistants {
     String open = entry.androidPackage() != null && entry.androidPackage().equals("com.kakao.talk")
         ? "카카오톡을 열고 채팅 탭 위쪽이나 친구 탭의 「" + entry.roomLabel() + "」 대화방(모두의 AI)을 여세요."
             + " 거기 없으면 아래 「더보기」 탭에서 「모두의AI」 아이콘을 눌러 「" + entry.roomLabel() + "」 대화방을 여세요."
+        : entry.relayHow() != null ? entry.relayHow()
         : "「" + entry.roomLabel() + "」 앱을 phone_open_app으로 여세요(이름: " + entry.roomLabel() + ").";
     return entry.name() + "에게 질문하고 답을 받아 오는 일입니다. " + open
         + " 대화 입력칸에 아래 질문을 한 글자도 바꾸지 말고 넣고 「전송」을 phone_tap으로 누르세요. 답이 다 나올 때까지(글이 더 늘지 않을 때까지)"
@@ -541,7 +594,7 @@ public class CodiAskAssistants {
       CodiAskAnswer offTopic = null;
       for (var answer : list) {
         if (answer.answered()) continue;
-        var entry = catalog.find(answer.getAssistantId()).orElse(null);
+        var entry = lineup.find(run.getOwnerUserId(), answer.getAssistantId()).orElse(null);
         if (entry == null) continue;
         var post = CodiAsk.answerOf(entry, found, run.getQuestionPostId(), run.getCode());
         if (post.isEmpty()) continue;
@@ -562,6 +615,16 @@ public class CodiAskAssistants {
         handOff(run, list, offTopic, principal != null ? principal : owners.get(run.getId()));
         answers.save(offTopic);
       }
+      // 두 곳 묻기: 먼저 맞게 끝낸 답이 오면 그 비서로 정하고 다른 곳을 기다리지 않고 종합한다(다른 곳의 답도 오는 대로 적는다).
+      boolean won = false;
+      if (run.isTop2() && run.getWinnerAssistantId() == null) {
+        var first = CodiAsk.firstPassing(list);
+        if (first.isPresent() && run.win(first.get().getAssistantId())) {
+          won = true;
+          LOG.info("codi-metric ask_top2_winner assistant={} seconds={} category={}", first.get().getAssistantId(),
+              first.get().getAnswerSeconds(), run.getCategory());
+        }
+      }
       boolean all = CodiAsk.allAnswered(list);
       if (all) run.allAnswered(list.stream().filter(CodiAskAnswer::answered).map(CodiAskAnswer::getAnsweredAt)
           .max(LocalDateTime::compareTo).orElse(now()));
@@ -569,7 +632,7 @@ public class CodiAskAssistants {
       boolean helpersBusy = list.stream().anyMatch(a -> CodiAskAnswer.State.WAITING.name().equals(a.getState())
           || CodiAskAnswer.State.SENDING.name().equals(a.getState()));
       boolean capped = elapsed >= run.getCapSeconds();
-      if (run.getSummaryStartedAt() == null && ((all && !helpersBusy) || capped)) {
+      if (run.getSummaryStartedAt() == null && (won || (all && !helpersBusy) || capped)) {
         if (capped) list.stream().filter(CodiAsk::expected).forEach(a -> {
           a.timedOut();
           answers.save(a);
@@ -604,7 +667,8 @@ public class CodiAskAssistants {
     if (owner == null || run.getSummaryStartedAt() != null || list.stream().anyMatch(a -> a.checked(CodiAsk.HANDED))) return;
     var exclude = new java.util.HashSet<String>();
     list.forEach(a -> exclude.add(a.getAssistantId()));
-    var target = CodiAsk.handoffTarget(catalog.entries(), CodiAsk.stats(answers.statRows(run.getOwnerUserId()), null), exclude);
+    var target = CodiAsk.handoffTarget(lineup.pool(run.getOwnerUserId()),
+        CodiAsk.stats(answers.statRows(run.getOwnerUserId()), null), exclude);
     if (target.isEmpty()) return;
     var entry = target.get();
     String safe = forApps(run.getOwnerUserId(), run.getQuestion());
@@ -677,6 +741,7 @@ public class CodiAskAssistants {
           ? "종합 의견을 쓰지 못했어요. 위에 도착한 답(" + arrived.size() + "곳)을 먼저 봐 주세요."
           : result.text();
       category = result.category();
+      if (category == CodiAsk.Category.OTHER && run.getCategory() != null) category = CodiAsk.Category.of(run.getCategory());
       for (var a : arrived) {
         var adopted = result.adoption().get(a.getAssistantId());
         if (adopted == null) continue;
@@ -697,11 +762,21 @@ public class CodiAskAssistants {
           fresh.getAllAnsweredAt() == null ? -1 : CodiAsk.seconds(fresh.clockStart(), fresh.getAllAnsweredAt()),
           CodiAsk.seconds(fresh.getSummaryStartedAt(), fresh.getSummaryDoneAt()),
           CodiAsk.seconds(fresh.getCreatedAt(), fresh.getSummaryDoneAt()));
-      post(fresh, principal, "종합 의견 · 비서 " + arrived.size() + "곳\n" + finalText);
+      post(fresh, principal, winnerLine(fresh, list) + "종합 의견 · 비서 " + arrived.size() + "곳\n" + finalText);
     }
   }
 
   static final String OFF_TOPIC_REASON = "확인 필요: 질문과 맞지 않는 답";
+
+  /** 두 곳 묻기의 첫 줄: 먼저 맞게 끝낸 비서와 걸린 초, 이어서 할 일도 그 비서에게. 두 곳 묻기가 아니거나 아직 없으면 빈 글. */
+  static String winnerLine(CodiAskRun run, List<CodiAskAnswer> list) {
+    if (!run.isTop2() || run.getWinnerAssistantId() == null) return "";
+    var winner = list.stream().filter(a -> a.getAssistantId().equals(run.getWinnerAssistantId())).findFirst().orElse(null);
+    if (winner == null) return "";
+    return "먼저 맞게 끝낸 비서: " + winner.getAssistantName()
+        + (winner.getAnswerSeconds() == null ? "" : " (" + winner.getAnswerSeconds() + "초)")
+        + ". 이어서 할 일도 " + winner.getAssistantName() + "에게 맡길게요(assistants에 " + winner.getAssistantId() + ").\n";
+  }
 
   /** 종합의 판정을 그 비서 줄에: 질문과 맞지 않으면 「확인 필요」+미채택, 출처 판정이 있으면 「출처 없음」을 맞춘다. */
   static void apply(CodiAskAnswer answer, CodiAsk.Adopted adopted) {
@@ -741,11 +816,12 @@ public class CodiAskAssistants {
       if (a.answered())
         bodies.put(a.getAnswerPostId(),
             posts.findByIdAndRoomId(a.getAnswerPostId(), run.getRoomId()).map(AssistantRoomPost::getBody).orElse(""));
-    var arrived = CodiAsk.arrivalOrder(list).stream().map(a -> answerView(a, bodies.get(a.getAnswerPostId()), null, null))
-        .toList();
+    long user = run.getOwnerUserId();
+    var arrived = CodiAsk.arrivalOrder(list).stream()
+        .map(a -> answerView(user, a, bodies.get(a.getAnswerPostId()), null, null)).toList();
     var instructions = texts.getOrDefault(askId, Map.of());
     var pending = list.stream().filter(a -> !a.answered())
-        .map(a -> answerView(a, null, handoffText(run, a, instructions), dispatchText(a, instructions))).toList();
+        .map(a -> answerView(user, a, null, handoffText(run, a, instructions), dispatchText(a, instructions))).toList();
     long elapsed = elapsed(run);
     var waiting = CodiAsk.waiting(list);
     String status = null;
@@ -767,13 +843,14 @@ public class CodiAskAssistants {
     return new RunView(run.getId(), CodiAsk.MARK + run.getCode(), run.getRoomId() == null ? 0 : run.getRoomId(), run.getStatus(),
         arrived, pending, waiting, status, summary,
         CodiAskRun.Status.SUMMARIZING.name().equals(run.getStatus()), !arrived.isEmpty(),
-        CodiAsk.seconds(run.getCreatedAt(), now()), total, timings, run.getWaitSeconds(), run.getCapSeconds());
+        CodiAsk.seconds(run.getCreatedAt(), now()), total, timings, run.getWaitSeconds(), run.getCapSeconds(), run.isTop2(),
+        run.getWinnerAssistantId());
   }
 
-  private AnswerView answerView(CodiAskAnswer a, String body, String handoffText, String dispatchText) {
+  private AnswerView answerView(long user, CodiAskAnswer a, String body, String handoffText, String dispatchText) {
     Integer dispatch = a.getDispatchStartedAt() == null || a.getSentAt() == null ? null
         : (int) CodiAsk.seconds(a.getDispatchStartedAt(), a.getSentAt());
-    var entry = catalog.find(a.getAssistantId());
+    var entry = lineup.find(user, a.getAssistantId());
     return new AnswerView(a.getAssistantId(), a.getAssistantName(), a.getState(), a.getRoute(), a.getNote(),
         a.getAnswerSeconds(), dispatch, a.getAnswerPostId(), body, a.getRating(), a.getAdoption(), a.getAdoptionReason(),
         handoffText, dispatchText, entry.map(AssistantCatalog.Entry::androidPackage).orElse(null),
@@ -797,7 +874,7 @@ public class CodiAskAssistants {
       return null;
     String kept = instructions.get(a.getAssistantId());
     if (kept != null) return kept;
-    var entry = catalog.find(a.getAssistantId()).orElse(null);
+    var entry = lineup.find(run.getOwnerUserId(), a.getAssistantId()).orElse(null);
     if (entry == null || entry.join() != AssistantCatalog.Join.MCP || run.getQuestion() == null) return null;
     return CodiAsk.instruction(entry, run.getRoomId(), run.getCode(), forApps(run.getOwnerUserId(), run.getQuestion()), null);
   }
@@ -845,6 +922,11 @@ public class CodiAskAssistants {
     for (var c : CodiAsk.Category.values()) categories.add(Map.of("slug", c.slug, "label", c.label));
     return new StatsView(slug, categories, CodiAsk.stats(answers.statRows(user), slug),
         "원장 본인만 보는 모음이에요. 공개하려면 충분한 표본·공개한 방법·원장 승인이 필요해요.");
+  }
+
+  /** 비서 id → 이 원장의 지난 묻기 성적(모델이 비서를 고를 때 보는 것, 글 없음). {@link CodiAsk#trackRecords} */
+  public Map<String, Map<String, Object>> trackRecords(AuthenticatedPrincipal owner) {
+    return CodiAsk.trackRecords(answers.statRows(owner(owner)));
   }
 
   // ---------------------------------------------------------------- 도움

@@ -2,7 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createTalkLoop, meetingStartCommand, wakeQuestion, wantsMeetingSummary, maskMeetingText, emptyMeeting,
   appendMeetingLine, fitLines, meetingQuestionMessage, meetingSummaryMessage, meetingRoute, meetingCardView,
-  meetingSummaryRequest } = require('../../main/resources/static/js/codi_voice_talk.js');
+  meetingSummaryRequest, meetingLiveText } = require('../../main/resources/static/js/codi_voice_talk.js');
+const { meetingStream } = require('../../main/resources/static/js/codi_voice_input.js');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const at = (h, m) => new Date(2026, 11, 16, h, m);
@@ -165,4 +166,55 @@ test('given 같이 듣기 중 when 마지막 말소리 뒤 50분이 지나면 th
   for (let i = 0; i < 40; i++) await tick();
   // then
   assert.deepEqual(notices, ['50분 동안 말소리가 없어 같이 듣기를 멈췄습니다.']);
+});
+
+test('given 지금 듣는 말 when 카드에 보일 한 줄 then 전화번호를 가리고 길면 끝부분만, 없으면 빈칸', () => {
+  // given
+  const said = ['연락처는 010-1234-5678 입니다', '가'.repeat(100), '   '];
+  // when
+  const lines = said.map(text => meetingLiveText(text));
+  // then
+  assert.equal(lines[0], '… 연락처는 [전화번호 가림] 입니다');
+  assert.equal(lines[1], '… ' + '가'.repeat(60));
+  assert.equal(lines[2], '');
+});
+
+test('given 코디 앱 같이 듣기(줄 단위 듣기) when 쉼 없는 말 중간에 「코디야 …」 then 앞말은 기록, 질문은 쉼에서 바로 코디에게 간다', async () => {
+  // given: 가짜 인식기와 가짜 시계
+  const listeners = {}; let pending = null;
+  const plugin = {
+    available: async () => ({ available: true, recording: false }),
+    checkPermissions: async () => ({ speechRecognition: 'granted' }),
+    stop: async () => { pending?.reject(new Error('CANCELLED')); pending = null; },
+    takeRecording: async () => ({}),
+    start: () => new Promise((resolve, reject) => { pending = { resolve, reject }; }),
+    addListener: (name, callback) => { listeners[name] = callback; return { remove() {} }; }
+  };
+  let t = 0, tickFn = null;
+  const stream = meetingStream(plugin, { every: fn => { tickFn = fn; return 1; }, unevery: () => {}, now: () => t, pause: async () => {} });
+  const recorded = [], asked = [];
+  const loop = createTalkLoop({
+    listen: () => stream.next(),
+    send: async text => {
+      const route = meetingRoute(text);
+      if (route.kind === 'record') { recorded.push(text); return ''; }
+      asked.push(route.question); loop.stop(); return '';
+    },
+    speak: async () => {}, state: () => {}, message: () => {}, patient: () => true, now: () => t
+  });
+  loop.start();
+  await tick(); await tick(); await tick();
+  // when: 1초마다 말이 늘어나고 중간에 코디를 부른 뒤 쉰다
+  const said = '오늘 단말기 설치는 무료입니다 코디야 설치비 정말 무료인지 확인해 줘'.split(' ');
+  for (let i = 1; i <= said.length; i++) {
+    listeners.partialResults({ matches: [said.slice(0, i).join(' ')] });
+    for (let k = 0; k < 4; k++) { t += 250; tickFn(); }
+    await tick(); await tick();
+  }
+  for (let k = 0; k < 6; k++) { t += 250; tickFn(); }
+  for (let i = 0; i < 10; i++) await tick();
+  // then
+  assert.deepEqual(recorded, ['오늘 단말기 설치는 무료입니다']);
+  assert.deepEqual(asked, ['설치비 정말 무료인지 확인해 줘']);
+  stream.close();
 });

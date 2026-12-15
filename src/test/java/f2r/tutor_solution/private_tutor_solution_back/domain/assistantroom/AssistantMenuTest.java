@@ -43,13 +43,13 @@ class AssistantMenuTest {
   void givenPostsLinksAndRelays_whenComputingActive_thenOnlyMatchingAvailableAssistants() {
     // given: 링크 글(방 이름), MCP 글(클라이언트 이름), 코디 전달 글, 쓰인 링크, 모르는 이름
     var signals = List.of(new Signal("제미나이", null), new Signal("내 비서", "claude-ai"),
-        new Signal("퍼플렉시티 · 코디 전달", null), new Signal("ChatGPT", null), new Signal("딥시크", null));
+        new Signal("그록 · 코디 전달", null), new Signal("ChatGPT", null), new Signal("딥시크", null));
 
     // when
     var active = AssistantMenu.activeIds(catalog.entries(), signals);
 
     // then
-    assertThat(active).containsExactlyInAnyOrder("gemini", "claude", "perplexity", "chatgpt");
+    assertThat(active).containsExactlyInAnyOrder("gemini", "claude", "grok", "chatgpt");
   }
 
   @Test
@@ -119,19 +119,19 @@ class AssistantMenuTest {
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "ok"));
 
     // when
-    var plan = menu.install(owner, "perplexity");
+    var plan = menu.install(owner, "grok");
 
     // then: 응답은 바로, 작업은 뒤에서. 모델 목표(run)가 아니라 정해진 설치 순서(installApp)
     assertThat(plan.route()).isEqualTo(Route.HELPER);
     assertThat(plan.note()).doesNotContain("알려 드려요");
     verify(phoneTasks, never()).installApp(anyLong(), anyString(), anyString());
     queued.forEach(Runnable::run);
-    verify(phoneTasks).installApp(7L, "ai.perplexity.app.android", "Perplexity");
+    verify(phoneTasks).installApp(7L, "ai.x.grok", "Grok");
     verify(phoneTasks, never()).run(anyLong(), anyString());
   }
 
   static AssistantInvites.Invite invite(String pkg) {
-    return new AssistantInvites.Invite(null, "perplexity", "Perplexity", AssistantCatalog.Join.READ, "u", "e", "한 줄 지시문", pkg,
+    return new AssistantInvites.Invite(null, "grok", "Grok", AssistantCatalog.Join.READ, "u", "e", "한 줄 지시문", pkg,
         false);
   }
 
@@ -139,17 +139,17 @@ class AssistantMenuTest {
   void givenHelperOnline_whenDelivering_thenHelperTypesAndSendsInviteAndRetriesWhileBusy() {
     // given: 설치 작업이 막 끝나는 중이라 처음 한 번은 BUSY
     when(phone.status(7L)).thenReturn(helper(true));
-    when(phoneTasks.deliverInvite(7L, "ai.perplexity.app.android", "Perplexity", "한 줄 지시문"))
+    when(phoneTasks.deliverInvite(7L, "ai.x.grok", "Grok", "한 줄 지시문"))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.BUSY, "busy"))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "ok"));
 
     // when
-    var reply = menu.deliver(owner, invite("ai.perplexity.app.android"));
+    var reply = menu.deliver(owner, invite("ai.x.grok"));
     queued.forEach(Runnable::run);
 
     // then
     assertThat(reply.helper()).isTrue();
-    verify(phoneTasks, times(2)).deliverInvite(7L, "ai.perplexity.app.android", "Perplexity", "한 줄 지시문");
+    verify(phoneTasks, times(2)).deliverInvite(7L, "ai.x.grok", "Grok", "한 줄 지시문");
   }
 
   @Test
@@ -158,7 +158,7 @@ class AssistantMenuTest {
     when(phone.status(7L)).thenReturn(helper(false));
 
     // when
-    var offline = menu.deliver(owner, invite("ai.perplexity.app.android"));
+    var offline = menu.deliver(owner, invite("ai.x.grok"));
     var noPackage = menu.deliver(owner, invite(null));
 
     // then
@@ -169,7 +169,7 @@ class AssistantMenuTest {
   }
 
   @Test
-  void givenCatalog_whenListingMine_thenPerplexityWritesThroughLink() {
+  void givenCatalog_whenListingMine_thenGrokWritesThroughLink() {
     // given
     when(phone.status(7L)).thenReturn(helper(false));
 
@@ -177,7 +177,7 @@ class AssistantMenuTest {
     var mine = menu.mine(owner);
 
     // then
-    assertThat(mine.assistants()).filteredOn(i -> i.id().equals("perplexity")).extracting(AssistantMenu.Item::join)
+    assertThat(mine.assistants()).filteredOn(i -> i.id().equals("grok")).extracting(AssistantMenu.Item::join)
         .containsExactly(AssistantCatalog.Join.LINK);
   }
 
@@ -263,15 +263,15 @@ class AssistantMenuTest {
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "ok"));
 
     // when
-    menu.deliver(owner, invite("ai.perplexity.app.android"));
-    var inviting = progressOf(menu.mine(owner), "perplexity");
+    menu.deliver(owner, invite("ai.x.grok"));
+    var inviting = progressOf(menu.mine(owner), "grok");
     queued.forEach(Runnable::run);
-    var invited = progressOf(menu.mine(owner), "perplexity");
+    var invited = progressOf(menu.mine(owner), "grok");
 
     // then
     assertThat(inviting.stage()).isEqualTo(AssistantMenu.Stage.INVITING);
     assertThat(invited.stage()).isEqualTo(AssistantMenu.Stage.INVITED);
-    assertThat(invited.text()).contains("Perplexity에 비서방 지시문을 보냈어요").contains("로그인");
+    assertThat(invited.text()).contains("Grok에 비서방 지시문을 보냈어요").contains("로그인");
   }
 
   @Test
@@ -295,7 +295,7 @@ class AssistantMenuTest {
   void givenResults_whenWritingLines_thenDoneBusyAndReasonsInPlainWords() {
     // given
     var gemini = entry("gemini");
-    var invite = invite("ai.perplexity.app.android");
+    var invite = invite("ai.x.grok");
 
     // when / then
     assertThat(AssistantMenu.installText(gemini, PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "x")))

@@ -70,16 +70,17 @@ public class PhoneAiChannels {
    * 기본 허용 AI 앱(원장 결정 2026-12-15 「AI 앱 전송 자동 승인」): 다른 앱에서 「전송」마다 코디 화면으로 돌아와 승인하던 불편을 없앤다.
    * AI 비서 앱 대화창에 질문을 보내는 것만 해당하고, 사람에게 보내는 메신저·문자는 지금처럼 승인한다.
    * 앱 이름(OS가 주는 앞 앱 이름)이나 알려진 패키지로 본다. 메신저 패키지는 앱 이름으로 보지 않는다.
+   * 원장 결정 2026-12-15: 퍼플렉시티(개인 비서가 아닌 일반 AI 모델)와 중국 AI 앱(딥시크 등, 자료가 중국 서버로 감)은 코디 비서에서 빼고
+   * 자동 승인 목록에도 두지 않는다 — 그 앱에 보내는 질문은 다른 앱처럼 원장 승인 뒤 보낸다.
    */
   static final Map<String, String> AI_APP_PACKAGES = Map.of(
       "com.openai.chatgpt", "ChatGPT",
       "com.anthropic.claude", "Claude",
-      "ai.perplexity.app.android", "Perplexity",
       "com.microsoft.copilot", "Copilot",
       "ai.x.grok", "Grok");
   private static final Pattern AI_APP_NAME = Pattern.compile(
-      "(?i)에이닷|이음큐브|톡톡박사|국민비서|chatgpt|챗gpt|챗지피티|gemini|제미나이|claude|클로드|perplexity|퍼플렉시티|copilot|코파일럿"
-          + "|뤼튼|wrtn|클로바|clova|grok|그록|deepseek|딥시크");
+      "(?i)에이닷|이음큐브|톡톡박사|국민비서|chatgpt|챗gpt|챗지피티|gemini|제미나이|claude|클로드|copilot|코파일럿"
+          + "|뤼튼|wrtn|클로바|clova|grok|그록");
   private static final java.util.Set<String> MESSENGERS = java.util.Set.of(
       "com.kakao.talk", "com.samsung.android.messaging", "com.google.android.apps.messaging", "jp.naver.line.android",
       "org.telegram.messenger", "com.whatsapp", "com.facebook.orca", "com.discord", "com.instagram.android",

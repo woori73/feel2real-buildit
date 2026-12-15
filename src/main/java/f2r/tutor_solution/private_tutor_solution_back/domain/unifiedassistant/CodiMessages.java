@@ -26,6 +26,21 @@ class CodiMessages implements AutoCloseable {
   /** 학원 도구가 붙은 턴에만 붙는 사실. */
   static final String ACADEMY = "사용자는 학원 원장입니다. 기록·저장·발송처럼 남는 변화는 승인 카드를 사용자가 눌러 확정합니다.\n";
   /**
+   * 코디가 모를 때(원장 결정 2026-12-15 「코디가 잘 모를때는 다른 비서들에게 요청해서 빨리 답을 얻어와서 대처하게」): 짐작으로 채우거나 멈추는 대신
+   * 비서 2곳에 함께 묻는 길이 있다는 사실. 비서 도구가 붙은 턴에만 붙는다. 휴대폰 사용법은 지금처럼 휴대폰 자체 비서(phone_ask_assistant)가 먼저다.
+   */
+  /**
+   * 네이버 일은 버드가 먼저(원장 결정 2026-12-15 「네이버 로그인과 블로그 쇼핑 등은 코디가 버드에게 일 맡기기」). 로그인은 원장이 버드·네이버 앱에서 직접,
+   * 마지막 올리기·주문·결제 버튼은 원장 승인 뒤. 버드가 휴대폰에 없으면 지금 길로 처리하며 그 사실을 알린다.
+   */
+  static final String NAVER_TO_BIRD = "네이버 로그인 상태가 필요한 일(블로그 글쓰기·관리, 카페, 쇼핑 주문·검색, 예약, 지도, 네이버 메일·캘린더)은"
+      + " ask_assistants로 네이버 버드(naver-assistant)에게 먼저 맡깁니다(네이버만의 일이면 버드 혼자, 아니면 두 곳 중 하나)."
+      + " 로그인은 원장님이 버드·네이버 앱에서 직접 하고, 마지막 올리기·주문·결제 버튼은 phone_ask_approval로 원장님 승인을 받은 뒤 누릅니다."
+      + " 버드가 아직 휴대폰에 없으면 「버드가 아직 없어요」라고 알리고 지금 길로 이어서 처리합니다.\n";
+  static final String ASK_WHEN_UNSURE = "모르는 사실·최신 정보가 필요하거나 휴대폰 단계가 막히면, 짐작 대신 ask_assistants(assistants 비움)로"
+      + " 코디가 고른 비서 2곳에 바로 함께 물어 먼저 맞게 끝낸 답을 받아 이어서 처리합니다(휴대폰 사용법은 phone_ask_assistant가 먼저).\n"
+      + NAVER_TO_BIRD;
+  /**
    * 학원 도구 턴에 붙는 F2R·내신 Wiki 서버 안내문 — Claude 앱이 MCP initialize로 받는 것과 같은 글(2026-12-14 원장 지시 「코디는 Claude 앱처럼」).
    * Anthropic mcp_servers·OpenAI mcp 도구는 서버 instructions를 모델에 넘기지 않아, 같은 글을 캐시되는 시스템 블록에 둔다.
    */
@@ -178,7 +193,7 @@ class CodiMessages implements AutoCloseable {
    * provider는 {@link #CLAUDE} 또는 {@link #OPENAI}.
    */
   static String system(String provider, boolean connected) {
-    return HEADER + (connected ? ACADEMY : "") + "지금 답하는 AI: " + provider + ".\n" + CodiScreens.INSTRUCTION + CodiNextSteps.INSTRUCTION
+    return HEADER + (connected ? ACADEMY + ASK_WHEN_UNSURE : "") + "지금 답하는 AI: " + provider + ".\n" + CodiScreens.INSTRUCTION + CodiNextSteps.INSTRUCTION
         + (connected ? SERVER_GUIDE : "");
   }
 

@@ -7,7 +7,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusine
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Academy;
@@ -83,10 +82,9 @@ class CodiAbsenceScheduleMySqlTest {
     var time = new AtomicReference<>(Instant.parse("2026-12-06T23:59:59Z"));
     var app = mock(CodiAppAccess.class);
     var allowed = mock(EasyTutorAccessService.class);
-    var service = new CodiScheduledAbsences(app,users,allowed,events,schedules,time::get);
     var academy = academy();
     long id = academy.getAcademyId();
-    ReflectionTestUtils.setField(service,"demoAcademy",id);
+    var service = new CodiScheduledAbsences(app,users,allowed,events,schedules,time::get,CodiDemoAcademy.fixed(id));
     var user = academy.getTutor();
     var owner = new AuthenticatedPrincipal(user.getUserId(),user.getLoginId(),"TUTOR");
     when(app.requireAcademy(owner)).thenReturn(id);

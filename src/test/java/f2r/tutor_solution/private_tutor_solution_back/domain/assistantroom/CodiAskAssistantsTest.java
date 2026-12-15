@@ -35,6 +35,9 @@ class CodiAskAssistantsTest {
   final AssistantRoomService rooms = mock(AssistantRoomService.class);
   final AssistantRoomLinks links = mock(AssistantRoomLinks.class);
   final AssistantMenu menu = mock(AssistantMenu.class);
+  final CodiOwnerAssistantRepository ownerRows = mock(CodiOwnerAssistantRepository.class);
+  final AssistantLineup lineup = new AssistantLineup(catalog, ownerRows);
+  final List<CodiAskAnswerRepository.StatRow> statRows = new ArrayList<>();
   final AssistantRoomPostRepository posts = mock(AssistantRoomPostRepository.class);
   final CodiAskRunRepository runs = mock(CodiAskRunRepository.class);
   final CodiAskAnswerRepository answers = mock(CodiAskAnswerRepository.class);
@@ -82,9 +85,9 @@ class CodiAskAssistantsTest {
     when(links.issueKeepingOthers(eq(owner), eq(5L), anyString()))
         .thenAnswer(i -> new AssistantRoomLinks.Issued(1L, i.getArgument(2), "/assistant-room/l/abc", null));
     when(menu.helperReady(7L)).thenReturn(true);
-    // Claude·ChatGPT·제미나이는 비서방에 들어온 적이 있고, Perplexity는 아직 없다.
+    // Claude·ChatGPT·그록은 비서방에 들어온 적이 있고, 피클은 아직 없다.
     when(posts.activitySignals(7L)).thenReturn(List.of(new Signal("Claude", "claude-ai"), new Signal("ChatGPT", "chatgpt"),
-        new Signal("제미나이", null)));
+        new Signal("그록", null)));
     when(posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(anyLong(), anyLong()))
         .thenAnswer(i -> roomPosts.stream().filter(p -> p.getId() > (long) i.getArgument(1)).toList());
     when(posts.findByIdAndRoomId(anyLong(), anyLong()))
@@ -120,7 +123,8 @@ class CodiAskAssistantsTest {
     when(box.getIfAvailable()).thenReturn(inbox);
     ObjectProvider<AssistantRoomRoster> roster = mock(ObjectProvider.class);
     when(roster.getIfAvailable()).thenReturn(id -> List.of("김민수"));
-    asks = new CodiAskAssistants(rooms, links, catalog, menu, posts, runs, answers, new AskDispatchTable(), phone, synth, box,
+    when(answers.statRows(7L)).thenAnswer(i -> statRows);
+    asks = new CodiAskAssistants(rooms, links, catalog, lineup, menu, posts, runs, answers, new AskDispatchTable(), phone, synth, box,
         roster, background::add, () -> {}, clock);
   }
 
@@ -145,13 +149,13 @@ class CodiAskAssistantsTest {
   @Test
   void givenMixedAssistants_whenPlanning_thenOneCardWithRoutesAndNoWrites() {
     // given / when
-    var plan = asks.plan(owner, "겨울방학 특강 시간표를 어떻게 짤까요? 김민수 학생 포함", List.of("claude", "gemini", "perplexity"));
+    var plan = asks.plan(owner, "겨울방학 특강 시간표를 어떻게 짤까요? 김민수 학생 포함", List.of("claude", "grok", "pickle"));
 
     // then
     assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsExactly("HELPER", "HELPER", "HANDOFF");
     assertThat(plan.targets().getFirst().instruction()).contains("#질문-" + plan.code()).doesNotContain("김민수");
     assertThat(plan.targets().get(1).instruction()).startsWith("(비서방 링크)");
-    assertThat(plan.summary()).contains("코디 도우미가 차례로 보냄: Claude·Gemini").contains("직접 보내기(누르면 지시가 채워져요): Perplexity");
+    assertThat(plan.summary()).contains("코디 도우미가 차례로 보냄: Claude·Grok").contains("직접 보내기(누르면 지시가 채워져요): 피클");
     verify(rooms, never()).postAsCodi(any(), anyLong(), anyString(), anyString(), any());
     verifyNoInteractions(phone);
     assertThat(runStore).isEmpty();
@@ -167,17 +171,17 @@ class CodiAskAssistantsTest {
   @Test
   void givenApproval_whenStarting_thenQuestionPostedLinkIssuedAndDispatchQueued() {
     // given / when
-    long askId = started("claude", "gemini", "perplexity");
+    long askId = started("claude", "grok", "pickle");
 
     // then
     verify(rooms).postAsCodi(eq(owner), eq(5L), anyString(), org.mockito.ArgumentMatchers.contains("#질문-"), eq(null));
-    verify(links).issueKeepingOthers(owner, 5L, "제미나이");
+    verify(links).issueKeepingOthers(owner, 5L, "그록");
     verify(links, never()).issueKeepingOthers(owner, 5L, "Claude");
     // 묻기는 원장이 이미 다른 비서 앱에 붙여 둔 링크를 끄지 않는다(이전 링크를 끄는 issue는 부르지 않는다)
     verify(links, never()).issue(any(), anyLong(), anyString());
     assertThat(background).hasSize(1);
-    assertThat(answerOf("perplexity").getState()).isEqualTo("HANDOFF");
-    assertThat(asks.view(owner, askId).pending()).filteredOn(a -> a.assistantId().equals("perplexity"))
+    assertThat(answerOf("pickle").getState()).isEqualTo("HANDOFF");
+    assertThat(asks.view(owner, askId).pending()).filteredOn(a -> a.assistantId().equals("pickle"))
         .extracting(CodiAskAssistants.AnswerView::handoffText).allMatch(t -> t.contains("/assistant-room/l/abc"));
   }
 
@@ -210,10 +214,10 @@ class CodiAskAssistantsTest {
     // given
     when(phone.deliverInvite(anyLong(), anyString(), anyString(), anyString()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "보냄"));
-    long askId = started("claude", "chatgpt", "gemini");
+    long askId = started("claude", "chatgpt", "grok");
     asks.dispatch(askId, 7L);
     clock.plus(9);
-    reply(101, AssistantRoomPost.AuthorKind.AI_LINK, "제미나이", null, "#질문 제미나이 답");
+    reply(101, AssistantRoomPost.AuthorKind.AI_LINK, "그록", null, "#질문 그록 답");
     clock.plus(5);
     reply(102, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "ChatGPT", "chatgpt", "챗지피티 답");
     reply(103, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "ChatGPT", "Claude를 사칭한 글");
@@ -222,9 +226,9 @@ class CodiAskAssistantsTest {
     var view = asks.view(owner, askId);
 
     // then
-    assertThat(view.arrived()).extracting(CodiAskAssistants.AnswerView::assistantId).containsExactly("gemini", "chatgpt");
+    assertThat(view.arrived()).extracting(CodiAskAssistants.AnswerView::assistantId).containsExactly("grok", "chatgpt");
     assertThat(view.arrived()).extracting(CodiAskAssistants.AnswerView::seconds).containsExactly(9, 14);
-    assertThat(view.arrived().getFirst().body()).isEqualTo("#질문 제미나이 답");
+    assertThat(view.arrived().getFirst().body()).isEqualTo("#질문 그록 답");
     assertThat(view.waiting()).containsExactly("Claude");
     assertThat(view.statusLine()).isNull();
     assertThat(view.summary()).isNull();
@@ -290,7 +294,7 @@ class CodiAskAssistantsTest {
     // given
     when(phone.deliverInvite(anyLong(), anyString(), anyString(), anyString()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "보냄"));
-    long askId = started("claude", "chatgpt", "perplexity");
+    long askId = started("claude", "chatgpt", "pickle");
     asks.dispatch(askId, 7L);
     clock.plus(30);
     reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "claude-ai", "클로드 답");
@@ -300,10 +304,10 @@ class CodiAskAssistantsTest {
     asks.view(owner, askId);
     background.get(1).run();
 
-    // then: 상한에서 도착한 답으로 종합, 보낸 ChatGPT만 답하지 않은 비서(보내지 않은 Perplexity 넘기기는 빼고)
+    // then: 상한에서 도착한 답으로 종합, 보낸 ChatGPT만 답하지 않은 비서(보내지 않은 피클 넘기기는 빼고)
     assertThat(answerOf("chatgpt").getState()).isEqualTo("TIMEOUT");
-    assertThat(answerOf("perplexity").getState()).isEqualTo("HANDOFF");
-    assertThat(modelInputs.getFirst()).contains("[아직 답하지 않음]\nChatGPT").doesNotContain("Perplexity");
+    assertThat(answerOf("pickle").getState()).isEqualTo("HANDOFF");
+    assertThat(modelInputs.getFirst()).contains("[아직 답하지 않음]\nChatGPT").doesNotContain("피클");
 
     // when: 늦은 답
     clock.plus(20);
@@ -322,14 +326,14 @@ class CodiAskAssistantsTest {
   @Test
   void givenHandoffOpened_whenViewing_thenAssistantBecomesExpected() {
     // given
-    long askId = started("perplexity");
+    long askId = started("pickle");
 
     // when
-    var view = asks.handoffOpened(owner, askId, "perplexity");
+    var view = asks.handoffOpened(owner, askId, "pickle");
 
     // then
-    assertThat(answerOf("perplexity").getState()).isEqualTo("SENT");
-    assertThat(view.waiting()).containsExactly("Perplexity");
+    assertThat(answerOf("pickle").getState()).isEqualTo("SENT");
+    assertThat(view.waiting()).containsExactly("피클");
   }
 
   @Test
@@ -712,5 +716,200 @@ class CodiAskAssistantsTest {
     assertThat(claude.adoption()).isEqualTo("ADOPTED");
     assertThat(gpt.labels()).containsExactly("확인 필요", "출처 없음");
     assertThat(gpt.adoption()).isEqualTo("NOT_USED");
+  }
+
+  // ---------------------------------------------------------------- 일마다 두 곳(원장 결정 2026-12-15)
+
+  /** 뮤즈·피클이 정보 찾기에서 다 맞게 끝낸 기록(뮤즈가 빠름). 둘 다 비서방에 들어온 적이 있어 코디 도우미가 보낸다. */
+  void museAndPickleProven() {
+    when(posts.activitySignals(7L)).thenReturn(List.of(new Signal("뮤즈", "muse"), new Signal("피클", null)));
+    statRows.addAll(List.of(new CodiAskTest.Row("muse", "Meta Muse", "research", "ANSWERED", 10, null, null, 1),
+        new CodiAskTest.Row("muse", "Meta Muse", "research", "ANSWERED", 12, null, null, 1),
+        new CodiAskTest.Row("pickle", "피클", "research", "ANSWERED", 40, null, null, 1),
+        new CodiAskTest.Row("pickle", "피클", "research", "ANSWERED", 50, null, null, 1)));
+  }
+
+  @Test
+  void givenNoAssistantsNamed_whenPlanning_thenTwoBestPickedWithReasonAndTop2Arguments() {
+    // given
+    museAndPickleProven();
+
+    // when
+    var plan = asks.plan(owner, "소상공인 지원사업 찾아 줘", List.of(), "research");
+
+    // then
+    assertThat(plan.targets()).extracting(CodiAskAssistants.Target::assistantId).containsExactly("muse", "pickle");
+    assertThat(plan.summary()).startsWith("가장 잘할 2곳에 함께 묻고 먼저 맞게 끝낸 답으로 이어 가요: Meta Muse(지난 기록");
+    assertThat(plan.arguments()).containsEntry("pick", "TOP2").containsEntry("category", "research")
+        .containsEntry("assistants", List.of("muse", "pickle"));
+  }
+
+  @Test
+  void givenOptionalSwitchedOff_whenPlanningTop2_thenNeverPickedButNamedStillAsked() {
+    // given: Claude는 기록이 가장 좋지만 선택 비서이고 꺼져 있다
+    statRows.addAll(List.of(new CodiAskTest.Row("claude", "Claude", "research", "ANSWERED", 1, null, null, 1),
+        new CodiAskTest.Row("claude", "Claude", "research", "ANSWERED", 1, null, null, 1)));
+
+    // when
+    var picked = asks.plan(owner, "질문", List.of(), "research");
+    var named = asks.plan(owner, "질문", List.of("claude"));
+
+    // then
+    assertThat(picked.targets()).extracting(CodiAskAssistants.Target::assistantId).doesNotContain("claude");
+    assertThat(picked.top2()).isTrue();
+    assertThat(named.targets()).extracting(CodiAskAssistants.Target::assistantId).containsExactly("claude");
+    assertThat(named.top2()).isFalse();
+    assertThat(named.arguments()).doesNotContainKey("pick");
+  }
+
+  @Test
+  void givenOptionalSwitchedOn_whenPlanningTop2_thenItCompetesOnRecord() {
+    // given
+    statRows.addAll(List.of(new CodiAskTest.Row("claude", "Claude", "research", "ANSWERED", 1, null, null, 1),
+        new CodiAskTest.Row("claude", "Claude", "research", "ANSWERED", 1, null, null, 1)));
+    var on = CodiOwnerAssistant.optional(7L, "claude", true, LocalDateTime.of(2026, 12, 15, 0, 0));
+    when(ownerRows.findByOwnerUserIdOrderByIdAsc(7L)).thenReturn(List.of(on));
+
+    // when
+    var plan = asks.plan(owner, "질문", List.of(), "research");
+
+    // then
+    assertThat(plan.targets().getFirst().assistantId()).isEqualTo("claude");
+  }
+
+  @Test
+  void givenTop2Run_whenFirstRightAnswerArrives_thenWinnerSummarizedAtOnceAndOtherStillRecorded() {
+    // given
+    museAndPickleProven();
+    var plan = asks.plan(owner, "소상공인 지원사업 찾아 줘", List.of(), "research");
+    long askId = (Long) asks.start(owner, 3L, JsonMapper.builder().build().valueToTree(plan.arguments())).get("askId");
+    String code = runStore.get(askId).getCode();
+    clock.plus(15);
+    reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "뮤즈", "muse", "#질문-" + code + "\n신청 가능한 지원사업은 세 가지예요. 출처: 정부 공고");
+
+    // when: 피클을 기다리지 않고 종합
+    var first = asks.view(owner, askId);
+    background.getLast().run();
+
+    // then
+    assertThat(first.top2()).isTrue();
+    assertThat(first.winner()).isEqualTo("muse");
+    assertThat(runStore.get(askId).getSummaryStartedAt()).isNotNull();
+    assertThat(answerOf("pickle").answered()).isFalse();
+    var text = ArgumentCaptor.forClass(String.class);
+    verify(inbox).post(eq(owner), eq(3L), text.capture(), eq(List.of()));
+    assertThat(text.getValue()).startsWith("먼저 맞게 끝낸 비서: Meta Muse (15초). 이어서 할 일도 Meta Muse에게 맡길게요");
+
+    // when: 늦게 온 피클의 답
+    clock.plus(20);
+    reply(102, AssistantRoomPost.AuthorKind.AI_LINK, "피클", null, "#질문-" + code + "\n두 가지가 있어요.");
+    asks.view(owner, askId);
+
+    // then: 기록은 남고 승자는 바뀌지 않는다
+    assertThat(answerOf("pickle").getAnswerSeconds()).isEqualTo(35);
+    assertThat(runStore.get(askId).getWinnerAssistantId()).isEqualTo("muse");
+    assertThat(runStore.get(askId).getCategory()).isEqualTo("academy");
+  }
+
+  @Test
+  void givenTop2RunWhoseFirstAnswerIsOffTopic_whenArriving_thenNoWinnerUntilRightAnswer() {
+    // given
+    museAndPickleProven();
+    var plan = asks.plan(owner, "소상공인 지원사업 찾아 줘", List.of(), "research");
+    long askId = (Long) asks.start(owner, 3L, JsonMapper.builder().build().valueToTree(plan.arguments())).get("askId");
+    String code = runStore.get(askId).getCode();
+    reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "뮤즈", "muse", "#질문-" + code + "\n죄송해요, 그 요청은 도와드릴 수 없어요.");
+
+    // when
+    var view = asks.view(owner, askId);
+
+    // then
+    assertThat(view.winner()).isNull();
+    assertThat(runStore.get(askId).getSummaryStartedAt()).isNull();
+  }
+
+  @Test
+  void givenTop2Start_whenBackgroundRuns_thenAnswerWatchRunsAlongsidePhoneWork() {
+    // given
+    museAndPickleProven();
+    var named = asks.plan(owner, "소상공인 지원사업 찾아 줘", List.of("muse", "pickle"), null);
+    asks.start(owner, 3L, JsonMapper.builder().build().valueToTree(named.arguments()));
+    var plan = asks.plan(owner, "소상공인 지원사업 찾아 줘", List.of(), "research");
+    asks.start(owner, 3L, JsonMapper.builder().build().valueToTree(plan.arguments()));
+    var namedJob = background.get(0);
+    var top2Job = background.get(1);
+    background.clear();
+    // 뒤 작업이 휴대폰 일(dispatch)의 첫걸음에서 멈추게 한다(뒤 작업은 예외를 잡아 적고 끝난다) — 그 전에 맞추기가 들어갔는지만 본다
+    when(answers.findByRunIdOrderByIdAsc(anyLong())).thenThrow(new IllegalStateException("stop"));
+
+    // when
+    namedJob.run();
+    int namedQueued = background.size();
+    top2Job.run();
+
+    // then: 두 곳 묻기만 휴대폰 일 전에 맞추기(watch)를 따로 하나 띄운다
+    assertThat(namedQueued).isZero();
+    assertThat(background).hasSize(1);
+  }
+
+  @Test
+  void givenWinner_whenWritingLine_thenNameSecondsAndContinueId() {
+    // given
+    var run = CodiAskRun.start(7L, 3L, 5L, 100L, "abc123", "3f2b8c1e-0000-4000-8000-000000000001", "질문", 60, 180,
+        LocalDateTime.of(2026, 12, 15, 0, 0));
+    var answer = CodiAskAnswer.of(1L, "gemini", "Gemini", CodiAskAnswer.Route.RELAY, null);
+    answer.arrived(9L, LocalDateTime.of(2026, 12, 15, 0, 0, 42), 10, LocalDateTime.of(2026, 12, 15, 0, 0));
+
+    // when
+    String plain = CodiAskAssistants.winnerLine(run, List.of(answer));
+    run.top2("life");
+    run.win("gemini");
+    String won = CodiAskAssistants.winnerLine(run, List.of(answer));
+
+    // then
+    assertThat(plain).isEmpty();
+    assertThat(won).isEqualTo("먼저 맞게 끝낸 비서: Gemini (42초). 이어서 할 일도 Gemini에게 맡길게요(assistants에 gemini).\n");
+    assertThat(run.win("pickle")).isFalse();
+  }
+
+  @Test
+  void givenGemini_whenRelayGoal_thenOpensTasksTab() {
+    // given
+    var gemini = catalog.find("gemini").orElseThrow();
+
+    // when
+    String goal = CodiAskAssistants.relayGoal(gemini, "방학 특강 추천");
+
+    // then
+    assertThat(goal).contains("「태스크」 탭").contains("com.google.android.apps.bard").endsWith("질문: 방학 특강 추천");
+  }
+
+  @Test
+  void givenPicks_whenPickLine_thenNamesWithReasons() {
+    // given
+    var picks = List.of(new CodiAsk.Pick(catalog.find("muse").orElseThrow(), "지난 기록: 맞게 끝냄 100%"),
+        new CodiAsk.Pick(catalog.find("pickle").orElseThrow(), "아직 기록이 적어 먼저 해 봐요"));
+
+    // when / then
+    assertThat(CodiAskAssistants.pickLine(picks)).isEqualTo("가장 잘할 2곳에 함께 묻고 먼저 맞게 끝낸 답으로 이어 가요: "
+        + "Meta Muse(지난 기록: 맞게 끝냄 100%) · 피클(아직 기록이 적어 먼저 해 봐요)");
+  }
+
+  @Test
+  void givenNaverTaskWithoutBird_whenBirdLine_thenSaysBirdNotYetHere() {
+    // given: 버드 없이 고른 두 곳
+    var picks = List.of(new CodiAsk.Pick(catalog.find("muse").orElseThrow(), "아직 기록이 적어 먼저 해 봐요"),
+        new CodiAsk.Pick(catalog.find("pickle").orElseThrow(), "아직 기록이 적어 먼저 해 봐요"));
+    var bird = List.of(new CodiAsk.Pick(catalog.find(CodiAsk.NAVER_ID).orElseThrow(), "네이버 일은 버드가 먼저 맡아요"));
+
+    // when
+    String naverWithout = CodiAskAssistants.birdLine(picks, "네이버 블로그 글 올려 줘");
+    String naverWith = CodiAskAssistants.birdLine(bird, "네이버 블로그 글 올려 줘");
+    String other = CodiAskAssistants.birdLine(picks, "방학 특강 추천");
+
+    // then: 네이버 일인데 버드가 없을 때만 알린다
+    assertThat(naverWithout).contains("버드가 아직 없어요").contains("지금 길로");
+    assertThat(naverWith).isEmpty();
+    assertThat(other).isEmpty();
   }
 }
