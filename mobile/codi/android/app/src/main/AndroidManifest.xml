@@ -90,6 +90,14 @@
                 <data android:scheme="codi" android:host="voice" />
             </intent-filter>
 
+            <!-- 앱 간편 로그인: 크롬에서 구글·카카오 로그인을 마치면 codi://login?code=… 로 앱에 돌아온다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="codi" android:host="login" />
+            </intent-filter>
+
             <!-- 「코디 도우미」의 「코디에서 연결하기」(codi://phone)가 코디의 「내 폰 연결」 화면을 연다. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

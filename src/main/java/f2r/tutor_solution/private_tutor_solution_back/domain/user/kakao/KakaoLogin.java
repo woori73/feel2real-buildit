@@ -84,8 +84,10 @@ public class KakaoLogin {
                     } catch (DataIntegrityViolationException race) {
                         user = members.linked(subject).orElseThrow(() -> race);
                     }
+                    // 간편 로그인은 1년 유지(원장 2026-12-16: 보안보다 편의).
+                    long ttl = user.isPasswordChangeRequired() ? tokens.expirationSeconds() : SocialLoginTtl.SECONDS;
                     cookies.writeAccessToken(res, tokens.issue(user.getUserId(), user.getLoginId(), user.getRole().name(),
-                        user.getRole() == Role.ADMIN ? admins.stampFor(user.getUserId()) : null, user.isPasswordChangeRequired()));
+                        user.getRole() == Role.ADMIN ? admins.stampFor(user.getUserId()) : null, user.isPasswordChangeRequired(), ttl), ttl);
                     res.sendRedirect("/");
                 })
                 .failureHandler((req, res, error) -> res.sendRedirect("/auth/kakao/retry")));
