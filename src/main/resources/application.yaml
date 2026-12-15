@@ -26,6 +26,10 @@ buildit:
     # 개인 비서(업무 공간 0) 전체 끄기 / 계정별 끄기(쉼표 id)
     personal-enabled: ${CODI_APP_PERSONAL_ENABLED:true}
     disabled-user-ids: ${CODI_APP_DISABLED_USER_IDS:}
+    # 휴대폰당 1계정(원장 확정 2026-12-16): 초대·관리자 켬이 아닌 원장 계정도 열되, 한 휴대폰에서는 처음 연 계정 하나만.
+    open-all: ${CODI_APP_OPEN_ALL:true}
+    # 운영자 계정(쉼표 id)은 휴대폰당 1계정에서 빠진다. ADMIN 역할은 항상 빠진다.
+    operator-user-ids: ${CODI_APP_OPERATOR_USER_IDS:}
   # F2R 학원 전용 코디(재원생 파일럿, 2026-12-26~). 학생은 무료, 결제·한도 구매 화면 없음.
   student-codi:
     # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-13: 30회.

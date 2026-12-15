@@ -16,6 +16,7 @@
     <header class="codi-hero">
       <img class="codi-hero-seven" src="/img/agents/seven/seven-holo-home.webp" alt="" width="209" height="320">
       <h1>내 일을 해주는 AI 코디</h1>
+      <p class="codi-seat-taken" role="status" th:if="${seatTaken != null}" th:text="${seatTaken}"></p>
     </header>
     <h2 class="codi-cards-title">무엇을 맡길까요?</h2>
     <div class="codi-orbit" id="codiOrbit" data-codi-pose="/img/agents/codi/idle-loop.webp"></div>

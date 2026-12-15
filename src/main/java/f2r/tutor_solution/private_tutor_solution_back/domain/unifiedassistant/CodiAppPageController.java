@@ -24,7 +24,10 @@ class CodiAppPageController {
       @CookieValue(name="codi_setup_later", defaultValue="") String later, Model model) {
     response.setHeader("Cache-Control", "no-store");
     Long workspace = access.workspace(principal);
-    if (workspace == null) return "codi_start";
+    if (workspace == null) {
+      if (access.seatTakenByOther(principal)) model.addAttribute("seatTaken", CodiPhoneSeat.TAKEN);
+      return "codi_start";
+    }
     model.addAttribute("kakaoKey", kakaoKey.strip());
     model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(workspace));
     if (workspace == CodiAppAccess.PERSONAL) {
