@@ -291,4 +291,51 @@ class PhoneAiChannelGrantTest {
     assertThat(PhoneAiChannels.titleHas(bottom, "가상비서방")).isFalse();
     assertThat(PhoneAiChannels.titleHas(top, " ")).isFalse();
   }
+
+  @Test
+  void givenGrant_whenBrainAsksApprovalForSendButton_thenStillSentOnceWithoutSecondApproval() {
+    // given: 두뇌가 전송 단추에 phone_tap 대신 승인 요청을 골랐다
+    var phone = phone(chat(PKG, APP, QUESTION));
+    moves.add(move("phone_type", "node", 2, "text", QUESTION));
+    moves.add(move("phone_ask_approval", "node", 3, "summary", "전송 버튼"));
+    moves.add(move("phone_done", "result", "답을 읽었어요"));
+
+    // when
+    var result = loop().start(USER, ACADEMY, "모두앱에게 묻기", "codi-ask-1-x", null, null, new SendGrant(QUESTION, PKG, APP));
+
+    // then: 카드 승인으로 바로 보냈다
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly(2050, 2150);
+    assertThat(store.aiSends).hasSize(1);
+  }
+
+  @Test
+  void givenNoGrant_whenBrainAsksApprovalForSendButton_thenStillPausesForHuman() {
+    // given: 카드 승인도 허용 목록도 없다
+    var phone = phone(chat(PKG, APP, QUESTION));
+    moves.add(move("phone_type", "node", 2, "text", QUESTION));
+    moves.add(move("phone_ask_approval", "node", 3, "summary", "전송 버튼"));
+
+    // when
+    var result = loop().start(USER, ACADEMY, "모두앱에게 묻기", "codi-ask-1-x", null, null, null);
+
+    // then: 누르지 않고 사람 승인을 기다린다
+    assertThat(result.status()).isNotEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly(2050);
+    assertThat(store.aiSends).isEmpty();
+  }
+
+  @Test
+  void givenGrant_whenBrainAsksApprovalForNonFinalButton_thenPausesAsBefore() {
+    // given: 마지막 단추가 아닌 곳(제목)에 승인 요청
+    var phone = phone(chat(PKG, APP, QUESTION));
+    moves.add(move("phone_ask_approval", "node", 1, "summary", "제목"));
+
+    // when
+    var result = loop().start(USER, ACADEMY, "모두앱에게 묻기", "codi-ask-1-x", null, null, new SendGrant(QUESTION, PKG, APP));
+
+    // then
+    assertThat(result.status()).isNotEqualTo(Status.DONE);
+    assertThat(taps(phone)).isEmpty();
+  }
 }

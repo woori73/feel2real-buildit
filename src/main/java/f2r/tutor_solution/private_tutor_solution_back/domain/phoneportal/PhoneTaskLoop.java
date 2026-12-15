@@ -484,7 +484,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "tap", "sponsored_refused");
                 continue;
               }
-              if ("phone_ask_approval".equals(tool))
+              // 마지막 단추(전송 등)는 두뇌가 승인 요청을 골라도 아래 허용·카드 승인 검사를 먼저 거친다(통과 못 하면 똑같이 멈춘다).
+              // 원장이 카드로 이미 승인한 보내기를 또 묻지 않게 한다(2026-12-15 3차 훈련 A4: 「전송 버튼 누를까요?」 이중 승인).
+              if ("phone_ask_approval".equals(tool) && !PhoneSafety.finalAction(node))
                 return pause(userId, runId, step, "tap", node, null, screen, shots);
               if (PhoneSafety.finalAction(node)) {
                 var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
