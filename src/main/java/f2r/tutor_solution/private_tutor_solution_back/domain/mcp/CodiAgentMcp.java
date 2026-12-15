@@ -35,7 +35,7 @@ public class CodiAgentMcp {
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads wikiPrivacy;
   private static final Set<String> WIKI_READS = Set.of("get_final_context", "get_jikbo_context",
       "get_material_pages", "get_csat_problem_context", "get_csat_weakness", "list_exam_contexts");
-  private static final Set<String> WIKI_WRITES = Set.of("save_final", "save_jikbo", "save_generated_test",
+  private static final Set<String> WIKI_WRITES = Set.of("save_final", "save_jikbo", "save_hit_report", "save_generated_test",
       "save_generated_questions", "save_class_insights", "register_weekly_exam_draft");
   private final McpOAuth oauth;
   private final McpGateway gateway;

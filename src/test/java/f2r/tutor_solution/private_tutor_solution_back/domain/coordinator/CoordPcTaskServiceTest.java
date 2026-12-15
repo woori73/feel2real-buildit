@@ -203,6 +203,36 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given 시험지 사진과 적중률 리포트 요청 when 클라우드가 claim then 대조·제안·Wiki save_hit_report·초안 순서의 공정 지시문을 받는다")
+  void hitReportClaimGivesHitReportInstructions() {
+    // given
+    ObjectNode a = JSON.createObjectNode().put("requestId", "req-hit-0001").put("type", "HIT_REPORT").put("school", "가상중")
+        .put("grade", "중1").put("year", 2026).put("semester", "2학기").put("exam", "기말")
+        .put("instructions", "실제 시험지: /mcp/inbox/files/abc 외 5장");
+    String id = (String) service.request(ADMIN, "Claude", a).get("jobId");
+
+    // when
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "CLOUD-MAKER").get("workInstructions");
+
+    // then
+    assertThat(w).startsWith("[적중률 리포트]").contains("적중률 리포트").contains("HIT_REPORT_SPEC_r1.md")
+        .contains("/mcp/inbox/files/abc").contains("get_jikbo_context").contains("「제안」")
+        .contains("save_hit_report(school='가상중', grade='1학년', year=2026").contains("f2r_hit_report_draft").contains("f2r_pc_task_finish");
+    assertThat(w).doesNotContain("AUTO-REVIEW-1");
+    assertThat(w.indexOf("save_hit_report")).isLessThan(w.indexOf("f2r_pc_task_finish"));
+  }
+
+  @Test
+  @DisplayName("given 잘못된 type when 요청 then 안내에 HIT_REPORT까지 나온다")
+  void unknownTypeListsHitReport() {
+    // given
+    ObjectNode a = expected("req-bad-0001").put("type", "POSTER");
+
+    // when / then
+    assertThatThrownBy(() -> service.request(ADMIN, "Claude", a)).hasMessageContaining("HIT_REPORT");
+  }
+
+  @Test
   @DisplayName("given 학교 시험 작업 when claim then PDF·이미지 기출은 get_material_pages로 읽으라는 안내가 들어감")
   void claimPointsToMaterialPages() {
     // given

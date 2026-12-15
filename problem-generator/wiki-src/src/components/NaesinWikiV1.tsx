@@ -51,6 +51,7 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
   // 더 이상 존재하지 않는 학교/학년이면 resolveSavedContext가 기본값으로 되돌린다.
   const [context,setContext]=useState<Context>(()=>({school:'',grade:'',year:years[0],semester:'1학기',exam:'전체',...loadExamContext()}))
   const [questions,setQuestions]=useState<StoredQuestion[]>([]), [materials,setMaterials]=useState<Material[]>([]), [pastExams,setPastExams]=useState<Material[]>([]), [aiWorkLogs,setAiWorkLogs]=useState<Material[]>([]), [examAnalyses,setExamAnalyses]=useState<Material[]>([]), [insights,setInsights]=useState<Insight[]>([])
+  const [hitReports,setHitReports]=useState<FinalDeliverable[]>([])
   const [finals,setFinals]=useState<FinalDeliverable[]>([]), [twinProfile,setTwinProfile]=useState<DigitalTwinProfile|null>(null)
   const [core,setCore]=useState<'school_print'|'student_wrong_note'|'past_exam'|'ai_work_log'|'exam_analysis'|null>(null), [workspace,setWorkspace]=useState<Workspace>(null), [notice,setNotice]=useState('')
   const [studentId,setStudentId]=useState(''), [title,setTitle]=useState(''), [originals,setOriginals]=useState<File[]>([]), [jsonFile,setJsonFile]=useState<File|null>(null), [jsonText,setJsonText]=useState('')
@@ -84,7 +85,7 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
   const load=async(targetContext:Context)=>{
     if(!targetContext.school||!targetContext.grade||!targetContext.exam)return false
     const query=contextQuery(targetContext)
-    const [q,materialResponse,pastExamResponse,aiWorkLogResponse,examAnalysisResponse,i,finalRows]=await Promise.all([
+    const [q,materialResponse,pastExamResponse,aiWorkLogResponse,examAnalysisResponse,i,finalRows,hitRows]=await Promise.all([
       fetchQuestions({school:targetContext.school,grade:targetContext.grade,exam:targetContext.exam}),
       api(`exam-materials?${query}`),
       api(`exam-materials?${query}&material_type=PAST_EXAM&all_years=true`),
@@ -92,7 +93,9 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
       api(`exam-materials?${query}&material_type=EXAM_ANALYSIS&all_years=true`),
       api(`educator-insights?limit=100&${query}`).then(r=>r.ok?r.json():[]),
       api(`final-deliverables?kind=final&${query}`).then(r=>r.ok?r.json():[]),
+      api(`hit-report-deliverables?${query}`).then(r=>r.ok?r.json():[]).catch(()=>[]),
     ])
+    setHitReports(Array.isArray(hitRows)?hitRows:[])
     if(!materialResponse.ok){
       const body=await materialResponse.json().catch(()=>({}))
       setNotice(apiErrorMessage(body,'현재 시험의 학교 프린트를 불러오지 못했습니다.'))
@@ -285,6 +288,15 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
       await load(context)
     }catch(error){setNotice(error instanceof Error?`삭제 실패: ${error.message}`:'삭제에 실패했습니다.')}
   }
+  const deleteHitReport=async(h:{id:number,title?:string})=>{
+    if(!window.confirm(`"${h.title||'적중률 리포트'}"을 삭제할까요? 삭제하면 되돌릴 수 없습니다.`))return
+    try{
+      const r=await api(`hit-report-deliverables/${h.id}`,{method:'DELETE'})
+      if(!r.ok&&r.status!==204){const b=await r.json().catch(()=>({}));setNotice(apiErrorMessage(b,'적중률 리포트를 삭제하지 못했습니다.'));return}
+      setNotice('적중률 리포트를 삭제했습니다.')
+      await load(context)
+    }catch(error){setNotice(error instanceof Error?`삭제 실패: ${error.message}`:'삭제에 실패했습니다.')}
+  }
   const resetFinalUpload=()=>{setFinalTitle('');setFinalHtmlText('');setFinalOriginal(null);setFinalJsonFile(null);setFinalJsonText('')}
   const chooseFinalOriginal=(e:ChangeEvent<HTMLInputElement>)=>{const file=e.target.files?.[0]||null;e.target.value='';setFinalOriginal(file)}
   const chooseFinalHtmlFile=(e:ChangeEvent<HTMLInputElement>)=>{
@@ -454,6 +466,7 @@ export default function NaesinWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}
           <button type="submit" className="primary-action" disabled={savingFinal||(!finalOriginal&&!finalHtmlText.trim())}>{savingFinal?'저장 중...':'FINAL 완성본 저장'}</button>
         </form>
       </div>
+      <Core title="적중률 리포트" count={hitReports.length}>{hitReports.map(h=><Row key={h.id} checked={false} onToggle={()=>undefined} label={`${h.title||'적중률 리포트'} · ${new Date(h.created_at).toLocaleString('ko-KR')}`} actions={<>{h.has_html?<button onClick={()=>open(`hit-report-deliverables/${h.id}/html`)}>HTML 보기</button>:h.original_name&&<button onClick={()=>open(`hit-report-deliverables/${h.id}/original`)}>원본</button>}<button type="button" onClick={()=>void deleteHitReport(h)}>삭제</button></>}/>)}</Core>
     </section>}
 
     {workspace==='jikbo'&&<section className="work-panel admin-final-view"><div className="panel-heading"><div><p className="kicker">직보 WORKSPACE</p><h2>직보 준비</h2><p>FINAL 완성본에서 시험 직전 확인할 내용을 추출하고, FINAL 이후 최신 수업 인사이트를 반영합니다.</p></div><button type="button" className="secondary-button" disabled={loadingAiContext} onClick={()=>void showAiContext('jikbo')}>{loadingAiContext?'불러오는 중...':'AI Context 보기'}</button><button type="button" className="secondary-button" onClick={()=>setWorkspace(null)}>닫기</button></div>

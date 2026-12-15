@@ -11,7 +11,7 @@ import workspace
 
 TOOL_NAMES = {
     'get_final_context', 'get_jikbo_context', 'get_material_pages', 'get_csat_problem_context',
-    'get_csat_weakness', 'list_exam_contexts', 'save_final', 'save_jikbo', 'save_generated_test', 'save_generated_questions',
+    'get_csat_weakness', 'list_exam_contexts', 'save_final', 'save_jikbo', 'save_hit_report', 'save_generated_test', 'save_generated_questions',
     'save_class_insights', 'register_weekly_exam_draft',
 }
 EXAM = {'school': '가명학교', 'grade': '2학년', 'year': 2026, 'semester': '2학기', 'exam': '기말'}

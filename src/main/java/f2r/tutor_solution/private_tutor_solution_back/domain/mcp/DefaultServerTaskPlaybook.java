@@ -16,7 +16,7 @@ class DefaultServerTaskPlaybook implements ServerTaskPlaybook {
       "LEDGER", union(READ, Set.of("f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer",
           "f2r_ledger_rule_change", "f2r_ledger_file_prepare")),
       "WIKI", union(READ, Set.of("list_exam_contexts", "get_final_context", "get_jikbo_context", "get_material_pages",
-          "save_final", "save_jikbo", "save_generated_test", "save_generated_questions", "register_weekly_exam_draft")));
+          "save_final", "save_jikbo", "save_hit_report", "save_generated_test", "save_generated_questions", "register_weekly_exam_draft")));
 
   private final WorkerInstructions instructions;
 
