@@ -51,4 +51,14 @@ class CodiPhonePlannerWebLinkTest {
     assertThat(prompt).contains("마지막에 보던 화면").contains("무선 디버깅")
         .contains("phone_back으로 설정 첫 화면까지").contains("원하는 화면의 제목이 보인 뒤에만 phone_done");
   }
+
+  @Test
+  void given_도우미_두뇌_when_시스템_글을_보면_then_세_모두의_AI가_정부_민원과_기차_예매를_한다고_안다() {
+    // given
+    String system = CodiPhonePlanner.PORTAL_SYSTEM;
+    // when
+    String eumcube = system.substring(system.indexOf("- KT 이음큐브"));
+    // then
+    assertThat(eumcube).startsWith("- KT 이음큐브").contains("정부 민원").contains("기차(KTX) 예매");
+  }
 }
