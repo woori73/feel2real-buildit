@@ -183,9 +183,17 @@
    * 전화 한 차례용 네이티브 녹음. 인식기가 말이 끝났다고 답하면(쉼 2.5초) 그때까지의 녹음 전체를 돌려준다. 말이 없던 회차는
    * 녹음을 비우고 다시 듣는다. 녹음이 없으면(인식기가 마이크를 가져간 휴대폰) 인식기의 그 한 번의 최종 글을 { text }로 준다.
    */
-  function nativeTurn(plugin, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
-    let done = false, settle, fail;
+  function nativeTurn(plugin, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, onPartial } = {}) {
+    let done = false, settle, fail, live = null;
     const result = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
+    // 말하는 동안 인식기가 알아들은 글을 바로 보여 준다(Claude 앱처럼). 최종 글은 녹음 전체를 서버가 받아쓴 것으로 바뀐다.
+    if (onPartial && plugin.addListener) {
+      Promise.resolve(plugin.addListener('partialResults', event => {
+        const heard = String(event?.matches?.[0] || '').trim();
+        if (!done && heard) onPartial(heard);
+      })).then(handle => { if (done) handle?.remove?.(); else live = handle; }, () => {});
+    }
+    void result.then(() => live?.remove?.(), () => live?.remove?.());
     (async () => {
       await nativeReady(plugin);
       let quick = 0;
@@ -237,19 +245,15 @@
       /** 녹음 한 번을 받아쓴다. 네이티브 녹음이 없어 인식기의 최종 글만 있으면({text}) 그 글. */
       transcribe: got => (typeof got?.text === 'string' ? Promise.resolve(got.text) : transcribe(got)),
       voiceError,
-      /** 전화 한 차례. 브라우저 녹음이 거절되면(0.4.25 이하 앱) 네이티브 녹음으로 바꾼다. 둘 다 없으면 null. */
-      recordTurn: () => {
-        const media = webMicBlocked ? null : browserMedia(), plugin = nativePlugin();
-        if (!media?.Context) return plugin ? nativeTurn(plugin) : null;
-        const web = recordTurn(media);
-        if (!plugin) return web;
-        let current = web, cancelled = false;
-        const result = web.result.catch(error => {
-          if (cancelled) return null;
-          webMicBlocked = true; current = nativeTurn(plugin);
-          return current.result;
-        });
-        return { result, cancel() { cancelled = true; current.cancel(); }, finish() { current.finish(); } };
+      /**
+       * 전화 한 차례. 코디 앱(안드로이드)은 휴대폰 음성 인식기로 말 끝을 알아채고 말하는 동안 글을 보여 준다(onPartial).
+       * 브라우저 소리 크기로는 휴대폰에서 말 끝을 못 잡아 듣는 중에 멈췄다(원장 2026-12-15). 앱이 아니면 브라우저 녹음.
+       */
+      recordTurn: ({ onPartial } = {}) => {
+        const plugin = nativePlugin();
+        if (plugin) return nativeTurn(plugin, { onPartial });
+        const media = webMicBlocked ? null : browserMedia();
+        return media?.Context ? recordTurn(media) : null;
       }
     };
   }
