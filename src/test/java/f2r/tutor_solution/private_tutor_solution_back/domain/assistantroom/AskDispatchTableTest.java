@@ -16,7 +16,8 @@ class AskDispatchTableTest {
 
     // when / then
     for (var entry : catalog.entries()) {
-      if (entry.status() != AssistantCatalog.Status.AVAILABLE || entry.androidPackage() == null) continue;
+      if (entry.status() != AssistantCatalog.Status.AVAILABLE || entry.androidPackage() == null
+          || entry.join() == AssistantCatalog.Join.RELAY) continue;
       assertThat(table.route(entry.id()).note()).as(entry.id()).isNotEqualTo("표에 없는 비서");
     }
     assertThat(table.route("없는비서").method()).isEqualTo(AskDispatchTable.Method.UI_TYPE);

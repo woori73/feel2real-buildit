@@ -86,7 +86,7 @@ final class CodiAsk {
         + "\n3~5문장으로 답해 이 글에 답글로 올려 주세요(답글이 어려우면 첫 줄에 " + MARK + code + "를 적어 주세요).";
   }
 
-  private static String oneLine(String text) {
+  static String oneLine(String text) {
     return text == null ? "" : text.replaceAll("\\s+", " ").strip();
   }
 

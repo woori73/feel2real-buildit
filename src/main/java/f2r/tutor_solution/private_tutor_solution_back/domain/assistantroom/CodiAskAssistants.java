@@ -157,7 +157,9 @@ public class CodiAskAssistants {
 
   private List<AssistantCatalog.Entry> chosen(List<String> ids) {
     var available = catalog.entries().stream()
-        .filter(e -> e.status() == AssistantCatalog.Status.AVAILABLE && e.androidPackage() != null).toList();
+        .filter(e -> e.status() == AssistantCatalog.Status.AVAILABLE && e.androidPackage() != null
+            && e.join() != AssistantCatalog.Join.RELAY).toList();
+    // 이름을 말하지 않으면 예전처럼 직접 답하는 비서들(모두의 AI처럼 코디가 대신 묻는 비서는 이름을 말할 때만, 몇 분 걸림).
     if (ids == null || ids.isEmpty()) return available;
     var out = new ArrayList<AssistantCatalog.Entry>();
     for (String id : ids) {
@@ -182,7 +184,10 @@ public class CodiAskAssistants {
     var out = new ArrayList<Target>();
     for (var entry : entries) {
       String route, reason;
-      if (entry.join() == AssistantCatalog.Join.READ) {
+      if (entry.join() == AssistantCatalog.Join.RELAY) {
+        route = helper ? CodiAskAnswer.Route.RELAY.name() : CodiAskAnswer.Route.HANDOFF.name();
+        reason = helper ? "코디 도우미가 앱에 묻고 답을 옮겨요." : "코디 도우미가 연결돼 있지 않아 직접 물어 주세요.";
+      } else if (entry.join() == AssistantCatalog.Join.READ) {
         route = CodiAskAnswer.Route.HANDOFF.name();
         reason = "비서방에 직접 쓰지 못하는 비서라 직접 보내고 답을 옮겨 주세요.";
       } else if (!active.contains(entry.id())) {
@@ -195,7 +200,8 @@ public class CodiAskAssistants {
         route = CodiAskAnswer.Route.HELPER.name();
         reason = "코디 도우미가 보내요.";
       }
-      String text = linkUrls == null ? CodiAsk.preview(entry, roomId, code, question)
+      String text = entry.join() == AssistantCatalog.Join.RELAY ? CodiAsk.oneLine(question)
+          : linkUrls == null ? CodiAsk.preview(entry, roomId, code, question)
           : CodiAsk.instruction(entry, roomId, code, question, linkUrls.get(entry.id()));
       out.add(new Target(entry.id(), entry.name(), route, reason, entry.androidPackage(),
           table.route(entry.id()).method().name(), text));
@@ -210,6 +216,8 @@ public class CodiAskAssistants {
     var helper = targets.stream().filter(t -> CodiAskAnswer.Route.HELPER.name().equals(t.route())).map(Target::name).toList();
     var handoff = targets.stream().filter(t -> CodiAskAnswer.Route.HANDOFF.name().equals(t.route())).map(Target::name).toList();
     if (!helper.isEmpty()) lines.add("코디 도우미가 차례로 보냄: " + String.join("·", helper));
+    var relay = targets.stream().filter(t -> CodiAskAnswer.Route.RELAY.name().equals(t.route())).map(Target::name).toList();
+    if (!relay.isEmpty()) lines.add("코디 도우미가 앱에 직접 묻고 답을 옮김(한 곳에 몇 분): " + String.join("·", relay));
     if (!handoff.isEmpty()) lines.add("직접 보내기(누르면 지시가 채워져요): " + String.join("·", handoff));
     var first = targets.getFirst();
     lines.add("보낼 지시(" + first.name() + "): 「" + first.instruction() + "」");
@@ -235,15 +243,16 @@ public class CodiAskAssistants {
     String safe = forApps(user, question);
     var urls = new LinkedHashMap<String, String>();
     for (var entry : entries)
-      if (entry.join() != AssistantCatalog.Join.MCP) urls.put(entry.id(), base + links.issueKeepingOthers(owner, room.roomId(), entry.roomLabel()).path());
+      if (entry.join() == AssistantCatalog.Join.LINK || entry.join() == AssistantCatalog.Join.READ) urls.put(entry.id(), base + links.issueKeepingOthers(owner, room.roomId(), entry.roomLabel()).path());
     var targets = targets(owner, entries, room.roomId(), code, safe, urls);
+    long relays = targets.stream().filter(t -> CodiAskAnswer.Route.RELAY.name().equals(t.route())).count();
     var run = runs.save(CodiAskRun.start(user, academy, room.roomId(), post.postId(), code, requestId, question,
-        Math.max(10, waitSeconds), Math.max(waitSeconds, capSeconds), now()));
+        Math.max(10, waitSeconds), capFor(Math.max(waitSeconds, capSeconds), relays), now()));
     var made = new ArrayList<CodiAskAnswer>();
     var instruction = new ConcurrentHashMap<String, String>();
     for (var t : targets) {
       made.add(answers.save(CodiAskAnswer.of(run.getId(), t.assistantId(), t.name(), CodiAskAnswer.Route.valueOf(t.route()),
-          CodiAskAnswer.Route.HELPER.name().equals(t.route()) ? null : t.reason())));
+          CodiAskAnswer.Route.HANDOFF.name().equals(t.route()) ? t.reason() : null)));
       instruction.put(t.assistantId(), t.instruction());
     }
     texts.put(run.getId(), instruction);
@@ -254,6 +263,7 @@ public class CodiAskAssistants {
     background.execute(() -> {
       try {
         dispatch(runId, user);
+        relay(runId, user, academy);
         watch(runId);
       } catch (RuntimeException e) {
         LOG.warn("codi ask background stopped run={}", runId, e);
@@ -309,6 +319,93 @@ public class CodiAskAssistants {
       }
       LOG.info("codi-metric ask_dispatch assistant={} status={}", entry.id(), result == null ? "ERROR" : result.status());
     }
+  }
+
+  /** 코디가 대신 묻는 비서 한 곳에 줄 시간(앱 열기·묻기·답 기다려 읽기). 상한을 이만큼 늘린다. */
+  static final int RELAY_SECONDS = 300;
+
+  static int capFor(int cap, long relays) {
+    return (int) Math.min(Integer.MAX_VALUE, cap + relays * RELAY_SECONDS);
+  }
+
+  /**
+   * 코디가 대신 묻는 비서(RELAY)에 한 곳씩: 도우미가 앱을 이름으로 열어 질문을 넣고 보내고, 답이 다 나오면 읽어 온다.
+   * 읽어 온 답은 고치지 않고 「{방 이름} · 코디 전달」로 비서방 질문 글에 답글로 올린다(맞추기가 그 글을 그 비서의 답으로 본다).
+   * AI 앱 대화창의 「전송」은 서버가 확인해 바로 누르고(학생 이름·연락처가 든 글은 승인 카드), 결제·발급·로그인은 누르지 않는다.
+   */
+  void relay(long runId, long userId, long academy) {
+    for (var answer : answers.findByRunIdOrderByIdAsc(runId)) {
+      if (!CodiAskAnswer.Route.RELAY.name().equals(answer.getRoute())) continue;
+      var entry = catalog.find(answer.getAssistantId()).orElse(null);
+      String question = texts.getOrDefault(runId, Map.of()).get(answer.getAssistantId());
+      if (entry == null || question == null || question.isBlank()) continue;
+      synchronized (lock(runId)) {
+        var at = now();
+        answer.sending(at);
+        answers.save(answer);
+        runs.findById(runId).ifPresent(run -> {
+          run.dispatched(at);
+          runs.save(run);
+        });
+      }
+      PhoneTaskRunner.Result result = null;
+      try {
+        for (int attempt = 0; attempt < BUSY_RETRIES; attempt++) {
+          result = phoneTasks.start(userId, academy, relayGoal(entry, question), "codi-ask-" + runId + "-" + entry.id(), null,
+              late -> {});
+          if (result.status() != PhoneTaskRunner.Status.BUSY) break;
+          pause.run();
+        }
+      } catch (RuntimeException e) {
+        LOG.warn("codi ask relay failed run={} assistant={}", runId, entry.id(), e);
+      }
+      String reply = result != null && result.status() == PhoneTaskRunner.Status.DONE ? relayText(result.summary()) : "";
+      boolean posted = false;
+      if (!reply.isEmpty()) {
+        var run = runs.findById(runId).orElse(null);
+        var owner = owners.get(runId);
+        if (run != null && owner != null && run.getRoomId() != null) {
+          try {
+            rooms.postAsRelay(owner, run.getRoomId(), "ask-" + run.getCode() + "-" + entry.id(), entry.roomLabel(),
+                CodiAsk.MARK + run.getCode() + "\n" + reply, run.getQuestionPostId());
+            posted = true;
+          } catch (RuntimeException e) {
+            LOG.warn("codi ask relay post failed run={} assistant={}", runId, entry.id(), e);
+          }
+        }
+      }
+      synchronized (lock(runId)) {
+        var fresh = answers.findById(answer.getId()).orElse(answer);
+        if (posted) fresh.sent(now());
+        else fresh.stopped(relayStop(entry, result));
+        answers.save(fresh);
+      }
+      LOG.info("codi-metric ask_relay assistant={} status={} posted={}", entry.id(),
+          result == null ? "ERROR" : result.status(), posted);
+    }
+  }
+
+  /** 도우미에게 주는 목표: 그 앱을 열어 질문을 그대로 묻고, 답이 끝날 때까지 기다려 답 전체를 고치지 않고 돌려준다. */
+  static String relayGoal(AssistantCatalog.Entry entry, String question) {
+    String open = entry.androidPackage() != null && entry.androidPackage().equals("com.kakao.talk")
+        ? "카카오톡을 열고 채팅 탭 위쪽이나 친구 탭의 「" + entry.roomLabel() + "」 대화방(모두의 AI)을 여세요."
+        : "「" + entry.roomLabel() + "」 앱을 phone_open_app으로 여세요(이름: " + entry.roomLabel() + ").";
+    return entry.name() + "에게 질문하고 답을 받아 오는 일입니다. " + open
+        + " 대화 입력칸에 아래 질문을 한 글자도 바꾸지 말고 넣고 「전송」을 phone_tap으로 누르세요. 답이 다 나올 때까지(글이 더 늘지 않을 때까지)"
+        + " 기다렸다가 답 글 전체를 읽고, 필요하면 아래로 넘겨 끝까지 읽으세요. phone_done의 result에는 그 비서의 답만 고치지 말고 그대로 넣으세요."
+        + " 결제·예매 확정·발급·신청·동의·로그인 단추는 누르지 마세요. 로그인·본인 확인 화면이 나오면 멈추세요. 질문: " + question;
+  }
+
+  /** 읽어 온 답: 앞뒤 공백을 자르고 비서방 글 길이 안으로. */
+  static String relayText(String raw) {
+    String text = raw == null ? "" : raw.strip();
+    return text.length() > 3500 ? text.substring(0, 3500) + "…" : text;
+  }
+
+  static String relayStop(AssistantCatalog.Entry entry, PhoneTaskRunner.Result result) {
+    String why = result == null || result.summary() == null || result.summary().isBlank()
+        ? entry.name() + "의 답을 가져오지 못했어요." : result.summary();
+    return why + " " + entry.name() + " 앱에서 직접 물어봐 주세요.";
   }
 
   /** 아직 답을 맞출 곳이 있는가: 보냈는데 답이 없거나, 상한까지 답하지 않은 곳(늦은 답을 「추가 답변 도착」으로 알린다). */

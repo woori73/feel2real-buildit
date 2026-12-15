@@ -24,7 +24,7 @@ class AssistantCatalogTest {
     assertThat(catalog.entries()).isNotEmpty();
     assertThat(catalog.view().loginTitle()).isEqualTo("같은 계정으로 바로 시작하기");
     for (var entry : catalog.entries()) {
-      if (entry.status() == AssistantCatalog.Status.AVAILABLE)
+      if (entry.status() == AssistantCatalog.Status.AVAILABLE && entry.join() != AssistantCatalog.Join.RELAY)
         assertThat(entry.playUrl() != null || entry.iosUrl() != null).as(entry.id()).isTrue();
       if (entry.playUrl() != null)
         assertThat(entry.playUrl()).isEqualTo(AssistantCatalog.PLAY + entry.androidPackage());
@@ -33,6 +33,9 @@ class AssistantCatalogTest {
     assertThat(catalog.entries()).anyMatch(e -> e.status() == AssistantCatalog.Status.COMING);
     assertThat(catalog.entries()).anyMatch(e -> e.join() == AssistantCatalog.Join.MCP);
     assertThat(catalog.entries()).anyMatch(e -> e.join() == AssistantCatalog.Join.LINK);
+    // 링크로 못 들어오는 한국 AI 셋은 코디가 앱을 열어 대신 묻는다(가게 주소가 없어도 된다)
+    assertThat(catalog.entries()).filteredOn(e -> e.join() == AssistantCatalog.Join.RELAY)
+        .extracting(AssistantCatalog.Entry::id).containsExactly("adot-all", "kakao-toktok", "kt-eumcube");
   }
 
   @Test

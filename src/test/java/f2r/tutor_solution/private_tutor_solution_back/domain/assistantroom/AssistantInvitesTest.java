@@ -26,6 +26,8 @@ class AssistantInvitesTest {
               "연결비서", List.of("Google")),
           new AssistantCatalog.Raw("reader", "읽는 비서", "최신 정보", "아쉬운 점", "연결 방식", "com.example.reader", null, "READ", "AVAILABLE", null,
               "읽는비서", List.of("Google")),
+          new AssistantCatalog.Raw("relayer", "대신 묻는 비서", "생활 정보", "아쉬운 점", "연결 방식", null, null, "RELAY", "AVAILABLE", null,
+              "대신비서", List.of()),
           new AssistantCatalog.Raw("soon", "곧 비서", "민원", "아쉬운 점", "연결 방식", null, null, "LINK", "COMING", "2026-12-15", "곧비서", List.of()))));
   final AssistantInvites invites = new AssistantInvites(rooms, links, catalog);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner@example.com", "TUTOR");
@@ -68,6 +70,13 @@ class AssistantInvitesTest {
     // given / when / then
     assertThatThrownBy(() -> invites.invite(owner, "soon", BASE)).hasMessageContaining("409");
     assertThatThrownBy(() -> invites.invite(owner, "nobody", BASE)).hasMessageContaining("404");
+    verifyNoInteractions(rooms, links);
+  }
+
+  @Test
+  void givenRelayAssistant_whenInvited_thenRefusedWithAskInsteadAndNoLink() {
+    // given / when / then
+    assertThatThrownBy(() -> invites.invite(owner, "relayer", BASE)).hasMessageContaining("409").hasMessageContaining("대신비서에게도 물어봐");
     verifyNoInteractions(rooms, links);
   }
 

@@ -41,8 +41,10 @@ public class AssistantCatalog {
    * LINK: 비서 전용 링크로 읽고 링크 화면 폼으로 글을 쓴다 · MCP: F2R 연결 도구로 읽고 쓴다 ·
    * READ: 링크로 읽기만 하고(폼을 보낼 수 없는 앱, 예: 퍼플렉시티 앱 2026-12-12 실기기) 답은 그 앱 대화에 남긴다.
    * 사용자가 그 답을 코디에 붙이면 코디가 「{방 이름} · 코디 전달」(RELAYED)로 대신 올린다.
+   * RELAY: 링크·연결을 받지 않는 비서 앱(모두의 AI 에이닷올·톡톡박사·이음큐브, 2026-12-15). 코디 도우미가 그 앱을 이름으로 열어
+   * 직접 묻고, 답을 읽어 「{방 이름} · 코디 전달」로 옮긴다(원장 지시 「셋에게 묻고 합치기」). 설치 주소가 없어도 된다.
    */
-  public enum Join { LINK, MCP, READ }
+  public enum Join { LINK, MCP, READ, RELAY }
 
   /** AVAILABLE: 지금 설치해 부를 수 있음 · COMING: 곧 나옴(설치·초대 단추 없음). */
   public enum Status { AVAILABLE, COMING }
@@ -128,7 +130,7 @@ public class AssistantCatalog {
       if (pkg != null && !PACKAGE.matcher(pkg).matches()) throw invalid(raw.id() + ".androidPackage 모양이 아닙니다.");
       String ios = blank(raw.iosUrl()) ? null : raw.iosUrl().strip();
       if (ios != null && !IOS.matcher(ios).matches()) throw invalid(raw.id() + ".iosUrl은 앱스토어 주소여야 합니다.");
-      if (status == Status.AVAILABLE && pkg == null && ios == null)
+      if (status == Status.AVAILABLE && pkg == null && ios == null && join != Join.RELAY)
         throw invalid(raw.id() + "는 설치 주소가 하나는 있어야 합니다.");
       List<String> logins = raw.socialLogins() == null ? List.of()
           : raw.socialLogins().stream().map(p -> require(p, 20, raw.id() + ".socialLogins")).toList();

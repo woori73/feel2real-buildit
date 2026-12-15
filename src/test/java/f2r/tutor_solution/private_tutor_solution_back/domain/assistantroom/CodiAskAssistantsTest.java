@@ -392,4 +392,105 @@ class CodiAskAssistantsTest {
         .satisfies(a -> assertThat(a.dispatchText()).isNull());
     assertThat(asks.view(owner, askId).pending()).allSatisfy(a -> assertThat(a.dispatchText()).isNull());
   }
+
+  @Test
+  void givenNoAssistantsNamed_whenPlanning_thenRelayAssistantsAreLeftOut() {
+    // given / when
+    var plan = asks.plan(owner, "질문", List.of());
+
+    // then
+    assertThat(plan.targets()).extracting(CodiAskAssistants.Target::assistantId)
+        .doesNotContain("adot-all", "kakao-toktok", "kt-eumcube");
+  }
+
+  @Test
+  void givenThreeKoreanAis_whenPlanning_thenRelayRouteWithPlainQuestion() {
+    // given / when
+    var plan = asks.plan(owner, "겨울방학 특강 시간표를 어떻게 짤까요? 김민수 학생 포함", List.of("adot-all", "kakao-toktok", "kt-eumcube"));
+
+    // then
+    assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsOnly("RELAY");
+    assertThat(plan.targets().getFirst().instruction()).doesNotContain("김민수").doesNotContain("#질문-").contains("겨울방학");
+    assertThat(plan.summary()).contains("에이닷올");
+  }
+
+  @Test
+  void givenNoHelper_whenPlanningRelay_thenHandoff() {
+    // given
+    when(menu.helperReady(7L)).thenReturn(false);
+
+    // when
+    var plan = asks.plan(owner, "질문", List.of("kt-eumcube"));
+
+    // then
+    assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsExactly("HANDOFF");
+  }
+
+  @Test
+  void givenRelayAnswerRead_whenRelaying_thenPostedAsRelayReplyAndMatchedToThatAssistant() {
+    // given
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.BUSY, "다른 작업"),
+            PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "  에이닷올 답: 월수금 저녁반이 좋아요.  "));
+    when(rooms.postAsRelay(eq(owner), eq(5L), anyString(), eq("에이닷올"), anyString(), eq(100L))).thenAnswer(i -> {
+      reply(201, AssistantRoomPost.AuthorKind.RELAYED, "에이닷올" + AssistantRoomService.RELAY_SUFFIX, null, i.getArgument(4));
+      return null;
+    });
+    long askId = started("adot-all");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+
+    // then
+    var body = ArgumentCaptor.forClass(String.class);
+    verify(rooms).postAsRelay(eq(owner), eq(5L), anyString(), eq("에이닷올"), body.capture(), eq(100L));
+    assertThat(body.getValue()).startsWith("#질문-" + runStore.get(askId).getCode() + "\n").endsWith("월수금 저녁반이 좋아요.");
+    assertThat(answerOf("adot-all").getState()).isEqualTo("SENT");
+    assertThat(asks.view(owner, askId).arrived()).extracting(CodiAskAssistants.AnswerView::assistantId).containsExactly("adot-all");
+  }
+
+  @Test
+  void givenHelperStopped_whenRelaying_thenStoppedWithReasonAndNoPost() {
+    // given
+    when(phone.start(eq(7L), eq(3L), anyString(), anyString(), eq(null), any()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.HUMAN_INPUT, "로그인 화면이에요."));
+    long askId = started("kt-eumcube");
+
+    // when
+    asks.relay(askId, 7L, 3L);
+
+    // then
+    verify(rooms, never()).postAsRelay(any(), anyLong(), anyString(), anyString(), anyString(), any());
+    assertThat(answerOf("kt-eumcube").getState()).isEqualTo("STOPPED");
+    assertThat(answerOf("kt-eumcube").getNote()).startsWith("로그인 화면이에요.").contains("이음큐브");
+  }
+
+  @Test
+  void givenRelays_whenCapping_thenFiveMinutesAddedEach() {
+    // given / when / then
+    assertThat(CodiAskAssistants.capFor(600, 0)).isEqualTo(600);
+    assertThat(CodiAskAssistants.capFor(600, 3)).isEqualTo(1500);
+  }
+
+  @Test
+  void givenKakaoEntry_whenBuildingGoal_thenOpensKakaoRoomAndKeepsQuestion() {
+    // given
+    var kakao = catalog.find("kakao-toktok").orElseThrow();
+    var adot = catalog.find("adot-all").orElseThrow();
+
+    // when
+    String kakaoGoal = CodiAskAssistants.relayGoal(kakao, "방학 특강 추천");
+    String adotGoal = CodiAskAssistants.relayGoal(adot, "방학 특강 추천");
+
+    // then
+    assertThat(kakaoGoal).contains("카카오톡").contains("톡톡박사").endsWith("질문: 방학 특강 추천");
+    assertThat(adotGoal).contains("phone_open_app").contains("에이닷올").contains("로그인");
+  }
+
+  @Test
+  void givenLongReply_whenTrimming_thenCutAt3500() {
+    // given / when / then
+    assertThat(CodiAskAssistants.relayText(null)).isEmpty();
+    assertThat(CodiAskAssistants.relayText("가".repeat(4000))).hasSize(3501).endsWith("…");
+  }
 }

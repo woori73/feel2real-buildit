@@ -106,3 +106,16 @@ test('given 서버 진행 단계 when 도우미가 아직 일하는지 보면 th
   assert.equal(m.working(item('a')), false);
   assert.equal(m.working(null), false);
 });
+
+test('given 코디가 대신 묻는 비서 when 줄을 그리면 then 초대 단추 없이 대신 묻는다는 한 줄', () => {
+  // given
+  const item = { id: 'adot-all', join: 'RELAY', goodAt: '생활 정보', status: 'AVAILABLE' };
+
+  // when
+  const button = m.secondary(item, 'installed');
+  const line = m.subline(item);
+
+  // then
+  assert.equal(button, null);
+  assert.equal(line, '생활 정보 · 코디가 대신 묻고 답을 옮겨요');
+});
