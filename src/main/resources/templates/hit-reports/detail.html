@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex">
+  <meta name="robots" content="noindex" th:unless="${publicPage}">
   <meta name="referrer" content="no-referrer">
-  <title>학교별 적중 리포트</title>
+  <title th:text="${publicPage} ? |${report.heading.title()} 적중 리포트 · ${report.academyName}| : '학교별 적중 리포트'">학교별 적중 리포트</title>
+  <meta name="description" th:if="${publicPage}"
+        th:content="|${report.heading.title()} 실제 시험과 우리 예상문제를 문항별로 대조한 적중 리포트${report.rate.display != null ? ' · 적중률 ' + report.rate.display : ''}|">
   <link rel="stylesheet" href="/css/hit-reports.css">
   <th:block th:if="${workspace != null}">
     <script defer src="/js/api.js"></script>
@@ -15,6 +17,7 @@
 <body>
 <main th:attr="data-report-id=${workspace == null ? null : report.heading.id},data-revision=${workspace == null ? null : workspace.revision}">
   <nav th:if="${workspace != null}"><a href="/dashboard/hit-reports">리포트 목록</a></nav>
+  <nav th:if="${publicPage}"><a href="/hit-reports">다른 적중 리포트 보기</a></nav>
   <header>
     <p class="academy" th:text="${report.academyName}"></p>
     <h1>학교별 적중 리포트</h1>
@@ -117,6 +120,13 @@
         <button type="button" data-copy>링크 복사</button>
         <button type="button" data-kakao th:attr="data-key=${kakaoKey}" hidden>카카오톡 공유</button>
         <button type="button" data-action="revoke">공유 링크 회수</button>
+      </th:block>
+      <th:block th:if="${report.heading.status.name() == 'CONFIRMED' and report.unverified == 0}">
+        <button type="button" data-action="publish" th:if="${workspace.publicPath == null}">홈페이지에 공개</button>
+        <th:block th:if="${workspace.publicPath != null}">
+          <a th:href="${workspace.publicPath}">홈페이지 공개 화면</a>
+          <button type="button" data-action="unpublish">홈페이지 공개 내리기</button>
+        </th:block>
       </th:block>
       <button type="button" data-action="delete">리포트 삭제</button>
     </div>

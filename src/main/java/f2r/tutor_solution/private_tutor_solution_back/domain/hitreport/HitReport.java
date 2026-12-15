@@ -34,6 +34,8 @@ class HitReport {
   @JdbcTypeCode(SqlTypes.JSON)
   HitReports.StudentSummary studentSummary;
   LocalDateTime confirmedAt;
+  /** 원장이 「홈페이지에 공개」를 고른 시각. null이면 비공개(기본). */
+  LocalDateTime publishedAt;
   Long confirmedBy;
   boolean deleted;
   @Version

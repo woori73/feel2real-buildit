@@ -88,7 +88,11 @@ public class HitReports {
                        BasisType basisType, String basisNote, Rate rate, Rate overall, long unverified,
                        List<Item> items, LocalDateTime createdAt) {}
   public record Workspace(Report report, long revision, List<Suggestion> suggestions, long suggestedHits,
-                          String sharePath) {}
+                          String sharePath, String publicPath) {}
+  /** 홈페이지 공개 목록 한 줄. 학생 정보·문항 원문 없이 시험 이름·학원·적중률만. */
+  public record PublicCard(Long id, String title, String academyName, String rate, String path) {}
+
+  public static final String PUBLIC_PATH = "/hit-reports";
 
   private final HitReportRepository reports;
   private final HitReportItemRepository items;
@@ -249,12 +253,69 @@ public class HitReports {
     report.updatedAt = now();
   }
 
+  /**
+   * 원장이 고른 「홈페이지에 공개」 켜기·끄기. 확정되고 확인 중이 0인 리포트만 공개할 수 있다.
+   * 판정을 고치면(초안으로 돌아가면) 공개도 자동으로 내려간다.
+   */
+  @Transactional
+  public Workspace publish(AuthenticatedPrincipal actor, Long id, boolean publish) {
+    var report = lock(actor, id);
+    if (publish) {
+      if (report.status != Status.CONFIRMED) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "확정한 리포트만 홈페이지에 공개할 수 있습니다.");
+      }
+      requireComplete(view(report, academyName(actor, report.businessId), rows(report)));
+    }
+    var previous = new LinkedHashMap<String, Object>();
+    previous.put("publishedAt", report.publishedAt == null ? null : report.publishedAt.toString());
+    audit(report, actor, publish ? "PUBLISH" : "UNPUBLISH", previous);
+    if (!publish) report.publishedAt = null;
+    else if (report.publishedAt == null) report.publishedAt = now();
+    report.updatedAt = now();
+    return savedWorkspace(actor, report);
+  }
+
+  /** 홈페이지에 공개한 확정 리포트(최근 공개 순). */
+  public List<PublicCard> published(int limit) {
+    return reports.findTop50ByPublishedAtIsNotNullAndStatusAndDeletedFalseOrderByPublishedAtDesc(Status.CONFIRMED)
+        .stream().map(report -> view(report, businessName(report.businessId), rows(report)))
+        .filter(view -> view.unverified() == 0)
+        .limit(Math.max(0, limit))
+        .map(HitReports::card).toList();
+  }
+
+  /** 공개 리포트 한 건. 공개하지 않았거나 확정이 풀리면 404. 수강생 집계는 공개 화면에 싣지 않는다. */
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Report publicReport(Long id) {
+    var report = reports.findByIdAndPublishedAtIsNotNullAndStatusAndDeletedFalse(id, Status.CONFIRMED)
+        .orElseThrow(HitReports::missing);
+    var view = view(report, businessName(report.businessId), rows(report));
+    if (view.unverified() != 0) throw missing();
+    return withoutStudents(view);
+  }
+
+  static PublicCard card(Report report) {
+    return new PublicCard(report.heading().id(), report.heading().title(), report.academyName(),
+        report.rate().display(), PUBLIC_PATH + "/" + report.heading().id());
+  }
+
+  static Report withoutStudents(Report r) {
+    return new Report(r.heading(), r.academyName(), r.trendSummary(), r.preparedSummary(), r.preparedRounds(),
+        r.preparedQuestions(), null, r.basisType(), r.basisNote(), r.rate(), r.overall(), r.unverified(), r.items(),
+        r.createdAt());
+  }
+
+  private String businessName(Long businessId) {
+    return jdbc.queryForObject("select name from easy_businesses where business_id = ?", String.class, businessId);
+  }
+
   @Transactional
   public void delete(AuthenticatedPrincipal actor, Long id) {
     var report = lock(actor, id);
     audit(report, actor, "DELETE", Map.of());
     report.deleted = true;
     report.shareToken = null;
+    report.publishedAt = null;
     report.updatedAt = now();
   }
 
@@ -262,8 +323,7 @@ public class HitReports {
   public Report shared(String token) {
     var report = reports.findByShareTokenAndStatusAndDeletedFalse(token, Status.CONFIRMED)
         .orElseThrow(HitReports::missing);
-    var name = jdbc.queryForObject("select name from easy_businesses where business_id = ?", String.class, report.businessId);
-    var view = view(report, name, rows(report));
+    var view = view(report, businessName(report.businessId), rows(report));
     if (view.unverified() != 0) throw missing();
     return view;
   }
@@ -290,7 +350,9 @@ public class HitReports {
     return new Workspace(view, report.revision, suggestions,
         rows.stream().filter(row -> row.inBasis && row.suggestedVerdict != null && row.suggestedVerdict.hit()).count(),
         report.status == Status.CONFIRMED && view.unverified() == 0 && report.shareToken != null
-            ? "/hit-reports/share/" + report.shareToken : null);
+            ? "/hit-reports/share/" + report.shareToken : null,
+        report.status == Status.CONFIRMED && view.unverified() == 0 && report.publishedAt != null
+            ? PUBLIC_PATH + "/" + report.id : null);
   }
 
   static Report view(HitReport report, String academyName, List<HitReportItem> rows) {
@@ -350,6 +412,7 @@ public class HitReports {
   private void invalidate(HitReport report) {
     report.status = Status.DRAFT;
     report.shareToken = null;
+    report.publishedAt = null;
     report.confirmedAt = null;
     report.confirmedBy = null;
     report.updatedAt = now();

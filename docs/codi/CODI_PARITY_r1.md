@@ -47,6 +47,7 @@
 | `f2r_hit_report_decide` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_hit_report_draft` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_hit_report_prepare_confirmation` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_hit_report_publish` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_inbox_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_inbox_upload_begin` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_job_status` | 등록 | 등록 | 실기기 비교 대기 |
