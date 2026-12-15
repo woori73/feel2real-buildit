@@ -141,6 +141,41 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given 기출 시험지 위치가 있는 적중률 리포트 요청 when request·claim then 사업체·자료함 번호를 계획에 두고 공정 지시문을 준다")
+  void hitReportRequestAndInstructions() {
+    // given
+    ObjectNode a = JSON.createObjectNode().put("requestId", "hitreport-0001").put("type", "HIT_REPORT")
+        .put("school", "압구정중").put("grade", "1").put("year", 2026).put("semester", "2학기").put("exam", "기말고사")
+        .put("inboxId", "inbox-1").put("pastExamRef", "/mcp/inbox/files/inbox-1");
+
+    // when
+    String id = (String) service.request(ADMIN, "코디", a).get("jobId");
+    var plan = JSON.readTree(store.get(id).getPlanJson());
+    String w = (String) service.claim(ADMIN, id, "CLOUD", "CLOUD-MAKER").get("workInstructions");
+
+    // then
+    assertThat(plan.path("type").asText()).isEqualTo("HIT_REPORT");
+    assertThat(plan.path("inboxId").asText()).isEqualTo("inbox-1");
+    assertThat(plan.path("businessId").asLong()).isEqualTo(CodiProductionUsage.F2R_BUSINESS);
+    assertThat(plan.path("exam").path("grade").asText()).isEqualTo("1학년");
+    assertThat(w).contains("[적중률 리포트]").contains(HitReportTask.PROCESS_DOC).contains("/mcp/inbox/files/inbox-1")
+        .contains("f2r_hit_report_draft(businessId=" + CodiProductionUsage.F2R_BUSINESS).contains("f2r_pc_task_finish")
+        .contains("f2r_hit_report_decide·f2r_confirm을 부르지 않는다").contains("내신 Wiki 저장은 하지 않는다");
+  }
+
+  @Test
+  @DisplayName("given 기출 시험지 위치가 없는 적중률 리포트 요청 when request then 거절")
+  void hitReportNeedsPastExam() {
+    // given
+    ObjectNode a = JSON.createObjectNode().put("requestId", "hitreport-0002").put("type", "HIT_REPORT")
+        .put("school", "압구정중").put("grade", "1").put("year", 2026).put("semester", "2학기").put("exam", "기말고사");
+
+    // when & then
+    assertThatThrownBy(() -> service.request(ADMIN, "코디", a))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pastExamRef");
+  }
+
+  @Test
   @DisplayName("given 중2·고1·2·중학교 2학년 when wikiGrade then 내신 Wiki 키 형식 「N학년」, 모르는 형식은 그대로")
   void wikiGradeKey() {
     // given & when & then

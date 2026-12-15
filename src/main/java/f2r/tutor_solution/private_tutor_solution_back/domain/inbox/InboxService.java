@@ -176,6 +176,33 @@ public class InboxService {
     return read(i);
   }
 
+  /**
+   * 코디에 낸 기출 시험지(쪽을 한 PDF로 묶은 것)를 자료함에 두고 적중률 리포트 작업(HIT_REPORT)을 맡긴다(원장 지시 2026-12-15).
+   * 원장이 코디 승인 카드를 누른 뒤에만 부른다. 작업자는 제작 작업과 같은 방식(claim의 X-Factory-Session)으로 이 파일을 받는다.
+   */
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> hitReport(AuthenticatedPrincipal p, byte[] pdf, String title, Map<String, Object> exam)
+      throws IOException {
+    Owner o = owner(p);
+    if (o.academyId() == null) throw denied();
+    var saved = receive(o, "PAST_EXAM", title, "", "코디", "기출시험지.pdf", new ByteArrayInputStream(pdf));
+    var i = owned(o, saved.id(), true);
+    var args = JsonMapper.builder().build().createObjectNode()
+        .put("requestId", "hitreport-" + i.id)
+        .put("type", "HIT_REPORT")
+        .put("inboxId", i.id)
+        .put("pastExamRef", "/mcp/inbox/files/" + i.id + " (연결의 Authorization과 claim의 X-Factory-Session 헤더로 받으세요)");
+    for (String field : List.of("school", "grade", "semester", "exam")) args.put(field, String.valueOf(exam.getOrDefault(field, "")));
+    if (exam.get("year") instanceof Number year) args.put("year", year.intValue());
+    String subject = String.valueOf(exam.getOrDefault("subject", "")).strip();
+    if (!subject.isEmpty()) args.put("instructions", "과목: " + subject);
+    var job = tasks.request(p.forCodiAcademy(o.academyId()), "INBOX", "코디", args);
+    i.jobId = (String) job.get("jobId");
+    i.purpose = "FACTORY";
+    i.state = "USED";
+    return job;
+  }
+
   @Transactional
   public void act(
       AuthenticatedPrincipal p,

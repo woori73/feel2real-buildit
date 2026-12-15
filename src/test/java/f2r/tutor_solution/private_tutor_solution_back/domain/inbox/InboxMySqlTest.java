@@ -47,6 +47,7 @@ class InboxMySqlTest {
   @Autowired MockMvc mvc;
   @Autowired JwtTokenProvider jwt;
   @MockitoBean CodiAppAccess access;
+  @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordPcTaskService tasks;
   AuthenticatedPrincipal a, b, student;
 
   AuthenticatedPrincipal user(Role role) {
@@ -87,6 +88,37 @@ class InboxMySqlTest {
 
   Cookie auth(AuthenticatedPrincipal p) {
     return new Cookie("ACCESS_TOKEN", jwt.issue(p.userId(), p.loginId(), p.role()));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenExamPdfFromCodi_whenHitReport_thenPastExamKeptAndHitReportJobQueuedForThatFile() throws Exception {
+    // given
+    when(tasks.request(any(), eq("INBOX"), eq("코디"), any())).thenReturn(java.util.Map.of("jobId", "job-hit-1"));
+    var exam = new java.util.LinkedHashMap<String, Object>(java.util.Map.of(
+        "school", "가상중", "grade", "1학년", "semester", "2학기", "exam", "기말고사", "subject", "영어"));
+    exam.put("year", 2026);
+
+    // when
+    var job = inbox.hitReport(a, "%PDF-1.7".getBytes(StandardCharsets.ISO_8859_1), "기출 시험지", exam);
+
+    // then
+    var principal = org.mockito.ArgumentCaptor.forClass(AuthenticatedPrincipal.class);
+    var args = org.mockito.ArgumentCaptor.forClass(tools.jackson.databind.JsonNode.class);
+    verify(tasks).request(principal.capture(), eq("INBOX"), eq("코디"), args.capture());
+    assertThat(job).containsEntry("jobId", "job-hit-1");
+    assertThat(principal.getValue().codiAcademyId()).isEqualTo(12L);
+    var sent = args.getValue();
+    assertThat(sent.path("type").asText()).isEqualTo("HIT_REPORT");
+    assertThat(sent.path("school").asText()).isEqualTo("가상중");
+    assertThat(sent.path("year").asInt()).isEqualTo(2026);
+    assertThat(sent.path("instructions").asText()).isEqualTo("과목: 영어");
+    String inboxId = sent.path("inboxId").asText();
+    assertThat(sent.path("requestId").asText()).isEqualTo("hitreport-" + inboxId);
+    assertThat(sent.path("pastExamRef").asText()).startsWith("/mcp/inbox/files/" + inboxId);
+    assertThat(new String(inbox.file(a, inboxId).bytes(), StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-1.7");
+    assertThatThrownBy(() -> inbox.file(b, inboxId))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
   }
 
   @Test

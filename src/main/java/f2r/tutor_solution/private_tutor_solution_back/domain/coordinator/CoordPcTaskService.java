@@ -49,9 +49,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class CoordPcTaskService {
 
   public static final String KIND = "PC_TASK";
-  static final Set<String> TYPES = Set.of("WORKSHEET", "EXPECTED", "JIKBO", "WEEKLY", "OTHER");
+  static final Set<String> TYPES = Set.of("WORKSHEET", "EXPECTED", "JIKBO", "WEEKLY", "OTHER", HitReportTask.TYPE);
   static final Map<String, String> TYPE_LABEL = Map.of("WORKSHEET", "학습지", "EXPECTED", "예상문제(FINAL)",
-      "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료");
+      "JIKBO", "직보", "WEEKLY", "주간 시험지", "OTHER", "기타 자료", HitReportTask.TYPE, HitReportTask.LABEL);
   static final int KEEP_DAYS = 14;
   static final Set<String> WORKERS = Set.of("ACADEMY_PC", "HOME_LAPTOP", "CLOUD");
   static final Map<String, String> WORKER_LABEL = Map.of("ACADEMY_PC", "학원 PC", "HOME_LAPTOP", "집 노트북", "CLOUD", "클라우드",
@@ -172,8 +172,9 @@ public class CoordPcTaskService {
       return view(job, !tutor);
     }
     String type = text(a, "type").toUpperCase();
-    if (!TYPES.contains(type)) throw new IllegalArgumentException("type은 WORKSHEET(학습지)·EXPECTED·JIKBO·WEEKLY·OTHER 중 하나입니다.");
-    if (tutor && !REVIEWED_TYPES.contains(type)) {
+    if (!TYPES.contains(type)) throw new IllegalArgumentException("type은 WORKSHEET(학습지)·EXPECTED·JIKBO·WEEKLY·OTHER·HIT_REPORT(적중률 리포트) 중 하나입니다.");
+    boolean hitReport = HitReportTask.TYPE.equals(type);
+    if (tutor && !REVIEWED_TYPES.contains(type) && !hitReport) {
       throw new IllegalArgumentException("학원 제작 요청은 학습지·예상문제·직보·주간 시험지 중에서 골라 주세요.");
     }
     Map<String, Object> plan = new LinkedHashMap<>();
@@ -203,6 +204,13 @@ public class CoordPcTaskService {
     String note = clip(text(a, "instructions"), 3000);
     if (note.isEmpty() && "OTHER".equals(type)) throw new IllegalArgumentException("OTHER는 instructions(무엇을 만들지)가 필요합니다.");
     plan.put("instructions", note);
+    if (hitReport) {
+      String pastExam = clip(text(a, "pastExamRef"), 500);
+      if (pastExam.isEmpty()) throw new IllegalArgumentException("HIT_REPORT는 pastExamRef(기출 시험지 위치)가 필요합니다.");
+      plan.put("pastExamRef", pastExam);
+      if (!text(a, "inboxId").isEmpty()) plan.put("inboxId", clip(text(a, "inboxId"), 64));
+      plan.put("businessId", account.businessId());
+    }
     String preferred = tutor || text(a, "preferredWorker").isEmpty()
         ? DEFAULT_WORKER : text(a, "preferredWorker").toUpperCase();
     if (!WORKERS.contains(preferred) && !"ANY".equals(preferred)) {
@@ -635,6 +643,7 @@ public class CoordPcTaskService {
    */
   static String brief(JsonNode plan, String jobId) {
     if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
+    if (HitReportTask.TYPE.equals(plan.path("type").asText())) return HitReportTask.instructions(plan, jobId);
     String type = plan.path("type").asText();
     StringBuilder s = new StringBuilder();
     s.append("# 제작 지시서 — ").append(plan.path("title").asText()).append("\n\n");
@@ -726,6 +735,7 @@ public class CoordPcTaskService {
 
   static String workInstructions(JsonNode plan, String jobId) {
     if (CodiHometaxJobs.TYPE.equals(plan.path("type").asText())) return CodiHometaxJobs.INSTRUCTIONS;
+    if (HitReportTask.TYPE.equals(plan.path("type").asText())) return HitReportTask.instructions(plan, jobId);
     String type = plan.path("type").asText();
     JsonNode exam = plan.path("exam");
     String ctx = ctxArgs(plan, exam);
