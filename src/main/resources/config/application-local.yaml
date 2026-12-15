@@ -68,6 +68,10 @@ anthropic:
 
 # Isolated local prototype only; production defaults to disabled.
 buildit:
+  # 카톡 결제 청구는 로컬에서 가짜 연결로(외부 호출·돈 이동 없음).
+  tuition:
+    talkpay:
+      provider: FAKE
   unified-assistant:
     write-enabled: true
     model-analysis-enabled: true

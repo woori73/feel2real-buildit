@@ -51,6 +51,8 @@ final class CodiApprovalReceipt {
   static String recorded(JsonNode result) {
     var lines = new ArrayList<String>();
     lines.add("승인한 내용을 기록했습니다.");
+    String talkPay = plain(result.path("result"), "talkPayLabel");
+    if (!talkPay.isEmpty()) lines.add(talkPay);
     lines.addAll(links(result));
     return String.join("\n", lines);
   }
@@ -67,6 +69,7 @@ final class CodiApprovalReceipt {
     values.put("후속 작업 화면 열기", details.path("linkUrl").asString(""));
     values.put("학생부 열기", details.path("bookUrl").asString(""));
     values.put("학생 초대 화면 열기", details.path("inviteCardUrl").asString(""));
+    values.put("학부모가 받는 카톡 청구 보기(시험)", details.path("talkPayDemoUrl").asString(""));
     var seen = new HashSet<String>();
     var lines = new ArrayList<String>();
     values.forEach((label, url) -> {

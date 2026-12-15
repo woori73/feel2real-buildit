@@ -964,7 +964,8 @@ public class CoordinatorService {
       JsonNode args,
       String baseUrl) {
     requireOnboardingOperator(p);
-    billing.requireEnabled();
+    // 카톡 청구는 청구 링크 스위치가 아니라 카톡 청구 연결(또는 시연 학원)로 연다 — 초안에서 확인한다.
+    if (!CoordMonthlyBilling.talkPayRequested(kind, args)) billing.requireEnabled();
     boolean decision = CoordMonthlyBilling.DECIDE.equals(kind);
     long matchId = args.path("matchId").asLong();
     // Long.valueOf: a bare `long : Long` ternary unboxes businessId, so an omitted businessId threw an NPE
@@ -1469,7 +1470,8 @@ public class CoordinatorService {
       if (CoordMonthlyBilling.CHECK.equals(j.getKind())) out.put("depositSummary",plan.get("depositSummary"));
       if (CoordMonthlyBilling.BILL.equals(j.getKind())) {
         out.put("needsBankAccount",false);
-        if (CoordJob.COMPLETED.equals(j.getStatus()))
+        if (CoordJob.COMPLETED.equals(j.getStatus())
+            && !CoordMonthlyBilling.TALKPAY.equals(plan.path("delivery").asString("")))
           out.put("sendPageUrl",(baseUrl == null ? "" : baseUrl) + CoordMonthlyBilling.SEND_PATH + j.getJobId());
       }
       if (CoordMonthlyBilling.BILL.equals(j.getKind()) || CoordStudentImport.KIND.equals(j.getKind())) {
@@ -1493,6 +1495,12 @@ public class CoordinatorService {
         brief.put("label", r.path("label").asText(""));
         // 실행 뒤 사람이 이어서 할 일(답지 사진 올리기 등)이 있는 화면 링크.
         if (r.hasNonNull("linkPath")) brief.put("linkUrl", (baseUrl == null ? "" : baseUrl) + r.get("linkPath").asText());
+        if (CoordMonthlyBilling.TALKPAY.equals(r.path("delivery").asString(""))) {
+          brief.put("talkPayLabel", r.path("label").asText(""));
+          // 시연 학원만: 학부모가 받는 카톡 청구 모습(원장 전용 시험 화면).
+          if (r.hasNonNull("talkPayDemoPath"))
+            brief.put("talkPayDemoUrl", (baseUrl == null ? "" : baseUrl) + r.get("talkPayDemoPath").asText());
+        }
         if (CoordRecordActions.GRADING_RECORD.equals(j.getKind()) && r.hasNonNull("gradingId")) {
           brief.put("gradingId", r.get("gradingId").asLong());
           brief.put("reused", r.path("reused").asBoolean(false));

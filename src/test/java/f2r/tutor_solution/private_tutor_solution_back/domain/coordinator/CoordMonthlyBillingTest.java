@@ -13,7 +13,7 @@ class CoordMonthlyBillingTest {
   private final CoordIdentityRepository roster = mock(CoordIdentityRepository.class);
   private final EasyTuitionBillLinkRepository links = mock(EasyTuitionBillLinkRepository.class);
   private final CoordMonthlyBilling billing =
-      new CoordMonthlyBilling(null, roster, null, null, links, null, null, null, null);
+      new CoordMonthlyBilling(null, roster, null, null, links, null, null, null, null, null, null);
   private final JsonMapper json = JsonMapper.builder().build();
 
   @Test

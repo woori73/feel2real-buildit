@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 public class CodiDemoTuition {
   public static final String STUDENT = "시연별";
   public static final long AMOUNT = 1200;
+  public static final String MEMO = "CODI_DEMO_ONLY";
   private final CodiAppAccess access;
   private final TuitionBillingSwitch billing;
   private final TuitionBillLinkService service;
@@ -30,6 +31,11 @@ public class CodiDemoTuition {
   @Value("${buildit.codi-demo.academy-id:0}") private long demoAcademy;
 
   public boolean available(long academy) { return academy > 0 && academy == demoAcademy; }
+
+  /** 이 사업체가 시연 학원에 연결되어 있는가(카톡 청구 시연은 이 사업체의 시연 학생에게만 가짜 연결로 보낸다). */
+  public boolean isDemoBusiness(long businessId) {
+    return demoAcademy > 0 && academies.existsByAcademy_AcademyIdAndBusiness_BusinessId(demoAcademy, businessId);
+  }
   public boolean fakeCheckout() {
     return billing.isCardTestEnabled() && FakeTuitionPaymentGateway.CODE.equals(gateway.code());
   }

@@ -32,6 +32,21 @@ class CodiApprovalReceiptTest {
   }
 
   @Test
+  void givenTalkPayDemoBill_whenShowingReceipt_thenSentCountAndParentViewLinkOnly() {
+    // given
+    var receipt = json.createObjectNode();
+    receipt.putObject("result").put("talkPayLabel", "카톡 청구 1건 보냄 · 번호 없음 0명 · 실패 0건 · 시험 · 돈이 움직이지 않아요")
+        .put("talkPayDemoUrl", "/easy/billing/talkpay-demo/7");
+
+    // when
+    var visible = CodiApprovalReceipt.recorded(receipt);
+
+    // then
+    assertThat(visible).isEqualTo("승인한 내용을 기록했습니다.\n카톡 청구 1건 보냄 · 번호 없음 0명 · 실패 0건 · 시험 · 돈이 움직이지 않아요"
+        + "\n[학부모가 받는 카톡 청구 보기(시험)](/easy/billing/talkpay-demo/7)");
+  }
+
+  @Test
   void givenUnsafeLinksAndNestedDataWhenPresentingThenShowOnlyTheReceiptFallback() {
     var receipt = json.createObjectNode().put("shareUrl","javascript:alert(1)")
         .put("url","https://user:private@example.test").put("dashboardUrl","//example.test/path")

@@ -391,6 +391,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
+            // 카톡 결제 청구 결제 알림(연결 회사가 로그인 없이 부름). 컨트롤러가 스위치·연결 코드를 확인하고 아니면 404.
+            .requestMatchers(HttpMethod.POST, "/api/pay/talkpay/*/callback").permitAll()
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.
@@ -403,7 +405,8 @@ public class SecurityConfig {
             .requestMatchers("/help/academycraft", "/help/academycraft/**", "/api/help/academycraft/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/easy/records").hasAnyRole("ADMIN", "TUTOR")
             // Easy 회계·학생원장 SSR 화면 — ADMIN 전용. 데이터는 /api/admin/easy/** (ROLE_ADMIN).
-            .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*").hasAnyRole("TUTOR", "ADMIN")
+            .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*",
+                "/easy/billing/talkpay-demo/*", "/easy/billing/talkpay-demo/*/pay").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")
             // CHOONGGI Creator SSR — ADMIN or the scoped CHOONGGI CREATOR role only; public vlog
             // routes remain unchanged. CREATOR is NOT global admin — it unlocks only this SSR

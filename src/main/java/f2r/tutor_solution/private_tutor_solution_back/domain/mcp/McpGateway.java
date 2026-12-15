@@ -738,8 +738,13 @@ public class McpGateway {
         "월 청구와 학부모 안내 링크 초안입니다. 한 명이면 자기 학원 학생을 먼저 찾아 studentId를 반드시 넣고 금액을 따로 말했으면 billedAmount에 원 단위로 넣으세요. 여러 명을 명확히 요청한 경우에만 studentId를 생략하세요."
             + " 학원 설정에 등록되어 적용 중인 수납 계좌를 사용합니다. needsBankAccount면 setupUrl을 안내하고 채팅으로 받지 마세요."
             + " 은행·계좌번호·예금주·카드번호·비밀번호는 대화에서 묻거나 받지 않습니다(수납 계좌는 /codi/setup#billing-account 설정 화면에서 원장이 직접 입력)."
-            + " 합계를 보여 주고 승인 후 기록합니다. sendPageUrl은 원장이 직접 엽니다.",
+            + " 합계를 보여 주고 승인 후 기록합니다. sendPageUrl은 원장이 직접 엽니다."
+            + " 원장이 「카톡으로 수강료 보내줘」처럼 카톡 청구를 말하면 delivery를 TALKPAY로 하세요 — 승인하면 서버가 학부모 휴대폰으로"
+            + " 결제 청구를 바로 보내고, 학부모가 결제하면 납부로 자동 기록됩니다(링크는 만들지 않음)."
+            + " 받는 번호는 학생 기록에서 서버가 읽습니다. 채팅에서 전화번호를 묻거나 받지 마세요. 번호 없음(phoneMissing)이면"
+            + " 학생 화면에서 학부모 번호를 넣어 달라고 안내하세요. 카톡 청구가 연결되지 않았다는 오류면 그대로 전하세요.",
         Map.of("requestId",string(),"businessId",id,"month",string(),"withLinks",Map.of("type","boolean","default",true),
+            "delivery",Map.of("type","string","enum",List.of("SHARE","TALKPAY"),"default","SHARE"),
             "dueDays",integer(1,60),
             "studentId",positiveId(),"billedAmount",integer(1,100_000_000)),List.of("requestId","month")));
     out.add(writeTool("f2r_tuition_deposit_check",

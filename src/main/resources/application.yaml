@@ -9,6 +9,11 @@ buildit:
   # 코디 「먼저 알리기」의 새 소식 카드(코디 앱 새 버전·새 비서 앱). "키|제목(코디 말투)|링크"를 쉼표로. 비우면 없음.
   codi-alerts:
     releases: ${CODI_ALERT_RELEASES:}
+  # 카톡 결제 청구 연결(docs/easy/payment/TUITION_PAYMENT_DESIGN.md §7). OFF | FAKE. 운영은 OFF —
+  # 실제 학원에 가짜 「보냄」을 보여 주면 거짓이 된다. 시연 학원(codi-demo.academy-id)의 시연 학생만 OFF에서도 가짜로 보인다.
+  tuition:
+    talkpay:
+      provider: ${F2R_TALKPAY_PROVIDER:OFF}
   codi-app:
     # 관리자 강제 켜기(초대 가입이 아닌 학원도 연다) / 강제 끄기(초대 가입이어도 닫는다).
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
