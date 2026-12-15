@@ -26,6 +26,9 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         // 우리 서버 화면 열기가 실패하면 기본 오류 화면 대신 「다시 시도」·「코디로 돌아가기」 안내를 연다.
         if (getBridge() != null) getBridge().setWebViewClient(new CodiWebViewClient(getBridge(), codiOrigin()));
+        // 「내려받기」 단추: 우리 서버 파일을 휴대폰 「다운로드」 폴더로 받는다(CodiDownloads).
+        if (getBridge() != null) getBridge().getWebView().setDownloadListener((url, userAgent, disposition, mime, length) ->
+            CodiDownloads.start(this, codiOrigin(), url, userAgent, disposition, mime));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {

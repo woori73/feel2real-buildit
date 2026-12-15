@@ -2,6 +2,10 @@
 
 Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
 
+## 내려받기 0.4.29(38)
+
+코디 화면의 「내려받기」(비서방 첨부·영상 조각 등)를 누르면 휴대폰 「다운로드」 폴더로 받는다(`CodiDownloads`, WebView `DownloadListener` → `DownloadManager`, 로그인 쿠키 함께). 우리 서버(https, 코디 출처)의 주소만 받는다. 예전 APK는 WebView가 내려받기를 하지 않아 단추를 눌러도 아무 일이 없었다(2026-12-15 원장 실사용).
+
 ## 통화 「말 보내기」 0.4.28(37)
 
 코디 전화(음성 대화) 중 다른 앱으로 가면 **떠 있는 코디 얼굴을 한 번 누르면** 지금까지 한 말을 보내고 코디가 답한다(길게 누르면 코디 열기·화면 보여주기·끝내기 카드). 펼친 카드와 「코디 통화 중」 알림에 **말 보내기**가 생긴다. 누르면 코디 화면의 ↑ 와 같이 지금까지 한 말을 받아쓰고 코디에게 보낸다(말 끝을 저절로 알아채지 못할 때). 웹 화면은 `CodiCall`의 `send` 이벤트를 받는다. 예전 APK에는 이 이벤트가 없어 버튼만 없다.
@@ -35,7 +39,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$env:USERPROFILE\codi-release.p
 | `CODI_KEYSTORE_PASSWORD` | 첫 줄에서 정한 PKCS12 비밀번호 |
 | `CODI_KEY_ALIAS` | `codi-release` |
 
-이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.28-37**을 다운로드해 ZIP 안의 `codi-0.4.28-37.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
+이 워크플로가 main에 머지되면 **Actions → Codi Android release APK → Run workflow → main → Run workflow**로 실행한다. 운영 주소를 기본값으로 빌드하고 APK 안의 시작 주소·허용 호스트·앱 이름·버전을 검사한 뒤 서명한다. 실행이 성공하면 **Artifacts → codi-0.4.29-38**을 다운로드해 ZIP 안의 `codi-0.4.29-38.apk` 한 개를 사용한다. 아티팩트는 GitHub 로그인 후 보관 기간 안에 받을 수 있다. APK와 keystore는 저장소에 커밋하지 않는다.
 
 ## 아이콘과 폴드6 검수
 

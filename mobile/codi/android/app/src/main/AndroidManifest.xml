@@ -152,6 +152,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 「내려받기」를 「다운로드」 폴더에 저장(Android 9 이하만 필요) -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 코디 화면 녹음(getUserMedia): WebView가 마이크를 열 때 RECORD_AUDIO와 함께 이 권한을 요구한다. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
