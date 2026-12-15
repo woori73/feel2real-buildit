@@ -1108,11 +1108,11 @@ class PhoneTaskLoopTest {
   @Test
   void givenApprovedButtonMovedWhenDialogChanged_whenApproving_thenTapsItWhereItIsNowAndReportsScreen() {
     // given: 「녹화 시작」 승인 카드 뒤 대화상자가 바뀌어 단추 자리가 위로 옮김
-    var phone = phone(7, stateIn("com.android.systemui", "화면 녹화", button("녹화 시작", 2000)));
-    moves.add(move("phone_ask_approval", "node", 1, "summary", "녹화 시작"));
+    var phone = phone(7, stateIn("com.android.systemui", "화면 녹화", button("녹화 신청", 2000)));
+    moves.add(move("phone_ask_approval", "node", 1, "summary", "녹화 신청"));
     var loop = loop(5, 60);
     var paused = loop.run(7, "화면 녹화 시작해 줘");
-    phone.answer("state", params -> stateIn("com.android.systemui", "화면 녹화", text("소리 녹음", 900), button("녹화 시작", 1500)));
+    phone.answer("state", params -> stateIn("com.android.systemui", "화면 녹화", text("소리 녹음", 900), button("녹화 신청", 1500)));
 
     // when
     var result = loop.approve(7, paused.pendingId());
@@ -1121,7 +1121,7 @@ class PhoneTaskLoopTest {
     assertThat(result.status()).isEqualTo(Status.DONE);
     var tap = phone.sent.stream().filter(n -> "tap".equals(n.path("method").asText())).findFirst().orElseThrow();
     assertThat(tap.path("params").path("y").asInt()).isEqualTo(1550);
-    assertThat(result.summary()).contains("「녹화 시작」을(를) 눌렀어요", "지금 화면: 앱 「화면 녹화」");
+    assertThat(result.summary()).contains("「녹화 신청」을(를) 눌렀어요", "지금 화면: 앱 「화면 녹화」");
     assertThat(result.screen()).contains("화면 녹화");
   }
 
@@ -1256,5 +1256,162 @@ class PhoneTaskLoopTest {
     // then
     assertThat(result.summary()).isEqualTo(answer);
   }
-}
 
+  // ---- 원장 2026-12-16: 승인 요청 줄이기·그 화면에서 기다리기·승인 뒤 이어 하기 ----
+
+  @Test
+  void givenBrainAsksApprovalForOrdinaryButton_whenRunning_thenTapsWithoutCard() {
+    // given: 「다음」은 결제·보내기 같은 마지막 동작이 아니다
+    var phone = phone(7, state("설정", button("다음", 900)));
+    moves.add(move("phone_ask_approval", "node", 1, "summary", "다음"));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "다음 화면으로 가 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.pendingId()).isNull();
+    assertThat(phone.methods()).contains("tap");
+  }
+
+  @Test
+  void givenLoginField_whenOwnerLogsInOnThatScreen_thenWaitsThereAndContinuesWithoutTyping() {
+    // given: 신한카드 로그인 화면. 원장이 로그인하면 내역 화면으로 바뀐다
+    var phone = phone(7, stateIn("com.shcard.smartpay", "신한카드", field("아이디", "", 300, false)));
+    moves.add(move("phone_type", "node", 1, "text", "owner"));
+    moves.add(move("phone_done", "result", "완료: 내역 화면"));
+    int[] reads = {0};
+    phone.answer("state", params -> ++reads[0] < 3
+        ? stateIn("com.shcard.smartpay", "신한카드", field("아이디", "", 300, false))
+        : stateIn("com.shcard.smartpay", "신한카드", text("12월 이용내역", 300)));
+
+    // when
+    var result = loop(5, 60).run(7, "신한카드 12월 이용내역 가져와");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.pendingId()).isNull();
+    assertThat(phone.methods()).doesNotContain("keyboard/input");
+    assertThat(observations.getLast()).contains("원장님이 로그인·인증을 직접 마쳤음");
+  }
+
+  @Test
+  void givenBrainWaitsForOwnerConsent_whenScreenMovesOn_thenContinuesSameTask() {
+    // given
+    var phone = phone(7, stateIn("com.kakao.talk", "카카오톡", text("개인정보 동의", 300), button("동의", 900)));
+    moves.add(move("phone_wait_user", "what", "동의·본인인증"));
+    moves.add(move("phone_done", "result", "완료"));
+    int[] reads = {0};
+    phone.answer("state", params -> ++reads[0] < 3
+        ? stateIn("com.kakao.talk", "카카오톡", text("개인정보 동의", 300), button("동의", 900))
+        : stateIn("com.kakao.talk", "AI 국민비서", text("AI에게 물어보세요", 2000)));
+
+    // when
+    var result = loop(5, 60).run(7, "국민비서에 물어봐");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenOwnerNeverFinishes_whenWaitingForUser_thenHandsBackWithoutEndingInCodi() {
+    // given
+    var phone = phone(7, stateIn("com.kakao.talk", "카카오톡", text("본인인증", 300)));
+    moves.add(move("phone_wait_user", "what", "본인인증"));
+
+    // when
+    var result = loop(5, 60).run(7, "증명서 발급해 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.summary()).contains("본인인증", "이어서");
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenChatTaskPausedAtSend_whenOwnerApproves_thenSameTaskContinuesFromCurrentScreen() throws Exception {
+    // given: 대화에서 시킨 작업(late 있음)이 결제 앞에서 멈췄다
+    var goals = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    var steps = new java.util.concurrent.ConcurrentLinkedDeque<PhoneBrain.Move>();
+    steps.add(move("phone_tap", "node", 1));
+    steps.add(move("phone_done", "result", "완료: 결제 뒤 화면"));
+    PhoneBrain recording = (goal, observation, jpeg) -> {
+      goals.add(goal);
+      var next = steps.pollFirst();
+      return next == null ? move("phone_done", "result", "완료") : next;
+    };
+    var loop = new PhoneTaskLoop(recording, connections, access, store, screenshots, clock, 5, 60, 0);
+    var phone = phone(7, stateIn("com.coupang.mobile", "쿠팡", button("결제", 2000)));
+    var late = new java.util.concurrent.CompletableFuture<PhoneTaskRunner.Result>();
+    var paused = loop.start(7, 0L, "결제까지 해 줘", "turn-1", null, late::complete);
+
+    // when
+    var approved = loop.approve(7, paused.pendingId());
+    var finished = approved.status() == Status.RUNNING ? late.get(5, java.util.concurrent.TimeUnit.SECONDS) : approved;
+
+    // then
+    assertThat(paused.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(finished.status()).isEqualTo(Status.DONE);
+    assertThat(goals.getLast()).contains("[이어서 하기]", "「결제」을(를) 이미 눌렀습니다", "처음부터 다시 하지 말고");
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+  }
+
+  @Test
+  void givenApprovedButtonGoneThenBack_whenContinuing_thenTapsItOnceWithoutAskingAgain() throws Exception {
+    // given: 승인 사이 화면이 바뀌어 「결제」가 없다가, 이어 가는 작업에서 다시 나타난다
+    var steps = new java.util.concurrent.ConcurrentLinkedDeque<PhoneBrain.Move>();
+    steps.add(move("phone_tap", "node", 1));
+    steps.add(move("phone_tap", "node", 1));
+    steps.add(move("phone_done", "result", "완료"));
+    PhoneBrain recording = (goal, observation, jpeg) -> {
+      var next = steps.pollFirst();
+      return next == null ? move("phone_done", "result", "완료") : next;
+    };
+    var loop = new PhoneTaskLoop(recording, connections, access, store, screenshots, clock, 5, 60, 0);
+    var phone = phone(7, stateIn("com.coupang.mobile", "쿠팡", button("결제", 2000)));
+    var late = new java.util.concurrent.CompletableFuture<PhoneTaskRunner.Result>();
+    var paused = loop.start(7, 0L, "결제까지 해 줘", "turn-1", null, late::complete);
+    int[] reads = {0};
+    phone.answer("state", params -> ++reads[0] <= 1
+        ? stateIn("com.coupang.mobile", "쿠팡", text("불러오는 중", 900))
+        : stateIn("com.coupang.mobile", "쿠팡", button("결제", 2000)));
+
+    // when
+    var approved = loop.approve(7, paused.pendingId());
+    var finished = approved.status() == Status.RUNNING ? late.get(5, java.util.concurrent.TimeUnit.SECONDS) : approved;
+
+    // then
+    assertThat(finished.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+  }
+
+  @Test
+  void givenScreens_whenCheckingOwnerFinished_thenOnlyAfterSecretFieldsGoneAndNotInCodi() {
+    // given
+    var login = PhoneScreen.parse(PortalProtocol.JSON.readTree(
+        stateIn("com.shcard.smartpay", "신한카드", field("아이디", "", 300, false))));
+    var after = PhoneScreen.parse(PortalProtocol.JSON.readTree(
+        stateIn("com.shcard.smartpay", "신한카드", text("이용내역", 300))));
+    var codi = PhoneScreen.parse(PortalProtocol.JSON.readTree(
+        stateIn(PhoneTaskLoop.CODI_APP, "코디", text("대화", 300))));
+
+    // when / then
+    assertThat(PhoneTaskLoop.userFinished(login, true, null)).isFalse();
+    assertThat(PhoneTaskLoop.userFinished(after, true, null)).isTrue();
+    assertThat(PhoneTaskLoop.userFinished(codi, true, null)).isFalse();
+    assertThat(PhoneTaskLoop.userFinished(after, false, PhoneTaskLoop.seen(after))).isFalse();
+  }
+
+  @Test
+  void givenApproval_whenBuildingContinueGoal_thenKeepsGoalAndForbidsStartingOver() {
+    // when
+    String pressed = PhoneTaskLoop.continueGoal("자료 모아 줘", "전송", true);
+    String moved = PhoneTaskLoop.continueGoal("자료 모아 줘", "전송", false);
+
+    // then
+    assertThat(pressed).startsWith("자료 모아 줘").contains("이미 눌렀습니다", "처음부터 다시 하지 말고");
+    assertThat(moved).contains("아직 누르지 않았습니다", "다시 묻지 않습니다");
+  }
+}

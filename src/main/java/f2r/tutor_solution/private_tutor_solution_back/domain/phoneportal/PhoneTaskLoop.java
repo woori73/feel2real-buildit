@@ -35,7 +35,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** phone_done 결과 글 상한(다른 AI 비서 앱의 답을 옮겨 적을 수 있게 넉넉히). */
   static final int RESULT_LIMIT = 2_000;
 
-  record Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires, String app) {
+  /**
+   * 승인을 기다리는 동작 하나. goal·academy·origin·late는 멈춘 작업 자체다: 승인 뒤 처음부터 다시 시키지 않고 그 작업을 지금 화면에서 이어 간다
+   * (원장 2026-12-16 「승인하면 처음부터 다시 지시해 달라고 함」). late가 없으면(대화 밖에서 부른 작업) 승인한 동작 하나만 한다.
+   */
+  record Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires, String app,
+      String goal, Long academy, String origin, java.util.function.Consumer<Result> late) {
+    Pending(String id, long userId, String runId, String kind, PhoneScreen.Node target, String text, Instant expires, String app) {
+      this(id, userId, runId, kind, target, text, expires, app, null, null, null, null);
+    }
+
+
     @Override
     public String toString() {
       return "Pending[" + kind + "]";
@@ -71,6 +81,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile boolean grantUsed;
     final Instant since;
     final java.util.function.Consumer<Result> late;
+    /** 원장이 승인 카드로 이미 승인한 단추 글(승인 뒤 이어 가는 작업). 같은 글의 단추는 다시 묻지 않고 한 번 누른다. */
+    volatile String approvedLabel;
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
     volatile Work work;
     final java.util.concurrent.CompletableFuture<Result> done = new java.util.concurrent.CompletableFuture<>();
@@ -321,6 +333,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
       java.util.function.Consumer<Result> late, SendGrant grant) {
+    return begin(userId, academyId, goal, origin, wait, late, grant, null);
+  }
+
+  private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late, SendGrant grant, String approvedLabel) {
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
@@ -339,6 +356,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
     task.academy = academyId;
     task.grant = grant;
+    task.approvedLabel = approvedLabel;
     try {
       workers.execute(() -> finish(userId, task));
     } catch (java.util.concurrent.RejectedExecutionException closing) {
@@ -412,6 +430,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var shots = new ArrayDeque<Shot>();
     int step = 0;
     try {
+      // 원장이 직접 로그인·인증하는 동안 기다린 시간만큼은 늘린다.
       Instant deadline = clock.instant().plus(taskLimit);
       Deque<String> recent = new ArrayDeque<>();
       // 지난 걸음들의 화면(앱·제목)과 모델이 걸음마다 고쳐 적는 계획: 걸음 사이 맥락을 잇는다.
@@ -486,8 +505,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               }
               // 마지막 단추(전송 등)는 두뇌가 승인 요청을 골라도 아래 허용·카드 승인 검사를 먼저 거친다(통과 못 하면 똑같이 멈춘다).
               // 원장이 카드로 이미 승인한 보내기를 또 묻지 않게 한다(2026-12-15 3차 훈련 A4: 「전송 버튼 누를까요?」 이중 승인).
+              // 결제·송금·삭제·보내기 같은 마지막 동작이 아니면 두뇌가 승인을 골라도 묻지 않고 누른다(원장 2026-12-16 「승인 요청은 하지 말 것」).
               if ("phone_ask_approval".equals(tool) && !PhoneSafety.finalAction(node))
-                return pause(userId, runId, step, "tap", node, null, screen, shots);
+                log(userId, runId, step, "ask_approval", "not_final_tapped");
+              if (PhoneSafety.finalAction(node) && approvedAgain(task, node)) {
+                links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+                remember(recent, "원장님이 승인한 단추를 눌렀음: " + describe(node));
+                log(userId, runId, step, "tap", "approved_before");
+                continue;
+              }
               if (PhoneSafety.finalAction(node)) {
                 var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
                 if (!verdict.auto() && task.grant != null && !task.grantUsed) {
@@ -500,7 +526,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 }
                 if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
-                  return pause(userId, runId, step, "tap", node, null, screen, shots);
+                  return pause(userId, task, runId, step, "tap", node, null, screen, shots);
                 }
                 links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
                 typed = null;
@@ -522,17 +548,39 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "type", "missing");
                 continue;
               }
-              if (PhoneSafety.passwordField(node)) {
+              if (PhoneSafety.passwordField(node) || PhoneSafety.loginField(node)) {
+                // 로그인·비밀번호·인증번호는 원장 몫. 코디 화면으로 돌아가 카드를 띄우지 않고 이 화면에서 기다렸다가 이어 간다(원장 2026-12-16).
                 capture(userId, runId, screen, shots);
                 log(userId, runId, step, "type", "human_input");
-                return result(Status.HUMAN_INPUT, "비밀번호·인증번호 칸이에요. 이 칸은 직접 넣어 주세요. 넣은 뒤 다시 말씀해 주시면 이어서 할게요.",
-                    null, shots, step);
+                Instant began = clock.instant();
+                if (waitForUser(userId, task, runId, step, "로그인·인증", true)) {
+                  deadline = deadline.plus(Duration.between(began, clock.instant()));
+                  remember(recent, "원장님이 로그인·인증을 직접 마쳤음. 지금 화면에서 하던 일을 이어 갑니다");
+                  continue;
+                }
+                if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+                return result(Status.HUMAN_INPUT, "로그인·비밀번호·인증번호는 직접 넣어 주세요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
+                    + " 넣은 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
               }
-              if (PhoneSafety.loginField(node)) return pause(userId, runId, step, "type", node, value, screen, shots);
               type(userId, node, value);
               typed = value;
               remember(recent, "입력했음: " + describe(node));
               log(userId, runId, step, "type", "ok");
+            }
+            case "phone_wait_user" -> {
+              // 사람만 할 수 있는 단계(로그인·본인인증·동의 등): 이 화면에서 기다렸다가 화면이 바뀌면 이어 간다.
+              String what = clip(text(args.get("what")), 60);
+              if (what.isBlank()) what = "필요한 단계";
+              capture(userId, runId, screen, shots);
+              Instant began = clock.instant();
+              if (waitForUser(userId, task, runId, step, what, false)) {
+                deadline = deadline.plus(Duration.between(began, clock.instant()));
+                remember(recent, "원장님이 「" + what + "」을(를) 마쳤음. 지금 화면에서 하던 일을 이어 갑니다");
+                continue;
+              }
+              if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+              return result(Status.HUMAN_INPUT, "「" + what + "」은(는) 원장님이 직접 해 주셔야 해요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
+                  + " 마친 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
             }
             case "phone_scroll" -> {
               scroll(userId, screen, text(args.get("dir")));
@@ -1016,8 +1064,89 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
   }
 
+  /** 승인 뒤 이어 가는 작업을 붙잡아 둘 시간(대화에는 「이어서 하는 중」을 바로 주고, 결과는 late로 올린다). */
+  static final Duration CONTINUE_WAIT = Duration.ofMillis(200);
+
+  /**
+   * 승인한 동작을 하고, 멈췄던 작업을 지금 화면에서 이어 간다(원장 2026-12-16: 승인 뒤 「다시 시켜 주세요」 금지). 승인한 단추가 화면에서 사라졌으면
+   * 누르지 않고 실패로 끝내던 것을, 같은 작업을 이어 가며 그 단추를 다시 찾아 누르게 한다(그 단추 글은 이미 승인됨). 대화 밖 작업(late 없음)은 예전처럼
+   * 승인한 동작 하나만 한다.
+   */
   @Override
   public Result approve(long userId, String pendingId) {
+    var waiting = pendingId == null ? null : pending.get(pendingId);
+    var once = approveOnce(userId, pendingId);
+    if (waiting == null || waiting.userId() != userId || waiting.late() == null || waiting.goal() == null) return once;
+    boolean pressed = once.status() == Status.DONE;
+    boolean moved = once.status() == Status.FAILED && once.summary().startsWith("화면이 바뀌어");
+    if (!pressed && !moved) return once;
+    String next = continueGoal(waiting.goal(), waiting.target().label(), pressed);
+    var cont = begin(userId, waiting.academy(), next, waiting.origin(), CONTINUE_WAIT, waiting.late(), null,
+        pressed || !"tap".equals(waiting.kind()) ? null : waiting.target().label());
+    if (cont.status() != Status.RUNNING && cont.status() != Status.DONE && cont.status() != Status.HUMAN_INPUT
+        && cont.status() != Status.NEEDS_APPROVAL) return once;
+    if (cont.status() != Status.RUNNING) return cont;
+    String head = pressed ? once.summary() : "승인했어요. 화면이 바뀌어 그 단추를 지금 화면에서 다시 찾고 있어요.";
+    return Result.of(Status.RUNNING, head + " 처음부터 다시 하지 않고 남은 일을 이어서 하고 있어요. 끝나면 결과를 올려 드릴게요.")
+        .seen(once.screen());
+  }
+
+  /** 승인 뒤 이어 갈 목표: 원래 목표 + 지금까지 된 것. 두뇌는 지금 화면에서 남은 일만 한다. */
+  static String continueGoal(String goal, String label, boolean pressed) {
+    String what = label == null || label.isBlank() ? "승인한 단추" : "「" + clip(label, 40) + "」";
+    return goal + "\n\n[이어서 하기] " + (pressed
+        ? "원장님이 승인한 " + what + "을(를) 이미 눌렀습니다."
+        : "원장님이 " + what + "을(를) 승인했지만 화면이 바뀌어 아직 누르지 않았습니다. 지금 화면에서 그 단추를 찾아 누르세요(다시 묻지 않습니다).")
+        + " 처음부터 다시 하지 말고, 지금 화면에서 남은 일을 끝까지 이어서 하세요.";
+  }
+
+  /** 이어 가는 작업에서 원장이 이미 승인한 그 단추인가(한 번만). */
+  private static boolean approvedAgain(Task task, PhoneScreen.Node node) {
+    String approved = task.approvedLabel;
+    if (approved == null || approved.isBlank()) return false;
+    if (!approved.strip().equals(node.label().strip())) return false;
+    task.approvedLabel = null;
+    return true;
+  }
+
+  /** 원장이 직접 할 단계에서 기다리는 횟수(한 번에 settle-ms×4, 운영 약 3초 → 약 5분). */
+  static final int HUMAN_POLLS = 100;
+
+  /**
+   * 원장이 직접 할 단계(로그인·비밀번호·본인인증·동의)를 그 앱 화면에서 기다린다. 코디 화면으로 돌아가 카드를 띄우지 않는다(원장 2026-12-16:
+   * 「코디 화면에 뜬 요청은 사용자 눈에 안 보임」). 진행 상황(코디 대화의 「진행 중」)에는 「원장님 차례」를 보인다. 끝나면 true.
+   */
+  private boolean waitForUser(long userId, Task task, String runId, int step, String what, boolean loginStep) {
+    String before = task.seen;
+    task.last = "원장님 차례: " + what + " — 끝나면 코디가 이어서 해요";
+    log(userId, runId, step, "wait_user", "start");
+    for (int poll = 1; poll <= HUMAN_POLLS; poll++) {
+      if (task.cancelled) return false;
+      sleep(settleMs * 4);
+      task.progress = clock.instant();
+      var now = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+      if (userFinished(now, loginStep, before)) {
+        task.seen = seen(now);
+        log(userId, runId, step, "wait_user", "done");
+        return true;
+      }
+    }
+    log(userId, runId, step, "wait_user", "timeout");
+    return false;
+  }
+
+  /**
+   * 원장이 그 단계를 마쳤는가. 코디 화면이면 아직(원장이 코디로 넘어간 것). 로그인 단계는 비밀번호·로그인 칸이 화면에서 사라지면 끝,
+   * 그 밖의 단계(동의·인증 앱 등)는 비밀번호 칸이 없고 화면(앱·제목)이 바뀌면 끝.
+   */
+  static boolean userFinished(PhoneScreen screen, boolean loginStep, String before) {
+    if (screen == null || CODI_APP.equals(screen.packageName())) return false;
+    boolean secret = screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n));
+    if (secret) return false;
+    return loginStep || !java.util.Objects.equals(seen(screen), before);
+  }
+
+  private Result approveOnce(long userId, String pendingId) {
     var waiting = pendingId == null ? null : pending.get(pendingId);
     if (waiting == null || waiting.userId() != userId)
       return Result.of(Status.FAILED, "승인할 휴대폰 동작을 찾지 못했어요. 다시 시켜 주세요.");
@@ -1306,11 +1435,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return !want.isEmpty() && have.startsWith(want.substring(0, Math.min(20, want.length())));
   }
 
-  private Result pause(long userId, String runId, int step, String kind, PhoneScreen.Node node, String value,
+  private Result pause(long userId, Task task, String runId, int step, String kind, PhoneScreen.Node node, String value,
       PhoneScreen screen, Deque<Shot> shots) {
     String id = UUID.randomUUID().toString();
     pending.put(id, new Pending(id, userId, runId, kind, node, value, clock.instant().plus(APPROVAL_WINDOW),
-        screen.packageName() == null ? "" : screen.packageName()));
+        screen.packageName() == null ? "" : screen.packageName(), task.goal, task.academy, task.origin, task.late));
     capture(userId, runId, screen, shots);
     log(userId, runId, step, "pause_" + kind, "awaiting_approval");
     // 카드에는 실제로 눌리는 요소의 글(줄 안 다른 단추 글은 뺀 것)을 보인다.
