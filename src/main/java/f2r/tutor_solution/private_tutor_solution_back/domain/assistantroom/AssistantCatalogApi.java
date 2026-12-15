@@ -9,9 +9,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +30,7 @@ class AssistantCatalogApi {
   private final AssistantCatalog catalog;
   private final AssistantInvites invites;
   private final AssistantMenu menu;
+  private final AssistantLineup lineup;
 
   @Value("${app.mcp.public-base-url:https://feel2real.co.kr}")
   private String base = "https://feel2real.co.kr";
@@ -81,5 +84,50 @@ class AssistantCatalogApi {
     res.setHeader("Cache-Control", "no-store");
     sameOrigin(req);
     return menu.deliver(owner, invites.invite(owner, assistantId, base));
+  }
+
+  // ---------------------------------------------------------------- 비서 고르기 설정(원장 결정 2026-12-15)
+
+  /** 설정 「비서」: 고정 비서 7곳 · 선택 비서(켜기/끄기) · 내가 추가한 비서. */
+  @GetMapping("/lineup")
+  AssistantLineup.View lineup(@AuthenticationPrincipal AuthenticatedPrincipal owner, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    return lineup.view(owner.userId());
+  }
+
+  record SwitchRequest(Boolean enabled) {}
+
+  @PutMapping("/lineup/optional/{assistantId}")
+  AssistantLineup.View switchOptional(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable String assistantId,
+      @RequestBody SwitchRequest body, HttpServletRequest req, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    sameOrigin(req);
+    if (body == null || body.enabled() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "enabled가 필요합니다.");
+    return lineup.setOptional(owner.userId(), assistantId, body.enabled());
+  }
+
+  @PostMapping("/lineup/added")
+  AssistantLineup.View addAssistant(@AuthenticationPrincipal AuthenticatedPrincipal owner,
+      @RequestBody AssistantLineup.Form body, HttpServletRequest req, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    sameOrigin(req);
+    return lineup.add(owner.userId(), body);
+  }
+
+  @PutMapping("/lineup/added/{id}")
+  AssistantLineup.View editAssistant(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable String id,
+      @RequestBody AssistantLineup.Form body, HttpServletRequest req, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    sameOrigin(req);
+    return lineup.edit(owner.userId(), id, body);
+  }
+
+  /** 추가한 비서 지우기(물리 삭제). */
+  @DeleteMapping("/lineup/added/{id}")
+  AssistantLineup.View deleteAssistant(@AuthenticationPrincipal AuthenticatedPrincipal owner, @PathVariable String id,
+      HttpServletRequest req, HttpServletResponse res) {
+    res.setHeader("Cache-Control", "no-store");
+    sameOrigin(req);
+    return lineup.delete(owner.userId(), id);
   }
 }

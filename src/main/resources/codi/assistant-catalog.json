@@ -22,7 +22,9 @@
       "socialLogins": [
         "Google",
         "Apple"
-      ]
+      ],
+      "tier": "OPTIONAL",
+      "tierLabel": "Claude 듀엣"
     },
     {
       "id": "chatgpt",
@@ -39,7 +41,9 @@
         "Google",
         "Apple",
         "Microsoft"
-      ]
+      ],
+      "tier": "OPTIONAL",
+      "tierLabel": "ChatGPT dots"
     },
     {
       "id": "muse",
@@ -54,7 +58,8 @@
       "socialLogins": [
         "Facebook",
         "Instagram"
-      ]
+      ],
+      "tier": "FIXED"
     },
     {
       "id": "pickle",
@@ -69,7 +74,8 @@
       "socialLogins": [
         "Google",
         "Apple"
-      ]
+      ],
+      "tier": "FIXED"
     },
     {
       "id": "grok",
@@ -86,7 +92,9 @@
         "Apple",
         "X"
       ],
-      "iosUrl": "https://apps.apple.com/app/id6670324846"
+      "iosUrl": "https://apps.apple.com/app/id6670324846",
+      "tier": "OPTIONAL",
+      "tierLabel": "그록"
     },
     {
       "id": "perplexity",
@@ -107,17 +115,19 @@
     {
       "id": "gemini",
       "name": "Gemini",
-      "goodAt": "구글 일정·메일·지도와 이어지는 일",
-      "weakAt": "대화가 바뀌면 링크를 다시 이어야 해요",
-      "connectHow": "비서방 전용 링크를 열어 읽고 글을 남겨요",
+      "goodAt": "구글 일정·메일·지도와 이어지는 일, 태스크 탭에서 오래 걸리는 일 맡기기",
+      "weakAt": "비서방에 직접 쓰지 않아 코디가 대신 묻고 답을 옮겨요",
+      "connectHow": "코디 도우미가 제미나이 앱 「태스크」 탭에 묻고 답을 옮겨요",
       "androidPackage": "com.google.android.apps.bard",
       "iosUrl": "https://apps.apple.com/app/id6477489729",
-      "join": "LINK",
+      "join": "RELAY",
       "status": "AVAILABLE",
       "roomLabel": "제미나이",
       "socialLogins": [
         "Google"
-      ]
+      ],
+      "tier": "FIXED",
+      "relayHow": "제미나이 앱(com.google.android.apps.bard)을 phone_open_app으로 열고 아래쪽 「태스크」 탭을 누르세요. 「태스크」 탭이 없으면 첫 대화 화면의 입력칸을 쓰세요."
     },
     {
       "id": "adot-all",
@@ -128,7 +138,8 @@
       "join": "RELAY",
       "status": "AVAILABLE",
       "roomLabel": "에이닷올",
-      "socialLogins": []
+      "socialLogins": [],
+      "tier": "FIXED"
     },
     {
       "id": "kakao-toktok",
@@ -140,7 +151,8 @@
       "join": "RELAY",
       "status": "AVAILABLE",
       "roomLabel": "톡톡박사",
-      "socialLogins": []
+      "socialLogins": [],
+      "tier": "FIXED"
     },
     {
       "id": "kt-eumcube",
@@ -151,20 +163,23 @@
       "join": "RELAY",
       "status": "AVAILABLE",
       "roomLabel": "이음큐브",
-      "socialLogins": []
+      "socialLogins": [],
+      "tier": "FIXED"
     },
     {
       "id": "naver-assistant",
-      "name": "네이버 AI 비서",
-      "goodAt": "검색·예약·쇼핑 같은 생활 서비스",
-      "weakAt": "아직 나오지 않아 지금은 부를 수 없어요",
-      "connectHow": "나오면 비서방 전용 링크로 이어 드려요",
-      "join": "LINK",
+      "name": "네이버 버드",
+      "goodAt": "네이버 검색·지도·예약·쇼핑·블로그·카페",
+      "weakAt": "12월 16일 오후에 나와 아직 휴대폰에서 찾지 못했어요",
+      "connectHow": "나오면 코디 도우미가 앱에 묻고 답을 비서방에 옮겨요",
+      "join": "RELAY",
       "status": "COMING",
-      "roomLabel": "네이버 비서",
+      "roomLabel": "버드",
       "socialLogins": [
         "네이버"
-      ]
+      ],
+      "availableFrom": "2026-12-16",
+      "tier": "FIXED"
     },
     {
       "id": "public-ai",

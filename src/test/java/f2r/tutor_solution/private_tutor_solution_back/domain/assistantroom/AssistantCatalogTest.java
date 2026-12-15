@@ -33,9 +33,9 @@ class AssistantCatalogTest {
     assertThat(catalog.entries()).anyMatch(e -> e.status() == AssistantCatalog.Status.COMING);
     assertThat(catalog.entries()).anyMatch(e -> e.join() == AssistantCatalog.Join.MCP);
     assertThat(catalog.entries()).anyMatch(e -> e.join() == AssistantCatalog.Join.LINK);
-    // 링크로 못 들어오는 한국 AI 셋은 코디가 앱을 열어 대신 묻는다(가게 주소가 없어도 된다)
+    // 링크로 못 들어오는 한국 AI 셋과 제미나이(「태스크」 탭, 2026-12-15)는 코디가 앱을 열어 대신 묻는다(가게 주소가 없어도 된다)
     assertThat(catalog.entries()).filteredOn(e -> e.join() == AssistantCatalog.Join.RELAY)
-        .extracting(AssistantCatalog.Entry::id).containsExactly("adot-all", "kakao-toktok", "kt-eumcube");
+        .extracting(AssistantCatalog.Entry::id).containsExactly("gemini", "adot-all", "kakao-toktok", "kt-eumcube", "naver-assistant");
   }
 
   @Test
@@ -168,5 +168,55 @@ class AssistantCatalogTest {
     // then
     assertThat(pickle).contains("전화", "예약", "조회");
     assertThat(muse).contains("메일", "일정", "웹 찾기");
+  }
+
+  @Test
+  void givenBundledCatalog_whenLoaded_thenSevenFixedAndThreeOptionalWithOwnerNames() {
+    // given / when
+    var catalog = new AssistantCatalog();
+
+    // then: 고정 7곳(네이버 버드 포함), 선택 비서 셋은 원장이 부르는 이름으로
+    assertThat(catalog.entries()).filteredOn(e -> e.tier() == AssistantCatalog.Tier.FIXED).extracting(AssistantCatalog.Entry::id)
+        .containsExactlyInAnyOrder("adot-all", "kakao-toktok", "kt-eumcube", "pickle", "muse", "gemini", "naver-assistant");
+    assertThat(catalog.entries()).filteredOn(e -> e.tier() == AssistantCatalog.Tier.OPTIONAL)
+        .extracting(AssistantCatalog.Entry::id, AssistantCatalog.Entry::tierLabel)
+        .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("chatgpt", "ChatGPT dots"),
+            org.assertj.core.groups.Tuple.tuple("claude", "Claude 듀엣"), org.assertj.core.groups.Tuple.tuple("grok", "그록"));
+    assertThat(catalog.find("perplexity").orElseThrow().tier()).isEqualTo(AssistantCatalog.Tier.OTHER);
+  }
+
+  @Test
+  void givenGemini_whenLoaded_thenRelayThroughTasksTabWithSamePackage() {
+    // given / when
+    var gemini = new AssistantCatalog().find("gemini").orElseThrow();
+
+    // then
+    assertThat(gemini.join()).isEqualTo(AssistantCatalog.Join.RELAY);
+    assertThat(gemini.androidPackage()).isEqualTo("com.google.android.apps.bard");
+    assertThat(gemini.relayHow()).contains("태스크");
+  }
+
+  @Test
+  void givenUnknownTier_whenValidating_thenBootStops() {
+    // given
+    var bad = new AssistantCatalog.Raw("a", "비서", "자료 찾기", "아쉬운 점", "링크로 이어져요", "com.x.y", null, "LINK", "AVAILABLE",
+        null, "비서", List.of(), "SOMETIMES", null, null);
+
+    // when / then
+    assertThatThrownBy(() -> new AssistantCatalog(file(List.of("앱 안에서 로그인해요."), bad))).hasMessageContaining("tier");
+  }
+
+  @Test
+  void givenBundledCatalog_whenBirdRead_thenFixedComingRelayWithoutInventedPackage() {
+    // given / when
+    var bird = new AssistantCatalog().find("naver-assistant").orElseThrow();
+
+    // then: 12월 16일 오후에 나오는 네이버 버드 — 앱 패키지는 아직 몰라 비워 두고(TODO), 나오기 전까지 두 곳 고르기에서 빠진다
+    assertThat(bird.name()).isEqualTo("네이버 버드");
+    assertThat(bird.tier()).isEqualTo(AssistantCatalog.Tier.FIXED);
+    assertThat(bird.status()).isEqualTo(AssistantCatalog.Status.COMING);
+    assertThat(bird.join()).isEqualTo(AssistantCatalog.Join.RELAY);
+    assertThat(bird.androidPackage()).isNull();
+    assertThat(bird.goodAt()).contains("블로그").contains("쇼핑");
   }
 }

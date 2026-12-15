@@ -468,4 +468,18 @@ class McpAssistantRoomToolsTest {
     assertThat(rows).isNotEmpty();
     for (var row : rows) assertThat(((Map<?, ?>) row).containsKey("record")).isFalse();
   }
+
+  @Test
+  void givenCatalogEntries_whenRowsForModel_thenTierAndOwnerLabelShown() {
+    // given
+    var catalog = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog();
+
+    // when
+    var claude = McpAssistantRoomTools.catalogRow(catalog.find("claude").orElseThrow());
+    var pickle = McpAssistantRoomTools.catalogRow(catalog.find("pickle").orElseThrow());
+
+    // then
+    assertThat(claude).containsEntry("tier", "OPTIONAL").containsEntry("tierLabel", "Claude 듀엣");
+    assertThat(pickle).containsEntry("tier", "FIXED").doesNotContainKey("tierLabel");
+  }
 }

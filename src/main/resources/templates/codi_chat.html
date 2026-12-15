@@ -51,14 +51,16 @@
   <script defer src="/js/codi_browser_relay.js?v=1"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
-  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=11-ask-check">
-  <script defer src="/js/codi_ask_panel.js?v=2-ask-check"></script>
+  <link rel="stylesheet" href="/css/codi_assistant_room.css?v=12-top2">
+  <script defer src="/js/codi_ask_panel.js?v=3-top2"></script>
   <script defer src="/js/codi_assistant_room.js?v=10-short"></script>
   <script defer src="/js/codi_video_to_room.js?v=2"></script>
   <script defer src="/js/codi_assistant_gather.js?v=4-connect-how"></script>
   <script defer src="/js/codi_menu_assistants.js?v=4-home-progress"></script>
   <link rel="stylesheet" href="/css/codi_home_assistants.css?v=1">
   <script defer src="/js/codi_home_assistants.js?v=1"></script>
+  <link rel="stylesheet" href="/css/codi_assistant_lineup.css?v=1">
+  <script defer src="/js/codi_assistant_lineup.js?v=2"></script>
   <!-- 코디 화면 한 벌(토큰·카드·단추·시트). 다른 CSS보다 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_ui.css?v=6-sticky-head">
   <!-- 코디 얼굴(9가지 모습 영상). codi_ui.css 뒤에 둔다. -->
@@ -116,6 +118,22 @@
         </div>
         <div id="codiSettingsMain" class="codi-group">
           <button type="button" id="codiRegisterAssistant" class="codi-row" hidden><span class="codi-row-label">비서</span><span class="codi-row-value" id="codiAssistantNames"></span></button>
+          <!-- 비서 고르기(원장 2026-12-15): 고정 7곳(버드는 곧) · 선택 비서 켜기 · 내가 추가한 비서(codi_assistant_lineup.js). -->
+          <button type="button" id="codiLineupOpen" class="codi-row" aria-expanded="false" aria-controls="codiLineup"><span class="codi-row-label">비서 고르기<small class="codi-row-hint">일마다 가장 잘할 두 곳에 함께 물어요</small></span><span class="codi-row-value" id="codiLineupValue"></span></button>
+          <div id="codiLineup" class="codi-lineup" hidden>
+            <h4>고정 비서</h4><p class="codi-lineup-fixed" data-lineup-fixed></p>
+            <h4>선택 비서 <small>켠 비서만 골라요</small></h4><div data-lineup-optional></div>
+            <h4>내가 추가한 비서</h4><div data-lineup-added></div>
+            <form autocomplete="off">
+              <input name="name" required maxlength="20" placeholder="비서 이름" aria-label="비서 이름">
+              <select name="reach" aria-label="닿는 길"><option value="ROOM_LINK">비서방 링크로 들어와요</option><option value="APP">휴대폰 앱에 코디가 물어요</option></select>
+              <input name="appName" maxlength="40" placeholder="앱 이름(휴대폰 앱일 때)" aria-label="앱 이름">
+              <input name="androidPackage" maxlength="150" placeholder="앱 패키지(선택, 예: com.example.app)" aria-label="앱 패키지">
+              <input name="goodAt" maxlength="60" placeholder="잘하는 일(선택)" aria-label="잘하는 일">
+              <button type="submit">비서 추가</button>
+            </form>
+            <p role="status" data-lineup-status></p>
+          </div>
           <button type="button" id="codiPhoneConnect" class="codi-row codi-row-go"><span class="codi-row-label">내 폰 연결<small class="codi-row-hint">코디가 내 휴대폰에서 직접 해요</small></span></button>
           <button type="button" id="codiSwitchAccount" class="codi-row codi-row-go"><span class="codi-row-label">다른 계정으로 로그인<small class="codi-row-hint">로그아웃하고 로그인 화면으로 가요</small></span></button>
         </div>

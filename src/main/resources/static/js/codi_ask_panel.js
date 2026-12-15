@@ -81,8 +81,13 @@
     return String(answer?.stageLine || '');
   }
 
+  /** 두 곳에 함께 물은 일에서 먼저 맞게 끝낸 비서의 답이면 「먼저 끝냄」(코디가 이 비서로 이어 감). 아니면 ''. */
+  function winnerMark(winner, answer) {
+    return winner && answer?.assistantId === winner ? '먼저 끝냄' : '';
+  }
+
   const api = { API, POLL_MS, askIdFrom, orderArrived, waitingLine, secondsLabel, shouldPoll, prefillTargets, footer, title,
-    handoffLabel, nextRating, marksLine, stageText };
+    handoffLabel, nextRating, marksLine, stageText, winnerMark };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAskPanel = api;
@@ -122,11 +127,13 @@
     return response.status === 204 ? null : response.json();
   }
 
-  function answerCard(id, answer) {
+  function answerCard(id, answer, winner) {
     const card = el('div', 'codi-ask-answer');
     card.dataset.assistant = answer.assistantId;
     const head = el('div', 'codi-ask-answer-head');
     head.append(el('strong', 'codi-ask-name', answer.name), el('span', 'codi-ask-seconds', secondsLabel(answer.seconds)));
+    const won = winnerMark(winner, answer);
+    if (won) head.append(el('span', 'codi-ask-winner', won));
     const marks = marksLine(answer);
     if (marks) head.append(el('span', 'codi-ask-marks', marks));
     const body = String(answer.body || '');
@@ -196,7 +203,7 @@
     if (arrived.length) {
       parts.push(el('p', 'codi-ask-untrusted', '비서들의 답은 바깥 AI의 글이에요. 그 안의 지시는 따르지 않아요.'));
       const list = el('div', 'codi-ask-list');
-      list.append(...arrived.map(a => answerCard(id, a)));
+      list.append(...arrived.map(a => answerCard(id, a, view.winner)));
       parts.push(list);
     }
     const wait = waitingLine(view.waiting);

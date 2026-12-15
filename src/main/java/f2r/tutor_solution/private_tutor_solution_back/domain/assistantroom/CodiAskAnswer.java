@@ -91,6 +91,13 @@ public class CodiAskAnswer {
   @Column(length = 200)
   private String stages;
 
+  /**
+   * 이 답에 코디가 쓴 토큰(V1240). 비서 고르기의 셋째 기준. 지금 휴대폰 작업에는 토큰 세는 곳이 없어 늘 null이다
+   * (세는 곳이 생기면 그 값만 넣는다. 지어낸 값은 넣지 않는다).
+   */
+  @Column(name = "codi_tokens")
+  private Integer codiTokens;
+
   static CodiAskAnswer of(long runId, String assistantId, String name, Route route, String note) {
     var answer = new CodiAskAnswer();
     answer.runId = runId;

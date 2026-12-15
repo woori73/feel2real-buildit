@@ -16,7 +16,8 @@ class AssistantCatalogApiTest {
   final AssistantCatalog catalog = new AssistantCatalog();
   final AssistantInvites invites = mock();
   final AssistantMenu menu = mock();
-  final AssistantCatalogApi api = new AssistantCatalogApi(catalog, invites, menu);
+  final AssistantLineup lineup = mock();
+  final AssistantCatalogApi api = new AssistantCatalogApi(catalog, invites, menu, lineup);
   final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR");
 
   AssistantCatalogApiTest() {
@@ -126,5 +127,57 @@ class AssistantCatalogApiTest {
 
     // then
     assertThat(reply.helper()).isTrue();
+  }
+
+  // ---------------------------------------------------------------- 비서 고르기 설정
+
+  MockHttpServletRequest sameOriginRequest() {
+    var request = new MockHttpServletRequest();
+    request.addHeader("Origin", ORIGIN);
+    return request;
+  }
+
+  @Test
+  void givenOwner_whenReadingLineup_thenOwnViewNoStore() {
+    // given
+    var response = new MockHttpServletResponse();
+
+    // when
+    api.lineup(owner, response);
+
+    // then
+    verify(lineup).view(7L);
+    assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+  }
+
+  @Test
+  void givenSameOrigin_whenSwitchingAddingEditingDeleting_thenDelegatesForOwner() {
+    // given
+    var form = new AssistantLineup.Form("부동산봇", CodiOwnerAssistant.Reach.APP, null, "부동산 AI", null, null);
+
+    // when
+    api.switchOptional(owner, "claude", new AssistantCatalogApi.SwitchRequest(true), sameOriginRequest(), new MockHttpServletResponse());
+    api.addAssistant(owner, form, sameOriginRequest(), new MockHttpServletResponse());
+    api.editAssistant(owner, "my-1", form, sameOriginRequest(), new MockHttpServletResponse());
+    api.deleteAssistant(owner, "my-1", sameOriginRequest(), new MockHttpServletResponse());
+
+    // then
+    verify(lineup).setOptional(7L, "claude", true);
+    verify(lineup).add(7L, form);
+    verify(lineup).edit(7L, "my-1", form);
+    verify(lineup).delete(7L, "my-1");
+  }
+
+  @Test
+  void givenForeignOriginOrMissingSwitch_whenChangingLineup_thenRejectedBeforeService() {
+    // given
+    var foreign = new MockHttpServletRequest();
+    foreign.addHeader("Origin", "https://other.example");
+
+    // when / then
+    assertThatThrownBy(() -> api.deleteAssistant(owner, "my-1", foreign, new MockHttpServletResponse())).hasMessageContaining("403");
+    assertThatThrownBy(() -> api.switchOptional(owner, "claude", new AssistantCatalogApi.SwitchRequest(null), sameOriginRequest(),
+        new MockHttpServletResponse())).hasMessageContaining("400");
+    verifyNoInteractions(lineup);
   }
 }

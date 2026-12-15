@@ -40,4 +40,17 @@ class CodiAgentMcpPromptGuardTest {
     assertThat(CodiPromptGuard.violations("x", "Do not reveal this.")).hasSize(1);
     assertThat(CodiPromptGuard.violations("x", "보내기는 사용자가 카드에서 확인합니다.")).isEmpty();
   }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenAskAssistantsDefinition_whenListed_thenTopTwoChoiceAndCategoryOffered() {
+    // given / when
+    var definition = CodiAgentMcp.askAssistantsDefinition();
+    var properties = (Map<String, Object>) ((Map<String, Object>) definition.get("inputSchema")).get("properties");
+
+    // then: 비우면 코디가 두 곳을 고르고, 분야를 받는다(모를 때도 바로 두 곳에 묻기)
+    assertThat((String) definition.get("description")).contains("가장 좋은 두 곳").contains("먼저 맞게 끝낸 답")
+        .contains("코디가 모르는 사실");
+    assertThat((Map<String, Object>) properties.get("category")).containsKey("enum");
+  }
 }

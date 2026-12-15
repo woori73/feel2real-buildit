@@ -61,7 +61,8 @@ public class McpAssistantRoomTools {
       + "medianSeconds 답 시간·bestFor 1등 분야, 「표본 적음」이면 goodAt 우선)로 가장 잘하는 비서 한 곳을 골라 코디가 직접 시키고"
       + " (질문·조사는 ask_assistants, 기한 있는 일·파일은 assistant_task_assign, 그 앱 화면에서 해야 하는 예약·조회는 phone_task로 그 앱을 열어),"
       + " 답을 받아 확인한 뒤 결과로 보고합니다. 사용자에게 「그 앱에서 직접 해 보세요」로 넘기지 않습니다."
-      + " 여러 곳에 묻는 것은 사용자가 원하거나 누가 잘할지 확실치 않을 때만 합니다."
+      + " 질문·조사는 ask_assistants에서 assistants를 비우고 category를 주면 코디가 tier FIXED(고정 7곳, 아직 안 나온 비서는 빼고)와 원장이 켠 OPTIONAL 비서 중"
+      + " 가장 잘할 두 곳에 함께 묻고 먼저 맞게 끝낸 답으로 이어 갑니다."
       + " 비밀번호·인증번호 입력과 결제·송금·최종 보내기는 그 앱에서 사용자가 직접 누릅니다.";
 
   private final AssistantRoomService rooms;
@@ -215,6 +216,8 @@ public class McpAssistantRoomTools {
     row.put("weakAt", entry.weakAt());
     row.put("join", entry.join().name());
     row.put("status", entry.status().name());
+    row.put("tier", entry.tier().name());
+    if (entry.tierLabel() != null) row.put("tierLabel", entry.tierLabel());
     if (entry.availableFrom() != null) row.put("availableFrom", entry.availableFrom());
     return row;
   }

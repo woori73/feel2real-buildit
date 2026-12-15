@@ -90,3 +90,12 @@ test('given 단계 기록 when 펼칠 글을 만들면 then 서버 한 줄 그�
   assert.equal(p.stageText({ stageLine: null }), '');
   assert.equal(p.stageText(undefined), '');
 });
+
+test('given a two-assistant ask when an answer card is drawn then only the first right answer is marked', () => {
+  // given
+  const winner = 'muse';
+  // when / then
+  assert.equal(p.winnerMark(winner, { assistantId: 'muse' }), '먼저 끝냄');
+  assert.equal(p.winnerMark(winner, { assistantId: 'pickle' }), '');
+  assert.equal(p.winnerMark(null, { assistantId: 'muse' }), '');
+});
