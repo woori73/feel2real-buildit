@@ -142,6 +142,10 @@ test('given 오답 분석이 있는 해설 when whyWrongLine하면 then 내가 �
   assert.equal(EC.whyWrongLine('[오답 분석]\n(b) bond: 다음 문장과 이어집니다.\n(c)는 she와 you가 헷갈립니다.', '2'), 'bond: 다음 문장과 이어집니다.');
   assert.equal(EC.whyWrongLine('[오답 분석]\n(c)는 she와 you가 헷갈립니다.', '3'), '(c)는 she와 you가 헷갈립니다.');
   assert.equal(EC.whyWrongLine(null, '2'), null);
+  // 순서 문항의 문단 기호 (A)(B)(C)는 숫자 답의 보기 ①②③이 아니다
+  assert.equal(EC.whyWrongLine('[오답 분석]\n(A)를 먼저 놓으면 That이 가리킬 대상이 없습니다.\n④ (C)-(A)-(B): 연결이 끊깁니다.', '1'), null);
+  assert.equal(EC.whyWrongLine('[풀이 과정]\n2) (C)의 At the end는 시간 흐름입니다.', '3'), null);
+  assert.equal(EC.whyWrongLine('[오답 분석]\n(A)를 먼저 놓으면 흐름이 끊깁니다.', 'A'), '(A)를 먼저 놓으면 흐름이 끊깁니다.');
 });
 
 test('given 오답·무응답·정답 문항 when whyWrongHtml하면 then 오답만 「내가 고른 ② — 왜 틀렸나요」, 직접 준 이유가 먼저, 근거 없으면 빈 글', () => {

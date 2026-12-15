@@ -134,7 +134,11 @@
     if (i < 0 || !explanation) return null;
     const lines = String(explanation).split(/\n+/).map(l => l.trim()).filter(Boolean);
     const letter = LETTERS[i];
-    // 「② …」「①②: …」「④⑤: …」「3) ③ …」(풀이 과정 번호 줄), 영어 해설은 「(B) …」「B. …」「B) …」
+    // 「② …」「①②: …」「④⑤: …」「3) ③ …」(풀이 과정 번호 줄), 영어 해설은 「(B) …」「B. …」「B) …」.
+    // 숫자 답(①~⑤ 보기)에서는 밑줄 기호 「(b)」만 보기로 본다 — 「(A)」「(B)」는 순서·요약 문항의 문단·빈칸 기호다.
+    const heads = /^[1-5]$/.test(String(answer).trim())
+      ? ['(' + letter.toLowerCase() + ')']
+      : ['(' + letter + ')', '(' + letter.toLowerCase() + ')', letter + '.', letter + ')'];
     const pick = line => {
       const body = line.replace(/^\d{1,2}\)\s*/, '');
       const circled = /^([①-⑤](?:\s*[,·/및~∼-]?\s*[①-⑤])*)\s*([:：]?)\s*(.*)$/.exec(body);
@@ -146,7 +150,7 @@
         return text.length >= 4 ? text : null;
       }
       // 밑줄 어휘 문항은 ①~⑤ = (a)~(e)
-      const head = ['(' + letter + ')', '(' + letter.toLowerCase() + ')', letter + '.', letter + ')'].find(h => body.startsWith(h));
+      const head = heads.find(h => body.startsWith(h));
       if (!head) return null;
       const after = body.slice(head.length);
       const text = /^\s*[:：·\-–—]/.test(after) ? after.replace(/^[\s:：·\-–—]+/, '').trim() : /^\s/.test(after) ? after.trim() : body;

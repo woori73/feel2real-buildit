@@ -43,7 +43,7 @@ def why_wrong_line(explanation, index):
     """해설에서 보기 index(0부터)를 따로 설명한 줄. 없으면 None.
 
     학생 오답 화면(static/js/exam_check.js EC.whyWrongLine)과 같은 규칙: 「[오답 분석]」 아래 「② …」「①②: …」「①~③ …」
-    「3) ③ …」 줄, 밑줄 문항의 「(b) …」「B. …」. 오답 칸 밖의 줄은 오답 칸에 없을 때만 쓴다. 「정답 …」 줄은 건너뛴다.
+    「3) ③ …」 줄, 밑줄 문항의 「(b) …」(숫자 답이라 「(A)」「B.」는 보기로 보지 않는다). 오답 칸 밖의 줄은 오답 칸에 없을 때만 쓴다. 「정답 …」 줄은 건너뛴다.
     """
     if not explanation or not 0 <= index < 5:
         return None
@@ -58,7 +58,8 @@ def why_wrong_line(explanation, index):
                 return None
             text = circled.group(3) if circled.group(2) else body
             return text if len(text) >= 4 else None
-        head = next((h for h in ('(' + letter + ')', '(' + letter.lower() + ')', letter + '.', letter + ')') if body.startswith(h)), None)
+        # 보기가 ①~⑤인 독해에서는 밑줄 기호 「(b)」만 보기로 본다(「(A)」는 순서·요약 문항의 문단·빈칸 기호).
+        head = '(' + letter.lower() + ')' if body.startswith('(' + letter.lower() + ')') else None
         if not head:
             return None
         after = body[len(head):]

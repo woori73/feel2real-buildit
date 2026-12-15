@@ -51,6 +51,7 @@ class WrongReasonTest(unittest.TestCase):
         self.assertEqual(lib.why_wrong_line(exp, 1), '①~② 글의 흐름과 무관합니다.')
         self.assertEqual(lib.why_wrong_line(exp, 3), '가리키는 사람이 다릅니다.')
         self.assertIsNone(lib.why_wrong_line(exp, 4))
+        self.assertIsNone(lib.why_wrong_line('[오답 분석]\n(A)를 먼저 놓으면 흐름이 끊깁니다.', 0))
 
     def test_given_item_when_wrong_reason_missing_then_lists_uncovered_wrong_choices(self):
         # given
