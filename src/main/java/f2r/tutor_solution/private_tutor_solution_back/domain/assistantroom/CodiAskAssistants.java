@@ -260,7 +260,7 @@ public class CodiAskAssistants {
     long runId = run.getId();
     LOG.info("codi-metric ask_start assistants={} helper={}", targets.size(),
         targets.stream().filter(t -> CodiAskAnswer.Route.HELPER.name().equals(t.route())).count());
-    background.execute(() -> {
+    afterCommit(() -> background.execute(() -> {
       try {
         dispatch(runId, user);
         relay(runId, user, academy);
@@ -268,8 +268,26 @@ public class CodiAskAssistants {
       } catch (RuntimeException e) {
         LOG.warn("codi ask background stopped run={}", runId, e);
       }
-    });
+    }));
     return started(run, made);
+  }
+
+  /**
+   * 승인 카드의 시작은 코디 대화의 트랜잭션 안에서 불린다. 그 안에서 바로 뒤 작업을 띄우면 다른 스레드가 아직 저장(커밋)되지 않은
+   * 묻기·비서 행을 읽지 못해 아무 곳에도 보내지 않고 끝난다. 트랜잭션이 있으면 저장된 뒤에, 없으면 바로 띄운다.
+   */
+  static void afterCommit(Runnable work) {
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      work.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+        new org.springframework.transaction.support.TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            work.run();
+          }
+        });
   }
 
   private Map<String, Object> started(CodiAskRun run, List<CodiAskAnswer> list) {
