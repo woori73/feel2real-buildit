@@ -281,3 +281,54 @@ test('given 처음 통화·떠 있는 코디 권한 없음 when 전화 버튼 th
   await expect.poll(() => page.evaluate(() => window.mediaProbe.opened)).toBe(2);
   expect(await page.evaluate(() => window.callProbe.confirms)).toBe(1);
 });
+
+test('given 전화 중 「담당님 오셨는데 물어봐」 when 담당 말·「코디야」 질문·[정리] then 담당 말은 기록만, 질문·정리 때만 기록과 함께 보낸다', async ({ page }) => {
+  // given
+  const session = await openAndroidVoice(page, { personal: true });
+  const status = page.locator('#codiWorkVoiceStatus'), card = page.locator('#codiMeeting');
+  async function speakTurn(text) {
+    await expect.poll(() => page.evaluate(() => Boolean(window.mediaProbe.recorder)), { timeout: 10000 }).toBe(true);
+    await page.evaluate(value => window.mediaProbe.say(value), text);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.mediaProbe.silence());
+  }
+  await page.locator('#codiTalk').click();
+  // when: 같이 듣기 시작 말은 코디에게 그대로 간다
+  await speakTurn('카드사 담당님 오셨는데 물어봐');
+  await expect.poll(() => session.calls.length, { timeout: 10000 }).toBe(1);
+  expect(session.calls[0].message).toBe('카드사 담당님 오셨는데 물어봐');
+  await expect(status).toContainText('같이 듣기', { timeout: 15000 });
+  await expect(card).toContainText('상대방에게 기록한다고 알려 주세요.');
+  // when: 담당 말은 기록만(보내지 않음)
+  await speakTurn('수수료는 카드 2.5퍼센트입니다');
+  await expect(card).toContainText('듣고 기록 중 · 1줄', { timeout: 10000 });
+  await expect(card).toContainText('수수료는 카드 2.5퍼센트입니다');
+  expect(session.calls.length).toBe(1);
+  // when: 「코디야」 질문은 새 기록과 함께 보낸다
+  await speakTurn('코디야 결제선생이랑 차이 알려 줘');
+  await expect.poll(() => session.calls.length, { timeout: 10000 }).toBe(2);
+  expect(session.calls[1].message).toMatch(/^\[같이 듣기 기록 \d\d:\d\d~\d\d:\d\d\]\n\d\d:\d\d 수수료는 카드 2\.5퍼센트입니다\n\n\[원장 질문\] 결제선생이랑 차이 알려 줘$/);
+  // when: [정리]
+  await expect(status).toContainText('듣고 기록 중', { timeout: 15000 });
+  await card.getByRole('button', { name: '정리', exact: true }).click();
+  // then
+  await expect.poll(() => session.calls.length, { timeout: 10000 }).toBe(3);
+  expect(session.calls[2].message).toMatch(/^\[같이 듣기 전체 기록 \d\d:\d\d~\d\d:\d\d\]\n\d\d:\d\d 수수료는 카드 2\.5퍼센트입니다\n\n\[원장 요청\] 질문별로 정리해서 기억해 두고/);
+  await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
+  await expect(card).toBeHidden();
+});
+
+test('given 글로 「상담 기록해 줘」 when 보내면 then 그 말은 코디에게 가고 답 뒤에 같이 듣기로 듣기 시작', async ({ page }) => {
+  // given
+  const session = await openAndroidVoice(page, { personal: true });
+  // when
+  await say(page, '상담 기록해 줘');
+  // then
+  await expect.poll(() => session.calls.length, { timeout: 10000 }).toBe(1);
+  expect(session.calls[0].message).toBe('상담 기록해 줘');
+  await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'true', { timeout: 10000 });
+  await expect(page.locator('#codiMeeting')).toContainText('상대방에게 기록한다고 알려 주세요.');
+  await page.locator('#codiMeeting').getByRole('button', { name: '그만', exact: true }).click();
+  await expect(page.locator('#codiTalk')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#codiMeeting')).toBeHidden();
+});
