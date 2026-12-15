@@ -130,6 +130,26 @@ public interface PhoneTaskRunner {
   }
 
   /**
+   * 공용 앱 사용법(V1236)을 쓰는 작업의 표지. appPackage: 그 앱 패키지(모르면 null — 처음 연 앱으로 정한다), featureKey: 할 일 종류
+   * (예: {@code ask:adot-all}), payload: 입력칸에 넣을 글(질문). 사용법에는 글을 남기지 않고 자리 표시만 남긴다.
+   */
+  record RecipeHint(String appPackage, String featureKey, String payload) {
+    @Override
+    public String toString() {
+      return "RecipeHint[" + featureKey + "]";
+    }
+  }
+
+  /**
+   * 공용 앱 사용법을 쓰는 휴대폰 작업: 성공한 사용법이 있으면 먼저 화면 표지를 확인하며 따라 하고(다르면 그 자리에서 평소 고리로),
+   * 끝까지 성공하면 그 길을 공용 사용법으로 남긴다. 표지를 모르는 구현은 평소 시작과 같다.
+   */
+  default Result start(long userId, long academyId, String goal, String origin, java.time.Duration wait,
+      java.util.function.Consumer<Result> late, RecipeHint hint) {
+    return start(userId, academyId, goal, origin, wait, late);
+  }
+
+  /**
    * 지금 앞 화면 읽기 결과(누르지 않음). status: DONE이면 읽음, 아니면 NOT_CONNECTED·OFFLINE·OFF·FAILED와 summary(이유).
    * accessibilityOff: 휴대폰이 접근성 꺼짐으로 거절했다(대화에 [켜기] 카드가 뜬다). lines: 사람이 읽는 화면 글(비밀번호 칸은 가림).
    * screenshot: 알림줄·비밀번호 칸을 검게 칠한 JPEG(저장하지 않음, 찍을 수 없는 화면이면 null).

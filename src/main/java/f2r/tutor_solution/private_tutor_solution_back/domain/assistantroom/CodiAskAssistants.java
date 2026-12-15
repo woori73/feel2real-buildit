@@ -352,7 +352,7 @@ public class CodiAskAssistants {
       try {
         for (int attempt = 0; attempt < BUSY_RETRIES; attempt++) {
           result = phoneTasks.start(userId, academy, relayGoal(entry, question), "codi-ask-" + runId + "-" + entry.id(), null,
-              late -> {});
+              late -> {}, recipeHint(entry, question));
           if (result.status() != PhoneTaskRunner.Status.BUSY) break;
           pause.run();
         }
@@ -394,6 +394,14 @@ public class CodiAskAssistants {
         + " 대화 입력칸에 아래 질문을 한 글자도 바꾸지 말고 넣고 「전송」을 phone_tap으로 누르세요. 답이 다 나올 때까지(글이 더 늘지 않을 때까지)"
         + " 기다렸다가 답 글 전체를 읽고, 필요하면 아래로 넘겨 끝까지 읽으세요. phone_done의 result에는 그 비서의 답만 고치지 말고 그대로 넣으세요."
         + " 결제·예매 확정·발급·신청·동의·로그인 단추는 누르지 마세요. 로그인·본인 확인 화면이 나오면 멈추세요. 질문: " + question;
+  }
+
+  /**
+   * 공용 앱 사용법 표지: 그 비서에게 묻기(ask:{비서 id})는 한 사용자가 성공한 길(앱 열기·입력칸·전송)을 모든 사용자가 따라 해
+   * 걸음마다 두뇌를 부르지 않는다. 질문 글은 넣을 자리에만 쓰고 사용법에는 남지 않는다.
+   */
+  static PhoneTaskRunner.RecipeHint recipeHint(AssistantCatalog.Entry entry, String question) {
+    return new PhoneTaskRunner.RecipeHint(entry.androidPackage(), "ask:" + entry.id(), question);
   }
 
   /** 읽어 온 답: 앞뒤 공백을 자르고 비서방 글 길이 안으로. */

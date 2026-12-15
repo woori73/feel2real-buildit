@@ -265,6 +265,18 @@ public class PhoneAiChannels {
     return new Verdict(true, "auto", channel);
   }
 
+  /** 학원 학생 이름(공용 사용법의 표지 글 검사용, 남기지 않음). 학원을 모르거나 명단을 읽지 못하면 null, 개인 비서(0 이하)는 빈 목록. */
+  List<String> studentNames(Long academy) {
+    if (academy == null) return null;
+    if (academy <= 0) return List.of();
+    try {
+      return roster.names(academy);
+    } catch (RuntimeException failed) {
+      log.warn("phone ai channel roster failed type={}", failed.getClass().getSimpleName());
+      return null;
+    }
+  }
+
   /** 입력칸(비밀번호·로그인 칸이 아닌 첫 칸)에 지금 그 글이 그대로 있는가. 화면 글은 100자에서 잘리므로 잘린 경우 앞부분으로 본다. */
   static boolean fieldHolds(PhoneScreen screen, String typed) {
     var field = PhoneTaskLoop.chatField(screen);
