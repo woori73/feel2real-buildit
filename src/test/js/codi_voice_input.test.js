@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { insertTranscript, createRecording, createNativeRecording, nativeTurn, transcribe, voiceError, createTurnDetector, recordTurn, recorderType,
+const { insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, transcribe, voiceError, createTurnDetector, recordTurn, recorderType,
   unsupported, permissionDenied, failed, switchedOff } = require('../../main/resources/static/js/codi_voice_input.js');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -331,4 +331,183 @@ test('given 코디 앱의 전화 듣는 중 when 인식기가 말하는 도중 �
   // then
   assert.deepEqual(shown, ['카카오톡 국민', '카카오톡 국민비서 열어 줘']);
   assert.equal(removed, 1);
+});
+
+// ---------- 같이 듣기 듣기 흐름(meetingStream) ----------
+// 가짜 인식기 + 가짜 시계: clock.go(ms)가 시간을 흘리며 250ms마다 줄 끊기 판단(tick)을 부른다.
+function fakeMeeting(options = {}) {
+  const plugin = fakeNativePlugin(options);
+  const listeners = {};
+  let removed = 0;
+  plugin.addListener = (name, callback) => { listeners[name] = callback; return { remove() { removed++; } }; };
+  const clock = { t: 0, tick: null, cleared: 0 };
+  clock.go = ms => { for (let left = ms; left > 0; left -= 250) { clock.t += Math.min(250, left); clock.tick?.(); } };
+  const shown = [];
+  const stream = meetingStream(plugin, { every: fn => { clock.tick = fn; return 1; }, unevery: () => { clock.cleared++; },
+    now: () => clock.t, pause: async () => {}, onPartial: text => shown.push(text) });
+  const partial = text => listeners.partialResults({ matches: [text] });
+  const segment = text => listeners.segmentResults({ matches: [text] });
+  return { plugin, stream, clock, shown, partial, segment, removed: () => removed };
+}
+
+test('given 같이 듣기 when 듣기 시작 then 녹음 없이 쉼에도 이어지는 인식기 세션을 연다(전화 차례 설정과 다름)', async () => {
+  // given
+  const { plugin, stream } = fakeMeeting({ recording: false });
+  // when
+  await tick(); await tick();
+  // then: 녹음기가 없는 앱이어도 시작하고, 녹음은 하지 않는다
+  assert.equal(plugin.starts.length, 1);
+  assert.equal(plugin.starts[0].record, undefined);
+  assert.equal(plugin.starts[0].segmented, true);
+  assert.equal(plugin.starts[0].partialResults, true);
+  stream.close();
+});
+
+test('given 쉬지 않고 이어지는 말(중간 글만 계속) when 8초가 지나면 then 줄을 끊고 마지막 낱말은 다음 줄로 남긴다', async () => {
+  // given
+  const { stream, clock, partial } = fakeMeeting();
+  await tick(); await tick();
+  let line = null, cutAt = null;
+  void stream.next().then(text => { line = text; cutAt = clock.t; });
+  // when: 1초마다 낱말이 늘어나며 쉼이 없다
+  const said = '수수료는 카드 결제 금액의 이 점 오 퍼센트이고 정산은 다음 날 됩니다'.split(' ');
+  for (let i = 1; i <= said.length; i++) { partial(said.slice(0, i).join(' ')); clock.go(1000); await tick(); }
+  // then: 8초째에 들은 8낱말 중 앞 7낱말이 한 줄
+  assert.equal(line, said.slice(0, 7).join(' '));
+  assert.equal(cutAt, 8000);
+  // 이어서 쉬면 나머지가 다음 줄이 된다(앞줄과 겹치지 않음)
+  clock.go(2000);
+  assert.equal(await stream.next(), said.slice(7).join(' '));
+  stream.close();
+});
+
+test('given 말하다 1.5초 쉼 when 줄 끊기 판단 then 그때까지 들은 말이 한 줄이 되고, 쉼 전에는 끊지 않는다', async () => {
+  // given
+  const { stream, clock, partial, shown } = fakeMeeting();
+  await tick(); await tick();
+  let line = null;
+  void stream.next().then(text => { line = text; });
+  partial('카드 단말기는');
+  clock.go(500);
+  partial('카드 단말기는 무료로 드립니다');
+  // when: 1.25초까지는 줄이 없다
+  clock.go(1250); await tick();
+  assert.equal(line, null);
+  clock.go(250); await tick();
+  // then
+  assert.equal(line, '카드 단말기는 무료로 드립니다');
+  assert.deepEqual(shown.slice(0, 2), ['카드 단말기는', '카드 단말기는 무료로 드립니다']);
+  assert.equal(shown.at(-1), '');
+  stream.close();
+});
+
+test('given 최종 글이 빈 채 인식기 회차가 끝남 when 줄 끊기 then 마지막 중간 글을 버리지 않고 한 줄로 낸다', async () => {
+  // given
+  const { plugin, stream, clock, partial } = fakeMeeting();
+  await tick(); await tick();
+  const got = stream.next();
+  partial('계약 기간은 일 년');
+  // when: 인식기가 빈 최종 글로 끝나고(멀리서 들린 말) 다시 듣는다
+  plugin.pending.resolve({ matches: [] });
+  await tick(); await tick();
+  clock.go(1500);
+  // then
+  assert.equal(await got, '계약 기간은 일 년');
+  assert.equal(plugin.starts.length, 2);
+  stream.close();
+});
+
+test('given 인식기가 쉼에서 구간 최종 글을 보냄 when 다음 구간 중간 글이 처음부터 다시 옴 then 앞 구간과 이어 한 줄로, 겹치지 않는다', async () => {
+  // given
+  const { stream, clock, partial, segment } = fakeMeeting();
+  await tick(); await tick();
+  const got = stream.next();
+  partial('가맹점 수수료는');
+  // when
+  segment('가맹점 수수료는');
+  partial('업종마다 달라요');
+  clock.go(1500);
+  // then
+  assert.equal(await got, '가맹점 수수료는 업종마다 달라요');
+  stream.close();
+});
+
+test('given 말이 이어지는 중 「코디야 …」 when 부름이 들리면 then 그 앞의 말은 바로 한 줄, 질문은 8초에 잘리지 않고 쉼에서 한 줄로', async () => {
+  // given
+  const { stream, clock, partial } = fakeMeeting();
+  await tick(); await tick();
+  partial('정산 주기는 매주입니다 코디야');
+  // when
+  const before = await stream.next();
+  const ask = stream.next();
+  const question = '코디야 이 조건이 우리 학원에 맞는지 다른 회사와 비교해서 짧게 알려 줘'.split(' ');
+  for (let i = 2; i <= question.length; i++) { partial('정산 주기는 매주입니다 ' + question.slice(0, i).join(' ')); clock.go(1000); }
+  clock.go(1500);
+  // then
+  assert.equal(before, '정산 주기는 매주입니다');
+  assert.equal(await ask, question.join(' '));
+  stream.close();
+});
+
+test('given 띄어 쓴 부름·오타 부름 when 부름 자리 찾기 then 코디 야·고디야·꼬디야를 찾고 다른 말은 아니다', () => {
+  // given
+  const cases = [['네', '코디', '야', '물어볼게'], ['고디야', '정리'], ['음', '꼬디야,', '이거'], ['코디네이터', '말씀'], ['코디', '앱']];
+  // when
+  const found = cases.map(wakeAt);
+  // then
+  assert.deepEqual(found, [1, 0, 1, -1, -1]);
+});
+
+test('given 같이 듣기 중 ↑ when 쉼을 기다리지 않고 누르면 then 지금까지 들은 말이 바로 한 줄이 된다', async () => {
+  // given
+  const { stream, partial } = fakeMeeting();
+  await tick(); await tick();
+  const got = stream.next();
+  partial('잠깐 이것만');
+  // when
+  stream.flush();
+  // then
+  assert.equal(await got, '잠깐 이것만');
+  stream.close();
+});
+
+test('given 같이 듣기 중 전화를 끊음 when 닫으면 then 듣던 말을 돌려주고 인식기·리스너·시계를 멈춘다', async () => {
+  // given
+  const { plugin, stream, clock, partial, removed } = fakeMeeting();
+  await tick(); await tick();
+  const waiting = stream.next();
+  partial('마지막 한마디');
+  const stopsBefore = plugin.stops;
+  // when
+  const rest = stream.close();
+  // then
+  assert.deepEqual(rest, ['마지막 한마디']);
+  assert.equal(await waiting, '');
+  assert.ok(plugin.stops > stopsBefore);
+  assert.equal(removed(), 2);
+  assert.equal(clock.cleared, 1);
+});
+
+test('given 같이 듣기 중 오래 조용함 when 1분이 지나면 then 빈 줄을 줘서 50분 멈춤을 잴 수 있게 한다', async () => {
+  // given
+  const { stream, clock } = fakeMeeting();
+  await tick(); await tick();
+  let line = null;
+  void stream.next().then(text => { line = text; });
+  // when
+  clock.go(60000); await tick();
+  // then
+  assert.equal(line, '');
+  stream.close();
+});
+
+test('given 평소 음성 대화(같이 듣기 아님) when 전화 차례 then 지금처럼 녹음하고 말 끝에서 끝나는 설정 그대로다', async () => {
+  // given
+  const plugin = fakeNativePlugin({ runs: [async () => ({ matches: ['내일 수업 옮겨 줘'] })] });
+  // when
+  const got = await nativeTurn(plugin, { pause: async () => {} }).result;
+  // then
+  assert.deepEqual(got, { text: '내일 수업 옮겨 줘' });
+  assert.equal(plugin.starts[0].record, true);
+  assert.equal(plugin.starts[0].segmented, undefined);
 });
