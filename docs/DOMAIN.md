@@ -7,6 +7,14 @@
 
 # 도메인 모델
 
+## 코디 시연 학원 (V1237)
+
+- 카톡 수강료 청구 시연(2026-12-16, 원장 승인)용 가명 학원. 데이터 마이그레이션만 있고 새 테이블·컬럼은 없다.
+- 로그인 ID가 정확히 설정 `buildit.codi-demo.owner-login-id` 기본값인 Google 간편가입 계정 **한 개**에만 작동하고, 그 계정이 없으면(로컬·시험 DB) 아무것도 바꾸지 않는다. 멱등.
+- 만드는 것: 그 계정 `users.role` STUDENT→TUTOR, `academies` 「시연 학원」(DRAFT·handle 없음·slug `codi-demo-{user_id}` — 공개 목록에 나오지 않음), `easy_businesses` `ACADEMY-{academy_id}` + `academy_easy_business_links`, 가명 학생 `easy_students` 「시연별」(학부모 번호 없음), `easy_tuition_payments` 2026-12 청구 1,200원(메모 `CODI_DEMO_ONLY`). 학생은 이 청구로 사업체에 묶인다(학생 원부 공유 규칙).
+- 시연 학원 id: `buildit.codi-demo.academy-id`가 0보다 크면 그 값, 0이면 위 로그인 ID 계정(TUTOR)이 가진 학원(`CodiDemoAcademy`). 이 학원의 TUTOR 원장은 AcademyCraft 소속 연결 없이 F2R 학원 소유로 코디 학원을 정하고(`AcademyAssistantAdapter.codiOwnerAcademyId`), 초대·관리자 켬 목록 없이도 코디가 열린다(`CodiAppAccess`). 다른 학원·계정의 권한은 바뀌지 않는다.
+- 지우기: 계정 탈퇴 시 학원·연결은 CASCADE. 사업체·학생·청구는 남으며 운영자가 수납 화면에서 정리한다(되돌릴 수 없는 일이라 자동 삭제하지 않음).
+
 ## 코디 전화 비서 통화 요약 — codi_call_summaries (V1172)
 
 - ElevenLabs 전화 비서 통화 종료 webhook 한 건 = 한 행. `conversation_id`(UNIQUE, 재전송 중복 방지), `academy_id`, `caller_name`·`purpose`·`callback_time`(에이전트 분석 항목), `summary`(통화 요약), `caller_last4`(발신 번호 뒷 4자리만, 전체 번호·녹취·전사 원문은 저장하지 않음), `call_started_at`, `duration_secs`, `received_at`.

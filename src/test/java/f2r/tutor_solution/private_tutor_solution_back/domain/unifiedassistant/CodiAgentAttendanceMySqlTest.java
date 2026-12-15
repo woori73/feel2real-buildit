@@ -52,6 +52,7 @@ class CodiAgentAttendanceMySqlTest {
   @MockitoBean CodiMessages messages;
 
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition demo;
+  @Autowired CodiDemoAcademy demoAcademy;
   @Autowired tools.jackson.databind.ObjectMapper json;
 
   @Autowired CodiMemories memories;
@@ -511,7 +512,7 @@ class CodiAgentAttendanceMySqlTest {
     var worker = new AuthenticatedPrincipal(901L,"demo-screen-worker","ADMIN");
     when(academyCraft.codiOwnerAcademyId(any())).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
-    ReflectionTestUtils.setField(demo,"demoAcademy",academy);
+    ReflectionTestUtils.setField(demoAcademy,"academyId",academy);
     setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.ProfileInput("가명 화면 학원"));
     var job = (String) hometax.queue(owner,academy,UUID.randomUUID().toString()).get("jobId");
     var claim = pc.claim(worker,job,"ACADEMY_PC","시연 PC");
@@ -536,7 +537,7 @@ class CodiAgentAttendanceMySqlTest {
     when(academyCraft.codiOwnerAcademyId(owner)).thenReturn(academy);
     when(academyCraft.codiOwnerAcademyId(owner.forCodiAcademy(academy))).thenReturn(academy);
     ReflectionTestUtils.setField(access,"academyIds",Set.of(academy));
-    ReflectionTestUtils.setField(demo,"demoAcademy",academy);
+    ReflectionTestUtils.setField(demoAcademy,"academyId",academy);
     setup.saveProfile(owner.forCodiAcademy(academy),new CodiFirstSetup.ProfileInput("시연 학원"));
     long business = db.queryForObject("SELECT business_id FROM academy_easy_business_links WHERE academy_id=?",Long.class,academy);
     db.update("UPDATE easy_businesses SET billing_bank_name=?, billing_account_no=?, billing_account_holder=? WHERE business_id=?",

@@ -144,6 +144,8 @@ tasks.named('test') {
 	systemProperty 'codi.phone-portal.helper-download.enabled', 'false'
 	// 카톡 결제 청구는 시험에서 가짜 연결(외부 호출·돈 이동 없음). 운영 기본값은 OFF.
 	systemProperty 'buildit.tuition.talkpay.provider', 'FAKE'
+	// 시험 DB에는 운영 시연 계정이 없다. 시연 학원은 각 시험이 직접 정한다.
+	systemProperty 'buildit.codi-demo.owner-login-id', ''
 }
 
 

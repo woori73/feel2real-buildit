@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
  * <ul>
  *   <li>「초대 가입」: 코디 사용자의 초대 링크로 새로 가입한 계정(codi_invite_joins에 기록됨).</li>
  *   <li>「관리자 켬」: 설정 {@code buildit.codi-app.academy-ids}에 넣은 학원.</li>
+ *   <li>「시연 학원」: 설정으로 정한 가명 시연 학원({@link CodiDemoAcademy})을 가진 TUTOR 원장.</li>
  * </ul>
  * 설정 {@code buildit.codi-app.disabled-academy-ids}는 관리자 강제 끄기로, 위 두 길보다 우선한다.
  * 개인 비서 끄기: {@code buildit.codi-app.personal-enabled=false}(전체) 또는 {@code disabled-user-ids}(계정별, 학원 원장 포함).
@@ -31,14 +32,15 @@ public class CodiAppAccess {
   private final Set<Long> disabledIds;
   private final boolean personalEnabled;
   private final Set<Long> disabledUserIds;
+  private final CodiDemoAcademy demo;
 
   @Autowired
   CodiAppAccess(AcademyAssistantAdapter academy, CodiInviteJoinRepository joins,
       @Value("${buildit.codi-app.academy-ids:}") Set<Long> academyIds,
       @Value("${buildit.codi-app.disabled-academy-ids:}") Set<Long> disabledIds,
       @Value("${buildit.codi-app.personal-enabled:true}") boolean personalEnabled,
-      @Value("${buildit.codi-app.disabled-user-ids:}") Set<Long> disabledUserIds) {
-    this(academy, joins::existsByInviteeUserId, academyIds, disabledIds, personalEnabled, disabledUserIds);
+      @Value("${buildit.codi-app.disabled-user-ids:}") Set<Long> disabledUserIds, CodiDemoAcademy demo) {
+    this(academy, joins::existsByInviteeUserId, academyIds, disabledIds, personalEnabled, disabledUserIds, demo);
   }
 
   CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds) {
@@ -47,7 +49,13 @@ public class CodiAppAccess {
 
   CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds,
       boolean personalEnabled, Set<Long> disabledUserIds) {
+    this(academy, invited, academyIds, disabledIds, personalEnabled, disabledUserIds, null);
+  }
+
+  CodiAppAccess(AcademyAssistantAdapter academy, LongPredicate invited, Set<Long> academyIds, Set<Long> disabledIds,
+      boolean personalEnabled, Set<Long> disabledUserIds, CodiDemoAcademy demo) {
     this.academy = academy;
+    this.demo = demo;
     this.invited = invited;
     this.academyIds = Set.copyOf(academyIds);
     this.disabledIds = Set.copyOf(disabledIds);
@@ -66,11 +74,12 @@ public class CodiAppAccess {
         || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
     if (disabledUserIds.contains(principal.userId())) return null;
     boolean byInvite = invited.test(principal.userId());
-    if (!byInvite && academyIds.isEmpty()) return null;
+    Long demoAcademy = demo != null && "TUTOR".equals(principal.role()) ? demo.ownedBy(principal.userId()) : null;
+    if (!byInvite && academyIds.isEmpty() && demoAcademy == null) return null;
     Long id = ownerAcademy(principal);
     if (id == null) return byInvite && personalEnabled ? PERSONAL : null;
     if (disabledIds.contains(id)) return null;
-    return byInvite || academyIds.contains(id) ? id : null;
+    return byInvite || academyIds.contains(id) || id.equals(demoAcademy) ? id : null;
   }
 
   /** 학원 업무(출결·채점·수납·학생부 등)를 쓸 수 있는 학원 id. 개인 비서는 null. */

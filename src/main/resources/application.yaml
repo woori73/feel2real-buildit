@@ -14,6 +14,11 @@ buildit:
   tuition:
     talkpay:
       provider: ${F2R_TALKPAY_PROVIDER:OFF}
+  # 코디 시연 학원(가명, docs/easy/payment/TUITION_PAYMENT_DESIGN.md §7.3). academy-id가 0보다 크면 그 학원,
+  # 0이면 owner-login-id 계정(TUTOR)이 가진 학원(V1237이 만든 「시연 학원」). 그 계정이 없으면 시연 기능은 꺼진다.
+  codi-demo:
+    academy-id: ${CODI_DEMO_ACADEMY_ID:0}
+    owner-login-id: ${CODI_DEMO_OWNER_LOGIN_ID:g_2091499ba395475e81d72bd8dcfa2198}
   codi-app:
     # 관리자 강제 켜기(초대 가입이 아닌 학원도 연다) / 강제 끄기(초대 가입이어도 닫는다).
     academy-ids: ${CODI_APP_ACADEMY_IDS:}
