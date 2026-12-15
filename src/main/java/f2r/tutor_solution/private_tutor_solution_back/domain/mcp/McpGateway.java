@@ -1229,8 +1229,11 @@ public class McpGateway {
             "requestId", string()),
         List.of("title")));
     out.add(tool(McpAssistantRoomTools.CATALOG,
-        "사용자가 비서방에 불러올 수 있는 바깥 AI 비서 목록(이름·잘하는 일·들어오는 길 LINK/MCP·상태 AVAILABLE/COMING)을 봅니다."
-            + " 지금 일이 다른 비서가 더 잘하는 일이면 이 목록에서 골라 제안하세요. 가입·로그인은 사용자가 그 앱에서 직접 하며 비밀번호를 묻지 않습니다.",
+        "사용자가 비서방에 불러올 수 있는 바깥 AI 비서 목록(이름·잘하는 일·아쉬운 점·들어오는 길 LINK/MCP/RELAY·상태 AVAILABLE/COMING)과"
+            + " 비서마다 이 원장의 지난 묻기 성적(record: 채택률·답 시간·1등 분야 bestFor)을 봅니다."
+            + " 사용자가 시킨 일을 다른 비서가 더 잘하면, 일을 시키기 전에 이 목록을 보고 goodAt과 record로 가장 잘하는 비서 한 곳을 골라"
+            + " 코디가 직접 그 비서에게 시키고(ask_assistants·assistant_task_assign·phone_task) 결과를 받아 보고하세요. 사용자에게 직접 하라고 넘기지 않습니다."
+            + " 가입·로그인은 사용자가 그 앱에서 직접 하며 비밀번호를 묻지 않습니다.",
         Map.of(), List.of()));
     var roomFile = Map.<String, Object>of("type", "object", "properties", Map.of("filename", string(), "name", string(),
         "file_id", string(), "download_url", string(), "mime_type", string()));
@@ -1258,6 +1261,8 @@ public class McpGateway {
   private void taskTools(List<Map<String, Object>> out) {
     out.add(writeTool(McpAssistantTaskTools.ASSIGN,
         "비서방에서 비서 하나에게 일을 맡깁니다. 여러 비서에게 맡기려면 비서마다 한 번씩 부릅니다(assignee에 그 비서 이름)."
+            + " 누구에게 맡길지 모르면 먼저 assistant_catalog의 goodAt·record(지난 성적)로 그 일을 가장 잘하는 비서 하나를 고르고,"
+            + " 결과가 오면 assistant_task_status로 받아 확인한 뒤 사용자에게 결과로 보고합니다."
             + " 맡기면 비서방에 맡긴 일 글이 올라가고 상태는 assistant_task_status로 봅니다."
             + " assistant_room_post로 글만 올리거나 ask_assistants로 묻는 것은 맡긴 일 목록에 들지 않습니다."
             + " 학생 실명·연락처·비밀번호는 넣지 마세요.",

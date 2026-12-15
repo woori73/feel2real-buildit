@@ -426,6 +426,60 @@ final class CodiAsk {
     return stat == null ? 0 : stat.completedRate();
   }
 
+  /** 분야 1등·채택률을 믿으려면 판정(채택·일부·미채택)을 받은 답이 이만큼은 있어야 한다. */
+  static final int MIN_JUDGED = 2;
+
+  /**
+   * 비서를 고를 때 모델이 보는 지난 성적(원장 지시 2026-12-15 「가장 잘하는 비서를 불러 완수」). 비서 id마다
+   * 보낸 수·답률·답 시간(중앙값)·채택률과, 그 비서가 1등인 분야(bestFor)를 준다. 판정이 {@link #MIN_JUDGED}개보다 적으면
+   * 채택률 대신 「표본 적음」으로 두어 우연한 한두 번에 끌려가지 않게 한다. 글은 담지 않는다.
+   */
+  static Map<String, Map<String, Object>> trackRecords(List<? extends CodiAskAnswerRepository.StatRow> rows) {
+    var best = bestFor(rows);
+    var out = new LinkedHashMap<String, Map<String, Object>>();
+    for (var stat : stats(rows, null)) {
+      var record = new LinkedHashMap<String, Object>();
+      record.put("asked", stat.asked());
+      record.put("answerRate", stat.answerRate());
+      if (stat.medianSeconds() != null) record.put("medianSeconds", stat.medianSeconds());
+      if (judged(rows, stat.assistantId(), null) >= MIN_JUDGED) record.put("adoptedRate", stat.adoptedRate());
+      else record.put("note", "표본 적음");
+      var strong = best.entrySet().stream().filter(e -> e.getValue().equals(stat.assistantId())).map(Map.Entry::getKey).toList();
+      if (!strong.isEmpty()) record.put("bestFor", strong);
+      out.put(stat.assistantId(), record);
+    }
+    return out;
+  }
+
+  /** 분야(이름) → 그 분야에서 채택률이 가장 높은 비서 id. 판정이 모자라거나 채택이 한 번도 없으면 그 분야는 비운다. 같으면 판정이 많은 쪽. */
+  static Map<String, String> bestFor(List<? extends CodiAskAnswerRepository.StatRow> rows) {
+    var out = new LinkedHashMap<String, String>();
+    for (var category : Category.values()) {
+      String bestId = null;
+      double bestRate = 0;
+      int bestJudged = 0;
+      for (var stat : stats(rows, category.slug)) {
+        int judged = judged(rows, stat.assistantId(), category.slug);
+        if (judged < MIN_JUDGED || stat.adoptedRate() <= 0) continue;
+        if (stat.adoptedRate() > bestRate || stat.adoptedRate() == bestRate && judged > bestJudged) {
+          bestId = stat.assistantId();
+          bestRate = stat.adoptedRate();
+          bestJudged = judged;
+        }
+      }
+      if (bestId != null) out.put(category.label, bestId);
+    }
+    return out;
+  }
+
+  private static int judged(List<? extends CodiAskAnswerRepository.StatRow> rows, String assistantId, String category) {
+    int count = 0;
+    for (var row : rows)
+      if (assistantId.equals(row.getAssistantId()) && row.getAdoption() != null
+          && (category == null || category.equals(row.getCategory()))) count++;
+    return count;
+  }
+
   static Integer median(List<Integer> values) {
     if (values.isEmpty()) return null;
     var sorted = values.stream().sorted().toList();
