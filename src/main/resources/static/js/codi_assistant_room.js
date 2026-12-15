@@ -275,7 +275,8 @@
   const listView = $('codiRoomListView'), roomView = $('codiRoomView'), status = $('codiRoomStatus');
   const list = $('codiRoomList'), postsBox = $('codiRoomPosts'), more = $('codiRoomMore');
   const toBottom = $('codiRoomToBottom');
-  let current = null, oldestPostId = 0, busy = false;
+  let current = null, oldestPostId = 0, busy = false, serverHasMore = false;
+  const FIRST_POSTS = 10;
 
   function say(text) { status.textContent = text || ''; }
 
@@ -372,9 +373,15 @@
     current = page.room;
     $('codiRoomName').textContent = current.title + (current.status === 'CLOSED' ? ' (닫힘)' : '');
     $('codiRoomTopic').textContent = current.topic || '';
-    for (const post of page.posts) postsBox.append(renderPost(post));
+    // 처음 열 때는 최근 FIRST_POSTS개만 보이고, 나머지는 「이전 글 더 보기」로(원장 실사용 2026-12-15: 지난 글이 많아 정신없음).
+    page.posts.forEach((post, i) => {
+      const item = renderPost(post);
+      if (reset && i >= FIRST_POSTS) item.hidden = true;
+      postsBox.append(item);
+    });
     if (page.posts.length) oldestPostId = page.posts[page.posts.length - 1].postId;
-    more.hidden = !page.hasMore;
+    serverHasMore = !!page.hasMore;
+    more.hidden = !serverHasMore && !postsBox.querySelector(':scope > [hidden]');
     $('codiRoomWrite').hidden = current.status !== 'OPEN';
     $('codiRoomCloseRoom').hidden = current.status !== 'OPEN';
     if (!postsBox.childElementCount) say('아직 글이 없어요. 연결한 AI에게 「비서방 읽고 의견 올려 줘」라고 말해 보세요.');
@@ -471,7 +478,11 @@
   $('codiRoomBack').addEventListener('click', () => { void showList(); if (toBottom) toBottom.hidden = true; });
   dialog.addEventListener('scroll', syncToBottom, { passive: true });
   toBottom?.addEventListener('click', () => dialog.scrollTo({ top: dialog.scrollHeight, behavior: 'smooth' }));
-  more.addEventListener('click', async () => { try { await loadPosts(false); } catch (error) { say(error.message); } });
+  more.addEventListener('click', async () => {
+    const folded = Array.from(postsBox.querySelectorAll(':scope > [hidden]'));
+    if (folded.length) { folded.forEach(item => { item.hidden = false; }); more.hidden = !serverHasMore; return; }
+    try { await loadPosts(false); } catch (error) { say(error.message); }
+  });
 
   $('codiRoomNew').addEventListener('submit', async event => {
     event.preventDefault();

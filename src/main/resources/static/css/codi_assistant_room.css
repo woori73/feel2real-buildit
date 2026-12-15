@@ -139,3 +139,8 @@
 .codi-video-room .codi-video-room-pick-big { width: 100%; min-height: 56px; margin: 4px 0 8px; background: var(--leaf); border-color: var(--leaf); color: #fff; font-weight: 700; font-size: 1.05rem; }
 .codi-room-write-status { margin: 6px 2px 0; font-size: 1rem; font-weight: 600; color: #20563d; }
 .codi-room-write-status:empty { display: none; }
+
+/* 직접 하기: 평소 접어 둔다(원장 화면은 승인 카드와 결과 위주, 2026-12-15) */
+.codi-room-tools { margin: 12px 0; padding: 4px 12px; border: 1px solid #e6ddd0; border-radius: 12px; }
+.codi-room-tools > summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; color: #6b5d4a; cursor: pointer; }
+.codi-room-hint { margin: 4px 2px 8px; }
