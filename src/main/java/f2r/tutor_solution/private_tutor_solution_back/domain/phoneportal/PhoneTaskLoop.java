@@ -66,6 +66,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     final String origin;
     /** 이번 작업의 학원 id(개인 비서 0). 모르면 null — AI 비서 채널 자동 보내기를 하지 않는다(늘 승인). */
     volatile Long academy;
+    /** 승인 카드로 미리 승인한 보내기 하나(「비서들에게 묻기」). null이면 없음. 한 번 쓰면 grantUsed. */
+    volatile SendGrant grant;
+    volatile boolean grantUsed;
     final Instant since;
     final java.util.function.Consumer<Result> late;
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -302,11 +305,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   @Override
   public Result start(long userId, long academyId, String goal, String origin, Duration wait,
       java.util.function.Consumer<Result> late) {
-    return begin(userId, academyId, goal, origin, wait, late);
+    return begin(userId, academyId, goal, origin, wait, late, null);
+  }
+
+  @Override
+  public Result start(long userId, long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late, SendGrant grant) {
+    return begin(userId, academyId, goal, origin, wait, late, grant);
   }
 
   private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
       java.util.function.Consumer<Result> late) {
+    return begin(userId, academyId, goal, origin, wait, late, null);
+  }
+
+  private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
+      java.util.function.Consumer<Result> late, SendGrant grant) {
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
@@ -324,6 +338,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           + " 그 작업이 끝나면 결과가 대화에 올라와요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
     }
     task.academy = academyId;
+    task.grant = grant;
     try {
       workers.execute(() -> finish(userId, task));
     } catch (java.util.concurrent.RejectedExecutionException closing) {
@@ -473,6 +488,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 return pause(userId, runId, step, "tap", node, null, screen, shots);
               if (PhoneSafety.finalAction(node)) {
                 var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
+                if (!verdict.auto() && task.grant != null && !task.grantUsed) {
+                  // 원장이 승인 카드에서 이 앱·이 질문 보내기를 이미 승인했다(2026-12-15 「카드 승인으로 보내기」): 한 번만, 다른 검사는 그대로.
+                  if (apps == null) apps = grantApps(userId, task.grant);
+                  var granted = aiChannels.checkGrant(userId, task.academy, screen, node, typed, task.grant,
+                      grantPackage(task.grant, apps));
+                  if (granted.auto()) task.grantUsed = true;
+                  verdict = granted;
+                }
                 if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                   return pause(userId, runId, step, "tap", node, null, screen, shots);
@@ -617,6 +640,28 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log.warn("phone ai channel record failed type={}", failed.getClass().getSimpleName());
       return false;
     }
+  }
+
+  /** 미리 승인한 보내기의 앱 패키지를 찾을 설치 앱 목록. 패키지를 이미 알거나 목록을 읽지 못하면 null(그러면 승인으로 간다). */
+  private List<JsonNode> grantApps(long userId, SendGrant grant) {
+    if (grant.pkg() != null && !grant.pkg().isBlank()) return null;
+    try {
+      return list(links.call(userId, PortalProtocol.packages()));
+    } catch (RuntimeException unavailable) {
+      log.debug("phone grant app list failed type={}", unavailable.getClass().getSimpleName());
+      return null;
+    }
+  }
+
+  /**
+   * 미리 승인한 보내기의 앱 패키지: 카드에 적힌 패키지, 없으면 설치 앱 목록에서 앱 이름(label)으로 찾은 패키지(phone_open_app과 같은 방법,
+   * 모델이 정하지 않음). 찾지 못하면 null.
+   */
+  static String grantPackage(SendGrant grant, List<JsonNode> apps) {
+    if (grant == null) return null;
+    if (grant.pkg() != null && !grant.pkg().isBlank()) return grant.pkg().strip();
+    if (apps == null || grant.label() == null || grant.label().isBlank()) return null;
+    return packageFor(apps, grant.label());
   }
 
   /** 멈춘 작업이 어디까지 했는지: 「(마지막: 입력했음: 3 검색)」 */

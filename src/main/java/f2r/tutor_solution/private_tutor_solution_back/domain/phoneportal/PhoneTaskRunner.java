@@ -130,6 +130,28 @@ public interface PhoneTaskRunner {
   }
 
   /**
+   * 원장이 승인 카드에서 미리 승인한 보내기 한 번(원장 결정 2026-12-15 「카드 승인으로 보내기」). 「비서들에게 묻기」 카드가 보낼 앱과 질문을
+   * 보여 주고 원장이 승인했으므로, 그 앱 대화창에 바로 그 질문을 보내는 「전송」 한 번은 다시 묻지 않는다.
+   * question: 카드에 보인 질문(앱에 넣을 글 그대로). pkg: 앱 패키지(모르면 null — 서버가 설치 앱 목록에서 label로 찾는다).
+   * label: 앱 이름(패키지를 모를 때 찾는 이름)·카카오톡 안 대화방 이름(카카오톡이면 화면 위쪽 제목에 있어야 한다).
+   */
+  record SendGrant(String question, String pkg, String label) {
+    @Override
+    public String toString() {
+      return "SendGrant[" + pkg + "]";
+    }
+  }
+
+  /**
+   * 승인 카드로 미리 승인한 보내기 하나를 지닌 작업. 그 작업에서만, 한 번만, 서버가 다른 검사(보내기 단추만·로그인 화면 아님·코디가 넣은 글
+   * 그대로·그 글이 승인한 질문과 같음·개인정보 없음·앞 앱이 그 앱)를 모두 통과할 때만 승인 없이 누른다. 구현이 없으면 보통 작업과 같다.
+   */
+  default Result start(long userId, long academyId, String goal, String origin, java.time.Duration wait,
+      java.util.function.Consumer<Result> late, SendGrant grant) {
+    return start(userId, academyId, goal, origin, wait, late);
+  }
+
+  /**
    * 지금 앞 화면 읽기 결과(누르지 않음). status: DONE이면 읽음, 아니면 NOT_CONNECTED·OFFLINE·OFF·FAILED와 summary(이유).
    * accessibilityOff: 휴대폰이 접근성 꺼짐으로 거절했다(대화에 [켜기] 카드가 뜬다). lines: 사람이 읽는 화면 글(비밀번호 칸은 가림).
    * screenshot: 알림줄·비밀번호 칸을 검게 칠한 JPEG(저장하지 않음, 찍을 수 없는 화면이면 null).

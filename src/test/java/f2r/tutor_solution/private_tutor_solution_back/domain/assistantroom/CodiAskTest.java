@@ -29,6 +29,18 @@ class CodiAskTest {
   }
 
   @Test
+  void givenOwnersOneLineRequest_whenMakingRoomPost_thenWordsKeptAndNoLengthAdded() {
+    // given: 원장 말 「한 줄」(2026-12-15 실사용: 방 글이 「3~5문장으로」로 바뀌었던 것)
+    String question = "학원 겨울방학 특강 홍보 문구 한 줄";
+
+    // when
+    String post = CodiAsk.questionPost("ab12cd", question);
+
+    // then
+    assertThat(post).contains("\n" + question + "\n").contains("#질문-ab12cd").doesNotContain("문장으로");
+  }
+
+  @Test
   void givenShortQuestion_whenMakingMcpInstruction_thenOneLineWithQuestionMarkAndPostTool() {
     // given
     var claude = entry("claude");
@@ -38,7 +50,7 @@ class CodiAskTest {
 
     // then
     assertThat(text).doesNotContain("\n").contains("#질문-ab12cd").contains("환율 오르면 학원비 영향?")
-        .contains("3~5문장").contains("assistant_room_post").contains("roomId 12");
+        .doesNotContain("3~5문장").contains("assistant_room_post").contains("roomId 12");
     assertThat(text.length()).isLessThanOrEqualTo(CodiAsk.INSTRUCTION_LIMIT);
   }
 

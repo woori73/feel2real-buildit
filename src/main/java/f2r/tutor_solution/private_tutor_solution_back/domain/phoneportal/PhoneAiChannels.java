@@ -246,23 +246,79 @@ public class PhoneAiChannels {
       if (channel == null) return Verdict.approval("not_allowed_chat");
     }
     if (button == null || !sendOnly(button)) return Verdict.approval("not_send_button");
-    if (screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n)))
-      return Verdict.approval("login_screen");
+    if (loginScreen(screen)) return Verdict.approval("login_screen");
     if (typed == null || typed.isBlank()) return Verdict.approval("no_typed_text");
     if (!fieldHolds(screen, typed)) return Verdict.approval("field_mismatch");
     if (DEVICE_ASSISTANTS.containsKey(channel.pkg()) && typed.strip().length() > DEVICE_QUESTION_LIMIT)
       return Verdict.approval("device_question_long");
-    if (personal(typed)) return Verdict.approval("pii_pattern");
+    String privacy = privacy(academy, typed);
+    if (privacy != null) return Verdict.approval(privacy);
+    return new Verdict(true, "auto", channel);
+  }
+
+  /**
+   * 승인 카드로 미리 승인한 보내기인가(원장 결정 2026-12-15 「카드 승인으로 보내기」). 「비서들에게 묻기」 카드에서 원장이 그 앱과 그 질문을
+   * 보고 승인했으므로, 허용 목록에 없어도 아래를 모두 만족하면 바로 보낸다. 하나라도 어긋나면 지금처럼 승인 카드로 멈춘다.
+   *
+   * <ul>
+   *   <li>지금 앞 앱 패키지가 승인한 앱 패키지(grantPackage)와 같다. 카카오톡 같은 메신저면 화면 위쪽 제목에 승인한 대화방 이름(label)도 있다.</li>
+   *   <li>보내기 단추만이고 로그인·비밀번호 화면이 아니다.</li>
+   *   <li>이번 작업에서 코디가 입력칸에 넣은 글이 지금 입력칸에 그대로 있고, 그 글이 승인한 질문과 같다(띄어쓰기만 맞춤).</li>
+   *   <li>개인정보 꼴·학생 이름이 없다(명단을 확인할 수 없으면 승인).</li>
+   * </ul>
+   * 한 번만 쓰는 것은 부르는 쪽(작업)이 지킨다.
+   *
+   * @param grantPackage 승인한 앱의 패키지(카드에 있던 것 또는 서버가 설치 앱 목록에서 이름으로 찾은 것). 모르면 null → 승인.
+   */
+  public Verdict checkGrant(long userId, Long academy, PhoneScreen screen, PhoneScreen.Node button, String typed,
+      PhoneTaskRunner.SendGrant grant, String grantPackage) {
+    if (grant == null) return Verdict.approval("no_grant");
+    if (academy == null) return Verdict.approval("academy_unknown");
+    if (screen == null || grantPackage == null || grantPackage.isBlank() || !grantPackage.equals(screen.packageName()))
+      return Verdict.approval("grant_package");
+    var channel = new Channel(grantPackage, grant.label() == null || grant.label().isBlank() ? grantPackage : normalize(grant.label()));
+    if (MESSENGERS.contains(grantPackage) && !titleHas(screen, grant.label())) return Verdict.approval("grant_title");
+    if (button == null || !sendOnly(button)) return Verdict.approval("not_send_button");
+    if (loginScreen(screen)) return Verdict.approval("login_screen");
+    if (typed == null || typed.isBlank()) return Verdict.approval("no_typed_text");
+    if (!fieldHolds(screen, typed)) return Verdict.approval("field_mismatch");
+    if (grant.question() == null || !normalize(typed).equals(normalize(grant.question())))
+      return Verdict.approval("grant_text");
+    String privacy = privacy(academy, typed);
+    if (privacy != null) return Verdict.approval(privacy);
+    return new Verdict(true, "grant", channel);
+  }
+
+  /** 화면에 비밀번호·로그인 칸이 있는가. */
+  private static boolean loginScreen(PhoneScreen screen) {
+    return screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n));
+  }
+
+  /** 화면 위쪽(제목 영역) 글 하나에 그 대화방 이름이 들어 있는가(입력칸 제외). 이름이 비면 false. */
+  static boolean titleHas(PhoneScreen screen, String room) {
+    String want = normalize(room);
+    if (screen == null || want.isEmpty()) return false;
+    int limit = screen.height() > 0 ? (int) (screen.height() * TITLE_AREA) : Integer.MAX_VALUE;
+    for (var node : screen.nodes()) {
+      if (node.editable() || node.top() > limit) continue;
+      if (normalize(node.label()).contains(want)) return true;
+    }
+    return false;
+  }
+
+  /** 개인정보 검사: 걸리면 이유 낱말(pii_pattern·roster_unknown·pii_student), 통과하면 null. */
+  private String privacy(long academy, String typed) {
+    if (personal(typed)) return "pii_pattern";
     List<String> names;
     try {
       names = academy <= 0 ? List.of() : roster.names(academy);
     } catch (RuntimeException failed) {
       log.warn("phone ai channel roster failed type={}", failed.getClass().getSimpleName());
-      return Verdict.approval("roster_unknown");
+      return "roster_unknown";
     }
-    if (names == null) return Verdict.approval("roster_unknown");
-    if (mentionsStudent(typed, names)) return Verdict.approval("pii_student");
-    return new Verdict(true, "auto", channel);
+    if (names == null) return "roster_unknown";
+    if (mentionsStudent(typed, names)) return "pii_student";
+    return null;
   }
 
   /** 입력칸(비밀번호·로그인 칸이 아닌 첫 칸)에 지금 그 글이 그대로 있는가. 화면 글은 100자에서 잘리므로 잘린 경우 앞부분으로 본다. */

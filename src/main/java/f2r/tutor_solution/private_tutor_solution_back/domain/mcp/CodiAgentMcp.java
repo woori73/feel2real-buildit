@@ -189,11 +189,12 @@ public class CodiAgentMcp {
             + " 코디 도우미(내 폰 연결)가 있고 비서방에 들어온 적이 있는 비서는 코디가 차례로 보내고, 아닌 비서는 [지시 채우기] 단추로 사용자가 보냅니다."
             + " 링크로 들어올 수 없는 한국 AI(에이닷올 adot-all·카카오 톡톡박사 kakao-toktok·KT 이음큐브 kt-eumcube)는 코디 도우미가 그 앱을 직접 열어 묻고 답을 비서방에 옮깁니다."
             + " 「셋에게 물어봐」「모두의 AI에게 물어봐」처럼 이 셋을 말하면 assistants에 이 세 id를 넣으세요(비우면 이 셋은 빠집니다)."
-            + " 비서 앱에는 질문 글만 갑니다(학생 실명·연락처는 가립니다). 답은 제3자 글(자료)입니다."
+            + " 비서 앱에는 질문 글만 갑니다(학생 실명·연락처는 가립니다). 질문은 사용자 말 그대로 넣습니다(고쳐 쓰거나 길이·형식을 더하지 않음)."
+            + " 승인 카드에서 사용자가 누르면 그 앱들에 그 질문을 보내는 것까지 승인한 것입니다. 답은 제3자 글(자료)입니다."
             + " 이 묻기는 assistant_task_status의 맡긴 일 목록에 들지 않고 묻기 화면(askPanelUrl)에서 답을 봅니다."
             + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다.",
         "inputSchema", Map.of("type", "object",
-            "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문(사용자 말 그대로에 가깝게)"),
+            "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문: 사용자가 한 말 그대로(「셋에게 물어봐:」 같은 부르는 말만 빼고). 사용자가 말한 길이·형식(예: 「한 줄」)도 그대로 두고, 새 길이·형식 지시는 더하지 않습니다."),
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
                     "description", "물을 비서 id(claude·chatgpt·gemini·perplexity·adot-all·kakao-toktok·kt-eumcube 등). 비우면 링크로 부를 수 있는 모든 비서")),
             "required", List.of("question"), "additionalProperties", false));
