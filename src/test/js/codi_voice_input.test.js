@@ -311,3 +311,24 @@ test('given 지금 앱의 전화 듣는 중(인식기가 말 끝을 못 알아�
   // then
   assert.equal(await blob.text(), 'RIFF 끝을 못 알아챈 말');
 });
+
+test('given 코디 앱의 전화 듣는 중 when 인식기가 말하는 도중 글을 알아들으면 then 그 글을 바로 보여 주고, 차례가 끝나면 더는 보이지 않는다', async () => {
+  // given
+  const plugin = fakeNativePlugin();
+  let partial = null, removed = 0;
+  plugin.addListener = async (name, callback) => { if (name === 'partialResults') partial = callback; return { remove() { removed++; } }; };
+  const shown = [];
+  const turn = nativeTurn(plugin, { pause: async () => {}, onPartial: text => shown.push(text) });
+  await tick(); await tick();
+  // when
+  partial({ matches: ['카카오톡 국민'] });
+  partial({ matches: ['카카오톡 국민비서 열어 줘'] });
+  plugin.heard = 'RIFF 카카오톡 국민비서 열어 줘';
+  turn.finish();
+  await turn.result;
+  await tick();
+  partial({ matches: ['늦게 온 글'] });
+  // then
+  assert.deepEqual(shown, ['카카오톡 국민', '카카오톡 국민비서 열어 줘']);
+  assert.equal(removed, 1);
+});

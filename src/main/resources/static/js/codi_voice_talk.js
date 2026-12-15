@@ -377,7 +377,12 @@
   let turnInput;
   async function listen() {
     const owner = principal;
-    const turn = window.codiSpeech?.recordTurn();
+    const turn = window.codiSpeech?.recordTurn({ onPartial: heard => {
+      // 말하는 동안 알아들은 글을 입력창에 보여 준다. 보내는 글은 녹음 전체를 받아쓴 최종 글이다.
+      if (turnInput !== turn || principal !== owner || !loop.isRunning()) return;
+      input.value = heard;
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    } });
     if (!turn) throw new RecognitionNotice('이 화면에서는 음성 대화를 쓸 수 없습니다. 코디 앱을 최신 버전으로 업데이트해 주세요.');
     turnInput = turn;
     let text = '';
