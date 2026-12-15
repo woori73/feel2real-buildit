@@ -383,7 +383,7 @@
 | `codi.phone-portal.enabled` | true | 서버 전체 끄기(관리자 스위치와 AND) |
 | `codi.phone-portal.max-connections` | 2000 | 전체 동시 연결 상한 |
 | `codi.phone-portal.command-timeout-seconds` | 20 | 명령 하나 답 기다림 |
-| `codi.phone-portal.max-steps` / `task-seconds` / `settle-ms` | 25 / 100 / 700 | 작업 고리 상한·동작 뒤 기다림 |
+| `codi.phone-portal.max-steps` / `task-seconds` / `settle-ms` | 200 / 1200 / 700 | 작업 고리 상한·동작 뒤 기다림 |
 | `codi.phone-portal.reconnect-retry-seconds` | 10 | 읽기 명령 도중 도우미가 다시 붙으면 새 연결을 기다려 한 번 더 보내는 시간(§3-1) |
 | `codi.phone-portal.public-url` | (빈 값=접속 주소로 wss 생성) | 휴대폰에 넣을 연결 주소 |
 | `codi.phone-portal.install-url` | `https://feel2real.co.kr/download/codi-helper.apk` | 설치 버튼 주소(빈 값이면 원본 공식 릴리스) |

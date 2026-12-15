@@ -133,8 +133,8 @@ codi:
     enabled: true                 # 서버 전체 끄기(관리자 스위치와 AND)
     max-connections: 2000         # 전체 동시 연결 상한(사용자당 1)
     command-timeout-seconds: 20
-    max-steps: 60                 # 여러 앱·여러 단계 목표(출발지→도착지→경로)도 끝까지
-    task-seconds: 300             # 작업은 배경에서 돈다(도구 호출은 tool-wait-seconds만 기다림)
+    max-steps: 200                # 여러 앱·여러 단계 목표, 앱 기능 샅샅이 조사도 끝까지(2026-12-15 5분에 멈춤)
+    task-seconds: 1200            # 20분. 작업은 배경에서 돈다(도구 호출은 tool-wait-seconds만 기다림)
     tool-wait-seconds: 40         # phone_task 한 번이 결과를 기다리는 시간(호스티드 MCP 도구 한도보다 짧게). 넘으면 RUNNING, 끝나면 대화에 결과를 올린다
     reconnect-wait-seconds: 25    # 끊긴 도우미가 다시 붙기를 기다린 뒤에만 연결 카드
     settle-ms: 700
