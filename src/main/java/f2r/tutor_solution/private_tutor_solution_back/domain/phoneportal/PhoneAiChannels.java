@@ -66,6 +66,27 @@ public class PhoneAiChannels {
       "com.samsung.android.bixby.agent", "휴대폰 비서",
       "com.google.android.googlequicksearchbox", "휴대폰 비서",
       "com.google.android.apps.bard", "휴대폰 비서");
+  /**
+   * 기본 허용 AI 앱(원장 결정 2026-12-15 「AI 앱 전송 자동 승인」): 다른 앱에서 「전송」마다 코디 화면으로 돌아와 승인하던 불편을 없앤다.
+   * AI 비서 앱 대화창에 질문을 보내는 것만 해당하고, 사람에게 보내는 메신저·문자는 지금처럼 승인한다.
+   * 앱 이름(OS가 주는 앞 앱 이름)이나 알려진 패키지로 본다. 메신저 패키지는 앱 이름으로 보지 않는다.
+   */
+  static final Map<String, String> AI_APP_PACKAGES = Map.of(
+      "com.openai.chatgpt", "ChatGPT",
+      "com.anthropic.claude", "Claude",
+      "ai.perplexity.app.android", "Perplexity",
+      "com.microsoft.copilot", "Copilot",
+      "ai.x.grok", "Grok");
+  private static final Pattern AI_APP_NAME = Pattern.compile(
+      "(?i)에이닷|이음큐브|톡톡박사|국민비서|chatgpt|챗gpt|챗지피티|gemini|제미나이|claude|클로드|perplexity|퍼플렉시티|copilot|코파일럿"
+          + "|뤼튼|wrtn|클로바|clova|grok|그록|deepseek|딥시크");
+  private static final java.util.Set<String> MESSENGERS = java.util.Set.of(
+      "com.kakao.talk", "com.samsung.android.messaging", "com.google.android.apps.messaging", "jp.naver.line.android",
+      "org.telegram.messenger", "com.whatsapp", "com.facebook.orca", "com.discord", "com.instagram.android",
+      "com.nhn.android.band", "com.android.mms");
+  /** 카카오톡 안 AI 대화방: 화면 위쪽 제목에 이 이름이 있으면 AI 대화방으로 본다(사람 대화방은 승인). */
+  private static final Pattern KAKAO_AI_ROOM = Pattern.compile("톡톡박사|AI\\s*국민비서");
+
   /** 휴대폰 비서에 바로 보내는 질문의 최대 길이(휴대폰 사용법 한 문장). 넘으면 승인. */
   static final int DEVICE_QUESTION_LIMIT = 200;
 
@@ -168,6 +189,26 @@ public class PhoneAiChannels {
     return name == null ? null : new Channel(screen.packageName(), name);
   }
 
+  /** 지금 화면이 AI 비서 앱 대화창(또는 카카오톡 안 AI 대화방)이면 그 채널, 아니면 null. */
+  static Channel aiApp(PhoneScreen screen) {
+    if (screen == null || screen.packageName() == null) return null;
+    String pkg = screen.packageName();
+    String known = AI_APP_PACKAGES.get(pkg);
+    if (known != null) return new Channel(pkg, known);
+    if ("com.kakao.talk".equals(pkg)) {
+      int limit = screen.height() > 0 ? (int) (screen.height() * TITLE_AREA) : Integer.MAX_VALUE;
+      for (var node : screen.nodes()) {
+        if (node.editable() || node.top() > limit) continue;
+        var room = KAKAO_AI_ROOM.matcher(normalize(node.label()));
+        if (room.find()) return new Channel(pkg, room.group());
+      }
+      return null;
+    }
+    if (MESSENGERS.contains(pkg)) return null;
+    var name = AI_APP_NAME.matcher(screen.app() == null ? "" : screen.app());
+    return name.find() ? new Channel(pkg, name.group()) : null;
+  }
+
   /** 보내기 단추이고, 보내기 낱말을 빼면 다른 마지막 동작(결제·삭제·로그인·가격 등) 글이 없다. */
   static boolean sendOnly(PhoneScreen.Node node) {
     if (!PhoneSafety.sendButton(node)) return false;
@@ -191,6 +232,7 @@ public class PhoneAiChannels {
   public Verdict check(long userId, Long academy, PhoneScreen screen, PhoneScreen.Node button, String typed) {
     if (academy == null) return Verdict.approval("academy_unknown");
     var channel = deviceAssistant(screen);
+    if (channel == null) channel = aiApp(screen);
     if (channel == null) {
       List<Channel> channels;
       try {

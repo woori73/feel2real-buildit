@@ -473,4 +473,58 @@ class PhoneAiChannelSendTest {
     assertThat(PhoneAiChannels.deviceAssistant(other)).isNull();
     assertThat(PhoneAiChannels.deviceAssistant(null)).isNull();
   }
+
+  @Test
+  void givenAiAppWithoutAllowlist_whenSendingQuestion_thenSentWithoutApproval() {
+    // given: 허용 목록이 비어 있어도 AI 앱(앱 이름 「에이닷」) 대화창의 「전송」은 바로 누른다(원장 결정 2026-12-15)
+    String question = "12월 30일 오전 서울에서 부산 가는 KTX 시간 알려 줘";
+    var phone = phone(stateIn("com.test.aiapp", "에이닷", text("에이닷", 100),
+        node("android.widget.EditText", question, "", "", 2000, true, true, false), button("전송", 2100)));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "에이닷에게 KTX 물어봐", "turn", null, null);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(taps(phone)).containsExactly(2050, 2150);
+    assertThat(store.events).contains(USER + ":ai_channel_send:ok");
+  }
+
+  @Test
+  void givenScreens_whenCheckingAiApp_thenOnlyAiAppsAndKakaoAiRoomsCount() {
+    // given
+    var named = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.test.cube", "이음큐브")));
+    var known = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.openai.chatgpt", "앱")));
+    var kakaoAi = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡",
+        text("모두의 AI 톡톡박사", 100), button("전송", 2100))));
+    var kakaoPerson = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡",
+        text("가상친구", 100), text("톡톡박사 써 봤어?", 1500), button("전송", 2100))));
+    var smsNamedAi = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.samsung.android.messaging", "에이닷 메시지")));
+    var other = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn(PKG, "메신저")));
+
+    // when / then
+    assertThat(PhoneAiChannels.aiApp(named).name()).isEqualTo("이음큐브");
+    assertThat(PhoneAiChannels.aiApp(known).name()).isEqualTo("ChatGPT");
+    assertThat(PhoneAiChannels.aiApp(kakaoAi).name()).isEqualTo("톡톡박사");
+    assertThat(PhoneAiChannels.aiApp(kakaoPerson)).isNull();
+    assertThat(PhoneAiChannels.aiApp(smsNamedAi)).isNull();
+    assertThat(PhoneAiChannels.aiApp(other)).isNull();
+  }
+
+  @Test
+  void givenAiAppAndStudentName_whenSending_thenStillStopsForApproval() {
+    // given: AI 앱이어도 학생 이름이 든 글은 승인
+    String question = "홍길동 학생 영어 공부법 알려 줘";
+    phone(stateIn("com.test.aiapp", "에이닷", text("에이닷", 100),
+        node("android.widget.EditText", question, "", "", 2000, true, true, false), button("전송", 2100)));
+    typeThenSend(question);
+
+    // when
+    var result = loop(channels(List.<String[]>of())).start(USER, ACADEMY, "에이닷에게 물어봐", "turn", null, null);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(store.aiSends).isEmpty();
+  }
 }
