@@ -279,3 +279,18 @@ test('given 올리기 결과 when 한 줄을 만들면 then 성공·조각 수·
   assert.equal(room.uploadDoneMessage(4, false), '올렸어요. 30MB 이하 4조각으로 나눴어요.');
   assert.match(room.uploadDoneMessage(0, true), /올렸어요\. 30MB로 나누지 못했어요/);
 });
+
+test('given 비서 긴 글·짧은 글·원장 글 when 접을지 정하면 then 비서의 긴 글만 접는다', () => {
+  // given
+  const long = { authorKind: 'AI_LINK', body: '가'.repeat(121) };
+  const lines = { authorKind: 'RELAYED', body: '1\n2\n3\n4' };
+  const short = { authorKind: 'AI_LINK', body: '짧은 글' };
+  const owner = { authorKind: 'OWNER', body: '가'.repeat(500) };
+
+  // when / then
+  assert.equal(room.foldBody(long), true);
+  assert.equal(room.foldBody(lines), true);
+  assert.equal(room.foldBody(short), false);
+  assert.equal(room.foldBody(owner), false);
+});
+

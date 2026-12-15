@@ -70,6 +70,7 @@
   const REQUEST_MAX = 300 * MB;
   // 「30MB로 나누기」 기준(다른 AI가 받는 파일 크기).
   const SPLIT_MB = 30;
+  const FOLD_CHARS = 120;
   const VIDEO_EXT = Object.freeze(['mp4', 'mov', 'webm']);
   const FILE_EXT = Object.freeze(['xlsx', 'xls', 'csv', 'pdf', 'jpg', 'jpeg', 'png', ...VIDEO_EXT]);
   // 파일 형식(MIME) → 확장자. 안드로이드 갤러리가 확장자 없는 이름을 줄 때 올릴 이름을 만든다.
@@ -260,7 +261,14 @@
   function listRooms() { return call(''); }
   function defaultRoom() { return call('/default', { method: 'POST' }); }
 
-  const api = { summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
+  // 접을 글: 원장 글이 아니고 길면(세 줄 넘게 보일 만큼).
+  function foldBody(post, limit = FOLD_CHARS) {
+    if (!post || post.authorKind === 'OWNER') return false;
+    const text = String(post.body || '');
+    return text.length > limit || text.split('\n').length > 3;
+  }
+
+  const api = { foldBody, summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
     postsPath, farFromBottom, outsideSheet, fileExt, isVideoName, isVideoFile, uploadName, sizeLabel, checkFiles, uploadBatches,
     progressLabel, splitPath, uploadPost, splitVideo, listRooms, defaultRoom, splitTargets, uploadDoneMessage,
     LINK_STATUS, API, ACCEPT, VIDEO_ACCEPT, MAX_FILES, OTHER_MAX, VIDEO_MAX, REQUEST_MAX, SPLIT_MB, MB };
@@ -275,7 +283,8 @@
   const listView = $('codiRoomListView'), roomView = $('codiRoomView'), status = $('codiRoomStatus');
   const list = $('codiRoomList'), postsBox = $('codiRoomPosts'), more = $('codiRoomMore');
   const toBottom = $('codiRoomToBottom');
-  let current = null, oldestPostId = 0, busy = false;
+  let current = null, oldestPostId = 0, busy = false, serverHasMore = false;
+  const FIRST_POSTS = 10;
 
   function say(text) { status.textContent = text || ''; }
 
@@ -323,6 +332,19 @@
     const body = doc.createElement('p');
     body.textContent = post.body;
     item.append(head, body);
+    // 비서 글은 세 줄로 짧게 접고 「전체 보기」로 펼친다(원장 실사용 2026-12-15). 원장 글은 그대로.
+    if (foldBody(post)) {
+      body.classList.add('is-folded');
+      const toggle = doc.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'codi-room-unfold';
+      toggle.textContent = '전체 보기';
+      toggle.addEventListener('click', () => {
+        const folded = body.classList.toggle('is-folded');
+        toggle.textContent = folded ? '전체 보기' : '접기';
+      });
+      item.append(toggle);
+    }
     const attached = attachmentLinks(current?.roomId, post);
     if (attached.label) {
       const box = doc.createElement('div');
@@ -372,9 +394,15 @@
     current = page.room;
     $('codiRoomName').textContent = current.title + (current.status === 'CLOSED' ? ' (닫힘)' : '');
     $('codiRoomTopic').textContent = current.topic || '';
-    for (const post of page.posts) postsBox.append(renderPost(post));
+    // 처음 열 때는 최근 FIRST_POSTS개만 보이고, 나머지는 「이전 글 더 보기」로(원장 실사용 2026-12-15: 지난 글이 많아 정신없음).
+    page.posts.forEach((post, i) => {
+      const item = renderPost(post);
+      if (reset && i >= FIRST_POSTS) item.hidden = true;
+      postsBox.append(item);
+    });
     if (page.posts.length) oldestPostId = page.posts[page.posts.length - 1].postId;
-    more.hidden = !page.hasMore;
+    serverHasMore = !!page.hasMore;
+    more.hidden = !serverHasMore && !postsBox.querySelector(':scope > [hidden]');
     $('codiRoomWrite').hidden = current.status !== 'OPEN';
     $('codiRoomCloseRoom').hidden = current.status !== 'OPEN';
     if (!postsBox.childElementCount) say('아직 글이 없어요. 연결한 AI에게 「비서방 읽고 의견 올려 줘」라고 말해 보세요.');
@@ -445,7 +473,7 @@
     current = room; listView.hidden = true; roomView.hidden = false; say('');
     showNewLinks([]);
     try { await loadPosts(true); dialog.scrollTop = 0; syncToBottom(); } catch (error) { say(error.message); }
-    // 링크 칸은 늘 펼쳐 둔다. 접혀 있었다면 펼칠 때 toggle 이벤트가 목록을 읽는다.
+    // 링크 칸은 늘 펼쳐 둔다(비상시 바로 쓰기). 접혀 있었다면 펼칠 때 toggle 이벤트가 목록을 읽는다.
     if ($('codiRoomLinks').open) loadLinks().catch(error => say(error.message));
     else $('codiRoomLinks').open = true;
   }
@@ -471,7 +499,11 @@
   $('codiRoomBack').addEventListener('click', () => { void showList(); if (toBottom) toBottom.hidden = true; });
   dialog.addEventListener('scroll', syncToBottom, { passive: true });
   toBottom?.addEventListener('click', () => dialog.scrollTo({ top: dialog.scrollHeight, behavior: 'smooth' }));
-  more.addEventListener('click', async () => { try { await loadPosts(false); } catch (error) { say(error.message); } });
+  more.addEventListener('click', async () => {
+    const folded = Array.from(postsBox.querySelectorAll(':scope > [hidden]'));
+    if (folded.length) { folded.forEach(item => { item.hidden = false; }); more.hidden = !serverHasMore; return; }
+    try { await loadPosts(false); } catch (error) { say(error.message); }
+  });
 
   $('codiRoomNew').addEventListener('submit', async event => {
     event.preventDefault();
