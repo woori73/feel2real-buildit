@@ -33,4 +33,14 @@ class McpServerGuideTest {
     assertThat(external).contains("f2r_confirm", "confirm_token", "Claude가 직접 풀어 채점");
     assertThat(McpServerGuide.WIKI).contains("confirm_token");
   }
+
+  @Test
+  void givenExternalConnector_whenClaudeReadsTheGuide_thenItKnowsCodiHandsCanUseThePhone() {
+    // given: 구독 Claude 앱이 받는 F2R 안내문(원장 실사용 2026-12-17: 「휴대폰 앱은 직접 조작할 수 없다」고 답함)
+    String guide = McpServerGuide.F2R;
+    // when: 안내문 앞부분(앱이 잘라 보여도 남는 곳)을 보면
+    String head = guide.substring(0, Math.min(guide.length(), 600));
+    // then: 코디 손과 휴대폰·비서 묻기 도구를 안다
+    assertThat(head).contains("코디 손", "codi_ask_assistants", "assistant_room_read", "codi_phone_task", "codi_phone_screen");
+  }
 }
