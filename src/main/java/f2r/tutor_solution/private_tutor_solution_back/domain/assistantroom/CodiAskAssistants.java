@@ -313,7 +313,17 @@ public class CodiAskAssistants {
     out.put("status", "QUEUED");
     out.put("message", message);
     out.put("askPanelUrl", "/codi/ask/" + run.getId());
+    readFrom(out, run.getRoomId(), run.getQuestionPostId());
     return out;
+  }
+
+  /**
+   * 답 읽는 자리(원장 실사용 2026-12-17: Claude 앱이 수백 개 글을 처음부터 넘기다 헤맴). 질문 글 번호부터 읽으면 새 답만 나온다.
+   */
+  static void readFrom(Map<String, Object> out, Long roomId, Long questionPostId) {
+    if (roomId == null || questionPostId == null) return;
+    out.put("roomId", roomId);
+    out.put("afterPostId", questionPostId);
   }
 
   /** 코디 도우미가 한 곳씩: 앱 열기 → 지시 넣기 → 보내기 → 코디로 돌아옴. 답은 기다리지 않고 다음 앱으로 간다. */
