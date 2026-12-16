@@ -31,6 +31,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -65,6 +66,11 @@ final class FloatingCodi {
   /** 말을 이어 하는 중: 한 마디를 받아 적으면 다시 듣는다(「보내기」·「멈춤」·「접기」나 조용해질 때까지). */
   private boolean keepListening;
   private int rounds;
+  /** 게임 관전 중이면 화면을 모은다(원장 2026-12-16). 아니면 null. */
+  private volatile GameWatch watch;
+  private long watchStarted;
+  private Button watchButton;
+  private final Runnable watchTick = this::watchTick;
 
   private FloatingCodi(Context context) {
     this.context = context.getApplicationContext();
@@ -138,6 +144,7 @@ final class FloatingCodi {
   private void showFace() {
     build();
     expanded = false;
+    face.setText(watch != null ? GameWatch.FACE : "🎤 " + FloatingTalk.FACE);
     face.setVisibility(View.VISIBLE);
     answer.setVisibility(View.GONE);
     if (grip != null) grip.setVisibility(View.GONE);
@@ -225,12 +232,16 @@ final class FloatingCodi {
     top.setOrientation(LinearLayout.HORIZONTAL);
     top.setGravity(Gravity.END);
     top.addView(button(FloatingTalk.FOLD, "#5F6B66", v -> { keepListening = false; showFace(); }));
+
     top.addView(button(FloatingTalk.PAUSE, "#C62828", v -> pause()));
     top.addView(button(FloatingTalk.CLOSE, "#5F6B66", v -> closeByUser()));
     top.addView(button(FloatingTalk.OPEN, "#2F6B57", v -> openCodi()));
     LinearLayout bottom = new LinearLayout(context);
     bottom.setOrientation(LinearLayout.HORIZONTAL);
     bottom.setGravity(Gravity.END);
+    // 게임 관전(원장 2026-12-16): 화면을 같이 보고, 물으면 안 보이는 것을, 끝나면 고칠 점을 알려 준다.
+    watchButton = button(GameWatch.WATCH, "#2F6B57", v -> toggleWatch());
+    bottom.addView(watchButton);
     bottom.addView(button(FloatingTalk.SPEAK, "#2F6B57", v -> listenFresh()));
     bottom.addView(button(FloatingTalk.SEND, "#2F6B57", v -> send(typed.getText().toString())));
     actions.addView(top);
@@ -432,11 +443,13 @@ final class FloatingCodi {
     place(false);
     say("나: " + said.trim() + "\n\n" + FloatingTalk.THINKING);
     TaskBubble.watch(context);
+    boolean watching = watch != null;
     new Thread(() -> {
       if (interrupted != null) stopWork(interrupted);
       String shown;
       try {
-        shown = talk(said, turn);
+        byte[] now = watching ? shotWithoutPanel() : null;
+        shown = now == null ? talk(said, turn) : talk(GameWatch.ask(said), turn, java.util.Collections.singletonList(now));
       } catch (Exception failure) {
         shown = FloatingTalk.FAILED;
       }
@@ -450,6 +463,11 @@ final class FloatingCodi {
   }
 
   private String talk(String said, UUID turn) throws Exception {
+    return talk(said, turn, java.util.Collections.emptyList());
+  }
+
+  /** 코디 대화에 보낸다. 사진이 있으면 함께(사진 첨부 대화), 없으면 글만. */
+  private String talk(String said, UUID turn, List<byte[]> photos) throws Exception {
     HttpURLConnection connection = (HttpURLConnection) new URL(origin + FloatingTalk.PATH).openConnection();
     try {
       connection.setRequestMethod("POST");
@@ -457,13 +475,16 @@ final class FloatingCodi {
       connection.setReadTimeout((int) FloatingTalk.TIMEOUT_MS);
       connection.setInstanceFollowRedirects(false);
       connection.setDoOutput(true);
-      connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+      String boundary = "codi" + UUID.randomUUID().toString().replace("-", "");
+      connection.setRequestProperty("Content-Type", photos.isEmpty()
+          ? "application/json; charset=utf-8" : "multipart/form-data; boundary=" + boundary);
       connection.setRequestProperty("Accept", "application/json");
       // 코디 대화 API 는 같은 출처만 받는다(코디 화면과 같은 주소).
       connection.setRequestProperty("Origin", origin);
       String cookie = CookieManager.getInstance().getCookie(origin);
       if (cookie != null) connection.setRequestProperty("Cookie", cookie);
-      byte[] body = FloatingTalk.request(said, turn).getBytes(StandardCharsets.UTF_8);
+      String json = FloatingTalk.request(said, turn);
+      byte[] body = photos.isEmpty() ? json.getBytes(StandardCharsets.UTF_8) : GameWatch.multipart(boundary, json, photos);
       try (OutputStream out = connection.getOutputStream()) {
         out.write(body);
       }
@@ -475,6 +496,78 @@ final class FloatingCodi {
     } finally {
       connection.disconnect();
     }
+  }
+
+  /** [관전]/[관전 끝]: 게임 화면을 같이 보기 시작하거나, 끝내고 모은 화면으로 고칠 점을 묻는다. */
+  private void toggleWatch() {
+    if (watch == null) {
+      if (!CodiHands.canSee()) { say(GameWatch.NO_EYES); return; }
+      watch = new GameWatch();
+      watchStarted = System.currentTimeMillis();
+      watchButton.setText(GameWatch.WATCH_END);
+      say(GameWatch.WATCHING);
+      main.postDelayed(watchTick, 2000);
+      // 안내를 잠깐 보인 뒤 손 모양으로 접어 게임 화면을 비운다.
+      main.postDelayed(() -> { if (watch != null && !sending) showFace(); }, 2500);
+      return;
+    }
+    GameWatch done = watch;
+    stopWatch();
+    List<byte[]> frames = done.frames();
+    if (frames.isEmpty()) { say(GameWatch.NOTHING_SEEN); return; }
+    long minutes = (System.currentTimeMillis() - watchStarted) / 60_000;
+    review(GameWatch.review(frames.size(), minutes), frames);
+  }
+
+  private void stopWatch() {
+    watch = null;
+    main.removeCallbacks(watchTick);
+    if (watchButton != null) watchButton.setText(GameWatch.WATCH);
+  }
+
+  /** 몇 초마다 한 장. 사진은 휴대폰 안에만 모은다. */
+  private void watchTick() {
+    GameWatch now = watch;
+    if (now == null) return;
+    new Thread(() -> now.add(CodiHands.gameShot()), "codi-game-watch").start();
+    main.postDelayed(watchTick, GameWatch.EVERY_MS);
+  }
+
+  /** 떠 있는 창을 잠깐 숨기고 찍는다(창이 게임 화면을 가리지 않게). 작업 스레드에서 부른다. */
+  private byte[] shotWithoutPanel() {
+    main.post(() -> { if (panel != null) panel.setAlpha(0f); });
+    try {
+      Thread.sleep(250);
+      return CodiHands.gameShot();
+    } catch (InterruptedException stop) {
+      Thread.currentThread().interrupt();
+      return null;
+    } finally {
+      main.post(() -> { if (panel != null) panel.setAlpha(1f); });
+    }
+  }
+
+  /** 관전을 끝내고 모은 화면 전부로 고칠 점을 묻는다. */
+  private void review(String asked, List<byte[]> frames) {
+    UUID turn = UUID.randomUUID();
+    turnId = turn;
+    sending = true;
+    expand(false);
+    say(FloatingTalk.THINKING);
+    new Thread(() -> {
+      String shown;
+      try {
+        shown = talk(asked, turn, frames);
+      } catch (Exception failure) {
+        shown = FloatingTalk.FAILED;
+      }
+      String line = "코디: " + shown;
+      main.post(() -> {
+        if (!turn.equals(turnId)) return;
+        sending = false;
+        say(line);
+      });
+    }, "codi-game-review").start();
   }
 
   private static String read(InputStream in) throws Exception {
@@ -494,6 +587,7 @@ final class FloatingCodi {
   }
 
   private void remove() {
+    stopWatch();
     if (ears != null) {
       ears.destroy();
       ears = null;
