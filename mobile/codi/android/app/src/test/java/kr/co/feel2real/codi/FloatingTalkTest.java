@@ -156,4 +156,22 @@ public class FloatingTalkTest {
     assertTrue(FloatingTalk.listenAgain(1));
     assertFalse(FloatingTalk.listenAgain(FloatingTalk.MAX_ROUNDS));
   }
+
+  @Test
+  public void givenAnswerRunning_whenInterrupting_thenStopsThatTurn() {
+    // given: 코디가 답하는 중인 턴
+    UUID turn = UUID.fromString("11111111-2222-3333-4444-555555555555");
+
+    // when
+    String path = FloatingTalk.stopPath(turn);
+
+    // then: 그 턴(답과 휴대폰 일)을 멈추는 곳
+    assertEquals("/api/dashboard/codi-agent/conversation/turns/11111111-2222-3333-4444-555555555555/stop", path);
+  }
+
+  @Test
+  public void givenNoTurn_whenPausing_thenStopsPhoneWorkOnly() {
+    // given / when / then
+    assertEquals(PhoneNow.STOP_PATH, FloatingTalk.stopPath(null));
+  }
 }

@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.Looper;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
@@ -47,8 +46,6 @@ final class FloatingCodi {
   private final Context context;
   private final String origin;
   private final Handler main = new Handler(Looper.getMainLooper());
-  private final HandlerThread thread = new HandlerThread("codi-floating");
-  private Handler worker;
   private LinearLayout panel;
   private TextView face;
   private TextView answer;
@@ -63,8 +60,8 @@ final class FloatingCodi {
   private int panelY = -1;
   private TextView grip;
   private volatile boolean sending;
-  private volatile boolean ignoreAnswer;
-  private String queued;
+  /** 지금 화면에 답을 띄울 턴. 끊거나 멈추면 바뀌어 늦게 온 옛 답은 버린다. */
+  private volatile UUID turnId;
   /** 말을 이어 하는 중: 한 마디를 받아 적으면 다시 듣는다(「보내기」·「멈춤」·「접기」나 조용해질 때까지). */
   private boolean keepListening;
   private int rounds;
@@ -110,13 +107,10 @@ final class FloatingCodi {
   }
 
   private void start() {
-    thread.start();
-    worker = new Handler(thread.getLooper());
     main.post(this::showFace);
   }
 
   private void finish() {
-    thread.quitSafely();
     main.post(this::remove);
   }
 
@@ -318,7 +312,9 @@ final class FloatingCodi {
     if (!FloatingTalk.worthSending(said)) { missed(false); return; }
     typed.setText(FloatingTalk.joined(typed.getText(), said));
     typed.setSelection(typed.getText().length());
-    if (!sending) say(FloatingTalk.HEARD);
+    // 코디가 답하는 중에 말하면 그 답을 끊고 바로 보낸다(원장 2026-12-16 「답하다가 중간에 끊고 말로 바로 보내기」).
+    if (sending) { send(typed.getText().toString()); return; }
+    say(FloatingTalk.HEARD);
     // 화면에 넘어가도 말이 끝난 게 아니면 계속 듣는다(원장 2026-12-16). 보내기는 사람이 누른다.
     if (keepListening && FloatingTalk.listenAgain(++rounds)) main.postDelayed(this::listenMore, 300);
     else keepListening = false;
@@ -347,17 +343,18 @@ final class FloatingCodi {
   private void pause() {
     keepListening = false;
     if (ears != null) ears.cancel();
-    queued = null;
-    if (sending) ignoreAnswer = true;
+    UUID old = sending ? turnId : null;
+    turnId = null;
     sending = false;
     say(FloatingTalk.PAUSED);
-    new Thread(this::stopPhoneWork, "codi-floating-stop").start();
+    new Thread(() -> stopWork(old), "codi-floating-stop").start();
   }
 
-  private void stopPhoneWork() {
+  /** 돌던 턴을 멈춘다(그 턴이 시킨 휴대폰 일도 함께). 턴이 없으면 휴대폰 일만 멈춘다. 작업 스레드에서 부른다. */
+  private void stopWork(UUID turn) {
     HttpURLConnection connection = null;
     try {
-      connection = (HttpURLConnection) new URL(origin + PhoneNow.STOP_PATH).openConnection();
+      connection = (HttpURLConnection) new URL(origin + FloatingTalk.stopPath(turn)).openConnection();
       connection.setRequestMethod("POST");
       connection.setConnectTimeout(5000);
       connection.setReadTimeout(5000);
@@ -426,39 +423,33 @@ final class FloatingCodi {
   private void send(String said) {
     if (!FloatingTalk.worthSending(said)) return;
     keepListening = false;
-    if (sending) {
-      // 답하는 중에 보낸 말은 지우지 않고 답이 끝나면 이어서 보낸다.
-      queued = FloatingTalk.joined(queued, said);
-      typed.setText("");
-      answer.append("\n\n나: " + said.trim() + "\n" + FloatingTalk.QUEUED);
-      return;
-    }
+    // 답하는 중이면 그 턴을 끊고(서버에서 멈춤) 새 말을 바로 보낸다.
+    UUID interrupted = sending ? turnId : null;
+    UUID turn = UUID.randomUUID();
+    turnId = turn;
     sending = true;
-    ignoreAnswer = false;
     typed.setText("");
     place(false);
     say("나: " + said.trim() + "\n\n" + FloatingTalk.THINKING);
     TaskBubble.watch(context);
-    worker.post(() -> {
+    new Thread(() -> {
+      if (interrupted != null) stopWork(interrupted);
       String shown;
       try {
-        shown = talk(said);
+        shown = talk(said, turn);
       } catch (Exception failure) {
         shown = FloatingTalk.FAILED;
       }
       String line = "나: " + said.trim() + "\n\n코디: " + shown;
       main.post(() -> {
-        if (ignoreAnswer) { ignoreAnswer = false; return; }
+        if (!turn.equals(turnId)) return; // 끊었거나 멈춘 턴의 늦은 답
         sending = false;
         say(line);
-        String next = queued;
-        queued = null;
-        if (next != null) send(next);
       });
-    });
+    }, "codi-floating-talk").start();
   }
 
-  private String talk(String said) throws Exception {
+  private String talk(String said, UUID turn) throws Exception {
     HttpURLConnection connection = (HttpURLConnection) new URL(origin + FloatingTalk.PATH).openConnection();
     try {
       connection.setRequestMethod("POST");
@@ -472,7 +463,7 @@ final class FloatingCodi {
       connection.setRequestProperty("Origin", origin);
       String cookie = CookieManager.getInstance().getCookie(origin);
       if (cookie != null) connection.setRequestProperty("Cookie", cookie);
-      byte[] body = FloatingTalk.request(said, UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
+      byte[] body = FloatingTalk.request(said, turn).getBytes(StandardCharsets.UTF_8);
       try (OutputStream out = connection.getOutputStream()) {
         out.write(body);
       }

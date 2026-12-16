@@ -112,7 +112,6 @@ final class FloatingTalk {
   static final String FOLD = "접기";
   static final String PAUSE = "멈춤";
   static final String HEARD = "받아 적었어요. 더 말하거나 고친 뒤 「보내기」를 누르세요.";
-  static final String QUEUED = "(이 말은 지금 답이 끝나면 바로 보낼게요.)";
   static final String PAUSED = "멈췄어요. 다시 말하거나 써 주세요.";
   /** 말이 끝났다고 보기 전에 기다리는 조용함(밀리초). 짧으면 말하다 숨 쉬는 사이에 끊긴다. */
   static final int SILENCE_MS = 3000;
@@ -132,5 +131,10 @@ final class FloatingTalk {
   /** rounds번째 마디를 받아 적은 뒤 다시 들을까. */
   static boolean listenAgain(int rounds) {
     return rounds < MAX_ROUNDS;
+  }
+
+  /** 멈출 곳: 돌던 대화 턴이 있으면 그 턴(답 만들기와 그 턴의 휴대폰 일을 함께 멈춤), 없으면 휴대폰 일만. */
+  static String stopPath(java.util.UUID turn) {
+    return turn == null ? PhoneNow.STOP_PATH : PATH + "/turns/" + turn + "/stop";
   }
 }
