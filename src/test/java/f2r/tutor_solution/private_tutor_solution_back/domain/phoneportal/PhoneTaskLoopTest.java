@@ -1560,4 +1560,38 @@ class PhoneTaskLoopTest {
     assertThat(result.status()).isEqualTo(Status.DONE);
     assertThat(kept).isEmpty();
   }
+
+  @Test
+  void givenOwnerTouchedAfterCodiActed_whenNextStep_thenCodiLetsGoAndAsksToContinue() {
+    // given: 코디가 3초 전에 눌렀고 원장이 0.5초 전에 다른 앱을 눌렀다(상태를 읽을 때마다 10초가 흐른다)
+    String touched = state("Instagram", text("글", 200)).replace("\"keyboardVisible\":false",
+        "\"keyboardVisible\":false,\"userTouchMsAgo\":500,\"codiActionMsAgo\":3000");
+    access.issue(7, true);
+    var phone = new FakePortal().attach(connections, 7).answer("state", params -> { now = now.plusSeconds(10); return touched; })
+        .answer("screenshot", params -> PNG);
+    connections.open(7, phone);
+    moves.add(move("phone_done", "result", "완료"));
+    // when
+    var result = loop(5, 600).run(7, "인스타 글 요약해서 기억해 둬");
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.summary()).contains("손을 뗐어요", "이어서 해");
+  }
+
+  @Test
+  void givenTouchTimes_whenTookOver_thenOnlyTouchAfterCodiActionAfterQuiet() {
+    // given
+    var json = new tools.jackson.databind.ObjectMapper();
+    java.util.function.BiFunction<Long, Long, tools.jackson.databind.JsonNode> st = (user, codi) ->
+        json.readTree("{\"phone_state\":{\"userTouchMsAgo\":" + user + ",\"codiActionMsAgo\":" + codi + "}}");
+    // when / then
+    assertThat(PhoneTaskLoop.tookOver(st.apply(500L, 3000L), 10_000)).isTrue();
+    // 원장 차례가 끝나기 전 코디 동작(지난 작업 등)은 따지지 않는다
+    assertThat(PhoneTaskLoop.tookOver(st.apply(500L, 3000L), 2_000)).isFalse();
+    // 코디가 움직인 뒤에는 만지지 않았다
+    assertThat(PhoneTaskLoop.tookOver(st.apply(5000L, 3000L), 10_000)).isFalse();
+    // 기록 없음(바깥 도우미 앱)
+    assertThat(PhoneTaskLoop.tookOver(st.apply(-1L, 3000L), 10_000)).isFalse();
+    assertThat(PhoneTaskLoop.tookOver(json.readTree("{\"phone_state\":{}}"), 10_000)).isFalse();
+  }
 }

@@ -118,6 +118,36 @@ final class HandsWire {
         .put("device_context", new JSONObject().put("screen_bounds", new JSONObject().put("width", width).put("height", height)));
   }
 
+  /** 코디 자신의 동작 뒤 이 시간 안의 누르기 기록은 코디 동작이 낸 것으로 본다. */
+  static final long OWN_ECHO_MS = 2500;
+  /** AccessibilityEvent.TYPE_VIEW_CLICKED·TYPE_VIEW_LONG_CLICKED 값(순수 자바 시험에서도 쓰려고 숫자로). */
+  static final int CLICKED = 1, LONG_CLICKED = 2;
+  private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
+      "tap", "swipe", "global", "app", "app/deep-link", "keyboard/input"));
+
+  /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
+  static boolean acts(String method) {
+    return method != null && ACTIONS.contains(method);
+  }
+
+  /** 사람이 다른 앱을 누른 것인가: 누르기·길게 누르기만, 코디 앱 자신(말풍선·승인)은 빼고, 코디 동작 직후 메아리는 뺀다. */
+  static boolean userTouch(int eventType, String packageName, String ownPackage, long now, long codiActedAt) {
+    if (eventType != CLICKED && eventType != LONG_CLICKED) return false;
+    if (packageName == null || packageName.equals(ownPackage)) return false;
+    return codiActedAt <= 0 || now - codiActedAt > OWN_ECHO_MS;
+  }
+
+  /** 몇 ms 전인가(-1 = 없음). */
+  static long msAgo(long now, long at) {
+    return at <= 0 ? -1 : Math.max(0, now - at);
+  }
+
+  /** 화면 상태에 「사람이 누른 때·코디가 움직인 때」(몇 ms 전)를 붙인다. */
+  static JSONObject touched(JSONObject state, long userTouchMsAgo, long codiActionMsAgo) throws JSONException {
+    state.getJSONObject("phone_state").put("userTouchMsAgo", userTouchMsAgo).put("codiActionMsAgo", codiActionMsAgo);
+    return state;
+  }
+
   /** codi/a11y 답: 손이 서버에 붙어 있으면 접근성은 켜져 있다. */
   static JSONObject accessibility(boolean bound) throws JSONException {
     return new JSONObject().put("state", bound ? "on" : "off").put("bound", bound);
