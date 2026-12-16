@@ -149,4 +149,41 @@ public class HandsWireTest {
     assertNull(HandsWire.readLink(HandsWire.saveLink("wss://example.kr/ws/phone-portal", "nope")));
     assertNull(HandsWire.readLink(""));
   }
+
+  @Test
+  public void givenClickInOtherAppLongAfterCodi_whenUserTouch_thenCounted() {
+    // given / when / then
+    assertTrue(HandsWire.userTouch(HandsWire.CLICKED, "com.instagram.android", "kr.co.feel2real.codi", 10_000, 5_000));
+    assertTrue(HandsWire.userTouch(HandsWire.LONG_CLICKED, "com.instagram.android", "kr.co.feel2real.codi", 10_000, 0));
+  }
+
+  @Test
+  public void givenCodiEchoOwnAppOrOtherEvent_whenUserTouch_thenIgnored() {
+    // given / when / then: 코디 동작 직후 메아리, 코디 앱 자신(말풍선·승인), 창 바뀜은 사람 손이 아니다
+    assertFalse(HandsWire.userTouch(HandsWire.CLICKED, "com.instagram.android", "kr.co.feel2real.codi", 10_000, 9_000));
+    assertFalse(HandsWire.userTouch(HandsWire.CLICKED, "kr.co.feel2real.codi", "kr.co.feel2real.codi", 10_000, 0));
+    assertFalse(HandsWire.userTouch(32, "com.instagram.android", "kr.co.feel2real.codi", 10_000, 0));
+    assertFalse(HandsWire.userTouch(HandsWire.CLICKED, null, "kr.co.feel2real.codi", 10_000, 0));
+  }
+
+  @Test
+  public void givenActionsAndReads_whenActs_thenOnlyScreenChangingCommands() {
+    // given / when / then
+    assertTrue(HandsWire.acts("tap"));
+    assertTrue(HandsWire.acts("keyboard/input"));
+    assertFalse(HandsWire.acts("state"));
+    assertFalse(HandsWire.acts("screenshot"));
+    assertFalse(HandsWire.acts(null));
+  }
+
+  @Test
+  public void givenTimes_whenStateTouched_thenMsAgoAddedToPhoneState() throws Exception {
+    // given
+    JSONObject state = HandsWire.state(null, "인스타그램", "com.instagram.android", false, 1080, 2400);
+    // when
+    HandsWire.touched(state, HandsWire.msAgo(10_000, 9_000), HandsWire.msAgo(10_000, 0));
+    // then
+    assertEquals(1000, state.getJSONObject("phone_state").getLong("userTouchMsAgo"));
+    assertEquals(-1, state.getJSONObject("phone_state").getLong("codiActionMsAgo"));
+  }
 }

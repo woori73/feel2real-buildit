@@ -93,6 +93,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     /** 결과를 누군가에게 이미 넘겼는가(기다린 호출 또는 late). 두 번 넘기지 않는다. */
     final java.util.concurrent.atomic.AtomicBoolean reported = new java.util.concurrent.atomic.AtomicBoolean();
     volatile Instant progress;
+    /** 원장 차례(기다림·물음)가 끝난 때. 그 뒤로 코디가 움직였는데 원장이 화면을 만지면 손을 뗀다. */
+    volatile Instant quiet;
     volatile boolean cancelled;
     volatile int step;
     volatile String last;
@@ -525,6 +527,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       String typed = null;
       // 연결 바뀜·일시 거절에서 다시 이어 간 횟수(같은 작업 안).
       int recoveries = 0;
+      task.quiet = clock.instant();
       for (step = 1; step <= maxSteps; step++) {
         try {
           if (task.cancelled) {
@@ -537,6 +540,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             return result(Status.TIMEOUT, "시간 안에 끝내지 못해 멈췄어요" + reached(task) + ". 이어서 하려면 다시 말씀해 주세요.", null, shots, step - 1);
           }
           var state = links.call(userId, PortalProtocol.state());
+          if (tookOver(state, Duration.between(task.quiet, clock.instant()).toMillis())) {
+            log(userId, runId, step, "loop", "user_took_over");
+            return result(Status.HUMAN_INPUT, USER_TOOK_OVER, null, shots, step - 1);
+          }
           var screen = PhoneScreen.parse(state);
           accessibilityOff.remove(userId);
           task.seen = seen(screen);
@@ -1257,6 +1264,21 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    * 원장이 직접 할 단계(로그인·비밀번호·본인인증·동의)를 그 앱 화면에서 기다린다. 코디 화면으로 돌아가 카드를 띄우지 않는다(원장 2026-12-16:
    * 「코디 화면에 뜬 요청은 사용자 눈에 안 보임」). 진행 상황(코디 대화의 「진행 중」)에는 「원장님 차례」를 보인다. 끝나면 true.
    */
+  static final String USER_TOOK_OVER = "원장님이 화면을 직접 만지셔서 코디가 손을 뗐어요. 이어서 하려면 「이어서 해」라고 말씀해 주세요.";
+
+  /**
+   * 코디가 움직인 뒤 원장이 화면을 만졌는가(스카이다이브 영상에서 배움, 원장 2026-12-16 — 사람이 손대면 바로 양보).
+   * 코디 손이 화면 상태에 「사람이 누른 때·코디가 움직인 때」(몇 ms 전)를 붙인다. 코디 동작이 원장 차례가 끝난 뒤(quiet)에
+   * 있었고 그보다 나중에 사람이 눌렀을 때만 참. 값이 없는 연결(바깥 도우미 앱)은 늘 거짓.
+   */
+  static boolean tookOver(JsonNode state, long msSinceQuiet) {
+    if (state == null) return false;
+    var phone = state.path("phone_state");
+    long user = phone.path("userTouchMsAgo").asLong(-1);
+    long codi = phone.path("codiActionMsAgo").asLong(-1);
+    return user >= 0 && codi >= 0 && codi < msSinceQuiet && user < codi;
+  }
+
   private boolean waitForUser(long userId, Task task, String runId, int step, String what, boolean loginStep) {
     String before = task.seen;
     task.last = "원장님 차례: " + what + " — 끝나면 코디가 이어서 해요";
@@ -1268,6 +1290,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       var now = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
       if (userFinished(now, loginStep, before)) {
         task.seen = seen(now);
+        task.quiet = clock.instant();
         log(userId, runId, step, "wait_user", "done");
         return true;
       }
@@ -1312,6 +1335,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } finally {
       task.ask = null;
       task.answer = null;
+      task.quiet = clock.instant();
     }
   }
 
@@ -1339,6 +1363,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       task.ask = null;
       task.askFree = false;
       task.reply = null;
+      task.quiet = clock.instant();
     }
   }
 

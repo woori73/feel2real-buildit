@@ -52,6 +52,9 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   private final ExecutorService work = Executors.newSingleThreadExecutor();
   private HandsSocket socket;
   private BroadcastReceiver linkReceiver;
+  /** 코디가 마지막으로 움직인 때·사람이 다른 앱을 마지막으로 누른 때(부팅 뒤 ms, 0 = 없음). 화면 내용은 남기지 않는다. */
+  private volatile long codiActedAt;
+  private volatile long userTouchedAt;
 
   /** 연결 정보를 저장하고 손에게 알린다(코디 화면 프로세스에서 부른다). */
   static void saveLink(Context context, String url, String token) throws Exception {
@@ -130,7 +133,13 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   @Override
   public void onAccessibilityEvent(AccessibilityEvent event) {
-    // 화면을 지켜보지 않는다. 서버가 물을 때만 읽는다.
+    // 화면을 지켜보지 않는다(읽기는 서버가 물을 때만). 사람이 다른 앱을 누른 「시각」만 적어 두어, 코디가 일하는 중에
+    // 원장님이 화면을 만지면 서버가 바로 손을 뗀다(스카이다이브 영상에서 배움, 원장 2026-12-16).
+    if (event == null) return;
+    CharSequence pkg = event.getPackageName();
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (HandsWire.userTouch(event.getEventType(), pkg == null ? null : pkg.toString(), getPackageName(), now, codiActedAt))
+      userTouchedAt = now;
   }
 
   @Override
@@ -154,6 +163,16 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private Object run(String method, JSONObject params) throws Exception {
+    boolean acts = HandsWire.acts(method);
+    if (acts) codiActedAt = android.os.SystemClock.elapsedRealtime();
+    try {
+      return act(method, params);
+    } finally {
+      if (acts) codiActedAt = android.os.SystemClock.elapsedRealtime();
+    }
+  }
+
+  private Object act(String method, JSONObject params) throws Exception {
     switch (method) {
       case "codi/a11y":
         return HandsWire.accessibility(true);
@@ -190,7 +209,9 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (root == null) throw new IllegalStateException("no_active_window");
     String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
     int[] size = screenSize();
-    return HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]);
+    long now = android.os.SystemClock.elapsedRealtime();
+    return HandsWire.touched(HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]),
+        HandsWire.msAgo(now, userTouchedAt), HandsWire.msAgo(now, codiActedAt));
   }
 
   private static HandsWire.Node copy(AccessibilityNodeInfo info, int depth) {
