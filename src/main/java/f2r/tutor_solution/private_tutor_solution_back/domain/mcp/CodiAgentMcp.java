@@ -161,6 +161,77 @@ public class CodiAgentMcp {
     return summary.isEmpty() ? head : head + "\n" + summary;
   }
 
+  /** 구독 Claude가 코디 두뇌(원장 2026-12-16): 외부 커넥터에서 코디 손·비서들에게 묻기. 승인 카드는 원장 코디 앱 대화에 뜬다. */
+  public static final String EXT_PHONE_TASK = "codi_phone_task";
+  public static final String EXT_PHONE_SCREEN = "codi_phone_screen";
+  public static final String EXT_ASK = "codi_ask_assistants";
+
+  /** 바깥 Claude(외부 커넥터)가 부른 코디 손·비서 묻기. 사용자는 연결의 주인으로만 정해진다. */
+  public Object external(McpOAuth.Identity identity, String name, JsonNode args) {
+    var principal = identity.principal();
+    long owner = principal.userId();
+    if (EXT_ASK.equals(name)) return externalAsk(identity, args);
+    if (phoneTasks == null || !phoneTasks.offered(owner))
+      return Map.of("status", "NOT_CONNECTED", "summary", "코디 앱의 「코디 손」이 연결되지 않았어요.", "setupUrl", "/codi/phone");
+    if (EXT_PHONE_SCREEN.equals(name)) {
+      var read = phoneTasks.readScreen(owner);
+      var reply = screenReadReply(read);
+      return read.screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, read.screenshot());
+    }
+    String goal = args.path("goal").asText("").strip();
+    if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
+    long academy = access.requireAcademy(principal);
+    String grant = identity.grantId();
+    boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(owner);
+    var result = phoneTasks.start(owner, academy, goal, "connector:" + grant, phoneToolWait,
+        late -> postPhoneResult(grant, owner, academy, late));
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL)
+      postPhoneResult(grant, owner, academy, result);
+    var metadata = externalPhoneReply(result, stopped);
+    if (result.screenshots().isEmpty()) return metadata;
+    int from = Math.max(0, result.screenshots().size() - PHONE_TASK_MAX_IMAGES);
+    return new McpGateway.MultiImageBlocks(metadata, result.screenshots().subList(from, result.screenshots().size()));
+  }
+
+  /** 바깥 Claude에 돌려줄 휴대폰 작업 결과 글. 승인이 필요하면 코디 앱 대화의 카드를 안내한다. */
+  static LinkedHashMap<String, Object> externalPhoneReply(
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result result, boolean stopped) {
+    var metadata = new LinkedHashMap<String, Object>();
+    metadata.put("status", result.status().name());
+    metadata.put("summary", result.summary());
+    metadata.put("steps", result.steps());
+    if (result.screen() != null) metadata.put("screen", result.screen());
+    if (stopped) metadata.put("stoppedRunning", true);
+    switch (result.status()) {
+      case RUNNING -> metadata.put("note", "휴대폰에서 계속 진행 중입니다. 같은 goal로 다시 부르면 이어서 기다립니다. 끝나면 코디 앱 대화에도 결과가 올라갑니다.");
+      case BUSY -> metadata.put("note", "다른 휴대폰 작업이 진행 중입니다. 지금 요청이 우선이면 stopRunning=true로 다시 부르세요.");
+      case NEEDS_APPROVAL -> metadata.put("note", "마지막 버튼 앞에서 멈췄습니다. 사용자 코디 앱 대화에 승인 카드를 띄웠고, 사용자가 눌러야 실행합니다. 아직 누르지 않았습니다.");
+      case NOT_CONNECTED, OFFLINE -> metadata.put("setupUrl", "/codi/phone");
+      default -> { }
+    }
+    return metadata;
+  }
+
+  private Object externalAsk(McpOAuth.Identity identity, JsonNode args) {
+    if (asks == null) throw McpOAuth.error(403, "tool_not_granted");
+    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
+    if (inbox == null) throw McpOAuth.error(503, "codi_unavailable");
+    var principal = identity.principal();
+    long academy = access.requireAcademy(principal);
+    var ids = new ArrayList<String>();
+    args.path("assistants").forEach(n -> ids.add(n.asText("")));
+    var plan = asks.plan(principal.forCodiAcademy(academy), args.path("question").asText(""), ids);
+    var card = new Decision(UUID.randomUUID().toString(), identity.grantId(), ASK_START, json.valueToTree(plan.arguments()),
+        plan.summary());
+    inbox.post(principal.forCodiAcademy(academy), academy, "Claude가 비서들에게 물어볼 준비를 했어요. 아래 카드에서 확인해 주세요.", List.of(card));
+    var out = new LinkedHashMap<String, Object>();
+    out.put("status", "AWAITING_OWNER_BUTTON");
+    out.put("assistants", plan.targets().stream().map(t -> Map.of("id", t.assistantId(), "name", t.name(), "route", t.route(),
+        "reason", t.reason())).toList());
+    out.put("note", "사용자 코디 앱 대화에 「비서들에게 묻기」 승인 카드를 띄웠습니다. 누르면 코디 손이 보내고, 답은 비서방(assistant_room_read)에 올라옵니다. 아직 보내지 않았습니다.");
+    return out;
+  }
+
   static Map<String, Object> phoneTaskDefinition() {
     return Map.of("name", PHONE_TASK,
         "description", "사용자 본인의 휴대폰(「내 폰 연결」, 코디 앱 안의 「코디 손」, 예전 별도 앱 「코디 도우미」)에서 화면을 보고 눌러 goal을 끝까지 합니다."
@@ -585,8 +656,8 @@ public class CodiAgentMcp {
   static List<Map<String, Object>> forCodiChat(List<Map<String, Object>> tools, boolean wikiAttached) {
     return tools.stream()
         .filter(t -> !(wikiAttached && WIKI_FINAL_CONTEXT.equals(t.get("name"))))
-        // 훈련 통로는 바깥 Claude가 코디를 훈련하는 길이라 코디 자신의 대화에는 없다(2026-12-16).
-        .filter(t -> !McpGateway.TRAINING_TOOLS.contains(t.get("name")))
+        // 훈련 통로·바깥 Claude의 코디 손 지휘는 외부 커넥터 전용이다(코디 대화에는 phone_task 등 같은 일을 하는 도구가 있다, 2026-12-16).
+        .filter(t -> !McpGateway.EXTERNAL_ONLY.contains(t.get("name")))
         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
   }
 

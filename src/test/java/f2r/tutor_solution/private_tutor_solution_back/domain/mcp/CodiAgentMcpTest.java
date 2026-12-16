@@ -169,7 +169,10 @@ class CodiAgentMcpTest {
       // when
       var identity = codi.identity(turn);
       var app = codi.tools(turn, identity);
-      var external = codi.tools(null, identity);
+      var external = new java.util.ArrayList<>(codi.tools(null, identity));
+      // 바깥 Claude의 코디 손 지휘·훈련 도구는 외부 전용(코디 대화에는 phone_task 등이 있다, 2026-12-16)
+      assertThat(external).extracting(tool -> tool.get("name")).contains(CodiAgentMcp.EXT_PHONE_TASK);
+      external.removeIf(tool -> McpGateway.EXTERNAL_ONLY.contains(tool.get("name")));
 
       // then: 같은 도구·같은 입력 형식·같은 설명 전문(2026-12-14 설명 줄이기 철거)
       assertThat(app).isEqualTo(external);
