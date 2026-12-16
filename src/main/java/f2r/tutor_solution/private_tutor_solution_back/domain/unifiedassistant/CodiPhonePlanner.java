@@ -55,6 +55,7 @@ LG ThinQ 로봇청소기는 사용자가 말한 시작·정지·충전대 복귀
     all.put("phone_open_link", Map.of("url", "string"));
     all.put("phone_wait_user", Map.of("what", "string"));
     all.put("phone_ask_user", Map.of("question", "string"));
+    all.put("phone_keep", Map.of("title", "string", "summary", "string"));
     all.put("phone_open_panel", Map.of("which", "string"));
     all.put("phone_ask_device_assistant", Map.of("question", "string", "feature", "string", "refresh", "boolean"));
     return Map.copyOf(all);
@@ -67,6 +68,7 @@ LG ThinQ 로봇청소기는 사용자가 말한 시작·정지·충전대 복귀
 - 한 길이 막히면(그 비서에 기능 없음, 화면에 메뉴 없음 등) 보고하고 끝내지 말고 다른 길(그 기관의 앱·웹 주소·다른 비서·설정 검색)을 3번까지 더 시도합니다.
 - 로그인·비밀번호·인증번호·본인인증(카카오 간편인증 등)·약관 동의처럼 원장님만 할 수 있는 단계를 만나면 phone_done으로 끝내지 말고 phone_wait_user(what="로그인" 같은 짧은 말)를 부릅니다. 서버가 그 화면에서 원장님이 마칠 때까지 기다렸다가 이어서 다음 걸음을 줍니다. 코디 화면으로 돌아가지 않습니다.
 - 원장님만 아는 것(어느 방·누구에게, 무슨 말로, 여러 개 중 무엇)이 목표에 없고 화면으로도 알 수 없으면 짐작하지 말고 phone_ask_user(question="한 문장 질문")로 묻습니다. 원장님 답이 다음 관찰 자료에 「원장님 답:」으로 옵니다. 알 수 있는 것은 묻지 않습니다.
+- 「기억해 둬」「저장해 둬」「스크랩」「요약해서 기억」처럼 지금 보는 글·영상을 남기라고 하면: 화면 글(long_text)과 사진을 끝까지 읽고(길면 phone_scroll로 넘겨 이어 읽기, 유튜브는 제목·설명·자막·고정 댓글), 핵심을 3~7줄로 요약해 phone_keep(title="짧은 제목", summary="요약 + 글쓴이·출처")를 부릅니다. 시킨 말이 승인이므로 따로 묻지 않습니다. 남긴 뒤 phone_done(result="완료 · 코디 스크랩에 남김: 제목 + 요약 한 줄")로 끝냅니다. 비밀번호·연락처·계좌번호는 요약에 넣지 않습니다.
 - 결제·송금·삭제·사람에게 보내기 같은 마지막 동작만 phone_ask_approval을 씁니다. 그 밖의 단추(다음·확인·열기·시작 등)는 묻지 않고 phone_tap으로 누릅니다.
 - 원장님 본인의 일에 필요한 정보(원장님 계정의 자료·내역 등)는 피하지 말고 읽어 일에 씁니다. 다만 비밀번호·카드번호·계좌번호는 입력·기록하지 않고, 학생·학부모 이름·연락처는 다른 AI에 보내지 않습니다.
 - phone_done(result)는 목표를 이뤘거나, 3번 우회해도 막혔을 때만 부릅니다. result 첫 줄에 「완료」·「부분 완료」·「막힘」 중 하나와 이유를 적고, 막혔으면 원장님이 할 일 하나를 적습니다.

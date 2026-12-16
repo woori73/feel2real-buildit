@@ -66,6 +66,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private final Duration reconnectWait;
   private final PhoneAiChannels aiChannels;
   private final PhoneHowToStore howtos;
+  /** 「이거 기억해 둬」 저장 창구(코디 스크랩). 없으면 남기지 못했다고 답한다. */
+  private PhoneKeeper keeper = PhoneKeeper.NONE;
   /**
    * 사용자별 진행 중 작업(같은 휴대폰에 한 번에 하나). 걸음마다 progress를 갱신하고, {@link #STALE} 동안 걸음이 없거나
    * 작업 한도 + STALE을 넘긴 작업은 멈춘 것으로 보고 새 작업이 넘겨받는다(멈춘 작업은 다음 걸음에서 CANCELLED로 끝난다).
@@ -178,6 +180,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     this.maxSteps = maxSteps;
     this.taskLimit = Duration.ofSeconds(taskSeconds);
     this.settleMs = settleMs;
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setKeeper(PhoneKeeper keeper) {
+    this.keeper = keeper == null ? PhoneKeeper.NONE : keeper;
   }
 
   @Override
@@ -689,6 +696,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
               return result(Status.HUMAN_INPUT, "여쭤본 것에 답이 없어 멈췄어요: " + question
                   + " 답을 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
+            }
+            case "phone_keep" -> {
+              // 「이거 기억해 둬」: 지금 화면 사진과 두뇌가 읽은 요약을 코디 스크랩에 남긴다(원장 2026-12-16). 시킨 말이 곧 승인이다.
+              String summary = clip(text(args.get("summary")), 4000);
+              if (summary.isBlank()) {
+                remember(recent, "기억할 요약이 비어 있어 남기지 않았어요(화면을 읽고 요약을 넣어 다시 부르세요)");
+                continue;
+              }
+              String title = clip(text(args.get("title")), 200);
+              byte[] image = jpeg == null ? null : Base64.getDecoder().decode(jpeg);
+              long academy = task.academy == null ? 0L : task.academy;
+              boolean saved = keeper.keep(userId, academy, screen.app(), title, summary, image);
+              remember(recent, saved ? "코디 스크랩에 남겼음: " + (title.isBlank() ? clip(summary, 40) : title)
+                  : "코디 스크랩에 남기지 못했어요");
+              log(userId, runId, step, "keep", saved ? "ok" : "failed");
+              continue;
             }
             case "phone_scroll" -> {
               scroll(userId, screen, text(args.get("dir")));
