@@ -230,4 +230,15 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.loginAction(null)).isFalse();
     assertThat(PhoneSafety.finalAction(button("로그인"))).isTrue();
   }
+
+  @Test
+  void givenTermsAgreeAndSignUpButtons_whenChecked_thenNotFinalButPaymentStillIs() {
+    // given: 약관 동의·가입은 코디가 하고, 결제·삭제·보내기는 그대로 마지막 동작(원장 2026-12-16)
+    // when / then
+    assertThat(PhoneSafety.finalAction(button("확인 및 동의"))).isFalse();
+    assertThat(PhoneSafety.finalAction(button("가입하기"))).isFalse();
+    assertThat(PhoneSafety.finalAction(button("결제하기"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("삭제"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("보내기"))).isTrue();
+  }
 }
