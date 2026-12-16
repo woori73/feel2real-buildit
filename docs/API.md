@@ -1064,6 +1064,7 @@ LMS 주소가 성립하지 않는다(404).
 - 기록: `temporary_password_issues`에 대상·발급자·발급 시각, `expires_at=NULL`. 비밀번호 없음.
 - 실패: 회원 없음·(가입 이메일도 받는 주소도 없음)/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
 - 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 회원은 발급 창의 받는 주소 칸을 쓴다.
+- 코디 도구(MCP) `f2r_member_temp_password` (ADMIN·coord:draft 전용, 원장 TUTOR 불가): `{requestId, loginId, email?}`로 초안(kind `MEMBER_TEMP_PASSWORD`)을 만든다. 초안·결과에는 아이디와 가린 받는 주소만 보인다. 가입 이메일이 있으면 그 주소, 없으면 email(생략 시 「아이디@naver.com」). 관리자가 대화에서 동의해 `f2r_confirm`(또는 승인 화면 버튼)해야 위 발급과 같은 서비스로 발송한다. 대시보드 빠른 승인 불가, `f2r_undo` 불가.
 
 ### ✅ POST /api/auth/password-reset/confirm
 

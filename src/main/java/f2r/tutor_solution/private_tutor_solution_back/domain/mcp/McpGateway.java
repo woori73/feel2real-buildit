@@ -211,7 +211,7 @@ public class McpGateway {
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
-      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list");
+      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password");
 
   // 원장(TUTOR)은 자기 학원 일 전체를 초안 → 확인으로 한다(원장 결정 2026-12-14: 반 관리·학생 정보 수정·채점 정답 참고 포함).
   // 학원은 언제나 로그인한 원장으로 정해진다(서비스의 allowedBusiness·requireLinkedStudent). 제작·렌더 작업자 도구와 게시는 F2R 관리자 몫이다.
@@ -1140,6 +1140,12 @@ public class McpGateway {
         Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
             "studentIds", Map.of("type", "array", "items", positiveId()),
             "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));
+    out.add(draftTool("f2r_member_temp_password",
+        "F2R 관리자 전용. 회원 한 명(아이디 loginId 정확히 일치)에게 임시 비밀번호 메일을 보내는 초안을 만듭니다."
+            + " 가입 이메일이 있으면 그 주소로, 없으면 email(생략하면 「아이디@naver.com」)로 보냅니다. 받는 주소는 회원 정보에 저장하지 않습니다."
+            + " summary.title(아이디·가린 받는 주소)을 보여 주고 관리자가 대화에서 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요."
+            + " 비밀번호 원문은 메일로만 나가며 응답·대화에 나오지 않습니다. 되돌릴 수 없고, 회원은 로그인하면 새 비밀번호를 정해야 합니다.",
+        Map.of("requestId", string(), "loginId", string(), "email", string()), List.of("requestId", "loginId")));
     out.add(tool("f2r_assignment_status",
         "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
             + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다."
@@ -1760,6 +1766,8 @@ public class McpGateway {
               HitReports.decode(args.path("decision"), HitReports.Decision.class)));
           case "f2r_hit_report_prepare_confirmation" -> coord.requestHitReportConfirmation(identity.principal(),
               identity.grantId(), text(args, "requestId"), args.path("reportId").asLong(), oauth.base());
+          case "f2r_member_temp_password" -> coord.requestMemberTempPassword(identity.principal(), identity.grantId(),
+              text(args, "requestId"), text(args, "loginId"), args.hasNonNull("email") ? text(args, "email") : null, oauth.base());
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),

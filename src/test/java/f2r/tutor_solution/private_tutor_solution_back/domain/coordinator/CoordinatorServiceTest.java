@@ -77,6 +77,38 @@ class CoordinatorServiceTest {
     verify(access, never()).allowedBusinesses(any());
   }
 
+  @Test
+  @DisplayName("given 관리자 임시 비밀번호 초안 when 대화 동의 then 발송·가린 주소 안내·되돌리기 불가")
+  void givenMemberTempPasswordDraft_whenConfirmedInChat_thenSentAndNotUndoable() {
+    // given
+    var tool = mock(CoordMemberTempPassword.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "memberTempPasswords", tool);
+    when(tool.prepare(ADMIN, "sample01", null)).thenReturn(new CoordActions.Draft(CoordMemberTempPassword.KIND,
+        Map.of("userId", 10L, "loginId", "sample01", "recipient", "sample01@naver.com", "sentTo", "sa******@naver.com"),
+        "임시 비밀번호 메일 발송 · 아이디 sample01", "임시 비밀번호 메일 발송 · 아이디 sample01"));
+    when(tool.execute(any(), any())).thenReturn(Map.of("label", "임시 비밀번호 메일 발송", "sentTo", "sa******@naver.com"));
+    var draft = service.requestMemberTempPassword(ADMIN, "test", REQ, "sample01", null, "");
+
+    // when
+    var result = service.confirmFromChat(ADMIN, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+
+    // then
+    verify(tool).execute(any(), any());
+    assertThat((String) result.get("message")).contains("sa******@naver.com").doesNotContain("sample01@naver.com");
+    assertThatThrownBy(() -> service.undoFromChat(ADMIN, (String) draft.get("jobId"), null, ""))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("given 원장(TUTOR) when 임시 비밀번호 초안 then 거절")
+  void givenTutor_whenRequestMemberTempPassword_thenDenied() {
+    // given
+    var tutor = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+    // when / then
+    assertThatThrownBy(() -> service.requestMemberTempPassword(tutor, "test", REQ, "sample01", null, ""))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
   static Clock clock(LocalDateTime t) {
     return Clock.fixed(t.atZone(KstTime.ZONE).toInstant(), KstTime.ZONE);
   }
