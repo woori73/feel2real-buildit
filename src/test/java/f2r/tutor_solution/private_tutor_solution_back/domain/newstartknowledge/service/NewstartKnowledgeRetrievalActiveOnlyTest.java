@@ -95,4 +95,44 @@ class NewstartKnowledgeRetrievalActiveOnlyTest {
         assertThat(result.get(0).getKnowledgeId()).isEqualTo(7L);
         assertThat(result.get(0).getStatus()).isEqualTo("ACTIVE");
     }
+
+    private NewstartKnowledgeItem item(Long id, String title, String tags, String content) {
+        return NewstartKnowledgeItem.builder()
+                .knowledgeId(id).sourceType(NewstartKnowledgeItem.SourceType.CASE).category("부실차주신청")
+                .title(title).summary("요약").content(content).tags(tags)
+                .status(NewstartKnowledgeItem.KnowledgeStatus.ACTIVE).confidence("HIGH").build();
+    }
+
+    @Test
+    @DisplayName("given 최신 색인 묶음과 실제 사례 when 질문 검색 then 색인은 빠지고 키워드가 많이 맞는 사례가 먼저")
+    @SuppressWarnings("unchecked")
+    void givenIndexBundlesAndCases_whenRetrieving_thenIndexDroppedAndBestMatchFirst() {
+        // given: 저장소는 최신순으로 준다(색인 묶음이 가장 최신)
+        var index = item(1L, "[수집색인·본문미확보 01/09] 신복위 검색목록", "", "부실우려 부실차주 실효 확정 연체");
+        var progress = item(2L, "[수집진행·2026-11-11] 반영 범위", "", "부실차주 확정");
+        var weak = item(3L, "[사례] 감면율 문의", "감면율", "부실차주 이야기");
+        var strong = item(4L, "[사례] 부실우려 실효 뒤 부실차주 확정까지", "부실우려,부실차주", "실효 뒤 90일 연체로 부실차주 확정");
+        when(knowledgeRepository.findAll(any(Specification.class), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(index, progress, weak, strong)));
+
+        // when
+        List<NewstartKnowledgeItemResponse> result = service.retrieveForQuestion("부실우려 실효 후 부실차주 확정", 2);
+
+        // then
+        assertThat(result).extracting(NewstartKnowledgeItemResponse::getKnowledgeId).containsExactly(4L, 3L);
+    }
+
+    @Test
+    @DisplayName("given 같은 점수 when 순위 then 받은 순서(최신순) 유지, 짧은 낱말은 점수에 넣지 않음")
+    void givenSameScore_whenRanking_thenKeepsRecencyOrder() {
+        // given
+        var newer = item(5L, "[사례] 감면율", "", "");
+        var older = item(6L, "[사례] 감면율", "", "");
+
+        // when / then
+        assertThat(NewstartKnowledgeRetrievalService.rank(List.of(newer, older), new String[]{"감면율"}, 10))
+                .extracting(NewstartKnowledgeItem::getKnowledgeId).containsExactly(5L, 6L);
+        assertThat(NewstartKnowledgeRetrievalService.score(newer, new String[]{"감", "감면율"})).isEqualTo(3);
+        assertThat(NewstartKnowledgeRetrievalService.evidence(item(7L, "[수집진행·x]", "", ""))).isFalse();
+    }
 }
