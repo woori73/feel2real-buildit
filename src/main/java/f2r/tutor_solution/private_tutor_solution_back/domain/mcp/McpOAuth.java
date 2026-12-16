@@ -793,10 +793,19 @@ public class McpOAuth {
   }
 
   public List<Map<String, Object>> history(Identity i) {
-    return db.queryForList(
+    var rows = db.queryForList(
         "SELECT id,tool,endpoint_id,outcome,duration_ms,created_at FROM mcp_audit WHERE user_id=?"
             + " ORDER BY id DESC LIMIT 100",
         i.principal().userId());
+    rows.forEach(row -> row.put("created_at", kst(row.get("created_at"))));
+    return rows;
+  }
+
+  /** 기록 시각을 한국 시간(+09:00)으로 보인다(원장 2026-12-16 「AWS 세계표준시 대신 한국 시간」). 서버 저장값은 그대로. */
+  static Object kst(Object at) {
+    if (!(at instanceof java.sql.Timestamp t)) return at;
+    return t.toInstant().atZone(f2r.tutor_solution.private_tutor_solution_back.config.KstTime.ZONE)
+        .toOffsetDateTime().withNano(0).toString();
   }
 
   static boolean constant(String a, String b) {
