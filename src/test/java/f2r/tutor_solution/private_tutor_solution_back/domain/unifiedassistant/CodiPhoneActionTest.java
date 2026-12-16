@@ -329,6 +329,15 @@ class CodiPhoneActionTest {
         .doesNotContain("휴대폰 직접 조작 꺼짐");
   }
 
+  @Test void givenPhoneActionDescription_whenSplittingOrCollectingWork_thenItNamesTheToolsThatSendAndCollect() {
+    // given: 원장 훈련 2026-12-16 — 「2곳에 나눠 맡기고 모아 줘」「적중 리포트」「#작업 결과 정리」에 수동 DELEGATE 카드가 떴다
+    // when
+    String description = CodiPhoneAction.DESCRIPTION;
+    // then: 수동 카드라는 사실과, 보내고 모으는 도구 이름을 사실로만 적는다
+    assertThat(description).contains("수동 카드", "ask_assistants", "assistant_task_assign", "assistant_task_status", "f2r_hit_report_draft")
+        .doesNotContain("하지 마세요");
+  }
+
   @Test void givenPhoneActionDescription_thenItSaysTheUserRunsTheCard() {
     // given / when / then: 카드는 서버가 실행하지 않고 사용자가 확인해 실행한다는 사실만
     assertThat(CodiPhoneAction.DESCRIPTION).contains("카드", "서버는 실행하지 않고").doesNotContain("하지 마세요");
