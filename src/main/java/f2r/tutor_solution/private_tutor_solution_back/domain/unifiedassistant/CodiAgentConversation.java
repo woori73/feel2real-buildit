@@ -229,8 +229,14 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     return UUID.nameUUIDFromBytes(("codi-self-check:" + room).getBytes(java.nio.charset.StandardCharsets.UTF_8));
   }
 
+  /** 훈련 대화(2026-12-16): 개발 Claude가 원장 코디와 주고받는 숨은 대화. 원장이 보던 대화를 바꾸지 않는다. */
+  static UUID trainingConversation(UUID room) {
+    return UUID.nameUUIDFromBytes(("codi-training:" + room).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
   private UUID chosen(Room room, Request body) {
     if (selfCheckConversation(room.id()).equals(body.conversationId())) return body.conversationId();
+    if (trainingConversation(room.id()).equals(body.conversationId())) return body.conversationId();
     if (body.action() == null && Boolean.TRUE.equals(body.newChat())) return UUID.randomUUID();
     if (body.conversationId() == null) return room.conversation();
     if (!owns(room, body.conversationId())) throw invalid();
@@ -426,7 +432,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이전 답변을 마친 뒤 다시 보내 주세요.");
               // 이 턴은 처음 고른 대화에 저장된다(답을 만드는 동안 다른 대화로 바뀌어도). 다시 열면 이 대화가 이어진다.
               var conversation = chosen(current, body);
-              if (!conversation.equals(current.conversation()) && !conversation.equals(selfCheckConversation(current.id())))
+              if (!conversation.equals(current.conversation()) && !conversation.equals(selfCheckConversation(current.id()))
+                  && !conversation.equals(trainingConversation(current.id())))
                 db.update("UPDATE codi_agent_rooms SET conversation_id=? WHERE id=?", conversation.toString(), current.id().toString());
               var room = current.in(conversation);
               if (body.action() != null) {
@@ -505,6 +512,34 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     } finally {
       db.update("DELETE FROM codi_agent_turns WHERE room_id=? AND conversation_id=?", room.id().toString(), conversation.toString());
     }
+  }
+
+  /** 훈련 통로에서 개발 Claude가 누를 수 있는 카드. 결제·송금·삭제·보내기·기록(PHONE_TAP·MCP 등)은 원장만 누른다. */
+  static final Set<String> TRAINING_CARDS = Set.of("ASK_ASSISTANTS", "PHONE_START", "PHONE_CANCEL");
+
+  /** 훈련 통로: 원장 코디의 숨은 훈련 대화에 말을 보낸다(휴대폰 손 사용 가능). */
+  Answer training(AuthenticatedPrincipal p, long academy, String message) {
+    var room = room(p, academy, true);
+    var body = new Request(UUID.randomUUID(), trainingConversation(room.id()), message, null, null, false, List.of(), true,
+        null, List.of(), null, null, null, null);
+    return send(p, academy, body, null);
+  }
+
+  /** 훈련 대화의 카드 하나를 누른다. 허용된 종류(TRAINING_CARDS)만, 나머지는 원장 몫이라 거절한다. */
+  Answer trainingApprove(AuthenticatedPrincipal p, long academy, String cardId) {
+    var room = room(p, academy, false);
+    if (room == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "코디 방이 없습니다.");
+    var training = room.in(trainingConversation(room.id()));
+    String type = null;
+    for (var t : history(training))
+      for (var c : cards(t))
+        if (c.id().equals(cardId)) type = c.type();
+    if (type == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "훈련 대화에 그 카드가 없습니다.");
+    if (!TRAINING_CARDS.contains(type))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이 카드(" + type + ")는 원장님이 직접 누르셔야 합니다.");
+    var body = new Request(UUID.randomUUID(), training.conversation(), null, new CodiWorkAgent.Action("APPROVE", cardId, null),
+        null, false, List.of(), true, null, List.of(), null, null, null, null);
+    return send(p, academy, body, null);
   }
 
   /** 답 뒤에 따로 끝난 압축 결과(방 id → 새 요약을 만들었는가·저장한 기억). 다음 턴 답이 한 번 가져가 화면에 알린다. */

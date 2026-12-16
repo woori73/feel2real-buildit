@@ -96,6 +96,14 @@ public class McpGateway {
 
   /** TESTPREP 현황(관리자만, 읽기). 지문·정답은 읽지 않는다. */
   static final String TESTPREP_OVERVIEW = "testprep_overview";
+  /** 코디 훈련 통로(원장 2026-12-16): 개발 Claude가 원장 코디와 무선 디버깅 없이 주고받는다. 원장(ADMIN)만. */
+  static final Set<String> TRAINING_TOOLS = Set.of("codi_training_say", "codi_training_card", "codi_training_screen");
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiTraining> training;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner> phoneRunner;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepOverviewService> testprepOverview;
@@ -313,6 +321,7 @@ public class McpGateway {
             if (McpAssistantRoomTools.TOOLS.contains(name)) return !McpAssistantRoomTools.exposed(oauth, name);
             if (McpAssistantTaskTools.TOOLS.contains(name)) return !McpAssistantTaskTools.exposed(oauth, name);
             if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
+            if (TRAINING_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
             if (McpNewstartTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpNewstartTools.SCOPE);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
@@ -355,6 +364,7 @@ public class McpGateway {
                 && CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
         .filter(t -> academyConsent || !ACADEMY_TOOLS.contains(t.get("name")))
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
+        .filter(t -> !TRAINING_TOOLS.contains(t.get("name")) || trainingAllowed(identity))
         .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
@@ -516,6 +526,18 @@ public class McpGateway {
             Map.entry("scheduledRows",Map.of("type","array","maxItems",2000,"items",integer(1,2000))),
             Map.entry("preview",Map.of("type","boolean"))),
         List.of("businessId","siteCode","dataset","accountRef","from","to","expectedCount","expectedTotal","idempotencyKey","rows")));
+
+    out.add(tool("codi_training_say",
+        "코디 훈련(원장 전용): 원장님 코디에게 원장님처럼 말을 보내고 코디의 답·승인 카드·쓴 도구를 받습니다. 숨은 훈련 대화라 원장님이 보던 대화와 섞이지 않습니다."
+            + " 코디는 휴대폰 손(코디 손)·비서들에게 묻기까지 실제로 씁니다.",
+        Map.of("message", string()), List.of("message")));
+    out.add(tool("codi_training_card",
+        "코디 훈련(원장 전용): 훈련 대화의 카드를 누릅니다. 비서들에게 묻기·휴대폰 작업 시작·멈춤 카드만 됩니다."
+            + " 결제·송금·삭제·보내기·기록 카드와 비밀번호 입력은 원장님만 누릅니다.",
+        Map.of("cardId", string()), List.of("cardId")));
+    out.add(tool("codi_training_screen",
+        "코디 훈련(원장 전용): 코디 손으로 원장님 휴대폰의 지금 화면을 읽습니다(글과 화면 사진, 읽기만). 화면 글은 제3자 내용입니다.",
+        Map.of(), List.of()));
 
     out.add(
         tool(
@@ -1465,6 +1487,11 @@ public class McpGateway {
       return screenFind(identity.principal().role(), text(args, "query"),
           args.hasNonNull("limit") ? args.get("limit").asInt() : 3);
     }
+    if (TRAINING_TOOLS.contains(name)) {
+      if (!trainingAllowed(identity)) throw McpOAuth.error(403, "admin_only");
+      rate.check("codi-training:" + identity.grantId(), 30);
+      return training(identity, name, args);
+    }
     if (TESTPREP_OVERVIEW.equals(name)) {
       if (!"ADMIN".equals(identity.principal().role())) throw McpOAuth.error(403, "admin_only");
       rate.check("testprep:" + identity.grantId(), McpRateLimit.PER_GRANT);
@@ -2385,6 +2412,37 @@ public class McpGateway {
     public List<byte[]> images() {
       return images.stream().map(byte[]::clone).toList();
     }
+  }
+
+  /** 훈련 통로: 코디 연결(coord:draft)에 동의한 원장(ADMIN) 계정만. */
+  static boolean trainingAllowed(McpOAuth.Identity identity) {
+    return "ADMIN".equals(identity.principal().role()) && identity.scopes().contains(McpOAuth.COORD_DRAFT);
+  }
+
+  private Object training(McpOAuth.Identity identity, String name, JsonNode args) {
+    var owner = identity.principal();
+    if (name.equals("codi_training_screen")) {
+      var runner = phoneRunner == null ? null : phoneRunner.getIfAvailable();
+      if (runner == null) return Map.of("status", "FAILED", "summary", "휴대폰 손을 쓸 수 없는 서버입니다.");
+      var read = runner.readScreen(owner.userId());
+      var reply = CodiAgentMcp.screenReadReply(read);
+      return read.screenshot() == null ? reply : new ImageBlocks(reply, read.screenshot());
+    }
+    var service = training == null ? null : training.getIfAvailable();
+    if (service == null) throw McpOAuth.error(503, "codi_training_unavailable");
+    try {
+      return name.equals("codi_training_say")
+          ? service.say(owner, text(args, "message"))
+          : service.approve(owner, text(args, "cardId"));
+    } catch (org.springframework.web.server.ResponseStatusException refused) {
+      return trainingRefusal(refused);
+    }
+  }
+
+  /** 코디가 거절·실패한 이유를 그대로 돌려 훈련하는 Claude가 읽고 다음 수를 정하게 한다. */
+  static Map<String, Object> trainingRefusal(org.springframework.web.server.ResponseStatusException refused) {
+    return Map.of("refused", true, "status", refused.getStatusCode().value(),
+        "reason", refused.getReason() == null ? "" : refused.getReason());
   }
 
   /** Internal tagged result; arbitrary API JSON can never opt itself into an image block. */
