@@ -81,4 +81,22 @@ final class FloatingTalk {
   static boolean shown(boolean appVisible, boolean overlayAllowed, boolean inCall, boolean closedByUser) {
     return !appVisible && overlayAllowed && !inCall && !closedByUser;
   }
+
+  /** 손가락이 이만큼(dp) 넘게 움직이면 누르기가 아니라 옮기기다. */
+  static final int DRAG_SLOP_DP = 10;
+
+  /** 누르기인가 옮기기인가(원장 2026-12-16: 「🎤 코디」가 자판을 가려 옮길 수 있어야 한다). */
+  static boolean isDrag(float dx, float dy, float slopPx) {
+    return dx * dx + dy * dy > slopPx * slopPx;
+  }
+
+  /**
+   * 오른쪽 아래 기준(Gravity.BOTTOM|END) 창의 새 자리. 손가락이 오른쪽·아래로 가면 x·y는 줄어든다. 화면 밖으로는 나가지 않는다.
+   * 돌려주는 값: {x, y}.
+   */
+  static int[] moved(int startX, int startY, float dx, float dy, int maxX, int maxY) {
+    int x = Math.max(0, Math.min(maxX, Math.round(startX - dx)));
+    int y = Math.max(0, Math.min(maxY, Math.round(startY - dy)));
+    return new int[] {x, y};
+  }
 }

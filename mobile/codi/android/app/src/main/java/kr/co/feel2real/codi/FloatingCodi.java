@@ -56,6 +56,9 @@ final class FloatingCodi {
   private LinearLayout actions;
   private SpeechRecognizer ears;
   private boolean expanded;
+  /** 접힌 「🎤 코디」의 자리(오른쪽 아래 기준, px). 원장님이 끌어 옮기면 바뀐다. 처음 값은 params에서. */
+  private int faceX = -1;
+  private int faceY = -1;
   private volatile boolean sending;
 
   private FloatingCodi(Context context) {
@@ -122,8 +125,9 @@ final class FloatingCodi {
         expanded ? WindowManager.LayoutParams.MATCH_PARENT : WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT);
     params.gravity = Gravity.BOTTOM | Gravity.END;
-    params.x = dp(12);
-    params.y = dp(expanded ? 24 : 120);
+    if (faceX < 0) { faceX = dp(12); faceY = dp(120); }
+    params.x = expanded ? dp(12) : faceX;
+    params.y = expanded ? dp(24) : faceY;
     if (expanded) params.horizontalMargin = 0.03f;
     return params;
   }
@@ -180,6 +184,7 @@ final class FloatingCodi {
       expand(false);
       listen();
     });
+    face.setOnTouchListener(dragger());
     panel.addView(face);
 
     answer = new TextView(context);
@@ -205,6 +210,38 @@ final class FloatingCodi {
     actions.addView(button(FloatingTalk.SPEAK, "#2F6B57", v -> listen()));
     actions.addView(button(FloatingTalk.SEND, "#2F6B57", v -> send(typed.getText().toString())));
     panel.addView(actions);
+  }
+
+  /** 「🎤 코디」를 끌어 옮긴다. 조금만 움직였으면 누르기(바로 듣기)로 넘긴다. */
+  private View.OnTouchListener dragger() {
+    final float[] down = new float[2];
+    final int[] start = new int[2];
+    final boolean[] dragging = {false};
+    return (v, e) -> {
+      switch (e.getActionMasked()) {
+        case android.view.MotionEvent.ACTION_DOWN:
+          down[0] = e.getRawX(); down[1] = e.getRawY();
+          start[0] = faceX; start[1] = faceY;
+          dragging[0] = false;
+          return true;
+        case android.view.MotionEvent.ACTION_MOVE: {
+          float dx = e.getRawX() - down[0], dy = e.getRawY() - down[1];
+          if (!dragging[0] && !FloatingTalk.isDrag(dx, dy, dp(FloatingTalk.DRAG_SLOP_DP))) return true;
+          dragging[0] = true;
+          android.util.DisplayMetrics m = context.getResources().getDisplayMetrics();
+          int[] at = FloatingTalk.moved(start[0], start[1], dx, dy,
+              Math.max(0, m.widthPixels - panel.getWidth()), Math.max(0, m.heightPixels - panel.getHeight()));
+          faceX = at[0]; faceY = at[1];
+          place(false);
+          return true;
+        }
+        case android.view.MotionEvent.ACTION_UP:
+          if (!dragging[0]) v.performClick();
+          return true;
+        default:
+          return false;
+      }
+    };
   }
 
   private Button button(String label, String color, View.OnClickListener click) {

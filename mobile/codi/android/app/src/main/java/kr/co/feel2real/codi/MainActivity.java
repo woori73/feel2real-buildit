@@ -132,6 +132,7 @@ public class MainActivity extends BridgeActivity {
         CodiCallService.appVisible(true);
         TaskBubble.stop();
         FloatingCodi.appShown();
+        HandsGuideWatch.stop();
     }
 
     @Override

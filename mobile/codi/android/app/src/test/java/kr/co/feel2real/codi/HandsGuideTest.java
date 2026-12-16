@@ -49,6 +49,8 @@ public class HandsGuideTest {
     // then
     assertTrue(restricted.contains("⋮") && restricted.contains("제한된 설정 허용"));
     assertTrue(access.contains("「코디」") && access.contains("허용"));
+    assertTrue(restricted.startsWith("코디 손 켜기") && access.startsWith("코디 손 켜기"));
+    assertTrue(restricted.length() <= 45 && access.length() <= 45);
     assertEquals("", HandsGuide.line("other"));
   }
 
@@ -89,5 +91,18 @@ public class HandsGuideTest {
     assertTrue(HandsGuide.known("accessibility"));
     assertFalse(HandsGuide.known("install"));
     assertFalse(HandsGuide.known(null));
+  }
+
+  @Test
+  public void givenAccessibilityStepButCodiLocked_whenStepFor_thenUnlockFirst() {
+    // given: 접근성 목록에서 「코디」가 흐리게 잠겨 있음(원장 2026-12-16 폴드6)
+    // when
+    String locked = HandsGuide.stepFor(HandsGuide.ACCESSIBILITY, true);
+    String open = HandsGuide.stepFor(HandsGuide.ACCESSIBILITY, false);
+    String unknown = HandsGuide.stepFor(HandsGuide.ACCESSIBILITY, null);
+    // then
+    assertEquals(HandsGuide.RESTRICTED, locked);
+    assertEquals(HandsGuide.ACCESSIBILITY, open);
+    assertEquals(HandsGuide.ACCESSIBILITY, unknown);
   }
 }
