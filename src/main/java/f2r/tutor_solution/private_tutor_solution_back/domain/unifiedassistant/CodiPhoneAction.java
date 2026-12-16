@@ -548,18 +548,26 @@ final class CodiPhoneAction {
    */
   static final String HELPER_CONNECT = "연결 전에도 phone_task를 부르면 대화 화면에 [연결] 카드가 바로 뜨고(코디 앱 0.4.36부터는 별도 앱 설치 없이"
       + " 코디 앱 안의 「코디 손」 켜기), 원장님이 켜면 같은 일을 이어 간다.";
+  /**
+   * 코디 앱 자기 기능(사실, 원장 실사용 2026-12-16: 「손이 편리한데 코디는 자기 기능을 아직 모름」). 기기 상태 줄 끝에 붙어 두 엔진이 같은
+   * 사실을 본다. 0.4.36부터 화면 조작은 코디 앱 안의 「코디 손」이고, 코디 앱 밖에서는 떠 있는 코디로 말하고 멈춘다.
+   */
+  static final String CODI_SELF = "\n[코디 앱 기능] 「코디 손」: 0.4.36부터 코디 앱 안에 든 화면 조작(별도 도우미 앱 없음, 설정의 접근성에서 「코디 손」 켜기)."
+      + " 떠 있는 코디: 코디 앱을 나가 다른 앱을 보면 화면 오른쪽 아래에 「🎤 코디」 단추가 떠 있고, 누르면 [말하기]·[보내기]·[코디 열기]·[닫기]가 나온다."
+      + " 거기서 한 말은 이 대화로 오고 답은 그 앱 화면 위에 보인다. 코디 손이 일하는 동안은 위쪽 줄에 진행이 보이고 [정지]로 멈춘다."
+      + " 코디 전화(음성 대화) 중에는 마스코트로 바뀐다([말 보내기]·[화면 보여주기]·[끝내기]). 코디 대화 화면의 ↑ 단추는 일하는 동안 ■ 정지로 바뀌어 누르면 대화와 휴대폰 일을 함께 멈춘다.";
   private static final java.time.format.DateTimeFormatter HH_MM =
       java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
 
   /**
-   * helper: 「코디 도우미」(내 폰 연결) 상태. null = 이 턴에 phone_task 없음(기존 한 줄만). 연결 여부·접근성 거절·진행 중 작업·할 수 있는 일을
+   * helper: 「코디 손」(내 폰 연결, 예전 이름 「코디 도우미」) 상태. null = 이 턴에 phone_task 없음(기존 한 줄만). 연결 여부·접근성 거절·진행 중 작업·할 수 있는 일을
    * 사실로만 알리고, 어느 도구를 쓸지는 모델이 정한다(낱말로 고르지 않는다). 도우미가 있는 턴의 ready=false(스토어 앱 등) 줄은 phone_action
    * 카드의 직접 실행만 꺼졌다는 뜻이라, 휴대폰 권한이 꺼진 것으로 읽히지 않게 따로 적는다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답).
    */
   static String readinessNote(boolean ready,
       f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
     if (helper == null) return readinessNote(ready);
-    var line = new StringBuilder("\n[기기 상태] 「코디 도우미」 ").append(helper.ready() ? "연결됨" : "연결 안 됨");
+    var line = new StringBuilder("\n[기기 상태] 「코디 손」 ").append(helper.ready() ? "연결됨" : "연결 안 됨");
     if (helper.ready() && helper.accessibilityOff())
       line.append(", ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
           .append("에서 접근성 꺼짐으로 거절됨");
@@ -570,7 +578,7 @@ final class CodiPhoneAction {
     line.append(".");
     if (helper.ready()) line.append(" ").append(HELPER_CAN);
     else line.append(" ").append(HELPER_CONNECT);
-    return line.append(readinessNote(ready)).toString();
+    return line.append(readinessNote(ready)).append(CODI_SELF).toString();
   }
 
   /** 이번 요청을 보낸 앱에서 phone_action 카드의 직접 실행이 되는지(사실 한 줄, 이번 턴 맥락 블록에만 붙는다). */
