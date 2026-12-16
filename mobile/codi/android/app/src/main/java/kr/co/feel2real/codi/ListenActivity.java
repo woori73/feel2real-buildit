@@ -1,0 +1,101 @@
+package kr.co.feel2real.codi;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import java.util.ArrayList;
+
+/**
+ * 떠 있는 코디의 「말하기」를 받는 투명 화면. 코디 앱이 뒤에 있으면 안드로이드가 마이크를 막아 「못 들었어요」만 나왔다
+ * (원장 2026-12-16 폴드6). 듣는 몇 초 동안만 이 화면을 앞에 두어 코디가 앞에 있는 앱이 되게 하고, 다 들으면 바로 닫는다.
+ */
+public final class ListenActivity extends Activity {
+  /** 들은 결과를 떠 있는 코디에 넘긴다(메인 스레드). */
+  interface Ears {
+    void ready();
+    void partial(String heard);
+    void heard(String said);
+    void failed(boolean noMic);
+  }
+
+  private static Ears waiting;
+  private SpeechRecognizer recognizer;
+  private boolean done;
+
+  /** 듣기 화면을 연다. 못 열면 false(그때는 떠 있는 창에서 바로 듣는다). */
+  static boolean open(Context context, Ears ears) {
+    // 단추 한 번에 듣기가 두 번 불려 두 번째가 「이미 듣는 중」으로 막혔다(차원연산7 폴드6 기록). 듣는 중이면 무시한다.
+    if (waiting != null) return true;
+    waiting = ears;
+    try {
+      context.startActivity(new Intent(context, ListenActivity.class)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+      return true;
+    } catch (RuntimeException blocked) {
+      waiting = null;
+      return false;
+    }
+  }
+
+  @Override
+  protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+      end(null, true);
+      return;
+    }
+    recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+    recognizer.setRecognitionListener(new RecognitionListener() {
+      @Override public void onReadyForSpeech(Bundle params) { if (waiting != null) waiting.ready(); }
+      @Override public void onBeginningOfSpeech() {}
+      @Override public void onRmsChanged(float rmsdB) {}
+      @Override public void onBufferReceived(byte[] buffer) {}
+      @Override public void onEndOfSpeech() {}
+      @Override public void onError(int error) { end(null, error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS); }
+      @Override public void onPartialResults(Bundle partial) {
+        String heard = first(partial);
+        if (heard != null && waiting != null) waiting.partial(heard);
+      }
+      @Override public void onEvent(int eventType, Bundle params) {}
+      @Override public void onResults(Bundle results) { end(first(results), false); }
+    });
+    try {
+      recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+          .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+          .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
+    } catch (RuntimeException noMic) {
+      end(null, true);
+    }
+  }
+
+  private static String first(Bundle bundle) {
+    ArrayList<String> heard = bundle == null ? null : bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+    return heard == null || heard.isEmpty() ? null : heard.get(0);
+  }
+
+  /** 한 번만 결과를 넘기고 닫는다. */
+  private void end(String said, boolean noMic) {
+    if (done) return;
+    done = true;
+    Ears ears = waiting;
+    waiting = null;
+    if (ears != null) {
+      if (FloatingTalk.worthSending(said)) ears.heard(said);
+      else ears.failed(noMic);
+    }
+    finish();
+    overridePendingTransition(0, 0);
+  }
+
+  @Override
+  protected void onDestroy() {
+    if (recognizer != null) recognizer.destroy();
+    end(null, false);
+    super.onDestroy();
+  }
+}

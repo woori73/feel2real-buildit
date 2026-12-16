@@ -59,6 +59,9 @@ final class FloatingCodi {
   /** 접힌 「🎤 코디」의 자리(오른쪽 아래 기준, px). 원장님이 끌어 옮기면 바뀐다. 처음 값은 params에서. */
   private int faceX = -1;
   private int faceY = -1;
+  /** 펼친 창의 높이 자리(아래 기준, px). 글이 뜬 창이 가리는 곳을 비키도록 끌어 옮긴다(원장 2026-12-16). */
+  private int panelY = -1;
+  private TextView grip;
   private volatile boolean sending;
 
   private FloatingCodi(Context context) {
@@ -127,7 +130,8 @@ final class FloatingCodi {
     params.gravity = Gravity.BOTTOM | Gravity.END;
     if (faceX < 0) { faceX = dp(12); faceY = dp(120); }
     params.x = expanded ? dp(12) : faceX;
-    params.y = expanded ? dp(24) : faceY;
+    if (panelY < 0) panelY = dp(24);
+    params.y = expanded ? panelY : faceY;
     if (expanded) params.horizontalMargin = 0.03f;
     return params;
   }
@@ -137,6 +141,7 @@ final class FloatingCodi {
     expanded = false;
     face.setVisibility(View.VISIBLE);
     answer.setVisibility(View.GONE);
+    if (grip != null) grip.setVisibility(View.GONE);
     typed.setVisibility(View.GONE);
     actions.setVisibility(View.GONE);
     place(false);
@@ -146,6 +151,7 @@ final class FloatingCodi {
     expanded = true;
     face.setVisibility(View.GONE);
     answer.setVisibility(View.VISIBLE);
+    if (grip != null) grip.setVisibility(View.VISIBLE);
     typed.setVisibility(View.VISIBLE);
     actions.setVisibility(View.VISIBLE);
     place(typing);
@@ -186,6 +192,18 @@ final class FloatingCodi {
     });
     face.setOnTouchListener(dragger());
     panel.addView(face);
+
+    // 펼친 창의 손잡이: 끌면 창이 위아래로 옮겨진다(글이 뜬 뒤에도 가린 곳을 볼 수 있게).
+    grip = new TextView(context);
+    grip.setText(FloatingTalk.GRIP);
+    grip.setGravity(Gravity.CENTER);
+    grip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+    grip.setTextColor(Color.parseColor("#7A8F86"));
+    grip.setPadding(0, 0, 0, dp(4));
+    grip.setOnTouchListener(panelDragger());
+    grip.setVisibility(View.GONE);
+    panel.addView(grip);
+    panel.setOnTouchListener(panelDragger());
 
     answer = new TextView(context);
     answer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -244,6 +262,28 @@ final class FloatingCodi {
     };
   }
 
+  /** 펼친 창을 위아래로 끌어 옮긴다(아래 기준이라 손가락이 내려가면 y는 줄어든다). */
+  private View.OnTouchListener panelDragger() {
+    final float[] down = new float[1];
+    final int[] start = new int[1];
+    return (v, e) -> {
+      switch (e.getActionMasked()) {
+        case android.view.MotionEvent.ACTION_DOWN:
+          down[0] = e.getRawY();
+          start[0] = panelY;
+          return true;
+        case android.view.MotionEvent.ACTION_MOVE: {
+          int maxY = Math.max(0, context.getResources().getDisplayMetrics().heightPixels - panel.getHeight());
+          panelY = FloatingTalk.moved(0, start[0], 0, e.getRawY() - down[0], 0, maxY)[1];
+          place(false);
+          return true;
+        }
+        default:
+          return e.getActionMasked() == android.view.MotionEvent.ACTION_UP;
+      }
+    };
+  }
+
   private Button button(String label, String color, View.OnClickListener click) {
     Button button = new Button(context);
     button.setText(label);
@@ -261,6 +301,14 @@ final class FloatingCodi {
 
   private void listen() {
     if (sending) return;
+    // 코디가 뒤에 있으면 마이크가 막히므로 듣는 동안만 투명 화면을 앞에 둔다(원장 2026-12-16).
+    boolean opened = ListenActivity.open(context, new ListenActivity.Ears() {
+      @Override public void ready() { main.post(() -> say(FloatingTalk.LISTENING)); }
+      @Override public void partial(String heard) { main.post(() -> say("🎤 " + heard)); }
+      @Override public void heard(String said) { main.post(() -> send(said)); }
+      @Override public void failed(boolean noMic) { main.post(() -> say(FloatingTalk.missed(noMic))); }
+    });
+    if (opened) return;
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
       say(FloatingTalk.NO_MIC);
       return;
@@ -273,7 +321,7 @@ final class FloatingCodi {
       @Override public void onBufferReceived(byte[] buffer) {}
       @Override public void onEndOfSpeech() {}
       @Override public void onError(int error) {
-        say(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? FloatingTalk.NO_MIC : "못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.");
+        say(FloatingTalk.missed(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS));
       }
       @Override public void onPartialResults(Bundle partial) {
         ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -283,7 +331,7 @@ final class FloatingCodi {
       @Override public void onResults(Bundle results) {
         ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (heard != null && !heard.isEmpty()) send(heard.get(0));
-        else say("못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.");
+        else say(FloatingTalk.missed(false));
       }
     });
     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

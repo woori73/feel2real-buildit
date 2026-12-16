@@ -73,6 +73,14 @@ final class FloatingTalk {
   }
 
   /** 보낼 만한 말인가(빈 말·한 글자 잡음은 보내지 않는다). */
+  static final String GRIP = "━━  끌어서 옮기기  ━━";
+  static final String MISSED = "못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.";
+
+  /** 못 들었을 때 한 줄: 마이크 권한이 없으면 그 안내, 아니면 다시 말하기. */
+  static String missed(boolean noMic) {
+    return noMic ? NO_MIC : MISSED;
+  }
+
   static boolean worthSending(String said) {
     return said != null && said.trim().length() >= 2;
   }

@@ -96,4 +96,26 @@ public class FloatingTalkTest {
     assertEquals(0, offScreen[0]);
     assertEquals(0, offScreen[1]);
   }
+
+  @Test
+  public void givenListeningFailed_whenMissedLine_thenMicHintOnlyWithoutPermission() {
+    // given / when
+    String noMic = FloatingTalk.missed(true);
+    String again = FloatingTalk.missed(false);
+    // then
+    assertEquals(FloatingTalk.NO_MIC, noMic);
+    assertTrue(again.contains("못 들었어요"));
+  }
+
+  @Test
+  public void givenTopAnchoredLine_whenFingerMovesDown_thenLineMovesDownWithinScreen() {
+    // given: 위 기준 줄(TaskBubble)은 dy를 뒤집어 넘긴다
+    int start = 100;
+    // when
+    int down = FloatingTalk.moved(0, start, 0, -50f, 0, 1000)[1];
+    int pastTop = FloatingTalk.moved(0, start, 0, 500f, 0, 1000)[1];
+    // then
+    assertEquals(150, down);
+    assertEquals(0, pastTop);
+  }
 }
