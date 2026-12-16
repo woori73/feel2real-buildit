@@ -1,6 +1,9 @@
 (function () {
   'use strict';
   const endpoint = '/api/dashboard/codi-agent/conversation';
+  const SEND_ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';
+  const STOP_ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg>';
+  const STOPPED_NOTE = '멈췄어요. 이어서 하려면 다시 말씀해 주세요.';
   function payload(requestId, conversationId, message, action) {
     // 이 기기에서 휴대폰 조작을 쓸 수 있는지 매 요청 알린다. 언제 쓸지는 서버의 모델이 뜻으로 판단한다(낱말 검사 없음).
     return { requestId, ...(conversationId ? { conversationId } : {}), ...(action ? { action } : { message }),
@@ -191,6 +194,10 @@
   function composerBlocked(state) {
     return !state.principal || Boolean(state.restoring) || Boolean(state.pending);
   }
+  // 보낸 뒤 답을 기다리는 동안 ↑ 는 ■ 정지로 바뀐다. 누르면 코디가 하던 대화 답과 휴대폰 작업을 멈춘다(원장 2026-12-16).
+  function sendButtonMode(state) {
+    return state.principal && state.pending ? 'stop' : 'send';
+  }
   // 다시 붙기(보낸 턴의 상태 읽기)에서 다시 시도해도 되는 실패: 연결 없음(앱이 막 돌아와 망이 아직 안 붙음)과 서버 재시작 중.
   // 이 실패로는 서버가 돌리는 턴을 포기하지 않는다.
   function transientPoll(response) {
@@ -265,7 +272,7 @@
     request.cancel = () => { queued = false; };
     return request;
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { stepLine, frameBatcher, modelLabel, readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, memoryCardState, LOST_TURN };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { stepLine, frameBatcher, modelLabel, readAnswer, payload, sessionUrl, requestBody, failure, phoneButtons, phoneHint, phoneCardOpened, markPhoneCardOpened, handoffTargets, handoffLayout, handoffHint, assistantSlot, shareRowWanted, composerBlocked, sendButtonMode, assistantName, assistantNames, fetchAfterRestart, transientPoll, pollDelay, draftHeldByTurn, missingTurnAction, resendSubmission, followOutcome, reviewLabels, memoryCardState, LOST_TURN };
   if (typeof document === 'undefined') return;
   window.codiPhotoRequest = async (request, file) => requestBody(request, [await preparePhoto(file)]);
   const $ = id => document.getElementById(id);
@@ -431,10 +438,28 @@
     for (const remove of photoList.querySelectorAll('.codi-photo-remove')) remove.disabled = blocked;
     // 받아쓰는 중(입력창은 아직 비어 있음)에도 ↑ 로 녹음을 끝내 받아쓰고 바로 보낼 수 있다.
     // 전화로 듣는 중에도 ↑ 로 그 차례를 끝낼 수 있다(codi_voice_talk.js).
-    $('codiWorkSend').disabled = blocked || (!input.value.trim() && !attachments.length && !app.classList.contains('voice-active') && !app.classList.contains('talk-active'));
+    const sendButton = $('codiWorkSend'), mode = sendButtonMode({principal, pending});
+    if (sendButton.dataset.mode !== mode) {
+      sendButton.dataset.mode = mode;
+      sendButton.classList.toggle('codi-stop', mode === 'stop');
+      sendButton.setAttribute('aria-label', mode === 'stop' ? '코디가 하던 일 멈추기' : '학원 업무 메시지 보내기');
+      sendButton.innerHTML = mode === 'stop' ? STOP_ICON : SEND_ICON;
+    }
+    sendButton.disabled = mode === 'stop' ? !pending.requestId : blocked || (!input.value.trim() && !attachments.length && !app.classList.contains('voice-active') && !app.classList.contains('talk-active'));
     for (const button of log.querySelectorAll('button:not(.codi-attachment-tile)')) {
       button.disabled = !principal || restoring || Boolean(pending) || Boolean(failed) || button.dataset.stale === 'true';
     }
+  }
+  // ■ 정지: 서버에 이 턴과 휴대폰 작업을 멈추라고 알리고, 화면은 기다림을 바로 놓는다(답은 오지 않는다).
+  function stopTurn() {
+    const controller = pending;
+    if (!controller?.requestId || controller.stopped) return;
+    controller.stopped = true;
+    void fetch(endpoint + '/turns/' + encodeURIComponent(controller.requestId) + '/stop', { method: 'POST',
+      credentials: 'same-origin', cache: 'no-store', keepalive: true }).catch(() => {});
+    controller.follow?.abort();
+    controller.abort();
+    window.dispatchEvent(new Event('codi-turn-stopped'));
   }
   function clear() {
     // 보낸 요청은 끊지 않는다. 다른 앱으로 넘어가도 사진 올리기와 서버 작업이 이어지고, 돌아오면 다시 붙는다.
@@ -897,6 +922,7 @@
       request.replyToCardId = prompt?.dataset.card || '';
     }
     const readReply = window.codiReadAloud?.(request.message, token);
+    controller.requestId = request.requestId;
     pending = controller; failed = null; status.replaceChildren(); nextSteps([]);
     if (!retry && (message || submission.photos)) {
       log.querySelector('.codi-first-message')?.remove();
@@ -1018,6 +1044,7 @@
     } catch (caught) {
       let error = caught, keep = false;
       if (pending !== controller || principal !== owner) return;
+      if (controller.stopped) { trace?.failOpen(); void forgetTurn(owner, request.requestId); status.textContent = STOPPED_NOTE; pose('result'); return; }
       // 연결이 끊기거나(다른 앱·네트워크) 오래 걸려 화면이 기다림을 멈춰도 서버는 같은 턴을 끝까지 처리한다.
       // 다시 보내지 않고 같은 requestId의 상태만 읽어 이어 붙는다. 서버가 모르는 턴이면 아래 안내로 간다.
       if (error instanceof TypeError || error.name === 'AbortError' || error.lost) {
@@ -1115,6 +1142,7 @@
         if (signal.aborted || principal !== owner) return null;
         if (turn?.state === 'DONE' && turn.answer) return { answer: turn.answer };
         if (turn?.state === 'FAILED') return { error: turn.message || failure() };
+        if (turn?.state === 'STOPPED') return { error: turn.message || STOPPED_NOTE };
         if (turn?.state === 'RUNNING') { misses = transient = 0; markAccepted(owner, requestId); onProgress(turn); }
       } else if (response?.status === 404) {
         // 사진을 아직 준비·올리는 중이면 서버가 이 턴을 모를 수 있다. 보내기가 끝날 때까지 기다린다.
@@ -1135,6 +1163,7 @@
     if (pending || !saved?.requestId || principal !== owner) return;
     const controller = new AbortController();
     controller.follow = controller;
+    controller.requestId = saved.requestId;
     pending = controller; controls();
     const files = (saved.files || []).map(entry => {
       const file = new File([entry.file],entry.name,{type:entry.file.type});
@@ -1172,6 +1201,9 @@
           if (window.codiMessageMarkup) window.codiMessageMarkup(preview, text); else preview.textContent = text;
         }
       });
+      if (controller.stopped && pending === controller && principal === owner) {
+        show(); void forgetTurn(owner, saved.requestId); status.textContent = STOPPED_NOTE; pose('result'); return;
+      }
       if (pending !== controller || principal !== owner || epoch !== sessionEpoch || !outcome) return;
       show();
       if (outcome.missing) {
@@ -1490,6 +1522,12 @@
       if(!/cancel/i.test(String(error?.message))) status.textContent='카메라를 열 수 없습니다. 앨범에서 사진을 골라 주세요.';
     }
   });
+  // ■ 정지일 때는 보내기(submit)로 가지 않는다(받아쓰기·전화의 ↑ 처리보다 먼저 막는다).
+  $('codiWorkSend').addEventListener('click', event => {
+    if ($('codiWorkSend').dataset.mode !== 'stop') return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    stopTurn();
+  }, true);
   $('codiWorkForm').addEventListener('submit', event => {
     event.preventDefault();
     if (composing) { input.blur(); setTimeout(() => void send(input.value.trim()), 0); }

@@ -333,6 +333,52 @@ test('given 코디 앱의 전화 듣는 중 when 인식기가 말하는 도중 �
   assert.equal(removed, 1);
 });
 
+test('given 폴드6처럼 말 끝(최종 글)을 알려 주지 않는 인식기 when 알아들은 글이 1.8초 그대로면 then ↑ 없이 그때까지의 녹음 전체로 차례를 끝낸다', async () => {
+  // given: 가짜 시계와 250ms 틱
+  const plugin = fakeNativePlugin();
+  let partial = null, tickFn = null, cleared = 0, t = 0;
+  plugin.addListener = async (name, callback) => { if (name === 'partialResults') partial = callback; return { remove() {} }; };
+  const turn = nativeTurn(plugin, { pause: async () => {}, now: () => t,
+    every: fn => { tickFn = fn; return 1; }, unevery: () => { cleared++; } });
+  await tick(); await tick();
+  partial({ matches: ['내일 수업을'] });
+  t += 900; tickFn();
+  partial({ matches: ['내일 수업을 목요일로 옮겨 줘'] });
+  plugin.heard = 'RIFF 내일 수업을 목요일로 옮겨 줘';
+  // when: 글이 바뀐 뒤 1.8초 동안 그대로다
+  t += 1000; tickFn();
+  t += 800; tickFn();
+  const blob = await turn.result;
+  // then
+  assert.equal(await blob.text(), 'RIFF 내일 수업을 목요일로 옮겨 줘');
+  await tick();
+  assert.equal(cleared, 1);
+});
+
+test('given 긴 말 도중 인식기가 빈 최종 글로 회차를 끝냄 when 이어서 말하고 차례가 끝나면 then 앞부분 녹음을 버리지 않고 말 전체를 돌려준다', async () => {
+  // given: 첫 회차는 말을 알아들었지만 빈 최종 글로 끝난다
+  let plugin;
+  let partial = null;
+  const runs = [async () => { partial({ matches: ['오늘 결석한 학생들'] }); plugin.heard = 'RIFF 앞부분'; return { matches: [''] }; }];
+  plugin = fakeNativePlugin({ runs });
+  plugin.addListener = async (name, callback) => { if (name === 'partialResults') partial = callback; return { remove() {} }; };
+  plugin.takeRecording = async () => {
+    plugin.takes++;
+    return plugin.heard ? { audio: Buffer.from(plugin.heard).toString('base64'), mime: 'audio/wav' } : {};
+  };
+  const turn = nativeTurn(plugin, { pause: async () => {}, every: () => 1, unevery: () => {} });
+  await tick(); await tick(); await tick(); await tick();
+  // when: 다음 회차에서 뒷부분을 말하고 차례가 끝난다(녹음은 차례 내내 이어진다)
+  const takesMidTurn = plugin.takes;
+  plugin.heard = 'RIFF 앞부분 + 뒷부분';
+  turn.finish();
+  const blob = await turn.result;
+  // then: 차례 시작 때 지난 녹음을 비운 것 말고는 빈 회차에서 녹음을 비우지 않았고, 다시 들었으며, 말 전체가 나온다
+  assert.equal(takesMidTurn, 1);
+  assert.equal(plugin.starts.length, 2);
+  assert.equal(await blob.text(), 'RIFF 앞부분 + 뒷부분');
+});
+
 // ---------- 같이 듣기 듣기 흐름(meetingStream) ----------
 // 가짜 인식기 + 가짜 시계: clock.go(ms)가 시간을 흘리며 250ms마다 줄 끊기 판단(tick)을 부른다.
 function fakeMeeting(options = {}) {
