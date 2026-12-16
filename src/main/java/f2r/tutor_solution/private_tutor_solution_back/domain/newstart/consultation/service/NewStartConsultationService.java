@@ -302,6 +302,23 @@ public class NewStartConsultationService {
   }
 
   /**
+   * [상담 지우기](원장 2026-12-17 「1·2·3번 지우자」): 상담 한 건과 그 대화(메시지)를 함께 지운다(물리 삭제, 메시지는 FK ON DELETE CASCADE).
+   * 되돌릴 수 없어 관리자 상담 화면의 [상담 지우기]로 원장이 직접 누른다(AI 도구로는 열지 않음). 지운 상담의 첫 회원 질문을 돌려준다.
+   */
+  @Transactional
+  public String adminDelete(AuthenticatedPrincipal principal, Long consultationId) {
+    requireAdmin(principal);
+    NewStartConsultation c = loadExisting(consultationId);
+    var messages = messageRepository.findByConsultationIdOrderByMessageIdAsc(consultationId);
+    String first = messages.stream()
+        .filter(m -> m.getAuthorRole() == MessageAuthorRole.MEMBER).map(NewStartConsultationMessage::getContent)
+        .findFirst().orElse("");
+    messageRepository.deleteAll(messages);
+    consultationRepository.delete(c);
+    return first;
+  }
+
+  /**
    * [지피지기에게 조사시키기] — 회원의 최신 질문을 <b>익명화한 뒤</b> 지피지기에 조사시키고, 결과를
    * 운영자 전용 AI_RESEARCH 메시지로 남긴다(§4·§5). 회원에게 자동 전송하지 않고, 상태·정렬 시각도 바꾸지 않는다.
    * 조사는 지피지기 원칙 순서(전자책→실제 사례→운영자 경험→공식 확인)를 그대로 따른다(NewStartAiChatService 재사용).
