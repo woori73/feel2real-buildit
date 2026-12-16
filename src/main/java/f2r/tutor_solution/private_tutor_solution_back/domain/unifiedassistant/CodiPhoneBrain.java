@@ -17,7 +17,18 @@ final class CodiPhoneBrain implements PhoneBrain {
 
   @Override
   public Move next(String goal, String observation, String jpegBase64) {
-    var move = planner.next(goal, observation, jpegBase64, true);
-    return new Move(move.tool(), move.args(), move.note());
+    return next(goal, observation, jpegBase64, null);
+  }
+
+  @Override
+  public Move next(String goal, String observation, String jpegBase64, String eye) {
+    var move = planner.next(goal, observation, jpegBase64, true, eye);
+    return new Move(move.tool(), move.args(), move.note(), spend(move));
+  }
+
+  static Spend spend(CodiPhonePlanner.Move move) {
+    var u = move.usage();
+    if (u == null) return null;
+    return new Spend(move.model(), u.input(), u.output(), u.read(), u.write());
   }
 }

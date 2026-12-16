@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /** 코디 도구 phone_task: 사용자 휴대폰에서 화면을 보고 눌러 목표를 끝까지 한다(서버 두뇌 + Portal 손). */
 public interface PhoneTaskRunner {
@@ -66,6 +67,14 @@ public interface PhoneTaskRunner {
 
   /** 이 사용자에게 phone_task를 보여 줄까(관리자 스위치가 켜져 있으면 연결 전에도 보여 연결 안내를 받게 한다). */
   boolean offered(long userId);
+
+  /** 다음에 시작하는 작업 하나의 눈 모델(haiku·sonnet·terra)을 정한다. 시험용(원장 2026-12-17 눈 모델 비교). */
+  default void preferEye(long userId, String eye) {}
+
+  /** 마지막으로 끝난 작업의 비용 기록(모델·걸음·토큰·달러·초). 없으면 null. */
+  default Map<String, Object> lastSpend(long userId) {
+    return null;
+  }
 
   /**
    * 이번 턴 맥락에 넣을 이 사용자의 휴대폰 손 상태(사실만). ready: 스위치 켜짐 + 「코디 도우미」 지금 접속.

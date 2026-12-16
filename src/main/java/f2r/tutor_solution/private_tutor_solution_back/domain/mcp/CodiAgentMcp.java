@@ -207,10 +207,16 @@ public class CodiAgentMcp {
     long academy = access.requireAcademy(principal);
     String grant = identity.grantId();
     boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(owner);
+    String eye = args.path("eye").asText("").strip();
+    if (!eye.isEmpty()) phoneTasks.preferEye(owner, eye);
     // 바깥 Claude가 시킨 작업은 코디 앱으로 넘기지 않는다: 늦게 끝난 결과는 코디 대화에 기록(카드 없음)만, 확인은 바깥 Claude 대화에서.
     var result = phoneTasks.start(owner, academy, goal, "connector:" + grant, phoneToolWait,
         late -> postPhoneRecord(grant, owner, academy, late));
     var metadata = externalPhoneReply(result, stopped);
+    if (result.status() != f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING) {
+      var spent = phoneTasks.lastSpend(owner);
+      if (spent != null) metadata.put("spend", spent);
+    }
     if (result.screenshots().isEmpty()) return metadata;
     int from = Math.max(0, result.screenshots().size() - PHONE_TASK_MAX_IMAGES);
     return new McpGateway.MultiImageBlocks(metadata, result.screenshots().subList(from, result.screenshots().size()));
