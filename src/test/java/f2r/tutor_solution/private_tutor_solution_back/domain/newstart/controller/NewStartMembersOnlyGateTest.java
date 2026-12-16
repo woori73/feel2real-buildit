@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.newstart.controlle
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.RoleModelInterceptor;
@@ -51,6 +52,16 @@ class NewStartMembersOnlyGateTest {
     when(updateService.latestPublished(3)).thenReturn(List.of());
     mockMvc.perform(get("/newstart")).andExpect(status().isOk());
     mockMvc.perform(get("/newstart/login")).andExpect(status().isOk());
+  }
+
+  @Test
+  void givenForgottenPassword_whenLoginPageOpens_thenNaverLoginIsOffered() throws Exception {
+    // given: 비밀번호를 잊은 회원은 네이버 간편 로그인으로 안내한다(원장 2026-12-16)
+    // when / then
+    mockMvc.perform(get("/newstart/login"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("비밀번호를 잊으셨으면")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("/oauth2/authorization/naver")));
   }
 
   @Test

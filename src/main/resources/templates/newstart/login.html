@@ -39,6 +39,8 @@
             <label for="ns-login-pw">비밀번호</label>
             <input id="ns-login-pw" name="password" type="password" autocomplete="current-password" required>
             <button class="ns-btn ns-btn-primary ns-auth-submit" type="submit">로그인</button>
+            <p class="ns-note" data-ns-forgot-naver>비밀번호를 잊으셨으면 아래 「네이버로 로그인」을 누르세요. 비밀번호 없이 바로 들어옵니다.</p>
+            <a class="ns-btn ns-btn-ghost ns-auth-submit" href="/oauth2/authorization/naver">네이버로 로그인</a>
           </form>
           <form th:unless="${googleSignup == true}" id="ns-signup-form" autocomplete="on" hidden>
             <label for="ns-signup-id">네이버 ID</label>
