@@ -27,6 +27,8 @@ public class CodiWorkAgentController {
   @org.springframework.beans.factory.annotation.Autowired private CodiTurnJobs jobs = new CodiTurnJobs();
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles statementFiles;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phone;
   private final CodiAgentConversation conversation;
   private final ImageSanitizer images;
   private final CodiAppAccess access;
@@ -193,6 +195,21 @@ public class CodiWorkAgentController {
     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 요청을 찾지 못했습니다. 다시 보내 주세요.");
   }
 
+  /**
+   * ■ 정지: 원장이 보낸 턴을 멈춘다. 돌던 답 만들기를 끝내고(답은 저장하지 않음), 그 턴이 시킨 휴대폰 작업도 멈춘다.
+   * 이미 끝난 턴이어도 휴대폰 작업은 멈춘다(원장이 멈추라고 했으므로). stopped = 돌던 턴을 멈췄는지.
+   */
+  @PostMapping("/conversation/turns/{requestId}/stop")
+  public Map<String, Object> stop(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @PathVariable java.util.UUID requestId, HttpServletRequest request, HttpServletResponse response) {
+    requireOrigin(request, response);
+    long academy = access.requireWorkspace(principal);
+    var job = jobs.find(new CodiTurnJobs.Key(principal.userId(), academy, requestId));
+    boolean stopped = job != null && job.stop();
+    boolean phoneStopped = phone != null && phone.cancel(principal.userId());
+    return Map.of("stopped", stopped, "phoneStopped", phoneStopped);
+  }
+
   /** 이 턴을 서버 작업으로 돌린다(같은 requestId면 같은 작업). 화면 연결이 끊겨도 답은 끝까지 만들어 저장한다. */
   private CodiTurnJobs.Job job(AuthenticatedPrincipal principal, long academy, CodiWorkAgent.Request body,
       CodiGradingPhotos photos) {
@@ -202,6 +219,8 @@ public class CodiWorkAgentController {
         activity -> conversation.send(principal, academy, body, photos, activity));
   }
 
+  static final String STOPPED_MESSAGE = "멈췄어요. 이어서 하려면 다시 말씀해 주세요.";
+
   /** 방 차례(lease)를 얻지 못한 실패(409). 이 턴이 실패한 것이 아니라 다른 실행이 방을 쓰는 중이다. */
   static boolean busy(RuntimeException failure) {
     return failure instanceof ResponseStatusException status
@@ -209,6 +228,7 @@ public class CodiWorkAgentController {
   }
 
   private static String failureMessage(RuntimeException failure) {
+    if (failure instanceof CodiTurnJobs.Stopped) return STOPPED_MESSAGE;
     return CodiQuota.isExhausted(failure) ? CodiQuota.MESSAGE : "답변을 완료하지 못했습니다.";
   }
 
@@ -287,7 +307,9 @@ public class CodiWorkAgentController {
           return;
         }
         if (event.end()) {
-          if (event.failure() == null) writer.println(JSON.writeValueAsString(Map.of("answer", event.answer())));
+          if (event.failure() instanceof CodiTurnJobs.Stopped)
+            writer.println(JSON.writeValueAsString(Map.of("stopped", true, "error", STOPPED_MESSAGE)));
+          else if (event.failure() == null) writer.println(JSON.writeValueAsString(Map.of("answer", event.answer())));
           else if (!response.isCommitted()) {
             response.resetBuffer();
             response.setContentType("application/json");
