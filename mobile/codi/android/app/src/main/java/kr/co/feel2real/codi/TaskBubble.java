@@ -15,7 +15,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.getcapacitor.CapConfig;
@@ -48,6 +52,12 @@ final class TaskBubble {
     private LinearLayout buttons;
     private Button stopTask;
     private Button closeBubble;
+    private LinearLayout yesNo;
+    private LinearLayout replyRow;
+    private EditText replyText;
+    private SpeechRecognizer ears;
+    private String shownLine = "";
+    private volatile String lastResult;
     private PhoneNow.Look shownLook = PhoneNow.Look.HIDE;
 
     private TaskBubble(Context context) {
@@ -86,17 +96,24 @@ final class TaskBubble {
         JSONObject now = get(PhoneNow.PATH);
         boolean running = now != null && now.optBoolean("running", false);
         boolean yourTurn = running && now.optBoolean("yourTurn", false);
+        String ask = running ? now.optString("ask", "") : "";
+        boolean askFree = running && now.optBoolean("askFree", false);
         String line = running ? now.optString("line", "") : "";
+        if (!running && now != null && now.has("result")) lastResult = now.optString("result", "");
         if (running) idlePolls = 0;
         else idlePolls++;
         if (running) {
             everShown = true;
-            main.post(() -> show(PhoneNow.look(true, yourTurn), PhoneNow.clip(line)));
+            PhoneNow.Look look = PhoneNow.look(true, yourTurn, ask, askFree);
+            String shown = look == PhoneNow.Look.ASK || look == PhoneNow.Look.ASK_TEXT ? "코디: " + ask : line;
+            main.post(() -> show(look, PhoneNow.clip(shown)));
         }
         if (PhoneNow.keepPolling(running, everShown, idlePolls)) {
             worker.postDelayed(this::poll, PhoneNow.POLL_MS);
         } else if (everShown) {
-            main.post(() -> show(PhoneNow.Look.FINISHED, PhoneNow.DONE));
+            // 코디 화면으로 돌아가지 않는다: 결과를 그 앱 화면에 보인다(원장 2026-12-16).
+            String done = PhoneNow.finished(lastResult);
+            main.post(() -> show(PhoneNow.Look.FINISHED, done));
             main.postDelayed(TaskBubble::stop, PhoneNow.DONE_MS);
         }
     }
@@ -110,7 +127,10 @@ final class TaskBubble {
         WindowManager windows = context.getSystemService(WindowManager.class);
         if (windows == null) return;
         if (box == null) build();
-        text.setText(line);
+        if (!line.equals(shownLine)) {
+            text.setText(line);
+            shownLine = line;
+        }
         boolean turn = PhoneNow.touchable(look);
         GradientDrawable back = new GradientDrawable();
         back.setColor(Color.parseColor(turn ? "#F2FFF1D6" : "#E62F6B57"));
@@ -119,8 +139,11 @@ final class TaskBubble {
         text.setTextColor(turn ? Color.parseColor("#3D2B00") : Color.WHITE);
         buttons.setVisibility(turn ? View.VISIBLE : View.GONE);
         stopTask.setVisibility(PhoneNow.showsStop(look) ? View.VISIBLE : View.GONE);
+        yesNo.setVisibility(look == PhoneNow.Look.ASK ? View.VISIBLE : View.GONE);
+        replyRow.setVisibility(PhoneNow.typing(look) ? View.VISIBLE : View.GONE);
+        if (!PhoneNow.typing(look)) replyText.setText("");
         closeBubble.setVisibility(look == PhoneNow.Look.FINISHED ? View.VISIBLE : View.GONE);
-        WindowManager.LayoutParams params = params(turn);
+        WindowManager.LayoutParams params = params(turn, PhoneNow.typing(look));
         try {
             if (box.getParent() == null) windows.addView(box, params);
             else if (shownLook != look) windows.updateViewLayout(box, params);
@@ -130,11 +153,12 @@ final class TaskBubble {
         }
     }
 
-    private WindowManager.LayoutParams params(boolean touchable) {
+    private WindowManager.LayoutParams params(boolean touchable, boolean typing) {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        // 답을 쓸 때만 키보드가 뜨게 초점을 받는다. 그 밖에는 아래 앱의 키보드·누르기를 막지 않는다.
+        int flags = typing ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT);
@@ -152,7 +176,7 @@ final class TaskBubble {
         box.setPadding(dp(14), dp(10), dp(14), dp(10));
         text = new TextView(context);
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        text.setMaxLines(2);
+        text.setMaxLines(4);
         box.addView(text);
         buttons = new LinearLayout(context);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -170,6 +194,79 @@ final class TaskBubble {
         closeBubble.setOnClickListener(v -> TaskBubble.stop());
         buttons.addView(closeBubble);
         box.addView(buttons);
+
+        // 마지막 단추 묻기: [예]·[아니요](원장 2026-12-16 「앱 화면에서 요청하고 승인받도록」)
+        yesNo = new LinearLayout(context);
+        yesNo.setOrientation(LinearLayout.HORIZONTAL);
+        yesNo.setGravity(Gravity.END);
+        Button yes = button(PhoneNow.YES, "#2F6B57");
+        yes.setOnClickListener(v -> answer(PhoneNow.answerPath(true)));
+        Button no = button(PhoneNow.NO, "#C62828");
+        no.setOnClickListener(v -> answer(PhoneNow.answerPath(false)));
+        yesNo.addView(no);
+        yesNo.addView(yes);
+        box.addView(yesNo);
+
+        // 원장님만 아는 것 묻기: 쓰거나 말해서 답한다.
+        replyRow = new LinearLayout(context);
+        replyRow.setOrientation(LinearLayout.HORIZONTAL);
+        replyText = new EditText(context);
+        replyText.setHint(PhoneNow.REPLY_HINT);
+        replyText.setSingleLine(true);
+        replyText.setTextColor(Color.parseColor("#3D2B00"));
+        replyRow.addView(replyText, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button speak = button(PhoneNow.SPEAK, "#2F6B57");
+        speak.setOnClickListener(v -> listen());
+        replyRow.addView(speak);
+        Button send = button(PhoneNow.SEND, "#2F6B57");
+        send.setOnClickListener(v -> sendReply(replyText.getText().toString()));
+        replyRow.addView(send);
+        box.addView(replyRow);
+    }
+
+    private void answer(String path) {
+        yesNo.setVisibility(View.GONE);
+        text.setText("코디: 알겠어요");
+        if (worker != null) worker.post(() -> post(path));
+    }
+
+    private void sendReply(String said) {
+        if (said == null || said.trim().isEmpty()) return;
+        replyText.setText("");
+        replyRow.setVisibility(View.GONE);
+        text.setText("코디: 알겠어요 — " + PhoneNow.clip(said));
+        if (worker != null) worker.post(() -> post(PhoneNow.replyPath(said)));
+    }
+
+    /** 「말하기」: 휴대폰 받아쓰기로 듣고 바로 보낸다. 마이크 권한이 없으면 글로 쓰게 둔다. */
+    private void listen() {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            replyText.setHint("받아쓰기를 쓸 수 없어요. 글로 써 주세요.");
+            return;
+        }
+        if (ears == null) ears = SpeechRecognizer.createSpeechRecognizer(context);
+        ears.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(android.os.Bundle params) { replyText.setHint("듣고 있어요…"); }
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onError(int error) { replyText.setHint("못 들었어요. 다시 「말하기」나 글로 써 주세요."); }
+            @Override public void onPartialResults(android.os.Bundle partial) {}
+            @Override public void onEvent(int eventType, android.os.Bundle params) {}
+            @Override public void onResults(android.os.Bundle results) {
+                java.util.ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (heard != null && !heard.isEmpty()) sendReply(heard.get(0));
+            }
+        });
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR");
+        try {
+            ears.startListening(intent);
+        } catch (RuntimeException e) {
+            replyText.setHint("받아쓰기를 시작하지 못했어요. 글로 써 주세요.");
+        }
     }
 
     private Button button(String label, String color) {
@@ -189,6 +286,10 @@ final class TaskBubble {
     }
 
     private void remove() {
+        if (ears != null) {
+            ears.destroy();
+            ears = null;
+        }
         if (box == null || box.getParent() == null) return;
         WindowManager windows = context.getSystemService(WindowManager.class);
         try {

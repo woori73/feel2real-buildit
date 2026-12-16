@@ -7,6 +7,14 @@ package kr.co.feel2real.codi;
 final class PhoneNow {
     static final String PATH = "/api/codi/phone/now";
     static final String STOP_PATH = "/api/codi/phone/now/stop";
+    static final String ANSWER_PATH = "/api/codi/phone/now/answer";
+    static final String REPLY_PATH = "/api/codi/phone/now/reply";
+    static final String YES = "예";
+    static final String NO = "아니요";
+    static final String SEND = "보내기";
+    static final String SPEAK = "말하기";
+    static final String REPLY_HINT = "여기에 답을 쓰거나 「말하기」";
+    static final int RESULT_CHARS = 160;
     static final String OPEN = "코디 열기";
     static final String STOP = "멈추기";
     static final String CLOSE = "닫기";
@@ -18,7 +26,7 @@ final class PhoneNow {
     static final int IDLE_POLLS = 3;
     static final int MAX_CHARS = 70;
 
-    enum Look { HIDE, WATCHING, YOUR_TURN, FINISHED }
+    enum Look { HIDE, WATCHING, YOUR_TURN, ASK, ASK_TEXT, FINISHED }
 
     private PhoneNow() {}
 
@@ -28,9 +36,44 @@ final class PhoneNow {
         return yourTurn ? Look.YOUR_TURN : Look.WATCHING;
     }
 
-    /** 누를 수 있는 줄인가: 원장님 차례와 끝 표시만(코디가 하는 중에는 코디의 누르기를 막지 않게 손이 닿지 않는다). */
+    /**
+     * 그 앱 화면에서 묻기(원장 2026-12-16 「앱 화면에서 요청하고 승인받도록」): 마지막 단추는 [예]·[아니요](ASK), 원장님만 아는 것은
+     * 답 쓰는 칸·말하기(ASK_TEXT). 묻는 것이 없으면 예전 그대로.
+     */
+    static Look look(boolean running, boolean yourTurn, String ask, boolean askFree) {
+        if (running && ask != null && !ask.isEmpty()) return askFree ? Look.ASK_TEXT : Look.ASK;
+        return look(running, yourTurn);
+    }
+
+    /** 누를 수 있는 줄인가: 원장님 차례·묻기·끝 표시만(코디가 하는 중에는 코디의 누르기를 막지 않게 손이 닿지 않는다). */
     static boolean touchable(Look look) {
-        return look == Look.YOUR_TURN || look == Look.FINISHED;
+        return look == Look.YOUR_TURN || look == Look.ASK || look == Look.ASK_TEXT || look == Look.FINISHED;
+    }
+
+    /** 글을 쓸 수 있어야 하는 줄인가(키보드가 뜨게 한다). */
+    static boolean typing(Look look) {
+        return look == Look.ASK_TEXT;
+    }
+
+    /** [예]·[아니요] 답 주소. */
+    static String answerPath(boolean yes) {
+        return ANSWER_PATH + "?yes=" + yes;
+    }
+
+    /** 쓴 답 주소(글은 주소 안에 안전하게 넣는다). */
+    static String replyPath(String text) {
+        try {
+            return REPLY_PATH + "?text=" + java.net.URLEncoder.encode(text == null ? "" : text.trim(), "UTF-8");
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            return REPLY_PATH;
+        }
+    }
+
+    /** 끝 표시 줄: 결과가 있으면 그 결과(코디 화면으로 돌아가지 않고 그 앱 화면에서 보인다, 원장 2026-12-16). */
+    static String finished(String result) {
+        if (result == null || result.trim().isEmpty()) return DONE;
+        String one = result.replaceAll("\\s+", " ").trim();
+        return "코디: " + (one.length() <= RESULT_CHARS ? one : one.substring(0, RESULT_CHARS - 1) + "…");
     }
 
     /** [멈추기]는 원장님 차례에만(끝난 뒤에는 멈출 일이 없다). */

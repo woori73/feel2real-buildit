@@ -521,7 +521,7 @@ class PhoneTaskLoopTest {
   }
 
   @Test
-  void givenReadingTask_whenDone_thenReturnsToCodiScreen() {
+  void givenReadingTask_whenDone_thenStaysInThatAppScreen() {
     // given: 정보를 읽어 오는 일(머물 필요 없음)
     var phone = phone(7, state("GitHub", text("Pull requests", 200)));
     moves.add(move("phone_done", "result", "PR 3개"));
@@ -529,9 +529,9 @@ class PhoneTaskLoopTest {
     // when
     var result = loop(5, 60).run(7, "GitHub PR 목록 읽어 줘");
 
-    // then
+    // then: 원장님이 보는 앱에 그대로 둔다(원장 2026-12-16 「코디 화면으로 돌아가 사용자 눈에 안 보임」)
     assertThat(result.status()).isEqualTo(Status.DONE);
-    assertThat(launches(phone)).containsExactly("kr.co.feel2real.codi");
+    assertThat(launches(phone)).isEmpty();
   }
 
   @Test
@@ -882,7 +882,7 @@ class PhoneTaskLoopTest {
   }
 
   @Test
-  void givenTaskJustReturnedToCodi_whenReadingScreen_thenReadsTheAppItWorkedIn() {
+  void givenUserOpenedCodiAfterTask_whenReadingScreen_thenReadsTheAppItWorkedIn() {
     // given: 도우미가 플레이 스토어에서 일을 마치고 코디로 돌아왔다(2026-12-15 「AI 찾아보자」 실사용)
     var front = new String[] {"com.android.vending"};
     var phone = phone(7, "");
@@ -896,7 +896,8 @@ class PhoneTaskLoopTest {
     moves.add(move("phone_done", "result", "검색했어요"));
     var loop = loop(5, 60);
     loop.run(7, "AI 찾아보자");
-    assertThat(front[0]).isEqualTo(PhoneTaskLoop.CODI_APP);
+    assertThat(front[0]).isEqualTo("com.android.vending"); // 끝나도 그 앱에 머문다
+    front[0] = PhoneTaskLoop.CODI_APP; // 원장님이 코디를 열고 「화면 읽어 줘」
 
     // when
     var read = loop.readScreen(7);
@@ -1423,5 +1424,109 @@ class PhoneTaskLoopTest {
     // then
     assertThat(pressed).startsWith("자료 모아 줘").contains("이미 눌렀습니다", "처음부터 다시 하지 말고");
     assertThat(moved).contains("아직 누르지 않았습니다", "다시 묻지 않습니다");
+  }
+
+  // ---------- 그 앱 화면에서 묻고 답받기(원장 2026-12-16) ----------
+
+  /** 사람이 답할 틈이 있게 기다림 간격을 둔 고리(400번 × 20ms ≈ 8초). */
+  PhoneTaskLoop patientLoop() {
+    return new PhoneTaskLoop(brain, connections, access, store, screenshots, clock, 5, 60, 20);
+  }
+
+  static String waitForQuestion(PhoneTaskLoop loop, long user) throws InterruptedException {
+    for (int i = 0; i < 300; i++) {
+      String asked = loop.asking(user);
+      if (asked != null) return asked;
+      Thread.sleep(10);
+    }
+    return null;
+  }
+
+  @Test
+  void givenPaymentButton_whenOwnerSaysYesOnScreen_thenCodiTapsInThatAppWithoutCard() throws Exception {
+    // given
+    var phone = phone(7, state("쇼핑", button("결제하기", 300)));
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "결제했어요"));
+    var loop = patientLoop();
+
+    // when
+    var running = java.util.concurrent.CompletableFuture.supplyAsync(() -> loop.run(7, "주문 마무리해 줘"));
+    String asked = waitForQuestion(loop, 7);
+    assertThat(PhoneTaskNowController.view(loop.snapshot(7))).containsEntry("ask", asked).containsEntry("askFree", false);
+    assertThat(loop.answer(7, true)).isTrue();
+    var result = running.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+    // then
+    assertThat(asked).contains("결제하기").endsWith("누를까요?");
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.pendingId()).isNull();
+    assertThat(taps(phone)).isNotEmpty();
+    assertThat(launches(phone)).isEmpty();
+  }
+
+  @Test
+  void givenPaymentButton_whenOwnerSaysNoInChat_thenStopsWithoutTapping() throws Exception {
+    // given
+    var phone = phone(7, state("쇼핑", button("결제하기", 300)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = patientLoop();
+
+    // when
+    var running = java.util.concurrent.CompletableFuture.supplyAsync(() -> loop.run(7, "주문 마무리해 줘"));
+    waitForQuestion(loop, 7);
+    assertThat(loop.reply(7, "아니요")).isTrue();
+    var result = running.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.CANCELLED);
+    assertThat(result.summary()).contains("결제하기");
+    assertThat(taps(phone)).isEmpty();
+  }
+
+  @Test
+  void givenBrainAsksOwner_whenOwnerReplies_thenTaskContinuesWithAnswer() throws Exception {
+    // given
+    phone(7, state("카카오톡", text("채팅", 200)));
+    moves.add(move("phone_ask_user", "question", "어느 방에 보낼까요?"));
+    moves.add(move("phone_done", "result", "엄마 방에 보냈어요"));
+    var loop = patientLoop();
+
+    // when
+    var running = java.util.concurrent.CompletableFuture.supplyAsync(() -> loop.run(7, "카톡 보내 줘"));
+    String asked = waitForQuestion(loop, 7);
+    assertThat(PhoneTaskNowController.view(loop.snapshot(7))).containsEntry("askFree", true);
+    assertThat(loop.answer(7, true)).isFalse(); // 말로 답하는 질문은 예·아니요로 넘어가지 않는다
+    assertThat(loop.reply(7, "엄마 방")).isTrue();
+    var result = running.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+    // then
+    assertThat(asked).isEqualTo("어느 방에 보낼까요?");
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(loop.asking(7)).isNull();
+    assertThat(loop.lastResult(7)).isEqualTo("엄마 방에 보냈어요");
+  }
+
+  @Test
+  void givenNoQuestion_whenOwnerTypesInChat_thenNotConsumed() {
+    // given
+    var loop = loop(5, 60);
+
+    // when / then: 묻는 중이 아니면 대화는 그대로 코디가 받는다
+    assertThat(loop.reply(7, "네")).isFalse();
+    assertThat(loop.answer(7, true)).isFalse();
+    assertThat(loop.lastResult(7)).isNull();
+  }
+
+  @Test
+  void givenShortAnswers_whenYesNo_thenOnlyClearAnswersCount() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.yesNo("네")).isTrue();
+    assertThat(PhoneTaskLoop.yesNo("눌러 줘!")).isTrue();
+    assertThat(PhoneTaskLoop.yesNo("OK")).isTrue();
+    assertThat(PhoneTaskLoop.yesNo("아니요")).isFalse();
+    assertThat(PhoneTaskLoop.yesNo("보내지 마세요")).isFalse();
+    assertThat(PhoneTaskLoop.yesNo("해외 송금 내역 보여줘")).isNull();
+    assertThat(PhoneTaskLoop.yesNo("어디로 보내?")).isNull();
   }
 }

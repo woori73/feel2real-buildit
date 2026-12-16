@@ -74,7 +74,13 @@ public interface PhoneTaskRunner {
    * runningGoal·runningSince: 지금 돌고 있는 휴대폰 작업(없으면 null).
    */
   record Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
-      String runningLast, Instant accessibilityOffAt) {
+      String runningLast, Instant accessibilityOffAt, String runningAsk) {
+    /** runningAsk: 그 앱 화면에서 원장에게 묻는 중인 질문(예: 「보내기」 누를까요?). 없으면 null. */
+    public Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
+        String runningLast, Instant accessibilityOffAt) {
+      this(ready, accessibilityOff, runningGoal, runningSince, runningStep, runningLast, accessibilityOffAt, null);
+    }
+
     public Snapshot(boolean ready, boolean accessibilityOff, String runningGoal, Instant runningSince, int runningStep,
         String runningLast) {
       this(ready, accessibilityOff, runningGoal, runningSince, runningStep, runningLast, null);
@@ -91,6 +97,31 @@ public interface PhoneTaskRunner {
 
   default Snapshot snapshot(long userId) {
     return Snapshot.of(ready(userId));
+  }
+
+  /** 그 앱 화면에서 묻는 중인 질문에 원장이 답한다(yes=누르기). 묻는 중이 아니면 false. */
+  default boolean answer(long userId, boolean yes) {
+    return false;
+  }
+
+  /** 방금(2분 안) 끝난 휴대폰 작업의 결과 한 줄(없으면 null). 그 앱 화면 말풍선에 보인다. */
+  default String lastResult(long userId) {
+    return null;
+  }
+
+  /** 휴대폰 작업이 지금 원장에게 묻는 질문(없으면 null). 코디 대화에 쓴 말을 그 답으로 넘길지 정한다. */
+  default String asking(long userId) {
+    return null;
+  }
+
+  /** 예·아니요 질문에 말로 한 답이 「예」인가. */
+  static boolean isYes(String text) {
+    return Boolean.TRUE.equals(PhoneTaskLoop.yesNo(text));
+  }
+
+  /** 원장이 코디 대화·말풍선에 쓴 말을 묻는 중인 질문의 답으로 넘긴다. 넘겼으면 true. */
+  default boolean reply(long userId, String text) {
+    return false;
   }
 
   /** 이 사용자의 진행 중인 휴대폰 작업을 멈춘다. 멈춘 작업이 있었으면 true. */
