@@ -61,6 +61,10 @@ public class CodiIntentsPlugin extends Plugin {
                 call.reject("휴대폰에서 열 내용을 확인하지 못했어요. 다시 말씀해 주세요.");
                 return;
               }
+              if (plan.kind == PhoneIntent.Kind.ALARM) {
+                alarm(call, plan);
+                return;
+              }
               if (plan.kind == PhoneIntent.Kind.MAP_ROUTE) {
                 route(call, plan);
                 return;
@@ -82,6 +86,51 @@ public class CodiIntentsPlugin extends Plugin {
                 call.reject("연락처 선택 화면을 열 수 없어요.");
               }
             });
+  }
+
+  /**
+   * 알람: 코디가 직접 맞춘다(날짜까지). 정확한 시각 알람 권한이 없으면 그 설정 화면을 열고, 돌아오면 바로 맞춘다(버드와 같은 흐름).
+   * 코디가 못 맞추면 시계 앱을 연다(날짜 없는 알람만).
+   */
+  private void alarm(PluginCall call, PhoneIntent plan) {
+    if (CodiAlarm.allowed(getContext())) {
+      finishAlarm(call, plan);
+      return;
+    }
+    pending = plan;
+    Toast.makeText(getContext(), "「권한 허용」을 켜고 돌아오면 코디가 알람을 맞춰요.", Toast.LENGTH_LONG).show();
+    try {
+      startActivityForResult(call, CodiAlarm.permissionScreen(getContext()), "onAlarmPermission");
+    } catch (ActivityNotFoundException missing) {
+      pending = null;
+      finishAlarm(call, plan);
+    }
+  }
+
+  @ActivityCallback
+  private void onAlarmPermission(PluginCall call, ActivityResult result) {
+    PhoneIntent plan = pending;
+    pending = null;
+    if (call == null || plan == null) return;
+    finishAlarm(call, plan);
+  }
+
+  private void finishAlarm(PluginCall call, PhoneIntent plan) {
+    TimeZone zone = TimeZone.getDefault();
+    long at = plan.beginMillis > 0 ? plan.beginMillis
+        : CodiAlarm.nextAt(System.currentTimeMillis(), plan.hour, plan.minute, zone);
+    if (CodiAlarm.set(getContext(), at, plan.title)) {
+      String when = CodiAlarm.label(at, zone);
+      Toast.makeText(getContext(), "⏰ " + when + " 알람을 맞췄어요.", Toast.LENGTH_SHORT).show();
+      call.resolve(new JSObject().put("opened", true).put("message", when + " 알람을 맞췄어요."));
+      return;
+    }
+    if (plan.beginMillis > 0) {
+      call.resolve(new JSObject().put("opened", false)
+          .put("message", "알람 권한이 꺼져 있어 맞추지 못했어요. 다시 누르고 「권한 허용」을 켜 주세요."));
+      return;
+    }
+    launch(call, plan, null); // 시계 앱으로
   }
 
   @ActivityCallback

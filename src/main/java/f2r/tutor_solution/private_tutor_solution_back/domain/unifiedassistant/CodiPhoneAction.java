@@ -50,7 +50,7 @@ final class CodiPhoneAction {
     fields.put("record", Map.of("type", "boolean", "description", "사용자가 이 작업의 화면 녹화를 원하면 true"));
     fields.put("mode", Map.of("type", "string", "enum", java.util.List.of("DIRECT", "SHARE"),
         "description", "사용자가 「공유로」라고 하면 SHARE, 「직접」「휴대폰으로」라고 하거나 말이 없으면 DIRECT"));
-    fields.put("when", Map.of("type", "string", "description", "ALARM은 HH:mm, CALENDAR는 yyyy-MM-ddTHH:mm(한국 시각, 오늘 날짜 기준으로 계산)"));
+    fields.put("when", Map.of("type", "string", "description", "ALARM은 HH:mm(가장 가까운 그 시각) 또는 날짜가 있으면 yyyy-MM-ddTHH:mm, CALENDAR는 yyyy-MM-ddTHH:mm(한국 시각, 오늘 날짜 기준으로 계산)"));
     fields.put("minutes", Map.of("type", "integer", "description", "TIMER 길이 또는 CALENDAR 일정 길이(분). 1~1440"));
     fields.put("subject", Map.of("type", "string", "description", "EMAIL 제목. 100자 이내"));
     return fields;
@@ -319,7 +319,8 @@ final class CodiPhoneAction {
         case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANT_6, ASSISTANT_7, ASSISTANT_8,
             ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> app.label(names) + "에게 맡길 지시:\n[코디 위임] " + message;
         case ROBOT -> "로봇청소기: " + robotLabel(action);
-        case ALARM -> "알람 " + when + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱에서 확인합니다.";
+        case ALARM -> "알람 " + when.replace('T', ' ') + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT
+            + " 코디가 직접 맞춥니다(처음 한 번 알람 권한 허용).";
         case TIMER -> "타이머 " + minutes + "분" + (target.isEmpty() ? "" : " 「" + target + "」") + "\n" + OPEN_HINT + " 시계 앱이 열립니다.";
         case CALENDAR -> "일정 「" + target + "」 " + when.replace('T', ' ') + " (" + minutes + "분)"
             + (message.isEmpty() ? "" : "\n메모: " + message) + "\n" + OPEN_HINT + " 캘린더에서 저장을 누르면 들어갑니다.";
@@ -494,8 +495,13 @@ final class CodiPhoneAction {
     return new Plan(app, action, target, message, false, true, false, when, minutes, subject);
   }
 
-  private static String alarmTime(String when) {
+  /** 알람 시각: 날짜가 있으면 yyyy-MM-ddTHH:mm(그날 그 시각), 없으면 HH:mm(가장 가까운 그 시각). */
+  static String alarmTime(String when) {
     try {
+      if (when.matches("\\d{4}-\\d{2}-\\d{2}T\\d{1,2}:\\d{2}.*")) {
+        String day = java.time.LocalDate.parse(when.substring(0, 10)).toString();
+        return day + "T" + alarmTime(when.substring(11));
+      }
       String time = when.contains("T") ? when.substring(when.indexOf('T') + 1) : when;
       if (time.matches("\\d:\\d{2}.*")) time = "0" + time;
       return LocalTime.parse(time.length() > 5 ? time.substring(0, 5) : time).toString();
