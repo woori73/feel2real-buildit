@@ -1158,6 +1158,7 @@ LMS 주소가 성립하지 않는다(404).
 
 - 목적: 코디 앱(WebView)에서 구글·카카오·네이버 간편 로그인을 한 번 누르면 끝나게 한다. 구글 등은 앱 안 WebView 로그인을 막으므로 Chrome에서 로그인하고 결과만 앱으로 돌려받는다.
 - 흐름: ① 앱(User-Agent에 `CodiApp/login1`)이 간편 로그인 단추를 누르면 `GET /auth/app-login/start?via=google|kakao|naver`를 Chrome으로 연다(표시 쿠키 `f2r_app_login`, 10분). 시작 화면은 해당 간편 로그인을 바로 진행한다. 잘못된 `via`는 google. ② 로그인 성공 뒤 `/`로 돌아오면 `AppLoginReturnFilter`가 표시 쿠키를 보고 `GET /auth/app-login/finish`로 보낸다. finish는 한 번만 쓰는 코드(3분, 32바이트 난수)를 만들어 `intent://login?code=…#Intent;scheme=codi;package=kr.co.feel2real.codi;end`로 앱을 연다(로그인 안 됐으면 `/`로). ③ 앱이 `codi://login?code=…`를 받아 WebView에서 `GET /auth/app-login/exchange?code=`를 연다. 코드가 맞으면 1년 로그인 쿠키(비밀번호 변경이 필요한 계정은 기본 24시간)를 주고 `/codi`로, 틀리거나 지난 코드는 쿠키 없이 `/codi`로 보낸다.
+- 휴대폰 기본 로그인(앱 0.4.33+, 원장 2026-12-16 「간편로그인 기본부터 다시」): 새 앱은 위 Chrome 왕복 대신 앱 안에서 로그인한다. `GET /auth/app-login/native/config` → `{google, kakao}`(구글 웹 클라이언트 ID·카카오 네이티브 앱 키, 비밀 아님; 비어 있으면 Chrome 왕복으로). 앱이 구글(휴대폰 계정 고르기, Credential Manager)이나 카카오톡 로그인으로 받은 값을 `POST /auth/app-login/native` `{provider: google|kakao, token}`로 보낸다. 서버가 구글 tokeninfo(aud=구글 웹 클라이언트·발급자·이메일 확인·만료)나 카카오 사용자 조회로 확인하고 홈페이지와 같은 계정으로 1년 로그인 쿠키를 준 뒤 `{next:"/codi"}`. 같은 이메일의 다른 계정이 있으면 409 `{message}`, 확인 실패는 401 `{message}`. 네이버는 앱 화면 안에서 `/auth/naver/start`로 진행한다(앱 허용 주소에 `nid.naver.com`).
 - 간편 로그인(구글·카카오·네이버) 유지 기간은 웹·앱 모두 1년(`SocialLoginTtl`).
 - 공개 경로: `/auth/app-login/**`.
 

@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiMorningPlugin.class);
         registerPlugin(CodiCallPlugin.class);
         registerPlugin(CodiAssistantsPlugin.class);
+        registerPlugin(CodiLoginPlugin.class);
         registerPlugin(CodiBrowserPlugin.class);
         super.onCreate(savedInstanceState);
         // 우리 서버 화면 열기가 실패하면 기본 오류 화면 대신 「다시 시도」·「코디로 돌아가기」 안내를 연다.
