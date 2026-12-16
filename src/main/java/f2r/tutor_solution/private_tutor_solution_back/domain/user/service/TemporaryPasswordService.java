@@ -92,7 +92,7 @@ public class TemporaryPasswordService {
     return v != null && !v.isBlank();
   }
 
-  /** "plum808@naver.com" → "pl*****@naver.com". 화면에 받는 주소를 확인용으로만 보여 준다. */
+  /** "sample01@naver.com" → "sa******@naver.com". 화면에 받는 주소를 확인용으로만 보여 준다. */
   static String maskEmail(String email) {
     int at = email.indexOf('@');
     if (at <= 0) return "***";

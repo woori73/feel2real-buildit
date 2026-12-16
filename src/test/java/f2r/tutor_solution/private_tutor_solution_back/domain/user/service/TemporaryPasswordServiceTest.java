@@ -220,12 +220,12 @@ class TemporaryPasswordServiceTest {
     User user = user(10L, Role.STUDENT);
     user.updateEmail(null);
     // when
-    TemporaryPasswordService.AdminIssueResult r = service.issueByAdmin(ADMIN, 10L, " Plum808@Naver.com ");
+    TemporaryPasswordService.AdminIssueResult r = service.issueByAdmin(ADMIN, 10L, " Sample01@Naver.com ");
     // then
-    verify(mail).sendTemporaryPassword(eq("plum808@naver.com"), eq("u10"), anyString());
+    verify(mail).sendTemporaryPassword(eq("sample01@naver.com"), eq("u10"), anyString());
     assertThat(user.getEmail()).isNull();
     assertThat(user.isPasswordChangeRequired()).isTrue();
-    assertThat(r.sentTo()).isEqualTo("pl*****@naver.com");
+    assertThat(r.sentTo()).isEqualTo("sa******@naver.com");
     verify(issues).save(any(TemporaryPasswordIssue.class));
   }
 
@@ -256,7 +256,7 @@ class TemporaryPasswordServiceTest {
   @DisplayName("given 이메일 when 가리기 then 앞 두 글자와 도메인만 남긴다")
   void maskEmail() {
     // given / when / then
-    assertThat(TemporaryPasswordService.maskEmail("plum808@naver.com")).isEqualTo("pl*****@naver.com");
+    assertThat(TemporaryPasswordService.maskEmail("sample01@naver.com")).isEqualTo("sa******@naver.com");
     assertThat(TemporaryPasswordService.maskEmail("a@b.com")).isEqualTo("a*@b.com");
   }
 }
