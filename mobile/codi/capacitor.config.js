@@ -9,5 +9,5 @@ module.exports = {
   // 서버가 「앱 간편 로그인」(크롬 로그인 → 앱으로 돌아오기)을 쓸 새 앱인지 알도록, 첫 화면을 열기 전부터 표시를 붙인다(AppLogin.UA_MARK).
   android: { webContentsDebuggingEnabled: false, appendUserAgent: 'CodiApp/login1' },
   webDir: '.build/www',
-  server: { allowNavigation: [new URL(origin).hostname, 'nid.naver.com'], errorPath: 'offline.html' }
+  server: { allowNavigation: [new URL(origin).hostname, 'nid.naver.com', 'kauth.kakao.com', 'accounts.kakao.com'], errorPath: 'offline.html' }
 };
