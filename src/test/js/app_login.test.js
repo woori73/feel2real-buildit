@@ -189,3 +189,20 @@ test('given 서버가 거절(같은 이메일 계정) when 구글 then 안내만
   assert.equal(r, 'refused');
   assert.equal(win.log.at(-1), 'alert:이미 가입한 계정');
 });
+
+test('given 새 앱 when 카카오 간편 로그인 then 앱 화면 안에서 동의값과 함께 카카오 로그인을 보낸다', () => {
+  // given
+  const made = [];
+  const doc = {
+    body: { appendChild: (el) => made.push(el) },
+    createElement: (tag) => ({ tag, children: [], appendChild(c) { this.children.push(c); }, submit() { this.sent = true; } }),
+  };
+  // when
+  const form = AppLogin.kakaoHere(doc);
+  // then
+  assert.equal(form.method, 'post');
+  assert.equal(form.action, '/auth/kakao/quick');
+  assert.deepEqual(form.children.map((c) => [c.name, c.value]), [['confirm14', 'true']]);
+  assert.equal(made[0], form);
+  assert.equal(form.sent, true);
+});

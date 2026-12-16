@@ -64,6 +64,20 @@
         return fallback();
       });
   }
+  /** 카카오 간편 로그인을 이 화면 안에서 시작한다. 새 양식을 form.submit()으로 보내 가로채기(submit 이벤트)를 다시 타지 않는다. */
+  function kakaoHere(doc) {
+    var form = doc.createElement('form');
+    form.method = 'post';
+    form.action = '/auth/kakao/quick';
+    var agree = doc.createElement('input');
+    agree.type = 'hidden';
+    agree.name = 'confirm14';
+    agree.value = 'true';
+    form.appendChild(agree);
+    doc.body.appendChild(form);
+    form.submit();
+    return form;
+  }
   /** 앱 안이면 간편 로그인 단추를 가로챈다: 새 앱은 휴대폰 기본 로그인(네이버는 이 화면 안), 예전 앱은 크롬 왕복. 걸었으면 true. */
   function wireApp(doc, win) {
     if (!inApp(win)) return false;
@@ -71,6 +85,8 @@
       event.preventDefault();
       event.stopPropagation();
       if (nativePlugin(win) && via === 'naver') { win.location.assign('/auth/naver/start'); return; }
+      // 카카오는 앱 화면 안에서 웹 로그인으로 한다(홈페이지와 같은 등록을 그대로 씀, 원장 2026-12-16 「키받고 등록하는 거 안 함」).
+      if (nativePlugin(win) && via === 'kakao') { kakaoHere(doc); return; }
       if (nativePlugin(win)) { nativeLogin(win, via); return; }
       openOutside(win, win.location.origin + START + via);
     }
@@ -116,6 +132,6 @@
     }
     return wireApp(doc, win) ? 'app' : null;
   }
-  if (typeof module !== 'undefined') module.exports = { run: run, submitQuick: submitQuick, nativeLogin: nativeLogin, startTarget: startTarget, wireApp: wireApp, linkVia: linkVia };
+  if (typeof module !== 'undefined') module.exports = { run: run, submitQuick: submitQuick, nativeLogin: nativeLogin, kakaoHere: kakaoHere, startTarget: startTarget, wireApp: wireApp, linkVia: linkVia };
   else run(document, window);
 })();
