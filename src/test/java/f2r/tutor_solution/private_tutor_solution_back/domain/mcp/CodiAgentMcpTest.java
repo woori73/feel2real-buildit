@@ -1701,6 +1701,36 @@ class CodiAgentMcpTest {
     }
   }
 
+  // ---- 2026-12-16: 한글 문서 만들기 ----
+
+  @Test
+  void givenCodiTurnWithScraps_whenMakingDocument_thenSavedForTurnOwnerAndDownloadUrlReturned() throws Exception {
+    // given
+    var identity = new McpOAuth.Identity("grant", owner, Set.of());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    var scraps = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScraps.class);
+    when(scraps.document(1L, 12L, "회의 정리", "본문")).thenReturn(java.util.Optional.of("doc-1"));
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "scraps", scraps);
+
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      // when
+      var names = bridge.tools(turn, bridge.identity(turn)).stream().map(t -> t.get("name")).toList();
+      var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.DOCUMENT,
+          json.createObjectNode().put("title", "회의 정리").put("body", "본문")));
+
+      // then: 코디 대화 턴에만 있고, 턴 주인·학원으로 남기며, 다른 인자·빈 본문은 받지 않는다
+      assertThat(names).contains(CodiAgentMcp.DOCUMENT);
+      assertThat(reply.path("downloadUrl").asText()).isEqualTo("/api/codi/scraps/doc-1/hwpx");
+      assertThat(reply.path("fileName").asText()).isEqualTo("회의 정리.hwpx");
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.DOCUMENT,
+          json.createObjectNode().put("title", "t").put("body", "b").put("owner", 2)));
+      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.DOCUMENT,
+          json.createObjectNode().put("title", "t").put("body", "  ")));
+    }
+    assertThat(bridge.tools(null, identity).stream().map(t -> t.get("name")).toList()).doesNotContain(CodiAgentMcp.DOCUMENT);
+  }
+
   // ---- 2026-12-14: 새 대화 뒤 지난 대화 찾기 ----
 
   @SuppressWarnings("unchecked")

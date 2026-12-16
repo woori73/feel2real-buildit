@@ -1529,4 +1529,35 @@ class PhoneTaskLoopTest {
     assertThat(PhoneTaskLoop.yesNo("해외 송금 내역 보여줘")).isNull();
     assertThat(PhoneTaskLoop.yesNo("어디로 보내?")).isNull();
   }
+  @Test
+  void givenOwnerSaysRememberThisPost_whenBrainKeeps_thenScrapSavedWithScreenAndTaskDone() {
+    // given
+    phone(7, state("Instagram", text("수업 첫 3분은 질문으로 시작하세요", 200)));
+    moves.add(move("phone_keep", "summary", "수업 첫 3분은 질문으로 시작", "title", "수업 아이디어"));
+    moves.add(move("phone_done", "result", "완료 · 코디 스크랩에 남김: 수업 아이디어"));
+    var kept = new java.util.ArrayList<String>();
+    var loop = loop(5, 60);
+    loop.setKeeper((user, academy, app, title, summary, image) -> kept.add(user + "|" + app + "|" + title + "|" + summary));
+    // when
+    var result = loop.run(7, "이 글 요약해서 기억해 둬");
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(kept).containsExactly("7|Instagram|수업 아이디어|수업 첫 3분은 질문으로 시작");
+  }
+
+  @Test
+  void givenEmptySummary_whenBrainKeeps_thenNothingSavedAndLoopContinues() {
+    // given
+    phone(7, state("Threads", text("글", 200)));
+    moves.add(move("phone_keep", "summary", " "));
+    moves.add(move("phone_done", "result", "완료"));
+    var kept = new java.util.ArrayList<String>();
+    var loop = loop(5, 60);
+    loop.setKeeper((user, academy, app, title, summary, image) -> kept.add(summary));
+    // when
+    var result = loop.run(7, "기억해 둬");
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(kept).isEmpty();
+  }
 }

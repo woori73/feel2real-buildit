@@ -18,6 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired private CodiMemories memories;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScraps scraps;
   static final String PREFIX = "codi-turn.";
   /**
    * 한 턴 열쇠의 최대 수명. 열쇠는 턴이 끝나면(close) 바로 지워지므로, 이 값은 닫히지 않은 열쇠를 막는 상한일 뿐이다.
@@ -103,6 +105,8 @@ public class CodiAgentMcp {
    * 방은 서버가 연 턴의 사용자·업무 공간으로만 찾는다. 코디 대화 턴 전용(외부 커넥터 목록에는 없다).
    */
   public static final String PAST_CONVERSATIONS = "codi_past_conversations";
+  /** 코디가 정리한 글을 한글(HWPX) 문서로 남기고 내려받기 주소를 준다(원장 2026-12-16). */
+  public static final String DOCUMENT = "codi_document_make";
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
   /** 코디 앱 안 브라우저(2026-12-14): 대화 모델이 휴대폰에서 웹 페이지를 직접 열고 읽고 누른다. 코디 대화 턴 전용. */
@@ -622,6 +626,7 @@ public class CodiAgentMcp {
       available.add(askAssistantsDefinition());
     if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null)
       available.add(pastConversationsDefinition());
+    if (turn != null && scraps != null) available.add(documentDefinition());
     // 비서방 영상 올리기 카드: 원장 코디 대화(카드를 그리는 코디 앱)에서만.
     if (turn != null && ownerDraftInbox != null && ownerDraftInbox.getIfAvailable() != null
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role()))
@@ -840,6 +845,37 @@ public class CodiAgentMcp {
         "annotations", Map.of("readOnlyHint", true));
   }
 
+  static Map<String, Object> documentDefinition() {
+    return Map.of("name", DOCUMENT,
+        "description", "정리한 글(요약·회의 메모·안내문 초안·영상 요약 등)을 한글(HWPX) 문서로 만들어 코디에 남기고 내려받기 주소를 줍니다."
+            + " 사용자가 문서·한글 파일·한글 프로그램으로 만들어 달라고 하면 부릅니다. body 줄은 한 문단이고, 「# 」로 시작하는 줄은 굵은 소제목입니다."
+            + " 결과의 downloadUrl을 [한글 파일 받기](downloadUrl) 링크로 주면 사용자가 눌러 휴대폰 「다운로드」에 받고, 알림을 누르면 한글 앱(한컴오피스 Viewer 등)에서 열립니다."
+            + " 만든 문서는 「저장한 글」로도 다시 찾을 수 있습니다.",
+        "inputSchema", Map.of("type", "object",
+            "properties", Map.of(
+                "title", Map.of("type", "string", "maxLength", 200, "description", "문서 제목"),
+                "body", Map.of("type", "string", "maxLength", 20000, "description", "본문(줄바꿈으로 문단 나눔)")),
+            "required", List.of("title", "body"),
+            "additionalProperties", false));
+  }
+
+  /** 문서 만들기. 사용자·학원은 턴에서만 가져온다. */
+  private ToolReply document(Turn turn, JsonNode args) {
+    if (live.get(turn.bearer) != turn || scraps == null) throw McpOAuth.error(403, "tool_not_granted");
+    for (String key : args.propertyNames())
+      if (!"title".equals(key) && !"body".equals(key)) throw McpOAuth.error(400, "invalid_arguments");
+    String title = args.path("title").isString() ? args.get("title").asText().strip() : "";
+    String body = args.path("body").isString() ? args.get("body").asText() : "";
+    if (title.isEmpty() || title.length() > 200) throw McpOAuth.error(400, "invalid_title");
+    if (body.isBlank() || body.length() > 20000) throw McpOAuth.error(400, "invalid_body");
+    String id = scraps.document(turn.owner, turn.academy, title, body).orElseThrow(() -> McpOAuth.error(400, "invalid_body"));
+    var reply = new LinkedHashMap<String, Object>();
+    reply.put("documentId", id);
+    reply.put("fileName", f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiScraps.fileName(title));
+    reply.put("downloadUrl", "/api/codi/scraps/" + id + "/hwpx");
+    return new ToolReply(reply, false);
+  }
+
   /** 지난 대화 찾기. 사용자·학원은 턴에서만 가져온다(다른 사용자·다른 방을 고를 길이 없다). */
   private ToolReply pastConversations(Turn turn, McpOAuth.Identity identity, JsonNode args) {
     if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
@@ -888,6 +924,7 @@ public class CodiAgentMcp {
         || f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools.APPROVE.equals(name))
       throw McpOAuth.error(403, "use_draft_approval_card");
     if (PAST_CONVERSATIONS.equals(name)) return pastConversations(turn, i, args);
+    if (DOCUMENT.equals(name)) return document(turn, args);
     if (CodiWikiMaterials.TOOL.equals(name)) {
       synchronized (turn) {
         if (live.get(turn.bearer) != turn || wikiMaterials == null || !wikiConsent(i))

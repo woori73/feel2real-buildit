@@ -209,4 +209,33 @@ class AssistantTaskBoardTest {
       return now;
     }
   }
+
+  @Test
+  void givenOpenTaskForPickle_whenVisits_thenListedWithHandoffForCodiToDeliver() {
+    // given
+    var task = assigned();
+    when(tasks.findTop100ByStatusInAndDueAtAfterOrderByIdAsc(any(), any())).thenReturn(List.of(task));
+    // when
+    var visits = board.visits();
+    // then
+    assertThat(visits).hasSize(1);
+    assertThat(visits.getFirst().assignee()).isEqualTo("Pickle");
+    assertThat(visits.getFirst().status()).isEqualTo("REQUESTED");
+    assertThat(visits.getFirst().handoff()).contains("#작업-" + task.getCode()).contains("은행 거래내역");
+  }
+
+  @Test
+  void givenRequestedTask_whenCodiSentIt_thenInProgressOnlyForOwner() {
+    // given
+    var task = assigned();
+    when(tasks.findByIdAndOwnerUserId(task.getId(), 7L)).thenReturn(Optional.of(task));
+    when(tasks.findByIdAndOwnerUserId(task.getId(), 8L)).thenReturn(Optional.empty());
+    // when
+    board.sentByCodi(8L, task.getId());
+    String before = task.getStatus();
+    board.sentByCodi(7L, task.getId());
+    // then
+    assertThat(before).isEqualTo("REQUESTED");
+    assertThat(task.getStatus()).isEqualTo("IN_PROGRESS");
+  }
 }

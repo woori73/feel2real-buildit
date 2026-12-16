@@ -251,8 +251,10 @@ class McpToolParityTest {
           app.remove(CodiAgentMcp.PAST_CONVERSATIONS);
           // 비서방 영상 올리기 카드: 코디 앱 화면에 그리는 카드라 코디 대화 턴에만 있다(2026-12-14)
           app.remove(CodiAgentMcp.ROOM_VIDEO_CARD);
+          // 한글 문서 만들기: 코디 방의 문서함에 남기고 코디 앱이 내려받는다(2026-12-16)
+          app.remove(CodiAgentMcp.DOCUMENT);
           assertThat(external).doesNotContainKeys(CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW,
-              CodiAgentMcp.PAST_CONVERSATIONS, CodiAgentMcp.ROOM_VIDEO_CARD);
+              CodiAgentMcp.PAST_CONVERSATIONS, CodiAgentMcp.ROOM_VIDEO_CARD, CodiAgentMcp.DOCUMENT);
           // 코디 쪽은 같은 도구·같은 입력 형식·같은 설명 전문이다(2026-12-14 설명 줄이기 철거)
           assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());

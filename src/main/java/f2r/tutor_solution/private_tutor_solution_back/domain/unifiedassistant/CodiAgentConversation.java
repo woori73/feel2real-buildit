@@ -24,6 +24,22 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   /** 휴대폰 작업이 원장에게 묻는 중이면 대화에 쓴 말을 그 답으로 넘긴다(원장 2026-12-16 「대화로 사용자와 소통」). */
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
+
+  /** 코디 스크랩(휴대폰에서 「기억해 둬」로 남긴 글). 없으면 붙이지 않는다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  CodiScraps scraps;
+
+  /** 「저장해 둔 글」을 물으면 맞는 스크랩 요약을 기억 자료 뒤에 붙인다. */
+  CodiMemories.Recall withScraps(CodiMemories.Recall recall, long userId, long academy, String question) {
+    return withScraps(scraps, recall, userId, academy, question);
+  }
+
+  static CodiMemories.Recall withScraps(CodiScraps scraps, CodiMemories.Recall recall, long userId, long academy,
+      String question) {
+    if (scraps == null) return recall;
+    String extra = scraps.recall(userId, academy, question);
+    return extra.isEmpty() ? recall : new CodiMemories.Recall(recall.prompt() + extra, recall.privateValues());
+  }
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads handoffPrivacy;
   private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
@@ -624,7 +640,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     try (var active = turn) {
       var activity = preview instanceof CodiToolActivity live ? live : new CodiToolActivity(preview, ignored -> {});
       var decisions = new ArrayList<CodiAgentMcp.Decision>();
-      var recall = memories.context(p, question, history.isEmpty());
+      var recall = withScraps(memories.context(p, question, history.isEmpty()), p.userId(), academy, question);
       var providerPrivacy = academy == CodiAppAccess.PERSONAL
           ? (java.util.function.UnaryOperator<String>) McpRedaction::text
           : handoffPrivacy.providerPrivacy(p.forCodiAcademy(academy));

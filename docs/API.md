@@ -6694,6 +6694,10 @@ PDF/HWPX 출력 작업기는 로컬 rhwp와 CairoSVG 및 서버 PDFBox를 사용
 | (추가 2026-12-16) GET `/api/codi/phone/now` 필드 | 묻는 중이면 `ask`(질문)·`askFree`(false=[예]·[아니요], true=말로 답). 작업이 끝나고 2분 안이면 `result`(결과 한 줄, 코디 화면으로 돌아가지 않고 그 앱 말풍선에 보임). |
 | POST `/api/codi/phone/now/answer?yes=` | 말풍선 [예]·[아니요]: 마지막 단추(결제·보내기 등) 누를지 답. `{answered}`. 코디 대화에 「네」「아니요」라고 써도 같다. |
 | POST `/api/codi/phone/now/reply?text=` | 말풍선에 쓰거나 말한 답(두뇌 `phone_ask_user`). `{answered}`. 코디 대화에 쓴 말도 묻는 중이면 이 답으로 넘어간다. |
+| GET `/api/codi/scraps` | 코디 스크랩 목록(최근 200, 본인·지금 업무 공간). `[{id, app, title, summary, image, createdAt}]` — 사진은 있는지만. |
+| GET `/api/codi/scraps/{id}/image` | 스크랩 화면 사진(JPEG). 본인 것이 아니거나 없으면 404. |
+| GET `/api/codi/scraps/{id}/hwpx` | 스크랩·코디 문서를 한글(HWPX, `application/hwp+zip`) 파일로 받기. `Content-Disposition: attachment; filename*=UTF-8''<제목>.hwpx`. 코디 앱이 「다운로드」에 받고 알림을 누르면 한글 앱이 연다. 본인 것이 아니면 404. |
+| DELETE `/api/codi/scraps/{id}` | 스크랩 지우기(물리, 사진 함께). 본인 것이 아니면 404. 204. |
 | GET `/api/codi/phone/offer` | 코디 대화 화면의 「코디 도우미 설치하고 연결」 카드용 `{show, needed, reason, accessibility, reconnecting, resume}`. `needed`는 연결 전·접속 끊김 상태에서 휴대폰 작업을 시켰을 때 한 번 true. 연결 전이면 늘 `show`, 열쇠는 있는데 접속이 없으면 `needed`일 때만 `show`. `reason`=`new`\|`offline`\|`accessibility`(접속은 돼 있는데 화면 조작 권한이 꺼짐 → 「켜기」 카드, 켜지면 저절로 닫히고 `resume`을 잇는다). `resume`=연결 뒤 이어서 보낼 목표(한 번만, 「내 폰 연결해 줘」 같은 연결 요청이면 null). `reconnecting`이면 카드는 「다시 연결 중」으로 보이고 도우미가 붙으면 저절로 닫힌 뒤 `resume`을 이어서 보낸다. |
 | GET `/api/codi/phone/screens/{id}` | 본인 작업의 가린 화면 사진(JPEG, 24시간). 남의 것·만료는 404. |
 | GET·PUT `/api/admin/phone-portal/switch` | 관리자 전체 스위치 `{enabled}`. 끄면 모든 연결을 닫는다. |
