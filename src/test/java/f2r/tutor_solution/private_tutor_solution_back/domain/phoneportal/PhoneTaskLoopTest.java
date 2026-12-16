@@ -1316,6 +1316,42 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenLoginButton_whenBrainTaps_thenWaitsOnThatScreenWithoutApprovalCardAndContinuesAfterOwnerPressed() {
+    // given: 홈페이지 첫 화면의 「로그인」 단추. 원장님이 누르면 화면이 바뀐다
+    var phone = phone(7, stateIn("com.android.chrome", "Chrome", button("로그인", 300)));
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "완료: 로그인 뒤 화면"));
+    int[] reads = {0};
+    phone.answer("state", params -> ++reads[0] < 3
+        ? stateIn("com.android.chrome", "Chrome", button("로그인", 300))
+        : stateIn("com.android.chrome", "내 일을 해주는 AI 코디", text("원장님 환영합니다", 300)));
+
+    // when
+    var result = loop(5, 60).run(7, "홈페이지 로그인까지 해 줘");
+
+    // then: 승인 카드(NEEDS_APPROVAL)도, 코디 쪽 누르기도 없이 이어서 끝낸다
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.pendingId()).isNull();
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenLoginButtonNeverPressed_whenWaiting_thenHandsBackAsHumanInputNotApproval() {
+    // given
+    var phone = phone(7, stateIn("com.android.chrome", "Chrome", button("로그인", 300)));
+    moves.add(move("phone_tap", "node", 1));
+
+    // when
+    var result = loop(5, 60).run(7, "홈페이지 로그인까지 해 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(result.pendingId()).isNull();
+    assertThat(result.summary()).contains("로그인", "이어서");
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
   void givenOwnerNeverFinishes_whenWaitingForUser_thenHandsBackWithoutEndingInCodi() {
     // given
     var phone = phone(7, stateIn("com.kakao.talk", "카카오톡", text("본인인증", 300)));

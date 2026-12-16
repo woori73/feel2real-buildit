@@ -46,6 +46,8 @@ final class TaskBubble {
     private LinearLayout box;
     private TextView text;
     private LinearLayout buttons;
+    private Button stopTask;
+    private Button closeBubble;
     private PhoneNow.Look shownLook = PhoneNow.Look.HIDE;
 
     private TaskBubble(Context context) {
@@ -94,7 +96,7 @@ final class TaskBubble {
         if (PhoneNow.keepPolling(running, everShown, idlePolls)) {
             worker.postDelayed(this::poll, PhoneNow.POLL_MS);
         } else if (everShown) {
-            main.post(() -> show(PhoneNow.Look.WATCHING, PhoneNow.DONE));
+            main.post(() -> show(PhoneNow.Look.FINISHED, PhoneNow.DONE));
             main.postDelayed(TaskBubble::stop, PhoneNow.DONE_MS);
         }
     }
@@ -109,13 +111,15 @@ final class TaskBubble {
         if (windows == null) return;
         if (box == null) build();
         text.setText(line);
-        boolean turn = look == PhoneNow.Look.YOUR_TURN;
+        boolean turn = PhoneNow.touchable(look);
         GradientDrawable back = new GradientDrawable();
         back.setColor(Color.parseColor(turn ? "#F2FFF1D6" : "#E62F6B57"));
         back.setCornerRadius(dp(18));
         box.setBackground(back);
         text.setTextColor(turn ? Color.parseColor("#3D2B00") : Color.WHITE);
         buttons.setVisibility(turn ? View.VISIBLE : View.GONE);
+        stopTask.setVisibility(PhoneNow.showsStop(look) ? View.VISIBLE : View.GONE);
+        closeBubble.setVisibility(look == PhoneNow.Look.FINISHED ? View.VISIBLE : View.GONE);
         WindowManager.LayoutParams params = params(turn);
         try {
             if (box.getParent() == null) windows.addView(box, params);
@@ -156,12 +160,15 @@ final class TaskBubble {
         Button open = button(PhoneNow.OPEN, "#2F6B57");
         open.setOnClickListener(v -> openCodi());
         buttons.addView(open);
-        Button stopTask = button(PhoneNow.STOP, "#C62828");
+        stopTask = button(PhoneNow.STOP, "#C62828");
         stopTask.setOnClickListener(v -> {
             if (worker != null) worker.post(() -> post(PhoneNow.STOP_PATH));
             TaskBubble.stop();
         });
         buttons.addView(stopTask);
+        closeBubble = button(PhoneNow.CLOSE, "#3D2B00");
+        closeBubble.setOnClickListener(v -> TaskBubble.stop());
+        buttons.addView(closeBubble);
         box.addView(buttons);
     }
 
