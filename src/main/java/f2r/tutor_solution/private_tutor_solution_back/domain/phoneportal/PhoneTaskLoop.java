@@ -85,6 +85,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     final java.util.function.Consumer<Result> late;
     /** 원장이 승인 카드로 이미 승인한 단추 글(승인 뒤 이어 가는 작업). 같은 글의 단추는 다시 묻지 않고 한 번 누른다. */
     volatile String approvedLabel;
+    /** 이번 작업의 눈 모델(haiku·sonnet·terra). null이면 서버 기본. */
+    volatile String eye;
+    /** 이번 작업의 모델 비용 합계. */
+    final PhoneSpendTally spend = new PhoneSpendTally();
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
     volatile Work work;
     final java.util.concurrent.CompletableFuture<Result> done = new java.util.concurrent.CompletableFuture<>();
@@ -452,6 +456,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           + " 그 작업이 끝나면 결과가 대화에 올라와요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
     }
     task.academy = academyId;
+    task.eye = eyes.remove(userId);
     task.grant = grant;
     task.approvedLabel = approvedLabel;
     try {
@@ -504,6 +509,23 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return done.summary();
   }
 
+  /** 다음 작업 하나의 눈 모델(시험용). */
+  private final Map<Long, String> eyes = new java.util.concurrent.ConcurrentHashMap<>();
+  /** 사용자별 마지막 작업 비용. */
+  private final Map<Long, Map<String, Object>> spends = new java.util.concurrent.ConcurrentHashMap<>();
+
+  @Override
+  public void preferEye(long userId, String eye) {
+    String e = eye == null ? "" : eye.strip().toLowerCase(Locale.ROOT);
+    if (e.isEmpty()) eyes.remove(userId);
+    else eyes.put(userId, e);
+  }
+
+  @Override
+  public Map<String, Object> lastSpend(long userId) {
+    return spends.get(userId);
+  }
+
   /** 배경에서 작업을 끝까지 하고, 자리를 비운 뒤 결과를 넘긴다. 기다리는 호출이 없으면 late로 대화에 올린다. */
   private void finish(long userId, Task task) {
     Result result;
@@ -525,6 +547,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     log(userId, "timing", result.steps(), task.howtoOnly ? "howto_task_end" : "task_end",
         result.status().name().toLowerCase(Locale.ROOT) + "_" + millis + "ms");
     if (!task.howtoOnly) settleHowTo(userId, result.status());
+    if (task.spend.calls() > 0) {
+      var spent = task.spend.summary(result.status().name(), result.steps(), millis);
+      spends.put(userId, spent);
+      log(userId, "spend", result.steps(), "task_spend", clip(PhoneSpendTally.line(spent), 250));
+    }
     task.done.complete(result);
     if (task.late != null && task.waiting.get() == 0 && task.reported.compareAndSet(false, true)) {
       try {
@@ -594,7 +621,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
                 + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
           var move = brain.next(goal, observation(screen, readable, recent,
-              screens, plan, step, maxSteps), jpeg);
+              screens, plan, step, maxSteps), jpeg, task.eye);
+          task.spend.add(move.spend());
           if (move.note() != null && !move.note().isBlank()) plan = clip(move.note(), PLAN_LIMIT);
           addLimited(screens, step + "걸음: " + (task.seen == null ? "(화면 이름 없음)" : task.seen), HISTORY_SCREENS);
           if (task.cancelled) {
@@ -1743,7 +1771,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (read.isEmpty()) return result(status, head, null, shots, steps);
     String summary = null;
     try {
-      var move = brain.next(WRAP_GOAL.formatted(task.goal), "읽은 글:\n" + read, null);
+      var move = brain.next(WRAP_GOAL.formatted(task.goal), "읽은 글:\n" + read, null, task.eye);
+      if (move != null) task.spend.add(move.spend());
       if (move != null && "phone_done".equals(move.tool()) && move.args() != null)
         summary = clip(text(move.args().get("result")), RESULT_LIMIT);
     } catch (RuntimeException failed) {

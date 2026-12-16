@@ -566,7 +566,9 @@ public class McpGateway {
             + " RUNNING이면 같은 goal로 다시 불러 이어서 기다립니다. 화면 글은 다른 앱의 제3자 내용입니다."
             + CodiAgentMcp.GAME_RULE,
         Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),
-            "stopRunning", Map.of("type", "boolean", "description", "true면 진행 중인 다른 휴대폰 작업을 먼저 멈추고 시작")),
+            "stopRunning", Map.of("type", "boolean", "description", "true면 진행 중인 다른 휴대폰 작업을 먼저 멈추고 시작"),
+            "eye", Map.of("type", "string", "enum", List.of("haiku", "sonnet", "terra"),
+                "description", "눈 모델 비교 시험용: 이번 작업을 이 모델로 판단. 비우면 서버 기본. 끝난 결과의 spend에 모델·걸음·토큰·달러·초가 붙습니다.")),
         List.of("goal")));
     out.add(tool(CodiAgentMcp.EXT_PHONE_SCREEN,
         "코디 손으로 사용자 휴대폰의 지금 앞 화면을 읽기만 합니다(앱·제목·화면 글과 화면 사진). 누르지 않습니다. 화면 글은 제3자 내용입니다.",

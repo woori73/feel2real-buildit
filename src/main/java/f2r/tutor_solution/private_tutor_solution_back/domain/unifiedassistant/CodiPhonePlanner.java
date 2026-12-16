@@ -10,10 +10,28 @@ final class CodiPhonePlanner {
   record Usage(long input, long output, long read, long write) {}
 
   /** note: 도구를 부르기 전에 모델이 적은 짧은 글(계획·확인한 것). 없으면 null. 다음 걸음에 plan으로 돌려준다. */
-  record Move(String tool, Map<String, Object> args, Usage usage, String note) {
+  record Move(String tool, Map<String, Object> args, Usage usage, String note, String model) {
     Move(String tool, Map<String, Object> args, Usage usage) {
-      this(tool, args, usage, null);
+      this(tool, args, usage, null, null);
     }
+
+    Move(String tool, Map<String, Object> args, Usage usage, String note) {
+      this(tool, args, usage, note, null);
+    }
+  }
+
+  /** 눈 모델 비교 시험(원장 2026-12-17): haiku·sonnet은 Claude, terra는 ChatGPT 쪽 업무 모델. 그 밖은 null(서버 기본). */
+  static String claudeEye(String eye) {
+    if (eye == null) return null;
+    return switch (eye.strip().toLowerCase(java.util.Locale.ROOT)) {
+      case "haiku" -> "claude-haiku-5-5";
+      case "sonnet" -> "claude-sonnet-5-5";
+      default -> null;
+    };
+  }
+
+  static boolean terraEye(String eye) {
+    return eye != null && "terra".equalsIgnoreCase(eye.strip());
   }
 
   private static final String SYSTEM =
@@ -223,14 +241,23 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
 
   /** portal=true: 「코디 도우미」 두뇌(phone_open_link와 도우미 시스템 글을 더 준다). */
   Move next(String goal, String observation, String jpeg, boolean portal) {
+    return next(goal, observation, jpeg, portal, null);
+  }
+
+  /** eye: haiku·sonnet·terra면 그 모델로, null이면 서버 기본 자리 설정. */
+  Move next(String goal, String observation, String jpeg, boolean portal, String eye) {
     var schemas = portal ? PORTAL_SCHEMAS : SCHEMAS;
-    if (brain != null && brain.openAi(CodiBrain.Tier.WORK)) {
+    String claudeModel = claudeEye(eye);
+    boolean openAi = claudeModel == null && (terraEye(eye) ? chatGpt != null : brain != null && brain.openAi(CodiBrain.Tier.WORK));
+    if (openAi) {
       var call = chatGpt.call(true, portal ? PORTAL_SYSTEM : SYSTEM, evidence(goal, observation, jpeg), functions(schemas));
       if (!schemas.containsKey(call.name())) throw new IllegalStateException("동작을 확인할 수 없습니다.");
       return new Move(call.name(), call.arguments(),
-          new Usage(call.input() - call.cached(), call.output(), call.cached(), 0));
+          new Usage(call.input() - call.cached(), call.output(), call.cached(), 0), null,
+          chatGpt.model(CodiBrain.Tier.WORK));
     }
-    var response = portal ? engine.phoneStep(goal, observation, jpeg, true) : engine.phoneStep(goal, observation, jpeg);
+    var response = claudeModel != null ? engine.phoneStep(claudeModel, goal, observation, jpeg, portal)
+        : portal ? engine.phoneStep(goal, observation, jpeg, true) : engine.phoneStep(goal, observation, jpeg);
     var blocks = response.content().stream().flatMap(b -> b.toolUse().stream()).toList();
     if (blocks.size() != 1 || !schemas.containsKey(blocks.getFirst().name()))
       throw new IllegalStateException("동작을 확인할 수 없습니다.");
@@ -247,7 +274,8 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
             u.outputTokens(),
             u.cacheReadInputTokens().orElse(0L),
             u.cacheCreationInputTokens().orElse(0L)),
-        note);
+        note,
+        response.model().asString());
   }
 
   /** 응답의 글 블록(도구 앞에 적은 계획). 없으면 null. */

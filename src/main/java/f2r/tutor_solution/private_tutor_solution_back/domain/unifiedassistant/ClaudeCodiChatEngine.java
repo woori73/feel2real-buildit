@@ -69,6 +69,10 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   }
 
   private Message generate(MessageCreateParams params, boolean advanced) {
+    return generate(client, params, advanced);
+  }
+
+  private static Message generate(AnthropicClient client, MessageCreateParams params, boolean advanced) {
     var messages = client.withOptions(o -> o.timeout(Duration.ofSeconds(210)).maxRetries(0)).messages();
 
     var streaming = advanced ? params.toBuilder().thinking(ThinkingConfigAdaptive.builder().build()).build() : params;
@@ -93,6 +97,29 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
   Message phoneStep(String goal, String observation, String jpeg, boolean portal) {
     requireAvailable();
     return generate(CodiPhonePlanner.request(gradingModel, goal, observation, jpeg, portal), true);
+  }
+
+  /** 눈 모델 비교 시험: 정한 Claude 모델로 한 걸음. 서버 Claude 스위치가 꺼져 있어도 키가 있으면 이 길만 쓴다. */
+  Message phoneStep(String model, String goal, String observation, String jpeg, boolean portal) {
+    var params = CodiPhonePlanner.request(model, goal, observation, jpeg, portal);
+    return generate(client != null ? client : eyeClient(), params, true);
+  }
+
+  private volatile AnthropicClient eyeClient;
+
+  private AnthropicClient eyeClient() {
+    var current = eyeClient;
+    if (current != null) return current;
+    synchronized (this) {
+      if (eyeClient == null) {
+        try {
+          eyeClient = ClaudeClients.fromEnv();
+        } catch (RuntimeException missing) {
+          throw new DemoFeatureDisabledException("서버에 Claude 키가 없어 하이쿠·소넷 눈을 쓸 수 없어요.");
+        }
+      }
+      return eyeClient;
+    }
   }
 
   /** 비서들에게 묻기 종합 의견: 고정 지시는 prompt caching, 글 조각은 나오는 대로 delta로. 도구·학원 자료 없음. */
