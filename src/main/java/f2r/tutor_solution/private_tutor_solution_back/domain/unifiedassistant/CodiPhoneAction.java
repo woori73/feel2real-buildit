@@ -542,6 +542,12 @@ final class CodiPhoneAction {
   /** 도우미가 할 수 있는 일과 휴대폰 도구 이름(사실). 연결됨 줄에 붙인다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답). */
   static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·갤러리·설정 앱 탐색 포함)."
       + " 휴대폰 도구: phone_task(조작), phone_screen_read(지금 화면 읽기), phone_ask_device_assistant(휴대폰 비서에게 사용법 묻기).";
+  /**
+   * 연결 전 사실(원장 실사용 2026-12-16: 0.4.36에서 「도우미 연결이 필요합니다」라고 말로만 답하고 [연결] 카드가 안 떠
+   * 일이 멈췄다). 연결 전에도 phone_task를 부르면 연결 카드가 뜨고, 연결되면 같은 일을 이어 간다.
+   */
+  static final String HELPER_CONNECT = "연결 전에도 phone_task를 부르면 대화 화면에 [연결] 카드가 바로 뜨고(코디 앱 0.4.36부터는 별도 앱 설치 없이"
+      + " 코디 앱 안의 「코디 손」 켜기), 원장님이 켜면 같은 일을 이어 간다.";
   private static final java.time.format.DateTimeFormatter HH_MM =
       java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Seoul"));
 
@@ -563,6 +569,7 @@ final class CodiPhoneAction {
           .append(helper.runningLast() != null ? ", 마지막: " + helper.runningLast() : "").append(")");
     line.append(".");
     if (helper.ready()) line.append(" ").append(HELPER_CAN);
+    else line.append(" ").append(HELPER_CONNECT);
     return line.append(readinessNote(ready)).toString();
   }
 

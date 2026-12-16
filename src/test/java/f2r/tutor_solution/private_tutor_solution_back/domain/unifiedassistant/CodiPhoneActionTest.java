@@ -299,7 +299,8 @@ class CodiPhoneActionTest {
     // then: 기기 상태는 사실만(연결 여부·할 수 있는 일·휴대폰 도구 이름), 무엇을 할지는 모델이 정한다
     assertThat(on).contains("「코디 도우미」 연결됨", "할 수 있는 일", "phone_task", "phone_screen_read", "phone_ask_device_assistant")
         .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중");
-    assertThat(off).contains("「코디 도우미」 연결 안 됨").doesNotContain("연결됨", "할 수 있는 일");
+    assertThat(off).contains("「코디 도우미」 연결 안 됨", "phone_task를 부르면", "[연결] 카드", "같은 일을 이어 간다")
+        .doesNotContain("연결됨", "할 수 있는 일");
     assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");
   }
 
