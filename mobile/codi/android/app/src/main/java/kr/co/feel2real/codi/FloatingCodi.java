@@ -54,7 +54,7 @@ final class FloatingCodi {
   private LinearLayout actions;
   private SpeechRecognizer ears;
   private boolean expanded;
-  /** 접힌 「🎤 코디」의 자리(오른쪽 아래 기준, px). 원장님이 끌어 옮기면 바뀐다. 처음 값은 params에서. */
+  /** 접힌 「코디」의 자리(오른쪽 아래 기준, px). 원장님이 끌어 옮기면 바뀐다. 처음 값은 params에서. */
   private int faceX = -1;
   private int faceY = -1;
   /** 펼친 창의 높이 자리(아래 기준, px). 글이 뜬 창이 가리는 곳을 비키도록 끌어 옮긴다(원장 2026-12-16). */
@@ -144,13 +144,25 @@ final class FloatingCodi {
   private void showFace() {
     build();
     expanded = false;
-    face.setText(watch != null ? GameWatch.FACE : "🎤 " + FloatingTalk.FACE);
+    showFaceLook(watch != null);
     face.setVisibility(View.VISIBLE);
     answer.setVisibility(View.GONE);
     if (grip != null) grip.setVisibility(View.GONE);
     typed.setVisibility(View.GONE);
     actions.setVisibility(View.GONE);
     place(false);
+  }
+
+  /** 접힌 코디 모습(원장 2026-12-17 「마이크 대신 원래 코디 이미지」): 새싹 코디 얼굴 + 「코디」. 게임 관전 중이면 「👁 코디」 글만. */
+  private void showFaceLook(boolean watching) {
+    face.setText(FloatingTalk.faceLabel(watching));
+    if (watching) {
+      face.setCompoundDrawablesRelative(null, null, null, null);
+      return;
+    }
+    android.graphics.drawable.Drawable look = context.getDrawable(R.drawable.codi_widget_face);
+    if (look != null) look.setBounds(0, 0, dp(32), dp(32));
+    face.setCompoundDrawablesRelative(look, null, null, null);
   }
 
   private void expand(boolean typing) {
@@ -187,7 +199,9 @@ final class FloatingCodi {
     panel.setElevation(dp(6));
 
     face = new TextView(context);
-    face.setText("🎤 " + FloatingTalk.FACE);
+    face.setCompoundDrawablePadding(dp(6));
+    face.setGravity(Gravity.CENTER_VERTICAL);
+    showFaceLook(false);
     face.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
     face.setTextColor(Color.parseColor("#2F6B57"));
     face.setPadding(dp(6), dp(4), dp(6), dp(4));
@@ -249,7 +263,7 @@ final class FloatingCodi {
     panel.addView(actions);
   }
 
-  /** 「🎤 코디」를 끌어 옮긴다. 조금만 움직였으면 누르기(바로 듣기)로 넘긴다. */
+  /** 「코디」를 끌어 옮긴다. 조금만 움직였으면 누르기(바로 듣기)로 넘긴다. */
   private View.OnTouchListener dragger() {
     final float[] down = new float[2];
     final int[] start = new int[2];

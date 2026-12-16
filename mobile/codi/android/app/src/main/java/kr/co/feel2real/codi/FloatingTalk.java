@@ -15,6 +15,11 @@ final class FloatingTalk {
 
   static final String PATH = "/api/dashboard/codi-agent/conversation";
   static final String FACE = "코디";
+
+  /** 접힌 코디의 글: 평소엔 「코디」(옆에 코디 얼굴 그림), 게임 관전 중엔 「👁 코디」. 마이크 표시는 쓰지 않는다(원장 2026-12-17). */
+  static String faceLabel(boolean watching) {
+    return watching ? GameWatch.FACE : FACE;
+  }
   static final String LISTENING = "듣고 있어요… 말씀하세요";
   static final String THINKING = "코디가 하는 중…";
   static final String SPEAK = "말하기";
@@ -98,7 +103,7 @@ final class FloatingTalk {
   /** 손가락이 이만큼(dp) 넘게 움직이면 누르기가 아니라 옮기기다. */
   static final int DRAG_SLOP_DP = 10;
 
-  /** 누르기인가 옮기기인가(원장 2026-12-16: 「🎤 코디」가 자판을 가려 옮길 수 있어야 한다). */
+  /** 누르기인가 옮기기인가(원장 2026-12-16: 「코디」가 자판을 가려 옮길 수 있어야 한다). */
   static boolean isDrag(float dx, float dy, float slopPx) {
     return dx * dx + dy * dy > slopPx * slopPx;
   }
