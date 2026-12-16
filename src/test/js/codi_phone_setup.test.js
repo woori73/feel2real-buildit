@@ -179,8 +179,8 @@ test('givenBuiltinHands_whenSay_thenCodiWordingWithoutHelperApp', () => {
   const builtin = Setup.say('accessibility', true);
   const helper = Setup.say('accessibility', false);
   // then
-  assert.ok(builtin.includes('「코디」'));
-  assert.ok(!builtin.includes('도우미'));
+  assert.ok(builtin.includes('「코디 손」') && builtin.includes('「코디 도우미」가 아니에요'));
+  assert.ok(!builtin.includes('설치'));
   assert.ok(helper.includes('코디 도우미'));
   assert.strictEqual(Setup.say('waitOnline', true), Setup.SAY.waitOnline);
 });

@@ -39,17 +39,17 @@ final class HandsGuide {
   static String line(String step) {
     // 토스트는 두 줄에서 잘린다(원장 2026-12-16 실사용: 「…」로 끝나 무엇을 하는지 몰랐다) → 목적을 앞에, 짧게.
     if (RESTRICTED.equals(step)) return "코디 손 켜기 1/2: 오른쪽 위 ⋮ → 「제한된 설정 허용」 → 지문";
-    if (ACCESSIBILITY.equals(step)) return "코디 손 켜기: 「코디」 → 스위치 켜기 → 「허용」 (흐리면 한 번 누르기)";
+    if (ACCESSIBILITY.equals(step)) return "코디 손 켜기: 「코디 손」 스위치 켜기 → 「허용」 (「코디 도우미」 아님)";
     return "";
   }
 
   /** 단계를 마쳤을 때 한 줄. 다음 화면을 코디가 바로 열 수 있으면 opened=true. */
   static String done(String step, boolean opened) {
     if (RESTRICTED.equals(step)) {
-      return opened ? "잠금이 풀렸어요. 이제 「코디」를 켜는 화면을 열었어요."
+      return opened ? "잠금이 풀렸어요. 이제 「코디 손」을 켜는 화면을 열었어요."
           : "잠금이 풀렸어요. 「뒤로」를 누르면 코디가 다음 화면을 열어 드려요.";
     }
-    if (ACCESSIBILITY.equals(step)) return "「코디」가 켜졌어요. 코디로 돌아갈게요.";
+    if (ACCESSIBILITY.equals(step)) return "「코디 손」이 켜졌어요. 코디로 돌아갈게요.";
     return "";
   }
 
@@ -61,6 +61,14 @@ final class HandsGuide {
   }
 
   /** 안내를 계속 띄울까: 아직 안 됐고, 최대 횟수 전. */
+  /**
+   * 이번 차례에 안내 글을 띄울까. 3.5초마다 띄우면 안드로이드가 알림 한도를 넘었다며 막아 화면에 안 보였다
+   * (원장 2026-12-16 폴드6 「toast quota」). 세 차례에 한 번(약 10초)만 띄운다.
+   */
+  static boolean showLine(int tick) {
+    return tick % 3 == 0;
+  }
+
   static boolean keepGoing(int tick, boolean satisfied) {
     return !satisfied && tick < MAX_TICKS;
   }

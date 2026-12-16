@@ -101,11 +101,12 @@ final class HandsGuideWatch {
           }
         }
         boolean ok = satisfied(app, now[0]);
-        if (!HandsGuide.keepGoing(tick[0]++, ok)) {
+        int turn = tick[0]++;
+        if (!HandsGuide.keepGoing(turn, ok)) {
           if (ok) onDone(app, now, tick, this);
           return;
         }
-        Toast.makeText(app, HandsGuide.line(now[0]), Toast.LENGTH_LONG).show();
+        if (HandsGuide.showLine(turn)) Toast.makeText(app, HandsGuide.line(now[0]), Toast.LENGTH_LONG).show();
         MAIN.postDelayed(this, HandsGuide.TICK_MS);
       }
     };
