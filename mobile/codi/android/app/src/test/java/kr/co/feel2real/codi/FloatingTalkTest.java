@@ -188,4 +188,16 @@ public class FloatingTalkTest {
     assertEquals("종가까지 주봉은 달라집니다. (kr.investing.com)\n자세한 건  참고, 코드도 여기에.", shown);
     assertFalse(shown.contains("http"));
   }
+
+  @Test
+  public void faceLabelShowsNameWithoutMicMark() {
+    // given: 떠다니는 코디가 평소 상태와 게임 보기 상태
+    // when: 버튼 글자를 정하면
+    String idle = FloatingTalk.faceLabel(false);
+    String watching = FloatingTalk.faceLabel(true);
+    // then: 평소엔 마이크 없이 「코디」(그림은 옆에), 게임 볼 땐 눈 표시
+    assertEquals("코디", idle);
+    assertFalse(idle.contains("🎤"));
+    assertEquals(GameWatch.FACE, watching);
+  }
 }
