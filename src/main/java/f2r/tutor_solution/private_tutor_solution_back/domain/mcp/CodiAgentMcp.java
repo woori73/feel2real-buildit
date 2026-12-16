@@ -163,7 +163,7 @@ public class CodiAgentMcp {
 
   static Map<String, Object> phoneTaskDefinition() {
     return Map.of("name", PHONE_TASK,
-        "description", "사용자 본인의 휴대폰(「내 폰 연결」, 휴대폰 앱 「코디 도우미」)에서 화면을 보고 눌러 goal을 끝까지 합니다."
+        "description", "사용자 본인의 휴대폰(「내 폰 연결」, 코디 앱 안의 「코디 손」, 예전 별도 앱 「코디 도우미」)에서 화면을 보고 눌러 goal을 끝까지 합니다."
             + " 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 결과는 요약·상태(RUNNING·BUSY·NOT_CONNECTED 등)와 가린 화면 사진(이 응답 바로 뒤 사용자 차례에 그림으로 붙음)입니다.",
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),

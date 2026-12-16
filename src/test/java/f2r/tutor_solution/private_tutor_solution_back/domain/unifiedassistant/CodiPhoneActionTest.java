@@ -297,11 +297,25 @@ class CodiPhoneActionTest {
     String noHelper = CodiPhoneAction.readinessNote(true, null);
     // then
     // then: 기기 상태는 사실만(연결 여부·할 수 있는 일·휴대폰 도구 이름), 무엇을 할지는 모델이 정한다
-    assertThat(on).contains("「코디 도우미」 연결됨", "할 수 있는 일", "phone_task", "phone_screen_read", "phone_ask_device_assistant")
-        .endsWith(CodiPhoneAction.readinessNote(true)).doesNotContain("진행 중");
-    assertThat(off).contains("「코디 도우미」 연결 안 됨", "phone_task를 부르면", "[연결] 카드", "같은 일을 이어 간다")
+    assertThat(on).contains("「코디 손」 연결됨", "할 수 있는 일", "phone_task", "phone_screen_read", "phone_ask_device_assistant")
+        .contains(CodiPhoneAction.readinessNote(true)).endsWith(CodiPhoneAction.CODI_SELF).doesNotContain("진행 중");
+    assertThat(off).contains("「코디 손」 연결 안 됨", "phone_task를 부르면", "[연결] 카드", "같은 일을 이어 간다")
         .doesNotContain("연결됨", "할 수 있는 일");
     assertThat(noHelper).isEqualTo(CodiPhoneAction.readinessNote(true)).doesNotContain("코디 도우미");
+  }
+
+  @Test void givenHelperTurn_whenBuildingDeviceLine_thenCodiKnowsItsOwnHandsFloatingButtonAndStop() {
+    // given: 원장 실사용 2026-12-16 「손이 편리한데 코디는 자기 기능을 아직 모름」
+    var connected = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true);
+    var disconnected = f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false);
+    // when
+    String on = CodiPhoneAction.readinessNote(true, connected);
+    String off = CodiPhoneAction.readinessNote(false, disconnected);
+    // then: 연결 여부와 상관없이 코디 손·떠 있는 코디·정지 사실이 붙는다(사실만, 지시문 없음)
+    for (String line : java.util.List.of(on, off)) {
+      assertThat(line).contains("「코디 손」", "0.4.36", "「🎤 코디」", "[말하기]", "[닫기]", "[정지]", "■ 정지", "마스코트")
+          .doesNotContain("하지 마세요");
+    }
   }
 
   @Test void givenHelperConnectedOnStoreApp_whenBuildingDeviceLine_thenCardDirectRunOffIsNotReadAsPhonePermissionOff() {
@@ -310,7 +324,7 @@ class CodiPhoneActionTest {
     // when
     String line = CodiPhoneAction.readinessNote(false, helper);
     // then
-    assertThat(line).contains("「코디 도우미」 연결됨", "진행 중 작업 「퍼플렉시티 설치」(08:44부터)",
+    assertThat(line).contains("「코디 손」 연결됨", "진행 중 작업 「퍼플렉시티 설치」(08:44부터)",
             "접근성 꺼짐으로 거절", "phone_action 직접 실행 꺼짐(카드는 공유로 보냄)")
         .doesNotContain("휴대폰 직접 조작 꺼짐");
   }
