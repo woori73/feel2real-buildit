@@ -28,7 +28,7 @@ final class CodiToolActivity implements Consumer<String> {
       Map.entry("phone_ask_device_assistant","휴대폰 비서에게 묻기"), Map.entry("assistant_room_list","비서방 목록 확인"),
       Map.entry("assistant_room_read","비서방 읽기"), Map.entry("assistant_room_post","비서방 글 준비"),
       Map.entry("assistant_task_assign","비서에게 맡기기 준비"), Map.entry("assistant_task_status","맡긴 일 확인"),
-      Map.entry("codi_past_conversations","지난 대화 찾기"), Map.entry("codi_pending_approvals","승인 대기 확인"),
+      Map.entry("codi_past_conversations","지난 대화 찾기"), Map.entry("codi_document_make","한글 문서 만들기"), Map.entry("codi_pending_approvals","승인 대기 확인"),
       Map.entry("browser_open","앱 안 브라우저 열기"), Map.entry("browser_read","웹 페이지 읽기"),
       Map.entry("browser_click","웹 페이지 누르기"), Map.entry("browser_type","웹 페이지 입력"),
       Map.entry("browser_back","웹 페이지 뒤로"), Map.entry("browser_screenshot","웹 페이지 화면 사진"));

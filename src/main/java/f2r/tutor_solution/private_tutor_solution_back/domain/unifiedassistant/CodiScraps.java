@@ -18,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class CodiScraps implements PhoneKeeper {
   static final int TITLE_LIMIT = 200;
   static final int SUMMARY_LIMIT = 4000;
+  /** 코디가 만든 문서 본문 한도(TEXT 열 64KB 안). */
+  static final int DOCUMENT_LIMIT = 20_000;
+  static final String DOCUMENT_APP = "코디 문서";
   /** 화면 사진은 이 크기까지만 남긴다(넘으면 글만). */
   static final int IMAGE_LIMIT = 900_000;
   static final int RECALL_LIMIT = 5;
@@ -43,8 +46,33 @@ public class CodiScraps implements PhoneKeeper {
   @Override
   @Transactional
   public boolean keep(long userId, long academyId, String app, String title, String summary, byte[] image) {
-    String text = clip(summary, SUMMARY_LIMIT);
-    if (text.isBlank()) return false;
+    return save(userId, academyId, app, title, clip(summary, SUMMARY_LIMIT), image) != null;
+  }
+
+  /** 코디가 쓴 문서(요약·정리)를 남기고 id를 준다. 본문이 비면 빈 값. 한글 파일은 {@link #hwpx}로 받는다. */
+  @Transactional
+  public Optional<String> document(long userId, long academyId, String title, String body) {
+    return Optional.ofNullable(save(userId, academyId, DOCUMENT_APP, title, clip(body, DOCUMENT_LIMIT), null));
+  }
+
+  /** 내 스크랩·문서 한 건을 한글(HWPX) 파일로. 남의 것이거나 없으면 빈 값. */
+  @Transactional(readOnly = true)
+  public Optional<Document> hwpx(long userId, long academyId, String id) {
+    return scraps.findById(id).filter(s -> s.ownerId == userId && s.academyId == academyId)
+        .map(s -> new Document(fileName(s.title), CodiHwpx.build(s.title, s.summary)));
+  }
+
+  public record Document(String fileName, byte[] bytes) {}
+
+  /** 파일 이름: 제목에서 쓸 수 없는 글자를 빼고 .hwpx. */
+  public static String fileName(String title) {
+    String t = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").strip();
+    if (t.length() > 60) t = t.substring(0, 60).strip();
+    return (t.isEmpty() ? "코디 문서" : t) + ".hwpx";
+  }
+
+  private String save(long userId, long academyId, String app, String title, String text, byte[] image) {
+    if (text.isBlank()) return null;
     var scrap = new CodiScrap();
     scrap.id = UUID.randomUUID().toString();
     scrap.ownerId = userId;
@@ -62,7 +90,7 @@ public class CodiScraps implements PhoneKeeper {
       photo.jpeg = image;
       images.save(photo);
     }
-    return true;
+    return scrap.id;
   }
 
   /** 최근 스크랩 목록(사진은 빼고 있는지만). */
@@ -99,7 +127,7 @@ public class CodiScraps implements PhoneKeeper {
       row.put("날짜", item.createdAt().atZone(SEOUL).toLocalDate().toString());
       row.put("앱", item.app() == null ? "" : item.app());
       row.put("제목", item.title());
-      row.put("요약", item.summary());
+      row.put("요약", clip(item.summary(), SUMMARY_LIMIT));
       rows.add(row);
     }
     try {

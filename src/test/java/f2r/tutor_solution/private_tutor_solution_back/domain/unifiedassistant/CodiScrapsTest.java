@@ -135,4 +135,39 @@ class CodiScrapsTest {
     verify(images).deleteById("a");
     verify(repo).delete(mine);
   }
+
+  @Test
+  void givenLongDocument_whenDocument_thenSavedAsCodiDocumentBeyondScrapLimit() {
+    // given
+    String body = "가".repeat(CodiScraps.SUMMARY_LIMIT + 500);
+    // when
+    var id = scraps.document(7, 3, "회의 정리", body);
+    // then
+    var row = ArgumentCaptor.forClass(CodiScrap.class);
+    verify(repo).save(row.capture());
+    assertThat(id).contains(row.getValue().id);
+    assertThat(row.getValue().sourceApp).isEqualTo(CodiScraps.DOCUMENT_APP);
+    assertThat(row.getValue().summary).hasSize(CodiScraps.SUMMARY_LIMIT + 500);
+  }
+
+  @Test
+  void givenOwnScrapAndOthers_whenHwpx_thenOnlyOwnerGetsFile() {
+    // given
+    when(repo.findById("a")).thenReturn(Optional.of(scrap("a", 7, 3, "코디 문서", "회의/정리:1", "본문")));
+    // when
+    var mine = scraps.hwpx(7, 3, "a");
+    var other = scraps.hwpx(8, 3, "a");
+    // then
+    assertThat(mine).isPresent();
+    assertThat(mine.get().fileName()).isEqualTo("회의 정리 1.hwpx");
+    assertThat(mine.get().bytes()).isNotEmpty();
+    assertThat(other).isEmpty();
+  }
+
+  @Test
+  void givenBlankOrLongTitle_whenFileName_thenDefaultOrClipped() {
+    // given / when / then
+    assertThat(CodiScraps.fileName("  ")).isEqualTo("코디 문서.hwpx");
+    assertThat(CodiScraps.fileName("가".repeat(80))).isEqualTo("가".repeat(60) + ".hwpx");
+  }
 }
