@@ -61,4 +61,14 @@ class CodiPhonePlannerWebLinkTest {
     // then
     assertThat(eumcube).startsWith("- KT 이음큐브").contains("정부 민원").contains("기차(KTX) 예매");
   }
+
+  @Test
+  void givenCaptureRequest_whenReadingRules_thenCodiTakesTheShotItselfWithKeep() {
+    // given / when
+    String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
+
+    // then: 캡처는 코디가 phone_keep으로 직접, 캡처 단추·접근성 메뉴를 찾지 않고 원장님께 부탁하지 않는다
+    org.assertj.core.api.Assertions.assertThat(prompt)
+        .contains("「캡처」", "phone_keep으로 지금 화면 사진을 직접", "원장님께 캡처를 부탁(phone_wait_user)하지 않습니다", "접근성 메뉴");
+  }
 }

@@ -48,4 +48,18 @@ class PhoneTaskNowControllerTest {
     assertThat(res.getBody()).containsEntry("stopped", true);
     verify(runner).cancel(7L);
   }
+
+  @Test
+  void givenInternalTapRecord_whenShownAsProgress_thenReadsLikeSpeech() {
+    // given
+    String last = "눌렀음: 31 파일 등 추가";
+
+    // when
+    String line = PhoneTaskNowController.readable(last);
+
+    // then
+    assertThat(line).isEqualTo("「31 파일 등 추가」 누름");
+    assertThat(PhoneTaskNowController.readable("블로그 읽는 중")).isEqualTo("블로그 읽는 중");
+    assertThat(PhoneTaskNowController.readable(null)).isNull();
+  }
 }

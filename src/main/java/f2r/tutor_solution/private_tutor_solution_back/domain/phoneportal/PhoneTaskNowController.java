@@ -68,7 +68,14 @@ class PhoneTaskNowController {
       body.put("ask", snap.runningAsk());
       body.put("askFree", !snap.runningAsk().endsWith(" 누를까요?"));
     }
-    body.put("line", yourTurn ? last : last == null ? "코디가 하는 중: " + snap.runningGoal() : "코디가 하는 중: " + last);
+    body.put("line", yourTurn ? last : last == null ? "코디가 하는 중: " + snap.runningGoal() : "코디가 하는 중: " + readable(last));
     return body;
+  }
+
+  /** 진행 줄을 사람 말로: 내부 기록 「눌렀음: X」는 「「X」 누름」으로(원장 실사용 2026-12-16: 「눌렀음: 31 파일 등 추가」가 그대로 보임). */
+  static String readable(String last) {
+    if (last == null) return null;
+    String prefix = "눌렀음: ";
+    return last.startsWith(prefix) ? "「" + last.substring(prefix.length()).strip() + "」 누름" : last;
   }
 }
