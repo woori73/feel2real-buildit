@@ -163,10 +163,32 @@ public class NewStartAtozCaseService {
   }
 
   private static AtozCase toCase(NewstartKnowledgeItem item) {
-    return new AtozCase(item.getKnowledgeId(), humanTitle(item.getTitle()), item.getSummary(),
+    return new AtozCase(item.getKnowledgeId(), humanTitle(item.getTitle()), humanSummary(item.getSummary()),
         NewStartGalmuriService.labelOf(item.getSourceType()),
         NewStartGalmuriService.toneOf(item.getSourceType()),
         item.getSourceUrl());
+  }
+
+  /** 자료 요약에 남은 영문 상태 코드(예: 「공식확인 전(NOT_CHECKED)」)를 한글로 바꾼다. */
+  private static final java.util.Map<String, String> CODE_LABELS = java.util.Map.of(
+      "NOT_CHECKED", "공식 확인 전",
+      "MEMBER_COMMENTER", "댓글 회원",
+      "OPERATOR_GUIDE", "운영자 안내",
+      "OPERATOR_KNOWLEDGE", "운영자 지식");
+  private static final java.util.regex.Pattern CODE_IN_PARENS =
+      java.util.regex.Pattern.compile("\\s*\\(([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\\)");
+
+  static String humanSummary(String raw) {
+    if (raw == null) return null;
+    String t = raw.replace("공식확인 전(NOT_CHECKED)", "공식 확인 전");
+    var m = CODE_IN_PARENS.matcher(t);
+    var out = new StringBuilder();
+    while (m.find()) {
+      String label = CODE_LABELS.get(m.group(1));
+      m.appendReplacement(out, label == null ? "" : java.util.regex.Matcher.quoteReplacement("(" + label + ")"));
+    }
+    m.appendTail(out);
+    return out.toString();
   }
 
   /** 기계 직렬화 접두를 벗겨 사람이 읽는 사례 제목만 남긴다(§3 "사례 제목" 목록). */

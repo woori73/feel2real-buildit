@@ -95,6 +95,14 @@ public class NewStartConsultationService {
     this.notifier = notifier;
   }
 
+  /** 운영자 코디 대화 알림(없으면 메일만). 기존 생성자·테스트를 바꾸지 않으려고 선택 주입. */
+  private NewStartConsultationCodiAlert codiAlert;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void codiAlert(NewStartConsultationCodiAlert codiAlert) {
+    this.codiAlert = codiAlert;
+  }
+
   // ── 회원 경로 ──────────────────────────────────────────────────────────
 
   /** 새 상담 생성 — 첫 질문 1건을 MEMBER 메시지로 남기고, 질문에서 A to Z 단계를 결정적으로 연결(§7). */
@@ -128,7 +136,14 @@ public class NewStartConsultationService {
       String nickname = userRepository.findById(userId)
           .map(memberProfileService::resolveDisplayNickname).orElse(null);
       Long id = c.getConsultationId();
-      Runnable send = () -> notifier.notifyAsync(id, nickname, text, at);
+      NewStartConsultationCodiAlert alert = codiAlert;
+      Runnable send = () -> {
+        try {
+          notifier.notifyAsync(id, nickname, text, at);
+        } finally {
+          if (alert != null) alert.alert(id, text);
+        }
+      };
       if (TransactionSynchronizationManager.isSynchronizationActive()) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
           @Override public void afterCommit() {

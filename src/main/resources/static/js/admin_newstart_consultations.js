@@ -19,6 +19,21 @@
     if (value !== undefined && value !== null) node.textContent = value;
     return node;
   }
+  // 자료에 남은 영문 상태 코드(「공식확인 전(NOT_CHECKED)」 등)를 한글로 보여 준다. 모르는 코드는 괄호째 뺀다.
+  var CODE_LABELS = {
+    NOT_CHECKED: '공식 확인 전',
+    MEMBER_COMMENTER: '댓글 회원',
+    OPERATOR_GUIDE: '운영자 안내',
+    OPERATOR_KNOWLEDGE: '운영자 지식'
+  };
+  function human(text) {
+    if (!text) return text;
+    return String(text)
+      .replace(/공식확인 전\(NOT_CHECKED\)/g, '공식 확인 전')
+      .replace(/\s*\(([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\)/g, function (_, code) {
+        return CODE_LABELS[code] ? '(' + CODE_LABELS[code] + ')' : '';
+      });
+  }
   function cell(text, cls) {
     var td = el('td', cls, text == null ? '' : String(text));
     return td;
@@ -130,7 +145,7 @@
         } else {
           li.appendChild(el('strong', null, c.title || '사례'));
         }
-        if (c.summary) li.appendChild(el('div', 'cn-muted', c.summary));
+        if (c.summary) li.appendChild(el('div', 'cn-muted', human(c.summary)));
         ul.appendChild(li);
       });
       detail.appendChild(ul);
@@ -153,7 +168,7 @@
     if (m.authorRole === 'AI_RESEARCH') {
       var ai = el('div', 'cn-box ai');
       ai.appendChild(el('div', 'cn-tag', '지피지기 조사 결과 (운영자 전용 · 회원에게 자동 전송되지 않음)'));
-      ai.appendChild(el('div', null, m.content));
+      ai.appendChild(el('div', null, human(m.content)));
       ai.appendChild(el('div', 'cn-muted', shortDate(m.createdAt)));
       return ai;
     }
