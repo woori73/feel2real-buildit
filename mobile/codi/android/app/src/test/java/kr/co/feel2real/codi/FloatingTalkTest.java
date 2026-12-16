@@ -118,4 +118,42 @@ public class FloatingTalkTest {
     assertEquals(150, down);
     assertEquals(0, pastTop);
   }
+
+  @Test
+  public void givenTextAlreadyTyped_whenSpeechHeard_thenItIsAppendedNotSent() {
+    // given: 입력칸에 이미 쓴 말
+    String before = "피클에게";
+
+    // when: 잠깐 쉬었다 이어서 말함
+    String joined = FloatingTalk.joined(before, " 오늘 일정 물어봐 ");
+
+    // then: 이어 붙고 보내지 않는다
+    assertEquals("피클에게 오늘 일정 물어봐", joined);
+  }
+
+  @Test
+  public void givenEmptyField_whenSpeechHeard_thenOnlyTheSpeech() {
+    // given / when
+    String joined = FloatingTalk.joined(null, "안녕");
+
+    // then
+    assertEquals("안녕", joined);
+    assertEquals("안녕", FloatingTalk.joined("  ", "안녕"));
+  }
+
+  @Test
+  public void givenSpeaker_whenPausingToBreathe_thenSilenceToleranceIsAtLeastThreeSeconds() {
+    // given / when
+    int silence = FloatingTalk.SILENCE_MS;
+
+    // then
+    assertTrue(silence >= 3000);
+  }
+
+  @Test
+  public void givenManyRounds_whenDecidingToListenAgain_thenStopsAtLimit() {
+    // given / when / then: 이어 말하는 동안은 다시 듣고, 한도에서 멈춘다(시끄러운 곳 대비)
+    assertTrue(FloatingTalk.listenAgain(1));
+    assertFalse(FloatingTalk.listenAgain(FloatingTalk.MAX_ROUNDS));
+  }
 }
