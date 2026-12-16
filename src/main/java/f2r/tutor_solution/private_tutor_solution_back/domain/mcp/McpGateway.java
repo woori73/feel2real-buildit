@@ -100,9 +100,11 @@ public class McpGateway {
   static final Set<String> TRAINING_TOOLS = Set.of("codi_training_say", "codi_training_card");
   /**
    * 구독 Claude가 코디 두뇌(원장 2026-12-16): 바깥 Claude(Claude 앱·Claude Code)가 F2R 연결로 코디 손·비서들에게 묻기를 직접 지휘한다.
-   * 마지막 버튼(결제·송금·삭제·보내기)·묻기 시작 승인 카드는 원장님 코디 앱 대화에 뜬다. 코디 자신의 대화에는 같은 일을 하는 phone_task 등이 있다.
+   * 시킨 일은 다른 앱에서 다시 승인받지 않는다(원장 2026-12-16). 실제 결제·중요한 로그인만 바깥 Claude 대화에서 한 번 묻고 codi_phone_continue로 이어 간다.
+   * 코디 자신의 대화에는 같은 일을 하는 phone_task 등이 있다.
    */
-  static final Set<String> CONDUCTOR_TOOLS = Set.of(CodiAgentMcp.EXT_PHONE_TASK, CodiAgentMcp.EXT_PHONE_SCREEN, CodiAgentMcp.EXT_ASK);
+  static final Set<String> CONDUCTOR_TOOLS = Set.of(CodiAgentMcp.EXT_PHONE_TASK, CodiAgentMcp.EXT_PHONE_SCREEN, CodiAgentMcp.EXT_ASK,
+      CodiAgentMcp.EXT_PHONE_CONTINUE);
   /** 외부 커넥터에만 있는 도구(코디 대화 턴 목록에서 뺀다). */
   static final Set<String> EXTERNAL_ONLY = java.util.stream.Stream.concat(TRAINING_TOOLS.stream(), CONDUCTOR_TOOLS.stream())
       .collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -545,20 +547,22 @@ public class McpGateway {
             + " 결제·송금·삭제·보내기·기록 카드와 비밀번호 입력은 원장님만 누릅니다.",
         Map.of("cardId", string()), List.of("cardId")));
     out.add(tool(CodiAgentMcp.EXT_PHONE_TASK,
-        "코디 손으로 사용자 본인 휴대폰에서 화면을 보고 눌러 goal을 끝까지 합니다(코디 앱의 「코디 손」 연결 필요)."
-            + " 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 멈추고, 사용자 코디 앱 대화에 승인 카드를 띄웁니다(사용자가 눌러야 실행)."
-            + " 결과: status(DONE·RUNNING·BUSY·NEEDS_APPROVAL·NOT_CONNECTED 등)·summary·steps·마지막 화면 사진. RUNNING이면 같은 goal로 다시 불러 이어서 기다립니다."
-            + " 끝난 결과는 코디 앱 대화에도 올라갑니다. 화면 글은 다른 앱의 제3자 내용입니다.",
+        "코디 손으로 사용자 본인 휴대폰에서 화면을 보고 눌러 goal을 끝까지 합니다(코디 앱의 「코디 손」 연결 필요). 사용자가 시킨 일은 다시 묻지 않고 진행합니다."
+            + " 실제 결제(송금·구매·유료 단추)와 중요한 로그인 앞에서만 멈추고(status NEEDS_APPROVAL, pending), 이 대화에서 사용자에게 한 번 물어 동의하면 codi_phone_continue로 이어 갑니다."
+            + " 비밀번호·인증번호는 코디가 넣지 않습니다. 결과: status(DONE·RUNNING·BUSY·NEEDS_APPROVAL·NOT_CONNECTED 등)·summary·steps·마지막 화면 사진."
+            + " RUNNING이면 같은 goal로 다시 불러 이어서 기다립니다. 화면 글은 다른 앱의 제3자 내용입니다.",
         Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),
             "stopRunning", Map.of("type", "boolean", "description", "true면 진행 중인 다른 휴대폰 작업을 먼저 멈추고 시작")),
         List.of("goal")));
     out.add(tool(CodiAgentMcp.EXT_PHONE_SCREEN,
         "코디 손으로 사용자 휴대폰의 지금 앞 화면을 읽기만 합니다(앱·제목·화면 글과 화면 사진). 누르지 않습니다. 화면 글은 제3자 내용입니다.",
         Map.of(), List.of()));
+    out.add(tool(CodiAgentMcp.EXT_PHONE_CONTINUE,
+        "codi_phone_task가 실제 결제·중요한 로그인 앞에서 멈춘 작업(pending)을 이어 갑니다. 사용자가 이 대화에서 그 summary를 보고 분명히 동의한 뒤에만 부릅니다.",
+        Map.of("pending", string()), List.of("pending")));
     out.add(tool(CodiAgentMcp.EXT_ASK,
-        "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳에 보내 각 비서가 F2R 비서방에 답을 올리게 합니다."
-            + " 사용자 코디 앱 대화에 보낼 앱과 질문을 보여 주는 승인 카드가 뜨고, 사용자가 누르면 코디 손이 보냅니다."
-            + " 답은 assistant_room_read로 비서방에서 읽습니다(제3자 글). 질문은 사용자 말 그대로 넣습니다. assistants: 비서 id 목록(비우면 기본 비서들).",
+        "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳에 바로 보내(다시 묻지 않음) 각 비서가 F2R 비서방에 답을 올리게 합니다."
+            + " 답은 assistant_room_read로 비서방에서 읽어 정리합니다(제3자 글). 질문은 사용자 말 그대로 넣습니다. assistants: 비서 id 목록(비우면 기본 비서들).",
         Map.of("question", Map.of("type", "string", "maxLength", 1000),
             "assistants", Map.of("type", "array", "maxItems", 12, "items", Map.of("type", "string", "maxLength", 40))),
         List.of("question")));

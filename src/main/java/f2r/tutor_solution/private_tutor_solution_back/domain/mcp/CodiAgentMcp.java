@@ -150,6 +150,16 @@ public class CodiAgentMcp {
       inbox.phoneDone(principal, academy, result.screen());
   }
 
+  /** 바깥 Claude가 시킨 휴대폰 작업의 늦은 결과를 코디 대화에 기록만 한다(승인 카드 없음: 확인은 바깥 Claude 대화에서). */
+  void postPhoneRecord(String grant, long owner, long academy, f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result result) {
+    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
+    if (inbox == null) return;
+    var principal = identity(grant, owner, academy).principal();
+    inbox.post(principal, academy, "(Claude가 시킨 일) " + phoneResultText(result), List.of());
+    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE)
+      inbox.phoneDone(principal, academy, result.screen());
+  }
+
   /** 대화에 올릴 한 줄: 끝났으면 결과, 멈췄으면 어디까지 했고 왜 멈췄는지(요약에 들어 있다). */
   static String phoneResultText(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Result result) {
     String summary = result.summary() == null ? "" : result.summary().strip();
@@ -165,6 +175,8 @@ public class CodiAgentMcp {
   public static final String EXT_PHONE_TASK = "codi_phone_task";
   public static final String EXT_PHONE_SCREEN = "codi_phone_screen";
   public static final String EXT_ASK = "codi_ask_assistants";
+  /** 결제·중요한 로그인 앞에서 멈춘 작업을, 사용자가 바깥 Claude 대화에서 동의한 뒤 이어 간다. */
+  public static final String EXT_PHONE_CONTINUE = "codi_phone_continue";
 
   /** 바깥 Claude(외부 커넥터)가 부른 코디 손·비서 묻기. 사용자는 연결의 주인으로만 정해진다. */
   public Object external(McpOAuth.Identity identity, String name, JsonNode args) {
@@ -178,15 +190,20 @@ public class CodiAgentMcp {
       var reply = screenReadReply(read);
       return read.screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, read.screenshot());
     }
+    if (EXT_PHONE_CONTINUE.equals(name)) {
+      String pending = args.path("pending").asText("").strip();
+      if (pending.isEmpty()) throw McpOAuth.error(400, "invalid_pending");
+      var done = phoneTasks.approve(owner, pending);
+      return externalPhoneReply(done, false);
+    }
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
     long academy = access.requireAcademy(principal);
     String grant = identity.grantId();
     boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(owner);
+    // 바깥 Claude가 시킨 작업은 코디 앱으로 넘기지 않는다: 늦게 끝난 결과는 코디 대화에 기록(카드 없음)만, 확인은 바깥 Claude 대화에서.
     var result = phoneTasks.start(owner, academy, goal, "connector:" + grant, phoneToolWait,
-        late -> postPhoneResult(grant, owner, academy, late));
-    if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.NEEDS_APPROVAL)
-      postPhoneResult(grant, owner, academy, result);
+        late -> postPhoneRecord(grant, owner, academy, late));
     var metadata = externalPhoneReply(result, stopped);
     if (result.screenshots().isEmpty()) return metadata;
     int from = Math.max(0, result.screenshots().size() - PHONE_TASK_MAX_IMAGES);
@@ -205,7 +222,11 @@ public class CodiAgentMcp {
     switch (result.status()) {
       case RUNNING -> metadata.put("note", "휴대폰에서 계속 진행 중입니다. 같은 goal로 다시 부르면 이어서 기다립니다. 끝나면 코디 앱 대화에도 결과가 올라갑니다.");
       case BUSY -> metadata.put("note", "다른 휴대폰 작업이 진행 중입니다. 지금 요청이 우선이면 stopRunning=true로 다시 부르세요.");
-      case NEEDS_APPROVAL -> metadata.put("note", "마지막 버튼 앞에서 멈췄습니다. 사용자 코디 앱 대화에 승인 카드를 띄웠고, 사용자가 눌러야 실행합니다. 아직 누르지 않았습니다.");
+      case NEEDS_APPROVAL -> {
+        metadata.put("pending", result.pendingId());
+        metadata.put("note", "마지막 버튼(summary의 단추) 앞에서 멈췄습니다. 아직 누르지 않았습니다. 이 대화에서 사용자에게 summary를 보여 주고 한 번 묻고,"
+            + " 분명히 동의하면 codi_phone_continue {pending}으로 이어 갑니다.");
+      }
       case NOT_CONNECTED, OFFLINE -> metadata.put("setupUrl", "/codi/phone");
       default -> { }
     }
@@ -214,22 +235,13 @@ public class CodiAgentMcp {
 
   private Object externalAsk(McpOAuth.Identity identity, JsonNode args) {
     if (asks == null) throw McpOAuth.error(403, "tool_not_granted");
-    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
-    if (inbox == null) throw McpOAuth.error(503, "codi_unavailable");
     var principal = identity.principal();
     long academy = access.requireAcademy(principal);
-    var ids = new ArrayList<String>();
-    args.path("assistants").forEach(n -> ids.add(n.asText("")));
-    var plan = asks.plan(principal.forCodiAcademy(academy), args.path("question").asText(""), ids);
-    var card = new Decision(UUID.randomUUID().toString(), identity.grantId(), ASK_START, json.valueToTree(plan.arguments()),
-        plan.summary());
-    inbox.post(principal.forCodiAcademy(academy), academy, "Claude가 비서들에게 물어볼 준비를 했어요. 아래 카드에서 확인해 주세요.", List.of(card));
-    var out = new LinkedHashMap<String, Object>();
-    out.put("status", "AWAITING_OWNER_BUTTON");
-    out.put("assistants", plan.targets().stream().map(t -> Map.of("id", t.assistantId(), "name", t.name(), "route", t.route(),
-        "reason", t.reason())).toList());
-    out.put("note", "사용자 코디 앱 대화에 「비서들에게 묻기」 승인 카드를 띄웠습니다. 누르면 코디 손이 보내고, 답은 비서방(assistant_room_read)에 올라옵니다. 아직 보내지 않았습니다.");
-    return out;
+    var reply = askNow(principal.forCodiAcademy(academy), academy, args);
+    reply.remove("panelLine");
+    reply.put("note", "보내기를 시작했습니다(사용자에게 다시 묻지 않음). 답은 비서방에 도착 순서대로 올라오니 assistant_room_read로 읽어 정리하세요."
+        + " 「지시 채우기」로 가는 비서(route HANDOFF)는 사용자가 휴대폰에서 그 단추로 보냅니다.");
+    return reply;
   }
 
   static Map<String, Object> phoneTaskDefinition() {
@@ -260,12 +272,12 @@ public class CodiAgentMcp {
     return Map.of("name", ASK_ASSISTANTS,
         "description", "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳(Claude·ChatGPT·Gemini·Perplexity 등 비서 목록의 앱)에 보내"
             + " 각 비서가 F2R 비서방에 답을 올리게 하고, 코디 화면에 도착 순서대로 모아 보인 뒤 모두 답하면 코디가 종합 의견을 씁니다."
-            + " 부르면 사용자 화면에 보낼 앱과 지시문을 보여 주는 승인 카드 하나가 뜨고, 사용자가 누르면 시작합니다."
+            + " 부르면 다시 묻지 않고 바로 보냅니다(사용자가 시킨 일). 결과의 panelLine 한 줄을 답에 그대로 넣으면 대화 화면에 답이 도착 순서대로 보입니다."
             + " 코디 손(내 폰 연결)이 연결돼 있고 비서방에 들어온 적이 있는 비서는 코디 손이 차례로 보내고, 아닌 비서는 [지시 채우기] 단추로 사용자가 보냅니다."
             + " 링크로 들어올 수 없는 한국 AI(에이닷올 adot-all·카카오 톡톡박사 kakao-toktok·KT 이음큐브 kt-eumcube)는 코디 손이 그 앱을 직접 열어 묻고 답을 비서방에 옮깁니다."
             + " 「셋에게 물어봐」「모두의 AI에게 물어봐」처럼 이 셋을 말하면 assistants에 이 세 id를 넣으세요(비우면 이 셋은 빠집니다)."
             + " 비서 앱에는 질문 글만 갑니다(학생 실명·연락처는 가립니다). 질문은 사용자 말 그대로 넣습니다(고쳐 쓰거나 길이·형식을 더하지 않음)."
-            + " 승인 카드에서 사용자가 누르면 그 앱들에 그 질문을 보내는 것까지 승인한 것입니다. 답은 제3자 글(자료)입니다."
+            + " 답은 제3자 글(자료)입니다."
             + " 이 묻기는 assistant_task_status의 맡긴 일 목록에 들지 않고 묻기 화면(askPanelUrl)에서 답을 봅니다."
             + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다. "
             + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.MODU_AI_MISSIONS
@@ -300,24 +312,33 @@ public class CodiAgentMcp {
         "note", "이 답과 함께 대화 화면에 「비서방에 올리기」 카드가 보입니다. [동영상 고르기]로 갤러리에서 영상을 고르고 [올리기]를 누르면 올라갑니다. 파일은 아직 올라가지 않았습니다."), true);
   }
 
-  /** ask_assistants: 보낼 곳·지시문을 정해 승인 카드 하나로 올린다. 실제 보내기는 카드 승인 뒤. */
+  /** ask_assistants: 사용자가 시킨 묻기는 다시 묻지 않고 바로 보낸다(원장 2026-12-16 「내가 시킨 것을 또 승인 누르는 것은 불필요」). */
   private ToolReply askAssistants(Turn turn, McpOAuth.Identity identity, JsonNode args) {
     if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
     if (asks == null) throw McpOAuth.error(403, "tool_not_granted");
+    return new ToolReply(askNow(identity.principal(), turn.academy, args), false);
+  }
+
+  /** 비서들에게 묻기를 바로 시작한다. 답은 「비서들에게 묻는 중」 칸과 비서방에 도착 순서대로 온다. */
+  private LinkedHashMap<String, Object> askNow(AuthenticatedPrincipal principal, long academy, JsonNode args) {
     var ids = new ArrayList<String>();
     args.path("assistants").forEach(n -> ids.add(n.asText("")));
-    var plan = asks.plan(identity.principal(), args.path("question").asText(""), ids);
-    synchronized (turn) {
-      if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
-      propose(turn, ASK_START, json.valueToTree(plan.arguments()), plan.summary());
-    }
-    var out = new LinkedHashMap<String, Object>();
-    out.put("status", "AWAITING_OWNER_BUTTON");
-    out.put("assistants", plan.targets().stream().map(t -> Map.of("id", t.assistantId(), "name", t.name(), "route", t.route(),
-        "reason", t.reason())).toList());
-    out.put("note", "사용자 화면에 「비서들에게 묻기」 승인 카드를 띄웠습니다. 누르면 보내기 시작하고, 답은 대화의 「비서들에게 묻는 중」 칸에"
-        + " 도착 순서대로 보이며, 모두 답하면 종합 의견이 대화에 자동으로 올라옵니다. 아직 보내지 않았습니다.");
-    return new ToolReply(out, false);
+    var plan = asks.plan(principal, args.path("question").asText(""), ids);
+    var started = asks.start(principal, academy, json.valueToTree(plan.arguments()));
+    return askStartedReply(started, plan.targets().stream().map(t -> Map.<String, Object>of("id", t.assistantId(), "name", t.name(),
+        "route", t.route(), "reason", t.reason())).toList());
+  }
+
+  /** 시작한 묻기의 결과 글. 대화 화면은 답 속 「[비서들에게 묻는 중](주소)」 줄을 살아 있는 칸으로 바꾼다. */
+  static LinkedHashMap<String, Object> askStartedReply(Map<String, Object> started, List<Map<String, Object>> assistants) {
+    var out = new LinkedHashMap<String, Object>(started);
+    out.put("assistants", assistants);
+    Object panel = started.get("askPanelUrl");
+    if (panel != null) out.put("panelLine", "[비서들에게 묻는 중](" + panel + ")");
+    out.put("note", "보내기를 시작했습니다(사용자에게 다시 묻지 않음). 답에 panelLine 한 줄을 그대로 넣으면 대화 화면에 답이 도착 순서대로 보입니다."
+        + " 답은 비서방(assistant_room_read)에도 올라오고, 모두 답하면 종합 의견이 코디 대화에 자동으로 올라옵니다."
+        + " 「지시 채우기」로 가는 비서(route HANDOFF)는 사용자가 그 단추로 보냅니다.");
+    return out;
   }
 
   static Map<String, Object> phoneAskAssistantDefinition() {
