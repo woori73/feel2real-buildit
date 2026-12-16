@@ -38,6 +38,10 @@ public class AppLoginController {
   @GetMapping("/auth/app-login/start")
   public String start(@RequestParam(defaultValue = "google") String via, Model model, HttpServletResponse res) {
     String provider = PROVIDERS.contains(via) ? via : "google";
+    // 크롬에 이미 다른 계정(예: 운영자)이 로그인돼 있으면 구글 간편 로그인이 「이 계정에 구글 연결」로 돌아
+    // 다른 회원에 연결된 구글이면 409로 막혔다(원장 실사용 2026-12-16). 앱 간편 로그인은 고른 계정으로 들어가는 것이므로
+    // 크롬 쪽 로그인을 먼저 지운다(코디 앱의 로그인은 그대로, 끝나면 앱이 새 계정으로 바뀐다).
+    cookies.clearAccessToken(res);
     res.addHeader("Set-Cookie", mark(600).toString());
     model.addAttribute("via", provider);
     return "auth/app-login-start";

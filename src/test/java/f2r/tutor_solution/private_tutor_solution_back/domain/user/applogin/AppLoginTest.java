@@ -173,5 +173,7 @@ class AppLoginTest {
     assertThat(view).isEqualTo("auth/app-login-start");
     assertThat(model.get("via")).isEqualTo("google");
     assertThat(res.getHeader("Set-Cookie")).contains("Max-Age=600").contains("HttpOnly");
+    // 크롬에 남은 다른 계정(운영자) 로그인은 지워 「연결」이 아니라 고른 계정 로그인이 되게 한다.
+    verify(cookies).clearAccessToken(res);
   }
 }
