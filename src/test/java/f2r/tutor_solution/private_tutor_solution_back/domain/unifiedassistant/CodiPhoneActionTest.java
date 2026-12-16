@@ -376,4 +376,23 @@ class CodiPhoneActionTest {
     assertThat(mentionsAsk).isTrue();
     assertThat(can).contains("코디 손이 그 앱들을 차례로 열어 보낸다");
   }
+
+  @Test
+  void alarmKeepsDateWhenGiven() {
+    // given: 날짜가 있는 알람(예: 12/24 10:33)
+    var args = Map.<String, Object>of("app", "ALARM", "action", "SET", "when", "2026-12-24T10:33", "target", "이벤트 당첨 연락 확인");
+    // when
+    var plan = CodiPhoneAction.parse(args, false);
+    // then: 날짜를 버리지 않고 앱에 넘기며, 카드 글은 읽기 쉽게
+    assertThat(plan.device()).containsEntry("when", "2026-12-24T10:33");
+    assertThat(CodiPhoneAction.alarmTime("2026-12-24T9:05")).isEqualTo("2026-12-24T09:05");
+    assertThat(CodiPhoneAction.alarmTime("7:30")).isEqualTo("07:30");
+  }
+
+  @Test
+  void alarmRejectsBadDate() {
+    // given / when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> CodiPhoneAction.alarmTime("2026-13-40T10:00"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 }
