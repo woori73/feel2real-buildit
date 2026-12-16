@@ -59,6 +59,8 @@ final class TaskBubble {
     private String shownLine = "";
     private volatile String lastResult;
     private PhoneNow.Look shownLook = PhoneNow.Look.HIDE;
+    /** 줄의 높이 자리(위 기준, px). 끌어서 가린 곳을 비킨다(원장 2026-12-16 카톡 위 「알겠어요」 창). */
+    private int bubbleY = -1;
 
     private TaskBubble(Context context) {
         this.context = context.getApplicationContext();
@@ -165,11 +167,42 @@ final class TaskBubble {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP;
-        params.y = dp(36);
+        if (bubbleY < 0) bubbleY = dp(36);
+        params.y = bubbleY;
         params.horizontalMargin = 0.04f;
         // 손이 닿지 않는 줄은 0.8 이하로 비쳐야 안드로이드가 아래 앱으로 누르기를 넘긴다.
         params.alpha = touchable ? 1f : 0.8f;
         return params;
+    }
+
+    /** 누를 수 있는 줄을 위아래로 끌어 옮긴다(위 기준이라 손가락이 내려가면 y도 는다). */
+    private View.OnTouchListener dragger() {
+        final float[] down = new float[1];
+        final int[] start = new int[1];
+        return (v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = e.getRawY();
+                    start[0] = bubbleY;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    WindowManager windows = context.getSystemService(WindowManager.class);
+                    if (windows == null || box == null || box.getParent() == null) return true;
+                    int maxY = Math.max(0, context.getResources().getDisplayMetrics().heightPixels - box.getHeight());
+                    bubbleY = FloatingTalk.moved(0, start[0], 0, down[0] - e.getRawY(), 0, maxY)[1];
+                    WindowManager.LayoutParams lp = (WindowManager.LayoutParams) box.getLayoutParams();
+                    lp.y = bubbleY;
+                    try {
+                        windows.updateViewLayout(box, lp);
+                    } catch (RuntimeException gone) {
+                        // 창이 막 내려갔으면 그대로 둔다.
+                    }
+                    return true;
+                }
+                default:
+                    return e.getActionMasked() == android.view.MotionEvent.ACTION_UP;
+            }
+        };
     }
 
     private void build() {
@@ -180,6 +213,9 @@ final class TaskBubble {
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         text.setMaxLines(4);
         box.addView(text);
+        View.OnTouchListener drag = dragger();
+        text.setOnTouchListener(drag);
+        box.setOnTouchListener(drag);
         buttons = new LinearLayout(context);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
