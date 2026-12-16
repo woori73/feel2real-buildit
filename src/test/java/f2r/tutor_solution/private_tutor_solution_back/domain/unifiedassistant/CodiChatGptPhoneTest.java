@@ -258,7 +258,7 @@ class CodiChatGptPhoneTest {
     // then
     var request = requests.getFirst();
     assertThat(turnContext(request))
-        .contains("현재 한국 시간", "(내일 ", "[기기 상태] 「코디 도우미」 연결됨.");
+        .contains("현재 한국 시간", "(내일 ", "[기기 상태] 「코디 손」 연결됨.");
     assertThat(userTurn(request)).doesNotContain("[기기 상태]", "코디 도우미");
   }
 
