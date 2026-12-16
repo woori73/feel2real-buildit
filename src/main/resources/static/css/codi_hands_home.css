@@ -1,0 +1,35 @@
+/* 코디 손 첫 화면(codi_hands_home.js). 손 화면일 때 대화 부분은 숨기고, 먼저 찾은 일(#codiAlerts)은 그대로 둔다. */
+#codiChat.hands-mode #codiFace,
+#codiChat.hands-mode #codiPresence,
+#codiChat.hands-mode #codiMemory,
+#codiChat.hands-mode #codiAgentConnect,
+#codiChat.hands-mode #codiWorkArea,
+#codiChat.hands-mode #codiWorkForm,
+#codiChat.hands-mode #codiNextSteps,
+#codiChat.hands-mode #codiGradingPhotos,
+#codiChat.hands-mode #codiPhotoList,
+#codiChat.hands-mode #codiShowAsk,
+#codiChat.hands-mode #codiCharacter,
+#codiChat.hands-mode .codi-composer-notes { display: none !important; }
+
+.codi-hands { display: grid; gap: var(--codi-s4, 16px); padding: var(--codi-s4, 16px); }
+.codi-hands[hidden] { display: none; }
+.codi-hands-state { display: flex; align-items: center; gap: var(--codi-s2, 8px); margin: 0; }
+.codi-hands-state a { margin-left: auto; color: var(--codi-accent, #207a58); }
+.codi-hands-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--codi-line-strong, #d8cdbc); }
+.codi-hands-dot[data-tone="on"] { background: var(--codi-accent, #207a58); }
+.codi-hands-dot[data-tone="warn"] { background: var(--codi-warn, #a8402f); }
+.codi-hands-now { display: grid; gap: var(--codi-s3, 12px); padding: var(--codi-s4, 16px); border: 1px solid var(--codi-line, #e4dccf);
+  border-radius: 16px; background: var(--codi-raised, #fff); }
+.codi-hands-now p { margin: 0; color: var(--codi-ink, #2a2521); overflow-wrap: anywhere; }
+.codi-hands-guide { margin: 0; color: var(--codi-muted, #5e554c); font-size: var(--codi-t-sm, .875rem); }
+.codi-hands-actions { display: flex; flex-wrap: wrap; gap: var(--codi-s2, 8px); }
+.codi-hands-actions[hidden], .codi-hands-reply[hidden] { display: none; }
+.codi-hands-actions > *, .codi-hands-stop, .codi-hands-reply button {
+  min-height: 44px; padding: 0 var(--codi-s4, 16px); border-radius: 12px; border: 1px solid var(--codi-line-strong, #d8cdbc);
+  background: var(--codi-surface, #fbf9f5); color: var(--codi-ink, #2a2521); font: inherit; display: inline-flex; align-items: center; text-decoration: none; }
+.codi-hands .codi-hands-primary { background: var(--codi-accent, #207a58); border-color: var(--codi-accent, #207a58); color: var(--codi-accent-ink, #fff); }
+.codi-hands-stop { justify-self: start; color: var(--codi-warn, #a8402f); }
+.codi-hands-reply { display: flex; gap: var(--codi-s2, 8px); }
+.codi-hands-reply input { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--codi-s3, 12px); border-radius: 12px;
+  border: 1px solid var(--codi-line-strong, #d8cdbc); font: inherit; }

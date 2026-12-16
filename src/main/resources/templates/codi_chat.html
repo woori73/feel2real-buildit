@@ -64,6 +64,8 @@
   <!-- 코디 얼굴(9가지 모습 영상). codi_ui.css 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
+  <link rel="stylesheet" href="/css/codi_hands_home.css?v=1">
+  <script defer src="/js/codi_hands_home.js?v=1"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -72,6 +74,8 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
       </button>
       <h1><img src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36"><span>코디</span></h1>
+      <!-- 코디 앱에서 대화창을 연 뒤 손 첫 화면으로 돌아가기(codi_hands_home.js). 메뉴 네 줄은 그대로. -->
+      <button type="button" id="codiHandsOpen" class="codi-round codi-invite" hidden>코디 손</button>
       <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
       <dialog id="codiDrawer" aria-label="코디 메뉴">
         <div class="codi-drawer-head">
@@ -270,6 +274,29 @@
         <p id="codiInviteHelp" class="codi-invite-help">코디는 아무에게도 먼저 보내지 않아요. 보낼 사람은 <span data-academy-only th:unless="${personal}">원장님이</span><span data-personal-only hidden th:if="${personal}">직접</span> 고릅니다.</p>
       </dialog>
     </header>
+    <!-- 코디 손 첫 화면(원장 확정 2026-12-16): 코디 앱에서만 보인다. 두뇌는 Claude 앱, 코디는 휴대폰 손(codi_hands_home.js). -->
+    <section id="codiHands" class="codi-hands" aria-label="코디 손" hidden>
+      <p class="codi-hands-state"><span id="codiHandsDot" class="codi-hands-dot" data-tone="off" aria-hidden="true"></span><b id="codiHandsState">확인 중…</b>
+        <a id="codiHandsSetup" href="/codi/phone" hidden>연결하기</a></p>
+      <div class="codi-hands-now" aria-live="polite">
+        <strong id="codiHandsGoal" hidden></strong>
+        <p id="codiHandsLine"></p>
+        <div id="codiHandsAsk" class="codi-hands-actions" hidden>
+          <button type="button" id="codiHandsYes" class="codi-hands-primary">예</button>
+          <button type="button" id="codiHandsNo">아니요</button>
+        </div>
+        <form id="codiHandsReply" class="codi-hands-reply" hidden>
+          <input id="codiHandsReplyText" maxlength="500" aria-label="코디 손에게 답하기" placeholder="답 쓰기">
+          <button type="submit" class="codi-hands-primary">보내기</button>
+        </form>
+        <button type="button" id="codiHandsStop" class="codi-hands-stop" hidden>멈추기</button>
+      </div>
+      <p class="codi-hands-guide">일은 Claude 앱에 말하세요. 휴대폰에서 할 일은 Claude가 코디 손에게 맡겨요.</p>
+      <div class="codi-hands-actions">
+        <a class="codi-hands-primary" href="https://claude.ai/new" target="_blank" rel="noopener">Claude 앱 열기</a>
+        <button type="button" id="codiHandsChat">대화창 열기</button>
+      </div>
+    </section>
     <!-- 코디 얼굴(원장 2026-12-12): 위쪽 가운데 큰 원형 영상 + 이름표. 처음엔 그림만, 화면이 뜬 뒤 영상 하나만 받는다(codi_character.js).
          처음엔 인사, 그 뒤 9가지 모습 파일은 /video/codi/character/manifest.json(없는 모습은 대기 영상). -->
     <div id="codiFace" class="codi-face" data-size="stage" data-state="hello" aria-hidden="true">
