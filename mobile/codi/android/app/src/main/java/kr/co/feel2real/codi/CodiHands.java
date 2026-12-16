@@ -48,6 +48,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   /** 「내 폰 연결」이 새 열쇠를 저장했을 때 손에게 알리는 방송(코디 앱 안에서만). */
   static final String LINK_CHANGED = "kr.co.feel2real.codi.HANDS_LINK_CHANGED";
   private static final String LINK_FILE = "codi_hands_link.json";
+  /** 켜져 있는 코디 손(게임 관전이 화면 사진을 찍을 때 쓴다). */
+  private static volatile CodiHands live;
 
   private final ExecutorService work = Executors.newSingleThreadExecutor();
   private HandsSocket socket;
@@ -89,6 +91,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   @Override
   protected void onServiceConnected() {
+    live = this;
     socket = new HandsSocket(this);
     linkReceiver = new BroadcastReceiver() {
       @Override
@@ -131,6 +134,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private void stop() {
+    if (live == this) live = null;
     if (socket != null) socket.close();
     socket = null;
     if (linkReceiver != null) {
@@ -286,7 +290,34 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     return new int[] {metrics.widthPixels, metrics.heightPixels};
   }
 
+  /** 코디 손이 켜져 있어 화면을 볼 수 있는지. */
+  static boolean canSee() {
+    return live != null && Build.VERSION.SDK_INT >= 30;
+  }
+
+  /** 게임 관전용 화면 사진(긴 변 GameWatch.LONG_EDGE 이하 JPEG). 못 찍으면 null. 작업 스레드에서 부른다. */
+  static byte[] gameShot() {
+    CodiHands hands = live;
+    if (hands == null || Build.VERSION.SDK_INT < 30) return null;
+    try {
+      Bitmap full = hands.capture();
+      int[] size = GameWatch.scaled(full.getWidth(), full.getHeight(), GameWatch.LONG_EDGE);
+      Bitmap small = size[0] == full.getWidth() ? full : Bitmap.createScaledBitmap(full, size[0], size[1], true);
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+      return out.toByteArray();
+    } catch (Exception failed) {
+      return null;
+    }
+  }
+
   private String screenshot() throws Exception {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    capture().compress(Bitmap.CompressFormat.JPEG, 85, out);
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+  }
+
+  private Bitmap capture() throws Exception {
     if (Build.VERSION.SDK_INT < 30) throw new IllegalStateException("screenshot_unsupported");
     AtomicReference<Bitmap> picture = new AtomicReference<>();
     AtomicReference<String> failed = new AtomicReference<>();
@@ -308,9 +339,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     });
     if (!done.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("screenshot_timeout");
     if (picture.get() == null) throw new IllegalStateException(failed.get() == null ? "screenshot_failed" : failed.get());
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    picture.get().compress(Bitmap.CompressFormat.JPEG, 85, out);
-    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    return picture.get();
   }
 
   private JSONArray packages() throws Exception {
