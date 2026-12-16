@@ -196,4 +196,56 @@ class CodiAskTest {
     assertThat(research.asked()).isEqualTo(3);
     assertThat(research.answerRate()).isEqualTo(1.0);
   }
+
+  @Test
+  void givenAdoptionsPerCategory_whenBestFor_thenHighestAdoptedRateWinsAndThinSamplesSkipped() {
+    // given: 정보 찾기는 퍼플렉시티 2/2 채택 · Claude 1/2, 글쓰기는 Claude 1번 판정뿐(표본 적음)
+    var rows = List.of(new Row("perplexity", "Perplexity", "research", "ANSWERED", 15, "ADOPTED", null, 1),
+        new Row("perplexity", "Perplexity", "research", "ANSWERED", 25, "PARTIAL", null, 1),
+        new Row("claude", "Claude", "research", "ANSWERED", 40, "ADOPTED", null, 1),
+        new Row("claude", "Claude", "research", "ANSWERED", 50, "NOT_USED", null, 1),
+        new Row("claude", "Claude", "writing", "ANSWERED", 30, "ADOPTED", null, 1));
+
+    // when
+    var best = CodiAsk.bestFor(rows);
+
+    // then
+    assertThat(best).containsEntry("정보 찾기", "perplexity").doesNotContainKey("글쓰기·번역");
+  }
+
+  @Test
+  void givenNoAdoptionInCategory_whenBestFor_thenCategoryLeftEmpty() {
+    // given: 판정은 충분하지만 채택이 한 번도 없음
+    var rows = List.of(new Row("grok", "Grok", "life", "ANSWERED", 10, "NOT_USED", null, 1),
+        new Row("grok", "Grok", "life", "ANSWERED", 12, "NOT_USED", null, 1));
+
+    // when / then
+    assertThat(CodiAsk.bestFor(rows)).isEmpty();
+  }
+
+  @Test
+  void givenStatRows_whenTrackRecords_thenRatesBestForAndThinSampleNote() {
+    // given
+    var rows = List.of(new Row("pickle", "피클", "life", "ANSWERED", 60, "ADOPTED", null, 1),
+        new Row("pickle", "피클", "life", "ANSWERED", 80, "ADOPTED", null, 1),
+        new Row("muse", "Meta Muse", "research", "ANSWERED", 20, "PARTIAL", null, 1),
+        new Row("muse", "Meta Muse", "research", "TIMEOUT", null, null, null, 1));
+
+    // when
+    var records = CodiAsk.trackRecords(rows);
+
+    // then
+    var pickle = records.get("pickle");
+    assertThat(pickle).containsEntry("asked", 2).containsEntry("answerRate", 1.0).containsEntry("medianSeconds", 70)
+        .containsEntry("adoptedRate", 1.0).containsEntry("bestFor", List.of("생활·건강"));
+    var muse = records.get("muse");
+    assertThat(muse).containsEntry("asked", 2).containsEntry("answerRate", 0.5).containsEntry("note", "표본 적음")
+        .doesNotContainKeys("adoptedRate", "bestFor");
+  }
+
+  @Test
+  void givenNoRows_whenTrackRecords_thenEmpty() {
+    // given / when / then
+    assertThat(CodiAsk.trackRecords(List.of())).isEmpty();
+  }
 }

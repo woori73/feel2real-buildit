@@ -155,4 +155,18 @@ class AssistantCatalogTest {
     assertThatThrownBy(() -> new AssistantCatalog(file(guide, missing))).hasMessageContaining("weakAt");
     assertThatThrownBy(() -> new AssistantCatalog(file(guide, asking))).hasMessageContaining("비밀번호");
   }
+
+  @Test
+  void givenBundledCatalog_whenPickleAndMuseRead_thenGoodAtNamesWhatTheyActuallyDo() {
+    // given: 원장 지시(2026-12-15) 피클·뮤즈가 잘하는 일을 코디가 알고 시키도록
+    var catalog = new AssistantCatalog();
+
+    // when
+    var pickle = catalog.find("pickle").orElseThrow().goodAt();
+    var muse = catalog.find("muse").orElseThrow().goodAt();
+
+    // then
+    assertThat(pickle).contains("전화", "예약", "조회");
+    assertThat(muse).contains("메일", "일정", "웹 찾기");
+  }
 }

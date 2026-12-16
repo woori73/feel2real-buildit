@@ -713,6 +713,11 @@ public class CodiAskAssistants {
         "원장 본인만 보는 모음이에요. 공개하려면 충분한 표본·공개한 방법·원장 승인이 필요해요.");
   }
 
+  /** 비서 id → 이 원장의 지난 묻기 성적(모델이 비서를 고를 때 보는 것, 글 없음). {@link CodiAsk#trackRecords} */
+  public Map<String, Map<String, Object>> trackRecords(AuthenticatedPrincipal owner) {
+    return CodiAsk.trackRecords(answers.statRows(owner(owner)));
+  }
+
   // ---------------------------------------------------------------- 도움
 
   private CodiAskRun run(AuthenticatedPrincipal owner, long askId) {
