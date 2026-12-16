@@ -186,7 +186,7 @@ public class CodiAskAssistants {
       String route, reason;
       if (entry.join() == AssistantCatalog.Join.RELAY) {
         route = helper ? CodiAskAnswer.Route.RELAY.name() : CodiAskAnswer.Route.HANDOFF.name();
-        reason = helper ? "코디 도우미가 앱에 묻고 답을 옮겨요." : "코디 도우미가 연결돼 있지 않아 직접 물어 주세요.";
+        reason = helper ? "코디 손이 앱에 묻고 답을 옮겨요." : "코디 손이 휴대폰과 이어져 있지 않아 직접 물어 주세요.";
       } else if (entry.join() == AssistantCatalog.Join.READ) {
         route = CodiAskAnswer.Route.HANDOFF.name();
         reason = "비서방에 직접 쓰지 못하는 비서라 직접 보내고 답을 옮겨 주세요.";
@@ -195,10 +195,10 @@ public class CodiAskAssistants {
         reason = "아직 비서방에 들어온 적이 없어요. 처음 한 번은 그 앱에서 F2R 연결 허용을 직접 눌러 주세요.";
       } else if (!helper) {
         route = CodiAskAnswer.Route.HANDOFF.name();
-        reason = "코디 도우미가 연결돼 있지 않아 직접 보내 주세요.";
+        reason = "코디 손이 휴대폰과 이어져 있지 않아 직접 보내 주세요.";
       } else {
         route = CodiAskAnswer.Route.HELPER.name();
-        reason = "코디 도우미가 보내요.";
+        reason = "코디 손이 보내요.";
       }
       String text = entry.join() == AssistantCatalog.Join.RELAY ? CodiAsk.oneLine(question)
           : linkUrls == null ? CodiAsk.preview(entry, roomId, code, question)
@@ -215,9 +215,9 @@ public class CodiAskAssistants {
     lines.add("질문: " + question);
     var helper = targets.stream().filter(t -> CodiAskAnswer.Route.HELPER.name().equals(t.route())).map(Target::name).toList();
     var handoff = targets.stream().filter(t -> CodiAskAnswer.Route.HANDOFF.name().equals(t.route())).map(Target::name).toList();
-    if (!helper.isEmpty()) lines.add("코디 도우미가 차례로 보냄: " + String.join("·", helper));
+    if (!helper.isEmpty()) lines.add("코디 손이 차례로 보냄: " + String.join("·", helper));
     var relay = targets.stream().filter(t -> CodiAskAnswer.Route.RELAY.name().equals(t.route())).map(Target::name).toList();
-    if (!relay.isEmpty()) lines.add("코디 도우미가 앱에 직접 묻고 답을 옮김(한 곳에 몇 분): " + String.join("·", relay));
+    if (!relay.isEmpty()) lines.add("코디 손이 앱에 직접 묻고 답을 옮김(한 곳에 몇 분): " + String.join("·", relay));
     if (!handoff.isEmpty()) lines.add("직접 보내기(누르면 지시가 채워져요): " + String.join("·", handoff));
     var first = targets.getFirst();
     lines.add("보낼 지시(" + first.name() + "): 「" + first.instruction() + "」");
@@ -293,7 +293,7 @@ public class CodiAskAssistants {
   private Map<String, Object> started(CodiAskRun run, List<CodiAskAnswer> list) {
     long helper = list.stream().filter(a -> CodiAskAnswer.Route.HELPER.name().equals(a.getRoute())).count();
     String message = helper > 0
-        ? "비서 " + list.size() + "곳에 묻는 중이에요. 코디 도우미가 " + helper + "곳에 차례로 보내요."
+        ? "비서 " + list.size() + "곳에 묻는 중이에요. 코디 손이 " + helper + "곳에 차례로 보내요."
         : "비서 " + list.size() + "곳에 물을 준비가 됐어요. 아래 단추로 지시를 채워 보내 주세요.";
     var out = new LinkedHashMap<String, Object>();
     out.put("askId", run.getId());
