@@ -1058,11 +1058,12 @@ LMS 주소가 성립하지 않는다(404).
 - 목적: 가입 이메일로 임시 비밀번호를 자동 발송한다. 관리자 화면의 한 번 보기·복사·카페 수동 전달은 제거했다.
 - 사용처: `/admin/members`의 「임시 비밀번호 이메일 발송」 → 회원 확인 → 발급 → 메일 발송 안내.
 - 인증: ROLE_ADMIN. ADMIN 대상은 400.
-- 성공: `200 OK`, `Cache-Control: no-store`, `{"userId":12,"loginId":"student01","displayName":"예시 회원","emailSent":true}`. 비밀번호 원문·이메일 주소·만료일 없음.
+- 요청 본문(선택): `{"email":"아이디@naver.com"}`. 가입 이메일이 없는 회원에게만 쓰는 받는 주소다. 관리자 화면이 네이버 아이디 형식 아이디면 「아이디@naver.com」을 미리 채우고 관리자가 확인한다. 이번 발송에만 쓰고 회원 정보에 저장하지 않는다. 가입 이메일이 있으면 무시한다.
+- 성공: `200 OK`, `Cache-Control: no-store`, `{"userId":12,"loginId":"student01","displayName":"회원","emailSent":true,"sentTo":"st*******@naver.com"}`. 비밀번호 원문·만료일 없음. 받는 주소는 가려서만 준다.
 - 무작위 임시 비밀번호는 해시로 저장, 기간 제한 없이 로그인 후 변경 강제. 재발급 시 이전 비밀번호 무효.
 - 기록: `temporary_password_issues`에 대상·발급자·발급 시각, `expires_at=NULL`. 비밀번호 없음.
-- 실패: 회원 없음·등록 이메일 없음/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
-- 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 기존 회원은 프로필에 먼저 등록해야 한다.
+- 실패: 회원 없음·(가입 이메일도 받는 주소도 없음)/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
+- 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 회원은 발급 창의 받는 주소 칸을 쓴다.
 
 ### ✅ POST /api/auth/password-reset/confirm
 

@@ -47,3 +47,13 @@ test('PasswordChangeRequired.validate: 8자 미만·확인 불일치를 막는�
   assert.equal(P.validate('longenough1', 'longenough1'), null);
   assert.match(P.validate(null, null), /8자/);
 });
+
+test('suggestedRecipient: 네이버 아이디 형식이면 아이디@naver.com을 제안한다', () => {
+  // given
+  const naver = { loginId: 'Plum808' };
+  const other = { loginId: 'a.b@c' };
+  // when & then
+  assert.equal(V.suggestedRecipient(naver), 'plum808@naver.com');
+  assert.equal(V.suggestedRecipient(other), '');
+  assert.equal(V.suggestedRecipient(null), '');
+});
