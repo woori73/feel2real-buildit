@@ -402,6 +402,8 @@ final class CodiPhoneAction {
       case ASSISTANT_A, ASSISTANT_B, ASSISTANT_3, ASSISTANT_4, ASSISTANT_5, ASSISTANT_6, ASSISTANT_7, ASSISTANT_8,
             ASSISTANT_9, ASSISTANT_10, ASSISTANTS -> {
         require("DELEGATE".equals(action), "외부 비서에게는 지시 보내기만 할 수 있어요.");
+        // 코디 손이 켜져 있으면 사람이 옮겨 보내는 수동 카드 대신 코디 손이 직접 보낸다(원장 2026-12-16 「코디가 손 기능을 자각 못함」).
+        if (CodiMessages.handsReady()) throw new IllegalArgumentException(HANDS_ROUTE);
         message = handoffText(message);
         if (message.startsWith("[코디 위임]")) message = message.substring("[코디 위임]".length()).strip();
         require(!message.isEmpty(), "외부 비서에게 맡길 일을 알려 주세요.");
@@ -543,6 +545,12 @@ final class CodiPhoneAction {
   }
 
   /** 도우미가 할 수 있는 일과 휴대폰 도구 이름(사실). 연결됨 줄에 붙인다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답). */
+  /** 기기 상태 줄의 「코디 손 켜짐」 표시. 이 글이 이번 턴 맥락에 있으면 위임 수동 카드 대신 코디 손 길로 보낸다. */
+  static final String HANDS_ON = "「코디 손」 연결됨";
+  /** 코디 손이 켜진 턴에 위임 수동 카드(DELEGATE)를 부르면 모델에게 돌려주는 말. 모델이 이 말을 보고 코디 손 길로 다시 부른다. */
+  static final String HANDS_ROUTE = "코디 손이 연결돼 있어 사람이 옮겨 보내는 위임 카드는 쓰지 않습니다. 코디 손이 직접 보냅니다:"
+      + " 같은 질문을 여러 비서에게 → ask_assistants, 비서마다 다른 일 → assistant_task_assign,"
+      + " 비서 앱 한 곳을 열어 묻고 답 읽어 오기 → phone_task. 그중 하나로 다시 부르세요.";
   static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·갤러리·설정 앱 탐색 포함)."
       + " 휴대폰 도구: phone_task(조작), phone_screen_read(지금 화면 읽기), phone_ask_device_assistant(휴대폰 비서에게 사용법 묻기)."
       + " 다른 AI 비서 앱 여러 곳에 묻기(ask_assistants)·일 맡기기(assistant_task_assign)도 연결돼 있으면 코디 손이 그 앱들을 차례로 열어 보낸다.";
@@ -571,7 +579,7 @@ final class CodiPhoneAction {
   static String readinessNote(boolean ready,
       f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot helper) {
     if (helper == null) return readinessNote(ready);
-    var line = new StringBuilder("\n[기기 상태] 「코디 손」 ").append(helper.ready() ? "연결됨" : "연결 안 됨");
+    var line = new StringBuilder("\n[기기 상태] ").append(helper.ready() ? HANDS_ON : "「코디 손」 연결 안 됨");
     if (helper.ready() && helper.accessibilityOff())
       line.append(", ").append(helper.accessibilityOffAt() == null ? "마지막 시도" : HH_MM.format(helper.accessibilityOffAt()) + " 시도")
           .append("에서 접근성 꺼짐으로 거절됨");
