@@ -1260,7 +1260,9 @@ public class McpGateway {
         "비서방에서 비서 하나에게 일을 맡깁니다. 여러 비서에게 맡기려면 비서마다 한 번씩 부릅니다(assignee에 그 비서 이름)."
             + " 맡기면 비서방에 맡긴 일 글이 올라가고 상태는 assistant_task_status로 봅니다."
             + " assistant_room_post로 글만 올리거나 ask_assistants로 묻는 것은 맡긴 일 목록에 들지 않습니다."
-            + " 학생 실명·연락처·비밀번호는 넣지 마세요.",
+            + " 학생 실명·연락처·비밀번호는 넣지 마세요. "
+            + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.MODU_AI_MISSIONS
+            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.strengths(),
         Map.of("assignee", Map.of("type", "string", "maxLength", 20),
             "instruction", Map.of("type", "string", "maxLength", 1000),
             "expectedOutput", Map.of("type", "string", "enum", List.of("TEXT", "FILE", "LEDGER_FILE")),
