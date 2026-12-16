@@ -206,13 +206,13 @@ class CodiAttachmentContextTest {
   // ---- 3. 위임 대신 직접 ----
 
   @Test
-  void givenPhoneToolDescription_whenRead_thenItIsTwoFactualSentences() {
+  void givenPhoneToolDescription_whenRead_thenItIsFourFactualSentences() {
     // given / when
     String description = CodiPhoneAction.DESCRIPTION;
 
-    // then: 할 수 있는 일과 실행 주체만 적은 두 문장(규칙·대본 없음, 입구를 가볍게 2026-12-14)
-    assertThat(description).contains("DELEGATE", "사용자가 카드에서 확인해 실행");
-    assertThat(description.split("(?<=[.!?])\\s+")).hasSize(2);
+    // then: 할 수 있는 일·실행 주체 두 문장 + DELEGATE 카드와 일 나누기 도구의 사실 두 문장(규칙·대본 없음, 2026-12-16)
+    assertThat(description).contains("DELEGATE", "사용자가 카드에서 확인해 실행", "ask_assistants");
+    assertThat(description.split("(?<=[.!?])\\s+")).hasSize(4);
   }
 
   // ---- 4. 지난 사진을 맞게 설명한 답을 거두지 않기(2차 실사용) ----

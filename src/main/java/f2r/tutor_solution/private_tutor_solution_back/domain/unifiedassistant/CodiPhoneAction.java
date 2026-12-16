@@ -21,7 +21,10 @@ final class CodiPhoneAction {
   /** 무엇을 하는 도구인지(사실만, 2026-12-14 원장 지시 「코디 입구를 가볍게」). */
   static final String DESCRIPTION =
       "휴대폰 앱 할 일(알람·타이머·일정·지도·유튜브·전화·문자·메일·카카오톡·로봇청소기, 다른 AI 비서 앱에 지시 넘기기 DELEGATE)을 카드로 준비합니다."
-          + " 서버는 실행하지 않고, 사용자가 카드에서 확인해 실행합니다.";
+          + " 서버는 실행하지 않고, 사용자가 카드에서 확인해 실행합니다."
+          + " DELEGATE 카드는 지시문 하나를 비서 앱 한 곳에 사용자가 직접 채워 보내는 수동 카드라, 코디가 보내지도 답을 모으지도 않습니다."
+          + " 여러 비서에게 같은 질문을 보내고 답을 모아 종합하는 길은 ask_assistants, 비서마다 다른 일을 나눠 맡기고 결과를 받아 오는 길은"
+          + " assistant_task_assign, 맡긴 일(#작업-코드)의 진행·결과는 assistant_task_status, 학교별 적중 리포트는 f2r_hit_report_draft입니다.";
 
   /** 도구 정의(이름·설명·입력 형식). 두 엔진이 같은 값을 쓴다. */
   static Map<String, Object> definition() {
