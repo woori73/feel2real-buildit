@@ -2316,6 +2316,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 - `server_task_usage`(서비스 `ServerTaskUsage`): `job_id` PK FK → `coord_jobs`, `user_id`, `input_tokens`·`output_tokens`·`cache_read_tokens`·`cache_write_tokens` BIGINT, `steps` INT, `cost_krw` DECIMAL(12,2), `created_at`, `updated_at`. 인덱스 `(user_id, created_at)`(월 합계). 단계마다 더하기만 한다.
 - `coord_jobs.kind=SERVER_TASK`(서비스 `ServerTaskService`): `business_id=0`, `plan_json` `{academyId, action, type(LEDGER|WIKI), title, instructions, source, grant, role}`, `result_json` `{summary, approvals}`. 상태 queued → running → completed/failed. 이벤트 actor `SERVER`.
 - `AssistantRoomService`는 새 글을 저장하면 `AssistantRoomPosted(roomId, postId)` 이벤트를 낸다(맡긴 일 완료 판정용).
+- 비서 앱 방문(`CodiAssistantVisits`, 테이블 추가 없음): 15분마다(`codi.assistant-visit.every-ms`, 서울 7~23시, `codi.assistant-visit.enabled`) 휴대폰이 놀고 있으면(홈 화면·코디, 진행 중 휴대폰 일 없음) 링크형 비서(피클·Grok·Perplexity·Gemini) 앱에 맡긴 일을 사용자당 한 건씩 처리한다. `REQUESTED`는 앱을 열어 지시서를 남기고(미리 승인된 보내기 `SendGrant`) `IN_PROGRESS`로 바꾸며(`AssistantTaskBoard.sentByCodi`), `IN_PROGRESS`는 30분 간격으로 다시 들러 답을 읽어 `#작업-code` 답글(`RELAYED`)로 비서방에 옮겨 완료시킨다.
 
 ## 학교별 적중 리포트 (V1162)
 

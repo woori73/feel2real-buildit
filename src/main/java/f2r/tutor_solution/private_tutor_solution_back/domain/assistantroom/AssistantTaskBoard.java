@@ -128,6 +128,31 @@ public class AssistantTaskBoard {
     return view(task);
   }
 
+  /** 코디가 휴대폰에서 그 비서 앱을 찾아가 할 일 하나(넘기기 REQUESTED · 답 가져오기 IN_PROGRESS). handoff 는 앱에 넣을 지시서. */
+  public record Visit(long taskId, long ownerUserId, long roomId, long taskPostId, String code, String assignee,
+      String status, String handoff) {}
+
+  /** 기한 전 열린 일(요청됨·진행 중) — 코디가 비서 앱을 자주 찾아가 지시서를 남기고 답을 가져온다(원장 2026-12-16). */
+  @Transactional(readOnly = true)
+  public List<Visit> visits() {
+    return tasks.findTop100ByStatusInAndDueAtAfterOrderByIdAsc(
+            Set.of(AssistantTask.Status.REQUESTED.name(), AssistantTask.Status.IN_PROGRESS.name()), now()).stream()
+        .map(t -> new Visit(t.getId(), t.getOwnerUserId(), t.getRoomId(), t.getTaskPostId(), t.getCode(), t.getAssignee(),
+            t.getStatus(), handoff(t)))
+        .toList();
+  }
+
+  /** 코디가 그 비서 앱에 지시서를 보냈다: 요청됨 → 진행 중(주인 확인). */
+  @Transactional
+  public void sentByCodi(long ownerUserId, long taskId) {
+    tasks.findByIdAndOwnerUserId(taskId, ownerUserId).ifPresent(task -> {
+      if (AssistantTask.Status.REQUESTED.name().equals(task.getStatus())) {
+        task.move(AssistantTask.Status.IN_PROGRESS, now());
+        tasks.save(task);
+      }
+    });
+  }
+
   /** 비서에게 보냈다(휴대폰 넘기기 카드에서 그 앱을 열었음): 요청됨 → 진행 중. */
   @Transactional
   public TaskView markSent(AuthenticatedPrincipal owner, long taskId) {

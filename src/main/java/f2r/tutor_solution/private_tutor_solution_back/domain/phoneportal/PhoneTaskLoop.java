@@ -315,6 +315,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   @Override
+  public String foregroundPackage(long userId) {
+    try {
+      String pkg = PhoneScreen.parse(links.call(userId, PortalProtocol.state())).packageName();
+      return pkg == null || pkg.isBlank() ? null : pkg;
+    } catch (RuntimeException unreachable) {
+      return null;
+    }
+  }
+
+  @Override
   public boolean ready(long userId) {
     if (!access.globalEnabled()) return false;
     var status = access.status(userId);

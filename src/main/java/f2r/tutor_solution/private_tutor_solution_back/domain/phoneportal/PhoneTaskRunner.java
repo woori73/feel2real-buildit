@@ -133,6 +133,11 @@ public interface PhoneTaskRunner {
    * 지금 바로 이 사용자의 휴대폰을 조작할 수 있는가(관리자·본인 스위치 켜짐 + 「코디 도우미」가 지금 접속해 있음).
    * 이번 턴 맥락의 기기 상태 한 줄에 사실로 들어간다. 모르면 false.
    */
+  /** 지금 휴대폰 앞 화면 앱 패키지(모르면 null). 코디가 사람이 쓰는 중이 아닐 때만 다른 앱을 찾아가게 본다. */
+  default String foregroundPackage(long userId) {
+    return null;
+  }
+
   default boolean ready(long userId) {
     return false;
   }
