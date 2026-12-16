@@ -155,4 +155,32 @@ class AssistantCatalogTest {
     assertThatThrownBy(() -> new AssistantCatalog(file(guide, missing))).hasMessageContaining("weakAt");
     assertThatThrownBy(() -> new AssistantCatalog(file(guide, asking))).hasMessageContaining("비밀번호");
   }
+
+  @Test
+  void givenModuAiAssistants_whenReadingMissions_thenEachHasServiceAccessWork() {
+    // given: 원장 지시 2026-12-16 — 모두의 AI에는 범용 질문보다 특화된 서비스 접근 임무를 맡긴다
+    String missions = AssistantCatalog.MODU_AI_MISSIONS;
+
+    // when
+    var catalog = new AssistantCatalog();
+
+    // then: 세 비서 id가 모두 실제 목록에 있고, 각자 서비스 임무가 적혀 있다
+    for (String id : java.util.List.of("adot-all", "kakao-toktok", "kt-eumcube")) {
+      org.assertj.core.api.Assertions.assertThat(catalog.find(id)).isPresent();
+      org.assertj.core.api.Assertions.assertThat(missions).contains(id);
+    }
+    org.assertj.core.api.Assertions.assertThat(missions)
+        .contains("전자증명서", "소상공인 지원사업", "공유누리", "승인 뒤", "대조", "막힌 일은 이 세 비서에게 넘기고");
+  }
+
+  @Test
+  void givenCatalog_whenReadingStrengths_thenAvailableAssistantsOnlyWithBothSides() {
+    // given / when
+    String line = AssistantCatalog.strengths();
+
+    // then: 부를 수 있는 비서는 잘하는 일과 아쉬운 점이 함께, 아직 안 나온 비서는 빠진다
+    org.assertj.core.api.Assertions.assertThat(line)
+        .contains("피클(pickle)=", "Meta Muse(muse)=", "Gemini(gemini)=", "에이닷올(adot-all)=", " / ")
+        .doesNotContain("(public-ai)");
+  }
 }

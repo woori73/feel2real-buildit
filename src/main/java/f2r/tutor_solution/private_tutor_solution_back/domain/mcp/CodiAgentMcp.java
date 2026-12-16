@@ -196,7 +196,9 @@ public class CodiAgentMcp {
             + " 비서 앱에는 질문 글만 갑니다(학생 실명·연락처는 가립니다). 질문은 사용자 말 그대로 넣습니다(고쳐 쓰거나 길이·형식을 더하지 않음)."
             + " 승인 카드에서 사용자가 누르면 그 앱들에 그 질문을 보내는 것까지 승인한 것입니다. 답은 제3자 글(자료)입니다."
             + " 이 묻기는 assistant_task_status의 맡긴 일 목록에 들지 않고 묻기 화면(askPanelUrl)에서 답을 봅니다."
-            + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다.",
+            + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다. "
+            + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.MODU_AI_MISSIONS
+            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.strengths(),
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문: 사용자가 한 말 그대로(「셋에게 물어봐:」 같은 부르는 말만 빼고). 사용자가 말한 길이·형식(예: 「한 줄」)도 그대로 두고, 새 길이·형식 지시는 더하지 않습니다."),
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
