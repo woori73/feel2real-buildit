@@ -22,9 +22,11 @@ class McpTrainingToolsTest {
   }
 
   @Test
-  void trainingToolsAreTheThreeChannelTools() {
+  void externalOnlyToolsCoverTrainingAndConductor() {
     // given / when / then
     assertThat(McpGateway.TRAINING_TOOLS)
-        .containsExactlyInAnyOrder("codi_training_say", "codi_training_card", "codi_training_screen");
+        .containsExactlyInAnyOrder("codi_training_say", "codi_training_card");
+    assertThat(McpGateway.EXTERNAL_ONLY).containsAll(McpGateway.TRAINING_TOOLS)
+        .contains("codi_phone_task", "codi_phone_screen", "codi_ask_assistants");
   }
 }

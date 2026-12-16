@@ -26,9 +26,12 @@
 | `begin_studio_upload` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `cafe_publication_history` | 등록 | 등록 | 실기기 비교 대기 |
 | `cafe_status` | 등록 | 등록 | 실기기 비교 대기 |
+| `codi_ask_assistants` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 ask_assistants) | 실기기 비교 대기 |
+| `codi_phone_continue` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 승인 카드) | 실기기 비교 대기 |
+| `codi_phone_screen` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_screen_read) | 실기기 비교 대기 |
+| `codi_phone_task` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_task) | 실기기 비교 대기 |
 | `codi_training_card` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |
 | `codi_training_say` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |
-| `codi_training_screen` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |
 | `create_studio_task` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `easy_collection_sites` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_assignment_status` | 등록 | 등록 | 실기기 비교 대기 |

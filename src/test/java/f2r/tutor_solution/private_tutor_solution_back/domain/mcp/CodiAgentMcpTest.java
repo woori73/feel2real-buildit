@@ -169,7 +169,10 @@ class CodiAgentMcpTest {
       // when
       var identity = codi.identity(turn);
       var app = codi.tools(turn, identity);
-      var external = codi.tools(null, identity);
+      var external = new java.util.ArrayList<>(codi.tools(null, identity));
+      // 바깥 Claude의 코디 손 지휘·훈련 도구는 외부 전용(코디 대화에는 phone_task 등이 있다, 2026-12-16)
+      assertThat(external).extracting(tool -> tool.get("name")).contains(CodiAgentMcp.EXT_PHONE_TASK);
+      external.removeIf(tool -> McpGateway.EXTERNAL_ONLY.contains(tool.get("name")));
 
       // then: 같은 도구·같은 입력 형식·같은 설명 전문(2026-12-14 설명 줄이기 철거)
       assertThat(app).isEqualTo(external);
@@ -1370,7 +1373,7 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenModelCallsAskAssistants_whenOwnerPressesCard_thenOneCardThenStartOnlyAfterApproval() throws Exception {
+  void givenModelCallsAskAssistants_whenOwnerAsked_thenStartsAtOnceWithoutCard() throws Exception {
     // given
     var asks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants.class);
     org.springframework.test.util.ReflectionTestUtils.setField(bridge, "asks", asks);
@@ -1392,20 +1395,10 @@ class CodiAgentMcpTest {
       args.putArray("assistants").add("claude");
       var reply = json.valueToTree(bridge.call(turn, CodiAgentMcp.ASK_ASSISTANTS, args));
 
-      // then: 카드 하나만, 아직 보내지 않음
-      assertThat(reply.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-      assertThat(turn.decisions()).singleElement().satisfies(card -> {
-        assertThat(card.tool()).isEqualTo(CodiAgentMcp.ASK_START);
-        assertThat(card.summary()).contains("질문: 특강?");
-      });
-      verify(asks, never()).start(any(), anyLong(), any());
-      assertThatThrownBy(() -> bridge.call(turn, CodiAgentMcp.ASK_START, turn.decisions().getFirst().arguments()));
-
-      // when: 원장이 카드에서 누른다
-      var done = bridge.approve(owner, 12, "grant", turn.decisions().getFirst());
-
-      // then
-      assertThat(done.toString()).contains("/codi/ask/4");
+      // then: 원장이 시킨 묻기는 카드 없이 바로 보낸다(원장 2026-12-16)
+      assertThat(reply.path("status").asText()).isEqualTo("QUEUED");
+      assertThat(reply.path("panelLine").asText()).isEqualTo("[비서들에게 묻는 중](/codi/ask/4)");
+      assertThat(turn.decisions()).isEmpty();
       verify(asks, times(1)).start(argThat(p -> p.userId() == 1L), eq(12L), argThat(a -> a.path("code").asText().equals("ab12cd")));
     }
     assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo(CodiAgentMcp.ASK_ASSISTANTS));

@@ -255,10 +255,10 @@ class McpToolParityTest {
           app.remove(CodiAgentMcp.DOCUMENT);
           assertThat(external).doesNotContainKeys(CodiAgentMcp.PENDING_APPROVALS, CodiAgentMcp.RECENT_ATTACHMENT_VIEW,
               CodiAgentMcp.PAST_CONVERSATIONS, CodiAgentMcp.ROOM_VIDEO_CARD, CodiAgentMcp.DOCUMENT);
-          // 코디 훈련 통로(2026-12-16)는 바깥 Claude가 코디를 훈련하는 외부 커넥터 전용 도구다
+          // 코디 훈련 통로·바깥 Claude의 코디 손 지휘(2026-12-16)는 외부 커넥터 전용 도구다
           inventory.addAll(external.keySet());
-          assertThat(app).doesNotContainKeys(McpGateway.TRAINING_TOOLS.toArray(String[]::new));
-          external.keySet().removeAll(McpGateway.TRAINING_TOOLS);
+          assertThat(app).doesNotContainKeys(McpGateway.EXTERNAL_ONLY.toArray(String[]::new));
+          external.keySet().removeAll(McpGateway.EXTERNAL_ONLY);
           // 코디 쪽은 같은 도구·같은 입력 형식·같은 설명 전문이다(2026-12-14 설명 줄이기 철거)
           assertThat(external.entrySet()).containsAll(app.entrySet());
           var missing = new TreeSet<>(external.keySet());
