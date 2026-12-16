@@ -28,6 +28,8 @@ public final class ListenActivity extends Activity {
 
   /** 듣기 화면을 연다. 못 열면 false(그때는 떠 있는 창에서 바로 듣는다). */
   static boolean open(Context context, Ears ears) {
+    // 단추 한 번에 듣기가 두 번 불려 두 번째가 「이미 듣는 중」으로 막혔다(차원연산7 폴드6 기록). 듣는 중이면 무시한다.
+    if (waiting != null) return true;
     waiting = ears;
     try {
       context.startActivity(new Intent(context, ListenActivity.class)
