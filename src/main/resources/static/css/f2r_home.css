@@ -528,3 +528,12 @@ button.codi-gate-replay { border: 0; cursor: pointer; font-size: inherit; }
 .f2r-partner-bar .f2r-shell { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding-top: 8px; padding-bottom: 8px; }
 .f2r-partner-bar b { font-weight: 700; white-space: nowrap; }
 .f2r-partner-bar span { opacity: .92; }
+.f2r-partner-short { display: none; }
+@media (max-width: 1040px) {
+  .f2r-partner-long { display: none; }
+  .f2r-partner-short { display: inline; }
+}
+@media (max-width: 600px) {
+  .f2r-partner-bar { font-size: 13px; }
+  .f2r-partner-bar .f2r-shell { padding-top: 6px; padding-bottom: 6px; }
+}
