@@ -111,4 +111,20 @@ class NewStartAtozCaseServiceTest {
     assertThat(NewStartAtozCaseService.humanTitle("그냥 제목")).isEqualTo("그냥 제목");
     assertThat(NewStartAtozCaseService.humanTitle(null)).isEmpty();
   }
+
+  @Test
+  @DisplayName("given 「공식확인 전(NOT_CHECKED)」·영문 코드가 든 요약 when humanSummary then 한글 라벨만 남고 모르는 코드는 빠진다")
+  void humanSummaryReplacesRawCodes() {
+    // given
+    String raw = "회원 질문 · 공식확인 전(NOT_CHECKED) · article 33(MEMBER_COMMENTER) 원문 보존(NOT_CHECKED) 기타(SOME_CODE)";
+
+    // when
+    String human = NewStartAtozCaseService.humanSummary(raw);
+
+    // then
+    assertThat(human).isEqualTo("회원 질문 · 공식 확인 전 · article 33(댓글 회원) 원문 보존(공식 확인 전) 기타");
+    assertThat(human).doesNotContain("NOT_CHECKED", "_");
+    assertThat(NewStartAtozCaseService.humanSummary(null)).isNull();
+    assertThat(NewStartAtozCaseService.humanSummary("코드 없는 요약 (LH)")).isEqualTo("코드 없는 요약 (LH)");
+  }
 }

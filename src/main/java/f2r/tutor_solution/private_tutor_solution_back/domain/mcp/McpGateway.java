@@ -88,6 +88,12 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeService> newstartKnowledge;
 
+  /** NewStart 비대면 질문 읽기·답변(초안 → 원장 확인 → 등록). 지피지기 도구와 같은 문턱. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstart.consultation.service.NewStartConsultationService> newstartConsultation;
+
+  final McpNewstartConsultTools.Tokens consultTokens = new McpNewstartConsultTools.Tokens(java.time.Clock.systemUTC());
+
   /** 「○○ 어디서 해?」 — 화면 목록에서 부른 사람의 역할이 열 수 있는 화면을 찾는다(읽기 전용, 고정 데이터). */
   static final String SCREEN_FIND = "f2r_screen_find";
 
@@ -127,6 +133,10 @@ public class McpGateway {
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
       Map.entry(McpNewstartTools.SEARCH, "지피지기 자료 검색"),
       Map.entry(McpNewstartTools.READ, "지피지기 자료 읽기"),
+      Map.entry(McpNewstartConsultTools.LIST, "비대면 질문 목록"),
+      Map.entry(McpNewstartConsultTools.READ, "비대면 질문 읽기"),
+      Map.entry(McpNewstartConsultTools.RESEARCH, "비대면 질문 근거 조사"),
+      Map.entry(McpNewstartConsultTools.ANSWER, "비대면 질문 답변"),
       Map.entry(SCREEN_FIND, "F2R 화면 찾기(어디서 하나요)"),
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
@@ -333,7 +343,8 @@ public class McpGateway {
             if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (EXTERNAL_ONLY.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
-            if (McpNewstartTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpNewstartTools.SCOPE);
+            if (McpNewstartTools.TOOLS.contains(name) || McpNewstartConsultTools.TOOLS.contains(name))
+              return !oauth.scopeAllowed(McpNewstartTools.SCOPE);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
             if (CAFE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.CAFE_WRITE);
             if (PARENT_NOTICE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.PARENT_NOTICE_DRAFT);
@@ -376,7 +387,7 @@ public class McpGateway {
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> !TRAINING_TOOLS.contains(t.get("name")) || trainingAllowed(identity))
         .filter(t -> !CONDUCTOR_TOOLS.contains(t.get("name")) || conductorAllowed(identity))
-        .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name"))
+        .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) && !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
@@ -957,6 +968,14 @@ public class McpGateway {
         Map.of("query", string(), "limit", integer(1, McpNewstartTools.MAX_LIMIT)), List.of("query")));
     out.add(tool(McpNewstartTools.READ, McpNewstartTools.READ_DESCRIPTION,
         Map.of("id", positiveId()), List.of("id")));
+    out.add(tool(McpNewstartConsultTools.LIST, McpNewstartConsultTools.LIST_DESCRIPTION, Map.of(), List.of()));
+    out.add(tool(McpNewstartConsultTools.READ, McpNewstartConsultTools.READ_DESCRIPTION,
+        Map.of("consultationId", positiveId()), List.of("consultationId")));
+    out.add(writeTool(McpNewstartConsultTools.RESEARCH, McpNewstartConsultTools.RESEARCH_DESCRIPTION,
+        Map.of("consultationId", positiveId()), List.of("consultationId")));
+    out.add(writeTool(McpNewstartConsultTools.ANSWER, McpNewstartConsultTools.ANSWER_DESCRIPTION,
+        Map.of("consultationId", positiveId(), "content", string(), "confirmToken", string()),
+        List.of("consultationId", "content")));
     out.add(tool(TESTPREP_OVERVIEW,
         "TESTPREP(모의고사·디지털 내신) 현황: 시험 종류(kind)별 게시·미게시 시험 수, 문항 수, 유형(taskType)별 문항 수와 최근 days일(기본 14)에"
             + " 새로 올라간 시험 목록(제목·문항 수·유형). 「테스트프렙에 뭐가 얼마나 올라갔어?」에 씁니다. 관리자만.",
@@ -1542,6 +1561,17 @@ public class McpGateway {
       if (admissions == null) throw McpOAuth.error(503, "admissions_unavailable");
       return admissionsResult(admissions.retrieve(text(args, "question"),
           args.hasNonNull("academicYear") ? args.get("academicYear").asInt() : null));
+    }
+    if (McpNewstartConsultTools.TOOLS.contains(name)) {
+      if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
+        throw McpOAuth.error(403, "newstart_admin_consent_required");
+      rate.check("newstart:" + identity.grantId(), 30);
+      var consultation = newstartConsultation == null ? null : newstartConsultation.getIfAvailable();
+      if (consultation == null) throw McpOAuth.error(503, "newstart_unavailable");
+      return McpNewstartConsultTools.execute(consultation, consultTokens, identity.grantId(), identity.principal(), name,
+          args.hasNonNull("consultationId") ? args.get("consultationId").asLong() : null,
+          args.hasNonNull("content") ? args.get("content").asText() : null,
+          args.hasNonNull("confirmToken") ? args.get("confirmToken").asText() : null);
     }
     if (McpNewstartTools.TOOLS.contains(name)) {
       if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))

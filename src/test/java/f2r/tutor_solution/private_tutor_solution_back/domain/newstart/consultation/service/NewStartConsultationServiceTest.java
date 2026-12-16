@@ -152,6 +152,24 @@ class NewStartConsultationServiceTest {
   }
 
   @Test
+  @DisplayName("given 코디 알림이 붙어 있고 메일이 실패 when create then 운영자 코디 대화 알림은 상담번호·본문으로 그대로 요청된다")
+  void givenCodiAlert_whenCreate_thenAlertEvenIfMailFails() {
+    // given
+    stubSaves();
+    NewStartConsultationCodiAlert alert = org.mockito.Mockito.mock(NewStartConsultationCodiAlert.class);
+    service.codiAlert(alert);
+    org.mockito.Mockito.doThrow(new RuntimeException("smtp down"))
+        .when(notifier).notifyAsync(any(), any(), any(), any());
+
+    // when
+    ConsultationThreadView view = service.create(member(1L), "상담 내용", false);
+
+    // then
+    assertThat(view.consultationId()).isEqualTo(1L);
+    verify(alert, times(1)).alert(1L, "상담 내용");
+  }
+
+  @Test
   @DisplayName("given 질문 when create then 회원 응답에는 A to Z 제목·URL이 없다(내부 단계 번호만 유지)")
   void givenCreate_thenMemberViewHasNoAtozLink() {
     stubSaves();
