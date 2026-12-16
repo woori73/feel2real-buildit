@@ -33,7 +33,7 @@ test('production and pilot builds use the same destination for entry, retry and 
     const { config, script } = makeBuild(t, origin);
     const entry = `${origin ?? 'https://feel2real.co.kr'}/codi`;
     assert.deepEqual(openPage(script, null), [entry]);
-    assert.deepEqual(config.server.allowNavigation, [new URL(entry).hostname]);
+    assert.deepEqual(config.server.allowNavigation, [new URL(entry).hostname, 'nid.naver.com']);
     const handlers = {};
     const visits = openPage(script, { addEventListener: (event, handler) => { handlers[event] = handler; } });
     assert.equal(visits.length, 0);

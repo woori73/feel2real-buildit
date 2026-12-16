@@ -27,12 +27,51 @@
     var href = link.getAttribute('href') || '';
     return href.indexOf(START) === 0 ? (href.slice(START.length) || 'google') : null;
   }
-  /** 앱 안이면 간편 로그인 단추를 가로채 크롬에서 앱 간편 로그인을 연다. 걸었으면 true. */
+  function nativePlugin(win) {
+    return win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.CodiLogin;
+  }
+  function say(win, text) {
+    if (win.alert) win.alert(text);
+  }
+  /**
+   * 휴대폰 기본 로그인(원장 2026-12-16): 구글 = 휴대폰 계정 고르기, 카카오 = 카카오톡. 받은 확인값을 이 화면에서 서버로 보내
+   * 홈페이지와 같은 계정으로 로그인한다(크롬 왕복 없음). 이 휴대폰에서 안 되면 예전 크롬 왕복으로 돌아간다.
+   * 결과: 'in'(로그인됨), 'cancelled', 'outside'(크롬으로), 'refused'(서버가 거절, 안내 표시).
+   */
+  function nativeLogin(win, via) {
+    var plugin = nativePlugin(win);
+    var fallback = function () { openOutside(win, win.location.origin + START + via); return 'outside'; };
+    return win.fetch('/auth/app-login/native/config', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (config) {
+        if (via === 'google' && config.google) return plugin.google({ clientId: config.google });
+        if (via === 'kakao' && config.kakao) return plugin.kakao({ appKey: config.kakao });
+        throw { code: 'unavailable' };
+      })
+      .then(function (got) {
+        return win.fetch('/auth/app-login/native', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: via, token: got.token })
+        }).then(function (r) {
+          return r.json().then(function (body) {
+            if (r.ok) { win.location.assign(body.next || '/codi'); return 'in'; }
+            say(win, body.message || '로그인하지 못했어요. 다시 눌러 주세요.');
+            return 'refused';
+          });
+        });
+      }, function (e) {
+        if (e && e.code === 'cancelled') return 'cancelled';
+        return fallback();
+      });
+  }
+  /** 앱 안이면 간편 로그인 단추를 가로챈다: 새 앱은 휴대폰 기본 로그인(네이버는 이 화면 안), 예전 앱은 크롬 왕복. 걸었으면 true. */
   function wireApp(doc, win) {
     if (!inApp(win)) return false;
     function go(event, via) {
       event.preventDefault();
       event.stopPropagation();
+      if (nativePlugin(win) && via === 'naver') { win.location.assign('/auth/naver/start'); return; }
+      if (nativePlugin(win)) { nativeLogin(win, via); return; }
       openOutside(win, win.location.origin + START + via);
     }
     doc.addEventListener('submit', function (event) {
@@ -77,6 +116,6 @@
     }
     return wireApp(doc, win) ? 'app' : null;
   }
-  if (typeof module !== 'undefined') module.exports = { run: run, submitQuick: submitQuick, startTarget: startTarget, wireApp: wireApp, linkVia: linkVia };
+  if (typeof module !== 'undefined') module.exports = { run: run, submitQuick: submitQuick, nativeLogin: nativeLogin, startTarget: startTarget, wireApp: wireApp, linkVia: linkVia };
   else run(document, window);
 })();

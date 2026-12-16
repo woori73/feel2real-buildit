@@ -128,3 +128,64 @@ test('given 단추 없는 양식 when submitQuick then 양식을 그대로 보�
   // then
   assert.equal(sent, true);
 });
+
+function nativeWin(opts) {
+  const log = [];
+  const win = {
+    log,
+    location: { origin: 'https://x.test', assign: (u) => log.push('go:' + u) },
+    alert: (t) => log.push('alert:' + t),
+    fetch: async (url, init) => {
+      log.push('fetch:' + url + (init && init.body ? ' ' + init.body : ''));
+      if (url === '/auth/app-login/native/config') return { json: async () => opts.config };
+      return { ok: opts.serverOk, json: async () => opts.serverBody };
+    },
+    Capacitor: { isNativePlatform: () => true, Plugins: {
+      CodiLogin: { google: opts.google, kakao: opts.kakao },
+      AppLauncher: { openUrl: async ({ url }) => log.push('chrome:' + url) } } },
+  };
+  return win;
+}
+
+test('given 새 앱 when 구글 기본 로그인 성공 then 같은 화면에서 서버로 보내고 코디로 간다', async () => {
+  // given
+  const win = nativeWin({ config: { google: 'web-client' }, google: async ({ clientId }) => ({ token: 'id-' + clientId }),
+    serverOk: true, serverBody: { next: '/codi' } });
+  // when
+  const r = await AppLogin.nativeLogin(win, 'google');
+  // then
+  assert.equal(r, 'in');
+  assert.ok(win.log.includes('fetch:/auth/app-login/native {"provider":"google","token":"id-web-client"}'));
+  assert.equal(win.log.at(-1), 'go:/codi');
+});
+
+test('given 카카오 앱 키가 아직 없음 when 카카오 로그인 then 예전 크롬 왕복으로', async () => {
+  // given
+  const win = nativeWin({ config: { google: 'g', kakao: '' } });
+  // when
+  const r = await AppLogin.nativeLogin(win, 'kakao');
+  // then
+  assert.equal(r, 'outside');
+  assert.equal(win.log.at(-1), 'chrome:https://x.test/auth/app-login/start?via=kakao');
+});
+
+test('given 사용자가 계정 고르기를 닫음 when 구글 then 아무 데도 가지 않는다', async () => {
+  // given
+  const win = nativeWin({ config: { google: 'g' }, google: async () => { throw { code: 'cancelled' }; } });
+  // when
+  const r = await AppLogin.nativeLogin(win, 'google');
+  // then
+  assert.equal(r, 'cancelled');
+  assert.ok(!win.log.some((l) => l.startsWith('chrome:') || l.startsWith('go:')));
+});
+
+test('given 서버가 거절(같은 이메일 계정) when 구글 then 안내만 보인다', async () => {
+  // given
+  const win = nativeWin({ config: { google: 'g' }, google: async () => ({ token: 't' }),
+    serverOk: false, serverBody: { message: '이미 가입한 계정' } });
+  // when
+  const r = await AppLogin.nativeLogin(win, 'google');
+  // then
+  assert.equal(r, 'refused');
+  assert.equal(win.log.at(-1), 'alert:이미 가입한 계정');
+});
