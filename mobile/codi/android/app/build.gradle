@@ -26,6 +26,8 @@ android {
         // 휴대폰 시연(.demo) 빌드는 스테이징과 함께 폐지(2026-12-10). 스토어 앱에서는 항상 false.
         buildConfigField "boolean", "PHONE_DEMO", "false"
         buildConfigField "String", "HELPER_CERT_SHA256", "\"${helperCert}\""
+        // 코디 손(앱 안 화면 조작)을 쓴다. false 면 예전처럼 별도 「코디 도우미」 앱으로 넘긴다(되돌리기 스위치).
+        buildConfigField "boolean", "HANDS_BUILTIN", "true"
         buildConfigField "String", "ASSISTANT_A_PKG", "\"${assistantA}\""
         buildConfigField "String", "ASSISTANT_B_PKG", "\"${assistantB}\""
         buildConfigField "String", "ASSISTANT_A_LABEL", "\"${assistantLabel('codiAssistantALabel')}\""
@@ -36,8 +38,8 @@ android {
         applicationId "kr.co.feel2real.codi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 42
-        versionName "0.4.33"
+        versionCode 45
+        versionName "0.4.36"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -72,7 +74,11 @@ dependencies {
     implementation "androidx.credentials:credentials-play-services-auth:1.3.0"
     implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
     implementation "com.kakao.sdk:v2-user:2.20.6"
+    // 코디 손이 서버에 붙는 wss 연결(원장 2026-12-16 「도우미를 코디 안에」).
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
     testImplementation "junit:junit:$junitVersion"
+    // 코디 손 글 형식(HandsWire) 시험: 안드로이드 org.json 껍데기 대신 실제 구현.
+    testImplementation "org.json:json:20240303"
     androidTestImplementation "androidx.webkit:webkit:$androidxWebkitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

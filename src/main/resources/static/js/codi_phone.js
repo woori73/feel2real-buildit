@@ -60,9 +60,10 @@
     const a11yBlocked = !!state.online && (state.accessibility === 'off' || state.accessibility === 'not_running');
     $('a11yLine').hidden = !a11yBlocked;
     $('a11yText').textContent = state.accessibility === 'not_running' ? '화면 조작 권한이 멈춰 있음' : '화면 조작 권한 꺼짐';
+    const appName = auto.info?.builtin ? '코디' : '코디 도우미';
     $('a11yHow').textContent = state.accessibility === 'not_running'
-      ? '접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 한 번 껐다가 다시 「사용 중」으로 켜고 돌아와 주세요.'
-      : '접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜고 돌아와 주세요.';
+      ? `접근성 화면이 열리면 「설치된 앱 → ${appName}」를 한 번 껐다가 다시 「사용 중」으로 켜고 돌아와 주세요.`
+      : `접근성 화면이 열리면 「설치된 앱 → ${appName}」를 「사용 중」으로 켜고 돌아와 주세요.`;
     $('stateDot').className = 'dot ' + (a11yBlocked ? 'warn' : state.online ? 'on' : 'off');
     $('stateText').textContent = state.online ? '연결됨'
       : (!state.enabled ? '꺼 둠' : (state.reconnecting || auto.waitSince ? '다시 연결 중' : '휴대폰 연결을 기다리는 중'));
@@ -102,8 +103,8 @@
       const info = await h.status();
       auto.info = info;
       auto.available = !!(info.canInstall || info.canConnect);
-      $('autoStart').textContent = info.forkInstalled ? '코디 도우미 연결' : '코디 도우미 설치하고 연결';
-      if (auto.available) $('start').textContent = info.forkInstalled ? '동의하고 연결' : '동의하고 설치·연결';
+      $('autoStart').textContent = info.builtin ? '내 폰 연결하기' : info.forkInstalled ? '코디 도우미 연결' : '코디 도우미 설치하고 연결';
+      if (auto.available) $('start').textContent = info.builtin || info.forkInstalled ? '동의하고 연결' : '동의하고 설치·연결';
       render();
       $('autoConnect').hidden = !info.canConnect;
       $('copyConnect').hidden = Setup.copyHidden(info.canConnect, !!token, auto.handoffFailed);
@@ -196,7 +197,7 @@
 
   // ---- 「코디 도우미 설치하고 연결」: 다음 한 단계씩 ----
   function showAuto(step) {
-    $('autoText').textContent = Setup.SAY[step] || '';
+    $('autoText').textContent = Setup.say(step, !!auto.info?.builtin);
     $('restrictedBox').hidden = step !== 'restricted';
     $('autoStart').hidden = step === 'done';
   }

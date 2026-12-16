@@ -1,0 +1,165 @@
+package kr.co.feel2real.codi;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * 「코디 손」(코디 앱 안의 화면 조작, 원장 2026-12-16 「도우미 코드를 코디 안에」)이 서버와 주고받는 글. 안드로이드 화면 없이 시험한다.
+ *
+ * <p>서버(PortalProtocol)가 이미 쓰는 공개 형식 그대로다: 서버→폰 {@code {"id","method","params"}}, 폰→서버
+ * {@code {"id","status":"success","result"}} 또는 {@code {"id","status":"error","error"}}. 도우미 코드를 옮기지 않고 형식만 맞춘다.
+ */
+final class HandsWire {
+  private HandsWire() {}
+
+  /** 서버에서 온 요청 한 개. */
+  static final class Request {
+    final String id;
+    final String method;
+    final JSONObject params;
+
+    Request(String id, String method, JSONObject params) {
+      this.id = id;
+      this.method = method;
+      this.params = params;
+    }
+  }
+
+  /** 받은 글을 요청으로 읽는다. id·method 가 없으면(알림·형식 다름) null. */
+  static Request parse(String text) {
+    try {
+      JSONObject body = new JSONObject(text);
+      String id = body.optString("id", "");
+      String method = body.optString("method", "");
+      if (id.isEmpty() || method.isEmpty()) return null;
+      JSONObject params = body.optJSONObject("params");
+      return new Request(id, method, params == null ? new JSONObject() : params);
+    } catch (JSONException bad) {
+      return null;
+    }
+  }
+
+  static String ok(String id, Object result) {
+    try {
+      return new JSONObject().put("id", id).put("status", "success").put("result", result == null ? JSONObject.NULL : result)
+          .toString();
+    } catch (JSONException impossible) {
+      return error(id, "result");
+    }
+  }
+
+  static String error(String id, String message) {
+    try {
+      return new JSONObject().put("id", id).put("status", "error").put("error", message == null ? "error" : message).toString();
+    } catch (JSONException impossible) {
+      return "{\"status\":\"error\"}";
+    }
+  }
+
+  /** keyboard/input 의 글(base64 UTF-8). 읽지 못하면 빈 글. */
+  static String inputText(JSONObject params) {
+    try {
+      return new String(Base64.getDecoder().decode(params.optString("base64_text", "")), StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException bad) {
+      return "";
+    }
+  }
+
+  /** clear=false 면 원래 글 뒤에 붙인다(서버는 늘 clear=true). */
+  static String typed(String before, String text, boolean clear) {
+    return clear || before == null ? text : before + text;
+  }
+
+  /** 화면 요소 하나(접근성 노드에서 옮겨 담은 값). */
+  static final class Node {
+    String className = "";
+    String text = "";
+    String description = "";
+    String resourceId = "";
+    String hint = "";
+    int left, top, right, bottom;
+    boolean clickable, longClickable, editable, scrollable, password, visible = true;
+    final List<Node> children = new ArrayList<>();
+  }
+
+  /** 서버 PhoneScreen 이 읽는 트리 한 개(a11y_tree). 보이지 않는 요소는 뺀다. */
+  static JSONObject tree(Node node) throws JSONException {
+    JSONObject out = new JSONObject()
+        .put("className", node.className)
+        .put("text", node.text)
+        .put("contentDescription", node.description)
+        .put("resourceId", node.resourceId)
+        .put("hint", node.hint)
+        .put("boundsInScreen", new JSONObject().put("left", node.left).put("top", node.top)
+            .put("right", node.right).put("bottom", node.bottom))
+        .put("isClickable", node.clickable)
+        .put("isLongClickable", node.longClickable)
+        .put("isEditable", node.editable)
+        .put("isScrollable", node.scrollable)
+        .put("isPassword", node.password)
+        .put("isVisibleToUser", node.visible);
+    JSONArray children = new JSONArray();
+    for (Node child : node.children) if (child.visible) children.put(tree(child));
+    return out.put("children", children);
+  }
+
+  /** state 결과: 트리 + 휴대폰 상태 + 화면 크기. */
+  static JSONObject state(JSONObject tree, String appLabel, String packageName, boolean keyboardVisible, int width, int height)
+      throws JSONException {
+    return new JSONObject()
+        .put("a11y_tree", tree == null ? new JSONObject() : tree)
+        .put("phone_state", new JSONObject().put("currentApp", appLabel == null ? "" : appLabel)
+            .put("packageName", packageName == null ? "" : packageName).put("keyboardVisible", keyboardVisible))
+        .put("device_context", new JSONObject().put("screen_bounds", new JSONObject().put("width", width).put("height", height)));
+  }
+
+  /** codi/a11y 답: 손이 서버에 붙어 있으면 접근성은 켜져 있다. */
+  static JSONObject accessibility(boolean bound) throws JSONException {
+    return new JSONObject().put("state", bound ? "on" : "off").put("bound", bound);
+  }
+
+  /** packages 한 줄. */
+  static JSONObject app(String packageName, String label) throws JSONException {
+    return new JSONObject().put("packageName", packageName).put("label", label == null ? "" : label);
+  }
+
+  /** 다시 붙기 간격: 2·4·8·16·30·30…초. */
+  static long retryDelayMs(int failures) {
+    long seconds = Math.min(30, 1L << Math.min(5, Math.max(1, failures)));
+    return seconds * 1000;
+  }
+
+  /** 접근성 설정 값(ENABLED_ACCESSIBILITY_SERVICES)에 코디 손이 켜져 있는가. */
+  static boolean enabled(String enabledServices, String ownPackage) {
+    if (enabledServices == null || ownPackage == null) return false;
+    String full = ownPackage + "/" + CodiHands.class.getName();
+    String shortName = ownPackage + "/." + CodiHands.class.getSimpleName();
+    for (String entry : enabledServices.split(":")) {
+      String e = entry.trim();
+      if (e.equalsIgnoreCase(full) || e.equalsIgnoreCase(shortName)) return true;
+    }
+    return false;
+  }
+
+  /** 기기 안에 두는 연결 정보(주소·열쇠). 프로세스가 달라도 읽히게 파일 한 개에 JSON 으로 둔다. */
+  static String saveLink(String url, String token) throws JSONException {
+    return new JSONObject().put("url", url).put("token", token).toString();
+  }
+
+  /** 저장된 연결 정보 → {url, token}. 둘 중 하나라도 없으면 null. */
+  static String[] readLink(String saved) {
+    if (saved == null || saved.isEmpty()) return null;
+    try {
+      JSONObject body = new JSONObject(saved);
+      String url = body.optString("url", ""), token = body.optString("token", "");
+      return url.startsWith("wss://") && token.startsWith("f2rp_") ? new String[] {url, token} : null;
+    } catch (JSONException bad) {
+      return null;
+    }
+  }
+}
