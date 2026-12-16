@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 public final class PhoneSafety {
   private PhoneSafety() {}
 
-  /** 로그인·계정 고르기 낱말(2026-12-16: 이 단추는 카드로 묻지 않고 그 화면에서 원장님이 직접 누르게 넘긴다, {@link #loginAction}). */
+  /** 로그인·계정 고르기 낱말(원장 2026-12-16: 이 단추는 묻지 않고 코디가 누른다, {@link #loginAction}). 약관 「확인 및 동의」·「가입하기」도 마지막 동작이 아니다. */
   private static final String LOGIN_WORDS =
       "로그인|\\b(sign\\s*in|log\\s*in|login)\\b"
           // 계정 고르기도 사람이 누른다(비서 설치 대행, 2026-12-12).
@@ -28,7 +28,7 @@ public final class PhoneSafety {
   /** 로그인 말고 마지막 동작 낱말. 이것이 하나라도 있으면 로그인 낱말이 함께 있어도 카드로 멈춘다. */
   private static final String OTHER_FINAL_WORDS =
       // 「주문내역」「결제 내역」처럼 지난 기록을 보는 메뉴는 마지막 동작이 아니다(쿠팡 주문내역, 2026-12-15 실사용).
-      "(결제|송금|이체|입금|출금|주문|구매|구입)(?!\\s*(내역|목록|조회|상세|기록|현황|배송))|삭제|지우기|휴지통|비우기|전송|보내기|발송|탈퇴|해지|해약|신청|제출|가입하기|확인\\s*및\\s*동의"
+      "(결제|송금|이체|입금|출금|주문|구매|구입)(?!\\s*(내역|목록|조회|상세|기록|현황|배송))|삭제|지우기|휴지통|비우기|전송|보내기|발송|탈퇴|해지|해약|신청|제출"
           + "|호출|충전|구독|예약\\s*(확정|하기)"
           + "|\\b(pay|payment|checkout|purchase|buy|order(?!\\s*(list|history|status|details?)\\b)|transfer|delete|remove|erase|trash|send|submit)\\b";
   private static final Pattern FINAL_ACTION = Pattern.compile(OTHER_FINAL_WORDS + "|" + LOGIN_WORDS);

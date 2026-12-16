@@ -515,20 +515,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 continue;
               }
               if (PhoneSafety.loginAction(node)) {
-                // 로그인·계정 고르기 단추는 코디 대화에 카드를 띄우지 않는다. 이 화면에서 「원장님 차례」로 넘기고 원장님이 직접 누르면 이어 간다
-                // (원장 2026-12-16: 「허락을 구하지 말고, 구해야 하면 앱 화면에서」. 카드는 코디 화면에만 떠서 사용자가 못 봄).
-                capture(userId, runId, screen, shots);
-                log(userId, runId, step, "tap", "login_handoff");
-                String button = node.actionText().isEmpty() ? node.label() : node.actionText();
-                Instant began = clock.instant();
-                if (waitForUser(userId, task, runId, step, "로그인: 화면의 「" + clip(button, 20) + "」을 눌러 주세요", false)) {
-                  deadline = deadline.plus(Duration.between(began, clock.instant()));
-                  remember(recent, "원장님이 로그인 단추를 직접 눌러 화면이 바뀌었음. 지금 화면에서 하던 일을 이어 갑니다");
-                  continue;
-                }
-                if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
-                return result(Status.HUMAN_INPUT, "로그인은 원장님이 직접 해 주셔야 해요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
-                    + " 마친 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
+                // 로그인·계정 고르기 단추는 코디가 누른다(원장 2026-12-16 「사람이 하지 말고 에이전트가 승인하에」). 비밀번호·인증번호 칸만 원장님 차례.
+                links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+                remember(recent, "로그인·계정 단추를 눌렀음: " + describe(node));
+                log(userId, runId, step, "tap", "login_tap");
+                continue;
               }
               if (PhoneSafety.finalAction(node)) {
                 var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
@@ -564,8 +555,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "type", "missing");
                 continue;
               }
-              if (PhoneSafety.passwordField(node) || PhoneSafety.loginField(node)) {
-                // 로그인·비밀번호·인증번호는 원장 몫. 코디 화면으로 돌아가 카드를 띄우지 않고 이 화면에서 기다렸다가 이어 간다(원장 2026-12-16).
+              if (PhoneSafety.passwordField(node)) {
+                // 비밀번호·인증번호만 원장 몫(아이디·이메일 칸은 코디가 넣는다, 원장 2026-12-16). 코디 화면으로 돌아가 카드를 띄우지 않고 이 화면에서 기다렸다가 이어 간다(원장 2026-12-16).
                 capture(userId, runId, screen, shots);
                 log(userId, runId, step, "type", "human_input");
                 Instant began = clock.instant();
