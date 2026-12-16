@@ -134,6 +134,55 @@ class CodiTurnJobsTest {
     assertThat(job.await().message()).isEqualTo("sample-project|null");
   }
 
+  @Test
+  void givenRunningTurn_whenOwnerPressesStop_thenTurnEndsStoppedAndWorkIsWokenAndCutAtNextStep() throws Exception {
+    // given: 모델 답을 기다리는 턴
+    var jobs = new CodiTurnJobs();
+    var started = new CountDownLatch(1);
+    var interrupted = new CountDownLatch(1);
+    var afterStop = new AtomicReference<Throwable>();
+    var job = jobs.start(key(), activity -> {
+      started.countDown();
+      try {
+        Thread.sleep(10_000);
+      } catch (InterruptedException woken) {
+        interrupted.countDown();
+      }
+      try {
+        activity.accept("멈춘 뒤 흐르는 글");
+      } catch (RuntimeException cut) {
+        afterStop.set(cut);
+        throw cut;
+      }
+      return answer("나오면 안 되는 답");
+    });
+    assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+    // when: 원장이 ■ 정지를 누른다
+    boolean stopped = job.stop();
+    // then: 턴은 바로 STOPPED로 끝나고, 작업 스레드는 깨어나 다음 단계에서 끊긴다
+    assertThat(stopped).isTrue();
+    assertThat(job.snapshot().state()).isEqualTo(CodiTurnJobs.State.STOPPED);
+    assertThatThrownBy(job::await).isInstanceOf(CodiTurnJobs.Stopped.class);
+    assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+    for (int i = 0; i < 200 && afterStop.get() == null; i++) Thread.sleep(10);
+    assertThat(afterStop.get()).isInstanceOf(CodiTurnJobs.Stopped.class);
+    assertThat(job.snapshot().text()).isEmpty();
+  }
+
+  @Test
+  void givenFinishedTurn_whenStopArrivesLate_thenAnswerIsKept() {
+    // given: 이미 답을 낸 턴
+    var jobs = new CodiTurnJobs();
+    var job = jobs.start(key(), activity -> answer("끝난 답"));
+    job.await();
+    // when: 늦게 ■ 정지가 온다
+    boolean stopped = job.stop();
+    // then: 끝난 답은 그대로다
+    assertThat(stopped).isFalse();
+    assertThat(job.snapshot().state()).isEqualTo(CodiTurnJobs.State.DONE);
+    assertThat(job.await().message()).isEqualTo("끝난 답");
+  }
+
   private static void await(CountDownLatch latch) {
     try {
       if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("timeout");

@@ -551,3 +551,13 @@ test('given 다시 그린 대화 when 기억 카드를 그리면 then 방금 받
   assert.equal(replay, true);
   assert.match(source, /card\.type === 'MEMORY_SAVED'[\s\S]*memoryCardState\(card\)[\s\S]*if \(state\.cancellable\) box\.append\(cancel\)/);
 });
+
+test('given 보낸 뒤 코디가 일하는 중 when 보내기 단추를 그리면 then ↑ 대신 ■ 정지가 되고, 끝나면 다시 ↑ 가 된다', () => {
+  // given
+  const { sendButtonMode } = require('../../main/resources/static/js/codi_work_agent.js');
+  const working = { principal: 'owner', pending: { requestId: 'turn-1' } };
+  // when / then
+  assert.equal(sendButtonMode(working), 'stop');
+  assert.equal(sendButtonMode({ ...working, pending: null }), 'send');
+  assert.equal(sendButtonMode({ ...working, principal: null }), 'send');
+});
