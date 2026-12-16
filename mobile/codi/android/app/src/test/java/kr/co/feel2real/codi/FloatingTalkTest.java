@@ -174,4 +174,18 @@ public class FloatingTalkTest {
     // given / when / then
     assertEquals(PhoneNow.STOP_PATH, FloatingTalk.stopPath(null));
   }
+
+  @Test
+  public void givenAnswerWithSourceLink_whenShownOnPanel_thenOnlyTheSiteNameRemains() {
+    // given: 웹 링크 부호가 섞인 답(원장 실사용 2026-12-16, 주식 화면 위 패널)
+    String text = "종가까지 주봉은 달라집니다. ([kr.investing.com](https://kr.investing.com/equities/wemade-historical-data))\n"
+        + "자세한 건 https://example.com/a 참고, `코드`도 [여기](http://x.y/z)에.";
+
+    // when
+    String shown = FloatingTalk.plain(text);
+
+    // then: 사이트 이름만 남고 주소·부호는 보이지 않는다
+    assertEquals("종가까지 주봉은 달라집니다. (kr.investing.com)\n자세한 건  참고, 코드도 여기에.", shown);
+    assertFalse(shown.contains("http"));
+  }
 }

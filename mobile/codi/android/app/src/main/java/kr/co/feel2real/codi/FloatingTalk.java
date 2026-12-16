@@ -61,7 +61,12 @@ final class FloatingTalk {
 
   /** 말풍선은 글자 그대로 보인다: 굵게·제목 같은 표시 부호를 걷어 낸다. */
   static String plain(String text) {
-    return text.replaceAll("(?m)^#{1,6}\\s*", "")
+    return text.replaceAll("\\(\\s*\\[([^\\]]+)\\]\\(https?://[^)\\s]+\\)\\s*\\)", "($1)")
+        .replaceAll("\\[([^\\]]+)\\]\\(https?://[^)\\s]+\\)", "$1")
+        .replaceAll("\\(?https?://[^\\s)]+\\)?", "")
+        .replace("`", "")
+        .replaceAll("[ \\t]+\\n", "\n")
+        .replaceAll("(?m)^#{1,6}\\s*", "")
         .replace("**", "")
         .replaceAll("(?m)^\\s*[-*]\\s+", "· ")
         .replaceAll("\\n{3,}", "\n\n")
