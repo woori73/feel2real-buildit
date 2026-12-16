@@ -42,16 +42,18 @@ public class NewstartKnowledgeRetrievalService {
         // 키워드 추출 (간단한 토큰화)
         String[] keywords = extractKeywords(question);
         if (keywords.length == 0) return List.of();
+        int safe = limit > 0 ? limit : 10;
 
-        // OR 조건으로 검색
+        // OR 조건으로 후보를 넉넉히 모은 뒤, 맞은 키워드가 많은 순으로 고른다(원장 실사용 2026-12-17:
+        // 최신순만 쓰면 모든 낱말을 품은 「본문 미확보 색인」 묶음이 위를 채워 실제 사례가 가려졌다).
         Specification<NewstartKnowledgeItem> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("status"), "ACTIVE"));
+            for (String marker : NOT_EVIDENCE) predicates.add(cb.notLike(root.get("title"), "%" + marker + "%"));
 
             List<Predicate> keywordPredicates = new ArrayList<>();
             for (String kw : keywords) {
                 if (kw.length() < 2) continue;
-                String pattern = "%" + kw + "%";
                 Predicate titleLike = cb.like(root.get("title"), "%" + kw + "%");
                 Predicate contentLike = cb.like(root.get("content"), "%" + kw + "%");
                 Predicate tagLike = cb.like(root.get("tags"), "%" + kw + "%");
@@ -66,10 +68,42 @@ public class NewstartKnowledgeRetrievalService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        Pageable pageable = PageRequest.of(0, limit != 0 ? limit : 10);
-        return knowledgeRepository.findAll(spec, PageRequest.of(0, limit)).stream()
-                .map(this::toResponse)
+        var candidates = knowledgeRepository.findAll(spec, PageRequest.of(0, Math.min(MAX_CANDIDATES, safe * 20))).getContent();
+        return rank(candidates, keywords, safe).stream().map(this::toResponse).toList();
+    }
+
+    /** 상담 근거가 아닌 수집 기록(본문 없이 제목·링크만 모은 색인, 수집 진행 메모). 검색에서 뺀다. */
+    static final List<String> NOT_EVIDENCE = List.of("본문미확보", "[수집진행");
+    static final int MAX_CANDIDATES = 200;
+
+    /** 근거가 아닌 수집 기록을 빼고, 점수(제목 3·태그 2·분류 1·본문 1, 맞은 키워드마다) 높은 순으로. 같은 점수는 받은 순서(최신순) 그대로. */
+    static List<NewstartKnowledgeItem> rank(List<NewstartKnowledgeItem> candidates, String[] keywords, int limit) {
+        return candidates.stream()
+                .filter(NewstartKnowledgeRetrievalService::evidence)
+                .sorted(java.util.Comparator.comparingInt((NewstartKnowledgeItem i) -> score(i, keywords)).reversed())
+                .limit(limit)
                 .toList();
+    }
+
+    static boolean evidence(NewstartKnowledgeItem item) {
+        String title = item.getTitle() == null ? "" : item.getTitle();
+        return NOT_EVIDENCE.stream().noneMatch(title::contains);
+    }
+
+    static int score(NewstartKnowledgeItem item, String[] keywords) {
+        int score = 0;
+        for (String kw : keywords) {
+            if (kw.length() < 2) continue;
+            if (contains(item.getTitle(), kw)) score += 3;
+            if (contains(item.getTags(), kw)) score += 2;
+            if (contains(item.getCategory(), kw)) score += 1;
+            if (contains(item.getContent(), kw)) score += 1;
+        }
+        return score;
+    }
+
+    private static boolean contains(String text, String keyword) {
+        return text != null && text.contains(keyword);
     }
 
     /**
