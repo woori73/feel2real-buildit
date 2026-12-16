@@ -125,6 +125,14 @@ public interface PhoneTaskRunner {
   }
 
   /** 이 사용자의 진행 중인 휴대폰 작업을 멈춘다. 멈춘 작업이 있었으면 true. */
+  /**
+   * 지금 하는(또는 최근 멈춘) 작업이 화면에서 읽은 글(원장 2026-12-16: 블로그 읽다 멈추면 그때까지 읽은 것으로 정리).
+   * 같은 줄은 한 번만, 상한 안에서. 없으면 null.
+   */
+  default String readSoFar(long userId) {
+    return null;
+  }
+
   default boolean cancel(long userId) {
     return false;
   }

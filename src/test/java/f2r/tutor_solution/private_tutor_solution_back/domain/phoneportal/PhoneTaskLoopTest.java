@@ -1594,4 +1594,40 @@ class PhoneTaskLoopTest {
     assertThat(PhoneTaskLoop.tookOver(st.apply(-1L, 3000L), 10_000)).isFalse();
     assertThat(PhoneTaskLoop.tookOver(json.readTree("{\"phone_state\":{}}"), 10_000)).isFalse();
   }
+
+  @Test
+  void givenSameScreenRepeats_whenReading_thenStopsAndWrapsUpWhatWasRead() {
+    // given: 같은 블로그 화면만 되풀이(원장 실사용 2026-12-16)
+    phone(7, state("블로그", button("네이버 버드 분석 글", 300)));
+    for (int i = 0; i < PhoneTaskLoop.READ_STALE_STOP; i++) moves.add(move("phone_scroll", "dir", "down"));
+    moves.add(move("phone_done", "result", "부분 완료 · 버드는 앱 안 브라우저로 네이버에 닿는다"));
+    var loop = loop(30, 600);
+
+    // when
+    var result = loop.run(7, "이 블로그 읽고 정리해 줘");
+
+    // then: 걸음 한도까지 가지 않고 멈추며, 읽은 글로 정리한 결과를 준다
+    assertThat(result.status()).isEqualTo(Status.STEP_LIMIT);
+    assertThat(result.summary()).contains("되풀이", "버드는 앱 안 브라우저");
+    assertThat(result.steps()).isLessThan(30);
+    assertThat(loop.readSoFar(7)).contains("네이버 버드 분석 글");
+  }
+
+  @Test
+  void givenTaskStopped_whenAskingWhatWasRead_thenKeptForLater() {
+    // given
+    phone(7, state("블로그", button("첫 문단", 300)));
+    var seen = new ArrayList<Object>();
+    var loop = loopWithHook(self -> self.cancel(7), seen);
+
+    // when: 작업 중 원장이 멈춤
+    loop.run(7, "블로그 읽어 줘");
+
+    // then: 멈춘 뒤에도 읽은 글을 꺼낼 수 있다
+    assertThat(seen.getFirst()).isEqualTo(true);
+    assertThat(loop.readSoFar(7)).contains("첫 문단");
+    // when / then: 오래 지나면 버린다
+    now = now.plus(PhoneTaskLoop.READ_KEPT).plusSeconds(1);
+    assertThat(loop.readSoFar(7)).isNull();
+  }
 }

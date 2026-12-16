@@ -110,6 +110,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String reply;
     /** 사용법 묻기만 하는 작업(코디 대화의 phone_ask_device_assistant). 이 작업의 끝은 배운 사용법의 성공·실패로 치지 않는다. */
     volatile boolean howtoOnly;
+    /** 이 작업에서 화면으로 읽은 글(같은 줄 한 번, 상한 READ_KEEP). 멈춰도 이걸로 정리한다. */
+    final PhoneReadLog read = new PhoneReadLog(READ_KEEP);
 
     Task(String goal, String origin, Instant now, java.util.function.Consumer<Result> late) {
       this.goal = goal;
@@ -250,7 +252,37 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var task = running.remove(userId);
     if (task == null) return false;
     task.cancelled = true;
+    keepRead(userId, task);
     return true;
+  }
+
+  /** 멈춘·끝난 작업이 읽은 글을 잠시 둔다(그 뒤 「정리해」에 쓴다). */
+  private record KeptRead(String text, Instant at) {}
+
+  private final Map<Long, KeptRead> keptRead = new ConcurrentHashMap<>();
+  static final int READ_KEEP = 6000;
+  static final Duration READ_KEPT = Duration.ofMinutes(30);
+  /** 새로 읽은 글이 없는 걸음이 이만큼 이어지면 두뇌에게 정리하라고 알린다. */
+  static final int READ_STALE_HINT = 3;
+  /** 이만큼 이어지면 같은 글을 되풀이해 읽는 것으로 보고 멈춘다(읽은 글은 남김). */
+  static final int READ_STALE_STOP = 6;
+
+  private void keepRead(long userId, Task task) {
+    String text = task.read.text();
+    if (!text.isEmpty()) keptRead.put(userId, new KeptRead(text, clock.instant()));
+  }
+
+  @Override
+  public String readSoFar(long userId) {
+    var task = running.get(userId);
+    if (task != null && !task.read.text().isEmpty()) return task.read.text();
+    var kept = keptRead.get(userId);
+    if (kept == null) return null;
+    if (clock.instant().isAfter(kept.at().plus(READ_KEPT))) {
+      keptRead.remove(userId, kept);
+      return null;
+    }
+    return kept.text();
   }
 
   /** 도우미가 지금 상태를 답하지 않을 때 접근성 거절을 사실로 남겨 두는 시간. */
@@ -485,6 +517,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       running.remove(userId, task);
     }
     result = result.seen(task.seen);
+    keepRead(userId, task);
     if (!task.howtoOnly) finished.put(userId, new Finished(clip(result.summary(), FINISHED_CHARS), clock.instant()));
     long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
     log.info("phone task ended user={} status={} steps={} seconds={}", userId, result.status(), result.steps(), millis / 1000);
@@ -532,7 +565,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         try {
           if (task.cancelled) {
             log(userId, runId, step, "loop", "cancelled");
-            return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
+            return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step - 1);
           }
           task.progress = clock.instant();
           if (clock.instant().isAfter(deadline)) {
@@ -551,13 +584,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           String jpeg = kept != null ? kept : peek(userId, screen);
           kept = null;
           task.step = step;
-          var move = brain.next(goal, observation(screen, PhoneScreen.parse(state, PhoneScreen.READ_TEXT), recent,
+          var readable = PhoneScreen.parse(state, PhoneScreen.READ_TEXT);
+          task.read.add(readable.readable());
+          if (task.read.staleSteps() >= READ_STALE_STOP) {
+            log(userId, runId, step, "loop", "read_repeat");
+            return wrapUp(userId, task, Status.STEP_LIMIT, "같은 화면이 되풀이돼 읽기를 멈췄어요.", shots, step - 1);
+          }
+          if (task.read.staleSteps() == READ_STALE_HINT)
+            remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
+                + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
+          var move = brain.next(goal, observation(screen, readable, recent,
               screens, plan, step, maxSteps), jpeg);
           if (move.note() != null && !move.note().isBlank()) plan = clip(move.note(), PLAN_LIMIT);
           addLimited(screens, step + "걸음: " + (task.seen == null ? "(화면 이름 없음)" : task.seen), HISTORY_SCREENS);
           if (task.cancelled) {
             log(userId, runId, step, "loop", "cancelled");
-            return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step - 1);
+            return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step - 1);
           }
           task.progress = clock.instant();
           var args = move.args() == null ? Map.<String, Object>of() : move.args();
@@ -626,7 +668,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                   // 코디 대화 카드 대신 그 앱 화면 위에서 묻는다(원장 2026-12-16). 답이 없을 때만 예전처럼 카드로 넘긴다.
                   Boolean yes = askOnScreen(userId, task, runId, step, node);
-                  if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+                  if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
                   if (yes == null) return pause(userId, task, runId, step, "tap", node, null, screen, shots);
                   if (!yes) return result(Status.CANCELLED, "원장님이 " + shown(node) + "을(를) 누르지 않기로 해서 멈췄어요.", null, shots, step);
                   var again = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
@@ -672,7 +714,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                   remember(recent, "원장님이 로그인·인증을 직접 마쳤음. 지금 화면에서 하던 일을 이어 갑니다");
                   continue;
                 }
-                if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+                if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
                 return result(Status.HUMAN_INPUT, "로그인·비밀번호·인증번호는 직접 넣어 주세요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
                     + " 넣은 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
               }
@@ -692,7 +734,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 remember(recent, "원장님이 「" + what + "」을(를) 마쳤음. 지금 화면에서 하던 일을 이어 갑니다");
                 continue;
               }
-              if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+              if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
               return result(Status.HUMAN_INPUT, "「" + what + "」은(는) 원장님이 직접 해 주셔야 해요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
                   + " 마친 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
             }
@@ -710,7 +752,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 remember(recent, "원장님께 물음: " + question + " → 원장님 답: " + said);
                 continue;
               }
-              if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+              if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
               return result(Status.HUMAN_INPUT, "여쭤본 것에 답이 없어 멈췄어요: " + question
                   + " 답을 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
             }
@@ -1687,6 +1729,29 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     String what = shown.isEmpty() ? "이 버튼" : "「" + clip(shown, 40) + "」";
     String summary = "type".equals(kind) ? what + " 칸에 입력할까요? 사람 확인이 필요해요." : what + " 누를까요? 사람 확인이 필요해요.";
     return result(Status.NEEDS_APPROVAL, summary, id, shots, step);
+  }
+
+  static final String WRAP_GOAL = "[읽기 정리] 휴대폰을 더 움직이지 않습니다. 원래 목표: %s\n"
+      + "관찰에 있는 「읽은 글」만으로 바로 phone_done(result)를 부르고, result에 사용자가 원한 핵심을 짧게 정리합니다(첫 줄 「부분 완료」).";
+
+  /**
+   * 멈춘 작업(원장이 멈춤·같은 화면 되풀이)이 읽은 글이 있으면 두뇌에게 한 번만 그 글로 정리하게 해 결과에 붙인다
+   * (원장 실사용 2026-12-16: 블로그 읽기를 멈추게 한 뒤 정리를 시키니 「중간 결과를 확인할 수 없다」로 실패).
+   */
+  private Result wrapUp(long userId, Task task, Status status, String head, Deque<Shot> shots, int steps) {
+    String read = task.read.text();
+    if (read.isEmpty()) return result(status, head, null, shots, steps);
+    String summary = null;
+    try {
+      var move = brain.next(WRAP_GOAL.formatted(task.goal), "읽은 글:\n" + read, null);
+      if (move != null && "phone_done".equals(move.tool()) && move.args() != null)
+        summary = clip(text(move.args().get("result")), RESULT_LIMIT);
+    } catch (RuntimeException failed) {
+      log.warn("phone read wrap-up failed type={}", failed.getClass().getSimpleName());
+    }
+    if (summary == null || summary.isBlank()) summary = "지금까지 읽은 글(앞부분):\n" + clip(read, 800);
+    log(userId, "wrap", steps, "loop", "read_wrap_up");
+    return result(status, head + "\n" + summary, null, shots, steps);
   }
 
   private Result result(Status status, String summary, String pendingId, Deque<Shot> shots, int steps) {
