@@ -189,3 +189,13 @@ test('given 서버가 거절(같은 이메일 계정) when 구글 then 안내만
   assert.equal(r, 'refused');
   assert.equal(win.log.at(-1), 'alert:이미 가입한 계정');
 });
+
+test('given 새 앱 when 네이버 then 기본 로그인이 없어 검증된 크롬 왕복으로 간다', async () => {
+  // given
+  const win = nativeWin({ config: { google: 'g', kakao: 'k' } });
+  // when
+  const r = await AppLogin.nativeLogin(win, 'naver');
+  // then
+  assert.equal(r, 'outside');
+  assert.equal(win.log.at(-1), 'chrome:https://x.test/auth/app-login/start?via=naver');
+});

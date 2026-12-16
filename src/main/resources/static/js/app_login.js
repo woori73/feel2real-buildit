@@ -70,8 +70,8 @@
     function go(event, via) {
       event.preventDefault();
       event.stopPropagation();
-      if (nativePlugin(win) && via === 'naver') { win.location.assign('/auth/naver/start'); return; }
-      if (nativePlugin(win)) { nativeLogin(win, via); return; }
+      // 네이버는 기본 로그인이 없어 크롬 왕복(검증된 한 길)으로 간다(원장 2026-12-16 「간편로그인조차 제대로 안 됨」).
+      if (nativePlugin(win) && via !== 'naver') { nativeLogin(win, via); return; }
       openOutside(win, win.location.origin + START + via);
     }
     doc.addEventListener('submit', function (event) {
