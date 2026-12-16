@@ -27,6 +27,8 @@
     .tp-rows th { width: 72px; color: #718096; font-weight: 600; }
     .tp-warn { color: #c05621 !important; font-weight: 600; }
     .tp-error { color: #c53030 !important; }
+    .tp-recipient label, .tp-recipient input, .tp-recipient small { display: block; width: 100%; box-sizing: border-box; }
+    .tp-recipient input { margin: 6px 0; padding: 8px; font-size: 15px; }
     .tp-password { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 22px; letter-spacing: 2px; background: #f7fafc; border: 1px dashed #a0aec0; border-radius: 8px; padding: 12px; text-align: center; user-select: all; margin: 8px 0; }
     .tp-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
     .tp-actions button { padding: 8px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; border: 1px solid #cbd5e0; background: #fff; }
@@ -61,7 +63,12 @@
       <h2 id="tpConfirmTitle">이 회원에게 임시 비밀번호를 발급할까요?</h2>
       <table class="tp-rows"><tbody id="tpConfirmRows"></tbody></table>
       <p class="tp-warn" id="tpSameNick" hidden></p>
-      <p>가입 시 등록한 이메일로 임시 비밀번호를 보냅니다. 발송되면 지금 비밀번호는 더 이상 쓸 수 없습니다. 유효기간 제한은 없으며, 회원이 로그인하면 새 비밀번호를 정해야 합니다. 이메일이 없거나 발송에 실패하면 기존 비밀번호가 유지됩니다.</p>
+      <p class="tp-recipient" id="tpRecipientBox" hidden>
+        <label for="tpRecipient">가입 이메일이 없습니다. 받는 주소를 확인해 주세요.</label>
+        <input type="email" id="tpRecipient" autocomplete="off" maxlength="100">
+        <small>네이버 아이디로 가입한 회원은 「아이디@naver.com」이 미리 채워집니다. 이번 발송에만 쓰고 회원 정보에는 저장하지 않습니다. 회원은 자기 네이버 비밀번호로 메일함을 열면 됩니다.</small>
+      </p>
+      <p>가입 이메일(없으면 위 받는 주소)로 임시 비밀번호를 보냅니다. 발송되면 지금 비밀번호는 더 이상 쓸 수 없습니다. 유효기간 제한은 없으며, 회원이 로그인하면 새 비밀번호를 정해야 합니다. 주소가 올바르지 않거나 발송에 실패하면 기존 비밀번호가 유지됩니다.</p>
       <p class="tp-error" id="tpConfirmError" hidden></p>
       <div class="tp-actions">
         <button type="button" data-tp-close>취소</button>
@@ -75,7 +82,7 @@
     <div class="tp-card">
       <h2 id="tpResultTitle">이메일로 임시 비밀번호를 보냈습니다</h2>
       <p id="tpResultWho"></p>
-      <p>회원이 가입 이메일의 수신함과 스팸함을 확인하면 됩니다. 별도로 전달할 필요가 없습니다.</p>
+      <p>회원이 받는 메일함의 수신함과 스팸함을 확인하면 됩니다. 별도로 전달할 필요가 없습니다.</p>
       <p>유효기간 제한은 없습니다. 로그인하면 새 비밀번호를 정해야 합니다.</p>
       <div class="tp-actions">
         <button type="button" class="primary" data-tp-close>닫기</button>

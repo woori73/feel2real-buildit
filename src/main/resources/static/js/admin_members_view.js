@@ -48,5 +48,11 @@
     return (members || []).filter(m => m && m.displayName === member.displayName).length;
   }
 
-  return { roleLabel, canIssue, fmtDate, fmtDateTime, confirmRows, sameNicknameCount };
+  /** 가입 이메일이 없는 회원의 받는 주소 제안. 아이디가 네이버 아이디 형식이면 「아이디@naver.com」, 아니면 빈 글. */
+  function suggestedRecipient(member) {
+    const id = String((member && member.loginId) || '').trim().toLowerCase();
+    return /^[a-z0-9_-]{3,30}$/.test(id) ? id + '@naver.com' : '';
+  }
+
+  return { roleLabel, canIssue, fmtDate, fmtDateTime, confirmRows, sameNicknameCount, suggestedRecipient };
 });

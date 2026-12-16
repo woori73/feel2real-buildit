@@ -9,14 +9,14 @@ function node() {
 }
 async function admin(emailRegistered = true, fail = false) {
   const ids = Object.fromEntries(['memberBody', 'sectionSubtitle', 'tpConfirmRows', 'tpSameNick', 'tpConfirmError',
-    'tpIssueBtn', 'tpConfirm', 'tpResult', 'tpResultWho', 'userName'].map(id => [id, node()]));
+    'tpIssueBtn', 'tpConfirm', 'tpResult', 'tpResultWho', 'userName', 'tpRecipientBox', 'tpRecipient'].map(id => [id, node()]));
   const member = { userId: 12, displayName: '예시 회원', loginId: 'student01', role: 'STUDENT', emailRegistered };
   const calls = [];
   const context = { window: { AdminMembersView: require('../../main/resources/static/js/admin_members_view.js'), userDisplayName: () => '관리자' },
     document: { getElementById: id => ids[id], querySelectorAll: () => [] }, location: {},
     ensureCurrentUser: async () => ({ role: 'ADMIN' }),
     fetchAuth: async (url, options) => { calls.push([url, options]); return options
-      ? { ok: !fail, json: async () => ({ loginId: member.loginId, displayName: member.displayName, emailSent: true }), text: async () => '메일 발송 실패' }
+      ? { ok: !fail, json: async () => ({ loginId: member.loginId, displayName: member.displayName, emailSent: true, sentTo: 'st*******@naver.com' }), text: async () => '메일 발송 실패' }
       : { ok: true, json: async () => [member] }; } };
   vm.runInNewContext(fs.readFileSync('src/main/resources/static/js/admin_members.js', 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
@@ -31,16 +31,23 @@ test('given registered email when admin issues then email success without passwo
   await ids.tpIssueBtn.events.click();
   // then
   assert.equal(ids.tpResult.hidden, false);
-  assert.equal(ids.tpResultWho.textContent, '예시 회원 (student01)');
+  assert.equal(ids.tpResultWho.textContent, '예시 회원 (student01) → st*******@naver.com');
   assert.equal(calls[1][0], '/api/admin/members/12/temporary-password');
+  assert.equal(calls[1][1].body, undefined);
+  assert.equal(ids.tpRecipientBox.hidden, true);
 });
-test('given no email when confirm opens then issuance is disabled with registration guidance', async () => {
-  // given / when
+test('given no email when confirm opens then recipient is prefilled and sent only after admin clicks', async () => {
+  // given
   const { ids, calls } = await admin(false);
-  // then
-  assert.equal(ids.tpIssueBtn.disabled, true);
-  assert.match(ids.tpConfirmError.textContent, /이메일/);
+  assert.equal(ids.tpIssueBtn.disabled, false);
+  assert.equal(ids.tpRecipientBox.hidden, false);
+  assert.equal(ids.tpRecipient.value, 'student01@naver.com');
   assert.equal(calls.length, 1);
+  // when
+  await ids.tpIssueBtn.events.click();
+  // then
+  assert.deepEqual(JSON.parse(calls[1][1].body), { email: 'student01@naver.com' });
+  assert.equal(ids.tpResult.hidden, false);
 });
 test('given mail rejection when admin issues then show error and allow retry without success', async () => {
   // given

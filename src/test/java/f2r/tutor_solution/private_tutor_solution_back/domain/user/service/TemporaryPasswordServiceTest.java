@@ -212,4 +212,51 @@ class TemporaryPasswordServiceTest {
   }
 
 
+
+  @Test
+  @DisplayName("given 가입 이메일 없음 when 관리자가 받는 주소를 넣어 발급 then 그 주소로 보내고 회원 이메일은 그대로·가린 주소 반환")
+  void givenMissingEmailAndRecipient_whenIssue_thenSentToRecipientWithoutSavingIt() {
+    // given
+    User user = user(10L, Role.STUDENT);
+    user.updateEmail(null);
+    // when
+    TemporaryPasswordService.AdminIssueResult r = service.issueByAdmin(ADMIN, 10L, " Sample01@Naver.com ");
+    // then
+    verify(mail).sendTemporaryPassword(eq("sample01@naver.com"), eq("u10"), anyString());
+    assertThat(user.getEmail()).isNull();
+    assertThat(user.isPasswordChangeRequired()).isTrue();
+    assertThat(r.sentTo()).isEqualTo("sa******@naver.com");
+    verify(issues).save(any(TemporaryPasswordIssue.class));
+  }
+
+  @Test
+  @DisplayName("given 가입 이메일 없음 when 받는 주소가 잘못됨 then 발송·비밀번호·기록 모두 그대로")
+  void givenMissingEmailAndInvalidRecipient_whenIssue_thenNothingChanges() {
+    // given
+    User user = user(10L, Role.STUDENT);
+    user.updateEmail(null);
+    // when / then
+    assertThatThrownBy(() -> service.issueByAdmin(ADMIN, 10L, "not-an-email")).isInstanceOf(IllegalArgumentException.class);
+    assertThat(user.getPassword()).isEqualTo("old");
+    verifyNoInteractions(mail, issues);
+  }
+
+  @Test
+  @DisplayName("given 가입 이메일 있음 when 다른 받는 주소를 넣음 then 가입 이메일로만 보낸다")
+  void givenRegisteredEmail_whenRecipientGiven_thenRegisteredEmailWins() {
+    // given
+    user(10L, Role.STUDENT);
+    // when
+    service.issueByAdmin(ADMIN, 10L, "other@naver.com");
+    // then
+    verify(mail).sendTemporaryPassword(eq("student@example.com"), eq("u10"), anyString());
+  }
+
+  @Test
+  @DisplayName("given 이메일 when 가리기 then 앞 두 글자와 도메인만 남긴다")
+  void maskEmail() {
+    // given / when / then
+    assertThat(TemporaryPasswordService.maskEmail("sample01@naver.com")).isEqualTo("sa******@naver.com");
+    assertThat(TemporaryPasswordService.maskEmail("a@b.com")).isEqualTo("a*@b.com");
+  }
 }

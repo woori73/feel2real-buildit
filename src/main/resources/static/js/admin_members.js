@@ -1,4 +1,5 @@
-// 임시 비밀번호는 가입 이메일로만 발송하며 화면·클립보드에 표시하지 않는다.
+// 임시 비밀번호는 이메일로만 발송하며 화면·클립보드에 표시하지 않는다.
+// 가입 이메일이 없으면 관리자가 확인한 받는 주소(기본 「아이디@naver.com」)로 보낸다.
 (function () {
   const V = window.AdminMembersView;
   let currentUser = null;
@@ -29,7 +30,7 @@
           <td>${escapeHtml(m.displayName)}<br><span class="login">${escapeHtml(m.loginId)}</span></td>
           <td><span class="member-role">${escapeHtml(m.role)}</span></td>
           <td>${V.fmtDate(m.joinedAt)}</td>
-          <td>${V.canIssue(m) ? `<button type="button" class="member-btn" data-issue="${i}">임시 비밀번호 이메일 발송</button>` : ''}${V.canIssue(m) && !m.emailRegistered ? '<small>가입 이메일 등록 필요</small>' : ''}</td>
+          <td>${V.canIssue(m) ? `<button type="button" class="member-btn" data-issue="${i}">임시 비밀번호 이메일 발송</button>` : ''}${V.canIssue(m) && !m.emailRegistered ? '<small>가입 이메일 없음 · 받는 주소 확인 필요</small>' : ''}</td>
         </tr>`).join('');
     } catch {
       body.innerHTML = '<tr><td colspan="4" class="member-empty">회원 목록을 불러오지 못했습니다.</td></tr>';
@@ -44,11 +45,9 @@
     $('tpSameNick').textContent = same > 1 ? `닉네임 「${member.displayName}」 회원이 ${same}명입니다. 아이디를 꼭 확인해 주세요.` : '';
     $('tpSameNick').hidden = same <= 1;
     $('tpConfirmError').hidden = true;
-    $('tpIssueBtn').disabled = !member.emailRegistered;
-    if (!member.emailRegistered) {
-      $('tpConfirmError').textContent = '가입 이메일이 없습니다. 회원이 로그인 후 프로필에 이메일을 등록해야 합니다. 비밀번호를 바꾸지 않았습니다.';
-      $('tpConfirmError').hidden = false;
-    }
+    $('tpIssueBtn').disabled = false;
+    $('tpRecipientBox').hidden = !!member.emailRegistered;
+    $('tpRecipient').value = member.emailRegistered ? '' : V.suggestedRecipient(member);
     $('tpConfirm').hidden = false;
   }
 
@@ -62,11 +61,16 @@
     if (!pending) return;
     $('tpIssueBtn').disabled = true;
     try {
-      const res = await fetchAuth(`/api/admin/members/${encodeURIComponent(pending.userId)}/temporary-password`, { method: 'POST' });
+      const opts = { method: 'POST' };
+      if (!pending.emailRegistered) {
+        opts.headers = { 'Content-Type': 'application/json' };
+        opts.body = JSON.stringify({ email: $('tpRecipient').value.trim() });
+      }
+      const res = await fetchAuth(`/api/admin/members/${encodeURIComponent(pending.userId)}/temporary-password`, opts);
       if (!res.ok) throw new Error((await res.text()) || '발급하지 못했습니다.');
       const r = await res.json();
       $('tpConfirm').hidden = true;
-      $('tpResultWho').textContent = `${r.displayName} (${r.loginId})`;
+      $('tpResultWho').textContent = `${r.displayName} (${r.loginId}) → ${r.sentTo || ''}`;
       $('tpResult').hidden = false;
     } catch (e) {
       $('tpConfirmError').textContent = e.message || '발급하지 못했습니다.';

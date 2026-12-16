@@ -56,27 +56,49 @@ public class TemporaryPasswordService {
   }
 
   /** 메일 발송 완료 응답. 비밀번호 원문은 이메일에만 전달한다. */
-  public record AdminIssueResult(Long userId, String loginId, String displayName, boolean emailSent) {}
+  public record AdminIssueResult(Long userId, String loginId, String displayName, boolean emailSent, String sentTo) {}
 
   /** 관리자가 회원 한 명에게 임시 비밀번호를 발급한다. 관리자 계정에는 발급하지 않는다. */
   @Transactional
   public AdminIssueResult issueByAdmin(AuthenticatedPrincipal admin, Long targetUserId) {
+    return issueByAdmin(admin, targetUserId, null);
+  }
+
+  /**
+   * 가입 이메일이 있으면 그 주소로, 없으면 관리자가 확인해 입력한 받는 주소(recipient)로 보낸다.
+   * 받는 주소는 이번 발송에만 쓰고 회원 정보에 저장하지 않는다. 비밀번호 원문은 메일로만 나간다.
+   */
+  @Transactional
+  public AdminIssueResult issueByAdmin(AuthenticatedPrincipal admin, Long targetUserId, String recipient) {
     if (admin == null || !"ADMIN".equals(admin.role())) throw new AccessDeniedException("관리자만 발급할 수 있습니다.");
     User target = userRepository.findById(targetUserId)
         .orElseThrow(() -> new IllegalArgumentException("회원을 찾을 수 없습니다."));
     if (target.getRole() == Role.ADMIN) {
       throw new IllegalArgumentException("관리자 계정에는 임시 비밀번호를 발급하지 않습니다. 관리자 로그인 화면의 비밀번호 변경을 써 주세요.");
     }
-    AccountMailService.requireEmail(target.getEmail());
+    String to = AccountMailService.requireEmail(hasText(target.getEmail()) ? target.getEmail() : recipient);
     LocalDateTime now = LocalDateTime.now(clock);
     String raw = TemporaryPasswordGenerator.generate(random);
     // SMTP 접수 실패면 비밀번호·발급 기록 모두 바꾸지 않는다.
-    accountMail.sendTemporaryPassword(target.getEmail(), target.getLoginId(), raw);
+    accountMail.sendTemporaryPassword(to, target.getLoginId(), raw);
     apply(target, raw);
     issueRepository.save(new TemporaryPasswordIssue(
         target.getUserId(), target.getLoginId(), admin.userId(), admin.loginId(), now, null));
     log.info("임시 비밀번호 발급: by={} target={}", admin.loginId(), target.getLoginId());
-    return new AdminIssueResult(target.getUserId(), target.getLoginId(), target.getDisplayName(), true);
+    return new AdminIssueResult(target.getUserId(), target.getLoginId(), target.getDisplayName(), true, maskEmail(to));
+  }
+
+  private static boolean hasText(String v) {
+    return v != null && !v.isBlank();
+  }
+
+  /** "sample01@naver.com" → "sa******@naver.com". 화면에 받는 주소를 확인용으로만 보여 준다. */
+  static String maskEmail(String email) {
+    int at = email.indexOf('@');
+    if (at <= 0) return "***";
+    String local = email.substring(0, at);
+    int keep = Math.min(2, local.length());
+    return local.substring(0, keep) + "*".repeat(Math.max(1, local.length() - keep)) + email.substring(at);
   }
 
   /** 계정 찾기 재설정용. 가입 이메일 발송이 접수된 뒤에만 비밀번호를 바꾼다. */
