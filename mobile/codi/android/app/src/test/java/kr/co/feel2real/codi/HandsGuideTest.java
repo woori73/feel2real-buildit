@@ -48,7 +48,7 @@ public class HandsGuideTest {
     String access = HandsGuide.line(HandsGuide.ACCESSIBILITY);
     // then
     assertTrue(restricted.contains("⋮") && restricted.contains("제한된 설정 허용"));
-    assertTrue(access.contains("「코디 손」") && access.contains("허용") && access.contains("「코디 도우미」 아님"));
+    assertTrue(access.contains("「코디 손」") && access.contains("허용") && access.contains("맨 위 스위치") && access.contains("바로가기 아님"));
     assertTrue(restricted.startsWith("코디 손 켜기") && access.startsWith("코디 손 켜기"));
     assertTrue(restricted.length() <= 45 && access.length() <= 45);
     assertEquals("", HandsGuide.line("other"));

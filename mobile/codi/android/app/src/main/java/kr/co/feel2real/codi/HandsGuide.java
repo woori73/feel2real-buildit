@@ -39,7 +39,7 @@ final class HandsGuide {
   static String line(String step) {
     // 토스트는 두 줄에서 잘린다(원장 2026-12-16 실사용: 「…」로 끝나 무엇을 하는지 몰랐다) → 목적을 앞에, 짧게.
     if (RESTRICTED.equals(step)) return "코디 손 켜기 1/2: 오른쪽 위 ⋮ → 「제한된 설정 허용」 → 지문";
-    if (ACCESSIBILITY.equals(step)) return "코디 손 켜기: 「코디 손」 스위치 켜기 → 「허용」 (「코디 도우미」 아님)";
+    if (ACCESSIBILITY.equals(step)) return "코디 손 켜기: 「코디 손」 → 맨 위 스위치 → 「허용」 (바로가기 아님)";
     return "";
   }
 
