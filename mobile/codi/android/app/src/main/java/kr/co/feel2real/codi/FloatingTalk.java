@@ -107,4 +107,34 @@ final class FloatingTalk {
     int y = Math.max(0, Math.min(maxY, Math.round(startY - dy)));
     return new int[] {x, y};
   }
+
+  // 원장 실사용 2026-12-16: 말하다 잠깐 쉬면 바로 보내지고, 코디가 답하는 동안 말·글을 넣을 수 없고, 펼친 창을 손 모양으로 되돌릴 수 없었다.
+  static final String FOLD = "접기";
+  static final String PAUSE = "멈춤";
+  static final String HEARD = "받아 적었어요. 더 말하거나 고친 뒤 「보내기」를 누르세요.";
+  static final String PAUSED = "멈췄어요. 다시 말하거나 써 주세요.";
+  /** 말이 끝났다고 보기 전에 기다리는 조용함(밀리초). 짧으면 말하다 숨 쉬는 사이에 끊긴다. */
+  static final int SILENCE_MS = 3000;
+
+  /** 받아 적은 말을 입력칸 글 뒤에 잇는다(바로 보내지 않는다). */
+  static String joined(CharSequence before, String said) {
+    String head = before == null ? "" : before.toString().trim();
+    String tail = said == null ? "" : said.trim();
+    if (head.isEmpty()) return tail;
+    if (tail.isEmpty()) return head;
+    return head + " " + tail;
+  }
+
+  /** 이어 듣기 한도(시끄러운 곳에서 끝없이 받아 적지 않게). */
+  static final int MAX_ROUNDS = 8;
+
+  /** rounds번째 마디를 받아 적은 뒤 다시 들을까. */
+  static boolean listenAgain(int rounds) {
+    return rounds < MAX_ROUNDS;
+  }
+
+  /** 멈출 곳: 돌던 대화 턴이 있으면 그 턴(답 만들기와 그 턴의 휴대폰 일을 함께 멈춤), 없으면 휴대폰 일만. */
+  static String stopPath(java.util.UUID turn) {
+    return turn == null ? PhoneNow.STOP_PATH : PATH + "/turns/" + turn + "/stop";
+  }
 }

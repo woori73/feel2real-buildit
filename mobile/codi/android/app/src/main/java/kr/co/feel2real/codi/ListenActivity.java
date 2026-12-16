@@ -67,7 +67,9 @@ public final class ListenActivity extends Activity {
       recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-          .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
+          .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
+          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS));
     } catch (RuntimeException noMic) {
       end(null, true);
     }

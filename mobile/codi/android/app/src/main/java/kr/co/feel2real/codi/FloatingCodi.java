@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.Looper;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
@@ -47,8 +46,6 @@ final class FloatingCodi {
   private final Context context;
   private final String origin;
   private final Handler main = new Handler(Looper.getMainLooper());
-  private final HandlerThread thread = new HandlerThread("codi-floating");
-  private Handler worker;
   private LinearLayout panel;
   private TextView face;
   private TextView answer;
@@ -63,6 +60,11 @@ final class FloatingCodi {
   private int panelY = -1;
   private TextView grip;
   private volatile boolean sending;
+  /** 지금 화면에 답을 띄울 턴. 끊거나 멈추면 바뀌어 늦게 온 옛 답은 버린다. */
+  private volatile UUID turnId;
+  /** 말을 이어 하는 중: 한 마디를 받아 적으면 다시 듣는다(「보내기」·「멈춤」·「접기」나 조용해질 때까지). */
+  private boolean keepListening;
+  private int rounds;
 
   private FloatingCodi(Context context) {
     this.context = context.getApplicationContext();
@@ -105,13 +107,10 @@ final class FloatingCodi {
   }
 
   private void start() {
-    thread.start();
-    worker = new Handler(thread.getLooper());
     main.post(this::showFace);
   }
 
   private void finish() {
-    thread.quitSafely();
     main.post(this::remove);
   }
 
@@ -188,7 +187,7 @@ final class FloatingCodi {
     // 누르면 바로 듣는다(가장 짧은 길: 한 번 누르고 말하기).
     face.setOnClickListener(v -> {
       expand(false);
-      listen();
+      listenFresh();
     });
     face.setOnTouchListener(dragger());
     panel.addView(face);
@@ -221,12 +220,21 @@ final class FloatingCodi {
     panel.addView(typed);
 
     actions = new LinearLayout(context);
-    actions.setOrientation(LinearLayout.HORIZONTAL);
-    actions.setGravity(Gravity.END);
-    actions.addView(button(FloatingTalk.CLOSE, "#5F6B66", v -> closeByUser()));
-    actions.addView(button(FloatingTalk.OPEN, "#2F6B57", v -> openCodi()));
-    actions.addView(button(FloatingTalk.SPEAK, "#2F6B57", v -> listen()));
-    actions.addView(button(FloatingTalk.SEND, "#2F6B57", v -> send(typed.getText().toString())));
+    actions.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout top = new LinearLayout(context);
+    top.setOrientation(LinearLayout.HORIZONTAL);
+    top.setGravity(Gravity.END);
+    top.addView(button(FloatingTalk.FOLD, "#5F6B66", v -> { keepListening = false; showFace(); }));
+    top.addView(button(FloatingTalk.PAUSE, "#C62828", v -> pause()));
+    top.addView(button(FloatingTalk.CLOSE, "#5F6B66", v -> closeByUser()));
+    top.addView(button(FloatingTalk.OPEN, "#2F6B57", v -> openCodi()));
+    LinearLayout bottom = new LinearLayout(context);
+    bottom.setOrientation(LinearLayout.HORIZONTAL);
+    bottom.setGravity(Gravity.END);
+    bottom.addView(button(FloatingTalk.SPEAK, "#2F6B57", v -> listenFresh()));
+    bottom.addView(button(FloatingTalk.SEND, "#2F6B57", v -> send(typed.getText().toString())));
+    actions.addView(top);
+    actions.addView(bottom);
     panel.addView(actions);
   }
 
@@ -299,14 +307,78 @@ final class FloatingCodi {
     answer.scrollTo(0, 0);
   }
 
+  /** 받아 적은 말은 입력칸에 이어 붙이고 보내지 않는다(사람이 「보내기」). 답하는 중에도 들을 수 있다. */
+  private void heard(String said) {
+    if (!FloatingTalk.worthSending(said)) { missed(false); return; }
+    typed.setText(FloatingTalk.joined(typed.getText(), said));
+    typed.setSelection(typed.getText().length());
+    // 코디가 답하는 중에 말하면 그 답을 끊고 바로 보낸다(원장 2026-12-16 「답하다가 중간에 끊고 말로 바로 보내기」).
+    if (sending) { send(typed.getText().toString()); return; }
+    say(FloatingTalk.HEARD);
+    // 화면에 넘어가도 말이 끝난 게 아니면 계속 듣는다(원장 2026-12-16). 보내기는 사람이 누른다.
+    if (keepListening && FloatingTalk.listenAgain(++rounds)) main.postDelayed(this::listenMore, 300);
+    else keepListening = false;
+  }
+
+  /** 못 들음: 이미 받아 적은 말이 있으면 그대로 두고 듣기만 끝낸다. */
+  private void missed(boolean noMic) {
+    keepListening = false;
+    boolean hasText = typed != null && typed.getText().toString().trim().length() > 0;
+    if (hasText) { if (!sending) say(FloatingTalk.HEARD); }
+    else say(FloatingTalk.missed(noMic));
+  }
+
+  /** 사람이 누른 듣기(얼굴·「말하기」): 이어 말하기를 새로 시작한다. */
+  private void listenFresh() {
+    keepListening = true;
+    rounds = 0;
+    listen();
+  }
+
+  private void listenMore() {
+    if (keepListening && expanded) listen();
+  }
+
+  /** [멈춤]: 듣기와 휴대폰 일을 멈추고, 진행 중인 답은 화면에 띄우지 않는다. */
+  private void pause() {
+    keepListening = false;
+    if (ears != null) ears.cancel();
+    UUID old = sending ? turnId : null;
+    turnId = null;
+    sending = false;
+    say(FloatingTalk.PAUSED);
+    new Thread(() -> stopWork(old), "codi-floating-stop").start();
+  }
+
+  /** 돌던 턴을 멈춘다(그 턴이 시킨 휴대폰 일도 함께). 턴이 없으면 휴대폰 일만 멈춘다. 작업 스레드에서 부른다. */
+  private void stopWork(UUID turn) {
+    HttpURLConnection connection = null;
+    try {
+      connection = (HttpURLConnection) new URL(origin + FloatingTalk.stopPath(turn)).openConnection();
+      connection.setRequestMethod("POST");
+      connection.setConnectTimeout(5000);
+      connection.setReadTimeout(5000);
+      connection.setInstanceFollowRedirects(false);
+      connection.setDoOutput(true);
+      connection.setRequestProperty("Origin", origin);
+      String cookie = CookieManager.getInstance().getCookie(origin);
+      if (cookie != null) connection.setRequestProperty("Cookie", cookie);
+      connection.getOutputStream().close();
+      connection.getResponseCode();
+    } catch (Exception ignored) {
+      // 못 멈췄으면 위쪽 줄이나 코디 대화의 ■ 정지로 한 번 더.
+    } finally {
+      if (connection != null) connection.disconnect();
+    }
+  }
+
   private void listen() {
-    if (sending) return;
     // 코디가 뒤에 있으면 마이크가 막히므로 듣는 동안만 투명 화면을 앞에 둔다(원장 2026-12-16).
     boolean opened = ListenActivity.open(context, new ListenActivity.Ears() {
       @Override public void ready() { main.post(() -> say(FloatingTalk.LISTENING)); }
       @Override public void partial(String heard) { main.post(() -> say("🎤 " + heard)); }
-      @Override public void heard(String said) { main.post(() -> send(said)); }
-      @Override public void failed(boolean noMic) { main.post(() -> say(FloatingTalk.missed(noMic))); }
+      @Override public void heard(String said) { main.post(() -> FloatingCodi.this.heard(said)); }
+      @Override public void failed(boolean noMic) { main.post(() -> FloatingCodi.this.missed(noMic)); }
     });
     if (opened) return;
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -321,7 +393,7 @@ final class FloatingCodi {
       @Override public void onBufferReceived(byte[] buffer) {}
       @Override public void onEndOfSpeech() {}
       @Override public void onError(int error) {
-        say(FloatingTalk.missed(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS));
+        FloatingCodi.this.missed(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
       }
       @Override public void onPartialResults(Bundle partial) {
         ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -330,14 +402,16 @@ final class FloatingCodi {
       @Override public void onEvent(int eventType, Bundle params) {}
       @Override public void onResults(Bundle results) {
         ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (heard != null && !heard.isEmpty()) send(heard.get(0));
-        else say(FloatingTalk.missed(false));
+        if (heard != null && !heard.isEmpty()) FloatingCodi.this.heard(heard.get(0));
+        else FloatingCodi.this.missed(false);
       }
     });
     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS);
     try {
       ears.startListening(intent);
     } catch (RuntimeException e) {
@@ -347,28 +421,35 @@ final class FloatingCodi {
 
   /** 말한 것을 코디 대화에 보내고 답을 이 화면에 보인다. 휴대폰 작업이 시작되면 위쪽 줄이 진행을 보인다. */
   private void send(String said) {
-    if (sending || !FloatingTalk.worthSending(said)) return;
+    if (!FloatingTalk.worthSending(said)) return;
+    keepListening = false;
+    // 답하는 중이면 그 턴을 끊고(서버에서 멈춤) 새 말을 바로 보낸다.
+    UUID interrupted = sending ? turnId : null;
+    UUID turn = UUID.randomUUID();
+    turnId = turn;
     sending = true;
     typed.setText("");
     place(false);
     say("나: " + said.trim() + "\n\n" + FloatingTalk.THINKING);
     TaskBubble.watch(context);
-    worker.post(() -> {
+    new Thread(() -> {
+      if (interrupted != null) stopWork(interrupted);
       String shown;
       try {
-        shown = talk(said);
+        shown = talk(said, turn);
       } catch (Exception failure) {
         shown = FloatingTalk.FAILED;
       }
       String line = "나: " + said.trim() + "\n\n코디: " + shown;
       main.post(() -> {
+        if (!turn.equals(turnId)) return; // 끊었거나 멈춘 턴의 늦은 답
         sending = false;
         say(line);
       });
-    });
+    }, "codi-floating-talk").start();
   }
 
-  private String talk(String said) throws Exception {
+  private String talk(String said, UUID turn) throws Exception {
     HttpURLConnection connection = (HttpURLConnection) new URL(origin + FloatingTalk.PATH).openConnection();
     try {
       connection.setRequestMethod("POST");
@@ -382,7 +463,7 @@ final class FloatingCodi {
       connection.setRequestProperty("Origin", origin);
       String cookie = CookieManager.getInstance().getCookie(origin);
       if (cookie != null) connection.setRequestProperty("Cookie", cookie);
-      byte[] body = FloatingTalk.request(said, UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
+      byte[] body = FloatingTalk.request(said, turn).getBytes(StandardCharsets.UTF_8);
       try (OutputStream out = connection.getOutputStream()) {
         out.write(body);
       }
