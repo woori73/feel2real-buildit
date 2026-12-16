@@ -46,4 +46,13 @@ class CodiConductorTest {
     // then: 코디 대화에는 phone_task가 따로 있으므로 외부 전용 도구는 빠진다
     assertThat(chat).extracting(t -> t.get("name")).containsExactly("f2r_student_search");
   }
+
+  @Test
+  void phoneToolsTellModelToPlayOnlyHobbyGames() {
+    // given / when
+    var description = (String) CodiAgentMcp.phoneTaskDefinition().get("description");
+
+    // then: 대회·랭크전은 누르지 않고 말로 돕는다
+    assertThat(description).contains("취미 게임에서만").contains("대회·랭크전");
+  }
 }
