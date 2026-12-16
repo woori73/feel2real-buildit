@@ -124,6 +124,7 @@
 | `newstart_consult_answer_draft` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_consult_list` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_consult_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `newstart_consult_remove` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_consult_research` | 등록 | 등록 | 실기기 비교 대기 |
 | `post_academy_move` | 등록 | 등록 | 실기기 비교 대기 |
 | `publish_cafe_article` | 등록 | 등록 | 실기기 비교 대기 |

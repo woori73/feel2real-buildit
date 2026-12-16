@@ -337,4 +337,34 @@ class NewStartConsultationServiceTest {
       throw new IllegalStateException(e);
     }
   }
+
+  @Test
+  @DisplayName("given 상담과 대화 when adminDelete then 대화와 상담을 지우고 첫 회원 질문을 돌려준다")
+  void givenConsultation_whenAdminDelete_thenMessagesAndThreadDeleted() {
+    // given
+    NewStartConsultation c = consult(3L, 10L, ConsultationStatus.AWAITING_ANSWER);
+    var messages = List.of(msg(1L, 3L, MessageAuthorRole.MEMBER, "[테스트] 연동 확인"), msg(2L, 3L, MessageAuthorRole.OPERATOR, "확인"));
+    org.mockito.Mockito.when(consultationRepository.findById(3L)).thenReturn(java.util.Optional.of(c));
+    org.mockito.Mockito.when(messageRepository.findByConsultationIdOrderByMessageIdAsc(3L)).thenReturn(messages);
+
+    // when
+    String first = service.adminDelete(admin(), 3L);
+
+    // then
+    assertThat(first).isEqualTo("[테스트] 연동 확인");
+    org.mockito.Mockito.verify(messageRepository).deleteAll(messages);
+    org.mockito.Mockito.verify(consultationRepository).delete(c);
+  }
+
+  @Test
+  @DisplayName("given 관리자 아님·없는 상담 when adminDelete then 막고 아무것도 지우지 않는다")
+  void givenNotAdminOrMissing_whenAdminDelete_thenRejected() {
+    // given
+    org.mockito.Mockito.lenient().when(consultationRepository.findById(404L)).thenReturn(java.util.Optional.empty());
+
+    // when / then
+    assertThatThrownBy(() -> service.adminDelete(member(10L), 3L)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.adminDelete(admin(), 404L)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    org.mockito.Mockito.verify(consultationRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
+  }
 }

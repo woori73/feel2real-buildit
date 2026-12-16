@@ -218,9 +218,25 @@
         .catch(function () { send.disabled = false; say('전달하지 못했습니다.', false); });
     });
 
+    // [상담 지우기](원장 2026-12-17): 시험 글·필요 없는 상담을 대화와 함께 지운다. 되돌릴 수 없어 한 번 더 묻는다.
+    var remove = el('button', 'cn-btn', '상담 지우기');
+    remove.type = 'button';
+    remove.addEventListener('click', function () {
+      if (!window.confirm(consultationId + '번 상담을 대화와 함께 지웁니다. 되돌릴 수 없습니다. 지울까요?')) return;
+      remove.disabled = true;
+      fetch(BASE + '/' + consultationId, { method: 'DELETE', credentials: 'same-origin' })
+        .then(function (res) {
+          remove.disabled = false;
+          if (res.ok) { say(consultationId + '번 상담을 지웠습니다.', true); detail.innerHTML = ''; load(); }
+          else say('지우지 못했습니다.', false);
+        })
+        .catch(function () { remove.disabled = false; say('지우지 못했습니다.', false); });
+    });
+
     wrap.appendChild(research);
     wrap.appendChild(area);
     wrap.appendChild(send);
+    wrap.appendChild(remove);
     return wrap;
   }
 

@@ -137,6 +137,7 @@ public class McpGateway {
       Map.entry(McpNewstartConsultTools.READ, "비대면 질문 읽기"),
       Map.entry(McpNewstartConsultTools.RESEARCH, "비대면 질문 근거 조사"),
       Map.entry(McpNewstartConsultTools.ANSWER, "비대면 질문 답변"),
+      Map.entry(McpNewstartConsultTools.REMOVE, "비대면 질문 지우기"),
       Map.entry(SCREEN_FIND, "F2R 화면 찾기(어디서 하나요)"),
       Map.entry("academy_homepage_read", "홈페이지 보기(작업본)"),
       Map.entry("academy_homepage_draft", "홈페이지 문구 고치기(작업본)"),
@@ -977,6 +978,8 @@ public class McpGateway {
     out.add(writeTool(McpNewstartConsultTools.ANSWER, McpNewstartConsultTools.ANSWER_DESCRIPTION,
         Map.of("consultationId", positiveId(), "content", string(), "confirmToken", string()),
         List.of("consultationId", "content")));
+    out.add(writeTool(McpNewstartConsultTools.REMOVE, McpNewstartConsultTools.REMOVE_DESCRIPTION,
+        Map.of("consultationId", positiveId(), "confirmToken", string()), List.of("consultationId")));
     out.add(tool(TESTPREP_OVERVIEW,
         "TESTPREP(모의고사·디지털 내신) 현황: 시험 종류(kind)별 게시·미게시 시험 수, 문항 수, 유형(taskType)별 문항 수와 최근 days일(기본 14)에"
             + " 새로 올라간 시험 목록(제목·문항 수·유형). 「테스트프렙에 뭐가 얼마나 올라갔어?」에 씁니다. 관리자만.",

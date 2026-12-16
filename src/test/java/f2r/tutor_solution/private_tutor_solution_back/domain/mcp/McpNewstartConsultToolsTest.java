@@ -91,7 +91,7 @@ class McpNewstartConsultToolsTest {
 
     // then
     assertThat(names(tools)).containsAll(McpNewstartConsultTools.TOOLS);
-    for (String name : List.of(McpNewstartConsultTools.RESEARCH, McpNewstartConsultTools.ANSWER)) {
+    for (String name : List.of(McpNewstartConsultTools.RESEARCH, McpNewstartConsultTools.ANSWER, McpNewstartConsultTools.REMOVE)) {
       var tool = tools.stream().filter(t -> name.equals(t.get("name"))).findFirst().orElseThrow();
       assertThat(((Map<?, ?>) tool.get("annotations")).get("readOnlyHint")).isEqualTo(false);
     }
@@ -236,5 +236,60 @@ class McpNewstartConsultToolsTest {
     assertThatThrownBy(() -> McpNewstartConsultTools.normalizeAnswer("  ")).isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> McpNewstartConsultTools.normalizeAnswer(longText)).isInstanceOf(ResponseStatusException.class);
     assertThat(McpNewstartConsultTools.normalizeAnswer("  답  ")).isEqualTo("답");
+  }
+
+  @Test
+  @DisplayName("given 지우기 when 열쇠 없이 부름 then 지우지 않고 번호·첫 질문·열쇠, 원장 승인 뒤 같은 번호+열쇠면 한 번만 지운다")
+  void removeNeedsOwnerApprovalThenDeletesOnce() throws Exception {
+    // given
+    var gateway = gateway();
+    var args = json.createObjectNode().put("consultationId", 3);
+    when(service.adminThread(admin, 3L)).thenReturn(new AdminConsultationThreadView(3L, "닉", "AWAITING_ANSWER", "답변 대기",
+        null, null, null, null, List.of(), List.of(new ConsultationMessageView(1L, "MEMBER", "[테스트] 연동 확인 글", null))));
+    when(service.adminDelete(admin, 3L)).thenReturn("[테스트] 연동 확인 글");
+
+    // when
+    @SuppressWarnings("unchecked")
+    var draft = (Map<String, Object>) gateway.execute(adminGrant, McpNewstartConsultTools.REMOVE, args);
+
+    // then
+    assertThat(draft.get("status")).isEqualTo("needs_confirmation");
+    assertThat((String) draft.get("summary")).contains("3번", "되돌릴 수 없습니다", "[테스트] 연동 확인 글");
+    verify(service, never()).adminDelete(any(), anyLong());
+
+    // when
+    var approved = args.deepCopy().put("confirmToken", (String) draft.get("confirmToken"));
+    @SuppressWarnings("unchecked")
+    var done = (Map<String, Object>) gateway.execute(adminGrant, McpNewstartConsultTools.REMOVE, approved);
+
+    // then
+    assertThat(done.get("status")).isEqualTo("DELETED");
+    verify(service).adminDelete(admin, 3L);
+    assertThatThrownBy(() -> gateway.execute(adminGrant, McpNewstartConsultTools.REMOVE, approved))
+        .isInstanceOf(ResponseStatusException.class)
+        .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(409));
+  }
+
+  @Test
+  @DisplayName("given 2번 지우기 열쇠 when 다른 번호나 답변 등록에 씀 then 409로 막는다(동작까지 묶임)")
+  void removeTokenIsBoundToConsultationAndAction() throws Exception {
+    // given
+    var gateway = gateway();
+    when(service.adminThread(admin, 2L)).thenReturn(new AdminConsultationThreadView(2L, "닉", "AWAITING_ANSWER", "답변 대기",
+        null, null, null, null, List.of(), List.of()));
+    @SuppressWarnings("unchecked")
+    var draft = (Map<String, Object>) gateway.execute(adminGrant, McpNewstartConsultTools.REMOVE,
+        json.createObjectNode().put("consultationId", 2));
+    String token = (String) draft.get("confirmToken");
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(adminGrant, McpNewstartConsultTools.REMOVE,
+        json.createObjectNode().put("consultationId", 1).put("confirmToken", token)))
+        .isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> gateway.execute(adminGrant, McpNewstartConsultTools.ANSWER,
+        json.createObjectNode().put("consultationId", 2).put("content", "2").put("confirmToken", token)))
+        .isInstanceOf(ResponseStatusException.class);
+    verify(service, never()).adminDelete(any(), anyLong());
+    verify(service, never()).adminAnswer(any(), anyLong(), anyString());
   }
 }

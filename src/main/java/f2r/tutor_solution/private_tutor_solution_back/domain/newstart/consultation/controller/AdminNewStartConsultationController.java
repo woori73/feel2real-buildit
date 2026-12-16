@@ -11,6 +11,7 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,6 +63,14 @@ public class AdminNewStartConsultationController {
   public ResponseEntity<ConsultationMessageView> research(
       @AuthenticationPrincipal AuthenticatedPrincipal principal, @PathVariable Long consultationId) {
     return ResponseEntity.ok(consultationService.adminResearch(principal, consultationId));
+  }
+
+  /** [상담 지우기] — 상담과 대화를 함께 물리 삭제(원장이 화면에서 직접 누름). */
+  @DeleteMapping("/{consultationId}")
+  public ResponseEntity<Void> delete(
+      @AuthenticationPrincipal AuthenticatedPrincipal principal, @PathVariable Long consultationId) {
+    consultationService.adminDelete(principal, consultationId);
+    return ResponseEntity.noContent().build();
   }
 
   @ExceptionHandler(IllegalArgumentException.class)
