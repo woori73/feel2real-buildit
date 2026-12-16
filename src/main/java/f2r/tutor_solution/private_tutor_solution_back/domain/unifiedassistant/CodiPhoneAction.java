@@ -544,7 +544,8 @@ final class CodiPhoneAction {
 
   /** 도우미가 할 수 있는 일과 휴대폰 도구 이름(사실). 연결됨 줄에 붙인다(2026-12-12 실사용: 「권한이 꺼져 있다」 오답). */
   static final String HELPER_CAN = "할 수 있는 일: 아무 앱 열기, 화면 읽기·화면 사진, 누르기·글 넣기·넘기기·뒤로 가기(파일·갤러리·설정 앱 탐색 포함)."
-      + " 휴대폰 도구: phone_task(조작), phone_screen_read(지금 화면 읽기), phone_ask_device_assistant(휴대폰 비서에게 사용법 묻기).";
+      + " 휴대폰 도구: phone_task(조작), phone_screen_read(지금 화면 읽기), phone_ask_device_assistant(휴대폰 비서에게 사용법 묻기)."
+      + " 다른 AI 비서 앱 여러 곳에 묻기(ask_assistants)·일 맡기기(assistant_task_assign)도 연결돼 있으면 코디 손이 그 앱들을 차례로 열어 보낸다.";
   /**
    * 연결 전 사실(원장 실사용 2026-12-16: 0.4.36에서 「도우미 연결이 필요합니다」라고 말로만 답하고 [연결] 카드가 안 떠
    * 일이 멈췄다). 연결 전에도 phone_task를 부르면 연결 카드가 뜨고, 연결되면 같은 일을 이어 간다.

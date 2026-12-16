@@ -363,4 +363,17 @@ class CodiPhoneActionTest {
     assertThat(rule).contains("room_video_upload_card").contains("[동영상 고르기]")
         .contains("파일 앱(내 파일)").contains("assistant_room_video_split");
   }
+
+  @Test
+  void givenHandsConnected_whenReadingWhatTheyCanDo_thenAskingOtherAssistantsIsByHands() {
+    // given: 2026-12-16 원장 실사용 — 코디 손이 켜져 있는데 여러 비서 묻기를 수동 위임 카드로 넘김
+    String can = CodiPhoneAction.HELPER_CAN;
+
+    // when
+    boolean mentionsAsk = can.contains("ask_assistants") && can.contains("assistant_task_assign");
+
+    // then
+    assertThat(mentionsAsk).isTrue();
+    assertThat(can).contains("코디 손이 그 앱들을 차례로 열어 보낸다");
+  }
 }
