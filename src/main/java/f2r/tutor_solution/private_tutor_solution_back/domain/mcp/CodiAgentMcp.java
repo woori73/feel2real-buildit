@@ -173,6 +173,12 @@ public class CodiAgentMcp {
 
   /** 구독 Claude가 코디 두뇌(원장 2026-12-16): 외부 커넥터에서 코디 손·비서들에게 묻기. 승인 카드는 원장 코디 앱 대화에 뜬다. */
   public static final String EXT_PHONE_TASK = "codi_phone_task";
+  /**
+   * 게임 대신 플레이는 취미 게임만(원장 2026-12-16 「매크로·치트로 볼 수 있다고 하여, 대회 나가지 않는 취미 활동 게임에 적용」).
+   * 대회·랭크전에서는 누르지 않고 화면을 보고 말로 돕는다.
+   */
+  public static final String GAME_RULE = " 게임: 대회·랭크전·순위 경쟁이 아닌 취미 게임에서만 대신 플레이합니다."
+      + " 대회·랭크전·순위 경쟁 게임은 매크로·치트로 볼 수 있으니 누르지 않고, 화면을 보고 말로 조언만 합니다(사용자에게 그 이유를 한 줄로 알림).";
   public static final String EXT_PHONE_SCREEN = "codi_phone_screen";
   public static final String EXT_ASK = "codi_ask_assistants";
   /** 결제·중요한 로그인 앞에서 멈춘 작업을, 사용자가 바깥 Claude 대화에서 동의한 뒤 이어 간다. */
@@ -247,7 +253,8 @@ public class CodiAgentMcp {
   static Map<String, Object> phoneTaskDefinition() {
     return Map.of("name", PHONE_TASK,
         "description", "사용자 본인의 휴대폰(「내 폰 연결」, 코디 앱 안의 「코디 손」, 예전 별도 앱 「코디 도우미」)에서 화면을 보고 눌러 goal을 끝까지 합니다."
-            + " 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 결과는 요약·상태(RUNNING·BUSY·NOT_CONNECTED 등)와 가린 화면 사진(이 응답 바로 뒤 사용자 차례에 그림으로 붙음)입니다.",
+            + " 결제·송금·삭제·보내기·로그인 같은 마지막 버튼 앞에서는 서버가 멈추고 승인 카드를 띄우며, 결과는 요약·상태(RUNNING·BUSY·NOT_CONNECTED 등)와 가린 화면 사진(이 응답 바로 뒤 사용자 차례에 그림으로 붙음)입니다."
+            + GAME_RULE,
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("goal", Map.of("type", "string", "maxLength", 1000, "description", "휴대폰에서 이룰 결과"),
                 "stopRunning", Map.of("type", "boolean", "description",
