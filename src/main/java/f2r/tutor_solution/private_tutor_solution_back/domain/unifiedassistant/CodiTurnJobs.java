@@ -36,7 +36,12 @@ class CodiTurnJobs {
   /** 끝난 작업의 진행 글·카드를 다시 붙는 화면에 보여 줄 시간. 그 뒤에는 저장된 대화로 확인한다. */
   static final Duration KEEP = Duration.ofMinutes(30);
 
-  enum State { RUNNING, DONE, FAILED }
+  enum State { RUNNING, DONE, FAILED, STOPPED }
+
+  /** 원장이 ■ 정지를 눌렀다. 돌던 턴은 다음 글·도구 단계에서 이 예외로 끝난다(답은 저장하지 않는다). */
+  static final class Stopped extends RuntimeException {
+    Stopped() { super("원장님이 멈췄습니다.", null, false, false); }
+  }
 
   /** 원장·학원·턴 id. 다른 원장의 작업에는 붙을 수 없다. */
   record Key(Long owner, long academy, UUID request) {}
@@ -64,6 +69,7 @@ class CodiTurnJobs {
     private CodiWorkAgent.Answer answer;
     private RuntimeException failure;
     private Instant finished;
+    private Thread worker;
 
     Job(InstantSource clock) {
       this.clock = clock;
@@ -71,6 +77,7 @@ class CodiTurnJobs {
     }
 
     private synchronized void text(String value) {
+      if (state == State.STOPPED) throw new Stopped();
       if (value == null || value.isEmpty() || state != State.RUNNING) return;
       timing.text();
       text.append(value);
@@ -78,6 +85,7 @@ class CodiTurnJobs {
     }
 
     private synchronized void tool(CodiToolActivity.Step step) {
+      if (state == State.STOPPED) throw new Stopped();
       if (step == null || state != State.RUNNING) return;
       steps.put(step.index(), step);
       publish(Event.tool(step));
@@ -93,6 +101,25 @@ class CodiTurnJobs {
       listeners.clear();
       if (error == null) done.complete(value); else done.completeExceptionally(error);
     }
+
+    /**
+     * ■ 정지: 돌던 턴을 바로 STOPPED로 끝내 기다리던 화면을 놓아주고, 작업 스레드를 깨워 다음 단계에서 멈추게 한다.
+     * 이미 끝난 턴이면 아무것도 바꾸지 않는다(false).
+     */
+    synchronized boolean stop() {
+      if (state != State.RUNNING) return false;
+      var stopped = new Stopped();
+      state = State.STOPPED;
+      failure = stopped;
+      finished = clock.instant();
+      publish(new Event(null, null, null, stopped, true));
+      listeners.clear();
+      done.completeExceptionally(stopped);
+      if (worker != null) worker.interrupt();
+      return true;
+    }
+
+    private synchronized void attach(Thread thread) { worker = thread; }
 
     private void publish(Event event) {
       for (var listener : listeners) listener.offer(event);
@@ -186,6 +213,7 @@ class CodiTurnJobs {
     SecurityContextHolder.setContext(security);
     RequestContextHolder.setRequestAttributes(attributes);
     CodiTurnTiming.begin(job.timing);
+    job.attach(Thread.currentThread());
     try {
       job.finish(work.apply(new CodiToolActivity(job::text, job::tool)), null);
       job.timing.log("done");
@@ -196,6 +224,8 @@ class CodiTurnJobs {
       job.finish(null, new IllegalStateException("코디 작업이 중단되었습니다.", fatal));
       throw fatal;
     } finally {
+      job.attach(null);
+      Thread.interrupted(); // 정지로 깨운 표시를 다음 턴에 남기지 않는다(스레드는 재사용된다).
       CodiTurnTiming.end();
       attributes.requestCompleted();
       RequestContextHolder.resetRequestAttributes();
