@@ -138,6 +138,9 @@ public class CodiHelperPlugin extends Plugin {
       out.put("canInstall", false);
       out.put("installAllowed", true);
       out.put("accessibilityOn", handsOn());
+      Boolean locked = HandsGuideWatch.restricted(getContext());
+      if (locked != null) out.put("restricted", locked.booleanValue());
+      out.put("guide", true);
       call.resolve(out);
       return;
     }
@@ -225,6 +228,27 @@ public class CodiHelperPlugin extends Plugin {
     open(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         .putExtra(":settings:fragment_args_key", service)
         .putExtra(":settings:show_fragment_args", args));
+  }
+
+  /**
+   * 코디 길잡이: 그 단계 설정 화면(restricted = 코디 앱 정보, accessibility = 접근성)을 열고, 그 화면 위에
+   * 「어디를 누르세요」를 계속 띄운다. 「코디」가 켜지면 코디로 스스로 돌아온다.
+   */
+  @PluginMethod
+  public void guide(PluginCall call) {
+    String step = call.getString("step", "");
+    onUi(call, () -> {
+      if (!trusted()) {
+        call.reject(HelperLink.PAGE_UNTRUSTED);
+        return;
+      }
+      if (!BuildConfig.HANDS_BUILTIN || !HandsGuide.known(step)) {
+        call.reject("안내할 수 없는 단계예요.");
+        return;
+      }
+      if (HandsGuideWatch.open(getContext(), step)) call.resolve();
+      else call.reject("이 휴대폰에서 그 화면을 열지 못했어요.");
+    });
   }
 
   /** 코디 손의 접근성 이름(설정 값 형식 「패키지/클래스」). */

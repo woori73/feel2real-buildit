@@ -85,6 +85,15 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (Build.VERSION.SDK_INT >= 33) registerReceiver(linkReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
     else registerReceiver(linkReceiver, filter);
     openSocket();
+    // 코디 길잡이로 「코디」를 켰으면 코디의 「내 폰 연결」로 스스로 돌아간다(사람이 뒤로가기를 찾지 않게).
+    if (HandsGuideWatch.takeReturn(this)) {
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(HelperLink.PHONE_LINK), this, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      } catch (RuntimeException ignored) {
+        // 못 열면 사람이 코디를 열면 된다
+      }
+    }
   }
 
   private void openSocket() {

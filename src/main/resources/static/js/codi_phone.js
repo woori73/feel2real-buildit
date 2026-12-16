@@ -198,7 +198,15 @@
   // ---- 「코디 도우미 설치하고 연결」: 다음 한 단계씩 ----
   function showAuto(step) {
     $('autoText').textContent = Setup.say(step, !!auto.info?.builtin);
-    $('restrictedBox').hidden = step !== 'restricted';
+    // 길잡이(새 코디 앱): 잠금 풀기 또는 다시 켜기를 단추 하나로. 코디가 화면을 열고 누를 곳을 띄운다.
+    const guide = !!auto.info?.guide;
+    const showBox = step === 'restricted' || (guide && step === 'accessibility' && auto.askedAccess);
+    $('restrictedBox').hidden = !showBox;
+    if (guide && showBox) {
+      $('restrictedInfo').textContent = Setup.GUIDE_BUTTON[step];
+      $('restrictedInfo').dataset.step = step;
+      $('restrictedAccess').hidden = true;
+    }
     $('autoStart').hidden = step === 'done';
   }
   function finishAuto() {
@@ -218,6 +226,7 @@
     try {
       for (let guard = 0; guard < 6 && auto.active; guard++) {
         const info = await h.status();
+        auto.info = info;
         const step = Setup.nextStep(info, {online: !!state?.online, paired: auto.paired, hasToken: !!token,
           mayIssue: auto.mayIssue, askedAccess: auto.askedAccess, issued: !!state?.connected, graceOver: graceOver()});
         showAuto(step);
@@ -241,7 +250,12 @@
           auto.paired = true;
           continue;
         }
-        if (step === 'accessibility') { auto.askedAccess = true; await h.openAccessibility(); return; }
+        if (step === 'accessibility') {
+          if (auto.askedAccess && info.guide) return; // 돌아왔는데 아직 꺼짐: 단추로 다시 안내(같은 화면을 저절로 거듭 열지 않음)
+          auto.askedAccess = true;
+          if (info.guide) await h.guide({step: 'accessibility'}); else await h.openAccessibility();
+          return;
+        }
         if (step === 'manual') {
           if (!info.forkInstalled) h.openInstall({url: $('installLink').href}).catch(() => {});
           useManual('');
@@ -277,7 +291,13 @@
   }
   $('autoStart').addEventListener('click', startAuto);
   $('showManual').addEventListener('click', () => useManual(''));
-  $('restrictedInfo').addEventListener('click', () => helper()?.openAppInfo());
+  $('restrictedInfo').addEventListener('click', () => {
+    const h = helper();
+    const step = $('restrictedInfo').dataset.step;
+    auto.active = true;
+    if (h?.guide && step) { auto.askedAccess = true; void h.guide({step}).catch((e) => say(e.message, $('restrictedInfo'))); }
+    else void h?.openAppInfo();
+  });
   $('restrictedAccess').addEventListener('click', () => { auto.active = true; void helper()?.openAccessibility(); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && auto.active) setTimeout(() => refresh().then(runAuto), 600);
