@@ -349,4 +349,32 @@ class AssistantMenuTest {
       return now;
     }
   }
+
+  @Test
+  void givenHandsBrieflyOfflineButReconnecting_whenCheckingHelper_thenReady() {
+    // given: 방금까지 붙어 있던 코디 손이 잠깐 끊겨 스스로 다시 붙는 중
+    var status = helper(false);
+    when(phone.status(7L)).thenReturn(status);
+    when(phone.reconnecting(status)).thenReturn(true);
+
+    // when
+    boolean ready = menu.helperReady(7L);
+
+    // then: 사람에게 「직접 물어 주세요」로 넘기지 않는다
+    assertThat(ready).isTrue();
+  }
+
+  @Test
+  void givenHandsOfflineAndNotReconnecting_whenCheckingHelper_thenNotReady() {
+    // given
+    var status = helper(false);
+    when(phone.status(7L)).thenReturn(status);
+    when(phone.reconnecting(status)).thenReturn(false);
+
+    // when
+    boolean ready = menu.helperReady(7L);
+
+    // then
+    assertThat(ready).isFalse();
+  }
 }

@@ -187,7 +187,10 @@ public class AssistantMenu {
   /** 코디 도우미가 지금 접속 중이고, 마지막 시도에서 접근성 꺼짐으로 거절되지 않았는가. */
   boolean helperReady(long userId) {
     var status = phone.status(userId);
-    if (!(status.available() && status.issued() && status.enabled() && status.online())) return false;
+    // 방금까지 붙어 있던 코디 손이 잠깐 끊겨 스스로 다시 붙는 중이면 준비된 것으로 본다(사람에게 일을 넘기지 않고,
+    // 휴대폰 작업이 연결을 기다렸다가 이어 간다). 2026-12-16 원장 실사용: 앱은 연결됨인데 코디가 「직접 물어 주세요」로 넘김.
+    boolean live = status.available() && status.issued() && status.enabled() && status.online();
+    if (!live && !phone.reconnecting(status)) return false;
     var snapshot = phoneTasks.snapshot(userId);
     return snapshot == null || !snapshot.accessibilityOff();
   }

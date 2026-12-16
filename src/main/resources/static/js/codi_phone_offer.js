@@ -50,6 +50,7 @@
   }
 
   function accessibilityCard(offer) {
+    const who = offer.builtin ? '코디 손' : '코디 도우미';
     const stopped = offer.accessibility === 'not_running';
     const box = document.createElement('section');
     box.className = 'codi-vault-offer';
@@ -57,12 +58,12 @@
     box.setAttribute('aria-label', '화면 조작 권한');
     const q = document.createElement('p');
     q.className = 'codi-vault-offer-q';
-    q.textContent = stopped ? '휴대폰의 「코디 도우미」 화면 조작 권한이 멈춰 있어요.' : '휴대폰의 「코디 도우미」 화면 조작 권한이 꺼져 있어요.';
+    q.textContent = '휴대폰의 「' + who + '」 화면 조작 권한이 ' + (stopped ? '멈춰 있어요.' : '꺼져 있어요.');
     const note = document.createElement('p');
     note.className = 'codi-vault-offer-note';
     note.textContent = (stopped
-      ? '[켜기]를 누르면 접근성 화면이 열려요. 「설치된 앱 → 코디 도우미」를 한 번 껐다가 다시 「사용 중」으로 켜 주세요.'
-      : '[켜기]를 누르면 접근성 화면이 열려요. 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜 주세요.')
+      ? '[켜기]를 누르면 접근성 화면이 열려요. 「' + who + '」를 한 번 껐다가 다시 「사용 중」으로 켜 주세요.'
+      : '[켜기]를 누르면 접근성 화면이 열려요. 「' + who + '」의 맨 위 스위치를 켜 주세요.')
       + ' 켜지면 이 카드는 저절로 닫히고 하던 일을 바로 이어 가요.';
     const row = document.createElement('div');
     row.className = 'codi-vault-offer-actions';
@@ -78,7 +79,7 @@
     later.textContent = '나중에';
     on.addEventListener('click', async () => {
       try { await helper().openAccessibility(); status.textContent = ''; }
-      catch (_) { status.textContent = '휴대폰 설정 → 접근성 → 설치된 앱 → 코디 도우미를 「사용 중」으로 켜 주세요.'; }
+      catch (_) { status.textContent = '휴대폰 설정 → 접근성 → ' + who + '의 맨 위 스위치를 켜 주세요.'; }
     });
     later.addEventListener('click', () => { remember(A11Y_DISMISS, '1', sessionStorage); box.remove(); shown = false; });
     row.append(on, later);
@@ -91,14 +92,15 @@
     if (offer.reason === 'accessibility') return accessibilityCard(offer);
     const again = offer.reason === 'offline';
     const back = again && offer.reconnecting;
+    const who = offer.builtin ? '코디 손' : '코디 도우미';
     const box = document.createElement('section');
     box.className = 'codi-vault-offer';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', '코디 도우미 설치');
     const q = document.createElement('p');
     q.className = 'codi-vault-offer-q';
-    q.textContent = back ? '휴대폰의 코디 도우미가 다시 연결하는 중이에요.'
-      : again ? '휴대폰의 코디 도우미가 지금 연결돼 있지 않아요.' : '휴대폰 조작 도우미(코디 도우미)도 같이 설치할까요?';
+    q.textContent = back ? '휴대폰의 ' + who + (offer.builtin ? '이' : '가') + ' 다시 연결하는 중이에요.'
+      : again ? '휴대폰의 ' + who + (offer.builtin ? '이' : '가') + ' 지금 서버와 이어져 있지 않아요.' : '휴대폰 조작 도우미(코디 도우미)도 같이 설치할까요?';
     const note = document.createElement('p');
     note.className = 'codi-vault-offer-note';
     note.textContent = back ? '잠시 뒤 저절로 이어지고, 연결되면 하던 일을 바로 이어 가요. 오래 걸리면 아래 버튼을 눌러 주세요.'
@@ -114,7 +116,7 @@
     const install = document.createElement('button');
     install.type = 'button';
     install.dataset.answer = 'YES';
-    install.textContent = again ? '코디 도우미 연결' : '코디 도우미 설치하고 연결';
+    install.textContent = again ? (offer.builtin ? '코디 손 다시 잇기' : '코디 도우미 연결') : offer.builtin ? '내 폰 연결하기' : '코디 도우미 설치하고 연결';
     const later = document.createElement('button');
     later.type = 'button';
     later.textContent = '나중에';
@@ -149,6 +151,8 @@
       if (!res.ok) return;
       const offer = await res.json();
       if (!offer.show) return;
+      // 코디 앱 안 「코디 손」이면 카드 글도 코디 손으로(옛 코디 도우미 앱 이름을 쓰지 않는다).
+      try { offer.builtin = !!(await helper().status())?.builtin; } catch (_) { offer.builtin = false; }
       if (offer.reason === 'accessibility') {
         // 「나중에」는 이 창에서만(다음에 휴대폰 일이 막히면 needed로 다시 뜬다).
         let later = false;

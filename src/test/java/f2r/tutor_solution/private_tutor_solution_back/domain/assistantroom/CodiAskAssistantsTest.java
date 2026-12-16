@@ -151,7 +151,7 @@ class CodiAskAssistantsTest {
     assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsExactly("HELPER", "HELPER", "HANDOFF");
     assertThat(plan.targets().getFirst().instruction()).contains("#질문-" + plan.code()).doesNotContain("김민수");
     assertThat(plan.targets().get(1).instruction()).startsWith("(비서방 링크)");
-    assertThat(plan.summary()).contains("코디 도우미가 차례로 보냄: Claude·Gemini").contains("직접 보내기(누르면 지시가 채워져요): Perplexity");
+    assertThat(plan.summary()).contains("코디 손이 차례로 보냄: Claude·Gemini").contains("직접 보내기(누르면 지시가 채워져요): Perplexity");
     verify(rooms, never()).postAsCodi(any(), anyLong(), anyString(), anyString(), any());
     verifyNoInteractions(phone);
     assertThat(runStore).isEmpty();
