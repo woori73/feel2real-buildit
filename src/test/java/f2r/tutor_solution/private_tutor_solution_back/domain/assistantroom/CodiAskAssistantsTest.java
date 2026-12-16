@@ -148,10 +148,12 @@ class CodiAskAssistantsTest {
     var plan = asks.plan(owner, "겨울방학 특강 시간표를 어떻게 짤까요? 김민수 학생 포함", List.of("claude", "gemini", "perplexity"));
 
     // then
-    assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsExactly("HELPER", "HELPER", "HANDOFF");
+    // Perplexity는 비서방에 들어온 적이 없어 코디 손이 앱에 묻고 화면에서 답을 읽어 옮긴다(원장 2026-12-16).
+    assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsExactly("HELPER", "HELPER", "RELAY");
     assertThat(plan.targets().getFirst().instruction()).contains("#질문-" + plan.code()).doesNotContain("김민수");
     assertThat(plan.targets().get(1).instruction()).startsWith("(비서방 링크)");
-    assertThat(plan.summary()).contains("코디 손이 차례로 보냄: Claude·Gemini").contains("직접 보내기(누르면 지시가 채워져요): Perplexity");
+    assertThat(plan.targets().get(2).instruction()).doesNotContain("#질문-").doesNotContain("김민수").contains("겨울방학");
+    assertThat(plan.summary()).contains("코디 손이 차례로 보냄: Claude·Gemini").contains("코디 손이 앱에 직접 묻고 답을 옮김(한 곳에 몇 분): Perplexity");
     verify(rooms, never()).postAsCodi(any(), anyLong(), anyString(), anyString(), any());
     verifyNoInteractions(phone);
     assertThat(runStore).isEmpty();
@@ -166,7 +168,10 @@ class CodiAskAssistantsTest {
 
   @Test
   void givenApproval_whenStarting_thenQuestionPostedLinkIssuedAndDispatchQueued() {
-    // given / when
+    // given: 코디 손이 끊겨 있으면 비서방에 들어온 적 없는 Perplexity는 사용자가 [지시 채우기]로 보낸다
+    when(menu.helperReady(7L)).thenReturn(false);
+
+    // when
     long askId = started("claude", "gemini", "perplexity");
 
     // then
@@ -290,7 +295,7 @@ class CodiAskAssistantsTest {
     // given
     when(phone.deliverInvite(anyLong(), anyString(), anyString(), anyString()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.DONE, "보냄"));
-    long askId = started("claude", "chatgpt", "perplexity");
+    long askId = started("claude", "chatgpt");
     asks.dispatch(askId, 7L);
     clock.plus(30);
     reply(101, AssistantRoomPost.AuthorKind.AI_CONNECTOR, "Claude", "claude-ai", "클로드 답");
@@ -300,10 +305,9 @@ class CodiAskAssistantsTest {
     asks.view(owner, askId);
     background.get(1).run();
 
-    // then: 상한에서 도착한 답으로 종합, 보낸 ChatGPT만 답하지 않은 비서(보내지 않은 Perplexity 넘기기는 빼고)
+    // then: 상한에서 도착한 답으로 종합, 보낸 ChatGPT는 답하지 않은 비서
     assertThat(answerOf("chatgpt").getState()).isEqualTo("TIMEOUT");
-    assertThat(answerOf("perplexity").getState()).isEqualTo("HANDOFF");
-    assertThat(modelInputs.getFirst()).contains("[아직 답하지 않음]\nChatGPT").doesNotContain("Perplexity");
+    assertThat(modelInputs.getFirst()).contains("[아직 답하지 않음]\nChatGPT");
 
     // when: 늦은 답
     clock.plus(20);
@@ -322,6 +326,7 @@ class CodiAskAssistantsTest {
   @Test
   void givenHandoffOpened_whenViewing_thenAssistantBecomesExpected() {
     // given
+    when(menu.helperReady(7L)).thenReturn(false);
     long askId = started("perplexity");
 
     // when
@@ -412,6 +417,30 @@ class CodiAskAssistantsTest {
     assertThat(plan.targets()).extracting(CodiAskAssistants.Target::route).containsOnly("RELAY");
     assertThat(plan.targets().getFirst().instruction()).doesNotContain("김민수").doesNotContain("#질문-").contains("겨울방학");
     assertThat(plan.summary()).contains("에이닷올");
+  }
+
+  @Test
+  void givenUnconnectedAppAssistants_whenCheckingScreenRelay_thenOnlyAppsNotYetWritingToRoom() {
+    // given
+    var pickle = catalog.find("pickle").orElseThrow();
+    var adot = catalog.find("adot-all").orElseThrow();
+
+    // when / then
+    assertThat(CodiAskAssistants.screenRelay(pickle, java.util.Set.of())).isTrue();
+    assertThat(CodiAskAssistants.screenRelay(pickle, java.util.Set.of("pickle"))).isFalse();
+    assertThat(CodiAskAssistants.screenRelay(adot, java.util.Set.of())).isFalse();
+  }
+
+  @Test
+  void givenAppAssistantWithPackage_whenMakingRelayGoal_thenOpensByPackageAndAsksQuestionAsIs() {
+    // given
+    var pickle = catalog.find("pickle").orElseThrow();
+
+    // when
+    String goal = CodiAskAssistants.relayGoal(pickle, "내일 일정 알려 줘");
+
+    // then
+    assertThat(goal).contains("이름: com.pickle.client").contains("질문: 내일 일정 알려 줘").contains("phone_done의 result");
   }
 
   @Test

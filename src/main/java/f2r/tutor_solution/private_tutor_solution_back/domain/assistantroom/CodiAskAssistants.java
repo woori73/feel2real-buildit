@@ -187,6 +187,10 @@ public class CodiAskAssistants {
       if (entry.join() == AssistantCatalog.Join.RELAY) {
         route = helper ? CodiAskAnswer.Route.RELAY.name() : CodiAskAnswer.Route.HANDOFF.name();
         reason = helper ? "코디 손이 앱에 묻고 답을 옮겨요." : "코디 손이 휴대폰과 이어져 있지 않아 직접 물어 주세요.";
+      } else if (helper && screenRelay(entry, active)) {
+        // 엔진(비서방)에 스스로 쓰지 못하는 비서(원장 2026-12-16): 코디 손이 그 앱에 묻고 화면에서 답을 읽어 비서방에 옮긴다.
+        route = CodiAskAnswer.Route.RELAY.name();
+        reason = "코디 손이 앱에 묻고 화면에서 답을 읽어 비서방에 옮겨요.";
       } else if (entry.join() == AssistantCatalog.Join.READ) {
         route = CodiAskAnswer.Route.HANDOFF.name();
         reason = "비서방에 직접 쓰지 못하는 비서라 직접 보내고 답을 옮겨 주세요.";
@@ -200,13 +204,22 @@ public class CodiAskAssistants {
         route = CodiAskAnswer.Route.HELPER.name();
         reason = "코디 손이 보내요.";
       }
-      String text = entry.join() == AssistantCatalog.Join.RELAY ? CodiAsk.oneLine(question)
+      String text = CodiAskAnswer.Route.RELAY.name().equals(route) ? CodiAsk.oneLine(question)
           : linkUrls == null ? CodiAsk.preview(entry, roomId, code, question)
           : CodiAsk.instruction(entry, roomId, code, question, linkUrls.get(entry.id()));
       out.add(new Target(entry.id(), entry.name(), route, reason, entry.androidPackage(),
           table.route(entry.id()).method().name(), text));
     }
     return out;
+  }
+
+  /**
+   * 코디 손이 화면으로 대신 물을 비서: 휴대폰 앱이 있고, 비서방에 스스로 쓰지 못하는 비서(읽기만 하는 READ)이거나
+   * 아직 비서방에 들어온 적이 없는 비서. 이미 비서방에 쓰는 비서는 지금처럼 스스로 답을 올린다.
+   */
+  static boolean screenRelay(AssistantCatalog.Entry entry, java.util.Set<String> active) {
+    if (entry.androidPackage() == null) return false;
+    return entry.join() == AssistantCatalog.Join.READ || !active.contains(entry.id());
   }
 
   static String summary(String question, List<Target> targets) {
@@ -417,7 +430,9 @@ public class CodiAskAssistants {
     String open = entry.androidPackage() != null && entry.androidPackage().equals("com.kakao.talk")
         ? "카카오톡을 열고 채팅 탭 위쪽이나 친구 탭의 「" + entry.roomLabel() + "」 대화방(모두의 AI)을 여세요."
             + " 거기 없으면 아래 「더보기」 탭에서 「모두의AI」 아이콘을 눌러 「" + entry.roomLabel() + "」 대화방을 여세요."
-        : "「" + entry.roomLabel() + "」 앱을 phone_open_app으로 여세요(이름: " + entry.roomLabel() + ").";
+        : entry.androidPackage() != null
+            ? "「" + entry.name() + "」 앱을 phone_open_app으로 여세요(이름: " + entry.androidPackage() + ")."
+            : "「" + entry.roomLabel() + "」 앱을 phone_open_app으로 여세요(이름: " + entry.roomLabel() + ").";
     return entry.name() + "에게 질문하고 답을 받아 오는 일입니다. " + open
         + " 대화 입력칸에 아래 질문을 한 글자도 바꾸지 말고 넣고 「전송」을 phone_tap으로 누르세요. 답이 다 나올 때까지(글이 더 늘지 않을 때까지)"
         + " 기다렸다가 답 글 전체를 읽고, 필요하면 아래로 넘겨 끝까지 읽으세요. phone_done의 result에는 그 비서의 답만 고치지 말고 그대로 넣으세요."
