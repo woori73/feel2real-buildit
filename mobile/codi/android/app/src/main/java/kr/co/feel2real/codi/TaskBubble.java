@@ -371,6 +371,9 @@ final class TaskBubble {
         connection.setReadTimeout(5000);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept", "application/json");
+        // 서버는 쓰기 요청(POST)에 같은 출처(Origin)가 없으면 403으로 막는다. 이게 빠져 [예]·[아니요]·[멈추기]·답이
+        // 서버에 닿지 않고 줄이 「알겠어요」에 멈춰 있었다(원장 2026-12-16 카톡 위). 떠 있는 코디와 같은 방식.
+        connection.setRequestProperty("Origin", origin);
         String cookie = CookieManager.getInstance().getCookie(origin);
         if (cookie != null) connection.setRequestProperty("Cookie", cookie);
         return connection;
