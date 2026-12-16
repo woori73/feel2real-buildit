@@ -376,4 +376,25 @@ class CodiPhoneActionTest {
     assertThat(mentionsAsk).isTrue();
     assertThat(can).contains("코디 손이 그 앱들을 차례로 열어 보낸다");
   }
+
+  @Test
+  void delegateCardGoesToHandsWhenHandsAreOn() {
+    // given: 코디 손이 연결된 턴
+    var args = Map.<String, Object>of("app", "ASSISTANTS", "action", "DELEGATE", "message", "학원장이 코디를 간편하게 쓰는 법을 제안해 주세요.");
+    // when / then: 수동 위임 카드 대신 코디 손 길로 다시 부르라는 말을 돌려준다
+    assertThatThrownBy(() -> CodiMessages.withSituation("\n[기기 상태] 「코디 손」 연결됨. 할 수 있는 일: …",
+        () -> CodiPhoneAction.parse(args, true)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("ask_assistants").hasMessageContaining("phone_task");
+  }
+
+  @Test
+  void delegateCardStaysWhenHandsAreOff() {
+    // given: 코디 손이 없는 턴
+    var args = Map.<String, Object>of("app", "ASSISTANTS", "action", "DELEGATE", "message", "학원장이 코디를 간편하게 쓰는 법을 제안해 주세요.");
+    // when
+    var plan = CodiMessages.withSituation("\n[기기 상태] 「코디 손」 연결 안 됨.", () -> CodiPhoneAction.parse(args, true));
+    // then: 지금처럼 위임 카드
+    assertThat(plan.app()).isEqualTo(CodiPhoneAction.App.ASSISTANTS);
+  }
 }
