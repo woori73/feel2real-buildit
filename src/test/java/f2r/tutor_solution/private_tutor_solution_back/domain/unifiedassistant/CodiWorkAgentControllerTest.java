@@ -403,6 +403,49 @@ class CodiWorkAgentControllerTest {
     verify(agent, times(1)).send(any(), anyLong(), any(), any(), any());
   }
 
+  @Test void givenTurnAndPhoneTaskRunning_whenOwnerPressesStop_thenBothStopAndReattachSeesStopped() throws Exception {
+    // given: 휴대폰 작업을 시킨 턴이 돌고 있다
+    var agent = mock(CodiAgentConversation.class);
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.cancel(7L)).thenReturn(true);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    ReflectionTestUtils.setField(controller, "phone", phone);
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "카톡 열어 줘", null);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    when(agent.send(eq(owner), eq(12L), eq(body), isNull(), any())).thenAnswer(call -> {
+      ((CodiToolActivity) call.getArgument(4)).accept("휴대폰 여는 중");
+      awaitLatch(release);
+      return new CodiWorkAgent.Answer(UUID.randomUUID(), "나오면 안 되는 답", List.of(), null);
+    });
+    controller.stream(owner, body, sameOrigin(), disconnected());
+    // when: ■ 정지
+    var result = controller.stop(owner, body.requestId(), sameOrigin(), new org.springframework.mock.web.MockHttpServletResponse());
+    release.countDown();
+    // then: 턴과 휴대폰 작업이 함께 멈추고, 다시 붙는 화면은 STOPPED와 멈춤 안내를 받는다
+    org.assertj.core.api.Assertions.assertThat(result).containsEntry("stopped", true).containsEntry("phoneStopped", true);
+    verify(phone).cancel(7L);
+    var turn = controller.turn(owner, body.requestId(), new org.springframework.mock.web.MockHttpServletResponse());
+    org.assertj.core.api.Assertions.assertThat(turn).containsEntry("state", "STOPPED")
+        .containsEntry("message", CodiWorkAgentController.STOPPED_MESSAGE).doesNotContainKey("answer");
+  }
+
+  @Test void givenForeignOrigin_whenStopPosted_thenNothingStops() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    var controller = new CodiWorkAgentController(mock(CodiAgentConversation.class), mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    ReflectionTestUtils.setField(controller, "phone", phone);
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var foreign = new org.springframework.mock.web.MockHttpServletRequest();
+    foreign.addHeader("Origin", "https://evil.example");
+    // when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.stop(owner, UUID.randomUUID(), foreign,
+        new org.springframework.mock.web.MockHttpServletResponse())).hasMessageContaining("403");
+    verifyNoInteractions(phone);
+  }
+
   @Test void givenTurnNotInServerMemory_whenReattaching_thenSavedAnswerThenWorkingThenNotFound() {
     // given: 서버가 다시 켜져 메모리에는 없는 턴
     var agent = mock(CodiAgentConversation.class);

@@ -673,7 +673,7 @@
   talk.setAttribute('aria-pressed', 'false'); talk.setAttribute('aria-label', '코디와 음성 대화 시작');
   talk.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z"/></svg>';
   form.insertBefore(talk, sendButton || null);
-  const labels = { listening: '듣는 중… 다 말하면 ↑ 를 누르세요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
+  const labels = { listening: '듣는 중… 말을 멈추면 자동으로 보내요.', thinking: '코디가 생각 중…', speaking: '코디가 답하는 중…' };
   const loop = createTalkLoop({
     listen,
     patient: () => meeting.active,
@@ -786,7 +786,7 @@
     });
   });
   input.addEventListener('beforeinput', () => { if (loop.isRunning()) endTalk(); });
-  // 전화로 듣는 중(입력창 빈칸) ↑: 보낼 글이 아직 없으니 차례를 끝내 받아쓰기로 넘긴다. 그 뒤 보내기는 전화가 한다.
+  // 전화로 듣는 중 ↑: 차례를 끝내 받아쓰기로 넘긴다. 그 뒤 보내기는 전화가 한다.
   // 「담당님 오셨는데 물어봐」「같이 들어 줘」: 그 말은 코디에게 그대로 보내고(인사·질문 시작), 이어서 같이 듣기로 바꾼다.
   form.addEventListener('submit', () => {
     if (!principal || meeting.active || !meetingStartCommand(input.value.trim())) return;
@@ -798,10 +798,14 @@
       void call.prepare().then(start => { if (start) loop.start(); });
     });
   }, true);
+  // 입력창에 보이는 글은 말하는 동안의 중간 글이다. 그 글을 그대로 보내지 않고(앞부분이 빠지고 답 소리도 안 났다,
+  // 원장 실사용 2026-12-16) 녹음 전체를 받아쓴 글을 전화가 보낸다.
   form.addEventListener('submit', event => {
-    if (input.value.trim() || !finishListening()) return;
+    if (!finishListening()) return;
     event.preventDefault(); event.stopImmediatePropagation();
   }, true);
+  // ■ 정지로 코디 일을 멈추면 전화도 끝낸다(답을 기다리며 듣기로 돌아가지 않는다).
+  window.addEventListener('codi-turn-stopped', () => { if (loop.isRunning()) endTalk(); });
   window.addEventListener('pagehide', endTalk);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && endsWhenHidden({ calling: loop.isRunning(), background: call.isActive() })) endTalk();

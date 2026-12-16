@@ -82,6 +82,8 @@
   // 전화 차례의 끝: 말소리가 난 뒤 TURN_QUIET_MS 동안 조용하면 끝이다. 말 길이에는 상한이 없다.
   // 「말소리」는 주변 소음(조용한 동안의 평균)보다 확실히 큰 소리다.
   const TURN_QUIET_MS = 1500, FRAME_MS = 100;
+  // 앱(휴대폰 인식기) 전화 차례: 알아들은 글이 이만큼 그대로면 말이 끝난 것.
+  const TURN_PARTIAL_QUIET_MS = 1800, TURN_TICK_MS = 250;
   function createTurnDetector({ quietMs = TURN_QUIET_MS } = {}) {
     let floor = 0.01, spoke = false, quietFor = 0;
     return {
@@ -184,23 +186,37 @@
    * 전화 한 차례용 네이티브 녹음. 인식기가 말이 끝났다고 답하면(쉼 2.5초) 그때까지의 녹음 전체를 돌려준다. 말이 없던 회차는
    * 녹음을 비우고 다시 듣는다. 녹음이 없으면(인식기가 마이크를 가져간 휴대폰) 인식기의 그 한 번의 최종 글을 { text }로 준다.
    */
-  function nativeTurn(plugin, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, onPartial } = {}) {
-    let done = false, settle, fail, live = null;
+  function nativeTurn(plugin, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, onPartial,
+    every = setInterval, unevery = clearInterval, quietMs = TURN_PARTIAL_QUIET_MS } = {}) {
+    let done = false, settle, fail, live = null, timer = null, heardText = '', changedAt = 0, said = '';
     const result = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
     // 말하는 동안 인식기가 알아들은 글을 바로 보여 준다(Claude 앱처럼). 최종 글은 녹음 전체를 서버가 받아쓴 것으로 바뀐다.
-    if (onPartial && plugin.addListener) {
+    // 그 글이 quietMs 동안 그대로면 말이 끝난 것으로 보고 차례를 끝낸다: 폴드6 등은 인식기가 말 끝(최종 글)을 알려 주지 않아
+    // 전화 모드에서 ↑ 를 눌러야 넘어갔다(원장 실사용 2026-12-16).
+    if (plugin.addListener) {
       Promise.resolve(plugin.addListener('partialResults', event => {
         const heard = String(event?.matches?.[0] || '').trim();
-        if (!done && heard) onPartial(heard);
+        if (done || !heard) return;
+        if (heard !== heardText) { heardText = heard; changedAt = now(); }
+        onPartial?.(heard);
       })).then(handle => { if (done) handle?.remove?.(); else live = handle; }, () => {});
+      timer = every(() => {
+        if (!done && heardText && now() - changedAt >= quietMs) end(heardText);
+      }, TURN_TICK_MS);
     }
-    void result.then(() => live?.remove?.(), () => live?.remove?.());
+    function end(text) {
+      if (done) return;
+      done = true;
+      nativeTake(plugin).then(blob => settle(blob || { text }), fail);
+    }
+    void result.then(() => { live?.remove?.(); if (timer !== null) unevery(timer); },
+      () => { live?.remove?.(); if (timer !== null) unevery(timer); });
     (async () => {
       await nativeReady(plugin);
       let quick = 0;
       while (!done) {
         const began = now();
-        let said = '';
+        said = '';
         try {
           said = String((await plugin.start(NATIVE_START)).matches?.[0] || '').trim();
         } catch (error) {
@@ -210,10 +226,13 @@
         }
         if (done) return;
         if (now() - began >= 1000) quick = 0;
-        if (!said) { await plugin.takeRecording().catch(() => {}); await pause(300); continue; }
-        done = true;
-        const blob = await nativeTake(plugin);
-        settle(blob || { text: said });
+        if (!said) {
+          // 최종 글이 비었어도 이번 차례에 알아들은 말이 있으면 녹음을 버리지 않고 이어서 듣는다(녹음은 차례 내내 하나로 이어진다).
+          // 예전에는 여기서 녹음을 비워, 긴 말의 앞 절반이 사라지고 뒤 절반만 보내졌다(원장 실사용 2026-12-16).
+          if (!heardText) await plugin.takeRecording().catch(() => {});
+          await pause(300); continue;
+        }
+        end(said);
         return;
       }
     })().catch(error => { if (done) return; done = true; void nativeTake(plugin); fail(error); });
@@ -386,7 +405,7 @@
     return { getStream: () => media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }), Recorder, Context };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, MEETING_PAUSE_MS, MEETING_MAX_MS, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, MEETING_PAUSE_MS, MEETING_MAX_MS, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, TURN_PARTIAL_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
   if (typeof window !== 'undefined') {
     window.codiSpeech = {
       /** 녹음 한 번을 받아쓴다. 네이티브 녹음이 없어 인식기의 최종 글만 있으면({text}) 그 글. */
