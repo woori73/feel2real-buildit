@@ -157,6 +157,14 @@
         </service>
 
         <activity
+            android:name=".ListenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".ScreenConsentActivity"
             android:exported="false"
             android:excludeFromRecents="true"

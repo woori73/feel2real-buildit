@@ -261,6 +261,14 @@ final class FloatingCodi {
 
   private void listen() {
     if (sending) return;
+    // 코디가 뒤에 있으면 마이크가 막히므로 듣는 동안만 투명 화면을 앞에 둔다(원장 2026-12-16).
+    boolean opened = ListenActivity.open(context, new ListenActivity.Ears() {
+      @Override public void ready() { main.post(() -> say(FloatingTalk.LISTENING)); }
+      @Override public void partial(String heard) { main.post(() -> say("🎤 " + heard)); }
+      @Override public void heard(String said) { main.post(() -> send(said)); }
+      @Override public void failed(boolean noMic) { main.post(() -> say(FloatingTalk.missed(noMic))); }
+    });
+    if (opened) return;
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
       say(FloatingTalk.NO_MIC);
       return;
@@ -273,7 +281,7 @@ final class FloatingCodi {
       @Override public void onBufferReceived(byte[] buffer) {}
       @Override public void onEndOfSpeech() {}
       @Override public void onError(int error) {
-        say(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? FloatingTalk.NO_MIC : "못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.");
+        say(FloatingTalk.missed(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS));
       }
       @Override public void onPartialResults(Bundle partial) {
         ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -283,7 +291,7 @@ final class FloatingCodi {
       @Override public void onResults(Bundle results) {
         ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (heard != null && !heard.isEmpty()) send(heard.get(0));
-        else say("못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.");
+        else say(FloatingTalk.missed(false));
       }
     });
     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

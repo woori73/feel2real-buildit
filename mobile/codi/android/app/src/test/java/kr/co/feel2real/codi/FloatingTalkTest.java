@@ -96,4 +96,14 @@ public class FloatingTalkTest {
     assertEquals(0, offScreen[0]);
     assertEquals(0, offScreen[1]);
   }
+
+  @Test
+  public void givenListeningFailed_whenMissedLine_thenMicHintOnlyWithoutPermission() {
+    // given / when
+    String noMic = FloatingTalk.missed(true);
+    String again = FloatingTalk.missed(false);
+    // then
+    assertEquals(FloatingTalk.NO_MIC, noMic);
+    assertTrue(again.contains("못 들었어요"));
+  }
 }
