@@ -128,8 +128,20 @@ public class CodiHelperPlugin extends Plugin {
   }
 
   private void status0(PluginCall call) {
-    String pkg = installed();
     JSObject out = new JSObject();
+    if (BuildConfig.HANDS_BUILTIN) {
+      // 코디 손: 설치·서명 대조가 필요 없다. 화면은 같은 순서(연결 → 접근성)로 간다.
+      out.put("builtin", true);
+      out.put("installed", true);
+      out.put("forkInstalled", true);
+      out.put("canConnect", true);
+      out.put("canInstall", false);
+      out.put("installAllowed", true);
+      out.put("accessibilityOn", handsOn());
+      call.resolve(out);
+      return;
+    }
+    String pkg = installed();
     out.put("installed", pkg != null);
     out.put("canConnect", HelperLink.FORK_PACKAGE.equals(pkg) && forkTrusted());
     out.put("forkInstalled", HelperLink.FORK_PACKAGE.equals(pkg));
@@ -207,11 +219,22 @@ public class CodiHelperPlugin extends Plugin {
    */
   @PluginMethod
   public void openAccessibility(PluginCall call) {
+    String service = BuildConfig.HANDS_BUILTIN ? handsService() : HelperLink.ACCESSIBILITY_SERVICE;
     Bundle args = new Bundle();
-    args.putString(":settings:fragment_args_key", HelperLink.ACCESSIBILITY_SERVICE);
+    args.putString(":settings:fragment_args_key", service);
     open(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        .putExtra(":settings:fragment_args_key", HelperLink.ACCESSIBILITY_SERVICE)
+        .putExtra(":settings:fragment_args_key", service)
         .putExtra(":settings:show_fragment_args", args));
+  }
+
+  /** 코디 손의 접근성 이름(설정 값 형식 「패키지/클래스」). */
+  private String handsService() {
+    return getContext().getPackageName() + "/" + CodiHands.class.getName();
+  }
+
+  private boolean handsOn() {
+    return HandsWire.enabled(Settings.Secure.getString(getContext().getContentResolver(),
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), getContext().getPackageName());
   }
 
   /** 코디의 「이 출처 허용」 스위치 화면. 돌아오면 allowed 로 결과를 준다. */
@@ -498,7 +521,8 @@ public class CodiHelperPlugin extends Plugin {
 
   @PluginMethod
   public void openAppInfo(PluginCall call) {
-    String pkg = installed();
+    // 코디 손이면 「제한된 설정 허용」도 코디 자신의 앱 정보에서 한다.
+    String pkg = BuildConfig.HANDS_BUILTIN ? getContext().getPackageName() : installed();
     if (pkg == null) {
       call.reject(HelperLink.NOT_INSTALLED);
       return;
@@ -526,6 +550,18 @@ public class CodiHelperPlugin extends Plugin {
     String problem = HelperLink.connectProblem(trusted(), url, token, origin);
     if (problem != null) {
       call.reject(problem);
+      return;
+    }
+    if (BuildConfig.HANDS_BUILTIN) {
+      // 코디 손: 열쇠를 이 앱 안에 두고 손에게 알린다. 접근성이 켜져 있으면 바로 붙는다.
+      try {
+        CodiHands.saveLink(getContext(), url, token);
+        JSObject out = new JSObject();
+        out.put("connected", true);
+        call.resolve(out);
+      } catch (Exception failure) {
+        notConnected(call, "연결 정보를 저장하지 못했어요. 다시 눌러 주세요.");
+      }
       return;
     }
     String pkg = installed();

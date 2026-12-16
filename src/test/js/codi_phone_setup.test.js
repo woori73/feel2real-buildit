@@ -153,3 +153,16 @@ test('given 내 폰 연결이 연결됨 when 접근성 상태별 then 켜짐·�
   assert.match(onlineNote('unknown'), /확인하지 못했어요/);
   assert.match(page, /Setup\.onlineNote\(state\.accessibility\)/);
 });
+
+test('givenBuiltinHands_whenSay_thenCodiWordingWithoutHelperApp', () => {
+  // given
+  const Setup = require('../../main/resources/static/js/codi_phone_setup.js');
+  // when
+  const builtin = Setup.say('accessibility', true);
+  const helper = Setup.say('accessibility', false);
+  // then
+  assert.ok(builtin.includes('「코디」'));
+  assert.ok(!builtin.includes('도우미'));
+  assert.ok(helper.includes('코디 도우미'));
+  assert.strictEqual(Setup.say('waitOnline', true), Setup.SAY.waitOnline);
+});

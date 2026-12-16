@@ -1,0 +1,152 @@
+package kr.co.feel2real.codi;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import org.json.JSONObject;
+import org.junit.Test;
+
+public class HandsWireTest {
+  @Test
+  public void givenServerRequest_whenParsed_thenIdMethodParamsRead() {
+    // given
+    String text = "{\"id\":\"a1\",\"method\":\"tap\",\"params\":{\"x\":300,\"y\":2050}}";
+    // when
+    HandsWire.Request request = HandsWire.parse(text);
+    // then
+    assertEquals("a1", request.id);
+    assertEquals("tap", request.method);
+    assertEquals(2050, request.params.optInt("y"));
+  }
+
+  @Test
+  public void givenNotificationOrBrokenText_whenParsed_thenNull() {
+    // given / when / then
+    assertNull(HandsWire.parse("{\"method\":\"events/device\",\"params\":{}}"));
+    assertNull(HandsWire.parse("not json"));
+  }
+
+  @Test
+  public void givenRequestWithoutParams_whenParsed_thenEmptyParams() {
+    // given / when
+    HandsWire.Request request = HandsWire.parse("{\"id\":\"b\",\"method\":\"packages\"}");
+    // then
+    assertEquals(0, request.params.length());
+  }
+
+  @Test
+  public void givenResultAndError_whenWrapped_thenServerReplyShape() throws Exception {
+    // given / when
+    JSONObject ok = new JSONObject(HandsWire.ok("a1", "ok"));
+    JSONObject bad = new JSONObject(HandsWire.error("a2", "no_focused_input"));
+    // then
+    assertEquals("success", ok.getString("status"));
+    assertEquals("ok", ok.getString("result"));
+    assertEquals("error", bad.getString("status"));
+    assertEquals("no_focused_input", bad.getString("error"));
+    assertEquals("a2", bad.getString("id"));
+  }
+
+  @Test
+  public void givenBase64Korean_whenInputText_thenDecoded() throws Exception {
+    // given
+    JSONObject params = new JSONObject().put("base64_text",
+        Base64.getEncoder().encodeToString("안녕하세요".getBytes(StandardCharsets.UTF_8))).put("clear", true);
+    // when / then
+    assertEquals("안녕하세요", HandsWire.inputText(params));
+    assertEquals("", HandsWire.inputText(new JSONObject().put("base64_text", "%%%")));
+  }
+
+  @Test
+  public void givenClearFlag_whenTyped_thenReplaceOrAppend() {
+    // given / when / then
+    assertEquals("새 글", HandsWire.typed("옛 글", "새 글", true));
+    assertEquals("옛 글새 글", HandsWire.typed("옛 글", "새 글", false));
+  }
+
+  @Test
+  public void givenNodeTree_whenConverted_thenServerFieldsAndHiddenChildDropped() throws Exception {
+    // given
+    HandsWire.Node root = new HandsWire.Node();
+    root.className = "android.widget.FrameLayout";
+    root.right = 1080;
+    root.bottom = 2400;
+    HandsWire.Node button = new HandsWire.Node();
+    button.className = "android.widget.Button";
+    button.text = "보내기";
+    button.clickable = true;
+    button.left = 900;
+    button.top = 2200;
+    button.right = 1060;
+    button.bottom = 2300;
+    HandsWire.Node hidden = new HandsWire.Node();
+    hidden.visible = false;
+    root.children.add(button);
+    root.children.add(hidden);
+    // when
+    JSONObject tree = HandsWire.tree(root);
+    // then
+    assertEquals(1, tree.getJSONArray("children").length());
+    JSONObject child = tree.getJSONArray("children").getJSONObject(0);
+    assertEquals("보내기", child.getString("text"));
+    assertTrue(child.getBoolean("isClickable"));
+    assertEquals(2200, child.getJSONObject("boundsInScreen").getInt("top"));
+  }
+
+  @Test
+  public void givenTree_whenState_thenPhoneStateAndScreenBounds() throws Exception {
+    // given
+    JSONObject tree = new JSONObject().put("className", "x");
+    // when
+    JSONObject state = HandsWire.state(tree, "카카오톡", "com.kakao.talk", true, 1080, 2400);
+    // then
+    assertEquals("카카오톡", state.getJSONObject("phone_state").getString("currentApp"));
+    assertEquals("com.kakao.talk", state.getJSONObject("phone_state").getString("packageName"));
+    assertTrue(state.getJSONObject("phone_state").getBoolean("keyboardVisible"));
+    assertEquals(2400, state.getJSONObject("device_context").getJSONObject("screen_bounds").getInt("height"));
+    assertEquals("x", state.getJSONObject("a11y_tree").getString("className"));
+  }
+
+  @Test
+  public void givenBound_whenAccessibility_thenServerOnState() throws Exception {
+    // given / when / then
+    assertEquals("on", HandsWire.accessibility(true).getString("state"));
+    assertEquals("off", HandsWire.accessibility(false).getString("state"));
+  }
+
+  @Test
+  public void givenFailures_whenRetryDelay_thenGrowsAndCapsAtThirtySeconds() {
+    // given / when / then
+    assertEquals(2000, HandsWire.retryDelayMs(1));
+    assertEquals(16000, HandsWire.retryDelayMs(4));
+    assertEquals(30000, HandsWire.retryDelayMs(5));
+    assertEquals(30000, HandsWire.retryDelayMs(50));
+  }
+
+  @Test
+  public void givenEnabledServicesSetting_whenChecked_thenOnlyCodiHandsCounts() {
+    // given
+    String pkg = "kr.co.feel2real.codi";
+    // when / then
+    assertTrue(HandsWire.enabled("a/b:" + pkg + "/kr.co.feel2real.codi.CodiHands", pkg));
+    assertTrue(HandsWire.enabled(pkg + "/.CodiHands", pkg));
+    assertFalse(HandsWire.enabled("kr.co.feel2real.codi.helper/com.mobilerun.portal.service.MobilerunAccessibilityService", pkg));
+    assertFalse(HandsWire.enabled(null, pkg));
+  }
+
+  @Test
+  public void givenSavedLink_whenRead_thenUrlAndTokenOrNullWhenBad() throws Exception {
+    // given
+    String saved = HandsWire.saveLink("wss://example.kr/ws/phone-portal", "f2rp_abc");
+    // when / then
+    assertArrayEquals(new String[] {"wss://example.kr/ws/phone-portal", "f2rp_abc"}, HandsWire.readLink(saved));
+    assertNull(HandsWire.readLink(HandsWire.saveLink("https://example.kr", "f2rp_abc")));
+    assertNull(HandsWire.readLink(HandsWire.saveLink("wss://example.kr/ws/phone-portal", "nope")));
+    assertNull(HandsWire.readLink(""));
+  }
+}

@@ -44,6 +44,19 @@
     manual: '아래 순서대로 해 주세요.',
   };
 
+  /** 코디 손(코디 앱 안 화면 조작)일 때 달라지는 줄: 따로 설치할 앱이 없고, 접근성에서 「코디」를 켠다. */
+  const SAY_BUILTIN = {
+    connect: '연결하는 중이에요.',
+    reconnecting: '코디가 다시 연결하는 중이에요. 잠시만 기다려 주세요.',
+    accessibility: '접근성 화면에서 「설치된 앱」 → 「코디」 → 켜기 → 「허용」을 누른 뒤 돌아오세요.',
+    restricted: '「코디」가 회색으로 막혀 켜지지 않았다면 아래 「앱 정보 열기」 → 오른쪽 위 ⋮ → 「제한된 설정 허용」을 누른 뒤 다시 켜 주세요.',
+  };
+
+  /** 단계 한 줄(코디 손이면 그 문구). */
+  function say(step, builtin) {
+    return (builtin && SAY_BUILTIN[step]) || SAY[step] || '';
+  }
+
   /** 도우미의 다시 붙기 간격은 최대 30초(±20%)다. 그보다 조금 더 기다려도 오지 않을 때만 새 열쇠로 다시 잇는다. */
   const RECONNECT_GRACE_MS = 40000;
 
@@ -92,7 +105,7 @@
     return '화면 조작 권한은 아직 확인하지 못했어요(도우미 응답 없음). 코디에게 시키면 그때 다시 확인해요.';
   }
 
-  const api = { nextStep, SAY, returnUrl, connectSteps, handoffOutcome, copyHidden, onlineNote, COPY_FALLBACK, HANDED_OFF,
+  const api = { nextStep, SAY, SAY_BUILTIN, say, returnUrl, connectSteps, handoffOutcome, copyHidden, onlineNote, COPY_FALLBACK, HANDED_OFF,
     NOT_ARRIVED, RECONNECT_GRACE_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.CodiPhoneSetup = api;
