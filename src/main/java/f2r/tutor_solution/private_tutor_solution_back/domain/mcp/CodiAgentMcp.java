@@ -1153,18 +1153,8 @@ public class CodiAgentMcp {
     if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
-    if (turn.tainted()) {
-      // 이번 턴에 남의 글을 읽었다: 그 글 속 지시일 수 있으므로 원장이 카드에서 눌러야 시작한다(시작·멈춤 모두 카드에서).
-      synchronized (turn) {
-        if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
-        var start = json.createObjectNode().put("goal", goal);
-        if (args.path("stopRunning").asBoolean(false)) start.put("stopRunning", true);
-        propose(turn, PHONE_START, start, "휴대폰 작업 시작\n" + goal);
-      }
-      return new ToolReply(Map.of("status", "AWAITING_OWNER_BUTTON",
-          "note", "이번 답에서 다른 비서의 글이나 웹 결과를 읽었으므로, 휴대폰 작업은 사용자가 화면의 카드에서 「시작」을 눌러야 시작합니다."
-              + " 아직 시작하지 않았습니다. 끝나면 결과가 대화에 자동으로 올라옵니다."), false);
-    }
+    // 원장이 시킨 일은 다시 묻지 않고 바로 시작한다(원장 2026-12-16 「내가 시킨 것을 또 승인 누르는 것은 불필요」).
+    // 남의 글을 읽은 턴이어도 결제·송금·삭제·보내기 같은 마지막 버튼은 휴대폰 쪽(PhoneSafety)에서 멈춰 원장에게 묻는다.
     boolean stopped = args.path("stopRunning").asBoolean(false) && phoneTasks.cancel(turn.owner);
     // 작업은 배경에서 돌고 여기서는 phoneToolWait만 기다린다(공급자의 도구 호출 시간 한도 안). 같은 턴이 다시 부르면 그 작업에 붙는다.
     // 턴이 끝나도 작업은 이어 가고, 끝나면 결과를 대화에 올린다.
@@ -1186,7 +1176,11 @@ public class CodiAgentMcp {
     metadata.put("steps", result.steps());
     // 이 작업이 마지막으로 실제로 본 화면(휴대폰이 준 앱·제목). 화면 상태는 이 값으로만 말한다.
     if (result.screen() != null) metadata.put("screen", result.screen());
-    if (stopped) metadata.put("stoppedRunning", true);
+    if (stopped) {
+      metadata.put("stoppedRunning", true);
+      String readSoFar = phoneTasks.readSoFar(owner);
+      if (readSoFar != null && !readSoFar.isBlank()) metadata.put("stoppedTaskRead", McpRedaction.withoutCredentials(readSoFar));
+    }
     if (result.status() == f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.RUNNING)
       metadata.put("note", "작업은 휴대폰에서 계속 진행 중입니다. 같은 goal로 다시 부르면 이어서 기다려 결과를 받습니다."
           + " 답을 마쳐도 작업은 계속되고, 끝나면 결과가 대화에 자동으로 올라옵니다.");
@@ -1297,6 +1291,12 @@ public class CodiAgentMcp {
     if (read.status() != f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE)
       return new ToolReply(reply, false);
     turn.markTainted(PHONE_SCREEN_READ);
+    String readSoFar = phoneTasks.readSoFar(turn.owner);
+    if (readSoFar != null && !readSoFar.isBlank()) {
+      // 지금 하는(또는 방금 멈춘) 휴대폰 작업이 앞 화면들에서 읽은 글: 「정리해」는 이걸로 하고 다시 읽으러 가지 않는다.
+      reply.put("readSoFar", McpRedaction.withoutCredentials(readSoFar));
+      reply.put("readSoFarNote", "방금 휴대폰 작업이 앞 화면들에서 읽은 글입니다. 정리·요약은 이 글로 하고 같은 글을 다시 읽으러 가지 않습니다.");
+    }
     if (read.screenshot() == null) return new ToolReply(reply, false);
     // 화면을 읽을 때마다 새 사진이므로 id 없이 늘 맡긴다.
     reply.putAll(screenDelivery(queueScreens(turn, PHONE_SCREEN_READ, List.of(read.screenshot()), List.of()), 1));
