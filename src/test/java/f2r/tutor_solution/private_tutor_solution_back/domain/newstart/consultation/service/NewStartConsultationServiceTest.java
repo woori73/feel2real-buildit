@@ -267,6 +267,31 @@ class NewStartConsultationServiceTest {
   }
 
   @Test
+  @DisplayName("given 답변 대기 상담 when adminStatus then 상태만 읽고 저장하지 않는다 · 비관리자 거절")
+  void givenAwaiting_whenAdminStatus_thenReadOnlyLabel() {
+    // given
+    when(consultationRepository.findById(29L)).thenReturn(Optional.of(consult(29L, 1L, ConsultationStatus.AWAITING_ANSWER)));
+    // when
+    var st = service.adminStatus(admin(), 29L);
+    // then
+    assertThat(st.status()).isEqualTo("AWAITING_ANSWER");
+    assertThat(st.statusLabel()).isEqualTo("답변 대기");
+    verify(consultationRepository, never()).save(any());
+    assertThatThrownBy(() -> service.adminStatus(new AuthenticatedPrincipal(2L, "m", "STUDENT"), 29L))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("given 빈 글·너무 긴 글 when requireMessage then 거절, 앞뒤 공백은 정리")
+  void requireMessage() {
+    // given / when / then
+    assertThat(NewStartConsultationService.requireMessage("  답변  ")).isEqualTo("답변");
+    assertThatThrownBy(() -> NewStartConsultationService.requireMessage(" ")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> NewStartConsultationService.requireMessage("가".repeat(2001)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   @DisplayName("given 조사된 상담 when adminAnswer then OPERATOR 메시지 저장·OPERATOR_ANSWERED 전이(§5 회원 전달은 이 경로뿐)")
   void givenThread_whenAdminAnswer_thenOperatorAnswered() {
     when(consultationRepository.findById(1L)).thenReturn(Optional.of(consult(1L, 1L, ConsultationStatus.AWAITING_ANSWER)));

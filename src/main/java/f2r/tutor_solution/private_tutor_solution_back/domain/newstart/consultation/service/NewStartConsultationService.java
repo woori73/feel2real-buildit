@@ -259,6 +259,16 @@ public class NewStartConsultationService {
         debt, cases, messages);
   }
 
+  /** 운영자용 상담 상태(번호·상태·라벨)만 읽는다. 열람 표시·읽음은 바꾸지 않는다(코디 도구 초안·결과 확인용). */
+  public record AdminStatus(Long consultationId, String status, String statusLabel) {}
+
+  @Transactional(readOnly = true)
+  public AdminStatus adminStatus(AuthenticatedPrincipal principal, Long consultationId) {
+    requireAdmin(principal);
+    NewStartConsultation c = loadExisting(consultationId);
+    return new AdminStatus(c.getConsultationId(), c.getStatus().name(), statusLabel(c.getStatus()));
+  }
+
   /** [회원에게 답변] — 운영자 답변을 회원 스레드에 전달(§5). AI 조사 결과와 별개로, 운영자가 작성한 텍스트만 보낸다. */
   @Transactional
   public ConsultationMessageView adminAnswer(AuthenticatedPrincipal principal, Long consultationId, String content) {
@@ -386,6 +396,11 @@ public class NewStartConsultationService {
   }
 
   private String normalize(String content) {
+    return requireMessage(content);
+  }
+
+  /** 상담 글 내용 검사(비었거나 {@value #MAX_MESSAGE_CHARS}자 넘으면 거절). 코디 도구 초안도 같은 기준을 쓴다. */
+  public static String requireMessage(String content) {
     String text = content == null ? "" : content.strip();
     if (text.isEmpty()) throw new IllegalArgumentException("내용을 입력해 주세요.");
     if (text.length() > MAX_MESSAGE_CHARS) {

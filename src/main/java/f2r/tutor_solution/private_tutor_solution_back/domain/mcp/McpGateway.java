@@ -211,7 +211,8 @@ public class McpGateway {
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
-      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password");
+      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password",
+      "f2r_newstart_answer");
 
   // 원장(TUTOR)은 자기 학원 일 전체를 초안 → 확인으로 한다(원장 결정 2026-12-14: 반 관리·학생 정보 수정·채점 정답 참고 포함).
   // 학원은 언제나 로그인한 원장으로 정해진다(서비스의 allowedBusiness·requireLinkedStudent). 제작·렌더 작업자 도구와 게시는 F2R 관리자 몫이다.
@@ -1146,6 +1147,13 @@ public class McpGateway {
             + " summary.title(아이디·가린 받는 주소)을 보여 주고 관리자가 대화에서 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요."
             + " 비밀번호 원문은 메일로만 나가며 응답·대화에 나오지 않습니다. 되돌릴 수 없고, 회원은 로그인하면 새 비밀번호를 정해야 합니다.",
         Map.of("requestId", string(), "loginId", string(), "email", string()), List.of("requestId", "loginId")));
+    out.add(draftTool("f2r_newstart_answer",
+        "F2R 관리자 전용. NewStart 상담 한 건(consultationId)에 운영자 답변(content, 2000자 이내)을 등록하는 초안을 만듭니다."
+            + " 관리자 상담 화면의 [회원에게 답변]과 같습니다. summary.title(상담 번호·지금 상태·글자 수·첫 줄)을 보여 주고"
+            + " 관리자가 대화에서 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요. 확정하면 회원에게 바로 전달되고 상태가"
+            + " 「운영자 답변 완료」로 바뀌며, 결과 message에 바뀐 상태가 나옵니다. 되돌릴 수 없고, 다른 상담은 건드리지 않습니다.",
+        Map.of("requestId", string(), "consultationId", positiveId(), "content", string()),
+        List.of("requestId", "consultationId", "content")));
     out.add(tool("f2r_assignment_status",
         "자기 학원의 내신 배정별 대상·미응시·응시 중·제출·채점 완료와 채점된 응시의 정답률을 조회합니다."
             + " assignmentId를 지정하면 해당 배정만 조회합니다. 학생 이름은 가려서 표시합니다."
@@ -1768,6 +1776,8 @@ public class McpGateway {
               identity.grantId(), text(args, "requestId"), args.path("reportId").asLong(), oauth.base());
           case "f2r_member_temp_password" -> coord.requestMemberTempPassword(identity.principal(), identity.grantId(),
               text(args, "requestId"), text(args, "loginId"), args.hasNonNull("email") ? text(args, "email") : null, oauth.base());
+          case "f2r_newstart_answer" -> coord.requestNewStartAnswer(identity.principal(), identity.grantId(),
+              text(args, "requestId"), args.path("consultationId").asLong(), text(args, "content"), oauth.base());
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),
               text(args, "planHash"), oauth.base());
           case "f2r_undo" -> coord.undoFromChat(identity.principal(), text(args, "jobId"),

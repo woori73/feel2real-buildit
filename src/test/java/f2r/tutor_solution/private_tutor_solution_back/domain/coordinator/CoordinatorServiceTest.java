@@ -100,6 +100,31 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given NewStart 상담 답변 초안 when 대화 동의 then 등록·바뀐 상태 안내·되돌리기 불가")
+  void givenNewStartAnswerDraft_whenConfirmedInChat_thenAnsweredAndNotUndoable() {
+    // given
+    var tool = mock(CoordNewStartAnswer.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(service, "newStartAnswers", tool);
+    when(tool.prepare(ADMIN, 29L, "답변")).thenReturn(new CoordActions.Draft(CoordNewStartAnswer.KIND,
+        Map.of("consultationId", 29L, "content", "답변"), "NewStart 상담 29번 운영자 답변", "NewStart 상담 29번 운영자 답변"));
+    when(tool.execute(any(), any())).thenReturn(Map.of("label", "NewStart 상담 운영자 답변", "consultationId", 29L,
+        "status", "OPERATOR_ANSWERED", "statusLabel", "운영자 답변 완료"));
+    var draft = service.requestNewStartAnswer(ADMIN, "test", REQ, 29L, "답변", "");
+
+    // when
+    var result = service.confirmFromChat(ADMIN, (String) draft.get("jobId"), (String) draft.get("planHash"), "");
+
+    // then
+    verify(tool).execute(any(), any());
+    assertThat((String) result.get("message")).contains("상담 29번").contains("운영자 답변 완료");
+    assertThatThrownBy(() -> service.undoFromChat(ADMIN, (String) draft.get("jobId"), null, ""))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> service.requestNewStartAnswer(new AuthenticatedPrincipal(5L, "pilot", "TUTOR"),
+        "test", "9f4b5f07-7704-4d36-b7af-8347498a93d3", 29L, "답변", ""))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  }
+
+  @Test
   @DisplayName("given 원장(TUTOR) when 임시 비밀번호 초안 then 거절")
   void givenTutor_whenRequestMemberTempPassword_thenDenied() {
     // given
