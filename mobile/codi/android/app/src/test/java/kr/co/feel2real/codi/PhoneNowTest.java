@@ -34,4 +34,21 @@ public class PhoneNowTest {
         assertTrue(clipped.endsWith("…"));
         assertEquals("", PhoneNow.clip(null));
     }
+
+    @Test
+    public void givenLooks_whenAskingTouchAndStop_thenOnlyOwnerTurnAndFinishedAreTouchable() {
+        // given / when / then: 코디가 하는 중엔 손이 닿지 않고, 원장님 차례·끝 표시는 누를 수 있다. [멈추기]는 원장님 차례에만
+        assertFalse(PhoneNow.touchable(PhoneNow.Look.HIDE));
+        assertFalse(PhoneNow.touchable(PhoneNow.Look.WATCHING));
+        assertTrue(PhoneNow.touchable(PhoneNow.Look.YOUR_TURN));
+        assertTrue(PhoneNow.touchable(PhoneNow.Look.FINISHED));
+        assertTrue(PhoneNow.showsStop(PhoneNow.Look.YOUR_TURN));
+        assertFalse(PhoneNow.showsStop(PhoneNow.Look.FINISHED));
+    }
+
+    @Test
+    public void givenTaskEnded_whenShowingDone_thenStaysLongEnoughToRead() {
+        // given / when / then
+        assertTrue(PhoneNow.DONE_MS >= 15000);
+    }
 }

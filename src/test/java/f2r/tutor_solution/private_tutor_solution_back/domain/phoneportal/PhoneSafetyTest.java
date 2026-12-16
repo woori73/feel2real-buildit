@@ -217,4 +217,17 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.finalAction(button("구매하기"))).isTrue();
     assertThat(PhoneSafety.finalAction(button("Place order"))).isTrue();
   }
+
+  @Test
+  void givenLoginOrAccountButtons_whenCheckingLoginAction_thenOnlyPureLoginHandsToOwner() {
+    // given / when / then: 로그인·계정 고르기만 담은 단추는 화면에서 원장님께 넘기고, 결제 낱말·가격이 함께 있으면 카드로 멈춘다
+    assertThat(PhoneSafety.loginAction(button("로그인"))).isTrue();
+    assertThat(PhoneSafety.loginAction(button("Sign in"))).isTrue();
+    assertThat(PhoneSafety.loginAction(button("계정 선택"))).isTrue();
+    assertThat(PhoneSafety.loginAction(button("로그인하고 결제하기"))).isFalse();
+    assertThat(PhoneSafety.loginAction(button("로그인 ₩3,300"))).isFalse();
+    assertThat(PhoneSafety.loginAction(button("삭제"))).isFalse();
+    assertThat(PhoneSafety.loginAction(null)).isFalse();
+    assertThat(PhoneSafety.finalAction(button("로그인"))).isTrue();
+  }
 }
