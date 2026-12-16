@@ -140,4 +140,23 @@ public class PhoneIntentTest {
     assertFalse(PhoneIntent.trustedPath("/codi/../admin"));
     assertFalse(PhoneIntent.trustedPath(null));
   }
+
+  @Test
+  public void givenDatedAlarm_whenValid_thenKeepsThatDay() {
+    // when
+    var alarm = of("ALARM", "SET", "이벤트 연락 확인", "", "2026-12-24T10:33", "");
+    // then
+    assertEquals(PhoneIntent.Kind.ALARM, alarm.kind);
+    assertEquals(10, alarm.hour);
+    assertEquals(33, alarm.minute);
+    assertEquals(PhoneIntent.epochMillis("2026-12-24T10:33", SEOUL), alarm.beginMillis);
+  }
+
+  @Test
+  public void givenTimeOnlyAlarm_thenNoDay() {
+    // when
+    var alarm = of("ALARM", "SET", "", "", "07:00", "");
+    // then
+    assertEquals(0, alarm.beginMillis);
+  }
 }

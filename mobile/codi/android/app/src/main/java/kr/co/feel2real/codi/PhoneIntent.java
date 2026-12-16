@@ -87,11 +87,19 @@ final class PhoneIntent {
     switch (app == null ? "" : app) {
       case "ALARM": {
         if (!a.equals("SET")) return null;
-        Matcher time = TIME.matcher(w);
+        // 날짜가 있으면 그날 그 시각(원장 2026-12-16 「12/24 10:33 알람」), 없으면 가장 가까운 그 시각.
+        long at = 0;
+        String clock = w;
+        if (DATE_TIME.matcher(w).matches()) {
+          at = epochMillis(w, zone);
+          if (at < 0) return null;
+          clock = w.substring(w.indexOf('T') + 1);
+        }
+        Matcher time = TIME.matcher(clock.length() > 5 ? clock.substring(0, 5) : clock);
         if (!time.matches()) return null;
         int h = Integer.parseInt(time.group(1)), min = Integer.parseInt(time.group(2));
         if (h > 23 || min > 59) return null;
-        return new PhoneIntent(Kind.ALARM, t, "", "", h, min, 0, 0, 0);
+        return new PhoneIntent(Kind.ALARM, t, "", "", h, min, 0, at, 0);
       }
       case "TIMER":
         if (!a.equals("START") || length < 1 || length > 1440) return null;

@@ -3,6 +3,8 @@
 
     <!-- 코디 카드의 「알람 맞추기」: 시계 앱의 알람 화면을 공식 intent 로 연다(일반 권한, 설치 시 자동). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- 코디가 날짜까지 정확한 시각에 알람을 맞춘다(사람이 설정에서 한 번 허용). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <queries>
         <package android:name="com.anthropic.claude" />
@@ -120,6 +122,9 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
         </activity>
+
+        <!-- 코디 알람(원장 2026-12-16): 코디가 직접 맞춘 알람이 울릴 때 -->
+        <receiver android:name=".CodiAlarm" android:exported="false" />
 
         <receiver
             android:name=".CodiWidgetProvider"
