@@ -251,7 +251,9 @@ public class CodiAgentMcp {
     long academy = access.requireAcademy(principal);
     var reply = askNow(principal.forCodiAcademy(academy), academy, args);
     reply.remove("panelLine");
-    reply.put("note", "보내기를 시작했습니다(사용자에게 다시 묻지 않음). 답은 비서방에 도착 순서대로 올라오니 assistant_room_read로 읽어 정리하세요."
+    reply.put("note", "보내기를 시작했습니다(사용자에게 다시 묻지 않음). 답은 비서방에 도착 순서대로 올라옵니다."
+        + " 방을 처음부터 읽지 말고 assistant_room_read {roomId, afterPostId}로 이 질문 뒤의 새 글만 읽으세요."
+        + " 비서가 앱에서 답을 만드는 데 1~3분 걸리니, 새 글이 없으면 사용자에게 「묻는 중」이라고 한 줄 알리고 30초쯤 뒤 다시 읽습니다. 웹 검색으로 대신 답하지 않습니다."
         + " 「지시 채우기」로 가는 비서(route HANDOFF)는 사용자가 휴대폰에서 그 단추로 보냅니다.");
     return reply;
   }

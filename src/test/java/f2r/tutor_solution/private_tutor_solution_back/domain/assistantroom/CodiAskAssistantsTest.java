@@ -587,4 +587,17 @@ class CodiAskAssistantsTest {
     // then
     assertThat(ran).containsExactly("background");
   }
+
+  @Test
+  void givenQuestionPost_whenReplyIsBuilt_thenItTellsWhereNewAnswersStart() {
+    // given: 질문 글이 방 7의 812번
+    var out = new java.util.LinkedHashMap<String, Object>();
+    // when
+    CodiAskAssistants.readFrom(out, 7L, 812L);
+    var none = new java.util.LinkedHashMap<String, Object>();
+    CodiAskAssistants.readFrom(none, null, 812L);
+    // then: 그 뒤의 새 글만 읽을 자리를 준다(방을 모르면 비움)
+    org.assertj.core.api.Assertions.assertThat(out).containsEntry("roomId", 7L).containsEntry("afterPostId", 812L);
+    org.assertj.core.api.Assertions.assertThat(none).isEmpty();
+  }
 }
