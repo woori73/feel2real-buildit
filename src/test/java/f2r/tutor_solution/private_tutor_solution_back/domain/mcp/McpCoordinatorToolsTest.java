@@ -395,6 +395,33 @@ class McpCoordinatorToolsTest {
     assertThat(tutorNames).doesNotContain("f2r_gov_support_list");
   }
 
+  @Test
+  void givenAdminAndTutor_whenListingTools_thenMemberTempPasswordIsAdminOnlyDraft() {
+    // given
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "tutorPolicy",
+        new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy("5"));
+    var gateway = new McpGateway(null, oauth, null, null, null, null, null);
+    var admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
+    var pilot = new AuthenticatedPrincipal(5L, "pilot", "TUTOR");
+
+    // when
+    var adminTools = gateway.tools(new McpOAuth.Identity("g1", admin, Set.of(McpOAuth.COORD_DRAFT)));
+    var pilotNames = gateway.tools(new McpOAuth.Identity("g2", pilot, Set.of(McpOAuth.COORD_DRAFT)))
+        .stream().map(t -> (String) t.get("name")).toList();
+
+    // then
+    assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_member_temp_password");
+    assertThat(McpGateway.ONBOARDING_COORD_TOOLS).doesNotContain("f2r_member_temp_password");
+    var tool = adminTools.stream().filter(t -> "f2r_member_temp_password".equals(t.get("name"))).findFirst().orElseThrow();
+    assertThat((String) tool.get("description")).contains("f2r_confirm").contains("메일로만");
+    assertThat(pilotNames).doesNotContain("f2r_member_temp_password");
+    assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_newstart_answer");
+    var answer = adminTools.stream().filter(t -> "f2r_newstart_answer".equals(t.get("name"))).findFirst().orElseThrow();
+    assertThat((String) answer.get("description")).contains("f2r_confirm").contains("운영자 답변 완료");
+    assertThat(pilotNames).doesNotContain("f2r_newstart_answer");
+  }
+
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.CsvSource({"6,coord:draft,coord_role_required", "5,catalog:read,coord_admin_consent_required"})
   void givenUnlistedTutorOrMissingConsent_whenCallingGovSupport_thenDenied(long uid, String scope, String reason) {

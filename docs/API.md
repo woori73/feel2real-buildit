@@ -1064,6 +1064,7 @@ LMS 주소가 성립하지 않는다(404).
 - 기록: `temporary_password_issues`에 대상·발급자·발급 시각, `expires_at=NULL`. 비밀번호 없음.
 - 실패: 회원 없음·(가입 이메일도 받는 주소도 없음)/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
 - 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 회원은 발급 창의 받는 주소 칸을 쓴다.
+- 코디 도구(MCP) `f2r_member_temp_password` (ADMIN·coord:draft 전용, 원장 TUTOR 불가): `{requestId, loginId, email?}`로 초안(kind `MEMBER_TEMP_PASSWORD`)을 만든다. 초안·결과에는 아이디와 가린 받는 주소만 보인다. 가입 이메일이 있으면 그 주소, 없으면 email(생략 시 「아이디@naver.com」). 관리자가 대화에서 동의해 `f2r_confirm`(또는 승인 화면 버튼)해야 위 발급과 같은 서비스로 발송한다. 대시보드 빠른 승인 불가, `f2r_undo` 불가.
 
 ### ✅ POST /api/auth/password-reset/confirm
 
@@ -5119,6 +5120,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - `GET /{id}` — 상담 상세 한 화면(§3: 닉네임/연결 허용한 채무상황(`linkDebt`일 때만)/현재 A to Z 단계 title·url/이번 질문/이전 대화(시간순, AI_RESEARCH 포함 운영자만)/관련 지피지기 실제 사례). 열람 시 NEW→AWAITING_ANSWER 전이·읽음 갱신.
 - `POST /{id}/research` — `[지피지기에게 조사시키기]`: 회원 최신 질문을 `JipijigiSanitizer.mask`(이름·닉네임·표시별명 + 연락처/주민번호/계좌/이메일)로 **익명화한 뒤** `NewStartAiChatService.ask`/`askOfficial`에 조사. 결과는 **운영자 전용** `AI_RESEARCH` 메시지로만 저장하고 회원에게 자동 전송하지 않는다(상태·정렬 시각 미변경). 200 `ConsultationMessageView(authorRole=AI_RESEARCH)`.
 - `POST /{id}/answer`(`{content}`) — `[회원에게 답변]`: 운영자가 읽고 수정·보완한 텍스트만 OPERATOR 메시지로 회원 비공개 스레드에 전달. 상태 OPERATOR_ANSWERED. 200 `ConsultationMessageView(authorRole=OPERATOR)`.
+- 코디 도구(MCP) `f2r_newstart_answer` (ADMIN·coord:draft 전용): `{requestId, consultationId, content}`로 초안(kind `NEWSTART_ANSWER`, 상담 번호·지금 상태·글자 수·첫 줄)을 만들고, 관리자가 대화에서 동의해 `f2r_confirm`해야 위 `/answer`와 같은 서비스로 등록한다. 결과에 바뀐 상태(`statusLabel`)를 다시 읽어 준다. 대시보드 빠른 승인·`f2r_undo` 불가.
 - 400 처리: `IllegalArgumentException`(빈/초과 본문, 조사할 회원 질문 없음) → `{"status":"error","errorMessage"}`.
 - 화면 진입: `/newstart/consultations`(공개 셸), `/admin/newstart/consultations`(ROLE_ADMIN).
 

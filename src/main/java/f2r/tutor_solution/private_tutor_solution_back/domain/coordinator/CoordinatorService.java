@@ -101,6 +101,12 @@ public class CoordinatorService {
   private HitReports hitReports;
 
   @Autowired(required = false)
+  private CoordMemberTempPassword memberTempPasswords;
+
+  @Autowired(required = false)
+  private CoordNewStartAnswer newStartAnswers;
+
+  @Autowired(required = false)
   private CoordLedgerFileImport ledgerFiles;
 
   @Autowired(required = false)
@@ -796,6 +802,45 @@ public class CoordinatorService {
     return saveDraft(p, "MCP", clientName, req, heading.businessId(), draft, baseUrl);
   }
 
+  /**
+   * 관리자 코디 도구: 회원 한 명에게 임시 비밀번호 메일을 보내는 초안(원장 지시 2026-12-16).
+   * 원장이 대화에서 동의(f2r_confirm)하거나 승인 화면에서 눌러야 발송한다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestMemberTempPassword(AuthenticatedPrincipal p, String clientName, String requestId,
+      String loginId, String email, String baseUrl) {
+    if (p == null || !"ADMIN".equals(p.role())) throw new AccessDeniedException("관리자만 쓸 수 있습니다.");
+    if (memberTempPasswords == null) throw new IllegalStateException("임시 비밀번호 발송을 쓸 수 없습니다.");
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      if (!CoordMemberTempPassword.KIND.equals(existing.get().getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return view(existing.get(), baseUrl, false);
+    }
+    return saveDraft(p, "MCP", clientName, req, allowedBusiness(p, null),
+        memberTempPasswords.prepare(p, loginId, email), baseUrl);
+  }
+
+  /** 관리자 코디 도구: NewStart 상담 한 건에 운영자 답변을 등록하는 초안(원장 지시 2026-12-17). 동의해야 회원에게 전달된다. */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestNewStartAnswer(AuthenticatedPrincipal p, String clientName, String requestId,
+      Long consultationId, String content, String baseUrl) {
+    if (p == null || !"ADMIN".equals(p.role())) throw new AccessDeniedException("관리자만 쓸 수 있습니다.");
+    if (newStartAnswers == null) throw new IllegalStateException("상담 답변 등록을 쓸 수 없습니다.");
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      if (!CoordNewStartAnswer.KIND.equals(existing.get().getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return view(existing.get(), baseUrl, false);
+    }
+    return saveDraft(p, "MCP", clientName, req, allowedBusiness(p, null),
+        newStartAnswers.prepare(p, consultationId, content), baseUrl);
+  }
+
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> requestLedgerChange(AuthenticatedPrincipal p, String clientName, String action,
       String requestId, Long businessId, JsonNode args, String baseUrl) {
@@ -1161,6 +1206,13 @@ public class CoordinatorService {
             + (JSON.readTree(j.getResultJson()).hasNonNull("inviteCardPath") ? " 학생 안내 카드를 열어 카톡으로 공유하세요." : ""));
       } else if (KIND_STUDENT_INVITE.equals(j.getKind())) {
         out.put("message", "학생 안내 카드를 만들었습니다. 카드에서 학생별로 개인 카톡으로 공유하세요.");
+      } else if (CoordNewStartAnswer.KIND.equals(j.getKind())) {
+        var r = JSON.readTree(j.getResultJson());
+        out.put("message", "상담 " + r.path("consultationId").asLong() + "번에 운영자 답변을 등록했습니다. 지금 상태: "
+            + r.path("statusLabel").asString("") + ".");
+      } else if (CoordMemberTempPassword.KIND.equals(j.getKind())) {
+        out.put("message", "임시 비밀번호를 " + JSON.readTree(j.getResultJson()).path("sentTo").asString("")
+            + "로 보냈습니다. 회원에게 메일함(스팸함 포함)을 확인하라고만 알려 주세요. 비밀번호는 전달하지 않습니다.");
       } else if (ledgerChange(j.getKind()) || CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
         out.put("message", JSON.readTree(j.getResultJson()).path("label").asText());
       } else {
@@ -1189,6 +1241,10 @@ public class CoordinatorService {
     if (KIND_HIT_REPORT.equals(j.getKind())) {
       throw new IllegalStateException("적중 리포트 화면에서 공유 링크를 회수하거나 판정을 정정해 주세요.");
     }
+    if (CoordMemberTempPassword.KIND.equals(j.getKind()))
+      throw new IllegalStateException("보낸 임시 비밀번호는 되돌릴 수 없습니다. 필요하면 새로 발급해 주세요.");
+    if (CoordNewStartAnswer.KIND.equals(j.getKind()))
+      throw new IllegalStateException("회원에게 전달한 답변은 되돌릴 수 없습니다. 필요하면 상담에 정정 답변을 남겨 주세요.");
     if (CoordMonthlyBilling.isKind(j.getKind())) throw new IllegalStateException("청구·입금 기록 정정은 수납 화면에서 확인해 주세요.");
     if (CoordLedgerFileImport.KIND.equals(j.getKind()))
       throw new IllegalStateException("장부에 저장한 거래는 원본과 함께 보존합니다. 장부 화면에서 정정해 주세요.");
@@ -1285,9 +1341,28 @@ public class CoordinatorService {
     if (ledgerChange(j.getKind()) && !ownerDecision(actor)) {
       throw new IllegalStateException("장부 변경은 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
+    if (CoordMemberTempPassword.KIND.equals(j.getKind()) && (!ownerDecision(actor) || !"ADMIN".equals(p.role()))) {
+      throw new IllegalStateException("임시 비밀번호 발송은 관리자가 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
+    if (CoordNewStartAnswer.KIND.equals(j.getKind()) && (!ownerDecision(actor) || !"ADMIN".equals(p.role()))) {
+      throw new IllegalStateException("상담 답변은 관리자가 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
+    if (CoordNewStartAnswer.KIND.equals(j.getKind())) {
+      var result = newStartAnswers.execute(p, plan);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "NewStart 상담 운영자 답변");
+      return;
+    }
+    if (CoordMemberTempPassword.KIND.equals(j.getKind())) {
+      // 메일 접수 실패면 예외로 되돌린다(서비스가 비밀번호·발급 기록을 바꾸지 않음).
+      var result = memberTempPasswords.execute(p, plan);
+      j.complete(JSON.writeValueAsString(result), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "임시 비밀번호 메일 발송");
+      return;
+    }
     if (KIND_HIT_REPORT.equals(j.getKind())) {
       long reportId = plan.path("reportId").asLong();
       hitReports.confirm(p, reportId, plan.path("revision").asLong());
