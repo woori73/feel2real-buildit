@@ -1,0 +1,79 @@
+package kr.co.feel2real.codi;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.UUID;
+import org.json.JSONObject;
+import org.junit.Test;
+
+public class FloatingTalkTest {
+  @Test
+  public void givenSpokenWords_whenRequest_thenVoiceTurnInCurrentConversation() throws Exception {
+    // given
+    UUID id = UUID.fromString("11111111-2222-3333-4444-555555555555");
+    // when
+    JSONObject body = new JSONObject(FloatingTalk.request("  이 화면 요약해 줘 ", id));
+    // then
+    assertEquals(id.toString(), body.getString("requestId"));
+    assertEquals("이 화면 요약해 줘", body.getString("message"));
+    assertTrue(body.getBoolean("voiceInput"));
+    assertFalse(body.has("conversationId"));
+  }
+
+  @Test
+  public void givenMarkdownAnswer_whenAnswer_thenPlainTextForThatScreen() {
+    // given
+    String body = "{\"message\":\"## 결과\\n**3건** 찾았어요\\n- 첫째\\n- 둘째\"}";
+    // when
+    String shown = FloatingTalk.answer(body);
+    // then
+    assertEquals("결과\n3건 찾았어요\n· 첫째\n· 둘째", shown);
+  }
+
+  @Test
+  public void givenEmptyOrBrokenBody_whenAnswer_thenNull() {
+    // given / when / then
+    assertNull(FloatingTalk.answer(""));
+    assertNull(FloatingTalk.answer("{\"message\":\"  \"}"));
+    assertNull(FloatingTalk.answer("<html>"));
+  }
+
+  @Test
+  public void givenLongAnswer_whenAnswer_thenClipped() {
+    // given
+    String body = "{\"message\":\"" + "가".repeat(1000) + "\"}";
+    // when
+    String shown = FloatingTalk.answer(body);
+    // then
+    assertEquals(FloatingTalk.ANSWER_CHARS, shown.length());
+    assertTrue(shown.endsWith("…"));
+  }
+
+  @Test
+  public void givenServerRefusal_whenRefusal_thenItsMessageOrDefault() {
+    // given / when / then
+    assertEquals("이전 답변을 마친 뒤 다시 보내 주세요.", FloatingTalk.refusal("{\"message\":\"이전 답변을 마친 뒤 다시 보내 주세요.\"}"));
+    assertEquals(FloatingTalk.FAILED, FloatingTalk.refusal(""));
+  }
+
+  @Test
+  public void givenNoiseOrWords_whenWorthSending_thenOnlyRealWords() {
+    // given / when / then
+    assertFalse(FloatingTalk.worthSending(null));
+    assertFalse(FloatingTalk.worthSending(" 어 "));
+    assertTrue(FloatingTalk.worthSending("카톡 열어"));
+  }
+
+  @Test
+  public void givenStates_whenShown_thenOnlyOverOtherAppsWithoutCallOrClose() {
+    // given / when / then
+    assertTrue(FloatingTalk.shown(false, true, false, false));
+    assertFalse(FloatingTalk.shown(true, true, false, false));
+    assertFalse(FloatingTalk.shown(false, false, false, false));
+    assertFalse(FloatingTalk.shown(false, true, true, false));
+    assertFalse(FloatingTalk.shown(false, true, false, true));
+  }
+}

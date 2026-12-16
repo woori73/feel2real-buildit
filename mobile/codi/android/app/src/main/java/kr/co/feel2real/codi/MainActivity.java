@@ -131,6 +131,7 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
         CodiCallService.appVisible(true);
         TaskBubble.stop();
+        FloatingCodi.appShown();
     }
 
     @Override
@@ -139,6 +140,8 @@ public class MainActivity extends BridgeActivity {
         CodiCallService.appVisible(false);
         // 휴대폰 작업이 다른 앱에서 돌아가면 그 화면 위에 코디가 하는 일·원장님 차례를 보인다.
         TaskBubble.watch(this);
+        // 다른 앱을 보는 동안 떠 있는 코디: 누르고 말하면 그 화면에서 답을 본다(원장 2026-12-16).
+        FloatingCodi.appHidden(this);
     }
 
     @Override

@@ -1,0 +1,84 @@
+package kr.co.feel2real.codi;
+
+import java.util.UUID;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * 떠 있는 코디(원장 2026-12-16 「지금 보는 앱에서 말로 지시하고 그 화면에서 결과 보기」)의 판단만 모은 곳. 안드로이드 화면 없이 시험한다.
+ *
+ * <p>말한 것을 코디 대화(지금 이어 가던 대화)에 그대로 보내고, 코디의 답을 그 앱 화면에 보인다. 코디 앱에서 보낸 말과 같은 길이라
+ * 코디 화면을 다시 열면 같은 대화가 이어져 있다.
+ */
+final class FloatingTalk {
+  private FloatingTalk() {}
+
+  static final String PATH = "/api/dashboard/codi-agent/conversation";
+  static final String FACE = "코디";
+  static final String LISTENING = "듣고 있어요… 말씀하세요";
+  static final String THINKING = "코디가 하는 중…";
+  static final String SPEAK = "말하기";
+  static final String SEND = "보내기";
+  static final String OPEN = "코디 열기";
+  static final String CLOSE = "닫기";
+  static final String HINT = "말하거나 여기에 쓰세요";
+  static final String FAILED = "코디에 닿지 못했어요. 잠시 뒤 다시 말씀해 주세요.";
+  static final String NO_MIC = "마이크를 쓸 수 없어요. 글로 써 주세요(코디 앱에서 마이크 허용).";
+  static final int ANSWER_CHARS = 600;
+  static final long TIMEOUT_MS = 180_000;
+
+  /** 보낼 글: 코디 앱에서 말로 보낸 것과 같은 모양(voiceInput=true). 이어 가던 대화에 붙는다(conversationId 없음). */
+  static String request(String said, UUID requestId) throws JSONException {
+    return new JSONObject()
+        .put("requestId", requestId.toString())
+        .put("message", said == null ? "" : said.trim())
+        .put("voiceInput", true)
+        .toString();
+  }
+
+  /** 받은 답에서 그 화면에 보일 글. 읽지 못하면 null. */
+  static String answer(String body) {
+    if (body == null || body.isEmpty()) return null;
+    try {
+      String text = new JSONObject(body).optString("message", "").trim();
+      if (text.isEmpty()) return null;
+      return clip(plain(text));
+    } catch (JSONException bad) {
+      return null;
+    }
+  }
+
+  /** 서버가 거절했을 때 그 이유(있으면). */
+  static String refusal(String body) {
+    if (body == null || body.isEmpty()) return FAILED;
+    try {
+      String message = new JSONObject(body).optString("message", "").trim();
+      return message.isEmpty() ? FAILED : clip(message);
+    } catch (JSONException bad) {
+      return FAILED;
+    }
+  }
+
+  /** 말풍선은 글자 그대로 보인다: 굵게·제목 같은 표시 부호를 걷어 낸다. */
+  static String plain(String text) {
+    return text.replaceAll("(?m)^#{1,6}\\s*", "")
+        .replace("**", "")
+        .replaceAll("(?m)^\\s*[-*]\\s+", "· ")
+        .replaceAll("\\n{3,}", "\n\n")
+        .trim();
+  }
+
+  static String clip(String text) {
+    return text.length() <= ANSWER_CHARS ? text : text.substring(0, ANSWER_CHARS - 1) + "…";
+  }
+
+  /** 보낼 만한 말인가(빈 말·한 글자 잡음은 보내지 않는다). */
+  static boolean worthSending(String said) {
+    return said != null && said.trim().length() >= 2;
+  }
+
+  /** 떠 있는 코디를 보일까: 코디 앱이 안 보이고, 다른 앱 위 표시가 허용됐고, 코디 통화의 떠 있는 코디가 없을 때. */
+  static boolean shown(boolean appVisible, boolean overlayAllowed, boolean inCall, boolean closedByUser) {
+    return !appVisible && overlayAllowed && !inCall && !closedByUser;
+  }
+}

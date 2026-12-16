@@ -105,6 +105,7 @@ final class TaskBubble {
         if (running) {
             everShown = true;
             PhoneNow.Look look = PhoneNow.look(true, yourTurn, ask, askFree);
+            FloatingCodi.working(look == PhoneNow.Look.WATCHING);
             String shown = look == PhoneNow.Look.ASK || look == PhoneNow.Look.ASK_TEXT ? "코디: " + ask : line;
             main.post(() -> show(look, PhoneNow.clip(shown)));
         }
@@ -113,6 +114,7 @@ final class TaskBubble {
         } else if (everShown) {
             // 코디 화면으로 돌아가지 않는다: 결과를 그 앱 화면에 보인다(원장 2026-12-16).
             String done = PhoneNow.finished(lastResult);
+            FloatingCodi.working(false);
             main.post(() -> show(PhoneNow.Look.FINISHED, done));
             main.postDelayed(TaskBubble::stop, PhoneNow.DONE_MS);
         }
