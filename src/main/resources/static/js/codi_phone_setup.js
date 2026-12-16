@@ -4,7 +4,8 @@
   'use strict';
 
   /**
-   * @param info CodiHelper.status() 결과 {forkInstalled, canInstall, installAllowed, canConnect, accessibilityOn}
+   * @param info CodiHelper.status() 결과 {forkInstalled, canInstall, installAllowed, canConnect, accessibilityOn,
+   *             builtin: 코디 손, linked: 코디 손이 주소·열쇠를 쥐고 있음(코디 손일 때만)}
    * @param ctx {online: 서버가 본 휴대폰 접속, paired: 이번에 도우미와 연결함, hasToken: 열쇠 있음, mayIssue: 사람이 눌러 시작함,
    *             askedAccess: 접근성 화면을 이미 한 번 열었음, issued: 서버에 이미 열쇠가 있음(도우미가 쥐고 있을 수 있음),
    *             graceOver: 도우미가 스스로 다시 붙기를 RECONNECT_GRACE_MS 동안 기다렸는데도 오지 않음}
@@ -23,7 +24,9 @@
       if (c.hasToken) return 'connect';
       // 이미 열쇠가 있으면 도우미가 그 열쇠로 스스로 다시 붙는 중일 수 있다(배포·다른 앱에 간 동안 끊김). 새 열쇠는 도우미 열쇠를
       // 무효로 만들어 연결을 아예 끊으므로, 도우미가 한 바퀴(최대 30초) 다시 붙어 볼 시간을 먼저 준다.
-      if (c.issued && !c.graceOver) return 'reconnecting';
+      // 단, 코디 손이 연결 정보를 쥐고 있지 않으면(옛 코디 도우미 앱이 받은 열쇠·앱을 지웠다 다시 설치) 다시 붙을 손이 없다: 기다리지 않는다.
+      const nobodyHoldsKey = info.builtin && info.linked === false;
+      if (c.issued && !c.graceOver && !nobodyHoldsKey) return 'reconnecting';
       return c.mayIssue ? 'issue' : 'manual';
     }
     if (!info.accessibilityOn) {
@@ -49,18 +52,18 @@
     manual: '아래 순서대로 해 주세요.',
   };
 
-  /** 코디 손(코디 앱 안 화면 조작)일 때 달라지는 줄: 따로 설치할 앱이 없고, 접근성에서 「코디」를 켠다. */
+  /** 코디 손(코디 앱 안 화면 조작)일 때 달라지는 줄: 따로 설치할 앱이 없고, 접근성에서 「코디 손」을 켠다. */
   const SAY_BUILTIN = {
     connect: '연결하는 중이에요.',
     reconnecting: '코디가 다시 연결하는 중이에요. 잠시만 기다려 주세요.',
-    accessibility: '이제 「코디」 스위치만 켜면 돼요. 제가 그 화면을 열고, 어디를 누를지 화면 아래에 계속 알려 드려요. 켜면 코디로 저절로 돌아와요.',
+    accessibility: '이제 접근성에서 「코디 손」을 눌러 맨 위 스위치만 켜면 돼요(「코디 도우미」가 아니고, 아래 「바로가기」 스위치도 아니에요). 제가 그 화면을 열고, 어디를 누를지 화면 아래에 계속 알려 드려요. 켜면 코디로 저절로 돌아와요.',
     restricted: '안드로이드가 링크로 받은 앱의 화면 조작 스위치를 잠가 두었어요(「제한된 설정」). 고장이 아니에요. ' +
       '아래 「잠금 풀러 가기」를 누르면 제가 그 화면을 열고, 누를 곳(오른쪽 위 ⋮ → 「제한된 설정 허용」 → 지문)을 화면 아래에 계속 알려 드려요. ' +
-      '풀리면 「코디」 켜는 화면까지 제가 이어서 열어요.',
+      '풀리면 「코디 손」 켜는 화면까지 제가 이어서 열어요.',
   };
 
   /** 길잡이 단추 글(코디가 화면을 열고 누를 곳을 띄운다). */
-  const GUIDE_BUTTON = { restricted: '잠금 풀러 가기', accessibility: '「코디」 켜는 화면 열기' };
+  const GUIDE_BUTTON = { restricted: '잠금 풀러 가기', accessibility: '「코디 손」 켜는 화면 열기' };
 
   /** 단계 한 줄(코디 손이면 그 문구). */
   function say(step, builtin) {

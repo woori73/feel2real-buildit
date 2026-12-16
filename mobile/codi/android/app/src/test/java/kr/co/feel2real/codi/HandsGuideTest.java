@@ -48,7 +48,9 @@ public class HandsGuideTest {
     String access = HandsGuide.line(HandsGuide.ACCESSIBILITY);
     // then
     assertTrue(restricted.contains("⋮") && restricted.contains("제한된 설정 허용"));
-    assertTrue(access.contains("「코디」") && access.contains("허용"));
+    assertTrue(access.contains("「코디 손」") && access.contains("허용") && access.contains("맨 위 스위치") && access.contains("바로가기 아님"));
+    assertTrue(restricted.startsWith("코디 손 켜기") && access.startsWith("코디 손 켜기"));
+    assertTrue(restricted.length() <= 45 && access.length() <= 45);
     assertEquals("", HandsGuide.line("other"));
   }
 
@@ -89,5 +91,28 @@ public class HandsGuideTest {
     assertTrue(HandsGuide.known("accessibility"));
     assertFalse(HandsGuide.known("install"));
     assertFalse(HandsGuide.known(null));
+  }
+
+  @Test
+  public void givenAccessibilityStepButCodiLocked_whenStepFor_thenUnlockFirst() {
+    // given: 접근성 목록에서 「코디」가 흐리게 잠겨 있음(원장 2026-12-16 폴드6)
+    // when
+    String locked = HandsGuide.stepFor(HandsGuide.ACCESSIBILITY, true);
+    String open = HandsGuide.stepFor(HandsGuide.ACCESSIBILITY, false);
+    String unknown = HandsGuide.stepFor(HandsGuide.ACCESSIBILITY, null);
+    // then
+    assertEquals(HandsGuide.RESTRICTED, locked);
+    assertEquals(HandsGuide.ACCESSIBILITY, open);
+    assertEquals(HandsGuide.ACCESSIBILITY, unknown);
+  }
+
+  @Test
+  public void givenGuideTicks_whenDecidingToShowLine_thenOnlyEveryThirdTickSoAndroidDoesNotBlockIt() {
+    // given: 3.5초마다 도는 길잡이(원장 2026-12-16: 매번 띄우면 알림 한도로 막혔다)
+    // when / then: 0·3·6번째만 띄운다
+    assertTrue(HandsGuide.showLine(0));
+    assertFalse(HandsGuide.showLine(1));
+    assertFalse(HandsGuide.showLine(2));
+    assertTrue(HandsGuide.showLine(3));
   }
 }

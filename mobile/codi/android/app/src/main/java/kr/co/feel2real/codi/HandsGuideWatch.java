@@ -76,6 +76,12 @@ final class HandsGuideWatch {
     return handsOn(context);
   }
 
+  /** 코디 앱으로 돌아오면 안내를 멈춘다(원장 2026-12-16: 코디 대화 화면·자판 위에 계속 떴다). */
+  static synchronized void stop() {
+    if (running != null) MAIN.removeCallbacks(running);
+    running = null;
+  }
+
   private static synchronized void start(Context app, String step) {
     if (running != null) MAIN.removeCallbacks(running);
     final int[] tick = {0};
@@ -83,12 +89,24 @@ final class HandsGuideWatch {
     running = new Runnable() {
       @Override
       public void run() {
+        String step = HandsGuide.stepFor(now[0], restricted(app));
+        if (!step.equals(now[0])) {
+          // 「코디」가 흐리게 잠겨 있다: 앱 정보 화면을 열어 잠금부터 풀게 한다(풀리면 onDone이 접근성 화면을 다시 연다).
+          now[0] = step;
+          tick[0] = 0;
+          try {
+            app.startActivity(intent(app, step).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+          } catch (RuntimeException ignored) {
+            // 못 열면 안내 글만
+          }
+        }
         boolean ok = satisfied(app, now[0]);
-        if (!HandsGuide.keepGoing(tick[0]++, ok)) {
+        int turn = tick[0]++;
+        if (!HandsGuide.keepGoing(turn, ok)) {
           if (ok) onDone(app, now, tick, this);
           return;
         }
-        Toast.makeText(app, HandsGuide.line(now[0]), Toast.LENGTH_LONG).show();
+        if (HandsGuide.showLine(turn)) Toast.makeText(app, HandsGuide.line(now[0]), Toast.LENGTH_LONG).show();
         MAIN.postDelayed(this, HandsGuide.TICK_MS);
       }
     };

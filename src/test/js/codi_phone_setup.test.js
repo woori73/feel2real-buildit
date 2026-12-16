@@ -121,6 +121,24 @@ test('given 열쇠가 이미 있고 도우미가 잠깐 끊김(다른 앱에 갔
   assert.ok(setup.RECONNECT_GRACE_MS > 36000, '도우미 최대 간격 30초+20%보다 길게 기다린다');
 });
 
+test('given 서버엔 옛 도우미 앱 열쇠가 있고 코디 손은 연결 정보가 없음 when 다음 단계 then 기다리지 않고 바로 새 열쇠', () => {
+  // given: 코디 손(코디 앱 안)·접근성 켜짐, 서버는 열쇠 발급됨·접속 없음
+  const hands = { builtin: true, forkInstalled: true, canInstall: false, installAllowed: true, canConnect: true, accessibilityOn: true };
+  const ctx = { online: false, hasToken: false, mayIssue: true, issued: true };
+
+  // when
+  const empty = nextStep({ ...hands, linked: false }, ctx);
+  const holding = nextStep({ ...hands, linked: true }, ctx);
+  const oldApp = nextStep({ ...hands, linked: undefined }, ctx);
+  const emptyWithToken = nextStep({ ...hands, linked: false }, { ...ctx, hasToken: true });
+
+  // then: 손이 빈손이면 40초 「다시 연결 중」 없이 새 열쇠 → 손에 넘김, 쥐고 있으면 예전처럼 기다린다
+  assert.equal(empty, 'issue');
+  assert.equal(holding, 'reconnecting');
+  assert.equal(oldApp, 'reconnecting');
+  assert.equal(emptyWithToken, 'connect');
+});
+
 test('given 내 폰 연결 화면 when 다시 연결 중 then 기다린 뒤에만 새 열쇠를 받고 상태 글은 다시 연결 중', () => {
   // given
   const page = fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/codi_phone.js'), 'utf8');
@@ -161,8 +179,8 @@ test('givenBuiltinHands_whenSay_thenCodiWordingWithoutHelperApp', () => {
   const builtin = Setup.say('accessibility', true);
   const helper = Setup.say('accessibility', false);
   // then
-  assert.ok(builtin.includes('「코디」'));
-  assert.ok(!builtin.includes('도우미'));
+  assert.ok(builtin.includes('「코디 손」') && builtin.includes('「코디 도우미」가 아니고') && builtin.includes('맨 위 스위치'));
+  assert.ok(!builtin.includes('설치'));
   assert.ok(helper.includes('코디 도우미'));
   assert.strictEqual(Setup.say('waitOnline', true), Setup.SAY.waitOnline);
 });

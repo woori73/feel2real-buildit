@@ -76,4 +76,24 @@ public class FloatingTalkTest {
     assertFalse(FloatingTalk.shown(false, true, true, false));
     assertFalse(FloatingTalk.shown(false, true, false, true));
   }
+
+  @Test
+  public void givenSmallOrBigFingerMove_whenIsDrag_thenOnlyBigMoveDrags() {
+    // given / when / then
+    assertFalse(FloatingTalk.isDrag(3, 4, 10));
+    assertTrue(FloatingTalk.isDrag(30, 0, 10));
+  }
+
+  @Test
+  public void givenFingerMovesUpLeft_whenMoved_thenWindowMovesAwayFromBottomRightWithinScreen() {
+    // given: 오른쪽 아래 기준 x=40, y=300
+    // when
+    int[] upLeft = FloatingTalk.moved(40, 300, -100, -200, 1000, 2000);
+    int[] offScreen = FloatingTalk.moved(40, 300, 500, 900, 1000, 2000);
+    // then
+    assertEquals(140, upLeft[0]);
+    assertEquals(500, upLeft[1]);
+    assertEquals(0, offScreen[0]);
+    assertEquals(0, offScreen[1]);
+  }
 }

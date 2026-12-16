@@ -66,13 +66,25 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private String[] readLink() {
+    return readLink(this);
+  }
+
+  private static String[] readLink(Context context) {
     try {
-      File file = new File(getFilesDir(), LINK_FILE);
+      File file = new File(context.getFilesDir(), LINK_FILE);
       if (!file.exists()) return null;
       return HandsWire.readLink(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
     } catch (IOException unreadable) {
       return null;
     }
+  }
+
+  /**
+   * 손이 쥔 연결 정보(주소·열쇠)가 있는가. 없으면 서버에 열쇠가 있어도(옛 코디 도우미 앱이 받은 열쇠) 손은 스스로 다시 붙지 못한다
+   * → 화면은 「다시 연결 중」으로 기다리지 않고 바로 새 열쇠를 받아 손에 준다.
+   */
+  static boolean hasLink(Context context) {
+    return readLink(context) != null;
   }
 
   @Override

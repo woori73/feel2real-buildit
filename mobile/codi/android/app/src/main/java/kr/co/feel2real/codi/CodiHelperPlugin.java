@@ -138,6 +138,7 @@ public class CodiHelperPlugin extends Plugin {
       out.put("canInstall", false);
       out.put("installAllowed", true);
       out.put("accessibilityOn", handsOn());
+      out.put("linked", CodiHands.hasLink(getContext()));
       Boolean locked = HandsGuideWatch.restricted(getContext());
       if (locked != null) out.put("restricted", locked.booleanValue());
       out.put("guide", true);

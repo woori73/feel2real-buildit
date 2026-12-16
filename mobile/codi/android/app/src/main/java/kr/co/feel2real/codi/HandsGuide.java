@@ -37,22 +37,38 @@ final class HandsGuide {
 
   /** 그 화면 위에 띄울 「어디를 누르세요」 한 줄. */
   static String line(String step) {
-    if (RESTRICTED.equals(step)) return "코디 길잡이: 오른쪽 위 ⋮(점 세 개) → 「제한된 설정 허용」을 누르고 지문(화면 잠금)을 확인해 주세요.";
-    if (ACCESSIBILITY.equals(step)) return "코디 길잡이: 「설치된 앱」 → 「코디」 → 스위치 켜기 → 「허용」을 눌러 주세요. 켜면 코디로 돌아가요.";
+    // 토스트는 두 줄에서 잘린다(원장 2026-12-16 실사용: 「…」로 끝나 무엇을 하는지 몰랐다) → 목적을 앞에, 짧게.
+    if (RESTRICTED.equals(step)) return "코디 손 켜기 1/2: 오른쪽 위 ⋮ → 「제한된 설정 허용」 → 지문";
+    if (ACCESSIBILITY.equals(step)) return "코디 손 켜기: 「코디 손」 → 맨 위 스위치 → 「허용」 (바로가기 아님)";
     return "";
   }
 
   /** 단계를 마쳤을 때 한 줄. 다음 화면을 코디가 바로 열 수 있으면 opened=true. */
   static String done(String step, boolean opened) {
     if (RESTRICTED.equals(step)) {
-      return opened ? "잠금이 풀렸어요. 이제 「코디」를 켜는 화면을 열었어요."
+      return opened ? "잠금이 풀렸어요. 이제 「코디 손」을 켜는 화면을 열었어요."
           : "잠금이 풀렸어요. 「뒤로」를 누르면 코디가 다음 화면을 열어 드려요.";
     }
-    if (ACCESSIBILITY.equals(step)) return "「코디」가 켜졌어요. 코디로 돌아갈게요.";
+    if (ACCESSIBILITY.equals(step)) return "「코디 손」이 켜졌어요. 코디로 돌아갈게요.";
     return "";
   }
 
+  /**
+   * 접근성 단계인데 「코디」가 잠겨 있으면(흐린 줄, 원장 2026-12-16 폴드6) 잠금 풀기 단계로 바꾼다. 모르면(null) 그대로.
+   */
+  static String stepFor(String step, Boolean restricted) {
+    return ACCESSIBILITY.equals(step) && Boolean.TRUE.equals(restricted) ? RESTRICTED : step;
+  }
+
   /** 안내를 계속 띄울까: 아직 안 됐고, 최대 횟수 전. */
+  /**
+   * 이번 차례에 안내 글을 띄울까. 3.5초마다 띄우면 안드로이드가 알림 한도를 넘었다며 막아 화면에 안 보였다
+   * (원장 2026-12-16 폴드6 「toast quota」). 세 차례에 한 번(약 10초)만 띄운다.
+   */
+  static boolean showLine(int tick) {
+    return tick % 3 == 0;
+  }
+
   static boolean keepGoing(int tick, boolean satisfied) {
     return !satisfied && tick < MAX_TICKS;
   }
