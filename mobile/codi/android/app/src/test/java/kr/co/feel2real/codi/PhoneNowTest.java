@@ -51,4 +51,33 @@ public class PhoneNowTest {
         // given / when / then
         assertTrue(PhoneNow.DONE_MS >= 15000);
     }
+
+    @Test
+    public void givenQuestion_whenLook_thenYesNoOrTypingAndTouchable() {
+        // given / when / then
+        assertEquals(PhoneNow.Look.ASK, PhoneNow.look(true, true, "「보내기」 누를까요?", false));
+        assertEquals(PhoneNow.Look.ASK_TEXT, PhoneNow.look(true, true, "어느 방에 보낼까요?", true));
+        assertEquals(PhoneNow.Look.YOUR_TURN, PhoneNow.look(true, true, "", false));
+        assertEquals(PhoneNow.Look.HIDE, PhoneNow.look(false, false, "남은 질문", true));
+        assertTrue(PhoneNow.touchable(PhoneNow.Look.ASK));
+        assertTrue(PhoneNow.typing(PhoneNow.Look.ASK_TEXT));
+        assertFalse(PhoneNow.typing(PhoneNow.Look.ASK));
+        assertFalse(PhoneNow.showsStop(PhoneNow.Look.ASK));
+    }
+
+    @Test
+    public void givenAnswers_whenPaths_thenServerAddresses() {
+        // given / when / then
+        assertEquals("/api/codi/phone/now/answer?yes=true", PhoneNow.answerPath(true));
+        assertEquals("/api/codi/phone/now/answer?yes=false", PhoneNow.answerPath(false));
+        assertEquals("/api/codi/phone/now/reply?text=%EC%97%84%EB%A7%88+%EB%B0%A9", PhoneNow.replyPath(" 엄마 방 "));
+    }
+
+    @Test
+    public void givenResult_whenFinished_thenShowsResultOnThatScreen() {
+        // given / when / then
+        assertEquals(PhoneNow.DONE, PhoneNow.finished(null));
+        assertEquals("코디: 엄마 방에 보냈어요", PhoneNow.finished("엄마 방에\n보냈어요"));
+        assertTrue(PhoneNow.finished("가".repeat(300)).endsWith("…"));
+    }
 }

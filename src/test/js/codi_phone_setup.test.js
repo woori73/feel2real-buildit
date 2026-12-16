@@ -153,3 +153,41 @@ test('given 내 폰 연결이 연결됨 when 접근성 상태별 then 켜짐·�
   assert.match(onlineNote('unknown'), /확인하지 못했어요/);
   assert.match(page, /Setup\.onlineNote\(state\.accessibility\)/);
 });
+
+test('givenBuiltinHands_whenSay_thenCodiWordingWithoutHelperApp', () => {
+  // given
+  const Setup = require('../../main/resources/static/js/codi_phone_setup.js');
+  // when
+  const builtin = Setup.say('accessibility', true);
+  const helper = Setup.say('accessibility', false);
+  // then
+  assert.ok(builtin.includes('「코디」'));
+  assert.ok(!builtin.includes('도우미'));
+  assert.ok(helper.includes('코디 도우미'));
+  assert.strictEqual(Setup.say('waitOnline', true), Setup.SAY.waitOnline);
+});
+
+test('given 새 코디 앱이 잠금을 알려 줌 when 다음 단계 then 잠겼으면 잠금부터, 안 잠겼으면 늘 「코디」 켜기', () => {
+  // given
+  const Setup = require('../../main/resources/static/js/codi_phone_setup.js');
+  const locked = { ...installed, restricted: true };
+  const open = { ...installed, restricted: false };
+  // when / then
+  assert.equal(Setup.nextStep(locked, { paired: true }), 'restricted');
+  assert.equal(Setup.nextStep(open, { paired: true, askedAccess: true }), 'accessibility');
+  assert.equal(Setup.nextStep({ ...locked, accessibilityOn: true }, { online: true }), 'done');
+});
+
+test('given 길잡이 when 잠금 안내 문구·단추 then 코디가 화면을 열고 누를 곳을 알려 준다고 설명', () => {
+  // given
+  const Setup = require('../../main/resources/static/js/codi_phone_setup.js');
+  // when
+  const restricted = Setup.say('restricted', true);
+  const access = Setup.say('accessibility', true);
+  // then
+  assert.match(restricted, /제가 그 화면을 열고/);
+  assert.match(restricted, /제한된 설정 허용/);
+  assert.match(access, /저절로 돌아와요/);
+  assert.equal(Setup.GUIDE_BUTTON.restricted, '잠금 풀러 가기');
+  assert.ok(Setup.GUIDE_BUTTON.accessibility);
+});

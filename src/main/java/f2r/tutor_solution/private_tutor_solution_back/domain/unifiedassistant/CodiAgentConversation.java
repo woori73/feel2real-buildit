@@ -21,6 +21,9 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired private CodiChiefCompare sharedReview;
+  /** 휴대폰 작업이 원장에게 묻는 중이면 대화에 쓴 말을 그 답으로 넘긴다(원장 2026-12-16 「대화로 사용자와 소통」). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner phoneTasks;
   @org.springframework.beans.factory.annotation.Autowired private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads handoffPrivacy;
   private final CodiMemories memories;
   private static final String OWNER_ATTENDANCE = "OWNER_ATTENDANCE";
@@ -429,6 +432,15 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     var keeper = LEASE_KEEPER.scheduleWithFixedDelay(() -> renewLease(room.id(), lease),
         LEASE_RENEW.toSeconds(), LEASE_RENEW.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
     try {
+      String phoneQuestion = phoneTasks == null || body.sharedMaterial() != null || photos != null || cleanedInput.isBlank()
+          ? null : phoneTasks.asking(p.userId());
+      if (phoneQuestion != null && phoneTasks.reply(p.userId(), cleanedInput)) {
+        String said = phoneReply(phoneQuestion, cleanedInput);
+        return tx.execute(status -> {
+          checkLease(room, lease);
+          return save(room, body.requestId(), cleanedInput, said, "codi", List.of(), List.of(), List.of(), List.of());
+        });
+      }
       if (body.sharedMaterial() != null && photos == null) {
         var share = body.sharedMaterial();
         // 비교할 앞 답은 지난 대화에 있을 수도 있다(새 대화 전에 맡긴 일).
@@ -452,6 +464,15 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       keeper.cancel(false);
       release(room, lease);
     }
+  }
+
+  /** 휴대폰 작업 질문에 답을 넘긴 뒤 대화에 남기는 한 줄. */
+  static String phoneReply(String question, String answer) {
+    if (question.endsWith(" 누를까요?"))
+      return f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.isYes(answer)
+          ? "알겠어요. 휴대폰에서 " + question.substring(0, question.length() - " 누를까요?".length()) + "을(를) 누르고 이어서 할게요."
+          : "알겠어요. 누르지 않고 멈출게요.";
+    return "알겠어요. 휴대폰에서 이어서 할게요.";
   }
 
   /**

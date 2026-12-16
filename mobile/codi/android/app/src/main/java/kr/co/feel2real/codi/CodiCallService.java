@@ -116,6 +116,11 @@ public final class CodiCallService extends Service {
   }
 
   /** 코디 앱이 화면에 보이는지(보이면 떠 있는 코디를 숨긴다). */
+  /** 코디 통화 중인가(통화의 떠 있는 코디가 있으면 말로 지시하는 떠 있는 코디는 띄우지 않는다). */
+  static boolean inCall() {
+    return running != null;
+  }
+
   static void appVisible(boolean visible) {
     appVisible = visible;
     CodiCallService s = running;

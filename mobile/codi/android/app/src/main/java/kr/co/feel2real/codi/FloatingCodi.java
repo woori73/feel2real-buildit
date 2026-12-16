@@ -1,0 +1,343 @@
+package kr.co.feel2real.codi;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.text.method.ScrollingMovementMethod;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import com.getcapacitor.CapConfig;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.UUID;
+
+/**
+ * 떠 있는 코디(원장 2026-12-16 「지금 보는 앱에서 말로 지시하고 그 화면에서 결과 보기」). 코디 앱을 나가 다른 앱을 보는 동안 화면
+ * 오른쪽 아래에 작은 「코디」 단추가 떠 있다. 누르면 바로 듣고, 말한 것을 코디 대화에 보내고, 코디의 답을 그 앱 화면 위에 보인다.
+ * 휴대폰 작업이 시작되면 위쪽 줄(TaskBubble)이 진행·묻기를 보인다. 「다른 앱 위에 표시」를 켠 경우에만 뜨고, [닫기]를 누르면 코디 앱을
+ * 다시 열 때까지 뜨지 않는다.
+ */
+final class FloatingCodi {
+  private static FloatingCodi current;
+  private static boolean closedByUser;
+
+  private final Context context;
+  private final String origin;
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private final HandlerThread thread = new HandlerThread("codi-floating");
+  private Handler worker;
+  private LinearLayout panel;
+  private TextView face;
+  private TextView answer;
+  private EditText typed;
+  private LinearLayout actions;
+  private SpeechRecognizer ears;
+  private boolean expanded;
+  private volatile boolean sending;
+
+  private FloatingCodi(Context context) {
+    this.context = context.getApplicationContext();
+    this.origin = CodiWidgetLines.origin(CapConfig.loadDefault(this.context).getAllowNavigation());
+  }
+
+  /** 코디 앱이 안 보이게 됐을 때. */
+  static void appHidden(Context context) {
+    boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context);
+    if (!FloatingTalk.shown(false, overlay, CodiCallService.inCall(), closedByUser)) return;
+    if (current != null) return;
+    current = new FloatingCodi(context);
+    current.start();
+  }
+
+  /** 코디 앱이 다시 보일 때: 거두고, [닫기]도 풀어 다음에 다시 뜨게 한다. */
+  static void appShown() {
+    closedByUser = false;
+    if (current != null) current.finish();
+    current = null;
+  }
+
+  /** [닫기]: 코디 앱을 다시 열 때까지 띄우지 않는다. */
+  private static void closeByUser() {
+    if (current != null) current.finish();
+    current = null;
+    closedByUser = true;
+  }
+
+  /**
+   * 코디가 휴대폰을 누르는 동안에는 숨긴다(떠 있는 창이 코디의 누르기를 가로채지 않게). 원장님 차례·묻기·끝나면 다시 보인다.
+   * 위쪽 줄(TaskBubble)이 진행을 보인다.
+   */
+  static void working(boolean working) {
+    FloatingCodi f = current;
+    if (f == null) return;
+    f.main.post(() -> {
+      if (f.panel != null) f.panel.setVisibility(working ? View.GONE : View.VISIBLE);
+    });
+  }
+
+  private void start() {
+    thread.start();
+    worker = new Handler(thread.getLooper());
+    main.post(this::showFace);
+  }
+
+  private void finish() {
+    thread.quitSafely();
+    main.post(this::remove);
+  }
+
+  private int dp(int value) {
+    return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.getResources().getDisplayMetrics()));
+  }
+
+  private WindowManager.LayoutParams params(boolean typing) {
+    int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        : WindowManager.LayoutParams.TYPE_PHONE;
+    int flags = typing ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+    WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+        expanded ? WindowManager.LayoutParams.MATCH_PARENT : WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT);
+    params.gravity = Gravity.BOTTOM | Gravity.END;
+    params.x = dp(12);
+    params.y = dp(expanded ? 24 : 120);
+    if (expanded) params.horizontalMargin = 0.03f;
+    return params;
+  }
+
+  private void showFace() {
+    build();
+    expanded = false;
+    face.setVisibility(View.VISIBLE);
+    answer.setVisibility(View.GONE);
+    typed.setVisibility(View.GONE);
+    actions.setVisibility(View.GONE);
+    place(false);
+  }
+
+  private void expand(boolean typing) {
+    expanded = true;
+    face.setVisibility(View.GONE);
+    answer.setVisibility(View.VISIBLE);
+    typed.setVisibility(View.VISIBLE);
+    actions.setVisibility(View.VISIBLE);
+    place(typing);
+  }
+
+  private void place(boolean typing) {
+    WindowManager windows = context.getSystemService(WindowManager.class);
+    if (windows == null) return;
+    try {
+      if (panel.getParent() == null) windows.addView(panel, params(typing));
+      else windows.updateViewLayout(panel, params(typing));
+    } catch (RuntimeException e) {
+      // 「다른 앱 위에 표시」가 꺼졌으면 띄우지 않는다.
+    }
+  }
+
+  private void build() {
+    if (panel != null) return;
+    panel = new LinearLayout(context);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setPadding(dp(12), dp(10), dp(12), dp(10));
+    GradientDrawable back = new GradientDrawable();
+    back.setColor(Color.parseColor("#F7FFFFFF"));
+    back.setStroke(dp(1), Color.parseColor("#2F6B57"));
+    back.setCornerRadius(dp(22));
+    panel.setBackground(back);
+    panel.setElevation(dp(6));
+
+    face = new TextView(context);
+    face.setText("🎤 " + FloatingTalk.FACE);
+    face.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+    face.setTextColor(Color.parseColor("#2F6B57"));
+    face.setPadding(dp(6), dp(4), dp(6), dp(4));
+    // 누르면 바로 듣는다(가장 짧은 길: 한 번 누르고 말하기).
+    face.setOnClickListener(v -> {
+      expand(false);
+      listen();
+    });
+    panel.addView(face);
+
+    answer = new TextView(context);
+    answer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+    answer.setTextColor(Color.parseColor("#1F2A24"));
+    answer.setMaxLines(9);
+    answer.setVerticalScrollBarEnabled(true);
+    answer.setMovementMethod(new ScrollingMovementMethod());
+    panel.addView(answer);
+
+    typed = new EditText(context);
+    typed.setHint(FloatingTalk.HINT);
+    typed.setSingleLine(true);
+    typed.setOnClickListener(v -> place(true));
+    typed.setOnFocusChangeListener((v, focused) -> { if (focused) place(true); });
+    panel.addView(typed);
+
+    actions = new LinearLayout(context);
+    actions.setOrientation(LinearLayout.HORIZONTAL);
+    actions.setGravity(Gravity.END);
+    actions.addView(button(FloatingTalk.CLOSE, "#5F6B66", v -> closeByUser()));
+    actions.addView(button(FloatingTalk.OPEN, "#2F6B57", v -> openCodi()));
+    actions.addView(button(FloatingTalk.SPEAK, "#2F6B57", v -> listen()));
+    actions.addView(button(FloatingTalk.SEND, "#2F6B57", v -> send(typed.getText().toString())));
+    panel.addView(actions);
+  }
+
+  private Button button(String label, String color, View.OnClickListener click) {
+    Button button = new Button(context);
+    button.setText(label);
+    button.setAllCaps(false);
+    button.setTextColor(Color.parseColor(color));
+    button.setBackgroundColor(Color.TRANSPARENT);
+    button.setOnClickListener(click);
+    return button;
+  }
+
+  private void say(String line) {
+    answer.setText(line);
+    answer.scrollTo(0, 0);
+  }
+
+  private void listen() {
+    if (sending) return;
+    if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+      say(FloatingTalk.NO_MIC);
+      return;
+    }
+    if (ears == null) ears = SpeechRecognizer.createSpeechRecognizer(context);
+    ears.setRecognitionListener(new RecognitionListener() {
+      @Override public void onReadyForSpeech(Bundle params) { say(FloatingTalk.LISTENING); }
+      @Override public void onBeginningOfSpeech() {}
+      @Override public void onRmsChanged(float rmsdB) {}
+      @Override public void onBufferReceived(byte[] buffer) {}
+      @Override public void onEndOfSpeech() {}
+      @Override public void onError(int error) {
+        say(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? FloatingTalk.NO_MIC : "못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.");
+      }
+      @Override public void onPartialResults(Bundle partial) {
+        ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (heard != null && !heard.isEmpty()) say("🎤 " + heard.get(0));
+      }
+      @Override public void onEvent(int eventType, Bundle params) {}
+      @Override public void onResults(Bundle results) {
+        ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (heard != null && !heard.isEmpty()) send(heard.get(0));
+        else say("못 들었어요. 「말하기」를 다시 누르거나 글로 써 주세요.");
+      }
+    });
+    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+    try {
+      ears.startListening(intent);
+    } catch (RuntimeException e) {
+      say(FloatingTalk.NO_MIC);
+    }
+  }
+
+  /** 말한 것을 코디 대화에 보내고 답을 이 화면에 보인다. 휴대폰 작업이 시작되면 위쪽 줄이 진행을 보인다. */
+  private void send(String said) {
+    if (sending || !FloatingTalk.worthSending(said)) return;
+    sending = true;
+    typed.setText("");
+    place(false);
+    say("나: " + said.trim() + "\n\n" + FloatingTalk.THINKING);
+    TaskBubble.watch(context);
+    worker.post(() -> {
+      String shown;
+      try {
+        shown = talk(said);
+      } catch (Exception failure) {
+        shown = FloatingTalk.FAILED;
+      }
+      String line = "나: " + said.trim() + "\n\n코디: " + shown;
+      main.post(() -> {
+        sending = false;
+        say(line);
+      });
+    });
+  }
+
+  private String talk(String said) throws Exception {
+    HttpURLConnection connection = (HttpURLConnection) new URL(origin + FloatingTalk.PATH).openConnection();
+    try {
+      connection.setRequestMethod("POST");
+      connection.setConnectTimeout(10_000);
+      connection.setReadTimeout((int) FloatingTalk.TIMEOUT_MS);
+      connection.setInstanceFollowRedirects(false);
+      connection.setDoOutput(true);
+      connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+      connection.setRequestProperty("Accept", "application/json");
+      // 코디 대화 API 는 같은 출처만 받는다(코디 화면과 같은 주소).
+      connection.setRequestProperty("Origin", origin);
+      String cookie = CookieManager.getInstance().getCookie(origin);
+      if (cookie != null) connection.setRequestProperty("Cookie", cookie);
+      byte[] body = FloatingTalk.request(said, UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
+      try (OutputStream out = connection.getOutputStream()) {
+        out.write(body);
+      }
+      int code = connection.getResponseCode();
+      String text = read(code >= 400 ? connection.getErrorStream() : connection.getInputStream());
+      if (code != 200) return code == 401 || code == 403 ? "코디 앱을 한 번 열어 로그인해 주세요." : FloatingTalk.refusal(text);
+      String shown = FloatingTalk.answer(text);
+      return shown == null ? "답을 코디 앱에 올렸어요. 「코디 열기」로 보세요." : shown;
+    } finally {
+      connection.disconnect();
+    }
+  }
+
+  private static String read(InputStream in) throws Exception {
+    if (in == null) return "";
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buffer = new byte[4096];
+    int n;
+    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+    return out.toString(StandardCharsets.UTF_8.name());
+  }
+
+  private void openCodi() {
+    Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    if (intent == null) return;
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+    context.startActivity(intent);
+  }
+
+  private void remove() {
+    if (ears != null) {
+      ears.destroy();
+      ears = null;
+    }
+    if (panel == null || panel.getParent() == null) return;
+    WindowManager windows = context.getSystemService(WindowManager.class);
+    try {
+      if (windows != null) windows.removeView(panel);
+    } catch (RuntimeException ignored) {
+      // 이미 거둬졌다.
+    }
+  }
+}

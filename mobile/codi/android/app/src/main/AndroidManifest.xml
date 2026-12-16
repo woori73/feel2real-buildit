@@ -30,6 +30,11 @@
         <!-- 「내 폰 연결」: 휴대폰 조작 앱 「코디 도우미」(공개 포크) 또는 그 원본이 설치돼 있는지 본다. -->
         <package android:name="kr.co.feel2real.codi.helper" />
         <package android:name="com.mobilerun.portal" />
+        <!-- 코디 손: 「카톡 열어 줘」처럼 이름으로 앱을 찾으려면 런처 앱 목록이 보여야 한다. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -135,6 +140,21 @@
             android:name=".CodiCallService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback|mediaProjection|shortService" />
+
+        <!-- 코디 손(원장 2026-12-16 「도우미를 코디 안에」): 사용자가 접근성에서 켠 동안만 돈다. 대화 화면과 따로 돌게 별도 프로세스. -->
+        <service
+            android:name=".CodiHands"
+            android:exported="true"
+            android:label="@string/codi_hands_label"
+            android:process=":hands"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/codi_hands_service" />
+        </service>
 
         <activity
             android:name=".ScreenConsentActivity"

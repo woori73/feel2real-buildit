@@ -60,9 +60,10 @@
     const a11yBlocked = !!state.online && (state.accessibility === 'off' || state.accessibility === 'not_running');
     $('a11yLine').hidden = !a11yBlocked;
     $('a11yText').textContent = state.accessibility === 'not_running' ? '화면 조작 권한이 멈춰 있음' : '화면 조작 권한 꺼짐';
+    const appName = auto.info?.builtin ? '코디' : '코디 도우미';
     $('a11yHow').textContent = state.accessibility === 'not_running'
-      ? '접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 한 번 껐다가 다시 「사용 중」으로 켜고 돌아와 주세요.'
-      : '접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜고 돌아와 주세요.';
+      ? `접근성 화면이 열리면 「설치된 앱 → ${appName}」를 한 번 껐다가 다시 「사용 중」으로 켜고 돌아와 주세요.`
+      : `접근성 화면이 열리면 「설치된 앱 → ${appName}」를 「사용 중」으로 켜고 돌아와 주세요.`;
     $('stateDot').className = 'dot ' + (a11yBlocked ? 'warn' : state.online ? 'on' : 'off');
     $('stateText').textContent = state.online ? '연결됨'
       : (!state.enabled ? '꺼 둠' : (state.reconnecting || auto.waitSince ? '다시 연결 중' : '휴대폰 연결을 기다리는 중'));
@@ -102,8 +103,8 @@
       const info = await h.status();
       auto.info = info;
       auto.available = !!(info.canInstall || info.canConnect);
-      $('autoStart').textContent = info.forkInstalled ? '코디 도우미 연결' : '코디 도우미 설치하고 연결';
-      if (auto.available) $('start').textContent = info.forkInstalled ? '동의하고 연결' : '동의하고 설치·연결';
+      $('autoStart').textContent = info.builtin ? '내 폰 연결하기' : info.forkInstalled ? '코디 도우미 연결' : '코디 도우미 설치하고 연결';
+      if (auto.available) $('start').textContent = info.builtin || info.forkInstalled ? '동의하고 연결' : '동의하고 설치·연결';
       render();
       $('autoConnect').hidden = !info.canConnect;
       $('copyConnect').hidden = Setup.copyHidden(info.canConnect, !!token, auto.handoffFailed);
@@ -196,8 +197,16 @@
 
   // ---- 「코디 도우미 설치하고 연결」: 다음 한 단계씩 ----
   function showAuto(step) {
-    $('autoText').textContent = Setup.SAY[step] || '';
-    $('restrictedBox').hidden = step !== 'restricted';
+    $('autoText').textContent = Setup.say(step, !!auto.info?.builtin);
+    // 길잡이(새 코디 앱): 잠금 풀기 또는 다시 켜기를 단추 하나로. 코디가 화면을 열고 누를 곳을 띄운다.
+    const guide = !!auto.info?.guide;
+    const showBox = step === 'restricted' || (guide && step === 'accessibility' && auto.askedAccess);
+    $('restrictedBox').hidden = !showBox;
+    if (guide && showBox) {
+      $('restrictedInfo').textContent = Setup.GUIDE_BUTTON[step];
+      $('restrictedInfo').dataset.step = step;
+      $('restrictedAccess').hidden = true;
+    }
     $('autoStart').hidden = step === 'done';
   }
   function finishAuto() {
@@ -217,6 +226,7 @@
     try {
       for (let guard = 0; guard < 6 && auto.active; guard++) {
         const info = await h.status();
+        auto.info = info;
         const step = Setup.nextStep(info, {online: !!state?.online, paired: auto.paired, hasToken: !!token,
           mayIssue: auto.mayIssue, askedAccess: auto.askedAccess, issued: !!state?.connected, graceOver: graceOver()});
         showAuto(step);
@@ -240,7 +250,12 @@
           auto.paired = true;
           continue;
         }
-        if (step === 'accessibility') { auto.askedAccess = true; await h.openAccessibility(); return; }
+        if (step === 'accessibility') {
+          if (auto.askedAccess && info.guide) return; // 돌아왔는데 아직 꺼짐: 단추로 다시 안내(같은 화면을 저절로 거듭 열지 않음)
+          auto.askedAccess = true;
+          if (info.guide) await h.guide({step: 'accessibility'}); else await h.openAccessibility();
+          return;
+        }
         if (step === 'manual') {
           if (!info.forkInstalled) h.openInstall({url: $('installLink').href}).catch(() => {});
           useManual('');
@@ -276,7 +291,13 @@
   }
   $('autoStart').addEventListener('click', startAuto);
   $('showManual').addEventListener('click', () => useManual(''));
-  $('restrictedInfo').addEventListener('click', () => helper()?.openAppInfo());
+  $('restrictedInfo').addEventListener('click', () => {
+    const h = helper();
+    const step = $('restrictedInfo').dataset.step;
+    auto.active = true;
+    if (h?.guide && step) { auto.askedAccess = true; void h.guide({step}).catch((e) => say(e.message, $('restrictedInfo'))); }
+    else void h?.openAppInfo();
+  });
   $('restrictedAccess').addEventListener('click', () => { auto.active = true; void helper()?.openAccessibility(); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && auto.active) setTimeout(() => refresh().then(runAuto), 600);

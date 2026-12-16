@@ -26,7 +26,12 @@
       if (c.issued && !c.graceOver) return 'reconnecting';
       return c.mayIssue ? 'issue' : 'manual';
     }
-    if (!info.accessibilityOn) return c.askedAccess ? 'restricted' : 'accessibility';
+    if (!info.accessibilityOn) {
+      // 새 코디 앱은 「제한된 설정」 잠금을 직접 알려 준다(restricted). 잠겼으면 스위치를 찾기 전에 잠금부터 푼다.
+      if (info.restricted === true) return 'restricted';
+      if (info.restricted === false) return 'accessibility';
+      return c.askedAccess ? 'restricted' : 'accessibility';
+    }
     return 'waitOnline';
   }
 
@@ -43,6 +48,24 @@
     done: '연결됐어요.',
     manual: '아래 순서대로 해 주세요.',
   };
+
+  /** 코디 손(코디 앱 안 화면 조작)일 때 달라지는 줄: 따로 설치할 앱이 없고, 접근성에서 「코디」를 켠다. */
+  const SAY_BUILTIN = {
+    connect: '연결하는 중이에요.',
+    reconnecting: '코디가 다시 연결하는 중이에요. 잠시만 기다려 주세요.',
+    accessibility: '이제 「코디」 스위치만 켜면 돼요. 제가 그 화면을 열고, 어디를 누를지 화면 아래에 계속 알려 드려요. 켜면 코디로 저절로 돌아와요.',
+    restricted: '안드로이드가 링크로 받은 앱의 화면 조작 스위치를 잠가 두었어요(「제한된 설정」). 고장이 아니에요. ' +
+      '아래 「잠금 풀러 가기」를 누르면 제가 그 화면을 열고, 누를 곳(오른쪽 위 ⋮ → 「제한된 설정 허용」 → 지문)을 화면 아래에 계속 알려 드려요. ' +
+      '풀리면 「코디」 켜는 화면까지 제가 이어서 열어요.',
+  };
+
+  /** 길잡이 단추 글(코디가 화면을 열고 누를 곳을 띄운다). */
+  const GUIDE_BUTTON = { restricted: '잠금 풀러 가기', accessibility: '「코디」 켜는 화면 열기' };
+
+  /** 단계 한 줄(코디 손이면 그 문구). */
+  function say(step, builtin) {
+    return (builtin && SAY_BUILTIN[step]) || SAY[step] || '';
+  }
 
   /** 도우미의 다시 붙기 간격은 최대 30초(±20%)다. 그보다 조금 더 기다려도 오지 않을 때만 새 열쇠로 다시 잇는다. */
   const RECONNECT_GRACE_MS = 40000;
@@ -92,7 +115,7 @@
     return '화면 조작 권한은 아직 확인하지 못했어요(도우미 응답 없음). 코디에게 시키면 그때 다시 확인해요.';
   }
 
-  const api = { nextStep, SAY, returnUrl, connectSteps, handoffOutcome, copyHidden, onlineNote, COPY_FALLBACK, HANDED_OFF,
+  const api = { nextStep, SAY, SAY_BUILTIN, GUIDE_BUTTON, say, returnUrl, connectSteps, handoffOutcome, copyHidden, onlineNote, COPY_FALLBACK, HANDED_OFF,
     NOT_ARRIVED, RECONNECT_GRACE_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.CodiPhoneSetup = api;

@@ -96,6 +96,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String last;
     /** 마지막으로 실제로 본 화면(앱·제목). 결과에 붙여 모델이 화면을 짐작하지 않게 한다. */
     volatile String seen;
+    /** 그 앱 화면 위에서 원장에게 묻는 중인 질문(원장 2026-12-16 「앱 화면에서 요청하고 승인받도록」). 없으면 null. */
+    volatile String ask;
+    /** 화면 위 질문의 답(true 누르기, false 하지 않기). 아직이면 null. */
+    volatile Boolean answer;
+    /** 예·아니요가 아니라 말로 답하는 질문인가(phone_ask_user). */
+    volatile boolean askFree;
+    /** 말로 받은 답. 아직이면 null. */
+    volatile String reply;
     /** 사용법 묻기만 하는 작업(코디 대화의 phone_ask_device_assistant). 이 작업의 끝은 배운 사용법의 성공·실패로 치지 않는다. */
     volatile boolean howtoOnly;
 
@@ -187,7 +195,45 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       refusedAt = null;
     }
     return new Snapshot(ready(userId), refusedAt != null, live ? clip(task.goal, 60) : null,
-        live ? task.since : null, live ? task.step : 0, live ? task.last : null, refusedAt);
+        live ? task.since : null, live ? task.step : 0, live ? task.last : null, refusedAt, live ? task.ask : null);
+  }
+
+  @Override
+  public boolean answer(long userId, boolean yes) {
+    var task = running.get(userId);
+    if (task == null || task.ask == null || task.askFree) return false;
+    task.answer = yes;
+    return true;
+  }
+
+  @Override
+  public String asking(long userId) {
+    var task = running.get(userId);
+    return task == null ? null : task.ask;
+  }
+
+  @Override
+  public boolean reply(long userId, String text) {
+    var task = running.get(userId);
+    if (task == null || task.ask == null || text == null || text.isBlank()) return false;
+    if (task.askFree) {
+      task.reply = clip(text.strip(), REPLY_LIMIT);
+      return true;
+    }
+    Boolean yes = yesNo(text);
+    if (yes == null) return false;
+    task.answer = yes;
+    return true;
+  }
+
+  static final int REPLY_LIMIT = 300;
+
+  /** 예·아니요 질문에 말로 답했을 때(「네」「눌러」/「아니」「하지 마」). 알 수 없으면 null(코디 대화가 그대로 받는다). */
+  static Boolean yesNo(String text) {
+    String t = text.strip().toLowerCase(java.util.Locale.ROOT).replaceAll("[.!?~\\s]+$", "");
+    if (t.matches("(아니(요|오)?|아뇨|안\\s*돼(요)?|하지\\s*마(세요)?|누르지\\s*마(세요)?|보내지\\s*마(세요)?|취소(해)?|멈춰|그만|no)")) return false;
+    if (t.matches("(네|예|응|그래|좋아(요)?|눌러(\\s*줘|\\s*주세요)?|보내(\\s*줘|\\s*주세요)?|해(\\s*줘|\\s*주세요)?|ok|오케이|yes)")) return true;
+    return null;
   }
 
   @Override
@@ -389,6 +435,24 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return result;
   }
 
+  /** 끝난 작업의 결과 한 줄: 그 앱 화면 말풍선이 코디로 돌아가지 않고 보인다(원장 2026-12-16). */
+  private record Finished(String summary, Instant at) {}
+
+  private final Map<Long, Finished> finished = new java.util.concurrent.ConcurrentHashMap<>();
+  static final int FINISHED_CHARS = 200;
+  static final Duration FINISHED_SHOWN = Duration.ofMinutes(2);
+
+  @Override
+  public String lastResult(long userId) {
+    var done = finished.get(userId);
+    if (done == null) return null;
+    if (clock.instant().isAfter(done.at().plus(FINISHED_SHOWN))) {
+      finished.remove(userId, done);
+      return null;
+    }
+    return done.summary();
+  }
+
   /** 배경에서 작업을 끝까지 하고, 자리를 비운 뒤 결과를 넘긴다. 기다리는 호출이 없으면 late로 대화에 올린다. */
   private void finish(long userId, Task task) {
     Result result;
@@ -402,6 +466,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       running.remove(userId, task);
     }
     result = result.seen(task.seen);
+    if (!task.howtoOnly) finished.put(userId, new Finished(clip(result.summary(), FINISHED_CHARS), clock.instant()));
     long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
     log.info("phone task ended user={} status={} steps={} seconds={}", userId, result.status(), result.steps(), millis / 1000);
     // 걸린 시간 기록(속도 측정: 작업 전체 = 사용법 묻기 + 실행). 글은 남기지 않는다.
@@ -488,7 +553,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               task.seen = seen(last);
               capture(userId, runId, last, shots);
               log(userId, runId, step, "done", "ok");
-              if (!Boolean.TRUE.equals(args.get("stay"))) returnToCodi(userId, last.packageName());
+              // 코디 화면으로 돌아가지 않는다: 원장님은 그 앱을 보고 있고, 결과는 그 화면 말풍선에 보인다(원장 2026-12-16).
+              // 나중에 코디에서 「화면 읽어 줘」 하면 이 앱을 읽게 기억만 한다.
+              rememberApp(userId, last.packageName());
               return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
             }
             case "phone_ask_approval", "phone_tap" -> {
@@ -533,7 +600,23 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 }
                 if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
-                  return pause(userId, task, runId, step, "tap", node, null, screen, shots);
+                  // 코디 대화 카드 대신 그 앱 화면 위에서 묻는다(원장 2026-12-16). 답이 없을 때만 예전처럼 카드로 넘긴다.
+                  Boolean yes = askOnScreen(userId, task, runId, step, node);
+                  if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+                  if (yes == null) return pause(userId, task, runId, step, "tap", node, null, screen, shots);
+                  if (!yes) return result(Status.CANCELLED, "원장님이 " + shown(node) + "을(를) 누르지 않기로 해서 멈췄어요.", null, shots, step);
+                  var again = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+                  var same = sameButton(again, node);
+                  if (same == null) {
+                    remember(recent, "원장님이 승인했지만 화면이 바뀌어 " + shown(node) + "이(가) 없어 누르지 않았음");
+                    log(userId, runId, step, "ask_on_screen", "moved");
+                    continue;
+                  }
+                  links.call(userId, PortalProtocol.tap(same.centerX(), same.centerY()));
+                  typed = null;
+                  remember(recent, "원장님이 화면에서 승인한 단추를 눌렀음: " + describe(same));
+                  log(userId, runId, step, "tap", "approved_on_screen");
+                  continue;
                 }
                 links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
                 typed = null;
@@ -588,6 +671,24 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
               return result(Status.HUMAN_INPUT, "「" + what + "」은(는) 원장님이 직접 해 주셔야 해요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
                   + " 마친 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
+            }
+            case "phone_ask_user" -> {
+              // 원장님만 아는 것을 묻는다(원장 2026-12-16 「대화로 사용자와 소통」). 코디 대화·앱 화면 말풍선 어디에 답해도 받는다.
+              String question = clip(text(args.get("question")), 120);
+              if (question.isBlank()) {
+                remember(recent, "질문이 비어 있어 묻지 않았어요");
+                continue;
+              }
+              Instant began = clock.instant();
+              String said = askUser(userId, task, runId, step, question);
+              if (said != null) {
+                deadline = deadline.plus(Duration.between(began, clock.instant()));
+                remember(recent, "원장님께 물음: " + question + " → 원장님 답: " + said);
+                continue;
+              }
+              if (task.cancelled) return result(Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", null, shots, step);
+              return result(Status.HUMAN_INPUT, "여쭤본 것에 답이 없어 멈췄어요: " + question
+                  + " 답을 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
             }
             case "phone_scroll" -> {
               scroll(userId, screen, text(args.get("dir")));
@@ -1153,6 +1254,76 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return loginStep || !java.util.Objects.equals(seen(screen), before);
   }
 
+  /**
+   * 마지막 단추(결제·송금·삭제·보내기)를 그 앱 화면 위 말풍선에서 묻는다(원장 2026-12-16 「앱 화면 이동 후 사용자에게 요청은 앱 화면에서 요청하고
+   * 승인받도록」). 답이 오면 true(누르기)·false(하지 않기), 시간 안에 답이 없거나 멈추면 null.
+   */
+  private Boolean askOnScreen(long userId, Task task, String runId, int step, PhoneScreen.Node node) {
+    task.answer = null;
+    task.ask = shown(node) + " 누를까요?";
+    task.last = PhoneTaskNowController.YOUR_TURN + ": " + task.ask;
+    log(userId, runId, step, "ask_on_screen", "start");
+    try {
+      for (int poll = 1; poll <= HUMAN_POLLS * 4; poll++) {
+        if (task.cancelled) return null;
+        Boolean answer = task.answer;
+        if (answer != null) {
+          log(userId, runId, step, "ask_on_screen", answer ? "yes" : "no");
+          return answer;
+        }
+        sleep(settleMs);
+        task.progress = clock.instant();
+      }
+      log(userId, runId, step, "ask_on_screen", "timeout");
+      return null;
+    } finally {
+      task.ask = null;
+      task.answer = null;
+    }
+  }
+
+  /** 원장님께 말로 묻고 답을 기다린다(코디 대화나 말풍선). 답이 오면 그 말, 시간 안에 없거나 멈추면 null. */
+  private String askUser(long userId, Task task, String runId, int step, String question) {
+    task.reply = null;
+    task.askFree = true;
+    task.ask = question;
+    task.last = PhoneTaskNowController.YOUR_TURN + ": " + question;
+    log(userId, runId, step, "ask_user", "start");
+    try {
+      for (int poll = 1; poll <= HUMAN_POLLS * 4; poll++) {
+        if (task.cancelled) return null;
+        String said = task.reply;
+        if (said != null) {
+          log(userId, runId, step, "ask_user", "answered");
+          return said;
+        }
+        sleep(settleMs);
+        task.progress = clock.instant();
+      }
+      log(userId, runId, step, "ask_user", "timeout");
+      return null;
+    } finally {
+      task.ask = null;
+      task.askFree = false;
+      task.reply = null;
+    }
+  }
+
+  /** 화면 위 질문·결과에 보이는 단추 이름(「보내기」). */
+  static String shown(PhoneScreen.Node node) {
+    String text = node.actionText().isEmpty() ? node.label() : node.actionText();
+    return text.isEmpty() ? "이 단추" : "「" + clip(text, 40) + "」";
+  }
+
+  /** 기다리는 동안 화면이 움직였을 수 있다: 같은 글의 단추를 지금 화면에서 다시 찾는다(없으면 null). */
+  static PhoneScreen.Node sameButton(PhoneScreen now, PhoneScreen.Node before) {
+    if (now == null) return null;
+    String want = before.label().strip();
+    for (var node : now.nodes())
+      if (node.clickable() && node.label().strip().equals(want)) return node;
+    return null;
+  }
+
   private Result approveOnce(long userId, String pendingId) {
     var waiting = pendingId == null ? null : pending.get(pendingId);
     if (waiting == null || waiting.userId() != userId)
@@ -1210,8 +1381,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static final String CODI_APP = "kr.co.feel2real.codi";
 
   /** 일을 마치면 코디 화면으로 돌아가 결과를 보여 준다(원장 실사용 2026-12-14). 돌아가지 못해도 결과는 그대로 준다. */
-  private void returnToCodi(long userId, String from) {
+  private void rememberApp(long userId, String from) {
     if (from != null && !from.isBlank() && !CODI_APP.equals(from)) lastApp.put(userId, new LastApp(from, clock.instant()));
+  }
+
+  private void returnToCodi(long userId, String from) {
+    rememberApp(userId, from);
     try {
       links.call(userId, PortalProtocol.launch(CODI_APP));
     } catch (RuntimeException back) {

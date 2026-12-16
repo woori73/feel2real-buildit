@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -25,12 +26,31 @@ class PhoneTaskNowController {
 
   @GetMapping("/api/codi/phone/now")
   ResponseEntity<Map<String, Object>> now(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(view(tasks.snapshot(principal.userId())));
+    var body = view(tasks.snapshot(principal.userId()));
+    if (!Boolean.TRUE.equals(body.get("running"))) {
+      String result = tasks.lastResult(principal.userId());
+      if (result != null) body.put("result", result);
+    }
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
   }
 
   @PostMapping("/api/codi/phone/now/stop")
   ResponseEntity<Map<String, Object>> stop(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("stopped", tasks.cancel(principal.userId())));
+  }
+
+  /** 말풍선의 [예]·[아니요](원장 2026-12-16 「앱 화면에서 요청하고 승인받도록」). 묻는 중이 아니면 answered=false. */
+  @PostMapping("/api/codi/phone/now/answer")
+  ResponseEntity<Map<String, Object>> answer(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @RequestParam("yes") boolean yes) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("answered", tasks.answer(principal.userId(), yes)));
+  }
+
+  /** 말풍선에 쓴 답(phone_ask_user). 묻는 중이 아니면 answered=false. */
+  @PostMapping("/api/codi/phone/now/reply")
+  ResponseEntity<Map<String, Object>> reply(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @RequestParam("text") String text) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("answered", tasks.reply(principal.userId(), text)));
   }
 
   /** 말풍선 한 줄: 진행 중이면 목표와 마지막 진행, 원장님이 할 단계면 yourTurn. */
@@ -44,6 +64,10 @@ class PhoneTaskNowController {
     body.put("goal", snap.runningGoal());
     body.put("step", snap.runningStep());
     body.put("yourTurn", yourTurn);
+    if (snap.runningAsk() != null) {
+      body.put("ask", snap.runningAsk());
+      body.put("askFree", !snap.runningAsk().endsWith(" 누를까요?"));
+    }
     body.put("line", yourTurn ? last : last == null ? "코디가 하는 중: " + snap.runningGoal() : "코디가 하는 중: " + last);
     return body;
   }

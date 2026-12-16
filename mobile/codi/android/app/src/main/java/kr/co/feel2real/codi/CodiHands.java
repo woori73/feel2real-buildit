@@ -1,0 +1,340 @@
+package kr.co.feel2real.codi;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Base64;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * 코디 손: 코디 앱 안의 화면 조작(원장 2026-12-16 「도우미 코드를 코디 안에 넣기」). 별도 도우미 앱 없이 접근성 하나로 서버 명령을 받는다.
+ *
+ * <p>판단은 서버 두뇌가 하고, 여기는 화면 읽기·누르기·밀기·글 넣기·앱 열기만 한다. 사용자가 접근성에서 켠 동안만 돌고, 「내 폰 연결」에서 받은
+ * 열쇠로만 서버에 붙는다. 코디 대화 화면과 따로 돌도록 별도 프로세스(:hands)에서 산다. 도우미(AGPL) 코드는 옮기지 않았다.
+ */
+public final class CodiHands extends AccessibilityService implements HandsSocket.Listener {
+  /** 「내 폰 연결」이 새 열쇠를 저장했을 때 손에게 알리는 방송(코디 앱 안에서만). */
+  static final String LINK_CHANGED = "kr.co.feel2real.codi.HANDS_LINK_CHANGED";
+  private static final String LINK_FILE = "codi_hands_link.json";
+
+  private final ExecutorService work = Executors.newSingleThreadExecutor();
+  private HandsSocket socket;
+  private BroadcastReceiver linkReceiver;
+
+  /** 연결 정보를 저장하고 손에게 알린다(코디 화면 프로세스에서 부른다). */
+  static void saveLink(Context context, String url, String token) throws Exception {
+    File file = new File(context.getFilesDir(), LINK_FILE);
+    try (FileOutputStream out = new FileOutputStream(file)) {
+      out.write(HandsWire.saveLink(url, token).getBytes(StandardCharsets.UTF_8));
+    }
+    context.sendBroadcast(new Intent(LINK_CHANGED).setPackage(context.getPackageName()));
+  }
+
+  private String[] readLink() {
+    try {
+      File file = new File(getFilesDir(), LINK_FILE);
+      if (!file.exists()) return null;
+      return HandsWire.readLink(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+    } catch (IOException unreadable) {
+      return null;
+    }
+  }
+
+  @Override
+  protected void onServiceConnected() {
+    socket = new HandsSocket(this);
+    linkReceiver = new BroadcastReceiver() {
+      @Override
+      public void onReceive(Context context, Intent intent) {
+        openSocket();
+      }
+    };
+    IntentFilter filter = new IntentFilter(LINK_CHANGED);
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(linkReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+    else registerReceiver(linkReceiver, filter);
+    openSocket();
+    // 코디 길잡이로 「코디」를 켰으면 코디의 「내 폰 연결」로 스스로 돌아간다(사람이 뒤로가기를 찾지 않게).
+    if (HandsGuideWatch.takeReturn(this)) {
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(HelperLink.PHONE_LINK), this, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      } catch (RuntimeException ignored) {
+        // 못 열면 사람이 코디를 열면 된다
+      }
+    }
+  }
+
+  private void openSocket() {
+    String[] link = readLink();
+    if (link == null || socket == null) return;
+    socket.open(link[0], link[1]);
+  }
+
+  @Override
+  public boolean onUnbind(Intent intent) {
+    stop();
+    return super.onUnbind(intent);
+  }
+
+  @Override
+  public void onDestroy() {
+    stop();
+    work.shutdownNow();
+    super.onDestroy();
+  }
+
+  private void stop() {
+    if (socket != null) socket.close();
+    socket = null;
+    if (linkReceiver != null) {
+      try {
+        unregisterReceiver(linkReceiver);
+      } catch (IllegalArgumentException already) {
+        // 이미 풀림
+      }
+      linkReceiver = null;
+    }
+  }
+
+  @Override
+  public void onAccessibilityEvent(AccessibilityEvent event) {
+    // 화면을 지켜보지 않는다. 서버가 물을 때만 읽는다.
+  }
+
+  @Override
+  public void onInterrupt() {}
+
+  @Override
+  public void onText(String text) {
+    HandsWire.Request request = HandsWire.parse(text);
+    if (request == null) return;
+    work.execute(() -> {
+      String reply;
+      try {
+        reply = HandsWire.ok(request.id, run(request.method, request.params));
+      } catch (Exception failure) {
+        String message = failure.getMessage();
+        reply = HandsWire.error(request.id, message == null ? failure.getClass().getSimpleName() : message);
+      }
+      HandsSocket s = socket;
+      if (s != null) s.send(reply);
+    });
+  }
+
+  private Object run(String method, JSONObject params) throws Exception {
+    switch (method) {
+      case "codi/a11y":
+        return HandsWire.accessibility(true);
+      case "state":
+        return state();
+      case "screenshot":
+        return screenshot();
+      case "tap":
+        return gesture(line(params.getInt("x"), params.getInt("y"), params.getInt("x"), params.getInt("y")), 60);
+      case "swipe":
+        return gesture(line(params.getInt("startX"), params.getInt("startY"), params.getInt("endX"), params.getInt("endY")),
+            Math.max(50, params.optInt("duration", 300)));
+      case "global":
+        if (!performGlobalAction(params.getInt("action"))) throw new IllegalStateException("global_failed");
+        return "ok";
+      case "app":
+        return launch(params.getString("package"));
+      case "app/deep-link":
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(params.getString("deepLink"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        return "ok";
+      case "keyboard/input":
+        return input(HandsWire.inputText(params), params.optBoolean("clear", true));
+      case "packages":
+        return packages();
+      default:
+        throw new IllegalArgumentException("unknown_method " + method);
+    }
+  }
+
+  // ---------- 읽기 ----------
+
+  private JSONObject state() throws Exception {
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    if (root == null) throw new IllegalStateException("no_active_window");
+    String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
+    int[] size = screenSize();
+    return HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]);
+  }
+
+  private static HandsWire.Node copy(AccessibilityNodeInfo info, int depth) {
+    HandsWire.Node node = new HandsWire.Node();
+    node.className = text(info.getClassName());
+    node.text = text(info.getText());
+    node.description = text(info.getContentDescription());
+    node.resourceId = info.getViewIdResourceName() == null ? "" : info.getViewIdResourceName();
+    if (Build.VERSION.SDK_INT >= 26) node.hint = text(info.getHintText());
+    Rect box = new Rect();
+    info.getBoundsInScreen(box);
+    node.left = box.left;
+    node.top = box.top;
+    node.right = box.right;
+    node.bottom = box.bottom;
+    node.clickable = info.isClickable();
+    node.longClickable = info.isLongClickable();
+    node.editable = info.isEditable();
+    node.scrollable = info.isScrollable();
+    node.password = info.isPassword();
+    node.visible = info.isVisibleToUser();
+    if (depth < 60) {
+      for (int i = 0; i < info.getChildCount(); i++) {
+        AccessibilityNodeInfo child = info.getChild(i);
+        if (child != null) node.children.add(copy(child, depth + 1));
+      }
+    }
+    return node;
+  }
+
+  private static String text(CharSequence value) {
+    return value == null ? "" : value.toString();
+  }
+
+  private String label(String pkg) {
+    try {
+      PackageManager pm = getPackageManager();
+      ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+      return pm.getApplicationLabel(info).toString();
+    } catch (PackageManager.NameNotFoundException | RuntimeException unknown) {
+      return pkg;
+    }
+  }
+
+  private boolean keyboardVisible() {
+    try {
+      for (AccessibilityWindowInfo window : getWindows())
+        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+    } catch (RuntimeException ignored) {
+      // 창 목록을 못 읽으면 없다고 본다
+    }
+    return false;
+  }
+
+  @SuppressWarnings("deprecation")
+  private int[] screenSize() {
+    DisplayMetrics metrics = new DisplayMetrics();
+    WindowManager windows = (WindowManager) getSystemService(WINDOW_SERVICE);
+    windows.getDefaultDisplay().getRealMetrics(metrics);
+    return new int[] {metrics.widthPixels, metrics.heightPixels};
+  }
+
+  private String screenshot() throws Exception {
+    if (Build.VERSION.SDK_INT < 30) throw new IllegalStateException("screenshot_unsupported");
+    AtomicReference<Bitmap> picture = new AtomicReference<>();
+    AtomicReference<String> failed = new AtomicReference<>();
+    CountDownLatch done = new CountDownLatch(1);
+    takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+      @Override
+      public void onSuccess(ScreenshotResult result) {
+        Bitmap hardware = Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(), result.getColorSpace());
+        if (hardware != null) picture.set(hardware.copy(Bitmap.Config.ARGB_8888, false));
+        result.getHardwareBuffer().close();
+        done.countDown();
+      }
+
+      @Override
+      public void onFailure(int errorCode) {
+        failed.set("screenshot_failed " + errorCode);
+        done.countDown();
+      }
+    });
+    if (!done.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("screenshot_timeout");
+    if (picture.get() == null) throw new IllegalStateException(failed.get() == null ? "screenshot_failed" : failed.get());
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    picture.get().compress(Bitmap.CompressFormat.JPEG, 85, out);
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+  }
+
+  private JSONArray packages() throws Exception {
+    PackageManager pm = getPackageManager();
+    List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+    JSONArray out = new JSONArray();
+    for (ResolveInfo app : apps)
+      out.put(HandsWire.app(app.activityInfo.packageName, text(app.loadLabel(pm))));
+    return out;
+  }
+
+  // ---------- 조작 ----------
+
+  private static Path line(int x1, int y1, int x2, int y2) {
+    Path path = new Path();
+    path.moveTo(Math.max(0, x1), Math.max(0, y1));
+    path.lineTo(Math.max(0, x2), Math.max(0, y2));
+    return path;
+  }
+
+  private String gesture(Path path, long durationMs) throws Exception {
+    GestureDescription gesture = new GestureDescription.Builder()
+        .addStroke(new GestureDescription.StrokeDescription(path, 0, durationMs)).build();
+    AtomicBoolean ok = new AtomicBoolean(false);
+    CountDownLatch done = new CountDownLatch(1);
+    boolean sent = dispatchGesture(gesture, new GestureResultCallback() {
+      @Override
+      public void onCompleted(GestureDescription g) {
+        ok.set(true);
+        done.countDown();
+      }
+
+      @Override
+      public void onCancelled(GestureDescription g) {
+        done.countDown();
+      }
+    }, null);
+    if (!sent) throw new IllegalStateException("gesture_refused");
+    if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS) || !ok.get()) throw new IllegalStateException("gesture_cancelled");
+    return "ok";
+  }
+
+  private String launch(String pkg) {
+    Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
+    if (intent == null) throw new IllegalArgumentException("app_not_found " + pkg);
+    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    return "ok";
+  }
+
+  private String input(String text, boolean clear) {
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    AccessibilityNodeInfo field = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+    if (field == null || !field.isEditable()) throw new IllegalStateException("no_focused_input");
+    Bundle args = new Bundle();
+    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+        HandsWire.typed(Build.VERSION.SDK_INT >= 26 && field.isShowingHintText() ? "" : text(field.getText()), text, clear));
+    if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw new IllegalStateException("input_refused");
+    return "ok";
+  }
+}
