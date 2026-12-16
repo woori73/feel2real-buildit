@@ -165,6 +165,12 @@ class CodiMessages implements AutoCloseable {
     }
   }
 
+  /** 이번 턴 맥락에 「코디 손 연결됨」이 있는가(위임 수동 카드 대신 코디 손 길로 보낼지). */
+  static boolean handsReady() {
+    String situation = SITUATION.get();
+    return situation != null && situation.contains(CodiPhoneAction.HANDS_ON);
+  }
+
   /** 캐시 경계 밖(매번 바뀌는 부분): 한국 시각 + 이번 답의 상황. */
   static String dynamicContext(InstantSource clock) {
     String situation = SITUATION.get();

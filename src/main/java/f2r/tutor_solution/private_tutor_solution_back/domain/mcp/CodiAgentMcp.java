@@ -198,7 +198,8 @@ public class CodiAgentMcp {
             + " 이 묻기는 assistant_task_status의 맡긴 일 목록에 들지 않고 묻기 화면(askPanelUrl)에서 답을 봅니다."
             + " 비서마다 다른 일을 기한 안에 맡기는 도구는 assistant_task_assign입니다. "
             + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.MODU_AI_MISSIONS
-            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.strengths(),
+            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.strengths()
+            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.NAVER_ROUTE,
         "inputSchema", Map.of("type", "object",
             "properties", Map.of("question", Map.of("type", "string", "maxLength", 1000, "description", "비서들에게 물을 질문: 사용자가 한 말 그대로(「셋에게 물어봐:」 같은 부르는 말만 빼고). 사용자가 말한 길이·형식(예: 「한 줄」)도 그대로 두고, 새 길이·형식 지시는 더하지 않습니다."),
                 "assistants", Map.of("type", "array", "maxItems", 6, "items", Map.of("type", "string"),
@@ -585,6 +586,8 @@ public class CodiAgentMcp {
   static List<Map<String, Object>> forCodiChat(List<Map<String, Object>> tools, boolean wikiAttached) {
     return tools.stream()
         .filter(t -> !(wikiAttached && WIKI_FINAL_CONTEXT.equals(t.get("name"))))
+        // 훈련 통로는 바깥 Claude가 코디를 훈련하는 길이라 코디 자신의 대화에는 없다(2026-12-16).
+        .filter(t -> !McpGateway.TRAINING_TOOLS.contains(t.get("name")))
         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
   }
 
