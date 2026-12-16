@@ -154,14 +154,15 @@
       "socialLogins": []
     },
     {
-      "id": "naver-assistant",
-      "name": "네이버 AI 비서",
-      "goodAt": "검색·예약·쇼핑 같은 생활 서비스",
-      "weakAt": "아직 나오지 않아 지금은 부를 수 없어요",
-      "connectHow": "나오면 비서방 전용 링크로 이어 드려요",
+      "id": "naver-bud",
+      "name": "네이버 버드",
+      "goodAt": "앱 안 브라우저로 네이버 검색·지도·예약·쇼핑에 잘 닿는 수준 높은 비서",
+      "weakAt": "네이버 로그인이 필요해요",
+      "connectHow": "비서방 전용 링크를 열어 읽고 글을 남겨요",
+      "androidPackage": "com.naver.nep",
       "join": "LINK",
-      "status": "COMING",
-      "roomLabel": "네이버 비서",
+      "status": "AVAILABLE",
+      "roomLabel": "버드",
       "socialLogins": [
         "네이버"
       ]

@@ -183,4 +183,28 @@ class AssistantCatalogTest {
         .contains("피클(pickle)=", "Meta Muse(muse)=", "Gemini(gemini)=", "에이닷올(adot-all)=", " / ")
         .doesNotContain("(public-ai)");
   }
+
+  @Test
+  void givenNaverWork_whenReadingRoute_thenBudIsTheWayAndOthersAreBlocked() {
+    // given / when
+    String route = AssistantCatalog.NAVER_ROUTE;
+
+    // then: 원장 실사용 — 버드는 앱 안 브라우저로 네이버에 닿고 다른 비서는 거의 막힘
+    org.assertj.core.api.Assertions.assertThat(route).contains("네이버 버드", "앱 안 브라우저", "거의 막혔습니다");
+  }
+
+  @Test
+  void givenNaverBudReleased_whenReadingCatalog_thenItIsCallableWithItsPlayPackage() {
+    // given: 2026-12-16 출시, 원장 실사용 중
+    var catalog = new AssistantCatalog();
+
+    // when
+    var bud = catalog.find("naver-bud").orElseThrow();
+
+    // then
+    org.assertj.core.api.Assertions.assertThat(bud.name()).isEqualTo("네이버 버드");
+    org.assertj.core.api.Assertions.assertThat(bud.androidPackage()).isEqualTo("com.naver.nep");
+    org.assertj.core.api.Assertions.assertThat(bud.status()).isEqualTo(AssistantCatalog.Status.AVAILABLE);
+    org.assertj.core.api.Assertions.assertThat(AssistantCatalog.strengths()).contains("네이버 버드(naver-bud)=");
+  }
 }

@@ -1262,7 +1262,8 @@ public class McpGateway {
             + " assistant_room_post로 글만 올리거나 ask_assistants로 묻는 것은 맡긴 일 목록에 들지 않습니다."
             + " 학생 실명·연락처·비밀번호는 넣지 마세요. "
             + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.MODU_AI_MISSIONS
-            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.strengths(),
+            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.strengths()
+            + " " + f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantCatalog.NAVER_ROUTE,
         Map.of("assignee", Map.of("type", "string", "maxLength", 20),
             "instruction", Map.of("type", "string", "maxLength", 1000),
             "expectedOutput", Map.of("type", "string", "enum", List.of("TEXT", "FILE", "LEDGER_FILE")),
