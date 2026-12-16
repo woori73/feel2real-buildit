@@ -4,7 +4,8 @@
   'use strict';
 
   /**
-   * @param info CodiHelper.status() 결과 {forkInstalled, canInstall, installAllowed, canConnect, accessibilityOn}
+   * @param info CodiHelper.status() 결과 {forkInstalled, canInstall, installAllowed, canConnect, accessibilityOn,
+   *             builtin: 코디 손, linked: 코디 손이 주소·열쇠를 쥐고 있음(코디 손일 때만)}
    * @param ctx {online: 서버가 본 휴대폰 접속, paired: 이번에 도우미와 연결함, hasToken: 열쇠 있음, mayIssue: 사람이 눌러 시작함,
    *             askedAccess: 접근성 화면을 이미 한 번 열었음, issued: 서버에 이미 열쇠가 있음(도우미가 쥐고 있을 수 있음),
    *             graceOver: 도우미가 스스로 다시 붙기를 RECONNECT_GRACE_MS 동안 기다렸는데도 오지 않음}
@@ -23,7 +24,9 @@
       if (c.hasToken) return 'connect';
       // 이미 열쇠가 있으면 도우미가 그 열쇠로 스스로 다시 붙는 중일 수 있다(배포·다른 앱에 간 동안 끊김). 새 열쇠는 도우미 열쇠를
       // 무효로 만들어 연결을 아예 끊으므로, 도우미가 한 바퀴(최대 30초) 다시 붙어 볼 시간을 먼저 준다.
-      if (c.issued && !c.graceOver) return 'reconnecting';
+      // 단, 코디 손이 연결 정보를 쥐고 있지 않으면(옛 코디 도우미 앱이 받은 열쇠·앱을 지웠다 다시 설치) 다시 붙을 손이 없다: 기다리지 않는다.
+      const nobodyHoldsKey = info.builtin && info.linked === false;
+      if (c.issued && !c.graceOver && !nobodyHoldsKey) return 'reconnecting';
       return c.mayIssue ? 'issue' : 'manual';
     }
     if (!info.accessibilityOn) {
