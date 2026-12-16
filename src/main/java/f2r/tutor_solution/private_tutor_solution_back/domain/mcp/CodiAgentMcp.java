@@ -586,6 +586,8 @@ public class CodiAgentMcp {
   static List<Map<String, Object>> forCodiChat(List<Map<String, Object>> tools, boolean wikiAttached) {
     return tools.stream()
         .filter(t -> !(wikiAttached && WIKI_FINAL_CONTEXT.equals(t.get("name"))))
+        // 훈련 통로는 바깥 Claude가 코디를 훈련하는 길이라 코디 자신의 대화에는 없다(2026-12-16).
+        .filter(t -> !McpGateway.TRAINING_TOOLS.contains(t.get("name")))
         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
   }
 
