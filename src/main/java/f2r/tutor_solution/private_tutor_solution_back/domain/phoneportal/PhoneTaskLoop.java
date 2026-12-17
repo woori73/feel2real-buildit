@@ -87,8 +87,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String approvedLabel;
     /** 사용자가 이 일에서 보내기까지 하라고 했다(한 번만 묻지 않고 누른다). */
     volatile boolean toldToSend;
-    /** 이번 작업의 눈 모델(haiku·sonnet·terra). null이면 서버 기본. */
+    /** 이번 작업의 눈 모델(haiku·sonnet·terra). */
     volatile String eye;
+    /** 사용자가 눈을 정하지 않아 기본 눈(하이쿠)으로 시작했다: 막히면 한 번 테라로 바꾼다. */
+    volatile boolean autoEye;
     /** 이번 작업의 모델 비용 합계. */
     final PhoneSpendTally spend = new PhoneSpendTally();
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -270,6 +272,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static final Duration READ_KEPT = Duration.ofMinutes(30);
   /** 새로 읽은 글이 없는 걸음이 이만큼 이어지면 두뇌에게 정리하라고 알린다. */
   static final int READ_STALE_HINT = 3;
+  /** 기본 눈(원장 확정 2026-12-17: 빠르고 싸다). 막히면 {@link #FALLBACK_EYE}로 한 번 바꾼다. */
+  static final String DEFAULT_EYE = "haiku";
+  static final String FALLBACK_EYE = "terra";
+  /** 기본 눈이 이 걸음을 넘기도록 못 끝내면 길을 모르는 것으로 보고 바꾼다. */
+  static final int FALLBACK_AFTER_STEPS = 15;
+
+  /** 이번 작업의 첫 눈: 사용자가 정했으면 그 눈, 아니면 기본 눈. */
+  static String initialEye(String chosen) {
+    return chosen == null || chosen.isBlank() ? DEFAULT_EYE : chosen;
+  }
+
+  /** 기본 눈으로 시작한 작업이 맴돌거나 오래 걸리면 바꿀 눈, 아니면 null. 한 번만 바꾼다. */
+  static String fallbackEye(boolean autoEye, String eye, int staleSteps, int step) {
+    if (!autoEye || !DEFAULT_EYE.equals(eye)) return null;
+    return staleSteps >= 2 || step > FALLBACK_AFTER_STEPS ? FALLBACK_EYE : null;
+  }
   /** 이만큼 이어지면 같은 글을 되풀이해 읽는 것으로 보고 멈춘다(읽은 글은 남김). */
   static final int READ_STALE_STOP = 6;
 
@@ -458,7 +476,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           + " 그 작업이 끝나면 결과가 대화에 올라와요. 멈추고 새로 하려면 진행 중인 작업을 멈춰 주세요.");
     }
     task.academy = academyId;
-    task.eye = eyes.remove(userId);
+    String chosenEye = eyes.remove(userId);
+    task.autoEye = chosenEye == null;
+    task.eye = initialEye(chosenEye);
     task.grant = grant;
     task.approvedLabel = approvedLabel;
     task.toldToSend = PhoneSafety.toldToSend(goal);
@@ -621,11 +641,27 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             log(userId, runId, step, "loop", "read_repeat");
             return wrapUp(userId, task, Status.STEP_LIMIT, "같은 화면이 되풀이돼 읽기를 멈췄어요.", shots, step - 1);
           }
+          String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step);
+          if (switched != null) {
+            task.eye = switched;
+            log(userId, runId, step, "loop", "eye_fallback");
+            remember(recent, "같은 화면에서 맴돌아 더 꼼꼼한 눈으로 바꿔 이어 감. 지금 화면에서 목표까지 다른 길을 찾을 것");
+          }
           if (task.read.staleSteps() == READ_STALE_HINT)
             remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
                 + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
-          var move = brain.next(goal, observation(screen, readable, recent,
-              screens, plan, step, maxSteps), jpeg, task.eye);
+          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps);
+          PhoneBrain.Move move;
+          try {
+            move = brain.next(goal, seenNow, jpeg, task.eye);
+          } catch (RuntimeException eyeFailed) {
+            // 기본 눈(하이쿠)이 답하지 못하면 한 번만 테라로 같은 걸음을 다시 묻는다.
+            if (!task.autoEye || FALLBACK_EYE.equals(task.eye)) throw eyeFailed;
+            log.warn("phone eye failed, falling back type={}", eyeFailed.getClass().getSimpleName());
+            task.eye = FALLBACK_EYE;
+            log(userId, runId, step, "loop", "eye_fallback");
+            move = brain.next(goal, seenNow, jpeg, task.eye);
+          }
           task.spend.add(move.spend());
           if (move.note() != null && !move.note().isBlank()) plan = clip(move.note(), PLAN_LIMIT);
           addLimited(screens, step + "걸음: " + (task.seen == null ? "(화면 이름 없음)" : task.seen), HISTORY_SCREENS);
@@ -679,7 +715,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "tap", "approved_before");
                 continue;
               }
-              if (task.toldToSend && PhoneSafety.sendOnly(node)) {
+              // 코디가 이번 작업에서 직접 입력한 글이 있을 때만(남이 써 둔 글은 그대로 묻는다).
+              if (task.toldToSend && typed != null && PhoneSafety.sendOnly(node)) {
                 // 원장이 「전송까지 해」라고 했다(2026-12-17): 보내기 단추 한 번은 묻지 않고 누른다. 결제·삭제 등은 그대로 묻는다.
                 task.toldToSend = false;
                 links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));

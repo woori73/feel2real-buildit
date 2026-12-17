@@ -166,10 +166,11 @@ class PhoneAiChannelSendTest {
     // given: 같은 앱이지만 다른 사람 대화방
     String question = "내일 몇 시에 만나?";
     var phone = phone(chat(PKG, "친구", question));
+    // 원장이 「보내 줘」라고 하지 않은 경우(보내라고 하면 원장 결정 2026-12-17로 한 번 보낸다).
     typeThenSend(question);
 
     // when
-    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "보내 줘", "turn", null, null);
+    var result = loop(channels(List.<String[]>of(ENTRY))).start(USER, ACADEMY, "답장 써 줘", "turn", null, null);
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
