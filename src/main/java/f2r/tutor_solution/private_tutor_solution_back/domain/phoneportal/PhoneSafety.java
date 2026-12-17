@@ -187,4 +187,28 @@ public final class PhoneSafety {
     String text = haystack(node);
     return SEND.matcher(text).find() && !NEVER_DURING_INVITE.matcher(node.label()).find();
   }
+
+  private static final Pattern SEND_WORD = Pattern.compile("(?i)전송|보내기|발송|\\bsend\\b");
+  /** 사용자가 보내라고 한 말(「전송까지 해」「보내줘」「보내 주세요」). */
+  private static final Pattern TOLD_SEND = Pattern.compile("(전송|보내|발송)\\s*(까지|해|하고|줘|주|도|라|하세요)");
+  /** 보내지 말라는 말(「전송은 누르지 말고」「보내기 전에 멈춰」). */
+  private static final Pattern NO_SEND = Pattern.compile("(전송|보내기|보내|발송)[^.\\n]{0,15}(누르지|하지\\s*말|말고|말\\s*것|멈추|멈춰|전에)|입력만");
+
+  /**
+   * 사용자가 이번 일에서 보내기까지 하라고 했는가(원장 2026-12-17 「사용자가 전송도 하라고 하면 전송까지 하도록」). 보내지 말라는 말이
+   * 함께 있으면 아니다.
+   */
+  public static boolean toldToSend(String goal) {
+    if (goal == null) return false;
+    return TOLD_SEND.matcher(goal).find() && !NO_SEND.matcher(goal).find();
+  }
+
+  /** 보내기만 하는 단추인가: 전송·보내기 낱말이 있고 결제·삭제·로그인 같은 다른 마지막 낱말이나 가격은 없다. */
+  public static boolean sendOnly(PhoneScreen.Node node) {
+    if (node == null) return false;
+    String text = tapHaystack(node);
+    if (!SEND_WORD.matcher(text).find()) return false;
+    String rest = SEND_WORD.matcher(text).replaceAll(" ");
+    return !FINAL_ACTION.matcher(rest).find() && !PRICE.matcher(text).find();
+  }
 }
