@@ -114,6 +114,11 @@ final class FloatingTalk {
     }
   }
 
+  /** 끝 결과 없이 듣기가 닫혔을 때 보낼 중간 결과(보낼 만하면 다듬어서, 아니면 null). */
+  static String fallback(String partial) {
+    return worthSending(partial) ? partial.trim() : null;
+  }
+
   static boolean worthSending(String said) {
     return said != null && said.trim().length() >= 2;
   }

@@ -66,6 +66,8 @@ final class FloatingCodi {
   /** 말을 이어 하는 중: 한 마디를 받아 적으면 다시 듣는다(「보내기」·「멈춤」·「접기」나 조용해질 때까지). */
   private boolean keepListening;
   private int quietRetries;
+  /** 이번 듣기에서 마지막으로 받아 적던 말(중간 결과). 끝 결과 없이 닫혀도 이 말로 보낸다. */
+  private String lastPartial;
   /** 게임 관전 중이면 화면을 모은다(원장 2026-12-16). 아니면 null. */
   private volatile GameWatch watch;
   private long watchStarted;
@@ -334,6 +336,7 @@ final class FloatingCodi {
 
   /** 받아 적은 말은 보내기 없이 바로 코디 손에게 맡긴다(원장 2026-12-17 「말하면 바로 실행」). 입력칸에 쓰던 글이 있으면 이어 붙인다. */
   private void heard(String said) {
+    lastPartial = null;
     if (!FloatingTalk.worthSending(said)) { missed(false, 0); return; }
     keepListening = false;
     send(FloatingTalk.joined(typed.getText(), said));
@@ -341,6 +344,11 @@ final class FloatingCodi {
 
   /** 못 들음: 이미 받아 적은 말이 있으면 그대로 두고 듣기만 끝낸다. 아무 말도 못 들었으면 한 번은 저절로 다시 듣는다. */
   private void missed(boolean noMic, int error) {
+    // 원장 실사용 2026-12-17: 말풍선에 「유튜브 열어」가 잠깐 보였다가 「듣고 있어요」로 돌아가며 지워졌다 — 받아쓰기가 끝 결과 없이
+    // 닫혔다. 중간에 받아 적은 말이 있으면 그 말을 들은 것으로 보낸다.
+    String partial = FloatingTalk.fallback(lastPartial);
+    lastPartial = null;
+    if (partial != null) { heard(partial); return; }
     boolean hasText = typed != null && typed.getText().toString().trim().length() > 0;
     // 원장 실사용 2026-12-17 「짧게 말하면 저절로 끊어짐」: 말을 시작하기 전에 듣기가 닫히면 한 번 더 듣는다.
     if (FloatingTalk.listenAgainQuiet(noMic, hasText, quietRetries) && keepListening && expanded) {
@@ -395,10 +403,11 @@ final class FloatingCodi {
   }
 
   private void listen() {
+    lastPartial = null;
     // 코디가 뒤에 있으면 마이크가 막히므로 듣는 동안만 투명 화면을 앞에 둔다(원장 2026-12-16).
     boolean opened = ListenActivity.open(context, new ListenActivity.Ears() {
       @Override public void ready() { main.post(() -> say(FloatingTalk.LISTENING)); }
-      @Override public void partial(String heard) { main.post(() -> say("🎤 " + heard)); }
+      @Override public void partial(String heard) { main.post(() -> { lastPartial = heard; say("🎤 " + heard); }); }
       @Override public void heard(String said) { main.post(() -> FloatingCodi.this.heard(said)); }
       @Override public void failed(boolean noMic, int error) { main.post(() -> FloatingCodi.this.missed(noMic, error)); }
     });
@@ -419,7 +428,7 @@ final class FloatingCodi {
       }
       @Override public void onPartialResults(Bundle partial) {
         ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (heard != null && !heard.isEmpty()) say("🎤 " + heard.get(0));
+        if (heard != null && !heard.isEmpty()) { lastPartial = heard.get(0); say("🎤 " + heard.get(0)); }
       }
       @Override public void onEvent(int eventType, Bundle params) {}
       @Override public void onResults(Bundle results) {

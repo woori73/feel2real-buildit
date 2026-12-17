@@ -239,4 +239,14 @@ public class FloatingTalkTest {
     assertEquals(FloatingTalk.missed(false), FloatingTalk.missed(false, 0));
     assertEquals(FloatingTalk.NO_MIC, FloatingTalk.missed(true, 9));
   }
+
+  @Test
+  public void givenPartialOnly_whenListeningClosedWithoutResult_thenPartialIsSent() {
+    // given: 말풍선에 「유튜브 열어」가 보였는데 끝 결과 없이 닫혔다(원장 실사용 2026-12-17)
+    String partial = " 유튜브 열어 ";
+    // when / then: 중간 결과를 보낸다. 잡음·빈 말은 보내지 않는다
+    assertEquals("유튜브 열어", FloatingTalk.fallback(partial));
+    assertNull(FloatingTalk.fallback("아"));
+    assertNull(FloatingTalk.fallback(null));
+  }
 }
