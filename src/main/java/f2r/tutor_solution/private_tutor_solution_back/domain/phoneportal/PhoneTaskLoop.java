@@ -536,8 +536,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     try {
       result = task.work != null ? fixed(userId, task) : loop(userId, task);
     } catch (RuntimeException failed) {
-      log.warn("phone task failed type={}", failed.getClass().getSimpleName());
-      result = Result.of(Status.FAILED, "휴대폰 작업을 끝내지 못했어요. 다시 말씀해 주세요.");
+      String why = failReason(failed);
+      log.warn("phone task failed type={} why={}", failed.getClass().getSimpleName(), why);
+      result = Result.of(Status.FAILED, "휴대폰 작업을 끝내지 못했어요(이유: " + why + "). 다시 말씀해 주세요.");
     } finally {
       running.remove(userId, task);
     }
@@ -901,9 +902,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       return result(Status.OFFLINE, "휴대폰의 「코디 도우미」 연결이 끊어져 " + reconnectWait.toSeconds() + "초 기다려도 다시 이어지지 않았어요"
           + reached(task) + ". 화면에 뜬 「코디 도우미 연결」 카드의 버튼을 누르면 다시 이어 주고, 하던 일을 이어 가요.", null, shots, step);
     } catch (RuntimeException failed) {
-      log.warn("phone task failed type={}", failed.getClass().getSimpleName());
+      String why = failReason(failed);
+      log.warn("phone task failed type={} why={}", failed.getClass().getSimpleName(), why);
       log(userId, runId, step, "loop", "failed");
-      return result(Status.FAILED, "휴대폰 작업을 끝내지 못했어요" + reached(task) + ". 다시 말씀해 주세요.", null, shots, step);
+      return result(Status.FAILED, "휴대폰 작업을 끝내지 못했어요" + reached(task) + "(이유: " + why + "). 다시 말씀해 주세요.", null, shots, step);
     }
   }
 
@@ -945,6 +947,21 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   /** 멈춘 작업이 어디까지 했는지: 「(마지막: 입력했음: 3 검색)」 */
+  /**
+   * 실패 이유 한 줄(원장이 보고 무엇이 막혔는지 알게). 두뇌 API 오류는 상태 코드만, 우리 쪽 안내 문구는 그대로, 그 밖은 오류 종류만 —
+   * 외부 응답 본문은 싣지 않는다.
+   */
+  static String failReason(RuntimeException failed) {
+    if (failed instanceof com.anthropic.errors.AnthropicServiceException api)
+      return "Claude 응답 오류 " + api.statusCode();
+    if (failed instanceof f2r.tutor_solution.private_tutor_solution_back.config.DemoFeatureDisabledException
+        || failed instanceof IllegalStateException) {
+      String m = failed.getMessage();
+      if (m != null && !m.isBlank()) return clip(m.strip(), 80);
+    }
+    return failed.getClass().getSimpleName();
+  }
+
   private static String reached(Task task) {
     return task.last == null ? "" : "(마지막: " + clip(task.last, 60) + ")";
   }
