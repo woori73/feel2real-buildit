@@ -76,7 +76,11 @@ public class PhoneAiChannels {
       "com.anthropic.claude", "Claude",
       "ai.perplexity.app.android", "Perplexity",
       "com.microsoft.copilot", "Copilot",
-      "ai.x.grok", "Grok");
+      "ai.x.grok", "Grok",
+      // 원장 2026-12-17 실사용: 피클은 전송을, 버드는 실행을 원장이 대신 눌렀다. 비서방 일을 맡기는 AI 비서 앱이다.
+      "com.pickle.client", "피클",
+      "com.facebook.aura", "뮤즈",
+      "com.naver.nep", "버드");
   private static final Pattern AI_APP_NAME = Pattern.compile(
       "(?i)에이닷|이음큐브|톡톡박사|국민비서|chatgpt|챗gpt|챗지피티|gemini|제미나이|claude|클로드|perplexity|퍼플렉시티|copilot|코파일럿"
           + "|뤼튼|wrtn|클로바|clova|grok|그록|deepseek|딥시크");
