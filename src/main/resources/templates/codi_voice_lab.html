@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>코디와 음성 대화</title>
+<link rel="stylesheet" href="/css/codi_voice_lab.css?v=1"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
+<script defer src="/js/codi_voice_lab.js?v=1"></script>
+</head><body class="codi-page"><main id="voiceLab" th:attr="data-available=${available}">
+<nav><a href="/codi">‹ 코디</a></nav>
+<h1>코디와 음성 대화 <small>시험 중</small></h1>
+<p class="note">코디가 듣는 동안에도 말하고, 말하는 동안에도 들어요. 「응」 같은 맞장구에는 계속 말하고, 끼어들면 멈춥니다.
+한국어는 아직 고르지 않을 수 있어요.</p>
+
+<th:block th:if="${available}">
+<div class="stage">
+  <button id="talkButton" class="talk" type="button">대화 시작</button>
+  <p id="talkTimer" class="timer" aria-live="off">0:00</p>
+  <p id="talkStatus" role="status">버튼을 누르고 말씀하세요.</p>
+</div>
+<div id="captions" class="captions" aria-live="polite"></div>
+<video id="cameraPreview" class="preview" muted playsinline hidden></video>
+<button id="cameraButton" class="secondary" type="button" hidden>카메라 켜기</button>
+<fieldset id="pace" class="pace"><legend>맞장구</legend>
+  <label><input type="radio" name="backchannel" value="LOW">적게</label>
+  <label><input type="radio" name="backchannel" value="NORMAL" checked>보통</label>
+  <label><input type="radio" name="backchannel" value="HIGH">자주</label>
+</fieldset>
+<p class="fine">대화 중 소리와 카메라 화면은 대화에만 쓰이고 코디 서버에 저장하지 않아요. 주변 사람 목소리도 들릴 수 있어요.
+이 시험에서는 앱 열기·학원 기록은 하지 않아요.</p>
+<audio id="modelAudio" autoplay></audio>
+</th:block>
+<p th:unless="${available}" class="note">지금은 음성 대화 시험을 쓸 수 없어요.</p>
+</main></body></html>
