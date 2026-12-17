@@ -48,7 +48,7 @@ class PreHighSheetTest {
     assertThat(sheet.round()).isEqualTo("3");
     assertThat(sheet.attemptId()).isEqualTo(attempt.id());
     assertThat(sheet.startedAt()).isEqualTo(START);
-    assertThat(sheet.elapsedMillis()).isEqualTo(65_000L);
+    assertThat(sheet.elapsedMillis()).isEqualTo(68_000L);
     assertThat(sheet.answers()).containsExactly(new Answer(PreHighSheet.READING, 1, 2, 2),
         new Answer(PreHighSheet.READING, 2, 0, 2), new Answer(PreHighSheet.WORD, 1, 0, 2));
     assertThat(sheet.answers().get(0).correct()).isTrue();

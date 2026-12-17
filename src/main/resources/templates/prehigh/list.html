@@ -79,7 +79,7 @@
     </th:block>
     <section class="nt-group" th:if="${part == '1' or part == '5'}" th:with="readingRounds=${part == '5' ? grade2Rounds : rounds}" aria-labelledby="ph-reading-title">
       <h2 id="ph-reading-title" th:text="${part == '5' ? '5부. 고2 기출 6문항 + 어휘 모의고사' : '1부. 고1 기출 6문항 + 어휘 모의고사'}">1부. 고1 기출 6문항 + 어휘 모의고사</h2>
-      <p class="nt-lead">독해 6문항은 9분 동안 OMR에 답을 표시합니다. 이어서 어휘 문항마다 5초 안에 답을 고릅니다.</p>
+      <p class="nt-lead" th:text="${part == '5'} ? '독해 6문항은 11분 42초 동안 OMR에 답을 표시합니다. 이어서 어휘 문항마다 7초 안에 답을 고릅니다. 시간 제한 없이 풀 수도 있습니다.' : '독해 6문항은 13분 30초 동안 OMR에 답을 표시합니다. 이어서 어휘 문항마다 8초 안에 답을 고릅니다. 시간 제한 없이 풀 수도 있습니다.'">독해 6문항은 13분 30초 동안 OMR에 답을 표시합니다. 이어서 어휘 문항마다 8초 안에 답을 고릅니다. 시간 제한 없이 풀 수도 있습니다.</p>
       <p th:if="${part == '5'}" class="nt-lead">2024~2026년 고2 전국연합학력평가 21~24번 · 29~42번</p>
       <p class="nt-msg" th:if="${#lists.isEmpty(readingRounds)}">회차를 준비 중입니다.</p>
       <table class="nt-table nt-schools" th:unless="${#lists.isEmpty(readingRounds)}">
@@ -95,7 +95,7 @@
     </section>
     <section class="nt-group" th:if="${part == '2'}" aria-labelledby="ph-practice-title">
       <h2 id="ph-practice-title">2부. 고1 실전 독해 모의고사</h2>
-      <p class="nt-lead">독해 18~45번 28문항은 45분입니다. 이어서 어휘 50문항을 문항당 5초 안에 풉니다.</p>
+      <p class="nt-lead">독해 18~45번 28문항은 67분 30초입니다. 이어서 어휘 50문항을 문항당 8초 안에 풉니다. 시간 제한 없이 풀 수도 있습니다.</p>
       <p class="nt-msg" th:if="${#lists.isEmpty(part2Rounds)}">회차를 준비 중입니다.</p>
       <table class="nt-table nt-schools" th:unless="${#lists.isEmpty(part2Rounds)}">
         <thead><tr><th scope="col">회차</th><th scope="col">문항</th><th scope="col" th:if="${canInstall}">문제지</th><th scope="col">열기</th></tr></thead>
@@ -103,7 +103,7 @@
           <tr th:each="round : ${part2Rounds}" th:attr="data-part2=${round.number}">
             <td class="nt-round" th:text="${round.number} + '회'">1회</td>
             <td class="nt-scope">
-              <span>18~45번 28문항 · 45분 · 어휘 50문항</span>
+              <span>18~45번 28문항 · 67분 30초 · 어휘 50문항</span>
             </td>
             <td class="nt-go" th:if="${canInstall}"><a class="nt-btn nt-btn-line"
                 th:href="@{/api/admin/pre-high-english/part2/{n}/paper.pdf(n=${round.number})}"
@@ -116,7 +116,7 @@
     </section>
     <section class="nt-group" th:if="${part == '6'}" aria-labelledby="ph-practice6-title">
       <h2 id="ph-practice6-title">6부. 고2 실전 독해 모의고사</h2>
-      <p class="nt-lead">독해 18~45번 28문항은 45분입니다. 이어서 어휘 50문항을 문항당 5초 안에 풉니다.</p>
+      <p class="nt-lead">독해 18~45번 28문항은 50분입니다. 이어서 어휘 50문항을 문항당 7초 안에 풉니다. 시간 제한 없이 풀 수도 있습니다.</p>
       <p class="nt-msg" th:if="${#lists.isEmpty(part6Rounds)}">회차를 준비 중입니다.</p>
       <table class="nt-table nt-schools" th:unless="${#lists.isEmpty(part6Rounds)}">
         <thead><tr><th scope="col">회차</th><th scope="col">문항</th><th scope="col" th:if="${canInstall}">문제지</th><th scope="col">열기</th></tr></thead>
@@ -124,7 +124,7 @@
           <tr th:each="round : ${part6Rounds}" th:attr="data-part6=${round.number}">
             <td class="nt-round" th:text="${round.number} + '회'">1회</td>
             <td class="nt-scope">
-              <span>18~45번 28문항 · 45분 · 어휘 50문항</span>
+              <span>18~45번 28문항 · 50분 · 어휘 50문항</span>
             </td>
             <td class="nt-go" th:if="${canInstall}"><a class="nt-btn nt-btn-line"
                 th:href="@{/api/admin/pre-high-english/part6/{n}/paper.pdf(n=${round.number})}"
@@ -137,7 +137,7 @@
     </section>
     <section class="nt-group" id="grammar" th:if="${part == '3'}" aria-labelledby="ph-grammar-title">
       <h2 id="ph-grammar-title">3부. 고1 내신 대비 어법 모의고사</h2>
-      <p class="nt-lead">회당 20문항 · 5지선다 · 문항당 20초 · 채점 후 정답과 해설 제공</p>
+      <p class="nt-lead">회당 20문항 · 5지선다 · 문항당 30초(시간 제한 없이 풀기 가능) · 채점 후 정답과 해설 제공</p>
       <table class="nt-table nt-schools">
         <thead><tr><th scope="col">단원</th><th scope="col">출제 범위</th><th scope="col">열기</th></tr></thead>
         <tbody>
@@ -165,8 +165,8 @@
     </section>
     <section class="nt-group" th:if="${part == '4' or part == '7'}" aria-labelledby="ph-vocab-title">
       <h2 id="ph-vocab-title" th:text="${part == '7' ? '7부. 고2 어휘 모의고사' : '4부. 고1 수능 대비 어휘 모의고사'}">4부. 고1 수능 대비 어휘 모의고사</h2>
-      <p class="nt-lead" th:if="${part == '7'}">총 40회 · 회당 5지선다 50문항 · 뜻 고르기 30문항(각 5초) · 문장 빈칸 20문항(각 10초)</p>
-      <p class="nt-lead" th:if="${part == '4'}">총 50회 · 회당 5지선다 50문항 · 뜻 고르기 30문항(각 5초) · 문장 빈칸 20문항(각 10초)</p>
+      <p class="nt-lead" th:if="${part == '7'}">총 40회 · 회당 5지선다 50문항 · 뜻 고르기 30문항(각 7초) · 문장 빈칸 20문항(각 13초)</p>
+      <p class="nt-lead" th:if="${part == '4'}">총 50회 · 회당 5지선다 50문항 · 뜻 고르기 30문항(각 8초) · 문장 빈칸 20문항(각 15초)</p>
       <table class="nt-table nt-schools">
         <thead><tr><th scope="col">회차</th><th scope="col">열기</th></tr></thead>
         <tbody>

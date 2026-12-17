@@ -16,7 +16,6 @@ public final class PreHighGrammarBank {
   private static final List<Integer> CHAPTER_ORDER = List.of(11, 9, 8, 6, 3, 5, 4, 7, 10, 12);
   private static final int FINAL_ROUND_COUNT = 10;
   private static final String DIRECTORY = "pre-high-english/grammar/";
-  public static final int QUESTION_SECONDS = 20;
 
   public record Chapter(int number, String title, List<Question> questions) {}
   public record ChapterInfo(int number, String title) {}

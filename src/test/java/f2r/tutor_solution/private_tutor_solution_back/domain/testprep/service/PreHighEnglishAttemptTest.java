@@ -24,32 +24,32 @@ class PreHighEnglishAttemptTest {
   @Test
   void readingDeadlineLocksAnswersAndKeepsExplanationsHidden() {
     var attempt = new PreHighEnglishAttempt(ROUND, START);
-    assertEquals(540_000, attempt.act("state", 0, 0, START).remainingMillis());
-    var saved = attempt.act("read-answer", 1, 2, START.plusSeconds(539));
+    assertEquals(810_000, attempt.act("state", 0, 0, START).remainingMillis());
+    var saved = attempt.act("read-answer", 1, 2, START.plusSeconds(809));
     assertEquals(2, saved.readingAnswers()[0]);
     assertNull(saved.readingResults());
 
-    var expired = attempt.act("read-answer", 2, 2, START.plusSeconds(540));
+    var expired = attempt.act("read-answer", 2, 2, START.plusSeconds(810));
     assertEquals(Phase.WORD_READY, expired.phase());
     assertEquals(0, expired.readingAnswers()[1]);
-    assertEquals(540_000, expired.elapsedMillis());
+    assertEquals(810_000, expired.elapsedMillis());
     assertNull(expired.readingResults());
   }
 
   @Test
-  void lateWordAnswerIsBlankAndNextWordHasItsOwnFiveSeconds() {
+  void lateWordAnswerIsBlankAndNextWordHasItsOwnEightSeconds() {
     var attempt = new PreHighEnglishAttempt(ROUND, START);
     attempt.act("reading-done", 0, 0, START);
     var first = attempt.act("words-start", 0, 0, START);
     assertEquals(1, first.word().number());
-    assertEquals(5_000, first.remainingMillis());
+    assertEquals(8_000, first.remainingMillis());
     assertNull(first.wordResults());
 
-    var second = attempt.act("word-answer", 1, 2, START.plusSeconds(5));
+    var second = attempt.act("word-answer", 1, 2, START.plusSeconds(8));
     assertEquals(2, second.word().number());
-    assertEquals(5_000, second.remainingMillis());
+    assertEquals(8_000, second.remainingMillis());
 
-    var review = attempt.act("word-answer", 2, 5, START.plusSeconds(9));
+    var review = attempt.act("word-answer", 2, 5, START.plusSeconds(15));
     assertEquals(Phase.REVIEW, review.phase());
     assertEquals(0, review.wordResults().get(0).chosen());
     assertEquals(5, review.wordResults().get(1).chosen());
@@ -84,24 +84,65 @@ class PreHighEnglishAttemptTest {
     var afterTimeout = attempt.act("state", 0, 0, START.plusSeconds(40));
 
     assertEquals(Phase.REVIEW, afterTimeout.phase());
-    assertEquals(19_000, afterTimeout.elapsedMillis());
-    assertEquals(19_000, attempt.act("state", 0, 0, START.plusSeconds(99)).elapsedMillis());
+    assertEquals(22_000, afterTimeout.elapsedMillis());
+    assertEquals(22_000, attempt.act("state", 0, 0, START.plusSeconds(99)).elapsedMillis());
   }
 
 
   @Test
-  @org.junit.jupiter.api.DisplayName("given 2부 회차(독해 45분), when 시작하면, then 남은 시간은 2700초이고 시간이 지나면 어휘 단계로 넘어간다")
-  void part2ReadingHasFortyFiveMinutes() {
+  @org.junit.jupiter.api.DisplayName("given 2부 회차(독해 67분 30초), when 시작하면, then 남은 시간은 4050초이고 시간이 지나면 어휘 단계로 넘어간다")
+  void part2ReadingHasSixtySevenAndAHalfMinutes() {
     // given
-    var attempt = new PreHighEnglishAttempt(ROUND, START, PreHighPart2Store.READING_SECONDS);
+    var attempt = new PreHighEnglishAttempt(ROUND, START, PreHighTimeLimits.readingSeconds(2),
+        PreHighTimeLimits.wordSeconds(2), false);
     // when
     var started = attempt.act("state", 0, 0, START);
-    var before = attempt.act("read-answer", 1, 3, START.plusSeconds(2699));
-    var after = attempt.act("state", 0, 0, START.plusSeconds(2700));
+    var before = attempt.act("read-answer", 1, 3, START.plusSeconds(4049));
+    var after = attempt.act("state", 0, 0, START.plusSeconds(4050));
     // then
-    assertEquals(2_700_000, started.remainingMillis());
+    assertEquals(4_050_000, started.remainingMillis());
     assertEquals(Phase.READING, before.phase());
     assertEquals(Phase.WORD_READY, after.phase());
-    assertEquals(2_700_000, after.elapsedMillis());
+    assertEquals(4_050_000, after.elapsedMillis());
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("given 6부 회차(독해 50분, 어휘 7초), when 시간이 지나면, then 3000초에 어휘로 넘어가고 어휘는 문항당 7초다")
+  void part6ReadingHasFiftyMinutesAndSevenSecondWords() {
+    // given
+    var attempt = new PreHighEnglishAttempt(ROUND, START, PreHighTimeLimits.readingSeconds(6),
+        PreHighTimeLimits.wordSeconds(6), false);
+    // when
+    var before = attempt.act("state", 0, 0, START.plusSeconds(2999));
+    var after = attempt.act("state", 0, 0, START.plusSeconds(3000));
+    var words = attempt.act("words-start", 0, 0, START.plusSeconds(3010));
+    // then
+    assertEquals(Phase.READING, before.phase());
+    assertEquals(Phase.WORD_READY, after.phase());
+    assertEquals(7_000, words.remainingMillis());
+    assertEquals(7, words.wordSeconds());
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("given 타이머 없이 푸는 응시, when 제한 시간이 훨씬 지나도, then 넘어가지 않고 답을 받으며 걸린 시간만 잰다")
+  void untimedAttemptNeverExpiresAndCountsElapsedTime() {
+    // given
+    var attempt = new PreHighEnglishAttempt(ROUND, START, PreHighTimeLimits.readingSeconds(1),
+        PreHighTimeLimits.wordSeconds(1), true);
+    // when
+    var late = attempt.act("read-answer", 1, 2, START.plusSeconds(2000));
+    attempt.act("reading-done", 0, 0, START.plusSeconds(2400));
+    attempt.act("words-start", 0, 0, START.plusSeconds(2500));
+    var slowWord = attempt.act("word-answer", 1, 3, START.plusSeconds(2600));
+    var review = attempt.act("word-answer", 2, 5, START.plusSeconds(2700));
+    // then
+    assertEquals(Phase.READING, late.phase());
+    assertEquals(true, late.untimed());
+    assertEquals(0, late.remainingMillis());
+    assertEquals(2_000_000, late.elapsedMillis());
+    assertEquals(2, slowWord.word().number());
+    assertEquals(Phase.REVIEW, review.phase());
+    assertEquals(3, review.wordResults().get(0).chosen());
+    assertEquals(2_600_000, review.elapsedMillis());
   }
 }

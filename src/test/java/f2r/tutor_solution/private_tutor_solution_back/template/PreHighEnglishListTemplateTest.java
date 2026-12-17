@@ -74,7 +74,7 @@ class PreHighEnglishListTemplateTest {
     assertThat(grade2.select("table tbody a").eachAttr("href")).containsExactly("/naesintest/pre-high/part5/1");
     assertThat(grade2.select("#ph-install").attr("data-install-url")).isEqualTo("/api/admin/pre-high-english/part5");
     assertThat(reading.select("table tbody a").eachAttr("href")).containsExactly("/naesintest/pre-high/1");
-    assertThat(practice.select(".nt-group").text()).contains("2부", "18~45번", "45분");
+    assertThat(practice.select(".nt-group").text()).contains("2부", "18~45번", "67분 30초");
     assertThat(practice.select("table tbody a").eachAttr("href")).containsExactly(
         "/api/admin/pre-high-english/part2/1/paper.pdf", "/naesintest/pre-high/part2/1");
     assertThat(grammar.select("table tbody a").eachAttr("href")).containsExactly(

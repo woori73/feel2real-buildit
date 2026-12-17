@@ -137,7 +137,7 @@ class PreHighPart6ControllerTest {
     }
     // then
     assertThat(started.path("phase").asText()).isEqualTo("READING");
-    assertThat(started.path("remainingMillis").asLong()).isBetween(44 * 60_000L, 45 * 60_000L);
+    assertThat(started.path("remainingMillis").asLong()).isBetween(49 * 60_000L, 50 * 60_000L);
     assertThat(started.path("readingAnswers")).hasSize(28);
     assertThat(started.path("readingResults").isNull()).isTrue();
     assertThat(new String(image, 8, 4, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("WEBP");

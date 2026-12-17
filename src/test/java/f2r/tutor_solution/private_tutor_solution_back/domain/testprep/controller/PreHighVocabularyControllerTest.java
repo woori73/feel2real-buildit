@@ -55,7 +55,7 @@ class PreHighVocabularyControllerTest {
     for (int i = 0; i < 50; i++) {
       assertThat(state.at("/item/number").asInt()).isEqualTo(i + 1);
       assertThat(state.at("/item/choices").size()).isEqualTo(5);
-      assertThat(state.at("/item/seconds").asInt()).isEqualTo(i < 30 ? 5 : 10);
+      assertThat(state.at("/item/seconds").asInt()).isEqualTo(i < 30 ? 7 : 13);
       assertThat(state.at("/item/answer").isMissingNode()).isTrue();
       state = postAction(mvc, session, 7, Map.of("action", "answer", "attempt", attempt,
           "number", i + 1, "choice", questions.get(i).answer()));
@@ -67,6 +67,28 @@ class PreHighVocabularyControllerTest {
     assertThat(state.at("/results/30/question/translation").asText()).isNotBlank();
     assertThat(state.at("/results/30/completed").asText()).isEqualTo(questions.get(30).completed());
     assertThat(postAction(mvc, session, 4, Map.of("action", "start", "number", 0, "choice", 0)).get("id")).isEqualTo(other.get("id"));
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("given 제한 시간으로 푸는 4부 응시 when 「타이머 없이 풀기」로 시작하면 then 새 응시가 타이머 없이 열리고 다시 시작해도 그 응시를 잇는다")
+  void untimedStartOpensANewAttemptWithoutTimer() throws Exception {
+    // given
+    var mvc = MockMvcBuilders.standaloneSetup(new PreHighVocabularyController(new PreHighVocabularyBank(json), List.of(ORIGIN)))
+        .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
+    SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+        new AuthenticatedPrincipal(2L, "untimed-student", "STUDENT"), "", List.of()));
+    var session = new MockHttpSession();
+    var timed = postAction(mvc, session, 4, Map.of("action", "start", "number", 0, "choice", 0));
+    // when
+    var untimed = postAction(mvc, session, 4, Map.of("action", "start", "number", 0, "choice", 0, "untimed", true));
+    var resumed = postAction(mvc, session, 4, Map.of("action", "start", "number", 0, "choice", 0, "untimed", true));
+    // then
+    assertThat(timed.get("untimed").asBoolean()).isFalse();
+    assertThat(timed.get("remainingMillis").asLong()).isPositive();
+    assertThat(untimed.get("id")).isNotEqualTo(timed.get("id"));
+    assertThat(untimed.get("untimed").asBoolean()).isTrue();
+    assertThat(untimed.get("remainingMillis").asLong()).isZero();
+    assertThat(resumed.get("id")).isEqualTo(untimed.get("id"));
   }
 
   private JsonNode postAction(MockMvc mvc, MockHttpSession session, int part, Map<String, Object> body)

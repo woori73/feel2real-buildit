@@ -36,7 +36,7 @@
   const no = i => numbers[i] || i + 1;
   const body = $('ph-body');
   const status = $('ph-status');
-  let current, deadline = 0, active = 0, pending = false;
+  let current, deadline = 0, receivedAt = 0, active = 0, pending = false;
   // 2부·6부(실전 독해)는 채점 뒤 문제지 전체(28문항)의 근거 표시와 해설을 먼저 보여 준다.
   const isGrade2 = exam.dataset.part === '5';
   let readingImages, zoomed = false;
@@ -213,10 +213,12 @@
 
   function render() {
     const phase = current.phase;
-    exam.classList.toggle('ph-timed', phase === 'READING' || phase === 'WORDS');
-    $('ph-time-label').textContent = {
+    exam.classList.toggle('ph-timed', !current.untimed && (phase === 'READING' || phase === 'WORDS'));
+    $('ph-time-label').textContent = (current.untimed ? {
+      READING: '걸린 시간 (타이머 없음)', WORD_READY: '걸린 시간 (타이머 없음)', WORDS: '걸린 시간 (타이머 없음)', REVIEW: '총 풀이 시간'
+    } : {
       READING: '남은 시간', WORD_READY: '어휘 문항당 제한 시간', WORDS: '현재 문항 남은 시간', REVIEW: '총 풀이 시간'
-    }[phase];
+    })[phase];
     $('ph-section').textContent = { READING: '독해', WORD_READY: '어휘', WORDS: '어휘', REVIEW: '채점 결과' }[phase];
     if (phase !== 'READING') document.body.classList.remove('omr-open');
     if (phase !== 'REVIEW') PHReview.leave();
@@ -228,22 +230,24 @@
       PHReview.mount(body, sections, { onlyWrong: true });
     }
     else body.innerHTML = '<section class="nt-page"><h2>독해 답안 제출 완료</h2><p>어휘 ' + current.wordCount
-      + '문항이 이어집니다. 각 단어의 뜻을 5초 안에 하나 고르세요.</p>'
+      + '문항이 이어집니다. ' + (current.untimed ? '각 단어의 뜻을 하나 고르세요. 시간 제한은 없습니다.'
+        : '각 단어의 뜻을 ' + current.wordSeconds + '초 안에 하나 고르세요.') + '</p>'
       + '<button class="nt-btn" type="button" data-action="words-start">어휘 시작</button></section>';
     tick();
   }
 
-  async function send(action, number = 0, choice = 0) {
+  async function send(action, number = 0, choice = 0, untimed = false) {
     if (pending) return;
     pending = true;
     status.hidden = true;
     try {
       current = await NT.api(api, {
-        method: 'POST', body: JSON.stringify({ action, attempt: current?.id, number, choice })
+        method: 'POST', body: JSON.stringify({ action, attempt: current?.id, number, choice, untimed })
       });
       if (current.images) readingImages = current.images;
       if (action === 'restart') { active = 0; zoomed = false; }
-      deadline = performance.now() + current.remainingMillis;
+      receivedAt = performance.now();
+      deadline = receivedAt + current.remainingMillis;
       if (action === 'read-answer' && current.phase === 'READING') updateReadingChoices();
       else render();
     } catch (error) {
@@ -255,9 +259,13 @@
 
   function tick() {
     if (!current) return;
-    const timed = current.phase === 'READING' || current.phase === 'WORDS';
+    const running = current.phase === 'READING' || current.phase === 'WORDS';
+    const timed = running && !current.untimed;
     const remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    const seconds = timed ? remaining : current.phase === 'WORD_READY' ? 5 : Math.ceil(current.elapsedMillis / 1000);
+    // 타이머 없이 풀 때는 남은 시간 대신 걸린 시간이 올라간다(시간이 지나도 넘어가지 않는다).
+    const seconds = timed ? remaining
+      : running ? Math.floor((current.elapsedMillis + performance.now() - receivedAt) / 1000)
+      : current.phase === 'WORD_READY' && !current.untimed ? current.wordSeconds : Math.ceil(current.elapsedMillis / 1000);
     const clock = $('ph-time');
     const display = NT.fmtTime(seconds);
     if (clock.textContent !== display) clock.textContent = display;
@@ -282,7 +290,7 @@
     }
     if (data.choice) send(current.phase === 'READING' ? 'read-answer' : 'word-answer', Number(data.number), Number(data.choice));
     if (data.action === 'reading-done' && !window.confirm('독해를 제출하고 어휘 퀴즈로 넘어갈까요?')) return;
-    if (data.action) send(data.action);
+    if (data.action) send(data.action, 0, 0, data.untimed === 'true');
   });
   document.addEventListener('keydown', event => {
     if (!current || pending || event.ctrlKey || event.metaKey || event.altKey || !/^[1-5]$/.test(event.key)) return;

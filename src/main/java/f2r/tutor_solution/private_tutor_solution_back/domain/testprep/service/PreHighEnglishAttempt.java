@@ -1,8 +1,5 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
-import static f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.READING_SECONDS;
-import static f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.WORD_SECONDS;
-
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Mark;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Round;
 import java.time.Instant;
@@ -17,37 +14,47 @@ public final class PreHighEnglishAttempt {
   public record Result(int number, int chosen, int answer, String explanation, String word, String meaning, List<Mark> marks,
       List<String> choices) {}
   public record State(UUID id, Phase phase, long remainingMillis, long elapsedMillis, int[] readingAnswers, int wordCount,
-      Item word, List<Result> readingResults, List<Result> wordResults) {}
+      Item word, List<Result> readingResults, List<Result> wordResults, boolean untimed, int wordSeconds) {}
 
   private final UUID id = UUID.randomUUID();
   private final Round round;
   private final int[] readingAnswers;
   private final int[] wordAnswers;
   private final int readingSeconds;
+  private final int wordSeconds;
+  private final boolean untimed;
   private final Instant startedAt;
   private Phase phase = Phase.READING;
+  private Instant periodStart;
   private Instant deadline;
   private int wordIndex;
   private long elapsedMillis;
 
+  /** 1부 제한 시간으로 푼다. */
   public PreHighEnglishAttempt(Round round, Instant now) {
-    this(round, now, READING_SECONDS);
+    this(round, now, PreHighTimeLimits.readingSeconds(1), PreHighTimeLimits.wordSeconds(1), false);
   }
 
-  /** 독해 제한 시간이 다른 회차(2부: 28문항 45분)용. */
-  public PreHighEnglishAttempt(Round round, Instant now, int readingSeconds) {
+  /**
+   * readingSeconds·wordSeconds: 부별 제한 시간(PreHighTimeLimits).
+   * untimed: 「타이머 없이 풀기」 — 시간이 지나도 넘어가지 않고 걸린 시간만 잰다.
+   */
+  public PreHighEnglishAttempt(Round round, Instant now, int readingSeconds, int wordSeconds, boolean untimed) {
     this.round = round;
     this.readingSeconds = readingSeconds;
+    this.wordSeconds = wordSeconds;
+    this.untimed = untimed;
     this.startedAt = now;
     this.readingAnswers = new int[round.reading().size()];
     this.wordAnswers = new int[round.words().size()];
-    deadline = now.plusSeconds(readingSeconds);
+    startPeriod(now, readingSeconds);
   }
 
   public UUID id() { return id; }
   /** 응시를 시작한 때(새 응시 기록의 응시 일시·걸린 시간). */
   public Instant startedAt() { return startedAt; }
   public Round round() { return round; }
+  public boolean untimed() { return untimed; }
 
   public synchronized State act(String action, int number, int choice, Instant now) {
     expire(now);
@@ -64,7 +71,7 @@ public final class PreHighEnglishAttempt {
       case "words-start" -> {
         if (phase == Phase.WORD_READY) {
           phase = Phase.WORDS;
-          deadline = now.plusSeconds(WORD_SECONDS);
+          startPeriod(now, wordSeconds);
         }
       }
       case "word-answer" -> {
@@ -78,8 +85,13 @@ public final class PreHighEnglishAttempt {
     return state(now);
   }
 
+  private void startPeriod(Instant now, int seconds) {
+    periodStart = now;
+    deadline = now.plusSeconds(seconds);
+  }
+
   private void expire(Instant now) {
-    if (now.isBefore(deadline)) return;
+    if (untimed || now.isBefore(deadline)) return;
     if (phase == Phase.READING) finishReading(now);
     else if (phase == Phase.WORDS) advanceWord(now);
   }
@@ -90,15 +102,14 @@ public final class PreHighEnglishAttempt {
   }
 
   private long elapsedInPeriod(Instant now, int periodSeconds) {
-    long duration = periodSeconds * 1000L;
-    long remaining = deadline.toEpochMilli() - now.toEpochMilli();
-    return Math.clamp(duration - remaining, 0, duration);
+    long elapsed = Math.max(0, now.toEpochMilli() - periodStart.toEpochMilli());
+    return untimed ? elapsed : Math.min(elapsed, periodSeconds * 1000L);
   }
 
   private void advanceWord(Instant now) {
-    elapsedMillis += elapsedInPeriod(now, WORD_SECONDS);
+    elapsedMillis += elapsedInPeriod(now, wordSeconds);
     if (++wordIndex == wordAnswers.length) phase = Phase.REVIEW;
-    else deadline = now.plusSeconds(WORD_SECONDS);
+    else startPeriod(now, wordSeconds);
   }
 
   private State state(Instant now) {
@@ -120,8 +131,11 @@ public final class PreHighEnglishAttempt {
             item.choices());
       }).toList();
     }
-    long remaining = (phase == Phase.READING || phase == Phase.WORDS) ? deadline.toEpochMilli() - now.toEpochMilli() : 0;
-    return new State(id, phase, remaining, elapsedMillis, Arrays.copyOf(readingAnswers, readingAnswers.length),
-        wordAnswers.length, word, readingResults, wordResults);
+    boolean running = phase == Phase.READING || phase == Phase.WORDS;
+    long remaining = running && !untimed ? deadline.toEpochMilli() - now.toEpochMilli() : 0;
+    // 타이머 없이 풀 때는 지금까지 걸린 시간(진행 중인 구간 포함)을 보낸다.
+    long elapsed = running && untimed ? elapsedMillis + elapsedInPeriod(now, 0) : elapsedMillis;
+    return new State(id, phase, remaining, elapsed, Arrays.copyOf(readingAnswers, readingAnswers.length),
+        wordAnswers.length, word, readingResults, wordResults, untimed, wordSeconds);
   }
 }

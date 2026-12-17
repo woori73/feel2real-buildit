@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controlle
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighAttemptRecorder;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighSheet;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighTimeLimits;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyAttempt.State;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGloss;
@@ -33,7 +34,14 @@ public final class PreHighVocabularyController {
   private static final String PAGE = "/naesintest/pre-high/part{part:[47]}/{round}";
   private static final String API = "/api/naesintest/pre-high/part";
 
-  public record Action(String action, UUID attempt, int number, int choice) {}
+  /** untimed: 「타이머 없이 풀기」로 시작할 때 true(start에서만 쓴다). */
+  public record Action(String action, UUID attempt, int number, int choice, Boolean untimed) {
+    public Action(String action, UUID attempt, int number, int choice) {
+      this(action, attempt, number, choice, false);
+    }
+
+    boolean timerOff() { return Boolean.TRUE.equals(untimed); }
+  }
 
   private final PreHighVocabularyBank bank;
   private final List<String> origins;
@@ -61,6 +69,8 @@ public final class PreHighVocabularyController {
     model.addAttribute("part", part);
     model.addAttribute("examTitle", part == 7 ? "고2 어휘 모의고사" : "고1 수능 대비 어휘 모의고사");
     model.addAttribute("examApi", API + part + "/" + round);
+    model.addAttribute("meaningSeconds", PreHighTimeLimits.vocabularySeconds(part == 7, false));
+    model.addAttribute("clozeSeconds", PreHighTimeLimits.vocabularySeconds(part == 7, true));
     return "prehigh/vocabulary";
   }
 
@@ -79,8 +89,9 @@ public final class PreHighVocabularyController {
       var attempt = (PreHighVocabularyAttempt) session.getAttribute(key);
       Instant now = Instant.now();
       if ("start".equals(command.action())) {
-        if (attempt == null) {
-          attempt = new PreHighVocabularyAttempt(questions, now);
+        // 다른 방식(제한 시간/타이머 없이)으로 시작하면 새로 푼다.
+        if (attempt == null || attempt.untimed() != command.timerOff()) {
+          attempt = new PreHighVocabularyAttempt(questions, now, part == 7, command.timerOff());
           session.setAttribute(key, attempt);
         }
         return noStore(record(principal, part, round, attempt, attempt.state(now), now));
@@ -95,7 +106,7 @@ public final class PreHighVocabularyController {
               attempt.answer(command.number(), command.choice(), now), now));
           case "restart" -> {
             if (attempt.finished()) {
-              attempt = new PreHighVocabularyAttempt(questions, now);
+              attempt = new PreHighVocabularyAttempt(questions, now, part == 7, attempt.untimed());
               session.setAttribute(key, attempt);
             }
             yield noStore(attempt.state(now));
@@ -127,7 +138,8 @@ public final class PreHighVocabularyController {
           : gloss.clozeExplanation(q.completed(), q.translation(), q.meaning(), q.choices(), q.answer());
       return new PreHighVocabularyAttempt.Result(r.number(), r.chosen(), q, r.completed(), explanation);
     }).toList();
-    return new State(state.id(), state.remainingMillis(), state.count(), state.item(), state.score(), results);
+    return new State(state.id(), state.remainingMillis(), state.count(), state.item(), state.score(), results,
+        state.untimed());
   }
 
   @Autowired(required = false)

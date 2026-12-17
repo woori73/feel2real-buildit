@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighGrammarBank;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart2Store;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighTimeLimits;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart6Store;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighVocabularyBank;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighWordGloss;
@@ -213,8 +214,8 @@ public class PreHighAppExams {
       items.add(new Item("VOCAB", "VOCAB_E2S", w.text(), null, w.choices(), w.answer(),
           gloss().meaningExplanation(w.text(), w.choices().get(w.answer() - 1), w.choices(), w.answer())));
     }
-    int readingSeconds = part == 2 || part == 6 ? PreHighPart2Store.READING_SECONDS : PreHighEnglishStore.READING_SECONDS;
-    return new Built(title(part, round + "회"), minutes(readingSeconds + content.words().size() * PreHighEnglishStore.WORD_SECONDS), items);
+    int seconds = PreHighTimeLimits.readingSeconds(part) + content.words().size() * PreHighTimeLimits.wordSeconds(part);
+    return new Built(title(part, round + "회"), minutes(seconds), items);
   }
 
   private Built grammarRound(Matcher m) {
@@ -234,7 +235,7 @@ public class PreHighAppExams {
     if (exam == null) return null;
     List<Item> items = exam.questions().stream().map(q -> new Item("GRAMMAR", "READ_PASSAGE", q.instruction(), q.text(),
         q.choices(), q.answer(), grammarExplanation(q))).toList();
-    return new Built(title(3, name), minutes(items.size() * PreHighGrammarBank.QUESTION_SECONDS), items);
+    return new Built(title(3, name), minutes(items.size() * PreHighTimeLimits.GRAMMAR_SECONDS), items);
   }
 
   private Built vocabularyRound(int part, int round) {
@@ -243,7 +244,7 @@ public class PreHighAppExams {
     int seconds = 0;
     List<Item> items = new ArrayList<>();
     for (PreHighVocabularyBank.Question q : list) {
-      seconds += q.seconds();
+      seconds += PreHighTimeLimits.vocabularySeconds(part == 7, q.sentence() != null);
       if (q.sentence() == null) {
         items.add(new Item("VOCAB", "VOCAB_E2S", q.term(), null, q.choices(), q.answer(),
             gloss().meaningExplanation(q.term(), q.meaning(), q.choices(), q.answer())));
