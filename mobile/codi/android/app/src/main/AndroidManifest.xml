@@ -161,6 +161,17 @@
                 android:resource="@xml/codi_hands_service" />
         </service>
 
+        <!-- 비서 알림 받기(원장 2026-12-17): 원장이 「알림 접근」에서 허용한 동안만 비서 앱 알림을 F2R 비서방으로 넘긴다. -->
+        <service
+            android:name=".AssistantNoticeListener"
+            android:exported="true"
+            android:label="@string/codi_notice_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".ListenActivity"
             android:exported="false"
