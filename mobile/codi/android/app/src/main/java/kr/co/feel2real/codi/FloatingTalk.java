@@ -126,7 +126,37 @@ final class FloatingTalk {
   /** 말이 끝났다고 보기 전에 기다리는 조용함(밀리초). 짧으면 말하다 숨 쉬는 사이에 끊긴다. */
   static final int SILENCE_MS = 3000;
 
-  /** 받아 적은 말을 입력칸 글 뒤에 잇는다(바로 보내지 않는다). */
+  /** 듣기를 이만큼(밀리초)은 열어 둔다. 짧게 말하면 저절로 끊긴다는 원장 실사용(2026-12-17). */
+  static final int MIN_LISTEN_MS = 6000;
+
+  /** 말을 시작하기 전에 듣기가 닫혔을 때(받아 적은 말 없음·마이크 문제 아님) 한 번은 저절로 다시 듣는다. */
+  static boolean listenAgainQuiet(boolean noMic, boolean hasText, int retries) {
+    return !noMic && !hasText && retries < 1;
+  }
+
+  /** 말한 것을 코디 손에게 바로 맡기는 곳(원장 2026-12-17 「말하면 바로 실행」). */
+  static final String START_PATH = "/api/codi/phone/now/start";
+
+  static String startPath(String said) {
+    try {
+      return START_PATH + "?text=" + java.net.URLEncoder.encode(said == null ? "" : said.trim(), "UTF-8");
+    } catch (java.io.UnsupportedEncodingException never) {
+      return START_PATH;
+    }
+  }
+
+  /** 코디 손 시작 답에서 말풍선 한 줄. 읽지 못하면 FAILED. */
+  static String started(String body) {
+    if (body == null || body.isEmpty()) return FAILED;
+    try {
+      String line = new JSONObject(body).optString("line", "").trim();
+      return line.isEmpty() ? FAILED : clip(line);
+    } catch (JSONException bad) {
+      return FAILED;
+    }
+  }
+
+  /** 받아 적은 말을 입력칸 글 뒤에 잇는다. */
   static String joined(CharSequence before, String said) {
     String head = before == null ? "" : before.toString().trim();
     String tail = said == null ? "" : said.trim();

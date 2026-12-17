@@ -65,7 +65,7 @@ final class FloatingCodi {
   private volatile UUID turnId;
   /** 말을 이어 하는 중: 한 마디를 받아 적으면 다시 듣는다(「보내기」·「멈춤」·「접기」나 조용해질 때까지). */
   private boolean keepListening;
-  private int rounds;
+  private int quietRetries;
   /** 게임 관전 중이면 화면을 모은다(원장 2026-12-16). 아니면 null. */
   private volatile GameWatch watch;
   private long watchStarted;
@@ -332,23 +332,23 @@ final class FloatingCodi {
     answer.scrollTo(0, 0);
   }
 
-  /** 받아 적은 말은 입력칸에 이어 붙이고 보내지 않는다(사람이 「보내기」). 답하는 중에도 들을 수 있다. */
+  /** 받아 적은 말은 보내기 없이 바로 코디 손에게 맡긴다(원장 2026-12-17 「말하면 바로 실행」). 입력칸에 쓰던 글이 있으면 이어 붙인다. */
   private void heard(String said) {
     if (!FloatingTalk.worthSending(said)) { missed(false); return; }
-    typed.setText(FloatingTalk.joined(typed.getText(), said));
-    typed.setSelection(typed.getText().length());
-    // 코디가 답하는 중에 말하면 그 답을 끊고 바로 보낸다(원장 2026-12-16 「답하다가 중간에 끊고 말로 바로 보내기」).
-    if (sending) { send(typed.getText().toString()); return; }
-    say(FloatingTalk.HEARD);
-    // 화면에 넘어가도 말이 끝난 게 아니면 계속 듣는다(원장 2026-12-16). 보내기는 사람이 누른다.
-    if (keepListening && FloatingTalk.listenAgain(++rounds)) main.postDelayed(this::listenMore, 300);
-    else keepListening = false;
+    keepListening = false;
+    send(FloatingTalk.joined(typed.getText(), said));
   }
 
-  /** 못 들음: 이미 받아 적은 말이 있으면 그대로 두고 듣기만 끝낸다. */
+  /** 못 들음: 이미 받아 적은 말이 있으면 그대로 두고 듣기만 끝낸다. 아무 말도 못 들었으면 한 번은 저절로 다시 듣는다. */
   private void missed(boolean noMic) {
-    keepListening = false;
     boolean hasText = typed != null && typed.getText().toString().trim().length() > 0;
+    // 원장 실사용 2026-12-17 「짧게 말하면 저절로 끊어짐」: 말을 시작하기 전에 듣기가 닫히면 한 번 더 듣는다.
+    if (FloatingTalk.listenAgainQuiet(noMic, hasText, quietRetries) && keepListening && expanded) {
+      quietRetries++;
+      main.postDelayed(this::listen, 300);
+      return;
+    }
+    keepListening = false;
     if (hasText) { if (!sending) say(FloatingTalk.HEARD); }
     else say(FloatingTalk.missed(noMic));
   }
@@ -356,12 +356,8 @@ final class FloatingCodi {
   /** 사람이 누른 듣기(얼굴·「말하기」): 이어 말하기를 새로 시작한다. */
   private void listenFresh() {
     keepListening = true;
-    rounds = 0;
+    quietRetries = 0;
     listen();
-  }
-
-  private void listenMore() {
-    if (keepListening && expanded) listen();
   }
 
   /** [멈춤]: 듣기와 휴대폰 일을 멈추고, 진행 중인 답은 화면에 띄우지 않는다. */
@@ -436,7 +432,8 @@ final class FloatingCodi {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS);
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, FloatingTalk.MIN_LISTEN_MS);
     try {
       ears.startListening(intent);
     } catch (RuntimeException e) {
@@ -462,8 +459,13 @@ final class FloatingCodi {
       if (interrupted != null) stopWork(interrupted);
       String shown;
       try {
-        byte[] now = watching ? shotWithoutPanel() : null;
-        shown = now == null ? talk(said, turn) : talk(GameWatch.ask(said), turn, java.util.Collections.singletonList(now));
+        if (watching) {
+          // 관전 중 말은 게임 화면과 함께 코디 대화로(코칭).
+          byte[] now = shotWithoutPanel();
+          shown = now == null ? talk(said, turn) : talk(GameWatch.ask(said), turn, java.util.Collections.singletonList(now));
+        } else {
+          shown = hands(said); // 코디 = 코디 손: 휴대폰에서 바로 한다.
+        }
       } catch (Exception failure) {
         shown = FloatingTalk.FAILED;
       }
@@ -474,6 +476,29 @@ final class FloatingCodi {
         say(line);
       });
     }, "codi-floating-talk").start();
+  }
+
+  /** 말한 것을 코디 손에게 바로 맡긴다(서버가 휴대폰 작업 시작). 진행은 위쪽 줄(TaskBubble)이 보인다. 작업 스레드에서 부른다. */
+  private String hands(String said) throws Exception {
+    HttpURLConnection connection = (HttpURLConnection) new URL(origin + FloatingTalk.startPath(said)).openConnection();
+    try {
+      connection.setRequestMethod("POST");
+      connection.setConnectTimeout(10_000);
+      connection.setReadTimeout(30_000);
+      connection.setInstanceFollowRedirects(false);
+      connection.setDoOutput(true);
+      connection.setRequestProperty("Accept", "application/json");
+      connection.setRequestProperty("Origin", origin);
+      String cookie = CookieManager.getInstance().getCookie(origin);
+      if (cookie != null) connection.setRequestProperty("Cookie", cookie);
+      connection.getOutputStream().close();
+      int code = connection.getResponseCode();
+      String text = read(code >= 400 ? connection.getErrorStream() : connection.getInputStream());
+      if (code == 401 || code == 403) return "코디 앱을 한 번 열어 로그인해 주세요.";
+      return code == 200 ? FloatingTalk.started(text) : FloatingTalk.refusal(text);
+    } finally {
+      connection.disconnect();
+    }
   }
 
   private String talk(String said, UUID turn) throws Exception {
@@ -515,7 +540,7 @@ final class FloatingCodi {
   /** [관전]/[관전 끝]: 게임 화면을 같이 보기 시작하거나, 끝내고 모은 화면으로 고칠 점을 묻는다. */
   private void toggleWatch() {
     if (watch == null) {
-      if (!CodiHands.canSee()) { say(GameWatch.NO_EYES); return; }
+      if (!HandsShot.canSee(context)) { say(GameWatch.NO_EYES); return; }
       watch = new GameWatch();
       watchStarted = System.currentTimeMillis();
       watchButton.setText(GameWatch.WATCH_END);
@@ -543,7 +568,7 @@ final class FloatingCodi {
   private void watchTick() {
     GameWatch now = watch;
     if (now == null) return;
-    new Thread(() -> now.add(CodiHands.gameShot()), "codi-game-watch").start();
+    new Thread(() -> now.add(HandsShot.shot(context)), "codi-game-watch").start();
     main.postDelayed(watchTick, GameWatch.EVERY_MS);
   }
 
@@ -552,7 +577,7 @@ final class FloatingCodi {
     main.post(() -> { if (panel != null) panel.setAlpha(0f); });
     try {
       Thread.sleep(250);
-      return CodiHands.gameShot();
+      return HandsShot.shot(context);
     } catch (InterruptedException stop) {
       Thread.currentThread().interrupt();
       return null;

@@ -176,6 +176,13 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- 떠 있는 코디가 코디 손(:hands)의 눈을 빌리는 통로(관전). 앱 밖으로 열지 않는다. -->
+        <provider
+            android:name=".HandsShot"
+            android:authorities="${applicationId}.handsshot"
+            android:process=":hands"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

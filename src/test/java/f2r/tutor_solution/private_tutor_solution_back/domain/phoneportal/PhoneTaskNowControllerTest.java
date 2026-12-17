@@ -62,4 +62,49 @@ class PhoneTaskNowControllerTest {
     assertThat(PhoneTaskNowController.readable("블로그 읽는 중")).isEqualTo("블로그 읽는 중");
     assertThat(PhoneTaskNowController.readable(null)).isNull();
   }
+
+  @Test void givenSpokenGoal_whenBegin_thenHandsStartWithoutSendButton() {
+    // given
+    var runner = mock(PhoneTaskRunner.class);
+    when(runner.start(eq(7L), eq("버드에게 날씨 물어봐"), anyString(), any(), isNull()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.RUNNING, "진행 중"));
+    // when
+    var body = PhoneTaskNowController.begin(runner, 7L, " 버드에게 날씨 물어봐 ");
+    // then
+    assertThat(body).containsEntry("started", true).containsEntry("status", "RUNNING")
+        .containsEntry("line", "코디 손이 시작했어요: 버드에게 날씨 물어봐");
+  }
+
+  @Test void givenPhoneAsking_whenBegin_thenSpeechIsTheAnswer() {
+    // given
+    var runner = mock(PhoneTaskRunner.class);
+    when(runner.asking(7L)).thenReturn("「보내기」 누를까요?");
+    when(runner.reply(7L, "응 보내")).thenReturn(true);
+    // when
+    var body = PhoneTaskNowController.begin(runner, 7L, "응 보내");
+    // then
+    assertThat(body).containsEntry("started", true);
+    verify(runner, never()).start(anyLong(), anyString(), anyString(), any(), any());
+  }
+
+  @Test void givenNotConnected_whenBegin_thenNotStartedWithReason() {
+    // given
+    var runner = mock(PhoneTaskRunner.class);
+    when(runner.start(anyLong(), anyString(), anyString(), any(), any()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.NOT_CONNECTED, "내 폰 연결이 필요해요."));
+    // when
+    var body = PhoneTaskNowController.begin(runner, 7L, "유튜브 열어");
+    // then
+    assertThat(body).containsEntry("started", false).containsEntry("line", "내 폰 연결이 필요해요.");
+  }
+
+  @Test void givenNoise_whenBegin_thenNothingStarts() {
+    // given
+    var runner = mock(PhoneTaskRunner.class);
+    // when
+    var body = PhoneTaskNowController.begin(runner, 7L, " 아");
+    // then
+    assertThat(body).containsEntry("started", false);
+    verifyNoInteractions(runner);
+  }
 }
