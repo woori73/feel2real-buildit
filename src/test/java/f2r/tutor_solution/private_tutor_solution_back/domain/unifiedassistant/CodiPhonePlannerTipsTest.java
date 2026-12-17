@@ -51,6 +51,6 @@ class CodiPhonePlannerTipsTest {
     String tips = CodiPhonePlanner.tips("글을 쓰세요", observation);
 
     // then
-    assertThat(tips).contains("「위치 추가」 아래 칸").contains("다시 확인");
+    assertThat(tips).contains("「위치 추가」 아래 칸").contains("확인은 화면 글 순서로 한 번만").contains("바로 끝낸다");
   }
 }
