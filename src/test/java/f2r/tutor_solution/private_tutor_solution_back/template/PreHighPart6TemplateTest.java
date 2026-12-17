@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.template;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighTimeLimits;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashMap;
@@ -34,8 +35,10 @@ class PreHighPart6TemplateTest {
   }
 
   private Document test(int part) {
+    int seconds = PreHighTimeLimits.readingSeconds(part);
     return render("prehigh/test", null, Map.of("round", 1, "part", part, "api", "/api/naesintest/pre-high/part" + part + "/1",
-        "numbers", List.of(18, 19), "shared", List.of(false, true)));
+        "numbers", List.of(18, 19), "shared", List.of(false, true), "readingClock", PreHighTimeLimits.clock(seconds),
+        "readingLimit", PreHighTimeLimits.label(seconds), "wordSeconds", PreHighTimeLimits.wordSeconds(part)));
   }
 
   private Document render(String template, String part, Map<String, Object> variables) {
@@ -75,7 +78,7 @@ class PreHighPart6TemplateTest {
     Document admin = list("6", true);
     // then
     assertThat(admin.select("#ph-practice6-title").text()).isEqualTo("6부. 고2 실전 독해 모의고사");
-    assertThat(admin.select(".nt-group").text()).contains("18~45번", "45분", "어휘 50문항");
+    assertThat(admin.select(".nt-group").text()).contains("18~45번", "50분", "어휘 50문항");
     assertThat(admin.select("table tbody a").eachAttr("href")).containsExactly(
         "/api/admin/pre-high-english/part6/1/paper.pdf", "/naesintest/pre-high/part6/1");
     assertThat(admin.select("tr[data-part6=1]")).hasSize(1);
@@ -111,7 +114,7 @@ class PreHighPart6TemplateTest {
   }
 
   @Test
-  @DisplayName("given 6부 응시 화면, when 그리면, then 6부 제목·45분·6부 API가 나오고 2부 화면은 그대로다")
+  @DisplayName("given 6부 응시 화면, when 그리면, then 6부 제목·50분·6부 API·타이머 없이 풀기 버튼이 나오고 2부는 67분 30초다")
   void testPageShowsPart6TitleAndTime() {
     // given / when
     Document part6 = test(6);
@@ -119,13 +122,14 @@ class PreHighPart6TemplateTest {
     // then
     assertThat(part6.title()).isEqualTo("6부 고2 실전 독해 1회 · 예비고1 디지털 영어 모의고사");
     assertThat(part6.select("h1").text()).isEqualTo("예비고1 디지털 영어 모의고사 6부 · 고2 실전 독해 1회");
-    assertThat(part6.select("#ph-time").text()).isEqualTo("45:00");
-    assertThat(part6.select("#ph-body p").text()).contains("독해 18~45번 28문항을 45분 안에");
+    assertThat(part6.select("#ph-time").text()).isEqualTo("50:00");
+    assertThat(part6.select("#ph-body p").text()).contains("독해 18~45번 28문항을 50분 안에", "문항당 7초");
+    assertThat(part6.select("#ph-body button[data-untimed=true]").text()).isEqualTo("타이머 없이 풀기");
     assertThat(part6.select("#ph-test").attr("data-api")).isEqualTo("/api/naesintest/pre-high/part6/1");
     assertThat(part6.select("#ph-test").attr("data-part")).isEqualTo("6");
     assertThat(part6.select(".nt-top a.nt-btn").attr("href")).isEqualTo("/naesintest/pre-high?part=6");
     assertThat(part2.title()).isEqualTo("2부 1회 · 예비고1 디지털 영어 모의고사");
     assertThat(part2.select("h1").text()).isEqualTo("예비고1 디지털 영어 모의고사 2부 · 고1 실전 독해 1회");
-    assertThat(part2.select("#ph-time").text()).isEqualTo("45:00");
+    assertThat(part2.select("#ph-time").text()).isEqualTo("67:30");
   }
 }

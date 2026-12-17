@@ -23,13 +23,15 @@
     <h1 class="nt-paperhead-title" th:text="${part} == 6 ? '예비고1 디지털 영어 모의고사 6부 · 고2 실전 독해 ' + ${round} + '회' : (${part} == 2 ? '예비고1 디지털 영어 모의고사 2부 · 고1 실전 독해 ' + ${round} + '회' : (${part} == 5 ? '5부 · 고2 기출 6문항 + 어휘 모의고사 · ' : '예비고1 디지털 영어 모의고사 · ') + ${round} + '회')">예비고1 디지털 영어 모의고사</h1>
     <table>
       <tr><th scope="col">과목</th><th scope="col">영역</th><th scope="col" id="ph-time-label">독해 제한 시간</th></tr>
-      <tr><td>영어</td><td id="ph-section">독해</td><td id="nt-timer-box"><span class="nt-time" id="ph-time" role="timer" th:text="${part == 2 or part == 6} ? '45:00' : '09:00'">09:00</span></td></tr>
+      <tr><td>영어</td><td id="ph-section">독해</td><td id="nt-timer-box"><span class="nt-time" id="ph-time" role="timer" th:text="${readingClock}">13:30</span></td></tr>
     </table>
   </header>
   <p id="ph-status" role="status" hidden></p>
   <div id="ph-body">
-    <section class="nt-page"><p th:text="${part == 2 or part == 6} ? '독해 18~45번 28문항을 45분 안에 풉니다. 독해를 제출하면 어휘 50문항(문항당 5초)이 이어집니다.' : '독해 6문항을 9분 안에 풉니다. 이어서 어휘 퀴즈를 시작합니다.'">독해 6문항을 9분 안에 풉니다. 이어서 어휘 퀴즈를 시작합니다.</p>
+    <section class="nt-page"><p th:text="${part == 2 or part == 6} ? '독해 18~45번 28문항을 ' + ${readingLimit} + ' 안에 풉니다. 독해를 제출하면 어휘 50문항(문항당 ' + ${wordSeconds} + '초)이 이어집니다.' : '독해 6문항을 ' + ${readingLimit} + ' 안에 풉니다. 이어서 어휘 퀴즈(문항당 ' + ${wordSeconds} + '초)를 시작합니다.'">독해 6문항을 13분 30초 안에 풉니다.</p>
+      <p>시간에 쫓기지 않고 연습하려면 「타이머 없이 풀기」를 누르세요. 걸린 시간만 기록됩니다.</p>
       <button class="nt-btn" data-action="start" type="button">시험 시작 / 이어 풀기</button>
+      <button class="nt-btn nt-btn-line" data-action="start" data-untimed="true" type="button">타이머 없이 풀기</button>
     </section>
   </div>
   <th:block th:replace="~{prehigh/question-pdf :: downloads}"></th:block>

@@ -12,6 +12,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.Pr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighEnglishStore.Round;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart2Store;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighTimeLimits;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighPart6Store;
 import java.nio.charset.StandardCharsets;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.PreHighGrammarAttempt;
@@ -57,11 +58,22 @@ public class PreHighEnglishController {
   private static final String ADMIN = "/api/admin/pre-high-english";
   private static final MediaType WEBP = MediaType.parseMediaType("image/webp");
 
-  public record Action(String action, UUID attempt, int number, int choice) {}
+  /** untimed: 「타이머 없이 풀기」로 시작할 때 true(start에서만 쓴다). */
+  public record Action(String action, UUID attempt, int number, int choice, Boolean untimed) {
+    public Action(String action, UUID attempt, int number, int choice) {
+      this(action, attempt, number, choice, false);
+    }
+
+    boolean timerOff() { return Boolean.TRUE.equals(untimed); }
+  }
   public record ReadingImages(String question, String passage) {}
   public record Grade2State(@JsonUnwrapped State state,
       @JsonInclude(JsonInclude.Include.NON_NULL) List<ReadingImages> images) {}
-  public record GrammarAction(String action, UUID attempt, Integer number, Integer choice) {}
+  public record GrammarAction(String action, UUID attempt, Integer number, Integer choice, Boolean untimed) {
+    public GrammarAction(String action, UUID attempt, Integer number, Integer choice) {
+      this(action, attempt, number, choice, false);
+    }
+  }
   public record PdfGroup(String label, String path, int first, int last) {}
 
   private final PreHighEnglishStore store;
@@ -116,7 +128,7 @@ public class PreHighEnglishController {
     model.addAttribute("examTitle", content.title());
     model.addAttribute("examApi", API + "/grammar/" + exam);
     model.addAttribute("count", content.questions().size());
-    model.addAttribute("seconds", PreHighGrammarBank.QUESTION_SECONDS);
+    model.addAttribute("seconds", PreHighTimeLimits.GRAMMAR_SECONDS);
     if (principal != null && "ADMIN".equals(principal.role())) {
       model.addAttribute("pdfPath", ADMIN + "/grammar/" + exam + "/questions");
     }
@@ -154,9 +166,11 @@ public class PreHighEnglishController {
     synchronized (session) {
       var attempt = (PreHighGrammarAttempt) session.getAttribute(key);
       Instant now = Instant.now();
+      boolean untimed = Boolean.TRUE.equals(command.untimed());
       if ("start".equals(command.action())) {
-        if (attempt == null) {
-          attempt = new PreHighGrammarAttempt(content, now);
+        // 다른 방식(제한 시간/타이머 없이)으로 시작하면 새로 푼다.
+        if (attempt == null || attempt.untimed() != untimed) {
+          attempt = new PreHighGrammarAttempt(content, now, untimed);
           session.setAttribute(key, attempt);
         }
         return noStore(recordGrammar(principal, exam, attempt, attempt.act("state", 0, 0, now), now));
@@ -166,7 +180,7 @@ public class PreHighEnglishController {
       }
       if ("restart".equals(command.action())) {
         if (attempt.finished()) {
-          attempt = new PreHighGrammarAttempt(content, now);
+          attempt = new PreHighGrammarAttempt(content, now, attempt.untimed());
           session.setAttribute(key, attempt);
         }
         return noStore(recordGrammar(principal, exam, attempt, attempt.act("state", 0, 0, now), now));
@@ -186,14 +200,14 @@ public class PreHighEnglishController {
     return testPage(store.get(round), 1, model, principal);
   }
 
-  /** 2부 응시 화면: 18~45번 28문항 45분, 이어서 어휘 50문항(문항당 5초). */
+  /** 2부 응시 화면: 18~45번 28문항, 이어서 어휘 50문항(제한 시간은 PreHighTimeLimits). */
   @GetMapping(PAGE2 + "/{round}")
   public String testPart2(@PathVariable int round, Model model,
       @AuthenticationPrincipal AuthenticatedPrincipal principal) {
     return testPage(part2.get(round), 2, model, principal);
   }
 
-  /** 6부 응시 화면: 2부와 같은 18~45번 28문항 45분 + 어휘 50문항. */
+  /** 6부 응시 화면: 2부와 같은 18~45번 28문항 + 어휘 50문항(독해 50분). */
   @GetMapping(PAGE6 + "/{round}")
   public String testPart6(@PathVariable int round, Model model,
       @AuthenticationPrincipal AuthenticatedPrincipal principal) {
@@ -212,6 +226,9 @@ public class PreHighEnglishController {
     model.addAttribute("round", round);
     boolean practice = part == 2 || part == 6;
     model.addAttribute("part", part);
+    model.addAttribute("readingLimit", PreHighTimeLimits.label(PreHighTimeLimits.readingSeconds(part)));
+    model.addAttribute("readingClock", PreHighTimeLimits.clock(PreHighTimeLimits.readingSeconds(part)));
+    model.addAttribute("wordSeconds", PreHighTimeLimits.wordSeconds(part));
     model.addAttribute("api", (part == 1 ? API : API + "/part" + part) + "/" + round);
     model.addAttribute("numbers", practice ? PreHighPart2Store.numbers() : List.of());
     model.addAttribute("shared", content.reading().stream().map(item -> item.passage() != null).toList());
@@ -259,8 +276,7 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = store.get(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return noStore(run(content, 1, attemptKey(principal, round), PreHighEnglishStore.READING_SECONDS, command, request,
-        principal));
+    return noStore(run(content, 1, attemptKey(principal, round), command, request, principal));
   }
 
   @PostMapping(API2 + "/{round}")
@@ -270,8 +286,7 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = part2.get(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return noStore(run(content, 2, part2Key(principal, round), PreHighPart2Store.READING_SECONDS, command, request,
-        principal));
+    return noStore(run(content, 2, part2Key(principal, round), command, request, principal));
   }
 
   @PostMapping(API6 + "/{round}")
@@ -281,8 +296,7 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = part6.get(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return noStore(run(content, 6, part6Key(principal, round), PreHighPart2Store.READING_SECONDS, command, request,
-        principal));
+    return noStore(run(content, 6, part6Key(principal, round), command, request, principal));
   }
 
   @PostMapping(API + "/part5/{round}")
@@ -292,8 +306,7 @@ public class PreHighEnglishController {
     checkOrigin(origin);
     var content = store.getGrade2(round);
     if (content == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    State state = run(content, 5, grade2Key(principal, round), PreHighEnglishStore.READING_SECONDS, command, request,
-        principal);
+    State state = run(content, 5, grade2Key(principal, round), command, request, principal);
     // Send the reading images with start/resume, so navigating questions needs no session-backed image requests.
     List<ReadingImages> images = "start".equals(command.action()) || "restart".equals(command.action())
         ? content.reading().stream().map(item -> new ReadingImages(item.image(), item.passage())).toList()
@@ -301,8 +314,8 @@ public class PreHighEnglishController {
     return noStore(new Grade2State(state, images));
   }
 
-  private State run(Round content, int part, String key, int readingSeconds, Action command,
-      HttpServletRequest request, AuthenticatedPrincipal principal) {
+  private State run(Round content, int part, String key, Action command, HttpServletRequest request,
+      AuthenticatedPrincipal principal) {
     HttpSession session = request.getSession();
     if (command.action() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     synchronized (session) {
@@ -312,10 +325,15 @@ public class PreHighEnglishController {
         throw new ResponseStatusException(HttpStatus.CONFLICT);
       }
       if ("start".equals(command.action()) || "restart".equals(command.action())) {
+        boolean restart = "restart".equals(command.action());
+        // start: 다른 방식(제한 시간/타이머 없이)으로 시작하면 새로 푼다. restart: 하던 방식 그대로 다시 푼다.
+        boolean untimed = restart && attempt != null ? attempt.untimed() : command.timerOff();
         if (attempt == null || attempt.round() != content
-            || "restart".equals(command.action()) && attempt.id().equals(command.attempt())
+            || !restart && attempt.untimed() != untimed
+            || restart && attempt.id().equals(command.attempt())
             && attempt.act("state", 0, 0, now).phase() == PreHighEnglishAttempt.Phase.REVIEW) {
-          attempt = new PreHighEnglishAttempt(content, now, readingSeconds);
+          attempt = new PreHighEnglishAttempt(content, now, PreHighTimeLimits.readingSeconds(part),
+              PreHighTimeLimits.wordSeconds(part), untimed);
           session.setAttribute(key, attempt);
         }
         return record(principal, part, attempt, attempt.act("state", 0, 0, now), now);
@@ -345,7 +363,7 @@ public class PreHighEnglishController {
             gloss.meaningExplanation(r.word(), r.meaning(), r.choices(), r.answer()), r.word(), r.meaning(), r.marks(),
             r.choices())).toList();
     return new State(state.id(), state.phase(), state.remainingMillis(), state.elapsedMillis(), state.readingAnswers(),
-        state.wordCount(), state.word(), state.readingResults(), words);
+        state.wordCount(), state.word(), state.readingResults(), words, state.untimed(), state.wordSeconds());
   }
 
   @Autowired(required = false)

@@ -102,8 +102,8 @@ class PreHighAppExamsTest {
     assertThat(rows.get(0).getTaskType()).isEqualTo("VOCAB_E2S");
     assertThat(rows.get(49).getTaskType()).isEqualTo("VOCAB_CLOZE");
     assertThat(rows.get(49).getBodyText()).contains("____");
-    int seconds = source.stream().mapToInt(PreHighVocabularyBank.Question::seconds).sum();
-    assertThat(exam.get().getTimeLimitSec()).isEqualTo((int) Math.ceil(seconds / 60.0) * 60);
+    // 뜻 고르기 30문항 × 8초 + 문장 빈칸 20문항 × 15초 = 540초
+    assertThat(exam.get().getTimeLimitSec()).isEqualTo(540);
   }
 
   @Test
@@ -142,7 +142,7 @@ class PreHighAppExamsTest {
     assertThat(rows.get(0).getPrompt()).isEqualTo(source.questions().get(0).instruction());
     assertThat(rows.get(0).getBodyText()).isEqualTo(source.questions().get(0).text());
     assertThat(rows.get(0).getExplanation()).contains(source.questions().get(0).completed());
-    assertThat(exam.get().getTimeLimitSec()).isEqualTo(420); // 20문항 × 20초 = 400초 → 분 단위로 올림
+    assertThat(exam.get().getTimeLimitSec()).isEqualTo(600); // 20문항 × 30초 = 600초
     assertThat(service.ensure("PREHIGH-P3-F01")).isPresent();
   }
 

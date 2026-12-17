@@ -19,8 +19,6 @@ public class PreHighEnglishStore {
   private static final int LEGACY_GRADE2_ROUND_COUNT = 48;
   private static final String GRADE2_PACKAGE = "part5-revised.json";
   public static final int READING_COUNT = 6;
-  public static final int READING_SECONDS = 90 * READING_COUNT;
-  public static final int WORD_SECONDS = 5;
   public static final int MAX_PACKAGE_BYTES = 32 * 1024 * 1024;
 
   public record Reading(String image, String passage, int answer, String explanation, List<Mark> marks) {}

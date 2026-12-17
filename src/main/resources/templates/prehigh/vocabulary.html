@@ -31,9 +31,11 @@
   <p id="ph-vocab-status" class="nt-msg" role="status" hidden></p>
   <div id="ph-vocab-body">
     <section class="nt-page">
-      <p>1~30번 뜻 고르기는 문항당 5초, 31~50번 문장 빈칸은 문항당 10초입니다.</p>
+      <p th:text="'1~30번 뜻 고르기는 문항당 ' + ${meaningSeconds} + '초, 31~50번 문장 빈칸은 문항당 ' + ${clozeSeconds} + '초입니다.'">1~30번 뜻 고르기는 문항당 8초, 31~50번 문장 빈칸은 문항당 15초입니다.</p>
       <p>①~⑤를 누르거나 키보드 숫자 1~5로 답을 고르면 바로 다음 문항으로 넘어갑니다. 제한 시간이 지나면 미응답으로 처리되고 다음 문항이 열립니다.</p>
+      <p>시간에 쫓기지 않고 연습하려면 「타이머 없이 풀기」를 누르세요. 걸린 시간만 기록됩니다.</p>
       <button class="nt-btn" type="button" data-action="start">시험 시작 / 이어 풀기</button>
+      <button class="nt-btn nt-btn-line" type="button" data-action="start" data-untimed="true">타이머 없이 풀기</button>
     </section>
   </div>
 </main>

@@ -30,7 +30,6 @@ public class PreHighPart2Store {
   public static final int ROUND_COUNT = 22;
   public static final int FIRST_NUMBER = 18;
   public static final int READING_COUNT = 28;
-  public static final int READING_SECONDS = 45 * 60;
   public static final int WORD_COUNT = 50;
   private static final String BASE = "prehigh-part2/";
 

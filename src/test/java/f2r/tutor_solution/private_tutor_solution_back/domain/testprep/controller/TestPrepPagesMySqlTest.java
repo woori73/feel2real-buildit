@@ -213,10 +213,10 @@ class TestPrepPagesMySqlTest {
     String html = list.getResponse().getContentAsString();
     assertThat(list.getResponse().getStatus()).isEqualTo(200);
     assertThat(html).contains("2부. 고1 실전 독해 모의고사", "data-part2=\"1\"", "data-part2=\"22\"", "href=\"/naesintest/pre-high/part2/22\"")
-        .contains("18~45번 28문항 · 45분 · 어휘 50문항").doesNotContain("paper.pdf", ">PDF<");
+        .contains("18~45번 28문항 · 67분 30초 · 어휘 50문항").doesNotContain("paper.pdf", ">PDF<");
     assertThat(anonymousTest.getResponse().getStatus()).isEqualTo(302);
     assertThat(test.getResponse().getStatus()).isEqualTo(200);
-    assertThat(test.getResponse().getContentAsString()).contains("data-api=\"/api/naesintest/pre-high/part2/1\"", "data-part=\"2\"", "45:00");
+    assertThat(test.getResponse().getContentAsString()).contains("data-api=\"/api/naesintest/pre-high/part2/1\"", "data-part=\"2\"", "67:30");
     assertThat(pdf.getResponse().getStatus()).isEqualTo(403);
     assertThat(oldPdf.getResponse().getStatus()).isEqualTo(404);
     assertThat(missing.getResponse().getStatus()).isEqualTo(404);
@@ -237,10 +237,10 @@ class TestPrepPagesMySqlTest {
     assertThat(chooser.getResponse().getContentAsString()).contains("고2 실전 독해 모의고사", "href=\"/naesintest/pre-high?part=6\"");
     assertThat(list.getResponse().getStatus()).isEqualTo(200);
     assertThat(html).contains("6부. 고2 실전 독해 모의고사", "data-part6=\"1\"", "href=\"/naesintest/pre-high/part6/1\"")
-        .contains("18~45번 28문항 · 45분 · 어휘 50문항").doesNotContain("paper.pdf", ">PDF<", "변형");
+        .contains("18~45번 28문항 · 50분 · 어휘 50문항").doesNotContain("paper.pdf", ">PDF<", "변형");
     assertThat(anonymousTest.getResponse().getStatus()).isEqualTo(302);
     assertThat(test.getResponse().getStatus()).isEqualTo(200);
-    assertThat(test.getResponse().getContentAsString()).contains("data-api=\"/api/naesintest/pre-high/part6/1\"", "data-part=\"6\"", "45:00",
+    assertThat(test.getResponse().getContentAsString()).contains("data-api=\"/api/naesintest/pre-high/part6/1\"", "data-part=\"6\"", "50:00",
         "6부 · 고2 실전 독해 1회");
     assertThat(pdf.getResponse().getStatus()).isEqualTo(403);
     assertThat(missing.getResponse().getStatus()).isEqualTo(404);

@@ -55,24 +55,30 @@
 
   function tick() {
     if (!state?.item) return;
+    if (state.untimed) {
+      // 타이머 없이 풀 때는 시간이 지나도 넘어가지 않는다.
+      timer.textContent = '제한 없음';
+      $('nt-timer-box').classList.remove('is-low');
+      return;
+    }
     const seconds = Math.min(state.item.seconds, Math.max(0, Math.ceil((deadline - performance.now()) / 1000)));
     timer.textContent = seconds + '초';
     $('nt-timer-box').classList.toggle('is-low', seconds <= 2);
     if (seconds === 0 && !pending && performance.now() >= retryAt) send('state');
   }
 
-  async function send(action, choice = 0) {
+  async function send(action, choice = 0, untimed = false) {
     if (pending) return;
     pending = true;
     const previous = state?.item?.number;
     try {
       state = await NT.api(exam.dataset.api, {
         method: 'POST',
-        body: JSON.stringify({ action, attempt: state?.id, number: previous ?? 0, choice })
+        body: JSON.stringify({ action, attempt: state?.id, number: previous ?? 0, choice, untimed })
       });
       retryAt = 0;
       status.hidden = true;
-      exam.classList.toggle('ph-timed', Boolean(state.item));
+      exam.classList.toggle('ph-timed', Boolean(state.item) && !state.untimed);
       if (state.item) {
         PHReview.leave();
         const item = state.item;
@@ -107,7 +113,7 @@
     if (button.dataset.choice && state?.item) {
       send('answer', Number(button.dataset.choice));
     } else if (button.dataset.action) {
-      send(button.dataset.action);
+      send(button.dataset.action, 0, button.dataset.untimed === 'true');
     }
   });
   document.addEventListener('keydown', event => {

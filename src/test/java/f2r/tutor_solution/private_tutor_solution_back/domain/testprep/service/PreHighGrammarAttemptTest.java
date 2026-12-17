@@ -53,28 +53,28 @@ class PreHighGrammarAttemptTest {
   }
 
   @Test
-  void expiresAtTwentySecondsAndDoesNotApplyAStaleAnswerToTheNextQuestion() {
+  void expiresAtThirtySecondsAndDoesNotApplyAStaleAnswerToTheNextQuestion() {
     var attempt = new PreHighGrammarAttempt(bank.get("5-1"), START);
     var first = attempt.act("state", 0, 0, START);
 
-    assertThat(first.remainingMillis()).isEqualTo(20_000);
+    assertThat(first.remainingMillis()).isEqualTo(30_000);
     assertThat(first.item().number()).isEqualTo(1);
     assertThat(first.results()).isNull();
 
-    var second = attempt.act("answer", 1, 3, START.plusSeconds(20));
+    var second = attempt.act("answer", 1, 3, START.plusSeconds(30));
 
     assertThat(second.item().number()).isEqualTo(2);
-    assertThat(second.elapsedMillis()).isEqualTo(20_000);
-    assertThat(second.remainingMillis()).isEqualTo(20_000);
-    assertThat(attempt.act("answer", 1, 3, START.plusSeconds(21)).item().number()).isEqualTo(2);
+    assertThat(second.elapsedMillis()).isEqualTo(30_000);
+    assertThat(second.remainingMillis()).isEqualTo(30_000);
+    assertThat(attempt.act("answer", 1, 3, START.plusSeconds(31)).item().number()).isEqualTo(2);
   }
 
   @Test
   void includesAllAnswersAndExplanationsOnlyAfterTheLastQuestion() {
     var exam = bank.get("final-10");
     var attempt = new PreHighGrammarAttempt(exam, START);
-    attempt.act("state", 0, 0, START.plusSeconds(20));
-    var now = START.plusSeconds(21);
+    attempt.act("state", 0, 0, START.plusSeconds(30));
+    var now = START.plusSeconds(31);
     for (int number = 2; number < 20; number++) {
       var next = attempt.act("answer", number, exam.questions().get(number - 1).answer(), now);
       assertThat(next.results()).isNull();
@@ -89,6 +89,24 @@ class PreHighGrammarAttemptTest {
     assertThat(review.results().getLast().question().principle()).isNotBlank();
     assertThat(review.results().stream().filter(result -> result.chosen() == result.question().answer()).count())
         .isEqualTo(19);
-    assertThat(review.elapsedMillis()).isEqualTo(39_000);
+    assertThat(review.elapsedMillis()).isEqualTo(49_000);
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("given 타이머 없이 푸는 어법 응시, when 30초가 훨씬 지나 답하면, then 그 문항에 답이 들어가고 걸린 시간이 쌓인다")
+  void untimedAttemptKeepsTheQuestionOpen() {
+    // given
+    var exam = bank.get("5-1");
+    var attempt = new PreHighGrammarAttempt(exam, START, true);
+    // when
+    var waiting = attempt.act("state", 0, 0, START.plusSeconds(100));
+    var second = attempt.act("answer", 1, 3, START.plusSeconds(120));
+    // then
+    assertThat(waiting.item().number()).isEqualTo(1);
+    assertThat(waiting.untimed()).isTrue();
+    assertThat(waiting.remainingMillis()).isZero();
+    assertThat(waiting.elapsedMillis()).isEqualTo(100_000);
+    assertThat(second.item().number()).isEqualTo(2);
+    assertThat(second.elapsedMillis()).isEqualTo(120_000);
   }
 }

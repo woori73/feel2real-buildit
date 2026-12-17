@@ -9,7 +9,7 @@
   const status = $('ph-grammar-status');
   const api = exam.dataset.api;
   const maxSeconds = Number(exam.dataset.seconds);
-  let current, deadline, pending = false, retryAfter = 0;
+  let current, deadline, receivedAt = 0, pending = false, retryAfter = 0;
 
   function content(question) {
     return '<p class="ph-grammar-instruction">' + NT.esc(question.instruction) + '</p>'
@@ -63,17 +63,20 @@
 
   function tick() {
     if (!current) return;
-    const seconds = current.item
+    const timed = Boolean(current.item) && !current.untimed;
+    // 타이머 없이 풀 때는 걸린 시간이 올라간다.
+    const seconds = timed
       ? Math.min(maxSeconds, Math.max(0, Math.ceil((deadline - performance.now()) / 1000)))
+      : current.item ? Math.floor((current.elapsedMillis + performance.now() - receivedAt) / 1000)
       : Math.ceil(current.elapsedMillis / 1000);
     const clock = $('ph-grammar-time');
     const display = NT.fmtTime(seconds);
     if (clock.textContent !== display) clock.textContent = display;
-    $('nt-timer-box').classList.toggle('is-low', Boolean(current.item) && seconds <= 5);
-    if (current.item && seconds === 0 && !pending && performance.now() >= retryAfter) send('state');
+    $('nt-timer-box').classList.toggle('is-low', timed && seconds <= 5);
+    if (timed && seconds === 0 && !pending && performance.now() >= retryAfter) send('state');
   }
 
-  async function send(action, choice = 0) {
+  async function send(action, choice = 0, untimed = false) {
     if (pending) return;
     pending = true;
     try {
@@ -81,13 +84,15 @@
       const focusWasInExam = body.contains(document.activeElement);
       current = await NT.api(api, {
         method: 'POST',
-        body: JSON.stringify({ action, attempt: current?.id, number: previous || 0, choice })
+        body: JSON.stringify({ action, attempt: current?.id, number: previous || 0, choice, untimed })
       });
-      deadline = performance.now() + current.remainingMillis;
+      receivedAt = performance.now();
+      deadline = receivedAt + current.remainingMillis;
       retryAfter = 0;
       status.hidden = true;
-      exam.classList.toggle('ph-timed', Boolean(current.item));
-      $('ph-grammar-time-label').textContent = current.item ? '현재 문항 남은 시간' : '총 풀이 시간';
+      exam.classList.toggle('ph-timed', Boolean(current.item) && !current.untimed);
+      $('ph-grammar-time-label').textContent = !current.item ? '총 풀이 시간'
+        : current.untimed ? '걸린 시간 (타이머 없음)' : '현재 문항 남은 시간';
       if (current.item) {
         PHReview.leave();
         if (!body.querySelector('[data-choice]') || previous !== current.item.number || action === 'restart') {
@@ -118,7 +123,7 @@
     if (button.dataset.choice && current?.item) {
       send('answer', Number(button.dataset.choice));
     } else if (button.dataset.action) {
-      send(button.dataset.action);
+      send(button.dataset.action, 0, button.dataset.untimed === 'true');
     }
   });
   document.addEventListener('keydown', event => {
