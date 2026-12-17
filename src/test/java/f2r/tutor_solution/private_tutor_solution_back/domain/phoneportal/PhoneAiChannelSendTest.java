@@ -552,6 +552,20 @@ class PhoneAiChannelSendTest {
   }
 
   @Test
+  void givenTypedText_whenBlindSendIssue_thenPrivacyCheckedLikeAiSend() {
+    // given
+    var judge = channels(List.of());
+
+    // when / then
+    assertThat(judge.blindSendIssue(ACADEMY, "문자 메시지 기능 알려줘")).isNull();
+    assertThat(judge.blindSendIssue(ACADEMY, "홍길동 성적 알려줘")).isEqualTo("pii_student");
+    assertThat(judge.blindSendIssue(ACADEMY, "010-1234-5678로 보내")).isEqualTo("pii_pattern");
+    assertThat(judge.blindSendIssue(null, "기능 알려줘")).isEqualTo("academy_unknown");
+    assertThat(judge.blindSendIssue(ACADEMY, " ")).isNull();
+    assertThat(judge.blindSendIssue(ACADEMY, "가상친구에게 내일 늦는다고 문자 보내줘")).isEqualTo("asks_assistant_to_send");
+  }
+
+  @Test
   void givenQuestions_whenAsksToActForOwner_thenSendingToPeopleOrPayingIsCaught() {
     // given / when / then
     assertThat(PhoneAiChannels.asksToActForOwner("가상친구에게 내일 늦는다고 보내줘")).isTrue();
