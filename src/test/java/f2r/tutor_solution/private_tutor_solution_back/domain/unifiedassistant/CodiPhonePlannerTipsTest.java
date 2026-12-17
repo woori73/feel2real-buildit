@@ -41,4 +41,16 @@ class CodiPhonePlannerTipsTest {
     // then
     assertThat(tips).isEmpty();
   }
+
+  @Test
+  void givenBlogScreen_whenTips_thenTitleAndBodyFieldsAreNamed() {
+    // given
+    String observation = "{\"packageName\":\"com.nhn.android.blog\"}";
+
+    // when
+    String tips = CodiPhonePlanner.tips("글을 쓰세요", observation);
+
+    // then
+    assertThat(tips).contains("「위치 추가」 아래 칸").contains("다시 확인");
+  }
 }
