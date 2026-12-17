@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  * NewStart LLM transport — 기존 내신Wiki AI Router({@link WikiAiRouterClient}, {@code provider=auto})를 그대로 재사용한다.
  *
  * <p>NewStart가 먼저 전자책·실제 사례·공식자료 근거를 검색해 system prompt에 조립하면, 이 transport는 그 프롬프트를
- * Router에 전달해 답변만 받는다(Router/Qwen이 RAG를 하지 않는다). Router 설정·모델·API key는 건드리지도 복사하지도 않는다 —
+ * Router에 전달해 답변만 받는다(Router 모델이 RAG를 하지 않는다). Router 설정·모델·API key는 건드리지도 복사하지도 않는다 —
  * key는 Wiki 서비스 환경에만 있고 이 클래스는 어떤 secret도 읽지 않는다.
  *
  * <p>NVIDIA NIM({@link NvidiaNimLlmTransport})은 응답시간이 크게 변동해(2026-09-30~10-01 실측 29초~180초 초과) primary에서

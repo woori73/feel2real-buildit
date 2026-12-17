@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * NewStart 채무 이미지 분석 API — Credit4U 채무내역 스크린샷을 서버의 Qwen Vision으로
+ * NewStart 채무 이미지 분석 API — Credit4U 채무내역 스크린샷을 서버 Vision(Meta Muse Spark, Luna 모드면 OpenAI Luna)으로
  * 분석해 채무 목록을 반환한다.
  *
  * <p>기존 브라우저 Tesseract.js OCR의 인식률 문제를 해결하기 위해 도입했다.

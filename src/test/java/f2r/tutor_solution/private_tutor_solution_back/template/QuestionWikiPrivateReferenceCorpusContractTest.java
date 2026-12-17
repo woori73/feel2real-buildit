@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 class QuestionWikiPrivateReferenceCorpusContractTest {
-  @Test void fullCorpusIsServerOnlyExactSourceAndQwenProviderRemainsExplicit() throws Exception {
+  @Test void fullCorpusIsServerOnlyExactSourceAndProviderChainHasNoChineseModel() throws Exception {
     Path root=Path.of("problem-generator/wiki-backend-src/backend");
     String bank=Files.readString(root.resolve("private_reference_bank.py"),StandardCharsets.UTF_8);
     String insight=Files.readString(root.resolve("insight_type_reference.py"),StandardCharsets.UTF_8);
@@ -20,8 +20,9 @@ class QuestionWikiPrivateReferenceCorpusContractTest {
     assertThat(bank).contains("exact requested type only","_same_question(grade,qno)","resolve_shard(grade,qno)","_load_question(grade,qno)","refs=select(prompt,limit=1)","A DB variant of a different type is forbidden as fallback","insight_type_reference.extract(prompt,wanted)");
     assertThat(insight).contains("sourceAnalysis","변형문제 인사이트","requested_type");
     assertThat(bank).doesNotContain("return (exact or same)","_load_grade(grade)","private_reference_exact_g2","private_reference_corpus_g1");
-    assertThat(js).contains("AI_PROVIDER='openrouter-free'","provider:AI_PROVIDER","QWEN_3_7_FLASH");assertThat(js).doesNotContain("provider:'auto'","qwen/qwen3.7-flash","gemini-3.7-flash","d.slice(0,120)");
-    assertThat(router).contains("DEFAULT_PROVIDER_TIMEOUT_SECONDS=45.0","QUESTION_WIKI_REFERENCE_NOT_FOUND","QUESTION_WIKI_FREE_AI_TIMEOUT","model=QWEN_MODEL","provider_name=QWEN_PROVIDER");
+    assertThat(js).contains("AI_PROVIDER='openrouter-free'","provider:AI_PROVIDER","SERVER_AI");assertThat(js).doesNotContain("provider:'auto'","qwen/qwen3.7-flash","gemini-3.7-flash","d.slice(0,120)");
+    assertThat(router).contains("DEFAULT_PROVIDER_TIMEOUT_SECONDS=45.0","QUESTION_WIKI_REFERENCE_NOT_FOUND","QUESTION_WIKI_FREE_AI_TIMEOUT","TEXT_FALLBACK_MODEL,OPENROUTER_PROVIDER","_luna_checked(system,prompt,schema,question_wiki)");
+    assertThat(router.toLowerCase()).doesNotContain("qwen/","z-ai/","openrouter/free","stealth/ox-alpha");
     assertThat(proxy).contains("QUESTION_WIKI_AI_TIMEOUT = Duration.ofSeconds(120)","isQuestionWikiAi(targetPath)","isQuestionWikiAiQuotaExempt(principal)","\"ADMIN\".equals(principal.role())");
   }
 

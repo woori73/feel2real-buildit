@@ -21,7 +21,7 @@ class SitewideLunaRoutingTest {
   void givenSitewideFlag_whenLegacyProvidersCalled_thenOnlyLunaReceivesOriginalContext() {
     var props = new NewStartLlmProperties();
     for (NewStartLlmTransport service : new NewStartLlmTransport[]{new MetaMuseSparkLlmTransport(props),
-        new NvidiaNimLlmTransport(props), new OpenRouterQwenLlmTransport(props)}) {
+        new NvidiaNimLlmTransport(props)}) {
       var luna = enable(service);
       var expected = NewStartLlmCompletion.success("answer", "openai-luna", "gpt-6-luna");
       when(luna.complete("policy", "context", 1000)).thenReturn(expected);

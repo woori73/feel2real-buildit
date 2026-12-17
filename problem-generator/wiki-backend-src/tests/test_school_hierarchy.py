@@ -87,7 +87,7 @@ class SchoolHierarchyTest(unittest.TestCase):
             )
             twin_id = cursor.lastrowid
         ai_response = '{"examTitle":"시험","mcQuestions":[{"questionType":"grammar","sourceText":"Passage","stem":"문제","options":["A","B","C","D","E"],"answer":[1],"multi":false,"score":2}],"saQuestions":[]}'
-        ai_result = main.ai_router.ProviderResult(ai_response, 'openrouter', 'qwen/qwen3.7-flash', 'server')
+        ai_result = main.ai_router.ProviderResult(ai_response, 'openrouter', 'google/gemini-3.7-flash', 'server')
         with patch.object(main.ai_router, 'generate', return_value=ai_result) as ai:
             result = main.generate_questions(main.NewQuestionRequest(
                 api_key='test-key', twin_id=twin_id, school='다른학교', grade='중1', exam='다른시험',
@@ -116,7 +116,7 @@ class SchoolHierarchyTest(unittest.TestCase):
             'acceptedAnswers': ['He wanted to teach in Korean because'],
             'sampleAnswer': 'He wanted to teach in Korean because...', 'gradingRule': '조건 충족', 'score': 5,
         }]})
-        ai_result = main.ai_router.ProviderResult(incomplete, 'openrouter', 'qwen/qwen3.7-flash', 'server')
+        ai_result = main.ai_router.ProviderResult(incomplete, 'openrouter', 'google/gemini-3.7-flash', 'server')
         with patch.object(main.ai_router, 'generate', return_value=ai_result) as ai:
             with self.assertRaises(main.HTTPException) as raised:
                 main.generate_questions(main.NewQuestionRequest(

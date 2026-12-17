@@ -133,7 +133,7 @@ class WrongNoteSaveViewFlowTest(unittest.TestCase):
         # given: AI 복원 결과.
         ai_result = main.ai_router.ProviderResult(
             json.dumps({'html': '<section><h2>문항 1</h2><p>원래 문제</p></section>', 'canonicalJson': {}}),
-            'openrouter', 'qwen/qwen3.7-flash', 'server')
+            'openrouter', 'google/gemini-3.7-flash', 'server')
         payload = main.WrongRestoreRequest(pages=[
             main.WrongRestorePage(page=1, name='wrong.jpg', ocr_text='1. 원래 문제', image_data_url='')])
 

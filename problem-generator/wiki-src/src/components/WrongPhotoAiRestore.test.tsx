@@ -50,7 +50,7 @@ describe('오답 사진 AI 복원', () => {
       const url = String(input)
       if (url.endsWith('/students')) return jsonResponse([student])
       if (url.includes('students/wrong-restore')) {
-        return jsonResponse({ html: restoredHtml + '<mark>판독 필요: 선택지 3번</mark>', canonicalJson: { version: 1 }, reviewMarkCount: 1, reviewMarkText: '판독 필요', provider: 'openrouter', model: 'qwen/qwen3.7-flash' })
+        return jsonResponse({ html: restoredHtml + '<mark>판독 필요: 선택지 3번</mark>', canonicalJson: { version: 1 }, reviewMarkCount: 1, reviewMarkText: '판독 필요', provider: 'openrouter', model: 'google/gemini-3.7-flash' })
       }
       return jsonResponse([])
     })
@@ -74,7 +74,7 @@ describe('오답 사진 AI 복원', () => {
       const url = String(input)
       if (url.endsWith('/students')) return jsonResponse([student])
       if (url.includes('students/wrong-restore')) {
-        return jsonResponse({ html: restoredHtml, canonicalJson: { version: 2 }, reviewMarkCount: 0, reviewMarkText: '판독 필요', provider: 'openrouter', model: 'qwen/qwen3.7-flash' })
+        return jsonResponse({ html: restoredHtml, canonicalJson: { version: 2 }, reviewMarkCount: 0, reviewMarkText: '판독 필요', provider: 'openrouter', model: 'google/gemini-3.7-flash' })
       }
       if (url.endsWith('/exam-materials') && init?.method === 'POST') return jsonResponse({ id: 55 }, 201)
       if (url.endsWith('/wrong-notes') && init?.method === 'POST') {

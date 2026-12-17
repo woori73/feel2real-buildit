@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 대화 수정 턴(2-C 핵심). 사용자의 자연어 수정 요청을 patch(연산 목록)로 해석하고, 서버에서 검증한 뒤 <b>비공개 작업본에만</b> 적용한다.
  *
  * <ul>
- *   <li>해석: Muse Spark → Qwen 폴백({@link AiProvider}) 구조화 출력(JSON). 실패·형식 오류면 규칙 해석기로 폴백한다.
+ *   <li>해석: Muse Spark → 내신Wiki Router 폴백({@link AiProvider}) 구조화 출력(JSON). 실패·형식 오류면 규칙 해석기로 폴백한다.
  *   <li>적용: {@link AssistantPatchApplier}가 허용 목록으로 거른 뒤 {@link AcademyWorkingCopyService#save}로만 저장한다.
  *       공개 데이터를 직접 쓰는 기존 AI 적용 경로({@code AcademyAiApplyService})는 쓰지 않는다.
  *   <li>되돌리기: 수정 한 건마다 이전 값을 대화 기록(payload)에 남겨 여러 단계로 되돌린다. 게시하면 그 이전 수정은 되돌리기 대상에서 빠진다.

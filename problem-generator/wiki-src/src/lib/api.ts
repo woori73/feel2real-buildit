@@ -24,7 +24,7 @@ export const api = (path: string, init: RequestInit = {}) => {
 }
 
 export async function normalizedApiError(response: Response, provider = 'ai-proxy'): Promise<string> {
-  const label = provider === 'ox-alpha' ? 'Ox Alpha' : provider === 'gemini' ? 'Gemini' : 'AI'
+  const label = provider === 'ox-alpha' ? '기본 체인' : provider === 'gemini' ? 'Gemini' : 'AI'
   let message = ''
   let errorProvider = provider
   let status = response.status

@@ -24,7 +24,7 @@ class WikiRouterAcademyAiProviderTest {
     String capturedPrompt;
     int capturedMaxChars;
     WikiAiRouterClient.Completion stubbed =
-        new WikiAiRouterClient.Completion(true, "다듬은 원장 소개문", null, "qwen", "qwen/qwen3.7-flash");
+        new WikiAiRouterClient.Completion(true, "다듬은 원장 소개문", null, "openai", "gpt-6-luna");
 
     FakeRouterClient() {
       super(null, null, "http://127.0.0.1:1");

@@ -12,10 +12,10 @@ BuildIt의 AI 홈페이지 최초 생성 및 자연어 수정에 Muse Spark(`mus
 | 순서 | 모델 | 경로 |
 |------|------|------|
 | 1순위 | `muse-spark-1.3-contributor` | Meta API (NewStart 검증済) |
-| 폴백 | `qwen/qwen3.7-flash` → `ox-alpha` → `openrouter/free` | 기존 Wiki AI Router 체인 |
+| 폴백 | `gpt-6-luna` → `google/gemini-3.7-flash` | Wiki AI Router 체인 (2026-12-17 중국 모델 제거 후) |
 
 **동작**:
-- Muse Spark 기술적 실패(`fallbackEligible=true`, 타임아웃·연결 오류 등) 시에만 Qwen 체인으로 폴백
+- Muse Spark 기술적 실패(`fallbackEligible=true`, 타임아웃·연결 오류 등) 시에만 Wiki AI Router 체인으로 폴백
 - 설정 오류 등 비기술적 실패 시 폴백하지 않고 실패 반환
 - 홈페이지 최초 생성과 자연어 수정에 동일한 정책 적용
 
@@ -43,7 +43,7 @@ BuildIt의 AI 홈페이지 최초 생성 및 자연어 수정에 Muse Spark(`mus
 | 케이스 | 결과 |
 |--------|------|
 | Muse Spark 성공 → 폴백 없음 | PASS |
-| 기술적 실패 → Qwen 폴백 | PASS |
+| 기술적 실패 → Router 폴백 | PASS |
 | 비기술적 실패 → 폴백 없음, 실패 반환 | PASS |
 | 폴백도 실패 → 결과 전파 | PASS |
 | name()/isReady() | PASS |
@@ -62,7 +62,7 @@ BuildIt의 AI 홈페이지 최초 생성 및 자연어 수정에 Muse Spark(`mus
 
 BuildIt AI의 기존 라우팅 (`provider=auto`):
 - `POST /api/ai/complete` → Python `ai_router.generate(allow_noncritical_fallback=True)`
-- `qwen/qwen3.7-flash` → `stealth/ox-alpha` → `openrouter/free`
+- (당시) Qwen → stealth → OpenRouter 무료 자동 체인. 2026-12-17부터 운영은 `gpt-6-luna` → `google/gemini-3.7-flash`(중국 모델 미사용).
 - `muse-spark-1.3-contributor`는 기존에 NewStart 전용이었음
 
 ## 6. 병합·배포

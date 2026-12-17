@@ -126,16 +126,16 @@ class ServiceKeysTest {
   }
 
   @Test
-  @DisplayName("given OpenRouter 클라이언트 설정 when 금고 값을 넣고 바꾸면 then 재시작 없이 다음 호출부터 새 값을 쓴다")
+  @DisplayName("given Meta 지피지기 클라이언트 설정 when 금고 값을 넣고 바꾸면 then 재시작 없이 다음 호출부터 새 값을 쓴다")
   void keyChangeTakesEffectWithoutRestart() {
     // given
-    NewStartLlmProperties.OpenRouter config = new NewStartLlmProperties.OpenRouter();
+    NewStartLlmProperties.MetaMuseSpark config = new NewStartLlmProperties.MetaMuseSpark();
     config.setApiKey("env-value");
     assertThat(config.getApiKey()).isEqualTo("env-value");
     // when
-    keys.save(ADMIN, "OPENROUTER_API_KEY", "fake-first");
+    keys.save(ADMIN, "META_JIPJIGI_API_KEY", "fake-first");
     String first = config.getApiKey();
-    keys.save(ADMIN, "OPENROUTER_API_KEY", "fake-second");
+    keys.save(ADMIN, "META_JIPJIGI_API_KEY", "fake-second");
     String second = config.getApiKey();
     // then
     assertThat(first).isEqualTo("fake-first");

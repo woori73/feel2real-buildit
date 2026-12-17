@@ -510,7 +510,7 @@
         autoGrow();
 
         var controller = typeof AbortController === 'function' ? new AbortController() : null;
-        /* abort 상한 300s: 서버 체인 상한(NVIDIA primary 180s + Qwen fallback 90s = 270s)보다 크게 —
+        /* abort 상한 300s: 서버 체인 상한(NVIDIA primary 180s + Luna fallback 90s = 270s)보다 크게 —
            답변이 만들어지는 도중 프론트가 먼저 끊는 사고 방지(2026-09-29 timeout 정렬).
            실측 정상 경로(budget 1024)는 약 41s이며, 120s abort는 16384 시절 141s 답변을 잘랐다. */
         var timer = window.setTimeout(function () {

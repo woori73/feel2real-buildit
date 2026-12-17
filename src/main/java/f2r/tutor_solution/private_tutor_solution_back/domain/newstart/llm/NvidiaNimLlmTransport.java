@@ -60,7 +60,7 @@ public class NvidiaNimLlmTransport implements NewStartLlmTransport {
     if (sitewideLunaEnabled) return sitewideLuna.complete(systemPrompt, prompt, maxOutputChars);
     if (config.getApiKey() == null || config.getApiKey().isBlank()) {
       // 키 미설정은 "연결이 실패한 것"이 아니라 설정 상태다. §4의 재시도 대상이 아니므로
-      // fallback(Qwen)으로 넘기지 않고, 설정상 세부(provider명·사유)를 회원 응답에 내리지 않는다.
+      // fallback으로 넘기지 않고, 설정상 세부(provider명·사유)를 회원 응답에 내리지 않는다.
       return NewStartLlmCompletion.failed(GENERIC_ERROR, false);
     }
     Map<String, Object> body = new LinkedHashMap<>();

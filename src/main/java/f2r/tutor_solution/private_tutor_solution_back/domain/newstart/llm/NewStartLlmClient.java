@@ -8,12 +8,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * NewStart 지피지기 전용 LLM 클라이언트. primary는 {@code app.newstart.llm.primary}로 고른다:
- * {@code wiki-router}(기본: 기존 내신Wiki AI Router=Qwen, 2026-10-01 결정),
+ * {@code wiki-router}(내신Wiki AI Router, 2026-10-01 결정),
  * {@code meta}(Meta Muse Spark DIRECT, 2026-10-05 추가),
- * {@code nvidia}(NVIDIA NIM Nemotron, 보존).
- * fallback은 OpenRouter Qwen DIRECT(앱 자신의 OPENROUTER_API_KEY가 있을 때만 동작).
+ * {@code nvidia}(NVIDIA NIM Nemotron, 보존),
+ * {@code openai}(OpenAI Luna DIRECT).
+ * fallback은 OpenAI Luna DIRECT(서버 OPENAI_API_KEY가 있을 때만 동작). 2026-12-17부터 중국 모델은 쓰지 않는다.
  *
- * <p>호출 횟수 계약: 정상 경로에서는 primary 1회뿐이고(Qwen 0회), primary가 §4의 기술적
+ * <p>호출 횟수 계약: 정상 경로에서는 primary 1회뿐이고(fallback 0회), primary가 §4의 기술적
  * 실패(연결 실패·timeout·429·5xx·응답 해석 실패·빈 content·interrupted)로 떨어질 때만
  * **같은 system prompt·같은 질문·같은 근거 컨텍스트**로 fallback 1회를 탄다. fallback까지
  * 실패하면 추가 재시도 없이 통제된 오류를 돌려준다(loop 0).
@@ -42,10 +43,9 @@ public class NewStartLlmClient {
       WikiRouterLlmTransport wikiRouter,
       NvidiaNimLlmTransport nvidia,
       MetaMuseSparkLlmTransport metaMuseSpark,
-      OpenRouterQwenLlmTransport openRouter,
       OpenAiLunaLlmTransport luna) {
-    this(selectPrimary(properties == null ? null : properties.getPrimary(), wikiRouter, nvidia, metaMuseSpark, luna), openRouter);
-    log.info("newstart llm primary={} fallback={}", this.primary.name(), openRouter.name());
+    this(selectPrimary(properties == null ? null : properties.getPrimary(), wikiRouter, nvidia, metaMuseSpark, luna), luna);
+    log.info("newstart llm primary={} fallback={}", this.primary.name(), luna.name());
   }
 
   static NewStartLlmTransport selectPrimary(String configured, NewStartLlmTransport wikiRouter,

@@ -101,7 +101,7 @@ class QuestionWikiSchemaTest(unittest.TestCase):
     def test_returns_none_without_marker(self):self.assertIsNone(bank.question_wiki_schema("plain prompt without any marker"))
     def test_fixes_type_and_source_id_and_generation_mode_as_enums(self):
         schema=bank.question_wiki_schema(self._prompt(wiki_id=31,kind="vocabulary"));props=schema["properties"]
-        self.assertEqual(["vocabulary"],props["type"]["enum"]);self.assertEqual([31],props["sourceQuestionId"]["enum"]);self.assertEqual("integer",props["sourceQuestionId"]["type"]);self.assertEqual(["QWEN_3_7_FLASH"],props["generationMode"]["enum"]);self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(["vocabulary"],props["type"]["enum"]);self.assertEqual([31],props["sourceQuestionId"]["enum"]);self.assertEqual("integer",props["sourceQuestionId"]["type"]);self.assertEqual(["SERVER_AI"],props["generationMode"]["enum"]);self.assertFalse(schema["additionalProperties"])
         self.assertEqual({"type","instruction","passage","choices","answer","explanation","sourceQuestionId","generationMode"},set(schema["required"]));self.assertEqual("array",props["choices"]["type"]);self.assertEqual("string",props["choices"]["items"]["type"]);self.assertEqual("string",props["answer"]["type"])
     def test_subjective_type_is_still_pinned(self):self.assertEqual(["subjective"],bank.question_wiki_schema(self._prompt(kind="subjective"))["properties"]["type"]["enum"])
     def test_non_numeric_wiki_id_falls_back_to_plain_integer(self):

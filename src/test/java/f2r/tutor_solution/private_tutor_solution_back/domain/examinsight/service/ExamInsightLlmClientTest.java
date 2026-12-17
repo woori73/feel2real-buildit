@@ -50,4 +50,17 @@ class ExamInsightLlmClientTest {
     assertThat(c.ok()).isFalse();
     verify(fallback, never()).complete(anyString(), anyString(), anyInt());
   }
+
+  @Test
+  void Spring_조립에서_fallback은_OpenAI_Luna다() {
+    // given
+    var wiki = mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.WikiRouterLlmTransport.class);
+    var luna = mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.OpenAiLunaLlmTransport.class);
+    when(wiki.complete(anyString(), anyString(), anyInt())).thenReturn(NewStartLlmCompletion.failed("x", true));
+    when(luna.complete(anyString(), anyString(), anyInt())).thenReturn(NewStartLlmCompletion.success("ok", "openai-luna", "gpt-6-luna"));
+    // when
+    NewStartLlmCompletion c = new ExamInsightLlmClient(wiki, luna).complete("s", "u", 100);
+    // then
+    assertThat(c.model()).isEqualTo("gpt-6-luna");
+  }
 }

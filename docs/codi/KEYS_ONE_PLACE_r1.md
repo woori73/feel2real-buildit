@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | ANTHROPIC_API_KEY | Claude 열쇠 | 코디·채점·시험지 분석 | 바로 | `ClaudeClients.fromEnv()`가 호출마다 열쇠를 보고, 금고 열쇠가 있으면 그 열쇠로 만든 클라이언트로 넘긴다(바뀔 때만 새로 만듦). AWS 통로(`ANTHROPIC_BACKEND=aws`)는 IAM이라 열쇠 없음 |
 | CODI_OPENAI_KEY_FILE의 값 | ChatGPT 열쇠 | 코디 ChatGPT 대화 | 바로 | 금고 값이 있으면 파일보다 먼저. 파일 경로 자체는 환경에 남아도 됨 |
-| OPENROUTER_API_KEY | OpenRouter 열쇠 | 지피지기 예비 답변 | 바로 | |
+| OPENROUTER_API_KEY | OpenRouter 열쇠 | 지금은 쓰지 않음(예전 지피지기 예비 답변) | 바로 | |
 | NVIDIA_API_KEY | NVIDIA 열쇠 | 지피지기 비교용 | 바로 | |
 | META_VISION_API_KEY | Meta 사진 읽기 열쇠 | 채무 사진·시험지 사진 | 바로 | |
 | META_JIPJIGI_API_KEY | Meta 지피지기 열쇠 | 지피지기 답변 | 바로 | |

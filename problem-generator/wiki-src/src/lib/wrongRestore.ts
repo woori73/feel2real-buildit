@@ -4,7 +4,7 @@
 // 승인 전까지는 서버에 아무것도 저장하지 않는다(1차: 미리보기/수정 → 승인 → 누적 저장).
 import type { ExtractedPage } from './ocrExtract'
 
-export const RESTORE_MODEL = 'qwen/qwen3.7-flash'
+export const RESTORE_MODEL = 'google/gemini-3.7-flash'
 
 export type RestorePagePayload = { page: number; name: string; ocr_text: string; image_data_url: string }
 export type RestoreRequestPayload = { model: string; metadata: Record<string, string>; pages: RestorePagePayload[] }

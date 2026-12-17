@@ -85,4 +85,30 @@ class AdmissionsLlmClientTest {
     org.junit.jupiter.api.Assertions.assertSame(luna,
         AdmissionsLlmClient.selectPrimary("openai", null, null, null, luna));
   }
+
+    @Test
+    @DisplayName("Spring 조립 — primary(meta)가 기술적으로 실패하면 fallback은 OpenAI Luna다")
+    void springConstructor_fallbackIsOpenAiLuna() {
+        // given
+        var properties = new f2r.tutor_solution.private_tutor_solution_back.domain.admissions.config.AdmissionsLlmProperties();
+        properties.setPrimary("meta");
+        var meta = mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.MetaMuseSparkLlmTransport.class);
+        var luna = mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.OpenAiLunaLlmTransport.class);
+        when(meta.name()).thenReturn("meta");
+        when(luna.name()).thenReturn("openai-luna");
+        when(meta.complete("s", "u", 100)).thenReturn(
+                f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmCompletion.failed("x", true));
+        when(luna.complete("s", "u", 100)).thenReturn(
+                f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmCompletion.success("ok", "openai-luna", "gpt-6-luna"));
+        var client = new AdmissionsLlmClient(properties,
+                mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.WikiRouterLlmTransport.class),
+                mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NvidiaNimLlmTransport.class),
+                meta, luna, null);
+
+        // when
+        var result = client.complete("s", "u", 100);
+
+        // then
+        assertEquals("gpt-6-luna", result.model());
+    }
 }

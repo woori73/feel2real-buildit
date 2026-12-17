@@ -38,7 +38,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * 서버의 AI 응답 한도와 폴백(Muse Spark → Wiki Router → Qwen)을 격리 환경(가짜 HTTP 서버)에서 실제 전송 계층으로 검증한다.
+ * 서버의 AI 응답 한도와 폴백(Muse Spark → Wiki Router)을 격리 환경(가짜 HTTP 서버)에서 실제 전송 계층으로 검증한다.
  * 실제 Muse Spark 전송, 실제 Wiki Router 클라이언트, 실제 신원 서명을 쓰고 외부 호출은 없다.
  */
 @DisplayName("AcademyAssistantEditService — AI 응답 한도·취소·폴백 (격리 전송 계층)")
@@ -96,7 +96,7 @@ class AcademyAssistantAiDeadlineTest {
       wikiHits.incrementAndGet();
       wikiLoginHeader.set(exchange.getRequestHeaders().getFirst("X-BuildIt-Login-Id"));
       exchange.getRequestBody().readAllBytes();
-      String body = "{\"text\":" + new ObjectMapper().valueToTree(GOOD_JSON) + ",\"provider\":\"qwen-stub\",\"model\":\"qwen-stub-1\"}";
+      String body = "{\"text\":" + new ObjectMapper().valueToTree(GOOD_JSON) + ",\"provider\":\"router-stub\",\"model\":\"router-stub-1\"}";
       reply(exchange, 200, body);
     });
     fakeWiki.start();
@@ -156,12 +156,12 @@ class AcademyAssistantAiDeadlineTest {
     assertThat(i.engine()).isEqualTo("TIMEOUT");
     assertThat(i.ops()).isEmpty();
     assertThat(metaHits.get()).isEqualTo(1);
-    assertThat(wikiHits.get()).as("취소 뒤 폴백(Qwen 체인) 호출 0회").isZero();
+    assertThat(wikiHits.get()).as("취소 뒤 폴백(Wiki Router 체인) 호출 0회").isZero();
   }
 
   @Test
-  @DisplayName("given Muse Spark가 500으로 실패 when 해석하면 then Wiki Router(Qwen) 폴백이 로그인 주체로 정확히 1회 불리고 그 답을 쓴다")
-  void fallbackToQwenWorksWithPrincipalPropagated() throws Exception {
+  @DisplayName("given Muse Spark가 500으로 실패 when 해석하면 then Wiki Router 폴백이 로그인 주체로 정확히 1회 불리고 그 답을 쓴다")
+  void fallbackToWikiRouterWorksWithPrincipalPropagated() throws Exception {
     // given
     String meta = startMeta(500, 0);
     String wiki = startWiki();
@@ -205,7 +205,7 @@ class AcademyAssistantAiDeadlineTest {
   }
 
   @Test
-  @DisplayName("given 취소(인터럽트)된 스레드·Muse Spark 실패 when 제공자를 호출하면 then 폴백(Wiki Router→Qwen) 제공자를 호출하지 않고 cancelled로 끝난다")
+  @DisplayName("given 취소(인터럽트)된 스레드·Muse Spark 실패 when 제공자를 호출하면 then 폴백(Wiki Router) 제공자를 호출하지 않고 cancelled로 끝난다")
   void cancelledCallerNeverStartsFallbackProvider() throws Exception {
     // given
     String meta = startMeta(500, 0);
