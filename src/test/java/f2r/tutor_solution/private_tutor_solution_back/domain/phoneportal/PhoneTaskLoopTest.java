@@ -1645,4 +1645,29 @@ class PhoneTaskLoopTest {
     now = now.plus(PhoneTaskLoop.READ_KEPT).plusSeconds(1);
     assertThat(loop.readSoFar(7)).isNull();
   }
+
+  @Test
+  void givenNoClaudeKey_whenFailReason_thenOwnerSeesTheNotice() {
+    // given
+    var failed = new f2r.tutor_solution.private_tutor_solution_back.config.DemoFeatureDisabledException(
+        "서버에 Claude 키가 없어 하이쿠·소넷 눈을 쓸 수 없어요.");
+
+    // when
+    String why = PhoneTaskLoop.failReason(failed);
+
+    // then
+    assertThat(why).isEqualTo("서버에 Claude 키가 없어 하이쿠·소넷 눈을 쓸 수 없어요.");
+  }
+
+  @Test
+  void givenUnknownError_whenFailReason_thenOnlyTypeIsShown() {
+    // given
+    var failed = new NullPointerException("secret body");
+
+    // when
+    String why = PhoneTaskLoop.failReason(failed);
+
+    // then
+    assertThat(why).isEqualTo("NullPointerException");
+  }
 }
