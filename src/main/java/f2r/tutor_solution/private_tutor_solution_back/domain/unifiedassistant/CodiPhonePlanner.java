@@ -203,9 +203,18 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
           + " 글쓰기 화면에서 제목은 맨 위 「제목」 칸(「위치 추가」 위), 본문은 「위치 추가」 아래 칸이다. 먼저 「제목」 칸을 눌러 제목을 넣고,"
           + " 그다음 「위치 추가」 아래 칸을 눌러 본문을 넣는다. 확인은 화면 글 순서로 한 번만 한다: 첫 [입력칸]이 제목,"
           + " 그 바로 뒤 [버튼] 위치 추가, 그 뒤 [입력칸]이 본문이다. 이 순서로 제목·본문이 들어 있으면 맞게 들어간 것이니"
-          + " 다시 보지 말고 바로 끝낸다. 순서가 반대일 때만 고친다.");
+          + " 다시 보지 말고 바로 끝낸다. 순서가 반대일 때만 고친다.",
+      "com.google.android.apps.bard",
+      "제미나이에 일을 맡길 때: 처음 화면의 「채팅」「태스크」 두 단추 중 「태스크」를 먼저 누른 뒤, 나오는 입력칸에 지시문을 넣고 보낸다.",
+      "com.pickle.client",
+      "피클에 일을 맡길 때: 아래쪽 대화 입력칸에 지시문을 넣은 뒤 입력칸 오른쪽 보내기(전송) 단추까지 눌러야 끝난다.",
+      "com.naver.nep",
+      "버드에 일을 맡길 때: 지시문을 보낸 뒤 버드가 계획을 보이며 「실행」 단추를 누르라고 하면 「실행」까지 눌러 준다."
+          + " 결제·로그인·개인정보 입력을 묻는 화면에서만 멈춘다.");
   /** 목표 낱말 → 앱 패키지(아직 그 앱을 열기 전에도 요령을 주려고). */
-  static final Map<String, String> APP_WORDS = Map.of("블로그", "com.nhn.android.blog");
+  static final Map<String, String> APP_WORDS = Map.of(
+      "블로그", "com.nhn.android.blog", "제미나이", "com.google.android.apps.bard", "피클", "com.pickle.client",
+      "버드", "com.naver.nep");
 
   /** 이번 걸음에 붙일 앱 요령 글(없으면 빈 글). */
   static String tips(String goal, String observation) {

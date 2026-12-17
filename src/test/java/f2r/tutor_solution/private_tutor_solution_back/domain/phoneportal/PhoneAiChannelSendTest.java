@@ -514,6 +514,19 @@ class PhoneAiChannelSendTest {
   }
 
   @Test
+  void givenPickleMuseBudApps_whenCheckingAiApp_thenAiChannels() {
+    // given
+    var pickle = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.pickle.client", "앱")));
+    var muse = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.facebook.aura", "앱")));
+    var bud = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.naver.nep", "앱")));
+
+    // when / then
+    assertThat(PhoneAiChannels.aiApp(pickle).name()).isEqualTo("피클");
+    assertThat(PhoneAiChannels.aiApp(muse).name()).isEqualTo("뮤즈");
+    assertThat(PhoneAiChannels.aiApp(bud).name()).isEqualTo("버드");
+  }
+
+  @Test
   void givenAiAppAndStudentName_whenSending_thenStillStopsForApproval() {
     // given: AI 앱이어도 학생 이름이 든 글은 승인
     String question = "홍길동 학생 영어 공부법 알려 줘";
