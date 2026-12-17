@@ -160,6 +160,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !auto.active) setTimeout(refresh, 600); });
   nativeButton('openAppInfo', 'openAppInfo');
   nativeButton('openBattery', 'openBattery');
+  nativeButton('openNotice', 'openNoticeAccess');
 
   // 넘기지 못했으면 이유와 함께 주소·열쇠 복사 줄을 앱 안에서도 보인다.
   function showCopy() {

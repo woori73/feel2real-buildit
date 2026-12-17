@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
   <link rel="stylesheet" href="/css/codi_phone.css?v=3-a11y">
   <script defer src="/js/codi_phone_setup.js?v=5-guide"></script>
-  <script defer src="/js/codi_phone.js?v=7-guide"></script>
+  <script defer src="/js/codi_phone.js?v=8-notice"></script>
   <script defer src="/js/codi_helper_update.js?v=1"></script>
 </head>
 <body class="codi-page" th:attr="data-install-url=${installUrl},data-from-play=${fromPlay}">
@@ -33,6 +33,10 @@
       <button type="button" id="reconnect">다시 연결하기</button>
       <button type="button" id="disconnect" class="danger">연결 끊기</button>
     </div>
+    <div class="actions native-only" hidden>
+      <button type="button" id="openNotice">비서 알림 받기 켜기</button>
+    </div>
+    <p class="note native-only" hidden>뮤즈·피클·톡톡박사 같은 비서 알림을 내 비서방에 모아요. 열리는 화면에서 「코디 비서 알림」을 켜 주세요.</p>
   </section>
 
   <section id="consentBox" class="phone-card" hidden>

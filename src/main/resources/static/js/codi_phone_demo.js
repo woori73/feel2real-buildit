@@ -4,7 +4,6 @@
   const setup = document.getElementById('codiPhoneSetup'), start = document.getElementById('codiPhoneStart');
   const input = document.getElementById('codiWorkCommand'), status = document.getElementById('codiWorkStatus');
   const diagnose = document.getElementById('codiPhoneDiagnose');
-  const notice = document.getElementById('codiNoticeAccess');
   if (!setup || !start || !input || !status) return;
   // 시연 단추는 설정 시트의 「고급」 안에 있다. 누르면 설정을 닫고 대화 화면으로 돌아간다.
   const close = () => { document.getElementById('codiSettings')?.close(); document.getElementById('codiDrawer')?.close(); };
@@ -14,7 +13,6 @@
     active = false; window.codiPhoneReady = false;
     setup.hidden = start.hidden = !event.detail?.principal;
     if (diagnose) diagnose.hidden = setup.hidden;
-    if (notice) notice.hidden = setup.hidden;
     if (setup.hidden) return;
     try { const result = await phone.ready(); if (generation === epoch) window.codiPhoneReady = active = result.enabled === true; }
     catch (_) { /* The normal conversation remains available. */ }
@@ -28,12 +26,6 @@
   if (diagnose) diagnose.onclick = async () => {
     close();
     try { const response = await phone.diagnose(); status.textContent = response?.message || ''; }
-    catch (error) { status.textContent = error.message; }
-  };
-  // 비서 알림 받기: 알림 접근 설정을 연다(켜기는 원장이 누른다).
-  if (notice) notice.onclick = async () => {
-    close();
-    try { const response = await phone.noticeAccess(); status.textContent = response?.message || ''; }
     catch (error) { status.textContent = error.message; }
   };
   // 메뉴의 「휴대폰으로 하기」도 낱말로 고르지 않는다. 입력한 말을 코디에게 보내 뜻으로 판단하게 한다.

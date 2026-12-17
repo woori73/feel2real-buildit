@@ -130,24 +130,6 @@ public class PhoneDemoPlugin extends Plugin {
             });
   }
 
-  /** 「비서 알림 받기」: 알림 접근 설정을 연다. 원장이 코디 비서 알림을 켜면 비서 앱 알림이 내 비서방으로 간다. */
-  @PluginMethod
-  public void noticeAccess(PluginCall call) {
-    getActivity()
-        .runOnUiThread(
-            () -> {
-              if (!trusted()) {
-                call.reject("코디 앱에서 열어 주세요.");
-                return;
-              }
-              getActivity()
-                  .startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-              call.resolve(
-                  new JSObject()
-                      .put("message", "「코디 비서 알림」을 켜 주세요. 비서 앱 알림을 내 비서방으로 모아 둡니다."));
-            });
-  }
-
   /** 「카톡 화면 진단」: 카톡을 열고 [진단] 버튼만 띄운다. 결과는 휴대폰 화면에만 보이고 이 앱·서버로 돌아오지 않는다. */
   @PluginMethod
   public void diagnose(PluginCall call) {
