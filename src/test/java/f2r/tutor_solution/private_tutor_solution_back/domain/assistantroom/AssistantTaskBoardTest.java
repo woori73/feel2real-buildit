@@ -79,7 +79,8 @@ class AssistantTaskBoardTest {
     assertThat(result.task().status()).isEqualTo("REQUESTED");
     assertThat(result.task().code()).hasSize(6);
     verify(rooms).postAsCodi(eq(owner), eq(1L), eq(REQUEST), contains("#작업-" + result.task().code()), any());
-    assertThat(result.handoffMessage()).contains("공유 → 코디").contains("#작업-" + result.task().code());
+    assertThat(result.handoffMessage()).contains("이 대화에 글로 끝까지 남겨").contains("코디가 이 대화를 읽어 비서방에 옮깁니다")
+        .contains("#작업-" + result.task().code()).doesNotContain("공유 → 코디");
     assertThat(result.woken()).isFalse();
   }
 
