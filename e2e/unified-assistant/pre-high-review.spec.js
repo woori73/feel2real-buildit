@@ -63,7 +63,7 @@ test('given 6부 1회를 일부 틀리고 비운 응시 when 결과에서 칩을
     await route.fulfill({ response, json });
   });
   await page.goto('/naesintest/pre-high/part6/1');
-  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-action="start"]:not([data-untimed])').click();
   // when
   const chips = page.locator('.ph-rv-chips');
   await expect(chips).toBeVisible();
@@ -116,7 +116,7 @@ test('given 같은 방식의 응시(새 브라우저 세션) when 390px 휴대�
   await finishPart6(page.request);
   // when
   await page.goto('/naesintest/pre-high/part6/1?q=19');
-  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-action="start"]:not([data-untimed])').click();
   // then
   const card = page.locator('[data-qid="r2"]');
   // 결과(문항 그림 포함)를 처음 그리는 데 CI에서 5초를 넘길 때가 있다
@@ -147,7 +147,7 @@ test('given 어법(3부)·어휘(4부) 응시 when 결과에서 오답 칩을 �
   while (v.item) v = await act(page.request, vocabApi, { action: 'answer', attempt: v.id, number: v.item.number, choice: 1 });
   // when
   await page.goto('/naesintest/pre-high/grammar/1-1');
-  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-action="start"]:not([data-untimed])').click();
   const firstWrong = page.locator('.ph-rv-chips .ec-chip').first();
   await firstWrong.click();
   // then
@@ -159,7 +159,7 @@ test('given 어법(3부)·어휘(4부) 응시 when 결과에서 오답 칩을 �
   if (SHOTS) await page.screenshot({ path: SHOTS + '/grammar-detail-390.png' });
 
   await page.goto('/naesintest/pre-high/part4/1');
-  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-action="start"]:not([data-untimed])').click();
   await page.locator('.ph-rv-chips .ec-chip').first().click();
   const vcard = page.locator('.ph-rv-item.ec-focus');
   await expect(vcard.locator('.ph-rv-yours')).toContainText('✘ 내 답');
