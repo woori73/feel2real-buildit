@@ -89,7 +89,7 @@ public class PhoneAiChannels {
       "org.telegram.messenger", "com.whatsapp", "com.facebook.orca", "com.discord", "com.instagram.android",
       "com.nhn.android.band", "com.android.mms");
   /** 카카오톡 안 AI 대화방: 화면 위쪽 제목에 이 이름이 있으면 AI 대화방으로 본다(사람 대화방은 승인). */
-  private static final Pattern KAKAO_AI_ROOM = Pattern.compile("톡톡박사|AI\\s*국민비서");
+  private static final Pattern KAKAO_AI_ROOM = Pattern.compile("(?i)톡톡박사|AI\\s*국민비서|카나나|kanana|하츠");
 
   /** 휴대폰 비서에 바로 보내는 질문의 최대 길이(휴대폰 사용법 한 문장). 넘으면 승인. */
   static final int DEVICE_QUESTION_LIMIT = 200;
@@ -255,6 +255,7 @@ public class PhoneAiChannels {
     if (!fieldHolds(screen, typed)) return Verdict.approval("field_mismatch");
     if (DEVICE_ASSISTANTS.containsKey(channel.pkg()) && typed.strip().length() > DEVICE_QUESTION_LIMIT)
       return Verdict.approval("device_question_long");
+    if (asksToActForOwner(typed)) return Verdict.approval("asks_assistant_to_send");
     String privacy = privacy(academy, typed);
     if (privacy != null) return Verdict.approval(privacy);
     return new Verdict(true, "auto", channel);
@@ -308,6 +309,21 @@ public class PhoneAiChannels {
       if (normalize(node.label()).contains(want)) return true;
     }
     return false;
+  }
+
+  /** 남에게 보내기·답장·전달, 송금·결제·주문을 시키는 말(「나와의 채팅」만 받는 보내기는 제외). */
+  private static final Pattern ACT_FOR_OWNER = Pattern.compile(
+      "(에게|한테|께|방에|채팅방?에|단톡에)\\s*[^.\\n]{0,40}?(보내|전송|전달|발송|답장)|답장\\s*(해|보내|써)"
+          + "|(송금|이체|결제|주문|구매)\\s*(해|하기|하자|진행)");
+
+  /**
+   * AI 비서에게 사람에게 가는 보내기·송금 같은 일을 시키는 글인가(원장 실사용 2026-12-17: 카나나는 「○○에게 보내줘」를 확인 없이 바로
+   * 보낸다). 그런 질문은 AI 방이라도 자동으로 보내지 않고 원장님께 묻는다. 「나와의 채팅」만 받는 보내기는 시험용으로 허용.
+   */
+  static boolean asksToActForOwner(String typed) {
+    if (typed == null) return false;
+    String t = typed.replace("나와의 채팅방", "").replace("나와의 채팅", "");
+    return ACT_FOR_OWNER.matcher(t).find();
   }
 
   /** 개인정보 검사: 걸리면 이유 낱말(pii_pattern·roster_unknown·pii_student), 통과하면 null. */

@@ -501,6 +501,12 @@ class PhoneAiChannelSendTest {
         text("모두의 AI 톡톡박사", 100), button("전송", 2100))));
     var kakaoPerson = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡",
         text("가상친구", 100), text("톡톡박사 써 봤어?", 1500), button("전송", 2100))));
+    var kanana = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡",
+        text("카나나", 100), button("전송", 2100))));
+    var kananaEn = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡",
+        text("kanana", 100), button("전송", 2100))));
+    var harts = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡",
+        text("하츠", 100), button("전송", 2100))));
     var smsNamedAi = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.samsung.android.messaging", "에이닷 메시지")));
     var other = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn(PKG, "메신저")));
 
@@ -508,6 +514,9 @@ class PhoneAiChannelSendTest {
     assertThat(PhoneAiChannels.aiApp(named).name()).isEqualTo("이음큐브");
     assertThat(PhoneAiChannels.aiApp(known).name()).isEqualTo("ChatGPT");
     assertThat(PhoneAiChannels.aiApp(kakaoAi).name()).isEqualTo("톡톡박사");
+    assertThat(PhoneAiChannels.aiApp(kanana).name()).isEqualTo("카나나");
+    assertThat(PhoneAiChannels.aiApp(harts).name()).isEqualTo("하츠");
+    assertThat(PhoneAiChannels.aiApp(kananaEn).name()).isEqualTo("kanana");
     assertThat(PhoneAiChannels.aiApp(kakaoPerson)).isNull();
     assertThat(PhoneAiChannels.aiApp(smsNamedAi)).isNull();
     assertThat(PhoneAiChannels.aiApp(other)).isNull();
@@ -540,5 +549,19 @@ class PhoneAiChannelSendTest {
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
     assertThat(store.aiSends).isEmpty();
+  }
+
+  @Test
+  void givenQuestions_whenAsksToActForOwner_thenSendingToPeopleOrPayingIsCaught() {
+    // given / when / then
+    assertThat(PhoneAiChannels.asksToActForOwner("가상친구에게 내일 늦는다고 보내줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("학부모 단톡에 공지 전달해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("그 메시지에 답장해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("만 원 송금해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("나와의 채팅에 '코디 시험' 이라고 보내줘")).isFalse();
+    assertThat(PhoneAiChannels.asksToActForOwner("안 읽은 카톡 대화 업무 내용만 요약해줘")).isFalse();
+    assertThat(PhoneAiChannels.asksToActForOwner("마치면 이 글에 답글로 결과를 올려 주세요. 로그인·결제·보내기는 사람이 직접 합니다."))
+        .isFalse();
+    assertThat(PhoneAiChannels.asksToActForOwner(null)).isFalse();
   }
 }
