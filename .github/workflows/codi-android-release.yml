@@ -26,6 +26,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/codi/android/**/*.gradle*
+            mobile/codi/android/**/gradle-wrapper.properties
       - name: Use Maven Central mirror (avoid 429)
         run: |
           # Maven Central이 GitHub 러너에 429(요청 과다)를 돌려줘 빌드가 반복 실패했다.
