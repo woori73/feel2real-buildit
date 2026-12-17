@@ -1,0 +1,26 @@
+/* 코디 음성 대화 시험(/codi/voice-lab). 색·카드는 codi_ui.css 토큰을 쓴다. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--codi-paper, #f3eee6); color: var(--codi-ink, #2a2521); font: 1rem/1.5 system-ui, sans-serif; }
+main { max-width: 32rem; margin: auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+nav a { color: var(--codi-accent, #207a58); text-decoration: none; }
+h1 { font-size: 1.4rem; margin: 16px 0 4px; }
+h1 small { font-size: .8rem; font-weight: 600; color: var(--codi-accent, #207a58); background: var(--codi-accent-soft, #e3f1ea); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
+.note { color: var(--codi-muted, #5e554c); margin: 4px 0 16px; }
+.stage { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 0 8px; }
+.talk { width: 9.5rem; height: 9.5rem; border-radius: 50%; border: 0; font: 600 1.2rem system-ui, sans-serif; color: #fff; background: var(--codi-accent, #207a58); cursor: pointer; }
+.talk.on { background: var(--codi-warn, #a8402f); }
+.talk:disabled { opacity: .6; }
+.timer { margin: 0; font-variant-numeric: tabular-nums; color: var(--codi-muted, #5e554c); }
+#talkStatus { margin: 0; min-height: 1.5em; text-align: center; }
+.captions { min-height: 7.5rem; background: var(--codi-surface, #fbf9f5); border: 1px solid var(--codi-line, #e4dccf); border-radius: 16px; padding: 12px 16px; margin: 16px 0; }
+.captions p { margin: 4px 0; overflow-wrap: anywhere; }
+.captions p.me { color: var(--codi-muted, #5e554c); }
+.captions b { font-weight: 600; margin-right: 4px; }
+.preview { display: block; width: 100%; border-radius: 16px; background: #000; margin-bottom: 8px; }
+.preview[hidden] { display: none; }
+.secondary { width: 100%; min-height: 44px; border-radius: 22px; border: 1px solid var(--codi-line-strong, #d8cdbc); background: transparent; color: var(--codi-ink, #2a2521); font: inherit; cursor: pointer; }
+.secondary[hidden] { display: none; }
+.pace { border: 0; padding: 0; margin: 16px 0 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pace legend { float: left; margin-right: 8px; color: var(--codi-muted, #5e554c); }
+.pace label { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 1px solid var(--codi-line, #e4dccf); border-radius: 22px; background: var(--codi-surface, #fbf9f5); }
+.fine { font-size: .8125rem; color: var(--codi-muted, #5e554c); margin-top: 16px; }

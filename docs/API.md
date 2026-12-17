@@ -6483,6 +6483,20 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 
 `GET /api/dashboard/codi-agent/self-check` (ADMIN만). 서버가 하루 세 번(서울 8:37·13:37·19:37, `codi.self-check.cron`) 코디에 연결한 운영자 원장의 코디 대화 엔진에 읽기 과제 4개(반 목록·오늘 출결·이번 달 미납·장부 요약)를 시키고, 맞는 도구 단계를 끝까지 마쳤는지와 답이 있는지 판정한다. 응답은 최근 결과 최대 60건(새것부터)이며 각 항목은 `at`, `question`, `ok`, `reason`(`ok`·`tool_not_used`·`tool_failed`·`empty_reply`·`http_409` 등), `millis`. 점검 대화는 원장 방의 숨은 대화에서 돌고 끝나면 지운다. 결과는 서버 메모리에만 두며 재시작하면 비워진다. 끄기: `CODI_SELF_CHECK_ENABLED=false`.
 
+### 코디 듀플렉스 음성 대화 시험 (2026-12-17, 실험)
+
+로그인한 ADMIN, 또는 코디 학원 업무가 열린 TUTOR 원장(`CodiAppAccess.requireAcademy`)만 쓴다. 그 밖은 화면은 `/codi`로 돌려보내고 API는 403.
+서버는 `GEMINI_API_KEY`(환경변수)로 Live Interactions API(`v1beta`)에 대화를 만들고 그 대화 전용 짧은 열쇠만 화면에 준다. 화면은 그 열쇠로 모델과 WebRTC로 직접 잇는다(`POST https://generativelanguage.googleapis.com/v1beta/interactions/{id}:webrtc?auth_token=…`, 본문 `{"offer_sdp"}` → `{"answer_sdp"}`, 사건은 `"events"` 데이터 채널 JSON). 음성·자막·카메라 화면은 서버를 지나지 않고 저장하지 않는다. 설정: `codi.voice.duplex.enabled`(기본 true, 열쇠 없으면 쓸 수 없음)·`model`(기본 `gemini-live-duplex-1`)·`language`(기본 `ko-KR`, 빈 값이면 보내지 않음).
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/voice-lab` | 시험 화면. 「대화 시작/끝」, 통화 중 「카메라 켜기」(1초에 JPEG 1장, `input.video.append`), 겹치는 자막 3줄, 맞장구 「적게·보통·자주」. 열쇠가 없거나 꺼져 있으면 「지금은 쓸 수 없어요」. |
+| `POST /api/dashboard/codi-agent/voice-lab/sessions` | 본문 `{"backchannel":"LOW"\|"NORMAL"\|"HIGH"}`(없으면 NORMAL). 서버가 `POST /v1beta/interactions`(`model`, `store:false`, `system_instruction`=코디 페르소나 + 맞장구 지시문(문서 문구 그대로, NORMAL은 생략), `generation_config.speech_config.language`)와 `POST /v1beta/interactions/{id}/auth_tokens`(`expire_time`=지금+15분)를 부르고 `{"interactionId","authToken":"auth_tokens/…","expiresAt"}`를 준다(`Cache-Control: no-store`). 꺼짐·열쇠 없음 503, 공급자 429 → 429(「무료 사용 한도」), 그 밖 공급자 실패 502. 도구는 넣지 않는다(1단계). |
+| `POST /api/dashboard/codi-agent/voice-lab/reports` | 대화가 끝날 때 숫자 요약 `{"seconds","userTurns","modelTurns","userOverModel","modelOverUser","billedSeconds","camera","error"}`을 받아 서버 로그 한 줄(`Codi duplex voice session …`)로만 남긴다(숫자 0~86400으로 자름, `error`는 고정 분류만). 204. 저장 표 없음. |
+
+- `userOverModel`: 코디가 말하는 중에 원장님 자막이 시작된 횟수(맞장구 또는 끼어들기). 이 모델은 끼어들기 사건(`output.interrupted`)을 주지 않아 자막 겹침으로 센다. `billedSeconds`는 `interaction.status_update`·`interaction.completed`의 `usage.total_audio_seconds + total_audio_video_seconds` 누적값.
+- 서버가 `interaction.requires_reconnection`을 보내면 화면이 같은 대화·같은 열쇠로 SDP를 다시 교환한다. 「대화 끝」은 `interaction.complete`를 보내고 최대 3초 기다린 뒤 닫는다.
+
 ### 코디 앱 연락처 맞추기와 초대
 
 로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).

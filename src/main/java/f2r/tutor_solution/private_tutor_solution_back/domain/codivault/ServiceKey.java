@@ -43,7 +43,7 @@ public enum ServiceKey {
       "ID와 비밀을 둘 다 넣어야 쓰입니다.", "GOOGLE_CLIENT_SECRET"),
   F2R_PAYMENT_WEBHOOK_SECRET("결제 알림 확인값", "수강료 결제 알림", Apply.RESTART, null, "F2R_PAYMENT_WEBHOOK_SECRET"),
   OPENAI_API_KEY("OpenAI 열쇠(문제 변형·차트·상담)", "문제 변형·BuildIt 차트·지피지기 Luna", Apply.RESTART, null, "OPENAI_API_KEY"),
-  GEMINI_API_KEY("Gemini 열쇠", "문제 생성·BuildIt 차트 조사", Apply.RESTART, null, "GEMINI_API_KEY"),
+  GEMINI_API_KEY("Gemini 열쇠", "문제 생성·BuildIt 차트 조사·코디 음성 대화 시험", Apply.RESTART, null, "GEMINI_API_KEY"),
   ELEVENLABS_API_KEY("ElevenLabs 열쇠", "코디 목소리", Apply.RESTART, null, "ELEVENLABS_API_KEY"),
   ELEVENLABS_WEBHOOK_SECRET("ElevenLabs 통화 알림 확인값", "전화 비서 통화 요약", Apply.RESTART, null, "ELEVENLABS_WEBHOOK_SECRET"),
   BIZINFO_API_KEY("기업마당 열쇠", "정부 지원 공고 모으기", Apply.RESTART, null, "BIZINFO_API_KEY"),
