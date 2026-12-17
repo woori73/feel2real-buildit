@@ -15,19 +15,13 @@ final class CodiPhoneController {
   private final CodiPhoneSession sessions;
   private final CodiAppAccess access;
   private final JsonMapper json;
-  private final CodiAssistantNotices notices;
 
   CodiPhoneController(
-      CodiPhoneDevice device,
-      CodiPhoneSession sessions,
-      CodiAppAccess access,
-      JsonMapper json,
-      CodiAssistantNotices notices) {
+      CodiPhoneDevice device, CodiPhoneSession sessions, CodiAppAccess access, JsonMapper json) {
     this.device = device;
     this.sessions = sessions;
     this.access = access;
     this.json = json;
-    this.notices = notices;
   }
 
   @PostMapping(value = "/api/dashboard/codi-agent/phone", consumes = "application/json")
@@ -80,17 +74,6 @@ final class CodiPhoneController {
             report.text(),
             "usage",
             Map.of("input", report.input(), "output", report.output()));
-      }
-      case "notice" -> {
-        access.requireAcademy(owner);
-        var post =
-            notices.post(
-                owner,
-                data.path("app").asText(""),
-                data.path("title").asText(""),
-                data.path("text").asText(""),
-                data.path("key").asText(""));
-        yield Map.of("postId", post.postId());
       }
       case "stop" -> {
         sessions.stop(owner.userId(), runId(data));

@@ -133,5 +133,20 @@ class PhonePortalConnectionsTest {
     assertThatThrownBy(() -> connections.call(7, PortalProtocol.tap(1, 2))).isInstanceOf(PhonePortalConnections.Offline.class);
     assertThat(newer.methods()).isEmpty();
   }
-}
 
+  @Test
+  void givenNoticeFromOwnLink_whenMessage_thenPublishedForThatUserOnly() {
+    // given
+    var connections = new PhonePortalConnections(store, clock, 10, 1);
+    var published = new java.util.ArrayList<Object>();
+    connections.setEvents(published::add);
+    var portal = new FakePortal().attach(connections, 7);
+    connections.open(7, portal);
+    String text = "{\"event\":\"notice\",\"app\":\"뮤즈\",\"title\":\"t\",\"text\":\"x\",\"key\":\"k\"}";
+    // when
+    connections.message(7, portal, text);
+    connections.message(8, portal, text);
+    // then
+    assertThat(published).containsExactly(new PhoneNotice(7, new PortalProtocol.Notice("뮤즈", "t", "x", "k")));
+  }
+}

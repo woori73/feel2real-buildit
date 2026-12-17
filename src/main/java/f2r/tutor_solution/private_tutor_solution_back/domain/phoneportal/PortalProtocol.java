@@ -106,6 +106,22 @@ public final class PortalProtocol {
     return JSON.writeValueAsString(body);
   }
 
+  /** 휴대폰이 먼저 보낸 비서 알림("event":"notice"). 답이 아니다. */
+  public record Notice(String app, String title, String text, String key) {}
+
+  /** 받은 글을 비서 알림으로 읽는다. 다른 글은 비어 있다. */
+  public static Optional<Notice> notice(String text) {
+    JsonNode node;
+    try {
+      node = JSON.readTree(text);
+    } catch (JacksonException malformed) {
+      return Optional.empty();
+    }
+    if (node == null || !node.isObject() || !"notice".equals(node.path("event").asText(""))) return Optional.empty();
+    return Optional.of(new Notice(node.path("app").asText(""), node.path("title").asText(""),
+        node.path("text").asText(""), node.path("key").asText("")));
+  }
+
   /** 휴대폰이 보낸 답. ok=false면 error에 이유가 있다. */
   public record Reply(String id, boolean ok, JsonNode result, String error) {}
 

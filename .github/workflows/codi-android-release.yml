@@ -74,7 +74,7 @@ jobs:
               sys.exit('Unexpected WebView destination')
           PY
           badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='53' versionName='0.4.44'" <<< "$badging"
+          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='54' versionName='0.4.45'" <<< "$badging"
           grep -Fxq "application-label:'코디'" <<< "$badging"
 
       - name: Sign with the director's release key
