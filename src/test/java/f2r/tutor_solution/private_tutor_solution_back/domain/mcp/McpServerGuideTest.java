@@ -43,4 +43,14 @@ class McpServerGuideTest {
     // then: 코디 손과 휴대폰·비서 묻기 도구를 안다
     assertThat(head).contains("코디 손", "codi_ask_assistants", "assistant_room_read", "codi_phone_task", "codi_phone_screen");
   }
+
+  @Test
+  void givenOpenAppRequest_whenClaudePicksATool_thenPhoneToolSaysItIsNotTheComputerBrowser() {
+    // given: 원장 실사용 2026-12-17 — 휴대폰 Claude 앱이 「유튜브 열어」에 컴퓨터 Chrome을 골랐다
+    String when = CodiAgentMcp.PHONE_TASK_WHEN;
+    // when / then: 도구 설명 맨 앞과 안내문이 휴대폰 일임을 먼저 말한다
+    assertThat(when).contains("유튜브 열어", "Chrome", "휴대폰");
+    assertThat(CodiAgentMcp.ASK_WHEN).contains("네이버 버드", "웹 검색 대신");
+    assertThat(McpServerGuide.F2R).contains("유튜브 열어", "Chrome 도구가 아니라 codi_phone_task");
+  }
 }
