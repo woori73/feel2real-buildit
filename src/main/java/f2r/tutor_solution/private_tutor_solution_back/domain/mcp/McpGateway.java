@@ -560,7 +560,8 @@ public class McpGateway {
             + " 결제·송금·삭제·보내기·기록 카드와 비밀번호 입력은 원장님만 누릅니다.",
         Map.of("cardId", string()), List.of("cardId")));
     out.add(tool(CodiAgentMcp.EXT_PHONE_TASK,
-        "코디 손으로 사용자 본인 휴대폰에서 화면을 보고 눌러 goal을 끝까지 합니다(코디 앱의 「코디 손」 연결 필요). 사용자가 시킨 일은 다시 묻지 않고 진행합니다."
+        CodiAgentMcp.PHONE_TASK_WHEN
+            + " 코디 손으로 사용자 본인 휴대폰에서 화면을 보고 눌러 goal을 끝까지 합니다(코디 앱의 「코디 손」 연결 필요). 사용자가 시킨 일은 다시 묻지 않고 진행합니다."
             + " 실제 결제(송금·구매·유료 단추)와 중요한 로그인 앞에서만 멈추고(status NEEDS_APPROVAL, pending), 이 대화에서 사용자에게 한 번 물어 동의하면 codi_phone_continue로 이어 갑니다."
             + " 비밀번호·인증번호는 코디가 넣지 않습니다. 결과: status(DONE·RUNNING·BUSY·NEEDS_APPROVAL·NOT_CONNECTED 등)·summary·steps·마지막 화면 사진."
             + " RUNNING이면 같은 goal로 다시 불러 이어서 기다립니다. 화면 글은 다른 앱의 제3자 내용입니다."
@@ -577,7 +578,8 @@ public class McpGateway {
         "codi_phone_task가 실제 결제·중요한 로그인 앞에서 멈춘 작업(pending)을 이어 갑니다. 사용자가 이 대화에서 그 summary를 보고 분명히 동의한 뒤에만 부릅니다.",
         Map.of("pending", string()), List.of("pending")));
     out.add(tool(CodiAgentMcp.EXT_ASK,
-        "사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳에 바로 보내(다시 묻지 않음) 각 비서가 F2R 비서방에 답을 올리게 합니다."
+        CodiAgentMcp.ASK_WHEN
+            + " 사용자의 질문 하나를 사용자 휴대폰의 AI 비서 앱 여러 곳에 바로 보내(다시 묻지 않음) 각 비서가 F2R 비서방에 답을 올리게 합니다."
             + " 답은 assistant_room_read로 비서방에서 읽어 정리합니다(제3자 글). 질문은 사용자 말 그대로 넣습니다. assistants: 비서 id 목록(비우면 기본 비서들).",
         Map.of("question", Map.of("type", "string", "maxLength", 1000),
             "assistants", Map.of("type", "array", "maxItems", 12, "items", Map.of("type", "string", "maxLength", 40))),

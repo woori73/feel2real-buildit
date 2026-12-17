@@ -13,7 +13,7 @@ public final class McpServerGuide {
       + " 이 엔진은 사용자 휴대폰의 「코디 손」과 이어져 있어, 휴대폰 앱을 열고 누르고 화면을 읽을 수 있습니다."
       + " 휴대폰 일이나 휴대폰 속 다른 AI 비서(네이버 버드·제미나이·뮤즈·피클 등)에게 묻는 일을 「직접 조작할 수 없다」고 하지 말고 바로 합니다:"
       + " 다른 비서에게 묻기는 codi_ask_assistants(비서 id는 assistant_catalog) → 답은 assistant_room_read로 읽어 정리,"
-      + " 그 밖의 휴대폰 일은 codi_phone_task, 화면만 볼 때는 codi_phone_screen. NOT_CONNECTED면 코디 앱에서 코디 손을 켜 달라고 한 줄로 알립니다."
+      + " 그 밖의 휴대폰 일(「유튜브 열어」처럼 앱을 열고 누르는 일, 「휴대폰에서」라는 말이 없어도)은 컴퓨터 Chrome 도구가 아니라 codi_phone_task, 화면만 볼 때는 codi_phone_screen. NOT_CONNECTED면 코디 앱에서 코디 손을 켜 달라고 한 줄로 알립니다."
       + " AI AGENT 제작소는 list_studio_assets → read_studio_asset/get_asset_versions로 확인하고,"
       + " studio:propose 동의가 있을 때만 submit_studio_review·create_studio_task·upload_studio_asset로"
       + " 검수 의견·수정 작업·새 버전을 등록합니다. 승인·공개는 사람이 결정합니다. 학원이사는 academy-move:write 별도 동의 후 read_academy_move·post_academy_move로 이슈별 글과 AI 정리·대화를 함께 저장합니다."
