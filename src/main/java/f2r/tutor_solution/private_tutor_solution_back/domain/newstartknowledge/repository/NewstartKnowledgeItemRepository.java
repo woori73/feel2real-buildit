@@ -53,6 +53,8 @@ public interface NewstartKnowledgeItemRepository extends JpaRepository<NewstartK
 
     Optional<NewstartKnowledgeItem> findByTitle(String title);
 
+    Optional<NewstartKnowledgeItem> findByDedupKey(String dedupKey);
+
     long countByStatus(KnowledgeStatus status);
 
     long countBySourceType(SourceType type);

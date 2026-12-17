@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartConsultSummaryIngestService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartCuratedReviewIngestService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartDataIngestionService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartOfficialReviewIngestService;
@@ -19,6 +20,7 @@ public class NewstartIngestionAdminController {
     private final NewstartDataIngestionService ingestionService;
     private final NewstartCuratedReviewIngestService curatedReviewIngestService;
     private final NewstartOfficialReviewIngestService officialReviewIngestService;
+    private final NewstartConsultSummaryIngestService consultSummaryIngestService;
 
     @PostMapping("/ingest/cases")
     public ResponseEntity<NewstartDataIngestionService.IngestionResult> ingestCases(
@@ -80,6 +82,18 @@ public class NewstartIngestionAdminController {
                 report.created() + report.skipped(), report.created(), report.skipped(),
                 report.downgraded(), report.relations(), report.errors().size(), 0,
                 report.errors()));
+    }
+
+    /**
+     * 비대면 상담 정리본 REVIEW 적재. dryRun 기본값 true — 생성 예정 수만 돌려주고 쓰지 않는다.
+     * ACTIVE 전환 경로는 없다(ADMIN 승인 워크플로 전용).
+     */
+    @PostMapping("/ingest/consult-summary")
+    public ResponseEntity<NewstartConsultSummaryIngestService.ConsultSummaryIngestReport> ingestConsultSummary(
+            @AuthenticationPrincipal JwtTokenProvider.AuthenticatedPrincipal principal,
+            @RequestParam(defaultValue = NewstartConsultSummaryIngestService.DEFAULT_SOURCE) String summaryJson,
+            @RequestParam(defaultValue = "true") boolean dryRun) {
+        return ResponseEntity.ok(consultSummaryIngestService.ingest(Paths.get(summaryJson), dryRun));
     }
 
     /**
