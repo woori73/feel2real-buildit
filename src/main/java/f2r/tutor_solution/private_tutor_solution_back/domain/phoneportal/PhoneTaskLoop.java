@@ -951,6 +951,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             settle();
             continue;
           }
+          // 그 순간 화면 상태로 못 한 동작(입력칸 포커스 없음 등): 다시 읽고 다른 방법(입력칸 먼저 누르기 등)으로 이어 간다.
+          if (!off && phoneHiccup(refused) && ++recoveries <= MAX_RECOVERIES) {
+            remember(recent, "휴대폰이 그 동작을 하지 못했음(" + clip(refused.getMessage(), 40)
+                + "). 입력이면 입력칸을 먼저 눌러 선택한 뒤 다시 넣기");
+            log(userId, runId, step, "loop", "hiccup_retry");
+            settle();
+            continue;
+          }
           log(userId, runId, step, "loop", "refused");
           // 접근성이 지금 꺼져 있다(도우미가 방금 확인): 대화에 「화면 조작 권한 켜기」 카드를 띄우고, 켜지면 이 목표를 이어서 한다.
           if (off) access.markNeeded(userId, connectOnly(goal) ? "" : goal);
@@ -1047,6 +1055,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     String scheme = link.substring(0, colon).toLowerCase(Locale.ROOT);
     if (!scheme.matches("[a-z][a-z0-9+.-]*")) return false;
     return !Set.of("intent", "file", "content", "javascript", "data", "android-app", "package").contains(scheme);
+  }
+
+  /**
+   * 휴대폰이 그 순간의 화면 상태 때문에 동작을 못 했는가(입력칸 포커스 없음·창 없음·제스처 취소 등). 다시 해 보면 되는 일이라
+   * 작업 전체를 실패로 끝내지 않는다.
+   */
+  static boolean phoneHiccup(PhonePortalConnections.Refused refused) {
+    String m = refused.getMessage();
+    return m != null && (m.contains("no_focused_input") || m.contains("input_refused") || m.contains("no_active_window")
+        || m.contains("gesture_cancelled") || m.contains("gesture_refused"));
   }
 
   /** 휴대폰이 접근성 낱말(「Accessibility Service not ready」 등)로 거절했는가. */
@@ -1910,9 +1928,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
   }
 
+  /**
+   * 입력칸을 누르고 글을 넣는다. 누른 직후 입력칸이 아직 선택(포커스)되지 않으면 휴대폰이 「no_focused_input」으로 거절하므로
+   * 잠깐 기다렸다가 한 번 더 넣는다(2026-12-17 실사용: 카톡 카나나·톡톡박사 방에서 첫 입력이 되풀이해 실패).
+   */
   private void type(long userId, PhoneScreen.Node node, String value) {
     links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
-    links.call(userId, PortalProtocol.input(value == null ? "" : value));
+    var input = PortalProtocol.input(value == null ? "" : value);
+    try {
+      links.call(userId, input);
+    } catch (PhonePortalConnections.Refused refused) {
+      if (!phoneHiccup(refused)) throw refused;
+      sleep(Math.max(settleMs, 600));
+      links.call(userId, input);
+    }
   }
 
   private void scroll(long userId, PhoneScreen screen, String dir) {
