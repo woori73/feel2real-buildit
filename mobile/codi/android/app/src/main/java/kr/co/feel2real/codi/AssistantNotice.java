@@ -28,15 +28,22 @@ final class AssistantNotice {
 
   static final String KAKAO = "com.kakao.talk";
   static final String TOKTOK = "톡톡박사";
+  /** 카카오 개인 AI 에이전트 카나나(카톡 안 대화방, 원장 2026-12-17 「현재 카톡방에 카나나가 있음」). */
+  static final String KANANA = "카나나";
+  /** 카나나의 바뀔 이름(원장 2026-12-17 「하츠로 변경 예정」). 알림의 비서 이름은 지금 보이는 이름 그대로 쓴다. */
+  static final String HARTS = "하츠";
 
-  /** 받을 비서 앱이면 비서 이름, 아니면 null. 카톡은 제목이나 방 이름에 「톡톡박사」가 있을 때만. */
+  /** 받을 비서 앱이면 비서 이름, 아니면 null. 카톡은 제목이나 방 이름에 「톡톡박사」·「카나나」가 있을 때만. */
   static String assistant(String pkg, String appLabel, CharSequence title, CharSequence room) {
-    if (KAKAO.equals(pkg)) return mentions(title) || mentions(room) ? TOKTOK : null;
-    return assistant(pkg, appLabel);
+    if (!KAKAO.equals(pkg)) return assistant(pkg, appLabel);
+    if (mentions(title, TOKTOK) || mentions(room, TOKTOK)) return TOKTOK;
+    if (mentions(title, KANANA) || mentions(room, KANANA)) return KANANA;
+    if (mentions(title, HARTS) || mentions(room, HARTS)) return HARTS;
+    return null;
   }
 
-  private static boolean mentions(CharSequence text) {
-    return text != null && text.toString().contains(TOKTOK);
+  private static boolean mentions(CharSequence text, String name) {
+    return text != null && text.toString().contains(name);
   }
 
   static String assistant(String pkg, String appLabel) {
