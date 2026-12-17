@@ -263,8 +263,7 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
       throw new IllegalStateException("동작을 확인할 수 없습니다.");
     var call = blocks.getFirst();
     String note = note(response);
-    Map<String, Object> args =
-        call._input().convert(new com.fasterxml.jackson.core.type.TypeReference<>() {});
+    Map<String, Object> args = args(call._input());
     var u = response.usage();
     return new Move(
         call.name(),
@@ -276,6 +275,27 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
             u.cacheCreationInputTokens().orElse(0L)),
         note,
         response.model().asString());
+  }
+
+  /**
+   * 도구 인자. 인자 없는 동작(홈으로 등)은 스트리밍으로 모으면 빈 글·빈 값으로 올 수 있어 빈 맵으로, 글로 온 JSON은 풀어서 읽는다.
+   */
+  static Map<String, Object> args(com.anthropic.core.JsonValue input) {
+    var type = new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {};
+    try {
+      Map<String, Object> map = input.convert(type);
+      return map != null ? map : Map.of();
+    } catch (IllegalArgumentException notObject) {
+      Object raw = input.asString().orElse(null);
+      String text = raw == null ? "" : raw.toString().strip();
+      if (text.isEmpty()) return Map.of();
+      try {
+        Map<String, Object> map = new com.fasterxml.jackson.databind.ObjectMapper().readValue(text, type);
+        return map != null ? map : Map.of();
+      } catch (com.fasterxml.jackson.core.JsonProcessingException bad) {
+        throw new IllegalStateException("동작을 확인할 수 없습니다.");
+      }
+    }
   }
 
   /** 응답의 글 블록(도구 앞에 적은 계획). 없으면 null. */
