@@ -310,6 +310,16 @@ public class PhoneAiChannels {
     return false;
   }
 
+  /**
+   * 글을 알려 주지 않는 AI 비서 앱 화면(에이닷올 등)에서 사진 위치로 보내기 전 개인정보 검사. 학원을 모르면 "academy_unknown",
+   * 걸리면 이유 낱말, 통과하면 null. 넣은 글이 없으면 null(보낼 글이 없음).
+   */
+  public String blindSendIssue(Long academy, String typed) {
+    if (typed == null || typed.isBlank()) return null;
+    if (academy == null) return "academy_unknown";
+    return privacy(academy, typed);
+  }
+
   /** 개인정보 검사: 걸리면 이유 낱말(pii_pattern·roster_unknown·pii_student), 통과하면 null. */
   private String privacy(long academy, String typed) {
     if (personal(typed)) return "pii_pattern";

@@ -75,6 +75,8 @@ LG ThinQ 로봇청소기는 사용자가 말한 시작·정지·충전대 복귀
     all.put("phone_ask_user", Map.of("question", "string"));
     all.put("phone_keep", Map.of("title", "string", "summary", "string"));
     all.put("phone_open_panel", Map.of("which", "string"));
+    all.put("phone_tap_spot", Map.of("x", "integer", "y", "integer"));
+    all.put("phone_type_spot", Map.of("x", "integer", "y", "integer", "text", "string"));
     all.put("phone_ask_device_assistant", Map.of("question", "string", "feature", "string", "refresh", "boolean"));
     return Map.copyOf(all);
   }
@@ -94,6 +96,7 @@ LG ThinQ 로봇청소기는 사용자가 말한 시작·정지·충전대 복귀
 도우미 연결에서는 매 걸음 지금 화면 사진이 함께 옵니다(트리 번호와 함께 보고 판단). phone_screen은 「화면이 멈출 때까지 기다렸다 다시 보기」입니다: 불러오는 중이거나 답 글이 아직 늘어나는 중이면 phone_screen을 부르세요.
 도구를 부르기 전에 「계획:」으로 시작하는 한두 줄(목표까지 남은 단계·지금까지 확인한 것)을 글로 적으세요. 다음 걸음 관찰 자료의 plan으로 돌려받으니, 매 걸음 고쳐 이어 갑니다. history는 지난 걸음들의 화면(앱·제목)입니다.
 화면 글이 길어 트리에서 잘린 것은 관찰 자료 long_text에 전부 옵니다(긴 답·말풍선 읽기용).
+글을 알려 주지 않는 AI 비서 앱(에이닷올 등: 트리에 누를 번호가 하나도 없음)에서만 사진을 보고 위치로 움직입니다: phone_type_spot(x, y, text)으로 사진 속 입력칸 위치를 눌러 글을 넣고, phone_tap_spot(x, y)으로 보내기 화살표 등 단추 위치를 누릅니다. x·y는 사진 왼쪽 위 0, 오른쪽 아래 1000 비율입니다. 답은 사진에서 읽습니다. 번호가 있는 화면에서는 쓰지 않습니다.
 다른 AI 비서 앱(공공 AI·챗봇 앱 등)에 일을 맡길 때(앱 화면에서 대화하기):
 1) phone_open_app으로 그 앱을 열고, 대화 입력칸(edit)을 찾습니다(새 대화 단추가 있으면 사용자가 말한 대로).
 2) phone_type으로 사용자가 맡긴 지시문을 그대로 넣고, 보내기 단추를 phone_tap으로 누릅니다(서버가 허용 채널이면 바로 보내고, 아니면 승인 카드로 멈춥니다).

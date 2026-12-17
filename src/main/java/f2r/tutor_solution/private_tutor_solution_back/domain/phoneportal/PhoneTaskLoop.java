@@ -774,6 +774,33 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               remember(recent, "눌렀음: " + describe(node));
               log(userId, runId, step, "tap", "ok");
             }
+            case "phone_tap_spot", "phone_type_spot" -> {
+              // 글을 알려 주지 않는 AI 비서 앱 화면(에이닷올, 원장 실사용 2026-12-17)에서만 사진 위치로 누르고 넣는다.
+              var at = blindAiScreen(screen) ? spot(screen, args.get("x"), args.get("y")) : null;
+              if (at == null) {
+                remember(recent, "사진 위치 누르기는 번호가 하나도 없는 AI 비서 앱 화면에서만 씁니다. phone_tap·phone_type을 쓰세요");
+                log(userId, runId, step, "spot", "refused");
+                continue;
+              }
+              if ("phone_type_spot".equals(tool)) {
+                links.call(userId, PortalProtocol.tap(at[0], at[1]));
+                typed = text(args.get("text"));
+                links.call(userId, PortalProtocol.input(typed));
+                remember(recent, "사진 위치(" + at[0] + "," + at[1] + ")를 눌러 글을 넣었음");
+                log(userId, runId, step, "type_spot", "ok");
+                continue;
+              }
+              String issue = aiChannels.blindSendIssue(task.academy, typed);
+              if (issue != null) {
+                remember(recent, "넣은 글에 개인정보가 있을 수 있어 사진 위치 누르기를 하지 않았음. 원장님께 알리고 끝내세요");
+                log(userId, runId, step, "tap_spot", issue);
+                continue;
+              }
+              links.call(userId, PortalProtocol.tap(at[0], at[1]));
+              typed = null;
+              remember(recent, "사진 위치(" + at[0] + "," + at[1] + ")를 눌렀음");
+              log(userId, runId, step, "tap_spot", "ok");
+            }
             case "phone_type" -> {
               var node = screen.node(number(args.get("node")));
               String value = text(args.get("text"));
@@ -2019,6 +2046,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (text.contains("phone_no_answer"))
       return "휴대폰의 「코디 도우미」가 연결돼 있지만 답이 늦어요(시간 초과). 휴대폰 화면을 켜고 다시 말씀해 주세요.";
     return "휴대폰이 이 동작을 받지 못했어요. 다시 말씀해 주세요.";
+  }
+
+  /** 번호를 매길 단추·입력칸이 하나도 없는 AI 비서 앱 화면인가(화면 크기를 알아야 한다). */
+  static boolean blindAiScreen(PhoneScreen screen) {
+    return screen != null && screen.width() > 0 && screen.height() > 0 && PhoneAiChannels.aiApp(screen) != null
+        && screen.nodes().stream().noneMatch(n -> n.clickable() || n.editable());
+  }
+
+  /** 사진 위치(왼쪽 위 0, 오른쪽 아래 1000 비율)를 화면 점으로. 범위 밖이거나 숫자가 아니면 null. */
+  static int[] spot(PhoneScreen screen, Object x, Object y) {
+    int px = number(x), py = number(y);
+    if (px < 0 || py < 0 || px > 1000 || py > 1000) return null;
+    return new int[] {Math.min(screen.width() - 1, px * screen.width() / 1000),
+        Math.min(screen.height() - 1, py * screen.height() / 1000)};
   }
 
   private static int number(Object value) {

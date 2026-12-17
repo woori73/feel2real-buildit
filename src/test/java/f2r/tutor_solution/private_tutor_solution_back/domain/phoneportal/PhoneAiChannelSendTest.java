@@ -541,4 +541,17 @@ class PhoneAiChannelSendTest {
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
     assertThat(store.aiSends).isEmpty();
   }
+
+  @Test
+  void givenTypedText_whenBlindSendIssue_thenPrivacyCheckedLikeAiSend() {
+    // given
+    var judge = channels(List.of());
+
+    // when / then
+    assertThat(judge.blindSendIssue(ACADEMY, "문자 메시지 기능 알려줘")).isNull();
+    assertThat(judge.blindSendIssue(ACADEMY, "홍길동 성적 알려줘")).isEqualTo("pii_student");
+    assertThat(judge.blindSendIssue(ACADEMY, "010-1234-5678로 보내")).isEqualTo("pii_pattern");
+    assertThat(judge.blindSendIssue(null, "기능 알려줘")).isEqualTo("academy_unknown");
+    assertThat(judge.blindSendIssue(ACADEMY, " ")).isNull();
+  }
 }
