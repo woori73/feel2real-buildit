@@ -194,9 +194,31 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
   }
 
   /** 목표·관찰 자료·화면 사진을 OpenAI 입력 블록으로 만든다. */
+  /** 앱 요령: 원장이 알려 준 앱별 길(그 앱 화면이거나 목표에 그 앱이 나올 때만 붙인다). 앱 패키지 → 요령. */
+  static final Map<String, String> APP_TIPS = Map.of(
+      "com.nhn.android.blog",
+      "네이버 블로그 새 글쓰기: 아래쪽 맨 오른쪽 내 블로그 로고를 눌러 내 블로그 홈으로 간 뒤, 거기서 글쓰기를 시작한다."
+          + " 아래쪽 종(내소식)은 알림 화면이라 누르지 않는다. 「이미 글쓰기를 사용중」 안내가 뜨면 「확인」 뒤 뒤로 가기로"
+          + " 열려 있는 글쓰기 화면을 찾아 이어 쓰거나 「취소」로 닫는다.");
+  /** 목표 낱말 → 앱 패키지(아직 그 앱을 열기 전에도 요령을 주려고). */
+  static final Map<String, String> APP_WORDS = Map.of("블로그", "com.nhn.android.blog");
+
+  /** 이번 걸음에 붙일 앱 요령 글(없으면 빈 글). */
+  static String tips(String goal, String observation) {
+    var packages = new java.util.LinkedHashSet<String>();
+    String obs = observation == null ? "" : observation;
+    String g = goal == null ? "" : goal;
+    for (String pkg : APP_TIPS.keySet()) if (obs.contains(pkg)) packages.add(pkg);
+    for (var word : APP_WORDS.entrySet()) if (g.contains(word.getKey())) packages.add(word.getValue());
+    if (packages.isEmpty()) return "";
+    var out = new StringBuilder("\n\n앱 요령(원장님이 알려 준 길)");
+    for (String pkg : packages) out.append("\n- ").append(APP_TIPS.get(pkg));
+    return out.toString();
+  }
+
   static List<Map<String, Object>> evidence(String goal, String observation, String jpeg) {
     var content = new ArrayList<Map<String, Object>>();
-    content.add(Map.of("type", "input_text", "text", goal + "\n\n현재 기기의 관찰 자료(JSON)\n" + observation));
+    content.add(Map.of("type", "input_text", "text", goal + tips(goal, observation) + "\n\n현재 기기의 관찰 자료(JSON)\n" + observation));
     if (jpeg != null) content.add(Map.of("type", "input_image", "image_url", "data:image/jpeg;base64," + jpeg));
     return content;
   }
@@ -232,7 +254,7 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
                           .data(jpeg)
                           .build())
                   .build()));
-    return b.addUserMessage(goal).addUserMessageOfBlockParams(evidence).build();
+    return b.addUserMessage(goal + tips(goal, observation)).addUserMessageOfBlockParams(evidence).build();
   }
 
   Move next(String goal, String observation, String jpeg) {
