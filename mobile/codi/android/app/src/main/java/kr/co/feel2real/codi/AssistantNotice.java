@@ -43,7 +43,10 @@ final class AssistantNotice {
   }
 
   private static boolean mentions(CharSequence text, String name) {
-    return text != null && text.toString().contains(name);
+    if (text == null) return false;
+    String t = text.toString();
+    // 카톡 방 제목은 영어 「kanana」로 보인다(원장 폰 2026-12-17).
+    return t.contains(name) || (KANANA.equals(name) && t.toLowerCase(java.util.Locale.ROOT).contains("kanana"));
   }
 
   static String assistant(String pkg, String appLabel) {

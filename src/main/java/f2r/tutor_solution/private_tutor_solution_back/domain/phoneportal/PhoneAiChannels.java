@@ -89,7 +89,7 @@ public class PhoneAiChannels {
       "org.telegram.messenger", "com.whatsapp", "com.facebook.orca", "com.discord", "com.instagram.android",
       "com.nhn.android.band", "com.android.mms");
   /** 카카오톡 안 AI 대화방: 화면 위쪽 제목에 이 이름이 있으면 AI 대화방으로 본다(사람 대화방은 승인). */
-  private static final Pattern KAKAO_AI_ROOM = Pattern.compile("톡톡박사|AI\\s*국민비서|카나나|하츠");
+  private static final Pattern KAKAO_AI_ROOM = Pattern.compile("(?i)톡톡박사|AI\\s*국민비서|카나나|kanana|하츠");
 
   /** 휴대폰 비서에 바로 보내는 질문의 최대 길이(휴대폰 사용법 한 문장). 넘으면 승인. */
   static final int DEVICE_QUESTION_LIMIT = 200;

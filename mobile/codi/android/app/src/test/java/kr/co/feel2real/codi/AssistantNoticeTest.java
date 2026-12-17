@@ -58,6 +58,7 @@ public class AssistantNoticeTest {
     assertEquals("톡톡박사", AssistantNotice.assistant("com.kakao.talk", "카카오톡", "알림", "톡톡박사"));
     assertEquals("카나나", AssistantNotice.assistant("com.kakao.talk", "카카오톡", "카나나", null));
     assertEquals("카나나", AssistantNotice.assistant("com.kakao.talk", "카카오톡", "새 메시지", "카나나"));
+    assertEquals("카나나", AssistantNotice.assistant("com.kakao.talk", "카카오톡", "kanana", null));
     assertEquals("하츠", AssistantNotice.assistant("com.kakao.talk", "카카오톡", "하츠", null));
     assertNull(AssistantNotice.assistant("com.kakao.talk", "카카오톡", "친구", "가족방"));
   }
