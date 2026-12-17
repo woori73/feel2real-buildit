@@ -316,8 +316,16 @@ public class PhoneAiChannels {
    * 사람에게 가는 보내기·송금을 시키는 글이면 "asks_assistant_to_send", 걸리면 이유 낱말, 통과하면 null. 넣은 글이 없으면 null(보낼 글이 없음).
    */
   public String blindSendIssue(Long academy, String typed) {
+    return blindSendIssue(academy, typed, false);
+  }
+
+  /**
+   * ownerSaidSend: 원장이 이번 목표에서 보내기까지 하라고 지시했다({@link PhoneSafety#toldToSend}). 그때는 그 AI에게 「○○에게 문자·전화해
+   * 줘」를 맡기는 글도 그 한 번은 원장 승인으로 본다(실사용 2026-12-18 에이닷올). 송금·결제·주문을 시키는 글과 개인정보 검사는 그대로다.
+   */
+  public String blindSendIssue(Long academy, String typed, boolean ownerSaidSend) {
     if (typed == null || typed.isBlank()) return null;
-    if (asksToActForOwner(typed)) return "asks_assistant_to_send";
+    if (asksToActForOwner(typed) && !(ownerSaidSend && !asksToPay(typed))) return "asks_assistant_to_send";
     if (academy == null) return "academy_unknown";
     return privacy(academy, typed);
   }
@@ -326,6 +334,13 @@ public class PhoneAiChannels {
   private static final Pattern ACT_FOR_OWNER = Pattern.compile(
       "(에게|한테|께|방에|채팅방?에|단톡에)\\s*[^.\\n]{0,40}?(보내|전송|전달|발송|답장)|답장\\s*(해|보내|써)"
           + "|(송금|이체|결제|주문|구매)\\s*(해|하기|하자|진행)");
+
+  private static final Pattern PAY_FOR_OWNER = Pattern.compile("(송금|이체|결제|주문|구매)\\s*(해|하기|하자|진행)");
+
+  /** 송금·이체·결제·주문을 시키는 글인가(원장이 보내라고 했어도 늘 원장님께 묻는다). */
+  static boolean asksToPay(String typed) {
+    return typed != null && PAY_FOR_OWNER.matcher(typed).find();
+  }
 
   /**
    * AI 비서에게 사람에게 가는 보내기·송금 같은 일을 시키는 글인가(원장 실사용 2026-12-17: 카나나는 「○○에게 보내줘」를 확인 없이 바로

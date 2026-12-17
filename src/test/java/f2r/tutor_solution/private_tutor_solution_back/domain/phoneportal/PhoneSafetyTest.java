@@ -253,6 +253,21 @@ class PhoneSafetyTest {
   }
 
   @Test
+  void givenOwnerInstructionInGoal_whenReadingGoal_thenBeforeSendWordNoLongerBlocksButInputOnlyStill() {
+    // given: 실사용 2026-12-18 「…전송까지 눌러 보내 주세요(원장님 지시)」
+    String ordered = "가상친구에게 문자 쓰고, 보내기 전에 번호 확인하고 전송까지 눌러 보내 주세요(원장님 지시)";
+    String notOrdered = "가상친구에게 문자 쓰고, 보내기 전에 번호 확인하고 전송까지 해";
+
+    // when / then
+    assertThat(PhoneSafety.toldToSend(ordered)).isTrue();
+    assertThat(PhoneSafety.toldToSend(notOrdered)).isFalse();
+    assertThat(PhoneSafety.toldToSend("전송 버튼 눌러 주세요")).isTrue();
+    assertThat(PhoneSafety.toldToSend("전송 눌러 주세요")).isTrue();
+    assertThat(PhoneSafety.toldToSend("입력만 하고 전송까지 하지는 마세요(원장님 지시)")).isFalse();
+    assertThat(PhoneSafety.toldToSend("전송은 누르지 말고 멈춰 주세요(원장님 지시)")).isFalse();
+  }
+
+  @Test
   void givenSendAndPayButtons_whenSendOnly_thenOnlyPlainSend() {
     // given
     var send = button("전송");

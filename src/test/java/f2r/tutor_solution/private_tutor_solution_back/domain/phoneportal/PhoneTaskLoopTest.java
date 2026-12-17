@@ -405,6 +405,157 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenOwnerOrderedSendAndSmsLinkFilledText_whenSendButton_thenTapsOnceWithoutAsking() {
+    // given: 실사용 2026-12-18 삼성 메시지 — 문자 화면을 글까지 채워 열고(코디가 넣은 글), 원장님이 전송까지 지시함
+    var phone = phone(7, stateIn("com.samsung.android.messaging", "메시지", button("보내기", 2000)));
+    moves.add(move("phone_open_link", "url", "sms:01000000000?body=%EB%8A%A6%EC%96%B4%EC%9A%94"));
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "가상친구에게 늦어요 문자를 쓰고 전송까지 눌러 보내 주세요(원장님 지시)");
+
+    // then: 묻지 않고(pending 없음) 보내기 한 번만 눌렀다
+    assertThat(result.pendingId()).isNull();
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+    assertThat(observations.get(2)).contains("보내라고 해서 눌렀음");
+  }
+
+  @Test
+  void givenOwnerOrderedSend_whenBrainAsksWhetherToPressSend_thenDoesNotAskAndTellsItToTap() {
+    // given
+    phone(7, state("메시지", button("보내기", 2000)));
+    moves.add(move("phone_ask_user", "question", "「전송」 누를까요?"));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "가상친구에게 늦어요 문자 전송까지 해 주세요(원장님 지시)");
+
+    // then: 원장님께 묻지 않고(작업이 바로 이어짐) 누르라는 메모를 남긴다
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(observations.get(1)).contains("이미 보내라고 지시했음");
+  }
+
+  @Test
+  void givenGoalAndQuestions_whenBrainGoalAndAsksToPressSend_thenOnlyOrderedGoalGetsNoteAndOnlyPressQuestionsCount() {
+    // given
+    String goal = "가상친구에게 문자 보내 주세요";
+
+    // when / then
+    assertThat(PhoneTaskLoop.brainGoal(goal, true)).startsWith(goal).contains("서버 확인", "묻지 말고");
+    assertThat(PhoneTaskLoop.brainGoal(goal, false)).isEqualTo(goal);
+    assertThat(PhoneTaskLoop.asksToPressSend("「전송」 누를까요?")).isTrue();
+    assertThat(PhoneTaskLoop.asksToPressSend("보내도 될까요?")).isTrue();
+    assertThat(PhoneTaskLoop.asksToPressSend("누구에게 보낼까요?")).isFalse();
+    assertThat(PhoneTaskLoop.asksToPressSend("어느 방을 열까요?")).isFalse();
+    assertThat(PhoneTaskLoop.asksToPressSend(null)).isFalse();
+  }
+
+  @Test
+  void givenLinks_whenSmsBody_thenDecodedBodyOnlyForTextLinks() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.smsBody("sms:01000000000?body=%EB%8A%A6%EC%96%B4%EC%9A%94")).isEqualTo("늦어요");
+    assertThat(PhoneTaskLoop.smsBody("smsto:01000000000?subject=a&body=hi")).isEqualTo("hi");
+    assertThat(PhoneTaskLoop.smsBody("sms:01000000000")).isNull();
+    assertThat(PhoneTaskLoop.smsBody("sms:01000000000?body=")).isNull();
+    assertThat(PhoneTaskLoop.smsBody("https://example.com?body=x")).isNull();
+    assertThat(PhoneTaskLoop.smsBody(null)).isNull();
+  }
+
+  static final String ADOT = "com.skt.nugu.apollo";
+
+  PhoneTaskRunner.Result runBlindAdot(String goal) {
+    moves.add(move("phone_type_spot", "x", 500, "y", 950, "text", "가상친구에게 내일 늦는다고 문자 보내줘"));
+    moves.add(move("phone_tap_spot", "x", 950, "y", 950));
+    moves.add(move("phone_done", "result", "완료"));
+    return loop(5, 60).start(7, 0L, goal, "turn", Duration.ofSeconds(10), null);
+  }
+
+  @Test
+  void givenOwnerOrderedAskingBlindAiToSend_whenTappingSubmitSpot_thenCodiTapsIt() {
+    // given: 실사용 2026-12-18 에이닷올(글 없는 화면) — 원장님이 그 AI에게 문자 보내기를 맡기라고 지시함
+    var phone = phone(7, stateIn(ADOT, "에이닷올"));
+
+    // when
+    var result = runBlindAdot("에이닷올에게 가상친구에게 문자 보내 달라고 맡기고 전송까지 해 주세요(원장님 지시)");
+
+    // then: 입력칸 누르기 1번 + ↑ 보내기 1번
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(2);
+  }
+
+  @Test
+  void givenNoSendInstruction_whenTappingBlindAiSubmitSpot_thenStillNotTapped() {
+    // given
+    var phone = phone(7, stateIn(ADOT, "에이닷올"));
+
+    // when
+    var result = runBlindAdot("에이닷올에게 가상친구 일정 물어봐");
+
+    // then: 입력칸 누르기만, 보내기는 원장님께 묻도록 남김
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+    assertThat(observations.get(2)).contains("원장님이 보내라고 지시하지 않아");
+  }
+
+  @Test
+  void givenTargetAppAlreadyInFront_whenBrainOpensItAgain_thenNoRelaunchAndMovesOn() {
+    // given: 실사용 2026-12-18 에이닷올이 이미 앞에 있는데 「앱을 열었음」만 되풀이
+    var phone = phone(7, stateIn(ADOT, "에이닷올"))
+        .answer("packages", params -> "[{\"packageName\":\"" + ADOT + "\",\"label\":\"에이닷올\"}]");
+    moves.add(move("phone_open_app", "name", "에이닷올"));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "에이닷올 열어서 물어봐");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods()).doesNotContain("app");
+    assertThat(observations.get(1)).contains("이미 열려 있는 앱이라 다시 열지 않았음");
+  }
+
+  @Test
+  void givenSameScreenAndSameMoveThreeTimes_whenRunning_thenThirdIsSkippedWithStuckNote() {
+    // given: 실사용 2026-12-18 삼성 연락처 검색 화면 되풀이
+    var phone = phone(7, state("연락처", field("검색", "", 200, false)));
+    for (int i = 0; i < PhoneTaskLoop.SAME_MOVE_LIMIT; i++) moves.add(move("phone_type", "node", 1, "text", "가상친구"));
+    moves.add(move("phone_done", "result", "부분 완료"));
+
+    // when
+    var result = loop(10, 60).run(7, "연락처에서 가상친구 찾아 줘");
+
+    // then: 세 번째 같은 동작은 하지 않고 막힘 메모를 남긴다
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods().stream().filter("keyboard/input"::equals).count()).isEqualTo(PhoneTaskLoop.SAME_MOVE_LIMIT - 1);
+    assertThat(observations.get(PhoneTaskLoop.SAME_MOVE_LIMIT)).contains("막힘:", "결과 목록의 항목");
+  }
+
+  @Test
+  void givenTools_whenRepeatableAndStuckNote_thenOnlyScreenActionsCountAndNoteNamesTool() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.repeatable("phone_tap")).isTrue();
+    assertThat(PhoneTaskLoop.repeatable("phone_screen")).isFalse();
+    assertThat(PhoneTaskLoop.repeatable("phone_done")).isFalse();
+    assertThat(PhoneTaskLoop.repeatable("phone_back")).isFalse();
+    assertThat(PhoneTaskLoop.stuckNote("phone_type", 3)).contains("phone_type", "3번째", "다른 길");
+  }
+
+  @Test
+  void givenGoalNumberOnScreenText_whenObserving_thenNumberCheckFromTextIsGiven() {
+    // given: 사진이 아니라 화면 글의 번호로 맞춰 본다
+    phone(7, state("메시지", text("010-0000-0000", 200), button("보내기", 2000)));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    loop(5, 60).run(7, "010-0000-0000으로 문자 보내기");
+
+    // then
+    assertThat(observations.getFirst()).contains("number_check", "01000000000", "화면 글에 있음");
+  }
+
+  @Test
   void givenPausedSend_whenOwnerApprovesTwice_thenExactlyOneTapRuns() {
     // given
     var phone = phone(7, state("카카오톡", button("전송", 2000)));

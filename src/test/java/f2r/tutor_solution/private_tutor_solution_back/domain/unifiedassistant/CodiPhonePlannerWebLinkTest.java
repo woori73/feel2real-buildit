@@ -71,4 +71,20 @@ class CodiPhonePlannerWebLinkTest {
     org.assertj.core.api.Assertions.assertThat(prompt)
         .contains("「캡처」", "phone_keep으로 지금 화면 사진을 직접", "원장님께 캡처를 부탁(phone_wait_user)하지 않습니다", "접근성 메뉴");
   }
+
+  @Test
+  void givenRealUse1218_whenReadingPortalPrompt_thenKnowsAppsAndOwnerOrderedSendAndNumberCheck() {
+    // given
+    String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
+
+    // when / then: 에이닷올 화면·한계
+    assertThat(prompt).contains("무엇이 궁금하세요?", "↑ 화살표", "추천·브리핑·증명서·일정·공공혜택", "맡기기",
+        "문자 보내기를 아직 못 합니다", "SKT 고객일 때만");
+    // 톡톡박사·Kanana·삼성 메시지·Galaxy AI
+    assertThat(prompt).contains("공공시설 예약, 세금·세무", "사주·타로", "「Kanana」", "연락처에 저장하지 않은 번호",
+        "설정 → Galaxy AI", "통화 스크리닝", "노트 어시스트", "오디오 지우개");
+    // 지시한 보내기·번호 확인·다시 열지 않기·같은 동작·목록 읽기
+    assertThat(prompt).contains("보내기 단추 한 번은 다시 묻지", "number_check", "다시 열지 않고", "「막힘:」",
+        "phone_scroll로 넘기며 읽어 모읍니다");
+  }
 }
