@@ -200,4 +200,34 @@ public class FloatingTalkTest {
     assertFalse(idle.contains("🎤"));
     assertEquals(GameWatch.FACE, watching);
   }
+
+  @Test
+  public void givenSpokenWords_whenStartPath_thenGoesStraightToHands() {
+    // given
+    String said = " 버드에게 물어봐 ";
+    // when
+    String path = FloatingTalk.startPath(said);
+    // then: 보내기 없이 코디 손 시작 주소로(글은 주소에 맞게 바뀜)
+    assertTrue(path.startsWith("/api/codi/phone/now/start?text="));
+    assertFalse(path.contains(" "));
+  }
+
+  @Test
+  public void givenServerLine_whenStarted_thenShowsThatLine() {
+    // given
+    String body = "{\"started\":true,\"line\":\"코디 손이 시작했어요: 유튜브 열기\"}";
+    // when / then
+    assertEquals("코디 손이 시작했어요: 유튜브 열기", FloatingTalk.started(body));
+    assertEquals(FloatingTalk.FAILED, FloatingTalk.started("not json"));
+  }
+
+  @Test
+  public void givenNothingHeardYet_whenListeningClosed_thenListensOnceMore() {
+    // given / when / then: 말 시작 전에 닫히면 한 번만 다시, 마이크 문제·받아 적은 말이 있으면 다시 듣지 않는다
+    assertTrue(FloatingTalk.listenAgainQuiet(false, false, 0));
+    assertFalse(FloatingTalk.listenAgainQuiet(false, false, 1));
+    assertFalse(FloatingTalk.listenAgainQuiet(true, false, 0));
+    assertFalse(FloatingTalk.listenAgainQuiet(false, true, 0));
+    assertTrue(FloatingTalk.MIN_LISTEN_MS >= 5000);
+  }
 }

@@ -53,6 +53,46 @@ class PhoneTaskNowController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("answered", tasks.reply(principal.userId(), text)));
   }
 
+  /**
+   * 떠 있는 코디에 말한 것을 보내기 없이 바로 코디 손에게 맡긴다(원장 2026-12-17 「말하면 바로 실행」, 코디 = 코디 손).
+   * 휴대폰 작업이 원장에게 묻는 중이면 그 말을 답으로 넘긴다. 결제·송금·삭제·보내기 같은 마지막 단추는 지금처럼 말풍선에서 묻는다.
+   */
+  @PostMapping("/api/codi/phone/now/start")
+  ResponseEntity<Map<String, Object>> start(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @RequestParam("text") String text) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(begin(tasks, principal.userId(), text));
+  }
+
+  static final java.time.Duration START_WAIT = java.time.Duration.ofSeconds(2);
+
+  /** 말 한마디로 휴대폰 작업 시작. started: 코디 손이 받았는가. line: 말풍선에 보일 한 줄. */
+  static Map<String, Object> begin(PhoneTaskRunner tasks, long userId, String text) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    String said = text == null ? "" : text.strip();
+    if (said.length() < 2) {
+      body.put("started", false);
+      body.put("line", "못 들었어요. 다시 말씀해 주세요.");
+      return body;
+    }
+    if (tasks.asking(userId) != null && tasks.reply(userId, said)) {
+      body.put("started", true);
+      body.put("line", "답을 넘겼어요: " + said);
+      return body;
+    }
+    var result = tasks.start(userId, said, "floating-" + java.util.UUID.randomUUID(), START_WAIT, null);
+    var status = result.status();
+    boolean started = switch (status) {
+      case DONE, RUNNING, NEEDS_APPROVAL, HUMAN_INPUT, STEP_LIMIT, TIMEOUT -> true;
+      default -> false;
+    };
+    body.put("started", started);
+    body.put("status", status.name());
+    String summary = result.summary() == null ? "" : result.summary().strip();
+    body.put("line", status == PhoneTaskRunner.Status.RUNNING ? "코디 손이 시작했어요: " + said
+        : summary.isEmpty() ? (started ? "코디 손이 시작했어요: " + said : "지금은 휴대폰을 움직일 수 없어요.") : summary);
+    return body;
+  }
+
   /** 말풍선 한 줄: 진행 중이면 목표와 마지막 진행, 원장님이 할 단계면 yourTurn. */
   static Map<String, Object> view(PhoneTaskRunner.Snapshot snap) {
     Map<String, Object> body = new LinkedHashMap<>();

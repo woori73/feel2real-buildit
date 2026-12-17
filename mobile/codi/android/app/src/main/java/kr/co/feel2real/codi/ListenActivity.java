@@ -69,7 +69,8 @@ public final class ListenActivity extends Activity {
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
           .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
           .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
-          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS));
+          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
+          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, FloatingTalk.MIN_LISTEN_MS));
     } catch (RuntimeException noMic) {
       end(null, true);
     }
