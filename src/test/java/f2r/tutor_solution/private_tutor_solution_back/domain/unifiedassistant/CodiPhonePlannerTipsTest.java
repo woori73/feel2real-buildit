@@ -63,7 +63,7 @@ class CodiPhonePlannerTipsTest {
     String pickle = CodiPhonePlanner.tips("피클에게 맡기기", "{}");
     String bud = CodiPhonePlanner.tips("버드에게 맡기기", "{}");
     // then
-    assertThat(onGemini).contains("「태스크」를 먼저 누른 뒤");
+    assertThat(onGemini).contains("「에이전트 시작하기」가 보이면 그것을 먼저").contains("맨 위 「에이전트」를 누른 뒤").contains("없을 때만 처음 화면의 「태스크」");
     assertThat(pickle).contains("보내기(전송) 단추까지");
     assertThat(onGemini).contains("「허용」을 물으면 「허용」을");
     assertThat(bud).contains("「실행」이나").contains("바로 끝내지 말고");
