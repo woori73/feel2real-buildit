@@ -348,6 +348,32 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenInputNotFocusedYet_whenTyping_thenRetriesOnceAndKeepsGoing() {
+    // given: 2026-12-17 실사용 — 카톡 카나나 방에서 입력칸을 누른 직후 「no_focused_input」로 첫 입력이 거절되어 작업이 실패함
+    var phone = phone(7, state("카카오톡", field("메시지", "", 1900, false), button("전송", 2000)));
+    var tries = new java.util.concurrent.atomic.AtomicInteger();
+    phone.answer("keyboard/input", params -> tries.getAndIncrement() == 0 ? "!no_focused_input" : "\"ok\"");
+    moves.add(move("phone_type", "node", 1, "text", "안녕하세요"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "나와의 채팅에 안녕하세요 써 줘");
+
+    // then: 실패로 끝나지 않고 입력을 한 번 더 넣었다
+    assertThat(result.status()).isNotEqualTo(Status.FAILED);
+    assertThat(phone.methods().stream().filter("keyboard/input"::equals).count()).isEqualTo(2);
+  }
+
+  @Test
+  void givenRefusalWords_whenCheckingHiccup_thenOnlyMomentaryScreenProblemsCount() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.phoneHiccup(new PhonePortalConnections.Refused("no_focused_input"))).isTrue();
+    assertThat(PhoneTaskLoop.phoneHiccup(new PhonePortalConnections.Refused("gesture_cancelled"))).isTrue();
+    assertThat(PhoneTaskLoop.phoneHiccup(new PhonePortalConnections.Refused("app_not_found com.x"))).isFalse();
+    assertThat(PhoneTaskLoop.phoneHiccup(new PhonePortalConnections.Refused(null))).isFalse();
+  }
+
+  @Test
   void givenOwnerSaidSendToo_whenSendButton_thenTapsOnceWithoutAsking() {
     // given: 원장 2026-12-17 「사용자가 전송도 하라고 하면 전송까지」
     var phone = phone(7, state("카카오톡", field("메시지", "", 1900, false), button("전송", 2000)));
