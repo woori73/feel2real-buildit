@@ -278,23 +278,23 @@
 
 ### ✅ POST /api/newstart/ai/chat
 
-- 목적: NewStart 화면의 AI 질문. **NewStart 전용 DIRECT LLM**(`NewStartLlmClient`)을 쓴다 — primary NVIDIA NIM Nemotron Lightning(`https://integrate.api.nvidia.com/v1`, 공식 sample 계약 `temperature=1`·`top_p=0.95`·`max_tokens=16384`·`chat_template_kwargs.enable_thinking=true`), `reasoning_budget`은 1024로 운영(2026-09-28 실측 근거는 아래 latency 항목), 기술적 실패 시에만 OpenRouter Qwen(`qwen/qwen3.7-flash`) DIRECT 1회. 공용 BuildIt Wiki AI Router는 이 경로에서 경유하지 않는다(Router·`WikiAiRouterClient` 자체는 내신Wiki/Academy 등 다른 기능이 계속 사용). 모델 호출은 질문 1건당 정상 1회, fallback은 최대 1회이며 재검색·재시도 루프가 없다. 키는 `NVIDIA_API_KEY`/`OPENROUTER_API_KEY` 환경변수만 읽고 provider의 `reasoning_content`(내부 사고)는 화면·로그·저장에 노출하지 않는다. 설정은 `app.newstart.llm.*`에서 override 가능.
+- 목적: NewStart 화면의 AI 질문. **NewStart 전용 DIRECT LLM**(`NewStartLlmClient`)을 쓴다 — primary NVIDIA NIM Nemotron Lightning(`https://integrate.api.nvidia.com/v1`, 공식 sample 계약 `temperature=1`·`top_p=0.95`·`max_tokens=16384`·`chat_template_kwargs.enable_thinking=true`), `reasoning_budget`은 1024로 운영(2026-09-28 실측 근거는 아래 latency 항목), 기술적 실패 시에만 OpenAI Luna(`gpt-6-luna`) DIRECT 1회(2026-12-17부터 중국 모델 미사용). 공용 BuildIt Wiki AI Router는 이 경로에서 경유하지 않는다(Router·`WikiAiRouterClient` 자체는 내신Wiki/Academy 등 다른 기능이 계속 사용). 모델 호출은 질문 1건당 정상 1회, fallback은 최대 1회이며 재검색·재시도 루프가 없다. 키는 `NVIDIA_API_KEY`/`OPENAI_API_KEY` 환경변수만 읽고 provider의 `reasoning_content`(내부 사고)는 화면·로그·저장에 노출하지 않는다. 설정은 `app.newstart.llm.*`에서 override 가능.
 - 현재 사용처: `/newstart` NewStart AI 질문창. 답변 아래 `sources`를 "이 답변의 근거" 목록으로 렌더한다(2026-09-29 — 이전엔 백엔드가 내려주는 sources를 프론트가 폐기). `kind`는 사용자 언어로 표시(`공식 자료`→`공식 안내`, `실증 사례(DB)`→`실증 사례`), `url`은 `http/https`만 새 탭 `rel="noopener noreferrer"` 링크. `model`·provider 등 내부 정보는 화면에 내지 않는다.
 - 인증/권한: 비로그인은 기존 `/api/**` catch-all이 `401`. 로그인 회원은 **THANKS_MEMBER** grant가 있어야 실행할 수 있다(`newstart_member_grants` row, ADMIN은 grant 없이 통과) — 미부여 회원은 `403` + `errorMessage` 안내. AI 호출(Router 비용)이 드는 실행형 기능이므로 "로그인 회원 = 전원 실행"으로 두지 않는다. 화면에서 입력창을 숨기는 것과 무관하게 API에서 강제한다.
 - Request JSON: `message` (필수, 1~2000자)
-- Response JSON: `status`(`ok`/`error`), `answer`, `errorMessage`(실패 시 사용자용 안내 문구), `model`(호출된 LLM이 반환한 모델 식별자 — `nvidia/nemotron-3.5-lightning-30b-a3b` 또는 fallback 시 `qwen/qwen3.7-flash`, 검증용), `sources`(배열; 답변 조립에 실제 사용된 근거 출처 최대 8건 — 각 `{kind,title,url}`, `kind`는 `공식 자료`/`운영자·전자책 자료`/`실증 사례(DB)`/`신복위 카페 사례`/`부실차주 카페 사례`/`참고` 라벨)
+- Response JSON: `status`(`ok`/`error`), `answer`, `errorMessage`(실패 시 사용자용 안내 문구), `model`(호출된 LLM이 반환한 모델 식별자 — `nvidia/nemotron-3.5-lightning-30b-a3b` 또는 fallback 시 `gpt-6-luna`, 검증용), `sources`(배열; 답변 조립에 실제 사용된 근거 출처 최대 8건 — 각 `{kind,title,url}`, `kind`는 `공식 자료`/`운영자·전자책 자료`/`실증 사례(DB)`/`신복위 카페 사례`/`부실차주 카페 사례`/`참고` 라벨)
 - 성공: `200` + `{"status":"ok","answer":"...","model":"...","sources":[...]}`
-- Timeout 계약(2026-09-29 정렬): 서버 상한 = primary NVIDIA `timeout-seconds=180` + fallback Qwen `timeout-seconds=90` = 최대 270s. 프론트(`newstart.js`) abort는 **300s**로 서버 상한보다 크게 두어, 답변 생성 도중 프론트가 먼저 끊는 사고를 막는다(과거 120s abort는 budget 16384 시절 141s 답변을 잘랐다). 정상 경로(budget 1024) 실측은 약 41s.
+- Timeout 계약(2026-09-29 정렬): 서버 상한 = primary NVIDIA `timeout-seconds=180` + fallback Luna 90s = 최대 270s. 프론트(`newstart.js`) abort는 **300s**로 서버 상한보다 크게 두어, 답변 생성 도중 프론트가 먼저 끊는 사고를 막는다(과거 120s abort는 budget 16384 시절 141s 답변을 잘랐다). 정상 경로(budget 1024) 실측은 약 41s.
 - 실패: `400`(빈 질문·길이 초과·지식베이스 조회 실패·provider/네트워크 오류 공통), `403`(THANKS_MEMBER 미부여 회원) 모두 `{"status":"error","errorMessage":"..."}`. 내부 exception·provider 응답·키 값은 노출하지 않는다. 지식베이스 조회 실패 시 근거 없이 답하지 않고 정직하게 실패한다.
 - RAG(2026-09-25 연결): 질문은 지피지기 Agent V1 강제 조사 사다리(`JipijigiResearchService`)를 통과한다 — 승인(ACTIVE) 지식·공식 업데이트·수집 사례·운영자 승인 답변 세션만 근거로 사용하며 REVIEW 자료는 검색되지 않는다. 컨텍스트 조립(2026-10-01 2단계 개편): STEP 1 = 전자책·운영자 자료 → 실제 사례(승인 카페 지식 → 축적 답변 → 실증 사례), STEP 2 = 현재 공식 자료만((refType,refId) 중복 제거, 각 최대 12건/8건). 답변 프롬프트는 근거 성격을 '전자책에서는'/'카페 사례에서는'/'공식 안내에 따르면'으로 구분하며 STEP 1에서는 공식 표현을 금지한다.
 - 레이턴시 실측·로그(2026-09-28 LOCAL, NVIDIA 4회): 구간별 INFO 로그 — `NewStartAiChatController`(`authMs/serviceMs/handlerMs`), `NewStartAiChatService`(`ragMs/evidenceMs/promptMs/llmMs` + `systemPromptChars/promptChars/inputTokenEstimate/evidenceCount/answerChars`), `NewStartLlmClient`(`attempts/fallbackUsed/primaryMs/fallbackMs`), `NvidiaNimLlmTransport`(`httpMs/parseMs/promptTokens/completionTokens/finishReason/maxTokens/reasoningBudget`). 질문 원문·키·`reasoning_content`는 남기지 않고 길이와 ms·token 수만 남긴다. LOCAL 10개 질문 데이터 기준 `httpMs`가 전체의 97.9~99.5%이고 `finishReason=stop`(3~4k tokens)으로 `max_tokens`는 상한만 작용 → 병목은 생성/추론 구간. `reasoning-budget` 16384→1024(yaml 값만 변경, 코드 불변) 단일 변수 테스트: 같은 질문에서 서버 111.3s→40.6s(−63.5%), `promptTokens` 3109 동일·근거 12건·출처 8건(공식 4 + 부실차주 카페 4) 동일, 답변 478→1530자로 짧아지기는커녕 증가. 16384 상태의 세션 3질문은 111.5/141.0/112.8s였고 141.0s건은 프론트의 120s abort(`newstart.js`)로 화면에 못 닿는다. 부수 관측: 예산을 줄인 답변에 모델이 자체 작성한 `[KB2 공식]` 형태 인용 표기가 나타날 수 있다(DB 대조 결과 코퍼스 문구가 아니며, 지칭 번호는 실제 근거 1~8번과 대응) — 화면 `sources` 렌더가 없는 현재는 사용자 노출 차이가 크지 않으므로 후속 확인 항목.
 
-### ✅ 지피지기 LLM primary = 기존 내신Wiki AI Router(Qwen) (2026-10-01 결정)
+### ✅ 지피지기 LLM primary = 기존 내신Wiki AI Router (2026-10-01 결정)
 
-- `/api/newstart/ai/chat`·`/chat/official`의 LLM 호출 primary를 **기존 Wiki AI Router(`WikiAiRouterClient`, `provider=auto` → `qwen/qwen3.7-flash`)**로 바꿨다. NVIDIA NIM Nemotron은 응답시간이 29초~180초 초과로 크게 변동해(2026-09-30~10-01 LIVE 실측, 10-01 STEP 1이 180초 timeout) primary에서 제외했다.
-- NewStart RAG(전자책·운영자 경험·카페/상담 사례, STEP 2 공식자료)는 그대로다. **NewStart가 먼저 검색·조립한 근거 system prompt를 Router에 전달해 답변만 생성**하며 Router/Qwen이 RAG를 하지 않는다. STEP 1 → 안내문 → STEP 2의 2단계 구조·사례 우선 원칙도 그대로다.
+- `/api/newstart/ai/chat`·`/chat/official`의 LLM 호출 primary를 **기존 Wiki AI Router(`WikiAiRouterClient`, `provider=auto` → 2026-12-17부터 Gemini Flash → OpenAI Luna)**로 바꿨다. NVIDIA NIM Nemotron은 응답시간이 29초~180초 초과로 크게 변동해(2026-09-30~10-01 LIVE 실측, 10-01 STEP 1이 180초 timeout) primary에서 제외했다.
+- NewStart RAG(전자책·운영자 경험·카페/상담 사례, STEP 2 공식자료)는 그대로다. **NewStart가 먼저 검색·조립한 근거 system prompt를 Router에 전달해 답변만 생성**하며 Router 모델이 RAG를 하지 않는다. STEP 1 → 안내문 → STEP 2의 2단계 구조·사례 우선 원칙도 그대로다.
 - Wiki Router의 설정·모델·API key는 변경·복사하지 않는다(NewStart 코드는 어떤 secret도 읽지 않는다). 응답 provider/model은 Router가 돌려준 값을 로그에만 남긴다.
-- 선택 설정: `app.newstart.llm.primary`(환경변수 `NEWSTART_LLM_PRIMARY`) = `wiki-router`(기본) | `nvidia`. NVIDIA transport·설정은 삭제하지 않고 비교·재사용용으로 보존한다. fallback은 기존대로 OpenRouter Qwen DIRECT(앱 자신의 `OPENROUTER_API_KEY`가 있을 때만 동작 — 현재 운영 미설정이므로 사실상 비활성).
+- 선택 설정: `app.newstart.llm.primary`(환경변수 `NEWSTART_LLM_PRIMARY`) = `wiki-router`(기본) | `meta` | `nvidia` | `openai`. NVIDIA transport·설정은 삭제하지 않고 비교·재사용용으로 보존한다. fallback은 OpenAI Luna DIRECT(`OPENAI_API_KEY`가 있을 때만 동작). 2026-12-17 원장 결정으로 OpenRouter Qwen fallback은 제거했다.
 - Timeout: Router 호출 90초(Wiki provider 45초) 안쪽이며 프론트 abort 300초보다 작다. 아래 NVIDIA 180초 기술은 `primary=nvidia`일 때만 해당한다.
 
 ### ✅ 지피지기 2단계 답변 (2026-10-01) — `POST /api/newstart/ai/chat` → `POST /api/newstart/ai/chat/official`
@@ -485,7 +485,7 @@ TUTOR(쿠키 JWT, 본인 학원). 응답은 `Cache-Control: no-store`. **공개 
 - **기존 방식 학원에 대화 API 직접 호출**: `GET /state`, `POST /turn`, `/undo`, `/publish`, `/media`는 `409 {code:"NOT_ASSISTANT_ACADEMY"}`를 돌려주고 기록·작업본·공개 데이터·화면 모드를 바꾸지 않는다(학원이 아직 없는 신규 사용자의 `POST /turn` 최초 생성은 그대로 허용).
 - `GET /mode` → `{mode: NONE|ASSISTANT|CLASSIC, canAdopt}`. 스위치가 꺼져 있거나 허용 목록 밖이면 `403 ASSISTANT_DISABLED`(기존 빌더는 이때 버튼을 보이지 않는다). `CLASSIC`이면 `canAdopt=true`.
 - `POST /adopt` `{confirm:true}` — 기존 빌더의 'AI로 이어서 만들기'(확인 창에서 체크 후)가 호출한다. `confirm`이 없으면 `400 CONFIRM_REQUIRED`, 학원이 없으면 `400`. 전환 전 **공개 내용을 버전 기록**(`academy_page_versions`, note `AI로 이어서 만들기 전 공개본`)에 보관하고 작업본을 준비한 뒤 `ADOPTED` 기록을 남긴다. 공개 홈페이지는 바꾸지 않는다. 응답 `{adopted, versionId, revision}`(이미 AI 제작 학원이면 `adopted=false`, 변경 없음). 복구: 게시 전에는 `working-copy/discard`로 작업본을 공개본과 같게, 게시 후에는 `working-copy/restore {revision, versionId}` 후 게시. **복원은 선택한 버전과 정확히 일치**한다 — builderDraft는 버전에 있는 키만 남기고(이후 수정으로 새로 생긴 키는 제거), 버전의 페이지 설정에 기록된 항목(섹션 표시·순서, 외부 링크, 사업자 정보)은 그 값으로 되돌린다. 버전이 기록하지 않은 항목(페이지 설정이 비어 있는 옛 AI 생성 버전)은 현재 작업본 값을 유지하고, 예약한 사진은 버전에 없으므로 건드리지 않는다. 전환 안내: ADOPTED 기록의 안내 문구와 확인 창에 '기존 빌더로 언제든 돌아올 수 있다'(대화 화면 '기존 빌더' 링크, `/builder?classic=1`)를 안내한다. 전환 자체를 되돌리는 기능은 이번 범위가 아니다.
-- **AI 응답 지연(서버 한도)**: `buildit.assistant.ai-timeout-seconds`(기본 60, 0이면 제한 없음) 안에 AI가 답하지 않으면 서버가 호출을 취소하고 `POST /turn`은 **`504 {code:"AI_TIMEOUT", message, limitSeconds}`**로 끝난다. 수정이 아니므로 성공 응답 형태(`edited` 등)를 쓰지 않으며, 규칙 해석으로 대신 처리하지도 않는다. 사용자 입력·작업본·공개본·대화 기록은 바뀌지 않는다(쓰기 전에 끊는다). 취소된 호출은 Wiki Router→Qwen 폴백을 새로 시작하지 않는다(`log: buildit ai fallback skipped`). AI 호출은 요청 스레드의 로그인 정보를 넘겨받아 실행한다(폴백이 로그인 주체로 서명하기 때문). 화면(`assistant_wait.js`)은 8초부터 경과 시간·안내를 보여 주고, 504를 받으면 오류로 표시하며 입력을 되돌려 다시 보낼 수 있게 한다. 100초 안에 응답이 없으면 기다리기를 멈추고 서버 작업본을 다시 읽는다(늦게 끝난 수정은 되돌리기를 안내).
+- **AI 응답 지연(서버 한도)**: `buildit.assistant.ai-timeout-seconds`(기본 60, 0이면 제한 없음) 안에 AI가 답하지 않으면 서버가 호출을 취소하고 `POST /turn`은 **`504 {code:"AI_TIMEOUT", message, limitSeconds}`**로 끝난다. 수정이 아니므로 성공 응답 형태(`edited` 등)를 쓰지 않으며, 규칙 해석으로 대신 처리하지도 않는다. 사용자 입력·작업본·공개본·대화 기록은 바뀌지 않는다(쓰기 전에 끊는다). 취소된 호출은 Wiki Router 폴백을 새로 시작하지 않는다(`log: buildit ai fallback skipped`). AI 호출은 요청 스레드의 로그인 정보를 넘겨받아 실행한다(폴백이 로그인 주체로 서명하기 때문). 화면(`assistant_wait.js`)은 8초부터 경과 시간·안내를 보여 주고, 504를 받으면 오류로 표시하며 입력을 되돌려 다시 보낼 수 있게 한다. 100초 안에 응답이 없으면 기다리기를 멈추고 서버 작업본을 다시 읽는다(늦게 끝난 수정은 되돌리기를 안내).
 - `/builder?classic=1`은 언제나 기존 빌더를 연다(화면의 '기존 빌더로 돌아가기'). 기존 편집기·빌더 경로는 그대로다.
 
 #### 상담신청 접수 (academy_inquiries, V1086)
@@ -612,7 +612,7 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 - 저장 스키마는 바꾸지 않는다. 기존 TEXT artifact 컬럼에 검증된 PDF envelope를 저장하며 목록/공개 metadata에 본문을 포함하지 않는다. FINAL 교체는 이전 버전을 보존하고 기존 물리 상태 `REVIEW`(표시 DRAFT)로 새 버전을 생성한다.
 
 - `POST /problem-generator/wiki/api/questions/generate`, `.../questions/transform`: 문제 화면이 선택한 OpenRouter provider/model을 명시한다. 기본은 `google/gemini-3.7-flash`이며 명시적 선택은 실패 시 무료 모델로 fallback하지 않는다. 응답의 실제 `provider`/`model`을 UI에 표시한다.
-- `POST /problem-generator/wiki/api/school-prints/reconstruct`: 브라우저 Tesseract/PDF 텍스트 레이어로 1차 추출한 페이지별 `ocr_text`와 각 원본 `image_data_url`을 함께 받아 Qwen `qwen/qwen3.7-flash`로 실제 편집 가능한 `html`과 `canonicalJson`을 반환한다. `canonicalJson`은 source/page linkage, 페이지별 `extractedText`, `editedHtml`, `restorationStatus`, `restorationVersion`을 보존한다. 2차 실패 시 프론트는 API 오류를 받아 이미 확보한 1차 텍스트를 편집 HTML로 유지한다.
+- `POST /problem-generator/wiki/api/school-prints/reconstruct`: 브라우저 Tesseract/PDF 텍스트 레이어로 1차 추출한 페이지별 `ocr_text`와 각 원본 `image_data_url`을 함께 받아 Gemini Flash(`google/gemini-3.7-flash`, 실패 시 OpenAI Luna)로 실제 편집 가능한 `html`과 `canonicalJson`을 반환한다. `canonicalJson`은 source/page linkage, 페이지별 `extractedText`, `editedHtml`, `restorationStatus`, `restorationVersion`을 보존한다. 2차 실패 시 프론트는 API 오류를 받아 이미 확보한 1차 텍스트를 편집 HTML로 유지한다.
 - `POST /problem-generator/wiki/api/school-prints/patch-html`: 현재 HTML/canonical JSON과 수정 지시를 받아 지적된 부분만 수정한다.
 
 > 현재 프론트엔드는 Thymeleaf SSR 중심이지만, 향후 React 클라이언트와 Python 서버 연동을 고려해 이 문서를 **API 계약의 단일 기준 문서**로 유지한다.
@@ -626,7 +626,7 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 - 인증/권한: 기존 Wiki 프록시 정책을 따른다.
 - Request JSON: `source_text` (`api_key`는 이전 클라이언트 호환용으로 허용하지만 무시)
 - Response JSON: `title`, `sentences[{english,korean}]`, `provider`, `model`
-- 실패: 빈 지문 `400`, Qwen 호출 실패 `502/503/504`. 핵심 분석이므로 무료 모델 fallback은 하지 않는다.
+- 실패: 빈 지문 `400`, AI 호출 실패 `502/503/504`. 무료 모델 fallback은 하지 않는다.
 
 ### ✅ POST /problem-generator/wiki/api/passages/analysis
 
@@ -639,11 +639,12 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 
 ### BuildIt Wiki AI 공통 정책
 
-- 일반 요청의 `provider=auto`는 서버 환경변수 `OPENROUTER_API_KEY`로 OpenRouter의 `qwen/qwen3.7-flash`를 사용한다.
-- Assistant, Wiki, 기출/자료 분석, JSON 구조화, Digital Twin 분석, 일반 문제 생성, 기존문제 변형의 기본 모델은 Qwen3.7 Flash다.
-- 일반 문제 생성·기존문제 변형·자료 분석 등 핵심 결과는 Qwen 실패 시 무료 모델로 조용히 fallback하지 않는다.
-- Assistant/OCR 같은 비핵심 보조 호출만 Qwen → Ox Alpha → `openrouter/free` 백업 체인을 명시적으로 허용한다.
-- `gemini`, `ox-alpha`, `openrouter:<model>` 명시 선택은 admin 진단 호환을 위해 유지하며 자동 fallback하지 않는다.
+- **중국 모델 미사용(2026-12-17 원장 결정)**: 운영 경로는 중국 모델(Qwen·GLM 등)과 출처를 알 수 없는 모델(`openrouter/free` 자동 배정, stealth 모델)을 부르지 않는다. `training/`의 오픈소스 학습·평가 스크립트는 오프라인 연구용이며 운영 경로가 아니다.
+- 글 생성 기본 체인(`provider=auto`): OpenAI Luna(`gpt-6-luna`, `OPENAI_API_KEY`) → 실패·키 없음이면 Gemini Flash(`google/gemini-3.7-flash`, OpenRouter, `OPENROUTER_API_KEY`) 1회.
+- 사진 읽기(`generate_multimodal`): Gemini Flash(OpenRouter) → 실패 시 OpenAI Luna. 요청의 `model`이 허용 제작사(google·openai·anthropic·meta-llama·mistralai·x-ai·microsoft·nvidia·cohere·amazon) 밖이면 Gemini Flash로 바꾼다.
+- 예전 선택 키 `qwen`·`ox-alpha`·`openrouter-free`는 화면·저장값 호환을 위해 받되 모두 기본 체인으로 간다. 응답의 실제 `provider`/`model`로 확인할 수 있다.
+- `openrouter:<model>` 명시 선택은 허용 제작사 모델만 그대로 쓰고(실패 시 fallback 없음), 그 밖의 모델은 기본 체인으로 돌린다. `gemini`는 직접 Gemini 키(`GEMINI_API_KEY`)를 쓴다.
+- Question Wiki 변형 응답의 `generationMode` 값은 `SERVER_AI`다(예전 `QWEN_3_7_FLASH` 대체).
 - 요청의 `api_key`/`openrouter_api_key` 레거시 필드는 호환을 위해 허용하되 인증에 사용하지 않는다. 키는 응답·로그에 포함하지 않는다.
 - AI 응답은 가능한 모든 endpoint에서 실제 응답의 `provider`와 `model`을 그대로 반환한다.
 - GPT-5.6 Luna는 향후 변형문제 제작·중요 검수 확장 지점이며 현재 구매나 연결을 요구하지 않는다.
@@ -4246,10 +4247,10 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 ### ✅ Wiki AI Router / A/B API
 
-- `GET /problem-generator/wiki/api/ai/providers`: Gemini/OpenRouter의 server-key availability와 모델 ID만 반환한다. 키 값은 반환하지 않는다.
-- `GET /problem-generator/wiki/api/ai/openrouter/free-models`: 백엔드가 OpenRouter 공식 `/api/v1/models`를 조회해 무료 text-generation 모델을 반환한다. `:free` 또는 prompt/completion 가격이 모두 0인 모델을 무료로 판정하며 `id`, `name`, `contextLength`, `structuredOutput`만 노출한다. 조회 실패 시 마지막 성공 cache 또는 빈 목록을 반환한다.
+- `GET /problem-generator/wiki/api/ai/providers`: OpenAI/Gemini/OpenRouter의 server-key availability와 모델 ID만 반환한다. 예전 선택 키의 `model`과 `defaultModel`은 기본 체인 이름(`google/gemini-3.7-flash → gpt-6-luna`)이다. 키 값은 반환하지 않는다.
+- `GET /problem-generator/wiki/api/ai/openrouter/free-models`: 백엔드가 OpenRouter 공식 `/api/v1/models`를 조회해 허용 제작사(비중국)의 무료 text-generation 모델만 반환한다. `autoModel`은 기본 체인 이름이다. `:free` 또는 prompt/completion 가격이 모두 0인 모델을 무료로 판정하며 `id`, `name`, `contextLength`, `structuredOutput`만 노출한다. 조회 실패 시 마지막 성공 cache 또는 빈 목록을 반환한다.
 - `POST /problem-generator/wiki/api/questions/generate`: `provider=auto|gemini|openrouter-free|ox-alpha|openrouter:<model-id>`를 받는다. 일반 UI는 API 키를 전송하지 않으며 서버 `GEMINI_API_KEY`/`OPENROUTER_API_KEY`를 사용한다. legacy request key 필드는 관리자·개발 호환용 optional override로만 유지한다.
-- `auto`만 Gemini → OpenRouter 무료 자동 fallback을 허용한다. 명시적으로 고른 provider/model은 실패해도 다른 결과로 바꾸지 않는다. `openrouter-free`는 `openrouter/free`, Ox Alpha는 `stealth/ox-alpha`를 호출한다.
+- `auto`·`qwen`·`ox-alpha`·`openrouter-free`는 기본 체인(Gemini Flash → OpenAI Luna)을 쓴다. 명시적으로 고른 `gemini`·허용 제작사 `openrouter:<model>`은 실패해도 다른 결과로 바꾸지 않는다.
 - 성공 응답은 실제 `provider`, `model`을 반환한다. 키 원문은 응답·DB·로그에 저장하지 않는다.
 - `POST /problem-generator/wiki/api/questions/ab-compare`: 같은 school/grade/exam/twin/types/grammar/passage 계약을 Gemini와 Ox Alpha에 각각 전송하고 provider별 `resultId`, `model`, 검증된 questions를 반환한다. 한 provider 실패 시 다른 결과와 provider별 오류를 반환한다.
 - `POST /problem-generator/wiki/api/questions/ab-evaluations` 및 `GET .../ab-evaluations`: 기존 A/B 평가 저장·조회 계약을 유지한다.
@@ -4555,7 +4556,7 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
 
 ### Wiki AI 오류/timeout 계약
 
-- OpenRouter 단일 호출은 `AI_PROVIDER_TIMEOUT_SECONDS`(기본 90초, 10~120초 범위)로 제한한다. 명시적 `ox-alpha` 선택은 Gemini로 fallback하지 않으며, `auto`에서만 Gemini → Ox Alpha 순 fallback을 허용한다.
+- OpenRouter 단일 호출은 `AI_PROVIDER_TIMEOUT_SECONDS`(기본 90초, 10~120초 범위)로 제한한다. 기본 체인은 Gemini Flash → OpenAI Luna(OpenRouter) 순이며, 명시적 `gemini`·`openrouter:<model>` 선택은 fallback하지 않는다.
 - AI 실패 응답은 `detail: { message, provider, status }` JSON으로 정규화한다. 429/502/504의 게이트웨이 HTML이나 외부 provider 원문을 브라우저에 전달하지 않는다.
 - 문제 생성 성공 응답과 Assistant 응답은 실제 `provider`, `model`을 포함한다.
 

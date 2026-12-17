@@ -37,10 +37,13 @@ public class AdmissionsLlmProperties {
         return eney;
     }
 
-    /** 에네이 CPU llama.cpp 서버(OpenAI 호환). base-url이 비어 있으면 쓰지 않는다. */
+    /**
+     * 에네이 CPU llama.cpp 서버(OpenAI 호환, 오프라인 연구용). base-url이 비어 있으면 쓰지 않는다(기본 꺼짐).
+     * model은 서버가 올린 모델 이름표일 뿐이다. 운영에서 중국 모델을 쓰지 않으므로(2026-12-17) 켤 때 비중국 모델을 올린다.
+     */
     public static class Eney {
         private String baseUrl = "";
-        private String model = "qwen2.5-7b-instruct-q4_k_m";
+        private String model = "eney-local";
         private int maxTokens = 768;
         private int timeoutSeconds = 60;
 

@@ -17,7 +17,7 @@ const NEWSTART_PATH = path.resolve(__dirname, '../../main/resources/static/js/ne
  * 1. 백엔드가 내려주는 `sources[{kind,title,url}]`를 답변 아래 실제로 보여준다(이전엔 폐기했다).
  * 2. 내부 표기·provider·model·debug 정보는 화면에 나오지 않는다. kind는 사용자 언어로 바꿔 쓴다.
  * 3. 링크는 http/https만 만들고, 역링크 회피(rel=noopener noreferrer)와 새 탭 규칙을 지킨다.
- *    프론트 abort 상한(300s)은 서버 체인 상한(NVIDIA 180s + Qwen fallback 90s = 270s)보다 크다.
+ *    프론트 abort 상한(300s)은 서버 체인 상한(NVIDIA 180s + Luna fallback 90s = 270s)보다 크다.
  */
 
 if (!MiniElement.prototype.scrollIntoView) {

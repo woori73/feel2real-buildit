@@ -65,14 +65,14 @@ class WikiAiRouterClientTest {
   @DisplayName("given 정상 응답 when complete 호출 then 실 서명 헤더 + provider=auto로 요청하고 text·model을 돌려준다")
   void complete_signsRequestAndReturnsText() throws Exception {
     AtomicReference<CapturedRequest> captured = new AtomicReference<>();
-    String baseUrl = startFakeWikiBackend(200, "{\"text\":\"답변\",\"provider\":\"qwen\",\"model\":\"qwen/qwen3.7-flash\"}", captured);
+    String baseUrl = startFakeWikiBackend(200, "{\"text\":\"답변\",\"provider\":\"openai\",\"model\":\"gpt-6-luna\"}", captured);
     WikiAiRouterClient client = clientWithPrincipal(PRINCIPAL, baseUrl);
 
     WikiAiRouterClient.Completion result = client.complete("시스템", "질문", 220);
 
     assertThat(result.ok()).isTrue();
     assertThat(result.text()).isEqualTo("답변");
-    assertThat(result.model()).isEqualTo("qwen/qwen3.7-flash");
+    assertThat(result.model()).isEqualTo("gpt-6-luna");
     assertThat(captured.get().path()).isEqualTo("/api/ai/complete");
     assertThat(captured.get().body()).contains("\"provider\":\"auto\"");
     assertThat(captured.get().body()).contains("\"prompt\":\"질문\"");
@@ -100,7 +100,7 @@ class WikiAiRouterClientTest {
   void complete_translatesNonOkStatusToFailure() throws Exception {
     AtomicReference<CapturedRequest> captured = new AtomicReference<>();
     String baseUrl = startFakeWikiBackend(502,
-        "{\"detail\":{\"message\":\"AI 요청이 많아 잠시 사용할 수 없습니다.\",\"provider\":\"qwen\",\"status\":502}}", captured);
+        "{\"detail\":{\"message\":\"AI 요청이 많아 잠시 사용할 수 없습니다.\",\"provider\":\"openai\",\"status\":502}}", captured);
     WikiAiRouterClient client = clientWithPrincipal(PRINCIPAL, baseUrl);
 
     WikiAiRouterClient.Completion result = client.complete(null, "프롬프트", 220);
@@ -113,7 +113,7 @@ class WikiAiRouterClientTest {
   @DisplayName("given 빈 text 응답 when complete 호출 then 빈 응답으로 실패 처리한다")
   void complete_rejectsBlankText() throws Exception {
     AtomicReference<CapturedRequest> captured = new AtomicReference<>();
-    String baseUrl = startFakeWikiBackend(200, "{\"text\":\"   \",\"provider\":\"qwen\",\"model\":\"m\"}", captured);
+    String baseUrl = startFakeWikiBackend(200, "{\"text\":\"   \",\"provider\":\"openai\",\"model\":\"m\"}", captured);
     WikiAiRouterClient client = clientWithPrincipal(PRINCIPAL, baseUrl);
 
     WikiAiRouterClient.Completion result = client.complete(null, "프롬프트", 220);

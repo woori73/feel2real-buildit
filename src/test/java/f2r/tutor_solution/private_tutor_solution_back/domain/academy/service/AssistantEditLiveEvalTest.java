@@ -28,7 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * 실제 AI 엔진(Muse Spark → Qwen)으로 수정 의도 해석 품질을 재는 측정 하네스. <b>기본은 건너뛴다</b>(자격 증명이 있는 환경에서만).
+ * 실제 AI 엔진(Muse Spark → Wiki Router)으로 수정 의도 해석 품질을 재는 측정 하네스. <b>기본은 건너뛴다</b>(자격 증명이 있는 환경에서만).
  *
  * <pre>ASSISTANT_EVAL_LIVE=true ./gradlew test --tests '*AssistantEditLiveEvalTest'</pre>
  *

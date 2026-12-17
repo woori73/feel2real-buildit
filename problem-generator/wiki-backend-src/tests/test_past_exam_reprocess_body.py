@@ -232,7 +232,7 @@ VISION_HTML = (
 
 
 def _vision_result(text=VISION_HTML):
-    return ai_router.ProviderResult(text, 'openrouter', ai_router.QWEN_MODEL, 'server')
+    return ai_router.ProviderResult(text, 'openrouter', ai_router.VISION_MODEL, 'server')
 
 
 class ReprocessImageBodyTest(unittest.TestCase):
@@ -277,9 +277,9 @@ class ReprocessImageBodyTest(unittest.TestCase):
         self.assertEqual('html', result['body_format'])
         self.assertEqual(1, result['has_body'])
         self.assertGreater(result['body_chars'], 0)
-        # vision에는 data URL(JPEG)로 전달되고 기존 QWEN 모델을 재사용한다.
+        # vision에는 data URL(JPEG)로 전달되고 VISION_MODEL(비중국)을 쓴다.
         model, _, content = vision.call_args.args
-        self.assertEqual(ai_router.QWEN_MODEL, model)
+        self.assertEqual(ai_router.VISION_MODEL, model)
         image_parts = [p for p in content if p.get('type') == 'image_url']
         self.assertEqual(1, len(image_parts))
         self.assertTrue(image_parts[0]['image_url']['url'].startswith('data:image/jpeg;base64,'))

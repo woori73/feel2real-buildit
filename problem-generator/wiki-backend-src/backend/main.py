@@ -1012,7 +1012,7 @@ def ai_providers():
 @app.get('/api/ai/openrouter/free-models')
 def openrouter_models():
     """Public-safe model metadata only; the OpenRouter credential remains server-side."""
-    return {'models': ai_router.openrouter_free_models(), 'autoModel': ai_router.FREE_ROUTER}
+    return {'models': ai_router.openrouter_free_models(), 'autoModel': ai_router.TEXT_CHAIN_LABEL}
 
 
 @app.get('/api/runs')
@@ -1557,7 +1557,7 @@ def _extract_image_past_exam_body(blob: bytes, source_name: str) -> tuple[str, s
         {'type': 'image_url', 'image_url': {'url': data_url}},
     ]
     try:
-        ai = ai_router.generate_multimodal(ai_router.QWEN_MODEL, _IMAGE_EXAM_SYSTEM, content)
+        ai = ai_router.generate_multimodal(ai_router.VISION_MODEL, _IMAGE_EXAM_SYSTEM, content)
     except Exception as exc:
         _handle_gemini_error(exc)
     html_text = re.sub(r'^\s*```(?:html)?|```\s*$', '', (ai.text or '').strip(), flags=re.I)
@@ -2487,7 +2487,7 @@ def assistant_chat(payload: AssistantRequest):
     fallback, needed = _assistant_fallback(entities, context, payload.attachments)
     route, action = _attachment_route(payload.attachments, message, entities['goal'])
     text, model = fallback, 'rules-fallback'
-    if payload.api_key.strip() or payload.openrouter_api_key.strip() or os.getenv('GEMINI_API_KEY', '').strip() or os.getenv('OPENROUTER_API_KEY', '').strip():
+    if payload.api_key.strip() or payload.openrouter_api_key.strip() or os.getenv('GEMINI_API_KEY', '').strip() or os.getenv('OPENROUTER_API_KEY', '').strip() or os.getenv('OPENAI_API_KEY', '').strip():
         minimal_context = json.dumps({'goal': entities['goal'], 'school': entities['school'], 'grade': entities['grade'], 'exam': entities['exam'], **context, 'attachments': [a.name for a in payload.attachments]}, ensure_ascii=False)
         recent = payload.history[-6:]
         prompt = f'확인된 컨텍스트: {minimal_context}\n최근 대화: ' + json.dumps([m.model_dump() for m in recent], ensure_ascii=False) + f'\n사용자 요청: {message}\n부족한 항목: {json.dumps(needed, ensure_ascii=False)}. 확인된 사실만 사용해 자연스럽게 답하고, 정적 기능 목록을 반복하지 마라.'
@@ -2643,8 +2643,6 @@ def _handle_gemini_error(exc):
             message = 'AI 요청이 많아 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
         elif status == 504:
             message = 'AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.'
-        elif status in (502, 503) and exc.provider == 'ox-alpha':
-            message = 'Ox Alpha 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.'
         raise HTTPException(status_code=status, detail={'code': getattr(exc, 'code', 'QUESTION_WIKI_AI_ERROR'), 'message': message, 'provider': exc.provider, 'status': status, 'retryable': getattr(exc, 'retryable', False)})
     if isinstance(exc, pl.GeminiCallError):
         if exc.http_status in (401, 403):
@@ -2805,6 +2803,7 @@ def compare_questions(payload: AbComparisonRequest):
     with get_db() as conn:
         twin = _load_twin(conn, payload.twin_id, payload.school, payload.grade, payload.exam)
     results, errors = {}, {}
+    # 'ox-alpha'는 예전 저장 키다. 지금은 기본 체인(Gemini Flash → OpenAI Luna)으로 가고 실제 모델은 결과 model에 남는다.
     for provider in ('gemini', 'ox-alpha'):
         try:
             results[provider] = _ab_generate(provider, payload, twin)
@@ -6425,12 +6424,12 @@ class SchoolPrintPage(BaseModel):
     image_data_url: str = ''
 
 class SchoolPrintReconstructRequest(BaseModel):
-    model: str = ai_router.QWEN_MODEL
+    model: str = ai_router.VISION_MODEL
     metadata: dict = Field(default_factory=dict)
     pages: list[SchoolPrintPage]
 
 class SchoolPrintPatchRequest(BaseModel):
-    model: str = ai_router.QWEN_MODEL
+    model: str = ai_router.VISION_MODEL
     instruction: str
     html: str
     canonical_json: Optional[dict] = None
@@ -6466,7 +6465,7 @@ def patch_school_print_html(payload: SchoolPrintPatchRequest):
     if not payload.instruction.strip() or not payload.html.strip():raise HTTPException(status_code=400,detail='현재 HTML과 수정 지시가 필요합니다.')
     system='''학교 프린트 HTML 부분 수정기다. 사용자가 지적한 부분만 고치고 다른 문구·순서·표·스타일은 바꾸지 않는다. 전체 재작성과 내용 창작, background-image를 금지한다. {"html":string,"canonicalJson":object} JSON만 반환하고 blocks/version/editedHtml을 동기화한다.'''
     request=json.dumps({'instruction':payload.instruction,'currentHtml':payload.html,'canonicalJson':payload.canonical_json or {}},ensure_ascii=False)
-    try:ai=ai_router.generate('qwen',system,request,temperature=.1)
+    try:ai=ai_router.generate('auto',system,request,temperature=.1)
     except Exception as exc:_handle_gemini_error(exc)
     result=_school_print_json(ai.text);html=str(result.get('html') or '').strip()
     if not html:raise HTTPException(status_code=502,detail='수정된 HTML이 비어 있습니다.')
@@ -6508,7 +6507,7 @@ class WrongRestorePage(BaseModel):
 
 
 class WrongRestoreRequest(BaseModel):
-    model: str = ai_router.QWEN_MODEL
+    model: str = ai_router.VISION_MODEL
     metadata: dict = Field(default_factory=dict)
     pages: list[WrongRestorePage]
 

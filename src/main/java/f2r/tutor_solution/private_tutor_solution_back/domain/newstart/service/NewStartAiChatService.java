@@ -34,8 +34,8 @@ import java.util.Set;
  * 승인(REVIEW→ACTIVE)은 admin 승인 워크플로를 거친 자료만 이곳에 도달한다.
  *
  * <p>LLM transport는 NewStart 독립 경로다(공용 Wiki AI Router를 경유하지 않는다). 조사 사다리와
- * 근거 우선순위는 그대로 두고, 마지막 모델 호출만 NVIDIA DIRECT → 기술적 실패 시 OpenRouter
- * Qwen DIRECT 1회로 교체된다. NewStart에 model ID hard-code는 두지 않고 설정으로만 갖는다.
+ * 근거 우선순위는 그대로 두고, 마지막 모델 호출만 설정한 primary → 기술적 실패 시 OpenAI Luna
+ * DIRECT 1회로 교체된다. NewStart에 model ID hard-code는 두지 않고 설정으로만 갖는다.
  */
 @Service
 public class NewStartAiChatService {

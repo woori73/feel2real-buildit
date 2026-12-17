@@ -5,7 +5,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.MetaMu
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmCompletion;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmTransport;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NvidiaNimLlmTransport;
-import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.OpenRouterQwenLlmTransport;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.WikiRouterLlmTransport;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.OpenAiLunaLlmTransport;
 import org.slf4j.Logger;
@@ -19,8 +18,8 @@ import org.springframework.stereotype.Component;
  * <p>지피지기의 {@code NewStartLlmClient}와 동일한 호출 계약을 따른다:
  * 정상 경로 primary 1회, 기술적 실패 시에만 fallback 1회. 그 이상 재시도 없음.
  *
- * <p>transport 빈(WikiRouter/Meta/NVIDIA/OpenRouter)은 NewStart와 공유한다 (인프라 재사용).
- * OpenAI Luna는 두 상담 서비스가 답변 transport만 공유한다.
+ * <p>transport 빈(WikiRouter/Meta/NVIDIA/OpenAI Luna)은 NewStart와 공유한다 (인프라 재사용).
+ * fallback은 OpenAI Luna다(2026-12-17부터 중국 모델을 쓰지 않는다).
  * primary 선택만 {@code app.admissions.llm.primary} 설정으로 분리한다.
  * NewStart 운영 코드는 변경하지 않는다.
  *
@@ -47,11 +46,10 @@ public class AdmissionsLlmClient {
             WikiRouterLlmTransport wikiRouter,
             NvidiaNimLlmTransport nvidia,
             MetaMuseSparkLlmTransport metaMuseSpark,
-            OpenRouterQwenLlmTransport openRouter,
-      OpenAiLunaLlmTransport luna,
+            OpenAiLunaLlmTransport luna,
             AdmissionsEneyLlmTransport eney) {
         this(eneyOrSelected(properties, wikiRouter, nvidia, metaMuseSpark, luna, eney),
-                usesEney(properties, eney) ? metaMuseSpark : openRouter);
+                usesEney(properties, eney) ? metaMuseSpark : luna);
         log.info("admissions llm primary={} fallback={}", this.primary.name(), this.fallback.name());
     }
 

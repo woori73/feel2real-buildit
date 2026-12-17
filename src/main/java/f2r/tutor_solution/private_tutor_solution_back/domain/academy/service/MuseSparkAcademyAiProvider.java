@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  *       NewStart에서 검증된 {@link MetaMuseSparkLlmTransport}를 재사용한다.
  *       연결 방식·인증 설정은 NewStart와 동일하며, NewStart 코드는 수정하지 않는다.</li>
  *   <li>폴백: {@link WikiRouterAcademyAiProvider} —
- *       기존 Qwen 체인 ({@code qwen/qwen3.7-flash} → {@code ox-alpha} → {@code openrouter/free}).
+ *       내신Wiki AI Router 체인 (Gemini Flash → OpenAI Luna, 2026-12-17부터 중국 모델 없음).
  *       Muse Spark의 기술적 실패({@code fallbackEligible=true}) 시에만 탄다.</li>
  * </ol>
  *
@@ -79,13 +79,13 @@ public class MuseSparkAcademyAiProvider implements AiProvider {
     }
 
     if (Thread.currentThread().isInterrupted()) {
-      // 호출부가 취소했다(서버 응답 한도 초과 등). 아무도 기다리지 않는 폴백(Wiki Router → Qwen 체인)을 새로 시작하면
+      // 호출부가 취소했다(서버 응답 한도 초과 등). 아무도 기다리지 않는 폴백(Wiki Router 체인)을 새로 시작하면
       // 의미 없는 호출과 비용만 늘므로 건너뛴다.
       log.info("buildit ai fallback skipped (caller cancelled) museSparkMs={}", sparkMs);
       return AiCompletion.failed("cancelled");
     }
 
-    // 폴백: 기존 Qwen 체인
+    // 폴백: 내신Wiki AI Router 체인
     long fallbackStarted = System.nanoTime();
     AiCompletion fallbackResult = wikiRouterProvider.complete(prompt, limits);
     long fallbackMs = (System.nanoTime() - fallbackStarted) / 1_000_000;

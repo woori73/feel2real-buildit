@@ -11,10 +11,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 2026-10-01 결정: 지피지기 LLM primary = 기존 내신Wiki AI Router(Qwen). NVIDIA Nemotron은 primary에서 제외하되 보존한다.
+ * 2026-10-01 결정: 지피지기 LLM primary = 기존 내신Wiki AI Router. NVIDIA Nemotron은 primary에서 제외하되 보존한다.
  * Router 호출은 근거가 이미 조립된 system prompt를 그대로 전달할 뿐이며 어떤 secret도 다루지 않는다.
  */
-@DisplayName("지피지기 LLM primary — 기존 Wiki AI Router(Qwen), NVIDIA 보존")
+@DisplayName("지피지기 LLM primary — 기존 Wiki AI Router, NVIDIA 보존")
 class WikiRouterPrimaryTest {
 
   private static NewStartLlmTransport named(String name) {
@@ -51,13 +51,13 @@ class WikiRouterPrimaryTest {
   void routerSuccess_passesPromptThrough() {
     WikiAiRouterClient client = mock(WikiAiRouterClient.class);
     when(client.complete("시스템+근거", "질문", 4000))
-        .thenReturn(new WikiAiRouterClient.Completion(true, "전자책에서는 이렇게 진행됐습니다.", null, "openrouter", "qwen/qwen3.7-flash"));
+        .thenReturn(new WikiAiRouterClient.Completion(true, "전자책에서는 이렇게 진행됐습니다.", null, "openai", "gpt-6-luna"));
 
     NewStartLlmCompletion c = new WikiRouterLlmTransport(client).complete("시스템+근거", "질문", 4000);
 
     assertThat(c.ok()).isTrue();
     assertThat(c.text()).isEqualTo("전자책에서는 이렇게 진행됐습니다.");
-    assertThat(c.model()).isEqualTo("qwen/qwen3.7-flash");
+    assertThat(c.model()).isEqualTo("gpt-6-luna");
     verify(client).complete("시스템+근거", "질문", 4000);
   }
 
@@ -86,7 +86,7 @@ class WikiRouterPrimaryTest {
       @Override public String name() { return "fb"; }
       @Override public NewStartLlmCompletion complete(String s, String p, int m) {
         fallbackCalls[0]++;
-        return NewStartLlmCompletion.success("fallback 답변", "openrouter", "qwen");
+        return NewStartLlmCompletion.success("fallback 답변", "openai-luna", "gpt-6-luna");
       }
     };
 

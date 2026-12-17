@@ -172,7 +172,7 @@ class NvidiaNimLlmTransportTest {
   }
 
   @Test
-  @DisplayName("given NVIDIA_API_KEY 미설정 when complete then 네트워크를 타지 않고 Qwen으로 넘기지 않는다")
+  @DisplayName("given NVIDIA_API_KEY 미설정 when complete then 네트워크를 타지 않고 fallback으로 넘기지 않는다")
   void complete_withoutKeyDoesNotCallNetwork() throws Exception {
     AtomicInteger hits = new AtomicInteger();
     AtomicReference<String> capturedBody = new AtomicReference<>();
@@ -185,7 +185,7 @@ class NvidiaNimLlmTransportTest {
     NewStartLlmCompletion result = transport(baseUrl, "").complete("시스템", "질문", 4000);
 
     assertThat(result.ok()).isFalse();
-    // 키 미설정은 기술적 실패가 아니라 설정 상태 → fallback(Qwen) 대상으로 넘기지 않는다
+    // 키 미설정은 기술적 실패가 아니라 설정 상태 → fallback 대상으로 넘기지 않는다
     assertThat(result.fallbackEligible()).isFalse();
     // 내부 provider·사유를 회원 응답으로 내리지 않고 통제된 안내만 돌려준다
     assertThat(result.errorMessage()).doesNotContain("NVIDIA", "NIM", "OpenRouter", "키");

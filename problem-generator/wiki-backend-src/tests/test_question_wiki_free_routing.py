@@ -10,20 +10,25 @@ sys.path.insert(0, str(BACKEND))
 import ai_router  # noqa: E402
 
 
-class QuestionWikiQwenRoutingTest(unittest.TestCase):
+class QuestionWikiRoutingTest(unittest.TestCase):
     MARKER = ('QUESTION_WIKI_PRIVATE_REFERENCE_REQUEST: '
               '{"questionWiki":true,"questionWikiId":31,"grade":2,"examYear":2026,'
               '"questionNo":31,"type":"vocabulary"}')
 
+    def setUp(self):
+        env = patch.dict(os.environ, {'OPENAI_API_KEY': '', 'SITEWIDE_LUNA_ENABLED': ''})
+        env.start()
+        self.addCleanup(env.stop)
+
     def _response(self, model=None):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps({
-            'model': model or ai_router.QWEN_MODEL,
+            'model': model or ai_router.TEXT_FALLBACK_MODEL,
             'choices': [{'message': {'content': '{"ok":true}'}}],
         }).encode()
         return response
 
-    def test_question_wiki_uses_qwen37_with_throughput_routing_and_fallbacks(self):
+    def test_question_wiki_uses_gemini_flash_fallback_with_throughput_routing(self):
         schema = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}}, 'required': ['ok']}
         with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'server-key'}), \
              patch('private_reference_bank.enrich_prompt', side_effect=lambda p: p), \
@@ -32,27 +37,26 @@ class QuestionWikiQwenRoutingTest(unittest.TestCase):
             ai_router.generate('openrouter-free', 'system', 'variant\n' + self.MARKER, schema=schema)
         self.assertEqual(1, call.call_count)
         body = json.loads(call.call_args.args[0].data)
-        self.assertEqual('qwen/qwen3.7-flash', body['model'])
+        self.assertEqual('google/gemini-3.7-flash', body['model'])
         self.assertNotIn('models', body)
         self.assertEqual({'sort': 'throughput', 'allow_fallbacks': True}, body['provider'])
         self.assertEqual('json_schema', body['response_format']['type'])
-        self.assertNotEqual(ai_router.FREE_ROUTER, body['model'])
 
-    def test_non_question_wiki_openrouter_free_keeps_existing_router_without_provider_override(self):
+    def test_non_question_wiki_openrouter_free_key_uses_default_chain_without_provider_override(self):
         with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'server-key'}), \
-             patch('urllib.request.urlopen', return_value=self._response(ai_router.FREE_ROUTER)) as call:
+             patch('urllib.request.urlopen', return_value=self._response()) as call:
             ai_router.generate('openrouter-free', 'system', 'ordinary free request')
         body = json.loads(call.call_args.args[0].data)
-        self.assertEqual(ai_router.FREE_ROUTER, body['model'])
+        self.assertEqual(ai_router.TEXT_FALLBACK_MODEL, body['model'])
         self.assertNotIn('models', body)
         self.assertNotIn('provider', body)
 
-    def test_generic_qwen_keeps_existing_routing_without_provider_override(self):
+    def test_legacy_qwen_key_routes_to_non_chinese_model_without_provider_override(self):
         with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'server-key'}), \
              patch('urllib.request.urlopen', return_value=self._response()) as call:
-            ai_router.generate('qwen', 'system', 'ordinary qwen request')
+            ai_router.generate('qwen', 'system', 'ordinary request')
         body = json.loads(call.call_args.args[0].data)
-        self.assertEqual(ai_router.QWEN_MODEL, body['model'])
+        self.assertEqual(ai_router.TEXT_FALLBACK_MODEL, body['model'])
         self.assertNotIn('provider', body)
 
     def test_quality_retry_keeps_question_wiki_throughput_routing(self):
@@ -66,10 +70,12 @@ class QuestionWikiQwenRoutingTest(unittest.TestCase):
         for provider_call in call.call_args_list:
             body = json.loads(provider_call.args[0].data)
             self.assertEqual({'sort': 'throughput', 'allow_fallbacks': True}, body['provider'])
-            self.assertEqual(ai_router.QWEN_MODEL, body['model'])
+            self.assertEqual(ai_router.TEXT_FALLBACK_MODEL, body['model'])
 
-    def test_qwen_model_is_existing_server_model(self):
-        self.assertEqual('qwen/qwen3.7-flash', ai_router.QWEN_MODEL)
+    def test_router_has_no_chinese_model_constants(self):
+        source = (BACKEND / 'ai_router.py').read_text(encoding='utf-8').lower()
+        for banned in ('qwen/', 'z-ai/', 'glm-', 'deepseek/', 'moonshot', 'minimax/', 'openrouter/free', 'stealth/ox-alpha'):
+            self.assertNotIn(banned, source)
 
 
 if __name__ == '__main__':

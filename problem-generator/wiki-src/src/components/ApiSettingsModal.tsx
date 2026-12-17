@@ -24,8 +24,7 @@ export default function ApiSettingsModal({open,onClose,onSaved}:Props){
     <header><div><p className="kicker">AI ROUTER SETTINGS</p><h2>기본 AI 설정</h2><p>API 키는 서버에서 안전하게 관리됩니다.</p></div><button className="modal-close" onClick={onClose}>×</button></header>
     <p className="settings-help">{luna?'GPT-6 Luna · 서버 API 연결':`Gemini 서버 ${gemini?'연결됨':'미연결'} · OpenRouter 서버 ${openrouter?'연결됨':'미연결'}`}</p>
     <label className="api-key-field">기본 AI<select value={provider} onChange={e=>setProvider(e.target.value)}>
-      <option value="auto">{luna?'GPT-6 Luna':'자동 · Qwen3.7 Flash'}</option>{!luna&&<><option value="openrouter:google/gemini-3.7-flash">Gemini 3.7 Flash · 기본/추천 문제 제작</option>
-      <option value="openrouter-free">OpenRouter 무료 자동</option><option value="ox-alpha">Ox Alpha Experimental</option>
+      <option value="auto">{luna?'GPT-6 Luna':'자동 · GPT-6 Gemini Flash → Luna'}</option>{!luna&&<><option value="openrouter:google/gemini-3.7-flash">Gemini 3.7 Flash · 기본/추천 문제 제작</option>
       {models.map(m=><option key={m.id} value={'openrouter:'+m.id}>{m.name}{m.structuredOutput?' · JSON':''}{m.contextLength?' · '+Math.round(m.contextLength/1000)+'k':''}</option>)}
       </>}
     </select></label>

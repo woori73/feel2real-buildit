@@ -4,9 +4,19 @@ from dataclasses import dataclass
 import prompt_logic as pl
 import private_reference_bank
 DEFAULT_PROVIDER_TIMEOUT_SECONDS=45.0;_LOG=logging.getLogger(__name__)
-MODELS_URL='https://openrouter.ai/api/v1/models';CHAT_URL='https://openrouter.ai/api/v1/chat/completions';FREE_ROUTER='openrouter/free'
-QUESTION_WIKI_FREE_MODELS=('z-ai/glm-5.2:free','liquid/lfm-2.5-2.6b:free')
-QWEN_PROVIDER='openrouter';QWEN_MODEL='qwen/qwen3.7-flash';GEMINI_PROBLEM_MODEL='google/gemini-3.7-flash';LUNA_MODEL='gpt-6-luna';_models_cache=(0.0,[])
+MODELS_URL='https://openrouter.ai/api/v1/models';CHAT_URL='https://openrouter.ai/api/v1/chat/completions'
+GEMINI_PROBLEM_MODEL='google/gemini-3.7-flash';LUNA_MODEL='gpt-6-luna';_models_cache=(0.0,[])
+# 2026-12-17 원장 결정: 운영 경로에서 중국 모델을 쓰지 않는다.
+# 글·사진: Gemini Flash(OpenRouter, 값싼 기본) → (실패·키 없음) OpenAI Luna.
+TEXT_FALLBACK_MODEL=GEMINI_PROBLEM_MODEL;VISION_MODEL=GEMINI_PROBLEM_MODEL;OPENROUTER_PROVIDER='openrouter'
+# 화면 표시용 체인 이름. 'gpt-6-luna'만 보내면 화면이 Luna 전용 모드로 오해하므로 체인 전체를 적는다.
+TEXT_CHAIN_LABEL=f'{TEXT_FALLBACK_MODEL} → {LUNA_MODEL}'
+# 예전 화면·저장값이 보내는 선택 키. 모두 위 기본 체인으로 간다(실제 모델은 응답에 그대로 표시).
+LEGACY_CHAIN_KEYS=('auto','qwen','ox-alpha','openrouter-free')
+# OpenRouter에서 직접 고를 수 있는 모델 제작사(비중국). 이 밖의 모델은 기본 체인으로 돌린다.
+ALLOWED_OPENROUTER_VENDORS=('google/','openai/','anthropic/','meta-llama/','mistralai/','x-ai/','microsoft/','nvidia/','cohere/','amazon/')
+def allowed_openrouter_model(model):
+    return isinstance(model,str) and model.strip().lower().startswith(ALLOWED_OPENROUTER_VENDORS)
 def provider_timeout_seconds():
     try:value=float(os.getenv('AI_PROVIDER_TIMEOUT_SECONDS',DEFAULT_PROVIDER_TIMEOUT_SECONDS))
     except ValueError:value=DEFAULT_PROVIDER_TIMEOUT_SECONDS
@@ -35,7 +45,7 @@ def openrouter_free_models(force=False):
     request=urllib.request.Request(MODELS_URL,headers={'Accept':'application/json','User-Agent':'BuildIt-Wiki/1.0'})
     try:
         with urllib.request.urlopen(request,timeout=min(provider_timeout_seconds(),20)) as response:payload=json.loads(response.read().decode())
-        models=[_normalized(x) for x in payload.get('data',[]) if _free(x)];models=sorted((m for m in models if m['id'] and m['textGeneration']),key=lambda m:(not m['structuredOutput'],-(m['contextLength'] or 0),m['name']));_models_cache=(now,models);return models
+        models=[_normalized(x) for x in payload.get('data',[]) if _free(x) and allowed_openrouter_model(x.get('id'))];models=sorted((m for m in models if m['id'] and m['textGeneration']),key=lambda m:(not m['structuredOutput'],-(m['contextLength'] or 0),m['name']));_models_cache=(now,models);return models
     except Exception:return _models_cache[1]
 def luna_enabled():
     return os.getenv('SITEWIDE_LUNA_ENABLED', '').lower() in ('true', '1', 'yes')
@@ -90,7 +100,12 @@ def availability():
             'serverKeyConfigured': ready, 'model': LUNA_MODEL, 'free': False}
             for name in ('auto', 'qwen', 'gpt-5.6-luna', 'gpt-6-luna', 'gemini', 'openrouter', 'openrouter-free', 'ox-alpha')}
         return {'defaultProvider': 'auto', 'defaultModel': LUNA_MODEL, 'providers': providers}
-    gemini,openrouter=_server_keys();return {'defaultProvider':'auto','defaultModel':QWEN_MODEL,'providers':{'qwen':{'available':bool(openrouter),'experimental':False,'serverKeyConfigured':bool(openrouter),'model':QWEN_MODEL},'gpt-5.6-luna':{'available':False,'experimental':True,'serverKeyConfigured':False,'model':LUNA_MODEL,'purpose':'future-transform-review'},'gemini':{'available':bool(gemini),'experimental':False,'serverKeyConfigured':bool(gemini),'model':'gemini-flash'},'openrouter':{'available':bool(openrouter),'experimental':False,'serverKeyConfigured':bool(openrouter)},'openrouter-free':{'available':bool(openrouter),'experimental':False,'serverKeyConfigured':bool(openrouter),'model':FREE_ROUTER},'ox-alpha':{'available':bool(openrouter),'experimental':True,'serverKeyConfigured':bool(openrouter),'model':os.getenv('OX_ALPHA_MODEL','stealth/ox-alpha')}}}
+    gemini,openrouter=_server_keys();chain_model=TEXT_CHAIN_LABEL;chain_ready=bool(_openai_key() or openrouter)
+    chain={'available':chain_ready,'experimental':False,'serverKeyConfigured':chain_ready,'model':chain_model}
+    providers={name:dict(chain) for name in LEGACY_CHAIN_KEYS if name!='auto'}
+    providers.update({'gpt-5.6-luna':{'available':False,'experimental':True,'serverKeyConfigured':False,'model':LUNA_MODEL,'purpose':'future-transform-review'},'gemini':{'available':bool(gemini),'experimental':False,'serverKeyConfigured':bool(gemini),'model':'gemini-flash'},'openrouter':{'available':bool(openrouter),'experimental':False,'serverKeyConfigured':bool(openrouter)}})
+    return {'defaultProvider':'auto','defaultModel':chain_model,'providers':providers}
+def _openai_key():return os.getenv('OPENAI_API_KEY','').strip()
 def _openrouter(key,model,provider,system,prompt,schema,temperature,models=None,provider_routing=None):
     schema=strict_object_schema(schema) if schema else None
     if schema:prompt+='\n\n반드시 다음 JSON Schema를 따르는 JSON 객체만 반환하라:\n'+json.dumps(schema,ensure_ascii=False)
@@ -118,21 +133,30 @@ def _openrouter_request(key,model,provider,system,prompt,schema,temperature,forc
     except urllib.error.URLError as exc:raise ProviderError('OpenRouter 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.',provider,502) from exc
     except json.JSONDecodeError as exc:raise ProviderError('OpenRouter 응답을 해석하지 못했습니다.',provider,502,'QUESTION_WIKI_FREE_AI_INVALID_RESPONSE',True) from exc
     finally:_LOG.info('ai_provider_done provider=%s model=%s routing=%s provider_total_ms=%.2f',provider,model,provider_routing,(time.perf_counter()-started)*1000)
+def _luna_multimodal(content):
+    parts = []
+    for part in content:
+        if part.get('type') == 'text':
+            parts.append({'type': 'input_text', 'text': part.get('text', '')})
+        elif part.get('type') == 'image_url':
+            image = part.get('image_url')
+            url = image.get('url', '') if isinstance(image, dict) else image
+            if not isinstance(url, str) or not url:
+                raise ProviderError('이미지 입력이 올바르지 않습니다.', 'openai', 400)
+            parts.append({'type': 'input_image', 'image_url': url})
+        else:
+            raise ProviderError('지원하지 않는 이미지 입력입니다.', 'openai', 400)
+    return parts
 def generate_multimodal(model,system,content,temperature=.15):
-    if luna_enabled():
-        parts = []
-        for part in content:
-            if part.get('type') == 'text':
-                parts.append({'type': 'input_text', 'text': part.get('text', '')})
-            elif part.get('type') == 'image_url':
-                image = part.get('image_url')
-                url = image.get('url', '') if isinstance(image, dict) else image
-                if not isinstance(url, str) or not url:
-                    raise ProviderError('이미지 입력이 올바르지 않습니다.', 'openai', 400)
-                parts.append({'type': 'input_image', 'image_url': url})
-            else:
-                raise ProviderError('지원하지 않는 이미지 입력입니다.', 'openai', 400)
-        return _luna(system, parts)
+    """사진 읽기. 비중국 모델만 쓴다: 허용 목록 밖 model(예전 저장값 포함)은 VISION_MODEL로 바꾼다."""
+    if luna_enabled():return _luna(system,_luna_multimodal(content))
+    model=model if allowed_openrouter_model(model) else VISION_MODEL
+    try:return _openrouter_multimodal(model,system,content,temperature)
+    except ProviderError as exc:
+        if not _openai_key():raise
+        _LOG.warning('vision_fallback_to_luna provider=%s status=%s',exc.provider,exc.status)
+        return _luna(system,_luna_multimodal(content))
+def _openrouter_multimodal(model,system,content,temperature):
     _,openrouter=_server_keys()
     if not openrouter:raise ProviderError('OpenRouter 서버 키가 설정되지 않았습니다.','openrouter',503)
     body={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':content}],'temperature':temperature};request=urllib.request.Request(CHAT_URL,data=json.dumps(body,ensure_ascii=False).encode(),method='POST',headers={'Authorization':f'Bearer {openrouter}','Content-Type':'application/json','HTTP-Referer':'https://feel2real.com','X-Title':'BuildIt Wiki'})
@@ -154,42 +178,42 @@ def _question_wiki_checked_call(openrouter,model,provider_name,system,prompt,sch
     if issues:
         _LOG.warning('question_wiki_output_rejected_final issues=%s model=%s',issues,result.model);raise ProviderError('선택한 문제 유형과 생성 결과가 일치하지 않아 차단했습니다. 다시 생성해 주세요.',provider_name,422,'QUESTION_WIKI_FREE_AI_INVALID_RESPONSE',True)
     return result
+def _luna_checked(system,prompt,schema,question_wiki):
+    result=_luna(system,prompt,schema)
+    if not question_wiki:return result
+    issues=private_reference_bank.output_issues(prompt,result.text)
+    if not issues:return result
+    retry_prompt=prompt+'\n\nQUALITY RETRY: previous output rejected for '+','.join(issues)+'. Regenerate ONCE, obey TYPE CONTRACT; instruction, problem, answer and explanation must match.'
+    result=_luna(system,retry_prompt,schema)
+    if private_reference_bank.output_issues(prompt,result.text):
+        raise ProviderError('선택한 문제 유형과 생성 결과가 일치하지 않아 차단했습니다. 다시 생성해 주세요.','openai',422,'QUESTION_WIKI_FREE_AI_INVALID_RESPONSE',True)
+    return result
+def _openrouter_text(openrouter,model,provider_name,system,prompt,schema,temperature,question_wiki):
+    if not openrouter:raise ProviderError('OpenRouter 서버 키가 설정되지 않았습니다.',provider_name,503)
+    if question_wiki:return _question_wiki_checked_call(openrouter,model,provider_name,system,prompt,schema,temperature,None)
+    return _openrouter(openrouter,model,provider_name,system,prompt,schema,temperature)
 def generate(provider,system,prompt,*,schema=None,temperature=.25,gemini_key='',openrouter_key='',allow_noncritical_fallback=False):
-    requested=provider or 'auto';gemini_server,openrouter_server=_server_keys();gemini=gemini_server;openrouter=openrouter_server;question_wiki=requested=='openrouter-free' and private_reference_bank.has_request(prompt)
+    """글 생성. 기본 체인 = Gemini Flash(OpenRouter) → OpenAI Luna. 중국 모델은 부르지 않는다.
+    allow_noncritical_fallback은 예전 호출 호환용이며, 기본 체인은 늘 두 단계로 넘어간다."""
+    requested=provider or 'auto';gemini,openrouter=_server_keys();question_wiki=requested=='openrouter-free' and private_reference_bank.has_request(prompt)
     if question_wiki:
         try:prompt=private_reference_bank.enrich_prompt(prompt)
         except private_reference_bank.ReferenceNotFoundError as exc:raise ProviderError('현재 문항의 변형 Reference를 찾지 못했습니다.',requested,422,'QUESTION_WIKI_REFERENCE_NOT_FOUND',False) from exc
-    if luna_enabled():
-        result = _luna(system, prompt, schema)
-        if not question_wiki:
-            return result
-        issues = private_reference_bank.output_issues(prompt, result.text)
-        if not issues:
-            return result
-        retry_prompt = prompt + '\n\nQUALITY RETRY: previous output rejected for ' + ','.join(issues) + '. Regenerate ONCE, obey TYPE CONTRACT; instruction, problem, answer and explanation must match.'
-        result = _luna(system, retry_prompt, schema)
-        if private_reference_bank.output_issues(prompt, result.text):
-            raise ProviderError('선택한 문제 유형과 생성 결과가 일치하지 않아 차단했습니다. 다시 생성해 주세요.', 'openai', 422, 'QUESTION_WIKI_FREE_AI_INVALID_RESPONSE', True)
-        return result
-    candidates=['qwen','ox-alpha','openrouter-free'] if requested=='auto' and allow_noncritical_fallback else ['qwen'] if requested=='auto' else [requested];last_error=None
-    for candidate in candidates:
-        try:
-            if candidate=='gemini':
-                if not gemini:raise ProviderError('Gemini 서버 키가 설정되지 않았습니다.',candidate)
-                text=pl.call_gemini_structured(gemini,system,prompt,schema,temperature) if schema else pl.call_gemini_text(gemini,system,prompt,temperature);return ProviderResult(text,'gemini','gemini-flash','server')
-            if candidate=='gpt-5.6-luna':raise ProviderError('GPT-5.6 Luna는 향후 변형문제 제작·중요 검수 확장용이며 아직 연결되지 않았습니다.',candidate,503)
-            if candidate in ('qwen','ox-alpha','openrouter-free') or candidate.startswith('openrouter:'):
-                if not openrouter:raise ProviderError('OpenRouter 서버 키가 설정되지 않았습니다.',candidate)
-                if question_wiki:
-                    model=QWEN_MODEL;models=None;provider_name=QWEN_PROVIDER
-                elif candidate=='qwen':model=QWEN_MODEL;models=None;provider_name=QWEN_PROVIDER
-                elif candidate=='ox-alpha':model=os.getenv('OX_ALPHA_MODEL','stealth/ox-alpha');models=None;provider_name=candidate
-                elif candidate=='openrouter-free':model=FREE_ROUTER;models=None;provider_name=candidate
-                else:model=candidate.removeprefix('openrouter:');models=None;provider_name=candidate
-                if question_wiki:return _question_wiki_checked_call(openrouter,model,provider_name,system,prompt,schema,temperature,models)
-                return _openrouter(openrouter,model,provider_name,system,prompt,schema,temperature,models=models)
-            raise ProviderError('지원하지 않는 AI provider입니다.',candidate,400)
-        except Exception as exc:
-            last_error=exc
-            if requested!='auto':raise
-    raise last_error or ProviderError('사용 가능한 서버 AI credential이 없습니다.',requested)
+    if luna_enabled():return _luna_checked(system,prompt,schema,question_wiki)
+    if requested=='gemini':
+        if not gemini:raise ProviderError('Gemini 서버 키가 설정되지 않았습니다.',requested)
+        text=pl.call_gemini_structured(gemini,system,prompt,schema,temperature) if schema else pl.call_gemini_text(gemini,system,prompt,temperature);return ProviderResult(text,'gemini','gemini-flash','server')
+    if requested=='gpt-5.6-luna':raise ProviderError('GPT-5.6 Luna는 향후 변형문제 제작·중요 검수 확장용이며 아직 연결되지 않았습니다.',requested,503)
+    if requested.startswith('openrouter:'):
+        model=requested.removeprefix('openrouter:')
+        if allowed_openrouter_model(model):return _openrouter_text(openrouter,model,requested,system,prompt,schema,temperature,question_wiki)
+        _LOG.warning('openrouter_model_not_allowed model=%s -> default chain',model)
+    elif requested not in LEGACY_CHAIN_KEYS:raise ProviderError('지원하지 않는 AI provider입니다.',requested,400)
+    steps=(lambda:_openrouter_text(openrouter,TEXT_FALLBACK_MODEL,OPENROUTER_PROVIDER,system,prompt,schema,temperature,question_wiki),
+           lambda:_luna_checked(system,prompt,schema,question_wiki))
+    first_error=None
+    for step in steps:
+        try:return step()
+        except ProviderError as exc:
+            first_error=first_error or exc;_LOG.warning('ai_chain_step_failed provider=%s status=%s',exc.provider,exc.status)
+    raise first_error

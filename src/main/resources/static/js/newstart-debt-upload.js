@@ -17,7 +17,7 @@
   }
 
   /**
-   * 서버 Vision API로 이미지 분석 (Qwen 3.7 Flash).
+   * 서버 Vision API로 이미지 분석 (Meta Muse Spark).
    * 브라우저 내 OCR의 인식률 문제를 해결하기 위해 서버 사이드 분석으로 교체.
    */
   async function analyzeViaApi(file) {

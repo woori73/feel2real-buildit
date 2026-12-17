@@ -19,7 +19,7 @@ import java.util.List;
 public enum ServiceKey {
   ANTHROPIC_API_KEY("Claude 열쇠", "코디·채점·시험지 분석(Claude)", Apply.NOW, null, "ANTHROPIC_API_KEY"),
   CODI_OPENAI_API_KEY("ChatGPT 열쇠", "코디 ChatGPT 대화", Apply.NOW, null, "CODI_OPENAI_KEY_FILE"),
-  OPENROUTER_API_KEY("OpenRouter 열쇠", "지피지기 예비 답변", Apply.NOW, null, "OPENROUTER_API_KEY"),
+  OPENROUTER_API_KEY("OpenRouter 열쇠", "지금은 쓰지 않음(예전 지피지기 예비 답변)", Apply.NOW, null, "OPENROUTER_API_KEY"),
   NVIDIA_API_KEY("NVIDIA 열쇠", "지피지기 비교용 답변", Apply.NOW, null, "NVIDIA_API_KEY"),
   META_VISION_API_KEY("Meta 사진 읽기 열쇠", "채무 사진·시험지 사진 읽기", Apply.NOW, null, "META_VISION_API_KEY"),
   META_JIPJIGI_API_KEY("Meta 지피지기 열쇠", "지피지기 답변", Apply.NOW, null, "META_JIPJIGI_API_KEY"),

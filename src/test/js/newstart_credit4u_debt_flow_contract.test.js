@@ -71,7 +71,7 @@ test('JPG·PNG·WebP·PDF 선택과 서버 AI 분석·수정 후 명시적 저�
   assert.match(home, /id="ns-debt-upload">Credit4U 자료 올리기<\/button>/);
   assert.match(home, /id="ns-debt-analysis-results"/);
   assert.match(home, /서버의 AI로 분석하며, 원본 이미지는 저장하지 않습니다/);
-  // 서버 Vision API(Qwen) 분석: 브라우저 Tesseract 대신 /api/newstart/debt-image/analyze 호출
+  // 서버 Vision API 분석: 브라우저 Tesseract 대신 /api/newstart/debt-image/analyze 호출
   assert.match(uploadJs, /\/api\/newstart\/debt-image\/analyze/);
   assert.match(uploadJs, /fetch\(/);
   assert.doesNotMatch(uploadJs, /Tesseract|workerBlobURL|XMLHttpRequest|localStorage|sessionStorage/);

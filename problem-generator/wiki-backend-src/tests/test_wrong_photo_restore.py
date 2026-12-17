@@ -35,7 +35,7 @@ class WrongPhotoRestoreTest(unittest.TestCase):
                 '<mark>판독 필요: 선택지 3번</mark></p></section></article>')
         canonical = {'sections': [], 'blocks': [], 'version': 3}
         ai_result = main.ai_router.ProviderResult(
-            json.dumps({'html': html, 'canonicalJson': canonical}), 'openrouter', 'qwen/qwen3.7-flash', 'server')
+            json.dumps({'html': html, 'canonicalJson': canonical}), 'openrouter', 'google/gemini-3.7-flash', 'server')
         pages = [
             main.WrongRestorePage(page=1, name='wrong-1.jpg', ocr_text='1. Choose the correct word: She goes to school.',
                                   image_data_url='data:image/jpeg;base64,AAA'),
@@ -45,12 +45,12 @@ class WrongPhotoRestoreTest(unittest.TestCase):
 
         # when: 복원 엔드포인트를 호출한다.
         with patch.object(main.ai_router, 'generate_multimodal', return_value=ai_result) as generate:
-            result = main.restore_student_wrong_photo(main.WrongRestoreRequest(model='qwen/qwen3.7-flash',
+            result = main.restore_student_wrong_photo(main.WrongRestoreRequest(model='google/gemini-3.7-flash',
                                                                                metadata={'student': '김민준'}, pages=pages))
 
         # then: 학교 프린트 복원기와 동일한 멀티모달 계약(OCR 텍스트 + 이미지)으로 호출되고,
         model, system, content = generate.call_args.args[:3]
-        self.assertEqual('qwen/qwen3.7-flash', model)
+        self.assertEqual('google/gemini-3.7-flash', model)
         self.assertIn('source of truth', system)
         self.assertIn('창작', system)
         self.assertIn('판독 필요', system)
@@ -74,7 +74,7 @@ class WrongPhotoRestoreTest(unittest.TestCase):
         # given: 정상 복원 결과.
         ai_result = main.ai_router.ProviderResult(
             json.dumps({'html': '<section><h2>문항 1</h2><p>원래 문제</p></section>', 'canonicalJson': {}}),
-            'openrouter', 'qwen/qwen3.7-flash', 'server')
+            'openrouter', 'google/gemini-3.7-flash', 'server')
         payload = main.WrongRestoreRequest(pages=[
             main.WrongRestorePage(page=1, name='wrong.jpg', ocr_text='1. 원래 문제', image_data_url='data:image/jpeg;base64,AAA')])
 
@@ -102,7 +102,7 @@ class WrongPhotoRestoreTest(unittest.TestCase):
 
     def test_empty_ai_html_is_a_restore_failure(self):
         # given: AI가 빈 HTML을 반환.
-        ai_result = main.ai_router.ProviderResult('{"html":"","canonicalJson":{}}', 'openrouter', 'qwen/qwen3.7-flash', 'server')
+        ai_result = main.ai_router.ProviderResult('{"html":"","canonicalJson":{}}', 'openrouter', 'google/gemini-3.7-flash', 'server')
         payload = main.WrongRestoreRequest(pages=[
             main.WrongRestorePage(page=1, name='wrong.jpg', ocr_text='1. 원래 문제', image_data_url='data:image/jpeg;base64,AAA')])
 
