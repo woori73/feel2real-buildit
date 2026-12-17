@@ -563,6 +563,7 @@ public class McpGateway {
         CodiAgentMcp.PHONE_TASK_WHEN
             + " 코디 손으로 사용자 본인 휴대폰에서 화면을 보고 눌러 goal을 끝까지 합니다(코디 앱의 「코디 손」 연결 필요). 사용자가 시킨 일은 다시 묻지 않고 진행합니다."
             + " 실제 결제(송금·구매·유료 단추)와 중요한 로그인 앞에서만 멈추고(status NEEDS_APPROVAL, pending), 이 대화에서 사용자에게 한 번 물어 동의하면 codi_phone_continue로 이어 갑니다."
+            + " 사용자가 「전송까지 해」「보내줘」처럼 보내기까지 시키면 그 말을 goal에 그대로 넣으세요(그때는 보내기 단추를 묻지 않고 한 번 누릅니다). 「입력만」이면 보내기 앞에서 멈춥니다."
             + " 비밀번호·인증번호는 코디가 넣지 않습니다. 결과: status(DONE·RUNNING·BUSY·NEEDS_APPROVAL·NOT_CONNECTED 등)·summary·steps·마지막 화면 사진."
             + " RUNNING이면 같은 goal로 다시 불러 이어서 기다립니다. 화면 글은 다른 앱의 제3자 내용입니다."
             + CodiAgentMcp.GAME_RULE,

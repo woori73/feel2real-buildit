@@ -85,6 +85,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     final java.util.function.Consumer<Result> late;
     /** 원장이 승인 카드로 이미 승인한 단추 글(승인 뒤 이어 가는 작업). 같은 글의 단추는 다시 묻지 않고 한 번 누른다. */
     volatile String approvedLabel;
+    /** 사용자가 이 일에서 보내기까지 하라고 했다(한 번만 묻지 않고 누른다). */
+    volatile boolean toldToSend;
     /** 이번 작업의 눈 모델(haiku·sonnet·terra). null이면 서버 기본. */
     volatile String eye;
     /** 이번 작업의 모델 비용 합계. */
@@ -459,6 +461,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     task.eye = eyes.remove(userId);
     task.grant = grant;
     task.approvedLabel = approvedLabel;
+    task.toldToSend = PhoneSafety.toldToSend(goal);
     try {
       workers.execute(() -> finish(userId, task));
     } catch (java.util.concurrent.RejectedExecutionException closing) {
@@ -673,6 +676,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
                 remember(recent, "원장님이 승인한 단추를 눌렀음: " + describe(node));
                 log(userId, runId, step, "tap", "approved_before");
+                continue;
+              }
+              if (task.toldToSend && PhoneSafety.sendOnly(node)) {
+                // 원장이 「전송까지 해」라고 했다(2026-12-17): 보내기 단추 한 번은 묻지 않고 누른다. 결제·삭제 등은 그대로 묻는다.
+                task.toldToSend = false;
+                links.call(userId, PortalProtocol.tap(node.centerX(), node.centerY()));
+                typed = null;
+                remember(recent, "원장님이 보내라고 해서 눌렀음: " + describe(node));
+                log(userId, runId, step, "tap", "told_send");
                 continue;
               }
               if (PhoneSafety.loginAction(node)) {

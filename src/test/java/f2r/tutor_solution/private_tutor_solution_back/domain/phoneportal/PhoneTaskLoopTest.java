@@ -299,7 +299,7 @@ class PhoneTaskLoopTest {
     moves.add(move("phone_tap", "node", 1));
 
     // when
-    var result = loop(5, 60).run(7, "방에 보내 줘");
+    var result = loop(5, 60).run(7, "방에 답장 써 줘");
 
     // then
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
@@ -348,12 +348,27 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenOwnerSaidSendToo_whenSendButton_thenTapsOnceWithoutAsking() {
+    // given: 원장 2026-12-17 「사용자가 전송도 하라고 하면 전송까지」
+    var phone = phone(7, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "나와의 채팅에 안녕하세요 쓰고 전송까지 해");
+
+    // then: 묻지 않고(pending 없음) 전송을 한 번 눌렀다
+    assertThat(result.pendingId()).isNull();
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+  }
+
+  @Test
   void givenPausedSend_whenOwnerApprovesTwice_thenExactlyOneTapRuns() {
     // given
     var phone = phone(7, state("카카오톡", button("전송", 2000)));
     moves.add(move("phone_tap", "node", 1));
     var loop = loop(5, 60);
-    var paused = loop.run(7, "보내 줘");
+    var paused = loop.run(7, "답장 써 줘");
 
     // when
     var first = loop.approve(7, paused.pendingId());
@@ -375,7 +390,7 @@ class PhoneTaskLoopTest {
     var theirs = phone(8, state("카카오톡", button("전송", 2000)));
     moves.add(move("phone_tap", "node", 1));
     var loop = loop(5, 60);
-    var paused = loop.run(7, "보내 줘");
+    var paused = loop.run(7, "답장 써 줘");
 
     // when
     var stolen = loop.approve(8, paused.pendingId());
@@ -393,7 +408,7 @@ class PhoneTaskLoopTest {
     var phone = phone(7, state("카카오톡", button("전송", 2000)));
     moves.add(move("phone_tap", "node", 1));
     var loop = loop(5, 60);
-    var paused = loop.run(7, "보내 줘");
+    var paused = loop.run(7, "답장 써 줘");
     phone.answer("state", params -> state("카카오톡", button("다른 버튼", 900)));
 
     // when
@@ -435,7 +450,7 @@ class PhoneTaskLoopTest {
     var phone = phone(7, state("카카오톡", button("전송", 2000)));
     moves.add(move("phone_tap", "node", 1));
     var loop = loop(5, 60);
-    var paused = loop.run(7, "보내 줘");
+    var paused = loop.run(7, "답장 써 줘");
     now = now.plus(Duration.ofMinutes(11));
 
     // when
@@ -452,7 +467,7 @@ class PhoneTaskLoopTest {
     var phone = phone(7, state("카카오톡", button("전송", 2000)));
     moves.add(move("phone_tap", "node", 1));
     var loop = loop(5, 60);
-    var paused = loop.run(7, "보내 줘");
+    var paused = loop.run(7, "답장 써 줘");
     int sentBefore = phone.sent.size();
 
     // when

@@ -241,4 +241,28 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.finalAction(button("삭제"))).isTrue();
     assertThat(PhoneSafety.finalAction(button("보내기"))).isTrue();
   }
+
+  @Test
+  void givenUserSaidSendToo_whenReadingGoal_thenToldToSend() {
+    // given / when / then: 「전송까지 해」「보내줘」는 보내기까지, 「입력만」「전송은 누르지 말고」는 아니다
+    assertThat(PhoneSafety.toldToSend("나와의 채팅에 안녕하세요 쓰고 전송까지 해")).isTrue();
+    assertThat(PhoneSafety.toldToSend("엄마에게 카톡으로 곧 간다고 보내줘")).isTrue();
+    assertThat(PhoneSafety.toldToSend("입력칸에 안녕하세요라고 입력만 합니다")).isFalse();
+    assertThat(PhoneSafety.toldToSend("입력하고 전송 단추는 누르지 말고 멈춥니다")).isFalse();
+    assertThat(PhoneSafety.toldToSend("유튜브 열어")).isFalse();
+  }
+
+  @Test
+  void givenSendAndPayButtons_whenSendOnly_thenOnlyPlainSend() {
+    // given
+    var send = button("전송");
+    var pay = button("결제하고 보내기");
+    var price = button("₩3,300 보내기");
+    var open = button("열기");
+    // when / then: 결제·가격이 섞인 단추는 보내기만이 아니다
+    assertThat(PhoneSafety.sendOnly(send)).isTrue();
+    assertThat(PhoneSafety.sendOnly(pay)).isFalse();
+    assertThat(PhoneSafety.sendOnly(price)).isFalse();
+    assertThat(PhoneSafety.sendOnly(open)).isFalse();
+  }
 }
