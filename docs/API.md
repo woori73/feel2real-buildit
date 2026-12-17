@@ -291,7 +291,7 @@
 
 ### ✅ 지피지기 LLM primary = 기존 내신Wiki AI Router (2026-10-01 결정)
 
-- `/api/newstart/ai/chat`·`/chat/official`의 LLM 호출 primary를 **기존 Wiki AI Router(`WikiAiRouterClient`, `provider=auto` → 2026-12-17부터 OpenAI Luna → Gemini Flash)**로 바꿨다. NVIDIA NIM Nemotron은 응답시간이 29초~180초 초과로 크게 변동해(2026-09-30~10-01 LIVE 실측, 10-01 STEP 1이 180초 timeout) primary에서 제외했다.
+- `/api/newstart/ai/chat`·`/chat/official`의 LLM 호출 primary를 **기존 Wiki AI Router(`WikiAiRouterClient`, `provider=auto` → 2026-12-17부터 Gemini Flash → OpenAI Luna)**로 바꿨다. NVIDIA NIM Nemotron은 응답시간이 29초~180초 초과로 크게 변동해(2026-09-30~10-01 LIVE 실측, 10-01 STEP 1이 180초 timeout) primary에서 제외했다.
 - NewStart RAG(전자책·운영자 경험·카페/상담 사례, STEP 2 공식자료)는 그대로다. **NewStart가 먼저 검색·조립한 근거 system prompt를 Router에 전달해 답변만 생성**하며 Router 모델이 RAG를 하지 않는다. STEP 1 → 안내문 → STEP 2의 2단계 구조·사례 우선 원칙도 그대로다.
 - Wiki Router의 설정·모델·API key는 변경·복사하지 않는다(NewStart 코드는 어떤 secret도 읽지 않는다). 응답 provider/model은 Router가 돌려준 값을 로그에만 남긴다.
 - 선택 설정: `app.newstart.llm.primary`(환경변수 `NEWSTART_LLM_PRIMARY`) = `wiki-router`(기본) | `meta` | `nvidia` | `openai`. NVIDIA transport·설정은 삭제하지 않고 비교·재사용용으로 보존한다. fallback은 OpenAI Luna DIRECT(`OPENAI_API_KEY`가 있을 때만 동작). 2026-12-17 원장 결정으로 OpenRouter Qwen fallback은 제거했다.
@@ -4247,10 +4247,10 @@ StackOverflow식 2계층 Q&A(`/community`): **질문(posts) → 답변(answers)*
 
 ### ✅ Wiki AI Router / A/B API
 
-- `GET /problem-generator/wiki/api/ai/providers`: OpenAI/Gemini/OpenRouter의 server-key availability와 모델 ID만 반환한다. 예전 선택 키의 `model`과 `defaultModel`은 기본 체인 이름(`gpt-6-luna → google/gemini-3.7-flash`)이다. 키 값은 반환하지 않는다.
+- `GET /problem-generator/wiki/api/ai/providers`: OpenAI/Gemini/OpenRouter의 server-key availability와 모델 ID만 반환한다. 예전 선택 키의 `model`과 `defaultModel`은 기본 체인 이름(`google/gemini-3.7-flash → gpt-6-luna`)이다. 키 값은 반환하지 않는다.
 - `GET /problem-generator/wiki/api/ai/openrouter/free-models`: 백엔드가 OpenRouter 공식 `/api/v1/models`를 조회해 허용 제작사(비중국)의 무료 text-generation 모델만 반환한다. `autoModel`은 기본 체인 이름이다. `:free` 또는 prompt/completion 가격이 모두 0인 모델을 무료로 판정하며 `id`, `name`, `contextLength`, `structuredOutput`만 노출한다. 조회 실패 시 마지막 성공 cache 또는 빈 목록을 반환한다.
 - `POST /problem-generator/wiki/api/questions/generate`: `provider=auto|gemini|openrouter-free|ox-alpha|openrouter:<model-id>`를 받는다. 일반 UI는 API 키를 전송하지 않으며 서버 `GEMINI_API_KEY`/`OPENROUTER_API_KEY`를 사용한다. legacy request key 필드는 관리자·개발 호환용 optional override로만 유지한다.
-- `auto`·`qwen`·`ox-alpha`·`openrouter-free`는 기본 체인(OpenAI Luna → Gemini Flash)을 쓴다. 명시적으로 고른 `gemini`·허용 제작사 `openrouter:<model>`은 실패해도 다른 결과로 바꾸지 않는다.
+- `auto`·`qwen`·`ox-alpha`·`openrouter-free`는 기본 체인(Gemini Flash → OpenAI Luna)을 쓴다. 명시적으로 고른 `gemini`·허용 제작사 `openrouter:<model>`은 실패해도 다른 결과로 바꾸지 않는다.
 - 성공 응답은 실제 `provider`, `model`을 반환한다. 키 원문은 응답·DB·로그에 저장하지 않는다.
 - `POST /problem-generator/wiki/api/questions/ab-compare`: 같은 school/grade/exam/twin/types/grammar/passage 계약을 Gemini와 Ox Alpha에 각각 전송하고 provider별 `resultId`, `model`, 검증된 questions를 반환한다. 한 provider 실패 시 다른 결과와 provider별 오류를 반환한다.
 - `POST /problem-generator/wiki/api/questions/ab-evaluations` 및 `GET .../ab-evaluations`: 기존 A/B 평가 저장·조회 계약을 유지한다.
@@ -4556,7 +4556,7 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
 
 ### Wiki AI 오류/timeout 계약
 
-- OpenRouter 단일 호출은 `AI_PROVIDER_TIMEOUT_SECONDS`(기본 90초, 10~120초 범위)로 제한한다. 기본 체인은 OpenAI Luna → Gemini Flash(OpenRouter) 순이며, 명시적 `gemini`·`openrouter:<model>` 선택은 fallback하지 않는다.
+- OpenRouter 단일 호출은 `AI_PROVIDER_TIMEOUT_SECONDS`(기본 90초, 10~120초 범위)로 제한한다. 기본 체인은 Gemini Flash → OpenAI Luna(OpenRouter) 순이며, 명시적 `gemini`·`openrouter:<model>` 선택은 fallback하지 않는다.
 - AI 실패 응답은 `detail: { message, provider, status }` JSON으로 정규화한다. 429/502/504의 게이트웨이 HTML이나 외부 provider 원문을 브라우저에 전달하지 않는다.
 - 문제 생성 성공 응답과 Assistant 응답은 실제 `provider`, `model`을 포함한다.
 

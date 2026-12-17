@@ -40,40 +40,42 @@ class AiRouterTest(unittest.TestCase):
             {'type': 'message', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': text}]}]}).encode()
         return response
 
-    def test_legacy_keys_use_luna_first_and_report_real_model(self):
-        # given: 예전 화면 선택 키(qwen·ox-alpha·openrouter-free·auto)와 OpenAI 서버 키
+    def test_legacy_keys_use_gemini_flash_first_and_report_real_model(self):
+        # given: 예전 화면 선택 키(qwen·ox-alpha·openrouter-free·auto)와 서버 키 둘 다
         for provider in ('auto', 'qwen', 'ox-alpha', 'openrouter-free'):
             with self.subTest(provider=provider), \
                  patch.dict(os.environ, {'OPENAI_API_KEY': 'server-openai', 'OPENROUTER_API_KEY': 'server-key'}), \
-                 patch('urllib.request.urlopen', return_value=self._luna_ok()) as call:
+                 patch('urllib.request.urlopen', return_value=self._openrouter_ok()) as call:
                 # when
                 result = ai_router.generate(provider, 'system', 'hello')
-            # then: OpenAI Luna 1회, 실제 모델 표시
-            self.assertEqual('https://api.openai.com/v1/responses', call.call_args.args[0].full_url)
-            self.assertEqual(('openai', 'gpt-6-luna', 'Luna 응답'), (result.provider, result.model, result.text))
+            # then: 값싼 Gemini Flash 1회, 실제 모델 표시
+            self.assertEqual(ai_router.CHAT_URL, call.call_args.args[0].full_url)
+            self.assertEqual('google/gemini-3.7-flash', json.loads(call.call_args.args[0].data)['model'])
+            self.assertEqual(('openrouter', 'google/gemini-3.7-flash', '응답'), (result.provider, result.model, result.text))
             self.assertEqual(1, call.call_count)
 
-    def test_without_openai_key_chain_falls_back_to_gemini_flash_on_openrouter(self):
+    def test_without_openai_key_chain_uses_gemini_flash_on_openrouter(self):
         # given: OpenAI 키 없음, OpenRouter 키만 있음(지금 서버 상태)
         with patch.dict(os.environ, {'OPENAI_API_KEY': '', 'OPENROUTER_API_KEY': 'server-key'}), \
              patch('urllib.request.urlopen', return_value=self._openrouter_ok()) as call:
             # when
             result = ai_router.generate('qwen', 'system', 'hello')
-        # then: Luna는 네트워크 없이 건너뛰고 Gemini Flash 1회
+        # then: Gemini Flash 1회로 끝남(Luna 호출 없음)
         self.assertEqual(1, call.call_count)
         self.assertEqual(ai_router.CHAT_URL, call.call_args.args[0].full_url)
         self.assertEqual('google/gemini-3.7-flash', json.loads(call.call_args.args[0].data)['model'])
         self.assertEqual(('openrouter', 'google/gemini-3.7-flash', '응답'), (result.provider, result.model, result.text))
 
-    def test_luna_failure_falls_back_to_gemini_flash_once(self):
-        # given: Luna가 시간 초과
+    def test_gemini_flash_failure_falls_back_to_luna_once(self):
+        # given: Gemini Flash가 시간 초과
         with patch.dict(os.environ, {'OPENAI_API_KEY': 'server-openai', 'OPENROUTER_API_KEY': 'server-key'}), \
-             patch('urllib.request.urlopen', side_effect=[TimeoutError(), self._openrouter_ok()]) as call:
+             patch('urllib.request.urlopen', side_effect=[TimeoutError(), self._luna_ok()]) as call:
             # when
             result = ai_router.generate('auto', 'system', 'hello')
-        # then
+        # then: Luna로 한 번 넘어감
         self.assertEqual(2, call.call_count)
-        self.assertEqual('google/gemini-3.7-flash', result.model)
+        self.assertEqual('https://api.openai.com/v1/responses', call.call_args.args[0].full_url)
+        self.assertEqual(('openai', 'gpt-6-luna'), (result.provider, result.model))
 
     def test_no_keys_raises_without_network(self):
         with patch.dict(os.environ, {'OPENAI_API_KEY': '', 'OPENROUTER_API_KEY': ''}), patch('urllib.request.urlopen') as call:

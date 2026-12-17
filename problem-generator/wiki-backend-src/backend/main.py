@@ -2803,7 +2803,7 @@ def compare_questions(payload: AbComparisonRequest):
     with get_db() as conn:
         twin = _load_twin(conn, payload.twin_id, payload.school, payload.grade, payload.exam)
     results, errors = {}, {}
-    # 'ox-alpha'는 예전 저장 키다. 지금은 기본 체인(OpenAI Luna → Gemini Flash)으로 가고 실제 모델은 결과 model에 남는다.
+    # 'ox-alpha'는 예전 저장 키다. 지금은 기본 체인(Gemini Flash → OpenAI Luna)으로 가고 실제 모델은 결과 model에 남는다.
     for provider in ('gemini', 'ox-alpha'):
         try:
             results[provider] = _ab_generate(provider, payload, twin)

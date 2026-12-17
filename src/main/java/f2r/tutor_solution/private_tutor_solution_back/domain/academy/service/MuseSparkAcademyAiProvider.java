@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  *       NewStart에서 검증된 {@link MetaMuseSparkLlmTransport}를 재사용한다.
  *       연결 방식·인증 설정은 NewStart와 동일하며, NewStart 코드는 수정하지 않는다.</li>
  *   <li>폴백: {@link WikiRouterAcademyAiProvider} —
- *       내신Wiki AI Router 체인 (OpenAI Luna → Gemini Flash, 2026-12-17부터 중국 모델 없음).
+ *       내신Wiki AI Router 체인 (Gemini Flash → OpenAI Luna, 2026-12-17부터 중국 모델 없음).
  *       Muse Spark의 기술적 실패({@code fallbackEligible=true}) 시에만 탄다.</li>
  * </ol>
  *

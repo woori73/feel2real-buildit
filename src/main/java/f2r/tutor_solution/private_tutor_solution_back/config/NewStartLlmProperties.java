@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * NewStart 지피지기 DIRECT LLM 설정. primary는 {@code app.newstart.llm.primary}로 고른다:
- * {@code wiki-router}(내신Wiki AI Router — OpenAI Luna → Gemini Flash),
+ * {@code wiki-router}(내신Wiki AI Router — Gemini Flash → OpenAI Luna),
  * {@code meta}(Meta Muse Spark DIRECT),
  * {@code nvidia}(NVIDIA NIM Nemotron, 보존),
  * {@code openai}(OpenAI Luna DIRECT).

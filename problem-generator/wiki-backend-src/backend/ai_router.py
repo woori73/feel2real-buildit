@@ -7,10 +7,10 @@ DEFAULT_PROVIDER_TIMEOUT_SECONDS=45.0;_LOG=logging.getLogger(__name__)
 MODELS_URL='https://openrouter.ai/api/v1/models';CHAT_URL='https://openrouter.ai/api/v1/chat/completions'
 GEMINI_PROBLEM_MODEL='google/gemini-3.7-flash';LUNA_MODEL='gpt-6-luna';_models_cache=(0.0,[])
 # 2026-12-17 원장 결정: 운영 경로에서 중국 모델을 쓰지 않는다.
-# 글: OpenAI Luna → (실패·키 없음) Gemini Flash(OpenRouter). 사진: Gemini Flash(OpenRouter) → OpenAI Luna.
+# 글·사진: Gemini Flash(OpenRouter, 값싼 기본) → (실패·키 없음) OpenAI Luna.
 TEXT_FALLBACK_MODEL=GEMINI_PROBLEM_MODEL;VISION_MODEL=GEMINI_PROBLEM_MODEL;OPENROUTER_PROVIDER='openrouter'
 # 화면 표시용 체인 이름. 'gpt-6-luna'만 보내면 화면이 Luna 전용 모드로 오해하므로 체인 전체를 적는다.
-TEXT_CHAIN_LABEL=f'{LUNA_MODEL} → {TEXT_FALLBACK_MODEL}'
+TEXT_CHAIN_LABEL=f'{TEXT_FALLBACK_MODEL} → {LUNA_MODEL}'
 # 예전 화면·저장값이 보내는 선택 키. 모두 위 기본 체인으로 간다(실제 모델은 응답에 그대로 표시).
 LEGACY_CHAIN_KEYS=('auto','qwen','ox-alpha','openrouter-free')
 # OpenRouter에서 직접 고를 수 있는 모델 제작사(비중국). 이 밖의 모델은 기본 체인으로 돌린다.
@@ -193,7 +193,7 @@ def _openrouter_text(openrouter,model,provider_name,system,prompt,schema,tempera
     if question_wiki:return _question_wiki_checked_call(openrouter,model,provider_name,system,prompt,schema,temperature,None)
     return _openrouter(openrouter,model,provider_name,system,prompt,schema,temperature)
 def generate(provider,system,prompt,*,schema=None,temperature=.25,gemini_key='',openrouter_key='',allow_noncritical_fallback=False):
-    """글 생성. 기본 체인 = OpenAI Luna → Gemini Flash(OpenRouter). 중국 모델은 부르지 않는다.
+    """글 생성. 기본 체인 = Gemini Flash(OpenRouter) → OpenAI Luna. 중국 모델은 부르지 않는다.
     allow_noncritical_fallback은 예전 호출 호환용이며, 기본 체인은 늘 두 단계로 넘어간다."""
     requested=provider or 'auto';gemini,openrouter=_server_keys();question_wiki=requested=='openrouter-free' and private_reference_bank.has_request(prompt)
     if question_wiki:
@@ -209,11 +209,11 @@ def generate(provider,system,prompt,*,schema=None,temperature=.25,gemini_key='',
         if allowed_openrouter_model(model):return _openrouter_text(openrouter,model,requested,system,prompt,schema,temperature,question_wiki)
         _LOG.warning('openrouter_model_not_allowed model=%s -> default chain',model)
     elif requested not in LEGACY_CHAIN_KEYS:raise ProviderError('지원하지 않는 AI provider입니다.',requested,400)
-    steps=(lambda:_luna_checked(system,prompt,schema,question_wiki),
-           lambda:_openrouter_text(openrouter,TEXT_FALLBACK_MODEL,OPENROUTER_PROVIDER,system,prompt,schema,temperature,question_wiki))
-    last_error=None
+    steps=(lambda:_openrouter_text(openrouter,TEXT_FALLBACK_MODEL,OPENROUTER_PROVIDER,system,prompt,schema,temperature,question_wiki),
+           lambda:_luna_checked(system,prompt,schema,question_wiki))
+    first_error=None
     for step in steps:
         try:return step()
         except ProviderError as exc:
-            last_error=exc;_LOG.warning('ai_chain_step_failed provider=%s status=%s',exc.provider,exc.status)
-    raise last_error
+            first_error=first_error or exc;_LOG.warning('ai_chain_step_failed provider=%s status=%s',exc.provider,exc.status)
+    raise first_error

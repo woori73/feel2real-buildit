@@ -70,7 +70,7 @@ class QuestionWikiContractTest {
     assertThat(js).doesNotContain("htmlFrame.srcdoc").doesNotContain("innerHTML = html");
   }
 
-  @Test @DisplayName("AI 문제제작은 exact-source 비공개 Reference를 서버 AI(OpenAI Luna → Gemini Flash)로 생성하고 기존 Variant로 저장한다")
+  @Test @DisplayName("AI 문제제작은 exact-source 비공개 Reference를 서버 AI(Gemini Flash → OpenAI Luna)로 생성하고 기존 Variant로 저장한다")
   void detailTemplate_hasExactSourceServerFirstAiEntrypoint() throws IOException {
     String html = read("templates/public/question_wiki.html");
     assertThat(html).contains("id=\"qwAiSection\"", "id=\"qwAiToggle\"", "✨ AI 문제제작").contains("data-ai-preset=\"grammar\"", "id=\"qwAiRequest\"", "id=\"qwAiPattern\"").contains("/js/chrome_built_in_ai.js", "/js/question_wiki_ai.js");
