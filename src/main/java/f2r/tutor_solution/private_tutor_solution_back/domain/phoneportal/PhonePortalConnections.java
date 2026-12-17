@@ -40,6 +40,14 @@ public class PhonePortalConnections {
     }
   }
 
+  private org.springframework.context.ApplicationEventPublisher events;
+
+  /** 비서 알림을 넘길 곳(없으면 알림은 버린다). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+    this.events = events;
+  }
+
   static final int CLOSE_REPLACED = 4000;
   static final int CLOSE_REVOKED = 4001;
   static final int CLOSE_FULL = 1013;
@@ -119,6 +127,11 @@ public class PhonePortalConnections {
     var link = links.get(userId);
     if (link == null || link.portal != portal) return;
     link.touched = clock.instant();
+    var notice = PortalProtocol.notice(text);
+    if (notice.isPresent()) {
+      if (events != null) events.publishEvent(new PhoneNotice(userId, notice.get()));
+      return;
+    }
     PortalProtocol.decode(text).ifPresent(reply -> {
       var future = link.pending.remove(reply.id());
       if (future == null) return;

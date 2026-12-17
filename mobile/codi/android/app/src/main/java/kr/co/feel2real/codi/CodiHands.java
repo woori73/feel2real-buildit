@@ -52,6 +52,13 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   private static volatile CodiHands live;
 
   private final ExecutorService work = Executors.newSingleThreadExecutor();
+
+  /** 비서 알림을 서버로 보낸다(같은 :hands 프로세스의 AssistantNoticeListener가 부른다). 손이 꺼져 있으면 false. */
+  static boolean sendNotice(String json) {
+    CodiHands hands = live;
+    HandsSocket link = hands == null ? null : hands.socket;
+    return link != null && link.send(json);
+  }
   private HandsSocket socket;
   private BroadcastReceiver linkReceiver;
   /** 코디가 마지막으로 움직인 때·사람이 다른 앱을 마지막으로 누른 때(부팅 뒤 ms, 0 = 없음). 화면 내용은 남기지 않는다. */

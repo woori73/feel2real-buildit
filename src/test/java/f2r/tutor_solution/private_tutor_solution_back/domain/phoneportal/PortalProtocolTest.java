@@ -126,5 +126,17 @@ class PortalProtocolTest {
     assertThat(PortalProtocol.panel(false).params()).containsEntry("action", 4);
     assertThat(PortalProtocol.panel(true).method()).isEqualTo("global");
   }
-}
 
+  @Test
+  void givenNoticeEvent_whenReadingNotice_thenFieldsAndNotAReply() {
+    // given
+    String text = "{\"event\":\"notice\",\"app\":\"톡톡박사\",\"title\":\"기차표\",\"text\":\"예약하세요\",\"key\":\"k1\"}";
+    // when
+    var notice = PortalProtocol.notice(text);
+    // then
+    org.assertj.core.api.Assertions.assertThat(notice).contains(new PortalProtocol.Notice("톡톡박사", "기차표", "예약하세요", "k1"));
+    org.assertj.core.api.Assertions.assertThat(PortalProtocol.decode(text)).isEmpty();
+    org.assertj.core.api.Assertions.assertThat(PortalProtocol.notice("{\"id\":\"1\",\"result\":{}}")).isEmpty();
+    org.assertj.core.api.Assertions.assertThat(PortalProtocol.notice("not json")).isEmpty();
+  }
+}

@@ -231,6 +231,12 @@ public class CodiHelperPlugin extends Plugin {
         .putExtra(":settings:show_fragment_args", args));
   }
 
+  /** 비서 알림 받기: 알림 접근 설정을 연다. 원장이 「코디 비서 알림」을 켜면 비서 앱 알림이 내 비서방으로 간다. */
+  @PluginMethod
+  public void openNoticeAccess(PluginCall call) {
+    open(call, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+  }
+
   /**
    * 코디 길잡이: 그 단계 설정 화면(restricted = 코디 앱 정보, accessibility = 접근성)을 열고, 그 화면 위에
    * 「어디를 누르세요」를 계속 띄운다. 「코디」가 켜지면 코디로 스스로 돌아온다.

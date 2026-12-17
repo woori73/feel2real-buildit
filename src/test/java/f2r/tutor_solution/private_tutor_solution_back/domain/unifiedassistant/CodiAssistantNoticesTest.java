@@ -11,7 +11,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 class CodiAssistantNoticesTest {
   private final AssistantRoomService rooms = mock(AssistantRoomService.class);
-  private final CodiAssistantNotices notices = new CodiAssistantNotices(rooms);
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository users =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository.class);
+  private final CodiAssistantNotices notices = new CodiAssistantNotices(rooms, users);
   private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "tester", "TUTOR", "s");
 
   @Test
@@ -53,5 +55,17 @@ class CodiAssistantNoticesTest {
     // given / when / then
     assertThat(CodiAssistantNotices.body("제목", "")).isEqualTo("[알림] 제목");
     assertThat(CodiAssistantNotices.body("", "본문")).isEqualTo("[알림] 본문");
+  }
+
+  @Test
+  void givenNoticeFromUnknownUser_whenReceived_thenNothingPosted() {
+    // given
+    when(users.findById(99L)).thenReturn(java.util.Optional.empty());
+    var event = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneNotice(99L,
+        new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PortalProtocol.Notice("뮤즈", "제목", "본문", "k"));
+    // when
+    notices.received(event);
+    // then
+    verifyNoInteractions(rooms);
   }
 }
