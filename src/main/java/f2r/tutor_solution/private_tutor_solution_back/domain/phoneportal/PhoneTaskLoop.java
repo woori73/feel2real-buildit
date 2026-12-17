@@ -959,7 +959,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       String m = failed.getMessage();
       if (m != null && !m.isBlank()) return clip(m.strip(), 80);
     }
-    return failed.getClass().getSimpleName();
+    return failed.getClass().getSimpleName() + where(failed);
+  }
+
+  /** 오류가 난 우리 코드 자리(클래스.메서드) — 메시지는 머리글 값(열쇠)을 담을 수 있어 싣지 않는다. */
+  static String where(Throwable failed) {
+    for (var frame : failed.getStackTrace()) {
+      String c = frame.getClassName();
+      if (c.startsWith("f2r.")) return " @" + c.substring(c.lastIndexOf('.') + 1) + "." + frame.getMethodName();
+    }
+    return "";
   }
 
   private static String reached(Task task) {
