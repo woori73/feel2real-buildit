@@ -350,16 +350,32 @@ class PhoneTaskLoopTest {
   @Test
   void givenOwnerSaidSendToo_whenSendButton_thenTapsOnceWithoutAsking() {
     // given: 원장 2026-12-17 「사용자가 전송도 하라고 하면 전송까지」
-    var phone = phone(7, state("카카오톡", button("전송", 2000)));
-    moves.add(move("phone_tap", "node", 1));
+    var phone = phone(7, state("카카오톡", field("메시지", "", 1900, false), button("전송", 2000)));
+    moves.add(move("phone_type", "node", 1, "text", "안녕하세요"));
+    moves.add(move("phone_tap", "node", 2));
     var loop = loop(5, 60);
 
     // when
     var result = loop.run(7, "나와의 채팅에 안녕하세요 쓰고 전송까지 해");
 
-    // then: 묻지 않고(pending 없음) 전송을 한 번 눌렀다
+    // then: 코디가 쓴 글이라 묻지 않고(pending 없음) 눌렀다(입력칸 누르기 1번 + 전송 1번)
     assertThat(result.pendingId()).isNull();
-    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(1);
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isEqualTo(2);
+  }
+
+  @Test
+  void givenOwnerSaidSendButCodiTypedNothing_whenSendButton_thenStillAsks() {
+    // given: 입력칸에 남이 써 둔 글(코디가 쓰지 않음)
+    var phone = phone(7, state("카카오톡", button("전송", 2000)));
+    moves.add(move("phone_tap", "node", 1));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "전송까지 해");
+
+    // then
+    assertThat(result.pendingId()).isNotNull();
+    assertThat(phone.methods().stream().filter("tap"::equals).count()).isZero();
   }
 
   @Test
@@ -1669,5 +1685,79 @@ class PhoneTaskLoopTest {
 
     // then
     assertThat(why).startsWith("NullPointerException @PhoneTaskLoopTest.").doesNotContain("secret");
+  }
+
+  @Test
+  void givenNoChosenEye_whenInitialEye_thenHaikuIsDefault() {
+    // given
+    String chosen = null;
+
+    // when
+    String eye = PhoneTaskLoop.initialEye(chosen);
+
+    // then
+    assertThat(eye).isEqualTo("haiku");
+  }
+
+  @Test
+  void givenChosenEye_whenInitialEye_thenKept() {
+    // given
+    String chosen = "sonnet";
+
+    // when
+    String eye = PhoneTaskLoop.initialEye(chosen);
+
+    // then
+    assertThat(eye).isEqualTo("sonnet");
+  }
+
+  @Test
+  void givenDefaultHaikuCircling_whenFallbackEye_thenTerra() {
+    // given
+    int staleSteps = 2;
+
+    // when
+    String eye = PhoneTaskLoop.fallbackEye(true, "haiku", staleSteps, 5);
+
+    // then
+    assertThat(eye).isEqualTo("terra");
+  }
+
+  @Test
+  void givenDefaultHaikuTooManySteps_whenFallbackEye_thenTerra() {
+    // given
+    int step = PhoneTaskLoop.FALLBACK_AFTER_STEPS + 1;
+
+    // when
+    String eye = PhoneTaskLoop.fallbackEye(true, "haiku", 0, step);
+
+    // then
+    assertThat(eye).isEqualTo("terra");
+  }
+
+  @Test
+  void givenChosenHaikuOrAlreadyTerra_whenFallbackEye_thenNoChange() {
+    // given
+    int staleSteps = 5;
+
+    // when
+    String chosenHaiku = PhoneTaskLoop.fallbackEye(false, "haiku", staleSteps, 30);
+    String already = PhoneTaskLoop.fallbackEye(true, "terra", staleSteps, 30);
+
+    // then
+    assertThat(chosenHaiku).isNull();
+    assertThat(already).isNull();
+  }
+
+  @Test
+  void givenHaikuMovingFine_whenFallbackEye_thenStaysHaiku() {
+    // given
+    int staleSteps = 0;
+
+    // when
+    String eye = PhoneTaskLoop.fallbackEye(true, "haiku", staleSteps, 3);
+
+    // then
+    assertThat(eye).isNull();
   }
 }
