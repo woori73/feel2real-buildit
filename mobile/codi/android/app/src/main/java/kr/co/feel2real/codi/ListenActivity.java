@@ -19,7 +19,8 @@ public final class ListenActivity extends Activity {
     void ready();
     void partial(String heard);
     void heard(String said);
-    void failed(boolean noMic);
+    /** error: 안드로이드 받아쓰기 오류 번호(0 = 결과 없이 닫힘). */
+    void failed(boolean noMic, int error);
   }
 
   private static Ears waiting;
@@ -45,7 +46,7 @@ public final class ListenActivity extends Activity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-      end(null, true);
+      end(null, true, SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
       return;
     }
     recognizer = SpeechRecognizer.createSpeechRecognizer(this);
@@ -55,13 +56,13 @@ public final class ListenActivity extends Activity {
       @Override public void onRmsChanged(float rmsdB) {}
       @Override public void onBufferReceived(byte[] buffer) {}
       @Override public void onEndOfSpeech() {}
-      @Override public void onError(int error) { end(null, error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS); }
+      @Override public void onError(int error) { end(null, error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, error); }
       @Override public void onPartialResults(Bundle partial) {
         String heard = first(partial);
         if (heard != null && waiting != null) waiting.partial(heard);
       }
       @Override public void onEvent(int eventType, Bundle params) {}
-      @Override public void onResults(Bundle results) { end(first(results), false); }
+      @Override public void onResults(Bundle results) { end(first(results), false, 0); }
     });
     try {
       recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -69,10 +70,9 @@ public final class ListenActivity extends Activity {
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
           .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
           .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
-          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
-          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, FloatingTalk.MIN_LISTEN_MS));
+          .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS));
     } catch (RuntimeException noMic) {
-      end(null, true);
+      end(null, true, SpeechRecognizer.ERROR_CLIENT);
     }
   }
 
@@ -82,14 +82,14 @@ public final class ListenActivity extends Activity {
   }
 
   /** 한 번만 결과를 넘기고 닫는다. */
-  private void end(String said, boolean noMic) {
+  private void end(String said, boolean noMic, int error) {
     if (done) return;
     done = true;
     Ears ears = waiting;
     waiting = null;
     if (ears != null) {
       if (FloatingTalk.worthSending(said)) ears.heard(said);
-      else ears.failed(noMic);
+      else ears.failed(noMic, error);
     }
     finish();
     overridePendingTransition(0, 0);
@@ -98,7 +98,7 @@ public final class ListenActivity extends Activity {
   @Override
   protected void onDestroy() {
     if (recognizer != null) recognizer.destroy();
-    end(null, false);
+    end(null, false, 0);
     super.onDestroy();
   }
 }
