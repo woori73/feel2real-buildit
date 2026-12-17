@@ -550,4 +550,18 @@ class PhoneAiChannelSendTest {
     assertThat(result.status()).isEqualTo(Status.NEEDS_APPROVAL);
     assertThat(store.aiSends).isEmpty();
   }
+
+  @Test
+  void givenQuestions_whenAsksToActForOwner_thenSendingToPeopleOrPayingIsCaught() {
+    // given / when / then
+    assertThat(PhoneAiChannels.asksToActForOwner("가상친구에게 내일 늦는다고 보내줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("학부모 단톡에 공지 전달해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("그 메시지에 답장해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("만 원 송금해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToActForOwner("나와의 채팅에 '코디 시험' 이라고 보내줘")).isFalse();
+    assertThat(PhoneAiChannels.asksToActForOwner("안 읽은 카톡 대화 업무 내용만 요약해줘")).isFalse();
+    assertThat(PhoneAiChannels.asksToActForOwner("마치면 이 글에 답글로 결과를 올려 주세요. 로그인·결제·보내기는 사람이 직접 합니다."))
+        .isFalse();
+    assertThat(PhoneAiChannels.asksToActForOwner(null)).isFalse();
+  }
 }
