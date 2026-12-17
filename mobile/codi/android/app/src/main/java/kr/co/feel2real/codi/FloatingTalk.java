@@ -91,6 +91,29 @@ final class FloatingTalk {
     return noMic ? NO_MIC : MISSED;
   }
 
+  /** 못 들은 까닭을 한 줄 덧붙인다(원장 실사용에서 원인을 바로 알 수 있게). error 0이면 덧붙이지 않는다. */
+  static String missed(boolean noMic, int error) {
+    String base = missed(noMic);
+    String why = why(error);
+    return why == null || noMic ? base : base + " (" + why + ")";
+  }
+
+  /** 안드로이드 받아쓰기 오류 번호 → 사람 말. */
+  static String why(int error) {
+    switch (error) {
+      case 0: return null;
+      case 1: case 2: return "인터넷 연결 문제";
+      case 3: return "녹음 오류";
+      case 4: return "받아쓰기 서버 문제";
+      case 5: return "듣기를 시작하지 못함";
+      case 6: return "말소리가 들리지 않음";
+      case 7: return "말을 알아듣지 못함";
+      case 8: return "마이크를 다른 곳에서 쓰는 중";
+      case 9: return "마이크 권한 없음";
+      default: return "오류 " + error;
+    }
+  }
+
   static boolean worthSending(String said) {
     return said != null && said.trim().length() >= 2;
   }
@@ -126,8 +149,11 @@ final class FloatingTalk {
   /** 말이 끝났다고 보기 전에 기다리는 조용함(밀리초). 짧으면 말하다 숨 쉬는 사이에 끊긴다. */
   static final int SILENCE_MS = 3000;
 
-  /** 듣기를 이만큼(밀리초)은 열어 둔다. 짧게 말하면 저절로 끊긴다는 원장 실사용(2026-12-17). */
-  static final int MIN_LISTEN_MS = 6000;
+  /**
+   * 다시 듣기 전 기다림(밀리초). 원장 실사용 2026-12-17: 새 앱에서 「못 들었어요」만 나왔다. 최소 듣기 시간 설정은 받아쓰기에 따라 듣기를
+   * 막을 수 있어 뺐고, 앞 듣기 화면이 마이크를 놓기 전에 다시 열지 않게 기다린다.
+   */
+  static final long RETRY_DELAY_MS = 1200;
 
   /** 말을 시작하기 전에 듣기가 닫혔을 때(받아 적은 말 없음·마이크 문제 아님) 한 번은 저절로 다시 듣는다. */
   static boolean listenAgainQuiet(boolean noMic, boolean hasText, int retries) {

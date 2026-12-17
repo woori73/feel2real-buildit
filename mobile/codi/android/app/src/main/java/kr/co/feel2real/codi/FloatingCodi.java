@@ -334,23 +334,24 @@ final class FloatingCodi {
 
   /** 받아 적은 말은 보내기 없이 바로 코디 손에게 맡긴다(원장 2026-12-17 「말하면 바로 실행」). 입력칸에 쓰던 글이 있으면 이어 붙인다. */
   private void heard(String said) {
-    if (!FloatingTalk.worthSending(said)) { missed(false); return; }
+    if (!FloatingTalk.worthSending(said)) { missed(false, 0); return; }
     keepListening = false;
     send(FloatingTalk.joined(typed.getText(), said));
   }
 
   /** 못 들음: 이미 받아 적은 말이 있으면 그대로 두고 듣기만 끝낸다. 아무 말도 못 들었으면 한 번은 저절로 다시 듣는다. */
-  private void missed(boolean noMic) {
+  private void missed(boolean noMic, int error) {
     boolean hasText = typed != null && typed.getText().toString().trim().length() > 0;
     // 원장 실사용 2026-12-17 「짧게 말하면 저절로 끊어짐」: 말을 시작하기 전에 듣기가 닫히면 한 번 더 듣는다.
     if (FloatingTalk.listenAgainQuiet(noMic, hasText, quietRetries) && keepListening && expanded) {
       quietRetries++;
-      main.postDelayed(this::listen, 300);
+      // 앞 듣기 화면이 마이크를 놓을 시간을 준다(바로 열면 「다른 곳에서 듣는 중」으로 막힌다).
+      main.postDelayed(this::listen, FloatingTalk.RETRY_DELAY_MS);
       return;
     }
     keepListening = false;
     if (hasText) { if (!sending) say(FloatingTalk.HEARD); }
-    else say(FloatingTalk.missed(noMic));
+    else say(FloatingTalk.missed(noMic, error));
   }
 
   /** 사람이 누른 듣기(얼굴·「말하기」): 이어 말하기를 새로 시작한다. */
@@ -399,7 +400,7 @@ final class FloatingCodi {
       @Override public void ready() { main.post(() -> say(FloatingTalk.LISTENING)); }
       @Override public void partial(String heard) { main.post(() -> say("🎤 " + heard)); }
       @Override public void heard(String said) { main.post(() -> FloatingCodi.this.heard(said)); }
-      @Override public void failed(boolean noMic) { main.post(() -> FloatingCodi.this.missed(noMic)); }
+      @Override public void failed(boolean noMic, int error) { main.post(() -> FloatingCodi.this.missed(noMic, error)); }
     });
     if (opened) return;
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -414,7 +415,7 @@ final class FloatingCodi {
       @Override public void onBufferReceived(byte[] buffer) {}
       @Override public void onEndOfSpeech() {}
       @Override public void onError(int error) {
-        FloatingCodi.this.missed(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
+        FloatingCodi.this.missed(error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, error);
       }
       @Override public void onPartialResults(Bundle partial) {
         ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -424,7 +425,7 @@ final class FloatingCodi {
       @Override public void onResults(Bundle results) {
         ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (heard != null && !heard.isEmpty()) FloatingCodi.this.heard(heard.get(0));
-        else FloatingCodi.this.missed(false);
+        else FloatingCodi.this.missed(false, 0);
       }
     });
     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -432,8 +433,7 @@ final class FloatingCodi {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, FloatingTalk.MIN_LISTEN_MS);
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FloatingTalk.SILENCE_MS);
     try {
       ears.startListening(intent);
     } catch (RuntimeException e) {

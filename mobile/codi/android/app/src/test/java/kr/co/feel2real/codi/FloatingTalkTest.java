@@ -228,6 +228,15 @@ public class FloatingTalkTest {
     assertFalse(FloatingTalk.listenAgainQuiet(false, false, 1));
     assertFalse(FloatingTalk.listenAgainQuiet(true, false, 0));
     assertFalse(FloatingTalk.listenAgainQuiet(false, true, 0));
-    assertTrue(FloatingTalk.MIN_LISTEN_MS >= 5000);
+    assertTrue(FloatingTalk.RETRY_DELAY_MS >= 1000);
+  }
+
+  @Test
+  public void givenRecognizerError_whenMissedLine_thenShowsWhy() {
+    // given / when / then: 원인을 사람 말로 붙이고, 0이면 붙이지 않는다
+    assertTrue(FloatingTalk.missed(false, 8).contains("마이크를 다른 곳에서 쓰는 중"));
+    assertTrue(FloatingTalk.missed(false, 42).contains("오류 42"));
+    assertEquals(FloatingTalk.missed(false), FloatingTalk.missed(false, 0));
+    assertEquals(FloatingTalk.NO_MIC, FloatingTalk.missed(true, 9));
   }
 }
