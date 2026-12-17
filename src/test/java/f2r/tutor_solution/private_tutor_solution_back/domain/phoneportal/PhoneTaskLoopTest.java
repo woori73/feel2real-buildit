@@ -1668,6 +1668,6 @@ class PhoneTaskLoopTest {
     String why = PhoneTaskLoop.failReason(failed);
 
     // then
-    assertThat(why).isEqualTo("NullPointerException");
+    assertThat(why).startsWith("NullPointerException @PhoneTaskLoopTest.").doesNotContain("secret");
   }
 }
