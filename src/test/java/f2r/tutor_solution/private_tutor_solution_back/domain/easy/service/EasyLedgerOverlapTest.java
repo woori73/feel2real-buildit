@@ -117,4 +117,40 @@ class EasyLedgerOverlapTest {
     assertThat(first).isTrue();
     assertThat(second).isFalse();
   }
+
+  private static EasyTransaction hometaxTxn(long id, long amount) {
+    EasyTransaction txn = cardTxn(id, EasyTxnDirection.EXPENSE, amount, false);
+    when(txn.getPayMethod()).thenReturn(EasySiteCollectionService.HOMETAX_CARD_PAY_METHOD);
+    return txn;
+  }
+
+  @Test
+  @DisplayName("given 장부에 홈택스 사본 1건 when 카드사 사용 행 2건 then 첫 행만 그 사본 id를 받는다(건수 기준)")
+  void cardCompanyRowTakesHometaxCopyOnce() {
+    // given
+    var overlap = EasyLedgerOverlap.of(List.of(hometaxTxn(5, 33_000)), Set.of());
+
+    // when
+    Long first = overlap.takeHometaxCopy(row("CARD_PURCHASE", "1111", "EXPENSE", 33_000, "가나문구", "카드"));
+    Long second = overlap.takeHometaxCopy(row("CARD_PURCHASE", "1112", "EXPENSE", 33_000, "가나문구", "카드"));
+
+    // then
+    assertThat(first).isEqualTo(5L);
+    assertThat(second).isNull();
+  }
+
+  @Test
+  @DisplayName("given 장부에 홈택스 사본 when 홈택스 행·카드매출 행·다른 금액 then 사본을 바꾸지 않는다")
+  void onlyCardCompanyPurchaseRowsReplaceHometaxCopy() {
+    // given
+    var overlap = EasyLedgerOverlap.of(List.of(hometaxTxn(5, 33_000)), Set.of());
+
+    // when / then
+    assertThat(overlap.takeHometaxCopy(row("CARD_PURCHASE", null, "EXPENSE", 33_000, "가나문구",
+        EasySiteCollectionService.HOMETAX_CARD_PAY_METHOD))).isNull();
+    assertThat(overlap.takeHometaxCopy(row("CARD_SALES", "1", "EXPENSE", 33_000, "가나문구", "카드"))).isNull();
+    assertThat(overlap.takeHometaxCopy(row("CARD_PURCHASE", "1", "EXPENSE", 34_000, "가나문구", "카드"))).isNull();
+    assertThat(EasyLedgerOverlap.isHometaxCopy(hometaxTxn(6, 1))).isTrue();
+    assertThat(EasyLedgerOverlap.isHometaxCopy(cardTxn(7, EasyTxnDirection.EXPENSE, 1, false))).isFalse();
+  }
 }

@@ -70,7 +70,7 @@ public final class EasySiteCollectionCatalog {
       card("NH_CARD", "NH농협카드", "https://card.nonghyup.com/"),
       new Site("HOMETAX", Category.HOMETAX, "국세청 홈택스", "https://www.hometax.go.kr/", null,
           List.of(Dataset.CARD_PURCHASE),
-          "사업용 신용카드 사용내역은 카드사 사이트와 같은 자료입니다. 한 곳에서만 올리세요. 전자세금계산서·현금영수증은 은행 거래와 겹쳐"
+          "사업용 신용카드 사용내역은 카드사 사이트와 같은 자료입니다. 어느 쪽을 먼저 올려도 같은 날·같은 금액 거래는 한 번만 장부에 잡힙니다(카드사 자료 우선). 전자세금계산서·현금영수증은 은행 거래와 겹쳐"
               + " 두 번 잡히므로 장부에 올리지 말고 대조용으로만 봅니다."),
       new Site("CREFIA_CARDSALES", Category.CREFIA, "여신금융협회 카드매출 조회", "https://www.cardsales.or.kr/",
           null, List.of(Dataset.CARD_SALES),
@@ -131,7 +131,7 @@ public final class EasySiteCollectionCatalog {
         "행 단위(이용일·가맹점·금액·승인번호, 취소는 IN)로 정리해 dataset=CARD_PURCHASE로 저장합니다."));
     steps.put(Category.HOMETAX, List.of(
         "홈택스 공식 주소로 들어가 사용자가 직접 로그인합니다(공동·금융인증서 또는 간편인증).",
-        "조회/발급 메뉴에서 사업용 신용카드 사용내역을 엽니다(카드사에서 이미 올린 카드는 건너뜁니다).",
+        "조회/발급 메뉴에서 사업용 신용카드 사용내역을 엽니다(카드사 자료와 겹치는 거래는 한 번만 잡힙니다).",
         "기간을 고르고 내려받기를 누른 뒤 dataset=CARD_PURCHASE로 저장합니다.",
         "전자세금계산서·현금영수증 목록은 대조용으로만 보고 장부에는 올리지 않습니다."));
     steps.put(Category.CREFIA, List.of(
