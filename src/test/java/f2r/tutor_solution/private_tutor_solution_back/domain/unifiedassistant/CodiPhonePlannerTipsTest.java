@@ -69,4 +69,17 @@ class CodiPhonePlannerTipsTest {
     assertThat(bud).contains("「실행」이나").contains("바로 끝내지 말고");
     assertThat(CodiPhonePlanner.tips("카톡 보내기", "{}")).isEmpty();
   }
+
+  @Test
+  void givenCafeGoal_whenTips_thenBudDraftToCommentStepsAdded() {
+    // given
+    String goal = "버드 초안을 카페 댓글로 올리기";
+
+    // when
+    String tips = CodiPhonePlanner.tips(goal, "{}");
+
+    // then
+    assertThat(tips).contains("버드 앱 대화에서 가장 최근 카페 답변 초안").contains("「댓글」 입력칸")
+        .contains("「등록」까지 누른다").contains("다른 글에 쓰지 말고 멈춰서");
+  }
 }

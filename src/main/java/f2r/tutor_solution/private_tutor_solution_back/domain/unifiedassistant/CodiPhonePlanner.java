@@ -213,11 +213,16 @@ phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설�
       "com.naver.nep",
       "버드에 일을 맡길 때: 지시문을 보낸 뒤 바로 끝내지 말고 phone_screen으로 지켜본다. 버드가 계획을 보이며 「실행」이나"
           + " 「허용」을 누르라고 하면 눌러 준다(결과를 비서방에 올리는 단계다). 올리기가 끝나거나 답이 다 나오면 끝낸다."
-          + " 결제·로그인·개인정보 입력을 묻는 화면에서만 멈춘다.");
+          + " 결제·로그인·개인정보 입력을 묻는 화면에서만 멈춘다.",
+      "com.nhn.android.navercafe",
+      "네이버 카페에 댓글 올리기(버드 초안): 먼저 버드 앱 대화에서 가장 최근 카페 답변 초안과 그 글 링크를 읽는다."
+          + " 링크를 눌러 그 글을 연다(링크가 없으면 네이버 카페 앱에서 그 카페에 들어가 글 제목으로 찾는다)."
+          + " 글 맨 아래 「댓글」 입력칸을 눌러 초안 글을 그대로 넣고 「등록」까지 누른다(원장님이 맡긴 일이라 묻지 않고, 원장님이 나중에 점검한다)."
+          + " 제목이 같은 글을 찾지 못하면 다른 글에 쓰지 말고 멈춰서 알린다. 한 글에 같은 댓글을 두 번 올리지 않는다.");
   /** 목표 낱말 → 앱 패키지(아직 그 앱을 열기 전에도 요령을 주려고). */
   static final Map<String, String> APP_WORDS = Map.of(
       "블로그", "com.nhn.android.blog", "제미나이", "com.google.android.apps.bard", "피클", "com.pickle.client",
-      "버드", "com.naver.nep");
+      "버드", "com.naver.nep", "카페", "com.nhn.android.navercafe");
 
   /** 이번 걸음에 붙일 앱 요령 글(없으면 빈 글). */
   static String tips(String goal, String observation) {
