@@ -244,12 +244,16 @@ public class AssistantTaskBoard {
         + " 로그인·결제·보내기는 사람이 직접 합니다.";
   }
 
-  /** 휴대폰의 그 비서 앱에 넘길 글. 앱에서 받은 비서는 비서방에 답할 수 없을 수 있어 공유로 코디에 돌려 달라고 한다. */
+  /**
+   * 휴대폰의 그 비서 앱에 넘길 글. 앱 안의 비서는 비서방에 올리거나 공유를 누를 수 없으므로(2026-12-17 제미나이 「못 올린다」),
+   * 결과를 그 대화에 글로 남기게 하고 코디가 나중에 찾아가 읽어 비서방에 옮긴다(CodiAssistantVisits).
+   */
   static String handoff(AssistantTask task) {
     var output = AssistantTask.Output.valueOf(task.getExpectedOutput());
     return "[코디 위임 " + MARK + task.getCode() + "]\n" + task.getInstruction() + "\n원하는 결과: " + outputLabel(output)
         + "\n찾기·내려받기·정리만 해 주세요. 보내기·결제·삭제는 하지 않습니다. 로그인이 필요하면 사용자가 직접 합니다."
-        + "\n끝나면 결과를 공유 → 코디로 보내 주세요(" + MARK + task.getCode() + " 포함).";
+        + "\n결과는 이 대화에 글로 끝까지 남겨 주세요(" + MARK + task.getCode() + " 포함)."
+        + " 비서방에 직접 올리거나 공유를 누르지 않아도 됩니다. 코디가 이 대화를 읽어 비서방에 옮깁니다.";
   }
 
   static String outputLabel(AssistantTask.Output output) {
