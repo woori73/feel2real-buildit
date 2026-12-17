@@ -65,7 +65,8 @@ class CodiPhonePlannerTipsTest {
     // then
     assertThat(onGemini).contains("「태스크」를 먼저 누른 뒤");
     assertThat(pickle).contains("보내기(전송) 단추까지");
-    assertThat(bud).contains("「실행」까지 눌러 준다");
+    assertThat(onGemini).contains("「허용」을 물으면 「허용」을");
+    assertThat(bud).contains("「실행」이나").contains("바로 끝내지 말고");
     assertThat(CodiPhonePlanner.tips("카톡 보내기", "{}")).isEmpty();
   }
 }
