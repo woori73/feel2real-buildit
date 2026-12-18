@@ -52,6 +52,22 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew
 
+      # 비공개 결제 모듈(woori73/f2r-private)을 private/에 받아 함께 빌드한다(build.gradle이 private/kicc-pay를 소스셋에 더함).
+      # 시크릿 F2R_PRIVATE_TOKEN이 없으면(포크 PR 등) 건너뛰고, 결제 모듈 없이 공개 코드만 빌드한다.
+      - name: Check private module token
+        id: private_module
+        env:
+          TOKEN: ${{ secrets.F2R_PRIVATE_TOKEN }}
+        run: echo "has=$([ -n "$TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private payment module
+        if: steps.private_module.outputs.has == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: woori73/f2r-private
+          path: private
+          token: ${{ secrets.F2R_PRIVATE_TOKEN }}
+
       - name: Deploy guard shell tests (jar rollback + env backup/restore)
         # deploy-ec2.yml이 EC2 배포 스크립트에 그대로 이어 붙이는 가드를 같은 소스로 검증한다.
         run: |

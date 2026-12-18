@@ -45,6 +45,12 @@
       <button class="btn-secondary" id="btnCopyAccount" type="button" th:data-copy-url="@{/pay/{t}/account-copy(t=${token})}">계좌번호 복사</button>
     </div>
 
+    <div class="easy-card" th:if="${cardPayUrl != null and !bill.paid}">
+      <h2>카드·간편결제로 결제하기</h2>
+      <p class="desc">카드사 앱 또는 간편결제로 인증하고 바로 결제합니다.</p>
+      <a class="btn-primary" style="display:block;text-align:center;text-decoration:none" th:href="${cardPayUrl}">카드로 결제</a>
+    </div>
+
     <div class="easy-card" th:if="${cardTest and !bill.paid}">
       <h2>카드로 결제하기 <span class="badge partial">시험</span></h2>
       <p class="desc">시험용 화면입니다. 실제 결제가 일어나지 않고 돈이 움직이지 않습니다.</p>

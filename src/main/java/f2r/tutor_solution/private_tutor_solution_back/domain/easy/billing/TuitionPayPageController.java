@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,17 +37,20 @@ public class TuitionPayPageController {
   private final TuitionPayRateLimiter rateLimiter;
   private final AdmissionsRateLimiter clientIpResolver;
   private final String webhookSecret;
+  private final ObjectProvider<CardPayLinkProvider> cardPayLinks;
 
   public TuitionPayPageController(TuitionBillingSwitch billingSwitch,
       TuitionBillLinkService linkService, TuitionPgOrderService orderService,
       TuitionPayRateLimiter rateLimiter, AdmissionsRateLimiter clientIpResolver,
-      @Value("${app.payment.webhook-secret:}") String webhookSecret) {
+      @Value("${app.payment.webhook-secret:}") String webhookSecret,
+      ObjectProvider<CardPayLinkProvider> cardPayLinks) {
     this.billingSwitch = billingSwitch;
     this.linkService = linkService;
     this.orderService = orderService;
     this.rateLimiter = rateLimiter;
     this.clientIpResolver = clientIpResolver;
     this.webhookSecret = webhookSecret == null ? "" : webhookSecret;
+    this.cardPayLinks = cardPayLinks;
   }
 
   public record NotifyRequest(String orderId, String paymentKey, Long amount) {}
@@ -60,6 +64,9 @@ public class TuitionPayPageController {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
     model.addAttribute("token", token);
     model.addAttribute("cardTest", billingSwitch.isCardTestEnabled());
+    // 결제 모듈이 함께 빌드된 경우에만 카드 결제 버튼 주소가 생긴다.
+    cardPayLinks.ifAvailable(provider -> provider.cardPayUrl(token)
+        .ifPresent(url -> model.addAttribute("cardPayUrl", url)));
     return "pay/bill";
   }
 
