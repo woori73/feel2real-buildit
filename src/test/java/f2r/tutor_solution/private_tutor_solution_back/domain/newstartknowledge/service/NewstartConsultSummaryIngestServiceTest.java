@@ -11,6 +11,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.e
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.entity.NewstartKnowledgeItem.KnowledgeStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.entity.NewstartKnowledgeItem.SourceType;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.repository.NewstartKnowledgeItemRepository;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
@@ -132,6 +133,59 @@ class NewstartConsultSummaryIngestServiceTest {
         // then
         assertThat(report.errors()).hasSize(1);
         assertThat(report.planned()).isZero();
+        verify(repository, never()).save(any());
+    }
+    @Test
+    @DisplayName("본문 JSON dryRun도 파일 경로와 같이 45건만 세고 저장하지 않는다")
+    void jsonBodyDryRunMatchesFile() throws Exception {
+        // given: 저장소 정리본 JSON을 본문 문자열로 받음
+        String body = Files.readString(SUMMARY);
+
+        // when
+        var report = service.ingestJson(body, NewstartConsultSummaryIngestService.DEFAULT_SOURCE, true);
+
+        // then
+        assertThat(report.errors()).isEmpty();
+        assertThat(report.dryRun()).isTrue();
+        assertThat(report.planned()).isEqualTo(45);
+        assertThat(report.created()).isEqualTo(45);
+        assertThat(report.activeCreated()).isZero();
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("본문 JSON 실제 적재도 45건 모두 REVIEW, 출처 표시는 저장소 경로")
+    void jsonBodyIngestCreatesReview() throws Exception {
+        // given
+        String body = Files.readString(SUMMARY);
+
+        // when
+        var report = service.ingestJson(body, NewstartConsultSummaryIngestService.DEFAULT_SOURCE, false);
+
+        // then
+        assertThat(report.created()).isEqualTo(45);
+        assertThat(byKey.values()).allSatisfy(item -> {
+            assertThat(item.getStatus()).isEqualTo(KnowledgeStatus.REVIEW);
+            assertThat(item.getSourceUrl()).isEqualTo(NewstartConsultSummaryIngestService.DEFAULT_SOURCE);
+        });
+    }
+
+    @Test
+    @DisplayName("본문이 깨졌거나 정리본 모양이 아니면 저장 없이 오류만 돌려준다")
+    void badJsonBodyReportsError() {
+        // given
+        String broken = "{\"ownerRules\": [";
+        String wrongShape = "{\"hello\": 1}";
+
+        // when
+        var brokenReport = service.ingestJson(broken, "x", false);
+        var shapeReport = service.ingestJson(wrongShape, "x", false);
+
+        // then
+        assertThat(brokenReport.errors()).hasSize(1);
+        assertThat(brokenReport.planned()).isZero();
+        assertThat(shapeReport.errors()).hasSize(1);
+        assertThat(shapeReport.planned()).isZero();
         verify(repository, never()).save(any());
     }
 }

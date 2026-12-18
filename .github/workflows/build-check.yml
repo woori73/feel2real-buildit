@@ -59,6 +59,10 @@ jobs:
           bash scripts/deploy/f2r_luna_env.test.sh
           bash scripts/deploy/f2r_codi_voice.test.sh
 
+      - name: NewStart consult summary loader tests
+        # 비대면 상담 정리본 운영 적재 도구의 건수·응답 점검 함수(네트워크 없음).
+        run: python3 -m unittest discover -s docs/newstart/consult/tools -p 'test_load_consult_summary_prod.py' -v
+
       - name: Sitewide Luna router contract tests
         run: python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_sitewide_luna.py -v
 

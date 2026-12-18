@@ -1,0 +1,76 @@
+name: NewStart consult summary load (REVIEW only)
+
+# 비대면 상담 정리본(docs/newstart/consult/…json) 운영 적재 — 수동 실행 전용.
+# 운영 서버에는 docs/가 배포되지 않으므로 저장소의 정리본 JSON을 관리자 API
+# /api/admin/newstart/wiki/ingest/consult-summary/upload 본문으로 보낸다.
+#
+# 불변식:
+#  - 기본은 DRY_RUN: ?dryRun=true — 운영 DB를 읽어 예정 수만 받는다. 쓰기 없음.
+#  - WRITE_REVIEW: 없는 항목만 REVIEW로 만든다(dedupKey·title 같으면 건너뜀).
+#  - REVIEW→ACTIVE 승인(/review/{id}/approve)은 절대 호출하지 않는다.
+#  - 응답이 정리본 건수(45)·activeCreated=0과 다르면 실패로 끝낸다.
+#  - 자격 증명은 기존 ADMIN secrets만 쓰고 출력하지 않는다. AWS·SSM 접근 없음.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "DRY_RUN=예정 수만 확인(쓰기 없음), WRITE_REVIEW=없는 항목만 REVIEW로 적재"
+        required: true
+        type: choice
+        options:
+          - DRY_RUN
+          - WRITE_REVIEW
+        default: DRY_RUN
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newstart-consult-summary-load
+  cancel-in-progress: false
+
+env:
+  SUMMARY_JSON: docs/newstart/consult/nontaemyeon_consult_summary_2026-12-18.json
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require configured ADMIN credentials
+        env:
+          ADMIN_LOGIN: ${{ secrets.NEWSTART_SEED_ADMIN_LOGIN_ID }}
+          ADMIN_PASSWORD: ${{ secrets.NEWSTART_SEED_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ADMIN_LOGIN" && test -n "$ADMIN_PASSWORD" || {
+            echo "::error::Existing NewStart ADMIN secrets are required"; exit 1;
+          }
+          echo "Mode=${{ inputs.mode }}; credential values are not printed."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Loader self-test + summary count gate (no network)
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s docs/newstart/consult/tools -p 'test_load_consult_summary_prod.py' -v
+
+      - name: Production dry run (read-only, dryRun=true)
+        if: ${{ inputs.mode == 'DRY_RUN' }}
+        env:
+          NEWSTART_SEED_ADMIN_LOGIN_ID: ${{ secrets.NEWSTART_SEED_ADMIN_LOGIN_ID }}
+          NEWSTART_SEED_ADMIN_PASSWORD: ${{ secrets.NEWSTART_SEED_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 docs/newstart/consult/tools/load_consult_summary_prod.py --summary "$SUMMARY_JSON"
+
+      - name: Insert missing items as REVIEW only
+        if: ${{ inputs.mode == 'WRITE_REVIEW' }}
+        env:
+          NEWSTART_SEED_ADMIN_LOGIN_ID: ${{ secrets.NEWSTART_SEED_ADMIN_LOGIN_ID }}
+          NEWSTART_SEED_ADMIN_PASSWORD: ${{ secrets.NEWSTART_SEED_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 docs/newstart/consult/tools/load_consult_summary_prod.py --summary "$SUMMARY_JSON" --write
