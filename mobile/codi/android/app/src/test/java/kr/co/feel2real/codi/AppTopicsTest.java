@@ -196,4 +196,15 @@ public class AppTopicsTest {
         assertTrue(AppTopics.parseOverrides(null).isEmpty());
         assertTrue(AppTopics.parseOverrides("").isEmpty());
     }
+
+    @Test
+    public void givenMuseBirdAndPickle_whenClassify_thenAiAssistantNotLife() {
+        // given: 뮤즈·네이버 버드·피클(원장 2026-12-18 「AI 비서」에 넣기)
+        String[] pkgs = {"com.facebook.aura", "com.naver.nep", "com.pickle.client"};
+
+        // when / then: 네이버·페이스북 묶음 규칙보다 먼저 AI 비서로 간다
+        for (String pkg : pkgs) {
+            assertEquals(pkg, AppTopics.AI, AppTopics.classify(pkg, "비서", AppTopics.CATEGORY_UNDEFINED));
+        }
+    }
 }
