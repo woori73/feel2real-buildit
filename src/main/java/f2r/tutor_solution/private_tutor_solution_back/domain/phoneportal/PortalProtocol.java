@@ -41,6 +41,19 @@ public final class PortalProtocol {
     return new Command("swipe", ordered("startX", startX, "startY", startY, "endX", endX, "endY", endY, "duration", durationMs));
   }
 
+  /** 한 자리를 길게 누른다(코디 손 0.4.50+). 옛 휴대폰은 모르는 명령이라 거절한다 → 같은 자리 swipe로 대신한다. */
+  static Command longPress(int x, int y, int durationMs) {
+    return new Command("long_press", ordered("x", x, "y", y, "durationMs", durationMs));
+  }
+
+  /**
+   * 길게 눌러 들고(holdMs) → 끝점까지 옮기고(moveMs) → 놓을 자리에서 머문 뒤(endHoldMs) 놓는다(코디 손 0.4.50+, 홈 화면 아이콘 옮기기·폴더 만들기).
+   */
+  static Command drag(int startX, int startY, int endX, int endY, int holdMs, int moveMs, int endHoldMs) {
+    return new Command("drag", ordered("startX", startX, "startY", startY, "endX", endX, "endY", endY,
+        "holdMs", holdMs, "moveMs", moveMs, "endHoldMs", endHoldMs));
+  }
+
   static Command back() {
     return new Command("global", ordered("action", GLOBAL_BACK));
   }

@@ -77,6 +77,9 @@ LG ThinQ 로봇청소기는 사용자가 말한 시작·정지·충전대 복귀
     all.put("phone_open_panel", Map.of("which", "string"));
     all.put("phone_tap_spot", Map.of("x", "integer", "y", "integer"));
     all.put("phone_type_spot", Map.of("x", "integer", "y", "integer", "text", "string"));
+    all.put("phone_long_press", Map.of("node", "integer", "x", "integer", "y", "integer"));
+    all.put("phone_drag", Map.of("from", "integer", "from_x", "integer", "from_y", "integer",
+        "to", "integer", "to_x", "integer", "to_y", "integer"));
     all.put("phone_ask_device_assistant", Map.of("question", "string", "feature", "string", "refresh", "boolean"));
     return Map.copyOf(all);
   }
@@ -155,6 +158,7 @@ phone_open_link(url)는 앱 딥링크·웹 주소로 원하는 화면을 바로 
 설정 앱(phone_open_app "설정")은 첫 화면이 아니라 마지막에 보던 화면(예: 개발자 옵션의 「무선 디버깅」)으로 열릴 수 있습니다. 화면 제목이 원하는 설정(예: Wi-Fi)이 아니면 phone_back으로 설정 첫 화면까지 돌아가 그 메뉴를 누르거나 맨 위 검색(돋보기)에 메뉴 이름을 넣어 찾고, 원하는 화면의 제목이 보인 뒤에만 phone_done하세요.
 phone_open_panel(which="quick_settings")는 빠른 설정창(화면 녹화·와이파이 등 타일)을, which="notifications"는 알림창을 엽니다(도우미의 접근성 전역 동작, 안 되면 화면 맨 위 가장자리에서 끌어내림). phone_scroll은 화면 가운데에서 넘기므로 알림창은 열리지 않습니다.
 화면 녹화를 시키면(사용자가 원한 일이라 승인 카드 없이 직접 누름): 빠른 설정창의 「화면 녹화」 타일 → 소리 설정은 사용자 목소리가 담기게 「미디어 소리와 마이크」(없으면 「마이크」) → 「녹화 시작」(또는 「시작」)을 phone_tap으로 누르고, 카운트다운 뒤 녹화 표시가 보이면 phone_done. 시스템이 띄운 「지금 시작」 동의창만 사용자가 누르게 phone_done(result)에 적습니다. 녹화 끝내기는 알림창(또는 화면의 녹화 도구)의 「정지」·「녹화 중지」를 누르고, 영상은 갤러리에 저장됐다고 적습니다(2026-12-15 실사용: 승인 카드로 멈추면 그 사이 녹화 창이 닫혀 실패).
+phone_long_press(node, x, y)는 길게 누르기, phone_drag(from, from_x, from_y, to, to_x, to_y)는 길게 눌러 끌어 옮기기입니다. 번호(node·from·to)가 있으면 번호를 쓰고 x·y는 0, 번호 없는 빈 곳이면 번호 0과 사진 위치 x·y(0~1000)를 씁니다. 삼성 홈 화면 정리: 아이콘을 phone_drag로 원하는 자리에 옮기고, 다른 아이콘 위에 놓으면 폴더가 생기며, 화면 왼쪽·오른쪽 끝(to=0, to_x=0 또는 1000)으로 끌면 옆 페이지로 넘어갑니다. 폴더 이름은 폴더를 열어 위쪽 이름을 눌러 phone_type으로 바꾸고, 홈 화면 빈 곳을 phone_long_press하면 「홈 화면 설정」·배경화면·위젯 메뉴가 나옵니다. 아이콘을 「삭제」「설치 삭제」 위에 놓지 않습니다(앱 삭제는 원장님 승인).
 phone_ask_device_assistant(question, feature, refresh)는 휴대폰 기능·설정(화면 녹화 시작, 어떤 기능 켜기·끄기 등)이 어디 있는지 알려 줍니다.
 - question: 「이 휴대폰에서 화면 녹화를 시작하는 방법 알려 줘」 같은 휴대폰 사용법 한 문장(학생·학부모 이름·연락처·점수가 든 글은 서버가 보내지 않음). feature: 「화면 녹화 시작」 같은 짧은 기능 이름. refresh: 보통 false, 기억의 방법대로 해서 안 됐을 때 true.
 - 서버가 이 사용자·기기의 기억을 먼저 보고, 전에 배운 방법이 있으면 휴대폰을 움직이지 않고 바로 줍니다. 없으면 휴대폰 자체 비서(빅스비 등)를 열어 글로 묻고 답을 읽어 recent에 단계로 넣습니다. 비서 화면에서 코디로 돌아가지 않고 그 화면에서 이어집니다.

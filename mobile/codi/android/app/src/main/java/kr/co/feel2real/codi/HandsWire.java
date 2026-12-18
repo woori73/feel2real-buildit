@@ -123,7 +123,7 @@ final class HandsWire {
   /** AccessibilityEvent.TYPE_VIEW_CLICKED·TYPE_VIEW_LONG_CLICKED 값(순수 자바 시험에서도 쓰려고 숫자로). */
   static final int CLICKED = 1, LONG_CLICKED = 2;
   private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
-      "tap", "swipe", "global", "app", "app/deep-link", "keyboard/input"));
+      "tap", "swipe", "long_press", "drag", "global", "app", "app/deep-link", "keyboard/input"));
 
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
   static boolean acts(String method) {
