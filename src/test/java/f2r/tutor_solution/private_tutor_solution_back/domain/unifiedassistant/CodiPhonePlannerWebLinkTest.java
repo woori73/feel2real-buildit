@@ -87,4 +87,20 @@ class CodiPhonePlannerWebLinkTest {
     assertThat(prompt).contains("보내기 단추 한 번은 다시 묻지", "number_check", "다시 열지 않고", "「막힘:」",
         "phone_scroll로 넘기며 읽어 모읍니다");
   }
+
+  @Test
+  void givenGalaxyAiGuide_whenReadingPortalPrompt_thenKnowsFeaturesAndLaunchPathsWithinLimit() {
+    // given
+    String guide = CodiPhonePlanner.GALAXY_AI_GUIDE;
+
+    // when
+    String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
+
+    // then: 기능과 여는 길이 함께 있고, 캐시되는 시스템 글에 그대로 들어가며, 짧게 유지된다
+    assertThat(guide).contains("서클 투 서치", "탐색 막대를 길게", "통화 스크리닝", "「통화 어시스트」", "빠른 설정창의 「통역」",
+        "키보드 위 글쓰기 어시스트", "삼성 노트", "음성 녹음 앱", "삼성 인터넷", "갤러리 사진 → 포토 어시스트", "Now bar",
+        "측면 버튼", "설정 → Galaxy AI");
+    assertThat(prompt).contains(guide);
+    assertThat(guide.length()).isLessThanOrEqualTo(CodiPhonePlanner.GALAXY_AI_GUIDE_LIMIT);
+  }
 }
