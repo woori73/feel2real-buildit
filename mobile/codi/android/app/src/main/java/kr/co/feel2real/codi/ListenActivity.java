@@ -24,6 +24,8 @@ public final class ListenActivity extends Activity {
   }
 
   private static Ears waiting;
+  /** 지금 듣는 화면(섬의 코디 얼굴을 다시 누르면 듣기를 끝내려고 쥔다). */
+  private static java.lang.ref.WeakReference<ListenActivity> live;
   private SpeechRecognizer recognizer;
   private boolean done;
   /** 이번 듣기에서 알아들은 글 전체(인식기가 중간 글을 처음부터 다시 보내도 앞부분을 지우지 않는다). */
@@ -44,9 +46,18 @@ public final class ListenActivity extends Activity {
     }
   }
 
+  /** 듣기를 끝낸다(들은 말은 그대로 넘긴다). 듣는 화면이 없으면 false. 메인 스레드에서 부른다. */
+  static boolean stopListening() {
+    ListenActivity now = live == null ? null : live.get();
+    if (now == null || now.done || now.recognizer == null) return false;
+    now.recognizer.stopListening();
+    return true;
+  }
+
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    live = new java.lang.ref.WeakReference<>(this);
     if (!SpeechRecognizer.isRecognitionAvailable(this)) {
       end(null, true, SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
       return;
