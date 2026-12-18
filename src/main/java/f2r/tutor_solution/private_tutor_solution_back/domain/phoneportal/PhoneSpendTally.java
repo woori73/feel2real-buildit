@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * 휴대폰 작업 하나의 비용 합계(원장 2026-12-17 「일마다 비용을 함께 적기」 — 눈 모델 비교 시험의 근거).
- * 달러는 Anthropic 공식 API 요금으로 어림한다. 요금을 모르는 모델(OpenAI 등)은 토큰만 적는다.
+ * 달러는 API 요금으로 어림한다(terra는 2026-12 공개 요금 집계 기준, 원장 2026-12-18 「코디·스카이다이브 모두 terra」). 요금을 모르는 모델은 토큰만 적는다.
  */
 final class PhoneSpendTally {
   /** 100만 토큰당 달러: 입력, 출력, 캐시 읽기, 캐시 쓰기. */
@@ -14,7 +14,9 @@ final class PhoneSpendTally {
 
   private static final Map<String, Price> PRICES = Map.of(
       "claude-haiku-5-5", new Price(0.10, 0.50, 0.01, 0.125),
-      "claude-sonnet-5-5", new Price(2.00, 10.00, 0.10, 2.50));
+      "claude-sonnet-5-5", new Price(2.00, 10.00, 0.10, 2.50),
+      // OpenAI는 캐시 쓰기 요금이 따로 없고(쓰기 토큰 0으로 들어옴) 캐시 읽기는 입력의 1/20.
+      "gpt-6.1-terra", new Price(1.00, 5.00, 0.05, 1.00));
 
   private String model;
   private int calls;
