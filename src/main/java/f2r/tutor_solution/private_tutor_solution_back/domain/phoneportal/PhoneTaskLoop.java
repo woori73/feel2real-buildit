@@ -122,6 +122,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile boolean howtoOnly;
     /** 이 작업에서 화면으로 읽은 글(같은 줄 한 번, 상한 READ_KEEP). 멈춰도 이걸로 정리한다. */
     final PhoneReadLog read = new PhoneReadLog(READ_KEEP);
+    /** 이번 작업에서 실제로 한 동작 경로(레시피 줄, {@link PhoneRecipe#step}). 끝나면 레시피로 남긴다. */
+    final List<String> path = new java.util.ArrayList<>();
+    /** 시작할 때 찾은 지난 레시피(없으면 null). */
+    volatile PhoneHowToStore.Row recipe;
 
     Task(String goal, String origin, Instant now, java.util.function.Consumer<Result> late) {
       this.goal = goal;
@@ -578,6 +582,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     log(userId, "timing", result.steps(), task.howtoOnly ? "howto_task_end" : "task_end",
         result.status().name().toLowerCase(Locale.ROOT) + "_" + millis + "ms");
     if (!task.howtoOnly) settleHowTo(userId, result.status());
+    if (!task.howtoOnly && task.work == null) settleRecipe(userId, task, result.status());
     if (task.spend.calls() > 0) {
       var spent = task.spend.summary(result.status().name(), result.steps(), millis);
       spends.put(userId, spent);
@@ -602,7 +607,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private Result loop(long userId, Task task) {
     String goal = task.goal;
     // 두뇌에는 목표 + 이 휴대폰 요약(작업마다 한 번 읽어 걸음마다 같은 글이라 앞부분이 바뀌지 않는다).
-    String brainGoal = goal + profile.note(userId);
+    task.recipe = findRecipe(userId, goal);
+    // 지난번 같은 일을 끝낸 경로가 있으면 참고로 붙인다(작업마다 한 번, 걸음마다 같은 글).
+    String brainGoal = goal + profile.note(userId) + PhoneRecipe.hint(task.recipe);
     String runId = UUID.randomUUID().toString();
     var shots = new ArrayDeque<Shot>();
     int step = 0;
@@ -1020,6 +1027,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             }
           }
           task.last = recent.peekLast();
+          String recipeStep = PhoneRecipe.step(task.seen, task.last);
+          if (recipeStep != null) task.path.add(recipeStep);
           settleScreen(userId, task, SETTLE_STABLE_MS, SETTLE_LIMIT_MS);
         } catch (PhonePortalConnections.Offline offline) {
           // 도우미가 다시 붙는 중(새 연결이 예전 연결을 바꿈·잠깐 끊김): 다시 붙으면 화면을 새로 읽고 이어 간다.
@@ -1238,6 +1247,41 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   /** 휴대폰 작업이 끝났을 때: 그 앞에서 꺼낸 사용법 기억에 성공(DONE)·실패(멈춤·한도·실패)를 남긴다. 승인 대기·취소 등은 그대로 둔다. */
+  private PhoneHowToStore.Row findRecipe(long userId, String goal) {
+    try {
+      return howtos.find(userId, PhoneRecipe.DEVICE, PhoneRecipe.key(goal)).orElse(null);
+    } catch (RuntimeException failed) {
+      log.debug("phone recipe find failed type={}", failed.getClass().getSimpleName());
+      return null;
+    }
+  }
+
+  /** 끝난 작업의 경로를 레시피로 남기거나(새로·더 짧으면), 쓴 레시피의 결과를 적는다. 멈춤·취소·사람 차례는 세지 않는다. */
+  private void settleRecipe(long userId, Task task, Status status) {
+    Boolean success = switch (status) {
+      case DONE -> true;
+      case FAILED, STEP_LIMIT, TIMEOUT -> false;
+      default -> null;
+    };
+    if (success == null) return;
+    String key = PhoneRecipe.key(task.goal);
+    if (key.isEmpty()) return;
+    try {
+      var known = task.recipe;
+      if (success && PhoneRecipe.worthSaving(task.path, known)) {
+        long id = howtos.save(userId, PhoneRecipe.DEVICE, key, clip(task.goal, PhoneRecipe.QUESTION_LIMIT), task.path, null,
+            PhoneRecipe.SOURCE, clock.instant());
+        if (id > 0) howtos.outcome(userId, id, true, clock.instant());
+        log(userId, "recipe", task.path.size(), "recipe", known == null ? "saved" : "shorter");
+      } else if (PhoneRecipe.usable(known)) {
+        howtos.outcome(userId, known.id(), success, clock.instant());
+        log(userId, "recipe", task.path.size(), "recipe", success ? "reused_ok" : "reused_failed");
+      }
+    } catch (RuntimeException failed) {
+      log.debug("phone recipe save failed type={}", failed.getClass().getSimpleName());
+    }
+  }
+
   private void settleHowTo(long userId, Status status) {
     var pending = howtoPending.get(userId);
     if (pending == null) return;
