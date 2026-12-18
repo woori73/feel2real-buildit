@@ -59,5 +59,46 @@ class CheckReportTest(unittest.TestCase):
         self.assertEqual(problems, [])
 
 
+class SelectSummaryReviewItemsTest(unittest.TestCase):
+    def test_picks_only_review_items_from_summary(self):
+        # given: 정리본 REVIEW 2건(1건 중복), 다른 출처 1건, 이미 ACTIVE 1건
+        src = loader.SUMMARY_SOURCE
+        items = [
+            {"knowledgeId": 7, "sourceUrl": src, "status": "REVIEW"},
+            {"knowledgeId": 3, "sourceUrl": src, "status": "REVIEW"},
+            {"knowledgeId": 7, "sourceUrl": src, "status": "REVIEW"},
+            {"knowledgeId": 9, "sourceUrl": "https://cafe.example/1", "status": "REVIEW"},
+            {"knowledgeId": 5, "sourceUrl": src, "status": "ACTIVE"},
+        ]
+        # when
+        picked = loader.select_summary_review_items(items, src)
+        # then
+        self.assertEqual([i["knowledgeId"] for i in picked], [3, 7])
+
+    def test_summary_source_matches_repository_file(self):
+        # given: 저장소 정리본 경로
+        path = SUMMARY.as_posix()
+        # when / then: sourceUrl 상수가 그 경로로 끝난다
+        self.assertTrue(path.endswith(loader.SUMMARY_SOURCE))
+
+
+class ApprovalGateTest(unittest.TestCase):
+    def test_exact_count_opens_gate(self):
+        # given
+        selected = [{"knowledgeId": i} for i in range(45)]
+        # when
+        problems = loader.approval_gate(selected, 45)
+        # then
+        self.assertEqual(problems, [])
+
+    def test_wrong_count_blocks_gate(self):
+        # given: 44건만 검토함에 있음
+        selected = [{"knowledgeId": i} for i in range(44)]
+        # when
+        problems = loader.approval_gate(selected, 45)
+        # then
+        self.assertTrue(problems and problems[0].startswith("review items from summary=44"))
+
+
 if __name__ == "__main__":
     unittest.main()

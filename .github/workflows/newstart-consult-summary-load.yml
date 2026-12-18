@@ -1,4 +1,4 @@
-name: NewStart consult summary load (REVIEW only)
+name: NewStart consult summary load
 
 # 비대면 상담 정리본(docs/newstart/consult/…json) 운영 적재 — 수동 실행 전용.
 # 운영 서버에는 docs/가 배포되지 않으므로 저장소의 정리본 JSON을 관리자 API
@@ -7,7 +7,10 @@ name: NewStart consult summary load (REVIEW only)
 # 불변식:
 #  - 기본은 DRY_RUN: ?dryRun=true — 운영 DB를 읽어 예정 수만 받는다. 쓰기 없음.
 #  - WRITE_REVIEW: 없는 항목만 REVIEW로 만든다(dedupKey·title 같으면 건너뜀).
-#  - REVIEW→ACTIVE 승인(/review/{id}/approve)은 절대 호출하지 않는다.
+#  - DRY_RUN·WRITE_REVIEW는 REVIEW→ACTIVE 승인(/review/{id}/approve)을 호출하지 않는다.
+#  - APPROVE_ACTIVE(원장 승인 2026-12-18): 검토함에서 sourceUrl이 정리본 경로인
+#    REVIEW 항목이 정확히 45건일 때만 하나씩 승인하고, 실패하면 바로 멈춘다.
+#    다른 출처의 REVIEW 항목은 건드리지 않는다(newstart-review-triage APPLY와 다름).
 #  - 응답이 정리본 건수(45)·activeCreated=0과 다르면 실패로 끝낸다.
 #  - 자격 증명은 기존 ADMIN secrets만 쓰고 출력하지 않는다. AWS·SSM 접근 없음.
 
@@ -15,12 +18,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "DRY_RUN=예정 수만 확인(쓰기 없음), WRITE_REVIEW=없는 항목만 REVIEW로 적재"
+        description: "DRY_RUN=예정 수만 확인(쓰기 없음), WRITE_REVIEW=없는 항목만 REVIEW로 적재, APPROVE_ACTIVE=이 정리본의 REVIEW 45건만 승인"
         required: true
         type: choice
         options:
           - DRY_RUN
           - WRITE_REVIEW
+          - APPROVE_ACTIVE
         default: DRY_RUN
 
 permissions:
@@ -74,3 +78,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 docs/newstart/consult/tools/load_consult_summary_prod.py --summary "$SUMMARY_JSON" --write
+
+      - name: Approve this summary's REVIEW items only (exactly 45, stop on first failure)
+        if: ${{ inputs.mode == 'APPROVE_ACTIVE' }}
+        env:
+          NEWSTART_SEED_ADMIN_LOGIN_ID: ${{ secrets.NEWSTART_SEED_ADMIN_LOGIN_ID }}
+          NEWSTART_SEED_ADMIN_PASSWORD: ${{ secrets.NEWSTART_SEED_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 docs/newstart/consult/tools/load_consult_summary_prod.py --summary "$SUMMARY_JSON" --approve
