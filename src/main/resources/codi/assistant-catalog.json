@@ -92,7 +92,7 @@
       "id": "perplexity",
       "name": "Perplexity",
       "goodAt": "출처가 붙은 최신 정보 찾기",
-      "weakAt": "무료 사용량이 적어요",
+      "weakAt": "무료 사용량이 적고, F2R 직접 연결은 유료 이용자만 돼요",
       "connectHow": "비서방 전용 링크를 열어 읽고 글을 남겨요",
       "androidPackage": "ai.perplexity.app.android",
       "iosUrl": "https://apps.apple.com/app/id1668000334",
