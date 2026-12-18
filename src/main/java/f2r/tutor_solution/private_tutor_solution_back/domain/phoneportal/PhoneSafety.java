@@ -30,6 +30,8 @@ public final class PhoneSafety {
       // 「주문내역」「결제 내역」처럼 지난 기록을 보는 메뉴는 마지막 동작이 아니다(쿠팡 주문내역, 2026-12-15 실사용).
       "(결제|송금|이체|입금|출금|주문|구매|구입)(?!\\s*(내역|목록|조회|상세|기록|현황|배송))|삭제|지우기|휴지통|비우기|전송|보내기|발송|탈퇴|해지|해약|신청|제출"
           + "|호출|충전|구독|예약\\s*(확정|하기)"
+          // 「처음 분류로」·초기화는 원장님이 손으로 맞춘 설정을 모두 지운다(주제별 앱, 2026-12-18 실사용).
+          + "|초기화|처음\\s*분류로|\\breset\\b"
           + "|\\b(pay|payment|checkout|purchase|buy|order(?!\\s*(list|history|status|details?)\\b)|transfer|delete|remove|erase|trash|send|submit)\\b";
   private static final Pattern FINAL_ACTION = Pattern.compile(OTHER_FINAL_WORDS + "|" + LOGIN_WORDS);
   private static final Pattern OTHER_FINAL = Pattern.compile(OTHER_FINAL_WORDS);

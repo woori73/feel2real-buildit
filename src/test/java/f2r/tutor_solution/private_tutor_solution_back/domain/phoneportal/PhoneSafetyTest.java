@@ -245,6 +245,16 @@ class PhoneSafetyTest {
   }
 
   @Test
+  void givenResetButtons_whenChecked_thenAskFirst() {
+    // given: 「처음 분류로」·초기화는 원장님이 손으로 맞춘 설정을 지운다(주제별 앱, 2026-12-18 실사용)
+    // when / then
+    assertThat(PhoneSafety.finalAction(button("처음 분류로"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("설정 초기화"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("Reset"))).isTrue();
+    assertThat(PhoneSafety.finalAction(button("처음으로"))).isFalse();
+  }
+
+  @Test
   void givenUserSaidSendToo_whenReadingGoal_thenToldToSend() {
     // given / when / then: 「전송까지 해」「보내줘」는 보내기까지, 「입력만」「전송은 누르지 말고」는 아니다
     assertThat(PhoneSafety.toldToSend("나와의 채팅에 안녕하세요 쓰고 전송까지 해")).isTrue();
