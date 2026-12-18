@@ -633,7 +633,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       // 같은 화면에서 같은 동작을 고른 횟수(실사용 2026-12-18: 연락처 검색 화면을 12걸음 되풀이).
       String lastMove = null;
       int sameMoves = 0;
-      boolean dragged = false;
+      String beforeDrag = null;
       task.quiet = clock.instant();
       for (step = 1; step <= maxSteps; step++) {
         try {
@@ -660,16 +660,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           task.step = step;
           var readable = PhoneScreen.parse(state, PhoneScreen.READ_TEXT);
           task.read.add(readable.readable());
-          if (dragged) {
-            // 끌어 옮기기는 글이 그대로라 되풀이로 오해했다(2026-12-18 바탕화면 정리). 코디 손의 화면 변화 신호로 성공을 가린다.
-            dragged = false;
-            Boolean moved = changedAfterAction(state);
-            if (Boolean.TRUE.equals(moved)) {
+          if (beforeDrag != null) {
+            // 끌어 옮기기는 글이 그대로라 되풀이로 오해했다(2026-12-18). 코디 손의 「화면 바뀜」 신호는 놓기에 실패해도 아이콘이 제자리로
+            // 돌아가는 움직임 때문에 늘 켜졌다(2026-12-19 시험: 32걸음 헛돎). 그래서 아이콘 자리(글과 위치)를 끌기 전과 비교한다.
+            boolean moved = !beforeDrag.equals(layout(screen));
+            beforeDrag = null;
+            if (moved) {
               task.read.moved();
-              remember(recent, "끌어 옮긴 뒤 화면이 바뀌었음(옮겨진 것으로 보임)");
+              remember(recent, "끌어 옮긴 뒤 아이콘 자리가 바뀌었음(옮겨짐). 목표를 이뤘으면 더 옮기지 말 것");
               log(userId, runId, step, "drag", "moved");
-            } else if (Boolean.FALSE.equals(moved)) {
-              remember(recent, "끌어 옮긴 뒤 화면이 바뀌지 않았음(옮겨지지 않았을 수 있음. 다른 자리나 다른 방법을 볼 것)");
+            } else {
+              remember(recent, "끌어 옮긴 뒤 아이콘 자리가 그대로임(옮겨지지 않음). 놓을 곳이 빈칸인지 보고, 두 번 안 되면 그만두고 결과를 알릴 것");
               log(userId, runId, step, "drag", "not_moved");
             }
           }
@@ -895,7 +896,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               }
               remember(recent, "끌어 옮겼음: (" + from[0] + "," + from[1] + ") → (" + to[0] + "," + to[1] + ")");
               log(userId, runId, step, "drag", "ok");
-              dragged = true;
+              beforeDrag = layout(screen);
             }
             case "phone_type" -> {
               var node = screen.node(number(args.get("node")));
@@ -1627,18 +1628,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return user >= 0 && codi >= 0 && codi < msSinceQuiet && user < codi;
   }
 
-  /**
-   * 코디가 마지막으로 움직인 뒤 화면이 실제로 바뀌었는가(Joyride 조사에서 배움, 원장 2026-12-18 「화면 변화 확인」). 코디 손이 화면 상태에
-   * 「화면이 바뀐 때」(screenChangeMsAgo)를 붙인다. 바뀐 때가 코디 동작보다 나중이면 참, 아니면 거짓. 값이 없는 연결(예전 APK·바깥 도우미)은 null.
-   */
-  static Boolean changedAfterAction(JsonNode state) {
-    if (state == null) return null;
-    var phone = state.path("phone_state");
-    if (!phone.has("screenChangeMsAgo")) return null;
-    long change = phone.path("screenChangeMsAgo").asLong(-1);
-    long codi = phone.path("codiActionMsAgo").asLong(-1);
-    if (codi < 0) return null;
-    return change >= 0 && change < codi;
+  /** 화면 요소의 글과 자리(40픽셀 칸)를 모은 지문. 끌어 옮기기 전후를 비교해 아이콘이 실제로 옮겨졌는지 본다. */
+  static String layout(PhoneScreen screen) {
+    if (screen == null) return "";
+    return screen.nodes().stream()
+        .filter(n -> n.label() != null && !n.label().isBlank())
+        .map(n -> n.label().strip() + "@" + n.centerX() / 40 + "," + n.centerY() / 40)
+        .sorted()
+        .collect(java.util.stream.Collectors.joining("|"));
   }
 
   private boolean waitForUser(long userId, Task task, String runId, int step, String what, boolean loginStep) {

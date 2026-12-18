@@ -1940,21 +1940,6 @@ class PhoneTaskLoopTest {
   }
 
   @Test
-  void givenChangeAndActionTimes_whenChangedAfterAction_thenOnlyChangeAfterCodiMove() {
-    // given: 코디 손이 「화면이 바뀐 때」를 알려 준다(원장 2026-12-18 「화면 변화 확인」)
-    var json = new tools.jackson.databind.ObjectMapper();
-    java.util.function.BiFunction<Long, Long, tools.jackson.databind.JsonNode> st = (change, codi) ->
-        json.readTree("{\"phone_state\":{\"screenChangeMsAgo\":" + change + ",\"codiActionMsAgo\":" + codi + "}}");
-    // when / then
-    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(300L, 1500L))).isTrue();
-    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(4000L, 1500L))).isFalse();
-    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(-1L, 1500L))).isFalse();
-    // 예전 APK·바깥 도우미는 값이 없다
-    assertThat(PhoneTaskLoop.changedAfterAction(json.readTree("{\"phone_state\":{\"codiActionMsAgo\":1500}}"))).isNull();
-    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(300L, -1L))).isNull();
-  }
-
-  @Test
   void givenSameScreenRepeats_whenReading_thenStopsAndWrapsUpWhatWasRead() {
     // given: 같은 블로그 화면만 되풀이(원장 실사용 2026-12-16)
     phone(7, state("블로그", button("네이버 버드 분석 글", 300)));
@@ -2131,6 +2116,38 @@ class PhoneTaskLoopTest {
     assertThat(drag.path("endX").asInt()).isEqualTo(300);
     assertThat(drag.path("endY").asInt()).isEqualTo(950);
     assertThat(drag.path("endHoldMs").asInt()).isEqualTo(PhoneTaskLoop.DROP_HOLD_MS);
+  }
+
+  @Test
+  void givenDropFailed_whenIconStaysPut_thenBrainToldNotMoved() {
+    // given: 끌어 놓았지만 아이콘이 제자리(2026-12-19 시험: 놓기 실패를 「바뀜」으로 알아 32걸음 헛돎)
+    phone(7, state("One UI 홈", button("카카오톡", 300)));
+    moves.add(move("phone_drag", "from", 1, "from_x", 0, "from_y", 0, "to", 0, "to_x", 500, "to_y", 800));
+    moves.add(move("phone_done", "result", "안 옮겨짐"));
+
+    // when
+    loop(5, 60).run(7, "카카오톡 아이콘을 아래 빈칸으로 옮겨 줘");
+
+    // then
+    assertThat(observations.get(1)).contains("자리가 그대로임");
+  }
+
+  @Test
+  void givenDropWorked_whenIconMoved_thenBrainToldMoved() {
+    // given: 끌어 놓은 뒤 아이콘 자리가 바뀜
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300)));
+    phone.answer("drag", params -> {
+      phone.answer("state", p -> state("One UI 홈", button("카카오톡", 1500)));
+      return "\"ok\"";
+    });
+    moves.add(move("phone_drag", "from", 1, "from_x", 0, "from_y", 0, "to", 0, "to_x", 500, "to_y", 800));
+    moves.add(move("phone_done", "result", "옮김"));
+
+    // when
+    loop(5, 60).run(7, "카카오톡 아이콘을 아래 빈칸으로 옮겨 줘");
+
+    // then
+    assertThat(observations.get(1)).contains("자리가 바뀌었음");
   }
 
   @Test
