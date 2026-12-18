@@ -57,6 +57,56 @@ final class HandsGesture {
     return Collections.unmodifiableList(plan);
   }
 
+  /** 한 번의 손놀림으로 그릴 길(점 목록)과 걸리는 시간. */
+  static final class Trace {
+    final List<int[]> points;
+    final long durationMs;
+
+    Trace(List<int[]> points, long durationMs) {
+      this.points = points;
+      this.durationMs = durationMs;
+    }
+  }
+
+  static final int WIGGLE_MAX_PX = 8;
+  static final int WIGGLE_MAX_POINTS = 400;
+  static final double MIN_SPEED = 0.05;
+
+  /**
+   * 끌어 옮기기 계획을 손가락을 한 번도 떼지 않는 한 줄로 바꾼다(원장 2026-12-19 폴드6: 토막을 이어 그리면 삼성 홈이 아이콘을 받지 않음). 한 줄은 같은
+   * 빠르기로 그려지므로, 머무는 토막은 제자리에서 몇 픽셀씩 오가는 길로 채워 그 시간만큼 머물게 한다(누르기로 인정되는 범위 안).
+   */
+  static Trace trace(List<Segment> plan) {
+    double speed = MIN_SPEED;
+    for (Segment s : plan) {
+      double len = Math.hypot(s.toX - s.fromX, s.toY - s.fromY);
+      if (len > 0) speed = Math.max(speed, len / s.durationMs);
+    }
+    List<int[]> points = new ArrayList<>();
+    points.add(new int[] {plan.get(0).fromX, plan.get(0).fromY});
+    double total = 0;
+    for (Segment s : plan) {
+      double len = Math.hypot(s.toX - s.fromX, s.toY - s.fromY);
+      if (len > 0) {
+        points.add(new int[] {s.toX, s.toY});
+        total += len;
+        continue;
+      }
+      double want = speed * s.durationMs;
+      int step = (int) Math.max(2, Math.min(WIGGLE_MAX_PX, Math.ceil(want / WIGGLE_MAX_POINTS)));
+      int n = (int) Math.min(WIGGLE_MAX_POINTS, Math.max(2, Math.round(want / step)));
+      if (n % 2 == 1) n++;
+      int side = s.toX + step <= MAX_X ? step : -step;
+      for (int i = 1; i <= n; i++) points.add(new int[] {i % 2 == 1 ? s.toX + side : s.toX, s.toY});
+      total += (double) n * step;
+    }
+    long ms = Math.max(1, Math.round(total / speed));
+    return new Trace(Collections.unmodifiableList(points), Math.min(MAX_GESTURE_MS, ms));
+  }
+
+  static final int MAX_X = 100_000;
+  static final long MAX_GESTURE_MS = 15_000;
+
   private static long clamp(int requested, int fallback, int min) {
     if (requested <= 0) return fallback;
     return Math.max(min, Math.min(MAX_MS, requested));
