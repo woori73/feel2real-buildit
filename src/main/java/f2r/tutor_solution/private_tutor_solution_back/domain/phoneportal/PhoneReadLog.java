@@ -36,6 +36,11 @@ final class PhoneReadLog {
     stale = fresh ? 0 : stale + 1;
   }
 
+  /** 글은 같아도 화면이 실제로 바뀌었다(코디 손이 알려 준 화면 변화: 끌어 옮기기 성공 등). 되풀이 걸음을 0으로 되돌린다. */
+  synchronized void moved() {
+    stale = 0;
+  }
+
   synchronized int staleSteps() {
     return stale;
   }

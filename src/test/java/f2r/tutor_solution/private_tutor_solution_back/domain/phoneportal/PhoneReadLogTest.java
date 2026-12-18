@@ -47,4 +47,16 @@ class PhoneReadLogTest {
     assertThat(log.text()).isEqualTo("가나다라마바");
     assertThat(log.staleSteps()).isZero();
   }
+
+  @Test
+  void givenStaleScreens_whenMoved_thenStaleResets() {
+    // given: 글이 같은 화면이 두 번(끌어 옮기기)
+    var log = new PhoneReadLog(1000);
+    log.add(java.util.List.of("홈 화면"));
+    log.add(java.util.List.of("홈 화면"));
+    // when: 코디 손이 화면이 바뀌었다고 알림
+    log.moved();
+    // then
+    org.assertj.core.api.Assertions.assertThat(log.staleSteps()).isZero();
+  }
 }

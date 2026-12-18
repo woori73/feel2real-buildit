@@ -190,6 +190,33 @@ public class HandsWireTest {
   }
 
   @Test
+  public void givenWindowOrContentChangeInOtherApp_whenScreenChange_thenCounted() {
+    // given / when / then: 홈 화면 아이콘이 옮겨져 내용이 바뀜
+    assertTrue(HandsWire.screenChange(HandsWire.CONTENT_CHANGED, "com.sec.android.app.launcher", "kr.co.feel2real.codi"));
+    assertTrue(HandsWire.screenChange(HandsWire.WINDOW_STATE_CHANGED, "com.instagram.android", "kr.co.feel2real.codi"));
+    assertTrue(HandsWire.screenChange(HandsWire.WINDOWS_CHANGED, "com.instagram.android", "kr.co.feel2real.codi"));
+  }
+
+  @Test
+  public void givenClickOwnAppOrStatusBar_whenScreenChange_thenIgnored() {
+    // given / when / then: 누르기 이벤트·코디 말풍선·상태 표시줄 시계는 화면 바뀜이 아니다
+    assertFalse(HandsWire.screenChange(HandsWire.CLICKED, "com.instagram.android", "kr.co.feel2real.codi"));
+    assertFalse(HandsWire.screenChange(HandsWire.CONTENT_CHANGED, "kr.co.feel2real.codi", "kr.co.feel2real.codi"));
+    assertFalse(HandsWire.screenChange(HandsWire.CONTENT_CHANGED, "com.android.systemui", "kr.co.feel2real.codi"));
+    assertFalse(HandsWire.screenChange(HandsWire.CONTENT_CHANGED, null, "kr.co.feel2real.codi"));
+  }
+
+  @Test
+  public void givenChangeTime_whenStateChanged_thenMsAgoAdded() throws Exception {
+    // given
+    JSONObject state = HandsWire.state(null, "홈", "com.sec.android.app.launcher", false, 1080, 2400);
+    // when
+    HandsWire.changed(state, HandsWire.msAgo(10_000, 9_500));
+    // then
+    assertEquals(500, state.getJSONObject("phone_state").getLong("screenChangeMsAgo"));
+  }
+
+  @Test
   public void givenSetTextRefused_whenDeciding_thenPastes() {
     // given 입력칸이 글 바꾸기를 거절 / when 판단 / then 붙여넣기
     assertTrue(HandsWire.needsPaste(false, "", "", "질문"));
