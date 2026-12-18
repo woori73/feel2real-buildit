@@ -26,6 +26,8 @@ public final class ListenActivity extends Activity {
   private static Ears waiting;
   private SpeechRecognizer recognizer;
   private boolean done;
+  /** 이번 듣기에서 알아들은 글 전체(인식기가 중간 글을 처음부터 다시 보내도 앞부분을 지우지 않는다). */
+  private final SpeechJoin join = new SpeechJoin();
 
   /** 듣기 화면을 연다. 못 열면 false(그때는 떠 있는 창에서 바로 듣는다). */
   static boolean open(Context context, Ears ears) {
@@ -56,13 +58,22 @@ public final class ListenActivity extends Activity {
       @Override public void onRmsChanged(float rmsdB) {}
       @Override public void onBufferReceived(byte[] buffer) {}
       @Override public void onEndOfSpeech() {}
-      @Override public void onError(int error) { end(null, error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, error); }
+      // 끊겨도(오류·결과 없이 닫힘) 알아들은 말은 버리지 않고 그 말을 들은 것으로 넘긴다(원장 실사용 2026-12-17 「유튜브 열어」).
+      @Override public void onError(int error) {
+        join.finalText(null);
+        end(join.text(), error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, error);
+      }
       @Override public void onPartialResults(Bundle partial) {
         String heard = first(partial);
-        if (heard != null && waiting != null) waiting.partial(heard);
+        if (heard == null || waiting == null) return;
+        join.partial(heard);
+        waiting.partial(join.text());
       }
       @Override public void onEvent(int eventType, Bundle params) {}
-      @Override public void onResults(Bundle results) { end(first(results), false, 0); }
+      @Override public void onResults(Bundle results) {
+        join.finalText(first(results));
+        end(join.text(), false, 0);
+      }
     });
     try {
       recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -98,7 +109,8 @@ public final class ListenActivity extends Activity {
   @Override
   protected void onDestroy() {
     if (recognizer != null) recognizer.destroy();
-    end(null, false, 0);
+    join.finalText(null);
+    end(join.text(), false, 0);
     super.onDestroy();
   }
 }

@@ -70,6 +70,20 @@
     return String((await response.json()).text || '').trim();
   }
 
+  /**
+   * 녹음을 받아쓰되, 인식기가 말하는 동안 알아들은 글(blob.heard)이 있으면 서버가 빈 글을 주거나 실패해도 그 글을 쓴다.
+   * 「유튜브 열어」가 보였다가 사라지는 일이 없게(원장 실사용 2026-12-17).
+   */
+  async function transcribeKeeping(blob, fetchImpl = fetch) {
+    const heard = words(blob?.heard);
+    try {
+      return (await transcribe(blob, fetchImpl)) || heard;
+    } catch (error) {
+      if (heard) return heard;
+      throw error;
+    }
+  }
+
   /** 오류를 사용자에게 보일 한 줄로. */
   function voiceError(error) {
     if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return permissionDenied;
@@ -77,6 +91,51 @@
     if (error?.status === 503) return switchedOff;
     // 서버가 거절한 번호를 붙여 둔다(화면 사진 한 장으로 원인을 찾게).
     return error?.status ? failed + ' (' + error.status + ')' : failed;
+  }
+
+  // ---------- 말하는 동안 알아들은 글 모으기(원장 실사용 2026-12-18 「길어지면 앞 부분은 없어짐」) ----------
+  // 휴대폰 인식기는 길게 말하면 쉼에서 회차(또는 구간)를 끝내고, 다음 중간 글을 처음부터 새로 보낸다. 그 새 글로 화면 글을
+  // 바꿔 끼우면 앞부분이 사라졌다. 끝난 회차의 글은 「모은 글」에 붙여 두고, 화면에는 모은 글 + 지금 듣는 글을 보인다.
+  // 모은 글은 보내거나 취소할 때만 비운다(오류·끊김으로는 비우지 않는다).
+  const words = text => String(text || '').replace(/\s+/g, ' ').trim();
+  const firstWord = text => text.split(' ')[0];
+  /** head 뒤에 tail을 잇는다. tail이 이미 head를 담고 있거나(인식기가 전체를 다시 줌) head 끝과 같으면 겹치지 않게. */
+  function joinSpeech(head, tail) {
+    if (!head) return tail;
+    if (!tail) return head;
+    if (tail.startsWith(head) || (firstWord(tail) === firstWord(head) && tail.length >= head.length)) return tail;
+    if (head.endsWith(tail)) return head;
+    return head + ' ' + tail;
+  }
+  /** 새 중간 글이 이어진 글이 아니라 처음부터 다시 시작한 글인가(첫 낱말이 다르고 더 짧다). */
+  function restarted(previous, next) {
+    return Boolean(previous) && firstWord(next) !== firstWord(previous) && next.length < previous.length;
+  }
+  /**
+   * 말 한 번 동안 알아들은 글. partial(중간 글) · final(회차·구간이 끝난 글, 비면 마지막 중간 글을 쓴다) · text(지금까지 전체) ·
+   * clear(보냄·취소). 안드로이드 쪽 SpeechJoin.java와 같은 규칙이다.
+   */
+  function speechJoin() {
+    let kept = '', run = '';
+    return {
+      partial(text) {
+        const next = words(text);
+        if (!next) return;
+        if (!run && kept.endsWith(next)) return; // 끝난 구간을 중간 글로 한 번 더 보낸 것
+        if (restarted(run, next)) kept = joinSpeech(kept, run);
+        run = next;
+      },
+      /** 최종 글이 중간 글의 뒷부분만 담았으면(긴 말에서 앞을 빼고 준 인식기) 중간 글 뒤에 잇는다. */
+      final(text) {
+        let got = words(text);
+        if (!got) got = run;
+        else if (restarted(run, got)) got = joinSpeech(run, got);
+        kept = joinSpeech(kept, got);
+        run = '';
+      },
+      text: () => joinSpeech(kept, run),
+      clear() { kept = ''; run = ''; }
+    };
   }
 
   // 전화 차례의 끝: 말소리가 난 뒤 TURN_QUIET_MS 동안 조용하면 끝이다. 말 길이에는 상한이 없다.
@@ -167,19 +226,66 @@
     const recording = await plugin.takeRecording().catch(() => null);
     return recording?.audio ? nativeBlob(recording) : null;
   }
-  /** 마이크 받아쓰기용 네이티브 녹음. createRecording과 같은 모양. */
-  function createNativeRecording(plugin) {
+  /** 녹음에 인식기가 알아들은 글을 붙여 둔다: 서버 받아쓰기가 비거나 실패해도 그 글로 넣는다(들은 말은 버리지 않는다). */
+  function withHeard(blob, text) {
+    if (text) blob.heard = text;
+    return blob;
+  }
+  /**
+   * 마이크 받아쓰기용 네이티브 녹음. createRecording과 같은 모양. 말하는 동안 인식기가 알아들은 글을 onPartial로 계속 쌓아
+   * 보여 주고(Claude 앱처럼, 원장 2026-12-18), 다 말하면 녹음 전체를 서버가 받아쓴 글로 바꾼다. 녹음이 비면(인식기가 마이크를
+   * 가져감) 모은 글 { text }를 준다. 인식기 세션이 쉼(5초)·상한으로 끝나도 누른 동안은 다시 듣고, 앞 글은 그대로 둔다.
+   */
+  function createNativeRecording(plugin, { onPartial, pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
     let over = false;
+    const heard = speechJoin(), handles = [];
+    function listen(name, take) {
+      if (!plugin.addListener) return;
+      Promise.resolve(plugin.addListener(name, event => {
+        if (over) return;
+        take(event?.matches?.[0]);
+        onPartial?.(heard.text());
+      })).then(handle => { if (over) handle?.remove?.(); else handles.push(handle); }, () => {});
+    }
+    function release() { handles.splice(0).forEach(handle => handle?.remove?.()); }
+    async function keepListening() {
+      let quick = 0;
+      while (!over) {
+        const began = now();
+        let final = '';
+        try {
+          // 쉼에도 끊기지 않는 연속 세션. 끝나는 것은 인식기뿐이고 녹음은 이어진다.
+          final = (await plugin.start({ ...NATIVE_START, segmented: true, quiet: true }))?.matches?.[0] || '';
+        } catch (error) {
+          if (over || error?.message === 'CANCELLED') return;
+          if (now() - began < 1000 && ++quick > 5) return; // 곧바로 끝나기만 반복하면 글 보여 주기만 멈춘다(녹음은 계속).
+        }
+        if (over) return;
+        if (now() - began >= 1000) quick = 0;
+        heard.final(final);
+        onPartial?.(heard.text());
+        await pause(300);
+      }
+    }
+    async function take() {
+      over = true; release();
+      const blob = await nativeTake(plugin);
+      const text = heard.text();
+      return blob ? withHeard(blob, text) : (text ? { text } : null);
+    }
     return {
       async start() {
         await nativeReady(plugin);
         if (over) return null;
-        // 쉼에도 끊기지 않는 연속 세션. 끝나는 것은 인식기뿐이고 녹음은 이어진다.
-        plugin.start({ ...NATIVE_START, segmented: true, quiet: true }).catch(() => {});
+        listen('partialResults', text => heard.partial(text));
+        listen('segmentResults', text => heard.final(text));
+        void keepListening();
         return true;
       },
-      async stop() { if (over) return null; over = true; return nativeTake(plugin); },
-      cancel() { if (over) return; over = true; void nativeTake(plugin); }
+      /** 지금까지 알아들은 글(화면에 보이는 글). */
+      heard: () => heard.text(),
+      async stop() { if (over) return null; return take(); },
+      cancel() { if (over) return; over = true; release(); heard.clear(); void nativeTake(plugin); }
     };
   }
   /**
@@ -189,16 +295,18 @@
   function nativeTurn(plugin, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now, onPartial,
     every = setInterval, unevery = clearInterval, quietMs = TURN_PARTIAL_QUIET_MS } = {}) {
     let done = false, settle, fail, live = null, timer = null, heardText = '', changedAt = 0, said = '';
+    const heard = speechJoin(); // 회차가 바뀌어도 앞에서 알아들은 말을 지우지 않는다(heardText = 지금까지 전체).
     const result = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
     // 말하는 동안 인식기가 알아들은 글을 바로 보여 준다(Claude 앱처럼). 최종 글은 녹음 전체를 서버가 받아쓴 것으로 바뀐다.
     // 그 글이 quietMs 동안 그대로면 말이 끝난 것으로 보고 차례를 끝낸다: 폴드6 등은 인식기가 말 끝(최종 글)을 알려 주지 않아
     // 전화 모드에서 ↑ 를 눌러야 넘어갔다(원장 실사용 2026-12-16).
     if (plugin.addListener) {
       Promise.resolve(plugin.addListener('partialResults', event => {
-        const heard = String(event?.matches?.[0] || '').trim();
-        if (done || !heard) return;
-        if (heard !== heardText) { heardText = heard; changedAt = now(); }
-        onPartial?.(heard);
+        if (done || !words(event?.matches?.[0])) return;
+        heard.partial(event.matches[0]);
+        const all = heard.text();
+        if (all !== heardText) { heardText = all; changedAt = now(); }
+        onPartial?.(all);
       })).then(handle => { if (done) handle?.remove?.(); else live = handle; }, () => {});
       timer = every(() => {
         if (!done && heardText && now() - changedAt >= quietMs) end(heardText);
@@ -207,7 +315,7 @@
     function end(text) {
       if (done) return;
       done = true;
-      nativeTake(plugin).then(blob => settle(blob || { text }), fail);
+      nativeTake(plugin).then(blob => settle(blob ? withHeard(blob, heard.text() || text) : { text: heard.text() || text }), fail);
     }
     void result.then(() => { live?.remove?.(); if (timer !== null) unevery(timer); },
       () => { live?.remove?.(); if (timer !== null) unevery(timer); });
@@ -226,13 +334,14 @@
         }
         if (done) return;
         if (now() - began >= 1000) quick = 0;
+        heard.final(said); // 빈 최종 글이면 마지막 중간 글을 모은 글에 붙인다.
         if (!said) {
           // 최종 글이 비었어도 이번 차례에 알아들은 말이 있으면 녹음을 버리지 않고 이어서 듣는다(녹음은 차례 내내 하나로 이어진다).
           // 예전에는 여기서 녹음을 비워, 긴 말의 앞 절반이 사라지고 뒤 절반만 보내졌다(원장 실사용 2026-12-16).
           if (!heardText) await plugin.takeRecording().catch(() => {});
           await pause(300); continue;
         }
-        end(said);
+        end(heard.text());
         return;
       }
     })().catch(error => { if (done) return; done = true; void nativeTake(plugin); fail(error); });
@@ -240,7 +349,11 @@
       result,
       cancel() { if (done) return; done = true; void nativeTake(plugin); settle(null); },
       /** ↑ 한 번: 인식기가 말 끝을 못 알아채도 그때까지의 녹음 전체로 차례를 끝낸다. */
-      finish() { if (done) return; done = true; nativeTake(plugin).then(settle, fail); }
+      finish() {
+        if (done) return;
+        done = true;
+        nativeTake(plugin).then(blob => settle(blob ? withHeard(blob, heard.text()) : (heard.text() ? { text: heard.text() } : null)), fail);
+      }
     };
   }
   // ---------- 같이 듣기(원장 2026-12-15): 긴 대화를 줄 단위로 바로바로 기록 ----------
@@ -394,8 +507,6 @@
     const plugin = cap?.getPlatform?.() === 'android' ? cap.Plugins?.SpeechRecognition : null;
     return typeof plugin?.takeRecording === 'function' ? plugin : null;
   }
-  // 이 화면에서 브라우저 녹음이 한 번 거절되면(0.4.25 이하 앱) 그 뒤로는 바로 네이티브 녹음을 쓴다.
-  let webMicBlocked = false;
 
   function browserMedia() {
     const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
@@ -405,11 +516,11 @@
     return { getStream: () => media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }), Recorder, Context };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, MEETING_PAUSE_MS, MEETING_MAX_MS, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, TURN_PARTIAL_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { speechJoin, transcribeKeeping, insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, MEETING_PAUSE_MS, MEETING_MAX_MS, transcribe, voiceError, createTurnDetector, recordTurn, recorderType, TURN_QUIET_MS, TURN_PARTIAL_QUIET_MS, unsupported, permissionDenied, failed, noSound, switchedOff };
   if (typeof window !== 'undefined') {
     window.codiSpeech = {
       /** 녹음 한 번을 받아쓴다. 네이티브 녹음이 없어 인식기의 최종 글만 있으면({text}) 그 글. */
-      transcribe: got => (typeof got?.text === 'string' ? Promise.resolve(got.text) : transcribe(got)),
+      transcribe: got => (typeof got?.text === 'string' ? Promise.resolve(got.text) : transcribeKeeping(got)),
       voiceError,
       /**
        * 전화 한 차례. 코디 앱(안드로이드)은 휴대폰 음성 인식기로 말 끝을 알아채고 말하는 동안 글을 보여 준다(onPartial).
@@ -418,7 +529,7 @@
       recordTurn: ({ onPartial } = {}) => {
         const plugin = nativePlugin();
         if (plugin) return nativeTurn(plugin, { onPartial });
-        const media = webMicBlocked ? null : browserMedia();
+        const media = browserMedia();
         return media?.Context ? recordTurn(media) : null;
       },
       /** 같이 듣기 듣기 흐름(코디 앱). 앱이 아니면 null — 그때는 전화 차례(recordTurn)로 한 줄씩 듣는다. */
@@ -459,23 +570,34 @@
     active.recording.cancel(); active = null;
     setState('idle');
   }
+  /** 말하는 동안 알아들은 글을 입력창에 계속 쌓아 보인다(Claude 앱처럼, 원장 2026-12-18). 앞부분은 지우지 않는다. */
+  function showLive(mine, text) {
+    if (active !== mine || mine.state !== 'listening' || principal !== mine.owner) return;
+    const value = insertTranscript(mine.draft, text) ?? mine.draft.value;
+    if (input.value !== mine.shown && input.value !== mine.draft.value) return; // 사람이 고친 글은 덮지 않는다
+    mine.shown = input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.scrollTop = input.scrollHeight;
+  }
   async function start() {
-    const media = webMicBlocked ? null : browserMedia(), plugin = nativePlugin();
+    const media = browserMedia(), plugin = nativePlugin();
     if (!media && !plugin) { status.textContent = unsupported; return; }
     status.textContent = '';
     const owner = principal;
     const draft = { value: input.value, start: input.selectionStart ?? input.value.length, end: input.selectionEnd ?? input.value.length };
-    const mine = active = { recording: media ? createRecording(media) : createNativeRecording(plugin), draft, owner, state: 'listening' };
+    const mine = active = { recording: null, draft, owner, state: 'listening', shown: input.value };
+    const native = () => createNativeRecording(plugin, { onPartial: text => showLive(mine, text) });
+    // 코디 앱은 휴대폰 녹음(인식기와 같은 소리)을 먼저 쓴다: 말하는 동안 글이 보이고, 끝나면 녹음 전체를 받아쓴다.
+    mine.recording = plugin ? native() : createRecording(media);
     setState('listening');
     asking = true; // 처음 권한 창이 화면을 가려도 이 녹음을 취소하지 않는다.
     try {
       try {
         await mine.recording.start();
       } catch (error) {
-        // 0.4.25 이하 앱: 브라우저 녹음이 거절되면 네이티브 녹음으로 같은 탭을 이어 간다.
-        if (!media || !plugin || active !== mine) throw error;
-        webMicBlocked = true;
-        mine.recording = createNativeRecording(plugin);
+        // 휴대폰 녹음이 없는 앱(안드로이드 12 이하): 브라우저 녹음으로 같은 탭을 이어 간다(글은 끝난 뒤 한 번에).
+        if (active !== mine || !plugin || !media || error?.name !== 'NotSupportedError') throw error;
+        mine.recording = createRecording(media);
         await mine.recording.start();
       }
     } catch (error) {
@@ -489,6 +611,7 @@
     mine.state = 'converting';
     setState('converting');
     let text = '';
+    const live = mine.recording.heard?.() || '';
     try {
       const blob = await mine.recording.stop();
       if (blob) text = await window.codiSpeech.transcribe(blob);
@@ -498,9 +621,16 @@
     }
     if (active !== mine) return false;
     active = null;
-    // 받아쓰는 동안 입력창이 바뀌지 않았으면 처음 커서 자리에, 바뀌었으면 끝에 넣는다.
-    const base = input.value === mine.draft.value ? mine.draft : { value: input.value, start: input.value.length, end: input.value.length };
+    // 서버 받아쓰기가 실패·비어도 말하는 동안 보인 글은 버리지 않는다.
+    if (!String(text || '').trim() && live) { text = live; status.textContent = ''; }
+    // 받아쓰는 동안 입력창이 바뀌지 않았으면(보여 주던 글 그대로) 처음 커서 자리에, 바뀌었으면 끝에 넣는다.
+    const untouched = input.value === mine.draft.value || input.value === mine.shown;
+    const base = untouched ? mine.draft : { value: input.value, start: input.value.length, end: input.value.length };
     const value = principal === mine.owner ? insertTranscript(base, text) : null;
+    if (value === null && untouched && input.value !== mine.draft.value) {
+      input.value = mine.draft.value; // 보여 주던 글을 걷는다(받아쓴 글이 없음)
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (value !== null) {
       input.value = value;
       input.dataset.voiceDraft = 'true';

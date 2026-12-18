@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, transcribe, voiceError, createTurnDetector, recordTurn, recorderType,
+const { speechJoin, transcribeKeeping, insertTranscript, createRecording, createNativeRecording, nativeTurn, meetingStream, wakeAt, transcribe, voiceError, createTurnDetector, recordTurn, recorderType,
   unsupported, permissionDenied, failed, switchedOff } = require('../../main/resources/static/js/codi_voice_input.js');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -556,4 +556,168 @@ test('given 평소 음성 대화(같이 듣기 아님) when 전화 차례 then �
   assert.deepEqual(got, { text: '내일 수업 옮겨 줘' });
   assert.equal(plugin.starts[0].record, true);
   assert.equal(plugin.starts[0].segmented, undefined);
+});
+
+// ---------- 말하는 동안 알아들은 글 모으기(원장 실사용 2026-12-18 「길어지면 앞 부분은 없어짐」) ----------
+test('given 길게 말하다 쉼 when 인식기가 다음 중간 글을 처음부터 다시 보내면 then 앞부분을 지우지 않고 이어 붙인다', () => {
+  // given
+  const join = speechJoin();
+  join.partial('내일 오후 세 시');
+  join.partial('내일 오후 세 시에 김 선생님 반 수업을');
+  // when: 쉼 뒤 인식기가 새 회차를 시작한다
+  join.partial('네 시로');
+  join.partial('네 시로 옮겨 줘');
+  // then
+  assert.equal(join.text(), '내일 오후 세 시에 김 선생님 반 수업을 네 시로 옮겨 줘');
+});
+
+test('given 구간 최종 글을 받은 뒤 when 인식기가 같은 구간을 중간 글로 또 보내면 then 두 번 쓰지 않는다', () => {
+  // given
+  const join = speechJoin();
+  join.partial('유튜브');
+  join.final('유튜브 열어');
+  // when
+  join.partial('유튜브 열어');
+  join.final('');
+  // then
+  assert.equal(join.text(), '유튜브 열어');
+});
+
+test('given 모은 글이 있음 when 인식기가 마지막에 전체 글을 한 번 더 주면 then 겹치지 않고 전체 글 하나다', () => {
+  // given
+  const join = speechJoin();
+  join.final('오늘 결석한 학생들');
+  // when
+  join.final('오늘 결석한 학생들 보강 일정 정리해 줘');
+  // then
+  assert.equal(join.text(), '오늘 결석한 학생들 보강 일정 정리해 줘');
+});
+
+test('given 최종 글 없이 회차가 끝남(오류·끊김) when 모은 글 then 마지막 중간 글을 버리지 않는다', () => {
+  // given
+  const join = speechJoin();
+  join.partial('유튜브 열어');
+  // when
+  join.final('');
+  // then
+  assert.equal(join.text(), '유튜브 열어');
+});
+
+test('given 모은 글 when 취소 then 비운다', () => {
+  // given
+  const join = speechJoin();
+  join.final('지울 말');
+  join.partial('이것도');
+  // when
+  join.clear();
+  // then
+  assert.equal(join.text(), '');
+});
+
+function listeningPlugin(options) {
+  const plugin = fakeNativePlugin(options);
+  const listeners = {};
+  plugin.addListener = async (name, callback) => { listeners[name] = callback; return { remove() { delete listeners[name]; } }; };
+  plugin.say = (name, text) => listeners[name]?.({ matches: [text] });
+  return plugin;
+}
+
+test('given 코디 앱 마이크 받아쓰기 when 길게 말하며 구간이 나뉘면 then 말하는 동안 글이 앞부분부터 계속 쌓여 보인다', async () => {
+  // given
+  const plugin = listeningPlugin();
+  const shown = [];
+  const recording = createNativeRecording(plugin, { onPartial: text => shown.push(text), pause: async () => {} });
+  await recording.start();
+  await tick();
+  // when
+  plugin.say('partialResults', '내일 수업을');
+  plugin.say('segmentResults', '내일 수업을 목요일로');
+  plugin.say('partialResults', '옮기고 학부모님께');
+  plugin.say('partialResults', '옮기고 학부모님께 알려 줘');
+  // then
+  assert.deepEqual(shown, ['내일 수업을', '내일 수업을 목요일로', '내일 수업을 목요일로 옮기고 학부모님께',
+    '내일 수업을 목요일로 옮기고 학부모님께 알려 줘']);
+  assert.equal(recording.heard(), '내일 수업을 목요일로 옮기고 학부모님께 알려 줘');
+});
+
+test('given 코디 앱 마이크 받아쓰기 when 인식기 세션이 쉼으로 끝나면 then 누른 동안 다시 듣고 앞 글은 그대로 둔다', async () => {
+  // given
+  const plugin = listeningPlugin();
+  const recording = createNativeRecording(plugin, { pause: async () => {} });
+  await recording.start();
+  await tick();
+  plugin.say('partialResults', '오늘 결석한 학생');
+  // when: 첫 세션이 최종 글 없이 끝난다
+  plugin.pending.resolve({ matches: [] });
+  await tick(); await tick(); await tick();
+  plugin.say('partialResults', '보강 일정');
+  // then
+  assert.equal(plugin.starts.length, 2);
+  assert.equal(recording.heard(), '오늘 결석한 학생 보강 일정');
+});
+
+test('given 녹음이 빈 휴대폰(인식기가 마이크를 가져감) when 마이크를 다시 눌러 멈추면 then 「소리 없음」 대신 알아들은 글 전체를 준다', async () => {
+  // given
+  const plugin = listeningPlugin();
+  const recording = createNativeRecording(plugin, { pause: async () => {} });
+  await recording.start();
+  await tick();
+  plugin.say('segmentResults', '유튜브');
+  plugin.say('partialResults', '열어');
+  // when
+  const got = await recording.stop();
+  // then
+  assert.deepEqual(got, { text: '유튜브 열어' });
+});
+
+test('given 녹음과 알아들은 글 when 멈추면 then 녹음에 그 글을 붙여 둔다', async () => {
+  // given
+  const plugin = listeningPlugin();
+  const recording = createNativeRecording(plugin, { pause: async () => {} });
+  await recording.start();
+  await tick();
+  plugin.say('partialResults', '카카오톡 열어');
+  plugin.heard = 'RIFF 카카오톡 열어';
+  // when
+  const blob = await recording.stop();
+  // then
+  assert.equal(await blob.text(), 'RIFF 카카오톡 열어');
+  assert.equal(blob.heard, '카카오톡 열어');
+});
+
+test('given 알아들은 글이 붙은 녹음 when 서버가 빈 글을 주거나 실패하면 then 알아들은 글을 쓰고, 그 글이 없으면 오류 그대로', async () => {
+  // given
+  const blob = Object.assign(new Blob(['RIFF'], { type: 'audio/wav' }), { heard: '유튜브 열어' });
+  const empty = async () => ({ ok: true, json: async () => ({ text: '' }) });
+  const broken = async () => ({ ok: false, status: 502 });
+  const good = async () => ({ ok: true, json: async () => ({ text: '유튜브 열어 줘' }) });
+  // when / then
+  assert.equal(await transcribeKeeping(blob, empty), '유튜브 열어');
+  assert.equal(await transcribeKeeping(blob, broken), '유튜브 열어');
+  assert.equal(await transcribeKeeping(blob, good), '유튜브 열어 줘');
+  await assert.rejects(transcribeKeeping(new Blob(['RIFF']), broken), error => error.status === 502);
+});
+
+test('given 전화 차례 중 인식기가 회차를 바꿔 중간 글을 처음부터 다시 보냄 when 녹음이 비어 글로 끝나면 then 앞부분까지 모두 준다', async () => {
+  // given
+  let plugin;
+  const runs = [async () => { plugin.say('partialResults', '오늘 결석한 학생들'); return { matches: [''] }; },
+    async () => { plugin.say('partialResults', '보강 일정 잡아 줘'); return { matches: ['보강 일정 잡아 줘'] }; }];
+  plugin = listeningPlugin({ runs });
+  const shown = [];
+  // when
+  const got = await nativeTurn(plugin, { pause: async () => {}, every: () => 1, unevery: () => {}, onPartial: text => shown.push(text) }).result;
+  // then
+  assert.deepEqual(got, { text: '오늘 결석한 학생들 보강 일정 잡아 줘' });
+  assert.equal(shown.at(-1), '오늘 결석한 학생들 보강 일정 잡아 줘');
+});
+
+test('given 긴 말의 중간 글 when 인식기가 최종 글로 뒷부분만 주면 then 앞부분을 살려 이어 붙인다', () => {
+  // given
+  const join = speechJoin();
+  join.partial('내일 오후 세 시에 김 선생님 반 수업을 네 시로 옮기고');
+  // when
+  join.final('학부모님께 알려 줘');
+  // then
+  assert.equal(join.text(), '내일 오후 세 시에 김 선생님 반 수업을 네 시로 옮기고 학부모님께 알려 줘');
 });

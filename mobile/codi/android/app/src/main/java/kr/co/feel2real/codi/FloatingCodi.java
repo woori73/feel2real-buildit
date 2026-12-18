@@ -417,6 +417,7 @@ final class FloatingCodi {
       return;
     }
     if (ears == null) ears = SpeechRecognizer.createSpeechRecognizer(context);
+    final SpeechJoin join = new SpeechJoin(); // 길게 말해도 앞부분을 지우지 않는다(ListenActivity와 같은 규칙)
     ears.setRecognitionListener(new RecognitionListener() {
       @Override public void onReadyForSpeech(Bundle params) { say(FloatingTalk.LISTENING); }
       @Override public void onBeginningOfSpeech() {}
@@ -428,12 +429,16 @@ final class FloatingCodi {
       }
       @Override public void onPartialResults(Bundle partial) {
         ArrayList<String> heard = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (heard != null && !heard.isEmpty()) { lastPartial = heard.get(0); say("🎤 " + heard.get(0)); }
+        if (heard == null || heard.isEmpty()) return;
+        join.partial(heard.get(0));
+        lastPartial = join.text();
+        say("🎤 " + lastPartial);
       }
       @Override public void onEvent(int eventType, Bundle params) {}
       @Override public void onResults(Bundle results) {
         ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (heard != null && !heard.isEmpty()) FloatingCodi.this.heard(heard.get(0));
+        join.finalText(heard == null || heard.isEmpty() ? null : heard.get(0));
+        if (FloatingTalk.worthSending(join.text())) FloatingCodi.this.heard(join.text());
         else FloatingCodi.this.missed(false, 0);
       }
     });
