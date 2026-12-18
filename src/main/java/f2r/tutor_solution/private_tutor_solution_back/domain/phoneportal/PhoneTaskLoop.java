@@ -762,7 +762,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "tap", "login_tap");
                 continue;
               }
-              if (PhoneSafety.finalAction(node)) {
+              if (PhoneSafety.finalAction(node) && !PhoneSafety.clearsField(screen, node)) {
                 var verdict = aiChannels.check(userId, task.academy, screen, node, typed);
                 if (!verdict.auto() && task.grant != null && !task.grantUsed) {
                   // 원장이 승인 카드에서 이 앱·이 질문 보내기를 이미 승인했다(2026-12-15 「카드 승인으로 보내기」): 한 번만, 다른 검사는 그대로.

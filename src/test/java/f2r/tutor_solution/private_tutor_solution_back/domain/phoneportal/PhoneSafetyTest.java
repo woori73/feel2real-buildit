@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
+import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.field;
+import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.state;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -290,5 +292,21 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.sendOnly(pay)).isFalse();
     assertThat(PhoneSafety.sendOnly(price)).isFalse();
     assertThat(PhoneSafety.sendOnly(open)).isFalse();
+  }
+
+  @Test
+  void givenClearButtonBesideSearchField_whenChecking_thenItOnlyClearsTheFieldWithoutAsking() throws Exception {
+    // given: 검색칸과 같은 줄의 「지우기」(X) 단추, 그리고 검색칸이 없는 줄의 「지우기」
+    var withField = PhoneScreen.parse(PortalProtocol.JSON.readTree(
+        state("퍼플렉시티", field("검색", "search", 200, false), PhonePortalFakes.button("지우기", 200))));
+    var alone = PhoneScreen.parse(PortalProtocol.JSON.readTree(
+        state("사진", PhonePortalFakes.button("지우기", 800))));
+    var besideField = withField.nodes().stream().filter(n -> n.actionText().equals("지우기")).findFirst().orElseThrow();
+    var noField = alone.nodes().stream().filter(n -> n.actionText().equals("지우기")).findFirst().orElseThrow();
+
+    // when / then: 검색칸 X는 글자만 지우므로 묻지 않고, 다른 「지우기」는 그대로 묻는다
+    assertThat(PhoneSafety.clearsField(withField, besideField)).isTrue();
+    assertThat(PhoneSafety.clearsField(alone, noField)).isFalse();
+    assertThat(PhoneSafety.finalAction(noField)).isTrue();
   }
 }
