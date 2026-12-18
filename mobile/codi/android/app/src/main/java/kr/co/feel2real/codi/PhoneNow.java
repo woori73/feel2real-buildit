@@ -85,6 +85,14 @@ final class PhoneNow {
     }
 
     /** [멈추기]는 원장님 차례에만(끝난 뒤에는 멈출 일이 없다). */
+    /**
+     * 거둔 줄은 다시 띄우지 않는다. 끝 표시는 예외로 두었더니, 코디 앱이 보여 줄을 거둔 직후 끝 표시가 다시 붙어
+     * 주인 없는 줄이 되어 [닫기]가 듣지 않았다(원장 2026-12-19 폴드6).
+     */
+    static boolean mayShow(boolean stopped) {
+        return !stopped;
+    }
+
     static boolean showsStop(Look look) {
         return look == Look.YOUR_TURN;
     }

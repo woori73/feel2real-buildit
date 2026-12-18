@@ -141,7 +141,7 @@ final class TaskBubble {
     }
 
     private void show(PhoneNow.Look look, String line) {
-        if (stopped && !PhoneNow.DONE.equals(line)) return;
+        if (!PhoneNow.mayShow(stopped)) return;
         WindowManager windows = context.getSystemService(WindowManager.class);
         if (windows == null) return;
         if (box == null) build();
@@ -257,7 +257,10 @@ final class TaskBubble {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
         Button open = button(PhoneNow.OPEN, "#2F6B57");
-        open.setOnClickListener(v -> openCodi());
+        open.setOnClickListener(v -> {
+            openCodi();
+            if (shownLook == PhoneNow.Look.FINISHED) close();
+        });
         buttons.addView(open);
         stopTask = button(PhoneNow.STOP, "#C62828");
         stopTask.setOnClickListener(v -> {
@@ -266,7 +269,7 @@ final class TaskBubble {
         });
         buttons.addView(stopTask);
         closeBubble = button(PhoneNow.CLOSE, "#3D2B00");
-        closeBubble.setOnClickListener(v -> TaskBubble.stop());
+        closeBubble.setOnClickListener(v -> close());
         buttons.addView(closeBubble);
         box.addView(buttons);
 
@@ -358,6 +361,12 @@ final class TaskBubble {
         if (intent == null) return;
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         context.startActivity(intent);
+    }
+
+    /** 이 줄을 거둔다. 지켜보는 줄이 이미 바뀌었어도(주인 없는 줄) 자기 자신은 꼭 닫힌다. */
+    private void close() {
+        if (current == this) stop();
+        else finish();
     }
 
     private void remove() {
