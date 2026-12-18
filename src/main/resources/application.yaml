@@ -218,6 +218,10 @@ codi:
       enabled: ${CODI_VOICE_DUPLEX_ENABLED:true}   # 열쇠가 없으면 켜 있어도 화면에 「지금은 쓸 수 없음」
       model: ${CODI_VOICE_DUPLEX_MODEL:gemini-live-duplex-1}
       language: ${CODI_VOICE_DUPLEX_LANGUAGE:ko-KR}  # 빈 값이면 언어를 보내지 않는다(기본 목소리·언어)
+    # 받아쓰기 엔진 비교 시험(원장 지시 2026-12-18, /codi/voice-lab/stt): 기준선(위 dictation) + 아래 두 모델. 열쇠가 없는 엔진은 건너뛴다.
+    stt-lab:
+      openai-model: ${CODI_STT_LAB_OPENAI_MODEL:gpt-transcribe}
+      gemini-model: ${CODI_STT_LAB_GEMINI_MODEL:gemini-transcribe-1}
     supertonic:
       enabled: ${CODI_SUPERTONIC_ENABLED:false}
       command: ${CODI_SUPERTONIC_COMMAND:}   # 예: python3 /opt/f2r/tts_free.py

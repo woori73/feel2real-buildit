@@ -24,3 +24,18 @@ h1 small { font-size: .8rem; font-weight: 600; color: var(--codi-accent, #207a58
 .pace legend { float: left; margin-right: 8px; color: var(--codi-muted, #5e554c); }
 .pace label { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 1px solid var(--codi-line, #e4dccf); border-radius: 22px; background: var(--codi-surface, #fbf9f5); }
 .fine { font-size: .8125rem; color: var(--codi-muted, #5e554c); margin-top: 16px; }
+/* 받아쓰기 비교(/codi/voice-lab/stt) */
+.lab-link { display: inline-block; margin: 0 0 8px; color: var(--codi-accent, #207a58); }
+.results { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
+.result { background: var(--codi-surface, #fbf9f5); border: 1px solid var(--codi-line, #e4dccf); border-radius: 16px; padding: 12px 16px; }
+.result header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.result h2 { font-size: 1rem; margin: 0; }
+.result .secs { color: var(--codi-muted, #5e554c); font-variant-numeric: tabular-nums; font-size: .875rem; }
+.result .said { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.result .said.fail { color: var(--codi-warn, #a8402f); }
+.result.picked { border-color: var(--codi-accent, #207a58); box-shadow: 0 0 0 2px var(--codi-accent-soft, #e3f1ea); }
+.result details { font-size: .8125rem; color: var(--codi-muted, #5e554c); }
+.result summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.vote { width: 100%; min-height: 44px; border-radius: 22px; border: 1px solid var(--codi-accent, #207a58); background: transparent; color: var(--codi-accent, #207a58); font: 600 1rem system-ui, sans-serif; cursor: pointer; }
+.vote:disabled { opacity: .5; cursor: default; }
+.skipped { font-size: .8125rem; color: var(--codi-muted, #5e554c); margin: 0; }

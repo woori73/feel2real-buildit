@@ -193,4 +193,31 @@ class CodiDictationVoiceTest {
     assertThat(CodiDictation.traceType(null)).isEqualTo("none");
     assertThat(CodiDictation.traceType("audio/webm 이상한 값 <script>")).isEqualTo("other");
   }
+
+  @Test
+  void given_코디용어와_비서이름_when_낱말목록을_만들면_then_용어먼저_같은말은_한번만() {
+    // given
+    List<String> names = List.of("Claude", "코디", " ", "Perplexity");
+
+    // when
+    List<String> words = CodiDictation.vocabulary(names);
+
+    // then
+    assertThat(words).startsWith("코디", "비서방").contains("Claude", "Perplexity").doesNotHaveDuplicates();
+    assertThat(words).doesNotContain(" ");
+  }
+
+  @Test
+  void given_열쇠_유무와_꺼짐_when_사용가능_여부를_보면_then_켜져있고_열쇠가_있을때만_true() {
+    // given
+    CodiDictation ready = dictation(new ArrayList<>(), 200, "{}");
+    CodiDictation noKey = new CodiDictation(true, "gpt-transcribe", "p", ENDPOINT, () -> null, (u, k, t, b) -> null);
+    CodiDictation off = new CodiDictation(false, "gpt-transcribe", "p", ENDPOINT, () -> "sk-test", (u, k, t, b) -> null);
+
+    // when / then
+    assertThat(ready.available()).isTrue();
+    assertThat(ready.model()).isEqualTo("gpt-transcribe");
+    assertThat(noKey.available()).isFalse();
+    assertThat(off.available()).isFalse();
+  }
 }
