@@ -611,6 +611,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       String typed = null;
       // 연결 바뀜·일시 거절에서 다시 이어 간 횟수(같은 작업 안).
       int recoveries = 0;
+      // 같은 화면에서 같은 동작을 고른 횟수(실사용 2026-12-18: 연락처 검색 화면을 12걸음 되풀이).
+      String lastMove = null;
+      int sameMoves = 0;
       task.quiet = clock.instant();
       for (step = 1; step <= maxSteps; step++) {
         try {
@@ -650,17 +653,19 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           if (task.read.staleSteps() == READ_STALE_HINT)
             remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
                 + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
-          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps);
+          String numbers = PhoneNumbers.check(goal, readable.nodes().stream().map(PhoneScreen.Node::label).toList());
+          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers);
+          String told = brainGoal(goal, task.toldToSend);
           PhoneBrain.Move move;
           try {
-            move = brain.next(goal, seenNow, jpeg, task.eye);
+            move = brain.next(told, seenNow, jpeg, task.eye);
           } catch (RuntimeException eyeFailed) {
             // 기본 눈(하이쿠)이 답하지 못하면 한 번만 테라로 같은 걸음을 다시 묻는다.
             if (!task.autoEye || FALLBACK_EYE.equals(task.eye)) throw eyeFailed;
             log.warn("phone eye failed, falling back type={}", eyeFailed.getClass().getSimpleName());
             task.eye = FALLBACK_EYE;
             log(userId, runId, step, "loop", "eye_fallback");
-            move = brain.next(goal, seenNow, jpeg, task.eye);
+            move = brain.next(told, seenNow, jpeg, task.eye);
           }
           task.spend.add(move.spend());
           if (move.note() != null && !move.note().isBlank()) plan = clip(move.note(), PLAN_LIMIT);
@@ -672,6 +677,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           task.progress = clock.instant();
           var args = move.args() == null ? Map.<String, Object>of() : move.args();
           String tool = move.tool() == null ? "" : move.tool();
+          String key = repeatable(tool) ? signature(readable) + "\n" + tool + "\n" + new java.util.TreeMap<>(args) : null;
+          sameMoves = key != null && key.equals(lastMove) ? sameMoves + 1 : 1;
+          lastMove = key;
+          if (key != null && sameMoves >= SAME_MOVE_LIMIT) {
+            // 같은 화면에서 같은 동작을 또 고름: 하지 않고 막힘을 기억에 적어 다른 길로 가게 한다(포기는 읽기 되풀이 상한이 맡음).
+            remember(recent, stuckNote(tool, sameMoves));
+            log(userId, runId, step, "loop", "same_move");
+            continue;
+          }
           switch (tool) {
             case "phone_screen" -> {
               // 기다렸다 다시 보기: 답이 나오는 중·불러오는 중인 화면이 멈출 때까지(상한 있음).
@@ -790,11 +804,18 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "type_spot", "ok");
                 continue;
               }
-              String issue = aiChannels.blindSendIssue(task.academy, typed);
+              String issue = aiChannels.blindSendIssue(task.academy, typed, task.toldToSend);
               if (issue != null) {
-                remember(recent, "넣은 글에 개인정보가 있을 수 있어 사진 위치 누르기를 하지 않았음. 원장님께 알리고 끝내세요");
+                remember(recent, "asks_assistant_to_send".equals(issue)
+                    ? "넣은 글이 그 AI에게 사람에게 보내기를 맡기는 글인데 원장님이 보내라고 지시하지 않아 누르지 않았음. phone_ask_user로 원장님께 물을 것"
+                    : "넣은 글에 개인정보가 있을 수 있어 사진 위치 누르기를 하지 않았음. 원장님께 알리고 끝내세요");
                 log(userId, runId, step, "tap_spot", issue);
                 continue;
+              }
+              if (task.toldToSend && PhoneAiChannels.asksToActForOwner(typed)) {
+                // 원장이 그 AI에게 보내기·전화를 맡기라고 지시했다(실사용 2026-12-18): 그 한 번만 원장 승인으로 본다.
+                task.toldToSend = false;
+                log(userId, runId, step, "tap_spot", "told_send");
               }
               links.call(userId, PortalProtocol.tap(at[0], at[1]));
               typed = null;
@@ -850,6 +871,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 remember(recent, "질문이 비어 있어 묻지 않았어요");
                 continue;
               }
+              if (task.toldToSend && asksToPressSend(question)) {
+                // 원장이 목표에서 보내라고 지시했다(실사용 2026-12-18: 그래도 「전송 누를까요?」로 멈춤). 다시 묻지 않는다.
+                remember(recent, "원장님이 이미 보내라고 지시했음(목표 참고). 묻지 말고 보내기 단추를 phone_tap"
+                    + "(번호 없는 AI 앱 화면이면 phone_tap_spot)으로 누를 것");
+                log(userId, runId, step, "ask_user", "told_send");
+                continue;
+              }
               Instant began = clock.instant();
               String said = askUser(userId, task, runId, step, question);
               if (said != null) {
@@ -896,6 +924,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "open_app", "missing");
                 continue;
               }
+              if (target.equals(screen.packageName())) {
+                // 이미 앞에 떠 있다(실사용 2026-12-18 에이닷올: 「앱을 열었음」만 10걸음 되풀이). 다시 열지 않고 다음 동작으로 간다.
+                remember(recent, "이미 열려 있는 앱이라 다시 열지 않았음: " + clip(name, 40)
+                    + ". 지금 화면에서 다음 동작(입력칸에 넣기·단추 누르기)으로 이어 갈 것");
+                log(userId, runId, step, "open_app", "already_front");
+                continue;
+              }
               links.call(userId, PortalProtocol.launch(target));
               remember(recent, "앱을 열었음: " + clip(name, 40));
               log(userId, runId, step, "open_app", "ok");
@@ -909,6 +944,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               }
               try {
                 links.call(userId, PortalProtocol.deepLink(link));
+                // 문자 화면을 글까지 채워 열었으면 코디가 넣은 글로 본다(원장이 보내라고 했을 때 보내기 확인용).
+                String body = smsBody(link);
+                if (body != null) typed = body;
                 remember(recent, "주소로 열었음: " + clip(link, 80));
                 log(userId, runId, step, "open_link", "ok");
               } catch (PhonePortalConnections.Refused unsupported) {
@@ -1993,6 +2031,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    */
   static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
       int step, int maxSteps) {
+    return observation(screen, full, recent, screens, plan, step, maxSteps, null);
+  }
+
+  /** numbers: 목표 번호를 화면 글과 맞춰 본 한 줄({@link PhoneNumbers#check}). 없으면 null. */
+  static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
+      int step, int maxSteps, String numbers) {
     var body = new LinkedHashMap<String, Object>(screen.observation());
     if (full != null) {
       var cut = full.nodes().stream().filter(n -> n.label().length() > PhoneScreen.MAX_TEXT && !PhoneSafety.passwordField(n))
@@ -2003,7 +2047,60 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (plan != null) body.put("plan", plan);
     if (!screens.isEmpty()) body.put("history", List.copyOf(screens));
     if (!recent.isEmpty()) body.put("recent", List.copyOf(recent));
+    if (numbers != null) body.put("number_check", numbers);
     return PortalProtocol.JSON.writeValueAsString(body);
+  }
+
+  /** 같은 화면에서 같은 동작을 이만큼 고르면 그 동작을 하지 않고 다른 길을 찾게 한다. */
+  static final int SAME_MOVE_LIMIT = 3;
+
+  /** 되풀이를 세는 동작(기다리기·묻기·끝내기·기억하기·뒤로 가기는 세지 않음). */
+  static boolean repeatable(String tool) {
+    return switch (tool) {
+      case "phone_tap", "phone_type", "phone_scroll", "phone_open_app", "phone_open_link", "phone_tap_spot",
+          "phone_type_spot", "phone_open_panel" -> true;
+      default -> false;
+    };
+  }
+
+  /** 같은 화면에서 같은 동작을 되풀이할 때 기억에 남기는 막힘 메모. */
+  static String stuckNote(String tool, int times) {
+    return "막힘: 같은 화면에서 같은 동작(" + tool + ")을 " + times + "번째 고름. 이번에는 하지 않았음. 다른 길을 고를 것"
+        + "(검색했으면 결과 목록의 항목 누르기, 목록이면 글을 읽으며 phone_scroll, 아니면 뒤로 가서 다른 메뉴·검색)";
+  }
+
+  /** 원장이 보내라고 지시한 일이면 두뇌에게 그 사실을 목표 끝에 덧붙인다(한 번 쓰면 빠짐). */
+  static String brainGoal(String goal, boolean toldToSend) {
+    if (!toldToSend) return goal;
+    return goal + "\n(서버 확인: 원장님이 이 일의 보내기를 지시했음. 보낼 글을 넣은 뒤 보내기 단추 한 번은 묻지 말고 phone_tap"
+        + "(번호 없는 AI 앱 화면이면 phone_tap_spot)으로 누를 것. 결제·송금·비밀번호·인증번호는 그대로 원장님 차례)";
+  }
+
+  private static final java.util.regex.Pattern SEND_ASK = java.util.regex.Pattern.compile("(전송|보내기|발송|보낼까|보내도)");
+  private static final java.util.regex.Pattern WHO_WHAT = java.util.regex.Pattern.compile("누구|어느|어떤|무슨|뭐라고|무엇|내용|번호");
+
+  /** 「전송 누를까요?」처럼 보내기 단추를 눌러도 되는지만 묻는 질문인가(누구에게·무슨 말로를 묻는 질문은 아니다). */
+  static boolean asksToPressSend(String question) {
+    return question != null && SEND_ASK.matcher(question).find() && !WHO_WHAT.matcher(question).find();
+  }
+
+  /** sms:·smsto: 주소의 body 글(URL 디코딩). 문자 주소가 아니거나 글이 없으면 null. */
+  static String smsBody(String link) {
+    if (link == null) return null;
+    String lower = link.toLowerCase(Locale.ROOT);
+    if (!lower.startsWith("sms:") && !lower.startsWith("smsto:")) return null;
+    int q = link.indexOf('?');
+    if (q < 0) return null;
+    for (String part : link.substring(q + 1).split("&")) {
+      if (!part.toLowerCase(Locale.ROOT).startsWith("body=")) continue;
+      try {
+        String body = java.net.URLDecoder.decode(part.substring(5), java.nio.charset.StandardCharsets.UTF_8);
+        return body.isBlank() ? null : body;
+      } catch (IllegalArgumentException broken) {
+        return null;
+      }
+    }
+    return null;
   }
 
   static final int RECENT_ACTIONS = 16;

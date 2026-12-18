@@ -190,17 +190,23 @@ public final class PhoneSafety {
 
   private static final Pattern SEND_WORD = Pattern.compile("(?i)전송|보내기|발송|\\bsend\\b");
   /** 사용자가 보내라고 한 말(「전송까지 해」「보내줘」「보내 주세요」). */
-  private static final Pattern TOLD_SEND = Pattern.compile("(전송|보내|발송)\\s*(까지|해|하고|줘|주|도|라|하세요)");
-  /** 보내지 말라는 말(「전송은 누르지 말고」「보내기 전에 멈춰」). */
-  private static final Pattern NO_SEND = Pattern.compile("(전송|보내기|보내|발송)[^.\\n]{0,15}(누르지|하지\\s*말|말고|말\\s*것|멈추|멈춰|전에)|입력만");
+  private static final Pattern TOLD_SEND = Pattern.compile("(전송|보내|발송)\\s*((단추|버튼)\\s*[을를]?\\s*)?(까지|해|하고|줘|주|도|라|하세요|눌러|누르)");
+  /** 보내지 말라는 말(「전송은 누르지 말고」「보내기 전에 멈춰」「입력만」). */
+  private static final Pattern NO_SEND = Pattern.compile("(전송|보내기|보내|발송)[^.\\n]{0,15}(누르지|하지\\s*말|말고|말\\s*것|멈추|멈춰)|입력만");
+  /** 「보내기 전에」: 원장 지시가 없으면 보내지 말라는 뜻으로 본다(예전과 같음). */
+  private static final Pattern BEFORE_SEND = Pattern.compile("(전송|보내기|보내|발송)[^.\\n]{0,15}전에");
+  /** 원장(사용자)이 시킨 일이라고 적은 말(「원장님 지시」「사용자 요청」). */
+  private static final Pattern OWNER_ORDER = Pattern.compile("(원장님?|사용자|주인)\\s*(의\\s*)?(지시|요청|명령|승인|허락)");
 
   /**
-   * 사용자가 이번 일에서 보내기까지 하라고 했는가(원장 2026-12-17 「사용자가 전송도 하라고 하면 전송까지 하도록」). 보내지 말라는 말이
-   * 함께 있으면 아니다.
+   * 사용자가 이번 일에서 보내기까지 하라고 했는가(원장 2026-12-17 「사용자가 전송도 하라고 하면 전송까지 하도록」). 보내지 말라는 말
+   * (「입력만」「누르지 말고」「멈춰」)이 함께 있으면 아니다. 「보내기 전에 …」는 원장 지시라고 적힌 목표에서만 보내기를 막지 않는다
+   * (실사용 2026-12-18: 「…전송까지 눌러 보내 주세요(원장님 지시)」가 멈춤).
    */
   public static boolean toldToSend(String goal) {
     if (goal == null) return false;
-    return TOLD_SEND.matcher(goal).find() && !NO_SEND.matcher(goal).find();
+    if (!TOLD_SEND.matcher(goal).find() || NO_SEND.matcher(goal).find()) return false;
+    return !BEFORE_SEND.matcher(goal).find() || OWNER_ORDER.matcher(goal).find();
   }
 
   /** 보내기만 하는 단추인가: 전송·보내기 낱말이 있고 결제·삭제·로그인 같은 다른 마지막 낱말이나 가격은 없다. */
