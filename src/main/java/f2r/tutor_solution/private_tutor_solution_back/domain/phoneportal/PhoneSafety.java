@@ -78,6 +78,19 @@ public final class PhoneSafety {
     return PRICE.matcher(text).find() && !infoRow(node);
   }
 
+  private static final Pattern CLEAR_FIELD = Pattern.compile(
+      "^(지우기|검색어 지우기|입력 지우기|글자 지우기|텍스트 지우기|clear|clear text|clear search|clear query)$", Pattern.CASE_INSENSITIVE);
+
+  /**
+   * 입력칸 옆의 「지우기」(검색창 X)인가: 칸에 넣은 글만 지우고 자료는 지우지 않는다(실사용 2026-12-18 퍼플렉시티 플러그인 검색:
+   * 「지우기 누를까요?」로 멈춤). 단추 글이 지우기뿐이고 같은 줄에 입력칸이 있을 때만.
+   */
+  public static boolean clearsField(PhoneScreen screen, PhoneScreen.Node node) {
+    if (screen == null || node == null) return false;
+    if (!CLEAR_FIELD.matcher(node.actionText().strip()).matches()) return false;
+    return screen.nodes().stream().anyMatch(n -> n != node && n.editable() && node.top() < n.bottom() && node.bottom() > n.top());
+  }
+
   /**
    * 로그인·계정 고르기만 담은 단추인가(결제·삭제·보내기 같은 다른 마지막 낱말이나 가격이 함께 있으면 아니다). 이 단추는 코디 대화에 카드를
    * 띄우지 않고, 그 앱 화면에서 「원장님 차례」로 원장님이 직접 누르게 넘긴다(원장 2026-12-16: 「허락을 구하지 말고, 구해야 하면 앱 화면에서」).
