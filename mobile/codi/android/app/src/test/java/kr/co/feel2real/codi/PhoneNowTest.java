@@ -47,9 +47,10 @@ public class PhoneNowTest {
     }
 
     @Test
-    public void givenTaskEnded_whenShowingDone_thenStaysLongEnoughToRead() {
-        // given / when / then
-        assertTrue(PhoneNow.DONE_MS >= 15000);
+    public void givenTaskEnded_whenShowingDone_thenShortThenBackToCodi() {
+        // given / when / then: 읽을 만큼만 잠깐 보이고 코디 화면으로 간다
+        assertTrue(PhoneNow.DONE_MS >= 2000 && PhoneNow.DONE_MS <= 4000);
+        assertTrue(PhoneNow.DONE.contains("코디 화면으로 갑니다"));
     }
 
     @Test
@@ -74,10 +75,9 @@ public class PhoneNowTest {
     }
 
     @Test
-    public void givenResult_whenFinished_thenShowsResultOnThatScreen() {
-        // given / when / then
+    public void givenResult_whenFinished_thenShortDoneLineOnly() {
+        // given / when / then: 결과 글은 코디 화면에서 보고, 그 앱 화면에는 짧은 끝 표시만
         assertEquals(PhoneNow.DONE, PhoneNow.finished(null));
-        assertEquals("코디: 엄마 방에 보냈어요", PhoneNow.finished("엄마 방에\n보냈어요"));
-        assertTrue(PhoneNow.finished("가".repeat(300)).endsWith("…"));
+        assertEquals(PhoneNow.DONE, PhoneNow.finished("엄마 방에\n보냈어요"));
     }
 }

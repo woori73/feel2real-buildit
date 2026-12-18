@@ -14,14 +14,13 @@ final class PhoneNow {
     static final String SEND = "보내기";
     static final String SPEAK = "말하기";
     static final String REPLY_HINT = "여기에 답을 쓰거나 「말하기」";
-    static final int RESULT_CHARS = 160;
     static final String OPEN = "코디 열기";
     static final String STOP = "멈추기";
     static final String CLOSE = "닫기";
-    static final String DONE = "코디가 마쳤어요 · 결과는 코디에서 보세요";
+    static final String DONE = "코디가 마쳤어요 · 코디 화면으로 갑니다";
     static final long POLL_MS = 2000;
-    /** 끝났다는 표시는 그 앱 화면에 넉넉히 남겨 사용자가 코디로 돌아오지 않고도 알게 한다(원장 2026-12-16: 「마지막 앱에 아무 표시가 없음」). */
-    static final long DONE_MS = 20000;
+    /** 끝 표시를 그 앱 화면에 잠깐 보인 뒤 코디 화면으로 간다(원장 2026-12-18 「마쳤다고 짧게 멘션 주고 코디 화면으로 간다는 것 표시」). */
+    static final long DONE_MS = 2500;
     /** 작업이 없을 때 몇 번 더 보고 그만 볼지(코디 앱을 나간 직후 작업이 막 시작될 수 있다). */
     static final int IDLE_POLLS = 3;
     static final int MAX_CHARS = 70;
@@ -69,11 +68,9 @@ final class PhoneNow {
         }
     }
 
-    /** 끝 표시 줄: 결과가 있으면 그 결과(코디 화면으로 돌아가지 않고 그 앱 화면에서 보인다, 원장 2026-12-16). */
+    /** 끝 표시 줄: 짧게 마쳤다는 말과 코디 화면으로 간다는 말만(결과 글은 코디 화면에서 본다, 원장 2026-12-18). */
     static String finished(String result) {
-        if (result == null || result.trim().isEmpty()) return DONE;
-        String one = result.replaceAll("\\s+", " ").trim();
-        return "코디: " + (one.length() <= RESULT_CHARS ? one : one.substring(0, RESULT_CHARS - 1) + "…");
+        return DONE;
     }
 
     /** [멈추기]는 원장님 차례에만(끝난 뒤에는 멈출 일이 없다). */

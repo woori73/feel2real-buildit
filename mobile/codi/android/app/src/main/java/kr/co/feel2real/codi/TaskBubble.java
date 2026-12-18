@@ -120,11 +120,16 @@ final class TaskBubble {
         if (PhoneNow.keepPolling(running, everShown, idlePolls)) {
             worker.postDelayed(this::poll, PhoneNow.POLL_MS);
         } else if (everShown) {
-            // 코디 화면으로 돌아가지 않는다: 결과를 그 앱 화면에 보인다(원장 2026-12-16).
+            // 그 앱 화면에 「마쳤어요 · 코디 화면으로 갑니다」를 잠깐 보이고 코디 화면으로 간다(원장 2026-12-18).
+            // 원장 실사용(2026-12-18): 섬이 떠 있으면 끝 줄이 안 보였다 → 끝 표시는 섬에(없을 때만 이 줄에) 보인다.
             String done = PhoneNow.finished(lastResult);
-            FloatingCodi.working(false, null);
-            main.post(() -> show(PhoneNow.Look.FINISHED, done));
-            main.postDelayed(TaskBubble::stop, PhoneNow.DONE_MS);
+            if (FloatingCodi.done(done)) main.post(this::hide);
+            else main.post(() -> show(PhoneNow.Look.FINISHED, done));
+            main.postDelayed(() -> {
+                if (stopped) return;
+                openCodi();
+                TaskBubble.stop();
+            }, PhoneNow.DONE_MS);
         }
     }
 
