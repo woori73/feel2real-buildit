@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -60,5 +61,43 @@ final class PhoneRecipe {
   static boolean worthSaving(List<String> path, PhoneHowToStore.Row known) {
     if (path.isEmpty() || path.size() > MAX_STEPS) return false;
     return !usable(known) || path.size() < known.steps().size();
+  }
+
+  /** 레시피 줄의 「…에서 → 」 앞(그때 화면 이름)을 떼는 표시. */
+  private static final String AT = "에서 → ";
+  /** describe()가 남기는 이름 길이. */
+  private static final int LABEL_LIMIT = 30;
+
+  /**
+   * 레시피 다시 하기(원장 2026-12-18 「레시피 다시 하기 시작」): 레시피 한 줄을 지금 화면에서 눈 모델 없이 바로 할 동작으로 바꾼다.
+   * 누르기는 같은 이름의 단추가 지금 화면에 꼭 하나 있을 때만, 앱 열기·뒤로·홈·넘기기는 그대로. 확신이 없으면 null(눈이 이어 받음).
+   * 길게 누르기·끌기(자리 좌표)와 승인·보내기 누름은 다시 하지 않는다. 누른 뒤의 안전 검사는 고리가 그대로 한다.
+   */
+  static PhoneBrain.Move replay(String line, PhoneScreen screen) {
+    if (line == null || line.isBlank()) return null;
+    int at = line.lastIndexOf(AT);
+    String move = (at < 0 ? line : line.substring(at + AT.length())).strip();
+    if (move.equals("뒤로 갔음")) return new PhoneBrain.Move("phone_back", Map.of(), "레시피 다시 하기");
+    if (move.equals("홈 화면(바탕화면)으로 갔음")) return new PhoneBrain.Move("phone_home", Map.of(), "레시피 다시 하기");
+    if (move.startsWith("앱을 열었음: ")) {
+      String name = move.substring("앱을 열었음: ".length()).strip();
+      return name.isEmpty() ? null : new PhoneBrain.Move("phone_open_app", Map.of("name", name), "레시피 다시 하기");
+    }
+    if (move.startsWith("넘겼음: ")) {
+      String dir = move.substring("넘겼음: ".length()).strip();
+      return dir.isEmpty() ? null : new PhoneBrain.Move("phone_scroll", Map.of("dir", dir), "레시피 다시 하기");
+    }
+    if (move.startsWith("눌렀음: ") && screen != null) {
+      String label = move.substring("눌렀음: ".length()).strip();
+      if (label.isEmpty() || label.equals("(비밀번호 칸)")) return null;
+      var same = screen.nodes().stream().filter(n -> n.clickable() && clip(n.label()).equals(label)).toList();
+      return same.size() == 1 ? new PhoneBrain.Move("phone_tap", Map.of("node", same.get(0).n()), "레시피 다시 하기") : null;
+    }
+    return null;
+  }
+
+  private static String clip(String text) {
+    String flat = text == null ? "" : text.strip();
+    return flat.length() > LABEL_LIMIT ? flat.substring(0, LABEL_LIMIT) : flat;
   }
 }

@@ -126,6 +126,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     final List<String> path = new java.util.ArrayList<>();
     /** 시작할 때 찾은 지난 레시피(없으면 null). */
     volatile PhoneHowToStore.Row recipe;
+    /** 아직 다시 하지 않은 레시피 줄(눈 모델 없이 바로 하는 걸음). 지금 화면에서 못 하면 비우고 눈이 이어 받는다. */
+    final Deque<String> replay = new ArrayDeque<>();
 
     Task(String goal, String origin, Instant now, java.util.function.Consumer<Result> late) {
       this.goal = goal;
@@ -610,6 +612,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     task.recipe = findRecipe(userId, goal);
     // 지난번 같은 일을 끝낸 경로가 있으면 참고로 붙인다(작업마다 한 번, 걸음마다 같은 글).
     String brainGoal = goal + profile.note(userId) + PhoneRecipe.hint(task.recipe);
+    if (PhoneRecipe.usable(task.recipe)) task.replay.addAll(task.recipe.steps());
     String runId = UUID.randomUUID().toString();
     var shots = new ArrayDeque<Shot>();
     int step = 0;
@@ -672,8 +675,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           String numbers = PhoneNumbers.check(goal, readable.nodes().stream().map(PhoneScreen.Node::label).toList());
           String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers);
           String told = brainGoal(brainGoal, task.toldToSend);
-          PhoneBrain.Move move;
-          try {
+          // 지난번 성공 경로를 지금 화면에서 그대로 할 수 있으면 눈 모델을 부르지 않는다(레시피 다시 하기).
+          PhoneBrain.Move move = task.replay.isEmpty() ? null : PhoneRecipe.replay(task.replay.peekFirst(), screen);
+          if (move != null) {
+            task.replay.removeFirst();
+            log(userId, runId, step, "recipe", "replay");
+          } else if (!task.replay.isEmpty()) {
+            task.replay.clear();
+            log(userId, runId, step, "recipe", "replay_stop");
+          }
+          if (move == null) try {
             move = brain.next(told, seenNow, jpeg, task.eye);
           } catch (RuntimeException eyeFailed) {
             // 기본 눈(하이쿠)이 답하지 못하면 한 번만 테라로 같은 걸음을 다시 묻는다.

@@ -1401,6 +1401,34 @@ class PhoneTaskLoopTest {
     assertThat(goals.get(0)).doesNotContain("지난번 같은 일");
     assertThat(goals.getLast()).contains("지난번 같은 일을 끝낸 경로", "1) ", "눌렀음: 저장공간");
     assertThat(saved.lastSuccess()).isTrue();
+    // then: 두 번째는 누르기를 레시피로 바로 해서 눈은 끝내기 한 번만 부른다(첫 번째 2번 + 두 번째 1번)
+    assertThat(goals).hasSize(3);
+  }
+
+  @Test
+  void givenRecipeButScreenChanged_whenRunningAgain_thenEyeTakesOverFromThatStep() {
+    // given: 레시피는 「저장공간」 누르기인데 지금 화면에는 그 단추가 없음
+    var howtos = new MemoryHowTos();
+    var goals = new ArrayList<String>();
+    PhoneBrain recording = (goal, observation, jpeg) -> {
+      goals.add(goal);
+      return moves.removeFirst();
+    };
+    var loop = new PhoneTaskLoop(recording, connections, access, store, screenshots, clock, 5, 60, 0, 0,
+        PhoneAiChannels.none(), howtos);
+    phone(7, state("설정", button("저장공간", 300)));
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "확인했어요"));
+    loop.run(7, "저장공간 확인해 줘");
+    phone(7, state("설정", button("배터리", 300)));
+
+    // when
+    moves.add(move("phone_done", "result", "확인했어요"));
+    var again = loop.run(7, "저장공간 확인해 줘");
+
+    // then: 다시 하기를 멈추고 눈이 첫 걸음부터 이어 받아 끝낸다
+    assertThat(again.status()).isEqualTo(Status.DONE);
+    assertThat(goals).hasSize(3);
   }
 
   @Test
