@@ -89,6 +89,6 @@ class CodiPhonePlannerTipsTest {
     String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
 
     // then: 주제별 나누기는 「주제별 앱」 화면에서 길게 눌러 주제를 고른다(원장 2026-12-18)
-    assertThat(prompt).contains("코디 「주제별 앱」 화면").contains("옮기기」 창").contains("끌어 옮기지 않습니다");
+    assertThat(prompt).contains("코디 「주제별 앱」 화면").contains("옮기기」 창").contains("끌어 옮기지 않습니다").contains("「처음 분류로」는");
   }
 }
