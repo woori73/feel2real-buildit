@@ -138,6 +138,27 @@
                 android:resource="@xml/codi_widget_info" />
         </receiver>
 
+        <!-- 주제별 앱 서랍(원장 2026-12-18): 위젯을 누르면 설치된 앱을 주제별로 늘 같은 순서로 보여 준다. 홈 화면은 건드리지 않는다. -->
+        <activity
+            android:name=".AppDrawerActivity"
+            android:exported="false"
+            android:label="@string/app_drawer_widget_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="kr.co.feel2real.codi.drawer"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+
+        <receiver
+            android:name=".AppDrawerWidget"
+            android:exported="false"
+            android:label="@string/app_drawer_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/app_drawer_widget_info" />
+        </receiver>
+
         <!-- 코디 통화: 전화 버튼으로 켠 동안만 돈다. 「코디 통화 중」 알림·끝내기, 다른 앱에서도 듣기(마이크)·답 읽기(소리),
              떠 있는 코디의 「화면 보여주기」(누를 때 한 장, 통화마다 한 번 동의).
              shortService: 위 종류로 띄우지 못할 때 강제 종료를 피하려고 잠깐 띄웠다 바로 내리는 마지막 수단(권한 조건 없음). -->

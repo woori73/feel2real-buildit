@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_drawer_widget_title">주제별 앱</string>
+    <string name="app_drawer_widget_description">누르면 코디가 앱을 주제별로 늘 같은 자리에 정리해 보여 줘요</string>
+
+    <style name="AppDrawerWidgetTopic">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="android:background">@drawable/app_drawer_widget_chip</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">#1F5137</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>
