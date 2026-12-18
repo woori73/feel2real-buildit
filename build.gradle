@@ -131,6 +131,21 @@ dependencies {
 	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
+// 비공개 결제 모듈(woori73/f2r-private)이 private/kicc-pay에 체크아웃돼 있으면 같은 소스셋으로 함께 빌드한다.
+// 없으면 아무것도 더하지 않는다(공개 빌드·시험은 이 모듈 없이 통과해야 한다). private/는 .gitignore 대상.
+def privateKiccPay = file('private/kicc-pay')
+if (privateKiccPay.isDirectory()) {
+	sourceSets {
+		main {
+			java { srcDir "${privateKiccPay}/src/main/java" }
+			resources { srcDir "${privateKiccPay}/src/main/resources" }
+		}
+		test {
+			java { srcDir "${privateKiccPay}/src/test/java" }
+		}
+	}
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
 	// 전체 스위트는 서로 다른 Spring 컨텍스트가 많이 캐시된다. 기본 힙(512MB)에서는 OOM이 나므로 여유를 둔다.

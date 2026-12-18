@@ -122,3 +122,6 @@ release-evidence/
 /results.json
 e2e/exam-intake/results.json
 e2e/exam-intake/test-results/
+
+# 비공개 결제 모듈(woori73/f2r-private) 체크아웃 자리 — 공개 저장소에 올리지 않는다
+/private
