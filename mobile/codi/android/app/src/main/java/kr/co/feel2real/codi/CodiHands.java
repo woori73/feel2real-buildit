@@ -217,7 +217,6 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       }
       case "drag":
         // 홈 화면 아이콘 옮기기·폴더 만들기(원장 2026-12-18): 길게 눌러 들고 → 옮기고 → 놓을 자리에서 잠깐 머문 뒤 놓는다.
-        if (Build.VERSION.SDK_INT < 26) throw new IllegalStateException("drag_unsupported");
         return drag(HandsGesture.drag(params.getInt("startX"), params.getInt("startY"), params.getInt("endX"), params.getInt("endY"),
             params.optInt("holdMs", 0), params.optInt("moveMs", 0), params.optInt("endHoldMs", -1)));
       case "global":
@@ -392,19 +391,14 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     return "ok";
   }
 
-  /** 손가락을 떼지 않고 토막을 이어 그린다(앞 토막이 끝난 뒤 continueStroke로 다음 토막). */
-  @android.annotation.TargetApi(26)
+  /** 손가락을 한 번도 떼지 않는 한 줄로 그린다(머무는 토막은 제자리에서 몇 픽셀씩 오감). */
   private String drag(List<HandsGesture.Segment> plan) throws Exception {
-    GestureDescription.StrokeDescription stroke = null;
-    for (int i = 0; i < plan.size(); i++) {
-      HandsGesture.Segment part = plan.get(i);
-      boolean more = i < plan.size() - 1;
-      Path path = line(part.fromX, part.fromY, part.toX, part.toY);
-      stroke = stroke == null ? new GestureDescription.StrokeDescription(path, 0, part.durationMs, more)
-          : stroke.continueStroke(path, 0, part.durationMs, more);
-      dispatch(new GestureDescription.Builder().addStroke(stroke).build(), part.durationMs);
-    }
-    return "ok";
+    HandsGesture.Trace trace = HandsGesture.trace(plan);
+    Path path = new Path();
+    int[] first = trace.points.get(0);
+    path.moveTo(first[0], first[1]);
+    for (int i = 1; i < trace.points.size(); i++) path.lineTo(trace.points.get(i)[0], trace.points.get(i)[1]);
+    return gesture(path, trace.durationMs);
   }
 
   private void dispatch(GestureDescription gesture, long durationMs) throws Exception {

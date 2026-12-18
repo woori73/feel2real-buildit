@@ -1,6 +1,8 @@
 package kr.co.feel2real.codi;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 import org.junit.Test;
@@ -52,6 +54,44 @@ public class HandsGestureTest {
     List<HandsGesture.Segment> plan = HandsGesture.drag(500, 1000, 1079, 1000, 900, 700, 5000);
     // then
     assertSegment(plan.get(2), 1079, 1000, 1079, 1000, 3000);
+  }
+
+  @Test
+  public void givenDefaultDrag_whenTrace_thenOneLineKeepsHoldMoveRestTimes() {
+    // given: 아이콘(200,1800) → (800,600), 기본 시간(0.9초·0.7초·0.4초)
+    List<HandsGesture.Segment> plan = HandsGesture.drag(200, 1800, 800, 600, 0, 0, -1);
+    // when
+    HandsGesture.Trace trace = HandsGesture.trace(plan);
+    // then: 한 줄로 약 2초, 시작점에서 출발해 놓을 자리에서 끝남
+    assertTrue(Math.abs(trace.durationMs - 2000) <= 60);
+    assertArrayEquals(new int[] {200, 1800}, trace.points.get(0));
+    assertArrayEquals(new int[] {800, 600}, trace.points.get(trace.points.size() - 1));
+  }
+
+  @Test
+  public void givenDrag_whenTrace_thenHoldStaysWithinTouchSlop() {
+    // given
+    List<HandsGesture.Segment> plan = HandsGesture.drag(200, 1800, 800, 600, 0, 0, -1);
+    // when
+    HandsGesture.Trace trace = HandsGesture.trace(plan);
+    // then: 옮기기 전 점들은 시작점에서 8픽셀 안, 점 수도 적당함
+    int i = 0;
+    while (trace.points.get(i)[1] == 1800) {
+      assertTrue(Math.abs(trace.points.get(i)[0] - 200) <= HandsGesture.WIGGLE_MAX_PX);
+      i++;
+    }
+    assertTrue(i > 2);
+    assertTrue(trace.points.size() <= 2 * HandsGesture.WIGGLE_MAX_POINTS + 3);
+  }
+
+  @Test
+  public void givenTinyMove_whenTrace_thenStillHoldsLongEnough() {
+    // given: 4픽셀만 옮김(거의 제자리)
+    List<HandsGesture.Segment> plan = HandsGesture.drag(500, 500, 504, 500, 900, 700, 0);
+    // when
+    HandsGesture.Trace trace = HandsGesture.trace(plan);
+    // then: 최소 빠르기로 그려 0.9초 이상 머묾
+    assertTrue(trace.durationMs >= 900);
   }
 
   private static void assertSegment(HandsGesture.Segment s, int fx, int fy, int tx, int ty, long ms) {
