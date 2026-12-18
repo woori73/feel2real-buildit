@@ -22,6 +22,8 @@ public final class PortalProtocol {
 
   /** Android AccessibilityService.GLOBAL_ACTION_BACK. */
   static final int GLOBAL_BACK = 1;
+  /** Android AccessibilityService.GLOBAL_ACTION_HOME. */
+  static final int GLOBAL_HOME = 2;
   /** Android AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS(알림창)·GLOBAL_ACTION_QUICK_SETTINGS(빠른 설정창). */
   static final int GLOBAL_NOTIFICATIONS = 4;
   static final int GLOBAL_QUICK_SETTINGS = 5;
@@ -56,6 +58,11 @@ public final class PortalProtocol {
 
   static Command back() {
     return new Command("global", ordered("action", GLOBAL_BACK));
+  }
+
+  /** 홈 화면(바탕화면)으로 간다(실사용 2026-12-18: 홈 버튼이 없어 「홈 화면 열기」를 원장님께 넘김). back과 같은 global 명령. */
+  static Command home() {
+    return new Command("global", ordered("action", GLOBAL_HOME));
   }
 
   /** 알림창(quick=false) 또는 빠른 설정창(quick=true)을 연다. back과 같은 global 명령, 접근성 서비스의 전역 동작 번호만 다르다. */

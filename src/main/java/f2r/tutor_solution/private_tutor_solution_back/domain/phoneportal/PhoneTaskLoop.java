@@ -1003,6 +1003,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               remember(recent, plannerLine(howTo));
               log(userId, runId, step, "howto", howTo.fromMemory() ? "memory" : howTo.status().name().toLowerCase(Locale.ROOT));
             }
+            case "phone_home" -> {
+              links.call(userId, PortalProtocol.home());
+              remember(recent, "홈 화면(바탕화면)으로 갔음");
+              log(userId, runId, step, "home", "ok");
+            }
             case "phone_open_panel" -> {
               boolean quick = !"notifications".equalsIgnoreCase(text(args.get("which")).strip());
               openPanel(userId, screen, quick);

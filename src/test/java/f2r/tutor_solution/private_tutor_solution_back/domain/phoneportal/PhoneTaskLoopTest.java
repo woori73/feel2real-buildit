@@ -1354,6 +1354,24 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenBrainAsksForHomeScreen_whenRunning_thenHelperGetsGlobalHomeActionWithoutAskingOwner() {
+    // given: 바탕화면 정리 중 홈 화면이 필요함(실사용 2026-12-18: 홈 동작이 없어 원장님께 넘김)
+    var phone = phone(7, state("캘린더", button("오늘", 300)));
+    moves.add(move("phone_home"));
+    moves.add(move("phone_done", "result", "홈 화면이에요"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "바탕화면 앱을 주제별 폴더로 정리해 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var actions = phone.sent.stream().filter(n -> "global".equals(n.path("method").asText()))
+        .map(n -> n.path("params").path("action").asInt()).toList();
+    assertThat(actions).containsExactly(PortalProtocol.GLOBAL_HOME);
+  }
+
+  @Test
   void givenHelperRefusesGlobalPanelAction_whenOpeningQuickSettings_thenSwipesDownFromTopEdgeTwice() {
     // given
     var phone = phone(7, state("홈", button("설정", 300)));
