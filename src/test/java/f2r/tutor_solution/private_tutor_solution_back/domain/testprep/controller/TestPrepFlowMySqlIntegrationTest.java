@@ -500,6 +500,12 @@ class TestPrepFlowMySqlIntegrationTest {
         }
       }
     }
+    // then: V1247 — 세트 10 28번(waive) 정답 선택지는 not charge
+    Map<String, Object> waive = jdbc.queryForMap(
+        "SELECT q.choices_json, q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET10' AND q.order_no = 28");
+    assertThat((String) waive.get("choices_json")).contains("\"not charge\"").doesNotContain("cancel");
+    assertThat((String) waive.get("explanation")).startsWith("정답 (C) not charge");
   }
 
   @Test
