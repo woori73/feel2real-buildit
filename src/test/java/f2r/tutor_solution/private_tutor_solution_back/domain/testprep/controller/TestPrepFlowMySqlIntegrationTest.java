@@ -882,6 +882,25 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given V1250 해설 보강, when iBT·SAT 해설을 조회하면 어려운 낱말 [어휘] 줄이 붙고, 답만 있던 해설에는 근거·풀이가 붙는다")
+  void practiceAndSatExplanations_haveVocabularyAndEvidence() {
+    // given / when
+    Integer withVocab = jdbc.queryForObject(
+        "SELECT COUNT(*) FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.kind IN ('PRACTICE', 'SAT') AND q.explanation LIKE '%[어휘] %'", Integer.class);
+    String set08q23 = jdbc.queryForObject(
+        "SELECT q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET08' AND q.order_no = 23", String.class);
+    String set02q16 = jdbc.queryForObject(
+        "SELECT q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET02' AND q.order_no = 16", String.class);
+    // then
+    assertThat(withVocab).isGreaterThanOrEqualTo(1270);
+    assertThat(set08q23).contains("3:00 p.m. on a Tuesday", "\n근거: ", "\n오답: ", "\n[어휘] ").doesNotContain("on a Friday");
+    assertThat(set02q16).contains("\n근거: ", "\n풀이: ", "\n오답: ");
+  }
+
+  @Test
   @DisplayName("given 일반 회원, when iBT·SAT·TOEIC 세트를 시작하면, then 종류마다 첫 세트만 시작되고 다른 세트는 403이다(관리자는 모두 시작)")
   void memberStartsOnlyFirstSetOfEachKind() throws Exception {
     for (String kind : List.of("PRACTICE", "VOCAB", "SAT", "TOEIC")) {
