@@ -15,6 +15,8 @@ final class CodiApprovalReceipt {
       Map.entry("CANCELLED","취소됨"));
 
   static String format(JsonNode result) {
+    String assigned = assigned(result);
+    if (assigned != null) return assigned;
     String message = plain(result, "message"), status = plain(result, "status");
     var lines = new ArrayList<String>();
     if (!message.isEmpty()) lines.add(message);
@@ -22,6 +24,21 @@ final class CodiApprovalReceipt {
     if (lines.isEmpty()) lines.add(DEFAULT);
     lines.addAll(links(result));
     return String.join("\n", lines);
+  }
+
+  /**
+   * 다른 비서에게 맡기기 결과: 「처리했습니다」라고 하지 않고 맡긴 사실과 지금 상태를 그대로 말한다
+   * (원장 실사용 2026-12-18: 승인 뒤 「처리했습니다」라 했지만 일은 비서방에 올라가 기다리기만 했다).
+   */
+  static String assigned(JsonNode result) {
+    var task = result.path("task");
+    if (!task.isObject() || !result.has("woken")) return null;
+    String who = McpRedaction.text(task.path("assignee").asString("").strip());
+    if (who.isEmpty() || who.matches("(?s).*[\\[\\]()<>{}].*")) who = "그 비서";
+    if (result.path("woken").asBoolean(false))
+      return who + "에게 일을 보냈어요. 답이 비서방에 올라오면 알려 드릴게요.";
+    return who + "에게 맡길 일을 비서방에 올려 두었어요. 아직 " + who + "가 받아 가지 않았어요. "
+        + "「" + who + " 앱에 넘겨 줘」라고 하시면 코디가 그 앱에 넣어 드릴게요.";
   }
 
   static final String NOTICE_SAVED = "안내문 초안을 저장했습니다.";
