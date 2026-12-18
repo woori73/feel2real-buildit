@@ -40,7 +40,7 @@
 | 폰→서버 답 | `{"id":"…","status":"success","result":…}` / `{"id":"…","status":"error","error":"…"}` |
 | 폰→서버 알림 | `{"method":"events/device","params":{…}}` (id 없음, 무시) |
 
-쓰는 method: `state{filter:true}`(전체 트리 + phone_state + device_context), `screenshot{hideOverlay:true}`(base64 PNG), `tap`, `swipe`, `global{action:1}`(뒤로)·`global{action:4|5}`(알림창·빠른 설정창, 두뇌 동작 `phone_open_panel` — 거절되면 화면 맨 위 가장자리에서 끌어내리기, 빠른 설정창은 두 번), `app{package,stopBeforeLaunch:false}`, `keyboard/input{base64_text,clear:true}`, `packages`.
+쓰는 method: `state{filter:true}`(전체 트리 + phone_state + device_context), `screenshot{hideOverlay:true}`(base64 PNG), `tap`, `swipe`, `long_press{x,y,durationMs}`·`drag{startX,startY,endX,endY,holdMs,moveMs,endHoldMs}`(코디 손 0.4.50+, 두뇌 동작 `phone_long_press`·`phone_drag` — 홈 화면 아이콘 옮기기·폴더 만들기. 옛 앱이 `unknown`으로 거절하면 long_press는 같은 자리 `swipe`로 대신하고 drag는 「코디 앱 업데이트」 안내로 멈춤), `global{action:1}`(뒤로)·`global{action:4|5}`(알림창·빠른 설정창, 두뇌 동작 `phone_open_panel` — 거절되면 화면 맨 위 가장자리에서 끌어내리기, 빠른 설정창은 두 번), `app{package,stopBeforeLaunch:false}`, `keyboard/input{base64_text,clear:true}`, `packages`.
 시험 고정물: `PortalProtocolTest`. 휴대폰은 30초마다 WS ping, 서버도 30초마다 ping.
 
 ## 3. 안전 (모두 서버 코드, 프롬프트 대본 없음)

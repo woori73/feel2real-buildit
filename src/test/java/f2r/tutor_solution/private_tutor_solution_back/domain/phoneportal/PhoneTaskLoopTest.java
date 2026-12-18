@@ -1955,4 +1955,115 @@ class PhoneTaskLoopTest {
     // then
     assertThat(eye).isNull();
   }
+
+  /* ---------------- 홈 화면 정리: 길게 누르기·끌어 옮기기(원장 2026-12-18 폴드6) ---------------- */
+
+  tools.jackson.databind.JsonNode sentOf(FakePortal phone, String method) {
+    return phone.sent.stream().filter(n -> method.equals(n.path("method").asText())).findFirst().orElseThrow().path("params");
+  }
+
+  @Test
+  void givenIconOnHomeScreen_whenDraggingToRightEdge_thenDragGoesFromIconCenterAndRestsLongAtEdge() {
+    // given: 1번 아이콘(가운데 300,350)을 화면 오른쪽 끝으로 끌어 옆 페이지로
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300)));
+    moves.add(move("phone_drag", "from", 1, "from_x", 0, "from_y", 0, "to", 0, "to_x", 1000, "to_y", 500));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "카카오톡 아이콘을 다음 페이지로 옮겨 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var drag = sentOf(phone, "drag");
+    assertThat(drag.path("startX").asInt()).isEqualTo(300);
+    assertThat(drag.path("startY").asInt()).isEqualTo(350);
+    assertThat(drag.path("endX").asInt()).isEqualTo(1079);
+    assertThat(drag.path("endY").asInt()).isEqualTo(1200);
+    assertThat(drag.path("holdMs").asInt()).isEqualTo(PhoneTaskLoop.DRAG_HOLD_MS);
+    assertThat(drag.path("endHoldMs").asInt()).isEqualTo(PhoneTaskLoop.EDGE_HOLD_MS);
+  }
+
+  @Test
+  void givenTwoIcons_whenDraggingOneOntoOther_thenDropRestsShortToMakeFolder() {
+    // given: 1번 아이콘을 2번 아이콘 위에 놓아 폴더 만들기
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300), button("네이버", 900)));
+    moves.add(move("phone_drag", "from", 1, "from_x", 0, "from_y", 0, "to", 2, "to_x", 0, "to_y", 0));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    loop(5, 60).run(7, "카카오톡이랑 네이버를 폴더로 묶어 줘");
+
+    // then
+    var drag = sentOf(phone, "drag");
+    assertThat(drag.path("endX").asInt()).isEqualTo(300);
+    assertThat(drag.path("endY").asInt()).isEqualTo(950);
+    assertThat(drag.path("endHoldMs").asInt()).isEqualTo(PhoneTaskLoop.DROP_HOLD_MS);
+  }
+
+  @Test
+  void givenOldPhoneWithoutDrag_whenDragging_thenStopsWithUpdateNote() {
+    // given: 옛 코디 앱은 drag를 모른다
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300)));
+    phone.answer("drag", params -> "!unknown_method drag");
+    moves.add(move("phone_drag", "from", 1, "from_x", 0, "from_y", 0, "to", 0, "to_x", 500, "to_y", 500));
+
+    // when
+    var result = loop(5, 60).run(7, "카카오톡 아이콘 옮겨 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.FAILED);
+    assertThat(result.summary()).isEqualTo(PhoneTaskLoop.DRAG_UNSUPPORTED).contains("업데이트");
+  }
+
+  @Test
+  void givenEmptyHomeArea_whenLongPressing_thenLongPressAtSpot() {
+    // given
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300)));
+    moves.add(move("phone_long_press", "node", 0, "x", 500, "y", 500));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "홈 화면 설정 열어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var press = sentOf(phone, "long_press");
+    assertThat(press.path("x").asInt()).isEqualTo(540);
+    assertThat(press.path("y").asInt()).isEqualTo(1200);
+    assertThat(press.path("durationMs").asInt()).isEqualTo(PhoneTaskLoop.LONG_PRESS_MS);
+  }
+
+  @Test
+  void givenOldPhoneWithoutLongPress_whenLongPressingIcon_thenSwipesInPlaceInstead() {
+    // given: 옛 코디 앱은 long_press를 모르지만 같은 자리 swipe는 안다
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300)));
+    phone.answer("long_press", params -> "!unknown_method long_press");
+    moves.add(move("phone_long_press", "node", 1, "x", 0, "y", 0));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    var result = loop(5, 60).run(7, "카카오톡 아이콘 길게 눌러 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    var swipe = sentOf(phone, "swipe");
+    assertThat(swipe.path("startX").asInt()).isEqualTo(300).isEqualTo(swipe.path("endX").asInt());
+    assertThat(swipe.path("startY").asInt()).isEqualTo(350).isEqualTo(swipe.path("endY").asInt());
+    assertThat(swipe.path("duration").asInt()).isEqualTo(PhoneTaskLoop.LONG_PRESS_MS);
+  }
+
+  @Test
+  void givenMissingNumber_whenLongPressing_thenNothingSentAndNoteRemembered() {
+    // given
+    var phone = phone(7, state("One UI 홈", button("카카오톡", 300)));
+    moves.add(move("phone_long_press", "node", 9, "x", 0, "y", 0));
+    moves.add(move("phone_done", "result", "완료"));
+
+    // when
+    loop(5, 60).run(7, "아이콘 길게 눌러 줘");
+
+    // then
+    assertThat(phone.methods()).doesNotContain("long_press", "swipe");
+    assertThat(observations.get(1)).contains("길게 누를 곳을 찾지 못했음");
+  }
 }

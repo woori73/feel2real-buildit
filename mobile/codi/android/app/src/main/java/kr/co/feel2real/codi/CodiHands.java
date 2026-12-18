@@ -41,7 +41,7 @@ import org.json.JSONObject;
 /**
  * 코디 손: 코디 앱 안의 화면 조작(원장 2026-12-16 「도우미 코드를 코디 안에 넣기」). 별도 도우미 앱 없이 접근성 하나로 서버 명령을 받는다.
  *
- * <p>판단은 서버 두뇌가 하고, 여기는 화면 읽기·누르기·밀기·글 넣기·앱 열기만 한다. 사용자가 접근성에서 켠 동안만 돌고, 「내 폰 연결」에서 받은
+ * <p>판단은 서버 두뇌가 하고, 여기는 화면 읽기·누르기·길게 누르기·밀기·끌어 옮기기·글 넣기·앱 열기만 한다. 사용자가 접근성에서 켠 동안만 돌고, 「내 폰 연결」에서 받은
  * 열쇠로만 서버에 붙는다. 코디 대화 화면과 따로 돌도록 별도 프로세스(:hands)에서 산다. 도우미(AGPL) 코드는 옮기지 않았다.
  */
 public final class CodiHands extends AccessibilityService implements HandsSocket.Listener {
@@ -208,6 +208,15 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       case "swipe":
         return gesture(line(params.getInt("startX"), params.getInt("startY"), params.getInt("endX"), params.getInt("endY")),
             Math.max(50, params.optInt("duration", 300)));
+      case "long_press": {
+        int x = HandsGesture.coord(params.getInt("x")), y = HandsGesture.coord(params.getInt("y"));
+        return gesture(line(x, y, x, y), HandsGesture.longPressMs(params.optInt("durationMs", 0)));
+      }
+      case "drag":
+        // 홈 화면 아이콘 옮기기·폴더 만들기(원장 2026-12-18): 길게 눌러 들고 → 옮기고 → 놓을 자리에서 잠깐 머문 뒤 놓는다.
+        if (Build.VERSION.SDK_INT < 26) throw new IllegalStateException("drag_unsupported");
+        return drag(HandsGesture.drag(params.getInt("startX"), params.getInt("startY"), params.getInt("endX"), params.getInt("endY"),
+            params.optInt("holdMs", 0), params.optInt("moveMs", 0), params.optInt("endHoldMs", -1)));
       case "global":
         if (!performGlobalAction(params.getInt("action"))) throw new IllegalStateException("global_failed");
         return "ok";
@@ -368,8 +377,27 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private String gesture(Path path, long durationMs) throws Exception {
-    GestureDescription gesture = new GestureDescription.Builder()
-        .addStroke(new GestureDescription.StrokeDescription(path, 0, durationMs)).build();
+    dispatch(new GestureDescription.Builder()
+        .addStroke(new GestureDescription.StrokeDescription(path, 0, durationMs)).build(), durationMs);
+    return "ok";
+  }
+
+  /** 손가락을 떼지 않고 토막을 이어 그린다(앞 토막이 끝난 뒤 continueStroke로 다음 토막). */
+  @android.annotation.TargetApi(26)
+  private String drag(List<HandsGesture.Segment> plan) throws Exception {
+    GestureDescription.StrokeDescription stroke = null;
+    for (int i = 0; i < plan.size(); i++) {
+      HandsGesture.Segment part = plan.get(i);
+      boolean more = i < plan.size() - 1;
+      Path path = line(part.fromX, part.fromY, part.toX, part.toY);
+      stroke = stroke == null ? new GestureDescription.StrokeDescription(path, 0, part.durationMs, more)
+          : stroke.continueStroke(path, 0, part.durationMs, more);
+      dispatch(new GestureDescription.Builder().addStroke(stroke).build(), part.durationMs);
+    }
+    return "ok";
+  }
+
+  private void dispatch(GestureDescription gesture, long durationMs) throws Exception {
     AtomicBoolean ok = new AtomicBoolean(false);
     CountDownLatch done = new CountDownLatch(1);
     boolean sent = dispatchGesture(gesture, new GestureResultCallback() {
@@ -386,7 +414,6 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     }, null);
     if (!sent) throw new IllegalStateException("gesture_refused");
     if (!done.await(durationMs + 5000, TimeUnit.MILLISECONDS) || !ok.get()) throw new IllegalStateException("gesture_cancelled");
-    return "ok";
   }
 
   private String launch(String pkg) {

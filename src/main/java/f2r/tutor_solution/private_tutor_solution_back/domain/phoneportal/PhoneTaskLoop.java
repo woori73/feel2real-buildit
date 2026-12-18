@@ -831,6 +831,38 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               remember(recent, "사진 위치(" + at[0] + "," + at[1] + ")를 눌렀음");
               log(userId, runId, step, "tap_spot", "ok");
             }
+            case "phone_long_press" -> {
+              // 홈 화면 빈 곳·아이콘 길게 누르기(원장 2026-12-18 폴드6 홈 화면 정리). 번호가 없으면 사진 위치(0~1000).
+              var at = target(screen, args.get("node"), args.get("x"), args.get("y"));
+              if (at == null) {
+                remember(recent, "길게 누를 곳을 찾지 못했음(있는 번호, 또는 번호 0과 x·y 0~1000)");
+                log(userId, runId, step, "long_press", "missing");
+                continue;
+              }
+              longPress(userId, at);
+              remember(recent, "길게 눌렀음: (" + at[0] + "," + at[1] + ")");
+              log(userId, runId, step, "long_press", "ok");
+            }
+            case "phone_drag" -> {
+              // 아이콘을 길게 눌러 들고 옮겨 놓기: 다른 자리·다른 아이콘 위(폴더)·화면 끝(옆 페이지).
+              var from = target(screen, args.get("from"), args.get("from_x"), args.get("from_y"));
+              var to = target(screen, args.get("to"), args.get("to_x"), args.get("to_y"));
+              if (from == null || to == null) {
+                remember(recent, "끌어 옮길 " + (from == null ? "시작" : "놓을") + " 곳을 찾지 못했음(있는 번호, 또는 번호 0과 x·y 0~1000)");
+                log(userId, runId, step, "drag", "missing");
+                continue;
+              }
+              try {
+                links.call(userId, PortalProtocol.drag(from[0], from[1], to[0], to[1], DRAG_HOLD_MS, DRAG_MOVE_MS,
+                    dropHoldMs(to[0], screen.width())));
+              } catch (PhonePortalConnections.Refused refused) {
+                if (!unknownCommand(refused)) throw refused;
+                log(userId, runId, step, "drag", "unsupported");
+                return result(Status.FAILED, DRAG_UNSUPPORTED, null, shots, step);
+              }
+              remember(recent, "끌어 옮겼음: (" + from[0] + "," + from[1] + ") → (" + to[0] + "," + to[1] + ")");
+              log(userId, runId, step, "drag", "ok");
+            }
             case "phone_type" -> {
               var node = screen.node(number(args.get("node")));
               String value = text(args.get("text"));
@@ -1991,6 +2023,51 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
   }
 
+  /** 길게 누르기·끌어 옮기기 시간(ms). 홈 화면 런처가 아이콘을 들어 올리고 놓을 자리를 받는 시간. */
+  static final int LONG_PRESS_MS = 1000;
+  static final int DRAG_HOLD_MS = 900;
+  static final int DRAG_MOVE_MS = 700;
+  static final int DROP_HOLD_MS = 400;
+  /** 화면 끝에 놓을 때 머무는 시간: 런처가 옆 페이지로 넘길 때까지. */
+  static final int EDGE_HOLD_MS = 1500;
+  static final String DRAG_UNSUPPORTED = "휴대폰의 코디 앱이 아직 아이콘 끌어 옮기기를 몰라요(옛 버전)."
+      + " 코디 앱을 최신 버전으로 업데이트한 뒤 다시 말씀해 주세요.";
+
+  /** 놓을 자리에서 머무는 시간: 화면 왼쪽·오른쪽 끝(너비 4%)이면 옆 페이지로 넘어가게 길게, 아니면 짧게. */
+  static int dropHoldMs(int x, int width) {
+    if (width <= 0) return DROP_HOLD_MS;
+    return x < width * 4 / 100 || x >= width * 96 / 100 ? EDGE_HOLD_MS : DROP_HOLD_MS;
+  }
+
+  /**
+   * 누를 곳: 번호가 1 이상이면 그 항목 가운데(없는 번호면 null), 0 이하면 사진 위치(0~1000 비율, 화면 크기를 알아야 함).
+   */
+  static int[] target(PhoneScreen screen, Object node, Object x, Object y) {
+    int n = number(node);
+    if (n >= 1) {
+      var picked = screen.node(n);
+      return picked == null ? null : new int[] {picked.centerX(), picked.centerY()};
+    }
+    if (screen.width() <= 0 || screen.height() <= 0) return null;
+    return spot(screen, x, y);
+  }
+
+  /** 휴대폰(옛 코디 앱·옛 도우미)이 모르는 명령이라 거절했는가. */
+  static boolean unknownCommand(PhonePortalConnections.Refused refused) {
+    String m = refused.getMessage();
+    return m != null && m.toLowerCase(Locale.ROOT).contains("unknown");
+  }
+
+  /** 길게 누르기. 옛 휴대폰이 long_press를 모르면 같은 자리를 오래 미는 swipe로 대신한다(같은 손가락 동작). */
+  private void longPress(long userId, int[] at) {
+    try {
+      links.call(userId, PortalProtocol.longPress(at[0], at[1], LONG_PRESS_MS));
+    } catch (PhonePortalConnections.Refused refused) {
+      if (!unknownCommand(refused)) throw refused;
+      links.call(userId, PortalProtocol.swipe(at[0], at[1], at[0], at[1], LONG_PRESS_MS));
+    }
+  }
+
   private void scroll(long userId, PhoneScreen screen, String dir) {
     int w = Math.max(screen.width(), 1), h = Math.max(screen.height(), 1);
     int cx = w / 2, cy = h / 2;
@@ -2067,7 +2144,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static boolean repeatable(String tool) {
     return switch (tool) {
       case "phone_tap", "phone_type", "phone_scroll", "phone_open_app", "phone_open_link", "phone_tap_spot",
-          "phone_type_spot", "phone_open_panel" -> true;
+          "phone_type_spot", "phone_open_panel", "phone_long_press", "phone_drag" -> true;
       default -> false;
     };
   }

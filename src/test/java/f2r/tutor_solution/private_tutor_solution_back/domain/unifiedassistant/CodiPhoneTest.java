@@ -108,14 +108,29 @@ class CodiPhoneTest {
     // given / when
     var demo = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null);
     var portal = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null, true);
-    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel·phone_ask_device_assistant·phone_wait_user·phone_ask_user·phone_keep·phone_tap_spot·phone_type_spot까지 16개
+    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel·phone_ask_device_assistant·phone_wait_user·phone_ask_user·phone_keep·phone_tap_spot·phone_type_spot·phone_long_press·phone_drag까지 18개
     assertThat(demo.tools().orElseThrow()).hasSize(8);
-    assertThat(portal.tools().orElseThrow()).hasSize(16);
+    assertThat(portal.tools().orElseThrow()).hasSize(18);
     assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKeys("phone_open_link", "phone_open_panel", "phone_wait_user");
     assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKeys("phone_open_link", "phone_open_panel", "phone_wait_user", "phone_ask_user", "phone_keep")
         .containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
     assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache", "끝까지 해낼 목표", "phone_wait_user");
-    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(16);
+    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(18);
+  }
+
+  @Test
+  void givenHelperBrain_whenBuildingRequest_thenItCanLongPressAndDragToReorganizeHomeScreen() {
+    // given / when: 실사용 2026-12-18 「아이콘을 누르거나 옮길 수 없다」 — 폴드6 홈 화면 정리
+    var demo = CodiPhonePlanner.request("test", "홈 화면 정리해 줘", "{}", null);
+    var portal = CodiPhonePlanner.request("test", "홈 화면 정리해 줘", "{}", null, true);
+
+    // then: 도우미 두뇌만 번호·사진 위치로 길게 누르기·끌어 옮기기를 알고, 홈 화면 정리 길을 안다
+    assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKeys("phone_long_press", "phone_drag");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS.get("phone_long_press")).containsOnlyKeys("node", "x", "y");
+    assertThat(CodiPhonePlanner.PORTAL_SCHEMAS.get("phone_drag"))
+        .containsOnlyKeys("from", "from_x", "from_y", "to", "to_x", "to_y");
+    assertThat(demo.system().toString()).doesNotContain("phone_drag");
+    assertThat(portal.system().toString()).contains("phone_long_press", "phone_drag", "폴더", "홈 화면 설정", "옆 페이지");
   }
 
   @Test
