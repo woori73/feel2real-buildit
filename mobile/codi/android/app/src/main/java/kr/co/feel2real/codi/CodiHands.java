@@ -64,6 +64,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   /** 코디가 마지막으로 움직인 때·사람이 다른 앱을 마지막으로 누른 때(부팅 뒤 ms, 0 = 없음). 화면 내용은 남기지 않는다. */
   private volatile long codiActedAt;
   private volatile long userTouchedAt;
+  private volatile long screenChangedAt;
 
   /** 연결 정보를 저장하고 손에게 알린다(코디 화면 프로세스에서 부른다). */
   static void saveLink(Context context, String url, String token) throws Exception {
@@ -163,6 +164,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     long now = android.os.SystemClock.elapsedRealtime();
     if (HandsWire.userTouch(event.getEventType(), pkg == null ? null : pkg.toString(), getPackageName(), now, codiActedAt))
       userTouchedAt = now;
+    if (HandsWire.screenChange(event.getEventType(), pkg == null ? null : pkg.toString(), getPackageName()))
+      screenChangedAt = now;
   }
 
   @Override
@@ -242,8 +245,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
     int[] size = screenSize();
     long now = android.os.SystemClock.elapsedRealtime();
-    return HandsWire.touched(HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]),
-        HandsWire.msAgo(now, userTouchedAt), HandsWire.msAgo(now, codiActedAt));
+    return HandsWire.changed(HandsWire.touched(HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]),
+        HandsWire.msAgo(now, userTouchedAt), HandsWire.msAgo(now, codiActedAt)), HandsWire.msAgo(now, screenChangedAt));
   }
 
   private static HandsWire.Node copy(AccessibilityNodeInfo info, int depth) {

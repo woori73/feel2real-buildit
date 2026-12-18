@@ -633,6 +633,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       // 같은 화면에서 같은 동작을 고른 횟수(실사용 2026-12-18: 연락처 검색 화면을 12걸음 되풀이).
       String lastMove = null;
       int sameMoves = 0;
+      boolean dragged = false;
       task.quiet = clock.instant();
       for (step = 1; step <= maxSteps; step++) {
         try {
@@ -659,6 +660,19 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           task.step = step;
           var readable = PhoneScreen.parse(state, PhoneScreen.READ_TEXT);
           task.read.add(readable.readable());
+          if (dragged) {
+            // 끌어 옮기기는 글이 그대로라 되풀이로 오해했다(2026-12-18 바탕화면 정리). 코디 손의 화면 변화 신호로 성공을 가린다.
+            dragged = false;
+            Boolean moved = changedAfterAction(state);
+            if (Boolean.TRUE.equals(moved)) {
+              task.read.moved();
+              remember(recent, "끌어 옮긴 뒤 화면이 바뀌었음(옮겨진 것으로 보임)");
+              log(userId, runId, step, "drag", "moved");
+            } else if (Boolean.FALSE.equals(moved)) {
+              remember(recent, "끌어 옮긴 뒤 화면이 바뀌지 않았음(옮겨지지 않았을 수 있음. 다른 자리나 다른 방법을 볼 것)");
+              log(userId, runId, step, "drag", "not_moved");
+            }
+          }
           if (task.read.staleSteps() >= READ_STALE_STOP) {
             log(userId, runId, step, "loop", "read_repeat");
             return wrapUp(userId, task, Status.STEP_LIMIT, "같은 화면이 되풀이돼 읽기를 멈췄어요.", shots, step - 1);
@@ -881,6 +895,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               }
               remember(recent, "끌어 옮겼음: (" + from[0] + "," + from[1] + ") → (" + to[0] + "," + to[1] + ")");
               log(userId, runId, step, "drag", "ok");
+              dragged = true;
             }
             case "phone_type" -> {
               var node = screen.node(number(args.get("node")));
@@ -1610,6 +1625,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     long user = phone.path("userTouchMsAgo").asLong(-1);
     long codi = phone.path("codiActionMsAgo").asLong(-1);
     return user >= 0 && codi >= 0 && codi < msSinceQuiet && user < codi;
+  }
+
+  /**
+   * 코디가 마지막으로 움직인 뒤 화면이 실제로 바뀌었는가(Joyride 조사에서 배움, 원장 2026-12-18 「화면 변화 확인」). 코디 손이 화면 상태에
+   * 「화면이 바뀐 때」(screenChangeMsAgo)를 붙인다. 바뀐 때가 코디 동작보다 나중이면 참, 아니면 거짓. 값이 없는 연결(예전 APK·바깥 도우미)은 null.
+   */
+  static Boolean changedAfterAction(JsonNode state) {
+    if (state == null) return null;
+    var phone = state.path("phone_state");
+    if (!phone.has("screenChangeMsAgo")) return null;
+    long change = phone.path("screenChangeMsAgo").asLong(-1);
+    long codi = phone.path("codiActionMsAgo").asLong(-1);
+    if (codi < 0) return null;
+    return change >= 0 && change < codi;
   }
 
   private boolean waitForUser(long userId, Task task, String runId, int step, String what, boolean loginStep) {

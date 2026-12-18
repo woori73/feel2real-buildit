@@ -147,6 +147,25 @@ final class HandsWire {
     return codiActedAt <= 0 || now - codiActedAt > OWN_ECHO_MS;
   }
 
+  /** AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED·TYPE_WINDOW_CONTENT_CHANGED·TYPE_WINDOWS_CHANGED 값. */
+  static final int WINDOW_STATE_CHANGED = 32, CONTENT_CHANGED = 2048, WINDOWS_CHANGED = 4194304;
+
+  /**
+   * 화면이 실제로 바뀐 이벤트인가(Joyride 조사에서 배움, 원장 2026-12-18 「화면 변화 확인」): 창·내용이 바뀐 것만,
+   * 코디 앱 자신(말풍선)과 상태 표시줄(시계)은 뺀다. 끌어 옮기기처럼 글이 그대로인 동작의 성공을 서버가 가린다.
+   */
+  static boolean screenChange(int eventType, String packageName, String ownPackage) {
+    if (eventType != WINDOW_STATE_CHANGED && eventType != CONTENT_CHANGED && eventType != WINDOWS_CHANGED) return false;
+    if (packageName == null || packageName.equals(ownPackage)) return false;
+    return !packageName.equals("com.android.systemui");
+  }
+
+  /** 화면 상태에 「화면이 바뀐 때」(몇 ms 전, -1 = 없음)를 붙인다. */
+  static JSONObject changed(JSONObject state, long screenChangeMsAgo) throws JSONException {
+    state.getJSONObject("phone_state").put("screenChangeMsAgo", screenChangeMsAgo);
+    return state;
+  }
+
   /** 몇 ms 전인가(-1 = 없음). */
   static long msAgo(long now, long at) {
     return at <= 0 ? -1 : Math.max(0, now - at);

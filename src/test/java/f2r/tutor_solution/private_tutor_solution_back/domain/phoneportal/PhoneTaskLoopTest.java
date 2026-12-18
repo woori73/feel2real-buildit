@@ -1940,6 +1940,21 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenChangeAndActionTimes_whenChangedAfterAction_thenOnlyChangeAfterCodiMove() {
+    // given: 코디 손이 「화면이 바뀐 때」를 알려 준다(원장 2026-12-18 「화면 변화 확인」)
+    var json = new tools.jackson.databind.ObjectMapper();
+    java.util.function.BiFunction<Long, Long, tools.jackson.databind.JsonNode> st = (change, codi) ->
+        json.readTree("{\"phone_state\":{\"screenChangeMsAgo\":" + change + ",\"codiActionMsAgo\":" + codi + "}}");
+    // when / then
+    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(300L, 1500L))).isTrue();
+    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(4000L, 1500L))).isFalse();
+    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(-1L, 1500L))).isFalse();
+    // 예전 APK·바깥 도우미는 값이 없다
+    assertThat(PhoneTaskLoop.changedAfterAction(json.readTree("{\"phone_state\":{\"codiActionMsAgo\":1500}}"))).isNull();
+    assertThat(PhoneTaskLoop.changedAfterAction(st.apply(300L, -1L))).isNull();
+  }
+
+  @Test
   void givenSameScreenRepeats_whenReading_thenStopsAndWrapsUpWhatWasRead() {
     // given: 같은 블로그 화면만 되풀이(원장 실사용 2026-12-16)
     phone(7, state("블로그", button("네이버 버드 분석 글", 300)));
