@@ -68,6 +68,8 @@
 | `V1131__testprep_toeic_full01.sql` + `V1135__testprep_graphics.sql` | `TP-TOEIC-FULL-01` | 기출 유사 1회분: 듣기 Part 1 6 + Part 2 25 + Part 3 39 + Part 4 30 = 100, 읽기 Part 5 30 + Part 6 16 + Part 7 54 = 100 → 200문항(V1131이 7~200번 194문항, V1135가 1~6번 6문항을 더하고 그래픽 묶음 15문항을 고침) | 7200초 |
 | `V1132__testprep_toeic_rc01.sql` | `TP-TOEIC-RC-01` | 독해 추가 세트 1: Part 5 30 + Part 6 16 + Part 7 54 = 100문항 | 4500초 |
 | `V1133__testprep_toeic_rc02.sql` | `TP-TOEIC-RC-02` | 독해 추가 세트 2: 같은 구성 100문항 | 4500초 |
+| `V1248__testprep_toeic_rc03.sql` | `TP-TOEIC-RC-03` | 독해 추가 세트 3: 같은 구성 100문항(원장 제공 원고, 검수·해설 보강 — [검수 후기](testprep-toeic-rc03-04-review.md)) | 4500초 |
+| `V1249__testprep_toeic_rc04.sql` | `TP-TOEIC-RC-04` | 독해 추가 세트 4: 같은 구성 100문항(같음) | 4500초 |
 
 | 열 | TOEIC 값 |
 |---|---|
@@ -213,6 +215,7 @@ Thank you for your cooperation.
 
 ## 6. 문항 제작
 
+- **다음 회차(RC 05~)를 만들기 전에 [RC 03·04 검수 후기](testprep-toeic-rc03-04-review.md)의 체크리스트를 먼저 읽는다.**
 - 원본: 저장소 밖 `naesin-workspace/testprep/toeic/sets/<세트>/pN.json`. 규격 `AUTHORING_SPEC.md`, 검사 `tools/validate.py`,
   SQL 생성 `tools/build_sql.py`, SQL 검사 `tools/check_sql.py`, 정답 배정 `keys.json`(`toeic` 폴더 바로 아래에 있다 — `sets/<세트>/` 안이 아니다. 정답 글자를 미리 고르게 배정).
 - 기준 자료: ETS 공식 샘플(파트 구성·형식만), 감독이 준 기출 후기 정리(최근 3회 문법 출제 쟁점 T01~T12, 11-13·11-21 교사용 어법 A·상황 어휘 B·Part 6·7 C 단원, 어법·어휘 출제조사·복습·오답복습, Part 7 상황 어휘 최신 경향).
