@@ -48,6 +48,9 @@ final class AppTopics {
       "ai.perplexity.app.android",
       "ai.x.grok",
       "com.facebook.stella",
+      "com.facebook.aura",
+      "com.naver.nep",
+      "com.pickle.client",
       "com.microsoft.copilot",
       "com.deepseek.chat");
 
@@ -73,6 +76,7 @@ final class AppTopics {
       {"com.samsung.android.bixby.agent", AI}, {"com.naver.nozzle", AI}, {"com.naver.clova", AI},
       {"com.skt.nugu", AI}, {"ai.perplexity.", AI}, {"ai.x.grok", AI}, {"com.facebook.stella", AI},
       {"com.microsoft.copilot", AI}, {"com.deepseek.", AI}, {"ai.mistral.", AI}, {"com.wrtn.", AI},
+      {"com.facebook.aura", AI}, {"com.naver.nep", AI}, {"com.pickle.client", AI},
       // 금융(카카오·네이버·삼성 묶음보다 먼저)
       {"com.kakaobank.", MONEY}, {"com.kakaopay.", MONEY}, {"com.kakao.pay", MONEY}, {"viva.republica.toss", MONEY},
       {"com.naverfin.", MONEY}, {"com.nhn.android.pay", MONEY}, {"com.samsung.android.spay", MONEY},

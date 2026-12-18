@@ -82,4 +82,13 @@ class CodiPhonePlannerTipsTest {
     assertThat(tips).contains("버드 앱 대화에서 가장 최근 카페 답변 초안").contains("「댓글」 입력칸")
         .contains("「등록」까지 누른다").contains("다른 글에 쓰지 말고 멈춰서");
   }
+
+  @Test
+  void givenPortalPrompt_whenSortingAppsByTopic_thenTopicScreenLongPressRouteIsGivenNotDragging() {
+    // given / when: 휴대폰 손 지시문
+    String prompt = CodiPhonePlanner.PORTAL_SYSTEM;
+
+    // then: 주제별 나누기는 「주제별 앱」 화면에서 길게 눌러 주제를 고른다(원장 2026-12-18)
+    assertThat(prompt).contains("코디 「주제별 앱」 화면").contains("옮기기」 창").contains("끌어 옮기지 않습니다");
+  }
 }
