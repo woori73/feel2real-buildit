@@ -424,13 +424,59 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private String input(String text, boolean clear) {
+    AccessibilityNodeInfo field = inputField();
+    if (field == null) throw new IllegalStateException("no_focused_input");
+    String before = shown(field);
+    String want = HandsWire.typed(before, text, clear);
+    Bundle args = new Bundle();
+    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, want);
+    boolean set = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    field.refresh();
+    if (!HandsWire.needsPaste(set, before, shown(field), want)) return "ok";
+    // 글 바꾸기를 받지 않는 입력칸(빅스비 등): 클립보드에 넣고 붙여넣기
+    android.content.ClipboardManager clip = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+    if (clip == null) throw new IllegalStateException("input_refused");
+    clip.setPrimaryClip(android.content.ClipData.newPlainText("코디 입력", clear ? text : want));
+    field.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+    if (clear && !before.isEmpty()) {
+      Bundle all = new Bundle();
+      all.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
+      all.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, before.length());
+      field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, all);
+    }
+    if (!field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) throw new IllegalStateException("input_refused");
+    return "ok";
+  }
+
+  private static String shown(AccessibilityNodeInfo field) {
+    return Build.VERSION.SDK_INT >= 26 && field.isShowingHintText() ? "" : text(field.getText());
+  }
+
+  /** 입력칸 찾기: 앞 창의 입력 초점 → 다른 창(키보드 제외)의 입력 초점 → 보이는 첫 입력칸. */
+  private AccessibilityNodeInfo inputField() {
     AccessibilityNodeInfo root = getRootInActiveWindow();
     AccessibilityNodeInfo field = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-    if (field == null || !field.isEditable()) throw new IllegalStateException("no_focused_input");
-    Bundle args = new Bundle();
-    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-        HandsWire.typed(Build.VERSION.SDK_INT >= 26 && field.isShowingHintText() ? "" : text(field.getText()), text, clear));
-    if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw new IllegalStateException("input_refused");
-    return "ok";
+    if (field != null && field.isEditable()) return field;
+    try {
+      for (AccessibilityWindowInfo window : getWindows()) {
+        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
+        AccessibilityNodeInfo r = window.getRoot();
+        AccessibilityNodeInfo f = r == null ? null : r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (f != null && f.isEditable()) return f;
+      }
+    } catch (RuntimeException ignored) {
+      // 창 목록을 못 읽으면 앞 창만 본다
+    }
+    return root == null ? null : firstEditable(root);
+  }
+
+  private static AccessibilityNodeInfo firstEditable(AccessibilityNodeInfo node) {
+    if (node == null) return null;
+    if (node.isEditable() && node.isVisibleToUser()) return node;
+    for (int i = 0; i < node.getChildCount(); i++) {
+      AccessibilityNodeInfo found = firstEditable(node.getChild(i));
+      if (found != null) return found;
+    }
+    return null;
   }
 }
