@@ -118,4 +118,23 @@ class CodiApprovalReceiptTest {
     // then
     assertThat(visible).startsWith("비서 2곳에 묻는 중이에요.").contains("[비서들에게 묻는 중](/codi/ask/4)");
   }
+
+  @Test
+  void givenTaskNotPickedUp_whenFormat_thenSaysWaitingNotDone() throws Exception {
+    // given
+    var result = json.readTree("{\"task\":{\"assignee\":\"claude\",\"status\":\"REQUESTED\"},\"woken\":false}");
+    // when
+    String text = CodiApprovalReceipt.format(result);
+    // then
+    assertThat(text).contains("claude에게 맡길 일을 비서방에 올려 두었어요").contains("앱에 넘겨 줘")
+        .doesNotContain(CodiApprovalReceipt.DEFAULT);
+  }
+
+  @Test
+  void givenTaskWoken_whenFormat_thenSaysSent() throws Exception {
+    // given
+    var result = json.readTree("{\"task\":{\"assignee\":\"뮤즈\",\"status\":\"IN_PROGRESS\"},\"woken\":true}");
+    // when / then
+    assertThat(CodiApprovalReceipt.format(result)).isEqualTo("뮤즈에게 일을 보냈어요. 답이 비서방에 올라오면 알려 드릴게요.");
+  }
 }
