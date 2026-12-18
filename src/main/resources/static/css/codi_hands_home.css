@@ -24,7 +24,7 @@
 .codi-hands-now p { margin: 0; color: var(--codi-ink, #2a2521); overflow-wrap: anywhere; }
 .codi-hands-guide { margin: 0; color: var(--codi-muted, #5e554c); font-size: var(--codi-t-sm, .875rem); }
 .codi-hands-actions { display: flex; flex-wrap: wrap; gap: var(--codi-s2, 8px); }
-.codi-hands-actions[hidden], .codi-hands-reply[hidden] { display: none; }
+.codi-hands-actions[hidden], .codi-hands-reply[hidden], .codi-hands-stop[hidden] { display: none; }
 .codi-hands-actions > *, .codi-hands-stop, .codi-hands-reply button {
   min-height: 44px; padding: 0 var(--codi-s4, 16px); border-radius: 12px; border: 1px solid var(--codi-line-strong, #d8cdbc);
   background: var(--codi-surface, #fbf9f5); color: var(--codi-ink, #2a2521); font: inherit; display: inline-flex; align-items: center; text-decoration: none; }
@@ -33,3 +33,15 @@
 .codi-hands-reply { display: flex; gap: var(--codi-s2, 8px); }
 .codi-hands-reply input { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--codi-s3, 12px); border-radius: 12px;
   border: 1px solid var(--codi-line-strong, #d8cdbc); font: inherit; }
+
+/* 처음 해 볼 일 카드 3장 */
+.codi-hands-starters { display: grid; gap: var(--codi-s3, 12px); }
+.codi-hands-starters[hidden] { display: none; }
+.codi-hands-starters h2 { margin: 0; font-size: var(--codi-t-md, 1rem); color: var(--codi-ink, #2a2521); }
+.codi-hands-starters ul { display: grid; gap: var(--codi-s2, 8px); margin: 0; padding: 0; list-style: none; }
+.codi-hands-starters li { display: flex; align-items: center; gap: var(--codi-s3, 12px); padding: var(--codi-s3, 12px) var(--codi-s4, 16px);
+  border: 1px solid var(--codi-line, #e4dccf); border-radius: 16px; background: var(--codi-surface, #fffdf9); }
+.codi-hands-starters li div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.codi-hands-starters li span { color: var(--codi-muted, #5e554c); font-size: var(--codi-t-sm, .875rem); }
+.codi-hands-starters li button { flex: none; min-height: 44px; padding: 0 var(--codi-s4, 16px); border-radius: 12px; border: 1px solid transparent; font: inherit; }
+.codi-hands-starters li button:disabled { opacity: .45; }

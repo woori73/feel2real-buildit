@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { handsMode, handState, nowView, SAY } = require('../../main/resources/static/js/codi_hands_home.js');
+const { handsMode, handState, nowView, startersView, STARTERS, SAY } = require('../../main/resources/static/js/codi_hands_home.js');
 
 test('given 코디 앱·웹·대화창 선택 when 첫 화면 판단 then 앱에서만 손 화면, 대화창을 고르면 대화창', () => {
   // given
@@ -46,4 +46,22 @@ test('given 끝난 일·아무 일 없음 when 지금 일 카드 then 마지막 
   assert.equal(idle.mode, 'idle');
   assert.equal(idle.line, SAY.idle);
   assert.equal(nowView(null).canStop, false);
+});
+
+test('given 손 준비·안 됨과 지금 일 when 처음 해 볼 일 카드 then 쉬는 중에만 보이고 준비됐을 때만 누를 수 있다', () => {
+  // given / when / then
+  assert.deepEqual(startersView('on', 'idle'), { show: true, enabled: true, needSetup: false });
+  assert.deepEqual(startersView('on', 'done'), { show: true, enabled: true, needSetup: false });
+  assert.deepEqual(startersView('off', 'idle'), { show: true, enabled: false, needSetup: true });
+  assert.deepEqual(startersView('on', 'run'), { show: false, enabled: false, needSetup: false });
+  assert.equal(startersView('warn', 'ask').show, false);
+});
+
+test('given 처음 해 볼 일 3장 when 목표 확인 then 지우기·보내기·결제를 하지 말라는 말이 들어 있다', () => {
+  // given / when
+  const goals = STARTERS.map((card) => card.goal);
+  // then
+  assert.equal(STARTERS.length, 3);
+  assert.deepEqual(STARTERS.map((card) => card.id), ['home', 'brief', 'tidy']);
+  goals.forEach((goal) => assert.match(goal, /(지우|보내|바꾸|누르지)[^.]*마/));
 });

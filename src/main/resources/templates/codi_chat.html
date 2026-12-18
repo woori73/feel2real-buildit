@@ -65,8 +65,8 @@
   <!-- 코디 얼굴(9가지 모습 영상). codi_ui.css 뒤에 둔다. -->
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
-  <link rel="stylesheet" href="/css/codi_hands_home.css?v=1">
-  <script defer src="/js/codi_hands_home.js?v=1"></script>
+  <link rel="stylesheet" href="/css/codi_hands_home.css?v=2">
+  <script defer src="/js/codi_hands_home.js?v=2"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
@@ -292,6 +292,12 @@
         </form>
         <button type="button" id="codiHandsStop" class="codi-hands-stop" hidden>멈추기</button>
       </div>
+      <!-- 처음 해 볼 일 카드 3장(원장 2026-12-18 「코디만 설치하면 승인 버튼만 눌러도 뭔가 해내는 것을 보여 주기」). [해 줘]가 곧 승인. -->
+      <section id="codiHandsStarters" class="codi-hands-starters" aria-label="처음 해 볼 일" hidden>
+        <h2>눌러 보세요, 코디가 해요</h2>
+        <ul id="codiHandsStarterList"></ul>
+        <p id="codiHandsStarterNote" class="codi-hands-guide" hidden>먼저 위의 「연결하기」로 코디 손을 켜 주세요.</p>
+      </section>
       <p class="codi-hands-guide">일은 Claude 앱에 말하세요. 휴대폰에서 할 일은 Claude가 코디 손에게 맡겨요.</p>
       <div class="codi-hands-actions">
         <a class="codi-hands-primary" href="https://claude.ai/new" target="_blank" rel="noopener">Claude 앱 열기</a>
