@@ -78,6 +78,11 @@ class DuplexVoiceLabController {
   }
 
   boolean allowed(AuthenticatedPrincipal principal) {
+    return allowed(access, principal);
+  }
+
+  /** 음성 시험(대화·받아쓰기 비교)을 쓸 수 있는 사람: 관리자, 또는 코디 학원 업무가 열린 원장. */
+  static boolean allowed(CodiAppAccess access, AuthenticatedPrincipal principal) {
     if (principal == null) return false;
     if ("ADMIN".equals(principal.role())) return true;
     try {

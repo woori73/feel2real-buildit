@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>받아쓰기 비교</title>
+<th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+<link rel="stylesheet" href="/css/codi_voice_lab.css?v=2"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
+<script defer src="/js/codi_stt_lab.js?v=1"></script>
+</head><body class="codi-page"><main id="sttLab" th:attr="data-engines=${engineCount}">
+<nav><a href="/codi/voice-lab">‹ 음성 시험</a></nav>
+<h1>받아쓰기 비교 <small>시험 중</small></h1>
+<p class="note">평소처럼 말씀해 보세요. 같은 녹음을 여러 받아쓰기 엔진이 동시에 받아써요. 가장 정확한 것을 골라 주시면 코디 기본 받아쓰기로 정해요.</p>
+
+<th:block th:if="${engineCount > 0}">
+<div class="stage">
+  <button id="recordButton" class="talk" type="button">녹음 시작</button>
+  <p id="recordTimer" class="timer" aria-live="off">0:00 / 1:00</p>
+  <p id="recordStatus" role="status">버튼을 누르고 말씀하세요. 1분이 되면 자동으로 끝나요.</p>
+</div>
+<div id="results" class="results" aria-live="polite"></div>
+<p class="fine">녹음과 받아쓴 글은 비교에만 쓰고 저장하지 않아요. 고른 결과는 엔진 이름·걸린 시간·글자 수만 남아요.</p>
+</th:block>
+<p th:unless="${engineCount > 0}" class="note">지금은 받아쓰기 엔진 열쇠가 없어 비교할 수 없어요.</p>
+</main></body></html>

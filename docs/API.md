@@ -6498,6 +6498,23 @@ error.data.requested와 supported를 보고 클라이언트가 기존 프로토�
 - `userOverModel`: 코디가 말하는 중에 원장님 자막이 시작된 횟수(맞장구 또는 끼어들기). 이 모델은 끼어들기 사건(`output.interrupted`)을 주지 않아 자막 겹침으로 센다. `billedSeconds`는 `interaction.status_update`·`interaction.completed`의 `usage.total_audio_seconds + total_audio_video_seconds` 누적값.
 - 서버가 `interaction.requires_reconnection`을 보내면 화면이 같은 대화·같은 열쇠로 SDP를 다시 교환한다. 「대화 끝」은 `interaction.complete`를 보내고 최대 3초 기다린 뒤 닫는다.
 
+### 코디 받아쓰기 엔진 비교 시험 (2026-12-18, 실험)
+
+원장이 자기 목소리로 받아쓰기 엔진을 비교해 코디 기본 받아쓰기를 고르는 시험. 권한은 듀플렉스 음성 대화 시험과 같다(ADMIN, 또는 `CodiAppAccess.requireAcademy`가 통과하는 TUTOR. 그 밖은 화면은 `/codi`로, API는 403).
+같은 녹음 하나를 열쇠가 있는 엔진 모두에 **동시에** 보낸다. 한 엔진이 실패해도 나머지 결과는 그대로 나온다. 녹음·받아쓴 글은 저장·기록하지 않는다(서버 로그는 엔진 id·결과 분류·ms·글자 수만).
+
+| 엔진 id | 모델(설정) | 열쇠 |
+|---|---|---|
+| `current` | 지금 코디 대화창 마이크(`POST /api/codi/dictation`)와 같은 `CodiDictation`(`codi.dictation.model`) | 코디 ChatGPT 열쇠(금고 `CODI_OPENAI_API_KEY` 또는 `CODI_OPENAI_KEY_FILE`) |
+| `openai` | `codi.voice.stt-lab.openai-model`(기본 `gpt-transcribe`). `POST https://api.openai.com/v1/audio/transcriptions` multipart: `model`, `response_format=json`, `languages[]=ko`, `keywords[]`=코디 용어·비서 이름. 기준선과 같은 모델이면 빠진다 | 코디 ChatGPT 열쇠, 없으면 `OPENAI_API_KEY` |
+| `gemini-verbatim`, `gemini-smart` | `codi.voice.stt-lab.gemini-model`(기본 `gemini-transcribe-1`). `POST https://generativelanguage.googleapis.com/v1beta/interactions`: `store:false`, `input[{type:"audio",data(base64),mime_type}]`, `generation_config.transcription_config{language_codes:["ko-KR"],custom_vocabulary,mode:"verbatim"|"smart"}`. 글은 `steps[].content[].text` | `GEMINI_API_KEY`(금고 또는 환경변수) |
+
+| 요청 | 동작 |
+|---|---|
+| `GET /codi/voice-lab/stt` | 시험 화면. 「녹음 시작/끝」 버튼 하나(1분이 되면 자동으로 끝), 결과는 「엔진 A·B·C…」로 가려 순서를 매번 섞어 보여 주고, 「어떤 엔진인가요?」를 펼치면 엔진 id·모델. 엔진마다 「이게 제일 정확해요」. 열쇠 있는 엔진이 없으면 「비교할 수 없어요」. |
+| `POST /api/dashboard/codi-agent/voice-lab/stt` | 본문 = 녹음(`Content-Type: audio/webm`·`audio/mp4`·`audio/ogg`·`audio/mpeg`·`audio/wav`, 그 밖 415), 8MB까지(넘으면 413), 빈 녹음 400. 응답 `[{"label","engine","model","status":"ok"|"error"|"skipped","text","seconds","error"}]`(`Cache-Control: no-store`). `error`는 `http_400:invalid_value`·`timeout` 같은 짧은 분류, 열쇠 없는 엔진은 `skipped`·`no_key`로 맨 뒤. 엔진마다 최대 90초, 전체 100초. |
+| `POST /api/dashboard/codi-agent/voice-lab/stt/votes` | 본문 `{"engine","seconds","chars","candidates"}`(글은 받지 않음). 알려진 엔진 id만(그 밖 400). 서버 로그 한 줄 `Codi stt vote engine=… seconds=… chars=… candidates=…`로만 남긴다. 204. 저장 표 없음. |
+
 ### 코디 앱 연락처 맞추기와 초대
 
 로그인한 ADMIN·TUTOR가 허용 학원 원장일 때만 쓴다(`CodiAppAccess.requireAcademy`).

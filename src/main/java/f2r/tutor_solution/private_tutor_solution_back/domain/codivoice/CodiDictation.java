@@ -79,9 +79,26 @@ public class CodiDictation {
 
   /** 모델에 주는 낱말 힌트: 코디 용어 + 비서 이름. 같은 말은 한 번만. */
   static String prompt(List<String> assistantNames) {
+    return "코디에게 하는 말을 받아쓴 글입니다. 자주 나오는 이름: " + String.join(", ", vocabulary(assistantNames)) + ".";
+  }
+
+  /** 받아쓰기 낱말 목록: 코디 용어 + 비서 이름(같은 말은 한 번만). 받아쓰기 비교 시험의 다른 엔진도 같은 목록을 쓴다. */
+  public static List<String> vocabulary(List<String> assistantNames) {
     var words = new LinkedHashSet<String>(List.of(TERMS.split(", ")));
     for (String name : assistantNames) if (name != null && !name.isBlank()) words.add(name.strip());
-    return "코디에게 하는 말을 받아쓴 글입니다. 자주 나오는 이름: " + String.join(", ", words) + ".";
+    return List.copyOf(words);
+  }
+
+  /** 지금 설정된 받아쓰기 모델 이름(비교 시험 화면 표시용). */
+  public String model() {
+    return model;
+  }
+
+  /** 켜져 있고 모델과 열쇠가 있으면 받아쓸 수 있다. */
+  public boolean available() {
+    if (!enabled || model.isEmpty()) return false;
+    String apiKey = key.get();
+    return apiKey != null && !apiKey.isBlank();
   }
 
   /** 녹음 한 번을 받아써 글을 돌려준다. 빈 글이면 빈 문자열. */
@@ -124,7 +141,7 @@ public class CodiDictation {
   }
 
   /** OpenAI는 파일 이름의 확장자로 형식을 안다. 브라우저 녹음 형식과 예전 앱의 WAV만 받는다(그 밖은 415). */
-  static String fileName(String contentType) {
+  public static String fileName(String contentType) {
     return switch (mediaType(contentType)) {
       case "audio/webm" -> "dictation.webm";
       case "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac" -> "dictation.mp4";
@@ -174,7 +191,7 @@ public class CodiDictation {
   }
 
   /** 코디 ChatGPT 대화와 같은 열쇠: 「열쇠 한곳」(금고) 먼저, 없으면 CODI_OPENAI_KEY_FILE. */
-  private static String openAiKey(String keyFile) {
+  public static String openAiKey(String keyFile) {
     String vault = ServiceKeys.lookup(ServiceKey.CODI_OPENAI_API_KEY, null);
     if (vault != null && vault.matches("sk-[A-Za-z0-9_-]+")) return vault;
     try {
