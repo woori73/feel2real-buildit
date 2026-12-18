@@ -1404,6 +1404,28 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenScheduledTask_whenBrainAsksOwnerOrWaitsForOwner_thenStopsAtOnceWithoutWaiting() {
+    // given: 예약으로 저절로 도는 카페 답글·비서 방문(원장 승인 2026-12-18 [제한])
+    phone(7, state("카페", button("답글", 300)));
+    var loop = loop(5, 60);
+
+    // when: 원장님께 묻기
+    moves.add(move("phone_ask_user", "question", "어느 글에 답할까요?"));
+    var asked = loop.start(7, "카페 새 댓글 확인", "cafe-reply", Duration.ofSeconds(5), null);
+    // when: 원장님 차례 기다리기
+    moves.add(move("phone_wait_user", "what", "로그인"));
+    var waited = loop.start(7, "비서에게 일 맡기기", "assistant-visit:A1", Duration.ofSeconds(5), null);
+
+    // then: 기다리지 않고 바로 멈춘다
+    assertThat(asked.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(asked.summary()).contains("예약 작업이라 기다리지 않고 멈췄어요", "어느 글에 답할까요?");
+    assertThat(waited.status()).isEqualTo(Status.HUMAN_INPUT);
+    assertThat(waited.summary()).contains("예약 작업이라", "로그인");
+    assertThat(PhoneTaskLoop.unattended("turn-1")).isFalse();
+    assertThat(PhoneTaskLoop.unattended(null)).isFalse();
+  }
+
+  @Test
   void givenBrainAsksForHomeScreen_whenRunning_thenHelperGetsGlobalHomeActionWithoutAskingOwner() {
     // given: 바탕화면 정리 중 홈 화면이 필요함(실사용 2026-12-18: 홈 동작이 없어 원장님께 넘김)
     var phone = phone(7, state("캘린더", button("오늘", 300)));
