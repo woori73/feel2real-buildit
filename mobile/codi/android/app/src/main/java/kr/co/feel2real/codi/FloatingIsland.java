@@ -114,10 +114,19 @@ final class FloatingIsland {
   }
 
   /** 일하는 중 섬 줄: 「코디가 일하는 중 · 짧은 단계」. 단계가 길면 앞쪽만. */
+  /** 일하는 중 알림이 이만큼 끊기면 끝난 것으로 보고 섬을 접는다(작업 중에는 2초마다 새로 온다). */
+  static final long WORKING_STALE_MS = 20000;
+
+  /** 마지막 「일하는 중」 알림 뒤 너무 오래 지났는가(원장 실사용 2026-12-18: 끝났는데 섬이 「일하는 중」에 머묾). */
+  static boolean workingStale(long lastWorkingAt, long now) {
+    return now - lastWorkingAt >= WORKING_STALE_MS;
+  }
+
   static String workingLine(String step) {
     String one = oneLine(step);
     if (one.isEmpty()) return WORKING;
-    if (one.length() > STEP_CHARS) one = one.substring(0, STEP_CHARS - 1) + "…";
+    // 「…」는 단추처럼 보여 누르게 된다(원장 실사용 2026-12-18: 일하는 중 섬은 눌리지 않아 아래 앱이 눌렸다) → 그냥 자른다.
+    if (one.length() > STEP_CHARS) one = one.substring(0, STEP_CHARS);
     return WORKING + " · " + one;
   }
 

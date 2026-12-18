@@ -86,6 +86,7 @@ final class FloatingCodi {
   private Line shownKind = Line.HEARD;
   private String shownDetail = "";
   private String workingLine = FloatingIsland.WORKING;
+  private long lastWorkingAt;
 
   private SpeechRecognizer ears;
   private volatile boolean sending;
@@ -145,6 +146,9 @@ final class FloatingCodi {
 
   private void onWorking(boolean working, String step) {
     if (working) {
+      // 끝 알림을 놓쳐도 섬이 「일하는 중」에 머물지 않게, 알림이 끊기면 스스로 접는다.
+      lastWorkingAt = android.os.SystemClock.uptimeMillis();
+      main.postDelayed(this::foldIfStale, FloatingIsland.WORKING_STALE_MS);
       // 일하는 중에는 듣기 화면이 저절로 열리지 않게 한다(원장 실사용: 작업 중 「듣고 있어요」 창이 화면을 가렸다).
       keepListening = false;
       workingLine = FloatingIsland.workingLine(step);
@@ -154,6 +158,11 @@ final class FloatingCodi {
     if (next != state) typing = false;
     state = next;
     render();
+  }
+
+  private void foldIfStale() {
+    if (state == State.ISLAND_WORKING && FloatingIsland.workingStale(lastWorkingAt, android.os.SystemClock.uptimeMillis()))
+      onWorking(false, null);
   }
 
   private void start() {
@@ -303,7 +312,9 @@ final class FloatingCodi {
     boolean working = state == State.ISLAND_WORKING;
     line.setText(working ? workingLine : shownLine);
     Line kind = working ? Line.WORKING : shownKind;
-    line.setEllipsize(FloatingIsland.keepTail(kind) ? TextUtils.TruncateAt.START : TextUtils.TruncateAt.END);
+    // 일하는 중 줄은 끝에 「…」를 붙이지 않는다(단추로 보여 누르면 아래 앱이 눌린다). 넘치면 흐리게 사라진다.
+    line.setEllipsize(working ? null : FloatingIsland.keepTail(kind) ? TextUtils.TruncateAt.START : TextUtils.TruncateAt.END);
+    line.setHorizontalFadingEdgeEnabled(working);
     face.setBackground(listening ? ring() : null);
   }
 
