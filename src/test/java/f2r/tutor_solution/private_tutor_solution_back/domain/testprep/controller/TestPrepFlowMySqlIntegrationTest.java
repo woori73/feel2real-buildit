@@ -812,14 +812,15 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
-  @DisplayName("given TOEIC 세트 3개, when 정답 키로 제출하면 영역 495(1회분 합계 990·독해 세트 495)와 TOEIC 안내 문구, 밴드는 없다")
+  @DisplayName("given TOEIC 세트 5개, when 정답 키로 제출하면 영역 495(1회분 합계 990·독해 세트 495)와 TOEIC 안내 문구, 밴드는 없다")
   void toeicSets_allCorrect() throws Exception {
-    // given — kind=TOEIC 목록에 이 세트 3개가 있고(세트가 더 늘어도 된다) 문항 수는 1회분 200(듣기 100 + 읽기 100, V1135에서 Part 1 6문항 추가), 독해 세트 100
+    // given — kind=TOEIC 목록에 이 세트 5개가 있고(세트가 더 늘어도 된다) 문항 수는 1회분 200(듣기 100 + 읽기 100, V1135에서 Part 1 6문항 추가), 독해 세트 100
     List<String> codes = new ArrayList<>();
     json(mockMvc.perform(get(API + "/exams").param("kind", "TOEIC").cookie(full(OWNER_ID))).andReturn())
         .forEach(e -> codes.add(e.get("examCode").asText()));
     Map<String, int[]> expected = Map.of( // {문항 수, 합계 만점}
-        "TP-TOEIC-FULL-01", new int[] {200, 990}, "TP-TOEIC-RC-01", new int[] {100, 495}, "TP-TOEIC-RC-02", new int[] {100, 495});
+        "TP-TOEIC-FULL-01", new int[] {200, 990}, "TP-TOEIC-RC-01", new int[] {100, 495}, "TP-TOEIC-RC-02", new int[] {100, 495},
+        "TP-TOEIC-RC-03", new int[] {100, 495}, "TP-TOEIC-RC-04", new int[] {100, 495});
     assertThat(codes).containsAll(expected.keySet());
     for (String code : expected.keySet()) {
       JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
@@ -849,6 +850,34 @@ class TestPrepFlowMySqlIntegrationTest {
       // 점수표의 영역 순서는 실제 시험처럼 듣기 → 읽기
       assertThat(card.get("sections").get(0).get("section").asText()).as(code)
           .isEqualTo(expected.get(code)[0] == 200 ? "LISTENING" : "READING");
+    }
+  }
+
+  @Test
+  @DisplayName("given TOEIC 독해 세트 03·04(V1248·V1249), when 문항을 조회하면 Part 5·6·7 100문항, 해설은 꼬리표·정답 글자·오답 글자마다 이유·포인트 줄을 갖춘다")
+  void toeicRc03and04_detailedExplanations() throws Exception {
+    for (String code : List.of("TP-TOEIC-RC-03", "TP-TOEIC-RC-04")) {
+      // given / when
+      List<Map<String, Object>> rows = jdbc.queryForList(
+          "SELECT q.order_no, q.task_type, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
+              + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no",
+          code);
+      // then
+      assertThat(rows).as(code).hasSize(100);
+      assertThat(((Number) rows.get(0).get("order_no")).intValue()).isEqualTo(101);
+      for (Map<String, Object> row : rows) {
+        String where = code + " " + row.get("order_no");
+        String key = (String) row.get("answer_key");
+        String explanation = (String) row.get("explanation");
+        assertThat(key).as("정답 글자 " + where).matches("[A-D]");
+        assertThat(objectMapper.readTree((String) row.get("choices_json")).size()).as("선택지 " + where).isEqualTo(4);
+        assertThat(explanation).as("해설 머리 " + where).matches("(?s)\\[[^\\]]+\\] 정답 \\(" + key + "\\).*");
+        assertThat(explanation).as("포인트 줄 " + where).contains("오답:", "\n포인트: ").doesNotContain("충족하지 않는다");
+        String wrong = explanation.substring(explanation.indexOf("오답:"));
+        for (String letter : List.of("A", "B", "C", "D")) {
+          if (!letter.equals(key)) assertThat(wrong).as("오답 이유 " + letter + " " + where).contains("(" + letter + ")");
+        }
+      }
     }
   }
 
