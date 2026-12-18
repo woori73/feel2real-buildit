@@ -125,6 +125,8 @@ class PortalProtocolTest {
     assertThat(PortalProtocol.panel(true).params()).containsEntry("action", 5);
     assertThat(PortalProtocol.panel(false).params()).containsEntry("action", 4);
     assertThat(PortalProtocol.panel(true).method()).isEqualTo("global");
+    assertThat(PortalProtocol.home().params()).containsEntry("action", 2);
+    assertThat(PortalProtocol.readOnly(PortalProtocol.home())).isFalse();
   }
 
   @Test
