@@ -566,6 +566,20 @@ class PhoneAiChannelSendTest {
   }
 
   @Test
+  void givenOwnerOrderedSend_whenBlindSendIssue_thenAskingAiToTextOrCallPassesButPaymentAndPrivacyStay() {
+    // given: 원장이 목표에서 그 AI에게 보내기·전화를 맡기라고 지시함(실사용 2026-12-18 에이닷올)
+    var judge = channels(List.of());
+
+    // when / then
+    assertThat(judge.blindSendIssue(ACADEMY, "가상친구에게 내일 늦는다고 문자 보내줘", true)).isNull();
+    assertThat(judge.blindSendIssue(ACADEMY, "가상친구에게 내일 늦는다고 문자 보내줘", false)).isEqualTo("asks_assistant_to_send");
+    assertThat(judge.blindSendIssue(ACADEMY, "가상친구에게 만 원 송금해줘", true)).isEqualTo("asks_assistant_to_send");
+    assertThat(judge.blindSendIssue(ACADEMY, "홍길동에게 성적 보내줘", true)).isEqualTo("pii_student");
+    assertThat(PhoneAiChannels.asksToPay("결제 진행해줘")).isTrue();
+    assertThat(PhoneAiChannels.asksToPay("가상친구에게 보내줘")).isFalse();
+  }
+
+  @Test
   void givenQuestions_whenAsksToActForOwner_thenSendingToPeopleOrPayingIsCaught() {
     // given / when / then
     assertThat(PhoneAiChannels.asksToActForOwner("가상친구에게 내일 늦는다고 보내줘")).isTrue();

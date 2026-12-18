@@ -1,6 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import f2r.tutor_solution.private_tutor_solution_back.config.SecurityConfig;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.CookieUtil;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
+import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartConsultSummaryIngestService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartCuratedReviewIngestService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartDataIngestionService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartOfficialReviewIngestService;
@@ -50,6 +53,7 @@ class NewstartIngestionAdminControllerAuthTest {
   @MockitoBean NewstartDataIngestionService ingestionService;
   @MockitoBean NewstartCuratedReviewIngestService curatedReviewIngestService;
   @MockitoBean NewstartOfficialReviewIngestService officialReviewIngestService;
+  @MockitoBean NewstartConsultSummaryIngestService consultSummaryIngestService;
 
   private String adminToken;
   private String memberToken;
@@ -112,6 +116,32 @@ class NewstartIngestionAdminControllerAuthTest {
     mockMvc.perform(post("/api/admin/newstart/wiki/ingest/cases/repair")
             .param("articlesDir", anyStringPlaceholder()))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  @DisplayName("비대면 상담 정리본: ADMIN 기본값은 dryRun=true, 회원 403, 익명 401")
+  void consultSummaryDefaultsToDryRunAndAdminOnly() throws Exception {
+    // given
+    when(consultSummaryIngestService.ingest(any(Path.class), anyBoolean()))
+        .thenReturn(new NewstartConsultSummaryIngestService.ConsultSummaryIngestReport(
+            true, 45, 45, 0, 8, 8, 1, 28, 2, 0, List.of()));
+
+    // when / then
+    mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary")
+            .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", adminToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dryRun").value(true))
+        .andExpect(jsonPath("$.planned").value(45))
+        .andExpect(jsonPath("$.activeCreated").value(0));
+    verify(consultSummaryIngestService).ingest(any(Path.class), eq(true));
+
+    mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary")
+            .param("dryRun", "false")
+            .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", memberToken)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary"))
+        .andExpect(status().isUnauthorized());
+    verify(consultSummaryIngestService, never()).ingest(any(Path.class), eq(false));
   }
 
   private String anyStringPlaceholder() {
