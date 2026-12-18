@@ -775,7 +775,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 if (!verdict.auto() || !recordAiSend(userId, runId, verdict.channel(), typed)) {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                   // 코디 대화 카드 대신 그 앱 화면 위에서 묻는다(원장 2026-12-16). 답이 없을 때만 예전처럼 카드로 넘긴다.
-                  Boolean yes = askOnScreen(userId, task, runId, step, node);
+                  // 예약 작업(아무도 안 봄)은 화면에서 기다리지 않고 바로 카드로 넘긴다(원장 승인 2026-12-18).
+                  Boolean yes = unattended(task.origin) ? null : askOnScreen(userId, task, runId, step, node);
                   if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
                   if (yes == null) return pause(userId, task, runId, step, "tap", node, null, screen, shots);
                   if (!yes) return result(Status.CANCELLED, "원장님이 " + shown(node) + "을(를) 누르지 않기로 해서 멈췄어요.", null, shots, step);
@@ -882,6 +883,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 // 비밀번호·인증번호만 원장 몫(아이디·이메일 칸은 코디가 넣는다, 원장 2026-12-16). 코디 화면으로 돌아가 카드를 띄우지 않고 이 화면에서 기다렸다가 이어 간다(원장 2026-12-16).
                 capture(userId, runId, screen, shots);
                 log(userId, runId, step, "type", "human_input");
+                if (unattended(task.origin)) return unattendedStop(userId, runId, step, "로그인·인증", shots);
                 Instant began = clock.instant();
                 if (waitForUser(userId, task, runId, step, "로그인·인증", true)) {
                   deadline = deadline.plus(Duration.between(began, clock.instant()));
@@ -902,6 +904,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               String what = clip(text(args.get("what")), 60);
               if (what.isBlank()) what = "필요한 단계";
               capture(userId, runId, screen, shots);
+              if (unattended(task.origin)) return unattendedStop(userId, runId, step, what, shots);
               Instant began = clock.instant();
               if (waitForUser(userId, task, runId, step, what, false)) {
                 deadline = deadline.plus(Duration.between(began, clock.instant()));
@@ -926,6 +929,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "ask_user", "told_send");
                 continue;
               }
+              if (unattended(task.origin)) return unattendedStop(userId, runId, step, question, shots);
               Instant began = clock.instant();
               String said = askUser(userId, task, runId, step, question);
               if (said != null) {
@@ -1991,6 +1995,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     String have = label == null ? "" : label.replaceAll("\\s+", "");
     String want = text.replaceAll("\\s+", "");
     return !want.isEmpty() && have.startsWith(want.substring(0, Math.min(20, want.length())));
+  }
+
+  /**
+   * 예약으로 저절로 도는 작업인가(원장 승인 2026-12-18 [제한]): 비서 방문·카페 답글. 아무도 화면을 보지 않으므로
+   * 원장님께 묻기·원장님 차례 기다리기·화면 위 승인을 기다리지 않고 바로 멈춰 결과 카드만 남긴다(Hermes 무인 실행 기본 거부에서 배움).
+   */
+  static boolean unattended(String origin) {
+    return origin != null && (origin.startsWith("assistant-visit:") || origin.equals("cafe-reply"));
+  }
+
+  private Result unattendedStop(long userId, String runId, int step, String what, Deque<Shot> shots) {
+    log(userId, runId, step, "unattended", "stopped");
+    return result(Status.HUMAN_INPUT, "예약 작업이라 기다리지 않고 멈췄어요: 「" + clip(what, 60) + "」은(는) 원장님이 해 주셔야 해요."
+        + " 휴대폰을 보실 때 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
   }
 
   private Result pause(long userId, Task task, String runId, int step, String kind, PhoneScreen.Node node, String value,
