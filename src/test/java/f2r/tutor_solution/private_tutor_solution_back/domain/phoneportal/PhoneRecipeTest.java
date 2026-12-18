@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
+import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.button;
+import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.state;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
@@ -55,5 +57,45 @@ class PhoneRecipeTest {
     assertThat(PhoneRecipe.worthSaving(List.of("a", "b", "c", "d"), known)).isFalse();
     assertThat(PhoneRecipe.worthSaving(java.util.Collections.nCopies(PhoneRecipe.MAX_STEPS + 1, "x"), null)).isFalse();
     assertThat(PhoneRecipe.worthSaving(List.of(), null)).isFalse();
+  }
+
+  static PhoneScreen screen(String... nodes) throws Exception {
+    return PhoneScreen.parse(PortalProtocol.JSON.readTree(state("설정", nodes)));
+  }
+
+  @Test
+  void givenRecipeLines_whenReplayingOnMatchingScreen_thenMovesAreMadeWithoutTheEye() throws Exception {
+    // given: 저장공간 단추가 하나 있는 화면
+    var screen = screen(button("디바이스 케어", 200), button("저장공간", 300));
+
+    // when
+    var tap = PhoneRecipe.replay("앱 「설정」, 화면 위쪽 글 「디바이스 케어」에서 → 눌렀음: 저장공간", screen);
+    var open = PhoneRecipe.replay("앱을 열었음: 캘린더", screen);
+    var back = PhoneRecipe.replay("앱 「설정」에서 → 뒤로 갔음", screen);
+    var home = PhoneRecipe.replay("홈 화면(바탕화면)으로 갔음", screen);
+    var scroll = PhoneRecipe.replay("넘겼음: down", screen);
+
+    // then: 같은 이름 단추를 지금 번호로 누르고, 앱 열기·뒤로·홈·넘기기는 그대로
+    assertThat(tap.tool()).isEqualTo("phone_tap");
+    assertThat(tap.args()).containsEntry("node", 2);
+    assertThat(open.tool()).isEqualTo("phone_open_app");
+    assertThat(open.args()).containsEntry("name", "캘린더");
+    assertThat(back.tool()).isEqualTo("phone_back");
+    assertThat(home.tool()).isEqualTo("phone_home");
+    assertThat(scroll.args()).containsEntry("dir", "down");
+  }
+
+  @Test
+  void givenScreenDiffersOrStepIsRisky_whenReplaying_thenNullSoTheEyeTakesOver() throws Exception {
+    // given: 단추가 없거나 같은 이름이 둘인 화면, 좌표 동작·승인 누름
+    var none = screen(button("배터리", 300));
+    var twice = screen(button("저장공간", 300), button("저장공간", 500));
+
+    // when / then
+    assertThat(PhoneRecipe.replay("눌렀음: 저장공간", none)).isNull();
+    assertThat(PhoneRecipe.replay("눌렀음: 저장공간", twice)).isNull();
+    assertThat(PhoneRecipe.replay("끌어 옮겼음: (1,2) → (3,4)", none)).isNull();
+    assertThat(PhoneRecipe.replay("원장님이 승인한 단추를 눌렀음: 보내기", none)).isNull();
+    assertThat(PhoneRecipe.replay(null, none)).isNull();
   }
 }
