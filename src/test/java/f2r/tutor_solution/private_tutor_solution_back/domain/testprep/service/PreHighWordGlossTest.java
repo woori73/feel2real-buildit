@@ -52,4 +52,52 @@ class PreHighWordGlossTest {
     assertThat(gloss.meaning("nursery")).isEqualTo("탁아소");
     assertThat(gloss.meaning("NURSERY")).isEqualTo("탁아소");
   }
+
+  @Test
+  @DisplayName("given 사전 when 독해 해설에 [어휘]를 붙이면 then 6글자 이상 사전 낱말만 나온 순서대로, 끝을 뗀 꼴도 찾고 뜻은 2개까지")
+  void withVocabulary_appendsDictionaryWordsInOrder() {
+    // given
+    var gloss = new PreHighWordGloss().add("deliver", "배달하다").add("appreciate", "이해하다").add("appreciate", "감사하다")
+        .add("appreciate", "감상하다").add("patience", "인내심").add("book", "예약하다").add("carry", "나르다");
+    // when
+    String text = gloss.withVocabulary("정답 ① 근거: notices will be delivered, we appreciate your patience, book carried");
+    // then
+    assertThat(text).isEqualTo("정답 ① 근거: notices will be delivered, we appreciate your patience, book carried\n"
+        + "[어휘] deliver 배달하다 · appreciate 이해하다, 감사하다 · patience 인내심 · carry 나르다");
+  }
+
+  @Test
+  @DisplayName("given 이미 [어휘] 줄이 있거나 맞는 낱말이 없는 해설 when [어휘]를 붙이면 then 해설을 그대로 돌려준다")
+  void withVocabulary_keepsExplanationWhenAlreadyGlossedOrNoMatch() {
+    // given
+    var gloss = new PreHighWordGloss().add("deliver", "배달하다");
+    String glossed = "deliver 문장\n[어휘] deliver 전달하다";
+    // when / then
+    assertThat(gloss.withVocabulary(glossed)).isSameAs(glossed);
+    assertThat(gloss.withVocabulary("정답 ② 근거 문장")).isEqualTo("정답 ② 근거 문장");
+    assertThat(gloss.withVocabulary(null)).isNull();
+  }
+
+  @Test
+  @DisplayName("given 사전 낱말이 많은 해설 when [어휘]를 붙이면 then 8개까지만 쓴다")
+  void withVocabulary_limitsToEightWords() {
+    // given
+    var gloss = new PreHighWordGloss();
+    var words = List.of("abandon", "absorb", "accuse", "adjust", "admire", "afford", "allocate", "analyze", "appoint");
+    words.forEach(w -> gloss.add(w, w + "뜻"));
+    // when
+    String text = gloss.withVocabulary(String.join(" ", words));
+    // then
+    assertThat(text).contains("allocate allocate뜻 · analyze analyze뜻").doesNotContain("appoint appoint뜻");
+  }
+
+  @Test
+  @DisplayName("given 여러 끝 꼴 when 원형 후보를 만들면 then -ies·-ed·-ing·겹자음 꼴에서 원형을 찾는다")
+  void forms_stripsCommonEndings() {
+    // given / when / then
+    assertThat(PreHighWordGloss.forms("studies")).contains("study");
+    assertThat(PreHighWordGloss.forms("reduced")).contains("reduce");
+    assertThat(PreHighWordGloss.forms("admitting")).contains("admit");
+    assertThat(PreHighWordGloss.forms("observing")).contains("observe");
+  }
 }
