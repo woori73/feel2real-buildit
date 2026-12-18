@@ -207,4 +207,24 @@ public class AppTopicsTest {
             assertEquals(pkg, AppTopics.AI, AppTopics.classify(pkg, "비서", AppTopics.CATEGORY_UNDEFINED));
         }
     }
+
+  @Test
+  public void givenMovedByUserOrCodi_whenUserMoved_thenOnlyUserMarked() {
+    // given: 카카오톡은 원장님이, 버드는 코디 손이 옮김(원장 2026-12-19)
+    java.util.Map<String, String> moved = new java.util.HashMap<>();
+    moved.put("com.kakao.talk", AppTopics.AI);
+    moved.put("com.naver.nep", AppTopics.AI);
+    java.util.Set<String> byCodi = AppTopics.parsePackages(AppTopics.formatPackages(java.util.Set.of("com.naver.nep")));
+    // when / then
+    org.junit.Assert.assertTrue(AppTopics.userMoved("com.kakao.talk", moved, byCodi));
+    org.junit.Assert.assertFalse(AppTopics.userMoved("com.naver.nep", moved, byCodi));
+    org.junit.Assert.assertFalse(AppTopics.userMoved("com.whatsapp", moved, byCodi));
+  }
+
+  @Test
+  public void givenUserMovedApp_whenCellDescription_thenMarked() {
+    // given / when / then
+    org.junit.Assert.assertEquals("카카오톡, 직접 옮김", AppTopics.cellDescription("카카오톡", true));
+    org.junit.Assert.assertEquals("버드", AppTopics.cellDescription("버드", false));
+  }
 }

@@ -309,6 +309,13 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     return new int[] {metrics.widthPixels, metrics.heightPixels};
   }
 
+  /** 코디 손이 방금(ms 안에) 화면을 움직였는가. 주제별 앱 옮기기가 사람 손인지 코디 손인지 가린다. */
+  static boolean actedWithin(long ms) {
+    CodiHands hands = live;
+    if (hands == null || hands.codiActedAt <= 0) return false;
+    return android.os.SystemClock.elapsedRealtime() - hands.codiActedAt <= ms;
+  }
+
   /** 코디 손이 켜져 있어 화면을 볼 수 있는지. */
   static boolean canSee() {
     return live != null && Build.VERSION.SDK_INT >= 30;
