@@ -13,6 +13,10 @@
 #codiChat.hands-mode .codi-composer-notes { display: none !important; }
 
 .codi-hands { display: grid; gap: var(--codi-s4, 16px); padding: var(--codi-s4, 16px); }
+/* 코디 앱 틀(#codiChat)은 화면 높이에 고정돼 넘치는 부분을 숨긴다. 손 첫 화면은 카드가 많아 스스로 아래로 넘기게 한다
+   (원장 2026-12-19 「스크롤 다운이 안 된다」). 아래 떠 있는 단추에 마지막 카드가 가리지 않게 여유를 둔다. */
+#codiChat.hands-mode #codiHands { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; align-content: start; padding-bottom: calc(var(--codi-s4, 16px) + 72px); }
 .codi-hands[hidden] { display: none; }
 .codi-hands-state { display: flex; align-items: center; gap: var(--codi-s2, 8px); margin: 0; }
 .codi-hands-state a { margin-left: auto; color: var(--codi-accent, #207a58); }
