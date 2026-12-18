@@ -42,6 +42,10 @@ public class AppDrawerActivity extends Activity {
     static final String EXTRA_TOPIC = "topic";
     private static final String PREFS = "codi_app_drawer";
     private static final String KEY_OVERRIDES = "overrides";
+    /** 코디 손이 옮긴 앱(직접 옮김 표시를 붙이지 않음). 이 기록이 생기기 전의 옮김은 사람이 한 것으로 본다. */
+    private static final String KEY_BY_CODI = "moved_by_codi";
+    /** 코디 손 동작 뒤 이만큼 안에 고른 주제는 코디 손이 옮긴 것으로 본다. */
+    private static final long CODI_HAND_MS = 4000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Drawable> icons = new HashMap<>();
@@ -152,7 +156,9 @@ public class AppDrawerActivity extends Activity {
 
     private void render() {
         list.removeAllViews();
-        Map<String, List<AppTopics.App>> arranged = AppTopics.arrange(apps, overrides());
+        Map<String, String> moved = overrides();
+        java.util.Set<String> codi = byCodi();
+        Map<String, List<AppTopics.App>> arranged = AppTopics.arrange(apps, moved);
         int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 6
             : getResources().getConfiguration().screenWidthDp >= 400 ? 5 : 4;
         View target = null;
@@ -166,7 +172,7 @@ public class AppDrawerActivity extends Activity {
             grid.setColumnCount(columns);
             grid.setBackground(card());
             grid.setPadding(dp(4), dp(8), dp(4), dp(8));
-            for (AppTopics.App app : topic.getValue()) grid.addView(cell(app, topic.getKey()), cellParams());
+            for (AppTopics.App app : topic.getValue()) grid.addView(cell(app, topic.getKey(), AppTopics.userMoved(app.pkg, moved, codi)), cellParams());
             list.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         final View scrollTo = target;
@@ -181,7 +187,7 @@ public class AppDrawerActivity extends Activity {
         return p;
     }
 
-    private View cell(AppTopics.App app, String topic) {
+    private View cell(AppTopics.App app, String topic, boolean mine) {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -202,6 +208,13 @@ public class AppDrawerActivity extends Activity {
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setPadding(0, dp(6), 0, 0);
         cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        if (mine) {
+            TextView mark = text(AppTopics.USER_MOVED, 11, sub(), false);
+            mark.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.addView(mark, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        cell.setContentDescription(AppTopics.cellDescription(app.label, mine));
 
         cell.setOnClickListener(v -> launch(app));
         cell.setOnLongClickListener(v -> {
@@ -240,6 +253,10 @@ public class AppDrawerActivity extends Activity {
                 if (chosen.equals("처음 분류로")) saved.remove(app.pkg);
                 else saved.put(app.pkg, chosen);
                 saveOverrides(saved);
+                java.util.Set<String> codi = byCodi();
+                if (CodiHands.actedWithin(CODI_HAND_MS) && saved.containsKey(app.pkg)) codi.add(app.pkg);
+                else codi.remove(app.pkg);
+                saveByCodi(codi);
                 render();
             })
             .setNegativeButton("닫기", null)
@@ -256,6 +273,7 @@ public class AppDrawerActivity extends Activity {
             .setMessage("옮긴 앱을 모두 코디가 처음 나눈 주제로 되돌릴까요?")
             .setPositiveButton("되돌리기", (d, w) -> {
                 saveOverrides(new HashMap<>());
+                saveByCodi(new java.util.HashSet<>());
                 render();
             })
             .setNegativeButton("닫기", null)
@@ -269,6 +287,14 @@ public class AppDrawerActivity extends Activity {
 
     private void saveOverrides(Map<String, String> overrides) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_OVERRIDES, AppTopics.formatOverrides(overrides)).apply();
+    }
+
+    private java.util.Set<String> byCodi() {
+        return AppTopics.parsePackages(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_BY_CODI, ""));
+    }
+
+    private void saveByCodi(java.util.Set<String> packages) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_BY_CODI, AppTopics.formatPackages(packages)).apply();
     }
 
     private static String key(AppTopics.App app) {

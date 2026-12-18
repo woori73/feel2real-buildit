@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 「주제별 앱 서랍」 분류 규칙(안드로이드 의존 없음). 원장 2026-12-18: 홈 화면 앱을 손으로 끌어 정리하면 느리고,
@@ -266,5 +267,32 @@ final class AppTopics {
       sb.append(e.getKey()).append('\t').append(e.getValue());
     }
     return sb.toString();
+  }
+
+  /** 원장님이 직접 옮긴 앱 표시(코디 손이 그 앱을 다른 주제로 옮기지 않게, 원장 2026-12-19). */
+  static final String USER_MOVED = "직접 옮김";
+
+  /** 사람이 직접 옮긴 앱인가: 옮긴 기록이 있고, 코디 손이 옮긴 것이 아니다. */
+  static boolean userMoved(String pkg, Map<String, String> overrides, Set<String> byCodi) {
+    if (pkg == null || overrides == null || !overrides.containsKey(pkg)) return false;
+    return byCodi == null || !byCodi.contains(pkg);
+  }
+
+  /** 앱 칸의 읽기 글(코디 손이 읽음): 직접 옮긴 앱이면 표시를 붙인다. */
+  static String cellDescription(String label, boolean userMoved) {
+    String name = label == null ? "" : label;
+    return userMoved ? name + ", " + USER_MOVED : name;
+  }
+
+  /** 코디 손이 옮긴 앱 목록 저장 형식: 한 줄에 패키지 하나. */
+  static Set<String> parsePackages(String raw) {
+    Set<String> out = new java.util.LinkedHashSet<>();
+    if (raw == null || raw.isEmpty()) return out;
+    for (String line : raw.split("\n")) if (!line.isBlank()) out.add(line.strip());
+    return out;
+  }
+
+  static String formatPackages(Set<String> packages) {
+    return packages == null ? "" : String.join("\n", packages);
   }
 }
