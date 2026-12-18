@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 예비고1 어휘 문항 해설(2026-12-15). 어휘 자료 전체(4·7부 어휘, 2·6부 어휘 문항)에서 「단어 = 뜻」 사전을 만들어
@@ -19,11 +21,20 @@ public final class PreHighWordGloss {
 
   private final Map<String, String> meaningOf = new HashMap<>();
   private final Map<String, Set<String>> termsOf = new HashMap<>();
+  private final Map<String, Set<String>> meaningsOf = new HashMap<>();
+
+  static final int VOCABULARY_LIMIT = 8;
+  static final int VOCABULARY_MIN_LENGTH = 6;
+  private static final Pattern ENGLISH_WORD = Pattern.compile("[A-Za-z][A-Za-z'-]*");
+  private static final String[][] ENDINGS = {
+    {"ies", "y"}, {"ied", "y"}, {"es", ""}, {"s", ""}, {"ed", ""}, {"ed", "e"}, {"ing", ""}, {"ing", "e"}, {"ly", ""}
+  };
 
   /** 사전에 「단어 = 뜻」 한 쌍을 넣는다. 같은 단어가 또 나오면 처음 뜻을 쓴다. */
   public PreHighWordGloss add(String term, String meaning) {
     if (blank(term) || blank(meaning)) return this;
     meaningOf.putIfAbsent(key(term), meaning.strip());
+    meaningsOf.computeIfAbsent(key(term), k -> new LinkedHashSet<>()).add(meaning.strip());
     termsOf.computeIfAbsent(meaning.strip(), m -> new LinkedHashSet<>()).add(term.strip());
     return this;
   }
@@ -85,6 +96,44 @@ public final class PreHighWordGloss {
       lines.add(CIRCLED.get(i) + " " + choice + ": " + (own == null ? "" : "‘" + own + "’라는 뜻이라 빈칸에 맞지 않습니다. ") + need);
     }
     return String.join("\n", lines);
+  }
+
+  /**
+   * 독해 해설 끝에 「[어휘] deliver 배달하다 · patience 인내심」 줄을 붙인다(2026-12-18, 1·5부).
+   * 해설 속 영어 낱말(6글자 이상, -s·-ed·-ing 등 끝을 떼어 본 꼴 포함) 가운데 사전에 있는 것만 나온 순서대로 8개까지,
+   * 뜻은 사전에 든 뜻을 2개까지 쓴다. 이미 [어휘] 줄이 있거나 맞는 낱말이 없으면 해설을 그대로 돌려준다.
+   */
+  public String withVocabulary(String explanation) {
+    if (blank(explanation) || explanation.contains("[어휘]")) return explanation;
+    Map<String, String> found = new LinkedHashMap<>();
+    Matcher words = ENGLISH_WORD.matcher(explanation);
+    while (words.find() && found.size() < VOCABULARY_LIMIT) {
+      String word = words.group().toLowerCase(Locale.ROOT);
+      if (word.length() < VOCABULARY_MIN_LENGTH) continue;
+      for (String form : forms(word)) {
+        Set<String> meanings = meaningsOf.get(form);
+        if (meanings == null) continue;
+        found.putIfAbsent(form, String.join(", ", meanings.stream().limit(2).toList()));
+        break;
+      }
+    }
+    if (found.isEmpty()) return explanation;
+    List<String> parts = new ArrayList<>();
+    found.forEach((term, meaning) -> parts.add(term + " " + meaning));
+    return explanation.stripTrailing() + "\n[어휘] " + String.join(" · ", parts);
+  }
+
+  /** 낱말 그대로와 끝(-s·-es·-ies·-ed·-ied·-ing·-ly, 겹자음+ed/ing)을 뗀 꼴. */
+  static List<String> forms(String word) {
+    List<String> forms = new ArrayList<>();
+    forms.add(word);
+    for (String[] ending : ENDINGS) {
+      if (word.endsWith(ending[0]) && word.length() - ending[0].length() >= 3) {
+        forms.add(word.substring(0, word.length() - ending[0].length()) + ending[1]);
+      }
+    }
+    if (word.matches(".*([a-z])\\1(ed|ing)$")) forms.add(word.replaceAll("([a-z])\\1(ed|ing)$", "$1"));
+    return forms;
   }
 
   /** 사전에 든 단어 수(점검용). */

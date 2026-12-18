@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +39,9 @@ public class PreHighEnglishStore {
   private final Path directory;
   private volatile List<Round> rounds = List.of();
   private volatile List<Round> grade2Rounds = List.of();
+  private PreHighWordGlossSource glossSource;
+  private volatile List<Round> glossedRounds;
+  private volatile List<Round> glossedGrade2Rounds;
 
   public PreHighEnglishStore(ObjectMapper json,
       @Value("${app.pre-high-english.dir:${user.home}/pre-high-english}") String directory) throws IOException {
@@ -56,11 +60,40 @@ public class PreHighEnglishStore {
   }
 
   public Round get(int number) {
-    return get(rounds, number);
+    List<Round> current = glossedRounds;
+    return get(current != null ? current : glossed(false), number);
   }
 
   public Round getGrade2(int number) {
-    return get(grade2Rounds, number);
+    List<Round> current = glossedGrade2Rounds;
+    return get(current != null ? current : glossed(true), number);
+  }
+
+  /** 응시 중인 회차와 같은 사본을 돌려주도록 한 번만 만든다(controller가 같은 Round인지 비교한다). */
+  private synchronized List<Round> glossed(boolean grade2) {
+    if (grade2) {
+      if (glossedGrade2Rounds == null) glossedGrade2Rounds = withVocabulary(grade2Rounds);
+      return glossedGrade2Rounds;
+    }
+    if (glossedRounds == null) glossedRounds = withVocabulary(rounds);
+    return glossedRounds;
+  }
+
+  /** 1·5부 독해 해설에 [어휘] 줄을 붙인 사본(올린 자료 파일은 그대로 둔다). 사전이 없으면 원본. */
+  List<Round> withVocabulary(List<Round> source) {
+    if (glossSource == null) return source;
+    PreHighWordGloss gloss = glossSource.get();
+    return source.stream().map(round -> new Round(round.number(), round.reading().stream()
+        .map(item -> new Reading(item.image(), item.passage(), item.answer(),
+            gloss.withVocabulary(item.explanation()), item.marks()))
+        .toList(), round.words())).toList();
+  }
+
+  @Autowired(required = false)
+  synchronized void setGlossSource(PreHighWordGlossSource glossSource) {
+    this.glossSource = glossSource;
+    glossedRounds = null;
+    glossedGrade2Rounds = null;
   }
 
   private static Round get(List<Round> current, int number) {
@@ -81,10 +114,12 @@ public class PreHighEnglishStore {
 
   public synchronized void install(byte[] contents) throws IOException {
     rounds = save(contents, "rounds.json", false);
+    glossedRounds = null;
   }
 
   public synchronized void installGrade2(byte[] contents) throws IOException {
     grade2Rounds = save(contents, GRADE2_PACKAGE, true);
+    glossedGrade2Rounds = null;
   }
 
   private List<Round> save(byte[] contents, String filename, boolean grade2) throws IOException {
