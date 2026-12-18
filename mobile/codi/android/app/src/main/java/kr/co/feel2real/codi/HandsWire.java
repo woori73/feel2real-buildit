@@ -75,6 +75,16 @@ final class HandsWire {
     return clear || before == null ? text : before + text;
   }
 
+  /**
+   * 글 바꾸기가 거절됐거나, 받았다고 하고도 글이 하나도 안 바뀌었으면 붙여넣기로 다시 넣는다.
+   * 입력칸이 글을 다듬어(전화번호 줄표 등) 바뀐 경우는 들어간 것으로 본다.
+   */
+  static boolean needsPaste(boolean setAccepted, String before, String after, String wanted) {
+    if (!setAccepted) return true;
+    String b = before == null ? "" : before, a = after == null ? "" : after;
+    return a.equals(b) && !b.equals(wanted == null ? "" : wanted);
+  }
+
   /** 화면 요소 하나(접근성 노드에서 옮겨 담은 값). */
   static final class Node {
     String className = "";

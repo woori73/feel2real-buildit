@@ -188,4 +188,29 @@ public class HandsWireTest {
     assertEquals(1000, state.getJSONObject("phone_state").getLong("userTouchMsAgo"));
     assertEquals(-1, state.getJSONObject("phone_state").getLong("codiActionMsAgo"));
   }
+
+  @Test
+  public void givenSetTextRefused_whenDeciding_thenPastes() {
+    // given 입력칸이 글 바꾸기를 거절 / when 판단 / then 붙여넣기
+    assertTrue(HandsWire.needsPaste(false, "", "", "질문"));
+  }
+
+  @Test
+  public void givenAcceptedButUnchanged_whenDeciding_thenPastes() {
+    // given 받았다고 했지만 빈 칸 그대로(빅스비) / when 판단 / then 붙여넣기
+    assertTrue(HandsWire.needsPaste(true, "", "", "질문"));
+  }
+
+  @Test
+  public void givenTextFormattedByField_whenDeciding_thenNoPaste() {
+    // given 입력칸이 글을 다듬어 넣음 / when 판단 / then 다시 넣지 않음(중복 방지)
+    assertFalse(HandsWire.needsPaste(true, "", "010-1234", "0101234"));
+    assertFalse(HandsWire.needsPaste(true, "", "질문", "질문"));
+  }
+
+  @Test
+  public void givenSameTextAlready_whenDeciding_thenNoPaste() {
+    // given 이미 같은 글 / when 판단 / then 붙여넣기 안 함
+    assertFalse(HandsWire.needsPaste(true, "질문", "질문", "질문"));
+  }
 }
