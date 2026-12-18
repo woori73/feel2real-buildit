@@ -61,6 +61,8 @@ final class TaskBubble {
     private PhoneNow.Look shownLook = PhoneNow.Look.HIDE;
     /** 줄의 높이 자리(위 기준, px). 끌어서 가린 곳을 비킨다(원장 2026-12-16 카톡 위 「알겠어요」 창). */
     private int bubbleY = -1;
+    /** 끝 표시를 눌러 전체 글을 펼쳤는가(원장 2026-12-18 「길어지면 잘림 → 누르면 전체 내용」). */
+    private boolean expanded;
 
     private TaskBubble(Context context) {
         this.context = context.getApplicationContext();
@@ -121,12 +123,13 @@ final class TaskBubble {
             worker.postDelayed(this::poll, PhoneNow.POLL_MS);
         } else if (everShown) {
             // 그 앱 화면에 「마쳤어요 · 코디 화면으로 갑니다」를 잠깐 보이고 코디 화면으로 간다(원장 2026-12-18).
-            // 원장 실사용(2026-12-18): 섬이 떠 있으면 끝 줄이 안 보였다 → 끝 표시는 섬에(없을 때만 이 줄에) 보인다.
+            // 그 앱 화면에 끝 표시와 코디가 남긴 말을 보이고, 누르지 않으면 코디 화면으로 간다(원장 2026-12-18).
             String done = PhoneNow.finished(lastResult);
-            if (FloatingCodi.done(done)) main.post(this::hide);
-            else main.post(() -> show(PhoneNow.Look.FINISHED, done));
+            FloatingCodi.working(false, null);
+            main.post(() -> show(PhoneNow.Look.FINISHED, done));
             main.postDelayed(() -> {
-                if (stopped) return;
+                // 눌러서 전체 글을 읽는 중이면 넘어가지 않는다([코디 열기]·[닫기]로 직접).
+                if (stopped || expanded) return;
                 openCodi();
                 TaskBubble.stop();
             }, PhoneNow.DONE_MS);
@@ -222,8 +225,12 @@ final class TaskBubble {
                     }
                     return true;
                 }
+                case android.view.MotionEvent.ACTION_UP:
+                    // 거의 움직이지 않았으면 끌기가 아니라 누르기다.
+                    if (Math.abs(e.getRawY() - down[0]) < dp(8)) v.performClick();
+                    return true;
                 default:
-                    return e.getActionMasked() == android.view.MotionEvent.ACTION_UP;
+                    return false;
             }
         };
     }
@@ -234,7 +241,14 @@ final class TaskBubble {
         box.setPadding(dp(14), dp(10), dp(14), dp(10));
         text = new TextView(context);
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        text.setMaxLines(4);
+        text.setMaxLines(PhoneNow.FOLDED_LINES);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // 끝 표시를 누르면 코디가 남긴 말 전체를 펼친다(다시 누르면 접는다).
+        text.setOnClickListener(v -> {
+            if (shownLook != PhoneNow.Look.FINISHED) return;
+            expanded = !expanded;
+            text.setMaxLines(expanded ? PhoneNow.OPEN_LINES : PhoneNow.FOLDED_LINES);
+        });
         box.addView(text);
         View.OnTouchListener drag = dragger();
         text.setOnTouchListener(drag);

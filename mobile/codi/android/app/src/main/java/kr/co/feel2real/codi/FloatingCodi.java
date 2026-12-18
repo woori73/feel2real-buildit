@@ -143,20 +143,6 @@ final class FloatingCodi {
     return true;
   }
 
-  /** 일을 마친 그 앱 화면에서 섬에 끝 표시를 잠깐 보인다(원장 2026-12-18). 떠 있는 코디가 없으면 false. */
-  static boolean done(String line) {
-    FloatingCodi f = current;
-    if (f == null) return false;
-    f.main.post(() -> {
-      f.keepListening = false;
-      f.workingLine = line;
-      if (f.state != State.ISLAND_WORKING) f.typing = false;
-      f.state = State.ISLAND_WORKING;
-      f.render();
-    });
-    return true;
-  }
-
   private void onWorking(boolean working, String step) {
     if (working) {
       // 일하는 중에는 듣기 화면이 저절로 열리지 않게 한다(원장 실사용: 작업 중 「듣고 있어요」 창이 화면을 가렸다).

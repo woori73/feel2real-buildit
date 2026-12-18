@@ -48,9 +48,10 @@ public class PhoneNowTest {
 
     @Test
     public void givenTaskEnded_whenShowingDone_thenShortThenBackToCodi() {
-        // given / when / then: 읽을 만큼만 잠깐 보이고 코디 화면으로 간다
-        assertTrue(PhoneNow.DONE_MS >= 2000 && PhoneNow.DONE_MS <= 4000);
+        // given / when / then: 읽을 만큼 잠깐 보이고 코디 화면으로 간다(누르면 펼쳐 보고 머문다)
+        assertTrue(PhoneNow.DONE_MS >= 3000 && PhoneNow.DONE_MS <= 8000);
         assertTrue(PhoneNow.DONE.contains("코디 화면으로 갑니다"));
+        assertTrue(PhoneNow.OPEN_LINES > PhoneNow.FOLDED_LINES);
     }
 
     @Test
@@ -75,9 +76,13 @@ public class PhoneNowTest {
     }
 
     @Test
-    public void givenResult_whenFinished_thenShortDoneLineOnly() {
-        // given / when / then: 결과 글은 코디 화면에서 보고, 그 앱 화면에는 짧은 끝 표시만
+    public void givenResult_whenFinished_thenDoneLineThenWholeResult() {
+        // given
+        String longResult = "가".repeat(500);
+        // when / then: 결과가 없으면 끝 줄만, 있으면 끝 줄 다음에 줄바꿈을 살린 전체 결과
         assertEquals(PhoneNow.DONE, PhoneNow.finished(null));
-        assertEquals(PhoneNow.DONE, PhoneNow.finished("엄마 방에\n보냈어요"));
+        assertEquals(PhoneNow.DONE + "\n코디: 엄마 방에\n보냈어요", PhoneNow.finished("엄마  방에 \n 보냈어요"));
+        assertTrue(PhoneNow.finished(longResult).endsWith(longResult));
+        assertTrue(PhoneNow.finished("가".repeat(2000)).endsWith("…"));
     }
 }
