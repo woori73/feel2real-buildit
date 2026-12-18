@@ -51,6 +51,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiProactiveAlerts proactiveAlerts;
   @org.springframework.beans.factory.annotation.Autowired private CodiCompaction compaction;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentImages recentImages;
+  /** 「휴대폰 알아보기」 요약(기종·OS·내장 앱·Galaxy AI·비서 앱)을 이번 턴 맥락 맨 앞에 붙인다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPhoneSurveys phoneSurveys;
   /** codi_past_conversations(2026-12-14): 이 방의 지난 대화 찾기. */
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPastConversations pastConversations;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -705,7 +707,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           ? providerPrivacy.apply(McpRedaction.withoutCredentials(recall.forTranscript(recall.memory(question))))
               + workLog(history, room.firstTurn(), through, providerPrivacy) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
-      String situation = turnContext(alerts, memory, body, mcp.phoneHelper(active))
+      String phoneProfile = phoneSurveys == null ? "" : phoneSurveys.note(p.userId());
+      String situation = phoneProfile + turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null

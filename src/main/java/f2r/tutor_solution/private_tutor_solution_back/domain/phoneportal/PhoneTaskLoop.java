@@ -68,6 +68,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private final PhoneHowToStore howtos;
   /** 「이거 기억해 둬」 저장 창구(코디 스크랩). 없으면 남기지 못했다고 답한다. */
   private PhoneKeeper keeper = PhoneKeeper.NONE;
+  /** 「휴대폰 알아보기」로 알아 둔 이 휴대폰 요약(두뇌 목표 뒤에 붙는다). */
+  private PhoneProfile profile = PhoneProfile.NONE;
   /**
    * 사용자별 진행 중 작업(같은 휴대폰에 한 번에 하나). 걸음마다 progress를 갱신하고, {@link #STALE} 동안 걸음이 없거나
    * 작업 한도 + STALE을 넘긴 작업은 멈춘 것으로 보고 새 작업이 넘겨받는다(멈춘 작업은 다음 걸음에서 CANCELLED로 끝난다).
@@ -197,6 +199,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   void setKeeper(PhoneKeeper keeper) {
     this.keeper = keeper == null ? PhoneKeeper.NONE : keeper;
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setProfile(PhoneProfile profile) {
+    this.profile = profile == null ? PhoneProfile.NONE : profile;
   }
 
   @Override
@@ -594,6 +601,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   private Result loop(long userId, Task task) {
     String goal = task.goal;
+    // 두뇌에는 목표 + 이 휴대폰 요약(작업마다 한 번 읽어 걸음마다 같은 글이라 앞부분이 바뀌지 않는다).
+    String brainGoal = goal + profile.note(userId);
     String runId = UUID.randomUUID().toString();
     var shots = new ArrayDeque<Shot>();
     int step = 0;
@@ -655,7 +664,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
           String numbers = PhoneNumbers.check(goal, readable.nodes().stream().map(PhoneScreen.Node::label).toList());
           String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers);
-          String told = brainGoal(goal, task.toldToSend);
+          String told = brainGoal(brainGoal, task.toldToSend);
           PhoneBrain.Move move;
           try {
             move = brain.next(told, seenNow, jpeg, task.eye);

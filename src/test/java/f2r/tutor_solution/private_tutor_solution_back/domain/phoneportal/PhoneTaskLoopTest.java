@@ -1754,6 +1754,24 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenPhoneProfile_whenTaskRuns_thenBrainGoalCarriesProfileAndResultKeepsPlainGoal() {
+    // given: 「휴대폰 알아보기」로 알아 둔 요약이 있다
+    var goals = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    PhoneBrain recording = (goal, observation, jpeg) -> {
+      goals.add(goal);
+      return move("phone_done", "result", "완료");
+    };
+    var loop = new PhoneTaskLoop(recording, connections, access, store, screenshots, clock, 5, 60, 0);
+    loop.setProfile(user -> user == 7 ? "\n[이 휴대폰] 기종: samsung SM-F956N" : "");
+    phone(7, state("설정", text("Galaxy AI", 200)));
+    // when
+    var result = loop.run(7, "설정 열어 줘");
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(goals).isNotEmpty().allSatisfy(goal -> assertThat(goal).startsWith("설정 열어 줘").contains("[이 휴대폰] 기종: samsung SM-F956N"));
+  }
+
+  @Test
   void givenEmptySummary_whenBrainKeeps_thenNothingSavedAndLoopContinues() {
     // given
     phone(7, state("Threads", text("글", 200)));

@@ -2,6 +2,10 @@
 
 Android와 iOS는 같은 Capacitor 런처를 사용합니다. 앱은 설정된 F2R 서버의 `/codi`를 WebView에서 엽니다. 로그인과 학원 접근 권한은 해당 서버가 확인합니다. 서버 연결 실패 화면에서는 다시 연결할 수 있습니다.
 
+## 휴대폰 알아보기 0.4.47(56)
+
+코디 화면의 동의 카드 「코디가 이 휴대폰을 알아볼까요?」에서 **알아보기**를 누를 때만 `CodiPhoneSurveyPlugin.collect`가 기종·Android·One UI 판(삼성 `ro.build.version.oneui`)·홈 화면 앱 이름과 패키지·내장 앱 표시를 읽어 서버의 내 금고로 보낸다(`PUT /api/codi/phone-survey`). `info`는 앱 판·삼성 여부만 준다(판이 바뀌면 다시 권하기). 새 권한은 없다(앱 목록은 기존 런처 `<queries>`). 예전 APK에는 플러그인이 없어 카드가 보이지 않는다.
+
 ## 내려받기 0.4.29(38)
 
 코디 화면의 「내려받기」(비서방 첨부·영상 조각 등)를 누르면 휴대폰 「다운로드」 폴더로 받는다(`CodiDownloads`, WebView `DownloadListener` → `DownloadManager`, 로그인 쿠키 함께). 우리 서버(https, 코디 출처)의 주소만 받는다. 예전 APK는 WebView가 내려받기를 하지 않아 단추를 눌러도 아무 일이 없었다(2026-12-15 원장 실사용).
