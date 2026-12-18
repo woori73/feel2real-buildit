@@ -24,9 +24,9 @@ class PhoneSpendTallyTest {
 
   @Test
   void givenUnpricedModel_whenSummarized_thenOnlyTokensAreWritten() {
-    // given: 요금표에 없는 모델(테라)
+    // given: 요금표에 없는 모델
     var tally = new PhoneSpendTally();
-    tally.add(new PhoneBrain.Spend("gpt-6.1-terra", 500, 50, 100, 0));
+    tally.add(new PhoneBrain.Spend("gpt-9-unknown", 500, 50, 100, 0));
     tally.add(null);
 
     // when
@@ -34,5 +34,18 @@ class PhoneSpendTallyTest {
 
     // then: 달러는 비우고 토큰만, 빈 기록(null)은 세지 않는다
     assertThat(summary).doesNotContainKey("usd").containsEntry("modelCalls", 1).containsEntry("cacheReadTokens", 100L);
+  }
+
+  @Test
+  void givenTerraCalls_whenSummarized_thenDollarsWritten() {
+    // given: 코디 손 눈 terra(입력 1, 출력 5, 캐시 읽기 0.05달러/100만)
+    var tally = new PhoneSpendTally();
+    tally.add(new PhoneBrain.Spend("gpt-6.1-terra", 1_000_000, 100_000, 1_000_000, 0));
+
+    // when
+    var summary = tally.summary("DONE", 1, 30);
+
+    // then: 1 + 0.5 + 0.05
+    assertThat(summary).containsEntry("usd", 1.55);
   }
 }
