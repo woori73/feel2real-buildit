@@ -77,7 +77,11 @@ final class TaskBubble {
 
     /** 코디 앱이 다시 보일 때: 거두고 그만 본다. */
     static void stop() {
-        if (current != null) current.finish();
+        if (current != null) {
+            current.finish();
+            // 그만 보면 섬도 진행 줄에 머물지 않게 동그라미로 돌린다(다음 작업은 새로 보며 다시 알린다).
+            FloatingCodi.working(false, null);
+        }
         current = null;
     }
 
@@ -107,16 +111,18 @@ final class TaskBubble {
         if (running) {
             everShown = true;
             PhoneNow.Look look = PhoneNow.look(true, yourTurn, ask, askFree);
-            FloatingCodi.working(look == PhoneNow.Look.WATCHING);
+            // 코디가 누르는 동안의 진행은 떠 있는 코디의 위 섬이 보인다(원장 2026-12-18). 섬이 없을 때만 이 줄이 보인다.
+            boolean island = FloatingCodi.working(look == PhoneNow.Look.WATCHING, line);
             String shown = look == PhoneNow.Look.ASK || look == PhoneNow.Look.ASK_TEXT ? "코디: " + ask : line;
-            main.post(() -> show(look, PhoneNow.clip(shown)));
+            if (island && look == PhoneNow.Look.WATCHING) main.post(this::hide);
+            else main.post(() -> show(look, PhoneNow.clip(shown)));
         }
         if (PhoneNow.keepPolling(running, everShown, idlePolls)) {
             worker.postDelayed(this::poll, PhoneNow.POLL_MS);
         } else if (everShown) {
             // 코디 화면으로 돌아가지 않는다: 결과를 그 앱 화면에 보인다(원장 2026-12-16).
             String done = PhoneNow.finished(lastResult);
-            FloatingCodi.working(false);
+            FloatingCodi.working(false, null);
             main.post(() -> show(PhoneNow.Look.FINISHED, done));
             main.postDelayed(TaskBubble::stop, PhoneNow.DONE_MS);
         }
@@ -155,6 +161,18 @@ final class TaskBubble {
         } catch (RuntimeException e) {
             // 「다른 앱 위에 표시」가 방금 꺼졌으면 띄우지 않는다(코디 대화의 진행은 그대로).
         }
+    }
+
+    /** 섬이 진행을 보이는 동안 이 줄은 거둔다(같은 진행이 두 번 보이지 않게). */
+    private void hide() {
+        if (box == null || box.getParent() == null) return;
+        WindowManager windows = context.getSystemService(WindowManager.class);
+        try {
+            if (windows != null) windows.removeView(box);
+        } catch (RuntimeException ignored) {
+            // 이미 거둬졌다.
+        }
+        shownLook = PhoneNow.Look.HIDE;
     }
 
     private WindowManager.LayoutParams params(boolean touchable, boolean typing) {

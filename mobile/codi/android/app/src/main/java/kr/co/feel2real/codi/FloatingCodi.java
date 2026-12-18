@@ -1,5 +1,6 @@
 package kr.co.feel2real.codi;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -13,14 +14,18 @@ import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.text.TextUtils;
 import android.text.method.ScrollingMovementMethod;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.getcapacitor.CapConfig;
@@ -33,12 +38,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import kr.co.feel2real.codi.FloatingIsland.Line;
+import kr.co.feel2real.codi.FloatingIsland.State;
 
 /**
- * 떠 있는 코디(원장 2026-12-16 「지금 보는 앱에서 말로 지시하고 그 화면에서 결과 보기」). 코디 앱을 나가 다른 앱을 보는 동안 화면
- * 오른쪽 아래에 작은 「코디」 단추가 떠 있다. 누르면 바로 듣고, 말한 것을 코디 대화에 보내고, 코디의 답을 그 앱 화면 위에 보인다.
- * 휴대폰 작업이 시작되면 위쪽 줄(TaskBubble)이 진행·묻기를 보인다. 「다른 앱 위에 표시」를 켠 경우에만 뜨고, [닫기]를 누르면 코디 앱을
- * 다시 열 때까지 뜨지 않는다.
+ * 떠 있는 코디(원장 2026-12-16 「지금 보는 앱에서 말로 지시하고 그 화면에서 결과 보기」). 코디 앱을 나가 다른 앱을 보는 동안
+ * 화면 가장자리에 작은 코디 얼굴 동그라미가 떠 있다(원장 2026-12-18 「작은 동그라미 + 위 섬」). 누르면 화면 위 가운데에 검은
+ * 섬(아일랜드)이 펼쳐져 바로 듣고, 말한 것을 코디에게 맡기고, 답을 그 섬에 보인다. 코디 손이 누르는 동안에는 섬이 진행 한 줄만
+ * 보이고 손이 닿지 않아 코디의 누르기를 막지 않는다. 동그라미를 아래 「✕」로 끌어 놓거나 [닫기]를 누르면 코디 앱을 다시 열 때까지
+ * 뜨지 않는다. 「다른 앱 위에 표시」를 켠 경우에만 뜬다.
  */
 final class FloatingCodi {
   private static FloatingCodi current;
@@ -47,31 +55,52 @@ final class FloatingCodi {
   private final Context context;
   private final String origin;
   private final Handler main = new Handler(Looper.getMainLooper());
-  private LinearLayout panel;
-  private TextView face;
-  private TextView answer;
+  private State state = State.IDLE;
+
+  /** 평소 모습: 가장자리의 코디 얼굴 동그라미. */
+  private FrameLayout circle;
+  private TextView watchBadge;
+  /** 펼친 모습: 위 가운데 검은 섬. */
+  private LinearLayout island;
+  private ImageView face;
+  private TextView line;
+  private TextView stopButton;
+  private TextView openButton;
+  private TextView moreButton;
+  private TextView detail;
+  private LinearLayout moreRow;
+  private LinearLayout typeRow;
   private EditText typed;
-  private LinearLayout actions;
+  private TextView watchButton;
+  /** 일하는 중 섬 끝의 ■(섬 몸은 손이 닿지 않고, 이 작은 단추만 누를 수 있다). */
+  private TextView stopChip;
+  /** 동그라미를 끄는 동안 아래에 보이는 「✕」 닫기 표적. */
+  private TextView closeTarget;
+
+  /** 동그라미 자리(위·왼쪽 기준, px). 처음엔 오른쪽 가장자리. */
+  private int circleX = -1;
+  private int circleY = -1;
+  private boolean typing;
+  /** 섬 줄에 보일 글과 그 종류, 펼쳐 볼 전체 글. 일하는 중에는 진행 줄이 앞선다. */
+  private String shownLine = FloatingIsland.SAY_NOW;
+  private Line shownKind = Line.HEARD;
+  private String shownDetail = "";
+  private String workingLine = FloatingIsland.WORKING;
+
   private SpeechRecognizer ears;
-  private boolean expanded;
-  /** 접힌 「코디」의 자리(오른쪽 아래 기준, px). 원장님이 끌어 옮기면 바뀐다. 처음 값은 params에서. */
-  private int faceX = -1;
-  private int faceY = -1;
-  /** 펼친 창의 높이 자리(아래 기준, px). 글이 뜬 창이 가리는 곳을 비키도록 끌어 옮긴다(원장 2026-12-16). */
-  private int panelY = -1;
-  private TextView grip;
   private volatile boolean sending;
   /** 지금 화면에 답을 띄울 턴. 끊거나 멈추면 바뀌어 늦게 온 옛 답은 버린다. */
   private volatile UUID turnId;
   /** 말을 이어 하는 중: 한 마디를 받아 적으면 다시 듣는다(「보내기」·「멈춤」·「접기」나 조용해질 때까지). */
   private boolean keepListening;
+  /** 지금 듣는 중(얼굴을 다시 누르면 듣기를 끝낸다). */
+  private boolean listening;
   private int quietRetries;
   /** 이번 듣기에서 마지막으로 받아 적던 말(중간 결과). 끝 결과 없이 닫혀도 이 말로 보낸다. */
   private String lastPartial;
   /** 게임 관전 중이면 화면을 모은다(원장 2026-12-16). 아니면 null. */
   private volatile GameWatch watch;
   private long watchStarted;
-  private Button watchButton;
   private final Runnable watchTick = this::watchTick;
 
   private FloatingCodi(Context context) {
@@ -95,7 +124,7 @@ final class FloatingCodi {
     current = null;
   }
 
-  /** [닫기]: 코디 앱을 다시 열 때까지 띄우지 않는다. */
+  /** [닫기]·「✕」로 끌어 놓기: 코디 앱을 다시 열 때까지 띄우지 않는다. */
   private static void closeByUser() {
     if (current != null) current.finish();
     current = null;
@@ -103,19 +132,36 @@ final class FloatingCodi {
   }
 
   /**
-   * 코디가 휴대폰을 누르는 동안에는 숨긴다(떠 있는 창이 코디의 누르기를 가로채지 않게). 원장님 차례·묻기·끝나면 다시 보인다.
-   * 위쪽 줄(TaskBubble)이 진행을 보인다.
+   * 코디 손이 누르는 동안(working)에는 섬이 「코디가 일하는 중 · 단계」만 보이고 손이 닿지 않는다(코디의 누르기를 가로채지 않게).
+   * 원장님 차례·묻기·끝나면 동그라미로 돌아간다(위쪽 줄 TaskBubble이 묻기를 보인다). 떠 있는 코디가 진행을 보이면 true
+   * (그때 위쪽 줄은 같은 진행을 겹쳐 보이지 않는다).
    */
-  static void working(boolean working) {
+  static boolean working(boolean working, String step) {
     FloatingCodi f = current;
-    if (f == null) return;
-    f.main.post(() -> {
-      if (f.panel != null) f.panel.setVisibility(working ? View.GONE : View.VISIBLE);
-    });
+    if (f == null) return false;
+    f.main.post(() -> f.onWorking(working, step));
+    return true;
+  }
+
+  private void onWorking(boolean working, String step) {
+    if (working) {
+      // 일하는 중에는 듣기 화면이 저절로 열리지 않게 한다(원장 실사용: 작업 중 「듣고 있어요」 창이 화면을 가렸다).
+      keepListening = false;
+      workingLine = FloatingIsland.workingLine(step);
+    }
+    State next = FloatingIsland.work(state, working);
+    if (next == state && !working) return;
+    if (next != state) typing = false;
+    state = next;
+    render();
   }
 
   private void start() {
-    main.post(this::showFace);
+    main.post(() -> {
+      build();
+      state = State.IDLE;
+      render();
+    });
   }
 
   private void finish() {
@@ -126,170 +172,444 @@ final class FloatingCodi {
     return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.getResources().getDisplayMetrics()));
   }
 
-  private WindowManager.LayoutParams params(boolean typing) {
-    int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+  private DisplayMetrics screen() {
+    return context.getResources().getDisplayMetrics();
+  }
+
+  private static int overlayType() {
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         : WindowManager.LayoutParams.TYPE_PHONE;
-    int flags = typing ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+  }
+
+  private WindowManager.LayoutParams circleParams() {
     WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-        expanded ? WindowManager.LayoutParams.MATCH_PARENT : WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT);
-    params.gravity = Gravity.BOTTOM | Gravity.END;
-    if (faceX < 0) { faceX = dp(12); faceY = dp(120); }
-    params.x = expanded ? dp(12) : faceX;
-    if (panelY < 0) panelY = dp(24);
-    params.y = expanded ? panelY : faceY;
-    if (expanded) params.horizontalMargin = 0.03f;
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+    params.gravity = Gravity.TOP | Gravity.START;
+    int size = dp(FloatingIsland.CIRCLE_DP);
+    if (circleX < 0) {
+      circleX = FloatingIsland.snapX(screen().widthPixels, size, screen().widthPixels, dp(FloatingIsland.EDGE_MARGIN_DP));
+      circleY = Math.round(screen().heightPixels * 0.55f);
+    }
+    params.x = circleX;
+    params.y = circleY;
     return params;
   }
 
-  private void showFace() {
-    build();
-    expanded = false;
-    showFaceLook(watch != null);
-    face.setVisibility(View.VISIBLE);
-    answer.setVisibility(View.GONE);
-    if (grip != null) grip.setVisibility(View.GONE);
-    typed.setVisibility(View.GONE);
-    actions.setVisibility(View.GONE);
-    place(false);
+  private int islandWidth() {
+    return FloatingIsland.islandWidth(screen().widthPixels, dp(FloatingIsland.ISLAND_MAX_DP));
   }
 
-  /** 접힌 코디 모습(원장 2026-12-17 「마이크 대신 원래 코디 이미지」): 새싹 코디 얼굴 + 「코디」. 게임 관전 중이면 「👁 코디」 글만. */
-  private void showFaceLook(boolean watching) {
-    face.setText(FloatingTalk.faceLabel(watching));
-    if (watching) {
-      face.setCompoundDrawablesRelative(null, null, null, null);
-      return;
-    }
-    android.graphics.drawable.Drawable look = context.getDrawable(R.drawable.codi_widget_face);
-    if (look != null) look.setBounds(0, 0, dp(32), dp(32));
-    face.setCompoundDrawablesRelative(look, null, null, null);
+  /** 위 가운데, 상태 표시줄(카메라) 바로 아래. */
+  private int islandTop() {
+    int id = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
+    int bar = id > 0 ? context.getResources().getDimensionPixelSize(id) : dp(28);
+    return bar + dp(4);
   }
 
-  private void expand(boolean typing) {
-    expanded = true;
-    face.setVisibility(View.GONE);
-    answer.setVisibility(View.VISIBLE);
-    if (grip != null) grip.setVisibility(View.VISIBLE);
-    typed.setVisibility(View.VISIBLE);
-    actions.setVisibility(View.VISIBLE);
-    place(typing);
+  private WindowManager.LayoutParams islandParams() {
+    boolean touchable = FloatingIsland.islandTouchable(state);
+    // 글을 쓸 때만 키보드가 뜨게 초점을 받는다. 그 밖에는 아래 앱의 키보드·누르기를 막지 않는다.
+    int flags = typing && touchable ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+    if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    flags |= WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+    WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+        islandWidth(), WindowManager.LayoutParams.WRAP_CONTENT, overlayType(), flags, PixelFormat.TRANSLUCENT);
+    params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+    params.y = islandTop();
+    // 손이 닿지 않는 창은 0.8 이하로 비쳐야 안드로이드가 아래 앱으로 누르기를 넘긴다(TaskBubble과 같은 규칙).
+    params.alpha = touchable ? 1f : 0.8f;
+    return params;
   }
 
-  private void place(boolean typing) {
+  private WindowManager.LayoutParams chipParams() {
+    WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+    params.gravity = Gravity.TOP | Gravity.START;
+    int chip = dp(FloatingIsland.STOP_CHIP_DP);
+    params.x = FloatingIsland.stopChipX(screen().widthPixels, islandWidth(), chip, dp(6));
+    params.y = islandTop() + (dp(FloatingIsland.ISLAND_HEIGHT_DP) - chip) / 2;
+    return params;
+  }
+
+  private WindowManager.LayoutParams closeParams() {
+    WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
+    params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+    params.y = dp(FloatingIsland.CLOSE_BOTTOM_DP);
+    return params;
+  }
+
+  private void attach(View view, WindowManager.LayoutParams params) {
     WindowManager windows = context.getSystemService(WindowManager.class);
-    if (windows == null) return;
+    if (windows == null || view == null) return;
     try {
-      if (panel.getParent() == null) windows.addView(panel, params(typing));
-      else windows.updateViewLayout(panel, params(typing));
+      if (view.getParent() == null) windows.addView(view, params);
+      else windows.updateViewLayout(view, params);
     } catch (RuntimeException e) {
       // 「다른 앱 위에 표시」가 꺼졌으면 띄우지 않는다.
     }
   }
 
+  private void detach(View view) {
+    if (view == null || view.getParent() == null) return;
+    WindowManager windows = context.getSystemService(WindowManager.class);
+    try {
+      if (windows != null) windows.removeView(view);
+    } catch (RuntimeException ignored) {
+      // 이미 거둬졌다.
+    }
+  }
+
+  /** 지금 상태대로 동그라미·섬·■를 보인다. */
+  private void render() {
+    if (circle == null) return;
+    if (FloatingIsland.circleShown(state)) attach(circle, circleParams());
+    else detach(circle);
+    watchBadge.setVisibility(watch != null ? View.VISIBLE : View.GONE);
+    circle.setContentDescription(watch != null ? FloatingTalk.faceLabel(true) : FloatingIsland.SPEAK_LABEL);
+
+    boolean working = state == State.ISLAND_WORKING;
+    stopButton.setVisibility(working ? View.GONE : View.VISIBLE);
+    openButton.setVisibility(working ? View.GONE : View.VISIBLE);
+    moreButton.setVisibility(working ? View.GONE : View.VISIBLE);
+    // ■ 자리만큼 비워 둔다(일하는 중 ■는 따로 누를 수 있는 작은 창).
+    line.setPadding(dp(8), 0, working ? dp(FloatingIsland.STOP_CHIP_DP + 6) : 0, 0);
+    if (working) {
+      moreRow.setVisibility(View.GONE);
+      typeRow.setVisibility(View.GONE);
+      detail.setVisibility(View.GONE);
+    } else if (!typing) {
+      typeRow.setVisibility(View.GONE);
+    }
+    renderLine();
+    if (FloatingIsland.islandShown(state)) {
+      boolean fresh = island.getParent() == null;
+      attach(island, islandParams());
+      if (fresh) grow();
+      else settle();
+    } else {
+      shrink();
+    }
+    if (working) attach(stopChip, chipParams());
+    else detach(stopChip);
+  }
+
+  private void renderLine() {
+    if (line == null) return;
+    boolean working = state == State.ISLAND_WORKING;
+    line.setText(working ? workingLine : shownLine);
+    Line kind = working ? Line.WORKING : shownKind;
+    line.setEllipsize(FloatingIsland.keepTail(kind) ? TextUtils.TruncateAt.START : TextUtils.TruncateAt.END);
+    face.setBackground(listening ? ring() : null);
+  }
+
+  /** 섬이 펼쳐지는 짧은 움직임(가운데에서 옆으로). */
+  private void grow() {
+    island.animate().cancel();
+    island.setScaleX(0.4f);
+    island.setAlpha(0f);
+    island.animate().scaleX(1f).alpha(1f).setDuration(FloatingIsland.ANIM_MS).start();
+  }
+
+  /** 접히던 중에 다시 펼치면 움직임을 멈추고 제 모습으로. */
+  private void settle() {
+    island.animate().cancel();
+    island.setScaleX(1f);
+    island.setAlpha(1f);
+  }
+
+  private void shrink() {
+    if (island == null || island.getParent() == null) return;
+    island.animate().cancel();
+    island.animate().scaleX(0.4f).alpha(0f).setDuration(FloatingIsland.ANIM_MS)
+        .withEndAction(() -> {
+          if (!FloatingIsland.islandShown(state)) detach(island);
+          island.setScaleX(1f);
+          island.setAlpha(1f);
+        }).start();
+  }
+
+  private GradientDrawable ring() {
+    GradientDrawable ring = new GradientDrawable();
+    ring.setShape(GradientDrawable.OVAL);
+    ring.setStroke(dp(2), Color.parseColor("#4CD964"));
+    return ring;
+  }
+
   private void build() {
-    if (panel != null) return;
-    panel = new LinearLayout(context);
-    panel.setOrientation(LinearLayout.VERTICAL);
-    panel.setPadding(dp(12), dp(10), dp(12), dp(10));
-    GradientDrawable back = new GradientDrawable();
-    back.setColor(Color.parseColor("#F7FFFFFF"));
-    back.setStroke(dp(1), Color.parseColor("#2F6B57"));
-    back.setCornerRadius(dp(22));
-    panel.setBackground(back);
-    panel.setElevation(dp(6));
+    if (circle != null) return;
+    // 동그라미: 새싹 코디 얼굴(코디 위젯과 같은 그림). 관전 중이면 「👁」 표시.
+    circle = new FrameLayout(context);
+    int size = dp(FloatingIsland.CIRCLE_DP);
+    GradientDrawable round = new GradientDrawable();
+    round.setShape(GradientDrawable.OVAL);
+    round.setColor(Color.WHITE);
+    round.setStroke(dp(1), Color.parseColor("#2F6B57"));
+    circle.setBackground(round);
+    circle.setElevation(dp(6));
+    ImageView look = new ImageView(context);
+    look.setImageResource(R.drawable.codi_widget_face);
+    look.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    look.setPadding(dp(5), dp(5), dp(5), dp(5));
+    circle.addView(look, new FrameLayout.LayoutParams(size, size));
+    watchBadge = new TextView(context);
+    watchBadge.setText("👁");
+    watchBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+    watchBadge.setVisibility(View.GONE);
+    circle.addView(watchBadge, new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
+    circle.setContentDescription(FloatingIsland.SPEAK_LABEL);
+    // 누르면 섬을 펼쳐 바로 듣는다(가장 짧은 길: 한 번 누르고 말하기).
+    circle.setOnClickListener(v -> openIsland());
+    circle.setOnTouchListener(circleDragger());
 
-    face = new TextView(context);
-    face.setCompoundDrawablePadding(dp(6));
-    face.setGravity(Gravity.CENTER_VERTICAL);
-    showFaceLook(false);
-    face.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-    face.setTextColor(Color.parseColor("#2F6B57"));
-    face.setPadding(dp(6), dp(4), dp(6), dp(4));
-    // 누르면 바로 듣는다(가장 짧은 길: 한 번 누르고 말하기).
-    face.setOnClickListener(v -> {
-      expand(false);
-      listenFresh();
-    });
-    face.setOnTouchListener(dragger());
-    panel.addView(face);
+    // 섬: 검은 알약. 왼쪽부터 코디 얼굴(말하기) · 들은 말 한 줄 · ■ 멈춤 · ↗ 코디 열기 · ⋯ 더보기.
+    island = new LinearLayout(context);
+    island.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable pill = new GradientDrawable();
+    pill.setColor(Color.BLACK);
+    pill.setCornerRadius(dp(FloatingIsland.ISLAND_HEIGHT_DP) / 2f);
+    island.setBackground(pill);
+    island.setElevation(dp(8));
+    island.setPadding(dp(6), 0, dp(6), 0);
 
-    // 펼친 창의 손잡이: 끌면 창이 위아래로 옮겨진다(글이 뜬 뒤에도 가린 곳을 볼 수 있게).
-    grip = new TextView(context);
-    grip.setText(FloatingTalk.GRIP);
-    grip.setGravity(Gravity.CENTER);
-    grip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    grip.setTextColor(Color.parseColor("#7A8F86"));
-    grip.setPadding(0, 0, 0, dp(4));
-    grip.setOnTouchListener(panelDragger());
-    grip.setVisibility(View.GONE);
-    panel.addView(grip);
-    panel.setOnTouchListener(panelDragger());
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    face = new ImageView(context);
+    face.setImageResource(R.drawable.codi_widget_face);
+    face.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    face.setPadding(dp(3), dp(3), dp(3), dp(3));
+    face.setContentDescription(FloatingIsland.SPEAK_LABEL);
+    face.setOnClickListener(v -> faceTapped());
+    face.setOnLongClickListener(v -> { toggleMore(); return true; });
+    row.addView(face, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
-    answer = new TextView(context);
-    answer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-    answer.setTextColor(Color.parseColor("#1F2A24"));
-    answer.setMaxLines(9);
-    answer.setVerticalScrollBarEnabled(true);
-    answer.setMovementMethod(new ScrollingMovementMethod());
-    panel.addView(answer);
+    line = new TextView(context);
+    line.setSingleLine(true);
+    line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+    line.setTextColor(Color.WHITE);
+    line.setPadding(dp(8), 0, 0, 0);
+    line.setOnClickListener(v -> toggleDetail());
+    line.setOnLongClickListener(v -> { toggleMore(); return true; });
+    LinearLayout.LayoutParams lineSize = new LinearLayout.LayoutParams(0, dp(FloatingIsland.ISLAND_HEIGHT_DP), 1f);
+    line.setGravity(Gravity.CENTER_VERTICAL);
+    row.addView(line, lineSize);
 
+    stopButton = glyph(FloatingIsland.STOP_GLYPH, FloatingIsland.STOP_LABEL, "#FF5A52", v -> pause());
+    row.addView(stopButton);
+    openButton = glyph(FloatingIsland.OPEN_GLYPH, FloatingIsland.OPEN_LABEL, "#FFFFFF", v -> openCodi());
+    row.addView(openButton);
+    moreButton = glyph(FloatingIsland.MORE_GLYPH, FloatingIsland.MORE_LABEL, "#FFFFFF", v -> toggleMore());
+    row.addView(moreButton);
+    island.addView(row);
+
+    // 펼쳐 보는 전체 답(줄을 누르면 보이고, 긴 답은 저절로).
+    detail = new TextView(context);
+    detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    detail.setTextColor(Color.parseColor("#E6E6E6"));
+    detail.setMaxLines(9);
+    detail.setVerticalScrollBarEnabled(true);
+    detail.setMovementMethod(new ScrollingMovementMethod());
+    detail.setPadding(dp(10), 0, dp(10), dp(10));
+    detail.setVisibility(View.GONE);
+    detail.setOnClickListener(v -> toggleDetail());
+    island.addView(detail);
+
+    // ⋯ 더보기: 드물게 쓰는 일(관전·쓰기·접기·닫기). 예전 기능을 모두 그대로 둔다.
+    moreRow = new LinearLayout(context);
+    moreRow.setOrientation(LinearLayout.HORIZONTAL);
+    moreRow.setGravity(Gravity.END);
+    moreRow.setPadding(0, 0, 0, dp(6));
+    watchButton = chip(GameWatch.WATCH, v -> toggleWatch());
+    moreRow.addView(watchButton);
+    moreRow.addView(chip(FloatingIsland.TYPE, v -> startTyping()));
+    moreRow.addView(chip(FloatingTalk.FOLD, v -> foldIsland()));
+    moreRow.addView(chip(FloatingTalk.CLOSE, v -> closeByUser()));
+    moreRow.setVisibility(View.GONE);
+    island.addView(moreRow);
+
+    // 쓰기: 글로 보낸다.
+    typeRow = new LinearLayout(context);
+    typeRow.setOrientation(LinearLayout.HORIZONTAL);
+    typeRow.setGravity(Gravity.CENTER_VERTICAL);
+    typeRow.setPadding(dp(6), 0, 0, dp(6));
     typed = new EditText(context);
     typed.setHint(FloatingTalk.HINT);
     typed.setSingleLine(true);
-    typed.setOnClickListener(v -> place(true));
-    typed.setOnFocusChangeListener((v, focused) -> { if (focused) place(true); });
-    panel.addView(typed);
+    typed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+    typed.setTextColor(Color.WHITE);
+    typed.setHintTextColor(Color.parseColor("#8A8A8A"));
+    typeRow.addView(typed, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    typeRow.addView(chip(FloatingTalk.SEND, v -> send(typed.getText().toString())));
+    typeRow.setVisibility(View.GONE);
+    island.addView(typeRow);
 
-    actions = new LinearLayout(context);
-    actions.setOrientation(LinearLayout.VERTICAL);
-    LinearLayout top = new LinearLayout(context);
-    top.setOrientation(LinearLayout.HORIZONTAL);
-    top.setGravity(Gravity.END);
-    top.addView(button(FloatingTalk.FOLD, "#5F6B66", v -> { keepListening = false; showFace(); }));
+    stopChip = glyph(FloatingIsland.STOP_GLYPH, FloatingIsland.STOP_LABEL, "#FF5A52", v -> stopWhileWorking());
+    GradientDrawable chipBack = new GradientDrawable();
+    chipBack.setShape(GradientDrawable.OVAL);
+    chipBack.setColor(Color.parseColor("#2A2A2A"));
+    stopChip.setBackground(chipBack);
+    stopChip.setGravity(Gravity.CENTER);
+    stopChip.setMinWidth(dp(FloatingIsland.STOP_CHIP_DP));
+    stopChip.setMinHeight(dp(FloatingIsland.STOP_CHIP_DP));
+    stopChip.setPadding(0, 0, 0, 0);
 
-    top.addView(button(FloatingTalk.PAUSE, "#C62828", v -> pause()));
-    top.addView(button(FloatingTalk.CLOSE, "#5F6B66", v -> closeByUser()));
-    top.addView(button(FloatingTalk.OPEN, "#2F6B57", v -> openCodi()));
-    LinearLayout bottom = new LinearLayout(context);
-    bottom.setOrientation(LinearLayout.HORIZONTAL);
-    bottom.setGravity(Gravity.END);
-    // 게임 관전(원장 2026-12-16): 화면을 같이 보고, 물으면 안 보이는 것을, 끝나면 고칠 점을 알려 준다.
-    watchButton = button(GameWatch.WATCH, "#2F6B57", v -> toggleWatch());
-    bottom.addView(watchButton);
-    bottom.addView(button(FloatingTalk.SPEAK, "#2F6B57", v -> listenFresh()));
-    bottom.addView(button(FloatingTalk.SEND, "#2F6B57", v -> send(typed.getText().toString())));
-    actions.addView(top);
-    actions.addView(bottom);
-    panel.addView(actions);
+    closeTarget = new TextView(context);
+    closeTarget.setText(FloatingIsland.CLOSE_GLYPH);
+    closeTarget.setContentDescription(FloatingIsland.CLOSE_LABEL);
+    closeTarget.setGravity(Gravity.CENTER);
+    closeTarget.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+    closeTarget.setTextColor(Color.WHITE);
+    closeTarget.setWidth(dp(FloatingIsland.CLOSE_TARGET_DP));
+    closeTarget.setHeight(dp(FloatingIsland.CLOSE_TARGET_DP));
+    closeTarget.setBackground(closeLook(false));
   }
 
-  /** 「코디」를 끌어 옮긴다. 조금만 움직였으면 누르기(바로 듣기)로 넘긴다. */
-  private View.OnTouchListener dragger() {
+  private GradientDrawable closeLook(boolean near) {
+    GradientDrawable back = new GradientDrawable();
+    back.setShape(GradientDrawable.OVAL);
+    back.setColor(Color.parseColor(near ? "#E6C62828" : "#B3000000"));
+    return back;
+  }
+
+  /** 섬 안의 글자 단추(■ ↗ ⋯): 손가락이 닿기 쉬운 크기. */
+  private TextView glyph(String text, String label, String color, View.OnClickListener click) {
+    TextView b = new TextView(context);
+    b.setText(text);
+    b.setContentDescription(label);
+    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+    b.setTextColor(Color.parseColor(color));
+    b.setGravity(Gravity.CENTER);
+    b.setMinWidth(dp(40));
+    b.setMinHeight(dp(FloatingIsland.ISLAND_HEIGHT_DP));
+    b.setOnClickListener(click);
+    return b;
+  }
+
+  /** 더보기·쓰기 줄의 글 단추. */
+  private TextView chip(String text, View.OnClickListener click) {
+    TextView b = new TextView(context);
+    b.setText(text);
+    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    b.setTextColor(Color.WHITE);
+    b.setGravity(Gravity.CENTER);
+    b.setPadding(dp(12), dp(8), dp(12), dp(8));
+    b.setOnClickListener(click);
+    return b;
+  }
+
+  /** 동그라미를 눌렀다: 섬을 펼쳐 듣는다. */
+  private void openIsland() {
+    state = FloatingIsland.tapCircle(state);
+    render();
+    if (FloatingIsland.mayListen(state)) listenFresh();
+  }
+
+  /** 섬의 코디 얼굴: 듣는 중이면 듣기를 끝내고(들은 말은 보낸다), 아니면 듣기 시작. */
+  private void faceTapped() {
+    if (listening && (ListenActivity.stopListening() || stopEars())) return;
+    listenFresh();
+  }
+
+  private boolean stopEars() {
+    if (ears == null) return false;
+    ears.stopListening();
+    return true;
+  }
+
+  /** [접기]: 동그라미로. */
+  private void foldIsland() {
+    keepListening = false;
+    typing = false;
+    moreRow.setVisibility(View.GONE);
+    state = FloatingIsland.fold(state);
+    render();
+  }
+
+  private void toggleMore() {
+    if (state == State.ISLAND_WORKING) return;
+    moreRow.setVisibility(moreRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+  }
+
+  private void toggleDetail() {
+    if (state == State.ISLAND_WORKING || shownDetail.isEmpty()) return;
+    detail.setText(shownDetail);
+    detail.setVisibility(detail.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+    pillShape();
+  }
+
+  /** 아래 줄이 열리면 둥근 네모, 한 줄이면 알약. */
+  private void pillShape() {
+    boolean tall = detail.getVisibility() == View.VISIBLE || moreRow.getVisibility() == View.VISIBLE
+        || typeRow.getVisibility() == View.VISIBLE;
+    GradientDrawable back = (GradientDrawable) island.getBackground();
+    back.setCornerRadius(tall ? dp(22) : dp(FloatingIsland.ISLAND_HEIGHT_DP) / 2f);
+  }
+
+  /** [쓰기]: 글 칸을 열고 키보드를 받는다. */
+  private void startTyping() {
+    typing = true;
+    keepListening = false;
+    moreRow.setVisibility(View.GONE);
+    typeRow.setVisibility(View.VISIBLE);
+    pillShape();
+    attach(island, islandParams());
+    typed.requestFocus();
+  }
+
+  /** 일하는 중 ■: 멈추고 섬에 「멈췄어요」를 보인다(듣기는 저절로 시작하지 않는다). */
+  private void stopWhileWorking() {
+    pause();
+    state = State.ISLAND_LISTENING;
+    render();
+  }
+
+  /** 동그라미를 끌어 옮긴다. 조금만 움직였으면 누르기(섬 펼치기)로 넘긴다. 놓으면 가까운 가장자리에 붙고, 「✕」 위면 닫는다. */
+  private View.OnTouchListener circleDragger() {
     final float[] down = new float[2];
     final int[] start = new int[2];
     final boolean[] dragging = {false};
     return (v, e) -> {
+      DisplayMetrics m = screen();
+      int size = dp(FloatingIsland.CIRCLE_DP);
+      float targetX = m.widthPixels / 2f;
+      float targetY = m.heightPixels - dp(FloatingIsland.CLOSE_BOTTOM_DP) - dp(FloatingIsland.CLOSE_TARGET_DP) / 2f;
       switch (e.getActionMasked()) {
-        case android.view.MotionEvent.ACTION_DOWN:
+        case MotionEvent.ACTION_DOWN:
           down[0] = e.getRawX(); down[1] = e.getRawY();
-          start[0] = faceX; start[1] = faceY;
+          start[0] = circleX; start[1] = circleY;
           dragging[0] = false;
           return true;
-        case android.view.MotionEvent.ACTION_MOVE: {
+        case MotionEvent.ACTION_MOVE: {
           float dx = e.getRawX() - down[0], dy = e.getRawY() - down[1];
           if (!dragging[0] && !FloatingTalk.isDrag(dx, dy, dp(FloatingTalk.DRAG_SLOP_DP))) return true;
+          if (!dragging[0]) attach(closeTarget, closeParams());
           dragging[0] = true;
-          android.util.DisplayMetrics m = context.getResources().getDisplayMetrics();
-          int[] at = FloatingTalk.moved(start[0], start[1], dx, dy,
-              Math.max(0, m.widthPixels - panel.getWidth()), Math.max(0, m.heightPixels - panel.getHeight()));
-          faceX = at[0]; faceY = at[1];
-          place(false);
+          circleX = Math.max(0, Math.min(m.widthPixels - size, Math.round(start[0] + dx)));
+          circleY = FloatingIsland.clampY(Math.round(start[1] + dy), size, m.heightPixels, 0, 0);
+          boolean near = FloatingIsland.inCloseTarget(e.getRawX(), e.getRawY(), targetX, targetY, dp(FloatingIsland.CLOSE_RADIUS_DP));
+          closeTarget.setBackground(closeLook(near));
+          attach(circle, circleParams());
           return true;
         }
-        case android.view.MotionEvent.ACTION_UP:
-          if (!dragging[0]) v.performClick();
+        case MotionEvent.ACTION_UP:
+        case MotionEvent.ACTION_CANCEL:
+          if (!dragging[0]) {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
+            return true;
+          }
+          detach(closeTarget);
+          if (FloatingIsland.inCloseTarget(e.getRawX(), e.getRawY(), targetX, targetY, dp(FloatingIsland.CLOSE_RADIUS_DP))) {
+            closeByUser();
+            return true;
+          }
+          circleY = FloatingIsland.clampY(circleY, size, m.heightPixels, dp(24), dp(24));
+          snapTo(FloatingIsland.snapX(circleX, size, m.widthPixels, dp(FloatingIsland.EDGE_MARGIN_DP)));
           return true;
         default:
           return false;
@@ -297,46 +617,45 @@ final class FloatingCodi {
     };
   }
 
-  /** 펼친 창을 위아래로 끌어 옮긴다(아래 기준이라 손가락이 내려가면 y는 줄어든다). */
-  private View.OnTouchListener panelDragger() {
-    final float[] down = new float[1];
-    final int[] start = new int[1];
-    return (v, e) -> {
-      switch (e.getActionMasked()) {
-        case android.view.MotionEvent.ACTION_DOWN:
-          down[0] = e.getRawY();
-          start[0] = panelY;
-          return true;
-        case android.view.MotionEvent.ACTION_MOVE: {
-          int maxY = Math.max(0, context.getResources().getDisplayMetrics().heightPixels - panel.getHeight());
-          panelY = FloatingTalk.moved(0, start[0], 0, e.getRawY() - down[0], 0, maxY)[1];
-          place(false);
-          return true;
-        }
-        default:
-          return e.getActionMasked() == android.view.MotionEvent.ACTION_UP;
-      }
-    };
+  /** 가장자리로 미끄러지듯 붙인다. */
+  private void snapTo(int x) {
+    ValueAnimator slide = ValueAnimator.ofInt(circleX, x);
+    slide.setDuration(FloatingIsland.ANIM_MS);
+    slide.addUpdateListener(a -> {
+      circleX = (int) a.getAnimatedValue();
+      if (circle.getParent() != null) attach(circle, circleParams());
+    });
+    slide.start();
   }
 
-  private Button button(String label, String color, View.OnClickListener click) {
-    Button button = new Button(context);
-    button.setText(label);
-    button.setAllCaps(false);
-    button.setTextColor(Color.parseColor(color));
-    button.setBackgroundColor(Color.TRANSPARENT);
-    button.setOnClickListener(click);
-    return button;
+  /** 짧은 알림 한 줄(듣는 중·생각 중·멈춤·못 들음). */
+  private void say(String text) {
+    show(text, Line.ANSWER, text);
   }
 
-  private void say(String line) {
-    answer.setText(line);
-    answer.scrollTo(0, 0);
+  /** 듣는 중 들은 말(최근 말이 보이게). */
+  private void sayHeard(String heard) {
+    show(FloatingIsland.listeningLine(heard), Line.HEARD, "");
+  }
+
+  private void show(String oneLine, Line kind, String full) {
+    shownLine = FloatingIsland.oneLine(oneLine);
+    shownKind = kind;
+    shownDetail = full == null ? "" : full;
+    if (detail != null) {
+      boolean open = FloatingIsland.autoDetail(shownDetail);
+      detail.setText(shownDetail);
+      detail.setVisibility(open && state != State.ISLAND_WORKING ? View.VISIBLE : View.GONE);
+      detail.scrollTo(0, 0);
+      pillShape();
+    }
+    renderLine();
   }
 
   /** 받아 적은 말은 보내기 없이 바로 코디 손에게 맡긴다(원장 2026-12-17 「말하면 바로 실행」). 입력칸에 쓰던 글이 있으면 이어 붙인다. */
   private void heard(String said) {
     lastPartial = null;
+    listening = false;
     if (!FloatingTalk.worthSending(said)) { missed(false, 0); return; }
     keepListening = false;
     send(FloatingTalk.joined(typed.getText(), said));
@@ -344,6 +663,7 @@ final class FloatingCodi {
 
   /** 못 들음: 이미 받아 적은 말이 있으면 그대로 두고 듣기만 끝낸다. 아무 말도 못 들었으면 한 번은 저절로 다시 듣는다. */
   private void missed(boolean noMic, int error) {
+    listening = false;
     // 원장 실사용 2026-12-17: 말풍선에 「유튜브 열어」가 잠깐 보였다가 「듣고 있어요」로 돌아가며 지워졌다 — 받아쓰기가 끝 결과 없이
     // 닫혔다. 중간에 받아 적은 말이 있으면 그 말을 들은 것으로 보낸다.
     String partial = FloatingTalk.fallback(lastPartial);
@@ -351,7 +671,8 @@ final class FloatingCodi {
     if (partial != null) { heard(partial); return; }
     boolean hasText = typed != null && typed.getText().toString().trim().length() > 0;
     // 원장 실사용 2026-12-17 「짧게 말하면 저절로 끊어짐」: 말을 시작하기 전에 듣기가 닫히면 한 번 더 듣는다.
-    if (FloatingTalk.listenAgainQuiet(noMic, hasText, quietRetries) && keepListening && expanded) {
+    // 펼친 섬에서만(일하는 중·접힌 동그라미에서는 듣기 화면을 다시 열지 않는다).
+    if (FloatingTalk.listenAgainQuiet(noMic, hasText, quietRetries) && keepListening && FloatingIsland.mayListen(state)) {
       quietRetries++;
       // 앞 듣기 화면이 마이크를 놓을 시간을 준다(바로 열면 「다른 곳에서 듣는 중」으로 막힌다).
       main.postDelayed(this::listen, FloatingTalk.RETRY_DELAY_MS);
@@ -362,7 +683,7 @@ final class FloatingCodi {
     else say(FloatingTalk.missed(noMic, error));
   }
 
-  /** 사람이 누른 듣기(얼굴·「말하기」): 이어 말하기를 새로 시작한다. */
+  /** 사람이 누른 듣기(동그라미·얼굴): 이어 말하기를 새로 시작한다. */
   private void listenFresh() {
     keepListening = true;
     quietRetries = 0;
@@ -372,7 +693,9 @@ final class FloatingCodi {
   /** [멈춤]: 듣기와 휴대폰 일을 멈추고, 진행 중인 답은 화면에 띄우지 않는다. */
   private void pause() {
     keepListening = false;
+    listening = false;
     if (ears != null) ears.cancel();
+    ListenActivity.stopListening();
     UUID old = sending ? turnId : null;
     turnId = null;
     sending = false;
@@ -403,23 +726,28 @@ final class FloatingCodi {
   }
 
   private void listen() {
+    // 코디가 일하는 중이거나 섬이 접혔으면 듣기 화면을 열지 않는다(작업 화면을 가리지 않게).
+    if (!FloatingIsland.mayListen(state)) return;
     lastPartial = null;
+    listening = true;
+    sayHeard(null);
     // 코디가 뒤에 있으면 마이크가 막히므로 듣는 동안만 투명 화면을 앞에 둔다(원장 2026-12-16).
     boolean opened = ListenActivity.open(context, new ListenActivity.Ears() {
-      @Override public void ready() { main.post(() -> say(FloatingTalk.LISTENING)); }
-      @Override public void partial(String heard) { main.post(() -> { lastPartial = heard; say("🎤 " + heard); }); }
+      @Override public void ready() { main.post(() -> sayHeard(lastPartial)); }
+      @Override public void partial(String heard) { main.post(() -> { lastPartial = heard; sayHeard(heard); }); }
       @Override public void heard(String said) { main.post(() -> FloatingCodi.this.heard(said)); }
       @Override public void failed(boolean noMic, int error) { main.post(() -> FloatingCodi.this.missed(noMic, error)); }
     });
     if (opened) return;
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+      listening = false;
       say(FloatingTalk.NO_MIC);
       return;
     }
     if (ears == null) ears = SpeechRecognizer.createSpeechRecognizer(context);
     final SpeechJoin join = new SpeechJoin(); // 길게 말해도 앞부분을 지우지 않는다(ListenActivity와 같은 규칙)
     ears.setRecognitionListener(new RecognitionListener() {
-      @Override public void onReadyForSpeech(Bundle params) { say(FloatingTalk.LISTENING); }
+      @Override public void onReadyForSpeech(Bundle params) { sayHeard(lastPartial); }
       @Override public void onBeginningOfSpeech() {}
       @Override public void onRmsChanged(float rmsdB) {}
       @Override public void onBufferReceived(byte[] buffer) {}
@@ -432,7 +760,7 @@ final class FloatingCodi {
         if (heard == null || heard.isEmpty()) return;
         join.partial(heard.get(0));
         lastPartial = join.text();
-        say("🎤 " + lastPartial);
+        sayHeard(lastPartial);
       }
       @Override public void onEvent(int eventType, Bundle params) {}
       @Override public void onResults(Bundle results) {
@@ -451,11 +779,12 @@ final class FloatingCodi {
     try {
       ears.startListening(intent);
     } catch (RuntimeException e) {
+      listening = false;
       say(FloatingTalk.NO_MIC);
     }
   }
 
-  /** 말한 것을 코디 대화에 보내고 답을 이 화면에 보인다. 휴대폰 작업이 시작되면 위쪽 줄이 진행을 보인다. */
+  /** 말한 것을 코디에게 맡기고 답을 섬에 보인다. 휴대폰 작업이 시작되면 섬이 진행 줄로 바뀐다. */
   private void send(String said) {
     if (!FloatingTalk.worthSending(said)) return;
     keepListening = false;
@@ -465,8 +794,10 @@ final class FloatingCodi {
     turnId = turn;
     sending = true;
     typed.setText("");
-    place(false);
-    say("나: " + said.trim() + "\n\n" + FloatingTalk.THINKING);
+    typing = false;
+    typeRow.setVisibility(View.GONE);
+    if (FloatingIsland.islandShown(state)) attach(island, islandParams());
+    show(FloatingTalk.THINKING, Line.ANSWER, "나: " + said.trim());
     TaskBubble.watch(context);
     boolean watching = watch != null;
     new Thread(() -> {
@@ -483,16 +814,17 @@ final class FloatingCodi {
       } catch (Exception failure) {
         shown = FloatingTalk.FAILED;
       }
-      String line = "나: " + said.trim() + "\n\n코디: " + shown;
+      String answer = shown;
+      String full = "나: " + said.trim() + "\n\n코디: " + shown;
       main.post(() -> {
         if (!turn.equals(turnId)) return; // 끊었거나 멈춘 턴의 늦은 답
         sending = false;
-        say(line);
+        show(answer, Line.ANSWER, full);
       });
     }, "codi-floating-talk").start();
   }
 
-  /** 말한 것을 코디 손에게 바로 맡긴다(서버가 휴대폰 작업 시작). 진행은 위쪽 줄(TaskBubble)이 보인다. 작업 스레드에서 부른다. */
+  /** 말한 것을 코디 손에게 바로 맡긴다(서버가 휴대폰 작업 시작). 진행은 섬(없으면 위쪽 줄 TaskBubble)이 보인다. 작업 스레드에서 부른다. */
   private String hands(String said) throws Exception {
     HttpURLConnection connection = (HttpURLConnection) new URL(origin + FloatingTalk.startPath(said)).openConnection();
     try {
@@ -558,14 +890,16 @@ final class FloatingCodi {
       watch = new GameWatch();
       watchStarted = System.currentTimeMillis();
       watchButton.setText(GameWatch.WATCH_END);
+      moreRow.setVisibility(View.GONE);
       say(GameWatch.WATCHING);
       main.postDelayed(watchTick, 2000);
-      // 안내를 잠깐 보인 뒤 손 모양으로 접어 게임 화면을 비운다.
-      main.postDelayed(() -> { if (watch != null && !sending) showFace(); }, 2500);
+      // 안내를 잠깐 보인 뒤 동그라미로 접어 게임 화면을 비운다.
+      main.postDelayed(() -> { if (watch != null && !sending && state == State.ISLAND_LISTENING) foldIsland(); }, 2500);
       return;
     }
     GameWatch done = watch;
     stopWatch();
+    render();
     List<byte[]> frames = done.frames();
     if (frames.isEmpty()) { say(GameWatch.NOTHING_SEEN); return; }
     long minutes = (System.currentTimeMillis() - watchStarted) / 60_000;
@@ -586,9 +920,9 @@ final class FloatingCodi {
     main.postDelayed(watchTick, GameWatch.EVERY_MS);
   }
 
-  /** 떠 있는 창을 잠깐 숨기고 찍는다(창이 게임 화면을 가리지 않게). 작업 스레드에서 부른다. */
+  /** 떠 있는 동그라미·섬을 잠깐 숨기고 찍는다(게임 화면을 가리지 않게). 작업 스레드에서 부른다. */
   private byte[] shotWithoutPanel() {
-    main.post(() -> { if (panel != null) panel.setAlpha(0f); });
+    main.post(() -> setShown(false));
     try {
       Thread.sleep(250);
       return HandsShot.shot(context);
@@ -596,8 +930,14 @@ final class FloatingCodi {
       Thread.currentThread().interrupt();
       return null;
     } finally {
-      main.post(() -> { if (panel != null) panel.setAlpha(1f); });
+      main.post(() -> setShown(true));
     }
+  }
+
+  private void setShown(boolean shown) {
+    float alpha = shown ? 1f : 0f;
+    if (circle != null) circle.setAlpha(alpha);
+    if (island != null) island.setAlpha(alpha);
   }
 
   /** 관전을 끝내고 모은 화면 전부로 고칠 점을 묻는다. */
@@ -605,7 +945,10 @@ final class FloatingCodi {
     UUID turn = UUID.randomUUID();
     turnId = turn;
     sending = true;
-    expand(false);
+    if (state == State.IDLE) {
+      state = FloatingIsland.tapCircle(state);
+      render();
+    }
     say(FloatingTalk.THINKING);
     new Thread(() -> {
       String shown;
@@ -614,11 +957,11 @@ final class FloatingCodi {
       } catch (Exception failure) {
         shown = FloatingTalk.FAILED;
       }
-      String line = "코디: " + shown;
+      String answer = shown;
       main.post(() -> {
         if (!turn.equals(turnId)) return;
         sending = false;
-        say(line);
+        show(answer, Line.ANSWER, "코디: " + answer);
       });
     }, "codi-game-review").start();
   }
@@ -645,12 +988,10 @@ final class FloatingCodi {
       ears.destroy();
       ears = null;
     }
-    if (panel == null || panel.getParent() == null) return;
-    WindowManager windows = context.getSystemService(WindowManager.class);
-    try {
-      if (windows != null) windows.removeView(panel);
-    } catch (RuntimeException ignored) {
-      // 이미 거둬졌다.
-    }
+    if (island != null) island.animate().cancel();
+    detach(circle);
+    detach(island);
+    detach(stopChip);
+    detach(closeTarget);
   }
 }
