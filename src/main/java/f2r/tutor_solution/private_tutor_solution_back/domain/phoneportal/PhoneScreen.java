@@ -127,8 +127,9 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
         if (node.label().isEmpty()) continue;
         var next = i + 1 < nodes.size() ? nodes.get(i + 1) : null;
         if (next != null && !next.label().isEmpty() && node.label().length() > next.label().length()
-            && node.label().startsWith(next.label()))
-          continue; // 안쪽 글을 모은 묶음: 안쪽 줄이 따로 나온다
+            && node.label().startsWith(next.label())
+            && !STATE_WORD.matcher(node.label().substring(next.label().length())).find())
+          continue; // 안쪽 글을 모은 묶음: 안쪽 줄이 따로 나온다(「선택됨」 같은 상태 글이 붙은 묶음은 남긴다)
         line = node.clickable() ? "[버튼] " + node.label() : node.label();
       }
       line = line.strip();
@@ -136,6 +137,9 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     }
     return List.copyOf(lines);
   }
+
+  /** 묶음 글 뒤에 붙은 상태 글(홈 화면 여러 개 고르기: 「Copilot, 선택됨」). 실사용 2026-12-18: 체크만 바뀌어 「같은 화면 되풀이」로 멈춤. */
+  static final Pattern STATE_WORD = Pattern.compile("선택|체크|checked|selected", Pattern.CASE_INSENSITIVE);
 
   private static final Pattern BOUNDS = Pattern.compile("\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*");
 

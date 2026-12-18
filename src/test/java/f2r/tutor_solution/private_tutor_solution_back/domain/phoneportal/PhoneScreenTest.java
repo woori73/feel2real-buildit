@@ -156,6 +156,24 @@ class PhoneScreenTest {
   }
 
   @Test
+  void givenHomeIconWithSelectedState_whenReading_thenStateLineIsKeptSoCheckingChangesTheScreen() {
+    // given: 홈 화면 여러 개 고르기 — 아이콘 묶음 설명에 「선택됨」, 안쪽 글은 앱 이름(실사용 2026-12-18)
+    String tree = """
+        {"a11y_tree":{"className":"android.widget.TextView","contentDescription":"Copilot, %s","bounds":"400, 600, 600, 800","isClickable":true,"children":[
+          {"className":"android.widget.TextView","text":"Copilot","bounds":"400, 720, 600, 780","children":[]}]},
+         "phone_state":{"currentApp":"One UI 홈","packageName":"com.sec.android.app.launcher"},"device_context":{"screen_bounds":{"width":1080,"height":2400}}}
+        """;
+
+    // when
+    var before = PhoneScreen.parse(PortalProtocol.JSON.readTree(tree.formatted("선택 안 됨")), PhoneScreen.READ_TEXT).readable();
+    var after = PhoneScreen.parse(PortalProtocol.JSON.readTree(tree.formatted("선택됨")), PhoneScreen.READ_TEXT).readable();
+
+    // then
+    assertThat(after).contains("[버튼] Copilot, 선택됨");
+    assertThat(after).isNotEqualTo(before);
+  }
+
+  @Test
   void givenContainerThatGathersChildText_whenReading_thenContainerLineIsDroppedAndChildrenKept() {
     // given: 누르는 묶음(자기 글 없음) 안에 이름과 시각
     var state = PortalProtocol.JSON.readTree("""
