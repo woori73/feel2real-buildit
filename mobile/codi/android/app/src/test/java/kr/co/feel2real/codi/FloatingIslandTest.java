@@ -171,7 +171,7 @@ public class FloatingIslandTest {
     String empty = FloatingIsland.workingLine(" ");
     // then
     assertTrue(line.startsWith(FloatingIsland.WORKING + " · 카카오톡을 열고"));
-    assertTrue(line.endsWith("…"));
+    assertFalse(line.contains("…"));
     assertEquals((FloatingIsland.WORKING + " · ").length() + FloatingIsland.STEP_CHARS, line.length());
     assertEquals(FloatingIsland.WORKING, empty);
   }
@@ -193,5 +193,14 @@ public class FloatingIslandTest {
     assertFalse(FloatingIsland.autoDetail(shortOne));
     assertFalse(FloatingIsland.autoDetail(null));
     assertTrue(FloatingIsland.autoDetail(longOne));
+  }
+
+  @Test
+  public void givenNoWorkingNews_whenLongEnough_thenStale() {
+    // given
+    long last = 1_000;
+    // when / then: 알림이 2초마다 오면 그대로, 20초 넘게 끊기면 접는다
+    assertFalse(FloatingIsland.workingStale(last, last + 2_000));
+    assertTrue(FloatingIsland.workingStale(last, last + FloatingIsland.WORKING_STALE_MS));
   }
 }

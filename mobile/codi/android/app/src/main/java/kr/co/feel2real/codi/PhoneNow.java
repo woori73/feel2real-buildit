@@ -14,14 +14,18 @@ final class PhoneNow {
     static final String SEND = "보내기";
     static final String SPEAK = "말하기";
     static final String REPLY_HINT = "여기에 답을 쓰거나 「말하기」";
-    static final int RESULT_CHARS = 160;
     static final String OPEN = "코디 열기";
     static final String STOP = "멈추기";
     static final String CLOSE = "닫기";
-    static final String DONE = "코디가 마쳤어요 · 결과는 코디에서 보세요";
+    static final String DONE = "코디가 마쳤어요 · 코디 화면으로 갑니다";
     static final long POLL_MS = 2000;
-    /** 끝났다는 표시는 그 앱 화면에 넉넉히 남겨 사용자가 코디로 돌아오지 않고도 알게 한다(원장 2026-12-16: 「마지막 앱에 아무 표시가 없음」). */
-    static final long DONE_MS = 20000;
+    /** 끝 표시를 그 앱 화면에 잠깐 보인 뒤 코디 화면으로 간다(원장 2026-12-18). 누르면 전체 글을 보이고 넘어가지 않는다. */
+    static final long DONE_MS = 5000;
+    /** 끝 줄을 접어 보일 때 줄 수와, 눌러 펼쳤을 때 줄 수. */
+    static final int FOLDED_LINES = 4;
+    static final int OPEN_LINES = 30;
+    /** 끝 줄에 담는 결과 글 길이(더 긴 글은 코디 화면에서 본다). */
+    static final int RESULT_CHARS = 800;
     /** 작업이 없을 때 몇 번 더 보고 그만 볼지(코디 앱을 나간 직후 작업이 막 시작될 수 있다). */
     static final int IDLE_POLLS = 3;
     static final int MAX_CHARS = 70;
@@ -69,11 +73,15 @@ final class PhoneNow {
         }
     }
 
-    /** 끝 표시 줄: 결과가 있으면 그 결과(코디 화면으로 돌아가지 않고 그 앱 화면에서 보인다, 원장 2026-12-16). */
+    /**
+     * 끝 표시 글: 첫 줄은 마쳤다는 짧은 말, 다음 줄부터 코디가 남긴 말(원장 2026-12-18 「길어지면 잘림 → 누르면 전체 내용」).
+     * 접힌 줄에서는 앞부분만 보이고, 누르면 이 글 전체가 보인다.
+     */
     static String finished(String result) {
         if (result == null || result.trim().isEmpty()) return DONE;
-        String one = result.replaceAll("\\s+", " ").trim();
-        return "코디: " + (one.length() <= RESULT_CHARS ? one : one.substring(0, RESULT_CHARS - 1) + "…");
+        String one = result.replaceAll("[ \\t]+", " ").replaceAll("\\s*\\n\\s*", "\n").trim();
+        if (one.length() > RESULT_CHARS) one = one.substring(0, RESULT_CHARS - 1) + "…";
+        return DONE + "\n코디: " + one;
     }
 
     /** [멈추기]는 원장님 차례에만(끝난 뒤에는 멈출 일이 없다). */
