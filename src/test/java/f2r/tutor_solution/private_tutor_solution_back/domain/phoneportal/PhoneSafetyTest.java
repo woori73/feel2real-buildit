@@ -268,6 +268,17 @@ class PhoneSafetyTest {
   }
 
   @Test
+  void givenWriteThenSendWording_whenReadingGoal_thenToldToSend() {
+    // given: 실사용 2026-12-18 「버드 열고 이렇게 입력해 보내: …」
+    String aiAsk = "네이버 앱에서 버드를 열고 이렇게 입력해 보내: \"블로그 글을 써 줘\" 발행 버튼은 누르지 마.";
+
+    // when / then: 쓰고 보내라는 말은 보내기까지, 「입력만」은 그대로 아니다
+    assertThat(PhoneSafety.toldToSend(aiAsk)).isTrue();
+    assertThat(PhoneSafety.toldToSend("안녕하세요라고 써서 보내")).isTrue();
+    assertThat(PhoneSafety.toldToSend("안녕하세요라고 입력만 하고 보내지 마")).isFalse();
+  }
+
+  @Test
   void givenSendAndPayButtons_whenSendOnly_thenOnlyPlainSend() {
     // given
     var send = button("전송");

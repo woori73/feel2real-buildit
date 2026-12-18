@@ -191,6 +191,8 @@ public final class PhoneSafety {
   private static final Pattern SEND_WORD = Pattern.compile("(?i)전송|보내기|발송|\\bsend\\b");
   /** 사용자가 보내라고 한 말(「전송까지 해」「보내줘」「보내 주세요」). */
   private static final Pattern TOLD_SEND = Pattern.compile("(전송|보내|발송)\\s*((단추|버튼)\\s*[을를]?\\s*)?(까지|해|하고|줘|주|도|라|하세요|눌러|누르)");
+  /** 「입력해 보내」「써서 보내:」처럼 쓰고 보내라는 말(실사용 2026-12-18: 「버드 열고 이렇게 입력해 보내: …」가 「전송 누를까요?」로 멈춤). */
+  private static final Pattern TOLD_WRITE_SEND = Pattern.compile("(입력해|입력하고|써서|쓰고|적어|적고)\\s*(서\\s*)?(보내|전송)");
   /** 보내지 말라는 말(「전송은 누르지 말고」「보내기 전에 멈춰」「입력만」). */
   private static final Pattern NO_SEND = Pattern.compile("(전송|보내기|보내|발송)[^.\\n]{0,15}(누르지|하지\\s*말|말고|말\\s*것|멈추|멈춰)|입력만");
   /** 「보내기 전에」: 원장 지시가 없으면 보내지 말라는 뜻으로 본다(예전과 같음). */
@@ -205,7 +207,8 @@ public final class PhoneSafety {
    */
   public static boolean toldToSend(String goal) {
     if (goal == null) return false;
-    if (!TOLD_SEND.matcher(goal).find() || NO_SEND.matcher(goal).find()) return false;
+    boolean told = TOLD_SEND.matcher(goal).find() || TOLD_WRITE_SEND.matcher(goal).find();
+    if (!told || NO_SEND.matcher(goal).find()) return false;
     return !BEFORE_SEND.matcher(goal).find() || OWNER_ORDER.matcher(goal).find();
   }
 
