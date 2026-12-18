@@ -85,4 +85,12 @@ public class PhoneNowTest {
         assertTrue(PhoneNow.finished(longResult).endsWith(longResult));
         assertTrue(PhoneNow.finished("가".repeat(2000)).endsWith("…"));
     }
+
+    @Test
+    public void givenBubbleStopped_whenDoneLineArrives_thenNotShownAgain() {
+        // given: 코디 앱이 보여 줄을 이미 거둠
+        // when / then: 끝 표시라도 다시 띄우지 않는다
+        assertFalse(PhoneNow.mayShow(true));
+        assertTrue(PhoneNow.mayShow(false));
+    }
 }
