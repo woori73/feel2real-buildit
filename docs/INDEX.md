@@ -97,6 +97,7 @@
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
 - **코디 비서들에게 묻기(원장 지시 12.13)**: [CODI_ASK_ASSISTANTS_r1](codi/CODI_ASK_ASSISTANTS_r1.md) — 한 질문을 휴대폰의 비서 앱 여러 곳에 보내고(승인 카드 하나), 비서방 답을 도착 순서로 모아 모두 답하면 종합 의견. 답 판정은 서버 표지만, 통계는 원장 본인만.
 - **코디 휴대폰 앱 조작(원장 지시 12.8)**: [CODI_PHONE_AGENT_r1](codi/CODI_PHONE_AGENT_r1.md) — 세븐이 화면을 읽고 코디 앱이 대신 누른다. 마지막 버튼은 [승인], 비밀번호·인증·금융 이체는 사람, 카톡 답장은 알림 답장.
+- **갤럭시 AI 기능과 여는 길(원장 지시 12.18)**: [GALAXY_AI_FEATURES_r1](codi/GALAXY_AI_FEATURES_r1.md) — 폴드6(One UI 8.x) Galaxy AI 기능별 하는 일·여는 길·이런 말이면·제한, 미확인 표시와 출처. 코디 휴대폰 두뇌의 짧은 요약은 `CodiPhonePlanner.GALAXY_AI_GUIDE`(1,200자 이하).
 - **코디 회의·강의 기록(원장 결정 12.9)**: [CODI_MEETING_RECORD_r1](codi/CODI_MEETING_RECORD_r1.md) — 미트 녹화·휴대폰 녹음 파일 → AWS Transcribe → Claude 정리 → 내 사업계획서 HWPX 칸 반영 제안. 원본 즉시 삭제, 멘토·강사에게는 요약만.
 - **코디 논문 도움(원장 결정 12.9)**: [CODI_PAPER_r1](codi/CODI_PAPER_r1.md) — 인용 검증 3단(존재·DOI·쪽, 못 찾으면 [unverified]·지어내지 않음), 내 자료만 근거, 투고 규격 맞춤(공고 프로필 재사용), 심사 대응표, 미공개 원고 보호.
 - **코디 마케팅 키워드(원장 결정 12.9)**: [CODI_MARKETING_KEYWORD_r1](codi/CODI_MARKETING_KEYWORD_r1.md) — 공식 검색광고·데이터랩 API로 검색량·연관 키워드·경쟁·입찰가 표와 황금 키워드, 글 초안까지. 긁어 오기 금지, 게시·광고 집행은 사람.
