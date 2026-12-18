@@ -12,6 +12,22 @@
     lastPrefix: '마지막 일: ',
   };
 
+  // 처음 해 볼 일(원장 2026-12-18): 코디만 깔고 [해 줘] 한 번으로 끝까지 해내는 일. 지우기·보내기·결제는 하지 않는 일만 고른다.
+  const STARTERS = [
+    { id: 'home', title: '바탕화면 정리', line: '흩어진 앱을 주제별 폴더로 모아요.',
+      goal: '휴대폰 바탕화면(홈 화면)의 앱 아이콘을 소통·업무·사진·쇼핑·AI 비서 같은 주제별 폴더로 정리해 줘. 앱을 지우거나 끄지는 마.' },
+    { id: 'brief', title: '오늘 브리핑', line: '오늘 일정과 날씨를 세 줄로 알려 줘요.',
+      goal: '휴대폰의 캘린더 앱과 날씨 앱을 열어 오늘 일정과 날씨를 읽고, 오늘 챙길 일을 세 줄로 정리해 알려 줘. 아무것도 바꾸거나 보내지 마.' },
+    { id: 'tidy', title: '휴대폰 정리', line: '공간을 많이 쓰는 것과 안 쓰는 앱을 찾아요.',
+      goal: '휴대폰 설정의 저장공간(디바이스 케어) 화면을 열어 공간을 많이 쓰는 항목과 오래 안 쓴 앱을 찾아 목록으로 알려 줘. 지우기·정리 단추는 누르지 마.' },
+  ];
+
+  /** 카드 보이기: 지금 하는 일이 없을 때만. 손이 준비 안 됐으면 카드는 보이되 누를 수 없고 연결 안내를 띄운다. */
+  function startersView(tone, mode) {
+    const idle = mode === 'idle' || mode === 'done';
+    return { show: idle, enabled: idle && tone === 'on', needSetup: idle && tone !== 'on' };
+  }
+
   /** 손 화면을 먼저 보일지: 코디 앱 안이고, 원장이 대화창을 고르지 않았을 때. */
   function handsMode(userAgent, saved) {
     return String(userAgent || '').includes('CodiApp/') && saved !== 'chat';
@@ -39,7 +55,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { handsMode, handState, nowView, SAY, VIEW_KEY };
+    module.exports = { handsMode, handState, nowView, startersView, STARTERS, SAY, VIEW_KEY };
     return;
   }
 
@@ -56,7 +72,7 @@
     const inApp = String(navigator.userAgent || '').includes('CodiApp/');
     const backShown = (on) => { if (back) back.hidden = !inApp || on; };
     const el = (id) => document.getElementById(id);
-    let nowTimer = null, stateTimer = null, view = null;
+    let nowTimer = null, stateTimer = null, view = null, tone = 'off';
 
     const show = (on) => {
       main.classList.toggle('hands-mode', on);
@@ -74,6 +90,39 @@
       el('codiHandsDot').dataset.tone = state.tone;
       el('codiHandsState').textContent = state.text;
       el('codiHandsSetup').hidden = state.tone === 'on';
+      tone = state.tone;
+      paintStarters();
+    }
+
+    const list = el('codiHandsStarterList');
+    STARTERS.forEach((card) => {
+      const li = document.createElement('li');
+      const text = document.createElement('div');
+      const title = document.createElement('strong');
+      const line = document.createElement('span');
+      const go = document.createElement('button');
+      title.textContent = card.title;
+      line.textContent = card.line;
+      text.append(title, line);
+      go.type = 'button';
+      go.className = 'codi-hands-primary';
+      go.textContent = '해 줘';
+      go.dataset.starter = card.id;
+      go.addEventListener('click', async () => {
+        go.disabled = true;
+        const res = await post('/api/codi/phone/now/start?text=' + encodeURIComponent(card.goal));
+        el('codiHandsLine').textContent = (res && res.line) || '지금은 휴대폰을 움직일 수 없어요.';
+        refreshNow();
+      });
+      li.append(text, go);
+      list.append(li);
+    });
+
+    function paintStarters() {
+      const v = startersView(tone, view ? view.mode : 'idle');
+      el('codiHandsStarters').hidden = !v.show;
+      el('codiHandsStarterNote').hidden = !v.needSetup;
+      list.querySelectorAll('button').forEach((b) => { b.disabled = !v.enabled; });
     }
 
     async function refreshNow() {
@@ -84,6 +133,7 @@
       el('codiHandsStop').hidden = !view.canStop;
       el('codiHandsAsk').hidden = view.mode !== 'ask';
       el('codiHandsReply').hidden = view.mode !== 'reply';
+      paintStarters();
     }
 
     el('codiHandsStop').addEventListener('click', async () => { await post('/api/codi/phone/now/stop'); refreshNow(); });
