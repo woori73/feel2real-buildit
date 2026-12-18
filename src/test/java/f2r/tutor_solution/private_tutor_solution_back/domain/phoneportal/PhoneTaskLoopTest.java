@@ -1353,6 +1353,56 @@ class PhoneTaskLoopTest {
     assertThat(actions).containsExactly(PortalProtocol.GLOBAL_QUICK_SETTINGS, PortalProtocol.GLOBAL_NOTIFICATIONS);
   }
 
+  /** 메모리 사용법 기억(레시피 시험용). */
+  static final class MemoryHowTos implements PhoneHowToStore {
+    final Map<String, Row> rows = new java.util.HashMap<>();
+    long ids;
+
+    @Override public java.util.Optional<Row> find(long userId, String deviceKey, String featureKey) {
+      return java.util.Optional.ofNullable(rows.get(userId + "|" + deviceKey + "|" + featureKey));
+    }
+
+    @Override public long save(long userId, String deviceKey, String featureKey, String question, List<String> steps,
+        String answer, String source, Instant at) {
+      rows.put(userId + "|" + deviceKey + "|" + featureKey, new Row(++ids, question, steps, answer, source, null, 0, 0, at));
+      return ids;
+    }
+
+    @Override public void outcome(long userId, long id, boolean success, Instant at) {
+      rows.replaceAll((k, r) -> r.id() != id ? r : new Row(r.id(), r.question(), r.steps(), r.answer(), r.source(), success,
+          r.successCount() + (success ? 1 : 0), r.failCount() + (success ? 0 : 1), at));
+    }
+  }
+
+  @Test
+  void givenTaskDoneOnce_whenSameGoalRunsAgain_thenSuccessfulPathIsGivenToTheEyeAsRecipe() {
+    // given: 첫 번째는 앱 열기 → 누르기 → 끝
+    var howtos = new MemoryHowTos();
+    var goals = new ArrayList<String>();
+    PhoneBrain recording = (goal, observation, jpeg) -> {
+      goals.add(goal);
+      return moves.removeFirst();
+    };
+    var loop = new PhoneTaskLoop(recording, connections, access, store, screenshots, clock, 5, 60, 0, 0,
+        PhoneAiChannels.none(), howtos);
+    phone(7, state("설정", button("저장공간", 300)));
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "확인했어요"));
+    loop.run(7, "저장공간 확인해 줘");
+
+    // when: 같은 일을 다시 시킴
+    moves.add(move("phone_done", "result", "확인했어요"));
+    var again = loop.run(7, "저장공간 확인해 줘");
+
+    // then: 첫 작업 경로가 레시피로 남고, 두 번째 눈은 그 경로를 참고로 받는다
+    assertThat(again.status()).isEqualTo(Status.DONE);
+    var saved = howtos.find(7, PhoneRecipe.DEVICE, PhoneRecipe.key("저장공간 확인해 줘")).orElseThrow();
+    assertThat(saved.steps()).singleElement().asString().contains("눌렀음: 저장공간").doesNotContain("1 저장공간");
+    assertThat(goals.get(0)).doesNotContain("지난번 같은 일");
+    assertThat(goals.getLast()).contains("지난번 같은 일을 끝낸 경로", "1) ", "눌렀음: 저장공간");
+    assertThat(saved.lastSuccess()).isTrue();
+  }
+
   @Test
   void givenBrainAsksForHomeScreen_whenRunning_thenHelperGetsGlobalHomeActionWithoutAskingOwner() {
     // given: 바탕화면 정리 중 홈 화면이 필요함(실사용 2026-12-18: 홈 동작이 없어 원장님께 넘김)
