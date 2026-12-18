@@ -61,15 +61,33 @@ public class NewstartConsultSummaryIngestService {
 
     @Transactional
     public ConsultSummaryIngestReport ingest(Path summaryJson, boolean dryRun) {
+        String json;
+        try {
+            json = Files.readString(summaryJson);
+        } catch (IOException e) {
+            return failed(dryRun, "consult summary: " + e.getMessage());
+        }
+        return ingestJson(json, summaryJson.toString().replace('\\', '/'), dryRun);
+    }
+
+    /**
+     * 요청 본문으로 받은 정리본 JSON을 적재한다. 운영 서버에는 docs/ 파일이 배포되지 않으므로
+     * 운영 적재 워크플로는 저장소의 정리본 JSON을 이 경로로 보낸다. 규칙은 파일 경로 적재와 같다.
+     */
+    @Transactional
+    public ConsultSummaryIngestReport ingestJson(String json, String sourceLabel, boolean dryRun) {
         List<String> errors = new ArrayList<>();
         JsonNode root;
         try {
-            root = mapper.readTree(Files.readString(summaryJson));
+            root = mapper.readTree(json == null ? "" : json);
         } catch (IOException e) {
-            errors.add("consult summary: " + e.getMessage());
-            return new ConsultSummaryIngestReport(dryRun, 0, 0, 0, 0, 0, 0, 0, 0, 0, errors);
+            return failed(dryRun, "consult summary: JSON을 읽지 못했습니다");
         }
-        List<NewstartKnowledgeItem> items = buildItems(root, summaryJson.toString().replace('\\', '/'));
+        if (root == null || !root.isObject() || !root.path("ownerRules").isArray()
+                || !root.path("consults").isArray()) {
+            return failed(dryRun, "consult summary: ownerRules/consults 배열이 없습니다");
+        }
+        List<NewstartKnowledgeItem> items = buildItems(root, sourceLabel);
 
         int created = 0;
         int skipped = 0;
@@ -104,6 +122,12 @@ public class NewstartConsultSummaryIngestService {
         }
         return new ConsultSummaryIngestReport(dryRun, items.size(), created, skipped,
                 owner, topics, checks, consults, needsCheck, 0, errors);
+    }
+
+    private static ConsultSummaryIngestReport failed(boolean dryRun, String error) {
+        List<String> errors = new ArrayList<>();
+        errors.add(error);
+        return new ConsultSummaryIngestReport(dryRun, 0, 0, 0, 0, 0, 0, 0, 0, 0, errors);
     }
 
     private boolean exists(NewstartKnowledgeItem item) {

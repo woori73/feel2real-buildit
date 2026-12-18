@@ -9,6 +9,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -94,6 +95,19 @@ public class NewstartIngestionAdminController {
             @RequestParam(defaultValue = NewstartConsultSummaryIngestService.DEFAULT_SOURCE) String summaryJson,
             @RequestParam(defaultValue = "true") boolean dryRun) {
         return ResponseEntity.ok(consultSummaryIngestService.ingest(Paths.get(summaryJson), dryRun));
+    }
+
+    /**
+     * 비대면 상담 정리본 REVIEW 적재 — 정리본 JSON을 요청 본문으로 받는다(운영 서버에는 docs/가 없음).
+     * dryRun 기본값 true. ACTIVE 전환 경로는 없다.
+     */
+    @PostMapping(value = "/ingest/consult-summary/upload", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<NewstartConsultSummaryIngestService.ConsultSummaryIngestReport> uploadConsultSummary(
+            @AuthenticationPrincipal JwtTokenProvider.AuthenticatedPrincipal principal,
+            @RequestBody String summaryJson,
+            @RequestParam(defaultValue = "true") boolean dryRun) {
+        return ResponseEntity.ok(consultSummaryIngestService.ingestJson(
+                summaryJson, NewstartConsultSummaryIngestService.DEFAULT_SOURCE, dryRun));
     }
 
     /**

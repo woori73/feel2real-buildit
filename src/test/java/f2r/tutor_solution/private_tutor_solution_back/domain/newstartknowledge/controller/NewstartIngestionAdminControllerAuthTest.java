@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -142,6 +144,40 @@ class NewstartIngestionAdminControllerAuthTest {
     mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary"))
         .andExpect(status().isUnauthorized());
     verify(consultSummaryIngestService, never()).ingest(any(Path.class), eq(false));
+  }
+
+  @Test
+  @DisplayName("비대면 상담 정리본 본문 적재: ADMIN 기본값은 dryRun=true, 회원 403, 익명 401")
+  void consultSummaryUploadDefaultsToDryRunAndAdminOnly() throws Exception {
+    // given
+    when(consultSummaryIngestService.ingestJson(anyString(), anyString(), anyBoolean()))
+        .thenReturn(new NewstartConsultSummaryIngestService.ConsultSummaryIngestReport(
+            true, 45, 45, 0, 8, 8, 1, 28, 2, 0, List.of()));
+    String body = "{\"ownerRules\":[],\"consults\":[]}";
+
+    // when / then
+    mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary/upload")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body)
+            .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", adminToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dryRun").value(true))
+        .andExpect(jsonPath("$.planned").value(45))
+        .andExpect(jsonPath("$.activeCreated").value(0));
+    verify(consultSummaryIngestService).ingestJson(eq(body),
+        eq(NewstartConsultSummaryIngestService.DEFAULT_SOURCE), eq(true));
+
+    mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary/upload")
+            .param("dryRun", "false")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body)
+            .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", memberToken)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/admin/newstart/wiki/ingest/consult-summary/upload")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body))
+        .andExpect(status().isUnauthorized());
+    verify(consultSummaryIngestService, never()).ingestJson(anyString(), anyString(), eq(false));
   }
 
   private String anyStringPlaceholder() {
