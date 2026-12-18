@@ -466,6 +466,43 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given iBT 연습 세트 10·11, when 문항을 조회하면 각 120문항이고 정답은 선택지 안, 칩은 한 번씩, 객관식 해설에는 정답 근거와 오답 보기별 이유가 있다")
+  void practiceSets10and11_keysAndDetailedExplanations() throws Exception {
+    for (String code : List.of("TP-PRACTICE-2026-SET10", "TP-PRACTICE-2026-SET11")) {
+      // given / when
+      List<Map<String, Object>> rows = jdbc.queryForList(
+          "SELECT q.order_no, q.task_type, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
+              + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no",
+          code);
+      // then
+      assertThat(rows).as(code).hasSize(120);
+      for (Map<String, Object> row : rows) {
+        String where = code + " " + row.get("order_no");
+        String explanation = (String) row.get("explanation");
+        assertThat(explanation).as("해설 " + where).isNotBlank();
+        if (row.get("choices_json") == null) continue;
+        List<String> choices = new ArrayList<>();
+        objectMapper.readTree((String) row.get("choices_json")).forEach(c -> choices.add(c.asText()));
+        String key = (String) row.get("answer_key");
+        if ("BUILD_SENTENCE".equals(row.get("task_type"))) {
+          List<String> words = new ArrayList<>(List.of(key.trim().split("\\s+")));
+          java.util.Collections.sort(words);
+          java.util.Collections.sort(choices);
+          assertThat(words).as("문장 만들기 " + where).isEqualTo(choices);
+          assertThat(explanation).as("정답 문장 " + where).startsWith("정답");
+        } else {
+          assertThat(key).as("정답 글자 " + where).matches("[A-D]");
+          assertThat(choices).as("선택지 " + where).hasSize(4);
+          assertThat(explanation).as("정답 근거 " + where).startsWith("정답 (" + key + ")").contains("근거:", "오답 풀이");
+          for (String letter : List.of("A", "B", "C", "D")) {
+            if (!letter.equals(key)) assertThat(explanation).as("오답 이유 " + letter + " " + where).contains("(" + letter + ")");
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   @DisplayName("given iBT 연습 세트 02~08(V1134 보정 뒤), when 문항을 조회하면 읽기·듣기 발문에 실제 질문이 있고 문장 만들기 정답은 칩을 모두 한 번씩 쓴다")
   void practiceSets02to08_promptsCarryQuestions() throws Exception {
     // given
