@@ -161,6 +161,18 @@ class CsatBankTest(unittest.TestCase):
         # then: 수준 칸이 생긴다
         self.assertIn('level', columns)
 
+    def test_audio_by_bank_key(self):
+        # given: 문항 하나
+        self.post([item('서바이벌 12쪽 1번', '듣기')])
+        # when: 파일 이름(bank_key)으로 mp3를 넣고, 없는 key로도 넣어 본다
+        ok = self.client.put('/api/csat/bank/audio', params={'bank_key': '서바이벌 12쪽 1번'}, files={'file': ('a.mp3', MP3, 'audio/mpeg')}, headers=ADMIN)
+        missing = self.client.put('/api/csat/bank/audio', params={'bank_key': '없는 문항'}, files={'file': ('b.mp3', MP3, 'audio/mpeg')}, headers=ADMIN)
+        # then: 있는 문항에는 들어가고, 없는 문항은 404
+        self.assertEqual(200, ok.status_code)
+        self.assertEqual(404, missing.status_code)
+        listed = self.client.get('/api/csat/bank/items', headers=ADMIN).json()
+        self.assertTrue(listed['items'][0]['has_audio'])
+
     def test_is_mp3(self):
         # given/when/then: ID3 머리말과 MPEG 프레임 동기 비트는 mp3, 그 밖은 아님
         self.assertTrue(csat_bank.is_mp3(b'ID3\x04'))
