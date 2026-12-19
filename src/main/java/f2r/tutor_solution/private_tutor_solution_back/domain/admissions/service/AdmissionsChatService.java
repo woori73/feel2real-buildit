@@ -333,7 +333,7 @@ public class AdmissionsChatService {
         // 6. 근거를 프롬프트에 조립
         String evidenceContext = buildEvidenceContext(usable);
         String systemPrompt = BASE_PROMPT + "\n\n[입시 공식자료 근거]\n" + evidenceContext
-                + buildGuideBlock(pack) + buildYoutubeBlock(pack);
+                + buildGuideBlock(pack) + buildArticleBlock(pack) + buildYoutubeBlock(pack);
         List<String> comparisons = hasPrior
                 ? priorComparisonLines(usable, AdmissionsQueryParser.studentScores(
                         question + (studentProfile == null ? "" : "\n" + studentProfile)))
@@ -353,7 +353,8 @@ public class AdmissionsChatService {
         }
 
         // 8. 사후 검증: 답변의 수치가 제공한 근거(또는 질문)에 없으면 폐기한다.
-        List<String> ungrounded = ungroundedNumbers(completion.text(), question, usable);
+        // F2R 해설 글은 공식 자료를 정리한 글이라 그 글의 수치도 근거로 인정한다(유튜브 해석은 인정하지 않는다).
+        List<String> ungrounded = ungroundedNumbers(completion.text(), question, withArticles(usable, pack));
         if (!ungrounded.isEmpty()) {
             log.warn("admissions answer rejected: ungrounded numbers count={}", ungrounded.size());
             return refuse(MSG_UNGROUNDED_NUMBER, sessionToken, question, academicYearFilter, studentProfile);
@@ -391,6 +392,8 @@ public class AdmissionsChatService {
         List<AnswerSource> sources = new ArrayList<>(buildSources(usable, question, universityScoped));
         // 답변이 유튜브 해석 단락을 썼으면 그 영상들을 공식 출처와 구분된 "참고" 출처로 붙인다.
         if (answer.contains("유튜브")) sources.addAll(youtubeSources(pack));
+        // F2R 「바뀌는 입시」 해설 글을 근거로 줬으면 글 주소를 참고 출처로 붙인다.
+        sources.addAll(articleSources(pack));
 
         saveSession(sessionToken, question, answer, pack, academicYearFilter, studentProfile, sources);
 
@@ -526,18 +529,21 @@ public class AdmissionsChatService {
         Prepared p = prepare(rawQuestion, requestedYear, null);
         if (p.failure() != null) return new Retrieval(false, p.failure(), null, "", "", List.of(), CODI_ANSWER_RULES);
         if (p.refusal() != null) {
-            String message = p.youtubePack() == null || youtubeSources(p.youtubePack()).isEmpty()
-                    ? p.refusal() : p.refusal() + "\n\n" + youtubeReferenceText(p.youtubePack());
-            List<AnswerSource> yt = p.youtubePack() == null ? List.of() : youtubeSources(p.youtubePack());
-            return new Retrieval(true, message, p.academicYear(), "", "", yt, CODI_ANSWER_RULES);
+            String message = p.refusal() + referenceText(p.youtubePack());
+            return new Retrieval(true, message, p.academicYear(), "", "", referenceSources(p.youtubePack()), CODI_ANSWER_RULES);
         }
         String notes = reformNotes(p.question(), p.facts().searchedYears().contains(2028));
         if (weakEvidence(p.question(), researchService.keywordsOf(p.question()), p.usable(), p.parsed().universities())) {
-            return new Retrieval(true, MSG_NO_F2R_DATA, p.academicYear(), "", notes, List.of(), CODI_ANSWER_RULES, true);
+            // 공식 근거는 약해도 맞는 F2R 해설 글이 있으면 참고 목록·주소로 함께 준다.
+            List<AnswerSource> articles = articleSources(p.pack());
+            String message = articles.isEmpty() ? MSG_NO_F2R_DATA : MSG_NO_F2R_DATA + "\n\n" + articleReferenceText(p.pack());
+            return new Retrieval(true, message, p.academicYear(), "", notes, articles, CODI_ANSWER_RULES, true);
         }
-        String evidence = buildEvidenceContext(p.usable()) + buildGuideBlock(p.pack()) + buildYoutubeBlock(p.pack());
-        return new Retrieval(true, null, p.academicYear(), evidence, notes,
-                buildSources(p.usable(), p.question(), p.universityScoped()), CODI_ANSWER_RULES);
+        String evidence = buildEvidenceContext(p.usable()) + buildGuideBlock(p.pack()) + buildArticleBlock(p.pack())
+                + buildYoutubeBlock(p.pack());
+        List<AnswerSource> sources = new ArrayList<>(buildSources(p.usable(), p.question(), p.universityScoped()));
+        sources.addAll(articleSources(p.pack()));
+        return new Retrieval(true, null, p.academicYear(), evidence, notes, sources, CODI_ANSWER_RULES);
     }
 
     /** 어느 질문에나 나와 주제를 가리지 못하는 말과 질문 말투(주제어에서 뺀다). */
@@ -787,11 +793,64 @@ public class AdmissionsChatService {
      */
     private AdmissionsAnswer refuseWithYoutube(String message, ResearchPack pack, String sessionToken, String question,
                                                Integer year, String studentProfile) {
-        List<AnswerSource> yt = youtubeSources(pack);
-        if (yt.isEmpty()) return refuse(message, sessionToken, question, year, studentProfile);
-        String answer = message + "\n\n" + youtubeReferenceText(pack);
-        saveSession(sessionToken, question, answer, null, year, studentProfile, yt);
-        return new AdmissionsAnswer(true, answer, null, null, yt, year, false);
+        List<AnswerSource> refs = referenceSources(pack);
+        if (refs.isEmpty()) return refuse(message, sessionToken, question, year, studentProfile);
+        String answer = message + referenceText(pack);
+        saveSession(sessionToken, question, answer, null, year, studentProfile, refs);
+        return new AdmissionsAnswer(true, answer, null, null, refs, year, false);
+    }
+
+    /** 근거 없음 안내 뒤에 붙는 참고 목록: F2R 해설 글 → 유튜브 해석 순. 없으면 빈 문자열. */
+    static String referenceText(ResearchPack pack) {
+        StringBuilder sb = new StringBuilder();
+        if (!articleSources(pack).isEmpty()) sb.append("\n\n").append(articleReferenceText(pack));
+        if (!youtubeSources(pack).isEmpty()) sb.append("\n\n").append(youtubeReferenceText(pack));
+        return sb.toString();
+    }
+
+    /** 근거 없음 안내에 붙는 참고 출처: F2R 해설 글 → 유튜브 해석 순. */
+    static List<AnswerSource> referenceSources(ResearchPack pack) {
+        List<AnswerSource> out = new ArrayList<>(articleSources(pack));
+        out.addAll(youtubeSources(pack));
+        return out;
+    }
+
+    /** 근거 없음 안내 뒤에 붙는 F2R 해설 글 목록(제목). 내용은 새로 만들지 않고 글 주소는 출처로 준다. */
+    static String articleReferenceText(ResearchPack pack) {
+        StringBuilder sb = new StringBuilder("참고 — F2R 「바뀌는 입시」 해설 글(공식 자료를 정리한 해설이며, 대학별 세부는 모집요강을 확인하세요):");
+        for (Evidence e : pack.getArticleHits()) {
+            sb.append("\n- ").append(e.getTitle());
+        }
+        return sb.toString();
+    }
+
+    /** F2R 「바뀌는 입시」 해설 글 블록: 공식 근거와 나눠 보여 주고, 쓰면 해설 글임을 밝히게 한다. */
+    static String buildArticleBlock(ResearchPack pack) {
+        if (pack == null || pack.getArticleHits() == null || pack.getArticleHits().isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("\n\n[참고: F2R 「바뀌는 입시」 해설 글 — 공식 자료를 정리한 F2R 해설. "
+                + "이 글 내용을 쓰면 「F2R 바뀌는 입시 해설」에서 가져왔다고 밝히고, 공식 근거와 다르면 공식 근거를 따른다]\n");
+        for (Evidence e : pack.getArticleHits()) {
+            sb.append("- ").append(e.getTitle()).append("\n  ").append(e.getExcerpt() == null ? "" : e.getExcerpt().replace("\n", " ")).append("\n");
+        }
+        return sb.toString();
+    }
+
+    /** F2R 해설 글 출처(참고). */
+    static List<AnswerSource> articleSources(ResearchPack pack) {
+        if (pack == null || pack.getArticleHits() == null) return List.of();
+        List<AnswerSource> out = new ArrayList<>();
+        for (Evidence e : pack.getArticleHits()) {
+            out.add(new AnswerSource("F2R 바뀌는 입시 해설 (참고)", e.getTitle(), e.getRefUrl(), e.getRefId()));
+        }
+        return out;
+    }
+
+    /** 수치 검증용 근거: 공식 근거 + F2R 해설 글. */
+    static List<Evidence> withArticles(List<Evidence> usable, ResearchPack pack) {
+        if (pack == null || pack.getArticleHits() == null || pack.getArticleHits().isEmpty()) return usable;
+        List<Evidence> out = new ArrayList<>(usable);
+        out.addAll(pack.getArticleHits());
+        return out;
     }
 
     /** 근거 없음 안내 뒤에 붙는 유튜브 해석 참고 목록. */

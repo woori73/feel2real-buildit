@@ -1124,4 +1124,108 @@ class AdmissionsChatServicePolicyTest {
         assertThat(text).contains("영상 속 발언을 정리한 요지").contains("탐구 최저 표기 차이를 확인한다");
         assertThat(text).doesNotContain("직접 확인한 것은 아닙니다");
     }
+
+    private Evidence article() {
+        return Evidence.builder().stepNo(6).sourceClass(SourceClass.F2R_ARTICLE).refId("article:3")
+                .refUrl("https://feel2real.co.kr/admissions/articles/3")
+                .title("[F2R 바뀌는 입시 · 1-③] 내신 5등급제, 무엇이 달라지나")
+                .excerpt("1등급 비율은 상위 10%로 넓어진다.").note("F2R 해설 글").yearConfirmed(false).build();
+    }
+
+    private ResearchPack packWithArticle(String q) {
+        return ResearchPack.builder().question(q).confirmedHits(List.of()).plannedHits(List.of())
+                .officialDocHits(List.of()).youtubeHits(List.of()).conflictHits(List.of())
+                .guideHits(List.of()).articleHits(List.of(article())).gapNotes(List.of()).build();
+    }
+
+    @Test
+    @DisplayName("given 해설 글이 검색된 질문 when 답하면 then 프롬프트에 해설 글 블록이 따로 들어가고 글 주소가 참고 출처로 붙는다")
+    void article_hits_go_to_prompt_block_and_sources() {
+        // given
+        String q = "인하대 컴퓨터공학과 몇 명 뽑나요";
+        Evidence e = fact("dept:7", "인하대학교 2027학년도 컴퓨터공학과 모집인원", "전형별 모집인원: 합계 101명", 2027, null);
+        givenFacts(q, List.of(e), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(packWithArticle(q));
+        ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+        when(llm.complete(system.capture(), anyString(), anyInt()))
+                .thenReturn(NewStartLlmCompletion.success("인하대 컴퓨터공학과는 101명을 모집합니다.", "t", "m"));
+
+        // when
+        var answer = service.ask(q, null, null);
+
+        // then
+        assertThat(system.getValue()).contains("[참고: F2R 「바뀌는 입시」 해설 글").contains("내신 5등급제, 무엇이 달라지나");
+        assertThat(answer.sources()).anyMatch(s -> "article:3".equals(s.id())
+                && "https://feel2real.co.kr/admissions/articles/3".equals(s.url())
+                && s.kind().contains("F2R 바뀌는 입시 해설"));
+    }
+
+    @Test
+    @DisplayName("given 해설 글에만 있는 수치 when 답에 쓰면 then 근거 없는 숫자로 버리지 않는다")
+    void article_numbers_count_as_grounded() {
+        // given
+        String q = "인하대 컴퓨터공학과 몇 명 뽑나요";
+        Evidence e = fact("dept:7", "인하대학교 2027학년도 컴퓨터공학과 모집인원", "전형별 모집인원: 합계 101명", 2027, null);
+        givenFacts(q, List.of(e), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(packWithArticle(q));
+        when(llm.complete(anyString(), anyString(), anyInt()))
+                .thenReturn(NewStartLlmCompletion.success("101명을 모집하며, F2R 바뀌는 입시 해설에 따르면 1등급은 상위 10%입니다.", "t", "m"));
+
+        // when
+        var answer = service.ask(q, null, null);
+
+        // then
+        assertThat(answer.answer()).contains("상위 10%");
+    }
+
+    @Test
+    @DisplayName("given 공식 근거 없이 해설 글만 맞는 질문 when 묻으면 then 안내 뒤에 해설 글 제목과 주소를 참고로 준다")
+    void refusal_lists_article_references() {
+        // given
+        String q = "내신 5등급제 뭐가 바뀌나요";
+        givenFacts(q, List.of(), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(packWithArticle(q));
+
+        // when
+        var answer = service.ask(q, null, null);
+
+        // then
+        assertThat(answer.answer()).contains("F2R 「바뀌는 입시」 해설 글").contains("내신 5등급제, 무엇이 달라지나");
+        assertThat(answer.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("article:3");
+        verify(llm, never()).complete(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("given 해설 글이 없는 조사 결과 when 블록·출처를 만들면 then 빈 블록과 빈 출처다")
+    void no_article_hits_add_nothing() {
+        // given
+        ResearchPack p = pack(List.of());
+
+        // when
+        String block = AdmissionsChatService.buildArticleBlock(p);
+        var sources = AdmissionsChatService.articleSources(p);
+
+        // then
+        assertThat(block).isEmpty();
+        assertThat(sources).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given 공식 근거가 질문과 맞지 않는 코디 검색 when 맞는 해설 글이 있으면 then 근거 없음 안내 뒤에 해설 글 제목·주소를 준다")
+    void weak_evidence_retrieval_lists_article_references() {
+        // given
+        String q = "인하대 응시료 얼마예요";
+        Evidence e = fact("dept:7", "인하대학교 2027학년도 컴퓨터공학과 모집인원", "전형별 모집인원: 합계 101명", 2027, null);
+        givenFacts(q, List.of(e), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(packWithArticle(q));
+        when(research.keywordsOf(q)).thenReturn(List.of("응시료"));
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.noEvidence()).isTrue();
+        assertThat(r.message()).startsWith(AdmissionsChatService.MSG_NO_F2R_DATA).contains("내신 5등급제, 무엇이 달라지나");
+        assertThat(r.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("article:3");
+    }
 }

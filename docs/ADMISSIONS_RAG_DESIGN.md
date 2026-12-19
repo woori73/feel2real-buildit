@@ -13,6 +13,7 @@
 | STEP3 | `admissions_official_materials` | **제목 키워드 LIKE만**. 상태 필터 없음 |
 | STEP4 | `admissions_knowledge_items` (YOUTUBE) | 보조 의견 |
 | STEP5 | `admissions_conflicts` (OPEN) | |
+| STEP6 | `admissions_articles` (공개 글) | 2026-12-19 추가. F2R 「바뀌는 입시」 해설 글, 공식 근거와 나눈 참고 블록·글 주소 출처 |
 
 **조회되지 않는 테이블**: `admissions_departments`(480), `admissions_types`(57), `admissions_schedules`(66), `admissions_universities`(7).
 → "컴퓨터공학과 모집인원", "지역균형 지원자격", "원서접수 일정" 같은 사실 질문은 근거로 쓸 수 있는 행이 있어도 LLM 입력에 들어가지 않는다.

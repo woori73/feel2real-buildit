@@ -58,7 +58,12 @@ public class AdmissionsArticleService {
 
     /** 게시일이 한국 날짜로 오늘이거나 그 전이면 공개한다(예약 게시). */
     boolean isPublished(AdmissionsArticle a) {
-        return a.getPublishedOn() != null && !a.getPublishedOn().isAfter(LocalDate.now(clock.withZone(KstTime.ZONE)));
+        return isPublishedOn(a, LocalDate.now(clock.withZone(KstTime.ZONE)));
+    }
+
+    /** 숨기지 않았고 게시일이 today이거나 그 전인 글. 입시상담 조사(STEP6)도 같은 기준을 쓴다. */
+    static boolean isPublishedOn(AdmissionsArticle a, LocalDate today) {
+        return a.isVisible() && a.getPublishedOn() != null && !a.getPublishedOn().isAfter(today);
     }
 
     public record Summary(Long id, String series, String episode, String title, String summary, LocalDate publishedOn) {}

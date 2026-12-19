@@ -39,8 +39,8 @@ class AdmissionsArticleContentContractTest {
     }
 
     @Test
-    @DisplayName("given 입시 서비스 코드 when 글 저장소 참조를 찾으면 then 글 서비스·화면 말고는 상담 근거 쪽에서 쓰지 않는다")
-    void articlesAreNotCounselingEvidence() throws Exception {
+    @DisplayName("given 입시 서비스 코드 when 글 저장소 참조를 찾으면 then 상담 쪽은 조사 사다리(STEP6 해설 글)에서만 글을 읽는다")
+    void articlesReachCounselingOnlyThroughResearchStep() throws Exception {
         // given
         Path root = Path.of("src/main/java/f2r/tutor_solution/private_tutor_solution_back");
         List<Path> users;
@@ -52,7 +52,8 @@ class AdmissionsArticleContentContractTest {
         // when / then
         assertThat(users).extracting(p -> p.getFileName().toString()).containsExactlyInAnyOrder(
                 "AdmissionsArticle.java", "AdmissionsArticleRepository.java", "AdmissionsArticleService.java",
-                "AdmissionsArticleController.java", "AdmissionsArticlePageController.java");
+                "AdmissionsArticleController.java", "AdmissionsArticlePageController.java",
+                "AdmissionsResearchService.java");
     }
 
     @Test
