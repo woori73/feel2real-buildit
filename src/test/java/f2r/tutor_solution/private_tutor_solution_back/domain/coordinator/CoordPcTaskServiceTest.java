@@ -638,6 +638,36 @@ class CoordPcTaskServiceTest {
   }
 
   @Test
+  @DisplayName("given 처리 중 작업 when 교차 검토를 받음 then 다른 AI 지적과 대조 안내를 돌려주고 기록에는 글 길이만 남는다, 검수 지시문에도 교차 검토 단계가 있다")
+  void givenRunningTask_whenCrossReview_thenReturnsFindingsAndLogsLengthOnly() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", "MAKER-1");
+    service.setCrossReview(new FactoryCrossReview("m", "", (key, body) -> "{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"27번 해설 수정\"}]}]}") {
+      @Override public String review(String title, String text) { return "27번 해설 수정"; }
+    });
+
+    // when
+    Map<String, Object> out = service.crossReview(ADMIN, id, "문제지 본문");
+
+    // then
+    assertThat(out).containsEntry("findings", "27번 해설 수정");
+    assertThat((String) out.get("note")).contains("원문", "반영 m건");
+    assertThat((String) service.brief(ADMIN, id).get("reviewInstructions")).contains("f2r_pc_task_cross_review");
+  }
+
+  @Test
+  @DisplayName("given 교차 검토 연결 없음 when 교차 검토 then 검수만으로 진행하라는 오류")
+  void givenNoCrossReview_whenCrossReview_thenTellsToContinueWithReviewOnly() {
+    // given
+    String id = queued();
+    service.claim(ADMIN, id, "CLOUD", "MAKER-1");
+
+    // when & then
+    assertThatThrownBy(() -> service.crossReview(ADMIN, id, "글")).isInstanceOf(IllegalStateException.class).hasMessageContaining("검수만으로");
+  }
+
+  @Test
   @DisplayName("given 공인시험 작업·검수 없는 작업(OTHER) when 지시서를 받음 then 공인시험은 내신 Wiki 대신 지시서의 자료 위치를 읽게 하고, OTHER에는 검수 절차가 없다")
   void reviewInstructionsFollowTrackAndType() {
     // given
