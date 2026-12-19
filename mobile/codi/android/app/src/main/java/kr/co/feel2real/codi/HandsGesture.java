@@ -147,4 +147,23 @@ final class HandsGesture {
     while (sb > p && sa > p && b.charAt(sb - 1) == a.charAt(sa - 1)) { sa--; sb--; }
     return a.substring(p, sa).replaceAll("\\s", "");
   }
+
+  /**
+   * 엔터 뒤 끼어든 글자(「5」)만 골라 지울 자리 [시작, 끝). 줄 바꿈은 남긴다. 끼어든 글자 사이에 빈칸·줄 바꿈이 섞였거나
+   * 끼어든 글자가 없으면 null(키보드로 지우지 않고 사람에게 알린다, 블로그 2-③ 2026-12-19).
+   */
+  static int[] strayRange(String before, String after) {
+    String b = before == null ? "" : before, a = after == null ? "" : after;
+    if (a.length() <= b.length()) return null;
+    int p = 0;
+    while (p < b.length() && b.charAt(p) == a.charAt(p)) p++;
+    int sa = a.length(), sb = b.length();
+    while (sb > p && sa > p && b.charAt(sb - 1) == a.charAt(sa - 1)) { sa--; sb--; }
+    int start = p, end = sa;
+    while (start < end && Character.isWhitespace(a.charAt(start))) start++;
+    while (end > start && Character.isWhitespace(a.charAt(end - 1))) end--;
+    if (start >= end) return null;
+    for (int i = start; i < end; i++) if (Character.isWhitespace(a.charAt(i))) return null;
+    return new int[] {start, end};
+  }
 }

@@ -459,19 +459,28 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   private String enter() throws Exception {
     AccessibilityNodeInfo key = keyboardEnterKey();
     if (key != null) {
-      android.graphics.Rect box = new android.graphics.Rect();
-      key.getBoundsInScreen(box);
       AccessibilityNodeInfo field = inputField();
       String before = field == null ? null : text(field.getText());
-      gesture(line(box.centerX(), box.centerY(), box.centerX(), box.centerY()), 60);
-      // 엔터 대신 다른 글자가 들어갔는지 본다(웹 편집기가 글을 알려 줄 때만 알 수 있음).
+      // 손가락 동작은 삼성 키보드에서 「5」로 들어갔다(블로그 2-③ 2026-12-19): 먼저 화면 읽기(TalkBack)처럼 키를 클릭한다.
+      boolean clicked = key.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+      if (!clicked) {
+        android.graphics.Rect box = new android.graphics.Rect();
+        key.getBoundsInScreen(box);
+        gesture(line(box.centerX(), box.centerY(), box.centerX(), box.centerY()), 60);
+      }
+      String how = clicked ? "ok:click" : "ok:key";
+      // 엔터 대신 다른 글자가 들어갔는지 본다(웹 편집기가 글을 알려 줄 때만 알 수 있음). 들어갔으면 키보드 없이 잘라 낸다.
       if (field != null && before != null) {
         Thread.sleep(400);
         field.refresh();
-        String added = HandsGesture.addedText(before, text(field.getText()));
-        if (!added.isEmpty()) return "typed:" + (added.length() > 8 ? added.substring(0, 8) : added);
+        String after = text(field.getText());
+        String added = HandsGesture.addedText(before, after);
+        if (!added.isEmpty()) {
+          if (cutStray(field, before, after)) return "ok:cleaned";
+          return "typed:" + (added.length() > 8 ? added.substring(0, 8) : added);
+        }
       }
-      return "ok:key";
+      return how;
     }
     if (Build.VERSION.SDK_INT < 30) throw new IllegalStateException("enter_unsupported");
     AccessibilityNodeInfo field = inputField();
@@ -479,6 +488,27 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (!field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId()))
       throw new IllegalStateException("enter_refused");
     return "ok:ime";
+  }
+
+  /** 끼어든 글자만 골라(선택) 잘라 낸다. 키보드 키를 누르지 않는다. 지워졌으면 true. */
+  private static boolean cutStray(AccessibilityNodeInfo field, String before, String after) {
+    int[] range = HandsGesture.strayRange(before, after);
+    if (range == null) return false;
+    try {
+      Bundle pick = new Bundle();
+      pick.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, range[0]);
+      pick.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, range[1]);
+      if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, pick)) return false;
+      if (!field.performAction(AccessibilityNodeInfo.ACTION_CUT)) return false;
+      Thread.sleep(300);
+      field.refresh();
+      return HandsGesture.addedText(before, text(field.getText())).isEmpty();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    } catch (RuntimeException e) {
+      return false;
+    }
   }
 
   private AccessibilityNodeInfo keyboardEnterKey() {
