@@ -1094,6 +1094,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                   task.strayText = stray;
                   remember(recent, "엔터 대신 글자 「" + stray + "」가 글에 들어갔음. 등록하지 말 것. 지우려고 키보드(⌫·엔터)를 누르지 말 것(또 들어감)."
                       + " 그대로 두고 phone_done에 어디에 끼었는지 알릴 것");
+                } else if ("ok_cleaned".equals(enterOutcome(pressed))) {
+                  // 끼어든 글자는 지웠지만 엔터 자체는 안 됐을 수 있다(GPT 검토 2026-12-19).
+                  remember(recent, "엔터 때 끼어든 글자는 지웠음. 엔터가 안 됐을 수 있으니 링크 카드가 생겼는지 화면으로 확인하고, 없으면 엔터를 다시 누르지 말고 phone_done에 「링크 안 걸림」으로 알릴 것");
                 } else {
                   remember(recent, "엔터를 눌렀음. 주소 줄이면 파란 링크·카드가 생겼는지 화면으로 확인할 것");
                 }

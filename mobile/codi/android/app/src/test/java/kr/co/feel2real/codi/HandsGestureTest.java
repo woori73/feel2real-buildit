@@ -136,6 +136,8 @@ public class HandsGestureTest {
     assertNull(HandsGesture.strayRange(before, before + "\n"));
     assertNull(HandsGesture.strayRange(before, before + "5\n5"));
     assertNull(HandsGesture.strayRange(before, before));
+    // 원래 글자가 바뀐 경우(abc → aXYZc)는 순수 삽입이 아니라 고르지 않는다
+    assertNull(HandsGesture.strayRange("abc", "aXYZc"));
   }
 
   private static void assertSegment(HandsGesture.Segment s, int fx, int fy, int tx, int ty, long ms) {

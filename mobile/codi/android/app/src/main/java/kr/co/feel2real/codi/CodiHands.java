@@ -502,7 +502,9 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       if (!field.performAction(AccessibilityNodeInfo.ACTION_CUT)) return false;
       Thread.sleep(300);
       field.refresh();
-      return HandsGesture.addedText(before, text(field.getText())).isEmpty();
+      // 끼어든 글자만 빠졌는지(원고가 더 지워지지 않았는지) 그대로 비교한다.
+      String expected = after.substring(0, range[0]) + after.substring(range[1]);
+      return expected.equals(text(field.getText()));
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return false;
