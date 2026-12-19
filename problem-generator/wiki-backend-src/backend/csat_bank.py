@@ -172,20 +172,41 @@ def delete_bank_item(item_id: int, request: Request):
     return Response(status_code=204)
 
 
-@router.put('/items/{item_id}/audio')
-def put_bank_audio(item_id: int, request: Request, file: UploadFile = File(...)):
-    _require_admin(request)
+def _read_mp3(file: UploadFile) -> bytes:
     data = file.file.read()
     if not data or not is_mp3(data):
         raise HTTPException(status_code=400, detail='mp3 파일만 올릴 수 있습니다.')
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=400, detail='듣기 파일은 20MB 이하여야 합니다.')
+    return data
+
+
+def _save_audio(conn, item_id: int, name: str, data: bytes) -> dict:
+    conn.execute('UPDATE csat_bank_items SET audio_name=?,audio_blob=?,updated_at=? WHERE id=?',
+                 ((name or 'audio.mp3')[:200], data, datetime.now().isoformat(), item_id))
+    return {'id': item_id, 'has_audio': True, 'bytes': len(data)}
+
+
+@router.put('/items/{item_id}/audio')
+def put_bank_audio(item_id: int, request: Request, file: UploadFile = File(...)):
+    _require_admin(request)
+    data = _read_mp3(file)
     with _db() as conn:
         if not conn.execute('SELECT 1 FROM csat_bank_items WHERE id=?', (item_id,)).fetchone():
             raise HTTPException(status_code=404, detail='문항을 찾지 못했습니다.')
-        conn.execute('UPDATE csat_bank_items SET audio_name=?,audio_blob=?,updated_at=? WHERE id=?',
-                     ((file.filename or 'audio.mp3')[:200], data, datetime.now().isoformat(), item_id))
-    return {'id': item_id, 'has_audio': True, 'bytes': len(data)}
+        return _save_audio(conn, item_id, file.filename, data)
+
+
+@router.put('/audio')
+def put_bank_audio_by_key(bank_key: str, request: Request, file: UploadFile = File(...)):
+    """파일 묶음(zip)으로 넣을 때: mp3 파일 이름 = bank_key."""
+    _require_admin(request)
+    data = _read_mp3(file)
+    with _db() as conn:
+        row = conn.execute('SELECT id FROM csat_bank_items WHERE bank_key=?', (bank_key,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail='문항을 찾지 못했습니다.')
+        return _save_audio(conn, row['id'], file.filename, data)
 
 
 @router.get('/items/{item_id}/audio')

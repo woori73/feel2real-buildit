@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import JSZip from 'jszip'
 import { api, apiUrl } from '../lib/api'
 
 export type BankItem = {
@@ -18,6 +19,28 @@ export function bankQuery(filter: { type: string; hardOnly: boolean; level: stri
   if (filter.level) params.set('level', filter.level)
   if (filter.q.trim()) params.set('q', filter.q.trim())
   return `csat/bank/items?${params}`
+}
+
+/** 문항 파일(JSON)을 읽는다. 배열 또는 {items:[…]} 모두 받는다. */
+export function parseBankFile(text: string): Record<string, unknown>[] {
+  const data = JSON.parse(text)
+  const items = Array.isArray(data) ? data : data?.items
+  if (!Array.isArray(items)) throw new Error('문항 목록을 찾지 못했습니다.')
+  return items
+}
+
+/** 서버가 한 번에 받는 500개씩 나눈다. */
+export function chunk<T>(items: T[], size = 500): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
+
+/** zip 안 mp3 경로에서 문항 key(파일 이름)를 꺼낸다. mp3가 아니면 null. */
+export function audioKey(path: string): string | null {
+  const name = path.split('/').pop() || ''
+  if (name.startsWith('.') || !/\.mp3$/i.test(name)) return null
+  return name.replace(/\.mp3$/i, '').normalize('NFC')
 }
 
 export default function CsatTypeBank() {
@@ -42,6 +65,44 @@ export default function CsatTypeBank() {
 
   useEffect(() => { load(0) }, [type, hardOnly, level, search])
 
+  const [busy, setBusy] = useState('')
+  const importFiles = async (files: File[]) => {
+    const ordered = [...files].sort((a, b) => Number(a.name.endsWith('.zip')) - Number(b.name.endsWith('.zip')))
+    let created = 0, updated = 0, audios = 0
+    const missing: string[] = []
+    try {
+      for (const file of ordered) {
+        if (/\.json$/i.test(file.name)) {
+          const parts = chunk(parseBankFile(await file.text()))
+          for (const [index, part] of parts.entries()) {
+            setBusy(`문항 넣는 중 ${index + 1}/${parts.length}`)
+            const res = await api('csat/bank/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: part }) })
+            if (!res.ok) throw new Error(res.status === 403 ? '원장 계정으로 로그인해야 넣을 수 있습니다.' : `문항 넣기 실패 (${res.status})`)
+            const r = await res.json(); created += r.created; updated += r.updated
+          }
+        } else if (/\.zip$/i.test(file.name)) {
+          const zip = await JSZip.loadAsync(file)
+          const entries = Object.values(zip.files).filter(entry => !entry.dir && audioKey(entry.name))
+          for (const [index, entry] of entries.entries()) {
+            const key = audioKey(entry.name) as string
+            setBusy(`듣기 파일 넣는 중 ${index + 1}/${entries.length}`)
+            const form = new FormData()
+            form.append('file', new Blob([await entry.async('arraybuffer')], { type: 'audio/mpeg' }), `${key}.mp3`)
+            const res = await api(`csat/bank/audio?bank_key=${encodeURIComponent(key)}`, { method: 'PUT', body: form })
+            if (res.ok) audios += 1
+            else if (res.status === 404) missing.push(key)
+            else throw new Error(res.status === 403 ? '원장 계정으로 로그인해야 넣을 수 있습니다.' : `듣기 파일 넣기 실패 (${res.status})`)
+          }
+        }
+      }
+      setNotice(`새 문항 ${created} · 바뀐 문항 ${updated} · 듣기 파일 ${audios}${missing.length ? ` · 맞는 문항 없음 ${missing.length} (${missing.slice(0, 3).join(', ')})` : ''}`)
+      api('csat/bank/summary').then(r => r.ok ? r.json() : null).then(data => data && setSummary(data))
+      load(0)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '파일을 넣지 못했습니다.')
+    } finally { setBusy('') }
+  }
+
   return <article className="work-panel">
     <div className="panel-heading"><div>
       <p className="kicker">TYPE BANK · 원장 전용</p>
@@ -60,6 +121,7 @@ export default function CsatTypeBank() {
       <input aria-label="찾기" placeholder="출처·발문·지문·대본 찾기" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') setSearch(q) }} />
       <button className="btn-ghost" onClick={() => setSearch(q)}>찾기</button>
       <span>{total}문항</span>
+      <label className="btn-ghost" style={{ cursor: 'pointer' }}>{busy || '파일로 넣기 (문항 .json · 듣기 .zip)'}<input type="file" accept=".json,.zip" multiple hidden disabled={!!busy} aria-label="문제은행 파일" onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length) importFiles(files) }} /></label>
     </div>
     <div className="csat-question-grid">{items.map(item => <article key={item.id}><div>
       <b>{item.type_name} · {item.source_label}</b>

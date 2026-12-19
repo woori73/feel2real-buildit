@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import CsatTypeBank, { bankQuery } from './CsatTypeBank'
+import CsatTypeBank, { audioKey, bankQuery, chunk, parseBankFile } from './CsatTypeBank'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const summary = { total: 2, hard: 1, types: [{ type_name: '듣기', total: 1, hard: 0, scripts: 1, audios: 1 }, { type_name: '빈칸', total: 1, hard: 1, scripts: 0, audios: 0 }] }
@@ -46,5 +46,31 @@ describe('⑥ 유형별 문제은행', () => {
     // then: 그 유형으로 다시 불러 빈칸 문항만 남는다
     await waitFor(() => expect(calls.some(u => u.includes('type_name='))).toBe(true))
     await waitFor(() => expect(screen.queryByText('듣기 · 수능특강 영어듣기 (26006-0002)')).not.toBeInTheDocument())
+  })
+})
+
+describe('⑥ 파일로 넣기 도우미', () => {
+  it('parseBankFile은 배열과 {items} 모두 받고 다른 모양은 거부한다', () => {
+    // given/when/then
+    expect(parseBankFile('[{"bank_key":"a"}]')).toHaveLength(1)
+    expect(parseBankFile('{"items":[{"bank_key":"a"},{"bank_key":"b"}]}')).toHaveLength(2)
+    expect(() => parseBankFile('{"x":1}')).toThrow()
+  })
+
+  it('chunk는 500개씩 나눈다', () => {
+    // given: 1,201개
+    const items = Array.from({ length: 1201 }, (_, i) => i)
+    // when
+    const parts = chunk(items)
+    // then: 500·500·201
+    expect(parts.map(p => p.length)).toEqual([500, 500, 201])
+  })
+
+  it('audioKey는 zip 안 mp3 이름에서 key를 꺼내고 mp3가 아니면 null', () => {
+    // given/when/then
+    expect(audioKey('audio/서바이벌 12쪽 1번.mp3')).toBe('서바이벌 12쪽 1번')
+    expect(audioKey('audio/__MACOSX/._a.mp3')).toBeNull()
+    expect(audioKey('audio/readme.txt')).toBeNull()
+    expect(audioKey('audio/')).toBeNull()
   })
 })
