@@ -1056,6 +1056,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               remember(recent, plannerLine(howTo));
               log(userId, runId, step, "howto", howTo.fromMemory() ? "memory" : howTo.status().name().toLowerCase(Locale.ROOT));
             }
+            case "phone_enter" -> {
+              // 블로그 주소 끝 엔터로 링크 만들기(원장 2026-12-19 블로그 시리즈 1-⑥: 엔터 단추를 못 찾아 멈춤).
+              if (!enterAllowed(screen)) {
+                remember(recent, "메신저에서는 엔터가 보내기가 될 수 있어 누르지 않았음. 보내기는 보내기 단추로");
+                log(userId, runId, step, "enter", "messenger_refused");
+                continue;
+              }
+              try {
+                links.call(userId, PortalProtocol.enter());
+                remember(recent, "엔터를 눌렀음");
+                log(userId, runId, step, "enter", "ok");
+              } catch (RuntimeException unsupported) {
+                remember(recent, "이 휴대폰 코디 손은 엔터 누르기를 아직 몰라요(코디 앱 0.4.57 이상 필요). 키보드의 엔터 키를 화면에서 찾아 누를 것");
+                log(userId, runId, step, "enter", "unsupported");
+              }
+            }
             case "phone_home" -> {
               links.call(userId, PortalProtocol.home());
               remember(recent, "홈 화면(바탕화면)으로 갔음");
@@ -2285,6 +2301,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return PortalProtocol.JSON.writeValueAsString(body);
   }
 
+  /** 엔터를 눌러도 되는 화면인가: 메신저(엔터 = 보내기일 수 있음)는 아니다. */
+  static boolean enterAllowed(PhoneScreen screen) {
+    return screen == null || !PhoneAiChannels.messenger(screen.packageName());
+  }
+
   /** 같은 화면에서 같은 동작을 이만큼 고르면 그 동작을 하지 않고 다른 길을 찾게 한다. */
   static final int SAME_MOVE_LIMIT = 3;
 
@@ -2292,7 +2313,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static boolean repeatable(String tool) {
     return switch (tool) {
       case "phone_tap", "phone_type", "phone_scroll", "phone_open_app", "phone_open_link", "phone_tap_spot",
-          "phone_type_spot", "phone_open_panel", "phone_long_press", "phone_drag" -> true;
+          "phone_type_spot", "phone_open_panel", "phone_long_press", "phone_drag", "phone_enter" -> true;
       default -> false;
     };
   }

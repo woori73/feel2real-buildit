@@ -229,6 +229,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
         return "ok";
       case "keyboard/input":
         return input(HandsWire.inputText(params), params.optBoolean("clear", true));
+      case "keyboard/enter":
+        return enter();
       case "packages":
         return packages();
       default:
@@ -449,6 +451,16 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, all);
     }
     if (!field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) throw new IllegalStateException("input_refused");
+    return "ok";
+  }
+
+  /** 지금 입력칸에서 키보드 실행 키(엔터)를 누른다(안드로이드 11+). 블로그 주소 끝 엔터로 링크를 만든다. */
+  private String enter() {
+    if (Build.VERSION.SDK_INT < 30) throw new IllegalStateException("enter_unsupported");
+    AccessibilityNodeInfo field = inputField();
+    if (field == null) throw new IllegalStateException("no_focused_input");
+    if (!field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId()))
+      throw new IllegalStateException("enter_refused");
     return "ok";
   }
 

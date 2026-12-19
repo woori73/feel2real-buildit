@@ -93,6 +93,11 @@ public final class PortalProtocol {
         ordered("base64_text", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)), "clear", true));
   }
 
+  /** 지금 입력칸에서 엔터(키보드 실행 키)를 누른다(코디 손 0.4.57+, 블로그 주소 끝 엔터로 링크 만들기). 옛 휴대폰은 모르는 명령이라 거절한다. */
+  static Command enter() {
+    return new Command("keyboard/enter", Map.of());
+  }
+
   /** 접근성 트리 + 휴대폰 상태. 역방향 연결에서 state는 전체 트리(state_full)를 준다. filter=true는 1% 미만 작은 요소를 뺀다. */
   static Command state() {
     return new Command("state", ordered("filter", true));
