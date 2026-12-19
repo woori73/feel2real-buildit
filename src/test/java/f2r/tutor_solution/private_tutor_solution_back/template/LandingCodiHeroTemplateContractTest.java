@@ -177,4 +177,31 @@ class LandingCodiHeroTemplateContractTest {
     // then
     assertThat(text).contains("세븐").doesNotContain("클로드", "AWS", "아마존");
   }
+
+  @Test
+  @DisplayName("given 홈 템플릿 when 맨 위를 보면 then 헤더보다 먼저 KICC 이지톡페이 제휴 한 줄이 있다")
+  void givenHome_whenTopRead_thenKiccPartnerBarBeforeHeader() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    // when
+    int bar = html.indexOf("data-partner-kicc");
+    // then
+    assertThat(bar).isPositive().isLessThan(html.indexOf("class=\"f2r-header\""));
+    assertThat(html).contains("F2R × KICC 이지톡페이 제휴", "카카오 알림톡");
+  }
+
+  @Test
+  @DisplayName("given 홈 제휴 한 줄 when 좁은 화면 스타일을 보면 then 1040px 이하는 짧은 문구만 보여 두 줄 안에 든다")
+  void givenPartnerBar_whenNarrowScreen_thenShortWordingOnly() throws IOException {
+    // given
+    String html = read("templates/public/landing_codi.html");
+    String css = read("static/css/f2r_home.css");
+    // when
+    int narrow = css.indexOf("@media (max-width: 1040px)");
+    String rule = css.substring(narrow, css.indexOf('}', css.indexOf(".f2r-partner-short", narrow)) + 1);
+    // then
+    assertThat(html).contains("class=\"f2r-partner-short\">알림톡 청구 · 앱 없이 결제 · 장부 자동 기록<");
+    assertThat(css).contains(".f2r-partner-short { display: none; }");
+    assertThat(rule).contains(".f2r-partner-long { display: none; }", ".f2r-partner-short { display: inline; }");
+  }
 }

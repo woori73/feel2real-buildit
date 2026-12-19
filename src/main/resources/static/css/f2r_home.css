@@ -522,3 +522,18 @@ html.world-intro-open { overflow: hidden; }
 /* 세계관 영상 다시 보기 버튼(건너뛰고 코디 켜기와 같은 모양) */
 button.codi-gate-replay { border: 0; cursor: pointer; font-size: inherit; }
 @media (max-width: 860px) { .codi-gate-actions { flex-wrap: wrap; padding-left: 84px; } }
+
+/* 2026-12-16 제휴 한 줄(KICC 이지톡페이) — 홈 맨 위 */
+.f2r-partner-bar { background: #1F3B5C; color: #fff; font-size: 14px; line-height: 1.5; }
+.f2r-partner-bar .f2r-shell { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding-top: 8px; padding-bottom: 8px; }
+.f2r-partner-bar b { font-weight: 700; white-space: nowrap; }
+.f2r-partner-bar span { opacity: .92; }
+.f2r-partner-short { display: none; }
+@media (max-width: 1040px) {
+  .f2r-partner-long { display: none; }
+  .f2r-partner-short { display: inline; }
+}
+@media (max-width: 600px) {
+  .f2r-partner-bar { font-size: 13px; }
+  .f2r-partner-bar .f2r-shell { padding-top: 6px; padding-bottom: 6px; }
+}
