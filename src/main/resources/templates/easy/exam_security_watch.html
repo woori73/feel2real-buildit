@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>시험 감시 모드 · F2R 시험 보안 검사대</title>
+  <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+  <style>
+    :root { --ink: #1a202c; --muted: #718096; --line: #e2e8f0; --bg: #f7fafc; --warn: #c05621; --ok: #2f855a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Noto Sans KR', sans-serif; background: var(--bg); color: var(--ink); }
+    header { background: var(--ink); color: #fff; padding: 16px; }
+    .app-home { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-size: 14px; }
+    header h1 { margin: 0; font-size: 19px; }
+    header p { margin: 6px 0 0; font-size: 13px; color: #cbd5e0; }
+    main { padding: 16px; max-width: 560px; margin: 0 auto; }
+    .steps { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }
+    .actions button { padding: 14px 8px; border: 0; border-radius: 10px; font-size: 15px; background: var(--ink); color: #fff; }
+    .actions button:disabled { background: #a0aec0; }
+    #watchStatus { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    #watchResult { margin-top: 12px; padding: 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+    #watchResult strong { display: block; font-size: 18px; }
+    #watchResult span { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); line-height: 1.5; white-space: pre-line; }
+    #watchResult[data-level="REVIEW"] { border-color: #fbd38d; background: #fffaf0; }
+    #watchResult[data-level="REVIEW"] strong { color: var(--warn); }
+    #watchResult[data-level="NONE"] strong { color: var(--ok); }
+    #watchLog { margin: 12px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+    .note { margin-top: 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+    .note li { margin-bottom: 4px; }
+  </style>
+  <script defer src="/js/codi_way_back.js?v=1"></script>
+</head>
+<body data-no-assistant-welcome>
+<header>
+  <a class="app-home" href="/easy/exam-security/lens">‹ 렌즈 반사 찾기</a>
+  <h1>시험 감시 모드</h1>
+  <p>시험 동안 주변 와이파이·블루투스 신호를 읽어, 새로 나타난 신호만 알려 드립니다.</p>
+</header>
+<main id="watchApp">
+  <ol class="steps">
+    <li>학생이 들어오기 전 빈 교실에서 [기준 재기]</li>
+    <li>시험이 시작되면 [감시 시작], 화면을 켠 채 교탁에 두기</li>
+    <li>「확인 필요」가 뜨면 감독관이 직접 확인</li>
+  </ol>
+  <div class="actions">
+    <button type="button" id="watchBase">기준 재기</button>
+    <button type="button" id="watchStart" disabled>감시 시작</button>
+    <button type="button" id="watchStop" disabled>멈춤</button>
+  </div>
+  <p id="watchStatus">코디 앱에서 와이파이와 블루투스를 켜 두세요(연결은 안 해도 됩니다).</p>
+  <div id="watchResult" data-level="">
+    <strong>아직 감시 전</strong>
+    <span></span>
+  </div>
+  <ol id="watchLog"></ol>
+  <ul class="note">
+    <li>결과는 「의심 없음 / 확인 필요」뿐입니다. 기계가 판정하지 않으며, 처리는 감독관이 합니다.</li>
+    <li>기기 이름·주소는 저장하거나 서버로 보내지 않고, 이 화면에서 종류와 거리만 보여 줍니다.</li>
+    <li>못 잡는 것: 비행모드에서 도는 AI, 이동통신(LTE·5G) 직접 연결, 연결된 뒤 조용한 이어폰, 신호 없는 카메라. 기기 제출과 렌즈 반사 확인을 함께 쓰세요.</li>
+    <li>옆 교실 기기가 섞일 수 있습니다. 「가까움」 이상인 것부터 확인하세요.</li>
+  </ul>
+</main>
+<script src="/js/exam_security_watch.js"></script>
+</body>
+</html>

@@ -136,6 +136,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/easy/app", "easy/app");
         // F2R 시험 보안 검사대 시연(렌즈 반사 찾기) — ADMIN 전용(/easy/**). 촬영 화면을 저장·전송하지 않는다.
         view(registry, "/easy/exam-security/lens", "easy/exam_security_lens");
+        // 시험 감시 모드(원장 2026-12-19) — 코디 앱이 주변 와이파이·블루투스 신호를 읽어 새로 나타난 것만 알린다. 저장·전송 없음.
+        view(registry, "/easy/exam-security/watch", "easy/exam_security_watch");
 
         // 원장용 Easy 대화 장부의 운영 주소. 데이터/변경은 /api/tutor/easy/** 권한 검증을 거친다.
         view(registry, "/ledger", "easy/tutor_agent");
