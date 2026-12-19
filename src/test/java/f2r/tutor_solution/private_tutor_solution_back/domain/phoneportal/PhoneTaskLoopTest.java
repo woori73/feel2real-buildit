@@ -2234,4 +2234,26 @@ class PhoneTaskLoopTest {
     // when / then
     assertThat(PhoneTaskLoop.pictureMoved(article, "AAA", "BBB")).isFalse();
   }
+
+  @Test
+  void givenPictureOnlyApp_whenSecondStep_thenCarefulEye() {
+    // given: 아래 메뉴 이름만 글로 오는 앱(이음큐브)
+    var menu = List.of("홈", "[버튼] 일정", "일정", "[버튼] 발견", "발견", "[버튼] 공공", "공공", "[버튼] 마이", "마이");
+    // when
+    boolean pictureOnly = PhoneTaskLoop.pictureOnly(menu);
+    // then: 첫 걸음은 기본 눈, 둘째 걸음부터 꼼꼼한 눈
+    assertThat(pictureOnly).isTrue();
+    assertThat(PhoneTaskLoop.fallbackEye(true, "haiku", 0, 1, true)).isNull();
+    assertThat(PhoneTaskLoop.fallbackEye(true, "haiku", 0, 2, true)).isEqualTo("terra");
+  }
+
+  @Test
+  void givenHomeScreenLabels_whenChecked_thenNotPictureOnly() {
+    // given: 홈 화면처럼 앱 이름이 글로 오는 화면
+    var home = List.of("[버튼] 카메라", "[버튼] Muse", "[버튼] X", "[버튼] Play 스토어", "[버튼] OTP", "[버튼] 피클",
+        "[버튼] Claude Duet", "[버튼] F2R", "[버튼] 코디", "[버튼] YouTube", "[버튼] AI 비서");
+    // when / then
+    assertThat(PhoneTaskLoop.pictureOnly(home)).isFalse();
+    assertThat(PhoneTaskLoop.fallbackEye(true, "haiku", 0, 2, false)).isNull();
+  }
 }
