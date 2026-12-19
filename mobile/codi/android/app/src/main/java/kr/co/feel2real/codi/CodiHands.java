@@ -455,13 +455,48 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   /** 지금 입력칸에서 키보드 실행 키(엔터)를 누른다(안드로이드 11+). 블로그 주소 끝 엔터로 링크를 만든다. */
-  private String enter() {
+  /** 키보드에 ↵ 키가 보이면 그 키를 손가락으로 누르고(웹 편집기도 받음), 없으면 입력칸에 IME 엔터 명령을 보낸다. */
+  private String enter() throws Exception {
+    AccessibilityNodeInfo key = keyboardEnterKey();
+    if (key != null) {
+      android.graphics.Rect box = new android.graphics.Rect();
+      key.getBoundsInScreen(box);
+      if (!box.isEmpty()) {
+        gesture(line(box.centerX(), box.centerY(), box.centerX(), box.centerY()), 60);
+        return "ok:key";
+      }
+    }
     if (Build.VERSION.SDK_INT < 30) throw new IllegalStateException("enter_unsupported");
     AccessibilityNodeInfo field = inputField();
     if (field == null) throw new IllegalStateException("no_focused_input");
     if (!field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId()))
       throw new IllegalStateException("enter_refused");
-    return "ok";
+    return "ok:ime";
+  }
+
+  private AccessibilityNodeInfo keyboardEnterKey() {
+    try {
+      for (AccessibilityWindowInfo window : getWindows()) {
+        if (window.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
+        AccessibilityNodeInfo found = enterKeyIn(window.getRoot(), 0);
+        if (found != null) return found;
+      }
+    } catch (RuntimeException ignored) {
+      // 키보드 창을 못 읽으면 IME 엔터로 간다
+    }
+    return null;
+  }
+
+  private static AccessibilityNodeInfo enterKeyIn(AccessibilityNodeInfo node, int depth) {
+    if (node == null || depth > 30) return null;
+    if (node.isVisibleToUser()
+        && (HandsGesture.enterKey(text(node.getContentDescription())) || HandsGesture.enterKey(text(node.getText()))))
+      return node;
+    for (int i = 0; i < node.getChildCount(); i++) {
+      AccessibilityNodeInfo found = enterKeyIn(node.getChild(i), depth + 1);
+      if (found != null) return found;
+    }
+    return null;
   }
 
   private static String shown(AccessibilityNodeInfo field) {

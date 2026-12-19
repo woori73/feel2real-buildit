@@ -2078,6 +2078,38 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenBlogPostAtSeventeenSteps_whenFallbackEye_thenStaysHaiku() {
+    // given: 블로그 한 편은 정상으로도 17걸음쯤
+    int step = 17;
+
+    // when
+    String eye = PhoneTaskLoop.fallbackEye(true, "haiku", 0, step);
+
+    // then
+    assertThat(eye).isNull();
+  }
+
+  @Test
+  void givenEachSwitchCause_whenFallbackReason_thenNamed() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.fallbackReason(2, 3, false)).isEqualTo("stale");
+    assertThat(PhoneTaskLoop.fallbackReason(0, PhoneTaskLoop.FALLBACK_AFTER_STEPS + 1, false)).isEqualTo("steps");
+    assertThat(PhoneTaskLoop.fallbackReason(0, 3, true)).isEqualTo("picture");
+  }
+
+  @Test
+  void givenHandsReplies_whenEnterOutcome_thenMethodNamed() {
+    // given
+    var json = tools.jackson.databind.node.JsonNodeFactory.instance;
+
+    // when / then
+    assertThat(PhoneTaskLoop.enterOutcome(json.textNode("ok:key"))).isEqualTo("ok_key");
+    assertThat(PhoneTaskLoop.enterOutcome(json.objectNode().put("result", "ok:ime"))).isEqualTo("ok_ime");
+    assertThat(PhoneTaskLoop.enterOutcome(json.textNode("ok"))).isEqualTo("ok");
+    assertThat(PhoneTaskLoop.enterOutcome(null)).isEqualTo("ok");
+  }
+
+  @Test
   void givenDefaultHaikuTooManySteps_whenFallbackEye_thenTerra() {
     // given
     int step = PhoneTaskLoop.FALLBACK_AFTER_STEPS + 1;

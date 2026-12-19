@@ -290,8 +290,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** 기본 눈(원장 확정 2026-12-17: 빠르고 싸다). 막히면 {@link #FALLBACK_EYE}로 한 번 바꾼다. */
   static final String DEFAULT_EYE = "haiku";
   static final String FALLBACK_EYE = "terra";
-  /** 기본 눈이 이 걸음을 넘기도록 못 끝내면 길을 모르는 것으로 보고 바꾼다. */
-  static final int FALLBACK_AFTER_STEPS = 15;
+  /**
+   * 기본 눈이 이 걸음을 넘기도록 못 끝내면 길을 모르는 것으로 보고 바꾼다. 블로그 글 한 편(카테고리·제목·본문·등록)은 정상으로도 17걸음쯤
+   * 걸려 15에서는 끝 무렵 테라로 바뀌었다(원장 2026-12-19 시리즈 2-①, 11센트) → 25.
+   */
+  static final int FALLBACK_AFTER_STEPS = 25;
 
   /** 이번 작업의 첫 눈: 사용자가 정했으면 그 눈, 아니면 기본 눈. */
   static String initialEye(String chosen) {
@@ -695,7 +698,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step, pictureOnly);
           if (switched != null) {
             task.eye = switched;
-            log(userId, runId, step, "loop", "eye_fallback");
+            log(userId, runId, step, "loop", "eye_fallback_" + fallbackReason(task.read.staleSteps(), step, pictureOnly));
             // 사진 화면이라 바꾼 것이면 「다른 길」을 찾게 하지 않는다: 이음큐브에서 답을 기다리다 앱을 다시 열어 같은 질문을 세 번 보냄(2026-12-19).
             remember(recent, fallbackNote(task.read.staleSteps(), pictureOnly));
           }
@@ -721,7 +724,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             if (!task.autoEye || FALLBACK_EYE.equals(task.eye)) throw eyeFailed;
             log.warn("phone eye failed, falling back type={}", eyeFailed.getClass().getSimpleName());
             task.eye = FALLBACK_EYE;
-            log(userId, runId, step, "loop", "eye_fallback");
+            log(userId, runId, step, "loop", "eye_fallback_error");
             move = brain.next(told, seenNow, jpeg, task.eye);
           }
           task.spend.add(move.spend());
@@ -1065,9 +1068,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 continue;
               }
               try {
-                links.call(userId, PortalProtocol.enter());
-                remember(recent, "엔터를 눌렀음");
-                log(userId, runId, step, "enter", "ok");
+                var pressed = links.call(userId, PortalProtocol.enter());
+                remember(recent, "엔터를 눌렀음. 주소 줄이면 파란 링크·카드가 생겼는지 화면으로 확인할 것");
+                log(userId, runId, step, "enter", enterOutcome(pressed));
               } catch (RuntimeException unsupported) {
                 remember(recent, "이 휴대폰 코디 손은 엔터 누르기를 아직 몰라요(코디 앱 0.4.57 이상 필요). 키보드의 엔터 키를 화면에서 찾아 누를 것");
                 log(userId, runId, step, "enter", "unsupported");
@@ -1664,6 +1667,21 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static final int THIN_TEXT_CHARS = 150;
 
   /** 눈을 바꿀 때 남기는 말. 맴돌아서 바꾼 것만 다른 길을 찾게 하고, 사진 화면이라 바꾼 것은 하던 일을 그대로 잇게 한다. */
+  /** 눈을 바꾼 까닭(기록용): 사진 화면·맴돎·걸음 수. */
+  static String fallbackReason(int staleSteps, int step, boolean pictureOnly) {
+    if (staleSteps >= 2) return "stale";
+    if (step > FALLBACK_AFTER_STEPS) return "steps";
+    return pictureOnly ? "picture" : "other";
+  }
+
+  /** 코디 손이 엔터를 어떻게 눌렀는지(키보드 ↵ 키 / IME 명령) 기록용 이름. 예전 앱은 "ok"만 준다. */
+  static String enterOutcome(tools.jackson.databind.JsonNode pressed) {
+    String text = pressed == null ? "" : pressed.isString() ? pressed.asString() : pressed.path("result").asString("");
+    if (text.endsWith(":key")) return "ok_key";
+    if (text.endsWith(":ime")) return "ok_ime";
+    return "ok";
+  }
+
   static String fallbackNote(int staleSteps, boolean pictureOnly) {
     if (pictureOnly && staleSteps < 2)
       return "글을 알려 주지 않는 화면이라 더 꼼꼼한 눈으로 바꿔 이어 감. 하던 일을 그대로 이어 가고, 답을 기다리는 중이면 phone_screen으로 기다릴 것(앱을 다시 열거나 같은 질문을 다시 보내지 말 것)";
