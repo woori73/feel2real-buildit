@@ -34,6 +34,19 @@ class PhoneBlindSpotTest {
   }
 
   @Test
+  void givenOnlyBottomMenuButtons_whenBlindAiScreen_thenSpotAllowed() {
+    // given: 이음큐브처럼 아래 메뉴(홈·일정·발견·공공·마이)만 글로 오고 입력칸·답은 사진에만 있음
+    var menu = java.util.stream.Stream.of("홈", "일정", "발견", "공공", "마이")
+        .map(t -> new PhoneScreen.Node(1, "Button", t, "", "", 0, 2250, 200, 2350, true, false, false, false)).toList();
+    var eumcube = new PhoneScreen("이음큐브", "net.daum.moai", false, 1080, 2400, menu);
+    var topButton = new PhoneScreen("이음큐브", "net.daum.moai", false, 1080, 2400,
+        List.of(new PhoneScreen.Node(1, "Button", "보내기", "", "", 900, 1500, 1000, 1600, true, false, false, false)));
+    // when / then: 아래 메뉴만이면 사진 위치로 누르고, 위쪽에 단추가 글로 오면 번호로 누른다
+    assertThat(PhoneTaskLoop.blindAiScreen(eumcube)).isTrue();
+    assertThat(PhoneTaskLoop.blindAiScreen(topButton)).isFalse();
+  }
+
+  @Test
   void givenPermille_whenSpot_thenScreenPointOrNullOutOfRange() {
     // given
     var screen = new PhoneScreen("에이닷올", "com.skt.nugu.apollo", false, 1080, 2400, List.of());

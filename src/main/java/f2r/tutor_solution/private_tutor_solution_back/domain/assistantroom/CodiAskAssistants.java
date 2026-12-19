@@ -217,9 +217,15 @@ public class CodiAskAssistants {
    * 코디 손이 화면으로 대신 물을 비서: 휴대폰 앱이 있고, 비서방에 스스로 쓰지 못하는 비서(읽기만 하는 READ)이거나
    * 아직 비서방에 들어온 적이 없는 비서. 이미 비서방에 쓰는 비서는 지금처럼 스스로 답을 올린다.
    */
+  /**
+   * 비서방에 쓸 때마다 그 앱이 원장 승인을 묻는 비서(버드, 2026-12-19 실사용: 「승인이 필요해요」 알림만 비서방에 올라옴).
+   * 코디 손이 화면에서 답을 읽어 옮기면 묻지 않고 끝난다.
+   */
+  static final java.util.Set<String> ASKS_EACH_WRITE = java.util.Set.of("naver-bud");
+
   static boolean screenRelay(AssistantCatalog.Entry entry, java.util.Set<String> active) {
     if (entry.androidPackage() == null) return false;
-    return entry.join() == AssistantCatalog.Join.READ || !active.contains(entry.id());
+    return entry.join() == AssistantCatalog.Join.READ || !active.contains(entry.id()) || ASKS_EACH_WRITE.contains(entry.id());
   }
 
   static String summary(String question, List<Target> targets) {

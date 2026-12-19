@@ -2401,8 +2401,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   /** 번호를 매길 단추·입력칸이 하나도 없는 AI 비서 앱 화면인가(화면 크기를 알아야 한다). */
   static boolean blindAiScreen(PhoneScreen screen) {
-    return screen != null && screen.width() > 0 && screen.height() > 0 && PhoneAiChannels.aiApp(screen) != null
-        && screen.nodes().stream().noneMatch(n -> n.clickable() || n.editable());
+    if (screen == null || screen.width() <= 0 || screen.height() <= 0 || PhoneAiChannels.aiApp(screen) == null) return false;
+    if (screen.nodes().stream().anyMatch(PhoneScreen.Node::editable)) return false;
+    // 아래 메뉴 단추 몇 개만 글로 주고 입력칸·답은 사진에만 있는 앱(이음큐브, 2026-12-19: 사진 위치 누르기가 거절돼 길게 누르기만 25걸음)도 넣는다.
+    // 단, 눌러지는 것이 화면 맨 아래 메뉴줄에만 있을 때(위쪽에 단추가 글로 오면 번호로 누른다).
+    int tabBar = (int) (screen.height() * 0.85);
+    return screen.nodes().stream().noneMatch(PhoneScreen.Node::clickable)
+        || (screen.nodes().stream().filter(PhoneScreen.Node::clickable).allMatch(n -> n.top() >= tabBar)
+            && pictureOnly(screen.nodes().stream().map(PhoneScreen.Node::label).toList()));
   }
 
   /** 사진 위치(왼쪽 위 0, 오른쪽 아래 1000 비율)를 화면 점으로. 범위 밖이거나 숫자가 아니면 null. */
