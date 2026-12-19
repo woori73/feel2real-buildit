@@ -106,6 +106,24 @@ public class HandsGestureTest {
     assertFalse(HandsGesture.enterKey(null));
   }
 
+  @Test
+  public void givenKeyboardSizedOrCenterBox_whenEnterKeyBox_thenRejected() {
+    // given: 키보드 0,1600~1080,2400
+    int[] keyboard = {0, 1600, 1080, 2400};
+    // when / then: 오른쪽 아래 작은 키는 맞음, 키보드 전체·가운데(숫자 5 자리) 칸은 아님
+    assertTrue(HandsGesture.enterKeyBox(new int[] {950, 2150, 1075, 2290}, keyboard));
+    assertFalse(HandsGesture.enterKeyBox(new int[] {0, 1600, 1080, 2400}, keyboard));
+    assertFalse(HandsGesture.enterKeyBox(new int[] {480, 1620, 600, 1740}, keyboard));
+  }
+
+  @Test
+  public void givenFiveInsertedInsteadOfEnter_whenAddedText_thenFiveReported() {
+    // given / when / then
+    assertEquals("5", HandsGesture.addedText("마감 다음 날", "마감 다음5 날"));
+    assertEquals("", HandsGesture.addedText("주소 https://a.kr", "주소 https://a.kr\n"));
+    assertEquals("", HandsGesture.addedText("같음", "같음"));
+  }
+
   private static void assertSegment(HandsGesture.Segment s, int fx, int fy, int tx, int ty, long ms) {
     assertEquals(fx, s.fromX);
     assertEquals(fy, s.fromY);

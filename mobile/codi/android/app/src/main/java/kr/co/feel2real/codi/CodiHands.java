@@ -461,10 +461,17 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (key != null) {
       android.graphics.Rect box = new android.graphics.Rect();
       key.getBoundsInScreen(box);
-      if (!box.isEmpty()) {
-        gesture(line(box.centerX(), box.centerY(), box.centerX(), box.centerY()), 60);
-        return "ok:key";
+      AccessibilityNodeInfo field = inputField();
+      String before = field == null ? null : text(field.getText());
+      gesture(line(box.centerX(), box.centerY(), box.centerX(), box.centerY()), 60);
+      // 엔터 대신 다른 글자가 들어갔는지 본다(웹 편집기가 글을 알려 줄 때만 알 수 있음).
+      if (field != null && before != null) {
+        Thread.sleep(400);
+        field.refresh();
+        String added = HandsGesture.addedText(before, text(field.getText()));
+        if (!added.isEmpty()) return "typed:" + (added.length() > 8 ? added.substring(0, 8) : added);
       }
+      return "ok:key";
     }
     if (Build.VERSION.SDK_INT < 30) throw new IllegalStateException("enter_unsupported");
     AccessibilityNodeInfo field = inputField();
@@ -478,7 +485,10 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     try {
       for (AccessibilityWindowInfo window : getWindows()) {
         if (window.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
-        AccessibilityNodeInfo found = enterKeyIn(window.getRoot(), 0);
+        android.graphics.Rect area = new android.graphics.Rect();
+        window.getBoundsInScreen(area);
+        AccessibilityNodeInfo found = enterKeyIn(window.getRoot(), 0,
+            new int[] {area.left, area.top, area.right, area.bottom});
         if (found != null) return found;
       }
     } catch (RuntimeException ignored) {
@@ -487,13 +497,16 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     return null;
   }
 
-  private static AccessibilityNodeInfo enterKeyIn(AccessibilityNodeInfo node, int depth) {
+  private static AccessibilityNodeInfo enterKeyIn(AccessibilityNodeInfo node, int depth, int[] keyboard) {
     if (node == null || depth > 30) return null;
     if (node.isVisibleToUser()
-        && (HandsGesture.enterKey(text(node.getContentDescription())) || HandsGesture.enterKey(text(node.getText()))))
-      return node;
+        && (HandsGesture.enterKey(text(node.getContentDescription())) || HandsGesture.enterKey(text(node.getText())))) {
+      android.graphics.Rect box = new android.graphics.Rect();
+      node.getBoundsInScreen(box);
+      if (HandsGesture.enterKeyBox(new int[] {box.left, box.top, box.right, box.bottom}, keyboard)) return node;
+    }
     for (int i = 0; i < node.getChildCount(); i++) {
-      AccessibilityNodeInfo found = enterKeyIn(node.getChild(i), depth + 1);
+      AccessibilityNodeInfo found = enterKeyIn(node.getChild(i), depth + 1, keyboard);
       if (found != null) return found;
     }
     return null;

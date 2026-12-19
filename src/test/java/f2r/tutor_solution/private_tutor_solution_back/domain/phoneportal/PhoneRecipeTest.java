@@ -109,4 +109,12 @@ class PhoneRecipeTest {
     assertThat(PhoneRecipe.replay("원장님이 승인한 단추를 눌렀음: 보내기", none)).isNull();
     assertThat(PhoneRecipe.replay(null, none)).isNull();
   }
+
+  @Test
+  void givenGoalWithRecipeTag_whenNamed_thenTrueOtherwiseFalse() {
+    // given / when / then
+    assertThat(PhoneRecipe.named("[레시피: 블로그 시리즈 발행] 2-② 올리기")).isTrue();
+    assertThat(PhoneRecipe.named("블로그에 글 올리기")).isFalse();
+    assertThat(PhoneRecipe.named(null)).isFalse();
+  }
 }
