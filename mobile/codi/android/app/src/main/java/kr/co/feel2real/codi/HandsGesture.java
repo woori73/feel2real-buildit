@@ -122,4 +122,29 @@ final class HandsGesture {
     return l.equals("enter") || l.equals("return") || l.equals("↵") || l.equals("엔터") || l.equals("줄 바꿈")
         || l.equals("줄바꿈") || l.equals("새 줄") || l.startsWith("enter ") || l.startsWith("엔터 ");
   }
+
+  /**
+   * 찾은 엔터 키 칸이 진짜 키 하나인가: 키보드 오른쪽(가로 60% 넘어)에 있고 키보드의 35% 폭·40% 높이보다 작아야 한다. 삼성 키보드에서 큰 칸
+   * (키보드 전체)의 가운데를 눌러 엔터 대신 숫자 5가 들어갔다(원장 2026-12-19 11-⑦·2-①). 좌표는 {왼, 위, 오른, 아래}.
+   */
+  static boolean enterKeyBox(int[] key, int[] keyboard) {
+    if (key == null || keyboard == null || key.length < 4 || keyboard.length < 4) return false;
+    int kw = keyboard[2] - keyboard[0], kh = keyboard[3] - keyboard[1];
+    int w = key[2] - key[0], h = key[3] - key[1];
+    if (kw <= 0 || kh <= 0 || w <= 0 || h <= 0) return false;
+    int cx = (key[0] + key[2]) / 2, cy = (key[1] + key[3]) / 2;
+    boolean inside = cx >= keyboard[0] && cx <= keyboard[2] && cy >= keyboard[1] && cy <= keyboard[3];
+    return inside && w <= kw * 35 / 100 && h <= kh * 40 / 100 && cx >= keyboard[0] + kw * 60 / 100;
+  }
+
+  /** 엔터 전후 글을 견줘 새로 들어간 글자(빈칸·줄바꿈 뺌). 없으면 "". 앞뒤 같은 부분을 빼고 남은 가운데만 본다. */
+  static String addedText(String before, String after) {
+    String b = before == null ? "" : before, a = after == null ? "" : after;
+    if (a.length() <= b.length()) return "";
+    int p = 0;
+    while (p < b.length() && b.charAt(p) == a.charAt(p)) p++;
+    int sa = a.length(), sb = b.length();
+    while (sb > p && sa > p && b.charAt(sb - 1) == a.charAt(sa - 1)) { sa--; sb--; }
+    return a.substring(p, sa).replaceAll("\\s", "");
+  }
 }

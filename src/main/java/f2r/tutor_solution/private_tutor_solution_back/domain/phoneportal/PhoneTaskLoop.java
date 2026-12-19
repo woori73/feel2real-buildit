@@ -95,6 +95,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile boolean autoEye;
     /** 지난 걸음의 화면 사진(글을 알려 주지 않는 앱에서 화면이 바뀌었는지 본다). */
     volatile String lastPicture;
+    /** 엔터 대신 글에 들어간 글자(키보드 다른 키가 눌림). 있으면 끝 보고에 「확인 필요」를 붙인다. */
+    volatile String strayText;
     /** 이번 작업의 모델 비용 합계. */
     final PhoneSpendTally spend = new PhoneSpendTally();
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -695,7 +697,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             return wrapUp(userId, task, Status.STEP_LIMIT, "같은 화면이 되풀이돼 읽기를 멈췄어요.", shots, step - 1);
           }
           boolean pictureOnly = pictureOnly(readable.readable());
-          String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step, pictureOnly);
+          // 「[레시피: …]」 일(블로그 시리즈처럼 같은 순서)은 편집 중 글이 안 바뀌어도 맴도는 것이 아니다: 걸음 수·오류로만 바꾼다
+          // (원장 2026-12-19 2-① 발행·수정이 비워 둔 눈인데 테라로 끝남).
+          boolean trained = PhoneRecipe.named(task.goal);
+          String switched = fallbackEye(task.autoEye, task.eye, trained ? 0 : task.read.staleSteps(), step, !trained && pictureOnly);
           if (switched != null) {
             task.eye = switched;
             log(userId, runId, step, "loop", "eye_fallback_" + fallbackReason(task.read.staleSteps(), step, pictureOnly));
@@ -765,7 +770,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               // 코디 화면으로 돌아가지 않는다: 원장님은 그 앱을 보고 있고, 결과는 그 화면 말풍선에 보인다(원장 2026-12-16).
               // 나중에 코디에서 「화면 읽어 줘」 하면 이 앱을 읽게 기억만 한다.
               rememberApp(userId, last.packageName());
-              return result(Status.DONE, clip(text(args.get("result")), RESULT_LIMIT), null, shots, step);
+              return result(Status.DONE, clip(doneText(text(args.get("result")), task.strayText), RESULT_LIMIT), null, shots, step);
             }
             case "phone_ask_approval", "phone_tap" -> {
               var node = screen.node(number(args.get("node")));
@@ -1069,10 +1074,18 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               }
               try {
                 var pressed = links.call(userId, PortalProtocol.enter());
-                remember(recent, "엔터를 눌렀음. 주소 줄이면 파란 링크·카드가 생겼는지 화면으로 확인할 것");
+                String stray = enterStray(pressed);
+                if (stray != null) {
+                  // 삼성 키보드에서 엔터 대신 숫자 5가 들어감(원장 2026-12-19 11-⑦·2-①). 등록하지 않게 두뇌에 알리고 끝 보고에 남긴다.
+                  task.strayText = stray;
+                  remember(recent, "엔터 대신 글자 「" + stray + "」가 글에 들어갔음. 등록하지 말 것. 그 글자를 지워 원고와 같게 고친 뒤 다시 확인하고,"
+                      + " 못 고치면 phone_done에 그대로 알릴 것. 엔터는 다시 누르지 말 것");
+                } else {
+                  remember(recent, "엔터를 눌렀음. 주소 줄이면 파란 링크·카드가 생겼는지 화면으로 확인할 것");
+                }
                 log(userId, runId, step, "enter", enterOutcome(pressed));
               } catch (RuntimeException unsupported) {
-                remember(recent, "이 휴대폰 코디 손은 엔터 누르기를 아직 몰라요(코디 앱 0.4.57 이상 필요). 키보드의 엔터 키를 화면에서 찾아 누를 것");
+                remember(recent, "이 휴대폰 코디 손은 엔터를 누르지 못했어요. 키보드를 사진 위치로 누르지 말고(다른 글자가 들어감) 그대로 두고 phone_done에 알릴 것");
                 log(userId, runId, step, "enter", "unsupported");
               }
             }
@@ -1674,11 +1687,26 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return pictureOnly ? "picture" : "other";
   }
 
+  /** 코디 손이 엔터 대신 글자가 들어갔다고 알린 그 글자(「typed:5」), 없으면 null. */
+  static String enterStray(tools.jackson.databind.JsonNode pressed) {
+    String text = pressed == null ? "" : pressed.isString() ? pressed.asString() : pressed.path("result").asString("");
+    if (!text.startsWith("typed:")) return null;
+    String stray = text.substring("typed:".length()).strip();
+    return stray.isEmpty() ? null : stray;
+  }
+
+  /** 끝 보고: 엔터 대신 글자가 들어갔으면 「확인 필요」를 앞에 붙인다(두뇌가 「완료, 링크 확인」이라고만 하지 않게). */
+  static String doneText(String result, String stray) {
+    if (stray == null) return result;
+    return "확인 필요: 엔터 대신 「" + stray + "」가 글에 들어갔을 수 있어요. 본문을 확인해 주세요. " + (result == null ? "" : result);
+  }
+
   /** 코디 손이 엔터를 어떻게 눌렀는지(키보드 ↵ 키 / IME 명령) 기록용 이름. 예전 앱은 "ok"만 준다. */
   static String enterOutcome(tools.jackson.databind.JsonNode pressed) {
     String text = pressed == null ? "" : pressed.isString() ? pressed.asString() : pressed.path("result").asString("");
     if (text.endsWith(":key")) return "ok_key";
     if (text.endsWith(":ime")) return "ok_ime";
+    if (text.startsWith("typed:")) return "typed";
     return "ok";
   }
 

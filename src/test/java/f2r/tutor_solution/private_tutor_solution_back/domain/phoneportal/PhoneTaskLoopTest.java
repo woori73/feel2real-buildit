@@ -2098,6 +2098,23 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenHandsTypedFiveInsteadOfEnter_whenEnterStrayAndDoneText_thenDoneSaysCheckNeeded() {
+    // given: 삼성 키보드에서 엔터 대신 5가 들어감(2026-12-19 2-①)
+    var json = tools.jackson.databind.node.JsonNodeFactory.instance;
+
+    // when
+    String stray = PhoneTaskLoop.enterStray(json.textNode("typed:5"));
+    String done = PhoneTaskLoop.doneText("완료, 링크 카드 확인", stray);
+
+    // then: 「완료」만 보고하지 않는다
+    assertThat(stray).isEqualTo("5");
+    assertThat(PhoneTaskLoop.enterOutcome(json.textNode("typed:5"))).isEqualTo("typed");
+    assertThat(done).startsWith("확인 필요: 엔터 대신 「5」").endsWith("완료, 링크 카드 확인");
+    assertThat(PhoneTaskLoop.enterStray(json.textNode("ok:key"))).isNull();
+    assertThat(PhoneTaskLoop.doneText("완료", null)).isEqualTo("완료");
+  }
+
+  @Test
   void givenHandsReplies_whenEnterOutcome_thenMethodNamed() {
     // given
     var json = tools.jackson.databind.node.JsonNodeFactory.instance;

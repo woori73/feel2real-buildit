@@ -34,6 +34,11 @@ final class PhoneRecipe {
   private PhoneRecipe() {}
 
   /** 같은 일을 알아보는 열쇠: 띄어쓰기·문장부호를 뺀 목표 글(100자). 카드처럼 같은 말로 시키는 일이 그대로 맞는다. */
+  /** 「[레시피: 이름]」이 붙은 길들인 일인가(같은 순서를 되풀이하는 일). */
+  static boolean named(String goal) {
+    return goal != null && NAMED.matcher(goal).find();
+  }
+
   static String key(String goal) {
     // 「[레시피: 블로그 시리즈 발행]」처럼 이름을 붙이면 글(제목·본문)이 달라도 같은 일로 본다(원장 2026-12-19 블로그 96편 반복 발행).
     var named = NAMED.matcher(goal == null ? "" : goal);
