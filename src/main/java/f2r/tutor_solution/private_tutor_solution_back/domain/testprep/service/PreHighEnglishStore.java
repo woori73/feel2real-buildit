@@ -8,6 +8,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -35,7 +37,13 @@ public class PreHighEnglishStore {
   public record Round(int number, List<Reading> reading, List<Word> words) {}
   public record RoundInfo(int number, int words) {}
 
+  /** 1·5부 독해 [어휘] 줄을 사람이 고른 것(2026-12-19). 키 「부-회-문항」(예 1-1-1), 값은 「[어휘] 」 뒤 글. 빈 글이면 줄을 붙이지 않는다. */
+  static final String READING_VOCABULARY = "pre-high-english/reading-vocabulary.json";
+
+  public record ExplanationRow(int round, int item, String explanation, String served) {}
+
   private final ObjectMapper json;
+  private Map<String, String> readingVocabulary;
   private final Path directory;
   private volatile List<Round> rounds = List.of();
   private volatile List<Round> grade2Rounds = List.of();
@@ -47,6 +55,7 @@ public class PreHighEnglishStore {
       @Value("${app.pre-high-english.dir:${user.home}/pre-high-english}") String directory) throws IOException {
     this.json = json;
     this.directory = Path.of(directory);
+    this.readingVocabulary = loadReadingVocabulary(json);
     Path current = this.directory.resolve("rounds.json");
     if (Files.isRegularFile(current)) rounds = readPackage(Files.readAllBytes(current), false, false);
     Path revisedGrade2 = this.directory.resolve(GRADE2_PACKAGE);
@@ -72,21 +81,67 @@ public class PreHighEnglishStore {
   /** 응시 중인 회차와 같은 사본을 돌려주도록 한 번만 만든다(controller가 같은 Round인지 비교한다). */
   private synchronized List<Round> glossed(boolean grade2) {
     if (grade2) {
-      if (glossedGrade2Rounds == null) glossedGrade2Rounds = withVocabulary(grade2Rounds);
+      if (glossedGrade2Rounds == null) glossedGrade2Rounds = withVocabulary(grade2Rounds, 5);
       return glossedGrade2Rounds;
     }
-    if (glossedRounds == null) glossedRounds = withVocabulary(rounds);
+    if (glossedRounds == null) glossedRounds = withVocabulary(rounds, 1);
     return glossedRounds;
   }
 
-  /** 1·5부 독해 해설에 [어휘] 줄을 붙인 사본(올린 자료 파일은 그대로 둔다). 사전이 없으면 원본. */
-  List<Round> withVocabulary(List<Round> source) {
-    if (glossSource == null) return source;
-    PreHighWordGloss gloss = glossSource.get();
-    return source.stream().map(round -> new Round(round.number(), round.reading().stream()
-        .map(item -> new Reading(item.image(), item.passage(), item.answer(),
-            gloss.withVocabulary(item.explanation()), item.marks()))
-        .toList(), round.words())).toList();
+  /**
+   * 1·5부 독해 해설에 [어휘] 줄을 붙인 사본(올린 자료 파일은 그대로 둔다). 사람이 고른 줄(reading-vocabulary.json)이 있으면 그것을,
+   * 없으면 사전(PreHighWordGloss)으로 만든 줄을 쓴다. 해설에 이미 [어휘] 줄이 있으면 그대로다.
+   */
+  List<Round> withVocabulary(List<Round> source, int part) {
+    PreHighWordGloss gloss = glossSource == null ? null : glossSource.get();
+    if (gloss == null && readingVocabulary.isEmpty()) return source;
+    return source.stream().map(round -> {
+      List<Reading> items = new java.util.ArrayList<>();
+      for (int i = 0; i < round.reading().size(); i++) {
+        Reading item = round.reading().get(i);
+        items.add(new Reading(item.image(), item.passage(), item.answer(),
+            vocabulary(item.explanation(), part, round.number(), i + 1, gloss), item.marks()));
+      }
+      return new Round(round.number(), List.copyOf(items), round.words());
+    }).toList();
+  }
+
+  private String vocabulary(String explanation, int part, int round, int item, PreHighWordGloss gloss) {
+    if (explanation == null || explanation.contains("[어휘]")) return explanation;
+    String chosen = readingVocabulary.get(part + "-" + round + "-" + item);
+    if (chosen != null) return chosen.isBlank() ? explanation : explanation.stripTrailing() + "\n[어휘] " + chosen.strip();
+    return gloss == null ? explanation : gloss.withVocabulary(explanation);
+  }
+
+  /** 관리자 점검용: 1부(part=1)·5부(part=5) 독해 해설 원문과 학생에게 보이는 해설. 그림은 주지 않는다. */
+  public List<ExplanationRow> explanations(int part) {
+    List<Round> raw = part == 5 ? grade2Rounds : rounds;
+    List<ExplanationRow> rows = new java.util.ArrayList<>();
+    for (Round round : raw) {
+      Round shown = part == 5 ? getGrade2(round.number()) : get(round.number());
+      for (int i = 0; i < round.reading().size(); i++) {
+        rows.add(new ExplanationRow(round.number(), i + 1, round.reading().get(i).explanation(),
+            shown.reading().get(i).explanation()));
+      }
+    }
+    return rows;
+  }
+
+  /** 테스트용: 사람이 고른 [어휘] 줄을 바꾼다. */
+  synchronized void useReadingVocabulary(Map<String, String> chosen) {
+    readingVocabulary = Map.copyOf(chosen);
+    glossedRounds = null;
+    glossedGrade2Rounds = null;
+  }
+
+  static Map<String, String> loadReadingVocabulary(ObjectMapper json) throws IOException {
+    var resource = new ClassPathResource(READING_VOCABULARY);
+    if (!resource.exists()) return Map.of();
+    try (var in = resource.getInputStream()) {
+      Map<String, String> loaded = json.readValue(in,
+          json.getTypeFactory().constructMapType(Map.class, String.class, String.class));
+      return loaded == null ? Map.of() : Map.copyOf(loaded);
+    }
   }
 
   @Autowired(required = false)
