@@ -600,4 +600,12 @@ class CodiAskAssistantsTest {
     org.assertj.core.api.Assertions.assertThat(out).containsEntry("roomId", 7L).containsEntry("afterPostId", 812L);
     org.assertj.core.api.Assertions.assertThat(none).isEmpty();
   }
+
+  @Test
+  void givenBirdAlreadyInRoom_whenScreenRelay_thenCodiReadsAnswer() {
+    // given: 버드는 비서방에 쓸 때마다 앱이 승인을 묻는다
+    var bird = catalog.find("naver-bud").orElseThrow();
+    // when / then: 비서방에 들어온 적이 있어도 코디 손이 화면에서 답을 읽어 옮긴다
+    assertThat(CodiAskAssistants.screenRelay(bird, java.util.Set.of("naver-bud"))).isTrue();
+  }
 }
