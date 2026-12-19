@@ -57,6 +57,10 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<FactoryUploadTickets> factoryUploadTickets;
 
+  /** begin_csat_bank_upload가 발급하는 문제은행 업로드 표(30분, 여러 번). */
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<McpCsatBankTickets> csatBankTickets;
+
   /** 학생명단 원본(실명)이 있는 Studio 프로젝트. 일반 Studio 도구로는 어떤 scope로도 열지 않고 집계 도구만 허용한다. */
   static final String STUDENT_ROSTER_PROJECT = "student-roster";
 
@@ -299,6 +303,7 @@ public class McpGateway {
           "submit_studio_review",
           "upload_studio_asset",
           "begin_studio_upload",
+          "begin_csat_bank_upload",
           "create_studio_task",
           "update_studio_task");
 
@@ -311,6 +316,7 @@ public class McpGateway {
           "submit_studio_review",
           "upload_studio_asset",
           "begin_studio_upload",
+          "begin_csat_bank_upload",
           "create_studio_task",
           "update_studio_task");
 
@@ -729,6 +735,15 @@ public class McpGateway {
                 + " 등록하고 결과(revisionId·SHA)를 응답합니다. 승인·덮어쓰기는 없습니다. studio:propose 동의 필요.",
             begin,
             List.of("workId", "versionLabel", "changeNote", "filename")));
+    out.add(
+        writeTool(
+            "begin_csat_bank_upload",
+            "셸이 있는 클라이언트(Claude Code 등)가 수능영어 Wiki ⑥ 유형별 문제은행에 문항 묶음(JSON)과 듣기 mp3를 MCP 인자 없이"
+                + " 넣기 위한 표를 받습니다. 표는 30분 동안 여러 번 쓸 수 있고, 문항 넣기(POST items, {\"items\":[...]} 500개씩)와"
+                + " 문항 key로 mp3 넣기(POST audio?bank_key=, multipart file) 두 곳에만 쓰입니다. 같은 key는 고쳐 쓰고 지우기는"
+                + " 없습니다. 쓰기 권한은 원장 작업 공간 계정에만 있습니다. studio:propose 동의 필요.",
+            Map.of(),
+            List.of()));
     out.add(
         writeTool(
             "create_studio_task",
@@ -2217,6 +2232,32 @@ public class McpGateway {
               "curl -sS -X POST \"" + url + "\" -H \"" + McpStudioUploadController.TICKET_HEADER + ": " + ticket
                   + "\" -H \"Content-Type: application/octet-stream\" --data-binary @<local file path>");
           out.put("note", "티켓은 한 번만 쓸 수 있습니다. 응답 JSON이 upload_studio_asset 결과(revisionId·SHA)입니다.");
+          return out;
+        }
+      case "begin_csat_bank_upload":
+        {
+          var bank = csatBankTickets == null ? null : csatBankTickets.getIfAvailable();
+          if (bank == null) throw McpOAuth.error(503, "upload_ticket_unavailable");
+          String ticket = bank.issue(identity);
+          String base = (oauth == null ? "" : oauth.base()) + "/mcp/csat-bank";
+          var out = new LinkedHashMap<String, Object>();
+          out.put("status", "upload_ready");
+          out.put("items_url", base + "/items");
+          out.put("audio_url", base + "/audio?bank_key=<문항 key, URL 인코딩>");
+          out.put("method", "POST");
+          out.put("ticket_header", McpCsatBankUploadController.TICKET_HEADER);
+          out.put("ticket", ticket);
+          out.put("max_bytes_per_request", McpCsatBankUploadController.MAX_BYTES);
+          out.put("expires_in_seconds", McpCsatBankTickets.TTL.toSeconds());
+          out.put(
+              "curl_items",
+              "curl -sS -X POST \"" + base + "/items\" -H \"" + McpCsatBankUploadController.TICKET_HEADER + ": " + ticket
+                  + "\" -H \"Content-Type: application/json\" --data-binary @<items.json>");
+          out.put(
+              "curl_audio",
+              "curl -sS -X POST \"" + base + "/audio?bank_key=<key>\" -H \"" + McpCsatBankUploadController.TICKET_HEADER
+                  + ": " + ticket + "\" -F \"file=@<file.mp3>;type=audio/mpeg\"");
+          out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항은 500개씩, mp3는 한 개씩 보내세요.");
           return out;
         }
       case "create_studio_task":

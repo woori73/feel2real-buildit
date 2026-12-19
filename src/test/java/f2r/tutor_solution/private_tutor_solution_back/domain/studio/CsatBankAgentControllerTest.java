@@ -17,14 +17,15 @@ import org.springframework.web.server.ResponseStatusException;
 class CsatBankAgentControllerTest {
   private final StudioAgentController agent = mock(StudioAgentController.class);
   private final WikiIdentitySigner signer = new WikiIdentitySigner("test-identity-secret-0123456789-abcdef");
-  private final CsatBankAgentController controller = new CsatBankAgentController(agent, signer);
+  private final CsatBankWiki wiki = new CsatBankWiki(signer);
+  private final CsatBankAgentController controller = new CsatBankAgentController(agent, wiki);
   private final AuthenticatedPrincipal modu = new AuthenticatedPrincipal(7L, "modu", "TUTOR", null);
 
   @Test
   void givenPrincipal_whenBuild_thenFixedWikiPathAndSignedIdentity() {
     // given: 운영 계정 신원
     // when: 문항 넣기 요청을 만든다
-    var request = controller.build("POST", "/api/csat/bank/items", "application/json", "{}".getBytes(), modu);
+    var request = wiki.build("POST", "/api/csat/bank/items", "application/json", "{}".getBytes(), modu);
     // then: Wiki 문제은행 경로로 가고 운영 계정 서명이 붙는다
     assertEquals("http://127.0.0.1:8000/api/csat/bank/items", request.uri().toString());
     assertEquals("POST", request.method());
