@@ -256,4 +256,16 @@
     <!-- 「코디 도우미 설치하고 연결」: 서명 지문이 맞는 도우미 APK 하나만 시스템 설치 창으로 설치한다(「설치」는 사람).
          스토어판에서 이 줄을 빼면 예전처럼 브라우저·스토어 설치로 돌아간다(CodiHelperPlugin.canInstall). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 시험 감시 모드(원장 2026-12-19): 시험 중 주변 와이파이 핫스팟·스마트안경 블루투스 신호를 읽어 새로 나타난 것만 감독관에게 알린다.
+         이름·주소는 밖으로 보내지 않고 위치로 쓰지 않는다(ExamWatch). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 </manifest>

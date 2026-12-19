@@ -26,6 +26,15 @@
   - `src/test/js/exam_security_lens.test.js`
 - 운영 배포는 승인(결정 D3)을 받아 2026-11-20에 했다(PR #1127).
 
+### 시험 감시 모드 (2026-12-19, 원장 지시 「시험 감시 모드 만들기」)
+
+- 주소: `/easy/exam-security/watch` (ADMIN 전용, **코디 앱 0.4.59 이상**에서 연다). 렌즈 찾기 화면 아래 안내에서 들어간다.
+- 하는 일: 빈 교실에서 [기준 재기] → 시험 중 [감시 시작]이면 약 40초마다 코디 앱이 주변 와이파이·블루투스(BLE)를 읽고, 기준에 없던 신호 중 **가까운 것(-70dBm 이상)** 과 **휴대폰 핫스팟처럼 보이는 와이파이·알려진 스마트안경 BLE**(거리 무관)를 「확인 필요」로 알린다. 화면은 켜 둔다(Wake Lock).
+- 가림: 코디 앱(`ExamWatch`·`CodiExamWatchPlugin`)이 와이파이 이름(SSID)·주소(MAC)를 감시마다 새 소금을 섞은 짧은 해시로 바꿔 종류·세기만 넘긴다. 서버로 보내지 않는다(L9).
+- 권한: Android 13+ `NEARBY_WIFI_DEVICES`·`BLUETOOTH_SCAN`(위치로 쓰지 않음 표시), 12 이하는 위치 권한. 안드로이드가 와이파이 새로 찾기를 2분에 4번으로 막으므로 간격은 40초.
+- 못 잡는 것은 [LIMITS.md](LIMITS.md) L1·L2·L6·L7·L18·L22·L23 그대로다. 옆 교실 기기가 섞일 수 있다(F3).
+- 파일: `templates/easy/exam_security_watch.html`, `static/js/exam_security_watch.js`, `src/test/js/exam_security_watch.test.js`, `mobile/codi/.../ExamWatch.java`·`CodiExamWatchPlugin.java`.
+
 ## 결정 필요
 
 지시서 7장대로 한 번에 모았다. 이 목록 전에는 아무것도 사거나 쓰거나 배포하지 않았다.
