@@ -300,8 +300,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   /** 기본 눈으로 시작한 작업이 맴돌거나 오래 걸리면 바꿀 눈, 아니면 null. 한 번만 바꾼다. */
   static String fallbackEye(boolean autoEye, String eye, int staleSteps, int step) {
+    return fallbackEye(autoEye, eye, staleSteps, step, false);
+  }
+
+  /**
+   * 글을 거의 알려 주지 않는 앱(사진 위치로 눌러야 함)은 2걸음째부터 꼼꼼한 눈으로 바꾼다. 기본 눈은 사진 위치 누르기에 약해 입력칸만
+   * 길게 눌렀다(2026-12-19 이음큐브 25걸음).
+   */
+  static String fallbackEye(boolean autoEye, String eye, int staleSteps, int step, boolean pictureOnly) {
     if (!autoEye || !DEFAULT_EYE.equals(eye)) return null;
-    return staleSteps >= 2 || step > FALLBACK_AFTER_STEPS ? FALLBACK_EYE : null;
+    return staleSteps >= 2 || step > FALLBACK_AFTER_STEPS || (pictureOnly && step >= 2) ? FALLBACK_EYE : null;
   }
   /** 이만큼 이어지면 같은 글을 되풀이해 읽는 것으로 보고 멈춘다(읽은 글은 남김). */
   static final int READ_STALE_STOP = 6;
@@ -683,7 +691,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             log(userId, runId, step, "loop", "read_repeat");
             return wrapUp(userId, task, Status.STEP_LIMIT, "같은 화면이 되풀이돼 읽기를 멈췄어요.", shots, step - 1);
           }
-          String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step);
+          String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step, pictureOnly(readable.readable()));
           if (switched != null) {
             task.eye = switched;
             log(userId, runId, step, "loop", "eye_fallback");
@@ -1636,12 +1644,23 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** 화면 글이 이보다 짧으면 「글을 알려 주지 않는 앱」으로 본다(아래 메뉴 이름 정도). */
   static final int THIN_TEXT_CHARS = 150;
 
+  /** 화면 글이 이보다 짧으면 사진 위치로만 누를 수 있는 앱이다(아래 메뉴 이름 몇 개뿐). */
+  static final int PICTURE_ONLY_CHARS = 60;
+
+  static boolean pictureOnly(List<String> lines) {
+    return textChars(lines) < PICTURE_ONLY_CHARS;
+  }
+
+  private static int textChars(List<String> lines) {
+    int chars = 0;
+    if (lines != null) for (String line : lines) chars += line == null ? 0 : line.strip().length();
+    return chars;
+  }
+
   /** 글이 거의 없는 화면에서 사진이 지난 걸음과 다르면 화면이 바뀐 것이다(밀어 내려 읽기·답 나옴). */
   static boolean pictureMoved(List<String> lines, String before, String now) {
     if (before == null || now == null || before.equals(now)) return false;
-    int chars = 0;
-    if (lines != null) for (String line : lines) chars += line == null ? 0 : line.strip().length();
-    return chars < THIN_TEXT_CHARS;
+    return textChars(lines) < THIN_TEXT_CHARS;
   }
 
   /** 화면 요소의 글과 자리(40픽셀 칸)를 모은 지문. 끌어 옮기기 전후를 비교해 아이콘이 실제로 옮겨졌는지 본다. */
