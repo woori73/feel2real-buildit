@@ -27,12 +27,17 @@ final class PhoneRecipe {
       "길게 눌렀음: ", "끌어 옮겼음: ", "원장님이 승인한 단추를 눌렀음: ", "원장님이 보내라고 해서 눌렀음: ");
   /** 「눌렀음: 15 Copilot」의 화면 번호(화면마다 바뀜). */
   private static final Pattern NODE_NUMBER = Pattern.compile("(: )\\d+ ?");
+  /** 목표 안의 레시피 이름 표시: [레시피: 이름]. */
+  private static final Pattern NAMED = Pattern.compile("\\[레시피\\s*[:：]\\s*([^\\]]{1,60})\\]");
   private static final Pattern SPACES_PUNCT = Pattern.compile("[\\s\\p{Punct}「」『』·…]+");
 
   private PhoneRecipe() {}
 
   /** 같은 일을 알아보는 열쇠: 띄어쓰기·문장부호를 뺀 목표 글(100자). 카드처럼 같은 말로 시키는 일이 그대로 맞는다. */
   static String key(String goal) {
+    // 「[레시피: 블로그 시리즈 발행]」처럼 이름을 붙이면 글(제목·본문)이 달라도 같은 일로 본다(원장 2026-12-19 블로그 96편 반복 발행).
+    var named = NAMED.matcher(goal == null ? "" : goal);
+    if (named.find()) goal = "레시피" + named.group(1);
     String plain = SPACES_PUNCT.matcher(goal == null ? "" : goal).replaceAll("").toLowerCase(Locale.ROOT);
     return plain.length() <= KEY_LIMIT ? plain : plain.substring(0, KEY_LIMIT);
   }
