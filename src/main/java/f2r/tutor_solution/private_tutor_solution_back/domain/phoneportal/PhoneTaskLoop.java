@@ -93,6 +93,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String eye;
     /** 사용자가 눈을 정하지 않아 기본 눈(하이쿠)으로 시작했다: 막히면 한 번 테라로 바꾼다. */
     volatile boolean autoEye;
+    /** 지난 걸음의 화면 사진(글을 알려 주지 않는 앱에서 화면이 바뀌었는지 본다). */
+    volatile String lastPicture;
     /** 이번 작업의 모델 비용 합계. */
     final PhoneSpendTally spend = new PhoneSpendTally();
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -660,6 +662,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           task.step = step;
           var readable = PhoneScreen.parse(state, PhoneScreen.READ_TEXT);
           task.read.add(readable.readable());
+          // 답 글을 사진에만 보이는 앱(이음큐브, 2026-12-19 실사용: 글이 늘 같아 「되풀이」로 멈추고 비싼 눈으로 바뀜)은 사진이 바뀌면 새 화면으로 본다.
+          if (pictureMoved(readable.readable(), task.lastPicture, jpeg)) task.read.moved();
+          if (jpeg != null) task.lastPicture = jpeg;
           if (beforeDrag != null) {
             // 끌어 옮기기는 글이 그대로라 되풀이로 오해했다(2026-12-18). 코디 손의 「화면 바뀜」 신호는 놓기에 실패해도 아이콘이 제자리로
             // 돌아가는 움직임 때문에 늘 켜졌다(2026-12-19 시험: 32걸음 헛돎). 그래서 아이콘 자리(글과 위치)를 끌기 전과 비교한다.
@@ -1626,6 +1631,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     long user = phone.path("userTouchMsAgo").asLong(-1);
     long codi = phone.path("codiActionMsAgo").asLong(-1);
     return user >= 0 && codi >= 0 && codi < msSinceQuiet && user < codi;
+  }
+
+  /** 화면 글이 이보다 짧으면 「글을 알려 주지 않는 앱」으로 본다(아래 메뉴 이름 정도). */
+  static final int THIN_TEXT_CHARS = 150;
+
+  /** 글이 거의 없는 화면에서 사진이 지난 걸음과 다르면 화면이 바뀐 것이다(밀어 내려 읽기·답 나옴). */
+  static boolean pictureMoved(List<String> lines, String before, String now) {
+    if (before == null || now == null || before.equals(now)) return false;
+    int chars = 0;
+    if (lines != null) for (String line : lines) chars += line == null ? 0 : line.strip().length();
+    return chars < THIN_TEXT_CHARS;
   }
 
   /** 화면 요소의 글과 자리(40픽셀 칸)를 모은 지문. 끌어 옮기기 전후를 비교해 아이콘이 실제로 옮겨졌는지 본다. */
