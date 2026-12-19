@@ -54,8 +54,14 @@
     return { mode: 'idle', goal: '', line: SAY.idle, canStop: false };
   }
 
+  /** /api/dashboard/codi-agent/pending-cards 응답 → 승인 카드 버튼 글(없으면 null, 버튼을 숨긴다). */
+  function cardsLabel(reply) {
+    const count = reply && Number.isInteger(reply.count) ? reply.count : 0;
+    return count > 0 ? '승인 기다리는 카드 ' + count + '건 보기' : null;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { handsMode, handState, nowView, startersView, STARTERS, SAY, VIEW_KEY };
+    module.exports = { handsMode, handState, nowView, startersView, cardsLabel, STARTERS, SAY, VIEW_KEY };
     return;
   }
 
@@ -85,7 +91,19 @@
       stateTimer = setInterval(() => { if (!document.hidden) refreshState(); }, STATE_MS);
     };
 
+    // 숨은 대화창에 온 승인 카드(다른 비서 글을 읽은 AI의 기록 요청 등)를 손 화면에서도 알린다(2026-12-19).
+    async function refreshCards() {
+      const button = el('codiHandsCards');
+      if (!button) return;
+      const label = cardsLabel(await get('/api/dashboard/codi-agent/pending-cards'));
+      button.hidden = !label;
+      if (label) button.textContent = label;
+    }
+
+    const openChat = () => { save('chat'); show(false); window.dispatchEvent(new Event('codi-reload-conversation')); };
+
     async function refreshState() {
+      refreshCards();
       const state = handState(await get('/api/codi/phone'));
       el('codiHandsDot').dataset.tone = state.tone;
       el('codiHandsState').textContent = state.text;
@@ -148,7 +166,8 @@
       input.value = '';
       refreshNow();
     });
-    el('codiHandsChat').addEventListener('click', () => { save('chat'); show(false); });
+    el('codiHandsChat').addEventListener('click', openChat);
+    el('codiHandsCards')?.addEventListener('click', openChat);
     if (back) back.addEventListener('click', () => {
       save(null);
       show(true);

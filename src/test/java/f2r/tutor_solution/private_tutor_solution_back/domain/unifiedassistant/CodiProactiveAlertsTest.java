@@ -96,6 +96,18 @@ class CodiProactiveAlertsTest {
   }
 
   @Test
+  void givenTutorOwner_whenComposingApproval_thenApprovalScreenCanBeOpenedToo() {
+    // given
+    var tutor = new CodiProactiveAlerts.Facts(false, true, 1, 0, 0, null, 0, 0, List.of(), List.of(), List.of());
+
+    // when
+    var approval = CodiProactiveAlerts.compose(tutor).getFirst();
+
+    // then
+    assertThat(approval.actions()).contains(new CodiProactiveAlerts.Action("OPEN", "열기", "/admin/coord/approvals"));
+  }
+
+  @Test
   void givenNothingToDo_whenComposing_thenNoInventedAlert() {
     // given / when / then
     assertThat(CodiProactiveAlerts.compose(facts(0, 0, 0, 0))).isEmpty();

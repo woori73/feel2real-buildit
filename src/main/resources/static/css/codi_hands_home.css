@@ -49,3 +49,5 @@
 .codi-hands-starters li span { color: var(--codi-muted, #5e554c); font-size: var(--codi-t-sm, .875rem); }
 .codi-hands-starters li button { flex: none; min-height: 44px; padding: 0 var(--codi-s4, 16px); border-radius: 12px; border: 1px solid transparent; font: inherit; }
 .codi-hands-starters li button:disabled { opacity: .45; }
+.codi-hands .codi-hands-cards { display: block; width: 100%; margin: 0 0 12px; min-height: 48px; border-radius: 12px; font-weight: 700; }
+.codi-hands .codi-hands-cards[hidden] { display: none; }

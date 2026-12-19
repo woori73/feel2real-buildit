@@ -1099,10 +1099,18 @@ public class CoordinatorService {
 
   @Transactional
   public List<Map<String, Object>> list(AuthenticatedPrincipal p, String baseUrl) {
-    requireAdmin(p);
+    requireOnboardingOperator(p);
     LocalDateTime now = LocalDateTime.now(clock);
     List<Map<String, Object>> out = new ArrayList<>();
     for (CoordJob j : jobs.findTop50ByUserIdOrderByCreatedAtDesc(p.userId())) {
+      if (!"ADMIN".equals(p.role())) {
+        try {
+          access.requireAllowedBusiness(p, j.getBusinessId());
+          requireTutorJob(p, j);
+        } catch (AccessDeniedException | IllegalArgumentException hidden) {
+          continue;
+        }
+      }
       expireIfNeeded(j, now);
       out.add(view(j, baseUrl, true));
     }

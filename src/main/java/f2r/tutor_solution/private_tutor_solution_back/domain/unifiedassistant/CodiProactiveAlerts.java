@@ -366,7 +366,7 @@ class CodiProactiveAlerts {
     var out = new ArrayList<Alert>();
     if (f.pendingApprovals() > 0) {
       var actions = new ArrayList<>(List.of(Action.ask("코디에게 맡기기", "승인 기다리는 초안 보여 줘")));
-      if (f.admin()) actions.add(Action.open("/admin/coord/approvals"));
+      actions.add(Action.open("/admin/coord/approvals")); // 원장(TUTOR)도 자기 초안 승인 화면을 연다(2026-12-19).
       out.add(new Alert("APPROVAL", 90, "제가 만든 초안 " + f.pendingApprovals() + "건이 승인을 기다리고 있어요.",
           "보시고 괜찮으면 승인만 눌러 주세요. 그 전에는 기록하지 않아요.", List.copyOf(actions), "APPROVAL"));
     }

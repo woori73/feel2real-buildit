@@ -457,6 +457,26 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  @DisplayName("given 원장(TUTOR)의 초안 when 승인 화면 목록 then 연결된 학원 초안만 보이고 연결 안 된 학원 초안은 빠진다")
+  void list_tutorSeesOnlyOwnAllowedDrafts() {
+    // given: 코디 앱 원장 계정이 AI가 준 승인 링크를 열 때(2026-12-19 실사용 403)
+    allowPilot();
+    when(attendance.activeEventOn(anyLong(), anyLong(), anyString(), any())).thenReturn(Optional.empty());
+    String jobId = (String) mark(null).get("jobId");
+    when(jobs.findTop50ByUserIdOrderByCreatedAtDesc(5L)).thenReturn(List.of(store.get(jobId)));
+
+    // when
+    List<Map<String, Object>> shown = service.list(PILOT, "");
+    when(access.requireAllowedBusiness(PILOT, 3L)).thenThrow(new AccessDeniedException("연결되지 않은 사업체입니다."));
+    List<Map<String, Object>> hidden = service.list(PILOT, "");
+
+    // then
+    assertThat(shown).hasSize(1);
+    assertThat(shown.getFirst().toString()).contains(jobId);
+    assertThat(hidden).isEmpty();
+  }
+
+  @Test
   @DisplayName("given 초안 when 같은 planHash로 승인 then 기록·재확인 후 completed")
   void approve_records() {
     // given

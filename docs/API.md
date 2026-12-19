@@ -109,6 +109,7 @@
 **화면 API**
 - `GET /api/dashboard/codi-agent/assistant-rooms/tasks` → `[task]`(ADMIN·TUTOR, 본인 것만).
 - `POST /api/dashboard/codi-agent/assistant-rooms/tasks/{taskId}/sent` → task(REQUESTED → IN_PROGRESS). `POST …/{taskId}/fail` → task(열린 일 → FAILED). 같은 출처 `Origin`만, 다른 계정의 일은 404.
+- `GET /api/dashboard/codi-agent/pending-cards` (2026-12-19, ADMIN·TUTOR) — `{count}`: 지금 코디 대화에서 아직 누르지 않은 승인 카드 수(30분 안). 코디 앱 첫 화면(코디 손)이 30초마다 읽어 「승인 기다리는 카드 N건 보기」 버튼을 보이고, 누르면 대화창으로 넘어가 대화를 서버에서 다시 불러온다. 승인 기다리는 초안 알림의 「열기」(승인 화면)는 원장에게도 보인다.
 - `GET /api/dashboard/codi-agent/alerts` 응답 카드에 맡긴 일 카드가 앞에 붙는다(일반 카드 최대 4개와 따로 최대 3개). `kind`: `WORK`(제작·인강·서버 작업 상태, `hideKey` `WORK:<jobId>`·`WORK_DONE:<jobId>`), `ATASK`(맡긴 일 결과·시간 초과, `ATASK:<taskId>`·`ATASK_LATE:<taskId>`). 카드에 `more`(펼침 줄: 금액·작업 번호) 배열이 추가됐다(다른 카드는 빈 배열). 화면은 보일 때 30초마다 다시 읽는다.
 
 ## 학원 전용 코디 — 학생용 파일럿 (V1202, 2026-12-26)
@@ -6046,7 +6047,8 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 ### 승인 화면·API (ADMIN, 본인 요청만)
 - 화면 `GET /admin/coord/approvals[?id=<jobId>]` — 휴대폰용. 비로그인은 `/?login=required&returnUrl=…`로 보내고 로그인 후 같은 화면으로 돌아온다. `id`의 요청을 위에 크게 보여 주고 실명·학교·학년·반·사업체·마감 시각과 [승인하고 기록]/[거절]을 둔다.
-- `GET /api/admin/coord/jobs` — 최근 50건(본인). 만료된 대기 건은 조회 시 `expired`로 바뀐다.
+- 승인 화면 `/admin/coord/approvals`와 아래 `/api/admin/coord/jobs/**`는 ADMIN과 원장(TUTOR)이 연다(2026-12-19). 원장은 본인 요청 중 연결된 학원·원장이 다룰 수 있는 종류만 보이고 승인한다(`CoordinatorService.own`).
+- `GET /api/admin/coord/jobs` — 최근 50건(본인, 원장은 볼 수 있는 초안만). 만료된 대기 건은 조회 시 `expired`로 바뀐다.
 - `GET /api/admin/coord/jobs/{jobId}` — 상세(실명·`planHash`·상태 이력 포함). 다른 계정의 요청은 403.
 - `POST /api/admin/coord/jobs/{jobId}/approve {planHash}` — 저장된 계획과 `planHash`가 같고 대기 중일 때만. 실행 직전 같은 날·같은 구분 중복을 다시 확인(있으면 `failed`, 기록 안 함) → `record` → 다시 읽어 확인 → `completed`(`result.eventId`). 이미 처리됨·시간 초과·화면이 최신이 아님 = **409** `{message}`.
 - `POST /api/admin/coord/jobs/{jobId}/reject` — `rejected`. 기록하지 않는다.
