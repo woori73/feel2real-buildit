@@ -3,6 +3,7 @@ package kr.co.feel2real.codi;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -122,6 +123,19 @@ public class HandsGestureTest {
     assertEquals("5", HandsGesture.addedText("마감 다음 날", "마감 다음5 날"));
     assertEquals("", HandsGesture.addedText("주소 https://a.kr", "주소 https://a.kr\n"));
     assertEquals("", HandsGesture.addedText("같음", "같음"));
+  }
+
+  @Test
+  public void givenFiveAddedAroundNewline_whenStrayRange_thenOnlyFiveSelected() {
+    // given: 엔터와 함께 「55」가 들어감(블로그 2-③ 2026-12-19)
+    String before = "주소 https://a.kr";
+    // when / then: 줄 바꿈은 남기고 5만 고른다
+    assertArrayEquals(new int[] {16, 18}, HandsGesture.strayRange(before, before + "\n55"));
+    assertArrayEquals(new int[] {3, 4}, HandsGesture.strayRange("마감 날", "마감 5날"));
+    // 줄 바꿈만 들어감·글자 사이에 줄 바꿈 섞임·변화 없음은 고르지 않는다
+    assertNull(HandsGesture.strayRange(before, before + "\n"));
+    assertNull(HandsGesture.strayRange(before, before + "5\n5"));
+    assertNull(HandsGesture.strayRange(before, before));
   }
 
   private static void assertSegment(HandsGesture.Segment s, int fx, int fy, int tx, int ty, long ms) {

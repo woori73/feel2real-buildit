@@ -1810,6 +1810,36 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenBodyTypedIntoTitleField_whenTitleMixUp_thenWarnsOnlyForLongTextInTitle() {
+    // given: 블로그 2-③(2026-12-19) 하이쿠가 제목 칸에 본문을 넣음
+    var title = new PhoneScreen.Node(1, "입력칸", "", "제목", "", 0, 100, 1000, 200, true, true, false, false, null);
+    var body = new PhoneScreen.Node(2, "입력칸", "", "본문", "", 0, 300, 1000, 900, true, true, false, false, null);
+    String longText = "정시에도 학생부를 본다.\n".repeat(10);
+
+    // when / then
+    assertThat(PhoneTaskLoop.titleMixUp(title, longText)).contains("제목 칸에 긴 글");
+    assertThat(PhoneTaskLoop.titleMixUp(title, "[바뀌는 입시 2-③] 정시에도 학생부를 본다")).isNull();
+    assertThat(PhoneTaskLoop.titleMixUp(body, longText)).isNull();
+  }
+
+  @Test
+  void givenStrayAfterEnter_whenBrainPressesEnterAgain_thenRefusedAndReported() {
+    // given: 엔터에서 「5」가 끼었는데 두뇌가 다시 엔터를 누르려 함(2-③ 「55」→「555」)
+    var phone = phone(7, state("블로그", field("본문", "", 300, false)));
+    phone.answer("keyboard/enter", params -> "\"typed:5\"");
+    moves.add(move("phone_enter"));
+    moves.add(move("phone_enter"));
+    moves.add(move("phone_done", "result", "올렸어요"));
+
+    // when
+    var result = loop(10, 60).run(7, "블로그 글 써 줘");
+
+    // then
+    assertThat(phone.methods().stream().filter("keyboard/enter"::equals)).hasSize(1);
+    assertThat(result.summary()).startsWith("확인 필요");
+  }
+
+  @Test
   void givenSendButtonGoneWhileAsking_whenWaitingOnScreen_thenStopsAskingAndDoesNotTap() throws Exception {
     // given: 「보내기」를 묻는 사이 질문이 이미 넘어가 단추가 사라짐(듀엣 방문 연습 2026-12-19 버드)
     var phone = phone(7, state("쇼핑", button("결제하기", 300)));

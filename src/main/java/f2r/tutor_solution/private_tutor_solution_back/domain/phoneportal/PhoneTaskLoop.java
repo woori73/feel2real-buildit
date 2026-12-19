@@ -954,6 +954,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               type(userId, node, value);
               typed = value;
               remember(recent, "입력했음: " + describe(node));
+              String mixUp = titleMixUp(node, value);
+              if (mixUp != null) remember(recent, mixUp);
               log(userId, runId, step, "type", "ok");
             }
             case "phone_wait_user" -> {
@@ -1078,14 +1080,20 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 log(userId, runId, step, "enter", "messenger_refused");
                 continue;
               }
+              if (task.strayText != null) {
+                // 엔터를 다시 누르면 또 5가 들어갔다(블로그 2-③ 2026-12-19 「55」→「555」).
+                remember(recent, "엔터·키보드는 다시 누르지 않음(또 다른 글자가 들어감). 끼어든 글자는 그대로 두고 등록하지 말고 phone_done에 알릴 것");
+                log(userId, runId, step, "enter", "after_stray_refused");
+                continue;
+              }
               try {
                 var pressed = links.call(userId, PortalProtocol.enter());
                 String stray = enterStray(pressed);
                 if (stray != null) {
                   // 삼성 키보드에서 엔터 대신 숫자 5가 들어감(원장 2026-12-19 11-⑦·2-①). 등록하지 않게 두뇌에 알리고 끝 보고에 남긴다.
                   task.strayText = stray;
-                  remember(recent, "엔터 대신 글자 「" + stray + "」가 글에 들어갔음. 등록하지 말 것. 그 글자를 지워 원고와 같게 고친 뒤 다시 확인하고,"
-                      + " 못 고치면 phone_done에 그대로 알릴 것. 엔터는 다시 누르지 말 것");
+                  remember(recent, "엔터 대신 글자 「" + stray + "」가 글에 들어갔음. 등록하지 말 것. 지우려고 키보드(⌫·엔터)를 누르지 말 것(또 들어감)."
+                      + " 그대로 두고 phone_done에 어디에 끼었는지 알릴 것");
                 } else {
                   remember(recent, "엔터를 눌렀음. 주소 줄이면 파란 링크·카드가 생겼는지 화면으로 확인할 것");
                 }
@@ -1701,6 +1709,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return stray.isEmpty() ? null : stray;
   }
 
+  /**
+   * 제목 칸에 본문 같은 긴 글(여러 줄·100자 넘음)을 넣었으면 두뇌에 알릴 말(블로그 2-③ 2026-12-19 하이쿠가 제목·본문 칸을 바꿔 넣음). 아니면 null.
+   */
+  static String titleMixUp(PhoneScreen.Node node, String value) {
+    if (node == null || value == null) return null;
+    String name = node.label() + " " + node.hint();
+    if (!name.contains("제목")) return null;
+    if (value.length() <= 100 && value.indexOf('\n') < 0) return null;
+    return "제목 칸에 긴 글(" + value.length() + "자)을 넣었음: 본문을 제목 칸에 넣은 것 같음. 제목 칸은 제목만, 본문은 본문 칸에 다시 넣을 것";
+  }
+
   /** 끝 보고: 엔터 대신 글자가 들어갔으면 「확인 필요」를 앞에 붙인다(두뇌가 「완료, 링크 확인」이라고만 하지 않게). */
   static String doneText(String result, String stray) {
     if (stray == null) return result;
@@ -1710,6 +1729,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** 코디 손이 엔터를 어떻게 눌렀는지(키보드 ↵ 키 / IME 명령) 기록용 이름. 예전 앱은 "ok"만 준다. */
   static String enterOutcome(tools.jackson.databind.JsonNode pressed) {
     String text = pressed == null ? "" : pressed.isString() ? pressed.asString() : pressed.path("result").asString("");
+    if (text.endsWith(":click")) return "ok_click";
+    if (text.endsWith(":cleaned")) return "ok_cleaned";
     if (text.endsWith(":key")) return "ok_key";
     if (text.endsWith(":ime")) return "ok_ime";
     if (text.startsWith("typed:")) return "typed";
