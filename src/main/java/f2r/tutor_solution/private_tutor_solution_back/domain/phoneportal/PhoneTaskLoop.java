@@ -734,6 +734,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           task.progress = clock.instant();
           var args = move.args() == null ? Map.<String, Object>of() : move.args();
           String tool = move.tool() == null ? "" : move.tool();
+          train(userId, runId, step, task.goal, seenNow, tool, args, task.eye);
           String key = repeatable(tool) ? signature(readable) + "\n" + tool + "\n" + new java.util.TreeMap<>(args) : null;
           sameMoves = key != null && key.equals(lastMove) ? sameMoves + 1 : 1;
           lastMove = key;
@@ -2478,6 +2479,27 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  /** 학습 기록 한 걸음(원장 승인 2026-12-19). 전화번호·메일은 가린다. 실패해도 작업은 계속한다. */
+  private void train(long userId, String runId, int step, String goal, String observation, String tool,
+      Map<String, Object> args, String eye) {
+    try {
+      store.recordTrainStep(userId, runId, step, trainText(goal), trainText(observation), clip(tool, 40),
+          trainText(PortalProtocol.JSON.writeValueAsString(args)), eye, clock.instant());
+    } catch (Exception failed) {
+      log.debug("phone train step failed type={}", failed.getClass().getSimpleName());
+    }
+  }
+
+  private static final java.util.regex.Pattern TRAIN_EMAIL = java.util.regex.Pattern.compile("[\\w.+-]+@[\\w-]+\\.[\\w.]+");
+  private static final java.util.regex.Pattern TRAIN_NUMBER =
+      java.util.regex.Pattern.compile("\\d{2,4}[- .]?\\d{3,4}[- .]?\\d{4}|\\d{8,}");
+
+  /** 학습 기록에 남길 글: 전화번호·계좌번호처럼 긴 숫자와 메일 주소를 가린다. */
+  static String trainText(String text) {
+    if (text == null) return "";
+    return TRAIN_NUMBER.matcher(TRAIN_EMAIL.matcher(text).replaceAll("[메일]")).replaceAll("[번호]");
   }
 
   private void log(long userId, String runId, int step, String action, String outcome) {

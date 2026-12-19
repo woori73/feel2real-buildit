@@ -29,6 +29,13 @@ public interface PhonePortalStore {
 
   void setGlobal(boolean enabled, long adminId, Instant now);
 
+  /**
+   * 코디 손 학습 기록 한 걸음(V1252, 원장 승인 2026-12-19). 화면 글은 부르는 쪽이 전화번호·메일을 가려서 준다.
+   * 기록하지 못해도 작업은 계속한다.
+   */
+  default void recordTrainStep(long userId, String runId, int step, String goal, String observation, String tool,
+      String argsJson, String eye, Instant now) {}
+
   /** 동작 기록. 화면 글은 넣지 않는다(동작 종류·결과만). */
   void logEvent(long userId, String runId, int step, String action, String outcome, Instant now);
 
