@@ -826,10 +826,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                   if (!"no_allowlist".equals(verdict.reason())) log(userId, runId, step, "ai_channel", verdict.reason());
                   // 코디 대화 카드 대신 그 앱 화면 위에서 묻는다(원장 2026-12-16). 답이 없을 때만 예전처럼 카드로 넘긴다.
                   // 예약 작업(아무도 안 봄)은 화면에서 기다리지 않고 바로 카드로 넘긴다(원장 승인 2026-12-18).
-                  Boolean yes = unattended(task.origin) ? null : askOnScreen(userId, task, runId, step, node);
+                  var asked = unattended(task.origin) ? OnScreen.NONE : askOnScreen(userId, task, runId, step, node, screen);
                   if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
-                  if (yes == null) return pause(userId, task, runId, step, "tap", node, null, screen, shots);
-                  if (!yes) return result(Status.CANCELLED, "원장님이 " + shown(node) + "을(를) 누르지 않기로 해서 멈췄어요.", null, shots, step);
+                  if (asked == OnScreen.GONE) {
+                    // 기다리는 사이 단추가 사라졌다: 사람이 직접 눌렀거나 앱이 보냈다(듀엣 방문 연습 2026-12-19 버드). 다시 누르지 않는다.
+                    remember(recent, shown(node) + " 단추가 사라졌음: 이미 보내졌을 수 있음. 다시 누르지 말고 화면을 읽어 답을 기다리거나 확인할 것");
+                    typed = null;
+                    continue;
+                  }
+                  if (asked == OnScreen.NONE) return pause(userId, task, runId, step, "tap", node, null, screen, shots);
+                  if (asked == OnScreen.NO) return result(Status.CANCELLED, "원장님이 " + shown(node) + "을(를) 누르지 않기로 해서 멈췄어요.", null, shots, step);
                   var again = PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
                   var same = sameButton(again, node);
                   if (same == null) {
@@ -1780,7 +1786,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    * 마지막 단추(결제·송금·삭제·보내기)를 그 앱 화면 위 말풍선에서 묻는다(원장 2026-12-16 「앱 화면 이동 후 사용자에게 요청은 앱 화면에서 요청하고
    * 승인받도록」). 답이 오면 true(누르기)·false(하지 않기), 시간 안에 답이 없거나 멈추면 null.
    */
-  private Boolean askOnScreen(long userId, Task task, String runId, int step, PhoneScreen.Node node) {
+  private OnScreen askOnScreen(long userId, Task task, String runId, int step, PhoneScreen.Node node, PhoneScreen start) {
     task.answer = null;
     task.ask = shown(node) + " 누를까요?";
     task.last = PhoneTaskNowController.YOUR_TURN + ": " + task.ask;
@@ -1791,13 +1797,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         Boolean answer = task.answer;
         if (answer != null) {
           log(userId, runId, step, "ask_on_screen", answer ? "yes" : "no");
-          return answer;
+          return answer ? OnScreen.YES : OnScreen.NO;
+        }
+        if (poll % RECHECK_POLLS == 0 && buttonGone(start, node, peekScreen(userId))) {
+          log(userId, runId, step, "ask_on_screen", "gone");
+          return OnScreen.GONE;
         }
         sleep(settleMs);
         task.progress = clock.instant();
       }
       log(userId, runId, step, "ask_on_screen", "timeout");
-      return null;
+      return OnScreen.NONE;
     } finally {
       task.ask = null;
       task.answer = null;
@@ -1837,6 +1847,27 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   static String shown(PhoneScreen.Node node) {
     String text = node.actionText().isEmpty() ? node.label() : node.actionText();
     return text.isEmpty() ? "이 단추" : "「" + clip(text, 40) + "」";
+  }
+
+  /** 화면 위 질문의 끝: 누르기·하지 않기·답 없음·단추가 이미 사라짐. */
+  enum OnScreen { YES, NO, NONE, GONE }
+
+  /** 화면에서 묻는 동안 이만큼 기다릴 때마다 화면을 다시 읽는다. */
+  static final int RECHECK_POLLS = 10;
+
+  /** 같은 앱 화면인데 물어본 단추가 없어졌으면 true(이미 눌렸다). 다른 앱으로 갔거나 화면을 못 읽으면 false. */
+  static boolean buttonGone(PhoneScreen start, PhoneScreen.Node node, PhoneScreen now) {
+    if (start == null || now == null || now.nodes().isEmpty()) return false;
+    if (!java.util.Objects.equals(start.packageName(), now.packageName())) return false;
+    return sameButton(now, node) == null;
+  }
+
+  private PhoneScreen peekScreen(long userId) {
+    try {
+      return PhoneScreen.parse(links.call(userId, PortalProtocol.state()));
+    } catch (RuntimeException e) {
+      return null; // 잠깐 끊겨도 묻기는 이어 간다
+    }
   }
 
   /** 기다리는 동안 화면이 움직였을 수 있다: 같은 글의 단추를 지금 화면에서 다시 찾는다(없으면 null). */

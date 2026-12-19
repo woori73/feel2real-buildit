@@ -1810,6 +1810,42 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenSendButtonGoneWhileAsking_whenWaitingOnScreen_thenStopsAskingAndDoesNotTap() throws Exception {
+    // given: 「보내기」를 묻는 사이 질문이 이미 넘어가 단추가 사라짐(듀엣 방문 연습 2026-12-19 버드)
+    var phone = phone(7, state("쇼핑", button("결제하기", 300)));
+    moves.add(move("phone_tap", "node", 1));
+    moves.add(move("phone_done", "result", "답을 읽었어요"));
+    var loop = patientLoop();
+
+    // when
+    var running = java.util.concurrent.CompletableFuture.supplyAsync(() -> loop.run(7, "주문 마무리해 줘"));
+    assertThat(waitForQuestion(loop, 7)).contains("결제하기");
+    phone.answer("state", params -> state("쇼핑", text("주문이 접수됐어요", 300)));
+    var result = running.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(result.pendingId()).isNull();
+    assertThat(taps(phone)).isEmpty();
+    assertThat(loop.asking(7)).isNull();
+  }
+
+  @Test
+  void givenScreens_whenCheckingButtonGone_thenOnlySameAppWithoutButtonCounts() throws Exception {
+    // given
+    var before = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("ai.bird", "버드", button("보내기", 300))));
+    var node = before.nodes().stream().filter(PhoneScreen.Node::clickable).findFirst().orElseThrow();
+    var sent = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("ai.bird", "버드", text("답변 중", 300))));
+    var other = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn(PhoneTaskLoop.CODI_APP, "코디", text("대화", 300))));
+
+    // when / then
+    assertThat(PhoneTaskLoop.buttonGone(before, node, sent)).isTrue();
+    assertThat(PhoneTaskLoop.buttonGone(before, node, before)).isFalse();
+    assertThat(PhoneTaskLoop.buttonGone(before, node, other)).isFalse();
+    assertThat(PhoneTaskLoop.buttonGone(before, node, null)).isFalse();
+  }
+
+  @Test
   void givenPaymentButton_whenOwnerSaysYesOnScreen_thenCodiTapsInThatAppWithoutCard() throws Exception {
     // given
     var phone = phone(7, state("쇼핑", button("결제하기", 300)));
