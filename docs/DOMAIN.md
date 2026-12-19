@@ -2452,6 +2452,7 @@ V1203의 `codi_alert_hides`와 Entity `CodiAlertHide`는 「코디가 먼저 찾
 JPA Entity 없이 JDBC(`JdbcPhonePortalStore`)로만 쓴다. 상세: docs/codi/CODI_PHONE_PORTAL_r1.md.
 - `phone_portal_devices`: 사용자(`user_id` PK)당 한 줄. `token_hash`(SHA-256, UNIQUE, 끊으면 NULL)·`token_hint`(끝 4자)·`enabled`(본인 스위치)·`consented_at`·`created_at`·`revoked_at`·`last_seen_at`(최대 5분마다 갱신). 열쇠 원문은 저장하지 않는다.
 - `phone_portal_events`: 휴대폰 동작 기록. `user_id`·`run_id`·`step`·`action`(tap·type·scroll·back·open_app·pause_tap 등)·`outcome`·`created_at`. 화면 글은 넣지 않는다.
+- `phone_train_steps`(V1252, 원장 승인 2026-12-19): 코디 손 학습 기록. 걸음마다 `user_id`·`run_id`·`step`·`goal`·`observation`(두뇌가 본 화면 글)·`tool`·`args_json`·`eye`·`created_at`. 전화번호·긴 숫자·메일은 `[번호]`·`[메일]`로 가려 넣는다. 결과는 같은 `run_id`의 `phone_portal_events`로 잇는다. 쓸 때 같은 사용자의 120일 지난 줄을 지운다. 1월 오픈 모델 시험 학습 자료.
 - `phone_portal_screens`: 가린 화면 사진(JPEG `MEDIUMBLOB`)·`user_id`·`run_id`·`expires_at`(24시간). 시간마다 지운다. 본인만 읽는다.
 - `phone_portal_switch`: 관리자 전체 스위치 한 줄(`id=1`).
 - `phone_ai_channel_sends`(V1225): 미리 허용한 AI 비서 채널에 코디가 승인 없이 보낸 질문 한 건당 한 줄. `user_id`·`run_id`·`app_package`·`channel_name`·`text_sha256`·`text_length`·`question_text`(개인정보 검사를 통과한 질문만, NULL 가능)·`created_at`. 보내기 전에 먼저 기록하고, 기록에 실패하면 보내지 않고 승인 카드로 멈춘다.

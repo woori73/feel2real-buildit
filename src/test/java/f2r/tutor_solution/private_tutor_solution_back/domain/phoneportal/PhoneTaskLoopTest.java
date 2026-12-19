@@ -1499,6 +1499,20 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenScreenWithPhoneNumberAndEmail_whenTrainText_thenBothMasked() {
+    // given: 학습 기록에 남길 화면 글(원장 승인 2026-12-19)
+    String screen = "엄마 010-1234-5678 / mom@example.com / 계좌 110234567890 / 2028학년도 입시";
+
+    // when
+    String kept = PhoneTaskLoop.trainText(screen);
+
+    // then: 번호·메일은 가리고 나머지 글은 남는다
+    assertThat(kept).doesNotContain("1234-5678", "mom@example.com", "110234567890")
+        .contains("[번호]", "[메일]", "2028학년도 입시");
+    assertThat(PhoneTaskLoop.trainText(null)).isEmpty();
+  }
+
+  @Test
   void givenHelperRefusesGlobalPanelAction_whenOpeningQuickSettings_thenSwipesDownFromTopEdgeTwice() {
     // given
     var phone = phone(7, state("홈", button("설정", 300)));

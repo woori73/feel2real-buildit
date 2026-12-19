@@ -14,6 +14,17 @@ class PhoneRecipeTest {
   }
 
   @Test
+  void givenNamedRecipeWithDifferentPosts_whenMakingKey_thenSameKey() {
+    // given: 블로그 시리즈 글마다 제목·본문이 다르다(원장 2026-12-19)
+    String first = "[레시피: 블로그 시리즈 발행] 2-① 제목 「수시 일정」 본문 …";
+    String second = "[레시피:블로그 시리즈 발행] 2-② 제목 「정시 일정」 본문 …";
+
+    // when / then: 이름이 같으면 같은 일, 이름이 없으면 지금처럼 글 전체로 본다
+    assertThat(PhoneRecipe.key(first)).isEqualTo(PhoneRecipe.key(second));
+    assertThat(PhoneRecipe.key("2-① 올려 줘")).isNotEqualTo(PhoneRecipe.key("2-② 올려 줘"));
+  }
+
+  @Test
   void givenSameGoalWithDifferentSpacing_whenMakingKey_thenKeysMatch() {
     // given
     String card = "휴대폰의 캘린더 앱과 날씨 앱을 열어, 오늘 일정을 알려 줘.";

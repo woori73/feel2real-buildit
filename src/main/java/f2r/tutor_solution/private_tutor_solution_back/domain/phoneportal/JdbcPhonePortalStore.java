@@ -82,6 +82,19 @@ class JdbcPhonePortalStore implements PhonePortalStore {
   }
 
   @Override
+  public void recordTrainStep(long userId, String runId, int step, String goal, String observation, String tool,
+      String argsJson, String eye, Instant now) {
+    db.update("INSERT INTO phone_train_steps(user_id,run_id,step,goal,observation,tool,args_json,eye,created_at)"
+            + " VALUES (?,?,?,?,?,?,?,?,?)",
+        userId, runId, step, goal, observation, tool, argsJson, eye, Timestamp.from(now));
+    db.update("DELETE FROM phone_train_steps WHERE user_id=? AND created_at<? LIMIT 100",
+        userId, Timestamp.from(now.minus(java.time.Duration.ofDays(TRAIN_KEEP_DAYS))));
+  }
+
+  /** 학습 기록 보관 일수. */
+  static final int TRAIN_KEEP_DAYS = 120;
+
+  @Override
   public void recordAiChannelSend(long userId, String runId, String appPackage, String channelName, String textSha256,
       int textLength, String question, Instant now) {
     db.update("INSERT INTO phone_ai_channel_sends(user_id,run_id,app_package,channel_name,text_sha256,text_length,question_text,created_at)"
