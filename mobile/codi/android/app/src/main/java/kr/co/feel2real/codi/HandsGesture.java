@@ -159,6 +159,7 @@ final class HandsGesture {
     while (p < b.length() && b.charAt(p) == a.charAt(p)) p++;
     int sa = a.length(), sb = b.length();
     while (sb > p && sa > p && b.charAt(sb - 1) == a.charAt(sa - 1)) { sa--; sb--; }
+    if (sb != p) return null; // 원래 글자가 바뀌었으면(순수 삽입이 아님) 지우지 않는다(GPT 검토 2026-12-19)
     int start = p, end = sa;
     while (start < end && Character.isWhitespace(a.charAt(start))) start++;
     while (end > start && Character.isWhitespace(a.charAt(end - 1))) end--;
