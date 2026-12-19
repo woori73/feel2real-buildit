@@ -111,4 +111,15 @@ final class HandsGesture {
     if (requested <= 0) return fallback;
     return Math.max(min, Math.min(MAX_MS, requested));
   }
+
+  /**
+   * 키보드의 엔터(↵) 키 이름인가. 네이버 블로그 편집기(웹뷰)는 IME_ENTER 명령으로는 주소를 링크로 바꾸지 않고, 키보드의 ↵ 키를 눌러야
+   * 파란 링크·카드가 생긴다(원장 2026-12-19 블로그 시리즈 1 vs 2-①).
+   */
+  static boolean enterKey(String label) {
+    if (label == null) return false;
+    String l = label.strip().toLowerCase(java.util.Locale.ROOT);
+    return l.equals("enter") || l.equals("return") || l.equals("↵") || l.equals("엔터") || l.equals("줄 바꿈")
+        || l.equals("줄바꿈") || l.equals("새 줄") || l.startsWith("enter ") || l.startsWith("엔터 ");
+  }
 }

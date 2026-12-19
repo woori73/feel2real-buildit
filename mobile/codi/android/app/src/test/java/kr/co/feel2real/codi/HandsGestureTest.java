@@ -2,6 +2,7 @@ package kr.co.feel2real.codi;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -92,6 +93,17 @@ public class HandsGestureTest {
     HandsGesture.Trace trace = HandsGesture.trace(plan);
     // then: 최소 빠르기로 그려 0.9초 이상 머묾
     assertTrue(trace.durationMs >= 900);
+  }
+
+  @Test
+  public void givenKeyboardKeyLabels_whenCheckingEnterKey_thenOnlyEnterKeysMatch() {
+    // given / when / then: 삼성·지보드 엔터 키 이름은 맞고, 보내기·스페이스는 아님
+    assertTrue(HandsGesture.enterKey("Enter"));
+    assertTrue(HandsGesture.enterKey("엔터"));
+    assertTrue(HandsGesture.enterKey(" 줄 바꿈 "));
+    assertFalse(HandsGesture.enterKey("보내기"));
+    assertFalse(HandsGesture.enterKey("Space"));
+    assertFalse(HandsGesture.enterKey(null));
   }
 
   private static void assertSegment(HandsGesture.Segment s, int fx, int fy, int tx, int ty, long ms) {
