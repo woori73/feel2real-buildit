@@ -23,6 +23,7 @@
 | `assistant_room_video_split` | 등록 | 등록(원장 승인 카드 뒤 실행) | 실기기 비교 대기 |
 | `assistant_task_assign` | 등록 | 등록 | 실기기 비교 대기 |
 | `assistant_task_status` | 등록 | 등록 | 실기기 비교 대기 |
+| `begin_csat_bank_upload` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `begin_studio_upload` | 등록 | 대화에서 숨김(작업 세션 전용) | 실기기 비교 대기 |
 | `cafe_publication_history` | 등록 | 등록 | 실기기 비교 대기 |
 | `cafe_status` | 등록 | 등록 | 실기기 비교 대기 |

@@ -1,0 +1,166 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+
+/** begin_csat_bank_upload 표 → /mcp/csat-bank/items·audio. 가짜 문항·가짜 mp3만 사용한다. */
+class McpCsatBankUploadTest {
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final AuthenticatedPrincipal MODU = new AuthenticatedPrincipal(4L, "modu", "TUTOR");
+  private static final McpOAuth.Identity CLAUDE =
+      new McpOAuth.Identity("grant-1", MODU, Set.of("studio:read", "studio:propose"));
+  private static final McpOAuth.Identity READ_ONLY =
+      new McpOAuth.Identity("grant-2", MODU, Set.of("studio:read"));
+
+  private final McpOAuth oauth = mock(McpOAuth.class);
+  private final CsatBankWiki wiki = mock(CsatBankWiki.class);
+  private final McpCsatBankTickets tickets = new McpCsatBankTickets();
+
+  @AfterEach
+  void clearRequest() {
+    RequestContextHolder.resetRequestAttributes();
+  }
+
+  @SuppressWarnings("unchecked")
+  private McpGateway gateway() {
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest("POST", "/mcp")));
+    when(oauth.scopeAllowed(anyString())).thenReturn(true);
+    when(oauth.clientName(anyString())).thenReturn("Claude");
+    when(oauth.base()).thenReturn("https://feel2real.co.kr");
+    var gateway = new McpGateway(null, oauth, null, null, JSON, mock(StudioAiService.class), mock(McpRateLimit.class));
+    ObjectProvider<McpCsatBankTickets> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(tickets);
+    ReflectionTestUtils.setField(gateway, "csatBankTickets", provider);
+    return gateway;
+  }
+
+  private McpCsatBankUploadController controller() {
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki);
+  }
+
+  private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
+    var req = new MockHttpServletRequest("POST", path);
+    if (ticket != null) req.addHeader(McpCsatBankUploadController.TICKET_HEADER, ticket);
+    req.setContentType(contentType);
+    req.setContent(body);
+    return req;
+  }
+
+  @SuppressWarnings("unchecked")
+  private String begin() throws Exception {
+    var out = (Map<String, Object>) gateway().execute(CLAUDE, "begin_csat_bank_upload", JSON.readTree("{}"));
+    assertEquals("upload_ready", out.get("status"));
+    assertEquals("https://feel2real.co.kr/mcp/csat-bank/items", out.get("items_url"));
+    return (String) out.get("ticket");
+  }
+
+  @Test
+  void givenToolSets_whenChecked_thenBankUploadNeedsProposeConsent() {
+    // given / when / then: studio:propose 동의 도구 묶음에 들어 있다
+    assertTrue(McpGateway.PROPOSE_TOOLS.contains("begin_csat_bank_upload"));
+    assertTrue(McpGateway.STUDIO_TOOLS.contains("begin_csat_bank_upload"));
+  }
+
+  @Test
+  void givenReadOnlyConsent_whenBegin_thenForbidden() {
+    // given: 읽기 동의만 있는 연결
+    // when / then: 표를 받지 못한다
+    var e = assertThrows(ResponseStatusException.class,
+        () -> gateway().execute(READ_ONLY, "begin_csat_bank_upload", JSON.readTree("{}")));
+    assertEquals(403, e.getStatusCode().value());
+  }
+
+  @Test
+  void givenTicket_whenItemsTwice_thenBothForwardedAsCaller() throws Exception {
+    // given: 표 하나와 문항 묶음
+    String ticket = begin();
+    byte[] json = "{\"items\":[{\"bank_key\":\"k1\"}]}".getBytes();
+    when(wiki.items(any(), any())).thenReturn(ResponseEntity.ok("{\"created\":1}".getBytes()));
+    // when: 같은 표로 두 번 보낸다
+    var first = controller().items(request("/mcp/csat-bank/items", ticket, "application/json", json));
+    var second = controller().items(request("/mcp/csat-bank/items", ticket, "application/json", json));
+    // then: 둘 다 표를 받은 사람 신원으로 Wiki에 전달된다
+    assertEquals(200, first.getStatusCode().value());
+    assertEquals(200, second.getStatusCode().value());
+    verify(wiki, times(2)).items(eq(json), eq(MODU));
+  }
+
+  @Test
+  void givenTicket_whenAudio_thenForwardedWithKeyAndMultipart() throws Exception {
+    // given
+    String ticket = begin();
+    byte[] body = "--b\r\n...\r\n--b--".getBytes();
+    when(wiki.audio(anyString(), anyString(), any(), any())).thenReturn(ResponseEntity.ok("{}".getBytes()));
+    // when
+    controller().audio(request("/mcp/csat-bank/audio", ticket, "multipart/form-data; boundary=b", body), "서바이벌 12쪽 1번");
+    // then
+    verify(wiki).audio("서바이벌 12쪽 1번", "multipart/form-data; boundary=b", body, MODU);
+  }
+
+  @Test
+  void givenNoOrWrongTicket_whenItems_thenUnauthorizedAndWikiNotCalled() throws Exception {
+    // given / when / then
+    for (String bad : new String[] {null, "wrong"}) {
+      var e = assertThrows(ResponseStatusException.class,
+          () -> controller().items(request("/mcp/csat-bank/items", bad, "application/json", "{}".getBytes())));
+      assertEquals(401, e.getStatusCode().value());
+    }
+    verifyNoInteractions(wiki);
+  }
+
+  @Test
+  void givenEmptyBody_whenItems_thenTooLarge413() {
+    // given
+    String ticket = tickets.issue(CLAUDE);
+    // when / then: 빈 본문은 거부
+    var e = assertThrows(ResponseStatusException.class,
+        () -> controller().items(request("/mcp/csat-bank/items", ticket, "application/json", new byte[0])));
+    assertEquals(413, e.getStatusCode().value());
+  }
+
+  @Test
+  void givenExpiredTicket_whenCheck_thenNull() {
+    // given: 30분이 지난 시계
+    var start = Instant.parse("2026-12-19T00:00:00Z");
+    var now = new Instant[] {start};
+    var clock = mock(Clock.class);
+    when(clock.instant()).thenAnswer(i -> now[0]);
+    var t = new McpCsatBankTickets(clock);
+    String ticket = t.issue(CLAUDE);
+    now[0] = start.plusSeconds(31 * 60);
+    // when / then
+    assertNull(t.check(ticket));
+    assertEquals(0, t.size());
+  }
+
+  @Test
+  void givenTwoLiveTickets_whenIssueThird_thenTooMany() {
+    // given: 같은 연결에 표 두 개
+    var t = new McpCsatBankTickets(Clock.fixed(Instant.parse("2026-12-19T00:00:00Z"), ZoneOffset.UTC));
+    t.issue(CLAUDE);
+    t.issue(CLAUDE);
+    // when / then
+    var e = assertThrows(ResponseStatusException.class, () -> t.issue(CLAUDE));
+    assertEquals(429, e.getStatusCode().value());
+  }
+}
