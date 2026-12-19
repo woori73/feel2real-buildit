@@ -4678,6 +4678,15 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
 - PUT(ADMIN 교정 플로우): tag/note/evidence/importance(1~3)/provenance/expert/agreement/agreement_kind/expert_source_id/timestamp_*/status 수정 가능 — `AI_PROPOSED → TEACHER_CONFIRMED/TEACHER_EDITED`, 오기는 `REJECTED`(조회·집계에서 제외). 수정 후 병합 행이 EXPERT_ANALYSIS 게이트를 위반하면 `400`.
 - GET 목록·집계· Create/PUT 응답은 REJECTED를 제외하고 반환하며, `expert_source_id`가 있는 행에는 출처 메타데이터(`expert_video_url`/`expert_video_title`/`expert_published_at`)를 붙인다.
 
+### ✅ ⑥ 유형별 문제은행 — /api/csat/bank/*
+
+- 원장 작업 공간(Wiki workspace DB, ADMIN·`modu` = legacy)에만 저장되는 사설·EBS 문항 칸. 평가원 기출(`csat_exams`/`csat_questions`)과 섞지 않는다. 다른 강사 작업 공간에서는 빈 목록이다.
+- `GET /api/csat/bank/summary`: `total`, `hard`, `types[]`(`type_name`·`total`·`hard`·`scripts`·`audios`).
+- `GET /api/csat/bank/items?type_name&hard&level&q&limit(≤200)&offset`: 문항 목록. `q`는 출처·같은 문항 출처·발문·지문·대본에서 찾는다. 응답 항목에 `level`(예: `고2 수준`), `other_sources[]`, `has_audio`가 있다.
+- `POST /api/csat/bank/items` (ADMIN): `{items:[…]}` 최대 500개. `bank_key`가 같으면 내용을 바꾸고 듣기 mp3는 유지한다. 한 요청 안 `bank_key` 중복은 `400`. 응답 `{created, updated}`.
+- `DELETE /api/csat/bank/items/{id}` (ADMIN): `204`, 없으면 `404`.
+- `PUT /api/csat/bank/items/{id}/audio` (ADMIN, multipart `file`): mp3만(머리말 확인), 20MB 이하. `GET …/audio`는 `audio/mpeg`로 재생한다.
+
 ### ✅ GET /api/csat/exams/{id}/dna
 
 - 시험별 DNA 집계: `exam`, `tags[]`(entry_type+tag → 근거 question_nos·note·provenance), `traps[]`(함정 우선 정렬), `per_question[]`(문항번호별 entries), `claims[]`(시험 수준 CLAIM). REJECTED 제외. `tags[].notes[]`와 `claims[]`는 강사 분석이면 `agreement_kind`/`timestamp_start`/`video_url`을 함께 담는다(UI는 `[이름 분석 · 합의분류 · mm:ss]` + `&t=초` 영상 구간 링크로 표시).

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, apiUrl } from '../lib/api'
 import type { Page } from '../App'
+import CsatTypeBank from './CsatTypeBank'
 
 // 수능영어 Wiki V1 — DAY 1 범위: ①평가원 기출 ②평가원 출제 DNA만 활성.
 // ③학생 오답 ④학생 약점 DNA ⑤개인별 대비는 구조만 노출하고 "준비 중" 안내(가짜 데이터 금지).
@@ -28,7 +29,7 @@ const EXAM_TYPE_LABEL:Record<string,string>={JUNE_MOCK:'6월 모평',SEPTEMBER_M
 const STATUS_LABEL:Record<string,string>={AI_PROPOSED:'AI 제안',TEACHER_CONFIRMED:'선생님 확정',TEACHER_EDITED:'선생님 수정'}
 const VERDICT_LABEL:Record<string,string>={REPEATED:'반복',STRENGTHENED:'강화',REDUCED:'완화',NEW:'신규',CHANGED:'변형'}
 const TRAP_LABEL_KO:Record<string,string>={WORD_ECHO:'지선 워드에코',PARTIAL_TRUE:'부분 참',TRUE_NOT_ANSWER:'참이지만 정답 아님',SCOPE_EXPANSION:'범위 확대',CAUSAL_REVERSAL:'인과 반전',SUBJECT_SHIFT:'주체 전환',EXTREME_GENERALIZATION:'극단 일반화',OPPOSITE_MEANING:'정반대 의미',DETAIL_AS_MAIN:'세부를 main으로',NO_SUPPORT:'본문 근거 없음'}
-const MENU:[string,string][]=[['questions','① 평가원 기출'],['dna','② 평가원 출제 DNA'],['wrong','③ 학생 오답'],['weakness','④ 학생 약점 DNA'],['plan','⑤ 개인별 대비']]
+const MENU:[string,string][]=[['questions','① 평가원 기출'],['dna','② 평가원 출제 DNA'],['wrong','③ 학생 오답'],['weakness','④ 학생 약점 DNA'],['plan','⑤ 개인별 대비'],['bank','⑥ 유형별 문제은행']]
 const COMPARE=-1
 
 const Badge=({text,tone=''}:{text:string;tone?:string})=><span className="context-chip" style={{fontSize:11,marginLeft:4,background:tone||undefined}}>{text}</span>
@@ -39,7 +40,7 @@ const provenanceBadge=(entry:ProvenanceInfo,key?:string)=>entry.provenance==='EX
 const statusBadge=(status:string,key?:string)=><span key={key}> <Badge text={STATUS_LABEL[status]||status} tone={status==='AI_PROPOSED'?'#5c4a12':'#1f4d36'} /></span>
 
 export default function CsatWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}){
-  const [menu,setMenu]=useState<'questions'|'dna'|'wrong'|'weakness'|'plan'>('questions')
+  const [menu,setMenu]=useState<'questions'|'dna'|'wrong'|'weakness'|'plan'|'bank'>('questions')
   const [exams,setExams]=useState<CsatExam[]>([])
   const [trapTags,setTrapTags]=useState<string[]>([])
   const [activeExamId,setActiveExamId]=useState<number|null>(null)
@@ -239,6 +240,7 @@ export default function CsatWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}){
         {weakData.analysis.observations.map(row=><p key={row.key}><b>{row.title}</b> · {row.wrong_count}문항 / {row.source_count}개 시험 <small>({row.sources.join(', ')})</small> <small>{row.reason}</small></p>)}
       </article>}
     </>}
+    {menu==='bank'&&<CsatTypeBank />}
     {menu==='plan'&&<article className="work-panel"><div className="panel-heading"><div><p className="kicker">DAY 2 · 준비 중</p><h2>⑤ 개인별 대비</h2><p>④에서 저장한 약점 DNA(오답 원문 → 약점 DNA → 평가원 출제 DNA 연결 구조)를 그대로 사용해 최승원 맞춤 복습 수능 문제지를 만듭니다. 아직 생성하지 않습니다.</p></div></div><div className="empty-state"><b>준비 중인 메뉴입니다.</b><p>먼저 ④ 학생 약점 DNA의 정확성을 완성합니다.</p><button className="primary-action" onClick={()=>openMenu('weakness')}>④ 학생 약점 DNA 보기</button></div></article>}
   </section>
 }
