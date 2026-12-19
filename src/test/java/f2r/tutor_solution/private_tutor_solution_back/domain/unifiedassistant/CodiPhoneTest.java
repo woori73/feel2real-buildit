@@ -108,14 +108,14 @@ class CodiPhoneTest {
     // given / when
     var demo = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null);
     var portal = CodiPhonePlanner.request("test", "지도에서 카페 조회", "{}", null, true);
-    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel·phone_ask_device_assistant·phone_wait_user·phone_ask_user·phone_keep·phone_tap_spot·phone_type_spot·phone_long_press·phone_drag·phone_home까지 19개
+    // then: 시연 앱 기기 조작은 모르는 동작이므로 그대로 8개, 도우미 두뇌만 phone_open_link·phone_open_panel·phone_ask_device_assistant·phone_wait_user·phone_ask_user·phone_keep·phone_tap_spot·phone_type_spot·phone_long_press·phone_drag·phone_home·phone_enter까지 20개
     assertThat(demo.tools().orElseThrow()).hasSize(8);
-    assertThat(portal.tools().orElseThrow()).hasSize(19);
+    assertThat(portal.tools().orElseThrow()).hasSize(20);
     assertThat(CodiPhonePlanner.SCHEMAS).doesNotContainKeys("phone_open_link", "phone_open_panel", "phone_wait_user");
     assertThat(CodiPhonePlanner.PORTAL_SCHEMAS).containsKeys("phone_open_link", "phone_open_panel", "phone_wait_user", "phone_ask_user", "phone_keep")
         .containsKeys(CodiPhonePlanner.SCHEMAS.keySet().toArray(String[]::new));
     assertThat(portal.system().toString()).contains("phone_open_link", "nmap://", "recent", "cache", "끝까지 해낼 목표", "phone_wait_user");
-    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(19);
+    assertThat(CodiPhonePlanner.functions(CodiPhonePlanner.PORTAL_SCHEMAS)).hasSize(20);
   }
 
   @Test

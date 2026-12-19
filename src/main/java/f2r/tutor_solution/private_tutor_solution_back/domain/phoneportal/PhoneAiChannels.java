@@ -88,6 +88,11 @@ public class PhoneAiChannels {
       "com.kakao.talk", "com.samsung.android.messaging", "com.google.android.apps.messaging", "jp.naver.line.android",
       "org.telegram.messenger", "com.whatsapp", "com.facebook.orca", "com.discord", "com.instagram.android",
       "com.nhn.android.band", "com.android.mms");
+  /** 메신저 앱인가: 엔터가 사람에게 보내기가 될 수 있어 엔터 누르기를 하지 않는다. */
+  public static boolean messenger(String pkg) {
+    return pkg != null && MESSENGERS.contains(pkg);
+  }
+
   /** 카카오톡 안 AI 대화방: 화면 위쪽 제목에 이 이름이 있으면 AI 대화방으로 본다(사람 대화방은 승인). */
   private static final Pattern KAKAO_AI_ROOM = Pattern.compile("(?i)톡톡박사|AI\\s*국민비서|카나나|kanana|하츠");
 

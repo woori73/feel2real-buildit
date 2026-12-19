@@ -1472,6 +1472,33 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenBlogLinkAddress_whenBrainPressesEnter_thenHelperGetsKeyboardEnter() {
+    // given: 블로그 본문 주소 끝에서 엔터를 눌러 링크를 만든다(실사용 2026-12-19 1-⑥: 엔터 단추를 못 찾음)
+    var phone = phone(7, stateIn("com.nhn.android.blog", "블로그", text("https://example.com/post", 600)));
+    moves.add(move("phone_enter"));
+    moves.add(move("phone_done", "result", "링크를 걸었어요"));
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.run(7, "블로그 본문 주소를 링크로 걸어 줘");
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.sent.stream().map(n -> n.path("method").asText())).contains("keyboard/enter");
+  }
+
+  @Test
+  void givenMessengerScreen_whenEnterAllowed_thenRefusedBecauseEnterMaySend() {
+    // given
+    var kakao = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.kakao.talk", "카카오톡", text("엄마", 120))));
+    var blog = PhoneScreen.parse(PortalProtocol.JSON.readTree(stateIn("com.nhn.android.blog", "블로그", text("글", 120))));
+
+    // when / then
+    assertThat(PhoneTaskLoop.enterAllowed(kakao)).isFalse();
+    assertThat(PhoneTaskLoop.enterAllowed(blog)).isTrue();
+  }
+
+  @Test
   void givenHelperRefusesGlobalPanelAction_whenOpeningQuickSettings_thenSwipesDownFromTopEdgeTwice() {
     // given
     var phone = phone(7, state("홈", button("설정", 300)));

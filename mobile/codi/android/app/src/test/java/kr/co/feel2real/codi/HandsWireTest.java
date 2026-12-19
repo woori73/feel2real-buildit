@@ -172,6 +172,7 @@ public class HandsWireTest {
     assertTrue(HandsWire.acts("tap"));
     assertTrue(HandsWire.acts("keyboard/input"));
     assertTrue(HandsWire.acts("long_press"));
+    assertTrue(HandsWire.acts("keyboard/enter"));
     assertTrue(HandsWire.acts("drag"));
     assertFalse(HandsWire.acts("state"));
     assertFalse(HandsWire.acts("screenshot"));
