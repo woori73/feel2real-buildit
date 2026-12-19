@@ -11,6 +11,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -2421,5 +2422,78 @@ class PhoneTaskLoopTest {
     // then: 사진 화면이라 바꾼 것은 하던 일을 잇고 다시 보내지 않게, 맴돌아 바꾼 것은 다른 길을 찾게
     assertThat(picture).contains("하던 일을 그대로").contains("같은 질문을 다시 보내지 말 것").doesNotContain("다른 길");
     assertThat(stuck).contains("다른 길을 찾을 것");
+  }
+
+  @Test
+  void givenBlogEditor_whenHaikuSwapsTitleAndBody_thenServerPutsEachInRightField() {
+    // given: 블로그 14-②(2026-12-19) 하이쿠가 본문 한 줄 요약을 제목 칸에, 제목을 본문 칸에 넣음
+    var title = new PhoneScreen.Node(1, "입력칸", "", "제목", "", 0, 100, 1000, 200, true, true, false, false, null);
+    var place = new PhoneScreen.Node(2, "버튼", "위치 추가", "", "", 0, 210, 1000, 280, true, false, false, false, null);
+    var body = new PhoneScreen.Node(3, "입력칸", "", "", "", 0, 300, 1000, 900, true, true, false, false, null);
+    var screen = new PhoneScreen("블로그", PhoneTaskLoop.BLOG_APP, true, 1080, 2400, List.of(title, place, body));
+    String goal = "[레시피: 블로그 시리즈 발행]\n제목: [바뀌는 입시 14-②] 수시 원서 6장\n본문: 수시 원서는 여섯 장까지 쓴다.";
+
+    // when
+    var forTitle = PhoneTaskLoop.blogField(screen, body, "[바뀌는 입시 14-②] 수시 원서 6장", goal);
+    var forBody = PhoneTaskLoop.blogField(screen, title, "수시 원서는 여섯 장까지 쓴다.", goal);
+    var longBody = PhoneTaskLoop.blogField(screen, title, "여섯 장.\n".repeat(30), "블로그 글 올려");
+    var unknown = PhoneTaskLoop.blogField(screen, body, "짧은 글", "블로그 글 올려");
+
+    // then
+    assertThat(forTitle).isSameAs(title);
+    assertThat(forBody).isSameAs(body);
+    assertThat(longBody).isSameAs(body);
+    assertThat(unknown).isSameAs(body);
+    // 한 줄 목표(「제목: A, 본문: B」)에서도 본문을 제목으로 보지 않는다
+    assertThat(PhoneTaskLoop.blogField(screen, title, "수시 원서는 여섯 장", "제목: 수시 원서 6장, 본문: 수시 원서는 여섯 장")).isSameAs(body);
+  }
+
+  @Test
+  void givenHomeOrSystemScreen_whenWorkApp_thenNotRemembered() {
+    // given / when / then
+    assertThat(PhoneTaskLoop.workApp(PhoneTaskLoop.BLOG_APP)).isTrue();
+    assertThat(PhoneTaskLoop.workApp("com.sec.android.app.launcher")).isFalse();
+    assertThat(PhoneTaskLoop.workApp("com.android.systemui")).isFalse();
+    assertThat(PhoneTaskLoop.workApp(PhoneTaskLoop.CLAUDE_APP)).isFalse();
+    assertThat(PhoneTaskLoop.workApp(null)).isFalse();
+  }
+
+  @Test
+  void givenOtherApp_whenBlogField_thenChosenNodeKept() {
+    // given: 블로그가 아닌 앱
+    var a = new PhoneScreen.Node(1, "입력칸", "", "제목", "", 0, 100, 1000, 200, true, true, false, false, null);
+    var screen = new PhoneScreen("메모", "com.samsung.android.app.notes", true, 1080, 2400, List.of(a));
+
+    // when / then
+    assertThat(PhoneTaskLoop.blogField(screen, a, "여섯 장.\n".repeat(30), "제목: x")).isSameAs(a);
+  }
+
+  @Test
+  void givenRecipeTask_whenStaleGrows_thenTerraBeforeRepeatStop() {
+    // given / when / then: 레시피 일도 되풀이 3번이면 눈을 바꾼다(멈춤 6번보다 먼저)
+    assertThat(PhoneTaskLoop.trainedStale(true, 2)).isZero();
+    assertThat(PhoneTaskLoop.trainedStale(true, PhoneTaskLoop.TRAINED_STALE)).isEqualTo(PhoneTaskLoop.TRAINED_STALE);
+    assertThat(PhoneTaskLoop.TRAINED_STALE).isLessThan(PhoneTaskLoop.READ_STALE_STOP);
+    assertThat(PhoneTaskLoop.fallbackEye(true, PhoneTaskLoop.DEFAULT_EYE, PhoneTaskLoop.trainedStale(true, 3), 10, false))
+        .isEqualTo(PhoneTaskLoop.FALLBACK_EYE);
+    assertThat(PhoneTaskLoop.trainedStale(false, 2)).isEqualTo(2);
+  }
+
+  @Test
+  void givenClaudeAppComesToFrontMidTask_whenIntruded_thenReopensWorkApp() {
+    // given: 블로그로 일하던 중 Claude 앱이 앞에 옴(14-②)
+    var visited = new java.util.HashSet<>(Set.of(PhoneTaskLoop.BLOG_APP));
+
+    // when / then
+    assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CLAUDE_APP, visited, "블로그 글 올려", 0))
+        .isEqualTo(PhoneTaskLoop.BLOG_APP);
+    assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CODI_APP, visited, "블로그 글 올려", 0))
+        .isEqualTo(PhoneTaskLoop.BLOG_APP);
+    // 목표가 Claude 앱 일, 이미 쓴 앱, 다시 열기 한도, 하던 앱 없음은 그대로 둔다
+    assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CLAUDE_APP, visited, "Claude 앱에 물어봐", 0)).isNull();
+    visited.add(PhoneTaskLoop.CLAUDE_APP);
+    assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CLAUDE_APP, visited, "블로그 글 올려", 0)).isNull();
+    assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CODI_APP, Set.of(), "블로그", PhoneTaskLoop.REOPEN_LIMIT)).isNull();
+    assertThat(PhoneTaskLoop.intruded(null, PhoneTaskLoop.CODI_APP, Set.of(), "블로그", 0)).isNull();
   }
 }

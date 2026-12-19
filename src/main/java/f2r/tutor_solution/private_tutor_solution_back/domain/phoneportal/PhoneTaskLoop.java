@@ -97,6 +97,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     volatile String lastPicture;
     /** 엔터 대신 글에 들어간 글자(키보드 다른 키가 눌림). 있으면 끝 보고에 「확인 필요」를 붙인다. */
     volatile String strayText;
+    /** 이번 작업에서 일하던 앱(코디·Claude 앱이 아닌 마지막 앱). 그 앱이 중간에 앞에서 사라지면 다시 연다. */
+    volatile String workApp;
+    /** 이번 작업에서 앞에 나왔던 앱들. 처음부터 쓰던 앱이 앞에 다시 오는 것은 정상이다. */
+    final Set<String> visited = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** 다른 앱이 끼어들어 하던 앱을 다시 연 횟수. */
+    volatile int reopened;
     /** 이번 작업의 모델 비용 합계. */
     final PhoneSpendTally spend = new PhoneSpendTally();
     /** 모델 없이 정해진 순서로 하는 작업(비서 설치·초대 전달). null이면 두뇌 고리. */
@@ -316,6 +322,86 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (!autoEye || !DEFAULT_EYE.equals(eye)) return null;
     return staleSteps >= 2 || step > FALLBACK_AFTER_STEPS || (pictureOnly && step >= 2) ? FALLBACK_EYE : null;
   }
+  /** 레시피 일은 편집 중 글이 안 바뀌어도 되므로 이만큼 되풀이돼야 눈을 바꾼다(멈춤 READ_STALE_STOP보다 먼저). */
+  static final int TRAINED_STALE = 3;
+
+  /**
+   * 눈 바꾸기에 쓸 되풀이 수. 레시피 일은 TRAINED_STALE 전까지 0으로 본다(블로그 14-② 2026-12-19: 0으로만 넘겨 테라로 못 가고 되풀이 멈춤).
+   */
+  static int trainedStale(boolean trained, int staleSteps) {
+    return trained && staleSteps < TRAINED_STALE ? 0 : staleSteps;
+  }
+
+  static final String CLAUDE_APP = "com.anthropic.claude";
+  static final String BLOG_APP = "com.nhn.android.blog";
+  /** 다른 앱이 끼어들 때 하던 앱을 다시 여는 최대 횟수. */
+  static final int REOPEN_LIMIT = 3;
+
+  /**
+   * 작업 중 코디·Claude 앱이 처음으로 앞에 오면(이 작업에서 쓴 적 없음, 목표에도 없음) 다시 열 하던 앱, 아니면 null.
+   */
+  static String intruded(String workApp, String front, Set<String> visited, String goal, int reopened) {
+    if (workApp == null || front == null || reopened >= REOPEN_LIMIT || visited.contains(front)) return null;
+    String g = goal == null ? "" : goal.toLowerCase(java.util.Locale.ROOT);
+    if (CLAUDE_APP.equals(front)) return g.contains("claude") || g.contains("클로드") ? null : workApp;
+    if (CODI_APP.equals(front)) return g.contains("코디") ? null : workApp;
+    return null;
+  }
+
+  /** 하던 앱으로 기억할 앱인가(코디·Claude 앱·홈 화면·시스템 화면은 아님). */
+  static boolean workApp(String pkg) {
+    return pkg != null && !pkg.isBlank() && !CODI_APP.equals(pkg) && !CLAUDE_APP.equals(pkg) && !SYSTEM_SCREENS.contains(pkg)
+        && !pkg.contains("launcher") && !"com.android.systemui".equals(pkg);
+  }
+
+  /** 블로그 글쓰기 화면의 제목 칸(첫 입력칸). 없으면 null. */
+  static PhoneScreen.Node blogTitle(PhoneScreen screen) {
+    if (screen == null || !BLOG_APP.equals(screen.packageName())) return null;
+    return screen.nodes().stream().filter(PhoneScreen.Node::editable).findFirst().orElse(null);
+  }
+
+  /** 블로그 글쓰기 화면의 본문 칸(「위치 추가」 뒤 첫 입력칸). 없으면 null. */
+  static PhoneScreen.Node blogBody(PhoneScreen screen) {
+    if (screen == null || !BLOG_APP.equals(screen.packageName())) return null;
+    boolean after = false;
+    for (var node : screen.nodes()) {
+      if (after && node.editable()) return node;
+      if (node.label() != null && node.label().contains("위치 추가")) after = true;
+    }
+    return null;
+  }
+
+  /**
+   * 블로그 글쓰기에서 넣을 글이 제목인지 본문인지 보고 맞는 칸을 돌려준다. 정할 수 없으면 고른 칸 그대로.
+   * 제목: 목표의 「제목」 줄에 그 글이 있음(한 줄·100자 이하). 본문: 여러 줄·100자 넘음, 또는 목표의 「본문」 줄에 있음.
+   */
+  static PhoneScreen.Node blogField(PhoneScreen screen, PhoneScreen.Node chosen, String value, String goal) {
+    var title = blogTitle(screen);
+    var body = blogBody(screen);
+    if (chosen == null || title == null || body == null || title == body || (chosen != title && chosen != body)) return chosen;
+    String v = value == null ? "" : value.strip();
+    if (v.isEmpty()) return chosen;
+    boolean oneLine = v.indexOf('\n') < 0 && v.length() <= 100;
+    if (oneLine && goalLine(goal, "제목", "본문", v)) return title;
+    if (!oneLine || goalLine(goal, "본문", "제목", v)) return body;
+    return chosen;
+  }
+
+  /** 목표 글에서 key 뒤(다른 key 앞까지)에 value가 들어 있는가. 「제목: A, 본문: B」 한 줄도 나눠 본다. */
+  static boolean goalLine(String goal, String key, String other, String value) {
+    if (goal == null) return false;
+    for (String line : goal.split("\n")) {
+      int at = line.indexOf(key);
+      while (at >= 0) {
+        String rest = line.substring(at + key.length());
+        int end = rest.indexOf(other);
+        if ((end < 0 ? rest : rest.substring(0, end)).contains(value)) return true;
+        at = line.indexOf(key, at + key.length());
+      }
+    }
+    return false;
+  }
+
   /** 이만큼 이어지면 같은 글을 되풀이해 읽는 것으로 보고 멈춘다(읽은 글은 남김). */
   static final int READ_STALE_STOP = 6;
 
@@ -668,6 +754,18 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           }
           var screen = PhoneScreen.parse(state);
           accessibilityOff.remove(userId);
+          String back = intruded(task.workApp, screen.packageName(), task.visited, task.goal, task.reopened);
+          if (back != null) {
+            // 작업 중에 Claude 앱·코디가 앞으로 와 그 화면을 요약해 보고함(블로그 14-② 2026-12-19). 하던 앱을 다시 열고 그 화면은 읽지 않는다.
+            task.reopened++;
+            log(userId, runId, step, "loop", "reopen_work_app");
+            links.call(userId, PortalProtocol.launch(back));
+            settle();
+            remember(recent, "다른 앱이 앞에 와서 하던 앱을 다시 열었음. 그 다른 앱 화면 내용은 이 일과 상관없으니 보고에 쓰지 말 것");
+            continue;
+          }
+          if (screen.packageName() != null) task.visited.add(screen.packageName());
+          if (workApp(screen.packageName())) task.workApp = screen.packageName();
           task.seen = seen(screen);
           // 매 걸음 지금 화면 사진을 함께 준다(보관하지 않음). 캡처를 막는 앱이면 글만.
           String jpeg = kept != null ? kept : peek(userId, screen);
@@ -700,7 +798,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
           // 「[레시피: …]」 일(블로그 시리즈처럼 같은 순서)은 편집 중 글이 안 바뀌어도 맴도는 것이 아니다: 걸음 수·오류로만 바꾼다
           // (원장 2026-12-19 2-① 발행·수정이 비워 둔 눈인데 테라로 끝남).
           boolean trained = PhoneRecipe.named(task.goal);
-          String switched = fallbackEye(task.autoEye, task.eye, trained ? 0 : task.read.staleSteps(), step, !trained && pictureOnly);
+          String switched = fallbackEye(task.autoEye, task.eye, trainedStale(trained, task.read.staleSteps()), step, !trained && pictureOnly);
           if (switched != null) {
             task.eye = switched;
             log(userId, runId, step, "loop", "eye_fallback_" + fallbackReason(task.read.staleSteps(), step, pictureOnly));
@@ -950,6 +1048,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 if (task.cancelled) return wrapUp(userId, task, Status.CANCELLED, "진행 중이던 휴대폰 작업을 멈췄어요.", shots, step);
                 return result(Status.HUMAN_INPUT, "로그인·비밀번호·인증번호는 직접 넣어 주세요. 이 화면에서 기다렸는데 아직 끝나지 않았어요."
                     + " 넣은 뒤 「이어서 해」라고 말씀해 주시면 그 화면부터 이어서 할게요.", null, shots, step);
+              }
+              var field = blogField(screen, node, value, goal);
+              if (field != node) {
+                // 하이쿠가 블로그 제목·본문 칸을 세 번 바꿔 넣음(2-①·2-③·14-② 2026-12-19): 화면 순서(첫 칸=제목, 「위치 추가」 뒤 칸=본문)로 바로잡는다.
+                remember(recent, "제목·본문 칸이 바뀌어 있어 맞는 칸(" + (field == blogTitle(screen) ? "제목" : "본문") + ")에 넣었음");
+                log(userId, runId, step, "type", "field_fixed");
+                node = field;
               }
               type(userId, node, value);
               typed = value;
