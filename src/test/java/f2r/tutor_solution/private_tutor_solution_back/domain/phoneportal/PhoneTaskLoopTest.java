@@ -2216,4 +2216,22 @@ class PhoneTaskLoopTest {
     assertThat(phone.methods()).doesNotContain("long_press", "swipe");
     assertThat(observations.get(1)).contains("길게 누를 곳을 찾지 못했음");
   }
+
+  @Test
+  void givenThinTextApp_whenPictureChanges_thenCountedAsMoved() {
+    // given: 아래 메뉴 이름만 보이는 앱(이음큐브), 밀어 내려 사진이 바뀜
+    var menu = List.of("홈", "[버튼] 일정", "[버튼] 발견", "[버튼] 공공", "[버튼] 마이");
+    // when / then
+    assertThat(PhoneTaskLoop.pictureMoved(menu, "AAA", "BBB")).isTrue();
+    assertThat(PhoneTaskLoop.pictureMoved(menu, "AAA", "AAA")).isFalse();
+    assertThat(PhoneTaskLoop.pictureMoved(menu, null, "BBB")).isFalse();
+  }
+
+  @Test
+  void givenTextRichScreen_whenPictureChanges_thenTextDecides() {
+    // given: 글이 충분한 화면은 글로 되풀이를 판단한다(시계·광고로 사진이 늘 바뀜)
+    var article = List.of("가".repeat(200));
+    // when / then
+    assertThat(PhoneTaskLoop.pictureMoved(article, "AAA", "BBB")).isFalse();
+  }
 }
