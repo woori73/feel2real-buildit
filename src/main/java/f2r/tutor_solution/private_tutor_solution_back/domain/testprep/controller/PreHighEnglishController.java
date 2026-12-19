@@ -426,6 +426,18 @@ public class PreHighEnglishController {
         .body(Base64.getDecoder().decode(encoded));
   }
 
+  /** 관리자 점검: 1부 독해 해설 원문(explanation)과 학생에게 보이는 해설(served, [어휘] 줄 포함). 그림은 주지 않는다. */
+  @GetMapping(ADMIN + "/rounds/explanations")
+  public List<PreHighEnglishStore.ExplanationRow> roundExplanations() {
+    return store.explanations(1);
+  }
+
+  /** 관리자 점검: 5부 독해 해설 원문과 학생에게 보이는 해설. */
+  @GetMapping(ADMIN + "/part5/explanations")
+  public List<PreHighEnglishStore.ExplanationRow> part5Explanations() {
+    return store.explanations(5);
+  }
+
   @PostMapping(value = ADMIN + "/{series:rounds|part5}", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<List<PreHighEnglishStore.RoundInfo>> install(@PathVariable String series, HttpServletRequest request,
       @RequestHeader(value = "Origin", required = false) String origin) throws IOException {

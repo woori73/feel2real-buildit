@@ -3633,5 +3633,21 @@
     "service": "studio",
     "roles": [],
     "reason": "본인 접근 가능한 프로젝트/초대/알림의 순수 SQL 조회. 초대 수락·읽음 표시·생성·보관은 POST 전용이며 MCP에서 차단."
+  },
+  {
+    "path": "/api/admin/pre-high-english/rounds/explanations",
+    "service": "learning",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "관리자 점검용 해설 원문 GET(그림 없음). 기존 ADMIN 보안 설정 재사용"
+  },
+  {
+    "path": "/api/admin/pre-high-english/part5/explanations",
+    "service": "learning",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "관리자 점검용 해설 원문 GET(그림 없음). 기존 ADMIN 보안 설정 재사용"
   }
 ]
