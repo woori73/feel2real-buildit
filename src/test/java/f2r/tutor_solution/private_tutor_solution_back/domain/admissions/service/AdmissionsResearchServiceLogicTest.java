@@ -375,6 +375,19 @@ class AdmissionsResearchServiceLogicTest {
     }
 
     @Test
+    @DisplayName("given 회원 상담 문맥이 붙은 대학·학과 질문 when 해설 글 검색어를 고르면 then 정보·상담·문맥 같은 말은 빼고 학과 이름(조사 처리 뒤 경영학)만 남는다")
+    void articleTopicKeywords_dropsContextLabelAndGenericWords() {
+        // given
+        List<String> keywords = service.keywordsOf("서울대 2027학년도 경영학과 모집 정보를 알려줘\n상담 문맥: 서울대학교 경영학과");
+
+        // when
+        List<String> topic = AdmissionsResearchService.articleTopicKeywords(keywords);
+
+        // then
+        assertThat(topic).containsExactly("경영학");
+    }
+
+    @Test
     @DisplayName("given 글 저장소가 없는 조사 when 해설 글을 찾으면 then 빈 목록이다")
     void searchArticles_withoutRepository_isEmpty() {
         // given

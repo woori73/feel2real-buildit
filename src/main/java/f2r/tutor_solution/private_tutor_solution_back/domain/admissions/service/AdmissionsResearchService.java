@@ -715,11 +715,18 @@ public class AdmissionsResearchService {
                 .toList();
     }
 
+    /**
+     * 해설 글에는 어디에나 나와 주제를 가리지 못하는 말. "상담"·"문맥"은 회원 상담 화면이 검색어 앞에 붙이는
+     * "상담 문맥:" 표시에서 온다("서울대 경영학과 모집 정보를 알려줘"에 학생부·대학어디가 글이 붙던 문제, 2026-12-19 CI).
+     */
+    private static final java.util.Set<String> ARTICLE_GENERIC_TERMS = java.util.Set.of(
+            "상담", "문맥", "정보", "내용", "설명", "질문", "방법", "자세히", "정리", "학생", "학과", "대학", "대학교");
+
     /** 해설 글 검색어: 대학명·학년도 숫자·공통어를 뺀 주제어. "5등급제"처럼 숫자가 든 제도 이름은 남긴다. */
     static List<String> articleTopicKeywords(List<String> keywords) {
         List<String> out = new ArrayList<>();
         for (String k : keywords == null ? List.<String>of() : keywords) {
-            if (k == null || k.isBlank() || YOUTUBE_GENERIC_TERMS.contains(k)) continue;
+            if (k == null || k.isBlank() || YOUTUBE_GENERIC_TERMS.contains(k) || ARTICLE_GENERIC_TERMS.contains(k)) continue;
             if (k.matches("\\d+(학년도|년)?")) continue;
             if (k.endsWith("대") || k.endsWith("대학") || k.endsWith("대학교") || k.endsWith("캠퍼스")) continue;
             out.add(k);
