@@ -350,6 +350,8 @@ public class SecurityConfig {
                     || request.getAttribute(ProgramIntroController.NOTICE_MESSAGE_ATTRIBUTE) != null)
                 && ("/program/intro".equals(request.getServletPath())
                     || "/program/notice".equals(request.getServletPath()))).permitAll()
+            // 승인 화면은 원장(TUTOR)도 자기 초안만 연다(2026-12-19, 코디 앱 계정이 AI가 준 승인 링크에서 403). 본인·학원·종류 검사는 CoordinatorService.own.
+            .requestMatchers("/admin/coord/approvals", "/api/admin/coord/jobs", "/api/admin/coord/jobs/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/admin/**", "/old-home", "/tutor_dashboard", "/stdt_dashboard", "/conversation/**", "/exam_review",
                 "/wiki", "/wiki/", "/chart/**", "/community/**", "/lessons",
                 "/program/intro", "/program/notice", "/admissions/guide").hasRole("ADMIN")

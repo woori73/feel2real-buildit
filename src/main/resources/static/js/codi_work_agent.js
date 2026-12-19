@@ -1492,6 +1492,8 @@
     if (principal && !restoring && !pending) { void send(text); return; }
     if (tries > 0) setTimeout(() => window.codiSendWhenReady(text, tries - 1), 500);
   };
+  // 코디 손 첫 화면에서 대화창으로 넘어오면(codi_hands_home.js) 숨어 있던 동안 온 승인 카드까지 서버에서 다시 불러온다(2026-12-19).
+  window.addEventListener('codi-reload-conversation', () => { if (principal && !pending && !restoring) void restoreSession(); });
   // 지난 대화를 지우면(codi_conversation_history.js) 화면 대화도 서버 기준으로 다시 불러온다.
   window.addEventListener('codi-conversations-deleted', () => { if (principal && !pending) void restoreSession(); });
   // 지난 대화 「열기」(codi_conversation_history.js): 그 대화를 서버에서 읽어 그리고, 다음 요청은 그 대화로 이어 간다.

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { handsMode, handState, nowView, startersView, STARTERS, SAY } = require('../../main/resources/static/js/codi_hands_home.js');
+const { handsMode, handState, nowView, startersView, cardsLabel, STARTERS, SAY } = require('../../main/resources/static/js/codi_hands_home.js');
 
 test('given 코디 앱·웹·대화창 선택 when 첫 화면 판단 then 앱에서만 손 화면, 대화창을 고르면 대화창', () => {
   // given
@@ -64,4 +64,12 @@ test('given 처음 해 볼 일 3장 when 목표 확인 then 지우기·보내기
   assert.equal(STARTERS.length, 3);
   assert.deepEqual(STARTERS.map((card) => card.id), ['home', 'brief', 'tidy']);
   goals.forEach((goal) => assert.match(goal, /(지우|보내|바꾸|누르지)[^.]*마/));
+});
+
+test('given 승인 카드 수 응답 when 버튼 글을 만들면 then 1건 이상만 「승인 기다리는 카드 N건 보기」, 없거나 잘못되면 숨김', () => {
+  // given / when / then
+  assert.equal(cardsLabel({ count: 2 }), '승인 기다리는 카드 2건 보기');
+  assert.equal(cardsLabel({ count: 0 }), null);
+  assert.equal(cardsLabel(null), null);
+  assert.equal(cardsLabel({ count: 'x' }), null);
 });

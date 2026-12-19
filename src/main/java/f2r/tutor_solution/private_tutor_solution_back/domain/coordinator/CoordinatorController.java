@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 승인 화면(/admin/coord/approvals) API. /api/admin/** = ADMIN(SecurityConfig). 본인 요청만 다룬다. */
+/** 승인 화면(/admin/coord/approvals) API. ADMIN·원장(TUTOR, 2026-12-19)이 본인 요청만 다룬다(SecurityConfig·CoordinatorService.own). */
 @RestController
 @RequestMapping("/api/admin/coord/jobs")
 public class CoordinatorController {

@@ -570,6 +570,20 @@ class CodiWorkAgentControllerTest {
         .containsEntry("message", "답변을 완료하지 못했습니다.");
   }
 
+  @Test void givenTwoHeldCards_whenHandsScreenAsks_thenCountWithoutCache() throws Exception {
+    // given
+    var agent = mock(CodiAgentConversation.class);
+    var card = new f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcp.PendingCard("c1", "f2r_confirm", "학생 링크",
+        java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(1800), "j1");
+    when(agent.pendingCards(any(), eq(12L))).thenReturn(List.of(card, card));
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    // when / then
+    MockMvcBuilders.standaloneSetup(controller).build()
+        .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/dashboard/codi-agent/pending-cards"))
+        .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.count").value(2));
+  }
+
   private static CodiAppAccess academyAccess() {
     var access = mock(CodiAppAccess.class);
     when(access.requireWorkspace(any())).thenReturn(12L);

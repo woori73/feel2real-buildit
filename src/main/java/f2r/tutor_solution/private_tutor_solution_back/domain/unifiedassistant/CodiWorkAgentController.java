@@ -73,6 +73,16 @@ public class CodiWorkAgentController {
     return Map.of("report",delegations.review(p.userId(),access.requireWorkspace(p),room,id,body));
   }
 
+  /**
+   * 코디 손 첫 화면용(2026-12-19): 지금 대화에서 아직 누르지 않은 승인 카드 수. 대화창이 숨어 있어도 원장이 카드가 온 것을 알게 한다.
+   */
+  @GetMapping("/pending-cards")
+  public Map<String, Integer> pendingCards(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    return Map.of("count", conversation.pendingCards(principal, access.requireWorkspace(principal)).size());
+  }
+
   /** 코디가 먼저 찾은 일(규칙 기반, 모델 호출 없음). 숨긴 카드는 빼고 최대 4개. */
   @GetMapping("/alerts")
   public Map<String, List<CodiProactiveAlerts.Alert>> alerts(@AuthenticationPrincipal AuthenticatedPrincipal principal,
