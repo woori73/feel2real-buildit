@@ -21,7 +21,7 @@
     <!-- 본문은 저장·출력 때 허용 태그만 남긴 HTML(AdmissionsArticleService.forDisplay) -->
     <div class="ar-body" id="arBody" th:utext="${article.bodyHtml}"></div>
   </article>
-  <p class="ar-foot">이 글은 제도 변화를 정리한 해설이며, 입시상담 AI의 답변 근거로 쓰지 않습니다. 대학별 세부 사항은 각 대학 모집요강을 확인하세요.</p>
+  <p class="ar-foot">이 글은 제도 변화를 정리한 해설이며, 입시상담 AI가 답할 때 공식 자료와 함께 참고합니다. 대학별 세부 사항은 각 대학 모집요강을 확인하세요.</p>
 </div>
 <th:block th:replace="~{fragments/_codi_consult :: callout(false)}"></th:block>
 </body>

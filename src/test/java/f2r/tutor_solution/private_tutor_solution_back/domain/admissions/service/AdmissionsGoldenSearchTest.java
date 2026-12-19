@@ -299,7 +299,7 @@ class AdmissionsGoldenSearchTest {
         AdmissionsVectorIndex emptyIndex = mock(AdmissionsVectorIndex.class);
         when(emptyIndex.isReady()).thenReturn(false);
         var likeOnlyResearch = new AdmissionsResearchService(
-                knowledgeItems, materials, conflicts, disabled, embeddingClient, emptyIndex, types, schedules);
+                knowledgeItems, materials, conflicts, disabled, embeddingClient, emptyIndex, types, schedules, null);
         var pack = new org.springframework.transaction.support.TransactionTemplate(txManager)
                 .execute(st -> likeOnlyResearch.research("하버드대학교 장학금 제도 알려주세요"));
 

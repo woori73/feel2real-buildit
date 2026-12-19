@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * AdmissionsResearchService 순수 로직 단위 테스트.
@@ -19,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AdmissionsResearchServiceLogicTest {
 
     private final AdmissionsResearchService service = new AdmissionsResearchService(
-            null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null);
 
     @Test
     @DisplayName("키워드 추출 — 조사 제거 및 불용어 필터")
@@ -330,5 +331,59 @@ class AdmissionsResearchServiceLogicTest {
         assertTrue(AdmissionsResearchService.materialCampusAllowed("연세대 2028 정시", seoulPlan, "연세대학교"));
         assertTrue(AdmissionsResearchService.materialCampusAllowed("연세대 2028 정시", plainPlan, "연세대학교"));
         assertFalse(AdmissionsResearchService.materialCampusAllowed("연세대 2028 정시", miraePlan, "연세대학교"));
+    }
+
+    private static f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsArticle article(
+            long id, String title, String summary, String body, java.time.LocalDate on) {
+        return f2r.tutor_solution.private_tutor_solution_back.domain.admissions.entity.AdmissionsArticle.builder()
+                .articleId(id).series("바뀌는 입시").episode("1-" + id).title(title).summary(summary)
+                .bodyHtml(body).publishedOn(on).visible(true).sortOrder(0).build();
+    }
+
+    @Test
+    @DisplayName("given 해설 글 여러 편 when 주제어로 고르면 then 제목·요약 일치가 높은 글부터 2편, 본문 한 번 일치는 빼고 글 주소를 단다")
+    void rankArticles_scoresTitleOverBody() {
+        // given
+        var day = java.time.LocalDate.of(2026, 12, 1);
+        var a1 = article(1, "내신 5등급제, 무엇이 달라지나", "5등급제 도입 요약", "<p>1등급은 상위 10%입니다.</p>", day);
+        var a2 = article(2, "고교학점제 이야기", "학점 이수 기준", "<p>5등급제와 함께 시행된다.</p>", day);
+        var a3 = article(3, "수능 개편 정리", "통합형 수능", "<p>5등급제 언급 없음 아님</p><p>5등급제</p>", day);
+        var a4 = article(4, "내신 5등급제 Q&A", "자주 묻는 질문", "<p>등급 비율</p>", day);
+
+        // when
+        var hits = AdmissionsResearchService.rankArticles(List.of(a1, a2, a3, a4), List.of("5등급제"));
+
+        // then
+        assertThat(hits).extracting(AdmissionsResearchService.Evidence::getRefId).containsExactly("article:1", "article:4");
+        assertThat(hits.get(0).getSourceClass()).isEqualTo(AdmissionsResearchService.SourceClass.F2R_ARTICLE);
+        assertThat(hits.get(0).getRefUrl()).isEqualTo("https://feel2real.co.kr/admissions/articles/1");
+        assertThat(hits.get(0).getTitle()).isEqualTo("[F2R 바뀌는 입시 · 1-1] 내신 5등급제, 무엇이 달라지나");
+        assertThat(hits.get(0).getExcerpt()).doesNotContain("<p>");
+    }
+
+    @Test
+    @DisplayName("given 질문 키워드 when 해설 글 검색어를 고르면 then 학년도 숫자·대학명·공통어는 빼고 5등급제 같은 제도 이름은 남긴다")
+    void articleTopicKeywords_keepsReformTerms() {
+        // given
+        List<String> keywords = List.of("2028학년도", "서울대", "수시", "5등급제", "고교학점제");
+
+        // when
+        List<String> topic = AdmissionsResearchService.articleTopicKeywords(keywords);
+
+        // then
+        assertThat(topic).containsExactly("5등급제", "고교학점제");
+    }
+
+    @Test
+    @DisplayName("given 글 저장소가 없는 조사 when 해설 글을 찾으면 then 빈 목록이다")
+    void searchArticles_withoutRepository_isEmpty() {
+        // given
+        List<String> keywords = List.of("5등급제");
+
+        // when
+        var hits = service.searchArticles(keywords);
+
+        // then
+        assertThat(hits).isEmpty();
     }
 }

@@ -19,7 +19,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 /**
  * 입시상담 AI 화면의 「바뀌는 입시」 같은 해설 글(V1111).
  *
- * <p>상담 AI의 답변 근거(공식자료·지식 항목·검색 인덱스)와 연결하지 않는다 — 해설이며 기사·영상 출처가 섞여 있기 때문이다.
+ * <p>입시상담 AI는 공개된 글을 조사 사다리 STEP6 「F2R 해설 글」로 읽는다(원장 확정 2026-12-19). 공식 근거와 섞지 않고
+ * 참고 블록·글 주소 출처로만 쓴다({@code AdmissionsResearchService#searchArticles}).
  * 본문은 허용 태그만 남긴 HTML로 저장한다({@code AdmissionsArticleService#sanitize}).
  */
 @Entity
