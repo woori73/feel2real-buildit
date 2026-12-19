@@ -2256,4 +2256,14 @@ class PhoneTaskLoopTest {
     assertThat(PhoneTaskLoop.pictureOnly(home)).isFalse();
     assertThat(PhoneTaskLoop.fallbackEye(true, "haiku", 0, 2, false)).isNull();
   }
+
+  @Test
+  void givenPictureOnlySwitch_whenNote_thenKeepGoingNotNewPath() {
+    // given / when
+    String picture = PhoneTaskLoop.fallbackNote(0, true);
+    String stuck = PhoneTaskLoop.fallbackNote(2, true);
+    // then: 사진 화면이라 바꾼 것은 하던 일을 잇고 다시 보내지 않게, 맴돌아 바꾼 것은 다른 길을 찾게
+    assertThat(picture).contains("하던 일을 그대로").contains("같은 질문을 다시 보내지 말 것").doesNotContain("다른 길");
+    assertThat(stuck).contains("다른 길을 찾을 것");
+  }
 }

@@ -691,11 +691,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             log(userId, runId, step, "loop", "read_repeat");
             return wrapUp(userId, task, Status.STEP_LIMIT, "같은 화면이 되풀이돼 읽기를 멈췄어요.", shots, step - 1);
           }
-          String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step, pictureOnly(readable.readable()));
+          boolean pictureOnly = pictureOnly(readable.readable());
+          String switched = fallbackEye(task.autoEye, task.eye, task.read.staleSteps(), step, pictureOnly);
           if (switched != null) {
             task.eye = switched;
             log(userId, runId, step, "loop", "eye_fallback");
-            remember(recent, "같은 화면에서 맴돌아 더 꼼꼼한 눈으로 바꿔 이어 감. 지금 화면에서 목표까지 다른 길을 찾을 것");
+            // 사진 화면이라 바꾼 것이면 「다른 길」을 찾게 하지 않는다: 이음큐브에서 답을 기다리다 앱을 다시 열어 같은 질문을 세 번 보냄(2026-12-19).
+            remember(recent, fallbackNote(task.read.staleSteps(), pictureOnly));
           }
           if (task.read.staleSteps() == READ_STALE_HINT)
             remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
@@ -1643,6 +1645,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   /** 화면 글이 이보다 짧으면 「글을 알려 주지 않는 앱」으로 본다(아래 메뉴 이름 정도). */
   static final int THIN_TEXT_CHARS = 150;
+
+  /** 눈을 바꿀 때 남기는 말. 맴돌아서 바꾼 것만 다른 길을 찾게 하고, 사진 화면이라 바꾼 것은 하던 일을 그대로 잇게 한다. */
+  static String fallbackNote(int staleSteps, boolean pictureOnly) {
+    if (pictureOnly && staleSteps < 2)
+      return "글을 알려 주지 않는 화면이라 더 꼼꼼한 눈으로 바꿔 이어 감. 하던 일을 그대로 이어 가고, 답을 기다리는 중이면 phone_screen으로 기다릴 것(앱을 다시 열거나 같은 질문을 다시 보내지 말 것)";
+    return "같은 화면에서 맴돌아 더 꼼꼼한 눈으로 바꿔 이어 감. 지금 화면에서 목표까지 다른 길을 찾을 것";
+  }
 
   /** 화면 글이 이보다 짧으면 사진 위치로만 누를 수 있는 앱이다(아래 메뉴 이름 몇 개뿐). */
   static final int PICTURE_ONLY_CHARS = 60;
