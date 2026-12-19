@@ -4683,10 +4683,12 @@ publication Site tool은 등록하지 않는다. publication은 AI/WebMCP 직접
 - 원장 작업 공간(Wiki workspace DB, ADMIN·`modu` = legacy)에만 저장되는 사설·EBS 문항 칸. 평가원 기출(`csat_exams`/`csat_questions`)과 섞지 않는다. 다른 강사 작업 공간에서는 빈 목록이다.
 - `GET /api/csat/bank/summary`: `total`, `hard`, `types[]`(`type_name`·`total`·`hard`·`scripts`·`audios`).
 - `GET /api/csat/bank/items?type_name&hard&level&q&limit(≤200)&offset`: 문항 목록. `q`는 출처·같은 문항 출처·발문·지문·대본에서 찾는다. 응답 항목에 `level`(예: `고2 수준`), `other_sources[]`, `has_audio`가 있다.
-- `POST /api/csat/bank/items` (ADMIN): `{items:[…]}` 최대 500개. `bank_key`가 같으면 내용을 바꾸고 듣기 mp3는 유지한다. 한 요청 안 `bank_key` 중복은 `400`. 응답 `{created, updated}`.
+- `POST /api/csat/bank/items` (ADMIN·modu): `{items:[…]}` 최대 500개. `bank_key`가 같으면 내용을 바꾸고 듣기 mp3는 유지한다. 한 요청 안 `bank_key` 중복은 `400`. 응답 `{created, updated}`.
 - `DELETE /api/csat/bank/items/{id}` (ADMIN): `204`, 없으면 `404`.
 - `PUT /api/csat/bank/items/{id}/audio` (ADMIN, multipart `file`): mp3만(머리말 확인), 20MB 이하. `GET …/audio`는 `audio/mpeg`로 재생한다.
 - `PUT /api/csat/bank/audio?bank_key=…` (ADMIN, multipart `file`): 문항 번호 대신 `bank_key`로 mp3를 넣는다. 없는 key는 `404`. ⑥ 화면 「파일로 넣기」가 문항 `.json`(500개씩 `POST /items`)과 듣기 `.zip`(mp3 파일 이름 = `bank_key`)을 이 순서로 넣을 때 쓴다.
+- 쓰기 권한: ADMIN과 원장 작업 공간을 함께 쓰는 운영 계정(modu). 다른 강사 계정은 `403`.
+- AI 작업 세션 경로(F2R): `POST /api/studio-agent/csat-bank/items`, `PUT /api/studio-agent/csat-bank/audio?bank_key=` — `Authorization: Bearer {STUDIO_AGENT_TOKEN}`, 운영 계정(modu) 신원으로 위 두 Wiki 경로에만 전달한다. 열쇠 없음·불일치는 `404`/`401`, mp3 묶음이 아니면 `400`. 지우기·다른 Wiki 경로는 열지 않는다.
 
 ### ✅ GET /api/csat/exams/{id}/dna
 

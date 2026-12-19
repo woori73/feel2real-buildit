@@ -6827,7 +6827,15 @@ def export_school_prints_docx(payload: SchoolPrintExportRequest):
 # mcp_server.py는 그 함수들을 호출만 한다(자세한 설계는 mcp_server.py 모듈 docstring).
 # ==================================================================================
 weekly_exam.configure(get_db, get_final_workspace_context, _sanitize_exam_html)
-csat_bank.configure(get_db, _require_csat_admin)
+def _require_csat_bank_writer(request: Request):
+    # ⑥ 유형별 문제은행은 원장 작업 공간(legacy) 칸이라 그 공간을 함께 쓰는 ADMIN·운영 계정(modu)이 넣는다.
+    identity = getattr(request.state, 'wiki_identity', None)
+    if identity is None or not wiki_workspace.is_legacy_member(identity):
+        raise HTTPException(status_code=403, detail='유형별 문제은행은 원장 작업 공간 계정만 넣을 수 있습니다.')
+    return identity
+
+
+csat_bank.configure(get_db, _require_csat_bank_writer)
 
 from mcp_server import McpEndpointMiddleware, build_mcp_asgi_app  # noqa: E402
 app.add_middleware(

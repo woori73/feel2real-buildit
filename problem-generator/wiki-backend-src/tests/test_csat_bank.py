@@ -173,6 +173,15 @@ class CsatBankTest(unittest.TestCase):
         listed = self.client.get('/api/csat/bank/items', headers=ADMIN).json()
         self.assertTrue(listed['items'][0]['has_audio'])
 
+    def test_legacy_tutor_modu_can_write(self):
+        # given: 원장 작업 공간을 함께 쓰는 운영 계정(modu)
+        modu = signed_headers('TUTOR', '7', 'modu')
+        # when: 문항을 넣는다
+        created = self.post([item('m1')], headers=modu)
+        # then: 들어가고 ADMIN 화면에서도 보인다(같은 작업 공간)
+        self.assertEqual(201, created.status_code)
+        self.assertEqual(1, self.client.get('/api/csat/bank/items', headers=ADMIN).json()['total'])
+
     def test_is_mp3(self):
         # given/when/then: ID3 머리말과 MPEG 프레임 동기 비트는 mp3, 그 밖은 아님
         self.assertTrue(csat_bank.is_mp3(b'ID3\x04'))
