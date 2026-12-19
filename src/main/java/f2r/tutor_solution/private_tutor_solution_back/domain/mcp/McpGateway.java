@@ -165,6 +165,7 @@ public class McpGateway {
       Map.entry("f2r_pc_task_exam_submit", "문제제작 — 디지털 시험 묶음 제출"),
       Map.entry("f2r_pc_task_exam_read", "문제제작 — 시험 묶음 읽기(검수)"),
       Map.entry("f2r_pc_task_review", "문제제작 — 검수 결과 남기기"),
+      Map.entry("f2r_pc_task_cross_review", "문제제작 — 교차 검토 받기"),
       Map.entry("f2r_pc_task_finish", "문제제작 — 완료 처리"),
       Map.entry("f2r_pc_task_publish", "문제제작 — 게시 승인"),
       Map.entry("f2r_pc_task_cancel", "문제제작 — 요청 취소"),
@@ -218,7 +219,7 @@ public class McpGateway {
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
-      "f2r_pc_task_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
+      "f2r_pc_task_review", "f2r_pc_task_cross_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
@@ -1136,6 +1137,10 @@ public class McpGateway {
                 "modelHtml", Map.of("type", "boolean"), "operatorRequest", Map.of("type", "boolean"),
                 "logo", Map.of("type", "boolean"), "original", Map.of("type", "boolean")))),
         List.of("jobId", "reviewer", "briefHash", "verdict")));
+    out.add(writeTool("f2r_pc_task_cross_review",
+        "(검수 세션용) 검수 다음 교차 검토: 처리 중 작업의 문제지·정답·해설 글(HTML 태그를 뺀 글, 20만 자 이내)을 보내면 다른 AI가 정답 오류·복수 정답·해설 불일치·어법·발문 문제를 찾아 돌려줍니다."
+            + " 지적은 참고용입니다 — 원문과 대조해 맞는 것만 f2r_pc_task_review의 FIX에 넣으세요. 실패하면 검수만으로 진행합니다.",
+        Map.of("jobId", string(), "text", string()), List.of("jobId", "text")));
     out.add(writeTool("f2r_pc_task_finish",
         "처리 중 작업을 끝냅니다(학습지·예상문제·직보·주간 시험지의 DONE은 다른 세션 검수 PASS 1곳 필요). outcome DONE(기본)·FAILED, summary(무엇을 만들어 어디에 저장했는지 또는 실패 이유), wikiRef(Wiki 자료 id·제목),"
             + " downloads=[{label, url}](완성 PDF·HWP의 https://feel2real.co.kr/ 링크, 최대 10개). DONE이면 요청자 이메일로 요약·링크를 보내고 결과 delivery에 발송 여부를 남깁니다.",
@@ -1770,6 +1775,7 @@ public class McpGateway {
           case "f2r_pc_task_exam_submit" -> examPublisher.getObject().submit(identity.principal(), text(args, "jobId"), args);
           case "f2r_pc_task_exam_read" -> examPublisher.getObject().read(identity.principal(), text(args, "jobId"));
           case "f2r_pc_task_review" -> pcTasks.getObject().review(identity.principal(), text(args, "jobId"), args);
+          case "f2r_pc_task_cross_review" -> pcTasks.getObject().crossReview(identity.principal(), text(args, "jobId"), text(args, "text"));
           case "f2r_pc_task_finish" -> pcTasks.getObject().finish(identity.principal(), text(args, "jobId"), args);
           case "f2r_pc_task_publish" -> factory.getObject().publishFromChat(identity.principal(), text(args, "jobId"),
               args.hasNonNull("confirm_token") ? text(args, "confirm_token") : null);
