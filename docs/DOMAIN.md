@@ -152,6 +152,7 @@ Wiki FastAPI의 기존 SQLite 데이터에 additive 방식으로 `csat_question_
 - `csat_dna_comparisons`: 두 시험 비교(예: 6월↔9월). `exam_a_id`/`exam_b_id`(서로 다른 실존 평가 필수), `tag`, `verdict`(REPEATED/STRENGTHENED/REDUCED/NEW/CHANGED), `claim_text`, `evidence_json`(필수), provenance/expert/agreement/status + 강사 분석 4컬럼. `(exam_a, exam_b, tag, verdict)` dup 금지. `importance` 컬럼은 없다. 강사 판정이 기존 비교와 달라야 할 때는 새 verdict 행으로 **관점 차이로 보존**하고 기존 행을 수정하지 않는다.
 - 4컬럼은 additive다: `init_db()`가 `CREATE TABLE IF NOT EXISTS`에 포함하고, DAY-1에 만들어진 로컬 DB에는 `PRAGMA table_info` 확인 후 `ALTER TABLE ADD COLUMN`으로 보강한다(기존 행·provenance 값 변경 없음). Wiki SQLite이므로 Flyway 번호정책(`db/migration`)과 무관하다.
 - DAY-2 연결 계약(학생 데이터): `csat_wrong_answers.question_id` → `csat_questions.id`(+`exam_id` → `csat_exams`)로 학생·시험 회차·문항번호·선택 오답·정답을 잡고, 같은 `question_id`의 `entry_type='TRAP'` 행에서 학생이 실제 고른 선지(`choice_no` ↔ `wrong_answer`)로 함정 DNA에 접속한다. 거기서 `tag`(dimension) → `csat_dna_claims`/`csat_dna_comparisons` → `expert_source_id` → 출처 영상으로 이어진다. 학생 약점은 오답 개수가 아니라 **반복되는 dimension 태그 + 실제 선택한 trap**을 근거로 도출하며, 사진 원본·OCR 전문은 저장하지 않고 `source_filename` 참조만 남긴다.
+- `csat_bank_items`(⑥ 유형별 문제은행): `bank_key` UNIQUE, `type_name`, `hard`/`hard_reason`, `level`(예: `고2 수준`), `source_label`, `other_sources_json`, `final_same`, `prompt`, `passage`, `script`(듣기 대본), `answer`, `sort_order`, `audio_name`/`audio_blob`(듣기 mp3), `workspace_id`. 처음 쓸 때 `CREATE TABLE IF NOT EXISTS`로 만들고 빠진 `level`은 `ALTER TABLE ADD COLUMN`으로 보강한다. 원장 작업 공간 DB에만 들어가며 평가원 기출 표와 FK가 없다.
 - 1차 범위: 평가원 기출 등록 + 평가원 DNA + 이명학 공개 분석(EXPERT_ANALYSIS). 학생 오답·학생 약점 DNA·개인별 대비(⑤⑥⑦)는 미구현 placeholder이며, DAY-2용 학생 workspace는 LOCAL fixture로만 검증하고 production에 학생 오답 사진을 넣지 않는다.
 
 ### Wiki SQLite: Generated Question Store (MCP 생성문항)
@@ -1596,7 +1597,7 @@ NewStart AI 답변의 근거가 되는 공식/감사/전자책/카페/사례/규
 
 Every user-owned Wiki table is migrated idempotently with a nullable `workspace_id` column, backfilled without changing row counts, indexed, and protected by an insert trigger that writes the database workspace ID. The isolated database file is the primary security boundary; therefore a resource ID from another workspace cannot resolve even if numeric IDs collide.
 
-Covered tables: `digital_twin_profiles`, `generated_questions`, `exam_papers`, `exam_draft`, `students`, `student_wrong_notes`, `educator_insights`, `exam_material_sets`, `final_deliverables`, CSAT source/question/wrong/assessment/item/usage tables, 수능영어 Wiki V1의 `csat_exams`/`csat_exam_resources`/`csat_question_dna`/`csat_dna_claims`/`csat_dna_comparisons`/`csat_expert_sources` tables, `source_materials`, `generated_tests`, and `ai_ab_evaluations`.
+Covered tables: `digital_twin_profiles`, `generated_questions`, `exam_papers`, `exam_draft`, `students`, `student_wrong_notes`, `educator_insights`, `exam_material_sets`, `final_deliverables`, CSAT source/question/wrong/assessment/item/usage tables, 수능영어 Wiki V1의 `csat_exams`/`csat_exam_resources`/`csat_question_dna`/`csat_dna_claims`/`csat_dna_comparisons`/`csat_expert_sources`/`csat_bank_items` tables, `source_materials`, `generated_tests`, and `ai_ab_evaluations`.
 
 ### exam_material_sets — PAST_EXAM + AI_WORK_LOG 확장
 

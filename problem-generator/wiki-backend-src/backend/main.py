@@ -35,6 +35,7 @@ import question_contract as qc
 import workspace as wiki_workspace
 import weekly_exam
 import csat_weakness
+import csat_bank
 
 DB_PATH = os.getenv('BUILDIT_WIKI_DB_PATH', '/workspace/data/app.db')
 WORKSPACE = Path(os.getenv('BUILDIT_WIKI_WORKSPACE', '/workspace'))
@@ -868,6 +869,7 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(lifespan=_lifespan)
 app.include_router(weekly_exam.router)
+app.include_router(csat_bank.router)
 init_db()
 migrate_schema()
 with get_db() as _legacy_conn:
@@ -6825,6 +6827,7 @@ def export_school_prints_docx(payload: SchoolPrintExportRequest):
 # mcp_server.py는 그 함수들을 호출만 한다(자세한 설계는 mcp_server.py 모듈 docstring).
 # ==================================================================================
 weekly_exam.configure(get_db, get_final_workspace_context, _sanitize_exam_html)
+csat_bank.configure(get_db, _require_csat_admin)
 
 from mcp_server import McpEndpointMiddleware, build_mcp_asgi_app  # noqa: E402
 app.add_middleware(
