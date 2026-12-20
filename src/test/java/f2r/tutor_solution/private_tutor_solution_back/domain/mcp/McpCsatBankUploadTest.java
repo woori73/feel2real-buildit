@@ -106,6 +106,19 @@ class McpCsatBankUploadTest {
   }
 
   @Test
+  void givenTicket_whenVariants_thenForwardedAsCaller() throws Exception {
+    // given: 표 하나와 변형·해설 묶음
+    String ticket = begin();
+    byte[] json = "{\"items\":[{\"bank_key\":\"k1\",\"variant\":{\"answer\":\"②\"}}]}".getBytes();
+    when(wiki.variants(any(), any())).thenReturn(ResponseEntity.ok("{\"saved\":1,\"missing\":[]}".getBytes()));
+    // when: 변형 경로로 보낸다
+    var out = controller().variants(request("/mcp/csat-bank/variants", ticket, "application/json", json));
+    // then: 표를 받은 사람 신원으로 Wiki 변형 경로에 그대로 전달된다
+    assertEquals(200, out.getStatusCode().value());
+    verify(wiki).variants(eq(json), eq(MODU));
+  }
+
+  @Test
   void givenTicket_whenRawMp3Audio_thenForwardedWithQueryKey() throws Exception {
     // given
     String ticket = begin();

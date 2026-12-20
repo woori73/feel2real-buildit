@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 수능영어 Wiki ⑥ 유형별 문제은행의 두 쓰기 경로(문항 넣기·key로 mp3 넣기)만 부르는 전달기.
+ * 수능영어 Wiki ⑥ 유형별 문제은행의 쓰기 경로(문항 넣기·변형·해설 넣기·key로 mp3 넣기)만 부르는 전달기.
  *
  * <p>제작소 작업 열쇠 경로({@link CsatBankAgentController})와 MCP 업로드 표 경로가 함께 쓴다. 부른 사람의 신원을
  * 서명해 넘기고, 쓰기 권한(원장 작업 공간)은 Wiki가 판단한다. 다른 Wiki 경로·지우기는 열지 않는다.
@@ -37,6 +37,11 @@ public class CsatBankWiki {
   /** 문항 JSON({"items":[...]})을 넣는다. */
   public ResponseEntity<byte[]> items(byte[] json, AuthenticatedPrincipal p) throws Exception {
     return send(build("POST", "/api/csat/bank/items", MediaType.APPLICATION_JSON_VALUE, json, p));
+  }
+
+  /** 변형 문항·정답해설 묶음({"items":[{bank_key, variant}]})을 넣는다. 원문 문항은 그대로 둔다. */
+  public ResponseEntity<byte[]> variants(byte[] json, AuthenticatedPrincipal p) throws Exception {
+    return send(build("POST", "/api/csat/bank/variants", MediaType.APPLICATION_JSON_VALUE, json, p));
   }
 
   /**

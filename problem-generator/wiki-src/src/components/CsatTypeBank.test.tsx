@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import CsatTypeBank, { audioKey, bankQuery, chunk, parseBankFile } from './CsatTypeBank'
+import CsatTypeBank, { VariantView, audioKey, bankQuery, chunk, parseBankFile, plainMarks } from './CsatTypeBank'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const summary = { total: 2, hard: 1, types: [{ type_name: '듣기', total: 1, hard: 0, scripts: 1, audios: 1 }, { type_name: '빈칸', total: 1, hard: 1, scripts: 0, audios: 0 }] }
@@ -72,5 +72,27 @@ describe('⑥ 파일로 넣기 도우미', () => {
     expect(audioKey('audio/__MACOSX/._a.mp3')).toBeNull()
     expect(audioKey('audio/readme.txt')).toBeNull()
     expect(audioKey('audio/')).toBeNull()
+  })
+})
+
+describe('⑥ 변형·정답해설 보기', () => {
+  it('plainMarks는 근거·신호·밑줄 표시를 지운다', () => {
+    // given/when/then
+    expect(plainMarks('[[근거]] {{But}} ① <u>word</u>')).toBe('근거 But ① word')
+  })
+
+  it('VariantView는 정답·전략·문장별 번역·선택지 이유를 보여 준다', () => {
+    // given: 변형 하나
+    const variant = { answer: '②', confidence: 'check', topic: '결론 먼저', strategy: ['[[Instead]]를 찾는다'],
+      sentences: [{ label: '(A)', en: '{{Instead}}, announce it.', ko: '대신 밝혀라.' }],
+      choices: [{ no: '②', text: '(B)-(A)-(C)', correct: true, reason: '지시어 연결' }] }
+    // when
+    render(<VariantView variant={variant} />)
+    // then
+    expect(screen.getByText('정답 ②')).toBeInTheDocument()
+    expect(screen.getByText('확인 필요')).toBeInTheDocument()
+    expect(screen.getByText('Instead를 찾는다')).toBeInTheDocument()
+    expect(screen.getByText('대신 밝혀라.')).toBeInTheDocument()
+    expect(screen.getByText('② (B)-(A)-(C) — 지시어 연결')).toBeInTheDocument()
   })
 })

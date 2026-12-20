@@ -5,9 +5,37 @@ import { api, apiUrl } from '../lib/api'
 export type BankItem = {
   id: number; bank_key: string; type_name: string; hard: boolean; hard_reason: string; level: string
   source_label: string; other_sources: string[]; final_same: string; prompt: string; passage: string
-  script: string; answer: string; has_audio: boolean
+  script: string; answer: string; has_audio: boolean; variant?: BankVariant | null
 }
-type BankSummary = { total: number; hard: number; types: { type_name: string; total: number; hard: number; scripts: number; audios: number }[] }
+/** 풀이전략에 맞춘 변형 문항 + 정답해설(문장별 번역·선택지별 이유). */
+export type BankVariant = {
+  prompt?: string; answer?: string; topic?: string; strategy?: string[]; key_vocab?: string[]; confidence?: string
+  given?: { en: string; ko: string }[]
+  sentences?: { label?: string; en: string; ko: string; vocab?: string[] }[]
+  choices?: { no: string; text: string; correct?: boolean; trap?: string; reason?: string }[]
+}
+type BankSummary = { total: number; hard: number; types: { type_name: string; total: number; hard: number; scripts: number; audios: number; variants?: number }[] }
+
+/** 표시 기호([[근거]]·{{신호}}·<u>밑줄</u>)를 화면용 글로 바꾼다. */
+export function plainMarks(text: string): string {
+  return text.replace(/\[\[|\]\]|\{\{|\}\}/g, '').replace(/<\/?u>/g, '')
+}
+
+export function VariantView({ variant }: { variant: BankVariant }) {
+  return <div style={{ fontSize: 13 }}>
+    <p><b>정답 {variant.answer}</b>{variant.confidence === 'check' && <span className="context-chip" style={{ fontSize: 11, marginLeft: 4 }}>확인 필요</span>}</p>
+    {variant.prompt && <p>{variant.prompt}</p>}
+    {variant.topic && <p>주제: {variant.topic}</p>}
+    {!!variant.strategy?.length && <ol>{variant.strategy.map((step, i) => <li key={i}>{plainMarks(step)}</li>)}</ol>}
+    {[...(variant.given || []), ...(variant.sentences || [])].map((s, i) => <p key={i} style={{ margin: '6px 0' }}>
+      {'label' in s && s.label ? <b>{String(s.label)} </b> : null}{plainMarks(s.en)}<br /><span style={{ color: '#2563eb' }}>{s.ko}</span>
+    </p>)}
+    {!!variant.choices?.length && <ul style={{ listStyle: 'none', padding: 0 }}>{variant.choices.map(c => <li key={c.no} style={c.correct ? { color: '#b91c1c', fontWeight: 600 } : undefined}>
+      {c.no} {plainMarks(c.text)}{c.reason ? ` — ${c.reason}` : ''}
+    </li>)}</ul>}
+    {!!variant.key_vocab?.length && <p>핵심 단어: {variant.key_vocab.join(' · ')}</p>}
+  </div>
+}
 
 const PAGE = 50
 
@@ -110,7 +138,7 @@ export default function CsatTypeBank() {
       <p>하프·오답·학습지·수능완성·수능특강 문항을 유형별로 모은 칸입니다. 같은 지문은 하나로 합쳤고, 다른 문제지끼리 겹치거나 오답 모의고사에 나온 문항은 고난도로 표시합니다. 원장 작업 공간에만 저장됩니다.</p>
     </div></div>
     {notice && <div className="tool-notice" role="status">{notice}<button onClick={() => setNotice('')}>×</button></div>}
-    {summary && <p>전체 {summary.total}문항 · 고난도 {summary.hard}문항</p>}
+    {summary && <p>전체 {summary.total}문항 · 고난도 {summary.hard}문항 · 변형·해설 {summary.types.reduce((sum, row) => sum + (row.variants || 0), 0)}문항</p>}
     <div className="provider-tabs" aria-label="유형 선택">
       <button className={type === '' ? 'active' : ''} onClick={() => setType('')}>전체</button>
       {summary?.types.map(row => <button key={row.type_name} className={type === row.type_name ? 'active' : ''} onClick={() => setType(row.type_name)}>{row.type_name} {row.total}</button>)}
@@ -132,6 +160,7 @@ export default function CsatTypeBank() {
       {item.prompt && <p>{item.prompt}</p>}
       {item.passage && <details><summary>지문·선택지</summary><p style={{ whiteSpace: 'pre-wrap' }}>{item.passage}</p></details>}
       {item.script && <details><summary>듣기 대본</summary><p style={{ whiteSpace: 'pre-wrap' }}>{item.script}</p></details>}
+      {item.variant && <details><summary>변형·정답해설</summary><VariantView variant={item.variant} /></details>}
       {item.has_audio && <audio controls preload="none" src={apiUrl(`csat/bank/items/${item.id}/audio`)} aria-label={`${item.source_label} 듣기`} />}
     </div></article>)}</div>
     {!items.length && <div className="empty-state"><b>{summary?.total ? '조건에 맞는 문항이 없습니다.' : '아직 넣은 문항이 없습니다.'}</b></div>}

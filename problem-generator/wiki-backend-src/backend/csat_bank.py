@@ -36,6 +36,7 @@ SCHEMA = '''CREATE TABLE IF NOT EXISTS csat_bank_items (
     passage TEXT NOT NULL DEFAULT '',
     script TEXT NOT NULL DEFAULT '',
     answer TEXT NOT NULL DEFAULT '',
+    variant_json TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
     audio_name TEXT NOT NULL DEFAULT '',
     audio_blob BLOB,
@@ -63,6 +64,8 @@ def ensure_schema(conn) -> None:
     columns = {row[1] for row in conn.execute('PRAGMA table_info(csat_bank_items)')}
     if 'level' not in columns:
         conn.execute("ALTER TABLE csat_bank_items ADD COLUMN level TEXT NOT NULL DEFAULT ''")
+    if 'variant_json' not in columns:
+        conn.execute("ALTER TABLE csat_bank_items ADD COLUMN variant_json TEXT NOT NULL DEFAULT ''")
     conn.execute('CREATE INDEX IF NOT EXISTS idx_csat_bank_type ON csat_bank_items(type_name, hard, sort_order)')
 
 
@@ -86,9 +89,20 @@ class BankImport(BaseModel):
     items: list[BankItemIn] = Field(min_length=1, max_length=MAX_IMPORT_ITEMS)
 
 
+class BankVariantIn(BaseModel):
+    """풀이전략에 맞춘 변형 문항 + 정답해설(문장별 번역·선택지별 이유). 원문 문항은 그대로 둔다."""
+    bank_key: str = Field(min_length=1, max_length=200)
+    variant: dict
+
+
+class BankVariantImport(BaseModel):
+    items: list[BankVariantIn] = Field(min_length=1, max_length=MAX_IMPORT_ITEMS)
+
+
 def item_response(row) -> dict:
-    item = {key: row[key] for key in row.keys() if key not in ('audio_blob', 'other_sources_json', 'workspace_id')}
+    item = {key: row[key] for key in row.keys() if key not in ('audio_blob', 'other_sources_json', 'workspace_id', 'variant_json')}
     item['hard'] = bool(row['hard'])
+    item['variant'] = json.loads(row['variant_json']) if row['variant_json'] else None
     item['other_sources'] = json.loads(row['other_sources_json'] or '[]')
     item['has_audio'] = bool(row['audio_name'])
     return item
@@ -115,6 +129,19 @@ def upsert_items(conn, items: list[BankItemIn], now: str) -> dict:
     return {'created': created, 'updated': updated}
 
 
+def save_variants(conn, items: list[BankVariantIn], now: str) -> dict:
+    """bank_key가 있는 문항에만 변형·해설을 넣는다(덮어쓰기). 없는 key는 missing으로 돌려준다."""
+    saved, missing = 0, []
+    for item in items:
+        cur = conn.execute('UPDATE csat_bank_items SET variant_json=?,updated_at=? WHERE bank_key=?',
+                           (json.dumps(item.variant, ensure_ascii=False), now, item.bank_key))
+        if cur.rowcount:
+            saved += 1
+        else:
+            missing.append(item.bank_key)
+    return {'saved': saved, 'missing': missing}
+
+
 def is_mp3(data: bytes) -> bool:
     return data[:3] == b'ID3' or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0)
 
@@ -123,10 +150,10 @@ def is_mp3(data: bytes) -> bool:
 def bank_summary():
     with _db() as conn:
         rows = conn.execute('''SELECT type_name, COUNT(*) total, SUM(hard) hard, SUM(script<>'') scripts,
-            SUM(audio_name<>'') audios, MIN(sort_order) first_order FROM csat_bank_items GROUP BY type_name
+            SUM(audio_name<>'') audios, SUM(variant_json<>'') variants, MIN(sort_order) first_order FROM csat_bank_items GROUP BY type_name
             ORDER BY first_order''').fetchall()
         types = [{'type_name': row['type_name'], 'total': row['total'], 'hard': row['hard'] or 0,
-                  'scripts': row['scripts'] or 0, 'audios': row['audios'] or 0} for row in rows]
+                  'scripts': row['scripts'] or 0, 'audios': row['audios'] or 0, 'variants': row['variants'] or 0} for row in rows]
         return {'total': sum(item['total'] for item in types), 'hard': sum(item['hard'] for item in types), 'types': types}
 
 
@@ -160,6 +187,13 @@ def import_bank_items(payload: BankImport, request: Request):
         raise HTTPException(status_code=400, detail='bank_key가 중복되었습니다.')
     with _db() as conn:
         return upsert_items(conn, payload.items, datetime.now().isoformat())
+
+
+@router.post('/variants')
+def import_bank_variants(payload: BankVariantImport, request: Request):
+    _require_admin(request)
+    with _db() as conn:
+        return save_variants(conn, payload.items, datetime.now().isoformat())
 
 
 @router.delete('/items/{item_id}', status_code=204)
