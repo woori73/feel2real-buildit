@@ -36,9 +36,21 @@ class StudentCodiAdmissionsTest {
   @DisplayName("given 학년·고른 학년도·질문 when year then 질문의 학년도 > 고른 학년도 > 학년(고3=2027)")
   void yearChoice() {
     // when / then
-    assertThat(StudentCodiAdmissions.year("수시 원서 몇 장?", null, 3)).isEqualTo(2027);
-    assertThat(StudentCodiAdmissions.year("수시 원서 몇 장?", null, 2)).isEqualTo(2028);
-    assertThat(StudentCodiAdmissions.year("수시 원서 몇 장?", 2027, 1)).isEqualTo(2027);
-    assertThat(StudentCodiAdmissions.year("2028학년도 수시 원서", 2027, 3)).isEqualTo(2028);
+    assertThat(StudentCodiAdmissions.year("수시 원서 몇 장?", null, "고3")).isEqualTo(2027);
+    assertThat(StudentCodiAdmissions.year("수시 원서 몇 장?", null, "고2")).isEqualTo(2028);
+    assertThat(StudentCodiAdmissions.year("수시 원서 몇 장?", 2027, "고1")).isEqualTo(2027);
+    assertThat(StudentCodiAdmissions.year("2028학년도 수시 원서", 2027, "고3")).isEqualTo(2028);
+  }
+
+  @Test
+  @DisplayName("given 1~12 학년 또는 학교 안 학년 when 학년 이름을 만들면 then 중·고 학년으로 바꾼다")
+  void koreanGradeLabel() {
+    // given / when / then
+    assertThat(StudentCodiAdmissions.gradeLabel("", 8)).isEqualTo("중2");
+    assertThat(StudentCodiAdmissions.gradeLabel("", 12)).isEqualTo("고3");
+    assertThat(StudentCodiAdmissions.gradeLabel("압구정고", 2)).isEqualTo("고2");
+    assertThat(StudentCodiAdmissions.gradeLabel("신사중학교", 1)).isEqualTo("중1");
+    assertThat(StudentCodiAdmissions.gradeLabel("", 3)).isEqualTo("3학년");
+    assertThat(StudentCodiAdmissions.gradeLabel("", null)).isNull();
   }
 }

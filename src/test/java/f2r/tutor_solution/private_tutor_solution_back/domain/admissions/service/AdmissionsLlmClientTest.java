@@ -103,12 +103,43 @@ class AdmissionsLlmClientTest {
         var client = new AdmissionsLlmClient(properties,
                 mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.WikiRouterLlmTransport.class),
                 mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NvidiaNimLlmTransport.class),
-                meta, luna, null);
+                meta, luna, null, null);
 
         // when
         var result = client.complete("s", "u", 100);
 
         // then
         assertEquals("gpt-6-luna", result.model());
+    }
+
+    @Test
+    @DisplayName("Spring 조립 — 하이쿠를 쓸 수 있으면 하이쿠가 먼저 답하고, 실패하면 GPT가 답한다")
+    void springConstructor_haikuFirstThenLuna() {
+        // given
+        var properties = new f2r.tutor_solution.private_tutor_solution_back.domain.admissions.config.AdmissionsLlmProperties();
+        properties.setPrimary("meta");
+        var haiku = mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.ClaudeHaikuLlmTransport.class);
+        var luna = mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.OpenAiLunaLlmTransport.class);
+        when(haiku.available()).thenReturn(true);
+        when(haiku.name()).thenReturn("claude-haiku");
+        when(luna.name()).thenReturn("openai-luna");
+        when(haiku.complete("s", "u", 100)).thenReturn(
+                f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmCompletion.success("ok", "claude-haiku", "claude-haiku-5-5"));
+        when(haiku.complete("s", "x", 100)).thenReturn(
+                f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmCompletion.failed("x", true));
+        when(luna.complete("s", "x", 100)).thenReturn(
+                f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmCompletion.success("ok", "openai-luna", "gpt-6-luna"));
+        var client = new AdmissionsLlmClient(properties,
+                mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.WikiRouterLlmTransport.class),
+                mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NvidiaNimLlmTransport.class),
+                mock(f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.MetaMuseSparkLlmTransport.class), luna, null, haiku);
+
+        // when
+        var first = client.complete("s", "u", 100);
+        var backup = client.complete("s", "x", 100);
+
+        // then
+        assertEquals("claude-haiku-5-5", first.model());
+        assertEquals("gpt-6-luna", backup.model());
     }
 }
