@@ -119,6 +119,15 @@ describe('⑥ 변형·정답해설 보기', () => {
     expect(screen.getByRole('cell', { name: '52.6' })).toBeInTheDocument()
   })
 
+  it('ChartView는 값이 없는(null) 칸의 막대를 그리지 않는다', () => {
+    // given: 한 칸이 비어 있는 막대 도표
+    const bar = { kind: 'bar' as const, title: 'Sports', categories: ['Golf', 'Yoga'], series: [{ name: 'Men', values: [12, null] }] }
+    // when
+    const { container } = render(<ChartView chart={bar} />)
+    // then: 막대 1개 + 범례 1개만 그린다
+    expect(container.querySelectorAll('svg rect')).toHaveLength(1 + 1)
+  })
+
   it('VariantView는 도표 데이터가 있으면 도표를 함께 그린다', () => {
     // given: 도표가 붙은 변형
     const variant = { answer: '⑤', chart: { kind: 'bar' as const, title: 'Album Sales', categories: ['A'], series: [{ name: 'Sales', values: [5] }] } }

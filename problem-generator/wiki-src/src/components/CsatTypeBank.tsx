@@ -18,14 +18,14 @@ export type BankVariant = {
 /** 도표 문항의 도표 데이터(묶음 막대 또는 표). */
 export type BankChart = {
   kind: 'bar' | 'table'; title?: string; unit?: string; note?: string
-  categories: string[]; series: { name: string; values: number[] }[]
+  categories: string[]; series: { name: string; values: (number | null)[] }[]
 }
 
 const CHART_COLORS = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b']
 
 /** 막대 높이 계산용 눈금 최댓값(가장 큰 값 위로 보기 좋은 수). */
 export function chartMax(chart: BankChart): number {
-  const top = Math.max(0, ...chart.series.flatMap(s => s.values.filter(v => Number.isFinite(v))))
+  const top = Math.max(0, ...chart.series.flatMap(s => s.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))))
   if (top <= 0) return 1
   const step = 10 ** Math.floor(Math.log10(top))
   return Math.ceil(top / step * 2) / 2 * step
@@ -47,7 +47,9 @@ export function ChartView({ chart }: { chart: BankChart }) {
       {[0, 0.5, 1].map(t => <g key={t}><line x1={36} x2={W} y1={base - plot * t} y2={base - plot * t} stroke="#e2e8f0" />
         <text x={32} y={base - plot * t + 3} textAnchor="end">{+(max * t).toFixed(2)}</text></g>)}
       {chart.categories.map((c, i) => <g key={c}>
-        {chart.series.map((s, j) => { const v = s.values[i] ?? 0, h = plot * v / max, x = 40 + i * groupW + 6 + j * 18
+        {chart.series.map((s, j) => { const v = s.values[i], x = 40 + i * groupW + 6 + j * 18
+          if (typeof v !== 'number') return null
+          const h = plot * v / max
           return <g key={s.name}><rect x={x} y={base - h} width={14} height={h} fill={CHART_COLORS[j % CHART_COLORS.length]} />
             <text x={x + 7} y={base - h - 2} textAnchor="middle">{v}</text></g> })}
         <text x={40 + i * groupW + groupW / 2} y={base + 14} textAnchor="middle">{c}</text></g>)}
