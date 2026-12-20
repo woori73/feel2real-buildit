@@ -333,3 +333,27 @@ test('given 오답노트 when 틀린 문제를 넣으면 then 맨 앞에, 같은
   assert.deepEqual(out.map(w => w.question), ['q2', 'q1']);
   assert.deepEqual(capped.map(w => w.question), ['q3', 'q2']);
 });
+
+test('given 입시 뉴스 글 when 한 줄로 보이면 then [시리즈 회차] 제목 (월 일)', () => {
+  // given
+  const item = { label: '바뀌는 입시 14-②', title: '수시 원서 6장', publishedOn: '2026-12-20' };
+  // when / then
+  assert.equal(SC.newsLine(item), '[바뀌는 입시 14-②] 수시 원서 6장 (12월 20일)');
+  assert.equal(SC.newsLine({ title: '제목' }), '제목');
+});
+
+test('given 학년 when 입시상담 학년도를 고르면 then 고3은 2027, 나머지는 2028', () => {
+  // given / when / then
+  assert.equal(SC.admissionsYear(3), '2027');
+  assert.equal(SC.admissionsYear(2), '2028');
+  assert.equal(SC.admissionsYear(null), '2028');
+});
+
+test('given 원장이 끈 기능 when featureOn then 끈 것만 false, 정보가 없으면 켜짐', () => {
+  // given
+  const home = { features: { STUDY: false, ADMISSIONS: true } };
+  // when / then
+  assert.equal(SC.featureOn(home, 'STUDY'), false);
+  assert.equal(SC.featureOn(home, 'ADMISSIONS'), true);
+  assert.equal(SC.featureOn({}, 'STUDY'), true);
+});

@@ -51,4 +51,22 @@ public class StudentCodiAdminController {
     codi.academyConsent(businessId, studentId);
     return ResponseEntity.noContent().build();
   }
+
+  public record FeatureSwitch(String feature, Boolean on) {}
+
+  /** 학생별 기능 켜기·끄기(기능 이름은 GET /features 목록). */
+  @PostMapping("/features/{studentId}")
+  public ResponseEntity<Void> feature(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
+      @PathVariable Long studentId, @RequestBody FeatureSwitch f) {
+    access.requireAllowedBusiness(p, businessId);
+    if (f == null || f.on() == null) throw new IllegalArgumentException("켜기·끄기 값을 보내 주세요.");
+    codi.setFeature(businessId, studentId, f.feature(), f.on());
+    return ResponseEntity.noContent().build();
+  }
+
+  /** 켜고 끌 수 있는 기능 목록(키 → 이름). */
+  @GetMapping("/features")
+  public Map<String, String> features() {
+    return StudentCodiFeatures.SWITCHES;
+  }
 }

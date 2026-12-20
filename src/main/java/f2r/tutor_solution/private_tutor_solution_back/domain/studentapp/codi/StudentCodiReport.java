@@ -239,7 +239,7 @@ public class StudentCodiReport {
   /** 초대받은 재원생의 보호자 동의 상태(원장 본인 화면 — 가린 이름). */
   public List<Map<String, Object>> consents(Long businessId) {
     return jdbc.query("""
-        select s.student_id, s.name, s.grade, p.consent_kind from student_app_codes c
+        select s.student_id, s.name, s.grade, p.consent_kind, p.feature_flags from student_app_codes c
         join easy_students s on s.student_id=c.student_id
         left join student_codi_profiles p on p.business_id=c.business_id and p.student_id=c.student_id
         where c.business_id=? and c.status='ACTIVE' and s.status='ENROLLED' order by s.grade, s.student_id""",
@@ -249,6 +249,7 @@ public class StudentCodiReport {
           m.put("maskedName", CoordinatorService.maskName(rs.getString(2)));
           m.put("grade", rs.getObject(3));
           m.put("consent", rs.getString(4));
+          m.put("features", StudentCodiFeatures.switches(rs.getString(5)));
           return m;
         }, businessId);
   }

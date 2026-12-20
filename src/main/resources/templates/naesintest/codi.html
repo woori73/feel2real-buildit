@@ -17,7 +17,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261226-7-render-1"></script>
+  <script defer src="/js/student_codi.js?v=20261220-sw"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
@@ -85,6 +85,22 @@
       </div>
       <p class="sc-tip">시험 시간에 찍은 문제는 받지 않아. 시험 끝나고 같이 보자!</p>
       <p class="sc-limit" id="scLimit"></p>
+    </section>
+
+    <!-- 입시: 「바뀌는 입시」 새 글(하루 3편)과 입시상담 AI(입시 자료를 찾아 근거와 함께 답함). -->
+    <section class="na-card sc-admissions" id="scAdmissions" aria-labelledby="scAdmTitle" hidden>
+      <h2 class="sc-h" id="scAdmTitle">🎓 입시</h2>
+      <ul class="sc-news" id="scNews"></ul>
+      <a class="na-link" id="scNewsMore" href="/admissions/articles">「바뀌는 입시」 전체 보기</a>
+      <form class="sc-ask" id="scAdmForm">
+        <label for="scAdmText" class="na-sr">입시 질문</label>
+        <input id="scAdmText" maxlength="2000" placeholder="예: 2028 수시 학생부 반영이 어떻게 바뀌어?" autocomplete="off">
+        <select id="scAdmYear" aria-label="학년도">
+          <option value="2028">2028</option>
+          <option value="2027">2027</option>
+        </select>
+        <button type="submit" class="na-btn sc-small">입시상담</button>
+      </form>
     </section>
 
     <form class="na-card sc-exam" id="scExamForm" hidden>

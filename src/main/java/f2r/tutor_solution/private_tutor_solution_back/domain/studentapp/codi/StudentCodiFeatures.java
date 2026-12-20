@@ -23,6 +23,10 @@ final class StudentCodiFeatures {
   static final String PRACTICE_GRADE = "PRACTICE_GRADE";
   /** 오답노트 열기(화면이 기록, 오답노트는 학생 휴대폰에만 있음). */
   static final String WRONG_NOTE = "WRONG_NOTE_OPEN";
+  /** 입시상담: 입시 자료(학교·전형·일정·해설 글)를 찾아 AI가 답한다. */
+  static final String ADMISSIONS = "ADMISSIONS_ASK";
+  /** 입시 뉴스 글 열기(화면이 기록). */
+  static final String NEWS_OPEN = "ADMISSIONS_NEWS_OPEN";
   static final String VOICE = "ASK_VOICE";
   static final String FEEDBACK = "FEEDBACK";
   static final String HANDOFF = "HANDOFF";
@@ -57,6 +61,8 @@ final class StudentCodiFeatures {
     labels.put(SIMILAR, "비슷한 문제 3개");
     labels.put(PRACTICE_GRADE, "연습 문제 채점");
     labels.put(WRONG_NOTE, "오답노트 열기");
+    labels.put(ADMISSIONS, "입시상담 묻기");
+    labels.put(NEWS_OPEN, "입시 뉴스 열기");
     labels.put(VOICE, "말로 묻기");
     labels.put("BRIEF_OPEN", "먼저 알리기 카드 누름");
     labels.put("BRIEF_HIDE", "먼저 알리기 카드 숨김");
@@ -84,11 +90,56 @@ final class StudentCodiFeatures {
   /** 화면이 보고하는 기능(AI 비용 없음). */
   static final Set<String> CLIENT = Set.of(EXAM_DAYS, "BRIEF_OPEN", "BRIEF_HIDE", HANDOFF, "PHONE_HOME", "PHONE_NOTIFY",
       "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO, PHONE_RUN, ASSISTANT_SEND, GUIDE_OPEN,
-      INVITE, PRACTICE_GRADE, WRONG_NOTE);
+      INVITE, PRACTICE_GRADE, WRONG_NOTE, NEWS_OPEN);
+
+  /**
+   * 학생별로 켜고 끄는 기능 묶음(원장 화면). 키 → 이름. 기본값은 DEFAULT_ON에 있으면 켜짐.
+   * 새 기능을 몇몇 학생에게만 먼저 주려면 여기에 키를 넣고 DEFAULT_ON에서 빼면 된다.
+   */
+  static final Map<String, String> SWITCHES;
+  static final Set<String> DEFAULT_ON = Set.of("STUDY", "ADMISSIONS");
+
+  static {
+    var sw = new LinkedHashMap<String, String>();
+    sw.put("STUDY", "비슷한 문제·오답노트");
+    sw.put("ADMISSIONS", "입시상담·입시 뉴스");
+    SWITCHES = java.util.Collections.unmodifiableMap(sw);
+  }
+
+  /** 저장값("+KEY,-KEY")에서 기능이 켜졌는지. 저장값에 없으면 기본값. */
+  static boolean on(String flags, String key) {
+    if (flags != null) {
+      for (String f : flags.split(",")) {
+        if (f.equals("+" + key)) return true;
+        if (f.equals("-" + key)) return false;
+      }
+    }
+    return DEFAULT_ON.contains(key);
+  }
+
+  /** 기능 하나를 켜거나 끈 새 저장값. 기본값과 같으면 저장값에서 뺀다(없으면 null). */
+  static String withSwitch(String flags, String key, boolean on) {
+    if (!SWITCHES.containsKey(key)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
+    var kept = new java.util.ArrayList<String>();
+    if (flags != null) {
+      for (String f : flags.split(",")) {
+        if (!f.isBlank() && !f.substring(1).equals(key)) kept.add(f);
+      }
+    }
+    if (on != DEFAULT_ON.contains(key)) kept.add((on ? "+" : "-") + key);
+    return kept.isEmpty() ? null : String.join(",", kept);
+  }
+
+  /** 화면에 줄 기능별 켜짐 여부. */
+  static Map<String, Boolean> switches(String flags) {
+    var out = new LinkedHashMap<String, Boolean>();
+    SWITCHES.keySet().forEach(k -> out.put(k, on(flags, k)));
+    return out;
+  }
 
   static String channel(String feature) {
     if (PHOTO.equals(feature)) return "PHOTO";
-    if (TYPED.equals(feature)) return "TYPED";
+    if (TYPED.equals(feature) || ADMISSIONS.equals(feature)) return "TYPED";
     if (VOICE.equals(feature)) return "VOICE";
     if (feature.startsWith("CHIP_") || SIMILAR.equals(feature)) return "BUTTON";
     return null;

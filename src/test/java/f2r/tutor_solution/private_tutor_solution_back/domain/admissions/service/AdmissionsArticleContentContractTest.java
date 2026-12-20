@@ -53,7 +53,9 @@ class AdmissionsArticleContentContractTest {
         assertThat(users).extracting(p -> p.getFileName().toString()).containsExactlyInAnyOrder(
                 "AdmissionsArticle.java", "AdmissionsArticleRepository.java", "AdmissionsArticleService.java",
                 "AdmissionsArticleController.java", "AdmissionsArticlePageController.java",
-                "AdmissionsResearchService.java");
+                "AdmissionsResearchService.java",
+                // 재원생 코디 「입시 뉴스」: 공개 글 목록(최신 3편)만 읽는다. 상담 근거로 쓰지 않는다(2026-12-20).
+                "StudentCodiAdmissions.java");
     }
 
     @Test

@@ -251,6 +251,19 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 원장이 공부 연습을 끈 학생 when 비슷한 문제를 누르면 then AI를 부르지 않고 꺼져 있다고 알린다")
+  void similarBlockedWhenSwitchedOff() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    profile.setFeature("STUDY", false);
+    var solved = List.of(new StudentCodiService.Turn("문제", "풀이"));
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, null, solved, null))
+        .hasMessageContaining("꺼져 있어");
+    verifyNoInteractions(models);
+  }
+
+  @Test
   @DisplayName("given 직접 입력에 불편·요청 when 물으면 then 요구 후보는 분류 이름만 남고 문장은 남지 않는다")
   void typedRequestBecomesCategory() {
     // given

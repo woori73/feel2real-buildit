@@ -10,6 +10,8 @@
     sin: 'sin', cos: 'cos', tan: 'tan', ldots: '…', cdots: '⋯', text: '', mathrm: '', operatorname: '' };
 
   const SC = {
+    /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
+    featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
     /** 휴대폰 사용 도와주기 단계(공식 설정 화면·링크로만 연결). */
     PHONE_STEPS: [
       { id: 'PHONE_HOME', title: '코디를 홈 화면에 추가', text: '안드로이드 크롬: ⋮ → 홈 화면에 추가. 아이폰 사파리: 공유(□↑) → 홈 화면에 추가.' },
@@ -45,6 +47,19 @@
     addWrongNote(list, item, max) {
       const rest = (list || []).filter(w => w && w.question !== item.question);
       return [item].concat(rest).slice(0, max || 200);
+    },
+
+    /** 입시 뉴스 한 줄: 「바뀌는 입시 14-②」 제목 (12월 20일). */
+    newsLine(item) {
+      if (!item) return '';
+      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.publishedOn || '');
+      const when = d ? ' (' + Number(d[2]) + '월 ' + Number(d[3]) + '일)' : '';
+      return (item.label ? '[' + item.label + '] ' : '') + (item.title || '') + when;
+    },
+
+    /** 학년 3이면 올해 입시(2027), 아니면 2028을 먼저 고른다. */
+    admissionsYear(grade) {
+      return grade === 3 ? '2027' : '2028';
     },
 
     esc(s) {
@@ -423,7 +438,7 @@
       showAnswer(wait, answer.text);
       (answer.cards || []).forEach(addToolCard);
       history.push({ q: label || text, a: answer.text });
-      if (feature === 'PHOTO_SOLVE') {
+      if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
         addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
@@ -540,6 +555,56 @@
     li.appendChild(grade);
     $('scLog').appendChild(li);
     li.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function loadNews() {
+    $('scAdmissions').hidden = false;
+    $('scAdmYear').value = SC.admissionsYear(home.grade);
+    try {
+      const news = await call('/admissions/news');
+      const ul = $('scNews');
+      ul.replaceChildren();
+      (news.items || []).forEach(n => {
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.className = 'na-link';
+        a.href = n.url;
+        a.textContent = SC.newsLine(n);
+        a.addEventListener('click', () => report('ADMISSIONS_NEWS_OPEN', 'OK'));
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      if (news.total) $('scNewsMore').textContent = '「바뀌는 입시」 전체 ' + news.total + '편 보기';
+    } catch (e) { /* 뉴스를 못 불러와도 나머지는 그대로 */ }
+  }
+
+  async function askAdmissions(text, chosenYear) {
+    const year = chosenYear || Number($('scAdmYear').value);
+    addLog('me', '🎓 ' + text);
+    const wait = addLog('codi', '입시 자료 찾는 중…');
+    status('');
+    try {
+      const r = await call('/admissions/ask', json('POST', { message: text, academicYear: year }));
+      showAnswer(wait, r.text);
+      const links = (r.sources || []).filter(src => src.url && SC.safeUrl(src.url));
+      if (links.length) {
+        const row = document.createElement('div');
+        row.className = 'sc-row';
+        links.slice(0, 5).forEach(src => {
+          const a = document.createElement('a');
+          a.className = 'na-btn is-line sc-small';
+          a.href = src.url;
+          if (/^https:/.test(a.href) && !a.href.startsWith(location.origin)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+          a.textContent = '근거: ' + src.title;
+          row.appendChild(a);
+        });
+        wait.appendChild(row);
+      }
+      showLimit(r.usedToday, r.dailyLimit);
+    } catch (e) {
+      wait.remove();
+      status(e.message, e.status === 429 ? null : () => askAdmissions(text, year));
+    }
   }
 
   function openWrongNotes(from) {
@@ -1006,6 +1071,9 @@
     // 방학에는 「수행평가 도와줘」 버튼만 숨긴다(서버 기능은 그대로). 설정: buildit.student-codi.performance-chip
     const performance = document.querySelector('[data-feature="CHIP_PERFORMANCE"]');
     if (performance) performance.hidden = home.performanceChip !== true;
+    // 원장이 학생별로 끈 기능은 화면에서 숨긴다(서버도 막는다).
+    const wrong = $('scWrongNote');
+    if (wrong) wrong.hidden = !SC.featureOn(home, 'STUDY');
     loadExams();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit);
@@ -1034,6 +1102,7 @@
       home = await call('/home');
       render();
       showWrongCount();
+      if (home.consented && SC.featureOn(home, 'ADMISSIONS')) loadNews();
       if (home.consented) report('HOME', 'OK');
     } catch (e) {
       status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);
@@ -1041,6 +1110,13 @@
   }
 
   function wire() {
+    $('scAdmForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const text = $('scAdmText').value.trim();
+      if (!text) return;
+      $('scAdmText').value = '';
+      askAdmissions(text);
+    });
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
     $('scRetry').addEventListener('click', () => { const again = lastAction; status(''); if (again) again(); });
     document.querySelectorAll('input[name="scAge"]').forEach(r => r.addEventListener('change', () => {

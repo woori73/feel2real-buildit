@@ -126,6 +126,8 @@
 - `POST /compare {answers:[{source:"비서 A"|"비서 B", text(≤4000자), ok}]}`(정확히 두 개) → `{report, usedToday, dailyLimit}`. 학생 비서실장: 내 외부 AI 비서 두 곳의 답 비교(학원 핵심 업무 자리, 번호·메일 가림, 저장 안 함). 형식이 다르면 400, 하루 한도 초과·학원 월 비용 상한 도달 429, 동의 전 403.
   - 화면(2026-12-10): 「AI 답 비교하기」에서 질문을 내 AI 앱에 보낸다(코디 앱: 등록된 앞의 두 앱 `CodiShare.handoff`, 없으면 공유창 / 웹: 공유·복사). 답은 붙여 넣거나 코디 앱에서 「공유 → 코디」로 받는다(`CodiShare.peek`, 학생 화면 `/naesintest/app/codi`도 대화 화면으로 인정). 전화번호·메일이 보이면 보내지 않는다. 두 답이 모두 있을 때 이 API를 부른다.
 - `GET /invite` → `{path:"/i/{10자}", joined}`. 학생 「친구 초대하기」: 원장 코디와 같은 나만의 초대 링크(`codi_invite_codes`, 주인 번호는 학생 앱 로그인 번호 = -학생 번호, 스키마 변경 없음). 링크에는 무작위 코드만 있고 이름·학교·학원·연락처는 없다. 가입한 사람이 누구인지는 주지 않는다. 처음 부르면 코드를 만든다. 동의 전 403. 보내기는 학생이 카카오톡(앱: `CodiKakaoShare`, 웹: 카카오 공유 창 `app.kakao.share.javascript-key`)·공유·복사로 직접 한다. 링크를 누른 사람은 `GET /i/{code}` → `/?from=codi-invite`로 가서 가입하면 학생에게 귀속된다.
+- `GET /admissions/news` → `{items:[{id,title,label,summary,publishedOn,url}], total, moreUrl}`. 「바뀌는 입시」 공개 글 최신 3편(하루 3편 예약 게시가 그대로 반영). 동의 전 403.
+- `POST /admissions/ask {message, academicYear?}` → `{text, academicYear, sources:[{title,url}], usedToday, dailyLimit}`. 원장 입시상담과 같은 엔진으로 입시 자료를 찾아 근거와 함께 답한다. 학년도는 질문에 적은 값 > 고른 값 > 학년(3학년=2027, 그 밖 2028). 두 학년도를 함께 물으면 400. 하루 한도·월 상한은 코디 질문과 같이 센다(429). 질문은 학생과 잇지 않은 익명 세션으로 묻는다.
 - `POST /events {feature, outcome, latencyMs}` → 204. AI 없는 화면 기능(카드 누름·숨김, 휴대폰 안내 단계, 시험까지 며칠, 비서 앱에 맡기기, 답 비교 질문 보내기 `ASSISTANT_SEND`, 처음 안내 카드 `GUIDE_OPEN`, 친구 초대 `INVITE`, 연습 문제 채점 `PRACTICE_GRADE`, 오답노트 열기 `WRONG_NOTE_OPEN` 등)과 AI 기능의 ABANDON/FAIL만. 정해진 기능 이름이 아니면 400.
 - `POST /ideas {kind: FEEDBACK|SUGGESTION|ISSUE, text?, rating?}` → 204. `POST /votes {candidateKey}`(이번 주 후보만) → 204. `GET /contributions` → 내가 한 기여 `[{kind, summary, adopted, status, reflectedOn, releaseRef, at}]`.
 - `GET /handoff` → `{text, approvalRequired: true}`(비서 앱에 건넬 시험·범위·약점 정리, 이름·연락처 없음). `DELETE /records` → 204(내 원본 사용 기록·제안·투표 삭제 + 익명 ID 교체, 주간 집계는 남음).
@@ -133,7 +135,8 @@
 **원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
 - `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, costTotalWon, monthBudget{month(YYYY-MM, 한국 시간), spentWon, capWon, reached}(학원 전체 학생 코디의 이번 달 추정 AI 비용과 월 상한 `buildit.student-codi.monthly-cost-cap-krw`), firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
 - `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
-- `GET /consents` → 가린 이름·학년·동의 종류. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
+- `GET /consents` → 가린 이름·학년·동의 종류·`features{KEY: 켜짐 여부}`. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
+- 학생별 기능 스위치(2026-12-20): `GET /features` → `{KEY: 이름}`(STUDY 비슷한 문제·오답노트, ADMISSIONS 입시상담·입시 뉴스). `POST /features/{studentId} {feature, on}` → 그 학생에게만 켜기·끄기(204, AI 호출 없음, 앱 재설치 없음). 학생 `GET /home`의 `features{KEY: boolean}`으로 화면이 꺼진 기능을 숨기고, 서버도 꺼진 기능 호출(비슷한 문제, `/admissions/*`)을 403으로 막는다.
 
 ## 학생 초대와 직접 카톡 공유
 

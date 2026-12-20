@@ -47,8 +47,12 @@
       list('reflected', r.reflected, x => '<li><span>' + esc(x.summary) + '</span><span class="muted">' + esc(x.reflectedOn || '') + (x.releaseRef ? ' · ' + esc(x.releaseRef) : '') + (x.credit ? ' · 별명 표시' : '') + '</span></li>');
       $('promo').innerHTML = (r.promo && r.promo.lines || []).map(esc).join('<br>');
       const consents = await api('/consents');
+      const names = await api('/features');
       list('consents', consents, s => '<li><span>' + esc(s.maskedName) + ' · ' + (s.grade == null ? '' : s.grade + '학년') + ' · ' + (s.consent ? '동의 완료(' + esc(s.consent) + ')' : '미동의') + '</span>'
-        + (s.consent ? '' : '<button type="button" data-consent="' + s.studentId + '">서면 동의 받음</button>') + '</li>', '초대한 학생 없음');
+        + (s.consent ? '' : '<button type="button" data-consent="' + s.studentId + '">서면 동의 받음</button>')
+        + Object.keys(names).map(k => { const on = !s.features || s.features[k] !== false;
+          return '<button type="button" data-feature="' + esc(k) + '" data-student="' + s.studentId + '" data-on="' + (on ? '0' : '1') + '">'
+            + esc(names[k]) + (on ? ' 켜짐' : ' 꺼짐') + '</button>'; }).join('') + '</li>', '초대한 학생 없음');
     } catch (e) { $('msg').textContent = e.message; }
   }
 
@@ -63,6 +67,9 @@
       } else if (t.dataset && t.dataset.consent) {
         if (!confirm('보호자 서면 동의서를 받았나요?')) return;
         await api('/consents/' + t.dataset.consent, { method: 'POST' });
+        load();
+      } else if (t.dataset && t.dataset.feature) {
+        await api('/features/' + t.dataset.student, { method: 'POST', body: JSON.stringify({ feature: t.dataset.feature, on: t.dataset.on === '1' }) });
         load();
       }
     } catch (err) { $('msg').textContent = err.message; }
