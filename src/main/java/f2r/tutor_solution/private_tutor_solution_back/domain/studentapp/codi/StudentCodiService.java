@@ -129,6 +129,13 @@ public class StudentCodiService {
     return consented(p);
   }
 
+  /** 원장이 이 학생에게 끈 기능이면 403. */
+  static void requireFeature(Me me, String key) {
+    if (!me.profile().featureOn(key)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이 기능은 지금 꺼져 있어. 쓰고 싶으면 원장님께 말해 줘.");
+    }
+  }
+
   private Me consented(AuthenticatedPrincipal p) {
     Me me = me(p);
     if (!me.profile().consented()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "먼저 동의 화면을 확인해 줘.");
@@ -197,6 +204,7 @@ public class StudentCodiService {
     out.put("consented", pf.consented());
     // 오답노트는 학생 휴대폰에만 있다: 같은 기기를 다른 학생이 써도 섞이지 않게 학생별 열쇠(익명 ID)로 나눈다.
     out.put("noteKey", pf.getAnonId());
+    out.put("features", StudentCodiFeatures.switches(pf.getFeatureFlags()));
     out.put("usageNotice", USAGE_NOTICE);
     out.put("ideaNotice", IDEA_NOTICE);
     out.put("nickname", pf.getNickname());
@@ -252,6 +260,17 @@ public class StudentCodiService {
     if (!profile.consented()) profile.consent(StudentCodiProfile.ACADEMY_PAPER, now());
   }
 
+  /** 원장 화면: 학생 한 명의 기능을 켜고 끈다(AI 호출 없음). */
+  @Transactional
+  public void setFeature(Long businessId, Long studentId, String key, boolean on) {
+    if (!codes.status(businessId, studentId).active()) {
+      throw new IllegalArgumentException("이 학원에서 초대한 재원생이 아닙니다.");
+    }
+    var profile = profiles.findByBusinessIdAndStudentId(businessId, studentId)
+        .orElseGet(() -> profiles.save(new StudentCodiProfile(businessId, studentId, newAnonId(), now())));
+    profile.setFeature(key, on);
+  }
+
   public record ProfileForm(String nickname, boolean creditOk, boolean betaOk, boolean promoOk, String examTitle, String examDate) {}
 
   @Transactional
@@ -298,6 +317,7 @@ public class StudentCodiService {
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
     boolean similar = StudentCodiFeatures.SIMILAR.equals(feature);
     if (similar) {
+      requireFeature(me, "STUDY");
       if (history == null || history.isEmpty()) throw new IllegalArgumentException("먼저 문제를 찍어서 풀어 줘. 그다음 비슷한 문제를 낼게.");
       question = StudentCodiPractice.MAKE;
     }

@@ -92,6 +92,51 @@ final class StudentCodiFeatures {
       "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO, PHONE_RUN, ASSISTANT_SEND, GUIDE_OPEN,
       INVITE, PRACTICE_GRADE, WRONG_NOTE, NEWS_OPEN);
 
+  /**
+   * 학생별로 켜고 끄는 기능 묶음(원장 화면). 키 → 이름. 기본값은 DEFAULT_ON에 있으면 켜짐.
+   * 새 기능을 몇몇 학생에게만 먼저 주려면 여기에 키를 넣고 DEFAULT_ON에서 빼면 된다.
+   */
+  static final Map<String, String> SWITCHES;
+  static final Set<String> DEFAULT_ON = Set.of("STUDY", "ADMISSIONS");
+
+  static {
+    var sw = new LinkedHashMap<String, String>();
+    sw.put("STUDY", "비슷한 문제·오답노트");
+    sw.put("ADMISSIONS", "입시상담·입시 뉴스");
+    SWITCHES = java.util.Collections.unmodifiableMap(sw);
+  }
+
+  /** 저장값("+KEY,-KEY")에서 기능이 켜졌는지. 저장값에 없으면 기본값. */
+  static boolean on(String flags, String key) {
+    if (flags != null) {
+      for (String f : flags.split(",")) {
+        if (f.equals("+" + key)) return true;
+        if (f.equals("-" + key)) return false;
+      }
+    }
+    return DEFAULT_ON.contains(key);
+  }
+
+  /** 기능 하나를 켜거나 끈 새 저장값. 기본값과 같으면 저장값에서 뺀다(없으면 null). */
+  static String withSwitch(String flags, String key, boolean on) {
+    if (!SWITCHES.containsKey(key)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
+    var kept = new java.util.ArrayList<String>();
+    if (flags != null) {
+      for (String f : flags.split(",")) {
+        if (!f.isBlank() && !f.substring(1).equals(key)) kept.add(f);
+      }
+    }
+    if (on != DEFAULT_ON.contains(key)) kept.add((on ? "+" : "-") + key);
+    return kept.isEmpty() ? null : String.join(",", kept);
+  }
+
+  /** 화면에 줄 기능별 켜짐 여부. */
+  static Map<String, Boolean> switches(String flags) {
+    var out = new LinkedHashMap<String, Boolean>();
+    SWITCHES.keySet().forEach(k -> out.put(k, on(flags, k)));
+    return out;
+  }
+
   static String channel(String feature) {
     if (PHOTO.equals(feature)) return "PHOTO";
     if (TYPED.equals(feature) || ADMISSIONS.equals(feature)) return "TYPED";

@@ -38,7 +38,7 @@ public class StudentCodiAdmissions {
 
   /** 최신 공개 글 3편과 전체 목록 주소. */
   public Map<String, Object> news(AuthenticatedPrincipal p) {
-    codi.consentedMe(p);
+    StudentCodiService.requireFeature(codi.consentedMe(p), "ADMISSIONS");
     return news(articles.listPublic());
   }
 
@@ -72,6 +72,7 @@ public class StudentCodiAdmissions {
   public Map<String, Object> ask(AuthenticatedPrincipal p, String message, Integer requestedYear) {
     long started = System.currentTimeMillis();
     var me = codi.consentedMe(p);
+    StudentCodiService.requireFeature(me, "ADMISSIONS");
     String question = message == null ? "" : message.strip();
     if (question.isEmpty() || question.length() > MAX_QUESTION) throw new IllegalArgumentException("입시 질문을 2000자 안으로 써 줘.");
     Integer year = year(question, requestedYear, me.grade());

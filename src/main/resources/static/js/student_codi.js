@@ -10,6 +10,8 @@
     sin: 'sin', cos: 'cos', tan: 'tan', ldots: '…', cdots: '⋯', text: '', mathrm: '', operatorname: '' };
 
   const SC = {
+    /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
+    featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
     /** 휴대폰 사용 도와주기 단계(공식 설정 화면·링크로만 연결). */
     PHONE_STEPS: [
       { id: 'PHONE_HOME', title: '코디를 홈 화면에 추가', text: '안드로이드 크롬: ⋮ → 홈 화면에 추가. 아이폰 사파리: 공유(□↑) → 홈 화면에 추가.' },
@@ -436,7 +438,7 @@
       showAnswer(wait, answer.text);
       (answer.cards || []).forEach(addToolCard);
       history.push({ q: label || text, a: answer.text });
-      if (feature === 'PHOTO_SOLVE') {
+      if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
         addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
@@ -1069,6 +1071,9 @@
     // 방학에는 「수행평가 도와줘」 버튼만 숨긴다(서버 기능은 그대로). 설정: buildit.student-codi.performance-chip
     const performance = document.querySelector('[data-feature="CHIP_PERFORMANCE"]');
     if (performance) performance.hidden = home.performanceChip !== true;
+    // 원장이 학생별로 끈 기능은 화면에서 숨긴다(서버도 막는다).
+    const wrong = $('scWrongNote');
+    if (wrong) wrong.hidden = !SC.featureOn(home, 'STUDY');
     loadExams();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit);
@@ -1097,7 +1102,7 @@
       home = await call('/home');
       render();
       showWrongCount();
-      if (home.consented) loadNews();
+      if (home.consented && SC.featureOn(home, 'ADMISSIONS')) loadNews();
       if (home.consented) report('HOME', 'OK');
     } catch (e) {
       status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);

@@ -69,6 +69,10 @@ public class StudentCodiProfile {
   @Column(name = "first_use_at")
   private LocalDateTime firstUseAt;
 
+  /** 원장이 학생별로 켜고 끈 기능("+KEY,-KEY", 기본값과 다른 것만). null이면 모두 기본값. */
+  @Column(name = "feature_flags", length = 200)
+  private String featureFlags;
+
   public StudentCodiProfile(Long businessId, Long studentId, String anonId, LocalDateTime now) {
     this.businessId = businessId;
     this.studentId = studentId;
@@ -96,6 +100,14 @@ public class StudentCodiProfile {
     this.betaOk = betaOk;
     this.examTitle = examTitle;
     this.examDate = examDate;
+  }
+
+  public boolean featureOn(String key) {
+    return StudentCodiFeatures.on(featureFlags, key);
+  }
+
+  public void setFeature(String key, boolean on) {
+    this.featureFlags = StudentCodiFeatures.withSwitch(featureFlags, key, on);
   }
 
   /** 학생이 기록을 지우면 새 익명 ID로 바꿔 지운 기록과 이어지지 않게 한다. */

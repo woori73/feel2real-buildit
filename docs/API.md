@@ -135,7 +135,8 @@
 **원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
 - `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, costTotalWon, monthBudget{month(YYYY-MM, 한국 시간), spentWon, capWon, reached}(학원 전체 학생 코디의 이번 달 추정 AI 비용과 월 상한 `buildit.student-codi.monthly-cost-cap-krw`), firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
 - `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
-- `GET /consents` → 가린 이름·학년·동의 종류. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
+- `GET /consents` → 가린 이름·학년·동의 종류·`features{KEY: 켜짐 여부}`. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
+- 학생별 기능 스위치(2026-12-20): `GET /features` → `{KEY: 이름}`(STUDY 비슷한 문제·오답노트, ADMISSIONS 입시상담·입시 뉴스). `POST /features/{studentId} {feature, on}` → 그 학생에게만 켜기·끄기(204, AI 호출 없음, 앱 재설치 없음). 학생 `GET /home`의 `features{KEY: boolean}`으로 화면이 꺼진 기능을 숨기고, 서버도 꺼진 기능 호출(비슷한 문제, `/admissions/*`)을 403으로 막는다.
 
 ## 학생 초대와 직접 카톡 공유
 

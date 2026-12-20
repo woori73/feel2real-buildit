@@ -348,3 +348,12 @@ test('given 학년 when 입시상담 학년도를 고르면 then 고3은 2027, �
   assert.equal(SC.admissionsYear(2), '2028');
   assert.equal(SC.admissionsYear(null), '2028');
 });
+
+test('given 원장이 끈 기능 when featureOn then 끈 것만 false, 정보가 없으면 켜짐', () => {
+  // given
+  const home = { features: { STUDY: false, ADMISSIONS: true } };
+  // when / then
+  assert.equal(SC.featureOn(home, 'STUDY'), false);
+  assert.equal(SC.featureOn(home, 'ADMISSIONS'), true);
+  assert.equal(SC.featureOn({}, 'STUDY'), true);
+});
