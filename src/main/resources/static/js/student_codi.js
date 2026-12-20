@@ -782,8 +782,12 @@
     }
   }
 
-  function showLimit(used, max) {
-    if (max) $('scLimit').textContent = '오늘 ' + used + ' / ' + max + '번 썼어 (재원생 무료)';
+  let lastLeftPct = null;
+  function showLimit(used, max, leftPct) {
+    if (!max) return;
+    if (typeof leftPct === 'number') lastLeftPct = leftPct;
+    const left = lastLeftPct === null ? '' : ' · 오늘 몫 ' + lastLeftPct + '% 남음';
+    $('scLimit').textContent = '오늘 ' + used + ' / ' + max + '번 썼어' + left + ' (재원생 무료)';
   }
 
   /** 코디 앱(안드로이드) 안에서만 있는 기능. 웹에서는 null. */
@@ -1179,7 +1183,7 @@
     if (wrong) wrong.hidden = !SC.featureOn(home, 'STUDY');
     loadExams();
     askFromLink();
-    showLimit(home.usedToday, home.dailyLimit);
+    showLimit(home.usedToday, home.dailyLimit, home.todayLeftPct);
     $('scExamTitle').value = home.examTitle || '';
     $('scExamDate').value = home.examDate || '';
     renderGuide();

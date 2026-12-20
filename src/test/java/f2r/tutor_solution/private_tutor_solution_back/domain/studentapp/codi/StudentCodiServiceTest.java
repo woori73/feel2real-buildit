@@ -182,6 +182,44 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 학생 1명 오늘 몫(700원)을 다 씀 when 묻거나 답 비교를 하면 then 429 「오늘 코디 몫」이고 모델을 부르지 않는다")
+  void studentDailyCost() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429").hasMessageContaining("오늘 코디 몫");
+    assertThatThrownBy(() -> service.compare(student(ME, CODE), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("오늘 코디 몫");
+    verifyNoInteractions(models);
+  }
+
+  @Test
+  @DisplayName("given 학생 1명 이번 달 몫(2만 원)을 다 씀 when 물으면 then 429 「이번 달 내 코디 몫」이고 모델을 부르지 않는다")
+  void studentMonthlyCost() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(0L);
+    when(usage.costMonthMilliwon("anon1234abcd")).thenReturn(20_000_000L);
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("이번 달 내 코디 몫");
+    verifyNoInteractions(models);
+  }
+
+  @Test
+  @DisplayName("given 오늘 쓴 비용 when 남은 비율을 구하면 then 0~100으로 자르고 한도 0이면 0")
+  void leftPct() {
+    // given / when / then
+    assertThat(StudentCodiService.leftPct(0, 700)).isEqualTo(100);
+    assertThat(StudentCodiService.leftPct(350_000, 700)).isEqualTo(50);
+    assertThat(StudentCodiService.leftPct(699_999, 700)).isEqualTo(1);
+    assertThat(StudentCodiService.leftPct(900_000, 700)).isEqualTo(0);
+    assertThat(StudentCodiService.leftPct(0, 0)).isEqualTo(0);
+  }
+
+  @Test
   @DisplayName("given 학원 이번 달 비용 상한에 닿음 when 묻거나 답 비교를 하면 then 429 「이번 달 코디 사용량이 다 찼어」이고 모델을 부르지 않는다")
   void monthlyCostCap() {
     // given
@@ -403,7 +441,7 @@ class StudentCodiServiceTest {
   void performanceChipShownWhenEnabled() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true);
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true, 700, 20000);
     var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.systemDefaultZone());
     // when
