@@ -223,6 +223,34 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 사진 풀이 뒤 when 비슷한 문제 then 만든 뒤 다시 풀어 정답이 같은 문제만 카드로 준다")
+  void similarPracticeVerified() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(reply(StudentCodiPracticeTest.MADE))
+        .thenReturn(reply("{\"answers\":[\"2\",\"4\",\"1\"]}"));
+    var solved = List.of(new StudentCodiService.Turn("📷 사진 풀이", "정답은 2야"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, null, solved, null);
+    // then
+    assertThat(answer.text()).contains("비슷한 문제 2개");
+    assertThat(answer.cards()).singleElement().satisfies(c -> assertThat(c).containsEntry("type", "PRACTICE"));
+    verify(models, org.mockito.Mockito.times(2)).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 푼 문제 없이 when 비슷한 문제 then 모델을 부르지 않고 먼저 찍으라고 한다")
+  void similarNeedsSolvedProblem() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, null, List.of(), null))
+        .hasMessageContaining("먼저 문제를 찍어서");
+    verifyNoInteractions(models);
+  }
+
+  @Test
   @DisplayName("given 직접 입력에 불편·요청 when 물으면 then 요구 후보는 분류 이름만 남고 문장은 남지 않는다")
   void typedRequestBecomesCategory() {
     // given

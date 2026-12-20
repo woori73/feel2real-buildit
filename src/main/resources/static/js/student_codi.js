@@ -19,6 +19,34 @@
       { id: 'PHONE_CALENDAR', title: '캘린더에 시험 일정 넣기', text: '시험 날짜를 저장하면 캘린더 파일로 바로 넣을 수 있어.' }
     ],
 
+    /** 연습 문제 답 맞히기: 객관식은 번호(③·3번·(3) 같게), 주관식은 빈칸·$·끝 마침표를 빼고 비교. */
+    choiceIndex(s) {
+      let t = SC.plainAnswer(s);
+      if (t.length === 1 && t >= '①' && t <= '⑤') return t.charCodeAt(0) - '①'.charCodeAt(0) + 1;
+      t = t.replace(/[()번]/g, '');
+      return /^[1-5]$/.test(t) ? Number(t) : null;
+    },
+
+    plainAnswer(s) {
+      return String(s == null ? '' : s).replace(/\$/g, '').replace(/\s+/g, '').replace(/[.。]$/, '').toLowerCase();
+    },
+
+    practiceCorrect(problem, mine) {
+      if (!problem || mine == null || String(mine).trim() === '') return false;
+      if (problem.choices && problem.choices.length) {
+        const a = SC.choiceIndex(problem.answer);
+        return a != null && a === SC.choiceIndex(mine);
+      }
+      const a = SC.plainAnswer(problem.answer);
+      return a !== '' && a === SC.plainAnswer(mine);
+    },
+
+    /** 오답노트(학생 휴대폰에만): 새 오답을 맨 앞에, 같은 문제는 하나만, 최대 max개. */
+    addWrongNote(list, item, max) {
+      const rest = (list || []).filter(w => w && w.question !== item.question);
+      return [item].concat(rest).slice(0, max || 200);
+    },
+
     esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     },
@@ -377,15 +405,16 @@
     typesetMath(el);
   }
 
-  async function ask(feature, text, photo, shown) {
+  async function ask(feature, text, photo, shown, turns) {
     const started = Date.now();
-    const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이' }[feature];
+    const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이',
+      SIMILAR_PRACTICE: '🔁 비슷한 문제 3개' }[feature];
     addLog('me', label || shown || text);
     const wait = addLog('codi', '생각하는 중…');
     const form = new FormData();
     form.append('feature', feature);
     if (text) form.append('text', text);
-    SC.trimHistory(history).forEach(t => { form.append('q', t.q); form.append('a', t.a); });
+    SC.trimHistory(turns || history).forEach(t => { form.append('q', t.q); form.append('a', t.a); });
     if (photo) form.append('photo', photo);
     if (intentsReady()) form.append('phoneReady', 'true');
     status('');
@@ -394,11 +423,18 @@
       showAnswer(wait, answer.text);
       (answer.cards || []).forEach(addToolCard);
       history.push({ q: label || text, a: answer.text });
+      if (feature === 'PHOTO_SOLVE') {
+        // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
+        const solved = [{ q: label, a: answer.text }];
+        addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
+      }
       showLimit(answer.usedToday, answer.dailyLimit);
+      return true;
     } catch (e) {
       wait.remove();
       if (e.status === 0) report(feature, 'FAIL', Date.now() - started);
-      status(e.message, e.status === 429 ? null : () => ask(feature, text, photo, shown));
+      status(e.message, e.status === 429 ? null : () => ask(feature, text, photo, shown, turns));
+      return false;
     }
   }
 
@@ -409,7 +445,115 @@
       && native.isPluginAvailable('CodiIntents'));
   }
 
+  // 코디 스터디: 사진 풀이 → 비슷한 문제 → 채점 → 틀린 문제는 오답노트(이 휴대폰에만 저장, 서버에 남기지 않음).
+  function wrongKey() {
+    return 'f2r.codi.wrongNotes.' + ((home && home.noteKey) || 'me');
+  }
+
+  function wrongNotes() {
+    try { return JSON.parse(localStorage.getItem(wrongKey()) || '[]'); } catch (e) { return []; }
+  }
+
+  function saveWrong(item) {
+    try { localStorage.setItem(wrongKey(), JSON.stringify(SC.addWrongNote(wrongNotes(), item, 200))); } catch (e) { /* 저장 못 해도 채점은 그대로 */ }
+    showWrongCount();
+  }
+
+  function showWrongCount() {
+    const chip = $('scWrongNote');
+    if (chip) chip.textContent = '📒 오답노트 ' + wrongNotes().length;
+  }
+
+  function addNext(after, label, run) {
+    const row = document.createElement('div');
+    row.className = 'sc-row';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'na-btn is-line sc-small';
+    btn.textContent = label;
+    btn.addEventListener('click', async () => { btn.disabled = true; if (!(await run())) btn.disabled = false; });
+    row.appendChild(btn);
+    after.appendChild(row);
+  }
+
+  function addPractice(card, fromNote) {
+    const li = document.createElement('li');
+    li.className = 'sc-msg is-codi sc-tool sc-practice';
+    const head = document.createElement('p');
+    head.textContent = (fromNote ? '📒 다시 풀기 · ' : '') + (card.topic || '연습 문제');
+    li.appendChild(head);
+    const picks = [];
+    (card.problems || []).forEach((p, i) => {
+      const box = document.createElement('div');
+      box.className = 'sc-practice-item';
+      const q = document.createElement('div');
+      showAnswer(q, (i + 1) + '. ' + p.question);
+      box.appendChild(q);
+      const pick = { problem: p, value: null, box };
+      if (p.choices && p.choices.length) {
+        const row = document.createElement('div');
+        row.className = 'sc-row';
+        p.choices.forEach((c, n) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sc-chip';
+          showAnswer(b, '①②③④⑤'[n] + ' ' + c);
+          b.addEventListener('click', () => {
+            row.querySelectorAll('button').forEach(x => x.classList.remove('is-main'));
+            b.classList.add('is-main');
+            pick.value = String(n + 1);
+          });
+          row.appendChild(b);
+        });
+        box.appendChild(row);
+      } else {
+        const input = document.createElement('input');
+        input.className = 'na-input';
+        input.placeholder = '답 쓰기';
+        input.addEventListener('input', () => { pick.value = input.value; });
+        box.appendChild(input);
+      }
+      picks.push(pick);
+      li.appendChild(box);
+    });
+    const grade = document.createElement('button');
+    grade.type = 'button';
+    grade.className = 'na-btn sc-small';
+    grade.textContent = '채점';
+    grade.addEventListener('click', () => {
+      grade.disabled = true;
+      let right = 0;
+      picks.forEach(pk => {
+        const ok = SC.practiceCorrect(pk.problem, pk.value);
+        if (ok) right++;
+        else if (!fromNote) saveWrong({ topic: card.topic || '', question: pk.problem.question, choices: pk.problem.choices || [],
+          answer: pk.problem.answer, explanation: pk.problem.explanation || '', mine: pk.value || '', at: new Date().toISOString() });
+        const res = document.createElement('div');
+        showAnswer(res, (ok ? '⭕ 맞았어' : '❌ 정답: ' + pk.problem.answer) + (pk.problem.explanation ? '\n' + pk.problem.explanation : ''));
+        pk.box.appendChild(res);
+      });
+      const sum = document.createElement('p');
+      sum.textContent = picks.length + '문제 중 ' + right + '개 맞았어.' + (right < picks.length && !fromNote ? ' 틀린 문제는 오답노트에 넣었어.' : '');
+      li.appendChild(sum);
+      report('PRACTICE_GRADE', 'OK');
+    });
+    li.appendChild(grade);
+    $('scLog').appendChild(li);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openWrongNotes(from) {
+    const start = from || 0;
+    if (!start) report('WRONG_NOTE_OPEN', 'OK');
+    const list = wrongNotes();
+    if (!list.length) { addLog('codi', '오답노트가 비어 있어. 사진 풀이 뒤 「비슷한 문제 3개」를 풀면 틀린 문제가 여기 모여.'); return; }
+    const page = list.slice(start, start + 5);
+    addPractice({ topic: '오답노트 ' + list.length + '문제 중 ' + (start + 1) + '~' + (start + page.length) + '번', problems: page }, true);
+    if (start + 5 < list.length) addNext($('scLog').lastElementChild, '다음 5문제', () => { openWrongNotes(start + 5); return true; });
+  }
+
   function addToolCard(card) {
+    if (card.type === 'PRACTICE') { addPractice(card); return; }
     const buttons = SC.cardButtons(card, intentsReady());
     if (!buttons.length && card.type !== 'PHONE_ACTION') return;
     const li = document.createElement('li');
@@ -758,6 +902,7 @@
 
   function runFeature(feature) {
     if (feature === 'PHOTO_SOLVE') { $('scPhoto').click(); return; }
+    if (feature === 'WRONG_NOTE_OPEN') { openWrongNotes(); return; }
     if (feature === 'CHIP_EXAM_DAYS') { examDays(); return; }
     ask(feature);
   }
@@ -888,6 +1033,7 @@
     try {
       home = await call('/home');
       render();
+      showWrongCount();
       if (home.consented) report('HOME', 'OK');
     } catch (e) {
       status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);

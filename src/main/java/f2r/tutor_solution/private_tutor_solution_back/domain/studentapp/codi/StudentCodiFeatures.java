@@ -17,6 +17,12 @@ final class StudentCodiFeatures {
   static final String EXAM_DAYS = "CHIP_EXAM_DAYS";
   static final String WEAK = "CHIP_WEAK";
   static final String TYPED = "ASK_TYPED";
+  /** 코디 스터디: 방금 푼 문제와 비슷한 문제 3개(만들고 다시 풀어 정답 확인). */
+  static final String SIMILAR = "SIMILAR_PRACTICE";
+  /** 연습 문제 채점(화면이 기록, 채점하면 OK). 문제·답은 남기지 않는다. */
+  static final String PRACTICE_GRADE = "PRACTICE_GRADE";
+  /** 오답노트 열기(화면이 기록, 오답노트는 학생 휴대폰에만 있음). */
+  static final String WRONG_NOTE = "WRONG_NOTE_OPEN";
   static final String VOICE = "ASK_VOICE";
   static final String FEEDBACK = "FEEDBACK";
   static final String HANDOFF = "HANDOFF";
@@ -48,6 +54,9 @@ final class StudentCodiFeatures {
     labels.put(EXAM_DAYS, "시험까지 며칠?");
     labels.put(WEAK, "약점 3문제");
     labels.put(TYPED, "직접 입력");
+    labels.put(SIMILAR, "비슷한 문제 3개");
+    labels.put(PRACTICE_GRADE, "연습 문제 채점");
+    labels.put(WRONG_NOTE, "오답노트 열기");
     labels.put(VOICE, "말로 묻기");
     labels.put("BRIEF_OPEN", "먼저 알리기 카드 누름");
     labels.put("BRIEF_HIDE", "먼저 알리기 카드 숨김");
@@ -70,18 +79,18 @@ final class StudentCodiFeatures {
   }
 
   /** AI를 부르는 기능(서버가 직접 기록). */
-  static final Set<String> AI = Set.of(PHOTO, TODAY, PERFORMANCE, WEAK, TYPED, VOICE);
+  static final Set<String> AI = Set.of(PHOTO, TODAY, PERFORMANCE, WEAK, TYPED, VOICE, SIMILAR);
 
   /** 화면이 보고하는 기능(AI 비용 없음). */
   static final Set<String> CLIENT = Set.of(EXAM_DAYS, "BRIEF_OPEN", "BRIEF_HIDE", HANDOFF, "PHONE_HOME", "PHONE_NOTIFY",
       "PHONE_ASSISTANT", "PHONE_FOCUS", "PHONE_CALENDAR", "EXAM_APP", "HOME", PHOTO, PHONE_RUN, ASSISTANT_SEND, GUIDE_OPEN,
-      INVITE);
+      INVITE, PRACTICE_GRADE, WRONG_NOTE);
 
   static String channel(String feature) {
     if (PHOTO.equals(feature)) return "PHOTO";
     if (TYPED.equals(feature)) return "TYPED";
     if (VOICE.equals(feature)) return "VOICE";
-    if (feature.startsWith("CHIP_")) return "BUTTON";
+    if (feature.startsWith("CHIP_") || SIMILAR.equals(feature)) return "BUTTON";
     return null;
   }
 

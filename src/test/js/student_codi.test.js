@@ -309,3 +309,27 @@ test('given TeX when 수식 렌더러 전 글로 바꾸면 then 자주 쓰는 �
   assert.equal(SC.texText('5\\text{cm}'), '5cm');
   assert.deepEqual(SC.mathParts('a\uE0009\uE001b'), { text: 'a9b', math: [] }, '원래 글의 표시 글자는 지워서 수식으로 바뀌지 않는다');
 });
+
+test('given 연습 문제 when 답을 채점하면 then 객관식은 번호 표기가 달라도 같고 주관식은 빈칸·$를 무시한다', () => {
+  // given
+  const choice = { choices: ['a', 'b', 'c', 'd', 'e'], answer: '③' };
+  const short = { choices: [], answer: '$x = 2$' };
+  // when / then
+  assert.equal(SC.practiceCorrect(choice, '3'), true);
+  assert.equal(SC.practiceCorrect(choice, '2'), false);
+  assert.equal(SC.practiceCorrect(short, 'x=2'), true);
+  assert.equal(SC.practiceCorrect(short, ''), false);
+  assert.equal(SC.choiceIndex('(5)'), 5);
+  assert.equal(SC.choiceIndex('7'), null);
+});
+
+test('given 오답노트 when 틀린 문제를 넣으면 then 맨 앞에, 같은 문제는 하나만, 최대 개수까지', () => {
+  // given
+  const list = [{ question: 'q1' }, { question: 'q2' }];
+  // when
+  const out = SC.addWrongNote(list, { question: 'q2', mine: '1' }, 2);
+  const capped = SC.addWrongNote(out, { question: 'q3' }, 2);
+  // then
+  assert.deepEqual(out.map(w => w.question), ['q2', 'q1']);
+  assert.deepEqual(capped.map(w => w.question), ['q3', 'q2']);
+});
