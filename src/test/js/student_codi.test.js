@@ -371,3 +371,9 @@ test('given 탭 이름 when tabName then 아는 탭만, 모르면 홈', () => {
   assert.equal(SC.tabName('nope'), 'home');
   assert.equal(SC.tabName(null), 'home');
 });
+
+test('given 붙인 사진 수 when attachLabel then 한 장은 사진, 여러 장은 순번', () => {
+  // given / when / then
+  assert.equal(SC.attachLabel(1, 1), '사진');
+  assert.equal(SC.attachLabel(2, 3), '사진 2/3');
+});

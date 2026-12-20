@@ -127,8 +127,28 @@ a.sc-chip { text-decoration: none; }
 .sc-tab[hidden] { display: none; }
 @media (min-width: 720px) { .sc-tabs { max-width: 720px; margin: 0 auto; border-radius: 16px 16px 0 0; } }
 
-/* 학원 탭: 수행평가·학교 자료 폼은 한 줄에 하나씩, 손가락으로 누르기 쉽게 */
-#scCoachForm, #scMatForm { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-#scCoachForm > *, #scMatForm > * { flex: none; height: auto; width: 100%; max-width: none; box-sizing: border-box; min-height: 44px; font-size: 16px; }
-#scCoachForm textarea { min-height: 96px; }
-#scCoachForm input[type="file"], #scMatForm input[type="file"] { padding: 10px; border: 1px dashed #9db3c9; border-radius: 12px; background: #f6f9fc; }
+/* Claude 앱 같은 입력창: 둥근 상자 하나 안에 글·붙인 사진, 아래 줄에 ＋(붙이기)와 ↑(보내기) */
+.sc-logo { background: #fff; border-radius: 10px; padding: 4px; box-sizing: border-box; }
+.sc-composer { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding: 10px 10px 8px 14px; border: 1px solid #dde3ea; border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgba(20, 40, 70, .04), 0 4px 14px rgba(20, 40, 70, .06); }
+.sc-composer:focus-within { border-color: #b9c7d6; box-shadow: 0 1px 2px rgba(20, 40, 70, .05), 0 6px 18px rgba(20, 40, 70, .09); }
+.sc-composer .sc-comp-text, .sc-composer .sc-comp-sub { width: 100%; max-width: none; min-height: 0; margin: 0; padding: 6px 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: inherit; font-size: 16px; line-height: 1.5; color: inherit; resize: none; }
+.sc-composer .sc-comp-sub { font-weight: 600; padding-bottom: 0; }
+.sc-composer .sc-comp-text::placeholder, .sc-composer .sc-comp-sub::placeholder { color: #9aa6b2; }
+.sc-comp-bar { display: flex; align-items: center; gap: 8px; }
+.sc-comp-hint { flex: 1; min-width: 0; font-size: .8rem; color: #9aa6b2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-plus, .sc-mic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border: 1px solid #dde3ea; border-radius: 50%; background: #fff; color: #4a5866; cursor: pointer; padding: 0; }
+.sc-plus:active, .sc-mic:active { background: #f1f4f7; }
+.sc-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; margin-left: auto; border: 0; border-radius: 50%; background: var(--na-accent); color: #fff; cursor: pointer; padding: 0; }
+.sc-send:active { transform: scale(.94); }
+.sc-plus svg, .sc-mic svg, .sc-send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sc-pill { flex: none; width: auto; min-height: 36px; margin: 0; padding: 0 30px 0 12px; border: 1px solid #dde3ea; border-radius: 999px; background: #f6f8fa; font-size: .9rem; color: #4a5866; }
+.sc-thumbs { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 4px; }
+.sc-thumb { position: relative; width: 64px; height: 64px; }
+.sc-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; border: 1px solid #dde3ea; }
+.sc-thumb-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #2b3540; color: #fff; font-size: 11px; line-height: 22px; padding: 0; cursor: pointer; }
+.sc-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; border: 0; }
+.sc-kinds label { cursor: pointer; }
+.sc-kinds input { position: absolute; opacity: 0; pointer-events: none; }
+.sc-kinds span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid #dde3ea; border-radius: 999px; background: #fff; font-size: .9rem; color: #4a5866; }
+.sc-kinds input:checked + span { border-color: var(--na-accent); background: var(--na-accent); color: #fff; font-weight: 600; }
+.sc-kinds input:focus-visible + span { outline: 2px solid var(--na-accent); outline-offset: 2px; }

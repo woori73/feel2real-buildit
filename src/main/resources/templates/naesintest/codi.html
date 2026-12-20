@@ -12,16 +12,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-design">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261220-tabs2">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261220-composer">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261220-tabs2"></script>
+  <script defer src="/js/student_codi.js?v=20261220-composer"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
-  <img src="/img/pwa/exam-192.png" alt="" width="36" height="36">
+  <img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36">
   <div><h1>F2R 학원 전용 코디</h1><p id="scHello">나만의 공부 비서</p></div>
 </header>
 <main class="na-main sc-main">
@@ -108,25 +108,32 @@
       <h2 class="sc-h" id="scAdmTitle">🎓 입시</h2>
       <ul class="sc-news" id="scNews"></ul>
       <a class="na-link" id="scNewsMore" href="/admissions/articles">「바뀌는 입시」 전체 보기</a>
-      <form class="sc-ask" id="scAdmForm">
+      <form class="sc-composer" id="scAdmForm">
         <label for="scAdmText" class="na-sr">입시 질문</label>
-        <input id="scAdmText" maxlength="2000" placeholder="예: 2028 수시 학생부 반영이 어떻게 바뀌어?" autocomplete="off">
-        <select id="scAdmYear" aria-label="학년도">
-          <option value="2028">2028</option>
-          <option value="2027">2027</option>
-        </select>
-        <button type="submit" class="na-btn sc-small">입시상담</button>
+        <textarea class="sc-comp-text" id="scAdmText" maxlength="2000" rows="1" placeholder="입시 질문 (예: 2028 수시 학생부 반영)"></textarea>
+        <div class="sc-comp-bar">
+          <select class="sc-pill" id="scAdmYear" aria-label="학년도">
+            <option value="2028">2028학년도</option>
+            <option value="2027">2027학년도</option>
+          </select>
+          <button type="submit" class="sc-send" aria-label="입시상담 묻기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
       </form>
     </section>
 
     <!-- 수행평가 도움: 하이쿠가 먼저 단계별로, 막히면 [더 깊게 도와줘]. 질문·답은 학원 받은 자료함에 기록된다. -->
     <section class="na-card" id="scCoach" aria-labelledby="scCoachTitle" data-tab="academy" hidden>
       <h2 class="sc-h" id="scCoachTitle">📝 수행평가 도움</h2>
-      <form class="sc-ask" id="scCoachForm">
+      <form class="sc-composer" id="scCoachForm">
+        <div class="sc-thumbs" id="scCoachThumbs" hidden></div>
         <label for="scCoachText" class="na-sr">수행평가 과제</label>
-        <textarea id="scCoachText" maxlength="2000" rows="3" placeholder="과제 내용이나 막힌 부분을 써 줘. 과제지 사진도 같이 보낼 수 있어."></textarea>
-        <input type="file" id="scCoachPhoto" accept="image/*" aria-label="과제지 사진">
-        <button type="submit" class="na-btn sc-small">도와줘</button>
+        <textarea class="sc-comp-text" id="scCoachText" maxlength="2000" rows="2" placeholder="과제 내용이나 막힌 부분을 써 줘"></textarea>
+        <div class="sc-comp-bar">
+          <label class="sc-plus" for="scCoachPhoto" title="과제지 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">과제지 사진 붙이기</span></label>
+          <input type="file" class="na-sr" id="scCoachPhoto" accept="image/*">
+          <span class="sc-comp-hint">과제지 사진도 같이 보낼 수 있어</span>
+          <button type="submit" class="sc-send" aria-label="수행평가 도움 받기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
       </form>
       <p class="na-muted sc-notice" id="scCoachNotice">올린 사진과 수행평가 도움 기록은 학원 서버에 보관돼서 원장님·선생님이 보고 수업 자료로 써. 친구 얼굴·이름·전화번호가 나온 사진은 올리지 마.</p>
     </section>
@@ -134,17 +141,27 @@
     <!-- 학교 자료 올리기: 시험지·프린트·수행평가 사진을 학원 받은 자료함으로 바로 보낸다. -->
     <section class="na-card" id="scMaterials" aria-labelledby="scMatTitle" data-tab="academy" hidden>
       <h2 class="sc-h" id="scMatTitle">📤 학교 자료 올리기</h2>
-      <form class="sc-ask" id="scMatForm">
-        <select id="scMatKind" aria-label="자료 종류">
-          <option value="PAST_EXAM">시험지</option>
-          <option value="SCOPE">시험 범위·프린트</option>
-          <option value="PERFORMANCE">수행평가</option>
-          <option value="OTHER">기타 자료</option>
-        </select>
-        <input id="scMatSubject" maxlength="20" placeholder="과목(예: 영어)" autocomplete="off">
-        <input type="file" id="scMatPhotos" accept="image/*" multiple aria-label="자료 사진(10장까지)">
-        <input id="scMatNote" maxlength="500" placeholder="메모(선택)" autocomplete="off">
-        <button type="submit" class="na-btn sc-small">학원에 보내기</button>
+      <form id="scMatForm">
+        <fieldset class="sc-kinds">
+          <legend class="na-sr">자료 종류</legend>
+          <label><input type="radio" name="scMatKind" value="PAST_EXAM" checked><span>시험지</span></label>
+          <label><input type="radio" name="scMatKind" value="SCOPE"><span>범위·프린트</span></label>
+          <label><input type="radio" name="scMatKind" value="PERFORMANCE"><span>수행평가</span></label>
+          <label><input type="radio" name="scMatKind" value="OTHER"><span>기타</span></label>
+        </fieldset>
+        <div class="sc-composer">
+          <div class="sc-thumbs" id="scMatThumbs" hidden></div>
+          <label for="scMatSubject" class="na-sr">과목</label>
+          <input class="sc-comp-sub" id="scMatSubject" maxlength="20" placeholder="과목 (예: 영어)" autocomplete="off">
+          <label for="scMatNote" class="na-sr">메모</label>
+          <textarea class="sc-comp-text" id="scMatNote" maxlength="500" rows="1" placeholder="메모 (선택)"></textarea>
+          <div class="sc-comp-bar">
+            <label class="sc-plus" for="scMatPhotos" title="자료 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">자료 사진 붙이기(10장까지)</span></label>
+            <input type="file" class="na-sr" id="scMatPhotos" accept="image/*" multiple>
+            <span class="sc-comp-hint">사진 10장까지 · 학원으로 바로 가</span>
+            <button type="submit" class="sc-send" aria-label="학원에 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          </div>
+        </div>
       </form>
       <p class="na-muted sc-notice" id="scMatNotice">올린 사진과 수행평가 도움 기록은 학원 서버에 보관돼서 원장님·선생님이 보고 수업 자료로 써. 친구 얼굴·이름·전화번호가 나온 사진은 올리지 마.</p>
       <ul class="sc-news" id="scMatList"></ul>
@@ -162,11 +179,15 @@
     <section class="sc-chat" aria-labelledby="scChatTitle" data-tab="home">
       <h2 class="sc-h" id="scChatTitle">코디와 이야기</h2>
       <ol class="sc-log" id="scLog" aria-live="polite"></ol>
-      <form class="sc-ask" id="scAskForm">
+      <form class="sc-composer" id="scAskForm">
         <label for="scText" class="na-sr">코디에게 말하기</label>
-        <input id="scText" maxlength="2000" placeholder="말로 하거나 짧게 써도 돼" autocomplete="off">
-        <button type="button" class="sc-icon" id="scMic" aria-label="말로 묻기" hidden>🎤</button>
-        <button type="submit" class="na-btn sc-small">보내기</button>
+        <input class="sc-comp-text" id="scText" maxlength="2000" placeholder="코디에게 물어봐" autocomplete="off">
+        <div class="sc-comp-bar">
+          <label class="sc-plus" for="scPhoto" title="문제 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">문제 사진 찍기</span></label>
+          <span class="sc-comp-hint"></span>
+          <button type="button" class="sc-mic" id="scMic" aria-label="말로 묻기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
       </form>
       <button type="button" class="na-link" id="scHandoff">비서 앱에 맡기기</button>
       <div class="na-card sc-handoff" id="scHandoffBox" hidden>

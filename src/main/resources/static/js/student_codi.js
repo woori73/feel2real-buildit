@@ -15,6 +15,8 @@
     /** 아래 탭 이름(모르면 홈). */
     TABS: ['home', 'study', 'admissions', 'academy', 'more'],
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
+    /** 사진 미리보기 이름: 한 장이면 「사진」, 여러 장이면 「사진 2/3」. */
+    attachLabel(n, total) { return total > 1 ? '사진 ' + n + '/' + total : '사진'; },
     /** 내가 보낸 자료 한 줄: 제목과 상태. */
     materialLine(item) {
       const state = { PENDING: '학원 확인 전', USED: '수업 자료로 씀', DISCARDED: '정리됨' }[item.state] || item.state;
@@ -603,12 +605,46 @@
     } catch (e) { /* 목록은 다음에 */ }
   }
 
+  /** 붙인 사진을 입력창 위에 작은 미리보기로 보여 준다(✕로 한 장씩 뺀다). */
+  function showThumbs(inputId, boxId) {
+    const input = $(inputId), box = $(boxId);
+    box.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
+    const files = Array.from(input.files || []);
+    box.hidden = !files.length;
+    box.innerHTML = '';
+    files.forEach((f, i) => {
+      const item = document.createElement('span');
+      item.className = 'sc-thumb';
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(f);
+      img.alt = SC.attachLabel(i + 1, files.length);
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'sc-thumb-x'; x.setAttribute('aria-label', img.alt + ' 빼기'); x.textContent = '✕';
+      x.addEventListener('click', () => {
+        try {
+          const keep = new DataTransfer();
+          Array.from(input.files).forEach((g, j) => { if (j !== i) keep.items.add(g); });
+          input.files = keep.files;
+        } catch (e) { input.value = ''; }
+        showThumbs(inputId, boxId);
+      });
+      item.append(img, x);
+      box.append(item);
+    });
+  }
+
+  /** 입력창이 글 길이에 맞춰 늘어난다(최대 6줄쯤). */
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+  }
+
   async function sendMaterials() {
     const files = Array.from($('scMatPhotos').files || []);
     if (!files.length) { status('사진을 골라 줘.'); return; }
     if (files.length > 10) { status('사진은 한 번에 10장까지야.'); return; }
     const form = new FormData();
-    form.append('kind', $('scMatKind').value);
+    form.append('kind', (document.querySelector('input[name="scMatKind"]:checked') || { value: 'OTHER' }).value);
     form.append('subject', $('scMatSubject').value.trim());
     form.append('note', $('scMatNote').value.trim());
     files.forEach(f => form.append('photos', f));
@@ -616,7 +652,7 @@
     try {
       const r = await call('/materials', { method: 'POST', body: form });
       status(r.message || '보냈어.');
-      $('scMatPhotos').value = ''; $('scMatNote').value = '';
+      $('scMatPhotos').value = ''; $('scMatNote').value = ''; showThumbs('scMatPhotos', 'scMatThumbs');
       loadMaterials();
     } catch (e) { status(e.message); }
   }
@@ -1190,12 +1226,19 @@
     document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
     $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
     $('scMatForm').addEventListener('submit', ev => { ev.preventDefault(); sendMaterials(); });
+    $('scMatPhotos').addEventListener('change', () => showThumbs('scMatPhotos', 'scMatThumbs'));
+    $('scCoachPhoto').addEventListener('change', () => showThumbs('scCoachPhoto', 'scCoachThumbs'));
+    document.querySelectorAll('textarea.sc-comp-text').forEach(t => t.addEventListener('input', () => autoGrow(t)));
+    // 입시 질문 칸: 엔터로 보내고 Shift+엔터는 줄바꿈(Claude 앱과 같음). 한글 조합 중 엔터는 무시.
+    $('scAdmText').addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $('scAdmForm').requestSubmit(); }
+    });
     $('scCoachForm').addEventListener('submit', ev => {
       ev.preventDefault();
       const text = $('scCoachText').value.trim();
       const photo = ($('scCoachPhoto').files || [])[0] || null;
       if (!text && !photo) { status('과제를 쓰거나 사진을 골라 줘.'); return; }
-      $('scCoachText').value = ''; $('scCoachPhoto').value = '';
+      $('scCoachText').value = ''; $('scCoachPhoto').value = ''; showThumbs('scCoachPhoto', 'scCoachThumbs');
       ask('PERFORMANCE_COACH', text, photo, text || '📝 수행평가 사진');
     });
     $('scAdmForm').addEventListener('submit', ev => {
@@ -1221,7 +1264,7 @@
     });
     document.querySelectorAll('[data-feature]').forEach(b => b.addEventListener('click', () => runFeature(b.dataset.feature)));
     let photoOpened = 0;
-    document.querySelector('label[for="scPhoto"]').addEventListener('click', () => { photoOpened = Date.now(); });
+    document.querySelectorAll('label[for="scPhoto"]').forEach(l => l.addEventListener('click', () => { photoOpened = Date.now(); }));
     $('scPhoto').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
