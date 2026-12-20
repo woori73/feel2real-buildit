@@ -106,15 +106,17 @@ class McpCsatBankUploadTest {
   }
 
   @Test
-  void givenTicket_whenAudio_thenForwardedWithKeyAndMultipart() throws Exception {
+  void givenTicket_whenRawMp3Audio_thenForwardedWithQueryKey() throws Exception {
     // given
     String ticket = begin();
-    byte[] body = "--b\r\n...\r\n--b--".getBytes();
+    byte[] body = {9, 8, 7};
     when(wiki.audio(anyString(), anyString(), any(), any())).thenReturn(ResponseEntity.ok("{}".getBytes()));
+    var req = request("/mcp/csat-bank/audio", ticket, "audio/mpeg", body);
+    req.setQueryString("bank_key=" + java.net.URLEncoder.encode("서바이벌 12쪽 1번", java.nio.charset.StandardCharsets.UTF_8));
     // when
-    controller().audio(request("/mcp/csat-bank/audio", ticket, "multipart/form-data; boundary=b", body), "서바이벌 12쪽 1번");
-    // then
-    verify(wiki).audio("서바이벌 12쪽 1번", "multipart/form-data; boundary=b", body, MODU);
+    controller().audio(req);
+    // then: 쿼리의 key와 mp3 원본이 그대로 전달된다
+    verify(wiki).audio("서바이벌 12쪽 1번", "audio/mpeg", body, MODU);
   }
 
   @Test
