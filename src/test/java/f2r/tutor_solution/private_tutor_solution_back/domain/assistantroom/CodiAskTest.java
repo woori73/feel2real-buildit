@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -195,5 +196,38 @@ class CodiAskTest {
     assertThat(all.upRate()).isEqualTo(0.5);
     assertThat(research.asked()).isEqualTo(3);
     assertThat(research.answerRate()).isEqualTo(1.0);
+  }
+
+  @Test
+  @DisplayName("given 「비서방에 답글로 올려 주세요」가 든 질문 when 모두의 AI에 넣을 글을 만들면 then 그 문장만 빠진다")
+  void forRelayDropsRoomPostingSentence() {
+    // given
+    String question = "학원 특화 AI 공모 심사 기준을 알려 주세요. 비서방에 답글로 올려 주세요. 학생 실명은 쓰지 마세요.";
+    // when
+    String text = CodiAsk.forRelay(question);
+    // then
+    assertThat(text).isEqualTo("학원 특화 AI 공모 심사 기준을 알려 주세요. 학생 실명은 쓰지 마세요.");
+  }
+
+  @Test
+  @DisplayName("given 모든 문장이 비서방 이야기 when 모두의 AI에 넣을 글을 만들면 then 원래 질문을 한 줄로 그대로 쓴다")
+  void forRelayKeepsQuestionWhenNothingLeft() {
+    // given
+    String question = "비서방 1786번에 답글로 올려 주세요.";
+    // when
+    String text = CodiAsk.forRelay(question);
+    // then
+    assertThat(text).isEqualTo("비서방 1786번에 답글로 올려 주세요.");
+  }
+
+  @Test
+  @DisplayName("given 줄바꿈으로 나뉜 질문과 비서방 부탁(문장부호 없음) when 모두의 AI에 넣을 글을 만들면 then 질문 줄만 남는다")
+  void forRelaySplitsLinesBeforeDropping() {
+    // given
+    String question = "학원 특화 AI 심사 기준 알려 줘\n비서방에 올려 줘";
+    // when
+    String text = CodiAsk.forRelay(question);
+    // then
+    assertThat(text).isEqualTo("학원 특화 AI 심사 기준 알려 줘");
   }
 }

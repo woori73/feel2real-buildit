@@ -86,6 +86,23 @@ final class CodiAsk {
         + "\n이 글에 답글로 답해 주세요(답글이 어려우면 첫 줄에 " + MARK + code + "를 적어 주세요).";
   }
 
+  /** 비서방 이야기(「비서방에 답글로 올려」 등)가 든 문장. 모두의 AI는 이런 부탁이 있으면 답을 거부한다(원장 실사용 2026-12-20). */
+  private static final java.util.regex.Pattern ROOM_TALK = java.util.regex.Pattern.compile("비서방|답글로\\s*(올려|남겨|달아)");
+
+  /**
+   * 코디 손이 답을 화면에서 읽어 옮기는 비서(모두의 AI 등)에게 넣을 질문: 비서방에 올려 달라는 문장은 뺀다(코디가 대신 올림).
+   * 문장을 다 빼면 아무것도 남지 않으면 원래 질문을 한 줄로 그대로 쓴다.
+   */
+  static String forRelay(String question) {
+    String line = oneLine(question);
+    var kept = new java.util.ArrayList<String>();
+    for (String row : (question == null ? "" : question).split("\\R"))
+      for (String sentence : oneLine(row).split("(?<=[.!?。])\\s+"))
+        if (!sentence.isBlank() && !ROOM_TALK.matcher(sentence).find()) kept.add(sentence);
+    String out = String.join(" ", kept).strip();
+    return out.isEmpty() ? line : out;
+  }
+
   static String oneLine(String text) {
     return text == null ? "" : text.replaceAll("\\s+", " ").strip();
   }
