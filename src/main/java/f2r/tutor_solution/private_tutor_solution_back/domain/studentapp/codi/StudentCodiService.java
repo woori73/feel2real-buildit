@@ -111,6 +111,24 @@ public class StudentCodiService {
     return new Me(code, student, profile);
   }
 
+  /** 하루 한도·학원 월 상한을 넘었으면 429. AI를 부르기 전에 쓴다(입시상담 등 다른 학생 기능도 같은 한도). */
+  int checkLimits(Me me) {
+    int used = usage.aiCallsToday(me.profile().getAnonId());
+    if (used >= settings.dailyLimit) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
+    }
+    if (usage.monthCapReached(me.businessId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
+    return used;
+  }
+
+  int dailyLimit() {
+    return settings.dailyLimit;
+  }
+
+  Me consentedMe(AuthenticatedPrincipal p) {
+    return consented(p);
+  }
+
   private Me consented(AuthenticatedPrincipal p) {
     Me me = me(p);
     if (!me.profile().consented()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "먼저 동의 화면을 확인해 줘.");

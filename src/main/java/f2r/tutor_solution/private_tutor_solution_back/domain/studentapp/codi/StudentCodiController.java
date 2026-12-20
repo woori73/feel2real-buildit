@@ -21,10 +21,27 @@ import org.springframework.web.multipart.MultipartFile;
 public class StudentCodiController {
   private final StudentCodiService codi;
   private final StudentCodiInvite invite;
+  private final StudentCodiAdmissions admissions;
 
-  public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite) {
+  public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite, StudentCodiAdmissions admissions) {
     this.codi = codi;
     this.invite = invite;
+    this.admissions = admissions;
+  }
+
+  /** 입시 뉴스: 「바뀌는 입시」 최신 공개 글 3편. */
+  @GetMapping("/admissions/news")
+  public ResponseEntity<Map<String, Object>> admissionsNews(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return privateJson(admissions.news(p));
+  }
+
+  public record AdmissionsRequest(String message, Integer academicYear) {}
+
+  /** 입시상담: 입시 자료를 찾아 근거와 함께 답한다. 하루 한도는 코디 질문과 같이 센다. */
+  @PostMapping("/admissions/ask")
+  public ResponseEntity<Map<String, Object>> admissionsAsk(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody AdmissionsRequest r) {
+    return privateJson(admissions.ask(p, r == null ? null : r.message(), r == null ? null : r.academicYear()));
   }
 
   @GetMapping("/home")

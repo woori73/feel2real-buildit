@@ -87,6 +87,22 @@
       <p class="sc-limit" id="scLimit"></p>
     </section>
 
+    <!-- 입시: 「바뀌는 입시」 새 글(하루 3편)과 입시상담 AI(입시 자료를 찾아 근거와 함께 답함). -->
+    <section class="na-card sc-admissions" id="scAdmissions" aria-labelledby="scAdmTitle" hidden>
+      <h2 class="sc-h" id="scAdmTitle">🎓 입시</h2>
+      <ul class="sc-news" id="scNews"></ul>
+      <a class="na-link" id="scNewsMore" href="/admissions/articles">「바뀌는 입시」 전체 보기</a>
+      <form class="sc-ask" id="scAdmForm">
+        <label for="scAdmText" class="na-sr">입시 질문</label>
+        <input id="scAdmText" maxlength="2000" placeholder="예: 2028 수시 학생부 반영이 어떻게 바뀌어?" autocomplete="off">
+        <select id="scAdmYear" aria-label="학년도">
+          <option value="2028">2028</option>
+          <option value="2027">2027</option>
+        </select>
+        <button type="submit" class="na-btn sc-small">입시상담</button>
+      </form>
+    </section>
+
     <form class="na-card sc-exam" id="scExamForm" hidden>
       <h2>다음 시험 날짜</h2>
       <label for="scExamTitle">시험 이름</label>
