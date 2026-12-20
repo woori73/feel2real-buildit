@@ -177,6 +177,8 @@ public class StudentCodiService {
     out.put("callName", callName(pf.getNickname(), me.student().getName()));
     out.put("grade", me.grade());
     out.put("consented", pf.consented());
+    // 오답노트는 학생 휴대폰에만 있다: 같은 기기를 다른 학생이 써도 섞이지 않게 학생별 열쇠(익명 ID)로 나눈다.
+    out.put("noteKey", pf.getAnonId());
     out.put("usageNotice", USAGE_NOTICE);
     out.put("ideaNotice", IDEA_NOTICE);
     out.put("nickname", pf.getNickname());
@@ -276,6 +278,11 @@ public class StudentCodiService {
     }
     String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
+    boolean similar = StudentCodiFeatures.SIMILAR.equals(feature);
+    if (similar) {
+      if (history == null || history.isEmpty()) throw new IllegalArgumentException("먼저 문제를 찍어서 풀어 줘. 그다음 비슷한 문제를 낼게.");
+      question = StudentCodiPractice.MAKE;
+    }
     StudentCodiPrompt.Photo image = null;
     if (deep) {
       if (photo == null || photo.length == 0) throw new IllegalArgumentException("사진을 찍어 줘.");
@@ -321,16 +328,44 @@ public class StudentCodiService {
     }
     String answer = reply.text();
     long in = reply.input();
+    long out = reply.output();
     long cacheRead = reply.cacheRead();
-    var rates = deep || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
+    List<Map<String, Object>> cards = new ArrayList<>(turnTools == null ? List.of() : turnTools.cards());
+    if (similar) {
+      // 만든 문제를 다른 차례에서 정답 없이 다시 풀게 해, 정답이 같은 문제만 준다.
+      var made = StudentCodiPractice.parse(answer);
+      List<StudentCodiPractice.Problem> kept = List.of();
+      if (made != null) {
+        String check = StudentCodiPractice.checkPrompt(made);
+        try {
+          var checked = models.reply(StudentCodiPrompt.instructions(context), List.of(), check, null, null,
+              (model, rule) -> StudentCodiPrompt.params(model, context, List.of(), check, null, rule), null);
+          in += checked.input();
+          out += checked.output();
+          cacheRead += checked.cacheRead();
+          kept = StudentCodiPractice.agreed(made, checked.text());
+        } catch (RuntimeException checkFailed) {
+          kept = List.of();
+        }
+      }
+      if (kept.isEmpty()) {
+        usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "FAIL",
+            (int) (System.currentTimeMillis() - started), (int) in, (int) out, (int) cacheRead,
+            settings.deep.milliwon(in, out, cacheRead)));
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "정답을 확인한 문제를 못 만들었어. 한 번 더 눌러 줘.");
+      }
+      answer = "「" + made.topic() + "」 비슷한 문제 " + kept.size() + "개야. 풀고 [채점]을 눌러 봐. 틀린 문제는 오답노트에 자동으로 넣어 둘게.";
+      cards.add(StudentCodiPractice.card(made.topic(), kept));
+    }
+    var rates = deep || similar || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "OK",
-        (int) (System.currentTimeMillis() - started), (int) in, (int) reply.output(), (int) cacheRead,
-        rates.milliwon(in, reply.output(), cacheRead)));
+        (int) (System.currentTimeMillis() - started), (int) in, (int) out, (int) cacheRead,
+        rates.milliwon(in, out, cacheRead)));
     if (pf.getFirstUseAt() == null) {
       pf.markFirstUse(now());
       profiles.save(pf);
     }
-    return new Answer(answer, used + 1, settings.dailyLimit, turnTools == null ? List.of() : turnTools.cards());
+    return new Answer(answer, used + 1, settings.dailyLimit, cards);
   }
 
   /**
