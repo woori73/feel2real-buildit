@@ -53,6 +53,8 @@ public class StudentCodiService {
         + "한 단계씩 같이 해 줘. " + (deeper ? "앞 단계에서 막힌 부분을 더 자세히 풀어 줘. " : "") + "\n\n" + body;
   }
 
+  static final String DAY_COST_FULL = "오늘 코디 몫을 다 썼어! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.";
+  static final String STUDENT_MONTH_FULL = "이번 달 내 코디 몫을 다 썼어. 다음 달 1일에 다시 채워져. 급하면 원장님께 말해 줘.";
   static final String MONTH_FULL = "이번 달 코디 사용량이 다 찼어. 원장님께 알려 줘.";
   static final long MAX_PHOTO_BYTES = 12L * 1024 * 1024;
   private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -121,14 +123,29 @@ public class StudentCodiService {
     return new Me(code, student, profile);
   }
 
-  /** 하루 한도·학원 월 상한을 넘었으면 429. AI를 부르기 전에 쓴다(입시상담 등 다른 학생 기능도 같은 한도). */
+  /** 하루 횟수·학생 1명 하루/월 비용·학원 월 상한을 넘었으면 429. AI를 부르기 전에 쓴다(입시상담 등 다른 학생 기능도 같은 한도). */
   int checkLimits(Me me) {
     int used = usage.aiCallsToday(me.profile().getAnonId());
     if (used >= settings.dailyLimit) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
     }
+    String anon = me.profile().getAnonId();
+    if (usage.costTodayMilliwon(anon) >= settings.studentDailyCostKrw * 1000) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
+    }
+    if (usage.costMonthMilliwon(anon) >= settings.studentMonthlyCostKrw * 1000) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, STUDENT_MONTH_FULL);
+    }
     if (usage.monthCapReached(me.businessId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
     return used;
+  }
+
+  /** 오늘 몫 중 남은 비율(0~100). 학생에게 원 단위 대신 보여 준다. */
+  static int leftPct(long spentMilliwon, long capKrw) {
+    if (capKrw <= 0) return 0;
+    long left = capKrw * 1000 - spentMilliwon;
+    long cap = capKrw * 1000;
+    return (int) Math.max(0, Math.min(100, (left * 100 + cap - 1) / cap)); // 조금이라도 남으면 1% 이상
   }
 
   int dailyLimit() {
@@ -232,6 +249,7 @@ public class StudentCodiService {
     out.put("daysLeft", StudentCodiBriefing.daysLeft(pf.getExamDate(), today));
     out.put("dailyLimit", settings.dailyLimit);
     out.put("usedToday", usage.aiCallsToday(pf.getAnonId()));
+    out.put("todayLeftPct", leftPct(usage.costTodayMilliwon(pf.getAnonId()), settings.studentDailyCostKrw));
     out.put("performanceChip", settings.performanceChip);
     Map<String, Object> weekly = report.weekly(me.businessId(), null);
     out.put("candidates", weekly.get("candidates"));
@@ -316,13 +334,7 @@ public class StudentCodiService {
     Me me = consented(p);
     if (!StudentCodiFeatures.AI.contains(feature)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
     String anon = me.profile().getAnonId();
-    int used = usage.aiCallsToday(anon);
-    if (used >= settings.dailyLimit) {
-      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
-    }
-    if (usage.monthCapReached(me.businessId())) {
-      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
-    }
+    int used = checkLimits(me);
     String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
     boolean similar = StudentCodiFeatures.SIMILAR.equals(feature);
@@ -436,13 +448,7 @@ public class StudentCodiService {
     long started = System.currentTimeMillis();
     Me me = consented(p);
     String anon = me.profile().getAnonId();
-    int used = usage.aiCallsToday(anon);
-    if (used >= settings.dailyLimit) {
-      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
-    }
-    if (usage.monthCapReached(me.businessId())) {
-      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
-    }
+    int used = checkLimits(me);
     var report = models.compareAssistants(answers);
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), StudentCodiFeatures.COMPARE, "OK",
         (int) (System.currentTimeMillis() - started), (int) report.input(), (int) report.output(), 0,

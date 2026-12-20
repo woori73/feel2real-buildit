@@ -103,7 +103,30 @@ public class StudentCodiUsage {
     Long spent = jdbc.queryForObject("""
         select coalesce(sum(cost_milliwon_total),0) from student_codi_usage_monthly where business_id=? and month_start=?""",
         Long.class, businessId, java.sql.Date.valueOf(month));
-    return budget(month, spent == null ? 0 : spent, settings.monthlyCostCapKrw);
+    Long students = jdbc.queryForObject("select count(*) from student_codi_profiles where business_id=? and consent_at is not null", Long.class, businessId);
+    return budget(month, spent == null ? 0 : spent, academyCap(settings, students == null ? 0 : students));
+  }
+
+  /** 학원 월 상한: 설정값과 「학생 1명 월 한도 × 코디 쓰는 학생 수」 중 큰 값. 학생이 늘어도 한 명 몫이 줄지 않게. */
+  static long academyCap(StudentCodiSettings settings, long students) {
+    if (settings.monthlyCostCapKrw == 0) return 0; // 0은 「학원 전체 멈춤」 스위치
+    return Math.max(settings.monthlyCostCapKrw, settings.studentMonthlyCostKrw * Math.max(0, students));
+  }
+
+  /** 오늘(한국 시간) 이 학생의 추정 AI 비용(밀리원). */
+  long costTodayMilliwon(String anonId) {
+    return costSince(anonId, KstTime.fromKst(todayKst().atStartOfDay()));
+  }
+
+  /** 이번 달(한국 시간) 이 학생의 추정 AI 비용(밀리원). */
+  long costMonthMilliwon(String anonId) {
+    return costSince(anonId, KstTime.fromKst(monthStart(todayKst()).atStartOfDay()));
+  }
+
+  private long costSince(String anonId, LocalDateTime start) {
+    Long n = jdbc.queryForObject("select coalesce(sum(cost_milliwon),0) from student_codi_events where anon_id=? and created_at>=?",
+        Long.class, anonId, Timestamp.valueOf(start));
+    return n == null ? 0 : n;
   }
 
   /** 이번 달(한국 시간) 학원 전체 학생 코디 비용이 상한에 닿았는가. 모델을 부르기 전에 본다. */

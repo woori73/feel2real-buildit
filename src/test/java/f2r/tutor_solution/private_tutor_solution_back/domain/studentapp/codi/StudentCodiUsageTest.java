@@ -139,6 +139,7 @@ class StudentCodiUsageTest {
     try {
       var t = new JdbcTemplate(db);
       t.execute("create table student_codi_usage_monthly(business_id bigint, month_start date, cost_milliwon_total bigint)");
+      t.execute("create table student_codi_profiles(business_id bigint, consent_at timestamp)");
       var counter = new StudentCodiUsage(t, StudentCodiSettings.defaults());
       LocalDate month = StudentCodiUsage.monthStart(counter.todayKst());
       String insert = "insert into student_codi_usage_monthly values (?,?,?)";
@@ -153,6 +154,47 @@ class StudentCodiUsageTest {
       assertThat(counter.monthCapReached(1L)).isFalse();
       assertThat(counter.monthCapReached(2L)).isTrue();
       assertThat(counter.monthCapReached(3L)).isFalse();
+    } finally {
+      db.shutdown();
+    }
+  }
+
+  @Test
+  @DisplayName("given 학원 설정 상한과 학생 수 when 학원 월 상한을 구하면 then 「학생 1명 2만 원 × 학생 수」보다 작아지지 않는다")
+  void academyCapGrowsWithStudents() {
+    // given
+    var settings = StudentCodiSettings.defaults(); // 학원 30,000원 · 학생 20,000원
+    // when / then
+    assertThat(StudentCodiUsage.academyCap(settings, 0)).isEqualTo(30_000);
+    assertThat(StudentCodiUsage.academyCap(settings, 1)).isEqualTo(30_000);
+    assertThat(StudentCodiUsage.academyCap(settings, 15)).isEqualTo(300_000);
+    var stopped = new StudentCodiSettings(30, "2027-02-28", 90, 0, 1500, 7500, 4500, 22500, false, 700, 20000);
+    assertThat(StudentCodiUsage.academyCap(stopped, 15)).isZero();
+  }
+
+  @Test
+  @DisplayName("given 이 학생의 오늘·이번 달·다른 학생 비용 when 학생 비용을 보면 then 이 학생 것만 오늘·이번 달로 나눠 센다")
+  void studentCostTodayAndMonth() {
+    // given
+    var db = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+    try {
+      var t = new JdbcTemplate(db);
+      t.execute("create table student_codi_events(anon_id varchar(40), created_at timestamp, cost_milliwon bigint)");
+      var counter = new StudentCodiUsage(t, StudentCodiSettings.defaults());
+      var today = KstTime.fromKst(counter.todayKst().atStartOfDay());
+      var month = KstTime.fromKst(StudentCodiUsage.monthStart(counter.todayKst()).atStartOfDay());
+      String insert = "insert into student_codi_events values (?,?,?)";
+      t.update(insert, "a", Timestamp.valueOf(today), 50_000L);
+      t.update(insert, "a", Timestamp.valueOf(month), 8_000L);
+      t.update(insert, "a", Timestamp.valueOf(month.minusSeconds(1)), 999_000L);
+      t.update(insert, "b", Timestamp.valueOf(today), 777_000L);
+      // when
+      long day = counter.costTodayMilliwon("a");
+      long mon = counter.costMonthMilliwon("a");
+      // then
+      assertThat(day).isEqualTo(today.equals(month) ? 58_000L : 50_000L);
+      assertThat(mon).isEqualTo(58_000L);
+      assertThat(counter.costTodayMilliwon("x")).isZero();
     } finally {
       db.shutdown();
     }
