@@ -224,7 +224,7 @@ public class CoordStudentImport implements CoordActions {
 
   private static boolean unchanged(EasyStudent student, JsonNode row) {
     return student.getName().equals(text(row, "name")) && student.getSchool().equals(text(row, "school"))
-        && student.getGrade() == row.path("grade").asInt(0) && student.getPhone() == null && student.getParentPhone() == null
+        && student.getGrade() == row.path("grade").asInt(0) && student.getPhone() == null && !student.hasParentPhone()
         && student.getStatus().name().equals("ENROLLED")
         && Objects.equals(student.getMemo(), row.hasNonNull("memo") ? text(row, "memo") : null)
         && Objects.equals(student.getEnrolledOn(), text(row, "enrolledOn").isEmpty() ? null : LocalDate.parse(text(row, "enrolledOn")))

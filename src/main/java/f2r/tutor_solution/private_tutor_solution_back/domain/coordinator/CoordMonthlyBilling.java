@@ -161,10 +161,12 @@ public class CoordMonthlyBilling {
     String marks = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
     Map<Long, String> out = new LinkedHashMap<>();
     for (var row : db.queryForList(
-        "SELECT student_id,parent_phone FROM easy_students WHERE student_id IN (" + marks + ")",
+        "SELECT student_id,parent_phone,parent_phone_enc FROM easy_students WHERE student_id IN (" + marks + ")",
         ids.toArray())) {
-      Object phone = row.get("parent_phone");
-      if (phone != null) out.put(((Number) row.get("student_id")).longValue(), phone.toString());
+      long id = ((Number) row.get("student_id")).longValue();
+      Object plain = row.get("parent_phone");
+      talkPay.parentPhones().read(id, (byte[]) row.get("parent_phone_enc"), plain == null ? null : plain.toString())
+          .ifPresent(phone -> out.put(id, phone));
     }
     return out;
   }

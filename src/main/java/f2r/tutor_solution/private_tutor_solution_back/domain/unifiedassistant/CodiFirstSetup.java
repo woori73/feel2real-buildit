@@ -256,14 +256,14 @@ class CodiFirstSetup {
     if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalStateException("재원 중인 학생만 변경할 수 있습니다.");
     if (withdraw) {
       for (var m : active) attendance.release(bid, m.getEasyClass().getClassId(), id);
-      s.update(s.getName(), s.getSchool(), s.getGrade(), s.getPhone(), s.getParentPhone(), EasyStudentStatus.WITHDRAWN, s.getEnrolledOn(), s.getMemo());
+      s.update(s.getName(), s.getSchool(), s.getGrade(), s.getPhone(), EasyStudentStatus.WITHDRAWN, s.getEnrolledOn(), s.getMemo());
       return;
     }
     int grade = edit.grade() == null ? 0 : edit.grade();
     if (grade < 0 || grade > 12 || edit.monthlyFee() != null && edit.monthlyFee() < 0 ||
         edit.school() != null && edit.school().length() > 100 || edit.memo() != null && edit.memo().length() > 500)
       throw new IllegalArgumentException("학년·수강료·학교·메모를 확인해 주세요.");
-    s.update(s.getName(), edit.school(), (byte)grade, s.getPhone(), s.getParentPhone(), s.getStatus(), s.getEnrolledOn(), edit.memo());
+    s.update(s.getName(), edit.school(), (byte)grade, s.getPhone(), s.getStatus(), s.getEnrolledOn(), edit.memo());
     s.changeMonthlyFee(edit.monthlyFee());
     if (edit.classes() != null) {
       var desired = new HashSet<>(edit.classes());

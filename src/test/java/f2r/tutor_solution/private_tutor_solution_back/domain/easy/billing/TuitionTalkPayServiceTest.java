@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.ParentPhones;
 import static f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionBillingTestFixtures.NOW;
 import static f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.TuitionBillingTestFixtures.payment;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +28,7 @@ class TuitionTalkPayServiceTest {
   private EasyTuitionPayment payment;
 
   private TuitionTalkPayService service(String provider, TuitionTalkPaySender s) {
-    return new TuitionTalkPayService(new TuitionTalkPaySwitch(provider), s, bills, payments);
+    return new TuitionTalkPayService(new TuitionTalkPaySwitch(provider), s, bills, payments, new ParentPhones(""));
   }
 
   private static void phone(EasyTuitionPayment p, String phone) {

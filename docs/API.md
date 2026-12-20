@@ -1293,6 +1293,7 @@ LMS 주소가 성립하지 않는다(404).
 
 - 목적: 학생 원장 목록/등록/수정 + 상세(수납 합계 청구액/납부액/미수금 + 월별 내역 + 수납 기준 소속 사업체).
 - 등록 body: `{ name(필수), school, grade, phone?, parentPhone?, status(ENROLLED/WITHDRAWN/GRADUATED), enrolledOn?, memo? }`.
+- 학부모 번호(2026-12-20): 응답 `parentPhone`은 가린 값(`****-1234`)만 준다. 요청 `parentPhone`이 가린 값(`*` 포함)이면 그대로 두고, 비우면(null·빈칸) 지우고, 새 번호면 휴대전화 형식(`01[016789]`+7~8자리)만 받아 암호화 저장한다(`source=TUTOR`, 동의 목적 BILLING·ATTENDANCE). 형식이 틀리면 400. 퇴원(WITHDRAWN)하면 번호를 지운다.
 - 관련 코드: `EasyStudentController`, `EasyStudentService`.
 
 ### ✅ GET/POST /api/admin/easy/payments, PUT/DELETE /api/admin/easy/payments/{paymentId}

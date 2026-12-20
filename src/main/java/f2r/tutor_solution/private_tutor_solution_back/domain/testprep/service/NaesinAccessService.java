@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.ParentPhones;
 import java.util.List;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
@@ -31,6 +32,7 @@ public class NaesinAccessService {
 
   private final UserRepository userRepository;
   private final EasyStudentRepository easyStudentRepository;
+  private final ParentPhones parentPhones;
 
   /**
    * 타과목 디지털 모의고사(국어·수학·사회·과학)의 시험 코드 머리. 내신과 같은 풀이 틀을 쓰지만
@@ -78,7 +80,7 @@ public class NaesinAccessService {
     String phone = digits(user.getPhone());
     for (EasyStudent s : easyStudentRepository.findAllByStatus(EasyStudentStatus.ENROLLED)) {
       if (!name.isEmpty() && name.equals(trim(s.getName()))) return true;
-      if (phone.length() >= 10 && (phone.equals(digits(s.getPhone())) || phone.equals(digits(s.getParentPhone())))) return true;
+      if (phone.length() >= 10 && (phone.equals(digits(s.getPhone())) || parentPhones.matches(s, phone))) return true;
     }
     return false;
   }

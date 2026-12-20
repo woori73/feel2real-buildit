@@ -36,7 +36,7 @@ class EasyStudentServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new EasyStudentService(studentRepository, paymentRepository);
+    service = new EasyStudentService(studentRepository, paymentRepository, new ParentPhones(""));
   }
 
   @Test

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.ParentPhones;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -44,7 +45,7 @@ class NaesinAccessServiceTest {
     // given
     UserRepository users = mock(UserRepository.class);
     EasyStudentRepository students = mock(EasyStudentRepository.class);
-    NaesinAccessService service = new NaesinAccessService(users, students);
+    NaesinAccessService service = new NaesinAccessService(users, students, new ParentPhones(""));
     // when
     boolean full = service.hasFullAccess(new AuthenticatedPrincipal(-7L, "app:3", "STUDENT_APP", null));
     // then
@@ -58,7 +59,7 @@ class NaesinAccessServiceTest {
     // given
     UserRepository users = mock(UserRepository.class);
     EasyStudentRepository students = mock(EasyStudentRepository.class);
-    NaesinAccessService service = new NaesinAccessService(users, students);
+    NaesinAccessService service = new NaesinAccessService(users, students, new ParentPhones(""));
     AuthenticatedPrincipal member = new AuthenticatedPrincipal(9L, "member", "STUDENT", null);
 
     // when & then
