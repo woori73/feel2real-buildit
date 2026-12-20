@@ -53,6 +53,21 @@ public class McpOAuth {
           // 원장 제미나이 커넥터(원장 2026-12-20 「리디렉션 URI 복사」 값 그대로, 사용자 묶음 주소)
           "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276");
 
+  /** 등록 요청에서 받아 주는 토큰 인증 방식. 발급은 언제나 "none"(공개 클라이언트). */
+  static final java.util.Set<String> PUBLIC_AUTH_REQUESTS =
+      java.util.Set.of("none", "client_secret_post", "client_secret_basic");
+
+  /**
+   * 제미나이 맞춤 MCP 연결의 Google 공식 OAuth 중계 주소(developers.google.com/connected-apps/mcp/oauth 허용 목록
+   * oauth-redirect[-sandbox|-test].googleusercontent.com/r/* · /a/*). 경로 한 칸만, 쿼리·조각 없이.
+   */
+  static final java.util.regex.Pattern GOOGLE_RELAY =
+      java.util.regex.Pattern.compile("https://oauth-redirect(-sandbox|-test)?\\.googleusercontent\\.com/[ra]/[A-Za-z0-9_-]{1,200}");
+
+  static boolean googleRelay(String value) {
+    return value != null && GOOGLE_RELAY.matcher(value).matches();
+  }
+
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(McpOAuth.class);
   /** 거절한 callback host는 host마다 한 번만 WARN으로 남긴다(토큰·쿼리는 남기지 않음). */
   private final Set<String> rejectedHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -257,7 +272,7 @@ public class McpOAuth {
   }
 
   boolean allowedRedirect(String value) {
-    boolean allowed = knownRedirect(value) || assistantRedirect(value);
+    boolean allowed = knownRedirect(value) || assistantRedirect(value) || googleRelay(value);
     if (!allowed) warnRejected(value);
     return allowed;
   }
@@ -299,7 +314,9 @@ public class McpOAuth {
   @Transactional
   public Map<String, Object> register(Map<String, Object> body) {
     enabled();
-    if (!"none".equals(body.getOrDefault("token_endpoint_auth_method", "none")))
+    // 모두 공개 클라이언트(PKCE)로 등록한다. 비밀값 방식을 요청한 비서(제미나이 등)도 거절하지 않고 응답에서 "none"으로
+    // 낮춘다(RFC 7591 §3.2.1: 서버가 값을 바꿔 돌려줄 수 있음). 토큰 요청의 비밀값은 publicClientParams가 버린다.
+    if (!PUBLIC_AUTH_REQUESTS.contains(String.valueOf(body.getOrDefault("token_endpoint_auth_method", "none"))))
       throw error(400, "invalid_client_metadata");
     Object r = body.get("redirect_uris");
     if (!(r instanceof List<?> list)
