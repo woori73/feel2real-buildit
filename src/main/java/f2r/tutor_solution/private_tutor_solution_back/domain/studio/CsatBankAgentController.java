@@ -7,7 +7,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -36,9 +35,10 @@ public class CsatBankAgentController {
   }
 
   @PutMapping("/api/studio-agent/csat-bank/audio")
-  public ResponseEntity<byte[]> audio(HttpServletRequest http, @RequestParam("bank_key") String bankKey) throws Exception {
+  public ResponseEntity<byte[]> audio(HttpServletRequest http) throws Exception {
     var p = agent.authenticate(http);
-    return wiki.audio(bankKey, http.getContentType(), http.getInputStream().readAllBytes(), p);
+    byte[] body = http.getInputStream().readAllBytes();
+    return wiki.audio(CsatBankWiki.bankKey(http.getQueryString()), http.getContentType(), body, p);
   }
 
   @ExceptionHandler(ResponseStatusException.class)

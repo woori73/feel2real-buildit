@@ -740,7 +740,7 @@ public class McpGateway {
             "begin_csat_bank_upload",
             "셸이 있는 클라이언트(Claude Code 등)가 수능영어 Wiki ⑥ 유형별 문제은행에 문항 묶음(JSON)과 듣기 mp3를 MCP 인자 없이"
                 + " 넣기 위한 표를 받습니다. 표는 30분 동안 여러 번 쓸 수 있고, 문항 넣기(POST items, {\"items\":[...]} 500개씩)와"
-                + " 문항 key로 mp3 넣기(POST audio?bank_key=, multipart file) 두 곳에만 쓰입니다. 같은 key는 고쳐 쓰고 지우기는"
+                + " 문항 key로 mp3 넣기(POST audio?bank_key=, 본문은 mp3 원본 bytes) 두 곳에만 쓰입니다. 같은 key는 고쳐 쓰고 지우기는"
                 + " 없습니다. 쓰기 권한은 원장 작업 공간 계정에만 있습니다. studio:propose 동의 필요.",
             Map.of(),
             List.of()));
@@ -2256,7 +2256,7 @@ public class McpGateway {
           out.put(
               "curl_audio",
               "curl -sS -X POST \"" + base + "/audio?bank_key=<key>\" -H \"" + McpCsatBankUploadController.TICKET_HEADER
-                  + ": " + ticket + "\" -F \"file=@<file.mp3>;type=audio/mpeg\"");
+                  + ": " + ticket + "\" -H \"Content-Type: audio/mpeg\" --data-binary @<file.mp3>");
           out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항은 500개씩, mp3는 한 개씩 보내세요.");
           return out;
         }

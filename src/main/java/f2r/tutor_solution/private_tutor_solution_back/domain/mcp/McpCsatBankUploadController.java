@@ -13,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
  * begin_csat_bank_upload 표로 수능영어 Wiki ⑥ 유형별 문제은행에 문항 묶음·mp3를 넣는 경로(원장 지시 2026-12-19).
  *
  * <p>표를 받은 연결의 사람 신원으로 Wiki 두 쓰기 경로만 부른다. 쓰기 권한(원장 작업 공간)은 Wiki가 판단한다. 요청 하나는
- * 20 MiB까지(문항 500개 묶음·mp3 한 개 기준).
+ * 20 MiB까지(문항 500개 묶음·mp3 한 개 기준). mp3는 원본 bytes(audio/mpeg) 그대로 보내는 것을 권한다.
  */
 @RestController
 @RequiredArgsConstructor
@@ -35,9 +35,11 @@ public class McpCsatBankUploadController {
   }
 
   @PostMapping("/mcp/csat-bank/audio")
-  public ResponseEntity<byte[]> audio(HttpServletRequest http, @RequestParam("bank_key") String bankKey) throws Exception {
+  public ResponseEntity<byte[]> audio(HttpServletRequest http) throws Exception {
+    // bank_key는 쿼리 문자열에서 직접 읽는다(@RequestParam은 multipart 본문을 먼저 소비한다).
     var pass = pass(http);
-    return wiki.audio(bankKey, http.getContentType(), body(http), pass.identity().principal());
+    byte[] bytes = body(http);
+    return wiki.audio(CsatBankWiki.bankKey(http.getQueryString()), http.getContentType(), bytes, pass.identity().principal());
   }
 
   private McpCsatBankTickets.Pass pass(HttpServletRequest http) {

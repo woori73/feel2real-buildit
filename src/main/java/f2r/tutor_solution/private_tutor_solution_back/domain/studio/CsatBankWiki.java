@@ -39,15 +39,51 @@ public class CsatBankWiki {
     return send(build("POST", "/api/csat/bank/items", MediaType.APPLICATION_JSON_VALUE, json, p));
   }
 
-  /** multipart mp3 한 개를 문항 key에 넣는다. */
+  /**
+   * mp3 한 개를 문항 key에 넣는다. 본문은 mp3 원본(audio/mpeg 등) 또는 multipart(file) 둘 다 받는다. 원본이면 Wiki가
+   * 받는 multipart로 감싸 보낸다.
+   */
   public ResponseEntity<byte[]> audio(String bankKey, String contentType, byte[] body, AuthenticatedPrincipal p)
       throws Exception {
-    if (contentType == null || !contentType.startsWith("multipart/form-data"))
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "multipart mp3가 필요합니다.");
     if (bankKey == null || bankKey.isBlank())
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "bank_key가 필요합니다.");
+    if (body == null || body.length == 0)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "mp3 내용이 비어 있습니다.");
+    if (contentType == null || !contentType.startsWith("multipart/form-data")) {
+      String boundary = "csatbank" + java.util.UUID.randomUUID().toString().replace("-", "");
+      body = wrapMp3(boundary, body);
+      contentType = "multipart/form-data; boundary=" + boundary;
+    }
     String path = "/api/csat/bank/audio?bank_key=" + URLEncoder.encode(bankKey, StandardCharsets.UTF_8);
     return send(build("PUT", path, contentType, body, p));
+  }
+
+  /** mp3 원본을 file 필드 하나짜리 multipart 본문으로 감싼다. */
+  static byte[] wrapMp3(String boundary, byte[] mp3) {
+    byte[] head =
+        ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.mp3\"\r\n"
+                + "Content-Type: audio/mpeg\r\n\r\n")
+            .getBytes(StandardCharsets.UTF_8);
+    byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    byte[] out = new byte[head.length + mp3.length + tail.length];
+    System.arraycopy(head, 0, out, 0, head.length);
+    System.arraycopy(mp3, 0, out, head.length, mp3.length);
+    System.arraycopy(tail, 0, out, head.length + mp3.length, tail.length);
+    return out;
+  }
+
+  /**
+   * 주소의 bank_key를 본문을 건드리지 않고 읽는다. multipart 요청에서 getParameter를 부르면 본문 전체가 먼저 읽혀
+   * 비어 버리므로 쿼리 문자열을 직접 푼다.
+   */
+  public static String bankKey(String queryString) {
+    if (queryString == null) return null;
+    for (String pair : queryString.split("&")) {
+      int eq = pair.indexOf('=');
+      if (eq > 0 && pair.substring(0, eq).equals("bank_key"))
+        return java.net.URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+    }
+    return null;
   }
 
   /** Wiki로 보낼 요청: 정해진 경로 + 부른 사람 신원 서명. */

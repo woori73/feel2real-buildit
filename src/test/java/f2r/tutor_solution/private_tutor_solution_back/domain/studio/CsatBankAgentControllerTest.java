@@ -45,13 +45,35 @@ class CsatBankAgentControllerTest {
   }
 
   @Test
-  void givenNonMultipart_whenAudio_thenBadRequest() {
-    // given: 열쇠는 맞지만 mp3 묶음이 아닌 요청
+  void givenEmptyBody_whenAudio_thenBadRequest() {
+    // given: 열쇠는 맞지만 mp3 내용이 없는 요청
     var http = new MockHttpServletRequest("PUT", "/api/studio-agent/csat-bank/audio");
-    http.setContentType("application/json");
+    http.setQueryString("bank_key=" + java.net.URLEncoder.encode("서바이벌 12쪽 1번", java.nio.charset.StandardCharsets.UTF_8));
+    http.setContentType("audio/mpeg");
     when(agent.authenticate(any())).thenReturn(modu);
     // when / then
-    var e = assertThrows(ResponseStatusException.class, () -> controller.audio(http, "서바이벌 12쪽 1번"));
+    var e = assertThrows(ResponseStatusException.class, () -> controller.audio(http));
     assertEquals(400, e.getStatusCode().value());
+  }
+
+  @Test
+  void givenEncodedQuery_whenBankKey_thenDecodedWithoutTouchingBody() {
+    // given: 한글·공백이 인코딩된 쿼리
+    String q = "x=1&bank_key=" + java.net.URLEncoder.encode("수능특강 영어듣기 (26006-0191)", java.nio.charset.StandardCharsets.UTF_8);
+    // when / then
+    assertEquals("수능특강 영어듣기 (26006-0191)", CsatBankWiki.bankKey(q));
+    assertEquals(null, CsatBankWiki.bankKey("x=1"));
+    assertEquals(null, CsatBankWiki.bankKey(null));
+  }
+
+  @Test
+  void givenRawMp3_whenWrap_thenSingleFileMultipart() {
+    // given: 가짜 mp3 bytes
+    byte[] mp3 = {1, 2, 3};
+    // when
+    String out = new String(CsatBankWiki.wrapMp3("bnd", mp3), java.nio.charset.StandardCharsets.ISO_8859_1);
+    // then: file 필드 하나에 원본이 그대로 들어간다
+    assertTrue(out.startsWith("--bnd\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.mp3\""));
+    assertTrue(out.contains("\r\n\r\n\u0001\u0002\u0003\r\n--bnd--"));
   }
 }
