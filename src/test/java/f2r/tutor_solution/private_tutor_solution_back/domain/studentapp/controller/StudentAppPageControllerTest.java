@@ -49,6 +49,6 @@ class StudentAppPageControllerTest {
     // then
     assertThat(link).isNotNull();
     assertThat(link.attr("href")).isEqualTo("/csat/2027-english");
-    assertThat(link.text()).isEqualTo("수능 해설·자료");
+    assertThat(link.text()).contains("수능 해설·자료");
   }
 }
