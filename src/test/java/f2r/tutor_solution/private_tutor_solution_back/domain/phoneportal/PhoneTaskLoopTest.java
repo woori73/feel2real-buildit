@@ -2526,4 +2526,20 @@ class PhoneTaskLoopTest {
     // then
     assertThat(send).isNull();
   }
+
+  @Test
+  @DisplayName("given 제미나이 채팅 칸(채팅|태스크 고르기) when 태스크 단추를 찾으면 then 「태스크」를 고르고, 이미 태스크 칸이면 고르지 않는다")
+  void taskModeTabPicksTaskOnlyInChatMode() {
+    // given (원장 사진 2026-12-20)
+    var chat = new PhoneScreen.Node(1, "버튼", "채팅", "", "", 230, 990, 375, 1055, true, false, false, false, null);
+    var task = new PhoneScreen.Node(2, "버튼", "태스크", "", "", 395, 990, 585, 1055, true, false, false, false, null);
+    var chatField = new PhoneScreen.Node(3, "입력칸", "", "Gemini에게 물어보기", "", 165, 1100, 560, 1190, true, true, false, false, null);
+    var taskField = new PhoneScreen.Node(3, "입력칸", "", "태스크를 설명하세요", "", 165, 1100, 560, 1190, true, true, false, false, null);
+    // when
+    var inChat = PhoneTaskLoop.taskModeTab(new PhoneScreen("Gemini", "g", true, 810, 2000, List.of(chat, task, chatField)), chatField);
+    var inTask = PhoneTaskLoop.taskModeTab(new PhoneScreen("Gemini", "g", true, 810, 2000, List.of(chat, task, taskField)), taskField);
+    // then
+    assertThat(inChat).isEqualTo(task);
+    assertThat(inTask).isNull();
+  }
 }

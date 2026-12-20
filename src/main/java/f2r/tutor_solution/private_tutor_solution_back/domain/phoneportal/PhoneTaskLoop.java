@@ -2261,6 +2261,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         continue;
       }
       var field = chatField(screen);
+      var taskTab = taskModeTab(screen, field);
+      if (taskTab != null) {
+        // 제미나이 「채팅 | 태스크」: 비서방 링크를 열어 글을 남기려면 브라우저를 쓰는 태스크여야 한다(원장 실사용 2026-12-20).
+        links.call(userId, PortalProtocol.tap(taskTab.centerX(), taskTab.centerY()));
+        log(userId, runId, poll, "invite_task_mode", "ok");
+        settle();
+        continue;
+      }
       if (field != null) {
         if (!sameStart(field.label(), text)) type(userId, field, text);
         typedAt = poll;
@@ -2287,6 +2295,21 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     log(userId, runId, INVITE_POLLS, "invite", "timeout");
     return result(Status.TIMEOUT, "「" + name + "」 입력칸을 찾지 못했어요. 지시문은 복사돼 있어요. 입력칸을 길게 눌러 붙여넣기 해 주세요.", null, shots,
         INVITE_POLLS);
+  }
+
+  private static final java.util.regex.Pattern TASK_TAB = java.util.regex.Pattern.compile("(?i)^\\s*(태스크|task)\\s*$");
+  private static final java.util.regex.Pattern TASK_FIELD = java.util.regex.Pattern.compile("(?i)태스크|task");
+
+  /**
+   * 입력칸 위에 「채팅 | 태스크」 고르기가 있고 아직 채팅 칸이면 누를 「태스크」 단추(제미나이). 입력칸 안내가 이미 「태스크를 설명…」이거나
+   * 고르기가 없으면 null. 이미 글을 넣은 칸(안내가 아닌 글)도 그대로 둔다.
+   */
+  static PhoneScreen.Node taskModeTab(PhoneScreen screen, PhoneScreen.Node field) {
+    if (screen == null || field == null) return null;
+    if (TASK_FIELD.matcher(field.label() + " " + field.hint()).find()) return null;
+    return screen.nodes().stream()
+        .filter(n -> n.clickable() && !n.editable() && TASK_TAB.matcher(n.label()).matches() && n.bottom() <= field.top() + 10)
+        .findFirst().orElse(null);
   }
 
   /** 전송이 아닌 입력줄 단추(마이크·첨부·사진·멈춤·메뉴 등). */
