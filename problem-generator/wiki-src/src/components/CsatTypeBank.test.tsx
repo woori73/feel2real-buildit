@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import CsatTypeBank, { VariantView, audioKey, bankQuery, chunk, parseBankFile, plainMarks } from './CsatTypeBank'
+import CsatTypeBank, { ChartView, VariantView, audioKey, chartMax, bankQuery, chunk, parseBankFile, plainMarks } from './CsatTypeBank'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const summary = { total: 2, hard: 1, types: [{ type_name: '듣기', total: 1, hard: 0, scripts: 1, audios: 1 }, { type_name: '빈칸', total: 1, hard: 1, scripts: 0, audios: 0 }] }
@@ -94,5 +94,46 @@ describe('⑥ 변형·정답해설 보기', () => {
     expect(screen.getByText('Instead를 찾는다')).toBeInTheDocument()
     expect(screen.getByText('대신 밝혀라.')).toBeInTheDocument()
     expect(screen.getByText('② (B)-(A)-(C) — 지시어 연결')).toBeInTheDocument()
+  })
+
+  it('chartMax는 가장 큰 값 위의 보기 좋은 눈금을 고른다', () => {
+    // given: 최댓값 17인 막대 도표와 값이 없는 도표
+    const chart = { kind: 'bar' as const, categories: ['18-34', '35-49'], series: [{ name: 'Men', values: [17, 10.5] }] }
+    const empty = { kind: 'bar' as const, categories: [], series: [] }
+    // when / then: 17 → 20, 빈 도표는 1
+    expect(chartMax(chart)).toBe(20)
+    expect(chartMax(empty)).toBe(1)
+  })
+
+  it('ChartView는 막대 도표를 SVG로, 표 도표를 표로 그린다', () => {
+    // given: 막대 도표와 표 도표
+    const bar = { kind: 'bar' as const, title: 'Fast Food Calories', unit: '%', categories: ['18-34', '35-49'],
+      series: [{ name: 'Men', values: [17, 10.5] }, { name: 'Women', values: [16, 9.7] }] }
+    const table = { kind: 'table' as const, title: 'Spending', categories: ['France'], series: [{ name: '2006', values: [52.6] }] }
+    // when
+    const { container } = render(<><ChartView chart={bar} /><ChartView chart={table} /></>)
+    // then: 제목·막대 4개·범례·표 칸이 보인다
+    expect(screen.getByRole('img', { name: 'Fast Food Calories' })).toBeInTheDocument()
+    expect(container.querySelectorAll('svg rect')).toHaveLength(4 + 2)
+    expect(screen.getByText('Women')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: '52.6' })).toBeInTheDocument()
+  })
+
+  it('ChartView는 값이 없는(null) 칸의 막대를 그리지 않는다', () => {
+    // given: 한 칸이 비어 있는 막대 도표
+    const bar = { kind: 'bar' as const, title: 'Sports', categories: ['Golf', 'Yoga'], series: [{ name: 'Men', values: [12, null] }] }
+    // when
+    const { container } = render(<ChartView chart={bar} />)
+    // then: 막대 1개 + 범례 1개만 그린다
+    expect(container.querySelectorAll('svg rect')).toHaveLength(1 + 1)
+  })
+
+  it('VariantView는 도표 데이터가 있으면 도표를 함께 그린다', () => {
+    // given: 도표가 붙은 변형
+    const variant = { answer: '⑤', chart: { kind: 'bar' as const, title: 'Album Sales', categories: ['A'], series: [{ name: 'Sales', values: [5] }] } }
+    // when
+    render(<VariantView variant={variant} />)
+    // then
+    expect(screen.getByRole('img', { name: 'Album Sales' })).toBeInTheDocument()
   })
 })
