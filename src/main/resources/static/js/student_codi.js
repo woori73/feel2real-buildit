@@ -12,6 +12,9 @@
   const SC = {
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
+    /** 아래 탭 이름(모르면 홈). */
+    TABS: ['home', 'study', 'admissions', 'academy', 'more'],
+    tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
     /** 내가 보낸 자료 한 줄: 제목과 상태. */
     materialLine(item) {
       const state = { PENDING: '학원 확인 전', USED: '수업 자료로 씀', DISCARDED: '정리됨' }[item.state] || item.state;
@@ -377,7 +380,18 @@
     call('/events', json('POST', { feature, outcome, latencyMs: latencyMs || 0 })).catch(() => {});
   }
 
+  /** 아래 탭 바꾸기. */
+  function showTab(name) {
+    const tab = SC.tabName(name);
+    $('scHome').dataset.on = tab;
+    document.querySelectorAll('.sc-tab').forEach(b => {
+      if (b.dataset.go === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  }
+
   function addLog(who, text) {
+    // 대화는 홈 탭에 있다: 다른 탭에서 물어도 답이 보이게 홈으로 간다.
+    if (who === 'me' && $('scHome').dataset.on !== 'home') { showTab('home'); window.scrollTo(0, document.body.scrollHeight); }
     const li = document.createElement('li');
     li.className = 'sc-msg is-' + who;
     li.textContent = text;
@@ -791,6 +805,7 @@
   let receiving = false;
 
   function openCompare() {
+    showTab('study');
     const box = $('scCompare');
     box.open = true;
     if (!$('scCmpQ').value && history.length) $('scCmpQ').value = history[history.length - 1].q;
@@ -908,6 +923,7 @@
   }
 
   function openInvite() {
+    showTab('more');
     $('scInvite').open = true;
     $('scInvite').scrollIntoView({ block: 'start' });
     if (!inviteLink) loadInvite();
@@ -1029,6 +1045,7 @@
       addLog('codi', text);
       report('CHIP_EXAM_DAYS', 'OK');
     } else {
+      showTab('study');
       $('scExamForm').hidden = false;
       $('scExamDate').focus();
     }
@@ -1065,7 +1082,7 @@
     }
     if (id === 'PHONE_CALENDAR') {
       const file = SC.ics(home.examTitle, home.examDate);
-      if (!file) { $('scExamForm').hidden = false; status('시험 날짜를 먼저 저장해 줘.'); return; }
+      if (!file) { showTab('study'); $('scExamForm').hidden = false; status('시험 날짜를 먼저 저장해 줘.'); return; }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([file], { type: 'text/calendar' }));
       a.download = 'exam.ics';
@@ -1156,6 +1173,11 @@
       if (home.consented) {
         $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
         $('scCoach').hidden = !SC.featureOn(home, 'COACH');
+        // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈(사진 찍기)에서 연다.
+        $('scTabAdmissions').hidden = !SC.featureOn(home, 'ADMISSIONS');
+        $('scTabAcademy').hidden = $('scMaterials').hidden && $('scCoach').hidden;
+        const shown = document.querySelector('.sc-tab[data-go="' + $('scHome').dataset.on + '"]');
+        if (!shown || shown.hidden) showTab('home');
         if (!$('scMaterials').hidden) loadMaterials();
       }
       if (home.consented) report('HOME', 'OK');
@@ -1165,6 +1187,8 @@
   }
 
   function wire() {
+    document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
+    $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
     $('scMatForm').addEventListener('submit', ev => { ev.preventDefault(); sendMaterials(); });
     $('scCoachForm').addEventListener('submit', ev => {
       ev.preventDefault();
