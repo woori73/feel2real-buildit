@@ -12,17 +12,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-design">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261220-cost">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261220-update">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261220-cost"></script>
+  <script defer src="/js/student_codi.js?v=20261220-update"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
   <img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36">
   <div><h1>F2R 학원 전용 코디</h1><p id="scHello">나만의 공부 비서</p></div>
+  <button type="button" class="sc-update" id="scUpdate" hidden>새 버전 · 업데이트</button>
 </header>
 <main class="na-main sc-main">
   <div class="sc-status" id="scStatus" role="status" aria-live="polite" hidden>

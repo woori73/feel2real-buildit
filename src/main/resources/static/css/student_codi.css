@@ -153,3 +153,8 @@ a.sc-chip { text-decoration: none; }
 .sc-kinds input:checked + span { border-color: var(--na-accent); background: var(--na-accent); color: #fff; font-weight: 600; }
 .sc-kinds input:focus-visible + span { outline: 2px solid var(--na-accent); outline-offset: 2px; }
 .sc-comp-bar:has(input[type="file"]:focus-visible) .sc-plus { outline: 2px solid var(--na-accent); outline-offset: 2px; }
+
+/* 새 버전 업데이트 버튼(머리글 오른쪽) */
+.sc-update { margin-left: auto; border: 0; border-radius: 999px; background: #f08a24; color: #fff;
+  font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.sc-update:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

@@ -377,3 +377,15 @@ test('given 붙인 사진 수 when attachLabel then 한 장은 사진, 여러 �
   assert.equal(SC.attachLabel(1, 1), '사진');
   assert.equal(SC.attachLabel(2, 3), '사진 2/3');
 });
+
+test('given 내 스크립트 주소와 서버 페이지 when 버전을 비교하면 then 다를 때만 새 버전', () => {
+  // given
+  const mine = SC.assetVersion('/js/student_codi.js?v=20261220-cost');
+  const page = '<script defer src="/js/student_codi.js?v=20261221-update"></script>';
+  // when / then
+  assert.equal(mine, '20261220-cost');
+  assert.equal(SC.assetVersion(page), '20261221-update');
+  assert.equal(SC.hasNewVersion(mine, SC.assetVersion(page)), true);
+  assert.equal(SC.hasNewVersion(mine, mine), false);
+  assert.equal(SC.hasNewVersion(mine, SC.assetVersion('<html>로그인</html>')), false);
+});
