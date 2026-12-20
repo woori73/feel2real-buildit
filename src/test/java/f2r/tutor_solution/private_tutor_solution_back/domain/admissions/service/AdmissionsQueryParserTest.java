@@ -590,4 +590,32 @@ class AdmissionsQueryParserTest {
         assertThat(AdmissionsQueryParser.mentionsUniversity("송원대 정시", "송원대학교")).isTrue();
         assertThat(AdmissionsQueryParser.mentionsUniversity("예수대 수능최저", "예수대학교")).isTrue();
     }
+
+    @Test
+    @DisplayName("given 남서울대 자료 제목과 서울대 질문 when 대학을 확인하면 then 남서울대는 서울대로, 서울대는 남서울대로 잡지 않는다")
+    void nam_seoul_is_not_seoul() {
+        // given
+        String namSeoulTitle = "남서울대학교 2028학년도 2027 대비 바뀐 점";
+        String snuQuestion = "서울대 2028 정시에서 교과평가는 어떻게 반영하나요?";
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity(namSeoulTitle, "서울대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity("남서울대 수시 모집인원", "서울대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity(snuQuestion, "남서울대학교")).isFalse();
+        assertThat(AdmissionsQueryParser.mentionsUniversity(snuQuestion, "서울대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity(namSeoulTitle, "남서울대학교")).isTrue();
+    }
+
+    @Test
+    @DisplayName("given 대학명 앞에 조사·연결어가 붙은 질문 when 대학을 확인하면 then 두 대학을 모두 잡는다")
+    void joined_names_still_match() {
+        // given
+        String question = "연세대와서울대 정시 비교";
+
+        // when / then
+        assertThat(AdmissionsQueryParser.mentionsUniversity(question, "서울대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.mentionsUniversity(question, "연세대학교")).isTrue();
+        assertThat(AdmissionsQueryParser.containsStandalone("대구가톨릭대 수시", "가톨릭대")).isFalse();
+        assertThat(AdmissionsQueryParser.containsStandalone("가톨릭대 수시", "가톨릭대")).isTrue();
+    }
 }
