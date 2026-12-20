@@ -51,4 +51,23 @@ class StudentAppPageControllerTest {
     assertThat(link.attr("href")).isEqualTo("/csat/2027-english");
     assertThat(link.text()).contains("수능 해설·자료");
   }
+
+  @Test
+  @DisplayName("given 학생 코디 화면 템플릿 when 머리글과 홈을 보면 then 코디 심볼과 비서실장 칸(맡기기·답 비교·일정)이 있고 탭은 선 아이콘이다")
+  void studentCodiPageShowsSymbolAndChiefOfStaff() throws Exception {
+    // given
+    String html;
+    try (InputStream in = getClass().getClassLoader().getResourceAsStream("templates/naesintest/codi.html")) {
+      html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    // when
+    var doc = Jsoup.parse(html);
+    // then
+    assertThat(doc.selectFirst("header img.sc-avatar").attr("src")).isEqualTo("/img/agents/codi/idle.webp");
+    assertThat(doc.selectFirst("header img.sc-logo")).isNotNull();
+    assertThat(doc.getElementById("scChiefHandoff")).isNotNull();
+    assertThat(doc.getElementById("scChiefCompare")).isNotNull();
+    assertThat(doc.getElementById("scChiefCalendar")).isNotNull();
+    assertThat(doc.select(".sc-tab")).allSatisfy(tab -> assertThat(tab.selectFirst("svg.sc-ic")).isNotNull());
+  }
 }

@@ -158,3 +158,42 @@ a.sc-chip { text-decoration: none; }
 .sc-update { margin-left: auto; border: 0; border-radius: 999px; background: #f08a24; color: #fff;
   font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
 .sc-update:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* 현대적 정리(2026-12-20): 흰 머리글·코디 심볼·선 아이콘(Lucide, ISC)·부드러운 그림자. 기능·위치는 그대로. */
+.sc-ic { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.na-top.sc-top { position: sticky; top: 0; z-index: 15; background: rgba(255, 255, 255, .88); color: var(--na-ink);
+  -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid rgba(15, 27, 45, .06); padding-bottom: 12px; }
+.sc-top h1 { font-size: 17px; letter-spacing: -.01em; }
+.sc-top p { color: var(--na-sub); opacity: 1; }
+.sc-brand { position: relative; flex: none; width: 44px; height: 44px; }
+.sc-top img.sc-avatar { width: 44px; height: 44px; border-radius: 50%; background: #EAF6F1; }
+.sc-top img.sc-logo { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; padding: 2px; border-radius: 6px;
+  background: #fff; box-shadow: 0 1px 3px rgba(15, 27, 45, .18); }
+.sc-h { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+.sc-hero-cam { border-radius: 22px; box-shadow: 0 10px 24px rgba(30, 80, 130, .22); }
+.sc-hero-icon .sc-ic { width: 28px; height: 28px; stroke: #fff; }
+.sc-hero-type { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-color: #E6EBF0; box-shadow: 0 1px 2px rgba(15, 27, 45, .04); }
+.sc-hero-type .sc-ic { width: 18px; height: 18px; color: var(--na-accent); }
+.sc-chip { border-color: #D6E2EE; background: #fff; box-shadow: 0 1px 2px rgba(15, 27, 45, .04); }
+.sc-tile { flex-direction: column; gap: 8px; min-height: 92px; border-color: #E6EBF0; border-radius: 18px; box-shadow: 0 1px 2px rgba(15, 27, 45, .04), 0 4px 12px rgba(15, 27, 45, .04); }
+.sc-tile .sc-ic { width: 26px; height: 26px; color: var(--na-accent); }
+.sc-tile:active, .sc-act:active { transform: scale(.98); }
+.sc-main .na-card { border-color: #E6EBF0; border-radius: 18px; box-shadow: 0 1px 2px rgba(15, 27, 45, .04); }
+.sc-chief { margin: 18px 0 4px; padding: 14px; border-radius: 20px; background: linear-gradient(160deg, #EFF8F4, #F5F8FC); border: 1px solid #DDEDE6; }
+.sc-chief-head { display: flex; align-items: center; gap: 10px; }
+.sc-chief-head img { flex: none; border-radius: 50%; background: #fff; }
+.sc-chief-head h2 { margin: 0; font-size: 1.02rem; }
+.sc-chief-head p { margin: 2px 0 0; font-size: .82rem; color: var(--na-sub); }
+.sc-chief-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.sc-act { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 76px; padding: 10px 4px; border: 1px solid #E1EAE6;
+  border-radius: 14px; background: #fff; color: var(--na-ink); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; text-align: center; }
+.sc-act .sc-ic { color: #1F8A66; }
+.sc-tabs { background: rgba(255, 255, 255, .92); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px);
+  border-top: 1px solid rgba(15, 27, 45, .06); box-shadow: none; }
+.sc-tab { gap: 3px; font-size: .74rem; }
+.sc-tab .sc-ic { width: 24px; height: 24px; stroke-width: 1.8; }
+.sc-tab[aria-current="page"] .sc-ic { stroke-width: 2.3; }
+:is(.sc-tile, .sc-act, .sc-tab, .sc-hero-type):focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sc-tile:active, .sc-act:active, .sc-hero-cam:active { transform: none; } }
+.sc-top .sc-update:focus-visible { outline-color: var(--na-focus); }
+.sc-main [id] { scroll-margin-top: 84px; }
