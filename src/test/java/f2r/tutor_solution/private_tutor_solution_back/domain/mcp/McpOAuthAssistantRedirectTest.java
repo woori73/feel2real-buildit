@@ -58,13 +58,54 @@ class McpOAuthAssistantRedirectTest {
   }
 
   @Test
-  void givenOwnerGeminiConnectorCallback_whenChecked_thenOnlyThatExactAddressIsAllowed() {
-    // given
+  void givenGoogleRelayCallbacks_whenChecked_thenOfficialRelayShapesAreAllowed() {
+    // given: Google 공식 허용 목록(oauth-redirect[-sandbox|-test].googleusercontent.com/r/* · /a/*)
     var oauth = oauth(List.of(), List.of());
-    String gemini = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276";
+    var allowed = List.of(
+        "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276",
+        "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-other",
+        "https://oauth-redirect-sandbox.googleusercontent.com/a/abc_123",
+        "https://oauth-redirect-test.googleusercontent.com/r/x");
 
     // when / then
-    assertThat(oauth.allowedRedirect(gemini)).isTrue();
-    assertThat(oauth.allowedRedirect("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-other")).isFalse();
+    for (String value : allowed) assertThat(oauth.allowedRedirect(value)).as(value).isTrue();
+  }
+
+  @Test
+  void givenLookalikeGoogleAddresses_whenChecked_thenRejected() {
+    // given
+    var oauth = oauth(List.of(), List.of());
+    var rejected = List.of(
+        "http://oauth-redirect.googleusercontent.com/r/x",
+        "https://oauth-redirect.googleusercontent.com.evil.example/r/x",
+        "https://evil-oauth-redirect.googleusercontent.com/r/x",
+        "https://oauth-redirect.googleusercontent.com/r/x/y",
+        "https://oauth-redirect.googleusercontent.com/r/x?next=evil",
+        "https://oauth-redirect.googleusercontent.com/z/x",
+        "https://user@oauth-redirect.googleusercontent.com/r/x");
+
+    // when / then
+    for (String value : rejected) assertThat(oauth.allowedRedirect(value)).as(value).isFalse();
+  }
+
+  @Test
+  void givenSecretAuthMethodRequests_whenChecked_thenAcceptedAsPublicButUnknownRejected() {
+    // given / when / then: 비밀값 방식 요청도 받아 공개 클라이언트로 등록한다.
+    assertThat(McpOAuth.PUBLIC_AUTH_REQUESTS).contains("none", "client_secret_post", "client_secret_basic");
+    assertThat(McpOAuth.PUBLIC_AUTH_REQUESTS).doesNotContain("private_key_jwt", "tls_client_auth");
+  }
+
+  @Test
+  void givenGoogleRelayCallback_whenConsentCspBuilt_thenSecondGoogleHopIsAllowed() {
+    // given
+    String relay = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-x";
+
+    // when
+    String google = McpOAuthController.formActionTargets(relay);
+    String claude = McpOAuthController.formActionTargets("https://claude.ai/api/mcp/auth_callback");
+
+    // then
+    assertThat(google).contains("https://oauth-redirect.googleusercontent.com", "https://*.google.com");
+    assertThat(claude).isEqualTo("https://claude.ai");
   }
 }

@@ -123,7 +123,7 @@ public class McpOAuthController {
     // 동의 POST의 303 응답이 등록된 callback으로 가므로, 그 origin만 form-action에 더한다(브라우저는 리디렉션에도 적용).
     response.setHeader(
         "Content-Security-Policy",
-        "frame-ancestors 'none'; form-action 'self' " + origin(details.get("redirect_uri")));
+        "frame-ancestors 'none'; form-action 'self' " + formActionTargets(details.get("redirect_uri")));
     model.addAttribute("adminAccount", "ADMIN".equals(p.role()));
     model.addAttribute("serverName", McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
@@ -204,6 +204,16 @@ public class McpOAuthController {
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */
   static List<String> codiScopes(List<String> allowed) {
     return CODI_PRESET.stream().filter(allowed::contains).toList();
+  }
+
+  /**
+   * 동의 POST 뒤 브라우저가 지나가는 곳. Google 중계 주소는 한 번 더 Google 쪽(gemini.google.com 등)으로 넘기므로
+   * 그 두 번째 이동까지 form-action에 넣는다(넣지 않으면 브라우저가 막아 제미나이가 토큰을 받지 못함).
+   */
+  static String formActionTargets(String redirect) {
+    return McpOAuth.googleRelay(redirect)
+        ? origin(redirect) + " https://*.google.com"
+        : origin(redirect);
   }
 
   /** 검증된 callback의 scheme://host[:port]. */
