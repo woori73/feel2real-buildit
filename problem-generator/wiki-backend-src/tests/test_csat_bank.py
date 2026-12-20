@@ -87,7 +87,7 @@ class CsatBankTest(unittest.TestCase):
         self.assertEqual(3, summary['total'])
         self.assertEqual(1, summary['hard'])
         self.assertEqual(['듣기', '빈칸'], [row['type_name'] for row in summary['types']])
-        self.assertEqual({'type_name': '빈칸', 'total': 2, 'hard': 1, 'scripts': 0, 'audios': 0}, summary['types'][1])
+        self.assertEqual({'type_name': '빈칸', 'total': 2, 'hard': 1, 'scripts': 0, 'audios': 0, 'variants': 0}, summary['types'][1])
 
     def test_audio_upload_and_play_survives_reimport(self):
         # given: 듣기 문항 하나
@@ -181,6 +181,44 @@ class CsatBankTest(unittest.TestCase):
         # then: 들어가고 ADMIN 화면에서도 보인다(같은 작업 공간)
         self.assertEqual(201, created.status_code)
         self.assertEqual(1, self.client.get('/api/csat/bank/items', headers=ADMIN).json()['total'])
+
+    def test_variant_saved_listed_and_kept_on_reimport(self):
+        # given: 문항 하나와 그 문항의 변형·해설
+        self.post([item('a', prompt='원문 발문')])
+        variant = {'type': '빈칸', 'answer': '③', 'sentences': [{'en': 'A b.', 'ko': '가 나.'}]}
+        # when: 변형을 저장하고, 원문 문항을 다시 올린 뒤 목록을 본다
+        saved = self.client.post('/api/csat/bank/variants', json={'items': [{'bank_key': 'a', 'variant': variant},
+                                                                          {'bank_key': 'zz', 'variant': variant}]}, headers=ADMIN)
+        self.post([item('a', prompt='고친 원문 발문')])
+        listed = self.client.get('/api/csat/bank/items', headers=ADMIN).json()['items'][0]
+        summary = self.client.get('/api/csat/bank/summary', headers=ADMIN).json()
+        # then: 있는 key만 저장되고, 원문을 다시 올려도 변형은 남으며 요약에 변형 수가 보인다
+        self.assertEqual({'saved': 1, 'missing': ['zz']}, saved.json())
+        self.assertEqual(variant, listed['variant'])
+        self.assertEqual('고친 원문 발문', listed['prompt'])
+        self.assertEqual(1, summary['types'][0]['variants'])
+
+    def test_variant_absent_is_none_and_tutor_cannot_save(self):
+        # given: 변형이 없는 문항
+        self.post([item('a')])
+        tutor = signed_headers('TUTOR', '902', 'tutor-bank')
+        # when: 목록을 보고, 다른 선생님이 변형을 저장하려 한다
+        listed = self.client.get('/api/csat/bank/items', headers=ADMIN).json()['items'][0]
+        blocked = self.client.post('/api/csat/bank/variants', json={'items': [{'bank_key': 'a', 'variant': {}}]}, headers=tutor)
+        # then: 변형은 None이고 쓰기는 403
+        self.assertIsNone(listed['variant'])
+        self.assertEqual(403, blocked.status_code)
+
+    def test_ensure_schema_adds_variant_to_old_table(self):
+        # given: 변형 칸이 없던 예전 표
+        with main.get_db() as conn:
+            conn.execute('DROP TABLE csat_bank_items')
+            conn.execute(csat_bank.SCHEMA.replace("    variant_json TEXT NOT NULL DEFAULT '',\n", ''))
+            # when: 표를 점검한다
+            csat_bank.ensure_schema(conn)
+            columns = {row[1] for row in conn.execute('PRAGMA table_info(csat_bank_items)')}
+        # then: 변형 칸이 생긴다
+        self.assertIn('variant_json', columns)
 
     def test_is_mp3(self):
         # given/when/then: ID3 머리말과 MPEG 프레임 동기 비트는 mp3, 그 밖은 아님

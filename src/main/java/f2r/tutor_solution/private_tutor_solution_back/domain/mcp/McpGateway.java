@@ -2243,6 +2243,7 @@ public class McpGateway {
           var out = new LinkedHashMap<String, Object>();
           out.put("status", "upload_ready");
           out.put("items_url", base + "/items");
+          out.put("variants_url", base + "/variants");
           out.put("audio_url", base + "/audio?bank_key=<문항 key, URL 인코딩>");
           out.put("method", "POST");
           out.put("ticket_header", McpCsatBankUploadController.TICKET_HEADER);
@@ -2257,7 +2258,11 @@ public class McpGateway {
               "curl_audio",
               "curl -sS -X POST \"" + base + "/audio?bank_key=<key>\" -H \"" + McpCsatBankUploadController.TICKET_HEADER
                   + ": " + ticket + "\" -H \"Content-Type: audio/mpeg\" --data-binary @<file.mp3>");
-          out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항은 500개씩, mp3는 한 개씩 보내세요.");
+          out.put(
+              "curl_variants",
+              "curl -sS -X POST \"" + base + "/variants\" -H \"" + McpCsatBankUploadController.TICKET_HEADER + ": " + ticket
+                  + "\" -H \"Content-Type: application/json\" --data-binary @<variants.json>");
+          out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항·변형({items:[{bank_key, variant}]})은 500개씩, mp3는 한 개씩 보내세요.");
           return out;
         }
       case "create_studio_task":

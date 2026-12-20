@@ -34,6 +34,14 @@ public class McpCsatBankUploadController {
     return out;
   }
 
+  @PostMapping("/mcp/csat-bank/variants")
+  public ResponseEntity<byte[]> variants(HttpServletRequest http) throws Exception {
+    var pass = pass(http);
+    var out = wiki.variants(body(http), pass.identity().principal());
+    oauth.audit(pass.identity(), "csat_bank_variants", "csat-bank", out.getStatusCode().is2xxSuccessful() ? "ALLOW" : "DENY", 0);
+    return out;
+  }
+
   @PostMapping("/mcp/csat-bank/audio")
   public ResponseEntity<byte[]> audio(HttpServletRequest http) throws Exception {
     // bank_key는 쿼리 문자열에서 직접 읽는다(@RequestParam은 multipart 본문을 먼저 소비한다).
