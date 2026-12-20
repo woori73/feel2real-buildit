@@ -152,3 +152,4 @@ a.sc-chip { text-decoration: none; }
 .sc-kinds span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid #dde3ea; border-radius: 999px; background: #fff; font-size: .9rem; color: #4a5866; }
 .sc-kinds input:checked + span { border-color: var(--na-accent); background: var(--na-accent); color: #fff; font-weight: 600; }
 .sc-kinds input:focus-visible + span { outline: 2px solid var(--na-accent); outline-offset: 2px; }
+.sc-comp-bar:has(input[type="file"]:focus-visible) .sc-plus { outline: 2px solid var(--na-accent); outline-offset: 2px; }
