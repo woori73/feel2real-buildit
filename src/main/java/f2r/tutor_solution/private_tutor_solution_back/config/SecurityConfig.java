@@ -407,6 +407,7 @@ public class SecurityConfig {
             .requestMatchers("/help/academycraft", "/help/academycraft/**", "/api/help/academycraft/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/easy/records").hasAnyRole("ADMIN", "TUTOR")
             // Easy 회계·학생원장 SSR 화면 — ADMIN 전용. 데이터는 /api/admin/easy/** (ROLE_ADMIN).
+            .requestMatchers("/easy/attendance/notice/*").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*",
                 "/easy/billing/talkpay-demo/*", "/easy/billing/talkpay-demo/*/pay").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")

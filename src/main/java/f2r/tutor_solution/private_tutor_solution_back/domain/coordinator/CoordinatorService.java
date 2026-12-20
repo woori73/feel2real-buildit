@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.attendancenotice.AttendanceNotice;
+
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
@@ -1227,6 +1229,10 @@ public class CoordinatorService {
         out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
             ? "학원에 학생을 등록했습니다."
             : (KIND_ATTENDANCE.equals(j.getKind()) ? "기록했습니다. " : "처리했습니다. ") + UNDO_MINUTES + "분 안에는 f2r_undo로 취소할 수 있습니다.");
+        if (out.containsKey("sendPageUrl") && KIND_ATTENDANCE.equals(j.getKind())) {
+          out.put("message", out.get("message") + " 학부모 등·하원 알림은 sendPageUrl을 원장에게 링크로 주세요."
+              + " 원장이 열어 카톡에서 학부모를 고르고 직접 전송합니다(코디는 보내지 않음).");
+        }
       }
     }
     return out;
@@ -1646,7 +1652,15 @@ public class CoordinatorService {
       out.put("source", j.getSource());
       out.put("clientName", j.getClientName());
     }
-    if (j.getResultJson() != null) out.put("result", JSON.readTree(j.getResultJson()));
+    if (j.getResultJson() != null) {
+      JsonNode result = JSON.readTree(j.getResultJson());
+      out.put("result", result);
+      // 등·하원은 학부모 알림(반자동) 화면 링크. 원장이 열어 카톡에서 학부모를 고르고 직접 전송한다.
+      if (CoordJob.COMPLETED.equals(j.getStatus()) && result.hasNonNull("eventId")
+          && AttendanceNotice.supports(result.path("eventType").asText(""))) {
+        out.put("sendPageUrl", (baseUrl == null ? "" : baseUrl) + AttendanceNotice.PATH + result.get("eventId").asLong());
+      }
+    }
     if (j.getError() != null) out.put("error", j.getError());
     if (!forHuman && CoordJob.REVIEW_REQUIRED.equals(j.getStatus())) {
       out.put("message", "아직 기록하지 않았습니다. 대화에서 사용자에게 summary(가린 이름·학년·구분·시각)를 보여 주고"

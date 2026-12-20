@@ -164,7 +164,7 @@ public class DashboardAttendanceService {
 
   private static Map<String, Object> response(Map<String, Object> source) {
     Map<String, Object> result = new LinkedHashMap<>();
-    for (String key : List.of("jobId", "status", "summary", "planHash", "result", "createdAt", "expiresAt", "eventId")) {
+    for (String key : List.of("jobId", "status", "summary", "planHash", "result", "createdAt", "expiresAt", "eventId", "sendPageUrl")) {
       if (source.containsKey(key)) result.put(key, JSON.convertValue(source.get(key), Object.class));
     }
     String status = String.valueOf(source.get("status"));
