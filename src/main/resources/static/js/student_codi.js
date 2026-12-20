@@ -12,6 +12,11 @@
   const SC = {
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
+    /** 내가 보낸 자료 한 줄: 제목과 상태. */
+    materialLine(item) {
+      const state = { PENDING: '학원 확인 전', USED: '수업 자료로 씀', DISCARDED: '정리됨' }[item.state] || item.state;
+      return String(item.title || '').replace(/^\[[^\]]+\]\s*/, '') + ' · ' + state;
+    },
     /** 휴대폰 사용 도와주기 단계(공식 설정 화면·링크로만 연결). */
     PHONE_STEPS: [
       { id: 'PHONE_HOME', title: '코디를 홈 화면에 추가', text: '안드로이드 크롬: ⋮ → 홈 화면에 추가. 아이폰 사파리: 공유(□↑) → 홈 화면에 추가.' },
@@ -423,7 +428,7 @@
   async function ask(feature, text, photo, shown, turns) {
     const started = Date.now();
     const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이',
-      SIMILAR_PRACTICE: '🔁 비슷한 문제 3개' }[feature];
+      SIMILAR_PRACTICE: '🔁 비슷한 문제 3개', PERFORMANCE_DEEP: '🔎 더 깊게 도와줘' }[feature];
     addLog('me', label || shown || text);
     const wait = addLog('codi', '생각하는 중…');
     const form = new FormData();
@@ -438,6 +443,10 @@
       showAnswer(wait, answer.text);
       (answer.cards || []).forEach(addToolCard);
       history.push({ q: label || text, a: answer.text });
+      if (feature === 'PERFORMANCE_COACH') {
+        const step = [{ q: text || '수행평가 과제', a: answer.text }];
+        addNext(wait, '🔎 더 깊게 도와줘', () => ask('PERFORMANCE_DEEP', text, photo, null, step));
+      }
       if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
@@ -555,6 +564,47 @@
     li.appendChild(grade);
     $('scLog').appendChild(li);
     li.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function loadMaterials() {
+    try {
+      const mine = await call('/materials');
+      if (mine.notice) { $('scMatNotice').textContent = mine.notice; $('scCoachNotice').textContent = mine.notice; }
+      const ul = $('scMatList');
+      ul.replaceChildren();
+      (mine.items || []).slice(0, 10).forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = SC.materialLine(item);
+        if (item.state === 'PENDING') {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'na-btn sc-small'; b.textContent = '취소';
+          b.addEventListener('click', async () => {
+            try { await call('/materials/' + encodeURIComponent(item.id), { method: 'DELETE' }); loadMaterials(); }
+            catch (e) { status(e.message); }
+          });
+          li.append(' ', b);
+        }
+        ul.append(li);
+      });
+    } catch (e) { /* 목록은 다음에 */ }
+  }
+
+  async function sendMaterials() {
+    const files = Array.from($('scMatPhotos').files || []);
+    if (!files.length) { status('사진을 골라 줘.'); return; }
+    if (files.length > 10) { status('사진은 한 번에 10장까지야.'); return; }
+    const form = new FormData();
+    form.append('kind', $('scMatKind').value);
+    form.append('subject', $('scMatSubject').value.trim());
+    form.append('note', $('scMatNote').value.trim());
+    files.forEach(f => form.append('photos', f));
+    status('학원에 보내는 중…');
+    try {
+      const r = await call('/materials', { method: 'POST', body: form });
+      status(r.message || '보냈어.');
+      $('scMatPhotos').value = ''; $('scMatNote').value = '';
+      loadMaterials();
+    } catch (e) { status(e.message); }
   }
 
   async function loadNews() {
@@ -1103,6 +1153,11 @@
       render();
       showWrongCount();
       if (home.consented && SC.featureOn(home, 'ADMISSIONS')) loadNews();
+      if (home.consented) {
+        $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
+        $('scCoach').hidden = !SC.featureOn(home, 'COACH');
+        if (!$('scMaterials').hidden) loadMaterials();
+      }
       if (home.consented) report('HOME', 'OK');
     } catch (e) {
       status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);
@@ -1110,6 +1165,15 @@
   }
 
   function wire() {
+    $('scMatForm').addEventListener('submit', ev => { ev.preventDefault(); sendMaterials(); });
+    $('scCoachForm').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const text = $('scCoachText').value.trim();
+      const photo = ($('scCoachPhoto').files || [])[0] || null;
+      if (!text && !photo) { status('과제를 쓰거나 사진을 골라 줘.'); return; }
+      $('scCoachText').value = ''; $('scCoachPhoto').value = '';
+      ask('PERFORMANCE_COACH', text, photo, text || '📝 수행평가 사진');
+    });
     $('scAdmForm').addEventListener('submit', ev => {
       ev.preventDefault();
       const text = $('scAdmText').value.trim();

@@ -2355,6 +2355,8 @@ V1166에서 `easy_businesses`에 선택 입력인 `billing_bank_name`, `billing_
 
 `codi_inbox_items`는 소유자, 서버가 정한 학원(학생은 NULL), 분류, 제목·메모, 보낸 클라이언트, 파일명, 저장소 키와 수신 시각을 기록한다. 상태는 PENDING에서 사용 승인 시 USED, 버리면 DISCARDED로 바뀐다. 버린 지 30일 후 원본을 정리하고 저장소 키를 비운다. 제작 승인 시 기존 작업 ID, 채점 승인 시 사용 목적을 기록한다. 파일 바이트는 FileStorage에 둔다.
 
+재원생 코디(2026-12-20)의 「학교 자료 올리기」·「수행평가 기록」도 이 표에 들어간다: 소유자 = 학생 학원(`academy_easy_business_links` → `academies.tutor_user_id`)의 원장, `client_name` = 학교 자료는 `student-codi:{student_id}`(학생이 자기 자료 목록·원장 확인 전 취소에 씀, 하루 60장까지), 수행평가 기록은 `student-codi-coach:{student_id}`(학원 관리용, 학생 목록·취소에서 빠짐). 스키마 변경 없음.
+
 `codi_inbox_addresses`는 학원당 하나의 수신 주소·원장·일별 수신량을 관리한다. `codi_inbox_mail_receipts`는 SES 메시지 ID와 처리 시각으로 중복 전달을 막는다.
 
 ### 학부모 공지 읽기 링크 (V1179)

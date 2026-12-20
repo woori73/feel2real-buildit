@@ -27,6 +27,12 @@ final class StudentCodiFeatures {
   static final String ADMISSIONS = "ADMISSIONS_ASK";
   /** 입시 뉴스 글 열기(화면이 기록). */
   static final String NEWS_OPEN = "ADMISSIONS_NEWS_OPEN";
+  /** 수행평가 도움: 하이쿠가 먼저 단계별로 돕는다(질문·답은 학원 자료함에 기록). */
+  static final String COACH = "PERFORMANCE_COACH";
+  /** 수행평가 더 깊게: 일반 업무(사진이면 학원 핵심 업무) 자리가 이어서 돕는다. */
+  static final String COACH_DEEP = "PERFORMANCE_DEEP";
+  /** 학교 자료 올리기: 사진을 학원 받은 자료함으로 보낸다(화면 기록 아님, 서버가 기록). */
+  static final String MATERIAL = "MATERIAL_UPLOAD";
   static final String VOICE = "ASK_VOICE";
   static final String FEEDBACK = "FEEDBACK";
   static final String HANDOFF = "HANDOFF";
@@ -63,6 +69,9 @@ final class StudentCodiFeatures {
     labels.put(WRONG_NOTE, "오답노트 열기");
     labels.put(ADMISSIONS, "입시상담 묻기");
     labels.put(NEWS_OPEN, "입시 뉴스 열기");
+    labels.put(COACH, "수행평가 도움");
+    labels.put(COACH_DEEP, "수행평가 더 깊게");
+    labels.put(MATERIAL, "학교 자료 올리기");
     labels.put(VOICE, "말로 묻기");
     labels.put("BRIEF_OPEN", "먼저 알리기 카드 누름");
     labels.put("BRIEF_HIDE", "먼저 알리기 카드 숨김");
@@ -85,7 +94,7 @@ final class StudentCodiFeatures {
   }
 
   /** AI를 부르는 기능(서버가 직접 기록). */
-  static final Set<String> AI = Set.of(PHOTO, TODAY, PERFORMANCE, WEAK, TYPED, VOICE, SIMILAR);
+  static final Set<String> AI = Set.of(PHOTO, TODAY, PERFORMANCE, WEAK, TYPED, VOICE, SIMILAR, COACH, COACH_DEEP);
 
   /** 화면이 보고하는 기능(AI 비용 없음). */
   static final Set<String> CLIENT = Set.of(EXAM_DAYS, "BRIEF_OPEN", "BRIEF_HIDE", HANDOFF, "PHONE_HOME", "PHONE_NOTIFY",
@@ -97,12 +106,14 @@ final class StudentCodiFeatures {
    * 새 기능을 몇몇 학생에게만 먼저 주려면 여기에 키를 넣고 DEFAULT_ON에서 빼면 된다.
    */
   static final Map<String, String> SWITCHES;
-  static final Set<String> DEFAULT_ON = Set.of("STUDY", "ADMISSIONS");
+  static final Set<String> DEFAULT_ON = Set.of("STUDY", "ADMISSIONS", "MATERIALS", "COACH");
 
   static {
     var sw = new LinkedHashMap<String, String>();
     sw.put("STUDY", "비슷한 문제·오답노트");
     sw.put("ADMISSIONS", "입시상담·입시 뉴스");
+    sw.put("MATERIALS", "학교 자료 올리기");
+    sw.put("COACH", "수행평가 도움");
     SWITCHES = java.util.Collections.unmodifiableMap(sw);
   }
 
@@ -139,9 +150,10 @@ final class StudentCodiFeatures {
 
   static String channel(String feature) {
     if (PHOTO.equals(feature)) return "PHOTO";
-    if (TYPED.equals(feature) || ADMISSIONS.equals(feature)) return "TYPED";
+    if (TYPED.equals(feature) || ADMISSIONS.equals(feature) || COACH.equals(feature)) return "TYPED";
     if (VOICE.equals(feature)) return "VOICE";
-    if (feature.startsWith("CHIP_") || SIMILAR.equals(feature)) return "BUTTON";
+    if (feature.startsWith("CHIP_") || SIMILAR.equals(feature) || COACH_DEEP.equals(feature)) return "BUTTON";
+    if (MATERIAL.equals(feature)) return "PHOTO";
     return null;
   }
 

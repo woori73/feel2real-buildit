@@ -116,9 +116,9 @@ public class StudentCodiUsage {
     LocalDateTime start = KstTime.fromKst(todayKst().atStartOfDay());
     Integer n = jdbc.queryForObject("""
         select count(*) from student_codi_events where anon_id=? and created_at>=? and outcome='OK'
-          and feature in ('PHOTO_SOLVE','CHIP_TODAY','CHIP_PERFORMANCE','CHIP_WEAK','ASK_TYPED','ASK_VOICE',?,?,?)""",
+          and feature in ('PHOTO_SOLVE','CHIP_TODAY','CHIP_PERFORMANCE','CHIP_WEAK','ASK_TYPED','ASK_VOICE',?,?,?,?,?)""",
         Integer.class, anonId, Timestamp.valueOf(start), StudentCodiFeatures.COMPARE, StudentCodiFeatures.SIMILAR,
-        StudentCodiFeatures.ADMISSIONS);
+        StudentCodiFeatures.ADMISSIONS, StudentCodiFeatures.COACH, StudentCodiFeatures.COACH_DEEP);
     return n == null ? 0 : n;
   }
 

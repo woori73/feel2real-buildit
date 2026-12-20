@@ -251,6 +251,19 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 수행평가 도움 when 물으면 then 하이쿠가 먼저 답하고 평소 자리는 부르지 않는다")
+  void coachUsesHaikuFirst() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenReturn(reply("조건부터 정리해 보자."));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.COACH, "독서 감상문 수행평가", List.of(), null);
+    // then
+    assertThat(answer.text()).contains("조건부터");
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
   @DisplayName("given 원장이 공부 연습을 끈 학생 when 비슷한 문제를 누르면 then AI를 부르지 않고 꺼져 있다고 알린다")
   void similarBlockedWhenSwitchedOff() {
     // given
