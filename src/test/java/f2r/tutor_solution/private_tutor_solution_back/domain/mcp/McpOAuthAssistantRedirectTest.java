@@ -56,4 +56,15 @@ class McpOAuthAssistantRedirectTest {
     // when / then
     assertThat(oauth.allowedRedirect(ASSISTANT)).isFalse();
   }
+
+  @Test
+  void givenOwnerGeminiConnectorCallback_whenChecked_thenOnlyThatExactAddressIsAllowed() {
+    // given
+    var oauth = oauth(List.of(), List.of());
+    String gemini = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276";
+
+    // when / then
+    assertThat(oauth.allowedRedirect(gemini)).isTrue();
+    assertThat(oauth.allowedRedirect("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-other")).isFalse();
+  }
 }
