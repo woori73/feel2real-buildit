@@ -13,6 +13,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class PhoneTaskLoopTest {
@@ -2495,5 +2496,34 @@ class PhoneTaskLoopTest {
     assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CLAUDE_APP, visited, "블로그 글 올려", 0)).isNull();
     assertThat(PhoneTaskLoop.intruded(PhoneTaskLoop.BLOG_APP, PhoneTaskLoop.CODI_APP, Set.of(), "블로그", PhoneTaskLoop.REOPEN_LIMIT)).isNull();
     assertThat(PhoneTaskLoop.intruded(null, PhoneTaskLoop.CODI_APP, Set.of(), "블로그", 0)).isNull();
+  }
+
+  @Test
+  @DisplayName("given 이름 없는 ↑ 전송 아이콘·마이크·화면 끝 떠 있는 동그라미 when 전송 아이콘을 찾으면 then 입력 상자 안 가장 오른쪽 ↑만 고른다")
+  void sendIconNearPicksUnlabeledArrowInsideComposer() {
+    // given (실사용 2026-12-20 챗지피티·피클 화면 모양)
+    var field = new PhoneScreen.Node(1, "입력칸", "F2R 비서방 질문", "", "", 40, 540, 760, 1080, true, true, false, false, null);
+    var plus = new PhoneScreen.Node(2, "버튼", "", "", "", 50, 1120, 120, 1190, true, false, false, false, null);
+    var mic = new PhoneScreen.Node(3, "버튼", "마이크", "", "", 590, 1120, 650, 1190, true, false, false, false, null);
+    var arrow = new PhoneScreen.Node(4, "버튼", "", "", "", 690, 1115, 765, 1195, true, false, false, false, null);
+    var bubble = new PhoneScreen.Node(5, "버튼", "", "", "", 700, 1190, 800, 1280, true, false, false, false, null);
+    var screen = new PhoneScreen("ChatGPT", "com.openai.chatgpt", true, 810, 2000, List.of(field, plus, mic, arrow, bubble));
+    // when
+    var send = PhoneTaskLoop.sendIconNear(screen, field);
+    // then
+    assertThat(send).isEqualTo(arrow);
+  }
+
+  @Test
+  @DisplayName("given 입력칸 오른쪽에 결제 단추만 있을 때 when 전송 아이콘을 찾으면 then 고르지 않는다")
+  void sendIconNearSkipsPaymentButton() {
+    // given
+    var field = new PhoneScreen.Node(1, "입력칸", "", "", "", 40, 540, 760, 1080, true, true, false, false, null);
+    var pay = new PhoneScreen.Node(2, "버튼", "업그레이드", "", "", 600, 1110, 760, 1190, true, false, false, false, null);
+    var screen = new PhoneScreen("앱", "x", true, 810, 2000, List.of(field, pay));
+    // when
+    var send = PhoneTaskLoop.sendIconNear(screen, field);
+    // then
+    assertThat(send).isNull();
   }
 }

@@ -197,6 +197,11 @@ public final class PhoneSafety {
   }
 
   /** 초대 지시문을 넣은 뒤 누를 그 앱의 보내기 단추인가(글·설명·이름이 보내기·send). 가격·구독 단추는 아니다. */
+  /** 비서 초대 중 절대 누르지 않는 단추(구독·결제·체험·기본 비서 바꾸기·금액). */
+  public static boolean neverDuringInvite(PhoneScreen.Node node) {
+    return node != null && (NEVER_DURING_INVITE.matcher(node.label()).find() || NEVER_DURING_INVITE.matcher(haystack(node)).find());
+  }
+
   public static boolean sendButton(PhoneScreen.Node node) {
     if (node == null || !node.clickable() || node.editable()) return false;
     String text = haystack(node);

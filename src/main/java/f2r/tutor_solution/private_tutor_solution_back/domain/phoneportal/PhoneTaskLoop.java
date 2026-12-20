@@ -2242,6 +2242,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       }
       if (typedAt > 0) {
         var send = screen.nodes().stream().filter(PhoneSafety::sendButton).findFirst().orElse(null);
+        // 이름 없는 ↑ 아이콘 전송 단추(실사용 2026-12-20: 챗지피티·피클·제미나이에 붙여넣기만 하고 못 누름): 입력칸 오른쪽 아래 단추.
+        if (send == null) send = sendIconNear(screen, chatField(screen));
         if (send != null) {
           links.call(userId, PortalProtocol.tap(send.centerX(), send.centerY()));
           log(userId, runId, poll, "invite_send", "ok");
@@ -2285,6 +2287,29 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     log(userId, runId, INVITE_POLLS, "invite", "timeout");
     return result(Status.TIMEOUT, "「" + name + "」 입력칸을 찾지 못했어요. 지시문은 복사돼 있어요. 입력칸을 길게 눌러 붙여넣기 해 주세요.", null, shots,
         INVITE_POLLS);
+  }
+
+  /** 전송이 아닌 입력줄 단추(마이크·첨부·사진·멈춤·메뉴 등). */
+  private static final java.util.regex.Pattern NOT_SEND_ICON = java.util.regex.Pattern.compile(
+      "(?i)코디|codi|마이크|음성|말하기|첨부|추가|사진|카메라|파일|이미지|중지|멈춤|정지|더보기|옵션|메뉴|도구|모드|키보드|이모|"
+          + "\\b(mic|voice|attach|add|plus|camera|photo|image|file|stop|more|menu|option|tool|mode|emoji|keyboard)");
+
+  /**
+   * 글자 이름이 없는 전송 아이콘: 입력칸과 같은 입력 상자(칸 위쪽 ~ 칸 아래 300px) 안, 칸 가운데보다 오른쪽에 있는 누르는 단추 중
+   * 가장 오른쪽 것(입력칸 오른쪽 끝을 48px 넘거나 화면 끝에 붙은 떠 있는 동그라미는 빼기). 마이크·첨부·멈춤처럼 이름이 있는 단추와 결제·구독 단추는 고르지 않는다. 없으면 null.
+   */
+  static PhoneScreen.Node sendIconNear(PhoneScreen screen, PhoneScreen.Node field) {
+    if (screen == null || field == null) return null;
+    int middle = (field.left() + field.right()) / 2;
+    return screen.nodes().stream()
+        .filter(n -> n.clickable() && !n.editable() && n != field)
+        .filter(n -> n.centerY() >= field.top() && n.centerY() <= field.bottom() + 300 && n.centerX() > middle
+            && n.right() <= field.right() + 48 && (screen.width() <= 0 || n.right() < screen.width() - 20)) // 입력 상자 밖(화면 끝에 떠 있는 코디·다른 앱 동그라미)은 빼기
+        .filter(n -> n.label().isBlank()) // 글자 이름이 있는 단추(삭제·확인·취소 등)는 전송으로 보지 않는다
+        .filter(n -> !NOT_SEND_ICON.matcher(n.label() + " " + n.hint() + " " + n.resourceId()).find())
+        .filter(n -> !PhoneSafety.neverDuringInvite(n))
+        .max(java.util.Comparator.comparingInt(PhoneScreen.Node::centerX).thenComparingInt(PhoneScreen.Node::centerY))
+        .orElse(null);
   }
 
   /** 지시문을 넣을 대화 입력칸: 글을 넣을 수 있고, 비밀번호·로그인 아이디 칸이 아닌 첫 칸. */

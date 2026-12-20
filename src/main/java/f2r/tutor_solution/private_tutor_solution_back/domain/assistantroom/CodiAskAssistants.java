@@ -204,7 +204,7 @@ public class CodiAskAssistants {
         route = CodiAskAnswer.Route.HELPER.name();
         reason = "코디 손이 보내요.";
       }
-      String text = CodiAskAnswer.Route.RELAY.name().equals(route) ? CodiAsk.oneLine(question)
+      String text = CodiAskAnswer.Route.RELAY.name().equals(route) ? CodiAsk.forRelay(question)
           : linkUrls == null ? CodiAsk.preview(entry, roomId, code, question)
           : CodiAsk.instruction(entry, roomId, code, question, linkUrls.get(entry.id()));
       out.add(new Target(entry.id(), entry.name(), route, reason, entry.androidPackage(),
@@ -399,7 +399,7 @@ public class CodiAskAssistants {
       PhoneTaskRunner.Result result = null;
       try {
         for (int attempt = 0; attempt < BUSY_RETRIES; attempt++) {
-          result = phoneTasks.start(userId, academy, relayGoal(entry, question), "codi-ask-" + runId + "-" + entry.id(), null,
+          result = phoneTasks.start(userId, academy, relayGoal(entry, CodiAsk.forRelay(question)), "codi-ask-" + runId + "-" + entry.id(), null,
               late -> {}, grant(entry, question));
           if (result.status() != PhoneTaskRunner.Status.BUSY) break;
           pause.run();
