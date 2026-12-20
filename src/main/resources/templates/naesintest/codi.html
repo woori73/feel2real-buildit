@@ -17,7 +17,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261220-sw"></script>
+  <script defer src="/js/student_codi.js?v=20261220-mat"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
 <header class="na-top">
@@ -101,6 +101,37 @@
         </select>
         <button type="submit" class="na-btn sc-small">입시상담</button>
       </form>
+    </section>
+
+    <!-- 수행평가 도움: 하이쿠가 먼저 단계별로, 막히면 [더 깊게 도와줘]. 질문·답은 학원 받은 자료함에 기록된다. -->
+    <section class="na-card" id="scCoach" aria-labelledby="scCoachTitle" hidden>
+      <h2 class="sc-h" id="scCoachTitle">📝 수행평가 도움</h2>
+      <form class="sc-ask" id="scCoachForm">
+        <label for="scCoachText" class="na-sr">수행평가 과제</label>
+        <textarea id="scCoachText" maxlength="2000" rows="3" placeholder="과제 내용이나 막힌 부분을 써 줘. 과제지 사진도 같이 보낼 수 있어."></textarea>
+        <input type="file" id="scCoachPhoto" accept="image/*" aria-label="과제지 사진">
+        <button type="submit" class="na-btn sc-small">도와줘</button>
+      </form>
+      <p class="na-muted sc-notice" id="scCoachNotice">올린 사진과 수행평가 도움 기록은 학원 서버에 보관돼서 원장님·선생님이 보고 수업 자료로 써. 친구 얼굴·이름·전화번호가 나온 사진은 올리지 마.</p>
+    </section>
+
+    <!-- 학교 자료 올리기: 시험지·프린트·수행평가 사진을 학원 받은 자료함으로 바로 보낸다. -->
+    <section class="na-card" id="scMaterials" aria-labelledby="scMatTitle" hidden>
+      <h2 class="sc-h" id="scMatTitle">📤 학교 자료 올리기</h2>
+      <form class="sc-ask" id="scMatForm">
+        <select id="scMatKind" aria-label="자료 종류">
+          <option value="PAST_EXAM">시험지</option>
+          <option value="SCOPE">시험 범위·프린트</option>
+          <option value="PERFORMANCE">수행평가</option>
+          <option value="OTHER">기타 자료</option>
+        </select>
+        <input id="scMatSubject" maxlength="20" placeholder="과목(예: 영어)" autocomplete="off">
+        <input type="file" id="scMatPhotos" accept="image/*" multiple aria-label="자료 사진(10장까지)">
+        <input id="scMatNote" maxlength="500" placeholder="메모(선택)" autocomplete="off">
+        <button type="submit" class="na-btn sc-small">학원에 보내기</button>
+      </form>
+      <p class="na-muted sc-notice" id="scMatNotice">올린 사진과 수행평가 도움 기록은 학원 서버에 보관돼서 원장님·선생님이 보고 수업 자료로 써. 친구 얼굴·이름·전화번호가 나온 사진은 올리지 마.</p>
+      <ul class="sc-news" id="scMatList"></ul>
     </section>
 
     <form class="na-card sc-exam" id="scExamForm" hidden>

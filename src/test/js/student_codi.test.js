@@ -357,3 +357,10 @@ test('given 원장이 끈 기능 when featureOn then 끈 것만 false, 정보가
   assert.equal(SC.featureOn(home, 'ADMISSIONS'), true);
   assert.equal(SC.featureOn({}, 'STUDY'), true);
 });
+
+test('given 내가 보낸 자료 when materialLine then 머리표를 떼고 상태를 한국어로', () => {
+  // given
+  const item = { title: '[학생 자료] 고2 압구정고 · 영어 · 시험지 · 홍*동', state: 'PENDING' };
+  // when / then
+  assert.equal(SC.materialLine(item), '고2 압구정고 · 영어 · 시험지 · 홍*동 · 학원 확인 전');
+});

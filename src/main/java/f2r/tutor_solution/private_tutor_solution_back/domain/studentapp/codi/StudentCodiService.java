@@ -40,9 +40,19 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class StudentCodiService {
   public static final String BRAND = "F2R 학원 전용 코디";
-  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요.";
+  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 단, 「학교 자료 올리기」와 「수행평가 도움」으로 보낸 사진·기록은 학원에 보관돼 원장님·선생님이 봐요.";
   static final String IDEA_NOTICE = "내가 낸 아이디어는 코디를 고치는 데 자유롭게 쓰이고, 반영되면 내가 허락한 별명으로만 표시돼요.";
   /** 학원 전체 월 비용 상한(buildit.student-codi.monthly-cost-cap-krw)에 닿았을 때 학생에게 보이는 말. */
+  /** 수행평가 도움 첫 단계 모델(원장 지시 2026-12-20: 하이쿠 → 막히면 테라·솔). */
+  static final String COACH_MODEL = "claude-haiku-5-5";
+
+  /** 수행평가 질문 앞에 붙는 도움 방식(대신 써 주지 않고 단계별로). */
+  static String coachQuestion(String text, boolean deeper) {
+    String body = StudentCodiBriefing.blank(text) ? "사진 속 수행평가 과제를 도와줘." : text.strip();
+    return "[수행평가 도움" + (deeper ? " · 더 깊게" : "") + "] 대신 써 주지 말고, 과제 조건부터 정리한 뒤 무엇부터 할지 "
+        + "한 단계씩 같이 해 줘. " + (deeper ? "앞 단계에서 막힌 부분을 더 자세히 풀어 줘. " : "") + "\n\n" + body;
+  }
+
   static final String MONTH_FULL = "이번 달 코디 사용량이 다 찼어. 원장님께 알려 줘.";
   static final long MAX_PHOTO_BYTES = 12L * 1024 * 1024;
   private static final String ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -316,13 +326,22 @@ public class StudentCodiService {
     String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
     boolean similar = StudentCodiFeatures.SIMILAR.equals(feature);
+    boolean coach = StudentCodiFeatures.COACH.equals(feature);
+    boolean coachDeep = StudentCodiFeatures.COACH_DEEP.equals(feature);
+    if (coach || coachDeep) {
+      requireFeature(me, "COACH");
+      if (StudentCodiBriefing.blank(question) && (photo == null || photo.length == 0)) {
+        throw new IllegalArgumentException("수행평가 과제를 쓰거나 사진을 찍어 줘.");
+      }
+      question = coachQuestion(question, coachDeep);
+    }
     if (similar) {
       requireFeature(me, "STUDY");
       if (history == null || history.isEmpty()) throw new IllegalArgumentException("먼저 문제를 찍어서 풀어 줘. 그다음 비슷한 문제를 낼게.");
       question = StudentCodiPractice.MAKE;
     }
     StudentCodiPrompt.Photo image = null;
-    if (deep) {
+    if (deep || (coach || coachDeep) && photo != null && photo.length > 0) {
       if (photo == null || photo.length == 0) throw new IllegalArgumentException("사진을 찍어 줘.");
       if (photo.length > MAX_PHOTO_BYTES) throw new IllegalArgumentException("사진이 너무 커. 12MB 아래로 찍어 줘.");
       try {
@@ -356,9 +375,12 @@ public class StudentCodiService {
       var exchanges = StudentCodiPrompt.recent(turns).stream()
           .map(t -> new CodiStudentModels.Exchange(StudentCodiPrompt.clip(t.question()), StudentCodiPrompt.clip(t.answer())))
           .toList();
-      reply = models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
-          shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(),
-          (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule), turnTools);
+      java.util.function.BiFunction<String, String, com.anthropic.models.messages.MessageCreateParams> claude =
+          (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule);
+      // 수행평가 도움: 하이쿠가 먼저(Claude를 못 쓰면 평소 자리). 「더 깊게」는 평소 자리(사진이면 학원 핵심 업무).
+      var first = coach ? models.replyWithClaude(COACH_MODEL, claude, turnTools) : null;
+      reply = first != null ? first : models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
+          shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(), claude, turnTools);
     } catch (RuntimeException e) {
       usage.record(StudentCodiUsage.Event.simple(me.businessId(), anon, me.grade(), feature, "FAIL",
           (int) (System.currentTimeMillis() - started)));
@@ -395,7 +417,7 @@ public class StudentCodiService {
       answer = "「" + made.topic() + "」 비슷한 문제 " + kept.size() + "개야. 풀고 [채점]을 눌러 봐. 틀린 문제는 오답노트에 자동으로 넣어 둘게.";
       cards.add(StudentCodiPractice.card(made.topic(), kept));
     }
-    var rates = deep || similar || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
+    var rates = coach && "haiku".equals(reply.tier()) ? settings.light : deep || similar || coach || coachDeep || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "OK",
         (int) (System.currentTimeMillis() - started), (int) in, (int) out, (int) cacheRead,
         rates.milliwon(in, out, cacheRead)));

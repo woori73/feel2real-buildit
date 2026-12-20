@@ -23,7 +23,11 @@ public class StudentCodiController {
   private final StudentCodiInvite invite;
   private final StudentCodiAdmissions admissions;
 
-  public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite, StudentCodiAdmissions admissions) {
+  private final StudentCodiMaterials materials;
+
+  public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite, StudentCodiAdmissions admissions,
+      StudentCodiMaterials materials) {
+    this.materials = materials;
     this.codi = codi;
     this.invite = invite;
     this.admissions = admissions;
@@ -72,7 +76,32 @@ public class StudentCodiController {
       for (int i = 0; i < Math.min(q.size(), a.size()); i++) history.add(new StudentCodiService.Turn(q.get(i), a.get(i)));
     }
     byte[] bytes = photo == null || photo.isEmpty() ? null : photo.getBytes();
-    return codi.ask(p, feature, text, history, bytes, Boolean.TRUE.equals(phoneReady));
+    var answer = codi.ask(p, feature, text, history, bytes, Boolean.TRUE.equals(phoneReady));
+    // 수행평가 도움은 학원이 관리하도록 질문·답(과 사진)을 학원 받은 자료함에 남긴다(원장 지시 2026-12-20).
+    if ("PERFORMANCE_COACH".equals(feature) || "PERFORMANCE_DEEP".equals(feature)) {
+      materials.saveCoaching(p, text, answer.text(), "PERFORMANCE_COACH".equals(feature) ? "1단계" : "더 깊게",
+          bytes);
+    }
+    return answer;
+  }
+
+  /** 학교 자료 올리기: 사진(최대 10장)을 학원 받은 자료함으로. kind=PAST_EXAM|SCOPE|PERFORMANCE|OTHER. */
+  @PostMapping(value = "/materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<Map<String, Object>> uploadMaterials(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestParam String kind, @RequestParam(required = false) String subject,
+      @RequestParam(required = false) String note, @RequestPart("photos") List<MultipartFile> photos) throws IOException {
+    return privateJson(materials.upload(p, kind, subject, note, photos));
+  }
+
+  @GetMapping("/materials")
+  public ResponseEntity<Map<String, Object>> myMaterials(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return privateJson(Map.of("items", materials.mine(p), "notice", StudentCodiMaterials.NOTICE));
+  }
+
+  @DeleteMapping("/materials/{id}")
+  public ResponseEntity<Void> cancelMaterial(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable String id) {
+    materials.cancel(p, id);
+    return ResponseEntity.noContent().build();
   }
 
   /** 학생 비서실장: 내 외부 AI 비서 두 곳의 답 비교. answers=[{source:"비서 A"|"비서 B", text, ok}] 정확히 두 개. */

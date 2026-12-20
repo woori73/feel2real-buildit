@@ -112,6 +112,24 @@ public class CodiStudentModels {
   }
 
   /**
+   * 정해 둔 Claude 모델 하나로 한 턴(수행평가 도움 첫 단계 = 하이쿠, 원장 지시 2026-12-20). Claude를 못 쓰거나 실패하면 null을 돌려
+   * 부르는 쪽이 평소 자리(reply)로 넘어가게 한다.
+   */
+  public Result replyWithClaude(String claudeModel, BiFunction<String, String, MessageCreateParams> claude, Tools tools) {
+    try {
+      engine.requireAvailable();
+    } catch (RuntimeException unavailable) {
+      return null;
+    }
+    try {
+      var done = claudeTurn(claude.apply(claudeModel, null), "haiku", tools);
+      return done == null || done.text().isBlank() ? null : done;
+    } catch (RuntimeException e) {
+      return null;  // 하이쿠가 실패하면 평소 자리가 이어서 답한다.
+    }
+  }
+
+  /**
    * 학생 비서실장: 학생이 자기 외부 AI 비서 두 곳에 맡긴 일의 답을 비교한다(원장 비서실장과 같은 검사·같은 지시문, 학원 핵심 업무 자리).
    * 답은 「비서 A」「비서 B」 두 개만, 번호·메일은 가린다. 학원 자료는 넣지 않는다.
    */

@@ -132,11 +132,14 @@
 - `POST /ideas {kind: FEEDBACK|SUGGESTION|ISSUE, text?, rating?}` → 204. `POST /votes {candidateKey}`(이번 주 후보만) → 204. `GET /contributions` → 내가 한 기여 `[{kind, summary, adopted, status, reflectedOn, releaseRef, at}]`.
 - `GET /handoff` → `{text, approvalRequired: true}`(비서 앱에 건넬 시험·범위·약점 정리, 이름·연락처 없음). `DELETE /records` → 204(내 원본 사용 기록·제안·투표 삭제 + 익명 ID 교체, 주간 집계는 남음).
 
+- 학교 자료 올리기(2026-12-20, 학원 관리): `POST /materials`(multipart `kind`=PAST_EXAM|SCOPE|PERFORMANCE|OTHER, `subject?`, `note?`(500자), `photos` 1~10장, 각 12MB, 학생당 24시간 60장) → 사진 정리(메타데이터 제거) 뒤 그 학원 원장의 받은 자료함(`codi_inbox_items`, 분류 PAST_EXAM/SCOPE/OTHER, 제목 「[학생 자료] 고2 학교 · 과목 · 종류 · 가린 이름」)에 넣는다 → `{count, message}`. `GET /materials` → `{items[{id,title,state,receivedAt}](최근 30), notice}`. `DELETE /materials/{id}` → 원장이 아직 쓰지 않은(PENDING) 내 자료만 버림 처리(204, 아니면 409). 수행평가 기록은 목록·취소 대상이 아니다. 원장·세븐은 자료함의 「제작 공장 맡기기」·`f2r_inbox_list`로 직보·예상문제로 잇는다. 학생별 스위치 MATERIALS.
+- 수행평가 도움: `POST /ask` `feature=PERFORMANCE_COACH`(글·사진 선택) → 하이쿠가 먼저 답(Claude를 못 쓰거나 실패하면 평소 자리), `PERFORMANCE_DEEP` → 평소 자리(사진이면 학원 핵심 업무). 하루 한도에 센다. 질문·답은 워드 파일(과 사진)로 원장 받은 자료함에 「[수행평가 기록]」으로 남는다. 학생별 스위치 COACH.
+
 **원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
 - `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, costTotalWon, monthBudget{month(YYYY-MM, 한국 시간), spentWon, capWon, reached}(학원 전체 학생 코디의 이번 달 추정 AI 비용과 월 상한 `buildit.student-codi.monthly-cost-cap-krw`), firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
 - `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
 - `GET /consents` → 가린 이름·학년·동의 종류·`features{KEY: 켜짐 여부}`. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
-- 학생별 기능 스위치(2026-12-20): `GET /features` → `{KEY: 이름}`(STUDY 비슷한 문제·오답노트, ADMISSIONS 입시상담·입시 뉴스). `POST /features/{studentId} {feature, on}` → 그 학생에게만 켜기·끄기(204, AI 호출 없음, 앱 재설치 없음). 학생 `GET /home`의 `features{KEY: boolean}`으로 화면이 꺼진 기능을 숨기고, 서버도 꺼진 기능 호출(비슷한 문제, `/admissions/*`)을 403으로 막는다.
+- 학생별 기능 스위치(2026-12-20): `GET /features` → `{KEY: 이름}`(STUDY 비슷한 문제·오답노트, ADMISSIONS 입시상담·입시 뉴스, MATERIALS 학교 자료 올리기, COACH 수행평가 도움). `POST /features/{studentId} {feature, on}` → 그 학생에게만 켜기·끄기(204, AI 호출 없음, 앱 재설치 없음). 학생 `GET /home`의 `features{KEY: boolean}`으로 화면이 꺼진 기능을 숨기고, 서버도 꺼진 기능 호출(비슷한 문제, `/admissions/*`)을 403으로 막는다.
 
 ## 학생 초대와 직접 카톡 공유
 
