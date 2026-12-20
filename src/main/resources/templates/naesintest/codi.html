@@ -7,21 +7,23 @@
   <title>F2R 학원 전용 코디</title>
   <!-- 재원생 파일럿(2026-12-26). 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
   <link rel="manifest" href="/manifest-codi-student.json">
-  <meta name="theme-color" content="#2D6590">
+  <meta name="theme-color" content="#ffffff">
   <link rel="apple-touch-icon" href="/img/pwa/exam-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
+  <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-design">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261220-update">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261220-ui">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261220-update"></script>
+  <script defer src="/js/student_codi.js?v=20261220-ui"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
-<header class="na-top">
-  <img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36">
+<header class="na-top sc-top">
+  <span class="sc-brand"><img class="sc-avatar" src="/img/agents/codi/idle.webp" alt="코디" width="44" height="44"><img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="20" height="20"></span>
   <div><h1>F2R 학원 전용 코디</h1><p id="scHello">나만의 공부 비서</p></div>
   <button type="button" class="sc-update" id="scUpdate" hidden>새 버전 · 업데이트</button>
 </header>
@@ -75,11 +77,11 @@
     <!-- 홈 첫 줄: 가장 많이 쓰는 「찍어서 묻기」를 크게, 글로 묻기는 바로 아래 대화 입력으로. -->
     <section class="sc-hero" data-tab="home" aria-label="문제 묻기">
       <label class="sc-hero-cam" for="scPhoto">
-        <span class="sc-hero-icon" aria-hidden="true">📷</span>
+        <span class="sc-hero-icon"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>
         <span class="sc-hero-text"><strong>모르는 문제 찍기</strong><small>찍으면 단계별 풀이, 비슷한 문제까지</small></span>
       </label>
       <input type="file" id="scPhoto" accept="image/*" capture="environment" class="na-sr">
-      <button type="button" class="sc-hero-type" id="scTypeFocus"><span aria-hidden="true">✍️</span> 글로 묻기</button>
+      <button type="button" class="sc-hero-type" id="scTypeFocus"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg> 글로 묻기</button>
     </section>
 
     <section aria-labelledby="scChipTitle" data-tab="home">
@@ -94,19 +96,32 @@
       <p class="sc-limit" id="scLimit"></p>
     </section>
 
+    <!-- 코디 비서실장: 흩어져 있던 「비서 앱에 맡기기」·「AI 답 비교」·「일정 넣기」를 한 칸에 모은다. 보내기·저장은 학생이 직접 누른다. -->
+    <section class="sc-chief" aria-labelledby="scChiefTitle" data-tab="home">
+      <div class="sc-chief-head">
+        <img src="/img/agents/codi/idle.webp" alt="" width="40" height="40">
+        <div><h2 id="scChiefTitle">코디 비서실장</h2><p>내 휴대폰의 다른 AI·앱을 코디가 같이 챙겨 줘</p></div>
+      </div>
+      <div class="sc-chief-acts">
+        <button type="button" class="sc-act" id="scChiefHandoff"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg><span>비서 앱에 맡기기</span></button>
+        <button type="button" class="sc-act" id="scChiefCompare"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg><span>AI 답 비교</span></button>
+        <button type="button" class="sc-act" id="scChiefCalendar"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/></svg><span>시험 일정 넣기</span></button>
+      </div>
+    </section>
+
     <!-- 공부: 오답노트·수능 자료(시험·시험 날짜·답 비교도 이 탭). -->
     <section aria-labelledby="scStudyTitle" data-tab="study">
-      <h2 class="sc-h" id="scStudyTitle">📚 공부</h2>
+      <h2 class="sc-h" id="scStudyTitle">공부</h2>
       <div class="sc-tiles">
-        <button type="button" class="sc-tile" id="scWrongNote" data-feature="WRONG_NOTE_OPEN">📒 오답노트</button>
-        <a class="sc-tile" id="scCsat" href="/csat/2027-english">📘 수능 해설·자료</a>
-        <a class="sc-tile" href="/naesintest/app" data-feature-link="EXAM_APP">📝 배정된 시험</a>
+        <button type="button" class="sc-tile" id="scWrongNote" data-feature="WRONG_NOTE_OPEN"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></svg><span>오답노트</span></button>
+        <a class="sc-tile" id="scCsat" href="/csat/2027-english"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg><span>수능 해설·자료</span></a>
+        <a class="sc-tile" href="/naesintest/app" data-feature-link="EXAM_APP"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg><span>배정된 시험</span></a>
       </div>
     </section>
 
     <!-- 입시: 「바뀌는 입시」 새 글(하루 3편)과 입시상담 AI(입시 자료를 찾아 근거와 함께 답함). -->
     <section class="na-card sc-admissions" id="scAdmissions" aria-labelledby="scAdmTitle" data-tab="admissions" hidden>
-      <h2 class="sc-h" id="scAdmTitle">🎓 입시</h2>
+      <h2 class="sc-h" id="scAdmTitle">입시</h2>
       <ul class="sc-news" id="scNews"></ul>
       <a class="na-link" id="scNewsMore" href="/admissions/articles">「바뀌는 입시」 전체 보기</a>
       <form class="sc-composer" id="scAdmForm">
@@ -124,7 +139,7 @@
 
     <!-- 수행평가 도움: 하이쿠가 먼저 단계별로, 막히면 [더 깊게 도와줘]. 질문·답은 학원 받은 자료함에 기록된다. -->
     <section class="na-card" id="scCoach" aria-labelledby="scCoachTitle" data-tab="academy" hidden>
-      <h2 class="sc-h" id="scCoachTitle">📝 수행평가 도움</h2>
+      <h2 class="sc-h" id="scCoachTitle">수행평가 도움</h2>
       <form class="sc-composer" id="scCoachForm">
         <div class="sc-thumbs" id="scCoachThumbs" hidden></div>
         <label for="scCoachText" class="na-sr">수행평가 과제</label>
@@ -141,7 +156,7 @@
 
     <!-- 학교 자료 올리기: 시험지·프린트·수행평가 사진을 학원 받은 자료함으로 바로 보낸다. -->
     <section class="na-card" id="scMaterials" aria-labelledby="scMatTitle" data-tab="academy" hidden>
-      <h2 class="sc-h" id="scMatTitle">📤 학교 자료 올리기</h2>
+      <h2 class="sc-h" id="scMatTitle">학교 자료 올리기</h2>
       <form id="scMatForm">
         <fieldset class="sc-kinds">
           <legend class="na-sr">자료 종류</legend>
@@ -282,11 +297,11 @@
 
     <!-- 아래 탭: 엄지로 누르기 쉬운 자리. 입시·학원 탭은 원장이 그 기능을 끄면 숨긴다. -->
     <nav class="sc-tabs" aria-label="코디 메뉴">
-      <button type="button" class="sc-tab" data-go="home" aria-current="page"><span aria-hidden="true">🏠</span>홈</button>
-      <button type="button" class="sc-tab" data-go="study"><span aria-hidden="true">📚</span>공부</button>
-      <button type="button" class="sc-tab" data-go="admissions" id="scTabAdmissions"><span aria-hidden="true">🎓</span>입시</button>
-      <button type="button" class="sc-tab" data-go="academy" id="scTabAcademy"><span aria-hidden="true">🏫</span>학원</button>
-      <button type="button" class="sc-tab" data-go="more"><span aria-hidden="true">☰</span>더보기</button>
+      <button type="button" class="sc-tab" data-go="home" aria-current="page"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>홈</button>
+      <button type="button" class="sc-tab" data-go="study"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>공부</button>
+      <button type="button" class="sc-tab" data-go="admissions" id="scTabAdmissions"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>입시</button>
+      <button type="button" class="sc-tab" data-go="academy" id="scTabAcademy"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 22v-4a2 2 0 1 0-4 0v4"/><path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10"/><path d="M18 5v17"/><path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6"/><path d="M6 5v17"/><circle cx="12" cy="9" r="2"/></svg>학원</button>
+      <button type="button" class="sc-tab" data-go="more"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>더보기</button>
     </nav>
   </section>
 </main>

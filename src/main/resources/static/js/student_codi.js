@@ -510,7 +510,7 @@
 
   function showWrongCount() {
     const chip = $('scWrongNote');
-    if (chip) chip.textContent = '📒 오답노트 ' + wrongNotes().length;
+    if (chip) { const label = chip.querySelector('span'); (label || chip).textContent = (label ? '' : '📒 ') + '오답노트 ' + wrongNotes().length; }
   }
 
   function addNext(after, label, run) {
@@ -1257,6 +1257,15 @@
   function wire() {
     document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
     $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
+    // 코디 비서실장 칸: 이미 있는 기능을 그대로 부른다(보내기·저장은 학생이 직접).
+    $('scChiefHandoff').addEventListener('click', () => { $('scHandoff').click(); $('scHandoff').scrollIntoView({ block: 'center' }); });
+    $('scChiefCompare').addEventListener('click', () => {
+      showTab('study');
+      $('scCompare').open = true;
+      $('scCompare').scrollIntoView({ block: 'start' });
+      $('scCompare').querySelector('summary').focus();
+    });
+    $('scChiefCalendar').addEventListener('click', () => openStep('PHONE_CALENDAR'));
     $('scMatForm').addEventListener('submit', ev => { ev.preventDefault(); sendMaterials(); });
     $('scMatPhotos').addEventListener('change', () => showThumbs('scMatPhotos', 'scMatThumbs'));
     $('scCoachPhoto').addEventListener('change', () => showThumbs('scCoachPhoto', 'scCoachThumbs'));
