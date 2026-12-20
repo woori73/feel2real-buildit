@@ -13,6 +13,47 @@ export type BankVariant = {
   given?: { en: string; ko: string }[]
   sentences?: { label?: string; en: string; ko: string; vocab?: string[] }[]
   choices?: { no: string; text: string; correct?: boolean; trap?: string; reason?: string }[]
+  chart?: BankChart | null
+}
+/** 도표 문항의 도표 데이터(묶음 막대 또는 표). */
+export type BankChart = {
+  kind: 'bar' | 'table'; title?: string; unit?: string; note?: string
+  categories: string[]; series: { name: string; values: number[] }[]
+}
+
+const CHART_COLORS = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b']
+
+/** 막대 높이 계산용 눈금 최댓값(가장 큰 값 위로 보기 좋은 수). */
+export function chartMax(chart: BankChart): number {
+  const top = Math.max(0, ...chart.series.flatMap(s => s.values.filter(v => Number.isFinite(v))))
+  if (top <= 0) return 1
+  const step = 10 ** Math.floor(Math.log10(top))
+  return Math.ceil(top / step * 2) / 2 * step
+}
+
+/** 도표를 묶음 막대(SVG) 또는 표로 그린다. */
+export function ChartView({ chart }: { chart: BankChart }) {
+  const head = <p style={{ margin: '4px 0', fontWeight: 600 }}>{chart.title}{chart.unit ? ` (${chart.unit})` : ''}</p>
+  if (chart.kind === 'table') return <div style={{ overflowX: 'auto' }}>{head}
+    <table style={{ borderCollapse: 'collapse', fontSize: 12 }}><thead><tr><th style={{ border: '1px solid #cbd5e1', padding: '2px 6px' }} />
+      {chart.series.map(s => <th key={s.name} style={{ border: '1px solid #cbd5e1', padding: '2px 6px' }}>{s.name}</th>)}</tr></thead>
+      <tbody>{chart.categories.map((c, i) => <tr key={c}><th style={{ border: '1px solid #cbd5e1', padding: '2px 6px', textAlign: 'left' }}>{c}</th>
+        {chart.series.map(s => <td key={s.name} style={{ border: '1px solid #cbd5e1', padding: '2px 6px', textAlign: 'right' }}>{s.values[i]}</td>)}</tr>)}</tbody></table>
+    {chart.note && <p style={{ fontSize: 11, color: '#64748b' }}>{chart.note}</p>}</div>
+  const max = chartMax(chart), n = chart.series.length || 1, groupW = Math.max(40, n * 18 + 12)
+  const W = 40 + chart.categories.length * groupW, H = 180, base = 150, plot = 130
+  return <div style={{ overflowX: 'auto' }}>{head}
+    <svg role="img" aria-label={chart.title || '도표'} width={W} height={H + 18} style={{ fontSize: 10 }}>
+      {[0, 0.5, 1].map(t => <g key={t}><line x1={36} x2={W} y1={base - plot * t} y2={base - plot * t} stroke="#e2e8f0" />
+        <text x={32} y={base - plot * t + 3} textAnchor="end">{+(max * t).toFixed(2)}</text></g>)}
+      {chart.categories.map((c, i) => <g key={c}>
+        {chart.series.map((s, j) => { const v = s.values[i] ?? 0, h = plot * v / max, x = 40 + i * groupW + 6 + j * 18
+          return <g key={s.name}><rect x={x} y={base - h} width={14} height={h} fill={CHART_COLORS[j % CHART_COLORS.length]} />
+            <text x={x + 7} y={base - h - 2} textAnchor="middle">{v}</text></g> })}
+        <text x={40 + i * groupW + groupW / 2} y={base + 14} textAnchor="middle">{c}</text></g>)}
+      {chart.series.map((s, j) => <g key={s.name}><rect x={40 + j * 90} y={H} width={10} height={10} fill={CHART_COLORS[j % CHART_COLORS.length]} />
+        <text x={54 + j * 90} y={H + 9}>{s.name}</text></g>)}
+    </svg>{chart.note && <p style={{ fontSize: 11, color: '#64748b' }}>{chart.note}</p>}</div>
 }
 type BankSummary = { total: number; hard: number; types: { type_name: string; total: number; hard: number; scripts: number; audios: number; variants?: number }[] }
 
@@ -27,6 +68,7 @@ export function VariantView({ variant }: { variant: BankVariant }) {
     {variant.prompt && <p>{variant.prompt}</p>}
     {variant.topic && <p>주제: {variant.topic}</p>}
     {!!variant.strategy?.length && <ol>{variant.strategy.map((step, i) => <li key={i}>{plainMarks(step)}</li>)}</ol>}
+    {variant.chart && <ChartView chart={variant.chart} />}
     {[...(variant.given || []), ...(variant.sentences || [])].map((s, i) => <p key={i} style={{ margin: '6px 0' }}>
       {'label' in s && s.label ? <b>{String(s.label)} </b> : null}{plainMarks(s.en)}<br /><span style={{ color: '#2563eb' }}>{s.ko}</span>
     </p>)}
