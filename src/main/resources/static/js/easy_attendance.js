@@ -134,9 +134,14 @@
     if (note === null) return;
     const now = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(11, 16);
     const occurredAt = date === todayKst() ? null : date + 'T' + now;
-    await call('POST', '/events', { classId: Number($('sheetClass').value), studentId: row.studentId, eventType: type, occurredAt, note });
+    const saved = await call('POST', '/events', { classId: Number($('sheetClass').value), studentId: row.studentId, eventType: type, occurredAt, note });
     message('msg', '저장했습니다.', false);
     await loadSheet();
+    // 등·하원은 학부모 카톡 알림(반자동): 원장이 고르면 공유 화면을 연다.
+    if (saved && saved.eventId && (type === 'CHECK_IN' || type === 'CHECK_OUT')
+        && confirm(row.name + ' 학부모에게 카톡으로 ' + V.label(type) + ' 알림을 보낼까요?')) {
+      location.href = '/easy/attendance/notice/' + saved.eventId; // 저장 뒤라 새 창은 막힐 수 있어 같은 창으로 연다
+    }
   }
 
   function openCorrect(wrap, ev) {

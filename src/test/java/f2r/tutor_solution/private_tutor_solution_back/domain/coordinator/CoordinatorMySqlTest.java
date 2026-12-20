@@ -360,6 +360,9 @@ class CoordinatorMySqlTest {
 
     // then
     assertThat(done.get("status")).isEqualTo("completed");
+    Long eventId = jdbc.queryForObject("SELECT event_id FROM easy_attendance_events WHERE student_id=?", Long.class, sid);
+    assertThat(done.get("sendPageUrl")).isEqualTo("/easy/attendance/notice/" + eventId);
+    assertThat((String) done.get("message")).contains("sendPageUrl").contains("코디는 보내지 않음");
     assertThat(undone.get("status")).isEqualTo("cancelled");
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM easy_attendance_events WHERE student_id=?", Integer.class, sid)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT superseded FROM easy_attendance_events WHERE student_id=?", Boolean.class, sid)).isTrue();
