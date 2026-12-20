@@ -333,6 +333,15 @@
         });
       });
       if (changed) node.replaceChildren(...next);
+    },
+    /** 페이지 HTML·스크립트 주소에서 학생앱 버전(?v=…)을 읽는다. 없으면 null. */
+    assetVersion(text) {
+      const m = /student_codi\.js\?v=([\w.-]+)/.exec(text || '');
+      return m ? m[1] : null;
+    },
+    /** 서버에 새 버전이 올라왔는가. 둘 다 읽혔고 다를 때만. */
+    hasNewVersion(mine, server) {
+      return !!(mine && server && mine !== server);
     }
   };
 
@@ -1202,6 +1211,25 @@
     if (!item) return;
     window.history.replaceState(null, '', location.pathname);
     ask('ASK_TYPED', item.text, null, item.shown);
+  }
+
+  /** 새 버전 확인: 앱을 다시 볼 때와 15분마다 이 페이지를 다시 읽어 스크립트 버전을 비교한다. 바뀌면 업데이트 버튼. */
+  const myScript = document.querySelector('script[src*="student_codi.js"]');
+  const myVersion = SC.assetVersion(myScript && myScript.getAttribute('src'));
+  let lastVersionCheck = 0;
+  async function checkUpdate() {
+    if (!myVersion || Date.now() - lastVersionCheck < 60000) return;
+    lastVersionCheck = Date.now();
+    try {
+      const res = await fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      if (SC.hasNewVersion(myVersion, SC.assetVersion(await res.text()))) $('scUpdate').hidden = false;
+    } catch (e) { /* 연결이 없으면 다음에 다시 */ }
+  }
+  if ($('scUpdate')) {
+    $('scUpdate').addEventListener('click', () => location.reload());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+    setInterval(checkUpdate, 15 * 60 * 1000);
   }
 
   async function load() {
