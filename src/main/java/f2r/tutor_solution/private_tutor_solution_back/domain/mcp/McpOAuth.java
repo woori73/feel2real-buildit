@@ -49,7 +49,9 @@ public class McpOAuth {
    * Muse(Meta AI) 사용자 지정 커넥터 — 고정 공개 클라이언트 f2r-meta-ai(V1215).
    */
   static final List<String> BUILT_IN_ASSISTANT_REDIRECTS =
-      List.of("https://agent.meta.ai/api/hatch/oauth/callback");
+      List.of("https://agent.meta.ai/api/hatch/oauth/callback",
+          // 원장 제미나이 커넥터(원장 2026-12-20 「리디렉션 URI 복사」 값 그대로, 사용자 묶음 주소)
+          "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276");
 
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(McpOAuth.class);
   /** 거절한 callback host는 host마다 한 번만 WARN으로 남긴다(토큰·쿼리는 남기지 않음). */
