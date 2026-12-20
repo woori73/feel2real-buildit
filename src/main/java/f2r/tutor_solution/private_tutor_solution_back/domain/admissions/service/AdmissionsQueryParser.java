@@ -364,7 +364,7 @@ public final class AdmissionsQueryParser {
             question = question.replaceAll("(광주|부산|대구|목포|대전|인천|수원)가톨릭대", " ");
         }
         for (String alias : aliasesOf(universityName)) {
-            if (question.contains(alias)) return true;
+            if (containsStandalone(question, alias)) return true;
         }
         List<String> weak = WEAK_ALIASES.getOrDefault(base, List.of());
         if (weak.isEmpty() || !ADMISSION_CONTEXT.matcher(question).find()) return false;
@@ -373,6 +373,25 @@ public final class AdmissionsQueryParser {
             if (p.matcher(question).find()) return true;
         }
         return false;
+    }
+
+    /** 대학명 바로 앞에 붙어도 같은 대학을 가리키는 글자(조사·연결어). 이 밖의 한글이 붙으면 다른 대학명의 일부로 본다. */
+    private static final String JOINING_CHARS = "와과랑및나는은도를을의고며면데엔";
+
+    /**
+     * alias가 다른 대학명의 뒷부분이 아닌 자리에 있는가. "남서울대학교" 속 "서울대", "대구가톨릭대" 속 "가톨릭대"는
+     * 앞에 한글이 붙어 더 긴 대학명이 되므로 세지 않는다(2026-12-13 검색 시험 12번: 서울대 질문에 남서울대 자료가 근거로 붙음).
+     */
+    static boolean containsStandalone(String text, String alias) {
+        int from = 0;
+        while (true) {
+            int i = text.indexOf(alias, from);
+            if (i < 0) return false;
+            char prev = i == 0 ? ' ' : text.charAt(i - 1);
+            boolean hangul = prev >= '가' && prev <= '힣';
+            if (!hangul || JOINING_CHARS.indexOf(prev) >= 0) return true;
+            from = i + 1;
+        }
     }
 
     /** 자주 묻는 대학 중 이 가이드에 자료가 없을 수 있는 대학(이름·줄임말). DB에 등록된 대학이면 제외된다. */
