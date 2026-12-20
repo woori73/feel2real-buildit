@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewSta
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NewStartLlmTransport;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.NvidiaNimLlmTransport;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.WikiRouterLlmTransport;
+import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.ClaudeHaikuLlmTransport;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.llm.OpenAiLunaLlmTransport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,9 +48,11 @@ public class AdmissionsLlmClient {
             NvidiaNimLlmTransport nvidia,
             MetaMuseSparkLlmTransport metaMuseSpark,
             OpenAiLunaLlmTransport luna,
-            AdmissionsEneyLlmTransport eney) {
-        this(eneyOrSelected(properties, wikiRouter, nvidia, metaMuseSpark, luna, eney),
-                usesEney(properties, eney) ? metaMuseSpark : luna);
+            AdmissionsEneyLlmTransport eney,
+            ClaudeHaikuLlmTransport haiku) {
+        // 원장 지시(2026-12-20): 입시상담 답은 Claude 하이쿠가 먼저, 실패·거절이면 GPT. 하이쿠를 못 쓰면(Claude 꺼짐) 기존 선택 그대로.
+        this(haiku != null && haiku.available() ? haiku : eneyOrSelected(properties, wikiRouter, nvidia, metaMuseSpark, luna, eney),
+                haiku != null && haiku.available() ? luna : usesEney(properties, eney) ? metaMuseSpark : luna);
         log.info("admissions llm primary={} fallback={}", this.primary.name(), this.fallback.name());
     }
 
