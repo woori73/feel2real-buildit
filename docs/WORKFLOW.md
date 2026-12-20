@@ -39,7 +39,7 @@ docker compose -f docker-compose.main.yaml down -v
 ### prd 영향 차단
 
 - 로컬 실행 스크립트는 항상 `local` profile과 `localhost:3308/f2r_db`를 사용한다.
-- 운영은 EC2 systemd `EnvironmentFile=/etc/f2r/env`의 `SPRING_PROFILES_ACTIVE=prd`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `S3_BUCKET` 등이 주입될 때만 `prd` profile로 실행된다.
+- 운영은 EC2 systemd `EnvironmentFile=/etc/f2r/env`의 `SPRING_PROFILES_ACTIVE=prd`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `S3_BUCKET`, `PARENT_PHONE_ENCRYPTION_KEY`(학부모 번호 암호화, 32자 이상 — 값은 문서에 쓰지 않음, 없으면 번호가 옛 평문 칸에 남음) 등이 주입될 때만 `prd` profile로 실행된다.
 - `local`은 파일 저장소를 로컬 디스크(`./raw_datas`)로 사용하고, `prd`만 S3를 사용한다.
 - `db/dev-seed`는 `local`에만 적용된다. `prd` profile은 `db/migration`만 적용한다.
 

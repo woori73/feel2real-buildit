@@ -44,7 +44,8 @@ class CoordMonthlyBillingTalkPayTest {
 
   private CoordMonthlyBilling billing(String provider) {
     var talkPay = new TuitionTalkPayService(new TuitionTalkPaySwitch(provider),
-        new FakeTuitionTalkPaySender(), bills, payments);
+        new FakeTuitionTalkPaySender(), bills, payments,
+        new f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.ParentPhones(""));
     return new CoordMonthlyBilling(linkSwitch, roster, tuition, null, links, null, null, null, db, talkPay, demo);
   }
 

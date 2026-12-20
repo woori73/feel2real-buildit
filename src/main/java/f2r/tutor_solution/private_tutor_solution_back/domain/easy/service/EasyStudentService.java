@@ -24,6 +24,7 @@ public class EasyStudentService {
 
   private final EasyStudentRepository studentRepository;
   private final EasyTuitionPaymentRepository paymentRepository;
+  private final ParentPhones parentPhones;
 
   public List<EasyStudentResponse> list() {
     return studentRepository.findAllByOrderByNameAsc().stream()
@@ -51,12 +52,15 @@ public class EasyStudentService {
         .school(request.school())
         .grade(request.grade() == null ? Byte.valueOf((byte) 0) : request.grade())
         .phone(request.phone())
-        .parentPhone(request.parentPhone())
         .status(parseStatus(request.status()))
         .enrolledOn(request.enrolledOn())
         .memo(request.memo())
         .build();
-    return withTotals(studentRepository.save(student));
+    EasyStudent saved = studentRepository.save(student);
+    if (saved.getStatus() != EasyStudentStatus.WITHDRAWN) {
+      parentPhones.save(saved, request.parentPhone(), ParentPhones.Source.TUTOR, null);
+    }
+    return withTotals(saved);
   }
 
   @Transactional
@@ -67,10 +71,13 @@ public class EasyStudentService {
         request.school(),
         request.grade() == null ? Byte.valueOf((byte) 0) : request.grade(),
         request.phone(),
-        request.parentPhone(),
         parseStatus(request.status()),
         request.enrolledOn(),
         request.memo());
+    // 가린 값(****-1234)이 돌아오면 그대로 둔다. 퇴원이면 update가 이미 지웠다.
+    if (student.getStatus() != EasyStudentStatus.WITHDRAWN) {
+      parentPhones.save(student, request.parentPhone(), ParentPhones.Source.TUTOR, null);
+    }
     return withTotals(student);
   }
 

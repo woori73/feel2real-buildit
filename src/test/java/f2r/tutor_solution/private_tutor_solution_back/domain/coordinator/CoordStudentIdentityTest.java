@@ -101,7 +101,7 @@ class CoordStudentIdentityTest {
     var repo = mock(CoordIdentityRepository.class);
     var enrolled = student(11L, "김민수", 2);
     var withdrawn = student(12L, "김민수", 2);
-    withdrawn.update(withdrawn.getName(), null, (byte) 2, null, null, EasyStudentStatus.WITHDRAWN, null, null);
+    withdrawn.update(withdrawn.getName(), null, (byte) 2, null, EasyStudentStatus.WITHDRAWN, null, null);
     when(repo.findByNameOrderByStudentIdAsc("김민수")).thenReturn(List.of(enrolled, withdrawn));
     when(repo.rows(3L, List.of(11L))).thenReturn(List.of(row(11L, "가반")));
     var guard = new CoordStudentIdentity(repo, "unit-only");

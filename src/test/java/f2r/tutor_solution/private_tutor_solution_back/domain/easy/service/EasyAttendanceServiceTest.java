@@ -159,7 +159,7 @@ class EasyAttendanceServiceTest {
     service.assign(BIZ, classId, withdrawn.getStudentId());
     members.add(new EasyClassMember(classes.get(classId), noRecord, today));
     var recorded = service.record(BIZ, new RecordForm(classId, withdrawn.getStudentId(), "CHECK_IN", null, null));
-    withdrawn.update(withdrawn.getName(), null, (byte) 0, null, null, EasyStudentStatus.WITHDRAWN, null, null);
+    withdrawn.update(withdrawn.getName(), null, (byte) 0, null, EasyStudentStatus.WITHDRAWN, null, null);
 
     assertThat(service.listClasses(BIZ, false)).extracting(EasyAttendanceService.ClassView::memberCount).containsExactly(1);
     assertThat(service.members(BIZ, classId)).extracting(EasyAttendanceService.MemberView::studentId)

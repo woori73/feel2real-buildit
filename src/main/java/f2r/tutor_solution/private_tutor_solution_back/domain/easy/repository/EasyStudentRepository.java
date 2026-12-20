@@ -26,4 +26,7 @@ public interface EasyStudentRepository extends JpaRepository<EasyStudent, Long> 
   long countByStatus(EasyStudentStatus status);
 
   List<EasyStudent> findAllByStatus(EasyStudentStatus status);
+
+  /** 옛 평문 칸에만 학부모 번호가 남은 학생(암호화로 옮길 대상). */
+  List<EasyStudent> findAllByParentPhoneIsNotNullAndParentPhoneEncIsNull();
 }
