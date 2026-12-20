@@ -314,8 +314,8 @@ public class McpOAuth {
   @Transactional
   public Map<String, Object> register(Map<String, Object> body) {
     enabled();
-    // 모두 공개 클라이언트(PKCE)로 등록한다. 비밀값 방식을 요청한 비서(제미나이 등)도 거절하지 않고 응답에서 "none"으로
-    // 낮춘다(RFC 7591 §3.2.1: 서버가 값을 바꿔 돌려줄 수 있음). 토큰 요청의 비밀값은 publicClientParams가 버린다.
+    // 모두 PKCE로 확인한다. 비밀값 방식을 요청한 비서(제미나이 등)에게는 비밀값을 발급해 돌려주고(registration),
+    // 토큰 요청의 비밀값은 publicClientParams가 버린다.
     if (!PUBLIC_AUTH_REQUESTS.contains(String.valueOf(body.getOrDefault("token_endpoint_auth_method", "none"))))
       throw error(400, "invalid_client_metadata");
     Object r = body.get("redirect_uris");
@@ -334,19 +334,26 @@ public class McpOAuth {
         id,
         name,
         json.writeValueAsString(r));
-    return Map.of(
-        "client_id",
-        id,
-        "client_name",
-        name,
-        "redirect_uris",
-        r,
-        "token_endpoint_auth_method",
-        "none",
-        "grant_types",
-        List.of("authorization_code", "refresh_token"),
-        "response_types",
-        List.of("code"));
+    return registration(id, name, r, String.valueOf(body.getOrDefault("token_endpoint_auth_method", "none")), random());
+  }
+
+  /**
+   * 등록 응답. 비밀값 방식을 요청한 비서(제미나이)는 응답에 client_secret이 없으면 「리디렉션 거부」로 멈추므로 요청한 방식과
+   * 비밀값을 그대로 돌려준다. 토큰 요청의 비밀값은 publicClientParams가 버리고 PKCE·등록된 주소로 확인한다(공개 클라이언트와 같은 보안).
+   */
+  static Map<String, Object> registration(String id, String name, Object redirects, String method, String secret) {
+    var out = new LinkedHashMap<String, Object>();
+    out.put("client_id", id);
+    out.put("client_name", name);
+    out.put("redirect_uris", redirects);
+    out.put("token_endpoint_auth_method", "none".equals(method) ? "none" : method);
+    if (!"none".equals(method)) {
+      out.put("client_secret", secret);
+      out.put("client_secret_expires_at", 0);
+    }
+    out.put("grant_types", List.of("authorization_code", "refresh_token"));
+    out.put("response_types", List.of("code"));
+    return out;
   }
 
   public Map<String, String> validateAuthorization(Map<String, String> q) {

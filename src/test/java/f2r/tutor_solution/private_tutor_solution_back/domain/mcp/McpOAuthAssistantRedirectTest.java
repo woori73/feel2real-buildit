@@ -108,4 +108,19 @@ class McpOAuthAssistantRedirectTest {
     assertThat(google).contains("https://oauth-redirect.googleusercontent.com", "https://*.google.com");
     assertThat(claude).isEqualTo("https://claude.ai");
   }
+
+  @Test
+  void givenSecretMethodRequest_whenRegistrationBuilt_thenSecretAndMethodReturned() {
+    // given
+    var uris = List.of("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc");
+
+    // when
+    var secret = McpOAuth.registration("id1", "Gemini", uris, "client_secret_post", "s3cret");
+    var open = McpOAuth.registration("id2", "Claude", uris, "none", "unused");
+
+    // then
+    assertThat(secret).containsEntry("token_endpoint_auth_method", "client_secret_post")
+        .containsEntry("client_secret", "s3cret").containsEntry("client_secret_expires_at", 0);
+    assertThat(open).containsEntry("token_endpoint_auth_method", "none").doesNotContainKey("client_secret");
+  }
 }
