@@ -272,9 +272,13 @@ public class McpOAuth {
   }
 
   boolean allowedRedirect(String value) {
-    boolean allowed = knownRedirect(value) || assistantRedirect(value) || googleRelay(value);
+    boolean allowed = isAllowedRedirect(value);
     if (!allowed) warnRejected(value);
     return allowed;
+  }
+
+  private boolean isAllowedRedirect(String value) {
+    return knownRedirect(value) || assistantRedirect(value) || googleRelay(value);
   }
 
   /** 설정한 비서 callback과 정확히 같고, https·host 있음·와일드카드/fragment 없음일 때만. */
@@ -319,11 +323,16 @@ public class McpOAuth {
     if (!PUBLIC_AUTH_REQUESTS.contains(String.valueOf(body.getOrDefault("token_endpoint_auth_method", "none"))))
       throw error(400, "invalid_client_metadata");
     Object r = body.get("redirect_uris");
-    if (!(r instanceof List<?> list)
-        || list.isEmpty()
-        || list.size() > 5
-        || list.stream().anyMatch(v -> !(v instanceof String) || !allowedRedirect((String) v)))
+    if (!(r instanceof List<?> list)) {
+      LOG.warn("MCP OAuth registration rejected redirect_uri_count=0 reason=missing_or_non_list");
       throw error(400, "invalid_redirect_uri");
+    }
+    if (list.isEmpty() || list.size() > 5
+        || list.stream().anyMatch(v -> !(v instanceof String uri) || !isAllowedRedirect(uri))) {
+      String reason = list.isEmpty() ? "empty_list" : list.size() > 5 ? "too_many" : "disallowed_uri";
+      LOG.warn("MCP OAuth registration rejected redirect_uri_count={} reason={}", list.size(), reason);
+      throw error(400, "invalid_redirect_uri");
+    }
     if (db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class) > 5000)
       throw error(429, "registration_limit");
     String name = String.valueOf(body.getOrDefault("client_name", "MCP client"));
