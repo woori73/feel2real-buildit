@@ -189,6 +189,7 @@ public class CodiAgentMcp {
   public static final String GAME_RULE = " 게임: 대회·랭크전·순위 경쟁이 아닌 취미 게임에서만 대신 플레이합니다."
       + " 대회·랭크전·순위 경쟁 게임은 매크로·치트로 볼 수 있으니 누르지 않고, 화면을 보고 말로 조언만 합니다(사용자에게 그 이유를 한 줄로 알림).";
   public static final String EXT_PHONE_SCREEN = "codi_phone_screen";
+  public static final String EXT_PHONE_STEP = "codi_phone_step";
   public static final String EXT_ASK = "codi_ask_assistants";
   /** 결제·중요한 로그인 앞에서 멈춘 작업을, 사용자가 바깥 Claude 대화에서 동의한 뒤 이어 간다. */
   public static final String EXT_PHONE_CONTINUE = "codi_phone_continue";
@@ -205,6 +206,7 @@ public class CodiAgentMcp {
       var reply = screenReadReply(read);
       return read.screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, read.screenshot());
     }
+    if (EXT_PHONE_STEP.equals(name)) return externalPhoneStep(identity, args);
     if (EXT_PHONE_CONTINUE.equals(name)) {
       String pending = args.path("pending").asText("").strip();
       if (pending.isEmpty()) throw McpOAuth.error(400, "invalid_pending");
@@ -229,6 +231,27 @@ public class CodiAgentMcp {
     if (result.screenshots().isEmpty()) return metadata;
     int from = Math.max(0, result.screenshots().size() - PHONE_TASK_MAX_IMAGES);
     return new McpGateway.MultiImageBlocks(metadata, result.screenshots().subList(from, result.screenshots().size()));
+  }
+
+  private Object externalPhoneStep(McpOAuth.Identity identity, JsonNode args) {
+    boolean hasId = args.has("screenId"), hasNode = args.has("node");
+    var id = args.path("screenId");
+    var node = args.path("node");
+    if (hasId != hasNode || (hasId && (!id.isString() || id.asText().isBlank() || id.asText().length() > 36
+        || !node.isIntegralNumber() || !node.canConvertToInt() || node.asInt() < 1 || node.asInt() > 150))
+        || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
+      throw McpOAuth.error(400, "invalid_phone_step");
+    var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
+        hasId ? id.asText() : null, hasNode ? node.asInt() : null, args.path("includeScreenshot").asBoolean(true));
+    var reply = screenReadReply(step.screen());
+    reply.put("stepOutcome", step.outcome());
+    reply.put("modelCalls", 0);
+    if (step.screenId() != null) {
+      reply.put("screenId", step.screenId());
+      reply.put("targets", step.targets().stream()
+          .map(target -> Map.of("node", target.node(), "label", McpRedaction.withoutCredentials(target.label()))).toList());
+    }
+    return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
   }
 
   /** 바깥 Claude에 돌려줄 휴대폰 작업 결과 글. 승인이 필요하면 코디 앱 대화의 카드를 안내한다. */
