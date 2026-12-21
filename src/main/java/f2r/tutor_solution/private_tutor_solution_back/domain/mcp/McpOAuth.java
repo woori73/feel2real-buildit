@@ -51,7 +51,32 @@ public class McpOAuth {
   static final List<String> BUILT_IN_ASSISTANT_REDIRECTS =
       List.of("https://agent.meta.ai/api/hatch/oauth/callback",
           // 원장 제미나이 커넥터(원장 2026-12-20 「리디렉션 URI 복사」 값 그대로, 사용자 묶음 주소)
-          "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276");
+          "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-5de915a41405defa844be276",
+          // Perplexity 공식 client metadata: https://www.perplexity.ai/.well-known/mcp-client.json
+          "https://www.perplexity.ai/rest/connections/oauth_callback",
+          "https://www.perplexity.com/rest/connections/oauth_callback",
+          "https://enterprise.perplexity.ai/rest/connections/oauth_callback",
+          "https://enterprise.perplexity.com/rest/connections/oauth_callback",
+          "https://staging.perplexity.ai/rest/connections/oauth_callback",
+          "https://staging.perplexity.com/rest/connections/oauth_callback",
+          "https://testing.perplexity.ai/rest/connections/oauth_callback",
+          "https://testing.perplexity.com/rest/connections/oauth_callback");
+
+  // Grok/Grok Bot 공식 client metadata: https://grok.com/oauth/mcp-client.json
+  // 및 https://cursor.com/oauth/mcp-client.json. HTTPS 웹 callback만 실제 인가 대상으로 쓴다.
+  static final Set<String> GROK_HTTPS_REDIRECTS =
+      Set.of("https://grok.com/connectors-oauth-exchange-code/",
+          "https://console.x.ai/connectors-oauth-exchange-code/",
+          "https://www.cursor.com/agents/mcp/oauth/callback",
+          "https://www.cursor.com/bot/mcp/oauth/callback");
+
+  // Grok Bot은 웹·네이티브 경로를 함께 광고할 수 있다. 확인된 HTTPS callback과 함께
+  // 요청된 아래 보조 주소는 DCR 응답 및 DB에서 제외한다. 인가·토큰 단계에서는 계속 거부한다.
+  static final Set<String> GROK_NATIVE_REGISTRATION_HINTS =
+      Set.of("http://localhost:8787/callback", "http://127.0.0.1:8787/callback",
+          "cursor://anysphere.cursor-mcp/oauth/callback");
+
+  static final int MAX_REGISTER_REDIRECTS = 20;
 
   /** 등록 요청에서 받아 주는 토큰 인증 방식. 발급은 언제나 "none"(공개 클라이언트). */
   static final java.util.Set<String> PUBLIC_AUTH_REQUESTS =
@@ -285,6 +310,7 @@ public class McpOAuth {
   boolean assistantRedirect(String value) {
     if (value == null
         || !(BUILT_IN_ASSISTANT_REDIRECTS.contains(value)
+            || GROK_HTTPS_REDIRECTS.contains(value)
             || (assistantRedirects != null && assistantRedirects.contains(value)))
         || value.contains("*") || value.contains("#")) return false;
     try {
@@ -323,13 +349,31 @@ public class McpOAuth {
     if (!PUBLIC_AUTH_REQUESTS.contains(String.valueOf(body.getOrDefault("token_endpoint_auth_method", "none"))))
       throw error(400, "invalid_client_metadata");
     Object r = body.get("redirect_uris");
-    if (!(r instanceof List<?> list) || list.isEmpty() || list.size() > 6)
+    if (!(r instanceof List<?> list) || list.isEmpty() || list.size() > MAX_REGISTER_REDIRECTS) {
+      LOG.warn("MCP OAuth registration rejected redirect_uri_count={} reason=invalid_count",
+          r instanceof List<?> values ? values.size() : 0);
       throw error(400, "invalid_redirect_uri");
-    // Gemini registers two relay paths for each of Google's three relay hosts.
-    boolean googleRelayOnly = list.size() == 6;
-    if (list.stream().anyMatch(value -> !(value instanceof String uri)
-        || !(googleRelayOnly ? googleRelay(uri) : isAllowedRedirect(uri))))
+    }
+    // 복수 중계 주소는 개별 검증한다. 알려진 Grok/Cursor 네이티브 보조 주소는
+    // 공식 HTTPS callback과 함께 온 경우에도 절대 DB/응답의 인가 대상에는 넣지 않는다.
+    var registeredRedirects = new ArrayList<String>();
+    boolean nativeHint = false;
+    for (Object value : list) {
+      if (value instanceof String uri && GROK_NATIVE_REGISTRATION_HINTS.contains(uri)) {
+        nativeHint = true;
+      } else if (value instanceof String uri && isAllowedRedirect(uri)) {
+        registeredRedirects.add(uri);
+      } else {
+        LOG.warn("MCP OAuth registration rejected redirect_uri_count={} reason=unverified_callback", list.size());
+        if (value instanceof String uri) warnRejected(uri);
+        throw error(400, "invalid_redirect_uri");
+      }
+    }
+    if (registeredRedirects.isEmpty()
+        || (nativeHint && !registeredRedirects.stream().allMatch(GROK_HTTPS_REDIRECTS::contains))) {
+      LOG.warn("MCP OAuth registration rejected redirect_uri_count={} reason=no_verified_web_callback", list.size());
       throw error(400, "invalid_redirect_uri");
+    }
     if (db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class) > 5000)
       throw error(429, "registration_limit");
     String name = String.valueOf(body.getOrDefault("client_name", "MCP client"));
@@ -339,14 +383,14 @@ public class McpOAuth {
         "INSERT INTO mcp_clients(id,name,redirect_uris) VALUES (?,?,?)",
         id,
         name,
-        json.writeValueAsString(r));
+        json.writeValueAsString(registeredRedirects));
     return Map.of(
         "client_id",
         id,
         "client_name",
         name,
         "redirect_uris",
-        r,
+        registeredRedirects,
         "token_endpoint_auth_method",
         "none",
         "grant_types",
