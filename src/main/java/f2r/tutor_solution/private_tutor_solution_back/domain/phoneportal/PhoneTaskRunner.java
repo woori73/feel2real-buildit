@@ -245,7 +245,12 @@ public interface PhoneTaskRunner {
     }
   }
 
-  default DirectStep directStep(long userId, String grantId, String screenId, Integer node, boolean includeScreenshot) {
+  default boolean modelPlanningEnabled() {
+    return true;
+  }
+
+  default DirectStep directStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, boolean includeScreenshot) {
     return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
   }
 
