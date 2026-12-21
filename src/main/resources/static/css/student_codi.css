@@ -93,7 +93,7 @@ a.sc-chip { text-decoration: none; }
 .sc-math .katex-display { margin: 0; }
 
 /* 탭(2026-12-20): 홈·공부·입시·학원·더보기. 섹션은 data-tab으로 나누고, #scHome[data-on]에 맞는 것만 보인다(hidden과 따로). */
-#scHome[data-on="home"] [data-tab]:not([data-tab="home"]):not(#scExamsBox),
+#scHome[data-on="home"] [data-tab]:not([data-tab="home"]):not(#scAcademyLinks),
 #scHome[data-on="study"] [data-tab]:not([data-tab="study"]),
 #scHome[data-on="admissions"] [data-tab]:not([data-tab="admissions"]),
 #scHome[data-on="academy"] [data-tab]:not([data-tab="academy"]),
@@ -197,3 +197,9 @@ a.sc-chip { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .sc-tile:active, .sc-act:active, .sc-hero-cam:active { transform: none; } }
 .sc-top .sc-update:focus-visible { outline-color: var(--na-focus); }
 .sc-main [id] { scroll-margin-top: 84px; }
+
+/* 내 시험 칸: 제목 줄·시험 카드·아래 카드가 맞붙지 않게. 꺼진 버튼은 눌리지 않는 모양으로. */
+#scAcademyLinks { margin-bottom: 16px; }
+#scAcademyUrl[hidden] { display: none; }
+#scAcademyLinks > .sc-row { margin-bottom: 10px; }
+.sc-main .na-btn.is-line[disabled] { background: var(--na-line); color: var(--na-sub) !important; border-color: transparent; }

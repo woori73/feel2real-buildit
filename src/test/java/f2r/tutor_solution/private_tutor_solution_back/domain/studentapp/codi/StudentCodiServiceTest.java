@@ -452,6 +452,21 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 학원이 연결된 학생 when 첫 화면을 열면 then 자기 학원 홈페이지 주소가 내려간다")
+  void homeCarriesOwnAcademyUrl() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    var homepage = mock(StudentAcademyHomepage.class);
+    when(homepage.url(BUSINESS)).thenReturn("https://other.feel2real.co.kr/");
+    var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
+        StudentCodiSettings.defaults(), models, null, homepage, Clock.systemDefaultZone());
+    // when
+    var home = svc.home(student(ME, CODE));
+    // then
+    assertThat(home.get("academyUrl")).isEqualTo("https://other.feel2real.co.kr/");
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   @DisplayName("given 학생 도구 when 물으면 then 로그인한 학생 범위 도구가 넘어가고, 도구가 만든 카드가 답에 붙는다")
   void askPassesStudentToolsAndReturnsCards() {
@@ -462,7 +477,7 @@ class StudentCodiServiceTest {
         mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository.class),
         records, exams, new com.fasterxml.jackson.databind.ObjectMapper());
     var withTools = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
-        StudentCodiSettings.defaults(), models, tools, Clock.systemDefaultZone());
+        StudentCodiSettings.defaults(), models, tools, null, Clock.systemDefaultZone());
     when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
       var turn = (CodiStudentModels.Tools) inv.getArgument(6);
       assertThat(turn.specs()).extracting(CodiStudentModels.ToolSpec::name)

@@ -354,7 +354,17 @@
   let deferredInstall = null;
   let pendingRating = null;
 
+  let pendingWrites = 0;
   async function call(path, options) {
+    // Do not unload an unfinished answer or submission when an update arrives.
+    if (!options || !options.method || path === '/events') return request(path, options);
+    pendingWrites++;
+    $('scUpdate').disabled = true;
+    try { return await request(path, options); }
+    finally { $('scUpdate').disabled = --pendingWrites > 0; }
+  }
+
+  async function request(path, options) {
     let res;
     try {
       res = await fetch(API + path, Object.assign({ credentials: 'same-origin' }, options || {}));
@@ -1040,15 +1050,29 @@
   }
 
   // 내 시험: 원장님이 배정한 시험(TestPrep 세트·디지털 모의고사)과 최근 제출 기록. 풀기는 기존 학생 앱 시험 화면을 연다.
+  let examsLoad = 0;
   async function loadExams() {
+    const turn = ++examsLoad; // 겹쳐 부르면 마지막 응답만 그린다(같은 시험이 두 번 보이지 않게).
+    const ul = $('scExams'), state = $('scExamState');
+    ul.replaceChildren();
+    $('scExamsBox').hidden = true;
+    state.textContent = '배정된 시험을 확인하고 있어요.';
+    state.hidden = false;
     let me;
     try {
-      const res = await fetch('/api/naesintest/app/me', { credentials: 'same-origin' });
-      if (!res.ok) return;
+      const res = await fetch('/api/naesintest/app/me', { credentials: 'same-origin', cache: 'no-store' });
+      if (turn !== examsLoad) return;
+      if (res.status === 401) { state.textContent = '원장님이 보낸 초대 링크로 다시 들어와 줘.'; return; }
+      if (!res.ok) throw new Error();
       me = await res.json();
-    } catch (e) { return; }
-    const ul = $('scExams');
-    ul.innerHTML = '';
+      if (turn !== examsLoad) return;
+    } catch (e) {
+      if (turn !== examsLoad) return;
+      state.textContent = '시험 목록을 불러오지 못했어요. ';
+      addButton(state, '다시 불러오기', loadExams);
+      return;
+    }
+    state.textContent = '아직 배정된 시험이 없어요.';
     SC.examRows(me).forEach(row => {
       const li = document.createElement('li');
       li.className = 'na-card sc-card';
@@ -1066,6 +1090,7 @@
       ul.appendChild(li);
     });
     $('scExamsBox').hidden = !ul.children.length;
+    state.hidden = !!ul.children.length;
   }
 
   async function openExam(action) {
@@ -1190,6 +1215,8 @@
     // 원장이 학생별로 끈 기능은 화면에서 숨긴다(서버도 막는다).
     const wrong = $('scWrongNote');
     if (wrong) wrong.hidden = !SC.featureOn(home, 'STUDY');
+    $('scAcademyUrl').hidden = !home.academyUrl;
+    if (home.academyUrl) $('scAcademyUrl').href = home.academyUrl;
     loadExams();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit, home.todayLeftPct);
