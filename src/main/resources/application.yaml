@@ -148,6 +148,7 @@ codi:
     cap-seconds: ${CODI_ASK_CAP_SECONDS:180}
   # 내 폰 연결(원장 확정 2026-12-12, docs/codi/CODI_PHONE_PORTAL_r1.md): 휴대폰의 「코디 도우미」가 /ws/phone-portal로 붙는다. 비밀값 없음.
   phone-portal:
+    model-planning-enabled: ${CODI_PHONE_MODEL_PLANNING_ENABLED:false} # 외부 비서가 판단하고 코디 손은 동작만 수행
     enabled: true                 # 서버 전체 끄기(관리자 스위치와 AND)
     max-connections: 2000         # 전체 동시 연결 상한(사용자당 1)
     command-timeout-seconds: 20
