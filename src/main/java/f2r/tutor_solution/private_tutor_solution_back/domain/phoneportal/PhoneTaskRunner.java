@@ -234,7 +234,7 @@ public interface PhoneTaskRunner {
   }
 
   /** 외부 비서가 판단하는 한 번 누르기의 화면과 짧은 유효기간의 화면 번호. */
-  record TapTarget(int node, String label) {}
+  record TapTarget(int node, String label, boolean editable) {}
   record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
     public DirectStep {
       targets = List.copyOf(targets);
