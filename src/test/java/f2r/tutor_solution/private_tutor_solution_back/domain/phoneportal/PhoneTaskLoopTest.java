@@ -1069,6 +1069,22 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenModelPlanningOff_whenLegacyTaskStarts_thenNoModelAndNoPhoneCommand() {
+    // given
+    var phone = phone(7, state("홈", button("검색", 300)));
+    var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
+
+    // when
+    var stopped = loop.run(7, "검색 버튼 눌러 줘");
+
+    // then
+    assertThat(stopped.status()).isEqualTo(Status.OFF);
+    assertThat(phone.methods()).isEmpty();
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenExternalAgentSelectsNode_whenDirectStepRuns_thenTapsOnceReturnsFreshScreenAndNeverCallsBrain() {
     // given
     var front = new String[] {state("홈", button("검색", 300))};
@@ -1077,12 +1093,13 @@ class PhoneTaskLoopTest {
       return "ok";
     });
     var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
 
     // when
-    var read = loop.directStep(7, "gemini", null, null, false);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
     int node = read.targets().getFirst().node();
-    var tapped = loop.directStep(7, "gemini", read.screenId(), node, true);
-    var replay = loop.directStep(7, "gemini", read.screenId(), node, false);
+    var tapped = loop.directStep(7, "gemini", read.screenId(), node, "tap", "", true);
+    var replay = loop.directStep(7, "gemini", read.screenId(), node, "tap", "", false);
 
     // then
     assertThat(read.screen().screenshot()).isNull();
@@ -1098,19 +1115,35 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenExternalAgentChoosesBack_whenDirectStepRuns_thenOneGlobalCommandAndNoBrain() {
+    // given
+    var phone = phone(7, state("앱", button("검색", 300))).answer("global", params -> "ok");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+
+    // when
+    var result = loop.directStep(7, "gemini", read.screenId(), null, "back", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).containsExactly("state", "state", "global", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenPriorScreenChangesOrGrantDiffers_whenExternalAgentTaps_thenNoTapOrModelCall() {
     // given
     var front = new String[] {state("홈", button("검색", 300))};
     var phone = phone(7, front[0]).answer("state", params -> front[0]);
     var loop = loop(5, 60);
-    var read = loop.directStep(7, "gemini", null, null, false);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
     int node = read.targets().getFirst().node();
 
     // when
-    var wrongGrant = loop.directStep(7, "muse", read.screenId(), node, false);
-    var fresh = loop.directStep(7, "gemini", null, null, false);
+    var wrongGrant = loop.directStep(7, "muse", read.screenId(), node, "tap", "", false);
+    var fresh = loop.directStep(7, "gemini", null, null, "screen", "", false);
     front[0] = state("홈", button("메뉴", 300));
-    var changed = loop.directStep(7, "gemini", fresh.screenId(), node, false);
+    var changed = loop.directStep(7, "gemini", fresh.screenId(), node, "tap", "", false);
 
     // then
     assertThat(wrongGrant.outcome()).isEqualTo("STALE");
@@ -1125,10 +1158,10 @@ class PhoneTaskLoopTest {
     // given
     var phone = phone(7, state("앱", button("결제", 300)));
     var loop = loop(5, 60);
-    var read = loop.directStep(7, "gemini", null, null, false);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
 
     // when
-    var result = loop.directStep(7, "gemini", read.screenId(), 1, false);
+    var result = loop.directStep(7, "gemini", read.screenId(), 1, "tap", "", false);
 
     // then
     assertThat(read.targets()).isEmpty();
