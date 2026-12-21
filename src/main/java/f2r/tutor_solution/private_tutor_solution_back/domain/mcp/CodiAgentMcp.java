@@ -210,7 +210,7 @@ public class CodiAgentMcp {
     if (EXT_PHONE_CONTINUE.equals(name)) {
       String pending = args.path("pending").asText("").strip();
       if (pending.isEmpty()) throw McpOAuth.error(400, "invalid_pending");
-      var done = phoneTasks.approve(owner, pending);
+      var done = phoneTasks.approveExternal(owner, pending);
       return externalPhoneReply(done, false);
     }
     if (!phoneTasks.modelPlanningEnabled())
@@ -246,8 +246,9 @@ public class CodiAgentMcp {
     boolean validAction = switch (action) {
       case "screen" -> !args.has("screenId") && !args.has("node") && !args.has("value");
       case "tap", "long_press" -> validNode && !args.has("value");
-      case "type" -> validNode && input.isString() && !value.isBlank() && value.length() <= 1000
+      case "type" -> (!args.has("node") || validNode) && input.isString() && !value.isBlank() && value.length() <= 1000
           && McpRedaction.withoutCredentials(value).equals(value);
+      case "focus_spot" -> !args.has("node") && input.isString() && value.matches("[0-9]{1,3},[0-9]{1,3}");
       case "back", "home" -> !args.has("node") && !args.has("value");
       case "scroll" -> input.isString() && Set.of("up", "down", "left", "right").contains(value) && !args.has("node");
       case "open_app" -> input.isString() && !value.isBlank() && value.length() <= 100 && !args.has("node");
@@ -262,12 +263,27 @@ public class CodiAgentMcp {
         id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
     var reply = screenReadReply(step.screen());
     reply.put("stepOutcome", step.outcome());
+    if (step.approval() != null) {
+      long owner = identity.principal().userId();
+      try {
+        if (ownerDraftInbox == null || ownerDraftInbox.getIfAvailable() == null)
+          throw new IllegalStateException("owner inbox unavailable");
+        long academy = access.requireAcademy(identity.principal());
+        postPhoneResult(identity.grantId(), owner, academy, step.approval());
+        reply.put("note", "전송하지 않았습니다. 원장님이 코디 앱의 실제 승인 카드를 확인하고 눌러야 한 번 실행됩니다.");
+      } catch (RuntimeException unavailable) {
+        phoneTasks.discardDirectApproval(owner, step.approval().pendingId());
+        reply.put("stepOutcome", "HUMAN_REQUIRED");
+        reply.put("note", "승인 카드를 준비할 수 없습니다. 사용자에게 직접 전송을 맡겨 주세요.");
+      }
+    }
     reply.put("modelCalls", 0);
     if (step.screenId() != null) {
       reply.put("screenId", step.screenId());
       reply.put("targets", step.targets().stream()
           .map(target -> Map.of("node", target.node(), "label", McpRedaction.withoutCredentials(target.label()),
-              "editable", target.editable())).toList());
+              "editable", target.editable(), "focused", target.focused(),
+              "requiresApproval", target.requiresApproval())).toList());
     }
     return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
   }

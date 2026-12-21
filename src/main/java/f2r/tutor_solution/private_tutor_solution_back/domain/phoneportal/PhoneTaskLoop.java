@@ -168,7 +168,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
   private static final Duration DIRECT_COMMAND_WAIT = Duration.ofSeconds(5);
   private static final String DIRECT_ORIGIN = "external-single-step";
-  private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires) {}
+  private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires, String pictureDigest) {}
+  private record DirectSend(String id, PhoneScreen screen, int node, Instant expires) {}
+  private final Map<Long, DirectSend> directSends = new ConcurrentHashMap<>();
   private final Map<Long, DirectScreen> directScreens = new ConcurrentHashMap<>();
   /**
    * 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 거절 때 도우미에 지금 상태를 다시 물어 꺼짐·멈춤이 확인될 때만 남기고,
@@ -293,8 +295,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   @Override
   public boolean cancel(long userId) {
+    boolean cancelledSend = directSends.remove(userId) != null;
     var task = running.remove(userId);
-    if (task == null) return false;
+    if (task == null) return cancelledSend;
     task.cancelled = true;
     keepRead(userId, task);
     return true;
@@ -1786,17 +1789,32 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
       accessibilityOff.remove(userId);
       String outcome = "READY";
+      Result approval = null;
       if (!readOnly) {
-        boolean targeted = "tap".equals(action) || "type".equals(action) || "long_press".equals(action);
+        directSends.remove(userId);
+        boolean typing = "type".equals(action);
+        boolean spot = "focus_spot".equals(action);
+        boolean targeted = "tap".equals(action) || "long_press".equals(action) || (typing && node != null);
+        var target = node == null ? null : screen.node(node);
         if (reservation.cancelled || !issued || !sameDirectScreen(previous.screen(), screen)
             || (targeted && (node == null || previous.screen().node(node) == null
-                || !previous.screen().node(node).equals(screen.node(node))))) {
+                || !previous.screen().node(node).equals(target)))) {
           outcome = "STALE";
-        } else if (packages != null && !"open_app".equals(action) && !webScopeVisible(screen, packages)) {
+        } else if (packages != null && (!"open_app".equals(action) && !webScopeVisible(screen, packages))) {
           outcome = "HUMAN_REQUIRED";
-        } else if (targeted && !directTargetAllowed(screen, screen.node(node))) {
+        } else if (typing && directTypeIssue(previous.screen(), screen, target) != null) {
+          outcome = directTypeIssue(previous.screen(), screen, target);
+        } else if (spot && (!screen.strictInput() || !directSafeScreen(screen) || previous.pictureDigest() == null
+            || !previous.pictureDigest().equals(pictureDigest(directPicture(userId, screen))))) {
+          outcome = "HUMAN_REQUIRED";
+        } else if (packages == null && "tap".equals(action) && directSendCandidate(screen, target)) {
+          approval = requestDirectSend(userId, screen, target);
+          outcome = approval == null ? "HUMAN_REQUIRED" : "AWAITING_OWNER";
+        } else if (targeted && (!directTargetAllowed(screen, target)
+            || (packages != null && PhoneSafety.finalAction(target)))) {
           outcome = "HUMAN_REQUIRED";
         } else {
+          if (typing && node == null) node = screen.nodes().stream().filter(PhoneScreen.Node::editable).findFirst().orElseThrow().n();
           // Browser grants may open only the exact approved package, never a matching app label.
           var command = packages != null && "open_app".equals(action)
               ? directScopedOpenApp(userId, value) : directCommand(userId, screen, action, value, node);
@@ -1819,21 +1837,24 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (packages != null && !webScopeVisible(screen, packages)) {
         // Preserve only the opaque screen reference for opening an approved app; no other app name, title, text, target or image.
         String id = UUID.randomUUID().toString();
-        directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW)));
+        directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW), pictureDigest(jpeg)));
         log(userId, runId, attempted ? 1 : 0, event, "outside_web_scope");
         var hidden = new ScreenRead(Status.DONE, "승인한 앱 밖이거나 사람이 직접 처리할 화면입니다.", false,
             "", "", "", List.of(), null);
         return new DirectStep(hidden, "OUTSIDE_SCOPE", id, List.of());
       }
       var visible = screen;
-      var targets = visible.nodes().stream().filter(target -> directTargetAllowed(visible, target))
-          .map(target -> new TapTarget(target.n(), directLabel(target), target.editable())).toList();
+      var targets = visible.nodes().stream().filter(target ->
+          (directTargetAllowed(visible, target) && (packages == null || !PhoneSafety.finalAction(target)))
+              || (packages == null && directSendCandidate(visible, target)))
+          .map(target -> new TapTarget(target.n(), directLabel(target), target.editable(), target.focused(),
+              directSendCandidate(visible, target))).toList();
       String id = UUID.randomUUID().toString();
-      directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW)));
+      directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW), pictureDigest(jpeg)));
       log(userId, runId, attempted ? 1 : 0, event, outcome.toLowerCase(Locale.ROOT));
       var read = new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(),
           screen.title(), screen.readable(), jpeg);
-      return new DirectStep(read, outcome, id, targets);
+      return new DirectStep(read, outcome, id, targets, approval);
     } catch (PhonePortalConnections.Offline offline) {
       access.markNeeded(userId, "");
       log(userId, runId, 0, event, "offline");
@@ -1844,7 +1865,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (off) access.markNeeded(userId, "");
       log(userId, runId, 0, event, "refused");
       return DirectStep.unavailable(Status.FAILED, refusal(refused.getMessage(), off),
-          off, attempted ? "UNCONFIRMED" : "UNAVAILABLE");
+          off, Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
+              .contains(refused.getMessage()) ? refused.getMessage() : attempted ? "UNCONFIRMED" : "UNAVAILABLE");
     } finally {
       running.remove(userId, reservation);
     }
@@ -1874,15 +1896,23 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return switch (action) {
       case "tap" -> {
         var target = screen.node(node);
-        yield PortalProtocol.tap(target.centerX(), target.centerY());
+        yield target.editable() && screen.strictInput()
+            ? PortalProtocol.focusAt(screen, target.centerX(), target.centerY())
+            : PortalProtocol.tap(target.centerX(), target.centerY());
       }
       case "long_press" -> {
         var target = screen.node(node);
-        yield PortalProtocol.longPress(target.centerX(), target.centerY(), 500);
+        yield target.editable() && screen.strictInput() ? null : PortalProtocol.longPress(target.centerX(), target.centerY(), 500);
       }
-      case "type" -> screen.keyboard() && screen.node(node).editable()
-          && screen.nodes().stream().filter(PhoneScreen.Node::editable).count() == 1
-              ? PortalProtocol.input(value) : null;
+      case "type" -> screen.strictInput() ? PortalProtocol.inputFocused(screen, screen.node(node), value)
+          : PortalProtocol.input(value);
+      case "focus_spot" -> {
+        if (value == null || !value.matches("[0-9]{1,3},[0-9]{1,3}")) yield null;
+        var parts = value.split(",");
+        int x = Integer.parseInt(parts[0]), y = Integer.parseInt(parts[1]);
+        yield y < 40 || screen.width() <= 0 || screen.height() <= 0 ? null
+            : PortalProtocol.focusAt(screen, x * screen.width() / 1000, y * screen.height() / 1000);
+      }
       case "back" -> PortalProtocol.back();
       case "home" -> PortalProtocol.home();
       case "scroll" -> screen.width() > 0 && screen.height() > 0 ? scrollCommand(screen, value) : null;
@@ -1908,19 +1938,158 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final java.util.regex.Pattern DIRECT_HUMAN = java.util.regex.Pattern.compile(
       "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
 
+  private static final java.util.regex.Pattern DIRECT_SEND = java.util.regex.Pattern.compile(
+      "(?i)^(전송|보내기|발송|질문하기|send|ask)$");
+
   private static String directLabel(PhoneScreen.Node target) {
-    return target.actionText().isBlank() ? target.hint() : target.actionText();
+    String label = target.actionText().isBlank() ? target.hint() : target.actionText();
+    if (label.isBlank() && target.editable()) return "입력칸";
+    if (label.isBlank() && target.clickable()
+        && target.resourceId().matches("(?i).*(?:/|:)(?:send|send_button|button_send|btn_send|send_message|send_btn)$"))
+      return "전송";
+    return label;
+  }
+
+  private static boolean directSafeScreen(PhoneScreen screen) {
+    return screen.nodes().stream().noneMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n));
+  }
+
+  private static boolean directBounds(PhoneScreen screen, PhoneScreen.Node target) {
+    return target != null && !screen.packageName().isBlank() && target.left() >= 0 && target.top() >= 0
+        && target.right() > target.left() && target.bottom() > target.top()
+        && target.right() <= screen.width() && target.bottom() <= screen.height();
+  }
+
+  private static boolean directSendCandidate(PhoneScreen screen, PhoneScreen.Node target) {
+    return directBounds(screen, target) && target.clickable() && !target.editable()
+        && DIRECT_SEND.matcher(directLabel(target).strip()).matches()
+        && !PhoneSafety.neverDuringInvite(target) && directSafeScreen(screen);
   }
 
   private static boolean directTargetAllowed(PhoneScreen screen, PhoneScreen.Node target) {
-    return target != null && (target.clickable() || target.editable())
-        && !directLabel(target).isBlank() && !screen.packageName().isBlank()
-        && target.centerX() >= 0 && target.centerX() < screen.width()
-        && target.centerY() >= 0 && target.centerY() < screen.height()
-        && !PhoneSafety.passwordField(target) && !PhoneSafety.loginField(target)
+    if (!directBounds(screen, target) || !directSafeScreen(screen)) return false;
+    if (target.editable()) return !PhoneSafety.passwordField(target) && !PhoneSafety.loginField(target)
+        && (screen.strictInput() || screen.nodes().stream().noneMatch(n -> n.n() != target.n() && n.clickable()
+            && !n.editable() && (PhoneSafety.finalAction(n) || directSendCandidate(screen, n))
+            && target.centerX() >= n.left() && target.centerX() < n.right()
+            && target.centerY() >= n.top() && target.centerY() < n.bottom()));
+    return target.clickable() && !directLabel(target).isBlank()
+        && !directSendCandidate(screen, target)
         && !PhoneSafety.finalAction(target) && !PhoneSafety.neverDuringInvite(target)
         && !PhoneSafety.sponsoredInstall(screen, target) && !DIRECT_HUMAN.matcher(target.actionText().strip()).matches()
-        && screen.nodes().stream().noneMatch(PhoneSafety::passwordField);
+        // A clickable ancestor must not turn an excluded final button into an indirect tap.
+        && screen.nodes().stream().noneMatch(n -> n.n() != target.n() && n.clickable() && !n.editable()
+            && (PhoneSafety.finalAction(n) || directSendCandidate(screen, n) || PhoneSafety.neverDuringInvite(n))
+            && target.centerX() >= n.left() && target.centerX() < n.right()
+            && target.centerY() >= n.top() && target.centerY() < n.bottom());
+  }
+
+  private static String directTypeIssue(PhoneScreen previous, PhoneScreen current, PhoneScreen.Node supplied) {
+    if (supplied != null && !supplied.editable()) return "node_not_editable";
+    if (!directSafeScreen(current)) return "HUMAN_REQUIRED";
+    if (!current.keyboard()) return "keyboard_not_open";
+    var inputs = current.nodes().stream().filter(PhoneScreen.Node::editable).toList();
+    if (inputs.isEmpty()) return "no_focused_input";
+    if (inputs.size() != 1) return "node_required";
+    var field = inputs.getFirst();
+    if (!directTargetAllowed(current, field)) return "node_not_editable";
+    if (!current.strictInput()) return supplied == null ? "node_required" : null;
+    if (!field.focused()) return "no_focused_input";
+    var before = previous.nodes().stream().filter(PhoneScreen.Node::editable).toList();
+    return before.size() == 1 && before.getFirst().equals(field) ? null : "STALE";
+  }
+
+  private static String pictureDigest(byte[] bytes) {
+    if (bytes == null) return null;
+    try {
+      return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private Result requestDirectSend(long userId, PhoneScreen screen, PhoneScreen.Node target) {
+    var fields = screen.nodes().stream().filter(PhoneScreen.Node::editable).toList();
+    if (!screen.strictInput() || fields.size() != 1) return null;
+    var field = fields.getFirst();
+    String draft = field.label();
+    // Only a clearly identified message/question composer, never a generic bank/payment input.
+    String composer = field.hint() + " " + field.resourceId();
+    if (!java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|message|chat|prompt|question|composer|conversation").matcher(composer).find()
+        || java.util.regex.Pattern.compile("(?i)결제|송금|이체|카드|은행|payment|transfer|bank|checkout").matcher(screen.app() + " " + screen.title() + " " + composer).find())
+      return null;
+    if (draft.isBlank() || draft.equals(field.hint()) || draft.length() >= PhoneScreen.READ_TEXT
+        || !directTargetAllowed(screen, field)) return null;
+    // Never approve on behalf of the user. The pending id goes only to the owner card.
+    String id = UUID.randomUUID().toString();
+    directSends.put(userId, new DirectSend(id, screen, target.n(), clock.instant().plus(APPROVAL_WINDOW)));
+    return new Result(Status.NEEDS_APPROVAL, "전송 승인: " + screen.app() + " / " + screen.title()
+        + "\n보낼 글: " + draft + "\n화면과 내용이 그대로일 때만 한 번 누릅니다.", id, List.of(), List.of(), 0);
+  }
+
+  @Override
+  public Result approveExternal(long userId, String pendingId) {
+    var waiting = directSends.get(userId);
+    if (waiting != null && waiting.id().equals(pendingId))
+      return Result.of(Status.FAILED, "코디 앱의 원장 승인 카드에서만 전송할 수 있어요.");
+    return approve(userId, pendingId);
+  }
+
+  @Override
+  public void discardDirectApproval(long userId, String pendingId) {
+    var waiting = directSends.get(userId);
+    if (waiting != null && waiting.id().equals(pendingId)) directSends.remove(userId, waiting);
+  }
+
+  private static boolean sameSendContent(PhoneScreen before, PhoneScreen after) {
+    if (!before.packageName().equals(after.packageName()) || !before.title().equals(after.title())
+        || before.width() != after.width() || before.height() != after.height()
+        || before.nodes().size() != after.nodes().size()) return false;
+    for (int i = 0; i < before.nodes().size(); i++) {
+      var a = before.nodes().get(i);
+      var b = after.nodes().get(i);
+      if (!a.type().equals(b.type()) || !a.label().equals(b.label()) || !a.hint().equals(b.hint())
+          || !a.resourceId().equals(b.resourceId()) || !a.actionText().equals(b.actionText())
+          || a.editable() != b.editable() || a.clickable() != b.clickable() || a.password() != b.password()) return false;
+    }
+    return true;
+  }
+
+  private Result approveDirectSend(long userId, DirectSend waiting) {
+    var stop = blocked(userId, "");
+    if (stop != null) return stop;
+    var task = new Task("원장 승인 전송", DIRECT_ORIGIN, clock.instant(), null);
+    if (running.putIfAbsent(userId, task) != null)
+      return Result.of(Status.BUSY, "다른 휴대폰 작업이 진행 중이에요.");
+    String runId = UUID.randomUUID().toString();
+    try {
+      if (!directSends.remove(userId, waiting) || !waiting.expires().isAfter(clock.instant()))
+        return Result.of(Status.FAILED, "전송 승인이 만료되었어요. 다시 요청하세요.");
+      var now = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+      // Owner may have switched to the Codi card on this phone. Only return to the exact approved app;
+      // a different foreground app or changed thread/draft still invalidates the approval.
+      boolean returnedFromCard = CODI_APP.equals(now.packageName()) && !CODI_APP.equals(waiting.screen().packageName());
+      if (returnedFromCard && !task.cancelled) {
+        links.call(userId, PortalProtocol.launch(waiting.screen().packageName()), DIRECT_COMMAND_WAIT);
+        settle();
+        now = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+      }
+      var target = now.node(waiting.node());
+      boolean unchanged = sameDirectScreen(waiting.screen(), now) && waiting.screen().nodes().equals(now.nodes());
+      if (returnedFromCard) unchanged = sameSendContent(waiting.screen(), now);
+      if (task.cancelled || !unchanged || !now.strictInput() || !directSendCandidate(now, target))
+        return Result.of(Status.FAILED, "화면이나 입력 내용이 바뀌어 전송하지 않았어요. 다시 확인하세요.");
+      String draft = now.nodes().stream().filter(PhoneScreen.Node::editable).findFirst().orElseThrow().label();
+      links.call(userId, PortalProtocol.approvedSend(now, target, draft), DIRECT_COMMAND_WAIT);
+      log(userId, runId, 1, "direct_owner_send", "command_sent");
+      settle();
+      var after = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+      return Result.of(Status.DONE, "승인한 전송 버튼을 한 번 눌렀어요. 실제 전송 결과는 화면에서 확인하세요.").seen(after.title());
+    } catch (PhonePortalConnections.Refused | PhonePortalConnections.Offline failure) {
+      return Result.of(Status.FAILED, "전송 여부를 확인할 수 없어요. 중복 전송하지 말고 화면을 확인하세요.");
+    } finally {
+      running.remove(userId, task);
+    }
   }
 
   /** 승인 뒤 이어 가는 작업을 붙잡아 둘 시간(대화에는 「이어서 하는 중」을 바로 주고, 결과는 late로 올린다). */
@@ -1933,6 +2102,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    */
   @Override
   public Result approve(long userId, String pendingId) {
+    var send = directSends.get(userId);
+    if (send != null && send.id().equals(pendingId)) return approveDirectSend(userId, send);
     var waiting = pendingId == null ? null : pending.get(pendingId);
     var once = approveOnce(userId, pendingId);
     if (waiting == null || waiting.userId() != userId || waiting.late() == null || waiting.goal() == null) return once;
@@ -2964,5 +3135,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var now = clock.instant();
     pending.values().removeIf(p -> !p.expires().isAfter(now));
     directScreens.values().removeIf(p -> !p.expires().isAfter(now));
+    directSends.values().removeIf(p -> !p.expires().isAfter(now));
   }
 }

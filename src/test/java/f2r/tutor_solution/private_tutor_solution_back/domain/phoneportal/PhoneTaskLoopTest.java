@@ -1207,6 +1207,113 @@ class PhoneTaskLoopTest {
     assertThat(observations).isEmpty();
   }
 
+  private static String strictState(String app, boolean keyboard, String... fields) {
+    return state(app, fields).replace("\"keyboardVisible\":false", "\"strictInput\":true,\"keyboardVisible\":" + keyboard);
+  }
+
+  private static String focusedComposer(String text) {
+    return node("android.view.View", text, "메시지 보내기", "com.example:id/message_input", 1700, false, false, false)
+        .replace("\"isEditable\":false", "\"isEditable\":false,\"isFocusable\":true,\"supportsSetText\":true,\"isFocused\":true");
+  }
+
+  @Test
+  void givenNonClickableFocusedComposer_whenTypingWithoutNode_thenOnlyInputAndFreshTextAndPicture() {
+    // given: the same accessibility contract in three independent app fixtures, not physical-device validation.
+    for (String app : List.of("피클", "카카오톡", "네이버")) {
+      var start = strictState(app, true, focusedComposer(""), button("전송", 1800));
+      var after = strictState(app, true, focusedComposer("코디 입력 시험"), button("전송", 1800));
+      var current = new String[] {start};
+      var phone = phone(7, start).answer("state", params -> current[0])
+          .answer("keyboard/input_focused", params -> { current[0] = after; return "\"ok\""; });
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", true);
+
+      // when
+      var typed = loop.directStep(7, "muse", read.screenId(), null, "type", "코디 입력 시험", true);
+
+      // then
+      assertThat(read.targets()).anyMatch(t -> t.editable() && t.focused() && t.label().equals("메시지 보내기"));
+      assertThat(typed.outcome()).isEqualTo("ACTED");
+      assertThat(typed.screen().lines()).anyMatch(line -> line.contains("코디 입력 시험"));
+      assertThat(typed.screen().screenshot()).isNotNull();
+      assertThat(phone.methods()).contains("keyboard/input_focused").doesNotContain("tap", "button/send_approved", "keyboard/enter");
+    }
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenAmbiguousOrUnfocusedInput_whenTyping_thenReturnsSpecificReasonAndDoesNotType() {
+    // given / when / then
+    var loop = loop(5, 60);
+    var field = focusedComposer("");
+    var cases = Map.of("node_required", strictState("피클", true, field, field.replace("1700", "1500").replace("1800", "1600")),
+        "no_focused_input", strictState("피클", true, field.replace("\"isFocused\":true", "\"isFocused\":false")),
+        "keyboard_not_open", strictState("피클", false, field));
+    for (var entry : cases.entrySet()) {
+      var phone = phone(7, entry.getValue());
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      assertThat(loop.directStep(7, "muse", read.screenId(), null, "type", "시험", false).outcome()).isEqualTo(entry.getKey());
+      assertThat(phone.methods()).doesNotContain("keyboard/input", "keyboard/input_focused", "tap");
+    }
+  }
+
+  @Test
+  void givenSendButton_whenAgentRequestsTap_thenOnlyActualOwnerApprovalSendsOnce() {
+    // given
+    var state = strictState("피클", true, focusedComposer("코디 입력 시험"), button("전송", 1800));
+    var phone = phone(7, state);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::requiresApproval).findFirst().orElseThrow();
+
+    // when
+    var request = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+    // then
+    assertThat(request.outcome()).isEqualTo("AWAITING_OWNER");
+    assertThat(request.approval().status()).isEqualTo(Status.NEEDS_APPROVAL);
+    assertThat(request.approval().summary()).contains("코디 입력 시험");
+    var pending = request.approval().pendingId();
+    assertThat(loop.approveExternal(7, pending).status()).isEqualTo(Status.FAILED);
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+    assertThat(loop.approve(7, pending).status()).isEqualTo(Status.DONE);
+    assertThat(loop.approve(7, pending).status()).isEqualTo(Status.FAILED);
+    assertThat(phone.methods().stream().filter("button/send_approved"::equals).count()).isEqualTo(1);
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenChangedDraft_whenOwnerApproves_thenNeverSends() {
+    // given
+    var screen = new String[] {strictState("피클", true, focusedComposer("원래 글"), button("전송", 1800))};
+    var phone = phone(7, screen[0]).answer("state", params -> screen[0]);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var button = read.targets().stream().filter(PhoneTaskRunner.TapTarget::requiresApproval).findFirst().orElseThrow();
+    var request = loop.directStep(7, "muse", read.screenId(), button.node(), "tap", "", false);
+    screen[0] = strictState("피클", true, focusedComposer("변경된 글"), button("전송", 1800));
+
+    // when / then
+    assertThat(loop.approve(7, request.approval().pendingId()).status()).isEqualTo(Status.FAILED);
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+  }
+
+  @Test
+  void givenFreshPicture_whenFocusingSpot_thenOnlyVerifiedInputFocusCommand() {
+    // given
+    var phone = phone(7, strictState("피클", false, button("전송", 1800)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", true);
+
+    // when
+    var step = loop.directStep(7, "muse", read.screenId(), null, "focus_spot", "300,700", false);
+
+    // then
+    assertThat(step.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).contains("keyboard/focus_at").doesNotContain("tap", "button/send_approved");
+    assertThat(observations).isEmpty();
+  }
+
   @Test
   void givenSensitiveButton_whenDirectStepTargetsIt_thenHumanRequiredWithoutTapOrModelCall() {
     // given
