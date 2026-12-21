@@ -157,6 +157,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** 한 작업 안에서 연결 바뀜(다시 붙음)·일시 접근성 거절(지금은 켜짐)을 넘기고 이어 가는 횟수 상한. */
   static final int MAX_RECOVERIES = 3;
   private final Map<Long, Task> running = new ConcurrentHashMap<>();
+  private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
+  private static final Duration DIRECT_COMMAND_WAIT = Duration.ofSeconds(5);
+  private static final String DIRECT_ORIGIN = "external-single-step";
+  private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires) {}
+  private final Map<Long, DirectScreen> directScreens = new ConcurrentHashMap<>();
   /**
    * 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 거절 때 도우미에 지금 상태를 다시 물어 꺼짐·멈춤이 확인될 때만 남기고,
    * 다음 화면 읽기가 성공하거나 다시 물어 켜짐이면 지운다({@link #snapshot}도 다시 묻는다).
@@ -580,7 +585,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     var task = acquire(userId, goal, origin, late);
     if (task == null) {
       var other = running.get(userId);
-      if (other == null || wait == null) return busy(userId);
+      if (other == null || wait == null || DIRECT_ORIGIN.equals(other.origin)) return busy(userId);
       // 같은 대화 턴이 다시 부르면(도구 호출이 끊겨 다시 부른 경우 포함) 자기 작업에 붙는다. 다른 턴이면 붙어 기다린 뒤 진행 상황을 준다.
       boolean same = origin != null && origin.equals(other.origin);
       var result = await(other, wait);
@@ -1731,6 +1736,99 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
   }
 
+  /** 외부 비서가 고른 동작만 수행한다. 목표·두뇌·다음 동작 선택은 이 경로에 없다. */
+  @Override
+  public DirectStep directStep(long userId, String grantId, String screenId, Integer node, boolean includeScreenshot) {
+    var stop = blocked(userId, "");
+    if (stop != null) return DirectStep.unavailable(stop.status(), stop.summary(), false, "UNAVAILABLE");
+    var reservation = new Task("외부 비서 한 동작", DIRECT_ORIGIN, clock.instant(), null);
+    if (running.putIfAbsent(userId, reservation) != null)
+      return DirectStep.unavailable(Status.BUSY, "다른 휴대폰 작업이 진행 중이에요.", false, "BUSY");
+
+    String runId = UUID.randomUUID().toString();
+    boolean tapAttempted = false;
+    String action = node == null ? "direct_screen" : "direct_tap";
+    try {
+      var previous = directScreens.get(userId);
+      boolean issued = node != null && previous != null && previous.grantId().equals(grantId)
+          && previous.id().equals(screenId) && previous.expires().isAfter(clock.instant())
+          && directScreens.remove(userId, previous);
+      // 실제 앞 화면만 읽는다. 다른 앱을 열거나 코디로 돌아가지 않는다.
+      var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+      accessibilityOff.remove(userId);
+      String outcome = "READY";
+      if (node != null) {
+        if (reservation.cancelled || !issued || !sameDirectTarget(previous.screen(), screen, node)) {
+          outcome = "STALE";
+        } else if (!directTargetAllowed(screen, screen.node(node))) {
+          outcome = "HUMAN_REQUIRED";
+        } else {
+          var target = screen.node(node);
+          tapAttempted = true;
+          links.call(userId, PortalProtocol.tap(target.centerX(), target.centerY()), DIRECT_COMMAND_WAIT);
+          log(userId, runId, 1, action, "tap_sent");
+          settle();
+          screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+          outcome = "TAPPED";
+        }
+      }
+
+      byte[] jpeg = includeScreenshot ? directPicture(userId, screen) : null;
+      var visible = screen;
+      var targets = visible.nodes().stream().filter(target -> directTargetAllowed(visible, target))
+          .map(target -> new TapTarget(target.n(), target.actionText())).toList();
+      String id = UUID.randomUUID().toString();
+      directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW)));
+      log(userId, runId, tapAttempted ? 1 : 0, action, outcome.toLowerCase(Locale.ROOT));
+      var read = new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(),
+          screen.title(), screen.readable(), jpeg);
+      return new DirectStep(read, outcome, id, targets);
+    } catch (PhonePortalConnections.Offline offline) {
+      access.markNeeded(userId, "");
+      log(userId, runId, 0, action, "offline");
+      return DirectStep.unavailable(Status.OFFLINE, "휴대폰 연결이 끊겼어요. 화면을 다시 읽어 확인하세요.",
+          false, tapAttempted ? "UNCONFIRMED" : "UNAVAILABLE");
+    } catch (PhonePortalConnections.Refused refused) {
+      boolean off = noteRefusal(userId, refused);
+      if (off) access.markNeeded(userId, "");
+      log(userId, runId, 0, action, "refused");
+      return DirectStep.unavailable(Status.FAILED, refusal(refused.getMessage(), off),
+          off, tapAttempted ? "UNCONFIRMED" : "UNAVAILABLE");
+    } finally {
+      running.remove(userId, reservation);
+    }
+  }
+
+  private byte[] directPicture(long userId, PhoneScreen screen) {
+    try {
+      var png = links.call(userId, PortalProtocol.screenshot(), DIRECT_COMMAND_WAIT);
+      return PhoneScreenshots.masked(png.asText(""), screen.width(), screen.height(), screen.passwordRects());
+    } catch (PhonePortalConnections.Refused noPicture) {
+      return null;
+    }
+  }
+
+  private static boolean sameDirectTarget(PhoneScreen previous, PhoneScreen current, int number) {
+    var expected = previous.node(number);
+    return expected != null && expected.equals(current.node(number))
+        && !current.packageName().isBlank() && previous.packageName().equals(current.packageName())
+        && previous.width() == current.width() && previous.height() == current.height()
+        && previous.keyboard() == current.keyboard() && previous.title().equals(current.title());
+  }
+
+  private static final java.util.regex.Pattern DIRECT_HUMAN = java.util.regex.Pattern.compile(
+      "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
+
+  private static boolean directTargetAllowed(PhoneScreen screen, PhoneScreen.Node target) {
+    return target != null && target.clickable() && !target.actionText().isBlank() && !screen.packageName().isBlank()
+        && target.centerX() >= 0 && target.centerX() < screen.width()
+        && target.centerY() >= 0 && target.centerY() < screen.height()
+        && !PhoneSafety.passwordField(target) && !PhoneSafety.loginField(target)
+        && !PhoneSafety.finalAction(target) && !PhoneSafety.neverDuringInvite(target)
+        && !PhoneSafety.sponsoredInstall(screen, target) && !DIRECT_HUMAN.matcher(target.actionText().strip()).matches()
+        && screen.nodes().stream().noneMatch(PhoneSafety::passwordField);
+  }
+
   /** 승인 뒤 이어 가는 작업을 붙잡아 둘 시간(대화에는 「이어서 하는 중」을 바로 주고, 결과는 late로 올린다). */
   static final Duration CONTINUE_WAIT = Duration.ofMillis(200);
 
@@ -2768,5 +2866,6 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   void expire() {
     var now = clock.instant();
     pending.values().removeIf(p -> !p.expires().isAfter(now));
+    directScreens.values().removeIf(p -> !p.expires().isAfter(now));
   }
 }
