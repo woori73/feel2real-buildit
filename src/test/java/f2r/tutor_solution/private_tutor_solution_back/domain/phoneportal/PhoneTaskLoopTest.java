@@ -1069,6 +1069,75 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenExternalAgentSelectsNode_whenDirectStepRuns_thenTapsOnceReturnsFreshScreenAndNeverCallsBrain() {
+    // given
+    var front = new String[] {state("홈", button("검색", 300))};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("tap", params -> {
+      front[0] = state("검색", button("도움말", 300));
+      return "ok";
+    });
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.directStep(7, "gemini", null, null, false);
+    int node = read.targets().getFirst().node();
+    var tapped = loop.directStep(7, "gemini", read.screenId(), node, true);
+    var replay = loop.directStep(7, "gemini", read.screenId(), node, false);
+
+    // then
+    assertThat(read.screen().screenshot()).isNull();
+    assertThat(read.targets().getFirst().label()).isEqualTo("검색");
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(tapped.screen().lines()).contains("[버튼] 도움말");
+    assertThat(tapped.screen().screenshot()).isNotNull();
+    assertThat(tapped.screenId()).isNotEqualTo(read.screenId());
+    assertThat(replay.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).containsExactly("state", "state", "tap", "state", "screenshot", "state");
+    assertThat(observations).isEmpty();
+    assertThat(store.screens).isEmpty();
+  }
+
+  @Test
+  void givenPriorScreenChangesOrGrantDiffers_whenExternalAgentTaps_thenNoTapOrModelCall() {
+    // given
+    var front = new String[] {state("홈", button("검색", 300))};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, false);
+    int node = read.targets().getFirst().node();
+
+    // when
+    var wrongGrant = loop.directStep(7, "muse", read.screenId(), node, false);
+    var fresh = loop.directStep(7, "gemini", null, null, false);
+    front[0] = state("홈", button("메뉴", 300));
+    var changed = loop.directStep(7, "gemini", fresh.screenId(), node, false);
+
+    // then
+    assertThat(wrongGrant.outcome()).isEqualTo("STALE");
+    assertThat(changed.outcome()).isEqualTo("STALE");
+    assertThat(changed.screen().lines()).contains("[버튼] 메뉴");
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenSensitiveButton_whenDirectStepTargetsIt_thenHumanRequiredWithoutTapOrModelCall() {
+    // given
+    var phone = phone(7, state("앱", button("결제", 300)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, false);
+
+    // when
+    var result = loop.directStep(7, "gemini", read.screenId(), 1, false);
+
+    // then
+    assertThat(read.targets()).isEmpty();
+    assertThat(result.outcome()).isEqualTo("HUMAN_REQUIRED");
+    assertThat(phone.methods()).containsExactly("state", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenHelperConnected_whenReadingScreen_thenTextAndMaskedPhotoWithoutTapsOrStoredScreens() {
     // given
     var phone = phone(7, stateIn("com.kakao.talk", "카카오톡", text("엄마", 120), text("오늘 7시에 와", 600),
