@@ -213,6 +213,9 @@ public class CodiAgentMcp {
       var done = phoneTasks.approve(owner, pending);
       return externalPhoneReply(done, false);
     }
+    if (!phoneTasks.modelPlanningEnabled())
+      return Map.of("status", "OFF", "summary", "코디 서버의 휴대폰 모델 판단이 꺼져 있어요. codi_phone_step으로 직접 판단하고 한 동작씩 실행하세요.",
+          "modelCalls", 0);
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
     long academy = access.requireAcademy(principal);
@@ -234,15 +237,27 @@ public class CodiAgentMcp {
   }
 
   private Object externalPhoneStep(McpOAuth.Identity identity, JsonNode args) {
-    boolean hasId = args.has("screenId"), hasNode = args.has("node");
     var id = args.path("screenId");
     var node = args.path("node");
-    if (hasId != hasNode || (hasId && (!id.isString() || id.asText().isBlank() || id.asText().length() > 36
-        || !node.isIntegralNumber() || !node.canConvertToInt() || node.asInt() < 1 || node.asInt() > 150))
+    var input = args.path("value");
+    String action = args.path("action").asText(args.has("node") ? "tap" : "screen");
+    String value = input.asText("").strip();
+    boolean validAction = switch (action) {
+      case "screen" -> !args.has("screenId") && !args.has("node") && !args.has("value");
+      case "tap" -> node.isIntegralNumber() && node.canConvertToInt() && node.asInt() > 0
+          && node.asInt() <= 150 && !args.has("value");
+      case "back" -> !args.has("node") && !args.has("value");
+      case "scroll" -> input.isString() && Set.of("up", "down", "left", "right").contains(value) && !args.has("node");
+      case "open_app" -> input.isString() && !value.isBlank() && value.length() <= 100 && !args.has("node");
+      case "open_link" -> input.isString() && value.length() <= 1000 && validDirectLink(value) && !args.has("node");
+      default -> false;
+    };
+    if (!validAction || (!"screen".equals(action) && (!id.isString() || id.asText().isBlank() || id.asText().length() > 36))
+        || (args.has("action") && !args.path("action").isString())
         || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
       throw McpOAuth.error(400, "invalid_phone_step");
     var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
-        hasId ? id.asText() : null, hasNode ? node.asInt() : null, args.path("includeScreenshot").asBoolean(true));
+        id.asText(null), "tap".equals(action) ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
     var reply = screenReadReply(step.screen());
     reply.put("stepOutcome", step.outcome());
     reply.put("modelCalls", 0);
@@ -252,6 +267,15 @@ public class CodiAgentMcp {
           .map(target -> Map.of("node", target.node(), "label", McpRedaction.withoutCredentials(target.label()))).toList());
     }
     return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
+  }
+
+  private static boolean validDirectLink(String text) {
+    try {
+      var uri = java.net.URI.create(text);
+      return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
+    } catch (IllegalArgumentException malformed) {
+      return false;
+    }
   }
 
   /** 바깥 Claude에 돌려줄 휴대폰 작업 결과 글. 승인이 필요하면 코디 앱 대화의 카드를 안내한다. */
