@@ -8,6 +8,10 @@ on:
     types: [completed]
   workflow_dispatch:
     inputs:
+      emergency_reviewed_sha:
+        description: '승인된 긴급 요청의 전체 main 커밋 SHA'
+        required: false
+        type: string
       counseling_model:
         description: '사이트 AI 모델: unchanged=유지, luna=전체 Luna, meta=기존 라우팅으로 복귀'
         required: false
@@ -116,6 +120,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           DISPATCH_SHA: ${{ github.sha }}
+          DISPATCH_REF: ${{ github.ref }}
+          EMERGENCY_SHA: ${{ inputs.emergency_reviewed_sha }}
           CI_SHA: ${{ github.event.workflow_run.head_sha }}
           CI_BRANCH: ${{ github.event.workflow_run.head_branch }}
           CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
@@ -127,6 +133,11 @@ jobs:
             echo "auto deploy — CI run=$CI_RUN_URL branch=$CI_BRANCH conclusion=$CI_CONCLUSION"
           else
             SHA="$DISPATCH_SHA"
+            if [[ -n "$EMERGENCY_SHA" ]] &&
+                [[ "$DISPATCH_REF" != "refs/heads/main" || "$EMERGENCY_SHA" != "$DISPATCH_SHA" ]]; then
+              echo "::error::Emergency request no longer matches the reviewed main commit."
+              exit 1
+            fi
             echo "manual redeploy via workflow_dispatch"
           fi
           if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
