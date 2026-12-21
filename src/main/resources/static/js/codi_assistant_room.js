@@ -441,7 +441,9 @@
     const box = $('codiRoomLinkNewList');
     box.replaceChildren();
     for (const link of issued) {
-      const text = instructionText(link.label, link.url);
+      const text = link.phoneControl
+        ? link.url + '\n이 일회용 등록 링크를 내장 브라우저에서 열고 「이 브라우저에서 코디 손 연결」을 누른 뒤 이동한 제어 페이지 주소를 저장해 줘. 원장님이 승인한 앱만 화면을 읽고 한 동작씩 제어해. 다른 비서에게 등록 링크를 전달하거나 비서방에 올리지 마. 실제 성공 결과만 보고해.'
+        : instructionText(link.label, link.url);
       const item = doc.createElement('li');
       const title = doc.createElement('strong');
       title.textContent = link.label;
@@ -628,6 +630,17 @@
     if (!label) return;
     await makeLinks('/links', { label });
     $('codiRoomLinkLabel').value = '';
+  });
+
+  $('codiRoomPhoneLinkForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const provider = $('codiRoomPhoneProvider').value;
+    const options = Array.from($('codiRoomPhoneApps').selectedOptions);
+    if (!options.length) return;
+    const name = provider === 'bird' ? '네이버 버드' : '피클';
+    if (!root.confirm(name + ' 내장 브라우저에 다음 앱의 지속 화면 글 조회 및 직접 조작 권한을 허용할까요?\n'
+        + options.map(o => o.textContent).join(', ') + '\n같은 비서의 이전 웹 손 연결은 해제됩니다. 코디 손을 끄거나 링크 목록에서 해제할 수 있습니다.')) return;
+    await makeLinks('/phone-links', { provider, packages: options.map(o => o.value), confirmed: true });
   });
 
   // 보통 코디 대화로 보낸다(코디 입력창을 채우고 보내기). 대화가 준비되지 않았으면 입력창만 채운다.

@@ -2470,3 +2470,7 @@ JPA Entity 없이 JDBC(`JdbcPhonePortalStore`)로만 쓴다. 상세: docs/codi/C
 V1199의 `codi_delegations`와 Entity `CodiDelegation`은 위임 1회마다 원장·학원·대화·계획 카드 UUID, 비서 번호(1~10, V1207에서 1~5 CHECK를 `ck_codi_delegations_slot` 1~10으로 넓힘), 계획의 구분 요약, 공유 화면을 연 시각을 보관한다. 같은 위임 UUID 재전송은 최초 시각을 유지한다. 설치 앱 이름·패키지·별칭은 기기에만 있다. 위임 표에는 지시문과 결과 원문을 넣는 열이 없다.
 
 상태는 WAITING, RETURNED, EXPIRED다. 30분이 지나면 EXPIRED로 표시한다. 늦은 결과는 원장이 위임을 직접 골라 연결할 수 있다. 취소는 dismissed로 표시하고 후보에서 뺀다. 같은 원장·학원에서 하나의 수신 UUID는 하나의 위임에만 연결된다. notified는 같은 건의 시간 초과 안내를 한 번만 표시하기 위한 값이다.
+
+
+### 비서방 웹 코디 손 grant
+기존 `assistant_room_links` 행을 재사용하고 별도 prefix/서버 발급 토큰 해시로 일반 글쓰기 링크와 구별한다. 승인 앱 목록은 토큰 해시에 결합되어 변조할 수 없다. 짧은 등록 티켓은 DB 행 잠금으로 단 1회 교환되며, 이후 브라우저 전용 쿠키로 인증한다. 토큰 원문은 DB에 저장하지 않고 기존 해제/닫힘/전체 끄기 수명주기를 이용한다. 동일 비서 재등록은 이전 grant 폐기. 휴대폰 조작은 소유자와 grant·최신 화면·허용 앱을 다시 확인한다.

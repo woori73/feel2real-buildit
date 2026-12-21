@@ -1751,6 +1751,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   @Override
   public DirectStep directStep(long userId, String grantId, String screenId, Integer node,
       String action, String value, boolean includeScreenshot) {
+    return directStepInternal(userId, grantId, screenId, node, action, value, includeScreenshot, null);
+  }
+
+  @Override
+  public DirectStep scopedDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, java.util.Set<String> packages) {
+    if (packages == null || packages.isEmpty()
+        || !java.util.Set.of("screen", "open_app", "tap", "back", "scroll").contains(action)
+        || ("open_app".equals(action) && !packages.contains(value)))
+      return DirectStep.unavailable(Status.FAILED, "승인된 앱과 동작만 사용할 수 있어요.", false, "UNAVAILABLE");
+    // Browser path intentionally does not request pixels: app-bound capture must be enforced on-device before enabling it.
+    return directStepInternal(userId, grantId, screenId, node, action, value, false, java.util.Set.copyOf(packages));
+  }
+
+  private DirectStep directStepInternal(long userId, String grantId, String screenId, Integer node,
+      String action, String value, boolean includeScreenshot, java.util.Set<String> packages) {
     var stop = blocked(userId, "");
     if (stop != null) return DirectStep.unavailable(stop.status(), stop.summary(), false, "UNAVAILABLE");
     var reservation = new Task("외부 비서 한 동작", DIRECT_ORIGIN, clock.instant(), null);
@@ -1776,10 +1792,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             || (targeted && (node == null || previous.screen().node(node) == null
                 || !previous.screen().node(node).equals(screen.node(node))))) {
           outcome = "STALE";
+        } else if (packages != null && !"open_app".equals(action) && !webScopeVisible(screen, packages)) {
+          outcome = "HUMAN_REQUIRED";
         } else if (targeted && !directTargetAllowed(screen, screen.node(node))) {
           outcome = "HUMAN_REQUIRED";
         } else {
-          var command = directCommand(userId, screen, action, value, node);
+          // Browser grants may open only the exact approved package, never a matching app label.
+          var command = packages != null && "open_app".equals(action)
+              ? directScopedOpenApp(userId, value) : directCommand(userId, screen, action, value, node);
           if (command == null) {
             outcome = "TARGET_UNAVAILABLE";
           } else if (reservation.cancelled) {
@@ -1796,6 +1816,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       }
 
       byte[] jpeg = includeScreenshot ? directPicture(userId, screen) : null;
+      if (packages != null && !webScopeVisible(screen, packages)) {
+        // Preserve only the opaque screen reference for opening an approved app; no other app name, title, text, target or image.
+        String id = UUID.randomUUID().toString();
+        directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW)));
+        log(userId, runId, attempted ? 1 : 0, event, "outside_web_scope");
+        var hidden = new ScreenRead(Status.DONE, "승인한 앱 밖이거나 사람이 직접 처리할 화면입니다.", false,
+            "", "", "", List.of(), null);
+        return new DirectStep(hidden, "OUTSIDE_SCOPE", id, List.of());
+      }
       var visible = screen;
       var targets = visible.nodes().stream().filter(target -> directTargetAllowed(visible, target))
           .map(target -> new TapTarget(target.n(), directLabel(target), target.editable())).toList();
@@ -1821,6 +1850,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
   }
 
+  private static boolean webScopeVisible(PhoneScreen screen, java.util.Set<String> packages) {
+    return packages.contains(screen.packageName())
+        && screen.nodes().stream().noneMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n));
+  }
+
   private byte[] directPicture(long userId, PhoneScreen screen) {
     try {
       var png = links.call(userId, PortalProtocol.screenshot(), DIRECT_COMMAND_WAIT);
@@ -1828,6 +1862,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (PhonePortalConnections.Refused noPicture) {
       return null;
     }
+  }
+
+  private PortalProtocol.Command directScopedOpenApp(long userId, String packageName) {
+    return list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT)).stream()
+        .anyMatch(app -> packageName.equals(app.path("packageName").asText("")))
+        ? PortalProtocol.launch(packageName) : null;
   }
 
   private PortalProtocol.Command directCommand(long userId, PhoneScreen screen, String action, String value, Integer node) {
