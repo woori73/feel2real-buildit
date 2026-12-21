@@ -240,12 +240,15 @@ public class CodiAgentMcp {
     var id = args.path("screenId");
     var node = args.path("node");
     var input = args.path("value");
+    var x = args.path("x");
+    var y = args.path("y");
     String action = args.path("action").asText(args.has("node") ? "tap" : "screen");
     String value = input.asText("").strip();
     boolean validNode = node.isIntegralNumber() && node.canConvertToInt() && node.asInt() > 0 && node.asInt() <= 150;
     boolean validAction = switch (action) {
       case "screen" -> !args.has("screenId") && !args.has("node") && !args.has("value");
       case "tap", "long_press" -> validNode && !args.has("value");
+      case "tap_spot" -> !args.has("node") && !args.has("value") && validDirectCoordinate(x) && validDirectCoordinate(y);
       case "type" -> validNode && input.isString() && !value.isBlank() && value.length() <= 1000
           && McpRedaction.withoutCredentials(value).equals(value);
       case "back", "home" -> !args.has("node") && !args.has("value");
@@ -254,12 +257,20 @@ public class CodiAgentMcp {
       case "open_link" -> input.isString() && value.length() <= 1000 && validDirectLink(value) && !args.has("node");
       default -> false;
     };
-    if (!validAction || (!"screen".equals(action) && (!id.isString() || id.asText().isBlank() || id.asText().length() > 36))
+    if (!validAction || (!"tap_spot".equals(action) && (args.has("x") || args.has("y"))) || (!"screen".equals(action) && (!id.isString() || id.asText().isBlank() || id.asText().length() > 36))
         || (args.has("action") && !args.path("action").isString())
         || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
       throw McpOAuth.error(400, "invalid_phone_step");
-    var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
-        id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
+    // 기존 손 제어는 업무 공간을 요구하지 않는다. 공간 확인이 불가능하면 AI 질문 전송 예외만 닫는다.
+    Long workspace;
+    try {
+      workspace = access.workspace(identity.principal());
+    } catch (RuntimeException unavailable) {
+      workspace = null;
+    }
+    var step = phoneTasks.directStep(identity.principal().userId(), workspace, identity.grantId(),
+        id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true),
+        "tap_spot".equals(action) ? x.asInt() : null, "tap_spot".equals(action) ? y.asInt() : null);
     var reply = screenReadReply(step.screen());
     reply.put("stepOutcome", step.outcome());
     reply.put("modelCalls", 0);
@@ -270,6 +281,10 @@ public class CodiAgentMcp {
               "editable", target.editable())).toList());
     }
     return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
+  }
+
+  private static boolean validDirectCoordinate(JsonNode value) {
+    return value.isIntegralNumber() && value.canConvertToInt() && value.asInt() >= 0 && value.asInt() <= 999;
   }
 
   private static boolean validDirectLink(String text) {

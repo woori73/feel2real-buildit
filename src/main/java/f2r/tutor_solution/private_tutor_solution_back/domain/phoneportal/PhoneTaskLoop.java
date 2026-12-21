@@ -168,7 +168,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
   private static final Duration DIRECT_COMMAND_WAIT = Duration.ofSeconds(5);
   private static final String DIRECT_ORIGIN = "external-single-step";
-  private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires) {}
+  // 저장하는 초안 표지는 글 자체가 아니라 해시와 만료 시각이다. 같은 허가의 짧은 화면 순서에서만 유효.
+  private record DirectDraft(Long academy, String digest, Instant expires) {}
+  private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires,
+      DirectDraft draft, String pictureDigest) {}
   private final Map<Long, DirectScreen> directScreens = new ConcurrentHashMap<>();
   /**
    * 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 거절 때 도우미에 지금 상태를 다시 물어 꺼짐·멈춤이 확인될 때만 남기고,
@@ -1751,6 +1754,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   @Override
   public DirectStep directStep(long userId, String grantId, String screenId, Integer node,
       String action, String value, boolean includeScreenshot) {
+    return directStep(userId, null, grantId, screenId, node, action, value, includeScreenshot, null, null);
+  }
+
+  @Override
+  public DirectStep directStep(long userId, Long academy, String grantId, String screenId, Integer node,
+      String action, String value, boolean includeScreenshot, Integer x, Integer y) {
     var stop = blocked(userId, "");
     if (stop != null) return DirectStep.unavailable(stop.status(), stop.summary(), false, "UNAVAILABLE");
     var reservation = new Task("외부 비서 한 동작", DIRECT_ORIGIN, clock.instant(), null);
@@ -1762,45 +1771,70 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     boolean readOnly = "screen".equals(action);
     String event = readOnly ? "direct_screen" : "direct_" + action;
     try {
-      var previous = directScreens.get(userId);
-      boolean issued = !readOnly && previous != null && previous.grantId().equals(grantId)
-          && previous.id().equals(screenId) && previous.expires().isAfter(clock.instant())
-          && directScreens.remove(userId, previous);
+      var previous = directScreens.remove(userId);
+      boolean sameGrant = previous != null && previous.grantId().equals(grantId)
+          && previous.expires().isAfter(clock.instant());
+      boolean issued = !readOnly && sameGrant && previous.id().equals(screenId);
       // 실제 앞 화면만 읽는다. 다른 앱을 열거나 코디로 돌아가지 않는다.
       var screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
       accessibilityOff.remove(userId);
       String outcome = "READY";
+      DirectDraft priorDraft = sameGrant && sameDirectScreen(previous.screen(), screen)
+          && directDraftMatches(academy, screen, previous.draft()) ? previous.draft() : null;
+      DirectDraft draft = readOnly ? priorDraft : null; // 모든 실제 동작은 이전 초안을 소모한다.
       if (!readOnly) {
-        boolean targeted = "tap".equals(action) || "type".equals(action) || "long_press".equals(action);
+        boolean spot = "tap_spot".equals(action);
+        boolean tapping = spot || "tap".equals(action);
+        boolean targeted = tapping || "type".equals(action) || "long_press".equals(action);
+        if (spot && issued) node = directSpotNode(previous, screen, x, y);
         if (reservation.cancelled || !issued || !sameDirectScreen(previous.screen(), screen)
             || (targeted && (node == null || previous.screen().node(node) == null
-                || !previous.screen().node(node).equals(screen.node(node))))) {
+                || !previous.screen().node(node).equals(screen.node(node))))
+            || (spot && !sameDirectPicture(userId, previous, screen))) {
           outcome = "STALE";
-        } else if (targeted && !directTargetAllowed(screen, screen.node(node))) {
-          outcome = "HUMAN_REQUIRED";
         } else {
-          var command = directCommand(userId, screen, action, value, node);
-          if (command == null) {
-            outcome = "TARGET_UNAVAILABLE";
-          } else if (reservation.cancelled) {
-            outcome = "STALE";
+          var target = targeted ? screen.node(node) : null;
+          var send = tapping ? directSendVerdict(userId, academy, screen, target, priorDraft) : null;
+          boolean sending = send != null && send.auto();
+          if (targeted && !directTargetAllowed(screen, target) && !sending) {
+            outcome = "HUMAN_REQUIRED";
           } else {
-            attempted = true;
-            links.call(userId, command, DIRECT_COMMAND_WAIT);
-            log(userId, runId, 1, event, "command_sent");
-            settle();
-            screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
-            outcome = "tap".equals(action) ? "TAPPED" : "ACTED";
+            var command = directCommand(userId, screen, spot ? "tap" : action, value, node);
+            if (command == null) {
+              outcome = "TARGET_UNAVAILABLE";
+            } else if (reservation.cancelled) {
+              outcome = "STALE";
+            } else if (sending && !recordAiSend(userId, runId, send.channel(), chatField(screen).label())) {
+              outcome = "HUMAN_REQUIRED";
+            } else {
+              boolean aiComposer = "type".equals(action) && academy != null && directAiComposer(screen, true);
+              var before = screen;
+              attempted = true;
+              links.call(userId, command, DIRECT_COMMAND_WAIT);
+              log(userId, runId, 1, event, "command_sent");
+              settle();
+              screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+              if (aiComposer && before.packageName().equals(screen.packageName())
+                  && before.title().equals(screen.title()) && directAiComposer(screen, false)) {
+                var candidate = new DirectDraft(academy, directDigest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    clock.instant().plus(DIRECT_SCREEN_WINDOW));
+                if (directDraftMatches(academy, screen, candidate)) draft = candidate;
+              }
+              outcome = tapping ? "TAPPED" : "ACTED";
+            }
           }
         }
       }
 
       byte[] jpeg = includeScreenshot ? directPicture(userId, screen) : null;
       var visible = screen;
-      var targets = visible.nodes().stream().filter(target -> directTargetAllowed(visible, target))
+      var verifiedDraft = draft;
+      var targets = visible.nodes().stream().filter(target -> directTargetAllowed(visible, target)
+          || directSendAllowed(userId, academy, visible, target, verifiedDraft))
           .map(target -> new TapTarget(target.n(), directLabel(target), target.editable())).toList();
       String id = UUID.randomUUID().toString();
-      directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW)));
+      directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW),
+          draft, jpeg == null ? null : directDigest(jpeg)));
       log(userId, runId, attempted ? 1 : 0, event, outcome.toLowerCase(Locale.ROOT));
       var read = new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(),
           screen.title(), screen.readable(), jpeg);
@@ -1873,14 +1907,92 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   private static boolean directTargetAllowed(PhoneScreen screen, PhoneScreen.Node target) {
+    return directTargetBase(screen, target)
+        && !PhoneSafety.finalAction(target) && !PhoneAiChannels.sendOnly(target);
+  }
+
+  private static boolean directTargetBase(PhoneScreen screen, PhoneScreen.Node target) {
     return target != null && (target.clickable() || target.editable())
         && !directLabel(target).isBlank() && !screen.packageName().isBlank()
         && target.centerX() >= 0 && target.centerX() < screen.width()
         && target.centerY() >= 0 && target.centerY() < screen.height()
         && !PhoneSafety.passwordField(target) && !PhoneSafety.loginField(target)
-        && !PhoneSafety.finalAction(target) && !PhoneSafety.neverDuringInvite(target)
+        && !PhoneSafety.neverDuringInvite(target)
         && !PhoneSafety.sponsoredInstall(screen, target) && !DIRECT_HUMAN.matcher(target.actionText().strip()).matches()
         && screen.nodes().stream().noneMatch(PhoneSafety::passwordField);
+  }
+
+  /** 사진 좌표는 이미 화면에 있던 단 하나의 누름 요소를 고르는 데만 쓴다. 보이지 않는 요소를 추측해 누르지 않는다. */
+  private static Integer directSpotNode(DirectScreen previous, PhoneScreen screen, Integer x, Integer y) {
+    if (previous.pictureDigest() == null || x == null || y == null || x < 0 || y < 40 || x > 999 || y > 999
+        || screen.width() <= 0 || screen.height() <= 0) return null;
+    int px = (int) ((long) x * screen.width() / 1000), py = (int) ((long) y * screen.height() / 1000);
+    var hits = screen.nodes().stream().filter(n -> (n.clickable() || n.editable())
+        && n.left() <= px && px < n.right() && n.top() <= py && py < n.bottom()).toList();
+    if (hits.size() != 1) return null;
+    var target = hits.getFirst();
+    return directUniqueCenter(screen, target) ? target.n() : null;
+  }
+
+  private static boolean directUniqueCenter(PhoneScreen screen, PhoneScreen.Node target) {
+    return screen.nodes().stream().filter(n -> (n.clickable() || n.editable())
+        && n.left() <= target.centerX() && target.centerX() < n.right()
+        && n.top() <= target.centerY() && target.centerY() < n.bottom()).count() == 1;
+  }
+
+  private boolean sameDirectPicture(long userId, DirectScreen previous, PhoneScreen screen) {
+    if (previous.pictureDigest() == null) return false;
+    byte[] current = directPicture(userId, screen);
+    return current != null && previous.pictureDigest().equals(directDigest(current));
+  }
+
+  private static String directDigest(byte[] bytes) {
+    try {
+      return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  /** 전용 AI 앱 패키지만 기본 인정한다. 카톡은 정확한 AI 제목과 입력 안내를 함께 확인한 경우만 초안 표지를 발급한다. */
+  private static boolean directAiComposer(PhoneScreen screen, boolean beforeType) {
+    var field = chatField(screen);
+    if (field == null || screen.nodes().stream().filter(PhoneScreen.Node::editable).count() != 1
+        || screen.nodes().stream().anyMatch(n -> PhoneSafety.passwordField(n) || PhoneSafety.loginField(n))) return false;
+    if (PhoneAiChannels.DEVICE_ASSISTANTS.containsKey(screen.packageName())
+        || PhoneAiChannels.AI_APP_PACKAGES.containsKey(screen.packageName())) return true;
+    if (!"com.kakao.talk".equals(screen.packageName())) return false;
+    boolean title = screen.nodes().stream().anyMatch(n -> !n.editable() && !n.clickable()
+        && n.top() <= screen.height() * PhoneScreen.TITLE_AREA
+        && Set.of("모두의 AI 톡톡박사", "톡톡박사").contains(PhoneAiChannels.normalize(n.label())));
+    if (!title) return false;
+    if (!beforeType) return true;
+    String hint = PhoneAiChannels.normalize(field.hint());
+    String label = PhoneAiChannels.normalize(field.label());
+    return Set.of("톡톡박사에게 물어보세요", "이어서 질문 해주세요", "이어서 질문해주세요").contains(hint)
+        || Set.of("톡톡박사에게 물어보세요", "이어서 질문 해주세요", "이어서 질문해주세요").contains(label);
+  }
+
+  private boolean directDraftMatches(Long academy, PhoneScreen screen, DirectDraft draft) {
+    if (draft == null || academy == null || !academy.equals(draft.academy())
+        || !draft.expires().isAfter(clock.instant()) || !directAiComposer(screen, false)) return false;
+    var text = chatField(screen).label();
+    return !text.isBlank() && text.length() < PhoneScreen.READ_TEXT
+        && directDigest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)).equals(draft.digest());
+  }
+
+  private PhoneAiChannels.Verdict directSendVerdict(long userId, Long academy, PhoneScreen screen,
+      PhoneScreen.Node target, DirectDraft draft) {
+    if (!directTargetBase(screen, target) || !target.clickable() || target.editable()
+        || !directUniqueCenter(screen, target)
+        || !directDraftMatches(academy, screen, draft) || !PhoneAiChannels.sendOnly(target)
+        || !directLabel(target).strip().matches("(?i)전송|보내기|질문하기|send|ask")) return null;
+    return aiChannels.check(userId, academy, screen, target, chatField(screen).label());
+  }
+
+  private boolean directSendAllowed(long userId, Long academy, PhoneScreen screen, PhoneScreen.Node target, DirectDraft draft) {
+    var verdict = directSendVerdict(userId, academy, screen, target, draft);
+    return verdict != null && verdict.auto();
   }
 
   /** 승인 뒤 이어 가는 작업을 붙잡아 둘 시간(대화에는 「이어서 하는 중」을 바로 주고, 결과는 late로 올린다). */

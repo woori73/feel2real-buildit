@@ -280,6 +280,12 @@ public interface PhoneTaskRunner {
     }
   }
 
+  /** 신뢰된 서버 업무 공간과 사진 좌표를 전달한다. 기본 구현에는 권한을 넓히지 않는다. */
+  default DirectStep directStep(long userId, Long academy, String grantId, String screenId, Integer node,
+      String action, String value, boolean includeScreenshot, Integer x, Integer y) {
+    return directStep(userId, grantId, screenId, node, action, value, includeScreenshot);
+  }
+
   /**
    * 휴대폰 자체 비서(빅스비 → 제미나이 → 구글 앱)에게 휴대폰 사용법 한 문장을 글로 묻고 답을 읽어 온다. 같은 기능을 전에 배웠고 마지막 결과가
    * 실패가 아니면 비서에게 묻지 않고 기억에서 준다(refresh=true면 다시 묻는다). returnToCodi면 끝난 뒤 묻기 전 앱으로 돌아간다.

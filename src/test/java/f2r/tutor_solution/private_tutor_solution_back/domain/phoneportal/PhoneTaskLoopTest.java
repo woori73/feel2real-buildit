@@ -1188,6 +1188,124 @@ class PhoneTaskLoopTest {
     assertThat(observations).isEmpty();
   }
 
+  private String directChat(String title, String hint, String draft, String send) {
+    return stateIn("com.kakao.talk", "카카오톡", text(title, 100),
+        node("android.widget.EditText", draft, hint, "", 1300, true, true, false), button(send, 1450))
+        .replace("\"keyboardVisible\":false", "\"keyboardVisible\":true");
+  }
+
+  @Test
+  void givenVerifiedTalkDoctorAndFreshTypedQuestion_whenAgentTapsSend_thenOnlyOneSendAndNoBrain() {
+    // given
+    String title = "모두의 AI 톡톡박사", hint = "톡톡박사에게 물어보세요", question = "서울 대중교통을 알려줘";
+    var front = new String[] {directChat(title, hint, "", "전송")};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("keyboard/input", params -> {
+      front[0] = directChat(title, hint, question, "전송");
+      return "ok";
+    }).answer("tap", params -> {
+      front[0] = directChat(title, hint, "", "전송");
+      return "ok";
+    });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, 0L, "g1", null, null, "screen", "", false, null, null);
+    assertThat(read.targets()).noneMatch(t -> t.label().equals("전송"));
+    int field = read.targets().stream().filter(PhoneTaskRunner.TapTarget::editable).findFirst().orElseThrow().node();
+
+    // when
+    var typed = loop.directStep(7, 0L, "g1", read.screenId(), field, "type", question, false, null, null);
+    int send = typed.targets().stream().filter(t -> t.label().equals("전송")).findFirst().orElseThrow().node();
+    var sent = loop.directStep(7, 0L, "g1", typed.screenId(), send, "tap", "", false, null, null);
+    var replay = loop.directStep(7, 0L, "g1", typed.screenId(), send, "tap", "", false, null, null);
+
+    // then
+    assertThat(sent.outcome()).isEqualTo("TAPPED");
+    assertThat(sent.targets()).noneMatch(t -> t.label().equals("전송"));
+    assertThat(replay.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).filteredOn(m -> m.equals("tap")).hasSize(1);
+    assertThat(store.aiSends).hasSize(1);
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenNormalKakaoChatOrUnverifiedComposerOrPrivateQuestion_whenTyping_thenSendRemainsBlocked() {
+    // given / when
+    for (var example : List.of(
+        List.of("엄마", "메시지 입력", "질문입니다"),
+        List.of("톡톡박사", "메시지 입력", "질문입니다"),
+        List.of("모두의 AI 톡톡박사", "톡톡박사에게 물어보세요", "010-1234-5678 연락처입니다"),
+        List.of("모두의 AI 톡톡박사", "톡톡박사에게 물어보세요", "송금해 줘"))) {
+      String title = example.get(0), hint = example.get(1), q = example.get(2);
+      var front = new String[] {directChat(title, hint, "", "전송")};
+      var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("keyboard/input", params -> {
+        front[0] = directChat(title, hint, q, "전송");
+        return "ok";
+      });
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, 0L, "g1", null, null, "screen", "", false, null, null);
+      int field = read.targets().stream().filter(PhoneTaskRunner.TapTarget::editable).findFirst().orElseThrow().node();
+      var typed = loop.directStep(7, 0L, "g1", read.screenId(), field, "type", q, false, null, null);
+      int send = PhoneScreen.parse(PortalProtocol.JSON.readTree(front[0])).nodes().stream()
+          .filter(n -> n.label().equals("전송")).findFirst().orElseThrow().n();
+      var blocked = loop.directStep(7, 0L, "g1", typed.screenId(), send, "tap", "", false, null, null);
+
+      // then
+      assertThat(typed.targets()).noneMatch(t -> t.label().equals("전송"));
+      assertThat(blocked.outcome()).isEqualTo("HUMAN_REQUIRED");
+      assertThat(phone.methods()).doesNotContain("tap");
+    }
+    assertThat(store.aiSends).isEmpty();
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenTypedQuestion_whenOtherGrantReadsOrDraftChanges_thenNoSendAuthorization() {
+    // given
+    String title = "모두의 AI 톡톡박사", hint = "톡톡박사에게 물어보세요", question = "안녕하세요";
+    var front = new String[] {directChat(title, hint, "", "전송")};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("keyboard/input", params -> {
+      front[0] = directChat(title, hint, question, "전송");
+      return "ok";
+    });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, 0L, "g1", null, null, "screen", "", false, null, null);
+    int field = read.targets().stream().filter(PhoneTaskRunner.TapTarget::editable).findFirst().orElseThrow().node();
+    var typed = loop.directStep(7, 0L, "g1", read.screenId(), field, "type", question, false, null, null);
+    int send = typed.targets().stream().filter(t -> t.label().equals("전송")).findFirst().orElseThrow().node();
+
+    // when
+    front[0] = directChat(title, hint, "다른 질문", "전송");
+    var changed = loop.directStep(7, 0L, "g1", typed.screenId(), send, "tap", "", false, null, null);
+    var second = loop.directStep(7, 0L, "g1", changed.screenId(), field, "type", question, false, null, null);
+    var other = loop.directStep(7, 0L, "g2", null, null, "screen", "", false, null, null);
+    var blocked = loop.directStep(7, 0L, "g2", other.screenId(), send, "tap", "", false, null, null);
+
+    // then
+    assertThat(changed.outcome()).isEqualTo("HUMAN_REQUIRED");
+    assertThat(second.targets()).anyMatch(t -> t.label().equals("전송"));
+    assertThat(other.targets()).noneMatch(t -> t.label().equals("전송"));
+    assertThat(blocked.outcome()).isEqualTo("HUMAN_REQUIRED");
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(store.aiSends).isEmpty();
+  }
+
+  @Test
+  void givenFreshPhotoAndUniqueSafeTarget_whenTapSpot_thenOnlyThatButtonAndNoBlindTap() {
+    // given
+    var phone = phone(7, state("앱", button("검색", 300), button("결제", 600)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, 0L, "g1", null, null, "screen", "", true, null, null);
+
+    // when / then
+    var tapped = loop.directStep(7, 0L, "g1", read.screenId(), null, "tap_spot", "", true, 278, 145);
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    var pay = loop.directStep(7, 0L, "g1", tapped.screenId(), null, "tap_spot", "", true, 278, 270);
+    assertThat(pay.outcome()).isEqualTo("HUMAN_REQUIRED");
+    var empty = loop.directStep(7, 0L, "g1", pay.screenId(), null, "tap_spot", "", false, 900, 900);
+    assertThat(empty.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).filteredOn(m -> m.equals("tap")).hasSize(1);
+    assertThat(observations).isEmpty();
+  }
+
   @Test
   void givenHelperConnected_whenReadingScreen_thenTextAndMaskedPhotoWithoutTapsOrStoredScreens() {
     // given
