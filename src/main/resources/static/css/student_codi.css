@@ -93,7 +93,7 @@ a.sc-chip { text-decoration: none; }
 .sc-math .katex-display { margin: 0; }
 
 /* 탭(2026-12-20): 홈·공부·입시·학원·더보기. 섹션은 data-tab으로 나누고, #scHome[data-on]에 맞는 것만 보인다(hidden과 따로). */
-#scHome[data-on="home"] [data-tab]:not([data-tab="home"]),
+#scHome[data-on="home"] [data-tab]:not([data-tab="home"]):not(#scExamsBox),
 #scHome[data-on="study"] [data-tab]:not([data-tab="study"]),
 #scHome[data-on="admissions"] [data-tab]:not([data-tab="admissions"]),
 #scHome[data-on="academy"] [data-tab]:not([data-tab="academy"]),
