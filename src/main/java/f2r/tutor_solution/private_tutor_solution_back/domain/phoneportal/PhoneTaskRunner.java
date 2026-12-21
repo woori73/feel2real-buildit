@@ -233,6 +233,27 @@ public interface PhoneTaskRunner {
     return ScreenRead.unavailable(Status.FAILED, "화면을 읽을 수 없어요.", false);
   }
 
+  /** 외부 비서가 판단하는 한 번 누르기의 화면과 짧은 유효기간의 화면 번호. */
+  record TapTarget(int node, String label, boolean editable) {}
+  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
+    public DirectStep {
+      targets = List.copyOf(targets);
+    }
+
+    static DirectStep unavailable(Status status, String summary, boolean accessibilityOff, String outcome) {
+      return new DirectStep(ScreenRead.unavailable(status, summary, accessibilityOff), outcome, null, List.of());
+    }
+  }
+
+  default boolean modelPlanningEnabled() {
+    return true;
+  }
+
+  default DirectStep directStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, boolean includeScreenshot) {
+    return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
   /**
    * 휴대폰 자체 비서에게 사용법을 물은 결과. status DONE이면 answer(답 글)·steps(번호 단계, 없으면 빈 목록)·source(bixby·gemini·google).
    * fromMemory: 비서에게 묻지 않고 기억(같은 사용자·기기·기능)에서 꺼냄. learnedAt·lastWorked: 기억한 때와 그 뒤 휴대폰 작업 결과(모르면 null).

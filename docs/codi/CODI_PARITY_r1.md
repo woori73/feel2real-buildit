@@ -30,6 +30,7 @@
 | `codi_ask_assistants` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 ask_assistants) | 실기기 비교 대기 |
 | `codi_phone_continue` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 승인 카드) | 실기기 비교 대기 |
 | `codi_phone_screen` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_screen_read) | 실기기 비교 대기 |
+| `codi_phone_step` | 등록(외부 에이전트의 직접 화면 읽기·한 동작 실행) | 해당 없음(외부 커넥터 전용) | 폴드6 운영 확인 대기 |
 | `codi_phone_task` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_task) | 실기기 비교 대기 |
 | `codi_training_card` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |
 | `codi_training_say` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |

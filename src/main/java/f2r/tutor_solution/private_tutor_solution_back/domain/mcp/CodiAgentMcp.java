@@ -189,6 +189,7 @@ public class CodiAgentMcp {
   public static final String GAME_RULE = " 게임: 대회·랭크전·순위 경쟁이 아닌 취미 게임에서만 대신 플레이합니다."
       + " 대회·랭크전·순위 경쟁 게임은 매크로·치트로 볼 수 있으니 누르지 않고, 화면을 보고 말로 조언만 합니다(사용자에게 그 이유를 한 줄로 알림).";
   public static final String EXT_PHONE_SCREEN = "codi_phone_screen";
+  public static final String EXT_PHONE_STEP = "codi_phone_step";
   public static final String EXT_ASK = "codi_ask_assistants";
   /** 결제·중요한 로그인 앞에서 멈춘 작업을, 사용자가 바깥 Claude 대화에서 동의한 뒤 이어 간다. */
   public static final String EXT_PHONE_CONTINUE = "codi_phone_continue";
@@ -205,12 +206,16 @@ public class CodiAgentMcp {
       var reply = screenReadReply(read);
       return read.screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, read.screenshot());
     }
+    if (EXT_PHONE_STEP.equals(name)) return externalPhoneStep(identity, args);
     if (EXT_PHONE_CONTINUE.equals(name)) {
       String pending = args.path("pending").asText("").strip();
       if (pending.isEmpty()) throw McpOAuth.error(400, "invalid_pending");
       var done = phoneTasks.approve(owner, pending);
       return externalPhoneReply(done, false);
     }
+    if (!phoneTasks.modelPlanningEnabled())
+      return Map.of("status", "OFF", "summary", "코디 서버의 휴대폰 모델 판단이 꺼져 있어요. codi_phone_step으로 직접 판단하고 한 동작씩 실행하세요.",
+          "modelCalls", 0);
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
     long academy = access.requireAcademy(principal);
@@ -229,6 +234,51 @@ public class CodiAgentMcp {
     if (result.screenshots().isEmpty()) return metadata;
     int from = Math.max(0, result.screenshots().size() - PHONE_TASK_MAX_IMAGES);
     return new McpGateway.MultiImageBlocks(metadata, result.screenshots().subList(from, result.screenshots().size()));
+  }
+
+  private Object externalPhoneStep(McpOAuth.Identity identity, JsonNode args) {
+    var id = args.path("screenId");
+    var node = args.path("node");
+    var input = args.path("value");
+    String action = args.path("action").asText(args.has("node") ? "tap" : "screen");
+    String value = input.asText("").strip();
+    boolean validNode = node.isIntegralNumber() && node.canConvertToInt() && node.asInt() > 0 && node.asInt() <= 150;
+    boolean validAction = switch (action) {
+      case "screen" -> !args.has("screenId") && !args.has("node") && !args.has("value");
+      case "tap", "long_press" -> validNode && !args.has("value");
+      case "type" -> validNode && input.isString() && !value.isBlank() && value.length() <= 1000
+          && McpRedaction.withoutCredentials(value).equals(value);
+      case "back", "home" -> !args.has("node") && !args.has("value");
+      case "scroll" -> input.isString() && Set.of("up", "down", "left", "right").contains(value) && !args.has("node");
+      case "open_app" -> input.isString() && !value.isBlank() && value.length() <= 100 && !args.has("node");
+      case "open_link" -> input.isString() && value.length() <= 1000 && validDirectLink(value) && !args.has("node");
+      default -> false;
+    };
+    if (!validAction || (!"screen".equals(action) && (!id.isString() || id.asText().isBlank() || id.asText().length() > 36))
+        || (args.has("action") && !args.path("action").isString())
+        || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
+      throw McpOAuth.error(400, "invalid_phone_step");
+    var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
+        id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
+    var reply = screenReadReply(step.screen());
+    reply.put("stepOutcome", step.outcome());
+    reply.put("modelCalls", 0);
+    if (step.screenId() != null) {
+      reply.put("screenId", step.screenId());
+      reply.put("targets", step.targets().stream()
+          .map(target -> Map.of("node", target.node(), "label", McpRedaction.withoutCredentials(target.label()),
+              "editable", target.editable())).toList());
+    }
+    return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
+  }
+
+  private static boolean validDirectLink(String text) {
+    try {
+      var uri = java.net.URI.create(text);
+      return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
+    } catch (IllegalArgumentException malformed) {
+      return false;
+    }
   }
 
   /** 바깥 Claude에 돌려줄 휴대폰 작업 결과 글. 승인이 필요하면 코디 앱 대화의 카드를 안내한다. */
