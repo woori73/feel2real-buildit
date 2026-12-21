@@ -1154,6 +1154,24 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenAgentChoosesASingleEditableField_whenTyping_thenOnlyInputRunsAndNoModel() {
+    // given
+    var search = node("android.widget.EditText", "", "검색어 입력", "", 300, true, true, false);
+    var current = state("검색", search).replace("\"keyboardVisible\":false", "\"keyboardVisible\":true");
+    var phone = phone(7, current).answer("keyboard/input", params -> "ok");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+
+    // when
+    var result = loop.directStep(7, "gemini", read.screenId(), read.targets().getFirst().node(), "type", "날씨", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).containsExactly("state", "state", "keyboard/input", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenSensitiveButton_whenDirectStepTargetsIt_thenHumanRequiredWithoutTapOrModelCall() {
     // given
     var phone = phone(7, state("앱", button("결제", 300)));
