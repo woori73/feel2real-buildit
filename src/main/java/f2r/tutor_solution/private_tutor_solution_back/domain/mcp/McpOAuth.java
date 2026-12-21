@@ -323,16 +323,13 @@ public class McpOAuth {
     if (!PUBLIC_AUTH_REQUESTS.contains(String.valueOf(body.getOrDefault("token_endpoint_auth_method", "none"))))
       throw error(400, "invalid_client_metadata");
     Object r = body.get("redirect_uris");
-    if (!(r instanceof List<?> list)) {
-      LOG.warn("MCP OAuth registration rejected redirect_uri_count=0 reason=missing_or_non_list");
+    if (!(r instanceof List<?> list) || list.isEmpty() || list.size() > 6)
       throw error(400, "invalid_redirect_uri");
-    }
-    if (list.isEmpty() || list.size() > 5
-        || list.stream().anyMatch(v -> !(v instanceof String uri) || !isAllowedRedirect(uri))) {
-      String reason = list.isEmpty() ? "empty_list" : list.size() > 5 ? "too_many" : "disallowed_uri";
-      LOG.warn("MCP OAuth registration rejected redirect_uri_count={} reason={}", list.size(), reason);
+    // Gemini registers two relay paths for each of Google's three relay hosts.
+    boolean googleRelayOnly = list.size() == 6;
+    if (list.stream().anyMatch(value -> !(value instanceof String uri)
+        || !(googleRelayOnly ? googleRelay(uri) : isAllowedRedirect(uri))))
       throw error(400, "invalid_redirect_uri");
-    }
     if (db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class) > 5000)
       throw error(429, "registration_limit");
     String name = String.valueOf(body.getOrDefault("client_name", "MCP client"));
