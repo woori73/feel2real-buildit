@@ -242,11 +242,13 @@ public class CodiAgentMcp {
     var input = args.path("value");
     String action = args.path("action").asText(args.has("node") ? "tap" : "screen");
     String value = input.asText("").strip();
+    boolean validNode = node.isIntegralNumber() && node.canConvertToInt() && node.asInt() > 0 && node.asInt() <= 150;
     boolean validAction = switch (action) {
       case "screen" -> !args.has("screenId") && !args.has("node") && !args.has("value");
-      case "tap" -> node.isIntegralNumber() && node.canConvertToInt() && node.asInt() > 0
-          && node.asInt() <= 150 && !args.has("value");
-      case "back" -> !args.has("node") && !args.has("value");
+      case "tap", "long_press" -> validNode && !args.has("value");
+      case "type" -> validNode && input.isString() && !value.isBlank() && value.length() <= 1000
+          && McpRedaction.withoutCredentials(value).equals(value);
+      case "back", "home" -> !args.has("node") && !args.has("value");
       case "scroll" -> input.isString() && Set.of("up", "down", "left", "right").contains(value) && !args.has("node");
       case "open_app" -> input.isString() && !value.isBlank() && value.length() <= 100 && !args.has("node");
       case "open_link" -> input.isString() && value.length() <= 1000 && validDirectLink(value) && !args.has("node");
@@ -257,14 +259,15 @@ public class CodiAgentMcp {
         || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
       throw McpOAuth.error(400, "invalid_phone_step");
     var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
-        id.asText(null), "tap".equals(action) ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
+        id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
     var reply = screenReadReply(step.screen());
     reply.put("stepOutcome", step.outcome());
     reply.put("modelCalls", 0);
     if (step.screenId() != null) {
       reply.put("screenId", step.screenId());
       reply.put("targets", step.targets().stream()
-          .map(target -> Map.of("node", target.node(), "label", McpRedaction.withoutCredentials(target.label()))).toList());
+          .map(target -> Map.of("node", target.node(), "label", McpRedaction.withoutCredentials(target.label()),
+              "editable", target.editable())).toList());
     }
     return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
   }
