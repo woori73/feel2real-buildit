@@ -3,7 +3,8 @@ const { test, expect } = require('@playwright/test');
 // 학생 코디 「내 시험」: 배정된 TestPrep 세트·디지털 모의고사 목록과 틀린 문제 묻기. 합성 응답만 쓴다(실제 학생 자료·AI 호출 없음).
 const origin = process.env.F2R_E2E_BASE_URL || 'http://localhost:8080';
 const shots = process.env.F2R_E2E_SHOT_DIR;
-test.use({ baseURL: origin, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+// 서비스 워커가 화면 이동을 가로채면 아래 합성 응답(page.route)이 적용되지 않으므로 끈다.
+test.use({ serviceWorkers: 'block', baseURL: origin, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 const home = {
   brand: 'F2R 학원 전용 코디', callName: '하늘', grade: 2, consented: true, usageNotice: '', ideaNotice: '',
