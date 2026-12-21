@@ -1797,7 +1797,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         } else if (targeted && !directTargetAllowed(screen, screen.node(node))) {
           outcome = "HUMAN_REQUIRED";
         } else {
-          var command = directCommand(userId, screen, action, value, node);
+          // Browser grants may open only the exact approved package, never a matching app label.
+          var command = packages != null && "open_app".equals(action)
+              ? directScopedOpenApp(userId, value) : directCommand(userId, screen, action, value, node);
           if (command == null) {
             outcome = "TARGET_UNAVAILABLE";
           } else if (reservation.cancelled) {
@@ -1860,6 +1862,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     } catch (PhonePortalConnections.Refused noPicture) {
       return null;
     }
+  }
+
+  private PortalProtocol.Command directScopedOpenApp(long userId, String packageName) {
+    return list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT)).stream()
+        .anyMatch(app -> packageName.equals(app.path("packageName").asText("")))
+        ? PortalProtocol.launch(packageName) : null;
   }
 
   private PortalProtocol.Command directCommand(long userId, PhoneScreen screen, String action, String value, Integer node) {

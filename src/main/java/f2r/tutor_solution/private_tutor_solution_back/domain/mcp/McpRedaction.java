@@ -73,6 +73,7 @@ public final class McpRedaction {
     clean = JWT.matcher(clean).replaceAll("[가림]");
     clean = BEARER.matcher(clean).replaceAll("$1[가림]");
     clean = WEB_PHONE_SESSION.matcher(clean).replaceAll("[가림]");
+    clean = WEB_PHONE_TICKET.matcher(clean).replaceAll("[가림]");
     return PROVIDER_KEY.matcher(clean).replaceAll("[가림]");
   }
 
