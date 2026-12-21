@@ -1771,12 +1771,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       accessibilityOff.remove(userId);
       String outcome = "READY";
       if (!readOnly) {
-        boolean tap = "tap".equals(action);
+        boolean targeted = "tap".equals(action) || "type".equals(action) || "long_press".equals(action);
         if (reservation.cancelled || !issued || !sameDirectScreen(previous.screen(), screen)
-            || (tap && (node == null || previous.screen().node(node) == null
+            || (targeted && (node == null || previous.screen().node(node) == null
                 || !previous.screen().node(node).equals(screen.node(node))))) {
           outcome = "STALE";
-        } else if (tap && !directTargetAllowed(screen, screen.node(node))) {
+        } else if (targeted && !directTargetAllowed(screen, screen.node(node))) {
           outcome = "HUMAN_REQUIRED";
         } else {
           var command = directCommand(userId, screen, action, value, node);
@@ -1790,7 +1790,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             log(userId, runId, 1, event, "command_sent");
             settle();
             screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
-            outcome = tap ? "TAPPED" : "ACTED";
+            outcome = "tap".equals(action) ? "TAPPED" : "ACTED";
           }
         }
       }
@@ -1798,7 +1798,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       byte[] jpeg = includeScreenshot ? directPicture(userId, screen) : null;
       var visible = screen;
       var targets = visible.nodes().stream().filter(target -> directTargetAllowed(visible, target))
-          .map(target -> new TapTarget(target.n(), target.actionText())).toList();
+          .map(target -> new TapTarget(target.n(), directLabel(target), target.editable())).toList();
       String id = UUID.randomUUID().toString();
       directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW)));
       log(userId, runId, attempted ? 1 : 0, event, outcome.toLowerCase(Locale.ROOT));
@@ -1836,7 +1836,15 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         var target = screen.node(node);
         yield PortalProtocol.tap(target.centerX(), target.centerY());
       }
+      case "long_press" -> {
+        var target = screen.node(node);
+        yield PortalProtocol.longPress(target.centerX(), target.centerY(), 500);
+      }
+      case "type" -> screen.keyboard() && screen.node(node).editable()
+          && screen.nodes().stream().filter(PhoneScreen.Node::editable).count() == 1
+              ? PortalProtocol.input(value) : null;
       case "back" -> PortalProtocol.back();
+      case "home" -> PortalProtocol.home();
       case "scroll" -> screen.width() > 0 && screen.height() > 0 ? scrollCommand(screen, value) : null;
       case "open_app" -> {
         var matches = list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT)).stream()
@@ -1860,8 +1868,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final java.util.regex.Pattern DIRECT_HUMAN = java.util.regex.Pattern.compile(
       "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
 
+  private static String directLabel(PhoneScreen.Node target) {
+    return target.actionText().isBlank() ? target.hint() : target.actionText();
+  }
+
   private static boolean directTargetAllowed(PhoneScreen screen, PhoneScreen.Node target) {
-    return target != null && target.clickable() && !target.actionText().isBlank() && !screen.packageName().isBlank()
+    return target != null && (target.clickable() || target.editable())
+        && !directLabel(target).isBlank() && !screen.packageName().isBlank()
         && target.centerX() >= 0 && target.centerX() < screen.width()
         && target.centerY() >= 0 && target.centerY() < screen.height()
         && !PhoneSafety.passwordField(target) && !PhoneSafety.loginField(target)
