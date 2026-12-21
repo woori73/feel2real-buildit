@@ -93,7 +93,7 @@ final class HandsWire {
     String resourceId = "";
     String hint = "";
     int left, top, right, bottom;
-    boolean clickable, longClickable, editable, scrollable, password, visible = true;
+    boolean clickable, longClickable, editable, scrollable, password, focusable, focused, supportsSetText, visible = true;
     final List<Node> children = new ArrayList<>();
   }
 
@@ -110,6 +110,9 @@ final class HandsWire {
         .put("isClickable", node.clickable)
         .put("isLongClickable", node.longClickable)
         .put("isEditable", node.editable)
+        .put("isFocusable", node.focusable)
+        .put("isFocused", node.focused)
+        .put("supportsSetText", node.supportsSetText)
         .put("isScrollable", node.scrollable)
         .put("isPassword", node.password)
         .put("isVisibleToUser", node.visible);
@@ -128,12 +131,20 @@ final class HandsWire {
         .put("device_context", new JSONObject().put("screen_bounds", new JSONObject().put("width", width).put("height", height)));
   }
 
+  /** 최신 손만 이 표지를 보낸다. focusedElement는 실제 입력 초점이며 없으면 생략한다. */
+  static JSONObject focusedState(JSONObject state, Node focused) throws JSONException {
+    JSONObject phone = state.getJSONObject("phone_state");
+    phone.put("strictInput", true);
+    if (focused != null) phone.put("focusedElement", tree(focused));
+    return state;
+  }
+
   /** 코디 자신의 동작 뒤 이 시간 안의 누르기 기록은 코디 동작이 낸 것으로 본다. */
   static final long OWN_ECHO_MS = 2500;
   /** AccessibilityEvent.TYPE_VIEW_CLICKED·TYPE_VIEW_LONG_CLICKED 값(순수 자바 시험에서도 쓰려고 숫자로). */
   static final int CLICKED = 1, LONG_CLICKED = 2;
   private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
-      "tap", "swipe", "long_press", "drag", "global", "app", "app/deep-link", "keyboard/input", "keyboard/enter"));
+      "tap", "swipe", "long_press", "drag", "global", "app", "app/deep-link", "keyboard/input", "keyboard/enter", "keyboard/input_focused", "keyboard/focus_at", "button/send_approved"));
 
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
   static boolean acts(String method) {

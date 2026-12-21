@@ -12,7 +12,11 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>모델에는 요소 번호·종류·글·누를 수 있는지만 간다. 비밀번호 칸의 글은 넣지 않는다.
  */
-public record PhoneScreen(String app, String packageName, boolean keyboard, int width, int height, List<Node> nodes) {
+public record PhoneScreen(String app, String packageName, boolean keyboard, int width, int height, List<Node> nodes,
+    boolean strictInput) {
+  public PhoneScreen(String app, String packageName, boolean keyboard, int width, int height, List<Node> nodes) {
+    this(app, packageName, keyboard, width, height, nodes, false);
+  }
   static final int MAX_NODES = 150;
   static final int MAX_TEXT = 100;
 
@@ -22,9 +26,15 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
    * 다른 누르는 요소(줄 안의 「삭제」 단추 등)의 글을 뺀 것. 안전 검사는 이 글로 본다(2026-12-13 폴드6 네이버 지도 최근 검색 줄).
    */
   public record Node(int n, String type, String label, String hint, String resourceId, int left, int top, int right,
-      int bottom, boolean clickable, boolean editable, boolean password, boolean scrollable, String actionText) {
+      int bottom, boolean clickable, boolean editable, boolean password, boolean scrollable, String actionText,
+      boolean focusable, boolean focused) {
     public Node {
       if (actionText == null) actionText = label;
+    }
+
+    public Node(int n, String type, String label, String hint, String resourceId, int left, int top, int right, int bottom,
+        boolean clickable, boolean editable, boolean password, boolean scrollable, String actionText) {
+      this(n, type, label, hint, resourceId, left, top, right, bottom, clickable, editable, password, scrollable, actionText, false, false);
     }
 
     public Node(int n, String type, String label, String hint, String resourceId, int left, int top, int right, int bottom,
@@ -156,6 +166,25 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     JsonNode tree = state.path("a11y_tree");
     if (tree.isArray()) tree.forEach(root -> walk(root, nodes, maxText));
     else if (tree.isObject()) walk(tree, nodes, maxText);
+    boolean strictInput = phone.path("strictInput").asBoolean(false);
+    // IME가 입력칸을 트리에서 잘라 내거나 목록 상한에 걸려도, 기기가 확인한 실제 앞 앱 입력 초점은 별도로 읽는다.
+    if (strictInput && phone.path("focusedElement").isObject()) {
+      var focused = new ArrayList<Node>();
+      walk(phone.path("focusedElement"), focused, maxText);
+      if (focused.size() == 1 && focused.getFirst().editable() && focused.getFirst().focused()) {
+        var field = focused.getFirst();
+        int match = -1;
+        for (int i = 0; i < nodes.size(); i++) {
+          var n = nodes.get(i);
+          if (n.sameBounds(field) && n.type().equals(field.type()) && n.resourceId().equals(field.resourceId())) {
+            match = i;
+            break;
+          }
+        }
+        if (match >= 0) nodes.set(match, field);
+        else if (nodes.size() < MAX_NODES || evictNonInput(nodes)) nodes.add(field);
+      }
+    }
     renumber(nodes);
     int width = screen.path("width").asInt(0), height = screen.path("height").asInt(0);
     if (width <= 0 || height <= 0) {
@@ -165,7 +194,7 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
       }
     }
     return new PhoneScreen(clip(phone.path("currentApp").asText(""), MAX_TEXT), phone.path("packageName").asText(""),
-        phone.path("keyboardVisible").asBoolean(false), width, height, List.copyOf(nodes));
+        phone.path("keyboardVisible").asBoolean(false), width, height, List.copyOf(nodes), strictInput);
   }
 
   /** 안쪽 글 조각 하나: box는 그 글을 품은 가장 가까운 누르는 요소(이 요소 아래 기준, 없으면 null). */
@@ -188,7 +217,11 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     int at = out.size();
     // 자식보다 먼저 자리를 잡아 화면 위→아래 순서와 번호를 맞춘다.
     boolean clickable = node.path("isClickable").asBoolean(false) || node.path("isLongClickable").asBoolean(false);
-    boolean editable = node.path("isEditable").asBoolean(false) || node.path("className").asText("").endsWith("EditText");
+    boolean focusable = node.path("isFocusable").asBoolean(false);
+    boolean focused = node.path("isFocused").asBoolean(false);
+    // focusable 하나만으로는 버튼·목록도 입력칸이 되므로 금지. 실제 텍스트 변경 능력/편집 클래스가 있는 경우만.
+    boolean editable = node.path("isEditable").asBoolean(false) || node.path("className").asText("").endsWith("EditText")
+        || (focusable && node.path("supportsSetText").asBoolean(false));
     boolean scrollable = node.path("isScrollable").asBoolean(false);
     boolean password = node.path("isPassword").asBoolean(false);
     String hint = node.path("hint").asText("");
@@ -201,11 +234,11 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     String label = clip(own.isEmpty() ? childText.toString() : own, maxText);
     String action = own.isEmpty() ? clip(tapped(pieces, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2), maxText) : label;
     boolean worth = !own.isEmpty() || !hint.isEmpty() || clickable || editable || scrollable;
-    if (visible && worth && out.size() < MAX_NODES) {
+    if (visible && worth && (out.size() < MAX_NODES || (editable && evictNonInput(out)))) {
       String type = node.path("className").asText("");
       type = type.substring(type.lastIndexOf('.') + 1);
-      out.add(at, new Node(0, type, label, clip(hint, MAX_TEXT), node.path("resourceId").asText(""), box[0], box[1], box[2], box[3],
-          clickable, editable, password, scrollable, action));
+      out.add(Math.min(at, out.size()), new Node(0, type, label, clip(hint, MAX_TEXT), node.path("resourceId").asText(""),
+          box[0], box[1], box[2], box[3], clickable, editable, password, scrollable, action, focusable, focused));
     }
     // 위로 올릴 조각: 자기 글이 있으면 그것 하나(예전 글 모으기와 같음). 누르는 요소면 아직 주인 없는 조각의 주인이 된다.
     List<Piece> up = own.isEmpty() ? pieces : List.of(new Piece(own, null));
@@ -227,12 +260,19 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     return text.toString();
   }
 
+  private static boolean evictNonInput(List<Node> out) {
+    for (int i = out.size() - 1; i >= 0; i--) {
+      if (!out.get(i).editable()) { out.remove(i); return true; }
+    }
+    return false;
+  }
+
   private static void renumber(List<Node> out) {
     for (int i = 0; i < out.size(); i++) {
       var n = out.get(i);
       if (n.n() != i + 1)
         out.set(i, new Node(i + 1, n.type(), n.label(), n.hint(), n.resourceId(), n.left(), n.top(), n.right(), n.bottom(),
-            n.clickable(), n.editable(), n.password(), n.scrollable(), n.actionText()));
+            n.clickable(), n.editable(), n.password(), n.scrollable(), n.actionText(), n.focusable(), n.focused()));
     }
   }
 

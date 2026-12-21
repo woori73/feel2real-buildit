@@ -93,6 +93,24 @@ public final class PortalProtocol {
         ordered("base64_text", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)), "clear", true));
   }
 
+  static Command inputFocused(PhoneScreen screen, PhoneScreen.Node field, String value) {
+    return new Command("keyboard/input_focused", ordered("package", screen.packageName(),
+        "left", field.left(), "top", field.top(), "right", field.right(), "bottom", field.bottom(),
+        "type", field.type(), "resourceId", field.resourceId(),
+        "base64_text", Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)), "clear", true));
+  }
+
+  static Command approvedSend(PhoneScreen screen, PhoneScreen.Node button, String draft) {
+    return new Command("button/send_approved", ordered("package", screen.packageName(),
+        "left", button.left(), "top", button.top(), "right", button.right(), "bottom", button.bottom(),
+        "resourceId", button.resourceId(), "label", button.actionText().isBlank() ? (button.hint().isBlank() ? "전송" : button.hint()) : button.actionText(),
+        "draft", draft));
+  }
+
+  static Command focusAt(PhoneScreen screen, int x, int y) {
+    return new Command("keyboard/focus_at", ordered("package", screen.packageName(), "x", x, "y", y));
+  }
+
   /** 지금 입력칸에서 엔터(키보드 실행 키)를 누른다(코디 손 0.4.57+, 블로그 주소 끝 엔터로 링크 만들기). 옛 휴대폰은 모르는 명령이라 거절한다. */
   static Command enter() {
     return new Command("keyboard/enter", Map.of());

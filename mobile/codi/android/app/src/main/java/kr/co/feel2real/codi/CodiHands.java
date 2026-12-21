@@ -229,6 +229,12 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
         return "ok";
       case "keyboard/input":
         return input(HandsWire.inputText(params), params.optBoolean("clear", true));
+      case "keyboard/input_focused":
+        return inputFocused(params);
+      case "keyboard/focus_at":
+        return focusAt(params);
+      case "button/send_approved":
+        return approvedSend(params);
       case "keyboard/enter":
         return enter();
       case "packages":
@@ -246,8 +252,12 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
     int[] size = screenSize();
     long now = android.os.SystemClock.elapsedRealtime();
-    return HandsWire.changed(HandsWire.touched(HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]),
-        HandsWire.msAgo(now, userTouchedAt), HandsWire.msAgo(now, codiActedAt)), HandsWire.msAgo(now, screenChangedAt));
+    AccessibilityNodeInfo focused = focusedInput(root, pkg);
+    JSONObject state = HandsWire.focusedState(
+        HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]),
+        focused == null ? null : copy(focused, 60));
+    return HandsWire.changed(HandsWire.touched(state, HandsWire.msAgo(now, userTouchedAt),
+        HandsWire.msAgo(now, codiActedAt)), HandsWire.msAgo(now, screenChangedAt));
   }
 
   private static HandsWire.Node copy(AccessibilityNodeInfo info, int depth) {
@@ -256,7 +266,10 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     node.text = text(info.getText());
     node.description = text(info.getContentDescription());
     node.resourceId = info.getViewIdResourceName() == null ? "" : info.getViewIdResourceName();
-    if (Build.VERSION.SDK_INT >= 26) node.hint = text(info.getHintText());
+    if (Build.VERSION.SDK_INT >= 26) {
+      node.hint = text(info.getHintText());
+      if (info.isShowingHintText()) node.text = "";
+    }
     Rect box = new Rect();
     info.getBoundsInScreen(box);
     node.left = box.left;
@@ -266,8 +279,12 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     node.clickable = info.isClickable();
     node.longClickable = info.isLongClickable();
     node.editable = info.isEditable();
+    node.focusable = info.isFocusable();
+    node.focused = info.isFocused();
+    node.supportsSetText = supportsSetText(info);
     node.scrollable = info.isScrollable();
-    node.password = info.isPassword();
+    node.password = sensitiveInputType(info);
+    if (node.password) node.text = "";
     node.visible = info.isVisibleToUser();
     if (depth < 60) {
       for (int i = 0; i < info.getChildCount(); i++) {
@@ -432,6 +449,10 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   private String input(String text, boolean clear) {
     AccessibilityNodeInfo field = inputField();
     if (field == null) throw new IllegalStateException("no_focused_input");
+    return setInput(field, text, clear, false);
+  }
+
+  private String setInput(AccessibilityNodeInfo field, String text, boolean clear, boolean strict) {
     String before = shown(field);
     String want = HandsWire.typed(before, text, clear);
     Bundle args = new Bundle();
@@ -439,17 +460,22 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     boolean set = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
     field.refresh();
     if (!HandsWire.needsPaste(set, before, shown(field), want)) return "ok";
+    // 엄격 입력 경로는 포커스가 달라지면 붙여넣기를 하지 않는다.
+    if (strict && (!field.refresh() || !field.isFocused() || !safeInput(field)))
+      throw new IllegalStateException("no_focused_input");
     // 글 바꾸기를 받지 않는 입력칸(빅스비 등): 클립보드에 넣고 붙여넣기
     android.content.ClipboardManager clip = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
     if (clip == null) throw new IllegalStateException("input_refused");
     clip.setPrimaryClip(android.content.ClipData.newPlainText("코디 입력", clear ? text : want));
-    field.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+    if (!strict) field.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
     if (clear && !before.isEmpty()) {
       Bundle all = new Bundle();
       all.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
       all.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, before.length());
       field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, all);
     }
+    if (strict && (!field.refresh() || !field.isFocused() || !safeInput(field)))
+      throw new IllegalStateException("no_focused_input");
     if (!field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) throw new IllegalStateException("input_refused");
     return "ok";
   }
@@ -546,6 +572,161 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   private static String shown(AccessibilityNodeInfo field) {
     return Build.VERSION.SDK_INT >= 26 && field.isShowingHintText() ? "" : text(field.getText());
+  }
+
+  private static boolean supportsSetText(AccessibilityNodeInfo n) {
+    if (n == null) return false;
+    for (AccessibilityNodeInfo.AccessibilityAction action : n.getActionList())
+      if (action.getId() == AccessibilityNodeInfo.ACTION_SET_TEXT) return true;
+    return false;
+  }
+
+  private static boolean sensitiveInputType(AccessibilityNodeInfo n) {
+    if (n.isPassword()) return true;
+    int kind = n.getInputType() & android.text.InputType.TYPE_MASK_CLASS;
+    int v = n.getInputType() & android.text.InputType.TYPE_MASK_VARIATION;
+    return (kind == android.text.InputType.TYPE_CLASS_TEXT
+        && (v == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            || v == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            || v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
+        || (kind == android.text.InputType.TYPE_CLASS_NUMBER && v == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+  }
+
+  private static boolean textInput(AccessibilityNodeInfo n) {
+    return n != null && n.isVisibleToUser() && (n.isEditable() || (n.isFocusable() && supportsSetText(n)));
+  }
+
+  private static boolean safeInput(AccessibilityNodeInfo n) {
+    if (!textInput(n) || !n.isEnabled() || sensitiveInputType(n)) return false;
+    String hint = Build.VERSION.SDK_INT >= 26 ? text(n.getHintText()) : "";
+    String metadata = (hint + " " + text(n.getContentDescription()) + " " + text(n.getViewIdResourceName())
+        + " " + text(n.getText())).replace('_', ' ').toLowerCase(java.util.Locale.ROOT);
+    return !java.util.regex.Pattern.compile("비밀\\s*번호|패스\\s*워드|암호|인증\\s*번호|주민\\s*(등록)?\\s*번호|카드\\s*번호|보안\\s*카드|아이디|이메일|\\b(password|passwd|passcode|pin|otp|cvc|cvv|username|login|email|user id)\\b")
+        .matcher(metadata).find();
+  }
+
+  private static boolean samePackage(AccessibilityNodeInfo node, String pkg) {
+    return node != null && !pkg.isEmpty() && pkg.equals(text(node.getPackageName()));
+  }
+
+  /** 실제 입력 초점만 찾는다. 키보드/다른 앱의 창이나 첫 입력칸으로 추측하지 않는다. */
+  private AccessibilityNodeInfo focusedInput(AccessibilityNodeInfo root, String pkg) {
+    AccessibilityNodeInfo field = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+    if (samePackage(field, pkg) && textInput(field) && field.isFocused()) return field;
+    try {
+      for (AccessibilityWindowInfo window : getWindows()) {
+        if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+        AccessibilityNodeInfo r = window.getRoot();
+        if (!samePackage(r, pkg)) continue;
+        AccessibilityNodeInfo f = r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (samePackage(f, pkg) && textInput(f) && f.isFocused()) return f;
+      }
+    } catch (RuntimeException ignored) {}
+    return null;
+  }
+
+  private static void collectInputs(AccessibilityNodeInfo node, String pkg, java.util.List<AccessibilityNodeInfo> out, int depth) {
+    if (node == null || depth > 60 || !samePackage(node, pkg)) return;
+    if (textInput(node)) out.add(node);
+    for (int i = 0; i < node.getChildCount(); i++) collectInputs(node.getChild(i), pkg, out, depth + 1);
+  }
+
+  private static Rect bounds(AccessibilityNodeInfo n) {
+    Rect b = new Rect();
+    n.getBoundsInScreen(b);
+    return b;
+  }
+
+  private static boolean sameInput(AccessibilityNodeInfo a, AccessibilityNodeInfo b) {
+    return bounds(a).equals(bounds(b)) && text(a.getClassName()).equals(text(b.getClassName()))
+        && text(a.getViewIdResourceName()).equals(text(b.getViewIdResourceName()));
+  }
+
+  private String inputFocused(JSONObject params) throws Exception {
+    if (!keyboardVisible()) throw new IllegalStateException("keyboard_not_open");
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    String pkg = params.getString("package");
+    if (!samePackage(root, pkg)) throw new IllegalStateException("no_focused_input");
+    AccessibilityNodeInfo field = focusedInput(root, pkg);
+    if (field == null || !safeInput(field)) throw new IllegalStateException("no_focused_input");
+    java.util.List<AccessibilityNodeInfo> fields = new java.util.ArrayList<>();
+    collectInputs(root, pkg, fields, 0);
+    if (fields.size() > 1 || (fields.size() == 1 && !sameInput(fields.get(0), field)))
+      throw new IllegalStateException("node_required");
+    Rect expected = new Rect(params.getInt("left"), params.getInt("top"), params.getInt("right"), params.getInt("bottom"));
+    String cls = text(field.getClassName());
+    String shortClass = cls.substring(cls.lastIndexOf('.') + 1);
+    if (!expected.equals(bounds(field)) || !shortClass.equals(params.getString("type"))
+        || !text(field.getViewIdResourceName()).equals(params.getString("resourceId")))
+      throw new IllegalStateException("no_focused_input");
+    return setInput(field, HandsWire.inputText(params), true, true);
+  }
+
+  /** 사진의 좌표는 기기가 확인한 실제 입력 요소를 선택하는 데만 쓴다. 일반 버튼에 손가락 동작을 보내지 않는다. */
+  private String focusAt(JSONObject params) throws Exception {
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    String pkg = params.getString("package");
+    if (!samePackage(root, pkg)) throw new IllegalStateException("no_focused_input");
+    int x = params.getInt("x"), y = params.getInt("y");
+    java.util.List<AccessibilityNodeInfo> fields = new java.util.ArrayList<>();
+    collectInputs(root, pkg, fields, 0);
+    AccessibilityNodeInfo hit = null;
+    for (AccessibilityNodeInfo field : fields) {
+      if (!bounds(field).contains(x, y)) continue;
+      if (hit != null || !safeInput(field)) throw new IllegalStateException("no_focused_input");
+      hit = field;
+    }
+    if (hit == null || !hit.refresh() || !safeInput(hit) || !bounds(hit).contains(x, y)
+        || !samePackage(getRootInActiveWindow(), pkg))
+      throw new IllegalStateException("no_focused_input");
+    boolean focused = hit.isFocused() || hit.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+    if (!keyboardVisible() && hit.isClickable() && hit.refresh() && safeInput(hit))
+      focused = hit.performAction(AccessibilityNodeInfo.ACTION_CLICK) || focused;
+    if (!focused) throw new IllegalStateException("no_focused_input");
+    return "ok";
+  }
+
+  /** Only the server's consumed owner card can request this command. Never synthesize a coordinate tap. */
+  private String approvedSend(JSONObject params) throws Exception {
+    String pkg = params.getString("package"), draft = params.getString("draft");
+    AccessibilityNodeInfo root = getRootInActiveWindow();
+    if (!samePackage(root, pkg)) throw new IllegalStateException("screen_changed");
+    java.util.List<AccessibilityNodeInfo> fields = new java.util.ArrayList<>();
+    collectInputs(root, pkg, fields, 0);
+    if (fields.size() != 1 || !safeInput(fields.get(0))
+        || !shown(fields.get(0)).replaceAll("\\s+", " ").trim().equals(draft))
+      throw new IllegalStateException("screen_changed");
+    Rect box = new Rect(params.getInt("left"), params.getInt("top"), params.getInt("right"), params.getInt("bottom"));
+    String label = params.getString("label"), resource = params.getString("resourceId");
+    if (!label.matches("(?i)^(전송|보내기|발송|질문하기|send|ask)$"))
+      throw new IllegalStateException("screen_changed");
+    java.util.List<AccessibilityNodeInfo> buttons = new java.util.ArrayList<>();
+    collectSend(root, pkg, box, resource, label, buttons, 0);
+    if (buttons.size() != 1) throw new IllegalStateException("screen_changed");
+    AccessibilityNodeInfo button = buttons.get(0);
+    if (!button.refresh() || !sendMatches(button, pkg, box, resource, label)
+        || !fields.get(0).refresh() || !safeInput(fields.get(0))
+        || !shown(fields.get(0)).replaceAll("\\s+", " ").trim().equals(draft)
+        || !samePackage(getRootInActiveWindow(), pkg)
+        || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+      throw new IllegalStateException("screen_changed");
+    return "ok";
+  }
+
+  private static boolean sendMatches(AccessibilityNodeInfo n, String pkg, Rect box, String resource, String label) {
+    if (!samePackage(n, pkg) || !n.isVisibleToUser() || !n.isEnabled() || !n.isClickable() || textInput(n)
+        || !bounds(n).equals(box) || !text(n.getViewIdResourceName()).equals(resource)) return false;
+    String own = text(n.getText()).trim(), description = text(n.getContentDescription()).trim();
+    String visible = own.isEmpty() ? description : own;
+    return label.equals(visible) || (visible.isEmpty() && "전송".equals(label)
+        && resource.matches("(?i).*(?:/|:)(?:send|send_button|button_send|btn_send|send_message|send_btn)$"));
+  }
+
+  private static void collectSend(AccessibilityNodeInfo n, String pkg, Rect box, String resource, String label,
+      java.util.List<AccessibilityNodeInfo> out, int depth) {
+    if (!samePackage(n, pkg) || depth > 60) return;
+    if (sendMatches(n, pkg, box, resource, label)) out.add(n);
+    for (int i = 0; i < n.getChildCount(); i++) collectSend(n.getChild(i), pkg, box, resource, label, out, depth + 1);
   }
 
   /** 입력칸 찾기: 앞 창의 입력 초점 → 다른 창(키보드 제외)의 입력 초점 → 보이는 첫 입력칸. */
