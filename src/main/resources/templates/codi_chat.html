@@ -54,7 +54,7 @@
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
   <link rel="stylesheet" href="/css/codi_assistant_room.css?v=10-video-pick">
   <script defer src="/js/codi_ask_panel.js?v=1"></script>
-  <script defer src="/js/codi_assistant_room.js?v=10-short"></script>
+  <script defer src="/js/codi_assistant_room.js?v=11-webphone"></script>
   <script defer src="/js/codi_video_to_room.js?v=2"></script>
   <script defer src="/js/codi_assistant_gather.js?v=4-connect-how"></script>
   <script defer src="/js/codi_menu_assistants.js?v=4-home-progress"></script>
@@ -220,6 +220,21 @@
             <form id="codiRoomLinkForm" class="codi-room-new">
               <input id="codiRoomLinkLabel" maxlength="20" required aria-label="비서 이름" placeholder="다른 비서 이름으로 링크 하나 만들기">
               <button type="submit">링크 만들기</button>
+            </form>
+            <form id="codiRoomPhoneLinkForm" class="codi-room-new">
+              <h3>버드·피클 코디 손 연결</h3>
+              <p class="codi-history-note">비서방 글쓰기와 별도 권한입니다. 등록한 브라우저에서 코디 손이 켜져 있을 때 승인 앱 화면 글과 단일 터치를 사용할 수 있습니다. 연결은 해제할 때까지 유지됩니다. 민감 버튼·다른 화면·영상은 전달하지 않습니다.</p>
+              <label>비서 <select id="codiRoomPhoneProvider" aria-label="코디 손에 연결할 비서"><option value="bird">네이버 버드</option><option value="pickle">피클</option></select></label>
+              <label>승인할 앱 (여러 개 선택 가능)
+                <select id="codiRoomPhoneApps" multiple required aria-label="코디 손 승인 앱">
+                  <option value="com.sec.android.app.popupcalculator" selected>삼성 계산기</option>
+                  <option value="com.google.android.calculator">Google 계산기</option>
+                  <option value="com.android.calculator2">Android 계산기</option>
+                  <option value="com.sec.android.app.clockpackage">삼성 시계</option>
+                  <option value="com.google.android.deskclock">Google 시계</option>
+                </select>
+              </label>
+              <button type="submit">웹 코디 손 연결 승인</button>
             </form>
             <div id="codiRoomLinkNew" hidden>
               <p class="codi-history-note">아래 주소는 지금 한 번만 보여요. 각 비서에게 안내문째로 붙여 넣으세요.</p>

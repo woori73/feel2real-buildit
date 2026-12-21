@@ -254,6 +254,12 @@ public interface PhoneTaskRunner {
     return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
   }
 
+  /** Browser-only delegation: restrict every observation and action to owner-approved app packages. */
+  default DirectStep scopedDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, java.util.Set<String> packages) {
+    return DirectStep.unavailable(Status.FAILED, "웹 제어를 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
   /**
    * 휴대폰 자체 비서에게 사용법을 물은 결과. status DONE이면 answer(답 글)·steps(번호 단계, 없으면 빈 목록)·source(bixby·gemini·google).
    * fromMemory: 비서에게 묻지 않고 기억(같은 사용자·기기·기능)에서 꺼냄. learnedAt·lastWorked: 기억한 때와 그 뒤 휴대폰 작업 결과(모르면 null).

@@ -1115,6 +1115,42 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenBrowserGrant_whenFrontAppOutsideScope_thenNoForeignTextOrTapOrModelCall() {
+    var phone = phone(7, stateIn("com.kakao.talk", "비공개", button("숨겨진 대화", 300)));
+    var loop = loop(5, 60);
+    var allowed = Set.of("com.sec.android.app.popupcalculator");
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", allowed);
+    var tap = loop.scopedDirectStep(7, "web-phone:42", read.screenId(), 1, "tap", "", allowed);
+    assertThat(read.outcome()).isEqualTo("OUTSIDE_SCOPE");
+    assertThat(read.screen().lines()).isEmpty();
+    assertThat(read.screen().app()).isEmpty();
+    assertThat(read.screen().title()).isEmpty();
+    assertThat(read.targets()).isEmpty();
+    assertThat(tap.targets()).isEmpty();
+    assertThat(phone.methods()).containsExactly("state", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenBrowserGrantAndCalculator_whenTappingFreshNode_thenRealTapWithoutModelOrImage() {
+    var pkg = "com.sec.android.app.popupcalculator";
+    var front = new String[] {stateIn(pkg, "계산기", button("1", 300))};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("tap", params -> {
+      front[0] = stateIn(pkg, "계산기", text("1", 300), button("2", 600));
+      return "ok";
+    });
+    var loop = loop(5, 60);
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
+    var tapped = loop.scopedDirectStep(7, "web-phone:42", read.screenId(),
+        read.targets().getFirst().node(), "tap", "", Set.of(pkg));
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(tapped.screen().lines()).contains("1");
+    assertThat(tapped.screen().screenshot()).isNull();
+    assertThat(phone.methods()).containsExactly("state", "state", "tap", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenExternalAgentChoosesBack_whenDirectStepRuns_thenOneGlobalCommandAndNoBrain() {
     // given
     var phone = phone(7, state("앱", button("검색", 300))).answer("global", params -> "ok");
