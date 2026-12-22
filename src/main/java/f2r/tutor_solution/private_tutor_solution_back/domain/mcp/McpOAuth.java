@@ -129,6 +129,7 @@ public class McpOAuth {
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
     return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
             || Set.of("TUTOR","ADMIN").contains(p.role()))
+        && (!PHONE_MEMBER.equals(scope) || "STUDENT".equals(p.role()))
         && (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))
         && (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
             || CoordinatorMcpPolicy.allowsOnboarding(p))
@@ -184,6 +185,9 @@ public class McpOAuth {
   public static final String ACADEMY_MANAGE = "academy:manage";
   /** 비서방: 연결한 AI가 원장의 비서방을 만들고 글을 올리고 읽는다(원장 계정만, 자기 방만, 글 수정·삭제 불가). */
   public static final String ASSISTANT_ROOM_WRITE = "assistant-room:write";
+
+  /** 회원용 코디 손(원장 승인 2026-12-22): 회원이 직접 켜고 고른 앱에서만. 보내기·결제·삭제는 누르지 않는다. */
+  public static final String PHONE_MEMBER = "phone:member";
 
   public record Identity(String grantId, AuthenticatedPrincipal principal, Set<String> scopes) {}
 
@@ -293,6 +297,7 @@ public class McpOAuth {
     all.add(BIZPLAN);
     all.add(ACADEMY_MANAGE);
     all.add(ASSISTANT_ROOM_WRITE);
+    all.add(PHONE_MEMBER);
     return all;
   }
 

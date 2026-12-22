@@ -152,5 +152,11 @@ class McpConsentTemplateTest {
     assertThat(page.select(".codi-quick input[name=scopes]").eachAttr("value")).containsExactly("newstart:read", "offline_access");
     assertThat(page.selectFirst(".codi-quick button").text()).isEqualTo("지피지기 연결하기");
     assertThat(page.selectFirst("details").hasAttr("open")).isFalse();
+    // 코디 손을 열어 준 회원에게도 체크하지 않은 칸으로만 묻는다
+    context.setVariable("memberScopes", List.of("newstart:read", "phone:member", "offline_access"));
+    var hand = org.jsoup.Jsoup.parse(engine.process(template, context));
+    assertThat(hand.select(".codi-quick input[type=hidden][name=scopes]").eachAttr("value")).containsExactly("newstart:read", "offline_access");
+    assertThat(hand.select(".codi-quick input[type=checkbox]").eachAttr("value")).containsExactly("phone:member");
+    assertThat(hand.select(".codi-quick input[checked]")).isEmpty();
   }
 }

@@ -1132,6 +1132,61 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenMemberPickedApps_whenAssistantMoves_thenOnlyPickedAppsAndNeverSend() {
+    // given: 회원은 계산기와 메시지 앱만 골랐다
+    var opened = new java.util.concurrent.atomic.AtomicReference<>("com.kakao.talk");
+    var chat = "com.example.chat";
+    var phone = phone(7, "").answer("state", params -> chat.equals(opened.get())
+        ? stateIn(chat, "대화", button("친구 목록", 300), button("보내기", 900), button("결제하기", 1200))
+        : stateIn(opened.get(), "비공개", button("숨겨진 대화", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"" + chat + "\",\"label\":\"메시지\"}]")
+        .answer("app", params -> {
+          opened.set(chat);
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var apps = Map.of(chat, "메시지");
+
+    // when
+    var hidden = loop.memberDirectStep(7, "muse", null, null, "screen", "", apps);
+    var other = loop.memberDirectStep(7, "muse", hidden.screenId(), null, "open_app", "카카오톡", apps);
+    var open = loop.memberDirectStep(7, "muse", hidden.screenId(), null, "open_app", "메시지", apps);
+    var send = loop.memberDirectStep(7, "muse", open.screenId(), 2, "tap", "", apps);
+    var link = loop.memberDirectStep(7, "muse", send.screenId(), null, "open_link", "https://example.com", apps);
+
+    // then
+    assertThat(hidden.outcome()).isEqualTo("OUTSIDE_SCOPE");
+    assertThat(hidden.screen().lines()).isEmpty();
+    assertThat(hidden.screen().summary()).contains("고른 앱");
+    assertThat(other.outcome()).isEqualTo("NOT_ALLOWED");
+    assertThat(open.outcome()).isEqualTo("ACTED");
+    assertThat(open.targets()).extracting(PhoneTaskRunner.TapTarget::label).containsExactly("친구 목록");
+    assertThat(send.outcome()).isEqualTo("HUMAN_REQUIRED");
+    assertThat(link.outcome()).isEqualTo("NOT_ALLOWED");
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved", "screenshot");
+  }
+
+  @Test
+  void givenMemberTurnedOff_whenAssistantCalls_thenPhoneIsNotAsked() {
+    // given
+    var phone = phone(7, stateIn("com.example.chat", "대화", button("목록", 300)));
+    // when
+    var step = loop(5, 60).memberDirectStep(7, "muse", null, null, "screen", "", Map.of());
+    // then
+    assertThat(step.outcome()).isEqualTo("UNAVAILABLE");
+    assertThat(phone.methods()).isEmpty();
+  }
+
+  @Test
+  void givenConnectedPhone_whenListingApps_thenNamesByPackageAndEmptyWhenOffline() {
+    // given
+    phone(7, "").answer("packages", params -> "[{\"packageName\":\"a.b\",\"label\":\"지도\"},{\"packageName\":\"\",\"label\":\"빈 것\"}]");
+    // when / then
+    assertThat(loop(5, 60).installedApps(7)).isEqualTo(Map.of("a.b", "지도"));
+    assertThat(loop(5, 60).installedApps(99)).isEmpty();
+  }
+
+  @Test
   void givenChatKeepsChangingInFront_whenBrowserGrantOpensApprovedApp_thenAppOpensAndButtonsShow() {
     // given: 비서 대화창(승인 앱 밖)의 글이 읽을 때마다 바뀐다(2026-12-22 버드 #2198·#2204)
     var pkg = "com.sec.android.app.popupcalculator";
@@ -1615,6 +1670,24 @@ class PhoneTaskLoopTest {
       var read = loop.directStep(7, "muse", null, null, "screen", "", false);
       assertThat(loop.directStep(7, "muse", read.screenId(), null, "type", "시험", false).outcome()).isEqualTo(entry.getKey());
       assertThat(phone.methods()).doesNotContain("keyboard/input", "keyboard/input_focused", "tap");
+    }
+  }
+
+  @Test
+  void givenGeminiInputHints_whenAgentTapsSend_thenRecognizedAsComposer() {
+    // given: 제미나이 입력칸 안내 글(2026-12-22 폴드6, 에이전트·태스크)
+    for (String hint : List.of("Gemini에게 물어보세요", "태스크를 설명하세요")) {
+      var state = strictState("Gemini", true, focusedComposer("코디 입력 시험").replace("메시지 보내기", hint).replace("message_input", "input"), button("보내기", 1800));
+      assertThat(state).contains(hint);
+      var phone = phone(7, state);
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+      // when
+      var sent = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+      // then
+      assertThat(sent.outcome()).as(hint).isEqualTo("TAPPED");
+      assertThat(phone.methods()).contains("button/send_approved");
     }
   }
 

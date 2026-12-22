@@ -1773,7 +1773,43 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   @Override
   public DirectStep directStep(long userId, String grantId, String screenId, Integer node,
       String action, String value, boolean includeScreenshot) {
-    return directStepInternal(userId, grantId, screenId, node, action, value, includeScreenshot, null);
+    return directStepInternal(userId, grantId, screenId, node, action, value, includeScreenshot, null, false);
+  }
+
+  @Override
+  public Map<String, String> installedApps(long userId) {
+    try {
+      var apps = new java.util.LinkedHashMap<String, String>();
+      for (var app : list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT))) {
+        String pkg = app.path("packageName").asText(""), label = app.path("label").asText("").strip();
+        if (!pkg.isBlank() && !label.isBlank()) apps.putIfAbsent(pkg, label);
+      }
+      return apps;
+    } catch (PhonePortalConnections.Offline | PhonePortalConnections.Refused unavailable) {
+      return Map.of();
+    }
+  }
+
+  private static final java.util.Set<String> MEMBER_ACTIONS =
+      java.util.Set.of("screen", "open_app", "tap", "type", "back", "scroll", "risk_continue");
+
+  @Override
+  public DirectStep memberDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, Map<String, String> apps) {
+    if (apps == null || apps.isEmpty())
+      return DirectStep.unavailable(Status.OFF, "코디 손이 꺼져 있어요.", false, "UNAVAILABLE");
+    if (!MEMBER_ACTIONS.contains(action))
+      return DirectStep.unavailable(Status.FAILED, "이 동작은 쓸 수 없어요. 고른 앱을 열고 그 안에서 진행하세요.", false, "NOT_ALLOWED");
+    String target = value;
+    if ("open_app".equals(action)) {
+      var found = apps.entrySet().stream()
+          .filter(app -> app.getKey().equals(value) || appName(app.getValue()).equals(appName(value))).map(Map.Entry::getKey).toList();
+      if (found.size() != 1)
+        return DirectStep.unavailable(Status.FAILED, "사용자가 고른 앱이 아니에요. 고른 앱: " + String.join(", ", apps.values()),
+            false, "NOT_ALLOWED");
+      target = found.getFirst();
+    }
+    return directStepInternal(userId, grantId, screenId, node, action, target, false, java.util.Set.copyOf(apps.keySet()), true);
   }
 
   @Override
@@ -1784,11 +1820,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         || ("open_app".equals(action) && !packages.contains(value)))
       return DirectStep.unavailable(Status.FAILED, "승인된 앱과 동작만 사용할 수 있어요.", false, "UNAVAILABLE");
     // Browser path intentionally does not request pixels: app-bound capture must be enforced on-device before enabling it.
-    return directStepInternal(userId, grantId, screenId, node, action, value, false, java.util.Set.copyOf(packages));
+    return directStepInternal(userId, grantId, screenId, node, action, value, false, java.util.Set.copyOf(packages), false);
   }
 
   private DirectStep directStepInternal(long userId, String grantId, String screenId, Integer node,
-      String action, String value, boolean includeScreenshot, java.util.Set<String> packages) {
+      String action, String value, boolean includeScreenshot, java.util.Set<String> packages, boolean member) {
     var stop = blocked(userId, "");
     if (stop != null) return DirectStep.unavailable(stop.status(), stop.summary(), false, "UNAVAILABLE");
     var reservation = new Task(DIRECT_GOAL, DIRECT_ORIGIN, clock.instant(), null);
@@ -1823,7 +1859,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         // 누르기 직전 대화방·글·단추가 그대로인지는 휴대폰이 다시 확인한다.
         boolean sending = packages == null && "tap".equals(action) && target != null && directSendCandidate(screen, target);
         String draft = sending ? directDraft(screen) : null;
-        var risks = packages == null ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
+        var risks = packages == null || member ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
         if ("risk_continue".equals(action)) {
           if (!issued || !risks.equals(unaccepted(userId, grantId, previous.screen()))) outcome = "STALE";
           else if (risks.isEmpty()) outcome = "READY";
@@ -1903,7 +1939,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         String id = UUID.randomUUID().toString();
         directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW), pictureDigest(jpeg)));
         log(userId, runId, attempted ? 1 : 0, event, "outside_web_scope");
-        var hidden = new ScreenRead(Status.DONE, outsideScope(packages.contains(screen.packageName()), action, outcome), false,
+        var hidden = new ScreenRead(Status.DONE, member && !packages.contains(screen.packageName()) && !"open_app".equals(action)
+                ? "사용자가 고른 앱이 아닌 화면이라 내용을 가렸어요. 오류가 아닙니다. open_app으로 고른 앱을 여세요."
+                : outsideScope(packages.contains(screen.packageName()), action, outcome), false,
             "", "", "", List.of(), null);
         return new DirectStep(hidden, "OUTSIDE_SCOPE", id, List.of());
       }
@@ -1918,7 +1956,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log(userId, runId, attempted ? 1 : 0, event, outcome.toLowerCase(Locale.ROOT));
       var read = new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(),
           screen.title(), screen.readable(), jpeg);
-      var warned = packages == null ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
+      var warned = packages == null || member ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
       if (!warned.isEmpty()) warnOnPhone(userId, grantId, runId, warned);
       return new DirectStep(read, outcome, id, targets, warned.isEmpty() ? null : warned.getFirst().kind());
     } catch (PhonePortalConnections.Offline offline) {
@@ -2198,7 +2236,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     String draft = field.label();
     // Only a clearly identified message/question composer, never a generic bank/payment input.
     String composer = field.hint() + " " + field.resourceId();
-    if (!java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|message|chat|prompt|question|composer|conversation").matcher(composer).find()
+    if (!java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|물어보|태스크를 설명|message|chat|prompt|question|composer|conversation").matcher(composer).find()
         || java.util.regex.Pattern.compile("(?i)결제|송금|이체|카드|은행|payment|transfer|bank|checkout").matcher(screen.app() + " " + screen.title() + " " + composer).find())
       return null;
     return draft.isBlank() || draft.equals(field.hint()) || draft.length() >= PhoneScreen.READ_TEXT

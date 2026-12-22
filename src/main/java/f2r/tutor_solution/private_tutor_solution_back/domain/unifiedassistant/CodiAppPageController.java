@@ -23,6 +23,9 @@ class CodiAppPageController {
   @Value("${app.mcp.public-base-url:https://feel2real.co.kr}")
   private String mcpBase = "https://feel2real.co.kr";
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<CodiMemberPhone> memberPhone;
+
   @GetMapping("/codi")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response,
       @CookieValue(name="codi_setup_later", defaultValue="") String later,
@@ -51,6 +54,8 @@ class CodiAppPageController {
       // 업무 공간 없는 개인 비서: 학원 세팅·학원 도구 없이 대화·기억만.
       model.addAttribute("personal", true);
       model.addAttribute("member", member);
+      var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+      model.addAttribute("memberPhone", phone != null && phone.open(principal));
       model.addAttribute("mcpUrl", mcpBase + "/mcp");
       return "codi_chat";
     }
