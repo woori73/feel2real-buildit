@@ -291,4 +291,13 @@ public class HandsWireTest {
     org.junit.Assert.assertEquals("전송", HandsWire.buttonText("전송", "설명", gemini));
     org.junit.Assert.assertEquals("설명", HandsWire.buttonText("", "설명", gemini));
   }
+
+  @Test
+  public void givenCommands_whenAskingRing_thenOnlyMovesAndReadsLightIt() {
+    // given / when / then
+    for (String on : new String[] {"tap", "state", "screenshot", "button/send_approved", "app"})
+      org.junit.Assert.assertTrue(on, HandsWire.busy(on));
+    for (String off : new String[] {"codi/a11y", "packages", "codi/risk_allowed"})
+      org.junit.Assert.assertFalse(off, HandsWire.busy(off));
+  }
 }

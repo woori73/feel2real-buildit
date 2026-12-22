@@ -2236,7 +2236,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     String draft = field.label();
     // Only a clearly identified message/question composer, never a generic bank/payment input.
     String composer = field.hint() + " " + field.resourceId();
-    if (!java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|물어보|태스크를 설명|message|chat|prompt|question|composer|conversation").matcher(composer).find()
+    // 제미나이 채팅은 글을 넣으면 칸의 안내 글이 사라진다(2026-12-22 폴드6). 알려진 AI 비서 앱에서 옆에 마이크 단추가 있으면 대화 칸으로 본다(문의·의견 쓰기 칸과 가른다).
+    boolean assistant = field.hint().isBlank() && !PhoneAiChannels.messenger(screen.packageName())
+        && (PhoneAiChannels.deviceAssistant(screen) != null || PhoneAiChannels.aiApp(screen) != null)
+        && screen.nodes().stream().anyMatch(n -> n.clickable() && !n.editable()
+            && java.util.regex.Pattern.compile("(?i)^(마이크|음성\\s*입력.*|microphone|voice input)$").matcher(directLabel(n).strip()).matches());
+    if (!(assistant || java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|물어보|태스크를 설명|message|chat|prompt|question|composer|conversation").matcher(composer).find())
         || java.util.regex.Pattern.compile("(?i)결제|송금|이체|카드|은행|payment|transfer|bank|checkout").matcher(screen.app() + " " + screen.title() + " " + composer).find())
       return null;
     return draft.isBlank() || draft.equals(field.hint()) || draft.length() >= PhoneScreen.READ_TEXT
