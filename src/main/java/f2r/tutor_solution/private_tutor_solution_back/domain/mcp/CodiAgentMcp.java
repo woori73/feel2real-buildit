@@ -236,7 +236,40 @@ public class CodiAgentMcp {
     return new McpGateway.MultiImageBlocks(metadata, result.screenshots().subList(from, result.screenshots().size()));
   }
 
+  private volatile CodiPhoneBatch batch;
+
+  private CodiPhoneBatch batch() {
+    if (batch == null) batch = new CodiPhoneBatch(phoneTasks, java.time.Clock.systemUTC(), () -> {
+      try {
+        Thread.sleep(400);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    return batch;
+  }
+
+  /** 외부 비서가 정한 동작 묶음. 화면 번호 없이 단추 이름으로 찾고, 어긋나면 멈춘 자리의 화면을 돌려준다. */
+  private Object externalPhoneSteps(McpOAuth.Identity identity, JsonNode args) {
+    var steps = CodiPhoneBatch.parse(args);
+    if (steps == null || args.has("screenId") || args.has("node") || args.has("action") || args.has("value")
+        || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
+      throw McpOAuth.error(400, "invalid_phone_steps");
+    long owner = identity.principal().userId();
+    var ran = batch().run(owner, identity.grantId(), steps);
+    var last = ran.last();
+    boolean picture = args.path("includeScreenshot").asBoolean(true);
+    if (picture && last.screenId() != null) last = phoneTasks.directStep(owner, identity.grantId(), null, null, "screen", "", true);
+    var reply = directReply(last, picture);
+    reply.put("stepOutcome", ran.stopped() == null ? "STEPS_DONE" : ran.stopped());
+    reply.put("steps", ran.steps());
+    reply.put("completed", ran.steps().stream().filter(step -> "DONE".equals(step.get("outcome"))).count());
+    reply.put("requested", steps.size());
+    return last.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, last.screen().screenshot());
+  }
+
   private Object externalPhoneStep(McpOAuth.Identity identity, JsonNode args) {
+    if (args.has("steps")) return externalPhoneSteps(identity, args);
     var id = args.path("screenId");
     var node = args.path("node");
     var input = args.path("value");
@@ -261,10 +294,16 @@ public class CodiAgentMcp {
       throw McpOAuth.error(400, "invalid_phone_step");
     var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
         id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
+    var reply = directReply(step, args.path("includeScreenshot").asBoolean(true));
+    return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
+  }
+
+  private static Map<String, Object> directReply(
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.DirectStep step, boolean picture) {
     var reply = screenReadReply(step.screen());
     reply.put("stepOutcome", step.outcome());
     // 사진을 일부러 빼고 물었을 때는 「앱이 사진을 막았다」가 아니다.
-    if (!args.path("includeScreenshot").asBoolean(true)) reply.remove("note");
+    if (!picture) reply.remove("note");
     reply.put("modelCalls", 0);
     if (step.screenId() != null) {
       reply.put("screenId", step.screenId());
@@ -273,10 +312,10 @@ public class CodiAgentMcp {
               "editable", target.editable(), "focused", target.focused(),
               "send", target.send())).toList());
     }
-    return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
+    return reply;
   }
 
-  private static boolean validDirectLink(String text) {
+  static boolean validDirectLink(String text) {
     try {
       var uri = java.net.URI.create(text);
       return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
