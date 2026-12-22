@@ -5157,6 +5157,12 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - MEMBER: 6개 전체 (body, nextCheck, sources 포함).
 - 원본: `src/main/resources/wemade/issues.json` (classpath, 앱 기동 시 로딩).
 
+### ✅ /api/wemade/notes — 최근 소식 (2026-12-22)
+- `GET /api/wemade/notes`: 로그인 회원. `{ admin, items: [{ id, author, title, body, sourceUrl, date }], drafts: [...] }`. `drafts`는 ADMIN에게만 채운다. 비로그인 401.
+- `POST /api/wemade/notes/{id}/publish`: ADMIN만. 초안을 올린다(이미 올린 글이면 그대로).
+- `DELETE /api/wemade/notes/{id}`: ADMIN만. 초안·올린 글을 지운다(물리 삭제).
+- MCP `wemade_news_draft {authorLabel,title,body,sourceUrl?}`: ADMIN 연결 + `coord:draft`. 초안만 만들며 같은 제목·내용은 새로 만들지 않는다.
+
 ### ✅ GET /api/wemade/delta
 - 목적: 「오늘 새롭게 알게 된 것」 (최근 48h 변화, 쟁점 매핑, 상위 3건).
 - 인증/권한: 공개 (permitAll). 컨트롤러에서 viewer별 응답 축소.
