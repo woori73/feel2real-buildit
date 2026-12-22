@@ -1710,10 +1710,13 @@ public class CodiAgentMcp {
   /**
    * 제미나이 화면은 OS가 「Google」 앱이라고 알려 준다. 그대로 전하면 일을 마친 비서가 구글 첫 화면으로 돌아가므로
    * (원장 실사용 2026-12-23) 여는 이름인 제미나이로 전한다. 구글 검색 화면에는 제미나이 입력칸·단추가 없다.
+   * 메뉴를 연 화면과 새 채팅에 글을 쓴 화면에는 「Gemini」 입력칸이 없어 제미나이에만 있는 사이드바 단추로 가린다.
    */
   static boolean geminiInGoogleApp(String packageName, List<String> lines) {
-    return "com.google.android.googlequicksearchbox".equals(packageName)
-        && lines.stream().anyMatch(line -> line.startsWith("[입력칸]"))
+    if (!"com.google.android.googlequicksearchbox".equals(packageName)) return false;
+    if (lines.contains("[버튼] 사이드바 닫기") && lines.contains("Gemini")
+        || lines.contains("[버튼] 사이드바 열기") && lines.contains("[버튼] 태스크")) return true;
+    return lines.stream().anyMatch(line -> line.startsWith("[입력칸]"))
         && lines.stream().anyMatch(line -> (line.startsWith("[입력칸]") || line.startsWith("[버튼]"))
             && line.contains("Gemini"));
   }
