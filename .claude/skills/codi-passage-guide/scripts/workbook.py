@@ -25,11 +25,24 @@ CSS = render.CSS + """
 .sl{color:var(--leaf);font-weight:700;margin:0 5px}.ln{border-bottom:1px solid #b9ae9f;height:23px}
 .pick{font-weight:700;color:var(--leaf);white-space:nowrap}.bank{border:1px solid var(--line);border-radius:5px;padding:3px 9px;margin:3px 0}
 .tip{background:var(--soft);border-radius:5px;padding:4px 10px;margin-top:6px;font-size:8.6pt}
-.two{columns:2;column-gap:26px;column-rule:1px solid var(--line);margin-top:8px}
-.q{break-inside:avoid;margin-bottom:15px}.q>.st{font-weight:600;margin-bottom:4px}.q .no{color:var(--leaf);font-size:12pt;font-weight:800;margin-right:6px}
-.pt2{color:var(--muted);font-weight:400;font-size:8.2pt;white-space:nowrap}
-.box{border:1px solid var(--ink);padding:7px 10px;margin:4px 0 6px;font-size:10.2pt;word-break:normal}
-.box p+p{margin-top:2px}.box u{text-underline-offset:3px}.op li{padding:2px 0 2px 18px;text-indent:-18px}.op.sh{display:flex;flex-wrap:wrap;gap:0 20px}
+.wbk .tr li,.wbk .wv li{padding-top:var(--g,4px);padding-bottom:var(--g,4px)}.wbk .tr li>.n{top:calc(var(--g,4px) + 4px)}
+.paper{height:1030px;display:flex;flex-direction:column;color:#111;font:var(--fs,12pt)/1.5 'HCR Batang','Batang','Noto Serif KR','Noto Serif CJK KR',serif}
+.paper table{border-collapse:collapse;width:100%}.hd td{border:1px solid #111;text-align:center;padding:3px 4px;font:600 10.5pt/1.35 'Noto Sans KR','Noto Sans CJK KR',sans-serif}
+.hd{border:2.5px solid #111;margin-bottom:6px}.rh{display:flex;justify-content:space-between;font:9.5pt/1.6 'Noto Sans KR','Noto Sans CJK KR',sans-serif}
+.cols{flex:1;min-height:0;border:1px solid #111;padding:9px 11px;columns:2;column-gap:22px;column-rule:1px solid #111;column-fill:auto}
+.ft{text-align:center;font:8pt/1.5 'Noto Sans KR','Noto Sans CJK KR',sans-serif;padding-top:3px}.go{text-align:center;font-weight:700;padding-top:6px}
+.note{border:1px dashed #111;padding:4px 8px;font-size:.86em;margin-bottom:12px;break-inside:avoid}.note b{display:block;text-align:center}
+.q{margin-bottom:17px}.st{padding-left:1.5em;text-indent:-1.5em;break-inside:avoid;break-after:avoid;margin-bottom:5px}.st.set{font-weight:700;padding:0;text-indent:0}
+.st .no{font-style:italic;font-weight:700;margin-right:.45em}.st u,.box u,.pas u{text-underline-offset:3px}.pt2{white-space:nowrap}
+.pas,.box,.op{text-align:justify;word-break:normal}.pas{text-indent:1em}.box{border:1px solid #111;padding:6px 9px;margin:4px 0 7px;break-inside:avoid}
+.lg{position:relative;margin-top:14px;padding-top:11px}.lg>b{position:absolute;top:-.8em;left:0;right:0;text-align:center;font-weight:400;text-indent:0}.lg>b span{background:#fff;padding:0 8px}
+.cond p{padding-left:1.2em;text-indent:-1.2em;text-align:left}.mid{text-align:center}
+.memo p{text-align:left;font-family:'Noto Sans KR','Noto Sans CJK KR',sans-serif;font-size:.9em}.memo h4{text-align:center;font:italic 500 1.15em 'Noto Sans KR','Noto Sans CJK KR',sans-serif;margin-bottom:3px}
+.memo .d1{padding-left:.7em}.memo .d2{padding-left:2.5em;text-indent:-1.1em}
+.bl{display:inline-block;min-width:4.6em;border-bottom:1px solid #111;text-align:center;line-height:1.15;text-indent:0;font-size:.9em}.bl.lo{min-width:6em}
+.op li{padding-left:1.35em;text-indent:-1.35em;break-inside:avoid}.ci{display:inline-block;width:1.35em;text-indent:0;text-align:left}.op.sh{display:flex;justify-content:space-between;padding-right:8%}.op.ab td{padding:1px 0}.op.ab{width:88%!important}
+.cell{margin-top:6px}.cell td{border:1px solid #111;height:27px;text-align:center}.cell td.k{width:13%}.slots{display:flex;flex-wrap:wrap;gap:9px 9px;padding-left:2.2em;position:relative;margin-top:7px}
+.slots::before{content:'답 :';position:absolute;left:0}.slots i{flex:0 0 calc(25% - 7px);min-width:0;border-bottom:1px solid #111;height:22px;text-align:center}
 .tb{width:100%;border-collapse:collapse;font-size:8.7pt}.tb th,.tb td{border-bottom:1px solid var(--line);padding:3px 8px 3px 0;text-align:left;vertical-align:top}
 .tb th{color:var(--leaf);white-space:nowrap}.so li{padding:5px 0;border-bottom:1px solid var(--line);break-inside:avoid}
 .so .no{color:var(--leaf);font-weight:800;margin-right:8px}.so p{color:var(--muted);font-size:8.7pt}
@@ -85,7 +98,7 @@ def check_question(q, passage):
     for bad, good in q.get("fix", []):
         if bad == good or bad not in q["text"]:
             out.append(f"{tag}: 틀린 곳 「{bad}」를 글에서 찾을 수 없음")
-    seen = " ".join([q["stem"], q.get("text", ""), *q.get("options", [])])
+    seen = " ".join([q["stem"], q.get("text", ""), *q.get("options", []), *q.get("conditions", [])])
     out += [f"{tag}: 학생에게 보이는 글에 「{w}」" for w in BANNED if w in seen]
     if not q.get("why"):
         out.append(f"{tag}: 해설 없음")
@@ -130,37 +143,116 @@ def workbook(pack, guide, profile):
                     '<div class="ln"></div><div class="ln"></div></li>' for n in pack["rebuild"])
     rules = "".join(f"<br>· {esc(r)}" for r in profile["rules"])
     sub = f'{profile["school"]} 맞춤'
-    return (f'<div class="side">{head(guide, "워크북", sub)}{section("1단계 어휘: 뜻 쓰기", f"""<ul class="wv">{voc}</ul>""")}'
+    return (f'<div class="side wbk">{head(guide, "워크북", sub)}{section("1단계 어휘: 뜻 쓰기", f"""<ul class="wv">{voc}</ul>""")}'
             f'{section("2단계 해석: 끊어 읽고 우리말로 쓰기", f"""<ol class="tr">{tr}</ol>""")}</div>'
-            f'<div class="side">{section("3단계 어법·어휘: 알맞은 것 고르기", f"""<ol class="tr">{pick}</ol>""")}'
+            f'<div class="side wbk">{section("3단계 어법·어휘: 알맞은 것 고르기", f"""<ol class="tr">{pick}</ol>""")}'
             f'{section("4단계 서답형 연습: 주어진 낱말을 모두 써서 문장 완성하기", f"""<ol class="tr">{build}</ol>""")}'
             f'<p class="tip"><b>채점 기준</b>{rules}</p></div>')
 
 
+def blanks(t):
+    """(A)______ 는 시험지처럼 밑줄 안에 기호를 넣고, 홀로 있는 빈칸은 길게 긋는다."""
+    t = re.sub(r"\((\w)\)_{3,}", r'<span class="bl">(\1)</span>', t)
+    return re.sub(r"_{3,}", '<span class="bl lo">&nbsp;</span>', t)
+
+
+def stem(t):
+    """발문에서 놓치기 쉬운 말에 밑줄을 긋는다."""
+    t = re.sub(r"(&lt;\w+&gt;\w*)", r'<span class="nw">\1</span>', esc(t))
+    return re.sub(r"(않[은는]|틀린|없는|한 단어)", r"<u>\1</u>", t)
+
+
+def legend(title, body, cls=""):
+    return f'<div class="box lg {cls}"><b><span>&lt; {title} &gt;</span></b>{body}</div>'
+
+
+def passage_box(q):
+    """문항에 딸린 글: 필기(note), 제목 있는 상자(box), 테두리 없는 지문(plain), 상자."""
+    if not q.get("text"):
+        return ""
+    lines = [blanks(p) for p in q["text"].split(chr(10))]
+    if q.get("note"):
+        depth = {"•": "d1", "└": "d2"}
+        rows = "".join(f'<p class="{depth.get(p[0], "d0")}">{p}</p>' for p in lines)
+        return f'<div class="box memo"><h4>{esc(q["note"])}</h4>{rows}</div>'
+    rows = "".join(f"<p>{p}</p>" for p in lines)
+    if q.get("box"):
+        return legend(esc(q["box"]), rows)
+    return f'<div class="pas">{rows}</div>' if q.get("plain") else f'<div class="box">{rows}</div>'
+
+
+def option_list(ops):
+    if all("……" in o for o in ops):
+        rows = "".join(f"<tr><td>{CIRCLE[i]}</td><td>{esc(a.strip())}</td><td>…</td><td>{esc(b.strip())}</td></tr>"
+                       for i, (a, b) in enumerate(o.split("……") for o in ops))
+        return f'<table class="op ab"><tr><td></td><td>(A)</td><td></td><td>(B)</td></tr>{rows}</table>'
+    short = " sh" if max(map(len, ops)) < 6 else ""
+    rows = "".join(f'<li><span class="ci">{CIRCLE[i]}</span>{esc(o)}</li>' for i, o in enumerate(ops))
+    return f'<ul class="op{short}">{rows}</ul>'
+
+
+def answer_space(q):
+    """서답형 답란: 고치기는 표, 영작은 낱말 수만큼 빈칸, 낱말 채우기는 번호 칸, 나머지는 줄."""
+    if "fix" in q:
+        rows = "".join(f'<tr><td class="k">({i + 1})</td><td></td><td class="k">→</td><td></td></tr>' for i in range(len(q["fix"])))
+        return f'<table class="cell"><tr><td class="k"></td><td>틀린 부분</td><td class="k"></td><td>옳게 고친 것</td></tr>{rows}</table>'
+    if "bank" in q:
+        return f'<div class="slots">{"<i></i>" * len(words(q["answer"]))}</div>'
+    if q.get("cells"):
+        tds = [f'<td class="k">({i + 1})</td><td></td>' for i in range(q["cells"])]
+        return f'<table class="cell">{"".join(f"<tr>{chr(32).join(tds[i:i + 2])}</tr>" for i in range(0, len(tds), 2))}</table>'
+    return '<div class="ln"></div>' * q.get("lines", 1)
+
+
 def question(q):
-    text = f'<div class="box en">{"".join(f"<p>{p}</p>" for p in q["text"].split(chr(10)))}</div>' if q.get("text") else ""
-    bank = f'<p class="bank en">{esc(" / ".join(q["bank"]))}</p>' if "bank" in q else ""
-    ops = "".join(f"<li>{CIRCLE[i]} {esc(o)}</li>" for i, o in enumerate(q.get("options", [])))
-    short = " sh" if max(map(len, q.get("options", [""]))) < 6 else ""
-    body = f'<ul class="op{short}">{ops}</ul>' if ops else '<div class="ln"></div>' * q.get("lines", 1)
-    return (f'<div class="q" id="q{q["id"]}"><p class="st"><span class="no">{q["id"]}</span>{esc(q["stem"])} '
-            f'<span class="pt2">[{q["points"]}점]</span></p>{text}{bank}{body}</div>')
+    label = f'[서답형{q["id"].split()[-1]}]' if q["id"].startswith("서답") else f'{q["id"]}.'
+    point = q.get("each") or f'{q["points"]}점'
+    cond = legend("조건", "".join(f"<p>■ {esc(c)}</p>" for c in q["conditions"]), "cond") if q.get("conditions") else ""
+    bank = legend("보기", f'<p class="mid">{esc(" / ".join(q["bank"]))}</p>') if "bank" in q else ""
+    body = option_list(q["options"]) if q.get("options") else answer_space(q)
+    return (f'<div class="q" id="q{q["id"].replace(" ", "")}"><p class="st"><span class="no">{label}</span>{stem(q["stem"])} '
+            f'<span class="pt2">[{point}]</span></p>{passage_box(q)}{cond}{bank}{body}</div>')
+
+
+def exam_head(pack, profile):
+    """첫 쪽 머리 표."""
+    n = [sum(("options" in q) == k for q in pack["questions"]) for k in (True, False)]
+    count = [f"{c}문항 (1 ~ {c}번)" if c > 1 else f"{c}문항" for c in n]
+    return (f'<table class="hd"><tr><td colspan="2">기출예상문제</td><td colspan="2">{esc(profile.get("subject", "영어"))}</td>'
+            f'<td>{esc(profile["school"])} 대비</td></tr><tr><td>선택형</td><td>{count[0]}</td><td>서답형</td><td>{count[1]}</td>'
+            '<td>(&emsp;)반 (&emsp;)번 성명 (&emsp;&emsp;&emsp;&emsp;)</td></tr></table>')
 
 
 def exam(pack, guide, profile):
-    pages, cur = [], []
+    """학교 시험지 모양: 머리 표, 테두리, 가운데 줄, 두 단."""
+    pages = [[]]
     for q in pack["questions"]:
         if q.get("break"):
-            pages.append(cur)
-            cur = []
-        cur.append(question(q))
-    pages.append(cur)
-    first = f'<div class="q"><p class="st">{esc(pack["lead"])}</p><div class="box en">{pack["passage"]}</div></div>'
+            pages.append([])
+        pages[-1].append(question(q))
+    notice = "".join(f"<br>{esc(r)}" for r in profile["rules"])
+    first = (f'<div class="note"><b>• 서답형 답안 작성 시 유의 사항 •</b>{notice.removeprefix("<br>")}</div><div class="q set"><p class="st set">{esc(pack["lead"])}</p>'
+             f'<div class="pas">{blanks(pack["passage"])}</div></div>')
+    run = f'<p class="rh"><span>기출예상문제</span><span>{esc(profile.get("subject", "영어"))}</span><span>{esc(profile["school"])} 대비</span></p>'
     out = ""
     for i, p in enumerate(pages):
-        h = head(guide, "기출예상문제", f'{profile["school"]} 맞춤 · 이름 ______________') if i == 0 else ""
-        out += f'<div class="side">{h}<div class="two">{first if i == 0 else ""}{"".join(p)}</div></div>'
+        end = "- 끝 -" if i == len(pages) - 1 else "- 다음 장 계속 -" if i % 2 else "- 뒷면 계속 -"
+        out += (f'<div class="side paper">{run if i else exam_head(pack, profile)}<div class="cols">{"" if i else first}{"".join(p)}'
+                f'<p class="go">{end}</p></div><p class="ft">연습용으로 새로 만든 문제이며 학교 공식 시험지가 아닙니다.<br>({i + 1}/{len(pages)})쪽</p></div>')
     return out
+
+
+# 글자를 두 단에 꽉 차는 크기로 맞추고, 워크북은 쓰는 칸을 넓혀 쪽 아래를 비우지 않는다.
+FIT = """<script>document.fonts.ready.then(()=>{const R=document.documentElement.style,C=[...document.querySelectorAll('.cols')];
+let f=13;const over=()=>C.some(c=>c.scrollWidth>c.clientWidth+1);R.setProperty('--fs',f+'pt');
+const cut=()=>[...document.querySelectorAll('.cols .q')].filter(q=>q.getClientRects().length>1).length;
+while(f>9&&over()||f>11.4&&cut()){f-=.1;R.setProperty('--fs',f+'pt')}
+C.forEach(c=>{const g={},z=c.getBoundingClientRect();[...c.querySelectorAll('.q')].forEach(q=>{for(const r of q.getClientRects())(g[Math.round(r.left)]??=[]).push([q,r.bottom])});
+const n=cut();Object.values(g).forEach(a=>{const free=z.bottom-24-(a.at(-1)[0].nextElementSibling?.matches('.go')?34:0)-a.at(-1)[1];
+for(let k=1;a.length>1&&free>0&&k>=0;k-=.25){a.slice(0,-1).forEach(([q])=>{q.style.marginBottom=17+k*Math.min(48,free/(a.length-1))+'px'});if(!over()&&cut()<=n)break}})});
+if(over())document.body.dataset.over='문제지';
+document.querySelectorAll('.wbk').forEach(e=>{let g=4;while(e.getBoundingClientRect().height<1020&&g<16){g+=.5;e.style.setProperty('--g',g+'px')}
+if(e.getBoundingClientRect().height>1030)e.style.setProperty('--g',g-.5+'px')});document.body.dataset.fit=f.toFixed(1)})</script>"""
 
 
 def answers(pack, guide, profile):
@@ -185,7 +277,7 @@ def document(pack, guide, profile):
     parts = "".join(f"<article>{f(pack, guide, profile)}</article>" for f in (workbook, exam, answers))
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" '
             f'content="width=device-width,initial-scale=1"><title>{esc(guide["title_ko"])} 워크북</title>'
-            f'<style>{CSS}</style></head><body>{parts}</body></html>')
+            f'<style>{CSS}</style></head><body>{parts}{FIT}</body></html>')
 
 
 def main(argv=None):
@@ -211,6 +303,8 @@ def main(argv=None):
     if a.pdf:
         js = render.PDF_JS.replace("코디 지문 해설서", "코디 워크북·기출예상문제")
         js = js.replace("`${Math.floor(i/2)+1}번째 지문 ${i%2+1}쪽`", "`${i+1}쪽`")
+        js = js.replace("const over=", "await p.waitForFunction(()=>document.body.dataset.fit);const long=await p.evaluate(()=>"
+                        "document.body.dataset.over);if(long)console.error(long+'가 두 단을 넘침: break로 쪽을 나누세요');const over=", 1)
         pdf = out.with_suffix(".pdf")
         if subprocess.run(["node", "-e", js, str(out), str(pdf)]).returncode:
             return 2

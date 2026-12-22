@@ -103,3 +103,43 @@ def test_main_writes_html_and_reports_change(tmp_path, capsys):
     pack["rebuild"] = [9]
     (tmp_path / "p.json").write_text(json.dumps(pack), encoding="utf-8")
     assert wb.main(argv) == 1
+
+
+def test_blanks_stem_and_legend_follow_exam_style():
+    # given 빈칸과 놓치기 쉬운 말이 든 글 / when 시험지 모양으로 바꾸면 / then 기호는 밑줄 안에, 부정어는 밑줄로 나온다
+    out = wb.blanks("more (A)______ and (1)______ to ______.")
+    assert '<span class="bl">(A)</span>' in out and '<span class="bl">(1)</span>' in out and "bl lo" in out and "__" not in out
+    assert "<u>않은</u>" in wb.stem("적절하지 않은 것은?") and "&lt;조건&gt;에</span>" in wb.stem("<조건>에 맞게")
+    assert "&lt; 보기 &gt;" in wb.legend("보기", "a")
+
+
+def test_passage_box_by_kind():
+    # given 필기, 제목 상자, 테두리 없는 지문, 글 없음 / when 그리면 / then 종류마다 모양이 다르다
+    memo = wb.passage_box({"note": "Lecture Note", "text": "○ title\n• idea\n└ ⓐ detail"})
+    assert "<h4>Lecture Note</h4>" in memo and 'class="d1"' in memo and 'class="d2"' in memo
+    assert "요약문" in wb.passage_box({"box": "요약문", "text": "a"})
+    assert 'class="pas"' in wb.passage_box({"plain": True, "text": "a"})
+    assert 'class="box"' in wb.passage_box({"text": "a"}) and wb.passage_box({}) == ""
+
+
+def test_option_list_puts_pairs_in_columns():
+    # given (A)(B) 짝 선택지와 보통 선택지 / when 그리면 / then 짝은 두 칸 표로 놓인다
+    assert "<td>(B)</td>" in wb.option_list(["a …… b"] * 5) and "op ab" not in wb.option_list(["long option"] * 5)
+
+
+def test_answer_space_matches_question_kind():
+    # given 고치기, 영작, 낱말 채우기, 보통 서답형 / when 답란을 그리면 / then 알맞은 칸이 나온다
+    assert "옳게 고친 것" in wb.answer_space({"fix": [["a", "b"]]})
+    assert wb.answer_space({"bank": ["a"], "answer": "I like it."}).count("<i>") == 3
+    assert wb.answer_space({"cells": 4}).count('class="k"') == 4
+    assert wb.answer_space({"lines": 2}).count("ln") == 2
+
+
+def test_exam_looks_like_school_paper():
+    # given 바른 데이터 / when 문제지를 그리면 / then 머리 표, 두 단, 쪽 번호와 안내가 있다
+    pack, guide, profile = load()
+    pack["questions"][1]["break"] = True
+    out = wb.exam(pack, guide, profile)
+    assert out.count('class="cols"') == 2 and "- 뒷면 계속 -" in out and "- 끝 -" in out and "(2/2)쪽" in out
+    assert "학교 공식 시험지가 아닙니다" in out and "[서답형1]" in out
+    assert "1문항" in wb.exam_head(pack, profile) and "선택형" in wb.exam_head(pack, profile)
