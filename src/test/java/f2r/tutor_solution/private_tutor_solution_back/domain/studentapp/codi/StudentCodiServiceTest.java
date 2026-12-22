@@ -441,7 +441,7 @@ class StudentCodiServiceTest {
   void performanceChipShownWhenEnabled() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true, 700, 20000);
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true, 700, 20000, "", "sol-model");
     var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.systemDefaultZone());
     // when
@@ -524,5 +524,99 @@ class StudentCodiServiceTest {
 
   static CodiStudentModels.Result reply(String text) {
     return new CodiStudentModels.Result(text, "fixture", "chat", 1200, 300, 3000);
+  }
+
+  private static CodiStudentModels.Result tier(String text, String tier) {
+    return new CodiStudentModels.Result(text, "fixture", tier, 1000, 1000, 0);
+  }
+
+  /** 하이쿠→솔 전환 서비스: 2026-12-29(한국 날짜)부터, 지금은 주어진 시각. */
+  private StudentCodiService haikuSolAt(String instant) {
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, false, 700, 20000,
+        "2026-12-29", "sol-model");
+    return new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
+        Clock.fixed(java.time.Instant.parse(instant), java.time.ZoneOffset.UTC));
+  }
+
+  @Test
+  @DisplayName("given 한국 시간 12월 28일 밤 when 글로 물으면 then 아직 예전 자리가 답한다")
+  void beforeSwitchDayUsesOldSeat() {
+    // given
+    var svc = haikuSolAt("2026-12-28T14:59:00Z");
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply("예전 자리"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("예전 자리");
+    verify(models, never()).replyWithClaude(any(), any(), any());
+    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  @DisplayName("given 한국 시간 12월 29일 0시 when 쉬운 글 질문이면 then 넘기기 약속을 받은 하이쿠만 답한다")
+  void haikuAnswersEasyText() {
+    // given
+    var svc = haikuSolAt("2026-12-28T15:00:00Z");
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenAnswer(inv -> {
+      var params = ((BiFunction<String, String, MessageCreateParams>) inv.getArgument(1)).apply("haiku-model", null);
+      assertThat(params.system().orElseThrow().toString()).contains("[넘기기]");
+      return tier("affect는 동사야.", "haiku");
+    });
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("affect는 동사야.");
+    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 어려운 문제 when 하이쿠가 넘기면 then 솔이 답하고 표시는 안 보이며 두 비용을 모두 적는다")
+  void haikuHandsHardQuestionToSol() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"));
+    when(models.replyWithOpenAi(eq("sol-model"), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sol"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("정답은 e-2");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(27000 + 9000);
+    assertThat(event.getValue().inputTokens()).isEqualTo(2000);
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 하이쿠·솔이 모두 실패 when 물으면 then 예전 자리가 이어서 답한다")
+  void oldSeatIsLastResort() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply("이어서 답할게"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "안녕", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("이어서 답할게");
+    verify(models).replyWithClaude(any(), any(), any());
+    verify(models).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 when 비슷한 문제를 누르면 then 만들기와 검산 모두 솔이 하고 하이쿠는 부르지 않는다")
+  void similarGoesStraightToSol() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyWithOpenAi(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(tier(StudentCodiPracticeTest.MADE, "sol"))
+        .thenReturn(tier("{\"answers\":[\"2\",\"4\",\"1\"]}", "sol"));
+    // when
+    svc.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, null,
+        List.of(new StudentCodiService.Turn("📷 사진 풀이", "정답은 2야")), null);
+    // then
+    verify(models, org.mockito.Mockito.times(2)).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyWithClaude(any(), any(), any());
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
   }
 }
