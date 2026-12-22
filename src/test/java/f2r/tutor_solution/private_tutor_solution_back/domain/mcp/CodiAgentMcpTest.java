@@ -1143,6 +1143,8 @@ class CodiAgentMcpTest {
     String google = "com.google.android.googlequicksearchbox";
     var agent = List.of("[버튼] 탐색 메뉴", "[입력칸] (Gemini에게 물어보세요)", "[버튼] 마이크");
     var chat = List.of("[입력칸] (다음 단계)", "[버튼] Gemini Live 열기");
+    var menu = List.of("Gemini", "[버튼] 채팅 검색", "[버튼] 사이드바 닫기", "[버튼] 에이전트");
+    var written = List.of("채팅", "[버튼] 태스크", "[입력칸] 12 곱하기 12는?", "[버튼] 보내기", "[버튼] 사이드바 열기");
     var search = List.of("[버튼] AI 모드", "검색", "Gemini 소식");
     var searching = List.of("[입력칸] (검색)", "Gemini 사용법");
 
@@ -1152,7 +1154,7 @@ class CodiAgentMcpTest {
             f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "Google", google, "", lines, null));
 
     // then
-    for (var lines : List.of(agent, chat))
+    for (var lines : List.of(agent, chat, menu, written))
       assertThat(reply.apply(lines)).containsEntry("app", "Gemini").containsEntry("package", "com.google.android.apps.bard");
     for (var lines : List.of(search, searching))
       assertThat(reply.apply(lines)).containsEntry("app", "Google").containsEntry("package", google);
