@@ -28,7 +28,7 @@ final class McpNewstartTools {
   /** 원장이 연결한 뮤즈만 쓰는 사례 등록(원장 지시 2026-12-23). 다른 비서에게는 보이지 않고 불러도 403. */
   static final String REGISTER = "newstart_case_register";
   static final String REGISTER_DESCRIPTION =
-      "원장이 대화에서 「지피지기에 등록해」라고 한 사례 하나를 바로 넣습니다(뮤즈 전용). 원장이 말하지 않은 사례는 넣지 마세요."
+      "원장이 지피지기에 등록·수집하라고 한 사례를 하나씩 바로 넣습니다(뮤즈 전용). 카페 글을 읽고 사례를 모으라는 지시도 여기에 넣으세요(비서방에 올리지 않아도 됩니다). 원장이 시키지 않은 사례는 넣지 마세요."
           + " title(제목)·situation(상황)·progress(상담·진행 내용)·resultConfirmed(결과를 확인했는지)·sourceKind(카페 사례·상담 사례·운영자 경험)는 꼭 넣고,"
           + " result(결과)·comparison(기존 자료와 대조한 내용)·relatedIds(대조한 지피지기 번호)·sourceDate(YYYY-MM-DD)는 있을 때 넣습니다."
           + " 이름·별명·전화번호·주소·계좌는 넣지 마세요(서버도 가립니다). 결과를 모르면 resultConfirmed는 false이고 「확인되지 않은 사례」로 보입니다."
