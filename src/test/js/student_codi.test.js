@@ -389,3 +389,23 @@ test('given 내 스크립트 주소와 서버 페이지 when 버전을 비교하
   assert.equal(SC.hasNewVersion(mine, mine), false);
   assert.equal(SC.hasNewVersion(mine, SC.assetVersion('<html>로그인</html>')), false);
 });
+
+test('given 비서 앱 목록 when 설치 주소를 만들면 then 8개 모두 휴대폰에 맞는 공식 스토어로 간다', () => {
+  // given
+  const apps = SC.ASSISTANTS;
+  // when
+  const android = apps.map(a => SC.installUrl(a, false));
+  const ios = apps.map(a => SC.installUrl(a, true));
+  // then
+  assert.equal(new Set(apps.map(a => a.id)).size, 8);
+  android.forEach(u => assert.match(u, /^https:\/\/play\.google\.com\/store\/apps\/details\?id=[a-z][\w.]+$/));
+  ios.forEach(u => assert.match(u, /^https:\/\/apps\.apple\.com\/kr\/app\/id\d{10}$/));
+});
+
+test('given 기기 이름 when 아이폰인지 보면 then 맥으로 보이는 아이패드도 앱스토어로 보낸다', () => {
+  // given / when / then
+  assert.equal(SC.isApple('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0)', 5), true);
+  assert.equal(SC.isApple('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 5), true);
+  assert.equal(SC.isApple('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 0), false);
+  assert.equal(SC.isApple('Mozilla/5.0 (Linux; Android 16)', 5), false);
+});

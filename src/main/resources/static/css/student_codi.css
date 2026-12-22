@@ -188,6 +188,16 @@ a.sc-chip { text-decoration: none; }
 .sc-act { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 76px; padding: 10px 4px; border: 1px solid #E1EAE6;
   border-radius: 14px; background: #fff; color: var(--na-ink); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; text-align: center; }
 .sc-act .sc-ic { color: #1F8A66; }
+.sc-assistants { margin-top: 16px; }
+.sc-assistants h3 { margin: 0; font-size: .95rem; }
+.sc-assistants p { margin: 4px 0 10px; font-size: .8rem; line-height: 1.5; color: var(--na-sub); }
+.sc-assistants ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sc-assistant { display: flex; flex-direction: column; gap: 3px; height: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #E1EAE6; border-radius: 14px;
+  background: #fff; color: var(--na-ink); font-size: .8rem; line-height: 1.4; text-decoration: none; }
+.sc-assistant b { font-size: .92rem; }
+.sc-assistant small { color: #8A4B00; font-size: .76rem; }
+.sc-assistant em { margin-top: auto; padding-top: 6px; color: #17694E; font-style: normal; font-weight: 700; }
+.sc-assistant:focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
 .sc-tabs { background: rgba(255, 255, 255, .92); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px);
   border-top: 1px solid rgba(15, 27, 45, .06); box-shadow: none; }
 .sc-tab { gap: 3px; font-size: .74rem; }

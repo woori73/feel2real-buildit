@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261212-design">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261222-pilot2">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261222-pilot3">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261222-pilot3"></script>
+  <script defer src="/js/student_codi.js?v=20261222-pilot4"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
@@ -112,6 +112,11 @@
         <button type="button" class="sc-act" id="scChiefHandoff"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg><span>비서 앱에 맡기기</span></button>
         <button type="button" class="sc-act" id="scChiefCompare"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg><span>AI 답 비교</span></button>
         <button type="button" class="sc-act" id="scChiefCalendar"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/></svg><span>시험 일정 넣기</span></button>
+      </div>
+      <div class="sc-assistants" id="scAssistants">
+        <h3>비서 앱 8개</h3>
+        <p>누르면 설치 화면이 열려. 이미 있으면 거기서 「열기」를 눌러. 가입할 수 있는 나이가 앱마다 달라서, 만 18세 미만이면 보호자와 먼저 확인해 줘.</p>
+        <ul id="scAssistantList"></ul>
       </div>
     </section>
 

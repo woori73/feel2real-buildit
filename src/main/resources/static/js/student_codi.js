@@ -31,6 +31,27 @@
       { id: 'PHONE_CALENDAR', title: '캘린더에 시험 일정 넣기', text: '시험 날짜를 저장하면 캘린더 파일로 바로 넣을 수 있어.' }
     ],
 
+    /**
+     * 비서 앱 8개(원장 지시 2026-12-22). android·ios는 2026-12-22 두 스토어에서 확인한 공식 앱. note는 공식 약관·앱 설명에 적힌 나이 조건
+     * (확인하지 못한 앱은 비워 두고 목록 위 안내로 대신한다). 조건이 있는 앱은 뒤에 둔다.
+     */
+    ASSISTANTS: [
+      { id: 'gemini', name: '제미나이', good: '구글 일정·메일과 이어지는 일', note: '만 14세부터', android: 'com.google.android.apps.bard', ios: '6477489729' },
+      { id: 'chatgpt', name: '챗GPT', good: '폭넓은 질문·그림 만들기', note: '만 18세 미만은 보호자 허락', android: 'com.openai.chatgpt', ios: '6448311069' },
+      { id: 'modu', name: '모두의 AI', good: '이음큐브 · 단계별 문제 풀이', note: '', android: 'net.daum.moai', ios: '6824723650' },
+      { id: 'pickle', name: '피클', good: '전화·예약 같은 생활 일', note: '', android: 'com.pickle.client', ios: '6795790129' },
+      { id: 'muse', name: '뮤즈', good: '웹에서 찾기·정리', note: '', android: 'com.facebook.aura', ios: '6760173601' },
+      { id: 'grok', name: '그록', good: '질문·조사', note: '', android: 'ai.x.grok', ios: '6670324846' },
+      { id: 'claude', name: '클로드', good: '긴 글 읽기·깊이 생각하기', note: '만 18세부터', android: 'com.anthropic.claude', ios: '6473753684' },
+      { id: 'bud', name: '네이버 버드', good: '네이버 검색·지도·예약', note: '만 19세부터 · 초대받은 사람 먼저', android: 'com.naver.nep', ios: '6838129845' }
+    ],
+    /** 설치 화면 주소: 아이폰·아이패드는 앱스토어, 나머지는 구글 플레이. */
+    installUrl(app, apple) {
+      return apple ? 'https://apps.apple.com/kr/app/id' + app.ios : 'https://play.google.com/store/apps/details?id=' + app.android;
+    },
+    /** 아이패드 사파리는 자신을 맥이라고 알리므로 손가락 터치로 가린다. */
+    isApple(ua, touchPoints) { return /iPhone|iPad|iPod/.test(ua || '') || (/Macintosh/.test(ua || '') && touchPoints > 1); },
+
     /** 연습 문제 답 맞히기: 객관식은 번호(③·3번·(3) 같게), 주관식은 빈칸·$·끝 마침표를 빼고 비교. */
     choiceIndex(s) {
       let t = SC.plainAnswer(s);
@@ -1147,6 +1168,21 @@
     });
   }
 
+  /** 비서 앱 8개: 누르면 공식 스토어의 그 앱 설치 화면이 열린다(이미 있으면 스토어에 「열기」가 보인다). 설치는 학생이 직접 한다. */
+  function renderAssistants() {
+    const apple = SC.isApple(navigator.userAgent, navigator.maxTouchPoints);
+    const ul = $('scAssistantList');
+    SC.ASSISTANTS.forEach(app => {
+      const li = document.createElement('li');
+      li.innerHTML = '<a class="sc-assistant" target="_blank" rel="noopener"><b>' + SC.esc(app.name) + '</b><span>' + SC.esc(app.good) + '</span>'
+        + (app.note ? '<small>' + SC.esc(app.note) + '</small>' : '') + '<em>설치하기</em></a>';
+      const a = li.querySelector('a');
+      a.href = SC.installUrl(app, apple);
+      a.addEventListener('click', () => report('PHONE_ASSISTANT', 'OK'));
+      ul.appendChild(li);
+    });
+  }
+
   async function openStep(id) {
     if (id === 'PHONE_HOME' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
     if (id === 'PHONE_NOTIFY' && 'Notification' in window) { await Notification.requestPermission(); return; }
@@ -1164,8 +1200,8 @@
       return;
     }
     if (id === 'PHONE_ASSISTANT') {
-      // TODO(#1640): CodiAssistantCatalog가 main에 들어오면 home.assistants의 「설치하기」 링크를 여기서 연다.
-      status((home.assistants || []).length ? '' : '비서 앱 목록은 곧 열려요. 원장님 안내를 기다려 줘.');
+      showTab('home');
+      $('scAssistants').scrollIntoView({ block: 'start' });
       return;
     }
     status('위 안내대로 휴대폰 설정에서 해 줘.');
@@ -1289,6 +1325,7 @@
     document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
     $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
     // 코디 비서실장 칸: 이미 있는 기능을 그대로 부른다(보내기·저장은 학생이 직접).
+    renderAssistants();
     $('scChiefHandoff').addEventListener('click', () => { $('scHandoff').click(); $('scHandoff').scrollIntoView({ block: 'center' }); });
     $('scChiefCompare').addEventListener('click', () => {
       showTab('study');

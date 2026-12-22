@@ -98,3 +98,28 @@ test('given 처음 들어온 학생 when 시작하기를 누르고 바로 학원
   await page.locator('.sc-tab[data-go="admissions"]').click();
   await expect(page.locator('#scAdmissions')).toBeVisible();
 });
+
+test('given 동의한 학생 when 더보기의 비서 앱 안내를 열면 then 홈의 8개 목록에서 설치 화면으로 이어진다', async ({ page }) => {
+  // given
+  const events = [];
+  await mockApi(page, events);
+  await page.goto('/naesintest/app/codi');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  await expect(page.locator('#scCards li')).toHaveCount(2);
+  // when
+  await page.locator('.sc-tab[data-go="more"]').click();
+  await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+  await page.locator('#scSteps li', { hasText: '비서 앱 설치' }).getByRole('button', { name: '열기' }).click();
+  // then
+  const links = page.locator('#scAssistantList a');
+  await expect(links).toHaveCount(8);
+  await expect(links.first()).toBeInViewport();
+  await expect(links.filter({ hasText: '클로드' })).toContainText('만 18세부터');
+  const popup = page.waitForEvent('popup');
+  await links.filter({ hasText: '뮤즈' }).click();
+  await popup;
+  await expect(links.filter({ hasText: '뮤즈' })).toHaveAttribute('href', 'https://play.google.com/store/apps/details?id=com.facebook.aura');
+  await expect.poll(() => events).toContain('PHONE_ASSISTANT');
+  await noHorizontalScroll(page);
+});
