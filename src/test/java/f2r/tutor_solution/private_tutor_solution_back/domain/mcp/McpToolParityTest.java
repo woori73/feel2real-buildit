@@ -271,6 +271,10 @@ class McpToolParityTest {
     }
     assertThat(differences).containsExactlyInAnyOrderElementsOf(allowed);
 
+    // 지피지기 사례 등록(2026-12-23)은 원장이 연결한 뮤즈 전용이라 일반 외부 연결에도 코디에도 보이지 않는다
+    assertThat(inventory).doesNotContain(McpNewstartTools.REGISTER);
+    inventory.add(McpNewstartTools.REGISTER);
+
     // Keep the human evidence table complete even if an authorization change hides a tool in both clients.
     for (var tool : gateway.tools()) assertThat(inventory).contains((String)tool.get("name"));
     var documented = new TreeSet<String>();
