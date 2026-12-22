@@ -4,7 +4,7 @@
 
 - 일반 입력칸은 clickable 여부와 별개로 editable 또는 focusable + ACTION_SET_TEXT로 식별한다. 안내 글(hint), 실제 focus 여부를 반환한다. 별도 focusedElement로 트리 상한/키보드 때문에 빠진 입력칸을 보완한다.
 - 최신 APK에서 실제 입력 초점 하나, 키보드 열림, 일반 입력칸 하나 및 이전 화면과 같은 대상임을 확인한 뒤 `{screenId, action:"type", value:"코디 입력 시험"}`을 허용한다. 명시적 node와 예전 APK 경로는 호환한다. 비밀번호/로그인 입력은 제외한다.
-- 입력 거절: node_required(불명확한 입력 대상), node_not_editable, no_focused_input, keyboard_not_open; STALE(화면 변경). type은 엔터/전송하지 않는다.
+- 입력 거절: node_required(불명확한 입력 대상), node_not_editable, no_focused_input, keyboard_not_open; STALE(화면 변경). type은 엔터/전송하지 않는다. 입력칸이 여럿이면 커서가 있는 칸을 번호로 고를 때만 넣는다(0.4.65).
 - 화면 사진에 입력칸이 보이면 `{screenId, action:"focus_spot", value:"300,700"}`과 같이 같은 사진에 매핑하는 0~999 좌표를 사용할 수 있다. 사진이 갱신되었거나 기기 전체 접근성 트리에 실제 안전한 입력 노드가 없으면 누르지 않는다. 임의 좌표 터치나 전송은 이 경로에서 불가하다.
 - 식별 가능한 전송 버튼은 targets에 requiresApproval:true로 표시한다. tap은 최신 APK 및 검증된 메시지/질문 입력칸의 비어 있지 않은 초안을 확인하고, 실제 소유자 코디 앱 승인 카드만 만든다. AWAITING_OWNER는 미전송 상태다. 외부 에이전트의 codi_phone_continue는 이 직접 승인에 사용 불가. ID는 외부 응답에 나가지 않는다.
 - 승인 카드는 단발·10분 만료, 기존 계정/휴대폰 사용 권한 내에서만. 화면/대화/초안/전송 대상이 달라지면 실행하지 않는다. 기기 재검사 뒤 실제 접근성 노드에 ACTION_CLICK 1회만 보낸다. 전송 요청이 불명확하거나 승인 카드 제공 불가 시 사용자가 직접 처리한다. 실제 배송/전송 결과는 화면에서 확인한다.
