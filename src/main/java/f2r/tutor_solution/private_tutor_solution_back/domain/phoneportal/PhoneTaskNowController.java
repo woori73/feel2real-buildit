@@ -97,7 +97,7 @@ class PhoneTaskNowController {
   static Map<String, Object> view(PhoneTaskRunner.Snapshot snap) {
     Map<String, Object> body = new LinkedHashMap<>();
     boolean running = snap != null && snap.runningGoal() != null
-        && !PhoneTaskLoop.DIRECT_GOAL.equals(snap.runningGoal()) && !PhoneTaskLoop.DIRECT_SEND_GOAL.equals(snap.runningGoal());
+        && !PhoneTaskLoop.DIRECT_GOAL.equals(snap.runningGoal());
     body.put("running", running);
     if (!running) return body;
     String last = snap.runningLast();

@@ -28,7 +28,7 @@ class PhoneTaskNowControllerTest {
 
   @Test void givenExternalAssistantSingleStep_whenView_thenNotReportedAsTask() {
     // given: 외부 비서가 스스로 이어 가는 한 동작(마침으로 알리면 앱이 코디 화면으로 돌아간다)
-    for (String goal : new String[] {PhoneTaskLoop.DIRECT_GOAL, PhoneTaskLoop.DIRECT_SEND_GOAL}) {
+    for (String goal : new String[] {PhoneTaskLoop.DIRECT_GOAL}) {
       var snap = new PhoneTaskRunner.Snapshot(true, false, goal, Instant.now(), 0, null);
       // when
       var body = PhoneTaskNowController.view(snap);

@@ -1463,70 +1463,80 @@ class PhoneTaskLoopTest {
   }
 
   @Test
-  void givenSendButton_whenAgentRequestsTap_thenOnlyActualOwnerApprovalSendsOnce() {
+  void givenSendButton_whenAgentTaps_thenSendsOnceWithoutCard() {
     // given
-    var state = strictState("피클", true, focusedComposer("코디 입력 시험"), button("전송", 1800));
+    var state = strictState("피클", true, focusedComposer("코디 입력 시험"), button("메시지 보내기", 1800));
     var phone = phone(7, state);
     var loop = loop(5, 60);
     var read = loop.directStep(7, "muse", null, null, "screen", "", false);
-    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::requiresApproval).findFirst().orElseThrow();
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
 
-    // when
-    var request = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+    // when: 같은 화면 번호로 두 번 누른다
+    var sent = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+    var again = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
 
     // then
-    assertThat(request.outcome()).isEqualTo("AWAITING_OWNER");
-    assertThat(request.approval().status()).isEqualTo(Status.NEEDS_APPROVAL);
-    assertThat(request.approval().summary()).contains("코디 입력 시험");
-    var pending = request.approval().pendingId();
-    assertThat(loop.approveExternal(7, pending).status()).isEqualTo(Status.FAILED);
-    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
-    assertThat(loop.approve(7, pending).status()).isEqualTo(Status.DONE);
-    assertThat(loop.approve(7, pending).status()).isEqualTo(Status.FAILED);
-    assertThat(phone.methods().stream().filter("button/send_approved"::equals).count()).isEqualTo(1);
+    assertThat(sent.outcome()).isEqualTo("TAPPED");
+    assertThat(again.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods().stream().filter("button/send_approved"::equals)).hasSize(1);
+    assertThat(phone.methods()).doesNotContain("tap");
     assertThat(observations).isEmpty();
   }
 
   @Test
-  void givenOwnerApprovesInCodiAppAndChatReturnsSlowly_whenApproving_thenWaitsAndSendsOnce() {
-    // given: 「메시지 보내기」 단추, 원장은 코디 앱에서 승인하고 대화 앱은 세 번째 읽기에야 돌아온다
-    var chat = strictState("피클", true, focusedComposer("코디 입력 시험"), button("메시지 보내기", 1800));
-    var codi = stateIn("kr.co.feel2real.codi", "코디", button("승인", 300));
-    var front = new String[] {chat};
-    var after = new int[] {-1};
-    var phone = phone(7, chat).answer("state", params -> after[0] >= 0 && after[0]++ >= 2 ? chat : front[0])
-        .answer("app", params -> {
-          after[0] = 0;
-          return "\"ok\"";
-        });
-    var loop = loop(5, 60);
-    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
-    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::requiresApproval).findFirst().orElseThrow();
-    var request = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
-    front[0] = codi;
-
-    // when
-    var result = loop.approve(7, request.approval().pendingId());
-
-    // then
-    assertThat(result.status()).isEqualTo(Status.DONE);
-    assertThat(phone.methods().stream().filter("button/send_approved"::equals)).hasSize(1);
-  }
-
-  @Test
-  void givenChangedDraft_whenOwnerApproves_thenNeverSends() {
+  void givenChangedDraft_whenAgentTapsSend_thenNeverSends() {
     // given
     var screen = new String[] {strictState("피클", true, focusedComposer("원래 글"), button("전송", 1800))};
     var phone = phone(7, screen[0]).answer("state", params -> screen[0]);
     var loop = loop(5, 60);
     var read = loop.directStep(7, "muse", null, null, "screen", "", false);
-    var button = read.targets().stream().filter(PhoneTaskRunner.TapTarget::requiresApproval).findFirst().orElseThrow();
-    var request = loop.directStep(7, "muse", read.screenId(), button.node(), "tap", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
     screen[0] = strictState("피클", true, focusedComposer("변경된 글"), button("전송", 1800));
 
-    // when / then
-    assertThat(loop.approve(7, request.approval().pendingId()).status()).isEqualTo(Status.FAILED);
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("STALE");
     assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+  }
+
+  @Test
+  void givenChatRoomChanged_whenAgentTapsSend_thenNeverSends() {
+    // given: 숫자만 다른 방 제목(시세 화면에서는 같은 화면으로 보는 차이)
+    var screen = new String[] {strictState("카카오톡", true, node("android.widget.TextView", "상담방 1 2 3 4 5", "", "", 60, false, false, false), focusedComposer("같은 글"), button("전송", 1800))};
+    var phone = phone(7, screen[0]).answer("state", params -> screen[0]);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+    screen[0] = strictState("카카오톡", true, node("android.widget.TextView", "상담방 1 2 3 4 6", "", "", 60, false, false, false), focusedComposer("같은 글"), button("전송", 1800));
+
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+  }
+
+  @Test
+  void givenBankScreenOrEmptyDraft_whenAgentTapsSend_thenHumanPresses() {
+    for (String state : new String[] {
+        strictState("은행 이체", true, focusedComposer("메모"), button("전송", 1800)),
+        strictState("피클", true, focusedComposer(""), button("전송", 1800))}) {
+      // given
+      var phone = phone(7, state);
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+
+      // when
+      var result = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+      // then
+      assertThat(result.outcome()).isEqualTo("HUMAN_REQUIRED");
+      assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+    }
   }
 
   @Test
