@@ -96,7 +96,8 @@ class PhoneTaskNowController {
   /** 말풍선 한 줄: 진행 중이면 목표와 마지막 진행, 원장님이 할 단계면 yourTurn. */
   static Map<String, Object> view(PhoneTaskRunner.Snapshot snap) {
     Map<String, Object> body = new LinkedHashMap<>();
-    boolean running = snap != null && snap.runningGoal() != null;
+    boolean running = snap != null && snap.runningGoal() != null
+        && !PhoneTaskLoop.DIRECT_GOAL.equals(snap.runningGoal()) && !PhoneTaskLoop.DIRECT_SEND_GOAL.equals(snap.runningGoal());
     body.put("running", running);
     if (!running) return body;
     String last = snap.runningLast();

@@ -172,6 +172,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
   private static final Duration DIRECT_COMMAND_WAIT = Duration.ofSeconds(5);
   private static final String DIRECT_ORIGIN = "external-single-step";
+  /** 외부 비서가 스스로 이어 가는 한 동작. 앱에 「작업 중 → 마침」으로 알리지 않는다(마침으로 알면 코디 화면으로 돌아간다). */
+  static final String DIRECT_GOAL = "외부 비서 한 동작";
+  static final String DIRECT_SEND_GOAL = "원장 승인 전송";
+  /** 앞 화면의 단추를 누르지 않는 이동. 화면 글이 바뀌고 있어도 한다(발급된 화면 번호는 그대로 필요). */
+  private static final java.util.Set<String> DIRECT_MOVES = java.util.Set.of(
+      "open_app", "home", "recents", "split_screen", "quick_settings", "notifications");
   private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires, String pictureDigest) {}
   private record DirectSend(String id, PhoneScreen screen, int node, Instant expires) {}
   private final Map<Long, DirectSend> directSends = new ConcurrentHashMap<>();
@@ -1776,7 +1782,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       String action, String value, boolean includeScreenshot, java.util.Set<String> packages) {
     var stop = blocked(userId, "");
     if (stop != null) return DirectStep.unavailable(stop.status(), stop.summary(), false, "UNAVAILABLE");
-    var reservation = new Task("외부 비서 한 동작", DIRECT_ORIGIN, clock.instant(), null);
+    var reservation = new Task(DIRECT_GOAL, DIRECT_ORIGIN, clock.instant(), null);
     if (running.putIfAbsent(userId, reservation) != null)
       return DirectStep.unavailable(Status.BUSY, "다른 휴대폰 작업이 진행 중이에요.", false, "BUSY");
 
@@ -1804,7 +1810,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         // 다른 비서가 그 사이 화면을 읽었거나 2분이 지나도 승인된 그 앱만 연다(비서방 #2198·#2204).
         boolean opening = "open_app".equals(action);
         if (reservation.cancelled || (!issued && !(opening && packages != null))
-            || (!opening && !sameDirectScreen(previous.screen(), screen))
+            || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen))
             || (targeted && (node == null || previous.screen().node(node) == null
                 || !previous.screen().node(node).equals(target)))) {
           outcome = "STALE";
@@ -1940,6 +1946,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       }
       case "back" -> PortalProtocol.back();
       case "home" -> PortalProtocol.home();
+      case "recents" -> PortalProtocol.recents();
+      case "split_screen" -> PortalProtocol.splitScreen();
+      case "quick_settings" -> PortalProtocol.panel(true);
+      case "notifications" -> PortalProtocol.panel(false);
       case "scroll" -> screen.width() > 0 && screen.height() > 0 ? scrollCommand(screen, value) : null;
       case "open_app" -> {
         var matches = list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT)).stream()
@@ -2083,7 +2093,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private Result approveDirectSend(long userId, DirectSend waiting) {
     var stop = blocked(userId, "");
     if (stop != null) return stop;
-    var task = new Task("원장 승인 전송", DIRECT_ORIGIN, clock.instant(), null);
+    var task = new Task(DIRECT_SEND_GOAL, DIRECT_ORIGIN, clock.instant(), null);
     if (running.putIfAbsent(userId, task) != null)
       return Result.of(Status.BUSY, "다른 휴대폰 작업이 진행 중이에요.");
     String runId = UUID.randomUUID().toString();

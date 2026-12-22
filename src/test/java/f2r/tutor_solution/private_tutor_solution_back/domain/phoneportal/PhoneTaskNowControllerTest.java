@@ -26,6 +26,17 @@ class PhoneTaskNowControllerTest {
         .containsEntry("line", "코디가 하는 중: 「명세서」 누름").containsEntry("step", 3);
   }
 
+  @Test void givenExternalAssistantSingleStep_whenView_thenNotReportedAsTask() {
+    // given: 외부 비서가 스스로 이어 가는 한 동작(마침으로 알리면 앱이 코디 화면으로 돌아간다)
+    for (String goal : new String[] {PhoneTaskLoop.DIRECT_GOAL, PhoneTaskLoop.DIRECT_SEND_GOAL}) {
+      var snap = new PhoneTaskRunner.Snapshot(true, false, goal, Instant.now(), 0, null);
+      // when
+      var body = PhoneTaskNowController.view(snap);
+      // then
+      assertThat(body).containsEntry("running", false).doesNotContainKey("line");
+    }
+  }
+
   @Test void givenLoginStep_whenView_thenYourTurnLineAsIs() {
     // given
     var snap = new PhoneTaskRunner.Snapshot(true, false, "카드 명세서 받기", Instant.now(), 4,
