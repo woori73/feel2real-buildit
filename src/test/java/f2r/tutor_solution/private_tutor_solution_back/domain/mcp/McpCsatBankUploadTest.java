@@ -133,6 +133,33 @@ class McpCsatBankUploadTest {
   }
 
   @Test
+  void givenTicket_whenExamMaterial_thenForwardedAsCaller() throws Exception {
+    // given: 표 하나와 기출 PDF
+    String ticket = begin();
+    byte[] pdf = "%PDF-fake".getBytes();
+    when(wiki.examMaterial(any(), any(), any())).thenReturn(ResponseEntity.status(201).body("{\"id\":1}".getBytes()));
+    // when
+    var out = controller().examMaterial(
+        request("/mcp/csat-bank/exam-materials", ticket, "application/octet-stream", pdf),
+        "PAST_EXAM", "가상고", "3학년", 2026, "1학기", "중간고사", "영어", "기출", "exam.pdf");
+    // then: 시험 Context와 원본이 표를 받은 사람 신원으로 전달된다
+    assertEquals(201, out.getStatusCode().value());
+    verify(wiki).examMaterial(
+        new CsatBankWiki.ExamMaterial("PAST_EXAM", "가상고", "3학년", 2026, "1학기", "중간고사", "영어", "기출", "exam.pdf"),
+        pdf, MODU);
+  }
+
+  @Test
+  void givenWrongTicket_whenExamMaterial_thenUnauthorizedAndWikiNotCalled() {
+    // given / when / then
+    var e = assertThrows(ResponseStatusException.class, () -> controller().examMaterial(
+        request("/mcp/csat-bank/exam-materials", "wrong", "application/octet-stream", new byte[] {1}),
+        "PAST_EXAM", "가상고", "3학년", 2026, "1학기", "중간고사", "영어", "", "exam.pdf"));
+    assertEquals(401, e.getStatusCode().value());
+    verifyNoInteractions(wiki);
+  }
+
+  @Test
   void givenNoOrWrongTicket_whenItems_thenUnauthorizedAndWikiNotCalled() throws Exception {
     // given / when / then
     for (String bad : new String[] {null, "wrong"}) {
