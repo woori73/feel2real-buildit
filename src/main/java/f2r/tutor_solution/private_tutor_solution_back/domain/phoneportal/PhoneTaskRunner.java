@@ -234,15 +234,12 @@ public interface PhoneTaskRunner {
   }
 
   /** 외부 비서가 판단하는 한 번 누르기의 화면과 짧은 유효기간의 화면 번호. */
-  record TapTarget(int node, String label, boolean editable, boolean focused, boolean requiresApproval) {
+  record TapTarget(int node, String label, boolean editable, boolean focused, boolean send) {
     public TapTarget(int node, String label, boolean editable) {
       this(node, label, editable, false, false);
     }
   }
-  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets, Result approval) {
-    public DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
-      this(screen, outcome, screenId, targets, null);
-    }
+  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
     public DirectStep {
       targets = List.copyOf(targets);
     }
@@ -305,11 +302,6 @@ public interface PhoneTaskRunner {
 
   /** 승인 카드에서 누른 동작 하나만 실행한다. 다른 사용자의 pendingId는 없는 것과 같다. */
   Result approve(long userId, String pendingId);
-
-  /** Connector continuation is not a substitute for a direct-step owner approval card. */
-  default Result approveExternal(long userId, String pendingId) { return approve(userId, pendingId); }
-
-  default void discardDirectApproval(long userId, String pendingId) {}
 
   /**
    * 사이드 메뉴 「설치」(모델 없이 정해진 순서): 코디 앱이 연 Play 상세 화면을 기다려 그 앱 이름 아래 무료 「설치」 하나만 누르고

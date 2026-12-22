@@ -727,7 +727,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     return "ok";
   }
 
-  /** Only the server's consumed owner card can request this command. Never synthesize a coordinate tap. */
+  /** 서버가 확인한 글과 단추일 때만 한 번 누른다. Never synthesize a coordinate tap. */
   private String approvedSend(JSONObject params) throws Exception {
     String pkg = params.getString("package"), draft = params.getString("draft");
     AccessibilityNodeInfo root = frontRoot();
