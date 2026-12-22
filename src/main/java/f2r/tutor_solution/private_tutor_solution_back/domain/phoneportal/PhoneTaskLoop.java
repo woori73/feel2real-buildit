@@ -2094,10 +2094,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final int FEED_TITLE = 40;
   private static final int FEED_BUTTONS = 6;
 
-  /** 앱 이름 비교용: 띄어쓰기·대소문자를 뺀다(「네이버 지도」 = 「네이버지도」). */
+  /** 앱 이름 비교용: 띄어쓰기·대소문자를 빼고, 한글로 부르는 이름을 영어로 맞춘다(「네이버」 = 「NAVER」, 「뮤즈」 = 「Muse」). */
   static String appName(String name) {
-    return name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    String plain = name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    for (var spoken : SPOKEN_APP_NAMES.entrySet()) plain = plain.replace(spoken.getKey(), spoken.getValue());
+    return plain;
   }
+
+  private static final Map<String, String> SPOKEN_APP_NAMES = Map.of("네이버", "naver", "유튜브", "youtube", "뮤즈", "muse",
+      "카카오톡", "kakaotalk", "크롬", "chrome", "인스타그램", "instagram", "클로드", "claude", "제미나이", "gemini",
+      "챗지피티", "chatgpt", "챗gpt", "chatgpt");
 
   /** 제목이 같은가. 시세 목록처럼 숫자가 여럿인 제목은 숫자를 뺀 글이 같으면 같은 화면이다(이름이 바뀌면 다른 화면). */
   private static boolean sameTitle(String previous, String current) {

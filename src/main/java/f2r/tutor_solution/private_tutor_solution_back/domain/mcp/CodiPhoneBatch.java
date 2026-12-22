@@ -88,15 +88,18 @@ final class CodiPhoneBatch {
     var now = look(owner, grant);
     // 바로 앞 동작이 화면을 옮겼을 때만 기다리는 동안 다른 화면을 받아들인다. 그 밖에 화면이 바뀌면 사용자가 옮긴 것으로 보고 멈춘다.
     boolean moving = false;
+    String typedText = null; // 바로 앞 동작에서 검색칸에 넣은 글
     for (var step : steps) {
+      String searching = typedText;
+      typedText = null;
       var before = now;
       if (now.screenId() == null) return new Outcome(now, done, now.outcome());
       if (!clock.instant().isBefore(until)) return new Outcome(now, done, "TIME_LIMIT");
       String stopped;
       boolean moved = Set.of("open_app", "open_link", "back", "home").contains(step.action());
       if ("note".equals(step.action())) {
-        now = await(owner, grant, now, moving, screen -> !lines(screen, step.label()).isEmpty());
-        if (now.screenId() != null && !moving && !samePlace(before, now)) return stop(now, done, step, "SCREEN_CHANGED");
+        now = await(owner, grant, now, moving, searching, screen -> !lines(screen, step.label()).isEmpty());
+        if (now.screenId() != null && !moving && !stays(before, now, searching)) return stop(now, done, step, "SCREEN_CHANGED");
         stopped = keep(owner, grant, now, step);
       } else {
         String value = step.value();
@@ -108,8 +111,8 @@ final class CodiPhoneBatch {
         Integer node = null;
         boolean field = false;
         if (!step.label().isEmpty()) {
-          now = await(owner, grant, now, moving, screen -> !find(screen, step.label()).isEmpty());
-          if (now.screenId() != null && !moving && !samePlace(before, now)) return stop(now, done, step, "SCREEN_CHANGED");
+          now = await(owner, grant, now, moving, searching, screen -> !find(screen, step.label()).isEmpty());
+          if (now.screenId() != null && !moving && !stays(before, now, searching)) return stop(now, done, step, "SCREEN_CHANGED");
           var found = find(now, step.label());
           if (found.isEmpty()) return stop(now, done, step, "LABEL_NOT_FOUND");
           if (found.size() > 1) return stop(now, done, step, "LABEL_NOT_UNIQUE");
@@ -138,11 +141,13 @@ final class CodiPhoneBatch {
         if ("READY".equals(stopped)) stopped = "STALE"; // 다시 읽기만 하고 멈춤: 실행하지 않았다
         if (stopped == null && typing) {
           String typed = value;
-          now = await(owner, grant, now, true, screen -> shows(screen, app, typed));
+          now = await(owner, grant, now, true, null, screen -> shows(screen, app, typed));
           if (!shows(now, app, typed)) stopped = "TEXT_NOT_SHOWN";
+          else if (now.targets().stream().noneMatch(TapTarget::send)) typedText = typed;
         }
         // 칸을 누르거나 글을 넣는 사이 앱·제목이 달라졌으면 다른 방일 수 있다. 남은 동작은 비서가 화면을 보고 정한다.
-        if (stopped == null && (typing || field) && done.size() + 1 < steps.size()
+        // 검색칸은 글을 넣으면 추천 목록이 떠 제목이 바뀐다(2026-12-22 네이버·네이버지도). 전송 단추가 없고 넣은 글이 칸에 있으면 이어 간다.
+        if (stopped == null && typedText == null && (typing || field) && done.size() + 1 < steps.size()
             && !(app.equals(now.screen().packageName()) && title.equals(now.screen().title()))) {
           done.add(report(step, "DONE"));
           return new Outcome(now, done, "SCREEN_CHANGED");
@@ -180,11 +185,17 @@ final class CodiPhoneBatch {
         && before.screen().title().equals(now.screen().title());
   }
 
+  /** 같은 화면이거나, 넣은 글이 그대로 있는 검색 화면인가(추천 목록만 바뀜). 전송 단추가 생겼으면 대화방이라 아니다. */
+  private static boolean stays(DirectStep before, DirectStep now, String searching) {
+    return samePlace(before, now) || searching != null && shows(now, before.screen().packageName(), searching)
+        && now.targets().stream().noneMatch(TapTarget::send);
+  }
+
   /** 앱이 열리거나 화면이 바뀌는 동안 찾는 것이 보일 때까지 몇 번 다시 읽는다. */
-  private DirectStep await(long owner, String grant, DirectStep now, boolean moving,
+  private DirectStep await(long owner, String grant, DirectStep now, boolean moving, String searching,
       java.util.function.Predicate<DirectStep> seen) {
     var first = now;
-    for (int i = 1; i < LOOKS && now.screenId() != null && !seen.test(now) && (moving || samePlace(first, now)); i++) {
+    for (int i = 1; i < LOOKS && now.screenId() != null && !seen.test(now) && (moving || stays(first, now, searching)); i++) {
       pause.run();
       now = look(owner, grant);
     }

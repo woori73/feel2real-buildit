@@ -623,7 +623,7 @@ public class McpGateway {
             + " 입력 실패: node_required, node_not_editable, no_focused_input, keyboard_not_open."
             + " 다음 화면과 새 screenId를 반환합니다."
             + " 다음 동작들을 이미 알면 steps에 최대 6개를 한 번에 보내세요(더 빠르고 사용량이 적음). 이때 screenId·node·action·value는 쓰지 않습니다."
-            + " steps 예: [{action:'open_app',value:'네이버지도'},{action:'tap',label:'장소, 버스, 지하철, 주소 검색'},{action:'type',value:'서울숲'}]."
+            + " steps 예: [{action:'open_app',value:'네이버지도'},{action:'tap',label:'네이버지도 검색'},{action:'type',value:'서울숲'}]."
             + " steps의 action: open_app·open_link·tap(label=targets에 나온 단추 이름 그대로)·type(value, 칸이 여럿이면 label)·scroll·back·home·note."
             + " note는 label이 든 화면 글 한 줄을 value 이름으로 10분 기억하고, 뒤의 type value에 {{이름}}을 쓰면 다른 앱에 그대로 넣습니다."
             + " 예상과 다르면 그 자리에서 멈추고 completed(끝낸 수)와 지금 화면을 돌려주니, 그 화면을 보고 이어 가세요. 전송 단추는 steps에서 누르지 않습니다(SEND_SEPARATELY: 따로 한 번 누름)."
