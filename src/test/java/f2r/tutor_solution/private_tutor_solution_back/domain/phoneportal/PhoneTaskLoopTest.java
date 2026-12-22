@@ -1593,6 +1593,56 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenGeminiHomeStillSettling_whenTypingOnce_thenSameFieldIsFoundButChangedDraftStaysStale() {
+    // given: 읽은 뒤 단추가 늦게 뜨고 안내 글이 바뀌어 번호가 밀린다(2026-12-23 제미나이 첫 화면). 읽을 때는 같은 칸이 두 번 잡혔다
+    var first = strictState("Google", true, text("사이드바 열기", 60), focusedComposer(""), focusedComposer(""));
+    var later = strictState("Google", true, text("사이드바 열기", 60), button("태스크", 1500),
+        focusedComposer("").replace("메시지 보내기", "더 많은 기능을 보려면 @을 입력하세요."));
+    var written = strictState("Google", true, text("사이드바 열기", 60), button("태스크", 1500), focusedComposer("사람이 쓴 글"));
+    var current = new String[] {first};
+    var phone = phone(7, first).answer("state", params -> current[0]).answer("keyboard/input_focused", params -> "\"ok\"");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int seen = read.targets().stream().filter(t -> t.editable()).findFirst().orElseThrow().node();
+    current[0] = later;
+
+    // when
+    var typed = loop.directStep(7, "muse", read.screenId(), seen, "type", "길 찾아 줘", false);
+    long sent = phone.methods().stream().filter("keyboard/input_focused"::equals).count();
+    current[0] = written;
+    var overwritten = loop.directStep(7, "muse", typed.screenId(),
+        typed.targets().stream().filter(t -> t.editable()).findFirst().orElseThrow().node(), "type", "다른 글", false);
+
+    // then: 그 사이 사람이 글을 썼으면 덮어쓰지 않는다
+    assertThat(typed.outcome()).isEqualTo("ACTED");
+    assertThat(sent).isEqualTo(1);
+    assertThat(overwritten.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods().stream().filter("keyboard/input_focused"::equals).count()).isEqualTo(1);
+  }
+
+  @Test
+  void givenWrittenField_whenTypingEmptyText_thenPhoneClearsTheField() {
+    // given
+    var current = new String[] {strictState("Google", true, focusedComposer("잘못 쓴 글"))};
+    var sent = new java.util.ArrayList<String>();
+    phone(7, current[0]).answer("state", params -> current[0]).answer("keyboard/input_focused", params -> {
+      sent.add(params.path("base64_text").asText("없음") + params.path("clear").asBoolean());
+      current[0] = strictState("Google", true, focusedComposer(""));
+      return "\"ok\"";
+    });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+
+    // when
+    var cleared = loop.directStep(7, "muse", read.screenId(), null, "type", "", false);
+
+    // then
+    assertThat(cleared.outcome()).isEqualTo("ACTED");
+    assertThat(sent).containsExactly("true");
+    assertThat(cleared.screen().lines()).noneMatch(line -> line.contains("잘못 쓴 글"));
+  }
+
+  @Test
   void givenRiskScreen_whenActing_thenStopsUntilUserConfirmsOnPhoneAndNewRiskStopsAgain() {
     // given
     var notices = new java.util.concurrent.atomic.AtomicInteger();

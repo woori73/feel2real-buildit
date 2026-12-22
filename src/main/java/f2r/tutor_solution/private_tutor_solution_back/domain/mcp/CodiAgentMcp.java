@@ -330,7 +330,9 @@ public class CodiAgentMcp {
     boolean validAction = switch (action) {
       case "screen" -> !args.has("screenId") && !args.has("node") && !args.has("value");
       case "tap", "long_press" -> validNode && !args.has("value");
-      case "type" -> (!args.has("node") || validNode) && input.isString() && !value.isBlank() && value.length() <= 1000
+      case "type" -> (!args.has("node") || validNode) && input.isString()
+          // 빈 글("")은 입력칸을 비우라는 뜻이다. 빈칸만 있는 글은 잘못 보낸 것으로 본다.
+          && (!value.isBlank() || input.asText().isEmpty()) && value.length() <= 1000
           && McpRedaction.withoutCredentials(value).equals(value);
       case "focus_spot" -> !args.has("node") && input.isString() && value.matches("[0-9]{1,3},[0-9]{1,3}");
       case "back", "home", "recents", "split_screen", "quick_settings", "notifications", "risk_continue" -> !args.has("node") && !args.has("value");

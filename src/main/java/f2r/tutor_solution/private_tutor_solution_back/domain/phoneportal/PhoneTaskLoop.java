@@ -1851,6 +1851,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         var seen = node == null || previous == null ? null : previous.screen().node(node);
         // 화면 번호는 읽은 순서라, 늦게 뜬 제안 글 하나에도 밀린다. 보았던 버튼을 같은 글·같은 자리로 다시 찾는다.
         if (targeted && !typing && issued && node != null) node = renumbered(seen, screen, node);
+        if (typing && issued && node != null) node = renumberedInput(seen, screen, node);
         var target = node == null ? null : screen.node(node);
         // 앱 열기는 앞 화면을 누르지 않는다: 비서 대화창처럼 글이 계속 바뀌는 화면 앞에서도 연다. 승인 앱 고정 연결은
         // 다른 비서가 그 사이 화면을 읽었거나 2분이 지나도 승인된 그 앱만 연다(비서방 #2198·#2204).
@@ -1880,7 +1881,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
                 && !(typing && keyboardRose(previous.screen(), screen))
                 && !(packages == null && !sending && "tap".equals(action) && target != null && !PhoneSafety.finalAction(target)
                     && sameFeed(previous.screen(), screen)))
-            || (targeted && (node == null || target == null || seen == null || !seen.sameSpot(target)))) {
+            || (targeted && (node == null || target == null || seen == null
+                || !(typing ? sameInput(seen, target, screen) : seen.sameSpot(target))))) {
           outcome = "STALE";
         } else if (packages != null && (!"open_app".equals(action) && !webScopeVisible(screen, packages))) {
           outcome = "HUMAN_REQUIRED";
@@ -2100,6 +2102,26 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return same.size() == 1 ? same.getFirst().n() : node;
   }
 
+  /** 보았던 입력칸이 지금 몇 번인가. 하나로 정해지지 않으면 원래 번호. */
+  private static int renumberedInput(PhoneScreen.Node seen, PhoneScreen current, int node) {
+    if (seen == null || sameInput(seen, current.node(node), current)) return node;
+    var same = current.nodes().stream().filter(now -> sameInput(seen, now, current)).toList();
+    return same.size() == 1 ? same.getFirst().n() : node;
+  }
+
+  /**
+   * 보았던 그 입력칸인가. 안내 글(hint)이 바뀌거나 번호가 밀린 것은 같은 칸이다(2026-12-23 제미나이 첫 화면: 안내 글이 번갈아 나오고
+   * 단추가 늦게 떠 첫 입력이 늘 STALE). 적힌 글이 바뀌었으면 다른 칸으로 본다. 하나뿐인 빈 칸은 위아래로 조금 밀려도 같은 칸이다.
+   */
+  private static boolean sameInput(PhoneScreen.Node seen, PhoneScreen.Node now, PhoneScreen current) {
+    if (now == null || !seen.editable() || !now.editable() || seen.password() != now.password()
+        || !seen.type().equals(now.type()) || !seen.resourceId().equals(now.resourceId()) || !seen.label().equals(now.label())
+        || seen.left() != now.left() || seen.right() != now.right()
+        || seen.bottom() - seen.top() != now.bottom() - now.top()) return false;
+    return seen.top() == now.top()
+        || (now.label().isEmpty() && current.nodes().stream().filter(PhoneScreen.Node::editable).count() == 1);
+  }
+
   private static boolean sameDirectScreen(PhoneScreen previous, PhoneScreen current) {
     return !current.packageName().isBlank() && previous.packageName().equals(current.packageName())
         && previous.width() == current.width() && previous.height() == current.height()
@@ -2216,7 +2238,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (!current.strictInput()) return supplied == null ? "node_required" : null;
     if (!field.focused()) return "no_focused_input";
     var before = previous.nodes().stream().filter(PhoneScreen.Node::editable).toList();
-    return before.size() == inputs.size() && before.contains(field) ? null : "STALE";
+    return (before.size() == inputs.size() || (inputs.size() == 1 && field.label().isEmpty()))
+        && before.stream().anyMatch(seen -> sameInput(seen, field, current)) ? null : "STALE";
   }
 
   private static String pictureDigest(byte[] bytes) {
