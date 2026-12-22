@@ -75,9 +75,63 @@ def test_check_finds_flow_gap():
     assert any("글의 흐름" in m for m in render.check(d))
 
 
+def story():
+    return {"kind": "story", "source": "자체 제작", "type": "이야기", "title_ko": "비", "title_en": "Rain", "gist": "함께 쓴 우산",
+            "passage": "Mina saw Jun. She waved.", "people": [{"name": "Mina", "desc": "학생"}],
+            "sentences": [{"n": 1, "en": "Mina saw Jun.", "ko": "미나는 준을 보았다."}, {"n": 2, "en": "{{She}} waved.", "ko": "손을 흔들었다."}],
+            "plot": [{"part": "(A)", "range": "1~2", "title": "만남", "text": "인사", "mood": "반가움"}],
+            "refer": [{"word": "She", "s": 2, "who": "Mina", "why": "본 사람"}],
+            "facts": [{"q": "미나는 준을 못 보았다.", "ok": False, "s": 1, "why": "보았다"}], "vocab": [{"en": "wave", "ko": "손을 흔들다"}]}
+
+
+def test_long_passage_skips_quiz_and_moves_translation():
+    # given 확인 문제가 없는 긴 지문
+    d = sample()
+    del d["quiz"]
+    assert render.check(d) == ["빠진 칸: quiz"]
+    d["kind"] = "long"
+    # when / then 검사를 통과하고, 해석은 2쪽에 있으며, 확인 문제가 없다
+    assert render.check(d) == []
+    out = render.page(d)
+    assert "확인 문제" not in out and out.index("side back") < out.index("글의 흐름과 전문 해석")
+
+
+def test_story_page_focuses_on_content():
+    # given 이야기 지문 / when 그리면 / then 어법 대신 줄거리·지칭·내용 확인이 나온다
+    assert render.check(story()) == []
+    out = render.page(story())
+    for title in ("등장인물", "줄거리와 심경 변화", "누구를 가리키나", "내용 확인"):
+        assert title in out
+    assert "구문·어법" not in out and "×" in out
+
+
+def test_check_story_finds_errors():
+    # given 표시 없는 지칭, 빠진 범위, 달라진 원문, 없는 문장 번호
+    d = story()
+    d["sentences"][1]["en"] = "She waves."
+    d["plot"][0]["range"] = "1"
+    d["facts"][0]["s"] = 7
+    # when
+    out = "\n".join(render.check_story(d))
+    # then
+    for word in ("원문과 다름", "줄거리", "표시가 없음", "없는 문장 번호 7"):
+        assert word in out
+
+
+def test_same_text_vocab_head():
+    # given / when / then 같은 원문은 통과, 번호가 어긋나면 알려 주고, 제목·어휘는 값을 담는다
+    d = sample()
+    assert render.same_text(d, d["passage"]) == []
+    d["sentences"][0]["n"] = 5
+    assert any("차례" in m for m in render.same_text(d, d["passage"]))
+    assert "notice" in render.vocab(d) and "작은 습관의 힘" in render.head(d, "")
+
+
 def test_num_and_section():
     # given 값 / when 그리면 / then 정해진 모양이다
     assert render.num(3) == '<span class="n">3</span>'
+    assert render.numbered(3, '<mark class="x">She</mark> ran') == (
+        '<span class="nw"><span class="n">3</span><mark class="x">She</mark></span> ran')
     assert render.section("어휘", "x", "keep") == '<section class="keep"><h2>어휘</h2>x</section>'
 
 
