@@ -30,7 +30,7 @@ final class CodiPhoneBatch {
   private static final Duration NOTE_KEPT = Duration.ofMinutes(10);
   private static final Set<String> DONE = Set.of("TAPPED", "ACTED");
   /** 글을 넣지 않고 돌아온 결과. */
-  private static final Set<String> NOT_TYPED = Set.of("STALE", "keyboard_not_open", "no_focused_input");
+  private static final Set<String> NOT_TYPED = Set.of("STALE", "keyboard_not_open", "no_focused_input", "node_required");
   private static final Pattern NOTE_REF = Pattern.compile("\\{\\{([^{}]{1,40})}}");
   private static final Pattern LINE_MARK = Pattern.compile("^\\[(?:버튼|입력칸)]\\s*");
 
@@ -124,13 +124,16 @@ final class CodiPhoneBatch {
         String app = now.screen().packageName();
         String title = now.screen().title();
         boolean typing = "type".equals(step.action());
+        boolean byCursor = typing && node == null;
+        if (byCursor) node = cursorField(now);
         now = phone.directStep(owner, grant, now.screenId(), node, step.action(), value, false);
         // 칸을 누른 직후에는 키보드가 덜 올라와 거절된다(아직 글을 넣지 않음). 같은 앱·같은 제목일 때만 기다렸다 다시 넣는다.
         for (int i = 1; typing && NOT_TYPED.contains(now.outcome()) && i < LOOKS; i++) {
           pause.run();
           if (now.screenId() == null) now = look(owner, grant);
           if (now.screenId() == null || !app.equals(now.screen().packageName()) || !title.equals(now.screen().title())) break;
-          if (node != null) {
+          if (byCursor) node = cursorField(now);
+          else if (node != null) {
             var again = find(now, step.label());
             if (again.size() != 1 || !again.getFirst().editable()) break;
             node = again.getFirst().node();
@@ -159,6 +162,13 @@ final class CodiPhoneBatch {
       moving = moved;
     }
     return new Outcome(now, done, null);
+  }
+
+  /** 입력칸이 여럿이면 커서가 있는 하나의 번호(2026-12-22 카카오톡 검색 화면). 하나뿐이거나 커서가 분명하지 않으면 null. */
+  private static Integer cursorField(DirectStep now) {
+    var fields = now.targets().stream().filter(TapTarget::editable).toList();
+    var focused = fields.stream().filter(TapTarget::focused).toList();
+    return fields.size() > 1 && focused.size() == 1 ? focused.getFirst().node() : null;
   }
 
   private static Outcome stop(DirectStep now, List<Map<String, Object>> done, Step step, String reason) {

@@ -1,0 +1,19 @@
+/* 카페 감사회원 사용 기록 이용 동의(처음 한 번, 나중에 다시 열어 바꿈). */
+body { margin: 0; background: #f8f9f5; color: #25352d; font: 1rem/1.6 system-ui, sans-serif; word-break: keep-all; }
+main { box-sizing: border-box; max-width: 32rem; margin: 0 auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+h1 { margin: 0 0 .5rem; font-size: 1.45rem; line-height: 1.35; }
+h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
+p { margin: 0 0 1rem; }
+label { display: flex; gap: .8rem; margin: .7rem 0; padding: 1rem; background: #fff; border: 1px solid #cfdacf; border-radius: 14px; cursor: pointer; }
+label:has(:checked) { border-color: #17694e; background: #eef7f1; }
+label b { display: block; }
+label small { margin-left: .3em; color: #52645a; font-weight: 400; }
+input { flex: none; width: 1.5rem; height: 1.5rem; margin: .1rem 0 0; accent-color: #17694e; }
+section { margin: 1.5rem 0 1rem; font-size: .94rem; }
+ul { margin: 0 0 1rem; padding-left: 1.2em; }
+li { margin: .45rem 0; }
+a { color: #17694e; }
+button { width: 100%; min-height: 52px; border: 0; border-radius: 12px;
+  background: #17694e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+:is(a, button, input):focus-visible { outline: 3px solid #8fc7ab; outline-offset: 2px; }

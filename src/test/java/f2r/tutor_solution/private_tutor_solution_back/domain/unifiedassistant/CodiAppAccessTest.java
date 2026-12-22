@@ -22,7 +22,7 @@ class CodiAppAccessTest {
   private CodiAppPageController pageController(CodiAppAccess access) {
     var setup = mock(CodiFirstSetup.class);
     when(setup.progress(any())).thenReturn(new CodiFirstSetup.Progress(true, false, true));
-    return new CodiAppPageController(access, setup);
+    return new CodiAppPageController(access, setup, mock(CodiMemberConsentRepository.class));
   }
 
   @Test void givenEmptyListOrAdmin_whenOpeningApp_thenOriginalStartWithoutAcademyLookup() {
@@ -30,8 +30,8 @@ class CodiAppAccessTest {
     var closed = new CodiAppAccess(academy, Set.of());
     var admin = new AuthenticatedPrincipal(2L, "admin", "ADMIN");
     // when / then
-    assertThat(pageController(closed).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
-    assertThat(pageController(closed).page(admin, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(pageController(closed).page(tutor, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(pageController(closed).page(admin, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
     verifyNoInteractions(academy);
   }
 
@@ -51,7 +51,7 @@ class CodiAppAccessTest {
       when(gateway.exchange(eq(principal), eq("GET"), eq("/api/rea/integration/context"), any()))
           .thenReturn(ResponseEntity.ok(context));
       assertThat(adapter.context(principal).path("academyId").longValue()).isEqualTo(1L);
-      assertThat(page.page(principal, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_chat");
+      assertThat(page.page(principal, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_chat");
       assertThat(pilot.requireAcademy(principal)).isEqualTo(12L);
     }
   }
@@ -64,7 +64,7 @@ class CodiAppAccessTest {
     when(gateway.exchange(eq(admin), eq("GET"), eq("/api/rea/integration/context"), any()))
         .thenReturn(ResponseEntity.ok("{\"academyId\":12,\"role\":\"ACADEMY_OWNER\"}".getBytes(StandardCharsets.UTF_8)));
     // when / then
-    assertThat(pageController(pilot).page(admin, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(pageController(pilot).page(admin, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
     assertThatThrownBy(() -> pilot.requireAcademy(admin)).isInstanceOf(CodiAppAccess.NotReady.class);
   }
 
@@ -74,10 +74,10 @@ class CodiAppAccessTest {
     when(academy.codiOwnerAcademyId(admin)).thenReturn(12L, 12L, 20L, 20L);
     var page = pageController(access);
     // when / then
-    assertThat(page.page(admin, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_chat");
+    assertThat(page.page(admin, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_chat");
     assertThat(access.requireAcademy(admin)).isEqualTo(12L);
     assertThatThrownBy(() -> access.requireAcademy(admin)).isInstanceOf(CodiAppAccess.NotReady.class);
-    assertThat(page.page(admin, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(page.page(admin, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
 
   @Test void givenKakaoShareKey_whenOpeningCodiChat_thenInviteButtonGetsTrimmedKey() {
@@ -87,7 +87,7 @@ class CodiAppAccessTest {
     org.springframework.test.util.ReflectionTestUtils.setField(page, "kakaoKey", "  public-js-key \n");
     var model = new org.springframework.ui.ExtendedModelMap();
     // when
-    String view = page.page(tutor, new MockHttpServletResponse(), "", model);
+    String view = page.page(tutor, new MockHttpServletResponse(), "", false, model);
     // then
     assertThat(view).isEqualTo("codi_chat");
     assertThat(model.getAttribute("kakaoKey")).isEqualTo("public-js-key");
@@ -98,7 +98,7 @@ class CodiAppAccessTest {
     when(academy.codiOwnerAcademyId(tutor)).thenReturn(24L);
     var model = new org.springframework.ui.ExtendedModelMap();
     // when
-    pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    pageController(access).page(tutor, new MockHttpServletResponse(), "", false, model);
     // then
     assertThat(model.getAttribute("kakaoKey")).isEqualTo("");
   }
@@ -108,7 +108,7 @@ class CodiAppAccessTest {
     when(academy.codiOwnerAcademyId(tutor)).thenReturn(24L, 24L, 30L);
     var response = new MockHttpServletResponse();
     // when / then
-    assertThat(pageController(access).page(tutor, response, "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_chat");
+    assertThat(pageController(access).page(tutor, response, "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_chat");
     assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     assertThat(access.requireAcademy(tutor)).isEqualTo(24L);
     assertThatThrownBy(() -> access.requireAcademy(tutor)).isInstanceOf(AccessDeniedException.class)
@@ -121,8 +121,8 @@ class CodiAppAccessTest {
         .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
     var page = pageController(access);
     // when / then
-    assertThat(page.page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
-    assertThat(page.page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(page.page(tutor, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(page.page(tutor, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
 
   // ── 초대 가입 자동 열기 · 관리자 켜기/끄기 · 개인 비서 ──
@@ -137,7 +137,7 @@ class CodiAppAccessTest {
     var access = byInvite(userId -> userId == 54L, Set.of(), Set.of());
     var model = new org.springframework.ui.ExtendedModelMap();
     // when
-    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", false, model);
     // then
     assertThat(view).isEqualTo("codi_chat");
     assertThat(access.requireAcademy(tutor)).isEqualTo(77L);
@@ -149,7 +149,7 @@ class CodiAppAccessTest {
     when(academy.codiOwnerAcademyId(tutor)).thenReturn(77L);
     var access = byInvite(userId -> false, Set.of(12L), Set.of());
     // when / then
-    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
     assertThat(access.workspace(tutor)).isNull();
     assertThatThrownBy(() -> access.requireWorkspace(tutor)).isInstanceOf(CodiAppAccess.NotReady.class);
   }
@@ -168,7 +168,7 @@ class CodiAppAccessTest {
     var access = byInvite(userId -> true, Set.of(77L), Set.of(77L));
     // when / then
     assertThat(access.workspace(tutor)).isNull();
-    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(pageController(access).page(tutor, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
 
   @Test void givenInvitedPersonWithoutAcademy_whenOpening_thenPersonalAssistantWithoutAcademyTools() {
@@ -177,7 +177,7 @@ class CodiAppAccessTest {
     var access = byInvite(userId -> userId == 54L, Set.of(), Set.of());
     var model = new org.springframework.ui.ExtendedModelMap();
     // when
-    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", model);
+    String view = pageController(access).page(tutor, new MockHttpServletResponse(), "", false, model);
     // then
     assertThat(view).isEqualTo("codi_chat");
     assertThat(model.getAttribute("personal")).isEqualTo(true);
@@ -218,7 +218,7 @@ class CodiAppAccessTest {
     assertThat(off.workspace(tutor)).isNull();
     assertThatThrownBy(() -> off.requireWorkspace(tutor)).isInstanceOf(AccessDeniedException.class)
         .hasMessage(CodiAppAccess.PREPARING);
-    assertThat(pageController(off).page(tutor, new MockHttpServletResponse(), "", new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
+    assertThat(pageController(off).page(tutor, new MockHttpServletResponse(), "", false, new org.springframework.ui.ExtendedModelMap())).isEqualTo("codi_start");
   }
 
   @Test void givenPersonalSwitchOff_whenInvitedAcademyOwnerOpens_thenAcademyStillOpen() {
