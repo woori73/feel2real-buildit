@@ -779,9 +779,21 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (!samePackage(n, pkg) || !n.isVisibleToUser() || !n.isEnabled() || !n.isClickable() || textInput(n)
         || !bounds(n).equals(box) || !text(n.getViewIdResourceName()).equals(resource)) return false;
     String own = text(n.getText()).trim(), description = text(n.getContentDescription()).trim();
-    String visible = own.isEmpty() ? description : own;
+    String visible = HandsWire.buttonText(own, description, own.isEmpty() && description.isEmpty() ? innerText(n) : java.util.List.of());
     return label.equals(visible) || (visible.isEmpty() && "전송".equals(label)
         && resource.matches("(?i).*(?:/|:)(?:send|send_button|button_send|btn_send|send_message|send_btn)$"));
+  }
+
+  /** 단추 안쪽 글(제미나이처럼 단추 자체에는 글이 없을 때). 안에 또 눌리는 것이 있으면 그 글은 뺀다. */
+  private static java.util.List<String> innerText(AccessibilityNodeInfo n) {
+    java.util.List<String> out = new java.util.ArrayList<>();
+    for (int i = 0; i < n.getChildCount(); i++) {
+      AccessibilityNodeInfo child = n.getChild(i);
+      if (child == null || child.isClickable() || !child.isVisibleToUser()) continue;
+      String own = HandsWire.buttonText(text(child.getText()).trim(), text(child.getContentDescription()).trim(), java.util.List.of());
+      if (own.isEmpty()) out.addAll(innerText(child)); else out.add(own);
+    }
+    return out;
   }
 
   private static void collectSend(AccessibilityNodeInfo n, String pkg, Rect box, String resource, String label,

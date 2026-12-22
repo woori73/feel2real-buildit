@@ -280,4 +280,15 @@ public class HandsWireTest {
     assertTrue(HandsWire.inputTarget(0, 0, false));
     assertFalse(HandsWire.inputTarget(0, 0, true));
   }
+
+  @Test
+  public void givenSendWordInsideButton_whenReadingButton_thenOnlyOneInnerWordCounts() {
+    // given
+    java.util.List<String> gemini = java.util.List.of("보내기"), mixed = java.util.List.of("보내기", "결제");
+    // when / then
+    org.junit.Assert.assertEquals("보내기", HandsWire.buttonText("", "", gemini));
+    org.junit.Assert.assertEquals("", HandsWire.buttonText("", "", mixed));
+    org.junit.Assert.assertEquals("전송", HandsWire.buttonText("전송", "설명", gemini));
+    org.junit.Assert.assertEquals("설명", HandsWire.buttonText("", "설명", gemini));
+  }
 }
