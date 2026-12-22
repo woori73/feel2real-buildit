@@ -168,7 +168,7 @@ class StudentCodiUsageTest {
     assertThat(StudentCodiUsage.academyCap(settings, 0)).isEqualTo(30_000);
     assertThat(StudentCodiUsage.academyCap(settings, 1)).isEqualTo(30_000);
     assertThat(StudentCodiUsage.academyCap(settings, 15)).isEqualTo(300_000);
-    var stopped = new StudentCodiSettings(30, "2027-02-28", 90, 0, 1500, 7500, 4500, 22500, false, 700, 20000);
+    var stopped = new StudentCodiSettings(30, "2027-02-28", 90, 0, 1500, 7500, 4500, 22500, false, 700, 20000, "", "sol-model");
     assertThat(StudentCodiUsage.academyCap(stopped, 15)).isZero();
   }
 

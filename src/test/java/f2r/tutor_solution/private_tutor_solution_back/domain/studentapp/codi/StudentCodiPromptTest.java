@@ -101,4 +101,15 @@ class StudentCodiPromptTest {
     assertThat(system.get(2).cacheControl()).isEmpty();
     assertThat(instructions).startsWith(StudentCodiPrompt.PERSONA).contains("디지털 내신문제", "시험 중");
   }
+
+  @Test
+  @DisplayName("given 하이쿠 답 when 넘기기 표시를 보면 then 표시가 든 답만 솔로 간다")
+  void handedOff() {
+    // given / when / then
+    assertThat(StudentCodiPrompt.handedOff("[[어려움]]")).isTrue();
+    assertThat(StudentCodiPrompt.handedOff("이건 [[어려움]]")).isTrue();
+    assertThat(StudentCodiPrompt.handedOff("정답은 3이야. 어려움이 있으면 물어봐.")).isFalse();
+    assertThat(StudentCodiPrompt.handedOff(null)).isFalse();
+    assertThat(StudentCodiPrompt.HANDOFF).contains(StudentCodiPrompt.HANDOFF_MARK);
+  }
 }

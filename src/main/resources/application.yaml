@@ -43,6 +43,10 @@ buildit:
     # 학원 월 상한(monthly-cost-cap-krw)은 「학생 월 한도 × 코디 쓰는 학생 수」보다 작아지지 않는다.
     student-daily-cost-krw: ${STUDENT_CODI_DAILY_COST_KRW:700}
     student-monthly-cost-krw: ${STUDENT_CODI_MONTHLY_COST_KRW:20000}
+    # 이날(한국 날짜)부터 글 질문은 하이쿠가 먼저 답하고, 어려운 질문·사진 풀이·비슷한 문제는 솔이 답한다(원장 지시 2026-12-22).
+    # 하이쿠·솔을 못 쓰면 예전 자리(codi.tier.*)가 이어서 답한다. 비우면 예전 그대로.
+    haiku-sol-from: ${STUDENT_CODI_HAIKU_SOL_FROM:2026-12-29}
+    sol-model: ${STUDENT_CODI_SOL_MODEL:gpt-6.1-sol}
     # 1인당 AI 비용 추정 단가(100만 토큰당 원). light = 대화, deep = 사진 풀이.
     won-per-mtok:
       light-input: ${STUDENT_CODI_WON_LIGHT_IN:1500}
