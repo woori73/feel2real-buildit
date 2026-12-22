@@ -1510,6 +1510,51 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenKeyboardRisesAfterRead_whenTyping_thenTypesAndRetriesOnceButOtherRoomStaysStale() {
+    // given: 검색칸을 누른 직후 읽고, 그 사이 키보드만 올라온다(2026-12-22 네이버·네이버지도 실사용)
+    var current = new String[] {strictState("네이버", false, focusedComposer(""))};
+    var tries = new java.util.concurrent.atomic.AtomicInteger();
+    var phone = phone(7, current[0]).answer("state", params -> current[0])
+        .answer("keyboard/input_focused", params -> tries.getAndIncrement() == 0 ? "!no_focused_input" : "\"ok\"");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    current[0] = strictState("네이버", true, focusedComposer(""));
+
+    // when
+    var typed = loop.directStep(7, "muse", read.screenId(), null, "type", "서울 날씨", false);
+
+    // then: 첫 거절 뒤 한 번만 더 보낸다
+    assertThat(typed.outcome()).isEqualTo("ACTED");
+    assertThat(tries.get()).isEqualTo(2);
+    // 키보드가 올라오는 사이 다른 대화방으로 바뀌었으면 넣지 않는다
+    current[0] = strictState("네이버", false, text("김 선생님", 60), focusedComposer(""));
+    var room = loop.directStep(7, "muse", null, null, "screen", "", false);
+    current[0] = strictState("네이버", true, text("박 선생님", 60), focusedComposer(""));
+    assertThat(loop.directStep(7, "muse", room.screenId(), null, "type", "안녕", false).outcome()).isEqualTo("STALE");
+    assertThat(tries.get()).isEqualTo(2);
+    assertThat(phone.methods()).doesNotContain("tap", "keyboard/enter");
+  }
+
+  @Test
+  void givenRoomChangesAfterRefusedInput_whenTyping_thenDoesNotTypeAgain() {
+    // given: 첫 입력이 거절된 사이 다른 대화방으로 바뀐다
+    var current = new String[] {strictState("카카오톡", true, text("김 선생님", 60), focusedComposer(""))};
+    var tries = new java.util.concurrent.atomic.AtomicInteger();
+    phone(7, current[0]).answer("state", params -> current[0]).answer("keyboard/input_focused", params -> {
+      tries.incrementAndGet();
+      current[0] = strictState("카카오톡", true, text("박 선생님", 60), focusedComposer(""));
+      return "!no_focused_input";
+    });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), null, "type", "안녕", false);
+    // then
+    assertThat(result.outcome()).isEqualTo("no_focused_input");
+    assertThat(tries.get()).isEqualTo(1);
+  }
+
+  @Test
   void givenAmbiguousOrUnfocusedInput_whenTyping_thenReturnsSpecificReasonAndDoesNotType() {
     // given / when / then
     var loop = loop(5, 60);

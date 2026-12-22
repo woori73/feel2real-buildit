@@ -1819,6 +1819,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         String draft = sending ? directDraft(screen) : null;
         if (reservation.cancelled || (!issued && !(opening && packages != null))
             || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen)
+                && !(typing && keyboardRose(previous.screen(), screen))
                 && !(packages == null && !sending && "tap".equals(action) && target != null && !PhoneSafety.finalAction(target)
                     && sameFeed(previous.screen(), screen)))
             || (targeted && (node == null || target == null || seen == null || !seen.sameSpot(target)))) {
@@ -1849,7 +1850,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             outcome = "STALE";
           } else {
             attempted = true;
-            links.call(userId, command, DIRECT_COMMAND_WAIT);
+            try {
+              links.call(userId, command, DIRECT_COMMAND_WAIT);
+            } catch (PhonePortalConnections.Refused refused) {
+              // 칸을 누른 직후 키보드가 올라오는 동안은 거절된다. 글 전체를 바꿔 넣는 동작이라 한 번 더 보내도 두 번 들어가지 않는다.
+              if (!typing || !"no_focused_input".equals(refused.getMessage())) throw refused;
+              settle();
+              var again = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+              if (reservation.cancelled || !sameDirectScreen(screen, again) || directTypeIssue(screen, again, again.node(node)) != null)
+                throw refused;
+              links.call(userId, command, DIRECT_COMMAND_WAIT);
+            }
             log(userId, runId, 1, event, "command_sent");
             settle();
             screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
@@ -1990,6 +2001,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return !current.packageName().isBlank() && previous.packageName().equals(current.packageName())
         && previous.width() == current.width() && previous.height() == current.height()
         && previous.keyboard() == current.keyboard() && sameTitle(previous.title(), current.title());
+  }
+
+  /** 입력칸을 누른 뒤 키보드만 올라온 같은 화면인가(2026-12-22 네이버·네이버지도). 입력칸이 그대로인지는 뒤에서 다시 확인한다. */
+  private static boolean keyboardRose(PhoneScreen previous, PhoneScreen current) {
+    return !previous.keyboard() && current.keyboard() && !current.packageName().isBlank()
+        && previous.packageName().equals(current.packageName())
+        && previous.width() == current.width() && previous.height() == current.height()
+        && sameTitle(previous.title(), current.title());
   }
 
   /**
