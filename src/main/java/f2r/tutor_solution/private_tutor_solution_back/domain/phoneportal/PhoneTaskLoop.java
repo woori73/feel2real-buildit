@@ -2043,13 +2043,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (!current.keyboard()) return "keyboard_not_open";
     var inputs = current.nodes().stream().filter(PhoneScreen.Node::editable).toList();
     if (inputs.isEmpty()) return "no_focused_input";
-    if (inputs.size() != 1) return "node_required";
-    var field = inputs.getFirst();
+    // 블로그 글쓰기처럼 제목·본문 칸이 함께 있으면, 번호로 고른 칸에 커서가 있을 때만 그 칸에 넣는다.
+    boolean chosen = current.strictInput() && supplied != null && supplied.focused()
+        && inputs.stream().filter(PhoneScreen.Node::focused).count() == 1;
+    if (inputs.size() != 1 && !chosen) return "node_required";
+    var field = chosen ? supplied : inputs.getFirst();
     if (!directTargetAllowed(current, field)) return "node_not_editable";
     if (!current.strictInput()) return supplied == null ? "node_required" : null;
     if (!field.focused()) return "no_focused_input";
     var before = previous.nodes().stream().filter(PhoneScreen.Node::editable).toList();
-    return before.size() == 1 && before.getFirst().equals(field) ? null : "STALE";
+    return before.size() == inputs.size() && before.contains(field) ? null : "STALE";
   }
 
   private static String pictureDigest(byte[] bytes) {

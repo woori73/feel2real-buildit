@@ -110,7 +110,8 @@ public final class PortalProtocol {
     return new Command("keyboard/input_focused", ordered("package", screen.packageName(),
         "left", field.left(), "top", field.top(), "right", field.right(), "bottom", field.bottom(),
         "type", field.type(), "resourceId", field.resourceId(),
-        "base64_text", Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)), "clear", true));
+        "base64_text", Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)), "clear", true,
+        "chosen", screen.nodes().stream().filter(PhoneScreen.Node::editable).count() > 1));
   }
 
   static Command approvedSend(PhoneScreen screen, PhoneScreen.Node button, String draft) {

@@ -690,7 +690,9 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (field == null || !safeInput(field)) throw new IllegalStateException("no_focused_input");
     java.util.List<AccessibilityNodeInfo> fields = new java.util.ArrayList<>();
     collectInputs(root, pkg, fields, 0);
-    if (fields.size() > 1 || (fields.size() == 1 && !sameInput(fields.get(0), field)))
+    int same = 0;
+    for (AccessibilityNodeInfo each : fields) if (sameInput(each, field)) same++;
+    if (!HandsWire.inputTarget(fields.size(), same, params.optBoolean("chosen", false)))
       throw new IllegalStateException("node_required");
     Rect expected = new Rect(params.getInt("left"), params.getInt("top"), params.getInt("right"), params.getInt("bottom"));
     String cls = text(field.getClassName());

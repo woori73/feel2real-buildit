@@ -259,4 +259,16 @@ public class HandsWireTest {
     // given 이미 같은 글 / when 판단 / then 붙여넣기 안 함
     assertFalse(HandsWire.needsPaste(true, "질문", "질문", "질문"));
   }
+
+  @Test
+  public void givenSeveralFields_whenChoosingTarget_thenOnlyExplicitFocusedOne() {
+    // given 제목·본문 두 칸 / when 넣을 칸 판단 / then 서버가 고른 칸이고 커서가 그중 하나일 때만
+    assertTrue(HandsWire.inputTarget(2, 1, true));
+    assertFalse(HandsWire.inputTarget(2, 1, false));
+    assertFalse(HandsWire.inputTarget(2, 0, true));
+    assertTrue(HandsWire.inputTarget(1, 1, false));
+    assertFalse(HandsWire.inputTarget(1, 0, false));
+    assertTrue(HandsWire.inputTarget(0, 0, false));
+    assertFalse(HandsWire.inputTarget(0, 0, true));
+  }
 }

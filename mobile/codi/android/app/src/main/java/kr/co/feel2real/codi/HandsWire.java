@@ -139,6 +139,11 @@ final class HandsWire {
     return state;
   }
 
+  /** 글을 넣을 칸이 분명한가: 칸이 여럿이면 서버가 번호로 고른 칸(chosen)이고 커서가 있는 칸이 그중 하나뿐일 때만. */
+  static boolean inputTarget(int fields, int same, boolean chosen) {
+    return fields == 0 ? !chosen : same == 1 && (fields == 1 || chosen);
+  }
+
   /** 코디 자신의 동작 뒤 이 시간 안의 누르기 기록은 코디 동작이 낸 것으로 본다. */
   static final long OWN_ECHO_MS = 2500;
   /** AccessibilityEvent.TYPE_VIEW_CLICKED·TYPE_VIEW_LONG_CLICKED 값(순수 자바 시험에서도 쓰려고 숫자로). */

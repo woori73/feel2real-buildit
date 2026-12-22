@@ -1424,6 +1424,29 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenTitleAndBodyInputs_whenTypingWithNumber_thenTypesOnlyIntoTheFocusedChosenField() {
+    // given: 블로그 글쓰기처럼 입력칸이 둘이고 커서는 제목 칸에 있다
+    var title = focusedComposer("").replace("1700", "300").replace("1800", "400");
+    var body = focusedComposer("").replace("\"isFocused\":true", "\"isFocused\":false");
+    var phone = phone(7, strictState("네이버 블로그", true, title, body));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int titleNode = read.targets().stream().filter(t -> t.editable() && t.focused()).findFirst().orElseThrow().node();
+    int bodyNode = read.targets().stream().filter(t -> t.editable() && !t.focused()).findFirst().orElseThrow().node();
+
+    // when
+    var wrong = loop.directStep(7, "muse", read.screenId(), bodyNode, "type", "본문", false);
+    boolean typedWrong = phone.methods().contains("keyboard/input_focused");
+    var typed = loop.directStep(7, "muse", wrong.screenId(), titleNode, "type", "제목", false);
+
+    // then
+    assertThat(wrong.outcome()).isEqualTo("node_required");
+    assertThat(typedWrong).isFalse();
+    assertThat(typed.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).contains("keyboard/input_focused").doesNotContain("keyboard/input", "tap");
+  }
+
+  @Test
   void givenAmbiguousOrUnfocusedInput_whenTyping_thenReturnsSpecificReasonAndDoesNotType() {
     // given / when / then
     var loop = loop(5, 60);
