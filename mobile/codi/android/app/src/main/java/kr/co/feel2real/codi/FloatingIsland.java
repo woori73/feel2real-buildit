@@ -140,6 +140,20 @@ final class FloatingIsland {
     return full != null && full.trim().length() > AUTO_DETAIL_CHARS;
   }
 
+  /** 코디 손이 마지막으로 움직인 뒤 초록 고리를 켜 두는 시간. */
+  static final long GLOW_MS = 6_000;
+  /** 움직인 직후에는 깜빡이지 않는다: 비서가 앞뒤 사진을 견줄 때 고리 때문에 화면이 바뀐 것으로 보이지 않게. */
+  static final long GLOW_STEADY_MS = 1_500;
+  static final int GLOW_LOW = 90;
+
+  /** 초록 고리 진하기(0이면 끔): 처음에는 진하게, 그다음 부드럽게 깜빡이다가 꺼진다. */
+  static int glow(long sinceMs) {
+    if (sinceMs < 0 || sinceMs >= GLOW_MS) return 0;
+    if (sinceMs < GLOW_STEADY_MS) return 255;
+    double wave = (1 + Math.cos((sinceMs - GLOW_STEADY_MS) * 2 * Math.PI / 1_500)) / 2;
+    return (int) Math.round(GLOW_LOW + (255 - GLOW_LOW) * wave);
+  }
+
   /** 여러 줄·겹친 빈칸을 한 줄로 편다. */
   static String oneLine(String text) {
     return text == null ? "" : text.replaceAll("\\s+", " ").trim();

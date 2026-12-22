@@ -130,6 +130,7 @@ final class CodiPhoneBatch {
           field = found.getFirst().editable();
         }
         if (now.screenId() == null) return stop(now, done, step, now.outcome());
+        var pressed = now;
         String app = now.screen().packageName();
         String title = now.screen().title();
         boolean typing = "type".equals(step.action());
@@ -151,6 +152,13 @@ final class CodiPhoneBatch {
         }
         stopped = DONE.contains(now.outcome()) ? null : now.outcome();
         if ("READY".equals(stopped)) stopped = "STALE"; // 다시 읽기만 하고 멈춤: 실행하지 않았다
+        // 눌렀는데 화면이 그대로면 듣지 않은 것일 수 있다(2026-12-22 계산기 C가 듣지 않아 틀린 답). 「했다」고 하지 않고 비서가 보게 멈춘다.
+        if (stopped == null && "tap".equals(step.action()) && !field) {
+          var tapped = pressed;
+          now = await(owner, grant, now, true, null, screen -> !unchanged(tapped, screen));
+          if (now.screenId() == null) stopped = now.outcome();
+          else if (unchanged(tapped, now)) stopped = "NO_CHANGE";
+        }
         if (stopped == null && typing) {
           String typed = value;
           now = await(owner, grant, now, true, null, screen -> shows(screen, app, typed));
@@ -197,6 +205,15 @@ final class CodiPhoneBatch {
 
   private DirectStep look(long owner, String grant) {
     return phone.directStep(owner, grant, null, null, "screen", "", false);
+  }
+
+  /** 글과 단추가 모두 그대로인가. 번호만 바뀐 것은 바뀐 것으로 보지 않는다. */
+  private static boolean unchanged(DirectStep before, DirectStep now) {
+    return samePlace(before, now) && before.screen().lines().equals(now.screen().lines()) && looks(before).equals(looks(now));
+  }
+
+  private static List<List<Object>> looks(DirectStep screen) {
+    return screen.targets().stream().map(t -> List.<Object>of(t.label(), t.editable(), t.focused(), t.send())).toList();
   }
 
   private static boolean samePlace(DirectStep before, DirectStep now) {

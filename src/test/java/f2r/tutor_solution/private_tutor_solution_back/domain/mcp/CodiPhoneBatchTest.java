@@ -73,6 +73,21 @@ class CodiPhoneBatchTest {
   }
 
   @Test
+  void givenButtonDidNothing_whenMoreStepsRemain_thenStopsInsteadOfClaimingDone() {
+    // given: 계산기에 앞 계산이 남아 있고 C가 듣지 않는다
+    var c = new TapTarget(1, "C", false);
+    var three = new TapTarget(2, "3", false);
+    showing = screen("TAPPED", "calc", "계산기", List.of("12+34"), c, three);
+    replies.add(showing);
+    replies.add(screen("TAPPED", "calc", "계산기", List.of("12+34"), new TapTarget(5, "C", false), new TapTarget(6, "3", false))); // 번호만 바뀜
+    // when
+    var ran = batch.run(7, "gemini", steps("[{\"action\":\"tap\",\"label\":\"C\"},{\"action\":\"tap\",\"label\":\"3\"}]"));
+    // then
+    assertThat(ran.stopped()).isEqualTo("NO_CHANGE");
+    assertThat(sent).containsExactly("tap:1:");
+  }
+
+  @Test
   void givenMissingAmbiguousOrSendButton_whenRunning_thenStopsWithoutTapping() {
     // given / when / then
     var send = new TapTarget(3, "전송", false, false, true);

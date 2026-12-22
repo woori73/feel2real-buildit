@@ -180,6 +180,14 @@ final class HandsWire {
   }
 
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
+  /** 코디 손(:hands)이 떠 있는 코디에게 「지금 일한다」고 알리는 방송(코디 앱 안에서만, 화면 내용 없음). */
+  static final String BUSY = "kr.co.feel2real.codi.HANDS_BUSY";
+
+  /** 초록 고리를 켤 명령인가: 움직이거나 화면을 볼 때. 연결 확인·앱 목록은 아니다. */
+  static boolean busy(String method) {
+    return acts(method) || HandsShare.reads(method);
+  }
+
   static boolean acts(String method) {
     return method != null && ACTIONS.contains(method);
   }

@@ -196,6 +196,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
           s.check(request.method);
           s.watched(request.method);
         }
+        if (HandsWire.busy(request.method))
+          sendBroadcast(new Intent(HandsWire.BUSY).setPackage(getPackageName()).addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
         Object result = run(request.method, request.params);
         if (s != null && HandsShare.reads(request.method)) s.check(request.method);
         reply = HandsWire.ok(request.id, result);

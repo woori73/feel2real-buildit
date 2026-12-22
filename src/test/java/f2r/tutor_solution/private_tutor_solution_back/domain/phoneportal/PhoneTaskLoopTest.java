@@ -1692,6 +1692,25 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenComposerWithoutHint_whenAgentTapsSend_thenOnlyKnownAssistantAppSends() {
+    // given: 제미나이 채팅 화면은 글이 들어 있으면 안내 글이 없다
+    // 마이크 단추가 없는 칸(의견 쓰기 등)이나 비서가 아닌 앱은 사람이 누른다.
+    for (var entry : Map.of("Gemini", "마이크", "Gemini 의견", "닫기", "쇼핑", "마이크").entrySet()) {
+      String app = entry.getKey();
+      var state = strictState(app, true, focusedComposer("코디 입력 시험").replace("메시지 보내기", "").replace("message_input", "input"),
+          button(entry.getValue(), 1600), button("보내기", 1800));
+      var phone = phone(7, state);
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+      // when
+      var sent = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+      // then
+      assertThat(sent.outcome()).as(app).isEqualTo("Gemini".equals(app) ? "TAPPED" : "HUMAN_REQUIRED");
+    }
+  }
+
+  @Test
   void givenSendButton_whenAgentTaps_thenSendsOnceWithoutCard() {
     // given
     var state = strictState("피클", true, focusedComposer("코디 입력 시험"), button("메시지 보내기", 1800));
