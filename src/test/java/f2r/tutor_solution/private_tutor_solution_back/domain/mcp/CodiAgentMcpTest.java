@@ -42,6 +42,12 @@ class CodiAgentMcpTest {
     assertThat(reply.get("modelCalls")).isEqualTo(0);
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> bridge.external(identity, "codi_phone_step",
         json.readTree("{\"steps\":[{\"action\":\"home\"}],\"action\":\"home\"}"))).hasMessageContaining("invalid_phone_steps");
+    // 빈 글은 칸 비우기로 받고, 빈칸만 있는 글은 거절한다
+    var cleared = (Map<?, ?>) bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"screenId\":\"id\",\"action\":\"type\",\"value\":\"\",\"includeScreenshot\":false}"));
+    assertThat(cleared.get("stepOutcome")).isEqualTo("ACTED");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"screenId\":\"id\",\"action\":\"type\",\"value\":\" \"}"))).hasMessageContaining("invalid_phone_step");
   }
 
   @Test
