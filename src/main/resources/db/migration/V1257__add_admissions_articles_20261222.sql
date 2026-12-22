@@ -41,7 +41,7 @@ INSERT IGNORE INTO admissions_articles (series, episode, title, summary, body_ht
 <li><strong>성장을 돕는 방향으로 씁니다.</strong> 부정적인 특성을 적을 때는 변화 가능성도 함께 적도록 권합니다. 관련 보도에서는 부정적 특성을 쓸 때 언제, 어떤 일이 있었는지 누가기록에 근거해 구체적으로 쓰도록 했다고 설명합니다.</li>
 <li><strong>교사가 직접 보고 평가한 내용만 씁니다.</strong> 학생에게 문장을 쓰게 할 수 없습니다.</li>
 <li><strong>AI가 만든 문장을 그대로 넣을 수 없습니다.</strong> AI는 문장을 다듬는 보조로만 쓸 수 있고, 교사가 사실과 다르거나 부풀린 내용이 없는지 확인한 뒤 입력해야 합니다. 거짓으로 적으면 성적 관련 비위로 다룹니다.</li>
-<li><strong>최대 글자 수가 조정되었습니다.</strong> 진로활동·봉사활동 내용과 함께 이 칸의 최대 글자 수도 다시 정해졌습니다. 정해진 글자 수 안에서 짧게 쓰는 칸이라는 점은 같습니다.</li>
+<li><strong>글자 수가 줄었습니다.</strong> 교육부가 2026년 1월 28일 발표한 고교학점제 개선안에서 행동특성 및 종합의견은 500자에서 300자로, 진로활동은 700자에서 500자로 줄었습니다. 짧은 칸에 담기는 만큼 한 문장 한 문장의 무게가 커진다고 볼 수 있습니다.</li>
 </ul>
 <p>이 변화를 보면, 학생부의 서술 기록을 ''교사가 직접 관찰한 사실''로 다시 묶어 두려는 흐름으로 읽을 수 있습니다. 대학 입장에서는 이 칸에 적힌 문장을 담임교사의 관찰로 믿고 읽을 근거가 더 분명해졌다고 볼 수 있습니다.</p>
 <h2>대학은 이 칸을 어떻게 읽나</h2>
@@ -67,6 +67,7 @@ INSERT IGNORE INTO admissions_articles (series, episode, title, summary, body_ht
 <li><a href="https://www.hangyo.com/news/article.html?no=106796">학생부에 ''AI 베껴 입력'' 금지… 졸업유예 신설 — 한국교육신문(2026-02-20)</a></li>
 <li><a href="https://star.moe.go.kr/web/contents/m30103.do?id=3522&amp;schM=view">기재 문의(Q&amp;A): 행동특성 및 종합의견에 대입 미반영 내용 기재 — 교육부 학교생활기록부 종합지원포털</a></li>
 <li><a href="https://www.eduinnews.co.kr/news/articleView.html?idxno=38367">류영철의 학종 파헤치기 ⑯ 행동특성 및 종합의견, 입학사정관이 눈여겨 보는 7가지 — 에듀인뉴스(2021-01-23)</a></li>
+<li><a href="https://sanedu.com/?p=34171">입시리포트: 고교학점제 이수 기준 완화 — 산에듀(2026-01-28)</a></li>
 <li><a href="https://www.localnaeil.com/News/View/643173">강남 진학 담당 교사가 말하는 학생부 관리 팁 — 지역내일(2020-06-18)</a></li>
 </ul>',
   '2026-12-27', 1, 1
