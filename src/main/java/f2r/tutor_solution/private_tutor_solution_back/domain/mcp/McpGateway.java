@@ -1568,7 +1568,24 @@ public class McpGateway {
     }
   }
 
-  private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+  /** 옛 도구 설명을 기억한 비서는 새 목록 인자를 글("[...]")로 보낸다. 목록이어야 하는 칸만 목록으로 읽고, 못 읽으면 그대로 둔다(뒤에서 거절). */
+  static JsonNode listsFromText(JsonNode args, Map<String, Object> properties, ObjectMapper json) {
+    if (!(args instanceof tools.jackson.databind.node.ObjectNode given)) return args;
+    var out = given.deepCopy();
+    for (var entry : given.properties()) {
+      if (!(properties.get(entry.getKey()) instanceof Map<?, ?> property) || !"array".equals(property.get("type"))
+          || !entry.getValue().isTextual() || !entry.getValue().asText().strip().startsWith("[")) continue;
+      try {
+        var parsed = json.readTree(entry.getValue().asText());
+        if (parsed.isArray()) out.set(entry.getKey(), parsed);
+      } catch (tools.jackson.core.JacksonException notList) {
+        // 그대로 두면 아래 형식 검사가 거절한다.
+      }
+    }
+    return out;
+  }
+
+  private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode given) throws Exception {
     var definition =
         tools().stream()
             .filter(t -> t.get("name").equals(name))
@@ -1576,6 +1593,7 @@ public class McpGateway {
             .orElseThrow(() -> McpOAuth.error(400, "unknown_tool"));
     var schema = (Map<String, Object>) definition.get("inputSchema");
     var properties = (Map<String, Object>) schema.get("properties");
+    var args = listsFromText(given, properties, json);
     for (String required : (List<String>) schema.get("required"))
       if (!args.has(required)) throw McpOAuth.error(400, "missing_argument:" + required);
     args.properties()
