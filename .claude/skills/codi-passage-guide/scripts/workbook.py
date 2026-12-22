@@ -80,18 +80,27 @@ def check(pack, guide, profile):
     return out
 
 
+def keys(q):
+    """정답 번호 목록. 「모두 고르시오」는 정답이 여러 개다."""
+    return q["answer"] if isinstance(q["answer"], list) else [q["answer"]]
+
+
 def check_question(q, passage):
     out, tag = [], f"{q['id']}번"
     if "options" in q:
-        if len(q["options"]) != 5 or q["answer"] not in range(1, 6):
+        ans, wrong = keys(q), q.get("wrong", {})
+        if len(q["options"]) != 5 or not ans or not set(ans) <= set(range(1, 6)):
             out.append(f"{tag}: 선택지 5개와 정답 1~5가 필요함")
-        if len(q.get("wrong", {})) != 4 or str(q["answer"]) in q.get("wrong", {}):
-            out.append(f"{tag}: 정답을 뺀 선택지 4개의 까닭이 필요함")
-        if q["answer"] == 1 and any(k in q["pattern"] for k in NOT_FIRST):
+        if set(wrong) != {str(n) for n in range(1, 6) if n not in ans}:
+            out.append(f"{tag}: 정답을 뺀 선택지 {5 - len(ans)}개의 까닭이 필요함")
+        if len(ans) > 1 and "모두" not in q["stem"] and f"{len(ans)}개" not in q["stem"]:
+            out.append(f"{tag}: 정답이 {len(ans)}개인데 발문에 「모두」나 개수가 없음")
+        if ans == [1] and any(k in q["pattern"] for k in NOT_FIRST):
             out.append(f"{tag}: 순서·삽입·어휘는 정답이 ①일 수 없음")
     if "bank" in q:
-        extra = Counter(words(q["answer"])) - Counter(words(" ".join(q["bank"])))
-        unused = Counter(words(" ".join(q["bank"]))) - Counter(words(q["answer"]))
+        given = Counter(words(" ".join(q.get("forms", {}).get(w, w) for w in q["bank"])))
+        extra = Counter(words(q["answer"])) - given
+        unused = given - Counter(words(q["answer"]))
         if unused or sum(extra.values()) != q["extra"]:
             out.append(f"{tag}: 보기와 정답의 낱말이 맞지 않음 (남음 {list(unused)}, 추가 {list(extra)})")
         out += [f"{tag}: 추가 낱말 「{w}」가 본문에 없음" for w in extra if w not in words(passage)]
@@ -142,24 +151,28 @@ def workbook(pack, guide, profile):
     build = "".join(f'<li>{num(n)}<p>{esc(sents[n]["ko"])}</p><p class="bank en">{esc(" / ".join(shuffled(full[n])))}</p>'
                     '<div class="ln"></div><div class="ln"></div></li>' for n in pack["rebuild"])
     rules = "".join(f"<br>· {esc(r)}" for r in profile["rules"])
+    tip = f'<p class="tip"><b>채점 기준</b>{rules}</p>' if rules else ""
+    step4 = "4단계 서답형 연습" if any("options" not in q for q in pack["questions"]) else "4단계 문장 쓰기"
     sub = f'{profile["school"]} 맞춤'
     return (f'<div class="side wbk">{head(guide, "워크북", sub)}{section("1단계 어휘: 뜻 쓰기", f"""<ul class="wv">{voc}</ul>""")}'
             f'{section("2단계 해석: 끊어 읽고 우리말로 쓰기", f"""<ol class="tr">{tr}</ol>""")}</div>'
             f'<div class="side wbk">{section("3단계 어법·어휘: 알맞은 것 고르기", f"""<ol class="tr">{pick}</ol>""")}'
-            f'{section("4단계 서답형 연습: 주어진 낱말을 모두 써서 문장 완성하기", f"""<ol class="tr">{build}</ol>""")}'
-            f'<p class="tip"><b>채점 기준</b>{rules}</p></div>')
+            f'{section(f"{step4}: 주어진 낱말을 모두 써서 문장 완성하기", f"""<ol class="tr">{build}</ol>""")}'
+            f'{tip}</div>')
 
 
 def blanks(t):
     """(A)______ 는 시험지처럼 밑줄 안에 기호를 넣고, 홀로 있는 빈칸은 길게 긋는다."""
+    t = re.sub(r"\b([a-z])(_{3,})", r'<span class="nw">\1\2</span>', t)
     t = re.sub(r"\((\w)\)_{3,}", r'<span class="bl">(\1)</span>', t)
-    return re.sub(r"_{3,}", '<span class="bl lo">&nbsp;</span>', t)
+    t = re.sub(r"\( ([①-⑤]) \)", "(\u00a0\\1\u00a0)", t)
+    return re.sub(r"_{3,}([.,?!”]*)", r'<span class="nw"><span class="bl lo">&nbsp;</span>\1</span>', t)
 
 
 def stem(t):
     """발문에서 놓치기 쉬운 말에 밑줄을 긋는다."""
     t = re.sub(r"(&lt;\w+&gt;\w*)", r'<span class="nw">\1</span>', esc(t))
-    return re.sub(r"(않[은는]|틀린|없는|한 단어)", r"<u>\1</u>", t)
+    return re.sub(r"(않[은는]|틀린|없는|한 단어|모두|\d개)", r"<u>\1</u>", t)
 
 
 def legend(title, body, cls=""):
@@ -182,10 +195,13 @@ def passage_box(q):
 
 
 def option_list(ops):
+    if ops == list(CIRCLE):  # 지문의 밑줄 번호가 곧 선택지인 문항
+        return ""
     if all("……" in o for o in ops):
-        rows = "".join(f"<tr><td>{CIRCLE[i]}</td><td>{esc(a.strip())}</td><td>…</td><td>{esc(b.strip())}</td></tr>"
-                       for i, (a, b) in enumerate(o.split("……") for o in ops))
-        return f'<table class="op ab"><tr><td></td><td>(A)</td><td></td><td>(B)</td></tr>{rows}</table>'
+        cells = [[esc(x.strip()) for x in o.split("……")] for o in ops]
+        rows = "".join(f"<tr><td>{CIRCLE[i]}</td><td>{'</td><td>…</td><td>'.join(c)}</td></tr>" for i, c in enumerate(cells))
+        top = "</td><td></td><td>".join(f"({x})" for x in "ABCDE"[:len(cells[0])])
+        return f'<table class="op ab"><tr><td></td><td>{top}</td></tr>{rows}</table>'
     short = " sh" if max(map(len, ops)) < 6 else ""
     rows = "".join(f'<li><span class="ci">{CIRCLE[i]}</span>{esc(o)}</li>' for i, o in enumerate(ops))
     return f'<ul class="op{short}">{rows}</ul>'
@@ -209,17 +225,19 @@ def question(q):
     point = q.get("each") or f'{q["points"]}점'
     cond = legend("조건", "".join(f"<p>■ {esc(c)}</p>" for c in q["conditions"]), "cond") if q.get("conditions") else ""
     bank = legend("보기", f'<p class="mid">{esc(" / ".join(q["bank"]))}</p>') if "bank" in q else ""
+    given = f'<div class="box">{esc(q["given"])}</div>' if q.get("given") else ""
     body = option_list(q["options"]) if q.get("options") else answer_space(q)
     return (f'<div class="q" id="q{q["id"].replace(" ", "")}"><p class="st"><span class="no">{label}</span>{stem(q["stem"])} '
-            f'<span class="pt2">[{point}]</span></p>{passage_box(q)}{cond}{bank}{body}</div>')
+            f'<span class="pt2">[{point}]</span></p>{given}{passage_box(q)}{cond}{bank}{body}</div>')
 
 
 def exam_head(pack, profile):
     """첫 쪽 머리 표."""
     n = [sum(("options" in q) == k for q in pack["questions"]) for k in (True, False)]
     count = [f"{c}문항 (1 ~ {c}번)" if c > 1 else f"{c}문항" for c in n]
+    written = f'<td>서답형</td><td>{count[1]}</td>' if n[1] else ""
     return (f'<table class="hd"><tr><td colspan="2">기출예상문제</td><td colspan="2">{esc(profile.get("subject", "영어"))}</td>'
-            f'<td>{esc(profile["school"])} 대비</td></tr><tr><td>선택형</td><td>{count[0]}</td><td>서답형</td><td>{count[1]}</td>'
+            f'<td>{esc(profile["school"])} 대비</td></tr><tr><td>선택형</td><td{"" if n[1] else " colspan=3"}>{count[0]}</td>{written}'
             '<td>(&emsp;)반 (&emsp;)번 성명 (&emsp;&emsp;&emsp;&emsp;)</td></tr></table>')
 
 
@@ -231,7 +249,8 @@ def exam(pack, guide, profile):
             pages.append([])
         pages[-1].append(question(q))
     notice = "".join(f"<br>{esc(r)}" for r in profile["rules"])
-    first = (f'<div class="note"><b>• 서답형 답안 작성 시 유의 사항 •</b>{notice.removeprefix("<br>")}</div><div class="q set"><p class="st set">{esc(pack["lead"])}</p>'
+    note = f'<div class="note"><b>• 서답형 답안 작성 시 유의 사항 •</b>{notice.removeprefix("<br>")}</div>' if notice else ""
+    first = (f'{note}<div class="q set"><p class="st set">{esc(pack["lead"])}</p>'
              f'<div class="pas">{blanks(pack["passage"])}</div></div>')
     run = f'<p class="rh"><span>기출예상문제</span><span>{esc(profile.get("subject", "영어"))}</span><span>{esc(profile["school"])} 대비</span></p>'
     out = ""
@@ -261,7 +280,7 @@ def answers(pack, guide, profile):
                    for q in pack["questions"])
     sol = ""
     for q in pack["questions"]:
-        ans = CIRCLE[q["answer"] - 1] if "options" in q else esc(q["answer"])
+        ans = "".join(CIRCLE[n - 1] for n in keys(q)) if "options" in q else esc(q["answer"])
         wrong = " ".join(f"{CIRCLE[int(k) - 1]} {esc(v)}" for k, v in q.get("wrong", {}).items())
         sol += f'<li><span class="no">{q["id"]}</span><b>{ans}</b> {esc(q["why"])}{f"<p>{wrong}</p>" if wrong else ""}</li>'
     voc = " · ".join(f'{esc(v["en"])} {esc(v["ko"])}' for v in guide["vocab"])

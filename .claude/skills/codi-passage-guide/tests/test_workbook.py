@@ -143,3 +143,53 @@ def test_exam_looks_like_school_paper():
     assert out.count('class="cols"') == 2 and "- 뒷면 계속 -" in out and "- 끝 -" in out and "(2/2)쪽" in out
     assert "학교 공식 시험지가 아닙니다" in out and "[서답형1]" in out
     assert "1문항" in wb.exam_head(pack, profile) and "선택형" in wb.exam_head(pack, profile)
+
+
+def test_multi_answer_question():
+    # given 정답이 둘인 「모두」 문항
+    pack, guide, profile = load()
+    q = pack["questions"][0]
+    q.update(pattern="어법", stem="어법상 틀린 것을 모두 고르시오.", answer=[1, 3], wrong={"2": "맞다", "4": "맞다", "5": "맞다"})
+    # when / then 검사를 통과하고 정답표에 두 번호가 함께 나온다
+    assert wb.keys(q) == [1, 3] and wb.keys({"answer": 2}) == [2]
+    assert wb.check_question(q, guide["passage"]) == []
+    profile["patterns"].append({"id": "어법", "name": "어법", "evidence": "중간 5번"})
+    assert "<b>①③</b>" in wb.answers(pack, guide, profile)
+    # when 발문에 개수를 알리는 말이 없으면 / then 알려 준다
+    q["stem"] = "어법상 틀린 것은?"
+    assert "모두" in "".join(wb.check_question(q, guide["passage"]))
+
+
+def test_bank_forms_and_three_columns():
+    # given 형태를 바꿔 쓰는 배열 영작
+    q = {"id": "서답 1", "stem": "배열하시오.", "why": "과거", "bank": ["be", "it", "small"], "forms": {"be": "was"}, "extra": 0,
+         "answer": "It was small"}
+    # when / then 바꾼 꼴로 맞춰 보고, 바꾸지 않으면 어긋난다
+    assert wb.check_question(q, "text") == []
+    del q["forms"]
+    assert "맞지 않음" in "".join(wb.check_question(q, "text"))
+    # given 세 칸 짝 선택지 / when 그리면 / then (C)까지 나온다
+    html = wb.option_list(["a …… b …… c"] * 5)
+    assert "(C)" in html and "(D)" not in html
+    # given 선택지가 지문의 밑줄 번호뿐이면 / then 되풀이해 싣지 않고, 첫 글자 빈칸은 줄이 나뉘지 않는다
+    assert wb.option_list(list("①②③④⑤")) == ""
+    assert wb.blanks("a m______").startswith('a <span class="nw">m')
+
+
+def test_exam_without_written_questions():
+    # given 서답형이 없는 학교
+    pack, guide, profile = load()
+    pack["questions"] = pack["questions"][:1]
+    profile["rules"] = []
+    # when 문제지와 워크북을 만들면 / then 서답형 칸과 채점 기준이 없다
+    page = wb.exam(pack, guide, profile)
+    assert "서답형" not in page
+    book = wb.workbook(pack, guide, profile)
+    assert "서답형" not in book and "채점 기준" not in book
+
+
+def test_given_sentence_box():
+    # given 문장 삽입 문항 / when 그리면 / then 주어진 문장이 지문보다 먼저 상자로 나온다
+    html = wb.question({"id": "3", "points": 0.9, "stem": "들어갈 곳은?", "given": "Then it rained.", "text": "Sun. ( ① ) Wet.",
+                        "plain": True, "options": list("①②③④⑤"), "answer": 3})
+    assert html.index("Then it rained.") < html.index("Sun.") and '<div class="box">Then' in html

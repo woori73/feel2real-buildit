@@ -9,17 +9,18 @@
    - `patterns`: `id`, `name`, `evidence`(「중간 15·20번」처럼 확인한 곳)
    - `recipe`: 이번에 낼 문항의 방식 `id`를 차례대로
    - `subject`: 문제지 머리 표에 넣을 과목 이름
-   - `rules`: 서답형 채점 기준 / `prefs`: 고객이 요청한 취향
+   - `rules`: 서답형 채점 기준(서답형이 없는 학교는 빈 목록) / `prefs`: 고객이 요청한 취향
 2. **해설서** → `render.py`로 만든다(FORMAT.md).
 3. **문항** → `문항.json`
    - `lead`, `passage`(밑줄은 `<u>`, 기호는 ⓐ), `blank`(지문에서 비운 말)
    - `choices`: 워크북 3단계 `s`, `right`, `wrong` / `rebuild`: 4단계에 쓸 문장 번호
    - `questions`: `id`, `pattern`, `points`, `stem`, `why`, 필요하면 `text`, `break`(새 쪽)
-     - 객관식: `options` 5개, `answer`, `wrong`(정답을 뺀 4개의 까닭)
-     - 영작: `bank`, `extra`(본문에서 더할 낱말 수), `answer`, `lines`
+     - 객관식: `options` 5개, `answer`, `wrong`(정답을 뺀 선택지의 까닭). 「모두 고르시오」는 `answer`를 `[1, 3]`처럼 적는다.
+       짝 선택지는 `……`로 잇고, 세 칸이면 (C)까지 저절로 나온다.
+     - 영작: `bank`, `extra`(본문에서 더할 낱말 수), `answer`, `lines`. 꼴을 바꿔 쓰는 낱말은 `forms`(`{"be": "was"}`)
      - 어법 고치기: `fix`(틀린 것, 바른 것) → 「틀린 부분 → 옳게 고친 것」 표
      - 시험지 모양: `conditions`(조건 상자), `box`(상자 제목, 예 「요약문」), `note`(강의 노트 제목, 줄 앞 `○`·`•`·`└`),
-       `plain`(테두리 없는 지문), `cells`(번호 답칸 수), `each`(「각 0.5점, 총 2점」)
+       `plain`(테두리 없는 지문), `given`(삽입·순서의 주어진 문장 상자), `cells`(번호 답칸 수), `each`(「각 0.5점, 총 2점」)
 4. `python3 scripts/workbook.py 문항.json --guide 해설.json --profile 학교.json -o 워크북.html --pdf`
 
 ## 문제지 모양
