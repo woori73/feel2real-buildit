@@ -1277,6 +1277,69 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenRotatingWeatherAndAds_whenTappingUnchangedSearch_thenTapsUnlessScreenReallyChanged() {
+    // given: 날씨·광고 글이 제목으로 읽혀 계속 바뀌는 네이버 첫 화면(2026-12-22 폴드6 비교 시험)
+    String weather = "흐림 5.6도 서울 미세 보통 초미세 보통 광고 파인 주얼리 꼬메뜨 샤넬 네이버 버드 등장 친구 초대";
+    var title = new java.util.concurrent.atomic.AtomicReference<>(weather);
+    var gone = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = phone(7, "").answer("state", params -> gone.get()
+        ? stateIn("com.example.portal", "포털", text(title.get(), 60), button("검색어 입력", 300))
+        : stateIn("com.example.portal", "포털", text(title.get(), 60), button("검색어 입력", 300), button("알림", 400),
+            button("메뉴", 500), button("홈", 600), button("클립", 700), button("마이", 800)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int search = read.targets().stream().filter(t -> t.label().equals("검색어 입력")).findFirst().orElseThrow().node();
+    title.set(weather.replace("흐림 5.6도 서울", "맑음 5.7도 강릉"));
+
+    // when
+    var tapped = loop.directStep(7, "muse", read.screenId(), search, "tap", "", false);
+    title.set(weather.replace("흐림 5.6도 서울", "비 3도 춘천"));
+    gone.set(true); // 다른 단추가 대부분 사라짐 = 다른 화면
+    var changed = loop.directStep(7, "muse", tapped.screenId(), search, "tap", "", false);
+
+    // then
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(changed.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+  }
+
+  @Test
+  void givenAppNameWithDifferentSpacing_whenOpening_thenFindsTheApp() {
+    // given
+    var phone = phone(7, stateIn("com.example.home", "홈", button("앱", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"com.nhn.android.nmap\",\"label\":\"네이버지도\"},"
+            + "{\"packageName\":\"com.nhn.android.search\",\"label\":\"NAVER\"}]");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var opened = loop.directStep(7, "muse", read.screenId(), null, "open_app", "네이버 지도", false);
+    // then
+    assertThat(opened.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).contains("app");
+    assertThat(PhoneTaskLoop.appName(" 네이버 지도 ")).isEqualTo(PhoneTaskLoop.appName("네이버지도"));
+  }
+
+  @Test
+  void givenTwoNamesDifferingOnlyBySpaces_whenOpeningExactName_thenOpensThatOne() {
+    // given
+    var opened = new java.util.ArrayList<String>();
+    phone(7, stateIn("com.example.home", "홈", button("앱", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"com.a.spaced\",\"label\":\"네이버 지도\"},"
+            + "{\"packageName\":\"com.b.joined\",\"label\":\"네이버지도\"}]")
+        .answer("app", params -> {
+          opened.add(params.toString());
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), null, "open_app", "네이버지도", false);
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(opened).singleElement().asString().contains("com.b.joined");
+  }
+
+  @Test
   void givenButtonMovedOrGone_whenTapping_thenStaysStale() {
     // given
     var moved = new java.util.concurrent.atomic.AtomicBoolean();

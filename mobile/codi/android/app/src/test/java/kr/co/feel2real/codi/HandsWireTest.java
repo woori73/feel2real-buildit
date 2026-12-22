@@ -255,6 +255,15 @@ public class HandsWireTest {
   }
 
   @Test
+  public void givenTextEnteredTwice_whenChecking_thenOnlyExactDoubleIsFound() {
+    // given 늦게 반영된 글 뒤에 붙여넣기까지 됨 / when 확인 / then 똑같이 두 번일 때만
+    assertTrue(HandsWire.doubled("서울숲서울숲", "서울숲"));
+    assertFalse(HandsWire.doubled("서울숲", "서울숲"));
+    assertFalse(HandsWire.doubled("서울숲 공원", "서울숲"));
+    assertFalse(HandsWire.doubled("", ""));
+  }
+
+  @Test
   public void givenSameTextAlready_whenDeciding_thenNoPaste() {
     // given 이미 같은 글 / when 판단 / then 붙여넣기 안 함
     assertFalse(HandsWire.needsPaste(true, "질문", "질문", "질문"));

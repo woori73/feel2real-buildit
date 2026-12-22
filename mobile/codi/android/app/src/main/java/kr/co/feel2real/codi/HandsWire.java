@@ -85,6 +85,11 @@ final class HandsWire {
     return a.equals(b) && !b.equals(wanted == null ? "" : wanted);
   }
 
+  /** 글이 이미 들어갔는데 붙여넣기까지 되어 두 번 들어갔는가(2026-12-22 네이버지도 「서울숲서울숲」). */
+  static boolean doubled(String after, String wanted) {
+    return wanted != null && !wanted.isEmpty() && (wanted + wanted).equals(after);
+  }
+
   /** 화면 요소 하나(접근성 노드에서 옮겨 담은 값). */
   static final class Node {
     String className = "";
