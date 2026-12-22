@@ -244,6 +244,12 @@
 
 ## NewStart Official Updates V1 (2026-09)
 
+### ✅ 카페 회원용 코디·지피지기 연결 (2026-12-22 원장 지시)
+- 대상: 감사회원(`THANKS_MEMBER`, 전자책 구매 회원)인 일반 회원. 권한을 회수하면 다음 요청부터 닫힌다. 전체 끄기: `buildit.codi-app.members-enabled=false`.
+- `GET /codi`: 회원은 개인 비서 대화와 연결 안내만 본다. 학원 업무·비서방·금고·코디 손 메뉴는 열리지 않는다.
+- `/mcp` 연결: 회원의 동의 화면은 「지피지기 연결하기」 단추 하나(`newstart:read`, `offline_access`). 도구는 `newstart_case_search`·`newstart_case_read`만 보인다.
+- 회원에게는 1:1 비대면 상담 사례(「새출발 비대면 상담 사례」)와 운영자 점검 메모(`CONFLICT_REVIEW`)를 찾기·읽기 모두에서 뺀다. 상담 답변 도구는 ADMIN 전용 그대로.
+
 ### ✅ GET /api/newstart/updates
 
 - 목적: NewStart 홈과 전체 업데이트 화면에 공식 업데이트를 제공한다.

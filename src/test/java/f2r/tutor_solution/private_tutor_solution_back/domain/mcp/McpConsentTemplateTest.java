@@ -129,4 +129,28 @@ class McpConsentTemplateTest {
     assertThat(page.select("input[type=checkbox][name=scopes][checked]").eachAttr("value"))
         .containsExactly("studio:read", "offline_access");
   }
+
+  @Test
+  void givenMemberScopes_whenConsentRendered_thenOnlyReadOnlyButtonAndChooserFolded() throws Exception {
+    // given
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(new StringTemplateResolver());
+    var context = new Context();
+    context.setVariable("scopes", List.of("catalog:read", "newstart:read", "offline_access"));
+    context.setVariable("memberScopes", List.of("newstart:read", "offline_access"));
+    context.setVariable("codiScopes", List.of("catalog:read"));
+    context.setVariable("scopeLabels", Map.of());
+    context.setVariable("clientName", "Synthetic client");
+    context.setVariable("nonce", "synthetic");
+    context.setVariable("adminAccount", false);
+    String template = Files.readString(Path.of("src/main/resources/templates/studio/mcp-consent.html"))
+        .replace("<th:block th:replace=\"~{fragments/_head :: favicon}\"></th:block>", "");
+    // when
+    var page = org.jsoup.Jsoup.parse(engine.process(template, context));
+    // then
+    assertThat(page.select(".codi-quick form")).hasSize(1);
+    assertThat(page.select(".codi-quick input[name=scopes]").eachAttr("value")).containsExactly("newstart:read", "offline_access");
+    assertThat(page.selectFirst(".codi-quick button").text()).isEqualTo("지피지기 연결하기");
+    assertThat(page.selectFirst("details").hasAttr("open")).isFalse();
+  }
 }

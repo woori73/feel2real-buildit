@@ -28,9 +28,9 @@
     return { show: idle, enabled: idle && tone === 'on', needSetup: idle && tone !== 'on' };
   }
 
-  /** 손 화면을 먼저 보일지: 코디 앱 안이고, 원장이 대화창을 고르지 않았을 때. */
-  function handsMode(userAgent, saved) {
-    return String(userAgent || '').includes('CodiApp/') && saved !== 'chat';
+  /** 손 화면을 먼저 보일지: 코디 앱 안이고, 원장이 대화창을 고르지 않았을 때. 카페 회원은 비서가 손을 부리는 길이 없어 늘 대화창. */
+  function handsMode(userAgent, saved, member) {
+    return !member && String(userAgent || '').includes('CodiApp/') && saved !== 'chat';
   }
 
   /** /api/codi/phone 응답 → 손 상태 한 줄. tone: on(준비) · warn(잠깐 문제) · off(아직 안 됨). */
@@ -173,7 +173,7 @@
       show(true);
     });
 
-    show(handsMode(navigator.userAgent, saved()));
+    show(handsMode(navigator.userAgent, saved(), el('codiChat')?.dataset.member === 'true'));
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

@@ -201,4 +201,108 @@ class McpNewstartToolsTest {
     assertThat(listed).contains(McpGateway.ADMISSIONS_SEARCH, "read_admissions");
     assertThat(result).containsEntry("ok", true);
   }
+
+  final AuthenticatedPrincipal member = new AuthenticatedPrincipal(70L, "member", "STUDENT");
+  final AuthenticatedPrincipal pupil = new AuthenticatedPrincipal(71L, "pupil", "STUDENT");
+
+  @SuppressWarnings("unchecked")
+  McpGateway memberGateway() {
+    var gateway = gateway("newstart:read offline_access");
+    var gate = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate.class);
+    when(gate.allows(member)).thenReturn(true);
+    ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(gate);
+    ReflectionTestUtils.setField(gateway, "codiMembers", provider);
+    return gateway;
+  }
+
+  static NewstartKnowledgeItemResponse consult() {
+    return NewstartKnowledgeItemResponse.builder().knowledgeId(43L).sourceType("CASE").status("ACTIVE")
+        .category("새출발 비대면 상담 사례").title("[비대면상담 사례] 상담 31번: 차량").relatedCaseIds("consult:31")
+        .summary("요지").content("시세 2,700").build();
+  }
+
+  @Test
+  @DisplayName("given 감사회원 연결 when 도구 목록 then 지피지기 찾기·읽기 둘만")
+  void memberSeesOnlyReadTools() {
+    // given
+    var identity = new McpOAuth.Identity("g", member, Set.of("newstart:read", "offline_access"));
+    // when
+    var tools = names(memberGateway().tools(identity));
+    // then
+    assertThat(tools).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read");
+  }
+
+  @Test
+  @DisplayName("given 감사회원 when 찾기·읽기 then 다른 회원의 1:1 상담은 빠지고 읽을 수 없다")
+  void memberNeverGetsPrivateConsult() throws Exception {
+    // given
+    var gateway = memberGateway();
+    var identity = new McpOAuth.Identity("g", member, Set.of("newstart:read"));
+    when(retrieval.retrieveForQuestion("차량", 105)).thenReturn(List.of(consult(), item("ACTIVE")));
+    when(knowledge.findById(43L)).thenReturn(Optional.of(consult()));
+    when(knowledge.findById(42L)).thenReturn(Optional.of(item("ACTIVE")));
+    // when
+    var found = json.valueToTree(gateway.execute(identity, "newstart_case_search", json.createObjectNode().put("query", "차량")));
+    var read = json.valueToTree(gateway.execute(identity, "newstart_case_read", json.createObjectNode().put("id", 42)));
+    // then
+    assertThat(found.toString()).contains("LH").doesNotContain("상담 31번");
+    assertThat(read.path("content").asText()).doesNotContain("김민수");
+    assertThatThrownBy(() -> gateway.execute(identity, "newstart_case_read", json.createObjectNode().put("id", 43)))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("newstart_case_not_found");
+  }
+
+  @Test
+  @DisplayName("given 감사회원 아닌 학생·회원의 상담 도구 when 실행 then 403")
+  void othersAndConsultToolsStayClosed() {
+    // given
+    var gateway = memberGateway();
+    var other = new McpOAuth.Identity("g", pupil, Set.of("newstart:read"));
+    var mine = new McpOAuth.Identity("g", member, Set.of("newstart:read"));
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(other, "newstart_case_search", json.createObjectNode().put("query", "차량")))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    assertThatThrownBy(() -> gateway.execute(mine, "newstart_consult_list", json.createObjectNode()))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+  }
+
+  @Test
+  @DisplayName("given 관리자 when 상담 사례 찾기·읽기 then 지금처럼 보인다")
+  void adminKeepsConsultCases() throws Exception {
+    // given
+    var gateway = memberGateway();
+    var identity = new McpOAuth.Identity("g", admin, Set.of("newstart:read"));
+    when(retrieval.retrieveForQuestion("차량", 5)).thenReturn(List.of(consult()));
+    when(knowledge.findById(43L)).thenReturn(Optional.of(consult()));
+    // when
+    var found = json.valueToTree(gateway.execute(identity, "newstart_case_search", json.createObjectNode().put("query", "차량")));
+    var read = json.valueToTree(gateway.execute(identity, "newstart_case_read", json.createObjectNode().put("id", 43)));
+    // then
+    assertThat(found.toString()).contains("상담 31번");
+    assertThat(read.path("content").asText()).contains("2,700");
+  }
+
+  @Test
+  @DisplayName("given 회원 허용 범위 when 연결 묶음 then 지피지기 읽기와 연결 유지만")
+  void memberScopesAreReadOnly() {
+    // given / when / then
+    assertThat(McpOAuthController.memberScopes(List.of("catalog:read", "learning:read", "newstart:read", "offline_access")))
+        .containsExactly("newstart:read", "offline_access");
+    assertThat(McpOAuthController.memberScopes(List.of("catalog:read", "offline_access"))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 상담 사례·점검 메모·일반 글 when 비공개 판정 then 앞의 둘만 비공개")
+  void privateConsultMarks() {
+    // given
+    var memo = NewstartKnowledgeItemResponse.builder().category("새출발 비대면 상담 정리")
+        .title("[비대면상담] 남은 확인").tags("CONSULT_SUMMARY,CONFLICT_REVIEW").build();
+    var topic = NewstartKnowledgeItemResponse.builder().category("새출발 비대면 상담 정리")
+        .title("[비대면상담 주제] 차량").tags("CONSULT_SUMMARY,INFERENCE").build();
+    // when / then
+    assertThat(McpNewstartTools.privateConsult(consult())).isTrue();
+    assertThat(McpNewstartTools.privateConsult(memo)).isTrue();
+    assertThat(McpNewstartTools.privateConsult(topic)).isFalse();
+    assertThat(McpNewstartTools.privateConsult(item("ACTIVE"))).isFalse();
+  }
 }

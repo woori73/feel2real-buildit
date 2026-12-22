@@ -21,7 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
  * </ul>
  * 설정 {@code buildit.codi-app.disabled-academy-ids}는 관리자 강제 끄기로, 위 두 길보다 우선한다.
  * 개인 비서 끄기: {@code buildit.codi-app.personal-enabled=false}(전체) 또는 {@code disabled-user-ids}(계정별, 학원 원장 포함).
- * 업무 공간(원장 학원)이 없는 초대 사용자는 {@link #PERSONAL}(개인 비서)로 연다. 학생·학부모 계정은 아직 열지 않는다.
+ * 업무 공간(원장 학원)이 없는 초대 사용자는 {@link #PERSONAL}(개인 비서)로 연다. 카페 감사회원({@link CodiMemberGate})도 개인 비서로만 연다.
+ * 그 밖의 학생·학부모 계정은 아직 열지 않는다.
  */
 @Service
 public class CodiAppAccess {
@@ -36,6 +37,7 @@ public class CodiAppAccess {
   private final Set<Long> disabledUserIds;
   private final CodiDemoAcademy demo;
   private CodiPhoneSeat seat;
+  private CodiMemberGate members;
   private boolean openAll;
   private Set<Long> operatorIds = Set.of();
 
@@ -50,6 +52,17 @@ public class CodiAppAccess {
     this(academy, joins::existsByInviteeUserId, academyIds, disabledIds, personalEnabled, disabledUserIds, demo);
     openPerPhone(openAll, seat);
     this.operatorIds = Set.copyOf(operatorIds);
+  }
+
+  @Autowired(required = false)
+  CodiAppAccess members(CodiMemberGate members) {
+    this.members = members;
+    return this;
+  }
+
+  /** 카페 감사회원으로 들어온 계정인가(학원·비서방 메뉴를 감추는 데 쓴다). */
+  boolean member(AuthenticatedPrincipal principal) {
+    return members != null && members.allows(principal);
   }
 
   /** 운영자는 휴대폰당 1계정에서 빠진다(원장 2026-12-16 「운영자는 예외」): ADMIN 또는 설정한 운영자 계정. */
@@ -96,6 +109,10 @@ public class CodiAppAccess {
 
   /** 코디 업무 공간: 학원 id, {@link #PERSONAL}, 또는 열리지 않으면 null. */
   public Long workspace(AuthenticatedPrincipal principal) {
+    if (member(principal)) {
+      return personalEnabled && !disabledUserIds.contains(principal.userId())
+          && (seat == null || seat.allows(principal.userId())) ? PERSONAL : null;
+    }
     if (principal == null || principal.userId() == null
         || !("TUTOR".equals(principal.role()) || "ADMIN".equals(principal.role()))) return null;
     if (disabledUserIds.contains(principal.userId())) return null;

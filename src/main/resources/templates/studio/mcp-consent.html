@@ -21,7 +21,15 @@
           <strong th:text="${clientName}"></strong>에 코디를 연결합니다.
         </p>
       </section>
-      <section class="panel codi-quick" th:if="${codiScopes != null and !#lists.isEmpty(codiScopes)}">
+      <section class="panel codi-quick codi-member" th:if="${memberScopes != null and !#lists.isEmpty(memberScopes)}">
+        <form action="/mcp/oauth/authorize" method="post">
+          <input type="hidden" name="nonce" th:value="${nonce}" />
+          <input type="hidden" name="scopes" th:each="memberScope : ${memberScopes}" th:value="${memberScope}" />
+          <button class="codi-quick-go">지피지기 연결하기</button>
+          <p class="codi-quick-terms">지피지기 자료를 찾고 읽기만 합니다. 내 채무 정보나 상담 글은 넘기지 않습니다.</p>
+        </form>
+      </section>
+      <section class="panel codi-quick" th:if="${#lists.isEmpty(memberScopes) and codiScopes != null and !#lists.isEmpty(codiScopes)}">
         <form action="/mcp/oauth/authorize" method="post">
           <input type="hidden" name="nonce" th:value="${nonce}" />
           <input type="hidden" name="scopes" th:each="codiScope : ${codiScopes}" th:value="${codiScope}" />
@@ -30,7 +38,7 @@
           <p class="codi-quick-terms">누르면 <a href="#codiScopeDetail">이용 범위</a>에 동의합니다.</p>
         </form>
       </section>
-      <details id="codiScopeDetail" class="panel" th:attr="open=${codiScopes == null or #lists.isEmpty(codiScopes) ? 'open' : null}">
+      <details id="codiScopeDetail" class="panel" th:attr="open=${#lists.isEmpty(memberScopes) and #lists.isEmpty(codiScopes) ? 'open' : null}">
       <summary>직접 고르기</summary>
       <section>
         <p>
