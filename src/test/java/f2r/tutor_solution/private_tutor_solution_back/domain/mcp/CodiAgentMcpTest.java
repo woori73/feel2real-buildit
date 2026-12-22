@@ -19,6 +19,32 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenSteps_whenExternalAssistantCalls_thenReportsProgressAndRejectsMixedArguments() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(owner.userId())).thenReturn(true);
+    var read = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead(
+        f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "홈", "home", "홈", List.of(), null);
+    when(phone.directStep(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        .thenAnswer(call -> new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.DirectStep(
+            read, "screen".equals(call.getArgument(4)) ? "READY" : "ACTED", "id", List.of()));
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+
+    // when
+    var reply = (Map<?, ?>) bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"steps\":[{\"action\":\"home\"},{\"action\":\"scroll\",\"value\":\"down\"}],\"includeScreenshot\":false}"));
+
+    // then
+    assertThat(reply.get("stepOutcome")).isEqualTo("STEPS_DONE");
+    assertThat(reply.get("completed")).isEqualTo(2L);
+    assertThat(reply.get("modelCalls")).isEqualTo(0);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"steps\":[{\"action\":\"home\"}],\"action\":\"home\"}"))).hasMessageContaining("invalid_phone_steps");
+  }
+
+  @Test
   void givenNoticeWithTransportFields_whenProposedOrReopened_thenCardShowsOnlyTitleAndBody() throws Exception {
     String name = McpGateway.SAVE_PARENT_NOTICE_DRAFT;
     var identity = new McpOAuth.Identity("grant", owner, Set.of("parent-notice:draft"));
