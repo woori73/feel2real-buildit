@@ -163,6 +163,7 @@
 | `f2r_bizplan_form_read` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_bizplan_mentoring_add` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_bizplan_export` | 등록 | 등록 | 실기기 비교 대기 |
+| `wemade_news_draft` | 등록(원장 연결의 위메이드방 최근 소식 초안) | 해당 없음(외부 커넥터 전용) | 실기기 비교 대기 |
 
 ## 자동 검사와 실물 확인
 

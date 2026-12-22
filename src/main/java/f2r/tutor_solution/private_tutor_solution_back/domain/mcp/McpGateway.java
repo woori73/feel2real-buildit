@@ -116,11 +116,17 @@ public class McpGateway {
   static final Set<String> CONDUCTOR_TOOLS = Set.of(CodiAgentMcp.EXT_PHONE_TASK, CodiAgentMcp.EXT_PHONE_SCREEN, CodiAgentMcp.EXT_ASK,
       CodiAgentMcp.EXT_PHONE_CONTINUE, CodiAgentMcp.EXT_PHONE_STEP);
   /** 외부 커넥터에만 있는 도구(코디 대화 턴 목록에서 뺀다). */
-  static final Set<String> EXTERNAL_ONLY = java.util.stream.Stream.concat(TRAINING_TOOLS.stream(), CONDUCTOR_TOOLS.stream())
+  static final Set<String> EXTERNAL_ONLY = java.util.stream.Stream.of(TRAINING_TOOLS, CONDUCTOR_TOOLS, Set.of("wemade_news_draft"))
+      .flatMap(Set::stream)
       .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiTraining> training;
+
+  /** 위메이드방 「최근 소식」 초안(원장 2026-12-22). 원장(ADMIN) 연결만. 올리기는 화면에서 원장이 누른다. */
+  static final String WEMADE_NEWS_DRAFT = "wemade_news_draft";
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service.WemadeRecentNoteService> wemadeNotes;
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<CodiAgentMcp> conductor;
@@ -394,7 +400,7 @@ public class McpGateway {
                 && CoordinatorMcpPolicy.allowsOnboarding(identity.principal()))
         .filter(t -> academyConsent || !ACADEMY_TOOLS.contains(t.get("name")))
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
-        .filter(t -> !TRAINING_TOOLS.contains(t.get("name")) || trainingAllowed(identity))
+        .filter(t -> !TRAINING_TOOLS.contains(t.get("name")) && !WEMADE_NEWS_DRAFT.equals(t.get("name")) || trainingAllowed(identity))
         .filter(t -> !CONDUCTOR_TOOLS.contains(t.get("name")) || conductorAllowed(identity))
         .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) && !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
@@ -558,6 +564,13 @@ public class McpGateway {
             Map.entry("preview",Map.of("type","boolean"))),
         List.of("businessId","siteCode","dataset","accountRef","from","to","expectedCount","expectedTotal","idempotencyKey","rows")));
 
+    out.add(tool(WEMADE_NEWS_DRAFT,
+        "필투리얼 위메이드방 「최근 소식」에 올릴 글을 초안으로 저장합니다. 원장님이 위메이드방에서 「올리기」를 눌러야 회원에게 보입니다."
+            + " authorLabel=쓴 비서 이름, title=제목(120자), body=내용(3000자, 줄바꿈 가능), sourceUrl=대표 출처 주소(http/https, 선택)."
+            + " 확인한 사실과 날짜·출처를 적고, 확인하지 못한 것은 미확인이라고 씁니다. 매수·매도 권유, 계좌·잔고·개인정보는 넣지 않습니다.",
+        Map.of("authorLabel", Map.of("type", "string", "maxLength", 40), "title", Map.of("type", "string", "maxLength", 120),
+            "body", Map.of("type", "string", "maxLength", 3000), "sourceUrl", Map.of("type", "string", "maxLength", 500)),
+        List.of("authorLabel", "title", "body")));
     out.add(tool("codi_training_say",
         "코디 훈련(원장 전용): 원장님 코디에게 원장님처럼 말을 보내고 코디의 답·승인 카드·쓴 도구를 받습니다. 숨은 훈련 대화라 원장님이 보던 대화와 섞이지 않습니다."
             + " 코디는 휴대폰 손(코디 손)·비서들에게 묻기까지 실제로 씁니다.",
@@ -1603,6 +1616,17 @@ public class McpGateway {
       var hands = conductor == null ? null : conductor.getIfAvailable();
       if (hands == null) throw McpOAuth.error(503, "codi_hands_unavailable");
       return hands.external(identity, name, args);
+    }
+    if (WEMADE_NEWS_DRAFT.equals(name)) {
+      if (!trainingAllowed(identity)) throw McpOAuth.error(403, "admin_only");
+      rate.check("wemade-news:" + identity.grantId(), 10);
+      var service = wemadeNotes == null ? null : wemadeNotes.getIfAvailable();
+      if (service == null) throw McpOAuth.error(503, "wemade_news_unavailable");
+      var note = service.draft(identity.principal().userId(), args.path("authorLabel").asText(""), args.path("title").asText(""),
+          args.path("body").asText(""), args.path("sourceUrl").asText(""));
+      boolean published = f2r.tutor_solution.private_tutor_solution_back.domain.wemade.entity.WemadeRecentNote.PUBLISHED.equals(note.getStatus());
+      return Map.of("noteId", note.getId(), "status", note.getStatus(), "pageUrl", "/wemade",
+          "summary", published ? "이미 위메이드방에 올라간 글입니다." : "초안을 저장했습니다. 원장님이 위메이드방에서 「올리기」를 누르면 보입니다.");
     }
     if (TRAINING_TOOLS.contains(name)) {
       if (!trainingAllowed(identity)) throw McpOAuth.error(403, "admin_only");
