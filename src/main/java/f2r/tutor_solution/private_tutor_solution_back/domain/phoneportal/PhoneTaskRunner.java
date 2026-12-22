@@ -239,9 +239,14 @@ public interface PhoneTaskRunner {
       this(node, label, editable, false, false);
     }
   }
-  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
+  /** risk: 화면에 위험해 보이는 글이 있으면 그 종류, 없으면 null. */
+  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets, PhoneRisk.Kind risk) {
     public DirectStep {
       targets = List.copyOf(targets);
+    }
+
+    public DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
+      this(screen, outcome, screenId, targets, null);
     }
 
     static DirectStep unavailable(Status status, String summary, boolean accessibilityOff, String outcome) {
