@@ -156,3 +156,10 @@ test('given 응시 시작 응답 when 응시 화면에 넘기면 then TestPrep �
   assert.equal(broken, false);
   assert.deepEqual(Object.keys(data), ['tp-attempt:31']);
 });
+
+test('given 코드를 넣은 학생 when 갈 곳을 정하면 then 코디에서 온 학생만 코디로 간다', () => {
+  // given / when / then
+  assert.equal(NA.afterLogin('?to=codi'), '/naesintest/app/codi');
+  assert.equal(NA.afterLogin(''), null);
+  assert.equal(NA.afterLogin('?to=https://example.com'), null);
+});

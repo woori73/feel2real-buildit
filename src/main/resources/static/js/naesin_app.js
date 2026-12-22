@@ -98,6 +98,11 @@
       + '<a class="na-btn is-line" href="' + NA.esc(NA.reviewUrl(r.kind, r.attemptId)) + '">틀린 문제 해설</a></li>';
   };
 
+  /** 코드를 넣은 뒤 갈 곳. 코디에서 「접속 코드 넣기」로 온 학생(?to=codi)만 코디로 돌려보낸다. 다른 값은 쓰지 않는다. */
+  NA.afterLogin = function (search) {
+    return new URLSearchParams(search || '').get('to') === 'codi' ? '/naesintest/app/codi' : null;
+  };
+
   async function call(url, opts) {
     const res = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts || {}));
     let body = null;
@@ -130,7 +135,10 @@
     const code = NA.normalize(raw);
     if (!code) { status('코드는 8글자입니다(예: AB12-CD34).'); return; }
     status('');
-    try { await call('/api/naesintest/app/login', { method: 'POST', body: JSON.stringify({ code }) }); await load(fromQr); }
+    try { await call('/api/naesintest/app/login', { method: 'POST', body: JSON.stringify({ code }) });
+      const next = NA.afterLogin(location.search);
+      if (next) { location.replace(next); return; }
+      await load(fromQr); }
     catch (e) { status(e.message); }
   }
 

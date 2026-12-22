@@ -123,3 +123,46 @@ test('given 동의한 학생 when 더보기의 비서 앱 안내를 열면 then 
   await expect.poll(() => events).toContain('PHONE_ASSISTANT');
   await noHorizontalScroll(page);
 });
+
+test('given 처음 화면 when 만 14세 미만을 고를 때만 then 보호자 칸이 보이고 빠뜨리면 이유를 말한다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/naesintest/app/codi');
+  await expect(page.locator('#scConsent')).toBeVisible();
+  await expect(page.locator('#scGuardianRow')).toBeHidden();
+
+  // when
+  await page.getByRole('radio', { name: '만 14세 미만' }).check();
+  await expect(page.locator('#scGuardianRow')).toBeVisible();
+  await page.locator('#scConsentBtn').click();
+
+  // then
+  await expect(page.locator('#scStatusText')).toContainText('보호자');
+  await expect(page.locator('#scRetry')).toBeHidden();
+  await expect(page.locator('#scCodeLogin')).toBeHidden();
+  await page.locator('#scGuardian').check();
+  await page.locator('#scConsentBtn').click();
+  await expect(page.locator('#scHome')).toBeVisible();
+});
+
+test('given 로그인이 풀린 학생 when 코디를 열면 then 접속 코드를 넣고 코디로 돌아온다', async ({ page }) => {
+  // given
+  let signedIn = false;
+  await mockApi(page, []);
+  await page.route('**/api/naesintest/app/codi/home', route => signedIn ? route.fallback() : route.fulfill({ status: 401 }));
+  await page.route('**/api/naesintest/app/me', route => route.fulfill({ status: 401 }));
+  await page.route('**/api/naesintest/app/login', route => { signedIn = true; return route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.goto('/naesintest/app/codi');
+  await expect(page.locator('#scStatusText')).toContainText('새 초대 링크나 접속 코드');
+  await expect(page.locator('#scRetry')).toBeHidden();
+
+  // when
+  await page.getByRole('link', { name: '접속 코드 넣기' }).click();
+  await expect(page.locator('#naInstallBtn')).toBeHidden();
+  await page.locator('#naCode').fill('AB23-CD45');
+  await page.getByRole('button', { name: '들어가기' }).click();
+
+  // then
+  await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
+  await expect(page.locator('#scConsent')).toBeVisible();
+});
