@@ -54,6 +54,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   /** 「휴대폰 알아보기」 요약(기종·OS·내장 앱·Galaxy AI·비서 앱)을 이번 턴 맥락 맨 앞에 붙인다. */
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPhoneSurveys phoneSurveys;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberGate members;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberChat memberChat;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.JipijigiFirst jipijigi;
   /** codi_past_conversations(2026-12-14): 이 방의 지난 대화 찾기. */
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPastConversations pastConversations;
@@ -691,9 +692,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           .map(e -> e.withText(
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
+      // 카페 감사회원은 정한 날부터 하이쿠로 답한다(요약도 하이쿠).
+      boolean haiku = memberChat != null && memberChat.haiku(p, clock.instant());
+      String brainChoice = haiku ? CodiBrain.CLAUDE : body.brain();
       // 자동 압축 요약·기억 후보는 백그라운드 호출이다. 일반 업무(LIGHT) 자리의 공급자·모델로 보낸다.
-      boolean chatSummary = CodiBrain.OPENAI.equals(brain.provider(CodiBrain.Tier.LIGHT, body.brain()));
-      String summaryModel = brain.claudeModel(CodiBrain.Tier.LIGHT);
+      boolean chatSummary = CodiBrain.OPENAI.equals(brain.provider(CodiBrain.Tier.LIGHT, brainChoice));
+      String summaryModel = brain.claudeModel(haiku ? CodiBrain.Tier.CHAT : CodiBrain.Tier.LIGHT);
       CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize
           : (instruction, transcript) -> messages.summarize(instruction, transcript, summaryModel);
       // 답 전에는 요약 모델을 부르지 않는다: 저장된 요약 + 그 뒤 턴으로 바로 답하고, 접기는 답을 저장한 뒤 따로 한다.
@@ -718,8 +722,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
           : text -> handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), text);
       var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation,
-          () -> CodiChatGpt.inRoom(roomId, () -> turns.answer(body.brain(),
-          route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
+          () -> CodiChatGpt.inRoom(roomId, () -> turns.answer(brainChoice,
+          haiku ? new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.CHAT) : route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
           Boolean.TRUE.equals(body.phoneReady())))));
       activity.finish();
       var answer = reply;
@@ -732,8 +736,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       // 「비서방 열어줘」 같은 화면 줄은 글에서 떼어 「열기」 버튼 카드로만 보인다(CodiScreens).
       var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
       String visible = CodiTurnRecord.withoutEcho(
-          CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing())) + found.footer();
-      String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
+          CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing())) + found.footer()
+          + (memberChat == null ? "" : memberChat.connectNote(p, history.isEmpty()));
+      String model = CodiToolActivity.modelLabel(answer.model(), brain.provider(brainChoice));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
         active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
