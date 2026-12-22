@@ -81,3 +81,20 @@ test('given 360px 화면에 글자 200% when 첫 화면을 보면 then 가로로
   await expect(page.getByRole('button', { name: '오늘 할 공부', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '수행평가 도와줘' })).toBeHidden();
 });
+
+test('given 처음 들어온 학생 when 시작하기를 누르고 바로 학원 탭을 열면 then 다시 열지 않아도 내용이 보인다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/naesintest/app/codi');
+
+  // when
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  await page.locator('.sc-tab[data-go="academy"]').click();
+
+  // then
+  await expect(page.locator('#scMaterials')).toBeVisible();
+  await expect(page.locator('#scCoach')).toBeVisible();
+  await page.locator('.sc-tab[data-go="admissions"]').click();
+  await expect(page.locator('#scAdmissions')).toBeVisible();
+});
