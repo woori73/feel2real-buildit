@@ -249,7 +249,7 @@ public class CodiAgentMcp {
       case "type" -> (!args.has("node") || validNode) && input.isString() && !value.isBlank() && value.length() <= 1000
           && McpRedaction.withoutCredentials(value).equals(value);
       case "focus_spot" -> !args.has("node") && input.isString() && value.matches("[0-9]{1,3},[0-9]{1,3}");
-      case "back", "home" -> !args.has("node") && !args.has("value");
+      case "back", "home", "recents", "split_screen", "quick_settings", "notifications" -> !args.has("node") && !args.has("value");
       case "scroll" -> input.isString() && Set.of("up", "down", "left", "right").contains(value) && !args.has("node");
       case "open_app" -> input.isString() && !value.isBlank() && value.length() <= 100 && !args.has("node");
       case "open_link" -> input.isString() && value.length() <= 1000 && validDirectLink(value) && !args.has("node");

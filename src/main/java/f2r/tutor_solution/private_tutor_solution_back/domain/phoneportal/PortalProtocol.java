@@ -24,6 +24,9 @@ public final class PortalProtocol {
   static final int GLOBAL_BACK = 1;
   /** Android AccessibilityService.GLOBAL_ACTION_HOME. */
   static final int GLOBAL_HOME = 2;
+  /** Android AccessibilityService.GLOBAL_ACTION_RECENTS(최근 앱)·GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN(분할화면). */
+  static final int GLOBAL_RECENTS = 3;
+  static final int GLOBAL_SPLIT_SCREEN = 7;
   /** Android AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS(알림창)·GLOBAL_ACTION_QUICK_SETTINGS(빠른 설정창). */
   static final int GLOBAL_NOTIFICATIONS = 4;
   static final int GLOBAL_QUICK_SETTINGS = 5;
@@ -68,6 +71,16 @@ public final class PortalProtocol {
   /** 알림창(quick=false) 또는 빠른 설정창(quick=true)을 연다. back과 같은 global 명령, 접근성 서비스의 전역 동작 번호만 다르다. */
   static Command panel(boolean quick) {
     return new Command("global", ordered("action", quick ? GLOBAL_QUICK_SETTINGS : GLOBAL_NOTIFICATIONS));
+  }
+
+  /** 최근 앱 화면을 연다. */
+  static Command recents() {
+    return new Command("global", ordered("action", GLOBAL_RECENTS));
+  }
+
+  /** 앞 앱을 분할화면으로 바꾼다(다시 부르면 끝낸다). */
+  static Command splitScreen() {
+    return new Command("global", ordered("action", GLOBAL_SPLIT_SCREEN));
   }
 
   /** 읽기만 하는 명령인가(다시 보내도 휴대폰 화면이 바뀌지 않는다). 연결이 바뀌는 순간 끊긴 명령은 이것만 다시 보낸다. */

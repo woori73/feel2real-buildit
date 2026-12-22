@@ -1194,6 +1194,39 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenScreenTextKeepsChanging_whenAssistantMoves_thenGlobalActionsRunButTapStaysStale() {
+    // given: 시세처럼 읽을 때마다 글이 바뀌는 화면
+    var reads = new int[1];
+    var phone = phone(7, "").answer("state", params ->
+        stateIn("com.example.stock", "시세", text("현재가 " + reads[0]++, 200), button("차트", 300)));
+    var loop = loop(5, 60);
+
+    // when / then: 앞 화면을 누르지 않는 이동은 실행
+    for (String move : List.of("recents", "split_screen", "quick_settings", "notifications", "home")) {
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      assertThat(loop.directStep(7, "muse", read.screenId(), null, move, "", false).outcome()).as(move).isEqualTo("ACTED");
+    }
+    assertThat(phone.methods().stream().filter("global"::equals)).hasSize(5);
+    // 단추 누르기는 화면이 달라지면 여전히 누르지 않는다
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var chart = read.targets().stream().filter(t -> t.label().equals("차트")).findFirst().orElseThrow();
+    assertThat(loop.directStep(7, "muse", read.screenId(), chart.node(), "tap", "", false).outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenStockOrderButtons_whenAssistantReads_thenOrderButtonsAreNotOffered() {
+    // given
+    phone(7, stateIn("com.example.stock", "현재가", button("차트", 300), button("매수", 900), button("현금매도", 1200)));
+
+    // when
+    var read = loop(5, 60).directStep(7, "muse", null, null, "screen", "", false);
+
+    // then
+    assertThat(read.targets()).extracting(PhoneTaskRunner.TapTarget::label).contains("차트").doesNotContain("매수", "현금매도");
+  }
+
+  @Test
   void givenBrowserGrantAndCalculator_whenTappingFreshNode_thenRealTapWithoutModelOrImage() {
     var pkg = "com.sec.android.app.popupcalculator";
     var front = new String[] {stateIn(pkg, "계산기", button("1", 300))};
