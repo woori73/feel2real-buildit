@@ -1,0 +1,89 @@
+import copy
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent / "scripts"))
+import render  # noqa: E402
+
+SAMPLE = json.loads((HERE / "sample.json").read_text(encoding="utf-8"))
+
+
+def sample():
+    return copy.deepcopy(SAMPLE)
+
+
+def test_plain_and_squash():
+    # given 표시가 든 영어 / when 표시를 지우면 / then 원문만 남는다
+    assert render.squash(render.plain("<<However>>,  [they **grow** {{slowly}}].")) == "However, they grow slowly."
+
+
+def test_check_passes_sample():
+    # given 바른 데이터 / when 검사하면 / then 문제가 없다
+    assert render.check(sample()) == []
+
+
+def test_check_reports_missing_field():
+    # given 어휘 칸이 없는 데이터
+    d = sample()
+    del d["vocab"]
+    # when 검사하면 / then 빠진 칸을 알려 준다
+    assert render.check(d) == ["빠진 칸: vocab"]
+
+
+def test_check_finds_changed_word():
+    # given 원문과 낱말 하나가 다른 분석
+    d = sample()
+    d["sentences"][1]["chunks"][0]["en"] = "<<However>>, they **grew** slowly."
+    # when / then
+    assert any("원문과 다름" in m and "grew" in m for m in render.check(d))
+
+
+def test_check_finds_broken_references_and_answers():
+    # given 없는 문장 번호, 근거 없는 요소, 선택지에 없는 답, 닫히지 않은 표시
+    d = sample()
+    d["grammar"][0]["s"] = 9
+    d["exam"][0]["why"] = ""
+    d["quiz"][0]["a"] = "shaped"
+    d["sentences"][1]["chunks"][0]["en"] = "<<However>>, they **grow slowly."
+    # when
+    out = "\n".join(render.check(d))
+    # then
+    for word in ("없는 문장 번호 9", "근거 없음", "선택지에 없음", "닫히지 않음"):
+        assert word in out
+
+
+def test_english_marks_and_escapes():
+    # given 표시와 특수문자 / when 바꾸면 / then 표시만 태그가 된다
+    out = render.english("<<But>> [a < b **is** {{x}}]")
+    assert '<span class="sig">But</span>' in out and "a &lt; b" in out
+    assert '<b class="v">is</b>' in out and '<mark class="x">x</mark>' in out
+    assert out.count('class="br"') == 2
+
+
+def test_num_and_section():
+    # given 값 / when 그리면 / then 정해진 모양이다
+    assert render.num(3) == '<span class="n">3</span>'
+    assert render.section("어휘", "x", "keep") == '<section class="keep"><h2>어휘</h2>x</section>'
+
+
+def test_page_and_document_have_all_sections():
+    # given 지문 두 개 / when 문서로 만들면 / then 여섯 부분이 지문마다 있다
+    out = render.document([sample(), sample()])
+    for title in ("글의 흐름", "전문 해석", "구문·어법", "내신에 나올 요소", "어휘", "확인 문제"):
+        assert out.count(f"<h2>{title}</h2>") == 2
+    assert render.page(sample()).startswith("<article>")
+
+
+def test_main_writes_only_valid_data(tmp_path):
+    # given 바른 파일과 잘못된 파일
+    good, bad, out = tmp_path / "g.json", tmp_path / "b.json", tmp_path / "o.html"
+    good.write_text(json.dumps(sample()), encoding="utf-8")
+    d = sample()
+    d["passage"] += " More."
+    bad.write_text(json.dumps(d), encoding="utf-8")
+    # when 잘못된 파일이 섞이면 / then 만들지 않는다
+    assert render.main([str(good), str(bad), "-o", str(out)]) == 1 and not out.exists()
+    # when 바른 파일만 주면 / then 만든다
+    assert render.main([str(good), "-o", str(out)]) == 0 and "작은 습관의 힘" in out.read_text(encoding="utf-8")
