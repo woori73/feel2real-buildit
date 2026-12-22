@@ -31,6 +31,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class PhoneTaskLoop implements PhoneTaskRunner {
   static final int MAX_SCREENSHOTS = 3;
+  /** 사용자가 코디 앱 알림에서 화면 공유를 멈췄을 때 코디 손이 주는 거절 이유(0.4.64+). */
+  static final String SHARE_PAUSED = "share_paused";
   static final Duration APPROVAL_WINDOW = Duration.ofMinutes(10);
   /** phone_done 결과 글 상한(다른 AI 비서 앱의 답을 옮겨 적을 수 있게 넉넉히). */
   static final int RESULT_LIMIT = 2_000;
@@ -1865,7 +1867,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (off) access.markNeeded(userId, "");
       log(userId, runId, 0, event, "refused");
       return DirectStep.unavailable(Status.FAILED, refusal(refused.getMessage(), off),
-          off, Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
+          off, !attempted && SHARE_PAUSED.equals(refused.getMessage()) ? "SHARE_PAUSED" : Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
               .contains(refused.getMessage()) ? refused.getMessage() : attempted ? "UNCONFIRMED" : "UNAVAILABLE");
     } finally {
       running.remove(userId, reservation);
@@ -3040,6 +3042,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    */
   private static String refusal(String message, boolean off) {
     String text = message == null ? "" : message;
+    if (SHARE_PAUSED.equals(text))
+      return "사용자가 코디 손 화면 공유를 멈췄어요. 휴대폰 알림의 [다시 공유]를 누르면 이어서 할 수 있어요. 알림이 안 보이면 휴대폰 설정에서 코디 알림을 켜 주세요.";
     if (off)
       return "휴대폰의 「코디 도우미」 화면 조작 권한(접근성)이 지금 꺼져 있어요(방금 휴대폰에 다시 확인함). 화면에 뜬 카드의 [켜기]를 누르고"
           + " 「코디 도우미」를 「사용 중」으로 켜 주세요. 켜지면 하던 일을 바로 이어 가요.";

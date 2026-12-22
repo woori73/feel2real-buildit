@@ -1167,6 +1167,25 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenOwnerPausedSharing_whenExternalAgentReads_thenSharePausedAndNothingPressed() {
+    // given: 사용자가 코디 앱 알림에서 화면 공유를 멈췄다
+    var phone = phone(7, state("앱", button("검색", 300))).answer("state", params -> {
+      throw new PhonePortalConnections.Refused("share_paused");
+    });
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.directStep(7, "gemini", null, null, "screen", "", true);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("SHARE_PAUSED");
+    assertThat(result.screen().summary()).contains("다시 공유");
+    assertThat(result.targets()).isEmpty();
+    assertThat(phone.methods()).containsExactly("state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenPriorScreenChangesOrGrantDiffers_whenExternalAgentTaps_thenNoTapOrModelCall() {
     // given
     var front = new String[] {state("홈", button("검색", 300))};

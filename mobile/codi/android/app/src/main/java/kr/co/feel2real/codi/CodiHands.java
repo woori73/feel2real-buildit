@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import androidx.core.content.ContextCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -61,6 +62,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
   private HandsSocket socket;
   private BroadcastReceiver linkReceiver;
+  private HandsShare share;
   /** 코디가 마지막으로 움직인 때·사람이 다른 앱을 마지막으로 누른 때(부팅 뒤 ms, 0 = 없음). 화면 내용은 남기지 않는다. */
   private volatile long codiActedAt;
   private volatile long userTouchedAt;
@@ -100,16 +102,23 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   @Override
   protected void onServiceConnected() {
     live = this;
+    share = new HandsShare(this);
     socket = new HandsSocket(this);
     linkReceiver = new BroadcastReceiver() {
       @Override
       public void onReceive(Context context, Intent intent) {
-        openSocket();
+        String action = intent.getAction();
+        HandsShare s = share;
+        if (HandsShare.PAUSE.equals(action) || HandsShare.RESUME.equals(action)) {
+          if (s != null) s.set(HandsShare.PAUSE.equals(action));
+        } else openSocket();
       }
     };
     IntentFilter filter = new IntentFilter(LINK_CHANGED);
-    if (Build.VERSION.SDK_INT >= 33) registerReceiver(linkReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-    else registerReceiver(linkReceiver, filter);
+    filter.addAction(HandsShare.PAUSE);
+    filter.addAction(HandsShare.RESUME);
+    // 안드로이드 12 이하에서도 다른 앱이 「다시 공유」를 흉내 내지 못하게 코디 앱의 방송만 받는다.
+    ContextCompat.registerReceiver(this, linkReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
     openSocket();
     // 코디 길잡이로 「코디」를 켰으면 코디의 「내 폰 연결」로 스스로 돌아간다(사람이 뒤로가기를 찾지 않게).
     if (HandsGuideWatch.takeReturn(this)) {
@@ -145,6 +154,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (live == this) live = null;
     if (socket != null) socket.close();
     socket = null;
+    if (share != null) share.hide();
     if (linkReceiver != null) {
       try {
         unregisterReceiver(linkReceiver);
@@ -178,7 +188,14 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     work.execute(() -> {
       String reply;
       try {
-        reply = HandsWire.ok(request.id, run(request.method, request.params));
+        HandsShare s = share;
+        if (s != null) {
+          s.check(request.method);
+          s.watched(request.method);
+        }
+        Object result = run(request.method, request.params);
+        if (s != null && HandsShare.reads(request.method)) s.check(request.method);
+        reply = HandsWire.ok(request.id, result);
       } catch (Exception failure) {
         String message = failure.getMessage();
         reply = HandsWire.error(request.id, message == null ? failure.getClass().getSimpleName() : message);
@@ -343,6 +360,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   static byte[] gameShot() {
     CodiHands hands = live;
     if (hands == null || Build.VERSION.SDK_INT < 30) return null;
+    HandsShare s = hands.share;
+    if (s != null && s.paused()) return null; // 사용자가 화면 공유를 멈춤
     try {
       Bitmap full = hands.capture();
       int[] size = GameWatch.scaled(full.getWidth(), full.getHeight(), GameWatch.LONG_EDGE);
