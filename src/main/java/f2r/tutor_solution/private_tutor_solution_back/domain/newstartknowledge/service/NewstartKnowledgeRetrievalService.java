@@ -316,13 +316,27 @@ public class NewstartKnowledgeRetrievalService {
                 .build();
     }
 
-    private String[] extractKeywords(String text) {
+    private static final java.util.regex.Pattern PARTICLE = java.util.regex.Pattern.compile(
+            "(?<=[가-힣]{2})(?:에서는|에서|에게|으로는|으로|까지|부터|이나|하고|와|과|을|를|은|는|이|가|도|의|에|로)$");
+    private static final java.util.regex.Pattern ASKING = java.util.regex.Pattern.compile(
+            "(?:이|가)?(?:가능한|가능할|받았|되었|하였|되는|하는|되|하|받을|받|있|없|인|될|할|됐|했|돼|해|됩|합|입)?"
+                    + "(?:나요|가요|까요|세요|습니까|습니다|니까|니다|요|줘)$");
+    private static final java.util.Set<String> COMMON = java.util.Set.of("받을", "어떻게", "언제", "얼마나", "얼마", "무엇",
+            "무슨", "어떤", "알려", "찾아", "하면", "되면", "저는", "제가", "저도", "경우", "혹시", "지금", "그럼", "그러면", "그런데",
+            "있는", "없는", "하는", "되는", "사례", "자료", "질문", "답변", "지피지기", "새출발", "새출발기금", "관련", "대해", "대한");
+
+    /**
+     * 말로 물은 질문에서 핵심 낱말만 남긴다: 묻는 말끝(「감면되나요」→「감면」)과 흔한 말을 빼고 조사(「공제를」→「공제」)를 뗀다. 남는 낱말이 없으면 원래 낱말 그대로.
+     * (2026-12-22: 「둘 다 받을 수 있나요」로 물으면 「받을」이 들어간 댓글이 실제 사례보다 위에 왔다.)
+     */
+    static String[] extractKeywords(String text) {
         if (text == null) return new String[0];
-        // 간단한 토큰화: 2글자 이상 단어 추출
-        return java.util.Arrays.stream(text.replaceAll("[^가-힣a-zA-Z0-9]", " ")
-                .split("\\s+"))
-                .filter(s -> s.length() >= 2)
-                .toArray(String[]::new);
+        var words = java.util.Arrays.stream(text.replaceAll("[^가-힣a-zA-Z0-9]", " ").split("\\s+"))
+                .filter(s -> s.length() >= 2).toList();
+        var core = words.stream().map(w -> ASKING.matcher(w).replaceFirst(""))
+                .map(w -> PARTICLE.matcher(w).replaceFirst(""))
+                .filter(w -> w.length() >= 2 && !COMMON.contains(w)).distinct().toArray(String[]::new);
+        return core.length > 0 ? core : words.toArray(String[]::new);
     }
 
     private NewstartKnowledgeItemResponse toResponse(NewstartKnowledgeItem item) {

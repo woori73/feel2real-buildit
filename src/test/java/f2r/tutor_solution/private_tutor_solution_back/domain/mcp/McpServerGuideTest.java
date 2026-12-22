@@ -53,4 +53,13 @@ class McpServerGuideTest {
     assertThat(CodiAgentMcp.ASK_WHEN).contains("네이버 버드", "웹 검색 대신");
     assertThat(McpServerGuide.F2R).contains("유튜브 열어", "Chrome 도구가 아니라 codi_phone_task");
   }
+
+  @Test
+  void givenGuides_whenDebtQuestionsCome_thenBothTellToSearchJipijigiFirst() {
+    // given / when / then
+    assertThat(McpServerGuide.F2R.substring(0, 400)).contains("먼저 newstart_case_search", "먼저 admissions_search");
+    assertThat(McpServerGuide.JIPIJIGI).contains("매번 먼저 newstart_case_search", McpNewstartTools.ANSWER_RULE)
+        .doesNotContain("f2r_", "codi_", "학원");
+    assertThat(McpNewstartTools.SEARCH_DESCRIPTION).contains("먼저 이 도구로 찾은 뒤");
+  }
 }

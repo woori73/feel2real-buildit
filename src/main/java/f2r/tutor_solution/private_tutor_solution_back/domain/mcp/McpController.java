@@ -86,7 +86,9 @@ public class McpController {
                   "serverInfo",
                   Map.of("name", wiki ? "BuildIt Wiki" : SERVER_NAME, "title", wiki ? "내신 Wiki" : SERVER_NAME, "version", wiki ? "1.2.0" : "1.1.0"),
                   "instructions",
-                  wiki ? McpServerGuide.WIKI : McpServerGuide.F2R);
+                  wiki ? McpServerGuide.WIKI
+                      : !"ADMIN".equals(identity.principal().role()) && McpNewstartTools.newstartOnly(identity.scopes())
+                          ? McpServerGuide.JIPIJIGI : McpServerGuide.F2R);
           break;
         case "ping":
           result = Map.of();
