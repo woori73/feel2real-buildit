@@ -1259,23 +1259,27 @@
     setInterval(checkUpdate, 15 * 60 * 1000);
   }
 
+  /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
+  function showHome() {
+    render();
+    showWrongCount();
+    if (!home.consented) return;
+    if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
+    $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
+    $('scCoach').hidden = !SC.featureOn(home, 'COACH');
+    // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈(사진 찍기)에서 연다.
+    $('scTabAdmissions').hidden = !SC.featureOn(home, 'ADMISSIONS');
+    $('scTabAcademy').hidden = $('scMaterials').hidden && $('scCoach').hidden;
+    const shown = document.querySelector('.sc-tab[data-go="' + $('scHome').dataset.on + '"]');
+    if (!shown || shown.hidden) showTab('home');
+    if (!$('scMaterials').hidden) loadMaterials();
+    report('HOME', 'OK');
+  }
+
   async function load() {
     try {
       home = await call('/home');
-      render();
-      showWrongCount();
-      if (home.consented && SC.featureOn(home, 'ADMISSIONS')) loadNews();
-      if (home.consented) {
-        $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
-        $('scCoach').hidden = !SC.featureOn(home, 'COACH');
-        // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈(사진 찍기)에서 연다.
-        $('scTabAdmissions').hidden = !SC.featureOn(home, 'ADMISSIONS');
-        $('scTabAcademy').hidden = $('scMaterials').hidden && $('scCoach').hidden;
-        const shown = document.querySelector('.sc-tab[data-go="' + $('scHome').dataset.on + '"]');
-        if (!shown || shown.hidden) showTab('home');
-        if (!$('scMaterials').hidden) loadMaterials();
-      }
-      if (home.consented) report('HOME', 'OK');
+      showHome();
     } catch (e) {
       status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);
     }
@@ -1327,7 +1331,7 @@
       try {
         home = await call('/consent', json('POST', { age14Plus: age.value === '14plus', guardianConfirmed: $('scGuardian').checked }));
         status('');
-        render();
+        showHome();
       } catch (e) { status(e.message); }
     });
     document.querySelectorAll('[data-feature]').forEach(b => b.addEventListener('click', () => runFeature(b.dataset.feature)));
