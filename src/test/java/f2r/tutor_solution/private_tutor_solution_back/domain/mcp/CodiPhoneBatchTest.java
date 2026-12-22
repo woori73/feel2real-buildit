@@ -108,6 +108,20 @@ class CodiPhoneBatchTest {
   }
 
   @Test
+  void givenTwoFields_whenTyping_thenUsesOnlyTheOneWithTheCursor() {
+    // given: 카카오톡 검색처럼 입력칸이 둘이고, 커서는 조금 늦게 뜬다
+    var idle = new TapTarget(27, "입력칸", true, false, false);
+    replies.add(screen("READY", "chat", "검색", List.of(), new TapTarget(3, "입력칸", true, false, false), idle));
+    replies.add(screen("node_required", "chat", "검색", List.of(), new TapTarget(3, "입력칸", true, true, false), idle));
+    replies.add(screen("ACTED", "chat", "검색", List.of("[입력칸] 톡톡박사"), typed("톡톡박사"), idle));
+    // when
+    var ran = batch.run(7, "muse", steps("[{\"action\":\"type\",\"value\":\"톡톡박사\"}]"));
+    // then
+    assertThat(ran.stopped()).isNull();
+    assertThat(sent).containsExactly("type:null:톡톡박사", "type:3:톡톡박사");
+  }
+
+  @Test
   void givenNoteFromOneApp_whenTypingInAnother_thenExactTextAndOnlyForThatConnection() {
     // given
     replies.add(screen("READY", "memo", "메모", List.of("[버튼] 품명 A4 복사용지 80g", "품명 A4 복사용지 80g", "수량 3")));
@@ -131,7 +145,7 @@ class CodiPhoneBatchTest {
     var ran = batch.run(7, "muse", steps("[{\"action\":\"type\",\"value\":\"시험\"},{\"action\":\"home\"}]"));
     // then
     assertThat(ran.stopped()).isEqualTo("TEXT_NOT_SHOWN");
-    assertThat(sent).containsExactly("type:null:시험");
+    assertThat(sent).containsExactly("type:2:시험");
   }
 
   @Test

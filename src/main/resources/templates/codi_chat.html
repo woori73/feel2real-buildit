@@ -66,7 +66,7 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <link rel="stylesheet" href="/css/codi_member.css?v=1" th:if="${member}">
+  <link rel="stylesheet" href="/css/codi_member.css?v=2" th:if="${member}">
   <script defer src="/js/codi_member.js?v=1" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
@@ -363,6 +363,7 @@
         <p>자료를 찾고 읽기만 합니다. 답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.</p>
         <p id="codiMcpCopied" role="status"></p>
       </details>
+      <a class="codi-member-consent" href="/codi?consent=true" th:if="${member}">사용 기록 동의 바꾸기</a>
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
       <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>
