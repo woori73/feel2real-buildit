@@ -485,19 +485,29 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     return "ok";
   }
 
-  private String input(String text, boolean clear) {
+  private String input(String text, boolean clear) throws InterruptedException {
     AccessibilityNodeInfo field = inputField();
     if (field == null) throw new IllegalStateException("no_focused_input");
     return setInput(field, text, clear, false);
   }
 
-  private String setInput(AccessibilityNodeInfo field, String text, boolean clear, boolean strict) {
+  /** 글 바꾸기를 받은 앱이 화면에 늦게 보여 주는 동안 기다린다(바뀌면 바로 끝). 기다리지 않으면 같은 글을 한 번 더 붙여 넣는다. */
+  private static void awaitText(AccessibilityNodeInfo field, String before, String want) throws InterruptedException {
+    field.refresh();
+    for (int waited = 0; waited < 900 && HandsWire.needsPaste(true, before, shown(field), want); waited += 100) {
+      Thread.sleep(100);
+      field.refresh();
+    }
+  }
+
+  private String setInput(AccessibilityNodeInfo field, String text, boolean clear, boolean strict) throws InterruptedException {
     String before = shown(field);
     String want = HandsWire.typed(before, text, clear);
     Bundle args = new Bundle();
     args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, want);
     boolean set = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-    field.refresh();
+    if (set) awaitText(field, before, want);
+    else field.refresh();
     if (!HandsWire.needsPaste(set, before, shown(field), want)) return "ok";
     // 엄격 입력 경로는 포커스가 달라지면 붙여넣기를 하지 않는다.
     if (strict && (!field.refresh() || !field.isFocused() || !safeInput(field)))
@@ -516,6 +526,10 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (strict && (!field.refresh() || !field.isFocused() || !safeInput(field)))
       throw new IllegalStateException("no_focused_input");
     if (!field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) throw new IllegalStateException("input_refused");
+    Thread.sleep(300);
+    // 늦게 들어간 글 뒤에 붙여넣기까지 됐으면 한 번만 남긴다
+    if (field.refresh() && HandsWire.doubled(shown(field), want)
+        && !field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw new IllegalStateException("input_refused");
     return "ok";
   }
 

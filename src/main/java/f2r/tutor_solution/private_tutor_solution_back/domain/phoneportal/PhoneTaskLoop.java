@@ -1818,7 +1818,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         boolean sending = packages == null && "tap".equals(action) && target != null && directSendCandidate(screen, target);
         String draft = sending ? directDraft(screen) : null;
         if (reservation.cancelled || (!issued && !(opening && packages != null))
-            || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen))
+            || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen)
+                && !(packages == null && !sending && "tap".equals(action) && target != null && !PhoneSafety.finalAction(target)
+                    && sameFeed(previous.screen(), screen)))
             || (targeted && (node == null || target == null || seen == null || !seen.sameSpot(target)))) {
           outcome = "STALE";
         } else if (packages != null && (!"open_app".equals(action) && !webScopeVisible(screen, packages))) {
@@ -1961,9 +1963,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       case "notifications" -> PortalProtocol.panel(false);
       case "scroll" -> screen.width() > 0 && screen.height() > 0 ? scrollCommand(screen, value) : null;
       case "open_app" -> {
-        var matches = list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT)).stream()
+        var apps = list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT));
+        // 정확히 같은 이름이 있으면 그것만, 없을 때만 띄어쓰기를 빼고 찾는다
+        boolean exact = apps.stream().anyMatch(app -> value.equalsIgnoreCase(app.path("label").asText().strip()));
+        var matches = apps.stream()
             .filter(app -> value.equalsIgnoreCase(app.path("packageName").asText())
-                || value.equalsIgnoreCase(app.path("label").asText().strip()))
+                || (exact ? value.equalsIgnoreCase(app.path("label").asText().strip())
+                    : appName(value).equals(appName(app.path("label").asText()))))
             .map(app -> app.path("packageName").asText(""))
             .filter(pkg -> !pkg.isBlank()).distinct().toList();
         yield matches.size() == 1 ? PortalProtocol.launch(matches.getFirst()) : null;
@@ -1984,6 +1990,29 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return !current.packageName().isBlank() && previous.packageName().equals(current.packageName())
         && previous.width() == current.width() && previous.height() == current.height()
         && previous.keyboard() == current.keyboard() && sameTitle(previous.title(), current.title());
+  }
+
+  /**
+   * 날씨·광고가 돌아가는 첫 화면인가(2026-12-22 네이버: 같은 검색칸을 세 번 눌러도 STALE). 이런 화면은 여러 글을 모은 긴 글이 제목으로
+   * 읽혀 계속 바뀐다. 긴 제목이고, 누를 수 있는 요소의 4분의 3 이상이 같은 글·같은 자리에 남아 있을 때만 같은 화면으로 본다.
+   * 짧은 제목(대화방 이름 등)이 바뀌면 여전히 다른 화면이다.
+   */
+  private static boolean sameFeed(PhoneScreen previous, PhoneScreen current) {
+    if (current.packageName().isBlank() || !previous.packageName().equals(current.packageName())
+        || previous.width() != current.width() || previous.height() != current.height()
+        || previous.keyboard() != current.keyboard()
+        || Math.min(previous.title().length(), current.title().length()) < FEED_TITLE) return false;
+    var buttons = previous.nodes().stream().filter(PhoneScreen.Node::clickable).toList();
+    long kept = buttons.stream().filter(seen -> current.nodes().stream().anyMatch(seen::sameSpot)).count();
+    return buttons.size() >= FEED_BUTTONS && kept * 4 >= buttons.size() * 3;
+  }
+
+  private static final int FEED_TITLE = 40;
+  private static final int FEED_BUTTONS = 6;
+
+  /** 앱 이름 비교용: 띄어쓰기·대소문자를 뺀다(「네이버 지도」 = 「네이버지도」). */
+  static String appName(String name) {
+    return name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
   }
 
   /** 제목이 같은가. 시세 목록처럼 숫자가 여럿인 제목은 숫자를 뺀 글이 같으면 같은 화면이다(이름이 바뀌면 다른 화면). */
@@ -2868,14 +2897,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    * 패키지 이름을 그대로 주면(예: 휴대폰 비서) 이름이 비슷한 다른 앱으로 가지 않는다.
    */
   static String packageFor(List<JsonNode> apps, String name) {
-    String wanted = name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
+    String wanted = appName(name);
     if (wanted.isEmpty()) return null;
     for (var app : apps)
       if (app.path("packageName").asText("").toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
     for (var app : apps)
-      if (app.path("label").asText("").strip().toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
+      if (app.path("label").asText("").strip().equalsIgnoreCase(name.strip())) return app.path("packageName").asText(null);
+    for (var app : apps)
+      if (appName(app.path("label").asText("")).equals(wanted)) return app.path("packageName").asText(null);
     for (var app : apps) {
-      String label = app.path("label").asText("").strip().toLowerCase(Locale.ROOT);
+      String label = appName(app.path("label").asText(""));
       if (!label.isEmpty() && (label.contains(wanted) || wanted.contains(label))) return app.path("packageName").asText(null);
     }
     for (var app : apps)
