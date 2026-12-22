@@ -12,8 +12,19 @@
     }
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { copyAddress };
+  const KEY = 'codiMemberConnectClosed';
+  /** 연결 안내는 처음에 펼쳐 두고, 회원이 접으면 다음부터 접힌 채로 연다. */
+  function keepFold(card, storage) {
+    try { if (storage.getItem(KEY)) card.open = false; } catch (_) { /* 저장소를 못 쓰면 펼친 채로 둔다 */ }
+    card.addEventListener('toggle', () => {
+      try { if (card.open) storage.removeItem(KEY); else storage.setItem(KEY, '1'); } catch (_) { /* 기억하지 않는다 */ }
+    });
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { copyAddress, keepFold };
   if (typeof document === 'undefined') return;
+  const card = document.getElementById('codiMemberConnect');
+  if (card) { let storage = null; try { storage = window.localStorage; } catch (_) { /* 막힌 저장소 */ } keepFold(card, storage); }
   const button = document.getElementById('codiMcpCopy');
   button?.addEventListener('click', async () => {
     document.getElementById('codiMcpCopied').textContent =

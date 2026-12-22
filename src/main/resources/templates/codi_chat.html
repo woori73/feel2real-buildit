@@ -67,7 +67,7 @@
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
   <link rel="stylesheet" href="/css/codi_member.css?v=3" th:if="${member}">
-  <script defer src="/js/codi_member.js?v=2" th:if="${member}"></script>
+  <script defer src="/js/codi_member.js?v=3" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
@@ -351,12 +351,13 @@
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <!-- 카페 감사회원(원장 지시 2026-12-22): 내 AI 비서에 지피지기 읽기 전용 연결. -->
-      <details id="codiMemberConnect" class="codi-member-connect" th:if="${member}">
+      <details id="codiMemberConnect" class="codi-member-connect" open th:if="${member}">
         <summary>내 AI 비서에 지피지기 연결하기</summary>
+        <p>쓰시는 AI 비서에게 바로 물어보면 지피지기 자료를 찾아 답합니다. 뮤즈·제미나이는 현재 무료로 연결할 수 있어요.</p>
         <ol>
           <li>아래 주소를 복사하세요.
             <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></li>
-          <li>쓰는 AI 비서(뮤즈·ChatGPT·Claude 등)의 설정에서 커넥터(앱) 추가를 열고 주소를 붙여 넣으세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
+          <li>쓰는 AI 비서(뮤즈·제미나이·ChatGPT·Claude 등)의 설정에서 커넥터(앱) 추가를 열고 주소를 붙여 넣으세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
           <li>F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.<span th:if="${memberPhone}"> 코디 손도 쓰려면 그 위의 칸을 먼저 체크하세요.</span></li>
           <li>비서에게 「지피지기에서 부실차주 사례 찾아 줘」라고 말해 보세요.</li>
         </ol>
