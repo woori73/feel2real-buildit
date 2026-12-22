@@ -103,6 +103,9 @@ public class McpOAuthController {
     return ResponseEntity.ok().build();
   }
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> codiMembers;
+
   @GetMapping("/mcp/oauth/authorize")
   public String consent(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -133,7 +136,11 @@ public class McpOAuthController {
     // (scope 칸이 없는 비서는 scopes_supported의 첫 항목 하나만 보내기도 한다 — 원장이 화면에서 고른다.)
     List<String> scopes = oauth.scopes(p);
     model.addAttribute("scopes", scopes);
-    model.addAttribute("checkedScopes", preChecked(details.get("scope"), scopes));
+    boolean member = codiMembers != null && codiMembers.getIfAvailable() != null
+        && codiMembers.getIfAvailable().allows(p);
+    model.addAttribute("checkedScopes", member ? memberScopes(scopes) : preChecked(details.get("scope"), scopes));
+    // 카페 감사회원은 어느 비서로 와도 「지피지기 연결하기」 단추 하나로 읽기만 허용한다.
+    model.addAttribute("memberScopes", member ? memberScopes(scopes) : List.of());
     // 「코디 연결하기」 한 번 버튼은 그 버튼을 만든 대상(Claude 앱 맞춤 커넥터·코디 앱)에만. 다른 비서는 목록을 펼쳐 직접 고른다.
     model.addAttribute(
         "codiScopes",
@@ -199,6 +206,12 @@ public class McpOAuthController {
   /** 「코디 연결하기」 묶음 버튼을 보여 줄 연결인가: Claude 앱 맞춤 커넥터 또는 코디 앱 고정 client. */
   static boolean codiQuickClient(String clientId, String redirect) {
     return CodiAgentConsent.CLIENT.equals(clientId) || CLAUDE_CALLBACK.equals(redirect);
+  }
+
+  /** 카페 감사회원 연결 범위: 지피지기 읽기와 연결 유지만. */
+  static List<String> memberScopes(List<String> allowed) {
+    if (!allowed.contains(McpNewstartTools.SCOPE)) return List.of();
+    return java.util.stream.Stream.of(McpNewstartTools.SCOPE, "offline_access").filter(allowed::contains).toList();
   }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */

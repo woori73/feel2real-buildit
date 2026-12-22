@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
   <script defer src="/js/codi_lg.js?v=consent-card-2"></script>
   <script defer src="/js/codi_voice_input.js?v=live-join-1"></script>
-  <script defer src="/js/codi_chat.js?v=local-draft-voice-1-call-bg-2-pick"></script>
+  <script defer src="/js/codi_chat.js?v=local-draft-voice-1-call-bg-2-pick-member"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
@@ -66,10 +66,12 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <script defer src="/js/codi_hands_home.js?v=5"></script>
+  <link rel="stylesheet" href="/css/codi_member.css?v=1" th:if="${member}">
+  <script defer src="/js/codi_member.js?v=1" th:if="${member}"></script>
+  <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
-  <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
+  <main id="codiChat" class="work-mode" th:attr="data-personal=${personal},data-member=${member}">
     <header class="codi-bar">
       <button type="button" id="codiMenuButton" disabled class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
@@ -348,6 +350,19 @@
       <span id="codiConsentStatus" role="status"></span>
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
+      <!-- 카페 감사회원(원장 지시 2026-12-22): 내 AI 비서에 지피지기 읽기 전용 연결. -->
+      <details id="codiMemberConnect" class="codi-member-connect" th:if="${member}">
+        <summary>내 AI 비서에 지피지기 연결하기</summary>
+        <ol>
+          <li>아래 주소를 복사하세요.
+            <span class="codi-member-url"><input id="codiMcpUrl" readonly aria-label="지피지기 연결 주소" th:value="${mcpUrl}"><button type="button" id="codiMcpCopy">복사</button></span></li>
+          <li>쓰는 AI 비서(뮤즈·ChatGPT·Claude 등)의 설정에서 커넥터(앱) 추가를 열고 주소를 붙여 넣으세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
+          <li>F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.</li>
+          <li>비서에게 「지피지기에서 부실차주 사례 찾아 줘」라고 말해 보세요.</li>
+        </ol>
+        <p>자료를 찾고 읽기만 합니다. 답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.</p>
+        <p id="codiMcpCopied" role="status"></p>
+      </details>
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
       <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>

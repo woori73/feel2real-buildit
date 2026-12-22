@@ -96,6 +96,10 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstart.consultation.service.NewStartConsultationService> newstartConsultation;
 
+  /** 카페 감사회원 확인(지피지기 읽기). */
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> codiMembers;
+
   final McpNewstartConsultTools.Tokens consultTokens = new McpNewstartConsultTools.Tokens(java.time.Clock.systemUTC());
 
   /** 「○○ 어디서 해?」 — 화면 목록에서 부른 사람의 역할이 열 수 있는 화면을 찾는다(읽기 전용, 고정 데이터). */
@@ -385,6 +389,9 @@ public class McpGateway {
     boolean academyConsent = identity.scopes().contains(McpOAuth.ACADEMY_MANAGE)
         && Set.of("TUTOR", "ADMIN").contains(identity.principal().role());
     boolean lgConsent = deviceConsent(identity);
+    boolean newstart = newstartReadable(identity);
+    boolean newstartOnly = newstart && !"ADMIN".equals(identity.principal().role())
+        && McpNewstartTools.newstartOnly(identity.scopes());
     var codi = new java.util.function.BooleanSupplier() {
       Boolean value;
       public boolean getAsBoolean() { return value == null ? (value = codiGrant(identity)) : value; }
@@ -402,8 +409,10 @@ public class McpGateway {
         .filter(t -> !TESTPREP_OVERVIEW.equals(t.get("name")) || "ADMIN".equals(identity.principal().role()))
         .filter(t -> !TRAINING_TOOLS.contains(t.get("name")) && !WEMADE_NEWS_DRAFT.equals(t.get("name")) || trainingAllowed(identity))
         .filter(t -> !CONDUCTOR_TOOLS.contains(t.get("name")) || conductorAllowed(identity))
-        .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) && !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
+        .filter(t -> !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
+        .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) || newstart)
+        .filter(t -> !newstartOnly || McpNewstartTools.TOOLS.contains(t.get("name")))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
         .filter(t -> noticeConsent || !PARENT_NOTICE_TOOLS.contains(t.get("name")))
         .filter(t -> !McpAssistantRoomTools.ATTACH_BEGIN.equals(t.get("name"))
@@ -432,6 +441,13 @@ public class McpGateway {
   /** 코디 앱 내부 연결인가. 그 연결만 비서방 쓰기를 coord:draft로 쓰고 글은 「코디」로 저장된다(코디 쓰기는 승인 카드를 거친다). */
   private boolean codiGrant(McpOAuth.Identity identity) {
     return oauth != null && oauth.codiGrant(identity.grantId());
+  }
+
+  /** 지피지기 자료 읽기: 관리자, 또는 카페 감사회원(전자책 구매 회원). 감사회원 권한을 회수하면 바로 닫힌다. */
+  private boolean newstartReadable(McpOAuth.Identity identity) {
+    if (McpNewstartTools.allowed(identity.scopes(), identity.principal().role())) return true;
+    var members = codiMembers == null ? null : codiMembers.getIfAvailable();
+    return identity.scopes().contains(McpNewstartTools.SCOPE) && members != null && members.allows(identity.principal());
   }
 
   private boolean deviceConsent(McpOAuth.Identity identity) {
@@ -1687,18 +1703,19 @@ public class McpGateway {
           args.hasNonNull("confirmToken") ? args.get("confirmToken").asText() : null);
     }
     if (McpNewstartTools.TOOLS.contains(name)) {
-      if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
+      if (!newstartReadable(identity))
         throw McpOAuth.error(403, "newstart_admin_consent_required");
+      boolean withPrivate = "ADMIN".equals(identity.principal().role());
       rate.check("newstart:" + identity.grantId(), 30);
       if (McpNewstartTools.SEARCH.equals(name)) {
         var retrieval = newstartRetrieval == null ? null : newstartRetrieval.getIfAvailable();
         if (retrieval == null) throw McpOAuth.error(503, "newstart_unavailable");
         return McpNewstartTools.search(retrieval, text(args, "query"),
-            args.hasNonNull("limit") ? args.get("limit").asInt() : 5);
+            args.hasNonNull("limit") ? args.get("limit").asInt() : 5, withPrivate);
       }
       var knowledge = newstartKnowledge == null ? null : newstartKnowledge.getIfAvailable();
       if (knowledge == null) throw McpOAuth.error(503, "newstart_unavailable");
-      return McpNewstartTools.read(knowledge, args.get("id").asLong());
+      return McpNewstartTools.read(knowledge, args.get("id").asLong(), withPrivate);
     }
     if (CAFE_TOOLS.contains(name)) {
       if (!identity.scopes().contains(McpOAuth.CAFE_WRITE) || !"ADMIN".equals(identity.principal().role()))

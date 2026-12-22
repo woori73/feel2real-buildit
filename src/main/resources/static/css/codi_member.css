@@ -1,0 +1,11 @@
+/* 카페 감사회원 코디: 연결 안내 카드, 회원에게 열리지 않는 메뉴(비서방·초대·코디 손) 감추기. */
+#codiChat[data-member="true"] :is(#codiInvite, #codiHandsOpen, #codiRoomOpen, #codiMenuAssistants, #codiGatherOpen,
+  #codiRegisterAssistant, #codiPhoneConnect, #codiHomeAssistants) { display: none !important; }
+.codi-member-connect[open] { flex: none; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+.codi-member-connect { margin: 12px 0; padding: 14px 16px; border: 1px solid rgba(23, 105, 78, .25); border-radius: 16px; line-height: 1.6; }
+.codi-member-connect summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.codi-member-connect ol { margin: 6px 0; padding-left: 1.3em; }
+.codi-member-connect li { margin: 8px 0; }
+.codi-member-url { display: flex; gap: 8px; margin-top: 6px; }
+.codi-member-url input { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; font: inherit; border: 1px solid currentColor; border-radius: 10px; background: transparent; color: inherit; }
+.codi-member-url button { min-width: 64px; min-height: 44px; border: 0; border-radius: 10px; background: #17694e; color: #fff; font: inherit; font-weight: 700; }

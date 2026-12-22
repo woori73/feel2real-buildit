@@ -129,7 +129,11 @@ public class SecurityConfig {
       // 재원생 앱(/naesintest/app) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<
               f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService>
-          studentAppCodeServiceProvider) throws Exception {
+          studentAppCodeServiceProvider,
+      // 카페 감사회원 코디 입장 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
+      org.springframework.beans.factory.ObjectProvider<
+              f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate>
+          codiMemberGateProvider) throws Exception {
 
     // Filter 빈은 서블릿 컨테이너에 자동 등록돼 이중 실행되므로, 필터체인 안에서만 돌도록 여기서 직접 생성한다.
     // AcademyRepository는 ObjectProvider 지연 주입: @WebMvcTest 슬라이스(JPA 레포 없음)에서도 이 설정이 뜨게.
@@ -363,7 +367,15 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            // 코디 첫 화면: 원장·관리자, 그리고 카페 감사회원(전자책 구매 회원, 원장 지시 2026-12-22)은 개인 비서로.
+            .requestMatchers("/codi").access((authentication, context) -> {
+              var user = authentication.get();
+              boolean staff = user != null && user.getAuthorities().stream()
+                  .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_TUTOR".equals(a.getAuthority()));
+              var gate = staff || user == null ? null : codiMemberGateProvider.getIfAvailable();
+              return new AuthorizationDecision(staff || gate != null && gate.allows(user.getPrincipal()));
+            })
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
