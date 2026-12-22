@@ -866,6 +866,16 @@ public class McpOAuth {
             .stream().anyMatch(CodiAgentConsent.CLIENT::equals);
   }
 
+  /** Muse(Meta AI) 사용자 지정 커넥터의 고정 client id(V1215). */
+  static final String MUSE_CLIENT = "f2r-meta-ai";
+
+  /** 이 연결이 원장이 연결한 뮤즈인가. 스스로 신고한 이름이 아니라 등록 id로 판단한다. */
+  public boolean museGrant(String grantId) {
+    return grantId != null && db != null
+        && db.query("SELECT client_id FROM mcp_grants WHERE id=?", (rs, n) -> rs.getString(1), grantId)
+            .stream().anyMatch(MUSE_CLIENT::equals);
+  }
+
   public List<Map<String, Object>> history(Identity i) {
     var rows = db.queryForList(
         "SELECT id,tool,endpoint_id,outcome,duration_ms,created_at FROM mcp_audit WHERE user_id=?"

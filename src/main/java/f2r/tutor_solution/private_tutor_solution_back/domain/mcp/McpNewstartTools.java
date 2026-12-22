@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.dto.NewstartKnowledgeItemResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeRetrievalService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartMuseCaseService;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,14 @@ final class McpNewstartTools {
   static final String SEARCH = "newstart_case_search";
   static final String READ = "newstart_case_read";
   static final Set<String> TOOLS = Set.of(SEARCH, READ);
+  /** 원장이 연결한 뮤즈만 쓰는 사례 등록(원장 지시 2026-12-23). 다른 비서에게는 보이지 않고 불러도 403. */
+  static final String REGISTER = "newstart_case_register";
+  static final String REGISTER_DESCRIPTION =
+      "원장이 대화에서 「지피지기에 등록해」라고 한 사례 하나를 바로 넣습니다(뮤즈 전용). 원장이 말하지 않은 사례는 넣지 마세요."
+          + " title(제목)·situation(상황)·progress(상담·진행 내용)·resultConfirmed(결과를 확인했는지)·sourceKind(카페 사례·상담 사례·운영자 경험)는 꼭 넣고,"
+          + " result(결과)·comparison(기존 자료와 대조한 내용)·relatedIds(대조한 지피지기 번호)·sourceDate(YYYY-MM-DD)는 있을 때 넣습니다."
+          + " 이름·별명·전화번호·주소·계좌는 넣지 마세요(서버도 가립니다). 결과를 모르면 resultConfirmed는 false이고 「확인되지 않은 사례」로 보입니다."
+          + " 결과의 id와 가린 본문을 원장에게 보여 주고 이름이나 별명이 남았는지 확인받으세요. 같은 글을 다시 보내면 새로 만들지 않습니다(unchanged=true). 고치기·내리기는 원장이 F2R 화면에서 합니다.";
   static final int MAX_LIMIT = 10;
   static final int EXCERPT = 300;
   static final int BODY_LIMIT = 20000;
@@ -34,7 +43,7 @@ final class McpNewstartTools {
   /** 자료를 보고 답하게 하는 규칙. 찾기 결과마다 함께 나가므로 연결 안내를 읽지 않는 비서도 받는다. */
   static final String ANSWER_RULE =
       "자료에 있는 내용을 근거로 답하고, 근거로 쓴 자료의 제목과 날짜를 답에 적으세요. 자료끼리 다르면 「새출발 원장 기준」과 최근 자료를 먼저 보고 다르다는 점을 알리세요."
-          + " 회원 의견(CAFE_COMMENT)은 의견이라고 밝히세요. 자료에 없는 내용은 일반 지식이라고 나눠 적고, 맞는 자료가 없으면 못 찾았다고 말하세요.";
+          + " 회원 의견(CAFE_COMMENT)은 의견이라고 밝히세요. 제목에 「확인되지 않은 사례」가 있으면 결과가 확인되지 않았다고 밝히세요. 자료에 없는 내용은 일반 지식이라고 나눠 적고, 맞는 자료가 없으면 못 찾았다고 말하세요.";
 
   static final String SEARCH_DESCRIPTION =
       "채무조정·새출발기금·신용회복·개인회생·연체·감면·재산 공제에 관한 질문은 아는 내용으로 바로 답하지 말고, 사용자가 따로 말하지 않아도 먼저 이 도구로 찾은 뒤 답하세요. NewStart 지피지기 자료(전자책·운영자 경험·카페/상담 실제 사례·공식자료) 검색. 질문의 핵심 낱말(예: 지역공제 생계비 공제 중복)로 승인된 자료를 찾아 id·제목·근거 종류(sourceType)·날짜·"
@@ -124,6 +133,32 @@ final class McpNewstartTools {
     out.put("relatedCaseIds", item.getRelatedCaseIds());
     out.put("trust", TRUST);
     return out;
+  }
+
+  static Map<String, Object> register(NewstartMuseCaseService cases, tools.jackson.databind.JsonNode a) {
+    try {
+      var related = new java.util.ArrayList<Long>();
+      if (a.hasNonNull("relatedIds")) a.get("relatedIds").forEach(n -> related.add(n.asLong()));
+      var saved = cases.register(new NewstartMuseCaseService.Command(field(a, "title"), field(a, "situation"), field(a, "progress"),
+          a.path("resultConfirmed").asBoolean(false), field(a, "result"), field(a, "comparison"), related, field(a, "sourceKind"),
+          a.hasNonNull("sourceDate") ? java.time.LocalDate.parse(a.get("sourceDate").asText()) : null));
+      var out = new LinkedHashMap<String, Object>();
+      out.put("id", saved.id());
+      out.put("title", saved.title());
+      out.put("content", saved.content());
+      out.put("status", saved.status());
+      out.put("unchanged", saved.unchanged());
+      if (!saved.missingRelatedIds().isEmpty()) out.put("missingRelatedIds", saved.missingRelatedIds());
+      return out;
+    } catch (java.time.format.DateTimeParseException e) {
+      throw McpOAuth.error(400, "sourceDate는 YYYY-MM-DD 형식입니다.");
+    } catch (IllegalArgumentException e) {
+      throw McpOAuth.error(400, e.getMessage());
+    }
+  }
+
+  private static String field(tools.jackson.databind.JsonNode a, String name) {
+    return a.hasNonNull(name) ? a.get(name).asText() : null;
   }
 
   private static Map<String, Object> summary(NewstartKnowledgeItemResponse item, boolean withPrivate) {

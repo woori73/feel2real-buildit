@@ -67,6 +67,23 @@ public final class McpPersonalInfoMask {
   private static final Pattern AUTHOR_KEY =
       Pattern.compile("(?i)(nick_?name|author|writer|created_?by|updated_?by|login_?id|username)");
 
+  /** 「별명: 봄날」「닉네임 : 푸른 하늘」처럼 칸 이름 뒤의 별명·계정(띄어 쓴 두 낱말까지). */
+  private static final Pattern LABELED_NICKNAME =
+      Pattern.compile("((?:별명|닉네임|작성자|글쓴이|아이디)\\s*[:：]\\s*)[^\\s,;·.]+(?: [^\\s,;·.]+)?");
+
+  /** 「봄날의곰님 글」처럼 「님」이 붙은 별명(이름 모양이 아니어도). */
+  private static final Pattern NICKNAME = Pattern.compile("([가-힣A-Za-z0-9_○*]{2,20})\\s?님(?=$|[^가-힣]|[이은의께도과을만]|에게|한테)");
+
+  /** 일부만 가린 전화·계좌·카드 번호(「123-****-789012」). 저장할 때는 남은 숫자까지 지운다. */
+  private static final Pattern PARTLY_MASKED_NUMBER = Pattern.compile("[+\\d*-]*\\*{3,}[\\d*-]*");
+
+  /** 저장할 사례 글: {@link #mask(String)}에 더해 번호는 통째로, 카페 별명은 「한 회원」으로 바꾼다. */
+  public static String maskCase(String text) {
+    String out = replace(PARTLY_MASKED_NUMBER, mask(text), m -> "(번호 가림)");
+    out = replace(LABELED_NICKNAME, out, m -> m.group(1) + "(가림)");
+    return replace(NICKNAME, out, m -> NOT_NAMES.stream().anyMatch(m.group(1)::endsWith) ? m.group() : "한 회원");
+  }
+
   /** 자유 글 하나를 가린다. */
   public static String mask(String text) {
     if (text == null || text.isEmpty()) return text;
