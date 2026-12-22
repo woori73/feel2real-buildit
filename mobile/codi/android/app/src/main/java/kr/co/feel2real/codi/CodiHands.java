@@ -111,12 +111,15 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
         HandsShare s = share;
         if (HandsShare.PAUSE.equals(action) || HandsShare.RESUME.equals(action)) {
           if (s != null) s.set(HandsShare.PAUSE.equals(action));
+        } else if (HandsRisk.ALLOW.equals(action)) {
+          HandsRisk.allow(context, intent.getStringExtra(HandsRisk.ID), android.os.SystemClock.elapsedRealtime());
         } else openSocket();
       }
     };
     IntentFilter filter = new IntentFilter(LINK_CHANGED);
     filter.addAction(HandsShare.PAUSE);
     filter.addAction(HandsShare.RESUME);
+    filter.addAction(HandsRisk.ALLOW);
     // 안드로이드 12 이하에서도 다른 앱이 「다시 공유」를 흉내 내지 못하게 코디 앱의 방송만 받는다.
     ContextCompat.registerReceiver(this, linkReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
     openSocket();
@@ -256,6 +259,10 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
         return enter();
       case "packages":
         return packages();
+      case "codi/risk":
+        return HandsRisk.show(this, params.getString("kind"), params.getString("id")) ? "ok" : "unknown_kind";
+      case "codi/risk_allowed":
+        return HandsRisk.allowed(params.getString("id"), android.os.SystemClock.elapsedRealtime()) ? "allowed" : "waiting";
       default:
         throw new IllegalArgumentException("unknown_method " + method);
     }

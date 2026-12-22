@@ -1536,6 +1536,52 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenRiskScreen_whenActing_thenStopsUntilUserConfirmsOnPhoneAndNewRiskStopsAgain() {
+    // given
+    var notices = new java.util.concurrent.atomic.AtomicInteger();
+    var pressed = new java.util.concurrent.atomic.AtomicBoolean();
+    String code = text("방금 받은 인증번호 6자리 알려주세요", 600);
+    var state = new String[] {strictState("메시지", true, text("모르는 번호", 60), code, focusedComposer(""))};
+    phone(7, state[0]).answer("state", params -> state[0])
+        .answer("codi/risk", params -> { notices.incrementAndGet(); return "\"ok\""; })
+        .answer("codi/risk_allowed", params -> pressed.get() ? "\"allowed\"" : "\"waiting\"");
+    var loop = loop(5, 60);
+    // when
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var stopped = loop.directStep(7, "muse", read.screenId(), null, "type", "안녕", false);
+    var alone = loop.directStep(7, "muse", stopped.screenId(), null, "risk_continue", "", false);
+    pressed.set(true);
+    var agreed = loop.directStep(7, "muse", alone.screenId(), null, "risk_continue", "", false);
+    var done = loop.directStep(7, "muse", agreed.screenId(), null, "type", "안녕", false);
+    state[0] = strictState("메시지", true, text("모르는 번호", 60), code, text("안전계좌로 송금해 주세요", 800), focusedComposer(""));
+    var next = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var again = loop.directStep(7, "muse", next.screenId(), null, "type", "안녕", false);
+    // then
+    assertThat(read.risk()).isEqualTo(PhoneRisk.Kind.SECRET_CODE);
+    assertThat(stopped.outcome()).isEqualTo("RISK_SCREEN");
+    assertThat(alone.outcome()).isEqualTo("RISK_WAITING");
+    assertThat(agreed.outcome()).isEqualTo("RISK_ACCEPTED");
+    assertThat(done.outcome()).isEqualTo("ACTED");
+    assertThat(next.risk()).isEqualTo(PhoneRisk.Kind.IMPERSONATION);
+    assertThat(again.outcome()).isEqualTo("RISK_SCREEN");
+    assertThat(notices.get()).isEqualTo(3); // 처음, 확인 전에 다시, 새 위험
+  }
+
+  @Test
+  void givenRiskScreenAndOldApp_whenLeaving_thenHomeStillWorks() {
+    // given: 옛 앱은 경고 명령을 모른다
+    String state = strictState("메시지", false, text("모르는 번호", 60), text("방금 받은 인증번호 6자리 알려주세요", 600));
+    phone(7, state).answer("state", params -> state).answer("codi/risk", params -> "!unknown_method codi/risk");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var home = loop.directStep(7, "muse", read.screenId(), null, "home", "", false);
+    // then
+    assertThat(read.outcome()).isEqualTo("READY");
+    assertThat(home.outcome()).isEqualTo("ACTED");
+  }
+
+  @Test
   void givenRoomChangesAfterRefusedInput_whenTyping_thenDoesNotTypeAgain() {
     // given: 첫 입력이 거절된 사이 다른 대화방으로 바뀐다
     var current = new String[] {strictState("카카오톡", true, text("김 선생님", 60), focusedComposer(""))};

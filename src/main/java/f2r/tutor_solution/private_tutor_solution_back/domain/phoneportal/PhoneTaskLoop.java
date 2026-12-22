@@ -179,6 +179,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       "open_app", "home", "recents", "split_screen", "quick_settings", "notifications");
   private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires, String pictureDigest) {}
   private final Map<Long, DirectScreen> directScreens = new ConcurrentHashMap<>();
+  /** 위험 화면에서 멈추는 동작. 뒤로·홈·넘기기·다른 앱 열기는 막지 않아 언제든 빠져나갈 수 있다. */
+  private static final java.util.Set<String> RISKY_ACTIONS = java.util.Set.of("tap", "long_press", "type", "focus_spot", "open_link");
+  private static final Duration RISK_KEPT = Duration.ofMinutes(10);
+  /** 「사용자:연결:위험」→ 사용자가 휴대폰에서 확인한 뒤 이어 갈 만료, 위험 → 알림을 다시 띄우지 않을 만료. */
+  private final Map<String, Instant> riskAccepted = new ConcurrentHashMap<>();
+  private final Map<String, Instant> riskNotified = new ConcurrentHashMap<>();
   /**
    * 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 거절 때 도우미에 지금 상태를 다시 물어 꺼짐·멈춤이 확인될 때만 남기고,
    * 다음 화면 읽기가 성공하거나 다시 물어 켜짐이면 지운다({@link #snapshot}도 다시 묻는다).
@@ -1817,6 +1823,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         // 누르기 직전 대화방·글·단추가 그대로인지는 휴대폰이 다시 확인한다.
         boolean sending = packages == null && "tap".equals(action) && target != null && directSendCandidate(screen, target);
         String draft = sending ? directDraft(screen) : null;
+        var risks = packages == null ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
+        if ("risk_continue".equals(action)) {
+          if (!issued || !risks.equals(unaccepted(userId, grantId, previous.screen()))) outcome = "STALE";
+          else if (risks.isEmpty()) outcome = "READY";
+          else if (!allowedOnPhone(userId, grantId, risks)) {
+            // 비서가 스스로 풀 수 없다: 사용자가 휴대폰 알림의 「직접 확인했어요」를 눌러야 한다. 알림을 놓쳤을 수 있어 다시 띄운다.
+            riskNotified.remove(riskId(userId, grantId, risks));
+            outcome = "RISK_WAITING";
+          } else {
+            var until = clock.instant().plus(RISK_KEPT);
+            risks.forEach(risk -> riskAccepted.put(riskKey(userId, grantId, risk), until));
+            outcome = "RISK_ACCEPTED";
+          }
+        } else if (!risks.isEmpty() && RISKY_ACTIONS.contains(action)) {
+          outcome = "RISK_SCREEN";
+        } else
         if (reservation.cancelled || (!issued && !(opening && packages != null))
             || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen)
                 && !(typing && keyboardRose(previous.screen(), screen))
@@ -1896,7 +1918,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log(userId, runId, attempted ? 1 : 0, event, outcome.toLowerCase(Locale.ROOT));
       var read = new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(),
           screen.title(), screen.readable(), jpeg);
-      return new DirectStep(read, outcome, id, targets);
+      var warned = packages == null ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
+      if (!warned.isEmpty()) warnOnPhone(userId, grantId, runId, warned);
+      return new DirectStep(read, outcome, id, targets, warned.isEmpty() ? null : warned.getFirst().kind());
     } catch (PhonePortalConnections.Offline offline) {
       access.markNeeded(userId, "");
       log(userId, runId, 0, event, "offline");
@@ -1911,6 +1935,47 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               .contains(refused.getMessage()) ? refused.getMessage() : attempted ? "UNCONFIRMED" : "UNAVAILABLE");
     } finally {
       running.remove(userId, reservation);
+    }
+  }
+
+  private boolean live(Map<String, Instant> kept, String key) {
+    kept.values().removeIf(until -> !until.isAfter(clock.instant()));
+    return kept.containsKey(key);
+  }
+
+  private List<PhoneRisk.Found> unaccepted(long userId, String grantId, PhoneScreen screen) {
+    return PhoneRisk.find(screen).stream().filter(risk -> !live(riskAccepted, riskKey(userId, grantId, risk))).toList();
+  }
+
+  private static String riskKey(long userId, String grantId, PhoneRisk.Found risk) {
+    return riskId(userId, grantId, List.of(risk));
+  }
+
+  /** 화면 글을 담지 않는 식별값. 휴대폰 알림과 사용자의 「직접 확인했어요」를 같은 글로 잇는다. */
+  private static String riskId(long userId, String grantId, List<PhoneRisk.Found> risks) {
+    String text = risks.stream().map(risk -> risk.kind() + ":" + risk.text()).sorted().collect(java.util.stream.Collectors.joining("\n"));
+    return UUID.nameUUIDFromBytes((userId + "\n" + grantId + "\n" + text).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+  }
+
+  private boolean allowedOnPhone(long userId, String grantId, List<PhoneRisk.Found> risks) {
+    try {
+      return "allowed".equals(links.call(userId, PortalProtocol.riskAllowed(riskId(userId, grantId, risks)), DIRECT_COMMAND_WAIT).asText(""));
+    } catch (PhonePortalConnections.Refused oldApp) {
+      return false;
+    }
+  }
+
+  /** 비서의 말에만 기대지 않도록 휴대폰에도 알린다. 같은 글은 10분에 한 번. 옛 앱은 모르는 명령이라 거절하며, 그래도 멈춤은 지킨다. */
+  private void warnOnPhone(long userId, String grantId, String runId, List<PhoneRisk.Found> risks) {
+    String id = riskId(userId, grantId, risks);
+    if (live(riskNotified, id)) return;
+    riskNotified.put(id, clock.instant().plus(RISK_KEPT));
+    var kinds = risks.stream().map(PhoneRisk.Found::kind).distinct().toList();
+    log(userId, runId, 0, "direct_risk", kinds.getFirst().name().toLowerCase(Locale.ROOT));
+    try {
+      links.call(userId, PortalProtocol.risk(kinds, id), DIRECT_COMMAND_WAIT);
+    } catch (PhonePortalConnections.Refused | PhonePortalConnections.Offline notShown) {
+      riskNotified.remove(id);
     }
   }
 
@@ -2044,7 +2109,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final int LIVE_NUMBERS = 5;
 
   private static final java.util.regex.Pattern DIRECT_HUMAN = java.util.regex.Pattern.compile(
-      "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
+      "(?i)^(직접 확인했어요|확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
 
   private static final java.util.regex.Pattern DIRECT_SEND = java.util.regex.Pattern.compile(
       "(?i)^((메시지|메세지|질문|채팅|프롬프트)\\s*[을를]?\\s*)?(전송|보내기|발송)$|^질문하기$|^send(\\s+(message|prompt|question))?$|^ask$"); // 앱 HandsWire.SEND_LABEL과 같게 둔다
