@@ -164,6 +164,13 @@ final class HandsWire {
     return label != null && SEND_LABEL.matcher(label.trim()).matches();
   }
 
+  /** 단추에 보이는 글: 자기 글 → 설명 → 안쪽 글이 하나일 때 그 글. 안쪽 글이 여럿이면 무슨 단추인지 확실하지 않아 빈 글. */
+  static String buttonText(String own, String description, java.util.List<String> inner) {
+    if (!own.isEmpty()) return own;
+    if (!description.isEmpty()) return description;
+    return inner.size() == 1 ? inner.get(0) : "";
+  }
+
   /** AccessibilityWindowInfo.TYPE_APPLICATION·TYPE_SYSTEM 값. */
   static final int APP_WINDOW = 1, SYSTEM_WINDOW = 3;
 
