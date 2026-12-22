@@ -409,3 +409,19 @@ test('given 기기 이름 when 아이폰인지 보면 then 맥으로 보이는 �
   assert.equal(SC.isApple('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 0), false);
   assert.equal(SC.isApple('Mozilla/5.0 (Linux; Android 16)', 5), false);
 });
+
+test('given 나이와 보호자 표시 when 시작하기를 누르면 then 빠진 것을 말해 준다', () => {
+  // given / when / then
+  assert.match(SC.consentMissing(null, false), /나이/);
+  assert.match(SC.consentMissing('under14', false), /보호자/);
+  assert.equal(SC.consentMissing('under14', true), '');
+  assert.equal(SC.consentMissing('14plus', false), '');
+});
+
+test('given 로그인이 풀림 when 안내를 고르면 then 새 링크나 접속 코드를 받으라고 한다', () => {
+  // given / when
+  const text = SC.failureText(401);
+  // then
+  assert.equal(text, SC.LOGIN_LOST);
+  assert.match(text, /새 초대 링크나 접속 코드/);
+});

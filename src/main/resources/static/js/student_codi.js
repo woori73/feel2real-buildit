@@ -267,10 +267,20 @@
       return history.slice(Math.max(0, history.length - MAX_TURNS));
     },
 
+    /** 로그인이 풀렸을 때. 초대 링크는 한 번만 쓸 수 있어 새로 받아야 한다. */
+    LOGIN_LOST: '로그인이 풀렸어. 원장님께 새 초대 링크나 접속 코드를 받아 줘.',
+
+    /** 「시작하기」 전에 빠진 것(없으면 빈 글). age는 고른 값, 만 14세 미만이면 보호자 확인이 있어야 한다. */
+    consentMissing(age, guardian) {
+      if (!age) return '나이를 골라 줘.';
+      if (age === 'under14' && !guardian) return '만 14세 미만은 보호자가 읽고 아래 동의 칸에 표시해야 시작할 수 있어.';
+      return '';
+    },
+
     /** 오류 응답 → 학생에게 보일 짧은 안내. */
     failureText(status) {
       if (status === 429) return '오늘은 여기까지! 내일 아침에 다시 채워져.';
-      if (status === 401) return '초대 링크로 다시 들어와 줘.';
+      if (status === 401) return SC.LOGIN_LOST;
       if (status === 503) return '코디가 아직 준비 중이야. 원장님께 알려 줘.';
       if (status === 0) return '인터넷 연결이 잠깐 끊겼어.';
       return '잠깐 문제가 생겼어.';
@@ -414,6 +424,7 @@
     $('scStatus').hidden = !text;
     $('scStatusText').textContent = text || '';
     $('scRetry').hidden = !retry;
+    $('scCodeLogin').hidden = text !== SC.LOGIN_LOST;
     lastAction = retry || null;
   }
 
@@ -1083,7 +1094,7 @@
     try {
       const res = await fetch('/api/naesintest/app/me', { credentials: 'same-origin', cache: 'no-store' });
       if (turn !== examsLoad) return;
-      if (res.status === 401) { state.textContent = '원장님이 보낸 초대 링크로 다시 들어와 줘.'; return; }
+      if (res.status === 401) { state.textContent = SC.LOGIN_LOST; return; }
       if (!res.ok) throw new Error();
       me = await res.json();
       if (turn !== examsLoad) return;
@@ -1317,7 +1328,7 @@
       home = await call('/home');
       showHome();
     } catch (e) {
-      status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);
+      status(e.status === 401 ? SC.LOGIN_LOST : e.message, e.status === 401 ? null : load);
     }
   }
 
@@ -1364,7 +1375,8 @@
     }));
     $('scConsentBtn').addEventListener('click', async () => {
       const age = document.querySelector('input[name="scAge"]:checked');
-      if (!age) { status('나이를 골라 줘.'); return; }
+      const missing = SC.consentMissing(age && age.value, $('scGuardian').checked);
+      if (missing) { status(missing); $('scStatus').scrollIntoView({ block: 'center' }); return; }
       try {
         home = await call('/consent', json('POST', { age14Plus: age.value === '14plus', guardianConfirmed: $('scGuardian').checked }));
         status('');
