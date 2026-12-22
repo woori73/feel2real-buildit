@@ -263,8 +263,28 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   // ---------- 읽기 ----------
 
+  /**
+   * 조작할 창. 분할화면·떠 있는 창에서는 마지막에 만진 창과 글을 쓰는 창이 다를 수 있어(2026-12-21 빅스비에 커서가 있는데 옆 앱이 잡힘),
+   * 키보드가 열려 있으면 입력 커서가 있는 창을 먼저 고른다. 없으면 안드로이드가 알려 주는 활성 창.
+   */
+  private AccessibilityNodeInfo frontRoot() {
+    AccessibilityNodeInfo active = getRootInActiveWindow();
+    if (!keyboardVisible()) return active;
+    try {
+      for (AccessibilityWindowInfo window : getWindows()) {
+        if (!HandsWire.typingWindow(window.getType(), window.isFocused())) continue;
+        AccessibilityNodeInfo root = window.getRoot();
+        AccessibilityNodeInfo field = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (field != null && textInput(field) && field.isFocused()) return root;
+      }
+    } catch (RuntimeException ignored) {
+      // 창 목록을 못 읽으면 활성 창만 본다
+    }
+    return active;
+  }
+
   private JSONObject state() throws Exception {
-    AccessibilityNodeInfo root = getRootInActiveWindow();
+    AccessibilityNodeInfo root = frontRoot();
     if (root == null) throw new IllegalStateException("no_active_window");
     String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
     int[] size = screenSize();
@@ -663,7 +683,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   private String inputFocused(JSONObject params) throws Exception {
     if (!keyboardVisible()) throw new IllegalStateException("keyboard_not_open");
-    AccessibilityNodeInfo root = getRootInActiveWindow();
+    AccessibilityNodeInfo root = frontRoot();
     String pkg = params.getString("package");
     if (!samePackage(root, pkg)) throw new IllegalStateException("no_focused_input");
     AccessibilityNodeInfo field = focusedInput(root, pkg);
@@ -683,7 +703,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   /** 사진의 좌표는 기기가 확인한 실제 입력 요소를 선택하는 데만 쓴다. 일반 버튼에 손가락 동작을 보내지 않는다. */
   private String focusAt(JSONObject params) throws Exception {
-    AccessibilityNodeInfo root = getRootInActiveWindow();
+    AccessibilityNodeInfo root = frontRoot();
     String pkg = params.getString("package");
     if (!samePackage(root, pkg)) throw new IllegalStateException("no_focused_input");
     int x = params.getInt("x"), y = params.getInt("y");
@@ -696,7 +716,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       hit = field;
     }
     if (hit == null || !hit.refresh() || !safeInput(hit) || !bounds(hit).contains(x, y)
-        || !samePackage(getRootInActiveWindow(), pkg))
+        || !samePackage(frontRoot(), pkg))
       throw new IllegalStateException("no_focused_input");
     boolean focused = hit.isFocused() || hit.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
     if (!keyboardVisible() && hit.isClickable() && hit.refresh() && safeInput(hit))
@@ -708,7 +728,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   /** Only the server's consumed owner card can request this command. Never synthesize a coordinate tap. */
   private String approvedSend(JSONObject params) throws Exception {
     String pkg = params.getString("package"), draft = params.getString("draft");
-    AccessibilityNodeInfo root = getRootInActiveWindow();
+    AccessibilityNodeInfo root = frontRoot();
     if (!samePackage(root, pkg)) throw new IllegalStateException("screen_changed");
     java.util.List<AccessibilityNodeInfo> fields = new java.util.ArrayList<>();
     collectInputs(root, pkg, fields, 0);
@@ -717,7 +737,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       throw new IllegalStateException("screen_changed");
     Rect box = new Rect(params.getInt("left"), params.getInt("top"), params.getInt("right"), params.getInt("bottom"));
     String label = params.getString("label"), resource = params.getString("resourceId");
-    if (!label.matches("(?i)^(전송|보내기|발송|질문하기|send|ask)$"))
+    if (!HandsWire.sendLabel(label))
       throw new IllegalStateException("screen_changed");
     java.util.List<AccessibilityNodeInfo> buttons = new java.util.ArrayList<>();
     collectSend(root, pkg, box, resource, label, buttons, 0);
@@ -726,7 +746,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (!button.refresh() || !sendMatches(button, pkg, box, resource, label)
         || !fields.get(0).refresh() || !safeInput(fields.get(0))
         || !shown(fields.get(0)).replaceAll("\\s+", " ").trim().equals(draft)
-        || !samePackage(getRootInActiveWindow(), pkg)
+        || !samePackage(frontRoot(), pkg)
         || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
       throw new IllegalStateException("screen_changed");
     return "ok";
@@ -750,7 +770,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
 
   /** 입력칸 찾기: 앞 창의 입력 초점 → 다른 창(키보드 제외)의 입력 초점 → 보이는 첫 입력칸. */
   private AccessibilityNodeInfo inputField() {
-    AccessibilityNodeInfo root = getRootInActiveWindow();
+    AccessibilityNodeInfo root = frontRoot();
     AccessibilityNodeInfo field = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
     if (field != null && field.isEditable()) return field;
     try {

@@ -1132,6 +1132,68 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenChatKeepsChangingInFront_whenBrowserGrantOpensApprovedApp_thenAppOpensAndButtonsShow() {
+    // given: 비서 대화창(승인 앱 밖)의 글이 읽을 때마다 바뀐다(2026-12-22 버드 #2198·#2204)
+    var pkg = "com.sec.android.app.popupcalculator";
+    var opened = new boolean[1];
+    var reads = new int[1];
+    var phone = phone(7, "").answer("state", params -> opened[0]
+        ? stateIn(pkg, "계산기", button("1", 300))
+        : stateIn("com.nhn.android.search", "네이버", text("답 쓰는 중 " + reads[0]++, 300)))
+        .answer("packages", params -> "[{\"packageName\":\"" + pkg + "\",\"label\":\"계산기\"}]")
+        .answer("app", params -> {
+          opened[0] = true;
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
+
+    // when
+    var result = loop.scopedDirectStep(7, "web-phone:42", read.screenId(), null, "open_app", pkg, Set.of(pkg));
+
+    // then
+    assertThat(read.outcome()).isEqualTo("OUTSIDE_SCOPE");
+    assertThat(phone.methods()).contains("app");
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(result.targets()).extracting(PhoneTaskRunner.TapTarget::label).contains("1");
+  }
+
+  @Test
+  void givenAppOpensSlowlyAndAnotherAssistantReadMeanwhile_whenOpening_thenWaitsForApprovedApp() {
+    // given: 앱이 세 번째 읽기에야 앞에 뜨고, 그 사이 다른 비서가 화면을 읽었다
+    var pkg = "com.sec.android.app.popupcalculator";
+    var after = new int[] {-1};
+    var phone = phone(7, "").answer("state", params -> after[0] >= 0 && after[0]++ >= 2
+        ? stateIn(pkg, "계산기", button("1", 300)) : stateIn("com.nhn.android.search", "네이버", text("대화", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"" + pkg + "\",\"label\":\"계산기\"}]")
+        .answer("app", params -> {
+          after[0] = 0;
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
+    loop.directStep(7, "muse", null, null, "screen", "", false);
+
+    // when
+    var result = loop.scopedDirectStep(7, "web-phone:42", read.screenId(), null, "open_app", pkg, Set.of(pkg));
+
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(result.screen().packageName()).isEqualTo(pkg);
+    assertThat(phone.methods().stream().filter("app"::equals)).hasSize(1);
+  }
+
+  @Test
+  void givenScopeHidden_whenExplaining_thenReasonAndNextStepDiffer() {
+    // given / when / then: 막힌 이유마다 다른 안내
+    assertThat(PhoneTaskLoop.outsideScope(false, "screen", "READY")).contains("오류가 아닙니다", "승인된 앱 열기");
+    assertThat(PhoneTaskLoop.outsideScope(false, "open_app", "ACTED")).contains("아직 앞에 보이지");
+    assertThat(PhoneTaskLoop.outsideScope(false, "open_app", "TARGET_UNAVAILABLE")).contains("찾지 못해");
+    assertThat(PhoneTaskLoop.outsideScope(false, "open_app", "STALE")).contains("열지 않았어요");
+    assertThat(PhoneTaskLoop.outsideScope(true, "screen", "READY")).contains("직접 처리");
+  }
+
+  @Test
   void givenBrowserGrantAndCalculator_whenTappingFreshNode_thenRealTapWithoutModelOrImage() {
     var pkg = "com.sec.android.app.popupcalculator";
     var front = new String[] {stateIn(pkg, "계산기", button("1", 300))};
@@ -1299,6 +1361,32 @@ class PhoneTaskLoopTest {
     assertThat(loop.approve(7, pending).status()).isEqualTo(Status.FAILED);
     assertThat(phone.methods().stream().filter("button/send_approved"::equals).count()).isEqualTo(1);
     assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenOwnerApprovesInCodiAppAndChatReturnsSlowly_whenApproving_thenWaitsAndSendsOnce() {
+    // given: 「메시지 보내기」 단추, 원장은 코디 앱에서 승인하고 대화 앱은 세 번째 읽기에야 돌아온다
+    var chat = strictState("피클", true, focusedComposer("코디 입력 시험"), button("메시지 보내기", 1800));
+    var codi = stateIn("kr.co.feel2real.codi", "코디", button("승인", 300));
+    var front = new String[] {chat};
+    var after = new int[] {-1};
+    var phone = phone(7, chat).answer("state", params -> after[0] >= 0 && after[0]++ >= 2 ? chat : front[0])
+        .answer("app", params -> {
+          after[0] = 0;
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::requiresApproval).findFirst().orElseThrow();
+    var request = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+    front[0] = codi;
+
+    // when
+    var result = loop.approve(7, request.approval().pendingId());
+
+    // then
+    assertThat(result.status()).isEqualTo(Status.DONE);
+    assertThat(phone.methods().stream().filter("button/send_approved"::equals)).hasSize(1);
   }
 
   @Test
