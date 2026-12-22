@@ -1317,6 +1317,8 @@ class PhoneTaskLoopTest {
     assertThat(opened.outcome()).isEqualTo("ACTED");
     assertThat(phone.methods()).contains("app");
     assertThat(PhoneTaskLoop.appName(" 네이버 지도 ")).isEqualTo(PhoneTaskLoop.appName("네이버지도"));
+    assertThat(PhoneTaskLoop.appName("네이버")).isEqualTo(PhoneTaskLoop.appName("NAVER")).isNotEqualTo(PhoneTaskLoop.appName("네이버지도"));
+    assertThat(PhoneTaskLoop.appName("뮤즈")).isEqualTo(PhoneTaskLoop.appName("Muse"));
   }
 
   @Test

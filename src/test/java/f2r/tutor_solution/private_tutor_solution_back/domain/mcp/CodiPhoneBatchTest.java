@@ -155,6 +155,38 @@ class CodiPhoneBatchTest {
   }
 
   @Test
+  void givenSearchFieldShowsSuggestions_whenMoreStepsRemain_thenContinues() {
+    // given: 글을 넣자 추천 목록이 제목이 되고, 고를 항목은 조금 뒤에 나온다. 전송 단추는 없다
+    var pick = new TapTarget(5, "서울숲 카페", false);
+    replies.add(screen("READY", "map", "검색", List.of(), new TapTarget(2, "주소 검색", true, true, false)));
+    replies.add(screen("ACTED", "map", "서울숲역", List.of(), typed("서울숲")));
+    replies.add(screen("READY", "map", "서울숲역 서울숲 카페", List.of(), typed("서울숲"), pick));
+    replies.add(screen("TAPPED", "map", "카페 목록", List.of()));
+
+    // when
+    var ran = batch.run(7, "muse", steps("[{\"action\":\"type\",\"value\":\"서울숲\"},{\"action\":\"tap\",\"label\":\"서울숲 카페\"}]"));
+
+    // then
+    assertThat(ran.stopped()).isNull();
+    assertThat(sent).containsExactly("type:null:서울숲", "tap:5:");
+  }
+
+  @Test
+  void givenSearchThenChatOpensWhileWaiting_whenNextButtonAppears_thenStops() {
+    // given: 추천 목록을 기다리는 사이 같은 글이 든 대화방(전송 단추 있음)으로 바뀐다
+    replies.add(screen("READY", "chat", "검색", List.of(), new TapTarget(2, "검색", true, true, false)));
+    replies.add(screen("ACTED", "chat", "검색", List.of(), typed("안녕")));
+    replies.add(screen("READY", "chat", "박 선생님", List.of(), typed("안녕"), new TapTarget(5, "사진", false), new TapTarget(6, "전송", false, false, true)));
+
+    // when
+    var ran = batch.run(7, "muse", steps("[{\"action\":\"type\",\"value\":\"안녕\"},{\"action\":\"tap\",\"label\":\"사진\"}]"));
+
+    // then
+    assertThat(ran.stopped()).isEqualTo("SCREEN_CHANGED");
+    assertThat(sent).containsExactly("type:null:안녕");
+  }
+
+  @Test
   void givenRoomChangesAfterFieldTapOrTyping_whenMoreStepsRemain_thenStops() {
     // given: 입력칸을 누른 것은 화면 이동이 아니다
     var field = new TapTarget(2, "메시지", true, true, false);
@@ -170,7 +202,7 @@ class CodiPhoneBatchTest {
     assertThat(jumped.stopped()).isEqualTo("SCREEN_CHANGED");
     // 글을 넣은 뒤 제목이 달라짐
     replies.add(screen("READY", "chat", "김 선생님", List.of(), field));
-    replies.add(screen("ACTED", "chat", "박 선생님", List.of(), typed("안녕"), photo));
+    replies.add(screen("ACTED", "chat", "박 선생님", List.of(), typed("안녕"), photo, new TapTarget(6, "전송", false, false, true)));
     var wrote = batch.run(7, "muse", steps("[{\"action\":\"type\",\"value\":\"안녕\"},{\"action\":\"tap\",\"label\":\"사진\"}]"));
     // then
     assertThat(tapped.stopped()).isEqualTo("SCREEN_CHANGED");
