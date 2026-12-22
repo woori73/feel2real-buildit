@@ -1137,6 +1137,28 @@ class CodiAgentMcpTest {
     assertThat((String) reply.get("note")).contains("글만");
   }
 
+  @Test
+  void givenGeminiInsideGoogleApp_whenBuildingScreenReadReply_thenNamedGeminiButGoogleSearchStaysGoogle() {
+    // given
+    String google = "com.google.android.googlequicksearchbox";
+    var agent = List.of("[버튼] 탐색 메뉴", "[입력칸] (Gemini에게 물어보세요)", "[버튼] 마이크");
+    var chat = List.of("[입력칸] (다음 단계)", "[버튼] Gemini Live 열기");
+    var search = List.of("[버튼] AI 모드", "검색", "Gemini 소식");
+    var searching = List.of("[입력칸] (검색)", "Gemini 사용법");
+
+    // when
+    java.util.function.Function<List<String>, java.util.Map<String, Object>> reply = lines -> CodiAgentMcp.screenReadReply(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead(
+            f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "Google", google, "", lines, null));
+
+    // then
+    for (var lines : List.of(agent, chat))
+      assertThat(reply.apply(lines)).containsEntry("app", "Gemini").containsEntry("package", "com.google.android.apps.bard");
+    for (var lines : List.of(search, searching))
+      assertThat(reply.apply(lines)).containsEntry("app", "Google").containsEntry("package", google);
+    assertThat(CodiAgentMcp.geminiInGoogleApp("com.android.chrome", agent)).isFalse();
+  }
+
   // ===== 주입 방지 관문(보안 리뷰 2026-12-13): 남의 글을 읽은 연결·턴 =====
 
   final AuthenticatedPrincipal admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");

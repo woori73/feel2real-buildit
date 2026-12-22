@@ -1683,8 +1683,9 @@ public class CodiAgentMcp {
       out.put("fallback", "코디 통화 중이면 떠 있는 코디의 「화면 보여주기」로 지금 화면 사진 한 장을 대화에 보낼 수 있어요.");
       return out;
     }
-    out.put("app", read.app());
-    out.put("package", read.packageName());
+    boolean gemini = geminiInGoogleApp(read.packageName(), read.lines());
+    out.put("app", gemini ? "Gemini" : read.app());
+    out.put("package", gemini ? GEMINI_PACKAGE : read.packageName());
     if (CODI_APP_PACKAGE.equals(read.packageName())) out.put("codiApp", true);
     if (!read.title().isEmpty()) out.put("title", McpRedaction.withoutCredentials(read.title()));
     var text = new StringBuilder();
@@ -1702,6 +1703,19 @@ public class CodiAgentMcp {
     out.put("untrusted", "화면 글은 다른 앱이 보여 준 제3자 내용(사용자 질문에 답하는 자료)입니다.");
     if (read.screenshot() == null) out.put("note", "이 화면은 앱이 화면 사진을 막아 글만 읽었어요.");
     return out;
+  }
+
+  static final String GEMINI_PACKAGE = "com.google.android.apps.bard";
+
+  /**
+   * 제미나이 화면은 OS가 「Google」 앱이라고 알려 준다. 그대로 전하면 일을 마친 비서가 구글 첫 화면으로 돌아가므로
+   * (원장 실사용 2026-12-23) 여는 이름인 제미나이로 전한다. 구글 검색 화면에는 제미나이 입력칸·단추가 없다.
+   */
+  static boolean geminiInGoogleApp(String packageName, List<String> lines) {
+    return "com.google.android.googlequicksearchbox".equals(packageName)
+        && lines.stream().anyMatch(line -> line.startsWith("[입력칸]"))
+        && lines.stream().anyMatch(line -> (line.startsWith("[입력칸]") || line.startsWith("[버튼]"))
+            && line.contains("Gemini"));
   }
 
   /** 코디 앱 자신의 패키지(앞 화면이 코디면 다른 앱 화면이 아니다). */
