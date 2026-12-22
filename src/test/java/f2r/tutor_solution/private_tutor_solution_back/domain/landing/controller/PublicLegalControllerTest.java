@@ -287,4 +287,15 @@ class PublicLegalControllerTest {
     var business = mockMvc.perform(get("/policies/business")).andReturn().getResponse().getContentAsString();
     assertThat(business).contains("무통장입금").doesNotContain("최신 증빙 확인 중");
   }
+
+  @Test
+  @DisplayName("given 12월 29일 시행 개정 when 개인정보처리방침을 열면 then 새 수탁자·국외 이전·동의 기록과 시행일을 알린다")
+  void privacyAnnouncesNewProcessorBeforeItTakesEffect() throws Exception {
+    // given / when
+    var html = mockMvc.perform(get("/policies/privacy")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    var text = Jsoup.parse(html).select("main").text();
+    // then
+    assertThat(text).contains("개정 2026년 12월 22일", "2026년 12월 29일 시행", "Anthropic, PBC · 미국", "최대 2년",
+        "코디 사용 기록 활용(선택 동의)", "동의한 날부터 3년");
+  }
 }
