@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 수능영어 Wiki ⑥ 유형별 문제은행의 쓰기 경로(문항 넣기·변형·해설 넣기·key로 mp3 넣기)만 부르는 전달기.
+ * 수능영어 Wiki ⑥ 유형별 문제은행의 쓰기 경로(문항 넣기·변형·해설 넣기·key로 mp3 넣기)와 내신 Wiki 학교
+ * 자료 등록(기출·기출 분석·학습자료)만 부르는 전달기.
  *
  * <p>제작소 작업 열쇠 경로({@link CsatBankAgentController})와 MCP 업로드 표 경로가 함께 쓴다. 부른 사람의 신원을
  * 서명해 넘기고, 쓰기 권한(원장 작업 공간)은 Wiki가 판단한다. 다른 Wiki 경로·지우기는 열지 않는다.
@@ -61,6 +62,49 @@ public class CsatBankWiki {
     }
     String path = "/api/csat/bank/audio?bank_key=" + URLEncoder.encode(bankKey, StandardCharsets.UTF_8);
     return send(build("PUT", path, contentType, body, p));
+  }
+
+  /** 내신 Wiki에 등록할 학교 자료 한 건의 시험 Context. */
+  public record ExamMaterial(
+      String type, String school, String grade, int year, String semester, String exam, String subject,
+      String title, String filename) {}
+
+  static final java.util.Set<String> MATERIAL_TYPES = java.util.Set.of("PAST_EXAM", "EXAM_ANALYSIS", "SCHOOL_PRINT");
+
+  /** 기출·기출 분석·학습자료 파일 한 개를 내신 Wiki에 새 자료로 등록한다. 고치기·지우기는 없다. */
+  public ResponseEntity<byte[]> examMaterial(ExamMaterial m, byte[] file, AuthenticatedPrincipal p) throws Exception {
+    if (!MATERIAL_TYPES.contains(m.type()))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_material_type");
+    for (String v : new String[] {m.school(), m.grade(), m.semester(), m.exam(), m.subject(), m.filename()})
+      if (v == null || v.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_exam_context");
+    String boundary = "exammaterial" + java.util.UUID.randomUUID().toString().replace("-", "");
+    return send(build("POST", "/api/exam-materials", "multipart/form-data; boundary=" + boundary,
+        wrapMaterial(boundary, m, file), p));
+  }
+
+  /** 시험 Context 필드와 원본 파일을 Wiki가 받는 multipart 본문으로 만든다. */
+  static byte[] wrapMaterial(String boundary, ExamMaterial m, byte[] file) {
+    var fields = new java.util.LinkedHashMap<String, String>();
+    fields.put("core_type", "school_print");
+    fields.put("material_type", m.type());
+    fields.put("school", m.school());
+    fields.put("grade", m.grade());
+    fields.put("year", String.valueOf(m.year()));
+    fields.put("semester", m.semester());
+    fields.put("exam", m.exam());
+    fields.put("subject", m.subject());
+    fields.put("title", m.title() == null ? "" : m.title());
+    var out = new java.io.ByteArrayOutputStream();
+    fields.forEach((name, value) -> out.writeBytes(
+        ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n")
+            .getBytes(StandardCharsets.UTF_8)));
+    out.writeBytes(
+        ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"original\"; filename=\""
+                + m.filename().replaceAll("[\"\\\\\\p{Cntrl}]", "_") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+            .getBytes(StandardCharsets.UTF_8));
+    out.writeBytes(file);
+    out.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+    return out.toByteArray();
   }
 
   /** mp3 원본을 file 필드 하나짜리 multipart 본문으로 감싼다. */
