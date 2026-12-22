@@ -1976,8 +1976,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static boolean sameDirectScreen(PhoneScreen previous, PhoneScreen current) {
     return !current.packageName().isBlank() && previous.packageName().equals(current.packageName())
         && previous.width() == current.width() && previous.height() == current.height()
-        && previous.keyboard() == current.keyboard() && previous.title().equals(current.title());
+        && previous.keyboard() == current.keyboard() && sameTitle(previous.title(), current.title());
   }
+
+  /** 제목이 같은가. 시세 목록처럼 숫자가 여럿인 제목은 숫자를 뺀 글이 같으면 같은 화면이다(이름이 바뀌면 다른 화면). */
+  private static boolean sameTitle(String previous, String current) {
+    return previous.equals(current) || LIVE_NUMBER.matcher(previous).results().count() >= LIVE_NUMBERS
+        && LIVE_NUMBER.matcher(previous).replaceAll("#").equals(LIVE_NUMBER.matcher(current).replaceAll("#"));
+  }
+
+  private static final java.util.regex.Pattern LIVE_NUMBER = java.util.regex.Pattern.compile("[+-]?\\d[\\d,.]*%?");
+  private static final int LIVE_NUMBERS = 5;
 
   private static final java.util.regex.Pattern DIRECT_HUMAN = java.util.regex.Pattern.compile(
       "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");

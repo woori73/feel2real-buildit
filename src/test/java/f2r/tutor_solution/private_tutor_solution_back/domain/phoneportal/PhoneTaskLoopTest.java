@@ -1251,6 +1251,32 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenLiveQuotesInTitle_whenTappingUnchangedName_thenTapsButOtherTitleStaysStale() {
+    // given: 시세 목록을 모은 글이 제목으로 읽혀 장중에 숫자만 계속 바뀐다(2026-12-22 하나증권 실사용)
+    var title = new java.util.concurrent.atomic.AtomicReference<>("위메이드 38,683 16,620 5 130 0.78% 애플 785 342.40");
+    var phone = phone(7, "").answer("state", params ->
+        stateIn("com.example.stock", "증권", text(title.get(), 60), button("위메이드", 300)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int name = read.targets().stream().filter(t -> t.label().equals("위메이드")).findFirst().orElseThrow().node();
+    title.set("위메이드 39,102 16,590 5 160 0.96% 애플 789 342.37");
+
+    // when
+    var tapped = loop.directStep(7, "muse", read.screenId(), name, "tap", "", false);
+
+    // then
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    // 이름이 바뀐 제목, 숫자가 조금 든 제목(1반 → 2반 대화방)은 다른 화면으로 본다
+    for (String[] change : new String[][] {{"위메이드 38,683 16,620 5 130 0.78%", "넷마블 38,683 16,620 5 130 0.78%"}, {"1반", "2반"}}) {
+      title.set(change[0]);
+      var before = loop.directStep(7, "muse", null, null, "screen", "", false);
+      title.set(change[1]);
+      assertThat(loop.directStep(7, "muse", before.screenId(), name, "tap", "", false).outcome()).as(change[1]).isEqualTo("STALE");
+    }
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+  }
+
+  @Test
   void givenButtonMovedOrGone_whenTapping_thenStaysStale() {
     // given
     var moved = new java.util.concurrent.atomic.AtomicBoolean();
