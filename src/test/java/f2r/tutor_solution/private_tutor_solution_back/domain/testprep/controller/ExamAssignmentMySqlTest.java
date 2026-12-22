@@ -379,7 +379,7 @@ class ExamAssignmentMySqlTest {
       driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
           "width", 320, "height", 780, "deviceScaleFactor", 1, "mobile", true));
       driver.executeCdpCommand("Network.enable", Map.of());
-      driver.executeCdpCommand("Network.setBlockedURLs", Map.of("urls", List.of("https://t1.kakaocdn.net/*")));
+      driver.executeCdpCommand("Network.setBlockedURLs", Map.of("urls", List.of("https://*")));
       driver.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", """
           window.Kakao = {isInitialized: () => false, init() {}, Share: {sendDefault(data) { window.sharePayload = data; }}};
           Object.defineProperty(navigator, 'clipboard', {value: {writeText(text) { window.copied = text; return Promise.resolve(); }}});
@@ -397,15 +397,40 @@ class ExamAssignmentMySqlTest {
       assertThat((String) driver.executeScript("return window.sharePayload.text")).contains("초대 검증 시험", "마감", "7일 안에 한 번 눌러 주세요");
       driver.findElement(By.cssSelector("[data-copy-invite]")).click();
       assertThat(driver.executeScript("return window.copied")).isEqualTo(shared);
+      // Open the invitation as a student without the issuer's authenticated session.
+      driver.manage().deleteAllCookies();
+      driver.executeScript("localStorage.clear();sessionStorage.clear()");
       driver.get(base + java.net.URI.create(shared).getPath());
       // 초대 링크는 학원 전용 코디로 들어오고(2026-12-26 파일럿), 배정 시험은 기존 앱 화면에 그대로 있다.
       wait.until(d -> d.getCurrentUrl().equals(base + "/naesintest/app/codi"));
+      wait.until(d -> d.findElement(By.id("scConsent")).isDisplayed());
+      driver.findElement(By.cssSelector("input[value='14plus']")).click();
+      driver.findElement(By.id("scConsentBtn")).click();
+      wait.until(d -> d.findElement(By.id("scExams")).getText().contains("초대 검증 시험"));
+      assertThat(driver.findElement(By.cssSelector("#scAcademyLinks a")).getDomAttribute("href"))
+          .isEqualTo("/academies/" + fixture.owner().principal().loginId()); // 시험 환경은 base-domain이 없어 경로형. 다니는 학원의 slug
+      assertThat(driver.executeScript("return document.documentElement.scrollWidth <= innerWidth")).isEqualTo(true);
       driver.get(base + "/naesintest/app");
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
       assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isTrue();
       driver.navigate().refresh();
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
       assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isFalse();
+      driver.get(base + "/naesintest/app/codi");
+      wait.until(d -> d.findElement(By.cssSelector("#scExams li button"))).click();
+      wait.until(d -> d.findElement(By.cssSelector(".nt-pick [data-pick]"))).click();
+      assertThat(driver.findElement(By.id("paper")).getText()).doesNotContain("모의 해설");
+      driver.findElement(By.id("nt-omr-toggle")).click();
+      // The mobile OMR drawer is displayed before its slide-in transition ends.
+      wait.until(d -> Boolean.TRUE.equals(driver.executeScript(
+          "return getComputedStyle(document.querySelector('.nt-omr')).transform === 'none'")));
+      driver.findElement(By.id("nt-submit")).click();
+      driver.findElement(By.id("nt-confirm-ok")).click();
+      wait.until(d -> d.findElement(By.cssSelector("article[data-order='1']")).getText().contains("모의 해설"));
+      String review = driver.getCurrentUrl();
+      assertThat(review).startsWith(base + "/naesintest/app/review?attempt=");
+      driver.get(review + "&q=1");
+      wait.until(d -> d.findElement(By.cssSelector("article[data-order='1']")).getText().contains("모의 해설"));
     } finally {
       driver.quit();
     }

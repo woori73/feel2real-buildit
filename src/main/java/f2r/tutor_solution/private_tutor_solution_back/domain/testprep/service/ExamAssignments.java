@@ -327,7 +327,7 @@ public class ExamAssignments {
     var businesses = jdbc.queryForList("""
         select a.business_id from tp_attempts t join tp_exam_assignments a on a.assignment_id=t.assignment_id
         join tp_exam_assignment_students r on r.assignment_id=a.assignment_id and r.student_id=-t.user_id
-        where t.attempt_id=? and t.user_id=? and r.removed_at is null
+        where t.attempt_id=? and t.user_id=? and r.removed_at is null and r.hidden_at is null
         """, Long.class, attemptId, userId);
     if (businesses.isEmpty()) {
       var pinned = jdbc.queryForList("select assignment_id from tp_attempts where attempt_id=? and user_id=? and assignment_id is not null",

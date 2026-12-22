@@ -69,26 +69,28 @@ public class StudentCodiService {
   private final StudentCodiSettings settings;
   private final CodiStudentModels models;
   private final StudentCodiTools tools;
+  private final StudentAcademyHomepage homepage;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
   public StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
-      StudentCodiSettings settings, CodiStudentModels models, StudentCodiTools tools) {
-    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, tools, Clock.systemDefaultZone());
+      StudentCodiSettings settings, CodiStudentModels models, StudentCodiTools tools, StudentAcademyHomepage homepage) {
+    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, tools, homepage, Clock.systemDefaultZone());
   }
 
   /** 도구 없이(시험용). */
   StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
       StudentCodiSettings settings, CodiStudentModels models, Clock clock) {
-    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, null, clock);
+    this(codes, profiles, students, lessonRecords, exams, usage, report, settings, models, null, null, clock);
   }
 
   StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
       EasyLessonRecordService lessonRecords, TpExamRepository exams, StudentCodiUsage usage, StudentCodiReport report,
-      StudentCodiSettings settings, CodiStudentModels models, StudentCodiTools tools, Clock clock) {
+      StudentCodiSettings settings, CodiStudentModels models, StudentCodiTools tools, StudentAcademyHomepage homepage,
+      Clock clock) {
     this.codes = codes;
     this.profiles = profiles;
     this.students = students;
@@ -99,6 +101,7 @@ public class StudentCodiService {
     this.settings = settings;
     this.models = models;
     this.tools = tools;
+    this.homepage = homepage;
     this.clock = clock;
   }
 
@@ -241,6 +244,7 @@ public class StudentCodiService {
     out.put("examTitle", pf.getExamTitle());
     out.put("examDate", pf.getExamDate() == null ? null : pf.getExamDate().toString());
     if (!pf.consented()) return out;
+    out.put("academyUrl", homepage == null ? null : homepage.url(me.businessId()));
     LocalDate today = usage.todayKst();
     Academy a = academy(me);
     var cards = StudentCodiBriefing.cards(new StudentCodiBriefing.Input(callName(pf.getNickname(), me.student().getName()),

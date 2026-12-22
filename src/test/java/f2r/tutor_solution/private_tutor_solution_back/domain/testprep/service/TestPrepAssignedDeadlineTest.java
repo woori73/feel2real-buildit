@@ -132,6 +132,32 @@ class TestPrepAssignedDeadlineTest {
     verify(answers).save(any(TpAttemptAnswer.class));
   }
 
+  @Test
+  void givenPilotExam_whenOpeningBeforeSubmit_thenNoKeyOrReviewAndNoOtherStudent() throws Exception {
+    var attempt = expired("IN_PROGRESS");
+    attempt.setAttemptId(3L);
+    attempt.setStartedAt(LocalDateTime.now(ExamVersions.KST));
+    attempt.setDeadlineAt(attempt.getStartedAt().plusMinutes(15));
+    var question = new ExamVersions.Question(11L, "EN", "NAESIN_MC5", "English", null, "NONE",
+        List.of("one", "two"), List.of("11-A", "11-B"), "A", true, "private explanation", 7, 4, null);
+    var row = new TpExamVersion(4L, 1, "cd".repeat(32), "{}", LocalDateTime.now());
+    var version = new ExamVersions.Version(row, new ExamVersions.Snapshot("TEST-EN", "English", null, 900,
+        List.of(question), Map.of()));
+    when(attempts.findById(3L)).thenReturn(Optional.of(attempt));
+    when(versions.get(8L)).thenReturn(version);
+
+    String body = json.writeValueAsString(service.resume(APP,3L));
+    assertThat(body).contains("English").doesNotContain("answerKey","correctAnswer","explanation","private explanation");
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.review(APP,3L))
+        .matches(e -> e.getStatusCode().equals(HttpStatus.BAD_REQUEST));
+    var other = new AuthenticatedPrincipal(-8L, "app:2", "STUDENT_APP");
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.resume(other,3L))
+        .matches(e -> e.getStatusCode().equals(HttpStatus.NOT_FOUND));
+    attempt.setStatus("SUBMITTED");
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.review(other,3L))
+        .matches(e -> e.getStatusCode().equals(HttpStatus.NOT_FOUND));
+  }
+
   private TpAttempt expired(String status) {
     var attempt = new TpAttempt();
     attempt.setAssignmentId(2L);
