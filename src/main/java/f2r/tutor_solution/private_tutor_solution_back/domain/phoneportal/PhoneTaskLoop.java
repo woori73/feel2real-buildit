@@ -1805,14 +1805,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         boolean typing = "type".equals(action);
         boolean spot = "focus_spot".equals(action);
         boolean targeted = "tap".equals(action) || "long_press".equals(action) || (typing && node != null);
+        var seen = node == null || previous == null ? null : previous.screen().node(node);
+        // 화면 번호는 읽은 순서라, 늦게 뜬 제안 글 하나에도 밀린다. 보았던 버튼을 같은 글·같은 자리로 다시 찾는다.
+        if (targeted && !typing && issued && node != null) node = renumbered(seen, screen, node);
         var target = node == null ? null : screen.node(node);
         // 앱 열기는 앞 화면을 누르지 않는다: 비서 대화창처럼 글이 계속 바뀌는 화면 앞에서도 연다. 승인 앱 고정 연결은
         // 다른 비서가 그 사이 화면을 읽었거나 2분이 지나도 승인된 그 앱만 연다(비서방 #2198·#2204).
         boolean opening = "open_app".equals(action);
         if (reservation.cancelled || (!issued && !(opening && packages != null))
             || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen))
-            || (targeted && (node == null || previous.screen().node(node) == null
-                || !previous.screen().node(node).equals(target)))) {
+            || (targeted && (node == null || target == null || seen == null || !seen.sameSpot(target)))) {
           outcome = "STALE";
         } else if (packages != null && (!"open_app".equals(action) && !webScopeVisible(screen, packages))) {
           outcome = "HUMAN_REQUIRED";
@@ -1962,6 +1964,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       case "open_link" -> PortalProtocol.deepLink(value);
       default -> null;
     };
+  }
+
+  /** 보았던 요소와 번호만 다르고 나머지가 같은 요소가 하나뿐이면 그 새 번호. 아니면 원래 번호(뒤에서 STALE로 멈춘다). */
+  private static int renumbered(PhoneScreen.Node seen, PhoneScreen current, int node) {
+    if (seen == null || seen.sameSpot(current.node(node))) return node;
+    var same = current.nodes().stream().filter(seen::sameSpot).toList();
+    return same.size() == 1 ? same.getFirst().n() : node;
   }
 
   private static boolean sameDirectScreen(PhoneScreen previous, PhoneScreen current) {
