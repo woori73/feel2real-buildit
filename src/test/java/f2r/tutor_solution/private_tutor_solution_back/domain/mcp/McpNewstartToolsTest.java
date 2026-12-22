@@ -207,7 +207,12 @@ class McpNewstartToolsTest {
 
   @SuppressWarnings("unchecked")
   McpGateway memberGateway() {
-    var gateway = gateway("newstart:read offline_access");
+    var gateway = gateway("newstart:read offline_access phone:member coord:draft");
+    var hand = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone.class);
+    when(hand.open(member)).thenReturn(true);
+    ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> hands = mock(ObjectProvider.class);
+    when(hands.getIfAvailable()).thenReturn(hand);
+    ReflectionTestUtils.setField(gateway, "memberPhone", hands);
     var gate = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate.class);
     when(gate.allows(member)).thenReturn(true);
     ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> provider = mock(ObjectProvider.class);
@@ -231,6 +236,32 @@ class McpNewstartToolsTest {
     var tools = names(memberGateway().tools(identity));
     // then
     assertThat(tools).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read");
+  }
+
+  @Test
+  @DisplayName("given 코디 손을 연 회원 when 연결에 코디 손 허용 then 회원용 설명의 코디 손 하나만 더 보이고 회원 길로 실행된다")
+  @SuppressWarnings("unchecked")
+  void memberPhoneUsesMemberRoute() throws Exception {
+    // given
+    var gateway = memberGateway();
+    var bridge = mock(CodiAgentMcp.class);
+    ObjectProvider<CodiAgentMcp> conductor = mock(ObjectProvider.class);
+    when(conductor.getIfAvailable()).thenReturn(bridge);
+    ReflectionTestUtils.setField(gateway, "conductor", conductor);
+    var identity = new McpOAuth.Identity("g", member, Set.of("newstart:read", "phone:member"));
+    var other = new McpOAuth.Identity("g", pupil, Set.of("newstart:read", "phone:member"));
+    when(bridge.member(org.mockito.ArgumentMatchers.eq(identity), org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("status", "OFF"));
+    // when
+    var tools = gateway.tools(identity);
+    var result = gateway.execute(identity, "codi_phone_step", json.createObjectNode());
+    // then
+    assertThat(names(tools)).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "codi_phone_step");
+    assertThat(tools.stream().filter(t -> "codi_phone_step".equals(t.get("name"))).findFirst().orElseThrow().get("description").toString())
+        .contains("사용자가 고른 앱만").doesNotContain("바로 한 번 전송");
+    assertThat(result).isEqualTo(Map.of("status", "OFF"));
+    org.mockito.Mockito.verify(bridge, org.mockito.Mockito.never()).external(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    assertThatThrownBy(() -> gateway.execute(identity, "codi_phone_screen", json.createObjectNode())).hasMessageContaining("tool_not_granted");
+    assertThatThrownBy(() -> gateway.execute(other, "codi_phone_step", json.createObjectNode())).hasMessageContaining("tool_not_granted");
   }
 
   @Test
@@ -288,6 +319,8 @@ class McpNewstartToolsTest {
     // given / when / then
     assertThat(McpOAuthController.memberScopes(List.of("catalog:read", "learning:read", "newstart:read", "offline_access")))
         .containsExactly("newstart:read", "offline_access");
+    assertThat(McpOAuthController.memberScopes(List.of("newstart:read", "offline_access", "phone:member")))
+        .containsExactly("newstart:read", "phone:member", "offline_access");
     assertThat(McpOAuthController.memberScopes(List.of("catalog:read", "offline_access"))).isEmpty();
   }
 

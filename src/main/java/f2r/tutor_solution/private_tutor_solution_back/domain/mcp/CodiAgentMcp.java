@@ -121,11 +121,16 @@ public class CodiAgentMcp {
   public f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot phoneHelper(Turn turn) {
     if (turn == null || phoneTasks == null) return null;
     try {
-      if (!phoneTasks.offered(turn.owner)) return null;
+      if (!phoneOffered(turn)) return null;
       return phoneTasks.snapshot(turn.owner);
     } catch (RuntimeException failure) {
       return f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(false);
     }
+  }
+
+  /** 이 턴에서 앱 제한이 없는 휴대폰 도구를 쓸 수 있는가. 회원 턴에는 주지 않는다. */
+  private boolean phoneOffered(Turn turn) {
+    return !turn.member && phoneTasks.offered(turn.owner);
   }
 
   /** 한 번의 phone_task 호출이 결과를 기다리는 시간. 공급자(호스티드 MCP)의 도구 호출 한도보다 짧게 두고, 넘으면 RUNNING을 준다. */
@@ -239,27 +244,69 @@ public class CodiAgentMcp {
   private volatile CodiPhoneBatch batch;
 
   private CodiPhoneBatch batch() {
-    if (batch == null) batch = new CodiPhoneBatch(phoneTasks, java.time.Clock.systemUTC(), () -> {
-      try {
-        Thread.sleep(400);
-      } catch (InterruptedException interrupted) {
-        Thread.currentThread().interrupt();
-      }
-    });
+    if (batch == null) batch = new CodiPhoneBatch(phoneTasks, java.time.Clock.systemUTC(), CodiAgentMcp::shortPause);
     return batch;
+  }
+
+  private static void shortPause() {
+    try {
+      Thread.sleep(400);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<
+      f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> memberPhone;
+
+  /** 회원이 켜 두고 고른 앱만. 동작마다 다시 확인하므로 회원이 끄면 묶음 중간에도 바로 멈춘다. */
+  private CodiPhoneBatch.Hand memberHand(McpOAuth.Identity identity) {
+    return (owner, grant, screenId, node, action, value, picture) ->
+        phoneTasks.memberDirectStep(owner, grant, screenId, node, action, value, memberApps(identity));
+  }
+
+  private Map<String, String> memberApps(McpOAuth.Identity identity) {
+    var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+    return phone == null ? Map.of() : phone.allowed(identity.principal());
+  }
+
+  /** 회원의 AI 비서가 부른 코디 손(원장 승인 2026-12-22). 회원이 켜지 않았으면 휴대폰에 아무것도 묻지 않는다. */
+  public Object member(McpOAuth.Identity identity, JsonNode args) {
+    var apps = memberApps(identity);
+    if (apps.isEmpty() || phoneTasks == null)
+      return Map.of("status", "OFF", "summary", "코디 손이 꺼져 있어요. 사용자가 코디의 「내 폰 연결」에서 쓸 앱을 고르고 직접 켜야 해요.",
+          "setupUrl", oauth.base() + "/codi/phone");
+    if (!phoneTasks.offered(identity.principal().userId()))
+      return Map.of("status", "OFF", "summary", "휴대폰 조작이 지금 꺼져 있어요.");
+    var hand = memberHand(identity);
+    // 화면 사진은 회원 길에서 주지 않는다: 고른 앱 밖의 것이 함께 찍힐 수 있다.
+    var asked = args.isObject() ? ((tools.jackson.databind.node.ObjectNode) args.deepCopy()).put("includeScreenshot", false) : args;
+    @SuppressWarnings("unchecked")
+    var reply = (Map<String, Object>) (args.has("steps")
+        ? phoneSteps(identity, asked, hand, new CodiPhoneBatch(hand, java.time.Clock.systemUTC(), CodiAgentMcp::shortPause))
+        : phoneStep(identity, asked, hand));
+    reply.put("allowedApps", List.copyOf(apps.values()));
+    if ("HUMAN_REQUIRED".equals(reply.get("stepOutcome")))
+      reply.put("note", "보내기·결제·삭제·로그인은 누르지 않습니다. 사용자에게 휴대폰에서 직접 눌러 달라고 짧게 부탁하세요.");
+    return reply;
   }
 
   /** 외부 비서가 정한 동작 묶음. 화면 번호 없이 단추 이름으로 찾고, 어긋나면 멈춘 자리의 화면을 돌려준다. */
   private Object externalPhoneSteps(McpOAuth.Identity identity, JsonNode args) {
+    return phoneSteps(identity, args, phoneTasks::directStep, batch());
+  }
+
+  private static Object phoneSteps(McpOAuth.Identity identity, JsonNode args, CodiPhoneBatch.Hand hand, CodiPhoneBatch batch) {
     var steps = CodiPhoneBatch.parse(args);
     if (steps == null || args.has("screenId") || args.has("node") || args.has("action") || args.has("value")
         || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
       throw McpOAuth.error(400, "invalid_phone_steps");
     long owner = identity.principal().userId();
-    var ran = batch().run(owner, identity.grantId(), steps);
+    var ran = batch.run(owner, identity.grantId(), steps);
     var last = ran.last();
     boolean picture = args.path("includeScreenshot").asBoolean(true);
-    if (picture && last.screenId() != null) last = phoneTasks.directStep(owner, identity.grantId(), null, null, "screen", "", true);
+    if (picture && last.screenId() != null) last = hand.directStep(owner, identity.grantId(), null, null, "screen", "", true);
     var reply = directReply(last, picture);
     reply.put("stepOutcome", ran.stopped() == null ? "STEPS_DONE" : ran.stopped());
     reply.put("steps", ran.steps());
@@ -270,6 +317,10 @@ public class CodiAgentMcp {
 
   private Object externalPhoneStep(McpOAuth.Identity identity, JsonNode args) {
     if (args.has("steps")) return externalPhoneSteps(identity, args);
+    return phoneStep(identity, args, phoneTasks::directStep);
+  }
+
+  private static Object phoneStep(McpOAuth.Identity identity, JsonNode args, CodiPhoneBatch.Hand hand) {
     var id = args.path("screenId");
     var node = args.path("node");
     var input = args.path("value");
@@ -292,7 +343,7 @@ public class CodiAgentMcp {
         || (args.has("action") && !args.path("action").isString())
         || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
       throw McpOAuth.error(400, "invalid_phone_step");
-    var step = phoneTasks.directStep(identity.principal().userId(), identity.grantId(),
+    var step = hand.directStep(identity.principal().userId(), identity.grantId(),
         id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
     var reply = directReply(step, args.path("includeScreenshot").asBoolean(true));
     return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
@@ -614,6 +665,8 @@ public class CodiAgentMcp {
     /** 이번 요청에 모델이 볼 도구 이름(서버별). {@link CodiAgentMcp#visibleTools}. */
     public Map<String, List<String>> visibleTools() { return CodiAgentMcp.this.visibleTools(this); }
 
+    /** 카페 감사회원의 턴. 휴대폰은 고른 앱에서만 움직이는 회원 길로만 쓴다. */
+    private boolean member;
     private String ownerRequest;
     private boolean robotCommandUsed;
     private boolean deviceConsentRequested;
@@ -727,6 +780,8 @@ public class CodiAgentMcp {
     var identity = identity(grant, owner.userId(), academy);
     var turn = new Turn(grant, owner.userId(), academy, identity.scopes(),
         identity.scopes().containsAll(McpOAuthController.codiScopes(oauth.scopes(owner))));
+    var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+    turn.member = phone != null && phone.member(owner);
     live.put(turn.bearer, turn);
     return turn;
   }
@@ -820,7 +875,7 @@ public class CodiAgentMcp {
     if (turn != null && !turn.attachments().isEmpty() && wikiMaterials != null && wikiConsent(identity)
         && identity.scopes().contains(McpOAuth.COORD_DRAFT))
       available.add(CodiWikiMaterials.hitDefinition());
-    if (turn != null && phoneTasks != null && phoneTasks.offered(turn.owner)) {
+    if (turn != null && phoneTasks != null && phoneOffered(turn)) {
       available.add(phoneTaskDefinition());
       available.add(phoneScreenReadDefinition());
       available.add(phoneAskAssistantDefinition());
@@ -1265,7 +1320,7 @@ public class CodiAgentMcp {
    */
   private ToolReply phoneTask(Turn turn, JsonNode args) {
     if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
-    if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
+    if (phoneTasks == null || !phoneOffered(turn)) throw McpOAuth.error(403, "tool_not_granted");
     String goal = args.path("goal").asText("").strip();
     if (goal.isEmpty() || goal.length() > 1000) throw McpOAuth.error(400, "invalid_goal");
     // 원장이 시킨 일은 다시 묻지 않고 바로 시작한다(원장 2026-12-16 「내가 시킨 것을 또 승인 누르는 것은 불필요」).
@@ -1399,7 +1454,7 @@ public class CodiAgentMcp {
    */
   private ToolReply phoneScreenRead(Turn turn, JsonNode args) {
     if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
-    if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
+    if (phoneTasks == null || !phoneOffered(turn)) throw McpOAuth.error(403, "tool_not_granted");
     if (!args.isEmpty()) throw McpOAuth.error(400, "no_arguments");
     var read = phoneTasks.readScreen(turn.owner);
     var reply = screenReadReply(read);
@@ -1425,7 +1480,7 @@ public class CodiAgentMcp {
    */
   private ToolReply phoneAskAssistant(Turn turn, JsonNode args) {
     if (live.get(turn.bearer) != turn) throw McpOAuth.error(401, "invalid_token");
-    if (phoneTasks == null || !phoneTasks.offered(turn.owner)) throw McpOAuth.error(403, "tool_not_granted");
+    if (phoneTasks == null || !phoneOffered(turn)) throw McpOAuth.error(403, "tool_not_granted");
     String question = args.path("question").asText("").strip();
     if (question.isEmpty() || question.length() > 200) throw McpOAuth.error(400, "invalid_question");
     if (turn.tainted())

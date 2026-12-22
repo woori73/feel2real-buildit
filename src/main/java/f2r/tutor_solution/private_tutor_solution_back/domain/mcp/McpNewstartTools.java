@@ -62,9 +62,9 @@ final class McpNewstartTools {
     return scopes.contains(SCOPE) && "ADMIN".equals(role);
   }
 
-  /** 연결 범위가 지피지기 읽기뿐인가. 그 연결에는 쓸 수 없는 다른 도구를 보여 주지 않는다. */
+  /** 연결 범위가 지피지기 읽기(와 회원용 코디 손)뿐인가. 그 연결에는 쓸 수 없는 다른 도구를 보여 주지 않는다. */
   static boolean newstartOnly(Set<String> scopes) {
-    return scopes.contains(SCOPE) && Set.of(SCOPE, "offline_access").containsAll(scopes);
+    return scopes.contains(SCOPE) && Set.of(SCOPE, "offline_access", McpOAuth.PHONE_MEMBER).containsAll(scopes);
   }
 
   /** 1:1 비대면 상담 한 건을 정리한 비공개 사례이거나, 상담 답을 점검한 운영자 메모(CONFLICT_REVIEW)인가. */

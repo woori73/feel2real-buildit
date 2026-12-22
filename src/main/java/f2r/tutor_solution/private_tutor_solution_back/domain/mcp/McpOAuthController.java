@@ -50,6 +50,7 @@ public class McpOAuthController {
           Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
           Map.entry("assistant-room:write", "비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 (방 만들기·글 올리기·다른 AI 글 읽기, 글 수정·삭제 불가)"),
           Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
+          Map.entry(McpOAuth.PHONE_MEMBER, "코디 손: 내가 직접 켜고 고른 앱에서만 화면을 읽고 누르기 (보내기·결제·삭제는 내가 직접)"),
           Map.entry("offline_access", "30일 동안 연결 자동 갱신"));
 
   private final McpOAuth oauth;
@@ -106,6 +107,9 @@ public class McpOAuthController {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> codiMembers;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> memberPhone;
+
   @GetMapping("/mcp/oauth/authorize")
   public String consent(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -134,7 +138,9 @@ public class McpOAuthController {
     model.addAttribute("scopeLabels", SCOPE_LABELS);
     // 요청 scope와 상관없이 이 계정이 허용할 수 있는 범위를 모두 보여 주고, 요청한 범위는 미리 체크한다.
     // (scope 칸이 없는 비서는 scopes_supported의 첫 항목 하나만 보내기도 한다 — 원장이 화면에서 고른다.)
-    List<String> scopes = oauth.scopes(p);
+    var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+    boolean hand = phone != null && phone.open(p);
+    List<String> scopes = oauth.scopes(p).stream().filter(scope -> hand || !McpOAuth.PHONE_MEMBER.equals(scope)).toList();
     model.addAttribute("scopes", scopes);
     boolean member = codiMembers != null && codiMembers.getIfAvailable() != null
         && codiMembers.getIfAvailable().allows(p);
@@ -211,7 +217,7 @@ public class McpOAuthController {
   /** 카페 감사회원 연결 범위: 지피지기 읽기와 연결 유지만. */
   static List<String> memberScopes(List<String> allowed) {
     if (!allowed.contains(McpNewstartTools.SCOPE)) return List.of();
-    return java.util.stream.Stream.of(McpNewstartTools.SCOPE, "offline_access").filter(allowed::contains).toList();
+    return java.util.stream.Stream.of(McpNewstartTools.SCOPE, McpOAuth.PHONE_MEMBER, "offline_access").filter(allowed::contains).toList();
   }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */

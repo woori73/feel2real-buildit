@@ -263,6 +263,17 @@ public interface PhoneTaskRunner {
     return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
   }
 
+  /** 연결된 휴대폰에 깔린 앱 {패키지: 이름}. 연결돼 있지 않으면 빈 값. */
+  default Map<String, String> installedApps(long userId) {
+    return Map.of();
+  }
+
+  /** 회원용 코디 손: 회원이 고른 앱 {패키지: 이름}에서만 읽고 누른다. 보내기·결제·삭제는 누르지 않는다(회원이 휴대폰에서 직접). */
+  default DirectStep memberDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, Map<String, String> apps) {
+    return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
   /** Browser-only delegation: restrict every observation and action to owner-approved app packages. */
   default DirectStep scopedDirectStep(long userId, String grantId, String screenId, Integer node,
       String action, String value, java.util.Set<String> packages) {

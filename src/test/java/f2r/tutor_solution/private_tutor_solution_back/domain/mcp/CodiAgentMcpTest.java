@@ -45,6 +45,70 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void givenMemberPhone_whenAssistantCalls_thenOffStopsAndOnUsesPickedAppsOnly() {
+    // given
+    var member = new AuthenticatedPrincipal(70L, "member", "STUDENT");
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(70L)).thenReturn(true);
+    var read = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "메시지", "a.b", "대화", List.of(), null);
+    when(phone.memberDirectStep(org.mockito.ArgumentMatchers.eq(70L), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(Map.of("a.b", "메시지"))))
+        .thenAnswer(call -> new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.DirectStep(read, switch ((String) call.getArgument(4)) {
+          case "screen" -> "READY";
+          case "tap" -> "HUMAN_REQUIRED";
+          default -> "ACTED";
+        }, "id", List.of()));
+    var picks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(picks);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "memberPhone", provider);
+    when(oauth.base()).thenReturn("https://feel2real.co.kr");
+    var identity = new McpOAuth.Identity("grant", member, Set.of("phone:member"));
+
+    // when: 꺼져 있을 때
+    when(picks.allowed(member)).thenReturn(Map.of());
+    var off = (Map<String, Object>) bridge.member(identity, json.createObjectNode());
+    // when: 켜고 앱을 고른 뒤
+    when(picks.allowed(member)).thenReturn(Map.of("a.b", "메시지"));
+    var tap = (Map<String, Object>) bridge.member(identity, json.readTree("{\"screenId\":\"id\",\"node\":3,\"includeScreenshot\":true}"));
+    var steps = (Map<String, Object>) bridge.member(identity, json.readTree("{\"steps\":[{\"action\":\"open_app\",\"value\":\"메시지\"},{\"action\":\"scroll\",\"value\":\"down\"}]}"));
+
+    // then
+    assertThat(off).containsEntry("status", "OFF").containsEntry("setupUrl", "https://feel2real.co.kr/codi/phone");
+    assertThat(tap).containsEntry("stepOutcome", "HUMAN_REQUIRED").containsEntry("allowedApps", List.of("메시지"));
+    assertThat(tap.get("note").toString()).contains("직접 눌러");
+    assertThat(steps).containsEntry("stepOutcome", "STEPS_DONE");
+    org.mockito.Mockito.verify(phone, org.mockito.Mockito.never()).directStep(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenMemberTurn_whenCheckingPhone_thenUnscopedPhoneToolsAreNotOffered() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(1L)).thenReturn(true);
+    when(phone.snapshot(1L)).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true));
+    var picks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(picks);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "memberPhone", provider);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    // when / then
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.phoneHelper(turn)).isNotNull();
+    }
+    when(picks.member(owner)).thenReturn(true);
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.phoneHelper(turn)).isNull();
+    }
+  }
+
+  @Test
   void givenNoticeWithTransportFields_whenProposedOrReopened_thenCardShowsOnlyTitleAndBody() throws Exception {
     String name = McpGateway.SAVE_PARENT_NOTICE_DRAFT;
     var identity = new McpOAuth.Identity("grant", owner, Set.of("parent-notice:draft"));

@@ -40,12 +40,21 @@ final class CodiPhoneBatch {
 
   private record Note(String text, Instant until) {}
 
-  private final PhoneTaskRunner phone;
+  /** 한 동작을 실제로 실행하는 쪽. 원장 길과 회원 길이 같은 묶음 규칙을 쓴다. */
+  interface Hand {
+    DirectStep directStep(long owner, String grant, String screenId, Integer node, String action, String value, boolean picture);
+  }
+
+  private final Hand phone;
   private final Clock clock;
   private final Runnable pause;
   private final Map<String, Map<String, Note>> notes = new ConcurrentHashMap<>();
 
   CodiPhoneBatch(PhoneTaskRunner phone, Clock clock, Runnable pause) {
+    this(phone::directStep, clock, pause);
+  }
+
+  CodiPhoneBatch(Hand phone, Clock clock, Runnable pause) {
     this.phone = phone;
     this.clock = clock;
     this.pause = pause;
