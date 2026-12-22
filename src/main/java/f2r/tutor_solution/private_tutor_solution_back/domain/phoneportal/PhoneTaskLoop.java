@@ -31,6 +31,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class PhoneTaskLoop implements PhoneTaskRunner {
   static final int MAX_SCREENSHOTS = 3;
+  /** 사용자가 코디 앱 알림에서 화면 공유를 멈췄을 때 코디 손이 주는 거절 이유(0.4.64+). */
+  static final String SHARE_PAUSED = "share_paused";
   static final Duration APPROVAL_WINDOW = Duration.ofMinutes(10);
   /** phone_done 결과 글 상한(다른 AI 비서 앱의 답을 옮겨 적을 수 있게 넉넉히). */
   static final int RESULT_LIMIT = 2_000;
@@ -165,6 +167,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return modelPlanningEnabled;
   }
 
+  /** 연 앱이 앞에 뜰 때까지 다시 읽는 횟수(한 번에 settle-ms, 운영 약 4초 + 왕복). */
+  private static final int DIRECT_OPEN_POLLS = 6;
   private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
   private static final Duration DIRECT_COMMAND_WAIT = Duration.ofSeconds(5);
   private static final String DIRECT_ORIGIN = "external-single-step";
@@ -1796,7 +1800,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         boolean spot = "focus_spot".equals(action);
         boolean targeted = "tap".equals(action) || "long_press".equals(action) || (typing && node != null);
         var target = node == null ? null : screen.node(node);
-        if (reservation.cancelled || !issued || !sameDirectScreen(previous.screen(), screen)
+        // 앱 열기는 앞 화면을 누르지 않는다: 비서 대화창처럼 글이 계속 바뀌는 화면 앞에서도 연다. 승인 앱 고정 연결은
+        // 다른 비서가 그 사이 화면을 읽었거나 2분이 지나도 승인된 그 앱만 연다(비서방 #2198·#2204).
+        boolean opening = "open_app".equals(action);
+        if (reservation.cancelled || (!issued && !(opening && packages != null))
+            || (!opening && !sameDirectScreen(previous.screen(), screen))
             || (targeted && (node == null || previous.screen().node(node) == null
                 || !previous.screen().node(node).equals(target)))) {
           outcome = "STALE";
@@ -1828,7 +1836,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             log(userId, runId, 1, event, "command_sent");
             settle();
             screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
-            outcome = "tap".equals(action) ? "TAPPED" : "ACTED";
+            for (int i = 0; opening && packages != null && i < DIRECT_OPEN_POLLS && !reservation.cancelled
+                && !value.equals(screen.packageName()); i++) {
+              settle();
+              screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+            }
+            boolean notShown = opening && packages != null && !value.equals(screen.packageName());
+            outcome = notShown ? "UNCONFIRMED" : "tap".equals(action) ? "TAPPED" : "ACTED";
           }
         }
       }
@@ -1839,7 +1853,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         String id = UUID.randomUUID().toString();
         directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW), pictureDigest(jpeg)));
         log(userId, runId, attempted ? 1 : 0, event, "outside_web_scope");
-        var hidden = new ScreenRead(Status.DONE, "승인한 앱 밖이거나 사람이 직접 처리할 화면입니다.", false,
+        var hidden = new ScreenRead(Status.DONE, outsideScope(packages.contains(screen.packageName()), action, outcome), false,
             "", "", "", List.of(), null);
         return new DirectStep(hidden, "OUTSIDE_SCOPE", id, List.of());
       }
@@ -1865,11 +1879,22 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (off) access.markNeeded(userId, "");
       log(userId, runId, 0, event, "refused");
       return DirectStep.unavailable(Status.FAILED, refusal(refused.getMessage(), off),
-          off, Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
+          off, !attempted && SHARE_PAUSED.equals(refused.getMessage()) ? "SHARE_PAUSED" : Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
               .contains(refused.getMessage()) ? refused.getMessage() : attempted ? "UNCONFIRMED" : "UNAVAILABLE");
     } finally {
       running.remove(userId, reservation);
     }
+  }
+
+  /** 승인 앱 밖 화면을 가린 이유와 다음 할 일. 앞에 있는 다른 앱의 이름·글은 알리지 않는다. */
+  static String outsideScope(boolean approvedApp, String action, String outcome) {
+    if (approvedApp) return "로그인·비밀번호가 있는 화면이라 가렸어요. 사용자가 직접 처리해야 합니다.";
+    if ("open_app".equals(action)) return switch (outcome) {
+      case "ACTED", "UNCONFIRMED" -> "앱 열기를 보냈지만 그 앱이 아직 앞에 보이지 않아요. 잠시 뒤 「현재 화면 읽기」를 한 번 눌러 확인하세요.";
+      case "TARGET_UNAVAILABLE" -> "이 휴대폰에서 그 앱을 찾지 못해 열지 않았어요. 다른 승인된 앱을 고르세요.";
+      default -> "앱을 열지 않았어요. 「현재 화면 읽기」를 누른 뒤 다시 여세요.";
+    };
+    return "지금 휴대폰 앞에는 승인한 앱이 아닌 화면이 있어 내용을 가렸어요. 오류가 아닙니다. 아래 「승인된 앱 열기」에서 앱을 여세요.";
   }
 
   private static boolean webScopeVisible(PhoneScreen screen, java.util.Set<String> packages) {
@@ -1939,7 +1964,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
 
   private static final java.util.regex.Pattern DIRECT_SEND = java.util.regex.Pattern.compile(
-      "(?i)^(전송|보내기|발송|질문하기|send|ask)$");
+      "(?i)^((메시지|메세지|질문|채팅|프롬프트)\\s*[을를]?\\s*)?(전송|보내기|발송)$|^질문하기$|^send(\\s+(message|prompt|question))?$|^ask$"); // 앱 HandsWire.SEND_LABEL과 같게 둔다
 
   private static String directLabel(PhoneScreen.Node target) {
     String label = target.actionText().isBlank() ? target.hint() : target.actionText();
@@ -2073,6 +2098,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         links.call(userId, PortalProtocol.launch(waiting.screen().packageName()), DIRECT_COMMAND_WAIT);
         settle();
         now = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+        for (int i = 0; i < DIRECT_OPEN_POLLS && !task.cancelled && !sameSendContent(waiting.screen(), now); i++) {
+          settle();
+          now = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+        }
       }
       var target = now.node(waiting.node());
       boolean unchanged = sameDirectScreen(waiting.screen(), now) && waiting.screen().nodes().equals(now.nodes());
@@ -3040,6 +3069,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    */
   private static String refusal(String message, boolean off) {
     String text = message == null ? "" : message;
+    if (SHARE_PAUSED.equals(text))
+      return "사용자가 코디 손 화면 공유를 멈췄어요. 휴대폰 알림의 [다시 공유]를 누르면 이어서 할 수 있어요. 알림이 안 보이면 휴대폰 설정에서 코디 알림을 켜 주세요.";
     if (off)
       return "휴대폰의 「코디 도우미」 화면 조작 권한(접근성)이 지금 꺼져 있어요(방금 휴대폰에 다시 확인함). 화면에 뜬 카드의 [켜기]를 누르고"
           + " 「코디 도우미」를 「사용 중」으로 켜 주세요. 켜지면 하던 일을 바로 이어 가요.";

@@ -263,6 +263,8 @@ public class CodiAgentMcp {
         id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
     var reply = screenReadReply(step.screen());
     reply.put("stepOutcome", step.outcome());
+    // 사진을 일부러 빼고 물었을 때는 「앱이 사진을 막았다」가 아니다.
+    if (!args.path("includeScreenshot").asBoolean(true)) reply.remove("note");
     if (step.approval() != null) {
       long owner = identity.principal().userId();
       try {

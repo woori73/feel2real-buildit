@@ -146,6 +146,22 @@ final class HandsWire {
   private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
       "tap", "swipe", "long_press", "drag", "global", "app", "app/deep-link", "keyboard/input", "keyboard/enter", "keyboard/input_focused", "keyboard/focus_at", "button/send_approved"));
 
+  /** 원장이 승인한 뒤 누를 수 있는 전송 단추 이름(서버 PhoneTaskLoop.DIRECT_SEND와 같게 둔다). */
+  private static final java.util.regex.Pattern SEND_LABEL = java.util.regex.Pattern.compile(
+      "(?i)^((메시지|메세지|질문|채팅|프롬프트)\\s*[을를]?\\s*)?(전송|보내기|발송)$|^질문하기$|^send(\\s+(message|prompt|question))?$|^ask$");
+
+  static boolean sendLabel(String label) {
+    return label != null && SEND_LABEL.matcher(label.trim()).matches();
+  }
+
+  /** AccessibilityWindowInfo.TYPE_APPLICATION·TYPE_SYSTEM 값. */
+  static final int APP_WINDOW = 1, SYSTEM_WINDOW = 3;
+
+  /** 글을 쓰는 중일 수 있는 창인가: 입력 초점을 가진 앱 창·시스템 창(비서가 떠 있는 창)만, 키보드·접근성 덧창·분할선은 뺀다. */
+  static boolean typingWindow(int windowType, boolean focused) {
+    return focused && (windowType == APP_WINDOW || windowType == SYSTEM_WINDOW);
+  }
+
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
   static boolean acts(String method) {
     return method != null && ACTIONS.contains(method);
