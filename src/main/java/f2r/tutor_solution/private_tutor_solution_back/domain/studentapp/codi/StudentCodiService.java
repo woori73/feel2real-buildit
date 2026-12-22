@@ -260,8 +260,6 @@ public class StudentCodiService {
     out.put("credits", ((List<Map<String, Object>>) weekly.get("reflected")).stream()
         .filter(r -> r.get("credit") != null && r.get("featureKey") != null)
         .collect(Collectors.toMap(r -> (String) r.get("featureKey"), r -> (String) r.get("credit"), (x, y) -> x)));
-    // TODO(#1640): CodiAssistantCatalog(비서 목록·한국어 이름·설치하기)가 main에 들어오면 같은 목록을 여기서 내려준다.
-    out.put("assistants", List.of());
     return out;
   }
 
