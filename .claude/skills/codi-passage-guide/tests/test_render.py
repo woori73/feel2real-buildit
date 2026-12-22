@@ -62,6 +62,13 @@ def test_english_marks_and_escapes():
     assert out.count('class="br"') == 2
 
 
+def test_blanked_hides_marked_words():
+    # given 핵심 표시가 하나인 지문 / when 비우면 / then 그 말만 사라지고 번호가 붙는다
+    out = render.blanked(sample())
+    assert "do not notice" not in out and '<span class="blank">1</span>' in out
+    assert "However, they grow slowly." in out and "[" not in out
+
+
 def test_num_and_section():
     # given 값 / when 그리면 / then 정해진 모양이다
     assert render.num(3) == '<span class="n">3</span>'
@@ -71,7 +78,7 @@ def test_num_and_section():
 def test_page_and_document_have_all_sections():
     # given 지문 두 개 / when 문서로 만들면 / then 여섯 부분이 지문마다 있다
     out = render.document([sample(), sample()])
-    for title in ("글의 흐름", "전문 해석", "구문·어법", "내신에 나올 요소", "어휘", "확인 문제"):
+    for title in ("글의 흐름", "전문 해석", "구문·어법", "내신에 나올 요소", "어휘", "빈칸 채우며 다시 읽기", "확인 문제"):
         assert out.count(f"<h2>{title}</h2>") == 2
     assert render.page(sample()).startswith("<article>")
 

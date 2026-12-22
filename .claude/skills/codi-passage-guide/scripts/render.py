@@ -79,6 +79,15 @@ def english(en):
     return re.sub(r"[\[\]]", lambda m: f'<i class="br">{m[0]}</i>', t)
 
 
+def blanked(d):
+    """시험에 나올 곳을 비운 원문."""
+    count = iter(range(1, 1000))
+    text = " ".join(c["en"] for s in d["sentences"] for c in s["chunks"])
+    parts = re.split(r"\{\{(.+?)\}\}", text)
+    return "".join(f'<span class="blank">{next(count)}</span>' if i % 2 else esc(plain(t))
+                   for i, t in enumerate(parts))
+
+
 def num(n):
     return f'<span class="n">{n}</span>'
 
@@ -123,6 +132,7 @@ def page(d):
 {section("구문·어법", f'<ul class="gram">{gram}</ul>')}
 {section("내신에 나올 요소", f'<table class="exam">{exam}</table>')}
 {section("어휘", f'<ul class="voc">{voc}</ul>', "keep new")}
+{section("빈칸 채우며 다시 읽기", f'<p class="again">{blanked(d)}</p><p class="ans">답은 1쪽 노란 표시를 차례대로 확인하세요.</p>', "keep")}
 {section("확인 문제", f'<ol class="quiz">{quiz}</ol><p class="ans"><em>정답</em>{ans}</p>', "keep")}
 </article>"""
 
@@ -166,6 +176,8 @@ h2{font-size:11.5pt;color:var(--leaf);border-bottom:1.5px solid var(--leaf);padd
 .exam .w{width:62px;white-space:nowrap}.exam p{color:var(--muted)}
 .voc{columns:2;column-gap:26px}.voc li{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--line);
 break-inside:avoid}.voc b{min-width:82px}.voc small{margin-left:auto;color:var(--muted);text-align:right}
+.again{font:10.8pt/2.05 'Source Sans 3','Segoe UI','Helvetica Neue',Arial,sans-serif}
+.blank{display:inline-block;width:84px;border-bottom:1.2px solid var(--ink);color:var(--leaf);font-size:7.6pt;font-weight:700;line-height:1.3;padding-left:2px}
 .quiz{counter-reset:q}.quiz li{counter-increment:q;padding:3px 0 5px 20px;position:relative}
 .quiz li::before{content:counter(q);position:absolute;left:0;font-weight:700;color:var(--leaf)}
 .quiz em{color:var(--muted);font-size:8.4pt}
