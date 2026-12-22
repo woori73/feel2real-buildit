@@ -1090,7 +1090,7 @@ class PhoneTaskLoopTest {
     var front = new String[] {state("홈", button("검색", 300))};
     var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("tap", params -> {
       front[0] = state("검색", button("도움말", 300));
-      return "ok";
+      return "\"ok\"";
     });
     var loop = loop(5, 60);
     org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
@@ -1137,7 +1137,7 @@ class PhoneTaskLoopTest {
     var front = new String[] {stateIn(pkg, "계산기", button("1", 300))};
     var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("tap", params -> {
       front[0] = stateIn(pkg, "계산기", text("1", 300), button("2", 600));
-      return "ok";
+      return "\"ok\"";
     });
     var loop = loop(5, 60);
     var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
@@ -1153,7 +1153,7 @@ class PhoneTaskLoopTest {
   @Test
   void givenExternalAgentChoosesBack_whenDirectStepRuns_thenOneGlobalCommandAndNoBrain() {
     // given
-    var phone = phone(7, state("앱", button("검색", 300))).answer("global", params -> "ok");
+    var phone = phone(7, state("앱", button("검색", 300))).answer("global", params -> "\"ok\"");
     var loop = loop(5, 60);
     var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
 
@@ -1213,7 +1213,7 @@ class PhoneTaskLoopTest {
     // given
     var search = node("android.widget.EditText", "", "검색어 입력", "", 300, true, true, false);
     var current = state("검색", search).replace("\"keyboardVisible\":false", "\"keyboardVisible\":true");
-    var phone = phone(7, current).answer("keyboard/input", params -> "ok");
+    var phone = phone(7, current).answer("keyboard/input", params -> "\"ok\"");
     var loop = loop(5, 60);
     var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
 

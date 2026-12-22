@@ -341,6 +341,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.*"
           --tests "*McpToolParityTest"
           --tests "*LgMcpTest"
           --tests "*LgThinQTest"
