@@ -158,7 +158,7 @@ def exam(pack, guide, profile):
     first = f'<div class="q"><p class="st">{esc(pack["lead"])}</p><div class="box en">{pack["passage"]}</div></div>'
     out = ""
     for i, p in enumerate(pages):
-        h = head(guide, "예상문제", f'{profile["school"]} 맞춤 · 이름 ______________') if i == 0 else ""
+        h = head(guide, "기출예상문제", f'{profile["school"]} 맞춤 · 이름 ______________') if i == 0 else ""
         out += f'<div class="side">{h}<div class="two">{first if i == 0 else ""}{"".join(p)}</div></div>'
     return out
 
@@ -176,7 +176,7 @@ def answers(pack, guide, profile):
     pick = " ".join(f'{num(c["s"])}<b>{esc(c["right"])}</b>&ensp;' for c in pack["choices"])
     table = f'<table class="tb"><tr><th>문항</th><th>출제 방식</th><th>기출에서 확인한 곳</th></tr>{rows}</table>'
     return (f'<div class="side">{head(guide, "정답과 해설", profile["school"] + " 맞춤")}'
-            f'{section("예상문제", f"""<ol class="so">{sol}</ol>""")}'
+            f'{section("기출예상문제", f"""<ol class="so">{sol}</ol>""")}'
             f'{section("워크북", f"<p><b>1단계</b> {voc}</p><p><b>2단계·4단계</b> 해설서의 해석과 본문</p><p><b>3단계</b> {pick}</p>")}'
             f'{section("문항마다 따른 학교 출제 방식", table)}</div>')
 
@@ -209,7 +209,7 @@ def main(argv=None):
     out.write_text(document(pack, guide, profile), encoding="utf-8")
     print(out)
     if a.pdf:
-        js = render.PDF_JS.replace("코디 지문 해설서", "코디 워크북·예상문제")
+        js = render.PDF_JS.replace("코디 지문 해설서", "코디 워크북·기출예상문제")
         js = js.replace("`${Math.floor(i/2)+1}번째 지문 ${i%2+1}쪽`", "`${i+1}쪽`")
         pdf = out.with_suffix(".pdf")
         if subprocess.run(["node", "-e", js, str(out), str(pdf)]).returncode:
