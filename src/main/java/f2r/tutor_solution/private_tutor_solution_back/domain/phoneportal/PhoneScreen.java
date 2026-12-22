@@ -32,6 +32,12 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
       if (actionText == null) actionText = label;
     }
 
+    /** 번호만 빼고 모두 같은 요소인가(글·종류·자리·상태). */
+    boolean sameSpot(Node other) {
+      return other != null && new Node(other.n, type, label, hint, resourceId, left, top, right, bottom, clickable, editable,
+          password, scrollable, actionText, focusable, focused).equals(other);
+    }
+
     public Node(int n, String type, String label, String hint, String resourceId, int left, int top, int right, int bottom,
         boolean clickable, boolean editable, boolean password, boolean scrollable, String actionText) {
       this(n, type, label, hint, resourceId, left, top, right, bottom, clickable, editable, password, scrollable, actionText, false, false);

@@ -1227,6 +1227,74 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenLateSuggestionShiftsNumbers_whenTappingSameButton_thenTapsThatButton() {
+    // given: 계산기를 연 뒤 「12+34」 붙여넣기 제안이 늦게 떠서 버튼 번호가 하나씩 밀린다(2026-12-22 버드 실사용)
+    String calculator = "com.sec.android.app.popupcalculator";
+    var chip = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = phone(7, "").answer("state", params -> chip.get()
+        ? stateIn(calculator, "계산기", button("12+34", 100), button("C", 500), button("7", 800))
+        : stateIn(calculator, "계산기", button("C", 500), button("7", 800)));
+    var loop = loop(5, 60);
+    var packages = java.util.Set.of(calculator);
+    var read = loop.scopedDirectStep(7, "bird", null, null, "screen", "", packages);
+    var clear = read.targets().stream().filter(t -> t.label().equals("C")).findFirst().orElseThrow();
+    chip.set(true);
+
+    // when
+    var tapped = loop.scopedDirectStep(7, "bird", read.screenId(), clear.node(), "tap", "", packages);
+
+    // then: 번호가 아니라 보았던 그 버튼(같은 글·같은 자리)을 한 번 누른다
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+    var shifted = tapped.targets().stream().filter(t -> t.label().equals("C")).findFirst().orElseThrow();
+    assertThat(shifted.node()).isNotEqualTo(clear.node());
+  }
+
+  @Test
+  void givenLiveQuotesInTitle_whenTappingUnchangedName_thenTapsButOtherTitleStaysStale() {
+    // given: 시세 목록을 모은 글이 제목으로 읽혀 장중에 숫자만 계속 바뀐다(2026-12-22 하나증권 실사용)
+    var title = new java.util.concurrent.atomic.AtomicReference<>("위메이드 38,683 16,620 5 130 0.78% 애플 785 342.40");
+    var phone = phone(7, "").answer("state", params ->
+        stateIn("com.example.stock", "증권", text(title.get(), 60), button("위메이드", 300)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int name = read.targets().stream().filter(t -> t.label().equals("위메이드")).findFirst().orElseThrow().node();
+    title.set("위메이드 39,102 16,590 5 160 0.96% 애플 789 342.37");
+
+    // when
+    var tapped = loop.directStep(7, "muse", read.screenId(), name, "tap", "", false);
+
+    // then
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    // 이름이 바뀐 제목, 숫자가 조금 든 제목(1반 → 2반 대화방)은 다른 화면으로 본다
+    for (String[] change : new String[][] {{"위메이드 38,683 16,620 5 130 0.78%", "넷마블 38,683 16,620 5 130 0.78%"}, {"1반", "2반"}}) {
+      title.set(change[0]);
+      var before = loop.directStep(7, "muse", null, null, "screen", "", false);
+      title.set(change[1]);
+      assertThat(loop.directStep(7, "muse", before.screenId(), name, "tap", "", false).outcome()).as(change[1]).isEqualTo("STALE");
+    }
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+  }
+
+  @Test
+  void givenButtonMovedOrGone_whenTapping_thenStaysStale() {
+    // given
+    var moved = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = phone(7, "").answer("state", params -> stateIn("com.example.app", "화면", button("C", moved.get() ? 700 : 500)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int node = read.targets().getFirst().node();
+    moved.set(true);
+
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), node, "tap", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
   void givenBrowserGrantAndCalculator_whenTappingFreshNode_thenRealTapWithoutModelOrImage() {
     var pkg = "com.sec.android.app.popupcalculator";
     var front = new String[] {stateIn(pkg, "계산기", button("1", 300))};
