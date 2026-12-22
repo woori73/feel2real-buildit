@@ -62,11 +62,17 @@ def test_english_marks_and_escapes():
     assert out.count('class="br"') == 2
 
 
-def test_blanked_hides_marked_words():
-    # given 핵심 표시가 하나인 지문 / when 비우면 / then 그 말만 사라지고 번호가 붙는다
-    out = render.blanked(sample())
-    assert "do not notice" not in out and '<span class="blank">1</span>' in out
-    assert "However, they grow slowly." in out and "[" not in out
+def test_span():
+    # given 범위 글자 / when 풀면 / then 문장 번호 목록이다
+    assert render.span("4~7") == [4, 5, 6, 7] and render.span("8") == [8]
+
+
+def test_check_finds_flow_gap():
+    # given 2번 문장이 빠진 흐름
+    d = sample()
+    d["flow"].pop()
+    # when / then
+    assert any("글의 흐름" in m for m in render.check(d))
 
 
 def test_num_and_section():
@@ -76,9 +82,9 @@ def test_num_and_section():
 
 
 def test_page_and_document_have_all_sections():
-    # given 지문 두 개 / when 문서로 만들면 / then 여섯 부분이 지문마다 있다
+    # given 지문 두 개 / when 문서로 만들면 / then 다섯 부분이 지문마다 있다
     out = render.document([sample(), sample()])
-    for title in ("글의 흐름", "전문 해석", "구문·어법", "내신에 나올 요소", "어휘", "빈칸 채우며 다시 읽기", "확인 문제"):
+    for title in ("글의 흐름과 전문 해석", "구문·어법", "내신에 나올 요소", "어휘", "확인 문제"):
         assert out.count(f"<h2>{title}</h2>") == 2
     assert render.page(sample()).startswith("<article>")
 

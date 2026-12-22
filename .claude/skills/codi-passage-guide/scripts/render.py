@@ -50,6 +50,8 @@ def check(d):
             if any(c["en"].count(o) != c["en"].count(e) or c["en"].count("**") % 2
                    for o, e, _, _ in MARKS[1:]):
                 out.append(f"{s['n']}번 문장: 표시가 덩어리 안에서 닫히지 않음 「{c['en']}」")
+    if [n for f in d["flow"] for n in span(f["range"])] != nums:
+        out.append("글의 흐름: 범위가 모든 문장을 차례대로 한 번씩 덮지 않음")
     for g in d["grammar"]:
         if g["s"] not in nums:
             out.append(f"어법 「{g['point']}」: 없는 문장 번호 {g['s']}")
@@ -79,13 +81,10 @@ def english(en):
     return re.sub(r"[\[\]]", lambda m: f'<i class="br">{m[0]}</i>', t)
 
 
-def blanked(d):
-    """시험에 나올 곳을 비운 원문."""
-    count = iter(range(1, 1000))
-    text = " ".join(c["en"] for s in d["sentences"] for c in s["chunks"])
-    parts = re.split(r"\{\{(.+?)\}\}", text)
-    return "".join(f'<span class="blank">{next(count)}</span>' if i % 2 else esc(plain(t))
-                   for i, t in enumerate(parts))
+def span(text):
+    """「4~7」을 [4, 5, 6, 7]로 바꾼다."""
+    ends = [int(x) for x in str(text).split("~")]
+    return list(range(ends[0], ends[-1] + 1))
 
 
 def num(n):
@@ -106,96 +105,101 @@ def page(d):
             for i, c in enumerate(s["chunks"]))
         role = f'<em class="role">{esc(s["role"])}</em>' if s.get("role") else ""
         sents.append(f'<div class="s{" key" if role else ""}">{role}{chunks}</div>')
-    flow = "".join(f'<li><b>{esc(f["label"])}</b><small>{esc(f["range"])}</small><p>{esc(f["text"])}</p></li>'
-                   for f in d["flow"])
-    trans = " ".join(f'{num(s["n"])}{esc(s["ko"])}' for s in d["sentences"])
+    ko = {s["n"]: s["ko"] for s in d["sentences"]}
+    flow = "".join(
+        f'<li><p class="fh"><b>{esc(f["label"])}</b>{esc(f["text"])}</p>'
+        f'<p>{" ".join(num(n) + esc(ko[n]) for n in span(f["range"]))}</p></li>' for f in d["flow"])
+    # 해석이 긴 칸을 넓게 잡아 세 칸의 높이를 맞춘다.
+    cols = " ".join(f'{max(8, sum(len(ko[n]) for n in span(f["range"])) ** 0.6):.0f}fr' for f in d["flow"])
     gram = "".join(
         f'<li>{num(g["s"])}<div><b>{esc(g["point"])}</b><p>{esc(g["explain"])}</p>'
         + (f'<p class="trap"><em>바꿔 내면</em>{esc(g["trap"])}</p>' if g.get("trap") else "") + "</div></li>"
         for g in d["grammar"])
     voc = "".join(f'<li><b>{esc(v["en"])}</b><span>{esc(v["ko"])}</span><small>{esc(v.get("rel", ""))}</small></li>'
                   for v in d["vocab"])
-    exam = "".join(f'<tr><th>{esc(e["type"])}</th><td class="w">{"".join(num(n) for n in e["s"])}</td>'
-                   f'<td><b>{esc(e["what"])}</b><p>{esc(e["why"])}</p></td></tr>' for e in d["exam"])
+    exam = "".join(f'<li><p><em>{esc(e["type"])}</em>{"".join(num(n) for n in e["s"])}<b>{esc(e["what"])}</b></p>'
+                   f'<p class="why">{esc(e["why"])}</p></li>' for e in d["exam"])
     quiz = "".join(f'<li><em>{esc(q["kind"])}</em><p>{esc(q["q"])}</p></li>' for q in d["quiz"])
     ans = " ".join(f"<b>{i}</b> {esc(q['a'])}" for i, q in enumerate(d["quiz"], 1))
     no = f'<strong>{esc(d["no"])}</strong>' if d.get("no") else ""
     return f"""<article>
-<header><p class="src">{no}<span>{esc(d["type"])}</span><span>{esc(d["source"])}</span></p>
-<h1>{esc(d["title_ko"])}</h1><p class="ten">{esc(d["title_en"])}</p>
+<div class="side front">
+<header><p class="src">{no}<span>{esc(d["type"])}</span><span>{esc(d["source"])}</span>
+<span class="legend"><b class="v">동사</b><mark class="x">시험에 나올 곳</mark><span class="sig">신호어</span>
+<span><i class="br">[ ]</i> 절·구 묶음</span></span></p>
+<h1>{esc(d["title_ko"])}<small>{esc(d["title_en"])}</small></h1>
 <p class="gist"><b>한 줄 요지</b>{esc(d["gist"])}</p></header>
-<p class="legend"><b class="v">동사</b><mark class="x">시험에 나올 곳</mark><span class="sig">신호어</span>
-<span><i class="br">[ ]</i> 절·구 묶음</span></p>
 <div class="read">{"".join(sents)}</div>
-{section("글의 흐름", f'<ol class="flow">{flow}</ol>', "keep new")}
-{section("전문 해석", f'<p class="trans">{trans}</p>', "keep")}
+{section("글의 흐름과 전문 해석", f'<ol class="flow" style="--cols:{cols}">{flow}</ol>')}
+</div>
+<div class="side back">
 {section("구문·어법", f'<ul class="gram">{gram}</ul>')}
-{section("내신에 나올 요소", f'<table class="exam">{exam}</table>')}
-{section("어휘", f'<ul class="voc">{voc}</ul>', "keep new")}
-{section("빈칸 채우며 다시 읽기", f'<p class="again">{blanked(d)}</p><p class="ans">답은 1쪽 노란 표시를 차례대로 확인하세요.</p>', "keep")}
+{section("내신에 나올 요소", f'<ul class="exam">{exam}</ul>')}
+{section("어휘", f'<ul class="voc">{voc}</ul>')}
 {section("확인 문제", f'<ol class="quiz">{quiz}</ol><p class="ans"><em>정답</em>{ans}</p>', "keep")}
+</div>
 </article>"""
 
 
 CSS = """
-@page{size:A4;margin:13mm 14mm 15mm}
+@page{size:A4;margin:9mm 12mm 11mm}
 :root{--ink:#2a2521;--muted:#5e554c;--line:#e4dccf;--leaf:#207a58;--soft:#e3f1ea;--warn:#a8402f;--hl:#fbe7a6}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font:9.6pt/1.6 'Pretendard','Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+body{font:9.4pt/1.55 'Pretendard','Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
 color:var(--ink);background:#fff;word-break:keep-all;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-article{max-width:182mm;margin:0 auto}article+article{break-before:page}
+article{max-width:186mm;margin:0 auto}.back,article+article{break-before:page}
 em,i{font-style:normal}ul,ol{list-style:none}
-.src{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:8.8pt}
-.src strong{background:var(--leaf);color:#fff;border-radius:4px;padding:0 9px;font-size:11pt}
-.src span+span::before{content:'·';margin-right:8px}
-h1{font-size:17pt;line-height:1.35;margin-top:5px}.ten{color:var(--muted);font-size:10pt}
-.gist{background:var(--soft);border-radius:6px;padding:7px 12px;margin-top:8px;font-weight:600}
-.gist b{color:var(--leaf);margin-right:10px;font-size:8.8pt}
-.legend{display:flex;gap:16px;justify-content:flex-end;font-size:8pt;color:var(--muted);margin:8px 0 2px}
-.n{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;
-background:var(--leaf);color:#fff;font-size:7.4pt;font-weight:700;line-height:1;flex:none;margin-right:4px;vertical-align:1px}
-.s{padding:5px 8px 1px 27px;margin-bottom:5px;break-inside:avoid;border-left:3px solid transparent}
-.e{position:relative}.e>.n{position:absolute;left:-20px;top:4px}.s.key{border-left-color:var(--leaf);background:#f6faf8}
-.role{float:right;color:var(--leaf);font-size:8pt;font-weight:700;border:1px solid var(--leaf);border-radius:4px;
-padding:0 6px;margin:0 0 0 10px;line-height:1.5}
-.c{display:inline-flex;flex-direction:column;vertical-align:bottom;margin:0 13px 6px 0;max-width:100%}
-.c small{font-size:7.6pt;line-height:1.35}.t{color:var(--leaf);font-weight:700}
-.e{font-family:'Source Sans 3','Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:11.2pt;line-height:1.45}
-.c .k{font-size:8.2pt;color:var(--muted)}
+.src{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:8.6pt;flex-wrap:wrap}
+.src strong{background:var(--leaf);color:#fff;border-radius:4px;padding:0 9px;font-size:10.5pt}
+.legend{display:flex;gap:12px;margin-left:auto;font-size:7.8pt}
+h1{font-size:15pt;line-height:1.35;margin-top:4px}h1 small{font-size:9.4pt;font-weight:400;color:var(--muted);margin-left:10px}
+.gist{background:var(--soft);border-radius:5px;padding:4px 10px;margin:4px 0 5px;font-weight:600}
+.gist b{color:var(--leaf);margin-right:10px;font-size:8.6pt}
+.n{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;
+background:var(--leaf);color:#fff;font-size:7pt;font-weight:700;line-height:1;flex:none;margin-right:4px;vertical-align:1px}
+.s{padding:3px 6px 0 25px;margin-bottom:3px;break-inside:avoid;border-left:3px solid transparent}
+.s.key{border-left-color:var(--leaf);background:#f6faf8}
+.role{float:right;color:var(--leaf);font-size:7.8pt;font-weight:700;border:1px solid var(--leaf);border-radius:4px;
+padding:0 6px;margin-left:10px;line-height:1.5}
+.c{display:inline-flex;flex-direction:column;vertical-align:bottom;margin:0 12px 4px 0;max-width:100%}
+.c small{font-size:7.3pt;line-height:1.3}.t{color:var(--leaf);font-weight:700}
+.e{position:relative;font-family:'Source Sans 3','Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:10.8pt;line-height:1.38}
+.e>.n{position:absolute;left:-19px;top:3px}.c .k{font-size:7.9pt;color:var(--muted)}
 .v{font-weight:700;border-bottom:1.5px solid var(--leaf)}.x{background:var(--hl);color:inherit;padding:0 2px;border-radius:2px}
 .sig{background:var(--ink);color:#fff;border-radius:3px;padding:0 4px;margin-right:2px}.br{color:var(--leaf);font-weight:700}
-section{margin-top:13px}.keep{break-inside:avoid}.new{break-before:page}
-h2{font-size:11.5pt;color:var(--leaf);border-bottom:1.5px solid var(--leaf);padding-bottom:2px;margin-bottom:7px;break-after:avoid}
-.flow{display:flex;gap:20px}.flow li{flex:1;border:1px solid var(--line);border-radius:6px;padding:7px 10px;position:relative}
-.flow li+li::before{content:'→';position:absolute;left:-17px;top:38%;color:var(--leaf);font-weight:700}
-.flow small{color:var(--muted);margin-left:6px}.trans{line-height:1.75}
-.gram li{display:flex;gap:5px;padding:4px 0;border-bottom:1px solid var(--line);break-inside:avoid}.gram .n{margin-top:4px}
-.trap{color:var(--warn)}.trap em{font-weight:700;margin-right:8px;font-size:8.4pt}
-.exam{width:100%;border-collapse:collapse}.exam tr{border-bottom:1px solid var(--line);break-inside:avoid}
-.exam th,.exam td{text-align:left;vertical-align:top;padding:4px 8px 4px 0}.exam th{width:78px;color:var(--warn)}
-.exam .w{width:62px;white-space:nowrap}.exam p{color:var(--muted)}
-.voc{columns:2;column-gap:26px}.voc li{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--line);
+section{margin-top:12px}.front section{margin-top:7px}.keep{break-inside:avoid}
+h2{font-size:11pt;color:var(--leaf);border-bottom:1.5px solid var(--leaf);padding-bottom:1px;margin-bottom:6px;break-after:avoid}
+.flow{display:grid;grid-template-columns:var(--cols);gap:16px;font-size:8.7pt}
+.flow li{border:1px solid var(--line);border-radius:5px;padding:5px 9px;position:relative}
+.flow li+li::before{content:'→';position:absolute;left:-15px;top:40%;color:var(--leaf);font-weight:700}
+.fh{font-weight:600;border-bottom:1px solid var(--line);padding-bottom:3px;margin-bottom:3px}.fh b{color:var(--leaf);margin-right:7px}
+.gram,.exam{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+.gram li,.exam li{padding:5px 0;border-bottom:1px solid var(--line);break-inside:avoid}
+.gram li{display:flex;gap:4px}.gram .n{margin-top:3px}
+.trap{color:var(--warn)}.trap em{font-weight:700;margin-right:8px;font-size:8.2pt}
+.exam em{color:var(--warn);font-weight:700;margin-right:8px}.exam b{margin-left:3px}.why{color:var(--muted)}
+.voc{columns:2;column-gap:24px}.voc li{display:flex;gap:8px;align-items:baseline;padding:2px 0;border-bottom:1px solid var(--line);
 break-inside:avoid}.voc b{min-width:82px}.voc small{margin-left:auto;color:var(--muted);text-align:right}
-.again{font:10.8pt/2.05 'Source Sans 3','Segoe UI','Helvetica Neue',Arial,sans-serif}
-.blank{display:inline-block;width:84px;border-bottom:1.2px solid var(--ink);color:var(--leaf);font-size:7.6pt;font-weight:700;line-height:1.3;padding-left:2px}
-.quiz{counter-reset:q}.quiz li{counter-increment:q;padding:3px 0 5px 20px;position:relative}
+.quiz{counter-reset:q}.quiz li{counter-increment:q;padding:2px 0 4px 20px;position:relative}
 .quiz li::before{content:counter(q);position:absolute;left:0;font-weight:700;color:var(--leaf)}
-.quiz em{color:var(--muted);font-size:8.4pt}
-.ans{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;font-size:8.4pt;color:var(--muted)}.ans em{margin-right:10px}
+.quiz em{color:var(--muted);font-size:8.2pt}
+.ans{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-size:8.2pt;color:var(--muted)}.ans em{margin-right:10px}
 .ans b{color:var(--leaf);margin-left:8px}
-@media screen{body{padding:20px 16px}}
-@media screen and (max-width:600px){.flow{flex-direction:column}.flow li+li::before{content:'↓';left:48%;top:-20px}.voc{columns:1}
-.legend{justify-content:flex-start;flex-wrap:wrap}}
+@media screen{body{padding:20px 16px}.back{margin-top:28px}}
+@media screen and (max-width:600px){.flow,.gram,.exam{grid-template-columns:1fr}.flow li+li::before{content:'↓';left:48%;top:-19px}
+.voc{columns:1}.legend{margin-left:0;flex-wrap:wrap}h1 small{display:block;margin:0}}
 """
 
 PDF_JS = """const {chromium}=require('playwright');const {pathToFileURL}=require('url');
 (async()=>{const b=await chromium.launch();const p=await b.newPage();
-await p.setViewportSize({width:688,height:1016});await p.emulateMedia({media:'print'});
+await p.setViewportSize({width:703,height:1046});await p.emulateMedia({media:'print'});
 await p.goto(pathToFileURL(process.argv[1]).href);
-await p.evaluate(()=>{for(const a of document.querySelectorAll('article')){const r=a.querySelector('.read');
-const top=r.getBoundingClientRect().top-a.getBoundingClientRect().top;
-for(let z=1;z>=.84&&top+r.getBoundingClientRect().height>1000;z-=.02)r.style.zoom=z}});await p.pdf({path:process.argv[2],preferCSSPageSize:true,printBackground:true,
-displayHeaderFooter:true,headerTemplate:'<i></i>',footerTemplate:'<div style="width:100%;padding:0 14mm;font-size:7px;color:#5e554c;'+
+const over=await p.evaluate(()=>{const bad=[];document.querySelectorAll('.side').forEach((e,i)=>{let z=1;
+while(e.getBoundingClientRect().height>1036&&z>.8){z-=.01;e.style.zoom=z}
+if(e.getBoundingClientRect().height>1036)bad.push(`${Math.floor(i/2)+1}번째 지문 ${i%2+1}쪽`)});return bad});
+if(over.length)console.error('한 쪽에 다 들어가지 않아 쪽이 늘어남: '+over.join(', '));
+await p.pdf({path:process.argv[2],preferCSSPageSize:true,printBackground:true,
+displayHeaderFooter:true,headerTemplate:'<i></i>',footerTemplate:'<div style="width:100%;padding:0 12mm;font-size:7px;color:#5e554c;'+
 'display:flex;justify-content:space-between"><span>Feel to Real · 코디 지문 해설서</span><span class="pageNumber"></span></div>'});
 await b.close()})().catch(e=>{console.error(e.message);process.exit(1)})"""
 
