@@ -3046,4 +3046,45 @@ class PhoneTaskLoopTest {
     assertThat(inChat).isEqualTo(task);
     assertThat(inTask).isNull();
   }
+
+  @Test
+  void givenBrainNotesText_whenLaterSteps_thenNoteStaysUntilTaskEnds() {
+    // given: 적은 뒤 다시 보기 두 번, 그다음 새 작업
+    phone(7, state("메모", text("우유 2개, 달걀 30구", 200)));
+    moves.add(move("phone_note", "name", "장보기", "text", "우유 2개, 달걀 30구"));
+    moves.add(move("phone_screen"));
+    moves.add(move("phone_done", "result", "완료"));
+    moves.add(move("phone_done", "result", "완료"));
+    var loop = loop(5, 60);
+    // when
+    var first = loop.run(7, "장보기 메모를 쇼핑 앱에 옮겨 줘");
+    var second = loop.run(7, "메모 앱 열어 줘");
+    // then
+    assertThat(first.status()).isEqualTo(Status.DONE);
+    assertThat(second.status()).isEqualTo(Status.DONE);
+    assertThat(observations.get(0)).doesNotContain("\"notes\"");
+    assertThat(observations.get(1)).contains("\"notes\":{\"장보기\":\"우유 2개, 달걀 30구\"}", "메모했음: 장보기");
+    assertThat(observations.get(2)).contains("\"notes\":{\"장보기\":\"우유 2개, 달걀 30구\"}");
+    assertThat(observations.get(3)).doesNotContain("\"notes\"");
+  }
+
+  @Test
+  void givenNoteLimits_whenNoting_thenSameNameReplacesAndOverflowIsTold() {
+    // given
+    var notes = new java.util.LinkedHashMap<String, String>();
+    // when
+    for (int i = 0; i < PhoneTaskLoop.NOTES_MAX; i++) PhoneTaskLoop.note(notes, "메모" + i, "글");
+    String over = PhoneTaskLoop.note(notes, "하나 더", "글");
+    String replaced = PhoneTaskLoop.note(notes, "메모0", "바뀐 글");
+    String longText = PhoneTaskLoop.note(notes, "메모1", "가".repeat(PhoneTaskLoop.NOTE_LIMIT + 1));
+    String empty = PhoneTaskLoop.note(notes, " ", "글");
+    String longName = PhoneTaskLoop.note(notes, "가".repeat(41), "글");
+    // then
+    assertThat(over).contains("더 적지 못했음");
+    assertThat(notes).hasSize(PhoneTaskLoop.NOTES_MAX).doesNotContainKey("하나 더").containsEntry("메모0", "바뀐 글");
+    assertThat(replaced).isEqualTo("메모했음: 메모0");
+    assertThat(longText).contains("나머지는 다른 이름으로");
+    assertThat(empty).contains("적지 않았음");
+    assertThat(longName).contains("짧은 이름으로");
+  }
 }

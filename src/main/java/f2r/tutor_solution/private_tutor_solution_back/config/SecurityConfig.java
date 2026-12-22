@@ -393,6 +393,9 @@ public class SecurityConfig {
             // 코디 도우미 APK·판 정보 공개 내려받기(원장 결정 2026-12-13: 코디가 승인 후 F2R 홈페이지에서 받아 설치). 읽기만 연다.
             .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            // 코디 앱(코디 손 포함) 공개 내려받기 화면과 설치 파일(원장 지시 2026-12-22: 플레이에 못 올리는 기능은 F2R에서 받는다).
+            .requestMatchers(HttpMethod.GET, "/download/codi", "/download/codi.apk").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi", "/download/codi.apk").permitAll()
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             // 카톡 결제 청구 결제 알림(연결 회사가 로그인 없이 부름). 컨트롤러가 스위치·연결 코드를 확인하고 아니면 404.

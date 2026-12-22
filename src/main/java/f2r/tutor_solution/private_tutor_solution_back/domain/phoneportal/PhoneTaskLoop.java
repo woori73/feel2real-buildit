@@ -749,6 +749,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       // 지난 걸음들의 화면(앱·제목)과 모델이 걸음마다 고쳐 적는 계획: 걸음 사이 맥락을 잇는다.
       Deque<String> screens = new ArrayDeque<>();
       String plan = null;
+      // 앱 사이로 옮길 메모(phone_note): 화면이 바뀌고 걸음이 쌓여도 이번 작업 동안 그대로 남는다.
+      Map<String, String> notes = new LinkedHashMap<>();
       // phone_screen이 찍어 결과용으로 보관한 사진(다음 걸음에 그대로 쓴다).
       String kept = null;
       List<JsonNode> apps = null;
@@ -834,7 +836,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
                 + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
           String numbers = PhoneNumbers.check(goal, readable.nodes().stream().map(PhoneScreen.Node::label).toList());
-          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers);
+          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers, notes);
           String told = brainGoal(brainGoal, task.toldToSend);
           // 지난번 성공 경로를 지금 화면에서 그대로 할 수 있으면 눈 모델을 부르지 않는다(레시피 다시 하기).
           PhoneBrain.Move move = task.replay.isEmpty() ? null : PhoneRecipe.replay(task.replay.peekFirst(), screen);
@@ -1144,6 +1146,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               remember(recent, saved ? "코디 스크랩에 남겼음: " + (title.isBlank() ? clip(summary, 40) : title)
                   : "코디 스크랩에 남기지 못했어요");
               log(userId, runId, step, "keep", saved ? "ok" : "failed");
+              continue;
+            }
+            case "phone_note" -> {
+              remember(recent, note(notes, text(args.get("name")), text(args.get("text"))));
+              log(userId, runId, step, "note", "ok");
               continue;
             }
             case "phone_scroll" -> {
@@ -2893,6 +2900,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** numbers: 목표 번호를 화면 글과 맞춰 본 한 줄({@link PhoneNumbers#check}). 없으면 null. */
   static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
       int step, int maxSteps, String numbers) {
+    return observation(screen, full, recent, screens, plan, step, maxSteps, numbers, Map.of());
+  }
+
+  /** notes: 이번 작업에서 두뇌가 적어 둔 메모({@link #note}). 비었으면 싣지 않는다. */
+  static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
+      int step, int maxSteps, String numbers, Map<String, String> notes) {
     var body = new LinkedHashMap<String, Object>(screen.observation());
     if (full != null) {
       var cut = full.nodes().stream().filter(n -> n.label().length() > PhoneScreen.MAX_TEXT && !PhoneSafety.passwordField(n))
@@ -2901,6 +2914,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
     body.put("step", step + "/" + maxSteps);
     if (plan != null) body.put("plan", plan);
+    if (!notes.isEmpty()) body.put("notes", notes);
     if (!screens.isEmpty()) body.put("history", List.copyOf(screens));
     if (!recent.isEmpty()) body.put("recent", List.copyOf(recent));
     if (numbers != null) body.put("number_check", numbers);
@@ -2968,6 +2982,23 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** history에 두는 지난 화면 수·plan 글 상한. */
   static final int HISTORY_SCREENS = 8;
   static final int PLAN_LIMIT = 600;
+  /** 메모 수·메모 하나의 글 상한. */
+  static final int NOTES_MAX = 6;
+  static final int NOTE_LIMIT = 2_000;
+
+  /**
+   * 한 앱에서 읽은 글을 다른 앱에 그대로 옮기려고 적어 두는 메모(공개 프로젝트 mobile-use의 메모 도구에서 배운 방식, 코드는 새로 씀).
+   * 같은 이름이면 바꾼다. 작업이 끝나면 사라진다. 돌려주는 글은 recent에 남길 한 줄이다.
+   */
+  static String note(Map<String, String> notes, String name, String text) {
+    String key = name.strip();
+    if (key.length() > 40) return "메모 이름이 길어 적지 않았음. 40자 안의 짧은 이름으로 다시 적을 것";
+    if (key.isEmpty() || text.isBlank()) return "메모 이름이나 내용이 비어 있어 적지 않았음";
+    if (!notes.containsKey(key) && notes.size() >= NOTES_MAX)
+      return "메모가 " + NOTES_MAX + "개라 더 적지 못했음. 있는 이름에 합쳐 다시 적을 것";
+    notes.put(key, clip(text, NOTE_LIMIT));
+    return text.length() > NOTE_LIMIT ? "메모했음: " + key + " (길어서 " + NOTE_LIMIT + "자까지만. 나머지는 다른 이름으로 적을 것)" : "메모했음: " + key;
+  }
   /** 동작 뒤 화면이 멈췄다고 보는 시간(연속 두 번 읽어 같으면)·기다림 상한. 답을 기다릴 때는 ANSWER_STABLE_MS·ANSWER_LIMIT_MS. */
   static final long SETTLE_STABLE_MS = 300;
   static final long SETTLE_LIMIT_MS = 4_000;
