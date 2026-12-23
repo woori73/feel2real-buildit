@@ -70,8 +70,8 @@ public class StudentInviteController {
     privateHeaders(response);
     return Map.of("id", StudentAppCodeService.CODI_PATH, "name", "F2R 학원 전용 코디", "short_name", "학원 코디", "start_url", "/s/" + code, "scope", "/",
         "display", "standalone", "background_color", "#F6F7F9", "theme_color", "#2D6590", "lang", "ko",
-        "icons", List.of(Map.of("src", "/img/pwa/exam-192.png", "sizes", "192x192", "type", "image/png"),
-            Map.of("src", "/img/pwa/exam-512.png", "sizes", "512x512", "type", "image/png")));
+        "icons", List.of(Map.of("src", "/img/pwa/codi-192.png", "sizes", "192x192", "type", "image/png"),
+            Map.of("src", "/img/pwa/codi-512.png", "sizes", "512x512", "type", "image/png")));
   }
 
   private boolean sameOrigin(HttpServletRequest request) {

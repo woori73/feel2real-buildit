@@ -102,3 +102,12 @@ test('given 학생 앱 manifest when 읽으면 then 주소가 모의고사와 �
   assert.notEqual(app.short_name, admin.short_name);
   for (const icon of app.icons) assert.ok(fs.existsSync(path.join(STATIC, icon.src)), icon.src);
 });
+
+test('given 학생 앱 아이콘 when 어디서 설치하든 then 모의고사 그림이 아니라 코디 심볼이다', () => {
+  // given
+  const app = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest-student.json'), 'utf8'));
+  const html = fs.readFileSync(path.join(STATIC, '../templates/student/app.html'), 'utf8');
+  // when / then
+  for (const icon of app.icons) assert.match(icon.src, /\/img\/pwa\/codi-/);
+  assert.match(html, /apple-touch-icon" href="\/img\/pwa\/codi-180\.png"/);
+});

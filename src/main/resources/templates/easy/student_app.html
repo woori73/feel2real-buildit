@@ -18,7 +18,7 @@
     .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #edf2f7; }
     .tag.on { background: #e6fffa; color: #234e52; }
     .issued { padding: 12px; border: 1px dashed #2D6590; border-radius: 10px; margin: 10px 0; }
-    .issued svg { width: 160px; height: 160px; }
+    .issued svg { width: 220px; height: 220px; }
     .exam-more { margin-top: 14px; }
     summary { cursor: pointer; }
     .issued .code { font-size: 32px; font-weight: 700; letter-spacing: .12em; }
@@ -35,7 +35,7 @@
 <th:block th:replace="~{fragments/_admin_topnav :: topnav('easy')}"></th:block>
 <div class="easy-container">
   <div class="easy-title center">학생 앱 접속 코드</div>
-  <p class="easy-sub center">학생 이름 옆 「코드 만들기」를 누르면 접속 코드 8글자가 나옵니다. 학생은 <strong>feel2real.co.kr/student</strong>를 열고 그 코드를 넣습니다.</p>
+  <p class="easy-sub center">학생 이름 옆 「코드 만들기」를 누르면 QR이 나옵니다. 학생이 카메라로 찍으면 바로 열립니다.</p>
 
   <div class="easy-card">
     <div class="form-row">
@@ -51,10 +51,12 @@
     <p><strong>접속 코드</strong> <span id="codeState" class="muted"></span></p>
     <div class="row-btns"><button class="btn-primary" id="issue" type="button">코드 발급</button><button id="revoke" type="button">코드 폐기</button></div>
     <div class="issued" id="issued" hidden>
+      <p><strong>학생 카메라로 이 QR을 찍으면 바로 열립니다.</strong></p>
+      <div id="qr"></div>
+      <p>QR이 안 되면 <strong>feel2real.co.kr/student</strong>를 열고 이 코드를 넣습니다.</p>
       <div class="code" id="codeText"></div>
-      <p>학생 휴대폰에서 <strong>feel2real.co.kr/student</strong>를 열고 이 코드를 넣게 해 주세요.</p>
-      <p class="muted">코드는 지금 한 번만 보입니다. 잊으면 다시 만들면 됩니다(이전 코드는 바로 못 씀).</p>
-      <details><summary class="muted">코드를 안 넣고 여는 주소와 QR</summary><div id="qr"></div><p class="muted" id="codeUrl" style="word-break:break-all"></p></details>
+      <p class="muted">QR과 코드는 지금 한 번만 보입니다. 잊으면 다시 만들면 됩니다(이전 코드는 바로 못 씀).</p>
+      <details><summary class="muted">코드를 안 넣고 여는 주소</summary><p class="muted" id="codeUrl" style="word-break:break-all"></p></details>
     </div>
     <details class="exam-more"><summary>시험 배정과 응시 기록</summary>
     <p style="margin-top:14px"><strong>배정한 시험</strong></p>

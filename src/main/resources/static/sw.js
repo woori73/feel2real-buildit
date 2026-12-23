@@ -66,7 +66,7 @@ async function pushMessage(net = self) {
 
 self.addEventListener('push', event => {
   event.waitUntil(pushMessage().then(m => self.registration.showNotification(m.title,
-    { body: m.body, icon: '/img/pwa/exam-192.png', tag: 'codi-homework', renotify: true })));
+    { body: m.body, icon: '/img/pwa/codi-192.png', tag: 'codi-homework', renotify: true })));
 });
 
 self.addEventListener('notificationclick', event => {

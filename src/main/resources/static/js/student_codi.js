@@ -281,10 +281,22 @@
 
     /** 아이콘 만들기 안내 글. ready = 브라우저가 설치 창을 띄울 준비가 됐는지. */
     installText(kind, ready) {
-      if (kind === 'ios') return '사파리 아래쪽 공유 버튼(□↑) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 아이폰은 이렇게 직접 눌러야 아이콘이 생겨.';
+      if (kind === 'ios') return '사파리의 공유 버튼(□↑, 아이폰은 아래쪽·아이패드는 오른쪽 위) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 직접 눌러야 아이콘이 생겨.';
       if (kind === 'kakao') return '카카오톡 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬·사파리에서 열어 줘.';
       if (ready) return '「설치」를 누르면 바탕화면에 아이콘이 생겨. 다음부터는 아이콘만 누르면 돼.';
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
+    },
+
+    /** 앱 안 마이크를 켜도 되는지. 아이폰·아이패드 아이콘으로 연 앱은 켜면 화면이 멈추거나 반응이 없어(2026-12-23 실제 아이패드) 켜지 않는다. */
+    canListen(ua, standalone) {
+      return !(standalone && SC.installKind(ua, false) === 'ios');
+    },
+
+    /** 말하기가 안 될 때 글. 아이폰·아이패드 홈 화면 아이콘으로 열면 브라우저 음성 인식이 막혀 있어(2026-12-23 실제 아이패드) 자판 마이크로 안내한다. */
+    speechError(code) {
+      return ['service-not-allowed', 'not-allowed', 'unsupported'].includes(code)
+        ? '여기서는 이 마이크를 쓸 수 없어. 글 칸을 누르고 자판에 있는 마이크 🎤를 눌러 말하면 돼.'
+        : '말을 잘 못 들었어. 다시 눌러 줘.';
     },
 
     /** 알림 열쇠(base64url)를 브라우저가 받는 바이트로. */
@@ -1717,23 +1729,26 @@
       delete $('scText').dataset.voice;
     });
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let listening = null;
+    const listen = (box, onText) => {
+      const fail = code => { status(SC.speechError(code)); box.focus(); };
+      if (!SC.canListen(navigator.userAgent, navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches)) { fail('unsupported'); return; }
+      if (listening) { listening.abort(); listening = null; }
+      try {
+        const rec = new Speech();
+        listening = rec;
+        rec.lang = 'ko-KR';
+        rec.onresult = ev => { status(''); onText(ev.results[0][0].transcript); };
+        rec.onend = () => { if (listening === rec) listening = null; };
+        rec.onerror = ev => { if (ev && ev.error === 'aborted') return; fail(ev && ev.error); };
+        rec.start();
+      } catch (err) { fail('unsupported'); }
+    };
     if (Speech) {
       $('scDayLogMic').hidden = false;
-      $('scDayLogMic').addEventListener('click', () => {
-        const rec = new Speech();
-        rec.lang = 'ko-KR';
-        rec.onresult = ev => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + ev.results[0][0].transcript).trim(); };
-        rec.onerror = () => status('말을 잘 못 들었어. 다시 눌러 줘.');
-        rec.start();
-      });
+      $('scDayLogMic').addEventListener('click', () => listen($('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
       $('scMic').hidden = false;
-      $('scMic').addEventListener('click', () => {
-        const rec = new Speech();
-        rec.lang = 'ko-KR';
-        rec.onresult = ev => { $('scText').value = ev.results[0][0].transcript; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); };
-        rec.onerror = () => status('말을 잘 못 들었어. 다시 눌러 줘.');
-        rec.start();
-      });
+      $('scMic').addEventListener('click', () => listen($('scText'), t => { $('scText').value = t; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); }));
     }
     $('scExamForm').addEventListener('submit', async e => {
       e.preventDefault();
