@@ -277,7 +277,12 @@ final class CodiChatGpt {
    */
   Completion student(CodiBrain.Tier tier, String instructions, List<CodiMessages.Exchange> history, String question,
       byte[] photo, String mime, CodiStudentModels.Tools tools) {
-    String model = model(tier);
+    return studentWith(model(tier), instructions, history, question, photo, mime, tools);
+  }
+
+  /** 위와 같지만 자리 설정 대신 정해 준 모델로 답한다(학생 코디의 솔 자리). */
+  Completion studentWith(String model, String instructions, List<CodiMessages.Exchange> history, String question,
+      byte[] photo, String mime, CodiStudentModels.Tools tools) {
     var input = input(history, question, null);
     if (photo != null) {
       @SuppressWarnings("unchecked")

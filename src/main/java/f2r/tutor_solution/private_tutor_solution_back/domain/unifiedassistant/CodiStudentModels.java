@@ -130,6 +130,23 @@ public class CodiStudentModels {
   }
 
   /**
+   * 정해 둔 OpenAI 모델 하나로 한 턴(학생 코디의 솔 자리, 원장 지시 2026-12-22). 실패하거나 빈 답이면 null을 돌려
+   * 부르는 쪽이 평소 자리(reply)로 넘어가게 한다.
+   */
+  public Result replyWithOpenAi(String model, String instructions, List<Exchange> history, String question, byte[] photo,
+      String mime, Tools tools) {
+    var exchanges = history == null ? List.<CodiMessages.Exchange>of()
+        : history.stream().map(t -> new CodiMessages.Exchange(t.question(), t.answer())).toList();
+    try {
+      var done = chatGpt.studentWith(model, instructions, exchanges, question, photo, mime, tools);
+      if (done == null || done.text().isBlank()) return null;
+      return new Result(done.text(), done.model(), "sol", done.input() - done.cached(), done.output(), done.cached());
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
    * 학생 비서실장: 학생이 자기 외부 AI 비서 두 곳에 맡긴 일의 답을 비교한다(원장 비서실장과 같은 검사·같은 지시문, 학원 핵심 업무 자리).
    * 답은 「비서 A」「비서 B」 두 개만, 번호·메일은 가린다. 학원 자료는 넣지 않는다.
    */

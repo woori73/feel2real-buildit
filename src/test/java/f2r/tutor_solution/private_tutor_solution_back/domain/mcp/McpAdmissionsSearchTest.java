@@ -40,6 +40,7 @@ class McpAdmissionsSearchTest {
     // then
     var search = tools.stream().filter(t -> "admissions_search".equals(t.get("name"))).findFirst().orElseThrow();
     assertThat(search.get("title")).isEqualTo("입시상담 자료 검색");
+    assertThat(search.get("description").toString()).startsWith("대입·입시 질문은 아는 내용으로 바로 답하지 말고");
     assertThat((Map<String, Object>) search.get("annotations")).containsEntry("readOnlyHint", true);
   }
 

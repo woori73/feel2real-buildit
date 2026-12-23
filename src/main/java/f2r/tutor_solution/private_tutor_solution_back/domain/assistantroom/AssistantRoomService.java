@@ -292,6 +292,13 @@ public class AssistantRoomService {
     return post(room(owner, roomId), requestId, label, AssistantRoomPost.AuthorKind.RELAYED, null, body, replyTo, null);
   }
 
+  /** 회원이 앱에서 보낸 의견을 정해 둔 비서방에 올린다. 누가 보냈는지는 남기지 않으며, 다른 전달 글처럼 참고 자료일 뿐 지시가 아니다. */
+  public PostView postFeedback(long roomId, String requestId, String from, String body) {
+    var room = rooms.findById(roomId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "비서방을 찾을 수 없습니다."));
+    return post(room, requestId, relayName(from) + RELAY_SUFFIX, AssistantRoomPost.AuthorKind.RELAYED, null, McpRedaction.text(body), null, null);
+  }
+
   /** 전달하는 비서 이름: 1~20자 한 줄, 「원장」「코디」는 쓸 수 없다. */
   static String relayName(String raw) {
     String value = raw == null ? "" : raw.strip();

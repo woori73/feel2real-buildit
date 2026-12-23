@@ -7,15 +7,6 @@ const STATIC = path.resolve(__dirname, '../../main/resources/static');
 const TEMPLATES = path.resolve(__dirname, '../../main/resources/templates');
 const NA = require(path.join(STATIC, 'js/naesin_app.js'));
 
-test('given QR 주소의 #code when 읽으면 then 대문자 8글자, 틀린 글자·길이는 null', () => {
-  // given / when / then
-  assert.equal(NA.codeFromHash('#code=ab2c-de3f'), 'AB2CDE3F');
-  assert.equal(NA.codeFromHash('#x=1&code=AB2CDE3F'), 'AB2CDE3F');
-  assert.equal(NA.codeFromHash('#code=AB0CDE3F'), null, '0은 쓰지 않는 글자');
-  assert.equal(NA.codeFromHash(''), null);
-  assert.equal(NA.normalize(' ab2c de3f '), 'AB2CDE3F');
-});
-
 test('given 배정 시험 when 목록을 그리면 then 처음·다시·이어서 버튼 이름이 상태에 맞고 글자는 이스케이프된다', () => {
   // given
   const base = { examCode: 'TP-1', title: '<b>1회</b>', questionCount: 40, attempts: 0, lastScore: null, lastMax: null, inProgressAttemptId: null };
@@ -73,71 +64,6 @@ test('given TOEIC 배정 시험과 TOEIC 응시 기록 when 그리면 then 목�
   assert.match(html, /href="\/naesintest\/app\/tp-review\?attempt=9"/);
 });
 
-test('given 학생용 manifest when 읽으면 then 설치 이름은 코디이고 원장 앱과 id·이름·아이콘이 겹치지 않으며 범위는 /naesintest/', () => {
-  // given
-  const app = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest-naesintest.json'), 'utf8'));
-  const admin = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest.json'), 'utf8'));
-  // when / then
-  assert.equal(app.id, '/naesintest/app');
-  assert.equal(app.start_url, '/naesintest/app');
-  assert.equal(app.scope, '/naesintest/');
-  assert.equal(app.name, '코디');
-  assert.equal(app.short_name, '코디');
-  assert.ok(app.icons.every(i => i.src.startsWith('/img/pwa/codi-')), '코디 아이콘');
-  assert.ok(app.icons.some(i => i.purpose === 'maskable'));
-  assert.notEqual(app.id, admin.id);
-  assert.notEqual(app.short_name, admin.short_name);
-  for (const icon of app.icons) {
-    assert.ok(fs.existsSync(path.join(STATIC, icon.src)), icon.src);
-    assert.ok(!admin.icons.some(a => a.src === icon.src), '원장 앱 아이콘과 다른 파일');
-  }
-});
-
-test('given 학생 앱 화면 when 읽으면 then 학생용 manifest·코드 입력만 있고 이름·연락처 입력 칸이 없으며 안드로이드·아이폰 설치 안내가 따로 있다', () => {
-  // given
-  const html = fs.readFileSync(path.join(TEMPLATES, 'naesintest/app.html'), 'utf8');
-  // when / then
-  assert.match(html, /<link rel="manifest" href="\/manifest-naesintest.json">/);
-  assert.ok(!/manifest\.json"/.test(html.replace('manifest-naesintest.json', '')), '원장 앱 manifest를 쓰지 않는다');
-  assert.equal((html.match(/<input /g) || []).length, 1, '입력 칸은 접속 코드 하나');
-  assert.ok(!/name="(name|phone|tel)"|type="tel"/.test(html));
-  assert.match(html, /안드로이드 휴대폰·태블릿/);
-  assert.match(html, /아이폰·아이패드\(사파리\)/);
-  assert.match(html, /id="naGuideInapp"/, "다른 앱 안 브라우저 안내");
-  assert.match(html, /<meta name="apple-mobile-web-app-title" content="코디">/);
-  assert.match(html, /<link rel="apple-touch-icon" href="\/img\/pwa\/codi-180.png">/);
-  assert.match(html, /<h1>코디 학습관<\/h1>/);
-});
-
-test('given 여러 기기의 브라우저 정보, when device를 부르면, then 설치 안내 종류를 고른다', () => {
-  // given
-  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-  const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-  const galaxy = 'Mozilla/5.0 (Linux; Android 14; SM-F956N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
-  const kakao = galaxy + ' KAKAOTALK 10.8.5';
-  const insta = iphone + ' Instagram 300.0';
-  const pc = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
-  // when / then
-  assert.strictEqual(NA.device(iphone, false), 'ios');
-  assert.strictEqual(NA.device(ipad, false), 'ios');
-  assert.strictEqual(NA.device(galaxy, false), 'android');
-  assert.strictEqual(NA.device(kakao, false), 'kakao');
-  assert.strictEqual(NA.device(insta, false), 'inapp');
-  assert.strictEqual(NA.device(pc, false), 'other');
-  assert.strictEqual(NA.device(galaxy, true), 'standalone');
-});
-
-test('given 카카오톡에서 연 QR 주소, when kakaoExternalUrl을 부르면, then 코드 조각까지 담아 기본 브라우저로 여는 주소를 만든다', () => {
-  // given
-  const href = 'https://feel2real.co.kr/naesintest/app#code=AB12CD34';
-  // when
-  const url = NA.kakaoExternalUrl(href);
-  // then
-  assert.strictEqual(url, 'kakaotalk://web/openExternal?url=' + encodeURIComponent(href));
-  assert.strictEqual(NA.displayCode('AB12CD34'), 'AB12-CD34');
-  assert.strictEqual(NA.displayCode(null), '');
-});
-
 test('given 응시 시작 응답 when 응시 화면에 넘기면 then TestPrep 화면만 넘기고 내신·SAT·저장 실패는 넘기지 않는다', () => {
   // given
   const data = {};
@@ -155,4 +81,33 @@ test('given 응시 시작 응답 when 응시 화면에 넘기면 then TestPrep �
   assert.equal(sat, false);
   assert.equal(broken, false);
   assert.deepEqual(Object.keys(data), ['tp-attempt:31']);
+});
+
+test('given 시험 목록 화면 when 읽으면 then 로그인·설치 없이 시험만 있고 학생 앱으로 돌아가는 길이 있다', () => {
+  // given
+  const html = fs.readFileSync(path.join(TEMPLATES, 'naesintest/app.html'), 'utf8');
+  // when / then
+  assert.ok(!/<input |rel="manifest"|접속 코드/.test(html));
+  assert.match(html, /href="\/student"/);
+});
+
+test('given 학생 앱 manifest when 읽으면 then 주소가 모의고사와 따로이고 원장 앱과 겹치지 않는다', () => {
+  // given
+  const app = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest-student.json'), 'utf8'));
+  const admin = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest.json'), 'utf8'));
+  // when / then
+  assert.equal(app.id, '/student');
+  assert.equal(app.start_url, '/student');
+  assert.notEqual(app.id, admin.id);
+  assert.notEqual(app.short_name, admin.short_name);
+  for (const icon of app.icons) assert.ok(fs.existsSync(path.join(STATIC, icon.src)), icon.src);
+});
+
+test('given 학생 앱 아이콘 when 어디서 설치하든 then 모의고사 그림이 아니라 코디 심볼이다', () => {
+  // given
+  const app = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest-student.json'), 'utf8'));
+  const html = fs.readFileSync(path.join(STATIC, '../templates/student/app.html'), 'utf8');
+  // when / then
+  for (const icon of app.icons) assert.match(icon.src, /\/img\/pwa\/codi-/);
+  assert.match(html, /apple-touch-icon" href="\/img\/pwa\/codi-180\.png"/);
 });

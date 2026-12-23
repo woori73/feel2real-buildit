@@ -389,3 +389,121 @@ test('given 내 스크립트 주소와 서버 페이지 when 버전을 비교하
   assert.equal(SC.hasNewVersion(mine, mine), false);
   assert.equal(SC.hasNewVersion(mine, SC.assetVersion('<html>로그인</html>')), false);
 });
+
+test('given 비서 앱 목록 when 설치 주소를 만들면 then 8개 모두 휴대폰에 맞는 공식 스토어로 간다', () => {
+  // given
+  const apps = SC.ASSISTANTS;
+  // when
+  const android = apps.map(a => SC.installUrl(a, false));
+  const ios = apps.map(a => SC.installUrl(a, true));
+  // then
+  assert.equal(new Set(apps.map(a => a.id)).size, 8);
+  android.forEach(u => assert.match(u, /^https:\/\/play\.google\.com\/store\/apps\/details\?id=[a-z][\w.]+$/));
+  ios.forEach(u => assert.match(u, /^https:\/\/apps\.apple\.com\/kr\/app\/id\d{10}$/));
+});
+
+test('given 기기 이름 when 아이폰인지 보면 then 맥으로 보이는 아이패드도 앱스토어로 보낸다', () => {
+  // given / when / then
+  assert.equal(SC.isApple('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0)', 5), true);
+  assert.equal(SC.isApple('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 5), true);
+  assert.equal(SC.isApple('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 0), false);
+  assert.equal(SC.isApple('Mozilla/5.0 (Linux; Android 16)', 5), false);
+});
+
+test('given 나이와 보호자 표시 when 시작하기를 누르면 then 빠진 것을 말해 준다', () => {
+  // given / when / then
+  assert.match(SC.consentMissing(null, false), /나이/);
+  assert.match(SC.consentMissing('under14', false), /보호자/);
+  assert.equal(SC.consentMissing('under14', true), '');
+  assert.equal(SC.consentMissing('14plus', false), '');
+});
+
+test('given 로그인이 풀림 when 안내를 고르면 then 접속 코드를 넣으라고 한 줄로 말한다', () => {
+  // given / when
+  const text = SC.failureText(401);
+  // then
+  assert.equal(text, SC.LOGIN_LOST);
+  assert.match(text, /접속 코드를 넣어/);
+});
+
+test('given 기기별 브라우저 when 아이콘 안내를 고르면 then 그 기기에서 되는 방법만 말한다', () => {
+  // given
+  const android = 'Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile';
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Safari/604';
+  // when / then
+  assert.equal(SC.installKind(android, true), 'installed');
+  assert.equal(SC.installKind(android, false), 'android');
+  assert.equal(SC.installKind(iphone, false), 'ios');
+  assert.equal(SC.installKind(android + ' KAKAOTALK/11', false), 'kakao');
+  assert.equal(SC.installKind('Windows NT 10.0', false), 'other');
+  assert.match(SC.installText('ios', false), /공유 버튼/);
+  assert.match(SC.installText('android', true), /설치/);
+  assert.match(SC.installText('android', false), /메뉴/);
+  assert.match(SC.installText('kakao', false), /크롬/);
+});
+
+test('given 아이폰용 주소 조각 when 링크 열쇠를 꺼내면 then 정해진 모양만 받는다', () => {
+  // given
+  const key = 'A'.repeat(43);
+  // when / then
+  assert.equal(SC.inviteKey('#i=' + key), key);
+  assert.equal(SC.inviteKey('#i=' + key + '/x'), '');
+  assert.equal(SC.inviteKey(''), '');
+});
+
+test('given 오늘 출결 when 한 줄로 만들면 then 누른 시각만 보인다', () => {
+  // given / when / then
+  assert.match(SC.attendanceText({ checkIn: null, checkOut: null }), /「등원」/);
+  assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: null }), /^등원 16:05 표시했어/);
+  assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: '18:00' }), /^등원 16:05 · 하원 18:00/);
+});
+
+test('given 지난 공부 when 한 줄로 만들면 then 날짜·배운 것·숙제만 보인다', () => {
+  // given / when / then
+  assert.equal(SC.logLine({ date: '2026-12-23', learned: '관계대명사', homework: '워크북 40쪽' }), '12월 23일 · 관계대명사 · 숙제: 워크북 40쪽');
+  assert.equal(SC.logLine({ date: '2026-12-02', learned: '분사', homework: null }), '12월 2일 · 분사');
+});
+
+test('given 채점 기록 when 한 줄로 만들면 then 날짜·과목·점수를 보이고 점수가 없으면 뺀다', () => {
+  // given / when / then
+  assert.equal(SC.gradingLine({ date: '2026-12-23', subject: '영어 문법', correct: 37, total: 50 }), '12월 23일 · 영어 문법 · 37/50');
+  assert.equal(SC.gradingLine({ date: '2026-12-02', subject: '영어' }), '12월 2일 · 영어');
+});
+
+test('given 알림 열쇠 when 바이트로 바꾸면 then base64url 글자도 그대로 풀린다', () => {
+  // given / when / then
+  assert.deepEqual([...SC.keyBytes('-_8')], [251, 255]);
+});
+
+test('given 주소 조각이나 입력한 접속 코드 when 읽으면 then 8글자 코드만 받고 틀린 글자·길이는 빈 값', () => {
+  // given / when / then
+  assert.equal(SC.loginCode('#code=ab2c-de3f'), 'AB2CDE3F');
+  assert.equal(SC.loginCode(' ab2c de3f '), 'AB2CDE3F');
+  assert.equal(SC.loginCode('#code=AB0CDE3F'), '');
+  assert.equal(SC.loginCode(''), '');
+});
+
+test('given 아이패드 아이콘으로 연 앱 when 마이크를 누르면 then 음성 인식을 켜지 않고, 다른 기기와 사파리에서는 켠다', () => {
+  // given
+  const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const galaxy = 'Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile';
+  // when / then
+  assert.equal(SC.canListen(ipad, true), false);
+  assert.equal(SC.canListen(ipad, false), true);
+  assert.equal(SC.canListen(galaxy, true), true);
+});
+
+test('given 음성 인식이 막힘 when 안내하면 then 자판 마이크를 알려 주고, 못 들은 때는 다시 누르게 한다', () => {
+  // given / when / then
+  assert.match(SC.speechError('service-not-allowed'), /자판에 있는 마이크/);
+  assert.match(SC.speechError('unsupported'), /자판에 있는 마이크/);
+  assert.match(SC.speechError('no-speech'), /다시 눌러/);
+});
+
+test('given 아이폰·아이패드 when 설치 안내를 쓰면 then 공유 버튼 자리를 둘 다 알려 준다', () => {
+  // given / when
+  const text = SC.installText('ios', false);
+  // then
+  assert.match(text, /아이폰은 아래쪽/);
+  assert.match(text, /아이패드는 오른쪽 위/);
+});

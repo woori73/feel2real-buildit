@@ -179,6 +179,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       "open_app", "home", "recents", "split_screen", "quick_settings", "notifications");
   private record DirectScreen(String grantId, String id, PhoneScreen screen, Instant expires, String pictureDigest) {}
   private final Map<Long, DirectScreen> directScreens = new ConcurrentHashMap<>();
+  /** 위험 화면에서 멈추는 동작. 뒤로·홈·넘기기·다른 앱 열기는 막지 않아 언제든 빠져나갈 수 있다. */
+  private static final java.util.Set<String> RISKY_ACTIONS = java.util.Set.of("tap", "long_press", "type", "focus_spot", "open_link");
+  private static final Duration RISK_KEPT = Duration.ofMinutes(10);
+  /** 「사용자:연결:위험」→ 사용자가 휴대폰에서 확인한 뒤 이어 갈 만료, 위험 → 알림을 다시 띄우지 않을 만료. */
+  private final Map<String, Instant> riskAccepted = new ConcurrentHashMap<>();
+  private final Map<String, Instant> riskNotified = new ConcurrentHashMap<>();
   /**
    * 사용자 → 휴대폰이 접근성 꺼짐으로 거절한 시각. 거절 때 도우미에 지금 상태를 다시 물어 꺼짐·멈춤이 확인될 때만 남기고,
    * 다음 화면 읽기가 성공하거나 다시 물어 켜짐이면 지운다({@link #snapshot}도 다시 묻는다).
@@ -749,6 +755,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       // 지난 걸음들의 화면(앱·제목)과 모델이 걸음마다 고쳐 적는 계획: 걸음 사이 맥락을 잇는다.
       Deque<String> screens = new ArrayDeque<>();
       String plan = null;
+      // 앱 사이로 옮길 메모(phone_note): 화면이 바뀌고 걸음이 쌓여도 이번 작업 동안 그대로 남는다.
+      Map<String, String> notes = new LinkedHashMap<>();
       // phone_screen이 찍어 결과용으로 보관한 사진(다음 걸음에 그대로 쓴다).
       String kept = null;
       List<JsonNode> apps = null;
@@ -834,7 +842,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             remember(recent, "새로 읽은 글이 없는 화면이 " + READ_STALE_HINT + "번 이어졌음. 같은 글을 다시 읽지 말고,"
                 + " 목표를 이뤘으면 지금까지 읽은 내용으로 phone_done(result)에 정리할 것");
           String numbers = PhoneNumbers.check(goal, readable.nodes().stream().map(PhoneScreen.Node::label).toList());
-          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers);
+          String seenNow = observation(screen, readable, recent, screens, plan, step, maxSteps, numbers, notes);
           String told = brainGoal(brainGoal, task.toldToSend);
           // 지난번 성공 경로를 지금 화면에서 그대로 할 수 있으면 눈 모델을 부르지 않는다(레시피 다시 하기).
           PhoneBrain.Move move = task.replay.isEmpty() ? null : PhoneRecipe.replay(task.replay.peekFirst(), screen);
@@ -1144,6 +1152,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               remember(recent, saved ? "코디 스크랩에 남겼음: " + (title.isBlank() ? clip(summary, 40) : title)
                   : "코디 스크랩에 남기지 못했어요");
               log(userId, runId, step, "keep", saved ? "ok" : "failed");
+              continue;
+            }
+            case "phone_note" -> {
+              remember(recent, note(notes, text(args.get("name")), text(args.get("text"))));
+              log(userId, runId, step, "note", "ok");
               continue;
             }
             case "phone_scroll" -> {
@@ -1760,7 +1773,43 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   @Override
   public DirectStep directStep(long userId, String grantId, String screenId, Integer node,
       String action, String value, boolean includeScreenshot) {
-    return directStepInternal(userId, grantId, screenId, node, action, value, includeScreenshot, null);
+    return directStepInternal(userId, grantId, screenId, node, action, value, includeScreenshot, null, false);
+  }
+
+  @Override
+  public Map<String, String> installedApps(long userId) {
+    try {
+      var apps = new java.util.LinkedHashMap<String, String>();
+      for (var app : list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT))) {
+        String pkg = app.path("packageName").asText(""), label = app.path("label").asText("").strip();
+        if (!pkg.isBlank() && !label.isBlank()) apps.putIfAbsent(pkg, label);
+      }
+      return apps;
+    } catch (PhonePortalConnections.Offline | PhonePortalConnections.Refused unavailable) {
+      return Map.of();
+    }
+  }
+
+  private static final java.util.Set<String> MEMBER_ACTIONS =
+      java.util.Set.of("screen", "open_app", "tap", "type", "back", "scroll", "risk_continue");
+
+  @Override
+  public DirectStep memberDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, Map<String, String> apps) {
+    if (apps == null || apps.isEmpty())
+      return DirectStep.unavailable(Status.OFF, "코디 손이 꺼져 있어요.", false, "UNAVAILABLE");
+    if (!MEMBER_ACTIONS.contains(action))
+      return DirectStep.unavailable(Status.FAILED, "이 동작은 쓸 수 없어요. 고른 앱을 열고 그 안에서 진행하세요.", false, "NOT_ALLOWED");
+    String target = value;
+    if ("open_app".equals(action)) {
+      var found = apps.entrySet().stream()
+          .filter(app -> app.getKey().equals(value) || appName(app.getValue()).equals(appName(value))).map(Map.Entry::getKey).toList();
+      if (found.size() != 1)
+        return DirectStep.unavailable(Status.FAILED, "사용자가 고른 앱이 아니에요. 고른 앱: " + String.join(", ", apps.values()),
+            false, "NOT_ALLOWED");
+      target = found.getFirst();
+    }
+    return directStepInternal(userId, grantId, screenId, node, action, target, false, java.util.Set.copyOf(apps.keySet()), true);
   }
 
   @Override
@@ -1771,11 +1820,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         || ("open_app".equals(action) && !packages.contains(value)))
       return DirectStep.unavailable(Status.FAILED, "승인된 앱과 동작만 사용할 수 있어요.", false, "UNAVAILABLE");
     // Browser path intentionally does not request pixels: app-bound capture must be enforced on-device before enabling it.
-    return directStepInternal(userId, grantId, screenId, node, action, value, false, java.util.Set.copyOf(packages));
+    return directStepInternal(userId, grantId, screenId, node, action, value, false, java.util.Set.copyOf(packages), false);
   }
 
   private DirectStep directStepInternal(long userId, String grantId, String screenId, Integer node,
-      String action, String value, boolean includeScreenshot, java.util.Set<String> packages) {
+      String action, String value, boolean includeScreenshot, java.util.Set<String> packages, boolean member) {
     var stop = blocked(userId, "");
     if (stop != null) return DirectStep.unavailable(stop.status(), stop.summary(), false, "UNAVAILABLE");
     var reservation = new Task(DIRECT_GOAL, DIRECT_ORIGIN, clock.instant(), null);
@@ -1802,6 +1851,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         var seen = node == null || previous == null ? null : previous.screen().node(node);
         // 화면 번호는 읽은 순서라, 늦게 뜬 제안 글 하나에도 밀린다. 보았던 버튼을 같은 글·같은 자리로 다시 찾는다.
         if (targeted && !typing && issued && node != null) node = renumbered(seen, screen, node);
+        if (typing && issued && node != null) node = renumberedInput(seen, screen, node);
         var target = node == null ? null : screen.node(node);
         // 앱 열기는 앞 화면을 누르지 않는다: 비서 대화창처럼 글이 계속 바뀌는 화면 앞에서도 연다. 승인 앱 고정 연결은
         // 다른 비서가 그 사이 화면을 읽었거나 2분이 지나도 승인된 그 앱만 연다(비서방 #2198·#2204).
@@ -1810,9 +1860,29 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         // 누르기 직전 대화방·글·단추가 그대로인지는 휴대폰이 다시 확인한다.
         boolean sending = packages == null && "tap".equals(action) && target != null && directSendCandidate(screen, target);
         String draft = sending ? directDraft(screen) : null;
+        var risks = packages == null || member ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
+        if ("risk_continue".equals(action)) {
+          if (!issued || !risks.equals(unaccepted(userId, grantId, previous.screen()))) outcome = "STALE";
+          else if (risks.isEmpty()) outcome = "READY";
+          else if (!allowedOnPhone(userId, grantId, risks)) {
+            // 비서가 스스로 풀 수 없다: 사용자가 휴대폰 알림의 「직접 확인했어요」를 눌러야 한다. 알림을 놓쳤을 수 있어 다시 띄운다.
+            riskNotified.remove(riskId(userId, grantId, risks));
+            outcome = "RISK_WAITING";
+          } else {
+            var until = clock.instant().plus(RISK_KEPT);
+            risks.forEach(risk -> riskAccepted.put(riskKey(userId, grantId, risk), until));
+            outcome = "RISK_ACCEPTED";
+          }
+        } else if (!risks.isEmpty() && RISKY_ACTIONS.contains(action)) {
+          outcome = "RISK_SCREEN";
+        } else
         if (reservation.cancelled || (!issued && !(opening && packages != null))
-            || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen))
-            || (targeted && (node == null || target == null || seen == null || !seen.sameSpot(target)))) {
+            || (!DIRECT_MOVES.contains(action) && !sameDirectScreen(previous.screen(), screen)
+                && !(typing && keyboardRose(previous.screen(), screen))
+                && !(packages == null && !sending && "tap".equals(action) && target != null && !PhoneSafety.finalAction(target)
+                    && sameFeed(previous.screen(), screen)))
+            || (targeted && (node == null || target == null || seen == null
+                || !(typing ? sameInput(seen, target, screen) : seen.sameSpot(target))))) {
           outcome = "STALE";
         } else if (packages != null && (!"open_app".equals(action) && !webScopeVisible(screen, packages))) {
           outcome = "HUMAN_REQUIRED";
@@ -1840,7 +1910,17 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
             outcome = "STALE";
           } else {
             attempted = true;
-            links.call(userId, command, DIRECT_COMMAND_WAIT);
+            try {
+              links.call(userId, command, DIRECT_COMMAND_WAIT);
+            } catch (PhonePortalConnections.Refused refused) {
+              // 칸을 누른 직후 키보드가 올라오는 동안은 거절된다. 글 전체를 바꿔 넣는 동작이라 한 번 더 보내도 두 번 들어가지 않는다.
+              if (!typing || !"no_focused_input".equals(refused.getMessage())) throw refused;
+              settle();
+              var again = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
+              if (reservation.cancelled || !sameDirectScreen(screen, again) || directTypeIssue(screen, again, again.node(node)) != null)
+                throw refused;
+              links.call(userId, command, DIRECT_COMMAND_WAIT);
+            }
             log(userId, runId, 1, event, "command_sent");
             settle();
             screen = PhoneScreen.parse(links.call(userId, PortalProtocol.state(), DIRECT_COMMAND_WAIT), PhoneScreen.READ_TEXT);
@@ -1861,7 +1941,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         String id = UUID.randomUUID().toString();
         directScreens.put(userId, new DirectScreen(grantId, id, screen, clock.instant().plus(DIRECT_SCREEN_WINDOW), pictureDigest(jpeg)));
         log(userId, runId, attempted ? 1 : 0, event, "outside_web_scope");
-        var hidden = new ScreenRead(Status.DONE, outsideScope(packages.contains(screen.packageName()), action, outcome), false,
+        var hidden = new ScreenRead(Status.DONE, member && !packages.contains(screen.packageName()) && !"open_app".equals(action)
+                ? "사용자가 고른 앱이 아닌 화면이라 내용을 가렸어요. 오류가 아닙니다. open_app으로 고른 앱을 여세요."
+                : outsideScope(packages.contains(screen.packageName()), action, outcome), false,
             "", "", "", List.of(), null);
         return new DirectStep(hidden, "OUTSIDE_SCOPE", id, List.of());
       }
@@ -1876,7 +1958,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       log(userId, runId, attempted ? 1 : 0, event, outcome.toLowerCase(Locale.ROOT));
       var read = new ScreenRead(Status.DONE, "", false, screen.app(), screen.packageName(),
           screen.title(), screen.readable(), jpeg);
-      return new DirectStep(read, outcome, id, targets);
+      var warned = packages == null || member ? unaccepted(userId, grantId, screen) : List.<PhoneRisk.Found>of();
+      if (!warned.isEmpty()) warnOnPhone(userId, grantId, runId, warned);
+      return new DirectStep(read, outcome, id, targets, warned.isEmpty() ? null : warned.getFirst().kind());
     } catch (PhonePortalConnections.Offline offline) {
       access.markNeeded(userId, "");
       log(userId, runId, 0, event, "offline");
@@ -1891,6 +1975,47 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               .contains(refused.getMessage()) ? refused.getMessage() : attempted ? "UNCONFIRMED" : "UNAVAILABLE");
     } finally {
       running.remove(userId, reservation);
+    }
+  }
+
+  private boolean live(Map<String, Instant> kept, String key) {
+    kept.values().removeIf(until -> !until.isAfter(clock.instant()));
+    return kept.containsKey(key);
+  }
+
+  private List<PhoneRisk.Found> unaccepted(long userId, String grantId, PhoneScreen screen) {
+    return PhoneRisk.find(screen).stream().filter(risk -> !live(riskAccepted, riskKey(userId, grantId, risk))).toList();
+  }
+
+  private static String riskKey(long userId, String grantId, PhoneRisk.Found risk) {
+    return riskId(userId, grantId, List.of(risk));
+  }
+
+  /** 화면 글을 담지 않는 식별값. 휴대폰 알림과 사용자의 「직접 확인했어요」를 같은 글로 잇는다. */
+  private static String riskId(long userId, String grantId, List<PhoneRisk.Found> risks) {
+    String text = risks.stream().map(risk -> risk.kind() + ":" + risk.text()).sorted().collect(java.util.stream.Collectors.joining("\n"));
+    return UUID.nameUUIDFromBytes((userId + "\n" + grantId + "\n" + text).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+  }
+
+  private boolean allowedOnPhone(long userId, String grantId, List<PhoneRisk.Found> risks) {
+    try {
+      return "allowed".equals(links.call(userId, PortalProtocol.riskAllowed(riskId(userId, grantId, risks)), DIRECT_COMMAND_WAIT).asText(""));
+    } catch (PhonePortalConnections.Refused oldApp) {
+      return false;
+    }
+  }
+
+  /** 비서의 말에만 기대지 않도록 휴대폰에도 알린다. 같은 글은 10분에 한 번. 옛 앱은 모르는 명령이라 거절하며, 그래도 멈춤은 지킨다. */
+  private void warnOnPhone(long userId, String grantId, String runId, List<PhoneRisk.Found> risks) {
+    String id = riskId(userId, grantId, risks);
+    if (live(riskNotified, id)) return;
+    riskNotified.put(id, clock.instant().plus(RISK_KEPT));
+    var kinds = risks.stream().map(PhoneRisk.Found::kind).distinct().toList();
+    log(userId, runId, 0, "direct_risk", kinds.getFirst().name().toLowerCase(Locale.ROOT));
+    try {
+      links.call(userId, PortalProtocol.risk(kinds, id), DIRECT_COMMAND_WAIT);
+    } catch (PhonePortalConnections.Refused | PhonePortalConnections.Offline notShown) {
+      riskNotified.remove(id);
     }
   }
 
@@ -1954,9 +2079,13 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       case "notifications" -> PortalProtocol.panel(false);
       case "scroll" -> screen.width() > 0 && screen.height() > 0 ? scrollCommand(screen, value) : null;
       case "open_app" -> {
-        var matches = list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT)).stream()
+        var apps = list(links.call(userId, PortalProtocol.packages(), DIRECT_COMMAND_WAIT));
+        // 정확히 같은 이름이 있으면 그것만, 없을 때만 띄어쓰기를 빼고 찾는다
+        boolean exact = apps.stream().anyMatch(app -> value.equalsIgnoreCase(app.path("label").asText().strip()));
+        var matches = apps.stream()
             .filter(app -> value.equalsIgnoreCase(app.path("packageName").asText())
-                || value.equalsIgnoreCase(app.path("label").asText().strip()))
+                || (exact ? value.equalsIgnoreCase(app.path("label").asText().strip())
+                    : appName(value).equals(appName(app.path("label").asText()))))
             .map(app -> app.path("packageName").asText(""))
             .filter(pkg -> !pkg.isBlank()).distinct().toList();
         yield matches.size() == 1 ? PortalProtocol.launch(matches.getFirst()) : null;
@@ -1973,11 +2102,68 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return same.size() == 1 ? same.getFirst().n() : node;
   }
 
+  /** 보았던 입력칸이 지금 몇 번인가. 하나로 정해지지 않으면 원래 번호. */
+  private static int renumberedInput(PhoneScreen.Node seen, PhoneScreen current, int node) {
+    if (seen == null || sameInput(seen, current.node(node), current)) return node;
+    var same = current.nodes().stream().filter(now -> sameInput(seen, now, current)).toList();
+    return same.size() == 1 ? same.getFirst().n() : node;
+  }
+
+  /**
+   * 보았던 그 입력칸인가. 안내 글(hint)이 바뀌거나 번호가 밀린 것은 같은 칸이다(2026-12-23 제미나이 첫 화면: 안내 글이 번갈아 나오고
+   * 단추가 늦게 떠 첫 입력이 늘 STALE). 적힌 글이 바뀌었으면 다른 칸으로 본다. 하나뿐인 빈 칸은 위아래로 조금 밀려도 같은 칸이다.
+   */
+  private static boolean sameInput(PhoneScreen.Node seen, PhoneScreen.Node now, PhoneScreen current) {
+    if (now == null || !seen.editable() || !now.editable() || seen.password() != now.password()
+        || !seen.type().equals(now.type()) || !seen.resourceId().equals(now.resourceId()) || !seen.label().equals(now.label())
+        || seen.left() != now.left() || seen.right() != now.right()
+        || seen.bottom() - seen.top() != now.bottom() - now.top()) return false;
+    return seen.top() == now.top()
+        || (now.label().isEmpty() && current.nodes().stream().filter(PhoneScreen.Node::editable).count() == 1);
+  }
+
   private static boolean sameDirectScreen(PhoneScreen previous, PhoneScreen current) {
     return !current.packageName().isBlank() && previous.packageName().equals(current.packageName())
         && previous.width() == current.width() && previous.height() == current.height()
         && previous.keyboard() == current.keyboard() && sameTitle(previous.title(), current.title());
   }
+
+  /** 입력칸을 누른 뒤 키보드만 올라온 같은 화면인가(2026-12-22 네이버·네이버지도). 입력칸이 그대로인지는 뒤에서 다시 확인한다. */
+  private static boolean keyboardRose(PhoneScreen previous, PhoneScreen current) {
+    return !previous.keyboard() && current.keyboard() && !current.packageName().isBlank()
+        && previous.packageName().equals(current.packageName())
+        && previous.width() == current.width() && previous.height() == current.height()
+        && sameTitle(previous.title(), current.title());
+  }
+
+  /**
+   * 날씨·광고가 돌아가는 첫 화면인가(2026-12-22 네이버: 같은 검색칸을 세 번 눌러도 STALE). 이런 화면은 여러 글을 모은 긴 글이 제목으로
+   * 읽혀 계속 바뀐다. 긴 제목이고, 누를 수 있는 요소의 4분의 3 이상이 같은 글·같은 자리에 남아 있을 때만 같은 화면으로 본다.
+   * 짧은 제목(대화방 이름 등)이 바뀌면 여전히 다른 화면이다.
+   */
+  private static boolean sameFeed(PhoneScreen previous, PhoneScreen current) {
+    if (current.packageName().isBlank() || !previous.packageName().equals(current.packageName())
+        || previous.width() != current.width() || previous.height() != current.height()
+        || previous.keyboard() != current.keyboard()
+        || Math.min(previous.title().length(), current.title().length()) < FEED_TITLE) return false;
+    var buttons = previous.nodes().stream().filter(PhoneScreen.Node::clickable).toList();
+    long kept = buttons.stream().filter(seen -> current.nodes().stream().anyMatch(seen::sameSpot)).count();
+    return buttons.size() >= FEED_BUTTONS && kept * 4 >= buttons.size() * 3;
+  }
+
+  private static final int FEED_TITLE = 40;
+  private static final int FEED_BUTTONS = 6;
+
+  /** 앱 이름 비교용: 띄어쓰기·대소문자를 빼고, 한글로 부르는 이름을 영어로 맞춘다(「네이버」 = 「NAVER」, 「뮤즈」 = 「Muse」). */
+  static String appName(String name) {
+    String plain = name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    for (var spoken : SPOKEN_APP_NAMES.entrySet()) plain = plain.replace(spoken.getKey(), spoken.getValue());
+    return plain;
+  }
+
+  private static final Map<String, String> SPOKEN_APP_NAMES = Map.of("네이버", "naver", "유튜브", "youtube", "뮤즈", "muse",
+      "카카오톡", "kakaotalk", "크롬", "chrome", "인스타그램", "instagram", "클로드", "claude", "제미나이", "gemini",
+      "챗지피티", "chatgpt", "챗gpt", "chatgpt");
 
   /** 제목이 같은가. 시세 목록처럼 숫자가 여럿인 제목은 숫자를 뺀 글이 같으면 같은 화면이다(이름이 바뀌면 다른 화면). */
   private static boolean sameTitle(String previous, String current) {
@@ -1989,7 +2175,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   private static final int LIVE_NUMBERS = 5;
 
   private static final java.util.regex.Pattern DIRECT_HUMAN = java.util.regex.Pattern.compile(
-      "(?i)^(확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
+      "(?i)^(직접 확인했어요|확인|동의|허용|승인|설치|confirm|agree|allow|accept|install|authorize)([.!]?)$");
 
   private static final java.util.regex.Pattern DIRECT_SEND = java.util.regex.Pattern.compile(
       "(?i)^((메시지|메세지|질문|채팅|프롬프트)\\s*[을를]?\\s*)?(전송|보내기|발송)$|^질문하기$|^send(\\s+(message|prompt|question))?$|^ask$"); // 앱 HandsWire.SEND_LABEL과 같게 둔다
@@ -2052,7 +2238,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     if (!current.strictInput()) return supplied == null ? "node_required" : null;
     if (!field.focused()) return "no_focused_input";
     var before = previous.nodes().stream().filter(PhoneScreen.Node::editable).toList();
-    return before.size() == inputs.size() && before.contains(field) ? null : "STALE";
+    return (before.size() == inputs.size() || (inputs.size() == 1 && field.label().isEmpty()))
+        && before.stream().anyMatch(seen -> sameInput(seen, field, current)) ? null : "STALE";
   }
 
   private static String pictureDigest(byte[] bytes) {
@@ -2072,7 +2259,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     String draft = field.label();
     // Only a clearly identified message/question composer, never a generic bank/payment input.
     String composer = field.hint() + " " + field.resourceId();
-    if (!java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|message|chat|prompt|question|composer|conversation").matcher(composer).find()
+    // 제미나이 채팅은 글을 넣으면 칸의 안내 글이 사라진다(2026-12-22 폴드6). 알려진 AI 비서 앱에서 옆에 마이크 단추가 있으면 대화 칸으로 본다(문의·의견 쓰기 칸과 가른다).
+    boolean assistant = field.hint().isBlank() && !PhoneAiChannels.messenger(screen.packageName())
+        && (PhoneAiChannels.deviceAssistant(screen) != null || PhoneAiChannels.aiApp(screen) != null)
+        && screen.nodes().stream().anyMatch(n -> n.clickable() && !n.editable()
+            && java.util.regex.Pattern.compile("(?i)^(마이크|음성\\s*입력.*|microphone|voice input)$").matcher(directLabel(n).strip()).matches());
+    if (!(assistant || java.util.regex.Pattern.compile("(?i)메시지|대화|질문|채팅|물어보|태스크를 설명|message|chat|prompt|question|composer|conversation").matcher(composer).find())
         || java.util.regex.Pattern.compile("(?i)결제|송금|이체|카드|은행|payment|transfer|bank|checkout").matcher(screen.app() + " " + screen.title() + " " + composer).find())
       return null;
     return draft.isBlank() || draft.equals(field.hint()) || draft.length() >= PhoneScreen.READ_TEXT
@@ -2861,14 +3053,16 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
    * 패키지 이름을 그대로 주면(예: 휴대폰 비서) 이름이 비슷한 다른 앱으로 가지 않는다.
    */
   static String packageFor(List<JsonNode> apps, String name) {
-    String wanted = name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
+    String wanted = appName(name);
     if (wanted.isEmpty()) return null;
     for (var app : apps)
       if (app.path("packageName").asText("").toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
     for (var app : apps)
-      if (app.path("label").asText("").strip().toLowerCase(Locale.ROOT).equals(wanted)) return app.path("packageName").asText(null);
+      if (app.path("label").asText("").strip().equalsIgnoreCase(name.strip())) return app.path("packageName").asText(null);
+    for (var app : apps)
+      if (appName(app.path("label").asText("")).equals(wanted)) return app.path("packageName").asText(null);
     for (var app : apps) {
-      String label = app.path("label").asText("").strip().toLowerCase(Locale.ROOT);
+      String label = appName(app.path("label").asText(""));
       if (!label.isEmpty() && (label.contains(wanted) || wanted.contains(label))) return app.path("packageName").asText(null);
     }
     for (var app : apps)
@@ -2893,6 +3087,12 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** numbers: 목표 번호를 화면 글과 맞춰 본 한 줄({@link PhoneNumbers#check}). 없으면 null. */
   static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
       int step, int maxSteps, String numbers) {
+    return observation(screen, full, recent, screens, plan, step, maxSteps, numbers, Map.of());
+  }
+
+  /** notes: 이번 작업에서 두뇌가 적어 둔 메모({@link #note}). 비었으면 싣지 않는다. */
+  static String observation(PhoneScreen screen, PhoneScreen full, Deque<String> recent, Deque<String> screens, String plan,
+      int step, int maxSteps, String numbers, Map<String, String> notes) {
     var body = new LinkedHashMap<String, Object>(screen.observation());
     if (full != null) {
       var cut = full.nodes().stream().filter(n -> n.label().length() > PhoneScreen.MAX_TEXT && !PhoneSafety.passwordField(n))
@@ -2901,6 +3101,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
     body.put("step", step + "/" + maxSteps);
     if (plan != null) body.put("plan", plan);
+    if (!notes.isEmpty()) body.put("notes", notes);
     if (!screens.isEmpty()) body.put("history", List.copyOf(screens));
     if (!recent.isEmpty()) body.put("recent", List.copyOf(recent));
     if (numbers != null) body.put("number_check", numbers);
@@ -2968,6 +3169,23 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   /** history에 두는 지난 화면 수·plan 글 상한. */
   static final int HISTORY_SCREENS = 8;
   static final int PLAN_LIMIT = 600;
+  /** 메모 수·메모 하나의 글 상한. */
+  static final int NOTES_MAX = 6;
+  static final int NOTE_LIMIT = 2_000;
+
+  /**
+   * 한 앱에서 읽은 글을 다른 앱에 그대로 옮기려고 적어 두는 메모(공개 프로젝트 mobile-use의 메모 도구에서 배운 방식, 코드는 새로 씀).
+   * 같은 이름이면 바꾼다. 작업이 끝나면 사라진다. 돌려주는 글은 recent에 남길 한 줄이다.
+   */
+  static String note(Map<String, String> notes, String name, String text) {
+    String key = name.strip();
+    if (key.length() > 40) return "메모 이름이 길어 적지 않았음. 40자 안의 짧은 이름으로 다시 적을 것";
+    if (key.isEmpty() || text.isBlank()) return "메모 이름이나 내용이 비어 있어 적지 않았음";
+    if (!notes.containsKey(key) && notes.size() >= NOTES_MAX)
+      return "메모가 " + NOTES_MAX + "개라 더 적지 못했음. 있는 이름에 합쳐 다시 적을 것";
+    notes.put(key, clip(text, NOTE_LIMIT));
+    return text.length() > NOTE_LIMIT ? "메모했음: " + key + " (길어서 " + NOTE_LIMIT + "자까지만. 나머지는 다른 이름으로 적을 것)" : "메모했음: " + key;
+  }
   /** 동작 뒤 화면이 멈췄다고 보는 시간(연속 두 번 읽어 같으면)·기다림 상한. 답을 기다릴 때는 ANSWER_STABLE_MS·ANSWER_LIMIT_MS. */
   static final long SETTLE_STABLE_MS = 300;
   static final long SETTLE_LIMIT_MS = 4_000;

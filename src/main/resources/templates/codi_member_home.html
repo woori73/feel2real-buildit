@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f9f5">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="F2R 코디">
+  <title>F2R 코디</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="manifest" href="/manifest-member.json">
+  <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
+  <link rel="stylesheet" href="/css/codi_member.css?v=6">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=1">
+  <script defer src="/js/codi_member.js?v=6"></script>
+  <script defer src="/js/codi_member_home.js?v=1"></script>
+</head>
+<body>
+  <!-- 카페 회원 앱의 첫 화면(원장 지시 2026-12-23): 물어보면 지피지기 코디가 풀어 주고, 평소에는 뮤즈로 묻는다. 메뉴는 /newstart 구성을 쓴다. -->
+  <main>
+    <h1>채무조정, 무엇이 궁금하세요?</h1>
+    <section aria-label="코디에게 묻기">
+      <form id="cmhForm">
+        <textarea id="cmhQuestion" rows="2" maxlength="2000" aria-label="코디에게 물어볼 내용" placeholder="예: 재산은 어디까지 공제되나요?"></textarea>
+        <button type="submit" class="cmh-go">물어보기</button>
+      </form>
+      <div class="cmh-asks">
+        <button type="button" class="cmh-ask" data-ask="추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요."><b>추심 연락 대응</b><small>빚 독촉 전화·문자가 올 때</small></button>
+        <button type="button" class="cmh-ask" data-ask="금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다."><b>금감원 민원 준비</b><small>민원에 쓸 내용을 정리할 때</small></button>
+        <button type="button" class="cmh-ask" data-ask="새출발기금 부실차주로 신청하려고 합니다. 지피지기 자료를 찾아 대상이 되는지와 준비할 것을 순서대로 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 신청은 제가 직접 합니다."><b>부실차주 신청</b><small>새출발기금 신청을 앞두고</small></button>
+      </div>
+      <p class="codi-member-note">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
+    </section>
+    <details id="codiMemberConnect" class="codi-member-connect" open>
+      <summary>평소에는 뮤즈로 묻기 (현재 무료)</summary>
+      <ol>
+        <li>뮤즈를 설치하고 로그인하세요. <a class="codi-member-go" data-store="muse" target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=com.facebook.aura">뮤즈 설치하기</a></li>
+        <li>새 대화에 이 글을 보내세요. <span class="codi-member-url"><code id="codiMuseAsk" th:text="|F2R 지피지기를 맞춤 커넥터로 연결해 줘. 주소는 ${mcpUrl} 야|"></code><button type="button" id="codiMuseCopy">복사</button></span></li>
+        <li>뮤즈가 보내 준 「연결」을 누르고, 「클라이언트 ID」 칸에 이 글을 넣으세요. <span class="codi-member-url"><code id="codiMuseId">f2r-meta-ai</code><button type="button" id="codiMuseIdCopy">복사</button></span></li>
+        <li>키보드를 내리고 맨 아래 「추가」를 누르세요. F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.<span th:if="${memberPhone}"> 코디 손도 쓰려면 그 위의 칸을 먼저 체크하세요.</span></li>
+      </ol>
+      <p>연결한 뒤에는 뮤즈에게 바로 물어보세요. 누르면 물어볼 글이 복사됩니다.</p>
+      <div class="cmh-copies"><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요.">추심 연락 대응</button><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다.">금감원 민원 준비</button><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 새출발기금 부실차주로 신청하려고 합니다. 지피지기 자료를 찾아 대상이 되는지와 준비할 것을 순서대로 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 신청은 제가 직접 합니다.">부실차주 신청</button></div>
+      <p id="codiMcpCopied" role="status"></p>
+    </details>
+    <section aria-labelledby="cmhMore">
+      <h2 id="cmhMore">더 도움받기</h2>
+      <nav class="cmh-links">
+        <a href="/newstart/consultations">1:1 비공개 상담</a>
+        <a href="/newstart/fss-helper">금감원 민원 도우미</a>
+        <a href="/newstart#ns-debt-title">내 채무상황 정리</a>
+        <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero">카페 최근 소식 보기 ↗</a>
+        <a href="/newstart/chat">회원 채팅</a>
+        <a href="/newstart/updates">기관 공시</a>
+        <a href="/newstart/galmuri">갈무리 (사례 모음)</a>
+      </nav>
+    </section>
+    <details class="codi-member-connect">
+      <summary>다른 AI 비서 설치하기</summary>
+      <div id="cmhStores" class="cmh-links"></div>
+      <p>지피지기를 연결하려면 이름은 「F2R 지피지기」, 주소는 <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></p>
+        <details><summary>제미나이 (현재 무료, 휴대폰 웹에서)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://gemini.google.com/customize/connectors(mcp_url=${mcpUrl})}">제미나이 연결 화면 열기</a> 주소가 미리 채워진 「MCP 서버에 연결」 화면이 나와요.</li>
+          <li>「다음」을 누르세요. 화면이 안 나오면 제미나이 웹의 「커넥터」에서 +를 누르고 위 주소를 붙여 넣으세요. 계정에 따라 이 메뉴가 아직 없을 수 있어요.</li>
+        </ol></details>
+        <details><summary>Claude (유료 이용자용, 무료는 1개까지)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://claude.ai/customize/connectors(modal='add-custom-connector',connectorName='F2R 지피지기',connectorUrl=${mcpUrl})}">Claude 연결 화면 열기</a> 이름과 주소가 미리 채워져 있어요.</li>
+          <li>내용을 확인하고 아래로 내려 「계속」을 누르세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
+        </ol></details>
+        <details><summary>ChatGPT (유료 이용자용, 추가는 웹에서)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" href="https://chatgpt.com/plugins">ChatGPT 플러그인 화면 열기</a> 추가 → 「사용자 지정 MCP 서버」를 누르세요. 요금제에 따라 이 메뉴가 없을 수 있어요.</li>
+          <li>위의 이름과 주소를 넣고 안내에 동의한 뒤 만드세요.</li>
+        </ol></details>
+    </details>
+    <section aria-labelledby="cmhIdea">
+      <h2 id="cmhIdea">불편한 점·바라는 기능</h2>
+      <form id="cmhFeedback">
+        <textarea id="cmhFeedbackText" rows="3" maxlength="1000" required aria-labelledby="cmhIdea" placeholder="예: 글씨가 작아요. 이런 기능이 있으면 좋겠어요."></textarea>
+        <button type="submit" class="cmh-go">보내기</button>
+      </form>
+      <p id="cmhFeedbackNote" class="codi-member-note" role="status">운영자와 운영을 돕는 AI 비서들이 이름 없이 읽습니다. 이름·연락처·빚 내용은 쓰지 마세요.</p>
+    </section>
+    <p class="cmh-foot">답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.<br>
+      <a href="/codi">지난 대화</a> <a href="/codi/phone" th:if="${memberPhone}">코디 손 켜기·끄기</a> <a href="/codi?consent=true">사용 기록 동의 (선택)</a></p>
+  </main>
+</body>
+</html>

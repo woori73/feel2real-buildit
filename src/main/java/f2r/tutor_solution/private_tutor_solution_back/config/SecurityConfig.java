@@ -126,10 +126,14 @@ public class SecurityConfig {
           veAgentTokenServiceProvider,
       // AI AGENT 제작소 진입 가드(UserRepository 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<StudioAccessGuard> studioAccessGuardProvider,
-      // 재원생 앱(/naesintest/app) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
+      // 학생 앱(/student) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<
               f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService>
-          studentAppCodeServiceProvider) throws Exception {
+          studentAppCodeServiceProvider,
+      // 카페 감사회원 코디 입장 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
+      org.springframework.beans.factory.ObjectProvider<
+              f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate>
+          codiMemberGateProvider) throws Exception {
 
     // Filter 빈은 서블릿 컨테이너에 자동 등록돼 이중 실행되므로, 필터체인 안에서만 돌도록 여기서 직접 생성한다.
     // AcademyRepository는 ObjectProvider 지연 주입: @WebMvcTest 슬라이스(JPA 레포 없음)에서도 이 설정이 뜨게.
@@ -363,7 +367,15 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.HEAD, "/ledger/files/{fileId}").authenticated()
             .requestMatchers("/ledger", "/ledger/**", "/tutor/easy", "/tutor/easy/**").hasAnyRole("ADMIN", "TUTOR")
             // BuildIt 통합 대시보드 — ADMIN·TUTOR 공용. 데이터는 /api/dashboard/** 에서 역할별 권한 검증.
-            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
+            // 코디 첫 화면: 원장·관리자, 그리고 카페 감사회원(전자책 구매 회원, 원장 지시 2026-12-22)은 개인 비서로.
+            .requestMatchers("/codi").access((authentication, context) -> {
+              var user = authentication.get();
+              boolean staff = user != null && user.getAuthorities().stream()
+                  .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_TUTOR".equals(a.getAuthority()));
+              var gate = staff || user == null ? null : codiMemberGateProvider.getIfAvailable();
+              return new AuthorizationDecision(staff || gate != null && gate.allows(user.getPrincipal()));
+            })
+            .requestMatchers("/dashboard", "/dashboard/assistant", "/codi/setup", "/api/dashboard/codi-setup/**", "/dashboard/info", "/api/academy-home/**", "/admissions/workspace", "/api/dashboard/admissions/**", "/api/dashboard/assistant/v1/**", "/api/dashboard/widgets", "/api/dashboard/businesses").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/student-invites/*").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/dashboard/parent-notices", "/api/dashboard/parent-notices").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers("/api/dashboard/hit-reports", "/api/dashboard/hit-reports/**").hasAnyRole("ADMIN", "TUTOR")
@@ -373,6 +385,9 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/r/*").permitAll()
             // 링크를 읽는 비서(웹 읽기 도구)는 HEAD를 먼저 보내기도 한다: 로그인으로 돌리면 「페이지를 열지 못함」(에이닷올, 2026-12-15).
             .requestMatchers(HttpMethod.HEAD, "/r/*").permitAll()
+            // 비서방 문서 내려받기: 링크 토큰 또는 한 시간짜리 서명 주소(컨트롤러가 회수·만료·방·파일 종류 검사).
+            .requestMatchers(HttpMethod.GET, "/r/*/files/*", "/r/file/*").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/r/*/files/*", "/r/file/*").permitAll()
             .requestMatchers(HttpMethod.GET, "/r/phone/setup/*", "/r/phone/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/r/phone/setup/*", "/r/phone/*").permitAll()
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).
@@ -393,6 +408,9 @@ public class SecurityConfig {
             // 코디 도우미 APK·판 정보 공개 내려받기(원장 결정 2026-12-13: 코디가 승인 후 F2R 홈페이지에서 받아 설치). 읽기만 연다.
             .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
+            // 코디 앱(코디 손 포함) 공개 내려받기 화면과 설치 파일(원장 지시 2026-12-22: 플레이에 못 올리는 기능은 F2R에서 받는다).
+            .requestMatchers(HttpMethod.GET, "/download/codi", "/download/codi.apk").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi", "/download/codi.apk").permitAll()
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             // 카톡 결제 청구 결제 알림(연결 회사가 로그인 없이 부름). 컨트롤러가 스위치·연결 코드를 확인하고 아니면 404.
@@ -412,6 +430,7 @@ public class SecurityConfig {
             .requestMatchers("/easy/attendance/notice/*").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*",
                 "/easy/billing/talkpay-demo/*", "/easy/billing/talkpay-demo/*/pay").hasAnyRole("TUTOR", "ADMIN")
+            .requestMatchers("/easy/student").permitAll()  // 섞어 친 학생 앱 주소 → /student
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")
             // CHOONGGI Creator SSR — ADMIN or the scoped CHOONGGI CREATOR role only; public vlog
             // routes remain unchanged. CREATOR is NOT global admin — it unlocks only this SSR
@@ -493,7 +512,7 @@ public class SecurityConfig {
             .requestMatchers("/naesintest", "/naesintest/school/**", "/naesintest/pre-high")
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
-            .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers("/student", "/codi/in", "/naesintest/app", "/naesintest/app/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/i/*").permitAll()  // 코디 나만의 초대 링크
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
@@ -524,7 +543,7 @@ public class SecurityConfig {
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",
-                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-naesintest.json", "/manifest-codi-student.json",
+                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-student.json", "/manifest-member.json",
                 "/sw.js", "/offline.html").permitAll()
 
             // 인증 관련 public API

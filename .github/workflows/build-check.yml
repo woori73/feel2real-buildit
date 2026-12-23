@@ -285,6 +285,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PageNotFoundRedirectIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenAvailabilityTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpScreenFindTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeRetrievalActiveOnlyTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
@@ -342,7 +343,15 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.*"
+          --tests "*McpNewstartLabelsTest"
+          --tests "*McpNewstartToolsTest"
+          --tests "*McpJipijigiRecordTest"
+          --tests "*AssistantRoomFilesTest"
+          --tests "*AssistantRoomLinksTest"
+          --tests "*JipijigiRecordsTest"
+          --tests "*McpOAuthGrantedScopesTest"
           --tests "*McpToolParityTest"
+          --tests "*McpOAuthMetaAiClientTest"
           --tests "*LgMcpTest"
           --tests "*LgThinQTest"
           --tests "*CodiVaultServiceTest"
@@ -753,12 +762,41 @@ jobs:
           fc-match -f '%{family}\n' 'Noto Sans KR'
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
+      - name: Name the ffmpeg package cache after the runner image
+        id: ffmpeg-cache
+        run: echo "key=ffmpeg-debs-${ImageOS:-linux}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ffmpeg packages
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-debs
+          key: ${{ steps.ffmpeg-cache.outputs.key }}
+
       - name: Ensure screen recording is available
+        # 우분투 미러가 느린 날 69MB를 받는 데 22분이 걸려 25분 제한에 두 번 취소됐다(2026-12-23).
+        # 받아 둔 꾸러미를 다시 쓰고, 느리면 시간을 끊어 다른 미러에서 이어 받는다. 설치 자체는 끊지 않는다.
         run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update -qq
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            mkdir -p ~/ffmpeg-debs
+            sudo cp ~/ffmpeg-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+            fetched=false
+            for mirror in default http://archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/; do
+              if [ "$mirror" != default ]; then
+                echo "느려서 다른 미러로 바꿉니다: $mirror"
+                echo "$mirror" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+              fi
+              sudo timeout 60 apt-get update -qq || true
+              if sudo timeout 150 apt-get install -y --download-only -o Acquire::http::Timeout=20 ffmpeg; then
+                fetched=true
+                break
+              fi
+            done
+            $fetched || { echo "::error::ffmpeg 꾸러미를 받지 못했습니다"; exit 1; }
+            cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
             sudo apt-get install -y ffmpeg
           fi
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
 
       - name: Install browser test client for Codi onboarding
         run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
@@ -786,6 +824,7 @@ jobs:
         run: >-
           ./gradlew test --no-daemon --stacktrace
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeSearchMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.PublicPolicyMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAiMySqlIntegrationTest"

@@ -128,7 +128,7 @@
 
   function renderLesson(l) {
     const box = el('div', 'rec');
-    box.appendChild(el('h4', null, V.day(l.lessonDate) + (l.source === 'MCP' ? ' · AI 기록' : '')));
+    box.appendChild(el('h4', null, V.day(l.lessonDate) + (l.source === 'MCP' ? ' · AI 기록' : l.source === 'STUDENT' ? ' · 학생이 적음' : '')));
     const ul = el('ul');
     V.lessonLines(l).forEach(t => ul.appendChild(el('li', null, t)));
     box.appendChild(ul);

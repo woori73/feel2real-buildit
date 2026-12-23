@@ -85,6 +85,11 @@ final class HandsWire {
     return a.equals(b) && !b.equals(wanted == null ? "" : wanted);
   }
 
+  /** 글이 이미 들어갔는데 붙여넣기까지 되어 두 번 들어갔는가(2026-12-22 네이버지도 「서울숲서울숲」). */
+  static boolean doubled(String after, String wanted) {
+    return wanted != null && !wanted.isEmpty() && (wanted + wanted).equals(after);
+  }
+
   /** 화면 요소 하나(접근성 노드에서 옮겨 담은 값). */
   static final class Node {
     String className = "";
@@ -159,6 +164,13 @@ final class HandsWire {
     return label != null && SEND_LABEL.matcher(label.trim()).matches();
   }
 
+  /** 단추에 보이는 글: 자기 글 → 설명 → 안쪽 글이 하나일 때 그 글. 안쪽 글이 여럿이면 무슨 단추인지 확실하지 않아 빈 글. */
+  static String buttonText(String own, String description, java.util.List<String> inner) {
+    if (!own.isEmpty()) return own;
+    if (!description.isEmpty()) return description;
+    return inner.size() == 1 ? inner.get(0) : "";
+  }
+
   /** AccessibilityWindowInfo.TYPE_APPLICATION·TYPE_SYSTEM 값. */
   static final int APP_WINDOW = 1, SYSTEM_WINDOW = 3;
 
@@ -168,6 +180,14 @@ final class HandsWire {
   }
 
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
+  /** 코디 손(:hands)이 떠 있는 코디에게 「지금 일한다」고 알리는 방송(코디 앱 안에서만, 화면 내용 없음). */
+  static final String BUSY = "kr.co.feel2real.codi.HANDS_BUSY";
+
+  /** 초록 고리를 켤 명령인가: 움직이거나 화면을 볼 때. 연결 확인·앱 목록은 아니다. */
+  static boolean busy(String method) {
+    return acts(method) || HandsShare.reads(method);
+  }
+
   static boolean acts(String method) {
     return method != null && ACTIONS.contains(method);
   }

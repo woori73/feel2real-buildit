@@ -1,0 +1,99 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.service.NewStartEntitlementService;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+
+class CodiMemberGateTest {
+  private final AuthenticatedPrincipal member = new AuthenticatedPrincipal(70L, "member", "STUDENT");
+  private final AuthenticatedPrincipal pupil = new AuthenticatedPrincipal(71L, "pupil", "STUDENT");
+  private final NewStartEntitlementService entitlements = mock(NewStartEntitlementService.class);
+
+  @SuppressWarnings("unchecked")
+  private CodiMemberGate gate(boolean enabled) {
+    ObjectProvider<NewStartEntitlementService> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(entitlements);
+    when(entitlements.isThanksMember(any())).thenAnswer(i -> !pupil.equals(i.getArgument(0)));
+    return new CodiMemberGate(provider, enabled);
+  }
+
+  @Test void givenThanksMember_whenAsked_thenOnlyThatStudentPasses() {
+    // given
+    var gate = gate(true);
+    // when / then
+    assertThat(gate.allows(member)).isTrue();
+    assertThat(gate.allows(pupil)).isFalse();
+    assertThat(gate.allows(new AuthenticatedPrincipal(1L, "admin", "ADMIN"))).isFalse();
+    assertThat(gate.allows("anonymousUser")).isFalse();
+    assertThat(gate.allows(null)).isFalse();
+  }
+
+  @Test void givenSwitchOff_whenMemberAsks_thenClosed() {
+    // given / when / then
+    assertThat(gate(false).allows(member)).isFalse();
+  }
+
+  @Test void givenMember_whenOpeningCodi_thenPersonalOnlyAndAcademyStaysClosed() {
+    // given
+    var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
+    var model = new ExtendedModelMap();
+    var consents = mock(CodiMemberConsentRepository.class);
+    var answer = new CodiMemberConsent(70L, true, false, false, Instant.EPOCH);
+    when(consents.findFirstByUserIdOrderByIdDesc(70L)).thenReturn(Optional.of(answer));
+    var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), consents);
+    // when
+    String view = pages.page(member, new MockHttpServletResponse(), "", false, model);
+    // then
+    assertThat(view).isEqualTo("codi_chat");
+    assertThat(model.get("member")).isEqualTo(true);
+    assertThat(model.get("personal")).isEqualTo(true);
+    assertThat(access.workspace(member)).isEqualTo(CodiAppAccess.PERSONAL);
+    assertThat(access.enabledAcademy(member)).isNull();
+    assertThat(access.workspace(pupil)).isNull();
+  }
+
+  @Test void givenNoAnswerYet_whenOpeningCodi_thenChatOpensAndConsentOnlyWhenAsked() {
+    // given
+    var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
+    var consents = mock(CodiMemberConsentRepository.class);
+    var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), consents);
+    var answer = new CodiMemberConsent(70L, false, false, false, Instant.EPOCH);
+    // when / then: 답하지 않았어도 바로 대화로 들어간다
+    assertThat(pages.page(member, new MockHttpServletResponse(), "", false, new ExtendedModelMap())).isEqualTo("codi_chat");
+    // 회원이 열면 동의 화면을 보여 주고, 예전에 고른 것을 되살린다
+    when(consents.findFirstByUserIdOrderByIdDesc(70L)).thenReturn(Optional.of(answer));
+    var model = new ExtendedModelMap();
+    assertThat(pages.page(member, new MockHttpServletResponse(), "", true, model)).isEqualTo("codi_member_consent");
+    assertThat(model.get("picked")).isEqualTo(java.util.List.of());
+    // 안내문이 바뀌면 예전에 고른 칸을 미리 체크하지 않는다
+    answer.noticeVersion = 0;
+    var again = new ExtendedModelMap();
+    assertThat(pages.page(member, new MockHttpServletResponse(), "", true, again)).isEqualTo("codi_member_consent");
+    assertThat(again.get("picked")).isNull();
+  }
+
+  @Test void givenMemberLink_whenOpened_thenInstallLoginNicknameOrCodiByState() {
+    // given
+    var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
+    var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
+    // when / then
+    assertThat(pages.enter(null, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_start");
+    assertThat(pages.enter(null, true, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
+    assertThat(pages.enter(pupil, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_enter");
+    var home = new ExtendedModelMap();
+    assertThat(pages.enter(member, false, new MockHttpServletResponse(), home)).isEqualTo("codi_member_home");
+    assertThat(home.get("mcpUrl")).isEqualTo("https://feel2real.co.kr/mcp/jipijigi");
+    assertThat(pages.enter(new AuthenticatedPrincipal(1L, "admin", "ADMIN"), false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/codi");
+  }
+}

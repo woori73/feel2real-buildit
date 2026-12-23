@@ -71,6 +71,9 @@ public class StudentInvites {
     this.clock = clock;
   }
 
+  /** 학생 링크는 사실상 기한이 없다(원장 지시 2026-12-23). 막으려면 접속 코드를 폐기한다. */
+  static final int LINK_YEARS = 10;
+
   public enum Mode { MISSING_ONLY, REISSUE }
   public record Counts(int targets, int toCreate, int skippedActive) {}
   public record Draft(Long businessId, Long classId, List<Long> studentIds, Mode mode, Counts counts) {}
@@ -125,10 +128,10 @@ public class StudentInvites {
       ExamAssignments.Status assignment, String examTitle) {
     String batchId = UUID.randomUUID().toString();
     LocalDateTime now = LocalDateTime.now(clock);
-    LocalDateTime expiresAt = now.plusHours(24);
+    LocalDateTime expiresAt = now.plusYears(LINK_YEARS);
     batches.saveAndFlush(new StudentInviteBatch(batchId, businessId, assignment == null ? null : assignment.assignmentId(),
         examTitle, assignment == null ? null : assignment.closesAt(),
-        expiresAt, now.plusDays(7)));
+        expiresAt, expiresAt));
     List<StudentInviteLink> issued = new ArrayList<>();
     int skipped = 0;
     for (Long id : ids) {
@@ -144,8 +147,6 @@ public class StudentInvites {
         codes.issue(businessId, id, principal.userId());
         active = codes.activeCode(businessId, id);
       }
-      // A new invite replaces only prior unused links for this academy and student.
-      links.expirePrevious(businessId, id, Status.EXPIRED);
       String token = newToken();
       issued.add(new StudentInviteLink(batchId, id, masked, mode == Mode.REISSUE ? Status.REISSUED : Status.NEW,
           active.orElseThrow().getCodeId(), StudentAppCodeService.hash(token), cipher.encrypt(token, batchId, id)));
@@ -156,6 +157,7 @@ public class StudentInvites {
         expiresAt.atOffset(ZoneOffset.UTC).toString());
   }
 
+  /** 링크로 입장한다. 같은 링크로 계속 들어올 수 있고, 링크나 코드를 다시 만들어도 이전 링크가 막히지 않는다. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Optional<StudentAppCode> redeem(String code) {
     if (code == null || !TOKEN.matcher(code).matches()) return Optional.empty();
@@ -163,15 +165,22 @@ public class StudentInvites {
     var link = links.findByTokenHash(hash).orElse(null);
     if (link == null) return Optional.empty();
 
-    // Keep the student → link lock order used by issuance. The conditional update arbitrates concurrent redemptions.
+    // Keep the student → link lock order used by issuance. The conditional update rejects replaced or expired links.
     Long studentId = link.getStudentId();
     if (students.findLockedByStudentId(studentId).filter(s -> s.getStatus() == EasyStudentStatus.ENROLLED).isEmpty()) {
       return Optional.empty();
     }
     var active = codes.activeSession(link.getCodeId(), studentId);
-    if (active.isEmpty() || links.consume(hash, Status.USED, LocalDateTime.now(clock)) == 0) return Optional.empty();
+    if (active.isEmpty() || links.markEntered(hash, Status.USED, LocalDateTime.now(clock)) == 0) return Optional.empty();
     codes.markFirstUse(link.getCodeId(), studentId);
     return active;
+  }
+
+  /** 이 브라우저에 살아 있는 학생 로그인이 있는가(지난 링크를 다시 눌러도 바로 앱으로 보내려고). */
+  @Transactional(readOnly = true)
+  public boolean signedIn(AuthenticatedPrincipal principal) {
+    return StudentAppPrincipals.is(principal) && codes.activeSession(StudentAppPrincipals.codeId(principal),
+        StudentAppPrincipals.studentId(principal)).isPresent();
   }
 
   @Transactional
@@ -199,7 +208,7 @@ public class StudentInvites {
   }
 
   private CardRow cardRow(StudentInviteLink link, boolean expired) {
-    if (link.getStatus() == Status.ACTIVE || link.getStatus() == Status.USED) {
+    if (link.getStatus() == Status.ACTIVE || (link.getStatus() == Status.USED && link.getEncryptedToken() == null)) {
       return new CardRow(link.getMaskedName(), link.getStatus().name(), null);
     }
     if (!expired && link.getEncryptedToken() != null && codes.activeSession(link.getCodeId(), link.getStudentId()).isPresent()) {

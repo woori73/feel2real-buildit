@@ -144,6 +144,16 @@ public final class PortalProtocol {
     return new Command("codi/a11y", Map.of());
   }
 
+  /** 위험 화면 경고를 휴대폰 알림으로 띄운다(코디 앱 0.4.67+). 종류만 보내고 화면 글은 보내지 않는다. */
+  static Command risk(java.util.List<PhoneRisk.Kind> kinds, String id) {
+    return new Command("codi/risk", ordered("kind", kinds.stream().map(Enum::name).collect(java.util.stream.Collectors.joining(",")), "id", id));
+  }
+
+  /** 사용자가 그 경고 알림에서 「직접 확인했어요」를 눌렀는가("allowed"). */
+  static Command riskAllowed(String id) {
+    return new Command("codi/risk_allowed", ordered("id", id));
+  }
+
   static Command packages() {
     return new Command("packages", Map.of());
   }

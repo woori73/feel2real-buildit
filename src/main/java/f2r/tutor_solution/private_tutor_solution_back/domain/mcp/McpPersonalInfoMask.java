@@ -47,11 +47,11 @@ public final class McpPersonalInfoMask {
   private static final Pattern BELOW_DISTRICT =
       Pattern.compile("([가-힣]{1,10}(?:시|구|군))\\s+[가-힣]{1,8}[0-9]{0,2}(?:동|읍|면)(?![가-힣])(?:\\s*\\d+(?:-\\d+)?(?:번지)?)?");
 
-  /** 도로명 + 건물번호(「테헤란로 123」「중앙로12번길 5」). */
+  /** 도로명 + 건물번호(「테헤란로 123」「중앙로12번길 5」). 「생계비로 2000-3000만원」「공제로 1,384만원」 같은 금액과 「내용으로 2026-12-23」 같은 날짜는 주소가 아니다. */
   private static final Pattern ROAD =
       Pattern.compile(
-          "[가-힣0-9]{1,12}(?:대로|로|길)\\s?\\d{1,4}(?:-\\d{1,4})?(?:번길\\s?\\d{1,4}(?:-\\d{1,4})?)?"
-              + "(?!\\s?(?:\\d|개|명|년|월|일|회|차|번째|%|점|등급|학년|만|천|원|억|세|살|시간|분|건|가지|배))");
+          "[가-힣0-9]{1,12}(?:대로|로|길)\\s?(?!(?:19|20)\\d{2}([-./])\\s?\\d{1,2}\\1\\s?\\d{1,2}(?!\\d))\\d{1,4}(?:-\\d{1,4})?(?:번길\\s?\\d{1,4}(?:-\\d{1,4})?)?"
+              + "(?!(?:,\\d{3})+\\s?[만천억원]|\\s?[-~]\\s?[\\d,]+\\s?[만천억원]|\\s?(?:\\d|개|명|년|월|일|회|차|번째|%|점|등급|학년|만|천|원|억|세|살|시간|분|건|가지|배))");
 
   /** 지번(「역삼동 123-4번지」). */
   private static final Pattern LOT = Pattern.compile("[가-힣]{1,8}(?:동|리|가)\\s?\\d{1,5}(?:-\\d{1,5})?\\s?번지");
@@ -66,6 +66,23 @@ public final class McpPersonalInfoMask {
   /** JSON에서 작성자 닉네임·계정을 담는 칸. */
   private static final Pattern AUTHOR_KEY =
       Pattern.compile("(?i)(nick_?name|author|writer|created_?by|updated_?by|login_?id|username)");
+
+  /** 「별명: 봄날」「닉네임 : 푸른 하늘」처럼 칸 이름 뒤의 별명·계정(띄어 쓴 두 낱말까지). */
+  private static final Pattern LABELED_NICKNAME =
+      Pattern.compile("((?:별명|닉네임|작성자|글쓴이|아이디)\\s*[:：]\\s*)[^\\s,;·.]+(?: [^\\s,;·.]+)?");
+
+  /** 「봄날의곰님 글」처럼 「님」이 붙은 별명(이름 모양이 아니어도). */
+  private static final Pattern NICKNAME = Pattern.compile("([가-힣A-Za-z0-9_○*]{2,20})\\s?님(?=$|[^가-힣]|[이은의께도과을만]|에게|한테)");
+
+  /** 일부만 가린 전화·계좌·카드 번호(「123-****-789012」). 저장할 때는 남은 숫자까지 지운다. */
+  private static final Pattern PARTLY_MASKED_NUMBER = Pattern.compile("[+\\d*-]*\\*{3,}[\\d*-]*");
+
+  /** 저장할 사례 글: {@link #mask(String)}에 더해 번호는 통째로, 카페 별명은 「한 회원」으로 바꾼다. */
+  public static String maskCase(String text) {
+    String out = replace(PARTLY_MASKED_NUMBER, mask(text), m -> "(번호 가림)");
+    out = replace(LABELED_NICKNAME, out, m -> m.group(1) + "(가림)");
+    return replace(NICKNAME, out, m -> NOT_NAMES.stream().anyMatch(m.group(1)::endsWith) ? m.group() : "한 회원");
+  }
 
   /** 자유 글 하나를 가린다. */
   public static String mask(String text) {

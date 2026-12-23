@@ -101,4 +101,30 @@ class McpPersonalInfoMaskTest {
     assertThat(out.path("nickname").asString()).isEqualTo("(작성자)");
     assertThat(out.path("rows").get(0).path("content").asString()).isEqualTo("이○진 씨 010-****-2222");
   }
+
+  @Test
+  @DisplayName("given 「~로」 뒤의 금액 when 가림 then 금액은 그대로, 도로명 주소는 가린다")
+  void amountsAfterRoAreNotRoads() {
+    // given
+    String text = "생계비로 2000-3000만원 공제, 공제로 1,384만원, 테헤란로 123-4 거주, 중앙로 123,101동";
+    // when
+    String masked = McpPersonalInfoMask.mask(text);
+    // then
+    assertThat(masked).isEqualTo("생계비로 2000-3000만원 공제, 공제로 1,384만원, (도로명 주소 가림) 거주, (도로명 주소 가림),101동");
+  }
+
+  @Test
+  void 조사_로_뒤의_날짜는_주소로_가리지_않고_도로명_주소는_그대로_가린다() {
+    // given
+    String dates = "이 내용으로 2026-12-23 08:31 답변, 기준으로 2026.12.23 확인, 자료로 2026/1/5 정리";
+    String addresses = "테헤란로 123, 중앙로12번길 5, 세종대로 2010-12 거주";
+
+    // when
+    String maskedDates = McpPersonalInfoMask.maskCase(dates);
+    String maskedAddresses = McpPersonalInfoMask.maskCase(addresses);
+
+    // then
+    assertThat(maskedDates).isEqualTo(dates);
+    assertThat(maskedAddresses).doesNotContain("테헤란로", "중앙로", "세종대로");
+  }
 }

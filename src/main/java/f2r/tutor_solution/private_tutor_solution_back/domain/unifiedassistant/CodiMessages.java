@@ -142,6 +142,11 @@ class CodiMessages implements AutoCloseable {
     this.clock = clock;
   }
 
+  /** Claude를 부를 열쇠가 있는가. */
+  boolean available() {
+    return client != null;
+  }
+
   /**
    * 현재 한국 시각과 내일 날짜. 「내일 3시」를 모델이 날짜로 바꿀 때 하루 어긋난 일(2026-12-12 실사용: 12일에 「내일」이 14일로 감)을
    * 줄이려고 내일 날짜를 사실로 함께 적는다.

@@ -12,7 +12,7 @@
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' }
     }, opts));
-    if (res.status === 401 && TP.isApp()) { location.href = '/naesintest/app'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
+    if (res.status === 401 && TP.isApp()) { location.href = '/student'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
     if (res.status === 401 && url !== '/api/auth/me') { TP.openLoginModal(); throw new Error('login required'); }
     if (!res.ok) {
       let msg = res.statusText;
@@ -99,7 +99,7 @@
   };
   // 앱이 아니면 그 화면의 원래 목록(fallback)으로, 앱이면 앱 첫 화면으로.
   TP.homeUrl = function (fallback) {
-    return TP.isApp() ? '/naesintest/app' : fallback;
+    return TP.isApp() ? '/student' : fallback;
   };
 
   // 응시 화면 주소: SAT은 전용 시험 화면(/testprep/sat/run), 그 밖은 기존 화면(/testprep/run). 앱이면 앱 안의 같은 화면.

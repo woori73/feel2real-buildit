@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/css/codi_vault_offer.css?v=2">
   <script defer src="/js/codi_lg.js?v=consent-card-2"></script>
   <script defer src="/js/codi_voice_input.js?v=live-join-1"></script>
-  <script defer src="/js/codi_chat.js?v=local-draft-voice-1-call-bg-2-pick"></script>
+  <script defer src="/js/codi_chat.js?v=local-draft-voice-1-call-bg-2-pick-member"></script>
   <script defer src="/js/codi_chat_privacy.js?v=1"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
   <script defer src="/js/codi_absence_schedule.js?v=1"></script>
@@ -54,7 +54,7 @@
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
   <link rel="stylesheet" href="/css/codi_assistant_room.css?v=10-video-pick">
   <script defer src="/js/codi_ask_panel.js?v=1"></script>
-  <script defer src="/js/codi_assistant_room.js?v=11-webphone"></script>
+  <script defer src="/js/codi_assistant_room.js?v=12-anyfile"></script>
   <script defer src="/js/codi_video_to_room.js?v=2"></script>
   <script defer src="/js/codi_assistant_gather.js?v=4-connect-how"></script>
   <script defer src="/js/codi_menu_assistants.js?v=4-home-progress"></script>
@@ -66,10 +66,12 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <script defer src="/js/codi_hands_home.js?v=5"></script>
+  <link rel="stylesheet" href="/css/codi_member.css?v=5" th:if="${member}">
+  <script defer src="/js/codi_member.js?v=6" th:if="${member}"></script>
+  <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
-  <main id="codiChat" class="work-mode" th:attr="data-personal=${personal}">
+  <main id="codiChat" class="work-mode" th:attr="data-personal=${personal},data-member=${member}">
     <header class="codi-bar">
       <button type="button" id="codiMenuButton" disabled class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
@@ -202,12 +204,12 @@
           <!-- 원장 실사용(2026-12-15): 비상시에도 올리기·비서 링크는 바로 보이게 두고, 비서 글은 짧게 접는다. 평소에는 코디 대화에서 말하면 카드로 한다. -->
           <form id="codiRoomWrite" class="codi-room-write">
             <textarea id="codiRoomBody" maxlength="4000" rows="3" aria-label="원장으로 글쓰기" placeholder="원장으로 글쓰기 (학생 실명·연락처는 쓰지 마세요)"></textarea>
-            <input type="file" id="codiRoomFiles" multiple hidden accept="image/jpeg,image/png,video/*,video/mp4,video/quicktime,video/webm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,.xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.mp4,.mov,.webm">
+            <input type="file" id="codiRoomFiles" multiple hidden>
             <input type="file" id="codiRoomVideos" multiple hidden accept="video/*">
             <ul id="codiRoomChosen" class="codi-room-chosen" aria-label="고른 파일" hidden></ul>
             <progress id="codiRoomProgress" class="codi-room-progress" max="100" value="0" hidden></progress>
             <div class="codi-room-write-actions">
-              <button type="button" id="codiRoomAttach" class="codi-room-attach" aria-label="파일 첨부 (영상 300MB, 그 밖 10MB, 5개까지)">📎 첨부</button>
+              <button type="button" id="codiRoomAttach" class="codi-room-attach" aria-label="파일 첨부 (모든 파일, 하나 300MB, 20개까지)">📎 첨부</button>
               <button type="button" id="codiRoomVideo" class="codi-room-attach" aria-label="동영상 고르기 (300MB까지)">🎬 동영상</button>
               <button type="submit">올리기</button>
             </div>
@@ -348,6 +350,9 @@
       <span id="codiConsentStatus" role="status"></span>
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
+      <!-- 카페 감사회원: 뮤즈 연결·도움 메뉴·의견 보내기는 첫 화면(/codi/in)에 있다. -->
+      <a class="codi-member-consent" href="/codi/in" th:if="${member}">‹ 처음 화면</a>
+      <p class="codi-member-note" th:if="${member}">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
       <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>

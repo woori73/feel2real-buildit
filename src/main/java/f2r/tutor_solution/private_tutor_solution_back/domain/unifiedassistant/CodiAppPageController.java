@@ -9,35 +9,74 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 @RequiredArgsConstructor
 class CodiAppPageController {
   private final CodiAppAccess access;
   private final CodiFirstSetup setup;
+  private final CodiMemberConsentRepository consents;
   // 위쪽 「초대」 버튼이 카카오톡 공유 창을 열 때 쓰는 공개 JavaScript 키(비밀값 아님). 없으면 휴대폰 공유·링크 복사로 대신한다.
   @Value("${app.kakao.share.javascript-key:}")
   private String kakaoKey = "";
+  @Value("${app.mcp.public-base-url:https://feel2real.co.kr}")
+  private String mcpBase = "https://feel2real.co.kr";
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<CodiMemberPhone> memberPhone;
 
   @GetMapping("/codi")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response,
-      @CookieValue(name="codi_setup_later", defaultValue="") String later, Model model) {
+      @CookieValue(name="codi_setup_later", defaultValue="") String later,
+      @RequestParam(name="consent", defaultValue="false") boolean changeConsent, Model model) {
     response.setHeader("Cache-Control", "no-store");
     Long workspace = access.workspace(principal);
     if (workspace == null) {
       if (access.seatTakenByOther(principal)) model.addAttribute("seatTaken", CodiPhoneSeat.TAKEN);
       return "codi_start";
     }
+    boolean member = access.member(principal);
+    if (member) {
+      // 회원은 들어오면 바로 질문한다(원장 지시 2026-12-23: 첫 답까지 누르는 횟수 줄이기). 사용 기록 동의는 모두 선택이라
+      // 회원이 대화 아래 링크로 열 때만 묻고, 답하기 전에는 동의하지 않은 것으로 둔다.
+      var answer = consents.findFirstByUserIdOrderByIdDesc(principal.userId()).orElse(null);
+      boolean current = answer != null && answer.noticeVersion == CodiMemberConsent.NOTICE_VERSION;
+      if (changeConsent) {
+        // 안내문이 바뀌었으면 예전에 고른 칸을 미리 체크하지 않는다.
+        model.addAttribute("picked", current ? answer.picked() : null);
+        model.addAttribute("noticeVersion", CodiMemberConsent.NOTICE_VERSION);
+        return "codi_member_consent";
+      }
+    }
     model.addAttribute("kakaoKey", kakaoKey.strip());
     model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(workspace));
     if (workspace == CodiAppAccess.PERSONAL) {
       // 업무 공간 없는 개인 비서: 학원 세팅·학원 도구 없이 대화·기억만.
       model.addAttribute("personal", true);
+      model.addAttribute("member", member);
       return "codi_chat";
     }
     var progress = setup.progress(principal.forCodiAcademy(workspace));
     model.addAttribute("personal", false);
     return progress.ready() || later.equals(principal.userId() + "-" + workspace) ? "codi_chat" : "codi_setup";
+  }
+
+  /**
+   * 카페 회원에게 주는 링크 하나. 로그인 전이면 설치 화면을 먼저 보여 주고(아이폰은 설치한 앱의 로그인이 따로라서),
+   * 설치한 앱(app=1)에서 열면 네이버 로그인으로 보낸다. 감사회원이면 회원 첫 화면, 원장은 코디로, 아직 확인 전이면 카페 닉네임 한 칸만 보여 준다.
+   */
+  @GetMapping("/codi/in")
+  String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @RequestParam(name = "app", defaultValue = "false") boolean app, HttpServletResponse response, Model model) {
+    response.setHeader("Cache-Control", "no-store");
+    if (principal == null) return app ? "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin" : "codi_member_start";
+    if (!"STUDENT".equals(principal.role())) return "redirect:/codi";
+    if (!access.member(principal)) return "codi_member_enter";
+    var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+    model.addAttribute("memberPhone", phone != null && phone.open(principal));
+    model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
+    return "codi_member_home";
   }
 
   @GetMapping("/codi/setup")

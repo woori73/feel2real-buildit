@@ -271,6 +271,10 @@ class McpToolParityTest {
     }
     assertThat(differences).containsExactlyInAnyOrderElementsOf(allowed);
 
+    // 지피지기 사례 등록(2026-12-23)은 원장이 연결한 뮤즈 전용이라 일반 외부 연결에도 코디에도 보이지 않는다
+    assertThat(inventory).doesNotContain(McpNewstartTools.REGISTER);
+    inventory.add(McpNewstartTools.REGISTER);
+
     // Keep the human evidence table complete even if an authorization change hides a tool in both clients.
     for (var tool : gateway.tools()) assertThat(inventory).contains((String)tool.get("name"));
     var documented = new TreeSet<String>();
@@ -444,5 +448,45 @@ class McpToolParityTest {
       assertThat(reply.path("isError").asBoolean()).isTrue();
       verifyNoInteractions(materials);
     }
+  }
+
+  @Test
+  void givenWideOwnerGrant_whenUsingJipijigiAddress_thenOnlyCaseSearchAndRead() throws Exception {
+    // given: 범위가 넓은 원장 연결로 지피지기 전용 주소를 부른다
+    connect("ADMIN", scopes);
+    java.util.function.BiFunction<String, Map<String, ?>, JsonNode> call = (method, params) -> {
+      var http = new MockHttpServletRequest("POST", "/mcp/jipijigi");
+      http.addHeader("Authorization", "Bearer fixture");
+      var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", method, "id", 1, "params", params)), http);
+      assertThat(response.getStatusCode().value()).isEqualTo(200);
+      return json.valueToTree(response.getBody()).path("result");
+    };
+
+    // when
+    var hello = call.apply("initialize", Map.of());
+    var tools = call.apply("tools/list", Map.of()).path("tools");
+    var denied = call.apply("tools/call", Map.of("name", "read_newstart", "arguments", Map.of()));
+
+    // then
+    assertThat(hello.path("serverInfo").path("name").asText()).isEqualTo("F2R 지피지기");
+    assertThat(hello.path("instructions").asText()).isEqualTo(McpServerGuide.JIPIJIGI);
+    assertThat(tools.valueStream().map(t -> t.path("name").asText()).toList())
+        .containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "newstart_result_save");
+    assertThat(denied.path("isError").asBoolean()).isTrue();
+    assertThat(denied.toString()).contains("tool_not_granted");
+  }
+
+  @Test
+  void givenGrantWithoutJipijigi_whenUsingJipijigiAddress_thenForbidden() {
+    // given
+    connect("TUTOR", Set.of("wiki:read"));
+    var http = new MockHttpServletRequest("POST", "/mcp/jipijigi");
+    http.addHeader("Authorization", "Bearer fixture");
+
+    // when
+    var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/list", "id", 1)), http);
+
+    // then
+    assertThat(response.getStatusCode().value()).isEqualTo(403);
   }
 }

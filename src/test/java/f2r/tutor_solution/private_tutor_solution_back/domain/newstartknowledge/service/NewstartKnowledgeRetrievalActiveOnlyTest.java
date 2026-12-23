@@ -130,9 +130,38 @@ class NewstartKnowledgeRetrievalActiveOnlyTest {
         var older = item(6L, "[사례] 감면율", "", "");
 
         // when / then
-        assertThat(NewstartKnowledgeRetrievalService.rank(List.of(newer, older), new String[]{"감면율"}, 10))
+        assertThat(NewstartKnowledgeRetrievalService.rank(List.of(newer, older), new String[]{"감면율"}, new int[]{1}, 10))
                 .extracting(NewstartKnowledgeItem::getKnowledgeId).containsExactly(5L, 6L);
-        assertThat(NewstartKnowledgeRetrievalService.score(newer, new String[]{"감", "감면율"})).isEqualTo(3);
+        assertThat(NewstartKnowledgeRetrievalService.score(newer, new String[]{"감", "감면율"}, new int[]{1, 1})).isEqualTo(3);
         assertThat(NewstartKnowledgeRetrievalService.evidence(item(7L, "[수집진행·x]", "", ""))).isFalse();
+    }
+
+    @Test
+    @DisplayName("given 말로 물은 질문 when 핵심 낱말 뽑기 then 말끝을 떼고 줄여 쓴 말도 함께 찾는다")
+    void givenSpokenQuestion_whenExtracting_thenCoreWordsRemain() {
+        assertThat(NewstartKnowledgeRetrievalService.extractKeywords("폐업했는데 신청할 수 있나요")).containsExactly("폐업", "신청");
+        assertThat(NewstartKnowledgeRetrievalService.extractKeywords("새출발기금 신청하면 카드를 못 쓰게 되나요")).containsExactly("신청", "카드");
+        assertThat(NewstartKnowledgeRetrievalService.extractKeywords("자동차가 있으면 감면율이 줄어드나요")).contains("자동차", "차량", "감면율").doesNotContain("있으면");
+        assertThat(NewstartKnowledgeRetrievalService.extractKeywords("부실우려차주")).containsExactly("부실우려차주", "부실우려");
+    }
+
+    @Test
+    @DisplayName("given 흔한 말과 드문 말 when 무게 매기기 then 드문 말이 무겁다")
+    void givenCommonAndRareWord_whenWeighing_thenRareIsHeavier() {
+        assertThat(NewstartKnowledgeRetrievalService.weight(1600, 1500)).isEqualTo(1);
+        assertThat(NewstartKnowledgeRetrievalService.weight(1600, 100)).isEqualTo(5);
+        assertThat(NewstartKnowledgeRetrievalService.weight(0, 0)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("given 최신 신청 글과 오래된 폐업 글 when 폐업을 물으면 then 폐업 글이 먼저")
+    void givenRareWordInOldCase_whenRanking_thenRareCaseFirst() {
+        // given
+        var newer = item(8L, "[사례] 부실차주 신청 순서", "신청", "신청 방법");
+        var older = item(9L, "[사례] 폐업을 생각하고 있는데", "", "폐업 문의");
+
+        // when / then
+        assertThat(NewstartKnowledgeRetrievalService.rank(List.of(newer, older), new String[]{"폐업", "신청"}, new int[]{5, 1}, 2))
+                .extracting(NewstartKnowledgeItem::getKnowledgeId).containsExactly(9L, 8L);
     }
 }

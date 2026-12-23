@@ -1,8 +1,10 @@
 package kr.co.feel2real.codi;
 
 import android.animation.ValueAnimator;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -28,6 +30,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.CapConfig;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -59,6 +62,11 @@ final class FloatingCodi {
 
   /** 평소 모습: 가장자리의 코디 얼굴 동그라미. */
   private FrameLayout circle;
+  private GradientDrawable round;
+  /** 코디 손이 일하는 동안 동그라미 둘레의 초록 고리(원장 2026-12-22). */
+  private long handsAt;
+  private final Runnable glowTick = this::glow;
+  private BroadcastReceiver handsBusy;
   private TextView watchBadge;
   /** 펼친 모습: 위 가운데 검은 섬. */
   private LinearLayout island;
@@ -165,9 +173,34 @@ final class FloatingCodi {
       onWorking(false, null);
   }
 
+  /** 고리를 지금 진하기로 그리고, 켜져 있으면 다음 모습을 예약한다. */
+  private void glow() {
+    main.removeCallbacks(glowTick);
+    int strength = handsAt == 0 ? 0 : FloatingIsland.glow(android.os.SystemClock.uptimeMillis() - handsAt);
+    if (strength == 0) {
+      round.setStroke(dp(1), Color.parseColor("#2F6B57"));
+      return;
+    }
+    round.setStroke(dp(4), Color.argb(strength, 0x4C, 0xD9, 0x64));
+    main.postDelayed(glowTick, 60);
+  }
+
+  private void listenHands() {
+    if (handsBusy != null) return;
+    handsBusy = new BroadcastReceiver() {
+      @Override
+      public void onReceive(Context from, Intent intent) {
+        handsAt = android.os.SystemClock.uptimeMillis();
+        if (round != null) glow();
+      }
+    };
+    ContextCompat.registerReceiver(context, handsBusy, new IntentFilter(HandsWire.BUSY), ContextCompat.RECEIVER_NOT_EXPORTED);
+  }
+
   private void start() {
     main.post(() -> {
       build();
+      listenHands();
       state = State.IDLE;
       render();
     });
@@ -356,12 +389,12 @@ final class FloatingCodi {
     // 동그라미: 새싹 코디 얼굴(코디 위젯과 같은 그림). 관전 중이면 「👁」 표시.
     circle = new FrameLayout(context);
     int size = dp(FloatingIsland.CIRCLE_DP);
-    GradientDrawable round = new GradientDrawable();
+    round = new GradientDrawable();
     round.setShape(GradientDrawable.OVAL);
     round.setColor(Color.WHITE);
-    round.setStroke(dp(1), Color.parseColor("#2F6B57"));
+    glow();
+    // 그림자는 두지 않는다: 창이 동그라미와 같은 크기라 네모로 잘려 보인다(2026-12-22 실사용). 테두리 선으로 구분한다.
     circle.setBackground(round);
-    circle.setElevation(dp(6));
     ImageView look = new ImageView(context);
     look.setImageResource(R.drawable.codi_widget_face);
     look.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -995,6 +1028,11 @@ final class FloatingCodi {
 
   private void remove() {
     stopWatch();
+    main.removeCallbacks(glowTick);
+    if (handsBusy != null) {
+      context.unregisterReceiver(handsBusy);
+      handsBusy = null;
+    }
     if (ears != null) {
       ears.destroy();
       ears = null;

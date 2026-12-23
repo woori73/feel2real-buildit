@@ -44,43 +44,83 @@ public class NewstartKnowledgeRetrievalService {
         if (keywords.length == 0) return List.of();
         int safe = limit > 0 ? limit : 10;
 
-        // OR 조건으로 후보를 넉넉히 모은 뒤, 맞은 키워드가 많은 순으로 고른다(원장 실사용 2026-12-17:
-        // 최신순만 쓰면 모든 낱말을 품은 「본문 미확보 색인」 묶음이 위를 채워 실제 사례가 가려졌다).
+        // 맞은 키워드가 많은 순으로 고른다(원장 실사용 2026-12-17: 최신순만 쓰면 색인 묶음이 실제 사례를 가렸다).
+        // 후보도 점수순으로 추린다(2026-12-23: 최신순으로 먼저 자르면 「신청」 같은 흔한 말에 밀려 폐업 사례가 후보에 못 들었다).
+        int[] weights = weights(keywords);
         Specification<NewstartKnowledgeItem> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("status"), "ACTIVE"));
-            for (String marker : NOT_EVIDENCE) predicates.add(cb.notLike(root.get("title"), "%" + marker + "%"));
-
+            List<Predicate> predicates = evidencePredicates(root, cb);
             List<Predicate> keywordPredicates = new ArrayList<>();
-            for (String kw : keywords) {
-                if (kw.length() < 2) continue;
-                Predicate titleLike = cb.like(root.get("title"), "%" + kw + "%");
-                Predicate contentLike = cb.like(root.get("content"), "%" + kw + "%");
-                Predicate tagLike = cb.like(root.get("tags"), "%" + kw + "%");
-                Predicate categoryLike = cb.like(root.get("category"), "%" + kw + "%");
-                keywordPredicates.add(cb.or(titleLike, contentLike, tagLike, categoryLike));
+            jakarta.persistence.criteria.Expression<Integer> points = cb.literal(0);
+            for (int k = 0; k < keywords.length; k++) {
+                if (keywords[k].length() < 2) continue;
+                keywordPredicates.add(matches(root, cb, keywords[k]));
+                for (var field : FIELD_POINTS.entrySet()) {
+                    points = cb.sum(points, cb.<Integer>selectCase()
+                            .when(cb.like(root.get(field.getKey()), "%" + keywords[k] + "%"), field.getValue() * weights[k])
+                            .otherwise(0));
+                }
             }
             if (!keywordPredicates.isEmpty()) {
                 predicates.add(cb.or(keywordPredicates.toArray(new Predicate[0])));
             }
-
-            query.orderBy(cb.desc(root.get("createdAt")));
+            query.orderBy(cb.desc(points), cb.desc(root.get("createdAt")));
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
         var candidates = knowledgeRepository.findAll(spec, PageRequest.of(0, Math.min(MAX_CANDIDATES, safe * 20))).getContent();
-        return rank(candidates, keywords, safe).stream().map(this::toResponse).toList();
+        return rank(candidates, keywords, weights, safe).stream().map(this::toResponse).toList();
+    }
+
+    /** 맞은 칸마다 주는 점수. */
+    private static final java.util.Map<String, Integer> FIELD_POINTS = java.util.Map.of("title", 3, "tags", 2, "category", 1, "content", 1);
+
+    private static List<Predicate> evidencePredicates(jakarta.persistence.criteria.Root<NewstartKnowledgeItem> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb) {
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(root.get("status"), "ACTIVE"));
+        for (String marker : NOT_EVIDENCE) predicates.add(cb.notLike(root.get("title"), "%" + marker + "%"));
+        return predicates;
+    }
+
+    private static Predicate matches(jakarta.persistence.criteria.Root<NewstartKnowledgeItem> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb, String keyword) {
+        return cb.or(FIELD_POINTS.keySet().stream().map(f -> cb.like(root.get(f), "%" + keyword + "%")).toArray(Predicate[]::new));
+    }
+
+    /** 키워드마다 몇 건에 나오는지 세어 무게를 정한다. 키워드가 하나면 셀 필요가 없다. */
+    private int[] weights(String[] keywords) {
+        int[] out = new int[keywords.length];
+        java.util.Arrays.fill(out, 1);
+        if (keywords.length < 2) return out;
+        long total = knowledgeRepository.count((root, query, cb) -> cb.and(evidencePredicates(root, cb).toArray(new Predicate[0])));
+        for (int k = 0; k < keywords.length; k++) {
+            String keyword = keywords[k];
+            long found = knowledgeRepository.count((root, query, cb) -> {
+                List<Predicate> predicates = evidencePredicates(root, cb);
+                predicates.add(matches(root, cb, keyword));
+                return cb.and(predicates.toArray(new Predicate[0]));
+            });
+            out[k] = weight(total, found);
+        }
+        return out;
+    }
+
+    /** 드문 낱말일수록 무겁다: 전체의 절반에 나오면 2, 1/16이면 5. 대부분에 나오면 1. */
+    static int weight(long total, long found) {
+        int weight = 1;
+        for (long n = Math.max(found, 1); n * 2 <= total; n *= 2) weight++;
+        return weight;
     }
 
     /** 상담 근거가 아닌 수집 기록(본문 없이 제목·링크만 모은 색인, 수집 진행 메모). 검색에서 뺀다. */
     static final List<String> NOT_EVIDENCE = List.of("본문미확보", "[수집진행");
     static final int MAX_CANDIDATES = 200;
 
-    /** 근거가 아닌 수집 기록을 빼고, 점수(제목 3·태그 2·분류 1·본문 1, 맞은 키워드마다) 높은 순으로. 같은 점수는 받은 순서(최신순) 그대로. */
-    static List<NewstartKnowledgeItem> rank(List<NewstartKnowledgeItem> candidates, String[] keywords, int limit) {
+    /** 근거가 아닌 수집 기록을 빼고, 점수(제목 3·태그 2·분류 1·본문 1에 키워드 무게를 곱함) 높은 순으로. 같은 점수는 받은 순서(최신순) 그대로. */
+    static List<NewstartKnowledgeItem> rank(List<NewstartKnowledgeItem> candidates, String[] keywords, int[] weights, int limit) {
         return candidates.stream()
                 .filter(NewstartKnowledgeRetrievalService::evidence)
-                .sorted(java.util.Comparator.comparingInt((NewstartKnowledgeItem i) -> score(i, keywords)).reversed())
+                .sorted(java.util.Comparator.comparingInt((NewstartKnowledgeItem i) -> score(i, keywords, weights)).reversed())
                 .limit(limit)
                 .toList();
     }
@@ -90,14 +130,17 @@ public class NewstartKnowledgeRetrievalService {
         return NOT_EVIDENCE.stream().noneMatch(title::contains);
     }
 
-    static int score(NewstartKnowledgeItem item, String[] keywords) {
+    static int score(NewstartKnowledgeItem item, String[] keywords, int[] weights) {
         int score = 0;
-        for (String kw : keywords) {
+        for (int k = 0; k < keywords.length; k++) {
+            String kw = keywords[k];
             if (kw.length() < 2) continue;
-            if (contains(item.getTitle(), kw)) score += 3;
-            if (contains(item.getTags(), kw)) score += 2;
-            if (contains(item.getCategory(), kw)) score += 1;
-            if (contains(item.getContent(), kw)) score += 1;
+            int points = 0;
+            if (contains(item.getTitle(), kw)) points += 3;
+            if (contains(item.getTags(), kw)) points += 2;
+            if (contains(item.getCategory(), kw)) points += 1;
+            if (contains(item.getContent(), kw)) points += 1;
+            score += points * weights[k];
         }
         return score;
     }
@@ -316,13 +359,34 @@ public class NewstartKnowledgeRetrievalService {
                 .build();
     }
 
-    private String[] extractKeywords(String text) {
+    private static final java.util.regex.Pattern PARTICLE = java.util.regex.Pattern.compile(
+            "(?<=[가-힣]{2})(?:에서는|에서|에게|으로는|으로|까지|부터|이나|하고|와|과|을|를|은|는|이|가|도|의|에|로)$");
+    private static final java.util.regex.Pattern ASKING = java.util.regex.Pattern.compile(
+            "(?:이|가)?(?:가능한|가능할|받았|되었|하였|되는|하는|되|하|받을|받|있|없|인|될|할|됐|했|돼|해|됩|합|입)?"
+                    + "(?:나요|가요|까요|세요|습니까|습니다|니까|니다|요|줘)$");
+    /** 「폐업했는데」→「폐업」, 「신청하면」→「신청」. 앞에 두 글자 넘게 남을 때만 뗀다. */
+    private static final java.util.regex.Pattern ENDING = java.util.regex.Pattern.compile(
+            "(?<=[가-힣]{2})(?:했는데|됐는데|하였는데|되었는데|했어|됐어|했다가|했을|하면|되면|하려면|하려고|할때|했을때|인데|할|한|될|된)$");
+    /** 자료에는 줄여 쓴 말로 더 많이 적혀 있는 낱말. */
+    private static final java.util.Map<String, String> ALSO = java.util.Map.of("부실우려차주", "부실우려", "자동차", "차량");
+    private static final java.util.Set<String> COMMON = java.util.Set.of("받을", "어떻게", "언제", "얼마나", "얼마", "무엇",
+            "무슨", "어떤", "알려", "찾아", "하면", "되면", "저는", "제가", "저도", "경우", "혹시", "지금", "그럼", "그러면", "그런데",
+            "있는", "없는", "하는", "되는", "있으면", "없으면", "되기", "전에", "나서", "쓰게", "못하게", "들어", "들어가", "뭔가", "사례", "자료", "질문", "답변", "지피지기", "새출발", "새출발기금", "관련", "대해", "대한");
+
+    /**
+     * 말로 물은 질문에서 핵심 낱말만 남긴다: 묻는 말끝(「감면되나요」→「감면」)과 흔한 말을 빼고 조사(「공제를」→「공제」)를 뗀다. 남는 낱말이 없으면 원래 낱말 그대로.
+     * (2026-12-22: 「둘 다 받을 수 있나요」로 물으면 「받을」이 들어간 댓글이 실제 사례보다 위에 왔다.)
+     */
+    static String[] extractKeywords(String text) {
         if (text == null) return new String[0];
-        // 간단한 토큰화: 2글자 이상 단어 추출
-        return java.util.Arrays.stream(text.replaceAll("[^가-힣a-zA-Z0-9]", " ")
-                .split("\\s+"))
-                .filter(s -> s.length() >= 2)
-                .toArray(String[]::new);
+        var words = java.util.Arrays.stream(text.replaceAll("[^가-힣a-zA-Z0-9]", " ").split("\\s+"))
+                .filter(s -> s.length() >= 2).toList();
+        var core = words.stream().map(w -> ASKING.matcher(w).replaceFirst(""))
+                .map(w -> ENDING.matcher(w).replaceFirst(""))
+                .map(w -> PARTICLE.matcher(w).replaceFirst(""))
+                .filter(w -> w.length() >= 2 && !COMMON.contains(w))
+                .flatMap(w -> java.util.stream.Stream.of(w, ALSO.getOrDefault(w, w))).distinct().toArray(String[]::new);
+        return core.length > 0 ? core : words.toArray(String[]::new);
     }
 
     private NewstartKnowledgeItemResponse toResponse(NewstartKnowledgeItem item) {

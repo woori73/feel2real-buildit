@@ -169,6 +169,38 @@ public class AssistantRoomLinks {
     return links.revokeOpenForOwner(AssistantRoomService.owner(owner), rooms.now());
   }
 
+  /** 연결된 AI(MCP)에게 주는 내려받기 주소의 유효 시간. */
+  static final Duration FILE_KEY_TTL = Duration.ofHours(1);
+
+  /** 링크를 가진 비서가 그 방의 문서를 받는다. 링크가 꺼졌거나 만료되면 404. */
+  @Transactional(readOnly = true)
+  public AssistantRoomAttachments.Stored file(String token, long attachmentId) {
+    return attachments().sharedFile(usable(token).getRoomId(), attachmentId);
+  }
+
+  /** 연결된 AI에게 주는 한 시간짜리 내려받기 경로. 로그인 없이 열리므로 서명이 곧 권한이다. */
+  public String filePath(long roomId, long attachmentId) {
+    String key = roomId + "." + attachmentId + "." + rooms.now().plus(FILE_KEY_TTL).toEpochSecond(java.time.ZoneOffset.UTC);
+    return PATH + "file/" + key + "." + nonce("file", key);
+  }
+
+  /** {@link #filePath}로 받은 열쇠의 문서. 고쳤거나 기간이 지난 열쇠는 404. */
+  @Transactional(readOnly = true)
+  public AssistantRoomAttachments.Stored fileByKey(String signed) {
+    int cut = signed.lastIndexOf('.');
+    if (cut < 0 || !signed.substring(0, cut).matches("\\d{1,18}\\.\\d{1,18}\\.\\d{1,12}")
+        || !MessageDigest.isEqual(nonce("file", signed.substring(0, cut)).getBytes(StandardCharsets.US_ASCII),
+            signed.substring(cut + 1).getBytes(StandardCharsets.UTF_8))) throw missing();
+    var parts = signed.split("\\.");
+    if (rooms.now().toEpochSecond(java.time.ZoneOffset.UTC) > Long.parseLong(parts[2])) throw missing();
+    return attachments().sharedFile(Long.parseLong(parts[0]), Long.parseLong(parts[1]));
+  }
+
+  AssistantRoomAttachments attachments() {
+    if (attachments == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "지금은 파일을 받을 수 없습니다.");
+    return attachments;
+  }
+
   /** 링크 화면(가장 최신 쪽). */
   public Page page(String token) {
     return page(token, null);
@@ -221,7 +253,7 @@ public class AssistantRoomLinks {
     var staged = new ArrayList<AssistantRoomFiles.Staged>();
     try {
       for (var file : chosen) {
-        if (file.getSize() > AssistantRoomFiles.maxBytes(AssistantRoomFiles.filename(file.getOriginalFilename())))
+        if (file.getSize() > AssistantRoomFiles.MAX_UPLOAD_BYTES)
           throw AssistantRoomFiles.tooLarge();
         try (var in = file.getInputStream()) {
           staged.add(AssistantRoomFiles.stage(file.getOriginalFilename(), in));

@@ -120,7 +120,7 @@
         + g.questions.map((it, i) => itemHtml(it, g.start + i, false)).join('') + '</div>').join('')
       + '<div class="rv-actions" style="display:flex;gap:10px;margin:18px 0 40px">'
       + (staff ? '<a class="btn btn-primary" href="' + TP.esc(ExamCheck.backUrl() || '/dashboard/exam-results') + '">새 응시 기록으로</a>'
-        : TP.isApp() ? '<a class="btn btn-primary" href="/naesintest/app">앱 첫 화면으로</a>'
+        : TP.isApp() ? '<a class="btn btn-primary" href="/student">앱 첫 화면으로</a>'
         : (isSat ? '<a class="btn btn-primary" href="/testprep/sat">Back to Digital SAT</a>'
           : isToeic ? '<a class="btn btn-primary" href="/testprep/toeic">Back to TOEIC</a>' : '<a class="btn btn-primary" href="/testprep/learning">Practice wrong words again</a>')
           + '<a class="btn btn-outline" href="/testprep/scores">Back to My Scores</a>')

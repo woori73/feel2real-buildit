@@ -31,12 +31,12 @@
   NT.isApp = () => typeof document !== 'undefined' && !!document.body && document.body.hasAttribute('data-nt-app');
   NT.attemptsApi = () => NT.isApp() ? '/api/naesintest/app/attempts' : '/api/testprep/attempts';
   NT.pageBase = () => NT.isApp() ? '/naesintest/app' : '/naesintest';
-  NT.listUrl = examCode => NT.isApp() ? '/naesintest/app' : NT.schoolUrl(examCode);
+  NT.listUrl = examCode => NT.isApp() ? '/student' : NT.schoolUrl(examCode);
 
   NT.api = async function (url, opts) {
     const res = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts || {}));
     if (res.status === 401) {
-      if (NT.isApp()) { location.href = '/naesintest/app'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
+      if (NT.isApp()) { location.href = '/student'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
       NT.openLogin(); throw new Error('로그인이 필요합니다.');
     }
     if (!res.ok) {

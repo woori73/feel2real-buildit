@@ -62,6 +62,22 @@ final class StudentCodiPrompt {
       대화 끝에 다음에 할 일 하나를 버튼처럼 짧게 제안해도 좋아(예: 「비슷한 문제 하나 더 풀어 볼래?」).
       """;
 
+  /** 하이쿠가 솔에게 넘긴다는 표시. 학생에게는 보이지 않는다. */
+  static final String HANDOFF_MARK = "[[어려움]]";
+
+  /** 글 질문 첫 답(하이쿠)에 붙이는 약속: 어려운 문제와 인터넷 검색이 필요한 질문은 솔이 이어서 답한다(원장 지시 2026-12-22). */
+  static final String HANDOFF = """
+      [넘기기]
+      아래 두 가지는 풀이나 답을 쓰지 말고 [[어려움]] 한 줄만 써. 더 깊게 푸는 선생님이 이어서 답해.
+      - 정답이 하나로 정해지는 문제(수학·과학·어법·독해)에서 여러 단계를 거쳐야 하는 어려운 문제이거나, 네 답이 맞는지 확신이 없을 때
+      - 인터넷에서 찾아봐야 하는 최신 정보(시험·입시 일정, 뉴스, 날씨 등)를 물을 때
+      쉬운 문제, 개념·단어 설명, 공부 계획, 고민, 그 밖의 질문은 넘기지 말고 바로 답해.
+      """;
+
+  static boolean handedOff(String answer) {
+    return answer != null && answer.contains(HANDOFF_MARK);
+  }
+
   record Context(String callName, Integer grade, String school, String examTitle, Long daysLeft, String lessonRange,
       String nextHomework, List<String> weakTopics, List<String> schoolMaterials) {}
 

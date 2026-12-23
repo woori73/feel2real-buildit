@@ -77,8 +77,8 @@ public class CodiHandoffTest {
     // given / when / then — 대화 화면이면 그대로, 학생 앱 화면이면 학생 코디, 그 밖은 원장 코디
     assertNull(CodiHandoff.receivePath("/codi"));
     assertNull(CodiHandoff.receivePath("/naesintest/app/codi"));
-    assertEquals("/naesintest/app/codi", CodiHandoff.receivePath("/naesintest/app"));
-    assertEquals("/naesintest/app/codi", CodiHandoff.receivePath("/naesintest/app/review"));
+    assertEquals("/student", CodiHandoff.receivePath("/naesintest/app"));
+    assertEquals("/student", CodiHandoff.receivePath("/naesintest/app/review"));
     assertEquals("/codi", CodiHandoff.receivePath("/codi/settings"));
     assertEquals("/codi", CodiHandoff.receivePath("/naesintest/application"));
     assertEquals("/codi", CodiHandoff.receivePath(null));

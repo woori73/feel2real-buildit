@@ -126,9 +126,27 @@ public class McpOAuth {
     return tutorPolicy.allowsNotice(p);
   }
 
+  /** 일반 회원·감사회원·재원생 계정이 외부 비서 연결로 받을 수 있는 범위(원장 승인 2026-12-23): 지피지기와 직접 켠 코디 손만. */
+  static final Set<String> MEMBER_SCOPES = Set.of("newstart:read", "phone:member", "offline_access");
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard studioGuard;
+
+  /** 회원 계정인가. 원장(TUTOR)·관리자·콘텐츠 운영자와 제작소 운영 계정은 아니다. */
+  boolean memberAccount(AuthenticatedPrincipal p) {
+    return "STUDENT".equals(p.role()) && !studioOperator(p);
+  }
+
+  /** 제작소 운영 계정은 등급이 STUDENT여도 제작소 연결을 계속 쓴다. */
+  boolean studioOperator(AuthenticatedPrincipal p) {
+    return studioGuard != null && studioGuard.isOperator(p);
+  }
+
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
+    return (!memberAccount(p) || MEMBER_SCOPES.contains(scope))
+        && (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
             || Set.of("TUTOR","ADMIN").contains(p.role()))
+        && (!PHONE_MEMBER.equals(scope) || "STUDENT".equals(p.role()))
         && (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))
         && (!(COORD_DRAFT.equals(scope) || EASY_COLLECT_WRITE.equals(scope))
             || CoordinatorMcpPolicy.allowsOnboarding(p))
@@ -185,6 +203,9 @@ public class McpOAuth {
   /** 비서방: 연결한 AI가 원장의 비서방을 만들고 글을 올리고 읽는다(원장 계정만, 자기 방만, 글 수정·삭제 불가). */
   public static final String ASSISTANT_ROOM_WRITE = "assistant-room:write";
 
+  /** 회원용 코디 손(원장 승인 2026-12-22): 회원이 직접 켜고 고른 앱에서만. 보내기·결제·삭제는 누르지 않는다. */
+  public static final String PHONE_MEMBER = "phone:member";
+
   public record Identity(String grantId, AuthenticatedPrincipal principal, Set<String> scopes) {}
 
   /** 쓰는 동안 연결 유지: 마지막 갱신 뒤 이 기간 동안 안 쓰면 끊긴다. */
@@ -226,6 +247,23 @@ public class McpOAuth {
 
   public String resource() {
     return base() + "/mcp";
+  }
+
+  /** 지피지기 전용 연결 주소(원장 지시 2026-12-23 「F2R 지피지기」). 지피지기 읽기(와 회원이 고른 코디 손)만 연다. */
+  static final String JIPIJIGI_PATH = "/mcp/jipijigi";
+
+  public String jipijigiResource() {
+    return base() + JIPIJIGI_PATH;
+  }
+
+  private boolean knownResource(String value) {
+    return resource().equals(value) || jipijigiResource().equals(value);
+  }
+
+  /** 401에 붙이는 자원 안내 주소. 부른 주소와 같은 자원을 알려 줘야 비서가 그 주소로 로그인한다. */
+  String resourceMetadata(String requestUri) {
+    return base() + "/.well-known/oauth-protected-resource"
+        + (requestUri != null && requestUri.endsWith(JIPIJIGI_PATH) ? JIPIJIGI_PATH : "/mcp");
   }
 
   static String random() {
@@ -293,6 +331,7 @@ public class McpOAuth {
     all.add(BIZPLAN);
     all.add(ACADEMY_MANAGE);
     all.add(ASSISTANT_ROOM_WRITE);
+    all.add(PHONE_MEMBER);
     return all;
   }
 
@@ -399,6 +438,26 @@ public class McpOAuth {
         List.of("code"));
   }
 
+  /** 구글 중계가 보내는 state는 암호화한 긴 값이라 1,000자를 넘을 수 있다. OAuth 표준에는 길이 상한이 없다. */
+  static final int MAX_STATE = 8000;
+
+  /** 인가 요청에서 맞지 않는 칸의 이름. 문제가 없으면 null. */
+  private String requestProblem(Map<String, String> q) {
+    String state = q.getOrDefault("state", "");
+    if (!"code".equals(q.get("response_type"))) return "response_type";
+    if (!"S256".equals(q.get("code_challenge_method"))) return "code_challenge_method";
+    if (!q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")) return "code_challenge";
+    if (state.isEmpty() || state.length() > MAX_STATE) return "state";
+    return knownResource(q.get("resource")) ? null : "resource";
+  }
+
+  /** 기록에 남길 자원 주소. 쿼리는 빼고 주소에 쓰는 글자만 200자까지 남긴다. */
+  static String loggable(String value) {
+    if (value == null) return "(none)";
+    String plain = value.replaceAll("[?#].*", "").replaceAll("[^A-Za-z0-9:/._-]", "_");
+    return plain.length() > 200 ? plain.substring(0, 200) : plain;
+  }
+
   public Map<String, String> validateAuthorization(Map<String, String> q) {
     enabled();
     String client = q.get("client_id"),
@@ -410,12 +469,12 @@ public class McpOAuth {
             ? (base() + CodiAgentConsent.CALLBACK).equals(redirect)
             : allowedRedirect(redirect) && json.readTree((String) c.getFirst().get("redirect_uris"))
                 .valueStream().anyMatch(n -> redirect.equals(n.asText())))) throw error(400, "invalid_redirect_uri");
-    if (!"code".equals(q.get("response_type"))
-        || !"S256".equals(q.get("code_challenge_method"))
-        || !q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")
-        || q.getOrDefault("state", "").length() < 1
-        || q.getOrDefault("state", "").length() > 1000
-        || !resource().equals(q.get("resource"))) throw error(400, "invalid_request");
+    String problem = requestProblem(q);
+    if (problem != null) {
+      LOG.warn("MCP OAuth authorize rejected reason={} state_length={} resource={}",
+          problem, q.getOrDefault("state", "").length(), loggable(q.get("resource")));
+      throw error(400, "invalid_request");
+    }
     var granted = new ArrayList<String>();
     for (String s : scope.split(" +")) {
       if (s.isBlank()) continue;
@@ -434,7 +493,7 @@ public class McpOAuth {
         "code_challenge",
         q.get("code_challenge"),
         "resource",
-        resource(),
+        q.get("resource"),
         "state",
         q.get("state"),
         "scope",
@@ -502,6 +561,9 @@ public class McpOAuth {
     // (RFC 6749 §3.3: 요청과 다른 범위를 발급할 수 있고, 토큰 응답의 scope에 실제 범위를 적는다).
     // 이 계정이 허용할 수 있는 범위(운영 허용 목록·역할 포함) 밖이거나 알 수 없는 scope는 거절한다.
     if (selected.isEmpty() || !scopes(p).containsAll(selected)) throw error(400, "invalid_scope");
+    String resource = q.path("resource").asText(resource());
+    // 지피지기 전용 주소로 온 연결에는 지피지기 범위만 발급한다.
+    if (jipijigiResource().equals(resource) && !McpNewstartTools.newstartOnly(selected)) throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
     if ("TUTOR".equals(p.role()) && (selected.contains(COORD_DRAFT) || selected.contains(EASY_COLLECT_WRITE))) {
@@ -527,7 +589,7 @@ public class McpOAuth {
         id,
         q.get("redirect_uri").asText(),
         q.get("code_challenge").asText(),
-        resource(),
+        resource,
         Timestamp.from(Instant.now().plusSeconds(120)));
     db.update("DELETE FROM mcp_pending WHERE hash=?", hash(nonce));
     audit(
@@ -607,7 +669,8 @@ public class McpOAuth {
       if (!verifier.matches("[A-Za-z0-9._~-]{43,128}")
           || !constant(challenge(verifier), (String) c.get("challenge"))
           || !Objects.equals(c.get("redirect_uri"), q.get("redirect_uri"))
-          || !resource().equals(q.get("resource"))) throw error(400, "invalid_grant");
+          || !knownResource(q.get("resource"))
+          || !Objects.equals(c.get("resource"), q.get("resource"))) throw error(400, "invalid_grant");
       grant = (String) c.get("grant_id");
       var g = grant(grant);
       if (!Objects.equals(g.get("client_id"), q.get("client_id")))
@@ -623,7 +686,7 @@ public class McpOAuth {
       grant = (String) t.get("grant_id");
       var g = grant(grant);
       if (!Objects.equals(g.get("client_id"), q.get("client_id"))
-          || !resource().equals(q.get("resource"))) throw error(400, "invalid_grant");
+          || !knownResource(q.get("resource"))) throw error(400, "invalid_grant");
       if ("USED".equals(t.get("kind"))) {
         db.update("UPDATE mcp_grants SET revoked=TRUE WHERE id=?", grant);
         throw error(400, "invalid_grant");
@@ -859,6 +922,16 @@ public class McpOAuth {
     return grantId != null && db != null
         && db.query("SELECT client_id FROM mcp_grants WHERE id=?", (rs, n) -> rs.getString(1), grantId)
             .stream().anyMatch(CodiAgentConsent.CLIENT::equals);
+  }
+
+  /** Muse(Meta AI) 사용자 지정 커넥터의 고정 client id(V1215). */
+  static final String MUSE_CLIENT = "f2r-meta-ai";
+
+  /** 이 연결이 원장이 연결한 뮤즈인가. 스스로 신고한 이름이 아니라 등록 id로 판단한다. */
+  public boolean museGrant(String grantId) {
+    return grantId != null && db != null
+        && db.query("SELECT client_id FROM mcp_grants WHERE id=?", (rs, n) -> rs.getString(1), grantId)
+            .stream().anyMatch(MUSE_CLIENT::equals);
   }
 
   public List<Map<String, Object>> history(Identity i) {

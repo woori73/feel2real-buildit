@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
  *   <li>monthlyCostCapKrw: 학원(사업체) 전체 학생의 한 달(한국 시간 달력 월) 추정 AI 비용 상한(원). 0이면 바로 막힌다.</li>
  *   <li>studentDailyCostKrw·studentMonthlyCostKrw: 학생 1명의 하루·한 달 추정 AI 비용 한도(원). 원장 확정 2026-12-20:
  *   학생 1명 월 2만 원(학원 부담), 하루 약 700원. 학원 월 상한은 이 값 × 코디 쓰는 학생 수보다 작아지지 않는다.</li>
+ *   <li>haikuSolFrom·solModel: 이날부터 글 질문은 하이쿠가 먼저, 어려운 질문·사진 풀이·비슷한 문제는 솔이 답한다(원장 지시 2026-12-22). 비우면 예전 자리 그대로.</li>
  *   <li>performanceChip: 「수행평가 도와줘」 버튼을 첫 화면에 보일지. 방학(수행평가 없음)에는 false로 숨긴다. 기능 자체는 그대로 둔다.</li>
  * </ul>
  */
@@ -27,6 +28,8 @@ public class StudentCodiSettings {
   final boolean performanceChip;
   final long studentDailyCostKrw;
   final long studentMonthlyCostKrw;
+  final LocalDate haikuSolFrom;
+  final String solModel;
 
   /** 100만 토큰당 원. cacheRead는 캐시에서 읽은 입력 토큰 단가. */
   record Rates(long input, long output, long cacheRead) {
@@ -47,7 +50,9 @@ public class StudentCodiSettings {
       @Value("${buildit.student-codi.won-per-mtok.deep-output:22500}") long deepOut,
       @Value("${buildit.student-codi.performance-chip:false}") boolean performanceChip,
       @Value("${buildit.student-codi.student-daily-cost-krw:700}") long studentDailyCostKrw,
-      @Value("${buildit.student-codi.student-monthly-cost-krw:20000}") long studentMonthlyCostKrw) {
+      @Value("${buildit.student-codi.student-monthly-cost-krw:20000}") long studentMonthlyCostKrw,
+      @Value("${buildit.student-codi.haiku-sol-from:}") String haikuSolFrom,
+      @Value("${buildit.student-codi.sol-model:gpt-6.1-sol}") String solModel) {
     this.dailyLimit = Math.max(1, dailyLimit);
     this.pilotEnd = LocalDate.parse(pilotEnd);
     this.retentionDays = Math.max(1, retentionDays);
@@ -57,9 +62,16 @@ public class StudentCodiSettings {
     this.performanceChip = performanceChip;
     this.studentDailyCostKrw = Math.max(0, studentDailyCostKrw);
     this.studentMonthlyCostKrw = Math.max(0, studentMonthlyCostKrw);
+    this.haikuSolFrom = haikuSolFrom == null || haikuSolFrom.isBlank() ? null : LocalDate.parse(haikuSolFrom.strip());
+    this.solModel = solModel.strip();
+  }
+
+  /** 이날(한국 날짜)부터 「하이쿠 먼저 → 어려우면 솔」인가. 날짜를 비우면 꺼진다. */
+  boolean haikuSol(LocalDate todayKst) {
+    return haikuSolFrom != null && !todayKst.isBefore(haikuSolFrom);
   }
 
   static StudentCodiSettings defaults() {
-    return new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, false, 700, 20000);
+    return new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, false, 700, 20000, "", "sol-model");
   }
 }

@@ -24,7 +24,7 @@ class CodiWorkResumeController {
 
   /** conversation: 지난 대화 목록에서 연 대화 id(없으면 지금 대화). 내 방의 대화가 아니면 404. */
   @GetMapping("/api/dashboard/codi-agent/session")
-  @PreAuthorize("hasAnyRole('ADMIN','TUTOR')")
+  @PreAuthorize("hasAnyRole('ADMIN','TUTOR') or @codiMemberGate.allows(principal)")
   public Session session(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam(name = "conversation", required = false) java.util.UUID opened, HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");

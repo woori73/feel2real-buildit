@@ -36,8 +36,10 @@ public class McpTransportSecurity {
     http.securityMatcher(
             "/mcp",
             "/mcp/wiki",
+            McpOAuth.JIPIJIGI_PATH,
             "/.well-known/oauth-protected-resource",
             "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-protected-resource" + McpOAuth.JIPIJIGI_PATH,
             "/.well-known/oauth-authorization-server",
             "/mcp/oauth/register",
             "/mcp/oauth/token",
@@ -83,7 +85,7 @@ public class McpTransportSecurity {
                   // 기본 64 KiB. studio:propose 동의 토큰만 개선 파일(base64 8 MiB) 등록용으로 상한을 올린다.
                   final int limit;
                   McpOAuth.Identity caller = null;
-                  if (("/mcp".equals(req.getRequestURI()) || "/mcp/wiki".equals(req.getRequestURI())) && auth != null) {
+                  if (Set.of("/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH).contains(req.getRequestURI()) && auth != null) {
                     try {
                       var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
                       caller = identity;
@@ -157,8 +159,8 @@ public class McpTransportSecurity {
                     res.setHeader(
                         "WWW-Authenticate",
                         "Bearer resource_metadata=\""
-                            + oauth.base()
-                            + "/.well-known/oauth-protected-resource/mcp\"");
+                            + oauth.resourceMetadata(req.getRequestURI())
+                            + "\"");
                   res.setContentType("application/json");
                   if (e.getStatusCode().value() == 429) res.setHeader("Retry-After", "60");
                   res.getWriter().write("{\"error\":\"" + e.getReason() + "\"}");

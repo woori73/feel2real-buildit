@@ -255,6 +255,15 @@ public class HandsWireTest {
   }
 
   @Test
+  public void givenTextEnteredTwice_whenChecking_thenOnlyExactDoubleIsFound() {
+    // given 늦게 반영된 글 뒤에 붙여넣기까지 됨 / when 확인 / then 똑같이 두 번일 때만
+    assertTrue(HandsWire.doubled("서울숲서울숲", "서울숲"));
+    assertFalse(HandsWire.doubled("서울숲", "서울숲"));
+    assertFalse(HandsWire.doubled("서울숲 공원", "서울숲"));
+    assertFalse(HandsWire.doubled("", ""));
+  }
+
+  @Test
   public void givenSameTextAlready_whenDeciding_thenNoPaste() {
     // given 이미 같은 글 / when 판단 / then 붙여넣기 안 함
     assertFalse(HandsWire.needsPaste(true, "질문", "질문", "질문"));
@@ -270,5 +279,25 @@ public class HandsWireTest {
     assertFalse(HandsWire.inputTarget(1, 0, false));
     assertTrue(HandsWire.inputTarget(0, 0, false));
     assertFalse(HandsWire.inputTarget(0, 0, true));
+  }
+
+  @Test
+  public void givenSendWordInsideButton_whenReadingButton_thenOnlyOneInnerWordCounts() {
+    // given
+    java.util.List<String> gemini = java.util.List.of("보내기"), mixed = java.util.List.of("보내기", "결제");
+    // when / then
+    org.junit.Assert.assertEquals("보내기", HandsWire.buttonText("", "", gemini));
+    org.junit.Assert.assertEquals("", HandsWire.buttonText("", "", mixed));
+    org.junit.Assert.assertEquals("전송", HandsWire.buttonText("전송", "설명", gemini));
+    org.junit.Assert.assertEquals("설명", HandsWire.buttonText("", "설명", gemini));
+  }
+
+  @Test
+  public void givenCommands_whenAskingRing_thenOnlyMovesAndReadsLightIt() {
+    // given / when / then
+    for (String on : new String[] {"tap", "state", "screenshot", "button/send_approved", "app"})
+      org.junit.Assert.assertTrue(on, HandsWire.busy(on));
+    for (String off : new String[] {"codi/a11y", "packages", "codi/risk_allowed"})
+      org.junit.Assert.assertFalse(off, HandsWire.busy(off));
   }
 }

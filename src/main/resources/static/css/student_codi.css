@@ -188,6 +188,16 @@ a.sc-chip { text-decoration: none; }
 .sc-act { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 76px; padding: 10px 4px; border: 1px solid #E1EAE6;
   border-radius: 14px; background: #fff; color: var(--na-ink); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; text-align: center; }
 .sc-act .sc-ic { color: #1F8A66; }
+.sc-assistants { margin-top: 16px; }
+.sc-assistants h3 { margin: 0; font-size: .95rem; }
+.sc-assistants p { margin: 4px 0 10px; font-size: .8rem; line-height: 1.5; color: var(--na-sub); }
+.sc-assistants ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sc-assistant { display: flex; flex-direction: column; gap: 3px; height: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #E1EAE6; border-radius: 14px;
+  background: #fff; color: var(--na-ink); font-size: .8rem; line-height: 1.4; text-decoration: none; }
+.sc-assistant b { font-size: .92rem; }
+.sc-assistant small { color: #8A4B00; font-size: .76rem; }
+.sc-assistant em { margin-top: auto; padding-top: 6px; color: #17694E; font-style: normal; font-weight: 700; }
+.sc-assistant:focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
 .sc-tabs { background: rgba(255, 255, 255, .92); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px);
   border-top: 1px solid rgba(15, 27, 45, .06); box-shadow: none; }
 .sc-tab { gap: 3px; font-size: .74rem; }
@@ -197,9 +207,22 @@ a.sc-chip { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .sc-tile:active, .sc-act:active, .sc-hero-cam:active { transform: none; } }
 .sc-top .sc-update:focus-visible { outline-color: var(--na-focus); }
 .sc-main [id] { scroll-margin-top: 84px; }
+/* 화면을 옮겨 보여 줄 때 하단 메뉴가 버튼을 가리지 않게 */
+html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 
 /* 내 시험 칸: 제목 줄·시험 카드·아래 카드가 맞붙지 않게. 꺼진 버튼은 눌리지 않는 모양으로. */
 #scAcademyLinks { margin-bottom: 16px; }
 #scAcademyUrl[hidden] { display: none; }
 #scAcademyLinks > .sc-row { margin-bottom: 10px; }
 .sc-main .na-btn.is-line[disabled] { background: var(--na-line); color: var(--na-sub) !important; border-color: transparent; }
+
+/* 오늘 공부 정리: 고치는 칸은 한 줄에 하나씩 */
+#scDayLogResult label { display: block; margin-top: 12px; font-weight: 700; }
+.sc-daylog-field { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 0; padding: 10px 12px; font: inherit; border: 1px solid #D5DBE3; border-radius: 12px; resize: vertical; }
+#scDayLogFix { margin: 12px 0; }
+#scDayLogForm .sc-comp-bar { flex-wrap: wrap; }
+#scDayLogForm .sc-comp-bar .na-btn { white-space: nowrap; }
+#scTalkText { white-space: pre-line; }
+.sc-graded { margin: 10px 0; padding: 10px 12px; border: 1px solid #D5DBE3; border-radius: 12px; }
+.sc-graded li p { margin: 4px 0 12px; overflow-wrap: anywhere; }
+#scRecords > details { margin-top: 12px; }

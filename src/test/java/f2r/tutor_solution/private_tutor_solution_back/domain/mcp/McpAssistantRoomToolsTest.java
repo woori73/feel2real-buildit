@@ -354,6 +354,24 @@ class McpAssistantRoomToolsTest {
   }
 
   @Test
+  void givenSharedDocument_whenReadingRoom_thenDownloadUrlIsGivenOnlyForIt() {
+    // given
+    var tools = uploadTools(mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class));
+    var links = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomLinks.class);
+    when(links.filePath(1L, 302L)).thenReturn("/r/file/k");
+    tools.setLinks(links);
+    var doc = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.AttachmentView(302L, "안내문.hwpx", "x", 1, true, "t", true);
+    var sheet = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.AttachmentView(303L, "카드.xlsx", "x", 1, true, "t");
+    var post = new AssistantRoomService.PostView(14L, "버드", "AI_LINK", null, "글", null, "t", List.of(doc, sheet));
+    when(rooms.read(eq(tutor), eq(1L), any())).thenReturn(new AssistantRoomService.Transcript(null, List.of(post), false, null));
+    // when
+    var out = (Map<?, ?>) tools.call(tutor, McpAssistantRoomTools.READ, args("{\"roomId\":1}"), "ChatGPT");
+    // then
+    assertThat(out.get("downloads")).isEqualTo(List.of(Map.of("attachmentId", 302L, "filename", "안내문.hwpx",
+        "downloadUrl", "https://feel2real.co.kr/r/file/k")));
+  }
+
+  @Test
   void givenConsentRemovedAfterBegin_whenPostingBytes_thenRefusedAndNothingStored() throws Exception {
     // given
     var files = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class);

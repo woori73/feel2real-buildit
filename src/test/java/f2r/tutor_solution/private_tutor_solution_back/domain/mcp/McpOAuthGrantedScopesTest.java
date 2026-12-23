@@ -73,7 +73,7 @@ class McpOAuthGrantedScopesTest {
             g.put("created_at", Timestamp.from(Instant.now()));
             put("mcp_grants", a[0], g);
           } else if (sql.startsWith("INSERT INTO mcp_codes"))
-            put("mcp_codes", a[0], Map.of("hash", a[0], "grant_id", a[1], "redirect_uri", a[2], "challenge", a[3]));
+            put("mcp_codes", a[0], Map.of("hash", a[0], "grant_id", a[1], "redirect_uri", a[2], "challenge", a[3], "resource", a[4]));
           return 1;
         });
     when(users.findById(7L)).thenReturn(Optional.of(User.builder()
@@ -279,5 +279,135 @@ class McpOAuthGrantedScopesTest {
 
     // when / then
     assertThatThrownBy(() -> oauth.validateAuthorization(q)).hasMessageContaining("invalid_scope");
+  }
+
+  static final String JIPIJIGI = BASE + "/mcp/jipijigi";
+
+  static Map<String, String> jipijigiQuery() {
+    var q = museQuery();
+    q.put("resource", JIPIJIGI);
+    return q;
+  }
+
+  @Test
+  void givenJipijigiAddress_whenOwnerOpensConsent_thenOnlyJipijigiButtonAndName() {
+    // given
+    var oauth = oauth();
+    var model = new ExtendedModelMap();
+
+    // when
+    new McpOAuthController(oauth, null).consent(ADMIN, jipijigiQuery(), model, new MockHttpServletResponse());
+
+    // then
+    assertThat(model.get("serverName")).isEqualTo("F2R 지피지기");
+    assertThat(model.get("jipijigi")).isEqualTo(true);
+    assertThat(model.get("memberScopes")).isEqualTo(List.of("newstart:read", "offline_access"));
+    assertThat(model.get("codiScopes")).isEqualTo(List.of());
+  }
+
+  @Test
+  void givenJipijigiAddress_whenNonMemberOpensConsent_thenNothingToGrant() {
+    // given: 감사회원 확인을 하지 않은 계정
+    var oauth = oauth();
+    var model = new ExtendedModelMap();
+
+    // when
+    new McpOAuthController(oauth, null).consent(STUDENT, jipijigiQuery(), model, new MockHttpServletResponse());
+
+    // then
+    assertThat(model.get("jipijigi")).isEqualTo(true);
+    assertThat(model.get("memberScopes")).isEqualTo(List.of());
+  }
+
+  @Test
+  void givenMemberAccount_whenOpeningGeneralAddress_thenOnlyJipijigiScreenAndScopes() {
+    // given: 주소에서 지피지기를 떼고 /mcp로 연결한 회원 계정
+    var oauth = oauth();
+    var model = new ExtendedModelMap();
+
+    // when
+    new McpOAuthController(oauth, null).consent(STUDENT, museQuery(), model, new MockHttpServletResponse());
+
+    // then
+    assertThat(model.get("jipijigi")).isEqualTo(true);
+    assertThat(model.get("serverName")).isEqualTo("F2R 지피지기");
+    assertThat(oauth.scopes(STUDENT)).containsExactlyInAnyOrder("newstart:read", "phone:member", "offline_access");
+    assertThatThrownBy(() -> oauth.authorize(STUDENT, oauth.pending(STUDENT, museQuery()), Set.of("catalog:read"), true))
+        .hasMessageContaining("invalid_scope");
+  }
+
+  @Test
+  void givenStudioOperatorWithMemberRole_whenListingScopes_thenStudioScopesStay() {
+    // given: 등급은 STUDENT지만 제작소 운영 계정
+    var oauth = oauth();
+    var guard = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard.class);
+    when(guard.isOperator(STUDENT)).thenReturn(true);
+    ReflectionTestUtils.setField(oauth, "studioGuard", guard);
+
+    // when
+    var scopes = oauth.scopes(STUDENT);
+
+    // then
+    assertThat(scopes).contains("studio:read", "studio:propose", "originals:read");
+    assertThat(oauth.memberAccount(STUDENT)).isFalse();
+  }
+
+  @Test
+  void givenMemberGrantMadeWide_whenUsedAgain_thenOnlyJipijigiScopesRemain() {
+    // given: 고치기 전에 넓게 허용된 회원 연결
+    var oauth = oauth();
+    var g = new HashMap<String, Object>();
+    g.put("id", "old"); g.put("user_id", 8L); g.put("user_role", "STUDENT"); g.put("credential_stamp", "stamp-8");
+    g.put("scopes", "catalog:read inbox:write newstart:read offline_access studio:read"); g.put("revoked", false);
+    g.put("expires_at", Timestamp.from(Instant.now().plusSeconds(600)));
+    put("mcp_grants", "old", g);
+
+    // when
+    var scopes = oauth.refreshTicketIdentity("old").scopes();
+
+    // then
+    assertThat(scopes).containsExactlyInAnyOrder("newstart:read", "offline_access");
+  }
+
+  @Test
+  void givenJipijigiAddress_whenConsentingAndExchanging_thenOnlyReadScopeAndSameAddressAccepted() {
+    // given
+    var oauth = oauth();
+    var readOnly = Set.of("newstart:read", "offline_access");
+
+    // when: 넓은 범위를 끼워 보내면 거절
+    String wide = oauth.pending(ADMIN, jipijigiQuery());
+    assertThatThrownBy(() -> oauth.authorize(ADMIN, wide, Set.of("newstart:read", "wiki:read"), true))
+        .hasMessageContaining("invalid_scope");
+    String callback = oauth.authorize(ADMIN, oauth.pending(ADMIN, jipijigiQuery()), readOnly, true);
+    var t = new LinkedHashMap<String, String>();
+    t.put("grant_type", "authorization_code");
+    t.put("code", java.net.URLDecoder.decode(
+        callback.replaceAll(".*[?&]code=([^&]+).*", "$1"), java.nio.charset.StandardCharsets.UTF_8));
+    t.put("code_verifier", VERIFIER);
+    t.put("redirect_uri", CALLBACK);
+    t.put("client_id", CLIENT);
+
+    // then: 다른 주소로 바꾸려 하면 거절, 같은 주소면 발급
+    t.put("resource", BASE + "/mcp");
+    assertThatThrownBy(() -> oauth.token(t)).hasMessageContaining("invalid_grant");
+    t.put("resource", JIPIJIGI);
+    assertThat(oauth.token(t)).containsEntry("scope", "newstart:read offline_access").containsKey("refresh_token");
+  }
+
+  @Test
+  void givenRequestAddress_whenBuildingMetadata_thenEachAddressPointsToItself() {
+    // given
+    var oauth = oauth();
+
+    // when
+    var resource = (Map<?, ?>) new McpOAuthController(oauth, null).jipijigiResource();
+
+    // then
+    assertThat(resource.get("resource")).isEqualTo(JIPIJIGI);
+    assertThat(resource.get("scopes_supported")).isEqualTo(McpOAuthController.memberScopes(oauth.scopes()));
+    assertThat(oauth.resourceMetadata("/mcp/jipijigi")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp/jipijigi");
+    assertThat(oauth.resourceMetadata("/mcp")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp");
+    assertThat(oauth.resourceMetadata("/mcp/wiki")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp");
   }
 }

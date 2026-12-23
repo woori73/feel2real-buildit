@@ -239,9 +239,14 @@ public interface PhoneTaskRunner {
       this(node, label, editable, false, false);
     }
   }
-  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
+  /** risk: 화면에 위험해 보이는 글이 있으면 그 종류, 없으면 null. */
+  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets, PhoneRisk.Kind risk) {
     public DirectStep {
       targets = List.copyOf(targets);
+    }
+
+    public DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
+      this(screen, outcome, screenId, targets, null);
     }
 
     static DirectStep unavailable(Status status, String summary, boolean accessibilityOff, String outcome) {
@@ -255,6 +260,17 @@ public interface PhoneTaskRunner {
 
   default DirectStep directStep(long userId, String grantId, String screenId, Integer node,
       String action, String value, boolean includeScreenshot) {
+    return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
+  /** 연결된 휴대폰에 깔린 앱 {패키지: 이름}. 연결돼 있지 않으면 빈 값. */
+  default Map<String, String> installedApps(long userId) {
+    return Map.of();
+  }
+
+  /** 회원용 코디 손: 회원이 고른 앱 {패키지: 이름}에서만 읽고 누른다. 보내기·결제·삭제는 누르지 않는다(회원이 휴대폰에서 직접). */
+  default DirectStep memberDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, Map<String, String> apps) {
     return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
   }
 

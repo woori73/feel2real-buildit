@@ -399,4 +399,32 @@ class CodiStudentModelsTest {
     assertThat(CodiStudentModels.mediaType(null)).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_JPEG);
     assertThat(CodiStudentModels.imageBlocks(null)).isEmpty();
   }
+
+  @Test
+  void givenChosenOpenAiModel_whenPhotoTurn_thenThatModelAnswersWithPhoto() throws Exception {
+    // given
+    texts.put("picked-sol", "정답은 3이야.");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var result = models.replyWithOpenAi("picked-sol", INSTRUCTIONS, List.of(), "풀어 줘", new byte[] {1, 2}, "image/jpeg", null);
+    // then
+    assertThat(models()).containsExactly("picked-sol");
+    assertThat(result.tier()).isEqualTo("sol");
+    assertThat(result.input()).isEqualTo(6);
+    assertThat(requests.getFirst().path("input").toString()).contains("input_image");
+  }
+
+  @Test
+  void givenChosenOpenAiModelReturnsBlankOrFails_whenAsked_thenNullSoCallerFallsBack() throws Exception {
+    // given
+    texts.put("picked-sol", " ");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var blank = models.replyWithOpenAi("picked-sol", INSTRUCTIONS, null, "안녕", null, null, null);
+    server.stop(0);
+    var failed = models.replyWithOpenAi("picked-sol", INSTRUCTIONS, null, "안녕", null, null, null);
+    // then
+    assertThat(blank).isNull();
+    assertThat(failed).isNull();
+  }
 }

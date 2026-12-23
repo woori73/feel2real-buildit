@@ -134,10 +134,10 @@ class AssistantRoomAttachmentsTest {
     assertThatThrownBy(() -> sut.checkConnectorUpload(owner, 1L, 20L, "ChatGPT", List.of("a.csv")))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
     ReflectionTestUtilsHolder.set(chatgptPost, "createdAt", NOW.minusHours(1));
-    // 글 하나에 5개 초과
-    when(attachments.countByPostId(20L)).thenReturn(4L);
+    // 글 하나에 20개 초과
+    when(attachments.countByPostId(20L)).thenReturn(19L);
     assertThatThrownBy(() -> sut.checkConnectorUpload(owner, 1L, 20L, "ChatGPT", List.of("a.csv", "b.csv")))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("5개");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("20개");
     verifyNoInteractions(storage);
   }
 
@@ -341,5 +341,21 @@ class AssistantRoomAttachmentsTest {
     assertThatThrownBy(() -> sut.download(owner, 1L, 77L)).isInstanceOf(ResponseStatusException.class)
         .hasMessageContaining("413");
     verifyNoInteractions(storage);
+  }
+
+  @Test
+  void givenKindsAndDates_whenCheckingShared_thenOnlyNewDocumentsAreOpenToOtherAssistants() {
+    // given
+    var since = AssistantRoomAttachments.SHARED_SINCE;
+    // when / then
+    for (String name : java.util.List.of("안내문.hwpx", "공고.PDF", "글.docx")) assertThat(shared(name, since, since)).isTrue();
+    for (String name : java.util.List.of("카드.xlsx", "내역.csv", "답안.jpg", "녹화.mp4", "묶음.zip")) assertThat(shared(name, since, since)).isFalse();
+    assertThat(shared("예전.pdf", since.minusSeconds(1), since)).isFalse();
+    assertThat(shared("공고.pdf", since, since.plusDays(31))).isFalse();
+  }
+
+  private static boolean shared(String name, java.time.LocalDateTime created, java.time.LocalDateTime now) {
+    return AssistantRoomAttachments.shared(AssistantRoomAttachment.of(1L, 2L, name, "x", 5, "s", "k", created,
+        created.plusDays(30)), now);
   }
 }

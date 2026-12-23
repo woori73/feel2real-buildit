@@ -50,6 +50,7 @@ public class McpOAuthController {
           Map.entry("academy:manage", "내 학원 관리: LMS 강의 공개·비공개와 수강 허용·회수(대화에서 확인한 뒤 실행), 홈페이지 문구는 작업본에만 저장(공개 게시는 편집기에서 직접) — 학원 원장 계정, 자기 학원만"),
           Map.entry("assistant-room:write", "비서방 읽기·글쓰기 — 원장님이 만든 비서방에만 (방 만들기·글 올리기·다른 AI 글 읽기, 글 수정·삭제 불가)"),
           Map.entry("parent-notice:draft", "내 학부모 카카오톡 안내문 초안 저장 (관리자·학원 원장, 연락처 조회 및 발송 권한 없음)"),
+          Map.entry(McpOAuth.PHONE_MEMBER, "코디 손: 내가 직접 켜고 고른 앱에서만 화면을 읽고 누르기 (보내기·결제·삭제는 내가 직접)"),
           Map.entry("offline_access", "30일 동안 연결 자동 갱신"));
 
   private final McpOAuth oauth;
@@ -73,6 +74,19 @@ public class McpOAuthController {
         oauth.scopes(),
         "bearer_methods_supported",
         List.of("header"));
+  }
+
+  /** 지피지기 전용 주소의 자원 안내(RFC 9728). */
+  @GetMapping("/.well-known/oauth-protected-resource" + McpOAuth.JIPIJIGI_PATH)
+  @ResponseBody
+  public Object jipijigiResource() {
+    oauth.enabled();
+    return Map.of(
+        "resource", oauth.jipijigiResource(),
+        "resource_name", McpController.JIPIJIGI_NAME,
+        "authorization_servers", List.of(oauth.base()),
+        "scopes_supported", memberScopes(oauth.scopes()),
+        "bearer_methods_supported", List.of("header"));
   }
 
   @GetMapping("/.well-known/oauth-authorization-server")
@@ -103,6 +117,12 @@ public class McpOAuthController {
     return ResponseEntity.ok().build();
   }
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> codiMembers;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> memberPhone;
+
   @GetMapping("/mcp/oauth/authorize")
   public String consent(
       @AuthenticationPrincipal AuthenticatedPrincipal p,
@@ -125,19 +145,30 @@ public class McpOAuthController {
         "Content-Security-Policy",
         "frame-ancestors 'none'; form-action 'self' " + formActionTargets(details.get("redirect_uri")));
     model.addAttribute("adminAccount", "ADMIN".equals(p.role()));
-    model.addAttribute("serverName", McpController.SERVER_NAME);
+    // 회원 계정은 어느 주소로 와도 지피지기 화면만 본다(원장 승인 2026-12-23).
+    boolean jipijigi = oauth.jipijigiResource().equals(details.get("resource")) || oauth.memberAccount(p);
+    model.addAttribute("jipijigi", jipijigi);
+    model.addAttribute("serverName", jipijigi ? McpController.JIPIJIGI_NAME : McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute("scopeLabels", SCOPE_LABELS);
     // 요청 scope와 상관없이 이 계정이 허용할 수 있는 범위를 모두 보여 주고, 요청한 범위는 미리 체크한다.
     // (scope 칸이 없는 비서는 scopes_supported의 첫 항목 하나만 보내기도 한다 — 원장이 화면에서 고른다.)
-    List<String> scopes = oauth.scopes(p);
+    var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+    boolean hand = phone != null && phone.open(p);
+    List<String> scopes = oauth.scopes(p).stream().filter(scope -> hand || !McpOAuth.PHONE_MEMBER.equals(scope)).toList();
     model.addAttribute("scopes", scopes);
-    model.addAttribute("checkedScopes", preChecked(details.get("scope"), scopes));
+    boolean member = codiMembers != null && codiMembers.getIfAvailable() != null
+        && codiMembers.getIfAvailable().allows(p);
+    // 지피지기 전용 주소에서는 원장에게도 지피지기 단추 하나만 보인다. 회원이 아니면 회원 확인 안내만 나온다.
+    if (jipijigi && "ADMIN".equals(p.role())) member = true;
+    model.addAttribute("checkedScopes", member ? memberScopes(scopes) : preChecked(details.get("scope"), scopes));
+    // 카페 감사회원은 어느 비서로 와도 「지피지기 연결하기」 단추 하나로 읽기만 허용한다.
+    model.addAttribute("memberScopes", member ? memberScopes(scopes) : List.of());
     // 「코디 연결하기」 한 번 버튼은 그 버튼을 만든 대상(Claude 앱 맞춤 커넥터·코디 앱)에만. 다른 비서는 목록을 펼쳐 직접 고른다.
     model.addAttribute(
         "codiScopes",
-        codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
+        !jipijigi && codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
     return "studio/mcp-consent";
   }
 
@@ -199,6 +230,12 @@ public class McpOAuthController {
   /** 「코디 연결하기」 묶음 버튼을 보여 줄 연결인가: Claude 앱 맞춤 커넥터 또는 코디 앱 고정 client. */
   static boolean codiQuickClient(String clientId, String redirect) {
     return CodiAgentConsent.CLIENT.equals(clientId) || CLAUDE_CALLBACK.equals(redirect);
+  }
+
+  /** 카페 감사회원 연결 범위: 지피지기 읽기와 연결 유지만. */
+  static List<String> memberScopes(List<String> allowed) {
+    if (!allowed.contains(McpNewstartTools.SCOPE)) return List.of();
+    return java.util.stream.Stream.of(McpNewstartTools.SCOPE, McpOAuth.PHONE_MEMBER, "offline_access").filter(allowed::contains).toList();
   }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */

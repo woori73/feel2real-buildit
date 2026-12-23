@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * F2R 학원 전용 코디(재원생 파일럿) — 학생 쪽 기능.
  * <ul>
- *   <li>학생은 원장이 보낸 초대 카드(7일 1회 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
+ *   <li>학생은 원장이 보낸 초대 카드(기한 없는 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
  *   <li>학원 학생부는 <b>로그인한 접속 코드의 사업체·학생 번호</b>로만 읽는다. 요청에서 학생 번호를 받지 않으므로
  *       다른 학생 자료는 볼 수 없다.</li>
  *   <li>학생 자료는 이 학생의 코디 대화(자유대화·일반 업무·학원 핵심 업무 자리의 공급자 — Claude 또는 OpenAI, CODI_MODEL_POLICY_r1 §4)에만 쓰고,
@@ -260,8 +260,6 @@ public class StudentCodiService {
     out.put("credits", ((List<Map<String, Object>>) weekly.get("reflected")).stream()
         .filter(r -> r.get("credit") != null && r.get("featureKey") != null)
         .collect(Collectors.toMap(r -> (String) r.get("featureKey"), r -> (String) r.get("credit"), (x, y) -> x)));
-    // TODO(#1640): CodiAssistantCatalog(비서 목록·한국어 이름·설치하기)가 main에 들어오면 같은 목록을 여기서 내려준다.
-    out.put("assistants", List.of());
     return out;
   }
 
@@ -384,17 +382,32 @@ public class StudentCodiService {
     final String asked = question;
     final StudentCodiPrompt.Photo shot = image;
     CodiStudentModels.Result reply;
+    CodiStudentModels.Result handoff = null;
+    final boolean haikuSol = settings.haikuSol(LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))));
     // 학생 도구: 로그인한 이 학생 범위만(학생 번호는 로그인 정보로, 모델 인자로 받지 않음).
     var turnTools = tools == null ? null : tools.open(p, me, phoneReady);
     try {
-      // 학생도 원장처럼 세 자리: 자유대화(luna) 먼저 → 넘기면 일반 업무(terra), 사진은 학원 핵심 업무(sol). 학생 도구는 세 자리 모두(§3-1).
       var exchanges = StudentCodiPrompt.recent(turns).stream()
           .map(t -> new CodiStudentModels.Exchange(StudentCodiPrompt.clip(t.question()), StudentCodiPrompt.clip(t.answer())))
           .toList();
       java.util.function.BiFunction<String, String, com.anthropic.models.messages.MessageCreateParams> claude =
           (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule);
-      // 수행평가 도움: 하이쿠가 먼저(Claude를 못 쓰면 평소 자리). 「더 깊게」는 평소 자리(사진이면 학원 핵심 업무).
-      var first = coach ? models.replyWithClaude(COACH_MODEL, claude, turnTools) : null;
+      // 수행평가 도움은 늘 하이쿠가 먼저. haikuSol 날짜부터는 글 질문도 하이쿠가 먼저 답하고, 어렵다고 넘기거나 실패하면 솔.
+      // 사진 풀이·비슷한 문제·「더 깊게」는 바로 솔. 솔도 못 쓰면 평소 자리(reply)가 이어서 답한다.
+      boolean textFirst = haikuSol && shot == null && !similar && !coach && !coachDeep;
+      CodiStudentModels.Result first = null;
+      if (coach) first = models.replyWithClaude(COACH_MODEL, claude, turnTools);
+      else if (textFirst) first = models.replyWithClaude(COACH_MODEL,
+          (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, null, StudentCodiPrompt.HANDOFF), turnTools);
+      if (textFirst && first != null && StudentCodiPrompt.handedOff(first.text())) {
+        handoff = first;
+        first = null;
+      }
+      if (first == null && textFirst && tools != null) turnTools = tools.open(p, me, phoneReady);  // 넘긴 답이 만든 카드는 버린다.
+      if (first == null && haikuSol) first = models.replyWithOpenAi(settings.solModel, StudentCodiPrompt.instructions(context),
+          exchanges, StudentCodiPrompt.clip(asked), shot == null ? null : shot.bytes(),
+          shot == null ? null : shot.mediaType().asString(), turnTools);
+      if (first == null && haikuSol && tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 솔이 만든 카드도 버린다.
       reply = first != null ? first : models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
           shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(), claude, turnTools);
     } catch (RuntimeException e) {
@@ -414,7 +427,9 @@ public class StudentCodiService {
       if (made != null) {
         String check = StudentCodiPractice.checkPrompt(made);
         try {
-          var checked = models.reply(StudentCodiPrompt.instructions(context), List.of(), check, null, null,
+          var bySol = haikuSol ? models.replyWithOpenAi(settings.solModel, StudentCodiPrompt.instructions(context), List.of(),
+              check, null, null, null) : null;
+          var checked = bySol != null ? bySol : models.reply(StudentCodiPrompt.instructions(context), List.of(), check, null, null,
               (model, rule) -> StudentCodiPrompt.params(model, context, List.of(), check, null, rule), null);
           in += checked.input();
           out += checked.output();
@@ -433,10 +448,16 @@ public class StudentCodiService {
       answer = "「" + made.topic() + "」 비슷한 문제 " + kept.size() + "개야. 풀고 [채점]을 눌러 봐. 틀린 문제는 오답노트에 자동으로 넣어 둘게.";
       cards.add(StudentCodiPractice.card(made.topic(), kept));
     }
-    var rates = coach && "haiku".equals(reply.tier()) ? settings.light : deep || similar || coach || coachDeep || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
+    var rates = "haiku".equals(reply.tier()) ? settings.light : deep || similar || coach || coachDeep || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
+    long cost = rates.milliwon(in, out, cacheRead);
+    if (handoff != null) {  // 솔에게 넘긴 하이쿠 몫도 사용량·비용에 넣는다.
+      cost += settings.light.milliwon(handoff.input(), handoff.output(), handoff.cacheRead());
+      in += handoff.input();
+      out += handoff.output();
+      cacheRead += handoff.cacheRead();
+    }
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), feature, "OK",
-        (int) (System.currentTimeMillis() - started), (int) in, (int) out, (int) cacheRead,
-        rates.milliwon(in, out, cacheRead)));
+        (int) (System.currentTimeMillis() - started), (int) in, (int) out, (int) cacheRead, cost));
     if (pf.getFirstUseAt() == null) {
       pf.markFirstUse(now());
       profiles.save(pf);
