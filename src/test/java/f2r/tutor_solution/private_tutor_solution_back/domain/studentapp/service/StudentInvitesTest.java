@@ -96,7 +96,7 @@ class StudentInvitesTest {
   }
 
   @Test
-  void givenAnExistingAppCode_whenConfirmingRenewal_thenOnlyThePreviousInviteIsReplaced() {
+  void givenAnExistingAppCode_whenConfirmingRenewal_thenThePreviousInviteAlsoKeepsWorking() {
     // given
     var owner = new AuthenticatedPrincipal(1L, "school", "TUTOR");
     var student = EasyStudent.builder().name("학생").build();
@@ -114,16 +114,15 @@ class StudentInvitesTest {
     var result = invites.confirm(owner, draft);
     // then
     assertThat(result.created()).isOne();
-    verify(links).expirePrevious(3L, 4L, Status.EXPIRED);
     verify(codes, never()).issue(any(), any(), any());
     var batch = org.mockito.ArgumentCaptor.forClass(StudentInviteBatch.class);
     verify(batches).saveAndFlush(batch.capture());
-    assertThat(batch.getValue().getExpiresAt()).isEqualTo(now.plusDays(30));
-    assertThat(batch.getValue().getLinkExpiresAt()).isEqualTo(now.plusDays(30));
+    assertThat(batch.getValue().getExpiresAt()).isEqualTo(now.plusYears(10));
+    assertThat(batch.getValue().getLinkExpiresAt()).isEqualTo(now.plusYears(10));
   }
 
   @Test
-  void givenAValidLink_whenReopenedWithinAMonth_thenEveryEntryWorksUntilItExpiresOrIsReplaced() {
+  void givenAValidLink_whenReopened_thenEveryEntryWorksUntilItIsBlocked() {
     // given
     String token = "A".repeat(43);
     String hash = StudentAppCodeService.hash(token);

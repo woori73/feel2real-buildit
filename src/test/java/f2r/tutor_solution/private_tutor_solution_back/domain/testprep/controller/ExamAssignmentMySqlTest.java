@@ -246,26 +246,31 @@ class ExamAssignmentMySqlTest {
     Cookie existingSession = login(originalAppCode);
     var renew = as(own, () -> codi.requestStudentInvite(own.principal(), "test-grant", "reissue-invite", own.id(),
         group.getClassId(), List.of(), StudentInvites.Mode.REISSUE, ""));
-    assertThat(renew.toString()).contains("이전 링크가 만료됩니다");
+    assertThat(renew.toString()).contains("이전 링크도 계속");
     String newCard = as(own, () -> confirmResult(own, renew)).path("inviteCardUrl").asText();
     String newLink = firstInvitePath(cardHtml(newCard, own));
     assertThat(newLink).isNotEqualTo(oldLink);
     var old = redeem(oldLink, "192.0.2.21");
-    assertThat(old.getRedirectedUrl()).isEqualTo("/s/expired");
-    assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
+    assertThat(old.getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
+    assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull();
     assertThat(mvc.perform(get("/s/expired").cookie(existingSession)).andReturn().getResponse().getRedirectedUrl())
         .isEqualTo("/naesintest/app/codi");
     mvc.perform(get("/s/expired")).andExpect(status().isOk());
     mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
     assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(login(originalAppCode)).isNotNull();
-    for (int i = 0; i < 5; i++) {
-      assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
+    // 코드를 재발급해도 이전 링크·로그인은 이어지고, 폐기하면 모두 막힌다.
+    codes.issue(own.id(), student.getStudentId(), own.principal().userId());
+    assertThat(redeem(oldLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
+    mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
+    codes.revoke(own.id(), student.getStudentId());
+    assertThat(redeem(oldLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/s/expired");
+    for (int i = 0; i < 10; i++) {
       mvc.perform(fromIp(post(APP + "/login"), "192.0.2.22")
           .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"invalid\"}"))
           .andExpect(status().isUnauthorized());
     }
-    assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/wait");
+    assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
     mvc.perform(fromIp(post(APP + "/login"), "192.0.2.22").contentType(MediaType.APPLICATION_JSON)
         .content("{\"code\":\"invalid\"}")).andExpect(status().isTooManyRequests());
     mvc.perform(get("/s/wait")).andExpect(status().isTooManyRequests());

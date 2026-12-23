@@ -42,7 +42,7 @@ class StudentAppCodeServiceTest {
   }
 
   @Test
-  @DisplayName("given 이미 쓰는 코드가 있는 재원생 when 발급하면 then 이전 코드는 폐기되고 새 8글자 코드(4-4 표시·#code 주소)가 해시로만 저장된다")
+  @DisplayName("given 이미 쓰는 코드가 있는 재원생 when 발급하면 then 이전 코드는 새 코드로 바뀌고 새 8글자 코드(4-4 표시·#code 주소)가 해시로만 저장된다")
   void issue_revokesPreviousAndStoresHashOnly() {
     // given
     student(1L, EasyStudentStatus.ENROLLED);
@@ -53,7 +53,7 @@ class StudentAppCodeServiceTest {
     // when
     StudentAppCodeService.IssuedCode issued = service.issue(1L, 1L, 9L);
     // then
-    assertThat(old.isActive()).isFalse();
+    assertThat(old.getStatus()).isEqualTo(StudentAppCode.REPLACED);
     assertThat(issued.code()).hasSize(8).matches("[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}");
     assertThat(issued.display()).isEqualTo(issued.code().substring(0, 4) + "-" + issued.code().substring(4));
     assertThat(issued.appUrl()).isEqualTo("/naesintest/app#code=" + issued.code());
@@ -115,6 +115,23 @@ class StudentAppCodeServiceTest {
     assertThat(service.activeSession(1L, 1L)).isPresent();
     assertThat(service.activeSession(1L, 2L)).isEmpty();
     assertThat(service.activeSession(null, 1L)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("given 재발급으로 바뀐 코드 when 이전 코드·로그인으로 들어오면 then 지금 코드로 이어지고 폐기하면 막힌다")
+  void replacedCode_continuesWithTheCurrentCodeUntilRevoked() {
+    // given
+    student(1L, EasyStudentStatus.ENROLLED);
+    StudentAppCode old = code(1L, 1L);
+    old.replace(LocalDateTime.now());
+    StudentAppCode now = code(2L, 1L);
+    when(codes.findById(1L)).thenReturn(Optional.of(old));
+    when(codes.findByBusinessIdAndStudentIdAndStatus(1L, 1L, StudentAppCode.ACTIVE)).thenReturn(List.of(now));
+    when(codes.findByBusinessIdAndStudentIdAndStatus(1L, 1L, StudentAppCode.REPLACED)).thenReturn(List.of(old));
+    // when / then
+    assertThat(service.activeSession(1L, 1L)).contains(now);
+    service.revoke(1L, 1L);
+    assertThat(service.activeSession(1L, 1L)).isEmpty();
   }
 
   @Test

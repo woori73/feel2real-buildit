@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * F2R 학원 전용 코디(재원생 파일럿) — 학생 쪽 기능.
  * <ul>
- *   <li>학생은 원장이 보낸 초대 카드(한 달 동안 쓰는 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
+ *   <li>학생은 원장이 보낸 초대 카드(기한 없는 링크)로 들어온 재원생 앱 로그인(STUDENT_APP)으로만 쓴다.</li>
  *   <li>학원 학생부는 <b>로그인한 접속 코드의 사업체·학생 번호</b>로만 읽는다. 요청에서 학생 번호를 받지 않으므로
  *       다른 학생 자료는 볼 수 없다.</li>
  *   <li>학생 자료는 이 학생의 코디 대화(자유대화·일반 업무·학원 핵심 업무 자리의 공급자 — Claude 또는 OpenAI, CODI_MODEL_POLICY_r1 §4)에만 쓰고,

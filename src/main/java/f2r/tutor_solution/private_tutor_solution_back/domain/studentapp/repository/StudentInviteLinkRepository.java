@@ -12,7 +12,7 @@ public interface StudentInviteLinkRepository extends JpaRepository<StudentInvite
   Optional<StudentInviteLink> findByTokenHash(String tokenHash);
   List<StudentInviteLink> findByBatchIdOrderByMaskedNameAscStudentIdAsc(String batchId);
 
-  /** 입장 표시만 남긴다. 링크는 기한(한 달)까지 다시 쓸 수 있다. */
+  /** 입장 표시만 남긴다. 링크는 계속 다시 쓸 수 있다. */
   @Modifying
   @Query("""
       update StudentInviteLink l set l.status = :status
@@ -20,14 +20,6 @@ public interface StudentInviteLinkRepository extends JpaRepository<StudentInvite
         and l.batchId in (select b.batchId from StudentInviteBatch b where b.linkExpiresAt > :now)
       """)
   int markEntered(String tokenHash, StudentInviteLink.Status status, LocalDateTime now);
-
-  @Modifying
-  @Query("""
-      update StudentInviteLink l set l.status = :status, l.tokenHash = null, l.encryptedToken = null
-      where l.studentId = :studentId and l.tokenHash is not null
-        and l.batchId in (select b.batchId from StudentInviteBatch b where b.businessId = :businessId)
-      """)
-  int expirePrevious(Long businessId, Long studentId, StudentInviteLink.Status status);
 
   @Modifying
   @Query("update StudentInviteLink l set l.encryptedToken = null where l.batchId = :batchId and l.encryptedToken is not null")
