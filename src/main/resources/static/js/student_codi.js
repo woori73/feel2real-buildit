@@ -287,6 +287,13 @@
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
 
+    /** 지난 공부 한 줄: 12월 23일 · 배운 것 · 숙제. */
+    logLine(item) {
+      const d = String(item.date || '').split('-');
+      return [d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일' : '', item.learned, item.homework ? '숙제: ' + item.homework : '']
+        .filter(Boolean).join(' · ');
+    },
+
     /** 오늘 출결 한 줄. */
     attendanceText(day) {
       const done = [day && day.checkIn ? '등원 ' + day.checkIn : '', day && day.checkOut ? '하원 ' + day.checkOut : ''].filter(Boolean);
@@ -1373,6 +1380,55 @@
   }
 
   /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
+  let logId = null;
+
+  function showLog(item, message) {
+    logId = item.id;
+    $('scDayLogDone').textContent = message;
+    $('scDayLogLearned').value = item.learned || '';
+    $('scDayLogHomework').value = item.homework || '';
+    $('scDayLogResult').hidden = false;
+  }
+
+  async function loadLogs() {
+    try {
+      const items = (await call('/study-log')).items || [];
+      $('scDayLogPast').hidden = !items.length;
+      $('scDayLogList').replaceChildren(...items.map(item => {
+        const li = document.createElement('li');
+        li.textContent = SC.logLine(item);
+        return li;
+      }));
+    } catch (e) { /* 지난 기록은 다음에 */ }
+  }
+
+  async function sendLog() {
+    const text = $('scDayLogText').value.trim();
+    const files = Array.from($('scDayLogPhotos').files || []);
+    if (!text && !files.length) { status('오늘 공부한 것을 찍거나 말해 줘.'); return; }
+    if (files.length > 5) { status('사진은 한 번에 5장까지 보낼 수 있어.'); return; }
+    const body = new FormData();
+    if (text) body.append('text', text);
+    files.forEach(f => body.append('photos', f));
+    const send = $('scDayLogSend');
+    const locked = [send, $('scDayLogText'), $('scDayLogPhotos'), $('scDayLogMic'), $('scDayLogFix')];
+    locked.forEach(x => { x.disabled = true; }); send.textContent = '정리하는 중…';
+    status('');
+    try {
+      showLog(await call('/study-log', { method: 'POST', body }), '정리해서 저장했어! 틀린 곳이 있으면 고쳐 줘.');
+      $('scDayLogText').value = ''; $('scDayLogPhotos').value = ''; showThumbs('scDayLogPhotos', 'scDayLogThumbs');
+      loadLogs();
+    } catch (e) { status(e.message, sendLog); }
+    finally { locked.forEach(x => { x.disabled = false; }); send.textContent = '정리해 줘'; }
+  }
+
+  async function fixLog() {
+    try {
+      showLog(await call('/study-log/' + logId, json('PUT', { learned: $('scDayLogLearned').value, homework: $('scDayLogHomework').value })), '고쳐서 저장했어!');
+      loadLogs();
+    } catch (e) { status(e.message); }
+  }
+
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
   function loadAttendance() {
     if (home && home.consented) call('/attendance').then(showAttendance).catch(() => { /* 버튼은 그대로 쓸 수 있다 */ });
@@ -1398,6 +1454,7 @@
     showWrongCount();
     if (!home.consented) return;
     loadAttendance();
+    loadLogs();
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
@@ -1455,6 +1512,9 @@
       $('scAdmText').value = '';
       askAdmissions(text);
     });
+    $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
+    $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
+    $('scDayLogFix').addEventListener('click', fixLog);
     linkAppleIcon();
     document.querySelectorAll('[data-attendance]').forEach(b => b.addEventListener('click', () => markAttendance(b)));
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstall(); });
@@ -1498,6 +1558,14 @@
     });
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (Speech) {
+      $('scDayLogMic').hidden = false;
+      $('scDayLogMic').addEventListener('click', () => {
+        const rec = new Speech();
+        rec.lang = 'ko-KR';
+        rec.onresult = ev => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + ev.results[0][0].transcript).trim(); };
+        rec.onerror = () => status('말을 잘 못 들었어. 다시 눌러 줘.');
+        rec.start();
+      });
       $('scMic').hidden = false;
       $('scMic').addEventListener('click', () => {
         const rec = new Speech();

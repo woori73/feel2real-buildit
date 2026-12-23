@@ -30,6 +30,7 @@ async function mockApi(page, events) {
     if (path === '/events') { events.push(route.request().postDataJSON().feature); return route.fulfill({ status: 204 }); }
     if (path === '/ask') return json({ text: '오늘은 관계대명사 5문제부터 풀자!', usedToday: 1, dailyLimit: 60 });
     if (path === '/attendance') return json({ checkIn: route.request().method() === 'POST' ? '16:05' : null, checkOut: null });
+    if (path.startsWith('/study-log')) return json(route.request().method() === 'GET' ? { items: [] } : { id: 1, date: '2026-12-23', learned: '관계대명사', homework: '워크북 40쪽', mine: true });
     if (path === '/contributions') return json([]);
     return json({});
   });
@@ -210,5 +211,22 @@ test('given 학원에 온 학생 when 「등원」을 누르면 then 시각이 �
   // then
   await expect(page.locator('#scAttendanceText')).toContainText('등원 16:05');
   await expect(page.getByRole('button', { name: '등원', exact: true })).toBeDisabled();
+  await noHorizontalScroll(page);
+});
+
+test('given 수업을 마친 학생 when 배운 것과 숙제를 적어 보내면 then 정리했다고 알려 주고 고칠 수 있다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/naesintest/app/codi');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  // when
+  await page.getByLabel('오늘 배운 것과 숙제').fill('관계대명사 배웠고 숙제는 워크북 40쪽');
+  await page.getByRole('button', { name: '정리해 줘' }).click();
+  // then
+  await expect(page.locator('#scDayLogDone')).toContainText('정리해서 저장했어');
+  await expect(page.locator('#scDayLogHomework')).toHaveValue('워크북 40쪽');
+  await page.getByRole('button', { name: '고쳐서 저장' }).click();
+  await expect(page.locator('#scDayLogDone')).toContainText('고쳐서 저장했어');
   await noHorizontalScroll(page);
 });

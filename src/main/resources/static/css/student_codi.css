@@ -213,3 +213,8 @@ a.sc-chip { text-decoration: none; }
 #scAcademyUrl[hidden] { display: none; }
 #scAcademyLinks > .sc-row { margin-bottom: 10px; }
 .sc-main .na-btn.is-line[disabled] { background: var(--na-line); color: var(--na-sub) !important; border-color: transparent; }
+
+/* 오늘 공부 정리: 고치는 칸은 한 줄에 하나씩 */
+#scDayLogResult label { display: block; margin-top: 12px; font-weight: 700; }
+.sc-daylog-field { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 0; padding: 10px 12px; font: inherit; border: 1px solid #D5DBE3; border-radius: 12px; resize: vertical; }
+#scDayLogFix { margin: 12px 0; }

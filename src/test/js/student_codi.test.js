@@ -457,3 +457,9 @@ test('given 오늘 출결 when 한 줄로 만들면 then 누른 시각만 보인
   assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: null }), /^등원 16:05 표시했어/);
   assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: '18:00' }), /^등원 16:05 · 하원 18:00/);
 });
+
+test('given 지난 공부 when 한 줄로 만들면 then 날짜·배운 것·숙제만 보인다', () => {
+  // given / when / then
+  assert.equal(SC.logLine({ date: '2026-12-23', learned: '관계대명사', homework: '워크북 40쪽' }), '12월 23일 · 관계대명사 · 숙제: 워크북 40쪽');
+  assert.equal(SC.logLine({ date: '2026-12-02', learned: '분사', homework: null }), '12월 2일 · 분사');
+});
