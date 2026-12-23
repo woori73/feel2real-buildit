@@ -209,6 +209,41 @@ class McpCodiOnboardingMySqlTest {
     assertThat(anonymous.getRedirectedUrl()).startsWith("/?login=required&returnUrl=");
   }
 
+  @Test
+  void givenSubjectSheet_whenMakingAndEditingOneItem_thenOnlyThatItemChangesAndOtherAcademyCannotOpen() throws Exception {
+    // given
+    var owner = signup("과목 판 시험 학원");
+    var other = signup("과목 판 다른 학원");
+    var identity = consent(owner);
+    var sheet = call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "SUBJECT")).get("sample");
+
+    // when
+    var made = call(identity, "f2r_study_pack_save", JSON.createObjectNode().set("sheet", sheet));
+    var edit = JSON.createObjectNode().put("packId", made.path("packId").asText());
+    edit.putArray("questions").add(((ObjectNode) sheet.at("/exam/items/0").deepCopy()).put("no", 1).put("ask", "새로 바꾼 물음은?"));
+    var edited = call(identity, "f2r_study_pack_save", edit);
+    var renamed = call(identity, "f2r_study_pack_save", JSON.createObjectNode().put("packId", edited.path("packId").asText())
+        .set("sheet", JSON.createObjectNode().put("title", "새 제목")));
+    var outOfRange = JSON.createObjectNode().put("packId", made.path("packId").asText());
+    outOfRange.putArray("questions").addObject().put("no", 99);
+
+    // then
+    assertThat(made.path("ok").asBoolean()).isTrue();
+    assertThat(made.path("subject").asText()).isEqualTo(sheet.path("subject").asText());
+    assertThat(made.has("workbookUrl")).isFalse();
+    assertThat(edited.path("changed").size()).isOne();
+    assertThat(edited.path("changed").get(0).asText()).isEqualTo("1번 문항");
+    assertThat(renamed.path("title").asText()).isEqualTo("새 제목");
+    assertThat(renamed.path("changed").size()).isOne();
+    assertThat(call(identity, "f2r_study_pack_save", outOfRange).path("error").asText()).contains("번호");
+    var status = org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+    String path = java.net.URI.create(renamed.path("guideUrl").asText()).getPath();
+    var page = open(owner, path).andExpect(status.isOk()).andReturn().getResponse();
+    assertThat(page.getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).contains("새로 바꾼 물음은?", "새 제목");
+    assertThat(page.getHeader("Content-Security-Policy")).startsWith("sandbox").contains("font-src data:");
+    open(other, path).andExpect(status.isNotFound());
+  }
+
   private org.springframework.test.web.servlet.ResultActions open(AuthenticatedPrincipal p, String path) throws Exception {
     return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
         .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", jwt.issue(p.userId(), p.loginId(), p.role()))));

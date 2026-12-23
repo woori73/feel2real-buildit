@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 import sheet  # noqa: E402
+import subject  # noqa: E402
 import workbook  # noqa: E402
 
 # 화면에서도 인쇄 폭(703px)으로 그려 글자 맞춤이 PDF와 같게 한다. 한 쪽을 넘치면 80%까지 줄인다.
@@ -13,6 +14,8 @@ SCREEN = """<style>@media screen{html{background:#eee}body{width:751px;margin:0 
 .side+.side,article+article{margin-top:34px}.bar{position:sticky;top:0;z-index:9;display:flex;justify-content:flex-end;padding:6px 0}
 .bar button{border:0;border-radius:8px;background:#207a58;color:#fff;font:700 16px/1 sans-serif;padding:13px 20px}}
 @media print{.bar{display:none}}</style>"""
+# 과목 판은 휴대폰 폭에 맞춰 흐르므로 PC에서만 종이 폭으로 보인다.
+SUBJECT_SCREEN = SCREEN.replace("body{width:751px;margin:0 auto;padding:20px 24px;", "body{max-width:751px;box-sizing:border-box;margin:0 auto;padding:20px 0;")
 BAR = '<div class="bar"><button type="button" onclick="print()">인쇄 · PDF 저장</button></div>'
 SHRINK = """<script>document.fonts.ready.then(()=>document.querySelectorAll('.side:not(.flow)').forEach(e=>{let z=1;
 while(e.getBoundingClientRect().height>1036&&z>.8){z-=.01;e.style.zoom=z}}))</script>"""
@@ -43,6 +46,21 @@ def build(d):
             "workbookHtml": web(workbook.document(pack, guide, profile)) if pack else None}
 
 
+def build_subject(d):
+    """수학·국어·통합사회·통합과학 한 벌(해설·워크북·기출예상문제·정답)을 한 화면으로 만든다."""
+    new, old = d["sheet"], (d.get("before") or {})
+    problems = subject.check(new)
+    if problems:
+        return {"problems": problems}
+    page = subject.document(new, Path(__file__).resolve().parent)
+    page = page.replace("</head><body>", f"{SUBJECT_SCREEN}</head><body>{BAR}", 1)
+    names = {"title": "제목", "guide": "해설", "workbook": "워크북", "wbkey": "워크북 정답"}
+    changed = [name for key, name in names.items() if old and old.get(key) != new.get(key)]
+    before, now = old.get("exam", {}).get("items", []), new["exam"]["items"]
+    changed += [f"{n}번 문항" for n, q in enumerate(now, 1) if old and (n > len(before) or before[n - 1] != q)]
+    return {"problems": [], "changed": changed, "guideHtml": page, "workbookHtml": None}
+
+
 def build_sheet(d):
     """저장해 둔 여러 지문의 문항을 한 벌로 묶는다."""
     profile, items = d["profile"], d["items"]
@@ -62,10 +80,10 @@ def build_sheet(d):
 def main():
     try:
         d = json.load(sys.stdin)
-        out = build_sheet(d) if "items" in d else build(d)
+        out = build_subject(d) if "sheet" in d else build_sheet(d) if "items" in d else build(d)
     except KeyError as e:
         out = {"problems": [f"빠진 칸: {e.args[0]}"]}
-    except (AttributeError, IndexError, TypeError, ValueError) as e:
+    except (ArithmeticError, AttributeError, IndexError, TypeError, ValueError) as e:
         out = {"problems": [f"데이터 형식이 다름: {e}"]}
     json.dump(out, sys.stdout, ensure_ascii=True)
 

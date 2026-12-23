@@ -14,7 +14,8 @@ import render
 import tex
 
 CIRCLE = "①②③④⑤"
-FONT = Path(__file__).resolve().parent.parent / "assets" / "stix-math.woff2"
+HERE = Path(__file__).resolve().parent
+FONT = next((p for p in (HERE / "stix-math.woff2", HERE.parent / "assets" / "stix-math.woff2") if p.is_file()), None)  # 서버에서는 같은 폴더
 COLOR = ("#1b6549", "#b3432b", "#2f5d9b", "#8a5a00")
 CSS = render.CSS + """
 math{font-family:'Codi Math','STIX Two Math','Cambria Math',math;font-size:1.08em;math-style:normal;text-indent:0;white-space:nowrap;word-break:normal}math math,mfrac>*{math-style:inherit}math[display=block]{margin:6px 0}
@@ -68,6 +69,10 @@ def formula(expr):
     for n in ast.walk(tree):
         if not isinstance(n, ok) or isinstance(n, ast.Name) and n.id not in {*SAFE, "x"} or isinstance(n, ast.Call) and n.keywords:
             raise ValueError(f"그래프 식에 쓸 수 없는 것이 있습니다: {expr}")
+        if isinstance(n, ast.Constant):
+            if type(n.value) not in (int, float):
+                raise ValueError(f"그래프 식에 쓸 수 없는 것이 있습니다: {expr}")
+            n.value = float(n.value)  # 큰 거듭제곱이 끝없이 계산되지 않게 한다
     code = compile(tree, "graph", "eval")
     return lambda x: eval(code, {"__builtins__": {}}, {**SAFE, "x": x})
 

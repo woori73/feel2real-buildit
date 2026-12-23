@@ -2218,7 +2218,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업(`PC_TASK`) 또는 인강(`LECTURE`)을 가져간 MCP 연결과 세션 토큰의 해시다. 문제제작은 pdf·html·hwpx·zip, 인강은 완성 mp4(`video/mp4`)만 올린다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
 
-지문 해설서·워크북·기출예상문제지(`V1265`): `study_packs`에 `pack_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `subject`(지금은 `ENGLISH`만, 과목을 늘릴 자리), `title`, `school`, `input_hash`(학원 안에서 유일 — 같은 내용은 한 번만 저장), `input_json`(AI가 쓴 guide·profile·pack), `guide_html`(여러 지문을 묶은 문제지는 NULL), `workbook_html`(없으면 NULL), `previous_id`(고치기 전 판), `created_at`(UTC)을 저장한다. 고치면 새 줄을 만들고 이전 줄은 바꾸지 않는다. JDBC로만 다루며 엔티티는 두지 않는다(`coord_job_files`와 같은 방식).
+지문 해설서·워크북·기출예상문제지(`V1265`): `study_packs`에 `pack_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `subject`(영어 지문은 `ENGLISH`, 다른 과목은 「공통수학1」 같은 과목 이름), `title`, `school`, `input_hash`(학원 안에서 유일 — 같은 내용은 한 번만 저장), `input_json`(AI가 쓴 guide·profile·pack 또는 과목 판 sheet), `guide_html`(여러 지문을 묶은 문제지는 NULL), `workbook_html`(없으면 NULL), `previous_id`(고치기 전 판), `created_at`(UTC)을 저장한다. 고치면 새 줄을 만들고 이전 줄은 바꾸지 않는다. JDBC로만 다루며 엔티티는 두지 않는다(`coord_job_files`와 같은 방식).
 
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 

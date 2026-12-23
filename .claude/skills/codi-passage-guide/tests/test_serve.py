@@ -86,3 +86,53 @@ def test_given_missing_field_when_run_as_program_then_reason_not_crash():
                          capture_output=True, text=True, check=True)
     # then
     assert json.loads(run.stdout)["problems"] == ["빠진 칸: choices"]
+
+
+SHEET = json.loads((HERE / "sample_subject.json").read_text(encoding="utf-8"))
+
+
+def test_given_subject_sheet_when_build_then_one_page_with_print_button():
+    # given / when
+    out = serve.build_subject({"sheet": copy.deepcopy(SHEET)})
+    # then
+    assert out["problems"] == [] and out["workbookHtml"] is None and out["changed"] == []
+    for piece in ("워크북", "기출예상문제", "정답과 해설", "인쇄 · PDF 저장", "width=device-width", "data:font/woff2"):
+        assert piece in out["guideHtml"]
+
+
+def test_given_one_item_edited_when_build_subject_then_only_that_item_reported():
+    # given
+    new = copy.deepcopy(SHEET)
+    new["exam"]["items"][0]["pt"] = 9
+    # when
+    out = serve.build_subject({"sheet": new, "before": copy.deepcopy(SHEET)})
+    # then
+    assert out["changed"] == ["1번 문항"]
+
+
+def run(sheet, folder):
+    """서버처럼 한 폴더에 펼친 파일로 실행한다."""
+    root = HERE.parent
+    for f in [*(root / "scripts").glob("*.py"), root / "assets" / "stix-math.woff2"]:
+        (folder / f.name).write_bytes(f.read_bytes())
+    r = subprocess.run([sys.executable, "-B", str(folder / "serve.py")], input=json.dumps({"sheet": sheet}), capture_output=True, text=True, timeout=20)
+    return json.loads(r.stdout)
+
+
+def test_given_server_folder_when_run_then_font_is_embedded(tmp_path):
+    # given / when
+    out = run(SHEET, tmp_path)
+    # then
+    assert out["problems"] == [] and "data:font/woff2" in out["guideHtml"]
+
+
+def test_given_bad_sheet_when_run_then_problem_not_crash(tmp_path):
+    # given
+    huge = {"graph": {"x": [0, 1], "y": [0, 1], "curves": ["9**9**9**9"]}}
+    zero = {"graph": {"x": [0, 1], "y": [0, 1], "curves": ["1/x"]}}
+    secret = {"image": "/etc/passwd"}
+    for block in (huge, zero, secret, {"p": "$\\nosuch{x}$"}, {"nosuch": 1}):
+        # when
+        out = run({**SHEET, "guide": [block]}, tmp_path)
+        # then
+        assert out["problems"] and "guideHtml" not in out

@@ -27,21 +27,27 @@ public class StudyPackRenderer {
 
   /** 작성 설명서와 견본. */
   String resource(String name) {
+    return new String(bytes(name), java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  private byte[] bytes(String name) {
     try (var in = getClass().getResourceAsStream(ROOT + name)) {
       if (in == null) throw new IOException(name);
-      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+      return in.readAllBytes();
     } catch (IOException e) {
       throw new IllegalStateException("해설서 양식 파일을 읽지 못했습니다.", e);
     }
   }
 
-  /** {problems[], changed[], guideHtml, workbookHtml}. problems가 있으면 만들지 않은 것이다. */
+  /** {problems[], changed[], guideHtml, workbookHtml}. 과목 판(sheet)은 guideHtml 한 화면에 모두 담긴다. problems가 있으면 만들지 않은 것이다. */
   JsonNode render(JsonNode input) {
     Path dir = null;
     Process process = null;
     try {
       dir = Files.createTempDirectory("study-pack-");
-      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py")) Files.writeString(dir.resolve(name), resource(name));
+      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py", "subject.py", "tex.py", "stix-math.woff2")) {
+        Files.write(dir.resolve(name), bytes(name));
+      }
       Path in = dir.resolve("in.json");
       Path out = dir.resolve("out.json");
       Files.write(in, JSON.writeValueAsBytes(input));
