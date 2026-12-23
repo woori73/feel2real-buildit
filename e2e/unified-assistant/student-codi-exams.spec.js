@@ -270,3 +270,21 @@ for (const how of ['종료', '연결 단절']) test('가상 연습실 승인·�
   expect(await page.evaluate(() => window.events)).toEqual(['pause','pause','stop']);
   expect(requests).toEqual([]);
 });
+
+test('given 폭 320px 휴대폰 when 시험 버튼까지 화면을 옮기면 then 하단 메뉴가 버튼을 가리지 않는다', async ({ page }) => {
+  // given
+  await page.setViewportSize({ width: 320, height: 780 });
+  await mockApi(page, [], []);
+  await page.goto('/naesintest/app/codi');
+  await expect(page.locator('#scExams li')).toHaveCount(3);
+  // when / then: 목록의 모든 버튼과 「정리해 줘」
+  for (const selector of ['#scExams li button', '#scDayLogSend']) {
+    const covered = await page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => {
+      scrollTo(0, 0);
+      e.scrollIntoView({ behavior: 'instant', block: 'end' });
+      const r = e.getBoundingClientRect();
+      return !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).length, selector);
+    expect(covered).toBe(0);
+  }
+});
