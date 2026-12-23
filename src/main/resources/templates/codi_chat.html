@@ -364,13 +364,13 @@
           <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://gemini.google.com/customize/connectors(mcp_url=${mcpUrl})}">제미나이 연결 화면 열기</a> 주소가 미리 채워진 「MCP 서버에 연결」 화면이 나와요.</li>
           <li>「다음」을 누르세요. 화면이 안 나오면 제미나이 웹의 「커넥터」에서 +를 누르고 위 주소를 붙여 넣으세요. 계정에 따라 이 메뉴가 아직 없을 수 있어요.</li>
         </ol></details>
-        <details><summary>Claude (유료 이용자용, 무료도 1개까지)</summary><ol>
-          <li>claude.ai/customize/connectors를 열고 추가 → 맞춤 커넥터 추가를 누르세요.</li>
-          <li>이름과 주소를 넣고 로그인 방식은 OAuth를 고른 뒤 추가하세요.</li>
+        <details><summary>Claude (유료 이용자용, 무료는 1개까지)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://claude.ai/customize/connectors(modal='add-custom-connector',connectorName='F2R 지피지기',connectorUrl=${mcpUrl})}">Claude 연결 화면 열기</a> 이름과 주소가 미리 채워져 있어요.</li>
+          <li>내용을 확인하고 추가를 누르세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
         </ol></details>
         <details><summary>ChatGPT (유료 이용자용, 추가는 웹에서)</summary><ol>
-          <li>chatgpt.com/plugins를 열고 + → 맞춤 MCP 서버 추가를 누르세요. 요금제에 따라 이 메뉴가 없을 수 있어요.</li>
-          <li>이름과 주소를 넣고 안내에 동의한 뒤 플러그인으로 만드세요.</li>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" href="https://chatgpt.com/plugins">ChatGPT 플러그인 화면 열기</a> 추가 → 「사용자 지정 MCP 서버」를 누르세요. 요금제에 따라 이 메뉴가 없을 수 있어요.</li>
+          <li>위의 이름과 주소를 넣고 안내에 동의한 뒤 만드세요.</li>
         </ol></details>
         <p>F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.<span th:if="${memberPhone}"> 코디 손도 쓰려면 그 위의 칸을 먼저 체크하세요.</span> 그다음 비서에게 「지피지기에서 재산 공제 사례 찾아 줘」라고 말해 보세요.</p>
         <p>자료를 찾고 읽기만 합니다. 답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.</p>
