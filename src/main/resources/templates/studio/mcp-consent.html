@@ -18,15 +18,20 @@
         <p class="eyebrow">FEEL2REAL · AI 연결</p>
         <h1 th:text="${serverName}">F2R 코디</h1>
         <p>
-          <strong th:text="${clientName}"></strong>에 코디를 연결합니다.
+          <strong th:text="${clientName}"></strong>에 <span th:text="${jipijigi} ? '지피지기를' : '코디를'">코디를</span> 연결합니다.
         </p>
+      </section>
+      <section class="panel codi-quick" th:if="${jipijigi == true and #lists.isEmpty(memberScopes)}">
+        <p>지피지기는 카페 감사회원만 연결할 수 있습니다. 감사회원이면 먼저 <a href="/newstart/thanks-guide">회원 확인</a>을 마친 뒤, 비서에서 연결을 다시 눌러 주세요.</p>
       </section>
       <section class="panel codi-quick codi-member" th:if="${memberScopes != null and !#lists.isEmpty(memberScopes)}">
         <form action="/mcp/oauth/authorize" method="post">
           <input type="hidden" name="nonce" th:value="${nonce}" />
           <input type="hidden" name="scopes" th:each="memberScope : ${memberScopes}" th:unless="${memberScope == 'phone:member'}" th:value="${memberScope}" />
           <label class="codi-quick-terms" th:if="${#lists.contains(memberScopes, 'phone:member')}"><input type="checkbox" name="scopes" value="phone:member" /> 이 비서가 코디 손도 쓰게 하기 (원할 때만)</label>
+          <input type="hidden" name="sensitiveAcknowledged" value="true" th:if="${jipijigi == true and adminAccount}" />
           <button class="codi-quick-go">지피지기 연결하기</button>
+          <p class="codi-quick-terms" th:if="${jipijigi}"><button type="submit" name="deny" value="true">연결하지 않음</button></p>
           <p class="codi-quick-terms">지피지기 자료를 찾고 읽기만 합니다. 내 채무 정보나 상담 글은 넘기지 않습니다.</p>
           <p class="codi-quick-terms" th:if="${#lists.contains(memberScopes, 'phone:member')}">코디 손을 고르면, 코디의 「내 폰 연결」에서 내가 켜 둔 동안 고른 앱에서만 이 비서가 화면을 읽고 누릅니다. 보내기·결제·삭제는 내가 직접 누릅니다.</p>
         </form>
@@ -40,7 +45,7 @@
           <p class="codi-quick-terms">누르면 <a href="#codiScopeDetail">이용 범위</a>에 동의합니다.</p>
         </form>
       </section>
-      <details id="codiScopeDetail" class="panel" th:attr="open=${#lists.isEmpty(memberScopes) and #lists.isEmpty(codiScopes) ? 'open' : null}">
+      <details id="codiScopeDetail" class="panel" th:unless="${jipijigi}" th:attr="open=${#lists.isEmpty(memberScopes) and #lists.isEmpty(codiScopes) ? 'open' : null}">
       <summary>직접 고르기</summary>
       <section>
         <p>

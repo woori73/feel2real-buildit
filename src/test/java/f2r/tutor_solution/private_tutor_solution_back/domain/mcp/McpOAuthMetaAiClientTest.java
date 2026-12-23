@@ -84,7 +84,7 @@ class McpOAuthMetaAiClientTest {
     String code = "code-" + System.nanoTime();
     codes.put(McpOAuth.hash(code), Map.of(
         "hash", McpOAuth.hash(code), "grant_id", "g1",
-        "challenge", McpOAuth.challenge(VERIFIER), "redirect_uri", CALLBACK));
+        "challenge", McpOAuth.challenge(VERIFIER), "redirect_uri", CALLBACK, "resource", BASE + "/mcp"));
     var grant = new HashMap<String, Object>();
     grant.put("id", "g1");
     grant.put("client_id", CLIENT);

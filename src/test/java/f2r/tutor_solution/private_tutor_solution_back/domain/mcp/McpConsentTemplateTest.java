@@ -159,4 +159,46 @@ class McpConsentTemplateTest {
     assertThat(hand.select(".codi-quick input[type=checkbox]").eachAttr("value")).containsExactly("phone:member");
     assertThat(hand.select(".codi-quick input[checked]")).isEmpty();
   }
+
+  private org.jsoup.nodes.Document jipijigi(List<String> memberScopes) throws Exception {
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(new StringTemplateResolver());
+    var context = new Context();
+    context.setVariable("jipijigi", true);
+    context.setVariable("serverName", "F2R 지피지기");
+    context.setVariable("scopes", List.of("catalog:read", "newstart:read", "offline_access"));
+    context.setVariable("memberScopes", memberScopes);
+    context.setVariable("codiScopes", List.of());
+    context.setVariable("scopeLabels", Map.of());
+    context.setVariable("clientName", "Synthetic client");
+    context.setVariable("nonce", "synthetic");
+    context.setVariable("adminAccount", true);
+    return org.jsoup.Jsoup.parse(engine.process(
+        Files.readString(Path.of("src/main/resources/templates/studio/mcp-consent.html"))
+            .replace("<th:block th:replace=\"~{fragments/_head :: favicon}\"></th:block>", ""), context));
+  }
+
+  @Test
+  void givenJipijigiAddress_whenConsentRendered_thenOneButtonWithoutChooser() throws Exception {
+    // given / when
+    var page = jipijigi(List.of("newstart:read", "offline_access"));
+
+    // then
+    assertThat(page.selectFirst("h1").text()).isEqualTo("F2R 지피지기");
+    assertThat(page.selectFirst(".hero").text()).contains("지피지기를 연결합니다");
+    assertThat(page.selectFirst(".codi-quick-go").text()).isEqualTo("지피지기 연결하기");
+    assertThat(page.select("input[name=scopes]").eachAttr("value")).containsExactly("newstart:read", "offline_access");
+    assertThat(page.select("input[name=sensitiveAcknowledged]")).hasSize(1);
+    assertThat(page.getElementById("codiScopeDetail")).isNull();
+  }
+
+  @Test
+  void givenNonMemberAtJipijigiAddress_whenConsentRendered_thenMemberCheckIsExplained() throws Exception {
+    // given / when
+    var page = jipijigi(List.of());
+
+    // then
+    assertThat(page.select(".codi-quick-go")).isEmpty();
+    assertThat(page.select("a[href=/newstart/thanks-guide]")).hasSize(1);
+  }
 }

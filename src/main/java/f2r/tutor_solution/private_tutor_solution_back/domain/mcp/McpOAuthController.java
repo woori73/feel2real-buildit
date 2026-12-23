@@ -76,6 +76,19 @@ public class McpOAuthController {
         List.of("header"));
   }
 
+  /** 지피지기 전용 주소의 자원 안내(RFC 9728). */
+  @GetMapping("/.well-known/oauth-protected-resource" + McpOAuth.JIPIJIGI_PATH)
+  @ResponseBody
+  public Object jipijigiResource() {
+    oauth.enabled();
+    return Map.of(
+        "resource", oauth.jipijigiResource(),
+        "resource_name", McpController.JIPIJIGI_NAME,
+        "authorization_servers", List.of(oauth.base()),
+        "scopes_supported", memberScopes(oauth.scopes()),
+        "bearer_methods_supported", List.of("header"));
+  }
+
   @GetMapping("/.well-known/oauth-authorization-server")
   @ResponseBody
   public Object metadata() {
@@ -132,7 +145,9 @@ public class McpOAuthController {
         "Content-Security-Policy",
         "frame-ancestors 'none'; form-action 'self' " + formActionTargets(details.get("redirect_uri")));
     model.addAttribute("adminAccount", "ADMIN".equals(p.role()));
-    model.addAttribute("serverName", McpController.SERVER_NAME);
+    boolean jipijigi = oauth.jipijigiResource().equals(details.get("resource"));
+    model.addAttribute("jipijigi", jipijigi);
+    model.addAttribute("serverName", jipijigi ? McpController.JIPIJIGI_NAME : McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute("scopeLabels", SCOPE_LABELS);
@@ -144,13 +159,15 @@ public class McpOAuthController {
     model.addAttribute("scopes", scopes);
     boolean member = codiMembers != null && codiMembers.getIfAvailable() != null
         && codiMembers.getIfAvailable().allows(p);
+    // 지피지기 전용 주소에서는 원장에게도 지피지기 단추 하나만 보인다. 회원이 아니면 회원 확인 안내만 나온다.
+    if (jipijigi && "ADMIN".equals(p.role())) member = true;
     model.addAttribute("checkedScopes", member ? memberScopes(scopes) : preChecked(details.get("scope"), scopes));
     // 카페 감사회원은 어느 비서로 와도 「지피지기 연결하기」 단추 하나로 읽기만 허용한다.
     model.addAttribute("memberScopes", member ? memberScopes(scopes) : List.of());
     // 「코디 연결하기」 한 번 버튼은 그 버튼을 만든 대상(Claude 앱 맞춤 커넥터·코디 앱)에만. 다른 비서는 목록을 펼쳐 직접 고른다.
     model.addAttribute(
         "codiScopes",
-        codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
+        !jipijigi && codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
     return "studio/mcp-consent";
   }
 

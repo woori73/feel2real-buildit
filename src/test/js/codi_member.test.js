@@ -9,10 +9,12 @@ test('given 연결 주소 when 복사 then 클립보드에 넣고, 막히면 직
   // when
   const ok = await copyAddress(input, { writeText: async (v) => { copied = v; } });
   const blocked = await copyAddress(input, { writeText: async () => { throw new Error(); } });
+  const muse = await copyAddress({ textContent: '연결해 줘' }, { writeText: async () => {} }, '뮤즈에게 보낼 글을 복사했어요.');
   // then
+  assert.equal(muse, '뮤즈에게 보낼 글을 복사했어요.');
   assert.equal(copied, input.textContent);
   assert.equal(ok, '주소를 복사했어요.');
-  assert.equal(blocked, '주소를 길게 눌러 복사해 주세요.');
+  assert.equal(blocked, '글을 길게 눌러 복사해 주세요.');
 });
 
 test('given 연결 안내 when 접으면 then 다음에도 접혀 있고, 저장소가 막혀도 열린다', () => {

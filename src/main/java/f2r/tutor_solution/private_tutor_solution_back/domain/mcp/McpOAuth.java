@@ -232,6 +232,23 @@ public class McpOAuth {
     return base() + "/mcp";
   }
 
+  /** 지피지기 전용 연결 주소(원장 지시 2026-12-23 「F2R 지피지기」). 지피지기 읽기(와 회원이 고른 코디 손)만 연다. */
+  static final String JIPIJIGI_PATH = "/mcp/jipijigi";
+
+  public String jipijigiResource() {
+    return base() + JIPIJIGI_PATH;
+  }
+
+  private boolean knownResource(String value) {
+    return resource().equals(value) || jipijigiResource().equals(value);
+  }
+
+  /** 401에 붙이는 자원 안내 주소. 부른 주소와 같은 자원을 알려 줘야 비서가 그 주소로 로그인한다. */
+  String resourceMetadata(String requestUri) {
+    return base() + "/.well-known/oauth-protected-resource"
+        + (requestUri != null && requestUri.endsWith(JIPIJIGI_PATH) ? JIPIJIGI_PATH : "/mcp");
+  }
+
   static String random() {
     byte[] b = new byte[32];
     new SecureRandom().nextBytes(b);
@@ -420,7 +437,7 @@ public class McpOAuth {
         || !q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")
         || q.getOrDefault("state", "").length() < 1
         || q.getOrDefault("state", "").length() > 1000
-        || !resource().equals(q.get("resource"))) throw error(400, "invalid_request");
+        || !knownResource(q.get("resource"))) throw error(400, "invalid_request");
     var granted = new ArrayList<String>();
     for (String s : scope.split(" +")) {
       if (s.isBlank()) continue;
@@ -439,7 +456,7 @@ public class McpOAuth {
         "code_challenge",
         q.get("code_challenge"),
         "resource",
-        resource(),
+        q.get("resource"),
         "state",
         q.get("state"),
         "scope",
@@ -507,6 +524,9 @@ public class McpOAuth {
     // (RFC 6749 §3.3: 요청과 다른 범위를 발급할 수 있고, 토큰 응답의 scope에 실제 범위를 적는다).
     // 이 계정이 허용할 수 있는 범위(운영 허용 목록·역할 포함) 밖이거나 알 수 없는 scope는 거절한다.
     if (selected.isEmpty() || !scopes(p).containsAll(selected)) throw error(400, "invalid_scope");
+    String resource = q.path("resource").asText(resource());
+    // 지피지기 전용 주소로 온 연결에는 지피지기 범위만 발급한다.
+    if (jipijigiResource().equals(resource) && !McpNewstartTools.newstartOnly(selected)) throw error(400, "invalid_scope");
     var user = users.findById(p.userId()).orElseThrow(() -> error(401, "invalid_user"));
     if (!user.getRole().name().equals(p.role())) throw error(401, "reauthenticate");
     if ("TUTOR".equals(p.role()) && (selected.contains(COORD_DRAFT) || selected.contains(EASY_COLLECT_WRITE))) {
@@ -532,7 +552,7 @@ public class McpOAuth {
         id,
         q.get("redirect_uri").asText(),
         q.get("code_challenge").asText(),
-        resource(),
+        resource,
         Timestamp.from(Instant.now().plusSeconds(120)));
     db.update("DELETE FROM mcp_pending WHERE hash=?", hash(nonce));
     audit(
@@ -612,7 +632,8 @@ public class McpOAuth {
       if (!verifier.matches("[A-Za-z0-9._~-]{43,128}")
           || !constant(challenge(verifier), (String) c.get("challenge"))
           || !Objects.equals(c.get("redirect_uri"), q.get("redirect_uri"))
-          || !resource().equals(q.get("resource"))) throw error(400, "invalid_grant");
+          || !knownResource(q.get("resource"))
+          || !Objects.equals(c.get("resource"), q.get("resource"))) throw error(400, "invalid_grant");
       grant = (String) c.get("grant_id");
       var g = grant(grant);
       if (!Objects.equals(g.get("client_id"), q.get("client_id")))
@@ -628,7 +649,7 @@ public class McpOAuth {
       grant = (String) t.get("grant_id");
       var g = grant(grant);
       if (!Objects.equals(g.get("client_id"), q.get("client_id"))
-          || !resource().equals(q.get("resource"))) throw error(400, "invalid_grant");
+          || !knownResource(q.get("resource"))) throw error(400, "invalid_grant");
       if ("USED".equals(t.get("kind"))) {
         db.update("UPDATE mcp_grants SET revoked=TRUE WHERE id=?", grant);
         throw error(400, "invalid_grant");

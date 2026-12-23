@@ -66,8 +66,8 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <link rel="stylesheet" href="/css/codi_member.css?v=3" th:if="${member}">
-  <script defer src="/js/codi_member.js?v=3" th:if="${member}"></script>
+  <link rel="stylesheet" href="/css/codi_member.css?v=4" th:if="${member}">
+  <script defer src="/js/codi_member.js?v=4" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
@@ -352,15 +352,27 @@
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <!-- 카페 감사회원(원장 지시 2026-12-22): 내 AI 비서에 지피지기 읽기 전용 연결. -->
       <details id="codiMemberConnect" class="codi-member-connect" open th:if="${member}">
-        <summary>내 AI 비서에 지피지기 연결하기</summary>
-        <p>쓰시는 AI 비서에게 바로 물어보면 지피지기 자료를 찾아 답합니다. 뮤즈·제미나이는 현재 무료로 연결할 수 있어요.</p>
-        <ol>
-          <li>아래 주소를 복사하세요.
-            <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></li>
-          <li>쓰는 AI 비서(뮤즈·제미나이·ChatGPT·Claude 등)의 설정에서 커넥터(앱) 추가를 열고 주소를 붙여 넣으세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
-          <li>F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.<span th:if="${memberPhone}"> 코디 손도 쓰려면 그 위의 칸을 먼저 체크하세요.</span></li>
-          <li>비서에게 「지피지기에서 부실차주 사례 찾아 줘」라고 말해 보세요.</li>
-        </ol>
+        <summary>내 AI 비서에 F2R 지피지기 연결하기</summary>
+        <p>쓰시는 AI 비서에게 바로 물어보면 지피지기 자료를 찾아 답합니다. 처음이라면 뮤즈를 권합니다. 뮤즈·제미나이는 현재 무료예요.</p>
+        <p>연결 이름은 「F2R 지피지기」, 주소는 <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></p>
+        <details open><summary>뮤즈 (현재 무료, 휴대폰에서)</summary><ol>
+          <li>Play 스토어나 App Store에서 「Meta Muse」를 설치하고 로그인하세요.</li>
+          <li>새 대화에 이 글을 보내세요. <span class="codi-member-url"><code id="codiMuseAsk" th:text="|F2R 지피지기를 맞춤 커넥터로 연결해 줘. 주소는 ${mcpUrl} 야|"></code><button type="button" id="codiMuseCopy">복사</button></span></li>
+          <li>뮤즈가 보내 준 연결 링크를 누르세요.</li>
+        </ol></details>
+        <details><summary>제미나이 (현재 무료, 휴대폰 웹에서)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://gemini.google.com/customize/connectors(mcp_url=${mcpUrl})}">제미나이 연결 화면 열기</a> 주소가 미리 채워진 「MCP 서버에 연결」 화면이 나와요.</li>
+          <li>「다음」을 누르세요. 화면이 안 나오면 제미나이 웹의 「커넥터」에서 +를 누르고 위 주소를 붙여 넣으세요. 계정에 따라 이 메뉴가 아직 없을 수 있어요.</li>
+        </ol></details>
+        <details><summary>Claude (유료 이용자용, 무료는 1개까지)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://claude.ai/customize/connectors(modal='add-custom-connector',connectorName='F2R 지피지기',connectorUrl=${mcpUrl})}">Claude 연결 화면 열기</a> 이름과 주소가 미리 채워져 있어요.</li>
+          <li>내용을 확인하고 아래로 내려 「계속」을 누르세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
+        </ol></details>
+        <details><summary>ChatGPT (유료 이용자용, 추가는 웹에서)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" href="https://chatgpt.com/plugins">ChatGPT 플러그인 화면 열기</a> 추가 → 「사용자 지정 MCP 서버」를 누르세요. 요금제에 따라 이 메뉴가 없을 수 있어요.</li>
+          <li>위의 이름과 주소를 넣고 안내에 동의한 뒤 만드세요.</li>
+        </ol></details>
+        <p>F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.<span th:if="${memberPhone}"> 코디 손도 쓰려면 그 위의 칸을 먼저 체크하세요.</span> 그다음 비서에게 「지피지기에서 재산 공제 사례 찾아 줘」라고 말해 보세요.</p>
         <p>자료를 찾고 읽기만 합니다. 답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.</p>
         <p id="codiMcpCopied" role="status"></p>
       </details>
