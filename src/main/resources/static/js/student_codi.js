@@ -287,6 +287,19 @@
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
 
+    /** 알림 열쇠(base64url)를 브라우저가 받는 바이트로. */
+    keyBytes(key) {
+      const text = atob(String(key).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(text, c => c.charCodeAt(0));
+    },
+
+    /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
+    gradingLine(g) {
+      const d = String(g.date || '').split('-');
+      return [d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일' : '', g.subject,
+        g.total == null || g.correct == null ? '' : g.correct + '/' + g.total].filter(Boolean).join(' · ');
+    },
+
     /** 지난 공부 한 줄: 12월 23일 · 배운 것 · 숙제. */
     logLine(item) {
       const d = String(item.date || '').split('-');
@@ -1269,7 +1282,7 @@
 
   async function openStep(id) {
     if (id === 'PHONE_HOME' && deferredInstall) { install(); return; }
-    if (id === 'PHONE_NOTIFY' && 'Notification' in window) { await Notification.requestPermission(); return; }
+    if (id === 'PHONE_NOTIFY' && 'Notification' in window) { if (!$('scPushBtn').dataset.on) await togglePush(); return; }
     if (id === 'PHONE_FOCUS' && /Android/i.test(navigator.userAgent)) {
       location.href = 'intent:#Intent;action=android.settings.ZEN_MODE_SETTINGS;end';
       return;
@@ -1380,6 +1393,83 @@
   }
 
   /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
+  /** 알림을 쓸 수 있는 휴대폰에만 보인다(아이폰은 홈 화면 아이콘으로 연 앱만). */
+  async function showPush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    $('scPush').hidden = false;
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = Notification.permission === 'granted' && reg && await reg.pushManager.getSubscription();
+    // 형제가 같이 쓰는 휴대폰: 지금 로그인한 학생이 켠 알림일 때만 켜진 것으로 본다.
+    const on = sub && (await call('/push/message', json('POST', { endpoint: sub.endpoint }))).mine;
+    $('scPushBtn').textContent = on ? '숙제 알림 끄기' : '🔔 숙제 알림 켜기';
+    $('scPushBtn').dataset.on = on ? '1' : '';
+  }
+
+  async function togglePush() {
+    const button = $('scPushBtn');
+    button.disabled = true;
+    status('');
+    try {
+      if (!button.dataset.on && await Notification.requestPermission() !== 'granted') {
+        throw new Error('휴대폰 설정에서 코디 알림을 허용한 뒤 다시 눌러 줘.');
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (button.dataset.on) {
+        if (sub) { await call('/push', json('DELETE', { endpoint: sub.endpoint })); await sub.unsubscribe(); }
+      } else {
+        sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: SC.keyBytes((await call('/push/key')).key) });
+        try { await call('/push', json('POST', { endpoint: sub.endpoint })); }
+        catch (e) { await sub.unsubscribe(); throw e; }
+      }
+    } catch (e) { status(e.message); }
+    finally { button.disabled = false; showPush().catch(() => {}); }
+  }
+
+  async function loadRecords() {
+    try {
+      const book = await call('/records');
+      const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text || ''; return n; };
+      const graded = book.gradings || [], attended = book.attendance || [];
+      $('scRecords').hidden = !graded.length && !attended.length;
+      $('scTalkBox').hidden = $('scGradingBox').hidden = !graded.length;
+      $('scAttendBox').hidden = !attended.length;
+      if (graded.length) $('scTalkWhen').textContent = '최근 채점: ' + SC.gradingLine(graded[0]);
+      $('scGradingList').replaceChildren(...graded.map(g => {
+        const box = el('details'), items = el('ul');
+        box.className = 'sc-graded';
+        items.append(...(g.wrong || []).map(w => {
+          const li = el('li');
+          li.append(el('b', [w.no, w.topic].filter(Boolean).join(' · ')), el('p', w.reason));
+          return li;
+        }));
+        box.append(el('summary', SC.gradingLine(g)), el('p', g.material), (g.wrong || []).length ? items : el('p', g.total != null && g.correct === g.total ? '모두 맞았어!' : '틀린 문항 기록이 없어. 선생님께 물어봐 줘.'));
+        return box;
+      }));
+      $('scAttendList').replaceChildren(...attended.map(a => el('li', [a.date, a.label, a.time].filter(Boolean).join(' '))));
+    } catch (e) { /* 기록은 다음에 */ }
+  }
+
+  async function talkGrading() {
+    const button = $('scTalk'), label = button.textContent;
+    button.disabled = true; button.textContent = '채점한 것 보는 중…';
+    status('');
+    try {
+      $('scTalkText').textContent = (await call('/records/coach', { method: 'POST' })).text;
+      $('scTalkResult').hidden = false;
+      $('scTalkVoice').hidden = !('speechSynthesis' in window);
+    } catch (e) { status(e.message, talkGrading); }
+    finally { button.disabled = false; button.textContent = label; }
+  }
+
+  /** 읽는 중에 다시 누르면 멈춘다. */
+  function speakGrading() {
+    if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
+    const say = new SpeechSynthesisUtterance($('scTalkText').textContent);
+    say.lang = 'ko-KR';
+    speechSynthesis.speak(say);
+  }
+
   let logId = null;
 
   function showLog(item, message) {
@@ -1455,6 +1545,8 @@
     if (!home.consented) return;
     loadAttendance();
     loadLogs();
+    loadRecords();
+    showPush().catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
@@ -1515,6 +1607,9 @@
     $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
     $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
     $('scDayLogFix').addEventListener('click', fixLog);
+    $('scPushBtn').addEventListener('click', togglePush);
+    $('scTalk').addEventListener('click', talkGrading);
+    $('scTalkVoice').addEventListener('click', speakGrading);
     linkAppleIcon();
     document.querySelectorAll('[data-attendance]').forEach(b => b.addEventListener('click', () => markAttendance(b)));
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstall(); });

@@ -463,3 +463,14 @@ test('given 지난 공부 when 한 줄로 만들면 then 날짜·배운 것·숙
   assert.equal(SC.logLine({ date: '2026-12-23', learned: '관계대명사', homework: '워크북 40쪽' }), '12월 23일 · 관계대명사 · 숙제: 워크북 40쪽');
   assert.equal(SC.logLine({ date: '2026-12-02', learned: '분사', homework: null }), '12월 2일 · 분사');
 });
+
+test('given 채점 기록 when 한 줄로 만들면 then 날짜·과목·점수를 보이고 점수가 없으면 뺀다', () => {
+  // given / when / then
+  assert.equal(SC.gradingLine({ date: '2026-12-23', subject: '영어 문법', correct: 37, total: 50 }), '12월 23일 · 영어 문법 · 37/50');
+  assert.equal(SC.gradingLine({ date: '2026-12-02', subject: '영어' }), '12월 2일 · 영어');
+});
+
+test('given 알림 열쇠 when 바이트로 바꾸면 then base64url 글자도 그대로 풀린다', () => {
+  // given / when / then
+  assert.deepEqual([...SC.keyBytes('-_8')], [251, 255]);
+});
