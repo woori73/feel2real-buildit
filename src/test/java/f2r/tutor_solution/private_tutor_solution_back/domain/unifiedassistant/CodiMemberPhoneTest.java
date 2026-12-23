@@ -40,7 +40,7 @@ class CodiMemberPhoneTest {
   }
 
   private CodiMemberPhone phone(String open) {
-    return new CodiMemberPhone(gate, phones, runner, open);
+    return new CodiMemberPhone(gate, phones, runner, open, "");
   }
 
   @Test void givenOpenList_whenChecking_thenOnlyListedMembers() {
@@ -51,6 +51,22 @@ class CodiMemberPhoneTest {
     assertThat(phone("70, 72").open(pupil)).isFalse();
     assertThat(phone("*").open(second)).isTrue();
     assertThat(phone("*").open(null)).isFalse();
+  }
+
+  @Test void givenOpenDate_whenDayArrives_thenAllMembersOpenButStillOffUntilTheyTurnItOn() {
+    // given
+    var phone = new CodiMemberPhone(gate, phones, runner, "70", "2026-12-29");
+    var before = java.time.LocalDate.of(2026, 12, 28);
+    var openDay = java.time.LocalDate.of(2026, 12, 29);
+    // when / then
+    assertThat(phone.open(member, before)).isTrue();
+    assertThat(phone.open(second, before)).isFalse();
+    assertThat(phone.open(second, openDay)).isTrue();
+    assertThat(phone.open(second, openDay.plusDays(30))).isTrue();
+    assertThat(phone.open(pupil, openDay)).isFalse();
+    assertThat(phone.open(null, openDay)).isFalse();
+    assertThat(phone.view(71)).containsEntry("enabled", false);
+    assertThat(new CodiMemberPhone(gate, phones, runner, "", "2000-01-01").allowed(second)).isEmpty();
   }
 
   @Test void givenNewMember_whenPickingAndTurningOff_thenOffFirstAndPicksRemain() {
