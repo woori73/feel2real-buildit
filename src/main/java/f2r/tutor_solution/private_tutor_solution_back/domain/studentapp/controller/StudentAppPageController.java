@@ -35,6 +35,12 @@ public class StudentAppPageController {
     return "student/app";
   }
 
+  /** 원장 화면 주소와 섞어 친 때(2026-12-23 실제로 404가 났다)도 학생 앱으로 보낸다. */
+  @GetMapping("/easy/student")
+  public String mistypedStudent() {
+    return "redirect:/student";
+  }
+
   /** 디지털 모의고사 시험 목록. 「시험만 보기」로 온 때만 열고, 예전 주소·아이콘은 학생 앱으로 보낸다. */
   @GetMapping("/naesintest/app")
   public String exams(@RequestParam(required = false) String exams) {

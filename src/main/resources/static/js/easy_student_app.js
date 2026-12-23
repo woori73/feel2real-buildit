@@ -1,5 +1,5 @@
 /*
- * 재원생 앱 관리(/easy/student-app, 원장 전용): 접속 코드 발급·재발급·폐기, 시험 배정, 응시 기록을 볼 사람 지정.
+ * 학생 앱 접속 코드(/easy/student-app, 원장 전용): 코드 만들기·다시 만들기·폐기. 시험 배정·응시 기록은 접어 둔 칸에 있다.
  * 코드 원문과 QR은 발급 응답에서 한 번만 받는다(서버에는 해시만 저장).
  */
 (function () {
@@ -11,11 +11,18 @@
   const SA = {};
   SA.esc = v => String(v == null ? '' : v).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
   SA.when = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso || ''); return m ? m[1] + '.' + m[2] + '.' + m[3] + ' ' + m[4] + ':' + m[5] : ''; };
-  SA.codeLabel = c => c && c.active ? '사용 중(…' + c.tail + ')' + (c.lastUsedAt ? ' · 최근 ' + SA.when(c.lastUsedAt) : ' · 아직 안 씀') : '없음';
+  SA.codeLabel = c => c && c.active ? '코드 있음(…' + c.tail + ')' + (c.lastUsedAt ? ' · 마지막 접속 ' + SA.when(c.lastUsedAt) : ' · 아직 접속 안 함') : '코드 없음';
   SA.score = r => r.score == null ? r.correctCount + '/' + r.totalCount : r.score + '/' + r.maxScore + '점';
   /** 휴대폰에서는 학생 칸·오류 문구가 목록 아래·위로 화면 밖에 열린다 → 그 자리로 화면을 옮긴다(2026-12-04, 「관리 눌러도 반응 없음」). */
   SA.reveal = el => { if (el && typeof el.scrollIntoView === 'function') { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; } return false; };
   SA.duration = sec => Math.floor((sec || 0) / 60) + '분 ' + ((sec || 0) % 60) + '초';
+
+  /** 학생 한 줄: 이름 옆 「코드 만들기」 한 번으로 바로 코드가 나온다(2026-12-23). 「더 보기」는 코드 폐기·시험 배정. */
+  SA.studentRow = r => '<tr><td>' + SA.esc(r.name) + '</td><td>' + SA.esc((r.school || '') + (r.grade ? ' ' + r.grade + '학년' : '')) + '</td>'
+    + '<td><span class="tag' + (r.code.active ? ' on' : '') + '">' + SA.esc(SA.codeLabel(r.code)) + '</span></td>'
+    + '<td><button type="button" class="btn-primary" data-code="' + r.studentId + '">' + SA.issueLabel(r.code) + '</button>'
+    + ' <button type="button" data-open="' + r.studentId + '">더 보기</button></td></tr>';
+  SA.issueLabel = c => c && c.active ? '코드 다시 만들기' : '코드 만들기';
 
   /** 배정 목록: 종류(내신·TOEIC·iBT·어휘·SAT)마다 묶음(optgroup)으로, 서버가 준 순서 그대로(2026-11-24). */
   SA.examOptionsHtml = function (list) {
@@ -42,10 +49,8 @@
 
   async function loadStudents() {
     const rows = await api('/students');
-    $('students').innerHTML = rows.map(r => '<tr><td>' + SA.esc(r.name) + '</td><td>' + SA.esc((r.school || '') + (r.grade ? ' ' + r.grade + '학년' : '')) + '</td>'
-      + '<td><span class="tag' + (r.code.active ? ' on' : '') + '">' + SA.esc(SA.codeLabel(r.code)) + '</span></td><td>' + r.assignedCount + '개</td>'
-      + '<td><button type="button" data-open="' + r.studentId + '">관리</button></td></tr>').join('')
-      || '<tr><td colspan="5" class="muted">재원 중인 학생이 없습니다.</td></tr>';
+    $('students').innerHTML = rows.map(SA.studentRow).join('') || '<tr><td colspan="4" class="muted">재원 중인 학생이 없습니다.</td></tr>';
+    $('students').querySelectorAll('[data-code]').forEach(b => b.addEventListener('click', async () => { if (await open(Number(b.dataset.code))) issue(); }));
     $('students').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => open(Number(b.dataset.open))));
   }
 
@@ -54,7 +59,7 @@
     $('panel').hidden = false;
     $('panelTitle').textContent = p.name + ' 학생';
     $('codeState').textContent = SA.codeLabel(p.code);
-    $('issue').textContent = p.code.active ? '코드 재발급' : '코드 발급';
+    $('issue').textContent = SA.issueLabel(p.code);
     $('revoke').disabled = !p.code.active;
     $('assigned').innerHTML = p.assignments.map(a => '<li><span>' + SA.esc(a.title) + ' <span class="muted">' + SA.when(a.assignedAt) + ' 배정</span></span>'
       + '<button type="button" data-remove="' + SA.esc(a.examCode) + '">빼기</button></li>').join('') || '<li class="muted">배정한 시험이 없습니다.</li>';
@@ -68,13 +73,13 @@
 
   async function open(studentId, reveal) {
     $('issued').hidden = true;
-    try { renderPanel(await api('/students/' + studentId)); if (reveal !== false) SA.reveal($('panel')); } catch (e) { msg(e.message); }
+    try { renderPanel(await api('/students/' + studentId)); if (reveal !== false) SA.reveal($('panel')); return true; } catch (e) { msg(e.message); return false; }
   }
 
   async function issue() {
     if (!current) return;
-    const again = $('issue').textContent.indexOf('재발급') >= 0;
-    if (again && !confirm('재발급하면 지금 코드는 바로 못 씁니다. 재발급할까요?')) return;
+    const again = $('issue').textContent.indexOf('다시') >= 0;
+    if (again && !confirm('새로 만들면 지금 코드는 바로 못 씁니다. 새로 만들까요?')) return;
     try {
       const r = await api('/students/' + current + '/code', { method: 'POST' });
       $('qr').innerHTML = r.qrSvg; // 서버(zxing)가 만든 SVG

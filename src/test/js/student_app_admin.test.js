@@ -6,12 +6,33 @@ const STATIC = path.resolve(__dirname, '../../main/resources/static');
 const SA = require(path.join(STATIC, 'js/easy_student_app.js'));
 const ER = require(path.join(STATIC, 'js/exam_results.js'));
 
-test('given 코드 상태 when 표시하면 then 사용 중이면 끝 두 글자·최근 사용, 없으면 없음', () => {
+test('given 코드 상태 when 표시하면 then 코드가 있으면 끝 두 글자·마지막 접속, 없으면 없음', () => {
   // given / when / then
-  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' }), '사용 중(…QT) · 최근 2026.11.26 16:00');
-  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: null }), '사용 중(…QT) · 아직 안 씀');
-  assert.equal(SA.codeLabel({ active: false }), '없음');
+  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' }), '코드 있음(…QT) · 마지막 접속 2026.11.26 16:00');
+  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: null }), '코드 있음(…QT) · 아직 접속 안 함');
+  assert.equal(SA.codeLabel({ active: false }), '코드 없음');
   assert.equal(SA.duration(754), '12분 34초');
+});
+
+test('given 학생 줄 when 그리면 then 이름 옆에 코드 만들기 버튼이 있고, 이미 코드가 있으면 다시 만들기로 보인다', () => {
+  // given
+  const row = { studentId: 50, name: '가명 <A>', school: '가명중', grade: 2, code: { active: false }, assignedCount: 0 };
+  // when
+  const fresh = SA.studentRow(row);
+  const again = SA.studentRow(Object.assign({}, row, { code: { active: true, tail: 'QT', lastUsedAt: null } }));
+  // then
+  assert.match(fresh, /data-code="50">코드 만들기</);
+  assert.match(fresh, /가명 &lt;A&gt;/);
+  assert.match(again, /data-code="50">코드 다시 만들기</);
+});
+
+test('given 코드 만드는 화면 when 읽으면 then 제목은 학생 앱 접속 코드이고 디지털 모의고사라는 말이 없다', () => {
+  // given / when
+  const html = require('node:fs').readFileSync(path.resolve(STATIC, '../templates/easy/student_app.html'), 'utf8');
+  // then
+  assert.match(html, /<title>학생 앱 접속 코드<\/title>/);
+  assert.ok(!html.includes('디지털 모의고사'));
+  assert.match(html, /feel2real\.co\.kr\/student/);
 });
 
 test('given 새 응시 기록 when 그리면 then 학생·회차·몇 번째·점수·틀린 문항(유형)과 점검 버튼, 점검한 기록은 버튼 없음', () => {

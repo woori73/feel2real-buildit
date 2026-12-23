@@ -83,4 +83,13 @@ class StudentAppPageControllerTest {
     assertThat(controller.exams("1")).isEqualTo("naesintest/app");
     assertThat(controller.oldStudent(request)).isEqualTo("redirect:/student?attempt=5&q=2");
   }
+
+  @Test
+  @DisplayName("given 원장 화면과 섞어 친 주소 /easy/student when 열면 then 404 대신 학생 앱으로 간다")
+  void mistypedAddressOpensStudentApp() {
+    // given
+    var controller = new StudentAppPageController(null);
+    // when / then
+    assertThat(controller.mistypedStudent()).isEqualTo("redirect:/student");
+  }
 }

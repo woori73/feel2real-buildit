@@ -430,6 +430,7 @@ public class SecurityConfig {
             .requestMatchers("/easy/attendance/notice/*").hasAnyRole("TUTOR", "ADMIN")
             .requestMatchers("/easy/billing/send/*", "/easy/billing/demo/*",
                 "/easy/billing/talkpay-demo/*", "/easy/billing/talkpay-demo/*/pay").hasAnyRole("TUTOR", "ADMIN")
+            .requestMatchers("/easy/student").permitAll()  // 섞어 친 학생 앱 주소 → /student
             .requestMatchers("/easy", "/easy/**").hasRole("ADMIN")
             // CHOONGGI Creator SSR — ADMIN or the scoped CHOONGGI CREATOR role only; public vlog
             // routes remain unchanged. CREATOR is NOT global admin — it unlocks only this SSR
