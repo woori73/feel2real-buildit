@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """해설서 데이터 + 학교 출제 방식 + 문항 데이터로 워크북·예상문제·정답 해설을 만든다."""
 import argparse
+import html
 import json
 import random
 import re
@@ -161,8 +162,14 @@ def workbook(pack, guide, profile):
             f'{tip}</div>')
 
 
+def safe(t):
+    """밑줄 <u>만 남기고 나머지는 글자 그대로 보이게 한다."""
+    return re.sub(r"&lt;(/?u)&gt;", r"<\1>", esc(t))
+
+
 def blanks(t):
     """(A)______ 는 시험지처럼 밑줄 안에 기호를 넣고, 홀로 있는 빈칸은 길게 긋는다."""
+    t = safe(t)
     t = re.sub(r"\b([a-z])(_{3,})", r'<span class="nw">\1\2</span>', t)
     t = re.sub(r"\((\w)\)_{3,}", r'<span class="bl">(\1)</span>', t)
     t = re.sub(r"\( ([①-⑤]) \)", "(\u00a0\\1\u00a0)", t)
@@ -221,13 +228,13 @@ def answer_space(q):
 
 
 def question(q):
-    label = f'[서답형{q["id"].split()[-1]}]' if q["id"].startswith("서답") else f'{q["id"]}.'
-    point = q.get("each") or f'{q["points"]}점'
+    label = f'[서답형{esc(q["id"].split()[-1])}]' if q["id"].startswith("서답") else f'{esc(q["id"])}.'
+    point = esc(q.get("each") or f'{q["points"]}점')
     cond = legend("조건", "".join(f"<p>■ {esc(c)}</p>" for c in q["conditions"]), "cond") if q.get("conditions") else ""
     bank = legend("보기", f'<p class="mid">{esc(" / ".join(q["bank"]))}</p>') if "bank" in q else ""
     given = f'<div class="box">{esc(q["given"])}</div>' if q.get("given") else ""
     body = option_list(q["options"]) if q.get("options") else answer_space(q)
-    return (f'<div class="q" id="q{q["id"].replace(" ", "")}"><p class="st"><span class="no">{label}</span>{stem(q["stem"])} '
+    return (f'<div class="q" id="q{html.escape(q["id"].replace(" ", ""))}"><p class="st"><span class="no">{label}</span>{stem(q["stem"])} '
             f'<span class="pt2">[{point}]</span></p>{given}{passage_box(q)}{cond}{bank}{body}</div>')
 
 
@@ -276,13 +283,13 @@ if(e.getBoundingClientRect().height>1030)e.style.setProperty('--g',g-.5+'px')});
 
 def answers(pack, guide, profile):
     pat = {p["id"]: p for p in profile["patterns"]}
-    rows = "".join(f'<tr><td>{q["id"]}</td><td>{esc(pat[q["pattern"]]["name"])}</td><td>{esc(pat[q["pattern"]]["evidence"])}</td></tr>'
+    rows = "".join(f'<tr><td>{esc(q["id"])}</td><td>{esc(pat[q["pattern"]]["name"])}</td><td>{esc(pat[q["pattern"]]["evidence"])}</td></tr>'
                    for q in pack["questions"])
     sol = ""
     for q in pack["questions"]:
         ans = "".join(CIRCLE[n - 1] for n in keys(q)) if "options" in q else esc(q["answer"])
         wrong = " ".join(f"{CIRCLE[int(k) - 1]} {esc(v)}" for k, v in q.get("wrong", {}).items())
-        sol += f'<li><span class="no">{q["id"]}</span><b>{ans}</b> {esc(q["why"])}{f"<p>{wrong}</p>" if wrong else ""}</li>'
+        sol += f'<li><span class="no">{esc(q["id"])}</span><b>{ans}</b> {esc(q["why"])}{f"<p>{wrong}</p>" if wrong else ""}</li>'
     voc = " · ".join(f'{esc(v["en"])} {esc(v["ko"])}' for v in guide["vocab"])
     pick = " ".join(f'{num(c["s"])}<b>{esc(c["right"])}</b>&ensp;' for c in pack["choices"])
     table = f'<table class="tb"><tr><th>문항</th><th>출제 방식</th><th>기출에서 확인한 곳</th></tr>{rows}</table>'

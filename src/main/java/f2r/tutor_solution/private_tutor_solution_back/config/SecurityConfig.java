@@ -415,6 +415,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             // 카톡 결제 청구 결제 알림(연결 회사가 로그인 없이 부름). 컨트롤러가 스위치·연결 코드를 확인하고 아니면 404.
             .requestMatchers(HttpMethod.POST, "/api/pay/talkpay/*/callback").permitAll()
+            .requestMatchers(HttpMethod.GET, "/codi/study-packs/**").hasAnyRole("ADMIN", "TUTOR")
             .requestMatchers(HttpMethod.GET, "/factory/files/{fileId}").authenticated()
             .requestMatchers(HttpMethod.HEAD, "/factory/files/{fileId}").authenticated()
             // 대시보드 캐릭터 영상·이미지(비공개 폴더) — 로그인한 ADMIN·TUTOR만. 공개 정적 경로로 두지 않는다.

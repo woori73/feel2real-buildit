@@ -1,0 +1,176 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 학원의 AI가 쓴 지문 분석·문항을 받아 해설서와 워크북·기출예상문제지로 만들어 보관한다.
+ * 글은 학원의 AI가 쓰고 서버는 검사·조판·보관만 한다(서버 AI 비용 없음). 자기 학원 것만 보인다.
+ */
+@Service
+@RequiredArgsConstructor
+public class StudyPackService {
+  public static final String PATH = "/codi/study-packs/";
+  static final String ENGLISH = "ENGLISH";
+  private static final int MAX_INPUT = 400_000;
+  private static final List<String> PARTS = List.of("guide", "profile", "pack");
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  private final JdbcTemplate jdbc;
+  private final CodiProductionUsage accounts;
+  private final StudyPackRenderer renderer;
+
+  /** 작성 방법. 해설서는 GUIDE, 워크북·기출예상문제는 WORKBOOK. */
+  public Map<String, Object> howTo(String part) {
+    boolean workbook = "WORKBOOK".equals(part);
+    return Map.of("part", workbook ? "WORKBOOK" : "GUIDE",
+        "manual", renderer.resource(workbook ? "WORKBOOK.md" : "FORMAT.md"),
+        "sample", JSON.readTree(renderer.resource(workbook ? "sample_pack.json" : "sample.json")),
+        "note", "manual의 파일·명령 이야기는 f2r_study_pack_save가 대신합니다. guide·profile·pack을 그대로 넘기세요.");
+  }
+
+  /** 새로 만들거나, packId가 있으면 그 판에서 넘긴 부분만 바꿔 새 판을 만든다. */
+  public Map<String, Object> save(AuthenticatedPrincipal p, JsonNode args, String base) {
+    long academy = accounts.account(p).academyId();
+    ObjectNode input = JSON.createObjectNode();
+    String previous = args.path("packId").asString(null);
+    if (previous != null) {
+      JsonNode old = JSON.readTree((String) row(academy, previous).get("input_json"));
+      PARTS.stream().filter(old::has).forEach(part -> input.set(part, old.get(part)));
+      if (old.has("pack")) input.set("before", old.get("pack").deepCopy());
+    }
+    for (String part : PARTS) {
+      if (args.hasNonNull(part)) input.set(part, args.get(part));
+    }
+    if (args.hasNonNull("questions")) replaceQuestions(input, args.get("questions"));
+    if (!input.has("guide")) throw new IllegalArgumentException("guide(지문 분석)가 필요합니다.");
+    ObjectNode kept = input.deepCopy();
+    kept.remove("before");
+    String json = JSON.writeValueAsString(kept);
+    if (json.length() > MAX_INPUT) throw new IllegalArgumentException("내용이 너무 깁니다. 지문 하나씩 나누어 만들어 주세요.");
+    String hash = sha256(json);
+    var same = existing(academy, hash);
+    if (same.isPresent()) return result(same.get(), List.of(), base);
+
+    JsonNode made = renderer.render(input);
+    if (!made.path("problems").isEmpty()) {
+      return Map.of("ok", false, "problems", made.get("problems"),
+          "next", "problems를 고쳐 다시 저장하세요. 아직 아무것도 저장하지 않았습니다.");
+    }
+    String id = UUID.randomUUID().toString();
+    try {
+      jdbc.update("""
+          INSERT INTO study_packs (pack_id, academy_id, user_id, subject, title, school, input_hash, input_json,
+                                   guide_html, workbook_html, previous_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          """, id, academy, p.userId(), ENGLISH, cut(kept.at("/guide/title_ko").asString(""), 200),
+          kept.has("profile") ? cut(kept.at("/profile/school").asString(""), 100) : null, hash, json,
+          made.get("guideHtml").asString(), made.path("workbookHtml").asString(null), previous,
+          LocalDateTime.now(Clock.systemUTC()));
+    } catch (DuplicateKeyException sameMoment) {
+      return result(existing(academy, hash).orElseThrow(() -> sameMoment), List.of(), base);
+    }
+    return result(row(academy, id), JSON.convertValue(made.get("changed"), List.class), base);
+  }
+
+  /** packId가 없으면 최근 30개 목록, 있으면 고칠 수 있게 입력 내용까지 돌려준다. */
+  public Map<String, Object> read(AuthenticatedPrincipal p, String packId, String base) {
+    long academy = accounts.account(p).academyId();
+    if (packId == null || packId.isBlank()) {
+      return Map.of("packs", jdbc.queryForList("""
+          SELECT pack_id, title, school, previous_id, created_at, workbook_html IS NOT NULL AS has_workbook
+          FROM study_packs WHERE academy_id=? ORDER BY created_at DESC, pack_id LIMIT 30
+          """, academy).stream().map(r -> summary(r, base)).toList());
+    }
+    var row = row(academy, packId);
+    var out = summary(row, base);
+    out.put("input", JSON.readTree((String) row.get("input_json")));
+    return out;
+  }
+
+  /** 화면에 보일 완성본. 다른 학원 것이거나 없으면 비어 있다. */
+  public Optional<String> html(AuthenticatedPrincipal p, String packId, boolean workbook) {
+    return find(accounts.account(p).academyId(), packId)
+        .map(r -> (String) r.get(workbook ? "workbook_html" : "guide_html"));
+  }
+
+  private static void replaceQuestions(ObjectNode input, JsonNode edits) {
+    if (!input.has("pack")) throw new IllegalArgumentException("questions는 packId로 고칠 때만 쓸 수 있습니다.");
+    ObjectNode pack = input.get("pack").deepCopy().asObject();
+    ArrayNode questions = pack.withArray("questions");
+    for (JsonNode edit : edits) {
+      String id = edit.path("id").asString("");
+      int at = -1;
+      for (int i = 0; i < questions.size(); i++) if (id.equals(questions.get(i).path("id").asString(null))) at = i;
+      if (at < 0) throw new IllegalArgumentException("고칠 문항 「" + id + "」이 없습니다.");
+      questions.set(at, edit);
+    }
+    input.set("pack", pack);
+  }
+
+  private Map<String, Object> result(Map<String, Object> row, List<?> changed, String base) {
+    var out = summary(row, base);
+    out.put("ok", true);
+    out.put("changed", changed);
+    out.put("next", "guideUrl과 workbookUrl을 그대로 알려 주세요. 원장이 F2R에 로그인해 열고 「인쇄 · PDF 저장」을 누릅니다."
+        + " 고칠 때는 이 packId와 바꿀 부분만 보냅니다. 정답이 하나뿐인지는 서버가 확인하지 못하니 직접 풀어 확인하세요.");
+    return out;
+  }
+
+  private static Map<String, Object> summary(Map<String, Object> row, String base) {
+    var out = new LinkedHashMap<String, Object>();
+    String id = (String) row.get("pack_id");
+    out.put("packId", id);
+    out.put("title", row.get("title"));
+    if (row.get("school") != null) out.put("school", row.get("school"));
+    if (row.get("previous_id") != null) out.put("previousId", row.get("previous_id"));
+    out.put("createdAt", row.get("created_at") + "Z");
+    out.put("guideUrl", base + PATH + id);
+    if (((Number) row.get("has_workbook")).intValue() == 1) out.put("workbookUrl", base + PATH + id + "/workbook");
+    return out;
+  }
+
+  private Map<String, Object> row(long academy, String id) {
+    return find(academy, id).orElseThrow(() -> new IllegalArgumentException("이 학원에서 만든 자료를 찾지 못했습니다."));
+  }
+
+  private Optional<Map<String, Object>> find(long academy, String id) {
+    return jdbc.queryForList("SELECT s.*, workbook_html IS NOT NULL AS has_workbook FROM study_packs s"
+        + " WHERE academy_id=? AND pack_id=?", academy, id).stream().findFirst();
+  }
+
+  private Optional<Map<String, Object>> existing(long academy, String hash) {
+    return jdbc.queryForList("SELECT s.*, workbook_html IS NOT NULL AS has_workbook FROM study_packs s"
+        + " WHERE academy_id=? AND input_hash=?", academy, hash).stream().findFirst();
+  }
+
+  private static String cut(String text, int max) {
+    return text.length() <= max ? text : text.substring(0, max);
+  }
+
+  private static String sha256(String text) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}

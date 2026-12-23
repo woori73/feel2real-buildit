@@ -44,6 +44,11 @@ configurations {
 
 tasks.named('processResources') {
 	from('ops/codi/meeting-render.py') { into 'codi' }
+	from('.claude/skills/codi-passage-guide') {
+		include 'scripts/*.py', 'references/*.md', 'tests/*.json'
+		eachFile { path = "codi/study-pack/$name" }
+		includeEmptyDirs = false
+	}
 }
 
 dependencies {

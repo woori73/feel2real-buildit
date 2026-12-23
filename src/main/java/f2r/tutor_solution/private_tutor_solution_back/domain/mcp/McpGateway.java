@@ -179,6 +179,9 @@ public class McpGateway {
       Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
+      Map.entry("f2r_study_pack_format", "지문 해설서·워크북·기출예상문제 쓰는 법"),
+      Map.entry("f2r_study_pack_save", "지문 해설서·워크북·기출예상문제지 만들기"),
+      Map.entry("f2r_study_pack_read", "만든 해설서·워크북·문제지 보기"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
       Map.entry("f2r_pc_task_brief", "문제제작 — 제작 지시서"),
       Map.entry("f2r_pc_task_upload_begin", "문제제작 — 결과 파일 올리기"),
@@ -245,7 +248,7 @@ public class McpGateway {
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
       "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password",
-      "f2r_newstart_answer");
+      "f2r_newstart_answer", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_read");
 
   // 원장(TUTOR)은 자기 학원 일 전체를 초안 → 확인으로 한다(원장 결정 2026-12-14: 반 관리·학생 정보 수정·채점 정답 참고 포함).
   // 학원은 언제나 로그인한 원장으로 정해진다(서비스의 allowedBusiness·requireLinkedStudent). 제작·렌더 작업자 도구와 게시는 F2R 관리자 몫이다.
@@ -262,7 +265,8 @@ public class McpGateway {
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
-      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status");
+      "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
+      "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_read");
 
   /** 결과 파일(문제제작 PDF·인강 mp4) 1회용 업로드 티켓 응답. */
   private Map<String, Object> uploadTicket(McpOAuth.Identity identity, FactoryFiles.Upload upload) {
@@ -288,6 +292,9 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<CodiProductionUsage> productionUsage;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPackService> studyPacks;
 
   /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자·허용 목록 시범 원장). */
   @org.springframework.beans.factory.annotation.Autowired
@@ -1265,6 +1272,25 @@ public class McpGateway {
         Map.of("jobId", string()), List.of("jobId")));
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
+    var studyPart = Map.<String, Object>of("type", "object", "additionalProperties", true);
+    out.add(tool("f2r_study_pack_format",
+        "영어 지문으로 해설서·워크북·기출예상문제지를 만들기 전에 읽는 작성법과 견본입니다."
+            + " part=GUIDE(지문 해설서: 끊어읽기·해석·어법·어휘·내신 요소) 또는 WORKBOOK(학교 출제 방식 profile, 워크북·기출예상문제 pack).",
+        Map.of("part", Map.of("type", "string", "enum", List.of("GUIDE", "WORKBOOK"))), List.of("part")));
+    out.add(writeTool("f2r_study_pack_save",
+        "영어 지문 하나를 해설서로, 학교 기출도 있으면 워크북과 기출예상문제지·정답해설까지 만들어 바로 인쇄할 링크를 줍니다."
+            + " 「지문 해설서 만들어 줘」「우리 학교 기출에 맞춰 워크북·예상문제 만들어 줘」에 씁니다. 먼저 f2r_study_pack_format을 읽고"
+            + " guide(지문 분석), 필요하면 profile(받은 기출에서 확인한 출제 방식)과 pack(문항)을 직접 써서 넘기세요. 서버는 검사와 조판만 합니다."
+            + " 지문과 기출은 사용자가 준 것만 쓰고, 기출 문장은 문항에 옮기지 않습니다. 학생 이름·연락처는 넣지 않습니다."
+            + " ok=false면 problems를 고쳐 다시 부릅니다."
+            + " 고칠 때는 packId와 바꿀 부분만 보냅니다. 「6번만 바꿔 줘」는 packId와 questions=[고친 6번 문항 전체]이고 changed에 달라진 문항이 옵니다."
+            + " 이전 판은 그대로 남습니다.",
+        Map.of("packId", string(), "guide", studyPart, "profile", studyPart, "pack", studyPart,
+            "questions", Map.of("type", "array", "items", studyPart)), List.of()));
+    out.add(tool("f2r_study_pack_read",
+        "우리 학원에서 만든 해설서·워크북·기출예상문제지. packId가 없으면 최근 30개, 있으면 링크와 고칠 때 쓸 내용(input)을 줍니다."
+            + " 같은 학교 자료를 또 만들 때는 지난 자료의 profile을 다시 쓰세요.",
+        Map.of("packId", string()), List.of()));
     out.add(tool("f2r_gov_support_list",
         "정부 지원 공고: 서버가 기업마당 공식 API로 월·목 07:10(KST)에 받아 규칙으로 거른 후보입니다."
             + " profile(ACADEMY=교습소·소상공인, STARTUP=AI 에듀테크 창업, ALL 기본), since(ISO 날짜, 이 날 이후 처음 본 공고, 기본 최근 7일),"
@@ -1951,6 +1977,10 @@ public class McpGateway {
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
           case "f2r_usage_summary" -> productionUsage.getObject().monthly(identity.principal());
+          case "f2r_study_pack_format" -> studyPacks.getObject().howTo(text(args, "part"));
+          case "f2r_study_pack_save" -> studyPacks.getObject().save(identity.principal(), args, oauth.base());
+          case "f2r_study_pack_read" -> studyPacks.getObject().read(identity.principal(),
+              args.hasNonNull("packId") ? text(args, "packId") : null, oauth.base());
           case "f2r_gov_support_list" -> govSupport.getObject().list(
               args.hasNonNull("profile") ? text(args, "profile") : null,
               args.hasNonNull("since") ? text(args, "since") : null,
