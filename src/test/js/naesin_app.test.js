@@ -157,11 +157,11 @@ test('given 응시 시작 응답 when 응시 화면에 넘기면 then TestPrep �
   assert.deepEqual(Object.keys(data), ['tp-attempt:31']);
 });
 
-test('given 바탕화면 아이콘과 시험 화면 when 앱 첫 화면을 열면 then 아이콘으로 연 때만 코디로 보낸다', () => {
+test('given 학생 앱 주소 when 첫 화면을 고르면 then 「시험만 보기」로 온 때만 시험 목록이다', () => {
   // given / when / then
-  assert.equal(NA.iconLaunch('standalone', ''), true);
-  assert.equal(NA.iconLaunch('standalone', 'https://feel2real.co.kr/naesintest/app/run'), false);
-  assert.equal(NA.iconLaunch('android', ''), false);
+  assert.equal(NA.examsOnly('?exams=1'), true);
+  assert.equal(NA.examsOnly(''), false);
+  assert.equal(NA.examsOnly('?to=codi'), false);
 });
 
 test('given 붙여 넣은 글 when 학생 링크가 있으면 then 열쇠만 꺼낸다', () => {
@@ -171,11 +171,4 @@ test('given 붙여 넣은 글 when 학생 링크가 있으면 then 열쇠만 꺼
   assert.equal(NA.inviteKey('코디 링크 https://feel2real.co.kr/s/' + key + ' 눌러 줘'), key);
   assert.equal(NA.inviteKey('AB12-CD34'), '');
   assert.equal(NA.inviteKey('/s/' + key + 'x'), '');
-});
-
-test('given 예전 시험용 링크로 들어온 학생 when 로그인하면 then 코디로 바로 가고 아이폰만 코드를 보여 주려고 머문다', () => {
-  // given / when / then
-  assert.equal(NA.opensCodi('android', true), true);
-  assert.equal(NA.opensCodi('ios', true), false);
-  assert.equal(NA.opensCodi('ios', false), true);
 });

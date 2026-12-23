@@ -301,13 +301,26 @@ for (const ok of [true, false]) test('given 로그인이 없는 아이콘 화면
   else await expect(page.locator('#naStatus')).toContainText('새 링크');
 });
 
-test('given 예전 시험용 링크를 받은 학생 when 다시 누르면 then 시험 목록이 아니라 코디가 열린다', async ({ page }) => {
-  // given
-  await mockApi(page, []);
-  await page.route('**/api/naesintest/app/login', route => route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }));
-  // when
-  await page.goto('/naesintest/app#code=AB23CD45');
-  // then
-  await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
-  await expect(page.locator('#scConsent')).toBeVisible();
-});
+for (const [name, path, code] of [['코드가 든 예전 링크', '/naesintest/app#code=AB23CD45', false], ['코드 직접 입력', '/naesintest/app', true],
+  ['시험을 마치고 돌아온 화면', '/naesintest/app', false], ['시험만 보기', '/naesintest/app?exams=1', false]]) {
+  test('given ' + name + ' when 로그인되어 있으면 then ' + (path.includes('exams') ? '시험 목록이' : '학생 코디가') + ' 열린다', async ({ page }) => {
+    // given
+    let signedIn = !code;
+    await mockApi(page, []);
+    await page.route('**/api/naesintest/app/login', route => { signedIn = true; return route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
+    await page.route('**/api/naesintest/app/me', route => signedIn
+      ? route.fulfill({ contentType: 'application/json', body: '{"studentName":"가명","exams":[],"results":[]}' }) : route.fulfill({ status: 401 }));
+    // when
+    await page.goto(path);
+    if (code) {
+      await page.locator('#naCode').fill('AB23CD45');
+      await page.getByRole('button', { name: '들어가기' }).click();
+    }
+    // then
+    if (path.includes('exams')) await expect(page.locator('#naExams')).toBeVisible();
+    else {
+      await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
+      await expect(page.locator('#scConsent')).toBeVisible();
+    }
+  });
+}

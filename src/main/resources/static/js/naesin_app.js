@@ -100,10 +100,8 @@
 
   const CODI = '/naesintest/app/codi';
 
-  /** 바탕화면 아이콘으로 막 연 것인가(시험 화면에서 돌아온 것이 아님). 예전 「코디」 아이콘도 코디 화면으로 보낸다. */
-  NA.iconLaunch = function (device, referrer) {
-    return device === 'standalone' && !referrer;
-  };
+  /** 시험 목록은 학생이 「시험만 보기」로 들어온 때(?exams=1)만 보인다. 그 밖에는 어느 길로 와도 학생 코디를 연다. */
+  NA.examsOnly = search => new URLSearchParams(search || '').get('exams') === '1';
 
   async function call(url, opts) {
     const res = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts || {}));
@@ -119,7 +117,7 @@
   async function load(fromQr) {
     try {
       const me = await call('/api/naesintest/app/me');
-      if (NA.iconLaunch(currentDevice(), document.referrer)) { location.replace(CODI); return; }
+      if (!NA.examsOnly(location.search)) { location.replace(CODI); return; }
       $('naLogin').hidden = true; $('naHome').hidden = false;
       $('naName').textContent = me.studentName || '';
       $('naExams').innerHTML = me.exams.length ? me.exams.map(NA.examItem).join('')
@@ -133,9 +131,6 @@
       if (e.status && e.status !== 401 && e.status !== 403) status(e.message);
     }
   }
-
-  /** 로그인한 뒤 코디로 바로 가는가. 아이폰에서 예전 시험용 링크로 온 때만, 아이콘에 넣을 코드를 보여 주려고 머문다. */
-  NA.opensCodi = (device, fromLink) => !fromLink || device !== 'ios';
 
   /** 카톡으로 받은 학생 링크를 붙여 넣었으면 그 열쇠. 아니면 ''. */
   NA.inviteKey = function (raw) {
@@ -162,7 +157,7 @@
     try { await call('/api/naesintest/app/login', { method: 'POST', body: JSON.stringify({ code }) });
       // 다른 학생의 초대 링크로 아이콘이 만들어지지 않게 지운다.
       try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 저장이 막힌 브라우저 */ }
-      if (NA.opensCodi(currentDevice(), fromQr)) { location.replace(CODI); return; }
+      if (!NA.examsOnly(location.search)) { location.replace(CODI); return; }
       await load(fromQr); }
     catch (e) { status(e.message); }
   }
