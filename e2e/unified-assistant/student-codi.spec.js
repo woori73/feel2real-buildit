@@ -30,6 +30,9 @@ async function mockApi(page, events) {
     if (path === '/events') { events.push(route.request().postDataJSON().feature); return route.fulfill({ status: 204 }); }
     if (path === '/ask') return json({ text: '오늘은 관계대명사 5문제부터 풀자!', usedToday: 1, dailyLimit: 60 });
     if (path === '/attendance') return json({ checkIn: route.request().method() === 'POST' ? '16:05' : null, checkOut: null });
+    if (path === '/records') return json({ attendance: [{ date: '2026-12-23', label: '등원', time: '15:30' }],
+      gradings: [{ id: 1, date: '2026-12-23', subject: '영어 문법', material: '대명사', correct: 37, total: 50, wrong: [{ no: '3', topic: '재귀용법', reason: '강조용법과 구분' }] }] });
+    if (path === '/records/coach') return json({ date: '2026-12-23', text: '재귀용법을 다시 보자.' });
     if (path.startsWith('/study-log')) return json(route.request().method() === 'GET' ? { items: [] } : { id: 1, date: '2026-12-23', learned: '관계대명사', homework: '워크북 40쪽', mine: true });
     if (path === '/contributions') return json([]);
     return json({});
@@ -228,5 +231,23 @@ test('given 수업을 마친 학생 when 배운 것과 숙제를 적어 보내�
   await expect(page.locator('#scDayLogHomework')).toHaveValue('워크북 40쪽');
   await page.getByRole('button', { name: '고쳐서 저장' }).click();
   await expect(page.locator('#scDayLogDone')).toContainText('고쳐서 저장했어');
+  await noHorizontalScroll(page);
+});
+
+test('given 학원에서 채점한 학생 when 기록을 열고 알려 달라고 하면 then 오답·출결이 보이고 코디가 말해 준다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/naesintest/app/codi');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  // when
+  await page.locator('#scGradingBox > summary').click();
+  await page.locator('.sc-graded > summary').click();
+  await page.locator('#scAttendBox > summary').click();
+  await page.locator('#scTalk').click();
+  // then
+  await expect(page.locator('#scGradingList')).toContainText('강조용법과 구분');
+  await expect(page.locator('#scAttendList')).toContainText('2026-12-23 등원 15:30');
+  await expect(page.locator('#scTalkText')).toHaveText('재귀용법을 다시 보자.');
   await noHorizontalScroll(page);
 });

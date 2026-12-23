@@ -93,11 +93,11 @@ public class StudentCodiStudyLog {
     String asked = said.isEmpty() ? "사진을 보고 오늘 공부를 정리해 줘." : "학생이 한 말: " + StudentCodiPrompt.clip(said);
     CodiStudentModels.Result reply;
     try {
-      reply = models.replyWithClaude(StudentCodiService.COACH_MODEL, (model, rule) -> params(model, asked, shots), null);
+      reply = models.replyWithClaude(StudentCodiService.COACH_MODEL, (model, rule) -> params(model, INSTRUCTIONS, asked, shots), null);
       if (reply == null) {
         var first = shots.isEmpty() ? null : shots.getFirst();
         reply = models.reply(INSTRUCTIONS, List.of(), asked, first == null ? null : first.bytes(),
-            first == null ? null : first.mediaType().asString(), (model, rule) -> params(model, asked, shots));
+            first == null ? null : first.mediaType().asString(), (model, rule) -> params(model, INSTRUCTIONS, asked, shots));
       }
     } catch (RuntimeException e) {
       usage.record(StudentCodiUsage.Event.simple(me.businessId(), me.profile().getAnonId(), me.grade(),
@@ -169,7 +169,7 @@ public class StudentCodiStudyLog {
     }
   }
 
-  static MessageCreateParams params(String model, String asked, List<StudentCodiPrompt.Photo> shots) {
+  static MessageCreateParams params(String model, String instructions, String asked, List<StudentCodiPrompt.Photo> shots) {
     List<ContentBlockParam> now = new ArrayList<>();
     for (var shot : shots) {
       now.add(ContentBlockParam.ofImage(ImageBlockParam.builder().source(Base64ImageSource.builder()
@@ -177,7 +177,7 @@ public class StudentCodiStudyLog {
     }
     now.add(ContentBlockParam.ofText(TextBlockParam.builder().text(asked).build()));
     return MessageCreateParams.builder().model(model).maxTokens(StudentCodiPrompt.MAX_TOKENS)
-        .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(INSTRUCTIONS)
+        .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(instructions)
             .cacheControl(CacheControlEphemeral.builder().build()).build()))
         .addUserMessageOfBlockParams(now).build();
   }

@@ -287,6 +287,13 @@
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
 
+    /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
+    gradingLine(g) {
+      const d = String(g.date || '').split('-');
+      return [d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일' : '', g.subject,
+        g.total == null || g.correct == null ? '' : g.correct + '/' + g.total].filter(Boolean).join(' · ');
+    },
+
     /** 지난 공부 한 줄: 12월 23일 · 배운 것 · 숙제. */
     logLine(item) {
       const d = String(item.date || '').split('-');
@@ -1380,6 +1387,50 @@
   }
 
   /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
+  async function loadRecords() {
+    try {
+      const book = await call('/records');
+      const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text || ''; return n; };
+      const graded = book.gradings || [], attended = book.attendance || [];
+      $('scRecords').hidden = !graded.length && !attended.length;
+      $('scTalkBox').hidden = $('scGradingBox').hidden = !graded.length;
+      $('scAttendBox').hidden = !attended.length;
+      if (graded.length) $('scTalkWhen').textContent = '최근 채점: ' + SC.gradingLine(graded[0]);
+      $('scGradingList').replaceChildren(...graded.map(g => {
+        const box = el('details'), items = el('ul');
+        box.className = 'sc-graded';
+        items.append(...(g.wrong || []).map(w => {
+          const li = el('li');
+          li.append(el('b', [w.no, w.topic].filter(Boolean).join(' · ')), el('p', w.reason));
+          return li;
+        }));
+        box.append(el('summary', SC.gradingLine(g)), el('p', g.material), (g.wrong || []).length ? items : el('p', g.total != null && g.correct === g.total ? '모두 맞았어!' : '틀린 문항 기록이 없어. 선생님께 물어봐 줘.'));
+        return box;
+      }));
+      $('scAttendList').replaceChildren(...attended.map(a => el('li', [a.date, a.label, a.time].filter(Boolean).join(' '))));
+    } catch (e) { /* 기록은 다음에 */ }
+  }
+
+  async function talkGrading() {
+    const button = $('scTalk'), label = button.textContent;
+    button.disabled = true; button.textContent = '채점한 것 보는 중…';
+    status('');
+    try {
+      $('scTalkText').textContent = (await call('/records/coach', { method: 'POST' })).text;
+      $('scTalkResult').hidden = false;
+      $('scTalkVoice').hidden = !('speechSynthesis' in window);
+    } catch (e) { status(e.message, talkGrading); }
+    finally { button.disabled = false; button.textContent = label; }
+  }
+
+  /** 읽는 중에 다시 누르면 멈춘다. */
+  function speakGrading() {
+    if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
+    const say = new SpeechSynthesisUtterance($('scTalkText').textContent);
+    say.lang = 'ko-KR';
+    speechSynthesis.speak(say);
+  }
+
   let logId = null;
 
   function showLog(item, message) {
@@ -1455,6 +1506,7 @@
     if (!home.consented) return;
     loadAttendance();
     loadLogs();
+    loadRecords();
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
@@ -1515,6 +1567,8 @@
     $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
     $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
     $('scDayLogFix').addEventListener('click', fixLog);
+    $('scTalk').addEventListener('click', talkGrading);
+    $('scTalkVoice').addEventListener('click', speakGrading);
     linkAppleIcon();
     document.querySelectorAll('[data-attendance]').forEach(b => b.addEventListener('click', () => markAttendance(b)));
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstall(); });

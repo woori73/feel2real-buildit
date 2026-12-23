@@ -222,3 +222,7 @@ html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 #scDayLogFix { margin: 12px 0; }
 #scDayLogForm .sc-comp-bar { flex-wrap: wrap; }
 #scDayLogForm .sc-comp-bar .na-btn { white-space: nowrap; }
+#scTalkText { white-space: pre-line; }
+.sc-graded { margin: 10px 0; padding: 10px 12px; border: 1px solid #D5DBE3; border-radius: 12px; }
+.sc-graded li p { margin: 4px 0 12px; overflow-wrap: anywhere; }
+#scRecords > details { margin-top: 12px; }
