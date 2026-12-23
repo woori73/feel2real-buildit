@@ -134,10 +134,10 @@ class AssistantRoomAttachmentsTest {
     assertThatThrownBy(() -> sut.checkConnectorUpload(owner, 1L, 20L, "ChatGPT", List.of("a.csv")))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
     ReflectionTestUtilsHolder.set(chatgptPost, "createdAt", NOW.minusHours(1));
-    // 글 하나에 5개 초과
-    when(attachments.countByPostId(20L)).thenReturn(4L);
+    // 글 하나에 20개 초과
+    when(attachments.countByPostId(20L)).thenReturn(19L);
     assertThatThrownBy(() -> sut.checkConnectorUpload(owner, 1L, 20L, "ChatGPT", List.of("a.csv", "b.csv")))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("5개");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("20개");
     verifyNoInteractions(storage);
   }
 

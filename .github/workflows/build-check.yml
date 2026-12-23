@@ -346,6 +346,8 @@ jobs:
           --tests "*McpNewstartLabelsTest"
           --tests "*McpNewstartToolsTest"
           --tests "*McpJipijigiRecordTest"
+          --tests "*AssistantRoomFilesTest"
+          --tests "*AssistantRoomLinksTest"
           --tests "*JipijigiRecordsTest"
           --tests "*McpOAuthGrantedScopesTest"
           --tests "*McpToolParityTest"

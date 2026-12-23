@@ -183,7 +183,7 @@ public class McpAssistantRoomTools {
   }
 
   /**
-   * assistant_room_attach_begin: 연결한 AI가 24시간 안에 올린 자기 글(postId)에 파일 1~5개를 붙인다.
+   * assistant_room_attach_begin: 연결한 AI가 24시간 안에 올린 자기 글(postId)에 파일 1~20개를 붙인다.
    * 파일마다 일회용 올리기 열쇠(10분)를 주고, 그 AI는 upload_url에 파일 바이트를 POST한다(헤더 X-Room-Attachment-Ticket).
    * ChatGPT처럼 download_url(파일 인자)을 주면 서버가 바로 받는다. 원장의 비서방 하나에만 미치고 내려받기는 원장만 한다.
    */
@@ -212,7 +212,7 @@ public class McpAssistantRoomTools {
           "upload_url", oauth.base() + UPLOAD_PATH, "method", "POST", "content_type", "application/octet-stream"));
     return Map.of("uploads", uploads, "received", received,
         "note", "파일마다 upload_url에 파일 바이트 그대로를 POST하세요(헤더 " + TICKET_HEADER + "에 ticket, Content-Type"
-            + " application/octet-stream, 10분 안·한 번, 파일 하나 10MB·영상 mp4·mov·webm 300MB). 파일 내용을 글 본문에 옮겨 쓰지 마세요.");
+            + " application/octet-stream, 10분 안·한 번, 파일 하나 300MB). 파일 내용을 글 본문에 옮겨 쓰지 마세요.");
   }
 
   /** 올리기 열쇠를 쓴 파일 받기. 열쇠는 한 번만 쓰이고, 연결이 끊겼거나 동의가 빠졌거나 원장이 바뀌었으면 거절한다. */

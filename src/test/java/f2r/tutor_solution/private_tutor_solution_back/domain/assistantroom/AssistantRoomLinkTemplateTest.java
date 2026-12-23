@@ -96,7 +96,7 @@ class AssistantRoomLinkTemplateTest {
     assertThat(html.text()).doesNotContain("신한_****.xlsx");
     assertThat(html.select("a")).isEmpty();
     assertThat(html.select("form").attr("enctype")).isEqualTo("multipart/form-data");
-    assertThat(html.select("input[type=file][name=files]").attr("accept")).isEqualTo(AssistantRoomFiles.ACCEPT);
+    assertThat(html.select("input[type=file][name=files]").hasAttr("accept")).isFalse();
     assertThat(html.select("input[type=file]").hasAttr("multiple")).isTrue();
   }
 

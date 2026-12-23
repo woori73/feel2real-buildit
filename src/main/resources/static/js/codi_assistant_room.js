@@ -35,7 +35,7 @@
     if (status === 403) return '원장 계정에서만 쓸 수 있어요. 다시 로그인해 주세요.';
     if (status === 404) return '비서방을 찾을 수 없어요. 목록을 새로 열어 주세요.';
     if (status === 409) return '닫힌 방이거나 이미 처리된 요청이에요.';
-    if (status === 413) return '파일이 너무 커요. 영상은 300MB, 그 밖은 10MB까지예요.';
+    if (status === 413) return '파일이 너무 커요. 하나 300MB까지예요.';
     if (status === 422) return '영상을 나누지 못했어요. 다른 크기로 다시 해 보세요.';
     if (status === 503) return '지금은 처리할 수 없어요. 잠시 후 다시 시도해 주세요.';
     return '잠시 후 다시 시도해 주세요.';
@@ -61,29 +61,24 @@
     return (Array.isArray(list) ? list : []).filter(link => link?.status === 'ACTIVE');
   }
 
-  // 원장 첨부(📎): 서버와 같은 규칙. 영상은 파일 하나 300MB, 그 밖은 10MB, 글 하나에 5개.
+  // 원장 첨부(📎): 서버와 같은 규칙. 종류는 가리지 않고 파일 하나 300MB, 글 하나에 20개.
   const MB = 1024 * 1024;
-  const MAX_FILES = 5;
-  const OTHER_MAX = 10 * MB;
-  const VIDEO_MAX = 300 * MB;
+  const MAX_FILES = 20;
+  const FILE_MAX = 300 * MB;
   // 한 요청에 담는 파일 합계 상한(서버 multipart 요청 305MB 안). 넘으면 글을 먼저 올리고 나머지를 그 글에 이어 붙인다.
   const REQUEST_MAX = 300 * MB;
   // 「30MB로 나누기」 기준(다른 AI가 받는 파일 크기).
   const SPLIT_MB = 30;
   const FOLD_CHARS = 120;
   const VIDEO_EXT = Object.freeze(['mp4', 'mov', 'webm']);
-  const FILE_EXT = Object.freeze(['xlsx', 'xls', 'csv', 'pdf', 'jpg', 'jpeg', 'png', ...VIDEO_EXT]);
   // 파일 형식(MIME) → 확장자. 안드로이드 갤러리가 확장자 없는 이름을 줄 때 올릴 이름을 만든다.
   const TYPE_EXT = Object.freeze({
     'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm',
     'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf', 'text/csv': 'csv',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.ms-excel': 'xls'
   });
-  // 고르기 창 accept: 확장자만 쓰면 안드로이드가 사진·문서 고르기만 열고 영상을 숨긴다(원장 실사용 2026-12-14, 폴드6).
-  // 형식(MIME)을 함께 적는다. 서버는 그대로 파일 내용으로 다시 검사한다.
-  const ACCEPT = ['image/jpeg', 'image/png', 'video/*', 'video/mp4', 'video/quicktime', 'video/webm', 'application/pdf',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'text/csv',
-    ...FILE_EXT.map(ext => '.' + ext)].join(',');
+  // 고르기 창: 모든 파일(원장 지시 2026-12-23). 영상은 「동영상」 단추로도 고른다.
+  const ACCEPT = '*/*';
   // 「동영상」 단추 전용: 영상만 고르게 하면 안드로이드 갤러리가 영상 목록으로 열린다.
   const VIDEO_ACCEPT = 'video/*';
 
@@ -96,10 +91,10 @@
   function isVideoFile(file) {
     return String(file?.type || '').toLowerCase().startsWith('video/') || isVideoName(file?.name);
   }
-  // 서버에 보낼 이름: 이름에 받을 수 있는 확장자가 없으면 형식으로 붙인다(「1000012345」+video/mp4 → 「1000012345.mp4」).
+  // 서버에 보낼 이름: 이름에 확장자가 없으면 형식으로 붙인다(「1000012345」+video/mp4 → 「1000012345.mp4」).
   function uploadName(file) {
     const name = String(file?.name || '').trim();
-    if (FILE_EXT.includes(fileExt(name))) return name;
+    if (fileExt(name)) return name;
     const ext = TYPE_EXT[String(file?.type || '').toLowerCase()];
     if (!ext) return name;
     return (name || (ext === 'mp4' || ext === 'mov' || ext === 'webm' ? 'video' : 'file')) + '.' + ext;
@@ -113,16 +108,14 @@
     return (mb >= 100 ? Math.round(mb) : Math.round(mb * 10) / 10) + 'MB';
   }
 
-  // 고른 파일 검사: 개수·형식·크기. 맞으면 '', 아니면 안내 한 줄.
+  // 고른 파일 검사: 개수·크기. 맞으면 '', 아니면 안내 한 줄.
   function checkFiles(files) {
     const list = Array.from(files || []);
     if (list.length > MAX_FILES) return '파일은 한 번에 ' + MAX_FILES + '개까지 올릴 수 있어요.';
     for (const file of list) {
       const name = uploadName(file);
-      if (!FILE_EXT.includes(fileExt(name))) return (file?.name || '파일') + ': 엑셀·CSV·PDF·사진·영상(mp4·mov·webm)만 올릴 수 있어요.';
       if (!(Number(file.size) > 0)) return name + ': 빈 파일이에요.';
-      const max = isVideoName(name) ? VIDEO_MAX : OTHER_MAX;
-      if (file.size > max) return name + ': ' + (isVideoName(name) ? '영상은 300MB' : '파일은 10MB') + '까지 올릴 수 있어요.';
+      if (file.size > FILE_MAX) return name + ': 파일 하나는 300MB까지 올릴 수 있어요.';
     }
     return '';
   }
@@ -271,7 +264,7 @@
   const api = { foldBody, summaryPrompt, authorChip, timeLabel, failure, instructionText, linkLine, visibleLinks, attachmentLinks,
     postsPath, farFromBottom, outsideSheet, fileExt, isVideoName, isVideoFile, uploadName, sizeLabel, checkFiles, uploadBatches,
     progressLabel, splitPath, uploadPost, splitVideo, listRooms, defaultRoom, splitTargets, uploadDoneMessage,
-    LINK_STATUS, API, ACCEPT, VIDEO_ACCEPT, MAX_FILES, OTHER_MAX, VIDEO_MAX, REQUEST_MAX, SPLIT_MB, MB };
+    LINK_STATUS, API, ACCEPT, VIDEO_ACCEPT, MAX_FILES, FILE_MAX, REQUEST_MAX, SPLIT_MB, MB };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.codiAssistantRoom = api;

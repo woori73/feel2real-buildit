@@ -89,7 +89,7 @@ class AssistantRoomApi {
 
   /**
    * 원장 글 + 파일(원장 결정 2026-12-14, 코디 앱 비서방 📎 첨부). multipart: requestId·body·replyTo·files(0~5개).
-   * 형식 xlsx·xls·csv·pdf·jpg·png(10MB)·mp4·mov·webm(영상 300MB). 하나라도 어긋나면 글도 만들지 않는다.
+   * 파일 종류는 가리지 않고 하나 300MB까지. 하나라도 어긋나면 글도 만들지 않는다.
    */
   @PostMapping(value = "/{roomId}/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   AssistantRoomService.PostView postWithFiles(@AuthenticationPrincipal AuthenticatedPrincipal owner,

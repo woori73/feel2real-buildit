@@ -1516,10 +1516,10 @@ public class McpGateway {
             + " 먼저 assistant_room_post로 「○○ 내역 파일 올립니다」 같은 글을 올리고, 그 postId로 이 도구를 부르세요(내가 24시간 안에 쓴 글만)."
             + " 파일마다 일회용 upload_url·ticket을 받으면 10분 안에 파일 바이트를 그대로 POST합니다(헤더 X-Room-Attachment-Ticket,"
             + " Content-Type application/octet-stream). ChatGPT는 file 인자(download_url)로 보내면 서버가 바로 받습니다."
-            + " 형식은 xlsx·xls·csv·pdf·jpg·png(파일 하나 10MB)와 영상 mp4·mov·webm(파일 하나 300MB), 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
+            + " 파일 종류는 가리지 않습니다(hwpx·hwp·docx·pptx·zip 등 모두, 파일 하나 300MB, 글 하나에 20개까지). 파일은 원장님과 코디만 받습니다."
             + " 파일 내용을 글 본문에 옮겨 쓰지 말고, 아이디·비밀번호·인증번호는 어디에도 쓰지 마세요.",
         Map.of("roomId", roomId, "postId", positiveId(),
-            "files", Map.of("type", "array", "minItems", 1, "maxItems", 5, "items", roomFile), "file", roomFile),
+            "files", Map.of("type", "array", "minItems", 1, "maxItems", 20, "items", roomFile), "file", roomFile),
         List.of("roomId", "postId")));
     attach.put("_meta", Map.of("openai/fileParams", List.of("file")));
     out.add(attach);

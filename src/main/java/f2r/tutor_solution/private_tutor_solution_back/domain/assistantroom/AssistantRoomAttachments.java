@@ -93,7 +93,7 @@ public class AssistantRoomAttachments {
     return out;
   }
 
-  /** 검사를 마친 파일들을 글에 붙인다. 글 하나에 모두 5개까지. 저장소 저장 뒤 행 저장이 실패하면 저장소 파일을 지운다. */
+  /** 검사를 마친 파일들을 글에 붙인다. 글 하나에 모두 20개까지. 저장소 저장 뒤 행 저장이 실패하면 저장소 파일을 지운다. */
   List<AttachmentView> attach(AssistantRoom room, long postId, List<AssistantRoomFiles.Staged> files) throws IOException {
     if (attachments.countByPostId(postId) + files.size() > AssistantRoomFiles.MAX_PER_POST) throw AssistantRoomFiles.tooMany();
     var now = now();
@@ -117,7 +117,7 @@ public class AssistantRoomAttachments {
   }
 
   /**
-   * MCP로 연결한 AI가 파일을 올리기 전 확인: 원장의 열린 방, 그 AI가 24시간 안에 쓴 자기 글(연결 이름이 같음), 개수 5개 이내.
+   * MCP로 연결한 AI가 파일을 올리기 전 확인: 원장의 열린 방, 그 AI가 24시간 안에 쓴 자기 글(연결 이름이 같음), 개수 20개 이내.
    * 돌려주는 값은 가린 파일 이름들.
    */
   @Transactional(readOnly = true)
@@ -165,7 +165,7 @@ public class AssistantRoomAttachments {
       throw new ResponseStatusException(HttpStatus.GONE, "보관 기간(30일)이 지나 파일을 지웠습니다. 비서에게 다시 받아 달라고 하세요.");
     if (a.getByteSize() > AssistantRoomFiles.MAX_BYTES)
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
-          "10MB가 넘는 파일(영상 등)은 대화 첨부로 받지 않습니다. 비서방 화면에서 재생하거나 내려받으세요.");
+          "10MB가 넘는 파일은 대화 첨부로 받지 않습니다. 비서방 화면에서 재생하거나 내려받으세요.");
     byte[] bytes = storage.readSingleLimited(a.getStorageKey(), "UNKNOWN", AssistantRoomFiles.MAX_BYTES);
     var post = posts.findById(a.getPostId());
     return new Download(a.getFilename(), a.getContentType(), bytes, a.getSha256(), a.getPostId(),
