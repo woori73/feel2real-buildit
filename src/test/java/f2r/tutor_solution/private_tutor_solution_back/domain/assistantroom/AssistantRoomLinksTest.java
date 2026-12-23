@@ -72,6 +72,37 @@ class AssistantRoomLinksTest {
   }
 
   @Test
+  void givenLinkToken_whenDownloading_thenOnlyThatRoomsSharedFileIsAsked() {
+    // given
+    var files = mock(AssistantRoomAttachments.class);
+    var file = new AssistantRoomAttachments.Stored(9L, 1L, 3L, "안내문.hwpx", "application/hwp+zip", 5, "k");
+    when(files.sharedFile(1L, 9L)).thenReturn(file);
+    sut.setAttachments(files);
+    String token = issuedToken();
+    // when / then
+    assertThat(sut.file(token, 9L)).isEqualTo(file);
+    assertThatThrownBy(() -> sut.file("x".repeat(43), 9L)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenSignedFilePath_whenOpened_thenWorksForAnHourAndRejectsChangedKey() {
+    // given
+    var files = mock(AssistantRoomAttachments.class);
+    var file = new AssistantRoomAttachments.Stored(9L, 1L, 3L, "안내문.pdf", "application/pdf", 5, "k");
+    when(files.sharedFile(1L, 9L)).thenReturn(file);
+    sut.setAttachments(files);
+    String key = sut.filePath(1L, 9L).substring("/r/file/".length());
+    var later = new AssistantRoomLinks(new AssistantRoomService(rooms, posts,
+        Clock.fixed(Instant.parse("2026-12-10T06:03:01Z"), ZoneOffset.UTC)), rooms, links, posts, new byte[32]);
+    later.setAttachments(files);
+    // when / then
+    assertThat(sut.fileByKey(key)).isEqualTo(file);
+    for (String bad : List.of(key.replaceFirst("1\\.9", "1.8"), key.substring(0, key.length() - 1), "x", ""))
+      assertThatThrownBy(() -> sut.fileByKey(bad)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> later.fileByKey(key)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
   void givenIssuedLink_whenPageOpened_thenRoomPostsAndFormNonceAreGiven() {
     // given
     String token = issuedToken();

@@ -251,3 +251,52 @@ test('given 학원에서 채점한 학생 when 기록을 열고 알려 달라고
   await expect(page.locator('#scTalkText')).toHaveText('재귀용법을 다시 보자.');
   await noHorizontalScroll(page);
 });
+
+for (const [how, off, others, expected] of [['알림을 켠 적 없는', false, false, 1], ['스스로 끈', true, false, 0], ['다른 학생이 켠 휴대폰을 쓰는', false, true, 0]])
+test('given ' + how + ' 학생 when 「등원」을 누르면 then 알림 등록은 ' + expected + '번이고 등원은 그대로 된다', async ({ page }) => {
+  // given: 알림을 지원하고 아직 허용을 묻지 않은 휴대폰
+  await page.addInitScript(([off, others]) => {
+    if (off) localStorage.setItem('scPushOff', '1');
+    const sub = { endpoint: 'https://fcm.googleapis.com/x', unsubscribe: async () => true };
+    let now = others ? sub : null;
+    const reg = { addEventListener() {}, update: async () => {}, pushManager: { getSubscription: async () => now, subscribe: async () => (now = sub) } };
+    window.asked = 0;
+    window.PushManager = window.PushManager || class {};
+    window.Notification = class { static permission = 'default'; static async requestPermission() { window.asked++; return (Notification.permission = 'granted'); } };
+    Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve(reg), getRegistration: async () => reg, register: async () => reg, addEventListener() {} } });
+  }, [off, others]);
+  await mockApi(page, []);
+  const saved = [];
+  await page.route('**/api/naesintest/app/codi/push**', route => {
+    const path = new URL(route.request().url()).pathname.split('/codi')[1];
+    if (path === '/push' && route.request().method() === 'POST') saved.push(1);
+    return route.fulfill({ json: path === '/push/key' ? { key: 'BAAA' } : { mine: saved.length > 0, on: true } });
+  });
+  page.on('dialog', d => d.accept());
+  await page.goto('/naesintest/app/codi');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  await expect(page.locator('#scPush')).toBeVisible();
+  // when
+  await page.locator('[data-attendance="CHECK_IN"]').click();
+  // then
+  await expect(page.locator('#scAttendanceText')).toContainText('16:05');
+  await expect.poll(() => saved.length).toBe(expected);
+  expect(await page.evaluate(() => window.asked)).toBe(off ? 0 : 1);
+});
+
+for (const ok of [true, false]) test('given 로그인이 없는 아이콘 화면 when ' + (ok ? '받은' : '지난') + ' 학생 링크를 붙여 넣으면 then ' + (ok ? '코디로 들어간다' : '새 링크를 받으라고 알린다'), async ({ page }) => {
+  // given
+  const key = 'C'.repeat(43);
+  await mockApi(page, []);
+  await page.route('**/api/naesintest/app/me', route => route.fulfill({ status: 401 }));
+  await page.route('**/s/*', route => route.fulfill(route.request().method() === 'POST'
+    ? { status: 303, headers: { location: ok ? '/naesintest/app/codi' : '/s/expired' } } : { status: 200, body: 'expired' }));
+  await page.goto('/naesintest/app');
+  // when
+  await page.locator('#naCode').fill('https://feel2real.co.kr/s/' + key);
+  await page.getByRole('button', { name: '들어가기' }).click();
+  // then
+  if (ok) await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
+  else await expect(page.locator('#naStatus')).toContainText('새 링크');
+});

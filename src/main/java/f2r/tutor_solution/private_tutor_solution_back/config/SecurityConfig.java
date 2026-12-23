@@ -385,6 +385,9 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/r/*").permitAll()
             // 링크를 읽는 비서(웹 읽기 도구)는 HEAD를 먼저 보내기도 한다: 로그인으로 돌리면 「페이지를 열지 못함」(에이닷올, 2026-12-15).
             .requestMatchers(HttpMethod.HEAD, "/r/*").permitAll()
+            // 비서방 문서 내려받기: 링크 토큰 또는 한 시간짜리 서명 주소(컨트롤러가 회수·만료·방·파일 종류 검사).
+            .requestMatchers(HttpMethod.GET, "/r/*/files/*", "/r/file/*").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/r/*/files/*", "/r/file/*").permitAll()
             .requestMatchers(HttpMethod.GET, "/r/phone/setup/*", "/r/phone/*").permitAll()
             .requestMatchers(HttpMethod.POST, "/r/phone/setup/*", "/r/phone/*").permitAll()
             // 재원생 앱 '새 응시 기록': 원장과 원장이 지정한 강사만(지정 여부는 컨트롤러가 확인).

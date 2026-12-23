@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="코디">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/naesin_app.js?v=20261223-install"></script>
+  <script defer src="/js/naesin_app.js?v=20261223-link"></script>
 </head>
 <body class="na-body">
 <header class="na-top">
@@ -26,16 +26,18 @@
 
   <section class="na-card" id="naLogin" hidden aria-labelledby="naLoginTitle">
     <h2 id="naLoginTitle">접속 코드로 시작하기</h2>
-    <p>원장님께 받은 8글자 코드를 넣어 주세요. 이름과 연락처는 묻지 않습니다. 한 번 들어오면 이 휴대폰에서는 다시 넣지 않아도 됩니다.</p>
+    <p><b>코드가 없어도 됩니다.</b> 카카오톡으로 받은 학생 링크를 길게 눌러 복사한 뒤, 아래 칸에 붙여 넣고 「들어가기」를 누르세요.</p>
+    <p>코드를 받았으면 8글자를 넣어 주세요. 한 번 들어오면 이 휴대폰에서는 다시 넣지 않아도 됩니다.</p>
     <form id="naLoginForm" autocomplete="off">
       <label for="naCode" class="na-sr">접속 코드</label>
-      <input id="naCode" name="code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="예: AB12-CD34" required>
+      <input id="naCode" name="code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="300" placeholder="링크 또는 AB12-CD34" required>
       <button type="submit" class="na-btn">들어가기</button>
     </form>
   </section>
 
   <section id="naHome" hidden>
     <div class="na-hello"><p><b id="naName"></b> 학생</p><button type="button" class="na-link" id="naLogout">다른 코드로 들어가기</button></div>
+    <p><a class="na-btn" href="/naesintest/app/codi">코디 열기</a></p>
     <section class="na-card" aria-labelledby="naExamsTitle">
       <h2 id="naExamsTitle">원장님이 배정한 시험</h2>
       <ul class="na-list" id="naExams"></ul>

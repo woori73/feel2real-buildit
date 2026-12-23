@@ -101,6 +101,23 @@ class AssistantRoomLinkTemplateTest {
   }
 
   @Test
+  void givenSharedDocument_whenLinkPageRendered_thenDownloadLinkOfThisRoomLinkIsShown() throws Exception {
+    // given
+    var doc = new AssistantRoomAttachments.AttachmentView(302L, "안내문.hwpx", "application/hwp+zip", 10, true, "t", true);
+    var sheet = new AssistantRoomAttachments.AttachmentView(303L, "카드.xlsx", "application/vnd.ms-excel", 10, true, "t");
+    var post = new AssistantRoomService.PostView(14L, "버드", "AI_LINK", null, "안내문", null, "t", List.of(doc, sheet));
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", List.of(post), true, "req", "nonce");
+
+    // when
+    var html = render(Map.of("page", page, "token", "abc"));
+
+    // then
+    assertThat(html.select("a.file")).hasSize(1);
+    assertThat(html.select("a.file").attr("href")).isEqualTo("/r/abc/files/302");
+    assertThat(html.select("a.file").text()).isEqualTo("안내문.hwpx 내려받기");
+  }
+
+  @Test
   void givenManyPosts_whenLinkPageRendered_thenRawHtmlHasNewestFirstDigestWithoutScript() throws Exception {
     // given: 웹 화면을 읽기만 하는 도구(자바스크립트 없음, 앞부분만 읽기)도 새 글을 보게
     var posts = new java.util.ArrayList<AssistantRoomService.PostView>();
