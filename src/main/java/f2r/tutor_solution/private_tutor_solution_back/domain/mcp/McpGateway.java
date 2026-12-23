@@ -402,6 +402,7 @@ public class McpGateway {
       public boolean getAsBoolean() { return value == null ? (value = codiGrant(identity)) : value; }
     };
     return tools().stream()
+        .filter(t -> memberMayUse(identity, (String) t.get("name")))
         .filter(t -> !"get_final_context".equals(t.get("name")) || identity.scopes().contains("wiki:read") && Set.of("ADMIN","TUTOR").contains(identity.principal().role()))
         .filter(t -> !PlanConnector.NAMES.contains(t.get("name")) || identity.scopes().contains(McpOAuth.BIZPLAN) && Set.of("TUTOR","ADMIN").contains(identity.principal().role()))
         .filter(t -> !LgThinQ.TOOLS.contains(t.get("name")) || lgConsent)
@@ -437,6 +438,12 @@ public class McpGateway {
         .filter(t -> !McpServerTaskTools.TOOLS.contains(t.get("name"))
             || McpServerTaskTools.allowed(identity.scopes(), identity.principal().role(), identity.grantId()))
         .toList();
+  }
+
+  /** 회원 계정의 연결은 어느 주소로 불러도 지피지기 찾기·읽기와 코디 손만 쓴다(원장 승인 2026-12-23). */
+  private boolean memberMayUse(McpOAuth.Identity identity, String tool) {
+    return !"STUDENT".equals(identity.principal().role()) || McpController.jipijigiTool(tool)
+        || oauth != null && oauth.studioOperator(identity.principal());
   }
 
   static Map<String, Object> withTitle(Map<String, Object> tool) {
@@ -1657,6 +1664,7 @@ public class McpGateway {
   }
 
   private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode given) throws Exception {
+    if (!memberMayUse(identity, name)) throw McpOAuth.error(403, "tool_not_granted");
     var definition =
         tools().stream()
             .filter(t -> t.get("name").equals(name))

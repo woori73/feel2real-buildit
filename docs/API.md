@@ -251,6 +251,7 @@
 - 사용 기록 이용 동의: 회원이 처음(또는 안내문 판 `NOTICE_VERSION`이 바뀐 뒤) `GET /codi`를 열면 동의 화면이 먼저 나온다. 코디 고치기·지원사업 신청 자료·코디 AI 학습 세 가지는 모두 선택이고 미리 체크하지 않으며, 하나도 고르지 않아도 코디는 똑같이 열린다. `GET /codi?consent=true`로 다시 열어 바꾼다. 원장·관리자에게는 묻지 않는다.
 - `POST /api/dashboard/codi-agent/member-consent`(폼 `version`(안내문 판)·`improve`·`report`·`train`, 보내지 않은 값은 false, 예전 판이면 저장하지 않음, 같은 출처만): 본인 답을 한 줄 저장하고 303 `/codi`. `GET .../member-consent/summary`(ADMIN): 회원별 최신 답 기준 `{answered, improve, report, train}` 수.
 - `/mcp` 연결: 회원의 동의 화면은 「지피지기 연결하기」 단추 하나(`newstart:read`, `offline_access`). 도구는 `newstart_case_search`·`newstart_case_read`만 보인다.
+- [제한] 회원 계정(`STUDENT`: 일반 회원·감사회원·재원생)은 `/mcp`로 연결해도 지피지기 화면만 보이고 `newstart:read`·`phone:member`·`offline_access`만 받는다(원장 승인 2026-12-23). 이미 넓게 허용한 연결도 이 범위로 줄고, 그 밖의 도구는 403 `tool_not_granted`. `inbox:write`도 회원 계정은 받지 않는다. 제작소 운영 계정은 등급이 `STUDENT`여도 제외한다. 감사회원이 아니면 회원 확인 안내만 나온다. 원장(`TUTOR`)·관리자는 그대로.
 - 회원에게는 1:1 비대면 상담 사례(「새출발 비대면 상담 사례」)와 운영자 점검 메모(`CONFLICT_REVIEW`)를 찾기·읽기 모두에서 뺀다. 상담 답변 도구는 ADMIN 전용 그대로.
 - 지피지기 먼저 보기: 회원의 `/codi` 대화는 채무조정 질문이면 서버가 먼저 지피지기를 찾아 맥락에 넣고, 찾아본 자료의 제목·날짜(또는 못 찾음)를 답 아래에 붙인다. 외부 비서 연결은 서버 안내·도구 설명·찾기 결과(`answerRule`)로 먼저 찾고 근거를 적게 한다.
 

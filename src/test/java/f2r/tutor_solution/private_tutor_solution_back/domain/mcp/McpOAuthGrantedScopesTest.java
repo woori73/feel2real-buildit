@@ -320,6 +320,56 @@ class McpOAuthGrantedScopesTest {
   }
 
   @Test
+  void givenMemberAccount_whenOpeningGeneralAddress_thenOnlyJipijigiScreenAndScopes() {
+    // given: 주소에서 지피지기를 떼고 /mcp로 연결한 회원 계정
+    var oauth = oauth();
+    var model = new ExtendedModelMap();
+
+    // when
+    new McpOAuthController(oauth, null).consent(STUDENT, museQuery(), model, new MockHttpServletResponse());
+
+    // then
+    assertThat(model.get("jipijigi")).isEqualTo(true);
+    assertThat(model.get("serverName")).isEqualTo("F2R 지피지기");
+    assertThat(oauth.scopes(STUDENT)).containsExactlyInAnyOrder("newstart:read", "phone:member", "offline_access");
+    assertThatThrownBy(() -> oauth.authorize(STUDENT, oauth.pending(STUDENT, museQuery()), Set.of("catalog:read"), true))
+        .hasMessageContaining("invalid_scope");
+  }
+
+  @Test
+  void givenStudioOperatorWithMemberRole_whenListingScopes_thenStudioScopesStay() {
+    // given: 등급은 STUDENT지만 제작소 운영 계정
+    var oauth = oauth();
+    var guard = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard.class);
+    when(guard.isOperator(STUDENT)).thenReturn(true);
+    ReflectionTestUtils.setField(oauth, "studioGuard", guard);
+
+    // when
+    var scopes = oauth.scopes(STUDENT);
+
+    // then
+    assertThat(scopes).contains("studio:read", "studio:propose", "originals:read");
+    assertThat(oauth.memberAccount(STUDENT)).isFalse();
+  }
+
+  @Test
+  void givenMemberGrantMadeWide_whenUsedAgain_thenOnlyJipijigiScopesRemain() {
+    // given: 고치기 전에 넓게 허용된 회원 연결
+    var oauth = oauth();
+    var g = new HashMap<String, Object>();
+    g.put("id", "old"); g.put("user_id", 8L); g.put("user_role", "STUDENT"); g.put("credential_stamp", "stamp-8");
+    g.put("scopes", "catalog:read inbox:write newstart:read offline_access studio:read"); g.put("revoked", false);
+    g.put("expires_at", Timestamp.from(Instant.now().plusSeconds(600)));
+    put("mcp_grants", "old", g);
+
+    // when
+    var scopes = oauth.refreshTicketIdentity("old").scopes();
+
+    // then
+    assertThat(scopes).containsExactlyInAnyOrder("newstart:read", "offline_access");
+  }
+
+  @Test
   void givenJipijigiAddress_whenConsentingAndExchanging_thenOnlyReadScopeAndSameAddressAccepted() {
     // given
     var oauth = oauth();
