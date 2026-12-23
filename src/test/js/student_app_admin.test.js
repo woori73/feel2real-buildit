@@ -6,11 +6,11 @@ const STATIC = path.resolve(__dirname, '../../main/resources/static');
 const SA = require(path.join(STATIC, 'js/easy_student_app.js'));
 const ER = require(path.join(STATIC, 'js/exam_results.js'));
 
-test('given 코드 상태 when 표시하면 then 사용 중이면 끝 두 글자·최근 사용, 없으면 없음', () => {
+test('given 코드 상태 when 표시하면 then 코드가 있으면 끝 두 글자·마지막 접속, 없으면 없음', () => {
   // given / when / then
-  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' }), '사용 중(…QT) · 최근 2026.11.26 16:00');
-  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: null }), '사용 중(…QT) · 아직 안 씀');
-  assert.equal(SA.codeLabel({ active: false }), '없음');
+  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' }), '코드 있음(…QT) · 마지막 접속 2026.11.26 16:00');
+  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: null }), '코드 있음(…QT) · 아직 접속 안 함');
+  assert.equal(SA.codeLabel({ active: false }), '코드 없음');
   assert.equal(SA.duration(754), '12분 34초');
 });
 

@@ -11,7 +11,7 @@
   const SA = {};
   SA.esc = v => String(v == null ? '' : v).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
   SA.when = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso || ''); return m ? m[1] + '.' + m[2] + '.' + m[3] + ' ' + m[4] + ':' + m[5] : ''; };
-  SA.codeLabel = c => c && c.active ? '사용 중(…' + c.tail + ')' + (c.lastUsedAt ? ' · 최근 ' + SA.when(c.lastUsedAt) : ' · 아직 안 씀') : '없음';
+  SA.codeLabel = c => c && c.active ? '코드 있음(…' + c.tail + ')' + (c.lastUsedAt ? ' · 마지막 접속 ' + SA.when(c.lastUsedAt) : ' · 아직 접속 안 함') : '코드 없음';
   SA.score = r => r.score == null ? r.correctCount + '/' + r.totalCount : r.score + '/' + r.maxScore + '점';
   /** 휴대폰에서는 학생 칸·오류 문구가 목록 아래·위로 화면 밖에 열린다 → 그 자리로 화면을 옮긴다(2026-12-04, 「관리 눌러도 반응 없음」). */
   SA.reveal = el => { if (el && typeof el.scrollIntoView === 'function') { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; } return false; };
