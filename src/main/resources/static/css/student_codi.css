@@ -138,6 +138,7 @@ a.sc-chip { text-decoration: none; }
 .sc-comp-hint { flex: 1; min-width: 0; font-size: .8rem; color: #9aa6b2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-plus, .sc-mic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border: 1px solid #dde3ea; border-radius: 50%; background: #fff; color: #4a5866; cursor: pointer; padding: 0; }
 .sc-plus:active, .sc-mic:active { background: #f1f4f7; }
+.sc-mic.is-on, #scDayLogMic.is-on { background: #d92d20; border-color: #d92d20; color: #fff; }
 .sc-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; margin-left: auto; border: 0; border-radius: 50%; background: var(--na-accent); color: #fff; cursor: pointer; padding: 0; }
 .sc-send:active { transform: scale(.94); }
 .sc-plus svg, .sc-mic svg, .sc-send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
