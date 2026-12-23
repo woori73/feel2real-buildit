@@ -9,9 +9,9 @@
 <body class="na-body">
   <main class="na-main">
     <section class="na-card">
-      <h1 th:text="${limited == true ? '잠시 뒤에 다시 시도해 주세요' : '링크가 만료됐습니다'}">링크가 만료됐습니다</h1>
-      <p th:unless="${limited == true}">원장님께 새 링크를 요청하세요.</p>
-      <a class="na-btn is-line" href="/naesintest/app">학생 앱 열기</a>
+      <h1 th:text="${limited == true ? '잠시 뒤에 다시 시도해 주세요' : '이 링크는 이제 쓸 수 없어요'}">이 링크는 이제 쓸 수 없어요</h1>
+      <p th:unless="${limited == true}">전에 들어온 적이 있으면 아래 버튼을 누르세요. 안 되면 원장님께 새 링크를 받아 주세요.</p>
+      <a class="na-btn is-line" href="/naesintest/app/codi">학생 앱 열기</a>
     </section>
   </main>
 </body>

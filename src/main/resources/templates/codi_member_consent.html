@@ -16,7 +16,7 @@
     <form method="post" action="/api/dashboard/codi-agent/member-consent">
       <input type="hidden" name="version" th:value="${noticeVersion}">
       <label><input type="checkbox" name="improve" value="true" th:checked="${picked != null and picked.contains('improve')}">
-        <span><b>코디 고치기 <small>선택</small></b>막히거나 틀린 답이 나온 대화를 읽고 코디를 고칩니다.</span></label>
+        <span><b>코디 고치기 <small>선택</small></b>막히거나 틀린 답이 나온 대화를 읽고 코디와 지피지기를 고칩니다.</span></label>
       <label><input type="checkbox" name="report" value="true" th:checked="${picked != null and picked.contains('report')}">
         <span><b>지원사업 신청 자료 <small>선택</small></b>사용 횟수, 해결된 일, 사용 소감을 정부 지원사업 신청서와 성과 자료에 씁니다.</span></label>
       <label><input type="checkbox" name="train" value="true" th:checked="${picked != null and picked.contains('train')}">
@@ -24,7 +24,7 @@
       <section>
         <h2>꼭 알아 두세요</h2>
         <ul>
-          <li><b>쓰는 기록:</b> 동의한 뒤에 코디에게 한 질문과 받은 답, 쓴 기능과 시각, 직접 남긴 사용 소감</li>
+          <li><b>쓰는 기록:</b> 동의한 뒤에 코디에게 한 질문과 받은 답, 쓴 기능과 시각, 직접 남긴 사용 소감. 「코디 고치기」를 고르면 내가 연결한 AI 비서(뮤즈·제미나이 등)가 지피지기에서 찾은 질문과 해결됐는지도 12월 30일부터 이름과 연락처를 가리고 모읍니다. 체크를 빼면 이 기록은 지웁니다.</li>
           <li><b>이름은 지웁니다:</b> 신청 자료와 AI 학습에는 이름, 전화번호, 계좌번호, 주소, 병력처럼 누구인지 알 수 있는 내용을 지운 뒤에 씁니다.</li>
           <li><b>기간:</b> 동의한 날부터 3년, 그 전에 동의를 거두면 그때까지</li>
           <li><b>언제든 바꿀 수 있습니다:</b> 코디 화면의 「사용 기록 동의 바꾸기」에서 체크를 빼면 그 뒤로는 쓰지 않습니다. 이미 낸 신청서나 학습이 끝난 AI에서는 뺄 수 없습니다.</li>

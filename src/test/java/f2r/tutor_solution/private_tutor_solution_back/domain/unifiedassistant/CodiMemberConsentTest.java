@@ -31,6 +31,7 @@ import org.thymeleaf.templateresolver.StringTemplateResolver;
 class CodiMemberConsentTest {
   static final String SITE = "https://feel2real.co.kr";
   @Autowired CodiMemberConsentRepository consents;
+  @Autowired JipijigiRecordRepository rows;
 
   private static AuthenticatedPrincipal member(long id) {
     return new AuthenticatedPrincipal(id, "member" + id, "STUDENT");
@@ -38,12 +39,12 @@ class CodiMemberConsentTest {
 
   @Test void givenAnswersAndChange_whenSaved_thenLatestCountsAndHistoryStays() {
     // given
-    var api = new CodiMemberConsentController(consents, List.of(SITE));
+    var api = new CodiMemberConsentController(consents, new JipijigiRecords(rows, consents), List.of(SITE));
     assertThat(api.summary()).isEqualTo(Map.of("answered", 0L, "improve", 0L, "report", 0L, "train", 0L));
     // when: 70번은 모두 동의했다가 학습을 거두고, 71번은 하나도 고르지 않음
-    var reply = api.answer(member(70), SITE, 1, true, true, true);
-    api.answer(member(70), SITE, 1, true, true, false);
-    api.answer(member(71), SITE, 1, false, false, false);
+    var reply = api.answer(member(70), SITE, CodiMemberConsent.NOTICE_VERSION, true, true, true);
+    api.answer(member(70), SITE, CodiMemberConsent.NOTICE_VERSION, true, true, false);
+    api.answer(member(71), SITE, CodiMemberConsent.NOTICE_VERSION, false, false, false);
     // then
     assertThat(reply.getStatusCode().value()).isEqualTo(303);
     assertThat(reply.getHeaders().getLocation()).hasToString("/codi");
@@ -56,11 +57,11 @@ class CodiMemberConsentTest {
 
   @Test void givenOldNoticeOrOtherSite_whenPosting_thenRefusedAndNothingSaved() {
     // given
-    var api = new CodiMemberConsentController(consents, List.of(SITE));
+    var api = new CodiMemberConsentController(consents, new JipijigiRecords(rows, consents), List.of(SITE));
     // when: 예전 안내문을 띄워 둔 채 보낸 답
     assertThat(api.answer(member(70), SITE, 0, true, true, true).getStatusCode().value()).isEqualTo(303);
     // then
-    assertThatThrownBy(() -> api.answer(member(70), "https://evil.example", 1, true, true, true))
+    assertThatThrownBy(() -> api.answer(member(70), "https://evil.example", CodiMemberConsent.NOTICE_VERSION, true, true, true))
         .isInstanceOf(ResponseStatusException.class);
     assertThat(consents.count()).isZero();
   }

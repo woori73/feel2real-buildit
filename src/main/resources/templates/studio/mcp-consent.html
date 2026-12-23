@@ -32,7 +32,8 @@
           <input type="hidden" name="sensitiveAcknowledged" value="true" th:if="${jipijigi == true and adminAccount}" />
           <button class="codi-quick-go">지피지기 연결하기</button>
           <p class="codi-quick-terms" th:if="${jipijigi}"><button type="submit" name="deny" value="true">연결하지 않음</button></p>
-          <p class="codi-quick-terms">지피지기 자료를 찾고 읽기만 합니다. 내 채무 정보나 상담 글은 넘기지 않습니다.</p>
+          <p class="codi-quick-terms">지피지기 자료를 찾고 읽습니다. F2R에 있는 내 채무 정보나 상담 글은 넘기지 않습니다.</p>
+          <p class="codi-quick-terms">코디에서 「코디 고치기」에 동의했으면, 이 비서가 지피지기에서 찾은 질문과 해결됐는지를 이름과 연락처를 가리고 F2R에 모읍니다. 동의하지 않았으면 모으지 않습니다.</p>
           <p class="codi-quick-terms" th:if="${#lists.contains(memberScopes, 'phone:member')}">코디 손을 고르면, 코디의 「내 폰 연결」에서 내가 켜 둔 동안 고른 앱에서만 이 비서가 화면을 읽고 누릅니다. 보내기·결제·삭제는 내가 직접 누릅니다.</p>
         </form>
       </section>

@@ -123,6 +123,8 @@
 | `list_studio_assets` | 등록 | 등록 | 실기기 비교 대기 |
 | `list_studio_tasks` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_case_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `newstart_record_list` | 등록 | 등록 | 실기기 비교 대기 |
+| `newstart_result_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_case_register` | 뮤즈 연결만 | 없음 | 뮤즈 전용(원장 2026-12-23) |
 | `newstart_case_search` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_consult_answer_draft` | 등록 | 등록 | 실기기 비교 대기 |

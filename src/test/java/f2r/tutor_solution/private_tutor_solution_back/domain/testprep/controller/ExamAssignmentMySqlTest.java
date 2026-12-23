@@ -146,9 +146,14 @@ class ExamAssignmentMySqlTest {
     var destination = redeem(invitePath, "192.0.2.20");
     assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(destination.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
-    assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/s/expired");
-    em.clear(); // The next request reads the consumed link in a fresh persistence context in production.
-    assertThat(cardHtml(card, own)).contains("입장 완료").doesNotContain(invitePath);
+    assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
+    var iphone = mvc.perform(fromIp(post(invitePath), "192.0.2.20").header("Sec-Fetch-Site", "same-origin")
+        .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Safari/604")).andReturn().getResponse();
+    assertThat(iphone.getRedirectedUrl()).isEqualTo("/naesintest/app/codi#i=" + inviteToken);
+    assertThat(mvc.perform(get(invitePath + ".webmanifest")).andExpect(status().isOk()).andReturn().getResponse()
+        .getContentAsString()).contains("\"start_url\":\"" + invitePath + "\"");
+    em.clear(); // The next request reads the entered link in a fresh persistence context in production.
+    assertThat(cardHtml(card, own)).contains("입장 완료", invitePath);
     var cookie = destination.getCookie(StudentAppTokenFilter.COOKIE);
     assertThat(cookie).isNotNull();
     assertThat(response(mvc.perform(get(APP + "/me").cookie(cookie)).andExpect(status().isOk()).andReturn())
@@ -241,13 +246,16 @@ class ExamAssignmentMySqlTest {
     Cookie existingSession = login(originalAppCode);
     var renew = as(own, () -> codi.requestStudentInvite(own.principal(), "test-grant", "reissue-invite", own.id(),
         group.getClassId(), List.of(), StudentInvites.Mode.REISSUE, ""));
-    assertThat(renew.toString()).contains("이전 미사용 링크가 만료됩니다");
+    assertThat(renew.toString()).contains("이전 링크가 만료됩니다");
     String newCard = as(own, () -> confirmResult(own, renew)).path("inviteCardUrl").asText();
     String newLink = firstInvitePath(cardHtml(newCard, own));
     assertThat(newLink).isNotEqualTo(oldLink);
     var old = redeem(oldLink, "192.0.2.21");
     assertThat(old.getRedirectedUrl()).isEqualTo("/s/expired");
     assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
+    assertThat(mvc.perform(get("/s/expired").cookie(existingSession)).andReturn().getResponse().getRedirectedUrl())
+        .isEqualTo("/naesintest/app/codi");
+    mvc.perform(get("/s/expired")).andExpect(status().isOk());
     mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
     assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
     assertThat(login(originalAppCode)).isNotNull();
@@ -290,7 +298,7 @@ class ExamAssignmentMySqlTest {
     var results = concurrently(entrances);
     assertThat(results).filteredOn(result -> "/naesintest/app/codi".equals(result.getRedirectedUrl())).hasSize(20)
         .allSatisfy(result -> assertThat(result.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull());
-    assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/s/expired");
+    assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
 
     List<Callable<MockHttpServletResponse>> codeLogins = new ArrayList<>();
     for (String code : classroom.appCodes()) {
@@ -305,7 +313,7 @@ class ExamAssignmentMySqlTest {
   }
 
   @Test
-  void givenTwoUnopenedLinks_whenCardCiphertextFailsAndOneLinkIsSevenDaysOld_thenOnlyThoseRowsOrLinksFail() throws Exception {
+  void givenTwoUnopenedLinks_whenCardCiphertextFailsAndOneLinkIsAMonthOld_thenOnlyThoseRowsOrLinksFail() throws Exception {
     // given
     Owner owner = owner("expiry");
     var first = student("암호실패");
@@ -394,7 +402,7 @@ class ExamAssignmentMySqlTest {
       assertThat(driver.executeScript("return window.sharePayload || null")).isNull();
       share.click();
       String shared = (String) driver.executeScript("return window.sharePayload.link.mobileWebUrl");
-      assertThat((String) driver.executeScript("return window.sharePayload.text")).contains("초대 검증 시험", "마감", "7일 안에 한 번 눌러 주세요");
+      assertThat((String) driver.executeScript("return window.sharePayload.text")).contains("초대 검증 시험", "마감", "한 달 동안 이 링크로 다시 들어올 수 있어요");
       driver.findElement(By.cssSelector("[data-copy-invite]")).click();
       assertThat(driver.executeScript("return window.copied")).isEqualTo(shared);
       // Open the invitation as a student without the issuer's authenticated session.

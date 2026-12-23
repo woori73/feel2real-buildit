@@ -17,7 +17,7 @@ import org.springframework.data.jpa.repository.Query;
 @Table(name = "codi_member_consents")
 class CodiMemberConsent {
   /** 안내문의 뜻(쓰는 곳·항목·기간)이 바뀌면 올린다. 그러면 모든 회원에게 다시 묻는다. */
-  static final int NOTICE_VERSION = 1;
+  static final int NOTICE_VERSION = 2;
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

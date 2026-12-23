@@ -207,9 +207,18 @@ a.sc-chip { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .sc-tile:active, .sc-act:active, .sc-hero-cam:active { transform: none; } }
 .sc-top .sc-update:focus-visible { outline-color: var(--na-focus); }
 .sc-main [id] { scroll-margin-top: 84px; }
+/* 화면을 옮겨 보여 줄 때 하단 메뉴가 버튼을 가리지 않게 */
+html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 
 /* 내 시험 칸: 제목 줄·시험 카드·아래 카드가 맞붙지 않게. 꺼진 버튼은 눌리지 않는 모양으로. */
 #scAcademyLinks { margin-bottom: 16px; }
 #scAcademyUrl[hidden] { display: none; }
 #scAcademyLinks > .sc-row { margin-bottom: 10px; }
 .sc-main .na-btn.is-line[disabled] { background: var(--na-line); color: var(--na-sub) !important; border-color: transparent; }
+
+/* 오늘 공부 정리: 고치는 칸은 한 줄에 하나씩 */
+#scDayLogResult label { display: block; margin-top: 12px; font-weight: 700; }
+.sc-daylog-field { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 0; padding: 10px 12px; font: inherit; border: 1px solid #D5DBE3; border-radius: 12px; resize: vertical; }
+#scDayLogFix { margin: 12px 0; }
+#scDayLogForm .sc-comp-bar { flex-wrap: wrap; }
+#scDayLogForm .sc-comp-bar .na-btn { white-space: nowrap; }

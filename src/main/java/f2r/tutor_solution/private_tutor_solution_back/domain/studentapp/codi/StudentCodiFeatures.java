@@ -33,6 +33,8 @@ final class StudentCodiFeatures {
   static final String COACH_DEEP = "PERFORMANCE_DEEP";
   /** 학교 자료 올리기: 사진을 학원 받은 자료함으로 보낸다(화면 기록 아님, 서버가 기록). */
   static final String MATERIAL = "MATERIAL_UPLOAD";
+  /** 오늘 공부 정리: 사진·말을 배운 것과 숙제로 정리해 학생부에 적는다(서버가 기록). */
+  static final String STUDY_LOG = "STUDY_LOG";
   static final String VOICE = "ASK_VOICE";
   static final String FEEDBACK = "FEEDBACK";
   static final String HANDOFF = "HANDOFF";
@@ -72,6 +74,7 @@ final class StudentCodiFeatures {
     labels.put(COACH, "수행평가 도움");
     labels.put(COACH_DEEP, "수행평가 더 깊게");
     labels.put(MATERIAL, "학교 자료 올리기");
+    labels.put(STUDY_LOG, "오늘 공부 정리");
     labels.put(VOICE, "말로 묻기");
     labels.put("BRIEF_OPEN", "먼저 알리기 카드 누름");
     labels.put("BRIEF_HIDE", "먼저 알리기 카드 숨김");

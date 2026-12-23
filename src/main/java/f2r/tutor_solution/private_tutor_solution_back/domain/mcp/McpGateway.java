@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.JipijigiRecords;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.PlanConnector;
 import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReports;
@@ -151,6 +152,8 @@ public class McpGateway {
       Map.entry(McpNewstartTools.SEARCH, "지피지기 자료 검색"),
       Map.entry(McpNewstartTools.READ, "지피지기 자료 읽기"),
       Map.entry(McpNewstartTools.REGISTER, "지피지기 사례 등록"),
+      Map.entry(McpNewstartTools.RESULT, "해결됐는지 남기기"),
+      Map.entry(McpNewstartTools.RECORDS, "지피지기 사용 기록"),
       Map.entry(McpNewstartConsultTools.LIST, "비대면 질문 목록"),
       Map.entry(McpNewstartConsultTools.READ, "비대면 질문 읽기"),
       Map.entry(McpNewstartConsultTools.RESEARCH, "비대면 질문 근거 조사"),
@@ -366,7 +369,7 @@ public class McpGateway {
             if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (EXTERNAL_ONLY.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
-            if (McpNewstartTools.TOOLS.contains(name) || McpNewstartTools.REGISTER.equals(name) || McpNewstartConsultTools.TOOLS.contains(name))
+            if (McpNewstartTools.TOOLS.contains(name) || McpNewstartTools.RECORDS.equals(name) || McpNewstartTools.REGISTER.equals(name) || McpNewstartConsultTools.TOOLS.contains(name))
               return !oauth.scopeAllowed(McpNewstartTools.SCOPE);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
             if (CAFE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.CAFE_WRITE);
@@ -420,6 +423,8 @@ public class McpGateway {
         .filter(t -> !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) || newstart)
+        .filter(t -> !McpNewstartTools.RECORDS.equals(t.get("name"))
+            || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> !McpNewstartTools.REGISTER.equals(t.get("name")) || museRegister(identity))
         .filter(t -> !newstartOnly || McpNewstartTools.TOOLS.contains(t.get("name"))
             || hand && CodiAgentMcp.EXT_PHONE_STEP.equals(t.get("name")))
@@ -457,6 +462,39 @@ public class McpGateway {
   /** 코디 앱 내부 연결인가. 그 연결만 비서방 쓰기를 coord:draft로 쓰고 글은 「코디」로 저장된다(코디 쓰기는 승인 카드를 거친다). */
   private boolean codiGrant(McpOAuth.Identity identity) {
     return oauth != null && oauth.codiGrant(identity.grantId());
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<JipijigiRecords> jipijigiRecords;
+
+  /** 바깥 비서가 찾은 질문을 저절로 남긴다. 남기지 못해도 찾은 자료는 그대로 준다. 코디 자신의 대화는 여기서 남기지 않는다. */
+  private boolean recordSearch(McpOAuth.Identity identity, String query, Map<String, Object> found) {
+    try {
+      var records = jipijigiRecords == null ? null : jipijigiRecords.getIfAvailable();
+      if (records == null || codiGrant(identity) || !records.collects(identity.principal())) return false;
+      var ids = ((List<Map<String, Object>>) found.get("items")).stream().map(i -> (Long) i.get("id")).toList();
+      records.searched(identity.principal(), oauth.clientName(identity.grantId()), query, ids);
+      return true;
+    } catch (RuntimeException e) {
+      org.slf4j.LoggerFactory.getLogger(McpGateway.class).warn("jipijigi search record failed: {}", e.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  private Map<String, Object> saveResult(McpOAuth.Identity identity, JsonNode args) {
+    var records = jipijigiRecords == null ? null : jipijigiRecords.getIfAvailable();
+    if (records == null) throw McpOAuth.error(503, "newstart_unavailable");
+    if (!records.collects(identity.principal()))
+      return Map.of("saved", false, "message", "사용 기록 모으기에 동의하지 않아 남기지 않았습니다. 코디 화면의 「사용 기록 동의 바꾸기」에서 바꿀 수 있습니다.");
+    var used = new ArrayList<Long>();
+    if (args.hasNonNull("relatedIds")) args.get("relatedIds").forEach(n -> used.add(n.asLong()));
+    try {
+      records.result(identity.principal(), oauth.clientName(identity.grantId()), text(args, "question"), used,
+          text(args, "outcome"), args.hasNonNull("note") ? args.get("note").asText() : null);
+    } catch (IllegalArgumentException e) {
+      throw McpOAuth.error(400, e.getMessage());
+    }
+    return Map.of("saved", true);
   }
 
   /** 지피지기 사례 등록: 지피지기 동의가 있는 관리자의 뮤즈 연결만(원장 지시 2026-12-23). */
@@ -1103,6 +1141,13 @@ public class McpGateway {
         Map.of("query", string(), "limit", integer(1, McpNewstartTools.MAX_LIMIT)), List.of("query")));
     out.add(tool(McpNewstartTools.READ, McpNewstartTools.READ_DESCRIPTION,
         Map.of("id", positiveId()), List.of("id")));
+    var result = new LinkedHashMap<>(tool(McpNewstartTools.RESULT, McpNewstartTools.RESULT_DESCRIPTION,
+        Map.of("question", string(), "outcome", Map.of("type", "string", "enum", JipijigiRecords.OUTCOMES), "note", string(),
+            "relatedIds", Map.of("type", "array", "items", positiveId(), "maxItems", 10)),
+        List.of("question", "outcome")));
+    result.put("annotations", Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", false, "openWorldHint", false));
+    out.add(result);
+    out.add(tool(McpNewstartTools.RECORDS, McpNewstartTools.RECORDS_DESCRIPTION, Map.of("days", integer(1, 90)), List.of()));
     var register = new LinkedHashMap<>(tool(McpNewstartTools.REGISTER, McpNewstartTools.REGISTER_DESCRIPTION,
         Map.of("title", string(), "situation", string(), "progress", string(), "result", string(), "comparison", string(),
             "resultConfirmed", Map.of("type", "boolean"), "sourceDate", string(),
@@ -1304,7 +1349,7 @@ public class McpGateway {
             "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode")));
     out.add(draftTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
-            + " REISSUE는 기존 앱 세션을 유지하며 이전 미사용 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
+            + " REISSUE는 기존 앱 세션을 유지하며 이전 링크를 만료시킵니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
         Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
             "studentIds", Map.of("type", "array", "items", positiveId()),
             "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));
@@ -1471,10 +1516,10 @@ public class McpGateway {
             + " 먼저 assistant_room_post로 「○○ 내역 파일 올립니다」 같은 글을 올리고, 그 postId로 이 도구를 부르세요(내가 24시간 안에 쓴 글만)."
             + " 파일마다 일회용 upload_url·ticket을 받으면 10분 안에 파일 바이트를 그대로 POST합니다(헤더 X-Room-Attachment-Ticket,"
             + " Content-Type application/octet-stream). ChatGPT는 file 인자(download_url)로 보내면 서버가 바로 받습니다."
-            + " 형식은 xlsx·xls·csv·pdf·jpg·png(파일 하나 10MB)와 영상 mp4·mov·webm(파일 하나 300MB), 글 하나에 5개까지. 파일은 원장님과 코디만 받습니다."
+            + " 파일 종류는 가리지 않습니다(hwpx·hwp·docx·pptx·zip 등 모두, 파일 하나 300MB, 글 하나에 20개까지). 파일은 원장님과 코디만 받습니다."
             + " 파일 내용을 글 본문에 옮겨 쓰지 말고, 아이디·비밀번호·인증번호는 어디에도 쓰지 마세요.",
         Map.of("roomId", roomId, "postId", positiveId(),
-            "files", Map.of("type", "array", "minItems", 1, "maxItems", 5, "items", roomFile), "file", roomFile),
+            "files", Map.of("type", "array", "minItems", 1, "maxItems", 20, "items", roomFile), "file", roomFile),
         List.of("roomId", "postId")));
     attach.put("_meta", Map.of("openai/fileParams", List.of("file")));
     out.add(attach);
@@ -1774,16 +1819,27 @@ public class McpGateway {
       if (cases == null) throw McpOAuth.error(503, "newstart_unavailable");
       return McpNewstartTools.register(cases, args);
     }
+    if (McpNewstartTools.RECORDS.equals(name)) {
+      if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
+        throw McpOAuth.error(403, "newstart_admin_consent_required");
+      rate.check("newstart:" + identity.grantId(), 30);
+      var records = jipijigiRecords == null ? null : jipijigiRecords.getIfAvailable();
+      if (records == null) throw McpOAuth.error(503, "newstart_unavailable");
+      return records.recent(args.hasNonNull("days") ? args.get("days").asInt() : 7);
+    }
     if (McpNewstartTools.TOOLS.contains(name)) {
       if (!newstartReadable(identity))
         throw McpOAuth.error(403, "newstart_admin_consent_required");
       boolean withPrivate = "ADMIN".equals(identity.principal().role());
       rate.check("newstart:" + identity.grantId(), 30);
+      if (McpNewstartTools.RESULT.equals(name)) return saveResult(identity, args);
       if (McpNewstartTools.SEARCH.equals(name)) {
         var retrieval = newstartRetrieval == null ? null : newstartRetrieval.getIfAvailable();
         if (retrieval == null) throw McpOAuth.error(503, "newstart_unavailable");
-        return McpNewstartTools.search(retrieval, text(args, "query"),
+        var found = McpNewstartTools.search(retrieval, text(args, "query"),
             args.hasNonNull("limit") ? args.get("limit").asInt() : 5, withPrivate);
+        if (recordSearch(identity, text(args, "query"), found)) found.put("afterAnswer", McpNewstartTools.AFTER_ANSWER);
+        return found;
       }
       var knowledge = newstartKnowledge == null ? null : newstartKnowledge.getIfAvailable();
       if (knowledge == null) throw McpOAuth.error(503, "newstart_unavailable");

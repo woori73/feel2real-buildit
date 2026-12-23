@@ -221,7 +221,7 @@ public class AssistantRoomLinks {
     var staged = new ArrayList<AssistantRoomFiles.Staged>();
     try {
       for (var file : chosen) {
-        if (file.getSize() > AssistantRoomFiles.maxBytes(AssistantRoomFiles.filename(file.getOriginalFilename())))
+        if (file.getSize() > AssistantRoomFiles.MAX_UPLOAD_BYTES)
           throw AssistantRoomFiles.tooLarge();
         try (var in = file.getInputStream()) {
           staged.add(AssistantRoomFiles.stage(file.getOriginalFilename(), in));

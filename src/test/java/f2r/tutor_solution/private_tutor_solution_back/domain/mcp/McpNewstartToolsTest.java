@@ -228,14 +228,14 @@ class McpNewstartToolsTest {
   }
 
   @Test
-  @DisplayName("given 감사회원 연결 when 도구 목록 then 지피지기 찾기·읽기 둘만")
+  @DisplayName("given 감사회원 연결 when 도구 목록 then 지피지기 찾기·읽기·결과 남기기만")
   void memberSeesOnlyReadTools() {
     // given
     var identity = new McpOAuth.Identity("g", member, Set.of("newstart:read", "offline_access"));
     // when
     var tools = names(memberGateway().tools(identity));
     // then
-    assertThat(tools).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read");
+    assertThat(tools).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "newstart_result_save");
   }
 
   @Test
@@ -255,7 +255,7 @@ class McpNewstartToolsTest {
     var tools = gateway.tools(identity);
     var result = gateway.execute(identity, "codi_phone_step", json.createObjectNode());
     // then
-    assertThat(names(tools)).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "codi_phone_step");
+    assertThat(names(tools)).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "newstart_result_save", "codi_phone_step");
     assertThat(tools.stream().filter(t -> "codi_phone_step".equals(t.get("name"))).findFirst().orElseThrow().get("description").toString())
         .contains("사용자가 고른 앱만").doesNotContain("바로 한 번 전송");
     assertThat(result).isEqualTo(Map.of("status", "OFF"));
@@ -292,7 +292,7 @@ class McpNewstartToolsTest {
     var mine = new McpOAuth.Identity("g", member, wide);
     var other = new McpOAuth.Identity("g", pupil, wide);
     // when / then
-    assertThat(names(gateway.tools(mine))).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read");
+    assertThat(names(gateway.tools(mine))).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "newstart_result_save");
     assertThat(gateway.tools(other)).isEmpty();
     for (String tool : List.of("list_catalog", "read_learning", "search", "activity_history"))
       assertThatThrownBy(() -> gateway.execute(mine, tool, json.createObjectNode())).hasMessageContaining("tool_not_granted");

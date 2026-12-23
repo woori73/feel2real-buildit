@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261222-pilot3">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261223-tabs">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261223-first"></script>
+  <script defer src="/js/student_codi.js?v=20261223-log"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
@@ -34,6 +34,12 @@
     <button type="button" class="na-btn is-line sc-small" id="scRetry" hidden>다시 시도</button>
     <a class="na-btn is-line sc-small" id="scCodeLogin" href="/naesintest/app?to=codi" hidden>접속 코드 넣기</a>
   </div>
+
+  <section class="na-card" id="scInstall" hidden aria-labelledby="scInstallTitle">
+    <h2 id="scInstallTitle">바탕화면에 아이콘 만들기</h2>
+    <p id="scInstallText" role="status"></p>
+    <button type="button" class="na-btn sc-wide" id="scInstallBtn" hidden>바탕화면에 아이콘 만들기</button>
+  </section>
 
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
   <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
@@ -54,6 +60,15 @@
   </section>
 
   <section id="scHome" data-on="home" hidden>
+    <section class="na-card" id="scAttendance" data-tab="home" aria-labelledby="scAttendanceTitle">
+      <h2 id="scAttendanceTitle">오늘 출결</h2>
+      <p id="scAttendanceText" role="status">학원에 오면 「등원」, 갈 때 「하원」을 눌러 줘.</p>
+      <div class="sc-row">
+        <button type="button" class="na-btn" data-attendance="CHECK_IN">등원</button>
+        <button type="button" class="na-btn is-line" data-attendance="CHECK_OUT">하원</button>
+      </div>
+    </section>
+
     <section id="scAcademyLinks" data-tab="study" aria-label="학원 바로가기">
       <div class="sc-row">
         <h2 class="sc-h" id="scExamsTitle">내 시험</h2>
@@ -63,6 +78,37 @@
       <div id="scExamsBox" hidden>
         <ul class="sc-cards" id="scExams" aria-labelledby="scExamsTitle"></ul>
       </div>
+    </section>
+
+    <section class="na-card" id="scDayLog" data-tab="home" aria-labelledby="scDayLogTitle">
+      <h2 id="scDayLogTitle">오늘 공부 정리</h2>
+      <p class="na-muted">집에 가기 전에 교재·노트를 찍고 숙제를 말해 줘. 코디가 정리해서 저장할게.</p>
+      <form id="scDayLogForm">
+        <div class="sc-composer">
+          <div class="sc-thumbs" id="scDayLogThumbs" hidden></div>
+          <label for="scDayLogText" class="na-sr">오늘 배운 것과 숙제</label>
+          <textarea class="sc-comp-text" id="scDayLogText" maxlength="2000" rows="2" placeholder="예: 관계대명사 배웠고, 숙제는 워크북 40쪽"></textarea>
+          <div class="sc-comp-bar">
+            <label class="na-btn is-line sc-small" for="scDayLogPhotos">📷 사진<span class="na-sr"> 붙이기(5장까지)</span></label>
+            <input type="file" class="na-sr" id="scDayLogPhotos" accept="image/*" multiple>
+            <button type="button" class="na-btn is-line sc-small" id="scDayLogMic" hidden>🎤 말하기</button>
+            <button type="submit" class="na-btn sc-small" id="scDayLogSend">정리해 줘</button>
+          </div>
+        </div>
+      </form>
+      <p class="na-muted sc-notice">사진은 정리하는 데만 쓰고 저장하지 않아. 정리한 글은 선생님이 보고 고칠 수 있어.</p>
+      <div id="scDayLogResult" hidden>
+        <p id="scDayLogDone" role="status"></p>
+        <label for="scDayLogLearned">배운 것</label>
+        <textarea class="sc-daylog-field" id="scDayLogLearned" maxlength="300" rows="2"></textarea>
+        <label for="scDayLogHomework">다음까지 숙제</label>
+        <textarea class="sc-daylog-field" id="scDayLogHomework" maxlength="500" rows="2"></textarea>
+        <button type="button" class="na-btn is-line sc-small" id="scDayLogFix">고쳐서 저장</button>
+      </div>
+      <details id="scDayLogPast" hidden>
+        <summary>지금까지 공부한 것</summary>
+        <ul class="sc-news" id="scDayLogList"></ul>
+      </details>
     </section>
 
     <!-- 처음 안내: 처음 열었을 때만. 누르면 그 말 그대로 코디에게 묻거나 화면을 연다. -->

@@ -267,8 +267,44 @@
       return history.slice(Math.max(0, history.length - MAX_TURNS));
     },
 
-    /** 로그인이 풀렸을 때. 초대 링크는 한 번만 쓸 수 있어 새로 받아야 한다. */
-    LOGIN_LOST: '로그인이 풀렸어. 원장님께 새 초대 링크나 접속 코드를 받아 줘.',
+    /** 로그인이 풀렸을 때. 받은 초대 링크가 살아 있으면(한 달) 다시 누르면 된다. */
+    LOGIN_LOST: '로그인이 풀렸어. 원장님이 보내 준 초대 링크를 다시 눌러 줘. 안 되면 새 링크를 받아 줘.',
+
+    /** 바탕화면 아이콘 안내를 고르는 기기 구분. 이미 아이콘으로 열었으면 'installed'. */
+    installKind(ua, standalone) {
+      const u = String(ua || '');
+      if (standalone) return 'installed';
+      if (/KAKAOTALK/i.test(u)) return 'kakao';
+      if (/iPhone|iPad|iPod/i.test(u) || (/Macintosh/i.test(u) && /Mobile\//i.test(u))) return 'ios';
+      return /Android/i.test(u) ? 'android' : 'other';
+    },
+
+    /** 아이콘 만들기 안내 글. ready = 브라우저가 설치 창을 띄울 준비가 됐는지. */
+    installText(kind, ready) {
+      if (kind === 'ios') return '사파리 아래쪽 공유 버튼(□↑) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 아이폰은 이렇게 직접 눌러야 아이콘이 생겨.';
+      if (kind === 'kakao') return '카카오톡 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬·사파리에서 열어 줘.';
+      if (ready) return '아래 버튼을 누르고 「설치」를 누르면 바탕화면에 아이콘이 생겨.';
+      return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
+    },
+
+    /** 지난 공부 한 줄: 12월 23일 · 배운 것 · 숙제. */
+    logLine(item) {
+      const d = String(item.date || '').split('-');
+      return [d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일' : '', item.learned, item.homework ? '숙제: ' + item.homework : '']
+        .filter(Boolean).join(' · ');
+    },
+
+    /** 오늘 출결 한 줄. */
+    attendanceText(day) {
+      const done = [day && day.checkIn ? '등원 ' + day.checkIn : '', day && day.checkOut ? '하원 ' + day.checkOut : ''].filter(Boolean);
+      return done.length ? done.join(' · ') + ' 표시했어. 잘못 눌렀으면 선생님께 말해 줘.' : '학원에 오면 「등원」, 갈 때 「하원」을 눌러 줘.';
+    },
+
+    /** 아이폰용 주소 조각(#i=학생 링크)에서 링크 열쇠만 꺼낸다. 모양이 다르면 빈 값. */
+    inviteKey(hash) {
+      const m = /^#i=([A-Za-z0-9_-]{43})$/.exec(String(hash || ''));
+      return m ? m[1] : '';
+    },
 
     /** 「시작하기」 전에 빠진 것(없으면 빈 글). age는 고른 값, 만 14세 미만이면 보호자 확인이 있어야 한다. */
     consentMissing(age, guardian) {
@@ -1194,8 +1230,45 @@
     });
   }
 
+  let inviteKey = '';
+
+  function installKind() {
+    const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+    return SC.installKind(navigator.userAgent, !!standalone);
+  }
+
+  /** 바탕화면 아이콘 만들기: 들어오자마자 맨 위에 보인다. 브라우저 규칙상 마지막 「설치」는 학생이 누른다. */
+  function showInstall() {
+    const kind = installKind();
+    $('scInstall').hidden = kind === 'installed' || kind === 'other' && !deferredInstall;
+    $('scInstallText').textContent = SC.installText(kind, !!deferredInstall);
+    $('scInstallBtn').hidden = !deferredInstall && kind !== 'kakao';
+    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '바탕화면에 아이콘 만들기';
+  }
+
+  async function install() {
+    if (installKind() === 'kakao') { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(inviteKey ? location.origin + '/s/' + inviteKey : location.href); return; }
+    if (!deferredInstall) return;
+    const asked = deferredInstall;
+    deferredInstall = null;
+    asked.prompt();
+    await asked.userChoice.catch(() => null);
+    showInstall();
+  }
+
+  /** 아이폰: 홈 화면 앱은 사파리와 로그인이 따로라, 아이콘이 학생 링크로 열리게 설치 정보를 바꾼다. */
+  function linkAppleIcon() {
+    let key = SC.inviteKey(location.hash);
+    try {
+      if (key) sessionStorage.setItem('scInviteKey', key); else key = SC.inviteKey('#i=' + sessionStorage.getItem('scInviteKey'));
+    } catch (e) { /* 저장이 막혀도 이번 화면에서는 쓴다 */ }
+    if (SC.inviteKey(location.hash)) window.history.replaceState(null, '', location.pathname + location.search);
+    inviteKey = key;
+    if (key) document.querySelector('link[rel="manifest"]').href = '/s/' + key + '.webmanifest';
+  }
+
   async function openStep(id) {
-    if (id === 'PHONE_HOME' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
+    if (id === 'PHONE_HOME' && deferredInstall) { install(); return; }
     if (id === 'PHONE_NOTIFY' && 'Notification' in window) { await Notification.requestPermission(); return; }
     if (id === 'PHONE_FOCUS' && /Android/i.test(navigator.userAgent)) {
       location.href = 'intent:#Intent;action=android.settings.ZEN_MODE_SETTINGS;end';
@@ -1302,15 +1375,86 @@
   }
   if ($('scUpdate')) {
     $('scUpdate').addEventListener('click', () => location.reload());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); loadAttendance(); } });
     setInterval(checkUpdate, 15 * 60 * 1000);
   }
 
   /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
+  let logId = null;
+
+  function showLog(item, message) {
+    logId = item.id;
+    $('scDayLogDone').textContent = message;
+    $('scDayLogLearned').value = item.learned || '';
+    $('scDayLogHomework').value = item.homework || '';
+    $('scDayLogResult').hidden = false;
+  }
+
+  async function loadLogs() {
+    try {
+      const items = (await call('/study-log')).items || [];
+      $('scDayLogPast').hidden = !items.length;
+      $('scDayLogList').replaceChildren(...items.map(item => {
+        const li = document.createElement('li');
+        li.textContent = SC.logLine(item);
+        return li;
+      }));
+    } catch (e) { /* 지난 기록은 다음에 */ }
+  }
+
+  async function sendLog() {
+    const text = $('scDayLogText').value.trim();
+    const files = Array.from($('scDayLogPhotos').files || []);
+    if (!text && !files.length) { status('오늘 공부한 것을 찍거나 말해 줘.'); return; }
+    if (files.length > 5) { status('사진은 한 번에 5장까지 보낼 수 있어.'); return; }
+    const body = new FormData();
+    if (text) body.append('text', text);
+    files.forEach(f => body.append('photos', f));
+    const send = $('scDayLogSend');
+    const locked = [send, $('scDayLogText'), $('scDayLogPhotos'), $('scDayLogMic'), $('scDayLogFix')];
+    locked.forEach(x => { x.disabled = true; }); send.textContent = '정리하는 중…';
+    status('');
+    try {
+      showLog(await call('/study-log', { method: 'POST', body }), '정리해서 저장했어! 틀린 곳이 있으면 고쳐 줘.');
+      $('scDayLogText').value = ''; $('scDayLogPhotos').value = ''; showThumbs('scDayLogPhotos', 'scDayLogThumbs');
+      loadLogs();
+    } catch (e) { status(e.message, sendLog); }
+    finally { locked.forEach(x => { x.disabled = false; }); send.textContent = '정리해 줘'; }
+  }
+
+  async function fixLog() {
+    try {
+      showLog(await call('/study-log/' + logId, json('PUT', { learned: $('scDayLogLearned').value, homework: $('scDayLogHomework').value })), '고쳐서 저장했어!');
+      loadLogs();
+    } catch (e) { status(e.message); }
+  }
+
+  /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
+  function loadAttendance() {
+    if (home && home.consented) call('/attendance').then(showAttendance).catch(() => { /* 버튼은 그대로 쓸 수 있다 */ });
+  }
+
+  function showAttendance(day) {
+    $('scAttendanceText').textContent = SC.attendanceText(day);
+    document.querySelectorAll('[data-attendance]').forEach(b => {
+      b.disabled = !!(b.dataset.attendance === 'CHECK_IN' ? day.checkIn : day.checkOut);
+    });
+  }
+
+  async function markAttendance(button) {
+    const label = button.textContent;
+    if (!window.confirm('지금 「' + label + '」으로 표시할까?')) return;
+    button.disabled = true;
+    try { showAttendance(await call('/attendance', json('POST', { eventType: button.dataset.attendance }))); }
+    catch (e) { button.disabled = false; status(e.message); }
+  }
+
   function showHome() {
     render();
     showWrongCount();
     if (!home.consented) return;
+    loadAttendance();
+    loadLogs();
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
@@ -1368,7 +1512,19 @@
       $('scAdmText').value = '';
       askAdmissions(text);
     });
-    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+    $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
+    $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
+    $('scDayLogFix').addEventListener('click', fixLog);
+    linkAppleIcon();
+    document.querySelectorAll('[data-attendance]').forEach(b => b.addEventListener('click', () => markAttendance(b)));
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstall(); });
+    window.addEventListener('appinstalled', () => {
+      deferredInstall = null;
+      $('scInstallText').textContent = '아이콘을 만들었어! 이제 바탕화면의 「학원 코디」를 누르면 바로 들어와.';
+      $('scInstallBtn').hidden = true;
+    });
+    $('scInstallBtn').addEventListener('click', install);
+    showInstall();
     $('scRetry').addEventListener('click', () => { const again = lastAction; status(''); if (again) again(); });
     document.querySelectorAll('input[name="scAge"]').forEach(r => r.addEventListener('change', () => {
       $('scGuardianRow').hidden = r.value !== 'under14' || !r.checked;
@@ -1402,6 +1558,14 @@
     });
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (Speech) {
+      $('scDayLogMic').hidden = false;
+      $('scDayLogMic').addEventListener('click', () => {
+        const rec = new Speech();
+        rec.lang = 'ko-KR';
+        rec.onresult = ev => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + ev.results[0][0].transcript).trim(); };
+        rec.onerror = () => status('말을 잘 못 들었어. 다시 눌러 줘.');
+        rec.start();
+      });
       $('scMic').hidden = false;
       $('scMic').addEventListener('click', () => {
         const rec = new Speech();

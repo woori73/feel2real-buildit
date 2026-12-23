@@ -2,7 +2,7 @@
 
 (function () {
   const SI = {
-    /** 카카오톡 안에서 열렸는가. 여기서 입장하면 한 번뿐인 링크만 쓰고 홈 화면 설치를 못 한다. */
+    /** 카카오톡 안에서 열렸는가. 여기서 입장하면 홈 화면 설치를 못 한다. */
     inKakao(ua) { return /KAKAOTALK/i.test(String(ua || "")); },
     /** 같은 링크를 기본 브라우저(크롬·사파리)로 다시 여는 카카오톡 공식 주소. */
     externalUrl(href) { return "kakaotalk://web/openExternal?url=" + encodeURIComponent(String(href || "")); }

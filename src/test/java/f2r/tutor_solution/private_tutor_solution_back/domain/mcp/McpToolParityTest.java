@@ -471,7 +471,7 @@ class McpToolParityTest {
     assertThat(hello.path("serverInfo").path("name").asText()).isEqualTo("F2R 지피지기");
     assertThat(hello.path("instructions").asText()).isEqualTo(McpServerGuide.JIPIJIGI);
     assertThat(tools.valueStream().map(t -> t.path("name").asText()).toList())
-        .containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read");
+        .containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read", "newstart_result_save");
     assertThat(denied.path("isError").asBoolean()).isTrue();
     assertThat(denied.toString()).contains("tool_not_granted");
   }
