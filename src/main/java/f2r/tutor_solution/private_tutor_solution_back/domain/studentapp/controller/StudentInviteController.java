@@ -6,7 +6,6 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpOAuth;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
-import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppLoginThrottle;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,7 +30,6 @@ import org.springframework.web.servlet.view.RedirectView;
 @RequiredArgsConstructor
 public class StudentInviteController {
   private final StudentInvites invites;
-  private final StudentAppLoginThrottle throttle;
   private final JwtTokenProvider tokens;
   private final JwtProperties properties;
   private final McpOAuth oauth;
@@ -51,10 +49,10 @@ public class StudentInviteController {
   RedirectView redeem(@PathVariable String code, HttpServletRequest request, HttpServletResponse response) {
     privateHeaders(response);
     if (!sameOrigin(request)) return redirect("/s/expired");
-    var attempt = throttle.authenticate(request.getRemoteAddr(), System.currentTimeMillis(), () -> invites.redeem(code));
-    if (attempt.limited()) return redirect("/s/wait");
-    if (attempt.value().isEmpty()) return redirect("/s/expired");
-    StudentAppController.startSession(attempt.value().orElseThrow(), tokens, properties, response);
+    // 링크 열쇠는 맞혀 볼 수 없게 길어 횟수를 세지 않는다. 학원 와이파이를 함께 쓰는 학생들이 같이 막히지 않게 한다.
+    var student = invites.redeem(code);
+    if (student.isEmpty()) return redirect("/s/expired");
+    StudentAppController.startSession(student.orElseThrow(), tokens, properties, response);
     // 카카오톡 안 화면·크롬·삼성 인터넷·아이폰 홈 화면 앱은 로그인이 서로 따로라, 아이콘이 이 링크로 열리도록 주소 조각으로만 넘긴다(서버 로그에 남지 않음).
     return redirect(StudentAppCodeService.CODI_PATH + (separateLogin(request.getHeader(HttpHeaders.USER_AGENT)) ? "#i=" + code : ""));
   }
@@ -70,7 +68,7 @@ public class StudentInviteController {
   @ResponseBody
   Map<String, Object> manifest(@PathVariable String code, HttpServletResponse response) {
     privateHeaders(response);
-    return Map.of("name", "F2R 학원 전용 코디", "short_name", "학원 코디", "start_url", "/s/" + code, "scope", "/",
+    return Map.of("id", StudentAppCodeService.CODI_PATH, "name", "F2R 학원 전용 코디", "short_name", "학원 코디", "start_url", "/s/" + code, "scope", "/",
         "display", "standalone", "background_color", "#F6F7F9", "theme_color", "#2D6590", "lang", "ko",
         "icons", List.of(Map.of("src", "/img/pwa/exam-192.png", "sizes", "192x192", "type", "image/png"),
             Map.of("src", "/img/pwa/exam-512.png", "sizes", "512x512", "type", "image/png")));

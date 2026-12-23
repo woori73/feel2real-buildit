@@ -126,7 +126,7 @@ public class SecurityConfig {
           veAgentTokenServiceProvider,
       // AI AGENT 제작소 진입 가드(UserRepository 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<StudioAccessGuard> studioAccessGuardProvider,
-      // 재원생 앱(/naesintest/app) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
+      // 학생 앱(/student) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<
               f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService>
           studentAppCodeServiceProvider,
@@ -511,7 +511,7 @@ public class SecurityConfig {
             .requestMatchers("/naesintest", "/naesintest/school/**", "/naesintest/pre-high")
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
-            .requestMatchers("/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers("/student", "/naesintest/app", "/naesintest/app/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/i/*").permitAll()  // 코디 나만의 초대 링크
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()
@@ -542,7 +542,7 @@ public class SecurityConfig {
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",
-                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-naesintest.json", "/manifest-codi-student.json",
+                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-student.json",
                 "/sw.js", "/offline.html").permitAll()
 
             // 인증 관련 public API

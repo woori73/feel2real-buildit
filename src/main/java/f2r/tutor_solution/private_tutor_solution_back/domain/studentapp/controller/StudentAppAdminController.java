@@ -53,7 +53,7 @@ public class StudentAppAdminController {
       @PathVariable Long studentId) {
     access.requireAllowedBusiness(p, businessId);
     IssuedCode issued = codes.issue(businessId, studentId, p.userId());
-    String url = ServletUriComponentsBuilder.fromCurrentContextPath().path(StudentAppCodeService.APP_PATH).toUriString()
+    String url = ServletUriComponentsBuilder.fromCurrentContextPath().path(StudentAppCodeService.CODI_PATH).toUriString()
         + "#code=" + issued.code();
     return Map.of("code", issued.display(), "appUrl", url, "qrSvg", QrSvg.of(url), "status", issued.status());
   }

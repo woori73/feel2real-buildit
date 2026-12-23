@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>F2R 학원 전용 코디</title>
-  <!-- 재원생 파일럿(2026-12-26). 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
-  <link rel="manifest" href="/manifest-codi-student.json">
+  <!-- 재원생 파일럿(2026-12-26). 학생 앱(/student). 디지털 모의고사와 주소·설치·로그인이 따로다. 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
+  <link rel="manifest" href="/manifest-student.json">
   <meta name="theme-color" content="#ffffff">
   <link rel="apple-touch-icon" href="/img/pwa/exam-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,7 +19,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261223-link"></script>
+  <script defer src="/js/student_codi.js?v=20261223-install"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
@@ -32,13 +32,16 @@
   <div class="sc-status" id="scStatus" role="status" aria-live="polite" hidden>
     <span id="scStatusText"></span>
     <button type="button" class="na-btn is-line sc-small" id="scRetry" hidden>다시 시도</button>
-    <a class="na-btn is-line sc-small" id="scCodeLogin" href="/naesintest/app?to=codi" hidden>접속 코드 넣기</a>
+    <form id="scCodeLogin" class="sc-row" autocomplete="off" hidden>
+      <input id="scCode" aria-label="접속 코드" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="예: AB12-CD34" required>
+      <button type="submit" class="na-btn is-line sc-small">들어가기</button>
+    </form>
   </div>
 
   <section class="na-card" id="scInstall" hidden aria-labelledby="scInstallTitle">
-    <h2 id="scInstallTitle">바탕화면에 아이콘 만들기</h2>
+    <h2 id="scInstallTitle">학생 앱 설치</h2>
     <p id="scInstallText" role="status"></p>
-    <button type="button" class="na-btn sc-wide" id="scInstallBtn" hidden>바탕화면에 아이콘 만들기</button>
+    <button type="button" class="na-btn sc-wide" id="scInstallBtn" hidden>설치</button>
   </section>
 
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
@@ -57,6 +60,7 @@
       <span>(보호자) 학생의 코디 사용과, 서비스 개선을 위한 익명 사용 기록 수집에 동의합니다. 학생이 「학교 자료 올리기」·「수행평가 도움」으로 보낸 사진과 도움 기록은 학원에 보관되어 원장·선생님이 수업 자료로 쓰는 것에도 동의합니다. 연락처는 받지 않아요.</span>
     </label>
     <button type="button" class="na-btn sc-wide" id="scConsentBtn">시작하기</button>
+    <p><a href="/naesintest/app?exams=1">시험만 보기</a></p>
   </section>
 
   <section id="scHome" data-on="home" hidden>
@@ -197,7 +201,7 @@
       <div class="sc-tiles">
         <button type="button" class="sc-tile" id="scWrongNote" data-feature="WRONG_NOTE_OPEN"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></svg><span>오답노트</span></button>
         <a class="sc-tile" id="scCsat" href="/csat/2027-english"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg><span>수능 해설·자료</span></a>
-        <a class="sc-tile" href="/naesintest/app" data-feature-link="EXAM_APP"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg><span>배정된 시험</span></a>
+        <a class="sc-tile" href="/naesintest/app?exams=1" data-feature-link="EXAM_APP"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg><span>배정된 시험</span></a>
       </div>
     </section>
 

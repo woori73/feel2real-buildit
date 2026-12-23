@@ -136,6 +136,7 @@ public class PhoneIntentTest {
     // then
     assertTrue(PhoneIntent.trustedPath("/codi"));
     assertTrue(PhoneIntent.trustedPath("/naesintest/app/codi"));
+    assertTrue(PhoneIntent.trustedPath("/student"));
     assertFalse(PhoneIntent.trustedPath("/naesintest/app"));
     assertFalse(PhoneIntent.trustedPath("/codi/../admin"));
     assertFalse(PhoneIntent.trustedPath(null));

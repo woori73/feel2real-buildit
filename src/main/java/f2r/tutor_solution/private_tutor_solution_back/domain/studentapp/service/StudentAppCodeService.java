@@ -31,9 +31,8 @@ public class StudentAppCodeService {
 
   static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   static final int LENGTH = 8;
-  public static final String APP_PATH = "/naesintest/app";
-  /** F2R 학원 전용 코디(재원생 파일럿 2026-12-26). 초대 링크로 들어온 학생의 첫 화면. */
-  public static final String CODI_PATH = "/naesintest/app/codi";
+  /** 학생 앱 주소. 디지털 모의고사와 따로다. */
+  public static final String CODI_PATH = "/student";
 
   private final StudentAppCodeRepository codes;
   private final EasyStudentRepository students;
@@ -57,11 +56,11 @@ public class StudentAppCodeService {
     static final CodeStatus NONE = new CodeStatus(false, null, null, null);
   }
 
-  /** 새 코드를 발급한다. 사용 중인 코드가 있으면 먼저 폐기한다(재발급). */
+  /** 새 코드를 발급한다. 이전 코드로 받은 학생 링크와 로그인은 새 코드로 이어진다(원장 지시 2026-12-23). */
   public IssuedCode issue(Long businessId, Long studentId, Long issuerUserId) {
     lockEnrolled(studentId);
     LocalDateTime now = LocalDateTime.now();
-    codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).forEach(c -> c.revoke(now));
+    codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).forEach(c -> c.replace(now));
     String code;
     String hash;
     do {
@@ -69,14 +68,16 @@ public class StudentAppCodeService {
       hash = hash(code);
     } while (codes.findByCodeHash(hash).isPresent());
     StudentAppCode saved = codes.save(new StudentAppCode(businessId, studentId, hash, code.substring(LENGTH - 2), issuerUserId, now));
-    return new IssuedCode(code, display(code), APP_PATH + "#code=" + code, status(saved));
+    return new IssuedCode(code, display(code), CODI_PATH + "#code=" + code, status(saved));
   }
 
   /** 사용 중인 코드를 폐기한다. 이미 로그인한 앱도 다음 요청부터 막힌다. */
   public CodeStatus revoke(Long businessId, Long studentId) {
     students.findLockedByStudentId(studentId);
     LocalDateTime now = LocalDateTime.now();
-    codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).forEach(c -> c.revoke(now));
+    for (String status : java.util.List.of(StudentAppCode.ACTIVE, StudentAppCode.REPLACED)) {
+      codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, status).forEach(c -> c.revoke(now));
+    }
     return CodeStatus.NONE;
   }
 
@@ -100,18 +101,25 @@ public class StudentAppCodeService {
   public Optional<StudentAppCode> login(String raw) {
     String code = normalize(raw);
     if (code == null) return Optional.empty();
-    Optional<StudentAppCode> found = codes.findByCodeHash(hash(code)).filter(StudentAppCode::isActive)
+    Optional<StudentAppCode> found = codes.findByCodeHash(hash(code)).flatMap(this::current)
         .filter(c -> isEnrolled(c.getStudentId()));
     found.ifPresent(c -> c.touch(LocalDateTime.now()));
     return found;
   }
 
-  /** 앱 요청마다 확인: 코드가 아직 사용 중이고 같은 학생이며 재원 중인지. */
+  /** 앱 요청마다 확인: 코드가 아직 사용 중이고(재발급됐으면 새 코드로 이어서) 같은 학생이며 재원 중인지. */
   @Transactional(readOnly = true)
   public Optional<StudentAppCode> activeSession(Long codeId, Long studentId) {
     if (codeId == null || studentId == null) return Optional.empty();
-    return codes.findById(codeId).filter(StudentAppCode::isActive)
-        .filter(c -> studentId.equals(c.getStudentId())).filter(c -> isEnrolled(c.getStudentId()));
+    return codes.findById(codeId).filter(c -> studentId.equals(c.getStudentId())).flatMap(this::current)
+        .filter(c -> isEnrolled(c.getStudentId()));
+  }
+
+  /** 사용 중이면 그 코드, 재발급으로 바뀐 코드면 같은 학생의 지금 코드. 폐기했으면 빈 값. */
+  private Optional<StudentAppCode> current(StudentAppCode code) {
+    if (code.isActive()) return Optional.of(code);
+    return StudentAppCode.REPLACED.equals(code.getStatus())
+        ? activeCode(code.getBusinessId(), code.getStudentId()) : Optional.empty();
   }
 
   String generate() {

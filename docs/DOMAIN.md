@@ -1,7 +1,7 @@
 ## 학생 초대 (V1159)
 
 - `users.codi_student_invite`가 NULL이면 기본 켜짐이다.
-- `student_invite_batches`에 사업체, 선택 배정, 제목, 마감(KST), 카드 공유 만료와 링크 입장 만료(둘 다 30일, V1262)를 UTC 기준으로 저장한다. `student_invite_links`는 대상 학생·가린 이름·상태와 학생 앱 코드 ID, 별도 난수 토큰의 SHA-256, AES-GCM 암호문을 저장한다.
+- `student_invite_batches`에 사업체, 선택 배정, 제목, 마감(KST), 카드 공유 만료와 링크 입장 만료(둘 다 10년 = 사실상 기한 없음, V1264. V1264는 원장 지시로 2026-12-23에 만든 링크도 끝낸다)를 UTC 기준으로 저장한다. `student_invite_links`는 대상 학생·가린 이름·상태와 학생 앱 코드 ID, 별도 난수 토큰의 SHA-256, AES-GCM 암호문을 저장한다.
 - AES-GCM 키는 환경변수 `STUDENT_INVITE_ENCRYPTION_KEY`를 쓰며, 미설정이면 JWT 비밀에서 용도별 키를 파생하고 시작 로그에 경고를 남긴다. 매번 다른 nonce를 쓰고 카드·학생을 암호문에 묶는다.
 - 24시간이 지나면 카드 조회 및 1분 주기 정리에서 암호문을 삭제한다. 첫 성공 입장, 7일 경과, 같은 사업체·학생에게 새 링크 발급 시 토큰 해시와 암호문을 정리한다. 학생 앱 접속 코드의 유효성은 계속 별도로 확인한다.
 
@@ -1946,9 +1946,9 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 ## 재원생 앱(디지털 모의고사) — student_app_codes / student_exam_assignments / student_exam_results / student_exam_viewers (V1126, 2026-11-21)
 
-홈페이지 개편 지시서 6번. 재원생이 휴대폰에 학생용 앱(PWA, `/naesintest/app`, manifest `manifest-naesintest.json` — 원장 앱과 따로)을 설치하고 원장이 발급한 접속 코드로만 들어온다. 이름·연락처는 받지 않는다. 사용자 결정(2026-11-21): 코드 재발급·폐기 가능 / 학생이 그만두어도 응시 기록은 남김 / '새 응시 기록'은 원장과 원장이 지정한 사람만.
+홈페이지 개편 지시서 6번. 재원생이 휴대폰에 학생용 앱(PWA, `/student`, manifest `manifest-student.json` — 원장 앱·디지털 모의고사와 따로)을 설치하고 원장이 발급한 접속 코드로만 들어온다. 이름·연락처는 받지 않는다. 사용자 결정(2026-11-21): 코드 재발급·폐기 가능 / 학생이 그만두어도 응시 기록은 남김 / '새 응시 기록'은 원장과 원장이 지정한 사람만.
 
-- `student_app_codes`: `code_id` PK, `business_id` FK, `student_id` FK(easy_students), `code_hash` CHAR(64) UNIQUE(SHA-256, 원문 저장 안 함), `code_tail`(끝 2글자 표시용), `status` ACTIVE/REVOKED, `issued_by`, `issued_at`, `revoked_at`, `last_used_at`. 학생마다 ACTIVE 하나(재발급하면 이전 코드 REVOKED). 코드 8글자(0·O·1·I 제외). 로그인은 재원 중(ENROLLED) 학생만. 삭제 없음.
+- `student_app_codes`: `code_id` PK, `business_id` FK, `student_id` FK(easy_students), `code_hash` CHAR(64) UNIQUE(SHA-256, 원문 저장 안 함), `code_tail`(끝 2글자 표시용), `status` ACTIVE/REPLACED/REVOKED, `issued_by`, `issued_at`, `revoked_at`, `last_used_at`. 학생마다 ACTIVE 하나(재발급하면 이전 코드는 REPLACED이며 이전 링크·로그인이 새 코드로 이어진다. 폐기하면 모두 REVOKED로 막힌다, V1264). 코드 8글자(0·O·1·I 제외). 로그인은 재원 중(ENROLLED) 학생만. 삭제 없음.
 - `student_exam_assignments`: `assignment_id` PK, `business_id`, `student_id`, `exam_code`(tp_exams PUBLISHED — kind NAESIN·TOEIC·PRACTICE·VOCAB·SAT, 2026-11-24 전에는 NAESIN만; 2026-12-12부터 예비고1 모의고사 1~7부 `PREHIGH-…`도 — 처음 배정할 때 그 회차만 `tp_exams.kind='PREHIGH'`·`tp_questions`로 옮겨 적는다; 스키마 변경 없음), `assigned_by`, `assigned_at`, `removed_at`(빼기 = 표시만). UNIQUE(business_id, student_id, exam_code) — 다시 넣으면 removed_at을 비운다. 2026-12-11부터 원장 배정 화면·코디 `f2r_exam_assign`에서 반/학생 묶음으로 TestPrep 세트(TOEIC·PRACTICE·VOCAB·SAT)를 고르면 학생마다 이 표에 한 줄씩 넣는다(기간 없음, 스키마 변경 없음). 디지털 모의고사(NAESIN)는 `tp_exam_assignments` 버전 배정을 쓴다.
 - `student_exam_results`: `result_id` PK, `business_id`, `student_id`, `attempt_id` UNIQUE FK(tp_attempts), `grading_id` FK NULL(easy_grading_records, ON DELETE SET NULL), `exam_code`, `exam_title`, `attempt_no`(같은 회차 몇 번째 응시), `started_at`, `submitted_at`, `duration_sec`, `score`/`max_score`(배점 합), `total_count`, `correct_count`, `wrong_items` TEXT JSON `[{no, topic, reason}]`(topic = 해설의 '어법 포인트' 또는 첫 줄 유형, reason = 내 답·정답), `checked_by`/`checked_at`(NULL이면 '새 응시 기록'), `created_at`. 제출하면 바로 만들어지고 지우는 기능은 없다(퇴원 후에도 남음).
 - `student_exam_results` 예비고1 기록 (V1224, 2026-12-12 원장 승인 「예비고1 응시를 새 응시 기록에」): `attempt_id`를 NULL 허용으로 바꾸고(예비고1 응시는 `tp_attempts`가 없다 — 브라우저 세션 응시), `attempt_key` VARCHAR(64) NULL UNIQUE(예비고1 세션 응시 UUID — 같은 응시는 한 줄), `answer_sheet` MEDIUMTEXT NULL(JSON `[{section READING/WORD/GRAMMAR/VOCAB, number, chosen(0=무응답), answer}]`, 시험지 순서)을 더했다. 예비고1 줄은 `attempt_id` NULL·`attempt_key`·`answer_sheet`가 있고 `exam_code` = `prehigh:p{부}:r{회}`(3부 `prehigh:p3:{exam}`), `grading_id` NULL(학생부 채점 기록은 만들지 않는다). 해설은 `answer_sheet` + 현재 문항 자료로 다시 만든다. 학원 연결 = `enrolled_signup_approvals.used_by`가 로그인 회원이고 `used_at`이 있으며 재원생 ENROLLED·사업체 active(가장 최근 연결 하나). 틀린 문항 점검(`student_exam_item_checks`)의 `question_id`는 시험지 순서 번호 1..N이다. 기존 시험 줄(`attempt_id` 있음)은 그대로다.
@@ -1974,7 +1974,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 ## 학원 전용 코디(학생용 파일럿) — student_codi_* (V1202, 2026-12-26 파일럿)
 
-재원생이 초대 링크(`/s/{code}`)로 들어오면 `/naesintest/app/codi`(「F2R 학원 전용 코디」)가 첫 화면이다. 학생 식별은 접속 코드(`student_app_codes`)로만 정하며, 학생 API는 학생·사업체 번호를 받지 않는다. 학원 학생부(`EasyLessonRecordService.studentBook`)에서는 학생 본인의 수업 범위·다음 숙제·약점만 읽는다(원장 메모·출결·다른 학생 없음). 대화 원문과 사진은 서버에 저장하지 않는다.
+재원생이 초대 링크(`/s/{code}`)로 들어오면 `/student`(학생 앱)가 첫 화면이다. 학생 식별은 접속 코드(`student_app_codes`)로만 정하며, 학생 API는 학생·사업체 번호를 받지 않는다. 학원 학생부(`EasyLessonRecordService.studentBook`)에서는 학생 본인의 수업 범위·다음 숙제·약점만 읽는다(원장 메모·출결·다른 학생 없음). 대화 원문과 사진은 서버에 저장하지 않는다.
 
 - `student_codi_profiles`: `profile_id` PK, `business_id`, `student_id`, `anon_id` VARCHAR(16) UNIQUE(리포트·사용 기록용 익명 ID, 학생이 기록을 지우면 새로 바뀜), `nickname`(학생이 정한 별명, 표시 허락용), `credit_ok`(「○○ 학생 제안으로 만들었어요」에 별명 표시 허락), `beta_ok`, `promo_ok`(홍보용 성과 요약 포함 허락), `consent_kind` SELF/GUARDIAN/ACADEMY_PAPER(만 14세 미만은 보호자 확인 또는 원장이 서면 동의 확인), `consent_at`, `exam_title`·`exam_date`(학생이 입력한 다음 시험), `created_at`, `first_use_at`, `feature_flags` VARCHAR(200)(V1254 학생별 기능 스위치: 원장이 켜고 끈 기능 중 기본값과 다른 것만 `+KEY,-KEY`로, NULL이면 모두 기본값. 키는 `StudentCodiFeatures.SWITCHES`: STUDY 비슷한 문제·오답노트, ADMISSIONS 입시상담·입시 뉴스). UNIQUE(business_id, student_id).
 - `student_codi_events`: 익명 사용 기록 원본. `anon_id`, `grade`, `feature`(정해진 기능 이름만), `channel` BUTTON/PHOTO/TYPED/VOICE, `outcome` OK/FAIL/ABANDON, `latency_ms`, 토큰 수, `cost_milliwon`, `created_at`. 대화 원문·사진 없음. 보관: 파일럿 끝(`buildit.student-codi.pilot-end`) + `retention-days`(기본 90일)가 지나면 매일 새벽 삭제. 학생이 「내 기록 지우기」로 직접 삭제 가능.

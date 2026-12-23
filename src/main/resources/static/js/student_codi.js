@@ -267,8 +267,8 @@
       return history.slice(Math.max(0, history.length - MAX_TURNS));
     },
 
-    /** 로그인이 풀렸을 때. 받은 초대 링크가 살아 있으면(한 달) 다시 누르면 된다. */
-    LOGIN_LOST: '로그인이 풀렸어. 원장님이 보내 준 초대 링크를 다시 눌러 줘. 안 되면 새 링크를 받아 줘.',
+    /** 로그인이 풀렸을 때. 이 화면에서 바로 접속 코드를 넣는다. */
+    LOGIN_LOST: '원장님께 받은 접속 코드를 넣어 줘.',
 
     /** 바탕화면 아이콘 안내를 고르는 기기 구분. 이미 아이콘으로 열었으면 'installed'. */
     installKind(ua, standalone) {
@@ -283,7 +283,7 @@
     installText(kind, ready) {
       if (kind === 'ios') return '사파리 아래쪽 공유 버튼(□↑) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 아이폰은 이렇게 직접 눌러야 아이콘이 생겨.';
       if (kind === 'kakao') return '카카오톡 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬·사파리에서 열어 줘.';
-      if (ready) return '아래 버튼을 누르고 「설치」를 누르면 바탕화면에 아이콘이 생겨.';
+      if (ready) return '「설치」를 누르면 바탕화면에 아이콘이 생겨. 다음부터는 아이콘만 누르면 돼.';
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
 
@@ -311,6 +311,12 @@
     attendanceText(day) {
       const done = [day && day.checkIn ? '등원 ' + day.checkIn : '', day && day.checkOut ? '하원 ' + day.checkOut : ''].filter(Boolean);
       return done.length ? done.join(' · ') + ' 표시했어. 잘못 눌렀으면 선생님께 말해 줘.' : '학원에 오면 「등원」, 갈 때 「하원」을 눌러 줘.';
+    },
+
+    /** 주소 조각(#code=ab12-cd34)이나 입력한 글 → 'AB12CD34'. 형식이 틀리면 빈 값(서버 StudentAppCodeService.normalize와 같은 규칙). */
+    loginCode(raw) {
+      const v = String(raw || '').replace(/^#code=/, '').toUpperCase().replace(/[\s-]/g, '');
+      return /^[A-HJ-NP-Z2-9]{8}$/.test(v) ? v : '';
     },
 
     /** 아이폰용 주소 조각(#i=학생 링크)에서 링크 열쇠만 꺼낸다. 모양이 다르면 빈 값. */
@@ -1256,7 +1262,7 @@
     $('scInstall').hidden = kind === 'installed' || kind === 'other' && !deferredInstall;
     $('scInstallText').textContent = SC.installText(kind, !!deferredInstall);
     $('scInstallBtn').hidden = !deferredInstall && kind !== 'kakao';
-    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '바탕화면에 아이콘 만들기';
+    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '설치';
   }
 
   async function install() {
@@ -1277,7 +1283,7 @@
     } catch (e) { /* 저장이 막혀도 이번 화면에서는 쓴다 */ }
     if (SC.inviteKey(location.hash)) window.history.replaceState(null, '', location.pathname + location.search);
     inviteKey = key;
-    if (key) document.querySelector('link[rel="manifest"]').href = '/s/' + key + '.webmanifest';
+    if (key) document.querySelector('link[rel="manifest"]').href = `/s/${key}.webmanifest`;
   }
 
   async function openStep(id) {
@@ -1604,7 +1610,30 @@
     }
   }
 
+  /** 접속 코드로 이 화면에서 바로 로그인한다. 다른 화면으로 보내지 않는다. */
+  async function loginByCode(raw) {
+    const code = SC.loginCode(raw);
+    if (!code) { $('scStatusText').textContent = '코드는 8글자야(예: AB12-CD34).'; return; }
+    try {
+      const res = await fetch('/api/naesintest/app/login', Object.assign({ credentials: 'same-origin' }, json('POST', { code })));
+      if (!res.ok) { $('scStatusText').textContent = '코드가 맞지 않아. 다시 확인해 줘.'; return; }
+      try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 다른 학생 링크로 아이콘이 만들어지지 않게 지운다 */ }
+      inviteKey = '';
+      status('');
+      await load();
+    } catch (e) { $('scStatusText').textContent = SC.failureText(0); }
+  }
+
+  async function boot() {
+    const code = /^#code=/.test(location.hash) ? location.hash : '';
+    wire();
+    if (code) window.history.replaceState(null, '', location.pathname + location.search); // 코드를 주소창에 남기지 않는다
+    await load();
+    if (code) await loginByCode(code);
+  }
+
   function wire() {
+    $('scCodeLogin').addEventListener('submit', e => { e.preventDefault(); loginByCode($('scCode').value); });
     document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
     $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
     // 코디 비서실장 칸: 이미 있는 기능을 그대로 부른다(보내기·저장은 학생이 직접).
@@ -1785,5 +1814,5 @@
     }, over);
   }
 
-  document.addEventListener('DOMContentLoaded', () => { wire(); load(); });
+  document.addEventListener('DOMContentLoaded', boot);
 })();

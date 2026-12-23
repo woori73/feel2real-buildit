@@ -82,7 +82,7 @@ class StudentCodiToolsTest {
     // then
     var json = new ObjectMapper().readTree(out);
     assertThat(json.path("exams").get(0).path("status").asText()).isEqualTo("NOT_STARTED");
-    assertThat(json.path("exams").get(0).path("link").asText()).isEqualTo("/naesintest/app");
+    assertThat(json.path("exams").get(0).path("link").asText()).isEqualTo("/student");
     assertThat(json.path("exams").get(1).path("status").asText()).isEqualTo("IN_PROGRESS");
     assertThat(json.path("exams").get(1).path("link").asText()).isEqualTo("/naesintest/app/run?attempt=55");
     assertThat(json.path("exams").get(2).path("status").asText()).isEqualTo("SUBMITTED");

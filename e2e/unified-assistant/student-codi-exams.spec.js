@@ -54,7 +54,7 @@ test('given 배정된 iBT 세트와 제출한 TOEIC 세트 when 학생 코디를
   await mockApi(page, asked, started);
 
   // when
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
 
   // then
   const box = page.locator('#scExams');
@@ -81,7 +81,7 @@ test('given 배정된 iBT 세트 when 시험 보기를 누르면 then 기존 tp-
   // given
   const started = [];
   await mockApi(page, [], started);
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
   await expect(page.locator('#scExams li')).toHaveCount(3);
   await page.waitForLoadState('networkidle');
 
@@ -123,7 +123,7 @@ test('영어 한 과목만 배정된 학생이 홈에서 제출하고 틀린 7�
     } });
     return r.fulfill({ status: 403 });
   });
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
   // 자기 학원 주소가 내려오지 않으면 다른 학원으로 보내지 않고 버튼을 숨긴다.
   await expect(page.locator('#scAcademyUrl')).toBeHidden();
   await expect(page.locator('#scExams li')).toHaveCount(1);
@@ -152,10 +152,10 @@ test('새 버전이 있어도 대기 중인 문항 질문을 중단하거나 다
     await waiting;
     await r.fulfill({ json: explanation });
   });
-  await page.goto('/naesintest/app/codi?attempt=41&q=3');
+  await page.goto('/student?attempt=41&q=3');
   await expect.poll(() => calls).toBe(1);
-  await expect(page).toHaveURL(/\/app\/codi$/);
-  await page.route('**/naesintest/app/codi', r => r.request().isNavigationRequest() ? r.fallback()
+  await expect(page).toHaveURL(/\/student$/);
+  await page.route('**/student', r => r.request().isNavigationRequest() ? r.fallback()
     : r.fulfill({ contentType:'text/html', body:'<script src="/js/student_codi.js?v=future"></script>' }));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   const update = page.locator('#scUpdate');
@@ -171,11 +171,11 @@ test('새 버전이 있어도 대기 중인 문항 질문을 중단하거나 다
 test('설치 주소와 아이콘을 확인하고 시험 목록 조회가 끊기면 새로 불러온다', async ({page}) => {
   await mockApi(page, [], []);
   await page.route('**/api/naesintest/app/me', r => r.fulfill({ status: 503 }), { times: 1 });
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
   const manifest = await page.locator('link[rel="manifest"]').getAttribute('href');
-  expect(manifest).toBe('/manifest-codi-student.json');
+  expect(manifest).toBe('/manifest-student.json');
   const data = await (await page.request.get(manifest)).json();
-  expect(data.start_url).toBe('/naesintest/app/codi');
+  expect(data.start_url).toBe('/student');
   expect(data.display).toBe('standalone');
   for (const icon of data.icons) {
     expect(icon.src).toMatch(/^\/img\/pwa\//);
@@ -188,7 +188,7 @@ test('설치 주소와 아이콘을 확인하고 시험 목록 조회가 끊기�
 test('given 다른 학원 학생 when 홈을 열면 then 자기 학원 홈페이지로 연결된다', async ({ page }) => {
   await mockApi(page, [], []);
   await page.route('**/api/naesintest/app/codi/home', r => r.fulfill({ json: { ...home, academyUrl: 'https://other.feel2real.co.kr/' } }));
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
   await expect(page.getByRole('link', { name: '학원 홈페이지' })).toHaveAttribute('href', 'https://other.feel2real.co.kr/');
 });
 
@@ -200,7 +200,7 @@ test('given 목록 조회 실패 when 다시 불러오기를 연달아 누르면
     await new Promise(done => setTimeout(done, 300));
     return r.fulfill({ json: me });
   });
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
   // 같은 버튼을 화면이 바뀌기 전에 두 번 누른 경우
   await page.getByRole('button', { name: '다시 불러오기' }).evaluate(b => { b.click(); b.click(); });
   await expect(page.locator('#scExams li')).toHaveCount(3);
@@ -212,7 +212,7 @@ test('given 목록 조회 실패 when 다시 불러오기를 연달아 누르면
 test('학생 앱은 주소와 저장소에 승인 표시가 있어도 공식 연결 없이 공유하지 않는다', async ({page}) => {
   await mockApi(page, [], []);
   await page.addInitScript(() => localStorage.setItem('shareApproved','true'));
-  await page.goto('/naesintest/app/codi?share=on');
+  await page.goto('/student?share=on');
   await page.locator('[data-go="more"]').click();
   const panel = page.locator('#scShare');
   await panel.locator('summary').click();
@@ -222,7 +222,7 @@ test('학생 앱은 주소와 저장소에 승인 표시가 있어도 공식 연
 
 for (const how of ['종료', '연결 단절']) test('가상 연습실 승인·일시정지·재승인과 ' + how, async ({page}) => {
   const requests = [];
-  const html = await (await page.request.get('/naesintest/app/codi')).text();
+  const html = await (await page.request.get('/student')).text();
   const panel = html.match(/<details [^>]*id="scShare"[\s\S]*?<\/details>/)[0];
   await page.route('**/*', route => {
     const url = route.request().url();
@@ -275,7 +275,7 @@ test('given 폭 320px 휴대폰 when 시험 버튼까지 화면을 옮기면 the
   // given
   await page.setViewportSize({ width: 320, height: 780 });
   await mockApi(page, [], []);
-  await page.goto('/naesintest/app/codi');
+  await page.goto('/student');
   await expect(page.locator('#scExams li')).toHaveCount(3);
   // when / then: 목록의 모든 버튼과 「정리해 줘」
   for (const selector of ['#scExams li button', '#scDayLogSend']) {

@@ -78,7 +78,7 @@ class HomepageAccessMySqlTest {
   }
 
   private static final List<String> PUBLIC = List.of("/", "/faq", "/privacy", "/policies/terms", "/register",
-      "/naesintest", "/naesintest/app", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
+      "/naesintest", "/student", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
       "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security", "/analyzes",
       "/eduholic-midterm-2026.html", "/manual/index.html");
   private static final List<String> OWNER = List.of("/dashboard", "/dashboard/info", "/dashboard/assistant", "/dashboard/parent-notices",
@@ -266,7 +266,7 @@ class HomepageAccessMySqlTest {
 
     // when and then
     var publicLinks = document.select("main a[href^=/], footer a[href^=/], header nav a[href^=/]").eachAttr("href").stream().distinct().toList();
-    assertThat(publicLinks).contains("/naesintest", "/naesintest/app", "/testprep", "/codi/consult",
+    assertThat(publicLinks).contains("/naesintest", "/student", "/testprep", "/codi/consult",
         "/policies/terms", "/policies/privacy").doesNotContain("/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
       verify(path, null, "/mcp/connections".equals(path) ? 302 : 200);
