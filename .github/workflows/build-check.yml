@@ -285,6 +285,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PageNotFoundRedirectIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenAvailabilityTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpScreenFindTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeRetrievalActiveOnlyTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
@@ -815,6 +816,7 @@ jobs:
         run: >-
           ./gradlew test --no-daemon --stacktrace
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeSearchMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.PublicPolicyMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAiMySqlIntegrationTest"

@@ -19,7 +19,7 @@ public class JipijigiFirst {
   static final int ITEMS = 5;
   static final int BODY = 1200;
   private static final Pattern TOPIC = Pattern.compile(
-      "채무|부채|빚|감면|연체|새출발|신복위|신용회복|워크아웃|회생|파산|면책|압류|추심|실효|약정|임시안|확정안|부실|공제|재산가액|최우선변제|담보|대출"
+      "채무|부채|빚|감면|연체|새출발|신복위|신용회복|워크아웃|회생|파산|면책|압류|추심|실효|약정|임시안|확정안|부실|공제|재산|최우선변제|담보|대출"
           + "|보증|지급명령|대위변제|원금|이자|변제|상환|신용불량|신용정보|폐업|캠코|유체동산|지피지기");
   /** 「그럼 배우자는요?」처럼 앞 질문에 이어지는 짧은 말. */
   private static final Pattern FOLLOW_UP = Pattern.compile("^(?:그럼|그러면|그런데|그건|그때|그리고|이건|이 경우|저는|만약).*|.*[은는도]요\\??$");
