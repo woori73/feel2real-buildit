@@ -112,4 +112,19 @@ class McpPersonalInfoMaskTest {
     // then
     assertThat(masked).isEqualTo("생계비로 2000-3000만원 공제, 공제로 1,384만원, (도로명 주소 가림) 거주, (도로명 주소 가림),101동");
   }
+
+  @Test
+  void 조사_로_뒤의_날짜는_주소로_가리지_않고_도로명_주소는_그대로_가린다() {
+    // given
+    String dates = "이 내용으로 2026-12-23 08:31 답변, 기준으로 2026.12.23 확인, 자료로 2026/1/5 정리";
+    String addresses = "테헤란로 123, 중앙로12번길 5, 세종대로 2010-12 거주";
+
+    // when
+    String maskedDates = McpPersonalInfoMask.maskCase(dates);
+    String maskedAddresses = McpPersonalInfoMask.maskCase(addresses);
+
+    // then
+    assertThat(maskedDates).isEqualTo(dates);
+    assertThat(maskedAddresses).doesNotContain("테헤란로", "중앙로", "세종대로");
+  }
 }
