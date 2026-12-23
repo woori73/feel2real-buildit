@@ -58,7 +58,7 @@ class CodiMemberGateTest {
     assertThat(view).isEqualTo("codi_chat");
     assertThat(model.get("member")).isEqualTo(true);
     assertThat(model.get("personal")).isEqualTo(true);
-    assertThat(model.get("mcpUrl")).isEqualTo("https://feel2real.co.kr/mcp");
+    assertThat(model.get("mcpUrl")).isEqualTo("https://feel2real.co.kr/mcp/jipijigi");
     assertThat(access.workspace(member)).isEqualTo(CodiAppAccess.PERSONAL);
     assertThat(access.enabledAcademy(member)).isNull();
     assertThat(access.workspace(pupil)).isNull();

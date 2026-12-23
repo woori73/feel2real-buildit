@@ -11,4 +11,5 @@
 .codi-member-url { display: flex; gap: 8px; margin-top: 6px; }
 .codi-member-url code { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 44px; padding: 0 10px; font: inherit; overflow-wrap: anywhere; user-select: all; border: 1px solid currentColor; border-radius: 10px; background: transparent; color: inherit; }
 .codi-member-url button { min-width: 64px; min-height: 44px; border: 0; border-radius: 10px; background: #17694e; color: #fff; font: inherit; font-weight: 700; }
+.codi-member-go { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 6px 0; padding: 0 14px; border-radius: 10px; background: #17694e; color: #fff; font-weight: 700; text-decoration: none; }
 .codi-member-consent { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-size: .9em; }

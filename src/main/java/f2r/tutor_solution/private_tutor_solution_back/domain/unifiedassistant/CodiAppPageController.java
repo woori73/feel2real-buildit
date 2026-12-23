@@ -56,7 +56,7 @@ class CodiAppPageController {
       model.addAttribute("member", member);
       var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
       model.addAttribute("memberPhone", phone != null && phone.open(principal));
-      model.addAttribute("mcpUrl", mcpBase + "/mcp");
+      model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
       return "codi_chat";
     }
     var progress = setup.progress(principal.forCodiAcademy(workspace));
