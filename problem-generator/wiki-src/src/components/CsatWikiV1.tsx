@@ -116,7 +116,7 @@ export default function CsatWikiV1({onNavigate}:{onNavigate:(page:Page)=>void}){
       <div role="group" aria-label="Wiki 섹션">
         <button className="btn-ghost" onClick={()=>onNavigate('state')}>[내신 Wiki]</button>
         <button className="btn-ghost" disabled style={{fontWeight:700}}>[수능영어 Wiki]</button>
-        <button className="btn-ghost" onClick={()=>onNavigate('inquirywiki')}>[통합사회·통합과학 Wiki]</button>
+        <button className="btn-ghost" onClick={()=>onNavigate('inquirywiki')}>[국어·수학·사회·과학 Wiki]</button>
       </div>
       <h1>{years.length?`${years[0]}학년도`:'수능영어'} 평가원 출제 DNA</h1>
       <p>평가원 기출(LEVEL 1)이 최우선 근거입니다. 강사 분석은 실제 기출보다 우선하지 않으며, 모든 CLAIM은 근거 문항을 클릭해 직접 검증할 수 있습니다.</p>
