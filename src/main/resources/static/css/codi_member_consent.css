@@ -17,3 +17,6 @@ a { color: #17694e; }
 button { width: 100%; min-height: 52px; border: 0; border-radius: 12px;
   background: #17694e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 :is(a, button, input):focus-visible { outline: 3px solid #8fc7ab; outline-offset: 2px; }
+[hidden] { display: none !important; }
+input[type=text] { box-sizing: border-box; width: 100%; height: 52px; margin: 0 0 .8rem; padding: 0 1rem; border: 1px solid #cfdacf; border-radius: 12px; background: #fff; font: inherit; }
+#cmMsg { margin-top: 1rem; }

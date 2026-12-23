@@ -21,10 +21,23 @@
     });
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { copyAddress, keepFold };
+  /** 첫 화면에서 넘긴 질문을 한 번만 꺼낸다. */
+  function takeAsk(storage) {
+    try {
+      const text = storage.getItem('codiMemberAsk');
+      storage.removeItem('codiMemberAsk');
+      return text || '';
+    } catch (_) { return ''; }
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { copyAddress, keepFold, takeAsk };
   if (typeof document === 'undefined') return;
   const card = document.getElementById('codiMemberConnect');
   if (card) { let storage = null; try { storage = window.localStorage; } catch (_) { /* 막힌 저장소 */ } keepFold(card, storage); }
+  if (document.getElementById('codiWorkForm')) {
+    window.addEventListener('load', () => { let store = null; try { store = window.sessionStorage; } catch (_) { /* 막힌 저장소 */ }
+      const text = takeAsk(store); if (text) window.codiSendWhenReady?.(text); });
+  }
   const wire = (button, source, done) => document.getElementById(button)?.addEventListener('click', async () => {
     document.getElementById('codiMcpCopied').textContent =
       await copyAddress(document.getElementById(source), navigator.clipboard, done);

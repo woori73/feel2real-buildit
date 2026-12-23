@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { copyAddress, keepFold } = require('../../main/resources/static/js/codi_member.js');
+const { copyAddress, keepFold, takeAsk } = require('../../main/resources/static/js/codi_member.js');
 
 test('given 연결 주소 when 복사 then 클립보드에 넣고, 막히면 직접 복사하게 한다', async () => {
   // given
@@ -31,4 +31,14 @@ test('given 연결 안내 when 접으면 then 다음에도 접혀 있고, 저장
   assert.equal(shown, true);
   assert.equal(second.open, false);
   assert.equal(blocked.open, true);
+});
+
+test('given 첫 화면에서 넘긴 질문 when 꺼내면 then 한 번만 나오고 저장소가 막혀도 빈 글이다', () => {
+  // given
+  const kept = new Map([['codiMemberAsk', '추심 대응']]);
+  const storage = { getItem: (k) => kept.get(k), removeItem: (k) => kept.delete(k) };
+  // when / then
+  assert.equal(takeAsk(storage), '추심 대응');
+  assert.equal(takeAsk(storage), '');
+  assert.equal(takeAsk(null), '');
 });

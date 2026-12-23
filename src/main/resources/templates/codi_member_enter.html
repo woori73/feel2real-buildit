@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f9f5">
+  <meta name="robots" content="noindex,nofollow">
+  <title>F2R 코디</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/codi_member_consent.css?v=2">
+  <script defer src="/js/codi_member_enter.js?v=1"></script>
+</head>
+<body>
+  <!-- 카페 회원이 처음 한 번만 보는 화면: 닉네임 한 칸(원장 지시 2026-12-23). 확인되면 바로 코디 대화로 간다. -->
+  <main>
+    <h1>카페 닉네임을 적어 주세요</h1>
+    <p>처음 한 번만 확인합니다. 다음부터는 바로 열립니다.</p>
+    <form id="cmForm">
+      <input id="cmName" type="text" maxlength="50" autocomplete="off" aria-label="카페 닉네임" placeholder="카페에서 쓰는 닉네임">
+      <button id="cmGo" type="submit">시작하기</button>
+    </form>
+    <p id="cmMsg" role="status"></p>
+    <a id="cmNaver" href="/auth/naver/start?returnUrl=%2Fcodi%2Fin" hidden>네이버로 다시 로그인</a>
+  </main>
+</body>
+</html>

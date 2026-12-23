@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 class CodiMemberChat {
   static final String CONNECT = "\n\n쓰시는 AI 비서(뮤즈·제미나이 등)에 지피지기를 연결하면 그 비서에게 바로 물어볼 수 있어요."
-      + " 위의 「내 AI 비서에 F2R 지피지기 연결하기」에서 시작하세요.";
+      + " 「처음 화면」의 「평소에는 뮤즈로 묻기」에서 시작하세요.";
   private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
   private final CodiMemberGate gate;
   private final CodiMessages claude;
