@@ -145,7 +145,8 @@ public class McpOAuthController {
         "Content-Security-Policy",
         "frame-ancestors 'none'; form-action 'self' " + formActionTargets(details.get("redirect_uri")));
     model.addAttribute("adminAccount", "ADMIN".equals(p.role()));
-    boolean jipijigi = oauth.jipijigiResource().equals(details.get("resource"));
+    // 회원 계정은 어느 주소로 와도 지피지기 화면만 본다(원장 승인 2026-12-23).
+    boolean jipijigi = oauth.jipijigiResource().equals(details.get("resource")) || oauth.memberAccount(p);
     model.addAttribute("jipijigi", jipijigi);
     model.addAttribute("serverName", jipijigi ? McpController.JIPIJIGI_NAME : McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));

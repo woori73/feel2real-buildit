@@ -126,8 +126,25 @@ public class McpOAuth {
     return tutorPolicy.allowsNotice(p);
   }
 
+  /** 일반 회원·감사회원·재원생 계정이 외부 비서 연결로 받을 수 있는 범위(원장 승인 2026-12-23): 지피지기와 직접 켠 코디 손만. */
+  static final Set<String> MEMBER_SCOPES = Set.of("newstart:read", "phone:member", "offline_access");
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard studioGuard;
+
+  /** 회원 계정인가. 원장(TUTOR)·관리자·콘텐츠 운영자와 제작소 운영 계정은 아니다. */
+  boolean memberAccount(AuthenticatedPrincipal p) {
+    return "STUDENT".equals(p.role()) && !studioOperator(p);
+  }
+
+  /** 제작소 운영 계정은 등급이 STUDENT여도 제작소 연결을 계속 쓴다. */
+  boolean studioOperator(AuthenticatedPrincipal p) {
+    return studioGuard != null && studioGuard.isOperator(p);
+  }
+
   private boolean actorScopeAllowed(String scope, AuthenticatedPrincipal p) {
-    return (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
+    return (!memberAccount(p) || MEMBER_SCOPES.contains(scope))
+        && (!(DEVICE_CONTROL.equals(scope) || BIZPLAN.equals(scope) || ASSISTANT_ROOM_WRITE.equals(scope))
             || Set.of("TUTOR","ADMIN").contains(p.role()))
         && (!PHONE_MEMBER.equals(scope) || "STUDENT".equals(p.role()))
         && (!INBOX_WRITE.equals(scope) || Set.of("STUDENT","TUTOR","ADMIN").contains(p.role()))

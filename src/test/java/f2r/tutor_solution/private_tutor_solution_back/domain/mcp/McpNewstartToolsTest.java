@@ -284,6 +284,21 @@ class McpNewstartToolsTest {
   }
 
   @Test
+  @DisplayName("given 넓은 범위를 가진 회원 계정 when 내부 목록·자료 도구 then 보이지 않고 실행하면 403")
+  void memberNeverSeesInternalTools() {
+    // given
+    var gateway = memberGateway();
+    var wide = Set.of("newstart:read", "catalog:read", "studio:read", "learning:read", "offline_access");
+    var mine = new McpOAuth.Identity("g", member, wide);
+    var other = new McpOAuth.Identity("g", pupil, wide);
+    // when / then
+    assertThat(names(gateway.tools(mine))).containsExactlyInAnyOrder("newstart_case_search", "newstart_case_read");
+    assertThat(gateway.tools(other)).isEmpty();
+    for (String tool : List.of("list_catalog", "read_learning", "search", "activity_history"))
+      assertThatThrownBy(() -> gateway.execute(mine, tool, json.createObjectNode())).hasMessageContaining("tool_not_granted");
+  }
+
+  @Test
   @DisplayName("given 감사회원 아닌 학생·회원의 상담 도구 when 실행 then 403")
   void othersAndConsultToolsStayClosed() {
     // given
