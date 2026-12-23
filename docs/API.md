@@ -253,7 +253,8 @@
 ### ✅ 카페 회원용 코디·지피지기 연결 (2026-12-22 원장 지시)
 - 대상: 감사회원(`THANKS_MEMBER`, 전자책 구매 회원)인 일반 회원. 권한을 회수하면 다음 요청부터 닫힌다. 전체 끄기: `buildit.codi-app.members-enabled=false`.
 - `GET /codi`: 회원은 개인 비서 대화와 연결 안내만 본다. 학원 업무·비서방·금고·코디 손 메뉴는 열리지 않는다.
-- 사용 기록 이용 동의: 회원이 처음(또는 안내문 판 `NOTICE_VERSION`이 바뀐 뒤) `GET /codi`를 열면 동의 화면이 먼저 나온다. 코디 고치기·지원사업 신청 자료·코디 AI 학습 세 가지는 모두 선택이고 미리 체크하지 않으며, 하나도 고르지 않아도 코디는 똑같이 열린다. `GET /codi?consent=true`로 다시 열어 바꾼다. 원장·관리자에게는 묻지 않는다.
+- `GET /codi/in`(공개, 2026-12-23): 회원에게 주는 링크 하나. 로그인 전이면 `/auth/naver/start?returnUrl=/codi/in`, 감사회원·원장이면 302 `/codi`, 아직 확인하지 않은 회원이면 카페 닉네임 한 칸(`codi_member_enter`, `/api/newstart/thanks-verification` 사용) → 확인되면 `/codi`.
+- 사용 기록 이용 동의: 회원이 `GET /codi?consent=true`로 열 때만 묻는다(2026-12-23부터 첫 화면에서 먼저 묻지 않음). 코디 고치기·지원사업 신청 자료·코디 AI 학습 세 가지는 모두 선택이고 미리 체크하지 않으며, 답하지 않으면 동의하지 않은 것으로 둔다.
 - `POST /api/dashboard/codi-agent/member-consent`(폼 `version`(안내문 판)·`improve`·`report`·`train`, 보내지 않은 값은 false, 예전 판이면 저장하지 않음, 같은 출처만): 본인 답을 한 줄 저장하고 303 `/codi`. `GET .../member-consent/summary`(ADMIN): 회원별 최신 답 기준 `{answered, improve, report, train}` 수.
 - `/mcp` 연결: 회원의 동의 화면은 「지피지기 연결하기」 단추 하나(`newstart:read`, `offline_access`). 도구는 `newstart_case_search`·`newstart_case_read`만 보인다.
 - [제한] 회원 계정(`STUDENT`: 일반 회원·감사회원·재원생)은 `/mcp`로 연결해도 지피지기 화면만 보이고 `newstart:read`·`phone:member`·`offline_access`만 받는다(원장 승인 2026-12-23). 이미 넓게 허용한 연결도 이 범위로 줄고, 그 밖의 도구는 403 `tool_not_granted`. `inbox:write`도 회원 계정은 받지 않는다. 제작소 운영 계정은 등급이 `STUDENT`여도 제외한다. 감사회원이 아니면 회원 확인 안내만 나온다. 원장(`TUTOR`)·관리자는 그대로.

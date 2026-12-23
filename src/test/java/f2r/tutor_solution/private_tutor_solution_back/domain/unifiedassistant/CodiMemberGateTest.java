@@ -64,24 +64,34 @@ class CodiMemberGateTest {
     assertThat(access.workspace(pupil)).isNull();
   }
 
-  @Test void givenNoAnswerOldNoticeOrChange_whenOpeningCodi_thenConsentPageComesFirst() {
+  @Test void givenNoAnswerYet_whenOpeningCodi_thenChatOpensAndConsentOnlyWhenAsked() {
     // given
     var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
     var consents = mock(CodiMemberConsentRepository.class);
     var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), consents);
     var answer = new CodiMemberConsent(70L, false, false, false, Instant.EPOCH);
-    // when / then: 아직 답하지 않음
-    assertThat(pages.page(member, new MockHttpServletResponse(), "", false, new ExtendedModelMap())).isEqualTo("codi_member_consent");
-    // 모두 고르지 않았어도 답한 것이라 다시 묻지 않고, 바꾸기로 열면 다시 보여 준다
-    when(consents.findFirstByUserIdOrderByIdDesc(70L)).thenReturn(Optional.of(answer));
+    // when / then: 답하지 않았어도 바로 대화로 들어간다
     assertThat(pages.page(member, new MockHttpServletResponse(), "", false, new ExtendedModelMap())).isEqualTo("codi_chat");
+    // 회원이 열면 동의 화면을 보여 주고, 예전에 고른 것을 되살린다
+    when(consents.findFirstByUserIdOrderByIdDesc(70L)).thenReturn(Optional.of(answer));
     var model = new ExtendedModelMap();
     assertThat(pages.page(member, new MockHttpServletResponse(), "", true, model)).isEqualTo("codi_member_consent");
     assertThat(model.get("picked")).isEqualTo(java.util.List.of());
-    // 안내문이 바뀌면 다시 묻는다
+    // 안내문이 바뀌면 예전에 고른 칸을 미리 체크하지 않는다
     answer.noticeVersion = 0;
     var again = new ExtendedModelMap();
-    assertThat(pages.page(member, new MockHttpServletResponse(), "", false, again)).isEqualTo("codi_member_consent");
+    assertThat(pages.page(member, new MockHttpServletResponse(), "", true, again)).isEqualTo("codi_member_consent");
     assertThat(again.get("picked")).isNull();
+  }
+
+  @Test void givenMemberLink_whenOpened_thenLoginNicknameOrCodiByState() {
+    // given
+    var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
+    var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
+    // when / then
+    assertThat(pages.enter(null, new MockHttpServletResponse())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
+    assertThat(pages.enter(pupil, new MockHttpServletResponse())).isEqualTo("codi_member_enter");
+    assertThat(pages.enter(member, new MockHttpServletResponse())).isEqualTo("redirect:/codi");
+    assertThat(pages.enter(new AuthenticatedPrincipal(1L, "admin", "ADMIN"), new MockHttpServletResponse())).isEqualTo("redirect:/codi");
   }
 }

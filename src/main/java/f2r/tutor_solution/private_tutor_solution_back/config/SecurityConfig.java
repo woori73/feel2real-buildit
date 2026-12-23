@@ -512,7 +512,7 @@ public class SecurityConfig {
             .requestMatchers("/naesintest", "/naesintest/school/**", "/naesintest/pre-high")
             .permitAll()
             // 재원생 앱(2026-11-21): 화면은 빈 틀이라 공개(코드 로그인 칸이 뜬다). 데이터 API는 코드로 로그인한 학생만.
-            .requestMatchers("/student", "/naesintest/app", "/naesintest/app/**").permitAll()
+            .requestMatchers("/student", "/codi/in", "/naesintest/app", "/naesintest/app/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/i/*").permitAll()  // 코디 나만의 초대 링크
             .requestMatchers(HttpMethod.GET, "/s/*").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/s/*").permitAll()

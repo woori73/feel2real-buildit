@@ -66,8 +66,8 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <link rel="stylesheet" href="/css/codi_member.css?v=4" th:if="${member}">
-  <script defer src="/js/codi_member.js?v=5" th:if="${member}"></script>
+  <link rel="stylesheet" href="/css/codi_member.css?v=5" th:if="${member}">
+  <script defer src="/js/codi_member.js?v=6" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
@@ -351,8 +351,8 @@
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <!-- 카페 감사회원(원장 지시 2026-12-22): 내 AI 비서에 지피지기 읽기 전용 연결. -->
-      <details id="codiMemberConnect" class="codi-member-connect" open th:if="${member}">
-        <summary>내 AI 비서에 F2R 지피지기 연결하기</summary>
+      <details id="codiMemberConnect" class="codi-member-connect" th:if="${member}">
+        <summary>쓰던 AI 비서에도 연결하기 (선택)</summary>
         <p>쓰시는 AI 비서에게 바로 물어보면 지피지기 자료를 찾아 답합니다. 처음이라면 뮤즈를 권합니다. 뮤즈·제미나이는 현재 무료예요.</p>
         <p>연결 이름은 「F2R 지피지기」, 주소는 <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></p>
         <details open><summary>뮤즈 (현재 무료, 휴대폰에서)</summary><ol>
@@ -378,7 +378,8 @@
         <p id="codiMcpCopied" role="status"></p>
       </details>
       <a class="codi-member-consent" href="/codi/phone" th:if="${memberPhone}">코디 손 켜기·끄기</a>
-      <a class="codi-member-consent" href="/codi?consent=true" th:if="${member}">사용 기록 동의 바꾸기</a>
+      <a class="codi-member-consent" href="/codi?consent=true" th:if="${member}">사용 기록 동의 (선택)</a>
+      <p class="codi-member-note" th:if="${member}">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
       <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>

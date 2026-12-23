@@ -38,10 +38,11 @@ class CodiAppPageController {
     }
     boolean member = access.member(principal);
     if (member) {
-      // 회원에게는 처음 한 번(안내문이 바뀌면 다시) 사용 기록 이용 동의를 묻는다. 고르지 않아도 코디는 똑같이 쓴다.
+      // 회원은 들어오면 바로 질문한다(원장 지시 2026-12-23: 첫 답까지 누르는 횟수 줄이기). 사용 기록 동의는 모두 선택이라
+      // 회원이 대화 아래 링크로 열 때만 묻고, 답하기 전에는 동의하지 않은 것으로 둔다.
       var answer = consents.findFirstByUserIdOrderByIdDesc(principal.userId()).orElse(null);
       boolean current = answer != null && answer.noticeVersion == CodiMemberConsent.NOTICE_VERSION;
-      if (changeConsent || !current) {
+      if (changeConsent) {
         // 안내문이 바뀌었으면 예전에 고른 칸을 미리 체크하지 않는다.
         model.addAttribute("picked", current ? answer.picked() : null);
         model.addAttribute("noticeVersion", CodiMemberConsent.NOTICE_VERSION);
@@ -62,6 +63,18 @@ class CodiAppPageController {
     var progress = setup.progress(principal.forCodiAcademy(workspace));
     model.addAttribute("personal", false);
     return progress.ready() || later.equals(principal.userId() + "-" + workspace) ? "codi_chat" : "codi_setup";
+  }
+
+  /**
+   * 카페 회원에게 주는 링크 하나. 로그인 전이면 네이버 로그인으로, 감사회원이면 코디로 바로 보내고,
+   * 아직 확인하지 않은 회원에게는 카페 닉네임 한 칸만 보여 준다.
+   */
+  @GetMapping("/codi/in")
+  String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    if (principal == null) return "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin";
+    if (!"STUDENT".equals(principal.role()) || access.member(principal)) return "redirect:/codi";
+    return "codi_member_enter";
   }
 
   @GetMapping("/codi/setup")
