@@ -4,6 +4,8 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,20 +51,30 @@ public class CodiMemberPhone {
   private final CodiMemberPhoneRepository phones;
   private final PhoneTaskRunner runner;
   private final Set<String> openUsers;
+  private final LocalDate openFrom;
 
-  /** openUsers: 코디 손을 열어 줄 회원 id(쉼표). 비어 있으면 아무에게도 열지 않고, *면 감사회원 모두. */
+  /**
+   * openUsers: 코디 손을 먼저 열어 줄 회원 id(쉼표, *는 감사회원 모두).
+   * openFrom: 이 한국 날짜부터 감사회원 모두에게 연다(원장 지시 2026-12-23). 비우면 openUsers만 본다.
+   */
   CodiMemberPhone(CodiMemberGate gate, CodiMemberPhoneRepository phones, PhoneTaskRunner runner,
-      @Value("${buildit.codi-app.member-phone-users:}") String openUsers) {
+      @Value("${buildit.codi-app.member-phone-users:}") String openUsers,
+      @Value("${buildit.codi-app.member-phone-from:}") String openFrom) {
     this.gate = gate;
     this.phones = phones;
     this.runner = runner;
     this.openUsers = java.util.Arrays.stream(openUsers.split(",")).map(String::strip).collect(Collectors.toUnmodifiableSet());
+    this.openFrom = openFrom.isBlank() ? null : LocalDate.parse(openFrom.strip());
   }
 
   /** 코디 손을 켤 수 있는 회원인가(켰는지는 따로). */
   public boolean open(Object principal) {
+    return open(principal, LocalDate.now(ZoneId.of("Asia/Seoul")));
+  }
+
+  boolean open(Object principal, LocalDate todayKst) {
     return principal instanceof AuthenticatedPrincipal p && gate.allows(p)
-        && (openUsers.contains("*") || openUsers.contains(String.valueOf(p.userId())));
+        && (openFrom != null && !todayKst.isBefore(openFrom) || openUsers.contains("*") || openUsers.contains(String.valueOf(p.userId())));
   }
 
   /** 지금 움직여도 되는 앱 {패키지: 이름}. 꺼져 있거나 열리지 않은 회원이면 빈 값. */
