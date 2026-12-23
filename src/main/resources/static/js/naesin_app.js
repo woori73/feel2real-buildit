@@ -134,6 +134,9 @@
     }
   }
 
+  /** 로그인한 뒤 코디로 바로 가는가. 아이폰에서 예전 시험용 링크로 온 때만, 아이콘에 넣을 코드를 보여 주려고 머문다. */
+  NA.opensCodi = (device, fromLink) => !fromLink || device !== 'ios';
+
   /** 카톡으로 받은 학생 링크를 붙여 넣었으면 그 열쇠. 아니면 ''. */
   NA.inviteKey = function (raw) {
     const m = /\/s\/([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(String(raw || ''));
@@ -159,7 +162,7 @@
     try { await call('/api/naesintest/app/login', { method: 'POST', body: JSON.stringify({ code }) });
       // 다른 학생의 초대 링크로 아이콘이 만들어지지 않게 지운다.
       try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 저장이 막힌 브라우저 */ }
-      if (!fromQr) { location.replace(CODI); return; }
+      if (NA.opensCodi(currentDevice(), fromQr)) { location.replace(CODI); return; }
       await load(fromQr); }
     catch (e) { status(e.message); }
   }

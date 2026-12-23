@@ -300,3 +300,14 @@ for (const ok of [true, false]) test('given 로그인이 없는 아이콘 화면
   if (ok) await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
   else await expect(page.locator('#naStatus')).toContainText('새 링크');
 });
+
+test('given 예전 시험용 링크를 받은 학생 when 다시 누르면 then 시험 목록이 아니라 코디가 열린다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.route('**/api/naesintest/app/login', route => route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }));
+  // when
+  await page.goto('/naesintest/app#code=AB23CD45');
+  // then
+  await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
+  await expect(page.locator('#scConsent')).toBeVisible();
+});

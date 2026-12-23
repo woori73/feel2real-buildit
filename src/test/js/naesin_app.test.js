@@ -172,3 +172,10 @@ test('given 붙여 넣은 글 when 학생 링크가 있으면 then 열쇠만 꺼
   assert.equal(NA.inviteKey('AB12-CD34'), '');
   assert.equal(NA.inviteKey('/s/' + key + 'x'), '');
 });
+
+test('given 예전 시험용 링크로 들어온 학생 when 로그인하면 then 코디로 바로 가고 아이폰만 코드를 보여 주려고 머문다', () => {
+  // given / when / then
+  assert.equal(NA.opensCodi('android', true), true);
+  assert.equal(NA.opensCodi('ios', true), false);
+  assert.equal(NA.opensCodi('ios', false), true);
+});
