@@ -1,0 +1,9 @@
+{"source":"자체 제작 지문","type":"요지","title_ko":"작은 습관의 힘","title_en":"The Power of Small Habits",
+"gist":"작은 습관이 쌓여 하루를 바꾼다.","passage":"Small habits shape the day, even when we do not notice them. However, they grow slowly.",
+"sentences":[{"n":1,"role":"요지","chunks":[{"en":"Small habits **shape** the day,","ko":"작은 습관이 하루를 만든다"},{"en":"[even when we {{do not notice}} them].","ko":"우리가 알아차리지 못할 때도","tag":"양보 부사절"}],"ko":"작은 습관은 우리가 알아차리지 못할 때도 하루를 만든다."},
+{"n":2,"chunks":[{"en":"<<However>>, they **grow** slowly.","ko":"하지만 그것들은 천천히 자란다"}],"ko":"하지만 습관은 천천히 자란다."}],
+"flow":[{"label":"요지","range":"1","text":"습관의 힘"},{"label":"보충","range":"2","text":"느린 성장"}],
+"grammar":[{"s":1,"point":"even when + 주어 + 동사","explain":"「~할 때조차」라는 뜻의 부사절이다."}],
+"vocab":[{"en":"notice","ko":"알아차리다","rel":"↔ overlook"}],
+"exam":[{"type":"어휘","s":[1],"what":"notice","why":"ignore로 바꾸면 앞 절과 뜻이 이어지지 않는다."}],
+"quiz":[{"kind":"어휘","q":"Small habits [shape / shapes] the day.","a":"shape"}]}

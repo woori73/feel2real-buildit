@@ -156,6 +156,65 @@ class McpCodiOnboardingMySqlTest {
   }
 
   @Test
+  void givenOwnPassage_whenMakingAndEditingStudyPack_thenOnlyThatAcademyOpensIt() throws Exception {
+    // given
+    var owner = signup("해설서 시험 학원");
+    var other = signup("해설서 다른 학원");
+    var identity = consent(owner);
+    var guide = call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "GUIDE")).get("sample");
+    var workbook = call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "WORKBOOK")).get("sample");
+    var request = JSON.createObjectNode();
+    request.set("guide", guide);
+    request.set("profile", workbook.get("profile"));
+    request.set("pack", workbook.get("pack"));
+
+    // when
+    var bad = call(identity, "f2r_study_pack_save", JSON.createObjectNode()
+        .set("guide", ((ObjectNode) guide.deepCopy()).put("passage", "Other text.")));
+    var made = call(identity, "f2r_study_pack_save", request);
+    var again = call(identity, "f2r_study_pack_save", request);
+    var edit = JSON.createObjectNode().put("packId", made.path("packId").asText());
+    edit.putArray("questions").add(((ObjectNode) workbook.at("/pack/questions/0").deepCopy()).put("stem", "빈칸에 들어갈 말은?"));
+    var edited = call(identity, "f2r_study_pack_save", edit);
+
+    // then
+    assertThat(bad.path("ok").asBoolean()).isFalse();
+    assertThat(bad.path("problems").get(0).asText()).contains("원문과 다름");
+    assertThat(made.path("ok").asBoolean()).isTrue();
+    assertThat(again.path("packId")).isEqualTo(made.path("packId"));
+    assertThat(edited.path("changed").get(0).asText()).isEqualTo("1번 문항");
+    assertThat(edited.path("changed").size()).isOne();
+    assertThat(edited.path("previousId")).isEqualTo(made.path("packId"));
+    var bundle = JSON.createObjectNode().put("title", "실전 연습");
+    bundle.putArray("packs").addObject().put("packId", edited.path("packId").asText()).putArray("questions").add("1");
+    var exam = call(identity, "f2r_study_pack_exam", bundle);
+    assertThat(exam.path("questionCount").asInt()).isOne();
+    assertThat(exam.has("guideUrl")).isFalse();
+    assertThat(call(consent(other), "f2r_study_pack_exam", bundle).path("error").asText()).contains("찾지 못했습니다");
+    var mine = call(identity, "f2r_study_pack_read", JSON.createObjectNode());
+    assertThat(mine.path("packs").size()).isEqualTo(3);
+    assertThat(call(consent(other), "f2r_study_pack_read", JSON.createObjectNode()).path("packs").size()).isZero();
+    assertThat(call(consent(other), "f2r_study_pack_read", JSON.createObjectNode().put("packId", made.path("packId").asText()))
+        .path("error").asText()).contains("찾지 못했습니다");
+
+    var status = org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+    String path = java.net.URI.create(edited.path("workbookUrl").asText()).getPath();
+    var page = open(owner, path).andExpect(status.isOk()).andReturn().getResponse();
+    assertThat(page.getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).contains("빈칸에 들어갈 말은?", "인쇄 · PDF 저장");
+    assertThat(page.getHeader("Content-Security-Policy")).startsWith("sandbox").doesNotContain("allow-same-origin");
+    open(owner, java.net.URI.create(edited.path("guideUrl").asText()).getPath()).andExpect(status.isOk());
+    open(other, path).andExpect(status.isNotFound());
+    var anonymous = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+        .accept("text/html")).andReturn().getResponse();
+    assertThat(anonymous.getRedirectedUrl()).startsWith("/?login=required&returnUrl=");
+  }
+
+  private org.springframework.test.web.servlet.ResultActions open(AuthenticatedPrincipal p, String path) throws Exception {
+    return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+        .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", jwt.issue(p.userId(), p.loginId(), p.role()))));
+  }
+
+  @Test
   void givenTwoPseudonymStudents_whenOneTuitionBillIsApproved_thenOnlyThatStudentGetsTheLink() throws Exception {
     // given
     var owner = signup("한 명 청구 시험 학원");

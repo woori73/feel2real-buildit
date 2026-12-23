@@ -15,6 +15,7 @@ import CategoryHub from './components/CategoryHub'
 import InsightRecorder from './components/InsightRecorder'
 import CsatEnglishWorkspace from './components/CsatEnglishWorkspace'
 import CsatWikiV1 from './components/CsatWikiV1'
+import InquiryWiki from './components/InquiryWiki'
 import NaesinWorkspace from './components/NaesinWorkspace'
 import GrammarBank from './components/GrammarBank'
 import GeneratedTestBrowser from './components/GeneratedTestBrowser'
@@ -29,7 +30,7 @@ import { storageKey } from './lib/workspaceStorage'
 import './styles/generator.css'
 import './styles/chrome-workbench.css'
 
-export type Page = 'state' | 'csatwiki' | 'create' | 'student' | 'intelligence' | 'home' | 'chrometransform' | 'twin' | 'database' | 'grammabank' | 'exam' | 'wrongextract' | 'wrongnote' | 'wrongrestore' | 'wronghub' | 'passagememory' | 'passageanalysis' | 'csat' | 'textbook' | 'school' | 'brain' | 'gentests'
+export type Page = 'state' | 'csatwiki' | 'inquirywiki' | 'create' | 'student' | 'intelligence' | 'home' | 'chrometransform' | 'twin' | 'database' | 'grammabank' | 'exam' | 'wrongextract' | 'wrongnote' | 'wrongrestore' | 'wronghub' | 'passagememory' | 'passageanalysis' | 'csat' | 'textbook' | 'school' | 'brain' | 'gentests'
 
 // role=ADMIN 같은 query parameter는 권한 컨텍스트일 뿐 Wiki의 초기 화면을 바꾸지 않는다.
 const initialPage = (): Page => 'state'
@@ -55,6 +56,7 @@ const menu: { id: Page; label: string; icon: string }[] = [
 
 const descriptions: Record<Page, string> = {
   state: '현재 목표와 BuildIt이 기억하고 있는 자료를 확인하고 다음 작업을 시작합니다.',
+  inquirywiki: '통합사회·통합과학에서 외울 내용을 단원별로 정리한 Wiki입니다.',
   csatwiki: '평가원 기출과 출제 DNA를 확인하는 수능영어 Wiki입니다.',
   create: '필요한 제작 작업 하나를 선택합니다.',
   student: '학생 오답 기록과 누적 자료 작업을 선택합니다.',
@@ -125,7 +127,7 @@ export default function App() {
   const exportOffice = async () => { if (!selectedExamIds.length) { ready('강사 문제 DB에서 문항을 먼저 선택해 주세요.'); return } setSavingExam(true); try { await saveExamPaper(); const blob = await exportExamOffice({ title: examTitle, academy_name: academyName, teacher_name: teacherName, question_ids: selectedExamIds }); downloadBlob(`${(examTitle || '내신_실전_시험지').replace(/[\\/:*?"<>|]/g, '_')}.docx`, blob); setNotice('문제지와 정답을 하나로 묶은 오피스 2007(.docx) 파일을 내보냈습니다.') } catch (err) { setNotice(err instanceof Error ? err.message : '문제지·정답지를 내보내지 못했습니다.') } finally { setSavingExam(false) } }
   const examQuestions = selectedExamIds.map(id => questions.find(item => item.id === id)).filter((item): item is StoredQuestion => Boolean(item))
   const mcCount = examQuestions.filter(q => q.q_kind === 'mc').length, saCount = examQuestions.filter(q => q.q_kind === 'sa').length, totalScore = examQuestions.reduce((sum, q) => sum + (q.score || 0), 0)
-  const isHome = page === 'state' || page === 'csatwiki'
+  const isHome = page === 'state' || page === 'csatwiki' || page === 'inquirywiki'
   const isHub = page === 'create' || page === 'student' || page === 'intelligence'
   const parentHub: Page = ['wrongextract', 'wrongrestore', 'wrongnote', 'wronghub'].includes(page) ? 'student' : page === 'brain' || page === 'twin' ? 'intelligence' : 'create'
   return <div className={`tool-shell${isHome ? ' wiki-home-shell' : ''}${isHub ? ' category-shell' : ''}`}>
@@ -134,6 +136,7 @@ export default function App() {
       {notice && <div className="tool-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="안내 닫기">×</button></div>}
       {page === 'state' && <><button className="wiki-home-settings" onClick={() => setSettingsOpen(true)} aria-label="AI 설정 열기">⚙ 설정</button><NaesinWorkspace onNavigate={setPage} /></>}
       {page === 'csatwiki' && <CsatWikiV1 onNavigate={setPage} />}
+      {page === 'inquirywiki' && <InquiryWiki onNavigate={setPage} />}
       {page === 'create' && <CategoryHub hub="create" onNavigate={setPage} />}
       {page === 'student' && <CategoryHub hub="student" onNavigate={setPage} />}
       {page === 'intelligence' && <CategoryHub hub="intelligence" onNavigate={setPage} />}
