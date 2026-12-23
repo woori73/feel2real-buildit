@@ -482,3 +482,28 @@ test('given 주소 조각이나 입력한 접속 코드 when 읽으면 then 8글
   assert.equal(SC.loginCode('#code=AB0CDE3F'), '');
   assert.equal(SC.loginCode(''), '');
 });
+
+test('given 아이패드 아이콘으로 연 앱 when 마이크를 누르면 then 음성 인식을 켜지 않고, 다른 기기와 사파리에서는 켠다', () => {
+  // given
+  const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const galaxy = 'Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile';
+  // when / then
+  assert.equal(SC.canListen(ipad, true), false);
+  assert.equal(SC.canListen(ipad, false), true);
+  assert.equal(SC.canListen(galaxy, true), true);
+});
+
+test('given 음성 인식이 막힘 when 안내하면 then 자판 마이크를 알려 주고, 못 들은 때는 다시 누르게 한다', () => {
+  // given / when / then
+  assert.match(SC.speechError('service-not-allowed'), /자판에 있는 마이크/);
+  assert.match(SC.speechError('unsupported'), /자판에 있는 마이크/);
+  assert.match(SC.speechError('no-speech'), /다시 눌러/);
+});
+
+test('given 아이폰·아이패드 when 설치 안내를 쓰면 then 공유 버튼 자리를 둘 다 알려 준다', () => {
+  // given / when
+  const text = SC.installText('ios', false);
+  // then
+  assert.match(text, /아이폰은 아래쪽/);
+  assert.match(text, /아이패드는 오른쪽 위/);
+});

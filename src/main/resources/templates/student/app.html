@@ -8,7 +8,7 @@
   <!-- 재원생 파일럿(2026-12-26). 학생 앱(/student). 디지털 모의고사와 주소·설치·로그인이 따로다. 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
   <link rel="manifest" href="/manifest-student.json">
   <meta name="theme-color" content="#ffffff">
-  <link rel="apple-touch-icon" href="/img/pwa/exam-192.png">
+  <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="학원 코디">
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
@@ -19,7 +19,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261223-install"></script>
+  <script defer src="/js/student_codi.js?v=20261223-mic"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
