@@ -287,13 +287,53 @@
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
 
-    /** 앱 안 마이크를 켜도 되는지. 아이폰·아이패드 아이콘으로 연 앱은 켜면 화면이 멈추거나 반응이 없어(2026-12-23 실제 아이패드) 켜지 않는다. */
-    canListen(ua, standalone) {
-      return !(standalone && SC.installKind(ua, false) === 'ios');
+    /**
+     * 말하기 방식. 아이폰·아이패드 홈 화면 아이콘으로 연 앱은 브라우저 음성 인식이 막혀 있어(2026-12-23 실제 아이패드) 녹음을 서버로 보내 글로 바꾼다.
+     * 음성 인식이 없는 브라우저도 녹음으로 한다. 둘 다 없으면 'none'.
+     */
+    listenMode(ua, standalone, hasSpeech, hasRecorder) {
+      const blocked = standalone && SC.installKind(ua, false) === 'ios';
+      if (hasSpeech && !blocked) return 'speech';
+      return hasRecorder ? 'record' : 'none';
     },
 
-    /** 말하기가 안 될 때 글. 아이폰·아이패드 홈 화면 아이콘으로 열면 브라우저 음성 인식이 막혀 있어(2026-12-23 실제 아이패드) 자판 마이크로 안내한다. */
+    /** 이 기기에서 되는 녹음 형식(아이패드는 mp4). 모르면 빈 글 = 브라우저에 맡김. */
+    recordType(Recorder) {
+      return ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => Recorder && Recorder.isTypeSupported && Recorder.isTypeSupported(t)) || '';
+    },
+
+    /** 녹음 한 번: start() 마이크 열기 → stop() 녹음 전체(없으면 null). 끝나면 마이크를 끈다. */
+    recording(getStream, Recorder) {
+      let rec = null, stream = null, chunks = [];
+      const release = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; rec = null; };
+      return {
+        async start() {
+          stream = await getStream();
+          try {
+            const type = SC.recordType(Recorder);
+            rec = new Recorder(stream, type ? { mimeType: type } : undefined);
+            rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+            rec.start();
+          } catch (e) { release(); throw e; }
+        },
+        stop() {
+          if (!rec) return Promise.resolve(null);
+          return new Promise(done => {
+            const now = rec;
+            now.onstop = () => {
+              const blob = chunks.length ? new Blob(chunks, { type: now.mimeType || chunks[0].type || 'audio/mp4' }) : null;
+              release();
+              done(blob);
+            };
+            now.stop();
+          });
+        }
+      };
+    },
+
+    /** 말하기가 안 될 때 글. 마이크를 허용하지 않았으면 켜는 법을, 아예 안 되면 자판 마이크를 알려 준다. */
     speechError(code) {
+      if (code === 'denied') return '마이크가 막혀 있어. 설정 앱에서 마이크를 허용하거나, 글 칸을 누르고 자판에 있는 마이크 🎤를 눌러 말하면 돼.';
       return ['service-not-allowed', 'not-allowed', 'unsupported'].includes(code)
         ? '여기서는 이 마이크를 쓸 수 없어. 글 칸을 누르고 자판에 있는 마이크 🎤를 눌러 말하면 돼.'
         : '말을 잘 못 들었어. 다시 눌러 줘.';
@@ -1729,10 +1769,44 @@
       delete $('scText').dataset.voice;
     });
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
+    const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    const listenMode = SC.listenMode(navigator.userAgent, navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches, Boolean(Speech), hasRecorder);
     let listening = null;
-    const listen = (box, onText) => {
+    let taping = null; // 녹음 중인 말 한 번: { finish }
+    let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
+    /** 한 번 누르면 녹음, 다시 누르면 글로 바꾼다. 1분이 지나면 스스로 끝낸다. */
+    const tape = async (button, box, onText) => {
+      if (taping) { taping.finish(); return; }
+      if (tapeBusy) return;
+      tapeBusy = true;
+      const rec = SC.recording(getStream, window.MediaRecorder);
       const fail = code => { status(SC.speechError(code)); box.focus(); };
-      if (!SC.canListen(navigator.userAgent, navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches)) { fail('unsupported'); return; }
+      try { await rec.start(); }
+      catch (e) { tapeBusy = false; fail(e && e.name === 'NotAllowedError' ? 'denied' : 'unsupported'); return; }
+      button.classList.add('is-on');
+      status('듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.');
+      const finish = async () => {
+        clearTimeout(limit);
+        taping = null;
+        button.classList.remove('is-on');
+        status('글로 바꾸고 있어…');
+        try {
+          const blob = await rec.stop();
+          const got = blob ? await call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }) : null;
+          const text = String((got && got.text) || '').trim();
+          if (!text) { fail('no-speech'); return; }
+          status('');
+          onText(text);
+        } catch (e) { status(e.message || SC.speechError('no-speech')); }
+        finally { tapeBusy = false; }
+      };
+      const limit = setTimeout(finish, 60000);
+      taping = { finish };
+    };
+    const listen = (button, box, onText) => {
+      if (listenMode === 'record') { tape(button, box, onText); return; }
+      const fail = code => { status(SC.speechError(code)); box.focus(); };
       if (listening) { listening.abort(); listening = null; }
       try {
         const rec = new Speech();
@@ -1744,11 +1818,11 @@
         rec.start();
       } catch (err) { fail('unsupported'); }
     };
-    if (Speech) {
+    if (listenMode !== 'none') {
       $('scDayLogMic').hidden = false;
-      $('scDayLogMic').addEventListener('click', () => listen($('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
+      $('scDayLogMic').addEventListener('click', () => listen($('scDayLogMic'), $('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
       $('scMic').hidden = false;
-      $('scMic').addEventListener('click', () => listen($('scText'), t => { $('scText').value = t; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); }));
+      $('scMic').addEventListener('click', () => listen($('scMic'), $('scText'), t => { $('scText').value = t; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); }));
     }
     $('scExamForm').addEventListener('submit', async e => {
       e.preventDefault();

@@ -483,14 +483,45 @@ test('given 주소 조각이나 입력한 접속 코드 when 읽으면 then 8글
   assert.equal(SC.loginCode(''), '');
 });
 
-test('given 아이패드 아이콘으로 연 앱 when 마이크를 누르면 then 음성 인식을 켜지 않고, 다른 기기와 사파리에서는 켠다', () => {
+test('given 아이패드 아이콘으로 연 앱 when 말하기 방식을 고르면 then 녹음으로, 다른 기기와 사파리는 음성 인식으로 한다', () => {
   // given
   const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
   const galaxy = 'Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile';
   // when / then
-  assert.equal(SC.canListen(ipad, true), false);
-  assert.equal(SC.canListen(ipad, false), true);
-  assert.equal(SC.canListen(galaxy, true), true);
+  assert.equal(SC.listenMode(ipad, true, true, true), 'record');
+  assert.equal(SC.listenMode(ipad, true, true, false), 'none');
+  assert.equal(SC.listenMode(ipad, false, true, true), 'speech');
+  assert.equal(SC.listenMode(galaxy, true, true, true), 'speech');
+  assert.equal(SC.listenMode(galaxy, true, false, true), 'record');
+});
+
+test('given mp4만 되는 아이패드 when 녹음하고 멈추면 then mp4 녹음 하나를 돌려주고 마이크를 끈다', async () => {
+  // given
+  let stopped = 0;
+  class Recorder {
+    static isTypeSupported(type) { return type === 'audio/mp4'; }
+    constructor(stream, options) { this.mimeType = options.mimeType; }
+    start() {}
+    stop() { this.ondataavailable({ data: new Blob(['abc']) }); this.onstop(); }
+  }
+  const rec = SC.recording(async () => ({ getTracks: () => [{ stop() { stopped++; } }] }), Recorder);
+  // when
+  await rec.start();
+  const blob = await rec.stop();
+  // then
+  assert.equal(blob.type, 'audio/mp4');
+  assert.equal(blob.size, 3);
+  assert.equal(stopped, 1);
+});
+
+test('given 녹음기를 만들지 못함 when 시작하면 then 오류를 알리고 마이크를 끈다', async () => {
+  // given
+  let stopped = 0;
+  class Broken { constructor() { throw new Error('no'); } }
+  const rec = SC.recording(async () => ({ getTracks: () => [{ stop() { stopped++; } }] }), Broken);
+  // when / then
+  await assert.rejects(rec.start());
+  assert.equal(stopped, 1);
 });
 
 test('given 음성 인식이 막힘 when 안내하면 then 자판 마이크를 알려 주고, 못 들은 때는 다시 누르게 한다', () => {
@@ -498,6 +529,7 @@ test('given 음성 인식이 막힘 when 안내하면 then 자판 마이크를 �
   assert.match(SC.speechError('service-not-allowed'), /자판에 있는 마이크/);
   assert.match(SC.speechError('unsupported'), /자판에 있는 마이크/);
   assert.match(SC.speechError('no-speech'), /다시 눌러/);
+  assert.match(SC.speechError('denied'), /마이크를 허용/);
 });
 
 test('given 아이폰·아이패드 when 설치 안내를 쓰면 then 공유 버튼 자리를 둘 다 알려 준다', () => {
