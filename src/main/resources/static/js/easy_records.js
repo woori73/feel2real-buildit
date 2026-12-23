@@ -54,21 +54,6 @@
     return b;
   }
 
-  /** 고른 학생의 앱 링크를 만들어 휴대폰 공유 창(카카오톡)으로 넘긴다. 공유 창이 없는 컴퓨터는 복사한다. */
-  async function sendApp() {
-    const out = $('sendAppMsg');
-    out.textContent = '';
-    const res = await fetchAuth('/api/admin/easy/student-app/students/' + encodeURIComponent(sid()) + '/invite?businessId=' + encodeURIComponent(bid()), { method: 'POST' });
-    if (!res.ok) { out.textContent = '링크를 만들지 못했습니다. 다시 눌러 주세요.'; return; }
-    const { url } = await res.json();
-    const data = V.appInvite(url);
-    if (navigator.share) {
-      try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    try { await navigator.clipboard.writeText(data.text + '\n' + url); out.textContent = '복사했습니다. 카톡에 붙여 넣으세요.'; }
-    catch (_) { out.textContent = url; }
-  }
-
   async function loadStudents() {
     const res = await fetchAuth('/api/admin/easy/attendance/student-overview?businessId=' + encodeURIComponent(bid()));
     const rows = res.ok ? await res.json() : [];
@@ -284,7 +269,6 @@
     $('student').addEventListener('change', guarded(loadBook));
     $('lSave').addEventListener('click', guarded(saveLesson));
     $('gSave').addEventListener('click', guarded(saveGrading));
-    $('sendApp').addEventListener('click', guarded(sendApp));
     if (location.hash === '#prep') {
       $('prepBox').open = true;
       message('학생을 고른 뒤 「채점 준비 만들기」를 누르고, 채점 기록에서 「📷 찍어 올리기」로 사진을 올리세요.');

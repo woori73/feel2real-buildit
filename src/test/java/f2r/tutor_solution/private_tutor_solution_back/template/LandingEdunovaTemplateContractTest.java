@@ -200,7 +200,7 @@ class LandingEdunovaTemplateContractTest {
     assertThat(top.split("class=\"hl-dd-btn\"", -1)).hasSize(5);
     assertThat(top).contains(">AI 코디<", ">시험·입시<", ">학습 콘텐츠<", ">다른 서비스<").doesNotContain("data-dd=\"offer\"", ">맞춤문제<");
     for (String link : new String[] {"#coordinator", "#academy-dashboard", "/dashboard", "/ledger", "#digital-exam", "#pre-high-english",
-        "#student-app", "#hitCase", "#counsel", "/testprep", "/wiki", "/csat/2027-english", "/study/",
+        "#hitCase", "#counsel", "/testprep", "/wiki", "/csat/2027-english", "/study/",
         "#contact", "#ai-content", "/ai-agent-studio", "#ebook", "#review-game", "#chart-showcase", "/builder"}) {
       assertThat(top).as(link).contains("href=\"" + link + "\"");
     }

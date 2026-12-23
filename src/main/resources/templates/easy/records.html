@@ -47,7 +47,6 @@
 
   <div class="easy-card" id="summaryCard" hidden>
     <h3 id="studentTitle" style="margin:0 0 6px"></h3>
-    <p th:unless="${tutorBook == true}"><button type="button" class="btn-primary" id="sendApp">학생 앱 링크 카톡으로 보내기</button> <span id="sendAppMsg" role="status"></span></p>
     <!-- 2026-11-21 재원생 앱: 기존 학생부 위에 더하는 링크(디지털 모의고사 응시 기록은 채점 기록에 source=APP으로 들어온다) -->
     <p><a th:unless="${tutorBook == true}" href="/easy/student-app">재원생 앱 · 접속 코드·시험 배정 →</a> <a href="/dashboard/exam-results">새 응시 기록 →</a></p>
     <p><strong>오답 기록</strong> <span id="topics" class="muted"></span></p>
@@ -105,7 +104,7 @@
   <div class="easy-card" id="lessonCard" hidden><h3 style="margin-top:0">수업 기록</h3><div id="lessons"></div></div>
 </div>
 <script src="/js/api.js"></script><script src="/js/easy_api.js"></script>
-<script src="/js/easy_records_view.js?v=20261223-send"></script>
-<script src="/js/easy_records.js?v=20261223-send"></script>
+<script src="/js/easy_records_view.js?v=20261211-outcome"></script>
+<script src="/js/easy_records.js?v=20261223-student"></script>
 </body>
 </html>

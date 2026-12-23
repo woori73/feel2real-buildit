@@ -158,7 +158,7 @@ test('given 로그인이 풀린 학생 when 코디를 열면 then 화면을 옮�
   await page.route('**/api/naesintest/app/me', route => route.fulfill({ status: 401 }));
   await page.route('**/api/naesintest/app/login', route => { signedIn = true; return route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   await page.goto('/student');
-  await expect(page.locator('#scStatusText')).toContainText('학생 링크를 눌러');
+  await expect(page.locator('#scStatusText')).toContainText('접속 코드를 넣어');
   await expect(page.locator('#scRetry')).toBeHidden();
 
   // when
@@ -181,7 +181,7 @@ test('given 처음 들어온 학생 when 설치 준비가 되면 then 맨 위 �
     e.userChoice = Promise.resolve({ outcome: 'accepted' });
     window.dispatchEvent(e);
   });
-  await page.getByRole('button', { name: '바탕화면에 아이콘 만들기' }).click();
+  await page.getByRole('button', { name: '설치', exact: true }).click();
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   // then
   expect(await page.evaluate(() => window.prompted)).toBe(true);

@@ -267,8 +267,8 @@
       return history.slice(Math.max(0, history.length - MAX_TURNS));
     },
 
-    /** 로그인이 풀렸을 때. 받은 초대 링크가 살아 있으면(한 달) 다시 누르면 된다. */
-    LOGIN_LOST: '카톡으로 받은 학생 링크를 눌러 줘.',
+    /** 로그인이 풀렸을 때. 이 화면에서 바로 접속 코드를 넣는다. */
+    LOGIN_LOST: '원장님께 받은 접속 코드를 넣어 줘.',
 
     /** 바탕화면 아이콘 안내를 고르는 기기 구분. 이미 아이콘으로 열었으면 'installed'. */
     installKind(ua, standalone) {
@@ -283,7 +283,7 @@
     installText(kind, ready) {
       if (kind === 'ios') return '사파리 아래쪽 공유 버튼(□↑) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 아이폰은 이렇게 직접 눌러야 아이콘이 생겨.';
       if (kind === 'kakao') return '카카오톡 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬·사파리에서 열어 줘.';
-      if (ready) return '아래 버튼을 누르고 「설치」를 누르면 바탕화면에 아이콘이 생겨.';
+      if (ready) return '「설치」를 누르면 바탕화면에 아이콘이 생겨. 다음부터는 아이콘만 누르면 돼.';
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
 
@@ -1262,7 +1262,7 @@
     $('scInstall').hidden = kind === 'installed' || kind === 'other' && !deferredInstall;
     $('scInstallText').textContent = SC.installText(kind, !!deferredInstall);
     $('scInstallBtn').hidden = !deferredInstall && kind !== 'kakao';
-    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '바탕화면에 아이콘 만들기';
+    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '설치';
   }
 
   async function install() {
@@ -1283,7 +1283,7 @@
     } catch (e) { /* 저장이 막혀도 이번 화면에서는 쓴다 */ }
     if (SC.inviteKey(location.hash)) window.history.replaceState(null, '', location.pathname + location.search);
     inviteKey = key;
-    if (key) document.querySelector('link[rel="manifest"]').href = '/s/' + key + '.webmanifest';
+    if (key) document.querySelector('link[rel="manifest"]').href = `/s/${key}.webmanifest`;
   }
 
   async function openStep(id) {

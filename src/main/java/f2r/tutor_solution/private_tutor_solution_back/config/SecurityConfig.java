@@ -126,7 +126,7 @@ public class SecurityConfig {
           veAgentTokenServiceProvider,
       // AI AGENT 제작소 진입 가드(UserRepository 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<StudioAccessGuard> studioAccessGuardProvider,
-      // 재원생 앱(/naesintest/app) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
+      // 학생 앱(/student) 접속 코드 확인(JPA 레포 의존 → ObjectProvider 지연 조회, @WebMvcTest 호환).
       org.springframework.beans.factory.ObjectProvider<
               f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService>
           studentAppCodeServiceProvider,

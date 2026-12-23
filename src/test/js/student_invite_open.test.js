@@ -23,3 +23,12 @@ test('given 학생 링크 when 밖에서 열 주소를 만들면 then 링크가 
   // then
   assert.equal(url, 'kakaotalk://web/openExternal?url=https%3A%2F%2Ffeel2real.co.kr%2Fs%2Fabc_DEF-1');
 });
+
+test('given 카카오톡에서 누른 학생 링크 when 설치할 곳을 고르면 then 안드로이드는 크롬, 아이폰은 사파리로 바로 넘어간다', () => {
+  // given
+  const href = 'https://feel2real.co.kr/s/abc_DEF-1';
+  // when / then
+  assert.equal(SI.installUrl('Mozilla/5.0 (Linux; Android 15) KAKAOTALK/11', href),
+    'intent://feel2real.co.kr/s/abc_DEF-1#Intent;scheme=https;package=com.android.chrome;end');
+  assert.equal(SI.installUrl('Mozilla/5.0 (iPhone) KAKAOTALK/11', href), SI.externalUrl(href));
+});

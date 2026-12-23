@@ -81,11 +81,6 @@
     return t.evidence ? head + ' — ' + t.evidence : head;
   }
 
-  /** 학생부에서 카톡으로 보내는 학생 앱 초대 글. */
-  function appInvite(url) {
-    return { text: '학생 앱이야. 아래 링크를 누르고 「설치」를 눌러 줘.', url };
-  }
-
-  return { appInvite, deepLink, day, lessonLines, gradingHeadline, wrongLine, topicsText, parseWrongText, CHECK, levelLabel,
+  return { deepLink, day, lessonLines, gradingHeadline, wrongLine, topicsText, parseWrongText, CHECK, levelLabel,
     statusText, weaknessLine };
 });

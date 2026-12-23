@@ -50,14 +50,3 @@ test('statusText: 미응시·시간 초과는 채점 완료가 아님을 알린�
   assert.match(V.statusText(notTaken), /^미응시/);
   assert.match(V.statusText(timeout), /^시간 초과/);
 });
-
-test('given 학생 앱 링크 when 카톡에 보낼 글을 만들면 then 할 일 한 줄과 링크만 있다', () => {
-  // given
-  const url = 'https://feel2real.co.kr/s/abc';
-  // when
-  const out = V.appInvite(url);
-  // then
-  assert.equal(out.url, url);
-  assert.match(out.text, /링크를 누르고 「설치」/);
-  assert.ok(!/코드|복사/.test(out.text));
-});

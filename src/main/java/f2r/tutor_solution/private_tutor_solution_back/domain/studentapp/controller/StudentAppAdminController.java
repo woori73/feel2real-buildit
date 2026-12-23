@@ -7,7 +7,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService.CodeStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService.IssuedCode;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService;
-import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.ExamOption;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.StudentPanel;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.StudentRow;
@@ -28,14 +27,11 @@ public class StudentAppAdminController {
   private final EasyTutorAccessService access;
   private final StudentAppCodeService codes;
   private final StudentExamAdminService admin;
-  private final StudentInvites invites;
 
-  public StudentAppAdminController(EasyTutorAccessService access, StudentAppCodeService codes, StudentExamAdminService admin,
-      StudentInvites invites) {
+  public StudentAppAdminController(EasyTutorAccessService access, StudentAppCodeService codes, StudentExamAdminService admin) {
     this.access = access;
     this.codes = codes;
     this.admin = admin;
-    this.invites = invites;
   }
 
   @GetMapping("/students")
@@ -60,16 +56,6 @@ public class StudentAppAdminController {
     String url = ServletUriComponentsBuilder.fromCurrentContextPath().path(StudentAppCodeService.CODI_PATH).toUriString()
         + "#code=" + issued.code();
     return Map.of("code", issued.display(), "appUrl", url, "qrSvg", QrSvg.of(url), "status", issued.status());
-  }
-
-  /** 학생부에서 바로 보내는 학생 앱 링크. 원장이 버튼을 누른 것이 승인이다. 이전 링크도 그대로 쓸 수 있다. */
-  @PostMapping("/students/{studentId}/invite")
-  public Map<String, Object> invite(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
-      @PathVariable Long studentId) {
-    var receipt = invites.confirm(p, invites.prepare(p, businessId, null, List.of(studentId), StudentInvites.Mode.REISSUE));
-    String card = receipt.inviteCardPath();
-    var row = invites.card(p, card.substring(card.lastIndexOf('/') + 1), false).students().getFirst();
-    return Map.of("url", ServletUriComponentsBuilder.fromCurrentContextPath().path(row.invitePath()).toUriString());
   }
 
   @DeleteMapping("/students/{studentId}/code")
