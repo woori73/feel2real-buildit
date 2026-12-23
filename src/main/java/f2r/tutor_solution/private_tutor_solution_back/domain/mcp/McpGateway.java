@@ -92,6 +92,9 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeService> newstartKnowledge;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartMuseCaseService> newstartMuseCases;
+
   /** NewStart 비대면 질문 읽기·답변(초안 → 원장 확인 → 등록). 지피지기 도구와 같은 문턱. */
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.newstart.consultation.service.NewStartConsultationService> newstartConsultation;
@@ -147,6 +150,7 @@ public class McpGateway {
       Map.entry(ADMISSIONS_SEARCH, "입시상담 자료 검색"),
       Map.entry(McpNewstartTools.SEARCH, "지피지기 자료 검색"),
       Map.entry(McpNewstartTools.READ, "지피지기 자료 읽기"),
+      Map.entry(McpNewstartTools.REGISTER, "지피지기 사례 등록"),
       Map.entry(McpNewstartConsultTools.LIST, "비대면 질문 목록"),
       Map.entry(McpNewstartConsultTools.READ, "비대면 질문 읽기"),
       Map.entry(McpNewstartConsultTools.RESEARCH, "비대면 질문 근거 조사"),
@@ -362,7 +366,7 @@ public class McpGateway {
             if (McpServerTaskTools.TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (EXTERNAL_ONLY.contains(name)) return !oauth.scopeAllowed(McpOAuth.COORD_DRAFT);
             if (name.equals("read_student_roster") || name.equals("read_admin_dashboard")) return !oauth.scopeAllowed(McpOAuth.STUDENT_ROSTER_READ);
-            if (McpNewstartTools.TOOLS.contains(name) || McpNewstartConsultTools.TOOLS.contains(name))
+            if (McpNewstartTools.TOOLS.contains(name) || McpNewstartTools.REGISTER.equals(name) || McpNewstartConsultTools.TOOLS.contains(name))
               return !oauth.scopeAllowed(McpNewstartTools.SCOPE);
             if (EASY_SITE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.EASY_COLLECT_WRITE);
             if (CAFE_TOOLS.contains(name)) return !oauth.scopeAllowed(McpOAuth.CAFE_WRITE);
@@ -415,6 +419,7 @@ public class McpGateway {
         .filter(t -> !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) || newstart)
+        .filter(t -> !McpNewstartTools.REGISTER.equals(t.get("name")) || museRegister(identity))
         .filter(t -> !newstartOnly || McpNewstartTools.TOOLS.contains(t.get("name"))
             || hand && CodiAgentMcp.EXT_PHONE_STEP.equals(t.get("name")))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
@@ -445,6 +450,12 @@ public class McpGateway {
   /** 코디 앱 내부 연결인가. 그 연결만 비서방 쓰기를 coord:draft로 쓰고 글은 「코디」로 저장된다(코디 쓰기는 승인 카드를 거친다). */
   private boolean codiGrant(McpOAuth.Identity identity) {
     return oauth != null && oauth.codiGrant(identity.grantId());
+  }
+
+  /** 지피지기 사례 등록: 지피지기 동의가 있는 관리자의 뮤즈 연결만(원장 지시 2026-12-23). */
+  private boolean museRegister(McpOAuth.Identity identity) {
+    return McpNewstartTools.allowed(identity.scopes(), identity.principal().role())
+        && oauth != null && oauth.museGrant(identity.grantId());
   }
 
   /** 지피지기 자료 읽기: 관리자, 또는 카페 감사회원(전자책 구매 회원). 감사회원 권한을 회수하면 바로 닫힌다. */
@@ -1085,6 +1096,14 @@ public class McpGateway {
         Map.of("query", string(), "limit", integer(1, McpNewstartTools.MAX_LIMIT)), List.of("query")));
     out.add(tool(McpNewstartTools.READ, McpNewstartTools.READ_DESCRIPTION,
         Map.of("id", positiveId()), List.of("id")));
+    var register = new LinkedHashMap<>(tool(McpNewstartTools.REGISTER, McpNewstartTools.REGISTER_DESCRIPTION,
+        Map.of("title", string(), "situation", string(), "progress", string(), "result", string(), "comparison", string(),
+            "resultConfirmed", Map.of("type", "boolean"), "sourceDate", string(),
+            "sourceKind", Map.of("type", "string", "enum", List.of("카페 사례", "상담 사례", "운영자 경험")),
+            "relatedIds", Map.of("type", "array", "items", positiveId(), "maxItems", 20)),
+        List.of("title", "situation", "progress", "resultConfirmed", "sourceKind")));
+    register.put("annotations", Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    out.add(register);
     out.add(tool(McpNewstartConsultTools.LIST, McpNewstartConsultTools.LIST_DESCRIPTION, Map.of(), List.of()));
     out.add(tool(McpNewstartConsultTools.READ, McpNewstartConsultTools.READ_DESCRIPTION,
         Map.of("consultationId", positiveId()), List.of("consultationId")));
@@ -1739,6 +1758,13 @@ public class McpGateway {
           args.hasNonNull("consultationId") ? args.get("consultationId").asLong() : null,
           args.hasNonNull("content") ? args.get("content").asText() : null,
           args.hasNonNull("confirmToken") ? args.get("confirmToken").asText() : null);
+    }
+    if (McpNewstartTools.REGISTER.equals(name)) {
+      if (!museRegister(identity)) throw McpOAuth.error(403, "newstart_register_muse_only");
+      rate.check("newstart-register:" + identity.grantId(), 10);
+      var cases = newstartMuseCases == null ? null : newstartMuseCases.getIfAvailable();
+      if (cases == null) throw McpOAuth.error(503, "newstart_unavailable");
+      return McpNewstartTools.register(cases, args);
     }
     if (McpNewstartTools.TOOLS.contains(name)) {
       if (!newstartReadable(identity))
