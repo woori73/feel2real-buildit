@@ -421,6 +421,26 @@ public class McpOAuth {
         List.of("code"));
   }
 
+  /** 구글 중계가 보내는 state는 암호화한 긴 값이라 1,000자를 넘을 수 있다. OAuth 표준에는 길이 상한이 없다. */
+  static final int MAX_STATE = 8000;
+
+  /** 인가 요청에서 맞지 않는 칸의 이름. 문제가 없으면 null. */
+  private String requestProblem(Map<String, String> q) {
+    String state = q.getOrDefault("state", "");
+    if (!"code".equals(q.get("response_type"))) return "response_type";
+    if (!"S256".equals(q.get("code_challenge_method"))) return "code_challenge_method";
+    if (!q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")) return "code_challenge";
+    if (state.isEmpty() || state.length() > MAX_STATE) return "state";
+    return knownResource(q.get("resource")) ? null : "resource";
+  }
+
+  /** 기록에 남길 자원 주소. 쿼리는 빼고 주소에 쓰는 글자만 200자까지 남긴다. */
+  static String loggable(String value) {
+    if (value == null) return "(none)";
+    String plain = value.replaceAll("[?#].*", "").replaceAll("[^A-Za-z0-9:/._-]", "_");
+    return plain.length() > 200 ? plain.substring(0, 200) : plain;
+  }
+
   public Map<String, String> validateAuthorization(Map<String, String> q) {
     enabled();
     String client = q.get("client_id"),
@@ -432,12 +452,12 @@ public class McpOAuth {
             ? (base() + CodiAgentConsent.CALLBACK).equals(redirect)
             : allowedRedirect(redirect) && json.readTree((String) c.getFirst().get("redirect_uris"))
                 .valueStream().anyMatch(n -> redirect.equals(n.asText())))) throw error(400, "invalid_redirect_uri");
-    if (!"code".equals(q.get("response_type"))
-        || !"S256".equals(q.get("code_challenge_method"))
-        || !q.getOrDefault("code_challenge", "").matches("[A-Za-z0-9_-]{43}")
-        || q.getOrDefault("state", "").length() < 1
-        || q.getOrDefault("state", "").length() > 1000
-        || !knownResource(q.get("resource"))) throw error(400, "invalid_request");
+    String problem = requestProblem(q);
+    if (problem != null) {
+      LOG.warn("MCP OAuth authorize rejected reason={} state_length={} resource={}",
+          problem, q.getOrDefault("state", "").length(), loggable(q.get("resource")));
+      throw error(400, "invalid_request");
+    }
     var granted = new ArrayList<String>();
     for (String s : scope.split(" +")) {
       if (s.isBlank()) continue;

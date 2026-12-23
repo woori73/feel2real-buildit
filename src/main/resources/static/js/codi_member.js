@@ -31,4 +31,5 @@
   });
   wire('codiMcpCopy', 'codiMcpUrl');
   wire('codiMuseCopy', 'codiMuseAsk', '뮤즈에게 보낼 글을 복사했어요.');
+  wire('codiMuseIdCopy', 'codiMuseId', '클라이언트 ID를 복사했어요.');
 })();

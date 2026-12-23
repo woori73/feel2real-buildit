@@ -67,7 +67,7 @@
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
   <link rel="stylesheet" href="/css/codi_member.css?v=4" th:if="${member}">
-  <script defer src="/js/codi_member.js?v=4" th:if="${member}"></script>
+  <script defer src="/js/codi_member.js?v=5" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=6-member"></script>
 </head>
 <body th:data-kakao-key="${kakaoKey}">
@@ -358,7 +358,8 @@
         <details open><summary>뮤즈 (현재 무료, 휴대폰에서)</summary><ol>
           <li>Play 스토어나 App Store에서 「Meta Muse」를 설치하고 로그인하세요.</li>
           <li>새 대화에 이 글을 보내세요. <span class="codi-member-url"><code id="codiMuseAsk" th:text="|F2R 지피지기를 맞춤 커넥터로 연결해 줘. 주소는 ${mcpUrl} 야|"></code><button type="button" id="codiMuseCopy">복사</button></span></li>
-          <li>뮤즈가 보내 준 연결 링크를 누르세요.</li>
+          <li>뮤즈가 보내 준 「연결」을 누르고, 「클라이언트 ID」 칸에 이 글을 넣으세요. <span class="codi-member-url"><code id="codiMuseId">f2r-meta-ai</code><button type="button" id="codiMuseIdCopy">복사</button></span></li>
+          <li>키보드를 내리고 맨 아래 「추가」를 누르세요.</li>
         </ol></details>
         <details><summary>제미나이 (현재 무료, 휴대폰 웹에서)</summary><ol>
           <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://gemini.google.com/customize/connectors(mcp_url=${mcpUrl})}">제미나이 연결 화면 열기</a> 주소가 미리 채워진 「MCP 서버에 연결」 화면이 나와요.</li>

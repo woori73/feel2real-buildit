@@ -38,5 +38,8 @@ class CodiMemberConnectTemplateTest {
         "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=F2R 지피지기&connectorUrl=" + address,
         "https://chatgpt.com/plugins");
     assertThat(out.getElementById("codiMuseAsk").text()).contains("F2R 지피지기", address);
+    // 뮤즈는 이 값을 직접 넣어야 연결된다. 서버에 등록된 값과 같아야 한다.
+    assertThat(Files.readString(Path.of("src/main/resources/db/migration/V1215__mcp_meta_ai_client.sql")))
+        .contains("'" + out.getElementById("codiMuseId").text() + "'");
   }
 }

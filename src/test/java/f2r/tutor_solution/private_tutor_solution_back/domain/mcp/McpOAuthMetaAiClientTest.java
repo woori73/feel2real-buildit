@@ -277,4 +277,52 @@ class McpOAuthMetaAiClientTest {
     // then
     assertThat(cleaned).isEqualTo(params);
   }
+
+  @Test
+  void acceptsLongStateFromGoogleRelay() {
+    // given: 구글 중계처럼 1,000자가 넘는 state와 지피지기 주소
+    var oauth = oauth(List.of());
+    seedMetaAiClient();
+    var q = authorizeQuery(CLIENT, CALLBACK);
+    q.put("resource", BASE + "/mcp/jipijigi");
+    q.put("state", "s".repeat(3000));
+
+    // when
+    var details = oauth.validateAuthorization(q);
+
+    // then: state를 그대로 돌려준다
+    assertThat(details.get("state")).hasSize(3000);
+    assertThat(details.get("resource")).isEqualTo(BASE + "/mcp/jipijigi");
+  }
+
+  @Test
+  void rejectsEachMalformedAuthorizationField() {
+    // given
+    var oauth = oauth(List.of());
+    seedMetaAiClient();
+    var wrong = Map.of(
+        "response_type", "token",
+        "code_challenge_method", "plain",
+        "code_challenge", "short",
+        "state", "s".repeat(McpOAuth.MAX_STATE + 1),
+        "resource", "https://example.com/mcp");
+
+    wrong.forEach((field, value) -> {
+      // when
+      var q = authorizeQuery(CLIENT, CALLBACK);
+      q.put(field, value);
+
+      // then
+      assertThatThrownBy(() -> oauth.validateAuthorization(q)).as(field).hasMessageContaining("invalid_request");
+    });
+  }
+
+  @Test
+  void logsResourceWithoutQueryOrControlCharacters() {
+    // given / when / then
+    assertThat(McpOAuth.loggable(null)).isEqualTo("(none)");
+    assertThat(McpOAuth.loggable(BASE + "/mcp?token=abc")).isEqualTo(BASE + "/mcp");
+    assertThat(McpOAuth.loggable("a\nb")).isEqualTo("a_b");
+    assertThat(McpOAuth.loggable("a".repeat(300))).hasSize(200);
+  }
 }
