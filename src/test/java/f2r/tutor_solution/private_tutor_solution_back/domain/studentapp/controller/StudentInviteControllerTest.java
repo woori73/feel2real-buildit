@@ -12,7 +12,8 @@ class StudentInviteControllerTest {
     // when / then
     assertThat(StudentInviteController.separateLogin("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Safari/604")).isTrue();
     assertThat(StudentInviteController.separateLogin(android + " KAKAOTALK/11")).isTrue();
-    assertThat(StudentInviteController.separateLogin(android)).isFalse();
+    assertThat(StudentInviteController.separateLogin(android)).isTrue();
+    assertThat(StudentInviteController.separateLogin("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140")).isFalse();
     assertThat(StudentInviteController.separateLogin(null)).isFalse();
   }
 }

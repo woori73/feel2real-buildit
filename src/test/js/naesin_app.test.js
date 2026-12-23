@@ -79,7 +79,7 @@ test('given 학생용 manifest when 읽으면 then 설치 이름은 코디이고
   const admin = JSON.parse(fs.readFileSync(path.join(STATIC, 'manifest.json'), 'utf8'));
   // when / then
   assert.equal(app.id, '/naesintest/app');
-  assert.equal(app.start_url, '/naesintest/app');
+  assert.equal(app.start_url, '/naesintest/app/codi');
   assert.equal(app.scope, '/naesintest/');
   assert.equal(app.name, '코디');
   assert.equal(app.short_name, '코디');
@@ -157,9 +157,18 @@ test('given 응시 시작 응답 when 응시 화면에 넘기면 then TestPrep �
   assert.deepEqual(Object.keys(data), ['tp-attempt:31']);
 });
 
-test('given 코드를 넣은 학생 when 갈 곳을 정하면 then 코디에서 온 학생만 코디로 간다', () => {
+test('given 바탕화면 아이콘과 시험 화면 when 앱 첫 화면을 열면 then 아이콘으로 연 때만 코디로 보낸다', () => {
   // given / when / then
-  assert.equal(NA.afterLogin('?to=codi'), '/naesintest/app/codi');
-  assert.equal(NA.afterLogin(''), null);
-  assert.equal(NA.afterLogin('?to=https://example.com'), null);
+  assert.equal(NA.iconLaunch('standalone', ''), true);
+  assert.equal(NA.iconLaunch('standalone', 'https://feel2real.co.kr/naesintest/app/run'), false);
+  assert.equal(NA.iconLaunch('android', ''), false);
+});
+
+test('given 붙여 넣은 글 when 학생 링크가 있으면 then 열쇠만 꺼낸다', () => {
+  // given
+  const key = 'Ab_-'.repeat(10) + 'xyz';
+  // when / then
+  assert.equal(NA.inviteKey('코디 링크 https://feel2real.co.kr/s/' + key + ' 눌러 줘'), key);
+  assert.equal(NA.inviteKey('AB12-CD34'), '');
+  assert.equal(NA.inviteKey('/s/' + key + 'x'), '');
 });

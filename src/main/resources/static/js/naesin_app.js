@@ -98,9 +98,11 @@
       + '<a class="na-btn is-line" href="' + NA.esc(NA.reviewUrl(r.kind, r.attemptId)) + '">틀린 문제 해설</a></li>';
   };
 
-  /** 코드를 넣은 뒤 갈 곳. 코디에서 「접속 코드 넣기」로 온 학생(?to=codi)만 코디로 돌려보낸다. 다른 값은 쓰지 않는다. */
-  NA.afterLogin = function (search) {
-    return new URLSearchParams(search || '').get('to') === 'codi' ? '/naesintest/app/codi' : null;
+  const CODI = '/naesintest/app/codi';
+
+  /** 바탕화면 아이콘으로 막 연 것인가(시험 화면에서 돌아온 것이 아님). 예전 「코디」 아이콘도 코디 화면으로 보낸다. */
+  NA.iconLaunch = function (device, referrer) {
+    return device === 'standalone' && !referrer;
   };
 
   async function call(url, opts) {
@@ -117,6 +119,7 @@
   async function load(fromQr) {
     try {
       const me = await call('/api/naesintest/app/me');
+      if (NA.iconLaunch(currentDevice(), document.referrer)) { location.replace(CODI); return; }
       $('naLogin').hidden = true; $('naHome').hidden = false;
       $('naName').textContent = me.studentName || '';
       $('naExams').innerHTML = me.exams.length ? me.exams.map(NA.examItem).join('')
@@ -131,15 +134,32 @@
     }
   }
 
+  /** 카톡으로 받은 학생 링크를 붙여 넣었으면 그 열쇠. 아니면 ''. */
+  NA.inviteKey = function (raw) {
+    const m = /\/s\/([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(String(raw || ''));
+    return m ? m[1] : '';
+  };
+
+  /** 붙여 넣은 학생 링크로 이 화면(아이콘으로 연 앱)에 바로 로그인한다. */
+  async function loginByLink(key) {
+    status('들어가는 중…');
+    try {
+      const res = await fetch('/s/' + key, { method: 'POST', credentials: 'same-origin' });
+      if (res.ok && new URL(res.url).pathname === CODI) { location.replace(CODI); return; }
+      status('지난 링크예요. 선생님께 새 링크를 받아 주세요.');
+    } catch (e) { status('인터넷 연결을 확인하고 다시 눌러 주세요.'); }
+  }
+
   async function login(raw, fromQr) {
+    const key = NA.inviteKey(raw);
+    if (key) { await loginByLink(key); return; }
     const code = NA.normalize(raw);
     if (!code) { status('코드는 8글자입니다(예: AB12-CD34).'); return; }
     status('');
     try { await call('/api/naesintest/app/login', { method: 'POST', body: JSON.stringify({ code }) });
       // 다른 학생의 초대 링크로 아이콘이 만들어지지 않게 지운다.
       try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 저장이 막힌 브라우저 */ }
-      const next = NA.afterLogin(location.search);
-      if (next) { location.replace(next); return; }
+      if (!fromQr) { location.replace(CODI); return; }
       await load(fromQr); }
     catch (e) { status(e.message); }
   }

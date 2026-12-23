@@ -55,17 +55,17 @@ public class StudentInviteController {
     if (attempt.limited()) return redirect("/s/wait");
     if (attempt.value().isEmpty()) return redirect("/s/expired");
     StudentAppController.startSession(attempt.value().orElseThrow(), tokens, properties, response);
-    // 아이폰은 홈 화면 앱과 사파리의 로그인이 따로고 카카오톡 안 화면도 크롬과 따로라, 이 링크로 다시 열도록 주소 조각으로만 넘긴다(서버 로그에 남지 않음).
+    // 카카오톡 안 화면·크롬·삼성 인터넷·아이폰 홈 화면 앱은 로그인이 서로 따로라, 아이콘이 이 링크로 열리도록 주소 조각으로만 넘긴다(서버 로그에 남지 않음).
     return redirect(StudentAppCodeService.CODI_PATH + (separateLogin(request.getHeader(HttpHeaders.USER_AGENT)) ? "#i=" + code : ""));
   }
 
-  /** 이 화면의 로그인이 나중에 쓸 곳(홈 화면 앱·바깥 브라우저)으로 이어지지 않는 기기인가. */
+  /** 아이콘을 만들어 쓰는 휴대폰·태블릿인가(여럿이 쓰는 컴퓨터에는 링크를 남기지 않는다). */
   static boolean separateLogin(String userAgent) {
-    return userAgent != null && (userAgent.contains("KAKAOTALK") || userAgent.contains("iPhone") || userAgent.contains("iPad")
+    return userAgent != null && (userAgent.contains("KAKAOTALK") || userAgent.contains("Android") || userAgent.contains("iPhone") || userAgent.contains("iPad")
         || (userAgent.contains("Macintosh") && userAgent.contains("Safari")));
   }
 
-  /** 아이폰 홈 화면 아이콘이 학생 링크로 열리게 하는 설치 정보. 링크가 맞는지는 알려 주지 않는다. */
+  /** 바탕화면 아이콘이 학생 링크로 열리게 하는 설치 정보. 링크가 맞는지는 알려 주지 않는다. */
   @GetMapping(value = "/s/{code:[A-Za-z0-9_-]{43}}.webmanifest", produces = "application/manifest+json")
   @ResponseBody
   Map<String, Object> manifest(@PathVariable String code, HttpServletResponse response) {

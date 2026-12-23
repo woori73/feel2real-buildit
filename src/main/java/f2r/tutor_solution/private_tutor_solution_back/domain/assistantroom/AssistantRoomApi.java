@@ -139,7 +139,12 @@ class AssistantRoomApi {
       @RequestHeader(value = HttpHeaders.RANGE, required = false) String range, HttpServletResponse response)
       throws IOException {
     var file = attachments.stored(owner, roomId, attachmentId);
-    boolean inline = file.video() && !download;
+    send(attachments, file, file.video() && !download, range, response);
+  }
+
+  /** 파일을 저장소에서 흘려 보낸다. inline이면 제 형식으로 화면에, 아니면 내려받기로 준다. */
+  static void send(AssistantRoomAttachments attachments, AssistantRoomAttachments.Stored file, boolean inline, String range,
+      HttpServletResponse response) throws IOException {
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");

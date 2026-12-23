@@ -28,7 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 비서방 글 첨부(V1219, 원장 결정 2026-12-12). 바깥 비서가 사이트에서 직접 내려받은 파일(카드·은행 내역 등)을 글에 붙여 F2R로 돌려준다.
- * 파일은 비공개 저장소에 두고, 내려받기는 방 주인(원장)만 한다 — 원장 화면과 코디 대화 턴. 링크 화면·다른 AI에는 개수와 이름만 보인다.
+ * 파일은 비공개 저장소에 둔다. 방 주인(원장)은 모두 받고, 이 방의 다른 비서는 문서(한글·워드·PDF 등)만 받는다({@link #shared}, 원장 지시 2026-12-23).
+ * 엑셀·CSV·사진·영상·압축 파일은 장부·답안지처럼 개인정보가 들기 쉬워 다른 비서에게는 개수와 이름만 보인다.
  * 보관은 올린 뒤 30일. 글·방을 지우면 저장소 파일도 지운다.
  */
 @Service
@@ -39,7 +40,22 @@ public class AssistantRoomAttachments {
 
   /** 첨부 하나의 화면·도구용 정보. 파일 내용은 들어 있지 않다. available=false면 보관 기간이 지나 파일을 지운 것. */
   public record AttachmentView(long attachmentId, String filename, String contentType, long byteSize,
-      boolean available, String expiresAt) {}
+      boolean available, String expiresAt, boolean shared) {
+    public AttachmentView(long attachmentId, String filename, String contentType, long byteSize, boolean available,
+        String expiresAt) {
+      this(attachmentId, filename, contentType, byteSize, available, expiresAt, false);
+    }
+  }
+
+  /** 이 방의 모든 비서가 받을 수 있는 문서. */
+  static final java.util.Set<String> SHARED_EXT = java.util.Set.of("hwpx", "hwp", "pdf", "doc", "docx", "ppt", "pptx", "txt", "md");
+  /** 2026-12-23 0시(한국). 그전 파일은 「원장님만 내려받는다」고 안내하고 받은 것이라 열지 않는다. */
+  static final LocalDateTime SHARED_SINCE = LocalDateTime.of(2026, 12, 22, 15, 0);
+
+  static boolean shared(AssistantRoomAttachment a, LocalDateTime now) {
+    return a.available(now) && !a.getCreatedAt().isBefore(SHARED_SINCE)
+        && SHARED_EXT.contains(AssistantRoomFiles.ext(a.getFilename()));
+  }
 
   /**
    * 원장이 받는 파일. postId·authorLabel은 어느 글(누가 올린)의 첨부인지(출처 표시용), postHint는 그 글 앞부분(120자) —
@@ -200,6 +216,15 @@ public class AssistantRoomAttachments {
         a.getStorageKey());
   }
 
+  /** 이 방의 비서가 받을 문서. 방이 다르거나 비서에게 열지 않은 파일이면 같은 404. */
+  @Transactional(readOnly = true)
+  public Stored sharedFile(long roomId, long attachmentId) {
+    var a = attachments.findByIdAndRoomId(attachmentId, roomId).filter(row -> shared(row, now()))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "내려받을 수 있는 파일이 아닙니다."));
+    return new Stored(a.getId(), a.getRoomId(), a.getPostId(), a.getFilename(), a.getContentType(), a.getByteSize(),
+        a.getStorageKey());
+  }
+
   /** 첨부의 [start, end] 구간(양끝 포함)을 저장소에서 흘려 읽는다. 호출자가 닫는다. */
   public InputStream openRange(Stored file, long start, long end) throws IOException {
     return storage.openRange(file.storageKey(), start, end);
@@ -317,7 +342,7 @@ public class AssistantRoomAttachments {
 
   private static AttachmentView view(AssistantRoomAttachment a, LocalDateTime now) {
     return new AttachmentView(a.getId(), a.getFilename(), a.getContentType(), a.getByteSize(), a.available(now),
-        AssistantRoomService.kst(a.getExpiresAt()));
+        AssistantRoomService.kst(a.getExpiresAt()), shared(a, now));
   }
 
   LocalDateTime now() {

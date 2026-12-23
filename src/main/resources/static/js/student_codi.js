@@ -1269,7 +1269,7 @@
     showInstall();
   }
 
-  /** 아이폰: 홈 화면 앱은 사파리와 로그인이 따로라, 아이콘이 학생 링크로 열리게 설치 정보를 바꾼다. */
+  /** 브라우저마다 로그인이 따로라, 어느 브라우저에서 만든 아이콘이든 코드 없이 들어가지게 아이콘이 학생 링크로 열리게 설치 정보를 바꾼다. */
   function linkAppleIcon() {
     let key = SC.inviteKey(location.hash);
     try {
@@ -1405,6 +1405,41 @@
     $('scPushBtn').dataset.on = on ? '1' : '';
   }
 
+  async function turnOnPush() {
+    const reg = await navigator.serviceWorker.ready;
+    const had = await reg.pushManager.getSubscription();
+    const sub = had || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: SC.keyBytes((await call('/push/key')).key) });
+    try { await call('/push', json('POST', { endpoint: sub.endpoint })); }
+    catch (e) { if (!had) await sub.unsubscribe(); throw e; }
+  }
+
+  /**
+   * 학생이 따로 켜지 않아도 알림이 켜지게 한다. 휴대폰의 「허용」은 사람이 한 번 눌러야 하므로 등원·하원·공부 정리를 누를 때 묻는다(askPush).
+   * 학생이 스스로 껐거나(scPushOff), 이 휴대폰에서 이미 다른 학생이 켠 알림은 건드리지 않는다.
+   */
+  async function autoPush() {
+    try {
+      if ($('scPush').hidden || localStorage.getItem('scPushOff')) return;
+      if (Notification.permission !== 'granted') return;
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg || await reg.pushManager.getSubscription()) return;
+      await turnOnPush();
+      await showPush();
+    } catch (e) { /* 알림이 안 켜져도 하던 일은 그대로 한다. 버튼으로 다시 켤 수 있다 */ }
+  }
+
+  /** 허용 창에 답할 때까지만(길어도 15초) 기다리고, 등록은 뒤에서 한다 — 알림 때문에 등원·공부 정리가 막히지 않게. */
+  async function askPush() {
+    if ($('scPush').hidden || localStorage.getItem('scPushOff')) return;
+    if (Notification.permission === 'default') {
+      status('숙제가 나오면 알려 줄게. 「허용」을 눌러 줘.');
+      try { await Promise.race([Notification.requestPermission(), new Promise(done => setTimeout(done, 15000))]); }
+      catch (e) { /* 묻지 못하는 휴대폰 */ }
+      status('');
+    }
+    autoPush();
+  }
+
   async function togglePush() {
     const button = $('scPushBtn');
     button.disabled = true;
@@ -1413,14 +1448,13 @@
       if (!button.dataset.on && await Notification.requestPermission() !== 'granted') {
         throw new Error('휴대폰 설정에서 코디 알림을 허용한 뒤 다시 눌러 줘.');
       }
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
       if (button.dataset.on) {
+        const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
         if (sub) { await call('/push', json('DELETE', { endpoint: sub.endpoint })); await sub.unsubscribe(); }
+        localStorage.setItem('scPushOff', '1');
       } else {
-        sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: SC.keyBytes((await call('/push/key')).key) });
-        try { await call('/push', json('POST', { endpoint: sub.endpoint })); }
-        catch (e) { await sub.unsubscribe(); throw e; }
+        await turnOnPush();
+        localStorage.removeItem('scPushOff');
       }
     } catch (e) { status(e.message); }
     finally { button.disabled = false; showPush().catch(() => {}); }
@@ -1505,6 +1539,7 @@
     locked.forEach(x => { x.disabled = true; }); send.textContent = '정리하는 중…';
     status('');
     try {
+      await askPush();
       showLog(await call('/study-log', { method: 'POST', body }), '정리해서 저장했어! 틀린 곳이 있으면 고쳐 줘.');
       $('scDayLogText').value = ''; $('scDayLogPhotos').value = ''; showThumbs('scDayLogPhotos', 'scDayLogThumbs');
       loadLogs();
@@ -1533,8 +1568,9 @@
 
   async function markAttendance(button) {
     const label = button.textContent;
-    if (!window.confirm('지금 「' + label + '」으로 표시할까?')) return;
     button.disabled = true;
+    await askPush();
+    if (!window.confirm('지금 「' + label + '」으로 표시할까?')) { button.disabled = false; return; }
     try { showAttendance(await call('/attendance', json('POST', { eventType: button.dataset.attendance }))); }
     catch (e) { button.disabled = false; status(e.message); }
   }
@@ -1546,7 +1582,7 @@
     loadAttendance();
     loadLogs();
     loadRecords();
-    showPush().catch(() => {});
+    showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
