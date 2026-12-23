@@ -136,6 +136,8 @@
     if (!code) { status('코드는 8글자입니다(예: AB12-CD34).'); return; }
     status('');
     try { await call('/api/naesintest/app/login', { method: 'POST', body: JSON.stringify({ code }) });
+      // 다른 학생의 초대 링크로 아이콘이 만들어지지 않게 지운다.
+      try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 저장이 막힌 브라우저 */ }
       const next = NA.afterLogin(location.search);
       if (next) { location.replace(next); return; }
       await load(fromQr); }

@@ -29,6 +29,7 @@ async function mockApi(page, events) {
     if (path === '/consent') { consented = true; return json(homeBody(true)); }
     if (path === '/events') { events.push(route.request().postDataJSON().feature); return route.fulfill({ status: 204 }); }
     if (path === '/ask') return json({ text: '오늘은 관계대명사 5문제부터 풀자!', usedToday: 1, dailyLimit: 60 });
+    if (path === '/attendance') return json({ checkIn: route.request().method() === 'POST' ? '16:05' : null, checkOut: null });
     if (path === '/contributions') return json([]);
     return json({});
   });
@@ -153,7 +154,7 @@ test('given 로그인이 풀린 학생 when 코디를 열면 then 접속 코드�
   await page.route('**/api/naesintest/app/me', route => route.fulfill({ status: 401 }));
   await page.route('**/api/naesintest/app/login', route => { signedIn = true; return route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   await page.goto('/naesintest/app/codi');
-  await expect(page.locator('#scStatusText')).toContainText('새 초대 링크나 접속 코드');
+  await expect(page.locator('#scStatusText')).toContainText('초대 링크를 다시 눌러');
   await expect(page.locator('#scRetry')).toBeHidden();
 
   // when
@@ -165,4 +166,49 @@ test('given 로그인이 풀린 학생 when 코디를 열면 then 접속 코드�
   // then
   await expect(page).toHaveURL(/\/naesintest\/app\/codi$/);
   await expect(page.locator('#scConsent')).toBeVisible();
+});
+
+test('given 처음 들어온 학생 when 설치 준비가 되면 then 맨 위 버튼 한 번으로 설치 창이 뜨고 아이콘 안내가 바뀐다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/naesintest/app/codi');
+  // when
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = () => { window.prompted = true; };
+    e.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(e);
+  });
+  await page.getByRole('button', { name: '바탕화면에 아이콘 만들기' }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  // then
+  expect(await page.evaluate(() => window.prompted)).toBe(true);
+  await expect(page.locator('#scInstallText')).toContainText('아이콘을 만들었어');
+  await noHorizontalScroll(page);
+});
+
+test('given 아이폰으로 링크를 연 학생 when 화면이 열리면 then 아이콘이 학생 링크로 열리게 바뀌고 주소에는 열쇠가 남지 않는다', async ({ page }) => {
+  // given
+  const key = 'B'.repeat(43);
+  await mockApi(page, []);
+  // when
+  await page.goto('/naesintest/app/codi#i=' + key);
+  // then
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/s/' + key + '.webmanifest');
+  expect(page.url()).not.toContain(key);
+});
+
+test('given 학원에 온 학생 when 「등원」을 누르면 then 시각이 보이고 다시 누를 수 없다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  page.on('dialog', d => d.accept());
+  await page.goto('/naesintest/app/codi');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  // when
+  await page.getByRole('button', { name: '등원', exact: true }).click();
+  // then
+  await expect(page.locator('#scAttendanceText')).toContainText('등원 16:05');
+  await expect(page.getByRole('button', { name: '등원', exact: true })).toBeDisabled();
+  await noHorizontalScroll(page);
 });

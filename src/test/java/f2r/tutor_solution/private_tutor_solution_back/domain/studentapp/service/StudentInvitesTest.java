@@ -118,12 +118,12 @@ class StudentInvitesTest {
     verify(codes, never()).issue(any(), any(), any());
     var batch = org.mockito.ArgumentCaptor.forClass(StudentInviteBatch.class);
     verify(batches).saveAndFlush(batch.capture());
-    assertThat(batch.getValue().getExpiresAt()).isEqualTo(now.plusHours(24));
-    assertThat(batch.getValue().getLinkExpiresAt()).isEqualTo(now.plusDays(7));
+    assertThat(batch.getValue().getExpiresAt()).isEqualTo(now.plusDays(30));
+    assertThat(batch.getValue().getLinkExpiresAt()).isEqualTo(now.plusDays(30));
   }
 
   @Test
-  void givenAValidLinkWithConsecutiveRedemptions_whenConsuming_thenOnlyTheFirstIssuesAnAppSession() {
+  void givenAValidLink_whenReopenedWithinAMonth_thenEveryEntryWorksUntilItExpiresOrIsReplaced() {
     // given
     String token = "A".repeat(43);
     String hash = StudentAppCodeService.hash(token);
@@ -132,10 +132,22 @@ class StudentInvitesTest {
         8L, hash, null)));
     when(students.findLockedByStudentId(4L)).thenReturn(Optional.of(EasyStudent.builder().name("학생").build()));
     when(codes.activeSession(8L, 4L)).thenReturn(Optional.of(code));
-    when(links.consume(eq(hash), eq(Status.USED), eq(now))).thenReturn(1, 0);
+    when(links.markEntered(eq(hash), eq(Status.USED), eq(now))).thenReturn(1, 1, 0);
     // when / then
     assertThat(invites.redeem(token)).contains(code);
+    assertThat(invites.redeem(token)).contains(code);
     assertThat(invites.redeem(token)).isEmpty();
-    verify(codes).markFirstUse(8L, 4L);
+    verify(codes, org.mockito.Mockito.times(2)).markFirstUse(8L, 4L);
+  }
+
+  @Test
+  void givenStudentSession_whenChecked_thenOnlyAnActiveStudentLoginCounts() {
+    // given
+    when(codes.activeSession(8L, 4L)).thenReturn(Optional.of(mock(StudentAppCode.class)));
+    // when / then
+    assertThat(invites.signedIn(new AuthenticatedPrincipal(-4L, "app:8", "STUDENT_APP", null))).isTrue();
+    assertThat(invites.signedIn(new AuthenticatedPrincipal(-4L, "app:9", "STUDENT_APP", null))).isFalse();
+    assertThat(invites.signedIn(new AuthenticatedPrincipal(1L, "school", "TUTOR"))).isFalse();
+    assertThat(invites.signedIn(null)).isFalse();
   }
 }

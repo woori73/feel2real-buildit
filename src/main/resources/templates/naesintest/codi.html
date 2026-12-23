@@ -19,7 +19,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261223-first"></script>
+  <script defer src="/js/student_codi.js?v=20261223-install"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
@@ -34,6 +34,12 @@
     <button type="button" class="na-btn is-line sc-small" id="scRetry" hidden>다시 시도</button>
     <a class="na-btn is-line sc-small" id="scCodeLogin" href="/naesintest/app?to=codi" hidden>접속 코드 넣기</a>
   </div>
+
+  <section class="na-card" id="scInstall" hidden aria-labelledby="scInstallTitle">
+    <h2 id="scInstallTitle">바탕화면에 아이콘 만들기</h2>
+    <p id="scInstallText" role="status"></p>
+    <button type="button" class="na-btn sc-wide" id="scInstallBtn" hidden>바탕화면에 아이콘 만들기</button>
+  </section>
 
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
   <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
@@ -54,6 +60,15 @@
   </section>
 
   <section id="scHome" data-on="home" hidden>
+    <section class="na-card" id="scAttendance" data-tab="home" aria-labelledby="scAttendanceTitle">
+      <h2 id="scAttendanceTitle">오늘 출결</h2>
+      <p id="scAttendanceText" role="status">학원에 오면 「등원」, 갈 때 「하원」을 눌러 줘.</p>
+      <div class="sc-row">
+        <button type="button" class="na-btn" data-attendance="CHECK_IN">등원</button>
+        <button type="button" class="na-btn is-line" data-attendance="CHECK_OUT">하원</button>
+      </div>
+    </section>
+
     <section id="scAcademyLinks" data-tab="study" aria-label="학원 바로가기">
       <div class="sc-row">
         <h2 class="sc-h" id="scExamsTitle">내 시험</h2>

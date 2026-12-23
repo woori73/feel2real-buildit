@@ -4,22 +4,27 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtPropert
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpOAuth;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppLoginThrottle;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.URI;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.view.RedirectView;
 
 @Controller
@@ -50,7 +55,25 @@ public class StudentInviteController {
     if (attempt.limited()) return redirect("/s/wait");
     if (attempt.value().isEmpty()) return redirect("/s/expired");
     StudentAppController.startSession(attempt.value().orElseThrow(), tokens, properties, response);
-    return redirect(StudentAppCodeService.CODI_PATH);
+    // 아이폰은 홈 화면 앱과 사파리의 로그인이 따로고 카카오톡 안 화면도 크롬과 따로라, 이 링크로 다시 열도록 주소 조각으로만 넘긴다(서버 로그에 남지 않음).
+    return redirect(StudentAppCodeService.CODI_PATH + (separateLogin(request.getHeader(HttpHeaders.USER_AGENT)) ? "#i=" + code : ""));
+  }
+
+  /** 이 화면의 로그인이 나중에 쓸 곳(홈 화면 앱·바깥 브라우저)으로 이어지지 않는 기기인가. */
+  static boolean separateLogin(String userAgent) {
+    return userAgent != null && (userAgent.contains("KAKAOTALK") || userAgent.contains("iPhone") || userAgent.contains("iPad")
+        || (userAgent.contains("Macintosh") && userAgent.contains("Safari")));
+  }
+
+  /** 아이폰 홈 화면 아이콘이 학생 링크로 열리게 하는 설치 정보. 링크가 맞는지는 알려 주지 않는다. */
+  @GetMapping(value = "/s/{code:[A-Za-z0-9_-]{43}}.webmanifest", produces = "application/manifest+json")
+  @ResponseBody
+  Map<String, Object> manifest(@PathVariable String code, HttpServletResponse response) {
+    privateHeaders(response);
+    return Map.of("name", "F2R 학원 전용 코디", "short_name", "학원 코디", "start_url", "/s/" + code, "scope", "/",
+        "display", "standalone", "background_color", "#F6F7F9", "theme_color", "#2D6590", "lang", "ko",
+        "icons", List.of(Map.of("src", "/img/pwa/exam-192.png", "sizes", "192x192", "type", "image/png"),
+            Map.of("src", "/img/pwa/exam-512.png", "sizes", "512x512", "type", "image/png")));
   }
 
   private boolean sameOrigin(HttpServletRequest request) {
@@ -63,14 +86,25 @@ public class StudentInviteController {
   }
 
   @GetMapping({"/s/expired", "/s/wait"})
-  String failure(HttpServletRequest request, HttpServletResponse response, Model model) {
+  String failure(@CookieValue(name = StudentAppTokenFilter.COOKIE, required = false) String session, HttpServletRequest request, HttpServletResponse response, Model model) {
     privateHeaders(response);
     if (request.getRequestURI().endsWith("/wait")) {
       response.setStatus(429);
       response.setHeader(HttpHeaders.RETRY_AFTER, "600");
       model.addAttribute("limited", true);
+    } else if (signedIn(session)) {
+      return "redirect:" + StudentAppCodeService.CODI_PATH;
     }
     return "naesintest/invite_expired";
+  }
+
+  private boolean signedIn(String session) {
+    if (session == null || session.isBlank()) return false;
+    try {
+      return invites.signedIn(tokens.parse(session));
+    } catch (RuntimeException e) {
+      return false;
+    }
   }
 
   @GetMapping("/dashboard/student-invites/{batchId}")

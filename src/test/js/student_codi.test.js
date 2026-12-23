@@ -418,10 +418,42 @@ test('given 나이와 보호자 표시 when 시작하기를 누르면 then 빠�
   assert.equal(SC.consentMissing('14plus', false), '');
 });
 
-test('given 로그인이 풀림 when 안내를 고르면 then 새 링크나 접속 코드를 받으라고 한다', () => {
+test('given 로그인이 풀림 when 안내를 고르면 then 받은 링크를 다시 누르라고 한다', () => {
   // given / when
   const text = SC.failureText(401);
   // then
   assert.equal(text, SC.LOGIN_LOST);
-  assert.match(text, /새 초대 링크나 접속 코드/);
+  assert.match(text, /초대 링크를 다시 눌러/);
+});
+
+test('given 기기별 브라우저 when 아이콘 안내를 고르면 then 그 기기에서 되는 방법만 말한다', () => {
+  // given
+  const android = 'Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile';
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Safari/604';
+  // when / then
+  assert.equal(SC.installKind(android, true), 'installed');
+  assert.equal(SC.installKind(android, false), 'android');
+  assert.equal(SC.installKind(iphone, false), 'ios');
+  assert.equal(SC.installKind(android + ' KAKAOTALK/11', false), 'kakao');
+  assert.equal(SC.installKind('Windows NT 10.0', false), 'other');
+  assert.match(SC.installText('ios', false), /공유 버튼/);
+  assert.match(SC.installText('android', true), /설치/);
+  assert.match(SC.installText('android', false), /메뉴/);
+  assert.match(SC.installText('kakao', false), /크롬/);
+});
+
+test('given 아이폰용 주소 조각 when 링크 열쇠를 꺼내면 then 정해진 모양만 받는다', () => {
+  // given
+  const key = 'A'.repeat(43);
+  // when / then
+  assert.equal(SC.inviteKey('#i=' + key), key);
+  assert.equal(SC.inviteKey('#i=' + key + '/x'), '');
+  assert.equal(SC.inviteKey(''), '');
+});
+
+test('given 오늘 출결 when 한 줄로 만들면 then 누른 시각만 보인다', () => {
+  // given / when / then
+  assert.match(SC.attendanceText({ checkIn: null, checkOut: null }), /「등원」/);
+  assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: null }), /^등원 16:05 표시했어/);
+  assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: '18:00' }), /^등원 16:05 · 하원 18:00/);
 });
