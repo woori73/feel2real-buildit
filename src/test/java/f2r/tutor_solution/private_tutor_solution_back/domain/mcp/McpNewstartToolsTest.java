@@ -53,7 +53,7 @@ class McpNewstartToolsTest {
 
   static NewstartKnowledgeItemResponse item(String status) {
     return NewstartKnowledgeItemResponse.builder()
-        .knowledgeId(42L).sourceType("CAFE_CASE").category("LH").status(status).confidence("CASE_EXPERIENCE")
+        .knowledgeId(42L).sourceType("OPERATOR_KNOWLEDGE").category("LH").status(status).confidence("CASE_EXPERIENCE")
         .title("배우자 명의 LH 계약 사례")
         .summary("성명: 김민수, 연락처 010-1234-5678")
         .content("서울시 강남구 역삼동 123-4 거주. 김민수 씨가 가변제 후 자산 변동을 신고함. 이메일 kim@example.com")
@@ -128,7 +128,7 @@ class McpNewstartToolsTest {
     assertThat(listed).contains(McpNewstartTools.SEARCH, McpNewstartTools.READ);
     verify(retrieval).retrieveForQuestion("LH 배우자 명의", 3);
     var row = ((List<Map<String, Object>>) result.get("items")).getFirst();
-    assertThat(row).containsEntry("id", 42L).containsEntry("sourceType", "CAFE_CASE").containsEntry("date", "2026-03-02")
+    assertThat(row).containsEntry("id", 42L).containsEntry("sourceType", "운영자 경험").containsEntry("date", "2026-03-02")
         .doesNotContainKeys("sourceUrl", "createdBy", "content");
     assertThat((String) row.get("excerpt")).contains("김○수", "010-****-5678").doesNotContain("김민수", "1234");
   }
@@ -160,7 +160,7 @@ class McpNewstartToolsTest {
     var result = (Map<String, Object>) gateway.execute(identity, McpNewstartTools.READ, json.createObjectNode().put("id", 42));
 
     // then
-    assertThat(result).containsEntry("confidence", "CASE_EXPERIENCE").containsEntry("truncated", false)
+    assertThat(result).containsEntry("sourceType", "운영자 경험").containsEntry("confidence", "실제 경험").containsEntry("truncated", false)
         .doesNotContainKeys("sourceUrl", "createdBy", "updatedBy");
     assertThat((String) result.get("content"))
         .contains("강남구 (이하 주소 가림)", "김○수 씨", "k***@example.com")
