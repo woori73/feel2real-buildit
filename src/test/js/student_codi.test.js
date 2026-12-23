@@ -418,12 +418,12 @@ test('given 나이와 보호자 표시 when 시작하기를 누르면 then 빠�
   assert.equal(SC.consentMissing('14plus', false), '');
 });
 
-test('given 로그인이 풀림 when 안내를 고르면 then 받은 링크를 다시 누르라고 한다', () => {
+test('given 로그인이 풀림 when 안내를 고르면 then 받은 링크를 누르라고 한 줄로 말한다', () => {
   // given / when
   const text = SC.failureText(401);
   // then
   assert.equal(text, SC.LOGIN_LOST);
-  assert.match(text, /초대 링크를 다시 눌러/);
+  assert.match(text, /학생 링크를 눌러/);
 });
 
 test('given 기기별 브라우저 when 아이콘 안내를 고르면 then 그 기기에서 되는 방법만 말한다', () => {
@@ -473,4 +473,12 @@ test('given 채점 기록 when 한 줄로 만들면 then 날짜·과목·점수�
 test('given 알림 열쇠 when 바이트로 바꾸면 then base64url 글자도 그대로 풀린다', () => {
   // given / when / then
   assert.deepEqual([...SC.keyBytes('-_8')], [251, 255]);
+});
+
+test('given 주소 조각이나 입력한 접속 코드 when 읽으면 then 8글자 코드만 받고 틀린 글자·길이는 빈 값', () => {
+  // given / when / then
+  assert.equal(SC.loginCode('#code=ab2c-de3f'), 'AB2CDE3F');
+  assert.equal(SC.loginCode(' ab2c de3f '), 'AB2CDE3F');
+  assert.equal(SC.loginCode('#code=AB0CDE3F'), '');
+  assert.equal(SC.loginCode(''), '');
 });

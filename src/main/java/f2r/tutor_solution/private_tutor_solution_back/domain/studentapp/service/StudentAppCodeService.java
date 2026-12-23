@@ -33,7 +33,7 @@ public class StudentAppCodeService {
   static final int LENGTH = 8;
   public static final String APP_PATH = "/naesintest/app";
   /** F2R 학원 전용 코디(재원생 파일럿 2026-12-26). 초대 링크로 들어온 학생의 첫 화면. */
-  public static final String CODI_PATH = "/naesintest/app/codi";
+  public static final String CODI_PATH = "/student";
 
   private final StudentAppCodeRepository codes;
   private final EasyStudentRepository students;
@@ -69,7 +69,7 @@ public class StudentAppCodeService {
       hash = hash(code);
     } while (codes.findByCodeHash(hash).isPresent());
     StudentAppCode saved = codes.save(new StudentAppCode(businessId, studentId, hash, code.substring(LENGTH - 2), issuerUserId, now));
-    return new IssuedCode(code, display(code), APP_PATH + "#code=" + code, status(saved));
+    return new IssuedCode(code, display(code), CODI_PATH + "#code=" + code, status(saved));
   }
 
   /** 사용 중인 코드를 폐기한다. 이미 로그인한 앱도 다음 요청부터 막힌다. */

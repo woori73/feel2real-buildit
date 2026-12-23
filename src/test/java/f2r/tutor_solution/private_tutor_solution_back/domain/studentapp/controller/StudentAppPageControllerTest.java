@@ -18,9 +18,9 @@ class StudentAppPageControllerTest {
     var controller = new StudentAppPageController(" js-key ");
     var model = new ExtendedModelMap();
     // when
-    String view = controller.codi(model);
+    String view = controller.student(model);
     // then
-    assertThat(view).isEqualTo("naesintest/codi");
+    assertThat(view).isEqualTo("student/app");
     assertThat(model.get("kakaoKey")).isEqualTo("js-key");
   }
 
@@ -31,7 +31,7 @@ class StudentAppPageControllerTest {
     var controller = new StudentAppPageController(null);
     var model = new ExtendedModelMap();
     // when
-    controller.codi(model);
+    controller.student(model);
     // then
     assertThat(model.get("kakaoKey")).isEqualTo("");
   }
@@ -41,7 +41,7 @@ class StudentAppPageControllerTest {
   void studentCodiPageLinksCsatExplanation() throws Exception {
     // given
     String html;
-    try (InputStream in = getClass().getClassLoader().getResourceAsStream("templates/naesintest/codi.html")) {
+    try (InputStream in = getClass().getClassLoader().getResourceAsStream("templates/student/app.html")) {
       html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
     // when
@@ -57,7 +57,7 @@ class StudentAppPageControllerTest {
   void studentCodiPageShowsSymbolAndChiefOfStaff() throws Exception {
     // given
     String html;
-    try (InputStream in = getClass().getClassLoader().getResourceAsStream("templates/naesintest/codi.html")) {
+    try (InputStream in = getClass().getClassLoader().getResourceAsStream("templates/student/app.html")) {
       html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
     // when
@@ -69,5 +69,18 @@ class StudentAppPageControllerTest {
     assertThat(doc.getElementById("scChiefCompare")).isNotNull();
     assertThat(doc.getElementById("scChiefCalendar")).isNotNull();
     assertThat(doc.select(".sc-tab")).allSatisfy(tab -> assertThat(tab.selectFirst("svg.sc-ic")).isNotNull());
+  }
+
+  @Test
+  @DisplayName("given 예전 학생 주소 when 열면 then 「시험만 보기」 말고는 모두 학생 앱으로 간다")
+  void oldAddressesOpenStudentApp() {
+    // given
+    var controller = new StudentAppPageController(null);
+    var request = new org.springframework.mock.web.MockHttpServletRequest();
+    request.setQueryString("attempt=5&q=2");
+    // when / then
+    assertThat(controller.exams(null)).isEqualTo("redirect:/student");
+    assertThat(controller.exams("1")).isEqualTo("naesintest/app");
+    assertThat(controller.oldStudent(request)).isEqualTo("redirect:/student?attempt=5&q=2");
   }
 }

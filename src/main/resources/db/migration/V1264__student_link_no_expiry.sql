@@ -2,7 +2,7 @@
 UPDATE student_invite_links l
   JOIN student_invite_batches b ON b.batch_id = l.batch_id
   JOIN coord_jobs j ON j.business_id = b.business_id AND j.created_at >= '2026-12-23 00:00:00'
-                   AND j.result_json LIKE CONCAT('%/dashboard/student-invites/', b.batch_id, '%')
+                   AND INSTR(j.result_json, CONCAT('/dashboard/student-invites/', b.batch_id) COLLATE utf8mb4_bin) > 0
    SET l.invite_status = 'EXPIRED', l.token_hash = NULL, l.encrypted_token = NULL,
        b.expires_at = UTC_TIMESTAMP(), b.link_expires_at = UTC_TIMESTAMP()
  WHERE b.business_id = 1;

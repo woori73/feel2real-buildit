@@ -71,7 +71,7 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow('/naesintest/app/codi'));
+  event.waitUntil(self.clients.openWindow('/student'));
 });
 
 if (typeof module === 'object' && module.exports) module.exports = { isNavigation, isGatewayError, navigate, pushMessage, OFFLINE_URL, CACHE };

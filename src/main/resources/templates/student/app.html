@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>F2R 학원 전용 코디</title>
-  <!-- 재원생 파일럿(2026-12-26). 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
-  <link rel="manifest" href="/manifest-codi-student.json">
+  <!-- 재원생 파일럿(2026-12-26). 학생 앱(/student). 디지털 모의고사와 주소·설치·로그인이 따로다. 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
+  <link rel="manifest" href="/manifest-student.json">
   <meta name="theme-color" content="#ffffff">
   <link rel="apple-touch-icon" href="/img/pwa/exam-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,7 +19,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261223-link"></script>
+  <script defer src="/js/student_codi.js?v=20261223-own"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
@@ -32,7 +32,10 @@
   <div class="sc-status" id="scStatus" role="status" aria-live="polite" hidden>
     <span id="scStatusText"></span>
     <button type="button" class="na-btn is-line sc-small" id="scRetry" hidden>다시 시도</button>
-    <a class="na-btn is-line sc-small" id="scCodeLogin" href="/naesintest/app?to=codi" hidden>접속 코드 넣기</a>
+    <form id="scCodeLogin" class="sc-row" autocomplete="off" hidden>
+      <input id="scCode" aria-label="접속 코드" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="접속 코드가 있으면" required>
+      <button type="submit" class="na-btn is-line sc-small">들어가기</button>
+    </form>
   </div>
 
   <section class="na-card" id="scInstall" hidden aria-labelledby="scInstallTitle">

@@ -181,7 +181,7 @@ public class LearnHubCatalog {
     }
     sections.add(new Section("naesin-app", "재원생 앱", "원장님이 발급한 접속 코드로 들어와 배정된 시험을 풉니다.", null, null, false,
         List.of(new Row("재원생 디지털 모의고사", "접속 코드 필요", null, null,
-            List.of(Action.link("앱 열기", "/naesintest/app")), List.of())), null));
+            List.of(Action.link("앱 열기", "/student")), List.of())), null));
     return new Tab("naesin", "내신", "학교 시험 범위에 맞춘 영어 예상문제를 디지털 모의고사로 풉니다. 문항당 30초, 제출하면 바로 채점됩니다.",
         NAESIN_ACCESS, true, sections);
   }

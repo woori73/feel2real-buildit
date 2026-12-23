@@ -56,7 +56,7 @@ class StudentAppCodeServiceTest {
     assertThat(old.getStatus()).isEqualTo(StudentAppCode.REPLACED);
     assertThat(issued.code()).hasSize(8).matches("[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}");
     assertThat(issued.display()).isEqualTo(issued.code().substring(0, 4) + "-" + issued.code().substring(4));
-    assertThat(issued.appUrl()).isEqualTo("/naesintest/app#code=" + issued.code());
+    assertThat(issued.appUrl()).isEqualTo("/student#code=" + issued.code());
     assertThat(issued.status().active()).isTrue();
     assertThat(issued.status().tail()).isEqualTo(issued.code().substring(6));
   }

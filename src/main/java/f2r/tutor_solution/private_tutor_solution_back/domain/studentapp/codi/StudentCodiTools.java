@@ -43,7 +43,7 @@ public class StudentCodiTools {
   public static final String ATTEMPT_REVIEW = "my_attempt_review";
   public static final String LEARNING_RECORD = "my_learning_record";
   static final String LINKS_CARD = "STUDENT_LINKS";
-  static final String APP_HOME = "/naesintest/app";
+  static final String APP_HOME = "/student";
   static final int MAX_RESULTS = 5;
   static final int MAX_ITEMS = 10;
   static final int MAX_WRONG = 20;
