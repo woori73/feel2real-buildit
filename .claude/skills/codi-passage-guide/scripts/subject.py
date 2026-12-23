@@ -34,8 +34,9 @@ mtable mtd{padding:.12em .42em}.ol{border-top:1px solid;padding-top:.08em}mtable
 .ex .qs{columns:2;column-gap:26px;column-rule:1px solid #111}.ex .q{break-inside:avoid;padding-bottom:var(--room,26px)}.ex .q>p:first-child{padding-left:1.5em;text-indent:-1.5em}.ex .q .no{font-weight:700;margin-right:.4em}
 .ex .bx{border:1px solid #111;padding:6px 9px;margin:6px 0}.ex .bogi::before{content:'< 보 기 >';display:block;text-align:center}.ex .bx p{padding-left:1.4em;text-indent:-1.4em}
 .ex .op{display:grid;grid-template-columns:repeat(var(--c,5),auto);justify-content:space-between;gap:4px 10px;padding:0;list-style:none;margin-top:6px}.ex .op li{margin:0;padding-left:1.35em;text-indent:-1.35em}.ex .rd{column-span:all;border:1px solid #111;padding:9px 13px;margin-bottom:12px;columns:2;column-gap:24px;text-align:justify}.ex .rd p{text-indent:1em}
+.nb{white-space:nowrap}.sj .tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #cfd6d2}.sj .tr>div{min-height:var(--h);padding:7px 12px 7px 0;border-bottom:1px solid #cfd6d2;break-inside:avoid}.sj .tr>div:nth-child(2n){padding:7px 0 7px 12px;border-left:1px solid #cfd6d2}.sj .tr b{color:var(--leaf)}
 .sj .an{break-inside:avoid;border-top:1px solid #dcd6cb;padding:7px 0}.sj .an>b{color:var(--leaf)}
-@media(max-width:600px){.sj{padding:0 12px}.ex .qs,.ex .rd{columns:1}.sj .par{grid-template-columns:1fr}.sj table{font-size:.84em}.sj th,.sj td{padding:3px 5px}}
+@media(max-width:600px){.nb{white-space:normal}.sj{padding:0 12px}.ex .qs,.ex .rd{columns:1}.sj .tr{grid-template-columns:1fr}.sj .tr>div:nth-child(2n){padding-left:0;border-left:0}.sj .par{grid-template-columns:1fr}.sj table{font-size:.84em}.sj th,.sj td{padding:3px 5px}}
 @media print{body{margin:0;padding:0}.sj:last-of-type{margin-bottom:0}.sj figure:last-child{margin-bottom:0}.sj+.sj{margin-top:0}}
 """
 
@@ -52,7 +53,8 @@ def rich(text, blank=False):
     for k, part in enumerate(re.split(r"\[\[|\]\]", text)):
         body = re.sub(r"(\d) (?=(?:[mkcμ]?[mglLNJWVAsKΩ]|mL|Hz|kWh)(?![A-Za-z]))", "\\1\u00a0", tex.inline(part))
         out.append(f'<span class="bl">&nbsp;</span>' if k % 2 and blank else f"<mark>{body}</mark>" if k % 2 else body)
-    return "".join(out).replace("\n", "<br>")
+    # 수식 바로 뒤의 쉼표·조사가 다음 줄로 혼자 넘어가지 않게 붙인다
+    return re.sub(r"(<math(?:(?!</math>).)*</math>)([^\s<]{1,6})(?=[\s<]|$)", r'<span class="nb">\1\2</span>', "".join(out), flags=re.S).replace("\n", "<br>")
 
 
 SAFE = {"sin": math.sin, "cos": math.cos, "tan": math.tan, "exp": math.exp, "log": math.log, "sqrt": math.sqrt, "abs": abs, "pi": math.pi}
@@ -205,6 +207,9 @@ def block(b, root):
     if kind == "para":
         return (f'<div class="par"><h3>{rich(v["head"])}</h3><div class="tx">{rich(v["text"], blank)}</div><aside>{rich(v["side"])}</aside>'
                 f'<div class="nt">{rich(v["note"])}</div></div>')
+    if kind == "try":
+        return f'<div class="tr" style="--h:{v.get("room", 120)}px">' + "".join(
+            f"<div><b>{n}.</b> {rich(t)}</div>" for n, t in enumerate(v["items"], 1)) + "</div>"
     if kind == "lines":
         return '<div class="ln"></div>' * v
     raise ValueError(f"모르는 칸: {kind}")
@@ -228,7 +233,7 @@ def question(n, q, root):
         body += '<div class="bx bogi">' + "".join(f"<p>{m}. {rich(t)}</p>" for m, t in zip("ㄱㄴㄷㄹ", q["view"])) + "</div>"
     if q.get("options"):
         longest = max(len(re.sub(r"\\[a-z]+|[${}]", "", o)) for o in q["options"])
-        cols = 5 if longest < 6 else 3 if longest < 9 else 1
+        cols = 5 if longest < 5 else 3 if longest < 9 else 1
         body += f'<ul class="op" style="--c:{cols}">' + "".join(f"<li>{c} {rich(o)}</li>" for c, o in zip(CIRCLE, q["options"])) + "</ul>"
     if q.get("lines"):
         body += '<div class="ln"></div>' * q["lines"]
@@ -265,7 +270,7 @@ def document(d, root=Path(".")):
     paper = (f'<section class="sj ex" style="--room:{ex.get("room", 26)}px">{top("기출예상문제")}<div class="qs">{read}'
              + "".join(question(n, q, root) for n, q in enumerate(items, 1)) + "</div></section>")
     quick = [items[k:k + 5] for k in range(0, len(items), 5)]
-    keys = "".join(f"{k * 5 + j}. {rich(q['answer'])}　" for k, row in enumerate(quick) for j, q in enumerate(row, 1) if not q.get("lines"))
+    keys = "".join(f"{k * 5 + j}.&nbsp;{rich(q['answer'])}　" for k, row in enumerate(quick) for j, q in enumerate(row, 1) if not q.get("lines"))
     ans = f'<section class="sj">{top("정답과 해설")}<div class="gist">{keys}</div>'
     if d.get("wbkey"):
         ans += f"<h2>워크북 정답</h2>{''.join(block(b, root) for b in d['wbkey'])}<h2>기출예상문제 해설</h2>"
