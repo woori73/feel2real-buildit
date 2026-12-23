@@ -744,7 +744,7 @@
   {
    "id": "student-app",
    "path": "/easy/student-app",
-   "name": "재원생 앱 관리",
+   "name": "학생 앱 접속 코드",
    "purpose": "학생마다 접속 코드를 만들고 시험을 배정합니다.",
    "actions": [
     "접속 코드 만들기",
