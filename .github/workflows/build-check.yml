@@ -344,6 +344,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.*"
           --tests "*McpToolParityTest"
+          --tests "*McpOAuthMetaAiClientTest"
           --tests "*LgMcpTest"
           --tests "*LgThinQTest"
           --tests "*CodiVaultServiceTest"
