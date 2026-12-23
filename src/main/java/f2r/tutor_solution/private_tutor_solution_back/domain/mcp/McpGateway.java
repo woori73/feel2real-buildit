@@ -179,8 +179,8 @@ public class McpGateway {
       Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
-      Map.entry("f2r_study_pack_format", "지문 해설서·워크북·기출예상문제 쓰는 법"),
-      Map.entry("f2r_study_pack_save", "지문 해설서·워크북·기출예상문제지 만들기"),
+      Map.entry("f2r_study_pack_format", "과목별 해설서·워크북·기출예상문제 쓰는 법"),
+      Map.entry("f2r_study_pack_save", "과목별 해설서·워크북·기출예상문제지 만들기"),
       Map.entry("f2r_study_pack_exam", "여러 지문을 기출예상문제지 한 벌로 묶기"),
       Map.entry("f2r_study_pack_read", "만든 해설서·워크북·문제지 보기"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
@@ -1275,9 +1275,10 @@ public class McpGateway {
         Map.of(), List.of()));
     var studyPart = Map.<String, Object>of("type", "object", "additionalProperties", true);
     out.add(tool("f2r_study_pack_format",
-        "영어 지문으로 해설서·워크북·기출예상문제지를 만들기 전에 읽는 작성법과 견본입니다."
-            + " part=GUIDE(지문 해설서: 끊어읽기·해석·어법·어휘·내신 요소) 또는 WORKBOOK(학교 출제 방식 profile, 워크북·기출예상문제 pack).",
-        Map.of("part", Map.of("type", "string", "enum", List.of("GUIDE", "WORKBOOK"))), List.of("part")));
+        "해설서·워크북·기출예상문제지를 만들기 전에 읽는 작성법과 견본입니다. 영어 지문은"
+            + " part=GUIDE(지문 해설서: 끊어읽기·해석·어법·어휘·내신 요소) 또는 WORKBOOK(학교 출제 방식 profile, 워크북·기출예상문제 pack),"
+            + " 수학·국어·통합사회·통합과학은 part=SUBJECT(단원 하나의 해설·워크북·기출예상문제·정답을 담는 sheet)입니다.",
+        Map.of("part", Map.of("type", "string", "enum", List.of("GUIDE", "WORKBOOK", "SUBJECT"))), List.of("part")));
     out.add(writeTool("f2r_study_pack_save",
         "영어 지문 하나를 해설서로, 학교 기출도 있으면 워크북과 기출예상문제지·정답해설까지 만들어 바로 인쇄할 링크를 줍니다."
             + " 「지문 해설서 만들어 줘」「우리 학교 기출에 맞춰 워크북·예상문제 만들어 줘」에 씁니다. 먼저 f2r_study_pack_format을 읽고"
@@ -1285,8 +1286,11 @@ public class McpGateway {
             + " 지문과 기출은 사용자가 준 것만 쓰고, 기출 문장은 문항에 옮기지 않습니다. 학생 이름·연락처는 넣지 않습니다."
             + " ok=false면 problems를 고쳐 다시 부릅니다."
             + " 고칠 때는 packId와 바꿀 부분만 보냅니다. 「6번만 바꿔 줘」는 packId와 questions=[고친 6번 문항 전체]이고 changed에 달라진 문항이 옵니다."
-            + " 이전 판은 그대로 남습니다.",
-        Map.of("packId", string(), "guide", studyPart, "profile", studyPart, "pack", studyPart,
+            + " 이전 판은 그대로 남습니다."
+            + " 수학·국어·통합사회·통합과학 단원은 guide 대신 sheet(subject, title, guide, workbook, wbkey, exam)를 넘기면 한 벌이 한 화면(guideUrl)으로 나옵니다."
+            + " 「이차방정식 워크북이랑 예상문제 만들어 줘」에 씁니다. 글과 문항은 새로 쓰고 계산 문항은 답을 따로 계산해 확인합니다."
+            + " 고칠 때는 packId와 sheet에서 바꿀 칸만, 문항은 questions=[{no: 번호, 고친 문항 전체}]로 보냅니다.",
+        Map.of("packId", string(), "guide", studyPart, "profile", studyPart, "pack", studyPart, "sheet", studyPart,
             "questions", Map.of("type", "array", "items", studyPart)), List.of()));
     out.add(writeTool("f2r_study_pack_exam",
         "f2r_study_pack_save로 만든 여러 지문에서 문항을 골라 20문항 같은 한 벌의 기출예상문제지와 정답해설로 묶습니다."

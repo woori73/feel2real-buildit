@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class StudyPackController {
   // 학원이 보낸 글이 들어 있는 화면이라 사이트 쿠키·화면과 떼어 놓는다. 글자 맞춤과 인쇄만 된다.
-  static final String CSP = "sandbox allow-scripts allow-modals; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
+  static final String CSP = "sandbox allow-scripts allow-modals; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:";
   private final StudyPackService packs;
 
   @GetMapping(StudyPackService.PATH + "{packId}")

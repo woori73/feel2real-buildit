@@ -48,6 +48,20 @@ class StudyPackRendererTest {
   }
 
   @Test
+  @DisplayName("given 수학 과목 판 when 만들기 then 해설부터 정답까지 한 화면에 수식 글꼴과 함께 나온다")
+  void givenSubjectSheet_whenRendering_thenOnePage() {
+    // given
+    var input = JSON.createObjectNode();
+    input.set("sheet", JSON.readTree(renderer.resource("sample_subject.json")));
+    // when
+    var made = renderer.render(input);
+    // then
+    assertThat(made.path("problems").isEmpty()).isTrue();
+    assertThat(made.path("guideHtml").asString()).contains("워크북", "기출예상문제", "정답과 해설", "data:font/woff2", "인쇄 · PDF 저장");
+    assertThat(made.path("workbookHtml").isNull()).isTrue();
+  }
+
+  @Test
   @DisplayName("given 실행할 수 없는 조판기 when 만들기 then 내부 경로 없이 안내한다")
   void givenMissingPython_whenRendering_thenPlainMessage() {
     // given
