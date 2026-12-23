@@ -41,7 +41,7 @@ public class StudyPackRenderer {
     Process process = null;
     try {
       dir = Files.createTempDirectory("study-pack-");
-      for (String name : List.of("render.py", "workbook.py", "serve.py")) Files.writeString(dir.resolve(name), resource(name));
+      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py")) Files.writeString(dir.resolve(name), resource(name));
       Path in = dir.resolve("in.json");
       Path out = dir.resolve("out.json");
       Files.write(in, JSON.writeValueAsBytes(input));

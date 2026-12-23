@@ -19,6 +19,8 @@ description: 영어 지문(모의고사·교과서·부교재·외부 지문)을
 ## 학교 맞춤 워크북·예상문제
 학교 기출을 받았거나 워크북·예상문제를 요청하면 `references/WORKBOOK.md`를 읽고 `scripts/workbook.py`로 만든다. 수정 요청도 그 문서의 순서를 따른다.
 
+수학·국어·통합사회·통합과학은 `references/SUBJECTS.md`를 읽고 `scripts/subject.py`로 만든다. 영어 지문 여러 개를 예상문제 한 벌로 묶을 때는 `scripts/sheet.py`를 쓴다.
+
 ## 지킬 것
 - 해설·번역은 직접 쓴다. 다른 교재나 해설지의 문장을 옮기지 않는다.
 - 다른 학원·출판사의 로고와 이름을 넣지 않는다.

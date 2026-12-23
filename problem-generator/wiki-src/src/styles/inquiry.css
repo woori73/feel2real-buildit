@@ -1,0 +1,18 @@
+.inq .inq-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+.inq .inq-tools label{display:grid;gap:5px;font-weight:700;font-size:13px;flex:1 1 220px}
+.inq .inq-tools select,.inq .inq-tools input{width:100%;border:1px solid #ccd4cf;border-radius:10px;padding:11px;background:#fff;font-size:16px}
+.inq .inq-tools button{min-height:44px;border:1px solid #207a58;border-radius:10px;background:#fff;color:#1b6549;font-weight:700;padding:0 16px}
+.inq .inq-tools button.active{background:#1b6549;color:#fff}
+.inq .inq-topic{margin:0 0 18px;line-height:1.7;word-break:keep-all;overflow-wrap:anywhere}
+.inq .inq-topic h2{margin:2px 0 6px}.inq .inq-topic h3{margin:18px 0 6px;font-size:16px}
+.inq .inq-line{background:#ecf4ef;border-radius:10px;padding:10px 14px;font-weight:700;margin:0 0 12px}
+.inq .inq-points{margin:0;padding-left:20px}.inq .inq-points li{margin:6px 0}.inq .inq-trap li::marker{color:#b3432b}
+.inq mark{background:#fdeeb0;color:inherit;font-weight:700;padding:0 3px;border-radius:4px}
+.inq .inq-hide{border:0;border-bottom:2px solid #207a58;background:#e3ece7;border-radius:4px 4px 0 0;min-height:28px;padding:0 6px;cursor:pointer}
+.inq .inq-scroll{overflow-x:auto;margin-top:14px}.inq table{border-collapse:collapse;width:100%;min-width:460px;font-size:14.5px}
+.inq th,.inq td{border:1px solid #dfe4e1;padding:8px 10px;text-align:left;vertical-align:top}.inq thead th{background:#f1f6f3}.inq tbody th{white-space:nowrap}
+.inq figure{margin:14px 0}.inq figure img{max-width:100%;height:auto;border:1px solid #dfe4e1;border-radius:10px;background:#fff}.inq figcaption{font-size:13.5px}.inq figcaption small{display:block;color:#5f6b65}
+.inq .inq-quiz{margin:0;padding-left:20px}.inq .inq-quiz li{margin:10px 0}.inq .inq-quiz p{margin:0 0 6px}
+.inq .inq-ox{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.inq .inq-ox button{width:48px;height:44px;border:1px solid #ccd4cf;border-radius:10px;background:#fff;font-weight:800;font-size:16px}
+.inq .inq-ox button.right{background:#1b6549;color:#fff}.inq .inq-ox button.wrong{background:#b3432b;color:#fff}.inq .inq-ox span{flex:1 1 220px;font-size:14.5px}
+@media(max-width:600px){.inq.naesin-v1{padding-left:12px;padding-right:12px}.inq table{min-width:0;font-size:13px}.inq th,.inq td{padding:7px 6px}.inq tbody th{white-space:normal;min-width:4.2em}}

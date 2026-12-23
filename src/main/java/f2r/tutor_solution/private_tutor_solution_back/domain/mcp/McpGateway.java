@@ -181,6 +181,7 @@ public class McpGateway {
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
       Map.entry("f2r_study_pack_format", "지문 해설서·워크북·기출예상문제 쓰는 법"),
       Map.entry("f2r_study_pack_save", "지문 해설서·워크북·기출예상문제지 만들기"),
+      Map.entry("f2r_study_pack_exam", "여러 지문을 기출예상문제지 한 벌로 묶기"),
       Map.entry("f2r_study_pack_read", "만든 해설서·워크북·문제지 보기"),
       Map.entry("f2r_pc_task_claim", "문제제작 — 작업 가져가기(제작 세션)"),
       Map.entry("f2r_pc_task_brief", "문제제작 — 제작 지시서"),
@@ -248,7 +249,7 @@ public class McpGateway {
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
       "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password",
-      "f2r_newstart_answer", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_read");
+      "f2r_newstart_answer", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read");
 
   // 원장(TUTOR)은 자기 학원 일 전체를 초안 → 확인으로 한다(원장 결정 2026-12-14: 반 관리·학생 정보 수정·채점 정답 참고 포함).
   // 학원은 언제나 로그인한 원장으로 정해진다(서비스의 allowedBusiness·requireLinkedStudent). 제작·렌더 작업자 도구와 게시는 F2R 관리자 몫이다.
@@ -266,7 +267,7 @@ public class McpGateway {
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
-      "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_read");
+      "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read");
 
   /** 결과 파일(문제제작 PDF·인강 mp4) 1회용 업로드 티켓 응답. */
   private Map<String, Object> uploadTicket(McpOAuth.Identity identity, FactoryFiles.Upload upload) {
@@ -1287,6 +1288,16 @@ public class McpGateway {
             + " 이전 판은 그대로 남습니다.",
         Map.of("packId", string(), "guide", studyPart, "profile", studyPart, "pack", studyPart,
             "questions", Map.of("type", "array", "items", studyPart)), List.of()));
+    out.add(writeTool("f2r_study_pack_exam",
+        "f2r_study_pack_save로 만든 여러 지문에서 문항을 골라 20문항 같은 한 벌의 기출예상문제지와 정답해설로 묶습니다."
+            + " 번호·지문 묶음·쪽은 저절로 맞춰집니다. packs=[{packId, questions?:[문항 id]}] 순서대로 들어가고 questions를 빼면 모든 문항입니다."
+            + " points는 새 번호 순서의 배점(선택)입니다. totalPoints를 사용자에게 알려 주세요. 같은 학교 자료끼리 묶습니다."
+            + " 문항을 고치려면 f2r_study_pack_save로 그 지문을 고친 뒤 새 packId로 다시 묶습니다.",
+        Map.of("title", string(),
+            "packs", Map.of("type", "array", "items", Map.of("type", "object", "properties",
+                Map.of("packId", string(), "questions", Map.of("type", "array", "items", string())),
+                "required", List.of("packId"), "additionalProperties", false)),
+            "points", Map.of("type", "array", "items", Map.of("type", "number"))), List.of("title", "packs")));
     out.add(tool("f2r_study_pack_read",
         "우리 학원에서 만든 해설서·워크북·기출예상문제지. packId가 없으면 최근 30개, 있으면 링크와 고칠 때 쓸 내용(input)을 줍니다."
             + " 같은 학교 자료를 또 만들 때는 지난 자료의 profile을 다시 쓰세요.",
@@ -1979,6 +1990,7 @@ public class McpGateway {
           case "f2r_usage_summary" -> productionUsage.getObject().monthly(identity.principal());
           case "f2r_study_pack_format" -> studyPacks.getObject().howTo(text(args, "part"));
           case "f2r_study_pack_save" -> studyPacks.getObject().save(identity.principal(), args, oauth.base());
+          case "f2r_study_pack_exam" -> studyPacks.getObject().exam(identity.principal(), args, oauth.base());
           case "f2r_study_pack_read" -> studyPacks.getObject().read(identity.principal(),
               args.hasNonNull("packId") ? text(args, "packId") : null, oauth.base());
           case "f2r_gov_support_list" -> govSupport.getObject().list(

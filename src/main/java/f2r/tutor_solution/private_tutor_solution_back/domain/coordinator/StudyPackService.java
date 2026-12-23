@@ -54,6 +54,7 @@ public class StudyPackService {
     String previous = args.path("packId").asString(null);
     if (previous != null) {
       JsonNode old = JSON.readTree((String) row(academy, previous).get("input_json"));
+      if (old.has("items")) throw new IllegalArgumentException("여러 지문을 묶은 문제지는 지문 자료를 고친 뒤 다시 묶어 주세요.");
       PARTS.stream().filter(old::has).forEach(part -> input.set(part, old.get(part)));
       if (old.has("pack")) input.set("before", old.get("pack").deepCopy());
     }
@@ -71,24 +72,61 @@ public class StudyPackService {
     if (same.isPresent()) return result(same.get(), List.of(), base);
 
     JsonNode made = renderer.render(input);
-    if (!made.path("problems").isEmpty()) {
-      return Map.of("ok", false, "problems", made.get("problems"),
-          "next", "problems를 고쳐 다시 저장하세요. 아직 아무것도 저장하지 않았습니다.");
+    if (!made.path("problems").isEmpty()) return refused(made);
+    var saved = insert(p, academy, hash, json, kept.at("/guide/title_ko").asString(""),
+        kept.has("profile") ? kept.at("/profile/school").asString("") : null, made, previous);
+    return result(saved, JSON.convertValue(made.get("changed"), List.class), base);
+  }
+
+  /** 저장해 둔 여러 지문에서 문항을 골라 한 벌의 기출예상문제지로 묶는다. 출제 방식은 첫 자료의 것을 쓴다. */
+  public Map<String, Object> exam(AuthenticatedPrincipal p, JsonNode args, String base) {
+    long academy = accounts.account(p).academyId();
+    if (args.path("packs").isEmpty()) throw new IllegalArgumentException("묶을 자료(packs)를 골라 주세요.");
+    ObjectNode input = JSON.createObjectNode().put("title", args.path("title").asString("기출예상문제"));
+    ArrayNode items = input.putArray("items");
+    for (JsonNode pick : args.get("packs")) {
+      JsonNode source = JSON.readTree((String) row(academy, pick.path("packId").asString("")).get("input_json"));
+      if (!source.has("pack")) throw new IllegalArgumentException("문항이 없는 자료가 있습니다. 기출예상문제까지 만든 자료만 묶을 수 있습니다.");
+      if (!input.has("profile")) input.set("profile", source.get("profile"));
+      ObjectNode item = items.addObject();
+      item.set("guide", source.get("guide"));
+      item.set("pack", source.get("pack"));
+      if (pick.hasNonNull("questions")) item.set("questions", pick.get("questions"));
     }
+    if (args.hasNonNull("points")) input.set("points", args.get("points"));
+    String json = JSON.writeValueAsString(input);
+    String hash = sha256(json);
+    var same = existing(academy, hash);
+    if (same.isPresent()) return result(same.get(), List.of(), base);
+    JsonNode made = renderer.render(input);
+    if (!made.path("problems").isEmpty()) return refused(made);
+    var out = result(insert(p, academy, hash, json, input.get("title").asString(), input.at("/profile/school").asString(""), made, null),
+        List.of(), base);
+    out.put("questionCount", made.get("count").asInt());
+    if (made.hasNonNull("total")) out.put("totalPoints", made.get("total").asDouble());
+    return out;
+  }
+
+  private static Map<String, Object> refused(JsonNode made) {
+    return Map.of("ok", false, "problems", made.get("problems"),
+        "next", "problems를 고쳐 다시 저장하세요. 아직 아무것도 저장하지 않았습니다.");
+  }
+
+  private Map<String, Object> insert(AuthenticatedPrincipal p, long academy, String hash, String json, String title,
+      String school, JsonNode made, String previous) {
     String id = UUID.randomUUID().toString();
     try {
       jdbc.update("""
           INSERT INTO study_packs (pack_id, academy_id, user_id, subject, title, school, input_hash, input_json,
                                    guide_html, workbook_html, previous_id, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          """, id, academy, p.userId(), ENGLISH, cut(kept.at("/guide/title_ko").asString(""), 200),
-          kept.has("profile") ? cut(kept.at("/profile/school").asString(""), 100) : null, hash, json,
-          made.get("guideHtml").asString(), made.path("workbookHtml").asString(null), previous,
+          """, id, academy, p.userId(), ENGLISH, cut(title, 200), school == null ? null : cut(school, 100), hash, json,
+          made.path("guideHtml").asString(null), made.path("workbookHtml").asString(null), previous,
           LocalDateTime.now(Clock.systemUTC()));
     } catch (DuplicateKeyException sameMoment) {
-      return result(existing(academy, hash).orElseThrow(() -> sameMoment), List.of(), base);
+      return existing(academy, hash).orElseThrow(() -> sameMoment);
     }
-    return result(row(academy, id), JSON.convertValue(made.get("changed"), List.class), base);
+    return row(academy, id);
   }
 
   /** packId가 없으면 최근 30개 목록, 있으면 고칠 수 있게 입력 내용까지 돌려준다. */
@@ -96,7 +134,8 @@ public class StudyPackService {
     long academy = accounts.account(p).academyId();
     if (packId == null || packId.isBlank()) {
       return Map.of("packs", jdbc.queryForList("""
-          SELECT pack_id, title, school, previous_id, created_at, workbook_html IS NOT NULL AS has_workbook
+          SELECT pack_id, title, school, previous_id, created_at, guide_html IS NOT NULL AS has_guide,
+                 workbook_html IS NOT NULL AS has_workbook
           FROM study_packs WHERE academy_id=? ORDER BY created_at DESC, pack_id LIMIT 30
           """, academy).stream().map(r -> summary(r, base)).toList());
     }
@@ -143,7 +182,7 @@ public class StudyPackService {
     if (row.get("school") != null) out.put("school", row.get("school"));
     if (row.get("previous_id") != null) out.put("previousId", row.get("previous_id"));
     out.put("createdAt", row.get("created_at") + "Z");
-    out.put("guideUrl", base + PATH + id);
+    if (((Number) row.get("has_guide")).intValue() == 1) out.put("guideUrl", base + PATH + id);
     if (((Number) row.get("has_workbook")).intValue() == 1) out.put("workbookUrl", base + PATH + id + "/workbook");
     return out;
   }
@@ -153,12 +192,12 @@ public class StudyPackService {
   }
 
   private Optional<Map<String, Object>> find(long academy, String id) {
-    return jdbc.queryForList("SELECT s.*, workbook_html IS NOT NULL AS has_workbook FROM study_packs s"
+    return jdbc.queryForList("SELECT s.*, guide_html IS NOT NULL AS has_guide, workbook_html IS NOT NULL AS has_workbook FROM study_packs s"
         + " WHERE academy_id=? AND pack_id=?", academy, id).stream().findFirst();
   }
 
   private Optional<Map<String, Object>> existing(long academy, String hash) {
-    return jdbc.queryForList("SELECT s.*, workbook_html IS NOT NULL AS has_workbook FROM study_packs s"
+    return jdbc.queryForList("SELECT s.*, guide_html IS NOT NULL AS has_guide, workbook_html IS NOT NULL AS has_workbook FROM study_packs s"
         + " WHERE academy_id=? AND input_hash=?", academy, hash).stream().findFirst();
   }
 

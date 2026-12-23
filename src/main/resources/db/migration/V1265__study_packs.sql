@@ -8,7 +8,7 @@ CREATE TABLE study_packs (
   school        VARCHAR(100) NULL,
   input_hash    CHAR(64)     NOT NULL,
   input_json    MEDIUMTEXT   NOT NULL,
-  guide_html    MEDIUMTEXT   NOT NULL,
+  guide_html    MEDIUMTEXT   NULL,
   workbook_html MEDIUMTEXT   NULL,
   previous_id   CHAR(36)     NULL,
   created_at    DATETIME(6)  NOT NULL,

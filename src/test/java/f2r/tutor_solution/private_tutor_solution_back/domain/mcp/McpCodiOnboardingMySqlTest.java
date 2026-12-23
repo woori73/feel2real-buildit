@@ -185,8 +185,14 @@ class McpCodiOnboardingMySqlTest {
     assertThat(edited.path("changed").get(0).asText()).isEqualTo("1번 문항");
     assertThat(edited.path("changed").size()).isOne();
     assertThat(edited.path("previousId")).isEqualTo(made.path("packId"));
+    var bundle = JSON.createObjectNode().put("title", "실전 연습");
+    bundle.putArray("packs").addObject().put("packId", edited.path("packId").asText()).putArray("questions").add("1");
+    var exam = call(identity, "f2r_study_pack_exam", bundle);
+    assertThat(exam.path("questionCount").asInt()).isOne();
+    assertThat(exam.has("guideUrl")).isFalse();
+    assertThat(call(consent(other), "f2r_study_pack_exam", bundle).path("error").asText()).contains("찾지 못했습니다");
     var mine = call(identity, "f2r_study_pack_read", JSON.createObjectNode());
-    assertThat(mine.path("packs").size()).isEqualTo(2);
+    assertThat(mine.path("packs").size()).isEqualTo(3);
     assertThat(call(consent(other), "f2r_study_pack_read", JSON.createObjectNode()).path("packs").size()).isZero();
     assertThat(call(consent(other), "f2r_study_pack_read", JSON.createObjectNode().put("packId", made.path("packId").asText()))
         .path("error").asText()).contains("찾지 못했습니다");

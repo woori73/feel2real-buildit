@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
+import sheet  # noqa: E402
 import workbook  # noqa: E402
 
 # 화면에서도 인쇄 폭(703px)으로 그려 글자 맞춤이 PDF와 같게 한다. 한 쪽을 넘치면 80%까지 줄인다.
@@ -13,7 +14,7 @@ SCREEN = """<style>@media screen{html{background:#eee}body{width:751px;margin:0 
 .bar button{border:0;border-radius:8px;background:#207a58;color:#fff;font:700 16px/1 sans-serif;padding:13px 20px}}
 @media print{.bar{display:none}}</style>"""
 BAR = '<div class="bar"><button type="button" onclick="print()">인쇄 · PDF 저장</button></div>'
-SHRINK = """<script>document.fonts.ready.then(()=>document.querySelectorAll('.side').forEach(e=>{let z=1;
+SHRINK = """<script>document.fonts.ready.then(()=>document.querySelectorAll('.side:not(.flow)').forEach(e=>{let z=1;
 while(e.getBoundingClientRect().height>1036&&z>.8){z-=.01;e.style.zoom=z}}))</script>"""
 
 
@@ -42,9 +43,26 @@ def build(d):
             "workbookHtml": web(workbook.document(pack, guide, profile)) if pack else None}
 
 
+def build_sheet(d):
+    """저장해 둔 여러 지문의 문항을 한 벌로 묶는다."""
+    profile, items = d["profile"], d["items"]
+    problems = []
+    for k, it in enumerate(items, 1):
+        bad = workbook.check(it["pack"], it["guide"], {**profile, "recipe": [q["pattern"] for q in it["pack"]["questions"]]})
+        problems += [f"{k}번째 지문: {b}" for b in bad]
+    if problems:
+        return {"problems": problems}
+    groups, tail, order, problems = sheet.combine(items, d.get("points"))
+    if problems:
+        return {"problems": problems}
+    return {"problems": [], "count": len(order), "total": sheet.total(order),
+            "workbookHtml": web(sheet.document(d["title"], profile, groups, tail, order))}
+
+
 def main():
     try:
-        out = build(json.load(sys.stdin))
+        d = json.load(sys.stdin)
+        out = build_sheet(d) if "items" in d else build(d)
     except KeyError as e:
         out = {"problems": [f"빠진 칸: {e.args[0]}"]}
     except (AttributeError, IndexError, TypeError, ValueError) as e:
