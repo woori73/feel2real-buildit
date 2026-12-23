@@ -28,13 +28,18 @@ class JipijigiRecordsTest {
   @Autowired JipijigiRecordRepository rows;
   @Autowired CodiMemberConsentRepository consents;
   JipijigiRecords records;
+  static final Instant OPEN = JipijigiRecords.MEMBERS_FROM;
 
   @BeforeEach void setUp() {
     records = new JipijigiRecords(rows, consents);
   }
 
   private void consent(boolean improve, int version) {
-    var c = new CodiMemberConsent(70, improve, true, true, Instant.now());
+    consentAt(improve, version, OPEN.minusSeconds(60));
+  }
+
+  private void consentAt(boolean improve, int version, Instant at) {
+    var c = new CodiMemberConsent(70, improve, true, true, at);
     c.noticeVersion = version;
     consents.saveAndFlush(c);
   }
@@ -42,13 +47,15 @@ class JipijigiRecordsTest {
   @Test void givenConsentStates_whenAsked_thenOnlyCurrentImproveConsentCollects() {
     // given / when / then
     assertThat(records.collects(OWNER)).isTrue();
-    assertThat(records.collects(MEMBER)).isFalse();
+    assertThat(records.collects(MEMBER, OPEN)).isFalse();
     consent(true, CodiMemberConsent.NOTICE_VERSION - 1);
-    assertThat(records.collects(MEMBER)).isFalse();
+    assertThat(records.collects(MEMBER, OPEN)).isFalse();
     consent(true, CodiMemberConsent.NOTICE_VERSION);
-    assertThat(records.collects(MEMBER)).isTrue();
+    assertThat(records.collects(MEMBER, OPEN)).isTrue();
+    assertThat(records.collects(MEMBER, OPEN.minusSeconds(1))).isFalse();
+    assertThat(records.collects(MEMBER, OPEN.plus(JipijigiRecords.KEEP))).isFalse();
     consent(false, CodiMemberConsent.NOTICE_VERSION);
-    assertThat(records.collects(MEMBER)).isFalse();
+    assertThat(records.collects(MEMBER, OPEN)).isFalse();
   }
 
   @Test void givenSearchAndResult_whenListed_thenMaskedCountedAndNoUser() {
@@ -70,15 +77,16 @@ class JipijigiRecordsTest {
     assertThat(rows.count()).isZero();
   }
 
-  @Test void givenOldRowsAndWithdrawal_whenSavingOrForgetting_thenRemoved() {
-    // given
+  @Test void givenOldRowsAndExpiredConsent_whenSaving_thenRemoved() {
+    // given: 3년 넘은 줄, 그리고 3년 전에 한 번 동의하고 다시 답하지 않은 회원의 최근 줄
     rows.saveAndFlush(new JipijigiRecord(1, "Muse", "SEARCH", "옛 질문", "", null, null, Instant.now().minus(JipijigiRecords.KEEP).minus(Duration.ofDays(1))));
+    rows.saveAndFlush(new JipijigiRecord(70, "Muse", "SEARCH", "동의 끝난 질문", "", null, null, Instant.now()));
+    consentAt(true, CodiMemberConsent.NOTICE_VERSION, Instant.now().minus(JipijigiRecords.KEEP).minus(Duration.ofDays(1)));
     // when
-    records.searched(MEMBER, "Muse", "새 질문", List.of());
-    records.searched(OWNER, "Muse", "원장 질문", List.of());
-    records.forget(70);
+    records.searched(OWNER, "010-1234-5678", "원장 질문", List.of());
     // then
     assertThat(rows.findAll()).extracting(r -> r.question).containsExactly("원장 질문");
+    assertThat(rows.findAll().get(0).assistant).doesNotContain("1234");
   }
 
   @Test void givenMemberUnchecksImprove_whenAnswering_thenRecordsDeleted() {

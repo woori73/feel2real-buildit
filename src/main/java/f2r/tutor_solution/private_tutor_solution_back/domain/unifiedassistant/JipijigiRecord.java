@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** 연결한 비서가 지피지기에서 찾은 질문 하나(SEARCH), 또는 해결됐는지 남긴 결과 하나(RESULT). V1261. 글은 가린 뒤에만 들어온다. */
 @Entity
@@ -42,5 +45,9 @@ interface JipijigiRecordRepository extends JpaRepository<JipijigiRecord, Long> {
 
   long deleteByUserId(Long userId);
 
-  long deleteByCreatedAtBefore(Instant before);
+  /** 3년이 지난 줄과, 마지막으로 동의한 날에서 3년이 지난 회원의 줄을 지운다. */
+  @Modifying
+  @Query("DELETE FROM JipijigiRecord r WHERE r.createdAt < :before OR (EXISTS (SELECT 1 FROM CodiMemberConsent c WHERE c.userId = r.userId)"
+      + " AND NOT EXISTS (SELECT 1 FROM CodiMemberConsent c WHERE c.userId = r.userId AND c.improveOk = true AND c.answeredAt >= :before))")
+  int deleteExpired(@Param("before") Instant before);
 }

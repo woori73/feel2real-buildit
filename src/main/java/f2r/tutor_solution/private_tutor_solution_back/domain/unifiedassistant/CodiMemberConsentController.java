@@ -37,10 +37,7 @@ class CodiMemberConsentController {
       @RequestParam(defaultValue = "false") boolean train) {
     if (!origins.contains(origin)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "동일 출처 요청만 허용합니다.");
     // 예전 안내문을 띄워 둔 채 보낸 답은 저장하지 않는다. /codi가 새 안내문을 다시 보여 준다.
-    if (version == CodiMemberConsent.NOTICE_VERSION) {
-      consents.save(new CodiMemberConsent(p.userId(), improve, report, train, Instant.now()));
-      if (!improve) records.forget(p.userId());
-    }
+    if (version == CodiMemberConsent.NOTICE_VERSION) records.answer(new CodiMemberConsent(p.userId(), improve, report, train, Instant.now()));
     return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/codi")).build();
   }
 

@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class JipijigiRecords {
   public static final List<String> OUTCOMES = List.of("해결됨", "아직");
+  /** 회원 기록은 개인정보 처리방침에 알린 시행일부터 모은다(7일 전 알림). 관리자 자신의 연결은 바로 모은다. */
+  static final Instant MEMBERS_FROM = Instant.parse("2026-12-29T15:00:00Z");
   /** 동의 안내문의 보관 기간(3년). */
   static final Duration KEEP = Duration.ofDays(3 * 365);
 
@@ -34,9 +36,14 @@ public class JipijigiRecords {
 
   /** 이 사람의 기록을 모아도 되는가: 원장 자신의 연결, 또는 지금 안내문으로 동의한 회원. */
   public boolean collects(AuthenticatedPrincipal p) {
+    return collects(p, Instant.now());
+  }
+
+  boolean collects(AuthenticatedPrincipal p, Instant now) {
     if ("ADMIN".equals(p.role())) return true;
+    if (now.isBefore(MEMBERS_FROM)) return false;
     return consents.findFirstByUserIdOrderByIdDesc(p.userId())
-        .filter(c -> c.improveOk && c.noticeVersion == CodiMemberConsent.NOTICE_VERSION).isPresent();
+        .filter(c -> c.improveOk && c.noticeVersion == CodiMemberConsent.NOTICE_VERSION && c.answeredAt.isAfter(now.minus(KEEP))).isPresent();
   }
 
   @Transactional
@@ -53,15 +60,16 @@ public class JipijigiRecords {
 
   private void save(AuthenticatedPrincipal p, String assistant, String kind, String question, List<Long> ids, String outcome, String note) {
     var now = Instant.now();
-    records.deleteByCreatedAtBefore(now.minus(KEEP));
-    records.save(new JipijigiRecord(p.userId(), assistant == null || assistant.isBlank() ? "비서" : cut(assistant.strip(), 80), kind,
+    records.deleteExpired(now.minus(KEEP));
+    records.save(new JipijigiRecord(p.userId(), assistant == null || assistant.isBlank() ? "비서" : masked(assistant, 80), kind,
         masked(question, 400), ids.stream().distinct().limit(10).map(String::valueOf).collect(Collectors.joining(",")), outcome, note, now));
   }
 
-  /** 동의를 거둔 회원의 기록을 지운다. */
+  /** 회원의 답을 저장하고, 「코디 고치기」를 거뒀으면 모은 기록도 함께 지운다. 둘 중 하나만 되는 일은 없다. */
   @Transactional
-  public void forget(long userId) {
-    records.deleteByUserId(userId);
+  void answer(CodiMemberConsent answer) {
+    consents.save(answer);
+    if (!answer.improveOk) records.deleteByUserId(answer.userId);
   }
 
   /** 원장이 보는 최근 기록. 누구의 것인지는 주지 않는다. */
