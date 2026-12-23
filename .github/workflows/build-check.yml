@@ -343,6 +343,8 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.*"
+          --tests "*McpNewstartLabelsTest"
+          --tests "*McpNewstartToolsTest"
           --tests "*McpToolParityTest"
           --tests "*McpOAuthMetaAiClientTest"
           --tests "*LgMcpTest"
