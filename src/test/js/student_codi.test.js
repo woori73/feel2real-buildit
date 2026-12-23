@@ -469,3 +469,8 @@ test('given 채점 기록 when 한 줄로 만들면 then 날짜·과목·점수�
   assert.equal(SC.gradingLine({ date: '2026-12-23', subject: '영어 문법', correct: 37, total: 50 }), '12월 23일 · 영어 문법 · 37/50');
   assert.equal(SC.gradingLine({ date: '2026-12-02', subject: '영어' }), '12월 2일 · 영어');
 });
+
+test('given 알림 열쇠 when 바이트로 바꾸면 then base64url 글자도 그대로 풀린다', () => {
+  // given / when / then
+  assert.deepEqual([...SC.keyBytes('-_8')], [251, 255]);
+});

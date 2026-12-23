@@ -1981,6 +1981,8 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `student_codi_usage_weekly`: 주(월요일)·기능별 집계(uses·fails·abandons·응답 시간 합·비용 합). PK(business_id, week_start, feature). 원본을 지워도 남는다(학생 식별 정보 없음).
 - `student_codi_usage_monthly`(V1232): 학원·월(한국 시간 1일) 추정 AI 비용 합 `cost_milliwon_total`. PK(business_id, month_start). 월 비용 상한(`buildit.student-codi.monthly-cost-cap-krw`, 기본 130,000원)에 닿으면 학생 AI 질문을 모델 호출 전 429로 막는다. 비용이 있는 기록에서만 더하고, 학생이 원본을 지워도 줄지 않는다. 자동 삭제 없음. JdbcTemplate로만 쓰므로 Entity 없음(다른 student_codi_* 집계 표와 같음).
 - `student_codi_contributions`: 코디 함께 만들기 — `kind` FEEDBACK/SUGGESTION/ISSUE/REQUEST(대화에서 감지한 요구 분류 이름만), `summary`(전화번호·메일 가림, 200자), `rating` ±1, `status` NEW/ADOPTED/REFLECTED/DECLINED, `feature_key`, `release_ref`(PR·릴리스 번호), `reflected_on`. 학년·익명 ID로만.
+- `student_codi_push`(V1263): 숙제 알림을 켠 휴대폰. `push_id` PK, `business_id`, `student_id`, `endpoint`(브라우저 회사 알림 서버 주소), `endpoint_hash` UNIQUE, `homework_hash`(마지막으로 알린 숙제, 내용은 없음), `reminded_on`(수업 전날 알림을 보낸 날), `created_at`. 없어진 주소(404·410)는 지운다.
+- `student_codi_push_key`(V1263): 알림 서명 열쇠 1줄. `key_id`=1, `public_key`, `private_key_enc`(학생 초대 암호화 열쇠로 암호화).
 - `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
 
 ## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)

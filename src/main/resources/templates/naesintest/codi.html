@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261223-records">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261223-push">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261223-records"></script>
+  <script defer src="/js/student_codi.js?v=20261223-push"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
 </head>
 <body class="na-body" th:data-kakao-key="${kakaoKey}">
@@ -104,6 +104,10 @@
         <label for="scDayLogHomework">다음까지 숙제</label>
         <textarea class="sc-daylog-field" id="scDayLogHomework" maxlength="500" rows="2"></textarea>
         <button type="button" class="na-btn is-line sc-small" id="scDayLogFix">고쳐서 저장</button>
+      </div>
+      <div id="scPush" hidden>
+        <p class="na-muted" id="scPushText">숙제가 나오면, 그리고 수업 전날 저녁에 휴대폰으로 알려 줄게.</p>
+        <button type="button" class="na-btn is-line sc-small" id="scPushBtn">🔔 숙제 알림 켜기</button>
       </div>
       <details id="scDayLogPast" hidden>
         <summary>지금까지 공부한 것</summary>
