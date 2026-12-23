@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import topics from '../data/inquiry.json'
-import InquiryWiki, { figureType, findTopics, splitKeywords, type Topic } from './InquiryWiki'
+import math from '../data/inquiry-math.json'
+import InquiryWiki, { figureType, findTopics, splitKeywords, splitMath, type Topic } from './InquiryWiki'
 
 const stub = (items: unknown[] = []) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-describe('통합사회·통합과학 Wiki', () => {
+describe('국어·수학·통합사회·통합과학 Wiki', () => {
   it('핵심어 표시로 글을 나누고 낱말로 찾는다', () => {
     // given / when / then
     expect(splitKeywords('물은 [[삼투]]로 간다')).toEqual(['물은 ', '삼투', '로 간다'])
@@ -17,7 +18,7 @@ describe('통합사회·통합과학 Wiki', () => {
 
   it('자료는 주제마다 정리·확인 문제·까닭을 모두 갖춘다', () => {
     // given
-    const list = topics as Topic[]
+    const list = [...topics, ...math.topics] as Topic[]
     // when / then
     expect(new Set(list.map(t => t.id)).size).toBe(list.length)
     list.forEach(t => {
@@ -53,5 +54,38 @@ describe('통합사회·통합과학 Wiki', () => {
     await waitFor(() => expect(screen.getByAltText('기본량')).toBeInTheDocument())
     expect(screen.getByText(/교재 6쪽/)).toBeInTheDocument()
     expect(document.querySelectorAll('figure').length).toBe(1)
+  })
+
+  it('수학 자료의 수식은 빠짐없이 MathML로 만들어져 있고 보기 문제에 답이 있다', () => {
+    // given
+    const table = math.mathml as Record<string, string>
+    const words = (v: unknown): string[] => typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []
+    // when
+    const missing = math.topics.flatMap(t => words(t)).flatMap(w => splitMath(w).filter((_, i) => i % 2)).filter(f => !table[f])
+    // then
+    expect(missing).toEqual([])
+    expect(math.topics.every(t => t.example.q && t.example.answer)).toBe(true)
+  })
+
+  it('수학을 고르면 수식이 그려지고, 풀이와 답은 눌러야 보인다', async () => {
+    // given
+    stub(); render(<InquiryWiki onNavigate={() => undefined} />)
+    // when
+    fireEvent.click(screen.getByText('수학', { selector: 'button' }))
+    // then
+    await waitFor(() => expect(screen.getByText('다항식의 연산과 곱셈 공식')).toBeInTheDocument())
+    expect(document.querySelectorAll('math').length).toBeGreaterThan(10)
+    expect(screen.queryByRole('note')).toBeNull()
+    fireEvent.click(screen.getAllByText('풀이와 답')[0])
+    expect(screen.getByRole('note')).toHaveTextContent('답')
+  })
+
+  it('국어를 고르면 국어 단원이 보인다', () => {
+    // given
+    stub(); render(<InquiryWiki onNavigate={() => undefined} />)
+    // when
+    fireEvent.click(screen.getByText('국어', { selector: 'button' }))
+    // then
+    expect(screen.getByText('독서론')).toBeInTheDocument()
   })
 })

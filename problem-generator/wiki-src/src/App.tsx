@@ -56,7 +56,7 @@ const menu: { id: Page; label: string; icon: string }[] = [
 
 const descriptions: Record<Page, string> = {
   state: '현재 목표와 BuildIt이 기억하고 있는 자료를 확인하고 다음 작업을 시작합니다.',
-  inquirywiki: '통합사회·통합과학에서 외울 내용을 단원별로 정리한 Wiki입니다.',
+  inquirywiki: '국어·수학·통합사회·통합과학을 단원별로 정리한 Wiki입니다.',
   csatwiki: '평가원 기출과 출제 DNA를 확인하는 수능영어 Wiki입니다.',
   create: '필요한 제작 작업 하나를 선택합니다.',
   student: '학생 오답 기록과 누적 자료 작업을 선택합니다.',

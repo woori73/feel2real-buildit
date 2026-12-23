@@ -135,3 +135,24 @@ def test_given_cli_when_run_then_file_or_reason(tmp_path):
     # when / then
     assert run(good).returncode == 0 and out.exists()
     assert run(bad).returncode == 1 and "빠진 칸" in run(bad).stderr
+
+
+def test_given_try_block_when_drawn_then_numbered_with_room():
+    # given / when
+    out = subject.block({"try": {"items": ["$x+1$을 구하시오.", "둘째"], "room": 90}}, HERE)
+    # then
+    assert "--h:90px" in out and "<b>2.</b> 둘째" in out and "<math" in out
+
+
+def test_given_expression_options_when_drawn_then_not_five_columns():
+    # given
+    q = {"ask": "식은?", "options": ["$-5x-7$", "$-x+9$", "$-x-7$", "$-5x+9$", "$-5x+5$"]}
+    # when / then
+    assert "--c:3" in subject.question(1, q, HERE)
+
+
+def test_given_comma_after_formula_when_drawn_then_kept_on_same_line():
+    # given / when
+    out = subject.rich("상수 $a$, $b$의 값")
+    # then
+    assert "</math>,</span>" in out and "</math>의</span>" in out

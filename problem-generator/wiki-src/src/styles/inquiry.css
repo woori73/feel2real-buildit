@@ -16,3 +16,9 @@
 .inq .inq-ox{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.inq .inq-ox button{width:48px;height:44px;border:1px solid #ccd4cf;border-radius:10px;background:#fff;font-weight:800;font-size:16px}
 .inq .inq-ox button.right{background:#1b6549;color:#fff}.inq .inq-ox button.wrong{background:#b3432b;color:#fff}.inq .inq-ox span{flex:1 1 220px;font-size:14.5px}
 @media(max-width:600px){.inq.naesin-v1{padding-left:12px;padding-right:12px}.inq table{min-width:0;font-size:13px}.inq th,.inq td{padding:7px 6px}.inq tbody th{white-space:normal;min-width:4.2em}}
+@font-face{font-family:'Codi Math';src:url('../assets/stix-math.woff2') format('woff2');font-display:swap}
+.inq math{font-family:'Codi Math','STIX Two Math','Cambria Math',math;font-size:1.08em;math-style:normal}
+.inq .inq-math{display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:middle;padding:7px 1px 3px;margin:-7px -1px -3px}
+.inq .inq-example{margin:0}.inq .inq-example button{min-height:44px;border:1px solid #207a58;border-radius:10px;background:#fff;color:#1b6549;font-weight:700;padding:0 14px;margin-left:6px}
+.inq .inq-example span[role=note]{display:block;margin-top:6px}
+.inq .ol{border-top:1px solid;padding-top:.08em}
