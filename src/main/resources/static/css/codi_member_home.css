@@ -1,0 +1,24 @@
+/* 카페 회원 앱의 첫 화면. 연결 칸 모양은 codi_member.css와 함께 쓴다. */
+*, *::before { box-sizing: border-box; }
+body { margin: 0; background: #f8f9f5; color: #25352d; font: 1rem/1.6 system-ui, sans-serif; word-break: keep-all; }
+main { max-width: 34rem; margin: 0 auto; padding: max(1.2rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom)); }
+h1 { margin: 0 0 .8rem; font-size: 1.45rem; line-height: 1.35; }
+h2 { margin: 1.6rem 0 .6rem; font-size: 1.1rem; }
+p { margin: .5rem 0; }
+textarea { width: 100%; padding: .8rem 1rem; border: 1px solid #b9c8bc; border-radius: 12px; background: #fff; color: inherit; font: inherit; resize: vertical; }
+button { cursor: pointer; font: inherit; }
+.cmh-go { width: 100%; min-height: 52px; margin-top: .5rem; border: 0; border-radius: 12px; background: #17694e; color: #fff; font-weight: 700; }
+.cmh-go:disabled { opacity: .6; }
+.cmh-asks { display: grid; gap: .5rem; margin-top: .8rem; }
+.cmh-ask { min-height: 60px; padding: .6rem 1rem; border: 1px solid #cfdacf; border-radius: 14px; background: #fff; color: inherit; text-align: left; }
+.cmh-ask b, .cmh-ask small { display: block; }
+.cmh-ask small { color: #52645a; }
+.codi-member-connect { background: #fff; }
+main .codi-member-connect[open] { max-height: none; }
+.codi-member-note a, .cmh-foot a { color: #17694e; }
+.cmh-links { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.cmh-links a, .cmh-copies button { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: .4rem .6rem; border: 1px solid #cfdacf; border-radius: 12px; background: #fff; color: #25352d; text-align: center; text-decoration: none; }
+.cmh-copies { display: flex; flex-wrap: wrap; gap: .5rem; }
+.cmh-foot { margin-top: 1.6rem; font-size: .9rem; }
+.cmh-foot a { display: inline-flex; align-items: center; min-height: 44px; margin-right: .8rem; }
+:is(a, button, textarea, summary):focus-visible { outline: 3px solid #8fc7ab; outline-offset: 2px; }

@@ -543,7 +543,7 @@ public class SecurityConfig {
             .requestMatchers("/pay/{token}/**", "/error", "/actuator/health",
                 "/sitemap.xml", "/robots.txt", "/llms.txt", "/css/**", "/js/**", "/img/**", "/images/**", "/fonts/**",
                 "/vendor/**", "/video/**",
-                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-student.json",
+                "/favicon.ico", "/favicon.svg", "/manifest.json", "/manifest-student.json", "/manifest-member.json",
                 "/sw.js", "/offline.html").permitAll()
 
             // 인증 관련 public API

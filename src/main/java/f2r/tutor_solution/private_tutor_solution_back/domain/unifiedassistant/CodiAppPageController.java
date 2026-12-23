@@ -55,9 +55,6 @@ class CodiAppPageController {
       // 업무 공간 없는 개인 비서: 학원 세팅·학원 도구 없이 대화·기억만.
       model.addAttribute("personal", true);
       model.addAttribute("member", member);
-      var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
-      model.addAttribute("memberPhone", phone != null && phone.open(principal));
-      model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
       return "codi_chat";
     }
     var progress = setup.progress(principal.forCodiAcademy(workspace));
@@ -66,15 +63,20 @@ class CodiAppPageController {
   }
 
   /**
-   * 카페 회원에게 주는 링크 하나. 로그인 전이면 네이버 로그인으로, 감사회원이면 코디로 바로 보내고,
-   * 아직 확인하지 않은 회원에게는 카페 닉네임 한 칸만 보여 준다.
+   * 카페 회원에게 주는 링크 하나. 로그인 전이면 설치 화면을 먼저 보여 주고(아이폰은 설치한 앱의 로그인이 따로라서),
+   * 설치한 앱(app=1)에서 열면 네이버 로그인으로 보낸다. 감사회원이면 회원 첫 화면, 원장은 코디로, 아직 확인 전이면 카페 닉네임 한 칸만 보여 준다.
    */
   @GetMapping("/codi/in")
-  String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response) {
+  String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @RequestParam(name = "app", defaultValue = "false") boolean app, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "no-store");
-    if (principal == null) return "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin";
-    if (!"STUDENT".equals(principal.role()) || access.member(principal)) return "redirect:/codi";
-    return "codi_member_enter";
+    if (principal == null) return app ? "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin" : "codi_member_start";
+    if (!"STUDENT".equals(principal.role())) return "redirect:/codi";
+    if (!access.member(principal)) return "codi_member_enter";
+    var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
+    model.addAttribute("memberPhone", phone != null && phone.open(principal));
+    model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
+    return "codi_member_home";
   }
 
   @GetMapping("/codi/setup")

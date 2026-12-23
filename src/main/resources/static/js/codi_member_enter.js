@@ -7,7 +7,7 @@
   function next(status, outcome) {
     const state = outcome && outcome.state;
     if (status === 401) return { go: '/auth/naver/start?returnUrl=%2Fcodi%2Fin' };
-    if (state === 'APPROVED' || state === 'ADMIN') return { go: '/codi' };
+    if (state === 'APPROVED' || state === 'ADMIN') return { go: '/codi/in?app=1' };
     const message = (outcome && outcome.message) || (status >= 400 ? '잠시 후 다시 시도해 주세요.' : '');
     return { form: state !== 'EXCEPTION', naver: message.includes('네이버 로그인'), message };
   }

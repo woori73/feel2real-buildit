@@ -4,7 +4,7 @@ const { next } = require('../../main/resources/static/js/codi_member_enter.js');
 
 test('given 확인된 회원 when 서버 답을 받으면 then 바로 코디로 간다', () => {
   // given / when / then
-  assert.equal(next(200, { state: 'APPROVED' }).go, '/codi');
+  assert.equal(next(200, { state: 'APPROVED' }).go, '/codi/in?app=1');
   assert.equal(next(401, null).go, '/auth/naver/start?returnUrl=%2Fcodi%2Fin');
 });
 

@@ -58,7 +58,6 @@ class CodiMemberGateTest {
     assertThat(view).isEqualTo("codi_chat");
     assertThat(model.get("member")).isEqualTo(true);
     assertThat(model.get("personal")).isEqualTo(true);
-    assertThat(model.get("mcpUrl")).isEqualTo("https://feel2real.co.kr/mcp/jipijigi");
     assertThat(access.workspace(member)).isEqualTo(CodiAppAccess.PERSONAL);
     assertThat(access.enabledAcademy(member)).isNull();
     assertThat(access.workspace(pupil)).isNull();
@@ -84,14 +83,17 @@ class CodiMemberGateTest {
     assertThat(again.get("picked")).isNull();
   }
 
-  @Test void givenMemberLink_whenOpened_thenLoginNicknameOrCodiByState() {
+  @Test void givenMemberLink_whenOpened_thenInstallLoginNicknameOrCodiByState() {
     // given
     var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
     var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
     // when / then
-    assertThat(pages.enter(null, new MockHttpServletResponse())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
-    assertThat(pages.enter(pupil, new MockHttpServletResponse())).isEqualTo("codi_member_enter");
-    assertThat(pages.enter(member, new MockHttpServletResponse())).isEqualTo("redirect:/codi");
-    assertThat(pages.enter(new AuthenticatedPrincipal(1L, "admin", "ADMIN"), new MockHttpServletResponse())).isEqualTo("redirect:/codi");
+    assertThat(pages.enter(null, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_start");
+    assertThat(pages.enter(null, true, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
+    assertThat(pages.enter(pupil, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_enter");
+    var home = new ExtendedModelMap();
+    assertThat(pages.enter(member, false, new MockHttpServletResponse(), home)).isEqualTo("codi_member_home");
+    assertThat(home.get("mcpUrl")).isEqualTo("https://feel2real.co.kr/mcp/jipijigi");
+    assertThat(pages.enter(new AuthenticatedPrincipal(1L, "admin", "ADMIN"), false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/codi");
   }
 }
