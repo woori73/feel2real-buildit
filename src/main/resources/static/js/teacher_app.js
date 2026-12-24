@@ -7,7 +7,21 @@
   function studentLine(s) {
     return { name: s.name + (s.grade ? ' · ' + s.grade : ''), last: s.last || '아직 나눈 이야기가 없어요', unread: s.unread ? s.unread + '개' : '' };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine }; return; }
+  /** 학생을 열면 맨 위에 보이는 줄: [이름, 내용]. 없는 것은 뺀다. */
+  function glanceLines(g) {
+    const day = d => { const p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) + ' ' : ''; };
+    const h = g.homework || {}, q = g.grading, out = [];
+    if (h.text) out.push(['숙제', h.text + ' (' + (SC.homeworkState(h.state, true) || '아직 알림 없음') + ')']);
+    if (g.study) out.push(['공부 정리', day(g.study.date) + g.study.learned]);
+    if (q) {
+      const wrong = (q.wrong || []).map(w => w.no + '번' + (w.topic ? ' ' + w.topic : ''));
+      out.push(['틀린 문제', day(q.date) + (q.subject || q.material || '') + (q.total == null ? '' : ' ' + q.correct + '/' + q.total)
+        + (wrong.length ? ': ' + wrong.slice(0, 5).join(', ') + (wrong.length > 5 ? ' 외 ' + (wrong.length - 5) + '개' : '') : '')]);
+    }
+    if ((g.attendance || []).length) out.push(['오늘', g.attendance.map(a => a.label + (a.time ? ' ' + a.time : '')).join(' · ')]);
+    return out;
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/teacher-app';
@@ -45,13 +59,19 @@
     if (!got.students.length) status('앱을 쓰는 학생이 아직 없어요.');
   }
 
-  const draw = list => SC.drawLetters($('taLog'), list, id => call(path() + '/' + id + query(), { method: 'DELETE' }).then(draw).catch(e => status(e.message)));
+  const draw = list => SC.drawLetters($('taLog'), list, id => call(path() + '/' + id + query(), { method: 'DELETE' }).then(draw).catch(e => status(e.message)),
+    (id, result) => call(path() + '/' + id + '/homework' + query(), json('POST', { result })).then(l => { draw(l); return glance(); }).catch(e => { status(e.message); talk(open); }));
+  const glance = () => call('/students/' + open.studentId + '/glance' + query()).then(g => $('taGlance').replaceChildren(...glanceLines(g).map(([name, text]) => {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = name; li.append(b, ' ' + text); return li;
+  })));
   async function talk(s) {
     status(''); open = s;
     $('taName').textContent = studentLine(s).name;
-    $('taLog').replaceChildren();
+    $('taLog').replaceChildren(); $('taGlance').replaceChildren();
     $('taHome').hidden = true; $('taTalk').hidden = false;
     draw(await call(path() + query()));
+    await glance();
   }
   function home() {
     open = null; status('');

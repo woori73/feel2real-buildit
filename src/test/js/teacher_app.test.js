@@ -28,3 +28,15 @@ test('given 원장용 앱 설치 정보 when 읽으면 then 학생 앱과 다른
   assert.equal(manifest.id, '/teacher');
   assert.equal(manifest.start_url, '/teacher?app=1');
 });
+
+test('given homework told and a graded test, when opening a student, then short lines come out and empty ones are left out', () => {
+  // given
+  const { glanceLines } = require('../../main/resources/static/js/teacher_app.js');
+  const g = { homework: { text: '워크북 12쪽', state: 'TOLD' }, study: null, attendance: [],
+    grading: { date: '2026-12-23', subject: '문법', correct: 18, total: 20, wrong: [{ no: '3', topic: '관계사' }, { no: '7' }] } };
+  // when
+  const lines = glanceLines(g);
+  // then
+  assert.deepEqual(lines, [['숙제', '워크북 12쪽 (다 했다고 알렸어요)'], ['틀린 문제', '12/23 문법 18/20: 3번 관계사, 7번']]);
+  assert.deepEqual(glanceLines({}), []);
+});

@@ -46,11 +46,13 @@ public class TeacherAppController {
   private final Long previewStudentId;
   private final AssistantRoomService rooms;
   private final long feedbackRoomId;
+  private final StudentCodiHomework homework;
 
   public TeacherAppController(EasyTutorAccessService access, StudentAppCodeRepository codes, EasyStudentRepository students,
       StudentCodiMessageRepository repository, StudentCodiMessages messages, StudentCodiPush push, StudentInvites invites,
       @Value("${buildit.student-codi.preview-student-id:0}") Long previewStudentId,
-      AssistantRoomService rooms, @Value("${buildit.codi-app.feedback-room-id:1}") long feedbackRoomId) {
+      AssistantRoomService rooms, @Value("${buildit.codi-app.feedback-room-id:1}") long feedbackRoomId,
+      StudentCodiHomework homework) {
     this.access = access;
     this.codes = codes;
     this.students = students;
@@ -61,6 +63,7 @@ public class TeacherAppController {
     this.previewStudentId = previewStudentId;
     this.rooms = rooms;
     this.feedbackRoomId = feedbackRoomId;
+    this.homework = homework;
   }
 
   public record Row(Long businessId, Long studentId, String name, String grade, long unread, String last, String lastAt) {}
@@ -107,6 +110,25 @@ public class TeacherAppController {
       @PathVariable Long id, @RequestParam Long businessId) {
     requireStudent(p, businessId, studentId);
     messages.delete(id, businessId, studentId, true);
+    return messages.thread(businessId, studentId, true);
+  }
+
+  /** 학생 한 명을 한 화면에: 숙제·공부 정리·틀린 문제·오늘 출결. */
+  @GetMapping("/students/{studentId}/glance")
+  public ResponseEntity<Map<String, Object>> glance(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @PathVariable Long studentId, @RequestParam Long businessId) {
+    requireStudent(p, businessId, studentId);
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(homework.glance(businessId, studentId));
+  }
+
+  public record Check(String result) {}
+
+  /** 학생이 알린 숙제를 확인한다. 학생부 숙제 확인으로 남는다. */
+  @PostMapping("/students/{studentId}/messages/{id}/homework")
+  public List<StudentCodiMessages.View> checkHomework(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long studentId,
+      @PathVariable Long id, @RequestParam Long businessId, @RequestBody Check check) {
+    requireStudent(p, businessId, studentId);
+    homework.check(businessId, studentId, id, check.result());
     return messages.thread(businessId, studentId, true);
   }
 

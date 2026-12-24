@@ -11,7 +11,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 학원과 학생 한 명이 주고받는 글(V1271). 보낸 쪽만 지울 수 있다. */
+/** 학원과 학생 한 명이 주고받는 글(V1271, 한 일 V1272). 보낸 쪽만 지울 수 있다. */
 @Entity
 @Table(name = "student_codi_messages")
 @Getter
@@ -45,6 +45,18 @@ public class StudentCodiMessage {
   @Column(name = "notified_at")
   private LocalDateTime notifiedAt;
 
+  /** 이 글이 알리는 일(HOMEWORK 등). 보통 글은 null. */
+  @Column(name = "task_kind", length = 20)
+  private String taskKind;
+
+  /** 그 일을 적은 기록 번호(HOMEWORK = 숙제를 낸 수업 기록). */
+  @Column(name = "task_ref_id")
+  private Long taskRefId;
+
+  /** 학원이 확인한 결과(DONE·PARTIAL). 확인 전이면 null. */
+  @Column(name = "task_result", length = 20)
+  private String taskResult;
+
   StudentCodiMessage(Long businessId, Long studentId, boolean fromAcademy, String body, LocalDateTime now) {
     this.businessId = businessId;
     this.studentId = studentId;
@@ -52,6 +64,14 @@ public class StudentCodiMessage {
     this.body = body;
     this.createdAt = now;
   }
+
+  StudentCodiMessage about(String kind, Long refId) {
+    this.taskKind = kind;
+    this.taskRefId = refId;
+    return this;
+  }
+
+  void checked(String result) { taskResult = result; }
 
   void read(LocalDateTime now) { if (readAt == null) readAt = now; }
 

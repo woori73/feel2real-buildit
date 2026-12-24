@@ -120,7 +120,7 @@ public class StudentCodiRecords {
     }).toList();
   }
 
-  private static Map<String, Object> row(GradingView g) {
+  static Map<String, Object> row(GradingView g) {
     Map<String, Object> row = new LinkedHashMap<>();
     row.put("id", g.gradingId());
     row.put("date", g.gradedOn());

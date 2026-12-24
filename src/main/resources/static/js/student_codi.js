@@ -395,8 +395,8 @@
       return Uint8Array.from(text, c => c.charCodeAt(0));
     },
 
-    /** 주고받은 글을 그린다. 내가 보낸 글에는 「지우기」. onDelete(id). 학생 앱과 원장용 앱이 같이 쓴다. */
-    drawLetters(box, list, onDelete) {
+    /** 주고받은 글을 그린다. 내가 보낸 글에는 「지우기」, 학생이 알린 숙제에는 확인 단추. onDelete(id), onCheck(id, 결과). 학생 앱과 원장용 앱이 같이 쓴다. */
+    drawLetters(box, list, onDelete, onCheck) {
       box.replaceChildren(...list.map(m => {
         const li = document.createElement('li'), meta = document.createElement('small');
         li.className = 'sc-msg is-' + (m.mine ? 'me' : 'codi');
@@ -410,14 +410,30 @@
           meta.append(' ', x);
         }
         li.append(meta);
+        if (onCheck && m.task === 'HOMEWORK' && !m.mine && !m.result) {
+          const row = document.createElement('div');
+          row.className = 'sc-check-row';
+          for (const [result, label] of [['DONE', '확인'], ['PARTIAL', '덜 했음']]) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'na-btn' + (result === 'DONE' ? '' : ' is-line'); b.textContent = label;
+            b.addEventListener('click', () => { row.querySelectorAll('button').forEach(x => { x.disabled = true; }); onCheck(m.id, result); });
+            row.append(b);
+          }
+          li.append(row);
+        }
         return li;
       }));
+    },
+
+    /** 숙제 상태 한 마디. */
+    homeworkState(state, teacher) {
+      return { TOLD: teacher ? '다 했다고 알렸어요' : '선생님께 알렸어', DONE: '확인 끝', PARTIAL: teacher ? '덜 했음' : '조금 더 해 오기' }[state] || '';
     },
 
     /** 글 아래 작은 줄: 12월 24일 18:05 · 읽음. */
     letterMeta(m) {
       const at = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(m.at || '');
-      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
+      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.task === 'HOMEWORK' && m.result ? (m.result === 'DONE' ? '숙제 확인' : '숙제 덜 함') : m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
     },
 
     /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
@@ -1790,7 +1806,15 @@
   const drawLetters = list => SC.drawLetters($('scLetterLog'), list,
     id => call('/messages/' + id, { method: 'DELETE' }).then(drawLetters).catch(e => status(e.message)));
   function loadLetters() {
-    if (home && home.consented) call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ });
+    if (!home || !home.consented) return;
+    call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ });
+    call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ });
+  }
+  function showHomework(h) {
+    $('scHomework').hidden = !h.text;
+    $('scHomeworkText').textContent = h.text || '';
+    $('scHomeworkDone').hidden = Boolean(h.state);
+    $('scHomeworkState').textContent = SC.homeworkState(h.state);
   }
 
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
@@ -1905,6 +1929,12 @@
     $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
     $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
     $('scDayLogFix').addEventListener('click', fixLog);
+    $('scHomeworkDone').addEventListener('click', async e => {
+      e.target.disabled = true;
+      try { showHomework(await call('/messages/homework', { method: 'POST' })); drawLetters(await call('/messages')); status(''); }
+      catch (err) { status(err.message); }
+      finally { e.target.disabled = false; }
+    });
     $('scLetterForm').addEventListener('submit', async e => {
       e.preventDefault();
       const body = $('scLetterText').value.trim(), button = e.target.querySelector('.sc-send');
@@ -2026,6 +2056,8 @@
     if (listenMode !== 'none') {
       $('scDayLogMic').hidden = false;
       $('scDayLogMic').addEventListener('click', () => listen($('scDayLogMic'), $('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
+      $('scLetterMic').hidden = false;
+      $('scLetterMic').addEventListener('click', () => listen($('scLetterMic'), $('scLetterText'), t => { $('scLetterText').value = ($('scLetterText').value + ' ' + t).trim(); }));
       $('scMic').hidden = false;
       $('scMic').addEventListener('click', () => listen($('scMic'), $('scText'), t => { $('scText').value = t; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); }));
     }
