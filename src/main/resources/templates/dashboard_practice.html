@@ -32,6 +32,7 @@
 <body data-no-assistant-welcome>
 <th:block th:replace="~{fragments/_admin_topnav :: topnav('dashboard')}"></th:block>
 <main class="easy-container">
+  <p th:if="${param.from != null}"><a href="/teacher?app=1">‹ 원장용 앱으로</a></p>
   <h1 class="easy-title">코디와 연습 보내기</h1>
   <p th:if="${businesses.isEmpty()}">연결된 학원이 없습니다.</p>
   <label th:hidden="${businesses.size() < 2}">학원

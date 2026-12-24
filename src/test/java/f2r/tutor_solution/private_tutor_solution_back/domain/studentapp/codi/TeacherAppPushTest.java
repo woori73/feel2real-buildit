@@ -16,6 +16,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,8 @@ class TeacherAppPushTest {
   private final StudentCodiPushSender sender = mock(StudentCodiPushSender.class);
   private final StudentCodiMessageRepository messages = mock(StudentCodiMessageRepository.class);
   private final EasyStudentRepository students = mock(EasyStudentRepository.class);
-  private final TeacherAppPush api = new TeacherAppPush(access, targets, sender, messages, students);
+  private final TeacherAppNews news = mock(TeacherAppNews.class);
+  private final TeacherAppPush api = new TeacherAppPush(access, targets, sender, messages, students, news);
 
   @BeforeEach
   void teacherOfOneAcademy() {
@@ -109,9 +111,13 @@ class TeacherAppPushTest {
     when(messages.findFirstByBusinessIdInAndFromAcademyAndReadAtIsNullOrderByMessageIdDesc(List.of(3L), false))
         .thenReturn(Optional.of(new StudentCodiMessage(3L, 4L, false, "내일 10분 늦어요", NOW)), Optional.empty());
     // when
-    var first = api.message(teacher).getBody();
-    var none = api.message(teacher).getBody();
+    var phone = new TeacherAppPush.Phone(PHONE, false);
+    when(news.pending(7L, PHONE)).thenReturn(Optional.of(Map.of("title", "새 기능")), Optional.empty());
+    var told = api.message(teacher, phone).getBody();
+    var first = api.message(teacher, phone).getBody();
+    var none = api.message(teacher, null).getBody();
     // then
+    assertThat(told).containsEntry("title", "새 기능");
     assertThat(first).containsEntry("title", "하늘").containsEntry("body", "내일 10분 늦어요");
     assertThat(none).containsEntry("title", "코디 원장용");
   }

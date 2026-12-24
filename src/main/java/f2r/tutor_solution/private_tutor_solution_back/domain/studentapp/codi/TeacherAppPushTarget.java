@@ -40,6 +40,20 @@ public class TeacherAppPushTarget {
   @Column(name = "created_at", nullable = false)
   private LocalDateTime createdAt;
 
+  /** 마지막으로 알린 새 기능 소식(V1276). */
+  @Column(name = "news_id", length = 40)
+  private String newsId;
+
+  @Column(name = "news_shown_at")
+  private LocalDateTime newsShownAt;
+
+  void newsTold(String id) {
+    newsId = id;
+    newsShownAt = null;
+  }
+
+  void newsShown(LocalDateTime at) { newsShownAt = at; }
+
   TeacherAppPushTarget(Long userId, Long businessId, String endpoint, String endpointHash, LocalDateTime now) {
     this.userId = userId;
     this.businessId = businessId;
