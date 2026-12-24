@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hwpx  # noqa: E402
+import preset  # noqa: E402
 import render  # noqa: E402
 import sheet  # noqa: E402
 import subject  # noqa: E402
@@ -33,7 +34,7 @@ def web(page):
 def build(d):
     """problems가 있으면 아무것도 만들지 않는다."""
     guide, pack, profile = d["guide"], d.get("pack"), d.get("profile")
-    problems = render.check(guide)
+    problems = render.check(guide) + preset.check_layout((profile or {}).get("layout", {}))
     if pack and not profile:
         problems.append("워크북·예상문제에는 학교 출제 방식(profile)이 필요함")
     if pack and guide.get("kind") == "story":
@@ -44,6 +45,7 @@ def build(d):
         return {"problems": problems}
     old = d.get("before")
     return {"problems": [], "changed": workbook.changed(old, pack) if old and pack else [],
+            "compare": preset.compare(profile, pack["questions"], [pack["passage"]], False) if pack else [],
             "guideHtml": web(render.document([guide])),
             "workbookHtml": web(workbook.document(pack, guide, profile)) if pack else None}
 
@@ -76,6 +78,7 @@ def build_sheet(d):
     if problems:
         return {"problems": problems}
     return {"problems": [], "count": len(order), "total": sheet.total(order),
+            "compare": preset.compare(profile, order, [it["pack"]["passage"] for it in items], True),
             "workbookHtml": web(sheet.document(d["title"], profile, groups, tail, order))}
 
 
@@ -88,7 +91,7 @@ def build_hwpx(d):
 def main():
     try:
         d = json.load(sys.stdin)
-        out = build_hwpx(d) if "hwpx" in d else build_subject(d) if "sheet" in d else build_sheet(d) if "items" in d else build(d)
+        out = {"problems": preset.check(d["preset"])} if "preset" in d else build_hwpx(d) if "hwpx" in d else build_subject(d) if "sheet" in d else build_sheet(d) if "items" in d else build(d)
     except KeyError as e:
         out = {"problems": [f"빠진 칸: {e.args[0]}"]}
     except (ArithmeticError, AttributeError, IndexError, TypeError, ValueError) as e:

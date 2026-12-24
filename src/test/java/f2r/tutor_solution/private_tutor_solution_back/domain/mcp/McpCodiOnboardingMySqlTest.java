@@ -219,6 +219,87 @@ class McpCodiOnboardingMySqlTest {
   }
 
   @Test
+  void givenSchoolPreset_whenUserAsksForChanges_thenNextPaperFollowsAndOtherAcademySeesNothing() throws Exception {
+    // given
+    var owner = signup("프리셋 시험 학원");
+    var other = signup("프리셋 다른 학원");
+    var identity = consent(owner);
+    var sample = call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "PRESET")).get("sample");
+    var workbook = call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "WORKBOOK")).get("sample");
+    var guide = call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "GUIDE")).get("sample");
+    var preset = (ObjectNode) sample.deepCopy();
+    preset.set("patterns", workbook.at("/profile/patterns"));
+
+    // when
+    var wrong = (ObjectNode) preset.deepCopy();
+    ((ObjectNode) wrong.get("layout")).put("line", "wavy");
+    var bad = call(identity, "f2r_school_preset_save", JSON.createObjectNode().set("preset", wrong));
+    var saved = call(identity, "f2r_school_preset_save", JSON.createObjectNode().set("preset", preset));
+    String id = saved.path("presetId").asText();
+    var again = call(identity, "f2r_school_preset_save", JSON.createObjectNode().set("preset", preset));
+    var all = JSON.createObjectNode().put("allSchools", true).put("note", "배점은 문장 끝에 붙여 주세요.");
+    all.putObject("change").putObject("layout").put("points", "inline");
+    call(identity, "f2r_school_preset_note", all);
+    var one = JSON.createObjectNode().put("presetId", id).put("note", "가운데 줄은 실선으로 해 주세요.");
+    one.putObject("change").putObject("layout").put("line", "solid");
+    var noted = call(identity, "f2r_school_preset_note", one);
+    var phone = call(identity, "f2r_school_preset_note", JSON.createObjectNode().put("presetId", id).put("note", "010-0000-0000으로 연락"));
+
+    // then
+    assertThat(bad.path("ok").asBoolean()).isFalse();
+    assertThat(bad.path("problems").get(0).asText()).contains("layout.line");
+    assertThat(saved.path("version").asInt()).isOne();
+    assertThat(again.path("presetId").asText()).isEqualTo(id);
+    assertThat(again.path("version").asInt()).isEqualTo(2);
+    assertThat(noted.at("/preset/layout/line").asText()).isEqualTo("solid");
+    assertThat(noted.at("/preset/layout/points").asText()).isEqualTo("inline");
+    assertThat(noted.at("/preset/prefs").size()).isEqualTo(2);
+    assertThat(phone.path("error").asText()).contains("연락처");
+
+    var request = JSON.createObjectNode().put("presetId", id);
+    request.set("guide", guide);
+    request.set("pack", workbook.get("pack"));
+    var made = call(identity, "f2r_study_pack_save", request);
+    var bundle = JSON.createObjectNode().put("title", "실전 연습").put("presetId", id);
+    bundle.putArray("packs").addObject().put("packId", made.path("packId").asText());
+    var exam = call(identity, "f2r_study_pack_exam", bundle);
+    assertThat(made.path("ok").asBoolean()).isTrue();
+    assertThat(made.path("school").asText()).isEqualTo("견본고 고2");
+    assertThat(exam.path("presetCheck").toString()).contains("기출 4문항");
+    assertThat(sectionOf(owner, exam)).contains("type=\"SOLID\" width=\"0.12 mm\"", "1학기 중간고사 대비 기출예상문제");
+
+    long noteId = noted.path("notes").get(1).path("noteId").asLong();
+    call(identity, "f2r_school_preset_note", JSON.createObjectNode().put("removeNoteId", noteId));
+    var restored = call(identity, "f2r_school_preset_read", JSON.createObjectNode().put("presetId", id));
+    assertThat(restored.at("/preset/layout/line").asText()).isEqualTo("dot");
+    assertThat(restored.path("notes").size()).isOne();
+
+    var stranger = consent(other);
+    assertThat(call(stranger, "f2r_school_preset_read", JSON.createObjectNode()).path("presets").size()).isZero();
+    assertThat(call(stranger, "f2r_school_preset_read", JSON.createObjectNode()).path("allSchoolNotes").size()).isZero();
+    assertThat(call(stranger, "f2r_school_preset_read", JSON.createObjectNode().put("presetId", id)).path("error").asText()).contains("찾지 못했습니다");
+    assertThat(call(stranger, "f2r_school_preset_note", JSON.createObjectNode().put("removeNoteId",
+        restored.path("notes").get(0).path("noteId").asLong())).path("error").asText()).contains("찾지 못했습니다");
+    assertThat(call(stranger, "f2r_study_pack_save", request).path("error").asText()).contains("찾지 못했습니다");
+
+    call(identity, "f2r_school_preset_save", JSON.createObjectNode().put("presetId", id).put("remove", true));
+    assertThat(call(identity, "f2r_school_preset_read", JSON.createObjectNode()).path("presets").size()).isZero();
+    var back = call(identity, "f2r_school_preset_save", JSON.createObjectNode().set("preset", preset));
+    assertThat(back.path("presetId").asText()).isEqualTo(id);
+    assertThat(back.path("notes").size()).isOne();
+  }
+
+  private String sectionOf(AuthenticatedPrincipal owner, JsonNode made) throws Exception {
+    var file = open(owner, java.net.URI.create(made.path("examHwpxUrl").asText()).getPath()).andReturn().getResponse().getContentAsByteArray();
+    try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(file))) {
+      for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+        if (entry.getName().equals("Contents/section0.xml")) return new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+      }
+    }
+    throw new AssertionError("section0.xml");
+  }
+
+  @Test
   void givenSubjectSheet_whenMakingAndEditingOneItem_thenOnlyThatItemChangesAndOtherAcademyCannotOpen() throws Exception {
     // given
     var owner = signup("과목 판 시험 학원");

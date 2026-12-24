@@ -76,7 +76,7 @@ def test_given_question_longer_than_a_column_when_build_then_refused():
 def test_given_lost_question_when_check_then_file_is_not_released():
     # given
     r = hwpx.read(english(3))
-    data, info = hwpx.write(lambda: r["make"]()[:-1], None, "", "")
+    data, info = hwpx.write(lambda: r["make"]()[:-1], None, "", ("", ""))
     # when
     problems = hwpx.check(data, r, info, False)
     # then
@@ -130,7 +130,7 @@ def test_given_known_widths_when_measure_then_same_lines_as_hangul():
 
 def test_given_point_label_cut_at_line_end_when_measure_then_moves_whole():
     # given
-    p = hwpx.Para([("가나다라마바 ", hwpx.ASK), ("알맞은", hwpx.ASK), (" [2.1점]", hwpx.ASK)], ls=100)
+    p = hwpx.Para([("가나다라마바 ", hwpx.ASK), ("알맞은", hwpx.ASK), (" [2.1점]", hwpx.ASK)], ls=100, mark="[2.1점]")
     # when
     hwpx.measure(p, 12_000, 1000)
     # then

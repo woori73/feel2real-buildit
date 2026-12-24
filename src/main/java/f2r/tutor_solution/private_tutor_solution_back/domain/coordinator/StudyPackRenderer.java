@@ -49,7 +49,7 @@ public class StudyPackRenderer {
     Process process = null;
     try {
       dir = Files.createTempDirectory("study-pack-");
-      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py", "subject.py", "tex.py", "hwpx.py", "stix-math.woff2")) {
+      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py", "subject.py", "tex.py", "hwpx.py", "preset.py", "stix-math.woff2")) {
         Files.write(dir.resolve(name), bytes(name));
       }
       if (input.has("hwpx")) Files.write(dir.resolve("base.hwpx"), read("/exam-hwpx/base.hwpx"));

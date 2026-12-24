@@ -2220,6 +2220,8 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 지문 해설서·워크북·기출예상문제지(`V1265`): `study_packs`에 `pack_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `subject`(영어 지문은 `ENGLISH`, 다른 과목은 「공통수학1」 같은 과목 이름), `title`, `school`, `input_hash`(학원 안에서 유일 — 같은 내용은 한 번만 저장), `input_json`(AI가 쓴 guide·profile·pack 또는 과목 판 sheet), `guide_html`(여러 지문을 묶은 문제지는 NULL), `workbook_html`(없으면 NULL), `previous_id`(고치기 전 판), `created_at`(UTC)을 저장한다. 고치면 새 줄을 만들고 이전 줄은 바꾸지 않는다. JDBC로만 다루며 엔티티는 두지 않는다(`coord_job_files`와 같은 방식).
 
+학교 프리셋(`V1267`): `school_presets`에 `preset_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `school`, `subject`(학원·학교·과목이 유일), `preset_json`(기출에서 확인한 출제 방식·문항 구성·시험지 모양. 기출 원문은 넣지 않는다), `version`, `created_at`, `updated_at`, `removed_at`(목록에서 뺀 때)을 저장한다. `school_preset_notes`는 사용자의 수정 요청으로 `note_id`, `academy_id`, `user_id`, `preset_id`(NULL이면 그 학원의 모든 학교), `note`, `change_json`(바꿀 layout·spec·rules), `created_at`, `removed_at`을 저장한다. 읽을 때 프리셋 위에 모든 학교 기록, 그 학교 기록을 차례로 겹친다. 시각은 UTC. JDBC로만 다루며 엔티티는 두지 않는다.
+
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 
 Entity `WemadeRecentNote`. AI 비서가 초안을 만들고 관리자가 화면에서 올린다. `author_label`(40)·`title`(120)·`body`(3000)·`source_url`(500, http/https)·`status` DRAFT/PUBLISHED·`content_hash`(제목+내용 SHA-256, UNIQUE: 같은 글 중복 방지)·`created_by_user_id`(연결 주인)·`published_at`. 지우기는 물리 삭제이고 참조하는 표는 없다.
