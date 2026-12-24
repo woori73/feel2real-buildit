@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -34,7 +36,8 @@ class TeacherAppControllerTest {
   private final StudentCodiMessages messages = mock(StudentCodiMessages.class);
   private final StudentCodiPush push = mock(StudentCodiPush.class);
   private final StudentInvites invites = mock(StudentInvites.class);
-  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L);
+  private final AssistantRoomService rooms = mock(AssistantRoomService.class);
+  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L);
 
   @BeforeEach
   void academyWithTwoAppStudents() {
@@ -104,5 +107,28 @@ class TeacherAppControllerTest {
     when(invites.linkFor(owner, 3L, 50L)).thenReturn("/s/abc");
     // when / then
     assertThat(api.preview(owner)).containsEntry("path", "/s/abc");
+  }
+
+  @Test
+  void givenOwner_whenSendingFeedback_thenPostedWithoutStudentNames() {
+    // given
+    var feedback = new TeacherAppController.Feedback("  김하늘 화면, 하늘이 글씨가 작아요 ", "r-1");
+    var named = List.of(student(4L, "김하늘"));
+    when(students.findAllByOrderByNameAsc()).thenReturn(named);
+    // when
+    var sent = api.feedback(owner, feedback);
+    // then
+    assertThat(sent).containsEntry("sent", true);
+    verify(rooms).postFeedback(1L, "r-1", "원장용 앱 의견", "[학생 앱·원장용 앱 사용 의견]\n김○○ 화면, 하○이 글씨가 작아요");
+  }
+
+  @Test
+  void givenEmptyTextOrNoAcademy_whenSendingFeedback_thenRefused() {
+    // given
+    var stranger = new AuthenticatedPrincipal(8L, "other", "TUTOR", null);
+    // when / then
+    assertThatThrownBy(() -> api.feedback(owner, new TeacherAppController.Feedback(" ", "r-2"))).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> api.feedback(stranger, new TeacherAppController.Feedback("글", "r-3"))).isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(rooms);
   }
 }

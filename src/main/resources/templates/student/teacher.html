@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/css/student_codi.css?v=20261224-talk">
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/student_codi.js?v=20261224-talk"></script>
-  <script defer src="/js/teacher_app.js?v=20261224"></script>
+  <script defer src="/js/teacher_app.js?v=20261224-fix"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
 </head>
@@ -46,6 +46,12 @@
       <button type="button" class="na-btn sc-wide" id="taPreview" hidden>학생 화면 보기</button>
       <h2 class="sc-h">학생과 이야기</h2>
       <ul class="sc-cards" id="taStudents"></ul>
+      <h2 class="sc-h">써 보니 불편한 점</h2>
+      <form class="sc-composer" id="taFixForm">
+        <label for="taFixText" class="na-sr">불편한 점이나 바라는 점</label>
+        <textarea class="sc-comp-text" id="taFixText" maxlength="1000" rows="2" placeholder="학생 앱이나 이 앱에서 불편했던 점"></textarea>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taFixSent" role="status"></span><button type="submit" class="sc-send" aria-label="불편한 점 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+      </form>
     </section>
     <section id="taTalk" hidden aria-labelledby="taName">
       <button type="button" class="na-link" id="taBack">‹ 학생 목록</button>
