@@ -13,18 +13,19 @@
   <meta name="apple-mobile-web-app-title" content="코디 원장용">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-now">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-wish">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/student_codi.js?v=20261224-now"></script>
-  <script defer src="/js/teacher_app.js?v=20261224-push"></script>
+  <script defer src="/js/student_codi.js?v=20261224-wish"></script>
+  <script defer src="/js/teacher_app.js?v=20261224-room"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
-  <style>.sc-fold { margin-top: 18px; } .sc-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
+  <style>.sc-fold { margin-top: 12px; } .sc-fold summary { min-height: 48px; padding: 0 16px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; } .sc-fold summary::-webkit-details-marker { display: none; } .sc-fold summary::after { content: '▾'; color: var(--na-sub); } .sc-fold[open] summary { margin-bottom: 10px; } .sc-fold[open] summary::after { content: '▴'; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
 </head>
 <body class="na-body" th:data-teacher="${teacher}">
 <header class="na-top sc-top">
   <span class="sc-brand"><img class="sc-avatar" src="/img/agents/codi/idle.webp" alt="코디" width="44" height="44"><img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="20" height="20"></span>
   <div><h1>F2R 학원 코디</h1><p>원장용</p></div>
+  <button type="button" class="sc-update" id="taUpdate" hidden>새 버전 · 업데이트</button>
 </header>
 <main class="na-main sc-main">
   <div class="sc-status" id="taStatus" role="status" aria-live="polite" hidden></div>
@@ -55,11 +56,11 @@
         <script defer src="/js/teacher_news.js?v=1"></script>
       </div>
       <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
-      <details class="sc-fold"><summary>불편한 점 보내기</summary>
+      <details class="sc-fold"><summary>개선을 바라는 점</summary>
       <form class="sc-composer" id="taFixForm">
-        <label for="taFixText" class="na-sr">불편한 점이나 바라는 점</label>
-        <textarea class="sc-comp-text" id="taFixText" maxlength="1000" rows="2" placeholder="학생 앱이나 이 앱에서 불편했던 점"></textarea>
-        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taFixSent" role="status"></span><button type="button" class="sc-mic" id="taFixMic" aria-label="의견을 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="불편한 점 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <label for="taFixText" class="na-sr">개선을 바라는 점</label>
+        <textarea class="sc-comp-text" id="taFixText" maxlength="1000" rows="2" placeholder="학생 앱이나 이 앱에서 바뀌면 좋을 점"></textarea>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taFixSent" role="status"></span><button type="button" class="sc-mic" id="taFixMic" aria-label="의견을 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="개선을 바라는 점 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form></details>
       <button type="button" class="na-link" id="taPreview" hidden>학생 화면 보기</button>
     </section>
@@ -71,7 +72,7 @@
       <form class="sc-composer" id="taForm">
         <label for="taText" class="na-sr">학생에게 보낼 글</label>
         <textarea class="sc-comp-text" id="taText" maxlength="1000" rows="2" placeholder="학생에게 보낼 글"></textarea>
-        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taHint" role="status"></span><button type="button" class="sc-mic" id="taMic" aria-label="학생에게 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taHint" role="status"></span><button type="button" class="sc-mic sc-call" id="taCodi" aria-label="코디에게도 물어보기"><img src="/img/agents/codi/idle.webp" alt="" width="34" height="34"></button><button type="button" class="sc-mic" id="taMic" aria-label="학생에게 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form>
     </section>
   </th:block>

@@ -31,6 +31,8 @@ final class StudentCodiFeatures {
   static final String COACH = "PERFORMANCE_COACH";
   /** 수행평가 더 깊게: 일반 업무(사진이면 학원 핵심 업무) 자리가 이어서 돕는다. */
   static final String COACH_DEEP = "PERFORMANCE_DEEP";
+  /** 「선생님과 이야기」 방에서 코디가 답함(서버가 기록). */
+  static final String ROOM = "ROOM_CODI";
   /** 학교 자료 올리기: 사진을 학원 받은 자료함으로 보낸다(화면 기록 아님, 서버가 기록). */
   static final String MATERIAL = "MATERIAL_UPLOAD";
   /** 오늘 공부 정리: 사진·말을 배운 것과 숙제로 정리해 학생부에 적는다(서버가 기록). */
@@ -75,6 +77,7 @@ final class StudentCodiFeatures {
     labels.put(NEWS_OPEN, "입시 뉴스 열기");
     labels.put(COACH, "수행평가 도움");
     labels.put(COACH_DEEP, "수행평가 더 깊게");
+    labels.put(ROOM, "선생님과 이야기: 코디 답");
     labels.put(MATERIAL, "학교 자료 올리기");
     labels.put(STUDY_LOG, "오늘 공부 정리");
     labels.put(GRADING_TALK, "채점 결과 듣기");

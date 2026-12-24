@@ -24,10 +24,12 @@ public class StudentCodiController {
   private final StudentCodiAdmissions admissions;
 
   private final StudentCodiMaterials materials;
+  private final StudentCodiFeedbackRoom feedbackRoom;
 
   public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite, StudentCodiAdmissions admissions,
-      StudentCodiMaterials materials) {
+      StudentCodiMaterials materials, StudentCodiFeedbackRoom feedbackRoom) {
     this.materials = materials;
+    this.feedbackRoom = feedbackRoom;
     this.codi = codi;
     this.invite = invite;
     this.admissions = admissions;
@@ -121,7 +123,8 @@ public class StudentCodiController {
 
   @PostMapping("/ideas")
   public ResponseEntity<Void> idea(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody StudentCodiService.Idea idea) {
-    codi.contribute(p, idea);
+    codi.contribute(p, idea); // 먼저 학원 기록에 남긴다.
+    feedbackRoom.post(codi.consentedMe(p), idea);
     return ResponseEntity.noContent().build();
   }
 

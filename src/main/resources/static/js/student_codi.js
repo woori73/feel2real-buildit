@@ -562,6 +562,34 @@
         }
         return li;
       }));
+      const last = list.length ? String(list[list.length - 1].id) : '';
+      if (box.lastLetter !== last) { box.lastLetter = last; box.scrollTop = box.scrollHeight; } // 새 글이 왔을 때만 맨 아래로
+    },
+
+    /** 코디 얼굴을 눌러 부를 때 보낼 글. 이미 코디를 부른 글은 그대로, 빈칸이면 지금까지의 대화를 보고 돕게 한다. */
+    callCodi(text) {
+      const body = (text || '').trim();
+      return (!body ? '코디야, 지금까지 이야기 보고 도와줘.' : body.includes('코디') ? body : '코디야, ' + body).slice(0, 1000);
+    },
+    /** 글 쓰는 칸 옆 코디 얼굴: 누르면 그 글을 코디에게 묻는 글로 보내고, 답이 올 때까지 몇 번 다시 읽는다. */
+    codiButton(button, input, log, reload, say, words) {
+      const codiLast = () => !!log.querySelector('li:last-child .sc-letter-who');
+      button.addEventListener('click', async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          const sent = input.value = SC.callCodi(input.value);
+          input.form.requestSubmit();
+          for (const wait of [2, 3, 4, 6, 10]) {
+            await new Promise(done => setTimeout(done, wait * 1000));
+            if (input.value === sent) { if (input.form.querySelector('.sc-send').disabled) continue; return; } // 보내지 못했다. 까닭은 보내기가 알려 준다.
+            say(words.wait);
+            await reload();
+            if (codiLast()) { say(''); return; }
+          }
+          say(words.none);
+        } finally { button.disabled = false; }
+      });
     },
 
     /** 숙제 상태 한 마디. */
@@ -778,11 +806,12 @@
     document.querySelectorAll('.sc-tab').forEach(b => {
       if (b.dataset.go === (tab === 'home' ? 'home' : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
-  function addLog(who, text) {
-    // 대화는 홈 탭에 있다: 다른 탭에서 물어도 답이 보이게 홈으로 간다.
-    if (who === 'me' && $('scHome').dataset.on !== 'home') { showTab('home'); window.scrollTo(0, document.body.scrollHeight); }
+  function addLog(who, text, stay) {
+    // 대화는 홈 탭에 있다: 다른 탭에서 물어도 답이 보이게 홈으로 간다. stay = 선생님과 나눈 글을 홈에도 비출 때는 보던 화면에 둔다.
+    if (!stay && who === 'me' && $('scHome').dataset.on !== 'home') { showTab('home'); window.scrollTo(0, document.body.scrollHeight); }
     const li = document.createElement('li');
     li.className = 'sc-msg is-' + who;
     li.textContent = text;
@@ -1984,7 +2013,7 @@
     const show = SC.chatLetters(letters, today(), now.letter && now.letter.id);
     inChat.forEach((li, id) => { if (!show.some(m => m.id === id)) { li.remove(); inChat.delete(id); } });
     show.filter(m => !inChat.has(m.id)).forEach(m => {
-      const li = addLog(m.mine ? 'me' : 'codi', m.body);
+      const li = addLog(m.mine ? 'me' : 'codi', m.body, true);
       li.append(Object.assign(document.createElement('small'), { className: 'sc-letter-meta', textContent: m.mine ? '선생님께 보냄' : m.codi ? '코디 · 선생님도 봐요' : '선생님' }));
       inChat.set(m.id, li);
     });
@@ -2010,6 +2039,7 @@
       call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ })
     ]);
   }
+  const LETTER_HINT = '학원 선생님이 봐. 글은 학원에 보관돼';
   const sendLetter = body => call('/messages', json('POST', { body })).then(drawLetters);
 
   /** 선생님 글에 「답하기」를 누른 동안: 다음 글 하나는 묻지 않고 바로 선생님께 간다. */
@@ -2191,6 +2221,8 @@
       catch (err) { status(err.message); }
       finally { button.disabled = false; }
     });
+    SC.codiButton($('scLetterCodi'), $('scLetterText'), $('scLetterLog'), async () => loadLetters(), t => { $('scLetterHint').textContent = t || LETTER_HINT; },
+      { wait: '코디가 읽고 있어…', none: '지금은 코디가 답하지 못했어. 선생님께는 갔어' });
     try { $('scTeacherBack').hidden = !localStorage.getItem('scTeacher'); } catch (e) { /* 저장소가 막힌 브라우저 */ }
     $('scPushBtn').addEventListener('click', togglePush);
     $('scTalk').addEventListener('click', talkGrading);
@@ -2295,7 +2327,7 @@
       catch (e) { status(e.message); }
     });
     $('scDelete').addEventListener('click', async () => {
-      if (!confirm('내 사용 기록과 제안을 지울까? 학원 통계 숫자는 남아.')) return;
+      if (!confirm('내 사용 기록과 제안을 지울까? 학원 통계 숫자와 이미 회의방에 올라간 의견은 남아.')) return;
       try { await call('/records', { method: 'DELETE' }); status('지웠어.'); loadMine(); } catch (e) { status(e.message); }
     });
     document.querySelector('[data-feature-link]').addEventListener('click', () => report('EXAM_APP', 'OK'));

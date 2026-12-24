@@ -37,6 +37,11 @@ class StudentCodiMessagesTest {
     when(codi.consentedMe(student)).thenReturn(new StudentCodiService.Me(code, null, null));
   }
 
+  @org.junit.jupiter.api.BeforeEach
+  void savedAsGiven() {
+    when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+  }
+
   @Test
   void givenLetterFromTeacher_whenStudentOpens_thenOldestFirstAndMarkedRead() {
     // given
@@ -78,12 +83,25 @@ class StudentCodiMessagesTest {
   }
 
   @Test
-  void givenLetterSaved_whenWrittenByStudent_thenTeacherIsTold_butNotForAcademyLetter() {
+  void givenLetterSaved_whenWritten_thenTellsWhoWroteIt() {
     // given / when
     api.write(3L, 4L, true, "내일 봐요");
-    verify(events, never()).publishEvent(any(Object.class));
     api.write(3L, 4L, false, "네");
     // then
-    verify(events).publishEvent((Object) new StudentCodiMessages.FromStudent(3L, 4L));
+    verify(events).publishEvent((Object) new StudentCodiMessages.Written(null, 3L, 4L, true));
+    verify(events).publishEvent((Object) new StudentCodiMessages.Written(null, 3L, 4L, false));
+  }
+
+  @Test
+  void givenCodiLetter_whenEitherSideReads_thenShownAsCodiAndNotAsMine() {
+    // given
+    when(repository.findTop100ByBusinessIdAndStudentIdOrderByMessageIdDesc(3L, 4L))
+        .thenReturn(List.of(StudentCodiMessage.fromCodi(3L, 4L, "주제부터 정해 볼까?", java.time.LocalDateTime.parse("2026-12-24T20:00:00"))));
+    // when
+    var teacher = api.thread(3L, 4L, true);
+    var student = api.thread(3L, 4L, false);
+    // then
+    assertThat(teacher).singleElement().satisfies(v -> { assertThat(v.codi()).isTrue(); assertThat(v.mine()).isFalse(); });
+    assertThat(student).singleElement().satisfies(v -> { assertThat(v.codi()).isTrue(); assertThat(v.mine()).isFalse(); });
   }
 }

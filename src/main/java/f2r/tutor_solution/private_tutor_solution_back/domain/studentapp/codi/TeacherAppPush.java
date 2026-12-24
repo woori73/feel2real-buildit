@@ -91,7 +91,8 @@ public class TeacherAppPush {
   /** 학생 글이 저장된 뒤 따로 보낸다. 알림이 늦거나 실패해도 학생 화면은 기다리지 않고 글은 남는다. */
   @Async
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-  public void tell(StudentCodiMessages.FromStudent written) {
+  public void tell(StudentCodiMessages.Written written) {
+    if (written.academy()) return;
     for (var target : targets.findByBusinessId(written.businessId())) {
       try {
         int status = sender.send(target.getEndpoint());

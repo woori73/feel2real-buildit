@@ -192,6 +192,26 @@ test('given 처음 들어온 학생 when 설치 준비가 되면 then 맨 위 �
   await noHorizontalScroll(page);
 });
 
+test('given 아직 설치하지 않은 학생 when 홈을 보면 then 설치 안내가 있어도 글 쓰는 칸이 화면 안에 있다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  await page.goto('/student');
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = () => {};
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    window.dispatchEvent(e);
+  });
+  // when
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+  // then
+  await expect(page.locator('#scInstall')).toBeVisible();
+  await expect(page.locator('#scNow [data-now]:visible')).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('#scText')).toBeInViewport({ ratio: 1 });
+});
+
 test('given 아이폰으로 링크를 연 학생 when 화면이 열리면 then 아이콘이 학생 링크로 열리게 바뀌고 주소에는 열쇠가 남지 않는다', async ({ page }) => {
   // given
   const key = 'B'.repeat(43);

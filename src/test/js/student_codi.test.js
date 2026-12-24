@@ -702,3 +702,11 @@ test('given 학생 앱 화면 when 읽으면 then 아래 탭은 둘이고 숨긴
     if (view !== 'home' && view !== 'more') assert.ok(html.includes('class="sc-tile" data-go="' + view + '"'), view);
   }
 });
+
+test('코디 얼굴을 누르면 코디를 부르는 글이 된다', () => {
+  // given·when·then: 쓴 글, 이미 부른 글, 빈칸
+  assert.equal(SC.callCodi(' 수학 과제 뭐부터 해? '), '코디야, 수학 과제 뭐부터 해?');
+  assert.equal(SC.callCodi('코디 생각은 어때?'), '코디 생각은 어때?');
+  assert.match(SC.callCodi(''), /^코디야, /);
+  assert.equal(SC.callCodi('가'.repeat(1000)).length, 1000);
+});

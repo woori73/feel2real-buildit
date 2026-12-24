@@ -415,7 +415,7 @@ public class SecurityConfig {
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             // PC 코디: 연결 확인 화면은 관리자만(첫 판). 두뇌 통로는 로그인 쿠키 대신 PC 코디 열쇠(Bearer)를 컨트롤러가 검사한다.
             .requestMatchers("/codi/pc", "/api/codi/pc/**").hasRole("ADMIN")
-            .requestMatchers(HttpMethod.POST, "/api/pc-hand/token", "/api/pc-hand/v1/messages").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/pc-hand/token", "/api/pc-hand/v1/messages", "/api/pc-hand/dictation").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/codi-worker/report").permitAll() // 작업 열쇠(f2rj_)로 직접 확인
             // 카톡 결제 청구 결제 알림(연결 회사가 로그인 없이 부름). 컨트롤러가 스위치·연결 코드를 확인하고 아니면 404.
             .requestMatchers(HttpMethod.POST, "/api/pay/talkpay/*/callback").permitAll()

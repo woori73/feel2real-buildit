@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCla
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyClassMemberRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.EventView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxCalendar;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -37,13 +38,15 @@ public class StudentCodiAttendance {
   private final StudentCodiUsage usage;
   private final EasyAttendanceService attendance;
   private final EasyClassMemberRepository members;
+  private final EasyTaxCalendar calendar;
 
   public StudentCodiAttendance(StudentCodiService codi, StudentCodiUsage usage, EasyAttendanceService attendance,
-      EasyClassMemberRepository members) {
+      EasyClassMemberRepository members, EasyTaxCalendar calendar) {
     this.codi = codi;
     this.usage = usage;
     this.attendance = attendance;
     this.members = members;
+    this.calendar = calendar;
   }
 
   public record Mark(String eventType) {}
@@ -92,9 +95,10 @@ public class StudentCodiAttendance {
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(out);
   }
 
-  /** 오늘이 이 학생의 수업 요일인가. 원장 현황판과 같은 규칙이며, 요일을 모르면 null. */
+  /** 오늘이 이 학생의 수업 요일인가. 원장 현황판과 같은 규칙이며, 요일을 모르면 null. 공휴일은 쉬는 날로 본다(원장 지시 2026-12-24). */
   private Boolean classDay(StudentCodiService.Me me) {
     LocalDate today = usage.todayKst();
+    if (calendar.isHoliday(today)) return false;
     return attendance.studentOverview(me.businessId(), today).stream()
         .filter(r -> r.studentId().equals(me.code().getStudentId())).findFirst()
         .filter(r -> r.weekdays() != null && !r.weekdays().isEmpty())

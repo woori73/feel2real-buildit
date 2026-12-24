@@ -691,4 +691,26 @@ class StudentCodiServiceTest {
     verify(models, never()).replyWithClaude(any(), any(), any());
     verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
   }
+
+  @Test
+  @DisplayName("given 동의한 학생 when 방에서 코디를 부르면 then 하이쿠 답을 주고 한도에 세며, 조용·한도 초과·동의 전이면 빈 값")
+  void roomReplyCountsAndStaysQuiet() {
+    // given
+    var before = service.roomReply(BUSINESS, ME, "학생: 수행평가요");
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(
+        new CodiStudentModels.Result("주제부터 정해 볼까?", "m", "haiku", 100, 20, 0), new CodiStudentModels.Result("[[조용]]", "m", "haiku", 100, 5, 0));
+    // when
+    var spoke = service.roomReply(BUSINESS, ME, "학생: 수행평가요");
+    var quiet = service.roomReply(BUSINESS, ME, "학생: 선생님 감사합니다");
+    when(usage.aiCallsToday("anon1234abcd")).thenReturn(StudentCodiSettings.defaults().dailyLimit);
+    var full = service.roomReply(BUSINESS, ME, "학생: 수행평가요");
+    // then
+    assertThat(before).isEmpty();
+    assertThat(spoke).contains("주제부터 정해 볼까?");
+    assertThat(quiet).isEmpty();
+    assertThat(full).isEmpty();
+    verify(models, org.mockito.Mockito.times(2)).replyWithClaude(any(), any(), any());
+    verify(usage, org.mockito.Mockito.times(2)).record(org.mockito.ArgumentMatchers.argThat(e -> "ROOM_CODI".equals(e.feature()) && "OK".equals(e.outcome())));
+  }
 }

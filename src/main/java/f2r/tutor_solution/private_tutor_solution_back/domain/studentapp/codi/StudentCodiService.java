@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,8 +42,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class StudentCodiService {
   public static final String BRAND = "F2R 학원 전용 코디";
-  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 단, 「학교 자료 올리기」와 「수행평가 도움」으로 보낸 사진·기록은 학원에 보관돼 원장님·선생님이 봐요.";
-  static final String IDEA_NOTICE = "내가 낸 아이디어는 코디를 고치는 데 자유롭게 쓰이고, 반영되면 내가 허락한 별명으로만 표시돼요.";
+  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 단, 「학교 자료 올리기」와 「수행평가 도움」으로 보낸 사진·기록은 학원에 보관돼 원장님·선생님이 봐요. 「개선을 바라는 점」에 쓴 글은 이름 가운데를 가리고 학원 회의방에 올라가요.";
+  static final String IDEA_NOTICE = "여기 쓴 글은 이름 가운데를 가리고(김○수) 학년과 함께 학원 회의방에 올라가요. 원장님과 코디를 고치는 AI 비서들이 봐요. 앱을 고치는 데 쓰이고, 반영되면 내가 허락한 별명으로만 앱에 표시돼요.";
   /** 학원 전체 월 비용 상한(buildit.student-codi.monthly-cost-cap-krw)에 닿았을 때 학생에게 보이는 말. */
   /** 수행평가 도움 첫 단계 모델(원장 지시 2026-12-20: 하이쿠 → 막히면 테라·솔). */
   static final String COACH_MODEL = "claude-haiku-5-5";
@@ -141,15 +142,18 @@ public class StudentCodiService {
 
   /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. */
   int checkCounts(Me me) {
-    int used = usage.aiCallsToday(me.profile().getAnonId());
+    return checkCounts(me.businessId(), me.profile().getAnonId());
+  }
+
+  private int checkCounts(Long businessId, String anon) {
+    int used = usage.aiCallsToday(anon);
     if (used >= settings.dailyLimit) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
     }
-    String anon = me.profile().getAnonId();
     if (usage.costMonthMilliwon(anon) >= settings.studentMonthlyCostKrw * 1000) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, STUDENT_MONTH_FULL);
     }
-    if (usage.monthCapReached(me.businessId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
+    if (usage.monthCapReached(businessId)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
     return used;
   }
 
@@ -492,6 +496,38 @@ public class StudentCodiService {
   }
 
   /**
+   * 「선생님과 이야기」 방에서 코디가 할 말. 끼어들 자리가 아니거나 동의 전·기능 꺼짐·오늘 몫을 다 쓴 때는 빈 값(조용히 있는다).
+   * 하루 횟수와 비용은 학생이 코디에게 물은 것과 함께 센다.
+   */
+  Optional<String> roomReply(Long businessId, Long studentId, String talk) {
+    long started = System.currentTimeMillis();
+    var student = students.findById(studentId).orElse(null);
+    var pf = profiles.findByBusinessIdAndStudentId(businessId, studentId).orElse(null);
+    if (student == null || pf == null || !pf.consented() || !pf.featureOn("COACH")) return Optional.empty();
+    String anon = pf.getAnonId();
+    try {
+      checkCounts(businessId, anon); // 하이쿠만 쓰는 자리라 오늘 비용 몫이 차도 이어서 답한다(원장 지시 2026-12-24)
+    } catch (ResponseStatusException full) {
+      return Optional.empty();
+    }
+    Integer grade = student.getGrade() == null ? null : student.getGrade().intValue();
+    Academy a = academy(lessonRecords.studentBook(businessId, studentId));
+    var context = new StudentCodiPrompt.Context(callName(pf.getNickname(), student.getName()), grade, student.getSchool(),
+        pf.getExamTitle(), StudentCodiBriefing.daysLeft(pf.getExamDate(), usage.todayKst()), a.lessonRange(), a.nextHomework(),
+        a.weakTopics(), schoolMaterials(student.getSchool()));
+    var reply = models.replyWithClaude(COACH_MODEL,
+        (model, rule) -> StudentCodiPrompt.params(model, context, List.of(), talk, null, StudentCodiPrompt.ROOM), null);
+    int took = (int) (System.currentTimeMillis() - started);
+    if (reply == null) {
+      usage.record(StudentCodiUsage.Event.simple(businessId, anon, grade, StudentCodiFeatures.ROOM, "FAIL", took));
+      return Optional.empty();
+    }
+    usage.record(new StudentCodiUsage.Event(businessId, anon, grade, StudentCodiFeatures.ROOM, "OK", took, (int) reply.input(),
+        (int) reply.output(), (int) reply.cacheRead(), settings.haiku.milliwon(reply.input(), reply.output(), reply.cacheRead())));
+    return reply.text().contains(StudentCodiPrompt.QUIET) ? Optional.empty() : Optional.of(reply.text().strip());
+  }
+
+  /**
    * 학생 비서실장: 학생이 자기 외부 AI 비서 두 곳에 맡긴 일의 답(「비서 A」「비서 B」)을 비교한다(학원 핵심 업무 자리, 원장 비서실장과 같은 규칙).
    * 하루 한도에 한 번으로 센다. 답은 저장하지 않고, 번호·메일은 가린다.
    */
@@ -522,7 +558,7 @@ public class StudentCodiService {
 
   public record Idea(String kind, String text, Integer rating) {}
 
-  /** 코디 함께 만들기: 바라는 점(한 줄·👍/👎), 기능 제안, 불편 신고. 학년·익명 ID로만 남는다. */
+  /** 코디 함께 만들기: 바라는 점(한 줄·👍/👎), 기능 제안, 불편 신고. 이 기록에는 학년·익명 ID로만 남는다(비서방 글은 StudentCodiFeedbackRoom). */
   @Transactional
   public void contribute(AuthenticatedPrincipal p, Idea idea) {
     Me me = consented(p);
