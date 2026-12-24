@@ -18,6 +18,10 @@
       const s = String(raw || '').trim().replace(/^[−–]/, '-');
       return s.startsWith('-') ? s.slice(1) : '-' + s;
     },
+    /** 단원이 많은 묶음(어휘 회차)은 풀던 것이나 다시 풀 것이 있을 때만 펼쳐 둔다. */
+    opens(u) {
+      return u.topics.length <= 12 || u.topics.some(t => t.state === 'ING' || t.due > 0);
+    },
     stateText(t) {
       if (t.due > 0) return '다시 풀 문제 ' + t.due + '개';
       return { NEW: '', ING: '푸는 중', DONE: '완료' }[t.state] || '';
@@ -81,8 +85,10 @@
     const box = $('spList');
     box.replaceChildren();
     data.units.forEach(u => {
-      const h = document.createElement('h2');
-      h.className = 'sp-unit'; h.textContent = u.unit;
+      const h = document.createElement('details');
+      const name = document.createElement('summary');
+      h.className = 'sp-unit'; name.textContent = u.unit; h.appendChild(name);
+      h.open = SP.opens(u);
       const ul = document.createElement('ul');
       ul.className = 'sp-topics';
       u.topics.forEach(t => {
@@ -96,7 +102,8 @@
         const li = document.createElement('li');
         li.appendChild(b); ul.appendChild(li);
       });
-      box.append(h, ul);
+      h.appendChild(ul);
+      box.appendChild(h);
     });
     screen(false);
   }
@@ -122,6 +129,9 @@
     const ul = document.createElement('ul');
     topic.points.forEach(p => { const li = document.createElement('li'); put(li, p); ul.appendChild(li); });
     $('spConcept').replaceChildren(line, ul);
+    $('spNote').hidden = !topic.points.length;
+    $('spCount').hidden = topic.total < 2;
+    $('spCount').textContent = topic.passed + ' / ' + topic.total;
     $('spCard').hidden = !item;
     $('spDone').hidden = !!item;
     if (item) showItem();
@@ -140,11 +150,37 @@
     $('spAnswer').value = '';
     say('', '');
     $('spHelps').replaceChildren();
-    $('spHelpRow').querySelectorAll('button').forEach(b => { b.hidden = false; });
+    $('spHelpRow').querySelectorAll('button').forEach(b => { b.hidden = !item.helps.includes(Number(b.dataset.step)); });
+    $('spHelpRow').querySelector('[data-step="3"]').textContent = item.firstName;
+    showChoices();
     showHelp(item.help);
-    $('spForm').hidden = false;
+    $('spForm').hidden = !!item.choices;
     $('spHelpRow').hidden = false;
     $('spNext').hidden = true;
+  }
+
+  /** 객관식은 보기를 누르면 바로 답을 낸다. 틀린 보기는 다시 누르지 못하게 둔다. */
+  function showChoices() {
+    $('spChoices').replaceChildren(...(item.choices || []).map((c, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.append(c);
+      b.addEventListener('click', () => submit(i + 1, b));
+      return b;
+    }));
+  }
+
+  /** run이 끝나며 단추를 다시 여므로, 틀린 보기는 그 뒤에 잠근다. */
+  async function submit(answer, choice) {
+    let right = null;
+    await run(async () => {
+      const r = await call('/' + item.id + '/answer', { again: item.again, answer });
+      right = r.correct;
+      say(r.say, right ? 'right' : 'wrong');
+      if (choice) choice.classList.add(right ? 'is-right' : 'is-wrong');
+      if (right) { box('풀이', r.solution); finish(r); }
+    });
+    if (choice && right === false) choice.disabled = true;
   }
 
   function say(text, mood) {
@@ -185,13 +221,14 @@
       div.appendChild(picks);
       hideStep(2);
     }
-    if (h.first) { box('첫 줄', h.first); hideStep(3); }
+    if (h.first) { box(item.firstName, h.first); hideStep(3); }
   }
 
   /** 다음 문제가 정해지면 답 칸을 닫고 풀이와 「다음」만 남긴다. */
   function finish(r) {
     next = r.next;
     $('spForm').hidden = true;
+    $('spChoices').querySelectorAll('button').forEach(b => { b.classList.add('is-shut'); });
     $('spHelpRow').hidden = true;
     $('spNext').hidden = false;
     $('spNext').textContent = next.item ? '다음 문제' : '이어서 보기';
@@ -202,11 +239,7 @@
       e.preventDefault();
       const answer = SP.readAnswer($('spAnswer').value);
       if (answer == null) { say('답을 숫자로 써 줘.', 'wrong'); return; }
-      run(async () => {
-        const r = await call('/' + item.id + '/answer', { again: item.again, answer });
-        say(r.say, r.correct ? 'right' : 'wrong');
-        if (r.correct) { box('풀이', r.solution); finish(r); }
-      });
+      submit(answer);
     });
     $('spSign').addEventListener('click', () => { $('spAnswer').value = SP.flip($('spAnswer').value); $('spAnswer').focus(); });
     $('spHelpRow').addEventListener('click', e => {
@@ -215,7 +248,7 @@
       run(async () => {
         const r = await call('/' + item.id + '/help', { again: item.again, step });
         if (step < 4) { showHelp(r); return; }
-        box('풀이', r.solution + '\n답 $' + r.answer + '$');
+        box('풀이', r.solution + '\n답 ' + (item.choices ? item.choices[r.answer - 1] : '$' + r.answer + '$'));
         say(r.say, '');
         finish(r);
       });

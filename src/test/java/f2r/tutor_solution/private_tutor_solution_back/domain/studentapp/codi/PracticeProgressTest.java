@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.Pra
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.PracticeProgress.Try;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** 다음 방향 정하기: 수준 올리고 내리기, 다시 풀기, 다음 날·일주일 뒤 복습. */
@@ -93,9 +94,26 @@ class PracticeProgressTest {
     assertThat(p.started("t")).isFalse();
   }
 
+  @Test
+  void givenGroupOfConcepts_whenOneIsDone_thenNextConceptComesAndReviewsComeFirst() {
+    // given: 한 단원에 개념이 둘
+    var task = new Task("문제", "풀이", 1, List.of(), null);
+    var items = List.of(new Item("x1", "x", 2, "단서", null, null, null, "첫 줄", task, task, "g", Map.of()),
+        new Item("x2", "x", 2, "단서", null, null, null, "첫 줄", task, task, "g", Map.of()),
+        new Item("y1", "y", 2, "단서", null, null, null, "첫 줄", task, task, "g", Map.of()));
+    var alone = new PracticeProgress(items, List.of(answer("x1", true, DAY)));
+    var helped = new PracticeProgress(items, List.of(help("x1", 4, DAY), answer("x1", true, DAY)));
+    // when / then: 혼자 풀면 다음 개념으로, 도움을 받았으면 같은 개념을 한 번 더
+    assertThat(alone.next("g", DAY).id()).isEqualTo("y1");
+    assertThat(helped.next("g", DAY).id()).isEqualTo("x2");
+    assertThat(helped.next("g", DAY.plusDays(1)).id()).isEqualTo("x1");
+    assertThat(alone.topics("g", true)).isOne();
+    assertThat(alone.topics("g", false)).isEqualTo(2);
+  }
+
   private static Item item(String id, int level) {
-    var task = new Task("문제", "풀이", 1, List.of());
-    return new Item(id, "t", level, "단서", List.of("가", "나", "다"), "가", "다시", "첫 줄", task, task);
+    var task = new Task("문제", "풀이", 1, List.of(), null);
+    return new Item(id, "t", level, "단서", List.of("가", "나", "다"), "가", "다시", "첫 줄", task, task, "t", Map.of());
   }
 
   private static Try answer(String id, boolean correct, LocalDate day) {

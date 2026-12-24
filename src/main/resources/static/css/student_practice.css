@@ -34,3 +34,7 @@
 .sp-help .na-btn { margin: 0; min-height: 48px; }
 .sp-next { width: 100%; min-height: 52px; margin-top: 16px; }
 .katex-display, .sp-ask .katex, .sp-say .katex, .sp-box .katex { max-width: 100%; }
+.sp-choices { counter-reset: choice; margin: 0; }
+.sp-choices button::before { counter-increment: choice; content: counter(choice) ". "; color: var(--na-sub); }
+.sp-unit summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+.sp-choices button.is-shut { pointer-events: none; }
