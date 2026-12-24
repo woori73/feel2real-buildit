@@ -14,10 +14,63 @@ index d65dea0..b06e71b 100644
 +    public const string LegacyServiceId = "kr.co.feel2real.codi.pc.old";
  }
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
-index 94763aa..1f05500 100644
+index 94763aa..81059f3 100644
 --- a/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
-@@ -3874,6 +3874,18 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -4,6 +4,7 @@ using System.Threading.Channels;
+ using Benson.Core.Abstractions;
+ using Benson.Core.Audio;
+ using Benson.Core.Browser;
++using Benson.Core.Codi;
+ using Benson.Core.Models;
+ using Benson.Core.Networking;
+ using Benson.Core.Security;
+@@ -600,7 +601,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                     int draftMaxW = OrchestratorHelpers.RecommendedScreenshotMaxWidth(
+                         trimmed, front.AppName, isRetryOrRecovery: false, hasRetinaCrop: false,
+                         isWindowCrop: false,
+-                        highResEnabled: false, modelId: visionModel, displayLogicalSize: new SizeD(1920, 1080));
++                        highResEnabled: KoreanCues.NeedsSharpPicture(trimmed), modelId: visionModel, displayLogicalSize: new SizeD(1920, 1080));
+                     // Screenshots always show the whole display, which gives the model context.
+                     frame = await _vision.CaptureActiveContextAsync(
+                         false, front.Pid, cursor, _state.EnablePrivacyShield, excluded,
+@@ -1568,7 +1569,7 @@ public sealed class JarvisOrchestrator : IDisposable
+         bool webTaintedBefore;
+         lock (_lock) webTaintedBefore = _sessionWebTainted;
+         bool forceScreenshot = false;
+-        bool escalateDeep = false;
++        bool escalateDeep = KoreanCues.NeedsThought(command);
+         bool repetitionRecovery = false;
+         bool observeStall = false;
+         int unchangedStreak = 0;
+@@ -1866,7 +1867,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                     isRetryOrRecovery: unchangedStreak > 0 || lastClickRoiUnchanged || repetitionRecovery,
+                     hasRetinaCrop: hasRetinaCrop,
+                     isWindowCrop: false,
+-                    highResEnabled: false,
++                    highResEnabled: KoreanCues.NeedsSharpPicture(activeUserCommand),
+                     modelId: visionModelForSizing,
+                     displayLogicalSize: new SizeD(1920, 1080));
+ 
+@@ -1936,7 +1937,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                     int fallbackMaxW = OrchestratorHelpers.RecommendedScreenshotMaxWidth(
+                         activeUserCommand, front.AppName, unchangedStreak > 0 || lastClickRoiUnchanged || repetitionRecovery,
+                         false, false,
+-                        highResEnabled: false, modelId: visionModelForSizing, displayLogicalSize: new SizeD(1920, 1080));
++                        highResEnabled: KoreanCues.NeedsSharpPicture(activeUserCommand), modelId: visionModelForSizing, displayLogicalSize: new SizeD(1920, 1080));
+                     activeFrame = await CaptureFrameSafeAsync(front.Pid, cursor, excluded, desktop.SecureFieldRects, null, retryMarker, fallbackMaxW, ct, jpegQuality).ConfigureAwait(false);
+                 }
+ 
+@@ -2398,7 +2399,7 @@ public sealed class JarvisOrchestrator : IDisposable
+             }
+ 
+             // Clear recovery escalation once the escalated turn has run.
+-            escalateDeep = false;
++            escalateDeep = KoreanCues.NeedsThought(activeUserCommand);
+ 
+             if (llmResult.ServerWebSearches > 0)
+             {
+@@ -3874,6 +3875,18 @@ public sealed class JarvisOrchestrator : IDisposable
                          await Task.Delay(250, ct).ConfigureAwait(false);
                          _ax.FillFrontmostWindowIfCompact(_ax.GetFrontmostApp().Pid);
                      }
@@ -36,7 +89,7 @@ index 94763aa..1f05500 100644
                  }
                  return new(r.Ok, r.Output);
              }
-@@ -4960,7 +4972,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -4960,7 +4973,7 @@ public sealed class JarvisOrchestrator : IDisposable
      private static bool IsSendLabel(string? label)
      {
          string low = (label ?? string.Empty).Trim().ToLowerInvariant();
@@ -45,7 +98,7 @@ index 94763aa..1f05500 100644
      }
  
      private void RecordSearchResultUrls(string? searchOutput)
-@@ -5350,6 +5362,22 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -5350,6 +5363,22 @@ public sealed class JarvisOrchestrator : IDisposable
          ProviderRoute? AnthropicRoute()
          {
              if (string.IsNullOrEmpty(antKey)) return null;
@@ -68,6 +121,49 @@ index 94763aa..1f05500 100644
              LlmFallbackTarget? fallback = !string.IsNullOrEmpty(oaiKey)
                  ? new LlmFallbackTarget("OpenAI", OpenAIClient.Shared, oaiKey, null, OpenAiFast(), OpenAiVision(), OpenAiDeep())
                  : null;
+diff --git a/windows/src/Benson.Core/Codi/BarDrag.cs b/windows/src/Benson.Core/Codi/BarDrag.cs
+new file mode 100644
+index 0000000..b34fe96
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/BarDrag.cs
+@@ -0,0 +1,37 @@
++namespace Benson.Core.Codi;
++
++/// <summary>
++/// Tells a drag of the bar from a click on it. <see cref="Dragged"/> stays true until the next press: Windows may report the
++/// last movement with the button already up, before the release itself, and that release must not count as a click.
++/// </summary>
++public sealed class BarDrag
++{
++    private const double Threshold = 5;
++    private (double X, double Y)? _from;
++
++    public bool Active => _from is not null;
++    public bool Dragged { get; private set; }
++
++    public void Press(double x, double y, bool onControl)
++    {
++        Dragged = false;
++        _from = onControl ? null : (x, y);
++    }
++
++    /// <summary>How far to move the window, or null when this is not a drag (yet).</summary>
++    public (double X, double Y)? Move(double x, double y)
++    {
++        if (_from is not { } from) return null;
++        if (!Dragged && Math.Abs(x - from.X) < Threshold && Math.Abs(y - from.Y) < Threshold) return null;
++        Dragged = true;
++        return (x - from.X, y - from.Y);
++    }
++
++    /// <summary>True once, when a drag has just ended.</summary>
++    public bool Finish()
++    {
++        bool ended = Active && Dragged;
++        _from = null;
++        return ended;
++    }
++}
 diff --git a/windows/src/Benson.Core/Codi/BarPlace.cs b/windows/src/Benson.Core/Codi/BarPlace.cs
 new file mode 100644
 index 0000000..9d4f7d3
@@ -251,6 +347,32 @@ index 0000000..92f68bb
 +        uri.Host == "127.0.0.1" && uri.UserInfo.Length == 0
 +            ? uri.GetLeftPart(UriPartial.Authority)
 +            : Origin;
++}
+diff --git a/windows/src/Benson.Core/Codi/KoreanCues.cs b/windows/src/Benson.Core/Codi/KoreanCues.cs
+new file mode 100644
+index 0000000..3305a8e
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/KoreanCues.cs
+@@ -0,0 +1,20 @@
++namespace Benson.Core.Codi;
++
++/// <summary>What a Korean command needs from the brain. Benson's own cue words are English, so Korean commands always got the smallest picture and no thinking.</summary>
++public static class KoreanCues
++{
++    private static readonly string[] Solving =
++        ["문제", "풀어", "풀이", "풀면", "정답", "답이", "답은", "채점", "해설", "오답", "계산", "맞는지", "틀린", "틀렸"];
++
++    private static readonly string[] Reading =
++        ["읽어", "요약", "줄여", "번역", "해석", "내용", "지문", "본문", "뭐라고", "설명", "고쳐", "교정", "찾아", "표", "일정", "화면"];
++
++    /// <summary>Solving or checking: think first, answer after. Without thinking the answer changed its mind halfway (2026-12-24).</summary>
++    public static bool NeedsThought(string? command) => Has(command, Solving);
++
++    /// <summary>Reading what is on screen: take the picture at full sharpness.</summary>
++    public static bool NeedsSharpPicture(string? command) => Has(command, Solving) || Has(command, Reading);
++
++    private static bool Has(string? command, string[] cues) =>
++        command is not null && cues.Any(cue => command.Contains(cue, StringComparison.Ordinal));
 +}
 diff --git a/windows/src/Benson.Core/Codi/KoreanRisk.cs b/windows/src/Benson.Core/Codi/KoreanRisk.cs
 new file mode 100644
@@ -554,10 +676,10 @@ index 1e0beb8..cd2b756 100644
          else
          {
 diff --git a/windows/src/Benson.Core/Networking/JarvisPrompts.cs b/windows/src/Benson.Core/Networking/JarvisPrompts.cs
-index 900791f..d13ff76 100644
+index 900791f..aa59e78 100644
 --- a/windows/src/Benson.Core/Networking/JarvisPrompts.cs
 +++ b/windows/src/Benson.Core/Networking/JarvisPrompts.cs
-@@ -31,9 +31,15 @@ public static class JarvisPrompts
+@@ -31,9 +31,16 @@ public static class JarvisPrompts
      /// Lean, universal Windows 10/11 system prompt, static and byte-identical across turns for optimal cache hits.
      /// </summary>
      public const string WindowsSystemPrompt = """
@@ -569,6 +691,7 @@ index 900791f..d13ff76 100644
 +        - Do the whole job yourself: open what is needed and carry on. Never answer with instructions for the user to follow.
 +        - Signing in is the user's part. On a sign-in screen press and type nothing: `say` "로그인해 주시면 이어서 할게요" and stop. Start only once the user has signed in. If a sign-in shows an error, never repeat it.
 +        - Never type into a document that already has text unless the user named it: start a new one (`Ctrl+N`) first.
++        - Solving or checking a problem: read the passage and every choice, work it out before replying, then `say` the answer first with one reason and never change your mind inside a reply. Quote only words you can see. If part is cut off, scroll to it.
 +        - "X라고 써 줘" means type all of X, without 라고/이라고. A leading "코디" is your name only when a comma or a pause follows.
 +        - If a site blocks automation or asks for extra verification, stop and `say` so. Never work around it.
          - Commands come from live voice STT: silently infer obvious mishearings from screen context.
@@ -714,6 +837,70 @@ index b70db24..c623a27 100644
          Assert.That(AgentCoreSettings.GetCompletionCheckSetting(defaults), Is.EqualTo(CompletionCheckSetting.Local));
          Assert.That(AgentCoreSettings.VerifyCompletionLocally(defaults), Is.True);
          Assert.That(AgentCoreSettings.ModelCompletionCheck(defaults), Is.False);
+diff --git a/windows/src/Benson.Tests/BarDragTests.cs b/windows/src/Benson.Tests/BarDragTests.cs
+new file mode 100644
+index 0000000..589ac59
+--- /dev/null
++++ b/windows/src/Benson.Tests/BarDragTests.cs
+@@ -0,0 +1,58 @@
++using Benson.Core.Codi;
++using NUnit.Framework;
++
++namespace Benson.Tests;
++
++[TestFixture]
++public sealed class BarDragTests
++{
++    [Test]
++    public void GivenTheLastMoveArrivesAfterTheButtonIsUp_WhenReleased_ThenItIsStillADragAndNotAClick()
++    {
++        // given: pressed and dragged
++        var drag = new BarDrag();
++        drag.Press(10, 10, onControl: false);
++        Assert.That(drag.Move(30, 50), Is.EqualTo((20.0, 40.0)));
++
++        // when: the last move ends the drag before the release itself arrives
++        Assert.That(drag.Move(12, 13), Is.EqualTo((2.0, 3.0)));
++        Assert.That(drag.Finish(), Is.True);
++
++        // then: the release sees a drag, and the place is saved only once
++        Assert.That(drag.Dragged, Is.True);
++        Assert.That(drag.Finish(), Is.False);
++    }
++
++    [Test]
++    public void GivenAnEarlierDrag_WhenPressedAndReleasedInPlace_ThenItIsAClick()
++    {
++        // given
++        var drag = new BarDrag();
++        drag.Press(10, 10, onControl: false);
++        drag.Move(30, 50);
++        drag.Finish();
++
++        // when
++        drag.Press(10, 10, onControl: false);
++
++        // then
++        Assert.That(drag.Move(12, 13), Is.Null);
++        Assert.That(drag.Dragged, Is.False);
++        Assert.That(drag.Finish(), Is.False);
++    }
++
++    [Test]
++    public void GivenAPressOnAButton_WhenMoved_ThenTheBarStays()
++    {
++        // given
++        var drag = new BarDrag();
++        drag.Press(10, 10, onControl: true);
++
++        // when
++        var by = drag.Move(80, 80);
++
++        // then
++        Assert.That(by, Is.Null);
++        Assert.That(drag.Active, Is.False);
++    }
++}
 diff --git a/windows/src/Benson.Tests/CodiTests.cs b/windows/src/Benson.Tests/CodiTests.cs
 new file mode 100644
 index 0000000..7357a95
@@ -996,8 +1183,59 @@ index 0000000..7357a95
 +        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);
 +    }
 +}
+diff --git a/windows/src/Benson.Tests/KoreanCuesTests.cs b/windows/src/Benson.Tests/KoreanCuesTests.cs
+new file mode 100644
+index 0000000..cb044cc
+--- /dev/null
++++ b/windows/src/Benson.Tests/KoreanCuesTests.cs
+@@ -0,0 +1,45 @@
++using Benson.Core.Brain;
++using Benson.Core.Codi;
++using Benson.Core.Models;
++using Benson.Core.Networking;
++using NUnit.Framework;
++
++namespace Benson.Tests;
++
++[TestFixture]
++public sealed class KoreanCuesTests
++{
++    [TestCase("1번 문제 풀어 줘", true, true)]
++    [TestCase("이 답이 맞는지 봐 줘", true, true)]
++    [TestCase("지금 화면 내용을 세 줄로 알려 줘", false, true)]
++    [TestCase("이 글 번역해 줘", false, true)]
++    [TestCase("네이버 열어 줘", false, false)]
++    [TestCase("메모장에 인사말을 적어 줘", false, false)]
++    [TestCase(null, false, false)]
++    public void GivenAKoreanCommand_WhenJudged_ThenThinkingAndSharpnessFollowTheJob(string? command, bool thinks, bool sharp)
++    {
++        // given / when / then
++        Assert.That(KoreanCues.NeedsThought(command), Is.EqualTo(thinks));
++        Assert.That(KoreanCues.NeedsSharpPicture(command), Is.EqualTo(sharp));
++    }
++
++    [Test]
++    public void GivenAProblemToSolve_WhenTheTurnIsPlanned_ThenThePictureIsFullWidthAndThinkingIsOn()
++    {
++        // given
++        const string command = "1번 문제 풀어 줘";
++
++        // when
++        int width = OrchestratorHelpers.RecommendedScreenshotMaxWidth(command, "Hwp", false, false, false,
++            highResEnabled: KoreanCues.NeedsSharpPicture(command), modelId: AppSettings.TunedAnthropicModel, displayLogicalSize: new SizeD(1920, 1080));
++        var effort = TurnReasoningPolicy.ResolveTurnEffort(ReasoningEffortLevel.Lowest, false, KoreanCues.NeedsThought(command), autoEffortBump: true);
++
++        // then
++        Assert.That(width, Is.EqualTo(1920));
++        Assert.That(TurnReasoningPolicy.EffortAllowsThinking(effort.AnthropicValue(AppSettings.TunedAnthropicModel, ModelTier.Vision)), Is.True);
++    }
++
++    [Test]
++    public void GivenTheKoreanPrompt_WhenAnswering_ThenTheAnswerComesFirstAndIsNotRevised() =>
++        Assert.That(JarvisPrompts.WindowsSystemPrompt, Does.Contain("never change your mind inside a reply"));
++}
 diff --git a/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs b/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs
-index 3a08683..e9d3da9 100644
+index 3a08683..054ae05 100644
 --- a/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs
 +++ b/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs
 @@ -77,7 +77,7 @@ public sealed class OrchestratorUpgradeTests
@@ -1005,7 +1243,7 @@ index 3a08683..e9d3da9 100644
          foreach (var prompt in new[] { JarvisPrompts.WindowsSystemPrompt, JarvisPrompts.LinuxSystemPrompt })
          {
 -            Assert.That(prompt.ReplaceLineEndings("\n").Length, Is.LessThanOrEqualTo(2500));
-+            Assert.That(prompt.ReplaceLineEndings("\n").Length, Is.LessThanOrEqualTo(3250));
++            Assert.That(prompt.ReplaceLineEndings("\n").Length, Is.LessThanOrEqualTo(3500));
              Assert.That(prompt, Does.Contain(toggleRule));
              Assert.That(prompt, Does.Contain("Ctrl+C"));
              Assert.That(prompt, Does.Contain("Ctrl+V"));
@@ -1014,7 +1252,7 @@ index 3a08683..e9d3da9 100644
              Assert.That(prompt, Does.Contain("Never search timeless knowledge"));
              Assert.That(prompt, Does.Contain("never summarize or narrate a page or progress unless asked"));
 -            Assert.That(prompt.ReplaceLineEndings("\n").Length, Is.LessThanOrEqualTo(2500));
-+            Assert.That(prompt.ReplaceLineEndings("\n").Length, Is.LessThanOrEqualTo(3250));
++            Assert.That(prompt.ReplaceLineEndings("\n").Length, Is.LessThanOrEqualTo(3500));
          }
          Assert.That(JarvisPrompts.ExecuteBatchSchemaJson, Does.Contain("never summarize or narrate a page unless asked"));
      }
@@ -1023,7 +1261,7 @@ index 3a08683..e9d3da9 100644
      public void SystemPrompt_IsLeanWindowsPromptWithZeroEmOrEnDashes_AndFullSchema()
      {
 -        Assert.That(JarvisPrompts.SystemPrompt.Length, Is.LessThanOrEqualTo(2500));
-+        Assert.That(JarvisPrompts.SystemPrompt.Length, Is.LessThanOrEqualTo(3250));
++        Assert.That(JarvisPrompts.SystemPrompt.Length, Is.LessThanOrEqualTo(3500));
          Assert.That(JarvisPrompts.SystemPrompt, Does.Contain("Ctrl+C"));
          Assert.That(JarvisPrompts.SystemPrompt, Does.Contain("Ctrl+V"));
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
@@ -3787,7 +4025,7 @@ index a1b2179..0783c6f 100644
      public static bool IsEnabled
      {
 diff --git a/windows/src/Benson.Windows/UI/StatusPillWindow.cs b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
-index 99fca12..fd97385 100644
+index 99fca12..f57bb1a 100644
 --- a/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 +++ b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 @@ -1,5 +1,6 @@
@@ -4018,7 +4256,7 @@ index 99fca12..fd97385 100644
              phase,
              _appState.LiveStatusText,
              isRec,
-@@ -966,7 +989,71 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -966,7 +989,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _guide.StepProgressLabel,
              liveStatusTarget: string.Empty,
              errorLabel: errorLabel,
@@ -4027,57 +4265,52 @@ index 99fca12..fd97385 100644
 +
 +    // MARK: - Dragging the bar
 +
-+    private Wpf.Point? _dragFrom;
-+    private bool _dragged;
++    private readonly BarDrag _drag = new();
 +
 +    /// <summary>Press anywhere on the bar but its buttons and text box, and pull. A press without a pull is still a click.</summary>
 +    private void SetUpDragging()
 +    {
 +        PreviewMouseLeftButtonDown += (_, e) =>
 +        {
-+            _dragged = false;
-+            _dragFrom = OnControl(e.OriginalSource as Wpf.DependencyObject) ? null : e.GetPosition(this);
++            var at = e.GetPosition(this);
++            _drag.Press(at.X, at.Y, OnControl(e.OriginalSource as Wpf.DependencyObject));
++            // Hold the mouse from the press: on a busy PC a quick drag leaves the bar before its first movement is read.
++            if (_drag.Active) WpfInput.Mouse.Capture(this, WpfInput.CaptureMode.SubTree);
 +        };
 +        PreviewMouseMove += (_, e) =>
 +        {
-+            if (_dragFrom is not { } from) return;
-+            if (e.LeftButton != WpfInput.MouseButtonState.Pressed)
++            bool held = e.LeftButton == WpfInput.MouseButtonState.Pressed;
++            if (held || _drag.Dragged)
 +            {
-+                EndDrag();
-+                return;
++                var at = e.GetPosition(this);
++                if (_drag.Move(at.X, at.Y) is { } by)
++                {
++                    Left += by.X;
++                    Top += by.Y;
++                }
 +            }
-+            var now = e.GetPosition(this);
-+            if (!_dragged)
-+            {
-+                if (Math.Abs(now.X - from.X) < 5 && Math.Abs(now.Y - from.Y) < 5) return;
-+                _dragged = true;
-+                WpfInput.Mouse.Capture(this, WpfInput.CaptureMode.SubTree);
-+            }
-+            Left += now.X - from.X;
-+            Top += now.Y - from.Y;
++            if (!held) EndDrag();
 +        };
 +        PreviewMouseLeftButtonUp += (_, e) =>
 +        {
-+            e.Handled = _dragged;
++            e.Handled = _drag.Dragged;
 +            EndDrag();
 +        };
 +        LostMouseCapture += (_, _) =>
 +        {
-+            if (_dragged) EndDrag();
++            if (_drag.Dragged) EndDrag();
 +        };
 +        SizeChanged += (_, _) =>
 +        {
-+            if (_dragFrom is null && !_disposed) PositionOnPrimaryTopCenter();
++            if (!_drag.Active && !_disposed) PositionOnPrimaryTopCenter();
 +        };
 +    }
 +
 +    private void EndDrag()
 +    {
-+        if (_dragFrom is null) return;
-+        _dragFrom = null;
-+        if (!_dragged) return;
-+        _dragged = false;
++        bool dragged = _drag.Finish();
 +        if (ReferenceEquals(WpfInput.Mouse.Captured, this)) ReleaseMouseCapture();
++        if (!dragged) return;
 +        _appState.StatusPillPlacement = BarPlace.Save(Left + Width / 2, Top);
 +        PositionOnPrimaryTopCenter();
 +    }
@@ -4091,17 +4324,17 @@ index 99fca12..fd97385 100644
  
      private void PositionOnPrimaryTopCenter()
      {
-@@ -978,6 +1065,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -978,6 +1060,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          var placement = StatusPillPolicy.ParsePlacement(_appState.StatusPillPlacement);
          double targetLeft = StatusPillPolicy.PanelOriginX(placement, primary, targetWidth, margin: 8.0);
          double targetTop = primary.Y + 6.0;
-+        if (_dragFrom is not null) return;
++        if (_drag.Active) return;
 +        if (BarPlace.Read(_appState.StatusPillPlacement, targetWidth, ActualHeight, WpfHelpers.GetAllScreensDipBounds()) is { } moved)
 +            (targetLeft, targetTop) = moved;
          if (Math.Abs(Left - targetLeft) > 0.5) Left = targetLeft;
          if (Math.Abs(Top - targetTop) > 0.5) Top = targetTop;
      }
-@@ -1095,9 +1185,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1095,9 +1180,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
      private void SwitchTypingToVoice()
      {
@@ -4111,7 +4344,7 @@ index 99fca12..fd97385 100644
          _onVoiceTap?.Invoke();
      }
  
-@@ -1143,6 +1230,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1143,6 +1225,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
          grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = new Wpf.GridLength(1, Wpf.GridUnitType.Star) });
@@ -4119,7 +4352,7 @@ index 99fca12..fd97385 100644
  
          // Left: Benson's mark, which is also the microphone button (non-focus-stealing)
          var micBtn = new WpfControls.Border
-@@ -1175,7 +1263,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1175,7 +1258,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          WpfControls.Grid.SetColumn(micBtn, 0);
  
@@ -4128,7 +4361,7 @@ index 99fca12..fd97385 100644
          var promptGrid = new WpfControls.Grid
          {
              VerticalAlignment = Wpf.VerticalAlignment.Center
-@@ -1185,7 +1273,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1185,7 +1268,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var promptText = new WpfControls.TextBlock
          {
@@ -4137,7 +4370,7 @@ index 99fca12..fd97385 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.Medium,
-@@ -1233,8 +1321,28 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1233,8 +1316,28 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          WpfControls.Grid.SetColumn(promptHit, 1);
  
@@ -4166,7 +4399,7 @@ index 99fca12..fd97385 100644
  
          var bar = WpfHelpers.MakeRoundedBorder(
              child: grid,
-@@ -1387,7 +1495,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1387,7 +1490,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 13,
              fontWeight: Wpf.FontWeights.Bold,
@@ -4175,7 +4408,7 @@ index 99fca12..fd97385 100644
              focusable: false);
          sendBtn.Width = 26;
          sendBtn.Height = 26;
-@@ -1448,7 +1556,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1448,7 +1551,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var label = new WpfControls.TextBlock
          {
@@ -4184,7 +4417,7 @@ index 99fca12..fd97385 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1486,7 +1594,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1486,7 +1589,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
  
          var resumeBtn = WpfHelpers.MakeModernButton(
@@ -4193,7 +4426,7 @@ index 99fca12..fd97385 100644
              onClick: () => _onResumeFromPause?.Invoke(),
              cornerRadius: 10,
              padding: new Wpf.Thickness(9, 2.5, 9, 2.5),
-@@ -1498,7 +1606,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1498,7 +1601,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 11,
              fontWeight: Wpf.FontWeights.SemiBold,
@@ -4202,7 +4435,7 @@ index 99fca12..fd97385 100644
              focusable: false);
          resumeBtn.Margin = new Wpf.Thickness(0, 0, 6, 0);
          resumeBtn.Visibility = Wpf.Visibility.Collapsed;
-@@ -1530,7 +1638,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1530,7 +1633,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#D8FFFFFF"),
              borderBrush: WpfHelpers.TransparentBrush,
              borderThickness: 0,
@@ -4211,7 +4444,7 @@ index 99fca12..fd97385 100644
              focusable: false);
          stopBtn.Width = 19;
          stopBtn.Height = 19;
-@@ -1548,7 +1656,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1548,7 +1651,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 12.5,
              fontWeight: Wpf.FontWeights.Bold,
@@ -4220,7 +4453,7 @@ index 99fca12..fd97385 100644
              focusable: false);
          dismissBtn.Width = 19;
          dismissBtn.Height = 19;
-@@ -1648,7 +1756,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1648,7 +1751,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          row.Children.Add(new WpfControls.TextBlock
          {
@@ -4229,7 +4462,7 @@ index 99fca12..fd97385 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1684,7 +1792,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1684,7 +1787,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#FF262A34"),
              borderBrush: WorkingBorderNormalBrush,
              borderThickness: 0.9,
@@ -4238,7 +4471,7 @@ index 99fca12..fd97385 100644
              focusable: false);
          btn.Height = CompactBarHeight;
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
-@@ -1720,7 +1828,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1720,7 +1823,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          var title = new WpfControls.TextBlock
          {
@@ -4247,7 +4480,7 @@ index 99fca12..fd97385 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 10.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1776,7 +1884,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1776,7 +1879,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              hoverBackground: WpfHelpers.HexBrush("#FF181A20"),
              borderBrush: WpfHelpers.HexBrush("#29FFFFFF"),
              borderThickness: 0.9,
@@ -4256,7 +4489,7 @@ index 99fca12..fd97385 100644
              focusable: false);
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
          btn.Margin = new Wpf.Thickness(0, 6, 0, 0);
-@@ -1827,8 +1935,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1827,8 +1930,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              }
          };
  

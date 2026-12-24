@@ -134,10 +134,24 @@ try {
     }
     $before = (Find-Button $codi "끄기").Current.BoundingRectangle
     $x = [int]$before.X - 200; $y = [int]($before.Y + $before.Height / 2)
-    [CodiCheck]::Mouse($x, $y, $x - 100, $y + 250)
-    $after = (Find-Button $codi "끄기").Current.BoundingRectangle
+    # 떼는 순간에 따라 끌기가 누르기로 바뀌어 글 쓰는 칸이 열리던 일이 있어(2026-12-24) 여러 번 오간다. 칸이 열리면 「끄기」가 없다.
+    $wrong = 0
+    for ($n = 1; $n -le 9; $n++) {
+        $down = $n % 2
+        $fromX = $x - 100 * (1 - $down); $fromY = $y + 250 * (1 - $down); $toX = $x - 100 * $down; $toY = $y + 250 * $down
+        $under = [Windows.Automation.AutomationElement]::FromPoint((New-Object Windows.Point($fromX, $fromY)))
+        [CodiCheck]::Mouse($fromX, $fromY, $toX, $toY)
+        $waited = 0
+        do {
+            $after = (Find-Button $codi "끄기").Current.BoundingRectangle
+            $right = [Math]::Abs($after.X - $before.X + 100 * $down) -le 8 -and [Math]::Abs($after.Y - $before.Y - 250 * $down) -le 8
+            if (-not $right) { Start-Sleep 1; $waited++ }
+        } while (-not $right -and $waited -lt 5)
+        Write-Host "끌기 ${n}: 누른 곳에 있던 것 = $((Get-Process -Id $under.Current.ProcessId).ProcessName) 「$($under.Current.Name)」, 막대 $after, 기다림 ${waited}초, 맞음=$right"
+        if (-not $right) { $wrong++; Save-Screen "$Out/drag-$n.png" }
+    }
+    if ($wrong) { throw "막대가 끈 자리로 가지 않은 것이 9번 중 ${wrong}번입니다." }
     Save-Screen "$Out/moved.png"
-    if ([Math]::Abs($after.X - $before.X + 100) -gt 8 -or [Math]::Abs($after.Y - $before.Y - 250) -gt 8) { throw "막대가 끈 자리로 가지 않았습니다($before → $after)." }
     Write-Host "통과: 막대를 끌어 옮겼습니다."
 
     # 원장 PC처럼 예전 메모가 열려 있다.
