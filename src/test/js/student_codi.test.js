@@ -484,16 +484,16 @@ test('given 주소 조각이나 입력한 접속 코드 when 읽으면 then 8글
   assert.equal(SC.loginCode(''), '');
 });
 
-test('given 아이패드 아이콘으로 연 앱 when 말하기 방식을 고르면 then 녹음으로, 다른 기기와 사파리는 음성 인식으로 한다', () => {
+test('given 아이폰·아이패드 when 말하기 방식을 고르면 then 어디서 열든 녹음으로, 다른 기기는 음성 인식으로 한다', () => {
   // given
   const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
   const galaxy = 'Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile';
   // when / then
-  assert.equal(SC.listenMode(ipad, true, true, true), 'record');
-  assert.equal(SC.listenMode(ipad, true, true, false), 'none');
-  assert.equal(SC.listenMode(ipad, false, true, true), 'speech');
-  assert.equal(SC.listenMode(galaxy, true, true, true), 'speech');
-  assert.equal(SC.listenMode(galaxy, true, false, true), 'record');
+  assert.equal(SC.listenMode(ipad, true, true), 'record');
+  assert.equal(SC.listenMode(ipad, true, false), 'none');
+  assert.equal(SC.listenMode('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Version/26.0 Mobile/15E148 Safari/604.1', true, true), 'record');
+  assert.equal(SC.listenMode(galaxy, true, true), 'speech');
+  assert.equal(SC.listenMode(galaxy, false, true), 'record');
 });
 
 test('given mp4만 되는 아이패드 when 녹음하고 멈추면 then mp4 녹음 하나를 돌려주고 마이크를 끈다', async () => {
@@ -513,6 +513,35 @@ test('given mp4만 되는 아이패드 when 녹음하고 멈추면 then mp4 녹�
   assert.equal(blob.type, 'audio/mp4');
   assert.equal(blob.size, 3);
   assert.equal(stopped, 1);
+});
+
+test('given 맥으로 알리는 실제 아이패드 when 기기를 고르면 then 아이패드로 보고 녹음으로 듣고, 진짜 맥은 그대로 둔다', () => {
+  // given
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+  // when
+  const ipad = SC.deviceAgent(mac, 5);
+  // then
+  assert.equal(SC.installKind(ipad, false), 'ios');
+  assert.equal(SC.listenMode(ipad, true, true), 'record');
+  assert.equal(SC.deviceAgent(mac, 0), mac);
+  assert.equal(SC.listenMode(mac, true, true), 'speech');
+});
+
+test('given 사파리 mp4 녹음 when 보낼 파일로 바꾸면 then 16kHz WAV가 되고, 풀지 못하면 원래 녹음을 보낸다', async () => {
+  // given
+  const mp4 = new Blob(['abc'], { type: 'audio/mp4' });
+  class Offline { decodeAudioData() { return Promise.resolve({ length: 3, sampleRate: 16000, getChannelData: () => Float32Array.of(0, 1, -2) }); } }
+  class Broken { decodeAudioData(bytes, done, failed) { failed(new Error('no')); } }
+  // when
+  const wav = await SC.speechFile(mp4, Offline);
+  const same = await SC.speechFile(mp4, Broken);
+  // then
+  const view = new DataView(await wav.arrayBuffer());
+  assert.equal(wav.type, 'audio/wav');
+  assert.equal(wav.size, 50);
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.deepEqual([0, 1, 2].map(i => view.getInt16(44 + i * 2, true)), [0, 32767, -32767]);
+  assert.equal(same, mp4);
 });
 
 test('given 녹음기를 만들지 못함 when 시작하면 then 오류를 알리고 마이크를 끈다', async () => {
