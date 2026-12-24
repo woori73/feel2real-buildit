@@ -1,9 +1,11 @@
 """F2R 서버용 입구: 표준 입력으로 JSON을 받아 검사하고, 브라우저에서 바로 인쇄할 HTML을 돌려준다."""
+import base64
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hwpx  # noqa: E402
 import render  # noqa: E402
 import sheet  # noqa: E402
 import subject  # noqa: E402
@@ -77,10 +79,16 @@ def build_sheet(d):
             "workbookHtml": web(sheet.document(d["title"], profile, groups, tail, order))}
 
 
+def build_hwpx(d):
+    """저장해 둔 자료를 한글에서 고칠 수 있는 문제지(exam)나 정답·해설(answer)로 만든다."""
+    made = hwpx.build(d, d["hwpx"] == "answer")
+    return {**made, "data": base64.b64encode(made["data"]).decode()} if "data" in made else made
+
+
 def main():
     try:
         d = json.load(sys.stdin)
-        out = build_subject(d) if "sheet" in d else build_sheet(d) if "items" in d else build(d)
+        out = build_hwpx(d) if "hwpx" in d else build_subject(d) if "sheet" in d else build_sheet(d) if "items" in d else build(d)
     except KeyError as e:
         out = {"problems": [f"빠진 칸: {e.args[0]}"]}
     except (ArithmeticError, AttributeError, IndexError, TypeError, ValueError) as e:

@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -165,6 +166,33 @@ public class StudyPackService {
         .map(r -> (String) r.get(workbook ? "workbook_html" : "guide_html"));
   }
 
+  /** 한글에서 고칠 수 있는 문제지나 정답·해설 파일. 저장한 내용에서 그때그때 조판한다. */
+  public Optional<HwpxFile> hwpx(AuthenticatedPrincipal p, String packId, boolean answer) {
+    return find(accounts.account(p).academyId(), packId).filter(StudyPackService::hasHwpx).map(row -> {
+      ObjectNode input = JSON.readTree((String) row.get("input_json")).asObject();
+      JsonNode made = renderer.render(input.put("hwpx", answer ? "answer" : "exam"));
+      if (!made.path("problems").isEmpty()) {
+        throw new IllegalArgumentException(String.join("\n", JSON.convertValue(made.get("problems"), String[].class)));
+      }
+      String name = row.get("title") + (answer ? " 정답과 해설" : " 문제지") + ".hwpx";
+      return new HwpxFile(name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "), Base64.getDecoder().decode(made.get("data").asString()));
+    });
+  }
+
+  public record HwpxFile(String name, byte[] bytes) {}
+
+  /** 문항이 있어야 하고, 그림이 든 과목 문항은 아직 한글 파일로 만들지 못한다. */
+  private static boolean hasHwpx(Map<String, Object> row) {
+    JsonNode input = JSON.readTree((String) row.get("input_json"));
+    if (!input.has("sheet")) return input.has("pack") || input.has("items");
+    for (JsonNode item : input.at("/sheet/exam/items")) {
+      for (JsonNode block : item.path("show")) {
+        if (block.has("graph") || block.has("shape") || block.has("image")) return false;
+      }
+    }
+    return true;
+  }
+
   private static void replaceQuestions(ObjectNode input, JsonNode edits) {
     if (input.has("sheet")) {
       replaceItems(input, edits);
@@ -202,6 +230,7 @@ public class StudyPackService {
     out.put("ok", true);
     out.put("changed", changed);
     out.put("next", "guideUrl과 (있으면) workbookUrl을 그대로 알려 주세요. 원장이 F2R에 로그인해 열고 「인쇄 · PDF 저장」을 누릅니다."
+        + " 한글 파일을 원하면 examHwpxUrl(문제지)과 answerHwpxUrl(정답·해설)을 줍니다. 누르면 한글에서 고칠 수 있는 파일을 받습니다."
         + " 고칠 때는 이 packId와 바꿀 부분만 보냅니다. 정답이 하나뿐인지는 서버가 확인하지 못하니 직접 풀어 확인하세요.");
     return out;
   }
@@ -217,6 +246,10 @@ public class StudyPackService {
     out.put("createdAt", row.get("created_at") + "Z");
     if (((Number) row.get("has_guide")).intValue() == 1) out.put("guideUrl", base + PATH + id);
     if (((Number) row.get("has_workbook")).intValue() == 1) out.put("workbookUrl", base + PATH + id + "/workbook");
+    if (row.containsKey("input_json") && hasHwpx(row)) {
+      out.put("examHwpxUrl", base + PATH + id + "/exam.hwpx");
+      out.put("answerHwpxUrl", base + PATH + id + "/answer.hwpx");
+    }
     return out;
   }
 

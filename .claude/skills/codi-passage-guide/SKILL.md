@@ -21,6 +21,8 @@ description: 영어 지문(모의고사·교과서·부교재·외부 지문)을
 
 수학·국어·통합사회·통합과학은 `references/SUBJECTS.md`를 읽고 `scripts/subject.py`로 만든다. 영어 지문 여러 개를 예상문제 한 벌로 묶을 때는 `scripts/sheet.py`를 쓴다.
 
+한글 파일을 원하면 `python3 scripts/hwpx.py 자료.json 문제지.hwpx`(정답·해설은 `--answer`)로 만든다. 자료는 `{guide, profile, pack}`이나 `{sheet}`를 담은 JSON 하나다. 문항이 갈라지거나 번호가 빠지면 파일을 만들지 않고 이유를 알려 준다.
+
 ## 지킬 것
 - 해설·번역은 직접 쓴다. 다른 교재나 해설지의 문장을 옮기지 않는다.
 - 다른 학원·출판사의 로고와 이름을 넣지 않는다.
