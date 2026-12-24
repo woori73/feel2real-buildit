@@ -2189,6 +2189,28 @@
    ]
   },
   {
+   "id": "codi-pc",
+   "path": "/codi/pc",
+   "name": "PC 코디 연결",
+   "purpose": "Windows 프로그램 코디를 내 F2R 계정과 잇습니다. 프로그램의 로그인 단추로 열립니다.",
+   "actions": [
+    "이 PC에서 코디 쓰기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "settings",
+   "keywords": [
+    "PC 코디",
+    "컴퓨터",
+    "윈도우",
+    "연결"
+   ],
+   "related": [
+    "codi"
+   ]
+  },
+  {
    "id": "codi-memories",
    "path": "/codi/memories",
    "name": "코디 기억 설정",

@@ -41,7 +41,7 @@ public class ClaudeCodiChatEngine implements CodiChatEngine, CodiAgentModel, Cod
     this.gradingModel = gradingModel;
   }
 
-  static AnthropicClient dedicatedClient(String keyFile) {
+  public static AnthropicClient dedicatedClient(String keyFile) {
     // AWS 통로에서는 코디도 같은 AWS 자격 증명을 쓴다(전용 Anthropic 키 파일 불필요).
     if (ClaudeClients.backend() == ClaudeClients.Backend.AWS) return ClaudeClients.fromEnv();
     if (keyFile.isBlank()) throw new IllegalStateException("코디 전용 Claude 자격 증명을 설정해 주세요.");

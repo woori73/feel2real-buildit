@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>PC 코디 연결 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
+  <link rel="stylesheet" href="/css/codi_phone.css?v=3-a11y">
+  <script defer src="/js/codi_pc.js?v=1"></script>
+</head>
+<body class="codi-page">
+<header><strong>F2R 코디</strong><a href="/codi">‹ 코디</a></header>
+<main>
+  <h1>PC 코디 연결</h1>
+  <section class="phone-card" th:if="${ready}">
+    <p class="lead">이 PC의 코디가 시킨 일을 화면에서 직접 해요. 결제·보내기·삭제 앞에서는 먼저 물어요.</p>
+    <div class="actions"><button type="button" id="pcAllow" class="primary">이 PC에서 코디 쓰기</button></div>
+    <p id="pcMessage" class="note" role="status"></p>
+  </section>
+  <section class="phone-card" th:unless="${ready}">
+    <p class="lead">PC에 설치한 코디에서 「F2R로 로그인」을 눌러 주세요.</p>
+  </section>
+</main>
+</body>
+</html>
