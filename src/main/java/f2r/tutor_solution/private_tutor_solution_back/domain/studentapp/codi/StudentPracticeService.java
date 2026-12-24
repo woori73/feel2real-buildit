@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class StudentPracticeService {
   private static final String MATH = "수학";
-  private static final List<String> LEVELS = List.of("", "기본", "실전", "심화");
+  private static final List<String> LEVELS = List.of("", "기본", "실전", "실전", "심화", "최상위"); // 공개 오답률에 견준 네 단계
 
   /** 학생이 고르는 단원. againName은 틀렸거나 도움을 받은 뒤에 푸는 문제의 이름, firstName은 셋째 도움의 이름, label이 있으면 수준 대신 보인다. */
   record Group(String id, String subject, String unit, String title, String line, List<String> points, String againName, String firstName, String label) {}
@@ -157,7 +157,7 @@ public class StudentPracticeService {
       return out;
     }
     var state = progress.state(item.id());
-    var card = new LinkedHashMap<String, Object>(Map.of("id", item.id(), "level", g.label() != null ? g.label() : LEVELS.get(MATH.equals(g.subject()) || item.level() == 3 ? item.level() : 1), "again", state.again(),
+    var card = new LinkedHashMap<String, Object>(Map.of("id", item.id(), "level", g.label() != null ? g.label() : MATH.equals(g.subject()) ? LEVELS.get(item.level()) : item.level() == 3 ? "심화" : "기본", "again", state.again(),
         "kind", state.phase == Phase.AGAIN ? g.againName() : state.phase == Phase.REVIEW ? "다시 풀기" : "새 문제",
         "ask", (state.again() ? item.again() : item.main()).ask(), "helps", helps(item, state.again()), "firstName", g.firstName()));
     var choices = (state.again() ? item.again() : item.main()).choices();

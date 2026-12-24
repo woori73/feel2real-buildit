@@ -19,7 +19,7 @@ class StudentPracticeServiceTest {
       new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", "50"));
 
   @Test
-  void givenPracticeItems_whenRead_thenEveryTopicHasThreeLevelsAndCleanChoices() {
+  void givenPracticeItems_whenRead_thenEveryTopicHasFiveLevelsAndCleanChoices() {
     // given
     var items = DATA.practice();
     var ids = new HashSet<String>();
@@ -36,7 +36,7 @@ class StudentPracticeServiceTest {
     }
     for (String topic : items.stream().map(i -> i.path("topic").asString("")).distinct().toList()) {
       assertThat(items.stream().filter(i -> topic.equals(i.path("topic").asString(""))).map(i -> i.path("level").asInt()).distinct().toList())
-          .contains(1, 2, 3);
+          .contains(1, 2, 3, 4, 5);
     }
   }
 
@@ -56,7 +56,7 @@ class StudentPracticeServiceTest {
     assertThat(slip.get("say").toString()).contains("합은 빼야 해");
     assertThat(other.get("say").toString()).contains("아직 아니야");
     assertThat(right.get("say").toString()).contains("다음 단계");
-    assertThat(((Map<?, ?>) ((Map<?, ?>) right.get("next")).get("item")).get("level")).isEqualTo("심화");
+    assertThat(((Map<?, ?>) ((Map<?, ?>) right.get("next")).get("item")).get("id")).isEqualTo("math-06-6");
   }
 
   @Test
@@ -150,5 +150,28 @@ class StudentPracticeServiceTest {
     var next = (Map<?, ?>) ((Map<?, ?>) full.get("next")).get("item");
     assertThat(next.get("kind")).isEqualTo("뜻을 묻는 문제");
     assertThat(next.get("helps")).isEqualTo(List.of(4));
+  }
+
+  @Test
+  void givenStrongStudent_whenSolvingAlone_thenClimbsToTopLevel() {
+    // given: 근과 계수 단원. 실전 → 실전 → 심화 → 최상위
+    var answers = Map.of("math-06-5", -1, "math-06-6", 8, "math-06-7", -16, "math-06-8", 30);
+    var levels = new java.util.ArrayList<Object>();
+    var progress = new PracticeProgress(DATA.practice().stream().map(StudentPracticeServiceTest::item).toList(), List.of());
+    // when
+    for (var i = progress.next("math-06", DAY); i != null; i = progress.next("math-06", DAY)) {
+      levels.add(i.level());
+      assertThat(i.main().answer()).isEqualTo(answers.get(i.id()));
+      progress.apply(new PracticeProgress.Try(i.id(), "ANSWER", 0, true, DAY));
+    }
+    // then
+    assertThat(levels).isEqualTo(List.of(2, 3, 4, 5));
+  }
+
+  private static final java.time.LocalDate DAY = java.time.LocalDate.of(2026, 12, 24);
+
+  private static PracticeProgress.Item item(tools.jackson.databind.JsonNode node) {
+    var i = tools.jackson.databind.json.JsonMapper.builder().build().convertValue(node, PracticeProgress.Item.class);
+    return new PracticeProgress.Item(i.id(), i.topic(), i.level(), i.clue(), i.concepts(), i.concept(), i.conceptHint(), i.first(), i.main(), i.again(), i.topic(), Map.of());
   }
 }

@@ -14,7 +14,7 @@ final class PracticeProgress {
   static final int START_LEVEL = 2;
   static final int CLUE = 1;
   static final int SOLUTION = 4;
-  private static final int TOP_LEVEL = 3;
+  private static final int TOP_LEVEL = 5;
 
   record Slip(int answer, String say) {}
 

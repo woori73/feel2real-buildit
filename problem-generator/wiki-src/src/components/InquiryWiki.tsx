@@ -47,7 +47,7 @@ function Example({ item }: { item: NonNullable<Topic['example']> }) {
   return <><h3>바로 풀어 보기</h3><p className="inq-example"><Rich text={item.q} /> {open ? <span role="note"><Rich text={item.step} /> <b>답 <Rich text={item.answer} /></b></span> : <button onClick={() => setOpen(true)}>풀이와 답</button>}</p></>
 }
 
-const LEVELS = ['', '기본', '실전', '심화']
+const LEVELS = ['', '기본', '실전', '실전', '심화', '최상위']
 function DrillItem({ item }: { item: Drill }) {
   const [open, setOpen] = useState(false)
   return <li><p><b>{LEVELS[item.level]}</b> <Rich text={item.main.ask} /></p>{open
