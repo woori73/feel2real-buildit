@@ -56,3 +56,22 @@ test('엔진 내부 도구 이름을 밖으로 내놓지 않는다', () => {
     assert.strictEqual(leaked, null, f);
   }
 });
+
+test('장부 수집은 로그인만 원장에게 맡기고 화면을 긁지 않는다', () => {
+  // given
+  const text = read(path.join(skillsDir, 'ledger-collect', 'SKILL.md'));
+  // when
+  const rules = ['**로그인 하나**', '엑셀 내려받기 단추', '표 화면을 긁어 옮기지 않는다', '다르면 저장하지 않는다', '묻지도, 읽지도, 대신 넣지도'];
+  // then
+  assert.deepStrictEqual(rules.filter((r) => !text.includes(r)), []);
+});
+
+test('수강료 확인은 파일을 달라고 하기 전에 스스로 읽는다', () => {
+  // given
+  const text = read(path.join(skillsDir, 'tuition-check', 'SKILL.md'));
+  // when
+  const asksFirst = text.includes('청구표를 올리거나');
+  // then
+  assert.strictEqual(asksFirst, false);
+  assert.match(text, /묻지 않고 \*\*바로\*\* 읽는다/);
+});

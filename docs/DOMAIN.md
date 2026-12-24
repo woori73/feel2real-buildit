@@ -1495,6 +1495,7 @@ V973~V1000 불변 — 신규 테이블 + `easy_accounts` ENUM(EQUITY)·seed 13�
 | table | key columns |
 |---|---|
 | `easy_accounts` seed (V1001) | ASSET: `CASH`/`BANK_SHINHAN`/`BANK_KB`/`ACCT_RECV`/`CARD_SETTLE_RECV`, LIABILITY: `CARD_PAY_SHINHAN`/`CARD_PAY_KB`/`ACCT_PAYABLE`/`UNEARNED_REVENUE`/`LOAN_PAYABLE`, EQUITY: `OWNER_CAPITAL`/`RETAINED_EARNINGS`, EXPENSE: `EXPENSE_INTEREST` |
+| `easy_accounts` seed (V1270) | INCOME: `INCOME_BOOK_PRODUCTION` 교재제작 — 출판사 수입 항목(교재비와 나란히) |
 | `easy_bank_account_maps` | `map_id` PK, `business_id` FK, `bank_provider`, `safe_account_identifier`(원번호 아님), `masked_account`?, `accounting_account_id` FK, `active_from`/`active_to`?, `status`, UNIQUE(`business_id`,`safe_account_identifier`) — 과거계좌 삭제 금지 |
 | `easy_card_payment_maps` | `map_id` PK, `business_id` FK, `instrument_id` FK, `card_payable_account_id` FK, `payment_bank_map_id` FK, `active_from`/`active_to`?, `status`, UNIQUE(`business_id`,`instrument_id`) — issuer→은행 추론 금지 |
 | `easy_transactions` 추가 | `tax_class`? (INCOME_INCLUDED/EXPENSE_DEDUCTIBLE_CANDIDATE/NON_DEDUCTIBLE/NOT_INCOME/NOT_EXPENSE/REVIEW_REQUIRED, NULL=REVIEW_REQUIRED) |

@@ -288,6 +288,12 @@
     /** 로그인이 풀렸을 때. 학생은 받은 링크만 다시 누르면 된다. 넣는 칸은 없다(원장 지시 2026-12-24). */
     LOGIN_LOST: '학원에서 받은 링크를 한 번 눌러 줘. 바로 들어와져. 링크가 없으면 학원에 「앱 링크 보내 주세요」라고 말해 줘.',
 
+    /** 아이패드 사파리는 자신을 맥으로 알린다(Mobile 표시도 없음). 손가락으로 만지는 맥은 없으니 그때는 아이패드로 본다. */
+    deviceAgent(ua, touchPoints) {
+      const u = String(ua || '');
+      return /Macintosh/i.test(u) && touchPoints > 1 && !/Mobile\//i.test(u) ? u + ' Mobile/iPad' : u;
+    },
+
     /** 바탕화면 아이콘 안내를 고르는 기기 구분. 이미 아이콘으로 열었으면 'installed'. */
     installKind(ua, standalone) {
       const u = String(ua || '');
@@ -306,11 +312,11 @@
     },
 
     /**
-     * 말하기 방식. 아이폰·아이패드 홈 화면 아이콘으로 연 앱은 브라우저 음성 인식이 막혀 있어(2026-12-23 실제 아이패드) 녹음을 서버로 보내 글로 바꾼다.
-     * 음성 인식이 없는 브라우저도 녹음으로 한다. 둘 다 없으면 'none'.
+     * 말하기 방식. 아이폰·아이패드는 브라우저 음성 인식이 홈 화면 앱·카카오톡에서 막혀 있고 사파리에서도 Siri 설정에 달려 있어
+     * (2026-12-24 학생 두 명) 어디서 열든 녹음을 서버로 보내 글로 바꾼다. 음성 인식이 없는 브라우저도 녹음으로 한다. 둘 다 없으면 'none'.
      */
-    listenMode(ua, standalone, hasSpeech, hasRecorder) {
-      const blocked = standalone && SC.installKind(ua, false) === 'ios';
+    listenMode(ua, hasSpeech, hasRecorder) {
+      const blocked = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile\//i.test(ua));
       if (hasSpeech && !blocked) return 'speech';
       return hasRecorder ? 'record' : 'none';
     },
@@ -318,6 +324,32 @@
     /** 이 기기에서 되는 녹음 형식(아이패드는 mp4). 모르면 빈 글 = 브라우저에 맡김. */
     recordType(Recorder) {
       return ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => Recorder && Recorder.isTypeSupported && Recorder.isTypeSupported(t)) || '';
+    },
+
+    /** 소리 조각(-1~1)을 16비트 한 채널 WAV로. */
+    wav(samples, rate) {
+      const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+      const word = (at, text) => { for (let i = 0; i < text.length; i++) view.setUint8(at + i, text.charCodeAt(i)); };
+      word(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); word(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      word(36, 'data'); view.setUint32(40, samples.length * 2, true);
+      samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+      return new Blob([view.buffer], { type: 'audio/wav' });
+    },
+
+    /** 사파리 mp4 녹음은 받아쓰기 서버가 거절하는 일이 있어, 녹음한 기기에서 바로 풀어 WAV로 바꾼다. 못 바꾸면 원래 녹음. */
+    async speechFile(blob, Offline) {
+      if (!blob || !/mp4/i.test(blob.type) || !Offline) return blob;
+      try {
+        const bytes = await blob.arrayBuffer();
+        const context = new Offline(1, 1, 16000);
+        const sound = await new Promise((done, failed) => {
+          const waiting = context.decodeAudioData(bytes, done, failed);
+          if (waiting && waiting.then) waiting.then(done, failed);
+        });
+        return sound.length ? SC.wav(sound.getChannelData(0), sound.sampleRate) : blob;
+      } catch (e) { return blob; }
     },
 
     /** 녹음 한 번: start() 마이크 열기 → stop() 녹음 전체(없으면 null). 끝나면 마이크를 끈다. */
@@ -1394,7 +1426,7 @@
 
   /** 비서 앱 8개: 누르면 공식 스토어의 그 앱 설치 화면이 열린다(이미 있으면 스토어에 「열기」가 보인다). 설치는 학생이 직접 한다. */
   function renderAssistants() {
-    const apple = SC.isApple(navigator.userAgent, navigator.maxTouchPoints);
+    const apple = SC.isApple(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), navigator.maxTouchPoints);
     const ul = $('scAssistantList');
     SC.ASSISTANTS.forEach(app => {
       const li = document.createElement('li');
@@ -1411,7 +1443,7 @@
 
   function installKind() {
     const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-    return SC.installKind(navigator.userAgent, !!standalone);
+    return SC.installKind(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), !!standalone);
   }
 
   /** 바탕화면 아이콘 만들기: 들어오자마자 맨 위에 보인다. 브라우저 규칙상 마지막 「설치」는 학생이 누른다. */
@@ -1447,7 +1479,7 @@
   async function openStep(id) {
     if (id === 'PHONE_HOME' && deferredInstall) { install(); return; }
     if (id === 'PHONE_NOTIFY' && 'Notification' in window) { if (!$('scPushBtn').dataset.on) await togglePush(); return; }
-    if (id === 'PHONE_FOCUS' && /Android/i.test(navigator.userAgent)) {
+    if (id === 'PHONE_FOCUS' && /Android/i.test(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints))) {
       location.href = 'intent:#Intent;action=android.settings.ZEN_MODE_SETTINGS;end';
       return;
     }
@@ -1885,7 +1917,7 @@
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
     const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    const listenMode = SC.listenMode(navigator.userAgent, navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches, Boolean(Speech), hasRecorder);
+    let listenMode = SC.listenMode(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), Boolean(Speech), hasRecorder);
     let listening = null;
     let taping = null; // 녹음 중인 말 한 번: { finish }
     let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
@@ -1897,7 +1929,14 @@
       const rec = SC.recording(getStream, window.MediaRecorder);
       const fail = code => { status(SC.speechError(code)); box.focus(); };
       try { await rec.start(); }
-      catch (e) { tapeBusy = false; fail(e && e.name === 'NotAllowedError' ? 'denied' : 'unsupported'); return; }
+      catch (e) {
+        tapeBusy = false;
+        const name = (e && e.name) || 'Error';
+        // 학생이 화면 글만 보여 줘도 까닭을 알 수 있게 오류 이름을 붙인다.
+        status(SC.speechError(name === 'NotAllowedError' ? 'denied' : 'unsupported') + ' (' + name + ')');
+        box.focus();
+        return;
+      }
       button.classList.add('is-on');
       status('듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.');
       const finish = async () => {
@@ -1906,7 +1945,7 @@
         button.classList.remove('is-on');
         status('글로 바꾸고 있어…');
         try {
-          const blob = await rec.stop();
+          const blob = await SC.speechFile(await rec.stop(), window.OfflineAudioContext || window.webkitOfflineAudioContext);
           const got = blob ? await call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }) : null;
           const text = String((got && got.text) || '').trim();
           if (!text) { fail('no-speech'); return; }
@@ -1920,7 +1959,14 @@
     };
     const listen = (button, box, onText) => {
       if (listenMode === 'record') { tape(button, box, onText); return; }
-      const fail = code => { status(SC.speechError(code)); box.focus(); };
+      const fail = code => {
+        if (hasRecorder && ['service-not-allowed', 'not-allowed', 'unsupported', 'language-not-supported', 'network'].includes(code)) {
+          listenMode = 'record'; // 음성 인식이 막힌 기기는 녹음으로 바꾼다.
+          status('마이크를 한 번 더 눌러 줘.');
+          return;
+        }
+        status(SC.speechError(code)); box.focus();
+      };
       if (listening) { listening.abort(); listening = null; }
       try {
         const rec = new Speech();

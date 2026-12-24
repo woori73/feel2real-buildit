@@ -2,6 +2,7 @@
 .sc-main { overflow-wrap: anywhere; }
 .sc-h { font-size: 1.05rem; margin: 18px 2px 8px; }
 .sc-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 12px;
+  position: sticky; top: 8px; z-index: 30;
   padding: 12px 14px; border-radius: 12px; background: #FFF4E5; color: #7A3E00; font-size: .95rem; }
 .sc-status[hidden] { display: none; }
 .sc-small { min-height: 44px; padding: 0 14px; font-size: .95rem; }

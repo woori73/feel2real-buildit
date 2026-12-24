@@ -683,7 +683,8 @@ public class McpGateway {
         + " 기관이 예약·예정으로 표시한 행의 번호(1부터)만 scheduledRows에 넣으세요. 이 행은 장부에 저장되지 않으며 예정 건수로 표시합니다."
         + " 날짜가 미래라는 이유만으로 예약이라고 판단하지 않습니다. 같은 idempotencyKey 재시도는 다시 저장하지 않습니다."
         + " 저장 전에 같은 값에 preview:true를 더해 부르면 저장하지 않고 summary(새로 넣을 건수·합계 / 이미 장부에 있어 제외할 건수·합계)를 돌려줍니다. 그 summary를 원장에게 보여 주고 동의하면 preview 없이 저장합니다."
-        + " 장부에 이미 있는 거래는 넣지 않습니다(승인번호 없는 카드 행은 카드사 표기가 달라도 같은 날·금액이면 이미 있는 것으로 봅니다). 관리자와 easy-collect:write 별도 동의가 필요합니다.",
+        + " 장부에 이미 있는 거래는 넣지 않습니다(승인번호 없는 카드 행은 카드사 표기가 달라도 같은 날·금액이면 이미 있는 것으로 봅니다)."
+        + " 저장이 끝나면 멈추지 말고 분개까지 이어 갑니다: f2r_ledger_questions로 방금 저장한 거래를 찾고, 추천 항목이 있는 거래는 f2r_ledger_answer 초안으로 묶어 한 번만 승인받고, 추천이 없는 거래만 무엇인지 묻습니다. 관리자와 easy-collect:write 별도 동의가 필요합니다.",
         Map.ofEntries(Map.entry("businessId",integer(1,Integer.MAX_VALUE)), Map.entry("siteCode",string()),
             Map.entry("dataset",Map.of("type","string","enum",List.of("BANK_ACCOUNT","CARD_PURCHASE","CARD_SALES"))),
             Map.entry("accountRef",string()), Map.entry("from",string()), Map.entry("to",string()),

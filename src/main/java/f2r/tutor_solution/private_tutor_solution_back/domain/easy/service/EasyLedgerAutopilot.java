@@ -209,6 +209,17 @@ public class EasyLedgerAutopilot {
     saved(txn, imported, !imported && txn.getAccount() != null, false, null);
   }
 
+  /** 여신금융협회 카드매출을 카드사 이름 없이 저장할 때 쓰는 거래처 이름. 이 이름의 규칙은 그 사업체 카드매출 전체에 쓴다. */
+  static final String CARD_SALES_MERCHANT = "여신 카드매출";
+
+  /** 원장이 정해 둔 이 사업체의 카드매출 항목. 정하지 않았으면 비어 있다. */
+  @Transactional(readOnly = true)
+  public Optional<EasyAccount> cardSalesAccount(Long businessId) {
+    return rules.findByBusinessIdAndDirectionAndMerchantKey(businessId, EasyTxnDirection.INCOME,
+            merchantKey(CARD_SALES_MERCHANT))
+        .filter(rule -> !rule.isPrivateUse()).map(EasyLedgerMerchantRule::getAccount).filter(EasyAccount::isActive);
+  }
+
   private static boolean matches(EasyLedgerMerchantRule rule, EasyTransaction txn) {
     return (rule.getTarget() == Target.MERCHANT || transfer(txn))
         && (rule.getWeekday() == 0 || rule.getWeekday() == txn.getOccurredOn().getDayOfWeek().getValue());

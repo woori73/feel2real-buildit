@@ -92,6 +92,7 @@
 - **열쇠 한곳(원장 결정 12.11)**: [KEYS_ONE_PLACE_r1](codi/KEYS_ONE_PLACE_r1.md) — 모든 API 열쇠·비밀값을 코디 금고 한 화면에서 넣고 바꾼다. 금고 값 먼저, 비면 환경변수. 서버 환경에는 DB 비밀번호·금고 마스터 키만. GitHub secret은 비공개 작업자 저장소에만, 금고 백업은 암호문만.
 - **코디 로그인(넘겨받기·금고, 12.8)**: [CODI_LOGIN_HANDOFF_r1](codi/CODI_LOGIN_HANDOFF_r1.md) — 휴대폰으로 직접 로그인 또는 코디 금고(#1503). Claude는 비밀번호를 보지 않음, 인증·마지막 버튼은 사람.
 - **자동 제작 연결·클라우드 작업자 바로 깨우기(12.11)**: [WORKER_WORKFLOW_r1](codi/WORKER_WORKFLOW_r1.md) — 문제제작·인강을 맡기면 서버가 원장 작업자 저장소에 repository_dispatch → 원장 Claude 요금제 세션이 바로 처리. 설정은 /mcp/connections 「자동 제작 연결」에 두 값(Claude 토큰·GitHub 토큰) 한 번. 작업마다 짧은 작업 열쇠(F2R·Wiki MCP 공통, 범위 = 원장 연결). 끊기면 한 줄로 알리고 다시 연결하면 남은 작업 재시작.
+- **PC 코디 손 설계(12.24)**: [PC_CODI_HAND_r1](codi/PC_CODI_HAND_r1.md) — PC에서 말 한마디로 시키고 로그인만 하는 코디, 오픈소스 바탕
 - **적중률 리포트 공정(12.15)**: [HIT_REPORT_PROCESS_r1](codi/HIT_REPORT_PROCESS_r1.md) — 시험지 사진 → 내신 Wiki 대조 → 판정 제안 → F2R 리포트 초안·블로그 카드. 기준은 [HIT_REPORT_SPEC_r1](codi/HIT_REPORT_SPEC_r1.md). 판정 확정은 원장. 끝에 PC 작업 유형 HIT_REPORT 지시문 초안.
 - **코디 앞으로 할 일(12월 결선까지)**: [CODI_ROADMAP_r1](codi/CODI_ROADMAP_r1.md) — 순위·담당·마감·의존 관계 표, 경쟁 서비스 확인 기록, 5층 진행 상태.
 - **코디 비전·사업 원칙(원장 확정 12.8)**: [CODI_VISION_BUSINESS_r1](codi/CODI_VISION_BUSINESS_r1.md) — 플랫폼이 아니라 엔진. 세븐 위에서 진화·훈련비 0, 업종 맥락 → 피지컬 AI. 요금제·1달 무료 초대·무료 요금제 광고·대외 표현·품질 잣대·투자 준비.
