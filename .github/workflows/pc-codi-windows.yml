@@ -36,6 +36,7 @@ jobs:
         shell: pwsh
         run: pc-codi/scripts/publish.ps1 -Source "$env:RUNNER_TEMP/src" -Out "$env:RUNNER_TEMP/codi"
       - name: 실제로 켜서 메모장에 한글 쓰기
+        timeout-minutes: 6
         shell: pwsh
         run: pc-codi/check/notepad.ps1 -Exe "$env:RUNNER_TEMP/codi/CodiPC.exe" -Out "$env:RUNNER_TEMP/check"
       - name: 확인 기록 올리기
