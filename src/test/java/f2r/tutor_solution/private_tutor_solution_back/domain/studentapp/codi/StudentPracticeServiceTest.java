@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 class StudentPracticeServiceTest {
   private static final StudyTopics DATA = new StudyTopics();
   private final StudentPracticeService practice =
-      new StudentPracticeService(mock(JdbcTemplate.class), DATA, new StudentCodiTopics(DATA, "", "50"));
+      new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", "50"));
 
   @Test
   void givenPracticeItems_whenRead_thenEveryTopicHasThreeLevelsAndCleanChoices() {
@@ -91,9 +91,64 @@ class StudentPracticeServiceTest {
   void givenNoRecords_whenListed_thenShowsUnitsInOrderAndNoSummary() {
     // given / when
     var units = (List<?>) practice.contents(1, 50).get("units");
-    // then
-    assertThat(units).hasSize(4);
-    assertThat(units.getFirst().toString()).contains("Ⅰ. 다항식", "state=NEW");
+    // then: 영어 학원이라 영어가 먼저다
+    assertThat(units).hasSize(7);
+    assertThat(units.getFirst().toString()).contains("영어 어법", "수일치·시제 일치", "state=NEW");
+    assertThat(units.get(3).toString()).contains("Ⅰ. 다항식", "state=NEW");
     assertThat(practice.summary(1, 50)).isEmpty();
+  }
+
+  @Test
+  void givenOnlyEnglishOpened_whenStudentEnters_thenSeesEnglishAndNotMath() {
+    // given
+    var english = new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "영어", ""));
+    // when
+    english.requireOpen(7);
+    // then
+    assertThat(english.contents(1, 7).toString()).contains("영어 어법", "영어 어휘 고1", "영어 어휘 고2").doesNotContain("다항식");
+    assertThat(english.open(1, 7, "en-g01")).containsKey("item");
+    assertThatThrownBy(() -> english.open(1, 7, "math-06")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> english.answer(1, 7, "math-06-4", false, 1)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenGrammarItem_whenWrongConceptAndWrongChoice_thenSaysWhyAndGoesToAnotherSentence() {
+    // given: Each of the classrooms ___ one emergency exit. 답은 3번 has
+    var view = practice.open(1, 50, "en-g01");
+    var item = (Map<?, ?>) view.get("item");
+    String id = (String) item.get("id");
+    // when
+    var wrong = practice.answer(1, 50, id, false, 1);
+    var concept = practice.concept(1, 50, id, false, "the number of와 a number of");
+    var full = practice.help(1, 50, id, false, 4);
+    // then
+    assertThat(item.get("choices")).isEqualTo(List.of("have", "having", "has", "does has", "are having"));
+    assertThat(item.get("firstName")).isEqualTo("규칙");
+    assertThat(item.get("level")).isEqualTo("기본");
+    assertThat(wrong.get("say").toString()).contains("복수 주어와 호응하는 동사 형태");
+    assertThat(concept.get("correct")).isEqualTo(false);
+    assertThat(concept.get("say").toString()).startsWith("그건 이럴 때 써.");
+    assertThat(full.get("say").toString()).contains("같은 규칙의 다른 문제");
+    var next = (Map<?, ?>) ((Map<?, ?>) full.get("next")).get("item");
+    assertThat(next.get("again")).isEqualTo(true);
+    assertThat(next.get("ask")).isNotEqualTo(item.get("ask"));
+  }
+
+  @Test
+  void givenWord_whenHelped_thenAsksItsMeaningWithoutGivingItAway() {
+    // given
+    var view = practice.open(1, 50, "en-v4-01");
+    var item = (Map<?, ?>) view.get("item");
+    String id = (String) item.get("id");
+    // when
+    var full = practice.help(1, 50, id, false, 4);
+    // then
+    assertThat(((Map<?, ?>) view.get("topic")).get("total")).isEqualTo(20L);
+    assertThat(item.get("helps")).isEqualTo(List.of(3, 4));
+    assertThatThrownBy(() -> practice.help(1, 50, id, false, 1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> practice.concept(1, 50, id, false, "뜻")).isInstanceOf(IllegalArgumentException.class);
+    var next = (Map<?, ?>) ((Map<?, ?>) full.get("next")).get("item");
+    assertThat(next.get("kind")).isEqualTo("뜻을 묻는 문제");
+    assertThat(next.get("helps")).isEqualTo(List.of(4));
   }
 }

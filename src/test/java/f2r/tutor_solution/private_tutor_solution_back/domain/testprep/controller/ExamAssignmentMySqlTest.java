@@ -85,7 +85,7 @@ import org.springframework.transaction.annotation.Transactional;
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false",
     "app.kakao.share.javascript-key=synthetic-kakao-key",
-    "buildit.student-codi.topic-subjects=수학"
+    "buildit.student-codi.topic-subjects=수학,영어"
 })
 class ExamAssignmentMySqlTest {
   private static final String API = "/api/tutor/easy/exam-assignments";
@@ -294,6 +294,10 @@ class ExamAssignmentMySqlTest {
     practice(app, url + id + "/answer", Map.of("again", true, "answer", -4));
     assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString())
         .contains("판별식과 근과 계수의 관계", "solvedWithHelp=1", "solvedAlone=0");
+    // 영어도 같은 기록에 쌓인다
+    String word = response(mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isOk()).andReturn()).at("/item/id").asText();
+    assertThat(practice(app, url + word + "/answer", Map.of("again", false, "answer", 3)).path("correct").asBoolean()).isTrue();
+    assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString()).contains("영어 어법 수일치·시제 일치", "solvedAlone=1");
     // 다른 학생에게는 아무 기록도 없다
     assertThat(learning.build(own.id(), second.getStudentId(), false)).doesNotContainKey("practice");
     assertThat(response(mvc.perform(get(url + "math-06").cookie(app(own, second))).andReturn()).at("/item/again").asBoolean()).isFalse();

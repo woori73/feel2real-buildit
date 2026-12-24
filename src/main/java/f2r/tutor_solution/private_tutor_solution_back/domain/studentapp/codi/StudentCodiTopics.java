@@ -40,6 +40,11 @@ public class StudentCodiTopics {
     return List.of("국어", "수학", "통합사회", "통합과학").stream().filter(s -> testers.contains(studentId) || open.contains(s)).toList();
   }
 
+  /** 「코디와 연습」에서 이 과목을 이 학생에게 열었는지(영어는 개념 도구에는 없고 연습에만 있다). */
+  boolean opened(Long studentId, String subject) {
+    return testers.contains(studentId) || open.contains(subject);
+  }
+
   static CodiStudentModels.ToolSpec spec(List<String> subjects) {
     return new CodiStudentModels.ToolSpec(TOOL,
         "고등학교 " + String.join("·", subjects) + " 개념 정리(학원 자료)를 찾습니다. 개념·작품·단원을 물으면 먼저 부르고 결과를 근거로 짧게 설명하세요. "

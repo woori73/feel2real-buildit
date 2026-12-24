@@ -33,3 +33,12 @@ test('given 단원 상태, when 글로 바꾸면, then 다시 풀 문제가 먼�
   assert.strictEqual(SP.stateText({ state: 'ING', due: 0 }), '푸는 중');
   assert.strictEqual(SP.stateText({ state: 'NEW', due: 0 }), '');
 });
+
+test('given 어휘처럼 회차가 많은 묶음, when 목록을 열면, then 풀던 회차가 있을 때만 펼친다', () => {
+  // given
+  const many = state => ({ topics: Array.from({ length: 50 }, (_, i) => ({ state: i === 3 ? state : 'NEW', due: 0 })) });
+  // when / then
+  assert.strictEqual(SP.opens(many('NEW')), false);
+  assert.strictEqual(SP.opens(many('ING')), true);
+  assert.strictEqual(SP.opens({ topics: [{ state: 'NEW', due: 0 }] }), true);
+});
