@@ -42,7 +42,7 @@ class StudentCodiTopicsTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"블록체인 채굴", "재무제표 분석", "to부정사 용법", "축구 오프사이드", "판 구조론"})
+  @ValueSource(strings = {"블록체인 채굴", "재무제표 분석", "to부정사 용법", "축구 오프사이드", "현재완료 시제"})
   void givenMissingTopic_whenSearched_thenSaysItIsNotThere(String query) {
     // when
     var found = topics.find(50L, query, "");
@@ -56,7 +56,9 @@ class StudentCodiTopicsTest {
     // when
     var found = topics.find(50L, "기본량", "통합과학");
     // then
-    assertThat(found.result().toString()).doesNotContain("ox=", "right=", "f2r_study_pack_save");
+    assertThat(found.result().toString()).doesNotContain("ox=", "right=", "f2r_study_pack_save").contains("table=[[");
+    var given = (Map<?, ?>) ((List<?>) found.result().get("topics")).getFirst();
+    assertThat(given.get("points").toString()).contains("유도량").doesNotContain("[[유도량]]"); // 화면용 핵심어 표시는 모델에 주지 않는다
     assertThat(((Map<?, ?>) found.cards().getFirst().get("topic")).get("ox").toString()).contains("right=");
     assertThat(StudentCodiTopics.spec(List.of("수학")).description()).contains("수학 개념 정리").doesNotContain("국어");
   }

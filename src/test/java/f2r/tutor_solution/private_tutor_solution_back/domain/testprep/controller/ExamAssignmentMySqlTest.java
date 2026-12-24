@@ -230,7 +230,8 @@ class ExamAssignmentMySqlTest {
     String sheet = APP + "/packs/" + packId;
     mvc.perform(get(sheet).cookie(app)).andExpect(status().isOk())
         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
-            .string("Content-Security-Policy", org.hamcrest.Matchers.startsWith("sandbox")));
+            .string("Content-Security-Policy", org.hamcrest.Matchers.startsWith("sandbox")))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Frame-Options", "SAMEORIGIN"));
     mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isNotFound());
     mvc.perform(get(sheet).cookie(app(other, outsider))).andExpect(status().isNotFound());
     var attempt = response(mvc.perform(post(APP + "/attempts").cookie(app).contentType(MediaType.APPLICATION_JSON)

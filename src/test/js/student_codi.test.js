@@ -542,13 +542,14 @@ test('given 아이폰·아이패드 when 설치 안내를 쓰면 then 공유 버
 
 test('given 개념 정리, when 카드 글을 만들면, then 핵심어는 굵게, 표는 표로 나오고 O·X의 답은 들어가지 않는다', () => {
   // given
-  const topic = { title: '기본량', line: '한 줄', points: ['곱은 [[$a^3$]]이다'], table: [['양', '단위'], ['길이', 'm|cm']], traps: ['K이다'],
+  const topic = { title: '기본량', line: '한 줄', points: ['곱은 [[$a^3$]]이다'], table: [['양', '단위'], ['넓이', '$\\frac{|a|}{6}$']], traps: ['K이다'],
     ox: [{ text: '맞다?', right: true, why: '비밀' }], example: { q: '문제', step: '풀이', answer: '$52$' } };
   // when
   const text = SC.topicText(topic);
   // then
   assert.match(text, /- 곱은 \*\*\$a\^3\$\*\*이다/);
-  assert.match(text, /\| 양 \| 단위 \|\n\| --- \| --- \|\n\| 길이 \| m\/cm \|/);
+  assert.match(text, /\| 양 \| 단위 \|\n\| --- \| --- \|\n\| 넓이 \| \$/);
+  assert.strictEqual(SC.mathParts(text).math.filter(m => m.tex === '\\frac{|a|}{6}').length, 1); // 표 안 절댓값 기호가 그대로
   assert.ok(text.includes('답 $52$') && text.includes('자주 틀리는 곳') && !text.includes('비밀'));
 });
 

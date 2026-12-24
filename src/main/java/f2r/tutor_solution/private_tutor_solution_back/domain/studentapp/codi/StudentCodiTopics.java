@@ -59,8 +59,20 @@ public class StudentCodiTopics {
     var hits = topics.best(query, allowed.contains(subject) ? List.of(subject) : allowed, MAX);
     var cards = hits.stream().map(t -> card(t)).toList();
     if (hits.isEmpty()) return new Found(Map.of("topics", List.of(), "message", "학원 정리 자료에 없는 내용이야. 있다고 하지 마."), cards);
-    return new Found(Map.of("topics", hits.stream().map(t -> pick(t, FIELDS)).toList(),
+    return new Found(Map.of("topics", hits.stream().map(t -> plain(pick(t, FIELDS))).toList(),
         "message", "이 내용을 근거로 답해. 정리 전체와 O·X 문제는 카드로 화면에 떠."), cards);
+  }
+
+  /** 핵심어 표시([[ ]])는 화면용이라 모델에는 빼고 준다(답에 괄호가 섞이지 않게). */
+  private static Object plain(Object value) {
+    if (value instanceof String s) return s.replace("[[", "").replace("]]", "");
+    if (value instanceof List<?> list) return list.stream().map(StudentCodiTopics::plain).toList();
+    if (value instanceof Map<?, ?> map) {
+      var out = new LinkedHashMap<Object, Object>();
+      map.forEach((k, v) -> out.put(k, plain(v)));
+      return out;
+    }
+    return value;
   }
 
   private static Map<String, Object> card(JsonNode topic) {

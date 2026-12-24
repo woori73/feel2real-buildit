@@ -171,7 +171,7 @@
       const list = rows => (rows || []).map(r => '- ' + clean(r)).join('\n');
       const table = (t.table || []).filter(r => r.length);
       return [clean(t.line), list(t.points),
-        table.length ? table.map((r, i) => '| ' + r.map(c => clean(c).replace(/\|/g, '/')).join(' | ') + ' |'
+        table.length ? table.map((r, i) => '| ' + r.map(c => clean(c)).join(' | ') + ' |'
           + (i ? '' : '\n|' + r.map(() => ' --- |').join(''))).join('\n') : '',
         t.example ? '**보기** ' + clean(t.example.q) + '\n' + clean(t.example.step) + '\n답 ' + clean(t.example.answer) : '',
         (t.traps || []).length ? '**자주 틀리는 곳**\n' + list(t.traps) : ''].filter(Boolean).join('\n\n');
