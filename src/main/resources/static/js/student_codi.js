@@ -321,6 +321,77 @@
       return hasRecorder ? 'record' : 'none';
     },
 
+    /** 마이크 하나로 말하기. status(안내), dictate(녹음) → {text}. listen(단추, 글 칸, onText)을 돌려준다. 학생 앱과 원장용 앱이 같이 쓴다. */
+    mic(status, dictate, words) {
+      const say = Object.assign({ listening: '듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.', writing: '글로 바꾸고 있어…',
+        again: '마이크를 한 번 더 눌러 줘.', error: code => SC.speechError(code) }, words || {});
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
+      const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+      let listenMode = SC.listenMode(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), Boolean(Speech), hasRecorder);
+      let listening = null;
+      let taping = null; // 녹음 중인 말 한 번: { finish }
+      let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
+      /** 한 번 누르면 녹음, 다시 누르면 글로 바꾼다. 1분이 지나면 스스로 끝낸다. */
+      const tape = async (button, box, onText) => {
+        if (taping) { taping.finish(); return; }
+        if (tapeBusy) return;
+        tapeBusy = true;
+        const rec = SC.recording(getStream, window.MediaRecorder);
+        const fail = code => { status(say.error(code)); box.focus(); };
+        try { await rec.start(); }
+        catch (e) {
+          tapeBusy = false;
+          const name = (e && e.name) || 'Error';
+          // 학생이 화면 글만 보여 줘도 까닭을 알 수 있게 오류 이름을 붙인다.
+          status(say.error(name === 'NotAllowedError' ? 'denied' : 'unsupported') + ' (' + name + ')');
+          box.focus();
+          return;
+        }
+        button.classList.add('is-on');
+        status(say.listening);
+        const finish = async () => {
+          clearTimeout(limit);
+          taping = null;
+          button.classList.remove('is-on');
+          status(say.writing);
+          try {
+            const blob = await SC.speechFile(await rec.stop(), window.OfflineAudioContext || window.webkitOfflineAudioContext);
+            const got = blob ? await dictate(blob) : null;
+            const text = String((got && got.text) || '').trim();
+            if (!text) { fail('no-speech'); return; }
+            status('');
+            onText(text);
+          } catch (e) { status(e.message || say.error('no-speech')); }
+          finally { tapeBusy = false; }
+        };
+        const limit = setTimeout(finish, 60000);
+        taping = { finish };
+      };
+      const listen = (button, box, onText) => {
+        if (listenMode === 'record') { tape(button, box, onText); return; }
+        const fail = code => {
+          if (hasRecorder && ['service-not-allowed', 'not-allowed', 'unsupported', 'language-not-supported', 'network'].includes(code)) {
+            listenMode = 'record'; // 음성 인식이 막힌 기기는 녹음으로 바꾼다.
+            status(say.again);
+            return;
+          }
+          status(say.error(code)); box.focus();
+        };
+        if (listening) { listening.abort(); listening = null; }
+        try {
+          const rec = new Speech();
+          listening = rec;
+          rec.lang = 'ko-KR';
+          rec.onresult = ev => { status(''); onText(ev.results[0][0].transcript); };
+          rec.onend = () => { if (listening === rec) listening = null; };
+          rec.onerror = ev => { if (ev && ev.error === 'aborted') return; fail(ev && ev.error); };
+          rec.start();
+        } catch (err) { fail('unsupported'); }
+      };
+      return { usable: listenMode !== 'none', listen };
+    },
+
     /** 이 기기에서 되는 녹음 형식(아이패드는 mp4). 모르면 빈 글 = 브라우저에 맡김. */
     recordType(Recorder) {
       return ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => Recorder && Recorder.isTypeSupported && Recorder.isTypeSupported(t)) || '';
@@ -1989,71 +2060,9 @@
       ask($('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED', text);
       delete $('scText').dataset.voice;
     });
-    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
-    const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    let listenMode = SC.listenMode(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), Boolean(Speech), hasRecorder);
-    let listening = null;
-    let taping = null; // 녹음 중인 말 한 번: { finish }
-    let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
-    /** 한 번 누르면 녹음, 다시 누르면 글로 바꾼다. 1분이 지나면 스스로 끝낸다. */
-    const tape = async (button, box, onText) => {
-      if (taping) { taping.finish(); return; }
-      if (tapeBusy) return;
-      tapeBusy = true;
-      const rec = SC.recording(getStream, window.MediaRecorder);
-      const fail = code => { status(SC.speechError(code)); box.focus(); };
-      try { await rec.start(); }
-      catch (e) {
-        tapeBusy = false;
-        const name = (e && e.name) || 'Error';
-        // 학생이 화면 글만 보여 줘도 까닭을 알 수 있게 오류 이름을 붙인다.
-        status(SC.speechError(name === 'NotAllowedError' ? 'denied' : 'unsupported') + ' (' + name + ')');
-        box.focus();
-        return;
-      }
-      button.classList.add('is-on');
-      status('듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.');
-      const finish = async () => {
-        clearTimeout(limit);
-        taping = null;
-        button.classList.remove('is-on');
-        status('글로 바꾸고 있어…');
-        try {
-          const blob = await SC.speechFile(await rec.stop(), window.OfflineAudioContext || window.webkitOfflineAudioContext);
-          const got = blob ? await call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }) : null;
-          const text = String((got && got.text) || '').trim();
-          if (!text) { fail('no-speech'); return; }
-          status('');
-          onText(text);
-        } catch (e) { status(e.message || SC.speechError('no-speech')); }
-        finally { tapeBusy = false; }
-      };
-      const limit = setTimeout(finish, 60000);
-      taping = { finish };
-    };
-    const listen = (button, box, onText) => {
-      if (listenMode === 'record') { tape(button, box, onText); return; }
-      const fail = code => {
-        if (hasRecorder && ['service-not-allowed', 'not-allowed', 'unsupported', 'language-not-supported', 'network'].includes(code)) {
-          listenMode = 'record'; // 음성 인식이 막힌 기기는 녹음으로 바꾼다.
-          status('마이크를 한 번 더 눌러 줘.');
-          return;
-        }
-        status(SC.speechError(code)); box.focus();
-      };
-      if (listening) { listening.abort(); listening = null; }
-      try {
-        const rec = new Speech();
-        listening = rec;
-        rec.lang = 'ko-KR';
-        rec.onresult = ev => { status(''); onText(ev.results[0][0].transcript); };
-        rec.onend = () => { if (listening === rec) listening = null; };
-        rec.onerror = ev => { if (ev && ev.error === 'aborted') return; fail(ev && ev.error); };
-        rec.start();
-      } catch (err) { fail('unsupported'); }
-    };
-    if (listenMode !== 'none') {
+    const mic = SC.mic(status, blob => call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }));
+    const listen = mic.listen;
+    if (mic.usable) {
       $('scDayLogMic').hidden = false;
       $('scDayLogMic').addEventListener('click', () => listen($('scDayLogMic'), $('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
       $('scLetterMic').hidden = false;

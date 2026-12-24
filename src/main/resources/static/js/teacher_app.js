@@ -21,7 +21,12 @@
     if ((g.attendance || []).length) out.push(['오늘', g.attendance.map(a => a.label + (a.time ? ' ' + a.time : '')).join(' · ')]);
     return out;
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines }; return; }
+  /** 원장용 말하기 안내(존댓말). */
+  const MIC_WORDS = { listening: '듣고 있어요. 다 말했으면 마이크를 한 번 더 눌러 주세요.', writing: '글로 바꾸고 있어요…', again: '마이크를 한 번 더 눌러 주세요.',
+    error: code => code === 'denied' ? '마이크가 막혀 있어요. 아이폰 설정에서 마이크를 허용하거나, 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
+      : ['service-not-allowed', 'not-allowed', 'unsupported'].includes(code) ? '여기서는 이 마이크를 쓸 수 없어요. 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
+        : '말을 잘 못 들었어요. 다시 눌러 주세요.' };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, MIC_WORDS }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/teacher-app';
@@ -116,6 +121,16 @@
       catch (err) { status(err.message); }
       finally { button.disabled = false; }
     });
+    const dictate = async blob => {
+      const res = await fetch('/api/codi/dictation', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
+      if (!res.ok) throw new Error('말을 글로 바꾸지 못했어요. 다시 눌러 주세요. (' + res.status + ')');
+      return res.json();
+    };
+    for (const [button, box, hint] of [['taMic', 'taText', 'taHint'], ['taFixMic', 'taFixText', 'taFixSent']]) {
+      const mic = SC.mic(text => { $(hint).textContent = text || ''; }, dictate, MIC_WORDS);
+      $(button).hidden = !mic.usable;
+      $(button).addEventListener('click', () => mic.listen($(button), $(box), t => { $(box).value = ($(box).value + ' ' + t).trim(); $(box).dispatchEvent(new Event('input')); }));
+    }
     let fix = null; // 다시 눌러도 같은 글은 한 번만 올라간다.
     $('taFixText').addEventListener('input', () => { fix = null; $('taFixSent').textContent = ''; });
     $('taFixForm').addEventListener('submit', async e => {

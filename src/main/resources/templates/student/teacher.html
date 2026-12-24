@@ -50,7 +50,7 @@
       <form class="sc-composer" id="taFixForm">
         <label for="taFixText" class="na-sr">불편한 점이나 바라는 점</label>
         <textarea class="sc-comp-text" id="taFixText" maxlength="1000" rows="2" placeholder="학생 앱이나 이 앱에서 불편했던 점"></textarea>
-        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taFixSent" role="status"></span><button type="submit" class="sc-send" aria-label="불편한 점 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taFixSent" role="status"></span><button type="button" class="sc-mic" id="taFixMic" aria-label="의견을 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="불편한 점 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form>
     </section>
     <section id="taTalk" hidden aria-labelledby="taName">
@@ -61,7 +61,7 @@
       <form class="sc-composer" id="taForm">
         <label for="taText" class="na-sr">학생에게 보낼 글</label>
         <textarea class="sc-comp-text" id="taText" maxlength="1000" rows="2" placeholder="학생에게 보낼 글"></textarea>
-        <div class="sc-comp-bar"><span class="sc-comp-hint"></span><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taHint" role="status"></span><button type="button" class="sc-mic" id="taMic" aria-label="학생에게 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form>
     </section>
   </th:block>

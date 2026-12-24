@@ -40,3 +40,32 @@ test('given homework told and a graded test, when opening a student, then short 
   assert.deepEqual(lines, [['숙제', '워크북 12쪽 (다 했다고 알렸어요)'], ['틀린 문제', '12/23 문법 18/20: 3번 관계사, 7번']]);
   assert.deepEqual(glanceLines({}), []);
 });
+
+test('given an iPhone that records, when the mic is pressed twice, then the recording becomes text for the box', async () => {
+  // given
+  const { MIC_WORDS } = require('../../main/resources/static/js/teacher_app.js');
+  const said = [], hints = [], on = new Set();
+  const button = { classList: { add: c => on.add(c), remove: c => on.delete(c) } };
+  const keep = { navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), recording: SC.recording, speechFile: SC.speechFile };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'iPhone Mobile/15E148', maxTouchPoints: 5, mediaDevices: { getUserMedia() {} } } });
+  globalThis.window = { MediaRecorder: function () {} };
+  SC.recording = () => ({ start: async () => {}, stop: async () => 'tape' });
+  SC.speechFile = async tape => ({ type: 'audio/wav', tape });
+  try {
+    const mic = SC.mic(t => hints.push(t), async blob => ({ text: blob.tape === 'tape' ? ' 내일 봐요 ' : '' }), MIC_WORDS);
+    // when
+    mic.listen(button, {}, t => said.push(t));
+    await new Promise(r => setImmediate(r));
+    assert.equal(on.has('is-on'), true);
+    mic.listen(button, {}, t => said.push(t));
+    await new Promise(r => setImmediate(r));
+    // then
+    assert.equal(mic.usable, true);
+    assert.deepEqual(said, ['내일 봐요']);
+    assert.deepEqual(hints, [MIC_WORDS.listening, MIC_WORDS.writing, '']);
+    assert.equal(on.has('is-on'), false);
+  } finally {
+    SC.recording = keep.recording; SC.speechFile = keep.speechFile; delete globalThis.window;
+    if (keep.navigator) Object.defineProperty(globalThis, 'navigator', keep.navigator); else delete globalThis.navigator;
+  }
+});
