@@ -66,9 +66,9 @@ public class TeacherAppController {
     this.homework = homework;
   }
 
-  public record Row(Long businessId, Long studentId, String name, String grade, long unread, String last, String lastAt) {}
+  public record Row(Long businessId, Long studentId, String name, String grade, long unread, boolean waiting, String last, String lastAt) {}
 
-  /** 앱 링크를 받은 재원생. 최근에 이야기한 학생이 위로 온다. */
+  /** 앱 링크를 받은 재원생. waiting = 안 읽은 글이나 확인할 숙제가 있어 맨 위에 보일 학생. 최근에 이야기한 학생이 위로 온다. */
   @GetMapping("/students")
   public ResponseEntity<Map<String, Object>> list(@AuthenticationPrincipal AuthenticatedPrincipal p) {
     var rows = new ArrayList<Row>();
@@ -79,8 +79,9 @@ public class TeacherAppController {
       for (EasyStudent s : students.findAllById(studentIds)) {
         if (s.getStudentId().equals(previewStudentId)) preview = true;
         var last = repository.findFirstByBusinessIdAndStudentIdOrderByMessageIdDesc(id, s.getStudentId());
+        long unread = repository.countByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNull(id, s.getStudentId(), false);
         rows.add(new Row(id, s.getStudentId(), s.getName(), StudentCodiAdmissions.gradeLabel(s.getSchool(), s.getGrade() == null ? null : s.getGrade().intValue()),
-            repository.countByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNull(id, s.getStudentId(), false),
+            unread, unread > 0 || repository.countByBusinessIdAndStudentIdAndTaskKindIsNotNullAndTaskResultIsNull(id, s.getStudentId()) > 0,
             last.map(StudentCodiMessage::getBody).orElse(null), last.map(m -> m.getCreatedAt().toString()).orElse(null)));
       }
     }

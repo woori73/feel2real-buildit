@@ -235,7 +235,7 @@ public class StudentCodiPush {
     return all.isEmpty() ? null : hash(all);
   }
 
-  private static String hash(String s) {
+  static String hash(String s) {
     try {
       return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException e) {

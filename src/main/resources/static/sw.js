@@ -53,25 +53,27 @@ self.addEventListener('fetch', event => {
   event.respondWith(navigate(event.request));
 });
 
-/** 학생 앱 숙제 알림: 신호만 오므로 내용은 학생 로그인으로 가져온다. 로그인이 풀렸으면 앱을 열어 보라고만 한다. */
+/** 학생 앱 숙제 알림: 신호만 오므로 내용은 학생 로그인으로, 원장용 앱이면 선생님 로그인으로 가져온다. 로그인이 풀렸으면 앱을 열어 보라고만 한다. */
 async function pushMessage(net = self) {
   try {
     const sub = await net.registration.pushManager.getSubscription();
-    const res = await net.fetch('/api/naesintest/app/codi/push/message', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub && sub.endpoint }) });
-    if (res.ok) return await res.json();
+    for (const [api, url] of [['/api/naesintest/app/codi/push/message', '/student'], ['/api/tutor/easy/teacher-app/push/message', '/teacher?app=1']]) {
+      const res = await net.fetch(api, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub && sub.endpoint }) });
+      if (res.ok) return Object.assign(await res.json(), { url });
+    }
   } catch (_) { /* 아래 기본 글 */ }
   return { title: '코디 알림', body: '코디 앱을 열어 숙제를 확인해 줘.' };
 }
 
 self.addEventListener('push', event => {
   event.waitUntil(pushMessage().then(m => self.registration.showNotification(m.title,
-    { body: m.body, icon: '/img/pwa/codi-192.png', tag: 'codi-homework', renotify: true })));
+    { body: m.body, icon: '/img/pwa/codi-192.png', tag: 'codi-homework', renotify: true, data: { url: m.url || '/student' } })));
 });
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow('/student'));
+  event.waitUntil(self.clients.openWindow((event.notification.data && event.notification.data.url) || '/student'));
 });
 
 if (typeof module === 'object' && module.exports) module.exports = { isNavigation, isGatewayError, navigate, pushMessage, OFFLINE_URL, CACHE };

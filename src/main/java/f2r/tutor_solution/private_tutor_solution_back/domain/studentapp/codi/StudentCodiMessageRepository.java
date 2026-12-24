@@ -17,6 +17,12 @@ public interface StudentCodiMessageRepository extends JpaRepository<StudentCodiM
   Optional<StudentCodiMessage> findFirstByBusinessIdAndStudentIdAndTaskKindAndTaskRefIdOrderByMessageIdDesc(Long businessId,
       Long studentId, String taskKind, Long taskRefId);
 
+  Optional<StudentCodiMessage> findFirstByBusinessIdInAndFromAcademyAndReadAtIsNullOrderByMessageIdDesc(java.util.Collection<Long> businessIds,
+      boolean fromAcademy);
+
+  /** 학생이 알렸지만 학원이 아직 확인하지 않은 일. */
+  long countByBusinessIdAndStudentIdAndTaskKindIsNotNullAndTaskResultIsNull(Long businessId, Long studentId);
+
   long countByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNull(Long businessId, Long studentId, boolean fromAcademy);
 
   long deleteByMessageIdAndBusinessIdAndStudentIdAndFromAcademy(Long messageId, Long businessId, Long studentId, boolean fromAcademy);
