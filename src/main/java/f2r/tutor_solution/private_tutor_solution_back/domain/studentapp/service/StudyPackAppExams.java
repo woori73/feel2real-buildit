@@ -150,11 +150,12 @@ public class StudyPackAppExams {
   /** 배정받고 아직 내지 않은 학원 예상문제(새 배정 먼저). 휴대폰 알림에 쓴다. */
   public record Waiting(String title, LocalDateTime assignedAt) {}
 
+  // tp_exams와 배정 표는 문자 정렬 방식이 달라 COLLATE를 적지 않으면 MySQL이 비교를 거절한다.
   @Transactional(readOnly = true)
   public List<Waiting> waiting(long businessId, long studentId) {
     return jdbc.query("""
         SELECT e.title, a.assigned_at FROM student_exam_assignments a
-        JOIN tp_exams e ON e.exam_code=a.exam_code AND e.kind=? AND e.status='PUBLISHED'
+        JOIN tp_exams e ON e.exam_code=a.exam_code COLLATE utf8mb4_unicode_ci AND e.kind=? AND e.status='PUBLISHED'
         WHERE a.business_id=? AND a.student_id=? AND a.removed_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM student_exam_results r
                           WHERE r.business_id=a.business_id AND r.student_id=a.student_id AND r.exam_code=a.exam_code)
@@ -177,7 +178,7 @@ public class StudyPackAppExams {
           EXISTS (SELECT 1 FROM student_exam_results r WHERE r.business_id=a.business_id AND r.student_id=a.student_id
                   AND r.exam_code=a.exam_code) AS done
         FROM student_exam_assignments a
-        JOIN tp_exams e ON e.exam_code=a.exam_code AND e.kind=? AND e.status='PUBLISHED'
+        JOIN tp_exams e ON e.exam_code=a.exam_code COLLATE utf8mb4_unicode_ci AND e.kind=? AND e.status='PUBLISHED'
         JOIN study_packs s ON s.pack_id=CONCAT_WS('-', SUBSTRING(a.exam_code, 6, 8), SUBSTRING(a.exam_code, 14, 4),
           SUBSTRING(a.exam_code, 18, 4), SUBSTRING(a.exam_code, 22, 4), SUBSTRING(a.exam_code, 26, 12))
         WHERE a.business_id=? AND a.student_id=? AND a.removed_at IS NULL ORDER BY a.assigned_at DESC

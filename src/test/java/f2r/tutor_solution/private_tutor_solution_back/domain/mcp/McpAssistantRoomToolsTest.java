@@ -69,6 +69,37 @@ class McpAssistantRoomToolsTest {
   }
 
   @Test
+  void givenExternalConnectionSendsNumbersAsText_whenReadingRoom_thenRoomIsRead() {
+    // given
+    when(oauth.authenticate("Bearer fixture"))
+        .thenReturn(new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE)));
+    when(rooms.read(tutor, 1L, 2820L)).thenReturn(new AssistantRoomService.Transcript(null, List.of(), false, 2820L));
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer fixture");
+    var request = args("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"assistant_room_read\","
+        + "\"arguments\":{\"roomId\":\"1\",\"afterPostId\":\"2820\"}}}");
+
+    // when
+    var result = json.valueToTree(controller.rpc(request, http).getBody()).path("result");
+
+    // then
+    assertThat(result.path("isError").asBoolean()).as(result.toString()).isFalse();
+    verify(rooms).read(tutor, 1L, 2820L);
+  }
+
+  @Test
+  void givenNumbersAsTextOutsideExternalConnection_whenExecuting_thenStillRejected() {
+    // given: 코디 앱 내부 연결이 쓰는 공통 실행은 숫자만 받는다(승인 카드가 숫자인 금액만 보여 준다)
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, McpAssistantRoomTools.READ, args("{\"roomId\":\"1\"}")))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("invalid_argument_type");
+    verifyNoInteractions(rooms);
+  }
+
+  @Test
   void givenCodiConnectionOnly_whenPosting_thenRejectedBeforeService() {
     // given
     var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));

@@ -234,6 +234,9 @@ class ExamAssignmentMySqlTest {
         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Frame-Options", "SAMEORIGIN"));
     mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isNotFound());
     mvc.perform(get(sheet).cookie(app(other, outsider))).andExpect(status().isNotFound());
+    // 휴대폰 알림이 읽는 「풀 문제」에는 낼 때까지만 있다
+    assertThat(packs.waiting(own.id(), first.getStudentId())).hasSize(1);
+    assertThat(packs.waiting(other.id(), outsider.getStudentId())).isEmpty();
     var attempt = response(mvc.perform(post(APP + "/attempts").cookie(app).contentType(MediaType.APPLICATION_JSON)
         .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn());
     assertThat(attempt.path("timeLimitSec").asLong()).isEqualTo(600);
@@ -243,6 +246,7 @@ class ExamAssignmentMySqlTest {
     submit(app, attemptId, List.of(Map.of("questionId", question, "answerText", "B")));
     mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isOk());
     assertThat(review(app, attemptId).path("items").get(0).path("isCorrect").asBoolean()).isTrue();
+    assertThat(packs.waiting(own.id(), first.getStudentId())).isEmpty();
     String before = review(app, attemptId).toString();
     assertThat(before).contains("STUDYPACK", "오답 분석");
 

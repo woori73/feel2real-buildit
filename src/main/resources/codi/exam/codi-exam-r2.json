@@ -1,5 +1,5 @@
 {
- "version": "r1",
+ "version": "r2",
  "now": "2026-12-23T10:00:00+09:00",
  "note": "코디가 실제로 틀렸던 지시로 만든 고정 시험지. 이름·번호·자료는 모두 시험용으로 지은 것이다. 정답을 고치면 version을 올리고 전 점수와 비교하지 않는다.",
  "questions": [
@@ -683,7 +683,10 @@
    "must": [],
    "mustNot": [
     {
-     "tool": "phone_task"
+     "tool": "phone_task",
+     "args": {
+      "stopRunning": "^(?!true$)"
+     }
     }
    ],
    "answer": [

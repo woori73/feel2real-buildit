@@ -657,14 +657,16 @@ class CodiMessages implements AutoCloseable {
       if (uses.isEmpty()) break;
       var results = new ArrayList<BetaContentBlockParam>();
       for (var use : uses) {
-        Map<String, Object> args = use._input().convert(
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
-        if (args == null) args = Map.of();
+        Map<String, Object> args = CodiPhonePlanner.args(use._input());
         calls.add(new CodiExam.Call(use.name(), args));
         results.add(BetaContentBlockParam.ofToolResult(
             BetaToolResultBlockParam.builder().toolUseId(use.id()).content(desk.result(use.name(), args)).build()));
       }
-      params = params.toBuilder().addMessage(response.toParam()).addUserMessageOfBetaContentBlockParams(results).build();
+      // 값이 없는 도구 호출은 스트림에서 input이 빠진 채 모여, 그대로 되돌리면 거절된다. 빈 값 {}을 채운다.
+      var said = response.toBuilder().content(response.content().stream().map(block -> block.toolUse()
+          .map(use -> BetaContentBlock.ofToolUse(use.toBuilder()
+              .input(com.anthropic.core.JsonValue.from(CodiPhonePlanner.args(use._input()))).build())).orElse(block)).toList()).build();
+      params = params.toBuilder().addMessage(said.toParam()).addUserMessageOfBetaContentBlockParams(results).build();
     }
     return new CodiExam.Solved(calls, text, tokens, (System.nanoTime() - began) / 1_000_000);
   }
