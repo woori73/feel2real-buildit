@@ -43,7 +43,7 @@ public class StudyPackService {
   /** 작성 방법. 학교 기출 분석은 PRESET, 영어 해설서는 GUIDE, 영어 워크북·기출예상문제는 WORKBOOK, 수학·국어·사회·과학 한 벌은 SUBJECT. */
   public Map<String, Object> howTo(String part) {
     if ("SUBJECT".equals(part)) {
-      return Map.of("part", part, "manual", renderer.resource("SUBJECTS.md"), "sample", JSON.readTree(renderer.resource("sample_subject.json")),
+      return Map.of("part", part, "manual", renderer.resource("SUBJECTS.md") + difficulty(), "sample", JSON.readTree(renderer.resource("sample_subject.json")),
           "note", "manual의 파일·명령 이야기는 f2r_study_pack_save가 대신합니다. 견본과 같은 모양의 JSON을 sheet로 넘기세요."
               + " image 칸은 쓸 수 없으니 그림은 graph·shape로 그립니다.");
     }
@@ -53,9 +53,14 @@ public class StudyPackService {
     }
     boolean workbook = "WORKBOOK".equals(part);
     return Map.of("part", workbook ? "WORKBOOK" : "GUIDE",
-        "manual", renderer.resource(workbook ? "WORKBOOK.md" : "FORMAT.md"),
+        "manual", workbook ? renderer.resource("WORKBOOK.md") + difficulty() : renderer.resource("FORMAT.md"),
         "sample", JSON.readTree(renderer.resource(workbook ? "sample_pack.json" : "sample.json")),
         "note", "manual의 파일·명령 이야기는 f2r_study_pack_save가 대신합니다. guide·profile·pack을 그대로 넘기세요.");
+  }
+
+  /** 문제를 만드는 작성법에는 과목을 가리지 않고 공개 오답률 기준을 붙인다. */
+  private String difficulty() {
+    return "\n\n" + renderer.resource("DIFFICULTY.md");
   }
 
   /** 새로 만들거나, packId가 있으면 그 판에서 넘긴 부분만 바꿔 새 판을 만든다. */

@@ -35,6 +35,19 @@ class StudyPackRendererTest {
   }
 
   @Test
+  @DisplayName("given 문제를 만드는 작성법 when 읽기 then 과목을 가리지 않고 공개 오답률 기준이 함께 온다")
+  void givenQuestionGuides_whenRead_thenDifficultyStandardIsAttached() {
+    // given
+    var service = new StudyPackService(null, null, renderer, null);
+    // when / then
+    for (String part : java.util.List.of("SUBJECT", "WORKBOOK")) {
+      assertThat(service.howTo(part).get("manual").toString()).contains("난이도 맞추는 법", "통합사회", "최상위", "목표 단계");
+    }
+    assertThat(service.howTo("SUBJECT").get("manual").toString()).startsWith("# 과목 판 만드는 법");
+    assertThat(service.howTo("GUIDE").get("manual").toString()).doesNotContain("난이도 맞추는 법");
+  }
+
+  @Test
   @DisplayName("given 원문과 다른 분석 when 만들기 then 이유만 돌려주고 화면은 없다")
   void givenChangedPassage_whenRendering_thenProblemsOnly() {
     // given
