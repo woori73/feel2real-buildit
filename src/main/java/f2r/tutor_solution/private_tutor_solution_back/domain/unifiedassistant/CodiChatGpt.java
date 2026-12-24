@@ -603,6 +603,50 @@ final class CodiChatGpt {
     }
   }
 
+  /** 코디 시험지 한 문제(CodiExam). 고정 지시가 맨 앞이라 공급자 자동 캐시가 붙는다. 도구 결과는 desk가 준다. */
+  CodiExam.Solved exam(String model, String context, CodiExam.Question question, List<Map<String, Object>> tools, CodiExam.Desk desk) {
+    var input = withTurnContext(input(question.exchanges(), question.question(), null), context);
+    var functions = tools.stream().map(CodiChatGpt::function).toList();
+    var log = new CodiFailureLog.Call("OpenAI", model);
+    var calls = new ArrayList<CodiExam.Call>();
+    var tokens = new ArrayList<CodiExam.Tokens>();
+    long began = System.nanoTime();
+    var text = new StringBuilder();
+    for (int round = 0; round < CodiExam.ROUNDS; round++) {
+      var body = new java.util.LinkedHashMap<String, Object>();
+      body.put("model", model);
+      body.put("store", false);
+      body.put("instructions", CodiMessages.system(CodiMessages.OPENAI, true));
+      body.put("include", List.of("reasoning.encrypted_content"));
+      body.put("prompt_cache_key", "codi-exam");
+      body.put("input", input);
+      body.put("tools", functions);
+      body.put("max_output_tokens", CodiLimits.DEEP_OUTPUT_TOKENS);
+      var response = post(body, key(model), log);
+      var usage = response.path("usage");
+      long cached = usage.path("input_tokens_details").path("cached_tokens").asLong();
+      tokens.add(new CodiExam.Tokens(usage.path("input_tokens").asLong() - cached, usage.path("output_tokens").asLong(), cached, 0));
+      text.setLength(0);
+      var asked = new ArrayList<JsonNode>();
+      for (var item : response.path("output")) {
+        if ("function_call".equals(item.path("type").asText())) asked.add(item);
+        if ("message".equals(item.path("type").asText()))
+          for (var part : item.path("content"))
+            if ("output_text".equals(part.path("type").asText())) text.append(part.path("text").asText());
+      }
+      if (asked.isEmpty()) break;
+      response.path("output").forEach(input::add);
+      for (var call : asked) {
+        String name = call.path("name").asText();
+        Map<String, Object> args = json.readValue(call.path("arguments").asText("{}"),
+            new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        calls.add(new CodiExam.Call(name, args));
+        input.add(Map.of("type", "function_call_output", "call_id", call.path("call_id").asText(), "output", desk.result(name, args)));
+      }
+    }
+    return new CodiExam.Solved(calls, text.toString(), tokens, (System.nanoTime() - began) / 1_000_000);
+  }
+
   /** 자동 압축 요약·기억 후보(가벼운 모델, 저장 안 함). 지시문을 instructions 맨 앞에 둬 공급자 자동 캐시가 앞부분을 재사용한다. */
   String summarize(String instruction, String transcript) {
     return text(false, instruction, transcript, CodiCompaction.SUMMARY_TOKENS).text();

@@ -16,6 +16,17 @@ import org.springframework.stereotype.Service;
 public class CodiTraining {
   private final CodiAgentConversation conversation;
   private final CodiAppAccess access;
+  private final CodiExam exam;
+
+  /** 코디 시험지: START=뒤에서 시작(돌고 있으면 그대로), RESULT=지금까지의 점수표. */
+  public Map<String, Object> exam(AuthenticatedPrincipal owner, String action) {
+    return switch (action) {
+      case "START" -> exam.start(owner);
+      case "RESULT" -> exam.result();
+      default -> throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "exam은 START 또는 RESULT입니다.");
+    };
+  }
 
   public Map<String, Object> say(AuthenticatedPrincipal owner, String message) {
     long academy = access.requireWorkspace(owner);

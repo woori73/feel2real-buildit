@@ -702,8 +702,9 @@ public class McpGateway {
         List.of("authorLabel", "title", "body")));
     out.add(tool("codi_training_say",
         "코디 훈련(원장 전용): 원장님 코디에게 원장님처럼 말을 보내고 코디의 답·승인 카드·쓴 도구를 받습니다. 숨은 훈련 대화라 원장님이 보던 대화와 섞이지 않습니다."
-            + " 코디는 휴대폰 손(코디 손)·비서들에게 묻기까지 실제로 씁니다.",
-        Map.of("message", string()), List.of("message")));
+            + " 코디는 휴대폰 손(코디 손)·비서들에게 묻기까지 실제로 씁니다."
+            + " exam=START면 말을 보내지 않고 코디 시험지(실제로 틀렸던 지시 30개, 도구 실행 없음)를 세 모델에 뒤에서 풀리고, exam=RESULT면 점수표를 줍니다.",
+        Map.of("message", string(), "exam", Map.of("type", "string", "enum", List.of("START", "RESULT"))), List.of("message")));
     out.add(tool("codi_training_card",
         "코디 훈련(원장 전용): 훈련 대화의 카드를 누릅니다. 비서들에게 묻기·휴대폰 작업 시작·멈춤 카드만 됩니다."
             + " 결제·송금·삭제·보내기·기록 카드와 비밀번호 입력은 원장님만 누릅니다.",
@@ -2891,6 +2892,7 @@ public class McpGateway {
     var service = training == null ? null : training.getIfAvailable();
     if (service == null) throw McpOAuth.error(503, "codi_training_unavailable");
     try {
+      if (name.equals("codi_training_say") && args.hasNonNull("exam")) return service.exam(owner, args.get("exam").asText());
       return name.equals("codi_training_say")
           ? service.say(owner, text(args, "message"))
           : service.approve(owner, text(args, "cardId"));
