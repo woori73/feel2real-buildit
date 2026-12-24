@@ -116,6 +116,9 @@
 | `f2r_study_pack_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_study_pack_exam` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_study_pack_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_school_preset_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_school_preset_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_school_preset_note` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_weakness_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `fetch` | 등록 | 등록 | 실기기 비교 대기 |
 | `get_asset_versions` | 등록 | 등록 | 실기기 비교 대기 |
