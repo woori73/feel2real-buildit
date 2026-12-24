@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class CodiExam {
   private static final Logger LOG = LoggerFactory.getLogger(CodiExam.class);
-  static final String FILE = "codi/exam/codi-exam-r1.json";
+  static final String FILE = "codi/exam/codi-exam-r2.json";
   /** 한 문제에서 모델에게 묻는 최대 횟수(도구 결과를 받고 이어 가는 것 포함). */
   static final int ROUNDS = 6;
   /** 함수 도구는 요청당 128개까지인 공급자가 있어, 세 모델 모두 같은 목록을 이 수로 맞춘다. 정답표에 나오는 도구는 늘 들어간다. */

@@ -103,4 +103,27 @@ class CodiExamEnginesTest {
       server.stop(0);
     }
   }
+
+  @Test
+  void claudeToolCallWithoutArgumentsIsReadAsEmpty() throws Exception {
+    // given: 넣을 값이 없는 도구를 부르면 스트림에 빈 글만 온다
+    var requests = new ArrayList<String>();
+    var server = server(requests, "text/event-stream", List.of(
+        sse("{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"f2r_tuition_status\",\"input\":{}}",
+            "{\"type\":\"input_json_delta\",\"partial_json\":\"\"}", "tool_use"),
+        sse("{\"type\":\"text\",\"text\":\"\"}", "{\"type\":\"text_delta\",\"text\":\"두 명이에요\"}", "end_turn")));
+    var client = com.anthropic.client.okhttp.AnthropicOkHttpClient.builder().apiKey("test")
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build();
+    try (var engine = new CodiMessages(client, "claude-haiku-5-5", "claude-sonnet-5-5", InstantSource.system())) {
+      // when
+      var solved = engine.exam("claude-haiku-5-5", "시험 시각", QUESTION, TOOLS, (tool, args) -> "시험용 결과");
+
+      // then
+      assertThat(solved.calls()).containsExactly(new CodiExam.Call("f2r_tuition_status", Map.of()));
+      assertThat(solved.text()).isEqualTo("두 명이에요");
+      assertThat(requests.get(1)).contains("\"input\":{}");
+    } finally {
+      server.stop(0);
+    }
+  }
 }
