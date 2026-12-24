@@ -1,0 +1,76 @@
+"""확인용 가짜 두뇌: F2R 서버 자리에서 정해진 대답만 한다. 진짜 모델도 진짜 열쇠도 쓰지 않는다."""
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PATH = "/api/pc-hand/v1/messages"
+KEY = "Bearer f2rpc_test"
+
+
+def plan(turn, text):
+    """turn번째 물음에 줄 도구 입력."""
+    steps = [
+        {"actions": [{"op": "open_app", "target": "Notepad"}, {"op": "wait_ms", "ms": 2000}],
+         "done": False, "need_screenshot": True, "escalate_deep": False},
+        {"actions": [{"op": "type_text", "text": text}], "done": False, "need_screenshot": True, "escalate_deep": False},
+    ]
+    done = {"actions": [], "done": True, "need_screenshot": False, "escalate_deep": False, "say": "메모장에 적었어요."}
+    return steps[turn] if turn < len(steps) else done
+
+
+def events(tool_input):
+    """Messages API 스트리밍 모양."""
+    usage = {"input_tokens": 1, "output_tokens": 1}
+    return [
+        {"type": "message_start", "message": {"id": "msg_test", "type": "message", "role": "assistant", "model": "test",
+                                              "content": [], "stop_reason": None, "usage": usage}},
+        {"type": "content_block_start", "index": 0,
+         "content_block": {"type": "tool_use", "id": "toolu_test", "name": "execute_batch", "input": {}}},
+        {"type": "content_block_delta", "index": 0,
+         "delta": {"type": "input_json_delta", "partial_json": json.dumps(tool_input, ensure_ascii=False)}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 1}},
+        {"type": "message_stop"},
+    ]
+
+
+def sse(tool_input):
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events(tool_input)).encode()
+
+
+def make_handler(text, log):
+    state = {"turn": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path != PATH or self.headers.get("Authorization") != KEY:
+                log(f"거절: {self.path}")
+                self.send_error(401)
+                return
+            log(f"물음 {state['turn'] + 1}: stream={body.get('stream')} 메시지 {len(body.get('messages', []))}개")
+            answer = plan(state["turn"], text)
+            state["turn"] += 1
+            if body.get("stream"):
+                kind, data = "text/event-stream", sse(answer)
+            else:
+                kind = "application/json"
+                data = json.dumps({"id": "msg_test", "type": "message", "role": "assistant", "model": "test",
+                                   "content": [{"type": "tool_use", "id": "toolu_test", "name": "execute_batch", "input": answer}],
+                                   "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *_):
+            pass
+
+    return Handler
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])),
+                        make_handler(sys.argv[2], lambda line: print(line, flush=True))).serve_forever()

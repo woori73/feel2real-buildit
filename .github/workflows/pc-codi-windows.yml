@@ -1,0 +1,53 @@
+name: PC 코디 (Windows)
+
+on:
+  push:
+    paths: ["pc-codi/**", ".github/workflows/pc-codi-windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-codi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: pc-codi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: 원본을 받아 코디 패치 얹기
+        shell: bash
+        run: pc-codi/scripts/prepare.sh "$RUNNER_TEMP/src"
+      - name: 시험
+        shell: pwsh
+        run: |
+          dotnet test "$env:RUNNER_TEMP/src/windows/src/Benson.Tests/Benson.Tests.csproj" -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m unittest discover -s pc-codi/check
+      - name: 프로그램 만들기
+        shell: pwsh
+        run: pc-codi/scripts/publish.ps1 -Source "$env:RUNNER_TEMP/src" -Out "$env:RUNNER_TEMP/codi"
+      - name: 실제로 켜서 메모장에 한글 쓰기
+        shell: pwsh
+        run: pc-codi/check/notepad.ps1 -Exe "$env:RUNNER_TEMP/codi/CodiPC.exe" -Out "$env:RUNNER_TEMP/check"
+      - name: 확인 기록 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-codi-check
+          path: ${{ runner.temp }}/check
+          retention-days: 14
+      - name: 프로그램 올리기
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodiPC-win-x64
+          path: ${{ runner.temp }}/codi
+          retention-days: 30

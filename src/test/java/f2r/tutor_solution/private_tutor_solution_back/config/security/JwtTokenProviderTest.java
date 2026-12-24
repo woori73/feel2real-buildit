@@ -152,4 +152,28 @@ class JwtTokenProviderTest {
     assertThat(seconds).isEqualTo(ttl);
     assertThat(provider.parse(token).loginId()).isEqualTo("alice");
   }
+
+  @Test
+  void givenPcHandKey_whenUsedAsLoginToken_thenRejectedAndOnlyPcHandAcceptsIt() {
+    // given
+    JwtTokenProvider provider = providerWith(EXP_SECONDS);
+    var admin = new JwtTokenProvider.AuthenticatedPrincipal(1L, "boss", "ADMIN", "stamp");
+
+    // when
+    String key = provider.issuePcHand(admin, 60);
+
+    // then
+    assertThatThrownBy(() -> provider.parse(key)).isInstanceOf(JwtException.class);
+    assertThat(provider.parsePcHand(key)).isEqualTo(admin);
+  }
+
+  @Test
+  void givenLoginToken_whenUsedAsPcHandKey_thenRejected() {
+    // given
+    JwtTokenProvider provider = providerWith(EXP_SECONDS);
+    String login = provider.issue(1L, "boss", "ADMIN", "stamp");
+
+    // when / then
+    assertThatThrownBy(() -> provider.parsePcHand(login)).isInstanceOf(JwtException.class);
+  }
 }
