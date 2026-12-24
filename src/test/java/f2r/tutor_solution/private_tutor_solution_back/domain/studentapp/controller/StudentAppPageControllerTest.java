@@ -2,20 +2,36 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.control
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.TeacherAppNews;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 
 class StudentAppPageControllerTest {
+  private static final TeacherAppNews NEWS = new TeacherAppNews(null, null);
+
+  @Test
+  @DisplayName("given 새 기능 소식 when 원장용 앱을 열면 then 화면에 소식을 넘긴다")
+  void givenNews_whenTeacherOpens_thenPassesNewsToScreen() {
+    // given
+    var model = new ExtendedModelMap();
+    // when
+    String view = new StudentAppPageController(null, NEWS).teacher(null, false, new MockHttpServletResponse(), model);
+    // then
+    assertThat(view).isEqualTo("student/teacher");
+    assertThat(model.containsAttribute("news")).isTrue();
+  }
+
 
   @Test
   @DisplayName("given 카카오 공유 키 when 학생 코디 화면을 열면 then 친구 초대용 키(앞뒤 공백 없이)를 넘긴다")
   void studentCodiPageCarriesKakaoKey() {
     // given
-    var controller = new StudentAppPageController(" js-key ");
+    var controller = new StudentAppPageController(" js-key ", NEWS);
     var model = new ExtendedModelMap();
     // when
     String view = controller.student(model);
@@ -28,7 +44,7 @@ class StudentAppPageControllerTest {
   @DisplayName("given 키 없음 when 학생 코디 화면을 열면 then 빈 키(카카오 SDK를 싣지 않고 공유·복사로 대신)")
   void studentCodiPageWithoutKey() {
     // given
-    var controller = new StudentAppPageController(null);
+    var controller = new StudentAppPageController(null, NEWS);
     var model = new ExtendedModelMap();
     // when
     controller.student(model);
@@ -75,7 +91,7 @@ class StudentAppPageControllerTest {
   @DisplayName("given 예전 학생 주소 when 열면 then 「시험만 보기」 말고는 모두 학생 앱으로 간다")
   void oldAddressesOpenStudentApp() {
     // given
-    var controller = new StudentAppPageController(null);
+    var controller = new StudentAppPageController(null, NEWS);
     var request = new org.springframework.mock.web.MockHttpServletRequest();
     request.setQueryString("attempt=5&q=2");
     // when / then
@@ -88,7 +104,7 @@ class StudentAppPageControllerTest {
   @DisplayName("given 원장 화면과 섞어 친 주소 /easy/student when 열면 then 404 대신 학생 앱으로 간다")
   void mistypedAddressOpensStudentApp() {
     // given
-    var controller = new StudentAppPageController(null);
+    var controller = new StudentAppPageController(null, NEWS);
     // when / then
     assertThat(controller.mistypedStudent()).isEqualTo("redirect:/student");
   }

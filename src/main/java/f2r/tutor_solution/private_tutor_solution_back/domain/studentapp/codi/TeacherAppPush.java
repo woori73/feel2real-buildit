@@ -37,14 +37,16 @@ public class TeacherAppPush {
   private final StudentCodiPushSender sender;
   private final StudentCodiMessageRepository messages;
   private final EasyStudentRepository students;
+  private final TeacherAppNews news;
 
   public TeacherAppPush(EasyTutorAccessService access, TeacherAppPushTargetRepository targets, StudentCodiPushSender sender,
-      StudentCodiMessageRepository messages, EasyStudentRepository students) {
+      StudentCodiMessageRepository messages, EasyStudentRepository students, TeacherAppNews news) {
     this.access = access;
     this.targets = targets;
     this.sender = sender;
     this.messages = messages;
     this.students = students;
+    this.news = news;
   }
 
   /** test = 방금 켰으니 한 번 울려 본다. 앱을 열 때마다 조용히 다시 부르면 학원이 늘거나 바뀐 것을 맞춘다. */
@@ -73,9 +75,12 @@ public class TeacherAppPush {
     return Map.of("on", true);
   }
 
-  /** 알림에 보일 글: 아직 안 읽은 학생 글 가운데 가장 새것. */
+  /** 알림에 보일 글: 방금 울린 새 기능 소식이 있으면 그것, 아니면 아직 안 읽은 학생 글 가운데 가장 새것. */
   @PostMapping("/message")
-  public ResponseEntity<Map<String, Object>> message(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+  public ResponseEntity<Map<String, Object>> message(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestBody(required = false) Phone phone) {
+    var told = news.pending(p.userId(), phone == null ? null : phone.endpoint());
+    if (told.isPresent()) return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(told.get());
     var letter = messages.findFirstByBusinessIdInAndFromAcademyAndReadAtIsNullOrderByMessageIdDesc(businesses(p), false);
     String title = letter.flatMap(m -> students.findById(m.getStudentId())).map(EasyStudent::getName).orElse("코디 원장용");
     String body = letter.map(StudentCodiMessage::getBody).orElse("학생이 글을 보내면 여기로 알려 드려요.");

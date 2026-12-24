@@ -44,6 +44,13 @@
 
   <th:block th:if="${teacher}">
     <section id="taHome">
+      <div class="na-card" id="taNews" th:if="${news != null}" th:data-news="${news.id}" hidden>
+        <h2 th:text="${news.title}"></h2>
+        <p th:text="${news.body}"></p>
+        <a class="na-btn sc-wide" id="taNewsOpen" th:href="${news.url}">열어 보기</a>
+        <button type="button" class="na-link" id="taNewsClose">닫기</button>
+        <script defer src="/js/teacher_news.js?v=1"></script>
+      </div>
       <button type="button" class="na-btn sc-wide" id="taPush" hidden>🔔 학생 글 알림 켜기</button>
       <h2 class="sc-h">답할 학생</h2>
       <ul class="sc-cards" id="taStudents"></ul>
