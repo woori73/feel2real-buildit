@@ -1763,6 +1763,30 @@ public class McpGateway {
     return out;
   }
 
+  /**
+   * 외부 비서가 도구 설명의 형식을 받지 못하면 숫자 인자를 글("1")로 보낸다. 정수여야 하는 칸의 정수 글만 숫자로 읽고, 나머지는 그대로 둔다(뒤에서 거절).
+   * 코디 앱 내부 연결에는 쓰지 않는다: 승인 카드가 숫자인 금액만 보여 주므로, 글로 온 금액은 지금처럼 거절해야 한다.
+   */
+  static JsonNode connectorNumbers(List<Map<String, Object>> tools, String name, JsonNode args) {
+    return tools.stream().filter(t -> t.get("name").equals(name)).findFirst()
+        .map(t -> numbersFromText(args,
+            (Map<String, Object>) ((Map<String, Object>) t.get("inputSchema")).get("properties")))
+        .orElse(args);
+  }
+
+  static JsonNode numbersFromText(JsonNode args, Map<String, Object> properties) {
+    if (!(args instanceof tools.jackson.databind.node.ObjectNode given)) return args;
+    var out = given.deepCopy();
+    for (var entry : given.properties()) {
+      if (!(properties.get(entry.getKey()) instanceof Map<?, ?> property)) continue;
+      Object type = property.get("type") instanceof List<?> allowed ? allowed.getFirst() : property.get("type");
+      if (!"integer".equals(type) || !entry.getValue().isTextual()) continue;
+      String text = entry.getValue().asText();
+      if (text.matches("-?(0|[1-9][0-9]{0,17})")) out.put(entry.getKey(), Long.parseLong(text));
+    }
+    return out;
+  }
+
   private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode given) throws Exception {
     if (!memberMayUse(identity, name)) throw McpOAuth.error(403, "tool_not_granted");
     var definition =
