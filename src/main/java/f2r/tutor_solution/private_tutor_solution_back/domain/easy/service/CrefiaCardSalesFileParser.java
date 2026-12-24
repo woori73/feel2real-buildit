@@ -47,7 +47,7 @@ public final class CrefiaCardSalesFileParser {
     }
     String name = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
     if (looksLikeHtml(bytes)) {
-      throw new IllegalArgumentException("웹 표 형식으로 저장된 .xls 파일입니다. 엑셀에서 열어 .xlsx 또는 CSV로 다시 저장해 주세요.");
+      return readHtml(EasyCsvFileAdapter.decode(bytes)); // 국내 기관의 「엑셀 내려받기」는 웹 표를 .xls로 주는 일이 많다.
     }
     List<List<String>> table;
     if (name.endsWith(".csv")) {
@@ -204,6 +204,56 @@ public final class CrefiaCardSalesFileParser {
       return b == '<';
     }
     return false;
+  }
+
+  /** 웹 표(.xls 이름의 HTML)에서 줄이 가장 많은 표를 읽는다. 합친 칸은 첫 칸에만 글을 두고 나머지는 비운다. */
+  static List<List<String>> readHtml(String html) {
+    var best = org.jsoup.Jsoup.parse(html).select("table").stream()
+        .max(java.util.Comparator.comparingInt(t -> ownRows(t).size()))
+        .orElseThrow(() -> new IllegalArgumentException("파일에 표가 없습니다. 로그인이 풀린 화면이 저장됐을 수 있으니 다시 내려받아 주세요."));
+    var rows = ownRows(best);
+    if (rows.size() > EasySiteCollectionService.MAX_ROWS + HEADER_SCAN_ROWS) {
+      throw new IllegalArgumentException("한 번에 " + EasySiteCollectionService.MAX_ROWS + "건까지 읽습니다. 기간을 나눠 내려받아 주세요.");
+    }
+    List<Map<Integer, String>> grid = new ArrayList<>();
+    for (int r = 0; r < rows.size(); r++) {
+      grid.add(new java.util.TreeMap<>());
+    }
+    for (int r = 0; r < rows.size(); r++) {
+      int c = 0;
+      for (var cell : rows.get(r).children()) {
+        while (grid.get(r).containsKey(c)) {
+          c++;
+        }
+        int colspan = span(cell.attr("colspan"));
+        int rowspan = span(cell.attr("rowspan"));
+        for (int y = r; y < Math.min(rows.size(), r + rowspan); y++) {
+          for (int x = c; x < c + colspan; x++) {
+            grid.get(y).put(x, y == r && x == c ? cell.text().replace('\u00a0', ' ').trim() : "");
+          }
+        }
+        c += colspan;
+      }
+    }
+    List<List<String>> table = new ArrayList<>();
+    for (var row : grid) {
+      int width = row.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1) + 1;
+      List<String> cells = new ArrayList<>();
+      for (int c = 0; c < width; c++) {
+        cells.add(row.getOrDefault(c, ""));
+      }
+      table.add(cells);
+    }
+    return table;
+  }
+
+  /** 안쪽에 든 다른 표의 줄은 세지 않는다. */
+  private static List<org.jsoup.nodes.Element> ownRows(org.jsoup.nodes.Element table) {
+    return table.select("tr").stream().filter(row -> row.closest("table") == table).toList();
+  }
+
+  private static int span(String raw) {
+    return raw.matches("[1-9][0-9]?") ? Integer.parseInt(raw) : 1;
   }
 
   private static List<List<String>> readExcel(byte[] bytes) {

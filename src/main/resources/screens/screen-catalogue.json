@@ -1580,6 +1580,34 @@
    ]
   },
   {
+   "id": "ledger-collect",
+   "path": "/ledger/collect",
+   "name": "장부 수집",
+   "purpose": "여신금융협회에서 직접 받은 카드매출 엑셀을 확인하고 장부에 넣습니다.",
+   "actions": [
+    "엑셀 건수·합계 확인",
+    "카드매출 장부에 넣기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "money",
+   "keywords": [
+    "장부 수집",
+    "카드매출 넣기",
+    "여신협회",
+    "카드매출 엑셀"
+   ],
+   "related": [
+    "ledger",
+    "transactions"
+   ],
+   "steps": [
+    "코디의 「카드매출을 장부에 넣을 때가 됐어요」 알림에서 「장부 수집하기」를 누릅니다."
+   ]
+  },
+  {
    "id": "transactions",
    "path": "/easy/transactions",
    "name": "거래 관리",

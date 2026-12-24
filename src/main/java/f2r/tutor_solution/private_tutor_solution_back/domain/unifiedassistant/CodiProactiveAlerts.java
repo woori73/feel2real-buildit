@@ -8,6 +8,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAt
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.ClassView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.LedgerCollectService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.GovSupportService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpOAuth;
 import java.time.Clock;
@@ -83,7 +84,7 @@ class CodiProactiveAlerts {
   /** 알림을 만드는 건수. 못 읽은 항목은 0으로 둔다(없는 일을 지어내지 않음). academy=false면 학원 기록이 없는 사용자. */
   record Facts(boolean admin, boolean academy, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
       int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases,
-      int inboxWaiting, List<Absence> absences) {
+      int inboxWaiting, List<Absence> absences, LedgerDue ledger) {
     /** inboxWaiting: 다른 AI(F2R 연결·자료함 메일)가 보내 사용자가 아직 고르지 않은 자료 수. */
     Facts(boolean admin, boolean academy, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
         int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases) {
@@ -97,7 +98,17 @@ class CodiProactiveAlerts {
       this(admin, academy, pendingApprovals, stalledJobs, govDeadlines, govNearestDays, unpaid, gradingPending, today,
           tomorrow, releases, inboxWaiting, List.of());
     }
+
+    Facts(boolean admin, boolean academy, int pendingApprovals, int stalledJobs, int govDeadlines, Long govNearestDays,
+        int unpaid, int gradingPending, List<ClassSlot> today, List<ClassSlot> tomorrow, List<Release> releases,
+        int inboxWaiting, List<Absence> absences) {
+      this(admin, academy, pendingApprovals, stalledJobs, govDeadlines, govNearestDays, unpaid, gradingPending, today,
+          tomorrow, releases, inboxWaiting, absences, null);
+    }
   }
+
+  /** 카드매출을 넣은 지 일주일이 넘었을 때만 있다(없으면 null). week: 「이번 주는 넘기기」가 숨길 주(예: 2026-w52). */
+  record LedgerDue(LocalDate latest, String week) {}
 
   record Hide(String scope, String key, LocalDate on) {}
 
@@ -115,6 +126,7 @@ class CodiProactiveAlerts {
   private final JdbcTemplate db;
   private final List<Release> releases;
   private final Clock clock;
+  private LedgerCollectService ledgerCollect;
 
   @Autowired
   CodiProactiveAlerts(CodiAppAccess access, EasyTutorAccessService businesses, EasyAttendanceService classes,
@@ -273,7 +285,22 @@ class CodiProactiveAlerts {
     int grading = count(() -> records.pending(business).size());
     var absences = safe(() -> openAbsences(principal, academy, business, today, hides), List.<Absence>of());
     return new Facts(admin, true, approvals, stalled, gov.size(), nearest(gov), unpaid, grading,
-        slots(list, today), slots(list, today.plusDays(1)), releases, inbox, absences);
+        slots(list, today), slots(list, today.plusDays(1)), releases, inbox, absences, ledgerDue(owner, today));
+  }
+
+  @Autowired(required = false)
+  void setLedgerCollect(LedgerCollectService ledgerCollect) {
+    this.ledgerCollect = ledgerCollect;
+  }
+
+  private LedgerDue ledgerDue(AuthenticatedPrincipal owner, LocalDate today) {
+    if (ledgerCollect == null) return null;
+    var due = safe(() -> ledgerCollect.due(owner), null);
+    return due == null ? null : new LedgerDue(due.latest(), week(today));
+  }
+
+  static String week(LocalDate day) {
+    return day.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR) + "-w" + day.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
   }
 
   /** 지금 알림에 남은(해결 안 된) 결석. 사업장이 없으면 빈 목록. */
@@ -374,6 +401,12 @@ class CodiProactiveAlerts {
       out.add(new Alert("STALLED", 80, "맡겨 주신 제작 작업 " + f.stalledJobs() + "건이 하루 넘게 그대로예요.",
           "이어서 할지 정리할지 같이 골라 볼까요?",
           List.of(Action.ask("코디에게 맡기기", "멈춘 제작 작업 같이 정리해 줘"), Action.open("/dashboard/factory")), "STALLED"));
+    if (f.academy() && f.ledger() != null)
+      out.add(new Alert("LEDGER_COLLECT", 78, "카드매출을 장부에 넣을 때가 됐어요.",
+          "장부에 " + f.ledger().latest().getMonthValue() + "월 " + f.ledger().latest().getDayOfMonth()
+              + "일까지 들어 있어요. 여신금융협회 로그인만 해 주시면 돼요.",
+          List.of(new Action("OPEN", "장부 수집하기", "/ledger/collect"), Action.hide("이번 주는 넘기기", "ITEM")),
+          "LEDGER_COLLECT:" + f.ledger().week()));
     if (f.academy() && f.gradingPending() > 0)
       out.add(new Alert("GRADING", 70, "채점 기다리는 답지가 " + f.gradingPending() + "건 있어요. 먼저 볼까요?",
           "사진을 보고 제가 바로 채점해 드릴게요.",

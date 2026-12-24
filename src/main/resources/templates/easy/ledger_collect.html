@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>장부 수집 — F2R 장부</title>
+  <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7f8fa; color: #1a202c; font: 16px/1.6 system-ui, -apple-system, "Noto Sans KR", sans-serif; word-break: keep-all; }
+    main { max-width: 520px; margin: 0 auto; padding: 20px 16px 48px; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    h2 { margin: 0 0 6px; font-size: 17px; }
+    p { margin: 0 0 8px; }
+    .muted { color: #5a6577; font-size: 14px; }
+    section { margin-top: 14px; padding: 16px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; }
+    .btn { display: block; width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: 10px; background: #2456d6; color: #fff; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+    .btn:focus-within, .btn:focus-visible, select:focus-visible { outline: 3px solid #93b4ff; outline-offset: 2px; }
+    .btn[disabled] { background: #a0aec0; cursor: default; }
+    .btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    select { width: 100%; min-height: 44px; margin-top: 8px; padding: 8px; border: 1px solid #cbd5e0; border-radius: 10px; background: #fff; font: inherit; }
+    ul { margin: 6px 0 0; padding-left: 20px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 12px; }
+    dt { color: #5a6577; } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .bad { color: #b42318; }
+    [hidden] { display: none !important; }
+  </style>
+  <script defer src="/js/ledger_collect.js?v=1"></script>
+</head>
+<body>
+<main>
+  <h1>카드매출 장부에 넣기</h1>
+  <p class="muted" id="latest">불러오는 중이에요.</p>
+  <select id="business" aria-label="사업체" hidden></select>
+
+  <section>
+    <h2>1. 여신금융협회에 로그인하기</h2>
+    <p class="muted">아이디와 비밀번호는 그 화면에만 넣으세요. 코디는 받지 않아요.</p>
+    <a class="btn" id="openSite" href="https://www.cardsales.or.kr/signin" target="_blank" rel="noopener">로그인 화면 열기</a>
+  </section>
+
+  <section>
+    <h2>2. 승인내역 엑셀 받기</h2>
+    <p>「승인내역」의 「기간별 승인내역 조회」에서 아래 기간을 조회하고 엑셀을 받으세요.</p>
+    <ul id="periods"></ul>
+    <p class="muted" style="margin-top:8px">휴대폰 화면에 엑셀 단추가 없으면 PC에서 이 화면을 열어 주세요.</p>
+  </section>
+
+  <section>
+    <h2>3. 받은 엑셀 넣기</h2>
+    <label class="btn" for="file">받은 파일 고르기<input type="file" id="file" accept=".xls,.xlsx,.csv"></label>
+    <p id="message" role="status" style="margin-top:8px"></p>
+    <div id="result" hidden>
+      <dl id="numbers"></dl>
+      <p>여신금융협회 화면의 건수·합계와 같으면 눌러 주세요.</p>
+      <button class="btn" id="save" type="button">장부에 넣기</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>
