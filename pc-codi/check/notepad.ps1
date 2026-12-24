@@ -11,8 +11,11 @@ try {
     $env:CODI_TEST_SERVER = "http://127.0.0.1:$port"
     $env:BENSON_API_KEY = "f2rpc_test"
     $env:BENSON_PROVIDER = "anthropic"
-    & $Exe --run "메모장을 열고 인사말을 적어 줘" --max-turns 6 --timeout 120 --json 2> "$Out/run-error.log" | Tee-Object "$Out/run.json"
-    $code = $LASTEXITCODE
+    # 메모장이 출력 통로를 물려받으면 파이프가 닫히지 않으므로 파일로 받고, 이 프로그램이 끝나는 것만 기다린다.
+    $codi = Start-Process $Exe -ArgumentList '--run "메모장을 열고 인사말을 적어 줘" --max-turns 6 --timeout 120 --json' -PassThru -NoNewWindow -RedirectStandardOutput "$Out/run.json" -RedirectStandardError "$Out/run-error.log"
+    $null = $codi.Handle
+    $ended = $codi.WaitForExit(180000)
+    $code = if ($ended) { $codi.ExitCode } else { Stop-Process $codi; "3분 안에 안 끝남" }
 
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
     $area = [Windows.Forms.SystemInformation]::VirtualScreen
@@ -29,7 +32,7 @@ try {
             if ($part.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) { $found += $pattern.DocumentRange.GetText(2000) }
         }
     }
-    Get-Content "$Out/brain.log", "$Out/brain-error.log", "$Out/run-error.log" -Encoding utf8
+    Get-Content "$Out/run.json", "$Out/brain.log", "$Out/brain-error.log", "$Out/run-error.log" -Encoding utf8
     Write-Host "메모장 글: $($found -join ' | ')"
     if (-not ($found | Where-Object { $_ -like "*$text*" })) { throw "메모장에 글이 없습니다." }
     if ($code -ne 0) { throw "작업이 끝났다고 나오지 않았습니다($code)." }
