@@ -240,8 +240,9 @@ class ExamAssignmentMySqlTest {
     assertThat(attempt.toString()).doesNotContain("answerKey", "오답 분석");
     long question = attempt.path("questions").get(0).path("questionId").asLong();
     long attemptId = attempt.path("attemptId").asLong();
-    submit(app, attemptId, List.of(Map.of("questionId", question, "answer", "2")));
+    submit(app, attemptId, List.of(Map.of("questionId", question, "answerText", "B")));
     mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isOk());
+    assertThat(review(app, attemptId).path("items").get(0).path("isCorrect").asBoolean()).isTrue();
     String before = review(app, attemptId).toString();
     assertThat(before).contains("STUDYPACK", "오답 분석");
 
