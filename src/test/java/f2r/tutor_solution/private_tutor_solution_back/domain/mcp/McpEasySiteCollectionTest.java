@@ -72,6 +72,25 @@ class McpEasySiteCollectionTest {
   }
 
   @Test
+  @DisplayName("given checkSite when 목록 도구 호출 then 접속 확인만 하고 모르는 사이트는 400")
+  void givenCheckSite_whenCalled_thenProbeOnly() throws Exception {
+    // given
+    var sites = mock(EasySiteCollectionService.class);
+    var identity = new McpOAuth.Identity("grant", ADMIN, Set.of(McpOAuth.EASY_COLLECT_WRITE));
+    when(sites.checkSite(ADMIN, "CREFIA_CARDSALES")).thenReturn(Map.of("reachable", true));
+    when(sites.checkSite(ADMIN, "NOPE")).thenThrow(new IllegalArgumentException("목록에 없는 사이트입니다."));
+
+    // when
+    var out = gateway("", sites).execute(identity, "easy_collection_sites", JSON.readTree("{\"checkSite\":\"CREFIA_CARDSALES\"}"));
+
+    // then
+    assertEquals(Map.of("reachable", true), out);
+    verify(sites, never()).catalog(any());
+    assertEquals(400, assertThrows(ResponseStatusException.class, () -> gateway("", sites).execute(identity,
+        "easy_collection_sites", JSON.readTree("{\"checkSite\":\"NOPE\"}"))).getStatusCode().value());
+  }
+
+  @Test
   @DisplayName("given 관리자와 동의 when 저장 then 행을 그대로 옮겨 서비스에 넘긴다")
   void delegatesParsedRows() throws Exception {
     // given

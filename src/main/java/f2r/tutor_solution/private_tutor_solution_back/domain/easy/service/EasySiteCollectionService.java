@@ -104,6 +104,14 @@ public class EasySiteCollectionService {
     return out;
   }
 
+  /** 자동 수집 준비: 이 서버에서 기관 첫 화면이 열리는지 확인한다(관리자만, 로그인 없음). */
+  public Map<String, Object> checkSite(AuthenticatedPrincipal principal, String siteCode) {
+    if (principal == null || !"ADMIN".equals(principal.role())) {
+      throw new org.springframework.security.access.AccessDeniedException("관리자만 사용할 수 있습니다.");
+    }
+    return new EasySiteReachability().check(siteCode);
+  }
+
   /** 검증을 모두 통과한 경우에만 기존 수집 경로로 저장한다. */
   public EasyCollectionIngestResponse save(AuthenticatedPrincipal principal, SiteRowsRequest request) {
     Prepared prepared = prepare(principal, request);
