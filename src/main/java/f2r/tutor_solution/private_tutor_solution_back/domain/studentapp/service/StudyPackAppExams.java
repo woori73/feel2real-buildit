@@ -169,6 +169,7 @@ public class StudyPackAppExams {
    */
   public record Sheet(String packId, String examCode, String title, boolean guide, boolean workbook, boolean wide) {}
 
+  // exam_code는 「-」를 뺀 자료 번호(code)라서, 자료 번호 모양으로 되돌려 맞춘다(study_packs 기본 키를 그대로 쓴다).
   @Transactional(readOnly = true)
   public List<Sheet> sheets(long businessId, long studentId) {
     return jdbc.query("""
@@ -177,14 +178,15 @@ public class StudyPackAppExams {
                   AND r.exam_code=a.exam_code) AS done
         FROM student_exam_assignments a
         JOIN tp_exams e ON e.exam_code=a.exam_code AND e.kind=? AND e.status='PUBLISHED'
-        JOIN study_packs s ON s.pack_id=SUBSTRING(a.exam_code, ?)
+        JOIN study_packs s ON s.pack_id=CONCAT_WS('-', SUBSTRING(a.exam_code, 6, 8), SUBSTRING(a.exam_code, 14, 4),
+          SUBSTRING(a.exam_code, 18, 4), SUBSTRING(a.exam_code, 22, 4), SUBSTRING(a.exam_code, 26, 12))
         WHERE a.business_id=? AND a.student_id=? AND a.removed_at IS NULL ORDER BY a.assigned_at DESC
         """, (rs, n) -> {
           boolean english = "ENGLISH".equals(rs.getString("subject"));
           boolean done = rs.getBoolean("done");
           return new Sheet(rs.getString("pack_id"), rs.getString("exam_code"), rs.getString("title"),
               rs.getBoolean("guide") && (english || done), rs.getBoolean("workbook") && done, english);
-        }, KIND, CODE_PREFIX.length() + 1, businessId, studentId).stream().filter(s -> s.guide() || s.workbook()).toList();
+        }, KIND, businessId, studentId).stream().filter(s -> s.guide() || s.workbook()).toList();
   }
 
   /** 배정받은 학생에게 보일 자료 화면(HTML). 지금 볼 수 없으면 빈 값. */
