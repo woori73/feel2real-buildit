@@ -134,10 +134,14 @@ try {
     }
     $before = (Find-Button $codi "끄기").Current.BoundingRectangle
     $x = [int]$before.X - 200; $y = [int]($before.Y + $before.Height / 2)
-    [CodiCheck]::Mouse($x, $y, $x - 100, $y + 250)
-    $after = (Find-Button $codi "끄기").Current.BoundingRectangle
+    # 떼는 순간에 따라 끌기가 누르기로 바뀌어 글 쓰는 칸이 열리던 일이 있어(2026-12-24) 여러 번 오간다. 칸이 열리면 「끄기」가 없다.
+    for ($n = 1; $n -le 9; $n++) {
+        $down = $n % 2
+        [CodiCheck]::Mouse($x - 100 * (1 - $down), $y + 250 * (1 - $down), $x - 100 * $down, $y + 250 * $down)
+        $after = (Find-Button $codi "끄기").Current.BoundingRectangle
+        if ([Math]::Abs($after.X - $before.X + 100 * $down) -gt 8 -or [Math]::Abs($after.Y - $before.Y - 250 * $down) -gt 8) { throw "막대가 끈 자리로 가지 않았습니다($n번째, $before → $after)." }
+    }
     Save-Screen "$Out/moved.png"
-    if ([Math]::Abs($after.X - $before.X + 100) -gt 8 -or [Math]::Abs($after.Y - $before.Y - 250) -gt 8) { throw "막대가 끈 자리로 가지 않았습니다($before → $after)." }
     Write-Host "통과: 막대를 끌어 옮겼습니다."
 
     # 원장 PC처럼 예전 메모가 열려 있다.
