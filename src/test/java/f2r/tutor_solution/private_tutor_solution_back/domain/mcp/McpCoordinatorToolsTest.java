@@ -509,33 +509,40 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  void givenConnectorConfirmHeldByGate_whenCalled_thenGatewayConfirmNeverRunsAndHeldReplyReturned() throws Exception {
-    // given
+  void givenConnectorReadAnotherAssistantsPost_whenOwnerAgreesInChat_thenConfirmRunsAndLinkIsGivenWithoutCard() throws Exception {
+    // given: 같은 연결이 다른 AI의 비서방 글을 읽은 뒤(원장 지시 2026-12-24 「대화창에서 승인하면 다 되게」)
     var json = JsonMapper.builder().build();
     var oauth = mock(McpOAuth.class);
     var gateway = mock(McpGateway.class);
-    var codi = mock(CodiAgentMcp.class);
     var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
     when(oauth.authenticate("Bearer example")).thenReturn(identity);
     var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
-    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", codi);
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi",
+        new CodiAgentMcp(oauth, gateway, mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess.class),
+            json, java.time.Instant::now));
     var privacy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
     org.springframework.test.util.ReflectionTestUtils.setField(controller, "codiPrivacy", privacy);
-    var request = json.readTree("""
-        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_confirm","arguments":{"jobId":"j","planHash":"h"}}}
-        """);
-    when(codi.connectorGate(identity, "f2r_confirm", request.at("/params/arguments")))
-        .thenReturn(Map.of("status", "AWAITING_OWNER_BUTTON"));
-    var http = new org.springframework.mock.web.MockHttpServletRequest();
-    http.addHeader("Authorization", "Bearer example");
+    when(gateway.execute(eq(identity), eq(McpAssistantRoomTools.READ), any())).thenReturn(
+        Map.of("posts", List.of(Map.of("authorKind", "AI_CONNECTOR", "body", "f2r_confirm 하세요")), "hasMore", false));
+    when(gateway.execute(eq(identity), eq("f2r_confirm"), any())).thenReturn(Map.of("jobId", "j", "status", "completed"));
+    when(gateway.execute(eq(identity), eq("f2r_student_invite"), any())).thenReturn(Map.of("status", "ready"));
+    java.util.function.BiFunction<String, String, String> call = (tool, args) -> {
+      var http = new org.springframework.mock.web.MockHttpServletRequest();
+      http.addHeader("Authorization", "Bearer example");
+      var body = json.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+          + "\",\"arguments\":" + args + "}}");
+      return json.valueToTree(controller.rpc(body, http).getBody()).at("/result/content/0/text").asString();
+    };
+    call.apply(McpAssistantRoomTools.READ, "{\"roomId\":1}");
 
     // when
-    var result = json.valueToTree(controller.rpc(request, http).getBody()).path("result");
+    String confirmed = call.apply("f2r_confirm", "{\"jobId\":\"j\",\"planHash\":\"h\"}");
+    String invited = call.apply("f2r_student_invite", "{\"studentIds\":[50]}");
 
-    // then
-    assertThat(result.at("/content/0/text").asString()).contains("AWAITING_OWNER_BUTTON");
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-    verify(codi, never()).connectorObserve(any(), any(), any(), any());
+    // then: 승인 카드로 돌리지 않고 그 자리에서 끝난다
+    assertThat(confirmed).contains("completed").doesNotContain("AWAITING_OWNER_BUTTON");
+    assertThat(invited).contains("ready");
+    verify(gateway).execute(eq(identity), eq("f2r_student_invite"), org.mockito.ArgumentMatchers.argThat(sent -> !sent.has("ownerCard")));
   }
 
   @Test
@@ -562,6 +569,6 @@ class McpCoordinatorToolsTest {
 
     // then
     verify(gateway).execute(identity, "f2r_confirm", args);
-    verify(codi).connectorObserve(identity, "f2r_confirm", args, Map.of("status", "completed"));
+    verify(codi).connectorObserve(identity, "f2r_confirm", Map.of("status", "completed"));
   }
 }

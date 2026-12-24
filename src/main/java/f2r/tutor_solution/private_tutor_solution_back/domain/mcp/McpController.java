@@ -152,11 +152,10 @@ public class McpController {
             if (turn != null) value = reply.value();
             else if (CodiAgentMcp.ownerDraftTool(name)) value = codi.connectorDraft(identity, name, args);
             else {
-              // 외부 연결: 남의 글을 읽은 연결의 f2r_confirm은 원장 카드로 돌리고(관문), 실행 뒤 읽음·초안을 표시한다.
+              // 외부 연결: 대화에서 받은 동의(f2r_confirm)로 끝낸다. 기록되면 원장 코디 화면에 알림과 취소 카드를 올린다.
               args = McpGateway.connectorNumbers(gateway.tools(), name, args);
-              Object held = codi == null ? null : codi.connectorGate(identity, name, args);
-              value = held != null ? held : gateway.execute(identity, name, args);
-              if (codi != null && held == null) codi.connectorObserve(identity, name, args, value);
+              value = gateway.execute(identity, name, args);
+              if (codi != null) codi.connectorObserve(identity, name, value);
             }
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;

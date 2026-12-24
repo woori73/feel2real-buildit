@@ -1386,7 +1386,7 @@ public class CoordinatorService {
   /**
    * 원장 본인의 확인인가: 대화에서 동의한 뒤 AI가 부른 f2r_confirm(CHAT), 또는 원장이 로그인한 승인 화면(/admin/coord/approvals)에서
    * 직접 누른 [승인하고 기록](USER). 승인 화면 버튼은 own()이 본인 초안·허용 사업체를 확인하고, 아래 execute가 planHash·30분·대기 중을
-   * 확인하므로 「원장이 카드에서 직접 누름」과 같은 승인이다(남의 글을 읽은 연결의 f2r_confirm이 원장 카드로 돌려지는 것과 같은 뜻).
+   * 확인하므로 「원장이 카드에서 직접 누름」과 같은 승인이다.
    */
   static boolean ownerDecision(String actor) {
     return "CHAT".equals(actor) || "USER".equals(actor);

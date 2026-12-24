@@ -1167,7 +1167,7 @@ class CodiAgentMcpTest {
     assertThat(CodiAgentMcp.geminiInGoogleApp("com.android.chrome", agent)).isFalse();
   }
 
-  // ===== 주입 방지 관문(보안 리뷰 2026-12-13): 남의 글을 읽은 연결·턴 =====
+  // ===== 외부 연결의 대화 확인(원장 지시 2026-12-24)과 코디 턴의 주입 방지(보안 리뷰 2026-12-13) =====
 
   final AuthenticatedPrincipal admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
   final McpOAuth.Identity external = new McpOAuth.Identity("ext", admin, Set.of(McpOAuth.COORD_DRAFT));
@@ -1190,77 +1190,27 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenOwnerAsksInClaudeAppWithoutReadingOthers_whenConfirming_thenRunsAsTodayAndOwnerGetsUndoCard() throws Exception {
-    // given: 원장이 Claude 앱에서 「출석 기록해」 → 초안 → 대화 동의 (남의 글을 읽지 않음)
+  void givenConnectorReadAnotherAssistantsPost_whenOwnerAgreesInChat_thenNoApprovalCardOnlyNoticeWithUndo() throws Exception {
+    // given: 원장이 Claude 앱에서 「출석 기록해」 → 초안 → 대화 동의. 같은 연결이 앞서 다른 AI의 비서방 글도 읽었다
     var inbox = inboxFor(bridge);
     when(access.requireAcademy(admin)).thenReturn(12L);
-    bridge.connectorObserve(external, "f2r_attendance_mark", json.createObjectNode(),
+    bridge.connectorObserve(external, McpAssistantRoomTools.READ, roomWith("AI_CONNECTOR"));
+    bridge.connectorObserve(external, "f2r_attendance_mark",
         Map.of("jobId", "job-1", "planHash", "hash-1", "status", "review_required"));
 
     // when
-    Object gate = bridge.connectorGate(external, "f2r_confirm", confirmArgs());
-    bridge.connectorObserve(external, "f2r_confirm", confirmArgs(), Map.of("jobId", "job-1", "status", "completed",
+    bridge.connectorObserve(external, "f2r_confirm", Map.of("jobId", "job-1", "status", "completed",
         "summary", Map.of("student", "김○수", "occurredAt", "2026-12-13T15:00", "eventType", "CHECK_IN"),
         "message", "기록했습니다. 10분 안에는 f2r_undo로 취소할 수 있습니다."));
 
-    // then: 관문은 비켜 서고(그대로 실행), 원장 코디 화면에 알림과 「기록 취소」 카드가 올라간다
-    assertThat(gate).isNull();
+    // then: 승인 카드는 없고(대화에서 끝), 원장 코디 화면에 알림과 「기록 취소」 카드만 올라간다
     verify(inbox, never()).store(any(), anyLong(), any(), any(), any());
+    verify(inbox, never()).store(any(), anyLong(), any());
     verify(inbox).post(eq(admin), eq(12L), argThat(text -> text.contains("연결한 AI가 대화에서 확인받아 기록했어요")
             && text.contains("김○수") && text.contains("10분")),
         argThat(cards -> cards.size() == 1 && cards.getFirst().tool().equals(CodiAgentMcp.UNDO_CARD)
             && cards.getFirst().grant().equals("ext")
             && cards.getFirst().arguments().path("jobId").asText().equals("job-1")));
-  }
-
-  @Test
-  void givenConnectorReadAnotherAssistantsPost_whenConfirming_thenHeldForOwnerCardAndNotExecuted() throws Exception {
-    // given: 외부 연결이 다른 AI의 비서방 글을 읽은 뒤 초안을 만들었다
-    var inbox = inboxFor(bridge);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    when(oauth.base()).thenReturn("https://example.invalid");
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-    bridge.connectorObserve(external, "f2r_attendance_mark", json.createObjectNode(),
-        Map.of("jobId", "job-1", "planHash", "hash-1"));
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "출결 초안"), "approvalUrl", "https://example.invalid/a"));
-
-    // when
-    var held = json.valueToTree(bridge.connectorGate(external, "f2r_confirm", confirmArgs()));
-
-    // then: 기록하지 않고, 같은 jobId·planHash의 확인을 원장 승인 카드로 올린다
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    assertThat(held.path("recorded").asBoolean(true)).isFalse();
-    assertThat(held.path("message").asText()).contains("코디 앱", "기록하지 않았");
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
-        && cards.getFirst().tool().equals("f2r_confirm") && cards.getFirst().grant().equals("ext")
-        && cards.getFirst().arguments().equals(confirmArgs())), anyString(), anyString());
-  }
-
-  @Test
-  void givenStudentLinkAskedInChat_whenConnectorReadNobodyElsesPost_thenLinkIsGivenAtOnceOtherwiseItGoesToTheOwnerCard() throws Exception {
-    // given
-    var inbox = inboxFor(bridge);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    var args = json.createObjectNode().put("ownerCard", false);
-    args.putArray("studentIds").add(50);
-    when(gateway.execute(eq(external), eq("f2r_student_invite"), any())).thenReturn(Map.of("jobId", "job-1",
-        "planHash", "hash-1", "status", "review_required", "summary", Map.of("title", "학생 링크 만들기")));
-
-    // when: 원장이 시킨 보통 대화
-    Object plain = bridge.connectorGate(external, "f2r_student_invite", args);
-    // when: 다른 AI의 비서방 글을 읽은 뒤의 대화
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-    var held = json.valueToTree(bridge.connectorGate(external, "f2r_student_invite", args));
-
-    // then: 보통 대화는 관문이 비켜 서고, 읽은 뒤에는 모델이 ownerCard=false를 넣어도 링크 대신 초안과 원장 카드가 된다
-    assertThat(plain).isNull();
-    assertThat(held.path("jobId").asText()).isEqualTo("job-1");
-    verify(gateway, times(1)).execute(eq(external), eq("f2r_student_invite"),
-        argThat(sent -> sent.path("ownerCard").asBoolean(false)));
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
-        && cards.getFirst().tool().equals("f2r_confirm")), anyString(), anyString());
   }
 
   @Test
@@ -1279,100 +1229,19 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenConnectorReadOthersPost_whenItDraftsExamAssignment_thenOwnerCardAppearsAtOnceAndConfirmDoesNotDuplicateIt() throws Exception {
-    // given: 다른 AI의 비서방 글을 읽은 외부 연결 (실사용 2026-12-12: f2r_confirm 전에는 카드가 없었다)
-    var inbox = inboxFor(bridge);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    when(oauth.base()).thenReturn("https://example.invalid");
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-
-    // when: 시험 배정 초안을 만든다(아직 f2r_confirm 없음)
-    bridge.connectorObserve(external, "f2r_exam_assign", json.createObjectNode(), Map.of("jobId", "job-1", "planHash", "hash-1",
-        "status", "review_required", "summary", Map.of("title", "예비고1 반 · 예비고1 모의고사 1부 · 2명")));
-
-    // then: 같은 jobId·planHash의 확인 카드가 바로 올라간다
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
-        && cards.getFirst().tool().equals("f2r_confirm") && cards.getFirst().arguments().equals(confirmArgs())),
-        anyString(), anyString());
-
-    // when: 나중에 AI가 f2r_confirm을 부른다
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "예비고1 반 · 예비고1 모의고사 1부 · 2명")));
-    var held = json.valueToTree(bridge.connectorGate(external, "f2r_confirm", confirmArgs()));
-
-    // then: 여전히 원장 버튼을 기다리고, 카드는 하나뿐이다
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    assertThat(held.path("reviewUrl").asText()).isEqualTo("https://example.invalid/codi");
-    verify(inbox, org.mockito.Mockito.times(1)).store(any(), anyLong(), any(), any(), any());
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-  }
-
-  @Test
-  void givenUntaintedConnection_whenItDrafts_thenNoOwnerCardIsPosted() throws Exception {
-    // given: 남의 글을 읽지 않은 연결
-    var inbox = inboxFor(bridge);
-
-    // when
-    bridge.connectorObserve(external, "f2r_exam_assign", json.createObjectNode(),
-        Map.of("jobId", "job-1", "planHash", "hash-1", "status", "review_required"));
-
-    // then: 평소처럼 대화 동의 → f2r_confirm 흐름(카드 없음)
-    verifyNoInteractions(inbox);
-  }
-
-  @Test
-  void givenConnectorReadLinkAssistantPost_whenConfirmingLater_thenNeverSelfConfirms() throws Exception {
-    // given: 비서 링크(AI_LINK) 글을 읽고 20분 뒤 초안을 만들고, 읽은 지 31분(연결 표시가 풀린 뒤)에 확인하려 한다
-    var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-13T01:00:00Z"));
-    var timed = new CodiAgentMcp(oauth, gateway, access, json, now::get);
-    var inbox = inboxFor(timed);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    timed.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_LINK"));
-    now.set(now.get().plus(Duration.ofMinutes(20)));
-    timed.connectorObserve(external, "f2r_attendance_mark", json.createObjectNode(), Map.of("jobId", "job-1", "planHash", "hash-1"));
-    now.set(now.get().plus(Duration.ofMinutes(11)));
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "출결 초안")));
-
-    // when
-    var held = json.valueToTree(timed.connectorGate(external, "f2r_confirm", confirmArgs()));
-
-    // then
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.getFirst().tool().equals("f2r_confirm")), anyString(), anyString());
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-  }
-
-  @Test
-  void givenHeldDraftAlreadyHandled_whenConfirming_thenNoCardAndNormalConfirmAnswers() throws Exception {
-    // given: 읽음 상태지만 초안은 이미 기록·만료됨 → 원래 확인 흐름(이미 기록됨·만료 안내)에 맡긴다
-    var inbox = inboxFor(bridge);
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("RELAYED"));
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1", "status", "completed"));
-
-    // when
-    Object gate = bridge.connectorGate(external, "f2r_confirm", confirmArgs());
-
-    // then
-    assertThat(gate).isNull();
-    verifyNoInteractions(inbox);
-  }
-
-  @Test
-  void givenOtherToolsOrCodiCardApproval_whenGateChecked_thenOnlyConnectorConfirmIsGated() throws Exception {
-    // given: 읽음 상태의 외부 연결
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-
-    // when / then: 확인이 아닌 도구는 관문이 없다
-    assertThat(bridge.connectorGate(external, "f2r_student_search", json.createObjectNode())).isNull();
-    // when / then: 원장이 코디 카드에서 누른 확인은 관문 없이 실행된다(approve → gateway.execute)
+  void givenCodiCard_whenOwnerApproves_thenConfirmRuns() throws Exception {
+    // given: 원장의 코디 대화에 올라온 확인 카드
     when(oauth.refreshTicketIdentity("ext")).thenReturn(external);
     when(access.requireAcademy(admin)).thenReturn(12L);
     var scoped = new McpOAuth.Identity("ext", admin.forCodiAcademy(12L), external.scopes());
     when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_confirm")));
     when(gateway.execute(scoped, "f2r_confirm", confirmArgs())).thenReturn(Map.of("status", "completed"));
     when(gateway.redact(any())).thenAnswer(call -> call.getArgument(0));
+
+    // when
     bridge.approve(admin, 12, "ext", new CodiAgentMcp.Decision("d1", "ext", "f2r_confirm", confirmArgs(), "출결"));
+
+    // then
     verify(gateway).execute(scoped, "f2r_confirm", confirmArgs());
   }
 
