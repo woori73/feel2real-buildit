@@ -372,4 +372,15 @@ class EasySiteCollectionServiceTest {
     // then
     assertThat(text).isEqualTo("새로 넣을 2건 · 1,234,000원 / 이미 장부에 있어 제외 0건 · 0원");
   }
+
+  @Test
+  @DisplayName("given 원장 계정 when 서버 접속 확인 then 관리자만이라 거절한다")
+  void givenTutor_whenCheckSite_thenDenied() {
+    // given
+    var tutor = new AuthenticatedPrincipal(5L, "tutor", "TUTOR");
+
+    // when / then
+    org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.access.AccessDeniedException.class,
+        () -> service.checkSite(tutor, "CREFIA_CARDSALES"));
+  }
 }
