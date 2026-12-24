@@ -553,16 +553,23 @@ def subject_question(n, q):
 NEXT_H = 2600  # 쪽 끝 안내 한 줄과 여유
 
 
+def over(p, h, used, col, size):
+    """이 줄이 단을 넘는가. 단 끝 줄은 줄 사이 간격이 잘려도 된다."""
+    return used + h - size * (p.ls - 100) / 100 > col["deep"] if p.flow else used + h > col["room"]
+
+
 def place(units, first, size):
     """덩어리를 단에 차례로 놓는다. [단마다 {used, units, full}]와 갈라진 문항 이름을 돌려준다."""
-    cols = [{"room": first, "used": 0, "units": [], "full": False}]
-    rooms = lambda k: (first if k < 2 else COL_H) - (NEXT_H if LOOK.next and k % 2 else 0)
+    # room: 문항을 놓는 높이. deep: 지문이 저절로 다음 단으로 넘어가는 실제 높이
+    column = lambda k: {"room": (first if k < 2 else COL_H) - (NEXT_H if LOOK.next and k % 2 else 0),
+                        "deep": first if k < 2 else COL_H + 1000, "used": 0, "units": [], "full": False}
+    cols = [column(0)]
     split = []
 
     def fresh(p):
         p.brk = "page" if len(cols) % 2 == 0 else "column"
         cols[-1]["end"] = p
-        cols.append({"room": rooms(len(cols)), "used": 0, "units": [], "full": False})
+        cols.append(column(len(cols)))
     for u in units:
         for p in u.paras:
             p.brk = ""
@@ -597,9 +604,9 @@ def place(units, first, size):
                     fresh(p)
             cols[-1]["used"] += p.prev
             for h in p.lines:
-                if cols[-1]["used"] + h > cols[-1]["room"]:
+                if over(p, h, cols[-1]["used"], cols[-1], size):
                     cols[-1]["full"] = True
-                    cols.append({"room": rooms(len(cols)), "used": 0, "units": [], "full": False})
+                    cols.append(column(len(cols)))
                 cols[-1]["used"] += h
             cols[-1]["used"] += p.next
         cols[-1]["units"].append(u)
@@ -622,7 +629,7 @@ def spread(cols):
             c["used"] += max(0, extra)
 
 
-def locate(units, cols):
+def locate(units, cols, size):
     """문단마다 단 안의 세로 자리."""
     k = y = 0
     for p in (p for u in units for p in u.paras):
@@ -631,7 +638,7 @@ def locate(units, cols):
         p.y, p.full_at = y, -1
         y += p.prev
         for i, h in enumerate(p.lines):
-            if p.flow and y + h > cols[k]["room"]:
+            if p.flow and over(p, h, y, cols[k], size):
                 k, y, p.full_at = k + 1, 0, i
             y += h
         y += p.next
@@ -662,7 +669,7 @@ def fit(make, first):
                 break
     spread(best[3])
     go_on(best[2], best[3])
-    locate(best[2], best[3])
+    locate(best[2], best[3], best[1])
     return best
 
 
@@ -673,8 +680,9 @@ def go_on(units, cols):
             continue
         p = Para([(LOOK.next, Char(font=GOTHIC, bold=True))], "RIGHT", 130, keep=False)
         measure(p, COL_W, 1000)
-        c["room"] += NEXT_H
-        p.prev = max(0, int(c["room"] - 1100 - p.height - c["used"]))
+        p.prev = int(c["room"] + NEXT_H - 1100 - p.height - c["used"])
+        if p.prev < 0:
+            continue
         p.height += p.prev
         at = next(k for k, u in enumerate(units) if any(x is c["end"] for x in u.paras))
         i = next(i for i, x in enumerate(units[at].paras) if x is c["end"])

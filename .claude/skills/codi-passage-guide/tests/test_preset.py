@@ -136,3 +136,19 @@ def test_given_lead_that_looks_like_a_number_when_build_then_not_counted_twice()
     q.pop("options"), q.update(id="서답 1", answer="글", lines=1)
     # when / then
     assert hwpx.build(d)["problems"] == []
+
+
+def test_given_passage_reaching_the_column_end_when_place_then_box_after_it_moves_to_next_page():
+    # given: 지문이 안내 줄 자리까지 내려오면 그 뒤 묶음은 직접 다음 쪽으로 넘긴다
+    hwpx.dress(preset.Look(**PRESET["layout"]))
+    units = hwpx.read(exam(1))["make"]()
+    line = 1600
+    height = sum(hwpx.measure(p, hwpx.COL_W, 1000) for p in units[0].paras[:2])
+    filler = hwpx.Unit([hwpx.Para([], prev=hwpx.COL_H - height - line, keep=False)], "빈 자리")
+    filler.paras[0].prev -= hwpx.measure(hwpx.Para([]), hwpx.COL_W, 1000)
+    page = hwpx.Unit([hwpx.Para([], prev=hwpx.COL_H - 5000, keep=False)], "앞 단")
+    # when
+    cols, _ = hwpx.place([page, filler, *units], hwpx.COL_H, 1000)
+    # then
+    after = units[0].paras[2:]
+    assert after[0].brk == "page" and len(cols) == 3 and not cols[1]["full"]
