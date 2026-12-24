@@ -17,9 +17,10 @@ class FakeBrainTest(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
 
-    def ask(self, key, stream=True):
-        request = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}{fake_brain.PATH}",
-                                         json.dumps({"stream": stream, "messages": []}).encode(), {"Authorization": key})
+    def ask(self, key, stream=True, path=fake_brain.PATH, body=None, origin=True):
+        home = f"http://127.0.0.1:{self.server.server_port}"
+        request = urllib.request.Request(home + path, json.dumps(body or {"stream": stream, "messages": []}).encode(),
+                                         {"Authorization": key} | ({"Origin": home} if origin else {}))
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request) as response:
             return response.read().decode()
 
@@ -31,6 +32,15 @@ class FakeBrainTest(unittest.TestCase):
 
     def test_given_no_streaming_when_asked_then_json_is_returned(self):
         self.assertEqual("tool_use", json.loads(self.ask(fake_brain.KEY, stream=False))["stop_reason"])
+
+    def test_given_no_origin_when_asked_then_it_is_refused_like_the_live_server(self):
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.ask(fake_brain.KEY, origin=False)
+        self.assertEqual(403, refused.exception.code)
+
+    def test_given_the_one_time_code_when_traded_then_the_test_key_comes_back(self):
+        answer = self.ask("", path=fake_brain.TOKEN, body={"code": "one-time"})
+        self.assertEqual(fake_brain.KEY, "Bearer " + json.loads(answer)["key"])
 
     def test_given_another_key_when_asked_then_it_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as refused:

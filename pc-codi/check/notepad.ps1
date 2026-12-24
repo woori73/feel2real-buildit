@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Out | Out-Null
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class CodiCheck {
@@ -59,3 +59,52 @@ try {
     Write-Host "통과: 메모장에 한글이 적혔고 작업이 끝났습니다."
 }
 finally { Stop-Process $brain -ErrorAction SilentlyContinue }
+
+# 3. 사람처럼: 로그인 단추 → 브라우저 → 시키기 → 메모장 → 「끄기」. 첫 실사용(2026-12-24)에서 막힌 길 그대로 확인한다.
+function Find-Button($process, $name) {
+    $ui = [Windows.Automation.AutomationElement]
+    $and = New-Object Windows.Automation.AndCondition(
+        (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)),
+        (New-Object Windows.Automation.PropertyCondition($ui::NameProperty, $name)),
+        (New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))
+    for ($i = 0; $i -lt 30; $i++) {
+        foreach ($window in $ui::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)))) {
+            $button = $window.FindFirst("Descendants", $and)
+            if ($button -and -not $button.Current.IsOffscreen) { return $button }
+        }
+        Start-Sleep 1
+    }
+    Save-Screen "$Out/no-button.png"
+    throw "「$name」 단추를 찾지 못했습니다."
+}
+function Press($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+Remove-Item Env:BENSON_API_KEY, Env:BENSON_PROVIDER
+$port = 18766
+$env:CODI_TEST_SERVER = "http://127.0.0.1:$port"
+$brain = Start-Process python -ArgumentList @("$PSScriptRoot/fake_brain.py", $port, "`"$text`"") -PassThru -NoNewWindow -RedirectStandardOutput "$Out/person-brain.log" -RedirectStandardError "$Out/person-brain-error.log"
+$codi = $null
+try {
+    Start-Sleep 2
+    $codi = Start-Process $Exe -PassThru
+    $null = $codi.Handle
+    Press (Find-Button $codi "F2R로 로그인")
+    for ($i = 0; $i -lt 60 -and -not ((Get-Content "$Out/person-brain.log" -Raw -Encoding utf8) -match "열쇠를 줌"); $i++) { Start-Sleep 1 }
+    Start-Sleep 3
+    Save-Screen "$Out/signed-in.png"
+    [Windows.Forms.SendKeys]::SendWait("메모장에 인사말을 적어 줘{ENTER}")
+    for ($i = 0; $i -lt 60 -and -not ([CodiCheck]::NotepadText().Contains($text)); $i++) { Start-Sleep 1 }
+    Start-Sleep 4
+    Save-Screen "$Out/after-work.png"
+    if (-not [CodiCheck]::NotepadText().Contains($text)) { throw "로그인한 뒤 시킨 일이 되지 않았습니다." }
+    Write-Host "통과: 로그인하고 시킨 일이 됐습니다."
+    Press (Find-Button $codi "끄기")
+    if (-not $codi.WaitForExit(15000)) { throw "「끄기」를 눌러도 꺼지지 않습니다." }
+    Write-Host "통과: 「끄기」로 꺼졌습니다."
+}
+finally {
+    Get-Content "$Out/person-brain.log" -Encoding utf8
+    Stop-Process $brain -ErrorAction SilentlyContinue
+    if ($codi -and -not $codi.HasExited) { Stop-Process $codi }
+}

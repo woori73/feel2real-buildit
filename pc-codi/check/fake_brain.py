@@ -2,8 +2,10 @@
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 PATH = "/api/pc-hand/v1/messages"
+TOKEN = "/api/pc-hand/token"
 KEY = "Bearer f2rpc_test"
 
 
@@ -42,8 +44,29 @@ def make_handler(text, log):
     state = {"turn": 0}
 
     class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            """로그인 화면 자리: 사람이 단추를 누른 것처럼 일회용 코드를 바로 PC로 돌려준다."""
+            url = urlsplit(self.path)
+            if url.path != "/codi/pc":
+                self.send_error(404)
+                return
+            asked = parse_qs(url.query)
+            log("로그인 화면")
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{int(asked['port'][0])}/codi?code=one-time&state={asked['state'][0]}")
+            self.end_headers()
+
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            # 운영 서버는 어디서 온 요청인지(Origin) 적지 않은 쓰기를 403으로 막는다. 2026-12-24 첫 실사용이 여기서 막혔다.
+            if self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
+                log(f"출처 없음: {self.path}")
+                self.send_error(403)
+                return
+            if self.path == TOKEN and body.get("code") == "one-time":
+                log("열쇠를 줌")
+                self.reply("application/json", json.dumps({"key": KEY.removeprefix("Bearer ")}).encode())
+                return
             if self.path != PATH or self.headers.get("Authorization") != KEY:
                 log(f"거절: {self.path}")
                 self.send_error(401)
@@ -58,6 +81,9 @@ def make_handler(text, log):
                 data = json.dumps({"id": "msg_test", "type": "message", "role": "assistant", "model": "test",
                                    "content": [{"type": "tool_use", "id": "toolu_test", "name": "execute_batch", "input": answer}],
                                    "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}}).encode()
+            self.reply(kind, data)
+
+        def reply(self, kind, data):
             self.send_response(200)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
