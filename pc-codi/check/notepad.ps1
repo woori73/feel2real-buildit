@@ -211,7 +211,9 @@ try {
     Write-Host "두 번째: $($again.report | ConvertTo-Json -Depth 5)"
     if ($again.report.status -ne "DONE" -or -not [CodiCheck]::NotepadText().Contains("둘째 줄")) { throw "두 번째 일이 되지 않았습니다." }
     Start-Sleep 9
-    Press (Find-Button $codi "공유 끝")
+    $end = Find-Button $codi "공유 끝"
+    if ($end.Current.BoundingRectangle.Right -gt $half) { throw "막대가 일하는 창을 가립니다: $($end.Current.BoundingRectangle)" }
+    Press $end
     Start-Sleep 1
     Save-Screen "$Out/share-ended.png"
     Write-Host "통과: 구독 클로드 자리에서 앱을 열고 글을 썼습니다."
