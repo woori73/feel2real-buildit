@@ -427,4 +427,23 @@ class CodiStudentModelsTest {
     assertThat(blank).isNull();
     assertThat(failed).isNull();
   }
+
+  @Test
+  void givenOpenAiQuotaUsedUp_whenStudentAsks_thenItThrowsSoCallerCanSwitchToHaiku() throws Exception {
+    // given: 사용 한도 소진은 안내 글(정상 답)이 아니라 예외로 와야 학생 코디가 하이쿠로 넘길 수 있다.
+    server.removeContext("/v1/responses");
+    server.createContext("/v1/responses", exchange -> {
+      byte[] out = "{\"error\":{\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}".getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(429, out.length);
+      try (var stream = exchange.getResponseBody()) { stream.write(out); }
+    });
+    var chatGpt = openAi();
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), chatGpt, engine);
+    // when
+    var failure = org.assertj.core.api.Assertions.catchThrowable(
+        () -> models.reply(INSTRUCTIONS, List.of(), "affect 뜻", null, null, claudeParams));
+    // then
+    assertThat(CodiQuota.isExhausted(failure)).isTrue();
+    assertThat(models.replyWithOpenAi("sol", INSTRUCTIONS, List.of(), "affect 뜻", null, null, null)).isNull();
+  }
 }

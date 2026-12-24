@@ -48,6 +48,13 @@ async function mockApi(page, asked, started) {
   });
 }
 
+// 「내 시험」은 더보기 안에 있다(홈은 지금 할 것 하나만).
+async function openMenu(page, name) {
+  await page.locator('.sc-tab[data-go="more"]').click();
+  await page.locator('.sc-tile[data-go="' + name + '"]').click();
+}
+const openExams = page => openMenu(page, 'study');
+
 test('given 배정된 iBT 세트와 제출한 TOEIC 세트 when 학생 코디를 열면 then 내 시험 목록과 틀린 문제 묻기가 보인다', async ({ page }) => {
   // given
   const asked = []; const started = [];
@@ -55,6 +62,8 @@ test('given 배정된 iBT 세트와 제출한 TOEIC 세트 when 학생 코디를
 
   // when
   await page.goto('/student');
+  await expect(page.locator('#scNowExam')).toHaveText('2학년 디지털 모의고사 2회'); // 배정된 시험은 홈에서 먼저 권한다
+  await openExams(page);
 
   // then
   const box = page.locator('#scExams');
@@ -84,6 +93,7 @@ test('given 배정된 iBT 세트 when 시험 보기를 누르면 then 기존 tp-
   await page.goto('/student');
   await expect(page.locator('#scExams li')).toHaveCount(3);
   await page.waitForLoadState('networkidle');
+  await openExams(page);
 
   // when
   await page.locator('#scExams li').first().getByRole('button', { name: '시험 보기' }).click();
@@ -124,6 +134,7 @@ test('영어 한 과목만 배정된 학생이 홈에서 제출하고 틀린 7�
     return r.fulfill({ status: 403 });
   });
   await page.goto('/student');
+  await openExams(page);
   // 자기 학원 주소가 내려오지 않으면 다른 학원으로 보내지 않고 버튼을 숨긴다.
   await expect(page.locator('#scAcademyUrl')).toBeHidden();
   await expect(page.locator('#scExams li')).toHaveCount(1);
@@ -181,6 +192,7 @@ test('설치 주소와 아이콘을 확인하고 시험 목록 조회가 끊기�
     expect(icon.src).toMatch(/^\/img\/pwa\//);
     expect((await page.request.get(icon.src)).ok()).toBeTruthy();
   }
+  await openExams(page);
   await page.getByRole('button',{name:'다시 불러오기'}).click();
   await expect(page.locator('#scExams li')).toHaveCount(3);
 });
@@ -189,6 +201,7 @@ test('given 다른 학원 학생 when 홈을 열면 then 자기 학원 홈페이
   await mockApi(page, [], []);
   await page.route('**/api/naesintest/app/codi/home', r => r.fulfill({ json: { ...home, academyUrl: 'https://other.feel2real.co.kr/' } }));
   await page.goto('/student');
+  await openExams(page);
   await expect(page.getByRole('link', { name: '학원 홈페이지' })).toHaveAttribute('href', 'https://other.feel2real.co.kr/');
 });
 
@@ -201,6 +214,7 @@ test('given 목록 조회 실패 when 다시 불러오기를 연달아 누르면
     return r.fulfill({ json: me });
   });
   await page.goto('/student');
+  await openExams(page);
   // 같은 버튼을 화면이 바뀌기 전에 두 번 누른 경우
   await page.getByRole('button', { name: '다시 불러오기' }).evaluate(b => { b.click(); b.click(); });
   await expect(page.locator('#scExams li')).toHaveCount(3);
@@ -278,7 +292,9 @@ test('given 폭 320px 휴대폰 when 시험 버튼까지 화면을 옮기면 the
   await page.goto('/student');
   await expect(page.locator('#scExams li')).toHaveCount(3);
   // when / then: 목록의 모든 버튼과 「정리해 줘」
-  for (const selector of ['#scExams li button', '#scDayLogSend']) {
+  for (const [name, selector] of [['study', '#scExams li button'], ['daylog', '#scDayLogSend']]) {
+    await openMenu(page, name);
+    await expect(page.locator(selector).first()).toBeVisible();
     const covered = await page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => {
       scrollTo(0, 0);
       e.scrollIntoView({ behavior: 'instant', block: 'end' });

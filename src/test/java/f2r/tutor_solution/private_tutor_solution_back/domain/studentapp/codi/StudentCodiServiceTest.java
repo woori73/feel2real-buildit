@@ -182,17 +182,72 @@ class StudentCodiServiceTest {
   }
 
   @Test
-  @DisplayName("given 학생 1명 오늘 몫(700원)을 다 씀 when 묻거나 답 비교를 하면 then 429 「오늘 코디 몫」이고 모델을 부르지 않는다")
+  @DisplayName("given 학생 1명 오늘 몫(700원)을 다 씀 when 사진 풀이나 답 비교를 하면 then 429 「오늘 코디 몫」이고 모델을 부르지 않는다")
   void studentDailyCost() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
     when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
     // when / then
-    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.PHOTO, null, List.of(), new byte[] {1}))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429").hasMessageContaining("오늘 코디 몫");
     assertThatThrownBy(() -> service.compare(student(ME, CODE), null))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("오늘 코디 몫");
     verifyNoInteractions(models);
+  }
+
+  @Test
+  @DisplayName("given 오늘 몫(700원)을 다 씀 when 글로 물으면 then 막지 않고 하이쿠만 답한다")
+  void dayCostFullFallsBackToHaiku() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenReturn(tier("하이쿠 답", "haiku"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 오늘 몫을 다 쓰고 하이쿠도 못 씀 when 글로 물으면 then 비싼 자리로 넘어가지 않고 429")
+  void dayCostFullWithoutHaikuStops() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("오늘 코디 몫");
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 테라가 답하지 못함 when 글로 물으면 then 하이쿠가 이어서 답한다")
+  void blockedTerraFallsBackToHaiku() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "막힘"));
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenReturn(tier("하이쿠 답", "haiku"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+  }
+
+  @Test
+  @DisplayName("given 테라(light)가 답함 when 비용을 적으면 then 사진 풀이 단가가 아니라 대화 단가로 센다")
+  void terraTextUsesLightRate() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("답", "light"));
+    // when
+    service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(9000);
   }
 
   @Test
@@ -441,7 +496,7 @@ class StudentCodiServiceTest {
   void performanceChipShownWhenEnabled() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true, 700, 20000, "", "sol-model");
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, true, 700, 20000, "", "sol-model");
     var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.systemDefaultZone());
     // when
@@ -533,7 +588,7 @@ class StudentCodiServiceTest {
   /** 하이쿠→솔 전환 서비스: 2026-12-29(한국 날짜)부터, 지금은 주어진 시각. */
   private StudentCodiService haikuSolAt(String instant) {
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, false, 700, 20000,
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000,
         "2026-12-29", "sol-model");
     return new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.fixed(java.time.Instant.parse(instant), java.time.ZoneOffset.UTC));
@@ -585,8 +640,25 @@ class StudentCodiServiceTest {
     assertThat(answer.text()).isEqualTo("정답은 e-2");
     var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
     verify(usage).record(event.capture());
-    assertThat(event.getValue().costMilliwon()).isEqualTo(27000 + 9000);
+    assertThat(event.getValue().costMilliwon()).isEqualTo(27000 + 900);
     assertThat(event.getValue().inputTokens()).isEqualTo(2000);
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 하이쿠가 넘겼는데 솔·테라가 모두 막힘 when 물으면 then 하이쿠가 넘기지 않고 직접 답한다")
+  void blockedSolAndTerraReturnToHaiku() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"), tier("하이쿠 답", "haiku"));
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "막힘"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(900 + 900);
   }
 
   @Test

@@ -57,10 +57,14 @@ test('given 초대 링크로 들어온 학생 when 동의하고 칩 하나를 �
   await page.locator('#scConsentBtn').click();
 
   // then
-  await expect(page.locator('#scCards li')).toHaveCount(2);
+  await expect(page.locator('#scNow [data-now]:visible')).toHaveCount(1); // 지금 할 것은 하나만
+  await expect(page.locator('#scNowNext')).toContainText('1/2');
+  await page.locator('#scNowNext').click();
   await expect(page.locator('#scCards')).toContainText('시험 D-12');
+  await page.locator('.sc-tab[data-go="more"]').click();
   await page.getByRole('button', { name: '오늘 할 공부', exact: true }).click();
   await expect(page.locator('#scLog')).toContainText('오늘은 관계대명사 5문제부터 풀자!');
+  await page.locator('.sc-tab[data-go="more"]').click();
   await expect(page.locator('#scLimit')).toContainText('1 / 60');
   await page.getByRole('button', { name: '시험까지 며칠?' }).click();
   await expect(page.locator('#scLog')).toContainText('D-12');
@@ -74,7 +78,9 @@ test('given 360px 화면에 글자 200% when 첫 화면을 보면 then 가로로
   await page.goto('/student');
   await page.getByLabel('만 14세 이상').check();
   await page.locator('#scConsentBtn').click();
-  await expect(page.locator('#scCards li')).toHaveCount(2);
+  await expect(page.locator('#scNow [data-now]:visible')).toHaveCount(1);
+  await noHorizontalScroll(page);
+  await page.locator('.sc-tab[data-go="more"]').click();
 
   // when
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -95,23 +101,25 @@ test('given 처음 들어온 학생 when 시작하기를 누르고 바로 학원
   // when
   await page.getByLabel('만 14세 이상').check();
   await page.locator('#scConsentBtn').click();
-  await page.locator('.sc-tab[data-go="academy"]').click();
+  await page.locator('.sc-tab[data-go="more"]').click();
+  await page.locator('.sc-tile[data-go="academy"]').click();
 
   // then
   await expect(page.locator('#scMaterials')).toBeVisible();
   await expect(page.locator('#scCoach')).toBeVisible();
-  await page.locator('.sc-tab[data-go="admissions"]').click();
+  await page.locator('.sc-tab[data-go="more"]').click();
+  await page.locator('.sc-tile[data-go="admissions"]').click();
   await expect(page.locator('#scAdmissions')).toBeVisible();
 });
 
-test('given 동의한 학생 when 더보기의 비서 앱 안내를 열면 then 홈의 8개 목록에서 설치 화면으로 이어진다', async ({ page }) => {
+test('given 동의한 학생 when 더보기의 비서 앱 안내를 열면 then 비서 앱 8개 목록에서 설치 화면으로 이어진다', async ({ page }) => {
   // given
   const events = [];
   await mockApi(page, events);
   await page.goto('/student');
   await page.getByLabel('만 14세 이상').check();
   await page.locator('#scConsentBtn').click();
-  await expect(page.locator('#scCards li')).toHaveCount(2);
+  await expect(page.locator('#scHome')).toBeVisible();
   // when
   await page.locator('.sc-tab[data-go="more"]').click();
   await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
@@ -195,7 +203,7 @@ test('given 아이폰으로 링크를 연 학생 when 화면이 열리면 then �
   expect(page.url()).not.toContain(key);
 });
 
-test('given 학원에 온 학생 when 「등원」을 누르면 then 시각이 보이고 다시 누를 수 없다', async ({ page }) => {
+test('given 학원에 온 학생 when 「등원」을 누르면 then 시각이 보이고 다음에는 하원만 보인다', async ({ page }) => {
   // given
   await mockApi(page, []);
   page.on('dialog', d => d.accept());
@@ -205,8 +213,9 @@ test('given 학원에 온 학생 when 「등원」을 누르면 then 시각이 �
   // when
   await page.getByRole('button', { name: '등원', exact: true }).click();
   // then
-  await expect(page.locator('#scAttendanceText')).toContainText('등원 16:05');
-  await expect(page.getByRole('button', { name: '등원', exact: true })).toBeDisabled();
+  await expect(page.locator('#scNowDone')).toContainText('등원 16:05');
+  await expect(page.getByRole('button', { name: '등원', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: '하원', exact: true })).toBeVisible();
   await noHorizontalScroll(page);
 });
 
@@ -217,6 +226,8 @@ test('given 수업을 마친 학생 when 배운 것과 숙제를 적어 보내�
   await page.getByLabel('만 14세 이상').check();
   await page.locator('#scConsentBtn').click();
   // when
+  await page.locator('.sc-tab[data-go="more"]').click();
+  await page.locator('.sc-tile[data-go="daylog"]').click();
   await page.getByLabel('오늘 배운 것과 숙제').fill('관계대명사 배웠고 숙제는 워크북 40쪽');
   await page.getByRole('button', { name: '정리해 줘' }).click();
   // then
@@ -234,6 +245,8 @@ test('given 학원에서 채점한 학생 when 기록을 열고 알려 달라고
   await page.getByLabel('만 14세 이상').check();
   await page.locator('#scConsentBtn').click();
   // when
+  await page.locator('.sc-tab[data-go="more"]').click();
+  await page.locator('.sc-tile[data-go="records"]').click();
   await page.locator('#scGradingBox > summary').click();
   await page.locator('.sc-graded > summary').click();
   await page.locator('#scAttendBox > summary').click();
@@ -269,11 +282,11 @@ test('given ' + how + ' 학생 when 「등원」을 누르면 then 알림 등록
   await page.goto('/student');
   await page.getByLabel('만 14세 이상').check();
   await page.locator('#scConsentBtn').click();
-  await expect(page.locator('#scPush')).toBeVisible();
+  await expect(page.locator('#scPush')).not.toHaveAttribute('hidden');
   // when
   await page.locator('[data-attendance="CHECK_IN"]').click();
   // then
-  await expect(page.locator('#scAttendanceText')).toContainText('16:05');
+  await expect(page.locator('#scNowDone')).toContainText('16:05');
   await expect.poll(() => saved.length).toBe(expected);
   expect(await page.evaluate(() => window.asked)).toBe(off ? 0 : 1);
 });
@@ -304,4 +317,54 @@ for (const signedIn of [true, false]) test('given ' + (signedIn ? '로그인한'
   // then
   if (signedIn) await expect(page.locator('#naExams')).toBeVisible();
   else await expect(page).toHaveURL(/\/student$/);
+});
+
+test('given 숙제와 선생님 글이 있는 학생 when 홈을 쓰면 then 하나씩 보이고 선생님께 할 말은 고른 뒤에만 간다', async ({ page }) => {
+  // given
+  await mockApi(page, []);
+  const sent = [], asked = [];
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  let letters = [{ id: 5, mine: false, body: '오늘 관계대명사 잘했어!', at: day + 'T17:40:00', read: true }];
+  await page.route('**/api/naesintest/app/codi/messages', r => {
+    if (r.request().method() === 'POST') {
+      const body = r.request().postDataJSON().body; sent.push(body);
+      letters = letters.concat({ id: 6 + letters.length, mine: true, body, at: day + 'T17:45:00', read: false });
+    }
+    return r.fulfill({ json: letters });
+  });
+  await page.route('**/api/naesintest/app/codi/messages/homework', r => r.fulfill({ json: { text: '워크북 40쪽', date: '2026-12-24', state: r.request().method() === 'POST' ? 'TOLD' : null } }));
+  await page.route('**/api/naesintest/app/codi/attendance', r => r.fulfill({ json: { checkIn: '16:05', checkOut: null, classDay: true } }));
+  await page.route('**/api/naesintest/app/codi/ask', r => { asked.push(1); return r.fulfill({ json: { text: '좋아!', usedToday: 1, dailyLimit: 60 } }); });
+  await page.goto('/student');
+  await page.getByLabel('만 14세 이상').check();
+  await page.locator('#scConsentBtn').click();
+
+  // when / then: 선생님 글 → 숙제 → 하원
+  await expect(page.locator('#scNow [data-now]:visible')).toHaveAttribute('data-now', 'letter');
+  await page.getByRole('button', { name: '답하기' }).click();
+  await page.getByPlaceholder('선생님께 답하기').fill('감사합니다!');
+  await expect(page.locator('#scToTeacher')).toBeVisible(); // 쓰는 동안에도 누구에게 가는지 보인다
+  await page.locator('#scText').press('Enter');
+  await expect(page.locator('#scLog')).toContainText('감사합니다!');
+  await expect(page.locator('#scLog')).toContainText('오늘 관계대명사 잘했어!'); // 선생님 글도 같은 대화창에
+  expect(sent.splice(0)).toEqual(['감사합니다!']);
+  await expect(page.locator('#scNow [data-now]:visible')).toHaveAttribute('data-now', 'homework');
+  await page.getByRole('button', { name: '다 했어요' }).click();
+  await expect(page.locator('#scNow [data-now]:visible')).toHaveAttribute('data-now', 'attendance');
+
+  // when / then: 선생님께 할 말은 고르기 전에 아무 데도 가지 않는다
+  await page.locator('#scText').fill('선생님 3번 같이 풀고 싶어요');
+  await page.locator('#scText').press('Enter');
+  await expect(page.locator('#scLog')).toContainText('선생님께 보낼까?');
+  expect(sent.length + asked.length).toBe(0);
+  await page.getByRole('button', { name: '선생님께 보내기' }).last().click();
+  await expect(page.locator('#scLog')).toContainText('선생님 3번 같이 풀고 싶어요선생님께 보냄');
+  expect(sent).toEqual(['선생님 3번 같이 풀고 싶어요']);
+
+  // when / then: 말에 맞는 숨은 기능 하나를 권한다
+  await page.locator('#scText').fill('내 학습 기록 보고 싶어');
+  await page.locator('#scText').press('Enter');
+  await page.getByRole('button', { name: '내 학습 기록 보기' }).click();
+  await expect(page.locator('#scRecords')).toBeVisible();
+  await noHorizontalScroll(page);
 });

@@ -42,8 +42,8 @@ buildit:
   student-codi:
     # 원장용 앱(/teacher) 「학생 화면 보기」가 여는 연습 학생 번호(실제 학생이 아님).
     preview-student-id: ${STUDENT_CODI_PREVIEW_STUDENT_ID:50}
-    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-13: 30회.
-    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:30}
+    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-24: 50회(하루·한 달 비용 한도는 그대로).
+    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:50}
     # 원본 사용 기록 보관: 파일럿 끝 + retention-days. 주간 집계 숫자는 남는다.
     pilot-end: ${STUDENT_CODI_PILOT_END:2027-02-28}
     retention-days: ${STUDENT_CODI_RETENTION_DAYS:90}
@@ -57,8 +57,10 @@ buildit:
     # 하이쿠·솔을 못 쓰면 예전 자리(codi.tier.*)가 이어서 답한다. 비우면 예전 그대로.
     haiku-sol-from: ${STUDENT_CODI_HAIKU_SOL_FROM:2026-12-29}
     sol-model: ${STUDENT_CODI_SOL_MODEL:gpt-6.1-sol}
-    # 1인당 AI 비용 추정 단가(100만 토큰당 원). light = 대화, deep = 사진 풀이.
+    # 1인당 AI 비용 추정 단가(100만 토큰당 원). haiku = 하이쿠 5.5(공식 $0.10/$0.50, 1달러 1,500원, 2026-12-24 확인), light = 대화(예전 자리), deep = 사진 풀이.
     won-per-mtok:
+      haiku-input: ${STUDENT_CODI_WON_HAIKU_IN:150}
+      haiku-output: ${STUDENT_CODI_WON_HAIKU_OUT:750}
       light-input: ${STUDENT_CODI_WON_LIGHT_IN:1500}
       light-output: ${STUDENT_CODI_WON_LIGHT_OUT:7500}
       deep-input: ${STUDENT_CODI_WON_DEEP_IN:4500}

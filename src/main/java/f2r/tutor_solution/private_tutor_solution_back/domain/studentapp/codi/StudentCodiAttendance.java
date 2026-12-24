@@ -88,7 +88,17 @@ public class StudentCodiAttendance {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("checkIn", time(me, "CHECK_IN"));
     out.put("checkOut", time(me, "CHECK_OUT"));
+    out.put("classDay", classDay(me));
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(out);
+  }
+
+  /** 오늘이 이 학생의 수업 요일인가. 원장 현황판과 같은 규칙이며, 요일을 모르면 null. */
+  private Boolean classDay(StudentCodiService.Me me) {
+    LocalDate today = usage.todayKst();
+    return attendance.studentOverview(me.businessId(), today).stream()
+        .filter(r -> r.studentId().equals(me.code().getStudentId())).findFirst()
+        .filter(r -> r.weekdays() != null && !r.weekdays().isEmpty())
+        .map(r -> r.weekdays().contains(today.getDayOfWeek().name().substring(0, 3))).orElse(null);
   }
 
   private String time(StudentCodiService.Me me, String type) {

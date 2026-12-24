@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-work">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-now">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261224-work"></script>
+  <script defer src="/js/student_codi.js?v=20261224-now"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
@@ -63,13 +63,42 @@
   </section>
 
   <section id="scHome" data-on="home" hidden>
-    <section class="na-card" id="scAttendance" data-tab="home" aria-labelledby="scAttendanceTitle">
-      <h2 id="scAttendanceTitle">오늘 출결</h2>
-      <p id="scAttendanceText" role="status">학원에 오면 「등원」, 갈 때 「하원」을 눌러 줘.</p>
-      <div class="sc-row">
-        <button type="button" class="na-btn" data-attendance="CHECK_IN">등원</button>
-        <button type="button" class="na-btn is-line" data-attendance="CHECK_OUT">하원</button>
+    <!-- 지금 할 것 하나(원장 지시 2026-12-24 「기능은 숨겨 놓고 필요할 때만」). 어느 칸을 보일지는 SC.nowQueue가 정하고, 나머지는 「다음」으로 넘긴다. -->
+    <section id="scNow" data-tab="home" aria-label="지금 할 것">
+      <div class="na-card" data-now="letter" hidden>
+        <p class="na-muted">선생님</p>
+        <p class="sc-now-main" id="scLetterNew"></p>
+        <div class="sc-now-acts">
+          <button type="button" class="na-btn" id="scLetterReply">답하기</button>
+          <button type="button" class="na-btn is-line" id="scLetterSeen">확인</button>
+        </div>
       </div>
+      <div class="na-card" id="scAttendance" data-now="attendance" hidden>
+        <div class="sc-now-acts">
+          <button type="button" class="na-btn" data-attendance="CHECK_IN">등원</button>
+          <button type="button" class="na-btn" data-attendance="CHECK_OUT">하원</button>
+        </div>
+      </div>
+      <div class="na-card" data-now="daylog" hidden>
+        <p class="sc-now-main">오늘 배운 것 정리할까?</p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" data-go="daylog">정리하기</button></div>
+      </div>
+      <div class="na-card" id="scHomework" data-now="homework" hidden>
+        <p class="na-muted">숙제</p>
+        <p class="sc-now-main" id="scHomeworkText"></p>
+        <div class="sc-now-acts">
+          <button type="button" class="na-btn" id="scHomeworkDone">다 했어요</button>
+          <button type="button" class="na-btn is-line" id="scHomeworkDoing">하는 중</button>
+        </div>
+      </div>
+      <div class="na-card" data-now="exam" hidden>
+        <p class="na-muted">시험</p>
+        <p class="sc-now-main" id="scNowExam"></p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" id="scNowExamGo"></button></div>
+      </div>
+      <ul class="sc-cards" id="scCards" data-now="card" hidden></ul>
+      <button type="button" class="na-link" id="scNowNext" hidden></button>
+      <p class="na-muted" id="scNowDone" role="status"></p>
     </section>
 
     <section id="scAcademyLinks" data-tab="study" aria-label="학원 바로가기">
@@ -84,13 +113,9 @@
     </section>
 
     <!-- 선생님과 이야기: 원장용 앱(/teacher)과 주고받는 글. -->
-    <section class="na-card" id="scLetters" data-tab="home" aria-labelledby="scLettersTitle">
+    <section class="na-card" id="scLetters" data-tab="letters" aria-labelledby="scLettersTitle">
       <h2 id="scLettersTitle">선생님과 이야기</h2>
-      <div class="sc-homework" id="scHomework" hidden>
-        <p><b>숙제</b> <span id="scHomeworkText"></span></p>
-        <button type="button" class="na-btn" id="scHomeworkDone">다 했어요</button>
-        <span class="sc-homework-state" id="scHomeworkState" role="status"></span>
-      </div>
+      <p class="na-muted" id="scHomeworkState" role="status"></p>
       <ol class="sc-log" id="scLetterLog" aria-live="polite"></ol>
       <form class="sc-composer" id="scLetterForm">
         <label for="scLetterText" class="na-sr">선생님께 보낼 글</label>
@@ -99,7 +124,7 @@
       </form>
     </section>
 
-    <section class="na-card" id="scDayLog" data-tab="home" aria-labelledby="scDayLogTitle">
+    <section class="na-card" id="scDayLog" data-tab="daylog" aria-labelledby="scDayLogTitle">
       <h2 id="scDayLogTitle">오늘 공부 정리</h2>
       <p class="na-muted">집에 가기 전에 교재·노트를 찍고 숙제를 말해 줘. 코디가 정리해서 저장할게.</p>
       <form id="scDayLogForm">
@@ -134,8 +159,9 @@
       </details>
     </section>
 
-    <section class="na-card" id="scRecords" data-tab="home" aria-labelledby="scRecordsTitle" hidden>
+    <section class="na-card" id="scRecords" data-tab="records" aria-labelledby="scRecordsTitle">
       <h2 id="scRecordsTitle">내 학습 기록</h2>
+      <p class="na-muted" id="scRecordsNone">아직 기록이 없어.</p>
       <div id="scTalkBox" hidden>
         <p class="na-muted" id="scTalkWhen"></p>
         <button type="button" class="na-btn sc-small" id="scTalk">부족한 부분·숙제 알려 줘</button>
@@ -154,8 +180,23 @@
       </details>
     </section>
 
+    <!-- 숨겨 둔 기능 모음. 홈에서는 코디가 필요할 때 하나씩 권한다. -->
+    <section aria-labelledby="scMenuTitle" data-tab="more">
+      <h2 class="sc-h" id="scMenuTitle">더보기</h2>
+      <div class="sc-tiles">
+        <button type="button" class="sc-tile" data-go="letters">선생님과 이야기</button>
+        <button type="button" class="sc-tile" data-feature="ATTENDANCE">등원·하원</button>
+        <button type="button" class="sc-tile" data-go="study">시험·공부</button>
+        <button type="button" class="sc-tile" data-go="daylog">오늘 공부 정리</button>
+        <button type="button" class="sc-tile" data-go="records">내 학습 기록</button>
+        <button type="button" class="sc-tile" data-go="academy" id="scTabAcademy">수행평가·학교 자료</button>
+        <button type="button" class="sc-tile" data-go="admissions" id="scTabAdmissions">입시</button>
+        <button type="button" class="sc-tile" data-go="chief">비서 앱</button>
+      </div>
+    </section>
+
     <!-- 처음 안내: 처음 열었을 때만. 누르면 그 말 그대로 코디에게 묻거나 화면을 연다. -->
-    <section class="na-card sc-guide" id="scGuide" data-tab="home" hidden aria-labelledby="scGuideTitle">
+    <section class="na-card sc-guide" id="scGuide" data-tab="more" hidden aria-labelledby="scGuideTitle">
       <div class="sc-row">
         <h2 id="scGuideTitle">이렇게 말해 봐</h2>
         <button type="button" class="sc-x" id="scGuideClose" aria-label="안내 닫기">×</button>
@@ -163,24 +204,7 @@
       <div class="sc-chips" id="scGuideChips" role="group" aria-label="처음 해 볼 것"></div>
     </section>
 
-    <!-- 먼저 알리기: 학생이 말하기 전에 오늘 할 일 1~3개 -->
-    <section aria-labelledby="scBriefTitle" data-tab="home">
-      <h2 class="sc-h" id="scBriefTitle">코디가 먼저 알려 줄게</h2>
-      <ul class="sc-cards" id="scCards"></ul>
-    </section>
-
-    <!-- 질문을 몰라도 누르면 바로 결과 -->
-    <!-- 홈 첫 줄: 가장 많이 쓰는 「찍어서 묻기」를 크게, 글로 묻기는 바로 아래 대화 입력으로. -->
-    <section class="sc-hero" data-tab="home" aria-label="문제 묻기">
-      <label class="sc-hero-cam" for="scPhoto">
-        <span class="sc-hero-icon"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>
-        <span class="sc-hero-text"><strong>모르는 문제 찍기</strong><small>찍으면 단계별 풀이, 비슷한 문제까지</small></span>
-      </label>
-      <input type="file" id="scPhoto" accept="image/*" capture="environment" class="na-sr">
-      <button type="button" class="sc-hero-type" id="scTypeFocus"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg> 글로 묻기</button>
-    </section>
-
-    <section aria-labelledby="scChipTitle" data-tab="home">
+    <section aria-labelledby="scChipTitle" data-tab="more">
       <h2 class="sc-h" id="scChipTitle">눌러서 바로 시작</h2>
       <div class="sc-chips" role="group" aria-label="바로 시작 버튼">
         <button type="button" class="sc-chip" data-feature="CHIP_TODAY">오늘 할 공부</button>
@@ -193,7 +217,7 @@
     </section>
 
     <!-- 코디 비서실장: 흩어져 있던 「비서 앱에 맡기기」·「AI 답 비교」·「일정 넣기」를 한 칸에 모은다. 보내기·저장은 학생이 직접 누른다. -->
-    <section class="sc-chief" aria-labelledby="scChiefTitle" data-tab="home">
+    <section class="sc-chief" aria-labelledby="scChiefTitle" data-tab="chief">
       <div class="sc-chief-head">
         <img src="/img/agents/codi/idle.webp" alt="" width="40" height="40">
         <div><h2 id="scChiefTitle">코디 비서실장</h2><p>내 휴대폰의 다른 AI·앱을 코디가 같이 챙겨 줘</p></div>
@@ -294,20 +318,21 @@
       <button type="submit" class="na-btn sc-wide">저장</button>
     </form>
 
-    <section class="sc-chat" aria-labelledby="scChatTitle" data-tab="home">
-      <h2 class="sc-h" id="scChatTitle">코디와 이야기</h2>
+    <section class="sc-chat" aria-label="코디와 이야기" data-tab="home">
       <ol class="sc-log" id="scLog" aria-live="polite"></ol>
       <form class="sc-composer" id="scAskForm">
         <label for="scText" class="na-sr">코디에게 말하기</label>
-        <input class="sc-comp-text" id="scText" maxlength="2000" placeholder="코디에게 물어봐" autocomplete="off">
+        <input class="sc-comp-text" id="scText" maxlength="2000" placeholder="적거나 말해 봐" autocomplete="off">
         <div class="sc-comp-bar">
           <label class="sc-plus" for="scPhoto" title="문제 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">문제 사진 찍기</span></label>
-          <span class="sc-comp-hint"></span>
+          <input type="file" id="scPhoto" accept="image/*" capture="environment" class="na-sr">
+          <span class="sc-comp-hint" id="scCompHint">선생님께 할 말도 여기에</span>
+          <button type="button" class="sc-comp-hint na-link" id="scToTeacher" aria-label="선생님께 보내기 그만두기" hidden>선생님께 가요 ×</button>
           <button type="button" class="sc-mic" id="scMic" aria-label="말로 묻기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         </div>
       </form>
-      <button type="button" class="na-link" id="scHandoff">비서 앱에 맡기기</button>
+      <button type="button" class="na-link" id="scHandoff" hidden>비서 앱에 맡기기</button>
       <div class="na-card sc-handoff" id="scHandoffBox" hidden>
         <h3>비서 앱에 넘길 내용</h3>
         <p class="sc-notice">이름·연락처는 넣지 않았어. 확인하고 「승인하고 보내기」를 누르면 보낼 앱을 고를 수 있어.</p>
@@ -410,12 +435,9 @@
       <p class="sc-foot sc-notice" id="scFootNotice"></p>
     </div>
 
-    <!-- 아래 탭: 엄지로 누르기 쉬운 자리. 입시·학원 탭은 원장이 그 기능을 끄면 숨긴다. -->
+    <!-- 아래 탭: 엄지로 누르기 쉬운 자리. 다른 기능은 「더보기」에 있다. -->
     <nav class="sc-tabs" aria-label="코디 메뉴">
       <button type="button" class="sc-tab" data-go="home" aria-current="page"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>홈</button>
-      <button type="button" class="sc-tab" data-go="study"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>공부</button>
-      <button type="button" class="sc-tab" data-go="admissions" id="scTabAdmissions"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>입시</button>
-      <button type="button" class="sc-tab" data-go="academy" id="scTabAcademy"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 22v-4a2 2 0 1 0-4 0v4"/><path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10"/><path d="M18 5v17"/><path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6"/><path d="M6 5v17"/><circle cx="12" cy="9" r="2"/></svg>학원</button>
       <button type="button" class="sc-tab" data-go="more"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>더보기</button>
     </nav>
   </section>

@@ -105,7 +105,7 @@ public class StudentCodiStudyLog {
       throw e;
     }
     Note note = parse(reply.text());
-    var rates = "haiku".equals(reply.tier()) ? settings.light : settings.deep;
+    var rates = "haiku".equals(reply.tier()) ? settings.haiku : settings.deep;
     usage.record(new StudentCodiUsage.Event(me.businessId(), me.profile().getAnonId(), me.grade(),
         StudentCodiFeatures.STUDY_LOG, note == null ? "FAIL" : "OK", (int) (System.currentTimeMillis() - started),
         (int) reply.input(), (int) reply.output(), (int) reply.cacheRead(),

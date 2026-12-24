@@ -48,7 +48,7 @@
 
 | # | 위치 | 지금 값 | 왜 이번에 안 바꿨나 |
 |---:|---|---|---|
-| C1 | `application.yaml` `buildit.student-codi.daily-limit`·`monthly-cost-cap-krw` | 학생 하루 30회, 학원 월 130,000원 | 원장 확정(2026-12-13) 무료 파일럿 비용 상한. 올리려면 원장 결정. |
+| C1 | `application.yaml` `buildit.student-codi.daily-limit`·`monthly-cost-cap-krw` | 학생 하루 50회(2026-12-24 원장 확정, 그 전 30회), 학원 월 130,000원 | 원장 확정(2026-12-13) 무료 파일럿 비용 상한. 올리려면 원장 결정. |
 | C2 | `application.yaml` `codi.lecture.default-monthly-minute-limit` | 인강 월 60분 | 요금제·GPU 비용 결정. |
 | C3 | `domain/unifiedassistant/CodiAgentConversation.java:336` | 원장 코디 턴 사용자당 분당 30회 | PR #1812가 같은 파일을 고치는 중. 머지 뒤 `McpRateLimit.PER_GRANT` 수준으로 올리기 권장. |
 | C4 | `domain/mcp/McpGateway.java:1451`, `admissions_search` 설명·안내문의 입시 답변 규칙 | 30회/분, 「근거로만 답·합격 가능성 판단 안 함」 | 입시 도구는 `feat/mcp-newstart-read-1214`가 맡는다. |
@@ -66,6 +66,6 @@
 
 ## 원장 결정 (2026-12-14)
 
-- 비용 숫자(학생 코디 하루 30회, 학원 월 비용 상한, 인강 월 60분)는 원칙이므로 유지한다.
+- 비용 숫자(학생 코디 하루 50회, 학원 월 비용 상한, 인강 월 60분)는 원칙이므로 유지한다.
 - 학원 간 분리는 원칙이므로 유지한다. 다른 학원 정보를 보면 안 된다.
 - 원장(TUTOR)은 코디로 자기 학원 관리를 전부 한다(「원장이 코디로 자기 학원 관리를 해야지」). C절의 원장 역할 막힌 기능은 #1819에서 자기 학원 한정으로 연다.
