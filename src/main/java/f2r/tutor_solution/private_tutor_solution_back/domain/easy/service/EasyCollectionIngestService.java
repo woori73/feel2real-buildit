@@ -97,6 +97,13 @@ public class EasyCollectionIngestService {
   @Autowired
   private EasyLedgerAutopilot autopilot;
 
+  /** 카드사 행이 이긴 홈택스 사본 거래의 분개를 void한다. 단위 테스트에서 직접 만들 때는 없을 수 있다. */
+  @Autowired(required = false)
+  private EasyJournalService journalService;
+
+  @Autowired(required = false)
+  private EasyCorrectionService correctionService;
+
   private void lockLedger(Long businessId) {
     if (autopilot != null) autopilot.lockBusiness(businessId);
   }
@@ -508,6 +515,7 @@ public class EasyCollectionIngestService {
     List<EasyCollectionRawRecord> accepted = new ArrayList<>();
     List<CollectionParsedRow> acceptedRows = new ArrayList<>();
     List<String> rowErrors = new ArrayList<>();
+    List<Long> hometaxCopies = new ArrayList<>();
     int duplicate = 0;
     int error = 0;
     long existingTotal = 0;
@@ -549,9 +557,14 @@ public class EasyCollectionIngestService {
         existingTotal += amountOf(row);
         continue;
       }
+      Long hometaxCopy = ledgerOverlap.takeHometaxCopy(row);
+      if (hometaxCopy != null) {
+        hometaxCopies.add(hometaxCopy);
+      }
       accepted.add(raw);
       acceptedRows.add(row);
     }
+    hometaxCopies.forEach(this::demoteHometaxCopyToEvidence);
 
     Long lastBatchId = null;
     EasyImportService.CollectedLedgerResult ledger = EasyImportService.CollectedLedgerResult.empty();
@@ -614,6 +627,24 @@ public class EasyCollectionIngestService {
   /** 저장 전 미리보기 결과. 합계는 입출금을 서로 빼지 않은 금액 합이다. */
   public record LedgerPreview(int newCount, long newTotal, int existingCount, long existingTotal,
       int errorCount) {}
+
+  /**
+   * 카드사 행이 나중에 와서 이긴 홈택스 사업용 신용카드 거래를 대조용으로 바꾼다: 정정 기록(HOMETAX_EVIDENCE, 거래 스냅샷)을 남기고 분개를
+   * void한 뒤 장부에서 뺀다. 홈택스 원본 행(raw)은 그대로 보존되어 대조 근거로 남는다. 같은 트랜잭션이라 카드사 행 저장이 실패하면 함께
+   * 되돌아간다.
+   */
+  void demoteHometaxCopyToEvidence(Long txnId) {
+    txnRepository.findById(txnId).ifPresent(txn -> {
+      if (correctionService != null) {
+        correctionService.record(txn.getBusiness(), null, "HOMETAX_EVIDENCE", EasyTxnSnapshot.of(txn), "{}",
+            "system");
+      }
+      if (journalService != null) {
+        journalService.voidFor(txn);
+      }
+      txnRepository.delete(txn);
+    });
+  }
 
   private EasyLedgerOverlap ledgerOverlap(EasyBusiness business) {
     Long businessId = business.getBusinessId();

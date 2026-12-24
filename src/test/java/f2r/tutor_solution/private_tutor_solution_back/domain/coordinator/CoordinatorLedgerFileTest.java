@@ -92,6 +92,21 @@ class CoordinatorLedgerFileTest {
   }
 
   @Test
+  void givenAttachedHometaxTaxInvoice_whenPrepare_thenEvidenceSummaryWithoutDraft() {
+    // given
+    var file = files.stage(1L, "req-1", "csv", StatementFixtures.hometaxTaxInvoiceCsv());
+
+    // when
+    var result = prepare(OWNER, file.fileId());
+
+    // then: 초안·저장 없이 대조용 요약만
+    assertThat(result).containsEntry("status", "EVIDENCE_ONLY").containsEntry("kind", "전자세금계산서")
+        .containsEntry("count", 2).doesNotContainKey("jobId");
+    assertThat(result.get("message").toString()).contains("대조용");
+    assertThat(store).isEmpty();
+  }
+
+  @Test
   void givenSamePrepareCalledTwice_whenPrepare_thenOneDraft() {
     // given
     var file = files.stage(1L, "req-1", "csv", StatementFixtures.kbStyleCsv());

@@ -48,6 +48,23 @@ public class CoordLedgerFileImport {
     this.clock = clock;
   }
 
+  /**
+   * 홈택스 전자세금계산서·현금영수증 파일. 대금은 은행 이체·카드 결제로 이미 장부에 들어오므로 또 저장하면 두 번 잡힌다. 초안 대신 건수·합계
+   * 요약(대조용)만 돌려준다.
+   */
+  static final class EvidenceOnly extends RuntimeException {
+    private final transient Map<String, Object> summary;
+
+    EvidenceOnly(Map<String, Object> summary) {
+      super((String) summary.get("message"));
+      this.summary = summary;
+    }
+
+    Map<String, Object> summary() {
+      return summary;
+    }
+  }
+
   /** 원장이 함께 알려 준 사이트 화면 값. 하나라도 있으면 파일과 같아야 초안을 만든다. */
   record Expected(Integer count, Long depositTotal, Long withdrawTotal) {}
 
@@ -58,11 +75,12 @@ public class CoordLedgerFileImport {
   CoordActions.Draft prepare(AuthenticatedPrincipal p, Long businessId, CoordStatementFiles.Staged file, String siteCode,
       String accountRef, Expected expected) {
     var parsed = EasyStatementFileParser.parse(file.bytes(), "statement." + file.extension());
+    if (parsed.format().evidenceOnly()) {
+      throw new EvidenceOnly(evidenceSummary(parsed));
+    }
     EasySiteCollectionCatalog.Site site = site(parsed.format(), siteCode);
-    String dataset = parsed.format() == EasyStatementFileParser.Format.BANK ? "BANK_ACCOUNT" : "CARD_SALES";
-    String ref = accountRef == null || accountRef.isBlank()
-        ? (parsed.format() == EasyStatementFileParser.Format.BANK ? site.name() + " 통장" : "카드매출")
-        : accountRef.strip();
+    String dataset = dataset(parsed.format());
+    String ref = accountRef == null || accountRef.isBlank() ? defaultRef(parsed.format(), site) : accountRef.strip();
     ref = EasySiteCollectionService.requireAccountRef(ref);
     checkExpected(parsed, expected);
     if (ChronoUnit.DAYS.between(parsed.from(), parsed.to()) >= 366) {
@@ -147,6 +165,19 @@ public class CoordLedgerFileImport {
     if (format == EasyStatementFileParser.Format.CREFIA_CARDSALES) {
       return EasySiteCollectionCatalog.find("CREFIA_CARDSALES").orElseThrow();
     }
+    if (format == EasyStatementFileParser.Format.HOMETAX_CARD_PURCHASE) {
+      // 홈택스 사업용 신용카드 = 카드사 자료의 사본. 기관을 늘 홈택스로 두어 저장 단계의 중복 판정(같은 날·같은 금액 카드 거래)을 탄다.
+      return EasySiteCollectionCatalog.find("HOMETAX").orElseThrow();
+    }
+    if (format == EasyStatementFileParser.Format.CARD_PURCHASE) {
+      if (siteCode == null || siteCode.isBlank()) {
+        throw new IllegalArgumentException("카드 사용내역입니다. 어느 카드사 파일인지 원장님께 물어 siteCode(예: SHINHAN_CARD, KB_CARD)를"
+            + " 넣어 다시 불러 주세요.");
+      }
+      return EasySiteCollectionCatalog.find(siteCode.strip().toUpperCase(Locale.ROOT))
+          .filter(s -> s.category() == EasySiteCollectionCatalog.Category.CARD)
+          .orElseThrow(() -> new IllegalArgumentException("카드사 siteCode가 아닙니다(예: SHINHAN_CARD, KB_CARD)."));
+    }
     if (siteCode == null || siteCode.isBlank()) {
       throw new IllegalArgumentException("은행 거래내역입니다. 어느 은행 파일인지 원장님께 물어 siteCode(예: KB_BANK, SHINHAN_BANK)를"
           + " 넣어 다시 불러 주세요.");
@@ -171,10 +202,55 @@ public class CoordLedgerFileImport {
   }
 
   static String title(String institution, EasyStatementFileParser.Parsed parsed, String dataset) {
+    if ("CARD_PURCHASE".equals(dataset)) {
+      String note = parsed.format() == EasyStatementFileParser.Format.HOMETAX_CARD_PURCHASE
+          ? " · 카드사 자료로 이미 넣은 같은 날·같은 금액 거래는 빼고 저장" : "";
+      return institution + " " + parsed.format().label() + " · " + parsed.from() + " ~ " + parsed.to() + " · "
+          + parsed.count() + "건 · 사용 " + won(parsed.withdrawTotal()) + " · 취소 " + won(parsed.depositTotal())
+          + " → 장부 저장" + note;
+    }
     boolean card = "CARD_SALES".equals(dataset);
     return institution + (card ? " 카드매출" : " 거래내역") + " · " + parsed.from() + " ~ " + parsed.to() + " · "
         + parsed.count() + "건 · " + (card ? "승인 " : "입금 ") + won(parsed.depositTotal()) + " · "
         + (card ? "취소 " : "출금 ") + won(parsed.withdrawTotal()) + " → 장부 저장";
+  }
+
+  /** 파일 형식 → 기존 사이트 수집 Dataset. 새 종류를 만들지 않고 BANK_ACCOUNT·CARD_PURCHASE·CARD_SALES만 쓴다. */
+  static String dataset(EasyStatementFileParser.Format format) {
+    return switch (format) {
+      case BANK -> "BANK_ACCOUNT";
+      case CREFIA_CARDSALES -> "CARD_SALES";
+      case CARD_PURCHASE, HOMETAX_CARD_PURCHASE -> "CARD_PURCHASE";
+      case HOMETAX_TAX_INVOICE, HOMETAX_CASH_RECEIPT ->
+          throw new IllegalArgumentException(format.label() + "는 대조용 자료라 장부에 저장하지 않습니다.");
+    };
+  }
+
+  /** accountRef를 주지 않았을 때 쓸 이름. 카드 사용내역은 「기관 사업용카드」. */
+  static String defaultRef(EasyStatementFileParser.Format format, EasySiteCollectionCatalog.Site site) {
+    return switch (format) {
+      case BANK -> site.name() + " 통장";
+      case CREFIA_CARDSALES -> "카드매출";
+      default -> site.name() + " 사업용카드";
+    };
+  }
+
+  /** 대조용 자료의 요약. 행 값(거래처·사업자번호)은 넣지 않고 기간·건수·합계만. */
+  static Map<String, Object> evidenceSummary(EasyStatementFileParser.Parsed parsed) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("status", "EVIDENCE_ONLY");
+    out.put("kind", parsed.format().label());
+    out.put("from", parsed.from().toString());
+    out.put("to", parsed.to().toString());
+    out.put("count", parsed.count());
+    out.put("issuedTotal", parsed.withdrawTotal());
+    out.put("cancelTotal", parsed.depositTotal());
+    String cancel = parsed.depositTotal() == 0 ? "" : " · 취소 " + won(parsed.depositTotal());
+    out.put("message", "홈택스 " + parsed.format().label() + " · " + parsed.from() + " ~ " + parsed.to() + " · "
+        + parsed.count() + "건 · 합계 " + won(parsed.withdrawTotal()) + cancel
+        + ". 대금은 은행 이체·카드 결제로 이미 장부에 들어오므로 두 번 잡히지 않게 장부에는 저장하지 않았습니다(대조용)."
+        + " 은행·카드 기록 없이 현금으로만 낸 건이 있으면 날짜·금액을 알려 주시면 장부에 넣겠습니다.");
+    return out;
   }
 
   static String won(long amount) {
