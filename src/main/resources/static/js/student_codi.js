@@ -285,8 +285,8 @@
       return history.slice(Math.max(0, history.length - MAX_TURNS));
     },
 
-    /** 로그인이 풀렸을 때. 이 화면에서 바로 접속 코드를 넣는다. */
-    LOGIN_LOST: '원장님께 받은 접속 코드를 넣어 줘.',
+    /** 로그인이 풀렸을 때. 학생은 받은 링크만 다시 누르면 된다. 넣는 칸은 없다(원장 지시 2026-12-24). */
+    LOGIN_LOST: '학원에서 받은 링크를 한 번 눌러 줘. 바로 들어와져. 링크가 없으면 학원에 「앱 링크 보내 주세요」라고 말해 줘.',
 
     /** 바탕화면 아이콘 안내를 고르는 기기 구분. 이미 아이콘으로 열었으면 'installed'. */
     installKind(ua, standalone) {
@@ -549,7 +549,6 @@
     $('scStatus').hidden = !text;
     $('scStatusText').textContent = text || '';
     $('scRetry').hidden = !retry;
-    $('scCodeLogin').hidden = text !== SC.LOGIN_LOST;
     lastAction = retry || null;
   }
 
@@ -1778,13 +1777,13 @@
     }
   }
 
-  /** 접속 코드로 이 화면에서 바로 로그인한다. 다른 화면으로 보내지 않는다. */
+  /** 예전에 나눠 준 QR(#code=…)로 열면 그대로 들어가게 한다. */
   async function loginByCode(raw) {
     const code = SC.loginCode(raw);
     if (!code) { $('scStatusText').textContent = '코드는 8글자야(예: AB12-CD34).'; return; }
     try {
       const res = await fetch('/api/naesintest/app/login', Object.assign({ credentials: 'same-origin' }, json('POST', { code })));
-      if (!res.ok) { $('scStatusText').textContent = '코드가 맞지 않아. 다시 확인해 줘.'; return; }
+      if (!res.ok) { $('scStatusText').textContent = SC.LOGIN_LOST; return; }
       try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 다른 학생 링크로 아이콘이 만들어지지 않게 지운다 */ }
       inviteKey = '';
       status('');
@@ -1801,7 +1800,6 @@
   }
 
   function wire() {
-    $('scCodeLogin').addEventListener('submit', e => { e.preventDefault(); loginByCode($('scCode').value); });
     document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
     $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
     // 코디 비서실장 칸: 이미 있는 기능을 그대로 부른다(보내기·저장은 학생이 직접).

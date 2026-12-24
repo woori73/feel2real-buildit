@@ -418,12 +418,13 @@ test('given 나이와 보호자 표시 when 시작하기를 누르면 then 빠�
   assert.equal(SC.consentMissing('14plus', false), '');
 });
 
-test('given 로그인이 풀림 when 안내를 고르면 then 접속 코드를 넣으라고 한 줄로 말한다', () => {
+test('given 로그인이 풀림 when 안내를 고르면 then 받은 링크를 누르라고 말하고 코드는 찾지 않게 한다', () => {
   // given / when
   const text = SC.failureText(401);
   // then
   assert.equal(text, SC.LOGIN_LOST);
-  assert.match(text, /접속 코드를 넣어/);
+  assert.match(text, /링크를 한 번 눌러/);
+  assert.ok(!/코드/.test(text));
 });
 
 test('given 기기별 브라우저 when 아이콘 안내를 고르면 then 그 기기에서 되는 방법만 말한다', () => {

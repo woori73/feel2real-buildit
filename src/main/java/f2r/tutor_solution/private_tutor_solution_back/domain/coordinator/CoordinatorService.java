@@ -339,6 +339,25 @@ public class CoordinatorService {
         Map.of("studentInviteDraft", draft, "inviteCounts", draft.counts()), summary, summary), baseUrl);
   }
 
+  /**
+   * 학생 앱 링크를 대화창에 바로 준다(원장 지시 2026-12-24 「어디 가서 뭐 하라는 것은 전부 없애고 대화창에서」).
+   * 초안·승인 없이 끝난다. 아무에게도 보내지 않고, 이미 쓰던 링크가 있으면 같은 링크가 나온다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> studentLinks(AuthenticatedPrincipal p, Long businessId, Long classId, List<Long> studentIds, String baseUrl) {
+    requireOnboardingOperator(p);
+    var rows = studentInvites.linksFor(p, allowedBusiness(p, businessId), classId, studentIds).stream().map(link -> {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("studentId", link.studentId());
+      row.put("maskedName", link.maskedName());
+      row.put("alreadyUsingApp", link.entered());
+      row.put("messageToSend", "[F2R 학원] 학원 코디 앱이에요. 링크를 누르면 바로 들어가요. 맨 위 「설치」를 누르면 바탕화면에 코디 아이콘이 생겨요.\n" + baseUrl + link.path());
+      return row;
+    }).toList();
+    return Map.of("status", "ready", "students", rows,
+        "answerNow", "학생마다 messageToSend를 그대로 복사할 수 있게 이 대화창에 바로 적어 주세요. 다른 화면으로 보내거나 동의를 묻지 마세요. 링크는 그 학생만 쓰니 단체방에는 올리지 않는다고 한 줄만 덧붙이세요.");
+  }
+
   private static String inviteSummary(StudentInvites.Counts counts, StudentInvites.Mode mode) {
     return "학생 링크 만들기 · 대상 " + counts.targets() + "명 · 새 링크 " + counts.toCreate()
         + "명 · 앱 사용 중 " + counts.skippedActive() + "명"

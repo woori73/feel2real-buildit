@@ -994,10 +994,29 @@ public class CodiAgentMcp {
    * 원장이 Claude 앱에서 직접 시킨 일(남의 글을 읽지 않음)은 지금처럼 대화 동의로 확인된다.
    */
   public Object connectorGate(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
+    if (STUDENT_INVITE.equals(name) && taint.tainted(identity.grantId(), clock.instant())) {
+      var draft = gateway.execute(identity, name, inviteArgs(name, args, true));
+      connectorObserve(identity, name, args, draft);
+      return draft;
+    }
     if (!"f2r_confirm".equals(name)) return null;
     String jobId = args.path("jobId").asText("");
     if (!taint.holdConfirm(identity.grantId(), jobId, clock.instant())) return null;
     return holdForOwner(identity, args);
+  }
+
+  static final String STUDENT_INVITE = "f2r_student_invite";
+
+  /**
+   * 학생 링크는 그 학생 기록이 열리는 열쇠라, 다른 비서의 글을 읽은 대화에는 적지 않고 원장 카드로 돌린다. 원장이 직접 시킨 보통 대화는 바로 나온다.
+   * ownerCard는 서버만 정한다(모델이 넣은 값은 지운다).
+   */
+  static JsonNode inviteArgs(String name, JsonNode args, boolean tainted) {
+    if (!STUDENT_INVITE.equals(name) || !(args instanceof tools.jackson.databind.node.ObjectNode given)) return args;
+    var out = given.deepCopy();
+    out.remove("ownerCard");
+    if (tainted) out.put("ownerCard", true);
+    return out;
   }
 
   /** 외부 연결의 도구 실행 뒤: 남의 글을 읽었는지·그 뒤의 초안인지 표시하고, 대화 확인으로 기록됐으면 원장 코디 화면에 알린다. */
@@ -1302,7 +1321,7 @@ public class CodiAgentMcp {
       if ("f2r_grading_save".equals(name) && turn.pendingPhotos.containsKey(gradingId))
         throw McpOAuth.error(409, "wait_for_grading_images");
       turn.views.begin(name);
-      Object result = gateway.execute(i, name, args);
+      Object result = gateway.execute(i, name, inviteArgs(name, args, turn.tainted()));
       turn.markTainted(McpTaint.untrustedSource(name, result));
       boolean hasView = turn.views.accept(name, result, json);
       if ("f2r_grading_photos".equals(name) && result instanceof McpGateway.MultiImageBlocks bundle) {

@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpOAuth;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.StudentAppTokenFilter;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.QrSvg;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentAppCodeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,7 +72,9 @@ public class StudentInviteController {
     return Map.of("id", StudentAppCodeService.CODI_PATH, "name", "F2R 학원 전용 코디", "short_name", "학원 코디", "start_url", "/s/" + code, "scope", "/",
         "display", "standalone", "background_color", "#F6F7F9", "theme_color", "#2D6590", "lang", "ko",
         "icons", List.of(Map.of("src", "/img/pwa/codi-192.png", "sizes", "192x192", "type", "image/png"),
-            Map.of("src", "/img/pwa/codi-512.png", "sizes", "512x512", "type", "image/png")));
+            Map.of("src", "/img/pwa/codi-512.png", "sizes", "512x512", "type", "image/png"),
+            // 안드로이드가 아이콘을 동그랗게 자를 때 쓰는 그림. 없으면 코디가 흰 테두리 안에 작게 나온다.
+            Map.of("src", "/img/pwa/codi-maskable-512.png", "sizes", "512x512", "type", "image/png", "purpose", "maskable")));
   }
 
   private boolean sameOrigin(HttpServletRequest request) {
@@ -118,6 +121,18 @@ public class StudentInviteController {
     model.addAttribute("baseUrl", oauth.base());
     model.addAttribute("kakaoKey", kakaoKey.strip());
     return "naesintest/invite_card";
+  }
+
+  public record AppLink(String url, String qrSvg, String kakaoKey) {}
+
+  /** 학생 앱 링크 하나(원장·강사). 화면은 받은 주소를 카톡으로 보내거나 복사하거나 QR로 보여 준다. */
+  @PostMapping("/api/tutor/easy/students/{studentId}/app-link")
+  @ResponseBody
+  AppLink appLink(@AuthenticationPrincipal AuthenticatedPrincipal principal, @PathVariable Long studentId,
+      @RequestParam Long businessId, HttpServletResponse response) {
+    privateHeaders(response);
+    String url = oauth.base() + invites.linkFor(principal, businessId, studentId);
+    return new AppLink(url, QrSvg.of(url), kakaoKey.strip());
   }
 
   private static RedirectView redirect(String path) {

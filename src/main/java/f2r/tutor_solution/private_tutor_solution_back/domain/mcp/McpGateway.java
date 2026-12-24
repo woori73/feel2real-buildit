@@ -1427,19 +1427,24 @@ public class McpGateway {
             + " 종이로 풀어야 하니 번호를 꼭 알려 주세요. 제한 시간은 timeLimitMinutes(5~180분, 생략하면 문항 수로 정함)이고 기간은 받지 않습니다."
             + " examCode는 f2r_assignment_status의 assignableExams 등에서 확인합니다."
             + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
-            + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
-            + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
+            + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다."
+            + " 사용자가 학생(반)과 시험을 정해 「보내」「배정해」라고 했으면 그 말이 동의입니다: 초안이 그 지시와 같으면 다시 묻지 말고 바로"
+            + " f2r_confirm(jobId, planHash)을 부르고 끝난 결과만 알려 주세요. 학생이 여럿으로 나오거나 시험·기간이 정해지지 않았을 때만 한 번 묻습니다."
+            + " 배정 뒤 앱에 아직 안 들어온 학생이 있으면 이어서 f2r_student_invite로 링크를 이 대화창에 적어 주세요. 다른 화면을 열라고 하지 마세요.",
         Map.ofEntries(Map.entry("businessId", positiveId()), Map.entry("requestId", string()), Map.entry("examCode", string()),
             Map.entry("packId", string()), Map.entry("timeLimitMinutes", positiveId()), Map.entry("classId", positiveId()),
             Map.entry("groupName", string()), Map.entry("studentIds", Map.of("type", "array", "items", positiveId())),
             Map.entry("opensAt", string()), Map.entry("closesAt", string()),
             Map.entry("inviteStudents", Map.of("type", "boolean"))), List.of("requestId")));
     out.add(draftTool("f2r_student_invite",
-        "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
-            + " REISSUE는 기존 앱 세션을 유지하며 이전 링크도 계속 쓰입니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
+        "학생 앱 링크를 바로 줍니다. 「○○ 앱 링크 줘」「학생 앱 보내 줘」라고 하면 f2r_student_search로 학생을 찾아 studentIds로, 반 전체면 classId로 부르세요."
+            + " 동의를 묻지 말고 결과의 messageToSend를 이 대화창에 그대로 적어 주면 끝입니다. 코드 입력·화면 열기를 안내하지 마세요."
+            + " 쓰던 링크가 있으면 같은 링크가 나오고 앱을 이미 쓰는 학생도 받습니다. 아무에게도 저절로 보내지지 않습니다."
+            + " 결과가 jobId로 오면(다른 비서의 글을 읽은 대화) 원장 코디 앱에 올라간 카드로 확인합니다.",
         Map.of("businessId", positiveId(), "requestId", string(), "classId", positiveId(),
             "studentIds", Map.of("type", "array", "items", positiveId()),
-            "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE"))), List.of("requestId")));
+            "mode", Map.of("type", "string", "enum", List.of("MISSING_ONLY", "REISSUE")),
+            "ownerCard", Map.of("type", "boolean", "description", "서버가 정하는 값입니다. 넣지 마세요.")), List.of()));
     out.add(draftTool("f2r_member_temp_password",
         "F2R 관리자 전용. 회원 한 명(아이디 loginId 정확히 일치)에게 임시 비밀번호 메일을 보내는 초안을 만듭니다."
             + " 가입 이메일이 있으면 그 주소로, 없으면 email(생략하면 「아이디@naver.com」)로 보냅니다. 받는 주소는 회원 정보에 저장하지 않습니다."
@@ -1499,9 +1504,10 @@ public class McpGateway {
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
         "f2r_attendance_mark·f2r_student_import·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
-            + "·f2r_exam_assign·f2r_student_invite·f2r_ledger_answer·f2r_ledger_rule_change·f2r_ledger_file_prepare"
+            + "·f2r_exam_assign·f2r_ledger_answer·f2r_ledger_rule_change·f2r_ledger_file_prepare"
             + "·f2r_hit_report_prepare_confirmation으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
+            + " 다만 f2r_exam_assign은 사용자가 학생(반)과 시험을 정해 보내라고 지시했고 초안이 그 지시와 같으면 그 지시가 동의이므로 다시 묻지 않습니다."
             + " jobId와 planHash는 초안 결과의 값을 그대로 넣습니다. 초안은 30분 뒤 만료됩니다.",
         Map.of("jobId", string(), "planHash", string()), List.of("jobId", "planHash")));
     out.add(writeTool("f2r_undo",
@@ -2147,8 +2153,11 @@ public class McpGateway {
             });
             Long classId = args.hasNonNull("classId") ? args.get("classId").asLong() : null;
             if ("f2r_student_invite".equals(name)) {
-              var mode = StudentInvites.Mode.valueOf(args.path("mode").asString("MISSING_ONLY"));
-              yield coord.requestStudentInvite(identity.principal(), identity.grantId(), text(args, "requestId"),
+              // ownerCard는 서버만 붙인다(다른 비서의 글을 읽은 대화 — CodiAgentMcp.inviteArgs). 그때만 링크 대신 원장 카드로 간다.
+              if (!args.path("ownerCard").asBoolean(false)) yield coord.studentLinks(identity.principal(), bid, classId, studentIds, oauth.base());
+              var mode = StudentInvites.Mode.valueOf(args.path("mode").asString("REISSUE"));
+              yield coord.requestStudentInvite(identity.principal(), identity.grantId(),
+                  args.hasNonNull("requestId") ? text(args, "requestId") : java.util.UUID.randomUUID().toString(),
                   bid, classId, studentIds, mode, oauth.base());
             }
             var include = args.path("inviteStudents");

@@ -104,6 +104,45 @@ public class StudentInvites {
     return create(principal, draft.businessId(), current, draft.mode(), null);
   }
 
+  /**
+   * 학생 한 명의 앱 링크. 쓰던 링크가 살아 있으면 같은 링크를, 없으면 하나 만들어 돌려준다(원장 지시 2026-12-24 「코드 넣는 방식 전부 없애고 편하게」).
+   * 이미 앱을 쓰는 학생도 링크를 받는다. 접속을 막은 학생은 새 링크로 다시 열린다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public String linkFor(AuthenticatedPrincipal principal, Long businessId, Long studentId) {
+    access.requireAllowedBusiness(principal, businessId);
+    var ids = targets(businessId, null, List.of(studentId));
+    codes.lockEnrolled(studentId); // 두 번 눌러도 링크가 두 개 생기지 않게 학생을 먼저 잠근다
+    return liveLink(businessId, studentId).orElseGet(() -> {
+      create(principal, businessId, ids, Mode.REISSUE, null);
+      return liveLink(businessId, studentId).orElseThrow();
+    });
+  }
+
+  public record StudentLink(Long studentId, String maskedName, boolean entered, String path) {}
+
+  /** 대화에서 「앱 링크 줘」라고 했을 때 바로 답할 학생별 링크. 반(classId) 또는 학생 번호 하나로 고른다. */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public List<StudentLink> linksFor(AuthenticatedPrincipal principal, Long businessId, Long classId, List<Long> studentIds) {
+    access.requireAllowedBusiness(principal, businessId);
+    return targets(businessId, classId, studentIds).stream().map(id -> {
+      String path = linkFor(principal, businessId, id);
+      return new StudentLink(id, CoordinatorService.maskName(codes.lockEnrolled(id).getName()), used(codes.activeCode(businessId, id)), path);
+    }).toList();
+  }
+
+  private Optional<String> liveLink(Long businessId, Long studentId) {
+    for (var link : links.findReusable(businessId, studentId, LocalDateTime.now(clock))) {
+      if (codes.activeSession(link.getCodeId(), studentId).isEmpty()) continue;
+      try {
+        return Optional.of("/s/" + cipher.decrypt(link.getEncryptedToken(), link.getBatchId(), studentId));
+      } catch (IllegalStateException e) {
+        // 열쇠가 바뀌어 읽지 못하는 링크는 건너뛴다.
+      }
+    }
+    return Optional.empty();
+  }
+
   /** The caller holds the assignment confirm transaction and passes the just-created verified roster. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Receipt forAssignment(AuthenticatedPrincipal principal, Long businessId, ExamAssignments.Status assignment) {

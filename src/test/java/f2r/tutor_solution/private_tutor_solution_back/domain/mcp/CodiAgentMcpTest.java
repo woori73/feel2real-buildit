@@ -1239,6 +1239,46 @@ class CodiAgentMcpTest {
   }
 
   @Test
+  void givenStudentLinkAskedInChat_whenConnectorReadNobodyElsesPost_thenLinkIsGivenAtOnceOtherwiseItGoesToTheOwnerCard() throws Exception {
+    // given
+    var inbox = inboxFor(bridge);
+    when(access.requireAcademy(admin)).thenReturn(12L);
+    var args = json.createObjectNode().put("ownerCard", false);
+    args.putArray("studentIds").add(50);
+    when(gateway.execute(eq(external), eq("f2r_student_invite"), any())).thenReturn(Map.of("jobId", "job-1",
+        "planHash", "hash-1", "status", "review_required", "summary", Map.of("title", "학생 링크 만들기")));
+
+    // when: 원장이 시킨 보통 대화
+    Object plain = bridge.connectorGate(external, "f2r_student_invite", args);
+    // when: 다른 AI의 비서방 글을 읽은 뒤의 대화
+    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
+    var held = json.valueToTree(bridge.connectorGate(external, "f2r_student_invite", args));
+
+    // then: 보통 대화는 관문이 비켜 서고, 읽은 뒤에는 모델이 ownerCard=false를 넣어도 링크 대신 초안과 원장 카드가 된다
+    assertThat(plain).isNull();
+    assertThat(held.path("jobId").asText()).isEqualTo("job-1");
+    verify(gateway, times(1)).execute(eq(external), eq("f2r_student_invite"),
+        argThat(sent -> sent.path("ownerCard").asBoolean(false)));
+    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
+        && cards.getFirst().tool().equals("f2r_confirm")), anyString(), anyString());
+  }
+
+  @Test
+  void givenInviteArgs_whenPreparedForServer_thenOnlyServerDecidesOwnerCardAndOtherToolsAreUntouched() {
+    // given
+    var args = json.createObjectNode().put("classId", 3).put("ownerCard", true);
+
+    // when
+    var plain = CodiAgentMcp.inviteArgs("f2r_student_invite", args, false);
+    var tainted = CodiAgentMcp.inviteArgs("f2r_student_invite", args, true);
+
+    // then
+    assertThat(plain.has("ownerCard")).isFalse();
+    assertThat(tainted.path("ownerCard").asBoolean()).isTrue();
+    assertThat(CodiAgentMcp.inviteArgs("f2r_exam_assign", args, true)).isSameAs(args);
+  }
+
+  @Test
   void givenConnectorReadOthersPost_whenItDraftsExamAssignment_thenOwnerCardAppearsAtOnceAndConfirmDoesNotDuplicateIt() throws Exception {
     // given: 다른 AI의 비서방 글을 읽은 외부 연결 (실사용 2026-12-12: f2r_confirm 전에는 카드가 없었다)
     var inbox = inboxFor(bridge);

@@ -4,35 +4,63 @@ const path = require('node:path');
 
 const STATIC = path.resolve(__dirname, '../../main/resources/static');
 const SA = require(path.join(STATIC, 'js/easy_student_app.js'));
+const SL = require(path.join(STATIC, 'js/student_link.js'));
 const ER = require(path.join(STATIC, 'js/exam_results.js'));
 
-test('given 코드 상태 when 표시하면 then 코드가 있으면 끝 두 글자·마지막 접속, 없으면 없음', () => {
+test('given 학생의 앱 상태 when 표시하면 then 코드 글자 없이 안 보냄·안 들어옴·마지막 접속으로만 말한다', () => {
   // given / when / then
-  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' }), '코드 있음(…QT) · 마지막 접속 2026.11.26 16:00');
-  assert.equal(SA.codeLabel({ active: true, tail: 'QT', lastUsedAt: null }), '코드 있음(…QT) · 아직 접속 안 함');
-  assert.equal(SA.codeLabel({ active: false }), '코드 없음');
+  assert.equal(SA.stateLabel({ active: false }), '아직 안 보냄');
+  assert.equal(SA.stateLabel({ active: true, tail: 'QT', lastUsedAt: null }), '아직 안 들어옴');
+  assert.equal(SA.stateLabel({ active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' }), '마지막 접속 2026.11.26 16:00');
   assert.equal(SA.duration(754), '12분 34초');
 });
 
-test('given 학생 줄 when 그리면 then 이름 옆에 코드 만들기 버튼이 있고, 이미 코드가 있으면 다시 만들기로 보인다', () => {
+test('given 학생 줄 when 그리면 then 앱을 쓰던 학생도 처음인 학생도 주 버튼은 「앱 링크 보내기」 하나다', () => {
   // given
   const row = { studentId: 50, name: '가명 <A>', school: '가명중', grade: 2, code: { active: false }, assignedCount: 0 };
   // when
   const fresh = SA.studentRow(row);
-  const again = SA.studentRow(Object.assign({}, row, { code: { active: true, tail: 'QT', lastUsedAt: null } }));
+  const used = SA.studentRow(Object.assign({}, row, { code: { active: true, tail: 'QT', lastUsedAt: '2026-11-26T16:00:00' } }));
   // then
-  assert.match(fresh, /data-code="50">코드 만들기</);
+  for (const html of [fresh, used]) {
+    assert.match(html, /data-link="50">앱 링크 보내기</);
+    assert.equal(html.match(/btn-primary/g).length, 1);
+    assert.ok(!/코드|QT/.test(html));
+  }
   assert.match(fresh, /가명 &lt;A&gt;/);
-  assert.match(again, /data-code="50">코드 다시 만들기</);
 });
 
-test('given 코드 만드는 화면 when 읽으면 then 제목은 학생 앱 접속 코드이고 디지털 모의고사라는 말이 없다', () => {
-  // given / when
-  const html = require('node:fs').readFileSync(path.resolve(STATIC, '../templates/easy/student_app.html'), 'utf8');
+test('given 이름 일부 when 찾으면 then 띄어쓰기와 상관없이 맞는 학생만 남는다', () => {
+  // given / when / then
+  assert.equal(SA.nameMatches('테스트 학생A', '트학생'), true);
+  assert.equal(SA.nameMatches('테스트학생A', ' 테스트 '), true);
+  assert.equal(SA.nameMatches('가명학생', '테스트'), false);
+  assert.equal(SA.nameMatches('가명학생', ''), true);
+});
+
+test('given 원장 화면과 학생 첫 화면 when 읽으면 then 코드를 만들거나 넣는 칸이 없다', () => {
+  // given
+  const read = file => require('node:fs').readFileSync(path.resolve(STATIC, '../templates', file), 'utf8');
+  // when / then
+  for (const file of ['easy/student_app.html', 'student/app.html', 'dashboard_exam_assignments.html']) {
+    assert.ok(!/접속 코드|코드 발급|코드 만들기|id="scCode"/.test(read(file)), file);
+  }
+  assert.match(read('easy/student_app.html'), /<title>학생 앱 보내기<\/title>/);
+});
+
+test('given 받은 링크 when 카톡으로 보내면 then 그 링크가 담기고, 카톡을 못 열면 false로 복사를 안내하게 한다', () => {
+  // given
+  const sent = [];
+  const kakao = { isInitialized: () => false, init: key => sent.push(key), Share: { sendDefault: body => sent.push(body) } };
+  // when
+  const opened = SL.kakao(kakao, 'key', '가명', 'https://example.test/s/abc');
   // then
-  assert.match(html, /<title>학생 앱 접속 코드<\/title>/);
-  assert.ok(!html.includes('디지털 모의고사'));
-  assert.match(html, /feel2real\.co\.kr\/student/);
+  assert.equal(opened, true);
+  assert.equal(sent[0], 'key');
+  assert.equal(sent[1].link.mobileWebUrl, 'https://example.test/s/abc');
+  assert.match(sent[1].text, /가명 학생/);
+  assert.equal(SL.kakao(undefined, 'key', '가명', 'x'), false);
+  assert.equal(SL.kakao(kakao, '', '가명', 'x'), false);
 });
 
 test('given 새 응시 기록 when 그리면 then 학생·회차·몇 번째·점수·틀린 문항(유형)과 점검 버튼, 점검한 기록은 버튼 없음', () => {

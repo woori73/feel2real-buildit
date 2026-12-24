@@ -149,4 +149,65 @@ class StudentInvitesTest {
     assertThat(invites.signedIn(new AuthenticatedPrincipal(1L, "school", "TUTOR"))).isFalse();
     assertThat(invites.signedIn(null)).isFalse();
   }
+
+  private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(1L, "school", "TUTOR");
+
+  private void enrolled() {
+    var student = EasyStudent.builder().name("학생").build();
+    var row = mock(CoordIdentityRepository.Row.class);
+    when(row.getStudentId()).thenReturn(4L);
+    when(identity.rows(3L, List.of(4L), false)).thenReturn(List.of(row));
+    when(students.findAllById(List.of(4L))).thenReturn(List.of(student));
+    when(codes.lockEnrolled(4L)).thenReturn(student);
+  }
+
+  private StudentInviteLink link(String batchId, Long codeId, String token) {
+    return new StudentInviteLink(batchId, 4L, "학○생", Status.USED, codeId, "hash",
+        new StudentInviteCipher("key", "fallback").encrypt(token, batchId, 4L));
+  }
+
+  @Test
+  void givenAStudentAlreadyUsingTheApp_whenAskingForTheLink_thenTheSameLinkComesBackAndNothingIsCreated() {
+    // given
+    enrolled();
+    when(links.findReusable(3L, 4L, now)).thenReturn(List.of(link("batch", 8L, "live-token")));
+    when(codes.activeSession(8L, 4L)).thenReturn(Optional.of(mock(StudentAppCode.class)));
+    // when / then
+    assertThat(invites.linkFor(owner, 3L, 4L)).isEqualTo("/s/live-token");
+    assertThat(invites.linkFor(owner, 3L, 4L)).isEqualTo("/s/live-token");
+    verify(batches, never()).saveAndFlush(any());
+    verify(codes, never()).issue(any(), any(), any());
+  }
+
+  @Test
+  void givenOnlyABlockedLink_whenAskingForTheLink_thenANewWorkingLinkIsMade() {
+    // given
+    enrolled();
+    var code = mock(StudentAppCode.class);
+    when(code.getCodeId()).thenReturn(9L);
+    when(codes.activeCode(3L, 4L)).thenReturn(Optional.empty(), Optional.of(code));
+    when(codes.activeSession(9L, 4L)).thenReturn(Optional.of(code));
+    when(links.findReusable(3L, 4L, now)).thenReturn(List.of(link("old", 8L, "blocked")));
+    when(links.saveAllAndFlush(any())).thenAnswer(call -> {
+      List<StudentInviteLink> saved = call.getArgument(0);
+      when(links.findReusable(3L, 4L, now)).thenReturn(List.of(link("old", 8L, "blocked"), saved.getFirst()));
+      return saved;
+    });
+    // when
+    String path = invites.linkFor(owner, 3L, 4L);
+    // then
+    assertThat(path).startsWith("/s/").isNotEqualTo("/s/blocked").hasSize(46);
+    verify(codes).issue(3L, 4L, 1L);
+  }
+
+  @Test
+  void givenAStudentOfAnotherAcademy_whenAskingForTheLink_thenRefusedAndNothingIsCreated() {
+    // given
+    when(identity.rows(3L, List.of(4L), false)).thenReturn(List.of());
+    // when / then
+    assertThatThrownBy(() -> invites.linkFor(owner, 3L, 4L))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    verify(links, never()).findReusable(any(), any(), any());
+    verify(batches, never()).saveAndFlush(any());
+  }
 }
