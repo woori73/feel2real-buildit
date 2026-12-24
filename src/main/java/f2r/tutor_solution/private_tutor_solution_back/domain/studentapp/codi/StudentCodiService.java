@@ -42,8 +42,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class StudentCodiService {
   public static final String BRAND = "F2R 학원 전용 코디";
-  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 단, 「학교 자료 올리기」와 「수행평가 도움」으로 보낸 사진·기록은 학원에 보관돼 원장님·선생님이 봐요.";
-  static final String IDEA_NOTICE = "내가 낸 아이디어는 코디를 고치는 데 자유롭게 쓰이고, 반영되면 내가 허락한 별명으로만 표시돼요.";
+  static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 단, 「학교 자료 올리기」와 「수행평가 도움」으로 보낸 사진·기록은 학원에 보관돼 원장님·선생님이 봐요. 「개선을 바라는 점」에 쓴 글은 이름 가운데를 가리고 학원 회의방에 올라가요.";
+  static final String IDEA_NOTICE = "여기 쓴 글은 이름 가운데를 가리고(김○수) 학년과 함께 학원 회의방에 올라가요. 원장님과 코디를 고치는 AI 비서들이 봐요. 앱을 고치는 데 쓰이고, 반영되면 내가 허락한 별명으로만 앱에 표시돼요.";
   /** 학원 전체 월 비용 상한(buildit.student-codi.monthly-cost-cap-krw)에 닿았을 때 학생에게 보이는 말. */
   /** 수행평가 도움 첫 단계 모델(원장 지시 2026-12-20: 하이쿠 → 막히면 테라·솔). */
   static final String COACH_MODEL = "claude-haiku-5-5";
@@ -558,7 +558,7 @@ public class StudentCodiService {
 
   public record Idea(String kind, String text, Integer rating) {}
 
-  /** 코디 함께 만들기: 바라는 점(한 줄·👍/👎), 기능 제안, 불편 신고. 학년·익명 ID로만 남는다. */
+  /** 코디 함께 만들기: 바라는 점(한 줄·👍/👎), 기능 제안, 불편 신고. 이 기록에는 학년·익명 ID로만 남는다(비서방 글은 StudentCodiFeedbackRoom). */
   @Transactional
   public void contribute(AuthenticatedPrincipal p, Idea idea) {
     Me me = consented(p);

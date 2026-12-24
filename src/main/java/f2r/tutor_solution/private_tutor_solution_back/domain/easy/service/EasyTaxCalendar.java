@@ -109,6 +109,11 @@ public class EasyTaxCalendar {
     return d;
   }
 
+  /** 공휴일·대체공휴일·노동절인가(주말은 세지 않는다). 공휴일표에 없는 해나 나중에 정한 임시공휴일은 false. */
+  public boolean isHoliday(LocalDate date) {
+    return holidays.contains(date);
+  }
+
   boolean isRestDay(LocalDate date) {
     DayOfWeek dow = date.getDayOfWeek();
     return dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY || holidays.contains(date);

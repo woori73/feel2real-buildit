@@ -245,6 +245,8 @@ a.sc-update { display: inline-flex; align-items: center; text-decoration: none; 
 /* 홈: 지금 할 것 하나는 위에, 글 쓰는 칸은 맨 아래에. */
 #scHome[data-on="home"]:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - 90px); box-sizing: border-box; }
 #scHome[data-on="home"] .sc-chat { margin-top: auto; }
+/* 설치 안내가 위에 있으면 그만큼 밀려 글 쓰는 칸이 화면 밖으로 나가므로, 높이를 채우지 않고 카드 바로 아래에 둔다. */
+#scInstall:not([hidden]) ~ #scHome[data-on="home"]:not([hidden]) { min-height: 0; }
 #scNow .na-card { margin: 0 0 10px; }
 #scNow p { margin: 0 0 6px; }
 #scNow .sc-now-main { margin-bottom: 12px; font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }

@@ -16,6 +16,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.EventView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService.RecordForm;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxCalendar;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,7 +34,7 @@ class StudentCodiAttendanceTest {
   private final EasyAttendanceService attendance = mock(EasyAttendanceService.class);
   private final EasyClassMemberRepository members = mock(EasyClassMemberRepository.class);
   private final StudentCodiProfile profile = mock(StudentCodiProfile.class);
-  private final StudentCodiAttendance api = new StudentCodiAttendance(codi, usage, attendance, members);
+  private final StudentCodiAttendance api = new StudentCodiAttendance(codi, usage, attendance, members, new EasyTaxCalendar());
 
   @BeforeEach
   void signedInStudent() {
@@ -116,6 +117,28 @@ class StudentCodiAttendanceTest {
     assertThat(api.today(student).getBody()).containsEntry("classDay", true);
     when(attendance.studentOverview(3L, TODAY)).thenReturn(List.of(row(4L, List.of("TUE", "THU"))));
     assertThat(api.today(student).getBody()).containsEntry("classDay", false);
+  }
+
+  @Test
+  void givenPublicHoliday_whenReadingToday_thenNotAClassDayEvenOnClassWeekdayOrUnknownWeekday() {
+    // given: 2026-12-25는 금요일 성탄절
+    var christmas = LocalDate.of(2026, 12, 25);
+    when(usage.todayKst()).thenReturn(christmas);
+    when(attendance.studentOverview(3L, christmas)).thenReturn(List.of(row(4L, List.of("FRI"))));
+    // when / then
+    assertThat(api.today(student).getBody()).containsEntry("classDay", false);
+    when(attendance.studentOverview(3L, christmas)).thenReturn(List.of(row(4L, List.of())));
+    assertThat(api.today(student).getBody()).containsEntry("classDay", false);
+  }
+
+  @Test
+  void givenOrdinarySaturday_whenStudentHasSaturdayClass_thenStillAClassDay() {
+    // given
+    var saturday = LocalDate.of(2026, 12, 26);
+    when(usage.todayKst()).thenReturn(saturday);
+    when(attendance.studentOverview(3L, saturday)).thenReturn(List.of(row(4L, List.of("SAT"))));
+    // when / then
+    assertThat(api.today(student).getBody()).containsEntry("classDay", true);
   }
 
   @Test

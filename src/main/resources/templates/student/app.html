@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-room">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-wish">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261224-room"></script>
+  <script defer src="/js/student_codi.js?v=20261224-wish"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
@@ -56,7 +56,7 @@
     </fieldset>
     <label class="sc-guardian" id="scGuardianRow" hidden>
       <input type="checkbox" id="scGuardian">
-      <span>(보호자) 학생의 코디 사용과, 서비스 개선을 위한 익명 사용 기록 수집에 동의합니다. 학생이 「학교 자료 올리기」·「수행평가 도움」으로 보낸 사진과 도움 기록은 학원에 보관되어 원장·선생님이 수업 자료로 쓰는 것에도 동의합니다. 연락처는 받지 않아요.</span>
+      <span>(보호자) 학생의 코디 사용과, 서비스 개선을 위한 익명 사용 기록 수집에 동의합니다. 학생이 「학교 자료 올리기」·「수행평가 도움」으로 보낸 사진과 도움 기록은 학원에 보관되어 원장·선생님이 수업 자료로 쓰는 것과, 앱에 적은 개선 의견이 이름 가운데를 가리고 학원 회의방에 올라가 원장과 AI 비서들이 보는 것에도 동의합니다. 연락처는 받지 않아요.</span>
     </label>
     <button type="button" class="na-btn sc-wide" id="scConsentBtn">시작하기</button>
     <p><a href="/naesintest/app?exams=1">시험만 보기</a></p>
@@ -396,9 +396,9 @@
       <ol class="sc-steps" id="scSteps"></ol>
     </details>
 
-    <!-- 코디 함께 만들기 -->
+    <!-- 개선을 바라는 점(코디 함께 만들기). 글은 이름 가운데를 가리고 비서방에 올라간다. -->
     <details class="na-card sc-make" id="scMake" data-tab="more">
-      <summary><h2>코디 함께 만들기</h2></summary>
+      <summary><h2>개선을 바라는 점</h2></summary>
       <p class="sc-notice" id="scIdeaNotice"></p>
       <form id="scIdeaForm">
         <div class="sc-row" role="group" aria-label="코디 어때?">
