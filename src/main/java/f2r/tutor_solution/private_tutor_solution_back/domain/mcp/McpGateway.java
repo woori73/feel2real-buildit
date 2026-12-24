@@ -664,8 +664,8 @@ public class McpGateway {
 
     out.add(tool("easy_collection_sites","F2R 장부 자료 수집용 은행·카드사·홈택스·여신금융협회 공식 주소, 내려받기 순서, 안전 규칙, 저장할 사업체 목록, 자료 종류별 마지막 수집일·밀린 기간(collectionStatus)을 읽습니다."
         + " 로그인·인증은 사용자 본인이 직접 하며 비밀번호·인증서 암호·OTP를 묻거나 입력하지 않습니다. 관리자와 easy-collect:write 별도 동의가 필요합니다."
-        + " checkSite에 사이트 code를 주면 목록 대신 F2R 서버에서 그 첫 화면이 열리는지만 확인합니다(관리자만, 로그인하지 않음).",
-        Map.of("checkSite",Map.of("type","string","maxLength",40)),List.of()));
+        + " checkSite에 사이트 code를 주면 목록 대신 F2R 서버에서 그 첫 화면이 열리는지만 확인합니다(관리자만, 로그인하지 않음). 여신금융협회는 path(예: /signin)로 로그인 전 공개 화면 원문을 읽습니다.",
+        Map.of("checkSite",Map.of("type","string","maxLength",40),"path",Map.of("type","string","maxLength",151),"offset",integer(0,2_000_000)),List.of()));
     out.add(writeTool("save_easy_site_rows","사용자가 직접 로그인한 기관 사이트에서 내려받은 거래를 행 단위로 F2R 장부에 저장합니다(원본 보존·중복 제외·자동분류·예외 검토)."
         + " 사이트에 표시된 조회 건수(expectedCount)와 금액 합계(expectedTotal, 입출금을 빼지 않고 모두 더한 값)가 rows와 다르면 아무것도 저장하지 않습니다."
         + " rows 항목: {date:YYYY-MM-DD, direction:IN|OUT, amount:원 단위 양의 정수, counterparty, description, approvalNo, balance, cancelOfDate(카드 취소의 원승인일)}. 카드 취소는 사용 IN·매출 OUT으로 보내며 approvalNo+cancelOfDate가 있으면 원거래와 연결됩니다. 계좌·카드 전체 번호는 넣지 않습니다."
@@ -2227,7 +2227,8 @@ public class McpGateway {
       var sites=easySiteCollection==null?null:easySiteCollection.getIfAvailable();
       if(sites==null) throw McpOAuth.error(503,"easy_collect_unavailable");
       if(name.equals("easy_collection_sites") && args.hasNonNull("checkSite")) {
-        try { return sites.checkSite(identity.principal(), args.path("checkSite").asString("")); }
+        try { return sites.checkSite(identity.principal(), args.path("checkSite").asString(""),
+            args.path("path").asString(""), args.path("offset").asInt(0)); }
         catch(IllegalArgumentException e) { throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, e.getMessage()); }
       }
       if(name.equals("easy_collection_sites")) return withFreshness(sites.catalog(identity.principal()));

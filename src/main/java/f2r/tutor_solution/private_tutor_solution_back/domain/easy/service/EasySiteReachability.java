@@ -22,6 +22,7 @@ final class EasySiteReachability {
 
   private static final int MAX_BYTES = 1024 * 1024;
   private static final int MAX_ITEMS = 40;
+  static final int SOURCE_CHUNK = 20_000;
 
   record Page(int status, String finalUrl, String html) {}
 
@@ -70,6 +71,37 @@ final class EasySiteReachability {
     return out;
   }
 
+
+  /**
+   * 여신금융협회의 로그인 전 공개 화면·스크립트 원문 한 토막(자동 로그인 방식을 확인하는 데만 쓴다).
+   * 쿠키를 보내지 않고, 같은 호스트의 단순 경로만 받는다.
+   */
+  Map<String, Object> source(String siteCode, String path, int offset) {
+    if (!"CREFIA_CARDSALES".equals(siteCode)) throw new IllegalArgumentException("여신금융협회 공개 화면만 읽습니다.");
+    if (path == null || !path.matches("/[A-Za-z0-9/_.-]{0,150}") || path.contains("..") || path.startsWith("//")) {
+      throw new IllegalArgumentException("경로는 /signin 처럼 적어 주세요.");
+    }
+    if (offset < 0) throw new IllegalArgumentException("offset은 0 이상입니다.");
+    var site = EasySiteCollectionCatalog.find(siteCode).orElseThrow();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("path", path);
+    try {
+      Page page = fetcher.get(URI.create(site.url()).resolve(path).toString());
+      String text = page.html();
+      int from = Math.min(offset, text.length()), to = Math.min(from + SOURCE_CHUNK, text.length());
+      out.put("status", page.status());
+      out.put("finalUrl", page.finalUrl().replaceAll("[?#;].*", ""));
+      out.put("length", text.length());
+      out.put("text", text.substring(from, to));
+      if (to < text.length()) out.put("nextOffset", to);
+    } catch (IOException e) {
+      out.put("error", e.getClass().getSimpleName());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      out.put("error", "InterruptedException");
+    }
+    return out;
+  }
 
   private static Page httpGet(String url) throws IOException, InterruptedException {
     try (HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))

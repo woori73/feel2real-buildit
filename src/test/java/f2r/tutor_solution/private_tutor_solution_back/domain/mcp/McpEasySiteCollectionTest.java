@@ -77,11 +77,11 @@ class McpEasySiteCollectionTest {
     // given
     var sites = mock(EasySiteCollectionService.class);
     var identity = new McpOAuth.Identity("grant", ADMIN, Set.of(McpOAuth.EASY_COLLECT_WRITE));
-    when(sites.checkSite(ADMIN, "CREFIA_CARDSALES")).thenReturn(Map.of("reachable", true));
-    when(sites.checkSite(ADMIN, "NOPE")).thenThrow(new IllegalArgumentException("목록에 없는 사이트입니다."));
+    when(sites.checkSite(ADMIN, "CREFIA_CARDSALES", "/signin", 5)).thenReturn(Map.of("reachable", true));
+    when(sites.checkSite(ADMIN, "NOPE", "", 0)).thenThrow(new IllegalArgumentException("목록에 없는 사이트입니다."));
 
     // when
-    var out = gateway("", sites).execute(identity, "easy_collection_sites", JSON.readTree("{\"checkSite\":\"CREFIA_CARDSALES\"}"));
+    var out = gateway("", sites).execute(identity, "easy_collection_sites", JSON.readTree("{\"checkSite\":\"CREFIA_CARDSALES\",\"path\":\"/signin\",\"offset\":5}"));
 
     // then
     assertEquals(Map.of("reachable", true), out);

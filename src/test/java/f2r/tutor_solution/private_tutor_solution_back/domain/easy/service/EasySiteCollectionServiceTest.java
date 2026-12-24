@@ -381,6 +381,6 @@ class EasySiteCollectionServiceTest {
 
     // when / then
     org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.access.AccessDeniedException.class,
-        () -> service.checkSite(tutor, "CREFIA_CARDSALES"));
+        () -> service.checkSite(tutor, "CREFIA_CARDSALES", null, 0));
   }
 }
