@@ -343,6 +343,7 @@ test('given 숙제와 선생님 글이 있는 학생 when 홈을 쓰면 then 하
   await expect(page.locator('#scNow [data-now]:visible')).toHaveAttribute('data-now', 'letter');
   await page.getByRole('button', { name: '답하기' }).click();
   await page.getByPlaceholder('선생님께 답하기').fill('감사합니다!');
+  await expect(page.locator('#scToTeacher')).toBeVisible(); // 쓰는 동안에도 누구에게 가는지 보인다
   await page.locator('#scText').press('Enter');
   await expect(page.locator('#scLog')).toContainText('감사합니다!');
   await expect(page.locator('#scLog')).toContainText('오늘 관계대명사 잘했어!'); // 선생님 글도 같은 대화창에

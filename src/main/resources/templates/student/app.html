@@ -326,7 +326,8 @@
         <div class="sc-comp-bar">
           <label class="sc-plus" for="scPhoto" title="문제 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">문제 사진 찍기</span></label>
           <input type="file" id="scPhoto" accept="image/*" capture="environment" class="na-sr">
-          <span class="sc-comp-hint">선생님께 할 말도 여기에</span>
+          <span class="sc-comp-hint" id="scCompHint">선생님께 할 말도 여기에</span>
+          <button type="button" class="sc-comp-hint na-link" id="scToTeacher" aria-label="선생님께 보내기 그만두기" hidden>선생님께 가요 ×</button>
           <button type="button" class="sc-mic" id="scMic" aria-label="말로 묻기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         </div>

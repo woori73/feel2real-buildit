@@ -248,6 +248,7 @@ a.sc-update { display: inline-flex; align-items: center; text-decoration: none; 
 #scNow .sc-now-main { margin-bottom: 12px; font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
 .sc-now-acts { display: flex; gap: 8px; }
 .sc-now-acts .na-btn { flex: 1; min-height: 52px; font-size: 1.1rem; }
+.sc-letter-who { display: block; margin-bottom: 4px; color: var(--na-accent); font-size: .85rem; }
 #scLog .sc-letter-meta { display: block; margin-top: 4px; color: var(--na-sub); }
 #scLog .sc-msg { scroll-margin-bottom: 240px; }
 /* 숙제 확인 단추와 원장용 학생 요약 */

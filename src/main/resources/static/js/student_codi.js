@@ -34,9 +34,9 @@
       ].filter(x => x[1]).map(x => x[0]);
     },
 
-    /** 아직 「확인」하지 않은 선생님의 마지막 글. 내가 답한 뒤면 없다. */
+    /** 아직 「확인」하지 않은 선생님의 마지막 글. 내가 답한 뒤면 없다. 코디가 쓴 글(codi)은 선생님 글로 치지 않는다. */
     newLetter(list, seenId) {
-      const last = (list || [])[(list || []).length - 1];
+      const last = (list || []).filter(m => !m.codi).pop();
       return last && !last.mine && last.id > (Number(seenId) || 0) ? last : null;
     },
 
@@ -539,6 +539,7 @@
         const li = document.createElement('li'), meta = document.createElement('small');
         li.className = 'sc-msg is-' + (m.mine ? 'me' : 'codi');
         li.textContent = m.body;
+        if (m.codi) li.prepend(Object.assign(document.createElement('b'), { className: 'sc-letter-who', textContent: '코디' }));
         meta.className = 'sc-letter-meta';
         meta.textContent = SC.letterMeta(m);
         if (m.mine) {
@@ -1984,7 +1985,7 @@
     inChat.forEach((li, id) => { if (!show.some(m => m.id === id)) { li.remove(); inChat.delete(id); } });
     show.filter(m => !inChat.has(m.id)).forEach(m => {
       const li = addLog(m.mine ? 'me' : 'codi', m.body);
-      li.append(Object.assign(document.createElement('small'), { className: 'sc-letter-meta', textContent: m.mine ? '선생님께 보냄' : '선생님' }));
+      li.append(Object.assign(document.createElement('small'), { className: 'sc-letter-meta', textContent: m.mine ? '선생님께 보냄' : m.codi ? '코디 · 선생님도 봐요' : '선생님' }));
       inChat.set(m.id, li);
     });
   }
@@ -2016,6 +2017,8 @@
   function answering(on) {
     toTeacher = on;
     $('scText').placeholder = on ? '선생님께 답하기' : '적거나 말해 봐';
+    $('scToTeacher').hidden = !on;
+    $('scCompHint').hidden = on;
   }
   async function answerTeacher(text) {
     answering(false);
@@ -2122,6 +2125,7 @@
     document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => openView(b.dataset.go)));
     $('scNowNext').addEventListener('click', () => { now.at++; renderNow(); });
     $('scLetterSeen').addEventListener('click', seenLetter);
+    $('scToTeacher').addEventListener('click', () => { answering(false); $('scText').focus(); });
     $('scLetterReply').addEventListener('click', () => {
       if (!now.letter) return;
       seenLetter(); answering(true); $('scText').focus();

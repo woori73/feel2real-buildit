@@ -615,6 +615,8 @@ test('given 선생님 글 when 새 글을 고르면 then 확인했거나 내가 
   assert.equal(SC.newLetter([theirs], '7'), null);
   assert.equal(SC.newLetter([theirs, mine], null), null);
   assert.equal(SC.newLetter([], null), null);
+  assert.equal(SC.newLetter([theirs, { id: 9, mine: false, codi: true }], null), theirs); // 코디 글은 선생님 글이 아니다
+  assert.equal(SC.newLetter([mine, { id: 9, mine: false, codi: true }], null), null);
 });
 
 test('given 선생님과 나눈 글 when 홈 대화창에 섞으면 then 오늘 글만 보이고 새 글은 카드에만 있다', () => {
@@ -664,6 +666,19 @@ test('given 학생이 한 말 when 숨은 기능을 찾으면 then 맞는 것 �
   assert.equal(label('수시가 뭐야', () => false), undefined);
   assert.equal(label('관계대명사가 뭐야'), undefined);
   for (const s of SC.SUGGESTIONS) assert.ok(s.feature || SC.TABS.includes(s.go), s.label);
+});
+
+test('given 코디가 쓴 글 when 대화방에 그리면 then 「코디」라고 표시하고, 표시 값이 없는 글은 그대로다', () => {
+  // given: 화면 없이 확인하려고 필요한 만큼만 흉내 낸 요소
+  const el = () => ({ kids: [], textContent: '', append(...k) { this.kids.push(...k); }, prepend(...k) { this.kids.unshift(...k); }, replaceChildren(...k) { this.kids = k; }, addEventListener() {} });
+  const before = global.document;
+  global.document = { createElement: el };
+  const box = el(), at = '2026-12-24T18:05:00';
+  // when
+  try { SC.drawLetters(box, [{ id: 1, mine: false, codi: true, body: '도와줄게', at }, { id: 2, mine: false, body: '좋아', at }], () => {}); } finally { global.document = before; }
+  // then
+  assert.equal(box.kids[0].kids[0].textContent, '코디');
+  assert.ok(!box.kids[1].kids.some(k => k.textContent === '코디'));
 });
 
 test('given 덜 한 숙제 when 글 아래 줄을 쓰면 then 학생에게는 부정적인 말을 쓰지 않는다', () => {
