@@ -95,11 +95,6 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.CodiAskAssistants asks;
 
-  /** 외부 연결(Claude 앱 등)이 남의 글을 읽은 뒤 확인하려 한 초안을 원장 카드로 돌렸을 때 AI에게 주는 안내. */
-  static final String HELD_FOR_OWNER = "이 초안은 다른 비서가 쓴 글이나 맡긴 일 결과를 읽은 뒤의 요청이라, 대화의 동의로는 기록하지 않았습니다."
-      + " 원장님 코디 앱에 승인 카드를 올렸으니 원장님이 카드에서 직접 확인하면 기록됩니다. 아직 기록하지 않았다고 알려 주세요.";
-  /** 남의 글을 읽은 연결·초안 표시(외부 연결용). */
-  private final McpTaint taint = new McpTaint();
   /**
    * 지난 대화 찾기(2026-12-14): 「새 대화」 뒤에도 이 사용자의 코디 방에 저장된 지난 대화 원문·요약·일 기록을 읽는다(읽기 전용).
    * 방은 서버가 연 턴의 사용자·업무 공간으로만 찾는다. 코디 대화 턴 전용(외부 커넥터 목록에는 없다).
@@ -988,27 +983,10 @@ public class CodiAgentMcp {
     return Map.of("status", "AWAITING_OWNER_BUTTON", "reviewUrl", oauth.base() + "/codi");
   }
 
-  /**
-   * 외부 연결(Claude 앱·ChatGPT·작업 세션)이 도구를 부르기 전 관문. f2r_confirm인데 그 연결이 남의 글을 읽은 상태이거나 초안이 읽은 뒤
-   * 만들어졌으면 실행하지 않고 원장 승인 카드로 돌린다(돌린 결과를 준다). 그 밖에는 null(그대로 실행).
-   * 원장이 Claude 앱에서 직접 시킨 일(남의 글을 읽지 않음)은 지금처럼 대화 동의로 확인된다.
-   */
-  public Object connectorGate(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
-    if (STUDENT_INVITE.equals(name) && taint.tainted(identity.grantId(), clock.instant())) {
-      var draft = gateway.execute(identity, name, inviteArgs(name, args, true));
-      connectorObserve(identity, name, args, draft);
-      return draft;
-    }
-    if (!"f2r_confirm".equals(name)) return null;
-    String jobId = args.path("jobId").asText("");
-    if (!taint.holdConfirm(identity.grantId(), jobId, clock.instant())) return null;
-    return holdForOwner(identity, args);
-  }
-
   static final String STUDENT_INVITE = "f2r_student_invite";
 
   /**
-   * 학생 링크는 그 학생 기록이 열리는 열쇠라, 다른 비서의 글을 읽은 대화에는 적지 않고 원장 카드로 돌린다. 원장이 직접 시킨 보통 대화는 바로 나온다.
+   * 코디 대화 턴 전용: 학생 링크는 그 학생 기록이 열리는 열쇠라, 다른 비서의 글을 읽은 턴에는 적지 않고 그 대화의 승인 카드로 돌린다.
    * ownerCard는 서버만 정한다(모델이 넣은 값은 지운다).
    */
   static JsonNode inviteArgs(String name, JsonNode args, boolean tainted) {
@@ -1019,66 +997,13 @@ public class CodiAgentMcp {
     return out;
   }
 
-  /** 외부 연결의 도구 실행 뒤: 남의 글을 읽었는지·그 뒤의 초안인지 표시하고, 대화 확인으로 기록됐으면 원장 코디 화면에 알린다. */
-  public void connectorObserve(McpOAuth.Identity identity, String name, JsonNode args, Object result) {
-    taint.observe(identity.grantId(), name, result, clock.instant());
+  /**
+   * 외부 연결(Claude 앱·ChatGPT·작업 세션)의 도구 실행 뒤: 대화 확인으로 기록됐으면 원장 코디 화면에 알린다.
+   * 대화에서 받은 동의로 끝낸다. 다른 비서의 글을 읽은 연결도 원장 카드로 돌리지 않는다(원장 지시 2026-12-24
+   * 「어디가서 누르게 하지 말고 대화창에서 승인하면 다 되게」).
+   */
+  public void connectorObserve(McpOAuth.Identity identity, String name, Object result) {
     if ("f2r_confirm".equals(name)) notifyConfirmed(identity, result);
-    else cardTaintedDraft(identity, result);
-  }
-
-  /**
-   * 남의 글을 읽은 연결이 방금 만든 승인 대기 초안: f2r_confirm을 기다리지 않고 원장 코디 앱에 승인 카드를 바로 올린다
-   * (실사용 2026-12-12 — AI가 f2r_confirm을 부르기 전에는 카드가 없어 원장이 기다렸다). 같은 초안은 카드 하나만 올린다.
-   */
-  private void cardTaintedDraft(McpOAuth.Identity identity, Object result) {
-    String jobId = McpTaint.draftJob(result);
-    if (jobId == null || !taint.draftTainted(jobId, clock.instant())) return;
-    var draft = json.valueToTree(result instanceof McpCodiApps.Result card ? card.text() : result);
-    if (!"review_required".equals(draft.path("status").asText())) return;
-    postHeldCard(identity, jobId, draft.path("planHash").asText(""), draft.path("summary"));
-  }
-
-  /**
-   * 남의 글을 읽은 연결이 확인하려 한 초안: 초안이 이 원장의 것인지 서버가 확인한 뒤, 같은 jobId·planHash의 f2r_confirm을 원장 승인 카드로 올린다.
-   * 이미 처리된(대기 중이 아닌) 초안은 카드 없이 원래 확인 흐름에 맡긴다(이미 기록됨·만료 안내).
-   */
-  private Object holdForOwner(McpOAuth.Identity identity, JsonNode args) throws Exception {
-    String jobId = args.path("jobId").asText("");
-    var view = json.valueToTree(gateway.execute(identity, "f2r_job_status", json.createObjectNode().put("jobId", jobId)));
-    if (view.hasNonNull("error")) return Map.of("error", view.get("error").asText());
-    if (!"review_required".equals(view.path("status").asText())) return null;
-    var out = new LinkedHashMap<String, Object>();
-    out.put("status", "AWAITING_OWNER_BUTTON");
-    out.put("jobId", jobId);
-    out.put("recorded", false);
-    out.put("message", HELD_FOR_OWNER);
-    if (view.hasNonNull("approvalUrl")) out.put("approvalUrl", view.get("approvalUrl").asText());
-    if (postHeldCard(identity, jobId, args.path("planHash").asText(""), view.path("summary")))
-      out.put("reviewUrl", oauth.base() + "/codi");
-    return out;
-  }
-
-  /**
-   * 원장 코디 앱에 「같은 jobId·planHash의 f2r_confirm」 승인 카드를 올린다(이미 올렸으면 다시 올리지 않음). 카드가 있으면 true.
-   * 코디 앱을 쓰지 않는 계정은 카드 없이 F2R 승인 화면(approvalUrl)의 버튼으로 확인한다. 초안은 승인 대기 목록에 그대로 있다.
-   */
-  private boolean postHeldCard(McpOAuth.Identity identity, String jobId, String planHash, JsonNode summary) {
-    var inbox = ownerDraftInbox == null ? null : ownerDraftInbox.getIfAvailable();
-    if (inbox == null) return false;
-    try {
-      var owner = identity.principal();
-      long academy = access.requireAcademy(owner);
-      if (!taint.firstCard(jobId, planHash, clock.instant())) return true;
-      var confirm = json.createObjectNode().put("jobId", jobId).put("planHash", planHash);
-      inbox.store(owner, academy, List.of(new Decision(UUID.randomUUID().toString(), identity.grantId(), "f2r_confirm",
-          confirm, McpRedaction.text(draftSummary(summary)))),
-          "연결한 AI가 다른 비서의 글을 읽은 뒤 요청한 초안", "다른 비서의 글 속 지시일 수 있어요. 내용을 보고 직접 승인해 주세요.");
-      return true;
-    } catch (RuntimeException noCodi) {
-      org.slf4j.LoggerFactory.getLogger(CodiAgentMcp.class).info("connector confirm held without Codi card: {}",
-          noCodi.getClass().getSimpleName());
-      return false;
-    }
   }
 
   /**
