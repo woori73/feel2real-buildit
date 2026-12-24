@@ -35,6 +35,11 @@ function Find-In($process, $condition, $seconds) {
 function Click-Middle($part) { $at = $part.Current.BoundingRectangle; [BankCheck]::Click($at.X + $at.Width / 2, $at.Y + $at.Height / 2) }
 function Read-Log { [string](Get-Content "$Out/bank.log" -Raw -Encoding utf8) }
 
+# 여느 PC처럼: Edge를 처음 켤 때 나오는 안내가 은행 화면을 가리지 않게 하고, 앞 시험의 창을 치운다.
+$edge = "HKLM:/SOFTWARE/Policies/Microsoft/Edge"
+$null = New-Item $edge -Force
+$null = New-ItemProperty $edge -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force
+Get-Process notepad, msedge -ErrorAction SilentlyContinue | Stop-Process -Force
 $file = Join-Path $env:USERPROFILE "Downloads/practice-history.xls"
 Remove-Item $file -ErrorAction SilentlyContinue
 $port = 18767
@@ -59,6 +64,8 @@ try {
     Save-Screen "$Out/bank-waiting.png"
     if ((Read-Log) -match "두뇌가 받은 글|/bank/main") { throw "로그인 전에 화면 내용을 보냈거나 눌렀습니다." }
     if ($password.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value) { throw "비밀번호 칸에 글이 들어갔습니다." }
+    $asks = Find-In $codi (New-Object Windows.Automation.PropertyCondition($ui::NameProperty, "로그인해 주세요")) 5
+    if (-not $asks) { throw "막대가 「로그인해 주세요」라고 알리지 않았습니다." }
     Write-Host "통과: 로그인 화면에서 아무것도 하지 않고 기다렸습니다."
     Click-Middle $password
     [Windows.Forms.SendKeys]::SendWait("1234{ENTER}")

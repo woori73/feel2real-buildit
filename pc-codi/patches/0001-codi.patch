@@ -123,10 +123,10 @@ index 94763aa..81059f3 100644
                  : null;
 diff --git a/windows/src/Benson.Core/Codi/BankDownload.cs b/windows/src/Benson.Core/Codi/BankDownload.cs
 new file mode 100644
-index 0000000..fd02f10
+index 0000000..652cacb
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/BankDownload.cs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,151 @@
 +using System.Text.Json;
 +
 +namespace Benson.Core.Codi;
@@ -147,14 +147,19 @@ index 0000000..fd02f10
 +
 +/// <summary>
 +/// 「은행 거래내역 받아 줘」: opens the bank, waits while the person signs in, then finds the history page and its Excel button.
++/// <c>tell</c> gets the short word for the bar and, when it is the person's turn, the sentence for the card.
 +/// The model sees only masked button names and picks a number; <see cref="BankPage.MayPress"/> has the last word.
 +/// </summary>
 +public sealed class BankDownload(
 +    IBankBrowser browser,
 +    Func<string, CancellationToken, Task<string>> think,
-+    Action<string> tell,
++    Action<string, string?> tell,
 +    Func<TimeSpan, CancellationToken, Task> wait)
 +{
++    public const string Finding = "거래내역 찾는 중", SignIn = "로그인해 주세요", YourTurn = "직접 해 주세요";
++    /// <summary>What the bar may say while this works.</summary>
++    public static readonly string[] Labels = [Finding, SignIn, YourTurn];
++
 +    private const int MaxSteps = 24;
 +    private static readonly TimeSpan Look = TimeSpan.FromSeconds(2);
 +
@@ -187,7 +192,7 @@ index 0000000..fd02f10
 +            {
 +                // A page that is loading, or the person looked at something else for a moment.
 +                if (++away > 30) return $"{bank.Name} 화면이 아니어서 멈췄어요. 은행 화면을 앞에 두고 다시 시켜 주세요.";
-+                tell($"{bank.Name} 화면을 앞에 두면 이어서 할게요");
++                tell(YourTurn, $"{bank.Name} 화면을 앞에 두면 이어서 할게요.");
 +                step--;
 +                await wait(Look, ct).ConfigureAwait(false);
 +                continue;
@@ -199,7 +204,7 @@ index 0000000..fd02f10
 +                if (!await PersonAsync("비밀번호나 인증서는 직접 넣어 주세요. 끝나면 이어서 할게요.", before, ct).ConfigureAwait(false)) return Waited;
 +                continue;
 +            }
-+            tell("거래내역을 찾는 중이에요");
++            tell(Finding, null);
 +            string answer = await think(
 +                $"부탁: {BankPage.Mask(command)}\n오늘: {today:yyyy-MM-dd}\n비밀번호 칸: {(page.AsksSecret ? "있음" : "없음")}\n한 일: {(done.Count == 0 ? "없음" : string.Join(" → ", done))}\n단추 목록:\n{page.Describe()}",
 +                ct).ConfigureAwait(false);
@@ -235,7 +240,7 @@ index 0000000..fd02f10
 +        for (int i = 0; i < 300; i++)
 +        {
 +            if (bank.Covers(browser.Host()) && browser.Read().HasSignOut) return true;
-+            if (i % 5 == 0) tell("로그인해 주세요. 끝나면 이어서 받을게요");
++            tell(SignIn, $"{bank.Name}에 직접 로그인해 주세요. 끝나면 이어서 거래내역을 받을게요.");
 +            await wait(Look, ct).ConfigureAwait(false);
 +        }
 +        return false;
@@ -247,7 +252,7 @@ index 0000000..fd02f10
 +        string was = browser.Read().Describe();
 +        for (int i = 0; i < 90; i++)
 +        {
-+            tell(ask);
++            tell(YourTurn, ask);
 +            await wait(Look, ct).ConfigureAwait(false);
 +            if (NewFile(before) is not null || browser.Read().Describe() != was) return true;
 +        }
@@ -1160,6 +1165,24 @@ index d36f018..5a88f63 100644
  
      /// <summary>The line Benson says or shows instead of looking at or acting on a hidden site.</summary>
      public static string Refusal(SensitiveSiteMatch match) =>
+diff --git a/windows/src/Benson.Core/State/StatusPillPolicy.cs b/windows/src/Benson.Core/State/StatusPillPolicy.cs
+index b418581..d1c741f 100644
+--- a/windows/src/Benson.Core/State/StatusPillPolicy.cs
++++ b/windows/src/Benson.Core/State/StatusPillPolicy.cs
+@@ -1,3 +1,4 @@
++using Benson.Core.Codi;
+ using System.Text.Json.Serialization;
+ using Benson.Core.Audio;
+ using Benson.Core.Brain;
+@@ -227,7 +228,7 @@ public static class StatusPillPolicy
+             case JarvisPhase.Acting:
+             {
+                 var live = (liveStatusText ?? string.Empty).Trim();
+-                if (!AllowedActingLabels.Contains(live))
++                if (!AllowedActingLabels.Contains(live) && !BankDownload.Labels.Contains(live))
+                     return "Working";
+                 if (live == "Opening" && SanitizedPillTarget(liveStatusTarget) is { } target)
+                     return $"Opening {target}";
 diff --git a/windows/src/Benson.Tests/AgentCoreScreenshotTests.cs b/windows/src/Benson.Tests/AgentCoreScreenshotTests.cs
 index b70db24..c623a27 100644
 --- a/windows/src/Benson.Tests/AgentCoreScreenshotTests.cs
@@ -1175,12 +1198,14 @@ index b70db24..c623a27 100644
          Assert.That(AgentCoreSettings.ModelCompletionCheck(defaults), Is.False);
 diff --git a/windows/src/Benson.Tests/BankDownloadTests.cs b/windows/src/Benson.Tests/BankDownloadTests.cs
 new file mode 100644
-index 0000000..3c96d25
+index 0000000..568d49c
 --- /dev/null
 +++ b/windows/src/Benson.Tests/BankDownloadTests.cs
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,202 @@
 +using System.Net;
 +using Benson.Core.Codi;
++using Benson.Core.Models;
++using Benson.Core.State;
 +using NUnit.Framework;
 +
 +namespace Benson.Tests;
@@ -1295,6 +1320,12 @@ index 0000000..3c96d25
 +        Assert.That(said, Has.Some.Contains("직접 넣어 주세요"));
 +    }
 +
++    [TestCase(BankDownload.SignIn)]
++    [TestCase(BankDownload.YourTurn)]
++    [TestCase(BankDownload.Finding)]
++    public void GivenThePersonsTurn_WhenTheBarSpeaks_ThenItSaysSoInsteadOfWorking(string label) =>
++        Assert.That(StatusPillPolicy.ResolvedStatusTitle(JarvisPhase.Acting, label, false, null, false, null), Is.EqualTo(label));
++
 +    [Test]
 +    public async Task GivenNobodySignsIn_WhenRun_ThenItStopsWithoutAsking()
 +    {
@@ -1326,7 +1357,7 @@ index 0000000..3c96d25
 +    }
 +
 +    private static Task<string> Run(FakeBank bank, Func<string, string> think, List<string>? said = null, string command = "국민은행 거래내역 받아 줘") =>
-+        new BankDownload(bank, (q, _) => Task.FromResult(think(q)), s => said?.Add(s), (_, _) => { bank.Tick(); return Task.CompletedTask; })
++        new BankDownload(bank, (q, _) => Task.FromResult(think(q)), (label, ask) => said?.Add($"{label}|{ask}"), (_, _) => { bank.Tick(); return Task.CompletedTask; })
 +            .RunAsync(BankSite.For(command)!, command, Today, default);
 +
 +    private sealed class Wire : HttpMessageHandler
@@ -4262,7 +4293,7 @@ index 5673c48..ab2809c 100644
          "runtimebroker", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "fontdrvhost", "system", "registry"
      };
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..957461d 100644
+index 55d73e4..fdca27d 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -4421,7 +4452,7 @@ index 55d73e4..957461d 100644
              win.Closed += (_, _) =>
              {
                  if (ReferenceEquals(_onboarding, win)) _onboarding = null;
-@@ -1253,6 +1247,95 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1253,6 +1247,100 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
      public void ToggleCommandBar() => _statusPill.ToggleTypingMode();
  
@@ -4486,14 +4517,19 @@ index 55d73e4..957461d 100644
 +    {
 +        using var stop = _bank = new CancellationTokenSource();
 +        var mind = new CodiThought(DictationHttp, CodiServer.BrainUrl, CodiServer.BaseOrigin);
++        string? asked = null;
 +        var hand = new BankDownload(
 +            bankBrowser,
 +            (question, ct) => mind.AskAsync(BankDownload.Rules, question, key, ct),
-+            status => RunOnUiThread(() =>
++            (label, ask) => RunOnUiThread(() =>
 +            {
-+                if (stop.IsCancellationRequested) return;
++                if (_bank != stop) return;
 +                _state.Phase = JarvisPhase.Acting;
-+                _state.LiveStatusText = status;
++                _state.LiveStatusText = label;
++                if (ask == asked) return;
++                asked = ask;
++                if (ask is null) _state.HideReply();
++                else _state.ShowReply(ask, autoHideAfter: 600.0, speak: false);
 +            }),
 +            Task.Delay);
 +        string? result = null;
