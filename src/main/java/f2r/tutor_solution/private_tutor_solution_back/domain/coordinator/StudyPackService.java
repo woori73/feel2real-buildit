@@ -38,13 +38,18 @@ public class StudyPackService {
   private final JdbcTemplate jdbc;
   private final CodiProductionUsage accounts;
   private final StudyPackRenderer renderer;
+  private final SchoolPresetService presets;
 
-  /** 작성 방법. 영어 해설서는 GUIDE, 영어 워크북·기출예상문제는 WORKBOOK, 수학·국어·사회·과학 한 벌은 SUBJECT. */
+  /** 작성 방법. 학교 기출 분석은 PRESET, 영어 해설서는 GUIDE, 영어 워크북·기출예상문제는 WORKBOOK, 수학·국어·사회·과학 한 벌은 SUBJECT. */
   public Map<String, Object> howTo(String part) {
     if ("SUBJECT".equals(part)) {
       return Map.of("part", part, "manual", renderer.resource("SUBJECTS.md"), "sample", JSON.readTree(renderer.resource("sample_subject.json")),
           "note", "manual의 파일·명령 이야기는 f2r_study_pack_save가 대신합니다. 견본과 같은 모양의 JSON을 sheet로 넘기세요."
               + " image 칸은 쓸 수 없으니 그림은 graph·shape로 그립니다.");
+    }
+    if ("PRESET".equals(part)) {
+      return Map.of("part", part, "manual", renderer.resource("PRESET.md"), "sample", JSON.readTree(renderer.resource("sample_preset.json")),
+          "note", "견본과 같은 모양의 JSON을 f2r_school_preset_save의 preset으로 넘기세요. 기출 원문과 학생 정보는 넣지 않습니다.");
     }
     boolean workbook = "WORKBOOK".equals(part);
     return Map.of("part", workbook ? "WORKBOOK" : "GUIDE",
@@ -76,6 +81,14 @@ public class StudyPackService {
       input.set("sheet", sheet);
     }
     if (args.hasNonNull("questions")) replaceQuestions(input, args.get("questions"));
+    if (args.hasNonNull("presetId")) {
+      ObjectNode profile = presets.profile(academy, args.get("presetId").asString(""));
+      if (args.get("profile") instanceof ObjectNode more) SchoolPresetService.merge(profile, more);
+      // 지문 하나의 문항 구성은 쓴 문항에서 정한다. 한 벌의 구성은 presetCheck가 견준다.
+      var recipe = profile.putArray("recipe");
+      input.at("/pack/questions").forEach(q -> recipe.add(q.path("pattern").asString("")));
+      input.set("profile", profile);
+    }
     if (!subject && !input.has("guide")) throw new IllegalArgumentException("guide(지문 분석)나 sheet(과목 한 벌)가 필요합니다.");
     ObjectNode kept = input.deepCopy();
     kept.remove("before");
@@ -90,15 +103,22 @@ public class StudyPackService {
     var saved = insert(p, academy, hash, subject ? kept.at("/sheet/subject").asString("") : ENGLISH, json,
         kept.at(subject ? "/sheet/title" : "/guide/title_ko").asString(""),
         kept.has("profile") ? kept.at("/profile/school").asString("") : null, made, previous);
-    return result(saved, JSON.convertValue(made.get("changed"), List.class), base);
+    return compared(result(saved, JSON.convertValue(made.get("changed"), List.class), base), made);
   }
 
-  /** 저장해 둔 여러 지문에서 문항을 골라 한 벌의 기출예상문제지로 묶는다. 출제 방식은 첫 자료의 것을 쓴다. */
+  /** 프리셋의 기출과 다른 점을 함께 알려 준다. 틀린 것이 아니라 확인할 거리다. */
+  private static Map<String, Object> compared(Map<String, Object> out, JsonNode made) {
+    if (!made.path("compare").isEmpty()) out.put("presetCheck", made.get("compare"));
+    return out;
+  }
+
+  /** 저장해 둔 여러 지문에서 문항을 골라 한 벌의 기출예상문제지로 묶는다. 출제 방식은 presetId가 있으면 그 프리셋, 없으면 첫 자료의 것을 쓴다. */
   public Map<String, Object> exam(AuthenticatedPrincipal p, JsonNode args, String base) {
     long academy = accounts.account(p).academyId();
     if (args.path("packs").isEmpty()) throw new IllegalArgumentException("묶을 자료(packs)를 골라 주세요.");
     ObjectNode input = JSON.createObjectNode().put("title", args.path("title").asString("기출예상문제"));
     ArrayNode items = input.putArray("items");
+    if (args.hasNonNull("presetId")) input.set("profile", presets.profile(academy, args.get("presetId").asString("")));
     for (JsonNode pick : args.get("packs")) {
       JsonNode source = JSON.readTree((String) row(academy, pick.path("packId").asString("")).get("input_json"));
       if (!source.has("pack")) throw new IllegalArgumentException("문항이 없는 자료가 있습니다. 기출예상문제까지 만든 자료만 묶을 수 있습니다.");
@@ -119,7 +139,7 @@ public class StudyPackService {
         List.of(), base);
     out.put("questionCount", made.get("count").asInt());
     if (made.hasNonNull("total")) out.put("totalPoints", made.get("total").asDouble());
-    return out;
+    return compared(out, made);
   }
 
   private static Map<String, Object> refused(JsonNode made) {

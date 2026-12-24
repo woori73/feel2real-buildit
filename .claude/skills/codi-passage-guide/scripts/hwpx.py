@@ -6,6 +6,7 @@
 """
 import argparse
 import io
+import itertools
 import json
 import re
 import sys
@@ -15,19 +16,35 @@ from html import escape
 from pathlib import Path
 from xml.etree import ElementTree
 
+import preset
 import sheet
 import tex
+from sheet import LABEL
 from workbook import CIRCLE, keys, words
 
 HERE = Path(__file__).resolve().parent
-PAGE_H, TEXT_W, GAP = 84189, 51590, 2268
-TOP, BOTTOM, HEAD, FOOT = 4252, 4252, 2551, 2835
-COL_W = (TEXT_W - GAP) // 2
-COL_H = PAGE_H - TOP - BOTTOM - HEAD - FOOT - 1000  # 쪽 번호 위로 조금 띄운다
+PAGE_W, PAGE_H, FOOT = 59528, 84189, 2835
 SIZES = (1050, 1000, 950)
 GOTHIC, SERIF, TIMES = 0, 1, 2
+LOOK = preset.Look()  # 지금 만드는 시험지의 모양. dress가 학교 프리셋으로 바꾼다
+
+
+def dress(look):
+    """시험지 모양을 바꾸고 여백에 맞춰 단의 폭과 높이를 다시 정한다(1mm = 283.465)."""
+    global LOOK, TEXT_W, GAP, COL_W, COL_H, TOP, BOTTOM, HEAD
+    mm = lambda v: round(v * 283.465)
+    LOOK, HEAD = look, 2551 if look.header else 0
+    TOP, BOTTOM = mm(look.top) - HEAD, mm(look.bottom) - FOOT
+    TEXT_W, GAP = PAGE_W - 2 * mm(look.side), mm(look.columnGap)
+    COL_W = (TEXT_W - GAP) // 2
+    COL_H = PAGE_H - TOP - BOTTOM - HEAD - FOOT - 1000  # 쪽 번호 위로 조금 띄운다
+
+
 _REG = [int(x) for x in "250 333 408 500 500 833 778 180 333 333 500 564 250 333 250 278 500 500 500 500 500 500 500 500 500 500 278 278 564 564 564 444 921 722 667 667 722 611 556 722 722 333 389 722 611 889 722 722 556 722 667 556 611 722 722 944 722 722 611 333 278 333 469 500 333 444 500 444 500 444 333 500 500 278 278 500 278 778 500 500 500 500 333 389 278 500 500 722 500 500 444 480 200 480 541".split()]
 _BOLD = [int(x) for x in "250 333 555 500 500 1000 833 278 333 333 500 570 250 333 250 278 500 500 500 500 500 500 500 500 500 500 333 333 570 570 570 500 930 722 667 722 722 667 611 778 778 389 500 778 667 944 722 778 611 778 722 556 667 722 722 1000 722 722 667 333 278 333 581 500 333 500 556 444 556 444 333 500 556 278 333 556 278 833 556 500 556 556 444 389 333 556 500 722 500 500 444 394 220 394 520".split()]
+
+
+dress(LOOK)
 
 
 @dataclass(frozen=True)
@@ -58,7 +75,9 @@ class Para:
     starts: list = field(default_factory=list)  # 줄마다 첫 글자 자리(미리 보기용)
     jumps: list = field(default_factory=list)  # 탭마다 건너뛴 폭
     height: int = 0
+    mark: str = ""  # 줄 끝에서 갈라지지 않게 할 배점
     snap: bool = False
+    pushed: bool = False  # 배점을 오른쪽 끝으로 밀었는지
     y: int = 0
     wide: int = 0
     full_at: int = -1  # 이 줄부터 다음 단
@@ -87,6 +106,7 @@ class Cell:
     paras: list
     span: int = 1
     fill: str = ""  # 바탕색
+    down: int = 1  # 아래로 합친 칸 수
 
 
 @dataclass
@@ -100,7 +120,7 @@ class Unit:
 # ---- 글 → 조각 ----
 
 def width(ch, c, size):
-    k = ord(ch)
+    k, size = ord(ch), size * LOOK.ratio / 100
     if ch in " \u00a0":
         return size / 2
     if 32 < k < 127:
@@ -291,8 +311,11 @@ def measure(p, w, body):
         for row in t.rows:
             h, k = t.min_h, 0
             for cell in row:
+                if not cell:  # 위 칸에 합쳐진 자리
+                    k += 1
+                    continue
                 inner = sum(t.widths[k:k + cell.span]) - t.pad[0] - t.pad[1]
-                h = max(h, sum(measure(q, inner, body) for q in cell.paras) + t.pad[2] + t.pad[3])
+                h = max(h, (sum(measure(q, inner, body) for q in cell.paras) + t.pad[2] + t.pad[3]) / cell.down)
                 k += cell.span
             t.heights.append(int(h))
         total = sum(t.heights)
@@ -324,7 +347,7 @@ def measure(p, w, body):
                 at += 1
             old = ch
     units.append((word, tall, 0, begin))
-    p.starts, p.jumps = [0], []
+    p.starts, p.jumps, p.pushed = [0], [], False
     lines, x, high, limit = [], 0, 0, first
     for word, tall, space, begin in units:
         if x and x + word > limit:
@@ -347,10 +370,14 @@ def measure(p, w, body):
     lines.append(high)
     p.lines = [int(max(h, last) + last * (p.ls - 100) / 100) for h in lines]
     text = "".join(o if isinstance(o, str) else "\0" * 8 for o, _ in p.runs)
-    mark = re.search(r" \[[^\[\]]*점\]$", text)
-    p.snap = bool(mark and mark.start() + 1 < p.starts[-1])
+    mark = len(text) - len(p.mark)
+    p.snap = bool(p.mark and mark < p.starts[-1])
     if p.snap:  # 「[2.1점]」이 줄 끝에서 갈라지면 통째로 마지막 줄에 둔다
-        p.starts[-1] = mark.start() + 1
+        p.starts[-1] = mark
+    if p.mark and LOOK.points == "right" and p.starts[-1] == mark:  # 배점만 다음 줄에 남으면 오른쪽 끝으로 민다
+        c = p.runs[-1][1]
+        stop = int(others - sum(width(ch, c, c.size or body) for ch in p.mark) - 100)
+        p.snap, p.tabs, p.jumps, p.pushed = True, (stop + p.left + max(-p.indent, 0),), [stop], True
     p.height = p.prev + sum(p.lines) + p.next
     return p.height
 
@@ -361,19 +388,35 @@ BOLD = Char(font=GOTHIC, bold=True)
 ASK = Char(font=GOTHIC)
 
 
+def ask():
+    return Char(font=GOTHIC if LOOK.stem == "gothic" else SERIF, bold=LOOK.stemBold)
+
+
+def asked(label, runs, point, indent):
+    """번호 + 발문 + 배점."""
+    mark = LOOK.pointsForm.format(point) if point else ""
+    return Para([(label, replace(ask(), bold=True)), *runs, *([(f" {mark}", ask())] if mark else [])], indent=indent, mark=mark)
+
+
 MARK = re.compile(r"(\([a-z]\)|[①-⑮ⓐ-ⓩ㉠-㉯•└■]|[ㄱ-ㅎ]\.) ")
 
 
 def box(inner, title=None):
     """네모 상자. (a), ⓐ, •로 시작하는 항목이 이어지면 둘째 줄을 첫 낱말에 맞춘다."""
     if title:
-        inner = [Para([(f"< {title} >", BOLD)], "CENTER", 140), *inner]
+        inner = [Para([(LOOK.box.format(title), BOLD)], "CENTER", 140), *inner]
     listed = [p for p in inner if MARK.match(p.runs[0][0] if p.runs and isinstance(p.runs[0][0], str) else "")]
     for p in inner:
         p.keep = False
     for p in listed if len(listed) > 1 else []:
         p.align, p.indent = "LEFT", -1
     return Para([], "LEFT", 100, prev=250, next=250, table=Table([COL_W - 60], [[Cell(inner)]]))
+
+
+def spaced(ops, after):
+    if ops and after and LOOK.optionGap:
+        ops[0].prev += 1000
+    return ops
 
 
 def options(ops, make=english):
@@ -419,11 +462,16 @@ def write_lines(n):
                 table=Table([COL_W - 60], [[Cell([Para([], "LEFT", 100, keep=False)])] for _ in range(n)], "line", min_h=2500))
 
 
-def english_question(q):
+def named(name):
+    return f"{LOOK.written.format(name.split()[-1])} " if name.startswith("서답") else f"{name}. "
+
+
+def english_question(q, passage=None):
+    """passage: 이 문항에만 딸린 지문. 발문 바로 아래에 둔다."""
     written = q["id"].startswith("서답")
-    label = f"[서답형 {q['id'].split()[-1]}] " if written else f"{q['id']}. "
+    label = named(q["id"])
     point = q.get("each") or f"{q['points']}점"
-    out = [Para([(label, BOLD), *stem(q["stem"], ASK), (f" [{point}]", ASK)], indent=0 if written else -1300)]
+    out = [asked(label, stem(q["stem"], ask()), point, 0 if written else -1300), *(passage or [])]
     if q.get("given"):
         out.append(box(paras(q["given"], ls=160)))
     if q.get("text"):
@@ -432,7 +480,7 @@ def english_question(q):
             inner = [Para(english(t, ASK), "LEFT", 150, left=depth.get(t[:1], 0)) for t in q["text"].split("\n")]
             out.append(box([Para([(q["note"], BOLD)], "CENTER", 150), *inner]))
         elif q.get("plain"):
-            out += paras(q["text"], ls=165, indent=1000 if len(q["text"]) > 160 else 0)
+            out += paras(q["text"], ls=LOOK.spacing, keep=False, flow=LOOK.split, indent=1000 if len(q["text"]) > 160 else 0)
             out[1].prev = 200
         else:
             out.append(box(paras(q["text"], ls=160), q.get("box")))
@@ -441,7 +489,7 @@ def english_question(q):
     if "bank" in q:
         out.append(box([Para(english(" / ".join(q["bank"])), "CENTER", 150)], "보기"))
     if q.get("options"):
-        return out + options(q["options"])
+        return out + spaced(options(q["options"]), len(out) > 1)
     w = COL_W - 60
     if "fix" in q:
         a = [2200, (w - 4000) // 2, 1800]
@@ -486,13 +534,13 @@ def subject_block(b, n):
 
 
 def subject_question(n, q):
-    out = [Para([(f"{n}. ", BOLD), *rich(q["ask"], ASK), *([(f" [{q['pt']}점]", ASK)] if q.get("pt") else [])], indent=-1300)]
+    out = [asked(f"{n}. ", rich(q["ask"], ask()), f"{q['pt']}점" if q.get("pt") else "", -1300)]
     for b in q.get("show", []):
         out += subject_block(b, n)
     if q.get("view"):
         out.append(box([Para([(f"{m}. ", Char()), *rich(t)], "LEFT", 150, indent=-1400) for m, t in zip("ㄱㄴㄷㄹ", q["view"])], "보기"))
     if q.get("options"):
-        return out + options(q["options"], rich)
+        return out + spaced(options(q["options"], rich), len(out) > 1)
     if q.get("lines"):
         out.append(write_lines(q["lines"]))
     else:
@@ -502,22 +550,33 @@ def subject_question(n, q):
 
 # ---- 단 나누기 ----
 
+NEXT_H = 2600  # 쪽 끝 안내 한 줄과 여유
+
+
+def over(p, h, used, col, size):
+    """이 줄이 단을 넘는가. 단 끝 줄은 줄 사이 간격이 잘려도 된다."""
+    return used + h - size * (p.ls - 100) / 100 > col["deep"] if p.flow else used + h > col["room"]
+
+
 def place(units, first, size):
     """덩어리를 단에 차례로 놓는다. [단마다 {used, units, full}]와 갈라진 문항 이름을 돌려준다."""
-    cols = [{"room": first, "used": 0, "units": [], "full": False}]
-    rooms = lambda k: first if k < 2 else COL_H
+    # room: 문항을 놓는 높이. deep: 지문이 저절로 다음 단으로 넘어가는 실제 높이
+    column = lambda k: {"room": (first if k < 2 else COL_H) - (NEXT_H if LOOK.next and k % 2 else 0),
+                        "deep": first if k < 2 else COL_H + 1000, "used": 0, "units": [], "full": False}
+    cols = [column(0)]
     split = []
 
     def fresh(p):
         p.brk = "page" if len(cols) % 2 == 0 else "column"
-        cols.append({"room": rooms(len(cols)), "used": 0, "units": [], "full": False})
+        cols[-1]["end"] = p
+        cols.append(column(len(cols)))
     for u in units:
         for p in u.paras:
             p.brk = ""
             measure(p, COL_W, size)
         u.height = sum(p.height for p in u.paras)
         col = cols[-1]
-        flow = any(p.flow for p in u.paras) or u.height > COL_H
+        flow = any(p.flow for p in u.paras) or u.height > COL_H or LOOK.split
         # 마지막 문단 뒤 간격은 단 끝에서 잘려도 된다
         if not flow and col["used"] and col["used"] + u.height - u.paras[-1].next > col["room"]:
             fresh(u.paras[0])
@@ -526,7 +585,10 @@ def place(units, first, size):
             col["used"] += u.height
             col["units"].append(u)
             continue
-        if not any(p.flow for p in u.paras):
+        if LOOK.split:
+            for p in u.paras:
+                p.keep = not p.flow
+        elif not any(p.flow for p in u.paras):
             split.append(u.name)
         head = 0
         for p in u.paras:
@@ -535,12 +597,16 @@ def place(units, first, size):
                 break
         if col["used"] and col["used"] + head > col["room"]:
             fresh(u.paras[0])
-        for p in u.paras:
+        for k, p in enumerate(u.paras):
+            if LOOK.split and k and not p.flow and u.paras[k - 1].flow:  # 지문 뒤의 보기·선택지는 한 덩어리로 옮긴다
+                rest = list(itertools.takewhile(lambda x: not x.flow, u.paras[k:]))
+                if cols[-1]["used"] + sum(x.height for x in rest) - rest[-1].next > cols[-1]["room"]:
+                    fresh(p)
             cols[-1]["used"] += p.prev
             for h in p.lines:
-                if cols[-1]["used"] + h > cols[-1]["room"]:
+                if over(p, h, cols[-1]["used"], cols[-1], size):
                     cols[-1]["full"] = True
-                    cols.append({"room": rooms(len(cols)), "used": 0, "units": [], "full": False})
+                    cols.append(column(len(cols)))
                 cols[-1]["used"] += h
             cols[-1]["used"] += p.next
         cols[-1]["units"].append(u)
@@ -551,6 +617,8 @@ def spread(cols):
     """단 아래에 남은 자리를 문항 사이에 고르게 나눈다. 마지막 쪽은 앞에서부터 채운 그대로 둔다."""
     last = (len(cols) - 1) // 2
     for k, c in enumerate(cols):
+        if LOOK.gap == "pack":
+            break
         gaps = c["units"][:-1]
         if c["full"] or not gaps or k // 2 == last:
             continue
@@ -558,9 +626,10 @@ def spread(cols):
         extra = int(min(free * .92 / len(gaps), 5200))
         for u in gaps:
             u.paras[-1].next += max(0, extra)
+            c["used"] += max(0, extra)
 
 
-def locate(units, cols):
+def locate(units, cols, size):
     """문단마다 단 안의 세로 자리."""
     k = y = 0
     for p in (p for u in units for p in u.paras):
@@ -569,7 +638,7 @@ def locate(units, cols):
         p.y, p.full_at = y, -1
         y += p.prev
         for i, h in enumerate(p.lines):
-            if p.flow and y + h > cols[k]["room"]:
+            if p.flow and over(p, h, y, cols[k], size):
                 k, y, p.full_at = k + 1, 0, i
             y += h
         y += p.next
@@ -578,7 +647,7 @@ def locate(units, cols):
 
 def inside(p):
     """표 칸 안의 문단은 칸 위에서부터 잰다."""
-    for cell in (c for row in p.table.rows for c in row) if p.table else ():
+    for cell in (c for row in p.table.rows for c in row if c) if p.table else ():
         y = 0
         for q in cell.paras:
             q.y = y
@@ -589,7 +658,7 @@ def inside(p):
 def fit(make, first):
     """쪽 수가 같으면 큰 글자를 쓰고, 마지막 쪽에 몇 줄만 남으면 조금 줄여 앞쪽에 담는다."""
     best = None
-    for size in SIZES:
+    for size in (round(LOOK.size * 100),) if LOOK.size else SIZES:
         units = make()
         cols, split = place(units, first, size)
         pages = (len(cols) + 1) // 2
@@ -599,8 +668,25 @@ def fit(make, first):
             if pages == 1 or tail > .35 and size < SIZES[0]:
                 break
     spread(best[3])
-    locate(best[2], best[3])
+    go_on(best[2], best[3])
+    locate(best[2], best[3], best[1])
     return best
+
+
+def go_on(units, cols):
+    """마지막 쪽을 뺀 오른쪽 단 끝에 「다음 면에 계속」을 넣는다. 지문이 다음 쪽으로 이어지는 단에는 넣을 자리가 없다."""
+    for c in cols[1:(len(cols) - 1) // 2 * 2:2] if LOOK.next else ():
+        if "end" not in c:
+            continue
+        p = Para([(LOOK.next, Char(font=GOTHIC, bold=True))], "RIGHT", 130, keep=False)
+        measure(p, COL_W, 1000)
+        p.prev = int(c["room"] + NEXT_H - 1100 - p.height - c["used"])
+        if p.prev < 0:
+            continue
+        p.height += p.prev
+        at = next(k for k, u in enumerate(units) if any(x is c["end"] for x in u.paras))
+        i = next(i for i, x in enumerate(units[at].paras) if x is c["end"])
+        (units[at].paras.insert(i, p) if i else units[at - 1].paras.append(p))
 
 
 # ---- HWPX 쓰기 ----
@@ -637,7 +723,7 @@ class Book:
         each = lambda v: " ".join(f'{k}="{v}"' for k in ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user"))
         fonts = f'hangul="{c.font}" latin="{TIMES}" ' + " ".join(f'{k}="{c.font}"' for k in ("hanja", "japanese", "other", "symbol", "user"))
         xml = (f'<hh:charPr id="@" height="{c.size or self.size}" textColor="{c.color}" shadeColor="none" useFontSpace="0" useKerning="0" '
-               f'symMark="NONE" borderFillIDRef="2"><hh:fontRef {fonts}/><hh:ratio {each(100)}/><hh:spacing {each(0)}/><hh:relSz {each(100)}/>'
+               f'symMark="NONE" borderFillIDRef="2"><hh:fontRef {fonts}/><hh:ratio {each(LOOK.ratio)}/><hh:spacing {each(0)}/><hh:relSz {each(100)}/>'
                f'<hh:offset {each(0)}/>{"<hh:bold/>" if c.bold else ""}<hh:underline type="{"BOTTOM" if c.under else "NONE"}" shape="SOLID" '
                'color="#000000"/><hh:strikeout shape="NONE" color="#000000"/><hh:outline type="NONE"/>'
                '<hh:shadow type="NONE" color="#C0C0C0" offsetX="10" offsetY="10"/></hh:charPr>')
@@ -688,7 +774,8 @@ class Book:
                 text = escape(obj, quote=False).replace("\u00a0", "<hp:nbSpace/>")
                 text = re.sub("\t", lambda _: f'<hp:tab width="{next(jumps, 1000)}" leader="0" type="1"/>', text)
                 if p.snap and k == len(p.runs) - 1:
-                    text = "<hp:lineBreak/>" + text.lstrip()
+                    push = f'<hp:tab width="{next(jumps, 1000)}" leader="0" type="1"/>' if p.pushed else ""
+                    text = "<hp:lineBreak/>" + push + text.lstrip()
                 body += f'<hp:run charPrIDRef="{ref}"><hp:t>{text}</hp:t></hp:run>'
         if not body:
             body = f'<hp:run charPrIDRef="{self.char(Char())}"/>'
@@ -728,13 +815,16 @@ class Book:
         for i, row in enumerate(t.rows):
             col, cells = 0, ""
             for cell in row:
+                if not cell:
+                    col += 1
+                    continue
                 w = sum(t.widths[col:col + cell.span])
                 cells += (f'<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="{self.border(t.border, cell.fill)}">'
                           '<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" '
                           'linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">'
                           + "".join(self.para(p) for p in cell.paras)
-                          + f'</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{i}"/><hp:cellSpan colSpan="{cell.span}" rowSpan="1"/>'
-                          f'<hp:cellSz width="{w}" height="{t.heights[i]}"/><hp:cellMargin {mark}/></hp:tc>')
+                          + f'</hp:subList><hp:cellAddr colAddr="{col}" rowAddr="{i}"/><hp:cellSpan colSpan="{cell.span}" rowSpan="{cell.down}"/>'
+                          f'<hp:cellSz width="{w}" height="{sum(t.heights[i:i + cell.down])}"/><hp:cellMargin {mark}/></hp:tc>')
                 col += cell.span
             out += f"<hp:tr>{cells}</hp:tr>"
         return (f'<hp:tbl id="{self.next_id()}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" '
@@ -783,7 +873,13 @@ def write(units_of, top, running, foot):
         small = Char(850, GOTHIC)
         start = section.index("<hp:p ")
         sec = re.search(r"<hp:secPr .*?</hp:secPr>", section, re.S)[0]
-        sec = re.sub(r"<hp:margin [^>]*/>", f'<hp:margin header="{HEAD}" footer="{FOOT}" gutter="0" left="3969" right="3969" top="{TOP}" bottom="{BOTTOM}"/>', sec, count=1)
+        side = (PAGE_W - TEXT_W) // 2
+        if LOOK.frame == "none":
+            sec = sec.replace('type="BOTH" borderFillIDRef="5"', 'type="BOTH" borderFillIDRef="1"')
+        elif LOOK.frame == "text":  # 본문을 감싸는 테두리: 종이 끝에서 잰다
+            sec = re.sub(r'(type="BOTH" borderFillIDRef="5" textBorder=)"CONTENT"(.*?)<hp:offset [^>]*/>',
+                         rf'\1"PAPER"\2<hp:offset left="{side - 300}" right="{side - 300}" top="{TOP + HEAD - 300}" bottom="{BOTTOM + FOOT - 300}"/>', sec, count=1)
+        sec = re.sub(r"<hp:margin [^>]*/>", f'<hp:margin header="{HEAD}" footer="{FOOT}" gutter="0" left="{side}" right="{side}" top="{TOP}" bottom="{BOTTOM}"/>', sec, count=1)
         if top:
             sec = sec.replace('hideFirstHeader="0"', 'hideFirstHeader="1"')
         ctrl = lambda kind, inner, at, h: (
@@ -794,20 +890,21 @@ def write(units_of, top, running, foot):
         ref = book.char(small)
         num = ('<hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" '
                'supscript="0"/></hp:autoNum></hp:ctrl>')
-        tail = book.para(Para([], "CENTER", 130, keep=False), before=f'<hp:run charPrIDRef="{ref}"><hp:t>{escape(foot)}  (</hp:t>{num}'
-                         f'<hp:t> / {pages})쪽</hp:t></hp:run>')
+        left, right = page_form(foot, pages)
+        tail = book.para(Para([], "CENTER", 130, keep=False),
+                         before=f'<hp:run charPrIDRef="{ref}"><hp:t>{escape(left)}</hp:t>{num}<hp:t>{escape(right)}</hp:t></hp:run>')
         col = lambda n, line: (f'<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{n}" sameSz="1" sameGap="{GAP if n > 1 else 0}">'
                                f'{line}</hp:colPr></hp:ctrl>').replace("></hp:colPr>", "/>") if not line else (
             f'<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{n}" sameSz="1" sameGap="{GAP}">{line}</hp:colPr></hp:ctrl>')
-        lead = (f'<hp:run charPrIDRef="0">{sec}{col(1, "") if top else col(2, COL_LINE)}</hp:run>'
-                f'<hp:run charPrIDRef="0">{ctrl("header", run, "TOP", HEAD)}{ctrl("footer", tail, "BOTTOM", FOOT)}</hp:run>')
+        lead = (f'<hp:run charPrIDRef="0">{sec}{col(1, "") if top else col(2, COL_LINE[LOOK.line])}</hp:run>'
+                f'<hp:run charPrIDRef="0">{ctrl("header", run, "TOP", HEAD) if LOOK.header else ""}{ctrl("footer", tail, "BOTTOM", FOOT)}</hp:run>')
         body = ""
         if top:
             thin = Para([("", Char(100))], "LEFT", 100, keep=False)
             measure(thin, TEXT_W, 100)
             top.y = 100
             body = book.para(thin, before=lead) + book.para(top)
-            lead = f'<hp:run charPrIDRef="0">{col(2, COL_LINE)}</hp:run>'
+            lead = f'<hp:run charPrIDRef="0">{col(2, COL_LINE[LOOK.line])}</hp:run>'
         for k, u in enumerate(units):
             for j, p in enumerate(u.paras):
                 before = lead if k == j == 0 else ""
@@ -817,7 +914,31 @@ def write(units_of, top, running, foot):
 
 
 PREVIEW = False
-COL_LINE = '<hp:colLine type="SOLID" width="0.12 mm" color="#000000"/>'
+COL_LINE = {k: f'<hp:colLine type="{t}" width="0.12 mm" color="#000000"/>' for k, t in (("solid", "SOLID"), ("dot", "DOT"), ("none", "NONE"))}
+
+
+def page_form(foot, pages):
+    """쪽 번호 앞뒤의 글."""
+    if LOOK.pageForm == "grade":
+        return f"( {LOOK.grade or '  '} )학년  ( {foot[0]} )  ( {pages}쪽 중 ", f"쪽 )   {foot[1]}"
+    return f"{foot[1]}  (", f" / {pages})쪽"
+
+
+def score_table(subject, head, picked, written, points):
+    """학년·과목·문항유형·문항번호·배점·총점이 든 머리 표."""
+    c = lambda t, b=False, s=1000: [Para([(t, Char(s, GOTHIC, b))], "CENTER", 130, keep=False)]
+    a = [4600, 21000, 8000, 8200, 5200]
+    rows = [("선택형", picked, points[0]), ("서답형", written, points[1])] if picked and written else \
+        [("서답형" if written else "선택형", written or picked, points[1] if written else points[0])]
+    all_ = f"{sum(points):g}점" if None not in points else ""
+    k = len(rows)
+    out = [[Cell(c(LOOK.title or f"{head} 기출예상문제", True, 1500), 6)],
+           [Cell(c(t, True)) for t in ("학년", "과목명", "문항유형", "문항번호", "배점", "총점")]]
+    for i, (kind, n, p) in enumerate(rows):
+        mid = [Cell(c(kind)), Cell(c(f"1번 ~ {n}번" if n > 1 else "1번")), Cell(c(f"{p:g}점" if p is not None else ""))]
+        out.append([Cell(c(LOOK.grade, True, 1300), down=k), Cell(c(subject, True, 1400), down=k), *mid, Cell(c(all_, True), down=k)] if i == 0
+                   else [None, None, *mid, None])
+    return Para([], "LEFT", 100, next=500, keep=False, table=Table([*a, TEXT_W - sum(a)], out, min_h=1900))
 
 
 def head_table(subject, head, picked, written):
@@ -840,6 +961,15 @@ def unit(paras_, name):
     return Unit(paras_, name)
 
 
+def add(points):
+    """배점 합. 하나라도 없으면 None."""
+    return round(sum(points), 1) if all(isinstance(p, (int, float)) for p in points) else None
+
+
+def body_of(pack):
+    return paras(pack["passage"], ls=LOOK.spacing, indent=1000, keep=False, flow=True)
+
+
 def read(d):
     """세 가지 자료(지문 하나 / 여러 지문 묶음 / 과목 한 벌)를 같은 모양으로 읽는다."""
     if "sheet" in d:
@@ -850,15 +980,16 @@ def read(d):
         def make():
             out = []
             if s["exam"].get("passage"):
-                body = [p for t in s["exam"]["passage"] for p in paras(t, rich, ls=165, indent=1000, keep=False, flow=True)]
+                body = [p for t in s["exam"]["passage"] for p in paras(t, rich, ls=LOOK.spacing, indent=1000, keep=False, flow=True)]
                 n = len(items)
                 out.append(unit([Para([(f"[1~{n}] " if n > 1 else "[1] ", BOLD), ("다음 글을 읽고 물음에 답하시오.", ASK)], next=250), *body], "지문"))
             return out + [unit(subject_question(n, q), str(n)) for n, q in enumerate(items, 1)]
         answers = [(str(n), q["answer"], [*q["why"], *(("채점", f"{a} ({b})") for a, b in q.get("rubric") or [])], rich) for n, q in enumerate(items, 1)]
         points = [q.get("pt") for q in items]
         # 선택형 뒤에 서답형이 오지 않는 과목 판은 문항 수를 합쳐 적는다
-        return {"title": s["title"], "subject": s["subject"], "school": "", "make": make, "answers": answers, "points": points,
-                "count": (picked, len(items) - picked), "names": [str(n) for n in range(1, len(items) + 1)], "rules": []}
+        return {"title": s["title"], "subject": s["subject"], "school": (d.get("profile") or {}).get("school", ""), "make": make, "answers": answers, "points": points,
+                "count": (picked, len(items) - picked), "names": [str(n) for n in range(1, len(items) + 1)], "rules": [],
+                "sums": [add([q.get("pt") for q in items if bool(q.get("options")) is kind]) for kind in (True, False)]}
     if "items" in d:
         groups, tail, order, problems = sheet.combine(d["items"], d.get("points"))
         if problems:
@@ -868,6 +999,7 @@ def read(d):
         pack = d["pack"]
         groups, tail, order, title = [(pack, pack["questions"], [])], [], pack["questions"], d["guide"].get("title_ko", "")
     profile = d["profile"]
+    both = lambda kind: [q.get("points") for q in order if ("options" in q) is kind]
     written = [q for q in order if "options" not in q]
 
     def make():
@@ -875,10 +1007,14 @@ def read(d):
         if written and profile.get("rules"):
             out.append(unit([box([Para([(f"• {r}", ASK)], "LEFT", 140, indent=-1000) for r in profile["rules"]], "서답형 답안 작성 시 유의 사항")], "유의"))
         for pack, near, rest in groups:
-            if pack:
-                body = paras(pack["passage"], ls=165, indent=1000, keep=False, flow=True)
+            qs = near + rest
+            if pack and LOOK.stemFirst and len(near) == 1 and not LABEL.match(near[0]["stem"]):
+                out.append(unit(english_question(near[0], body_of(pack)), near[0]["id"]))
+                qs = rest
+            elif pack:
+                body = body_of(pack)
                 out.append(unit([Para([(pack["lead"], BOLD)], next=250), *body], "지문"))
-            out += [unit(english_question(q), q["id"]) for q in near + rest]
+            out += [unit(english_question(q), q["id"]) for q in qs]
         return out + [unit(english_question(q), q["id"]) for q in tail]
     answers = []
     for q in order:
@@ -887,7 +1023,7 @@ def read(d):
         answers.append((q["id"], good, [q["why"], *wrong], english))
     return {"title": title, "subject": profile.get("subject", "영어"), "school": profile["school"], "make": make, "answers": answers,
             "points": [q.get("points") for q in order], "count": (len(order) - len(written), len(written)),
-            "names": [q["id"] for q in order], "rules": profile.get("rules", [])}
+            "names": [q["id"] for q in order], "leads": {pack["lead"] for pack, _, _ in groups if pack}, "rules": profile.get("rules", []), "sums": [add(both(True)), add(both(False))]}
 
 
 NAVY, PALE = "#1F3A68", "#E8EEF8"
@@ -940,8 +1076,8 @@ def check(data, r, info, answer):
             if e.get(attr) is not None and e.get(attr) not in ids[kind] and e.get(attr) not in ("0", "4294967295"):
                 bad.append(f"없는 모양 번호 {attr} {e.get(attr)}")
     text = ["".join(t.itertext()) for t in (p for p in sec.iter() if tag(p) == "p")]
-    label = lambda n: f"[서답형 {n.split()[-1]}] " if n.startswith("서답") and not answer else f"{n}. "
-    seen = [n for t in text for n in r["names"] if t.startswith(label(n))]
+    label = lambda n: f"{n}. " if answer else named(n)
+    seen = [n for t in text if t not in r.get("leads", ()) for n in r["names"] if t.startswith(label(n))]
     want = r["names"]
     if not answer and seen != want:
         bad.append(f"문항 번호가 이어지지 않음: {', '.join(seen)}")
@@ -953,19 +1089,26 @@ def check(data, r, info, answer):
 
 def build(d, answer=False):
     """{problems, data, pages, count, total}. problems가 있으면 data가 없다."""
+    profile = d.get("profile") or {}
+    bad = preset.check_layout(profile.get("layout", {}))
+    if bad:
+        return {"problems": bad}
+    dress(preset.Look() if answer else preset.look(profile))
     try:
         r = read(d)
         name = f'{r["subject"]}  {r["school"]} 대비' if r["school"] else r["subject"]
         if answer:
-            data, info = write(answer_units(r), None, f"정답과 해설   {name}", r["title"])
+            data, info = write(answer_units(r), None, f"정답과 해설   {name}", ("", r["title"]))
         else:
-            data, info = write(r["make"], head_table(r["subject"], f'{r["school"]} 대비' if r["school"] else r["title"], *r["count"]), f"기출예상문제   {name}", FOOTNOTE)
+            head = f'{r["school"]} 대비' if r["school"] else r["title"]
+            top = score_table(r["subject"], head, *r["count"], r["sums"]) if LOOK.head == "score" else head_table(r["subject"], head, *r["count"])
+            data, info = write(r["make"], top, f"기출예상문제   {name}", (r["subject"], FOOTNOTE))
     except ValueError as e:
         return {"problems": [str(e)]}
     problems = check(data, r, info, answer)
     if problems:
         return {"problems": problems}
-    total = round(sum(r["points"]), 1) if all(isinstance(p, (int, float)) for p in r["points"]) else None
+    total = add(r["points"])
     return {"problems": [], "data": data, "pages": info["pages"], "size": info["size"], "count": len(r["names"]), "total": total}
 
 

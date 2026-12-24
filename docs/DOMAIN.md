@@ -1981,7 +1981,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `student_codi_usage_weekly`: 주(월요일)·기능별 집계(uses·fails·abandons·응답 시간 합·비용 합). PK(business_id, week_start, feature). 원본을 지워도 남는다(학생 식별 정보 없음).
 - `student_codi_usage_monthly`(V1232): 학원·월(한국 시간 1일) 추정 AI 비용 합 `cost_milliwon_total`. PK(business_id, month_start). 월 비용 상한(`buildit.student-codi.monthly-cost-cap-krw`, 기본 130,000원)에 닿으면 학생 AI 질문을 모델 호출 전 429로 막는다. 비용이 있는 기록에서만 더하고, 학생이 원본을 지워도 줄지 않는다. 자동 삭제 없음. JdbcTemplate로만 쓰므로 Entity 없음(다른 student_codi_* 집계 표와 같음).
 - `student_codi_contributions`: 코디 함께 만들기 — `kind` FEEDBACK/SUGGESTION/ISSUE/REQUEST(대화에서 감지한 요구 분류 이름만), `summary`(전화번호·메일 가림, 200자), `rating` ±1, `status` NEW/ADOPTED/REFLECTED/DECLINED, `feature_key`, `release_ref`(PR·릴리스 번호), `reflected_on`. 학년·익명 ID로만.
-- `student_codi_push`(V1263): 숙제 알림을 켠 휴대폰. `push_id` PK, `business_id`, `student_id`, `endpoint`(브라우저 회사 알림 서버 주소), `endpoint_hash` UNIQUE, `homework_hash`(마지막으로 알린 숙제, 내용은 없음), `reminded_on`(수업 전날 알림을 보낸 날), `exam_told_at`(V1267, 마지막으로 알린 학원 예상문제의 배정 시각), `created_at`. 없어진 주소(404·410)는 지운다.
+- `student_codi_push`(V1263): 숙제 알림을 켠 휴대폰. `push_id` PK, `business_id`, `student_id`, `endpoint`(브라우저 회사 알림 서버 주소), `endpoint_hash` UNIQUE, `homework_hash`(마지막으로 알린 숙제, 내용은 없음), `reminded_on`(수업 전날 알림을 보낸 날), `exam_told_at`(V1268, 마지막으로 알린 학원 예상문제의 배정 시각), `created_at`. 없어진 주소(404·410)는 지운다.
 - `student_codi_push_key`(V1263): 알림 서명 열쇠 1줄. `key_id`=1, `public_key`, `private_key_enc`(학생 초대 암호화 열쇠로 암호화).
 - `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
 
@@ -2219,6 +2219,8 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 제작 공장 결과 파일(`V1158`): `coord_job_files`에 `file_id`(UUID PK), `job_id`(FK), `label`, `filename`, `content_type`, `size_bytes`, `sha256`, `storage_key`, `created_at`, `deleted_at`(NULL이면 내려받기 가능)을 저장한다. 파일 본문은 기존 로컬·S3 저장소의 `factory/{jobId}/{fileId}-{안전한 파일명}` 경로에 둔다. `coord_jobs.factory_upload_claim_hash`는 제작 작업(`PC_TASK`) 또는 인강(`LECTURE`)을 가져간 MCP 연결과 세션 토큰의 해시다. 문제제작은 pdf·html·hwpx·zip, 인강은 완성 mp4(`video/mp4`)만 올린다. 1회용 업로드 티켓은 10분 동안 메모리에 해시로만 보관한다.
 
 지문 해설서·워크북·기출예상문제지(`V1265`): `study_packs`에 `pack_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `subject`(영어 지문은 `ENGLISH`, 다른 과목은 「공통수학1」 같은 과목 이름), `title`, `school`, `input_hash`(학원 안에서 유일 — 같은 내용은 한 번만 저장), `input_json`(AI가 쓴 guide·profile·pack 또는 과목 판 sheet), `guide_html`(여러 지문을 묶은 문제지는 NULL), `workbook_html`(없으면 NULL), `previous_id`(고치기 전 판), `created_at`(UTC)을 저장한다. 고치면 새 줄을 만들고 이전 줄은 바꾸지 않는다. JDBC로만 다루며 엔티티는 두지 않는다(`coord_job_files`와 같은 방식).
+
+학교 프리셋(`V1267`): `school_presets`에 `preset_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `school`, `subject`(학원·학교·과목이 유일), `preset_json`(기출에서 확인한 출제 방식·문항 구성·시험지 모양. 기출 원문은 넣지 않는다), `version`, `created_at`, `updated_at`, `removed_at`(목록에서 뺀 때)을 저장한다. `school_preset_notes`는 사용자의 수정 요청으로 `note_id`, `academy_id`, `user_id`, `preset_id`(NULL이면 그 학원의 모든 학교), `note`, `change_json`(바꿀 layout·spec·rules), `created_at`, `removed_at`을 저장한다. 읽을 때 프리셋 위에 모든 학교 기록, 그 학교 기록을 차례로 겹친다. 시각은 UTC. JDBC로만 다루며 엔티티는 두지 않는다.
 
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 

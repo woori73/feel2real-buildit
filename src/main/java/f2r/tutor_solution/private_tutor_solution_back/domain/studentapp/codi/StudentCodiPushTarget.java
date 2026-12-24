@@ -41,7 +41,7 @@ public class StudentCodiPushTarget {
   @Column(name = "reminded_on")
   private LocalDate remindedOn;
 
-  /** 마지막으로 알린 학원 예상문제의 배정 시각(V1267). 이보다 늦게 배정된 것이 있으면 알린다. */
+  /** 마지막으로 알린 학원 예상문제의 배정 시각(V1268). 이보다 늦게 배정된 것이 있으면 알린다. */
   @Column(name = "exam_told_at")
   private LocalDateTime examToldAt;
 
