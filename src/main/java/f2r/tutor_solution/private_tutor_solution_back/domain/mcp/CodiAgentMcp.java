@@ -962,6 +962,19 @@ public class CodiAgentMcp {
     }
   }
 
+  /** 이번 턴에 모델이 보는 F2R·Wiki 도구 정의 전부(코디 시험지가 실제와 같은 도구로 문제를 내는 데 쓴다). 실행하지 않는다. */
+  public List<Map<String, Object>> definitions(Turn turn) {
+    var identity = identity(turn);
+    var out = new ArrayList<Map<String, Object>>(tools(turn, identity));
+    try {
+      for (var tool : wikiTools(identity))
+        out.add(json.convertValue(tool, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {}));
+    } catch (Exception wikiUnavailable) {
+      return out; // 내신 Wiki가 응답하지 않으면 F2R 도구만.
+    }
+    return out;
+  }
+
   Object connectorDraft(McpOAuth.Identity identity, String name, JsonNode args) throws Exception {
     var inbox = ownerDraftInbox.getIfAvailable();
     if (inbox == null || !ownerDraftTool(name) || !identity.scopes().contains(McpOAuth.COORD_DRAFT))

@@ -519,6 +519,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     }
   }
 
+  /** 코디 시험지(CodiExam)에 쓸, 원장 코디 대화 한 턴이 받는 도구 정의 전부. 도구를 실행하지 않는다. */
+  List<Map<String, Object>> examTools(AuthenticatedPrincipal p, long academy) {
+    var room = room(p, academy, false);
+    if (room == null || room.grant() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "코디 연결이 없습니다.");
+    try (var turn = mcp.open(p, academy, room.grant())) {
+      var out = new ArrayList<Map<String, Object>>();
+      out.add(CodiPhoneAction.definition());
+      out.addAll(mcp.definitions(turn));
+      return out;
+    }
+  }
+
   /** 훈련 통로에서 개발 Claude가 누를 수 있는 카드. 결제·송금·삭제·보내기·기록(PHONE_TAP·MCP 등)은 원장만 누른다. */
   static final Set<String> TRAINING_CARDS = Set.of("ASK_ASSISTANTS", "PHONE_START", "PHONE_CANCEL");
 

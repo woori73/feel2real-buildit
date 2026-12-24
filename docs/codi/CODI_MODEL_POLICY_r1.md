@@ -47,7 +47,7 @@ K-AI 파트너십과 국가 AI 인프라 활용을 검증하려고 시험으로 
 | 키 | 서울 리전 Parameter Store SecureString `/f2r/codi-staging/openai-api-key`(스테이징 폐지 뒤에도 유지). 배포 때 EC2 인스턴스 역할로 읽어 root 전용 `/etc/f2r/codi-openai-key`(0400)에 두고 systemd `LoadCredential`로 f2r-app에만 넘긴다(`CODI_OPENAI_KEY_FILE=%d/codi-openai-key`). 값은 env·로그에 넣지 않는다. 읽지 못하면 기존 파일을 유지하고, 파일이 없으면 ChatGPT 답은 503이다. EC2 역할 정책(`policy-f2r-ec2-secrets-read.json`)에 이 파라미터 읽기를 추가했다. OpenAI 프로젝트 월 한도 US$67(12/30까지). |
 | 그대로인 것 | F2R 도구·승인 카드 흐름, 마지막 버튼은 원장. 문제제작(Claude 작업 세션). 쓰이지 않는 옛 경로(일반 대화 `/api/dashboard/assistant/v1/conversation`, CodiWorkAgent 채점)는 Claude. 아침 브리핑·먼저 알리기·인사·추천 버튼은 규칙 기반이라 모델을 부르지 않는다. Claude를 쓰는 곳은 모두 프롬프트 캐싱을 쓴다. |
 | Claude 경로 | 운영에 Claude·OpenAI 둘 다 연결해 둔다. 모든 자리가 두 공급자 어느 쪽에서도 돈다. Claude 코드 경로는 지우거나 끄지 않았다. |
-| 끝 | 2027-01 다음 라운드에서 Claude로 재편. 12월 비교표(품질·속도·비용)를 근거로 쓴다 |
+| 끝 | 2027-01 다음 라운드에서 Claude로 재편. 12월 비교표(품질·속도·비용)를 근거로 쓴다. 실제로 틀렸던 지시 30문제 시험지(`resources/codi/exam/codi-exam-r1.json`)의 점수·시간·비용을 함께 본다. 시험지는 최고 모델이 만들고, 고치면 버전을 올린다 |
 
 **세 자리 × 두 공급자**
 
