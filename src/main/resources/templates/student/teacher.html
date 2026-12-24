@@ -44,17 +44,16 @@
 
   <th:block th:if="${teacher}">
     <section id="taHome">
-      <div class="na-card" id="taNews" th:if="${news != null}" th:data-news="${news.id}" hidden>
-        <h2 th:text="${news.title}"></h2>
-        <p th:text="${news.body}"></p>
-        <a class="na-btn sc-wide" id="taNewsOpen" th:href="${news.url}">열어 보기</a>
-        <button type="button" class="na-link" id="taNewsClose">닫기</button>
-        <script defer src="/js/teacher_news.js?v=1"></script>
-      </div>
       <button type="button" class="na-btn sc-wide" id="taPush" hidden>🔔 학생 글 알림 켜기</button>
       <h2 class="sc-h">답할 학생</h2>
       <ul class="sc-cards" id="taStudents"></ul>
       <p class="sc-none" id="taNone" hidden>지금 답할 글이 없어요.</p>
+      <div class="na-card" id="taNews" th:if="${news != null}" th:data-news="${news.id}" style="margin-top:12px;padding:12px 16px" hidden>
+        <b th:text="${news.title}"></b>
+        <p style="margin:4px 0" th:text="${news.body}"></p>
+        <div style="display:flex;gap:20px"><a class="na-link" id="taNewsOpen" th:href="${news.url}">열어 보기</a><button type="button" class="na-link" id="taNewsClose">닫기</button></div>
+        <script defer src="/js/teacher_news.js?v=1"></script>
+      </div>
       <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
       <details class="sc-fold"><summary>불편한 점 보내기</summary>
       <form class="sc-composer" id="taFixForm">
