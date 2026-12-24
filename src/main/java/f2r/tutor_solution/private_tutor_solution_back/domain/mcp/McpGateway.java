@@ -122,7 +122,7 @@ public class McpGateway {
    * 코디 자신의 대화에는 같은 일을 하는 phone_task 등이 있다.
    */
   static final Set<String> CONDUCTOR_TOOLS = Set.of(CodiAgentMcp.EXT_PHONE_TASK, CodiAgentMcp.EXT_PHONE_SCREEN, CodiAgentMcp.EXT_ASK,
-      CodiAgentMcp.EXT_PHONE_CONTINUE, CodiAgentMcp.EXT_PHONE_STEP);
+      CodiAgentMcp.EXT_PHONE_CONTINUE, CodiAgentMcp.EXT_PHONE_STEP, McpPcTool.NAME);
   /** 외부 커넥터에만 있는 도구(코디 대화 턴 목록에서 뺀다). */
   static final Set<String> EXTERNAL_ONLY = java.util.stream.Stream.of(TRAINING_TOOLS, CONDUCTOR_TOOLS, Set.of("wemade_news_draft"))
       .flatMap(Set::stream)
@@ -438,6 +438,7 @@ public class McpGateway {
         .filter(t -> !TRAINING_TOOLS.contains(t.get("name")) && !WEMADE_NEWS_DRAFT.equals(t.get("name")) || trainingAllowed(identity))
         .filter(t -> !CONDUCTOR_TOOLS.contains(t.get("name")) || conductorAllowed(identity)
             || hand && CodiAgentMcp.EXT_PHONE_STEP.equals(t.get("name")))
+        .filter(t -> !McpPcTool.NAME.equals(t.get("name")) || trainingAllowed(identity))
         .map(t -> hand && CodiAgentMcp.EXT_PHONE_STEP.equals(t.get("name")) ? McpCodiApps.withResource(withTitle(memberPhoneTool())) : t)
         .filter(t -> !McpNewstartConsultTools.TOOLS.contains(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
@@ -755,6 +756,7 @@ public class McpGateway {
                     "label", string(), "value", string()),
                 "required", List.of("action")))),
         List.of()));
+    out.add(tool(McpPcTool.NAME, McpPcTool.DESCRIPTION, McpPcTool.schema(), List.of()));
     out.add(tool(CodiAgentMcp.EXT_PHONE_CONTINUE,
         "codi_phone_task가 실제 결제·중요한 로그인 앞에서 멈춘 작업(pending)을 이어 갑니다. 사용자가 이 대화에서 그 summary를 보고 분명히 동의한 뒤에만 부릅니다.",
         Map.of("pending", string()), List.of("pending")));
@@ -1882,6 +1884,8 @@ public class McpGateway {
     }
     if (CONDUCTOR_TOOLS.contains(name)) {
       boolean member = CodiAgentMcp.EXT_PHONE_STEP.equals(name) && memberPhone(identity);
+      // PC 코디는 아직 관리자만 쓴다(열쇠도 관리자에게만 나간다).
+      if (McpPcTool.NAME.equals(name) && !trainingAllowed(identity)) throw McpOAuth.error(403, "admin_only");
       if (!member && !conductorAllowed(identity)) throw McpOAuth.error(403, "tool_not_granted");
       rate.check("codi-conductor:" + identity.grantId(), 60);
       var hands = conductor == null ? null : conductor.getIfAvailable();

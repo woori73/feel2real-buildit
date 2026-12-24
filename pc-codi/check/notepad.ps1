@@ -163,6 +163,8 @@ try {
     Start-Sleep 1
     Save-Screen "$Out/typing.png"
     [Windows.Forms.SendKeys]::SendWait("메모장에 인사말을 적어 줘{ENTER}")
+    Start-Sleep 2
+    Save-Screen "$Out/working.png"
     for ($i = 0; $i -lt 60 -and -not ([CodiCheck]::NotepadText().Contains($text)); $i++) { Start-Sleep 1 }
     Start-Sleep 4
     Save-Screen "$Out/after-work.png"
@@ -180,6 +182,39 @@ try {
     Save-Screen "$Out/past-answers.png"
     if ([string](Get-Content "$Out/person-brain.log" -Raw -Encoding utf8) -notmatch "지난 답을 줌") { throw "「지난 답」이 열리지 않았습니다." }
     Write-Host "통과: 기억을 함께 쓰고 지난 답을 다시 봅니다."
+
+    # 구독 중인 클로드 자리에서 시키면: 한 번 묻고 → 앱을 오른쪽 반에 열고 → 글을 쓰고 → 그 창 사진을 돌려준다.
+    Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+    $ask = {
+        param($port, $steps)
+        $body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ steps = $steps } -Depth 5))
+        Invoke-RestMethod "http://127.0.0.1:$port/check/share" -Method Post -ContentType "application/json" -Headers @{ Origin = "http://127.0.0.1:$port" } -Body $body -TimeoutSec 100
+    }
+    $job = Start-Job $ask -ArgumentList $port, @(@{ op = "open_app"; target = "Notepad" }, @{ op = "type_text"; text = "클로드가 적었어요" })
+    $allow = Find-Button $codi "허용"
+    Save-Screen "$Out/share-question.png"
+    Start-Sleep 2
+    Press $allow
+    Start-Sleep 3
+    Save-Screen "$Out/share-working.png"
+    $seen = Receive-Job $job -Wait -AutoRemoveJob
+    Save-Screen "$Out/share-split.png"
+    Write-Host "함께 보기: $($seen.report | ConvertTo-Json -Depth 5)"
+    if ($seen.report.status -ne "DONE" -or -not $seen.picture) { Show-State $codi; throw "시킨 일이 되지 않았거나 사진이 없습니다." }
+    [IO.File]::WriteAllBytes("$Out/share-seen.jpg", [Convert]::FromBase64String($seen.picture))
+    if (-not [CodiCheck]::NotepadText().Contains("클로드가 적었어요")) { throw "메모장에 글이 없습니다." }
+    $pad = [Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Select-Object -First 1).MainWindowHandle).Current.BoundingRectangle
+    $half = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width / 2
+    if ([Math]::Abs($pad.X - $half) -gt 20 -or [Math]::Abs($pad.Width - $half) -gt 40) { throw "일하는 창이 오른쪽 반이 아닙니다: $pad" }
+    # 두 번째부터는 묻지 않고, 방금 사진의 자리를 누른다.
+    $again = & $ask $port @(@{ op = "click"; x = 200; y = 200 }, @{ op = "key"; key = "enter" }, @{ op = "type_text"; text = "둘째 줄" })
+    Write-Host "두 번째: $($again.report | ConvertTo-Json -Depth 5)"
+    if ($again.report.status -ne "DONE" -or -not [CodiCheck]::NotepadText().Contains("둘째 줄")) { throw "두 번째 일이 되지 않았습니다." }
+    Start-Sleep 9
+    Press (Find-Button $codi "공유 끝")
+    Start-Sleep 1
+    Save-Screen "$Out/share-ended.png"
+    Write-Host "통과: 구독 클로드 자리에서 앱을 열고 글을 썼습니다."
     Press (Find-Button $codi "끄기")
     if (-not $codi.WaitForExit(15000)) { throw "「끄기」를 눌러도 꺼지지 않습니다." }
     Write-Host "통과: 「끄기」로 꺼졌습니다."

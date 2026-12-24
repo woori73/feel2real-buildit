@@ -59,6 +59,15 @@ class FakeBrainTest(unittest.TestCase):
             self.assertEqual("②", json.loads(response.read())[0]["reply"])
         self.assertEqual(fake_brain.SHARED, memory)
 
+    def test_given_a_step_from_the_ai_when_the_pc_answers_then_the_ai_gets_it(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor() as pool:
+            asked = pool.submit(self.ask, "", path=fake_brain.ASK, body={"steps": [{"op": "wait_ms"}]})
+            order = json.loads(self.ask(fake_brain.KEY, path=fake_brain.SHARE + "next", body={}))
+            self.ask(fake_brain.KEY, path=fake_brain.SHARE + "answer", body={"id": order["id"], "report": {"status": "DONE"}})
+            self.assertEqual("DONE", json.loads(asked.result())["report"]["status"])
+        self.assertEqual("wait_ms", order["steps"][0]["op"])
+
     def test_given_another_key_when_asked_then_it_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as refused:
             self.ask("Bearer other")

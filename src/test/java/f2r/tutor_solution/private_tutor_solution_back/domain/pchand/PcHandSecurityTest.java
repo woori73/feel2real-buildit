@@ -31,7 +31,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** 실제 보안 규칙을 거쳐: 화면은 관리자만, 통로는 로그인 쿠키가 아니라 PC 열쇠만. */
-@WebMvcTest(controllers = PcHandController.class)
+@WebMvcTest(controllers = {PcHandController.class, PcShareController.class})
 @AutoConfigureMockMvc
 @Import({SecurityConfig.class, JwtTokenProvider.class, CookieUtil.class, StudioAccessGuard.class, PcHandCodes.class})
 @TestPropertySource(properties = {
@@ -50,6 +50,7 @@ class PcHandSecurityTest {
   @MockitoBean AdminSessionValidator validator;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiPcMemory memory;
   @MockitoBean PcHandBrain brain;
+  @MockitoBean PcShare share;
   @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.codivoice.CodiDictation dictation;
   @MockitoBean InstantSource clock;
 
@@ -98,6 +99,9 @@ class PcHandSecurityTest {
     mvc.perform(post("/api/pc-hand/dictation").cookie(cookie("ADMIN")).contentType("audio/wav").content("x")).andExpect(status().isUnauthorized());
     for (String path : new String[] {"recall", "turns", "notes"})
       mvc.perform(post("/api/pc-hand/memory/" + path).cookie(cookie("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{}"))
+          .andExpect(status().isUnauthorized());
+    for (String path : new String[] {"next", "answer"})
+      mvc.perform(post("/api/pc-hand/share/" + path).cookie(cookie("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{}"))
           .andExpect(status().isUnauthorized());
     mvc.perform(get("/api/pc-hand/memory/turns").cookie(cookie("ADMIN"))).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/pc-hand/token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());

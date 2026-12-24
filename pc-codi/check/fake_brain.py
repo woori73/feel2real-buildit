@@ -1,5 +1,6 @@
 """확인용 가짜 두뇌: F2R 서버 자리에서 정해진 대답만 한다. 진짜 모델도 진짜 열쇠도 쓰지 않는다."""
 import json
+import queue
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -7,6 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 PATH = "/api/pc-hand/v1/messages"
 TOKEN = "/api/pc-hand/token"
 MEMORY = "/api/pc-hand/memory/"
+SHARE = "/api/pc-hand/share/"
+ASK = "/check/share"
 SHARED = "[코디 기억] 휴대폰에서 정한 말투: 짧게"
 KEY = "Bearer f2rpc_test"
 
@@ -43,7 +46,7 @@ def sse(tool_input):
 
 
 def make_handler(text, log):
-    state = {"turn": 0, "kept": []}
+    state = {"turn": 0, "kept": [], "orders": queue.Queue(), "seen": queue.Queue()}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -72,6 +75,24 @@ def make_handler(text, log):
             if self.path == TOKEN and body.get("code") == "one-time":
                 log("열쇠를 줌")
                 self.reply("application/json", json.dumps({"key": KEY.removeprefix("Bearer ")}).encode())
+                return
+            if self.path == ASK:
+                # 구독 중인 AI 자리: 시킨 동작을 PC가 가져가 하고 돌려줄 때까지 기다린다.
+                state["orders"].put({"id": "order", "steps": body["steps"], "picture": True})
+                self.reply("application/json", json.dumps(state["seen"].get(timeout=90), ensure_ascii=False).encode())
+                return
+            if self.path == SHARE + "next" and self.headers.get("Authorization") == KEY:
+                try:
+                    order = state["orders"].get(timeout=5)
+                except queue.Empty:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self.reply("application/json", json.dumps(order, ensure_ascii=False).encode())
+                return
+            if self.path == SHARE + "answer" and self.headers.get("Authorization") == KEY:
+                state["seen"].put(body)
+                self.reply("application/json", b"{}")
                 return
             if self.path.startswith(MEMORY) and self.headers.get("Authorization") == KEY:
                 if self.path.endswith("turns"):

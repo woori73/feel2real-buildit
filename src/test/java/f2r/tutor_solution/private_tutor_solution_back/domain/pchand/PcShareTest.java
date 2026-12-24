@@ -1,0 +1,72 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.pchand;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
+
+class PcShareTest {
+  static final Duration SOON = Duration.ofMillis(50);
+  static final Duration LONG = Duration.ofSeconds(10);
+  final AtomicLong now = new AtomicLong();
+  final PcShare share = new PcShare(now::get);
+
+  @Test
+  void givenAPcThatIsOnWhenAnAiAsksThenItGetsWhatThePcSaw() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    // when
+    var asked = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "open_app", "target", "한글")), true, LONG));
+    var order = share.next(1, LONG);
+    boolean taken = share.answer(1, order.id(), new PcShare.Seen(Map.of("status", "DONE"), new byte[] {1}));
+    // then
+    assertThat(order.steps()).isEqualTo(List.of(Map.of("op", "open_app", "target", "한글")));
+    assertThat(taken).isTrue();
+    assertThat(asked.get().report()).containsEntry("status", "DONE").doesNotContainKey("earlier");
+    assertThat(asked.get().picture()).containsExactly(1);
+  }
+
+  @Test
+  void givenNoPcOrOneThatWentQuietWhenAskedThenNotConnected() throws Exception {
+    // given / when
+    var never = share.ask(1, List.of(), true, SOON);
+    share.next(1, Duration.ZERO);
+    now.addAndGet(PcShare.PRESENT.toNanos() + 1);
+    var quiet = share.ask(1, List.of(), true, SOON);
+    // then
+    assertThat(never.report()).containsEntry("status", "NOT_CONNECTED");
+    assertThat(quiet.report()).containsEntry("status", "NOT_CONNECTED");
+  }
+
+  @Test
+  void givenAPcThatWaitsForThePersonWhenAskedAgainThenTheFirstResultComesAndNothingRunsTwice() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    var first = share.ask(1, List.of(Map.of("op", "key", "key", "enter")), true, SOON);
+    var order = share.next(1, SOON);
+    share.answer(1, order.id(), new PcShare.Seen(Map.of("status", "DECLINED"), null));
+    // when
+    var second = share.ask(1, List.of(Map.of("op", "key", "key", "tab")), true, SOON);
+    // then
+    assertThat(first.report()).containsEntry("status", "WORKING");
+    assertThat(second.report()).containsEntry("status", "DECLINED").containsEntry("earlier", true);
+    assertThat(share.next(1, Duration.ZERO)).isNull();
+  }
+
+  @Test
+  void givenTwoPeopleWhenOneAnswersThenTheOtherIsUntouched() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    share.next(2, Duration.ZERO);
+    share.ask(1, List.of(), true, Duration.ofMillis(1));
+    var order = share.next(1, SOON);
+    // when / then
+    assertThat(share.next(2, Duration.ZERO)).isNull();
+    assertThat(share.answer(2, order.id(), new PcShare.Seen(Map.of(), null))).isFalse();
+    assertThat(share.answer(1, "other", new PcShare.Seen(Map.of(), null))).isFalse();
+  }
+}

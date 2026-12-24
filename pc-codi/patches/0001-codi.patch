@@ -13,8 +13,179 @@ index d65dea0..b06e71b 100644
 +    public const string ServiceId = "kr.co.feel2real.codi.pc";
 +    public const string LegacyServiceId = "kr.co.feel2real.codi.pc.old";
  }
+diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
+new file mode 100644
+index 0000000..7543252
+--- /dev/null
++++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
+@@ -0,0 +1,165 @@
++using Benson.Core.Codi;
++using Benson.Core.Models;
++using Benson.Core.Security;
++
++namespace Benson.Core.Brain;
++
++/// <summary>Steps that the person's own Claude or ChatGPT chose. Same hands, same questions before sending, paying or deleting.</summary>
++public sealed partial class JarvisOrchestrator
++{
++    private const string SharedLabel = "클로드가 일하는 중";
++    private RunningAppInfo? _sharedApp;
++    private CapturedFrame? _sharedFrame;
++    private int _sharedRuns;
++
++    /// <summary>The address in front when a browser is in front, so a chat in a browser tab is known too.</summary>
++    public Func<string?>? FrontHost { get; set; }
++
++    /// <summary>Opens a page in a new browser window, so the chat's own tab stays in sight. False: not possible here.</summary>
++    public Func<string, bool>? OpenInNewWindow { get; set; }
++
++    public Task<bool> AskToShareAsync() => RequestConfirmationCoreAsync(new SafetyRisk(
++        "클로드(챗지피티)가 이 PC의 앱을 보고 움직여요. 비밀번호와 은행 화면은 보여 주지 않아요.",
++        "화면을 함께 볼까요?", "끝내려면 「공유 끝」을 누르세요.", IgnoresGlobalToggle: true));
++
++    public async Task<ShareReport> RunSharedAsync(IReadOnlyList<ActionStep> steps, bool picture, CancellationToken ct)
++    {
++        if (HasRunningTask) return new("BUSY");
++        int run = Interlocked.Increment(ref _sharedRuns);
++        ShowShared();
++        var results = new List<string>();
++        string status = "DONE";
++        try
++        {
++            foreach (var step in steps)
++            {
++                ct.ThrowIfCancellationRequested();
++                status = await SharedStepAsync(step, results, ct).ConfigureAwait(false);
++                if (status != "DONE") break;
++                await Task.Delay(120, ct).ConfigureAwait(false);
++            }
++            return await SharedViewAsync(status, results, picture, steps.Count > 0, ct).ConfigureAwait(false);
++        }
++        finally { _ = RestAfterSharedAsync(run); }
++    }
++
++    private void ShowShared()
++    {
++        _state.Phase = JarvisPhase.Acting;
++        _state.LiveStatusText = SharedLabel;
++        _overlay.SyncStatusPillNow();
++    }
++
++    /// <summary>The bar stays big between two requests of the same job and goes back a little after the last one.</summary>
++    private async Task RestAfterSharedAsync(int run)
++    {
++        await Task.Delay(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
++        if (run != Volatile.Read(ref _sharedRuns) || HasRunningTask || _state.LiveStatusText != SharedLabel) return;
++        _state.LiveStatusText = string.Empty;
++        _state.Phase = JarvisPhase.Sleeping;
++        _overlay.SyncStatusPillNow();
++    }
++
++    private bool IsChatInFront() => ScreenShare.IsChat(_ax.GetFrontmostApp(), FrontHost?.Invoke());
++
++    /// <summary>The person typed in the chat last, so the chat is in front. The work window comes back before anything is typed.</summary>
++    private async Task<bool> WorkWindowInFrontAsync(CancellationToken ct)
++    {
++        if (!IsChatInFront()) return true;
++        if (_sharedApp is not { } work) return false;
++        _ax.ActivateWindow(work.MainWindowHandle, work.ProcessName);
++        await Task.Delay(300, ct).ConfigureAwait(false);
++        return !IsChatInFront();
++    }
++
++    private async Task<string> SharedStepAsync(ActionStep step, List<string> results, CancellationToken ct)
++    {
++        string Stop(string why, string status = "STOPPED")
++        {
++            results.Add($"{step.Op}: {why}");
++            return status;
++        }
++
++        bool opens = step.Op is "open_app" or "open_url";
++        if (opens)
++        {
++            if (IsChatInFront()) _ax.ArrangeFrontmostWindow(WindowTileLayout.LeftHalf);
++        }
++        else if (step.Op != "wait_ms")
++        {
++            if (!await WorkWindowInFrontAsync(ct).ConfigureAwait(false)) return Stop("open an app first", "NO_APP");
++            if (SensitiveSiteGuard.Shared.RefusalForFrontmostApp() is not null || IsFrontmostProtectedOrPrivacyBlocked(out _)) return Stop("private window", "PRIVATE");
++            if ((step.X is not null || step.Op is "click" or "double_click" or "right_click" or "drag") && _sharedFrame is null)
++                return Stop("ask for the picture first: x and y are pixels of the last picture");
++        }
++
++        string? confirmed = null;
++        var (risk, rect) = EvaluateStepRisk(step, _sharedFrame);
++        if (risk is { HardBlocked: true }) return Stop($"blocked: {risk.Reason}");
++        if (risk is not null && SafetyGate.ShouldAsk(risk, _state.RequireVoiceConfirmation))
++        {
++            bool approved = await RequestConfirmationAsync(risk.WithTargetRect(rect)).ConfigureAwait(false);
++            if (!approved)
++            {
++                bool inWords = TakeAnsweredInWords();
++                ShowShared();
++                return Stop(inWords ? NotSentYetResult : "the person said no", "DECLINED");
++            }
++            if (!opens && !await IsStillInFrontAsync(ct).ConfigureAwait(false)) return Stop("another app came to the front while the person was asked");
++            confirmed = SafetyGate.RiskKey(risk);
++            ShowShared();
++        }
++
++        _vision.InvalidateBuffer();
++        if (step.Op == "open_url" && SafetyGate.TryNormalizeHttpUrl(step.Url ?? step.Target ?? string.Empty, out var page) && page is not null &&
++            !ContainsSecretRawOrUnescaped(page.AbsoluteUri) && OpenInNewWindow?.Invoke(page.AbsoluteUri) == true)
++        {
++            results.Add("open_url: ok");
++        }
++        else
++        {
++            var done = await ExecuteSingleAsync(step, _sharedFrame, step.Text ?? step.Target ?? step.Op, ct, confirmed).ConfigureAwait(false);
++            if (!done.Ok) return Stop(done.Output);
++            results.Add($"{step.Op}: {done.Output}");
++        }
++        if (opens) await PlaceWorkWindowAsync(ct).ConfigureAwait(false);
++        return "DONE";
++    }
++
++    /// <summary>Work on the right, chat on the left.</summary>
++    private async Task PlaceWorkWindowAsync(CancellationToken ct)
++    {
++        for (int i = 0; i < 10; i++)
++        {
++            await Task.Delay(500, ct).ConfigureAwait(false);
++            if (!IsChatInFront()) break;
++        }
++        if (IsChatInFront() || IsFrontmostProtectedOrPrivacyBlocked(out var front)) return;
++        _ax.ArrangeFrontmostWindow(WindowTileLayout.RightHalf);
++        _sharedApp = front;
++        _sharedFrame = null;
++        await Task.Delay(300, ct).ConfigureAwait(false);
++    }
++
++    private async Task<ShareReport> SharedViewAsync(string status, List<string> results, bool picture, bool settled, CancellationToken ct)
++    {
++        _sharedFrame = null;
++        if (settled) await Task.Delay(500, ct).ConfigureAwait(false);
++        if (!await WorkWindowInFrontAsync(ct).ConfigureAwait(false)) return new(status == "DONE" ? "NO_APP" : status, results);
++        if (SensitiveSiteGuard.Shared.RefusalForFrontmostApp() is not null || IsFrontmostProtectedOrPrivacyBlocked(out var front))
++            return new(status == "DONE" ? "PRIVATE" : status, results);
++        _sharedApp = front;
++        var excluded = _state.ExcludedAppNameSet();
++        var desktop = _ax.CaptureFrontmostSnapshot(90, 9, excluded);
++        if (picture)
++        {
++            _vision.InvalidateBuffer();
++            var frame = await _vision.CaptureActiveContextAsync(true, front.Pid, null, true, excluded, desktop.SecureFieldRects,
++                jpegQuality: ScreenshotPolicy.StandardJpegQuality, ct: ct).ConfigureAwait(false);
++            // Only the work window: the rest of the screen is the person's own.
++            if (frame.IsWindowCrop) _sharedFrame = frame;
++        }
++        return new(status, results, front.AppName, RedactIfEnabled(desktop.WindowTitle),
++            desktop.CompactPromptSummary(true, _sharedFrame?.LogicalBounds, _sharedFrame?.EncodedSize), _sharedFrame?.JpegData);
++    }
++}
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
-index 94763aa..7b44941 100644
+index 94763aa..92488a2 100644
 --- a/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
 @@ -4,6 +4,7 @@ using System.Threading.Channels;
@@ -25,6 +196,15 @@ index 94763aa..7b44941 100644
  using Benson.Core.Models;
  using Benson.Core.Networking;
  using Benson.Core.Security;
+@@ -19,7 +20,7 @@ namespace Benson.Core.Brain;
+ /// - Streaming SSE batch execution with SafetyGate &amp; web-taint gating + 15s verbal/UI confirmation + Pre-Flight Spotlight
+ /// - Mid-task live user steering, mouse-takeover pause/resume, OpenRouter/Terra/WebSearch routing, click-accuracy telemetry, wait_for/expect, read_text, file tools, scheduler, and post-done completion check
+ /// </summary>
+-public sealed class JarvisOrchestrator : IDisposable
++public sealed partial class JarvisOrchestrator : IDisposable
+ {
+     public const int MaxTurns = TurnBudgetPolicy.BaseTurns;
+ 
 @@ -93,6 +94,16 @@ public sealed class JarvisOrchestrator : IDisposable
      /// <summary>Raised once when a command's task ends, with how it ended.</summary>
      public event Action<TaskRunSummary>? TaskFinished;
@@ -139,7 +319,15 @@ index 94763aa..7b44941 100644
  
              if (llmResult.ServerWebSearches > 0)
              {
-@@ -2529,7 +2544,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -2512,6 +2527,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                 if (!string.IsNullOrWhiteSpace(plan.Say))
+                 {
+                     var trimmedSay = plan.Say.Trim();
++                    run.Reply = trimmedSay;
+                     if (OrchestratorHelpers.ShouldDisplayReply(
+                             trimmedSay,
+                             actionsRan: false,
+@@ -2529,7 +2545,7 @@ public sealed class JarvisOrchestrator : IDisposable
                          var avoid = anchor is null
                              ? ResolveCurrentReplyAvoidRect(lastActionLogical, activeFrame?.LogicalBounds is { IsEmpty: false } b ? new SizeD(b.Width, b.Height) : new SizeD(1920, 1080))
                              : null;
@@ -148,7 +336,16 @@ index 94763aa..7b44941 100644
                      }
                      else
                      {
-@@ -2901,7 +2916,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -2882,6 +2898,8 @@ public sealed class JarvisOrchestrator : IDisposable
+ 
+             if (!mustObserve && plan.Done)
+             {
++                // Kept even when the card is not shown: 「메모장에 적었어요」 is part of what was done.
++                if (!string.IsNullOrWhiteSpace(plan.Say)) run.Reply = plan.Say.Trim();
+                 if (!string.IsNullOrWhiteSpace(plan.Say) &&
+                     OrchestratorHelpers.ShouldDisplayReply(
+                         plan.Say,
+@@ -2901,7 +2919,7 @@ public sealed class JarvisOrchestrator : IDisposable
                      var avoid = anchor is null
                          ? ResolveCurrentReplyAvoidRect(lastActionLogical, activeFrame?.LogicalBounds is { IsEmpty: false } b ? new SizeD(b.Width, b.Height) : new SizeD(1920, 1080))
                          : null;
@@ -157,7 +354,7 @@ index 94763aa..7b44941 100644
                  }
                  else
                  {
-@@ -3874,6 +3889,18 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -3874,6 +3892,18 @@ public sealed class JarvisOrchestrator : IDisposable
                          await Task.Delay(250, ct).ConfigureAwait(false);
                          _ax.FillFrontmostWindowIfCompact(_ax.GetFrontmostApp().Pid);
                      }
@@ -176,7 +373,7 @@ index 94763aa..7b44941 100644
                  }
                  return new(r.Ok, r.Output);
              }
-@@ -4960,7 +4987,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -4960,7 +4990,7 @@ public sealed class JarvisOrchestrator : IDisposable
      private static bool IsSendLabel(string? label)
      {
          string low = (label ?? string.Empty).Trim().ToLowerInvariant();
@@ -185,7 +382,7 @@ index 94763aa..7b44941 100644
      }
  
      private void RecordSearchResultUrls(string? searchOutput)
-@@ -5350,6 +5377,22 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -5350,6 +5380,22 @@ public sealed class JarvisOrchestrator : IDisposable
          ProviderRoute? AnthropicRoute()
          {
              if (string.IsNullOrEmpty(antKey)) return null;
@@ -1127,6 +1324,128 @@ index 0000000..16f023b
 +        if (!process.Equals("notepad", StringComparison.OrdinalIgnoreCase) && !process.Equals("notepad.exe", StringComparison.OrdinalIgnoreCase)) return false;
 +        string title = (windowTitle ?? string.Empty).Trim();
 +        return !title.StartsWith("제목 없음", StringComparison.Ordinal) && !title.StartsWith("Untitled", StringComparison.OrdinalIgnoreCase);
++    }
++}
+diff --git a/windows/src/Benson.Core/Codi/ScreenShare.cs b/windows/src/Benson.Core/Codi/ScreenShare.cs
+new file mode 100644
+index 0000000..11c4304
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/ScreenShare.cs
+@@ -0,0 +1,116 @@
++using System.Net;
++using System.Net.Http.Headers;
++using System.Text;
++using System.Text.Json;
++using Benson.Core.Models;
++using Benson.Core.Security;
++
++namespace Benson.Core.Codi;
++
++/// <summary>What the subscribed Claude or ChatGPT gets back: how its steps went and the window it works in.</summary>
++public sealed record ShareReport(string Status, IReadOnlyList<string>? Results = null, string App = "", string Window = "", string Screen = "", byte[]? Picture = null);
++
++/// <summary>
++/// 「화면 함께 보기」: the person's own Claude or ChatGPT works on this computer in one half of the screen while its chat stays in the
++/// other. This program only calls out: it asks F2R for the next steps, runs them with its own hands and safety questions, and
++/// returns the work window. The first request asks the person once; 「공유 끝」 ends it.
++/// </summary>
++public sealed class ScreenShare(
++    HttpClient http,
++    string origin,
++    Func<string?> key,
++    Func<Task<bool>> ask,
++    Func<IReadOnlyList<ActionStep>, bool, CancellationToken, Task<ShareReport>> run,
++    Action<bool> changed,
++    Func<TimeSpan, CancellationToken, Task>? delay = null)
++{
++    private static readonly HashSet<string> Hands = new(StringComparer.Ordinal)
++    {
++        "open_app", "open_url", "press", "click", "double_click", "right_click", "drag", "type_text", "key", "hotkey", "scroll", "wait_ms"
++    };
++
++    private static readonly string[] ChatHosts = ["claude.ai", "chatgpt.com", "chat.openai.com"];
++    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
++    private CancellationTokenSource? _work;
++
++    public bool On { get; private set; }
++
++    /// <summary>The chat that gives the steps must not press its own buttons or type to itself.</summary>
++    public static bool IsChat(RunningAppInfo app, string? host) =>
++        PrivacyAppPolicy.NormalizeProcessName(app.ProcessName) is "claude" or "chatgpt" ||
++        host is not null && ChatHosts.Any(chat => SensitiveSites.HostIsOn(host, chat));
++
++    public static bool IsHand(ActionStep step) => Hands.Contains(step.Op);
++
++    public void Stop()
++    {
++        try { _work?.Cancel(); } catch (ObjectDisposedException) { }
++        if (!On) return;
++        On = false;
++        changed(false);
++    }
++
++    /// <summary>Asks for steps until the program ends. A server that is away or does not know this yet is asked less often.</summary>
++    public async Task ListenAsync(CancellationToken ct)
++    {
++        int misses = 0;
++        while (!ct.IsCancellationRequested)
++        {
++            bool reached = false;
++            try { reached = await OnceAsync(ct).ConfigureAwait(false); }
++            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
++            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { }
++            misses = reached ? 0 : Math.Min(misses + 1, 5);
++            if (misses > 0) await _delay(TimeSpan.FromSeconds(Math.Min(60, 3 << misses)), ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
++        }
++    }
++
++    internal async Task<bool> OnceAsync(CancellationToken ct)
++    {
++        if (key() is not { } secret || !secret.StartsWith("f2rpc_", StringComparison.Ordinal)) return false;
++        using var next = await PostAsync("next", "{}", secret, ct).ConfigureAwait(false);
++        if (next.StatusCode == HttpStatusCode.NoContent) return true;
++        if (!next.IsSuccessStatusCode) return false;
++        using var order = JsonDocument.Parse(await next.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
++        string id = order.RootElement.GetProperty("id").GetString()!;
++        var steps = order.RootElement.GetProperty("steps").Deserialize<List<ActionStep>>() ?? [];
++        bool picture = order.RootElement.GetProperty("picture").GetBoolean();
++
++        var report = await WorkAsync(steps, picture, ct).ConfigureAwait(false);
++        string body = JsonSerializer.Serialize(new
++        {
++            id,
++            report = new { status = report.Status, results = report.Results ?? [], app = report.App, window = report.Window, screen = report.Screen },
++            picture = report.Picture is { } jpeg ? Convert.ToBase64String(jpeg) : null
++        });
++        using var answered = await PostAsync("answer", body, secret, ct).ConfigureAwait(false);
++        return answered.IsSuccessStatusCode;
++    }
++
++    private async Task<ShareReport> WorkAsync(List<ActionStep> steps, bool picture, CancellationToken ct)
++    {
++        if (steps.FirstOrDefault(step => !IsHand(step)) is { } other) return new("STOPPED", [$"{other.Op}: not a step this computer takes"]);
++        if (!On)
++        {
++            if (!await ask().ConfigureAwait(false)) return new("DECLINED");
++            On = true;
++            changed(true);
++        }
++        using var work = _work = CancellationTokenSource.CreateLinkedTokenSource(ct);
++        try { return await run(steps, picture, work.Token).ConfigureAwait(false); }
++        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new("DECLINED", ["the person stopped it"]); }
++        catch (Exception ex) when (ex is not OperationCanceledException) { return new("STOPPED", [ex.GetType().Name]); }
++        finally { _work = null; }
++    }
++
++    private async Task<HttpResponseMessage> PostAsync(string path, string json, string secret, CancellationToken ct)
++    {
++        using var request = new HttpRequestMessage(HttpMethod.Post, $"{origin}/api/pc-hand/share/{path}")
++        {
++            Content = new StringContent(json, Encoding.UTF8, "application/json")
++        };
++        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
++        request.Headers.TryAddWithoutValidation("Origin", origin);
++        return await http.SendAsync(request, ct).ConfigureAwait(false);
 +    }
 +}
 diff --git a/windows/src/Benson.Core/Codi/SpeechEnd.cs b/windows/src/Benson.Core/Codi/SpeechEnd.cs
@@ -2128,6 +2447,53 @@ index 0000000..7357a95
 +        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);
 +    }
 +}
+diff --git a/windows/src/Benson.Tests/HeadlessRunTests.cs b/windows/src/Benson.Tests/HeadlessRunTests.cs
+index 3378bd9..06915c8 100644
+--- a/windows/src/Benson.Tests/HeadlessRunTests.cs
++++ b/windows/src/Benson.Tests/HeadlessRunTests.cs
+@@ -474,9 +474,9 @@ public sealed class HeadlessRunTests
+         public ToolExecResult SetValue(int id, string value, bool backgroundOnly = false) => new(false, "");
+         public AXNodeSnapshot? FindBestMatch(string query, AccessibilitySnapshot? snapshot = null) => null;
+         public AXNodeSnapshot? FindBestTextField(string query, AccessibilitySnapshot? snapshot = null) => null;
+-        public ToolExecResult ArrangeFrontmostWindow(WindowTileLayout layout) => new(true, "");
++        public virtual ToolExecResult ArrangeFrontmostWindow(WindowTileLayout layout) => new(true, "");
+         public bool FillFrontmostWindowIfCompact(int pid) => false;
+-        public void ActivateWindow(IntPtr hwnd, string? processName = null) { }
++        public virtual void ActivateWindow(IntPtr hwnd, string? processName = null) { }
+     }
+ 
+     internal sealed class StubInput : IInputInjector
+@@ -537,13 +537,15 @@ public sealed class HeadlessRunTests
+         public void UpdateExcludedApps(IReadOnlySet<string> excludedAppNames) { }
+         // The screen "changes" after every action so no turn looks stuck.
+         public ulong CurrentRingHash() => (ulong)Interlocked.Increment(ref _hash) * 0x9E3779B97F4A7C15UL;
++        /// <summary>True: a picture of the front window alone, as on a real screen.</summary>
++        public bool WindowCrop { get; init; }
+         public ulong CurrentRoiHash(PointD center, int size = 160) => CurrentRingHash();
+         public double? RegionLuminance(RectD logicalRect) => 0.9;
+         public Task<CapturedFrame> CaptureActiveContextAsync(bool preferActiveWindow = false, int? frontmostPid = null, PointD? cursorGlobalPoint = null,
+             bool privacyShieldEnabled = true, IReadOnlySet<string>? excludedAppNames = null, IReadOnlyList<RectD>? secureFieldGlobalRects = null,
+             int maxWidth = 1280, int jpegQuality = 65, PointD? retinaCropCenter = null, SizeD? retinaCropSize = null, PointD? retryMarkerLogical = null,
+             CancellationToken ct = default) =>
+-            Task.FromResult(new CapturedFrame([0xFF, 0xD8, 0xFF, 0xD9], new RectD(0, 0, 1280, 720), new SizeD(1280, 720), CurrentRingHash(), 5, false, 0));
++            Task.FromResult(new CapturedFrame([0xFF, 0xD8, 0xFF, 0xD9], new RectD(0, 0, 1280, 720), new SizeD(1280, 720), CurrentRingHash(), 5, WindowCrop && preferActiveWindow, 0));
+         public Task<CapturedFrame> ApplyMasksAndReencodeAsync(CapturedFrame baseFrame, IReadOnlyList<RectD> extraBlockedLogicalRects, IReadOnlyList<SoMBadge>? badges = null,
+             PointD? retryMarkerLogical = null, int jpegQuality = 65, CancellationToken ct = default) => Task.FromResult(baseFrame);
+         public Task WaitForScreenSettleAsync(ulong baselineHash, int maxWaitMs = 1500, bool isHover = false, CancellationToken ct = default) => Task.CompletedTask;
+@@ -557,7 +559,12 @@ public sealed class HeadlessRunTests
+     internal sealed class StubTools : ISystemToolsEngine
+     {
+         public string DefaultBrowserName() => "Firefox";
+-        public Task<ToolExecResult> OpenAppAsync(string nameOrPath, IReadOnlySet<string>? excludedAppNames = null, CancellationToken ct = default) => Task.FromResult(new ToolExecResult(true, "ok"));
++        public Action<string>? Opening { get; set; }
++        public Task<ToolExecResult> OpenAppAsync(string nameOrPath, IReadOnlySet<string>? excludedAppNames = null, CancellationToken ct = default)
++        {
++            Opening?.Invoke(nameOrPath);
++            return Task.FromResult(new ToolExecResult(true, "ok"));
++        }
+         public Task<ToolExecResult> CloseAppAsync(string name, IReadOnlySet<string>? excludedAppNames = null, CancellationToken ct = default) => Task.FromResult(new ToolExecResult(true, "ok"));
+         public Task<(bool Ok, string Detail, bool ReusedTab)> OpenUrlAsync(string url, bool activateBrowser = true, bool allowTabReuse = true, int? cdpPort = null, CancellationToken ct = default) => Task.FromResult((true, "ok", false));
+         public Task<ToolExecResult> CloseBrowserTabAsync(string urlOrHost, bool allowScriptReuse = true, int? cdpPort = null, CancellationToken ct = default) => Task.FromResult(new ToolExecResult(true, "ok"));
 diff --git a/windows/src/Benson.Tests/KoreanCuesTests.cs b/windows/src/Benson.Tests/KoreanCuesTests.cs
 new file mode 100644
 index 0000000..cb044cc
@@ -2179,6 +2545,19 @@ index 0000000..cb044cc
 +    public void GivenTheKoreanPrompt_WhenAnswering_ThenTheAnswerComesFirstAndIsNotRevised() =>
 +        Assert.That(JarvisPrompts.WindowsSystemPrompt, Does.Contain("never change your mind inside a reply"));
 +}
+diff --git a/windows/src/Benson.Tests/NameCheckTests.cs b/windows/src/Benson.Tests/NameCheckTests.cs
+index 93344c9..cc73001 100644
+--- a/windows/src/Benson.Tests/NameCheckTests.cs
++++ b/windows/src/Benson.Tests/NameCheckTests.cs
+@@ -769,7 +769,7 @@ public sealed class NameCheckTests
+             State.EnableChimes = true;
+             State.RefreshSecretStatus();
+ 
+-            var vision = new HeadlessRunTests.StubVision();
++            var vision = new HeadlessRunTests.StubVision { WindowCrop = true };
+             var overlay = new HeadlessOverlayHost();
+             var pack = new SlowVoicePack(isInstalled: false);
+             _earlybird = new EarlybirdLocalStt { OverrideModelDirectory = _folder.Path };
 diff --git a/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs b/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs
 index 3a08683..054ae05 100644
 --- a/windows/src/Benson.Tests/OrchestratorUpgradeTests.cs
@@ -2210,6 +2589,190 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Contain("Ctrl+C"));
          Assert.That(JarvisPrompts.SystemPrompt, Does.Contain("Ctrl+V"));
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
+diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
+new file mode 100644
+index 0000000..9377a6d
+--- /dev/null
++++ b/windows/src/Benson.Tests/ScreenShareTests.cs
+@@ -0,0 +1,178 @@
++using System.Net;
++using System.Text;
++using System.Text.Json;
++using Benson.Core.Codi;
++using Benson.Core.Models;
++using NUnit.Framework;
++
++namespace Benson.Tests;
++
++[TestFixture]
++public class ScreenShareTests
++{
++    private sealed class Server(params string?[] orders) : HttpMessageHandler
++    {
++        private readonly Queue<string?> _orders = new(orders);
++        public List<string> Answers { get; } = [];
++
++        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
++        {
++            Assert.That(request.Headers.GetValues("Origin").Single(), Is.EqualTo("https://feel2real.co.kr"));
++            if (request.RequestUri!.AbsolutePath.EndsWith("answer", StringComparison.Ordinal))
++            {
++                Answers.Add(await request.Content!.ReadAsStringAsync(ct));
++                return new(HttpStatusCode.NoContent);
++            }
++            return _orders.Dequeue() is { } order
++                ? new(HttpStatusCode.OK) { Content = new StringContent(order, Encoding.UTF8, "application/json") }
++                : new(HttpStatusCode.NoContent);
++        }
++    }
++
++    private const string Look = "{\"id\":\"a\",\"steps\":[],\"picture\":true}";
++    private const string Open = "{\"id\":\"b\",\"steps\":[{\"op\":\"open_app\",\"target\":\"한글\"}],\"picture\":true}";
++
++    private static ScreenShare Share(Server server, Func<bool> yes, List<string> ran, List<bool> shown, string key = "f2rpc_k") => new(
++        new HttpClient(server), "https://feel2real.co.kr", () => key, () => Task.FromResult(yes()),
++        (steps, _, _) => { ran.Add(string.Join(",", steps.Select(s => $"{s.Op}:{s.Target}"))); return Task.FromResult(new ShareReport("DONE", ["ok"], "Hwp", "시험지", "단추", [1, 2])); },
++        shown.Add);
++
++    [Test]
++    public async Task GivenThePersonSaysYesOnce_WhenTwoRequestsCome_ThenBothRunAndOnlyOneQuestionWasAsked()
++    {
++        // given
++        var server = new Server(Look, null, Open);
++        List<string> ran = []; List<bool> shown = []; int asked = 0;
++        var share = Share(server, () => { asked++; return true; }, ran, shown);
++        // when
++        for (int i = 0; i < 3; i++) Assert.That(await share.OnceAsync(CancellationToken.None), Is.True);
++        // then
++        Assert.That(ran, Is.EqualTo(new[] { "", "open_app:한글" }));
++        Assert.That(asked, Is.EqualTo(1));
++        Assert.That(shown, Is.EqualTo(new[] { true }));
++        using var answer = JsonDocument.Parse(server.Answers[1]);
++        Assert.That(answer.RootElement.GetProperty("id").GetString(), Is.EqualTo("b"));
++        Assert.That(answer.RootElement.GetProperty("report").GetProperty("window").GetString(), Is.EqualTo("시험지"));
++        Assert.That(answer.RootElement.GetProperty("picture").GetString(), Is.EqualTo("AQI="));
++    }
++
++    [Test]
++    public async Task GivenThePersonSaysNo_WhenARequestComes_ThenNothingRunsAndNothingIsShown()
++    {
++        // given
++        var server = new Server(Open);
++        List<string> ran = []; List<bool> shown = [];
++        // when
++        await Share(server, () => false, ran, shown).OnceAsync(CancellationToken.None);
++        // then
++        Assert.That(ran, Is.Empty);
++        Assert.That(shown, Is.Empty);
++        Assert.That(server.Answers.Single(), Does.Contain("DECLINED"));
++    }
++
++    [Test]
++    public async Task GivenSharingWasEnded_WhenTheNextRequestComes_ThenThePersonIsAskedAgain()
++    {
++        // given
++        List<string> ran = []; List<bool> shown = []; int asked = 0;
++        var share = Share(new Server(Look, Look), () => { asked++; return true; }, ran, shown);
++        await share.OnceAsync(CancellationToken.None);
++        // when
++        share.Stop();
++        await share.OnceAsync(CancellationToken.None);
++        // then
++        Assert.That(asked, Is.EqualTo(2));
++        Assert.That(shown, Is.EqualTo(new[] { true, false, true }));
++    }
++
++    [Test]
++    public async Task GivenAStepThatIsNotAHand_WhenItComes_ThenNothingRuns()
++    {
++        // given
++        var server = new Server("{\"id\":\"c\",\"steps\":[{\"op\":\"shell\",\"command\":\"dir\"}],\"picture\":true}");
++        List<string> ran = [];
++        // when
++        await Share(server, () => true, ran, []).OnceAsync(CancellationToken.None);
++        // then
++        Assert.That(ran, Is.Empty);
++        Assert.That(server.Answers.Single(), Does.Contain("STOPPED"));
++    }
++
++    [Test]
++    public async Task GivenNoF2RKey_WhenListening_ThenNothingIsAsked()
++    {
++        // given / when / then
++        Assert.That(await Share(new Server(), () => true, [], [], key: "sk-other").OnceAsync(CancellationToken.None), Is.False);
++    }
++
++    [TestCase("claude", null, true)]
++    [TestCase("ChatGPT", null, true)]
++    [TestCase("chrome", "claude.ai", true)]
++    [TestCase("msedge", "chatgpt.com", true)]
++    [TestCase("chrome", "feel2real.co.kr", false)]
++    [TestCase("Hwp", null, false)]
++    public void GivenAWindow_WhenChecked_ThenOnlyTheChatIsTheChat(string process, string? host, bool chat)
++    {
++        // given / when / then
++        Assert.That(ScreenShare.IsChat(new RunningAppInfo(7, process, process), host), Is.EqualTo(chat));
++    }
++
++    /// <summary>A computer with the Claude app in front and Notepad behind it.</summary>
++    private sealed class TwoWindows : HeadlessRunTests.StubAx
++    {
++        public static readonly RunningAppInfo Claude = new(11, "Claude", "claude", 1);
++        public static readonly RunningAppInfo Notepad = new(12, "Notepad", "notepad", 2);
++        public RunningAppInfo Front { get; set; } = Claude;
++        public List<string> Placed { get; } = [];
++        public override RunningAppInfo GetFrontmostApp() => Front;
++        public override ToolExecResult ArrangeFrontmostWindow(WindowTileLayout layout) { Placed.Add($"{Front.AppName}:{layout}"); return new(true, ""); }
++        public override void ActivateWindow(IntPtr hwnd, string? processName = null) { if (hwnd == 2) Front = Notepad; }
++    }
++
++    [Test]
++    public async Task GivenTheChatInFront_WhenItOpensAnAppAndTypes_ThenTheScreenIsSplitAndTheTextGoesToTheApp()
++    {
++        // given
++        var ax = new TwoWindows();
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: ax);
++        rig.Tools.Opening = _ => ax.Front = TwoWindows.Notepad;
++        // when
++        var opened = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "메모장" }], true, CancellationToken.None);
++        ax.Front = TwoWindows.Claude;
++        var typed = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, CancellationToken.None);
++        // then
++        Assert.That(ax.Placed, Is.EqualTo(new[] { "Claude:LeftHalf", "Notepad:RightHalf" }));
++        Assert.That(opened.Status, Is.EqualTo("DONE"));
++        Assert.That(opened.App, Is.EqualTo("Notepad"));
++        Assert.That(opened.Picture, Is.Not.Null);
++        Assert.That(typed.Status, Is.EqualTo("DONE"));
++        Assert.That(rig.Input.Typed, Is.EqualTo(new[] { "안녕" }));
++    }
++
++    [Test]
++    public async Task GivenOnlyTheChat_WhenItTypes_ThenNothingIsTypedIntoTheChat()
++    {
++        // given
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: new TwoWindows());
++        // when
++        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, CancellationToken.None);
++        // then
++        Assert.That(report.Status, Is.EqualTo("NO_APP"));
++        Assert.That(report.Picture, Is.Null);
++        Assert.That(rig.Input.Typed, Is.Empty);
++    }
++
++    [Test]
++    public async Task GivenNoPictureYet_WhenAClickComes_ThenItIsNotGuessed()
++    {
++        // given
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: new TwoWindows { Front = TwoWindows.Notepad });
++        // when
++        var early = await rig.Brain.RunSharedAsync([new ActionStep { Op = "click", X = 5, Y = 5 }], true, CancellationToken.None);
++        var after = await rig.Brain.RunSharedAsync([new ActionStep { Op = "click", X = 5, Y = 5 }], true, CancellationToken.None);
++        // then
++        Assert.That(early.Status, Is.EqualTo("STOPPED"));
++        Assert.That(after.Status, Is.EqualTo("DONE"));
++        Assert.That(rig.Input.Clicks, Is.EqualTo(1));
++    }
++}
 diff --git a/windows/src/Benson.Tests/SettingsSimplificationTests.cs b/windows/src/Benson.Tests/SettingsSimplificationTests.cs
 index 42a4017..a6a0ad8 100644
 --- a/windows/src/Benson.Tests/SettingsSimplificationTests.cs
@@ -4516,6 +5079,38 @@ index 3c4127f..0c8a490 100644
        <Link>Resources/AppIcon.ico</Link>
        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+diff --git a/windows/src/Benson.Windows/Hands/NewBrowserWindow.cs b/windows/src/Benson.Windows/Hands/NewBrowserWindow.cs
+new file mode 100644
+index 0000000..0d18f81
+--- /dev/null
++++ b/windows/src/Benson.Windows/Hands/NewBrowserWindow.cs
+@@ -0,0 +1,26 @@
++using System.Diagnostics;
++using Benson.Core.Models;
++using Benson.Core.Security;
++
++namespace Benson.Windows.Hands;
++
++/// <summary>Opens a page beside a chat that runs in the browser, instead of in a tab over it.</summary>
++internal static class NewBrowserWindow
++{
++    public static bool Open(RunningAppInfo front, string address)
++    {
++        if (!SensitiveSiteGuard.IsBrowser(front)) return false;
++        try
++        {
++            using var browser = Process.GetProcessById(front.Pid);
++            if (browser.MainModule?.FileName is not { } program) return false;
++            bool isFirefox = Path.GetFileNameWithoutExtension(program).Equals("firefox", StringComparison.OrdinalIgnoreCase);
++            var start = new ProcessStartInfo(program) { UseShellExecute = false };
++            start.ArgumentList.Add(isFirefox ? "-new-window" : "--new-window");
++            start.ArgumentList.Add(address);
++            using var _ = Process.Start(start);
++            return true;
++        }
++        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return false; }
++    }
++}
 diff --git a/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs b/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs
 new file mode 100644
 index 0000000..4008f47
@@ -4671,7 +5266,7 @@ index 5673c48..ab2809c 100644
          "runtimebroker", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "fontdrvhost", "system", "registry"
      };
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..ed6f5d8 100644
+index 55d73e4..702b332 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -4729,16 +5324,18 @@ index 55d73e4..ed6f5d8 100644
              _wakeStt.ResetOpenSessionIdleTimer,
              _wakeStt.ForceSleep,
              _wakeStt.SetOutputSpeechMuted,
-@@ -164,7 +171,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -164,8 +171,8 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _statusPill = new StatusPillWindow(
              _state,
              _guide,
 -            hasRunningTask: () => _orchestrator.HasRunningTask,
+-            onEmergencyStop: () => _orchestrator.EmergencyStop(),
 +            hasRunningTask: () => _bank is not null || _orchestrator.HasRunningTask,
-             onEmergencyStop: () => _orchestrator.EmergencyStop(),
++            onEmergencyStop: StopSharing,
              onStopRecording: () => _ = StopScreenRecordingAsync(),
              onUndoLastTask: () => _ = _orchestrator.UndoLastTaskAsync(),
-@@ -180,12 +187,14 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+             onFocusPipTab: tabId =>
+@@ -180,12 +187,15 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              onSubmitCommand: cmd =>
              {
                  _wakeStt.CancelPendingCaptureForExternalCommand();
@@ -4752,11 +5349,12 @@ index 55d73e4..ed6f5d8 100644
 -            onTypingShownCue: () => _cues.Play(SoundCue.Wake));
 +            onTypingShownCue: () => _cues.Play(SoundCue.Wake),
 +            onQuit: RequestQuit,
-+            onPastAnswers: () => _ = ShowPastAnswersAsync());
++            onPastAnswers: () => _ = ShowPastAnswersAsync(),
++            onStopSharing: StopSharing);
  
          _hud = new HudOverlayManager(_state, _guide, _dispatcher);
  
-@@ -210,7 +219,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -210,7 +220,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              onNewSession: () =>
              {
                  _orchestrator.ClearSession();
@@ -4765,7 +5363,7 @@ index 55d73e4..ed6f5d8 100644
              },
              onDownloadParakeet: () => _ = DownloadParakeetAsync(),
              onRemoveParakeet: () => _ = RemoveParakeetAsync(),
-@@ -224,7 +233,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -224,7 +234,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
          _tray = new TrayIconManager(
              _state,
@@ -4774,7 +5372,7 @@ index 55d73e4..ed6f5d8 100644
              onShowCommandBar: () =>
              {
                  _settings.HideWindow();
-@@ -234,8 +243,9 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -234,8 +244,9 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              onNewSession: () =>
              {
                  _orchestrator.ClearSession();
@@ -4785,7 +5383,7 @@ index 55d73e4..ed6f5d8 100644
              onQuit: RequestQuit,
              dispatcher: _dispatcher);
  
-@@ -378,24 +388,19 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -378,24 +389,19 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _tray.RefreshMenuLabels();
          SyncLiveVisionBuffer();
          _memoryPollTimer.Start();
@@ -4814,7 +5412,7 @@ index 55d73e4..ed6f5d8 100644
              _firstRunTimer = new WpfThreading.DispatcherTimer(WpfThreading.DispatcherPriority.Normal, _dispatcher)
              {
                  Interval = TimeSpan.FromMilliseconds(250)
-@@ -405,8 +410,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -405,8 +411,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                  _firstRunTimer.Stop();
                  _firstRunTimer = null;
                  if (_disposed) return;
@@ -4824,16 +5422,21 @@ index 55d73e4..ed6f5d8 100644
              };
              _firstRunTimer.Start();
          }
-@@ -482,6 +486,8 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -482,6 +487,13 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                     && !SafetyGate.TerminalAndScriptingApps.Contains(PrivacyAppPolicy.NormalizeProcessName(front.ProcessName));
          };
  
 +        _orchestrator.SharedMemory = _codiMemory.RecallAsync;
 +        _orchestrator.TaskFinished += KeepAnswer;
++        _orchestrator.FrontHost = () => new WindowsBankBrowser(_ax.GetFrontmostApp).Host();
++        _orchestrator.OpenInNewWindow = address => NewBrowserWindow.Open(_ax.GetFrontmostApp(), address);
++        _share = new ScreenShare(ShareHttp, CodiServer.BaseOrigin, () => _secrets.Load(SecretAccount.Anthropic),
++            _orchestrator.AskToShareAsync, _orchestrator.RunSharedAsync, on => RunOnUiThread(() => _statusPill.ShowSharing(on)));
++        _ = Task.Run(() => _share.ListenAsync(_shareEnd.Token));
          _wakeStt.CommandCommitted += OnCommandCommitted;
          _wakeStt.SteeringNoteReceived += OnSteeringNoteReceived;
          _wakeStt.EmergencyStopRequested += OnVoiceEmergencyStop;
-@@ -542,6 +548,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -542,6 +554,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _wakeStt.LiveDictationAcceptCheck = null;
          _wakeStt.IsOpenMicHeldForMedia = null;
  
@@ -4841,7 +5444,7 @@ index 55d73e4..ed6f5d8 100644
          _wakeStt.CommandCommitted -= OnCommandCommitted;
          _wakeStt.SteeringNoteReceived -= OnSteeringNoteReceived;
          _wakeStt.EmergencyStopRequested -= OnVoiceEmergencyStop;
-@@ -585,7 +592,10 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -585,9 +598,12 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
      }
  
      // WakeAndSttController handlers
@@ -4851,9 +5454,21 @@ index 55d73e4..ed6f5d8 100644
 +        if (!TryMemoryCommand(command)) _orchestrator.HandleUserCommand(command, fromOpenSession);
 +    }
      private void OnSteeringNoteReceived(string note, bool fromOpenSession) => _orchestrator.InjectSteeringNote(note, fromOpenSession);
-     private void OnVoiceEmergencyStop() => _orchestrator.EmergencyStop();
+-    private void OnVoiceEmergencyStop() => _orchestrator.EmergencyStop();
++    private void OnVoiceEmergencyStop() => StopSharing();
      private void OnVoiceSleepRequested() => _orchestrator.SleepListening();
-@@ -1225,7 +1235,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+     private void OnVoiceConfirmationResolved(bool approved) => _safety.ResolveConfirmation(approved, p => _state.PendingConfirmation = p, _tts.Stop);
+     private void OnMessageAnswered(string answer, bool mayMeanYes) => _orchestrator.TakeMessageAnswer(answer, mayMeanYes);
+@@ -623,7 +639,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+                 return;
+ 
+             _statusPill.ExitTypingMode(restoreFocus: false);
+-            _orchestrator.EmergencyStop();
++            StopSharing();
+         });
+     }
+ 
+@@ -1225,7 +1241,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          else _dispatcher.BeginInvoke(action);
      }
  
@@ -4862,7 +5477,7 @@ index 55d73e4..ed6f5d8 100644
  
      public void ShowOnboardingWindow(int startStep = 0)
      {
-@@ -1234,13 +1244,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1234,13 +1250,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              if (_disposed) return;
              _settings.HideWindow();
              try { _onboarding?.Close(); } catch { }
@@ -4877,7 +5492,7 @@ index 55d73e4..ed6f5d8 100644
              win.Closed += (_, _) =>
              {
                  if (ReferenceEquals(_onboarding, win)) _onboarding = null;
-@@ -1253,6 +1257,135 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1253,6 +1263,147 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
      public void ToggleCommandBar() => _statusPill.ToggleTypingMode();
  
@@ -4922,6 +5537,18 @@ index 55d73e4..ed6f5d8 100644
 +        {
 +            _dictation = null;
 +        }
++    }
++
++    // MARK: - 화면 함께 보기
++
++    private static readonly HttpClient ShareHttp = new() { Timeout = TimeSpan.FromSeconds(45) };
++    private readonly CancellationTokenSource _shareEnd = new();
++    private ScreenShare? _share;
++
++    private void StopSharing()
++    {
++        _share?.Stop();
++        _orchestrator.EmergencyStop();
 +    }
 +
 +    // MARK: - One memory with 휴대폰 코디
@@ -5013,6 +5640,14 @@ index 55d73e4..ed6f5d8 100644
      public void RequestQuit() => RunOnUiThread(() => _ = ShutdownAsync());
  
      // MARK: - Shutdown & Disposal
+@@ -1306,6 +1457,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+     {
+         if (_disposed) return;
+         _disposed = true;
++        _shareEnd.Cancel();
+ 
+         try { _memoryPollTimer.Stop(); } catch { }
+         try { _drawingWatchTimer.Stop(); } catch { }
 diff --git a/windows/src/Benson.Windows/UI/BensonMarkView.cs b/windows/src/Benson.Windows/UI/BensonMarkView.cs
 index 1870391..bd7bbc0 100644
 --- a/windows/src/Benson.Windows/UI/BensonMarkView.cs
@@ -5281,7 +5916,7 @@ index a1b2179..0783c6f 100644
      public static bool IsEnabled
      {
 diff --git a/windows/src/Benson.Windows/UI/StatusPillWindow.cs b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
-index 99fca12..fecca3a 100644
+index 99fca12..3362b69 100644
 --- a/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 +++ b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 @@ -1,5 +1,6 @@
@@ -5343,41 +5978,45 @@ index 99fca12..fecca3a 100644
      ];
  
      private static readonly TimeSpan ConfirmationClickCooldown = TimeSpan.FromMilliseconds(300);
-@@ -81,8 +87,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -81,8 +87,12 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
      private readonly Action<string>? _onSubmitCommand;
      private readonly Action<string>? _onSteerCommand;
      private readonly Action? _onVoiceTap;
 +    private readonly Action? _onPastAnswers;
++    private readonly Action? _onStopSharing;
++    private WpfControls.Button? _shareEndButton;
      private readonly Action? _onEndOpenSession;
      private readonly Action? _onTypingShownCue;
 +    private readonly Action? _onQuit;
  
      private readonly WpfThreading.DispatcherTimer _hideDebounceTimer;
  
-@@ -174,7 +182,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -174,7 +184,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          Action<string>? onSteerCommand = null,
          Action? onVoiceTap = null,
          Action? onEndOpenSession = null,
 -        Action? onTypingShownCue = null)
 +        Action? onTypingShownCue = null,
 +        Action? onQuit = null,
-+        Action? onPastAnswers = null)
++        Action? onPastAnswers = null,
++        Action? onStopSharing = null)
      {
          _appState = appState;
          _guide = guide;
-@@ -190,8 +200,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -190,8 +203,11 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _onVoiceTap = onVoiceTap;
          _onEndOpenSession = onEndOpenSession;
          _onTypingShownCue = onTypingShownCue;
 +        _onQuit = onQuit;
 +        _onPastAnswers = onPastAnswers;
++        _onStopSharing = onStopSharing;
  
 -        Title = "Benson";
 +        Title = "코디";
          Width = PillWindowWidth;
          SizeToContent = Wpf.SizeToContent.Height;
          AllowsTransparency = true;
-@@ -276,6 +288,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -276,6 +292,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _appState.VoiceMeter.PropertyChanged += OnVoiceMeterPropertyChanged;
          _guide.StateChanged += OnGuideStateChanged;
  
@@ -5386,7 +6025,7 @@ index 99fca12..fecca3a 100644
          // Pre-warm HWND for 0 ms reveal and sync initial visibility (Ready bar shows immediately if AlwaysShowCommandBar)
          PositionOnPrimaryTopCenter();
          WpfHelpers.EnsureWindowHandle(this);
-@@ -327,7 +341,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -327,7 +345,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _typingSteerIcon.Visibility = steering ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
              if (steering)
              {
@@ -5395,7 +6034,7 @@ index 99fca12..fecca3a 100644
              }
              else
              {
-@@ -373,6 +387,25 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -373,6 +391,25 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          });
      }
  
@@ -5421,7 +6060,7 @@ index 99fca12..fecca3a 100644
      public void ExitTypingMode(bool restoreFocus)
      {
          RunOnUi(() =>
-@@ -713,9 +746,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -713,9 +750,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                  _typingSteerIcon.Visibility = steering ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
                  if (steering)
                  {
@@ -5433,7 +6072,7 @@ index 99fca12..fecca3a 100644
                  {
                      _inputPlaceholder.Text = ExamplePlaceholders[_placeholderIndex % ExamplePlaceholders.Length];
                  }
-@@ -793,14 +826,14 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -793,14 +830,14 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                      ShowWorkingMark(JarvisPhase.Confirming);
  
                      _recDot.Visibility = Wpf.Visibility.Collapsed;
@@ -5451,7 +6090,7 @@ index 99fca12..fecca3a 100644
                      _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
  
                      FillConfirmCard(pending);
-@@ -827,7 +860,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -827,7 +864,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                      bool canSteer = !isErrorState && !isPausedState && !isRecActive &&
                                      phase is JarvisPhase.Thinking or JarvisPhase.Acting;
                      _statusClickArea.Cursor = canSteer ? WpfInput.Cursors.Hand : WpfInput.Cursors.Arrow;
@@ -5460,7 +6099,7 @@ index 99fca12..fecca3a 100644
  
                      if (isErrorState)
                      {
-@@ -843,16 +876,16 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -843,16 +880,16 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                          _statusText.Foreground = WpfHelpers.WhiteBrush;
                          _resumeButton.Visibility = _onResumeFromPause is not null ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
                          _stopButton.Visibility = Wpf.Visibility.Visible;
@@ -5480,7 +6119,7 @@ index 99fca12..fecca3a 100644
                          _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
                      }
  
-@@ -889,17 +922,17 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -889,17 +926,17 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
      private void FillConfirmCard(PendingConfirmation pending)
      {
          var copy = ConfirmCopy.For(pending);
@@ -5503,7 +6142,7 @@ index 99fca12..fecca3a 100644
      }
  
      private void UpdatePipCard(bool allowShow)
-@@ -913,7 +946,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -913,7 +950,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                  _pipImage.Source = WpfHelpers.DecodeImageFromBytes(pipBytes);
              }
              var title = _appState.BackgroundPipTabTitle;
@@ -5512,7 +6151,7 @@ index 99fca12..fecca3a 100644
              _activePipTabId = _appState.BackgroundPipTabId;
              _pipCardButton.Visibility = _pipImage.Source is not null ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
          }
-@@ -930,10 +963,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -930,10 +967,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              listeningOff ? BensonMark.Palette.SoftBlue : BensonMark.Palette.Blue,
              _isOpenMicVisual ? BensonMark.Motion.Voice : BensonMark.Motion.Still);
          _readyMark.Opacity = _isOpenMicVisual || _isMicHovered ? 1.0 : 0.92;
@@ -5527,7 +6166,7 @@ index 99fca12..fecca3a 100644
      }
  
      private void UpdateMarkLevels()
-@@ -943,8 +976,47 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -943,8 +980,47 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _workingMark.SetLevel(_appState.VoiceMeter.Level);
      }
  
@@ -5575,7 +6214,7 @@ index 99fca12..fecca3a 100644
          var (palette, motion) = BensonMark.Look(phase, isRecording, isError, isPaused);
          _workingMark.Show(palette, motion);
          _workingMark.Opacity = isPaused ? 0.75 : 1.0;
-@@ -957,7 +1029,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -957,7 +1033,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          bool guideActive,
          string? errorLabel,
          bool pausedByUser) =>
@@ -5584,7 +6223,7 @@ index 99fca12..fecca3a 100644
              phase,
              _appState.LiveStatusText,
              isRec,
-@@ -966,7 +1038,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -966,7 +1042,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _guide.StepProgressLabel,
              liveStatusTarget: string.Empty,
              errorLabel: errorLabel,
@@ -5652,7 +6291,7 @@ index 99fca12..fecca3a 100644
  
      private void PositionOnPrimaryTopCenter()
      {
-@@ -978,6 +1109,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -978,6 +1113,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          var placement = StatusPillPolicy.ParsePlacement(_appState.StatusPillPlacement);
          double targetLeft = StatusPillPolicy.PanelOriginX(placement, primary, targetWidth, margin: 8.0);
          double targetTop = primary.Y + 6.0;
@@ -5662,7 +6301,7 @@ index 99fca12..fecca3a 100644
          if (Math.Abs(Left - targetLeft) > 0.5) Left = targetLeft;
          if (Math.Abs(Top - targetTop) > 0.5) Top = targetTop;
      }
-@@ -1095,9 +1229,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1095,9 +1233,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
      private void SwitchTypingToVoice()
      {
@@ -5672,10 +6311,16 @@ index 99fca12..fecca3a 100644
          _onVoiceTap?.Invoke();
      }
  
-@@ -1130,6 +1261,27 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1130,6 +1265,33 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          return canvas;
      }
  
++    /// <summary>「공유 끝」 is there only while the person's Claude sees this computer.</summary>
++    public void ShowSharing(bool on)
++    {
++        if (_shareEndButton is { } button) button.Visibility = on ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
++    }
++
 +    private static WpfControls.Button SmallBarButton(string word, string toolTip, Action onClick)
 +    {
 +        var button = WpfHelpers.MakeModernButton(
@@ -5700,7 +6345,7 @@ index 99fca12..fecca3a 100644
      private (
          WpfControls.Border Bar,
          WpfControls.Border MicBtn,
-@@ -1143,6 +1295,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1143,6 +1305,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
          grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = new Wpf.GridLength(1, Wpf.GridUnitType.Star) });
@@ -5708,7 +6353,7 @@ index 99fca12..fecca3a 100644
  
          // Left: Benson's mark, which is also the microphone button (non-focus-stealing)
          var micBtn = new WpfControls.Border
-@@ -1175,7 +1328,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1175,7 +1338,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          WpfControls.Grid.SetColumn(micBtn, 0);
  
@@ -5717,7 +6362,7 @@ index 99fca12..fecca3a 100644
          var promptGrid = new WpfControls.Grid
          {
              VerticalAlignment = Wpf.VerticalAlignment.Center
-@@ -1185,7 +1338,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1185,7 +1348,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var promptText = new WpfControls.TextBlock
          {
@@ -5726,7 +6371,7 @@ index 99fca12..fecca3a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.Medium,
-@@ -1233,8 +1386,21 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1233,8 +1396,24 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          WpfControls.Grid.SetColumn(promptHit, 1);
  
@@ -5738,6 +6383,9 @@ index 99fca12..fecca3a 100644
 +            Orientation = WpfControls.Orientation.Horizontal,
 +            VerticalAlignment = Wpf.VerticalAlignment.Center
 +        };
++        _shareEndButton = SmallBarButton("공유 끝", "클로드와 화면 함께 보기 끝내기", () => _onStopSharing?.Invoke());
++        _shareEndButton.Visibility = Wpf.Visibility.Collapsed;
++        rightButtons.Children.Add(_shareEndButton);
 +        rightButtons.Children.Add(pastBtn);
 +        rightButtons.Children.Add(quitBtn);
 +        WpfControls.Grid.SetColumn(rightButtons, 2);
@@ -5748,7 +6396,7 @@ index 99fca12..fecca3a 100644
  
          var bar = WpfHelpers.MakeRoundedBorder(
              child: grid,
-@@ -1387,7 +1553,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1387,7 +1566,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 13,
              fontWeight: Wpf.FontWeights.Bold,
@@ -5757,7 +6405,7 @@ index 99fca12..fecca3a 100644
              focusable: false);
          sendBtn.Width = 26;
          sendBtn.Height = 26;
-@@ -1448,7 +1614,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1448,7 +1627,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var label = new WpfControls.TextBlock
          {
@@ -5766,7 +6414,7 @@ index 99fca12..fecca3a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1486,7 +1652,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1486,7 +1665,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
  
          var resumeBtn = WpfHelpers.MakeModernButton(
@@ -5775,7 +6423,7 @@ index 99fca12..fecca3a 100644
              onClick: () => _onResumeFromPause?.Invoke(),
              cornerRadius: 10,
              padding: new Wpf.Thickness(9, 2.5, 9, 2.5),
-@@ -1498,7 +1664,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1498,7 +1677,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 11,
              fontWeight: Wpf.FontWeights.SemiBold,
@@ -5784,7 +6432,7 @@ index 99fca12..fecca3a 100644
              focusable: false);
          resumeBtn.Margin = new Wpf.Thickness(0, 0, 6, 0);
          resumeBtn.Visibility = Wpf.Visibility.Collapsed;
-@@ -1530,7 +1696,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1530,7 +1709,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#D8FFFFFF"),
              borderBrush: WpfHelpers.TransparentBrush,
              borderThickness: 0,
@@ -5793,7 +6441,7 @@ index 99fca12..fecca3a 100644
              focusable: false);
          stopBtn.Width = 19;
          stopBtn.Height = 19;
-@@ -1548,7 +1714,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1548,7 +1727,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 12.5,
              fontWeight: Wpf.FontWeights.Bold,
@@ -5802,7 +6450,7 @@ index 99fca12..fecca3a 100644
              focusable: false);
          dismissBtn.Width = 19;
          dismissBtn.Height = 19;
-@@ -1648,7 +1814,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1648,7 +1827,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          row.Children.Add(new WpfControls.TextBlock
          {
@@ -5811,7 +6459,7 @@ index 99fca12..fecca3a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1684,7 +1850,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1684,7 +1863,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#FF262A34"),
              borderBrush: WorkingBorderNormalBrush,
              borderThickness: 0.9,
@@ -5820,7 +6468,7 @@ index 99fca12..fecca3a 100644
              focusable: false);
          btn.Height = CompactBarHeight;
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
-@@ -1720,7 +1886,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1720,7 +1899,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          var title = new WpfControls.TextBlock
          {
@@ -5829,7 +6477,7 @@ index 99fca12..fecca3a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 10.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1776,7 +1942,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1776,7 +1955,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              hoverBackground: WpfHelpers.HexBrush("#FF181A20"),
              borderBrush: WpfHelpers.HexBrush("#29FFFFFF"),
              borderThickness: 0.9,
@@ -5838,7 +6486,7 @@ index 99fca12..fecca3a 100644
              focusable: false);
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
          btn.Margin = new Wpf.Thickness(0, 6, 0, 0);
-@@ -1827,8 +1993,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1827,8 +2006,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              }
          };
  
