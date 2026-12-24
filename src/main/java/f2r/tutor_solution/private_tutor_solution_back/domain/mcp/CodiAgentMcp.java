@@ -199,6 +199,10 @@ public class CodiAgentMcp {
     var principal = identity.principal();
     long owner = principal.userId();
     if (EXT_ASK.equals(name)) return externalAsk(identity, args);
+    if (McpPcTool.NAME.equals(name)) {
+      if (pcShare == null) throw McpOAuth.error(503, "codi_pc_unavailable");
+      return McpPcTool.call(pcShare, owner, args);
+    }
     if (phoneTasks == null || !phoneTasks.offered(owner))
       return Map.of("status", "NOT_CONNECTED", "summary", "코디 앱의 「코디 손」이 연결되지 않았어요.", "setupUrl", "/codi/phone");
     if (EXT_PHONE_SCREEN.equals(name)) {
@@ -235,6 +239,9 @@ public class CodiAgentMcp {
     int from = Math.max(0, result.screenshots().size() - PHONE_TASK_MAX_IMAGES);
     return new McpGateway.MultiImageBlocks(metadata, result.screenshots().subList(from, result.screenshots().size()));
   }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.pchand.PcShare pcShare;
 
   private volatile CodiPhoneBatch batch;
 

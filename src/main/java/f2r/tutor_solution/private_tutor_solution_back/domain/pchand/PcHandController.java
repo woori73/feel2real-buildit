@@ -5,6 +5,7 @@ import com.anthropic.errors.AnthropicServiceException;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.codivoice.CodiDictation;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiPcMemory;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -48,16 +50,18 @@ class PcHandController {
   private final JwtTokenProvider tokens;
   private final AdminSessionValidator validator;
   private final CodiDictation dictation;
+  private final CodiPcMemory memory;
   private final List<String> origins;
 
   PcHandController(PcHandCodes codes, PcHandBrain brain, JwtTokenProvider tokens, AdminSessionValidator validator,
-      CodiDictation dictation,
+      CodiDictation dictation, CodiPcMemory memory,
       @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins) {
     this.codes = codes;
     this.brain = brain;
     this.tokens = tokens;
     this.validator = validator;
     this.dictation = dictation;
+    this.memory = memory;
     this.origins = origins;
   }
 
@@ -112,6 +116,47 @@ class PcHandController {
     } catch (JwtException | IllegalArgumentException e) {
       return null;
     }
+  }
+
+  private AuthenticatedPrincipal requireOwner(HttpServletRequest request) {
+    var owner = owner(request);
+    if (owner == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "코디에 다시 로그인해 주세요.");
+    return owner;
+  }
+
+  record Command(String command) {}
+
+  record Turn(UUID id, String question, String reply) {}
+
+  record Note(String note) {}
+
+  /** 일을 시작할 때: 휴대폰 코디와 함께 쓰는 기억과 최근 문답. */
+  @PostMapping("/api/pc-hand/memory/recall")
+  ResponseEntity<Map<String, String>> recall(HttpServletRequest request, @RequestBody Command input) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(Map.of("memory", memory.recall(requireOwner(request), Objects.toString(input.command(), ""))));
+  }
+
+  /** 일이 끝났을 때: 묻고 답한 것 하나. 휴대폰 코디가 이어서 안다. */
+  @PostMapping("/api/pc-hand/memory/turns")
+  ResponseEntity<Void> remember(HttpServletRequest request, @RequestBody Turn input) {
+    var owner = requireOwner(request);
+    if (input.id() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    memory.save(owner, input.id(), input.question(), input.reply());
+    return ResponseEntity.noContent().build();
+  }
+
+  /** 「지난 답」: PC에서 받은 최근 답. */
+  @GetMapping("/api/pc-hand/memory/turns")
+  ResponseEntity<List<CodiPcMemory.Answer>> answers(HttpServletRequest request) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(memory.answers(requireOwner(request)));
+  }
+
+  /** 「…기억해 줘」. 남기지 못하는 내용(연락처·계좌·비밀번호)이면 saved=false. */
+  @PostMapping("/api/pc-hand/memory/notes")
+  ResponseEntity<Map<String, Boolean>> note(HttpServletRequest request, @RequestBody Note input) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(Map.of("saved", memory.remember(requireOwner(request), Objects.toString(input.note(), ""))));
   }
 
   /** 말 한 번의 녹음(WAV)을 받아써 글만 돌려준다. 녹음은 메모리에서만 쓰고 글도 기록하지 않는다. */

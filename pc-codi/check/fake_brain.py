@@ -1,11 +1,16 @@
 """확인용 가짜 두뇌: F2R 서버 자리에서 정해진 대답만 한다. 진짜 모델도 진짜 열쇠도 쓰지 않는다."""
 import json
+import queue
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 PATH = "/api/pc-hand/v1/messages"
 TOKEN = "/api/pc-hand/token"
+MEMORY = "/api/pc-hand/memory/"
+SHARE = "/api/pc-hand/share/"
+ASK = "/check/share"
+SHARED = "[코디 기억] 휴대폰에서 정한 말투: 짧게"
 KEY = "Bearer f2rpc_test"
 
 
@@ -41,12 +46,16 @@ def sse(tool_input):
 
 
 def make_handler(text, log):
-    state = {"turn": 0}
+    state = {"turn": 0, "kept": [], "orders": queue.Queue(), "seen": queue.Queue()}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             """로그인 화면 자리: 사람이 단추를 누른 것처럼 일회용 코드를 바로 PC로 돌려준다."""
             url = urlsplit(self.path)
+            if url.path == MEMORY + "turns" and self.headers.get("Authorization") == KEY:
+                log("지난 답을 줌")
+                self.reply("application/json", json.dumps(state["kept"][::-1], ensure_ascii=False).encode())
+                return
             if url.path != "/codi/pc":
                 self.send_error(404)
                 return
@@ -67,11 +76,35 @@ def make_handler(text, log):
                 log("열쇠를 줌")
                 self.reply("application/json", json.dumps({"key": KEY.removeprefix("Bearer ")}).encode())
                 return
+            if self.path == ASK:
+                # 구독 중인 AI 자리: 시킨 동작을 PC가 가져가 하고 돌려줄 때까지 기다린다.
+                state["orders"].put({"id": "order", "steps": body["steps"], "picture": True})
+                self.reply("application/json", json.dumps(state["seen"].get(timeout=90), ensure_ascii=False).encode())
+                return
+            if self.path == SHARE + "next" and self.headers.get("Authorization") == KEY:
+                try:
+                    order = state["orders"].get(timeout=5)
+                except queue.Empty:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self.reply("application/json", json.dumps(order, ensure_ascii=False).encode())
+                return
+            if self.path == SHARE + "answer" and self.headers.get("Authorization") == KEY:
+                state["seen"].put(body)
+                self.reply("application/json", b"{}")
+                return
+            if self.path.startswith(MEMORY) and self.headers.get("Authorization") == KEY:
+                if self.path.endswith("turns"):
+                    log("기억에 남김: " + body["question"] + " → " + body["reply"])
+                    state["kept"].append({"at": "2026-12-25 10:00", "question": body["question"], "reply": body["reply"]})
+                self.reply("application/json", json.dumps({"memory": SHARED} if self.path.endswith("recall") else {"saved": True}).encode())
+                return
             if self.path != PATH or self.headers.get("Authorization") != KEY:
                 log(f"거절: {self.path}")
                 self.send_error(401)
                 return
-            log(f"물음 {state['turn'] + 1}: stream={body.get('stream')} 메시지 {len(body.get('messages', []))}개")
+            log(f"물음 {state['turn'] + 1}: stream={body.get('stream')} 메시지 {len(body.get('messages', []))}개, 함께 쓰는 기억 {'있음' if SHARED in json.dumps(body, ensure_ascii=False) else '없음'}")
             answer = plan(state["turn"], text)
             state["turn"] += 1
             if body.get("stream"):
