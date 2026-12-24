@@ -166,6 +166,8 @@
       catch (err) { status(err.message); }
       finally { button.disabled = false; }
     });
+    SC.codiButton($('taCodi'), $('taText'), $('taLog'), () => open ? call(path() + query()).then(draw).catch(() => {}) : null, t => { $('taHint').textContent = t; },
+      { wait: '코디가 읽고 있어요…', none: '지금은 코디가 답하지 못했어요. 글은 학생에게 갔어요.' });
     const dictate = async blob => {
       const res = await fetch('/api/codi/dictation', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
       if (!res.ok) throw new Error('말을 글로 바꾸지 못했어요. 다시 눌러 주세요. (' + res.status + ')');

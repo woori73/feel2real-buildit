@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-title" content="코디 원장용">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-now">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-room">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/student_codi.js?v=20261224-now"></script>
+  <script defer src="/js/student_codi.js?v=20261224-room"></script>
   <script defer src="/js/teacher_app.js?v=20261224-room"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
@@ -65,8 +65,8 @@
       <ol class="sc-log" id="taLog" aria-live="polite"></ol>
       <form class="sc-composer" id="taForm">
         <label for="taText" class="na-sr">학생에게 보낼 글</label>
-        <textarea class="sc-comp-text" id="taText" maxlength="1000" rows="2" placeholder="학생에게 보낼 글 (「코디야」라고 쓰면 코디도 답해요)"></textarea>
-        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taHint" role="status"></span><button type="button" class="sc-mic" id="taMic" aria-label="학생에게 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <textarea class="sc-comp-text" id="taText" maxlength="1000" rows="2" placeholder="학생에게 보낼 글"></textarea>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="taHint" role="status"></span><button type="button" class="sc-mic sc-call" id="taCodi" aria-label="코디에게도 물어보기"><img src="/img/agents/codi/idle.webp" alt="" width="34" height="34"></button><button type="button" class="sc-mic" id="taMic" aria-label="학생에게 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form>
     </section>
   </th:block>
