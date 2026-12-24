@@ -36,7 +36,7 @@ public class StudentCodiFeedbackRoom {
 
   /** 글이 없는 👍/👎는 올리지 않는다. 비서방에 못 올려도 학생 의견은 이미 학원 기록에 남아 있으므로 오류를 내지 않는다. */
   void post(StudentCodiService.Me me, StudentCodiService.Idea idea) {
-    String text = StudentCodiService.trimTo(StudentCodiService.redact(idea.text()), 200);
+    String text = StudentCodiService.ideaText(idea.text());
     if (text == null) return;
     try {
       String grade = StudentCodiAdmissions.gradeLabel(me.student().getSchool(), me.grade());

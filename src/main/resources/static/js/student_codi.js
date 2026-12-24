@@ -2173,7 +2173,7 @@
     $('scMatForm').addEventListener('submit', ev => { ev.preventDefault(); sendMaterials(); });
     $('scMatPhotos').addEventListener('change', () => showThumbs('scMatPhotos', 'scMatThumbs'));
     $('scCoachPhoto').addEventListener('change', () => showThumbs('scCoachPhoto', 'scCoachThumbs'));
-    document.querySelectorAll('textarea.sc-comp-text').forEach(t => t.addEventListener('input', () => autoGrow(t)));
+    document.querySelectorAll('textarea.sc-comp-text, #scIdeaText').forEach(t => t.addEventListener('input', () => autoGrow(t)));
     // 입시 질문 칸: 엔터로 보내고 Shift+엔터는 줄바꿈(Claude 앱과 같음). 한글 조합 중 엔터는 무시.
     $('scAdmText').addEventListener('keydown', ev => {
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $('scAdmForm').requestSubmit(); }
@@ -2316,6 +2316,7 @@
       try {
         await call('/ideas', json('POST', { kind: $('scIdeaKind').value, text: $('scIdeaText').value, rating: pendingRating }));
         $('scIdeaText').value = '';
+        autoGrow($('scIdeaText'));
         pendingRating = null;
         status('고마워! 원장님이 보고 반영하면 「내가 한 기여」에 떠.');
         loadMine();

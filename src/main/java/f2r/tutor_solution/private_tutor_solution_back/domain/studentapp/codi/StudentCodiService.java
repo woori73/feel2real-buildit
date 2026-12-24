@@ -566,7 +566,7 @@ public class StudentCodiService {
       throw new IllegalArgumentException("종류를 골라 줘.");
     }
     Integer rating = idea.rating() == null || idea.rating() == 0 ? null : Integer.signum(idea.rating());
-    String text = trimTo(redact(idea.text()), 200);
+    String text = ideaText(idea.text());
     if (text == null && rating == null) throw new IllegalArgumentException("한 줄 의견이나 👍/👎를 골라 줘.");
     usage.contribute(me.businessId(), me.profile().getAnonId(), me.grade(), idea.kind(),
         text == null ? (rating > 0 ? "👍" : "👎") : text, rating);
@@ -628,6 +628,13 @@ public class StudentCodiService {
     if (s == null) return null;
     return s.replaceAll("01[016789][-\\s.]?\\d{3,4}[-\\s.]?\\d{4}", "[번호]")
         .replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.]+", "[메일]");
+  }
+
+  /** 개선 의견: 연락처를 가리고 1,000자까지, 줄바꿈은 쓴 그대로 둔다(원장 지시 2026-12-25 「쓴 글을 다 올려야 제대로 보고 고침」). */
+  static String ideaText(String s) {
+    if (s == null || s.isBlank()) return null;
+    String t = redact(s).strip();
+    return t.length() <= 1000 ? t : t.substring(0, 1000);
   }
 
   static String trimTo(String s, int max) {
