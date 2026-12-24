@@ -1,3 +1,4 @@
+import http.client
 import json
 import threading
 import unittest
@@ -41,6 +42,13 @@ class FakeBrainTest(unittest.TestCase):
     def test_given_the_one_time_code_when_traded_then_the_test_key_comes_back(self):
         answer = self.ask("", path=fake_brain.TOKEN, body={"code": "one-time"})
         self.assertEqual(fake_brain.KEY, "Bearer " + json.loads(answer)["key"])
+
+    def test_given_a_body_sent_in_parts_when_traded_then_it_is_read_like_the_live_server(self):
+        home = f"127.0.0.1:{self.server.server_port}"
+        connection = http.client.HTTPConnection(home)
+        connection.request("POST", fake_brain.TOKEN, iter([b'{"code":', b'"one-time"}']), {"Origin": f"http://{home}"}, encode_chunked=True)
+        self.assertEqual(200, connection.getresponse().status)
+        connection.close()
 
     def test_given_another_key_when_asked_then_it_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as refused:

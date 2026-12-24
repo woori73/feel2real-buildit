@@ -57,7 +57,7 @@ def make_handler(text, log):
             self.end_headers()
 
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            body = json.loads(self.body())
             # 운영 서버는 어디서 온 요청인지(Origin) 적지 않은 쓰기를 403으로 막는다. 2026-12-24 첫 실사용이 여기서 막혔다.
             if self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
                 log(f"출처 없음: {self.path}")
@@ -82,6 +82,17 @@ def make_handler(text, log):
                                    "content": [{"type": "tool_use", "id": "toolu_test", "name": "execute_batch", "input": answer}],
                                    "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}}).encode()
             self.reply(kind, data)
+
+        def body(self):
+            """길이를 먼저 적지 않고 나눠 보낸(chunked) 본문도 실제 서버처럼 받는다."""
+            if self.headers.get("Transfer-Encoding", "").lower() != "chunked":
+                return self.rfile.read(int(self.headers["Content-Length"]))
+            data = b""
+            while size := int(self.rfile.readline().split(b";")[0], 16):
+                data += self.rfile.read(size)
+                self.rfile.readline()
+            self.rfile.readline()
+            return data
 
         def reply(self, kind, data):
             self.send_response(200)
