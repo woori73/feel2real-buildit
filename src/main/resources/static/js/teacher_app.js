@@ -96,6 +96,20 @@
       catch (err) { status(err.message); }
       finally { button.disabled = false; }
     });
+    let fix = null; // 다시 눌러도 같은 글은 한 번만 올라간다.
+    $('taFixText').addEventListener('input', () => { fix = null; $('taFixSent').textContent = ''; });
+    $('taFixForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const text = $('taFixText').value.trim(), button = e.target.querySelector('.sc-send');
+      if (!text || button.disabled) return;
+      button.disabled = true; status('');
+      fix = fix || crypto.randomUUID();
+      try {
+        await call('/feedback', json('POST', { text, requestId: fix }));
+        $('taFixText').value = ''; fix = null; $('taFixSent').textContent = '보냈어요. 고칠 때 바로 볼게요.';
+      } catch (err) { status(err.message); }
+      finally { button.disabled = false; }
+    });
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
       if (open) call(path() + query()).then(draw).catch(() => {}); else students().catch(() => {});

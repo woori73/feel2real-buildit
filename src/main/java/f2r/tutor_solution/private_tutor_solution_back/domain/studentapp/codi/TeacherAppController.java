@@ -1,9 +1,11 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpRedaction;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentAppCodeRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
@@ -11,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,10 +44,13 @@ public class TeacherAppController {
   private final StudentCodiPush push;
   private final StudentInvites invites;
   private final Long previewStudentId;
+  private final AssistantRoomService rooms;
+  private final long feedbackRoomId;
 
   public TeacherAppController(EasyTutorAccessService access, StudentAppCodeRepository codes, EasyStudentRepository students,
       StudentCodiMessageRepository repository, StudentCodiMessages messages, StudentCodiPush push, StudentInvites invites,
-      @Value("${buildit.student-codi.preview-student-id:0}") Long previewStudentId) {
+      @Value("${buildit.student-codi.preview-student-id:0}") Long previewStudentId,
+      AssistantRoomService rooms, @Value("${buildit.codi-app.feedback-room-id:1}") long feedbackRoomId) {
     this.access = access;
     this.codes = codes;
     this.students = students;
@@ -53,6 +59,8 @@ public class TeacherAppController {
     this.push = push;
     this.invites = invites;
     this.previewStudentId = previewStudentId;
+    this.rooms = rooms;
+    this.feedbackRoomId = feedbackRoomId;
   }
 
   public record Row(Long businessId, Long studentId, String name, String grade, long unread, String last, String lastAt) {}
@@ -111,6 +119,25 @@ public class TeacherAppController {
       }
     }
     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "연습 학생이 아직 없습니다.");
+  }
+
+  public record Feedback(String text, String requestId) {}
+
+  /** 매일 쓰면서 불편한 점을 비서방으로 보낸다(원장 지시 2026-12-24). 전화번호는 비서방이, 학생 이름은 여기서 가린다. */
+  @PostMapping("/feedback")
+  public Map<String, Boolean> feedback(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody Feedback feedback) {
+    if (access.allowedBusinesses(p).isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학원 계정만 보낼 수 있습니다.");
+    String text = feedback.text() == null ? "" : feedback.text().strip();
+    if (text.isEmpty() || text.length() > 1000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "1~1000자로 써 주세요.");
+    rooms.postFeedback(feedbackRoomId, feedback.requestId(), "원장용 앱 의견", "[학생 앱·원장용 앱 사용 의견]\n" + hideStudents(text));
+    return Map.of("sent", true);
+  }
+
+  /** 방 주인 명단에 없는 학원의 학생도 가린다. 「김하늘」은 「하늘」이라고만 써도 가린다. */
+  private String hideStudents(String text) {
+    var names = students.findAllByOrderByNameAsc().stream().map(EasyStudent::getName).filter(n -> n != null)
+        .map(n -> n.replaceAll("\\s+", "")).flatMap(n -> n.length() == 3 ? Stream.of(n, n.substring(1)) : Stream.of(n)).toList();
+    return McpRedaction.maskNames(text, names);
   }
 
   private void requireStudent(AuthenticatedPrincipal p, Long businessId, Long studentId) {
