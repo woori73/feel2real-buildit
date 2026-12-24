@@ -15,6 +15,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtPropert
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.codivoice.CodiDictation;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiPcMemory;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +55,7 @@ class PcHandControllerTest {
   final JwtTokenProvider tokens = new JwtTokenProvider(
       new JwtProperties("test-jwt-secret-must-be-at-least-32-bytes-long-for-hs256", 3600, "ACCESS_TOKEN", false, null));
   final CodiDictation dictation = mock(CodiDictation.class);
+  final CodiPcMemory memory = mock(CodiPcMemory.class);
   final PcHandCodes codes = new PcHandCodes(InstantSource.fixed(Instant.parse("2026-12-24T00:00:00Z")));
   final AuthenticatedPrincipal admin = new AuthenticatedPrincipal(1L, "boss", "ADMIN", "stamp");
   final AtomicReference<JsonNode> seen = new AtomicReference<>();
@@ -88,7 +90,7 @@ class PcHandControllerTest {
   }
 
   PcHandController controller(AnthropicClient with) {
-    return new PcHandController(codes, new PcHandBrain(with, "server-model"), tokens, validator, dictation, List.of("https://feel2real.co.kr"));
+    return new PcHandController(codes, new PcHandBrain(with, "server-model"), tokens, validator, dictation, memory, List.of("https://feel2real.co.kr"));
   }
 
   MockHttpServletRequest call(String bearer, String body) {
@@ -119,6 +121,26 @@ class PcHandControllerTest {
     // then
     assertThat(url).startsWith("http://127.0.0.1:50123/codi?code=").endsWith("&state=" + "s".repeat(43));
     assertThat(controller.owner(call(key, ""))).isEqualTo(admin);
+  }
+
+  @Test
+  void givenPcKey_whenUsingMemory_thenItIsTheKeyOwnersMemoryAndNoKeyIsRefused() {
+    // given
+    var controller = controller(client);
+    var id = java.util.UUID.randomUUID();
+    when(memory.recall(admin, "숙제 정리")).thenReturn("[코디 기억] …");
+    when(memory.remember(admin, "월요일은 단어 시험")).thenReturn(true);
+
+    // when
+    var recalled = controller.recall(call(key(admin), ""), new PcHandController.Command("숙제 정리")).getBody();
+    controller.remember(call(key(admin), ""), new PcHandController.Turn(id, "1번 답은?", "②"));
+    var saved = controller.note(call(key(admin), ""), new PcHandController.Note("월요일은 단어 시험")).getBody();
+
+    // then
+    assertThat(recalled).containsEntry("memory", "[코디 기억] …");
+    org.mockito.Mockito.verify(memory).save(admin, id, "1번 답은?", "②");
+    assertThat(saved).containsEntry("saved", true);
+    assertThatThrownBy(() -> controller.answers(call(null, ""))).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test

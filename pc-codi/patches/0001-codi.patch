@@ -14,7 +14,7 @@ index d65dea0..b06e71b 100644
 +    public const string LegacyServiceId = "kr.co.feel2real.codi.pc.old";
  }
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
-index 94763aa..81059f3 100644
+index 94763aa..7b44941 100644
 --- a/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.cs
 @@ -4,6 +4,7 @@ using System.Threading.Channels;
@@ -25,7 +25,32 @@ index 94763aa..81059f3 100644
  using Benson.Core.Models;
  using Benson.Core.Networking;
  using Benson.Core.Security;
-@@ -600,7 +601,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -93,6 +94,16 @@ public sealed class JarvisOrchestrator : IDisposable
+     /// <summary>Raised once when a command's task ends, with how it ended.</summary>
+     public event Action<TaskRunSummary>? TaskFinished;
+ 
++    /// <summary>The memory this account shares with 휴대폰 코디. Null, or no answer: only this computer's own notes are used.</summary>
++    public Func<string, CancellationToken, Task<string?>>? SharedMemory { get; set; }
++
++    private async Task<string?> MemoryForAsync(string command, CancellationToken ct)
++    {
++        string? own = _memory.LoadPromptSnippet();
++        string? shared = SharedMemory is { } recall ? await recall(command, ct).ConfigureAwait(false) : null;
++        return string.IsNullOrWhiteSpace(shared) ? own : string.IsNullOrWhiteSpace(own) ? shared : $"{own}\n{shared}";
++    }
++
+     private sealed class RunTracker
+     {
+         public int Turns;
+@@ -101,6 +112,7 @@ public sealed class JarvisOrchestrator : IDisposable
+         public bool Local;
+         public TaskRunOutcome? Outcome;
+         public string? Detail;
++        public string? Reply;
+     }
+ 
+     private RunTracker? _activeRun;
+@@ -600,7 +612,7 @@ public sealed class JarvisOrchestrator : IDisposable
                      int draftMaxW = OrchestratorHelpers.RecommendedScreenshotMaxWidth(
                          trimmed, front.AppName, isRetryOrRecovery: false, hasRetinaCrop: false,
                          isWindowCrop: false,
@@ -34,7 +59,25 @@ index 94763aa..81059f3 100644
                      // Screenshots always show the whole display, which gives the model context.
                      frame = await _vision.CaptureActiveContextAsync(
                          false, front.Pid, cursor, _state.EnablePrivacyShield, excluded,
-@@ -1568,7 +1569,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -615,7 +627,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                 var turnText = OrchestratorHelpers.ComposeTurnText(
+                     trimmed, null, 1, _tools.DefaultBrowserName(), desktop, new SizeD(1920, 1080),
+                     null, frame, cursor, [], [], 0, null, _state.AllowShellCommands,
+-                    _state.BackgroundModeEnabled, _state.EnablePrivacyShield, null, _memory.LoadPromptSnippet(),
++                    _state.BackgroundModeEnabled, _state.EnablePrivacyShield, null, await MemoryForAsync(trimmed, token).ConfigureAwait(false),
+                     coordinateSpace: route.CoordSpace);
+                 List<ConversationMessage> msgs;
+                 lock (_lock) msgs = [.. _sessionMessages.Select(m => m.Clone()), new ConversationMessage(ConversationRole.User, turnText, imageBase64: b64, imageWidth: (int?)frame?.EncodedSize.Width, imageHeight: (int?)frame?.EncodedSize.Height)];
+@@ -901,7 +913,7 @@ public sealed class JarvisOrchestrator : IDisposable
+         TaskRunSummary summary;
+         lock (_lock)
+         {
+-            summary = new TaskRunSummary(taskId, command, outcome, run.Turns, run.Actions, run.Declined, run.Local, run.Detail);
++            summary = new TaskRunSummary(taskId, command, outcome, run.Turns, run.Actions, run.Declined, run.Local, run.Detail, run.Reply);
+         }
+         try { handler(summary); } catch { }
+     }
+@@ -1568,7 +1580,7 @@ public sealed class JarvisOrchestrator : IDisposable
          bool webTaintedBefore;
          lock (_lock) webTaintedBefore = _sessionWebTainted;
          bool forceScreenshot = false;
@@ -43,7 +86,24 @@ index 94763aa..81059f3 100644
          bool repetitionRecovery = false;
          bool observeStall = false;
          int unchangedStreak = 0;
-@@ -1866,7 +1867,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -1628,6 +1640,7 @@ public sealed class JarvisOrchestrator : IDisposable
+ 
+         void NoteReplyDisplayed(string text)
+         {
++            run.Reply = text;
+             if (IgnorePolicy.AssistantInvitedAReply(text))
+             {
+                 lock (_lock) _lastAssistantInvitedReplyAt = DateTimeOffset.UtcNow;
+@@ -1641,6 +1654,8 @@ public sealed class JarvisOrchestrator : IDisposable
+             SettleAfterTalkAboutBenson(address?.WokeBenson ?? false);
+         }
+ 
++        // Asked for now, used once the first picture is ready, so it costs no extra wait. A finished draft already holds it.
++        var sharedMemory = matchingDraft is null ? MemoryForAsync(command, ct) : null;
+         for (int turn = 1; turn <= turnLimit; turn++)
+         {
+             ct.ThrowIfCancellationRequested();
+@@ -1866,7 +1881,7 @@ public sealed class JarvisOrchestrator : IDisposable
                      isRetryOrRecovery: unchangedStreak > 0 || lastClickRoiUnchanged || repetitionRecovery,
                      hasRetinaCrop: hasRetinaCrop,
                      isWindowCrop: false,
@@ -52,7 +112,7 @@ index 94763aa..81059f3 100644
                      modelId: visionModelForSizing,
                      displayLogicalSize: new SizeD(1920, 1080));
  
-@@ -1936,7 +1937,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -1936,7 +1951,7 @@ public sealed class JarvisOrchestrator : IDisposable
                      int fallbackMaxW = OrchestratorHelpers.RecommendedScreenshotMaxWidth(
                          activeUserCommand, front.AppName, unchangedStreak > 0 || lastClickRoiUnchanged || repetitionRecovery,
                          false, false,
@@ -61,7 +121,16 @@ index 94763aa..81059f3 100644
                      activeFrame = await CaptureFrameSafeAsync(front.Pid, cursor, excluded, desktop.SecureFieldRects, null, retryMarker, fallbackMaxW, ct, jpegQuality).ConfigureAwait(false);
                  }
  
-@@ -2398,7 +2399,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -2026,7 +2041,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                     _state.BackgroundModeEnabled,
+                     _state.EnablePrivacyShield,
+                     extraCtx,
+-                    turn == 1 ? _memory.LoadPromptSnippet() : null,
++                    turn == 1 ? await (sharedMemory ?? MemoryForAsync(command, ct)).ConfigureAwait(false) : null,
+                     coordinateSpace: route.CoordSpace,
+                     pinnedGoal: turn >= 2 ? goal.ToString() : null,
+                     extraTrustedNote: extraTrustedNoteForTurn,
+@@ -2398,7 +2413,7 @@ public sealed class JarvisOrchestrator : IDisposable
              }
  
              // Clear recovery escalation once the escalated turn has run.
@@ -70,7 +139,25 @@ index 94763aa..81059f3 100644
  
              if (llmResult.ServerWebSearches > 0)
              {
-@@ -3874,6 +3875,18 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -2529,7 +2544,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                         var avoid = anchor is null
+                             ? ResolveCurrentReplyAvoidRect(lastActionLogical, activeFrame?.LogicalBounds is { IsEmpty: false } b ? new SizeD(b.Width, b.Height) : new SizeD(1920, 1080))
+                             : null;
+-                        _state.ShowReply(trimmedSay, hideAfter, speak: true, anchor: anchor, avoidRect: avoid);
++                        _state.ShowReply(trimmedSay, hideAfter, speak: true, anchor: anchor, avoidRect: avoid, stays: true);
+                     }
+                     else
+                     {
+@@ -2901,7 +2916,7 @@ public sealed class JarvisOrchestrator : IDisposable
+                     var avoid = anchor is null
+                         ? ResolveCurrentReplyAvoidRect(lastActionLogical, activeFrame?.LogicalBounds is { IsEmpty: false } b ? new SizeD(b.Width, b.Height) : new SizeD(1920, 1080))
+                         : null;
+-                    _state.ShowReply(trimmedSay, hideAfter, speak: true, anchor: anchor, avoidRect: avoid);
++                    _state.ShowReply(trimmedSay, hideAfter, speak: true, anchor: anchor, avoidRect: avoid, stays: !taskChangedSomething);
+                 }
+                 else
+                 {
+@@ -3874,6 +3889,18 @@ public sealed class JarvisOrchestrator : IDisposable
                          await Task.Delay(250, ct).ConfigureAwait(false);
                          _ax.FillFrontmostWindowIfCompact(_ax.GetFrontmostApp().Pid);
                      }
@@ -89,7 +176,7 @@ index 94763aa..81059f3 100644
                  }
                  return new(r.Ok, r.Output);
              }
-@@ -4960,7 +4973,7 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -4960,7 +4987,7 @@ public sealed class JarvisOrchestrator : IDisposable
      private static bool IsSendLabel(string? label)
      {
          string low = (label ?? string.Empty).Trim().ToLowerInvariant();
@@ -98,7 +185,7 @@ index 94763aa..81059f3 100644
      }
  
      private void RecordSearchResultUrls(string? searchOutput)
-@@ -5350,6 +5363,22 @@ public sealed class JarvisOrchestrator : IDisposable
+@@ -5350,6 +5377,22 @@ public sealed class JarvisOrchestrator : IDisposable
          ProviderRoute? AnthropicRoute()
          {
              if (string.IsNullOrEmpty(antKey)) return null;
@@ -121,6 +208,17 @@ index 94763aa..81059f3 100644
              LlmFallbackTarget? fallback = !string.IsNullOrEmpty(oaiKey)
                  ? new LlmFallbackTarget("OpenAI", OpenAIClient.Shared, oaiKey, null, OpenAiFast(), OpenAiVision(), OpenAiDeep())
                  : null;
+diff --git a/windows/src/Benson.Core/Brain/TaskRunSummary.cs b/windows/src/Benson.Core/Brain/TaskRunSummary.cs
+index b7de7c3..e50a362 100644
+--- a/windows/src/Benson.Core/Brain/TaskRunSummary.cs
++++ b/windows/src/Benson.Core/Brain/TaskRunSummary.cs
+@@ -31,4 +31,5 @@ public sealed record TaskRunSummary(
+     int Actions,
+     int DeclinedConfirmations,
+     bool HandledLocally,
+-    string? Detail);
++    string? Detail,
++    string? Reply = null);
 diff --git a/windows/src/Benson.Core/Codi/BankDownload.cs b/windows/src/Benson.Core/Codi/BankDownload.cs
 new file mode 100644
 index 0000000..652cacb
@@ -625,6 +723,127 @@ index 0000000..67a8b38
 +    }
 +
 +    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
++}
+diff --git a/windows/src/Benson.Core/Codi/CodiMemory.cs b/windows/src/Benson.Core/Codi/CodiMemory.cs
+new file mode 100644
+index 0000000..feb15d1
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/CodiMemory.cs
+@@ -0,0 +1,115 @@
++using System.Net.Http.Headers;
++using System.Text;
++using System.Text.Json;
++using System.Text.RegularExpressions;
++
++namespace Benson.Core.Codi;
++
++/// <summary>
++/// One memory for the 휴대폰 코디 and the PC 코디 of the same F2R account. It lives on the server: this program reads it when a
++/// job starts and adds each finished question and answer. Without the server a job still runs, only without that memory.
++/// </summary>
++public sealed partial class CodiMemory(HttpClient http, string origin, Func<string?> key)
++{
++    public static readonly TimeSpan RecallWait = TimeSpan.FromSeconds(2);
++
++    public sealed record Answer(string At, string Question, string Reply);
++
++    /// <summary>Cards and recent talk that go with this command, or null when there are none or the server does not answer in time.</summary>
++    public async Task<string?> RecallAsync(string command, CancellationToken ct)
++    {
++        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
++        wait.CancelAfter(RecallWait);
++        try
++        {
++            using var json = await SendAsync(HttpMethod.Post, "recall", new { command }, wait.Token).ConfigureAwait(false);
++            return json?.RootElement.GetProperty("memory").GetString() is { Length: > 0 } memory ? memory : null;
++        }
++        catch (Exception ex) when (IsQuiet(ex, ct)) { return null; }
++    }
++
++    public async Task<bool> SaveAsync(Guid id, string question, string reply, CancellationToken ct)
++    {
++        try
++        {
++            using var _ = await SendAsync(HttpMethod.Post, "turns", new { id, question, reply }, ct).ConfigureAwait(false);
++            return true;
++        }
++        catch (Exception ex) when (IsQuiet(ex, ct)) { return false; }
++    }
++
++    /// <summary>True: remembered. False: not something to keep (a phone number, an account, a password). Null: the server did not answer.</summary>
++    public async Task<bool?> RememberAsync(string note, CancellationToken ct)
++    {
++        try
++        {
++            using var json = await SendAsync(HttpMethod.Post, "notes", new { note }, ct).ConfigureAwait(false);
++            return json?.RootElement.GetProperty("saved").GetBoolean();
++        }
++        catch (Exception ex) when (IsQuiet(ex, ct)) { return null; }
++    }
++
++    /// <summary>The latest answers given on a PC, newest first. Null when the server did not answer.</summary>
++    public async Task<IReadOnlyList<Answer>?> AnswersAsync(CancellationToken ct)
++    {
++        try
++        {
++            using var json = await SendAsync(HttpMethod.Get, "turns", null, ct).ConfigureAwait(false);
++            return json?.RootElement.EnumerateArray().Select(a => new Answer(
++                a.GetProperty("at").GetString() ?? "", a.GetProperty("question").GetString() ?? "", a.GetProperty("reply").GetString() ?? "")).ToList();
++        }
++        catch (Exception ex) when (IsQuiet(ex, ct)) { return null; }
++    }
++
++    /// <summary>What the 「지난 답」 card shows.</summary>
++    public static string Page(IReadOnlyList<Answer>? answers) => answers switch
++    {
++        null => "지금은 지난 답을 가져오지 못했어요. 잠시 뒤 다시 눌러 주세요.",
++        { Count: 0 } => "아직 지난 답이 없어요.",
++        _ => string.Join("\n\n", answers.Select(a => $"[{a.At}] {OneLine(a.Question, 60)}\n{a.Reply.Trim()}"))
++    };
++
++    /// <summary>「지난 답 보여 줘」, 「아까 답 다시 보여 줘」.</summary>
++    public static bool AsksForPastAnswers(string command) => PastAnswers().IsMatch(command.Trim());
++
++    /// <summary>「월요일은 단어 시험부터 본다고 기억해 줘」 → the fact, or null when the command is something else.</summary>
++    public static string? FactToRemember(string command)
++    {
++        var match = Remember().Match(command.Trim());
++        if (!match.Success) return null;
++        string fact = match.Groups["fact"].Value.Trim(' ', ',', '.', ':', '"', '\'', '「', '」');
++        return fact.Length >= 4 && !PointsElsewhere().IsMatch(fact) ? fact : null;
++    }
++
++    private async Task<JsonDocument?> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
++    {
++        if (key() is not { } bearer || !CodiServer.IsCodiKey(bearer)) throw new HttpRequestException("not signed in");
++        using var request = new HttpRequestMessage(method, $"{origin}/api/pc-hand/memory/{path}");
++        if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
++        request.Headers.TryAddWithoutValidation("Origin", origin);
++        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
++        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
++        response.EnsureSuccessStatusCode();
++        string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
++        return text.Length == 0 ? null : JsonDocument.Parse(text);
++    }
++
++    private static bool IsQuiet(Exception ex, CancellationToken ct) =>
++        !ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException;
++
++    private static string OneLine(string text, int max)
++    {
++        string line = Regex.Replace(text, @"\s+", " ").Trim();
++        return line.Length <= max ? line : line[..max] + "…";
++    }
++
++    [GeneratedRegex(@"^(지난|이전|아까|방금)\s*(코디\s*)?(답|답변|대답)(을|들|들을)?\s*(다시\s*)?(좀\s*)?(보여\s*(줘|주세요)?|보기|볼래|열어\s*(줘|주세요)?)?[.!?]?$")]
++    private static partial Regex PastAnswers();
++
++    [GeneratedRegex(@"^(?<fact>.+?)(다는\s*것|다는\s*거|는\s*것|는\s*거)?(을|를|라고|고)?\s*(꼭\s*)?기억해\s*(줘|주세요|둬|놔|두세요)?[요]?[.!]?$", RegexOptions.Singleline)]
++    private static partial Regex Remember();
++
++    /// <summary>「이 화면 기억해 줘」 needs the model to look first; it is not a fact yet.</summary>
++    [GeneratedRegex(@"^(이|그|저|이거|그거|이것|그것|지금|방금|아까|화면|여기)(\s|$)")]
++    private static partial Regex PointsElsewhere();
 +}
 diff --git a/windows/src/Benson.Core/Codi/CodiServer.cs b/windows/src/Benson.Core/Codi/CodiServer.cs
 new file mode 100644
@@ -1165,6 +1384,53 @@ index d36f018..5a88f63 100644
  
      /// <summary>The line Benson says or shows instead of looking at or acting on a hidden site.</summary>
      public static string Refusal(SensitiveSiteMatch match) =>
+diff --git a/windows/src/Benson.Core/State/AppState.cs b/windows/src/Benson.Core/State/AppState.cs
+index fdf2fec..89268a4 100644
+--- a/windows/src/Benson.Core/State/AppState.cs
++++ b/windows/src/Benson.Core/State/AppState.cs
+@@ -964,6 +964,9 @@ public sealed class AppState : INotifyPropertyChanged
+         });
+     }
+ 
++    /// <summary>The card on screen is an answer: it goes when the user closes it or gives the next command, not by itself.</summary>
++    private bool _replyStays;
++
+     public void ShowReply(
+         string text,
+         double autoHideAfter = 6.0,
+@@ -972,7 +975,8 @@ public sealed class AppState : INotifyPropertyChanged
+         RectD? avoidRect = null,
+         bool isError = false,
+         string? actionLabel = null,
+-        Action? action = null)
++        Action? action = null,
++        bool stays = false)
+     {
+         var clean = PrivacyRedactor.RedactText(text).Trim();
+         if (clean.Length == 0) return;
+@@ -1020,11 +1024,12 @@ public sealed class AppState : INotifyPropertyChanged
+ 
+         double effective = Math.Max(autoHideAfter, Math.Min(14.0, clean.Length * 0.045 + 2.5));
+         _lastReplyAutoHideSeconds = effective;
++        _replyStays = stays;
+ 
+         if (Drawings.Any(d => !d.Persist))
+             ExtendEphemeralDrawings(effective + 1.0);
+ 
+-        if (_isReplyHoverPaused)
++        if (_isReplyHoverPaused || stays)
+         {
+             _replyHideCts?.Cancel();
+             return;
+@@ -1047,7 +1052,7 @@ public sealed class AppState : INotifyPropertyChanged
+         {
+             _replyHideCts?.Cancel();
+         }
+-        else if (!IsReplyStreaming && ReplyText is { Length: > 0 } current)
++        else if (!_replyStays && !IsReplyStreaming && ReplyText is { Length: > 0 } current)
+         {
+             double resume = Math.Clamp(_lastReplyAutoHideSeconds * 0.6, 2.5, 6.0);
+             ScheduleReplyAutoHide(current, resume, IsReplyError);
 diff --git a/windows/src/Benson.Core/State/StatusPillPolicy.cs b/windows/src/Benson.Core/State/StatusPillPolicy.cs
 index b418581..d1c741f 100644
 --- a/windows/src/Benson.Core/State/StatusPillPolicy.cs
@@ -1467,6 +1733,118 @@ index 0000000..589ac59
 +        Assert.That(by, Is.Null);
 +        Assert.That(drag.Active, Is.False);
 +    }
++}
+diff --git a/windows/src/Benson.Tests/CodiMemoryTests.cs b/windows/src/Benson.Tests/CodiMemoryTests.cs
+new file mode 100644
+index 0000000..cd7762b
+--- /dev/null
++++ b/windows/src/Benson.Tests/CodiMemoryTests.cs
+@@ -0,0 +1,106 @@
++using System.Net;
++using System.Text;
++using Benson.Core.Codi;
++using Benson.Core.Security;
++using Benson.Core.State;
++using NUnit.Framework;
++
++namespace Benson.Tests;
++
++/// <summary>PC 코디 and 휴대폰 코디 of one account share a memory, and an answer stays until it is closed.</summary>
++[TestFixture]
++public sealed class CodiMemoryTests
++{
++    private sealed class Server(Func<string, string> answer) : HttpMessageHandler
++    {
++        public readonly List<string> Seen = [];
++
++        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
++        {
++            string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
++            Seen.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {request.Headers.Authorization} {body}");
++            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer(request.RequestUri.AbsolutePath), Encoding.UTF8, "application/json") };
++        }
++    }
++
++    private static CodiMemory Memory(HttpMessageHandler server, string? key = "f2rpc_k") => new(new HttpClient(server), "https://feel2real.co.kr", () => key);
++
++    [Test]
++    public async Task GivenSharedMemory_WhenAJobStarts_ThenItIsReadWithTheCommand()
++    {
++        // given
++        var server = new Server(_ => "{\"memory\":\"[코디 기억] 말투: 짧게\"}");
++        // when
++        string? memory = await Memory(server).RecallAsync("rewrite", CancellationToken.None);
++        // then
++        Assert.That(memory, Is.EqualTo("[코디 기억] 말투: 짧게"));
++        Assert.That(server.Seen.Single(), Is.EqualTo("POST /api/pc-hand/memory/recall Bearer f2rpc_k {\"command\":\"rewrite\"}"));
++    }
++
++    [TestCase(null)]
++    [TestCase("sk-other")]
++    public async Task GivenNoF2RKey_WhenReading_ThenNothingIsSentAndTheJobGoesOn(string? key)
++    {
++        // given
++        var server = new Server(_ => "{}");
++        // when / then
++        Assert.That(await Memory(server, key).RecallAsync("x", CancellationToken.None), Is.Null);
++        Assert.That(await Memory(server, key).SaveAsync(Guid.NewGuid(), "q", "a", CancellationToken.None), Is.False);
++        Assert.That(server.Seen, Is.Empty);
++    }
++
++    [Test]
++    public async Task GivenBrokenServer_WhenReading_ThenTheJobGoesOn()
++    {
++        // given
++        var memory = Memory(new Server(_ => "<html>"));
++        // when / then
++        Assert.That(await memory.RecallAsync("x", CancellationToken.None), Is.Null);
++        Assert.That(CodiMemory.Page(await memory.AnswersAsync(CancellationToken.None)), Does.Contain("가져오지 못했어요"));
++    }
++
++    [Test]
++    public async Task GivenPastAnswers_WhenShown_ThenEachHasItsQuestion()
++    {
++        // given
++        var memory = Memory(new Server(_ => "[{\"at\":\"2026-12-25 10:00\",\"question\":\"1번 풀어 줘\",\"reply\":\"정답은 ②예요.\"}]"));
++        // when
++        string page = CodiMemory.Page(await memory.AnswersAsync(CancellationToken.None));
++        // then
++        Assert.That(page, Is.EqualTo("[2026-12-25 10:00] 1번 풀어 줘\n정답은 ②예요."));
++        Assert.That(CodiMemory.Page([]), Does.Contain("아직"));
++    }
++
++    [Test]
++    public async Task GivenAnAnswerThatStays_WhenTimePassesAndTheMouseLeaves_ThenItIsStillThere()
++    {
++        // given
++        var state = new AppState(new InMemorySecretStore(), settingsPath: Path.Combine(Path.GetTempPath(), $"codi-{Guid.NewGuid():N}.json"), eventsLogPath: Path.Combine(Path.GetTempPath(), "codi-memory-test.log"));
++        // when
++        state.ShowReply("②", autoHideAfter: 0.1, speak: false, stays: true);
++        state.SetReplyHoverPaused(true);
++        state.SetReplyHoverPaused(false);
++        await Task.Delay(3200);
++        // then
++        Assert.That(state.ReplyText, Is.EqualTo("②"));
++        state.HideReply();
++        Assert.That(state.ReplyText, Is.Null);
++    }
++
++    [TestCase("지난 답 보여 줘", true)]
++    [TestCase("아까 답 다시 보여줘", true)]
++    [TestCase("지난 답", true)]
++    [TestCase("지난 답안지 열어 줘", false)]
++    [TestCase("답을 메모장에 써 줘", false)]
++    public void GivenACommand_WhenItAsksForPastAnswers_ThenOnlyThen(string command, bool expected) =>
++        Assert.That(CodiMemory.AsksForPastAnswers(command), Is.EqualTo(expected));
++
++    [TestCase("월요일은 단어 시험부터 본다고 기억해 줘", "월요일은 단어 시험부터 본다")]
++    [TestCase("나는 짧은 답을 좋아해 기억해줘", "나는 짧은 답을 좋아해")]
++    [TestCase("이 화면 기억해 줘", null)]
++    [TestCase("이거 기억해", null)]
++    [TestCase("어제 뭐 했는지 기억해?", null)]
++    [TestCase("메모장 열어 줘", null)]
++    public void GivenACommand_WhenItIsAFactToKeep_ThenTheFactIsTakenOut(string command, string? fact) =>
++        Assert.That(CodiMemory.FactToRemember(command), Is.EqualTo(fact));
 +}
 diff --git a/windows/src/Benson.Tests/CodiTests.cs b/windows/src/Benson.Tests/CodiTests.cs
 new file mode 100644
@@ -4293,7 +4671,7 @@ index 5673c48..ab2809c 100644
          "runtimebroker", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "fontdrvhost", "system", "registry"
      };
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..fdca27d 100644
+index 55d73e4..ed6f5d8 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -4314,7 +4692,14 @@ index 55d73e4..fdca27d 100644
  
      private readonly Wpf.Application _app;
      private readonly WpfThreading.Dispatcher _dispatcher;
-@@ -60,7 +61,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -54,13 +55,14 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+     private readonly LocalWatcherManager _watcher;
+     private readonly GuideModeController _guide;
+     private readonly WakeAndSttController _wakeStt;
++    private readonly CodiMemory _codiMemory;
+     private readonly JarvisOrchestrator _orchestrator;
+ 
+     private readonly StatusPillWindow _statusPill;
      private readonly HudOverlayManager _hud;
      private readonly SettingsWindow _settings;
      private readonly TrayIconManager _tray;
@@ -4323,7 +4708,15 @@ index 55d73e4..fdca27d 100644
  
      private readonly WpfThreading.DispatcherTimer _memoryPollTimer;
      private readonly WpfThreading.DispatcherTimer _drawingWatchTimer;
-@@ -151,7 +152,11 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -131,6 +133,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+         _wakeStt.ConfigureInputDevice(_state.SelectedAudioInputDeviceId, _state.PreferBuiltInMicOverBluetooth);
+         _wakeStt.IsOpenMicHeldForMedia = () => _audioDevices.IsLikelyPlayingThroughSpeakers();
+ 
++        _codiMemory = new CodiMemory(DictationHttp, CodiServer.BaseOrigin, () => _secrets.Load(SecretAccount.Anthropic));
+         _orchestrator = new JarvisOrchestrator(
+             _state,
+             _secrets,
+@@ -151,7 +154,11 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              this,
              _wakeStt.ConsumeLatestCommandWav,
              _wakeStt.ResetForConfirmation,
@@ -4336,7 +4729,7 @@ index 55d73e4..fdca27d 100644
              _wakeStt.ResetOpenSessionIdleTimer,
              _wakeStt.ForceSleep,
              _wakeStt.SetOutputSpeechMuted,
-@@ -164,7 +169,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -164,7 +171,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _statusPill = new StatusPillWindow(
              _state,
              _guide,
@@ -4345,12 +4738,12 @@ index 55d73e4..fdca27d 100644
              onEmergencyStop: () => _orchestrator.EmergencyStop(),
              onStopRecording: () => _ = StopScreenRecordingAsync(),
              onUndoLastTask: () => _ = _orchestrator.UndoLastTaskAsync(),
-@@ -180,12 +185,13 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -180,12 +187,14 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              onSubmitCommand: cmd =>
              {
                  _wakeStt.CancelPendingCaptureForExternalCommand();
 -                _orchestrator.HandleUserCommand(cmd, fromOpenSession: false);
-+                if (!TryBankDownload(cmd)) _orchestrator.HandleUserCommand(cmd, fromOpenSession: false);
++                if (!TryMemoryCommand(cmd) && !TryBankDownload(cmd)) _orchestrator.HandleUserCommand(cmd, fromOpenSession: false);
              },
              onSteerCommand: note => _orchestrator.InjectSteeringNote(note, fromOpenSession: false),
 -            onVoiceTap: () => _wakeStt.TriggerManualListen(),
@@ -4358,11 +4751,12 @@ index 55d73e4..fdca27d 100644
              onEndOpenSession: () => _wakeStt.EndOpenSessionNow(),
 -            onTypingShownCue: () => _cues.Play(SoundCue.Wake));
 +            onTypingShownCue: () => _cues.Play(SoundCue.Wake),
-+            onQuit: RequestQuit);
++            onQuit: RequestQuit,
++            onPastAnswers: () => _ = ShowPastAnswersAsync());
  
          _hud = new HudOverlayManager(_state, _guide, _dispatcher);
  
-@@ -210,7 +216,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -210,7 +219,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              onNewSession: () =>
              {
                  _orchestrator.ClearSession();
@@ -4371,7 +4765,7 @@ index 55d73e4..fdca27d 100644
              },
              onDownloadParakeet: () => _ = DownloadParakeetAsync(),
              onRemoveParakeet: () => _ = RemoveParakeetAsync(),
-@@ -224,7 +230,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -224,7 +233,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
          _tray = new TrayIconManager(
              _state,
@@ -4380,16 +4774,18 @@ index 55d73e4..fdca27d 100644
              onShowCommandBar: () =>
              {
                  _settings.HideWindow();
-@@ -234,7 +240,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -234,8 +243,9 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              onNewSession: () =>
              {
                  _orchestrator.ClearSession();
 -                _state.ShowReply("Started a new session.", autoHideAfter: 2.0, speak: false);
 +                _state.ShowReply("새로 시작했어요.", autoHideAfter: 2.0, speak: false);
              },
++            onPastAnswers: () => _ = ShowPastAnswersAsync(),
              onQuit: RequestQuit,
              dispatcher: _dispatcher);
-@@ -378,24 +384,19 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+ 
+@@ -378,24 +388,19 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _tray.RefreshMenuLabels();
          SyncLiveVisionBuffer();
          _memoryPollTimer.Start();
@@ -4418,7 +4814,7 @@ index 55d73e4..fdca27d 100644
              _firstRunTimer = new WpfThreading.DispatcherTimer(WpfThreading.DispatcherPriority.Normal, _dispatcher)
              {
                  Interval = TimeSpan.FromMilliseconds(250)
-@@ -405,8 +406,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -405,8 +410,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                  _firstRunTimer.Stop();
                  _firstRunTimer = null;
                  if (_disposed) return;
@@ -4428,7 +4824,36 @@ index 55d73e4..fdca27d 100644
              };
              _firstRunTimer.Start();
          }
-@@ -1225,7 +1225,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -482,6 +486,8 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+                    && !SafetyGate.TerminalAndScriptingApps.Contains(PrivacyAppPolicy.NormalizeProcessName(front.ProcessName));
+         };
+ 
++        _orchestrator.SharedMemory = _codiMemory.RecallAsync;
++        _orchestrator.TaskFinished += KeepAnswer;
+         _wakeStt.CommandCommitted += OnCommandCommitted;
+         _wakeStt.SteeringNoteReceived += OnSteeringNoteReceived;
+         _wakeStt.EmergencyStopRequested += OnVoiceEmergencyStop;
+@@ -542,6 +548,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+         _wakeStt.LiveDictationAcceptCheck = null;
+         _wakeStt.IsOpenMicHeldForMedia = null;
+ 
++        _orchestrator.TaskFinished -= KeepAnswer;
+         _wakeStt.CommandCommitted -= OnCommandCommitted;
+         _wakeStt.SteeringNoteReceived -= OnSteeringNoteReceived;
+         _wakeStt.EmergencyStopRequested -= OnVoiceEmergencyStop;
+@@ -585,7 +592,10 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+     }
+ 
+     // WakeAndSttController handlers
+-    private void OnCommandCommitted(string command, bool fromOpenSession) => _orchestrator.HandleUserCommand(command, fromOpenSession);
++    private void OnCommandCommitted(string command, bool fromOpenSession)
++    {
++        if (!TryMemoryCommand(command)) _orchestrator.HandleUserCommand(command, fromOpenSession);
++    }
+     private void OnSteeringNoteReceived(string note, bool fromOpenSession) => _orchestrator.InjectSteeringNote(note, fromOpenSession);
+     private void OnVoiceEmergencyStop() => _orchestrator.EmergencyStop();
+     private void OnVoiceSleepRequested() => _orchestrator.SleepListening();
+@@ -1225,7 +1235,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          else _dispatcher.BeginInvoke(action);
      }
  
@@ -4437,7 +4862,7 @@ index 55d73e4..fdca27d 100644
  
      public void ShowOnboardingWindow(int startStep = 0)
      {
-@@ -1234,13 +1234,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1234,13 +1244,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              if (_disposed) return;
              _settings.HideWindow();
              try { _onboarding?.Close(); } catch { }
@@ -4452,7 +4877,7 @@ index 55d73e4..fdca27d 100644
              win.Closed += (_, _) =>
              {
                  if (ReferenceEquals(_onboarding, win)) _onboarding = null;
-@@ -1253,6 +1247,100 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1253,6 +1257,135 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
      public void ToggleCommandBar() => _statusPill.ToggleTypingMode();
  
@@ -4497,6 +4922,41 @@ index 55d73e4..fdca27d 100644
 +        {
 +            _dictation = null;
 +        }
++    }
++
++    // MARK: - One memory with 휴대폰 코디
++
++    /// <summary>A finished question and its answer go to the account's memory. Local shortcuts and stopped jobs do not.</summary>
++    private void KeepAnswer(TaskRunSummary run)
++    {
++        if (run.HandledLocally || run.Outcome != TaskRunOutcome.Completed || string.IsNullOrWhiteSpace(run.Reply)) return;
++        _ = _codiMemory.SaveAsync(run.TaskId, run.Command, KoreanText.Of(run.Reply), CancellationToken.None);
++    }
++
++    private bool TryMemoryCommand(string command)
++    {
++        if (CodiMemory.AsksForPastAnswers(command)) { _ = ShowPastAnswersAsync(); return true; }
++        if (CodiMemory.FactToRemember(command) is not { } fact || !CodiServer.IsCodiKey(_secrets.Load(SecretAccount.Anthropic))) return false;
++        _ = RememberAsync(fact);
++        return true;
++    }
++
++    private async Task RememberAsync(string fact)
++    {
++        bool? saved = await _codiMemory.RememberAsync(fact, CancellationToken.None);
++        string said = saved switch
++        {
++            true => $"기억했어요: {fact}",
++            false => "이 내용은 기억에 넣지 않았어요. 전화번호·계좌·비밀번호는 기억하지 않아요.",
++            null => "지금은 기억하지 못했어요. 잠시 뒤 다시 말해 주세요."
++        };
++        RunOnUiThread(() => _state.ShowReply(said, autoHideAfter: 8.0, speak: false));
++    }
++
++    private async Task ShowPastAnswersAsync()
++    {
++        string page = CodiMemory.Page(await _codiMemory.AnswersAsync(CancellationToken.None));
++        RunOnUiThread(() => _state.ShowReply(page, speak: false, stays: true));
 +    }
 +
 +    private CancellationTokenSource? _bank;
@@ -4718,7 +5178,7 @@ index 0000000..3c2a701
 +    }
 +}
 diff --git a/windows/src/Benson.Windows/UI/HudOverlayManager.cs b/windows/src/Benson.Windows/UI/HudOverlayManager.cs
-index 12bb0e3..607ab05 100644
+index 12bb0e3..d0ac1b4 100644
 --- a/windows/src/Benson.Windows/UI/HudOverlayManager.cs
 +++ b/windows/src/Benson.Windows/UI/HudOverlayManager.cs
 @@ -1,5 +1,6 @@
@@ -4746,6 +5206,17 @@ index 12bb0e3..607ab05 100644
          var replyAnchor = _appState.ReplyAnchorPoint;
          var replyAvoidRect = _appState.ReplyAvoidRect;
          var replyLight = _appState.ReplyUseLightSurface;
+@@ -459,8 +460,8 @@ public sealed class HudOverlayManager : IDisposable
+         double minX = waLeft + sidePad;
+         double maxX = Math.Max(minX, waRight - sidePad - cardW);
+         double maxY = Math.Max(waTop + 16.0, waBottom - 16.0 - cardH);
+-        // The top bar ends 46 DIP below the top of the screen; leave a 10 DIP gap under it.
+-        double pillSafeTop = Math.Min(maxY, waTop + (statusActive ? (hasPip ? 236.0 : 56.0) : 16.0));
++        // The top bar ends 78 DIP below the top of the screen while it works; leave a 10 DIP gap under it.
++        double pillSafeTop = Math.Min(maxY, waTop + (statusActive ? (hasPip ? 236.0 : 88.0) : 16.0));
+         double pillLeft = screen.DipBounds.Width * 0.5 - 200.0;
+         double pillRight = screen.DipBounds.Width * 0.5 + 200.0;
+ 
 @@ -641,7 +642,7 @@ public sealed class HudOverlayManager : IDisposable
              _getStealth = getStealth;
              _window = new OverlayWindow
@@ -4810,7 +5281,7 @@ index a1b2179..0783c6f 100644
      public static bool IsEnabled
      {
 diff --git a/windows/src/Benson.Windows/UI/StatusPillWindow.cs b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
-index 99fca12..f57bb1a 100644
+index 99fca12..fecca3a 100644
 --- a/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 +++ b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 @@ -1,5 +1,6 @@
@@ -4820,7 +5291,15 @@ index 99fca12..f57bb1a 100644
  using Benson.Core.Models;
  using Benson.Core.Security;
  using Benson.Core.State;
-@@ -16,7 +17,7 @@ namespace Benson.Windows.UI;
+@@ -7,6 +8,7 @@ using Wpf = System.Windows;
+ using WpfControls = System.Windows.Controls;
+ using WpfInput = System.Windows.Input;
+ using WpfInterop = System.Windows.Interop;
++using WpfAnimation = System.Windows.Media.Animation;
+ using WpfMedia = System.Windows.Media;
+ using WpfShapes = System.Windows.Shapes;
+ using WpfThreading = System.Windows.Threading;
+@@ -16,7 +18,7 @@ namespace Benson.Windows.UI;
  /// <summary>
  /// Unified Morphing Top Bar (a persistent pure-black capsule with Benson's mark and action verbs):
  /// - Mode 1 (Ready / Open-Mic): 276×36 pure-black capsule with the mark as the microphone button,
@@ -4829,16 +5308,25 @@ index 99fca12..f57bb1a 100644
  /// - Mode 2 (Typing / Steering): widens cleanly to 492 (456×46 inner bar), takes focus with saved foreground HWND
  ///   restoration, 30-entry secret-filtered history, voice handoff, and forced capture exclusion while typing
  /// - Mode 3 (Working / Paused / Error / Confirm / Guide / Undo): 36px pure-black capsule with the mark
-@@ -31,7 +32,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -31,23 +33,27 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
      public const double TypingWindowWidth = 492.0;
  
      /// <summary>Width of the resting and working bar. The reply card uses the same width.</summary>
 -    internal const double ReadyBarWidth = 276.0;
-+    internal const double ReadyBarWidth = 312.0;
++    internal const double ReadyBarWidth = 352.0;
      private const double MarkSize = 30.0;
      /// <summary>With the 0.9 border this leaves the mark the same gap at the bar's end as above and below it.</summary>
      private const double MarkInset = (CompactBarHeight - MarkSize) / 2 - 0.9;
-@@ -42,12 +43,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+     private const double TypingBarWidth = 456.0;
+     private const double CompactBarHeight = 36.0;
+     private const double TypingBarHeight = 46.0;
++    private const double WorkingBarHeight = 68.0;
++    private const double WorkingMarkSize = 56.0;
++    private static readonly WpfMedia.Color WorkingGreen = WpfMedia.Color.FromRgb(0x3D, 0xF0, 0x8A);
++    private static readonly WpfMedia.Color WorkingGreenDim = WpfMedia.Color.FromRgb(0x12, 0x6B, 0x3C);
++    private static readonly Wpf.Duration WorkingShine = TimeSpan.FromMilliseconds(650);
++    private WpfMedia.Brush _workingBand = WpfHelpers.TransparentBrush;
+     private const int MaxHistoryCount = 30;
  
      private static readonly string[] ExamplePlaceholders =
      [
@@ -4855,36 +5343,41 @@ index 99fca12..f57bb1a 100644
      ];
  
      private static readonly TimeSpan ConfirmationClickCooldown = TimeSpan.FromMilliseconds(300);
-@@ -83,6 +82,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -81,8 +87,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+     private readonly Action<string>? _onSubmitCommand;
+     private readonly Action<string>? _onSteerCommand;
      private readonly Action? _onVoiceTap;
++    private readonly Action? _onPastAnswers;
      private readonly Action? _onEndOpenSession;
      private readonly Action? _onTypingShownCue;
 +    private readonly Action? _onQuit;
  
      private readonly WpfThreading.DispatcherTimer _hideDebounceTimer;
  
-@@ -174,7 +174,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -174,7 +182,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          Action<string>? onSteerCommand = null,
          Action? onVoiceTap = null,
          Action? onEndOpenSession = null,
 -        Action? onTypingShownCue = null)
 +        Action? onTypingShownCue = null,
-+        Action? onQuit = null)
++        Action? onQuit = null,
++        Action? onPastAnswers = null)
      {
          _appState = appState;
          _guide = guide;
-@@ -190,8 +191,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -190,8 +200,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _onVoiceTap = onVoiceTap;
          _onEndOpenSession = onEndOpenSession;
          _onTypingShownCue = onTypingShownCue;
 +        _onQuit = onQuit;
++        _onPastAnswers = onPastAnswers;
  
 -        Title = "Benson";
 +        Title = "코디";
          Width = PillWindowWidth;
          SizeToContent = Wpf.SizeToContent.Height;
          AllowsTransparency = true;
-@@ -276,6 +278,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -276,6 +288,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _appState.VoiceMeter.PropertyChanged += OnVoiceMeterPropertyChanged;
          _guide.StateChanged += OnGuideStateChanged;
  
@@ -4893,7 +5386,7 @@ index 99fca12..f57bb1a 100644
          // Pre-warm HWND for 0 ms reveal and sync initial visibility (Ready bar shows immediately if AlwaysShowCommandBar)
          PositionOnPrimaryTopCenter();
          WpfHelpers.EnsureWindowHandle(this);
-@@ -327,7 +331,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -327,7 +341,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _typingSteerIcon.Visibility = steering ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
              if (steering)
              {
@@ -4902,7 +5395,7 @@ index 99fca12..f57bb1a 100644
              }
              else
              {
-@@ -373,6 +377,25 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -373,6 +387,25 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          });
      }
  
@@ -4928,7 +5421,7 @@ index 99fca12..f57bb1a 100644
      public void ExitTypingMode(bool restoreFocus)
      {
          RunOnUi(() =>
-@@ -713,9 +736,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -713,9 +746,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                  _typingSteerIcon.Visibility = steering ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
                  if (steering)
                  {
@@ -4940,7 +5433,7 @@ index 99fca12..f57bb1a 100644
                  {
                      _inputPlaceholder.Text = ExamplePlaceholders[_placeholderIndex % ExamplePlaceholders.Length];
                  }
-@@ -793,14 +816,14 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -793,14 +826,14 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                      ShowWorkingMark(JarvisPhase.Confirming);
  
                      _recDot.Visibility = Wpf.Visibility.Collapsed;
@@ -4958,7 +5451,7 @@ index 99fca12..f57bb1a 100644
                      _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
  
                      FillConfirmCard(pending);
-@@ -827,7 +850,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -827,7 +860,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                      bool canSteer = !isErrorState && !isPausedState && !isRecActive &&
                                      phase is JarvisPhase.Thinking or JarvisPhase.Acting;
                      _statusClickArea.Cursor = canSteer ? WpfInput.Cursors.Hand : WpfInput.Cursors.Arrow;
@@ -4967,7 +5460,7 @@ index 99fca12..f57bb1a 100644
  
                      if (isErrorState)
                      {
-@@ -843,7 +866,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -843,16 +876,16 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                          _statusText.Foreground = WpfHelpers.WhiteBrush;
                          _resumeButton.Visibility = _onResumeFromPause is not null ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
                          _stopButton.Visibility = Wpf.Visibility.Visible;
@@ -4976,7 +5469,9 @@ index 99fca12..f57bb1a 100644
                          _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
                      }
                      else
-@@ -852,7 +875,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+                     {
+-                        _statusPill.BorderBrush = WorkingBorderNormalBrush;
++                        _statusPill.BorderBrush = _isWorkingBig ? _workingBand : WorkingBorderNormalBrush;
                          _statusText.Foreground = WpfHelpers.WhiteBrush;
                          _resumeButton.Visibility = Wpf.Visibility.Collapsed;
                          _stopButton.Visibility = Wpf.Visibility.Visible;
@@ -4985,7 +5480,7 @@ index 99fca12..f57bb1a 100644
                          _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
                      }
  
-@@ -889,17 +912,17 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -889,17 +922,17 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
      private void FillConfirmCard(PendingConfirmation pending)
      {
          var copy = ConfirmCopy.For(pending);
@@ -5008,7 +5503,7 @@ index 99fca12..f57bb1a 100644
      }
  
      private void UpdatePipCard(bool allowShow)
-@@ -913,7 +936,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -913,7 +946,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                  _pipImage.Source = WpfHelpers.DecodeImageFromBytes(pipBytes);
              }
              var title = _appState.BackgroundPipTabTitle;
@@ -5017,7 +5512,7 @@ index 99fca12..f57bb1a 100644
              _activePipTabId = _appState.BackgroundPipTabId;
              _pipCardButton.Visibility = _pipImage.Source is not null ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
          }
-@@ -930,10 +953,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -930,10 +963,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              listeningOff ? BensonMark.Palette.SoftBlue : BensonMark.Palette.Blue,
              _isOpenMicVisual ? BensonMark.Motion.Voice : BensonMark.Motion.Still);
          _readyMark.Opacity = _isOpenMicVisual || _isMicHovered ? 1.0 : 0.92;
@@ -5032,7 +5527,55 @@ index 99fca12..f57bb1a 100644
      }
  
      private void UpdateMarkLevels()
-@@ -957,7 +980,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -943,8 +976,47 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+         _workingMark.SetLevel(_appState.VoiceMeter.Level);
+     }
+ 
++    private bool _isWorkingBig;
++
++    /// <summary>While 코디 works the bar and its face grow and a green band shines around them. Afterwards everything is as before.</summary>
++    private void ShowWorkingBig(bool big)
++    {
++        if (big == _isWorkingBig) return;
++        _isWorkingBig = big;
++        double height = big ? WorkingBarHeight : CompactBarHeight, mark = big ? WorkingMarkSize : MarkSize;
++        double border = big ? 3.0 : 0.9;
++        _workingMark.Width = _workingMark.Height = mark;
++        _statusPill.Height = height;
++        _statusPill.MaxWidth = big ? 372 : 340;
++        _statusPill.CornerRadius = new Wpf.CornerRadius(height / 2);
++        _statusPill.BorderThickness = new Wpf.Thickness(border);
++        _statusPill.Padding = new Wpf.Thickness((height - mark) / 2 - border, 0, big ? 14 : 8, 0);
++        _statusText.FontSize = big ? 15.5 : 12.5;
++        if (!big)
++        {
++            _statusPill.Effect = WpfHelpers.MakeShadow(blurRadius: 14, shadowDepth: 4, opacity: 0.34);
++            return;
++        }
++        var glow = new WpfMedia.Effects.DropShadowEffect { Color = WorkingGreen, BlurRadius = 20, ShadowDepth = 0, Opacity = 0.9 };
++        var band = new WpfMedia.SolidColorBrush(WorkingGreen);
++        _statusPill.Effect = glow;
++        _workingBand = band;
++        if (!Wpf.SystemParameters.ClientAreaAnimation) return;
++        glow.BeginAnimation(WpfMedia.Effects.DropShadowEffect.OpacityProperty, Shine(new WpfAnimation.DoubleAnimation(0.95, 0.15, WorkingShine)));
++        band.BeginAnimation(WpfMedia.SolidColorBrush.ColorProperty, Shine(new WpfAnimation.ColorAnimation(WorkingGreen, WorkingGreenDim, WorkingShine)));
++
++        static T Shine<T>(T animation) where T : WpfAnimation.AnimationTimeline
++        {
++            animation.AutoReverse = true;
++            animation.RepeatBehavior = WpfAnimation.RepeatBehavior.Forever;
++            WpfAnimation.Timeline.SetDesiredFrameRate(animation, 20);
++            return animation;
++        }
++    }
++
+     private void ShowWorkingMark(JarvisPhase phase, bool isRecording = false, bool isError = false, bool isPaused = false)
+     {
++        ShowWorkingBig(!isRecording && !isError && !isPaused && phase is JarvisPhase.Thinking or JarvisPhase.Acting);
+         var (palette, motion) = BensonMark.Look(phase, isRecording, isError, isPaused);
+         _workingMark.Show(palette, motion);
+         _workingMark.Opacity = isPaused ? 0.75 : 1.0;
+@@ -957,7 +1029,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          bool guideActive,
          string? errorLabel,
          bool pausedByUser) =>
@@ -5041,7 +5584,7 @@ index 99fca12..f57bb1a 100644
              phase,
              _appState.LiveStatusText,
              isRec,
-@@ -966,7 +989,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -966,7 +1038,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _guide.StepProgressLabel,
              liveStatusTarget: string.Empty,
              errorLabel: errorLabel,
@@ -5109,7 +5652,7 @@ index 99fca12..f57bb1a 100644
  
      private void PositionOnPrimaryTopCenter()
      {
-@@ -978,6 +1060,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -978,6 +1109,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          var placement = StatusPillPolicy.ParsePlacement(_appState.StatusPillPlacement);
          double targetLeft = StatusPillPolicy.PanelOriginX(placement, primary, targetWidth, margin: 8.0);
          double targetTop = primary.Y + 6.0;
@@ -5119,7 +5662,7 @@ index 99fca12..f57bb1a 100644
          if (Math.Abs(Left - targetLeft) > 0.5) Left = targetLeft;
          if (Math.Abs(Top - targetTop) > 0.5) Top = targetTop;
      }
-@@ -1095,9 +1180,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1095,9 +1229,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
      private void SwitchTypingToVoice()
      {
@@ -5129,40 +5672,15 @@ index 99fca12..f57bb1a 100644
          _onVoiceTap?.Invoke();
      }
  
-@@ -1143,6 +1225,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
-         };
-         grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
-         grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = new Wpf.GridLength(1, Wpf.GridUnitType.Star) });
-+        grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
+@@ -1130,6 +1261,27 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+         return canvas;
+     }
  
-         // Left: Benson's mark, which is also the microphone button (non-focus-stealing)
-         var micBtn = new WpfControls.Border
-@@ -1175,7 +1258,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
-         };
-         WpfControls.Grid.SetColumn(micBtn, 0);
- 
--        // Middle + Right: Clickable "Ask Benson..." prompt + compact keycap hint capsule
-+        // Middle + Right: Clickable "코디에게 시키기" prompt + compact keycap hint capsule
-         var promptGrid = new WpfControls.Grid
-         {
-             VerticalAlignment = Wpf.VerticalAlignment.Center
-@@ -1185,7 +1268,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
- 
-         var promptText = new WpfControls.TextBlock
-         {
--            Text = "Ask Benson...",
-+            Text = "코디에게 시키기",
-             FontFamily = WpfHelpers.UiFont,
-             FontSize = 12.5,
-             FontWeight = Wpf.FontWeights.Medium,
-@@ -1233,8 +1316,28 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
-         };
-         WpfControls.Grid.SetColumn(promptHit, 1);
- 
-+        // Right: the way out, in a word. The tray menu has it too, but people do not look there.
-+        var quitBtn = WpfHelpers.MakeModernButton(
-+            content: "끄기",
-+            onClick: () => _onQuit?.Invoke(),
++    private static WpfControls.Button SmallBarButton(string word, string toolTip, Action onClick)
++    {
++        var button = WpfHelpers.MakeModernButton(
++            content: word,
++            onClick: onClick,
 +            cornerRadius: 10,
 +            padding: new Wpf.Thickness(8, 1, 8, 2),
 +            background: WpfHelpers.HexBrush("#28FFFFFF"),
@@ -5172,19 +5690,65 @@ index 99fca12..f57bb1a 100644
 +            borderBrush: WpfHelpers.TransparentBrush,
 +            borderThickness: 0,
 +            fontSize: 11,
-+            toolTip: "코디 끄기",
++            toolTip: toolTip,
 +            focusable: false);
-+        quitBtn.Height = 20;
-+        quitBtn.Margin = new Wpf.Thickness(8, 0, 0, 0);
-+        WpfControls.Grid.SetColumn(quitBtn, 2);
++        button.Height = 20;
++        button.Margin = new Wpf.Thickness(6, 0, 0, 0);
++        return button;
++    }
++
+     private (
+         WpfControls.Border Bar,
+         WpfControls.Border MicBtn,
+@@ -1143,6 +1295,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+         };
+         grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
+         grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = new Wpf.GridLength(1, Wpf.GridUnitType.Star) });
++        grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
+ 
+         // Left: Benson's mark, which is also the microphone button (non-focus-stealing)
+         var micBtn = new WpfControls.Border
+@@ -1175,7 +1328,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+         };
+         WpfControls.Grid.SetColumn(micBtn, 0);
+ 
+-        // Middle + Right: Clickable "Ask Benson..." prompt + compact keycap hint capsule
++        // Middle + Right: Clickable "코디에게 시키기" prompt + compact keycap hint capsule
+         var promptGrid = new WpfControls.Grid
+         {
+             VerticalAlignment = Wpf.VerticalAlignment.Center
+@@ -1185,7 +1338,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+ 
+         var promptText = new WpfControls.TextBlock
+         {
+-            Text = "Ask Benson...",
++            Text = "코디에게 시키기",
+             FontFamily = WpfHelpers.UiFont,
+             FontSize = 12.5,
+             FontWeight = Wpf.FontWeights.Medium,
+@@ -1233,8 +1386,21 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+         };
+         WpfControls.Grid.SetColumn(promptHit, 1);
+ 
++        // Right: the last answers and the way out, in a word. The tray menu has them too, but people do not look there.
++        var pastBtn = SmallBarButton("지난 답", "지난 답 다시 보기", () => _onPastAnswers?.Invoke());
++        var quitBtn = SmallBarButton("끄기", "코디 끄기", () => _onQuit?.Invoke());
++        var rightButtons = new WpfControls.StackPanel
++        {
++            Orientation = WpfControls.Orientation.Horizontal,
++            VerticalAlignment = Wpf.VerticalAlignment.Center
++        };
++        rightButtons.Children.Add(pastBtn);
++        rightButtons.Children.Add(quitBtn);
++        WpfControls.Grid.SetColumn(rightButtons, 2);
 +
          grid.Children.Add(micBtn);
          grid.Children.Add(promptHit);
-+        grid.Children.Add(quitBtn);
++        grid.Children.Add(rightButtons);
  
          var bar = WpfHelpers.MakeRoundedBorder(
              child: grid,
-@@ -1387,7 +1490,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1387,7 +1553,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 13,
              fontWeight: Wpf.FontWeights.Bold,
@@ -5193,7 +5757,7 @@ index 99fca12..f57bb1a 100644
              focusable: false);
          sendBtn.Width = 26;
          sendBtn.Height = 26;
-@@ -1448,7 +1551,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1448,7 +1614,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var label = new WpfControls.TextBlock
          {
@@ -5202,7 +5766,7 @@ index 99fca12..f57bb1a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1486,7 +1589,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1486,7 +1652,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
  
          var resumeBtn = WpfHelpers.MakeModernButton(
@@ -5211,7 +5775,7 @@ index 99fca12..f57bb1a 100644
              onClick: () => _onResumeFromPause?.Invoke(),
              cornerRadius: 10,
              padding: new Wpf.Thickness(9, 2.5, 9, 2.5),
-@@ -1498,7 +1601,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1498,7 +1664,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 11,
              fontWeight: Wpf.FontWeights.SemiBold,
@@ -5220,7 +5784,7 @@ index 99fca12..f57bb1a 100644
              focusable: false);
          resumeBtn.Margin = new Wpf.Thickness(0, 0, 6, 0);
          resumeBtn.Visibility = Wpf.Visibility.Collapsed;
-@@ -1530,7 +1633,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1530,7 +1696,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#D8FFFFFF"),
              borderBrush: WpfHelpers.TransparentBrush,
              borderThickness: 0,
@@ -5229,7 +5793,7 @@ index 99fca12..f57bb1a 100644
              focusable: false);
          stopBtn.Width = 19;
          stopBtn.Height = 19;
-@@ -1548,7 +1651,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1548,7 +1714,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 12.5,
              fontWeight: Wpf.FontWeights.Bold,
@@ -5238,7 +5802,7 @@ index 99fca12..f57bb1a 100644
              focusable: false);
          dismissBtn.Width = 19;
          dismissBtn.Height = 19;
-@@ -1648,7 +1751,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1648,7 +1814,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          row.Children.Add(new WpfControls.TextBlock
          {
@@ -5247,7 +5811,7 @@ index 99fca12..f57bb1a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1684,7 +1787,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1684,7 +1850,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#FF262A34"),
              borderBrush: WorkingBorderNormalBrush,
              borderThickness: 0.9,
@@ -5256,7 +5820,7 @@ index 99fca12..f57bb1a 100644
              focusable: false);
          btn.Height = CompactBarHeight;
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
-@@ -1720,7 +1823,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1720,7 +1886,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          var title = new WpfControls.TextBlock
          {
@@ -5265,7 +5829,7 @@ index 99fca12..f57bb1a 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 10.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1776,7 +1879,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1776,7 +1942,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              hoverBackground: WpfHelpers.HexBrush("#FF181A20"),
              borderBrush: WpfHelpers.HexBrush("#29FFFFFF"),
              borderThickness: 0.9,
@@ -5274,7 +5838,7 @@ index 99fca12..f57bb1a 100644
              focusable: false);
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
          btn.Margin = new Wpf.Thickness(0, 6, 0, 0);
-@@ -1827,8 +1930,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1827,8 +1993,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              }
          };
  
@@ -5286,10 +5850,10 @@ index 99fca12..f57bb1a 100644
              if (CanAcceptConfirmationApproval()) _onResolveConfirmation(true);
          });
 diff --git a/windows/src/Benson.Windows/UI/TrayIconManager.cs b/windows/src/Benson.Windows/UI/TrayIconManager.cs
-index 4ab5ffc..7e5d9c7 100644
+index 4ab5ffc..a987ac9 100644
 --- a/windows/src/Benson.Windows/UI/TrayIconManager.cs
 +++ b/windows/src/Benson.Windows/UI/TrayIconManager.cs
-@@ -29,7 +29,7 @@ public sealed class TrayIconManager : IDisposable
+@@ -29,10 +29,11 @@ public sealed class TrayIconManager : IDisposable
  
      public TrayIconManager(
          AppState appState,
@@ -5298,20 +5862,29 @@ index 4ab5ffc..7e5d9c7 100644
          Action onShowCommandBar,
          Action onEmergencyStop,
          Action onNewSession,
-@@ -51,9 +51,9 @@ public sealed class TrayIconManager : IDisposable
++        Action onPastAnswers,
+         Action onQuit,
+         WpfThreading.Dispatcher? dispatcher = null)
+     {
+@@ -51,12 +52,14 @@ public sealed class TrayIconManager : IDisposable
  
          _commandBarItem = new Forms.ToolStripMenuItem(string.Empty, null, (_, _) => onShowCommandBar());
          _stopItem = new Forms.ToolStripMenuItem(string.Empty, null, (_, _) => onEmergencyStop());
 -        var newSessionItem = new Forms.ToolStripMenuItem("New Session", null, (_, _) => onNewSession());
 -        var settingsItem = new Forms.ToolStripMenuItem("Settings", null, (_, _) => onToggleSettings());
 -        var quitItem = new Forms.ToolStripMenuItem("Quit Benson", null, (_, _) => onQuit());
++        var pastAnswersItem = new Forms.ToolStripMenuItem("지난 답 보기", null, (_, _) => onPastAnswers());
 +        var newSessionItem = new Forms.ToolStripMenuItem("새로 시작", null, (_, _) => onNewSession());
 +        var settingsItem = new Forms.ToolStripMenuItem("F2R로 다시 로그인", null, (_, _) => onSignIn());
 +        var quitItem = new Forms.ToolStripMenuItem("코디 끝내기", null, (_, _) => onQuit());
  
          _menu.Items.Add(_commandBarItem);
          _menu.Items.Add(_stopItem);
-@@ -64,14 +64,14 @@ public sealed class TrayIconManager : IDisposable
++        _menu.Items.Add(pastAnswersItem);
+         _menu.Items.Add(newSessionItem);
+         _menu.Items.Add(new Forms.ToolStripSeparator());
+         _menu.Items.Add(settingsItem);
+@@ -64,14 +67,14 @@ public sealed class TrayIconManager : IDisposable
  
          _notifyIcon = new Forms.NotifyIcon
          {
@@ -5328,7 +5901,7 @@ index 4ab5ffc..7e5d9c7 100644
          };
          _menu.Opening += (_, _) => RefreshMenuLabelsCore();
  
-@@ -93,8 +93,8 @@ public sealed class TrayIconManager : IDisposable
+@@ -93,8 +96,8 @@ public sealed class TrayIconManager : IDisposable
      private void RefreshMenuLabelsCore()
      {
          if (_disposed) return;
@@ -5339,7 +5912,7 @@ index 4ab5ffc..7e5d9c7 100644
      }
  
      private void UpdatePhaseCore(JarvisPhase phase, bool wakeEnabled, bool awake)
-@@ -106,10 +106,10 @@ public sealed class TrayIconManager : IDisposable
+@@ -106,10 +109,10 @@ public sealed class TrayIconManager : IDisposable
  
          Drawing.Color dotColor;
          string tip;
@@ -5353,7 +5926,7 @@ index 4ab5ffc..7e5d9c7 100644
          }
          else
          {
-@@ -117,35 +117,35 @@ public sealed class TrayIconManager : IDisposable
+@@ -117,35 +120,35 @@ public sealed class TrayIconManager : IDisposable
              {
                  case JarvisPhase.Listening:
                      dotColor = Drawing.Color.FromArgb(58, 199, 255); // Cyan

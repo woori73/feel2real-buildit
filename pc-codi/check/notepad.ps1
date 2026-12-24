@@ -169,6 +169,17 @@ try {
     if (-not [CodiCheck]::NotepadText().Contains($text)) { Show-State $codi; throw "로그인한 뒤 시킨 일이 되지 않았습니다." }
     if ([CodiCheck]::NotepadText().Contains("예전 메모") -or (Get-Content $memo -Raw -Encoding utf8).Trim() -ne "예전 메모") { throw "예전 메모에 덧붙여 썼습니다." }
     Write-Host "통과: 로그인하고 시킨 일이 됐고, 예전 메모는 그대로입니다."
+    # 휴대폰 코디와 함께 쓰는 기억을 읽고, 끝난 문답을 남기고, 답은 닫을 때까지 남고, 「지난 답」으로 다시 본다.
+    $log = [string](Get-Content "$Out/person-brain.log" -Raw -Encoding utf8)
+    if ($log -notmatch "함께 쓰는 기억 있음") { throw "함께 쓰는 기억을 읽지 않았습니다." }
+    if ($log -notmatch "기억에 남김: 메모장에 인사말을 적어 줘 → 메모장에 적었어요") { throw "끝난 문답을 남기지 않았습니다." }
+    Start-Sleep 20
+    Save-Screen "$Out/answer-stays.png"
+    Press (Find-Button $codi "지난 답")
+    Start-Sleep 3
+    Save-Screen "$Out/past-answers.png"
+    if ([string](Get-Content "$Out/person-brain.log" -Raw -Encoding utf8) -notmatch "지난 답을 줌") { throw "「지난 답」이 열리지 않았습니다." }
+    Write-Host "통과: 기억을 함께 쓰고 지난 답을 다시 봅니다."
     Press (Find-Button $codi "끄기")
     if (-not $codi.WaitForExit(15000)) { throw "「끄기」를 눌러도 꺼지지 않습니다." }
     Write-Host "통과: 「끄기」로 꺼졌습니다."

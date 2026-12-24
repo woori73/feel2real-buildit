@@ -50,6 +50,15 @@ class FakeBrainTest(unittest.TestCase):
         self.assertEqual(200, connection.getresponse().status)
         connection.close()
 
+    def test_given_a_finished_answer_when_kept_then_the_memory_has_it(self):
+        memory = json.loads(self.ask(fake_brain.KEY, path=fake_brain.MEMORY + "recall", body={"command": "x"}))["memory"]
+        self.ask(fake_brain.KEY, path=fake_brain.MEMORY + "turns", body={"id": "1", "question": "1번", "reply": "②"})
+        home = f"http://127.0.0.1:{self.server.server_port}"
+        request = urllib.request.Request(home + fake_brain.MEMORY + "turns", headers={"Authorization": fake_brain.KEY})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request) as response:
+            self.assertEqual("②", json.loads(response.read())[0]["reply"])
+        self.assertEqual(fake_brain.SHARED, memory)
+
     def test_given_another_key_when_asked_then_it_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as refused:
             self.ask("Bearer other")

@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 PATH = "/api/pc-hand/v1/messages"
 TOKEN = "/api/pc-hand/token"
+MEMORY = "/api/pc-hand/memory/"
+SHARED = "[코디 기억] 휴대폰에서 정한 말투: 짧게"
 KEY = "Bearer f2rpc_test"
 
 
@@ -41,12 +43,16 @@ def sse(tool_input):
 
 
 def make_handler(text, log):
-    state = {"turn": 0}
+    state = {"turn": 0, "kept": []}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             """로그인 화면 자리: 사람이 단추를 누른 것처럼 일회용 코드를 바로 PC로 돌려준다."""
             url = urlsplit(self.path)
+            if url.path == MEMORY + "turns" and self.headers.get("Authorization") == KEY:
+                log("지난 답을 줌")
+                self.reply("application/json", json.dumps(state["kept"][::-1], ensure_ascii=False).encode())
+                return
             if url.path != "/codi/pc":
                 self.send_error(404)
                 return
@@ -67,11 +73,17 @@ def make_handler(text, log):
                 log("열쇠를 줌")
                 self.reply("application/json", json.dumps({"key": KEY.removeprefix("Bearer ")}).encode())
                 return
+            if self.path.startswith(MEMORY) and self.headers.get("Authorization") == KEY:
+                if self.path.endswith("turns"):
+                    log("기억에 남김: " + body["question"] + " → " + body["reply"])
+                    state["kept"].append({"at": "2026-12-25 10:00", "question": body["question"], "reply": body["reply"]})
+                self.reply("application/json", json.dumps({"memory": SHARED} if self.path.endswith("recall") else {"saved": True}).encode())
+                return
             if self.path != PATH or self.headers.get("Authorization") != KEY:
                 log(f"거절: {self.path}")
                 self.send_error(401)
                 return
-            log(f"물음 {state['turn'] + 1}: stream={body.get('stream')} 메시지 {len(body.get('messages', []))}개")
+            log(f"물음 {state['turn'] + 1}: stream={body.get('stream')} 메시지 {len(body.get('messages', []))}개, 함께 쓰는 기억 {'있음' if SHARED in json.dumps(body, ensure_ascii=False) else '없음'}")
             answer = plan(state["turn"], text)
             state["turn"] += 1
             if body.get("stream"):
