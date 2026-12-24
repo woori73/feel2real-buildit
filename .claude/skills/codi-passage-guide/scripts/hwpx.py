@@ -86,6 +86,7 @@ class Table:
 class Cell:
     paras: list
     span: int = 1
+    fill: str = ""  # 바탕색
 
 
 @dataclass
@@ -163,9 +164,23 @@ SIGN = {"×": " TIMES ", "÷": " DIV ", "±": " +- ", "∓": " -+ ", "⋅": " cd
         "−": "-", "∗": "*", "<": " < ", ">": " > ", "=": "="}
 
 
+# 한글은 파일에 적힌 수식 폭을 그대로 쓴다(열 때 다시 재지 않는다). 아래 값은 한글이 저장한 수식 1,175가지와 한글 화면에서 구했다. 단위는 글자 크기.
+UP, DOWN, SMALL = .87, .15, .75
+GLYPH = {**dict.fromkeys("bc", .43), **dict.fromkeys("il", .28), "t": .36, "m": .84, "w": .7, "x": .55, "n": .56, "h": .57, "f": .54, "k": .52,
+         **dict.fromkeys("ABDGHKNOQUVXY", .75), **dict.fromkeys("CR", .7), **dict.fromkeys("EFLPSTZ", .64), "M": .89, "W": .97, "I": .4,
+         **dict.fromkeys("()", .47), **dict.fromkeys("[]{}|", .4), ",": .35, ".": .28, "=": 1.13, "+": 1.0, "-": 1.0, "−": 1.0, "±": 1.0, "×": 1.0,
+         "÷": 1.0, "⋅": .5, "<": 1.22, ">": 1.22, "≤": 1.35, "≥": 1.35, "≠": 1.25, "→": 1.0, "∞": 1.0, "′": .25, "∘": .4, "%": .85,
+         "⋯": 1.1, "…": 1.1, "∠": .8, "△": .9, "α": .65, "β": .57, "θ": .5, "π": .57, " ": .5}
+
+
+def _wide(t):
+    return sum(GLYPH.get(c, .55 if ord(c) < 128 and c.isalpha() else .48 if ord(c) < 128 else .65 if "α" <= c <= "ω" else 1.04 if "가" <= c <= "힣" else 1.25)
+               for c in t)
+
+
 def _join(boxes):
-    up = max((b[2] for b in boxes), default=.8)
-    down = max((b[3] for b in boxes), default=.2)
+    up = max((b[2] for b in boxes), default=UP)
+    down = max((b[3] for b in boxes), default=DOWN)
     return "".join(b[0] for b in boxes), sum(b[1] for b in boxes), up, down
 
 
@@ -176,20 +191,19 @@ def _math(e):
         inner = [_math(k) for k in kids]
         script, w, up, down = _join(inner)
         if e.get("class") == "ol":
-            return f" bar {{{script}}} ", w + .1, up + .15, down
+            return f" bar {{{script}}} ", w + .2, up + .2, down
         if kids and kids[0].get("fence") and len(kids) > 1:
             left = (kids[0].text or "").strip()
             right = (kids[-1].text or "").strip() if kids[-1].get("fence") else ""
             mid = _join(inner[1:-1] if right else inner[1:])
             if left == "{" and not right and "matrix" in mid[0]:
-                return mid[0].replace(" matrix ", " cases ", 1), mid[1] + .5, mid[2], mid[3]
+                return mid[0].replace(" matrix ", " cases ", 1), mid[1] + .45, mid[2], mid[3]
             side = lambda s: {"{": "LBRACE", "}": "RBRACE", "": "."}.get(s, s)
-            return f" LEFT {side(left)} {mid[0]} RIGHT {side(right)} ", mid[1] + .8, mid[2] + .05, mid[3] + .05
+            return f" LEFT {side(left)} {mid[0]} RIGHT {side(right)} ", mid[1] + .8, mid[2] + .02, mid[3] + .02
         return script, w, up, down
     if tag in ("mi", "mn", "mo", "mtext"):
         t = e.text or ""
-        w = sum(width(c, Char(), 1) if ord(c) < 128 else .7 if c in SIGN else 1 for c in t)
-        big = t in "∑∏∫∮" and t != ""
+        w = _wide(t)
         if tag == "mtext":
             out = " {rm " + re.sub(r"\s", "~", t) + "} " if re.search("[A-Za-z]", t) else f' "{t}" ' if re.search("[가-힣]", t) else t
         elif tag == "mi" and (len(t) > 1 or e.get("mathvariant") == "normal"):
@@ -200,52 +214,58 @@ def _math(e):
             out = "".join(SIGN.get(c, c) for c in t) if tag != "mi" or t in SIGN else t
             if t == "lim":
                 out = " lim "
-        return (out, .9, 1.2, .55) if big else (out, w + (.36 if tag == "mo" and t in "=+−×<>≤≥≠→" else 0), .8, .2)
+        if t and t in "∑∏":
+            return out, 1.2, 1.25, .5
+        if t and t in "∫∮":
+            return out, 1.15, 1.3, .7
+        return out, w, UP, DOWN
     if tag == "mspace":
         n = float(e.get("width", "0").removesuffix("em") or 0)
-        return "`" if n < .2 else "~" * max(1, round(n / .3)), n, .8, .2
+        many = max(1, round(n / .5))
+        return ("`", .13, UP, DOWN) if n < .2 else ("~" * many, .5 * many, UP, DOWN)
     if tag == "mfrac":
         a, b = _math(kids[0]), _math(kids[1])
-        op = " atop " if e.get("linethickness") == "0" else " over "
-        return f" {{{a[0]}}}{op}{{{b[0]}}} ", max(a[1], b[1]) + .25, a[2] + a[3] + .35, b[2] + b[3] - .1
+        if e.get("linethickness") == "0":
+            return f" {{{a[0]}}} atop {{{b[0]}}} ", max(a[1], b[1]) + .65, a[2] + a[3] + .42, b[2] + b[3] - .31
+        return f" {{{a[0]}}} over {{{b[0]}}} ", max(a[1], b[1]) + .52, a[2] + a[3] + .5, b[2] + b[3] - .2
     if tag == "msqrt":
         s = _join([_math(k) for k in kids])
-        return f" sqrt {{{s[0]}}} ", s[1] + .75, s[2] + .15, s[3]
+        return f" sqrt {{{s[0]}}} ", s[1] + .85, s[2] + .15, s[3]
     if tag == "mroot":
         a, n = _math(kids[0]), _math(kids[1])
-        return f" root {{{n[0]}}} of {{{a[0]}}} ", a[1] + .9, a[2] + .15, a[3]
+        return f" root {{{n[0]}}} of {{{a[0]}}} ", a[1] + .95, a[2] + .17, a[3]
     if tag == "mover":
         a, mark = _math(kids[0]), (kids[1].text or "")
         if e.get("accent"):
-            return f" {({'→': 'vec', '^': 'hat', '˙': 'dot'}).get(mark, 'hat')} {{{a[0]}}} ", a[1] + .1, a[2] + .25, a[3]
+            return f" {({'→': 'vec', '^': 'hat', '˙': 'dot'}).get(mark, 'hat')} {{{a[0]}}} ", a[1] + .2, a[2] + .2, a[3]
     if tag in ("msub", "msup", "msubsup", "munder", "mover", "munderover"):
         base, rest = _math(kids[0]), [_math(k) for k in kids[1:]]
         sub = rest[0] if tag in ("msub", "msubsup", "munder", "munderover") else None
         sup = rest[-1] if tag in ("msup", "msubsup", "mover", "munderover") else None
-        out = (base[0] or "{}") + (f" _{{{sub[0]}}}" if sub else "") + (f" ^{{{sup[0]}}}" if sup else "")
-        side = max([.7 * r[1] for r in rest])
-        w = max(base[1], side) if tag.startswith("mu") or tag == "mover" else base[1] + side
-        h = lambda r: .7 * (r[2] + r[3])
-        return out + " ", w, base[2] + (h(sup) - .35 if sup else 0), base[3] + (h(sub) - .3 if sub else 0)
+        out = (base[0] or "{}") + (f" _{{{sub[0]}}}" if sub else "") + (f" ^{{{sup[0]}}}" if sup else "") + " "
+        side, tall = max(SMALL * r[1] for r in rest), lambda r: SMALL * (r[2] + r[3])
+        if base[0].strip() in ("sum", "prod", "lim", "max", "min"):  # 한글은 위아래에 붙인다
+            return out, max(base[1], side), base[2] + (tall(sup) - .3 if sup else 0), max(base[3], .17) + (tall(sub) - .15 if sub else 0)
+        if base[0].strip() in ("int", "oint"):
+            return out, base[1] + side, base[2] + (tall(sup) - .47 if sup else 0), base[3] + (tall(sub) - .47 if sub else 0)
+        return out, base[1] + side, base[2] + (tall(sup) - .59 if sup else 0), base[3] + (tall(sub) - .55 if sub else 0)
     if tag == "mmultiscripts":
-        n = [_math(k)[0] for k in kids if k.tag.split("}")[-1] == "mn"]
-        return f" {{}} _{{{n[0]}}} ^{{{n[-1]}}} ", .7, 1.05, .4
+        n = [_math(k) for k in kids if k.tag.split("}")[-1] == "mn"]
+        return f" {{}} _{{{n[0][0]}}} ^{{{n[-1][0]}}} ", SMALL * max(x[1] for x in n), 1.04, .36
     if tag == "mtable":
         rows = [[_math(c) for c in r] for r in kids]
         cols = max(len(r) for r in rows)
-        w = sum(max(r[k][1] for r in rows if k < len(r)) + .7 for k in range(cols))
-        h = sum(max(c[2] + c[3] for c in r) + .7 for r in rows)
-        kind = {"pmatrix": "matrix", "bmatrix": "matrix", "vmatrix": "matrix"}.get(e.get("class"), "matrix")
-        if e.get("class") == "aligned":
-            kind = "eqalign"
-        return f" {kind} {{" + " # ".join(" & ".join(c[0] for c in r) for r in rows) + "} ", w, h / 2 + .3, h / 2 - .3
+        w = sum(max(r[k][1] for r in rows if k < len(r)) for k in range(cols)) + .3 * (cols - 1)
+        h = sum(max(c[2] + c[3] for c in r) for r in rows) + .15 * (len(rows) - 1)
+        kind = "eqalign" if e.get("class") == "aligned" else "matrix"
+        return f" {kind} {{" + " # ".join(" & ".join(c[0] for c in r) for r in rows) + "} ", w, h / 2 + .36, h / 2 - .36
     raise ValueError(f"한글 수식으로 옮기지 못한 기호: {tag}")
 
 
 def equation(src, block=False):
     root = ElementTree.fromstring(re.sub(r"&(?!amp;|lt;|gt;|quot;|#)\w+;", " ", tex.mathml(src, block)))
     script, w, up, down = _math(root)
-    return Eq(re.sub(r" {2,}", " ", script).strip(), w + .1, up + down, up)
+    return Eq(re.sub(r" {2,}", " ", script).strip(), w + .05, up + down, up)
 
 
 # ---- 재기 ----
@@ -262,6 +282,9 @@ def korean(p):
 def measure(p, w, body):
     """한글처럼 낱말 단위로 줄을 나눠 문단 높이를 구한다."""
     p.wide = w
+    if p.indent < 0:  # 둘째 줄은 번호 다음 글자에 맞춘다
+        head = "".join(o for o, _ in p.runs if isinstance(o, str)).split(" ")[0]
+        p.indent = -round(sum(width(ch, p.runs[0][1], p.runs[0][1].size or body) for ch in head + " "))
     if p.table:
         t, total = p.table, 0
         t.heights = []
@@ -338,11 +361,18 @@ BOLD = Char(font=GOTHIC, bold=True)
 ASK = Char(font=GOTHIC)
 
 
+MARK = re.compile(r"(\([a-z]\)|[①-⑮ⓐ-ⓩ㉠-㉯•└■]|[ㄱ-ㅎ]\.) ")
+
+
 def box(inner, title=None):
+    """네모 상자. (a), ⓐ, •로 시작하는 항목이 이어지면 둘째 줄을 첫 낱말에 맞춘다."""
     if title:
         inner = [Para([(f"< {title} >", BOLD)], "CENTER", 140), *inner]
+    listed = [p for p in inner if MARK.match(p.runs[0][0] if p.runs and isinstance(p.runs[0][0], str) else "")]
     for p in inner:
         p.keep = False
+    for p in listed if len(listed) > 1 else []:
+        p.align, p.indent = "LEFT", -1
     return Para([], "LEFT", 100, prev=250, next=250, table=Table([COL_W - 60], [[Cell(inner)]]))
 
 
@@ -589,15 +619,18 @@ class Book:
             store[key] = (self.n[tag] + len(store), xml)
         return store[key][0]
 
-    def border(self, kind):
-        """box=네 변, line=아래 변, none=없음."""
+    def border(self, kind, fill=""):
+        """box=네 변, line=아래 변, none=없음. fill은 바탕색."""
+        if (kind, fill) in self.borders:
+            return self.borders[kind, fill][0]
         on = {"box": "left right top bottom", "line": "bottom", "none": ""}[kind].split()
         sides = "".join(f'<hh:{s}Border type="{"SOLID" if s in on else "NONE"}" width="0.12 mm" color="#000000"/>'
                         for s in ("left", "right", "top", "bottom"))
-        key = self.n["borderFills"] + 1 + (list(self.borders).index(kind) if kind in self.borders else len(self.borders))
-        self.borders[kind] = (key, f'<hh:borderFill id="{key}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0">'
+        key = self.n["borderFills"] + 1 + len(self.borders)
+        paint = f'<hc:fillBrush><hc:winBrush faceColor="{fill}" hatchColor="#999999" alpha="0"/></hc:fillBrush>' if fill else ""
+        self.borders[kind, fill] = (key, f'<hh:borderFill id="{key}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0">'
                                    '<hh:slash type="NONE" Crooked="0" isCounter="0"/><hh:backSlash type="NONE" Crooked="0" isCounter="0"/>'
-                                   f'{sides}<hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/></hh:borderFill>')
+                                   f'{sides}<hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/>{paint}</hh:borderFill>')
         return key
 
     def char(self, c):
@@ -696,7 +729,7 @@ class Book:
             col, cells = 0, ""
             for cell in row:
                 w = sum(t.widths[col:col + cell.span])
-                cells += (f'<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="{ref}">'
+                cells += (f'<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="{self.border(t.border, cell.fill)}">'
                           '<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" '
                           'linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">'
                           + "".join(self.para(p) for p in cell.paras)
@@ -821,7 +854,7 @@ def read(d):
                 n = len(items)
                 out.append(unit([Para([(f"[1~{n}] " if n > 1 else "[1] ", BOLD), ("다음 글을 읽고 물음에 답하시오.", ASK)], next=250), *body], "지문"))
             return out + [unit(subject_question(n, q), str(n)) for n, q in enumerate(items, 1)]
-        answers = [(str(n), q["answer"], [*q["why"], *(f"{a} ({b})" for a, b in q.get("rubric") or [])], rich) for n, q in enumerate(items, 1)]
+        answers = [(str(n), q["answer"], [*q["why"], *(("채점", f"{a} ({b})") for a, b in q.get("rubric") or [])], rich) for n, q in enumerate(items, 1)]
         points = [q.get("pt") for q in items]
         # 선택형 뒤에 서답형이 오지 않는 과목 판은 문항 수를 합쳐 적는다
         return {"title": s["title"], "subject": s["subject"], "school": "", "make": make, "answers": answers, "points": points,
@@ -850,26 +883,43 @@ def read(d):
     answers = []
     for q in order:
         good = "".join(CIRCLE[i - 1] for i in keys(q)) if "options" in q else str(q["answer"])
-        wrong = " ".join(f"{CIRCLE[int(k) - 1]} {v}" for k, v in q.get("wrong", {}).items())
-        answers.append((q["id"], good, [q["why"], *([wrong] if wrong else [])], english))
+        wrong = [("오답", f"{CIRCLE[int(k) - 1]} {v}") for k, v in q.get("wrong", {}).items()]
+        answers.append((q["id"], good, [q["why"], *wrong], english))
     return {"title": title, "subject": profile.get("subject", "영어"), "school": profile["school"], "make": make, "answers": answers,
             "points": [q.get("points") for q in order], "count": (len(order) - len(written), len(written)),
             "names": [q["id"] for q in order], "rules": profile.get("rules", [])}
 
 
+NAVY, PALE = "#1F3A68", "#E8EEF8"
+TONE = {"해설": "#0B6B62", "오답": "#B4480A", "채점": "#6B3FA0"}  # 흑백으로 뽑아도 이름표와 굵은 글씨로 구분된다
+
+
 def answer_units(r):
+    """정답은 남색 번호 칸, 해설·오답·채점은 색 이름표로 나눈다."""
+    white, navy = Char(1050, GOTHIC, True, color="#FFFFFF"), Char(1050, GOTHIC, True, color=NAVY)
+    cell = lambda runs, fill="", align="CENTER": Cell([Para(runs, align, 130, keep=False)], fill=fill)
+
     def make():
         short = [(n, a) for n, a, _, _ in r["answers"] if len(a) <= 3 and a[:1] in CIRCLE]
-        tabs = tuple(COL_W * k // 5 for k in range(1, 5))
-        out = [Unit([Para([("정답과 해설", Char(1400, GOTHIC, True))], "LEFT", 140), Para([(r["title"], ASK)], "LEFT", 140, next=600)], "제목")]
+        out = [Unit([Para([("정답과 해설", Char(1400, GOTHIC, True, color=NAVY))], "LEFT", 140), Para([(r["title"], ASK)], "LEFT", 140, next=300)], "제목")]
         if short:
-            out.append(unit([Para([("\t".join(f"{n}. {a}" for n, a in short[k:k + 5]), ASK)], "LEFT", 160, tabs=tabs)
-                             for k in range(0, len(short), 5)], "정답표"))
+            w = (COL_W - 60) // 10
+            rows = [[c for n, a in [*short[k:k + 5], *[("", "")] * 4][:5] for c in (cell([(n, navy)], PALE if n else ""), cell([(a, BOLD)]))]
+                    for k in range(0, len(short), 5)]
+            out.append(Unit([Para([], "LEFT", 100, next=1100, table=Table([w - 200, w + 200] * 5, rows, pad=(60, 60, 140, 140)))], "정답표"))
         for n, a, why, make_ in r["answers"]:
-            body = [Para([(f"{n}. ", BOLD), ("정답 ", BOLD), *make_(a, BOLD)], "LEFT", 150)]
-            body += [Para(make_(t), ls=150) for t in why]
+            wide = round(sum(width(c, white, 1050) for c in n)) + 900
+            body = [Para([], "LEFT", 100, next=400, table=Table([wide, COL_W - 60 - wide], [[
+                cell([(n, white)], NAVY), cell([("정답  ", navy), *make_(a, BOLD)], PALE, "LEFT")]], pad=(300, 300, 170, 170)))]
+            last = ""
+            for t in why:
+                kind, text = ("해설", t) if isinstance(t, str) else t
+                for line in text.split("\n"):
+                    tag = Char(1000, GOTHIC, True, color=TONE[kind])
+                    body.append(Para([(f"{kind} ", tag), *make_(line)], "LEFT", 150, indent=-1) if kind != last else Para(make_(line), "LEFT", 150, left=2500))
+                    last = kind
             out.append(Unit(body, n))
-            body[-1].next += 700
+            body[-1].next += 900
         return out
     return make
 

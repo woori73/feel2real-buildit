@@ -156,3 +156,40 @@ def test_given_server_entry_when_hwpx_then_base64():
     out = serve.build_hwpx({**english(), "hwpx": "exam"})
     # then
     assert out["problems"] == [] and out["data"].startswith("UEsDB")
+
+
+@pytest.mark.parametrize("src, wide, high", [
+    ("a=2", 2.125, 1.02), ("y=10x", 3.147, 1.02), (r"\frac{1}{8}", 1.0, 2.345), (r"m-4", 2.325, 1.02), (r"x^6", .9, 1.19),
+    (r"\frac{x^2-1}{x-1}", 2.95, 2.5), (r"\sum_{k=1}^{5}a_k", 2.35, 2.69), (r"f(x)=\frac{x^2-1}{x-1}", 6.1, 2.5)])
+def test_given_formula_when_equation_then_size_like_hangul(src, wide, high):
+    # given / when: 한글이 저장한 폭·높이(글자 크기 1 기준)
+    made = hwpx.equation(src)
+    # then: 좁으면 뒤 글자와 겹치고 너무 넓으면 벌어진다
+    assert wide - .05 <= made.w <= wide + .4 and abs(made.h - high) < .2
+
+
+def test_given_listed_box_when_measure_then_second_line_starts_under_first_word():
+    # given
+    box = hwpx.box(hwpx.paras("(a) short\n(b) " + "a much longer line that turns " * 3))
+    # when
+    hwpx.measure(box, 9000, 1000)
+    # then: (b)와 빈칸의 폭 = 333 + 500 + 333 + 500
+    item = box.table.rows[0][0].paras[1]
+    assert (item.align, item.indent) == ("LEFT", -1666) and len(item.lines) > 1
+
+
+def test_given_single_marker_when_box_then_paragraph_is_kept():
+    # given / when
+    box = hwpx.box(hwpx.paras("(a) only one"))
+    # then
+    assert box.table.rows[0][0].paras[0].indent == 0
+
+
+def test_given_answer_mode_when_build_then_answer_bar_and_labels_are_coloured():
+    # given / when
+    made = hwpx.build(english(), True)
+    with zipfile.ZipFile(io.BytesIO(made["data"])) as z:
+        head = z.read("Contents/header.xml").decode()
+    # then
+    assert f'faceColor="{hwpx.NAVY}"' in head and f'textColor="{hwpx.TONE["해설"]}"' in head
+    assert "해설 " in section(made) and "오답 " in section(made)
