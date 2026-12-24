@@ -21,20 +21,22 @@
   NA.esc = v => String(v == null ? '' : v).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
 
   // 시험 종류 → 화면 이름·응시 화면·해설 화면(서버 StudentExamAdminService.KIND_LABELS와 같은 이름).
-  const KIND_LABELS = { TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사' };
+  const KIND_LABELS = { TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' };
+  // 학원이 만들어 보낸 예상문제(STUDYPACK)는 내신 시험 화면에서 푼다.
+  const naesinScreen = kind => !kind || kind === 'NAESIN' || kind === 'STUDYPACK';
   NA.kindLabel = kind => KIND_LABELS[kind] || '';
   NA.runUrl = function (kind, attemptId) {
-    const base = !kind || kind === 'NAESIN' ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
+    const base = naesinScreen(kind) ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
     return base + '?attempt=' + encodeURIComponent(attemptId);
   };
   NA.reviewUrl = function (kind, attemptId) {
-    return (!kind || kind === 'NAESIN' ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
+    return (naesinScreen(kind) ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
   };
 
   // 응시 시작(POST) 응답을 TestPrep 응시 화면(tp-run)에 넘긴다 → 그 화면이 같은 문항을 다시 받지 않는다(testprep.js TP.takeHandoff, 같은 열쇠).
   // 내신(run)·SAT(sat-run) 화면은 따로 읽으므로 넘기지 않는다. 저장소를 못 쓰면 그냥 넘어간다(응시 화면이 서버에서 읽는다).
   NA.saveHandoff = function (storage, kind, view, now) {
-    if (!view || !view.attemptId || !kind || kind === 'NAESIN' || kind === 'SAT') return false;
+    if (!view || !view.attemptId || naesinScreen(kind) || kind === 'SAT') return false;
     try { storage.setItem('tp-attempt:' + view.attemptId, JSON.stringify({ at: now, view })); return true; } catch (e) { return false; }
   };
 

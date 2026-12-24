@@ -87,6 +87,25 @@ class StudentExamAdminServiceTest {
     verify(viewers, never()).save(any());
   }
 
+  @Test
+  @DisplayName("given 학원 예상문제 코드 when 배정하면 then 이 사업체와 연결된 학원의 자료일 때만 배정된다")
+  void assign_studyPackOnlyForOwningAcademy() {
+    // given
+    String code = "PACK-0f8fad5b-d9cb-469f-a165-70867728950e";
+    var packs = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.class);
+    ReflectionTestUtils.setField(service, "studyPacks", packs);
+    TpExam pack = exam(5L, code, "STUDYPACK", "예상문제");
+    enrolled(7L);
+    when(packs.ensure(1L, code, null)).thenReturn(Optional.of(pack));
+    when(packs.ensure(2L, code, null)).thenReturn(Optional.empty());
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(any(), any(), any())).thenReturn(Optional.empty());
+    // when / then
+    assertThatThrownBy(() -> service.assign(2L, 7L, code, 9L)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이 학원");
+    verify(assignments, never()).save(any());
+    service.assign(1L, 7L, code, 9L);
+    verify(assignments).save(any());
+  }
+
   private EasyStudent enrolled(long id) {
     EasyStudent s = EasyStudent.builder().name("가명").status(EasyStudentStatus.ENROLLED).build();
     ReflectionTestUtils.setField(s, "studentId", id);

@@ -48,7 +48,7 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  void givenExamAssignTool_whenDiscovered_thenOnlyRequestAndExamCodeAreRequiredForPreHighRoundsWithoutWindow() {
+  void givenExamAssignTool_whenDiscovered_thenOnlyRequestIdIsRequiredForPreHighRoundsAndStudyPacksWithoutWindow() {
     // given
     var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
     var grant = new McpOAuth.Identity("test-grant", new AuthenticatedPrincipal(2L, "test", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
@@ -59,8 +59,9 @@ class McpCoordinatorToolsTest {
         .filter(t -> "f2r_exam_assign".equals(t.get("name"))).findFirst().orElseThrow());
 
     // then
-    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\",\"examCode\"]");
-    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-");
+    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\"]");
+    assertThat(tool.at("/inputSchema/properties").toString()).contains("examCode", "packId", "timeLimitMinutes");
+    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-", "examCode와 packId 중 하나만", "paperOnly");
   }
 
   @Test

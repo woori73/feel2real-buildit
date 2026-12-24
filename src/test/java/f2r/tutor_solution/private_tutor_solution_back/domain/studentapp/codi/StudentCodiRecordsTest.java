@@ -64,8 +64,8 @@ class StudentCodiRecordsTest {
     // when
     String body = api.records(student).getBody().toString();
     // then
-    assertThat(body).contains("재귀용법", "time=15:30", "date=2026-11-11, label=등원, time=null")
-        .doesNotContain("15:00", "모의고사", "채점 전", "선생님", "내부 메모");
+    assertThat(body).contains("재귀용법", "모의고사", "time=15:30", "date=2026-11-11, label=등원, time=null")
+        .doesNotContain("15:00", "채점 전", "선생님", "내부 메모");
   }
 
   @Test

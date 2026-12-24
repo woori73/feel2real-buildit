@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.LessonView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * 숙제·복습 휴대폰 알림(원장 지시 2026-12-23). 학생이 「알림 켜기」를 누른 휴대폰에만 보낸다.
  * ① 학원에서 숙제를 적으면 10분 안에(밤 9시~아침 9시는 아침에) ② 수업 전날 저녁 7시에 지난 공부와 숙제를 알린다.
+ * ③ 학원이 만든 예상문제를 새로 보내면 숙제와 같은 시간대에 한 번 알린다(2026-12-24).
  */
 @RestController
 @RequestMapping("/api/naesintest/app/codi/push")
@@ -51,21 +53,23 @@ public class StudentCodiPush {
   private final StudentCodiPushSender sender;
   private final EasyLessonRecordService lessons;
   private final EasyAttendanceService attendance;
+  private final StudyPackAppExams packs;
   private final Clock clock;
 
   @Autowired
   public StudentCodiPush(StudentCodiService codi, StudentCodiPushTargetRepository targets, StudentCodiPushSender sender,
-      EasyLessonRecordService lessons, EasyAttendanceService attendance) {
-    this(codi, targets, sender, lessons, attendance, Clock.system(KST));
+      EasyLessonRecordService lessons, EasyAttendanceService attendance, StudyPackAppExams packs) {
+    this(codi, targets, sender, lessons, attendance, packs, Clock.system(KST));
   }
 
   StudentCodiPush(StudentCodiService codi, StudentCodiPushTargetRepository targets, StudentCodiPushSender sender,
-      EasyLessonRecordService lessons, EasyAttendanceService attendance, Clock clock) {
+      EasyLessonRecordService lessons, EasyAttendanceService attendance, StudyPackAppExams packs, Clock clock) {
     this.codi = codi;
     this.targets = targets;
     this.sender = sender;
     this.lessons = lessons;
     this.attendance = attendance;
+    this.packs = packs;
     this.clock = clock;
   }
 
@@ -86,7 +90,8 @@ public class StudentCodiPush {
         .orElseGet(() -> new StudentCodiPushTarget(phone.endpoint(), hash, LocalDateTime.now(clock)));
     boolean already = target.ownedBy(me.businessId(), me.code().getStudentId());
     if (!already) {
-      target.owner(me.businessId(), me.code().getStudentId(), academyHash(homework(me.businessId(), me.code().getStudentId())));
+      target.owner(me.businessId(), me.code().getStudentId(), academyHash(homework(me.businessId(), me.code().getStudentId())),
+          newest(packs.waiting(me.businessId(), me.code().getStudentId())));
       targets.save(target);
     }
     int status = sender.send(phone.endpoint());
@@ -119,8 +124,10 @@ public class StudentCodiPush {
     var items = mine ? homework(me.businessId(), me.code().getStudentId()) : List.<LessonView>of();
     String learned = items.stream().map(LessonView::lessonRange).filter(s -> !StudentCodiBriefing.blank(s)).distinct()
         .collect(Collectors.joining(", "));
-    String body = !mine ? "코디 앱을 열어 숙제를 확인해 줘." : items.isEmpty() ? "숙제가 적히면 여기로 알려 줄게."
-        : (learned.isEmpty() ? "" : "지난 공부: " + learned + "\n") + "숙제: "
+    var exams = mine ? packs.waiting(me.businessId(), me.code().getStudentId()) : List.<StudyPackAppExams.Waiting>of();
+    String fresh = exams.isEmpty() ? "" : "풀 문제: " + exams.stream().map(StudyPackAppExams.Waiting::title).collect(Collectors.joining(", "));
+    String body = !mine ? "코디 앱을 열어 숙제를 확인해 줘." : items.isEmpty() ? (fresh.isEmpty() ? "숙제가 적히면 여기로 알려 줄게." : fresh)
+        : (fresh.isEmpty() ? "" : fresh + "\n") + (learned.isEmpty() ? "" : "지난 공부: " + learned + "\n") + "숙제: "
             + items.stream().map(LessonView::nextHomework).distinct().collect(Collectors.joining(" / "));
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store")
         .body(Map.of("mine", mine, "title", "코디 · 숙제 알림", "body", body.length() <= 300 ? body : body.substring(0, 299) + "…"));
@@ -143,21 +150,29 @@ public class StudentCodiPush {
   private void tell(StudentCodiPushTarget target, LocalDateTime now, Map<Long, Map<Long, List<String>>> weekdays) {
     LocalDate today = now.toLocalDate();
     var items = homework(target.getBusinessId(), target.getStudentId());
-    if (items.isEmpty()) return;
+    LocalDateTime assigned = newest(packs.waiting(target.getBusinessId(), target.getStudentId()));
+    boolean newExam = assigned != null && (target.getExamToldAt() == null || assigned.isAfter(target.getExamToldAt()));
+    if (items.isEmpty() && !newExam) return;
     // 학생이 스스로 적은 숙제는 방금 본 것이라 바로 울리지 않고 수업 전날에만 알린다.
     String hash = academyHash(items);
     boolean byAcademy = hash != null && !hash.equals(target.getHomeworkHash());
     String tomorrow = today.plusDays(1).getDayOfWeek().name().substring(0, 3);
-    boolean eve = now.getHour() >= REMIND_HOUR && !today.equals(target.getRemindedOn())
+    boolean eve = !items.isEmpty() && now.getHour() >= REMIND_HOUR && !today.equals(target.getRemindedOn())
         && weekdays.computeIfAbsent(target.getBusinessId(), this::weekdays)
             .getOrDefault(target.getStudentId(), List.of()).contains(tomorrow);
-    if (!byAcademy && !eve) return;
+    if (!byAcademy && !eve && !newExam) return;
     int status = sender.send(target.getEndpoint());
     if (status == 404 || status == 410) { targets.delete(target); return; } // 앱을 지웠거나 알림을 끈 휴대폰
     if (status / 100 != 2) return; // 다음 10분에 다시
     if (hash != null) target.told(hash);
     if (eve) target.reminded(today);
+    if (newExam) target.examTold(assigned);
     targets.save(target);
+  }
+
+  /** 아직 내지 않은 학원 예상문제 가운데 가장 늦은 배정 시각. 없으면 null. */
+  private static LocalDateTime newest(List<StudyPackAppExams.Waiting> waiting) {
+    return waiting.isEmpty() ? null : waiting.getFirst().assignedAt();
   }
 
   private Map<Long, List<String>> weekdays(Long businessId) {

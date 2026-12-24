@@ -1418,17 +1418,22 @@ public class McpGateway {
         "본인 제작 작업을 취소합니다: 아직 아무 기기도 가져가지 않은 대기 작업, 또는 f2r_pc_task_list에서 stalled=true인(하루 넘게 멈춘) 처리 중 작업.",
         Map.of("jobId", string()), List.of("jobId")));
     out.add(draftTool("f2r_exam_assign",
-        "게시된 디지털 모의고사(내신), TestPrep 세트(TOEIC·iBT·어휘·SAT) 또는 예비고1 모의고사 회차(PREHIGH-로 시작하는 코드)를"
+        "게시된 디지털 모의고사(내신), TestPrep 세트(TOEIC·iBT·어휘·SAT), 예비고1 모의고사 회차(PREHIGH-로 시작하는 코드) 또는"
+            + " 이 학원이 f2r_study_pack_save·f2r_study_pack_exam으로 만든 기출예상문제(packId)를"
             + " 반(classId) 또는 학생 묶음(groupName, studentIds)에 배정할 초안을 만듭니다."
             + " 내신은 opensAt·closesAt(ISO 날짜와 시각, KST, 예: 2026-12-02T15:00)이 필요합니다."
             + " TestPrep 세트와 예비고1 회차는 기간 없이 학생 앱 목록에 바로 들어가므로 opensAt·closesAt을 받지 않습니다."
+            + " examCode와 packId 중 하나만 보냅니다. packId면 정답이 하나인 5지선다만 앱으로 가고, summary.paperOnly(서답형·그림·그래프·표 문항)는"
+            + " 종이로 풀어야 하니 번호를 꼭 알려 주세요. 제한 시간은 timeLimitMinutes(5~180분, 생략하면 문항 수로 정함)이고 기간은 받지 않습니다."
             + " examCode는 f2r_assignment_status의 assignableExams 등에서 확인합니다."
             + " inviteStudents를 생략하면 원장 설정(기본 켜짐)에 따라 학생 링크를 함께 만듭니다."
             + " 같은 시험을 두 반에 주려면 반마다 초안을 만듭니다. 대상과 시간을 사용자에게 확인하고"
             + " 대화에서 사용자가 동의하면 f2r_confirm(jobId, planHash)을 부르세요.",
-        Map.of("businessId", positiveId(), "requestId", string(), "examCode", string(), "classId", positiveId(),
-            "groupName", string(), "studentIds", Map.of("type", "array", "items", positiveId()), "opensAt", string(),
-            "closesAt", string(), "inviteStudents", Map.of("type", "boolean")), List.of("requestId", "examCode")));
+        Map.ofEntries(Map.entry("businessId", positiveId()), Map.entry("requestId", string()), Map.entry("examCode", string()),
+            Map.entry("packId", string()), Map.entry("timeLimitMinutes", positiveId()), Map.entry("classId", positiveId()),
+            Map.entry("groupName", string()), Map.entry("studentIds", Map.of("type", "array", "items", positiveId())),
+            Map.entry("opensAt", string()), Map.entry("closesAt", string()),
+            Map.entry("inviteStudents", Map.of("type", "boolean"))), List.of("requestId")));
     out.add(draftTool("f2r_student_invite",
         "반(classId) 또는 학생(studentIds)을 초대할 초안. 기본 MISSING_ONLY는 앱 사용 중인 학생을 건너뜁니다."
             + " REISSUE는 기존 앱 세션을 유지하며 이전 링크도 계속 쓰입니다. 이 내용을 보여 준 뒤 대화 동의를 받아 f2r_confirm을 호출하세요.",
@@ -2150,12 +2155,17 @@ public class McpGateway {
             if (args.hasNonNull("inviteStudents") && !include.isBoolean()) {
               throw new IllegalArgumentException("학생 링크 만들기는 true 또는 false로 선택해 주세요.");
             }
-            yield coord.requestExamAssignment(identity.principal(), identity.grantId(), text(args, "requestId"),
-                new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
-                    bid, text(args, "examCode"), classId,
-                    args.path("groupName").asString(null), studentIds,
-                    kst(args, "opensAt"), kst(args, "closesAt")),
-                include.isBoolean() ? include.asBoolean() : null, oauth.base());
+            boolean pack = args.hasNonNull("packId");
+            if (pack == args.hasNonNull("examCode")) throw new IllegalArgumentException("examCode와 packId 중 하나만 보내 주세요.");
+            var request = new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
+                bid, pack ? null : text(args, "examCode"), classId, args.path("groupName").asString(null), studentIds,
+                kst(args, "opensAt"), kst(args, "closesAt"));
+            Boolean invite = include.isBoolean() ? include.asBoolean() : null;
+            yield pack ? coord.requestStudyPackAssignment(identity.principal(), identity.grantId(), text(args, "requestId"),
+                    text(args, "packId"), args.hasNonNull("timeLimitMinutes") ? args.get("timeLimitMinutes").asInt() : null,
+                    request, invite, oauth.base())
+                : coord.requestExamAssignment(identity.principal(), identity.grantId(), text(args, "requestId"),
+                    request, invite, oauth.base());
           }
           case "f2r_assignment_status" -> Map.of("assignments", coord.examAssignmentStatus(identity.principal(), bid,
               args.hasNonNull("assignmentId") ? args.get("assignmentId").asLong() : null, oauth.base()),

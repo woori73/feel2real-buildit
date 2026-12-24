@@ -34,6 +34,6 @@ public class ExamReviewPageController {
     model.addAttribute("reviewApi", "/api/exam-results/" + resultId + "/review" + q);
     model.addAttribute("checksApi", "/api/exam-results/" + resultId + "/checks" + q);
     model.addAttribute("backUrl", "/dashboard/exam-results");
-    return TestPrepService.KIND_NAESIN.equals(kind) ? "naesintest/review" : "testprep/review";
+    return TestPrepService.KIND_NAESIN.equals(kind) || TestPrepService.KIND_STUDYPACK.equals(kind) ? "naesintest/review" : "testprep/review";
   }
 }

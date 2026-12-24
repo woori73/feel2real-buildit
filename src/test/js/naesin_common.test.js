@@ -17,6 +17,39 @@ function load() {
 }
 const NT = load();
 
+test('given 수학 예상문제, when 문항과 해설을 그리면, then 수식은 따로 표시하고 나머지 글은 안전하게 바꾼다', () => {
+  // given
+  const q = { taskType: 'PACK_MC5_TEX', bodyText: '조건 [[핵심]]\n둘째 줄', prompt: '$x<1$일 때 $$y=x^2$$ <b>값</b>은?',
+    choices: ['$\\frac{4}{3}$', '2', '3', '4', '5'] };
+  // when
+  const html = NT.questionHtml(q, 1);
+  // then
+  assert.match(html, /data-tex="x&lt;1"/);
+  assert.match(html, /class="nt-math is-display" data-tex="y=x\^2"/);
+  assert.match(html, /<mark>핵심<\/mark><br>둘째 줄/);
+  assert.match(html, /data-tex="\\frac\{4\}\{3\}"/);
+  assert.ok(!html.includes('<b>'));
+  assert.match(NT.texInline('곱은 [[$a^3$]]'), /<mark><span class="nt-math" data-tex="a\^3">a\^3<\/span><\/mark>/);
+  assert.match(NT.expHtml('정답 ③ · $x$', q), /data-tex="x"/);
+});
+
+test('given 영어 예상문제의 돈 표시, when 그리면, then $를 수식으로 보지 않는다', () => {
+  // given
+  const q = { taskType: 'PACK_MC5', bodyText: 'It costs $5 or $10.', prompt: '알맞지 <u>않은</u> 것은?', choices: ['a', 'b', 'c', 'd', 'e'] };
+  // when
+  const html = NT.questionHtml(q, 1);
+  // then
+  assert.ok(html.includes('It costs $5 or $10.'));
+  assert.ok(!html.includes('nt-math'));
+  assert.ok(html.includes('<u>않은</u>'));
+});
+
+test('given 시험 종류, when 이 화면이 여는지 물으면, then 내신과 학원 예상문제만 연다', () => {
+  assert.strictEqual(NT.isOurs('NAESIN'), true);
+  assert.strictEqual(NT.isOurs('STUDYPACK'), true);
+  assert.strictEqual(NT.isOurs('SAT'), false);
+});
+
 test('given 내신 문항 그림 표기, when imgPath하면, then /naesin 폴더의 webp 경로만 돌려준다', () => {
   // given
   const ok = '[[img:/naesin/apgujeong-m2-2026-2/r01/q01.webp]]';
