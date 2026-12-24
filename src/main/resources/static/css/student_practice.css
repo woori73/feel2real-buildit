@@ -13,6 +13,7 @@
 .sp-tags { display: flex; gap: 8px; margin: 0 0 12px; font-size: 13px; }
 .sp-tags span { padding: 4px 10px; border-radius: 999px; background: var(--na-accent-soft); color: var(--na-accent-press); font-weight: 600; }
 .na-card .sp-ask { margin: 0 0 16px; font-size: 18px; line-height: 1.9; color: var(--na-ink); }
+.sp-ask strong { text-decoration: underline; text-underline-offset: 4px; }
 .sp-form { display: grid; grid-template-columns: auto 48px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .sp-form label { font-weight: 700; }
 .sp-form input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--na-field); border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; font-size: 18px; }

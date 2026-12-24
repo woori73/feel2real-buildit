@@ -2227,6 +2227,8 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 코디와 연습(`V1269`): `student_practice_tries`에 `try_id`(PK), `business_id`, `student_id`, `item_id`(연습 문항 번호, 문항은 `math-coach.json`), `kind`(ANSWER·CONCEPT·HELP), `help_step`(1 단서, 2 개념, 3 첫 줄, 4 풀이), `answer`, `correct`, `created_at`(UTC)을 차례로 쌓는다. 지금 수준·다음 문제·다시 풀 날은 저장하지 않고 이 기록에서 계산한다. 고치거나 지우는 화면은 없다. JDBC로만 다루며 엔티티는 두지 않는다.
 
+코디와 연습 보내기(`V1274`): `student_practice_opens`는 원장·강사가 학생 앱에 보낸 문제 묶음으로 `business_id`, `student_id`, `unit`(묶음 이름. PK는 이 셋), `opened_by`, `opened_at`(UTC)을 저장한다. 거두면 줄을 지우고(물리 삭제) 푼 기록 `student_practice_tries`는 남긴다. JDBC로만 다루며 엔티티는 두지 않는다.
+
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 
 Entity `WemadeRecentNote`. AI 비서가 초안을 만들고 관리자가 화면에서 올린다. `author_label`(40)·`title`(120)·`body`(3000)·`source_url`(500, http/https)·`status` DRAFT/PUBLISHED·`content_hash`(제목+내용 SHA-256, UNIQUE: 같은 글 중복 방지)·`created_by_user_id`(연결 주인)·`published_at`. 지우기는 물리 삭제이고 참조하는 표는 없다.

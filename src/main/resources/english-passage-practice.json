@@ -1,0 +1,286 @@
+[
+ {
+  "id": "en-pg01",
+  "unit": "영어 지문 어법",
+  "title": "1회 · 고1 상급",
+  "items": [
+   {
+    "level": 2,
+    "main": {
+     "ask": "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?",
+     "passage": "A map is useful because of ① [[what]] it leaves out. If a map included every tree and every crack in the road, it would be as large and confusing as the place it describes. A good mapmaker therefore begins by asking ② [[who]] will use the map and for what purpose. A hiker needs to know how steeply the ground rises, while a driver rarely ③ [[does]]. The details that one reader finds essential ④ [[seems]] like clutter to another. Choosing what to omit, then, is not a sign of laziness but an act of judgment, ⑤ [[made]] on behalf of the reader.",
+     "words": [
+      "what",
+      "who",
+      "does",
+      "seems",
+      "made"
+     ],
+     "answer": 4,
+     "fix": "seem",
+     "clue": "밑줄마다 짝이 되는 주어를 찾아봐. 사이에 끼어든 절은 괄호로 묶고.",
+     "why": [
+      "leaves out의 목적어 자리가 비어 있고 앞에 명사가 없으니 what이 맞다.",
+      "asking의 목적어가 되는 의문사절의 주어.",
+      "앞의 needs to know를 대신하는 말. 주어가 a driver라 does.",
+      "주어는 바로 앞의 reader가 아니라 The details이다. that one reader finds essential은 꾸미는 절이다.",
+      "an act of judgment를 꾸미는 과거분사. 판단은 ‘내려지는’ 것이다."
+     ]
+    },
+    "again": {
+     "ask": "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?",
+     "passage": "Old recipes rarely tell you everything. They say to cook the onions until they are done, ① [[leaving]] the reader to decide what “done” means. To a beginner this seems careless, but the writer was assuming a reader who had already spent years ② [[watching]] someone cook. The knowledge lived in the community, so there was no need ③ [[to write]] it down. When that shared experience disappears, the words on the page stay perfectly ④ [[readably]] but no longer say enough. Modern recipes, with their exact times and weights, are not simply better written; they are written for people ⑤ [[to whom]] nobody has shown how it is done.",
+     "words": [
+      "leaving",
+      "watching",
+      "to write",
+      "readably",
+      "to whom"
+     ],
+     "answer": 4,
+     "fix": "readable",
+     "clue": "밑줄이 꾸미는 것이 동사인지, 주어의 상태인지 나눠 봐.",
+     "why": [
+      "앞 문장에 이어지는 분사구문.",
+      "spend + 시간 + 동명사.",
+      "no need를 꾸미는 to부정사.",
+      "stay 뒤에서 the words의 상태를 말하는 자리라 형용사가 맞다. perfectly는 그 형용사를 꾸민다.",
+      "show A to people에서 나온 전치사 + 관계대명사."
+     ]
+    }
+   },
+   {
+    "level": 3,
+    "main": {
+     "ask": "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?",
+     "passage": "After asking a question, many teachers wait only a moment before ① [[calling]] on someone. The pause feels long to the person ② [[stands]] at the front of the room, but to students it is barely enough time ③ [[to understand]] what was asked. When the wait is made a little longer, something may change. Students who usually stay ④ [[silent]] may begin to raise their hands, and answers that would have been a single word may grow into full sentences. Nothing about the question itself has changed. What has changed is ⑤ [[how]] much room students are given to think.",
+     "words": [
+      "calling",
+      "stands",
+      "to understand",
+      "silent",
+      "how"
+     ],
+     "answer": 2,
+     "fix": "standing",
+     "clue": "문장마다 진짜 동사가 어디 있는지 먼저 표시해 봐.",
+     "why": [
+      "before가 전치사로 쓰여 동명사가 온다.",
+      "문장의 동사는 feels이므로 이 자리는 the person을 꾸미는 말이어야 한다. 동사 stands를 하나 더 쓸 수 없고 현재분사가 맞다.",
+      "enough time to부정사.",
+      "stay 뒤에는 상태를 나타내는 형용사가 온다.",
+      "is의 보어가 되는 의문사절. how much room이 한 덩어리이다."
+     ]
+    },
+    "again": {
+     "ask": "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?",
+     "passage": "On many campuses, thin lines of bare earth cut across the grass where no path was ever planned. They are made by people ① [[walking]] wherever it is most convenient. Some designers see these lines as damage, but others find them ② [[useful]]. Rather than guessing where people will go, they wait for the lines to appear and then have them ③ [[pave]]. The result is a set of paths that almost everyone uses, because it was the users themselves ④ [[that]] drew them. A plan made in this way may look less orderly from above, but it is far better suited to the ground ⑤ [[on which]] it is used.",
+     "words": [
+      "walking",
+      "useful",
+      "pave",
+      "that",
+      "on which"
+     ],
+     "answer": 3,
+     "fix": "paved",
+     "clue": "밑줄 바로 앞의 말이 그 일을 하는 쪽인지, 당하는 쪽인지 따져 봐.",
+     "why": [
+      "people을 꾸미는 현재분사.",
+      "find + 목적어 + 형용사.",
+      "have + 목적어 뒤이다. them(그 길)은 포장되는 쪽이므로 과거분사가 맞다.",
+      "it was ~ that 강조 구문.",
+      "it is used on the ground에서 나온 전치사 + 관계대명사."
+     ]
+    }
+   },
+   {
+    "level": 3,
+    "main": {
+     "ask": "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?",
+     "passage": "A sincere apology is harder than it looks. People often add an explanation, hoping that it will make the mistake ① [[understandable]]. Yet the listener, ② [[whose]] feelings have just been hurt, may hear the explanation as an excuse. It is not that reasons never matter; it is that they matter later. What the listener needs first ③ [[is]] a clear sign that the speaker knows what went wrong. Only after that sign has been given ④ [[does]] an explanation begin to sound like information rather than defense. An apology that skips this step leaves the listener with the feeling ⑤ [[which]] nothing has really been admitted.",
+     "words": [
+      "understandable",
+      "whose",
+      "is",
+      "does",
+      "which"
+     ],
+     "answer": 5,
+     "fix": "that",
+     "clue": "이어 주는 말 뒤의 절에 빠진 자리가 있는지 확인해 봐.",
+     "why": [
+      "make + 목적어 + 형용사.",
+      "the listener와 feelings를 잇는 소유격 관계대명사.",
+      "What절이 주어이므로 단수 동사.",
+      "Only가 이끄는 말이 앞에 나와 주어와 조동사의 자리가 바뀌었다.",
+      "뒤의 nothing has really been admitted는 빠진 자리가 없는 절이고 the feeling의 내용이다. 동격의 that이 맞다."
+     ]
+    },
+    "again": {
+     "ask": "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?",
+     "passage": "Not every problem that we avoid ① [[becoming]] bigger with time, but most of them do. A letter left ② [[unopened]] on the desk still takes up space in the mind, and the effort of not thinking about it can be ③ [[more]] tiring than the task itself. Breaking the task into steps helps, but the first step has to be small enough ④ [[to take]] without any preparation. Opening the envelope is a step; answering the letter is not. Once the first step has been taken, the task stops being a shapeless worry and becomes something ⑤ [[whose]] size can be measured.",
+     "words": [
+      "becoming",
+      "unopened",
+      "more",
+      "to take",
+      "whose"
+     ],
+     "answer": 1,
+     "fix": "becomes",
+     "clue": "첫 문장에서 주어의 짝이 되는 동사를 찾아봐. that we avoid는 어디까지일까?",
+     "why": [
+      "that we avoid는 problem을 꾸미는 절로 거기서 끝난다. 주어 Not every problem의 동사가 없으므로 becomes가 맞다.",
+      "left의 상태를 나타내는 말. 열리지 않은 채이다.",
+      "tiring의 비교급을 만들고 뒤에 than이 온다.",
+      "small enough to부정사.",
+      "something과 size를 잇는 소유격 관계대명사."
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "en-pv01",
+  "unit": "영어 지문 어휘",
+  "title": "1회 · 고1 상급",
+  "items": [
+   {
+    "level": 2,
+    "main": {
+     "ask": "다음 글의 밑줄 친 부분 중, 문맥상 낱말의 쓰임이 적절하지 않은 것은?",
+     "passage": "When a tool works well, we stop noticing it. A door handle that turns smoothly becomes ① [[invisible]] to the person who uses it every day. It is only when the handle sticks that it suddenly demands our ② [[attention]]. This has an odd result for designers: the better their work is, the ③ [[more]] likely it is to be praised. People write letters about the chair that hurts their back, not about the one that has ④ [[supported]] them for ten years. A designer who wants to learn what is going right must therefore look beyond ⑤ [[complaints]] and ask about the things nobody mentions.",
+     "words": [
+      "invisible",
+      "attention",
+      "more",
+      "supported",
+      "complaints"
+     ],
+     "answer": 3,
+     "fix": "less",
+     "clue": "잘 만든 물건에 사람들이 편지를 쓰는지, 쓰지 않는지 확인해 봐.",
+     "why": [
+      "잘 되면 알아차리지 못한다는 첫 문장과 같다.",
+      "걸릴 때에만 눈길을 끈다.",
+      "잘 만들수록 눈에 띄지 않으니 칭찬받을 가능성은 낮아진다.",
+      "아프게 하는 의자와 반대로 잘 받쳐 준 의자.",
+      "사람들이 편지로 쓰는 것은 불평이다. 그 너머를 봐야 한다."
+     ]
+    },
+    "again": {
+     "ask": "다음 글의 밑줄 친 부분 중, 문맥상 낱말의 쓰임이 적절하지 않은 것은?",
+     "passage": "In a field planted with a single kind of wheat, every plant ripens at the same time and can be cut by the same machine. This sameness is ① [[convenient]] for the farmer, but it also makes the field ② [[safer]]. A disease that can attack one plant can attack them all, and nothing stands in its way. In a field of mixed varieties, the harvest may be less ③ [[even]], but a disease that destroys one kind may leave its neighbor ④ [[unharmed]]. The farmer gives up a little efficiency and in return gains some ⑤ [[protection]] against the worst year.",
+     "words": [
+      "convenient",
+      "safer",
+      "even",
+      "unharmed",
+      "protection"
+     ],
+     "answer": 2,
+     "fix": "riskier",
+     "clue": "but 뒤에는 좋은 점이 올까, 나쁜 점이 올까? 바로 다음 문장이 답이야.",
+     "why": [
+      "한꺼번에 익고 한 기계로 거두니 편하다.",
+      "병 하나가 모두를 덮칠 수 있으니 더 위험해진다.",
+      "여러 품종이라 익는 때가 고르지 않다. even은 ‘고른’이라는 뜻이다.",
+      "한 품종이 쓰러져도 옆은 해를 입지 않는다.",
+      "효율을 조금 내주고 최악의 해를 막아 줄 보호를 얻는다."
+     ]
+    }
+   },
+   {
+    "level": 3,
+    "main": {
+     "ask": "다음 글의 밑줄 친 부분 중, 문맥상 낱말의 쓰임이 적절하지 않은 것은?",
+     "passage": "Reading a page a second time feels pleasant. The sentences are ① [[familiar]], and the eye moves over them without stopping. It is easy to take this ease as ② [[proof]] that the page has been learned. But recognizing an idea is not the same as being able to ③ [[produce]] it when the book is closed. A student who shuts the book and tries to explain the page aloud will usually struggle, and the struggle feels like ④ [[failure]]. Yet the gaps the student runs into were there all along, passed over without notice during the smooth second reading. The method that feels worse is, in this case, the one that ⑤ [[hides]] more about what has been learned.",
+     "words": [
+      "familiar",
+      "proof",
+      "produce",
+      "failure",
+      "hides"
+     ],
+     "answer": 5,
+     "fix": "reveals",
+     "clue": "‘기분이 나쁜 방법’이 무엇인지, 그 방법이 무엇을 해 주는지 앞 문장에서 찾아봐.",
+     "why": [
+      "두 번째 읽으니 낯익다.",
+      "쉽게 읽히는 것을 배웠다는 증거로 잘못 여긴다.",
+      "알아보는 것과 스스로 꺼내는 것을 견준다.",
+      "말문이 막히면 실패처럼 느껴진다. 뒤의 Yet이 이 느낌을 뒤집는다.",
+      "편하게 다시 읽을 때는 지나쳤던 빈틈을 만나게 해 주므로 더 많이 드러내는 방법이다."
+     ]
+    },
+    "again": {
+     "ask": "다음 글의 밑줄 친 부분 중, 문맥상 낱말의 쓰임이 적절하지 않은 것은?",
+     "passage": "Beginners in chess often wish there were fewer rules. Yet it is the rules that make the game worth playing. If any piece could move anywhere, few moves would be ① [[better]] than any others, and a clever plan would mean little. By ② [[limiting]] what each piece can do, the rules give every choice a consequence. The same is true of a poet who ③ [[accepts]] a strict form. Having to find a word of a certain length or sound may lead the poet to an idea that would never have come otherwise. Far from blocking imagination, such a limit often ④ [[prevents]] it. Complete freedom, by contrast, can leave a writer staring at an ⑤ [[empty]] page.",
+     "words": [
+      "better",
+      "limiting",
+      "accepts",
+      "prevents",
+      "empty"
+     ],
+     "answer": 4,
+     "fix": "stimulates",
+     "clue": "Far from A, B에서 A와 B는 같은 쪽일까, 반대쪽일까?",
+     "why": [
+      "아무 데나 갈 수 있으면 더 나은 수를 가리기 어렵다.",
+      "규칙은 말이 할 수 있는 일을 제한한다.",
+      "엄격한 형식을 받아들인 시인.",
+      "상상력을 막기는커녕 오히려 불러일으킨다고 해야 앞 문장과 이어진다.",
+      "자유롭기만 하면 아무것도 쓰지 못한다."
+     ]
+    }
+   },
+   {
+    "level": 3,
+    "main": {
+     "ask": "다음 글의 밑줄 친 부분 중, 문맥상 낱말의 쓰임이 적절하지 않은 것은?",
+     "passage": "Suppose a river is one meter deep on average. A traveler who cannot swim might feel ① [[safe]] on hearing this. But an average says nothing about any ② [[particular]] spot; the river may be shallow near both banks and far deeper in the middle. By combining many numbers into one, an average ③ [[preserves]] the differences among them. This is what makes it ④ [[handy]] when we want a quick picture of the whole, and dangerous when we must act at a single point. Before stepping into the water, the traveler should ask not how deep the river usually is but how much its depth ⑤ [[varies]].",
+     "words": [
+      "safe",
+      "particular",
+      "preserves",
+      "handy",
+      "varies"
+     ],
+     "answer": 3,
+     "fix": "hides",
+     "clue": "여러 수를 하나로 합치면 서로 다르던 점은 어떻게 될까?",
+     "why": [
+      "1미터라는 말만 들으면 안심한다.",
+      "평균은 어느 한 곳의 깊이를 알려 주지 않는다.",
+      "하나로 합치면 서로 다른 점은 사라져 보이지 않는다.",
+      "전체를 빨리 볼 때에는 쓸모가 있다.",
+      "깊이가 곳마다 얼마나 다른지를 물어야 한다."
+     ]
+    },
+    "again": {
+     "ask": "다음 글의 밑줄 친 부분 중, 문맥상 낱말의 쓰임이 적절하지 않은 것은?",
+     "passage": "Someone who has just learned to ride a bicycle can sometimes teach it better than someone who has ridden for thirty years. The beginner still ① [[remembers]] which parts were confusing. For the expert, the separate movements have long since ② [[merged]] into one, and it is hard to pull them apart again. Asked how to keep balance, the expert may honestly ③ [[struggle]] to answer. Skill, in other words, tends to make its own steps ④ [[easier]] to describe. Experts who teach well have usually done something extra: they have ⑤ [[recovered]] the beginner's point of view on purpose.",
+     "words": [
+      "remembers",
+      "merged",
+      "struggle",
+      "easier",
+      "recovered"
+     ],
+     "answer": 4,
+     "fix": "harder",
+     "clue": "in other words는 앞 내용을 다시 말한다는 표시야. 앞 문장의 전문가는 대답을 잘했을까?",
+     "why": [
+      "막 배운 사람은 헷갈리던 곳을 아직 기억한다.",
+      "따로따로이던 동작이 하나로 합쳐졌다.",
+      "대답하기 어려워한다.",
+      "익숙해질수록 자기 동작을 설명하기는 어려워진다.",
+      "잃었던 초보자의 눈을 일부러 되찾았다."
+     ]
+    }
+   }
+  ]
+ }
+]
