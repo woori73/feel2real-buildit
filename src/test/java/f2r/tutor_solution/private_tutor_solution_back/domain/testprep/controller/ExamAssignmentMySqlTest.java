@@ -309,6 +309,8 @@ class ExamAssignmentMySqlTest {
     sendPractice(other, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 403);
     sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(stranger.getStudentId())), 403);
     mvc.perform(get(send).cookie(app)).andExpect(status().isUnauthorized());
+    assertThat(mvc.perform(get("/teacher?app=1").cookie(own.cookie())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).contains("연습 문제 보내기", "/dashboard/practice?from=teacher");
+    assertThat(mvc.perform(get("/dashboard/practice?from=teacher").cookie(own.cookie())).andReturn().getResponse().getContentAsString()).contains("원장용 앱으로");
     assertThat(mvc.perform(get("/dashboard/practice").cookie(own.cookie())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).contains("코디와 연습 보내기", "value=\"" + own.id() + "\"");
     String word = response(mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isOk()).andReturn()).at("/item/id").asText();
     assertThat(practice(app, url + word + "/answer", Map.of("again", false, "answer", 3)).path("correct").asBoolean()).isTrue();

@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.control
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.TeacherAppNews;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -27,9 +28,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class StudentAppPageController {
   /** 학생 「친구 초대하기」의 카카오톡 공유 창(원장 코디와 같은 공개 JavaScript 키). 비우면 휴대폰 공유·복사로 대신한다. */
   private final String kakaoKey;
+  private final TeacherAppNews news;
 
-  public StudentAppPageController(@Value("${app.kakao.share.javascript-key:}") String kakaoKey) {
+  public StudentAppPageController(@Value("${app.kakao.share.javascript-key:}") String kakaoKey, TeacherAppNews news) {
     this.kakaoKey = kakaoKey == null ? "" : kakaoKey.strip();
+    this.news = news;
   }
 
   /** 학생 앱. 디지털 모의고사와 주소·설치·로그인이 따로다(원장 지시 2026-12-23). */
@@ -51,6 +54,7 @@ public class StudentAppPageController {
     if (p == null && app) return "redirect:/?login=required&returnUrl=%2Fteacher%3Fapp%3D1";
     model.addAttribute("teacher", teacher);
     model.addAttribute("signedIn", p != null);
+    model.addAttribute("news", news.current().orElse(null));
     return "student/teacher";
   }
 
