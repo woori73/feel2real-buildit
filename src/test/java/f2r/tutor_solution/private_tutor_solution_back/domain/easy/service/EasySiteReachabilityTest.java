@@ -58,4 +58,36 @@ class EasySiteReachabilityTest {
     // when / then
     assertThrows(IllegalArgumentException.class, () -> probe.check("http://169.254.169.254/"));
   }
+
+  @Test
+  @DisplayName("given 긴 공개 화면 when 원문 읽기 then 나눠서 돌려준다")
+  void givenLongPage_whenSource_thenChunked() {
+    // given
+    var asked = new ArrayList<String>();
+    var probe = new EasySiteReachability(url -> {
+      asked.add(url);
+      return new EasySiteReachability.Page(200, url, "a".repeat(EasySiteReachability.SOURCE_CHUNK) + "끝");
+    });
+
+    // when
+    var first = probe.source("CREFIA_CARDSALES", "/signin", 0);
+    var second = probe.source("CREFIA_CARDSALES", "/signin", (int) first.get("nextOffset"));
+
+    // then
+    assertEquals("https://www.cardsales.or.kr/signin", asked.get(0));
+    assertEquals("끝", second.get("text"));
+    assertFalse(second.containsKey("nextOffset"));
+  }
+
+  @Test
+  @DisplayName("given 다른 사이트나 다른 호스트 경로 when 원문 읽기 then 부르지 않고 거절한다")
+  void givenOtherHostPath_whenSource_thenRejected() {
+    // given
+    var probe = new EasySiteReachability(url -> { throw new AssertionError("부르면 안 됨"); });
+
+    // when / then
+    for (String path : List.of("//evil.example/x", "/../x", "/a?b=1", "http://evil.example", "/@evil"))
+      assertThrows(IllegalArgumentException.class, () -> probe.source("CREFIA_CARDSALES", path, 0));
+    assertThrows(IllegalArgumentException.class, () -> probe.source("KB_CARD", "/", 0));
+  }
 }
