@@ -1,0 +1,108 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentAppCodeRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
+
+class TeacherAppControllerTest {
+  private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(7L, "owner", "TUTOR", null);
+  private final EasyTutorAccessService access = mock(EasyTutorAccessService.class);
+  private final StudentAppCodeRepository codes = mock(StudentAppCodeRepository.class);
+  private final EasyStudentRepository students = mock(EasyStudentRepository.class);
+  private final StudentCodiMessageRepository repository = mock(StudentCodiMessageRepository.class);
+  private final StudentCodiMessages messages = mock(StudentCodiMessages.class);
+  private final StudentCodiPush push = mock(StudentCodiPush.class);
+  private final StudentInvites invites = mock(StudentInvites.class);
+  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L);
+
+  @BeforeEach
+  void academyWithTwoAppStudents() {
+    when(access.allowedBusinesses(owner)).thenReturn(List.of(new EasyBusinessResponse(3L, "A", "학원")));
+    var codeList = List.of(code(4L), code(50L));
+    when(codes.findByBusinessIdAndStatus(3L, "ACTIVE")).thenReturn(codeList);
+    for (long id : List.of(4L, 50L)) when(codes.findByBusinessIdAndStudentIdAndStatus(3L, id, "ACTIVE")).thenReturn(List.of(codeList.getFirst()));
+    var list = List.of(student(50L, "가상"), student(4L, "하늘"));
+    when(students.findAllById(any())).thenReturn(list);
+    when(repository.findFirstByBusinessIdAndStudentIdOrderByMessageIdDesc(anyLong(), anyLong())).thenReturn(Optional.empty());
+  }
+
+  private static StudentAppCode code(long studentId) {
+    var code = mock(StudentAppCode.class);
+    when(code.getStudentId()).thenReturn(studentId);
+    return code;
+  }
+
+  private static EasyStudent student(long id, String name) {
+    var student = mock(EasyStudent.class);
+    when(student.getStudentId()).thenReturn(id);
+    when(student.getName()).thenReturn(name);
+    return student;
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenStudentWroteLast_whenListing_thenThatStudentIsFirstWithUnreadCount() {
+    // given
+    when(repository.findFirstByBusinessIdAndStudentIdOrderByMessageIdDesc(3L, 4L)).thenReturn(Optional.of(
+        new StudentCodiMessage(3L, 4L, false, "질문 있어요", LocalDateTime.parse("2026-12-24T18:00:00"))));
+    when(repository.countByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNull(3L, 4L, false)).thenReturn(1L);
+    // when
+    var body = api.list(owner).getBody();
+    // then
+    var rows = (List<TeacherAppController.Row>) body.get("students");
+    assertThat(rows).extracting(TeacherAppController.Row::name).containsExactly("하늘", "가상");
+    assertThat(rows.getFirst().unread()).isEqualTo(1);
+    assertThat(body).containsEntry("preview", true);
+  }
+
+  @Test
+  void givenOwnStudent_whenSending_thenSavedBeforePhoneRings() {
+    // given
+    var order = inOrder(messages, push);
+    // when
+    api.send(owner, 4L, 3L, new StudentCodiMessages.Send("숙제 했어?"));
+    // then
+    order.verify(messages).write(3L, 4L, true, "숙제 했어?");
+    order.verify(push).tellMessage(3L, 4L);
+    order.verify(messages).thread(3L, 4L, true);
+  }
+
+  @Test
+  void givenOtherAcademyOrUnknownStudent_whenReadingOrSending_thenRefused() {
+    // given
+    when(access.requireAllowedBusiness(owner, 9L)).thenThrow(new AccessDeniedException("no"));
+    // when / then
+    assertThatThrownBy(() -> api.thread(owner, 4L, 9L)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> api.send(owner, 77L, 3L, new StudentCodiMessages.Send("x"))).isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(messages, push);
+  }
+
+  @Test
+  void givenPractiseStudent_whenPreviewing_thenOnlyThatStudentsLinkIsGiven() {
+    // given
+    when(invites.linkFor(owner, 3L, 50L)).thenReturn("/s/abc");
+    // when / then
+    assertThat(api.preview(owner)).containsEntry("path", "/s/abc");
+  }
+}

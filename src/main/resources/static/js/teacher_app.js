@@ -1,0 +1,107 @@
+// 원장용 앱(/teacher): 설치 안내, 학생 화면 보기, 학생과 이야기.
+(function () {
+  'use strict';
+  const SC = typeof module !== 'undefined' && module.exports ? require('./student_codi.js') : window.StudentCodi;
+
+  /** 학생 목록 한 줄: 이름·학년, 마지막 글, 안 읽은 수. */
+  function studentLine(s) {
+    return { name: s.name + (s.grade ? ' · ' + s.grade : ''), last: s.last || '아직 나눈 이야기가 없어요', unread: s.unread ? s.unread + '개' : '' };
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine }; return; }
+
+  const $ = id => document.getElementById(id);
+  const API = '/api/tutor/easy/teacher-app';
+  const status = text => { $('taStatus').hidden = !text; $('taStatus').textContent = text || ''; };
+  const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  async function call(path, options) {
+    let res;
+    try { res = await fetch(API + path, Object.assign({ credentials: 'same-origin' }, options || {})); }
+    catch (e) { throw new Error('인터넷 연결을 확인하고 다시 눌러 주세요.'); }
+    if (res.status === 401) { location.href = '/teacher?app=1'; throw new Error('다시 로그인해 주세요.'); }
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error((body && body.message) || '잠시 뒤 다시 눌러 주세요. (' + res.status + ')');
+    }
+    return res.json();
+  }
+
+  let open = null; // 지금 보는 학생
+  const path = () => '/students/' + open.studentId + '/messages';
+  const query = () => '?businessId=' + open.businessId;
+
+  async function students() {
+    const got = await call('/students');
+    $('taPreview').hidden = !got.preview;
+    $('taStudents').replaceChildren(...got.students.map(s => {
+      const line = studentLine(s), li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'sc-person';
+      for (const [tag, text] of [['strong', line.name], ['small', line.last], ['em', line.unread]]) {
+        if (!text) continue;
+        const el = document.createElement(tag); el.textContent = text; b.append(el);
+      }
+      b.addEventListener('click', () => talk(s).catch(e => status(e.message)));
+      li.append(b); return li;
+    }));
+    if (!got.students.length) status('앱을 쓰는 학생이 아직 없어요.');
+  }
+
+  const draw = list => SC.drawLetters($('taLog'), list, id => call(path() + '/' + id + query(), { method: 'DELETE' }).then(draw).catch(e => status(e.message)));
+  async function talk(s) {
+    status(''); open = s;
+    $('taName').textContent = studentLine(s).name;
+    $('taLog').replaceChildren();
+    $('taHome').hidden = true; $('taTalk').hidden = false;
+    draw(await call(path() + query()));
+  }
+  function home() {
+    open = null; status('');
+    $('taTalk').hidden = true; $('taHome').hidden = false;
+    students().catch(e => status(e.message));
+  }
+
+  function install() {
+    const standalone = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    const kind = SC.installKind(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), standalone);
+    let ask = null;
+    const show = () => {
+      $('taInstall').hidden = kind === 'installed';
+      $('taInstallText').textContent = kind === 'ios'
+        ? '사파리의 공유 버튼(□↑, 아이폰은 아래쪽·아이패드는 오른쪽 위) → 「홈 화면에 추가」 → 「추가」를 누르고, 새 아이콘으로 열어 로그인해 주세요. 로그인은 한 번만 하면 됩니다.'
+        : kind === 'kakao' ? '카카오톡 안에서는 설치할 수 없어요. 사파리나 크롬에서 이 주소를 열어 주세요.'
+          : ask ? '「설치」를 누르면 바탕화면에 아이콘이 생깁니다.' : '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 주세요.';
+      $('taInstallBtn').hidden = !ask;
+    };
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; show(); });
+    $('taInstallBtn').addEventListener('click', () => ask && ask.prompt());
+    show();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    install();
+    if (document.body.dataset.teacher !== 'true') return;
+    $('taBack').addEventListener('click', home);
+    $('taPreview').addEventListener('click', async () => {
+      try {
+        const got = await call('/preview', { method: 'POST' });
+        try { localStorage.setItem('scTeacher', '1'); } catch (e) { /* 돌아오기 단추만 안 보인다 */ }
+        location.href = got.path;
+      } catch (e) { status(e.message); }
+    });
+    $('taForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = $('taText').value.trim(), button = e.target.querySelector('.sc-send');
+      if (!body || button.disabled) return;
+      button.disabled = true; status('');
+      try { draw(await call(path() + query(), json('POST', { body }))); $('taText').value = ''; }
+      catch (err) { status(err.message); }
+      finally { button.disabled = false; }
+    });
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (open) call(path() + query()).then(draw).catch(() => {}); else students().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', refresh);
+    setInterval(refresh, 20000);
+    home();
+  });
+})();

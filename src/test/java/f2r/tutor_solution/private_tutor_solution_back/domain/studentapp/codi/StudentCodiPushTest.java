@@ -36,6 +36,7 @@ class StudentCodiPushTest {
   private final EasyLessonRecordService lessons = mock(EasyLessonRecordService.class);
   private final EasyAttendanceService attendance = mock(EasyAttendanceService.class);
   private final StudyPackAppExams packs = mock(StudyPackAppExams.class);
+  private final StudentCodiMessageRepository messages = mock(StudentCodiMessageRepository.class);
   private final StudentCodiPushTarget phone = new StudentCodiPushTarget(URL, "h", LocalDateTime.now());
 
   @BeforeEach
@@ -55,13 +56,45 @@ class StudentCodiPushTest {
 
   /** 2026-12-23은 수요일. */
   private StudentCodiPush at(String time) {
-    return new StudentCodiPush(codi, targets, sender, lessons, attendance, packs,
+    return new StudentCodiPush(codi, targets, sender, lessons, attendance, packs, messages,
         Clock.fixed(Instant.parse("2026-12-23T" + time + ":00+09:00"), ZoneId.of("Asia/Seoul")));
   }
 
   private void homework(String text, String source, String teacherNote) {
     when(lessons.studentBook(3L, 4L)).thenReturn(Map.of("lessons", List.of(
         new LessonView(1L, 4L, null, null, "2026-12-23", "대명사", null, null, null, text, teacherNote, source))));
+  }
+
+  @Test
+  void givenLetterFromAcademyAtNight_whenMorningComes_thenPhoneRingsOnceAndShowsTheLetter() {
+    // given
+    var letter = new StudentCodiMessage(3L, 4L, true, "내일 워크북 가져와", LocalDateTime.parse("2026-12-23T22:00:00"));
+    when(messages.findByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNullOrderByMessageIdAsc(3L, 4L, true)).thenReturn(List.of(letter));
+    when(targets.findByBusinessIdAndStudentId(3L, 4L)).thenReturn(List.of(phone));
+    when(targets.findByEndpointHash(any())).thenReturn(Optional.of(phone));
+    when(lessons.studentBook(3L, 4L)).thenReturn(Map.of("lessons", List.of()));
+    // when: 밤에는 울리지 않는다
+    at("22:00").tellMessage(3L, 4L);
+    verifyNoInteractions(sender);
+    at("09:00").tick();
+    at("09:10").tick();
+    // then
+    verify(sender, times(1)).send(URL);
+    assertThat(at("09:10").message(student, new StudentCodiPush.Phone(URL)).getBody())
+        .containsEntry("title", "선생님이 보낸 글").containsEntry("body", "내일 워크북 가져와");
+  }
+
+  @Test
+  void givenPhoneCannotBeReached_whenTellingLetter_thenItStaysForTheNextTick() {
+    // given
+    var letter = new StudentCodiMessage(3L, 4L, true, "안녕", LocalDateTime.parse("2026-12-23T15:00:00"));
+    when(messages.findByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNullOrderByMessageIdAsc(3L, 4L, true)).thenReturn(List.of(letter));
+    when(targets.findByBusinessIdAndStudentId(3L, 4L)).thenReturn(List.of(phone));
+    when(sender.send(URL)).thenReturn(0);
+    // when
+    at("15:00").tellMessage(3L, 4L);
+    // then
+    assertThat(letter.getNotifiedAt()).isNull();
   }
 
   @Test

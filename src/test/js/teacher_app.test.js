@@ -1,0 +1,30 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { studentLine } = require('../../main/resources/static/js/teacher_app.js');
+const SC = require('../../main/resources/static/js/student_codi.js');
+
+test('given 안 읽은 글이 있는 학생 when 목록 줄을 만들면 then 학년·마지막 글·개수를 보인다', () => {
+  // given / when
+  const line = studentLine({ name: '하늘', grade: '고1', last: '질문 있어요', unread: 2 });
+  // then
+  assert.deepEqual(line, { name: '하늘 · 고1', last: '질문 있어요', unread: '2개' });
+  assert.equal(studentLine({ name: '바다', grade: null, unread: 0 }).name, '바다');
+});
+
+test('given 내가 보낸 글 when 시각 줄을 만들면 then 읽었을 때만 「읽음」이 붙는다', () => {
+  // given
+  const at = '2026-12-24T18:05:30';
+  // when / then
+  assert.equal(SC.letterMeta({ at, mine: true, read: true }), '12월 24일 18:05 · 읽음');
+  assert.equal(SC.letterMeta({ at, mine: true, read: false }), '12월 24일 18:05');
+  assert.equal(SC.letterMeta({ at, mine: false, read: true }), '12월 24일 18:05');
+});
+
+test('given 원장용 앱 설치 정보 when 읽으면 then 학생 앱과 다른 앱으로 설치되고 로그인으로 바로 열린다', () => {
+  // given / when
+  const manifest = JSON.parse(fs.readFileSync('src/main/resources/static/manifest-teacher.json', 'utf8'));
+  // then
+  assert.equal(manifest.id, '/teacher');
+  assert.equal(manifest.start_url, '/teacher?app=1');
+});

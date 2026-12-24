@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>F2R 학원 코디 원장용</title>
+  <!-- 원장용 앱(2026-12-24). 실제 일은 Claude 앱에서 하고, 여기는 학생 앱 화면 확인과 학생과 이야기하는 데만 쓴다. -->
+  <link rel="manifest" href="/manifest-teacher.json">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="코디 원장용">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-talk">
+  <script defer src="/js/pwa.js"></script>
+  <script defer src="/js/student_codi.js?v=20261224-talk"></script>
+  <script defer src="/js/teacher_app.js?v=20261224"></script>
+  <link rel="stylesheet" href="/css/codi_season.css?v=1">
+  <script defer src="/js/codi_season.js?v=1"></script>
+</head>
+<body class="na-body" th:data-teacher="${teacher}">
+<header class="na-top sc-top">
+  <span class="sc-brand"><img class="sc-avatar" src="/img/agents/codi/idle.webp" alt="코디" width="44" height="44"><img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="20" height="20"></span>
+  <div><h1>F2R 학원 코디</h1><p>원장용</p></div>
+</header>
+<main class="na-main sc-main">
+  <div class="sc-status" id="taStatus" role="status" aria-live="polite" hidden></div>
+
+  <section class="na-card" id="taInstall" hidden aria-labelledby="taInstallTitle">
+    <h2 id="taInstallTitle">앱 설치</h2>
+    <p id="taInstallText"></p>
+    <button type="button" class="na-btn sc-wide" id="taInstallBtn" hidden>설치</button>
+    <a class="na-link" id="taLogin" href="/?login=required&amp;returnUrl=%2Fteacher%3Fapp%3D1" th:unless="${signedIn}">설치하지 않고 로그인</a>
+  </section>
+
+  <section class="na-card" th:if="${signedIn and !teacher}">
+    <h2>원장·선생님 계정이 아니에요</h2>
+    <p>학원 관리에 쓰는 계정으로 다시 로그인해 주세요.</p>
+    <a class="na-btn sc-wide" href="/?login=required&amp;returnUrl=%2Fteacher%3Fapp%3D1">다른 계정으로 로그인</a>
+  </section>
+
+  <th:block th:if="${teacher}">
+    <section id="taHome">
+      <button type="button" class="na-btn sc-wide" id="taPreview" hidden>학생 화면 보기</button>
+      <h2 class="sc-h">학생과 이야기</h2>
+      <ul class="sc-cards" id="taStudents"></ul>
+    </section>
+    <section id="taTalk" hidden aria-labelledby="taName">
+      <button type="button" class="na-link" id="taBack">‹ 학생 목록</button>
+      <h2 class="sc-h" id="taName"></h2>
+      <ol class="sc-log" id="taLog" aria-live="polite"></ol>
+      <form class="sc-composer" id="taForm">
+        <label for="taText" class="na-sr">학생에게 보낼 글</label>
+        <textarea class="sc-comp-text" id="taText" maxlength="1000" rows="2" placeholder="학생에게 보낼 글"></textarea>
+        <div class="sc-comp-bar"><span class="sc-comp-hint"></span><button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+      </form>
+    </section>
+  </th:block>
+</main>
+</body>
+</html>

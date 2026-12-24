@@ -36,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * 숙제·복습 휴대폰 알림(원장 지시 2026-12-23). 학생이 「알림 켜기」를 누른 휴대폰에만 보낸다.
  * ① 학원에서 숙제를 적으면 10분 안에(밤 9시~아침 9시는 아침에) ② 수업 전날 저녁 7시에 지난 공부와 숙제를 알린다.
+ * ④ 원장용 앱에서 보낸 글은 바로(밤에는 아침에) 알린다(2026-12-24).
  * ③ 학원이 만든 예상문제를 새로 보내면 숙제와 같은 시간대에 한 번 알린다(2026-12-24).
  */
 @RestController
@@ -54,22 +55,25 @@ public class StudentCodiPush {
   private final EasyLessonRecordService lessons;
   private final EasyAttendanceService attendance;
   private final StudyPackAppExams packs;
+  private final StudentCodiMessageRepository messages;
   private final Clock clock;
 
   @Autowired
   public StudentCodiPush(StudentCodiService codi, StudentCodiPushTargetRepository targets, StudentCodiPushSender sender,
-      EasyLessonRecordService lessons, EasyAttendanceService attendance, StudyPackAppExams packs) {
-    this(codi, targets, sender, lessons, attendance, packs, Clock.system(KST));
+      EasyLessonRecordService lessons, EasyAttendanceService attendance, StudyPackAppExams packs, StudentCodiMessageRepository messages) {
+    this(codi, targets, sender, lessons, attendance, packs, messages, Clock.system(KST));
   }
 
   StudentCodiPush(StudentCodiService codi, StudentCodiPushTargetRepository targets, StudentCodiPushSender sender,
-      EasyLessonRecordService lessons, EasyAttendanceService attendance, StudyPackAppExams packs, Clock clock) {
+      EasyLessonRecordService lessons, EasyAttendanceService attendance, StudyPackAppExams packs,
+      StudentCodiMessageRepository messages, Clock clock) {
     this.codi = codi;
     this.targets = targets;
     this.sender = sender;
     this.lessons = lessons;
     this.attendance = attendance;
     this.packs = packs;
+    this.messages = messages;
     this.clock = clock;
   }
 
@@ -121,6 +125,12 @@ public class StudentCodiPush {
     var me = codi.consentedMe(p);
     boolean mine = phone.endpoint() != null && targets.findByEndpointHash(hash(phone.endpoint()))
         .filter(t -> t.ownedBy(me.businessId(), me.code().getStudentId())).isPresent();
+    var letters = mine ? unread(me.businessId(), me.code().getStudentId()) : List.<StudentCodiMessage>of();
+    if (!letters.isEmpty()) {
+      String letter = letters.getLast().getBody();
+      return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+          .body(Map.of("mine", true, "title", "선생님이 보낸 글", "body", letter.length() <= 300 ? letter : letter.substring(0, 299) + "…"));
+    }
     var items = mine ? homework(me.businessId(), me.code().getStudentId()) : List.<LessonView>of();
     String learned = items.stream().map(LessonView::lessonRange).filter(s -> !StudentCodiBriefing.blank(s)).distinct()
         .collect(Collectors.joining(", "));
@@ -140,11 +150,39 @@ public class StudentCodiPush {
     Map<Long, Map<Long, List<String>>> weekdays = new HashMap<>();
     for (var target : targets.findAll()) {
       try {
+        if (unread(target.getBusinessId(), target.getStudentId()).stream().anyMatch(m -> m.getNotifiedAt() == null)) {
+          tellMessage(target.getBusinessId(), target.getStudentId()); // 숙제는 다음 10분에
+          continue;
+        }
         tell(target, now, weekdays);
       } catch (RuntimeException e) {
         log.warn("student codi push failed. id={} type={}", target.getPushId(), e.getClass().getSimpleName());
       }
     }
+  }
+
+  /** 학원이 보낸 글을 학생이 알림을 켠 휴대폰 모두에 알린다. 밤이거나 하나도 못 보냈으면 다음 tick이 다시 한다. */
+  void tellMessage(Long businessId, Long studentId) {
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (now.getHour() < DAY_START || now.getHour() >= DAY_END) return;
+    boolean told = false;
+    for (var target : targets.findByBusinessIdAndStudentId(businessId, studentId)) {
+      try {
+        int status = sender.send(target.getEndpoint());
+        if (status == 404 || status == 410) targets.delete(target);
+        told |= status / 100 == 2;
+      } catch (RuntimeException e) {
+        log.warn("student codi message push failed. id={} type={}", target.getPushId(), e.getClass().getSimpleName());
+      }
+    }
+    if (!told) return;
+    var letters = unread(businessId, studentId);
+    letters.forEach(m -> m.notified(now));
+    messages.saveAll(letters);
+  }
+
+  private List<StudentCodiMessage> unread(Long businessId, Long studentId) {
+    return messages.findByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNullOrderByMessageIdAsc(businessId, studentId, true);
   }
 
   private void tell(StudentCodiPushTarget target, LocalDateTime now, Map<Long, Map<Long, List<String>>> weekdays) {

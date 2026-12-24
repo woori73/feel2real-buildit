@@ -239,3 +239,15 @@ html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .sc-sheet-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-sheet-view { flex: 1; min-height: 0; overflow: auto; }
 .sc-sheet-view iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
+
+/* 선생님과 이야기(학생 앱)·원장용 앱 학생 목록 */
+.sc-letter-meta { display: block; margin-top: 4px; font-size: .78rem; color: var(--na-sub); }
+.sc-letter-meta .na-link { min-height: 32px; padding: 0 4px; font-size: .78rem; }
+#scLetterLog { max-height: 320px; overflow-y: auto; }
+#scLetterLog:empty { display: none; }
+a.sc-update { display: inline-flex; align-items: center; text-decoration: none; }
+.sc-person { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; min-height: 60px; padding: 12px 16px; border: 1px solid var(--na-line);
+  border-radius: 14px; background: var(--na-surface); color: var(--na-ink); font: inherit; text-align: left; cursor: pointer; }
+.sc-person small { grid-column: 1; overflow: hidden; color: var(--na-sub); white-space: nowrap; text-overflow: ellipsis; }
+.sc-person em { grid-area: 1 / 2 / 3 / 3; align-self: center; padding: 2px 10px; border-radius: 999px; background: var(--na-alert); color: #fff; font-size: .8rem; font-style: normal; }
+#taHome > .sc-wide { margin-top: 0; }
