@@ -9,6 +9,27 @@ range → search → download) and reports status + file metadata back to EASY.
 No Qoder dependency. Browser automation is [Playwright](https://playwright.dev) (Apache-2.0 license,
 free, open source) only.
 
+## 장부 수집 손 (`src/hands`)
+
+비서(Claude)가 PC에서 부르는 명령이다. 사람은 뜬 창에서 로그인만 하고, 조회·기간 넣기·엑셀 받기·건수와 합계 맞추기는 비서가 같은 창에서 이어서 한다.
+
+```bash
+node src/hands/cli.js open https://www.cardsales.or.kr/
+```
+
+이어지는 명령: `wait`, `look`, `click <ref>`, `fill <ref> <값>`, `download <ref> <화면 건수> <화면 합계>`, `close`.
+
+- 로그인이 끝나기 전에는 읽기·누르기·넣기가 모두 막힌다. 비밀번호 칸이 다시 나오면 사람 차례로 돌아간다. 비밀번호 칸의 값은 읽지 않는다.
+- 등록된 공식 주소(https)만 연다. 이체·결제·해지·변경 단추는 누르지 않는다.
+- 거래 표의 줄은 화면에서 옮기지 않는다. 사이트의 엑셀 단추로 받은 파일만 읽는다.
+- `download`의 `matched`가 `true`일 때만 장부에 넣는다.
+- 자동 접속 방지를 속이는 설정은 없다. 사이트가 막으면 멈춘다.
+- 명령을 잇기 위해 이 PC 안(127.0.0.1)에서만, 창마다 새로 만드는 열쇠로 통신한다. 30분 동안 쓰지 않으면 창을 닫는다.
+- 받은 거래는 `~/.f2r-ledger-hands/files`에 본인만 읽을 수 있게 남는다. 장부에 넣은 뒤 지운다.
+- 연습 사이트에서만 끝까지 확인했다. **실제 사이트에서는 아직 확인하지 않았다.**
+
+아래는 이전부터 있던 별도 수집기(연습 사이트 전용)의 설명이다.
+
 ## What this process never does
 
 - Never fills in, reads, or stores a certificate, certificate password, OTP, card password, CVC,
