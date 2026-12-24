@@ -952,6 +952,33 @@
    ]
   },
   {
+   "id": "teacher-app",
+   "path": "/teacher",
+   "name": "원장용 앱",
+   "purpose": "학생 앱 화면을 보고 학생과 글을 주고받습니다.",
+   "actions": [
+    "학생 화면 보기",
+    "학생에게 글 보내기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "원장용 앱",
+    "학생과 이야기",
+    "학생 메시지"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "학생을 누르고 글을 써서 보냅니다."
+   ]
+  },
+  {
    "id": "naesintest",
    "path": "/naesintest",
    "name": "디지털 영어 기말고사(학교 고르기)",

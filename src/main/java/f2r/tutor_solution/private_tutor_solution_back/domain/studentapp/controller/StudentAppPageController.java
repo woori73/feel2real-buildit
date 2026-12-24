@@ -1,7 +1,10 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * 재원생 앱 화면(빈 틀 — 데이터는 API가 권한을 확인해 준다).
  * <ul>
  *   <li>/student: 학생 앱(초대 링크로 들어온 학생의 첫 화면). 로그인·설치·출결·숙제·시험이 모두 여기서 시작한다.</li>
+ *   <li>/teacher: 원장용 앱(아이폰·안드로이드 홈 화면에 설치). 학생 화면 보기와 학생과 이야기.</li>
  *   <li>/easy/student-codi: 원장 — 학원 전용 코디 주간 리포트·제안 반영·보호자 서면 동의.</li>
  *   <li>/naesintest/app?exams=1: 디지털 모의고사 시험 목록만. 그 밖에는 학생 앱으로 보낸다.</li>
  *   <li>/naesintest/app/run·review: 기존 시험·해설 화면을 앱 모드(ntApp)로 연다.</li>
@@ -33,6 +37,21 @@ public class StudentAppPageController {
   public String student(Model model) {
     model.addAttribute("kakaoKey", kakaoKey);
     return "student/app";
+  }
+
+  /**
+   * 원장용 앱(학생 화면 보기·학생과 이야기). 로그인 전이면 설치 안내를, 설치한 앱(app=1)이면 로그인 창을 보인다
+   * (아이폰은 홈 화면 앱의 로그인이 사파리와 따로다).
+   */
+  @GetMapping("/teacher")
+  public String teacher(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam(defaultValue = "false") boolean app,
+      HttpServletResponse response, Model model) {
+    response.setHeader("Cache-Control", "private, no-store");
+    boolean teacher = p != null && ("ADMIN".equals(p.role()) || "TUTOR".equals(p.role()));
+    if (p == null && app) return "redirect:/?login=required&returnUrl=%2Fteacher%3Fapp%3D1";
+    model.addAttribute("teacher", teacher);
+    model.addAttribute("signedIn", p != null);
+    return "student/teacher";
   }
 
   /** 원장 화면 주소와 섞어 친 때(2026-12-23 실제로 404가 났다)도 학생 앱으로 보낸다. */

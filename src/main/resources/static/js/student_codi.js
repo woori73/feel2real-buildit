@@ -395,6 +395,31 @@
       return Uint8Array.from(text, c => c.charCodeAt(0));
     },
 
+    /** 주고받은 글을 그린다. 내가 보낸 글에는 「지우기」. onDelete(id). 학생 앱과 원장용 앱이 같이 쓴다. */
+    drawLetters(box, list, onDelete) {
+      box.replaceChildren(...list.map(m => {
+        const li = document.createElement('li'), meta = document.createElement('small');
+        li.className = 'sc-msg is-' + (m.mine ? 'me' : 'codi');
+        li.textContent = m.body;
+        meta.className = 'sc-letter-meta';
+        meta.textContent = SC.letterMeta(m);
+        if (m.mine) {
+          const x = document.createElement('button');
+          x.type = 'button'; x.className = 'na-link'; x.textContent = '지우기';
+          x.addEventListener('click', () => { x.disabled = true; onDelete(m.id); });
+          meta.append(' ', x);
+        }
+        li.append(meta);
+        return li;
+      }));
+    },
+
+    /** 글 아래 작은 줄: 12월 24일 18:05 · 읽음. */
+    letterMeta(m) {
+      const at = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(m.at || '');
+      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
+    },
+
     /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
     gradingLine(g) {
       const d = String(g.date || '').split('-');
@@ -534,6 +559,8 @@
   };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = SC; return; }
+  window.StudentCodi = SC;
+  if (!document.querySelector('.sc-main #scHome') && document.body && document.body.dataset.teacher !== undefined) return; // 원장용 앱(/teacher)은 도구만 쓴다
 
   const $ = id => document.getElementById(id);
   let home = null;
@@ -1593,7 +1620,7 @@
   }
   if ($('scUpdate')) {
     $('scUpdate').addEventListener('click', () => location.reload());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); loadAttendance(); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); loadAttendance(); loadLetters(); } });
     setInterval(checkUpdate, 15 * 60 * 1000);
   }
 
@@ -1759,6 +1786,13 @@
     } catch (e) { status(e.message); }
   }
 
+  /** 선생님과 이야기: 앱을 열거나 돌아올 때 새로 읽는다. */
+  const drawLetters = list => SC.drawLetters($('scLetterLog'), list,
+    id => call('/messages/' + id, { method: 'DELETE' }).then(drawLetters).catch(e => status(e.message)));
+  function loadLetters() {
+    if (home && home.consented) call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ });
+  }
+
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
   function loadAttendance() {
     if (home && home.consented) call('/attendance').then(showAttendance).catch(() => { /* 버튼은 그대로 쓸 수 있다 */ });
@@ -1785,6 +1819,7 @@
     showWrongCount();
     if (!home.consented) return;
     loadAttendance();
+    loadLetters();
     loadLogs();
     loadRecords();
     showPush().then(autoPush).catch(() => {});
@@ -1870,6 +1905,16 @@
     $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
     $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
     $('scDayLogFix').addEventListener('click', fixLog);
+    $('scLetterForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = $('scLetterText').value.trim(), button = e.target.querySelector('.sc-send');
+      if (!body || button.disabled) return;
+      button.disabled = true;
+      try { drawLetters(await call('/messages', json('POST', { body }))); $('scLetterText').value = ''; status(''); }
+      catch (err) { status(err.message); }
+      finally { button.disabled = false; }
+    });
+    try { $('scTeacherBack').hidden = !localStorage.getItem('scTeacher'); } catch (e) { /* 저장소가 막힌 브라우저 */ }
     $('scPushBtn').addEventListener('click', togglePush);
     $('scTalk').addEventListener('click', talkGrading);
     $('scTalkVoice').addEventListener('click', speakGrading);
