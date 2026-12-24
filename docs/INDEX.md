@@ -128,3 +128,4 @@
 
 - [재원생 앱 화면 공유 — 개통 전 조건](codi/STUDENT_SHARE_REVIEW.md)
 - [회의·강의 기록과 공고 양식](codi/CODI_MEETING_RECORD_r1.md) · [문서 출력기 설정](../ops/codi/meeting-render.md)
+- 학원 비서 플러그인(한국 학원용 업무 묶음, 서버와 별개): [설명](../plugins/hakwon-helper/README.md) · 점검 `node --test src/test/js/hakwon_helper_plugin.test.js`
