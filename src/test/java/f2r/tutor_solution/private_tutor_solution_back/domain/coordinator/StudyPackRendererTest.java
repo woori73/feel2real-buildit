@@ -62,6 +62,19 @@ class StudyPackRendererTest {
   }
 
   @Test
+  @DisplayName("given 견본 문항 when 한글 파일 만들기 then 양식이 함께 실려 HWPX가 나온다")
+  void givenSample_whenRenderingHwpx_thenFile() {
+    // given
+    var input = sample().put("hwpx", "exam");
+    // when
+    var made = renderer.render(input);
+    // then
+    assertThat(made.path("problems").isEmpty()).isTrue();
+    assertThat(made.path("count").asInt()).isEqualTo(2);
+    assertThat(java.util.Base64.getDecoder().decode(made.path("data").asString())).startsWith((byte) 'P', (byte) 'K');
+  }
+
+  @Test
   @DisplayName("given 실행할 수 없는 조판기 when 만들기 then 내부 경로 없이 안내한다")
   void givenMissingPython_whenRendering_thenPlainMessage() {
     // given

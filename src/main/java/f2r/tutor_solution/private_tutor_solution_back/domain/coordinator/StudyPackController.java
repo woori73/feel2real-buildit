@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +30,32 @@ public class StudyPackController {
   @GetMapping(StudyPackService.PATH + "{packId}/workbook")
   public ResponseEntity<byte[]> workbook(@PathVariable String packId, @AuthenticationPrincipal AuthenticatedPrincipal p) {
     return page(packs.html(p, packId, true));
+  }
+
+  @GetMapping(StudyPackService.PATH + "{packId}/exam.hwpx")
+  public ResponseEntity<byte[]> examHwpx(@PathVariable String packId, @AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return file(p, packId, false);
+  }
+
+  @GetMapping(StudyPackService.PATH + "{packId}/answer.hwpx")
+  public ResponseEntity<byte[]> answerHwpx(@PathVariable String packId, @AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return file(p, packId, true);
+  }
+
+  /** 조판 검사에 걸리면 어긋난 파일 대신 이유를 보여 준다. */
+  private ResponseEntity<byte[]> file(AuthenticatedPrincipal p, String packId, boolean answer) {
+    try {
+      var made = packs.hwpx(p, packId, answer).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+      return ResponseEntity.ok()
+          .contentType(MediaType.parseMediaType("application/hwp+zip"))
+          .cacheControl(CacheControl.noStore().cachePrivate())
+          .header("Content-Disposition", ContentDisposition.attachment().filename(made.name(), StandardCharsets.UTF_8).build().toString())
+          .header("X-Content-Type-Options", "nosniff")
+          .body(made.bytes());
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.unprocessableEntity().contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
+          .body(("한글 파일을 만들지 않았습니다.\n" + e.getMessage()).getBytes(StandardCharsets.UTF_8));
+    }
   }
 
   private static ResponseEntity<byte[]> page(java.util.Optional<String> html) {
