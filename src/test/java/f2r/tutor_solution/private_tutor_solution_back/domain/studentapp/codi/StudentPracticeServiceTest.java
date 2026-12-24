@@ -2,7 +2,10 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyTopics;
 import java.util.HashSet;
@@ -82,9 +85,9 @@ class StudentPracticeServiceTest {
 
   @Test
   void givenClosedSubject_whenAnotherStudentEnters_thenNotFound() {
-    // given / when / then: 원장이 수학을 열기 전에는 시험 학생만 쓴다
-    practice.requireOpen(50);
-    assertThatThrownBy(() -> practice.requireOpen(51)).isInstanceOf(ResponseStatusException.class);
+    // given / when / then: 선생님이 보내기 전에는 시험 학생만 쓴다
+    practice.requireOpen(1, 50);
+    assertThatThrownBy(() -> practice.requireOpen(1, 51)).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test
@@ -92,10 +95,41 @@ class StudentPracticeServiceTest {
     // given / when
     var units = (List<?>) practice.contents(1, 50).get("units");
     // then: 영어 학원이라 영어가 먼저다
-    assertThat(units).hasSize(7);
+    assertThat(units).hasSize(9);
     assertThat(units.getFirst().toString()).contains("영어 어법", "수일치·시제 일치", "state=NEW");
-    assertThat(units.get(3).toString()).contains("Ⅰ. 다항식", "state=NEW");
+    assertThat(units.get(5).toString()).contains("Ⅰ. 다항식", "state=NEW");
     assertThat(practice.summary(1, 50)).isEmpty();
+  }
+
+  @Test
+  void givenTeacherSentOneUnit_whenStudentEnters_thenSeesOnlyThatUnit() {
+    // given: 설정으로 연 과목이 없고, 선생님이 지문 어법만 보냈다
+    var jdbc = mock(JdbcTemplate.class);
+    when(jdbc.queryForList(anyString(), eq(String.class), eq(1L), eq(7L))).thenReturn(List.of("영어 지문 어법"));
+    var sent = new StudentPracticeService(jdbc, DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", ""));
+    // when
+    var item = (Map<?, ?>) sent.open(1, 7, "en-pg01").get("item");
+    var clue = sent.help(1, 7, (String) item.get("id"), false, 1);
+    // then
+    assertThat((List<?>) sent.contents(1, 7).get("units")).hasSize(1);
+    assertThat(item.get("level")).isEqualTo("실전");
+    assertThat(item.get("helps")).isEqualTo(List.of(1, 4));
+    assertThat(clue.get("clue").toString()).isNotBlank();
+    assertThatThrownBy(() -> sent.open(1, 7, "en-pv01")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> sent.requireOpen(2, 7)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenTeacher_whenPreviewed_thenSeesEveryQuestionWithAnswer() {
+    // given / when
+    var passages = practice.preview("en-pg01");
+    var math = practice.preview("math-06");
+    // then
+    assertThat(passages).hasSize(6).allSatisfy(q -> assertThat(q).containsKeys("level", "ask", "choices", "answer", "solution"));
+    assertThat(math).isNotEmpty().allSatisfy(q -> assertThat(q).doesNotContainKey("choices"));
+    assertThat(practice.units(1).stream().map(u -> u.get("unit"))).contains("영어 지문 어법", "영어 지문 어휘").doesNotHaveDuplicates();
+    assertThatThrownBy(() -> practice.preview("none")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> practice.send(1, "없는 묶음", List.of(7L), List.of(), 1)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -103,7 +137,7 @@ class StudentPracticeServiceTest {
     // given
     var english = new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "영어", ""));
     // when
-    english.requireOpen(7);
+    english.requireOpen(1, 7);
     // then
     assertThat(english.contents(1, 7).toString()).contains("영어 어법", "영어 어휘 고1", "영어 어휘 고2").doesNotContain("다항식");
     assertThat(english.open(1, 7, "en-g01")).containsKey("item");

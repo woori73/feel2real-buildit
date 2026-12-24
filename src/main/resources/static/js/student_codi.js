@@ -1557,7 +1557,7 @@
     } catch (e) { /* 목록만 못 보임 */ }
   }
 
-  /** 수학이 열린 학생에게만 「코디와 연습」을 보인다. */
+  /** 선생님이 문제를 보낸 학생에게만 「코디와 연습」을 보인다. */
   async function showPractice() {
     try {
       const res = await fetch('/api/naesintest/app/practice', { credentials: 'same-origin' });
