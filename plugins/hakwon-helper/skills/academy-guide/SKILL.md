@@ -18,6 +18,7 @@ description: >
 | 학부모 상담 있어, 얘 어디가 약하지 | counsel-prep |
 | 문제 만들어 줘, 시험지, 단어 시험 | exam-maker |
 | 이번 달 정리, 남았어 밑졌어, 세무사 자료 | month-close |
+| 장부 수집해 줘, 카드매출·은행 내역 넣어 줘 | ledger-collect |
 | 블로그, 인스타, 홍보, 현수막 | promo-content |
 | 지원금, 정부 지원, 대출 | support-finder |
 | 매주 하는 일인데, 앞으로 이렇게 해 줘 | make-my-task |
