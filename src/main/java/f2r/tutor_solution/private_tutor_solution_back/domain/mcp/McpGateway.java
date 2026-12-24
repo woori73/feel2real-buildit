@@ -179,6 +179,7 @@ public class McpGateway {
       Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
       Map.entry("f2r_pc_task_request", "문제제작 맡기기 (학습지·예상문제·직보)"),
       Map.entry("f2r_pc_task_list", "문제제작 현황"),
+      Map.entry("f2r_study_topic", "국어·수학·사회·과학 개념 찾기"),
       Map.entry("f2r_study_pack_format", "과목별 해설서·워크북·기출예상문제 쓰는 법"),
       Map.entry("f2r_study_pack_save", "과목별 해설서·워크북·기출예상문제지 만들기"),
       Map.entry("f2r_study_pack_exam", "여러 지문을 기출예상문제지 한 벌로 묶기"),
@@ -249,7 +250,7 @@ public class McpGateway {
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
       "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password",
-      "f2r_newstart_answer", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read");
+      "f2r_newstart_answer", "f2r_study_topic", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read");
 
   // 원장(TUTOR)은 자기 학원 일 전체를 초안 → 확인으로 한다(원장 결정 2026-12-14: 반 관리·학생 정보 수정·채점 정답 참고 포함).
   // 학원은 언제나 로그인한 원장으로 정해진다(서비스의 allowedBusiness·requireLinkedStudent). 제작·렌더 작업자 도구와 게시는 F2R 관리자 몫이다.
@@ -267,7 +268,7 @@ public class McpGateway {
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
       "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
-      "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read");
+      "f2r_study_topic", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read");
 
   /** 결과 파일(문제제작 PDF·인강 mp4) 1회용 업로드 티켓 응답. */
   private Map<String, Object> uploadTicket(McpOAuth.Identity identity, FactoryFiles.Upload upload) {
@@ -296,6 +297,8 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPackService> studyPacks;
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyTopics> studyTopics;
 
   /** 정부지원코디: 서버가 기업마당에서 받아 키워드로 거른 공고 후보(읽기 전용, 관리자·허용 목록 시범 원장). */
   @org.springframework.beans.factory.annotation.Autowired
@@ -1276,6 +1279,13 @@ public class McpGateway {
     out.add(tool("f2r_usage_summary", "이번 달(한국 시간) 자기 학원의 완료된 기출 세트 수·인강 분을 조회합니다.",
         Map.of(), List.of()));
     var studyPart = Map.<String, Object>of("type", "object", "additionalProperties", true);
+    out.add(tool("f2r_study_topic",
+        "고등 국어·수학·통합사회·통합과학 개념 정리를 찾습니다(한 줄 정리·핵심·비교표·자주 틀리는 곳·O·X)."
+            + " 「통합사회 롤스와 노직 정리해 줘」「확률과 통계 워크북 만들어 줘」처럼 단원 설명이나 자료를 만들 때 먼저 부르세요."
+            + " query에는 작품·개념·단원 이름만 넣습니다. 비우면 단원 차례를 주고, ids로 고른 주제의 내용을 줍니다."
+            + " 영어 지문은 f2r_study_pack_format을 씁니다.",
+        Map.of("query", string(), "subject", Map.of("type", "string", "enum", List.of("국어", "수학", "통합사회", "통합과학")),
+            "ids", Map.of("type", "array", "items", string())), List.of()));
     out.add(tool("f2r_study_pack_format",
         "해설서·워크북·기출예상문제지를 만들기 전에 읽는 작성법과 견본입니다. 영어 지문은"
             + " part=GUIDE(지문 해설서: 끊어읽기·해석·어법·어휘·내신 요소) 또는 WORKBOOK(학교 출제 방식 profile, 워크북·기출예상문제 pack),"
@@ -1995,6 +2005,9 @@ public class McpGateway {
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
           case "f2r_usage_summary" -> productionUsage.getObject().monthly(identity.principal());
+          case "f2r_study_topic" -> studyTopics.getObject().find(args.hasNonNull("query") ? text(args, "query") : null,
+              args.hasNonNull("subject") ? text(args, "subject") : null,
+              args.path("ids").valueStream().map(id -> id.asString("")).toList());
           case "f2r_study_pack_format" -> studyPacks.getObject().howTo(text(args, "part"));
           case "f2r_study_pack_save" -> studyPacks.getObject().save(identity.principal(), args, oauth.base());
           case "f2r_study_pack_exam" -> studyPacks.getObject().exam(identity.principal(), args, oauth.base());

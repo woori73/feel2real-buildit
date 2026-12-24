@@ -111,6 +111,7 @@
 | `f2r_tuition_status` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_undo` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_usage_summary` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_study_topic` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_study_pack_format` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_study_pack_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_study_pack_exam` | 등록 | 등록 | 실기기 비교 대기 |
