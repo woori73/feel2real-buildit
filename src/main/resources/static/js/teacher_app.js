@@ -7,7 +7,26 @@
   function studentLine(s) {
     return { name: s.name + (s.grade ? ' · ' + s.grade : ''), last: s.last || '아직 나눈 이야기가 없어요', unread: s.unread ? s.unread + '개' : '' };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine }; return; }
+  /** 학생을 열면 맨 위에 보이는 줄: [이름, 내용]. 없는 것은 뺀다. */
+  function glanceLines(g) {
+    const day = d => { const p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) + ' ' : ''; };
+    const h = g.homework || {}, q = g.grading, out = [];
+    if (h.text) out.push(['숙제', h.text + ' (' + (SC.homeworkState(h.state, true) || '아직 알림 없음') + ')']);
+    if (g.study) out.push(['공부 정리', day(g.study.date) + g.study.learned]);
+    if (q) {
+      const wrong = (q.wrong || []).map(w => w.no + '번' + (w.topic ? ' ' + w.topic : ''));
+      out.push(['틀린 문제', day(q.date) + (q.subject || q.material || '') + (q.total == null ? '' : ' ' + q.correct + '/' + q.total)
+        + (wrong.length ? ': ' + wrong.slice(0, 5).join(', ') + (wrong.length > 5 ? ' 외 ' + (wrong.length - 5) + '개' : '') : '')]);
+    }
+    if ((g.attendance || []).length) out.push(['오늘', g.attendance.map(a => a.label + (a.time ? ' ' + a.time : '')).join(' · ')]);
+    return out;
+  }
+  /** 원장용 말하기 안내(존댓말). */
+  const MIC_WORDS = { listening: '듣고 있어요. 다 말했으면 마이크를 한 번 더 눌러 주세요.', writing: '글로 바꾸고 있어요…', again: '마이크를 한 번 더 눌러 주세요.',
+    error: code => code === 'denied' ? '마이크가 막혀 있어요. 아이폰 설정에서 마이크를 허용하거나, 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
+      : ['service-not-allowed', 'not-allowed', 'unsupported'].includes(code) ? '여기서는 이 마이크를 쓸 수 없어요. 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
+        : '말을 잘 못 들었어요. 다시 눌러 주세요.' };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, MIC_WORDS }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/teacher-app';
@@ -45,13 +64,19 @@
     if (!got.students.length) status('앱을 쓰는 학생이 아직 없어요.');
   }
 
-  const draw = list => SC.drawLetters($('taLog'), list, id => call(path() + '/' + id + query(), { method: 'DELETE' }).then(draw).catch(e => status(e.message)));
+  const draw = list => SC.drawLetters($('taLog'), list, id => call(path() + '/' + id + query(), { method: 'DELETE' }).then(draw).catch(e => status(e.message)),
+    (id, result) => call(path() + '/' + id + '/homework' + query(), json('POST', { result })).then(l => { draw(l); return glance(); }).catch(e => { status(e.message); talk(open); }));
+  const glance = () => call('/students/' + open.studentId + '/glance' + query()).then(g => $('taGlance').replaceChildren(...glanceLines(g).map(([name, text]) => {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = name; li.append(b, ' ' + text); return li;
+  })));
   async function talk(s) {
     status(''); open = s;
     $('taName').textContent = studentLine(s).name;
-    $('taLog').replaceChildren();
+    $('taLog').replaceChildren(); $('taGlance').replaceChildren();
     $('taHome').hidden = true; $('taTalk').hidden = false;
     draw(await call(path() + query()));
+    await glance();
   }
   function home() {
     open = null; status('');
@@ -96,6 +121,16 @@
       catch (err) { status(err.message); }
       finally { button.disabled = false; }
     });
+    const dictate = async blob => {
+      const res = await fetch('/api/codi/dictation', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
+      if (!res.ok) throw new Error('말을 글로 바꾸지 못했어요. 다시 눌러 주세요. (' + res.status + ')');
+      return res.json();
+    };
+    for (const [button, box, hint] of [['taMic', 'taText', 'taHint'], ['taFixMic', 'taFixText', 'taFixSent']]) {
+      const mic = SC.mic(text => { $(hint).textContent = text || ''; }, dictate, MIC_WORDS);
+      $(button).hidden = !mic.usable;
+      $(button).addEventListener('click', () => mic.listen($(button), $(box), t => { $(box).value = ($(box).value + ' ' + t).trim(); $(box).dispatchEvent(new Event('input')); }));
+    }
     let fix = null; // 다시 눌러도 같은 글은 한 번만 올라간다.
     $('taFixText').addEventListener('input', () => { fix = null; $('taFixSent').textContent = ''; });
     $('taFixForm').addEventListener('submit', async e => {

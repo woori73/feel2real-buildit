@@ -321,6 +321,77 @@
       return hasRecorder ? 'record' : 'none';
     },
 
+    /** 마이크 하나로 말하기. status(안내), dictate(녹음) → {text}. listen(단추, 글 칸, onText)을 돌려준다. 학생 앱과 원장용 앱이 같이 쓴다. */
+    mic(status, dictate, words) {
+      const say = Object.assign({ listening: '듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.', writing: '글로 바꾸고 있어…',
+        again: '마이크를 한 번 더 눌러 줘.', error: code => SC.speechError(code) }, words || {});
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
+      const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+      let listenMode = SC.listenMode(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), Boolean(Speech), hasRecorder);
+      let listening = null;
+      let taping = null; // 녹음 중인 말 한 번: { finish }
+      let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
+      /** 한 번 누르면 녹음, 다시 누르면 글로 바꾼다. 1분이 지나면 스스로 끝낸다. */
+      const tape = async (button, box, onText) => {
+        if (taping) { taping.finish(); return; }
+        if (tapeBusy) return;
+        tapeBusy = true;
+        const rec = SC.recording(getStream, window.MediaRecorder);
+        const fail = code => { status(say.error(code)); box.focus(); };
+        try { await rec.start(); }
+        catch (e) {
+          tapeBusy = false;
+          const name = (e && e.name) || 'Error';
+          // 학생이 화면 글만 보여 줘도 까닭을 알 수 있게 오류 이름을 붙인다.
+          status(say.error(name === 'NotAllowedError' ? 'denied' : 'unsupported') + ' (' + name + ')');
+          box.focus();
+          return;
+        }
+        button.classList.add('is-on');
+        status(say.listening);
+        const finish = async () => {
+          clearTimeout(limit);
+          taping = null;
+          button.classList.remove('is-on');
+          status(say.writing);
+          try {
+            const blob = await SC.speechFile(await rec.stop(), window.OfflineAudioContext || window.webkitOfflineAudioContext);
+            const got = blob ? await dictate(blob) : null;
+            const text = String((got && got.text) || '').trim();
+            if (!text) { fail('no-speech'); return; }
+            status('');
+            onText(text);
+          } catch (e) { status(e.message || say.error('no-speech')); }
+          finally { tapeBusy = false; }
+        };
+        const limit = setTimeout(finish, 60000);
+        taping = { finish };
+      };
+      const listen = (button, box, onText) => {
+        if (listenMode === 'record') { tape(button, box, onText); return; }
+        const fail = code => {
+          if (hasRecorder && ['service-not-allowed', 'not-allowed', 'unsupported', 'language-not-supported', 'network'].includes(code)) {
+            listenMode = 'record'; // 음성 인식이 막힌 기기는 녹음으로 바꾼다.
+            status(say.again);
+            return;
+          }
+          status(say.error(code)); box.focus();
+        };
+        if (listening) { listening.abort(); listening = null; }
+        try {
+          const rec = new Speech();
+          listening = rec;
+          rec.lang = 'ko-KR';
+          rec.onresult = ev => { status(''); onText(ev.results[0][0].transcript); };
+          rec.onend = () => { if (listening === rec) listening = null; };
+          rec.onerror = ev => { if (ev && ev.error === 'aborted') return; fail(ev && ev.error); };
+          rec.start();
+        } catch (err) { fail('unsupported'); }
+      };
+      return { usable: listenMode !== 'none', listen };
+    },
+
     /** 이 기기에서 되는 녹음 형식(아이패드는 mp4). 모르면 빈 글 = 브라우저에 맡김. */
     recordType(Recorder) {
       return ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => Recorder && Recorder.isTypeSupported && Recorder.isTypeSupported(t)) || '';
@@ -395,8 +466,8 @@
       return Uint8Array.from(text, c => c.charCodeAt(0));
     },
 
-    /** 주고받은 글을 그린다. 내가 보낸 글에는 「지우기」. onDelete(id). 학생 앱과 원장용 앱이 같이 쓴다. */
-    drawLetters(box, list, onDelete) {
+    /** 주고받은 글을 그린다. 내가 보낸 글에는 「지우기」, 학생이 알린 숙제에는 확인 단추. onDelete(id), onCheck(id, 결과). 학생 앱과 원장용 앱이 같이 쓴다. */
+    drawLetters(box, list, onDelete, onCheck) {
       box.replaceChildren(...list.map(m => {
         const li = document.createElement('li'), meta = document.createElement('small');
         li.className = 'sc-msg is-' + (m.mine ? 'me' : 'codi');
@@ -410,14 +481,30 @@
           meta.append(' ', x);
         }
         li.append(meta);
+        if (onCheck && m.task === 'HOMEWORK' && !m.mine && !m.result) {
+          const row = document.createElement('div');
+          row.className = 'sc-check-row';
+          for (const [result, label] of [['DONE', '확인'], ['PARTIAL', '덜 했음']]) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'na-btn' + (result === 'DONE' ? '' : ' is-line'); b.textContent = label;
+            b.addEventListener('click', () => { row.querySelectorAll('button').forEach(x => { x.disabled = true; }); onCheck(m.id, result); });
+            row.append(b);
+          }
+          li.append(row);
+        }
         return li;
       }));
+    },
+
+    /** 숙제 상태 한 마디. */
+    homeworkState(state, teacher) {
+      return { TOLD: teacher ? '다 했다고 알렸어요' : '선생님께 알렸어', DONE: '확인 끝', PARTIAL: teacher ? '덜 했음' : '조금 더 해 오기' }[state] || '';
     },
 
     /** 글 아래 작은 줄: 12월 24일 18:05 · 읽음. */
     letterMeta(m) {
       const at = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(m.at || '');
-      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
+      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.task === 'HOMEWORK' && m.result ? (m.result === 'DONE' ? '숙제 확인' : '숙제 덜 함') : m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
     },
 
     /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
@@ -1790,7 +1877,15 @@
   const drawLetters = list => SC.drawLetters($('scLetterLog'), list,
     id => call('/messages/' + id, { method: 'DELETE' }).then(drawLetters).catch(e => status(e.message)));
   function loadLetters() {
-    if (home && home.consented) call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ });
+    if (!home || !home.consented) return;
+    call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ });
+    call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ });
+  }
+  function showHomework(h) {
+    $('scHomework').hidden = !h.text;
+    $('scHomeworkText').textContent = h.text || '';
+    $('scHomeworkDone').hidden = Boolean(h.state);
+    $('scHomeworkState').textContent = SC.homeworkState(h.state);
   }
 
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
@@ -1905,6 +2000,12 @@
     $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
     $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
     $('scDayLogFix').addEventListener('click', fixLog);
+    $('scHomeworkDone').addEventListener('click', async e => {
+      e.target.disabled = true;
+      try { showHomework(await call('/messages/homework', { method: 'POST' })); drawLetters(await call('/messages')); status(''); }
+      catch (err) { status(err.message); }
+      finally { e.target.disabled = false; }
+    });
     $('scLetterForm').addEventListener('submit', async e => {
       e.preventDefault();
       const body = $('scLetterText').value.trim(), button = e.target.querySelector('.sc-send');
@@ -1959,73 +2060,13 @@
       ask($('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED', text);
       delete $('scText').dataset.voice;
     });
-    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
-    const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    let listenMode = SC.listenMode(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), Boolean(Speech), hasRecorder);
-    let listening = null;
-    let taping = null; // 녹음 중인 말 한 번: { finish }
-    let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
-    /** 한 번 누르면 녹음, 다시 누르면 글로 바꾼다. 1분이 지나면 스스로 끝낸다. */
-    const tape = async (button, box, onText) => {
-      if (taping) { taping.finish(); return; }
-      if (tapeBusy) return;
-      tapeBusy = true;
-      const rec = SC.recording(getStream, window.MediaRecorder);
-      const fail = code => { status(SC.speechError(code)); box.focus(); };
-      try { await rec.start(); }
-      catch (e) {
-        tapeBusy = false;
-        const name = (e && e.name) || 'Error';
-        // 학생이 화면 글만 보여 줘도 까닭을 알 수 있게 오류 이름을 붙인다.
-        status(SC.speechError(name === 'NotAllowedError' ? 'denied' : 'unsupported') + ' (' + name + ')');
-        box.focus();
-        return;
-      }
-      button.classList.add('is-on');
-      status('듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.');
-      const finish = async () => {
-        clearTimeout(limit);
-        taping = null;
-        button.classList.remove('is-on');
-        status('글로 바꾸고 있어…');
-        try {
-          const blob = await SC.speechFile(await rec.stop(), window.OfflineAudioContext || window.webkitOfflineAudioContext);
-          const got = blob ? await call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }) : null;
-          const text = String((got && got.text) || '').trim();
-          if (!text) { fail('no-speech'); return; }
-          status('');
-          onText(text);
-        } catch (e) { status(e.message || SC.speechError('no-speech')); }
-        finally { tapeBusy = false; }
-      };
-      const limit = setTimeout(finish, 60000);
-      taping = { finish };
-    };
-    const listen = (button, box, onText) => {
-      if (listenMode === 'record') { tape(button, box, onText); return; }
-      const fail = code => {
-        if (hasRecorder && ['service-not-allowed', 'not-allowed', 'unsupported', 'language-not-supported', 'network'].includes(code)) {
-          listenMode = 'record'; // 음성 인식이 막힌 기기는 녹음으로 바꾼다.
-          status('마이크를 한 번 더 눌러 줘.');
-          return;
-        }
-        status(SC.speechError(code)); box.focus();
-      };
-      if (listening) { listening.abort(); listening = null; }
-      try {
-        const rec = new Speech();
-        listening = rec;
-        rec.lang = 'ko-KR';
-        rec.onresult = ev => { status(''); onText(ev.results[0][0].transcript); };
-        rec.onend = () => { if (listening === rec) listening = null; };
-        rec.onerror = ev => { if (ev && ev.error === 'aborted') return; fail(ev && ev.error); };
-        rec.start();
-      } catch (err) { fail('unsupported'); }
-    };
-    if (listenMode !== 'none') {
+    const mic = SC.mic(status, blob => call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }));
+    const listen = mic.listen;
+    if (mic.usable) {
       $('scDayLogMic').hidden = false;
       $('scDayLogMic').addEventListener('click', () => listen($('scDayLogMic'), $('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
+      $('scLetterMic').hidden = false;
+      $('scLetterMic').addEventListener('click', () => listen($('scLetterMic'), $('scLetterText'), t => { $('scLetterText').value = ($('scLetterText').value + ' ' + t).trim(); }));
       $('scMic').hidden = false;
       $('scMic').addEventListener('click', () => listen($('scMic'), $('scText'), t => { $('scText').value = t; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); }));
     }

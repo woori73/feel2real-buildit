@@ -44,8 +44,8 @@ public class StudentCodiMessages {
 
   public record Send(String body) {}
 
-  /** mine = 보는 사람이 보낸 글. read = 받은 쪽이 읽었는가. */
-  public record View(Long id, boolean mine, String body, String at, boolean read) {}
+  /** mine = 보는 사람이 보낸 글. read = 받은 쪽이 읽었는가. task = 알린 일(HOMEWORK), result = 학원이 확인한 결과. */
+  public record View(Long id, boolean mine, String body, String at, boolean read, String task, String result) {}
 
   @GetMapping
   @Transactional
@@ -80,7 +80,7 @@ public class StudentCodiMessages {
     var recent = new ArrayList<>(messages.findTop100ByBusinessIdAndStudentIdOrderByMessageIdDesc(businessId, studentId));
     Collections.reverse(recent);
     return recent.stream().map(m -> new View(m.getMessageId(), m.isFromAcademy() == academy, m.getBody(),
-        m.getCreatedAt().toString(), m.getReadAt() != null)).toList();
+        m.getCreatedAt().toString(), m.getReadAt() != null, m.getTaskKind(), m.getTaskResult())).toList();
   }
 
   @Transactional

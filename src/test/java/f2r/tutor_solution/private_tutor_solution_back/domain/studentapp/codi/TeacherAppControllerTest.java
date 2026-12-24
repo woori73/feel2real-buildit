@@ -37,7 +37,8 @@ class TeacherAppControllerTest {
   private final StudentCodiPush push = mock(StudentCodiPush.class);
   private final StudentInvites invites = mock(StudentInvites.class);
   private final AssistantRoomService rooms = mock(AssistantRoomService.class);
-  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L);
+  private final StudentCodiHomework homework = mock(StudentCodiHomework.class);
+  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L, homework);
 
   @BeforeEach
   void academyWithTwoAppStudents() {
@@ -130,5 +131,17 @@ class TeacherAppControllerTest {
     assertThatThrownBy(() -> api.feedback(owner, new TeacherAppController.Feedback(" ", "r-2"))).isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> api.feedback(stranger, new TeacherAppController.Feedback("글", "r-3"))).isInstanceOf(ResponseStatusException.class);
     verifyNoInteractions(rooms);
+  }
+
+  @Test
+  void givenToldHomework_whenChecking_thenOnlyOwnStudentIsRecorded() {
+    // given
+    var done = new TeacherAppController.Check("DONE");
+    // when
+    api.checkHomework(owner, 4L, 9L, 3L, done);
+    // then
+    verify(homework).check(3L, 4L, 9L, "DONE");
+    assertThatThrownBy(() -> api.checkHomework(owner, 77L, 9L, 3L, done)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> api.glance(owner, 77L, 3L)).isInstanceOf(ResponseStatusException.class);
   }
 }
