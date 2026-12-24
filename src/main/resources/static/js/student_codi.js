@@ -165,6 +165,23 @@
     },
 
     /** 재원생 앱과 같은 시험·해설 화면 주소(naesin_app.js NA.runUrl·reviewUrl과 같음). */
+    /** 개념 정리 카드의 글(마크다운). [[핵심어]]는 굵게, 표는 표로. */
+    topicText(t) {
+      const clean = s => String(s == null ? '' : s).replace(/\[\[/g, '**').replace(/\]\]/g, '**');
+      const list = rows => (rows || []).map(r => '- ' + clean(r)).join('\n');
+      const table = (t.table || []).filter(r => r.length);
+      return [clean(t.line), list(t.points),
+        table.length ? table.map((r, i) => '| ' + r.map(c => clean(c)).join(' | ') + ' |'
+          + (i ? '' : '\n|' + r.map(() => ' --- |').join(''))).join('\n') : '',
+        t.example ? '**보기** ' + clean(t.example.q) + '\n' + clean(t.example.step) + '\n답 ' + clean(t.example.answer) : '',
+        (t.traps || []).length ? '**자주 틀리는 곳**\n' + list(t.traps) : ''].filter(Boolean).join('\n\n');
+    },
+    /** 배정받은 자료의 보기 단추. 정답이 든 화면은 서버가 시험을 낸 뒤에만 알려 준다. */
+    sheetButtons(s) {
+      const url = '/api/naesintest/app/packs/' + encodeURIComponent(s.packId);
+      return [s.guide ? { label: s.wide ? '해설서 보기' : '해설·정답 보기', url } : null,
+        s.workbook ? { label: '문제지·정답 보기', url: url + '/workbook' } : null].filter(Boolean);
+    },
     naesinScreen(kind) { return !kind || kind === 'NAESIN' || kind === 'STUDYPACK'; },
     runUrl(kind, attemptId) {
       const base = SC.naesinScreen(kind) ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
@@ -195,7 +212,7 @@
         else if (e.assignmentId && !e.available) action = { kind: 'none', label: '응시 기간 외' };
         else action = { kind: 'start', label: e.attempts ? '다시 풀기' : '시험 보기', examCode: e.examCode,
           assignmentId: e.assignmentId || null, examKind: e.kind };
-        rows.push({ title: e.title, meta: meta.join(' · '), action });
+        rows.push({ examCode: e.examCode, title: e.title, meta: meta.join(' · '), action });
       });
       return rows;
     },
@@ -876,8 +893,82 @@
     if (start + 5 < list.length) addNext($('scLog').lastElementChild, '다음 5문제', () => { openWrongNotes(start + 5); return true; });
   }
 
+  /** 개념 정리 카드. O·X의 답은 학생이 고른 뒤에 보여 준다. */
+  function addTopic(t) {
+    const li = document.createElement('li');
+    li.className = 'sc-msg is-codi sc-tool sc-topic';
+    const box = document.createElement('details');
+    box.innerHTML = '<summary>📘 ' + SC.esc(t.title) + '<small>' + SC.esc(t.unit) + '</small></summary>';
+    const body = document.createElement('div');
+    showAnswer(body, SC.topicText(t));
+    box.appendChild(body);
+    (t.ox || []).forEach(o => {
+      const q = document.createElement('div');
+      q.className = 'sc-topic-ox';
+      const text = document.createElement('div');
+      showAnswer(text, 'O·X ' + o.text);
+      const row = document.createElement('div');
+      row.className = 'sc-chips';
+      [true, false].forEach(v => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sc-chip'; b.textContent = v ? 'O' : 'X';
+        b.addEventListener('click', () => {
+          row.querySelectorAll('button').forEach(x => { x.disabled = true; });
+          b.setAttribute('aria-pressed', 'true');
+          const res = document.createElement('div');
+          showAnswer(res, (v === o.right ? '⭕ 맞았어' : '❌ 정답은 ' + (o.right ? 'O' : 'X')) + '\n' + (o.why || ''));
+          q.appendChild(res);
+        });
+        row.appendChild(b);
+      });
+      q.append(text, row);
+      box.appendChild(q);
+    });
+    li.appendChild(box);
+    $('scLog').appendChild(li);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  function addSheetCard(card) {
+    const li = document.createElement('li');
+    li.className = 'sc-msg is-codi sc-tool';
+    li.innerHTML = '<p>' + SC.esc(card.summary) + '</p>';
+    const row = document.createElement('div');
+    row.className = 'sc-row sc-tool-actions';
+    SC.sheetButtons(card.sheet).forEach(b => addButton(row, b.label, () => openSheet(b.url, card.sheet), true));
+    li.appendChild(row);
+    $('scLog').appendChild(li);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** 해설서·문제지를 앱 안에서 연다(닫기 단추로 돌아온다). 영어 자료는 인쇄 폭(751px)이라 화면에 맞춰 줄이고 「크게」로 키운다. */
+  function openSheet(url, sheet) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'sc-sheet';
+    dlg.innerHTML = '<div class="sc-sheet-bar"><b>' + SC.esc(sheet.title) + '</b></div><div class="sc-sheet-view"><iframe title="자료"></iframe></div>';
+    const bar = dlg.firstChild, view = dlg.lastChild, frame = view.firstChild;
+    let big = false;
+    const fit = () => {
+      view.style.overflow = big ? 'auto' : 'hidden'; // 맞춤 화면은 자료 안에서만 넘긴다
+      const scale = sheet.wide && !big ? Math.min(1, view.clientWidth / 760) : 1;
+      frame.style.width = sheet.wide ? Math.max(760, view.clientWidth / scale) + 'px' : '100%';
+      frame.style.height = view.clientHeight / scale + 'px';
+      frame.style.transform = 'scale(' + scale + ')';
+    };
+    if (sheet.wide) addButton(bar, '크게', e => { big = !big; e.currentTarget.textContent = big ? '화면에 맞춤' : '크게'; fit(); }, true);
+    addButton(bar, '닫기', () => dlg.close());
+    dlg.addEventListener('close', () => { window.removeEventListener('resize', fit); dlg.remove(); });
+    window.addEventListener('resize', fit);
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    fit();
+    frame.src = url;
+  }
+
   function addToolCard(card) {
     if (card.type === 'PRACTICE') { addPractice(card); return; }
+    if (card.type === 'STUDY_TOPIC') { addTopic(card.topic || {}); return; }
+    if (card.type === 'STUDY_SHEET') { addSheetCard(card); return; }
     const buttons = SC.cardButtons(card, intentsReady());
     if (!buttons.length && card.type !== 'PHONE_ACTION') return;
     const li = document.createElement('li');
@@ -1212,6 +1303,12 @@
       addButton(state, '다시 불러오기', loadExams);
       return;
     }
+    let sheets = [];
+    try { // 자료 목록을 못 읽어도 시험 목록은 그대로 보인다
+      const res = await fetch('/api/naesintest/app/packs', { credentials: 'same-origin', cache: 'no-store' });
+      if (res.ok) sheets = await res.json();
+    } catch (e) { /* 자료 단추만 빠진다 */ }
+    if (turn !== examsLoad) return;
     state.textContent = '아직 배정된 시험이 없어요.';
     SC.examRows(me).forEach(row => {
       const li = document.createElement('li');
@@ -1219,6 +1316,8 @@
       li.innerHTML = '<b>' + SC.esc(row.title) + '</b><p>' + SC.esc(row.meta) + '</p>';
       if (row.action.kind === 'none') li.insertAdjacentHTML('beforeend', '<p class="sc-tip">' + SC.esc(row.action.label) + '</p>');
       else addButton(li, row.action.label, () => openExam(row.action));
+      sheets.filter(s => s.examCode === row.examCode).forEach(s =>
+        SC.sheetButtons(s).forEach(b => addButton(li, b.label, () => openSheet(b.url, s), true)));
       ul.appendChild(li);
     });
     SC.resultRows(me).forEach(row => {

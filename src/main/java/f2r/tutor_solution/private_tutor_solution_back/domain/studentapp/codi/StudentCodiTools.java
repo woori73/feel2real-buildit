@@ -12,6 +12,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.NaesinTestPageController;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentPhone;
@@ -59,11 +60,11 @@ public class StudentCodiTools {
               "query", Map.of("type", "string", "description", "시험 제목 일부(선택)")),
               "required", List.of(), "additionalProperties", false)),
       new CodiStudentModels.ToolSpec(MATERIALS,
-          "로그인한 학생 본인과 연결된 학습 자료를 봅니다(읽기만): 우리 학교 디지털 내신문제 회차(앱 링크), 학원 수업 범위와 숙제, 채점된 학습지. "
+          "로그인한 학생 본인과 연결된 학습 자료를 봅니다(읽기만): 학원이 보내 준 예상문제의 해설서·문제지, 우리 학교 디지털 내신문제 회차(앱 링크), 학원 수업 범위와 숙제, 채점된 학습지. "
               + "제목·짧은 요약·링크를 돌려줍니다. 시험 범위·숙제·우리 학교 자료를 물으면 이 도구로 확인하세요.",
           Map.of("type", "object", "properties", Map.of(
-              "kind", Map.of("type", "string", "enum", List.of("ALL", "SCHOOL", "LESSON", "GRADED"),
-                  "description", "SCHOOL=우리 학교 자료, LESSON=학원 수업 범위·숙제, GRADED=채점된 학습지. 말이 없으면 ALL"),
+              "kind", Map.of("type", "string", "enum", List.of("ALL", "PACK", "SCHOOL", "LESSON", "GRADED"),
+                  "description", "PACK=학원이 보낸 해설서·문제지(정답이 든 것은 시험을 낸 뒤에만 보임), SCHOOL=우리 학교 자료, LESSON=학원 수업 범위·숙제, GRADED=채점된 학습지. 말이 없으면 ALL"),
               "query", Map.of("type", "string", "description", "제목·범위 일부(선택)")),
               "required", List.of(), "additionalProperties", false)),
       new CodiStudentModels.ToolSpec(ATTEMPT_REVIEW,
@@ -90,6 +91,11 @@ public class StudentCodiTools {
   /** 문항 그림 읽기(my_attempt_review의 orderNo). 없으면 글만 돌려준다. */
   @Autowired(required = false)
   private StudentCodiItemImages itemImages;
+  /** 과목 개념 정리(study_topic)와 배정받은 자료 링크. 없으면 그 기능만 빠진다. */
+  @Autowired(required = false)
+  private StudentCodiTopics topics;
+  @Autowired(required = false)
+  private StudyPackAppExams packs;
 
   public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
       TpExamRepository tpExams, ObjectMapper json) {
@@ -105,6 +111,14 @@ public class StudentCodiTools {
     this.lessons = lessons;
     this.tpExams = tpExams;
     this.json = json;
+  }
+
+  void setTopics(StudentCodiTopics topics) {
+    this.topics = topics;
+  }
+
+  void setPacks(StudyPackAppExams packs) {
+    this.packs = packs;
   }
 
   void setItemImages(StudentCodiItemImages itemImages) {
@@ -137,7 +151,11 @@ public class StudentCodiTools {
 
     @Override
     public List<CodiStudentModels.ToolSpec> specs() {
-      return SPECS;
+      var open = topics == null ? List.<String>of() : topics.subjects(studentId);
+      if (open.isEmpty()) return SPECS;
+      var specs = new ArrayList<>(SPECS);
+      specs.add(StudentCodiTopics.spec(open));
+      return List.copyOf(specs);
     }
 
     @Override
@@ -162,6 +180,7 @@ public class StudentCodiTools {
           case MATERIALS -> materials(word(args, "kind", "ALL"), word(args, "query", ""));
           case ATTEMPT_REVIEW -> attemptReview(number(args, "attemptId"), number(args, "orderNo"));
           case LEARNING_RECORD -> learningRecord();
+          case StudentCodiTopics.TOOL -> topic(word(args, "query", ""), word(args, "subject", ""));
           case CodiStudentPhone.TOOL -> phone(args);
           default -> Map.of("error", "학생 코디에 없는 도구야.");
         };
@@ -177,6 +196,13 @@ public class StudentCodiTools {
       } catch (Exception e) {
         return "{\"error\":\"결과를 만들지 못했어.\"}";
       }
+    }
+
+    private Map<String, Object> topic(String query, String subject) {
+      if (topics == null) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
+      var found = topics.find(studentId, query, subject);
+      cards.addAll(found.cards());
+      return found.result();
     }
 
     private Map<String, Object> mockExams(String status, String query) {
@@ -355,6 +381,17 @@ public class StudentCodiTools {
 
     private Map<String, Object> materials(String kind, String query) {
       var out = new LinkedHashMap<String, Object>();
+      if (packs != null && ("ALL".equals(kind) || "PACK".equals(kind))) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (var s : packs.sheets(businessId, studentId)) {
+          if (!query.isBlank() && !s.title().contains(query)) continue;
+          rows.add(Map.of("title", s.title(), "guide", s.guide(), "workbook", s.workbook()));
+          cards.add(Map.of("type", "STUDY_SHEET", "summary", s.title(), "sheet", s));
+          if (rows.size() >= 5) break;
+        }
+        out.put("packs", rows);
+        if ("PACK".equals(kind)) return out;
+      }
       if ("ALL".equals(kind) || "SCHOOL".equals(kind)) {
         List<Map<String, Object>> rows = new ArrayList<>();
         List<Map<String, String>> links = new ArrayList<>();

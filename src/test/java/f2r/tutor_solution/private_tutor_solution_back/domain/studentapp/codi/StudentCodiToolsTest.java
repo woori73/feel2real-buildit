@@ -200,6 +200,28 @@ class StudentCodiToolsTest {
     verify(lessons, never()).studentBook(anyLong(), anyLong());
   }
 
+  @Test
+  @DisplayName("given 배정받은 해설서와 개념 정리 when 도구를 부르면 then 본인 자료 단추와 개념 카드가 나오고 O·X의 답은 모델에 가지 않는다")
+  void sheetsAndTopics() {
+    // given
+    var packs = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.class);
+    when(packs.sheets(BUSINESS, ME)).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.Sheet(
+            "p1", "PACK-p1", "가명고 예상문제", true, false, true)));
+    tools.setPacks(packs);
+    tools.setTopics(new StudentCodiTopics(new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyTopics(),
+        "", String.valueOf(ME)));
+    // when
+    String sheets = turn.run("student_materials", Map.of("kind", "PACK"));
+    String topic = turn.run("study_topic", Map.of("query", "기본량", "subject", "통합과학"));
+    // then
+    assertThat(sheets).contains("가명고 예상문제").doesNotContain("lessons");
+    assertThat(topic).contains("과학의 기본량").doesNotContain("\"ox\"");
+    assertThat(turn.specs()).extracting(s -> s.name()).contains("study_topic");
+    assertThat(turn.cards()).extracting(c -> c.get("type")).containsExactly("STUDY_SHEET", "STUDY_TOPIC");
+    verify(lessons, never()).studentBook(anyLong(), anyLong());
+  }
+
   private static String CodiStudentPhoneTool() {
     return f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentPhone.TOOL;
   }

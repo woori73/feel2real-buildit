@@ -38,6 +38,58 @@ public class StudyTopics {
     return search(pool, query);
   }
 
+  /**
+   * 학생 질문에 맞는 주제(재원생 코디, 2026-12-24). 여러 주제에 흔한 낱말은 가볍게, 여러 낱말이 함께 맞는 주제는 무겁게 본다.
+   * 질문의 낱말이 대부분 자료에 없으면 빈 목록이다(비슷해 보이는 다른 주제를 주지 않는다).
+   */
+  public List<JsonNode> best(String query, java.util.Collection<String> subjects, int max) {
+    var codes = subjects.stream().map(SUBJECTS::get).filter(java.util.Objects::nonNull).toList();
+    var pool = topics.stream().filter(t -> codes.contains(text(t, "subject"))).toList();
+    var total = new java.util.HashMap<JsonNode, double[]>();
+    int found = 0, missed = 0;
+    for (String raw : (query == null ? "" : query).split("[\\s,·/「」()]+")) {
+      String word = squash(raw);
+      if (word.isEmpty()) continue;
+      var hits = hits(pool, word);
+      for (String josa : JOSA) {
+        if (!hits.isEmpty()) break;
+        if (word.endsWith(josa) && word.length() > josa.length()) hits = hits(pool, word.substring(0, word.length() - josa.length()));
+      }
+      if (hits.isEmpty()) {
+        missed += word.length();
+        continue;
+      }
+      found += word.length();
+      double rare = 1 / Math.sqrt(hits.size());
+      hits.forEach((t, s) -> {
+        var sum = total.computeIfAbsent(t, k -> new double[2]);
+        sum[0] += s * rare;
+        sum[1]++;
+      });
+    }
+    if (total.isEmpty() || missed > found * 1.5) return List.of();
+    var ranked = pool.stream().filter(total::containsKey)
+        .sorted(Comparator.comparingDouble((JsonNode t) -> total.get(t)[0] * total.get(t)[1]).reversed()).limit(max).toList();
+    double top = total.get(ranked.getFirst())[0] * total.get(ranked.getFirst())[1];
+    return ranked.stream().filter(t -> total.get(t)[0] * total.get(t)[1] >= top * .4).toList();
+  }
+
+  private static final List<String> JOSA = List.of("이란", "에서", "의", "은", "는", "이", "가", "을", "를", "과", "와", "란");
+
+  private static Map<JsonNode, Integer> hits(List<JsonNode> pool, String word) {
+    var out = new LinkedHashMap<JsonNode, Integer>();
+    for (JsonNode t : pool) {
+      String title = squash(text(t, "title")), body = squash(t.path("points").toString() + t.path("table") + t.path("traps"));
+      int s = (title.equals(word) ? 6 : 0) + (title.contains(word) ? 12 : 0)
+          + (squash(text(t, "book") + text(t, "unit")).contains(word) ? 5 : 0) + (squash(text(t, "line")).contains(word) ? 4 : 0)
+          // 핵심어([[ ]])나 표 칸 하나가 통째로 그 낱말이면 그 주제에서 다루는 말이다
+          + (body.contains("[[" + word + "]]") || body.contains("\"" + word + "\"") ? 6 : 0)
+          + (body.replace("[[", "").replace("]]", "").contains(word) ? 3 : 0);
+      if (s > 0) out.put(t, s);
+    }
+    return out;
+  }
+
   private Map<String, Object> byIds(List<String> ids) {
     if (ids.size() > MAX_IDS) throw new IllegalArgumentException("한 번에 주제 " + MAX_IDS + "개까지 볼 수 있습니다.");
     var found = topics.stream().filter(t -> ids.contains(text(t, "id"))).toList();

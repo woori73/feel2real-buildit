@@ -58,7 +58,8 @@ public class StudyPackController {
     }
   }
 
-  private static ResponseEntity<byte[]> page(java.util.Optional<String> html) {
+  /** 재원생 앱의 자료 보기(StudentPackController)도 같은 보안 머리로 보낸다. */
+  public static ResponseEntity<byte[]> page(java.util.Optional<String> html) {
     return ResponseEntity.ok()
         .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
         .cacheControl(CacheControl.noStore().cachePrivate())

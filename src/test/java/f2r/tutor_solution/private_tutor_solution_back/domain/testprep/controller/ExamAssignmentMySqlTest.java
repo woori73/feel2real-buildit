@@ -226,6 +226,14 @@ class ExamAssignmentMySqlTest {
     var mine = response(mvc.perform(get(APP + "/me").cookie(app)).andExpect(status().isOk()).andReturn()).path("exams").get(0);
     assertThat(mine.path("examCode").asText()).isEqualTo(code);
     assertThat(mine.path("kind").asText()).isEqualTo("STUDYPACK");
+    // 내기 전에는 정답이 든 문제지를 열 수 없고, 다른 학생은 해설서도 열 수 없다
+    String sheet = APP + "/packs/" + packId;
+    mvc.perform(get(sheet).cookie(app)).andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+            .string("Content-Security-Policy", org.hamcrest.Matchers.startsWith("sandbox")))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Frame-Options", "SAMEORIGIN"));
+    mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isNotFound());
+    mvc.perform(get(sheet).cookie(app(other, outsider))).andExpect(status().isNotFound());
     // 휴대폰 알림이 읽는 「풀 문제」에는 낼 때까지만 있다
     assertThat(packs.waiting(own.id(), first.getStudentId())).hasSize(1);
     assertThat(packs.waiting(other.id(), outsider.getStudentId())).isEmpty();
@@ -236,6 +244,7 @@ class ExamAssignmentMySqlTest {
     long question = attempt.path("questions").get(0).path("questionId").asLong();
     long attemptId = attempt.path("attemptId").asLong();
     submit(app, attemptId, List.of(Map.of("questionId", question, "answerText", "B")));
+    mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isOk());
     assertThat(review(app, attemptId).path("items").get(0).path("isCorrect").asBoolean()).isTrue();
     assertThat(packs.waiting(own.id(), first.getStudentId())).isEmpty();
     String before = review(app, attemptId).toString();
@@ -271,8 +280,8 @@ class ExamAssignmentMySqlTest {
 
   private String studyPack(Long academy, Long user, String sample) throws Exception {
     String id = UUID.randomUUID().toString();
-    jdbc.update("insert into study_packs(pack_id,academy_id,user_id,subject,title,school,input_hash,input_json,guide_html,created_at)"
-            + " values(?,?,?,'ENGLISH','견본 예상문제','',?,?,'<p>견본</p>',now())", id, academy, user,
+    jdbc.update("insert into study_packs(pack_id,academy_id,user_id,subject,title,school,input_hash,input_json,guide_html,workbook_html,created_at)"
+            + " values(?,?,?,'ENGLISH','견본 예상문제','',?,?,'<p>해설서</p>','<p>문제지</p>',now())", id, academy, user,
         UUID.randomUUID().toString().replace("-", "").repeat(2),
         java.nio.file.Files.readString(java.nio.file.Path.of(".claude/skills/codi-passage-guide/tests/" + sample)));
     return id;
