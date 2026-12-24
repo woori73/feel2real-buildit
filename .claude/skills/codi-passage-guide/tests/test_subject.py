@@ -156,3 +156,36 @@ def test_given_comma_after_formula_when_drawn_then_kept_on_same_line():
     out = subject.rich("상수 $a$, $b$의 값")
     # then
     assert "</math>,</span>" in out and "</math>의</span>" in out
+
+
+def test_given_concept_drills_when_built_then_answers_only_in_key():
+    # given / when
+    parts = subject.document(SAMPLE).split('<section class="sj')
+    work, key = parts[2], parts[4]
+    # then
+    assert "막힘없이" in work and "쓸 개념" in work and "②" in work
+    assert "중근을 가진다" not in work and "구간마다 나누어" not in work
+    assert "<b>② 정적분과 넓이</b>" in key and "중근을 가진다" in key and "구간마다 나누어" in key
+
+
+@pytest.mark.parametrize("block, told", [
+    ({"pick": {"from": ["가", "나"], "items": [{"ask": "?", "answer": ["가"], "why": "."}, {"ask": "?", "answer": ["나"], "why": "."}]}}, "개념 3~10개"),
+    ({"pick": {"from": ["가", "나", "다"], "items": [{"ask": "?", "answer": ["라"], "why": "."}, {"ask": "?", "answer": ["나"], "why": "."}]}}, "1번: answer"),
+    ({"pick": {"from": ["가", "나", "다"], "items": [{"ask": "?", "answer": ["가"], "why": "."}, {"ask": "?", "answer": ["나"]}]}}, "2번: 문제나"),
+    ({"pick": {"from": ["가", "나", "다"], "items": [{"ask": "?", "answer": ["가"], "why": "."}, {"ask": "!", "answer": ["가"], "why": "."}]}}, "섞어야"),
+    ({"recall": [{"topic": "주제"}]}, "백지 설명 1번"),
+])
+def test_given_broken_concept_drill_when_checked_then_told(block, told):
+    # given
+    d = {**SAMPLE, "workbook": [block]}
+    # when
+    problems = subject.check(d)
+    # then
+    assert len(problems) == 1 and told in problems[0]
+
+
+def test_given_workbook_without_drills_when_checked_then_still_passes():
+    # given
+    d = {**SAMPLE, "workbook": SAMPLE["workbook"][:2], "wbkey": None}
+    # when / then
+    assert subject.check(d) == [] and "워크북 정답" not in subject.document(d)
