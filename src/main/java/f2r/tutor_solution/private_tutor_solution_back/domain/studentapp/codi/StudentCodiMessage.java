@@ -57,6 +57,10 @@ public class StudentCodiMessage {
   @Column(name = "task_result", length = 20)
   private String taskResult;
 
+  /** 코디가 쓴 글(V1275). 학원 쪽 글로 두어 학생에게 안 읽은 글로 세고, 화면에는 코디로 보인다. */
+  @Column(name = "by_codi", nullable = false)
+  private boolean byCodi;
+
   StudentCodiMessage(Long businessId, Long studentId, boolean fromAcademy, String body, LocalDateTime now) {
     this.businessId = businessId;
     this.studentId = studentId;
@@ -69,6 +73,14 @@ public class StudentCodiMessage {
     this.taskKind = kind;
     this.taskRefId = refId;
     return this;
+  }
+
+  /** 학생이 방금 쓴 글에 이어지는 답이라 휴대폰 알림은 따로 보내지 않는다. */
+  static StudentCodiMessage fromCodi(Long businessId, Long studentId, String body, LocalDateTime now) {
+    var m = new StudentCodiMessage(businessId, studentId, true, body, now);
+    m.byCodi = true;
+    m.notifiedAt = now;
+    return m;
   }
 
   void checked(String result) { taskResult = result; }
