@@ -1287,6 +1287,7 @@ public class McpGateway {
             + " guide(지문 분석), 필요하면 profile(받은 기출에서 확인한 출제 방식)과 pack(문항)을 직접 써서 넘기세요. 서버는 검사와 조판만 합니다."
             + " 지문과 기출은 사용자가 준 것만 쓰고, 기출 문장은 문항에 옮기지 않습니다. 학생 이름·연락처는 넣지 않습니다."
             + " ok=false면 problems를 고쳐 다시 부릅니다."
+            + " 「한글 파일로 줘」면 결과의 examHwpxUrl(문제지)·answerHwpxUrl(정답·해설)을 줍니다. 2단 시험지로 조판된 HWPX입니다."
             + " 고칠 때는 packId와 바꿀 부분만 보냅니다. 「6번만 바꿔 줘」는 packId와 questions=[고친 6번 문항 전체]이고 changed에 달라진 문항이 옵니다."
             + " 이전 판은 그대로 남습니다."
             + " 수학·국어·통합사회·통합과학 단원은 guide 대신 sheet(subject, title, guide, workbook, wbkey, exam)를 넘기면 한 벌이 한 화면(guideUrl)으로 나옵니다."

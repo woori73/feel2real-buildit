@@ -204,6 +204,15 @@ class McpCodiOnboardingMySqlTest {
     assertThat(page.getHeader("Content-Security-Policy")).startsWith("sandbox").doesNotContain("allow-same-origin");
     open(owner, java.net.URI.create(edited.path("guideUrl").asText()).getPath()).andExpect(status.isOk());
     open(other, path).andExpect(status.isNotFound());
+    for (var made2 : java.util.List.of(edited, exam)) {
+      String hwpx = java.net.URI.create(made2.path("examHwpxUrl").asText()).getPath();
+      var file = open(owner, hwpx).andExpect(status.isOk()).andReturn().getResponse();
+      assertThat(file.getHeader("Content-Disposition")).startsWith("attachment").contains(".hwpx");
+      assertThat(new String(file.getContentAsByteArray(), 0, 80, java.nio.charset.StandardCharsets.ISO_8859_1))
+          .startsWith("PK").contains("mimetypeapplication/hwp+zip");
+      open(other, hwpx).andExpect(status.isNotFound());
+      open(owner, java.net.URI.create(made2.path("answerHwpxUrl").asText()).getPath()).andExpect(status.isOk());
+    }
     var anonymous = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
         .accept("text/html")).andReturn().getResponse();
     assertThat(anonymous.getRedirectedUrl()).startsWith("/?login=required&returnUrl=");
@@ -231,6 +240,7 @@ class McpCodiOnboardingMySqlTest {
     assertThat(made.path("ok").asBoolean()).isTrue();
     assertThat(made.path("subject").asText()).isEqualTo(sheet.path("subject").asText());
     assertThat(made.has("workbookUrl")).isFalse();
+    assertThat(made.has("examHwpxUrl")).as("그림이 든 문항은 아직 한글 파일이 없다").isFalse();
     assertThat(edited.path("changed").size()).isOne();
     assertThat(edited.path("changed").get(0).asText()).isEqualTo("1번 문항");
     assertThat(renamed.path("title").asText()).isEqualTo("새 제목");
