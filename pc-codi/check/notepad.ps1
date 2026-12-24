@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Out | Out-Null
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class CodiCheck {
@@ -14,6 +14,17 @@ public static class CodiCheck {
         var text = new StringBuilder(2000);
         if (edit != IntPtr.Zero) SendMessage(edit, 0x000D, (IntPtr)text.Capacity, text);
         return text.ToString();
+    }
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);
+    // 사람 손처럼 누르고, 끌 곳이 다르면 조금씩 옮긴 뒤 놓는다.
+    public static void Mouse(int x, int y, int toX, int toY) {
+        SetCursorPos(x, y); System.Threading.Thread.Sleep(200);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(100);
+        for (int i = 1; i <= 20 && (x != toX || y != toY); i++) {
+            SetCursorPos(x + (toX - x) * i / 20, y + (toY - y) * i / 20); System.Threading.Thread.Sleep(20);
+        }
+        mouse_event(4, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(500);
     }
 }
 "@
@@ -59,3 +70,97 @@ try {
     Write-Host "통과: 메모장에 한글이 적혔고 작업이 끝났습니다."
 }
 finally { Stop-Process $brain -ErrorAction SilentlyContinue }
+
+# 3. 사람처럼: 로그인 단추 → 브라우저 → 막대 끌기 → 막대 눌러 시키기 → 예전 메모를 두고 새로 쓰기 → 「끄기」. 첫 실사용(2026-12-24)에서 막힌 길 그대로 확인한다.
+function Find-Button($process, $name) {
+    $ui = [Windows.Automation.AutomationElement]
+    $and = New-Object Windows.Automation.AndCondition(
+        (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)),
+        (New-Object Windows.Automation.PropertyCondition($ui::NameProperty, $name)),
+        (New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))
+    for ($i = 0; $i -lt 20; $i++) {
+        foreach ($window in $ui::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)))) {
+            $button = $window.FindFirst("Descendants", $and)
+            if ($button -and -not $button.Current.IsOffscreen) { return $button }
+        }
+        Start-Sleep 1
+    }
+    Save-Screen "$Out/no-button.png"
+    Show-State $process
+    throw "「$name」 단추를 찾지 못했습니다."
+}
+function Get-CodiWindows($process) {
+    $ui = [Windows.Automation.AutomationElement]
+    $ui::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)))
+}
+function Show-State($process) {
+    $process.Refresh()
+    Write-Host "코디 꺼짐: $($process.HasExited)"
+    if ($process.HasExited) { Write-Host "끝난 값: $($process.ExitCode)"; return }
+    foreach ($window in Get-CodiWindows $process) {
+        Write-Host "창 「$($window.Current.Name)」 $($window.Current.BoundingRectangle)"
+        foreach ($part in $window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) {
+            Write-Host "  $($part.Current.ControlType.ProgrammaticName) 「$($part.Current.Name)」 $($part.Current.BoundingRectangle) 가려짐=$($part.Current.IsOffscreen)"
+        }
+    }
+}
+function Press($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+Remove-Item Env:BENSON_API_KEY, Env:BENSON_PROVIDER
+$port = 18766
+$env:CODI_TEST_SERVER = "http://127.0.0.1:$port"
+$brain = Start-Process python -ArgumentList @("$PSScriptRoot/fake_brain.py", $port, "`"$text`"") -PassThru -NoNewWindow -RedirectStandardOutput "$Out/person-brain.log" -RedirectStandardError "$Out/person-brain-error.log"
+$codi = $null
+try {
+    Start-Sleep 2
+    $codi = Start-Process $Exe -PassThru
+    $null = $codi.Handle
+    Press (Find-Button $codi "F2R로 로그인")
+    for ($i = 0; $i -lt 60 -and -not ((Get-Content "$Out/person-brain.log" -Raw -Encoding utf8) -match "열쇠를 줌"); $i++) { Start-Sleep 1 }
+    Start-Sleep 3
+    Save-Screen "$Out/signed-in.png"
+    # 로그인하면 글 쓰는 칸이 바로 열린다(화면 사진에는 찍히지 않는다). 닫으면 막대로 돌아온다.
+    # 브라우저가 키보드를 쥐고 있으므로 사람처럼 칸을 먼저 누른다.
+    $edit = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+    foreach ($window in Get-CodiWindows $codi) {
+        $box = $window.FindFirst("Descendants", $edit)
+        if ($box -and -not $box.Current.IsOffscreen) {
+            $at = $box.Current.BoundingRectangle
+            $bx = [int]($at.X + $at.Width / 2); $by = [int]($at.Y + $at.Height / 2)
+            [CodiCheck]::Mouse($bx, $by, $bx, $by)
+            [Windows.Forms.SendKeys]::SendWait("{ESC}")
+        }
+    }
+    $before = (Find-Button $codi "끄기").Current.BoundingRectangle
+    $x = [int]$before.X - 200; $y = [int]($before.Y + $before.Height / 2)
+    [CodiCheck]::Mouse($x, $y, $x - 100, $y + 250)
+    $after = (Find-Button $codi "끄기").Current.BoundingRectangle
+    Save-Screen "$Out/moved.png"
+    if ([Math]::Abs($after.X - $before.X + 100) -gt 8 -or [Math]::Abs($after.Y - $before.Y - 250) -gt 8) { throw "막대가 끈 자리로 가지 않았습니다($before → $after)." }
+    Write-Host "통과: 막대를 끌어 옮겼습니다."
+
+    # 원장 PC처럼 예전 메모가 열려 있다.
+    $memo = "$Out/memo.txt"
+    Set-Content $memo "예전 메모" -Encoding utf8
+    $null = Start-Process notepad $memo
+    Start-Sleep 3
+    [CodiCheck]::Mouse($x - 100, $y + 250, $x - 100, $y + 250)
+    Start-Sleep 1
+    Save-Screen "$Out/typing.png"
+    [Windows.Forms.SendKeys]::SendWait("메모장에 인사말을 적어 줘{ENTER}")
+    for ($i = 0; $i -lt 60 -and -not ([CodiCheck]::NotepadText().Contains($text)); $i++) { Start-Sleep 1 }
+    Start-Sleep 4
+    Save-Screen "$Out/after-work.png"
+    if (-not [CodiCheck]::NotepadText().Contains($text)) { Show-State $codi; throw "로그인한 뒤 시킨 일이 되지 않았습니다." }
+    if ([CodiCheck]::NotepadText().Contains("예전 메모") -or (Get-Content $memo -Raw -Encoding utf8).Trim() -ne "예전 메모") { throw "예전 메모에 덧붙여 썼습니다." }
+    Write-Host "통과: 로그인하고 시킨 일이 됐고, 예전 메모는 그대로입니다."
+    Press (Find-Button $codi "끄기")
+    if (-not $codi.WaitForExit(15000)) { throw "「끄기」를 눌러도 꺼지지 않습니다." }
+    Write-Host "통과: 「끄기」로 꺼졌습니다."
+}
+finally {
+    Get-Content "$Out/person-brain.log" -Encoding utf8
+    Stop-Process $brain -ErrorAction SilentlyContinue
+    if ($codi -and -not $codi.HasExited) { Stop-Process $codi }
+}

@@ -4,6 +4,7 @@ import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivoice.CodiDictation;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,14 +47,17 @@ class PcHandController {
   private final PcHandBrain brain;
   private final JwtTokenProvider tokens;
   private final AdminSessionValidator validator;
+  private final CodiDictation dictation;
   private final List<String> origins;
 
   PcHandController(PcHandCodes codes, PcHandBrain brain, JwtTokenProvider tokens, AdminSessionValidator validator,
+      CodiDictation dictation,
       @Value("${buildit.unified-assistant.allowed-origins:http://localhost:8080,https://feel2real.co.kr}") List<String> origins) {
     this.codes = codes;
     this.brain = brain;
     this.tokens = tokens;
     this.validator = validator;
+    this.dictation = dictation;
     this.origins = origins;
   }
 
@@ -108,6 +112,15 @@ class PcHandController {
     } catch (JwtException | IllegalArgumentException e) {
       return null;
     }
+  }
+
+  /** 말 한 번의 녹음(WAV)을 받아써 글만 돌려준다. 녹음은 메모리에서만 쓰고 글도 기록하지 않는다. */
+  @PostMapping("/api/pc-hand/dictation")
+  ResponseEntity<Map<String, String>> dictation(HttpServletRequest request) throws IOException {
+    if (owner(request) == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "코디에 다시 로그인해 주세요.");
+    byte[] audio = request.getInputStream().readNBytes(CodiDictation.MAX_BYTES + 1);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(Map.of("text", dictation.transcribe(audio, request.getContentType())));
   }
 
   /** 두뇌 통로: 모델은 서버가 정하고 답은 오는 대로 흘려보낸다. 로그에는 토큰 수만 남긴다. */

@@ -14,6 +14,7 @@ import com.sun.net.httpserver.HttpServer;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.codivoice.CodiDictation;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +53,7 @@ class PcHandControllerTest {
   final AdminSessionValidator validator = mock(AdminSessionValidator.class);
   final JwtTokenProvider tokens = new JwtTokenProvider(
       new JwtProperties("test-jwt-secret-must-be-at-least-32-bytes-long-for-hs256", 3600, "ACCESS_TOKEN", false, null));
+  final CodiDictation dictation = mock(CodiDictation.class);
   final PcHandCodes codes = new PcHandCodes(InstantSource.fixed(Instant.parse("2026-12-24T00:00:00Z")));
   final AuthenticatedPrincipal admin = new AuthenticatedPrincipal(1L, "boss", "ADMIN", "stamp");
   final AtomicReference<JsonNode> seen = new AtomicReference<>();
@@ -86,7 +88,7 @@ class PcHandControllerTest {
   }
 
   PcHandController controller(AnthropicClient with) {
-    return new PcHandController(codes, new PcHandBrain(with, "server-model"), tokens, validator, List.of("https://feel2real.co.kr"));
+    return new PcHandController(codes, new PcHandBrain(with, "server-model"), tokens, validator, dictation, List.of("https://feel2real.co.kr"));
   }
 
   MockHttpServletRequest call(String bearer, String body) {
@@ -134,6 +136,17 @@ class PcHandControllerTest {
     assertThatThrownBy(() -> controller.link(admin, new PcHandController.Link(80, "s".repeat(43), PcHandCodesTest.CHALLENGE), same))
         .isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> controller.link(admin, null, same)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenPcKey_whenSendingARecording_thenOnlyTheTextComesBack() throws Exception {
+    // given
+    when(dictation.transcribe(any(), org.mockito.ArgumentMatchers.eq("audio/wav"))).thenReturn("메모장 열어 줘");
+    var request = call(key(admin), "RIFF");
+    request.setContentType("audio/wav");
+    // when / then
+    assertThat(controller(client).dictation(request).getBody()).containsOnly(java.util.Map.entry("text", "메모장 열어 줘"));
+    assertThatThrownBy(() -> controller(client).dictation(call(null, "RIFF"))).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test

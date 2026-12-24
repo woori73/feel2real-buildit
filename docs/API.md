@@ -6832,6 +6832,7 @@ Windows 프로그램 「코디」가 F2R 로그인으로 두뇌를 쓴다. 처�
 | POST `/api/codi/pc/link` | (ADMIN, 같은 출처) 확인 단추. 2분 동안 한 번만 쓰는 코드를 만들어 `{url:"http://127.0.0.1:<port>/codi?code=…&state=…"}`를 준다. |
 | POST `/api/pc-hand/token` | (로그인 쿠키 없음) `{code, verifier}` → `{key:"f2rpc_…"}`. 틀리거나 지난 코드는 401. 열쇠는 이 통로에서만 쓸 수 있고 365일, 비밀번호를 바꾸면 무효. |
 | POST `/api/pc-hand/v1/messages` | `Authorization: Bearer f2rpc_…`. Messages API 본문을 그대로 넘기되 모델은 서버가 정한다(`codi.pc-hand.model`). 스트리밍은 그대로 전달. 본문 32MB까지. 오류는 `{"type":"error","error":{…}}` 모양의 400·401·413·502·503. 서버 기록은 토큰 수만. |
+| POST `/api/pc-hand/dictation` | `Authorization: Bearer f2rpc_…`, 본문은 녹음(`audio/wav`, 25MB까지) → `{text}`. 받아쓰기는 `/api/codi/dictation`과 같고 녹음·글을 저장하지 않는다. 열쇠가 틀리면 401. |
 
 ### 코디 내 폰 연결 (V1220, 2026-12-12)
 
