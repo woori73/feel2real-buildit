@@ -1,0 +1,36 @@
+/* 재원생 앱 「코디와 연습」. 색·글꼴은 naesin_app.css의 변수를 그대로 쓴다. */
+.sp-nav { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.sp-nav .na-link:only-child, .sp-nav [hidden] + .na-link { margin-left: auto; }
+.sp-unit { margin: 20px 0 8px; font-size: 15px; color: var(--na-sub); }
+.sp-topics { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sp-topics button { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px;
+  border: 1px solid var(--na-line); border-radius: 12px; background: var(--na-surface); color: var(--na-ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.sp-topics small { flex: none; font-weight: 500; color: var(--na-sub); }
+.sp-topics small.is-due { color: var(--na-alert); }
+.na-card.sp-note:not([open]) { padding-bottom: 12px; }
+.sp-note summary { min-height: 32px; font-weight: 700; cursor: pointer; }
+.sp-note li { margin: 8px 0; line-height: 1.7; }
+.sp-tags { display: flex; gap: 8px; margin: 0 0 12px; font-size: 13px; }
+.sp-tags span { padding: 4px 10px; border-radius: 999px; background: var(--na-accent-soft); color: var(--na-accent-press); font-weight: 600; }
+.na-card .sp-ask { margin: 0 0 16px; font-size: 18px; line-height: 1.9; color: var(--na-ink); }
+.sp-form { display: grid; grid-template-columns: auto 48px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.sp-form label { font-weight: 700; }
+.sp-form input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--na-field); border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; font-size: 18px; }
+.sp-form .na-btn { min-height: 48px; margin: 0; }
+.sp-form #spSign { padding: 0; }
+.sp-say { margin-top: 12px; line-height: 1.8; }
+.sp-say:empty { display: none; }
+.sp-say.is-right, .sp-say.is-wrong { padding: 12px 14px; border-radius: 12px; }
+.sp-say.is-right { background: #E8F5EC; }
+.sp-say.is-wrong { background: #FDF1EC; }
+.sp-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--na-accent-soft); line-height: 1.8; }
+.sp-box b { display: block; font-size: 13px; color: var(--na-accent-press); }
+.sp-picks { display: grid; gap: 8px; margin-top: 8px; }
+.sp-picks button { min-height: 48px; padding: 8px 14px; border: 1px solid var(--na-field); border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; text-align: left; cursor: pointer; }
+.sp-picks button.is-right { border-color: #2E7D46; background: #E8F5EC; }
+.sp-picks button.is-wrong { opacity: .55; }
+.sp-help { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.sp-help p { grid-column: 1 / -1; margin: 0; }
+.sp-help .na-btn { margin: 0; min-height: 48px; }
+.sp-next { width: 100%; min-height: 52px; margin-top: 16px; }
+.katex-display, .sp-ask .katex, .sp-say .katex, .sp-box .katex { max-width: 100%; }

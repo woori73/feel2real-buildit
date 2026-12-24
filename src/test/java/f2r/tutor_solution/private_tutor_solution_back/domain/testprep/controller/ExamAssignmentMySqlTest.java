@@ -84,7 +84,8 @@ import org.springframework.transaction.annotation.Transactional;
     "app.jwt.expiration-seconds=86400",
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false",
-    "app.kakao.share.javascript-key=synthetic-kakao-key"
+    "app.kakao.share.javascript-key=synthetic-kakao-key",
+    "buildit.student-codi.topic-subjects=수학"
 })
 class ExamAssignmentMySqlTest {
   private static final String API = "/api/tutor/easy/exam-assignments";
@@ -260,6 +261,47 @@ class ExamAssignmentMySqlTest {
     // when: 자료를 고치면 새 자료가 되고, 이미 푼 기록은 그대로다
     studyPack(own, "sample_pack.json");
     assertThat(review(app, attemptId).toString()).isEqualTo(before);
+  }
+
+  @Test
+  void givenTwoStudents_whenPractisingWithCodi_thenGradedAtOnceAndEachKeepsOwnRecord() throws Exception {
+    // given
+    Owner own = owner("practice");
+    var first = student("연습가나다");
+    var second = student("연습라마바");
+    clazz(own, "수학 연습 반", first, second);
+    Cookie app = app(own, first);
+    String url = APP + "/practice/";
+    mvc.perform(get("/naesintest/app/practice")).andExpect(status().isOk());
+    mvc.perform(get(APP + "/practice")).andExpect(status().isUnauthorized());
+    String id = response(mvc.perform(get(url + "math-06").cookie(app)).andExpect(status().isOk()).andReturn()).at("/item/id").asText();
+
+    // when: 틀리고, 단서를 보고, 맞힌다
+    var wrong = practice(app, url + id + "/answer", Map.of("again", false, "answer", 5));
+    var clue = practice(app, url + id + "/help", Map.of("again", false, "step", 1));
+    var right = practice(app, url + id + "/answer", Map.of("again", false, "answer", -1));
+
+    // then: 바로 까닭을 말하고, 한 번에 못 풀었으니 숫자를 바꾼 문제로 간다
+    assertThat(wrong.path("correct").asBoolean()).isFalse();
+    assertThat(wrong.path("say").asText()).contains("합은 빼야 해");
+    assertThat(clue.path("clue").asText()).isNotBlank();
+    assertThat(right.path("correct").asBoolean()).isTrue();
+    assertThat(right.at("/next/item/again").asBoolean()).isTrue();
+    mvc.perform(post(url + id + "/answer").cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"again\":false,\"answer\":-1}")).andExpect(status().isConflict());
+    mvc.perform(post(url + id + "/answer").cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"again\":true}")).andExpect(status().isBadRequest());
+    practice(app, url + id + "/answer", Map.of("again", true, "answer", -4));
+    assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString())
+        .contains("판별식과 근과 계수의 관계", "solvedWithHelp=1", "solvedAlone=0");
+    // 다른 학생에게는 아무 기록도 없다
+    assertThat(learning.build(own.id(), second.getStudentId(), false)).doesNotContainKey("practice");
+    assertThat(response(mvc.perform(get(url + "math-06").cookie(app(own, second))).andReturn()).at("/item/again").asBoolean()).isFalse();
+  }
+
+  private JsonNode practice(Cookie app, String url, Map<String, Object> body) throws Exception {
+    return response(mvc.perform(post(url).cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(body))).andExpect(status().isOk()).andReturn());
   }
 
   @Test

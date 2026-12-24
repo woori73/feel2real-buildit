@@ -7,6 +7,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.GradingView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WeaknessView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.StudentPracticeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamAssignment;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamAssignmentRepository;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>attempts: 최근 응시(TestPrep 세트·디지털 모의고사 모두) — 점수, 틀린 문항(번호·유형 태그·무응답/오답), 문항별 선생님 메모.</li>
  *   <li>assignedUnfinished: 배정됐지만 아직 제출하지 않은 시험(안 봄·푸는 중).</li>
+ *   <li>practice: 「코디와 연습」 단원별 지금 수준·혼자 푼 문제·도움받아 푼 문제·다시 풀 문제 수(연습한 단원만).</li>
  *   <li>withBook=true이면 학생부 채점 기록(앱 기록 제외)과 저장된 약점 정리도 넣는다(학생 코디용 — 원장 학생부에는 이미 있다).</li>
  * </ul>
  * 모든 조회는 사업체 번호와 학생 번호로 묶는다. 누가 이 학생을 볼 수 있는지는 부르는 쪽이 이미 확인했다
@@ -55,9 +57,11 @@ public class StudentLearningRecord {
   private final EasyLessonRecordService lessons;
   private final JdbcTemplate jdbc;
   private final ObjectMapper json;
+  private final StudentPracticeService practice;
 
   public StudentLearningRecord(StudentExamResultRepository results, StudentExamAssignmentRepository assignments,
-      TpExamRepository exams, ExamVersions versions, EasyLessonRecordService lessons, JdbcTemplate jdbc, ObjectMapper json) {
+      TpExamRepository exams, ExamVersions versions, EasyLessonRecordService lessons, JdbcTemplate jdbc, ObjectMapper json,
+      StudentPracticeService practice) {
     this.results = results;
     this.assignments = assignments;
     this.exams = exams;
@@ -65,6 +69,7 @@ public class StudentLearningRecord {
     this.lessons = lessons;
     this.jdbc = jdbc;
     this.json = json;
+    this.practice = practice;
   }
 
   /** 한 응시의 문항 번호 → 선생님 메모(채점 정정 이유 중 가장 최근 것). 본인 응시인지는 부르는 쪽이 확인한다. */
@@ -158,6 +163,8 @@ public class StudentLearningRecord {
     var out = new LinkedHashMap<String, Object>();
     out.put("attempts", attempts.size() > MAX_ATTEMPTS ? attempts.subList(0, MAX_ATTEMPTS) : attempts);
     out.put("assignedUnfinished", unfinished);
+    var drills = practice.summary(businessId, studentId);
+    if (!drills.isEmpty()) out.put("practice", drills);
     if (withBook) book(out, businessId, studentId);
     return out;
   }

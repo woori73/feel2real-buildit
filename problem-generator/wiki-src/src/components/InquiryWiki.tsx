@@ -6,6 +6,7 @@ import topics from '../data/inquiry.json'
 
 // 국어·수학·통합사회·통합과학 Wiki — 정리 글은 자체 작성(src/data/inquiry.json, 수학은 inquiry-math.json을 열 때 읽음), 교재 그림은 원장 작업 공간의 문제은행 칸에서만 읽는다.
 export type Topic = { id: string; subject: string; book: string; unit: string; title: string; line: string; points: string[]; table: string[][]; traps: string[]; ox: { text: string; right: boolean; why: string }[]; example?: { q: string; step: string; answer: string } }
+export type Drill = { id: string; topic: string; level: number; clue: string; first: string; main: { ask: string; solution: string; answer: number }; again: { ask: string; solution: string; answer: number } }
 type Figure = { bank_key: string; source_label: string; variant: { topic?: string; caption?: string; image?: string } | null }
 const ALL = topics as Topic[]
 export const SUBJECTS: [string, string][] = [['korean', '국어'], ['math', '수학'], ['science', '통합과학'], ['social', '통합사회']]
@@ -46,7 +47,15 @@ function Example({ item }: { item: NonNullable<Topic['example']> }) {
   return <><h3>바로 풀어 보기</h3><p className="inq-example"><Rich text={item.q} /> {open ? <span role="note"><Rich text={item.step} /> <b>답 <Rich text={item.answer} /></b></span> : <button onClick={() => setOpen(true)}>풀이와 답</button>}</p></>
 }
 
-export function TopicCard({ topic, hide, figures }: { topic: Topic; hide: boolean; figures: Figure[] }) {
+const LEVELS = ['', '기본', '실전', '심화']
+function DrillItem({ item }: { item: Drill }) {
+  const [open, setOpen] = useState(false)
+  return <li><p><b>{LEVELS[item.level]}</b> <Rich text={item.main.ask} /></p>{open
+    ? <div role="note"><p><b>단서</b> <Rich text={item.clue} /></p><p><Rich text={item.first} /></p><p><Rich text={item.main.solution} /></p><p><b>다시 풀기</b> <Rich text={item.again.ask} /></p><p><Rich text={item.again.solution} /></p></div>
+    : <button onClick={() => setOpen(true)}>단서와 풀이</button>}</li>
+}
+
+export function TopicCard({ topic, hide, figures, drills = [] }: { topic: Topic; hide: boolean; figures: Figure[]; drills?: Drill[] }) {
   const [head, ...rows] = topic.table
   return <article className="work-panel inq-topic" id={topic.id}>
     <p className="kicker">{topic.book} · {topic.unit}</p><h2>{topic.title}</h2><p className="inq-line"><Rich text={topic.line} /></p>
@@ -56,6 +65,7 @@ export function TopicCard({ topic, hide, figures }: { topic: Topic; hide: boolea
     {topic.example && <Example item={topic.example} />}
     <h3>자주 틀리는 곳</h3><ul className="inq-points inq-trap">{topic.traps.map(t => <li key={t}><Line text={t} hide={false} /></li>)}</ul>
     <h3>O·X로 확인</h3><ol className="inq-quiz">{topic.ox.map(o => <Quiz key={o.text} item={o} />)}</ol>
+    {drills.length > 0 && <><h3>코디와 연습</h3><ol className="inq-quiz inq-drill">{drills.map(d => <DrillItem key={d.id} item={d} />)}</ol></>}
   </article>
 }
 
@@ -65,8 +75,10 @@ export default function InquiryWiki({ onNavigate }: { onNavigate: (page: Page) =
   const [q, setQ] = useState('')
   const [hide, setHide] = useState(false)
   const [figures, setFigures] = useState<Figure[]>([])
+  const [drills, setDrills] = useState<{ items: Drill[]; mathml: Record<string, string> }>({ items: [], mathml: {} })
   const [math, setMath] = useState<{ topics: Topic[]; mathml: Record<string, string> }>({ topics: [], mathml: {} })
   useEffect(() => {
+    if (subject === 'math') import('../data/math-coach.json').then(m => setDrills(m.default as unknown as typeof drills)).catch(() => undefined)
     if (subject === 'math') import('../data/inquiry-math.json').then(m => setMath(m.default as unknown as typeof math)).catch(() => undefined)
   }, [subject])
   const mine = useMemo(() => subject === 'math' ? math.topics : ALL.filter(t => t.subject === subject), [subject, math])
@@ -80,7 +92,8 @@ export default function InquiryWiki({ onNavigate }: { onNavigate: (page: Page) =
       .then(d => { if (on) setFigures((d.items || []).filter((f: Figure) => f.variant?.image?.startsWith('data:image/'))) }).catch(() => undefined)
     return () => { on = false }
   }, [subject])
-  return <MathMl.Provider value={math.mathml}><section className="naesin-v1 inq">
+  const mathml = useMemo(() => ({ ...math.mathml, ...drills.mathml }), [math, drills])
+  return <MathMl.Provider value={mathml}><section className="naesin-v1 inq">
     <header>
       <div role="group" aria-label="Wiki 섹션">
         <button className="btn-ghost" onClick={() => onNavigate('state')}>[내신 Wiki]</button>
@@ -96,7 +109,7 @@ export default function InquiryWiki({ onNavigate }: { onNavigate: (page: Page) =
       <label>찾기<input value={q} onChange={e => setQ(e.target.value)} placeholder="음운 변동, 판별식, 엘니뇨" /></label>
       <button className={hide ? 'active' : ''} aria-pressed={hide} onClick={() => setHide(v => !v)}>{hide ? '핵심어 보기' : '핵심어 가리고 외우기'}</button>
     </div>
-    {shown.map(t => <TopicCard key={t.id} topic={t} hide={hide} figures={figures.filter(f => f.variant?.topic === t.id)} />)}
+    {shown.map(t => <TopicCard key={t.id} topic={t} hide={hide} figures={figures.filter(f => f.variant?.topic === t.id)} drills={drills.items.filter(d => d.topic === t.id)} />)}
     {!shown.length && (subject !== 'math' || math.topics.length > 0) && <div className="empty-state"><b>찾는 내용이 없습니다.</b><p>다른 낱말로 찾아 보세요.</p></div>}
   </section></MathMl.Provider>
 }

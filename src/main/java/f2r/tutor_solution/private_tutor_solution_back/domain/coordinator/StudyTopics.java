@@ -26,6 +26,7 @@ public class StudyTopics {
       + " 이 내용으로 해설과 문항을 새로 쓰고, 계산 문항은 답을 따로 계산해 확인하세요. 여기에 없는 내용은 있다고 하지 않습니다.";
 
   private final List<JsonNode> topics = load();
+  private final List<JsonNode> practice = practiceItems();
 
   /** ids가 있으면 그 주제 전체, query가 있으면 잘 맞는 주제, 둘 다 없으면 차례. */
   public Map<String, Object> find(String query, String subject, List<String> ids) {
@@ -94,7 +95,14 @@ public class StudyTopics {
     if (ids.size() > MAX_IDS) throw new IllegalArgumentException("한 번에 주제 " + MAX_IDS + "개까지 볼 수 있습니다.");
     var found = topics.stream().filter(t -> ids.contains(text(t, "id"))).toList();
     var have = found.stream().map(t -> text(t, "id")).toList();
-    return Map.of("topics", found, "notFound", ids.stream().filter(id -> !have.contains(id)).toList(), "note", NOTE);
+    var out = new LinkedHashMap<String, Object>(Map.of("topics", found, "notFound", ids.stream().filter(id -> !have.contains(id)).toList(), "note", NOTE));
+    var drills = practice.stream().filter(i -> have.contains(text(i, "topic"))).toList();
+    if (!drills.isEmpty()) {
+      out.put("practice", drills);
+      out.put("practiceNote", "답을 검산한 연습 문제입니다. level 1은 기본, 2는 실전, 3은 심화입니다. 문항을 만들 때 수준의 기준으로 삼고,"
+          + " 따로 말이 없으면 실전과 심화를 중심으로 새로 만듭니다. slips는 틀린 답과 그 까닭이라 해설과 오답 풀이에 씁니다.");
+    }
+    return out;
   }
 
   /** 과목을 고르면 주제 제목까지, 고르지 않으면 단원별 개수만 준다. */
@@ -128,7 +136,9 @@ public class StudyTopics {
           "note", "맞는 주제가 없습니다. 낱말을 줄여 다시 찾거나 subject만 넣어 차례를 보세요. 정리된 내용이 없다고 사용자에게 알리고, 새로 쓴다면 F2R 자료라고 하지 않습니다.");
     }
     return Map.of("topics", hits.stream().limit(FULL).map(Hit::topic).toList(),
-        "more", hits.stream().skip(FULL).limit(MORE).map(h -> brief(h.topic())).toList(), "note", NOTE);
+        "more", hits.stream().skip(FULL).limit(MORE).map(h -> brief(h.topic())).toList(),
+        "note", practice.stream().anyMatch(i -> hits.stream().limit(FULL).anyMatch(h -> text(h.topic(), "id").equals(text(i, "topic"))))
+            ? NOTE + " 이 단원은 id를 ids로 넘기면 검산한 연습 문제(practice)도 줍니다. 문제를 만들 때 수준의 기준으로 쓰세요." : NOTE);
   }
 
   private static int score(JsonNode t, String word) {
@@ -180,6 +190,22 @@ public class StudyTopics {
     var out = new ArrayList<JsonNode>();
     json.readTree(bytes("inquiry.json")).forEach(out::add);
     json.readTree(bytes("inquiry-math.json")).path("topics").forEach(out::add);
+    return List.copyOf(out);
+  }
+
+  /** 단원 하나. 없으면 null. */
+  public JsonNode topic(String id) {
+    return topics.stream().filter(t -> id.equals(text(t, "id"))).findFirst().orElse(null);
+  }
+
+  /** 재원생 앱 「코디와 연습」 문항. 학생에게는 답을 빼고 보낸다. */
+  public List<JsonNode> practice() {
+    return practice;
+  }
+
+  private static List<JsonNode> practiceItems() {
+    var out = new ArrayList<JsonNode>();
+    JsonMapper.builder().build().readTree(bytes("math-coach.json")).path("items").forEach(out::add);
     return List.copyOf(out);
   }
 

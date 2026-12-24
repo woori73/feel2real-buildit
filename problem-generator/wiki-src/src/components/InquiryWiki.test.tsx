@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import '@testing-library/jest-dom/vitest'
 import topics from '../data/inquiry.json'
 import math from '../data/inquiry-math.json'
-import InquiryWiki, { figureType, findTopics, splitKeywords, splitMath, type Topic } from './InquiryWiki'
+import coach from '../data/math-coach.json'
+import InquiryWiki, { TopicCard, figureType, findTopics, splitKeywords, splitMath, type Topic } from './InquiryWiki'
 
 const stub = (items: unknown[] = []) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -87,5 +88,30 @@ describe('국어·수학·통합사회·통합과학 Wiki', () => {
     fireEvent.click(screen.getByText('국어', { selector: 'button' }))
     // then
     expect(screen.getByText('독서론')).toBeInTheDocument()
+  })
+})
+
+describe('코디와 연습 문항', () => {
+  it('given 연습 문항, when 수식을 모으면, then 모두 그려진 수식이 있고 단원도 실제로 있다', () => {
+    // given
+    const ids = new Set((math.topics as { id: string }[]).map(t => t.id))
+    const table = coach.mathml as Record<string, string>
+    // when
+    const texts = coach.items.flatMap(i => [i.clue, i.first, i.conceptHint, ...i.concepts, ...[i.main, i.again].flatMap(t => [t.ask, t.solution, ...t.slips.map(s => s.say)])])
+    const missing = texts.flatMap(t => splitMath(t).filter((_, i) => i % 2)).filter(m => !table[m])
+    // then
+    expect(missing).toEqual([])
+    expect(coach.items.filter(i => !ids.has(i.topic))).toEqual([])
+  })
+
+  it('given 연습 문항이 있는 단원, when 풀이를 누르면, then 단서와 다시 풀 문제가 보인다', () => {
+    // given
+    const topic = (math.topics as unknown as Topic[])[5]
+    const drill = coach.items.filter(i => i.topic === topic.id).slice(0, 1)
+    render(<TopicCard topic={topic} hide={false} figures={[]} drills={drill} />)
+    // when
+    fireEvent.click(screen.getByText('단서와 풀이'))
+    // then
+    expect(screen.getByText('다시 풀기')).toBeInTheDocument()
   })
 })

@@ -1,0 +1,228 @@
+/* 재원생 앱 「코디와 연습」(/naesintest/app/practice). 채점·다음 문제는 서버가 정하고, 여기서는 보여 주기만 한다. */
+(function () {
+  'use strict';
+  const API = '/api/naesintest/app/practice';
+  const SP = {
+    /** 글을 글자·수식·굵은 글로 나눈다. 수식은 $...$, 핵심어는 [[...]]. */
+    parts(text) {
+      return String(text == null ? '' : text).split(/(\$[^$]+\$)/).filter(Boolean).flatMap(s => /^\$.+\$$/.test(s)
+        ? [{ kind: 'math', text: s.slice(1, -1) }]
+        : [{ kind: 'text', text: s }]);
+    },
+    /** 「-12」「−12」「1,200」을 정수로. 숫자가 아니면 null. */
+    readAnswer(raw) {
+      const s = String(raw == null ? '' : raw).trim().replace(/[−–]/g, '-').replace(/[,\s]/g, '');
+      return /^-?\d{1,7}$/.test(s) ? Number(s) : null;
+    },
+    flip(raw) {
+      const s = String(raw || '').trim().replace(/^[−–]/, '-');
+      return s.startsWith('-') ? s.slice(1) : '-' + s;
+    },
+    stateText(t) {
+      if (t.due > 0) return '다시 풀 문제 ' + t.due + '개';
+      return { NEW: '', ING: '푸는 중', DONE: '완료' }[t.state] || '';
+    }
+  };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = SP; return; }
+
+  const $ = id => document.getElementById(id);
+  let topic = null;
+  let item = null;
+  let next = null;
+
+  /** 핵심어가 수식을 감싼 때도 있어 [[ ]]는 굵은 글 시작·끝으로만 읽는다. */
+  function put(el, text) {
+    el.replaceChildren();
+    let into = el;
+    SP.parts(text).forEach(p => {
+      if (p.kind === 'math') {
+        const span = document.createElement('span');
+        try { window.katex.render(p.text, span, { throwOnError: false, output: 'htmlAndMathml' }); } catch (e) { span.textContent = p.text; }
+        into.appendChild(span);
+        return;
+      }
+      p.text.split(/(\[\[|\]\]|\n)/).forEach(s => {
+        if (s === '[[') { into = document.createElement('strong'); el.appendChild(into); }
+        else if (s === ']]') into = el;
+        else if (s === '\n') into.appendChild(document.createElement('br'));
+        else if (s) into.appendChild(document.createTextNode(s));
+      });
+    });
+  }
+
+  async function call(path, body) {
+    const res = await fetch(API + path, { method: body ? 'POST' : 'GET', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (res.status === 401) { location.href = '/student'; throw new Error('다시 들어와 줘.'); }
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) { /* 글로 온 안내 */ }
+    if (!res.ok) throw new Error((data && data.message) || (res.status < 500 && !data && text) || '잠시 뒤에 다시 해 줘.');
+    return data;
+  }
+
+  /** 답을 보내는 동안 단추를 잠가 두 번 눌리지 않게 한다. */
+  async function run(work) {
+    const buttons = Array.from(document.querySelectorAll('#spWork button, #spList button')).filter(b => !b.disabled);
+    buttons.forEach(b => { b.disabled = true; });
+    $('spStatus').textContent = '';
+    try { await work(); } catch (e) { $('spStatus').textContent = e.message; } finally { buttons.forEach(b => { b.disabled = false; }); }
+  }
+
+  function screen(work) {
+    $('spList').hidden = work;
+    $('spWork').hidden = !work;
+    $('spBack').hidden = !work;
+    window.scrollTo(0, 0);
+  }
+
+  async function showList() {
+    const data = await call('');
+    const box = $('spList');
+    box.replaceChildren();
+    data.units.forEach(u => {
+      const h = document.createElement('h2');
+      h.className = 'sp-unit'; h.textContent = u.unit;
+      const ul = document.createElement('ul');
+      ul.className = 'sp-topics';
+      u.topics.forEach(t => {
+        const b = document.createElement('button');
+        const state = document.createElement('small');
+        state.textContent = SP.stateText(t);
+        if (t.due > 0) state.className = 'is-due';
+        b.type = 'button';
+        b.append(t.title, state);
+        b.addEventListener('click', () => go(t.id));
+        const li = document.createElement('li');
+        li.appendChild(b); ul.appendChild(li);
+      });
+      box.append(h, ul);
+    });
+    screen(false);
+  }
+
+  function go(id) {
+    history.pushState(null, '', id ? '?topic=' + encodeURIComponent(id) : location.pathname);
+    return run(route);
+  }
+
+  async function route() {
+    const id = new URLSearchParams(location.search).get('topic');
+    if (!id) return showList();
+    show(await call('/' + encodeURIComponent(id)));
+  }
+
+  function show(view) {
+    topic = view.topic;
+    item = view.item || null;
+    next = null;
+    $('spTitle').textContent = topic.title + ' 개념 다시 보기';
+    const line = document.createElement('p');
+    put(line, topic.line);
+    const ul = document.createElement('ul');
+    topic.points.forEach(p => { const li = document.createElement('li'); put(li, p); ul.appendChild(li); });
+    $('spConcept').replaceChildren(line, ul);
+    $('spCard').hidden = !item;
+    $('spDone').hidden = !!item;
+    if (item) showItem();
+    else {
+      const b = $('spNextTopic');
+      b.hidden = !view.nextTopic;
+      if (view.nextTopic) { b.textContent = '다음 단원 · ' + view.nextTopic.title; b.onclick = () => go(view.nextTopic.id); }
+    }
+    screen(true);
+  }
+
+  function showItem() {
+    $('spKind').textContent = item.kind;
+    $('spLevel').textContent = item.level;
+    put($('spAsk'), item.ask);
+    $('spAnswer').value = '';
+    say('', '');
+    $('spHelps').replaceChildren();
+    $('spHelpRow').querySelectorAll('button').forEach(b => { b.hidden = false; });
+    showHelp(item.help);
+    $('spForm').hidden = false;
+    $('spHelpRow').hidden = false;
+    $('spNext').hidden = true;
+  }
+
+  function say(text, mood) {
+    $('spSay').className = 'sp-say' + (mood ? ' is-' + mood : '');
+    put($('spSay'), text);
+  }
+
+  function box(label, text) {
+    const div = document.createElement('div');
+    const b = document.createElement('b');
+    const p = document.createElement('div');
+    div.className = 'sp-box'; b.textContent = label;
+    put(p, text);
+    div.append(b, p);
+    $('spHelps').appendChild(div);
+    return div;
+  }
+
+  function hideStep(step) { $('spHelpRow').querySelector('[data-step="' + step + '"]').hidden = true; }
+
+  function showHelp(h) {
+    if (h.clue) { box('단서', h.clue); hideStep(1); }
+    if (h.concepts) {
+      const div = box('이 문제에 쓸 개념은?', '');
+      const picks = document.createElement('div');
+      picks.className = 'sp-picks';
+      h.concepts.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        put(b, c);
+        b.addEventListener('click', () => run(async () => {
+          const r = await call('/' + item.id + '/concept', { again: item.again, concept: c });
+          b.className = r.correct ? 'is-right' : 'is-wrong';
+          put(div.children[1], r.say);
+        }));
+        picks.appendChild(b);
+      });
+      div.appendChild(picks);
+      hideStep(2);
+    }
+    if (h.first) { box('첫 줄', h.first); hideStep(3); }
+  }
+
+  /** 다음 문제가 정해지면 답 칸을 닫고 풀이와 「다음」만 남긴다. */
+  function finish(r) {
+    next = r.next;
+    $('spForm').hidden = true;
+    $('spHelpRow').hidden = true;
+    $('spNext').hidden = false;
+    $('spNext').textContent = next.item ? '다음 문제' : '이어서 보기';
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    $('spForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const answer = SP.readAnswer($('spAnswer').value);
+      if (answer == null) { say('답을 숫자로 써 줘.', 'wrong'); return; }
+      run(async () => {
+        const r = await call('/' + item.id + '/answer', { again: item.again, answer });
+        say(r.say, r.correct ? 'right' : 'wrong');
+        if (r.correct) { box('풀이', r.solution); finish(r); }
+      });
+    });
+    $('spSign').addEventListener('click', () => { $('spAnswer').value = SP.flip($('spAnswer').value); $('spAnswer').focus(); });
+    $('spHelpRow').addEventListener('click', e => {
+      const step = Number(e.target.dataset && e.target.dataset.step);
+      if (!step) return;
+      run(async () => {
+        const r = await call('/' + item.id + '/help', { again: item.again, step });
+        if (step < 4) { showHelp(r); return; }
+        box('풀이', r.solution + '\n답 $' + r.answer + '$');
+        say(r.say, '');
+        finish(r);
+      });
+    });
+    $('spNext').addEventListener('click', () => show(next));
+    $('spBack').addEventListener('click', () => go(''));
+    window.addEventListener('popstate', () => run(route));
+    run(route);
+  });
+})();

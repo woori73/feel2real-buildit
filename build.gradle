@@ -50,7 +50,7 @@ tasks.named('processResources') {
 		includeEmptyDirs = false
 	}
 	from('problem-generator/wiki-src/src/data') {
-		include 'inquiry.json', 'inquiry-math.json'
+		include 'inquiry.json', 'inquiry-math.json', 'math-coach.json'
 		into 'codi/study-topics'
 	}
 }

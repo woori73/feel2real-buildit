@@ -57,7 +57,8 @@ public class StudentCodiTopics {
     var allowed = subjects(studentId);
     if (allowed.isEmpty()) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
     var hits = topics.best(query, allowed.contains(subject) ? List.of(subject) : allowed, MAX);
-    var cards = hits.stream().map(t -> card(t)).toList();
+    var drilled = topics.practice().stream().map(i -> i.path("topic").asString("")).collect(Collectors.toSet());
+    var cards = hits.stream().map(t -> card(t, drilled)).toList();
     if (hits.isEmpty()) return new Found(Map.of("topics", List.of(), "message", "학원 정리 자료에 없는 내용이야. 있다고 하지 마."), cards);
     return new Found(Map.of("topics", hits.stream().map(t -> plain(pick(t, FIELDS))).toList(),
         "message", "이 내용을 근거로 답해. 정리 전체와 O·X 문제는 카드로 화면에 떠."), cards);
@@ -75,10 +76,12 @@ public class StudentCodiTopics {
     return value;
   }
 
-  private static Map<String, Object> card(JsonNode topic) {
+  private static Map<String, Object> card(JsonNode topic, Set<String> drilled) {
     var out = new LinkedHashMap<String, Object>(Map.of("type", CARD, "summary", topic.path("title").asString("")));
     var body = pick(topic, FIELDS);
     body.putAll(pick(topic, List.of("ox")));
+    // 연습 문제가 있는 단원이면 카드에서 바로 「코디와 연습」으로 간다.
+    if (drilled.contains(topic.path("id").asString(""))) body.put("practice", topic.path("id").asString(""));
     out.put("topic", body);
     return out;
   }
