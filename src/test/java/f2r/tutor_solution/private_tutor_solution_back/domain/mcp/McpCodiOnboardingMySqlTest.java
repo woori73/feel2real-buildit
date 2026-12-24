@@ -244,6 +244,28 @@ class McpCodiOnboardingMySqlTest {
     open(other, path).andExpect(status.isNotFound());
   }
 
+  @Test
+  void givenAnyNewOwner_whenFindingStudyTopic_thenConceptComesBackAndFeedsASheet() throws Exception {
+    // given
+    var identity = consent(signup("개념 찾기 시험 학원"));
+
+    // when
+    var found = call(identity, "f2r_study_topic", JSON.createObjectNode().put("query", "사씨남정기 인물"));
+    var contents = call(identity, "f2r_study_topic", JSON.createObjectNode().put("subject", "통합과학"));
+    var topic = found.path("topics").get(0);
+    var sheet = JSON.createObjectNode().put("subject", "국어").put("title", topic.path("title").asText());
+    sheet.putArray("guide").add(JSON.createObjectNode().put("gist", topic.path("line").asText()))
+        .add(JSON.createObjectNode().set("ul", topic.path("points")));
+    sheet.putArray("workbook").add(((ObjectNode) JSON.createObjectNode().set("ol", topic.path("points"))).put("blank", true));
+    sheet.set("exam", call(identity, "f2r_study_pack_format", JSON.createObjectNode().put("part", "SUBJECT")).at("/sample/exam"));
+    var made = call(identity, "f2r_study_pack_save", JSON.createObjectNode().set("sheet", sheet));
+
+    // then
+    assertThat(topic.path("title").asText()).isEqualTo("사씨남정기");
+    assertThat(contents.path("units").size()).isGreaterThan(5);
+    assertThat(made.path("ok").asBoolean()).as(made.toString()).isTrue();
+  }
+
   private org.springframework.test.web.servlet.ResultActions open(AuthenticatedPrincipal p, String path) throws Exception {
     return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
         .cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", jwt.issue(p.userId(), p.loginId(), p.role()))));
