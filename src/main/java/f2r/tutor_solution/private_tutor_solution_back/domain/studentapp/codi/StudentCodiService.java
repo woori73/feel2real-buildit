@@ -427,8 +427,9 @@ public class StudentCodiService {
           first = models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
               shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(), claude, turnTools);
         } catch (RuntimeException blocked) {
-          // 12/29 전 글 질문은 테라가 먼저다. 테라가 막히면 하이쿠가 이어서 답한다(원장 지시 2026-12-24).
-          if (haikuSol || coach || coachDeep || similar || shot != null) throw blocked;
+          // 글 질문에서 테라(12/29부터는 솔·테라)가 막히면 하이쿠가 이어서 답한다(원장 지시 2026-12-24). 하이쿠가 이미 실패했으면 다시 부르지 않는다.
+          boolean haikuFailed = haikuSol && handoff == null;
+          if (haikuFailed || coach || coachDeep || similar || shot != null) throw blocked;
           if (tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 답이 만든 카드는 버린다.
           first = models.replyWithClaude(COACH_MODEL, claude, turnTools);
           if (first == null) throw blocked;

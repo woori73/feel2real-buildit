@@ -645,6 +645,23 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 전환 뒤 하이쿠가 넘겼는데 솔·테라가 모두 막힘 when 물으면 then 하이쿠가 넘기지 않고 직접 답한다")
+  void blockedSolAndTerraReturnToHaiku() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"), tier("하이쿠 답", "haiku"));
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "막힘"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(900 + 900);
+  }
+
+  @Test
   @DisplayName("given 전환 뒤 하이쿠·솔이 모두 실패 when 물으면 then 예전 자리가 이어서 답한다")
   void oldSeatIsLastResort() {
     // given
