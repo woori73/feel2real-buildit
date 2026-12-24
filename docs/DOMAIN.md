@@ -1984,6 +1984,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `student_codi_contributions`: 코디 함께 만들기 — `kind` FEEDBACK/SUGGESTION/ISSUE/REQUEST(대화에서 감지한 요구 분류 이름만), `summary`(전화번호·메일 가림, 200자), `rating` ±1, `status` NEW/ADOPTED/REFLECTED/DECLINED, `feature_key`, `release_ref`(PR·릴리스 번호), `reflected_on`. 학년·익명 ID로만.
 - `student_codi_push`(V1263): 숙제 알림을 켠 휴대폰. `push_id` PK, `business_id`, `student_id`, `endpoint`(브라우저 회사 알림 서버 주소), `endpoint_hash` UNIQUE, `homework_hash`(마지막으로 알린 숙제, 내용은 없음), `reminded_on`(수업 전날 알림을 보낸 날), `exam_told_at`(V1268, 마지막으로 알린 학원 예상문제의 배정 시각), `created_at`. 없어진 주소(404·410)는 지운다.
 - `student_codi_push_key`(V1263): 알림 서명 열쇠 1줄. `key_id`=1, `public_key`, `private_key_enc`(학생 초대 암호화 열쇠로 암호화).
+- `teacher_app_push`(V1273): 학생 글 알림을 켠 선생님 휴대폰. `push_id` PK, `user_id`, `business_id`, `endpoint`, `endpoint_hash`, `created_at`. (`endpoint_hash`, `business_id`) UNIQUE. 내용은 두지 않고, 없어진 주소(404·410)는 지운다.
 - `student_codi_messages`(V1271): 학원(원장용 앱)과 학생이 주고받은 글. `message_id` PK, `business_id`, `student_id`(FK 없음), `from_academy`, `body`(1000자), `created_at`, `read_at`(받는 쪽이 연 시각), `notified_at`(학생 휴대폰에 알린 시각), V1272 `task_kind`(알린 일, 지금은 HOMEWORK), `task_ref_id`(HOMEWORK = 숙제를 낸 `lesson_record_id`), `task_result`(학원이 확인한 DONE·PARTIAL). 확인하면 `easy_lesson_records`에 숙제 확인을 적고, 글을 지워도 그 기록은 남는다. 보낸 쪽만 지우며 물리 삭제한다.
 - `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
 

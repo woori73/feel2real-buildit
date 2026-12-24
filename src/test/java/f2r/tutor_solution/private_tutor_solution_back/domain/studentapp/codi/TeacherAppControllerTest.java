@@ -144,4 +144,15 @@ class TeacherAppControllerTest {
     assertThatThrownBy(() -> api.checkHomework(owner, 77L, 9L, 3L, done)).isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> api.glance(owner, 77L, 3L)).isInstanceOf(ResponseStatusException.class);
   }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenReadButUncheckedHomework_whenListing_thenStudentStaysWaiting() {
+    // given
+    when(repository.countByBusinessIdAndStudentIdAndTaskKindIsNotNullAndTaskResultIsNull(3L, 4L)).thenReturn(1L);
+    // when
+    var rows = (List<TeacherAppController.Row>) api.list(owner).getBody().get("students");
+    // then
+    assertThat(rows).filteredOn(TeacherAppController.Row::waiting).extracting(TeacherAppController.Row::studentId).containsExactly(4L);
+  }
 }

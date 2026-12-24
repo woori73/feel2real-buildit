@@ -16,9 +16,10 @@
   <link rel="stylesheet" href="/css/student_codi.css?v=20261224-work">
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/student_codi.js?v=20261224-work"></script>
-  <script defer src="/js/teacher_app.js?v=20261224-work"></script>
+  <script defer src="/js/teacher_app.js?v=20261224-push"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
+  <style>.sc-fold { margin-top: 18px; } .sc-fold summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
 </head>
 <body class="na-body" th:data-teacher="${teacher}">
 <header class="na-top sc-top">
@@ -43,15 +44,18 @@
 
   <th:block th:if="${teacher}">
     <section id="taHome">
-      <button type="button" class="na-btn sc-wide" id="taPreview" hidden>학생 화면 보기</button>
-      <h2 class="sc-h">학생과 이야기</h2>
+      <button type="button" class="na-btn sc-wide" id="taPush" hidden>🔔 학생 글 알림 켜기</button>
+      <h2 class="sc-h">답할 학생</h2>
       <ul class="sc-cards" id="taStudents"></ul>
-      <h2 class="sc-h">써 보니 불편한 점</h2>
+      <p class="sc-none" id="taNone" hidden>지금 답할 글이 없어요.</p>
+      <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
+      <details class="sc-fold"><summary>불편한 점 보내기</summary>
       <form class="sc-composer" id="taFixForm">
         <label for="taFixText" class="na-sr">불편한 점이나 바라는 점</label>
         <textarea class="sc-comp-text" id="taFixText" maxlength="1000" rows="2" placeholder="학생 앱이나 이 앱에서 불편했던 점"></textarea>
         <div class="sc-comp-bar"><span class="sc-comp-hint" id="taFixSent" role="status"></span><button type="button" class="sc-mic" id="taFixMic" aria-label="의견을 말로 쓰기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="불편한 점 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
-      </form>
+      </form></details>
+      <button type="button" class="na-link" id="taPreview" hidden>학생 화면 보기</button>
     </section>
     <section id="taTalk" hidden aria-labelledby="taName">
       <button type="button" class="na-link" id="taBack">‹ 학생 목록</button>
