@@ -26,7 +26,9 @@
     error: code => code === 'denied' ? '마이크가 막혀 있어요. 아이폰 설정에서 마이크를 허용하거나, 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
       : ['service-not-allowed', 'not-allowed', 'unsupported'].includes(code) ? '여기서는 이 마이크를 쓸 수 없어요. 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
         : '말을 잘 못 들었어요. 다시 눌러 주세요.' };
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, MIC_WORDS }; return; }
+  /** 페이지나 스크립트 주소에서 원장용 앱 버전(?v=…)을 읽는다. 없으면 null. */
+  const version = text => (/teacher_app\.js\?v=([\w.-]+)/.exec(text || '') || [])[1] || null;
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, MIC_WORDS, version }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/teacher-app';
@@ -127,8 +129,23 @@
     show();
   }
 
+  /** 앱을 다시 볼 때와 15분마다 이 페이지를 다시 읽어, 새 버전이면 업데이트 단추를 보인다(학생 앱과 같음). */
+  const mine = version(document.currentScript && document.currentScript.getAttribute('src'));
+  let checked = 0;
+  async function checkUpdate() {
+    if (document.visibilityState !== 'visible' || Date.now() - checked < 60000) return;
+    checked = Date.now();
+    try {
+      const res = await fetch('/teacher?app=1', { credentials: 'same-origin', cache: 'no-store' });
+      if (res.ok && SC.hasNewVersion(mine, version(await res.text()))) $('taUpdate').hidden = false;
+    } catch (e) { /* 연결이 없으면 다음에 다시 */ }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     install();
+    $('taUpdate').addEventListener('click', () => location.reload());
+    document.addEventListener('visibilitychange', checkUpdate);
+    setInterval(checkUpdate, 15 * 60 * 1000);
     if (document.body.dataset.teacher !== 'true') return;
     $('taBack').addEventListener('click', home);
     $('taPush').addEventListener('click', () => push(true).catch(e => status(e.message)));
