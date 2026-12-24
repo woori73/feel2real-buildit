@@ -307,15 +307,19 @@ public class EasyImportService {
       }
       applyHistoricalClassification(businessId, row);
       String sourceBasis = null;
-      if (row.getMatchedAccount() == null && ("ACADEMY".equals(batch.getBusiness().getCode())
-          || EasyAcademyProvisioning.isProvisionedAcademy(batch.getBusiness()))
-          && EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(run.getAdapterCode())
+      if (EasyCollectionIngestService.SITE_ADAPTER_CODE.equals(run.getAdapterCode())
           && row.getDirection() == EasyTxnDirection.INCOME && !row.isReversal()
           && "CREFIA_CARDSALES".equals(extractJsonField(row.getRawData(), "site"))
           && "CARD_SALES".equals(extractJsonField(row.getRawData(), "dataset"))) {
-        var tuitionAccount = accountService.activeTuitionIncomeAccount();
-        if (tuitionAccount.isPresent()) {
-          row.markReady(tuitionAccount.get(), 0.9);
+        // 원장이 이 사업체의 카드매출 항목을 정해 두었으면(예: 출판사=교재비) 카드사 이름과 관계없이 그 항목으로 분개한다.
+        var chosen = autopilot == null ? java.util.Optional.<EasyAccount>empty() : autopilot.cardSalesAccount(businessId);
+        boolean academy = "ACADEMY".equals(batch.getBusiness().getCode())
+            || EasyAcademyProvisioning.isProvisionedAcademy(batch.getBusiness());
+        var account = chosen.isPresent() || !academy ? chosen : accountService.activeTuitionIncomeAccount();
+        // 지난 분개로 이미 같은 항목이 추천된 행도 다시 묻지 않고 분개한다.
+        if (account.isPresent() && (chosen.isPresent() || row.getMatchedAccount() == null
+            || row.getMatchedAccount().getAccountId().equals(account.get().getAccountId()))) {
+          row.markReady(account.get(), 0.9);
           sourceBasis = "SOURCE:CREFIA_CARDSALES";
         }
       }

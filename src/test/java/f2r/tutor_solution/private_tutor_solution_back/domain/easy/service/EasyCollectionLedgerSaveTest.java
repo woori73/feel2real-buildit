@@ -83,6 +83,15 @@ class EasyCollectionLedgerSaveTest {
   private final FakeBankAdapter bank = new FakeBankAdapter();
   private EasyCollectionIngestService service;
 
+  private EasyCollectionRawRecordRepository.CollectedOrigin origin(EasyCollectionRawRecord raw) {
+    var origin = lenient(EasyCollectionRawRecordRepository.CollectedOrigin.class);
+    Long txnId = pipeline.importService.createdTxnIdOfRow(raw.getImportRowId()).orElse(null);
+    when(origin.getTxnId()).thenReturn(txnId);
+    when(origin.getStatus()).thenReturn(raw.getStatus());
+    when(origin.getRawPayload()).thenReturn(raw.getRawPayload());
+    return origin;
+  }
+
   private static <T> T lenient(Class<T> type) {
     return mock(type, withSettings().strictness(Strictness.LENIENT));
   }
@@ -139,6 +148,10 @@ class EasyCollectionLedgerSaveTest {
     });
     when(rawRepository.findByDedupeKey(any())).thenAnswer(inv -> raws.values().stream()
         .filter(r -> r.getDedupeKey().equals(inv.getArgument(0))).findFirst());
+    when(rawRepository.findCollectedOrigins(any(), any(), any())).thenAnswer(inv -> raws.values().stream()
+        .filter(r -> !r.getSourceOccurredOn().isBefore(inv.getArgument(1))
+            && !r.getSourceOccurredOn().isAfter(inv.getArgument(2)))
+        .map(this::origin).toList());
     when(checkpointRepository.findByConnection_ConnectionIdAndDatasetType(any(), any()))
         .thenAnswer(inv -> checkpoints.values().stream()
             .filter(c -> c.getConnection().getConnectionId().equals(inv.getArgument(0))
@@ -767,6 +780,27 @@ class EasyCollectionLedgerSaveTest {
     // then
     assertThat(preview).containsEntry("newCount", 1).containsEntry("existingCount", 0);
     assertThat(saved.run().ledgerSavedCount()).isEqualTo(1);
+    assertThat(pipeline.txnCount()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("given 승인번호 없이 먼저 저장한 카드매출 when 승인번호와 함께 다시 보냄 then 이미 있음으로 빼고, 다른 승인번호는 저장한다")
+  void approvalRowsMatchEarlierRowsSavedWithoutApproval() {
+    // given
+    var sites = siteService();
+    sites.save(SITE_ADMIN, cardSales("card-key-11", "2026-11-01", "2026-11-30",
+        List.of(sale("2026-11-03", 300_000L, "여신 카드매출", null))));
+    var again = List.of(sale("2026-11-03", 300_000L, "롯데카드", "44440001"));
+
+    // when
+    var preview = sites.preview(SITE_ADMIN, cardSales("card-key-12", "2026-11-01", "2026-11-30", again));
+    sites.save(SITE_ADMIN, cardSales("card-key-12", "2026-11-01", "2026-11-30", again));
+    var other = sites.save(SITE_ADMIN, cardSales("card-key-13", "2026-11-01", "2026-11-30",
+        List.of(sale("2026-11-03", 300_000L, "롯데카드", "44440002"))));
+
+    // then
+    assertThat(preview).containsEntry("newCount", 0).containsEntry("existingCount", 1);
+    assertThat(other.run().ledgerSavedCount()).isEqualTo(1);
     assertThat(pipeline.txnCount()).isEqualTo(2);
   }
 

@@ -30,6 +30,7 @@ public class EasyTaxReports {
       "항목 매핑은 참고용입니다. 조정·공제·분류의 적용 여부는 사업자가 확인합니다.");
   private static final Map<String, String> STANDARD_ITEMS = Map.ofEntries(
       Map.entry("INCOME_TUITION", "매출액"), Map.entry("INCOME_BOOKS", "매출액"),
+      Map.entry("INCOME_BOOK_PRODUCTION", "매출액"),
       Map.entry("INCOME_OTHER", "기타수익(확인)"),
       Map.entry("EXPENSE_RENT", "임차료"), Map.entry("EXPENSE_SALARY", "급여(강사료 포함 확인)"),
       Map.entry("EXPENSE_ADMIN", "관리비"), Map.entry("EXPENSE_PRINT", "인쇄비·교재비(확인)"),
