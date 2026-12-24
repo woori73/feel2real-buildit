@@ -12,9 +12,76 @@
   const SC = {
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
-    /** 아래 탭 이름(모르면 홈). */
-    TABS: ['home', 'study', 'admissions', 'academy', 'more'],
+    /** 화면 이름(모르면 홈). 아래 탭은 홈·더보기뿐이고 나머지는 더보기나 코디 권유로 연다. */
+    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more'],
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
+
+    /**
+     * 지금 할 것(원장 지시 2026-12-24 「기능은 숨겨 놓고 필요할 때만」). 앞의 하나만 보이고 나머지는 「다음」으로 넘긴다.
+     * s: {letter, classDay, checkIn, checkOut, logged, homework, exam, card, asked}. classDay는 모르면 null, asked는 학생이 출결 칸을 직접 연 것.
+     */
+    nowQueue(s) {
+      const arrive = !s.checkIn && !s.checkOut;
+      return [
+        ['letter', s.letter],
+        ['attendance', (arrive && s.classDay === true) || (s.asked && !s.checkOut)],
+        ['daylog', s.checkOut && !s.logged],
+        ['homework', s.homework],
+        ['exam', s.exam],
+        ['attendance', s.checkIn && !s.checkOut && !s.asked],
+        ['attendance', arrive && s.classDay == null && !s.asked],
+        ['card', s.card]
+      ].filter(x => x[1]).map(x => x[0]);
+    },
+
+    /** 아직 「확인」하지 않은 선생님의 마지막 글. 내가 답한 뒤면 없다. */
+    newLetter(list, seenId) {
+      const last = (list || [])[(list || []).length - 1];
+      return last && !last.mine && last.id > (Number(seenId) || 0) ? last : null;
+    },
+
+    /** 홈 대화창에 섞어 보일 글: 오늘 주고받은 것만, 위 카드에 떠 있는 새 글은 빼고. */
+    chatLetters(list, day, newId) {
+      return (list || []).filter(m => String(m.at || '').slice(0, 10) === day && m.id !== newId);
+    },
+
+    /** 홈에서 권할 카드 하나: 두 주 안의 시험, 아니면 약점. 숙제는 따로 보이고, 근거가 없으면 권하지 않는다. */
+    nowCard(cards, daysLeft, hidden) {
+      const ok = (cards || []).filter(c => !(hidden || []).includes(c.kind));
+      return (daysLeft != null && daysLeft <= 14 && ok.find(c => c.kind === 'EXAM')) || ok.find(c => c.kind === 'WEAKNESS') || null;
+    },
+
+    /** 학원이 배정했고 아직 안 낸 시험 하나. 스스로 고르는 연습 세트는 권하지 않는다. */
+    nowExam(me) {
+      const exams = ((me && me.exams) || []).filter(e => e.assignmentId && (e.inProgressAttemptId || (e.available && !e.attempts)));
+      return SC.examRows({ exams })[0] || null;
+    },
+
+    /** 선생님께 하는 말인가. 맞으면 보낼지 먼저 고르게 한다. */
+    forTeacher(text) {
+      return /선생님|쌤|샘께|샘한테|원장님|학원에 (전해|말해|알려)|가고 있|가는 중|곧 도착|도착해요|늦을/.test(String(text || ''));
+    },
+
+    /** 학생이 한 말에 맞는 숨은 기능 하나. go는 화면, feature는 바로 하는 일. 없으면 null. on(기능) → 켜져 있는가. */
+    suggestFor(text, on) {
+      const t = String(text || '');
+      return SC.SUGGESTIONS.find(s => s.when.test(t) && (!s.key || !on || on(s.key))) || null;
+    },
+    SUGGESTIONS: [
+      { when: /숙제.*(다 ?했|끝냈|끝났)/, label: '숙제 다 했다고 알리기', feature: 'HOMEWORK_DONE', key: 'HOMEWORK' },
+      { when: /등원|하원|학원 ?(에 )?(왔|도착)/, label: '등원·하원 표시하기', feature: 'ATTENDANCE' },
+      { when: /오답/, label: '오답노트 열기', feature: 'WRONG_NOTE_OPEN', key: 'STUDY' },
+      { when: /약점|부족한/, label: '약점 3문제 풀기', feature: 'CHIP_WEAK' },
+      { when: /시험.*(며칠|언제|날짜)|디데이/, label: '시험까지 며칠?', feature: 'CHIP_EXAM_DAYS' },
+      { when: /수행평가/, label: '수행평가 도움 받기', go: 'academy', key: 'COACH' },
+      { when: /프린트|시험 ?범위|학교 자료/, label: '학교 자료 올리기', go: 'academy', key: 'MATERIALS' },
+      { when: /모의고사|내 시험/, label: '내 시험 보기', go: 'study' },
+      { when: /배웠|공부 정리|공부한 거/, label: '오늘 공부 정리하기', go: 'daylog' },
+      { when: /채점|학습 기록|내 기록|출결/, label: '내 학습 기록 보기', go: 'records' },
+      { when: /입시|수시|정시|학생부/, label: '입시 보기', go: 'admissions', key: 'ADMISSIONS' },
+      { when: /챗GPT|챗지피티|제미나이|비서 앱/i, label: '비서 앱 보기', go: 'chief' }
+    ],
+
     /** 사진 미리보기 이름: 한 장이면 「사진」, 여러 장이면 「사진 2/3」. */
     attachLabel(n, total) { return total > 1 ? '사진 ' + n + '/' + total : '사진'; },
     /** 내가 보낸 자료 한 줄: 제목과 상태. */
@@ -504,7 +571,7 @@
     /** 글 아래 작은 줄: 12월 24일 18:05 · 읽음. */
     letterMeta(m) {
       const at = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(m.at || '');
-      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.task === 'HOMEWORK' && m.result ? (m.result === 'DONE' ? '숙제 확인' : '숙제 덜 함') : m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
+      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.task === 'HOMEWORK' && m.result ? (m.result === 'DONE' ? '숙제 확인' : m.mine ? '조금 더 해 오기' : '숙제 덜 함') : m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
     },
 
     /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
@@ -524,7 +591,7 @@
     /** 오늘 출결 한 줄. */
     attendanceText(day) {
       const done = [day && day.checkIn ? '등원 ' + day.checkIn : '', day && day.checkOut ? '하원 ' + day.checkOut : ''].filter(Boolean);
-      return done.length ? done.join(' · ') + ' 표시했어. 잘못 눌렀으면 선생님께 말해 줘.' : '학원에 오면 「등원」, 갈 때 「하원」을 눌러 줘.';
+      return done.join(' · ');
     },
 
     /** 주소 조각(#code=ab12-cd34)이나 입력한 글 → 'AB12CD34'. 형식이 틀리면 빈 값(서버 StudentAppCodeService.normalize와 같은 규칙). */
@@ -708,7 +775,7 @@
     const tab = SC.tabName(name);
     $('scHome').dataset.on = tab;
     document.querySelectorAll('.sc-tab').forEach(b => {
-      if (b.dataset.go === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (b.dataset.go === (tab === 'home' ? 'home' : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   }
 
@@ -789,6 +856,8 @@
         const solved = [{ q: label, a: answer.text }];
         addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
       }
+      const found = /^ASK_/.test(feature) && !turns && SC.suggestFor(text, key => (key === 'HOMEWORK' ? now.homework : SC.featureOn(home, key)));
+      if (found) addNext(wait, found.label, () => { if (found.go) openView(found.go); else runFeature(found.feature); });
       showLimit(answer.usedToday, answer.dailyLimit);
       return true;
     } catch (e) {
@@ -1408,12 +1477,27 @@
     }
   }
 
+  // 지금 할 것: 읽어 온 것을 모아 두고 하나만 보인다. 처음에는 다 읽은 뒤에 그려서 칸이 바뀌며 깜빡이지 않게 한다.
+  const now = { ready: false, at: 0, shown: '' };
+  function setNow(part) { Object.assign(now, part); renderNow(); }
+  function renderNow() {
+    if (!now.ready) return;
+    const queue = SC.nowQueue(now);
+    if (now.shown !== queue.join()) { now.shown = queue.join(); now.at = 0; } // 할 일이 달라지면 다시 맨 앞부터
+    const at = queue.length ? now.at % queue.length : 0;
+    document.querySelectorAll('#scNow [data-now]').forEach(n => { n.hidden = n.dataset.now !== queue[at]; });
+    $('scNowNext').hidden = queue.length < 2;
+    $('scNowNext').textContent = '다음 (' + (at + 1) + '/' + queue.length + ')';
+  }
+
+  function hiddenCards() {
+    try { return JSON.parse(sessionStorage.getItem('scHidden') || '[]'); } catch (e) { return []; }
+  }
+
   function renderCards(cards) {
-    const ul = $('scCards');
-    ul.innerHTML = '';
-    let hidden = [];
-    try { hidden = JSON.parse(sessionStorage.getItem('scHidden') || '[]'); } catch (e) { hidden = []; }
-    (cards || []).filter(c => !hidden.includes(c.kind)).forEach(c => {
+    const ul = $('scCards'), c = SC.nowCard(cards, home.daysLeft, hiddenCards());
+    ul.replaceChildren();
+    if (c) {
       const li = document.createElement('li');
       li.className = 'na-card sc-card';
       li.innerHTML = '<div class="sc-row"><b>' + SC.esc(c.title) + '</b>'
@@ -1421,15 +1505,15 @@
         + '<p>' + SC.esc(c.body) + '</p>'
         + (c.action ? '<button type="button" class="na-btn sc-small">' + SC.esc(c.action.label) + '</button>' : '');
       li.querySelector('.sc-x').addEventListener('click', () => {
-        hidden.push(c.kind);
-        try { sessionStorage.setItem('scHidden', JSON.stringify(hidden)); } catch (e) { /* 저장 못 해도 숨김 */ }
-        li.remove();
+        try { sessionStorage.setItem('scHidden', JSON.stringify(hiddenCards().concat(c.kind))); } catch (e) { /* 저장 못 해도 숨김 */ }
         report('BRIEF_HIDE', 'OK');
+        setNow({ card: null });
       });
       const go = li.querySelector('.na-btn');
       if (go) go.addEventListener('click', () => { report('BRIEF_OPEN', 'OK'); runFeature(c.action.feature); });
       ul.appendChild(li);
-    });
+    }
+    setNow({ card: c });
   }
 
   // 내 시험: 원장님이 배정한 시험(TestPrep 세트·디지털 모의고사)과 최근 제출 기록. 풀기는 기존 학생 앱 시험 화면을 연다.
@@ -1455,6 +1539,13 @@
       addButton(state, '다시 불러오기', loadExams);
       return;
     }
+    const next = SC.nowExam(me);
+    if (next) {
+      $('scNowExam').textContent = next.title;
+      $('scNowExamGo').textContent = next.action.label;
+      $('scNowExamGo').onclick = () => openExam(next.action);
+    }
+    setNow({ exam: next });
     let sheets = [];
     try { // 자료 목록을 못 읽어도 시험 목록은 그대로 보인다
       const res = await fetch('/api/naesintest/app/packs', { credentials: 'same-origin', cache: 'no-store' });
@@ -1500,8 +1591,12 @@
     if (feature === 'PHOTO_SOLVE') { $('scPhoto').click(); return; }
     if (feature === 'WRONG_NOTE_OPEN') { openWrongNotes(); return; }
     if (feature === 'CHIP_EXAM_DAYS') { examDays(); return; }
+    if (feature === 'HOMEWORK_DONE') { showTab('home'); $('scHomeworkDone').click(); return; }
+    if (feature === 'ATTENDANCE') { openView('home'); now.at = 0; setNow({ asked: true }); return; }
     ask(feature);
   }
+
+  function openView(name) { showTab(name); window.scrollTo(0, 0); }
 
   function examDays() {
     const text = SC.examDaysText(home.callName, home.daysLeft, home.examTitle);
@@ -1607,7 +1702,7 @@
       return;
     }
     if (id === 'PHONE_ASSISTANT') {
-      showTab('home');
+      showTab('chief');
       $('scAssistants').scrollIntoView({ block: 'start' });
       return;
     }
@@ -1668,7 +1763,7 @@
     if (wrong) wrong.hidden = !SC.featureOn(home, 'STUDY');
     $('scAcademyUrl').hidden = !home.academyUrl;
     if (home.academyUrl) $('scAcademyUrl').href = home.academyUrl;
-    loadExams();
+    now.exams = loadExams();
     showPractice();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit, home.todayLeftPct);
@@ -1709,6 +1804,7 @@
     $('scUpdate').addEventListener('click', () => location.reload());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); loadAttendance(); loadLetters(); } });
     setInterval(checkUpdate, 15 * 60 * 1000);
+    setInterval(() => { if (document.visibilityState === 'visible') loadLetters(); }, 20000); // 켜 둔 채로도 선생님 글이 뜨게(원장용 앱과 같은 간격)
   }
 
   /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
@@ -1784,7 +1880,7 @@
       const book = await call('/records');
       const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text || ''; return n; };
       const graded = book.gradings || [], attended = book.attendance || [];
-      $('scRecords').hidden = !graded.length && !attended.length;
+      $('scRecordsNone').hidden = !!(graded.length || attended.length);
       $('scTalkBox').hidden = $('scGradingBox').hidden = !graded.length;
       $('scAttendBox').hidden = !attended.length;
       if (graded.length) $('scTalkWhen').textContent = '최근 채점: ' + SC.gradingLine(graded[0]);
@@ -1837,6 +1933,7 @@
     try {
       const items = (await call('/study-log')).items || [];
       $('scDayLogPast').hidden = !items.length;
+      setNow({ logged: items.some(item => item.date === today()) });
       $('scDayLogList').replaceChildren(...items.map(item => {
         const li = document.createElement('li');
         li.textContent = SC.logLine(item);
@@ -1874,30 +1971,92 @@
   }
 
   /** 선생님과 이야기: 앱을 열거나 돌아올 때 새로 읽는다. */
-  const drawLetters = list => SC.drawLetters($('scLetterLog'), list,
-    id => call('/messages/' + id, { method: 'DELETE' }).then(drawLetters).catch(e => status(e.message)));
-  function loadLetters() {
-    if (!home || !home.consented) return;
-    call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ });
-    call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ });
+  const saved = (key, value) => {
+    try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* 저장소가 막힌 브라우저 */ }
+    return value === undefined ? null : value;
+  };
+  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  // 홈 대화창 하나에 코디 답과 오늘 선생님과 나눈 글을 함께 보인다. 아직 확인하지 않은 글은 위 카드에만 둔다.
+  let letters = [];
+  const inChat = new Map();
+  function showInChat() {
+    const show = SC.chatLetters(letters, today(), now.letter && now.letter.id);
+    inChat.forEach((li, id) => { if (!show.some(m => m.id === id)) { li.remove(); inChat.delete(id); } });
+    show.filter(m => !inChat.has(m.id)).forEach(m => {
+      const li = addLog(m.mine ? 'me' : 'codi', m.body);
+      li.append(Object.assign(document.createElement('small'), { className: 'sc-letter-meta', textContent: m.mine ? '선생님께 보냄' : '선생님' }));
+      inChat.set(m.id, li);
+    });
   }
+  function drawLetters(list) {
+    SC.drawLetters($('scLetterLog'), list, id => call('/messages/' + id, { method: 'DELETE' }).then(drawLetters).catch(e => status(e.message)));
+    const fresh = SC.newLetter(list, saved('scSeen' + (home.noteKey || '')));
+    $('scLetterNew').textContent = fresh ? fresh.body : '';
+    letters = list;
+    setNow({ letter: fresh });
+    showInChat();
+  }
+  function seenLetter() {
+    if (!now.letter) return;
+    saved('scSeen' + (home.noteKey || ''), String(now.letter.id));
+    setNow({ letter: null });
+    showInChat();
+  }
+  function loadLetters() {
+    if (!home || !home.consented) return null;
+    return Promise.all([
+      call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ }),
+      call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ })
+    ]);
+  }
+  const sendLetter = body => call('/messages', json('POST', { body })).then(drawLetters);
+
+  /** 선생님 글에 「답하기」를 누른 동안: 다음 글 하나는 묻지 않고 바로 선생님께 간다. */
+  let toTeacher = false;
+  function answering(on) {
+    toTeacher = on;
+    $('scText').placeholder = on ? '선생님께 답하기' : '적거나 말해 봐';
+  }
+  async function answerTeacher(text) {
+    answering(false);
+    try { await sendLetter(text); status(''); }
+    catch (e) { $('scText').value = text; answering(true); status(e.message); }
+  }
+
+  /** 선생님께 하는 말 같으면 보낼지 먼저 고르게 한다. 고르기 전에는 어디에도 보내지 않는다. */
+  function offerTeacher(text, feature) {
+    const mine = addLog('me', text), box = addLog('codi', '선생님께 보낼까? 글은 학원에 보관돼.'), row = document.createElement('div');
+    row.className = 'sc-row';
+    addButton(row, '선생님께 보내기', async () => {
+      row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try { await sendLetter(text); mine.remove(); box.remove(); status(''); }
+      catch (e) { status(e.message); row.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+    });
+    addButton(row, '코디에게 묻기', () => { mine.remove(); box.remove(); ask(feature, text); }, true);
+    box.appendChild(row);
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
+  // 「하는 중」은 오늘 하루만 접어 둔다. 내일이면 다시 묻는다.
+  const doingKey = h => [today(), h.date, h.text].join('|');
   function showHomework(h) {
-    $('scHomework').hidden = !h.text;
     $('scHomeworkText').textContent = h.text || '';
-    $('scHomeworkDone').hidden = Boolean(h.state);
-    $('scHomeworkState').textContent = SC.homeworkState(h.state);
+    $('scHomeworkState').textContent = h.text && h.state ? '숙제 ' + h.text + ' · ' + SC.homeworkState(h.state) : '';
+    setNow({ homework: h.text && !h.state && saved('scDoing') !== doingKey(h) ? h : null });
   }
 
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
   function loadAttendance() {
-    if (home && home.consented) call('/attendance').then(showAttendance).catch(() => { /* 버튼은 그대로 쓸 수 있다 */ });
+    return home && home.consented ? call('/attendance').then(showAttendance).catch(() => { /* 다음에 다시 읽는다 */ }) : null;
   }
 
   function showAttendance(day) {
-    $('scAttendanceText').textContent = SC.attendanceText(day);
+    $('scNowDone').textContent = SC.attendanceText(day);
     document.querySelectorAll('[data-attendance]').forEach(b => {
-      b.disabled = !!(b.dataset.attendance === 'CHECK_IN' ? day.checkIn : day.checkOut);
+      b.disabled = false;
+      b.hidden = (b.dataset.attendance === 'CHECK_IN') === !!day.checkIn;
     });
+    setNow({ classDay: day.classDay, checkIn: day.checkIn, checkOut: day.checkOut, asked: false });
   }
 
   async function markAttendance(button) {
@@ -1913,19 +2072,17 @@
     render();
     showWrongCount();
     if (!home.consented) return;
-    loadAttendance();
-    loadLetters();
-    loadLogs();
+    Promise.all([loadAttendance(), loadLetters(), loadLogs(), now.exams]).then(() => { now.ready = true; renderNow(); });
     loadRecords();
     showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
-    // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈(사진 찍기)에서 연다.
+    // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈에서 연다.
     $('scTabAdmissions').hidden = !SC.featureOn(home, 'ADMISSIONS');
     $('scTabAcademy').hidden = $('scMaterials').hidden && $('scCoach').hidden;
-    const shown = document.querySelector('.sc-tab[data-go="' + $('scHome').dataset.on + '"]');
-    if (!shown || shown.hidden) showTab('home');
+    const from = document.querySelector('.sc-tile[data-go="' + $('scHome').dataset.on + '"]');
+    if (from && from.hidden) showTab('home');
     if (!$('scMaterials').hidden) loadMaterials();
     report('HOME', 'OK');
   }
@@ -1962,11 +2119,16 @@
   }
 
   function wire() {
-    document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
-    $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
+    document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => openView(b.dataset.go)));
+    $('scNowNext').addEventListener('click', () => { now.at++; renderNow(); });
+    $('scLetterSeen').addEventListener('click', seenLetter);
+    $('scLetterReply').addEventListener('click', () => {
+      if (!now.letter) return;
+      seenLetter(); answering(true); $('scText').focus();
+    });
     // 코디 비서실장 칸: 이미 있는 기능을 그대로 부른다(보내기·저장은 학생이 직접).
     renderAssistants();
-    $('scChiefHandoff').addEventListener('click', () => { $('scHandoff').click(); $('scHandoff').scrollIntoView({ block: 'center' }); });
+    $('scChiefHandoff').addEventListener('click', () => { showTab('home'); $('scHandoff').click(); });
     $('scChiefCompare').addEventListener('click', () => {
       showTab('study');
       $('scCompare').open = true;
@@ -2002,7 +2164,17 @@
     $('scDayLogFix').addEventListener('click', fixLog);
     $('scHomeworkDone').addEventListener('click', async e => {
       e.target.disabled = true;
-      try { showHomework(await call('/messages/homework', { method: 'POST' })); drawLetters(await call('/messages')); status(''); }
+      try {
+        showHomework(await call('/messages/homework', { method: 'POST' })); drawLetters(await call('/messages')); status('');
+        $('scNowDone').textContent = '선생님께 알렸어';
+      } catch (err) { status(err.message); }
+      finally { e.target.disabled = false; }
+    });
+    $('scHomeworkDoing').addEventListener('click', async e => {
+      const h = now.homework;
+      if (!h) return;
+      e.target.disabled = true;
+      try { await sendLetter('숙제 하는 중이에요: ' + h.text); saved('scDoing', doingKey(h)); showHomework(h); $('scNowDone').textContent = '선생님께 알렸어'; status(''); }
       catch (err) { status(err.message); }
       finally { e.target.disabled = false; }
     });
@@ -2011,7 +2183,7 @@
       const body = $('scLetterText').value.trim(), button = e.target.querySelector('.sc-send');
       if (!body || button.disabled) return;
       button.disabled = true;
-      try { drawLetters(await call('/messages', json('POST', { body }))); $('scLetterText').value = ''; status(''); }
+      try { await sendLetter(body); $('scLetterText').value = ''; status(''); }
       catch (err) { status(err.message); }
       finally { button.disabled = false; }
     });
@@ -2057,8 +2229,9 @@
       const text = $('scText').value.trim();
       if (!text) return;
       $('scText').value = '';
-      ask($('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED', text);
+      const feature = $('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED';
       delete $('scText').dataset.voice;
+      if (toTeacher) answerTeacher(text); else if (SC.forTeacher(text)) offerTeacher(text, feature); else ask(feature, text);
     });
     const mic = SC.mic(status, blob => call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }));
     const listen = mic.listen;
@@ -2084,6 +2257,7 @@
         const brief = await call('/handoff');
         $('scHandoffText').textContent = brief.text;
         $('scHandoffBox').hidden = false;
+        $('scHandoffBox').scrollIntoView({ block: 'nearest' });
       } catch (e) { status(e.message, () => $('scHandoff').click()); }
     });
     $('scHandoffNo').addEventListener('click', () => { $('scHandoffBox').hidden = true; report('HANDOFF', 'ABANDON'); });

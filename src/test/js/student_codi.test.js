@@ -454,9 +454,9 @@ test('given 아이폰용 주소 조각 when 링크 열쇠를 꺼내면 then 정�
 
 test('given 오늘 출결 when 한 줄로 만들면 then 누른 시각만 보인다', () => {
   // given / when / then
-  assert.match(SC.attendanceText({ checkIn: null, checkOut: null }), /「등원」/);
-  assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: null }), /^등원 16:05 표시했어/);
-  assert.match(SC.attendanceText({ checkIn: '16:05', checkOut: '18:00' }), /^등원 16:05 · 하원 18:00/);
+  assert.equal(SC.attendanceText({ checkIn: null, checkOut: null }), '');
+  assert.equal(SC.attendanceText({ checkIn: '16:05', checkOut: null }), '등원 16:05');
+  assert.equal(SC.attendanceText({ checkIn: '16:05', checkOut: '18:00' }), '등원 16:05 · 하원 18:00');
 });
 
 test('given 지난 공부 when 한 줄로 만들면 then 날짜·배운 것·숙제만 보인다', () => {
@@ -589,4 +589,101 @@ test('given 배정받은 자료, when 보기 단추를 만들면, then 서버가
   assert.deepStrictEqual(SC.sheetButtons({ packId: 'p1', guide: true, workbook: true, wide: true }).map(b => b.url),
     ['/api/naesintest/app/packs/p1', '/api/naesintest/app/packs/p1/workbook']);
   assert.deepStrictEqual(SC.sheetButtons({ packId: 'p1', guide: true, workbook: false, wide: false }).map(b => b.label), ['해설·정답 보기']);
+});
+
+test('given 하루의 여러 때 when 지금 할 것을 정하면 then 그때 필요한 것이 맨 앞에 온다', () => {
+  // given
+  const hw = { text: '워크북 40쪽' };
+  const first = s => SC.nowQueue(s)[0];
+  // when / then
+  assert.equal(first({ classDay: true, homework: hw }), 'attendance'); // 수업 날 학원에 왔을 때
+  assert.equal(first({ classDay: false, homework: hw }), 'homework'); // 수업 없는 날 집에서
+  assert.equal(first({ classDay: true, checkIn: '16:05', homework: hw }), 'homework');
+  assert.equal(first({ classDay: true, checkIn: '16:05' }), 'attendance'); // 하원
+  assert.equal(first({ checkIn: '16:05', checkOut: '18:00', homework: hw }), 'daylog');
+  assert.equal(first({ letter: { id: 3 }, classDay: true, homework: hw }), 'letter');
+  assert.equal(first({ classDay: false, homework: hw, asked: true }), 'attendance'); // 학생이 직접 연 때
+  assert.deepEqual(SC.nowQueue({ classDay: null, homework: hw }), ['homework', 'attendance']); // 요일을 모르면 둘 다 닿게
+  assert.deepEqual(SC.nowQueue({ classDay: false }), []);
+});
+
+test('given 선생님 글 when 새 글을 고르면 then 확인했거나 내가 답한 뒤에는 뜨지 않는다', () => {
+  // given
+  const theirs = { id: 7, mine: false, body: '잘했어!' }, mine = { id: 8, mine: true, body: '네' };
+  // when / then
+  assert.equal(SC.newLetter([theirs], null), theirs);
+  assert.equal(SC.newLetter([theirs], '7'), null);
+  assert.equal(SC.newLetter([theirs, mine], null), null);
+  assert.equal(SC.newLetter([], null), null);
+});
+
+test('given 선생님과 나눈 글 when 홈 대화창에 섞으면 then 오늘 글만 보이고 새 글은 카드에만 있다', () => {
+  // given
+  const list = [{ id: 1, at: '2026-12-23T18:00:00' }, { id: 2, at: '2026-12-24T17:00:00' }, { id: 3, at: '2026-12-24T17:40:00' }];
+  // when / then
+  assert.deepEqual(SC.chatLetters(list, '2026-12-24', 3).map(m => m.id), [2]);
+  assert.deepEqual(SC.chatLetters(list, '2026-12-24', null).map(m => m.id), [2, 3]);
+  assert.deepEqual(SC.chatLetters(null, '2026-12-24', null), []);
+});
+
+test('given 먼저 알리기 카드 when 하나를 권하면 then 두 주 안의 시험이 먼저고 사진 찍기는 권하지 않는다', () => {
+  // given
+  const exam = { kind: 'EXAM' }, weak = { kind: 'WEAKNESS' }, start = { kind: 'START' }, homework = { kind: 'HOMEWORK' };
+  // when / then
+  assert.equal(SC.nowCard([exam, homework, weak], 14, []), exam);
+  assert.equal(SC.nowCard([exam, homework, weak], 15, []), weak);
+  assert.equal(SC.nowCard([exam, weak], 3, ['EXAM']), weak);
+  assert.equal(SC.nowCard([start, homework], null, []), null);
+});
+
+test('given 시험 목록 when 홈에서 권할 시험을 고르면 then 학원이 배정하고 아직 안 낸 것만', () => {
+  // given
+  const free = { examCode: 'A', title: '연습', kind: 'PRACTICE', questionCount: 10, available: true, attempts: 0 };
+  const given = { examCode: 'B', title: '배정 시험', kind: 'NAESIN', questionCount: 5, assignmentId: 12, available: true, attempts: 0 };
+  // when / then
+  assert.equal(SC.nowExam({ exams: [free, given] }).title, '배정 시험');
+  assert.equal(SC.nowExam({ exams: [free, { ...given, attempts: 1 }, { ...given, available: false }] }), null);
+  assert.equal(SC.nowExam({ exams: [{ ...given, attempts: 1, inProgressAttemptId: 9 }] }).action.label, '이어서 풀기');
+  assert.equal(SC.nowExam(null), null);
+});
+
+test('given 학생이 한 말 when 받을 사람을 가리면 then 선생님께 하는 말만 보낼지 묻는다', () => {
+  // given / when / then
+  for (const t of ['선생님 3번 같이 풀고 싶어요', '지금 가고 있어요', '원장님께 여쭤볼 게 있어요']) assert.ok(SC.forTeacher(t), t);
+  for (const t of ['관계대명사가 뭐야', '약점 문제 줘', '시험 며칠 남았어?']) assert.ok(!SC.forTeacher(t), t);
+});
+
+test('given 학생이 한 말 when 숨은 기능을 찾으면 then 맞는 것 하나만 권하고 꺼진 기능은 권하지 않는다', () => {
+  // given
+  const label = (t, on) => (SC.suggestFor(t, on) || {}).label;
+  // when / then
+  assert.equal(label('약점 문제 줘'), '약점 3문제 풀기');
+  assert.equal(label('시험 며칠 남았어?'), '시험까지 며칠?');
+  assert.equal(label('숙제 다 했어', () => true), '숙제 다 했다고 알리기');
+  assert.equal(label('학원 왔어'), '등원·하원 표시하기');
+  assert.equal(label('수시가 뭐야', () => false), undefined);
+  assert.equal(label('관계대명사가 뭐야'), undefined);
+  for (const s of SC.SUGGESTIONS) assert.ok(s.feature || SC.TABS.includes(s.go), s.label);
+});
+
+test('given 덜 한 숙제 when 글 아래 줄을 쓰면 then 학생에게는 부정적인 말을 쓰지 않는다', () => {
+  // given
+  const m = { at: '2026-12-24T18:05:00', task: 'HOMEWORK', result: 'PARTIAL' };
+  // when / then
+  assert.match(SC.letterMeta({ ...m, mine: true }), /조금 더 해 오기$/);
+  assert.match(SC.letterMeta({ ...m, mine: false }), /숙제 덜 함$/);
+});
+
+test('given 학생 앱 화면 when 읽으면 then 아래 탭은 둘이고 숨긴 화면마다 더보기에 여는 단추가 있다', () => {
+  // given
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../main/resources/templates/student/app.html'), 'utf8');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../main/resources/static/css/student_codi.css'), 'utf8');
+  // when / then
+  assert.equal(css.split('{').length, css.split('}').length); // 괄호가 하나라도 빠지면 그 아래 모양이 통째로 사라진다
+  assert.deepEqual([...html.matchAll(/class="sc-tab" data-go="(\w+)"/g)].map(m => m[1]), ['home', 'more']);
+  for (const view of SC.TABS) {
+    assert.ok(html.includes('data-tab="' + view + '"'), view);
+    assert.ok(css.includes('#scHome[data-on="' + view + '"] [data-tab]'), view);
+    if (view !== 'home' && view !== 'more') assert.ok(html.includes('class="sc-tile" data-go="' + view + '"'), view);
+  }
 });

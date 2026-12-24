@@ -103,4 +103,26 @@ class StudentCodiAttendanceTest {
     assertThatThrownBy(() -> api.today(student)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("시작하기");
     verify(attendance, never()).record(any(), any());
   }
+
+  private static EasyAttendanceService.StudentOverviewRow row(long studentId, List<String> weekdays) {
+    return new EasyAttendanceService.StudentOverviewRow(studentId, "가명", null, null, List.of(), weekdays, null, 0, null);
+  }
+
+  @Test
+  void givenWeekdays_whenReadingToday_thenTellsOnlyWhetherThisStudentHasClass() {
+    // given: 2026-12-23은 수요일
+    when(attendance.studentOverview(3L, TODAY)).thenReturn(List.of(row(9L, List.of("MON")), row(4L, List.of("WED", "FRI"))));
+    // when / then
+    assertThat(api.today(student).getBody()).containsEntry("classDay", true);
+    when(attendance.studentOverview(3L, TODAY)).thenReturn(List.of(row(4L, List.of("TUE", "THU"))));
+    assertThat(api.today(student).getBody()).containsEntry("classDay", false);
+  }
+
+  @Test
+  void givenNoKnownWeekday_whenReadingToday_thenClassDayIsUnknown() {
+    // given
+    when(attendance.studentOverview(3L, TODAY)).thenReturn(List.of(row(4L, List.of())));
+    // when / then
+    assertThat(api.today(student).getBody()).containsEntry("classDay", null);
+  }
 }

@@ -48,7 +48,7 @@ a.sc-chip { text-decoration: none; }
 .sc-foot { text-align: center; margin: 14px 0 0; }
 .sc-tool p { margin: 0 0 8px; }
 .sc-tool-actions { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
-.sc-guide { margin: 0 0 4px; padding: 14px; }
+.sc-guide { margin: 14px 0 4px; padding: 14px; }
 .sc-guide h2 { font-size: 1.05rem; margin: 0; }
 .sc-guide-chip { font-weight: 600; font-size: .95rem; }
 .sc-compare summary, .sc-invite summary { cursor: pointer; list-style: none; }
@@ -93,25 +93,17 @@ a.sc-chip { text-decoration: none; }
 .sc-math .katex { font-size: 1.05em; }
 .sc-math .katex-display { margin: 0; }
 
-/* 탭(2026-12-20): 홈·공부·입시·학원·더보기. 섹션은 data-tab으로 나누고, #scHome[data-on]에 맞는 것만 보인다(hidden과 따로). */
-#scHome[data-on="home"] [data-tab]:not([data-tab="home"]):not(#scAcademyLinks),
+/* 화면(2026-12-24): 아래 탭은 홈·더보기뿐이고 나머지는 더보기에서 연다. 섹션은 data-tab으로 나누고, #scHome[data-on]에 맞는 것만 보인다(hidden과 따로). */
+#scHome[data-on="home"] [data-tab]:not([data-tab="home"]),
 #scHome[data-on="study"] [data-tab]:not([data-tab="study"]),
 #scHome[data-on="admissions"] [data-tab]:not([data-tab="admissions"]),
 #scHome[data-on="academy"] [data-tab]:not([data-tab="academy"]),
+#scHome[data-on="letters"] [data-tab]:not([data-tab="letters"]),
+#scHome[data-on="daylog"] [data-tab]:not([data-tab="daylog"]),
+#scHome[data-on="records"] [data-tab]:not([data-tab="records"]),
+#scHome[data-on="chief"] [data-tab]:not([data-tab="chief"]),
 #scHome[data-on="more"] [data-tab]:not([data-tab="more"]) { display: none; }
 #scHome { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-
-.sc-hero { display: grid; gap: 10px; margin: 4px 0 6px; }
-.sc-hero-cam { display: flex; align-items: center; gap: 14px; padding: 20px 18px; border-radius: 20px; cursor: pointer;
-  background: linear-gradient(135deg, var(--na-accent), #3B82C4); color: #fff; box-shadow: 0 6px 18px rgba(20, 60, 110, .22); }
-.sc-hero-cam:active { transform: scale(.985); }
-.sc-hero-icon { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
-  background: rgba(255, 255, 255, .2); font-size: 1.8rem; }
-.sc-hero-text { display: grid; gap: 2px; min-width: 0; }
-.sc-hero-text strong { font-size: 1.25rem; }
-.sc-hero-text small { font-size: .88rem; opacity: .9; }
-.sc-hero-type { min-height: 48px; border: 1px solid var(--na-line); border-radius: 14px; background: #fff; font-size: 1rem; font-weight: 700;
-  color: var(--na-text, #1F2A37); cursor: pointer; }
 
 .sc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .sc-tile { display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 10px; border: 1px solid var(--na-line);
@@ -172,10 +164,6 @@ a.sc-chip { text-decoration: none; }
 .sc-top img.sc-logo { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; padding: 2px; border-radius: 6px;
   background: #fff; box-shadow: 0 1px 3px rgba(15, 27, 45, .18); }
 .sc-h { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
-.sc-hero-cam { border-radius: 22px; box-shadow: 0 10px 24px rgba(30, 80, 130, .22); }
-.sc-hero-icon .sc-ic { width: 28px; height: 28px; stroke: #fff; }
-.sc-hero-type { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-color: #E6EBF0; box-shadow: 0 1px 2px rgba(15, 27, 45, .04); }
-.sc-hero-type .sc-ic { width: 18px; height: 18px; color: var(--na-accent); }
 .sc-chip { border-color: #D6E2EE; background: #fff; box-shadow: 0 1px 2px rgba(15, 27, 45, .04); }
 .sc-tile { flex-direction: column; gap: 8px; min-height: 92px; border-color: #E6EBF0; border-radius: 18px; box-shadow: 0 1px 2px rgba(15, 27, 45, .04), 0 4px 12px rgba(15, 27, 45, .04); }
 .sc-tile .sc-ic { width: 26px; height: 26px; color: var(--na-accent); }
@@ -205,8 +193,8 @@ a.sc-chip { text-decoration: none; }
 .sc-tab { gap: 3px; font-size: .74rem; }
 .sc-tab .sc-ic { width: 24px; height: 24px; stroke-width: 1.8; }
 .sc-tab[aria-current="page"] .sc-ic { stroke-width: 2.3; }
-:is(.sc-tile, .sc-act, .sc-tab, .sc-hero-type):focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .sc-tile:active, .sc-act:active, .sc-hero-cam:active { transform: none; } }
+:is(.sc-tile, .sc-act, .sc-tab):focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sc-tile:active, .sc-act:active { transform: none; } }
 .sc-top .sc-update:focus-visible { outline-color: var(--na-focus); }
 .sc-main [id] { scroll-margin-top: 84px; }
 /* 화면을 옮겨 보여 줄 때 하단 메뉴가 버튼을 가리지 않게 */
@@ -252,11 +240,17 @@ a.sc-update { display: inline-flex; align-items: center; text-decoration: none; 
 .sc-person em { grid-area: 1 / 2 / 3 / 3; align-self: center; padding: 2px 10px; border-radius: 999px; background: var(--na-alert); color: #fff; font-size: .8rem; font-style: normal; }
 #taHome > .sc-wide { margin-top: 0; }
 
-/* 숙제 「다 했어요」와 원장용 학생 요약 */
-.sc-homework { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--na-line); border-radius: 14px; }
-.sc-homework p { flex: 1 1 60%; margin: 0; }
-.sc-homework .na-btn { flex: none; min-height: 44px; }
-.sc-homework-state { color: var(--na-sub); font-size: .9rem; }
+/* 홈: 지금 할 것 하나는 위에, 글 쓰는 칸은 맨 아래에. */
+#scHome[data-on="home"]:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - 90px); box-sizing: border-box; }
+#scHome[data-on="home"] .sc-chat { margin-top: auto; }
+#scNow .na-card { margin: 0 0 10px; }
+#scNow p { margin: 0 0 6px; }
+#scNow .sc-now-main { margin-bottom: 12px; font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
+.sc-now-acts { display: flex; gap: 8px; }
+.sc-now-acts .na-btn { flex: 1; min-height: 52px; font-size: 1.1rem; }
+#scLog .sc-letter-meta { display: block; margin-top: 4px; color: var(--na-sub); }
+#scLog .sc-msg { scroll-margin-bottom: 240px; }
+/* 숙제 확인 단추와 원장용 학생 요약 */
 .sc-check-row { display: flex; gap: 8px; margin-top: 10px; }
 .sc-check-row .na-btn { flex: 1; min-height: 44px; }
 .sc-glance { display: grid; gap: 6px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--na-line); border-radius: 14px; background: #fff; list-style: none; font-size: .92rem; line-height: 1.5; }
