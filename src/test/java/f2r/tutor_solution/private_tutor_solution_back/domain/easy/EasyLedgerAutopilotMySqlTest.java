@@ -286,6 +286,63 @@ class EasyLedgerAutopilotMySqlTest {
 
   @Test
   @Transactional
+  @org.junit.jupiter.api.DisplayName("given 카드매출 항목을 교재비로 정한 사업체 when 카드사 이름이 다른 카드매출 저장 then 묻지 않고 교재비로 분개한다")
+  void cardSalesFollowTheAccountChosenForTheBusiness() {
+    // given
+    long bid = business().getBusinessId();
+    autopilot.applyRule(bid, EasyTxnDirection.INCOME, "여신 카드매출", "INCOME_BOOKS", false);
+    String raw = "{\"site\":\"CREFIA_CARDSALES\",\"dataset\":\"CARD_SALES\"}";
+
+    // when
+    ingest.ingestSiteRows(bid, "crefia-books", "books-", "books.csv", List.of(new CollectionParsedRow(1, Map.of(),
+        raw, NOVEMBER, "INCOME", 700L, "삼성카드", "카드매출", "카드", null, null, "CREDIT_CARD", null, "books1", null)));
+
+    // then
+    var sale = rows(bid).getFirst();
+    assertThat(sale.getAccount().getCode()).isEqualTo("INCOME_BOOKS");
+    assertThat(sale.getLedgerQuestion()).isNull();
+  }
+
+  @Test
+  @Transactional
+  @org.junit.jupiter.api.DisplayName("given 출판사 수입 when 교재제작으로 답함 then 교재제작 매출로 분개한다")
+  void incomeCanBeBookedAsBookProduction() {
+    // given
+    long bid = business().getBusinessId();
+    long txn = saved(bid, NOVEMBER, "제작의뢰", 500, "INCOME", null);
+
+    // when
+    autopilot.applyAnswers(bid, List.of(new EasyLedgerAutopilot.Answer(txn, "INCOME_BOOK_PRODUCTION", false)));
+
+    // then
+    assertThat(transactions.findById(txn).orElseThrow().getAccount().getName()).isEqualTo("교재제작");
+    assertThat(financial.incomeStatement(bid, NOVEMBER, NOVEMBER).revenue()).isEqualTo(500);
+  }
+
+  @Test
+  @Transactional
+  @org.junit.jupiter.api.DisplayName("given 전에 수강료로 분개한 카드사 when 학원 카드매출을 또 저장 then 다시 묻지 않고 수강료로 분개한다")
+  void academyCardSalesFromKnownCardCompanyArePostedWithoutAsking() {
+    // given
+    long bid = businesses.saveAndFlush(EasyBusiness.builder().code("ACADEMY-876543212").name("테스트 학원")
+        .active(true).build()).getBusinessId();
+    String raw = "{\"site\":\"CREFIA_CARDSALES\",\"dataset\":\"CARD_SALES\"}";
+    ingest.ingestSiteRows(bid, "crefia-known", "known1-", "known1.csv", List.of(new CollectionParsedRow(1, Map.of(),
+        raw, NOVEMBER, "INCOME", 900L, "삼성카드", "카드매출", "카드", null, null, "CREDIT_CARD", null, "known1", null)));
+
+    // when
+    ingest.ingestSiteRows(bid, "crefia-known", "known2-", "known2.csv", List.of(new CollectionParsedRow(1, Map.of(),
+        raw, NOVEMBER, "INCOME", 800L, "삼성카드", "카드매출", "카드", null, null, "CREDIT_CARD", null, "known2", null)));
+
+    // then
+    assertThat(rows(bid)).hasSize(2).allSatisfy(sale -> {
+      assertThat(sale.getAccount().getCode()).isEqualTo("INCOME_TUITION");
+      assertThat(sale.getLedgerQuestion()).isNull();
+    });
+  }
+
+  @Test
+  @Transactional
   void incomePrivateRuleAndAnswerAreRejectedAndExistingBadRuleRequiresReview() {
     long bid = business().getBusinessId();
     long first = saved(bid, NOVEMBER, "수입처", 100, "INCOME", null);
