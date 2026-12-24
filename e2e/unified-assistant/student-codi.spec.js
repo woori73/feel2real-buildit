@@ -328,7 +328,7 @@ test('given 숙제와 선생님 글이 있는 학생 when 홈을 쓰면 then 하
   await page.route('**/api/naesintest/app/codi/messages', r => {
     if (r.request().method() === 'POST') {
       const body = r.request().postDataJSON().body; sent.push(body);
-      letters = letters.concat({ id: 6 + sent.length, mine: true, body, at: day + 'T17:45:00', read: false });
+      letters = letters.concat({ id: 6 + letters.length, mine: true, body, at: day + 'T17:45:00', read: false });
     }
     return r.fulfill({ json: letters });
   });

@@ -49,10 +49,11 @@ async function mockApi(page, asked, started) {
 }
 
 // 「내 시험」은 더보기 안에 있다(홈은 지금 할 것 하나만).
-async function openExams(page) {
+async function openMenu(page, name) {
   await page.locator('.sc-tab[data-go="more"]').click();
-  await page.locator('.sc-tile[data-go="study"]').click();
+  await page.locator('.sc-tile[data-go="' + name + '"]').click();
 }
+const openExams = page => openMenu(page, 'study');
 
 test('given 배정된 iBT 세트와 제출한 TOEIC 세트 when 학생 코디를 열면 then 내 시험 목록과 틀린 문제 묻기가 보인다', async ({ page }) => {
   // given
@@ -291,7 +292,9 @@ test('given 폭 320px 휴대폰 when 시험 버튼까지 화면을 옮기면 the
   await page.goto('/student');
   await expect(page.locator('#scExams li')).toHaveCount(3);
   // when / then: 목록의 모든 버튼과 「정리해 줘」
-  for (const selector of ['#scExams li button', '#scDayLogSend']) {
+  for (const [name, selector] of [['study', '#scExams li button'], ['daylog', '#scDayLogSend']]) {
+    await openMenu(page, name);
+    await expect(page.locator(selector).first()).toBeVisible();
     const covered = await page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => {
       scrollTo(0, 0);
       e.scrollIntoView({ behavior: 'instant', block: 'end' });

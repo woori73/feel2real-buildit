@@ -61,6 +61,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -619,6 +620,7 @@ class ExamAssignmentMySqlTest {
       wait.until(d -> d.findElement(By.id("scConsent")).isDisplayed());
       driver.findElement(By.cssSelector("input[value='14plus']")).click();
       driver.findElement(By.id("scConsentBtn")).click();
+      openExams(wait);
       wait.until(d -> d.findElement(By.id("scExams")).getText().contains("초대 검증 시험"));
       assertThat(driver.findElement(By.cssSelector("#scAcademyLinks a")).getDomAttribute("href"))
           .isEqualTo("/academies/" + fixture.owner().principal().loginId()); // 시험 환경은 base-domain이 없어 경로형. 다니는 학원의 slug
@@ -628,7 +630,8 @@ class ExamAssignmentMySqlTest {
       driver.navigate().refresh();
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
       driver.get(base + "/student");
-      wait.until(d -> d.findElement(By.cssSelector("#scExams li button"))).click();
+      openExams(wait);
+      wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector("#scExams li button"))).click();
       wait.until(d -> d.findElement(By.cssSelector(".nt-pick [data-pick]"))).click();
       assertThat(driver.findElement(By.id("paper")).getText()).doesNotContain("모의 해설");
       driver.findElement(By.id("nt-omr-toggle")).click();
@@ -645,6 +648,12 @@ class ExamAssignmentMySqlTest {
     } finally {
       driver.quit();
     }
+  }
+
+  /** 「내 시험」은 더보기 → 시험·공부 안에 있다(홈은 지금 할 것 하나만, 2026-12-24). */
+  private static void openExams(WebDriverWait wait) {
+    wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".sc-tab[data-go='more']"))).click();
+    wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".sc-tile[data-go='study']"))).click();
   }
 
   @Test
