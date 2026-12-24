@@ -12,7 +12,7 @@
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' }
     }, opts));
-    if (res.status === 401 && TP.isApp()) { location.href = '/student'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
+    if (res.status === 401 && TP.isApp()) { location.href = '/student'; throw new Error('학원에서 받은 링크를 다시 눌러 주세요.'); }
     if (res.status === 401 && url !== '/api/auth/me') { TP.openLoginModal(); throw new Error('login required'); }
     if (!res.ok) {
       let msg = res.statusText;

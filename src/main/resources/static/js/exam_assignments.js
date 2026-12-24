@@ -49,29 +49,8 @@ document.querySelectorAll('form[data-score]').forEach(form => {
   });
 });
 
-document.querySelectorAll('button[data-code]').forEach(button => {
-  button.addEventListener('click', async () => {
-    const status = button.parentElement.querySelector('output');
-    button.disabled = true;
-    status.replaceChildren();
-    try {
-      const response = await fetch(button.dataset.code, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}'
-      });
-      if (!response.ok) throw new Error();
-      const { code, appUrl } = await response.json();
-      const link = document.createElement('a');
-      link.href = appUrl;
-      link.textContent = '학생 앱 접속 링크';
-      status.append(code + ' · ', link);
-    } catch (error) {
-      status.textContent = '접속 코드를 발급하지 못했습니다. 재원 상태를 확인해 주세요.';
-      button.disabled = false;
-    }
-  });
-});
+document.querySelectorAll('button[data-app-link]').forEach(button => button.addEventListener('click', () =>
+  StudentLink.open(button.parentElement.nextElementSibling, button.dataset.business, button.dataset.appLink, button.dataset.name)));
 
 const find = (id) => document.getElementById(id);
 // 시험 종류 이름(서버 StudentExamAdminService.KIND_LABELS와 같음). 내신 밖의 종류는 TestPrep 세트로 배정한다.

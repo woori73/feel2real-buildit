@@ -65,6 +65,40 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
+  void givenStudentInviteTool_whenCalledInChat_thenLinksComeBackWithoutDraftAndOwnerCardStillDrafts() throws Exception {
+    // given
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "base", "https://example.invalid");
+    var gateway = new McpGateway(null, oauth, null, null, null, null, mock(McpRateLimit.class));
+    var coord = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(coord);
+    ReflectionTestUtils.setField(gateway, "coordinator", provider);
+    var owner = new AuthenticatedPrincipal(2L, "test", "TUTOR");
+    var grant = new McpOAuth.Identity("test-grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+    String message = "바로 들어가요.\nhttps://example.invalid/s/" + "aB3_-".repeat(8) + "xYz";
+    Map<String, Object> links = Map.of("status", "ready", "students", List.of(Map.of("messageToSend", message)));
+    when(coord.studentLinks(eq(owner), any(), any(), eq(List.of(50L)), any())).thenReturn(links);
+    var args = json.createObjectNode();
+    args.putArray("studentIds").add(50);
+
+    // when
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_student_invite".equals(t.get("name"))).findFirst().orElseThrow());
+    var given = gateway.execute(grant, "f2r_student_invite", args);
+    gateway.execute(grant, "f2r_student_invite", args.deepCopy().put("ownerCard", true).put("mode", "MISSING_ONLY"));
+
+    // then: 대화 답에 링크가 그대로 오고, 원장 카드로 돌린 요청만 초안이 된다
+    assertThat(tool.at("/inputSchema/required").size()).isZero();
+    assertThat(json.writeValueAsString(given)).contains("/s/" + "aB3_-".repeat(8) + "xYz");
+    assertThat(McpRedaction.text(message)).isEqualTo(message);
+    verify(coord, times(1)).studentLinks(any(), any(), any(), any(), any());
+    verify(coord, times(1)).requestStudentInvite(eq(owner), eq("test-grant"), any(), any(), any(), eq(List.of(50L)), any(), any());
+  }
+
+  @Test
   void givenOptionalKstTimes_whenParsed_thenMissingIsNullAndBadFormatIsExplained() {
     // given
     var json = JsonMapper.builder().build();

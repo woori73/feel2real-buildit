@@ -42,6 +42,10 @@
       .exam-mobile { display: block; }
     }
   </style>
+  <link rel="stylesheet" href="/css/student_link.css?v=1">
+  <script defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+          integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj"
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body data-no-assistant-welcome>
 <th:block th:replace="~{fragments/_admin_topnav :: topnav('dashboard')}"></th:block>
@@ -138,12 +142,8 @@
           <button type="button" th:data-roster="${student.studentId}" th:data-state="${student.status}"
                   th:text="${student.status == 'SUBMITTED' or student.status == 'GRADED' ? '숨기기' : '빼기'}"></button>
         </div>
-        <details>
-          <summary>학생 앱 접속 코드</summary>
-          <p>발급하면 기존 코드는 만료됩니다.</p>
-          <button type="button" th:data-code="@{/api/tutor/easy/exam-assignments/{id}/students/{student}/code(id=${selected.assignmentId},student=${student.studentId},businessId=${businessId})}">코드 발급</button>
-          <output aria-live="polite"></output>
-        </details>
+        <div class="exam-toolbar"><button type="button" th:data-app-link="${student.studentId}" th:data-business="${businessId}" th:data-name="${student.name}">앱 링크 보내기</button></div>
+        <div class="sl-box"></div>
         <details th:if="${student.status == 'SUBMITTED' or student.status == 'GRADED'}"
                  th:data-attempt="${student.attemptId}">
           <summary>학생별 채점 및 이력</summary>
@@ -162,6 +162,7 @@
     </ul>
   </section>
 </main>
-<script src="/js/exam_assignments.js?v=4" defer></script>
+<script src="/js/student_link.js?v=1" defer></script>
+<script src="/js/exam_assignments.js?v=5" defer></script>
 </body>
 </html>

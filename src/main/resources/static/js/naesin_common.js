@@ -36,7 +36,7 @@
   NT.api = async function (url, opts) {
     const res = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opts || {}));
     if (res.status === 401) {
-      if (NT.isApp()) { location.href = '/student'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
+      if (NT.isApp()) { location.href = '/student'; throw new Error('학원에서 받은 링크를 다시 눌러 주세요.'); }
       NT.openLogin(); throw new Error('로그인이 필요합니다.');
     }
     if (!res.ok) {

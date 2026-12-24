@@ -4,6 +4,8 @@
 > 결정: 코디는 카톡을 직접 보내지 않는다. 코디가 안내 카드를 만들고 원장이 버튼을 눌러 카톡 공유한다(무료, 준비 없음). 알림톡·문자 자동 발송은 범위 밖(연락처 저장·약관 변경 필요).
 > 작성: 차원연산4. 구현: Codex. **작업 순서: 홈페이지 개편보다 먼저.**
 
+> **2026-12-24 바뀜(원장 지시 「코드 넣는 방식 전부 없애고 편하게」)**: 원장 화면과 학생 첫 화면에서 접속 코드를 없앴다. 「앱 링크 보내기」 → 「카톡으로 보내기」로 끝난다. 아래 0번의 코드 입력·발급 설명은 옛 방식이다. 계약은 docs/API.md 「학생 앱 링크」.
+
 ## 0. 지금 상태
 - 배정은 코디로 된다: `f2r_exam_assign`(초안 → 동의 → `f2r_confirm`), 현황은 `f2r_assignment_status`(#1306).
 - 학생 입장: `/naesintest/app`에서 8글자 코드 입력(`StudentAppCodeService`). 코드는 **발급 때 한 번만 원문이 보이고 SHA-256만 저장**된다. 재발급하면 이전 코드는 끊긴다(`issue()`가 ACTIVE를 revoke).
@@ -23,6 +25,7 @@
   - 인자: `businessId`, 대상(`classId` 또는 `studentIds[]`), `mode` = `MISSING_ONLY`(기본) | `REISSUE`
   - 초안 summary에 대상 학생 수, 새로 발급할 수, 이미 앱 사용 중인 수, 다시 만들기(기존 링크 끊김) 경고를 넣는다.
   - 확정 결과는 `{inviteCardUrl, created, skippedActive, expiresAt}`다. **학생 코드 원문은 MCP 결과에 넣지 않는다**(대화 기록에 남지 않게).
+  - **2026-12-24 원장 지시로 바뀜**(「어디 가서 뭐 해라는 것은 전부 없애고 대화창에」): `f2r_student_invite`는 초안 없이 학생별 링크를 대화에 바로 준다. 링크는 대화 기록에 남는다. 다른 비서의 글을 읽은 대화에서만 위 초안·카드 방식을 쓴다. 현재 계약은 `docs/API.md`.
 - `f2r_exam_assign`에 선택 인자 `inviteStudents`(**기본 true**)를 더한다. true면 같은 초안·확정 안에서 `MISSING_ONLY` 초대를 함께 처리하고, 결과에 `inviteCardUrl`을 붙인다.
 - 도구 이름에 approve·delete·send·execute를 쓰지 않는다(`McpCoordinatorToolsTest`).
 - 서버 안내문(McpGateway instructions)에 다음을 추가한다: 「배정 후 학생 안내는 inviteCardUrl을 원장에게 주고, 원장이 카톡 버튼으로 직접 보낸다. 코디는 메시지를 보내지 않는다. 초대 링크는 학생 개인 열쇠이므로 단체방에 올리지 말라고 안내한다.」

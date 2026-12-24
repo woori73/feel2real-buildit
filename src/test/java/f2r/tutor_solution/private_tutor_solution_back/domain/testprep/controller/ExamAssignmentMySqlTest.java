@@ -153,7 +153,7 @@ class ExamAssignmentMySqlTest {
         .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Safari/604")).andReturn().getResponse();
     assertThat(iphone.getRedirectedUrl()).isEqualTo("/student#i=" + inviteToken);
     assertThat(mvc.perform(get(invitePath + ".webmanifest")).andExpect(status().isOk()).andReturn().getResponse()
-        .getContentAsString()).contains("\"start_url\":\"" + invitePath + "\"");
+        .getContentAsString()).contains("\"start_url\":\"" + invitePath + "\"", "codi-maskable-512.png", "\"purpose\":\"maskable\"");
     em.clear(); // The next request reads the entered link in a fresh persistence context in production.
     assertThat(cardHtml(card, own)).contains("입장 완료", invitePath);
     var cookie = destination.getCookie(StudentAppTokenFilter.COOKIE);
@@ -481,6 +481,47 @@ class ExamAssignmentMySqlTest {
         renewedCard.substring(renewedCard.lastIndexOf('/') + 1));
     em.clear();
     assertThat(redeem(oldLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/s/expired");
+  }
+
+  @Test
+  void givenAStudentAlreadyUsingTheApp_whenTheOwnerAsksForTheLink_thenOneTapEntersAndABlockedStudentGetsANewLink() throws Exception {
+    // given
+    Owner own = owner("link");
+    Owner foreign = owner("link-foreign");
+    var student = student("링크학생");
+    clazz(own, "링크 반", student);
+    codes.login(codes.issue(own.id(), student.getStudentId(), own.principal().userId()).code()).orElseThrow();
+    // when
+    String link = appLink(own, own, student);
+    // then
+    assertThat(appLink(own, own, student)).isEqualTo(link);
+    var entered = redeem(link, "192.0.2.31");
+    assertThat(entered.getRedirectedUrl()).isEqualTo("/student");
+    mvc.perform(get(APP + "/me").cookie(entered.getCookie(StudentAppTokenFilter.COOKIE))).andExpect(status().isOk());
+    assertThat(appLink(own, own, student)).isEqualTo(link);
+    mvc.perform(appLinkRequest(foreign, own, student)).andExpect(status().isForbidden());
+    mvc.perform(appLinkRequest(foreign, foreign, student)).andExpect(status().isForbidden());
+    // 대화창에서 달라고 해도 같은 링크가 바로 나온다(초안·승인 없음). 다른 학원 원장은 받지 못한다.
+    var chat = codi.studentLinks(own.principal(), own.id(), null, List.of(student.getStudentId()), "https://example.invalid");
+    assertThat(chat.toString()).contains("https://example.invalid" + link, "alreadyUsingApp=true").doesNotContain("jobId", student.getName());
+    assertThatThrownBy(() -> codi.studentLinks(foreign.principal(), foreign.id(), null, List.of(student.getStudentId()), "https://example.invalid"))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    codes.revoke(own.id(), student.getStudentId());
+    assertThat(redeem(link, "192.0.2.31").getRedirectedUrl()).isEqualTo("/s/expired");
+    String renewed = appLink(own, own, student);
+    assertThat(renewed).isNotEqualTo(link);
+    assertThat(redeem(renewed, "192.0.2.31").getRedirectedUrl()).isEqualTo("/student");
+  }
+
+  private static MockHttpServletRequestBuilder appLinkRequest(Owner caller, Owner academy, EasyStudent student) {
+    return post("/api/tutor/easy/students/" + student.getStudentId() + "/app-link").cookie(caller.cookie())
+        .param("businessId", academy.id().toString());
+  }
+
+  private String appLink(Owner caller, Owner academy, EasyStudent student) throws Exception {
+    var result = mvc.perform(appLinkRequest(caller, academy, student)).andExpect(status().isOk()).andReturn();
+    assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
+    return java.net.URI.create(response(result).path("url").asText()).getPath();
   }
 
   private MockHttpServletResponse redeem(String link, String ip) throws Exception {
