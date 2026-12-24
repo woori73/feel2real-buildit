@@ -51,7 +51,7 @@
   async function students() {
     const got = await call('/students');
     $('taPreview').hidden = !got.preview;
-    $('taStudents').replaceChildren(...got.students.map(s => {
+    const row = s => {
       const line = studentLine(s), li = document.createElement('li'), b = document.createElement('button');
       b.type = 'button'; b.className = 'sc-person';
       for (const [tag, text] of [['strong', line.name], ['small', line.last], ['em', line.unread]]) {
@@ -60,7 +60,13 @@
       }
       b.addEventListener('click', () => talk(s).catch(e => status(e.message)));
       li.append(b); return li;
-    }));
+    };
+    const waiting = got.students.filter(s => s.waiting), rest = got.students.filter(s => !s.waiting);
+    $('taStudents').replaceChildren(...waiting.map(row));
+    $('taOthers').replaceChildren(...rest.map(row));
+    $('taNone').hidden = waiting.length > 0 || !got.students.length;
+    $('taRest').hidden = !rest.length;
+    $('taRestTitle').textContent = '다른 학생 ' + rest.length + '명';
     if (!got.students.length) status('앱을 쓰는 학생이 아직 없어요.');
   }
 
@@ -77,6 +83,26 @@
     $('taHome').hidden = true; $('taTalk').hidden = false;
     draw(await call(path() + query()));
     await glance();
+  }
+  /** 학생 글 알림. 켠 휴대폰은 앱을 열 때마다 조용히 맞추고, 단추는 켜기 전에만 보인다(아이폰은 홈 화면 앱만 된다). */
+  async function push(turnOn) {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    if (turnOn && Notification.permission === 'default') await Notification.requestPermission();
+    if (Notification.permission === 'denied') {
+      if (turnOn) status('알림이 막혀 있어요. 휴대폰 설정에서 「코디 원장용」 알림을 허용해 주세요.');
+      $('taPush').hidden = false; return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = Notification.permission === 'granted' ? await reg.pushManager.getSubscription() : null;
+    const had = Boolean(sub);
+    if (turnOn && !sub && Notification.permission === 'granted') {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: SC.keyBytes((await call('/push/key')).key) });
+    }
+    if (sub) {
+      try { await call('/push', json('POST', { endpoint: sub.endpoint, test: Boolean(turnOn) })); }
+      catch (e) { if (!had) await sub.unsubscribe(); throw e; }
+    }
+    $('taPush').hidden = Boolean(sub);
   }
   function home() {
     open = null; status('');
@@ -105,6 +131,8 @@
     install();
     if (document.body.dataset.teacher !== 'true') return;
     $('taBack').addEventListener('click', home);
+    $('taPush').addEventListener('click', () => push(true).catch(e => status(e.message)));
+    push(false).catch(() => { /* 알림이 안 되는 휴대폰에서도 나머지는 그대로 쓴다 */ });
     $('taPreview').addEventListener('click', async () => {
       try {
         const got = await call('/preview', { method: 'POST' });

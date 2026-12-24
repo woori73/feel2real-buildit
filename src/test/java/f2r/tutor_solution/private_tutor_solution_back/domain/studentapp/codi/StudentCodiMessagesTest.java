@@ -25,7 +25,8 @@ class StudentCodiMessagesTest {
   private final AuthenticatedPrincipal student = new AuthenticatedPrincipal(-4L, "app:8", "STUDENT_APP", null);
   private final StudentCodiService codi = mock(StudentCodiService.class);
   private final StudentCodiMessageRepository repository = mock(StudentCodiMessageRepository.class);
-  private final StudentCodiMessages api = new StudentCodiMessages(codi, repository,
+  private final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
+  private final StudentCodiMessages api = new StudentCodiMessages(codi, repository, events,
       Clock.fixed(Instant.parse("2026-12-24T18:00:00+09:00"), ZoneId.of("Asia/Seoul")));
 
   @BeforeEach
@@ -74,5 +75,15 @@ class StudentCodiMessagesTest {
     assertThatThrownBy(() -> api.remove(student, 9L)).isInstanceOf(ResponseStatusException.class);
     verify(repository).deleteByMessageIdAndBusinessIdAndStudentIdAndFromAcademy(9L, 3L, 4L, false);
     verify(repository, never()).delete(any());
+  }
+
+  @Test
+  void givenLetterSaved_whenWrittenByStudent_thenTeacherIsTold_butNotForAcademyLetter() {
+    // given / when
+    api.write(3L, 4L, true, "내일 봐요");
+    verify(events, never()).publishEvent(any(Object.class));
+    api.write(3L, 4L, false, "네");
+    // then
+    verify(events).publishEvent((Object) new StudentCodiMessages.FromStudent(3L, 4L));
   }
 }

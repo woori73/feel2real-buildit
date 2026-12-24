@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -29,20 +30,25 @@ public class StudentCodiMessages {
   static final int MAX = 1000;
   private final StudentCodiService codi;
   private final StudentCodiMessageRepository messages;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   @Autowired
-  public StudentCodiMessages(StudentCodiService codi, StudentCodiMessageRepository messages) {
-    this(codi, messages, Clock.system(ZoneId.of("Asia/Seoul")));
+  public StudentCodiMessages(StudentCodiService codi, StudentCodiMessageRepository messages, ApplicationEventPublisher events) {
+    this(codi, messages, events, Clock.system(ZoneId.of("Asia/Seoul")));
   }
 
-  StudentCodiMessages(StudentCodiService codi, StudentCodiMessageRepository messages, Clock clock) {
+  StudentCodiMessages(StudentCodiService codi, StudentCodiMessageRepository messages, ApplicationEventPublisher events, Clock clock) {
     this.codi = codi;
     this.messages = messages;
+    this.events = events;
     this.clock = clock;
   }
 
   public record Send(String body) {}
+
+  /** 학생이 글을 남겼다. 원장용 앱 알림({@link TeacherAppPush})이 듣는다. */
+  public record FromStudent(Long businessId, Long studentId) {}
 
   /** mine = 보는 사람이 보낸 글. read = 받은 쪽이 읽었는가. task = 알린 일(HOMEWORK), result = 학원이 확인한 결과. */
   public record View(Long id, boolean mine, String body, String at, boolean read, String task, String result) {}
@@ -88,7 +94,9 @@ public class StudentCodiMessages {
     String text = body == null ? "" : body.strip();
     if (text.isEmpty()) throw new IllegalArgumentException("보낼 글을 써 주세요.");
     if (text.length() > MAX) throw new IllegalArgumentException("한 번에 " + MAX + "자까지 보낼 수 있어요.");
-    return messages.save(new StudentCodiMessage(businessId, studentId, academy, text, LocalDateTime.now(clock)));
+    var saved = messages.save(new StudentCodiMessage(businessId, studentId, academy, text, LocalDateTime.now(clock)));
+    if (!academy) events.publishEvent(new FromStudent(businessId, studentId));
+    return saved;
   }
 
   @Transactional
