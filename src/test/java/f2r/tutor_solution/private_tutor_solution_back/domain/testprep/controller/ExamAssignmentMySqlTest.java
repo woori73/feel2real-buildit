@@ -209,7 +209,7 @@ class ExamAssignmentMySqlTest {
     String packId = studyPack(own, "sample_pack.json");
     var request = new ExamAssignments.Request(own.id(), null, group.getClassId(), null, null, null, null);
     var foreign = new ExamAssignments.Request(other.id(), null, otherGroup.getClassId(), null, null, null, null);
-    String code = "PACK-" + packId;
+    String code = "PACK-" + packId.replace("-", ""); // exam_code 칸이 40자라 「-」를 뺀다
 
     // when / then: 다른 학원은 초안도 만들 수 없다
     assertThatThrownBy(() -> as(other, () -> codi.requestStudyPackAssignment(other.principal(), "test-grant", "pack-foreign",
@@ -256,7 +256,7 @@ class ExamAssignmentMySqlTest {
     // when / then
     assertThat(packs.draft(1L, 0L, packId, null).questionCount()).isEqualTo(1);
     assertThatThrownBy(() -> packs.draft(own.id(), 0L, packId, null)).hasMessageContaining("찾지 못했습니다");
-    assertThat(packs.ensure(own.id(), "PACK-" + packId, null)).isEmpty();
+    assertThat(packs.ensure(own.id(), "PACK-" + packId.replace("-", ""), null)).isEmpty();
   }
 
   private String studyPack(Owner owner, String sample) throws Exception {
