@@ -110,6 +110,7 @@ class ExamAssignmentMySqlTest {
   @Autowired CodiSettingsService settings;
   @Autowired TransactionTemplate tx;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentLearningRecord learning;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams packs;
   @LocalServerPort int port;
 
   @Test
@@ -194,6 +195,82 @@ class ExamAssignmentMySqlTest {
     assertThat(currentCount(own)).isZero();
     var me = response(mvc.perform(get(APP + "/me").cookie(app(own, first))).andExpect(status().isOk()).andReturn());
     assertThat(me.path("exams").toString()).contains("PREHIGH-P4-R01");
+  }
+
+  @Test
+  void givenStudyPack_whenSentByPackId_thenOnlyAssignedStudentsOfThatAcademySolveItAndOldAttemptsStay() throws Exception {
+    // given: 우리 학원이 만든 예상문제 한 벌과, 그 자료를 볼 수 없는 다른 학원
+    Owner own = owner("pack");
+    Owner other = owner("pack-other");
+    var first = student("예상가나다");
+    var outsider = student("예상라마바");
+    var group = clazz(own, "예상문제 반", first);
+    var otherGroup = clazz(other, "다른 반", outsider);
+    String packId = studyPack(own, "sample_pack.json");
+    var request = new ExamAssignments.Request(own.id(), null, group.getClassId(), null, null, null, null);
+    var foreign = new ExamAssignments.Request(other.id(), null, otherGroup.getClassId(), null, null, null, null);
+    String code = "PACK-" + packId;
+
+    // when / then: 다른 학원은 초안도 만들 수 없다
+    assertThatThrownBy(() -> as(other, () -> codi.requestStudyPackAssignment(other.principal(), "test-grant", "pack-foreign",
+        packId, null, foreign, false, "")));
+    // when: 초안에는 문항 수·시간·종이로 풀 번호가 보이고 시험은 아직 없다
+    var draft = as(own, () -> codi.requestStudyPackAssignment(own.principal(), "test-grant", "pack-draft", packId, 10, request, false, ""));
+    assertThat(draft.toString()).contains("앱 1문항", "제한 시간 10분", "서답 1", "1명").doesNotContain("예상가나다");
+    assertThat(jdbc.queryForObject("select count(*) from tp_exams where exam_code=?", Integer.class, code)).isZero();
+    var result = as(own, () -> codi.confirmFromChat(own.principal(), (String) draft.get("jobId"), (String) draft.get("planHash"), ""));
+    assertThat(((Map<?, ?>) result.get("result")).get("assigned")).isEqualTo(1);
+
+    // then: 배정받은 학생은 풀고 채점받는다
+    Cookie app = app(own, first);
+    var mine = response(mvc.perform(get(APP + "/me").cookie(app)).andExpect(status().isOk()).andReturn()).path("exams").get(0);
+    assertThat(mine.path("examCode").asText()).isEqualTo(code);
+    assertThat(mine.path("kind").asText()).isEqualTo("STUDYPACK");
+    var attempt = response(mvc.perform(post(APP + "/attempts").cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn());
+    assertThat(attempt.path("timeLimitSec").asLong()).isEqualTo(600);
+    assertThat(attempt.toString()).doesNotContain("answerKey", "오답 분석");
+    long question = attempt.path("questions").get(0).path("questionId").asLong();
+    long attemptId = attempt.path("attemptId").asLong();
+    submit(app, attemptId, List.of(Map.of("questionId", question, "answer", "2")));
+    String before = review(app, attemptId).toString();
+    assertThat(before).contains("STUDYPACK", "오답 분석");
+
+    // then: 다른 학원 학생은 앱에서도, 일반 회원은 시험 코드로도 시작할 수 없고 목록에도 없다
+    assertThat(response(mvc.perform(get(APP + "/me").cookie(app(other, outsider))).andReturn()).toString()).doesNotContain(code);
+    mvc.perform(post(APP + "/attempts").cookie(app(other, outsider)).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isForbidden());
+    mvc.perform(post("/api/testprep/attempts").cookie(other.cookie()).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isNotFound());
+
+    // when: 자료를 고치면 새 자료가 되고, 이미 푼 기록은 그대로다
+    studyPack(own, "sample_pack.json");
+    assertThat(review(app, attemptId).toString()).isEqualTo(before);
+  }
+
+  @Test
+  void givenPackMadeByF2rAdmin_whenRead_thenOnlyF2rBusinessCanSendIt() throws Exception {
+    // given: 관리자가 만든 자료는 학원 번호 0으로 저장되고 사업체 연결 줄이 없다
+    Owner own = owner("pack-admin");
+    String packId = studyPack(0L, own.principal().userId(), "sample_pack.json");
+    // when / then
+    assertThat(packs.draft(1L, 0L, packId, null).questionCount()).isEqualTo(1);
+    assertThatThrownBy(() -> packs.draft(own.id(), 0L, packId, null)).hasMessageContaining("찾지 못했습니다");
+    assertThat(packs.ensure(own.id(), "PACK-" + packId, null)).isEmpty();
+  }
+
+  private String studyPack(Owner owner, String sample) throws Exception {
+    return studyPack(jdbc.queryForObject("select academy_id from academy_easy_business_links where business_id=?", Long.class,
+        owner.id()), owner.principal().userId(), sample);
+  }
+
+  private String studyPack(Long academy, Long user, String sample) throws Exception {
+    String id = UUID.randomUUID().toString();
+    jdbc.update("insert into study_packs(pack_id,academy_id,user_id,subject,title,school,input_hash,input_json,guide_html,created_at)"
+            + " values(?,?,?,'ENGLISH','견본 예상문제','',?,?,'<p>견본</p>',now())", id, academy, user,
+        UUID.randomUUID().toString().replace("-", "").repeat(2),
+        java.nio.file.Files.readString(java.nio.file.Path.of(".claude/skills/codi-passage-guide/tests/" + sample)));
+    return id;
   }
 
   @Test

@@ -41,7 +41,7 @@
     try { attempt = await NT.api(NT.attemptsApi() + '/' + encodeURIComponent(id)); }
     catch (e) { $('paper').innerHTML = '<p class="nt-msg">시험을 열 수 없습니다. ' + NT.esc(e.message) + '</p><p class="nt-msg"><a class="nt-btn" href="' + NT.pageBase() + '">' + (NT.isApp() ? '내 시험 목록' : '학교 고르기') + '</a></p>'; return; }
     if (attempt.status === 'SUBMITTED') { location.replace(NT.pageBase() + '/review?attempt=' + attempt.attemptId); return; }
-    if (attempt.kind !== 'NAESIN') { location.replace(NT.pageBase()); return; }
+    if (!NT.isOurs(attempt.kind)) { location.replace(NT.pageBase()); return; }
     qs = attempt.questions;
     qs.forEach(q => { answers[q.questionId] = attempt.savedAnswers[q.questionId] || null; });
     try { const s = JSON.parse(localStorage.getItem(stateKey()) || '{}'); idx = Math.min(s.idx || 0, qs.length - 1); marked = s.marked || {}; } catch (e) { /* 새로 시작 */ }
@@ -51,7 +51,7 @@
       : Math.max(0, serverLimitSec - attempt.remainingSec)) * 1000;
     $('nt-title').textContent = attempt.title;
     $('nt-count').textContent = qs.length + '문항';
-    $('nt-subject').textContent = NT.subjectLabel(attempt.examCode);
+    $('nt-subject').textContent = attempt.kind === 'STUDYPACK' ? qs[0].section : NT.subjectLabel(attempt.examCode);
     $('nt-grade').textContent = NT.gradeLabel(attempt.title);
     $('nt-limit').textContent = attempt.versionHash ? NT.fmtTime(limitSec) : (limitSec / 60) + '분';
     if (attempt.versionHash) {
@@ -114,6 +114,7 @@
       + '<div class="nt-pick-row"><span class="nt-pick-no">' + number + '</span>'
       + q.choices.map((c, i) => '<button type="button" class="nt-ob' + (isOn(q, choiceId(q, i)) ? ' is-on' : '') + '" role="' + (multi ? 'checkbox' : 'radio') + '" aria-checked="' + isOn(q, choiceId(q, i)) + '" aria-label="' + NT.esc(c) + '" data-pick="' + NT.esc(choiceId(q, i)) + '">' + (i + 1) + '</button>').join('')
       + '</div>' + (multi ? '<p class="nt-pick-note">답을 모두 칠하세요. 칠한 칸을 다시 누르면 지워집니다.</p>' : '') + '</div>');
+    NT.typeset($('paper'));
     $('paper').scrollTop = 0; window.scrollTo({ top: 0 });
     $('nt-prev').addEventListener('click', () => go(idx - 1));
     $('nt-next').addEventListener('click', () => go(idx + 1));

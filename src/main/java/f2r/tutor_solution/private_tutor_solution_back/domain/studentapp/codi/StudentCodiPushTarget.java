@@ -41,6 +41,10 @@ public class StudentCodiPushTarget {
   @Column(name = "reminded_on")
   private LocalDate remindedOn;
 
+  /** 마지막으로 알린 학원 예상문제의 배정 시각(V1267). 이보다 늦게 배정된 것이 있으면 알린다. */
+  @Column(name = "exam_told_at")
+  private LocalDateTime examToldAt;
+
   @Column(name = "created_at", nullable = false)
   private LocalDateTime createdAt;
 
@@ -54,14 +58,17 @@ public class StudentCodiPushTarget {
     return businessId.equals(this.businessId) && studentId.equals(this.studentId);
   }
 
-  void owner(Long businessId, Long studentId, String homeworkHash) {
+  void owner(Long businessId, Long studentId, String homeworkHash, LocalDateTime examToldAt) {
     this.businessId = businessId;
     this.studentId = studentId;
     this.homeworkHash = homeworkHash;
     this.remindedOn = null;
+    this.examToldAt = examToldAt;
   }
 
   void told(String homeworkHash) { this.homeworkHash = homeworkHash; }
+
+  void examTold(LocalDateTime assignedAt) { this.examToldAt = assignedAt; }
 
   void reminded(LocalDate day) { this.remindedOn = day; }
 }

@@ -85,6 +85,23 @@ class StudentExamAppServiceTest {
   }
 
   @Test
+  @DisplayName("given 학원 예상문제 when 시작하면 then 배정받은 학생만 전용 길로 시작하고, 배정이 없으면 403이다")
+  void start_studyPackNeedsAssignment() {
+    // given
+    String pack = "PACK-0f8fad5b-d9cb-469f-a165-70867728950e";
+    var view = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView.class);
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, pack))
+        .thenReturn(Optional.empty(), Optional.of(new StudentExamAssignment(1L, 7L, pack, 9L, LocalDateTime.now())));
+    when(testPrep.startStudyPack(p, pack)).thenReturn(Optional.of(view));
+    // when / then
+    assertThatThrownBy(() -> service.start(p, pack)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
+    verify(testPrep, never()).startStudyPack(any(), any());
+    assertThat(service.start(p, pack)).isSameAs(view);
+    verify(testPrep, never()).start(any(), any());
+  }
+
+  @Test
   @DisplayName("given 뺀(removedAt) 배정 when 시작하면 then 403")
   void start_rejectsRemovedAssignment() {
     // given

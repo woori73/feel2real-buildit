@@ -110,9 +110,57 @@
     return '<div class="nt-text' + (cls ? ' ' + cls : '') + '">' + html2 + '</div>';
   };
 
+  // 이 화면이 여는 시험: 내신 디지털 모의고사와, 학원이 대화로 만들어 보낸 예상문제(STUDYPACK, 2026-12-24).
+  NT.isOurs = kind => kind === 'NAESIN' || kind === 'STUDYPACK';
+  // 수학·국어·사회·과학 예상문제: $수식$·$$한 줄 수식$$과 [[핵심어]]가 글에 섞여 있다. 영어 글의 $는 돈이라 건드리지 않는다.
+  NT.isTex = q => !!q && q.taskType === 'PACK_MC5_TEX';
+  NT.texInline = text => String(text == null ? '' : text).split(/(\$\$[\s\S]+?\$\$|\$[\s\S]+?\$)/).map((part, i) => {
+    // 핵심어 안에 수식이 들어갈 수 있다([[$a^3+b^3$]]). 그래서 여닫는 표시를 따로 바꾼다.
+    if (i % 2 === 0) return NT.esc(part).replace(/\[\[/g, '<mark>').replace(/\]\]/g, '</mark>').replace(/\n/g, '<br>');
+    const block = part.startsWith('$$');
+    const tex = NT.esc(part.slice(block ? 2 : 1, block ? -2 : -1));
+    return '<span class="nt-math' + (block ? ' is-display' : '') + '" data-tex="' + tex + '">' + tex + '</span>';
+  }).join('');
+  NT.texHtml = (text, cls) => !String(text == null ? '' : text).trim() ? ''
+    : '<div class="nt-text' + (cls ? ' ' + cls : '') + '">' + NT.texInline(String(text).trim()) + '</div>';
+
+  // 수식 모양은 학생 코디와 같은 KaTeX 복사본으로 그린다. 수식이 있는 시험을 열 때만 불러오고, 못 불러오면 글로 남는다.
+  const KATEX = '/vendor/katex-0.19.1/';
+  let katexLoad = null;
+  function loadKatex() {
+    if (root.katex) return Promise.resolve(root.katex);
+    if (!katexLoad) {
+      katexLoad = new Promise((resolve, reject) => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet'; css.href = KATEX + 'katex.min.css';
+        document.head.appendChild(css);
+        const js = document.createElement('script');
+        js.src = KATEX + 'katex.min.js';
+        js.onload = () => (root.katex ? resolve(root.katex) : reject(new Error('katex')));
+        js.onerror = () => { katexLoad = null; reject(new Error('katex')); };
+        document.head.appendChild(js);
+      });
+    }
+    return katexLoad;
+  }
+  NT.typeset = function (el) {
+    const spans = el ? el.querySelectorAll('.nt-math[data-tex]') : [];
+    if (!spans.length) return Promise.resolve();
+    return loadKatex().then(katex => spans.forEach(span => {
+      try {
+        katex.render(span.getAttribute('data-tex'), span,
+          { displayMode: span.classList.contains('is-display'), throwOnError: false, strict: 'ignore', output: 'htmlAndMathml' });
+      } catch (e) { /* 그리기 실패: 수식 글 그대로 */ }
+    })).catch(() => { /* 못 불러오면 수식 글 그대로 */ });
+  };
+
   // 덕명여중은 문항마다 공통 지문을 다시 싣는다. 발문이 가리키는 위치와 밑줄을 맞춘다.
   NT.questionHtml = function (q, number, examCode, examTitle, emptyPrompt = '', pinnedImages) {
     const label = number + '번 문항';
+    if (NT.isTex(q)) {
+      return NT.texHtml(q.bodyText, 'nt-passage') + (NT.texHtml(q.prompt) || emptyPrompt)
+        + '<ol class="nt-choices">' + (q.choices || []).map((c, i) => '<li><span>' + CIRC[i] + '</span> <span>' + NT.texInline(c) + '</span></li>').join('') + '</ol>';
+    }
     if (pinnedImages) {
       return (NT.sheetHtml(q.prompt, label, 'nt-question-prompt', pinnedImages) || emptyPrompt)
         + NT.sheetHtml(q.bodyText, label + ' 지문', 'nt-passage', pinnedImages)
@@ -162,12 +210,13 @@
   };
 
   /** 해설 문자열 → 줄 단위 HTML. 첫 줄(정답·유형·배점)은 굵게, '근거:'·'어법 포인트:' 줄은 따로 표시한다. */
-  NT.expHtml = function (text) {
+  NT.expHtml = function (text, q) {
+    const show = NT.isTex(q) ? NT.texInline : NT.esc;
     const lines = String(text || '').split('\n').map(s => s.trim()).filter(Boolean);
     return lines.map((l, i) => {
-      if (i === 0 && /^정답/.test(l)) return '<p class="nt-exp-head">' + NT.esc(l) + '</p>';
-      if (/^(근거|어법 포인트)\s*:/.test(l)) return '<p class="nt-exp-tag">' + NT.esc(l) + '</p>';
-      return '<p>' + NT.esc(l) + '</p>';
+      if (i === 0 && /^정답/.test(l)) return '<p class="nt-exp-head">' + show(l) + '</p>';
+      if (/^(근거|어법 포인트)\s*:/.test(l)) return '<p class="nt-exp-tag">' + show(l) + '</p>';
+      return '<p>' + show(l) + '</p>';
     }).join('');
   };
 

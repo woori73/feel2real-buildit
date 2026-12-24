@@ -165,14 +165,15 @@
     },
 
     /** 재원생 앱과 같은 시험·해설 화면 주소(naesin_app.js NA.runUrl·reviewUrl과 같음). */
+    naesinScreen(kind) { return !kind || kind === 'NAESIN' || kind === 'STUDYPACK'; },
     runUrl(kind, attemptId) {
-      const base = !kind || kind === 'NAESIN' ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
+      const base = SC.naesinScreen(kind) ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
       return base + '?attempt=' + encodeURIComponent(attemptId);
     },
     reviewUrl(kind, attemptId) {
-      return (!kind || kind === 'NAESIN' ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
+      return (SC.naesinScreen(kind) ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
     },
-    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사' },
+    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' },
     /** 시험 종류 이름. 예비고1 모의고사는 코드(PREHIGH-)로도 알아본다. */
     examLabel(e) {
       if (!e) return '시험';

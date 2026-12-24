@@ -162,6 +162,10 @@ public class StudentExamAppService {
         .map(AttemptSummary::attemptId).findFirst();
     if (inProgress.isPresent() && closeExpired(p, inProgress.get()) == null) return testPrep.resume(p, inProgress.get());
     // 시간이 끝난 응시는 정리했으므로(답이 있으면 마감 시각 채점·기록, 없으면 ABANDONED) 새 응시를 시작한다.
+    if (StudyPackAppExams.isPack(a.getExamCode())) {
+      return testPrep.startStudyPack(p, a.getExamCode())
+          .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "시험을 찾을 수 없습니다."));
+    }
     return testPrep.start(p, new StartAttemptRequest(a.getExamCode(), null));
   }
 
@@ -274,7 +278,7 @@ public class StudentExamAppService {
         + " · 걸린 시간 " + minSec(durationSec)
         + (ungraded == 0 ? "" : " · 채점 대상 아님 " + ungraded + "문항(녹음·서술형)");
     var grading = lessonRecords.createGrading(code.getBusinessId(), code.getStudentId(), new GradingForm(null,
-        KstTime.toKst(submittedAt).toLocalDate().toString(), SUBJECT, title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
+        KstTime.toKst(submittedAt).toLocalDate().toString(), subject(exam, review), title + " · " + attemptNo + "번째 응시", total, correct, wrong, feedback,
         "GRADED"), SOURCE);
     return results.save(StudentExamResult.builder().businessId(code.getBusinessId()).studentId(code.getStudentId())
         .attemptId(attemptId).gradingId(grading.gradingId()).examCode(exam.getExamCode()).examTitle(clip(exam.getTitle(), 200))
@@ -295,6 +299,12 @@ public class StudentExamAppService {
   StudentAppCode session(AuthenticatedPrincipal p) {
     return codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "접속 코드로 다시 로그인해 주세요."));
+  }
+
+  /** 학생부에 적을 과목. 학원이 만든 예상문제는 문항에 적힌 과목(영어·수학 등), 나머지는 「디지털 모의고사」다. */
+  static String subject(TpExam exam, ReviewView review) {
+    return TestPrepService.KIND_STUDYPACK.equals(exam.getKind()) && !review.items().isEmpty()
+        ? review.items().getFirst().section() : SUBJECT;
   }
 
   /** 자동 채점 문항이고 정답 키가 있으면 채점 대상. */

@@ -172,6 +172,7 @@ body.nt-body {
 .nt-dmm-question .nt-question-prompt { font-weight: 700; }
 .nt-dmm-question u { text-decoration: underline; text-underline-offset: 0.16em; }
 .nt-choices li { display: flex; gap: 6px; }
+.nt-math.is-display { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
 .nt-passage { padding-bottom: 14px; border-bottom: 1px dashed var(--nt-rule); }
 
 .nt-pick {

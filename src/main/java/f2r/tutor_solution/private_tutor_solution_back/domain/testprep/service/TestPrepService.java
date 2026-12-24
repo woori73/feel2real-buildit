@@ -41,12 +41,16 @@ public class TestPrepService {
   public static final String KIND_TOEIC = "TOEIC";
   /** 예비고1·고2 디지털 영어 모의고사(1~7부)를 재원생 앱 배정용으로 옮긴 회차(2026-12-12). 맞힌 문항 수로 채점한다. */
   public static final String KIND_PREHIGH = "PREHIGH";
+  /** 학원이 만든 기출예상문제(study_packs)를 재원생 앱 배정용으로 옮긴 시험(2026-12-24). 목록에 없고 배정받은 학생만 푼다. */
+  public static final String KIND_STUDYPACK = "STUDYPACK";
   public static final String TOEIC_DISCLAIMER =
       "F2R internal score estimate — not an official ETS TOEIC score.";
   public static final String NAESIN_DISCLAIMER =
       "F2R 예상문제 연습 점수입니다. 실제 학교 시험 점수가 아닙니다.";
   public static final String PREHIGH_DISCLAIMER =
       "F2R 예비고1 디지털 모의고사 연습 점수(맞힌 문항 수)입니다. 실제 모의고사 등급이 아닙니다.";
+  public static final String STUDYPACK_DISCLAIMER =
+      "학원에서 만든 연습용 예상문제 점수입니다. 실제 학교 시험 점수가 아닙니다.";
   public static final String FIRST_SET_ONLY_MESSAGE =
       "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
   /** 일반 회원에게 첫 세트만 여는 종류. 내신은 NaesinAccessService 규칙(1회·타과목)을 따른다. */
@@ -74,7 +78,8 @@ public class TestPrepService {
 
   @Transactional(readOnly = true)
   public List<ExamListItem> listExams(String kind) {
-    List<TpExam> exams = (kind == null || kind.isBlank())
+    // 학원이 만든 예상문제는 다른 학원·회원에게 제목도 보이지 않는다.
+    List<TpExam> exams = (kind == null || kind.isBlank() || KIND_STUDYPACK.equals(kind))
         ? List.of()
         : examRepository.findByKindAndStatusOrderByExamIdAsc(kind, "PUBLISHED");
     return exams.stream()
@@ -88,8 +93,24 @@ public class TestPrepService {
   public AttemptView start(AuthenticatedPrincipal principal, StartAttemptRequest req) {
     TpExam exam = examRepository.findByExamCodeAndStatus(req.examCode(), "PUBLISHED")
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
+    // 배정을 확인하는 길(startStudyPack)로만 시작한다.
+    if (KIND_STUDYPACK.equals(exam.getKind())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found");
     if (KIND_NAESIN.equals(exam.getKind())) naesinAccessService.requireCanTake(principal, exam.getExamCode(), exam.getTitle());
     else requireFirstSetOrFullAccess(principal, exam);
+    return begin(principal, exam, req);
+  }
+
+  /**
+   * 학원이 만든 예상문제 시작. 부르는 쪽(StudentExamAppService.start)이 그 학생의 살아 있는 배정을 확인한 뒤에만 부른다.
+   * 다른 종류의 시험이면 빈 값이다.
+   */
+  @Transactional
+  public Optional<AttemptView> startStudyPack(AuthenticatedPrincipal principal, String examCode) {
+    return examRepository.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> KIND_STUDYPACK.equals(e.getKind()))
+        .map(e -> begin(principal, e, new StartAttemptRequest(examCode, null)));
+  }
+
+  private AttemptView begin(AuthenticatedPrincipal principal, TpExam exam, StartAttemptRequest req) {
     List<TpQuestion> questions;
     String questionIdsJson = null;
     int timeLimitSec = exam.getTimeLimitSec();
@@ -139,7 +160,8 @@ public class TestPrepService {
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
         attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()),
         Duration.between(now, attempt.getDeadlineAt()).getSeconds(),
-        questions.stream().map(this::toRunQuestion).toList(), Map.of(), disclaimerFor(exam.getKind()));
+        questions.stream().map(this::toRunQuestion).toList(), Map.of(), disclaimerFor(exam.getKind()), null, null,
+        studyPackLimit(exam));
   }
 
   @Transactional(readOnly = true)
@@ -161,7 +183,12 @@ public class TestPrepService {
         attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()), remaining,
         questions, saved, disclaimerFor(exam.getKind()), version == null ? null : version.hash(),
         version == null ? null : runImages(version),
-        version == null ? null : Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds());
+        version == null ? studyPackLimit(exam) : Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds());
+  }
+
+  /** 학원이 만든 예상문제는 자료마다 제한 시간이 달라 화면에 알려 준다. 다른 종류는 화면이 정한 시간을 그대로 쓴다. */
+  private static Long studyPackLimit(TpExam exam) {
+    return KIND_STUDYPACK.equals(exam.getKind()) ? Long.valueOf(exam.getTimeLimitSec()) : null;
   }
 
   @Transactional
@@ -288,7 +315,7 @@ public class TestPrepService {
     String kind = exam.getKind();
     boolean sat = KIND_SAT.equals(kind);
     // 예비고1 모의고사도 내신처럼 맞힌 문항의 배점 합(문항당 1점)으로 채점한다.
-    boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind);
+    boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind) || KIND_STUDYPACK.equals(kind);
     boolean toeic = KIND_TOEIC.equals(kind);
     List<SectionScore> sections = new ArrayList<>();
     for (TpQuestion q : questions) {
@@ -716,6 +743,7 @@ public class TestPrepService {
   static String disclaimerFor(String kind) {
     if (KIND_NAESIN.equals(kind)) return NAESIN_DISCLAIMER;
     if (KIND_PREHIGH.equals(kind)) return PREHIGH_DISCLAIMER;
+    if (KIND_STUDYPACK.equals(kind)) return STUDYPACK_DISCLAIMER;
     if (KIND_TOEIC.equals(kind)) return TOEIC_DISCLAIMER;
     return KIND_SAT.equals(kind) ? SAT_DISCLAIMER : BAND_DISCLAIMER;
   }

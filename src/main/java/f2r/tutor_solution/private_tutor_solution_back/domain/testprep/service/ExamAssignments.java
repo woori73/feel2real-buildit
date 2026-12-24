@@ -171,6 +171,10 @@ public class ExamAssignments {
     if (examCode == null || examCode.isBlank()) throw new IllegalArgumentException("시험 코드를 입력해 주세요.");
     var kinds = jdbc.queryForList("select kind from tp_exams where exam_code=? and status='PUBLISHED'", String.class, examCode);
     if (kinds.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시된 시험을 찾을 수 없습니다.");
+    // 학원이 만든 예상문제는 그 학원인지 확인하는 길(CoordinatorService 재원생 앱 배정)로만 보낸다.
+    if (TestPrepService.KIND_STUDYPACK.equals(kinds.getFirst())) {
+      throw new IllegalArgumentException("학원에서 만든 예상문제는 examCode가 아니라 packId로 보내 주세요.");
+    }
     return kinds.getFirst();
   }
 

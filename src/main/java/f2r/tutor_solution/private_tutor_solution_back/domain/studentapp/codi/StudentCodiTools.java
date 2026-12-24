@@ -443,14 +443,18 @@ public class StudentCodiTools {
 
   /** 재원생 앱과 같은 주소(naesin_app.js runUrl·reviewUrl). */
   static String runUrl(String kind, Long attemptId) {
-    String base = kind == null || TestPrepService.KIND_NAESIN.equals(kind) ? "/naesintest/app/run"
+    String base = naesinScreen(kind) ? "/naesintest/app/run"
         : "SAT".equals(kind) ? "/naesintest/app/sat-run" : "/naesintest/app/tp-run";
     return base + "?attempt=" + attemptId;
   }
 
   static String reviewUrl(String kind, Long attemptId) {
-    return (kind == null || TestPrepService.KIND_NAESIN.equals(kind) ? "/naesintest/app/review" : "/naesintest/app/tp-review")
-        + "?attempt=" + attemptId;
+    return (naesinScreen(kind) ? "/naesintest/app/review" : "/naesintest/app/tp-review") + "?attempt=" + attemptId;
+  }
+
+  /** 학원이 만든 예상문제(STUDYPACK)도 ①~⑤ OMR과 밑줄·수식을 그리는 내신 화면을 쓴다. */
+  private static boolean naesinScreen(String kind) {
+    return kind == null || TestPrepService.KIND_NAESIN.equals(kind) || TestPrepService.KIND_STUDYPACK.equals(kind);
   }
 
   static String schoolLink(String examCode) {

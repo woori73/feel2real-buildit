@@ -6,7 +6,6 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.GradingView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.LessonView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService.WrongItem;
-import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -25,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 내 학습 기록(원장 지시 2026-12-23): 학생부의 출결과 채점 오답을 그 학생 앱에 보여 주고, 가장 최근 채점으로 부족한 부분·공부한 내용·다음 숙제를
- * 코디가 말해 준다. 선생님 메모·피드백·약점 정리 글은 학생에게 보내지 않는다. 디지털 모의고사 결과는 「내 시험」에 있어 여기서는 뺀다.
+ * 코디가 말해 준다. 선생님 메모·피드백·약점 정리 글은 학생에게 보내지 않는다. 앱에서 푼 시험도 함께 보인다.
  */
 @RestController
 @RequestMapping("/api/naesintest/app/codi/records")
@@ -102,10 +101,10 @@ public class StudentCodiRecords {
     return (List<T>) book.getOrDefault(key, List.of());
   }
 
-  /** 채점이 끝난 종이 채점만(최근 순). */
+  /** 채점이 끝난 기록(최근 순). 앱에서 푼 시험도 함께 보여 준다(원장 승인 2026-12-24). */
   private static List<GradingView> gradings(Map<String, Object> book) {
     return StudentCodiRecords.<GradingView>list(book, "gradings").stream()
-        .filter(g -> "GRADED".equals(g.status()) && !StudentExamAppService.SOURCE.equals(g.source())).toList();
+        .filter(g -> "GRADED".equals(g.status())).toList();
   }
 
   /** 정정된 기록은 빼고, 시각을 모르는 옛 기록은 날짜만 보인다. */
