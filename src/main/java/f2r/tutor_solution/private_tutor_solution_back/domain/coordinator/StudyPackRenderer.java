@@ -31,7 +31,11 @@ public class StudyPackRenderer {
   }
 
   private byte[] bytes(String name) {
-    try (var in = getClass().getResourceAsStream(ROOT + name)) {
+    return read(ROOT + name);
+  }
+
+  private byte[] read(String name) {
+    try (var in = getClass().getResourceAsStream(name)) {
       if (in == null) throw new IOException(name);
       return in.readAllBytes();
     } catch (IOException e) {
@@ -45,9 +49,10 @@ public class StudyPackRenderer {
     Process process = null;
     try {
       dir = Files.createTempDirectory("study-pack-");
-      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py", "subject.py", "tex.py", "stix-math.woff2")) {
+      for (String name : List.of("render.py", "workbook.py", "sheet.py", "serve.py", "subject.py", "tex.py", "hwpx.py", "stix-math.woff2")) {
         Files.write(dir.resolve(name), bytes(name));
       }
+      if (input.has("hwpx")) Files.write(dir.resolve("base.hwpx"), read("/exam-hwpx/base.hwpx"));
       Path in = dir.resolve("in.json");
       Path out = dir.resolve("out.json");
       Files.write(in, JSON.writeValueAsBytes(input));
