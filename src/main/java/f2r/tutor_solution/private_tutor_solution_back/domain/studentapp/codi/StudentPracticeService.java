@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,8 +67,7 @@ public class StudentPracticeService {
   public Map<String, Object> contents(long businessId, long studentId) {
     var progress = progress(businessId, studentId);
     var units = new LinkedHashMap<String, List<Map<String, Object>>>();
-    for (var g : groups.values()) {
-      if (!opened.opened(studentId, g.subject())) continue;
+    for (var g : open(businessId, studentId)) {
       units.computeIfAbsent(g.unit(), k -> new ArrayList<>())
           .add(Map.of("id", g.id(), "title", g.title(), "due", progress.due(g.id(), today()),
               "state", !progress.started(g.id()) ? "NEW" : progress.next(g.id(), today()) == null ? "DONE" : "ING"));
@@ -77,13 +77,13 @@ public class StudentPracticeService {
 
   /** 이 단원의 지금 문제. */
   public Map<String, Object> open(long businessId, long studentId, String topicId) {
-    return view(progress(businessId, studentId), group(studentId, topicId));
+    return view(progress(businessId, studentId), group(businessId, studentId, topicId), businessId, studentId);
   }
 
   /** 답을 바로 채점한다. 틀린 답이 알려진 실수이면 그 까닭을, 아니면 다시 볼 곳을 말한다. */
   public Map<String, Object> answer(long businessId, long studentId, String itemId, boolean again, int answer) {
     var progress = progress(businessId, studentId);
-    var item = current(studentId, progress, itemId, again);
+    var item = current(businessId, studentId, progress, itemId, again);
     var group = groups.get(item.group());
     var state = progress.state(itemId);
     var before = state.phase;
@@ -98,13 +98,13 @@ public class StudentPracticeService {
     }
     progress.apply(new Try(itemId, "ANSWER", 0, true, today()));
     var out = new LinkedHashMap<String, Object>(Map.of("correct", true, "say", praise(group, before, progress.state(itemId)), "solution", task.solution()));
-    out.put("next", view(progress, group));
+    out.put("next", view(progress, group, businessId, studentId));
     return out;
   }
 
   /** 개념 고르기. 맞는 개념을 알려 주지 않고, 다르면 다시 볼 곳만 말한다. */
   public Map<String, Object> concept(long businessId, long studentId, String itemId, boolean again, String concept) {
-    var item = current(studentId, progress(businessId, studentId), itemId, again);
+    var item = current(businessId, studentId, progress(businessId, studentId), itemId, again);
     if (item.concepts() == null || !item.concepts().contains(concept)) throw new IllegalArgumentException("보기에 있는 개념을 골라 줘.");
     boolean correct = item.concept().equals(concept);
     save(businessId, studentId, itemId, "CONCEPT", 0, null, correct);
@@ -116,7 +116,7 @@ public class StudentPracticeService {
   public Map<String, Object> help(long businessId, long studentId, String itemId, boolean again, int step) {
     if (step < PracticeProgress.CLUE || step > PracticeProgress.SOLUTION) throw new IllegalArgumentException("도움은 1부터 4까지야.");
     var progress = progress(businessId, studentId);
-    var item = current(studentId, progress, itemId, again);
+    var item = current(businessId, studentId, progress, itemId, again);
     var group = groups.get(item.group());
     if (!helps(item, again).contains(step)) throw new IllegalArgumentException("이 문제에는 없는 도움이야.");
     save(businessId, studentId, itemId, "HELP", step, null, null);
@@ -125,8 +125,42 @@ public class StudentPracticeService {
     var task = again ? item.again() : item.main();
     var out = new LinkedHashMap<String, Object>(Map.of("solution", again || task.choices() != null ? task.solution() : item.first() + "\n" + task.solution(),
         "answer", task.answer(), "say", again ? "내일 한 번 더 풀어 보자." : "덮고, " + group.againName() + "를 혼자 풀어 봐."));
-    out.put("next", view(progress, group));
+    out.put("next", view(progress, group, businessId, studentId));
     return out;
+  }
+
+  /** 보낼 수 있는 묶음(과목 차례대로)과 이미 받은 학생. */
+  public List<Map<String, Object>> units(long businessId) {
+    var sent = new HashMap<String, List<Long>>();
+    jdbc.query("SELECT unit, student_id FROM student_practice_opens WHERE business_id=? ORDER BY student_id",
+        (org.springframework.jdbc.core.RowCallbackHandler) rs -> sent.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(rs.getLong(2)), businessId);
+    var units = new LinkedHashMap<String, List<Group>>();
+    groups.values().forEach(g -> units.computeIfAbsent(g.unit(), k -> new ArrayList<>()).add(g));
+    return units.entrySet().stream().map(e -> {
+      var ids = e.getValue().stream().map(Group::id).toList();
+      return Map.<String, Object>of("unit", e.getKey(), "subject", e.getValue().getFirst().subject(), "questions", 2 * items.stream().filter(i -> ids.contains(i.group())).count(),
+          "topics", e.getValue().stream().map(g -> Map.of("id", g.id(), "title", g.title())).toList(), "studentIds", sent.getOrDefault(e.getKey(), List.of()));
+    }).toList();
+  }
+
+  /** 보내기 전에 선생님이 보는 문제와 답. */
+  public List<Map<String, Object>> preview(String topicId) {
+    var g = groups.get(topicId);
+    if (g == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "없는 단원입니다.");
+    return items.stream().filter(i -> i.group().equals(topicId)).flatMap(i -> java.util.stream.Stream.of(i.main(), i.again()).map(t -> {
+      var out = new LinkedHashMap<String, Object>(Map.of("level", level(g, i), "ask", t.ask(), "answer", t.answer(), "solution", t.solution()));
+      if (t.choices() != null) out.put("choices", t.choices());
+      return (Map<String, Object>) out;
+    })).toList();
+  }
+
+  /** 묶음을 보내거나 거둔다. 거두어도 푼 기록은 남는다. 학생이 이 학원의 재원생인지는 호출한 쪽이 확인한다. */
+  @org.springframework.transaction.annotation.Transactional
+  public void send(long businessId, String unit, List<Long> add, List<Long> remove, long by) {
+    if (groups.values().stream().noneMatch(g -> g.unit().equals(unit))) throw new IllegalArgumentException("보낼 문제 묶음을 골라 주세요.");
+    for (Long id : add) jdbc.update("INSERT IGNORE INTO student_practice_opens (business_id, student_id, unit, opened_by, opened_at) VALUES (?, ?, ?, ?, ?)",
+        businessId, id, unit, by, LocalDateTime.now(clock));
+    for (Long id : remove) jdbc.update("DELETE FROM student_practice_opens WHERE business_id=? AND student_id=? AND unit=?", businessId, id, unit);
   }
 
   /** 학생 코디와 선생님이 보는 단원별 요약. 연습한 단원만. */
@@ -140,24 +174,24 @@ public class StudentPracticeService {
     }).toList();
   }
 
-  /** 이 학생에게 연습할 과목이 하나라도 열려 있는지. */
-  public void requireOpen(long studentId) {
-    if (groups.values().stream().map(Group::subject).distinct().noneMatch(s -> opened.opened(studentId, s))) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "아직 열지 않은 과목이야.");
+  /** 이 학생에게 보낸 단원이 하나라도 있는지. */
+  public void requireOpen(long businessId, long studentId) {
+    if (open(businessId, studentId).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "아직 열지 않은 과목이야.");
   }
 
-  private Map<String, Object> view(PracticeProgress progress, Group g) {
+  private Map<String, Object> view(PracticeProgress progress, Group g, long businessId, long studentId) {
     var out = new LinkedHashMap<String, Object>();
     out.put("topic", Map.of("id", g.id(), "title", MATH.equals(g.subject()) ? g.title() : g.unit() + " " + g.title(), "line", g.line(), "points", g.points(),
         "passed", progress.topics(g.id(), true), "total", progress.topics(g.id(), false)));
     var item = progress.next(g.id(), today());
     if (item == null) {
-      groups.values().stream().dropWhile(o -> !o.id().equals(g.id())).skip(1).filter(o -> o.subject().equals(g.subject()))
+      open(businessId, studentId).stream().dropWhile(o -> !o.id().equals(g.id())).skip(1).filter(o -> o.subject().equals(g.subject()))
           .filter(o -> progress.next(o.id(), today()) != null).findFirst()
           .ifPresent(o -> out.put("nextTopic", Map.of("id", o.id(), "title", o.title())));
       return out;
     }
     var state = progress.state(item.id());
-    var card = new LinkedHashMap<String, Object>(Map.of("id", item.id(), "level", g.label() != null ? g.label() : MATH.equals(g.subject()) ? LEVELS.get(item.level()) : item.level() == 3 ? "심화" : "기본", "again", state.again(),
+    var card = new LinkedHashMap<String, Object>(Map.of("id", item.id(), "level", level(g, item), "again", state.again(),
         "kind", state.phase == Phase.AGAIN ? g.againName() : state.phase == Phase.REVIEW ? "다시 풀기" : "새 문제",
         "ask", (state.again() ? item.again() : item.main()).ask(), "helps", helps(item, state.again()), "firstName", g.firstName()));
     var choices = (state.again() ? item.again() : item.main()).choices();
@@ -169,15 +203,22 @@ public class StudentPracticeService {
     return out;
   }
 
+  private static String level(Group g, Item item) {
+    if (g.label() != null) return g.label();
+    if (MATH.equals(g.subject())) return LEVELS.get(item.level());
+    return item.level() == 3 ? "심화" : item.concepts() == null ? "실전" : "기본"; // 지문형은 실전부터
+  }
+
   /** 이 문제에 있는 도움. 낱말의 뜻을 묻는 문제에서는 해석이 곧 답이라 풀이만 연다. */
   private static List<Integer> helps(Item item, boolean again) {
+    if (item.concepts() == null && item.clue() != null) return List.of(1, PracticeProgress.SOLUTION); // 지문형
     if (item.clue() == null) return again ? List.of(PracticeProgress.SOLUTION) : List.of(3, PracticeProgress.SOLUTION);
     return List.of(1, 2, 3, PracticeProgress.SOLUTION);
   }
 
   private static Map<String, Object> shown(Item item, boolean again, int step) {
     return switch (step) {
-      case 1 -> Map.of("clue", item.clue());
+      case 1 -> Map.of("clue", again && item.concepts() == null ? item.first() : item.clue());
       case 2 -> Map.of("concepts", item.concepts());
       default -> Map.of("first", again && item.main().choices() == null ? "앞 문제는 이렇게 시작했어. " + item.first() : item.first());
     };
@@ -190,19 +231,25 @@ public class StudentPracticeService {
   }
 
   /** 화면이 보고 있는 문제가 지금 문제와 같은지 본다(두 번 눌러 다음 문제가 틀린 것으로 적히지 않게). */
-  private Item current(long studentId, PracticeProgress progress, String itemId, boolean again) {
+  private Item current(long businessId, long studentId, PracticeProgress progress, String itemId, boolean again) {
     var item = items.stream().filter(i -> i.id().equals(itemId)).findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "없는 문제야."));
-    group(studentId, item.group());
+    group(businessId, studentId, item.group());
     if (!item.equals(progress.next(item.group(), today())) || progress.state(itemId).again() != again) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 지나간 문제야. 화면을 새로 열어 줘.");
     }
     return item;
   }
 
-  private Group group(long studentId, String id) {
+  /** 선생님이 이 학생에게 보낸 묶음의 단원들(원장 지시 2026-12-24: 무엇을 보낼지는 가르치는 사람이 정한다). 설정으로 연 과목과 시험 학생은 그대로. */
+  private List<Group> open(long businessId, long studentId) {
+    var units = jdbc.queryForList("SELECT unit FROM student_practice_opens WHERE business_id=? AND student_id=?", String.class, businessId, studentId);
+    return groups.values().stream().filter(g -> units.contains(g.unit()) || opened.opened(studentId, g.subject())).toList();
+  }
+
+  private Group group(long businessId, long studentId, String id) {
     var g = groups.get(id);
-    if (g == null || !opened.opened(studentId, g.subject())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "아직 연습 문제가 없는 단원이야.");
+    if (g == null || !open(businessId, studentId).contains(g)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "아직 연습 문제가 없는 단원이야.");
     return g;
   }
 

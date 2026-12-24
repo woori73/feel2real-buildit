@@ -14,9 +14,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 「코디와 연습」의 영어 문항. 예비고1 어법·어휘 문항을 그대로 읽어 한 문제씩 푸는 모양으로 바꾼다(새로 쓰는 문항은 없다).
+ * 「코디와 연습」의 영어 문항. 예비고1 어법·어휘 문항을 그대로 읽어 한 문제씩 푸는 모양으로 바꾸고,
+ * 지문형은 새로 쓴 english-passage-practice.json에서 읽는다.
  * 문항 번호는 원래 자료의 차례에서 만들므로 자료의 차례를 바꾸면 학생 기록과 어긋난다.
  */
 @Component
@@ -28,10 +31,17 @@ class EnglishPracticeItems {
   final List<Group> groups = new ArrayList<>();
   final List<Item> items = new ArrayList<>();
 
+  record Passage(String ask, String passage, List<String> words, int answer, String fix, String clue, List<String> why) {}
+
+  record PassagePair(int level, Passage main, Passage again) {}
+
+  record PassageRound(String id, String unit, String title, List<PassagePair> items) {}
+
   EnglishPracticeItems(PreHighGrammarBank grammar, PreHighVocabularyBank vocabulary) {
     for (int chapter = 1; chapter <= CHAPTERS; chapter++) grammar(grammar, chapter);
     vocabulary(vocabulary, 4, PreHighVocabularyBank.ROUND_COUNT, "고1", 2);
     vocabulary(vocabulary, 7, PreHighVocabularyBank.GRADE_TWO_ROUND_COUNT, "고2", 3);
+    passages();
   }
 
   /** 단원 문항(한 문장)은 화면에 기본, 여러 단원을 섞은 파이널 문항은 심화로 보인다. */
@@ -118,6 +128,40 @@ class EnglishPracticeItems {
     var slips = new ArrayList<Slip>();
     for (int c = 1; c <= choices.size(); c++) if (c != answer) slips.add(new Slip(c, "그건 " + words.get(choices.get(c - 1)) + "의 뜻이야."));
     return new Task(q.term() + "의 뜻은?", solution, answer, slips, choices);
+  }
+
+  /** 지문에서 틀린 밑줄을 고른다. 도움은 단서와 풀이뿐이고, 다른 지문의 단서는 first에 둔다(지문마다 단서가 다르다). */
+  private void passages() {
+    List<PassageRound> rounds;
+    try (var in = getClass().getResourceAsStream("/english-passage-practice.json")) {
+      rounds = JsonMapper.builder().build().readValue(in, new TypeReference<>() {});
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+    for (var r : rounds) {
+      for (int i = 0; i < r.items().size(); i++) {
+        var pair = r.items().get(i);
+        String id = r.id() + "-" + (i + 1);
+        items.add(new Item(id, id, pair.level(), pair.main().clue(), null, null, null, pair.again().clue(), task(pair.main()), task(pair.again()), r.id(), Map.of()));
+      }
+      groups.add(new Group(r.id(), SUBJECT, r.unit(), r.title(), "", List.of(), "다른 지문", "", null));
+    }
+  }
+
+  private static Task task(Passage p) {
+    var choices = new ArrayList<String>();
+    var slips = new ArrayList<Slip>();
+    var solution = new StringBuilder(mark(p.answer()) + " " + p.words().get(p.answer() - 1) + " → [[" + p.fix() + "]]");
+    for (int i = 1; i <= p.words().size(); i++) {
+      choices.add(p.words().get(i - 1));
+      solution.append("\n").append(mark(i)).append(" ").append(p.why().get(i - 1));
+      if (i != p.answer()) slips.add(new Slip(i, "여기는 맞게 쓰였어. " + p.why().get(i - 1)));
+    }
+    return new Task(p.ask() + "\n" + p.passage(), solution.toString(), p.answer(), slips, choices);
+  }
+
+  private static String mark(int no) {
+    return "①②③④⑤".substring(no - 1, no);
   }
 
   private static String key(String word) {

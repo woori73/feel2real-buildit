@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>코디와 연습 보내기 | F2R</title>
+  <th:block th:replace="~{fragments/_admin_topnav :: head}"></th:block>
+  <link rel="stylesheet" href="/css/easy.css">
+  <link rel="stylesheet" href="/vendor/katex-0.19.1/katex.min.css">
+  <style>
+    .ps-pick { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+    .ps-pick button { min-height: 44px; padding: .4rem .9rem; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #203853; font: inherit; cursor: pointer; }
+    .ps-pick button[aria-pressed=true] { background: #203853; border-color: #203853; color: #fff; }
+    .ps-pick small { margin-left: .4rem; opacity: .8; }
+    .ps-item { padding: 1rem 0; border-top: 1px solid #e2e8f0; line-height: 1.8; overflow-wrap: anywhere; }
+    .ps-item ol { margin: .5rem 0; padding-left: 1.5rem; }
+    .ps-ask strong { text-decoration: underline; text-underline-offset: 4px; }
+    .ps-item li.is-right { font-weight: 700; }
+    .ps-level { font-size: .85rem; color: #52657a; }
+    #psStudents { list-style: none; margin: .5rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .25rem .75rem; }
+    #psStudents label { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+    #psStudents input { width: 20px; height: 20px; margin: 0; }
+    #psRound, #psClass, #psBusiness { min-height: 44px; max-width: 100%; }
+    #psAll { min-height: 44px; padding: .4rem .9rem; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+    #psSave { min-height: 48px; }
+    #psSave:disabled { background: #cbd5e1; color: #475569; cursor: default; }
+    [hidden] { display: none !important; }
+  </style>
+  <script defer src="/vendor/katex-0.19.1/katex.min.js"></script>
+  <script defer src="/js/practice_send.js?v=20261224"></script>
+</head>
+<body data-no-assistant-welcome>
+<th:block th:replace="~{fragments/_admin_topnav :: topnav('dashboard')}"></th:block>
+<main class="easy-container">
+  <h1 class="easy-title">코디와 연습 보내기</h1>
+  <p th:if="${businesses.isEmpty()}">연결된 학원이 없습니다.</p>
+  <label th:hidden="${businesses.size() < 2}">학원
+    <select id="psBusiness"><option th:each="b : ${businesses}" th:value="${b.businessId}" th:text="${b.name}"></option></select>
+  </label>
+  <section class="easy-card" aria-labelledby="psUnitTitle">
+    <h2 id="psUnitTitle">1. 문제 고르기</h2>
+    <div class="ps-pick" id="psUnits" role="group" aria-labelledby="psUnitTitle"></div>
+    <details id="psPreview" hidden>
+      <summary>문제와 답 보기</summary>
+      <p><select id="psRound" aria-label="볼 단원"></select></p>
+      <div id="psItems"></div>
+    </details>
+  </section>
+  <section class="easy-card" id="psTargets" aria-labelledby="psStudentTitle" hidden>
+    <h2 id="psStudentTitle">2. 학생 고르기</h2>
+    <p><select id="psClass" aria-label="반"></select> <button type="button" id="psAll">모두 고르기</button></p>
+    <ul id="psStudents"></ul>
+    <p>체크를 풀면 학생 앱에서 사라집니다. 푼 기록은 남습니다.</p>
+    <button type="button" class="btn-primary" id="psSave" disabled>보내기</button>
+  </section>
+  <p id="psStatus" role="status"></p>
+</main>
+</body>
+</html>

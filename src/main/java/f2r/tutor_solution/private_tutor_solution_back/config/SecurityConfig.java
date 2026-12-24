@@ -317,6 +317,7 @@ public class SecurityConfig {
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/student-invites/*"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-results"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/exam-assignments"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/dashboard/practice"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/worksheets/**"),
                         PathPatternRequestMatcher.withDefaults().matcher("/dashboard/factory"),

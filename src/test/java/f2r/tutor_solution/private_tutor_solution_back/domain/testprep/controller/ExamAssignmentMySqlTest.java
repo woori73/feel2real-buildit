@@ -85,7 +85,7 @@ import org.springframework.transaction.annotation.Transactional;
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false",
     "app.kakao.share.javascript-key=synthetic-kakao-key",
-    "buildit.student-codi.topic-subjects=수학,영어"
+    "buildit.student-codi.topic-subjects=수학"
 })
 class ExamAssignmentMySqlTest {
   private static final String API = "/api/tutor/easy/exam-assignments";
@@ -294,13 +294,35 @@ class ExamAssignmentMySqlTest {
     practice(app, url + id + "/answer", Map.of("again", true, "answer", -4));
     assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString())
         .contains("판별식과 근과 계수의 관계", "solvedWithHelp=1", "solvedAlone=0");
-    // 영어도 같은 기록에 쌓인다
+    // 영어는 선생님이 이 학생에게 보내야 보이고, 같은 기록에 쌓인다
+    String send = "/api/tutor/easy/practice?businessId=" + own.id();
+    mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isNotFound());
+    sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 200);
+    sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 200); // 두 번 눌러도 한 줄
+    assertThat(jdbc.queryForObject("select count(*) from student_practice_opens where business_id=?", Integer.class, own.id())).isEqualTo(1);
+    mvc.perform(get(url + "en-g01").cookie(app(own, second))).andExpect(status().isNotFound());
+    // 다른 학원 강사와 학생은 보내지 못하고, 다른 학원 학생에게도 가지 않는다
+    Owner other = owner("practice-other");
+    var stranger = student("연습사아자");
+    clazz(other, "다른 반", stranger);
+    sendPractice(other, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 403);
+    sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(stranger.getStudentId())), 403);
+    mvc.perform(get(send).cookie(app)).andExpect(status().isUnauthorized());
+    assertThat(mvc.perform(get("/dashboard/practice").cookie(own.cookie())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).contains("코디와 연습 보내기", "value=\"" + own.id() + "\"");
     String word = response(mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isOk()).andReturn()).at("/item/id").asText();
     assertThat(practice(app, url + word + "/answer", Map.of("again", false, "answer", 3)).path("correct").asBoolean()).isTrue();
     assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString()).contains("영어 어법 수일치·시제 일치", "solvedAlone=1");
+    // 거두면 앱에서 사라지고 기록은 남는다
+    sendPractice(own, send, Map.of("unit", "영어 어법", "remove", List.of(first.getStudentId())), 200);
+    mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isNotFound());
+    assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString()).contains("영어 어법 수일치·시제 일치");
     // 다른 학생에게는 아무 기록도 없다
     assertThat(learning.build(own.id(), second.getStudentId(), false)).doesNotContainKey("practice");
     assertThat(response(mvc.perform(get(url + "math-06").cookie(app(own, second))).andReturn()).at("/item/again").asBoolean()).isFalse();
+  }
+
+  private void sendPractice(Owner by, String url, Map<String, Object> body, int expected) throws Exception {
+    mvc.perform(put(url).cookie(by.cookie()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().is(expected));
   }
 
   private JsonNode practice(Cookie app, String url, Map<String, Object> body) throws Exception {

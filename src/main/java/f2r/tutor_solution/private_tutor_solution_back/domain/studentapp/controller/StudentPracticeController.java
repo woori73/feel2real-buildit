@@ -66,7 +66,7 @@ public class StudentPracticeController {
     if (!StudentAppPrincipals.is(p)) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "초대 링크로 들어와 주세요.");
     var me = codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "초대 링크로 다시 들어와 주세요."));
-    practice.requireOpen(me.getStudentId());
+    practice.requireOpen(me.getBusinessId(), me.getStudentId());
     return me;
   }
 }
