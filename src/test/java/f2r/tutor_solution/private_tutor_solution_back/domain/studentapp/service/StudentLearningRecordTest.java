@@ -46,7 +46,8 @@ class StudentLearningRecordTest {
   ExamVersions versions = mock(ExamVersions.class);
   EasyLessonRecordService lessons = mock(EasyLessonRecordService.class);
   JdbcTemplate jdbc = mock(JdbcTemplate.class);
-  StudentLearningRecord record = new StudentLearningRecord(results, assignments, exams, versions, lessons, jdbc, new ObjectMapper());
+  StudentLearningRecord record = new StudentLearningRecord(results, assignments, exams, versions, lessons, jdbc, new ObjectMapper(),
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.StudentPracticeService.class));
 
   @BeforeEach
   void setUp() {

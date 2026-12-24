@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+  <title>코디와 연습</title>
+  <!-- 단원을 골라 한 문제씩 푼다. 데이터는 /api/naesintest/app/practice가 학생 본인 것만 준다. -->
+  <meta name="theme-color" content="#2D6590">
+  <link rel="stylesheet" href="/vendor/katex-0.19.1/katex.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_practice.css?v=20261224">
+  <script defer src="/vendor/katex-0.19.1/katex.min.js"></script>
+  <script defer src="/js/student_practice.js?v=20261224"></script>
+</head>
+<body class="na-body">
+<header class="na-top">
+  <img src="/img/pwa/codi-192.png" alt="" width="36" height="36">
+  <div><h1>코디와 연습</h1><p id="spSub">단원을 고르면 한 문제씩 같이 풀어요</p></div>
+</header>
+<main class="na-main">
+  <nav class="sp-nav"><button type="button" class="na-link" id="spBack" hidden>단원 목록</button><a class="na-link" href="/student">학생 앱으로</a></nav>
+  <p class="na-status" id="spStatus" role="status" aria-live="polite"></p>
+  <section id="spList" hidden></section>
+  <section id="spWork" hidden>
+    <details class="na-card sp-note" id="spNote"><summary id="spTitle"></summary><div id="spConcept"></div></details>
+    <article class="na-card" id="spCard">
+      <p class="sp-tags"><span id="spKind"></span><span id="spLevel"></span></p>
+      <p class="sp-ask" id="spAsk"></p>
+      <form id="spForm" class="sp-form" autocomplete="off">
+        <label for="spAnswer">답</label>
+        <button type="button" class="na-btn is-line" id="spSign" aria-label="음수·양수 바꾸기">±</button>
+        <input id="spAnswer" inputmode="numeric" maxlength="8" placeholder="숫자">
+        <button type="submit" class="na-btn" id="spSend">답 내기</button>
+      </form>
+      <div class="sp-say" id="spSay" role="status" aria-live="polite"></div>
+      <div id="spHelps"></div>
+      <div class="sp-help" id="spHelpRow" role="group" aria-label="도움">
+        <p class="na-note">먼저 혼자 생각해 봐. 막히면 하나씩 열어.</p>
+        <button type="button" class="na-btn is-line" data-step="1">단서</button>
+        <button type="button" class="na-btn is-line" data-step="2">개념 고르기</button>
+        <button type="button" class="na-btn is-line" data-step="3">첫 줄</button>
+        <button type="button" class="na-btn is-line" data-step="4">풀이 보기</button>
+      </div>
+      <button type="button" class="na-btn sp-next" id="spNext" hidden>다음 문제</button>
+    </article>
+    <article class="na-card" id="spDone" hidden>
+      <h2>이 단원에서 지금 풀 문제는 다 풀었어</h2>
+      <p>도움을 받은 문제는 내일과 일주일 뒤에 다시 나와.</p>
+      <button type="button" class="na-btn sp-next" id="spNextTopic" hidden></button>
+    </article>
+  </section>
+</main>
+</body>
+</html>

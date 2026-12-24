@@ -925,6 +925,13 @@
       box.appendChild(q);
     });
     li.appendChild(box);
+    if (t.practice) {
+      const link = document.createElement('a');
+      link.className = 'na-btn is-line sc-small';
+      link.href = '/naesintest/app/practice?topic=' + encodeURIComponent(t.practice);
+      link.textContent = '이 단원 코디와 연습';
+      li.appendChild(link);
+    }
     $('scLog').appendChild(li);
     li.scrollIntoView({ block: 'nearest' });
   }
@@ -1492,6 +1499,14 @@
     } catch (e) { /* 목록만 못 보임 */ }
   }
 
+  /** 수학이 열린 학생에게만 「코디와 연습」을 보인다. */
+  async function showPractice() {
+    try {
+      const res = await fetch('/api/naesintest/app/practice', { credentials: 'same-origin' });
+      $('scPractice').hidden = !res.ok;
+    } catch (e) { /* 연결이 안 되면 숨긴 채로 둔다 */ }
+  }
+
   function render() {
     $('scHello').textContent = home.callName + '의 공부 비서';
     $('scUsageNotice').textContent = home.usageNotice || '';
@@ -1509,6 +1524,7 @@
     $('scAcademyUrl').hidden = !home.academyUrl;
     if (home.academyUrl) $('scAcademyUrl').href = home.academyUrl;
     loadExams();
+    showPractice();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit, home.todayLeftPct);
     $('scExamTitle').value = home.examTitle || '';

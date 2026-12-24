@@ -2222,6 +2222,8 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 학교 프리셋(`V1267`): `school_presets`에 `preset_id`(UUID PK), `academy_id`(F2R 관리자는 0), `user_id`, `school`, `subject`(학원·학교·과목이 유일), `preset_json`(기출에서 확인한 출제 방식·문항 구성·시험지 모양. 기출 원문은 넣지 않는다), `version`, `created_at`, `updated_at`, `removed_at`(목록에서 뺀 때)을 저장한다. `school_preset_notes`는 사용자의 수정 요청으로 `note_id`, `academy_id`, `user_id`, `preset_id`(NULL이면 그 학원의 모든 학교), `note`, `change_json`(바꿀 layout·spec·rules), `created_at`, `removed_at`을 저장한다. 읽을 때 프리셋 위에 모든 학교 기록, 그 학교 기록을 차례로 겹친다. 시각은 UTC. JDBC로만 다루며 엔티티는 두지 않는다.
 
+코디와 연습(`V1269`): `student_practice_tries`에 `try_id`(PK), `business_id`, `student_id`, `item_id`(연습 문항 번호, 문항은 `math-coach.json`), `kind`(ANSWER·CONCEPT·HELP), `help_step`(1 단서, 2 개념, 3 첫 줄, 4 풀이), `answer`, `correct`, `created_at`(UTC)을 차례로 쌓는다. 지금 수준·다음 문제·다시 풀 날은 저장하지 않고 이 기록에서 계산한다. 고치거나 지우는 화면은 없다. JDBC로만 다루며 엔티티는 두지 않는다.
+
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 
 Entity `WemadeRecentNote`. AI 비서가 초안을 만들고 관리자가 화면에서 올린다. `author_label`(40)·`title`(120)·`body`(3000)·`source_url`(500, http/https)·`status` DRAFT/PUBLISHED·`content_hash`(제목+내용 SHA-256, UNIQUE: 같은 글 중복 방지)·`created_by_user_id`(연결 주인)·`published_at`. 지우기는 물리 삭제이고 참조하는 표는 없다.

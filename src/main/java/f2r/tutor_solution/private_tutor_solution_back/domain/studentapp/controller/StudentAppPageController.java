@@ -64,6 +64,12 @@ public class StudentAppPageController {
     return "naesintest/run";
   }
 
+  /** 단원을 골라 코디와 한 문제씩 푸는 화면. */
+  @GetMapping("/naesintest/app/practice")
+  public String practice() {
+    return "naesintest/practice";
+  }
+
   @GetMapping("/naesintest/app/review")
   public String review(Model model) {
     model.addAttribute("ntApp", true);
