@@ -78,7 +78,7 @@ function Find-Button($process, $name) {
         (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)),
         (New-Object Windows.Automation.PropertyCondition($ui::NameProperty, $name)),
         (New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))
-    for ($i = 0; $i -lt 30; $i++) {
+    for ($i = 0; $i -lt 60; $i++) {
         foreach ($window in $ui::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)))) {
             $button = $window.FindFirst("Descendants", $and)
             if ($button -and -not $button.Current.IsOffscreen) { return $button }
@@ -104,6 +104,8 @@ try {
     for ($i = 0; $i -lt 60 -and -not ((Get-Content "$Out/person-brain.log" -Raw -Encoding utf8) -match "열쇠를 줌"); $i++) { Start-Sleep 1 }
     Start-Sleep 3
     Save-Screen "$Out/signed-in.png"
+    # 로그인하면 글 쓰는 칸이 바로 열린다(화면 사진에는 찍히지 않는다). 닫으면 막대로 돌아온다.
+    [Windows.Forms.SendKeys]::SendWait("{ESC}")
     $before = (Find-Button $codi "끄기").Current.BoundingRectangle
     $x = [int]$before.X - 200; $y = [int]($before.Y + $before.Height / 2)
     [CodiCheck]::Mouse($x, $y, $x - 100, $y + 250)
