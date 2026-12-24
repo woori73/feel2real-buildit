@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-now">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-room">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261224-now"></script>
+  <script defer src="/js/student_codi.js?v=20261224-room"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
@@ -120,7 +120,7 @@
       <form class="sc-composer" id="scLetterForm">
         <label for="scLetterText" class="na-sr">선생님께 보낼 글</label>
         <textarea class="sc-comp-text" id="scLetterText" maxlength="1000" rows="1" placeholder="선생님께 할 말"></textarea>
-        <div class="sc-comp-bar"><span class="sc-comp-hint">학원 선생님이 봐. 글은 학원에 보관돼</span><button type="button" class="sc-mic" id="scLetterMic" aria-label="선생님께 말로 하기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="선생님께 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="scLetterHint" role="status">학원 선생님이 봐. 글은 학원에 보관돼</span><button type="button" class="sc-mic sc-call" id="scLetterCodi" aria-label="코디에게도 물어보기"><img src="/img/agents/codi/idle.webp" alt="" width="34" height="34"></button><button type="button" class="sc-mic" id="scLetterMic" aria-label="선생님께 말로 하기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="선생님께 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
       </form>
     </section>
 

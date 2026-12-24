@@ -93,7 +93,9 @@ class TeacherAppPushTest {
     when(targets.findByBusinessId(3L)).thenReturn(List.of(gone));
     when(sender.send(PHONE)).thenReturn(410);
     // when
-    api.tell(new StudentCodiMessages.FromStudent(3L, 4L));
+    api.tell(new StudentCodiMessages.Written(1L, 3L, 4L, true));
+    verify(sender, never()).send(any());
+    api.tell(new StudentCodiMessages.Written(2L, 3L, 4L, false));
     // then
     verify(targets).delete(gone);
   }

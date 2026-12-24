@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -141,15 +142,18 @@ public class StudentCodiService {
 
   /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. */
   int checkCounts(Me me) {
-    int used = usage.aiCallsToday(me.profile().getAnonId());
+    return checkCounts(me.businessId(), me.profile().getAnonId());
+  }
+
+  private int checkCounts(Long businessId, String anon) {
+    int used = usage.aiCallsToday(anon);
     if (used >= settings.dailyLimit) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
     }
-    String anon = me.profile().getAnonId();
     if (usage.costMonthMilliwon(anon) >= settings.studentMonthlyCostKrw * 1000) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, STUDENT_MONTH_FULL);
     }
-    if (usage.monthCapReached(me.businessId())) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
+    if (usage.monthCapReached(businessId)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MONTH_FULL);
     return used;
   }
 
@@ -489,6 +493,38 @@ public class StudentCodiService {
       profiles.save(pf);
     }
     return new Answer(answer, used + 1, settings.dailyLimit, cards);
+  }
+
+  /**
+   * 「선생님과 이야기」 방에서 코디가 할 말. 끼어들 자리가 아니거나 동의 전·기능 꺼짐·오늘 몫을 다 쓴 때는 빈 값(조용히 있는다).
+   * 하루 횟수와 비용은 학생이 코디에게 물은 것과 함께 센다.
+   */
+  Optional<String> roomReply(Long businessId, Long studentId, String talk) {
+    long started = System.currentTimeMillis();
+    var student = students.findById(studentId).orElse(null);
+    var pf = profiles.findByBusinessIdAndStudentId(businessId, studentId).orElse(null);
+    if (student == null || pf == null || !pf.consented() || !pf.featureOn("COACH")) return Optional.empty();
+    String anon = pf.getAnonId();
+    try {
+      checkCounts(businessId, anon); // 하이쿠만 쓰는 자리라 오늘 비용 몫이 차도 이어서 답한다(원장 지시 2026-12-24)
+    } catch (ResponseStatusException full) {
+      return Optional.empty();
+    }
+    Integer grade = student.getGrade() == null ? null : student.getGrade().intValue();
+    Academy a = academy(lessonRecords.studentBook(businessId, studentId));
+    var context = new StudentCodiPrompt.Context(callName(pf.getNickname(), student.getName()), grade, student.getSchool(),
+        pf.getExamTitle(), StudentCodiBriefing.daysLeft(pf.getExamDate(), usage.todayKst()), a.lessonRange(), a.nextHomework(),
+        a.weakTopics(), schoolMaterials(student.getSchool()));
+    var reply = models.replyWithClaude(COACH_MODEL,
+        (model, rule) -> StudentCodiPrompt.params(model, context, List.of(), talk, null, StudentCodiPrompt.ROOM), null);
+    int took = (int) (System.currentTimeMillis() - started);
+    if (reply == null) {
+      usage.record(StudentCodiUsage.Event.simple(businessId, anon, grade, StudentCodiFeatures.ROOM, "FAIL", took));
+      return Optional.empty();
+    }
+    usage.record(new StudentCodiUsage.Event(businessId, anon, grade, StudentCodiFeatures.ROOM, "OK", took, (int) reply.input(),
+        (int) reply.output(), (int) reply.cacheRead(), settings.haiku.milliwon(reply.input(), reply.output(), reply.cacheRead())));
+    return reply.text().contains(StudentCodiPrompt.QUIET) ? Optional.empty() : Optional.of(reply.text().strip());
   }
 
   /**

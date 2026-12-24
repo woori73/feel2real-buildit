@@ -47,11 +47,12 @@ public class StudentCodiMessages {
 
   public record Send(String body) {}
 
-  /** 학생이 글을 남겼다. 원장용 앱 알림({@link TeacherAppPush})이 듣는다. */
-  public record FromStudent(Long businessId, Long studentId) {}
+  /** 방에 사람이 글을 남겼다. 원장용 앱 알림({@link TeacherAppPush})과 코디({@link StudentCodiRoom})가 듣는다. */
+  public record Written(Long messageId, Long businessId, Long studentId, boolean academy) {}
 
-  /** mine = 보는 사람이 보낸 글. read = 받은 쪽이 읽었는가. task = 알린 일(HOMEWORK), result = 학원이 확인한 결과. */
-  public record View(Long id, boolean mine, String body, String at, boolean read, String task, String result) {}
+  /** mine = 보는 사람이 보낸 글. read = 받은 쪽이 읽었는가. task = 알린 일(HOMEWORK), result = 학원이 확인한 결과.
+   * codi = 코디가 쓴 글(양쪽 모두 mine=false). */
+  public record View(Long id, boolean mine, String body, String at, boolean read, String task, String result, boolean codi) {}
 
   @GetMapping
   @Transactional
@@ -85,8 +86,8 @@ public class StudentCodiMessages {
         .forEach(m -> m.read(now));
     var recent = new ArrayList<>(messages.findTop100ByBusinessIdAndStudentIdOrderByMessageIdDesc(businessId, studentId));
     Collections.reverse(recent);
-    return recent.stream().map(m -> new View(m.getMessageId(), m.isFromAcademy() == academy, m.getBody(),
-        m.getCreatedAt().toString(), m.getReadAt() != null, m.getTaskKind(), m.getTaskResult())).toList();
+    return recent.stream().map(m -> new View(m.getMessageId(), !m.isByCodi() && m.isFromAcademy() == academy, m.getBody(),
+        m.getCreatedAt().toString(), m.getReadAt() != null, m.getTaskKind(), m.getTaskResult(), m.isByCodi())).toList();
   }
 
   @Transactional
@@ -95,7 +96,7 @@ public class StudentCodiMessages {
     if (text.isEmpty()) throw new IllegalArgumentException("보낼 글을 써 주세요.");
     if (text.length() > MAX) throw new IllegalArgumentException("한 번에 " + MAX + "자까지 보낼 수 있어요.");
     var saved = messages.save(new StudentCodiMessage(businessId, studentId, academy, text, LocalDateTime.now(clock)));
-    if (!academy) events.publishEvent(new FromStudent(businessId, studentId));
+    events.publishEvent(new Written(saved.getMessageId(), businessId, studentId, academy));
     return saved;
   }
 

@@ -69,3 +69,14 @@ test('given an iPhone that records, when the mic is pressed twice, then the reco
     if (keep.navigator) Object.defineProperty(globalThis, 'navigator', keep.navigator); else delete globalThis.navigator;
   }
 });
+
+test('원장용 앱은 서버의 새 버전을 알아본다', () => {
+  // given: 켜 둔 앱의 스크립트와 새로 받은 페이지
+  const { version } = require('../../main/resources/static/js/teacher_app.js');
+  const SC = require('../../main/resources/static/js/student_codi.js');
+  const mine = version('/js/teacher_app.js?v=20261224-push');
+  // when·then: 버전이 다르면 새 버전, 같거나 읽지 못하면 아니다
+  assert.equal(SC.hasNewVersion(mine, version('<script src="/js/teacher_app.js?v=20261224-room">')), true);
+  assert.equal(SC.hasNewVersion(mine, version('<script src="/js/teacher_app.js?v=20261224-push">')), false);
+  assert.equal(SC.hasNewVersion(mine, version('<html>로그인</html>')), false);
+});
