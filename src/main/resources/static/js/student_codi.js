@@ -562,6 +562,8 @@
         }
         return li;
       }));
+      const last = list.length ? String(list[list.length - 1].id) : '';
+      if (box.lastLetter !== last) { box.lastLetter = last; box.scrollTop = box.scrollHeight; } // 새 글이 왔을 때만 맨 아래로
     },
 
     /** 코디 얼굴을 눌러 부를 때 보낼 글. 이미 코디를 부른 글은 그대로, 빈칸이면 지금까지의 대화를 보고 돕게 한다. */
@@ -804,6 +806,7 @@
     document.querySelectorAll('.sc-tab').forEach(b => {
       if (b.dataset.go === (tab === 'home' ? 'home' : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
   function addLog(who, text, stay) {
