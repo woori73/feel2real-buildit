@@ -78,7 +78,7 @@ function Find-Button($process, $name) {
         (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)),
         (New-Object Windows.Automation.PropertyCondition($ui::NameProperty, $name)),
         (New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))
-    for ($i = 0; $i -lt 60; $i++) {
+    for ($i = 0; $i -lt 20; $i++) {
         foreach ($window in $ui::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)))) {
             $button = $window.FindFirst("Descendants", $and)
             if ($button -and -not $button.Current.IsOffscreen) { return $button }
@@ -86,7 +86,23 @@ function Find-Button($process, $name) {
         Start-Sleep 1
     }
     Save-Screen "$Out/no-button.png"
+    Show-State $process
     throw "「$name」 단추를 찾지 못했습니다."
+}
+function Get-CodiWindows($process) {
+    $ui = [Windows.Automation.AutomationElement]
+    $ui::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $process.Id)))
+}
+function Show-State($process) {
+    $process.Refresh()
+    Write-Host "코디 꺼짐: $($process.HasExited)"
+    if ($process.HasExited) { Write-Host "끝난 값: $($process.ExitCode)"; return }
+    foreach ($window in Get-CodiWindows $process) {
+        Write-Host "창 「$($window.Current.Name)」 $($window.Current.BoundingRectangle)"
+        foreach ($part in $window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) {
+            Write-Host "  $($part.Current.ControlType.ProgrammaticName) 「$($part.Current.Name)」 $($part.Current.BoundingRectangle) 가려짐=$($part.Current.IsOffscreen)"
+        }
+    }
 }
 function Press($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 
@@ -105,7 +121,17 @@ try {
     Start-Sleep 3
     Save-Screen "$Out/signed-in.png"
     # 로그인하면 글 쓰는 칸이 바로 열린다(화면 사진에는 찍히지 않는다). 닫으면 막대로 돌아온다.
-    [Windows.Forms.SendKeys]::SendWait("{ESC}")
+    # 브라우저가 키보드를 쥐고 있으므로 사람처럼 칸을 먼저 누른다.
+    $edit = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+    foreach ($window in Get-CodiWindows $codi) {
+        $box = $window.FindFirst("Descendants", $edit)
+        if ($box -and -not $box.Current.IsOffscreen) {
+            $at = $box.Current.BoundingRectangle
+            $bx = [int]($at.X + $at.Width / 2); $by = [int]($at.Y + $at.Height / 2)
+            [CodiCheck]::Mouse($bx, $by, $bx, $by)
+            [Windows.Forms.SendKeys]::SendWait("{ESC}")
+        }
+    }
     $before = (Find-Button $codi "끄기").Current.BoundingRectangle
     $x = [int]$before.X - 200; $y = [int]($before.Y + $before.Height / 2)
     [CodiCheck]::Mouse($x, $y, $x - 100, $y + 250)
@@ -126,7 +152,7 @@ try {
     for ($i = 0; $i -lt 60 -and -not ([CodiCheck]::NotepadText().Contains($text)); $i++) { Start-Sleep 1 }
     Start-Sleep 4
     Save-Screen "$Out/after-work.png"
-    if (-not [CodiCheck]::NotepadText().Contains($text)) { throw "로그인한 뒤 시킨 일이 되지 않았습니다." }
+    if (-not [CodiCheck]::NotepadText().Contains($text)) { Show-State $codi; throw "로그인한 뒤 시킨 일이 되지 않았습니다." }
     if ([CodiCheck]::NotepadText().Contains("예전 메모") -or (Get-Content $memo -Raw -Encoding utf8).Trim() -ne "예전 메모") { throw "예전 메모에 덧붙여 썼습니다." }
     Write-Host "통과: 로그인하고 시킨 일이 됐고, 예전 메모는 그대로입니다."
     Press (Find-Button $codi "끄기")
