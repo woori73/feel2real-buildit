@@ -63,6 +63,9 @@ buildit:
       deep-output: ${STUDENT_CODI_WON_DEEP_OUT:22500}
     # 첫 화면 「수행평가 도와줘」 버튼. 겨울방학(수행평가 없음)에는 숨긴다(기능은 그대로). 학기 중에는 true.
     performance-chip: ${STUDENT_CODI_PERFORMANCE_CHIP:false}
+    # 과목 개념 답변(study_topic). 원장이 표본을 확인한 과목만 쉼표로 적는다(예: 국어,수학). 그 전에는 시험 학생만 쓴다.
+    topic-subjects: ${STUDENT_CODI_TOPIC_SUBJECTS:}
+    topic-test-students: ${STUDENT_CODI_TOPIC_TEST_STUDENTS:50}
   # 기록 보관 기간(원장 승인 2026-12-13). 한 시간마다 기간이 지난 줄을 batch-size씩, 표마다 max-batches 번까지 지운다.
   retention:
     assistant-room-posts-days: ${RETENTION_ASSISTANT_ROOM_POSTS_DAYS:365}   # 비서방 글(RELAYED 포함). 방은 남긴다

@@ -163,6 +163,38 @@ public class StudyPackAppExams {
         KIND, businessId, studentId);
   }
 
+  /**
+   * 배정받은 자료 가운데 지금 볼 수 있는 화면(원장 결정 2026-12-24). 문제와 정답이 든 화면은 앱에서 그 시험을 낸 뒤에만 연다.
+   * 영어 해설서(guide)는 지문 공부용이라 먼저 보고, 다른 과목은 한 화면에 정답까지 있어 낸 뒤에 본다.
+   */
+  public record Sheet(String packId, String examCode, String title, boolean guide, boolean workbook, boolean wide) {}
+
+  @Transactional(readOnly = true)
+  public List<Sheet> sheets(long businessId, long studentId) {
+    return jdbc.query("""
+        SELECT a.exam_code, e.title, s.pack_id, s.subject, s.guide_html IS NOT NULL AS guide, s.workbook_html IS NOT NULL AS workbook,
+          EXISTS (SELECT 1 FROM student_exam_results r WHERE r.business_id=a.business_id AND r.student_id=a.student_id
+                  AND r.exam_code=a.exam_code) AS done
+        FROM student_exam_assignments a
+        JOIN tp_exams e ON e.exam_code=a.exam_code AND e.kind=? AND e.status='PUBLISHED'
+        JOIN study_packs s ON s.pack_id=SUBSTRING(a.exam_code, ?)
+        WHERE a.business_id=? AND a.student_id=? AND a.removed_at IS NULL ORDER BY a.assigned_at DESC
+        """, (rs, n) -> {
+          boolean english = "ENGLISH".equals(rs.getString("subject"));
+          boolean done = rs.getBoolean("done");
+          return new Sheet(rs.getString("pack_id"), rs.getString("exam_code"), rs.getString("title"),
+              rs.getBoolean("guide") && (english || done), rs.getBoolean("workbook") && done, english);
+        }, KIND, CODE_PREFIX.length() + 1, businessId, studentId).stream().filter(s -> s.guide() || s.workbook()).toList();
+  }
+
+  /** 배정받은 학생에게 보일 자료 화면(HTML). 지금 볼 수 없으면 빈 값. */
+  @Transactional(readOnly = true)
+  public Optional<String> sheet(long businessId, long studentId, String packId, boolean workbook) {
+    return sheets(businessId, studentId).stream().filter(s -> s.packId().equals(packId) && (workbook ? s.workbook() : s.guide())).findFirst()
+        .map(s -> jdbc.queryForObject("SELECT " + (workbook ? "workbook_html" : "guide_html") + " FROM study_packs WHERE pack_id=?",
+            String.class, s.packId()));
+  }
+
   /** 이 사업체와 연결된 학원의 자료. F2R 관리자가 만든 자료(academy_id 0)는 F2R 사업체(1)의 것이다(CodiProductionUsage와 같은 규칙). */
   private Optional<Pack> find(long businessId, Long academyId, String packId) {
     return jdbc.query("""

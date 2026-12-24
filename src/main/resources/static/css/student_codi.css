@@ -227,3 +227,14 @@ html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .sc-graded { margin: 10px 0; padding: 10px 12px; border: 1px solid #D5DBE3; border-radius: 12px; }
 .sc-graded li p { margin: 4px 0 12px; overflow-wrap: anywhere; }
 #scRecords > details { margin-top: 12px; }
+.sc-topic summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sc-topic summary small { font-weight: 400; opacity: .7; }
+.sc-topic { min-width: 0; }
+.sc-main .sc-topic table { display: block; max-width: 100%; overflow-x: auto; }
+.sc-topic-ox { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--na-line, #E3E8EE); }
+.sc-sheet { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #eee; }
+.sc-sheet[open] { display: flex; flex-direction: column; }
+.sc-sheet-bar { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: #fff; }
+.sc-sheet-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-sheet-view { flex: 1; min-height: 0; overflow: auto; }
+.sc-sheet-view iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }

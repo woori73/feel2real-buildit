@@ -539,3 +539,23 @@ test('given 아이폰·아이패드 when 설치 안내를 쓰면 then 공유 버
   assert.match(text, /아이폰은 아래쪽/);
   assert.match(text, /아이패드는 오른쪽 위/);
 });
+
+test('given 개념 정리, when 카드 글을 만들면, then 핵심어는 굵게, 표는 표로 나오고 O·X의 답은 들어가지 않는다', () => {
+  // given
+  const topic = { title: '기본량', line: '한 줄', points: ['곱은 [[$a^3$]]이다'], table: [['양', '단위'], ['길이', 'm|cm']], traps: ['K이다'],
+    ox: [{ text: '맞다?', right: true, why: '비밀' }], example: { q: '문제', step: '풀이', answer: '$52$' } };
+  // when
+  const text = SC.topicText(topic);
+  // then
+  assert.match(text, /- 곱은 \*\*\$a\^3\$\*\*이다/);
+  assert.match(text, /\| 양 \| 단위 \|\n\| --- \| --- \|\n\| 길이 \| m\/cm \|/);
+  assert.ok(text.includes('답 $52$') && text.includes('자주 틀리는 곳') && !text.includes('비밀'));
+});
+
+test('given 배정받은 자료, when 보기 단추를 만들면, then 서버가 열어 준 화면만 나온다', () => {
+  assert.deepStrictEqual(SC.sheetButtons({ packId: 'p1', guide: true, workbook: false, wide: true }),
+    [{ label: '해설서 보기', url: '/api/naesintest/app/packs/p1' }]);
+  assert.deepStrictEqual(SC.sheetButtons({ packId: 'p1', guide: true, workbook: true, wide: true }).map(b => b.url),
+    ['/api/naesintest/app/packs/p1', '/api/naesintest/app/packs/p1/workbook']);
+  assert.deepStrictEqual(SC.sheetButtons({ packId: 'p1', guide: true, workbook: false, wide: false }).map(b => b.label), ['해설·정답 보기']);
+});
