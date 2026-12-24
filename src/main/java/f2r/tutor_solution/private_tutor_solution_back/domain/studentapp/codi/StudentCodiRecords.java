@@ -85,7 +85,7 @@ public class StudentCodiRecords {
           StudentCodiFeatures.GRADING_TALK, "FAIL", (int) (System.currentTimeMillis() - started)));
       throw e;
     }
-    var rates = "haiku".equals(reply.tier()) ? settings.light : settings.deep;
+    var rates = "haiku".equals(reply.tier()) ? settings.haiku : settings.deep;
     usage.record(new StudentCodiUsage.Event(me.businessId(), me.profile().getAnonId(), me.grade(),
         StudentCodiFeatures.GRADING_TALK, "OK", (int) (System.currentTimeMillis() - started), (int) reply.input(),
         (int) reply.output(), (int) reply.cacheRead(), rates.milliwon(reply.input(), reply.output(), reply.cacheRead())));

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -128,14 +129,23 @@ public class StudentCodiService {
 
   /** 하루 횟수·학생 1명 하루/월 비용·학원 월 상한을 넘었으면 429. AI를 부르기 전에 쓴다(입시상담 등 다른 학생 기능도 같은 한도). */
   int checkLimits(Me me) {
+    int used = checkCounts(me);
+    if (dayCostFull(me)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
+    return used;
+  }
+
+  /** 오늘 비용 몫을 다 썼는가. 이때 글 질문은 멈추지 않고 하이쿠가 이어서 답한다(원장 지시 2026-12-24). */
+  private boolean dayCostFull(Me me) {
+    return usage.costTodayMilliwon(me.profile().getAnonId()) >= settings.studentDailyCostKrw * 1000;
+  }
+
+  /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. */
+  int checkCounts(Me me) {
     int used = usage.aiCallsToday(me.profile().getAnonId());
     if (used >= settings.dailyLimit) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지! 내일 아침에 다시 채워져. 급하면 원장님께 말해 줘.");
     }
     String anon = me.profile().getAnonId();
-    if (usage.costTodayMilliwon(anon) >= settings.studentDailyCostKrw * 1000) {
-      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
-    }
     if (usage.costMonthMilliwon(anon) >= settings.studentMonthlyCostKrw * 1000) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, STUDENT_MONTH_FULL);
     }
@@ -336,12 +346,15 @@ public class StudentCodiService {
     Me me = consented(p);
     if (!StudentCodiFeatures.AI.contains(feature)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
     String anon = me.profile().getAnonId();
-    int used = checkLimits(me);
+    int used = checkCounts(me);
     String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
     boolean similar = StudentCodiFeatures.SIMILAR.equals(feature);
     boolean coach = StudentCodiFeatures.COACH.equals(feature);
     boolean coachDeep = StudentCodiFeatures.COACH_DEEP.equals(feature);
+    // 오늘 비용 몫이 차면 글 질문은 하이쿠만 이어서 답한다(횟수·월 한도는 그대로). 사진 풀이·비슷한 문제·「더 깊게」는 내일까지 쉰다.
+    final boolean haikuOnly = dayCostFull(me);
+    if (haikuOnly && (deep || similar || coachDeep)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
     if (coach || coachDeep) {
       requireFeature(me, "COACH");
       if (StudentCodiBriefing.blank(question) && (photo == null || photo.length == 0)) {
@@ -396,10 +409,11 @@ public class StudentCodiService {
       // 사진 풀이·비슷한 문제·「더 깊게」는 바로 솔. 솔도 못 쓰면 평소 자리(reply)가 이어서 답한다.
       boolean textFirst = haikuSol && shot == null && !similar && !coach && !coachDeep;
       CodiStudentModels.Result first = null;
-      if (coach) first = models.replyWithClaude(COACH_MODEL, claude, turnTools);
+      if (coach || haikuOnly) first = models.replyWithClaude(COACH_MODEL, claude, turnTools);
       else if (textFirst) first = models.replyWithClaude(COACH_MODEL,
           (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, null, StudentCodiPrompt.HANDOFF), turnTools);
-      if (textFirst && first != null && StudentCodiPrompt.handedOff(first.text())) {
+      if (haikuOnly && first == null) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
+      if (textFirst && !haikuOnly && first != null && StudentCodiPrompt.handedOff(first.text())) {
         handoff = first;
         first = null;
       }
@@ -408,8 +422,19 @@ public class StudentCodiService {
           exchanges, StudentCodiPrompt.clip(asked), shot == null ? null : shot.bytes(),
           shot == null ? null : shot.mediaType().asString(), turnTools);
       if (first == null && haikuSol && tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 솔이 만든 카드도 버린다.
-      reply = first != null ? first : models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
-          shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(), claude, turnTools);
+      if (first == null) {
+        try {
+          first = models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
+              shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(), claude, turnTools);
+        } catch (RuntimeException blocked) {
+          // 12/29 전 글 질문은 테라가 먼저다. 테라가 막히면 하이쿠가 이어서 답한다(원장 지시 2026-12-24).
+          if (haikuSol || coach || coachDeep || similar || shot != null) throw blocked;
+          if (tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 답이 만든 카드는 버린다.
+          first = models.replyWithClaude(COACH_MODEL, claude, turnTools);
+          if (first == null) throw blocked;
+        }
+      }
+      reply = first;
     } catch (RuntimeException e) {
       usage.record(StudentCodiUsage.Event.simple(me.businessId(), anon, me.grade(), feature, "FAIL",
           (int) (System.currentTimeMillis() - started)));
@@ -448,10 +473,10 @@ public class StudentCodiService {
       answer = "「" + made.topic() + "」 비슷한 문제 " + kept.size() + "개야. 풀고 [채점]을 눌러 봐. 틀린 문제는 오답노트에 자동으로 넣어 둘게.";
       cards.add(StudentCodiPractice.card(made.topic(), kept));
     }
-    var rates = "haiku".equals(reply.tier()) ? settings.light : deep || similar || coach || coachDeep || !"chat".equals(reply.tier()) ? settings.deep : settings.light;
+    var rates = "haiku".equals(reply.tier()) ? settings.haiku : deep || similar || coach || coachDeep || !Set.of("chat", "light").contains(reply.tier()) ? settings.deep : settings.light;
     long cost = rates.milliwon(in, out, cacheRead);
     if (handoff != null) {  // 솔에게 넘긴 하이쿠 몫도 사용량·비용에 넣는다.
-      cost += settings.light.milliwon(handoff.input(), handoff.output(), handoff.cacheRead());
+      cost += settings.haiku.milliwon(handoff.input(), handoff.output(), handoff.cacheRead());
       in += handoff.input();
       out += handoff.output();
       cacheRead += handoff.cacheRead();

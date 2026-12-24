@@ -34,7 +34,7 @@ public class StudentCodiDictation {
   @PostMapping(value = "/dictation", consumes = "audio/*", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Map<String, String>> dictation(@AuthenticationPrincipal AuthenticatedPrincipal p,
       HttpServletRequest request) throws IOException {
-    codi.checkLimits(codi.consentedMe(p));
+    codi.checkCounts(codi.consentedMe(p));
     byte[] audio = request.getInputStream().readNBytes(MAX_BYTES + 1);
     if (audio.length > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "말이 너무 길어. 조금 짧게 말해 줘.");
     try {
