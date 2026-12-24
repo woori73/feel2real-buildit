@@ -144,30 +144,25 @@ test('given 처음 화면 when 만 14세 미만을 고를 때만 then 보호자 
   // then
   await expect(page.locator('#scStatusText')).toContainText('보호자');
   await expect(page.locator('#scRetry')).toBeHidden();
-  await expect(page.locator('#scCodeLogin')).toBeHidden();
   await page.locator('#scGuardian').check();
   await page.locator('#scConsentBtn').click();
   await expect(page.locator('#scHome')).toBeVisible();
 });
 
-test('given 로그인이 풀린 학생 when 코디를 열면 then 화면을 옮기지 않고 그 자리에서 코드로 들어온다', async ({ page }) => {
+test('given 로그인이 풀린 학생 when 코디를 열면 then 코드 칸 없이 받은 링크를 누르라고 알려 준다', async ({ page }) => {
   // given
-  let signedIn = false;
   await mockApi(page, []);
-  await page.route('**/api/naesintest/app/codi/home', route => signedIn ? route.fallback() : route.fulfill({ status: 401 }));
+  await page.route('**/api/naesintest/app/codi/home', route => route.fulfill({ status: 401 }));
   await page.route('**/api/naesintest/app/me', route => route.fulfill({ status: 401 }));
-  await page.route('**/api/naesintest/app/login', route => { signedIn = true; return route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
-  await page.goto('/student');
-  await expect(page.locator('#scStatusText')).toContainText('접속 코드를 넣어');
-  await expect(page.locator('#scRetry')).toBeHidden();
 
   // when
-  await page.locator('#scCode').fill('AB23-CD45');
-  await page.getByRole('button', { name: '들어가기' }).click();
+  await page.goto('/student');
 
   // then
+  await expect(page.locator('#scStatusText')).toContainText('받은 링크를 한 번 눌러');
+  await expect(page.locator('#scRetry')).toBeHidden();
+  await expect(page.locator('#scCode')).toHaveCount(0);
   await expect(page).toHaveURL(/\/student$/);
-  await expect(page.locator('#scConsent')).toBeVisible();
 });
 
 test('given 처음 들어온 학생 when 설치 준비가 되면 then 맨 위 버튼 한 번으로 설치 창이 뜨고 아이콘 안내가 바뀐다', async ({ page }) => {

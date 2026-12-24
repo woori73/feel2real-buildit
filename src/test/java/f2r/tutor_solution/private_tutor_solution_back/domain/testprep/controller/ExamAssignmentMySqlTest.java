@@ -502,9 +502,9 @@ class ExamAssignmentMySqlTest {
     mvc.perform(appLinkRequest(foreign, own, student)).andExpect(status().isForbidden());
     mvc.perform(appLinkRequest(foreign, foreign, student)).andExpect(status().isForbidden());
     // 대화창에서 달라고 해도 같은 링크가 바로 나온다(초안·승인 없음). 다른 학원 원장은 받지 못한다.
-    var chat = codi.studentLinks(own.principal(), own.id(), null, List.of(student.getStudentId()), "https://example.invalid");
+    var chat = as(own, () -> codi.studentLinks(own.principal(), own.id(), null, List.of(student.getStudentId()), "https://example.invalid"));
     assertThat(chat.toString()).contains("https://example.invalid" + link, "alreadyUsingApp=true").doesNotContain("jobId", student.getName());
-    assertThatThrownBy(() -> codi.studentLinks(foreign.principal(), foreign.id(), null, List.of(student.getStudentId()), "https://example.invalid"))
+    assertThatThrownBy(() -> as(foreign, () -> codi.studentLinks(foreign.principal(), foreign.id(), null, List.of(student.getStudentId()), "https://example.invalid")))
         .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     codes.revoke(own.id(), student.getStudentId());
     assertThat(redeem(link, "192.0.2.31").getRedirectedUrl()).isEqualTo("/s/expired");
