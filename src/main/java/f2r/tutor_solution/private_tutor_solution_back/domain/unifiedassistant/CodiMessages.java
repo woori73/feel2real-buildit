@@ -626,6 +626,49 @@ class CodiMessages implements AutoCloseable {
     }
   }
 
+  /** 코디 시험지 한 문제(CodiExam). 실제 코디와 같은 시스템 글·도구 정의를 쓰고, 도구 결과는 desk가 준다. */
+  CodiExam.Solved exam(String model, String context, CodiExam.Question question, List<Map<String, Object>> tools, CodiExam.Desk desk) {
+    if (client == null) throw notConfigured(model);
+    var cache = BetaCacheControlEphemeral.builder().build();
+    var b = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
+        .thinking(BetaThinkingConfigAdaptive.builder().build())
+        .systemOfBetaTextBlockParams(List.of(
+            BetaTextBlockParam.builder().text(system(CLAUDE, true)).cacheControl(cache).build(),
+            BetaTextBlockParam.builder().text(context).build()))
+        .tools(tools.stream().map(t -> BetaToolUnion.ofBetaTool(localTool(t))).toList());
+    for (var past : question.exchanges()) b.addUserMessage(past.question()).addAssistantMessage(past.answer());
+    var params = b.addUserMessage(question.question()).build();
+    var calls = new ArrayList<CodiExam.Call>();
+    var tokens = new ArrayList<CodiExam.Tokens>();
+    long began = System.nanoTime();
+    String text = "";
+    for (int round = 0; round < CodiExam.ROUNDS; round++) {
+      var accumulator = BetaMessageAccumulator.create();
+      try (var stream = client.beta().messages().createStreaming(params)) {
+        stream.stream().forEach(accumulator::accumulate);
+      }
+      var response = accumulator.message();
+      var usage = response.usage();
+      tokens.add(new CodiExam.Tokens(usage.inputTokens(), usage.outputTokens(), usage.cacheReadInputTokens().orElse(0L),
+          usage.cacheCreationInputTokens().orElse(0L)));
+      text = response.content().stream().flatMap(block -> block.text().stream()).map(BetaTextBlock::text)
+          .collect(java.util.stream.Collectors.joining());
+      var uses = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
+      if (uses.isEmpty()) break;
+      var results = new ArrayList<BetaContentBlockParam>();
+      for (var use : uses) {
+        Map<String, Object> args = use._input().convert(
+            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        if (args == null) args = Map.of();
+        calls.add(new CodiExam.Call(use.name(), args));
+        results.add(BetaContentBlockParam.ofToolResult(
+            BetaToolResultBlockParam.builder().toolUseId(use.id()).content(desk.result(use.name(), args)).build()));
+      }
+      params = params.toBuilder().addMessage(response.toParam()).addUserMessageOfBetaContentBlockParams(results).build();
+    }
+    return new CodiExam.Solved(calls, text, tokens, (System.nanoTime() - began) / 1_000_000);
+  }
+
   // Provider validation errors can quote a prompt or a credential. Expose only fixed categories.
   static String providerErrorCode(int status, String detail) {
     String value = detail.toLowerCase(Locale.ROOT);
