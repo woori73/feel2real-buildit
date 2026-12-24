@@ -14,6 +14,7 @@ import render
 import tex
 
 CIRCLE = "①②③④⑤"
+NUMBER = CIRCLE + "⑥⑦⑧⑨⑩"  # 개념 고르기의 개념 목록
 HERE = Path(__file__).resolve().parent
 FONT = next((p for p in (HERE / "stix-math.woff2", HERE.parent / "assets" / "stix-math.woff2") if p.is_file()), None)  # 서버에서는 같은 폴더
 COLOR = ("#1b6549", "#b3432b", "#2f5d9b", "#8a5a00")
@@ -36,6 +37,9 @@ mtable mtd{padding:.12em .42em}.ol{border-top:1px solid;padding-top:.08em}mtable
 .ex .bx{border:1px solid #111;padding:6px 9px;margin:6px 0}.ex .bogi::before{content:'< 보 기 >';display:block;text-align:center}.ex .bx p{padding-left:1.4em;text-indent:-1.4em}
 .ex .op{display:grid;grid-template-columns:repeat(var(--c,5),auto);justify-content:space-between;gap:4px 10px;padding:0;list-style:none;margin-top:6px}.ex .op li{margin:0;padding-left:1.35em;text-indent:-1.35em}.ex .rd{column-span:all;border:1px solid #111;padding:9px 13px;margin-bottom:12px;columns:2;column-gap:24px;text-align:justify}.ex .rd p{text-indent:1em}
 .nb{white-space:nowrap}.sj .tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #cfd6d2}.sj .tr>div{min-height:var(--h);padding:7px 12px 7px 0;border-bottom:1px solid #cfd6d2;break-inside:avoid}.sj .tr>div:nth-child(2n){padding:7px 0 7px 12px;border-left:1px solid #cfd6d2}.sj .tr b{color:var(--leaf)}
+.sj .cb{display:flex;flex-wrap:wrap;gap:5px 18px;background:var(--soft);border-radius:7px;padding:7px 12px;margin:6px 0;break-inside:avoid;break-after:avoid}.sj .cb span{white-space:nowrap}
+.sj .pk{break-inside:auto;table-layout:fixed}.sj .pk tr{break-inside:avoid}.sj .pk th:nth-child(1){width:30px}.sj .pk th:nth-child(3){width:76px}.sj .pk th:nth-child(4){width:34%}.sj .pk td{height:58px}.sj .pk td:first-child{font-weight:700;color:var(--leaf)}
+.sj .rc{break-inside:avoid;border:1px solid #cfd6d2;border-radius:7px;padding:7px 12px 12px;margin:8px 0}.sj .rc p{display:flex;justify-content:space-between;gap:10px;margin:0}.sj .rc b{color:var(--leaf)}.sj .rc small{color:#555;white-space:nowrap}.sj ul.ck{list-style:'☐  '}
 .sj .an{break-inside:avoid;border-top:1px solid #dcd6cb;padding:7px 0}.sj .an>b{color:var(--leaf)}
 @media(max-width:600px){.nb{white-space:normal}.sj{padding:0 12px}.ex .qs,.ex .rd{columns:1}.sj .tr{grid-template-columns:1fr}.sj .tr>div:nth-child(2n){padding-left:0;border-left:0}.sj .par{grid-template-columns:1fr}.sj table{font-size:.84em}.sj th,.sj td{padding:3px 5px}}
 @media print{body{margin:0;padding:0}.sj:last-of-type{margin-bottom:0}.sj figure:last-child{margin-bottom:0}.sj+.sj{margin-top:0}}
@@ -192,7 +196,7 @@ def table(rows, blank=False):
 
 
 def block(b, root):
-    """한 칸(제목·글·목록·표·그림·풀이 단계·문단 분석·쓰는 줄)을 그린다."""
+    """한 칸(제목·글·목록·표·그림·풀이 단계·문단 분석·개념 고르기·백지 설명·쓰는 줄)을 그린다."""
     (kind, v), = ((k, b[k]) for k in b if k not in ("cap", "blank"))
     blank = b.get("blank", False)
     items = lambda tag: f"<{tag}>" + "".join(f"<li>{rich(x, blank)}</li>" for x in v) + f"</{tag}>"
@@ -215,6 +219,13 @@ def block(b, root):
     if kind == "try":
         return f'<div class="tr" style="--h:{v.get("room", 120)}px">' + "".join(
             f"<div><b>{n}.</b> {rich(t)}</div>" for n, t in enumerate(v["items"], 1)) + "</div>"
+    if kind == "pick":
+        rows = "".join(f"<tr><td>{n}</td><td>{rich(q['ask'])}</td><td></td><td></td></tr>" for n, q in enumerate(v["items"], 1))
+        return ('<div class="cb">' + "".join(f"<span>{c} {rich(t)}</span>" for c, t in zip(NUMBER, v["from"])) + "</div>"
+                f'<table class="pk"><thead><tr><th></th><th>문제</th><th>쓸 개념</th><th>그렇게 고른 단서</th></tr></thead><tbody>{rows}</tbody></table>')
+    if kind == "recall":
+        return "".join(f'<div class="rc"><p><b>{n}. {rich(t["topic"])}</b><small>책 덮고 1분 · 막힘없이 ☐　막힘 ☐</small></p>'
+                       + '<div class="ln"></div>' * t.get("lines", 4) + "</div>" for n, t in enumerate(v, 1))
     if kind == "lines":
         return '<div class="ln"></div>' * v
     raise ValueError(f"모르는 칸: {kind}")
@@ -245,6 +256,43 @@ def question(n, q, root):
     return f'<div class="q">{body}</div>'
 
 
+def listed(d, kind):
+    """워크북에 든 「개념 고르기」(pick)나 「백지 설명」(recall) 칸."""
+    return [b[kind] for b in d.get("workbook") or [] if isinstance(b, dict) and kind in b]
+
+
+def drill_problems(d):
+    """개념 고르기는 목록에 있는 개념만 답이 되고, 여러 개념이 섞여야 고르는 연습이 된다."""
+    out = []
+    for v in listed(d, "pick"):
+        names, items = v.get("from") or [], v.get("items") or []
+        if not 3 <= len(names) <= len(NUMBER) or len(set(names)) != len(names):
+            out.append(f"개념 고르기: 서로 다른 개념 3~{len(NUMBER)}개가 아님")
+        for n, q in enumerate(items, 1):
+            ans = q.get("answer")
+            if not isinstance(ans, list) or not ans or any(a not in names for a in ans):
+                out.append(f"개념 고르기 {n}번: answer가 from에 있는 개념의 목록이 아님")
+            if not q.get("ask") or not q.get("why"):
+                out.append(f"개념 고르기 {n}번: 문제나 고르는 단서(why) 없음")
+        if len({str(q.get("answer")) for q in items}) < 2:
+            out.append("개념 고르기: 답이 모두 같거나 문제가 하나뿐임. 여러 개념을 섞어야 함")
+    for v in listed(d, "recall"):
+        out += [f"백지 설명 {n}번: 주제(topic)나 꼭 들어갈 말(say) 없음" for n, t in enumerate(v, 1) if not t.get("topic") or not t.get("say")]
+    return out
+
+
+def drill_key(d):
+    """개념 고르기 정답과 백지 설명 확인표. 워크북 칸에서 저절로 만들어 답이 어긋나지 않는다."""
+    out = ""
+    for v in listed(d, "pick"):
+        name = lambda a: f"{NUMBER[v['from'].index(a)]} {rich(a)}"
+        out += "<h3>개념 고르기</h3><ol>" + "".join(f"<li><b>{', '.join(map(name, q['answer']))}</b> — {rich(q['why'])}</li>" for q in v["items"]) + "</ol>"
+    for v in listed(d, "recall"):
+        out += "<h3>백지 설명 확인표</h3><p>설명할 때 빠뜨린 말에 표시하고, 그 부분만 해설에서 다시 읽는다.</p>" + "".join(
+            f'<div class="gp"><b>{n}. {rich(t["topic"])}</b><ul class="ck">' + "".join(f"<li>{rich(s)}</li>" for s in t["say"]) + "</ul></div>" for n, t in enumerate(v, 1))
+    return out
+
+
 def check(d):
     """빠지거나 어긋난 곳을 모두 돌려준다. 비어 있으면 통과."""
     out = [f"빠진 칸: {k}" for k in ("subject", "title", "guide", "workbook", "exam") if not d.get(k)]
@@ -260,7 +308,7 @@ def check(d):
             out.append(f"{n}번: 선택지도 쓰는 줄도 없음")
         if q.get("lines") and not q.get("rubric"):
             out.append(f"{n}번: 서술형 채점 기준 없음")
-    return out
+    return out + drill_problems(d)
 
 
 def document(d, root=Path(".")):
@@ -277,8 +325,9 @@ def document(d, root=Path(".")):
     quick = [items[k:k + 5] for k in range(0, len(items), 5)]
     keys = "".join(f"{k * 5 + j}.&nbsp;{rich(q['answer'])}　" for k, row in enumerate(quick) for j, q in enumerate(row, 1) if not q.get("lines"))
     ans = f'<section class="sj">{top("정답과 해설")}<div class="gist">{keys}</div>'
-    if d.get("wbkey"):
-        ans += f"<h2>워크북 정답</h2>{''.join(block(b, root) for b in d['wbkey'])}<h2>기출예상문제 해설</h2>"
+    drill = drill_key(d)
+    if d.get("wbkey") or drill:
+        ans += f"<h2>워크북 정답</h2>{''.join(block(b, root) for b in d.get('wbkey') or [])}{drill}<h2>기출예상문제 해설</h2>"
     for n, q in enumerate(items, 1):
         ans += f'<div class="an"><b>{n}. 정답 {rich(q["answer"])}</b>' + "".join(f"<p>{rich(w)}</p>" for w in q["why"])
         ans += (table([["채점 기준", "배점"], *q["rubric"]]) if q.get("rubric") else "") + "</div>"
