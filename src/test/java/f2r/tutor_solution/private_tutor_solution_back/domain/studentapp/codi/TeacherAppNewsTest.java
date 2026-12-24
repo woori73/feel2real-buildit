@@ -19,7 +19,7 @@ class TeacherAppNewsTest {
   private static final String PHONE = "https://web.push.apple.com/abc";
   private final TeacherAppPushTargetRepository targets = mock(TeacherAppPushTargetRepository.class);
   private final StudentCodiPushSender sender = mock(StudentCodiPushSender.class);
-  private final TeacherAppNews news = at("2026-12-25T01:00:00Z");
+  private final TeacherAppNews news = at("2026-12-26T01:00:00Z");
 
   private TeacherAppNews at(String time) {
     return new TeacherAppNews(targets, sender, Clock.fixed(Instant.parse(time), ZoneId.of("Asia/Seoul")));
@@ -55,6 +55,18 @@ class TeacherAppNewsTest {
     assertThat(late.current()).isEmpty();
     news.tell();
     verify(targets).deleteAll(List.of(gone));
+  }
+
+  @Test
+  void givenHoliday_whenTold_thenSilentButShownInApp() {
+    // given: 12월 25일 휴업
+    var holiday = at("2026-12-25T01:00:00Z");
+    when(targets.findAll()).thenReturn(List.of(target(3L)));
+    // when
+    holiday.tell();
+    // then
+    verify(sender, never()).send(any());
+    assertThat(holiday.current()).isPresent();
   }
 
   @Test

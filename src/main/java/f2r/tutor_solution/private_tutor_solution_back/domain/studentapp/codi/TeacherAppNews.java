@@ -19,11 +19,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class TeacherAppNews {
-  /** until = 이날까지만 알리고 보인다. */
-  public record News(String id, String title, String body, String url, LocalDate until) {}
+  /** ringFrom = 이날부터 휴대폰이 울린다(쉬는 날을 피한다). until = 이날까지만 알리고 보인다. */
+  public record News(String id, String title, String body, String url, LocalDate ringFrom, LocalDate until) {}
 
   static final News NOW = new News("practice-send", "새 기능 · 연습 문제 보내기", "문제를 먼저 보고, 고른 학생의 앱에 보낼 수 있어요.",
-      "/dashboard/practice?from=teacher", LocalDate.of(2027, 1, 14));
+      "/dashboard/practice?from=teacher", LocalDate.of(2026, 12, 26), LocalDate.of(2027, 1, 14));
 
   private static final Logger log = LoggerFactory.getLogger(TeacherAppNews.class);
   private final TeacherAppPushTargetRepository targets;
@@ -49,7 +49,7 @@ public class TeacherAppNews {
   /** 아직 안 알린 휴대폰만 울린다. 학원이 여럿인 휴대폰도 한 번이다. 보내기 전에 적어 두어 두 번 울리지 않게 한다. */
   @Scheduled(cron = "0 0 10 * * *", zone = "Asia/Seoul")
   public void tell() {
-    if (current().isEmpty()) return;
+    if (current().isEmpty() || LocalDate.now(clock).isBefore(NOW.ringFrom())) return;
     var phones = targets.findAll();
     var rung = new HashSet<String>();
     phones.stream().filter(t -> NOW.id().equals(t.getNewsId())).forEach(t -> rung.add(t.getEndpointHash())); // 학원이 새로 붙은 휴대폰
