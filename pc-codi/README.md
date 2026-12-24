@@ -1,6 +1,6 @@
 # PC 코디
 
-말로 시키면 Windows PC에서 대신 하는 프로그램. 공개 프로그램 [Benson](https://github.com/kenveroworks/benson)(MIT)을 고정된 판에서 받아 우리 패치만 얹는다. 원본 코드는 이 저장소에 두지 않는다.
+글로 시키면 Windows PC에서 대신 하는 프로그램. 공개 프로그램 [Benson](https://github.com/kenveroworks/benson)(MIT)을 고정된 판에서 받아 우리 패치만 얹는다. 원본 코드는 이 저장소에 두지 않는다.
 
 | 파일 | 내용 |
 |---|---|

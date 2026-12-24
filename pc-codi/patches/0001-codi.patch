@@ -957,7 +957,7 @@ index 55d73e4..b568ab9 100644
                  if (ReferenceEquals(_onboarding, win)) _onboarding = null;
 diff --git a/windows/src/Benson.Windows/UI/CodiLoginWindow.cs b/windows/src/Benson.Windows/UI/CodiLoginWindow.cs
 new file mode 100644
-index 0000000..8946f4c
+index 0000000..3c2a701
 --- /dev/null
 +++ b/windows/src/Benson.Windows/UI/CodiLoginWindow.cs
 @@ -0,0 +1,106 @@
@@ -1001,7 +1001,7 @@ index 0000000..8946f4c
 +        var body = new WpfControls.StackPanel { Margin = new Wpf.Thickness(32, 28, 32, 32) };
 +        body.Children.Add(new WpfControls.TextBlock
 +        {
-+            Text = "말만 하면 코디가 이 PC에서 대신 해요",
++            Text = "글로 시키면 코디가 이 PC에서 대신 해요",
 +            FontSize = 18,
 +            FontWeight = Wpf.FontWeights.SemiBold,
 +            TextWrapping = Wpf.TextWrapping.Wrap,
