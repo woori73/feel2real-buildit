@@ -142,6 +142,7 @@
 - 수행평가 도움: `POST /ask` `feature=PERFORMANCE_COACH`(글·사진 선택) → 하이쿠가 먼저 답(Claude를 못 쓰거나 실패하면 평소 자리), `PERFORMANCE_DEEP` → 평소 자리(사진이면 학원 핵심 업무). 하루 한도에 센다. 질문·답은 워드 파일(과 사진)로 원장 받은 자료함에 「[수행평가 기록]」으로 남는다. 학생별 스위치 COACH.
 
 **원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
+- `GET /daily?date=YYYY-MM-DD` → 하루 실증 숫자(한국 날짜, 없으면 오늘. 연습 학생 제외, 이름·글 내용 없음): `date, visitedStudents, askedStudents, answeredStudents, questions, answers, answerPct(물은 것이 없으면 null), features[{feature, ok, failed, abandoned}], ratedGood, ratedBad, studentMessages, teacherMessages`. MCP `read_easy`로도 읽는다.
 - `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, costTotalWon, monthBudget{month(YYYY-MM, 한국 시간), spentWon, capWon, reached}(학원 전체 학생 코디의 이번 달 추정 AI 비용과 월 상한 `buildit.student-codi.monthly-cost-cap-krw`), firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
 - `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
 - `GET /consents` → 가린 이름·학년·동의 종류·`features{KEY: 켜짐 여부}`. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
