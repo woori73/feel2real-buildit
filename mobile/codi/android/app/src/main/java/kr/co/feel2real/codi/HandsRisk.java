@@ -95,6 +95,12 @@ final class HandsRisk {
     return true;
   }
 
+  /** Play 프로텍트 화면. 이 휴대폰에서 열리지 않으면 휴대폰 보안 설정. */
+  static Intent playProtect(Context context) {
+    Intent play = new Intent(PLAY_PROTECT).setPackage("com.google.android.gms");
+    return play.resolveActivity(context.getPackageManager()) != null ? play : new Intent(Settings.ACTION_SECURITY_SETTINGS);
+  }
+
   /** 이 휴대폰에서 실제로 열리는 검사 화면. 알림 단추는 셋까지라 앞의 둘만 보인다. 하나도 없으면 휴대폰 보안 설정. */
   private static Map<String, Intent> checkers(Context context) {
     Map<String, Intent> found = new LinkedHashMap<>();

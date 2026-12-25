@@ -1,6 +1,7 @@
 package kr.co.feel2real.codi;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -72,6 +73,18 @@ public final class SelfUpdate extends BroadcastReceiver {
     return out.toString();
   }
 
+  /**
+   * 업데이트 전에 사람이 할 일(원장 2026-12-26 실사용). 코디 손이 든 앱은 Play 프로텍트가 막아서 잠깐 멈추고 「검사 없이 설치」를 눌러야
+   * 하고, 손이 없는 기본 앱은 켠 채로 「앱 검사」만 누르면 된다(기본 앱은 미리 묻는 창 없이 줄에만 보인다).
+   */
+  static String steps(boolean hands) {
+    return hands
+        ? "1. 「Play 프로텍트 열기」를 누르고, 오른쪽 위 톱니바퀴에서 「Play 프로텍트로 앱 검사」를 「일시중지」로 바꿔 주세요. 다음 날 저절로 다시 켜져요.\n\n"
+            + "2. 뒤로 돌아와 「업데이트」를 누르세요.\n\n"
+            + "3. 「앱 검사 권장됨」이 나오면 「검사 없이 설치」를 누르세요."
+        : "「앱 검사」가 나오면 「앱 검사」를 누르고 기다려 주세요.";
+  }
+
   private static Activity activity;
   private static LinearLayout bar;
   private static TextView word;
@@ -81,6 +94,7 @@ public final class SelfUpdate extends BroadcastReceiver {
   private static boolean waitingForSource;
   private static boolean asked;
   private static boolean working;
+  private static AlertDialog guide;
 
   /** 알림의 「업데이트」를 눌러 앱이 열렸다. 앞으로 오면 묻지 않고 바로 업데이트한다. */
   static void opened(Intent intent) {
@@ -121,13 +135,15 @@ public final class SelfUpdate extends BroadcastReceiver {
         if (found == null) return;
         latest = found;
         show();
-        if (pressedNotice) pressed();
+        if (pressedNotice) guide();
       });
     }, "codi-update-check").start();
   }
 
   static void destroyed(Activity gone) {
     if (activity != gone) return;
+    if (guide != null) guide.dismiss();
+    guide = null;
     activity = null;
     bar = null;
   }
@@ -163,7 +179,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     green.setColor(Color.rgb(22, 163, 74));
     green.setCornerRadius(14 * dp);
     press.setBackground(green);
-    press.setOnClickListener(v -> pressed());
+    press.setOnClickListener(v -> guide());
     bar.addView(press);
     FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
     int side = (int) (12 * dp);
@@ -182,6 +198,24 @@ public final class SelfUpdate extends BroadcastReceiver {
       word.setText(text);
       press.setVisibility(canPress ? android.view.View.VISIBLE : android.view.View.GONE);
     });
+  }
+
+  /** 코디 손이 든 앱이면 할 일을 먼저 보이고, 거기서 「업데이트」를 누르면 시작한다. 설정에 다녀와도 안내가 그대로 남는다. */
+  private static void guide() {
+    Activity here = activity;
+    if (here == null || working) return;
+    if (!BuildConfig.HANDS_APP) {
+      pressed();
+      return;
+    }
+    if (guide != null && guide.isShowing()) return;
+    guide = new AlertDialog.Builder(here)
+        .setTitle(name(here) + " 업데이트")
+        .setMessage(steps(true))
+        .setPositiveButton("업데이트", (dialog, which) -> pressed())
+        .setNeutralButton("Play 프로텍트 열기", null)
+        .show();
+    guide.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> here.startActivity(HandsRisk.playProtect(here)));
   }
 
   private static void pressed() {
@@ -206,7 +240,7 @@ public final class SelfUpdate extends BroadcastReceiver {
       File apk = new File(app.getCacheDir(), "codi-update.apk");
       try {
         if (!want.sha256.equals(download(BuildConfig.UPDATE_URL + "codi.apk", apk))) throw new IOException("다른 파일");
-        say("설치하고 있어요. 앱이 잠시 닫혀요.", false);
+        say("설치하고 있어요. 앱이 잠시 닫혀요." + (BuildConfig.HANDS_APP ? "" : " " + steps(false)), false);
         install(app, apk);
       } catch (IOException | RuntimeException failed) {
         failed();
@@ -304,7 +338,7 @@ public final class SelfUpdate extends BroadcastReceiver {
         failed();
         return;
       }
-      say("「업데이트」를 한 번 더 눌러 주세요.", false);
+      say(BuildConfig.HANDS_APP ? "「검사 없이 설치」를 눌러 주세요." : steps(false), false);
       here.startActivity(confirm);
     } else if (status != PackageInstaller.STATUS_SUCCESS) {
       failed();
