@@ -21,6 +21,11 @@ final class AppLogin {
     return url.equals(origin + START_PATH) || url.startsWith(origin + START_PATH + "?");
   }
 
+  /** 앱 안에서 바로 열 회원 첫 화면. 회원은 네이버 계정이라 크롬에 다녀오지 않는다. 운영자앱이면 null(크롬 로그인 그대로). */
+  static String loginInside(String origin, String entryPath) {
+    return "/codi".equals(entryPath) ? null : origin + entryPath;
+  }
+
   /** codi://login?code=… 이면 앱 화면이 열 교환 주소, 아니면 null. */
   static String exchangeUrl(String link, String origin) {
     if (link == null || origin == null) return null;

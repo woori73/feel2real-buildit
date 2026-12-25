@@ -236,7 +236,7 @@ public class BrowserTools {
 
   static Map<String, Object> notConnected() {
     return Map.of("status", NOT_CONNECTED,
-        "note", "코디 앱 안 브라우저가 연결되어 있지 않습니다. 사용자에게 코디 앱을 최신 판으로 업데이트하고 휴대폰의 코디 앱에서 대화 화면을 연 채로"
+        "note", "코디 앱 안 브라우저가 연결되어 있지 않습니다. 사용자에게 앱(원장은 「코디」, 카페 회원은 https://feel2real.co.kr/download/newstart 의 「F2R 채무조정」)을 최신 판으로 업데이트하고 휴대폰의 그 앱에서 대화 화면을 연 채로"
             + " 다시 말해 달라고 하세요(아이폰·PC 웹이나 옛 앱에서는 쓸 수 없습니다). 금융감독원 민원이면 제목·요지·본문을 붙여 넣을 수 있게 다 써 주고 "
             + SiteGuides.FSS_URL + " 를, 새출발기금 신청이면 " + SiteGuides.NEWSTART_URL + " 를 알려 준 뒤 화면을 한 단계씩 함께 봐 주세요.");
   }

@@ -16,12 +16,15 @@ def assistantLabel = { String key ->
 def helperCert = providers.gradleProperty('codiHelperCertSha256').getOrElse('').trim()
 if (!(helperCert ==~ /|([0-9A-Fa-f]{2}:?){32}/)) throw new GradleException("Invalid codiHelperCertSha256")
 def assistantA = assistantPkg('codiAssistantAPkg'), assistantB = assistantPkg('codiAssistantBPkg')
+// 같은 코드로 이름이 다른 두 앱을 만든다: 운영자앱 「코디」와 채무조정앱(-PcodiApp=member, 원장 2026-12-25 「나의 앱이면 안 된다」).
+def member = providers.gradleProperty('codiApp').getOrElse('') == 'member'
 def demoPackages = ['com.kakao.talk', 'com.nhn.android.nmap', 'com.google.android.youtube', 'com.lgeha.nuts'] + [assistantA, assistantB].findAll { it }
 
 android {
     buildFeatures { buildConfig = true }
     namespace = "kr.co.feel2real.codi"
     compileSdk = rootProject.ext.compileSdkVersion
+    if (member) sourceSets { release { manifest.srcFile 'src/member/AndroidManifest.xml'; res.srcDirs = ['src/member/res'] } }
     defaultConfig {
         // 휴대폰 시연(.demo) 빌드는 스테이징과 함께 폐지(2026-12-10). 스토어 앱에서는 항상 false.
         buildConfigField "boolean", "PHONE_DEMO", "false"
@@ -35,14 +38,15 @@ android {
         // 설정이 없을 때 쓰는 자리 표시 패키지(설치돼 있지 않은 이름).
         manifestPlaceholders = [codiAssistantA: assistantA ?: 'kr.co.feel2real.codi.unset.a', codiAssistantB: assistantB ?: 'kr.co.feel2real.codi.unset.b']
         resValue "string", "codi_phone_packages", demoPackages.join(',')
-        applicationId "kr.co.feel2real.codi"
+        applicationId member ? "kr.co.feel2real.newstart" : "kr.co.feel2real.codi"
+        buildConfigField "String", "ENTRY_PATH", member ? '"/codi/in?app=1"' : '"/codi"'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 80
-        versionName "0.4.71"
+        versionCode 81
+        versionName "0.4.72"
         // 업데이트 시험만 번호와 받는 곳을 바꾼다(codi-widget.yml).
         if (project.hasProperty('codiVersionCode')) versionCode project.property('codiVersionCode').toInteger()
-        buildConfigField "String", "UPDATE_URL", "\"${providers.gradleProperty('codiUpdateUrl').getOrElse('https://github.com/woori73/feel2real-buildit/releases/download/codi-app/')}\""
+        buildConfigField "String", "UPDATE_URL", "\"${providers.gradleProperty('codiUpdateUrl').getOrElse('https://github.com/woori73/feel2real-buildit/releases/download/' + (member ? 'newstart-app' : 'codi-app') + '/')}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

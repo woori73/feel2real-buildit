@@ -410,8 +410,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             // 코디 앱(코디 손 포함) 공개 내려받기 화면과 설치 파일(원장 지시 2026-12-22: 플레이에 못 올리는 기능은 F2R에서 받는다).
-            .requestMatchers(HttpMethod.GET, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip").permitAll()
-            .requestMatchers(HttpMethod.HEAD, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip").permitAll()
+            .requestMatchers(HttpMethod.GET, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip", "/download/newstart", "/download/newstart.apk").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip", "/download/newstart", "/download/newstart.apk").permitAll()
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             // PC 코디: 연결 확인 화면은 관리자만(첫 판). 두뇌 통로는 로그인 쿠키 대신 PC 코디 열쇠(Bearer)를 컨트롤러가 검사한다.
             .requestMatchers("/codi/pc", "/api/codi/pc/**").hasRole("ADMIN")

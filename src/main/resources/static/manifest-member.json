@@ -1,8 +1,8 @@
 {
   "id": "/codi/in",
-  "name": "F2R 코디",
-  "short_name": "F2R 코디",
-  "description": "카페 회원용 코디. 뮤즈에 지피지기를 연결하고, 급하면 바로 물어봅니다.",
+  "name": "F2R 채무조정",
+  "short_name": "F2R 채무조정",
+  "description": "카페 회원용 앱. 뮤즈에 지피지기를 연결하고, 급하면 바로 물어봅니다.",
   "lang": "ko",
   "start_url": "/codi/in?app=1",
   "scope": "/",
