@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 홈 첫 화면 계약(2026-12-03 원장 선택 시안 C2, F2R 코디 디자인 시스템).
+ * 홈 화면 계약. 첫 화면은 주간지(2026-12-25 원장 승인 시안), 아래 「코디 보기」의 접힌 칸은 2026-12-03 시안 C2 그대로다.
  * 주인공은 새싹 코디(무대 한가운데), 세븐은 뒤 배경, 말풍선·상태창은 보조, 상태창 숫자는 실증 구역의 실제 기록과 같다.
  */
 class LandingCodiHeroTemplateContractTest {
@@ -30,7 +30,7 @@ class LandingCodiHeroTemplateContractTest {
     // when
     String intro = html.substring(html.indexOf("id=\"intro\""), html.indexOf("id=\"how\""));
     assertThat(html.indexOf("id=\"coordinator\"")).isLessThan(html.indexOf("id=\"intro\""));
-    String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"students\""));
+    String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"contact\""));
     // then
     assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
     assertThat(intro).contains(
@@ -142,7 +142,7 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 사업계획서 기준(2026-12-03) when 첫 화면 문구를 보면 then 슬로건 「내 일을 해주는 AI 코디」 한 줄만 있고(상담하기 버튼 없음) '학원 전용'이라는 말은 없다(원장 지시: 첫 화면 글 최소)")
+  @DisplayName("given 사업계획서 기준(2026-12-03) when 원장님·선생님 칸을 보면 then 슬로건 「내 일을 해주는 AI 코디」가 있고 상담하기 버튼은 없으며 '학원 전용'이라는 말은 없다. 첫 화면 제목은 주간지다(2026-12-25 원장 승인 시안)")
   void givenBizPlanPositioning_whenHeroRead_thenCodiIsNotAcademyOnly() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
@@ -150,7 +150,8 @@ class LandingCodiHeroTemplateContractTest {
     String hero = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"how\""));
     // then
     String top = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"intro\""));
-    assertThat(top).contains("<h1 id=\"hero-title\">내 일을 해주는 AI 코디</h1>").doesNotContain("상담하기", "<a ");
+    assertThat(top).contains("내 일을 해주는 AI 코디", "data-open-codi>코디 켜기</a>").doesNotContain("상담하기");
+    assertThat(html).containsOnlyOnce("<h1").contains("<h1 id=\"hero-title\">이번 주 공부,<br>여기서 바로</h1>");
     assertThat(hero).doesNotContain("학원 전용", "뮤즈", "피클");
   }
 
