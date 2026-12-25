@@ -39,6 +39,43 @@ class CodiMemberGateTest {
     assertThat(gate.allows(null)).isFalse();
   }
 
+  @Test void givenAdmin_whenComingThroughTheMemberApp_thenSeesWhatMembersSee() throws Exception {
+    // given: 회원 앱이 첫 화면을 열어 표시가 남는다
+    var admin = new AuthenticatedPrincipal(1L, "admin", "ADMIN");
+    var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
+    var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
+    var opened = new org.springframework.mock.web.MockHttpServletRequest();
+    opened.addHeader("User-Agent", "Mozilla/5.0 CodiApp/login1");
+    var response = new MockHttpServletResponse();
+    try {
+      org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+          new org.springframework.web.context.request.ServletRequestAttributes(opened));
+      pages.enter(null, true, "", response, new ExtendedModelMap());
+      // when: 로그인하고 돌아온 요청
+      var back = new org.springframework.mock.web.MockHttpServletRequest();
+      back.setCookies(response.getCookie(CodiMemberGate.VIEW));
+      org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+          new org.springframework.web.context.request.ServletRequestAttributes(back));
+      // then
+      assertThat(pages.enter(admin, false, "", new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_home");
+      assertThat(access.workspace(admin)).isEqualTo(CodiAppAccess.PERSONAL);
+      assertThat(gate(true).preview(admin)).isTrue();
+      assertThat(gate(true).preview(member)).isFalse();
+      // 답은 뒤 작업에서 만든다: 표시가 따라간다
+      var jobs = new CodiTurnJobs();
+      var seen = new java.util.concurrent.CompletableFuture<Boolean>();
+      jobs.start(new CodiTurnJobs.Key(1L, 0L, java.util.UUID.randomUUID()), activity -> {
+        seen.complete(gate(true).preview(admin));
+        return null;
+      });
+      assertThat(seen.get(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    } finally {
+      org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    }
+    // 표시가 없는 곳(코디 앱·웹)에서는 지금처럼 원장용
+    assertThat(pages.enter(admin, false, "", new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/codi");
+  }
+
   @Test void givenSwitchOff_whenMemberAsks_thenClosed() {
     // given / when / then
     assertThat(gate(false).allows(member)).isFalse();
@@ -88,12 +125,15 @@ class CodiMemberGateTest {
     var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
     var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
     // when / then
-    assertThat(pages.enter(null, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_start");
-    assertThat(pages.enter(null, true, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
-    assertThat(pages.enter(pupil, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_enter");
+    assertThat(pages.enter(null, false, "", new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_start");
+    var toNaver = new MockHttpServletResponse();
+    assertThat(pages.enter(null, true, "", toNaver, new ExtendedModelMap())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
+    assertThat(pages.enter(null, true, "Mozilla CodiApp/login1 F2RMember/2", new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_login");
+    assertThat(toNaver.getHeader("Referrer-Policy")).isEqualTo("no-referrer"); // 앱에서 왔다는 표시가 네이버로 가면 로그인이 막힌다
+    assertThat(pages.enter(pupil, false, "", new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_enter");
     var home = new ExtendedModelMap();
-    assertThat(pages.enter(member, false, new MockHttpServletResponse(), home)).isEqualTo("codi_member_home");
+    assertThat(pages.enter(member, false, "", new MockHttpServletResponse(), home)).isEqualTo("codi_member_home");
     assertThat(home.get("mcpUrl")).isEqualTo("https://feel2real.co.kr/mcp/jipijigi");
-    assertThat(pages.enter(new AuthenticatedPrincipal(1L, "admin", "ADMIN"), false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/codi");
+    assertThat(pages.enter(new AuthenticatedPrincipal(1L, "admin", "ADMIN"), false, "", new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/codi");
   }
 }

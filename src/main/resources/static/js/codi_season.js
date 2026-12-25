@@ -4,7 +4,7 @@
   'use strict';
   /** 월-일 기간. 해를 넘어가도 된다. */
   const SEASONS = [{ name: 'winter', from: '12-01', to: '02-28' }];
-  const LEDGES = '#scAskForm, #taForm, #codiWorkForm, #cmhForm'; // 대화 입력칸
+  const LEDGES = '#scAskForm, #taForm, #codiWorkForm, #cmhForm, #ns-chat-form'; // 대화 입력칸
   const SNOWMAN = '<svg class="season-snowman" style="fill:none;stroke:none" viewBox="0 0 64 64"><g fill="none" stroke="#5b4a3f" stroke-width="2.4" stroke-linecap="round"><path d="M17 41 6 33M9 35l-4 2M47 41l11-8M55 35l4 2"/></g>'
     + '<circle cx="32" cy="48" r="16" fill="#fff" stroke="#d5dfeb"/><circle cx="32" cy="23" r="12" fill="#fff" stroke="#d5dfeb"/>'
     + '<circle cx="28" cy="21" r="1.7" fill="#22303f"/><circle cx="37" cy="21" r="1.7" fill="#22303f"/><path d="m32 24 9 2-9 2z" fill="#f08a3c"/>'

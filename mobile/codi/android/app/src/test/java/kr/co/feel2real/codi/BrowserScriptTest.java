@@ -35,4 +35,17 @@ public class BrowserScriptTest {
         // given / when / then
         assertEquals("window.__codiBrowser.snapshot()", BrowserScript.call("snapshot"));
     }
+
+    @Test
+    public void givenAuthAppAddress_whenUserJustTouched_thenOpensOnlyAppAddresses() {
+        // given / when / then
+        assertTrue(BrowserScript.appUrl("intent://auth#Intent;scheme=kakaotalk;end", 1000));
+        assertTrue(BrowserScript.appUrl("kakaotalk://auth", 0));
+        assertFalse("오래전에 만졌으면 열지 않는다", BrowserScript.appUrl("kakaotalk://auth", BrowserScript.APP_OPEN_WINDOW_MS + 1));
+        assertFalse(BrowserScript.appUrl("https://example.com", 0));
+        assertFalse(BrowserScript.appUrl("javascript:alert(1)", 0));
+        assertFalse(BrowserScript.appUrl("content://sms/1", 0));
+        assertFalse(BrowserScript.appUrl("tel:01000000000", 0));
+        assertFalse(BrowserScript.appUrl(null, 0));
+    }
 }

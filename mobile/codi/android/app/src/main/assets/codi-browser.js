@@ -1,6 +1,6 @@
 // 코디 앱 안 브라우저가 웹 페이지에 넣는 스크립트(CodiBrowserPlugin이 evaluateJavascript로 넣는다).
 // 누르거나 쓸 수 있는 요소에 data-codi-ref를 달고, 페이지를 {url,title,loading,text,elements}로 읽고, ref로 누르고 쓴다.
-// 비밀번호 칸의 값은 읽지도 쓰지도 않는다(사용자가 직접 넣는다).
+// 비밀번호 칸의 값은 읽지도 쓰지도 않는다(사용자가 직접 넣는다). 주민등록번호 뒷자리는 가린다.
 (function (root) {
   'use strict';
   var MAX_TEXT = 8000;
@@ -45,7 +45,12 @@
     return '';
   }
 
-  var api = { clip: clip, roleOf: roleOf, typeOf: typeOf };
+  /** 주민등록번호 뒷자리는 휴대폰 밖으로 내보내지 않는다. */
+  function mask(text) {
+    return String(text == null ? '' : text).replace(/(\d{6})(\s*-?\s*)[1-8]\d{6}(?!\d)/g, '$1$2*******');
+  }
+
+  var api = { clip: clip, roleOf: roleOf, typeOf: typeOf, mask: mask };
   if (typeof root.document === 'undefined') {
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     return;
@@ -76,27 +81,42 @@
     if (el.tagName === 'SELECT') return clip(el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '', MAX_NAME);
     if (type === 'checkbox' || type === 'radio') return el.checked ? 'checked' : '';
     if (el.isContentEditable) return clip(el.innerText, MAX_NAME);
-    return 'value' in el && typeof el.value === 'string' && el.tagName !== 'BUTTON' ? clip(el.value, MAX_NAME) : '';
+    return 'value' in el && typeof el.value === 'string' && el.tagName !== 'BUTTON' ? clip(mask(el.value), MAX_NAME) : '';
+  }
+
+  /** 고르는 칸의 항목 글(고를 때 그 글을 그대로 쓴다). */
+  function optionsOf(el) {
+    var names = [];
+    for (var i = 0; i < el.options.length && names.length < 60; i++) names.push(clip(el.options[i].text, 40));
+    return names.join(' | ');
+  }
+
+  /** 그림으로 꾸민 동그라미·네모: 진짜 칸이 안 보이면 그 이름표를 누른다. */
+  function hiddenChoiceLabel(el) {
+    return el.tagName === 'LABEL' && el.control && /^(radio|checkbox)$/.test(el.control.type) && !visible(el.control);
   }
 
   function snapshot() {
     var elements = [];
-    var nodes = doc.querySelectorAll(INTERACTIVE);
+    var nodes = doc.querySelectorAll(INTERACTIVE + ',label');
     for (var i = 0; i < nodes.length && elements.length < MAX_ELEMENTS; i++) {
       var el = nodes[i];
       if (el.disabled || !visible(el)) continue;
+      if (el.tagName === 'LABEL' && !hiddenChoiceLabel(el)) continue;
       var ref = el.getAttribute('data-codi-ref');
       if (!ref) { ref = 'e' + next++; el.setAttribute('data-codi-ref', ref); }
       var tag = el.tagName.toLowerCase();
       var type = typeOf(tag, el.getAttribute('type') || (tag === 'button' ? 'submit' : ''), !!el.form);
       var item = { ref: ref, role: roleOf(tag, el.getAttribute('type'), el.getAttribute('role')), name: nameOf(el), type: type,
         value: valueOf(el, type) };
+      if (tag === 'label') { item.role = el.control.type; item.value = el.control.checked ? 'checked' : ''; }
+      if (tag === 'select') item.options = optionsOf(el);
       if (tag === 'a') item.href = clip(el.href, 300);
       elements.push(item);
     }
     return {
       url: root.location.href, title: doc.title || '', loading: doc.readyState !== 'complete',
-      text: clip(doc.body ? doc.body.innerText : '', MAX_TEXT), elements: elements
+      text: clip(mask(doc.body ? doc.body.innerText : ''), MAX_TEXT), elements: elements
     };
   }
 
@@ -122,9 +142,15 @@
     if (el.focus) el.focus();
     if (el.isContentEditable) {
       el.innerText = text;
+    } else if (el.tagName === 'SELECT') {
+      var at = -1;
+      for (var i = 0; i < el.options.length; i++) {
+        if (clip(el.options[i].text, 40) === clip(text, 40) || el.options[i].value === text) { at = i; break; }
+      }
+      if (at < 0) return { error: 'unknown_option' };
+      el.selectedIndex = at;
     } else {
-      var proto = el.tagName === 'TEXTAREA' ? root.HTMLTextAreaElement.prototype
-        : el.tagName === 'SELECT' ? root.HTMLSelectElement.prototype : root.HTMLInputElement.prototype;
+      var proto = el.tagName === 'TEXTAREA' ? root.HTMLTextAreaElement.prototype : root.HTMLInputElement.prototype;
       var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
       setter.call(el, text);
     }

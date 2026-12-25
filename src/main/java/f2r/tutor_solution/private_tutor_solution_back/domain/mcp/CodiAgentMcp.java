@@ -201,7 +201,7 @@ public class CodiAgentMcp {
     if (EXT_ASK.equals(name)) return externalAsk(identity, args);
     if (McpPcTool.NAME.equals(name)) {
       if (pcShare == null) throw McpOAuth.error(503, "codi_pc_unavailable");
-      return McpPcTool.call(pcShare, owner, args);
+      return McpPcTool.call(pcShare, owner, oauth.clientName(identity.grantId()), args);
     }
     if (phoneTasks == null || !phoneTasks.offered(owner))
       return Map.of("status", "NOT_CONNECTED", "summary", "코디 앱의 「코디 손」이 연결되지 않았어요.", "setupUrl", "/codi/phone");
@@ -1232,7 +1232,9 @@ public class CodiAgentMcp {
         turn.robotCommandUsed = true;
         return new ToolReply(gateway.execute(i,name,args),false);
       }
-      if (!read && !draft) {
+      // 남의 글을 읽은 턴이면 교재 채점도 승인 카드로 묻는다.
+      boolean direct = McpGateway.TEXTBOOK_GRADE.equals(name) && !turn.tainted();
+      if (!read && !draft && !direct) {
         if ("f2r_confirm".equals(name)) {
           if (turn.decisions.stream()
               .noneMatch(d -> d.tool().equals(name) && d.arguments().equals(args)))

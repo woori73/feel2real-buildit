@@ -79,12 +79,31 @@ public final class SelfUpdate extends BroadcastReceiver {
   private static Latest latest;
   private static long checked;
   private static boolean waitingForSource;
+  private static boolean asked;
   private static boolean working;
+
+  /** 알림의 「업데이트」를 눌러 앱이 열렸다. 앞으로 오면 묻지 않고 바로 업데이트한다. */
+  static void opened(Intent intent) {
+    if (intent == null || !intent.getBooleanExtra(UpdateNotice.ASKED, false)) return;
+    intent.removeExtra(UpdateNotice.ASKED);
+    asked = true;
+    checked = 0;
+  }
+
+  /** 새 버전 안내를 읽는다. 없거나 연결이 안 되면 null. */
+  static Latest look() {
+    try {
+      return newer(new String(read(BuildConfig.UPDATE_URL + "codi.json"), StandardCharsets.UTF_8), BuildConfig.VERSION_CODE);
+    } catch (IOException | RuntimeException offline) {
+      return null;
+    }
+  }
 
   /** 앱이 앞으로 올 때마다. 한 시간에 한 번만 새 버전을 본다. */
   static void resumed(Activity now) {
     if (activity != now) bar = null;
     activity = now;
+    UpdateNotice.ready(now);
     if (waitingForSource) {
       waitingForSource = false;
       if (allowed(now)) start();
@@ -95,12 +114,15 @@ public final class SelfUpdate extends BroadcastReceiver {
     if (System.currentTimeMillis() - checked < CHECK_EVERY_MS) return;
     checked = System.currentTimeMillis();
     new Thread(() -> {
-      try {
-        Latest found = newer(new String(read(BuildConfig.UPDATE_URL + "codi.json"), StandardCharsets.UTF_8), BuildConfig.VERSION_CODE);
-        if (found != null) now.runOnUiThread(() -> { latest = found; show(); });
-      } catch (IOException | RuntimeException offline) {
-        // 다음에 다시 본다
-      }
+      Latest found = look();
+      now.runOnUiThread(() -> {
+        boolean pressedNotice = asked;
+        asked = false;
+        if (found == null) return;
+        latest = found;
+        show();
+        if (pressedNotice) pressed();
+      });
     }, "codi-update-check").start();
   }
 
@@ -112,6 +134,10 @@ public final class SelfUpdate extends BroadcastReceiver {
 
   private static boolean allowed(Context context) {
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.getPackageManager().canRequestPackageInstalls();
+  }
+
+  private static String name(Context context) {
+    return context.getString(R.string.app_name);
   }
 
   private static void show() {
@@ -128,7 +154,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     bar.setElevation(8 * dp);
     word = new TextView(here);
     word.setTextColor(Color.WHITE);
-    word.setText("코디 새 버전이 있어요");
+    word.setText(name(here) + " 새 버전이 있어요");
     bar.addView(word, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
     press = new Button(here);
     press.setText("업데이트");
@@ -180,7 +206,7 @@ public final class SelfUpdate extends BroadcastReceiver {
       File apk = new File(app.getCacheDir(), "codi-update.apk");
       try {
         if (!want.sha256.equals(download(BuildConfig.UPDATE_URL + "codi.apk", apk))) throw new IOException("다른 파일");
-        say("설치하고 있어요. 코디가 잠시 닫혀요.", false);
+        say("설치하고 있어요. 앱이 잠시 닫혀요.", false);
         install(app, apk);
       } catch (IOException | RuntimeException failed) {
         failed();
@@ -290,7 +316,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     Intent codi = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     NotificationManager notifications = context.getSystemService(NotificationManager.class);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "코디 업데이트", NotificationManager.IMPORTANCE_HIGH));
+      notifications.createNotificationChannel(new NotificationChannel(CHANNEL, name(context) + " 업데이트", NotificationManager.IMPORTANCE_HIGH));
     }
     if (Settings.canDrawOverlays(context)) {
       context.startActivity(codi);
@@ -298,7 +324,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     }
     notifications.notify(CHANNEL.hashCode(), new NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(context.getApplicationInfo().icon)
-        .setContentTitle("코디가 새 버전이 됐어요")
+        .setContentTitle(name(context) + " 업데이트를 마쳤어요")
         .setContentText("누르면 다시 열려요.")
         .setAutoCancel(true)
         .setPriority(NotificationCompat.PRIORITY_HIGH)

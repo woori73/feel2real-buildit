@@ -32,3 +32,15 @@ test('켜는 단추 이름은 비서가 누를 수 없는 「허용」이다', (
   assert.strictEqual(label, '허용');
   assert.match(html, /id="memberPhone" class="phone-card" hidden/);
 });
+
+test('코디 손이 없는 앱에서는 연결 순서 대신 코디 손이 든 앱 받기만 보인다', () => {
+  // given: 기본 앱에는 CodiHelper 플러그인이 없어 브라우저와 같은 길이다
+  const page = fs.readFileSync(path.join(root, 'static/js/codi_phone.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'templates/codi_phone.html'), 'utf8');
+  // when
+  const now = memberState({ enabled: false, phoneReady: false, apps: [] }, false);
+  // then
+  assert.strictEqual(now.install, true);
+  assert.match(page, /consentBox'\)\.hidden = [^;]*handsMissing === 'true'/);
+  assert.match(html, /id="memberInstall"[^>]*>[^<]*<a href="\/download\/newstart-hands">/);
+});

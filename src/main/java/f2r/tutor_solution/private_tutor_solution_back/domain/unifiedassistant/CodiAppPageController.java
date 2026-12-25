@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
@@ -68,11 +69,16 @@ class CodiAppPageController {
    */
   @GetMapping("/codi/in")
   String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal,
-      @RequestParam(name = "app", defaultValue = "false") boolean app, HttpServletResponse response, Model model) {
+      @RequestParam(name = "app", defaultValue = "false") boolean app,
+      @RequestHeader(name = "User-Agent", defaultValue = "") String userAgent, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "no-store");
+    if (app) CodiMemberGate.enter(response);
+    // 회원 앱 0.4.75부터: 브라우저에 이미 된 네이버 로그인을 쓴다(비밀번호를 다시 넣지 않게). 예전 앱·홈 화면 설치는 앱 안 로그인.
+    if (principal == null && app && userAgent.contains("F2RMember/")) return "codi_member_login";
+    // 앱의 첫 화면(https://localhost)이 출발지로 네이버까지 넘어가면 네이버가 「서비스 설정에 오류」로 막는다(2026-12-25 실제 휴대폰).
+    if (principal == null && app) response.setHeader("Referrer-Policy", "no-referrer");
     if (principal == null) return app ? "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin" : "codi_member_start";
-    if (!"STUDENT".equals(principal.role())) return "redirect:/codi";
-    if (!access.member(principal)) return "codi_member_enter";
+    if (!access.member(principal)) return "STUDENT".equals(principal.role()) ? "codi_member_enter" : "redirect:/codi";
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
     model.addAttribute("memberPhone", phone != null && phone.open(principal));
     model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");

@@ -214,6 +214,13 @@ public class SecurityConfig {
                 new AndRequestMatcher(
                     PathPatternRequestMatcher.withDefaults().matcher("/admin/hub/exam-requests"),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
+            // 홈페이지에서 누른 포인트 화면은 로그인 후 그대로 이어서 연다.
+            .defaultAuthenticationEntryPointFor(
+                (request, response, ex) -> redirectToLogin(request, response),
+                new AndRequestMatcher(
+                    new OrRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher("/points"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/admin/points")),
+                    new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
             // AI가 알려 준 승인 링크도 로그인 후 같은 승인 화면으로 복귀한다.
             .defaultAuthenticationEntryPointFor(
                 (request, response, ex) -> redirectToLogin(request, response),
@@ -410,8 +417,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             .requestMatchers(HttpMethod.HEAD, "/download/codi-helper.apk", "/download/codi-helper.json").permitAll()
             // 코디 앱(코디 손 포함) 공개 내려받기 화면과 설치 파일(원장 지시 2026-12-22: 플레이에 못 올리는 기능은 F2R에서 받는다).
-            .requestMatchers(HttpMethod.GET, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip").permitAll()
-            .requestMatchers(HttpMethod.HEAD, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip").permitAll()
+            .requestMatchers(HttpMethod.GET, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip", "/download/newstart", "/download/newstart.apk", "/download/newstart-hands", "/download/newstart-hands.apk").permitAll()
+            .requestMatchers(HttpMethod.HEAD, "/download/codi", "/download/codi.apk", "/download/codi-pc", "/download/codi-pc.zip", "/download/newstart", "/download/newstart.apk", "/download/newstart-hands", "/download/newstart-hands.apk").permitAll()
             .requestMatchers("/codi/phone", "/api/codi/phone", "/api/codi/phone/**").authenticated()
             // PC 코디: 연결 확인 화면은 관리자만(첫 판). 두뇌 통로는 로그인 쿠키 대신 PC 코디 열쇠(Bearer)를 컨트롤러가 검사한다.
             .requestMatchers("/codi/pc", "/api/codi/pc/**").hasRole("ADMIN")

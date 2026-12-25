@@ -65,6 +65,10 @@ public class AssistantRoomService {
       this(postId, authorLabel, authorKind, mcpClientName, body, replyTo, createdAt, List.of());
     }
 
+    PostView withBody(String text) {
+      return new PostView(postId, authorLabel, authorKind, mcpClientName, text, replyTo, createdAt, attachments);
+    }
+
     PostView withAttachments(List<AssistantRoomAttachments.AttachmentView> files) {
       return new PostView(postId, authorLabel, authorKind, mcpClientName, body, replyTo, createdAt, files);
     }
@@ -243,7 +247,7 @@ public class AssistantRoomService {
     long after = afterPostId == null ? 0L : Math.max(0L, afterPostId);
     var page = posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(room.getId(), after);
     boolean more = page.size() > PAGE;
-    var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
+    var shown = withAttachments(shown(room, more ? page.subList(0, PAGE) : page));
     Long next = shown.isEmpty() ? afterPostId : Long.valueOf(shown.getLast().postId());
     return new Transcript(view(room), shown, more, next);
   }
@@ -258,9 +262,29 @@ public class AssistantRoomService {
     long before = beforePostId == null || beforePostId <= 0 ? Long.MAX_VALUE : beforePostId;
     var page = posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(room.getId(), before);
     boolean more = page.size() > PAGE;
-    var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
+    var shown = withAttachments(shown(room, more ? page.subList(0, PAGE) : page));
     Long next = shown.isEmpty() ? beforePostId : Long.valueOf(shown.getLast().postId());
     return new Transcript(view(room), shown, more, next);
+  }
+
+  /** 저장할 때 못 가린 옛 글과 나중에 명단에 오른 학생도 보이지 않게, 읽을 때 학생 이름과 링크 열쇠를 한 번 더 가린다. */
+  List<PostView> shown(AssistantRoom room, List<AssistantRoomPost> found) {
+    if (found.isEmpty()) return List.of();
+    var names = rosterNames(room.getOwnerUserId());
+    return found.stream().map(AssistantRoomService::view)
+        .map(p -> p.withBody(hideNames(McpRedaction.withoutRoomLinks(p.body()), names))).toList();
+  }
+
+  /**
+   * 학생 이름 가리기. 휴대폰 알림(「[알림]」)은 사람이 고쳐 쓴 글이 아니어서 「김하늘」을 「하늘」이라고만 적은 것도 가린다.
+   * 다른 글은 「지원」·「수정」 같은 보통 낱말이 가려지지 않게 성까지 붙은 이름만 가린다.
+   */
+  static String hideNames(String body, List<String> names) {
+    if (!body.startsWith("[알림]")) return McpRedaction.maskNames(body, names);
+    var withGiven = new java.util.ArrayList<>(names);
+    names.stream().filter(Objects::nonNull).map(n -> n.replaceAll("\\s+", "")).filter(n -> n.length() == 3)
+        .map(n -> n.substring(1)).forEach(withGiven::add);
+    return McpRedaction.maskNames(body, withGiven);
   }
 
   /** MCP로 연결한 외부 AI의 글. clientName은 서버가 연결 기록에서 읽은 이름(대조용). */
@@ -319,7 +343,7 @@ public class AssistantRoomService {
   private PostView post(AssistantRoom room, String requestId, String label,
       AssistantRoomPost.AuthorKind kind, String clientName, String rawBody, Long replyTo, Long linkId) {
     String request = requestId(requestId);
-    String body = McpRedaction.maskNames(clean(rawBody, BODY_LIMIT, "글", true), rosterNames(room.getOwnerUserId()));
+    String body = hideNames(clean(rawBody, BODY_LIMIT, "글", true), rosterNames(room.getOwnerUserId()));
     var existing = posts.findByRoomIdAndRequestId(room.getId(), request);
     if (existing.isPresent()) return same(existing.get(), label, kind, body, replyTo);
     if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 글을 올릴 수 없습니다.");

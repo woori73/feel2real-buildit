@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,11 +32,14 @@ public class StudentCodiReport {
   private final JdbcTemplate jdbc;
   private final StudentCodiUsage usage;
   private final StudentCodiProfileRepository profiles;
+  private final long previewStudentId;
 
-  public StudentCodiReport(JdbcTemplate jdbc, StudentCodiUsage usage, StudentCodiProfileRepository profiles) {
+  public StudentCodiReport(JdbcTemplate jdbc, StudentCodiUsage usage, StudentCodiProfileRepository profiles,
+      @Value("${buildit.student-codi.preview-student-id:0}") long previewStudentId) {
     this.jdbc = jdbc;
     this.usage = usage;
     this.profiles = profiles;
+    this.previewStudentId = previewStudentId;
   }
 
   record Activity(String anonId, LocalDateTime at, String channel) {}
@@ -150,6 +154,77 @@ public class StudentCodiReport {
     out.put("candidateMethod", "RULES");
     out.put("summary", StudentCodiInsights.summary(numbers));
     out.put("promo", promo(businessId, joined));
+    return out;
+  }
+
+  /** 학생이 코디에게 묻고 답을 받는 기능. */
+  static final Set<String> QUESTIONS = java.util.stream.Stream.concat(StudentCodiFeatures.AI.stream(),
+      java.util.stream.Stream.of(StudentCodiFeatures.ADMISSIONS, StudentCodiFeatures.ROOM))
+      .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+  record Use(String anonId, String feature, String outcome) {}
+
+  /** 하루 기록 → 숫자. 학생 구분 값은 세는 데만 쓰고 내보내지 않는다. */
+  static Map<String, Object> dailyNumbers(List<Use> rows) {
+    Set<String> visited = new HashSet<>();
+    Set<String> asked = new HashSet<>();
+    Set<String> answered = new HashSet<>();
+    Map<String, int[]> byFeature = new java.util.TreeMap<>();
+    int questions = 0;
+    int answers = 0;
+    for (Use u : rows) {
+      visited.add(u.anonId());
+      int[] n = byFeature.computeIfAbsent(u.feature(), k -> new int[3]);
+      n["OK".equals(u.outcome()) ? 0 : "FAIL".equals(u.outcome()) ? 1 : 2]++;
+      if (!QUESTIONS.contains(u.feature())) continue;
+      asked.add(u.anonId());
+      questions++;
+      if (!"OK".equals(u.outcome())) continue;
+      answered.add(u.anonId());
+      answers++;
+    }
+    List<Map<String, Object>> features = new ArrayList<>();
+    byFeature.forEach((key, n) -> {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("feature", StudentCodiFeatures.label(key));
+      m.put("ok", n[0]);
+      m.put("failed", n[1]);
+      m.put("abandoned", n[2]);
+      features.add(m);
+    });
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("visitedStudents", visited.size());
+    out.put("askedStudents", asked.size());
+    out.put("answeredStudents", answered.size());
+    out.put("questions", questions);
+    out.put("answers", answers);
+    out.put("answerPct", questions == 0 ? null : (int) Math.round(100.0 * answers / questions));
+    out.put("features", features);
+    return out;
+  }
+
+  /** 하루 실증 숫자(한국 날짜). 연습 학생은 빼고, 이름·글 내용은 넣지 않는다. */
+  public Map<String, Object> daily(Long businessId, LocalDate date) {
+    LocalDate day = date == null ? usage.todayKst() : date;
+    Timestamp from = Timestamp.valueOf(KstTime.fromKst(day.atStartOfDay()));
+    Timestamp to = Timestamp.valueOf(KstTime.fromKst(day.plusDays(1).atStartOfDay()));
+    String notPreview = " and anon_id not in (select p.anon_id from student_codi_profiles p where p.business_id=? and p.student_id=?)";
+
+    List<Use> rows = jdbc.query("select anon_id, feature, outcome from student_codi_events"
+            + " where business_id=? and created_at>=? and created_at<?" + notPreview,
+        (rs, i) -> new Use(rs.getString(1), rs.getString(2), rs.getString(3)),
+        businessId, from, to, businessId, previewStudentId);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("date", day.toString());
+    out.putAll(dailyNumbers(rows));
+    String rated = "select count(*) from student_codi_contributions where business_id=? and created_at>=? and created_at<?"
+        + notPreview + " and rating";
+    out.put("ratedGood", count(rated + ">0", businessId, from, to, businessId, previewStudentId));
+    out.put("ratedBad", count(rated + "<0", businessId, from, to, businessId, previewStudentId));
+    String messages = "select count(*) from student_codi_messages where business_id=? and created_at>=? and created_at<?"
+        + " and student_id<>? and from_academy=? and by_codi=false";
+    out.put("studentMessages", count(messages, businessId, from, to, previewStudentId, false));
+    out.put("teacherMessages", count(messages, businessId, from, to, previewStudentId, true));
     return out;
   }
 

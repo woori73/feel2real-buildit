@@ -142,6 +142,7 @@ jobs:
         # 나머지 35건 실패(하네스 결함 13 + 낡은 계약 22)는 docs/BUILDIT_JS_TEST_BASELINE_20261013.md에 기록했다.
         run: >-
           node --test
+          src/test/js/f2r_points.test.js
           src/test/js/grammar_review_batch.test.js
           src/test/js/studio_catalog.test.js
           src/test/js/codi_scroll_bottom.test.js
@@ -210,6 +211,8 @@ jobs:
           src/test/js/f2r_home_orbit.test.js
           src/test/js/f2r_home_world.test.js
           src/test/js/f2r_home_sound.test.js
+          src/test/js/f2r_home_open.test.js
+          src/test/js/weekly_entry.test.js
           src/test/js/home_exam_promo.test.js
           src/test/js/home_workspace.test.js
           src/test/js/home_hero.test.js
@@ -899,6 +902,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.browser.AdmissionsBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.agentmedia.AgentDashboardBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioEntryLinkBrowserQaMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.points.PointMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsPublicApiDefaultOffMySqlTest"
 
       - name: Print complete Codi browser output on MySQL test failure

@@ -120,6 +120,9 @@
 | `f2r_school_preset_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_school_preset_read` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_school_preset_note` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_textbook_find` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_textbook_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_textbook_grade` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_weakness_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `fetch` | 등록 | 등록 | 실기기 비교 대기 |
 | `get_asset_versions` | 등록 | 등록 | 실기기 비교 대기 |

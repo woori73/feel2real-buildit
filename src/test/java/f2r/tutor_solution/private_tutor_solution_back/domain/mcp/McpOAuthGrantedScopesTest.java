@@ -174,6 +174,24 @@ class McpOAuthGrantedScopesTest {
   }
 
   @Test
+  void givenPcAddress_whenConsentPageOpened_thenOneButtonWithOnlyPcScopes() {
+    // given: 어느 비서든 PC 코디 전용 주소로 연결
+    var oauth = oauth();
+    var q = museQuery();
+    q.put("resource", BASE + "/mcp/pc");
+    q.put("scope", "coord:draft offline_access");
+    var model = new ExtendedModelMap();
+
+    // when
+    new McpOAuthController(oauth, null).consent(ADMIN, q, model, new MockHttpServletResponse());
+
+    // then
+    assertThat(model.get("pc")).isEqualTo(true);
+    assertThat(model.get("codiScopes")).isEqualTo(List.of("coord:draft", "offline_access"));
+    assertThat(McpOAuthController.pcScopes(List.of("offline_access"))).isEmpty();
+  }
+
+  @Test
   void givenRequestedScopes_whenPreChecking_thenRequestedPlusAutoRenewWithinGrantable() {
     // given
     var grantable = List.of("catalog:read", "studio:read", "wiki:read", "offline_access");

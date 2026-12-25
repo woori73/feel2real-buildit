@@ -21,16 +21,25 @@ final class AppLogin {
     return url.equals(origin + START_PATH) || url.startsWith(origin + START_PATH + "?");
   }
 
-  /** codi://login?code=… 이면 앱 화면이 열 교환 주소, 아니면 null. */
-  static String exchangeUrl(String link, String origin) {
+  /** 회원용 「F2R 채무조정」 표시. 서버가 이 표시를 보고 「네이버로 로그인」(브라우저에 된 로그인 쓰기) 화면을 준다. */
+  static final String MEMBER_MARK = "F2RMember/2";
+
+  /** 사용자 에이전트에 붙일 표시들. 이미 있으면 다시 붙이지 않는다. */
+  static String userAgent(String before, boolean member) {
+    String marked = before.contains(UA_MARK) ? before : before + " " + UA_MARK;
+    return !member || marked.contains(MEMBER_MARK) ? marked : marked + " " + MEMBER_MARK;
+  }
+
+  /** codi://login?code=…(회원용은 f2rnewstart://login?code=…) 이면 앱 화면이 열 교환 주소, 아니면 null. 두 앱이 같이 깔려도 섞이지 않는다. */
+  static String exchangeUrl(String link, String origin, boolean member) {
     if (link == null || origin == null) return null;
     URI uri;
     try { uri = new URI(link); } catch (Exception e) { return null; }
-    if (!"codi".equals(uri.getScheme()) || !"login".equals(uri.getHost()) || uri.getRawQuery() == null) return null;
+    if (!(member ? "f2rnewstart" : "codi").equals(uri.getScheme()) || !"login".equals(uri.getHost()) || uri.getRawQuery() == null) return null;
     for (String part : uri.getRawQuery().split("&")) {
       if (part.startsWith("code=")) {
         String code = part.substring(5);
-        return CODE.matcher(code).matches() ? origin + "/auth/app-login/exchange?code=" + code : null;
+        return CODE.matcher(code).matches() ? origin + "/auth/app-login/exchange?code=" + code + (member ? "&app=newstart" : "") : null;
       }
     }
     return null;

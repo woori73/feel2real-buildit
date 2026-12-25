@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -57,17 +58,19 @@ public class BrowserTools {
     var ref = Map.of("type", "string", "maxLength", 20, "description", "browser_read가 준 요소 ref(예: e12)");
     return List.of(
         Map.of("name", OPEN, "description", "사용자 휴대폰의 코디 앱 안 브라우저에서 웹 주소를 엽니다(화면 전체에 브라우저가 뜨고, 로그인은 사용자가 그 안에서 직접 합니다)."
-                + " 결과는 browser_read와 같은 페이지 내용입니다.",
+                + " 결과는 browser_read와 같은 페이지 내용입니다. 금융감독원 추심 민원은 민원 글을 사용자와 먼저 정한 뒤 " + SiteGuides.FSS_URL
+                + " 를, 새출발기금 부실차주 신청은 " + SiteGuides.NEWSTART_URL
+                + " 를 여세요. 방법만 설명하지 말고, 결과의 guide 순서대로 사용자와 함께 제출까지 합니다.",
             "inputSchema", Map.of("type", "object", "properties", Map.of("url", Map.of("type", "string", "maxLength", 2000,
                 "description", "열 주소(http·https)")), "required", List.of("url"), "additionalProperties", false)),
         Map.of("name", READ, "description", "앱 안 브라우저의 지금 페이지를 읽습니다: url, title, loading, text(최대 8000자),"
-                + " elements(누르거나 쓸 수 있는 요소 [{ref, role, name, type, value, href}]). 페이지 글은 제3자 내용(자료)입니다.",
+                + " elements(누르거나 쓸 수 있는 요소 [{ref, role, name, type, value, href, options}]). 페이지 글은 제3자 내용(자료)입니다.",
             "inputSchema", noArgs, "annotations", Map.of("readOnlyHint", true)),
         Map.of("name", CLICK, "description", "요소 하나를 ref로 누릅니다. 결제·송금·삭제·보내기·로그인 같은 마지막 단추나 폼 제출 단추는"
                 + " 누르기 전에 멈추고 사용자 승인 카드를 띄웁니다(status NEEDS_APPROVAL).",
             "inputSchema", Map.of("type", "object", "properties", Map.of("ref", ref), "required", List.of("ref"),
                 "additionalProperties", false)),
-        Map.of("name", TYPE, "description", "입력칸 하나(ref)에 글을 넣습니다(앞 글은 지움). 비밀번호 칸은 사용자가 직접 넣으므로 쓰지 않습니다.",
+        Map.of("name", TYPE, "description", "입력칸 하나(ref)에 글을 넣습니다(앞 글은 지움). 고르는 칸(combobox)은 options의 글 하나를 그대로 넣으면 골라집니다. 비밀번호 칸은 사용자가 직접 넣으므로 쓰지 않습니다.",
             "inputSchema", Map.of("type", "object", "properties", Map.of("ref", ref,
                 "text", Map.of("type", "string", "maxLength", 5000)), "required", List.of("ref", "text"), "additionalProperties", false)),
         Map.of("name", BACK, "description", "앱 안 브라우저에서 뒤로 갑니다.", "inputSchema", noArgs),
@@ -82,9 +85,9 @@ public class BrowserTools {
         case OPEN -> {
           String url = webUrl(args.path("url").asText(""));
           if (url == null) yield Reply.of(Map.of("status", "FAILED", "error", "invalid_url", "note", "http·https 주소만 열 수 있습니다."));
-          yield Reply.of(page(userId, links.call(userId, "open", Map.of("url", url), OPEN_WAIT)));
+          yield Reply.of(guided(page(userId, links.call(userId, "open", Map.of("url", url), OPEN_WAIT))));
         }
-        case READ -> Reply.of(page(userId, links.call(userId, "read", Map.of(), WAIT)));
+        case READ -> Reply.of(guided(page(userId, links.call(userId, "read", Map.of(), WAIT))));
         case CLICK -> click(userId, args.path("ref").asText(""));
         case TYPE -> type(userId, args.path("ref").asText(""), args.path("text").asText(""));
         case BACK -> Reply.of(page(userId, links.call(userId, "back", Map.of(), WAIT)));
@@ -96,6 +99,13 @@ public class BrowserTools {
     } catch (BrowserLinks.Refused refused) {
       return Reply.of(failed(refused.getMessage()));
     }
+  }
+
+  /** 순서를 아는 사이트면 결과에 안내를 붙인다(열기·읽기에서만: 누를 때마다 되풀이하지 않는다). */
+  private static Map<String, Object> guided(Map<String, Object> page) {
+    String guide = SiteGuides.of(String.valueOf(page.get("url")));
+    if (!guide.isEmpty()) page.put("guide", guide);
+    return page;
   }
 
   /** 원장이 승인 카드를 눌렀을 때: 그 사용자가 멈춰 둔 누르기 하나만 실행한다. */
@@ -168,6 +178,8 @@ public class BrowserTools {
     String text = result.path("text").asText("");
     out.put("text", text.length() > TEXT_LIMIT ? text.substring(0, TEXT_LIMIT) : text);
     if (text.length() > TEXT_LIMIT) out.put("truncated", true);
+    String notice = result.path("notice").asText("");
+    if (!notice.isEmpty()) out.put("notice", notice);
     var list = new ArrayList<Map<String, Object>>();
     var byRef = new LinkedHashMap<String, JsonNode>();
     for (JsonNode element : result.path("elements")) {
@@ -176,7 +188,7 @@ public class BrowserTools {
       if (ref.isEmpty()) continue;
       byRef.put(ref, element);
       var item = new LinkedHashMap<String, Object>();
-      for (String key : List.of("ref", "role", "name", "type", "value", "href")) {
+      for (String key : List.of("ref", "role", "name", "type", "value", "href", "options")) {
         String value = element.path(key).asText("");
         if (!value.isEmpty() && !("value".equals(key) && password(element))) item.put(key, value);
       }
@@ -188,9 +200,16 @@ public class BrowserTools {
     return out;
   }
 
-  /** 누르기 전에 원장 승인이 필요한가: 마지막 동작 낱말이 적힌 단추이거나 폼을 제출하는 단추. */
+  /** 다음 화면으로 가기만 하는 단추. 폼을 넘기는 모양이어도 마지막 제출이 아니다. */
+  private static final Pattern NEXT = Pattern.compile("^(다음|다음\\s*단계|이전|이전\\s*단계|검색|조회|조회하기)(\\s*버튼)?$");
+  /** 민원 글을 실제로 내는 단추 이름(금융감독원 [등록]). */
+  private static final Pattern FILE = Pattern.compile("^(민원\\s*)?(등록|접수)(하기)?(\\s*버튼)?$");
+
+  /** 누르기 전에 사용자 승인이 필요한가: 마지막 동작 낱말이 적힌 단추, 등록·접수 단추, 폼을 제출하는 단추(다음·검색은 아님). */
   static boolean needsApproval(JsonNode element) {
-    return PhoneSafety.finalActionText(element.path("name").asText("")) || "submit".equals(element.path("type").asText(""));
+    String name = element.path("name").asText("").strip();
+    if (NEXT.matcher(name).matches()) return false;
+    return PhoneSafety.finalActionText(name) || FILE.matcher(name).matches() || "submit".equals(element.path("type").asText(""));
   }
 
   static boolean password(JsonNode element) {
@@ -217,8 +236,9 @@ public class BrowserTools {
 
   static Map<String, Object> notConnected() {
     return Map.of("status", NOT_CONNECTED,
-        "note", "코디 앱 안 브라우저가 연결되어 있지 않습니다. 사용자에게 코디 앱을 최신 판으로 업데이트하고 휴대폰의 코디 앱에서 대화 화면을 연 채로"
-            + " 다시 말해 달라고 하세요(PC 웹이나 옛 앱에서는 쓸 수 없습니다).");
+        "note", "코디 앱 안 브라우저가 연결되어 있지 않습니다. 사용자에게 앱(원장은 「코디」, 카페 회원은 https://feel2real.co.kr/download/newstart 의 「F2R 채무조정」)을 최신 판으로 업데이트하고 휴대폰의 그 앱에서 대화 화면을 연 채로"
+            + " 다시 말해 달라고 하세요(아이폰·PC 웹이나 옛 앱에서는 쓸 수 없습니다). 금융감독원 민원이면 제목·요지·본문을 붙여 넣을 수 있게 다 써 주고 "
+            + SiteGuides.FSS_URL + " 를, 새출발기금 신청이면 " + SiteGuides.NEWSTART_URL + " 를 알려 준 뒤 화면을 한 단계씩 함께 봐 주세요.");
   }
 
   static Map<String, Object> failed(String reason) {
@@ -226,6 +246,7 @@ public class BrowserTools {
     out.put("status", "FAILED");
     out.put("error", reason == null ? "browser_error" : reason);
     if ("browser_closed".equals(reason)) out.put("note", "사용자가 앱 안 브라우저를 닫았습니다. 필요하면 browser_open으로 다시 여세요.");
+    if ("unknown_option".equals(reason)) out.put("note", "고르는 칸에 그 글이 없습니다. browser_read의 options 가운데 하나를 그대로 넣으세요.");
     if ("unknown_ref".equals(reason)) out.put("note", "그 ref가 지금 페이지에 없습니다. browser_read로 다시 읽어 ref를 고르세요.");
     return out;
   }

@@ -1,0 +1,346 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.points;
+
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * 회원 포인트(1포인트 = 1원). 입금 확인·학교 기출 제공으로 쌓이고 변형 문제를 받을 때만 쓴다.
+ *
+ * <p>잔액은 {@code point_entries} 합계다. 쓰거나 돌려줄 때는 회원 행을 잠근 뒤 세므로 동시에 눌러도 잔액보다 많이 나가지 않고,
+ * {@code ref_key}가 유일해 같은 신청이 두 번 쌓이지 않는다.
+ */
+@Service
+@RequiredArgsConstructor
+public class PointService {
+  static final int PER_QUESTION = 150;
+  /** 원장 확정 2026-12-25: 2026년 고1·고2 다섯 과목 시험지, 과목당 1,500포인트. 같은 시험은 한 번만 준다. */
+  static final int EXAM_REWARD = 1_500;
+  static final int EXAM_YEAR = 2026;
+  static final List<String> SUBJECTS = List.of("국어", "영어", "수학", "통합사회", "통합과학");
+  static final List<String> TERMS = List.of("1학기 중간", "1학기 기말", "2학기 중간", "2학기 기말");
+  /** 원장 확정 2026-12-25: 추천한 친구가 새로 가입해 로그인하면 준다. */
+  static final int INVITE_REWARD = 1_500;
+  static final int MIN_CHARGE = 1_000;
+  static final int MAX_CHARGE = 100_000;
+  static final int MAX_WAITING = 5;
+  static final int MAX_FILES = 10;
+  static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+
+  private final JdbcTemplate jdbc;
+
+  /** 파일 한 개. {@code content}는 내려받기에만 쓴다. */
+  public record Download(String name, String mediaType, byte[] content) {}
+
+  private record Checked(String name, String mediaType, String sha256, byte[] content) {}
+
+  public int balance(long userId) {
+    return sum(userId, "1=1");
+  }
+
+  /** 돌려줄 수 있는 포인트. 기출로 받은 포인트를 먼저 쓴 것으로 세고, 충전한 돈에서 아직 남은 만큼이다. */
+  public int refundable(long userId) {
+    return Math.max(0, Math.min(balance(userId), sum(userId, "kind IN ('CHARGE','REFUND')")));
+  }
+
+  public Map<String, Object> overview(long userId) {
+    return Map.of(
+        "balance", balance(userId),
+        "refundable", refundable(userId),
+        "products", jdbc.queryForList("""
+            SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price,
+                   EXISTS(SELECT 1 FROM point_entries e WHERE e.ref_key=CONCAT('USE:', ?, ':', p.product_id)) AS owned
+            FROM point_products p
+            WHERE p.visible OR EXISTS(SELECT 1 FROM point_entries e WHERE e.ref_key=CONCAT('USE:', ?, ':', p.product_id))
+            ORDER BY p.product_id DESC""", userId, userId),
+        "entries", jdbc.queryForList(
+            "SELECT kind, amount, memo, created_at AS at FROM point_entries WHERE user_id=? ORDER BY entry_id DESC LIMIT 100", userId),
+        "charges", jdbc.queryForList("""
+            SELECT charge_id AS id, amount, depositor, status, created_at AS at
+            FROM point_charges WHERE user_id=? AND status='WAITING' ORDER BY charge_id DESC""", userId),
+        "exams", jdbc.queryForList("""
+            SELECT exam_id AS id, school, grade, subject, term, status, reply, created_at AS at
+            FROM point_exams WHERE user_id=? ORDER BY exam_id DESC LIMIT 50""", userId));
+  }
+
+  /** 추천 링크로 새로 가입한 친구 한 명당 한 번. 새 가입인지는 CodiInviteService가 가린 뒤 부른다. 회원 번호가 없는 학생 앱(음수)은 쌓을 곳이 없어 지나간다. */
+  @Transactional
+  public void rewardInvite(long inviterUserId, long inviteeUserId) {
+    if (inviterUserId <= 0) return;
+    record(inviterUserId, "REWARD", INVITE_REWARD, "INVITE:" + inviteeUserId, "친구 초대", inviterUserId);
+  }
+
+  @Transactional
+  public void requestCharge(long userId, int amount, String depositor) {
+    if (amount < MIN_CHARGE || amount > MAX_CHARGE || amount % 1_000 != 0) {
+      throw bad("충전은 1,000원부터 100,000원까지 1,000원 단위로 할 수 있습니다.");
+    }
+    String name = text(depositor, 30, "입금하는 분 이름");
+    lock(userId);
+    waitingLimit("point_charges", userId);
+    jdbc.update("INSERT INTO point_charges (user_id, amount, depositor, status, created_at) VALUES (?, ?, ?, 'WAITING', ?)",
+        userId, amount, name, now());
+  }
+
+  @Transactional
+  public void cancelCharge(long userId, long chargeId) {
+    changed(jdbc.update("UPDATE point_charges SET status='CANCELED', decided_by=?, decided_at=? WHERE charge_id=? AND user_id=? AND status='WAITING'",
+        userId, now(), chargeId, userId));
+  }
+
+  @Transactional
+  public void decideCharge(long adminId, long chargeId, boolean received) {
+    changed(jdbc.update("UPDATE point_charges SET status=?, decided_by=?, decided_at=? WHERE charge_id=? AND status='WAITING'",
+        received ? "DONE" : "CANCELED", adminId, now(), chargeId));
+    if (!received) return;
+    var charge = jdbc.queryForMap("SELECT user_id, amount FROM point_charges WHERE charge_id=?", chargeId);
+    record(number(charge, "user_id"), "CHARGE", (int) number(charge, "amount"), "CHARGE:" + chargeId, "포인트 충전", adminId);
+  }
+
+  @Transactional
+  public void submitExam(long userId, String school, int grade, String subject, String term, List<MultipartFile> files) {
+    String schoolName = schoolName(school);
+    if (grade != 1 && grade != 2) throw bad("고1과 고2 시험지만 받습니다.");
+    if (!SUBJECTS.contains(subject)) throw bad("국어·영어·수학·통합사회·통합과학 시험지만 받습니다.");
+    if (!TERMS.contains(term)) throw bad("어느 시험인지 골라 주세요.");
+    if (files == null || files.isEmpty() || files.size() > MAX_FILES) throw bad("시험지 사진이나 PDF를 1개부터 10개까지 올려 주세요.");
+    List<Checked> checked = new ArrayList<>();
+    for (MultipartFile file : files) checked.add(check(file));
+    lock(userId);
+    waitingLimit("point_exams", userId);
+    if (exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", rewardKey(schoolName, grade, subject, term))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 받은 시험입니다. 다른 과목이나 다른 시험을 올려 주세요.");
+    }
+    for (Checked file : checked) {
+      if (exists("""
+          SELECT EXISTS(SELECT 1 FROM point_exam_files f JOIN point_exams e ON e.exam_id=f.exam_id
+          WHERE f.sha256=? AND e.status<>'REJECTED')""", file.sha256())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 받은 시험지입니다. 다른 시험지를 올려 주세요.");
+      }
+    }
+    long examId = insert("INSERT INTO point_exams (user_id, school, exam_year, grade, subject, term, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'WAITING', ?)",
+        userId, schoolName, EXAM_YEAR, grade, subject, term, Timestamp.valueOf(now()));
+    for (Checked file : checked) {
+      jdbc.update("INSERT INTO point_exam_files (exam_id, file_name, media_type, sha256, content) VALUES (?, ?, ?, ?, ?)",
+          examId, file.name(), file.mediaType(), file.sha256(), file.content());
+    }
+  }
+
+  @Transactional
+  public void acceptExam(long adminId, long examId) {
+    changed(jdbc.update("UPDATE point_exams SET status='DONE', decided_by=?, decided_at=? WHERE exam_id=? AND status='WAITING'",
+        adminId, now(), examId));
+    var exam = jdbc.queryForMap("SELECT user_id, school, grade, subject, term FROM point_exams WHERE exam_id=?", examId);
+    String school = (String) exam.get("school");
+    int grade = (int) number(exam, "grade");
+    String subject = (String) exam.get("subject");
+    String term = (String) exam.get("term");
+    try {
+      record(number(exam, "user_id"), "REWARD", EXAM_REWARD, rewardKey(school, grade, subject, term),
+          "기출 제공 · " + school + " " + grade + "학년 " + term + " " + subject, adminId);
+    } catch (DuplicateKeyException given) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 시험을 먼저 올린 분께 이미 드렸습니다. 「받지 않기」로 알려 주세요.");
+    }
+  }
+
+  @Transactional
+  public void rejectExam(long adminId, long examId, String reply) {
+    changed(jdbc.update("UPDATE point_exams SET status='REJECTED', reply=?, decided_by=?, decided_at=? WHERE exam_id=? AND status='WAITING'",
+        text(reply, 200, "알려 줄 내용"), adminId, now(), examId));
+  }
+
+  /** 변형 문제를 산다. 이미 산 것이면 포인트를 다시 빼지 않는다. */
+  @Transactional
+  public void buy(long userId, long productId) {
+    lock(userId);
+    if (owns(userId, productId)) return;
+    var found = jdbc.queryForList("SELECT title, price FROM point_products WHERE product_id=? AND visible", productId);
+    if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    int price = (int) number(found.getFirst(), "price");
+    if (balance(userId) < price) throw new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 모자랍니다. 충전한 뒤 받아 주세요.");
+    record(userId, "USE", -price, useKey(userId, productId), "변형 문제 · " + found.getFirst().get("title"), userId);
+  }
+
+  public Download product(long userId, long productId, boolean admin) {
+    if (!admin && !owns(userId, productId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return jdbc.query("SELECT title, content FROM point_products WHERE product_id=?",
+        (rs, i) -> new Download(rs.getString("title") + ".pdf", "application/pdf", rs.getBytes("content")), productId)
+        .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+
+  public Download examFile(long fileId) {
+    return jdbc.query("SELECT file_name, media_type, content FROM point_exam_files WHERE file_id=?",
+        (rs, i) -> new Download(rs.getString("file_name"), rs.getString("media_type"), rs.getBytes("content")), fileId)
+        .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+
+  /** 계좌로 돌려준 만큼 포인트를 뺀다. {@code requestId}는 두 번 눌러도 한 번만 빠지게 한다. */
+  @Transactional
+  public void refund(long adminId, long userId, int amount, String requestId) {
+    if (requestId == null || !requestId.matches("[A-Za-z0-9-]{8,60}")) throw bad("화면을 새로 고친 뒤 다시 해 주세요.");
+    lock(userId);
+    if (exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", "REFUND:" + requestId)) return;
+    if (amount < 1 || amount > refundable(userId)) throw bad("돌려줄 수 있는 포인트는 " + refundable(userId) + "포인트까지입니다.");
+    record(userId, "REFUND", -amount, "REFUND:" + requestId, "충전 포인트 환불", adminId);
+  }
+
+  @Transactional
+  public void addProduct(long adminId, String title, int questionCount, MultipartFile file) {
+    String name = text(title, 100, "제목");
+    if (questionCount < 1 || questionCount > 1_000) throw bad("문항 수를 확인해 주세요.");
+    Checked pdf = check(file);
+    if (!"application/pdf".equals(pdf.mediaType())) throw bad("변형 문제는 PDF로 올려 주세요.");
+    jdbc.update("INSERT INTO point_products (title, question_count, price, content, visible, created_by, created_at) VALUES (?, ?, ?, ?, FALSE, ?, ?)",
+        name, questionCount, questionCount * PER_QUESTION, pdf.content(), adminId, now());
+  }
+
+  @Transactional
+  public void showProduct(long productId, boolean visible) {
+    if (jdbc.queryForObject("SELECT COUNT(*) FROM point_products WHERE product_id=?", Integer.class, productId) == 0) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    jdbc.update("UPDATE point_products SET visible=? WHERE product_id=?", visible, productId);
+  }
+
+  public Map<String, Object> adminOverview() {
+    var exams = jdbc.queryForList("""
+        SELECT e.exam_id AS id, u.login_id AS loginId, e.school, e.grade, e.subject, e.term, e.created_at AS at
+        FROM point_exams e JOIN users u ON u.user_id=e.user_id WHERE e.status='WAITING' ORDER BY e.exam_id""");
+    for (var exam : exams) {
+      exam.put("files", jdbc.queryForList("SELECT file_id AS id, file_name AS name FROM point_exam_files WHERE exam_id=? ORDER BY file_id", exam.get("id")));
+    }
+    var members = jdbc.queryForList("""
+        SELECT e.user_id AS id, u.login_id AS loginId, SUM(e.amount) AS balance
+        FROM point_entries e JOIN users u ON u.user_id=e.user_id GROUP BY e.user_id, u.login_id ORDER BY MAX(e.entry_id) DESC LIMIT 200""");
+    for (var member : members) member.put("refundable", refundable(number(member, "id")));
+    return Map.of(
+        "charges", jdbc.queryForList("""
+            SELECT c.charge_id AS id, u.login_id AS loginId, c.amount, c.depositor, c.created_at AS at
+            FROM point_charges c JOIN users u ON u.user_id=c.user_id WHERE c.status='WAITING' ORDER BY c.charge_id"""),
+        "exams", exams,
+        "products", jdbc.queryForList("""
+            SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible,
+                   (SELECT COUNT(*) FROM point_entries e WHERE e.kind='USE' AND e.ref_key LIKE CONCAT('USE:%:', p.product_id)) AS sold
+            FROM point_products p ORDER BY p.product_id DESC"""),
+        "members", members,
+        "entries", jdbc.queryForList("""
+            SELECT u.login_id AS loginId, e.kind, e.amount, e.memo, e.created_at AS at
+            FROM point_entries e JOIN users u ON u.user_id=e.user_id ORDER BY e.entry_id DESC LIMIT 200"""));
+  }
+
+  /** 확장자가 아니라 파일 앞부분으로 형식을 가린다. */
+  static String mediaType(byte[] b) {
+    if (b.length > 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return "application/pdf";
+    if (b.length > 3 && (b[0] & 255) == 0xFF && (b[1] & 255) == 0xD8 && (b[2] & 255) == 0xFF) return "image/jpeg";
+    if (b.length > 8 && (b[0] & 255) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+    if (b.length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+    return null;
+  }
+
+  private static Checked check(MultipartFile file) {
+    if (file == null || file.isEmpty() || file.getSize() > MAX_FILE_BYTES) throw bad("파일 한 개는 10MB까지 올릴 수 있습니다.");
+    try {
+      byte[] content = file.getBytes();
+      String type = mediaType(content);
+      if (type == null) throw bad("사진(JPG·PNG·WEBP)이나 PDF만 올릴 수 있습니다.");
+      String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().replaceAll("[\\p{Cntrl}/\\\\]", " ").strip();
+      if (name.isEmpty()) name = "시험지";
+      if (name.length() > 180) name = name.substring(name.length() - 180);
+      return new Checked(name, type, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)), content);
+    } catch (IOException | NoSuchAlgorithmException e) {
+      throw bad("파일을 읽지 못했습니다. 다시 올려 주세요.");
+    }
+  }
+
+  private void record(long userId, String kind, int amount, String refKey, String memo, long by) {
+    jdbc.update("INSERT INTO point_entries (user_id, kind, amount, ref_key, memo, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        userId, kind, amount, refKey, memo, by, now());
+  }
+
+  private boolean owns(long userId, long productId) {
+    return exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", useKey(userId, productId));
+  }
+
+  private boolean exists(String sql, Object arg) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(sql, Boolean.class, arg));
+  }
+
+  /** 「압구정고등학교」와 「압구정고」를 같은 학교로 센다. */
+  static String schoolName(String school) {
+    String name = text(school == null ? null : school.replaceAll("\\s+", ""), 30, "학교 이름");
+    return name.endsWith("고등학교") ? name.substring(0, name.length() - 3) : name;
+  }
+
+  private static String rewardKey(String school, int grade, String subject, String term) {
+    return "REWARD:" + EXAM_YEAR + ":" + school + ":" + grade + ":" + subject + ":" + term;
+  }
+
+  private static String useKey(long userId, long productId) {
+    return "USE:" + userId + ":" + productId;
+  }
+
+  private int sum(long userId, String where) {
+    return jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM point_entries WHERE user_id=? AND " + where, Integer.class, userId);
+  }
+
+  private void lock(long userId) {
+    if (jdbc.queryForList("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", userId).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾지 못했습니다.");
+    }
+  }
+
+  private void waitingLimit(String table, long userId) {
+    int waiting = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE user_id=? AND status='WAITING'", Integer.class, userId);
+    if (waiting >= MAX_WAITING) throw new ResponseStatusException(HttpStatus.CONFLICT, "확인을 기다리는 것이 5건 있습니다. 확인이 끝난 뒤 다시 올려 주세요.");
+  }
+
+  private long insert(String sql, Object... args) {
+    var key = new GeneratedKeyHolder();
+    jdbc.update(con -> {
+      PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+      for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
+      return ps;
+    }, key);
+    return key.getKey().longValue();
+  }
+
+  private static void changed(int rows) {
+    if (rows == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리했거나 없는 신청입니다. 화면을 새로 고쳐 주세요.");
+  }
+
+  private static long number(Map<String, Object> row, String key) {
+    return ((Number) row.get(key)).longValue();
+  }
+
+  private static String text(String value, int max, String label) {
+    String text = value == null ? "" : value.strip();
+    if (text.isEmpty() || text.length() > max) throw bad(label + "을(를) " + max + "자 이내로 적어 주세요.");
+    return text;
+  }
+
+  private static LocalDateTime now() {
+    return LocalDateTime.now(Clock.systemUTC());
+  }
+
+  private static ResponseStatusException bad(String message) {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+  }
+}

@@ -21,6 +21,10 @@
     if ((g.attendance || []).length) out.push(['오늘', g.attendance.map(a => a.label + (a.time ? ' ' + a.time : '')).join(' · ')]);
     return out;
   }
+  /** 링크 보낼 학생 한 줄. 이미 들어온 학생은 「사용 중」. */
+  const linkLine = s => ({ name: s.name + (s.grade ? ' · ' + s.grade : ''), state: s.entered ? '사용 중' : '아직 안 들어왔어요' });
+  /** 이름 찾기: 띄어쓰기는 보지 않는다. */
+  const nameMatches = (name, typed) => name.replace(/\s/g, '').includes(typed.replace(/\s/g, ''));
   /** 원장용 말하기 안내(존댓말). */
   const MIC_WORDS = { listening: '듣고 있어요. 다 말했으면 마이크를 한 번 더 눌러 주세요.', writing: '글로 바꾸고 있어요…', again: '마이크를 한 번 더 눌러 주세요.',
     error: code => code === 'denied' ? '마이크가 막혀 있어요. 아이폰 설정에서 마이크를 허용하거나, 글 칸을 누르고 자판의 마이크를 눌러 말해 주세요.'
@@ -28,7 +32,7 @@
         : '말을 잘 못 들었어요. 다시 눌러 주세요.' };
   /** 페이지나 스크립트 주소에서 원장용 앱 버전(?v=…)을 읽는다. 없으면 null. */
   const version = text => (/teacher_app\.js\?v=([\w.-]+)/.exec(text || '') || [])[1] || null;
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, MIC_WORDS, version }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, linkLine, nameMatches, MIC_WORDS, version }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/teacher-app';
@@ -106,6 +110,28 @@
     }
     $('taPush').hidden = Boolean(sub);
   }
+  /** 앱 링크 보내기: 이름을 누르면 바로 아래에 보내기 칸이 열리고, 다시 누르면 닫힌다. */
+  async function links() {
+    const rows = await call('/links');
+    const find = () => $('taLinkList').querySelectorAll('li').forEach(li => { li.hidden = !nameMatches(li.dataset.name, $('taLinkFind').value); });
+    $('taLinkNone').textContent = rows.length ? '' : '다니는 학생이 없어요.';
+    $('taLinkList').replaceChildren(...rows.map(s => {
+      const line = linkLine(s), li = document.createElement('li'), b = document.createElement('button');
+      const name = document.createElement('strong'), state = document.createElement('small');
+      li.dataset.name = s.name; b.type = 'button'; b.className = 'sc-person';
+      name.textContent = line.name; state.textContent = line.state; b.append(name, state); li.append(b);
+      b.addEventListener('click', () => {
+        const opened = $('taLinkList').querySelector('.sl-box'), again = opened && opened.parentElement === li;
+        if (opened) opened.remove();
+        if (again) return;
+        const box = document.createElement('div');
+        box.className = 'sl-box'; li.append(box);
+        window.StudentLink.open(box, s.businessId, s.studentId, s.name, Boolean(navigator.share));
+      });
+      return li;
+    }));
+    $('taLinkFind').oninput = find; find();
+  }
   function home() {
     open = null; status('');
     $('taTalk').hidden = true; $('taHome').hidden = false;
@@ -148,6 +174,7 @@
     setInterval(checkUpdate, 15 * 60 * 1000);
     if (document.body.dataset.teacher !== 'true') return;
     $('taBack').addEventListener('click', home);
+    $('taLinks').addEventListener('toggle', () => { if ($('taLinks').open) links().catch(e => { $('taLinkNone').textContent = e.message; }); });
     $('taPush').addEventListener('click', () => push(true).catch(e => status(e.message)));
     push(false).catch(() => { /* 알림이 안 되는 휴대폰에서도 나머지는 그대로 쓴다 */ });
     $('taPreview').addEventListener('click', async () => {

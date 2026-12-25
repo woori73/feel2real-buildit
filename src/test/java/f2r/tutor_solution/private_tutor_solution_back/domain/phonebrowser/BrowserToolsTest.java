@@ -143,4 +143,42 @@ class BrowserToolsTest {
     assertThat(reply.body()).containsEntry("status", "FAILED").containsEntry("error", "browser_closed");
     assertThat(String.valueOf(reply.body().get("note"))).contains("browser_open");
   }
+
+  @Test
+  void givenButtonNames_whenCheckingApproval_thenOnlyNextStepsPassWithoutCard() {
+    // given / when / then
+    for (String next : List.of("다음", "다음 버튼", "다음 단계", "조회", "이전")) assertThat(approval(next, "submit")).as(next).isFalse();
+    for (String last : List.of("등록", "등록 버튼", "민원신청 버튼", "민원 등록", "접수", "민원신청", "신청하기", "제출")) assertThat(approval(last, "button")).as(last).isTrue();
+    assertThat(approval("확인", "submit")).isTrue();
+    assertThat(approval("등록대부업체 조회", "button")).isFalse();
+  }
+
+  private boolean approval(String name, String type) {
+    return BrowserTools.needsApproval(json.createObjectNode().put("name", name).put("type", type));
+  }
+
+  @Test
+  void givenKnownSites_whenLookingUpGuide_thenOnlyThoseHostsGetSteps() {
+    // given / when / then
+    assertThat(SiteGuides.of(SiteGuides.FSS_URL)).contains("[등록]이 마지막 제출", "접수번호를 보기 전에는");
+    assertThat(SiteGuides.of("https://home.newstartfund.or.kr/Rslt/Rslt.do")).contains("한 번뿐", "숨기거나");
+    assertThat(SiteGuides.of("https://xn--jj0bzcx22cxqefnt.kr/")).contains("새출발기금");
+    assertThat(SiteGuides.of("https://fss.or.kr.example.com/")).isEmpty();
+    assertThat(SiteGuides.of("not a url")).isEmpty();
+    assertThat(SiteGuides.of(null)).isEmpty();
+  }
+
+  @Test
+  void givenNoticeAndChoices_whenBuildingPage_thenModelSeesBoth() {
+    // given
+    var page = json.readTree("""
+        {"url":"https://www.fss.or.kr/a","notice":"필수 항목입니다","elements":[{"ref":"e1","role":"combobox","options":"은행 | 카드"}]}""");
+
+    // when
+    var body = tools.page(7, page);
+
+    // then
+    assertThat(body).containsEntry("notice", "필수 항목입니다");
+    assertThat(String.valueOf(body.get("elements"))).contains("은행 | 카드");
+  }
 }

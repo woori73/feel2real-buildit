@@ -1952,4 +1952,31 @@ class CodiAgentMcpTest {
     }
     assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo("browser_open"));
   }
+
+  @Test
+  void givenStoredTextbookGrading_whenCodiCallsIt_thenSavesWithoutCardUnlessTheTurnReadOutsideText() throws Exception {
+    // given
+    var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", McpGateway.TEXTBOOK_GRADE)));
+    var args = json.readTree("{\"studentId\":7}");
+    when(gateway.execute(scoped, McpGateway.TEXTBOOK_GRADE, args)).thenReturn(Map.of("saved", true));
+
+    // when / then: 원장 결정(2026-12-25) — 승인 카드 없이 바로 올린다
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      bridge.call(turn, McpGateway.TEXTBOOK_GRADE, args);
+      assertThat(turn.decisions()).isEmpty();
+      verify(gateway).execute(scoped, McpGateway.TEXTBOOK_GRADE, args);
+    }
+
+    // when / then: 남의 글을 읽은 턴이면 카드로 묻는다
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      turn.markTainted("web");
+      bridge.call(turn, McpGateway.TEXTBOOK_GRADE, args);
+      assertThat(turn.decisions()).hasSize(1);
+      verify(gateway, times(1)).execute(scoped, McpGateway.TEXTBOOK_GRADE, args);
+    }
+  }
 }

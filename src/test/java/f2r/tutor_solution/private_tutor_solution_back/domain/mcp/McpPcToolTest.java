@@ -24,12 +24,12 @@ class McpPcToolTest {
   @Test
   void givenStepsWhenCalledThenThePcGetsThemAndThePictureComesBack() {
     // given
-    when(share.ask(anyLong(), any(), eq(true), any())).thenReturn(new PcShare.Seen(Map.of("status", "DONE"), new byte[] {7}));
+    when(share.ask(anyLong(), any(), eq(true), any(), any())).thenReturn(new PcShare.Seen(Map.of("status", "DONE"), new byte[] {7}));
     // when
-    var reply = McpPcTool.call(share, 5, json.readTree("""
+    var reply = McpPcTool.call(share, 5, "Claude", json.readTree("""
         {"steps":[{"op":"open_app","target":"한글"},{"op":"hotkey","keys":["ctrl","o"]}]}"""));
     // then
-    verify(share).ask(5, List.of(Map.of("op", "open_app", "target", "한글"), Map.of("op", "hotkey", "keys", List.of("ctrl", "o"))), true, McpPcTool.WAIT);
+    verify(share).ask(5, List.of(Map.of("op", "open_app", "target", "한글"), Map.of("op", "hotkey", "keys", List.of("ctrl", "o"))), true, "claude", McpPcTool.WAIT);
     assertThat(reply).isInstanceOf(McpGateway.ImageBlocks.class);
     assertThat(((McpGateway.ImageBlocks) reply).image()).containsExactly(7);
   }
@@ -37,11 +37,18 @@ class McpPcToolTest {
   @Test
   void givenAPcThatIsOffWhenCalledThenItSaysWhatToAskThePerson() {
     // given
-    when(share.ask(anyLong(), any(), eq(false), any())).thenReturn(new PcShare.Seen(Map.of("status", "NOT_CONNECTED"), null));
+    when(share.ask(anyLong(), any(), eq(false), any(), any())).thenReturn(new PcShare.Seen(Map.of("status", "NOT_CONNECTED"), null));
     // when
-    var reply = (Map<?, ?>) McpPcTool.call(share, 5, json.readTree("{\"includeScreenshot\":false}"));
+    var reply = (Map<?, ?>) McpPcTool.call(share, 5, "Claude", json.readTree("{\"includeScreenshot\":false}"));
     // then
     assertThat(reply.get("summary").toString()).contains("PC에서 코디를 켜");
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"Claude,claude", "Claude Code,claude", "ChatGPT,chatgpt", "Google,gemini", "Gemini,gemini", "Muse,''", ",''"})
+  void givenTheConnectionNameWhenCalledThenThePcLearnsWhoAsks(String clientName, String from) {
+    // given / when / then
+    assertThat(McpPcTool.from(clientName)).isEqualTo(from);
   }
 
   @ParameterizedTest
@@ -52,6 +59,6 @@ class McpPcToolTest {
       "{\"steps\":[{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"},{\"op\":\"wait_ms\"}]}"})
   void givenAStepThatIsNotAHandWhenCalledThenNothingReachesThePc(String args) {
     // given / when / then
-    assertThatThrownBy(() -> McpPcTool.call(share, 5, json.readTree(args))).hasMessageContaining("invalid_pc_steps");
+    assertThatThrownBy(() -> McpPcTool.call(share, 5, "Claude", json.readTree(args))).hasMessageContaining("invalid_pc_steps");
   }
 }

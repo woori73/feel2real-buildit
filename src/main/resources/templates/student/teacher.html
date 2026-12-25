@@ -16,10 +16,12 @@
   <link rel="stylesheet" href="/css/student_codi.css?v=20261224-wish">
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/student_codi.js?v=20261224-wish"></script>
-  <script defer src="/js/teacher_app.js?v=20261224-room"></script>
+  <link rel="stylesheet" href="/css/student_link.css?v=1">
+  <script defer src="/js/student_link.js?v=2"></script>
+  <script defer src="/js/teacher_app.js?v=20261225-link"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
-  <script defer src="/js/codi_season.js?v=1"></script>
-  <style>.sc-fold { margin-top: 12px; } .sc-fold summary { min-height: 48px; padding: 0 16px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; } .sc-fold summary::-webkit-details-marker { display: none; } .sc-fold summary::after { content: '▾'; color: var(--na-sub); } .sc-fold[open] summary { margin-bottom: 10px; } .sc-fold[open] summary::after { content: '▴'; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
+  <script defer src="/js/codi_season.js?v=2"></script>
+  <style>.sc-fold { margin-top: 12px; } .sc-fold summary { min-height: 48px; padding: 0 16px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; } .sc-fold summary::-webkit-details-marker { display: none; } .sc-fold summary::after { content: '▾'; color: var(--na-sub); } .sc-fold[open] summary { margin-bottom: 10px; } .sc-fold[open] summary::after { content: '▴'; } .sc-find { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; } #taLinkList .sl-box { padding: 12px 4px 4px; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
 </head>
 <body class="na-body" th:data-teacher="${teacher}">
 <header class="na-top sc-top">
@@ -56,6 +58,11 @@
         <script defer src="/js/teacher_news.js?v=1"></script>
       </div>
       <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
+      <details class="sc-fold" id="taLinks"><summary>학생에게 앱 링크 보내기</summary>
+        <input type="search" class="sc-find" id="taLinkFind" autocomplete="off" aria-label="학생 이름 찾기" placeholder="학생 이름 찾기">
+        <p class="sc-none" id="taLinkNone" role="status">학생을 불러오고 있어요…</p>
+        <ul class="sc-cards" id="taLinkList"></ul>
+      </details>
       <details class="sc-fold"><summary>개선을 바라는 점</summary>
       <form class="sc-composer" id="taFixForm">
         <label for="taFixText" class="na-sr">개선을 바라는 점</label>

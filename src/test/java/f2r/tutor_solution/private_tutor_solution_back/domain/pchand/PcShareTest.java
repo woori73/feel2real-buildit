@@ -20,11 +20,12 @@ class PcShareTest {
     // given
     share.next(1, Duration.ZERO);
     // when
-    var asked = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "open_app", "target", "한글")), true, LONG));
+    var asked = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "open_app", "target", "한글")), true, "claude", LONG));
     var order = share.next(1, LONG);
     boolean taken = share.answer(1, order.id(), new PcShare.Seen(Map.of("status", "DONE"), new byte[] {1}));
     // then
     assertThat(order.steps()).isEqualTo(List.of(Map.of("op", "open_app", "target", "한글")));
+    assertThat(order.from()).isEqualTo("claude");
     assertThat(taken).isTrue();
     assertThat(asked.get().report()).containsEntry("status", "DONE").doesNotContainKey("earlier");
     assertThat(asked.get().picture()).containsExactly(1);
@@ -33,10 +34,10 @@ class PcShareTest {
   @Test
   void givenNoPcOrOneThatWentQuietWhenAskedThenNotConnected() throws Exception {
     // given / when
-    var never = share.ask(1, List.of(), true, SOON);
+    var never = share.ask(1, List.of(), true, "claude", SOON);
     share.next(1, Duration.ZERO);
     now.addAndGet(PcShare.PRESENT.toNanos() + 1);
-    var quiet = share.ask(1, List.of(), true, SOON);
+    var quiet = share.ask(1, List.of(), true, "claude", SOON);
     // then
     assertThat(never.report()).containsEntry("status", "NOT_CONNECTED");
     assertThat(quiet.report()).containsEntry("status", "NOT_CONNECTED");
@@ -46,14 +47,45 @@ class PcShareTest {
   void givenAPcThatWaitsForThePersonWhenAskedAgainThenTheFirstResultComesAndNothingRunsTwice() throws Exception {
     // given
     share.next(1, Duration.ZERO);
-    var first = share.ask(1, List.of(Map.of("op", "key", "key", "enter")), true, SOON);
+    var first = share.ask(1, List.of(Map.of("op", "key", "key", "enter")), true, "claude", SOON);
     var order = share.next(1, SOON);
     share.answer(1, order.id(), new PcShare.Seen(Map.of("status", "DECLINED"), null));
     // when
-    var second = share.ask(1, List.of(Map.of("op", "key", "key", "tab")), true, SOON);
+    var second = share.ask(1, List.of(Map.of("op", "key", "key", "tab")), true, "claude", SOON);
     // then
     assertThat(first.report()).containsEntry("status", "WORKING");
     assertThat(second.report()).containsEntry("status", "DECLINED").containsEntry("earlier", true);
+    assertThat(share.next(1, Duration.ZERO)).isNull();
+  }
+
+  @Test
+  void givenAnotherAssistantsStepStillRunningWhenAskedThenItWaitsAndItsOwnStepRuns() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    var claude = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "click")), true, "claude", LONG));
+    var first = share.next(1, LONG);
+    // when
+    var gemini = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "open_app")), true, "", LONG));
+    Thread.sleep(50);
+    share.answer(1, first.id(), new PcShare.Seen(Map.of("status", "FIRST"), null));
+    var second = share.next(1, LONG);
+    share.answer(1, second.id(), new PcShare.Seen(Map.of("status", "SECOND"), null));
+    // then
+    assertThat(second.steps()).isEqualTo(List.of(Map.of("op", "open_app")));
+    assertThat(claude.get().report()).containsEntry("status", "FIRST").doesNotContainKey("earlier");
+    assertThat(gemini.get().report()).containsEntry("status", "SECOND").doesNotContainKey("earlier");
+  }
+
+  @Test
+  void givenAnotherAssistantsStepThatDoesNotEndWhenAskedThenItIsToldToTryLaterAndNothingIsQueued() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    share.ask(1, List.of(Map.of("op", "click")), true, "claude", Duration.ofMillis(1));
+    share.next(1, SOON);
+    // when
+    var gemini = share.ask(1, List.of(Map.of("op", "open_app")), true, "", SOON);
+    // then
+    assertThat(gemini.report()).containsEntry("status", "WORKING");
     assertThat(share.next(1, Duration.ZERO)).isNull();
   }
 
@@ -62,7 +94,7 @@ class PcShareTest {
     // given
     share.next(1, Duration.ZERO);
     share.next(2, Duration.ZERO);
-    share.ask(1, List.of(), true, Duration.ofMillis(1));
+    share.ask(1, List.of(), true, "claude", Duration.ofMillis(1));
     var order = share.next(1, SOON);
     // when / then
     assertThat(share.next(2, Duration.ZERO)).isNull();

@@ -1280,7 +1280,7 @@ Legacy V3는 현행 도메인 테이블이 아니다. read-only exporter가 VERI
 | exam_month | INT NULL | 회차 월 1~12 (V1093) |
 | exam_label | VARCHAR(100) NOT NULL | 예: "2026 9월 모의고사". 연도·월 입력 시 서버가 합성 |
 | doc_type | VARCHAR(20) NOT NULL | enum name(): `QUESTION`(문제지) / `ANSWER`(정답지) / `EXPLANATION`(문제풀이 해설) / `SYNTAX`(구문독해) |
-| subject | VARCHAR(20) NOT NULL DEFAULT 'ENGLISH' | 과목(V1279): `ENGLISH` / `KOREAN` / `MATH` / `SOCIAL`(통합사회) / `SCIENCE`(통합과학). 그 전 자료는 영어 |
+| subject | VARCHAR(20) NOT NULL DEFAULT 'ENGLISH' | 과목(V1282): `ENGLISH` / `KOREAN` / `MATH` / `SOCIAL`(통합사회) / `SCIENCE`(통합과학). 그 전 자료는 영어 |
 | original_file_name | VARCHAR(255) NOT NULL | 업로드 원본 파일명(다운로드 시 사용) |
 | storage_key | VARCHAR(500) NOT NULL | FileStorage 불투명 키 |
 | file_size | BIGINT NOT NULL | |
@@ -1940,6 +1940,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
   - `easy_lesson_records`: `lesson_record_id` PK, `business_id` FK, `student_id` FK, `class_id` FK NULL, `lesson_date` DATE, `lesson_range`(수업 범위), `homework_check` DONE/PARTIAL/NOT_DONE/NULL(지난 숙제 확인), `homework_done_note`(해 온 숙제·과제), `next_homework`(낸 숙제), `teacher_note`, `source` WEB/MCP. 삭제하면 연결된 채점 기록은 남기고 연결(`lesson_record_id`)만 NULL.
   - `easy_grading_records`: `grading_id` PK, `business_id` FK, `student_id` FK, `lesson_record_id` FK NULL, `graded_on` DATE, `subject_area`(분야), `material`(교재·범위), `total_count`·`correct_count`(맞은 수 ≤ 전체), `wrong_items` TEXT JSON `[{no, topic, reason}]`(오답 기록, 200개까지), `feedback`, `status` PENDING(사진만, 채점 전)/GRADED/TIMEOUT·NOT_TAKEN(디지털 모의고사 정리로만 씀 — 아래 「채점 기록 정리」), `source` WEB/MCP/APP. 오답 기록 화면은 `topic`(없으면 분야)별 틀린 횟수를 모은다.
   - `coord_grading_events` (V1147): `event_key` CHAR(64) PK는 사업체·학생·출처 MCP·시험 식별자(없으면 수업 날짜)의 SHA-256입니다. `grading_id`는 `easy_grading_records`를 참조하는 UNIQUE FK이며 채점 삭제 시 같이 삭제됩니다. 한 트랜잭션에서 키를 선점하고 채점 ID를 연결합니다. 기존 MCP 기록은 학생·사업체·날짜별 최초 ID에 연결합니다.
+  - 교재 답안지(V1281, JdbcTemplate `TextbookKeys`): `easy_textbooks`(`textbook_id` PK, `business_id` FK, `title`, `title_key` 띄어쓰기·대소문자를 없앤 제목, 사업체·`title_key` 유일, `created_by`), `easy_textbook_keys`(`key_id` PK, `textbook_id` FK CASCADE, `unit`, `unit_key`, 교재·`unit_key` 유일, `answers` JSON `[{no, answer}]`, `updated_by`), `easy_textbook_students`(`textbook_id`·`student_id` PK, 둘 다 FK CASCADE — 그 학생이 쓰는 교재). 책 내용과 사진은 저장하지 않는다. 채점 기록과 잇지 않아 답안지를 지워도(물리 삭제) 채점은 남는다. 교재 채점의 시험 식별자(`examRef`)는 `TB:{key_id}:{채점일}:{문항 번호 묶음 해시}`라서 같은 날 다른 쪽은 따로 저장되고 같은 쪽은 한 번만 저장된다.
   - `easy_grading_photos`: `photo_id` PK, `grading_id` FK, `kind` QUESTION(문제지)/ANSWER_KEY(정답지)/STUDENT(학생 답안)/GRADED(채점된 답지), `storage_key`(FileStorage 로컬/S3), `content_type`(항상 image/jpeg), `size_bytes`. 받는 형식 JPEG·PNG·WebP(앞 바이트로 판별)·10MB 이하·채점 1건당 10장 → `ImageSanitizer`로 긴 변 1600px JPEG 재인코딩(위치 등 메타데이터 제거) 후 저장. 채점 기록을 지우면 사진 행을 지우고 파일은 커밋 뒤 삭제.
   - `easy_student_weakness_notes`: `note_id` PK, `business_id` FK, `student_id` FK, `summary`(3000자), `topics` TEXT JSON `[{topic, level HIGH/MEDIUM/LOW, evidence}]`, `source` WEB/MCP. 쌓아 두고 최신 것이 현재 약점 정리(학생부에 최신 + 이전 9건). 삭제 가능.
 - 출결부(반+날짜)는 그날 배정돼 있던 학생과, 그 반 기록 + 반 없는 기록을 보여 준다. 월별(반+연월)은 날짜별 구분과 구분별 횟수다.
@@ -1989,6 +1990,19 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `teacher_app_push`(V1273): 학생 글 알림을 켠 선생님 휴대폰. `push_id` PK, `user_id`, `business_id`, `endpoint`, `endpoint_hash`, `created_at`. (`endpoint_hash`, `business_id`) UNIQUE. 내용은 두지 않고, 없어진 주소(404·410)는 지운다.
 - `student_codi_messages`(V1271): 학원(원장용 앱)과 학생이 주고받은 글. `message_id` PK, `business_id`, `student_id`(FK 없음), `from_academy`, `body`(1000자), `created_at`, `read_at`(받는 쪽이 연 시각), `notified_at`(학생 휴대폰에 알린 시각), V1272 `task_kind`(알린 일, 지금은 HOMEWORK), `task_ref_id`(HOMEWORK = 숙제를 낸 `lesson_record_id`), `task_result`(학원이 확인한 DONE·PARTIAL). 확인하면 `easy_lesson_records`에 숙제 확인을 적고, 글을 지워도 그 기록은 남는다. 보낸 쪽만 지우며 물리 삭제한다. V1275 `by_codi`: 코디가 쓴 글(`from_academy`=1, `notified_at`은 쓴 시각).
 - `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
+
+## 회원 포인트 — point_* (V1280, 2026-12-25)
+
+1포인트 = 1원. 원장 확정: 변형 문제(해설 포함 1문항 150원)에만 쓴다. 주간지·EBS 영어 해설지·워크북은 포인트 없이 무료. 학교별 예상문제 세트는 원 단위로 따로 받는다. 엔티티 없이 `PointService`가 SQL로 다룬다.
+
+- `point_entries`: 장부. `entry_id` PK, `user_id` FK(users), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 합계다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
+  - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
+  - 환불할 수 있는 포인트 = min(잔액, 충전 − 환불). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
+- `point_charges`: 충전 신청. `status` WAITING/DONE/CANCELED. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE.
+- `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
+- `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
+- `point_products`: 변형 문제 PDF. `price` = 문항 수 × 150. `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
+- 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 1,500포인트를 준다. 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
 
 ## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)
 

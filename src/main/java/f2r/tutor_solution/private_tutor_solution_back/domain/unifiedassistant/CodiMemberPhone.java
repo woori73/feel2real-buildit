@@ -74,7 +74,7 @@ public class CodiMemberPhone {
 
   boolean open(Object principal, LocalDate todayKst) {
     return principal instanceof AuthenticatedPrincipal p && gate.allows(p)
-        && (openFrom != null && !todayKst.isBefore(openFrom) || openUsers.contains("*") || openUsers.contains(String.valueOf(p.userId())));
+        && (openFrom != null && !todayKst.isBefore(openFrom) || openUsers.contains("*") || openUsers.contains(String.valueOf(p.userId())) || gate.preview(p));
   }
 
   /** 지금 움직여도 되는 앱 {패키지: 이름}. 꺼져 있거나 열리지 않은 회원이면 빈 값. */

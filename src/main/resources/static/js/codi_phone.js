@@ -52,7 +52,7 @@
     if (!state) return;
     $('phoneOff').hidden = state.available;
     $('stateBox').hidden = !state.connected;
-    $('consentBox').hidden = state.connected || !state.available;
+    $('consentBox').hidden = state.connected || !state.available || document.body.dataset.handsMissing === 'true';
     $('steps').hidden = auto.available && !auto.manual ? true : (!state.connected || (state.online && !token));
     $('autoBox').hidden = !auto.available || !state.available || (state.online && !auto.active)
       || (!state.connected && !auto.active);

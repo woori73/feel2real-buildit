@@ -62,8 +62,8 @@ public final class McpRedaction {
   /** PEM 개인키 덩어리. 끝 줄이 잘렸으면 글 끝까지 가린다. */
   private static final Pattern PRIVATE_KEY_PEM =
       Pattern.compile("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\\z)");
-  /** 비서 전용 글쓰기 링크(/r/ + 43자 토큰, AssistantRoomLinks). */
-  private static final Pattern ROOM_LINK_TOKEN = Pattern.compile("(/r/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
+  /** 비서 전용 글쓰기 링크(/r/ + 43자 토큰, AssistantRoomLinks)와 학생 앱 입장 링크(/s/ + 43자 열쇠). */
+  private static final Pattern ROOM_LINK_TOKEN = Pattern.compile("(/[rs]/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
   private static final Pattern WEB_PHONE_TICKET = Pattern.compile("wpc1_[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]+");
   private static final Pattern WEB_PHONE_SESSION = Pattern.compile("wps1_[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]+");
 

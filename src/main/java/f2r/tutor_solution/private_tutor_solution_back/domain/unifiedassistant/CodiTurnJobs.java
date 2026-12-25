@@ -191,13 +191,14 @@ class CodiTurnJobs {
   Job start(Key key, Function<CodiToolActivity, CodiWorkAgent.Answer> work) {
     purge();
     var security = SecurityContextHolder.getContext();
+    boolean memberView = CodiMemberGate.viewing();
     Job[] created = new Job[1];
     Job job = jobs.compute(key, (k, existing) -> {
       if (existing != null && existing.state() != State.FAILED) return existing;
       created[0] = new Job(clock);
       return created[0];
     });
-    if (created[0] != null) workers.execute(() -> run(created[0], work, security));
+    if (created[0] != null) workers.execute(() -> run(created[0], work, security, memberView));
     return job;
   }
 
@@ -207,11 +208,12 @@ class CodiTurnJobs {
     return jobs.get(key);
   }
 
-  private void run(Job job, Function<CodiToolActivity, CodiWorkAgent.Answer> work, SecurityContext security) {
+  private void run(Job job, Function<CodiToolActivity, CodiWorkAgent.Answer> work, SecurityContext security, boolean memberView) {
     // 요청 스레드가 끝나도 같은 사용자 권한과, 도구가 쓰는 요청 속성 자리(서버 안에서만 쓰는 빈 요청)를 둔다.
     var attributes = new ServletRequestAttributes(CodiDetachedRequest.create());
     SecurityContextHolder.setContext(security);
     RequestContextHolder.setRequestAttributes(attributes);
+    if (memberView) attributes.getRequest().setAttribute(CodiMemberGate.VIEW, true);
     CodiTurnTiming.begin(job.timing);
     job.attach(Thread.currentThread());
     try {
