@@ -11,15 +11,17 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # 같은 코드로 이름·패키지·받는 곳이 다른 두 앱을 만든다: 운영자앱 「코디」와 회원용 「F2R 채무조정」.
+    # 같은 코드로 운영자앱 「코디」와 회원용 「F2R 채무조정」을 만든다. 회원용은 코디 손이 없는 기본 앱과, 원하는 회원만 덮어 설치하는 앱 둘이다.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { app: codi, id: kr.co.feel2real.codi, label: '코디', entry: '/codi', tag: codi-app, title: '코디 앱' }
-          - { app: member, id: kr.co.feel2real.newstart, label: 'F2R 채무조정', entry: '/codi/in?app=1', tag: newstart-app, title: 'F2R 채무조정 앱' }
+          - { app: codi, variant: codi, id: kr.co.feel2real.codi, label: '코디', entry: '/codi', tag: codi-app, title: '코디 앱' }
+          - { app: member, variant: member, id: kr.co.feel2real.newstart, label: 'F2R 채무조정', entry: '/codi/in?app=1', tag: newstart-app, title: 'F2R 채무조정 앱' }
+          - { app: member, variant: member-hands, id: kr.co.feel2real.newstart, label: 'F2R 채무조정', entry: '/codi/in?app=1', tag: newstart-hands-app, title: 'F2R 채무조정 앱(코디 손 포함)' }
     env:
       F2R_APP: ${{ matrix.app }}
+      APP_VARIANT: ${{ matrix.variant }}
       APP_ID: ${{ matrix.id }}
       APP_LABEL: ${{ matrix.label }}
       APP_ENTRY: ${{ matrix.entry }}
@@ -78,7 +80,12 @@ jobs:
           npm run build:web
           npx --no-install cap sync android
           cd android
-          bash gradlew --no-daemon assembleRelease -PcodiApp="$F2R_APP"
+          # 카카오 저장소(devrepo.kakao.com)가 가끔 응답하지 않아 빌드가 끊긴다 → 두 번까지 다시 한다.
+          for try in 1 2 3; do
+            bash gradlew --no-daemon assembleRelease -PcodiApp="$APP_VARIANT" && break
+            [[ $try == 3 ]] && exit 1
+            sleep 30
+          done
 
       - name: Check packaged destination and application identity
         run: |
@@ -100,6 +107,9 @@ jobs:
           badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
           grep -Fq "package: name='$APP_ID' versionCode='$APP_CODE' versionName='$APP_VERSION'" <<< "$badging"
           grep -Fxq "application-label:'$APP_LABEL'" <<< "$badging"
+          # 회원 기본 앱에는 접근성 권한이 없어야 한다(있으면 Play 프로텍트가 설치를 막는다). 나머지 두 앱에는 있어야 한다.
+          hands=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml | grep -c 'BIND_ACCESSIBILITY_SERVICE' || true)
+          if [[ "$APP_VARIANT" == member ]]; then [[ "$hands" == 0 ]]; else [[ "$hands" -gt 0 ]]; fi
 
       - name: Sign with the director's release key
         env:
@@ -126,7 +136,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app }}-${{ env.APP_VERSION }}-${{ env.APP_CODE }}
+          name: ${{ matrix.variant }}-${{ env.APP_VERSION }}-${{ env.APP_CODE }}
           path: ${{ runner.temp }}/codi-${{ env.APP_VERSION }}-${{ env.APP_CODE }}.apk
           if-no-files-found: error
 
@@ -137,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/codi-$APP_VERSION-$APP_CODE.apk" "$RUNNER_TEMP/codi.apk"
-          # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/<codi-app|newstart-app>/codi.apk
+          # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/<codi-app|newstart-app|newstart-hands-app>/codi.apk
           # 저장소의 다른 릴리스(latest 표시)는 건드리지 않는다.
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$RELEASE_TITLE 최신 설치 파일" --latest=false

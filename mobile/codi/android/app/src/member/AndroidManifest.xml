@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 채무조정앱(회원용)에서 빼는 것: 시험 감시, 연락처, 위젯, 비서 알림 읽기, 운영자앱 「코디」로 가는 링크·공유. 나머지는 main 그대로다. -->
+<!-- 채무조정앱(회원용)에서 빼는 것: 시험 감시, 연락처, 위젯, 비서 알림 읽기, 코디 손, 운영자앱 「코디」로 가는 링크·공유. 나머지는 main 그대로다.
+     코디 손 두 줄은 -PcodiApp=member-hands 빌드에서만 빠진다(build.gradle) = 코디 손이 남는다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_CALENDAR" tools:node="remove" />
@@ -27,5 +28,7 @@
         <receiver android:name=".AppDrawerWidget" tools:node="remove" />
         <activity android:name=".AppDrawerActivity" tools:node="remove" />
         <service android:name=".AssistantNoticeListener" tools:node="remove" />
+        <service android:name=".CodiHands" tools:node="remove" />
+        <provider android:name=".HandsShot" tools:node="remove" android:authorities="${applicationId}.handsshot" />
     </application>
 </manifest>

@@ -16,14 +16,17 @@ public class CodiAppDownloadController {
   private final URI apk;
   private final URI pc;
   private final URI member;
+  private final URI memberHands;
 
   CodiAppDownloadController(@Value(
       "${buildit.codi-app.apk-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-app/codi.apk}") String apkUrl, @Value(
       "${buildit.codi-pc.zip-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-pc/CodiPC.zip}") String pcUrl, @Value(
-      "${buildit.codi-app.member-apk-url:https://github.com/woori73/feel2real-buildit/releases/download/newstart-app/codi.apk}") String memberUrl) {
+      "${buildit.codi-app.member-apk-url:https://github.com/woori73/feel2real-buildit/releases/download/newstart-app/codi.apk}") String memberUrl, @Value(
+      "${buildit.codi-app.member-hands-apk-url:https://github.com/woori73/feel2real-buildit/releases/download/newstart-hands-app/codi.apk}") String memberHandsUrl) {
     this.apk = URI.create(apkUrl);
     this.pc = URI.create(pcUrl);
     this.member = URI.create(memberUrl);
+    this.memberHands = URI.create(memberHandsUrl);
   }
 
   @GetMapping("/download/codi")
@@ -45,6 +48,17 @@ public class CodiAppDownloadController {
   @GetMapping("/download/newstart.apk")
   ResponseEntity<Void> memberFile() {
     return latest(member);
+  }
+
+  /** 코디 손을 원하는 회원만 받는 앱. 같은 앱이라 위에 덮어 설치된다(원장 2026-12-25). */
+  @GetMapping("/download/newstart-hands")
+  String memberHandsPage() {
+    return "public/newstart_hands_download";
+  }
+
+  @GetMapping("/download/newstart-hands.apk")
+  ResponseEntity<Void> memberHandsFile() {
+    return latest(memberHands);
   }
 
   @GetMapping("/download/codi-pc")
