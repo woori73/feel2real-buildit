@@ -15,7 +15,7 @@ index d65dea0..b06e71b 100644
  }
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
 new file mode 100644
-index 0000000..5010e99
+index 0000000..4fd290a
 --- /dev/null
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
 @@ -0,0 +1,197 @@
@@ -166,7 +166,7 @@ index 0000000..5010e99
 +        {
 +            var done = await ExecuteSingleAsync(step, _sharedFrame, step.Text ?? step.Target ?? step.Op, ct, confirmed).ConfigureAwait(false);
 +            if (!done.Ok) return Stop(done.Output);
-+            results.Add($"{step.Op}: {done.Output}");
++            results.Add($"{step.Op}: {done.Output}{(step.Op == "hotkey" ? AppHabits.NoteOnKeys(_ax.GetFrontmostApp().ProcessName, step.Keys) : string.Empty)}");
 +        }
 +        if (opens) await PlaceWorkWindowAsync(wasOpen ? IntPtr.Zero : before, ct).ConfigureAwait(false);
 +        return "DONE";
@@ -448,6 +448,38 @@ index b7de7c3..e50a362 100644
 -    string? Detail);
 +    string? Detail,
 +    string? Reply = null);
+diff --git a/windows/src/Benson.Core/Codi/AppHabits.cs b/windows/src/Benson.Core/Codi/AppHabits.cs
+new file mode 100644
+index 0000000..72edfb5
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/AppHabits.cs
+@@ -0,0 +1,26 @@
++namespace Benson.Core.Codi;
++
++/// <summary>What was seen in real use of single programs (2026-12-25, 엑셀 and 한글 2020).</summary>
++public static class AppHabits
++{
++    /// <summary>A sheet has hundreds of cells. All of them in the list leave no room for the buttons.</summary>
++    public const int ListedCells = 40;
++
++    /// <summary>엑셀 answers "pressed" for 「시트 추가」 and does nothing. Only a click works.</summary>
++    public static bool NeedsRealClick(string process) => IsExcel(process);
++
++    public static bool IsExcel(string process) => process.Equals("excel", StringComparison.OrdinalIgnoreCase);
++
++    /// <summary>In 한글 these keys move within what is on the screen, not in the whole document.</summary>
++    public static string NoteOnKeys(string process, IReadOnlyList<string>? keys)
++    {
++        if (!process.Equals("hwp", StringComparison.OrdinalIgnoreCase) || keys is not { Count: 2 }) return string.Empty;
++        if (!keys[0].Equals("ctrl", StringComparison.OrdinalIgnoreCase)) return string.Empty;
++        return keys[1].ToLowerInvariant() switch
++        {
++            "end" => " (in this program that is the last line on the screen; the end of the document is ctrl+pagedown)",
++            "home" => " (in this program that is the first line on the screen; the start of the document is ctrl+pageup)",
++            _ => string.Empty
++        };
++    }
++}
 diff --git a/windows/src/Benson.Core/Codi/BankDownload.cs b/windows/src/Benson.Core/Codi/BankDownload.cs
 new file mode 100644
 index 0000000..652cacb
@@ -2677,10 +2709,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..79f6e5f
+index 0000000..8bf3895
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,264 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -2817,6 +2849,26 @@ index 0000000..79f6e5f
 +        public bool? Split(RunningAppInfo? chat, RunningAppInfo work) { Placed.Add($"{work.AppName}|{chat?.AppName}"); return split(chat, work); }
 +        public bool BringForward(string name) => open;
 +        public TimeSpan Untouched() => ++Asked < 3 ? TimeSpan.Zero : TimeSpan.FromMinutes(1);
++    }
++
++    [TestCase("Hwp", "end", "ctrl+pagedown")]
++    [TestCase("Hwp", "home", "ctrl+pageup")]
++    [TestCase("Hwp", "b", "")]
++    [TestCase("notepad", "end", "")]
++    public void GivenKeysThatMeanSomethingElseIn한글_WhenPressed_ThenTheAiIsTold(string process, string key, string told)
++    {
++        // given / when
++        string note = AppHabits.NoteOnKeys(process, ["ctrl", key]);
++        // then
++        Assert.That(note, told.Length == 0 ? Is.Empty : Does.Contain(told));
++    }
++
++    [TestCase("EXCEL", true)]
++    [TestCase("Hwp", false)]
++    public void GivenAProgramThatOnlySaysPressed_WhenAButtonIsPressed_ThenARealClickIsUsed(string process, bool click)
++    {
++        // given / when / then
++        Assert.That(AppHabits.NeedsRealClick(process), Is.EqualTo(click));
 +    }
 +
 +    [TestCase("메모장", "Notepad")]
@@ -5264,10 +5316,17 @@ index 0000000..0d18f81
 +    }
 +}
 diff --git a/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs b/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
-index 0854067..a48e3ec 100644
+index 0854067..890a295 100644
 --- a/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
 +++ b/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
-@@ -24,6 +24,8 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+@@ -1,5 +1,6 @@
+ using System.Diagnostics;
+ using System.Runtime.InteropServices;
++using Benson.Core.Codi;
+ using Benson.Core.Abstractions;
+ using Benson.Core.Brain;
+ using Benson.Core.Browser;
+@@ -24,6 +25,8 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
  {
      private const int MaxVisitedNodes = 750;
      private const long SnapshotDeadlineMs = 220;
@@ -5276,7 +5335,15 @@ index 0854067..a48e3ec 100644
      private const int MaxMenuItems = 260;
      private const int MaxMenuDepth = 4;
      private const long MenuDeadlineMs = 220;
-@@ -313,7 +315,7 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+@@ -301,6 +304,7 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+         var newCache = new Dictionary<int, (Uia.AutomationElement, AXNodeSnapshot)>(Math.Min(cap, 96));
+ 
+         var sw = Stopwatch.StartNew();
++        bool isExcel = AppHabits.IsExcel(front.ProcessName);
+         int visited = 0;
+         int nextId = 1;
+ 
+@@ -313,7 +317,7 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
                  var queue = new Queue<(Uia.AutomationElement El, int Depth)>(128);
                  queue.Enqueue((root, 0));
  
@@ -5285,15 +5352,31 @@ index 0854067..a48e3ec 100644
                  {
                      var (el, depth) = queue.Dequeue();
                      visited++;
-@@ -412,7 +414,7 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+@@ -411,8 +415,9 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+                         {
                              try
                              {
++                                int cells = 0;
                                  var child = walker.GetFirstChild(el);
 -                                while (child is not null && visited + queue.Count < MaxVisitedNodes * 2 && sw.ElapsedMilliseconds < SnapshotDeadlineMs)
-+                                while (child is not null && visited + queue.Count < MaxVisitedNodes * 2 && sw.ElapsedMilliseconds < SlowAppDeadlineMs)
++                                while (child is not null && !(isExcel && ++cells > AppHabits.ListedCells && child.Current.ControlType.Id == Uia.ControlType.DataItem.Id) && visited + queue.Count < MaxVisitedNodes * 2 && sw.ElapsedMilliseconds < SlowAppDeadlineMs)
                                  {
                                      queue.Enqueue((child, depth + 1));
                                      child = walker.GetNextSibling(child);
+@@ -978,7 +983,12 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+             return new ToolExecResult(false, blockReason);
+         }
+ 
+-        switch (PressOnce(el))
++        // The click only goes where this very button is on top: 엑셀 also lists buttons that lie hidden under others.
++        bool click = !backgroundOnly && AppHabits.NeedsRealClick(GetFrontmostApp().ProcessName) &&
++                     TryReadFreshRect(el) is { Width: >= 2, Height: >= 2 } place &&
++                     HitTestElement(place.Center) is { } top &&
++                     TargetResolver.CachedCenterStillMatches(snap.Role, snap.Title, top.Role, top.Title);
++        switch (click ? PressOutcome.NotPressed : PressOnce(el))
+         {
+             case PressOutcome.Pressed: return new ToolExecResult(true, $"Invoked UI element #{id}");
+             case PressOutcome.Uncertain: return PressCheck.Uncertain($"Invoked UI element #{id}");
 diff --git a/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs b/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs
 new file mode 100644
 index 0000000..4008f47
