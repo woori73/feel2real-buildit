@@ -161,8 +161,10 @@ public class McpOAuthController {
     // 회원 계정은 어느 주소로 와도 지피지기 화면만 본다(원장 승인 2026-12-23).
     boolean jipijigi = oauth.jipijigiResource().equals(details.get("resource")) || oauth.memberAccount(p);
     model.addAttribute("jipijigi", jipijigi);
+    boolean pc = oauth.pcResource().equals(details.get("resource"));
+    model.addAttribute("pc", pc);
     model.addAttribute("serverName", jipijigi ? McpController.JIPIJIGI_NAME
-        : oauth.pcResource().equals(details.get("resource")) ? McpController.PC_NAME : McpController.SERVER_NAME);
+        : pc ? McpController.PC_NAME : McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute("scopeLabels", SCOPE_LABELS);
@@ -182,7 +184,9 @@ public class McpOAuthController {
     // 「코디 연결하기」 한 번 버튼은 그 버튼을 만든 대상(Claude 앱 맞춤 커넥터·코디 앱)에만. 다른 비서는 목록을 펼쳐 직접 고른다.
     model.addAttribute(
         "codiScopes",
-        !jipijigi && codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
+        // PC 코디 전용 주소는 필요한 두 가지만 단추 하나로(어느 비서로 와도 같다).
+        !jipijigi && pc ? pcScopes(scopes)
+            : !jipijigi && codiQuickClient(details.get("client_id"), details.get("redirect_uri")) ? codiScopes(scopes) : List.of());
     return "studio/mcp-consent";
   }
 
@@ -250,6 +254,12 @@ public class McpOAuthController {
   static List<String> memberScopes(List<String> allowed) {
     if (!allowed.contains(McpNewstartTools.SCOPE)) return List.of();
     return java.util.stream.Stream.of(McpNewstartTools.SCOPE, McpOAuth.PHONE_MEMBER, "offline_access").filter(allowed::contains).toList();
+  }
+
+  /** PC 코디 전용 연결 범위: PC 도구와 연결 유지만. PC 도구 권한이 없는 계정이면 빈 목록. */
+  static List<String> pcScopes(List<String> allowed) {
+    if (!allowed.contains(McpOAuth.COORD_DRAFT)) return List.of();
+    return java.util.stream.Stream.of(McpOAuth.COORD_DRAFT, "offline_access").filter(allowed::contains).toList();
   }
 
   /** 이 계정이 받을 수 있는 범위 중 코디 묶음만, 묶음 순서대로. */
