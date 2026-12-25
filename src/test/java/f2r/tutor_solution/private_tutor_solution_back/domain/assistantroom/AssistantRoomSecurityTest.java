@@ -93,6 +93,20 @@ class AssistantRoomSecurityTest {
   }
 
   @Test
+  void givenPhoneNoticeWithGivenNameOnly_whenSaved_thenMaskedButOrdinaryPostKeepsTheWord() {
+    // given
+    service.setRoster(user -> List.of("김지원"));
+
+    // when
+    var notice = service.postAsRelay(owner, 1L, REQUEST, "Claude", "[알림] 채점 기록\n지원 문법 점수, 지원사업 안내", null);
+    var post = service.postAsConnector(owner, 1L, request("Claude", "지원 서류를 확인했습니다"), "Claude");
+
+    // then
+    assertThat(notice.body()).isEqualTo("[알림] 채점 기록\n지○ 문법 점수, 지원사업 안내");
+    assertThat(post.body()).isEqualTo("지원 서류를 확인했습니다");
+  }
+
+  @Test
   void givenNameInsideAnotherWord_whenSaved_thenNotMasked() {
     // given
     service.setRoster(user -> List.of("수학", "강의"));
