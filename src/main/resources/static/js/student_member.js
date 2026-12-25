@@ -1,4 +1,4 @@
-/** 회원용 학생 앱(원장 지시 2026-12-25): 회원으로 시작하기, 이번 주 무료 횟수·포인트, 우리 학교 예상문제 의뢰. 재원생 화면은 student_codi.js. */
+/** 회원용 학생 앱(원장 지시 2026-12-25): 회원으로 시작하기, 오늘 무료 횟수·포인트, 우리 학교 예상문제 의뢰. 재원생 화면은 student_codi.js. */
 (function (root) {
   const GRADES = [[7, '중1'], [8, '중2'], [9, '중3'], [10, '고1'], [11, '고2'], [12, '고3']];
   const won = n => Number(n).toLocaleString('ko-KR');
@@ -8,8 +8,8 @@
     /** 대화창 아래 한 줄. 무료가 남았으면 무료, 다 썼으면 포인트로 몇 번 더 물을 수 있는지. */
     leftText(m) {
       if (m.spent > 0) return '방금 ' + m.spent + '포인트 썼어 · ' + won(m.points) + '포인트 남음';
-      if (m.freeLeft > 0) return '이번 주 무료 대화 ' + m.freeLeft + '번 남음';
-      if (m.points < m.talkCost) return '이번 주 무료 대화를 다 썼어 · 월요일에 다시 ' + m.freeLimit + '번';
+      if (m.freeLeft > 0) return '오늘 무료 대화 ' + m.freeLeft + '번 남음';
+      if (m.points < m.talkCost) return '오늘 무료 대화를 다 썼어 · 내일 다시 ' + m.freeLimit + '번';
       return '대화 ' + m.talkCost + ' · 사진 풀이·어려운 질문 ' + m.strongCost + '포인트 · ' + won(m.points) + '포인트 있음';
     },
     orderTitle(o) { return o.school + ' ' + o.subject + ' ' + o.term; },

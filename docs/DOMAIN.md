@@ -2008,7 +2008,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 - 회원 학생은 비활성 사업체 `F2R_MEMBER`의 `easy_students`(status MEMBER) 한 줄로 재원생 앱 화면을 그대로 쓴다. 비활성이라 학원 명단·출결·장부에 나오지 않는다.
 - `member_students`: 회원과 그 학생 줄의 연결. 탈퇴하면 접속 코드를 폐기하고 이름을 「탈퇴 회원」으로 바꾼다. 돌려줄 충전 금액이 남아 있으면 먼저 환불해야 탈퇴할 수 있다.
-- `member_codi_uses`: 코디 대화 사용. `week_start`(월요일, 한국 시간)와 `paid`(무료 0, 포인트 1). 대화 내용은 저장하지 않는다.
+- `member_codi_uses`: 코디 대화 사용. `week_start`(월요일, 한국 시간)와 `paid`(무료 0, 포인트 1). 하루 무료 횟수는 `created_at`(UTC)으로 센다. 대화 내용은 저장하지 않는다.
 - `school_orders`: 우리 학교 예상문제 의뢰. 학교·학년·과목·시험·범위·팁·문항 수·포인트, `status` PAID → SENT 또는 REFUNDED. 의뢰할 때 포인트를 빼고, 돌려주면 전부 되돌린다. 삭제 없음.
 - `school_order_files`: `kind` EXAM(기출)·NOTE(필기)·QUESTION(문제지)·ANSWER(해설지). 학생에게는 보낸 뒤 결과 파일만, 올린 자료는 본인과 관리자만.
 

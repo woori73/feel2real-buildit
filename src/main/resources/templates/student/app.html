@@ -19,7 +19,7 @@
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
-  <script defer src="/js/student_member.js?v=1"></script>
+  <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_codi.js?v=20261225-member"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
@@ -48,7 +48,7 @@
   <!-- 회원용 학생 앱: 학원 링크 없이 들어온 사람. 홈페이지에 로그인했으면 학교·학년만 확인하고 시작한다. -->
   <section class="na-card" id="smStart" hidden aria-labelledby="smStartTitle">
     <h2 id="smStartTitle">F2R 코디</h2>
-    <p>모르는 문제를 찍으면 코디가 풀어 줘. 코디 대화는 한 주에 10번까지 무료야.</p>
+    <p>모르는 문제를 찍으면 코디가 풀어 줘. 코디 대화는 하루에 10번까지 무료야.</p>
     <p>우리 학교 예상문제는 포인트로 만들어 줘. 40문항 6,000포인트, 80문항 10,000포인트.</p>
     <div id="smLogin">
       <a class="na-btn sc-wide" href="/?login=required&amp;returnUrl=%2Fstudent">로그인하고 시작하기</a>
@@ -66,7 +66,7 @@
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
   <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
     <h2 id="scConsentTitle"><span class="only-academy">F2R 학원 전용 코디</span><span class="only-member">F2R 코디</span> 시작하기</h2>
-    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy">학원 재원생은 무료예요.</span><span class="only-member">코디 대화는 한 주에 10번까지 무료이고, 그 뒤에는 한 번에 10포인트예요. 사진 풀이와 어려운 질문은 50포인트예요. 비슷한 문제 만들기(100포인트)와 우리 학교 예상문제(6,000포인트부터)는 무료 횟수와 따로예요.</span></p>
+    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy">학원 재원생은 무료예요.</span><span class="only-member">코디 대화는 하루에 10번까지 무료이고, 그 뒤에는 한 번에 10포인트예요. 사진 풀이와 어려운 질문은 50포인트예요. 비슷한 문제 만들기(100포인트)와 우리 학교 예상문제(6,000포인트부터)는 무료 횟수와 따로예요.</span></p>
     <p class="sc-notice">질문·사진·말한 소리는 외부 AI가 처리합니다. 말한 소리는 F2R에 저장하지 않습니다.</p>
     <p class="sc-notice" id="scUsageNotice"></p>
     <fieldset class="sc-age">

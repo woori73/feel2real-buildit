@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 회원 학생의 코디 값(원장 확정 2026-12-25): 대화는 한 주에 10번 무료(한국 시간 월요일 0시에 새로 시작, 이월 없음), 그 뒤 포인트({@link Kind}).
+ * 회원 학생의 코디 값(원장 확정 2026-12-26): 대화는 하루에 10번 무료(한국 시간 0시에 새로 시작, 이월 없음), 그 뒤 포인트({@link Kind}).
  * 답을 받은 뒤에만 센다. 재원생은 여기를 지나지 않는다.
  */
 @Service
@@ -60,7 +60,7 @@ public class MemberCodi {
   }
 
   /**
-   * 화면에 보일 것: 이번 주 남은 무료 횟수, 한 번 값(대화·센 모델), 포인트 잔액, 방금 답에 쓴 포인트(없으면 0).
+   * 화면에 보일 것: 오늘 남은 무료 횟수, 한 번 값(대화·센 모델), 포인트 잔액, 방금 답에 쓴 포인트(없으면 0).
    * member는 회원 번호(같은 기기에서 회원이 바뀌었는지 확인).
    */
   public record Status(int freeLeft, int freeLimit, int talkCost, int strongCost, int points, int spent, long member) {}
@@ -99,7 +99,12 @@ public class MemberCodi {
   }
 
   private int freeUsed(long userId) {
-    return jdbc.queryForObject("SELECT COUNT(*) FROM member_codi_uses WHERE user_id=? AND week_start=? AND NOT paid", Integer.class, userId, week());
+    return jdbc.queryForObject("SELECT COUNT(*) FROM member_codi_uses WHERE user_id=? AND week_start=? AND created_at>=? AND NOT paid", Integer.class, userId, week(), today());
+  }
+
+  /** 한국 시간으로 오늘 0시(표에 적는 것과 같은 UTC 시각). */
+  private LocalDateTime today() {
+    return LocalDate.now(clock.withZone(KST)).atStartOfDay(KST).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
   }
 
   /** 한국 시간으로 이번 주 월요일. */
