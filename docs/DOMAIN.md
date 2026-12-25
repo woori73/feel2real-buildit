@@ -1280,6 +1280,7 @@ Legacy V3는 현행 도메인 테이블이 아니다. read-only exporter가 VERI
 | exam_month | INT NULL | 회차 월 1~12 (V1093) |
 | exam_label | VARCHAR(100) NOT NULL | 예: "2026 9월 모의고사". 연도·월 입력 시 서버가 합성 |
 | doc_type | VARCHAR(20) NOT NULL | enum name(): `QUESTION`(문제지) / `ANSWER`(정답지) / `EXPLANATION`(문제풀이 해설) / `SYNTAX`(구문독해) |
+| subject | VARCHAR(20) NOT NULL DEFAULT 'ENGLISH' | 과목(V1279): `ENGLISH` / `KOREAN` / `MATH` / `SOCIAL`(통합사회) / `SCIENCE`(통합과학). 그 전 자료는 영어 |
 | original_file_name | VARCHAR(255) NOT NULL | 업로드 원본 파일명(다운로드 시 사용) |
 | storage_key | VARCHAR(500) NOT NULL | FileStorage 불투명 키 |
 | file_size | BIGINT NOT NULL | |

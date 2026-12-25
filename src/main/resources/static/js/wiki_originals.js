@@ -1,6 +1,7 @@
 /** 모의고사 원본 전체 목록(/wiki/originals). */
 (function () {
   var grade = '3';
+  var subject = '';
   var tabs = document.getElementById('gradeTabs');
   var list = document.getElementById('list');
   var itemsById = {};
@@ -10,7 +11,18 @@
     if (!b) return;
     tabs.querySelectorAll('.grade-tab').forEach(function (t) { t.classList.toggle('active', t === b); });
     grade = b.dataset.grade;
-    list.addEventListener('click', async function (e) {
+    load();
+  });
+
+  document.getElementById('subjectTabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-subject]');
+    if (!b) return;
+    subject = b.dataset.subject;
+    this.querySelectorAll('[data-subject]').forEach(function (t) { t.classList.toggle('active', t === b); });
+    load();
+  });
+
+  list.addEventListener('click', async function (e) {
     var link = e.target.closest('[data-member-download]');
     if (!link) return;
     e.preventDefault();
@@ -23,9 +35,6 @@
   });
 
   load();
-  });
-
-  load();
 
   // wiki_admin_upload.js 가 업로드 성공 후 새로고침 없이 목록만 재조회하도록.
   window.wikiListReload = load;
@@ -35,7 +44,7 @@
     try {
       var res = await fetch('/api/wiki/originals' + (grade ? '?grade=' + grade : ''));
       if (!res.ok) throw new Error();
-      var items = await res.json();
+      var items = (await res.json()).filter(function (it) { return !subject || it.subject === subject; });
       if (!items.length) { list.innerHTML = '<p class="list-empty">등록된 원본이 없습니다.</p>'; return; }
       var admin = window.WikiAdminManage ? await window.WikiAdminManage.isAdmin() : false;
       itemsById = {};
@@ -44,7 +53,7 @@
         var card = '<a class="file-card" data-member-download href="' + escapeAttr(it.downloadUrl) + '">'
           + '<span class="file-badge">' + escapeHtml(it.docTypeLabel) + '</span>'
           + '<b>' + escapeHtml(it.title) + '</b>'
-          + '<span class="file-meta">' + escapeHtml(it.examLabel) + ' · 고' + it.grade + ' · ' + meta(it) + '</span>'
+          + '<span class="file-meta">' + escapeHtml(it.examLabel) + ' · 고' + it.grade + ' · ' + escapeHtml(it.subjectLabel) + ' · ' + meta(it) + '</span>'
           + '<span class="file-dl">내려받기 ↓</span></a>';
         if (!admin) return card;
         return '<div class="file-card-wrap">' + card + window.WikiAdminManage.buttonsHtml('original', it.wikiExamOriginalId) + '</div>';
