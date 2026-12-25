@@ -201,7 +201,7 @@ public class CodiAgentMcp {
     if (EXT_ASK.equals(name)) return externalAsk(identity, args);
     if (McpPcTool.NAME.equals(name)) {
       if (pcShare == null) throw McpOAuth.error(503, "codi_pc_unavailable");
-      return McpPcTool.call(pcShare, owner, args);
+      return McpPcTool.call(pcShare, owner, oauth.clientName(identity.grantId()), args);
     }
     if (phoneTasks == null || !phoneTasks.offered(owner))
       return Map.of("status", "NOT_CONNECTED", "summary", "코디 앱의 「코디 손」이 연결되지 않았어요.", "setupUrl", "/codi/phone");

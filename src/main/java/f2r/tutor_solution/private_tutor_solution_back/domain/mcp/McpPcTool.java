@@ -49,11 +49,17 @@ final class McpPcTool {
         "includeScreenshot", Map.of("type", "boolean", "description", "false면 사진 없이 글과 단추 목록만(더 빠름)"));
   }
 
-  static Object call(PcShare share, long user, JsonNode args) {
+  /** 시킨 비서. 연결할 때 스스로 적은 이름이라 대화창을 가리는 데만 쓴다. */
+  static String from(String clientName) {
+    String name = clientName == null ? "" : clientName.toLowerCase(java.util.Locale.ROOT);
+    return name.contains("claude") ? "claude" : name.contains("chatgpt") || name.contains("openai") ? "chatgpt" : "";
+  }
+
+  static Object call(PcShare share, long user, String clientName, JsonNode args) {
     var steps = args.path("steps");
     if (!steps.isMissingNode() && !valid(steps)) throw McpOAuth.error(400, "invalid_pc_steps");
     var seen = share.ask(user, steps.isMissingNode() ? List.of() : JSON.convertValue(steps, List.class),
-        args.path("includeScreenshot").asBoolean(true), WAIT);
+        args.path("includeScreenshot").asBoolean(true), from(clientName), WAIT);
     var reply = new LinkedHashMap<String, Object>(seen.report());
     if ("NOT_CONNECTED".equals(reply.get("status")))
       reply.put("summary", "PC 코디가 켜져 있지 않아요. 사용자에게 PC에서 코디를 켜 달라고 한 줄로 부탁하세요.");

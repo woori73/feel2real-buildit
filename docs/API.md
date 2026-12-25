@@ -6841,7 +6841,7 @@ Windows 프로그램 「코디」가 F2R 로그인으로 두뇌를 쓴다. 처�
 | POST `/api/pc-hand/memory/turns` | `Authorization: Bearer f2rpc_…`, `{id, question, reply}` → 204. PC에서 끝난 문답을 코디 대화방의 「PC 대화」에 남긴다(같은 id는 한 번). 전화번호·계좌는 가리고, 지난 대화에서 지울 수 있다. |
 | GET `/api/pc-hand/memory/turns` | `Authorization: Bearer f2rpc_…` → `[{at, question, reply}]`. PC에서 받은 최근 답 10개. |
 | POST `/api/pc-hand/memory/notes` | `Authorization: Bearer f2rpc_…`, `{note}` → `{saved}`. 「기억해 줘」를 기억 카드로 남긴다. 연락처·계좌·비밀번호가 들었거나 기억이 꺼져 있으면 `false`. |
-| POST `/api/pc-hand/share/next` | `Authorization: Bearer f2rpc_…` → 25초까지 기다려 `{id, steps, picture}`, 없으면 204. 구독 중인 AI가 `codi_pc_step`으로 시킨 일을 PC가 가져간다. |
+| POST `/api/pc-hand/share/next` | `Authorization: Bearer f2rpc_…` → 25초까지 기다려 `{id, steps, picture, from}`, 없으면 204. `from`은 시킨 비서(`claude`·`chatgpt`, 모르면 빈 글)로, PC는 그 비서의 대화창만 건드리지 않는다. 구독 중인 AI가 `codi_pc_step`으로 시킨 일을 PC가 가져간다. |
 | POST `/api/pc-hand/share/answer` | `Authorization: Bearer f2rpc_…`, `{id, report, picture?}`(JPEG base64) → 204. 한 일과 지금 화면을 기다리던 AI에게 한 번 건네고 저장하지 않는다. |
 
 ### 코디 내 폰 연결 (V1220, 2026-12-12)
