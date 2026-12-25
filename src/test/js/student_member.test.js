@@ -4,11 +4,12 @@ const M = require('../../main/resources/static/js/student_member.js');
 
 test('무료가 남으면 무료 횟수, 다 쓰면 포인트를 알려 준다', () => {
   // given
-  const base = { freeLimit: 10, cost: 50 };
+  const base = { freeLimit: 10, talkCost: 10, strongCost: 50, spent: 0 };
   // when / then
   assert.equal(M.leftText({ ...base, freeLeft: 7, points: 0 }), '이번 주 무료 대화 7번 남음');
-  assert.equal(M.leftText({ ...base, freeLeft: 0, points: 1500 }), '한 번에 50포인트 · 1,500포인트 있음');
-  assert.equal(M.leftText({ ...base, freeLeft: 0, points: 49 }), '이번 주 무료 대화를 다 썼어 · 월요일에 다시 10번');
+  assert.equal(M.leftText({ ...base, freeLeft: 0, points: 1500 }), '대화 10 · 사진 풀이·어려운 질문 50포인트 · 1,500포인트 있음');
+  assert.equal(M.leftText({ ...base, freeLeft: 0, points: 9 }), '이번 주 무료 대화를 다 썼어 · 월요일에 다시 10번');
+  assert.equal(M.leftText({ ...base, freeLeft: 0, points: 1450, spent: 50 }), '방금 50포인트 썼어 · 1,450포인트 남음');
 });
 
 test('의뢰 상태를 짧게 보여 준다', () => {

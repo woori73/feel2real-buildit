@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.MemberCodi.Kind;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordIdentityRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -39,7 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 회원용 학생 앱: 들어가기, 학원 명단과 섞이지 않기, 주 10회 무료와 50포인트, 탈퇴. */
+/** 회원용 학생 앱: 들어가기, 학원 명단과 섞이지 않기, 주 10회 무료와 포인트, 탈퇴. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "app.jwt.secret=12345678901234567890123456789012")
@@ -115,25 +116,38 @@ class MemberAppMySqlTest {
   }
 
   @Test
-  void 한_주에_열_번은_무료이고_월요일에_다시_시작하며_그_뒤에는_50포인트다() {
+  void 대화는_한_주에_열_번_무료이고_그_뒤에는_10포인트_센_모델은_50포인트다() {
     // given
     long student = members.start(member, "견본고", 10).getStudentId();
     var friday = codi(FRIDAY);
-    for (int i = 0; i < 10; i++) friday.charge(student);
+    for (int i = 0; i < 10; i++) friday.charge(student, i % 2 == 0 ? Kind.TALK : Kind.STRONG);
     // when / then: 무료를 다 쓰고 포인트가 없으면 묻지 못한다
     assertThat(friday.status(student).freeLeft()).isZero();
-    assertThatThrownBy(() -> friday.require(student)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
-    // when / then: 포인트가 있으면 한 번에 50
-    give(member, 120);
-    friday.require(student);
-    assertThat(friday.charge(student).points()).isEqualTo(70);
-    assertThat(friday.charge(student).points()).isEqualTo(20);
-    assertThatThrownBy(() -> friday.require(student)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> friday.require(student, Kind.TALK)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
+    // when / then: 보통 대화 10, 센 모델 50
+    give(member, 70);
+    friday.require(student, Kind.STRONG);
+    assertThat(friday.charge(student, Kind.STRONG)).returns(20, MemberCodi.Status::points).returns(50, MemberCodi.Status::spent);
+    assertThatThrownBy(() -> friday.require(student, Kind.STRONG)).isInstanceOf(ResponseStatusException.class);
     // when / then: 이미 준 답은 포인트가 모자라도 잔액을 음수로 만들지 않는다
-    assertThat(friday.charge(student).points()).isEqualTo(20);
+    assertThat(friday.charge(student, Kind.STRONG)).returns(20, MemberCodi.Status::points).returns(0, MemberCodi.Status::spent);
+    friday.require(student, Kind.TALK);
+    assertThat(friday.charge(student, Kind.TALK).points()).isEqualTo(10);
     // when / then: 일요일 밤까지는 그대로, 월요일 0시(한국)에 다시 10번
     assertThat(codi(Instant.parse("2026-12-27T14:59:00Z")).status(student).freeLeft()).isZero();
     assertThat(codi(Instant.parse("2026-12-27T15:00:00Z")).status(student).freeLeft()).isEqualTo(10);
+  }
+
+  @Test
+  void 비슷한_문제_만들기는_무료_횟수가_남아도_50포인트다() {
+    // given
+    long student = members.start(member, "견본고", 10).getStudentId();
+    var friday = codi(FRIDAY);
+    // when / then
+    assertThatThrownBy(() -> friday.require(student, Kind.MAKE)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
+    give(member, 60);
+    friday.require(student, Kind.MAKE);
+    assertThat(friday.charge(student, Kind.MAKE)).returns(10, MemberCodi.Status::points).returns(10, MemberCodi.Status::freeLeft);
   }
 
   @Test

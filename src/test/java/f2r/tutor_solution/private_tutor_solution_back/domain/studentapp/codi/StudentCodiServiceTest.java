@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.anthropic.models.messages.MessageCreateParams;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -642,6 +643,48 @@ class StudentCodiServiceTest {
     verify(usage).record(event.capture());
     assertThat(event.getValue().costMilliwon()).isEqualTo(27000 + 900);
     assertThat(event.getValue().inputTokens()).isEqualTo(2000);
+  }
+
+  /** 회원 학생으로 바꾸고 값 매기기를 붙인다. */
+  private MemberCodi asMember(StudentCodiService svc) {
+    var member = EasyStudent.builder().name("김하늘").school("가명중").grade((byte) 2).status(EasyStudentStatus.MEMBER).build();
+    ReflectionTestUtils.setField(member, "studentId", ME);
+    when(students.findById(ME)).thenReturn(Optional.of(member));
+    var price = mock(MemberCodi.class);
+    svc.setMemberCodi(price);
+    return price;
+  }
+
+  @Test
+  @DisplayName("given 회원 학생 when 하이쿠가 바로 답하면 대화 값, 솔에게 넘기면 센 모델 값 then 그 값으로 한 번만 센다")
+  void memberPaysByWhoAnswered() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    var price = asMember(svc);
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("쉬운 답", "haiku"), tier("[[어려움]]", "haiku"));
+    when(models.replyWithOpenAi(any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sol"));
+    // when
+    svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    verify(price).charge(ME, MemberCodi.Kind.TALK);
+    verify(price).charge(ME, MemberCodi.Kind.STRONG);
+  }
+
+  @Test
+  @DisplayName("given 포인트가 모자란 회원 when 어려워서 넘기면 then 솔을 부르지 않고 세지도 않는다")
+  void memberWithoutPointsStopsBeforeSol() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    var price = asMember(svc);
+    org.mockito.Mockito.doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.PAYMENT_REQUIRED, "모자람"))
+        .when(price).require(ME, MemberCodi.Kind.STRONG);
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"));
+    // when / then
+    assertThatThrownBy(() -> svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
+    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(price, never()).charge(anyLong(), any());
   }
 
   @Test

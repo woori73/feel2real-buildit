@@ -140,7 +140,11 @@ public class StudentCodiService {
 
   /** 하루 횟수·학생 1명 하루/월 비용·학원 월 상한을 넘었으면 429. AI를 부르기 전에 쓴다(입시상담 등 다른 학생 기능도 같은 한도). */
   int checkLimits(Me me) {
-    int used = checkCounts(me);
+    return checkLimits(me, MemberCodi.Kind.TALK);
+  }
+
+  int checkLimits(Me me, MemberCodi.Kind kind) {
+    int used = checkCounts(me, kind);
     if (dayCostFull(me)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
     return used;
   }
@@ -152,8 +156,12 @@ public class StudentCodiService {
 
   /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. 회원 학생은 대신 무료 횟수와 포인트를 본다. */
   int checkCounts(Me me) {
+    return checkCounts(me, MemberCodi.Kind.TALK);
+  }
+
+  private int checkCounts(Me me, MemberCodi.Kind kind) {
     if (me.member()) {
-      memberCodi.require(me.student().getStudentId());
+      memberCodi.require(me.student().getStudentId(), kind);
       return usage.aiCallsToday(me.profile().getAnonId());
     }
     return checkCounts(me.businessId(), me.profile().getAnonId());
@@ -187,9 +195,9 @@ public class StudentCodiService {
     return consented(p);
   }
 
-  /** 회원 학생이 답을 받은 뒤 한 번 센다(무료 또는 50포인트). 재원생은 null. */
-  MemberCodi.Status charged(Me me) {
-    return me.member() ? memberCodi.charge(me.student().getStudentId()) : null;
+  /** 회원 학생이 답을 받은 뒤 한 번 센다(무료 또는 포인트). 재원생은 null. */
+  MemberCodi.Status charged(Me me, MemberCodi.Kind kind) {
+    return me.member() ? memberCodi.charge(me.student().getStudentId(), kind) : null;
   }
 
   /** 출결·숙제·선생님 글처럼 학원 기록이 있어야 하는 기능. 회원 학생이면 403. */
@@ -379,12 +387,13 @@ public class StudentCodiService {
     Me me = consented(p);
     if (!StudentCodiFeatures.AI.contains(feature)) throw new IllegalArgumentException("알 수 없는 기능입니다.");
     String anon = me.profile().getAnonId();
-    int used = checkCounts(me);
     String question = StudentCodiFeatures.CHIP_PROMPTS.getOrDefault(feature, text);
     boolean deep = StudentCodiFeatures.PHOTO.equals(feature);
     boolean similar = StudentCodiFeatures.SIMILAR.equals(feature);
     boolean coach = StudentCodiFeatures.COACH.equals(feature);
     boolean coachDeep = StudentCodiFeatures.COACH_DEEP.equals(feature);
+    var kind = similar ? MemberCodi.Kind.MAKE : deep || coachDeep ? MemberCodi.Kind.STRONG : MemberCodi.Kind.TALK;
+    int used = checkCounts(me, kind);
     // 오늘 비용 몫이 차면 글 질문은 하이쿠만 이어서 답한다(횟수·월 한도는 그대로). 사진 풀이·비슷한 문제·「더 깊게」는 내일까지 쉰다.
     final boolean haikuOnly = dayCostFull(me);
     if (haikuOnly && (deep || similar || coachDeep)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, DAY_COST_FULL);
@@ -449,6 +458,7 @@ public class StudentCodiService {
       if (textFirst && !haikuOnly && first != null && StudentCodiPrompt.handedOff(first.text())) {
         handoff = first;
         first = null;
+        if (me.member()) memberCodi.require(me.student().getStudentId(), MemberCodi.Kind.STRONG); // 센 모델을 부르기 전에 본다.
       }
       if (first == null && textFirst && tools != null) turnTools = tools.open(p, me, phoneReady);  // 넘긴 답이 만든 카드는 버린다.
       if (first == null && haikuSol) first = models.replyWithOpenAi(settings.solModel, StudentCodiPrompt.instructions(context),
@@ -521,7 +531,8 @@ public class StudentCodiService {
       pf.markFirstUse(now());
       profiles.save(pf);
     }
-    return new Answer(answer, used + 1, settings.dailyLimit, cards, charged(me));
+    if (handoff != null && !"haiku".equals(reply.tier())) kind = MemberCodi.Kind.STRONG;
+    return new Answer(answer, used + 1, settings.dailyLimit, cards, charged(me, kind));
   }
 
   /**
@@ -564,13 +575,13 @@ public class StudentCodiService {
     long started = System.currentTimeMillis();
     Me me = consented(p);
     String anon = me.profile().getAnonId();
-    int used = checkLimits(me);
+    int used = checkLimits(me, MemberCodi.Kind.STRONG);
     var report = models.compareAssistants(answers);
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), StudentCodiFeatures.COMPARE, "OK",
         (int) (System.currentTimeMillis() - started), (int) report.input(), (int) report.output(), 0,
         settings.deep.milliwon(report.input(), report.output(), 0)));
     Map<String, Object> out = new LinkedHashMap<>(Map.of("report", report.text(), "usedToday", used + 1, "dailyLimit", settings.dailyLimit));
-    var member = charged(me);
+    var member = charged(me, MemberCodi.Kind.STRONG);
     if (member != null) out.put("member", member);
     return out;
   }

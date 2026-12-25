@@ -647,7 +647,7 @@
     failureText(status) {
       if (status === 429) return '오늘은 여기까지! 내일 아침에 다시 채워져.';
       if (status === 401) return SC.LOGIN_LOST;
-      if (status === 402) return '이번 주 무료 대화를 다 썼어. 포인트를 충전하면 바로 이어서 물어볼 수 있어.';
+      if (status === 402) return '포인트가 모자라. 충전하면 바로 이어서 할 수 있어. 대화는 10포인트, 사진 풀이·어려운 질문·문제 만들기는 50포인트야.';
       if (status === 503) return '코디가 아직 준비 중이야. 원장님께 알려 줘.';
       if (status === 0) return '인터넷 연결이 잠깐 끊겼어.';
       return '잠깐 문제가 생겼어.';
@@ -895,7 +895,7 @@
       if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
-        addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
+        addNext(wait, '🔁 비슷한 문제 3개' + (home.member ? ' · 50포인트' : ''), () => ask('SIMILAR_PRACTICE', null, null, null, solved));
       }
       const found = /^ASK_/.test(feature) && !turns && SC.suggestFor(text, key => (key === 'HOMEWORK' ? now.homework : SC.featureOn(home, key)));
       if (found) addNext(wait, found.label, () => { if (found.go) openView(found.go); else runFeature(found.feature); });
