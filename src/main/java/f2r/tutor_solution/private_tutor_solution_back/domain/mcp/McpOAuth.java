@@ -256,14 +256,22 @@ public class McpOAuth {
     return base() + JIPIJIGI_PATH;
   }
 
+  /** PC 코디 전용 연결 주소. 도구가 하나뿐이라 도구 목록을 다 받지 못하는 비서도 쓸 수 있다. */
+  static final String PC_PATH = "/mcp/pc";
+
+  public String pcResource() {
+    return base() + PC_PATH;
+  }
+
   private boolean knownResource(String value) {
-    return resource().equals(value) || jipijigiResource().equals(value);
+    return resource().equals(value) || jipijigiResource().equals(value) || pcResource().equals(value);
   }
 
   /** 401에 붙이는 자원 안내 주소. 부른 주소와 같은 자원을 알려 줘야 비서가 그 주소로 로그인한다. */
   String resourceMetadata(String requestUri) {
     return base() + "/.well-known/oauth-protected-resource"
-        + (requestUri != null && requestUri.endsWith(JIPIJIGI_PATH) ? JIPIJIGI_PATH : "/mcp");
+        + (requestUri != null && requestUri.endsWith(JIPIJIGI_PATH) ? JIPIJIGI_PATH
+            : requestUri != null && requestUri.endsWith(PC_PATH) ? PC_PATH : "/mcp");
   }
 
   static String random() {

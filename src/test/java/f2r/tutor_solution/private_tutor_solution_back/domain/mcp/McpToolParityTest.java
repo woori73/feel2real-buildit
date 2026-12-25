@@ -477,6 +477,47 @@ class McpToolParityTest {
   }
 
   @Test
+  void givenOwnerGrant_whenUsingPcAddress_thenOnlyThePcToolMarkedAsActing() throws Exception {
+    // given
+    connect("ADMIN", scopes);
+
+    // when
+    var hello = pcRpc("initialize", Map.of());
+    var tools = pcRpc("tools/list", Map.of()).path("tools");
+    var denied = pcRpc("tools/call", Map.of("name", "codi_phone_step", "arguments", Map.of()));
+
+    // then
+    assertThat(hello.path("serverInfo").path("name").asText()).isEqualTo("F2R PC 코디");
+    assertThat(hello.path("instructions").asText()).isEqualTo(McpServerGuide.PC);
+    assertThat(tools.valueStream().map(t -> t.path("name").asText()).toList()).containsExactly("codi_pc_step");
+    assertThat(tools.get(0).at("/annotations/readOnlyHint").asBoolean(true)).isFalse();
+    assertThat(denied.path("isError").asBoolean()).isTrue();
+    assertThat(denied.toString()).contains("tool_not_granted");
+  }
+
+  private JsonNode pcRpc(String method, Map<String, ?> params) {
+    var http = new MockHttpServletRequest("POST", "/mcp/pc");
+    http.addHeader("Authorization", "Bearer fixture");
+    var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", method, "id", 1, "params", params)), http);
+    assertThat(response.getStatusCode().value()).isEqualTo(200);
+    return json.valueToTree(response.getBody()).path("result");
+  }
+
+  @Test
+  void givenTeacherGrant_whenUsingPcAddress_thenForbidden() {
+    // given
+    connect("TUTOR", Set.of(McpOAuth.COORD_DRAFT));
+    var http = new MockHttpServletRequest("POST", "/mcp/pc");
+    http.addHeader("Authorization", "Bearer fixture");
+
+    // when
+    var response = controller.rpc(json.valueToTree(Map.of("jsonrpc", "2.0", "method", "tools/list", "id", 1)), http);
+
+    // then
+    assertThat(response.getStatusCode().value()).isEqualTo(403);
+  }
+
+  @Test
   void givenGrantWithoutJipijigi_whenUsingJipijigiAddress_thenForbidden() {
     // given
     connect("TUTOR", Set.of("wiki:read"));
