@@ -23,15 +23,17 @@ public class McpController {
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads codiPrivacy;
   static final String SERVER_NAME = "F2R 코디";
   static final String JIPIJIGI_NAME = "F2R 지피지기";
+  static final String PC_NAME = "F2R PC 코디";
   private static final List<String> VERSIONS = List.of("2025-03-26", "2025-06-18", "2025-11-25");
 
   @PostMapping(
-      value = {"/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH},
+      value = {"/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH, McpOAuth.PC_PATH},
       consumes = MediaType.APPLICATION_JSON_VALUE,
       produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<?> rpc(@RequestBody JsonNode request, HttpServletRequest http) {
     boolean wiki = http.getRequestURI().equals(http.getContextPath() + "/mcp/wiki");
     boolean jipijigi = http.getRequestURI().equals(http.getContextPath() + McpOAuth.JIPIJIGI_PATH);
+    boolean pc = http.getRequestURI().equals(http.getContextPath() + McpOAuth.PC_PATH);
     CodiAgentMcp.Turn turn;
     McpOAuth.Identity identity;
     try {
@@ -41,6 +43,7 @@ public class McpController {
       identity = caller.identity();
       if (wiki && turn == null) throw McpOAuth.error(403, "codi_session_required");
       if (jipijigi) identity = jipijigiIdentity(identity);
+      if (pc && !McpGateway.trainingAllowed(identity)) throw McpOAuth.error(403, "admin_only");
       rate.check("user:" + identity.principal().userId(), McpRateLimit.PER_USER);
     } catch (org.springframework.web.server.ResponseStatusException e) {
       oauth.audit(null, "authentication", null, "DENY", 0);
@@ -87,9 +90,9 @@ public class McpController {
                   "capabilities",
                   Map.of("tools", Map.of("listChanged", false), "resources", Map.of()),
                   "serverInfo",
-                  Map.of("name", wiki ? "BuildIt Wiki" : jipijigi ? JIPIJIGI_NAME : SERVER_NAME, "title", wiki ? "내신 Wiki" : jipijigi ? JIPIJIGI_NAME : SERVER_NAME, "version", wiki ? "1.2.0" : "1.1.0"),
+                  Map.of("name", wiki ? "BuildIt Wiki" : jipijigi ? JIPIJIGI_NAME : pc ? PC_NAME : SERVER_NAME, "title", wiki ? "내신 Wiki" : jipijigi ? JIPIJIGI_NAME : pc ? PC_NAME : SERVER_NAME, "version", wiki ? "1.2.0" : "1.1.0"),
                   "instructions",
-                  wiki ? McpServerGuide.WIKI
+                  wiki ? McpServerGuide.WIKI : pc ? McpServerGuide.PC
                       : jipijigi || !"ADMIN".equals(identity.principal().role()) && McpNewstartTools.newstartOnly(identity.scopes())
                           ? McpServerGuide.JIPIJIGI : McpServerGuide.F2R);
           break;
@@ -100,6 +103,7 @@ public class McpController {
           try {
             result = Map.of("tools", wiki ? codi.wikiTools(identity)
                 : jipijigi ? codi.tools(turn, identity).stream().filter(t -> jipijigiTool((String) t.get("name"))).toList()
+                : pc ? codi.tools(turn, identity).stream().filter(t -> McpPcTool.NAME.equals(t.get("name"))).toList()
                 : codi.tools(turn, identity));
           } catch (Exception e) {
             String message = e instanceof org.springframework.web.server.ResponseStatusException r
@@ -129,7 +133,7 @@ public class McpController {
             return ResponseEntity.ok(error(id, -32602, "arguments too long"));
           Map<String, Object> toolResult;
           Object value = null;
-          if (jipijigi && !jipijigiTool(name)) {
+          if (jipijigi && !jipijigiTool(name) || pc && !McpPcTool.NAME.equals(name)) {
             oauth.audit(identity, name, endpoint, "DENY", 0);
             result = Map.of("content", List.of(Map.of("type", "text", "text", "tool_not_granted")), "isError", true);
             break;
@@ -252,7 +256,7 @@ public class McpController {
   }
 
   @RequestMapping(
-      value = {"/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH},
+      value = {"/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH, McpOAuth.PC_PATH},
       method = {RequestMethod.GET, RequestMethod.DELETE, RequestMethod.PUT, RequestMethod.PATCH})
   public ResponseEntity<?> unsupported() {
     // 본문 없이 돌려준다. SSE Accept(text/event-stream) 요청에 JSON 본문을 쓰면 406이 되어 클라이언트가 오판한다.

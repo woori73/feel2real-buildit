@@ -37,9 +37,11 @@ public class McpTransportSecurity {
             "/mcp",
             "/mcp/wiki",
             McpOAuth.JIPIJIGI_PATH,
+            McpOAuth.PC_PATH,
             "/.well-known/oauth-protected-resource",
             "/.well-known/oauth-protected-resource/mcp",
             "/.well-known/oauth-protected-resource" + McpOAuth.JIPIJIGI_PATH,
+            "/.well-known/oauth-protected-resource" + McpOAuth.PC_PATH,
             "/.well-known/oauth-authorization-server",
             "/mcp/oauth/register",
             "/mcp/oauth/token",
@@ -85,7 +87,7 @@ public class McpTransportSecurity {
                   // 기본 64 KiB. studio:propose 동의 토큰만 개선 파일(base64 8 MiB) 등록용으로 상한을 올린다.
                   final int limit;
                   McpOAuth.Identity caller = null;
-                  if (Set.of("/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH).contains(req.getRequestURI()) && auth != null) {
+                  if (Set.of("/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH, McpOAuth.PC_PATH).contains(req.getRequestURI()) && auth != null) {
                     try {
                       var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
                       caller = identity;

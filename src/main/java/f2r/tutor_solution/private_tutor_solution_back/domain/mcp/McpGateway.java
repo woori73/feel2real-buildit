@@ -756,7 +756,10 @@ public class McpGateway {
                     "label", string(), "value", string()),
                 "required", List.of("action")))),
         List.of()));
-    out.add(tool(McpPcTool.NAME, McpPcTool.DESCRIPTION, McpPcTool.schema(), List.of()));
+    var pcStep = new LinkedHashMap<>(tool(McpPcTool.NAME, McpPcTool.DESCRIPTION, McpPcTool.schema(), List.of()));
+    // 누르고 쓰는 도구라 「읽기만 함」이 아니다. 웹 페이지도 연다.
+    pcStep.put("annotations", Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", false, "openWorldHint", true));
+    out.add(pcStep);
     out.add(tool(CodiAgentMcp.EXT_PHONE_CONTINUE,
         "codi_phone_task가 실제 결제·중요한 로그인 앞에서 멈춘 작업(pending)을 이어 갑니다. 사용자가 이 대화에서 그 summary를 보고 분명히 동의한 뒤에만 부릅니다.",
         Map.of("pending", string()), List.of("pending")));

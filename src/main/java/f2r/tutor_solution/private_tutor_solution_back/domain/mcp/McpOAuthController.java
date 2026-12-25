@@ -89,6 +89,19 @@ public class McpOAuthController {
         "bearer_methods_supported", List.of("header"));
   }
 
+  /** PC 코디 전용 주소의 자원 안내(RFC 9728). */
+  @GetMapping("/.well-known/oauth-protected-resource" + McpOAuth.PC_PATH)
+  @ResponseBody
+  public Object pcResource() {
+    oauth.enabled();
+    return Map.of(
+        "resource", oauth.pcResource(),
+        "resource_name", McpController.PC_NAME,
+        "authorization_servers", List.of(oauth.base()),
+        "scopes_supported", List.of(McpOAuth.COORD_DRAFT, "offline_access"),
+        "bearer_methods_supported", List.of("header"));
+  }
+
   @GetMapping("/.well-known/oauth-authorization-server")
   @ResponseBody
   public Object metadata() {
@@ -148,7 +161,8 @@ public class McpOAuthController {
     // 회원 계정은 어느 주소로 와도 지피지기 화면만 본다(원장 승인 2026-12-23).
     boolean jipijigi = oauth.jipijigiResource().equals(details.get("resource")) || oauth.memberAccount(p);
     model.addAttribute("jipijigi", jipijigi);
-    model.addAttribute("serverName", jipijigi ? McpController.JIPIJIGI_NAME : McpController.SERVER_NAME);
+    model.addAttribute("serverName", jipijigi ? McpController.JIPIJIGI_NAME
+        : oauth.pcResource().equals(details.get("resource")) ? McpController.PC_NAME : McpController.SERVER_NAME);
     model.addAttribute("clientName", details.get("client_name"));
     model.addAttribute("nonce", oauth.pending(p, q));
     model.addAttribute("scopeLabels", SCOPE_LABELS);

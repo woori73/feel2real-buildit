@@ -407,6 +407,10 @@ class McpOAuthGrantedScopesTest {
     assertThat(resource.get("resource")).isEqualTo(JIPIJIGI);
     assertThat(resource.get("scopes_supported")).isEqualTo(McpOAuthController.memberScopes(oauth.scopes()));
     assertThat(oauth.resourceMetadata("/mcp/jipijigi")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp/jipijigi");
+    var pc = (Map<?, ?>) new McpOAuthController(oauth, null).pcResource();
+    assertThat(pc.get("resource")).isEqualTo(BASE + "/mcp/pc");
+    assertThat(pc.get("scopes_supported")).isEqualTo(List.of(McpOAuth.COORD_DRAFT, "offline_access"));
+    assertThat(oauth.resourceMetadata("/mcp/pc")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp/pc");
     assertThat(oauth.resourceMetadata("/mcp")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp");
     assertThat(oauth.resourceMetadata("/mcp/wiki")).isEqualTo(BASE + "/.well-known/oauth-protected-resource/mcp");
   }
