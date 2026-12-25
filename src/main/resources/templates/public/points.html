@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>내 포인트 | F2R</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260613">
-  <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-library">
+  <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-order">
 </head>
 <body>
 <header class="top"><a href="/"><img src="/img/F2R_logo_pure.svg" alt="" width="32" height="32"><span>Feel to Real (F2R)</span></a></header>
@@ -20,7 +20,7 @@
 
   <section><h2>우리 학교 예상문제</h2>
     <p class="hint">기출과 시험 범위를 보내면 같은 유형으로 새로 만들어 드립니다. 40문항 6,000포인트, 80문항 10,000포인트.</p>
-    <a class="button" href="/student">학생 앱에서 의뢰하기</a></section>
+    <a class="button" href="/student" th:href="${teacher} ? '/library#order' : '/student'" th:text="${teacher} ? '의뢰하기' : '학생 앱에서 의뢰하기'">학생 앱에서 의뢰하기</a></section>
 
   <section><h2>포인트 모으기</h2>
     <details id="invite"><summary><b>친구 추천</b><span th:text="|한 명당 ${#numbers.formatInteger(inviteReward,1,'COMMA')}포인트|">1,500포인트</span></summary>
@@ -52,6 +52,6 @@
   <section><h2>내역</h2><ul id="entries" class="rows"></ul></section>
 </main>
 <script src="/js/api.js"></script>
-<script src="/js/f2r_points.js?v=20261226-library"></script>
+<script src="/js/f2r_points.js?v=20261226-order"></script>
 </body>
 </html>

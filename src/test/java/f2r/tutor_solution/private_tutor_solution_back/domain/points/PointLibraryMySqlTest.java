@@ -43,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 @EnabledIfEnvironmentVariable(named = "F2R_STUDIO_MYSQL_TEST", matches = "true")
 class PointLibraryMySqlTest {
   @Autowired PointService points;
+  @Autowired SchoolOrders orders;
   @Autowired UserRepository users;
   @Autowired JdbcTemplate jdbc;
   @Autowired MockMvc mvc;
@@ -153,6 +154,34 @@ class PointLibraryMySqlTest {
     assertThatThrownBy(() -> points.addProduct(admin, empty, pdf(), null)).isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> points.addProduct(admin, good, "글".getBytes(), null)).isInstanceOf(ResponseStatusException.class);
     assertThat(ProductPreview.firstPage("%PDF-1.4 깨짐".getBytes())).isNull();
+  }
+
+  @Test
+  void 원장과_강사는_자료실에서_제작을_의뢰하고_완성본은_본인만_받는다() throws Exception {
+    // given
+    var file = new MockMultipartFile("exams", "a.pdf", "application/pdf", pdf());
+    var form = multipart("/api/library/orders").file(file).param("school", "견본중학교").param("grade", "8").param("subject", "영어")
+        .param("term", PointService.TERMS.getFirst()).param("count", "40").param("range", "1과").param("examDate", "").param("tips", "").param("rights", "true");
+    // when / then
+    mvc.perform(form.with(as(student, "STUDENT"))).andExpect(status().isForbidden());
+    mvc.perform(form.with(as(tutor, "TUTOR"))).andExpect(status().isPaymentRequired()).andExpect(content().string(Matchers.containsString("모자랍니다")));
+    charge(tutor, 6_000);
+    mvc.perform(form.with(as(tutor, "TUTOR"))).andExpect(status().isOk());
+    assertThat(points.balance(tutor)).isZero();
+    long id = PointService.number(orders.mine(tutor).getFirst(), "id");
+    orders.addResult(id, SchoolOrders.QUESTION, pdf());
+    orders.addResult(id, SchoolOrders.ANSWER, pdf());
+    orders.send(admin, id);
+    String url = "/api/library/orders/files/" + jdbc.queryForObject("SELECT MAX(file_id) FROM school_order_files WHERE order_id=?", Long.class, id);
+    mvc.perform(get(url).with(as(tutor, "TUTOR"))).andExpect(status().isOk());
+    mvc.perform(get(url).with(as(user(Role.TUTOR), "TUTOR"))).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 원장과_강사에게는_존댓말로_알린다() {
+    // given / when / then
+    assertThat(SchoolOrders.polite("학년을 골라 줘.")).isEqualTo("학년을 골라 주세요.");
+    assertThat(SchoolOrders.polite("PDF만 넣을 수 있습니다.")).isEqualTo("PDF만 넣을 수 있습니다.");
   }
 
   @Test

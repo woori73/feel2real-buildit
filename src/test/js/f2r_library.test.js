@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { options, subText, priceText } = require('../../main/resources/static/js/f2r_library.js');
+const { options, subText, priceText, orderText } = require('../../main/resources/static/js/f2r_library.js');
 const { productText } = require('../../main/resources/static/js/f2r_points.js');
 
 const items = [
@@ -35,4 +35,11 @@ test('자료 설명과 받기 버튼에는 있는 것만 적는다', () => {
   assert.equal(priceText(3600), '3,600포인트로 받기');
   assert.equal(priceText(0), '무료로 받기');
   assert.equal(productText({ audience: 'TEACHER', kind: '학습지', questionCount: 0, price: 2000, sold: 1, visible: 0 }), '원장·강사 · 학습지 · 2,000포인트 · 1명 받음 · 숨김');
+});
+
+test('의뢰 진행 상태를 존댓말로 보인다', () => {
+  // given / when / then
+  assert.equal(orderText({ status: 'PAID', count: 40 }), '40문항 · 만들고 있습니다');
+  assert.equal(orderText({ status: 'SENT', count: 80 }), '80문항 · 완성했습니다');
+  assert.equal(orderText({ status: 'REFUNDED', price: 6000, reply: '범위를 확인하지 못했습니다' }), '6,000포인트를 돌려드렸습니다 · 범위를 확인하지 못했습니다');
 });

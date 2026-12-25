@@ -21,12 +21,19 @@
     return [GRADES[i.grade], i.subject, i.book, i.unit, i.kind, i.questionCount > 0 ? `${i.questionCount}문항` : null].filter(Boolean).join(' · ');
   }
   const priceText = (price) => (Number(price) === 0 ? '무료로 받기' : `${won(price)}포인트로 받기`);
-  const helpers = { options, subText, priceText };
+  /** 내 의뢰 한 줄 아래에 보이는 진행 상태. */
+  function orderText(o) {
+    if (o.status === 'SENT') return `${o.count}문항 · 완성했습니다`;
+    if (o.status === 'REFUNDED') return `${won(o.price)}포인트를 돌려드렸습니다${o.reply ? ' · ' + o.reply : ''}`;
+    return `${o.count}문항 · 만들고 있습니다`;
+  }
+  const helpers = { options, subText, priceText, orderText };
   if (typeof module !== 'undefined' && module.exports) { module.exports = helpers; return; }
 
   const $ = (id) => document.getElementById(id);
+  const TABS = ['Find', 'Mine', 'Order'].filter((t) => $('tab' + t));
   let data = { items: [], balance: 0 };
-  let mine = false;
+  let tab = 'Find';
   let picked = {};
   try { picked = JSON.parse(localStorage.getItem('libraryPick')) || {}; } catch (e) { /* 저장된 것이 없으면 전체 */ }
 
@@ -40,6 +47,7 @@
   function say(text, bad) { $('notice').textContent = text; $('notice').className = bad ? 'bad' : ''; }
   async function call(url, body) {
     const res = await root.fetchAuth(url, body === undefined ? { redirectOnForbidden: false }
+      : body instanceof FormData ? { method: 'POST', redirectOnForbidden: false, body }
       : { method: 'POST', redirectOnForbidden: false, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const answer = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(answer.message || '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.');
@@ -93,6 +101,7 @@
   }
 
   function draw() {
+    const mine = tab === 'Mine', order = tab === 'Order';
     const shelf = data.items.filter((i) => (mine ? i.owned : i.onShelf));
     const view = options(shelf, mine ? {} : picked);
     FILTERS.forEach((key) => {
@@ -102,10 +111,11 @@
       }));
       select.value = view.chosen[key] == null ? '' : String(view.chosen[key]);
     });
-    $('filters').hidden = mine || !shelf.length;
+    $('filters').hidden = tab !== 'Find' || !shelf.length;
+    $('items').hidden = order;
+    if ($('order')) $('order').hidden = !order;
     $('balance').textContent = won(data.balance);
-    $('tabFind').setAttribute('aria-pressed', String(!mine));
-    $('tabMine').setAttribute('aria-pressed', String(mine));
+    TABS.forEach((t) => $('tab' + t).setAttribute('aria-pressed', String(t === tab)));
     $('items').replaceChildren(...(view.items.length ? view.items.map(card)
       : [el('li', mine ? '아직 받은 자료가 없습니다.' : '자료를 준비하고 있습니다. 올라오면 여기에 보입니다.', 'empty')]));
   }
@@ -116,8 +126,40 @@
     localStorage.setItem('libraryPick', JSON.stringify(picked));
     draw();
   }));
-  $('tabFind').addEventListener('click', () => { mine = false; say(''); draw(); });
-  $('tabMine').addEventListener('click', () => { mine = true; say(''); draw(); });
+  TABS.forEach((t) => $('tab' + t).addEventListener('click', () => { tab = t; say(''); draw(); }));
+
+  // 원장·강사의 학교별 제작 의뢰
+  async function loadOrders() {
+    const { orders } = await call('/api/library/orders');
+    $('orderMine').hidden = !orders.length;
+    $('orderRows').replaceChildren(...orders.map((o) => {
+      const li = el('li'), text = el('div'), acts = el('div', null, 'acts');
+      text.append(el('b', `${o.school} ${o.subject} ${o.term}`), el('small', orderText(o)));
+      acts.append(...o.files.map((f) => link(f.kind === 'ANSWER' ? '해설지' : '문제지', `/api/library/orders/files/${f.id}`, f.kind === 'ANSWER')));
+      li.append(text, acts);
+      return li;
+    }));
+  }
+  if ($('order')) {
+    if (location.hash === '#order') tab = 'Order';
+    loadOrders().catch((e) => say(e.message, true));
+    $('orderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target, send = form.querySelector('button[type=submit]');
+      const count = form.elements.count.selectedOptions[0].textContent;
+      if (!confirm(`${form.elements.school.value} ${form.elements.subject.value} · ${count}\n의뢰할까요?`)) return;
+      send.disabled = true;
+      say('보내고 있습니다…');
+      try {
+        await call('/api/library/orders', new FormData(form));
+        form.reset();
+        await Promise.all([load(), loadOrders()]);
+        say('의뢰를 받았습니다. 완성되면 「내 의뢰」에서 내려받을 수 있습니다.');
+      } catch (err) { say(err.message, true); }
+      send.disabled = false;
+      $('notice').scrollIntoView({ block: 'center' });
+    });
+  }
   $('lookClose').addEventListener('click', () => $('look').close());
   load().catch((e) => say(e.message, true));
 })(typeof window === 'undefined' ? globalThis : window);

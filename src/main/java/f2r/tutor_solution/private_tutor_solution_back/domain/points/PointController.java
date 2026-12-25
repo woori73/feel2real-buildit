@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.Co
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
@@ -48,6 +49,7 @@ public class PointController {
 
   @GetMapping("/points")
   public String page(@AuthenticationPrincipal AuthenticatedPrincipal me, Model model) {
+    model.addAttribute("teacher", !"STUDENT".equals(me.role()));
     model.addAttribute("bank", bankPublic ? HomeBankTransfer.CURRENT : null);
     model.addAttribute("invitePath", invites.mine(me.userId()).path());
     model.addAttribute("subjects", PointService.SUBJECTS);
@@ -114,6 +116,9 @@ public class PointController {
   @GetMapping("/library")
   public String libraryPage(@AuthenticationPrincipal AuthenticatedPrincipal me, Model model) {
     model.addAttribute("teacher", !"STUDENT".equals(me.role()));
+    model.addAttribute("subjects", SchoolOrders.SUBJECTS);
+    model.addAttribute("terms", PointService.TERMS);
+    model.addAttribute("orderPrices", new TreeMap<>(SchoolOrders.PRICES));
     return "public/library";
   }
 

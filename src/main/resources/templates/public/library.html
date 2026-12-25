@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>자료실 | F2R</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260613">
-  <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-library">
+  <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-order">
 </head>
 <body>
 <header class="top bar"><a href="/student" th:href="${teacher} ? '/teacher' : '/student'"><img src="/img/F2R_logo_pure.svg" alt="" width="28" height="28"><span th:text="${teacher} ? '처음으로' : '학생 앱'">학생 앱</span></a><a class="pill" href="/points"><b id="balance">–</b> 포인트</a></header>
@@ -16,6 +16,7 @@
   <div class="tabs" role="group" aria-label="자료실 메뉴">
     <button type="button" class="plain" id="tabFind" aria-pressed="true">자료 찾기</button>
     <button type="button" class="plain" id="tabMine" aria-pressed="false">내 자료</button>
+    <button type="button" class="plain" id="tabOrder" aria-pressed="false" th:if="${teacher}">제작 의뢰</button>
   </div>
   <div class="filters" id="filters" hidden>
     <label>학년<select id="fGrade"></select></label>
@@ -23,9 +24,29 @@
     <label class="wide">교재<select id="fBook"></select></label>
   </div>
   <ul id="items" class="shelf"></ul>
+  <div id="order" th:if="${teacher}" hidden>
+    <section id="orderMine" hidden><h2>내 의뢰</h2><ul id="orderRows" class="rows"></ul></section>
+    <section><h2>학교별 제작 의뢰</h2>
+      <p class="hint">기출과 시험 범위를 보내시면 그 학교 시험과 같은 유형으로 새 문제지와 해설지를 만들어 드립니다.</p>
+      <form id="orderForm">
+        <div class="pair"><label>학교<input name="school" maxlength="30" required></label>
+        <label>학년<select name="grade" required><option value="">고르기</option><option value="7">중1</option><option value="8">중2</option><option value="9">중3</option><option value="10">고1</option><option value="11">고2</option><option value="12">고3</option></select></label>
+        <label>과목<select name="subject" required><option value="">고르기</option><option th:each="s : ${subjects}" th:value="${s}" th:text="${s}"></option></select></label>
+        <label>시험<select name="term" required><option value="">고르기</option><option th:each="t : ${terms}" th:value="${t}" th:text="${t}"></option></select></label></div>
+        <label>시험 범위<textarea name="range" maxlength="1000" rows="3" required placeholder="교과서 3~4과, 9월 모의고사 20~30번"></textarea></label>
+        <label>학교 기출 시험지<input type="file" name="exams" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+        <label>필기·프린트(있을 때만)<input type="file" name="notes" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+        <label>바라는 점(있을 때만)<textarea name="tips" maxlength="2000" rows="2" placeholder="서술형을 더 많이, 관계사 어법 강조"></textarea></label>
+        <label>시험 날짜<input type="date" name="examDate"></label>
+        <label>문항 수<select name="count"><option th:each="p : ${orderPrices}" th:value="${p.key}" th:text="|${p.key}문항 · ${#numbers.formatInteger(p.value,1,'COMMA')}포인트|"></option></select></label>
+        <label class="check"><input type="checkbox" name="rights" value="true" required> 올린 자료를 써도 되는지 제가 확인했습니다. 자료는 이 문제를 만드는 데만 쓰입니다.</label>
+        <p class="hint">학생 이름과 반·번호는 가리고 올려 주세요. 파일은 20개까지 올릴 수 있습니다. 만들기 어려우면 포인트를 모두 돌려드립니다.</p>
+        <button type="submit">의뢰하기</button>
+      </form></section>
+  </div>
 </main>
 <dialog id="look" aria-label="첫 쪽 미리보기"><button type="button" id="lookClose">닫기</button><img id="lookImage" alt="첫 쪽"></dialog>
 <script src="/js/api.js"></script>
-<script src="/js/f2r_library.js?v=1"></script>
+<script src="/js/f2r_library.js?v=2"></script>
 </body>
 </html>
