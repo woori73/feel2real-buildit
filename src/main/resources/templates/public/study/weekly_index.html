@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title th:text="|${issue.path('title').asText()} 해설과 인강|">해설과 인강</title>
+<link rel="stylesheet" href="/css/weekly_qr.css">
+</head>
+<body>
+<header><h1 th:text="${issue.path('title').asText()}">주간지</h1><p>해설과 칠판 인강</p></header>
+<main class="list">
+  <a th:each="p : ${issue.path('pages').properties()}" th:href="|/study/w/${issueCode}-${p.key}|">
+    <b th:text="|${p.value.path('day').asText()} ${p.value.path('subject').asText()}|">월 수학</b>
+    <span th:text="${p.value.path('title').asText()}">단원</span>
+    <em th:if="${p.value.has('lecture')}">칠판 인강</em>
+  </a>
+</main>
+</body>
+</html>
