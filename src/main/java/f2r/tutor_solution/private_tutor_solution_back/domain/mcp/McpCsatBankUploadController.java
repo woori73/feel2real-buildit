@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.DocumentUploadValidator;
+import f2r.tutor_solution.private_tutor_solution_back.domain.wikianalysis.service.WikiAnalysisMaterialService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.service.WikiExamOriginalService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
@@ -12,6 +13,8 @@ import java.nio.file.Files;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,6 +38,7 @@ public class McpCsatBankUploadController {
   private final McpCsatBankTickets tickets;
   private final CsatBankWiki wiki;
   private final WikiExamOriginalService originals;
+  private final WikiAnalysisMaterialService materials;
 
   @PostMapping("/mcp/csat-bank/items")
   public ResponseEntity<byte[]> items(HttpServletRequest http) throws Exception {
@@ -99,6 +103,46 @@ public class McpCsatBankUploadController {
     var saved = originals.create(title, grade, null, docType, true, file, year, month, subject);
     oauth.audit(pass.identity(), "wiki_exam_original", "wiki-originals", "ALLOW", 0);
     return ResponseEntity.ok(saved);
+  }
+
+  /** 모의고사 위키 분석 자료(워크북·예상문제 등) 파일 하나를 원본 그대로 읽는다. 다운로드 통계에는 넣지 않는다. */
+  @GetMapping("/mcp/csat-bank/wiki-materials/{id}")
+  public ResponseEntity<byte[]> wikiMaterial(HttpServletRequest http, @PathVariable Long id) {
+    var pass = adminPass(http);
+    var file = materials.getPublicDownload(id);
+    oauth.audit(pass.identity(), "wiki_analysis_material_read", "wiki-materials", "ALLOW", 0);
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_OCTET_STREAM)
+        .cacheControl(CacheControl.noStore())
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment")
+        .header("X-Content-Type-Options", "nosniff")
+        .body(file.bytes());
+  }
+
+  /** 다듬은 자료를 모의고사 위키에 넣는다. 먼저 숨김으로 들어가고, 공개는 관리자 화면에서 켠다. */
+  @PostMapping("/mcp/csat-bank/wiki-materials")
+  public ResponseEntity<?> saveWikiMaterial(
+      HttpServletRequest http,
+      @RequestParam String title,
+      @RequestParam(required = false) String description,
+      @RequestParam int grade,
+      @RequestParam int year,
+      @RequestParam String semester,
+      @RequestParam String exam,
+      @RequestParam String subject,
+      @RequestParam String filename)
+      throws Exception {
+    var pass = adminPass(http);
+    var file = new RawFile(filename, body(http));
+    var saved = materials.create(title, description, null, grade, year, semester, exam, subject, false, file);
+    oauth.audit(pass.identity(), "wiki_analysis_material", "wiki-materials", "ALLOW", 0);
+    return ResponseEntity.ok(saved);
+  }
+
+  private McpCsatBankTickets.Pass adminPass(HttpServletRequest http) {
+    var pass = pass(http);
+    if (!"ADMIN".equals(pass.identity().principal().role())) throw McpOAuth.error(403, "admin_only");
+    return pass;
   }
 
   private McpCsatBankTickets.Pass pass(HttpServletRequest http) {
