@@ -59,7 +59,7 @@ public class MainActivity extends BridgeActivity {
         WebView view = getBridge() == null ? null : getBridge().getWebView();
         boolean onError = view != null && CodiErrorPage.isShowing(view.getUrl(), getBridge().getLocalUrl());
         BackNavigation.Action action = BackNavigation.onBack(view != null && view.canGoBack(), onError);
-        if (action == BackNavigation.Action.TO_CODI) view.loadUrl(codiOrigin() + "/codi");
+        if (action == BackNavigation.Action.TO_CODI) view.loadUrl(codiOrigin() + BuildConfig.ENTRY_PATH);
         else if (action == BackNavigation.Action.GO_BACK) view.goBack();
         else moveTaskToBack(true);
     }

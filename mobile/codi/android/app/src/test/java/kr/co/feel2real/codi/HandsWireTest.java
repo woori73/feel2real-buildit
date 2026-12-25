@@ -300,4 +300,15 @@ public class HandsWireTest {
     for (String off : new String[] {"codi/a11y", "packages", "codi/risk_allowed"})
       org.junit.Assert.assertFalse(off, HandsWire.busy(off));
   }
+
+  @Test
+  public void givenMemberApp_whenTalkingToServer_thenItsOwnPackageIsCalledCodi() {
+    // given
+    String own = "kr.co.feel2real.newstart";
+    // when / then
+    org.junit.Assert.assertEquals(HandsWire.OUR_APP, HandsWire.toServer(own, own));
+    org.junit.Assert.assertEquals("com.kakao.talk", HandsWire.toServer("com.kakao.talk", own));
+    org.junit.Assert.assertEquals(own, HandsWire.fromServer(HandsWire.OUR_APP, own));
+    org.junit.Assert.assertEquals(HandsWire.OUR_APP, HandsWire.fromServer(HandsWire.OUR_APP, HandsWire.OUR_APP));
+  }
 }

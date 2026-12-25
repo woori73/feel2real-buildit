@@ -48,10 +48,9 @@ test('given the 0.4.2 launcher when resolving platform labels and package IDs th
   const strings = source(res + 'values/strings.xml');
   assert.match(strings, /name="app_name">코디<\/string>/);
   assert.match(strings, /name="title_activity_main">코디<\/string>/);
-  assert.match(source('capacitor.config.js'), /appName: '코디'/);
   assert.match(source(ios + 'Info.plist'), /<key>CFBundleDisplayName<\/key>\s*<string>코디<\/string>/);
-  assert.match(source('android/app/build.gradle'), /applicationId "kr\.co\.feel2real\.codi"/);
-  assert.match(source('capacitor.config.js'), /appId: 'kr\.co\.feel2real\.codi'/);
+  assert.match(source('android/app/build.gradle'), /applicationId member \? "kr\.co\.feel2real\.newstart" : "kr\.co\.feel2real\.codi"/);
+  assert.match(source('scripts/build-web.cjs'), /codi: \{ id: 'kr\.co\.feel2real\.codi', name: '코디', entry: '\/codi' \}/);
   const project = source('ios/App/App.xcodeproj/project.pbxproj');
   const ids = [...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map(match => match[1]);
   assert.deepEqual([...new Set(ids)], ['kr.co.feel2real.codi']);

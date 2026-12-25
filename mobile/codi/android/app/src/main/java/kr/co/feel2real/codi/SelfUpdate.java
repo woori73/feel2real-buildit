@@ -114,6 +114,10 @@ public final class SelfUpdate extends BroadcastReceiver {
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.getPackageManager().canRequestPackageInstalls();
   }
 
+  private static String name(Context context) {
+    return context.getString(R.string.app_name);
+  }
+
   private static void show() {
     Activity here = activity;
     if (here == null || bar != null) return;
@@ -128,7 +132,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     bar.setElevation(8 * dp);
     word = new TextView(here);
     word.setTextColor(Color.WHITE);
-    word.setText("코디 새 버전이 있어요");
+    word.setText(name(here) + " 새 버전이 있어요");
     bar.addView(word, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
     press = new Button(here);
     press.setText("업데이트");
@@ -180,7 +184,7 @@ public final class SelfUpdate extends BroadcastReceiver {
       File apk = new File(app.getCacheDir(), "codi-update.apk");
       try {
         if (!want.sha256.equals(download(BuildConfig.UPDATE_URL + "codi.apk", apk))) throw new IOException("다른 파일");
-        say("설치하고 있어요. 코디가 잠시 닫혀요.", false);
+        say("설치하고 있어요. 앱이 잠시 닫혀요.", false);
         install(app, apk);
       } catch (IOException | RuntimeException failed) {
         failed();
@@ -290,7 +294,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     Intent codi = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     NotificationManager notifications = context.getSystemService(NotificationManager.class);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "코디 업데이트", NotificationManager.IMPORTANCE_HIGH));
+      notifications.createNotificationChannel(new NotificationChannel(CHANNEL, name(context) + " 업데이트", NotificationManager.IMPORTANCE_HIGH));
     }
     if (Settings.canDrawOverlays(context)) {
       context.startActivity(codi);
@@ -298,7 +302,7 @@ public final class SelfUpdate extends BroadcastReceiver {
     }
     notifications.notify(CHANNEL.hashCode(), new NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(context.getApplicationInfo().icon)
-        .setContentTitle("코디가 새 버전이 됐어요")
+        .setContentTitle(name(context) + " 업데이트를 마쳤어요")
         .setContentText("누르면 다시 열려요.")
         .setAutoCancel(true)
         .setPriority(NotificationCompat.PRIORITY_HIGH)

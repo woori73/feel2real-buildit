@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">F2R 채무조정</string>
+    <string name="title_activity_main">F2R 채무조정</string>
+    <string name="package_name">kr.co.feel2real.newstart</string>
+    <string name="custom_url_scheme">kr.co.feel2real.newstart</string>
+    <string name="codi_hands_label">코디 손 (F2R 채무조정)</string>
+</resources>

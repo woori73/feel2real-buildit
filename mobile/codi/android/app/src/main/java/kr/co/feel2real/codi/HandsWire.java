@@ -181,6 +181,17 @@ final class HandsWire {
 
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
   /** 코디 손(:hands)이 떠 있는 코디에게 「지금 일한다」고 알리는 방송(코디 앱 안에서만, 화면 내용 없음). */
+  /** 서버가 우리 앱을 부르는 이름. 채무조정앱은 패키지가 다르지만 서버와는 이 이름으로 주고받는다. */
+  static final String OUR_APP = "kr.co.feel2real.codi";
+
+  static String toServer(String pkg, String own) {
+    return own.equals(pkg) ? OUR_APP : pkg;
+  }
+
+  static String fromServer(String pkg, String own) {
+    return OUR_APP.equals(pkg) ? own : pkg;
+  }
+
   static final String BUSY = "kr.co.feel2real.codi.HANDS_BUSY";
 
   /** 초록 고리를 켤 명령인가: 움직이거나 화면을 볼 때. 연결 확인·앱 목록은 아니다. */
