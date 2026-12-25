@@ -83,6 +83,8 @@
 
 ## 코디 최우선 원칙 (원장 확정 2026-12-07)
 
+코디가 잘못하면 규칙·금지·대본을 붙이지 말고 원인(데이터·도구·기억)을 고친다. 지시문 금지어 증가·크기 2% 초과는 codi-guard CI가 막으며, 우회는 원장 승인 라벨(owner-approved-codi-limit)로만 한다.
+
 코디 앱·코디 도구·코디 프롬프트·코디 관련 지시문을 쓰거나 고치기 전에 반드시 읽는다:
 [docs/codi/CODI_REBUILD_r1.md](docs/codi/CODI_REBUILD_r1.md) · [docs/codi/CODI_RETRO_r1.md](docs/codi/CODI_RETRO_r1.md) · [docs/codi/CODI_RELATIONSHIP_r1.md](docs/codi/CODI_RELATIONSHIP_r1.md)
 
