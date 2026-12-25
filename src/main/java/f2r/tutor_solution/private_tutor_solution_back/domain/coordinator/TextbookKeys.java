@@ -241,25 +241,49 @@ class TextbookKeys {
     String model = said.replaceAll("\\s", "");
     if ("확인필요".equals(model)) return CHECK;
     if (student.isEmpty()) return WRONG.equals(model) ? WRONG : CHECK;
-    Set<String> right = choices(answer);
-    if (right != null) {
-      Set<String> chosen = choices(student);
-      return chosen == null ? CHECK : right.equals(chosen) ? RIGHT : WRONG;
-    }
     if (written(answer).equals(written(student))) return RIGHT;
+    Set<String> right = choices(answer);
+    Set<String> chosen = right == null ? null : choices(student);
+    if (chosen != null) {
+      if (right.equals(chosen) || marks(right).equals(marks(chosen))) return RIGHT;
+      return digits(right) == digits(chosen) ? WRONG : CHECK; // 번호로 묻는데 기호로 쓴 답은 가리지 않는다
+    }
+    // 고르는 답을 다르게 적은 것(13, 잘 안 보임)은 틀렸다고 하지 않는다. 기호 자리에 낱말을 쓴 것(a → the)은 판정을 따른다.
+    if (right != null && WRONG.equals(model) && (digits(right) || !student.matches("[A-Za-z' ]{2,}"))) return CHECK;
     return RIGHT.equals(model) ? RIGHT : WRONG.equals(model) ? WRONG : CHECK;
   }
 
-  /** ③ · 3번 · 1,4 · b · O 처럼 고르는 답이면 고른 것의 묶음, 아니면 null. */
+  /**
+   * ③ · 3번 · 1,4 · b · O 처럼 고르는 답이면 고른 것의 묶음, 아니면 null.
+   * 순서나 짝이 있는 답((1) F (2) T · T, F, T · b, A)은 묶음으로 보면 뒤바뀐 답도 맞게 되므로 고르는 답으로 치지 않는다.
+   */
   private static Set<String> choices(String answer) {
     var out = new TreeSet<String>();
-    String text = Normalizer.normalize(answer.replaceAll("[①-⑨]", " $0 "), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace("번", " ").strip();
+    String text = Normalizer.normalize(answer.replaceAll("[①-⑨]", " $0 "), Normalizer.Form.NFKC).replace("번", " ").strip();
     for (String part : text.split("[\\s,·/&+()]+")) {
       if (part.isEmpty()) continue;
-      if (!part.matches("[0-9a-z]")) return null;
-      out.add(part);
+      if (!part.matches("[0-9a-zA-Z]") || !out.add(part)) return null;
     }
-    return out.isEmpty() ? null : out;
+    boolean paired = out.stream().map(TextbookKeys::kind).distinct().count() > 1;
+    boolean trueFalse = out.size() > 1 && out.stream().allMatch(one -> "OXTF".contains(one.toUpperCase(Locale.ROOT)));
+    if (out.isEmpty() || paired || trueFalse) return null;
+    return new TreeSet<>(out.stream().map(one -> one.toLowerCase(Locale.ROOT)).toList());
+  }
+
+  private static int kind(String one) {
+    char c = one.charAt(0);
+    return Character.isDigit(c) ? 0 : Character.isLowerCase(c) ? 1 : 2;
+  }
+
+  private static boolean digits(Set<String> chosen) {
+    return Character.isDigit(chosen.iterator().next().charAt(0));
+  }
+
+  /** 맞음 표시 T·O·0, 틀림 표시 F·X는 같은 뜻으로 본다. */
+  private static Set<String> marks(Set<String> chosen) {
+    if (chosen.size() != 1) return chosen;
+    String one = chosen.iterator().next();
+    return "to0".contains(one) ? Set.of("o") : "fx".contains(one) ? Set.of("x") : chosen;
   }
 
   private static String written(String answer) {
