@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.wikianalysis.service.WikiAnalysisMaterialService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.service.WikiExamOriginalService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService;
@@ -59,8 +60,10 @@ class McpCsatBankUploadTest {
 
   private final WikiExamOriginalService originals = mock(WikiExamOriginalService.class);
 
+  private final WikiAnalysisMaterialService materials = mock(WikiAnalysisMaterialService.class);
+
   private McpCsatBankUploadController controller() {
-    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals);
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials);
   }
 
   private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
@@ -180,6 +183,52 @@ class McpCsatBankUploadTest {
         "t", 1, "QUESTION", "MATH", 2026, 3, "a.pdf"));
     assertEquals(403, e.getStatusCode().value());
     verifyNoInteractions(originals);
+  }
+
+  @Test
+  void givenAdminTicket_whenReadWikiMaterial_thenOriginalBytes() {
+    // given: 관리자 연결의 표와 위키에 있는 HTML 워크북
+    String ticket = tickets.issue(ADMIN);
+    byte[] html = "<html>workbook</html>".getBytes();
+    when(materials.getPublicDownload(80L))
+        .thenReturn(new WikiAnalysisMaterialService.DownloadFile(html, "workbook.html", "text/html"));
+    // when
+    var out = controller().wikiMaterial(request("/mcp/csat-bank/wiki-materials/80", ticket, null, new byte[0]), 80L);
+    // then: 화면으로 열리지 않는 형태로 원본 bytes 그대로 온다
+    assertEquals(200, out.getStatusCode().value());
+    assertArrayEquals(html, out.getBody());
+    assertEquals("application/octet-stream", String.valueOf(out.getHeaders().getContentType()));
+    assertEquals("attachment", out.getHeaders().getFirst("Content-Disposition"));
+  }
+
+  @Test
+  void givenAdminTicket_whenSaveWikiMaterial_thenHidden() throws Exception {
+    // given
+    String ticket = tickets.issue(ADMIN);
+    byte[] pdf = "%PDF-fake".getBytes();
+    // when
+    var out = controller().saveWikiMaterial(request("/mcp/csat-bank/wiki-materials", ticket, "application/octet-stream", pdf),
+        "2026 고1 3월 워크북", "설명", 1, 2026, "1학기", "3월 전국연합학력평가", "영어", "g1-03.pdf");
+    // then: 숨김(visible=false)으로 등록된다
+    assertEquals(200, out.getStatusCode().value());
+    verify(materials).create(eq("2026 고1 3월 워크북"), eq("설명"), isNull(), eq(1), eq(2026), eq("1학기"),
+        eq("3월 전국연합학력평가"), eq("영어"), eq(false),
+        argThat(file -> "g1-03.pdf".equals(file.getOriginalFilename()) && file.getSize() == pdf.length));
+  }
+
+  @Test
+  void givenTutorOrWrongTicket_whenWikiMaterial_thenRejected() {
+    // given: 관리자가 아닌 표와 틀린 표
+    String tutor = tickets.issue(CLAUDE);
+    // when
+    var forbidden = assertThrows(ResponseStatusException.class, () -> controller().wikiMaterial(
+        request("/mcp/csat-bank/wiki-materials/80", tutor, null, new byte[0]), 80L));
+    var unauthorized = assertThrows(ResponseStatusException.class, () -> controller().wikiMaterial(
+        request("/mcp/csat-bank/wiki-materials/80", "wrong", null, new byte[0]), 80L));
+    // then
+    assertEquals(403, forbidden.getStatusCode().value());
+    assertEquals(401, unauthorized.getStatusCode().value());
+    verifyNoInteractions(materials);
   }
 
   @Test
