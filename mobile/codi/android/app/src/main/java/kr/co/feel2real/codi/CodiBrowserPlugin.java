@@ -16,6 +16,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.webkit.CookieManager;
 import android.webkit.JsResult;
 import android.webkit.ValueCallback;
@@ -31,6 +32,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -60,9 +64,6 @@ public class CodiBrowserPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private String origin;
     private String script;
-    /** 화면을 나눌 때 브라우저가 차지하는 높이. 나머지 아래쪽에 대화와 승인 카드가 보인다. */
-    private static final float SPLIT = 0.62f;
-
     private FrameLayout layer;
     private FrameLayout pages;
     private WebView web;
@@ -73,6 +74,10 @@ public class CodiBrowserPlugin extends Plugin {
     private String notice;
     private long touchedAt;
     private boolean full;
+    /** 화면 자판이 가린 높이. 0이면 자판이 없다. */
+    private int keyboard;
+    private final ViewTreeObserver.OnGlobalFocusChangeListener refocused = (before, now) -> fit();
+    private final View.OnLayoutChangeListener resized = (v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) main.post(this::fit); };
     private TextView address;
     private boolean loading;
 
@@ -272,7 +277,14 @@ public class CodiBrowserPlugin extends Plugin {
         ViewGroup root = getActivity().findViewById(android.R.id.content);
         layer = new FrameLayout(getContext());
         layer.setBackgroundColor(Color.WHITE);
-        layer.setFitsSystemWindows(true);
+        // 위쪽 상태 표시줄만큼만 띄운다. 자판 높이는 빈칸으로 넣지 않고 창 높이를 줄이는 데 쓴다(fit).
+        ViewCompat.setOnApplyWindowInsetsListener(layer, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, full ? bars.bottom : 0);
+            keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            main.post(this::fit);
+            return insets;
+        });
         layer.setElevation(dp(16));
         LinearLayout column = new LinearLayout(getContext());
         column.setOrientation(LinearLayout.VERTICAL);
@@ -289,9 +301,9 @@ public class CodiBrowserPlugin extends Plugin {
         bar.addView(address, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         full = false;
         // 본인인증처럼 사용자가 직접 한 뒤 한 번 누르면 코디가 지금 화면을 읽고 이어 한다.
-        bar.addView(button("다 했어요", v -> { resize(root, false); notifyListeners("userDone", new JSObject()); }));
+        bar.addView(button("다 했어요", v -> { resize(false); notifyListeners("userDone", new JSObject()); }));
         Button size = button("크게", null);
-        size.setOnClickListener(v -> { resize(root, !full); size.setText(full ? "나눠 보기" : "크게"); });
+        size.setOnClickListener(v -> { resize(!full); size.setText(full ? "나눠 보기" : "크게"); });
         bar.addView(size);
         bar.addView(button("닫기", v -> close()));
         column.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -302,7 +314,11 @@ public class CodiBrowserPlugin extends Plugin {
         pages.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         column.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         layer.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, splitHeight(root)));
+        root.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            BrowserScript.panelHeight(root.getHeight(), 0, false, false)));
+        root.addOnLayoutChangeListener(resized);
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener(refocused);
+        ViewCompat.requestApplyInsets(layer);
     }
 
     private Button button(String text, View.OnClickListener pressed) {
@@ -315,16 +331,21 @@ public class CodiBrowserPlugin extends Plugin {
         return button;
     }
 
-    private static int splitHeight(ViewGroup root) {
-        return root.getHeight() > 0 ? Math.round(root.getHeight() * SPLIT) : ViewGroup.LayoutParams.MATCH_PARENT;
-    }
-
     /** 브라우저를 화면 가득(글을 넣을 때) 또는 위쪽만(대화를 볼 때) 차지하게 한다. */
-    private void resize(ViewGroup root, boolean whole) {
+    private void resize(boolean whole) {
         if (layer == null) return;
         full = whole;
+        ViewCompat.requestApplyInsets(layer);
+        fit();
+    }
+
+    /** 자판이 올라오면 지금 글을 쓰는 쪽(대화 또는 웹 페이지)이 보이게 창 높이를 맞춘다. */
+    private void fit() {
+        if (layer == null || !(layer.getParent() instanceof ViewGroup)) return;
+        int height = BrowserScript.panelHeight(((ViewGroup) layer.getParent()).getHeight(), keyboard, full, getBridge().getWebView().hasFocus());
         ViewGroup.LayoutParams params = layer.getLayoutParams();
-        params.height = whole ? ViewGroup.LayoutParams.MATCH_PARENT : splitHeight(root);
+        if (params.height == height) return;
+        params.height = height;
         layer.setLayoutParams(params);
     }
 
@@ -457,7 +478,10 @@ public class CodiBrowserPlugin extends Plugin {
         if (layer == null) return;
         CookieManager.getInstance().flush();
         closeWindows();
-        ((ViewGroup) layer.getParent()).removeView(layer);
+        ViewGroup root = (ViewGroup) layer.getParent();
+        root.removeOnLayoutChangeListener(resized);
+        root.getViewTreeObserver().removeOnGlobalFocusChangeListener(refocused);
+        root.removeView(layer);
         web.destroy();
         layer = null;
         web = null;
@@ -465,6 +489,7 @@ public class CodiBrowserPlugin extends Plugin {
         notice = null;
         address = null;
         loading = false;
+        keyboard = 0;
     }
 
     @Override
