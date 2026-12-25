@@ -19,7 +19,7 @@ class JipijigiFirstTest {
     // given
     var rule = NewstartKnowledgeItemResponse.builder().title("지역공제 하나만 적용").sourceType("CASE").status("ACTIVE")
         .sourceDate(LocalDate.of(2026, 10, 8)).content("상담 25번 회원은 생계비 공제로 1,384만원을 받았다").build();
-    when(retrieval.retrieveForQuestion("지역공제와 생계비 공제 둘 다 되나요", 105))
+    when(retrieval.retrieveForQuestion("지역공제와 생계비 공제 둘 다 되나요", 108))
         .thenReturn(List.of(McpNewstartToolsTest.consult(), rule));
     // when
     var found = first.look("지역공제와 생계비 공제 둘 다 되나요", "");

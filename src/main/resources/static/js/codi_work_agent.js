@@ -284,11 +284,12 @@
   const presence = $('codiPresence');
   // 입력창 위 다음 지시 추천. 누르면 입력창만 채운다(codi_next_steps.js).
   let personal = false;
+  const memberChat = () => $('codiChat')?.dataset?.member === 'true';
   function nextSteps(list, useDefaults = false) {
     const steps = window.codiNextSteps;
     if (!steps) return;
     // 빈 대화의 첫 화면 추천은 starters(학원이면 「회의 녹음해서 정리」 포함), 답 뒤 추천은 그 답의 것만.
-    steps.render($('codiNextSteps'), useDefaults && steps.starters ? steps.starters(list, personal) : steps.pick(list, []), input);
+    steps.render($('codiNextSteps'), useDefaults && steps.starters ? steps.starters(list, personal, memberChat()) : steps.pick(list, []), input);
   }
   let currentTurn;
   function resetLog() {
@@ -412,7 +413,7 @@
     renderPhotos();
     photoToggle.setAttribute('aria-expanded', 'false');
     photoPanel.hidden = true;
-    input.placeholder = '코디에게 말하기';
+    input.placeholder = memberChat() ? '지피지기에게 묻기' : '코디에게 말하기';
   }
   // elapsedMs: 서버가 알려 준 이 턴의 경과 시간(다시 붙을 때). step: 지금 하는 단계 이름(서버 고정 문구).
   function runCard(on, elapsedMs = 0, step = '') {

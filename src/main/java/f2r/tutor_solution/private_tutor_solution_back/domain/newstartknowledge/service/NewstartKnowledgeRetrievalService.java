@@ -68,7 +68,34 @@ public class NewstartKnowledgeRetrievalService {
         };
 
         var candidates = knowledgeRepository.findAll(spec, PageRequest.of(0, Math.min(MAX_CANDIDATES, safe * 20))).getContent();
-        return rank(candidates, keywords, weights, safe).stream().map(this::toResponse).toList();
+        Specification<NewstartKnowledgeItem> ownerSpec = (root, query, cb) -> {
+            List<Predicate> predicates = evidencePredicates(root, cb);
+            predicates.add(cb.equal(root.get("category"), OWNER_RULE));
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        var owner = ownerRules(knowledgeRepository.findAll(ownerSpec, PageRequest.of(0, MAX_CANDIDATES)).getContent(), keywords, weights);
+        return java.util.stream.Stream.concat(owner.stream(),
+                        rank(candidates, keywords, weights, safe + owner.size()).stream().filter(i -> !owner.contains(i)))
+                .limit(safe).map(this::toResponse).toList();
+    }
+
+    /** 원장이 직접 정리한 상담 기준. 답이 자료끼리 다를 때 가장 먼저 보는 자료다. */
+    static final String OWNER_RULE = "새출발 원장 기준";
+    static final int OWNER_FIRST = 2;
+
+    /**
+     * 질문 낱말이 제목에 든 원장 기준을 앞자리에 둔다(원장 실사용 2026-12-25: 「부실차주는 재산이 어디까지 공제되나요」에
+     * 제목이 「지역별·생계비 공제」인 원장 기준이 카페 질문 글들에 밀려 답에 쓰이지 않았다).
+     */
+    static List<NewstartKnowledgeItem> ownerRules(List<NewstartKnowledgeItem> items, String[] keywords, int[] weights) {
+        return rank(items.stream().filter(i -> OWNER_RULE.equals(i.getCategory()))
+                .filter(i -> java.util.Arrays.stream(keywords).anyMatch(k -> k.length() >= 2 && contains(headline(i), k)))
+                .toList(), keywords, weights, OWNER_FIRST);
+    }
+
+    /** 「[비대면상담 원장기준] 2. 지역별·생계비 공제」에서 모든 제목에 똑같이 붙는 앞머리를 뺀 글. */
+    private static String headline(NewstartKnowledgeItem item) {
+        return item.getTitle() == null ? "" : item.getTitle().replaceFirst("^\\[[^\\]]*\\]\\s*", "");
     }
 
     /** 맞은 칸마다 주는 점수. */
@@ -141,8 +168,17 @@ public class NewstartKnowledgeRetrievalService {
             if (contains(item.getCategory(), kw)) points += 1;
             if (contains(item.getContent(), kw)) points += 1;
             score += points * weights[k];
+            if (organized(item) && contains(item.getTitle(), kw)) score += weights[k];
         }
         return score;
+    }
+
+    /** 카페에 올라온 질문·댓글 그대로가 아니라 정리하거나 확인한 자료인가. 제목이 맞은 낱말만큼 조금 더 앞에 둔다. */
+    private static boolean organized(NewstartKnowledgeItem item) {
+        return item.getSourceType() != null && switch (item.getSourceType()) {
+            case CAFE_ARTICLE, CAFE_COMMENT, CHAT_DISCOVERY, REQUEST_DISCOVERY -> false;
+            default -> true;
+        };
     }
 
     private static boolean contains(String text, String keyword) {

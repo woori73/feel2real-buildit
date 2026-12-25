@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JipijigiFirst {
-  static final int ITEMS = 5;
+  static final int ITEMS = 8;
   static final int BODY = 1200;
   private static final Pattern TOPIC = Pattern.compile(
       "채무|부채|빚|감면|연체|새출발|신복위|신용회복|워크아웃|회생|파산|면책|압류|추심|실효|약정|임시안|확정안|부실|공제|재산|최우선변제|담보|대출"
