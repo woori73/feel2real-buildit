@@ -39,6 +39,43 @@ class CodiMemberGateTest {
     assertThat(gate.allows(null)).isFalse();
   }
 
+  @Test void givenAdmin_whenComingThroughTheMemberApp_thenSeesWhatMembersSee() throws Exception {
+    // given: 회원 앱이 첫 화면을 열어 표시가 남는다
+    var admin = new AuthenticatedPrincipal(1L, "admin", "ADMIN");
+    var access = new CodiAppAccess(mock(AcademyAssistantAdapter.class), Set.of()).members(gate(true));
+    var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
+    var opened = new org.springframework.mock.web.MockHttpServletRequest();
+    opened.addHeader("User-Agent", "Mozilla/5.0 CodiApp/login1");
+    var response = new MockHttpServletResponse();
+    try {
+      org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+          new org.springframework.web.context.request.ServletRequestAttributes(opened));
+      pages.enter(null, true, response, new ExtendedModelMap());
+      // when: 로그인하고 돌아온 요청
+      var back = new org.springframework.mock.web.MockHttpServletRequest();
+      back.setCookies(response.getCookie(CodiMemberGate.VIEW));
+      org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+          new org.springframework.web.context.request.ServletRequestAttributes(back));
+      // then
+      assertThat(pages.enter(admin, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_home");
+      assertThat(access.workspace(admin)).isEqualTo(CodiAppAccess.PERSONAL);
+      assertThat(gate(true).preview(admin)).isTrue();
+      assertThat(gate(true).preview(member)).isFalse();
+      // 답은 뒤 작업에서 만든다: 표시가 따라간다
+      var jobs = new CodiTurnJobs();
+      var seen = new java.util.concurrent.CompletableFuture<Boolean>();
+      jobs.start(new CodiTurnJobs.Key(1L, 0L, java.util.UUID.randomUUID()), activity -> {
+        seen.complete(gate(true).preview(admin));
+        return null;
+      });
+      assertThat(seen.get(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    } finally {
+      org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    }
+    // 표시가 없는 곳(코디 앱·웹)에서는 지금처럼 원장용
+    assertThat(pages.enter(admin, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/codi");
+  }
+
   @Test void givenSwitchOff_whenMemberAsks_thenClosed() {
     // given / when / then
     assertThat(gate(false).allows(member)).isFalse();
