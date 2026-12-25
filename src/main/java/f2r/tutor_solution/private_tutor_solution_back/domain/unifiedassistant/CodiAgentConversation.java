@@ -731,7 +731,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String phoneProfile = phoneSurveys == null ? "" : phoneSurveys.note(p.userId());
       // 카페 감사회원: 채무조정 질문이면 서버가 먼저 지피지기를 찾아 맥락에 넣고, 찾아본 자료를 답 아래에 적는다.
       var found = jipijigi(p, body, question, history);
-      String situation = phoneProfile + found.note() + turnContext(alerts, memory, body, mcp.phoneHelper(active))
+      // 도구가 이어진 회원 턴이면 금감원·새출발기금 신청을 앱 안 브라우저로 열게 한 줄 붙인다.
+      String siteHint = active != null && memberTurn(p, academy, body)
+          ? f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.SiteGuides.hint(question) : "";
+      String situation = phoneProfile + found.note() + siteHint + turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
