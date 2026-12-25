@@ -1412,6 +1412,32 @@ index 0000000..a2ef8cd
 +
 +    private static Regex Rule(string pattern) => new(pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
 +}
+diff --git a/windows/src/Benson.Core/Codi/MenuShortcut.cs b/windows/src/Benson.Core/Codi/MenuShortcut.cs
+new file mode 100644
+index 0000000..cf0a208
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/MenuShortcut.cs
+@@ -0,0 +1,20 @@
++namespace Benson.Core.Codi;
++
++/// <summary>Which program a start menu shortcut opens. Seen in real use (2026-12-25): 한글 2007 could not be opened by any name.</summary>
++public static class MenuShortcut
++{
++    /// <summary>
++    /// Old installers (MSI) point the shortcut at a picture in Windows\\Installer, so the real program is asked from the installer.
++    /// Programs outside Program Files (C:\\HNC) are taken only from the start menu of all users, which only an administrator can change.
++    /// </summary>
++    public static string? Program(string? target, string? installed, bool allUsersMenu, string windowsDir, Func<string, bool> trusted)
++    {
++        string? program = string.IsNullOrWhiteSpace(installed) ? target : installed;
++        if (string.IsNullOrWhiteSpace(program)) return null;
++        if (trusted(program)) return program;
++        bool local = program.Length > 3 && char.IsAsciiLetter(program[0]) && program[1] == ':' && program[2] == '\\'
++            && program.IndexOf(':', 2) < 0 && !program.Contains("..", StringComparison.Ordinal) && !program.Any(char.IsControl);
++        return allUsersMenu && local && program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
++            && !program.StartsWith(windowsDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) ? program : null;
++    }
++}
 diff --git a/windows/src/Benson.Core/Codi/NotepadGuard.cs b/windows/src/Benson.Core/Codi/NotepadGuard.cs
 new file mode 100644
 index 0000000..16f023b
@@ -2899,6 +2925,40 @@ index 0000000..cb044cc
 +    [Test]
 +    public void GivenTheKoreanPrompt_WhenAnswering_ThenTheAnswerComesFirstAndIsNotRevised() =>
 +        Assert.That(JarvisPrompts.WindowsSystemPrompt, Does.Contain("never change your mind inside a reply"));
++}
+diff --git a/windows/src/Benson.Tests/MenuShortcutTests.cs b/windows/src/Benson.Tests/MenuShortcutTests.cs
+new file mode 100644
+index 0000000..74bc876
+--- /dev/null
++++ b/windows/src/Benson.Tests/MenuShortcutTests.cs
+@@ -0,0 +1,28 @@
++using Benson.Core.Codi;
++using NUnit.Framework;
++
++namespace Benson.Tests;
++
++public class MenuShortcutTests
++{
++    private const string Icon = @"C:\Windows\Installer\{90120000}\HwpIcon.exe";
++
++    [TestCase(Icon, @"C:\Program Files (x86)\Hnc\Hwp70\Hwp.exe", false, @"C:\Program Files (x86)\Hnc\Hwp70\Hwp.exe")]
++    [TestCase(Icon, @"C:\HNC\Hwp70\Hwp.exe", true, @"C:\HNC\Hwp70\Hwp.exe")]
++    [TestCase(@"C:\HNC\Hwp70\Hwp.exe", null, true, @"C:\HNC\Hwp70\Hwp.exe")]
++    [TestCase(@"C:\HNC\Hwp70\Hwp.exe", null, false, null)]
++    [TestCase(Icon, null, true, null)]
++    [TestCase(@"\\server\share\a.exe", null, true, null)]
++    [TestCase(@"C:\HNC\..\Windows\a.exe", null, true, null)]
++    [TestCase(@"C:\HNC\help.chm", null, true, null)]
++    [TestCase("", null, true, null)]
++    public void GivenAShortcutInTheStartMenu_WhenOpened_ThenTheRealProgramIsFound(string target, string? installed, bool allUsers, string? expected)
++    {
++        // given
++        bool Trusted(string path) => path.StartsWith(@"C:\Program Files", StringComparison.OrdinalIgnoreCase);
++        // when
++        string? program = MenuShortcut.Program(target, installed, allUsers, @"C:\Windows", Trusted);
++        // then
++        Assert.That(program, Is.EqualTo(expected));
++    }
 +}
 diff --git a/windows/src/Benson.Tests/NameCheckTests.cs b/windows/src/Benson.Tests/NameCheckTests.cs
 index 93344c9..cc73001 100644
@@ -5665,6 +5725,47 @@ index 3c4127f..0c8a490 100644
        <Link>Resources/AppIcon.ico</Link>
        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+diff --git a/windows/src/Benson.Windows/Hands/InstalledProgram.cs b/windows/src/Benson.Windows/Hands/InstalledProgram.cs
+new file mode 100644
+index 0000000..41b387b
+--- /dev/null
++++ b/windows/src/Benson.Windows/Hands/InstalledProgram.cs
+@@ -0,0 +1,35 @@
++using System.Runtime.InteropServices;
++using System.Text;
++
++namespace Benson.Windows.Hands;
++
++/// <summary>Asks the Windows installer which program an old (advertised) shortcut opens.</summary>
++internal static class InstalledProgram
++{
++    private const int Local = 3;
++
++    public static string? Of(string shortcut)
++    {
++        try
++        {
++            var product = new StringBuilder(39);
++            var feature = new StringBuilder(39);
++            var component = new StringBuilder(39);
++            if (MsiGetShortcutTarget(shortcut, product, feature, component) != 0) return null;
++            uint size = 1024;
++            var path = new StringBuilder((int)size);
++            int state = MsiGetComponentPath(product.ToString(), component.ToString(), path, ref size);
++            return state == Local && path.Length > 0 ? path.ToString() : null;
++        }
++        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or ArgumentException)
++        {
++            return null;
++        }
++    }
++
++    [DllImport("msi.dll", CharSet = CharSet.Unicode, EntryPoint = "MsiGetShortcutTargetW")]
++    private static extern uint MsiGetShortcutTarget(string shortcut, StringBuilder product, StringBuilder feature, StringBuilder component);
++
++    [DllImport("msi.dll", CharSet = CharSet.Unicode, EntryPoint = "MsiGetComponentPathW")]
++    private static extern int MsiGetComponentPath(string product, string component, StringBuilder path, ref uint size);
++}
 diff --git a/windows/src/Benson.Windows/Hands/NewBrowserWindow.cs b/windows/src/Benson.Windows/Hands/NewBrowserWindow.cs
 new file mode 100644
 index 0000000..0d18f81
@@ -6077,7 +6178,7 @@ index 0000000..9e26ac2
 +    private static partial bool GetLastInputInfo(ref LastInput info);
 +}
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs b/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs
-index 5673c48..c47280b 100644
+index 5673c48..8585645 100644
 --- a/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs
 +++ b/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs
 @@ -8,6 +8,7 @@ using System.Text;
@@ -6115,7 +6216,7 @@ index 5673c48..c47280b 100644
          if (raw.Length == 0 || raw.Contains('\0'))
          {
              return new ToolExecResult(false, "Invalid application name");
-@@ -1255,7 +1256,7 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
+@@ -1255,15 +1256,16 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
                  if (stem.Contains("uninstall", StringComparison.Ordinal)) continue;
                  bool isExact = stem == normCan || stem == normRaw;
                  bool isPrefix = !isExact && prefixMatchTarget is null &&
@@ -6124,6 +6225,38 @@ index 5673c48..c47280b 100644
                                   (normRaw.Length >= 3 && stem.StartsWith(normRaw, StringComparison.Ordinal)));
                  if (!isExact && !isPrefix) continue;
  
+-                string? target = ResolveShortcutTarget(lnk);
+-                if (!IsAllowedTrustedExePath(target, out string fullTarget))
+-                {
+-                    continue;
+-                }
++                bool allUsers = !string.IsNullOrEmpty(commonStart) && lnk.StartsWith(commonStart, StringComparison.OrdinalIgnoreCase);
++                string? program = MenuShortcut.Program(ResolveShortcutTarget(lnk), InstalledProgram.Of(lnk), allUsers,
++                    Environment.GetFolderPath(Environment.SpecialFolder.Windows), path => IsAllowedTrustedExePath(path, out _));
++                if (program is null || !File.Exists(program)) continue;
++                string fullTarget = Path.GetFullPath(program);
++                if (!IsAllowedTrustedExePath(fullTarget, out _)) FromAllUsersMenu.TryAdd(fullTarget, 0);
+                 if (isExact) return fullTarget;
+                 prefixMatchTarget = fullTarget;
+             }
+@@ -1361,7 +1363,16 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
+     }
+ 
+     private static bool IsAllowedLaunchExePath(string? candidate, out string fullPath) =>
+-        IsAllowedTrustedExePath(candidate, out fullPath) || IsWindowsExplorerPath(candidate, out fullPath);
++        IsAllowedTrustedExePath(candidate, out fullPath) || IsWindowsExplorerPath(candidate, out fullPath) || IsFromAllUsersMenu(candidate, out fullPath);
++
++    /// <summary>Programs outside Program Files that the start menu of all users opens.</summary>
++    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> FromAllUsersMenu = new(StringComparer.OrdinalIgnoreCase);
++
++    private static bool IsFromAllUsersMenu(string? candidate, out string fullPath)
++    {
++        fullPath = candidate ?? string.Empty;
++        return fullPath.Length > 0 && FromAllUsersMenu.ContainsKey(fullPath) && File.Exists(fullPath);
++    }
+ 
+     private static bool IsWindowsExplorerPath(string? candidate, out string fullPath)
+     {
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
 index 55d73e4..408803a 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
