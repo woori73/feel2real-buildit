@@ -272,7 +272,19 @@ public class AssistantRoomService {
     if (found.isEmpty()) return List.of();
     var names = rosterNames(room.getOwnerUserId());
     return found.stream().map(AssistantRoomService::view)
-        .map(p -> p.withBody(McpRedaction.maskNames(McpRedaction.withoutRoomLinks(p.body()), names))).toList();
+        .map(p -> p.withBody(hideNames(McpRedaction.withoutRoomLinks(p.body()), names))).toList();
+  }
+
+  /**
+   * 학생 이름 가리기. 휴대폰 알림(「[알림]」)은 사람이 고쳐 쓴 글이 아니어서 「김하늘」을 「하늘」이라고만 적은 것도 가린다.
+   * 다른 글은 「지원」·「수정」 같은 보통 낱말이 가려지지 않게 성까지 붙은 이름만 가린다.
+   */
+  static String hideNames(String body, List<String> names) {
+    if (!body.startsWith("[알림]")) return McpRedaction.maskNames(body, names);
+    var withGiven = new java.util.ArrayList<>(names);
+    names.stream().filter(Objects::nonNull).map(n -> n.replaceAll("\\s+", "")).filter(n -> n.length() == 3)
+        .map(n -> n.substring(1)).forEach(withGiven::add);
+    return McpRedaction.maskNames(body, withGiven);
   }
 
   /** MCP로 연결한 외부 AI의 글. clientName은 서버가 연결 기록에서 읽은 이름(대조용). */
@@ -331,7 +343,7 @@ public class AssistantRoomService {
   private PostView post(AssistantRoom room, String requestId, String label,
       AssistantRoomPost.AuthorKind kind, String clientName, String rawBody, Long replyTo, Long linkId) {
     String request = requestId(requestId);
-    String body = McpRedaction.maskNames(clean(rawBody, BODY_LIMIT, "글", true), rosterNames(room.getOwnerUserId()));
+    String body = hideNames(clean(rawBody, BODY_LIMIT, "글", true), rosterNames(room.getOwnerUserId()));
     var existing = posts.findByRoomIdAndRequestId(room.getId(), request);
     if (existing.isPresent()) return same(existing.get(), label, kind, body, replyTo);
     if (!room.isOpen()) throw new ResponseStatusException(HttpStatus.CONFLICT, "닫힌 비서방에는 글을 올릴 수 없습니다.");
