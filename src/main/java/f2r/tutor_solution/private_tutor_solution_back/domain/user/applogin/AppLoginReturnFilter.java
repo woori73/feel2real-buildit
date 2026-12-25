@@ -43,7 +43,7 @@ public class AppLoginReturnFilter extends OncePerRequestFilter {
   protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
       throws ServletException, IOException {
     var mark = WebUtils.getCookie(req, AppLoginController.MARK_COOKIE);
-    if (mark != null && "1".equals(mark.getValue()) && loggedIn(req)) {
+    if (mark != null && ("1".equals(mark.getValue()) || AppLoginController.MEMBER.equals(mark.getValue())) && loggedIn(req)) {
       res.sendRedirect("/auth/app-login/finish");
       return;
     }

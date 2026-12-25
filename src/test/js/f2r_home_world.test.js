@@ -49,8 +49,17 @@ test('Given 홈 첫 화면, When 다시 보기 버튼을 보면, Then 처음엔 
   // then
   assert.ok(at > 0, '다시 보기 버튼');
   assert.match(tag, /hidden/);
-  assert.match(tag, /세계관 영상 다시 보기/);
+  assert.match(tag, /세계관 영상 보기/);
   assert.ok(Math.abs(at - html.indexOf('data-codi-skip-intro')) < 300, '건너뛰고 코디 켜기 옆');
+});
+
+test('Given 홈 템플릿, When 세계관 영상 칸을 보면, Then 저절로 여는 표시가 없다(눌러야 열린다)', () => {
+  // given
+  const html = fs.readFileSync(path.join(root, 'src/main/resources/templates/public/landing_codi.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src/main/resources/static/js/f2r_home_world.js'), 'utf8');
+  // when / then
+  assert.doesNotMatch(html, /data-world-auto/);
+  assert.match(js, /hasAttribute\('data-world-auto'\) && shouldShow\(/);
 });
 
 test('Given 음소거 여부, When 소리 버튼 글자를 정하면, Then 음소거면 소리 켜기, 아니면 소리 끄기', () => {

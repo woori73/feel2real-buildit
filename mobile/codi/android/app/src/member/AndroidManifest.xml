@@ -23,6 +23,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 브라우저에서 네이버 로그인을 마치면 이 앱으로 돌아온다(운영자앱의 codi://login 과 다른 이름). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="f2rnewstart" android:host="login" />
+            </intent-filter>
         </activity>
         <receiver android:name=".CodiWidgetProvider" tools:node="remove" />
         <receiver android:name=".AppDrawerWidget" tools:node="remove" />

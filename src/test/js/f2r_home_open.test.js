@@ -1,0 +1,35 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { openFor } = require('../../main/resources/static/js/f2r_home_open.js');
+
+test('Given 접힌 칸 안의 주소, When 그 주소로 들어오면, Then 칸을 펴고 그 요소를 돌려준다', () => {
+  // given
+  const fold = { open: false };
+  const el = { closest: () => fold };
+  const doc = { getElementById: (id) => (id === 'short-5' ? el : null) };
+  // when
+  const got = openFor(doc, '#short-5');
+  // then
+  assert.equal(got, el);
+  assert.equal(fold.open, true);
+});
+
+test('Given 접힌 칸 밖이거나 없는 주소, When 열려고 하면, Then 아무 일도 하지 않는다', () => {
+  // given
+  const doc = { getElementById: (id) => (id === 'weekly' ? { closest: () => null } : null) };
+  // when / then
+  for (const h of ['', '#', '#weekly', '#nope', null]) assert.equal(openFor(doc, h), null);
+});
+
+test('Given 새 홈, When 예전 주소와 연결을 보면, Then 모두 남아 있다', () => {
+  // given
+  const html = fs.readFileSync('src/main/resources/templates/public/landing_codi.html', 'utf8');
+  // when / then
+  for (const id of ['how', 'tech', 'proof', 'students', 'contact', 'coordinator', 'intro', 'codi-app', 'gather', 'weekly', 'study-entry']) {
+    assert.equal(html.split(`id="${id}"`).length, 2, id);
+  }
+  for (const href of ['/learn', '/naesintest', '/testprep', '/csat/2027-english', '/study/', '/study/w/1-1', '/admissions/articles', '/faq', '/policies/terms', '/codi/consult', 'tel:02-6324-1453']) {
+    assert.ok(html.includes(`href="${href}"`), href);
+  }
+});

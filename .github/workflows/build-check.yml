@@ -210,6 +210,8 @@ jobs:
           src/test/js/f2r_home_orbit.test.js
           src/test/js/f2r_home_world.test.js
           src/test/js/f2r_home_sound.test.js
+          src/test/js/f2r_home_open.test.js
+          src/test/js/weekly_entry.test.js
           src/test/js/home_exam_promo.test.js
           src/test/js/home_workspace.test.js
           src/test/js/home_hero.test.js
