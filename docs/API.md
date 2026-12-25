@@ -7,12 +7,13 @@
 - `POST /api/points/charges {amount, depositor, guardianOk}`(1,000~100,000원, 1,000원 단위. `guardianOk`(만 19세 이상 또는 보호자 동의)가 true가 아니면 400) · `POST /api/points/charges/{id}/cancel`
 - `POST /api/points/exams`(multipart `school, grade(1·2), subject, term, files[]`) — 이미 받은 시험·파일은 409
 - `POST /api/points/products/{id}/buy` — 이미 받은 것은 다시 빼지 않음, 모자라면 409 · `GET /points/products/{id}.pdf`(받은 회원·관리자만, 아니면 404)
+- 자료실(V1284): `GET /library` 화면 · `GET /api/library` → `{balance, teacher, items[{id, title, kind, grade, subject, book, unit, questionCount, price, preview, answer, onShelf, owned}]}`. 학생은 학생용, 원장·강사(TUTOR·ADMIN)는 원장·강사용과 자기가 받은 자료를 본다. 원장·강사용을 학생이 사면 404. `GET /points/products/{id}/preview.jpg`(첫 쪽) · `GET …/{id}/answer.pdf`(받은 회원·관리자)
 
 관리자(ADMIN):
 - `GET /admin/points` 화면. `GET /api/admin/points` → `{charges[], exams[], products[], members[], entries[]}`
 - `POST /api/admin/points/charges/{id}/received|canceled`
 - `POST /api/admin/points/exams/{id}/accept` · `/reject {reply}` · `GET /api/admin/points/files/{id}`
-- `POST /api/admin/points/refunds {userId, amount, requestId}` · `POST /api/admin/points/products`(multipart `title, questionCount, file`) · `POST /api/admin/points/products/{id}/visible {visible}`
+- `POST /api/admin/points/refunds {userId, amount, requestId}` · `POST /api/admin/points/products`(multipart `title, questionCount, price?, audience?(STUDENT·TEACHER), kind?, grade?(7~12), subject?, book?, unit?, file, answerFile?` — 값을 비우면 문항 × 150, 숨긴 채로 들어감) · `POST …/products/{id}/price {price}` · `POST /api/admin/points/products/{id}/visible {visible}`
 
 ## 회원용 학생 앱 (V1283, 2026-12-25)
 
@@ -21,7 +22,7 @@
 - 코디 대화: 한 주(월요일 0시, 한국 시간)에 10번 무료, 그 뒤 보통 대화 10포인트, 센 모델이 답하는 것(사진 풀이·「더 깊게」·하이쿠가 넘긴 어려운 질문·입시상담·답 비교) 50포인트. 비슷한 문제 만들기는 무료 횟수와 상관없이 100포인트. 답이 나온 뒤에만 센다. 무료도 포인트도 모자라면 그 모델을 부르기 전에 402. 홈·답 응답의 `member` = `{freeLeft, freeLimit, talkCost, strongCost, points, spent, member}`(재원생은 null).
 - 우리 학교 예상문제 의뢰(학생 앱 쿠키, 회원만): `GET /api/naesintest/app/orders` · `POST /api/naesintest/app/orders`(multipart `school, grade, subject, term, range, tips, examDate, count(40·80), exams[], notes[], rights`) — 40문항 6,000포인트, 80문항 10,000포인트, 모자라면 402 · `GET …/orders/files/{id}`(보낸 뒤, 본인 것만)
 - 관리자: `GET /admin/points#orders` 화면, `GET /api/admin/points/orders` · `GET …/orders/files/{id}` · `POST …/orders/{id}/send`(문제지와 해설지가 모두 있어야 함) · `POST …/orders/{id}/give-back {reply}`(포인트 전부 돌려줌)
-- 만드는 쪽(`X-Csat-Bank-Ticket`, ADMIN): `GET /mcp/csat-bank/school-orders` · `GET …/files/{id}` · `POST …/{id}/results?kind=QUESTION|ANSWER`(파일 바이트). 오류는 `{error}`.
+- 만드는 쪽(`X-Csat-Bank-Ticket`, ADMIN): `POST /mcp/csat-bank/library`(자료실에 숨긴 채로 넣기, 위와 같은 multipart) · `GET /mcp/csat-bank/school-orders` · `GET …/files/{id}` · `POST …/{id}/results?kind=QUESTION|ANSWER`(파일 바이트). 오류는 `{error}`.
 
 ## 비서방 — 여러 AI 비서의 대화방 (V1205, 2026-12-10)
 

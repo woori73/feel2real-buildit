@@ -1,0 +1,38 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { options, subText, priceText } = require('../../main/resources/static/js/f2r_library.js');
+const { productText } = require('../../main/resources/static/js/f2r_points.js');
+
+const items = [
+  { grade: 10, subject: '영어', book: '교재 가' },
+  { grade: 8, subject: '영어', book: '교과서 나' },
+  { grade: 8, subject: '수학', book: null },
+];
+
+test('앞에서 고른 것에 맞는 값만 다음 칸에 보인다', () => {
+  // given / when
+  const all = options(items, {});
+  const middle = options(items, { grade: '8', subject: '영어' });
+  // then
+  assert.deepEqual(all.values.grade, [8, 10]);
+  assert.equal(all.items.length, 3);
+  assert.deepEqual(middle.values.book, ['교과서 나']);
+  assert.equal(middle.items.length, 1);
+});
+
+test('전에 고른 값이 지금 목록에 없으면 전체로 돌린다', () => {
+  // given: 고3을 골라 두었는데 자료가 없다
+  // when
+  const view = options(items, { grade: '12', book: '교재 가' });
+  // then
+  assert.equal(view.chosen.grade, undefined);
+  assert.equal(view.items.length, 1);
+});
+
+test('자료 설명과 받기 버튼에는 있는 것만 적는다', () => {
+  // given / when / then
+  assert.equal(subText({ grade: 8, subject: '영어', book: '교과서', unit: '1과', kind: '학습지', questionCount: 0 }), '중2 · 영어 · 교과서 · 1과 · 학습지');
+  assert.equal(priceText(3600), '3,600포인트로 받기');
+  assert.equal(priceText(0), '무료로 받기');
+  assert.equal(productText({ audience: 'TEACHER', kind: '학습지', questionCount: 0, price: 2000, sold: 1, visible: 0 }), '원장·강사 · 학습지 · 2,000포인트 · 1명 받음 · 숨김');
+});

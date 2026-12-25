@@ -33,7 +33,8 @@ public class SchoolOrderController {
     var profile = members.profile(userId);
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(Map.of("school", profile.get("school"),
         "grade", profile.get("grade"), "orders", orders.mine(userId),
-        "points", points.balance(userId), "prices", SchoolOrders.PRICES, "subjects", SchoolOrders.SUBJECTS, "terms", PointService.TERMS));
+        "points", points.balance(userId), "prices", SchoolOrders.PRICES, "subjects", SchoolOrders.SUBJECTS, "terms", PointService.TERMS,
+        "library", points.libraryOpen()));
   }
 
   @PostMapping(value = "/api/naesintest/app/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

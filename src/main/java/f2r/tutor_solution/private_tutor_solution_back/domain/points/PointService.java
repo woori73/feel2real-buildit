@@ -39,6 +39,7 @@ public class PointService {
   static final List<String> TERMS = List.of("1학기 중간", "1학기 기말", "2학기 중간", "2학기 기말");
   /** 원장 확정 2026-12-25: 추천한 친구가 새로 가입해 로그인하면 준다. */
   static final int INVITE_REWARD = 1_500;
+  static final List<String> AUDIENCES = List.of("STUDENT", "TEACHER");
   static final int MIN_CHARGE = 1_000;
   static final int MAX_CHARGE = 100_000;
   static final int MAX_WAITING = 5;
@@ -69,7 +70,7 @@ public class PointService {
             SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price,
                    EXISTS(SELECT 1 FROM point_entries e WHERE e.ref_key=CONCAT('USE:', ?, ':', p.product_id)) AS owned
             FROM point_products p
-            WHERE p.visible OR EXISTS(SELECT 1 FROM point_entries e WHERE e.ref_key=CONCAT('USE:', ?, ':', p.product_id))
+            WHERE (p.visible AND p.audience='STUDENT') OR EXISTS(SELECT 1 FROM point_entries e WHERE e.ref_key=CONCAT('USE:', ?, ':', p.product_id))
             ORDER BY p.product_id DESC""", userId, userId),
         "entries", jdbc.queryForList(
             "SELECT kind, amount, memo, created_at AS at FROM point_entries WHERE user_id=? ORDER BY entry_id DESC LIMIT 100", userId),
@@ -168,16 +169,17 @@ public class PointService {
         text(reply, 200, "알려 줄 내용"), adminId, now(), examId));
   }
 
-  /** 변형 문제를 산다. 이미 산 것이면 포인트를 다시 빼지 않는다. */
+  /** 자료를 산다. 원장·강사용은 원장·강사 계정만 산다. 이미 산 것이면 포인트를 다시 빼지 않는다. */
   @Transactional
   public void buy(long userId, long productId) {
     lock(userId);
     if (owns(userId, productId)) return;
-    var found = jdbc.queryForList("SELECT title, price FROM point_products WHERE product_id=? AND visible", productId);
+    var found = jdbc.queryForList("SELECT title, price, kind FROM point_products WHERE product_id=? AND visible AND (audience='STUDENT' OR ?)",
+        productId, teacher(userId));
     if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     int price = (int) number(found.getFirst(), "price");
     if (balance(userId) < price) throw new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 모자랍니다. 충전한 뒤 받아 주세요.");
-    record(userId, "USE", -price, useKey(userId, productId), "변형 문제 · " + found.getFirst().get("title"), userId);
+    record(userId, "USE", -price, useKey(userId, productId), found.getFirst().get("kind") + " · " + found.getFirst().get("title"), userId);
   }
 
   /** 포인트를 쓴다. 같은 {@code refKey}는 한 번만 빠진다. 모자라면 409. */
@@ -203,6 +205,37 @@ public class PointService {
         .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
   }
 
+  /** 따로 둔 정답지. 산 회원과 관리자만 받는다. */
+  public Download answer(long userId, long productId, boolean admin) {
+    if (!admin && !owns(userId, productId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return jdbc.query("SELECT title, answer FROM point_products WHERE product_id=? AND answer IS NOT NULL",
+        (rs, i) -> new Download(rs.getString("title") + " 정답.pdf", "application/pdf", rs.getBytes("answer")), productId)
+        .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+
+  /** 첫 쪽 그림. 목록에 보이는 자료와 이미 산 자료만 보여 준다. */
+  public byte[] preview(long userId, long productId, boolean admin) {
+    return jdbc.query("SELECT preview FROM point_products WHERE product_id=? AND preview IS NOT NULL AND (? OR (visible AND (audience='STUDENT' OR ?)))",
+        (rs, i) -> rs.getBytes("preview"), productId, admin || owns(userId, productId), teacher(userId))
+        .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+
+  /** 자료실: 잔액과 이 회원이 고를 수 있거나 이미 산 자료. 원장·강사에게는 강사용이, 학생에게는 학생용이 보인다. */
+  public Map<String, Object> library(long userId) {
+    boolean teacher = teacher(userId);
+    return Map.of("balance", balance(userId), "teacher", teacher, "items", jdbc.queryForList("""
+        SELECT p.product_id AS id, p.title, p.kind, p.grade, p.subject, p.book, p.unit, p.question_count AS questionCount, p.price,
+               p.preview IS NOT NULL AS preview, p.answer IS NOT NULL AS answer, p.visible AND p.audience=? AS onShelf, e.entry_id IS NOT NULL AS owned
+        FROM point_products p LEFT JOIN point_entries e ON e.ref_key=CONCAT('USE:', ?, ':', p.product_id)
+        WHERE (p.visible AND p.audience=?) OR e.entry_id IS NOT NULL
+        ORDER BY p.grade, p.subject, p.book, p.product_id""", audience(teacher), userId, audience(teacher)));
+  }
+
+  /** 학생이 고를 수 있는 자료가 하나라도 있는지. 없으면 학생 앱에 자료실을 보이지 않는다. */
+  public boolean libraryOpen() {
+    return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM point_products WHERE visible AND audience='STUDENT')", Boolean.class));
+  }
+
   public Download examFile(long fileId) {
     return jdbc.query("SELECT file_name, media_type, content FROM point_exam_files WHERE file_id=?",
         (rs, i) -> new Download(rs.getString("file_name"), rs.getString("media_type"), rs.getBytes("content")), fileId)
@@ -219,14 +252,35 @@ public class PointService {
     record(userId, "REFUND", -amount, "REFUND:" + requestId, "충전 포인트 환불", adminId);
   }
 
+  /** 자료 한 개의 분류. {@code price}가 없으면 문항 수 × 150포인트. */
+  public record Item(String title, int questionCount, Integer price, String audience, String kind, Integer grade, String subject,
+      String book, String unit) {}
+
+  /** 숨긴 채로 넣는다. 관리자가 「보이기」를 눌러야 회원에게 보인다. */
   @Transactional
-  public void addProduct(long adminId, String title, int questionCount, MultipartFile file) {
-    String name = text(title, 100, "제목");
-    if (questionCount < 1 || questionCount > 1_000) throw bad("문항 수를 확인해 주세요.");
-    Checked pdf = check(file);
-    if (!"application/pdf".equals(pdf.mediaType())) throw bad("변형 문제는 PDF로 올려 주세요.");
-    jdbc.update("INSERT INTO point_products (title, question_count, price, content, visible, created_by, created_at) VALUES (?, ?, ?, ?, FALSE, ?, ?)",
-        name, questionCount, questionCount * PER_QUESTION, pdf.content(), adminId, now());
+  public long addProduct(long adminId, Item item, byte[] pdf, byte[] answer) {
+    String name = text(item.title(), 100, "제목");
+    if (item.questionCount() < 0 || item.questionCount() > 1_000) throw bad("문항 수를 확인해 주세요.");
+    if (item.price() == null && item.questionCount() == 0) throw bad("문항 수나 포인트를 적어 주세요.");
+    int price = item.price() == null ? item.questionCount() * PER_QUESTION : price(item.price());
+    if (item.grade() != null && (item.grade() < 7 || item.grade() > 12)) throw bad("학년을 확인해 주세요.");
+    String audience = item.audience() == null || item.audience().isBlank() ? "STUDENT" : item.audience();
+    if (!AUDIENCES.contains(audience)) throw bad("학생용인지 원장·강사용인지 골라 주세요.");
+    if (!"application/pdf".equals(mediaType(pdf)) || answer != null && !"application/pdf".equals(mediaType(answer))) throw bad("자료는 PDF로 올려 주세요.");
+    return insert("""
+        INSERT INTO point_products (title, question_count, price, content, visible, created_by, created_at, audience, kind, grade, subject, book, unit, preview, answer)
+        VALUES (?, ?, ?, ?, FALSE, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", name, item.questionCount(), price, pdf, adminId, Timestamp.valueOf(now()),
+        audience, optional(item.kind(), 20, "종류") == null ? "변형 문제" : item.kind().strip(), item.grade(), optional(item.subject(), 20, "과목"),
+        optional(item.book(), 60, "교재"), optional(item.unit(), 40, "단원"), ProductPreview.firstPage(pdf), answer);
+  }
+
+  /** 이미 산 회원에게는 영향이 없다. */
+  @Transactional
+  public void priceProduct(long productId, int price) {
+    if (jdbc.queryForObject("SELECT COUNT(*) FROM point_products WHERE product_id=?", Integer.class, productId) == 0) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    jdbc.update("UPDATE point_products SET price=? WHERE product_id=?", price(price), productId);
   }
 
   @Transactional
@@ -254,7 +308,7 @@ public class PointService {
             FROM point_charges c JOIN users u ON u.user_id=c.user_id WHERE c.status='WAITING' ORDER BY c.charge_id"""),
         "exams", exams,
         "products", jdbc.queryForList("""
-            SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible,
+            SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible, p.audience, p.kind, p.answer IS NOT NULL AS answer,
                    (SELECT COUNT(*) FROM point_entries e WHERE e.kind='USE' AND e.ref_key LIKE CONCAT('USE:%:', p.product_id)) AS sold
             FROM point_products p ORDER BY p.product_id DESC"""),
         "members", members,
@@ -290,6 +344,24 @@ public class PointService {
   private void record(long userId, String kind, int amount, String refKey, String memo, long by) {
     jdbc.update("INSERT INTO point_entries (user_id, kind, amount, ref_key, memo, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         userId, kind, amount, refKey, memo, by, now());
+  }
+
+  private static int price(int price) {
+    if (price < 0 || price > MAX_CHARGE) throw bad("포인트는 0부터 100,000까지 적어 주세요.");
+    return price;
+  }
+
+  private static String optional(String value, int max, String label) {
+    return value == null || value.isBlank() ? null : text(value, max, label);
+  }
+
+  /** 원장·강사(TUTOR)와 관리자. */
+  private boolean teacher(long userId) {
+    return exists("SELECT EXISTS(SELECT 1 FROM users WHERE user_id=? AND role IN ('TUTOR','ADMIN'))", userId);
+  }
+
+  private static String audience(boolean teacher) {
+    return teacher ? "TEACHER" : "STUDENT";
   }
 
   private boolean owns(long userId, long productId) {

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.PointService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -10,10 +11,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -27,6 +31,7 @@ public class McpSchoolOrderController {
   private final McpRateLimit rate;
   private final McpCsatBankTickets tickets;
   private final SchoolOrders orders;
+  private final PointService points;
 
   @GetMapping("/mcp/csat-bank/school-orders")
   public ResponseEntity<List<Map<String, Object>>> list(HttpServletRequest http) {
@@ -49,17 +54,26 @@ public class McpSchoolOrderController {
     return Map.of("ok", true);
   }
 
+  /** 자료실에 PDF를 숨긴 채로 넣는다. 보이기와 값은 원장이 /admin/points에서 정한다. */
+  @PostMapping("/mcp/csat-bank/library")
+  public Map<String, Object> library(HttpServletRequest http, @ModelAttribute PointService.Item item,
+      @RequestPart("file") MultipartFile file, @RequestPart(value = "answerFile", required = false) MultipartFile answer) throws Exception {
+    long id = points.addProduct(admin(http, "library_item"), item, file.getBytes(), answer == null ? null : answer.getBytes());
+    return Map.of("id", id);
+  }
+
   @ExceptionHandler(ResponseStatusException.class)
   public ResponseEntity<Map<String, Object>> error(ResponseStatusException e) {
     return ResponseEntity.status(e.getStatusCode()).header(HttpHeaders.CACHE_CONTROL, "private, no-store")
         .body(Map.of("error", e.getReason() == null ? "invalid_request" : e.getReason()));
   }
 
-  private void admin(HttpServletRequest http, String action) {
+  private long admin(HttpServletRequest http, String action) {
     var pass = tickets.check(http.getHeader(McpCsatBankUploadController.TICKET_HEADER));
     if (pass == null) throw McpOAuth.error(401, "invalid_or_expired_csat_bank_ticket");
     if (!"ADMIN".equals(pass.identity().principal().role())) throw McpOAuth.error(403, "admin_only");
     rate.check("write:" + pass.identity().grantId(), McpRateLimit.PER_GRANT);
     oauth.audit(pass.identity(), action, "school-orders", "ALLOW", 0);
+    return pass.identity().principal().userId();
   }
 }
