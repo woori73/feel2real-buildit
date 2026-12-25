@@ -70,3 +70,12 @@ test('given 동의 문구 when 보면 then 무엇을 읽는지와 다른 비서�
   for (const word of ['기종', 'OS 버전', '설치된 앱 이름', 'Galaxy AI', '금고', '다른 비서에게는 보내지 않아요'])
     assert.ok(survey.CONSENT.includes(word), word);
 });
+
+test('given 채무조정 회원 대화 when 열면 then 휴대폰 알아보기를 권하지 않고 원장 대화에서는 그대로다', () => {
+  // given
+  const page = member => ({ getElementById: id => (id === 'codiChat' ? { dataset: { member } } : null) });
+  // when / then
+  assert.equal(survey.memberChat(page('true')), true);
+  assert.equal(survey.memberChat(page('false')), false);
+  assert.equal(survey.memberChat({ getElementById: () => null }), false);
+});

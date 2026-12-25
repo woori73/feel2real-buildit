@@ -19,3 +19,12 @@
 .codi-member-stores .codi-member-go { flex: 1; }
 .codi-member-others { margin: 0; padding: 0; list-style: none; }
 .codi-member-others a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: inherit; }
+/* 회원 대화도 첫 화면과 같은 앱으로 보이게(원장 실사용 2026-12-25: 「코디 앱으로 답하고 채무조정 앱이 없어짐」). 색은 첫 화면(codi_member_home.css)과 같다. */
+body:has(#codiChat[data-member="true"]) {
+  --codi-paper: #f4f6f8; --codi-surface: #ffffff; --codi-ink: #0f1b2d; --codi-muted: #536072; --codi-line: #e1e6ed;
+  --codi-line-strong: #c6d0dc; --codi-accent: #2d6590; --codi-accent-soft: #e7eff6; --codi-hover: #e9eef3;
+}
+#codiChat[data-member="true"] .codi-bar .codi-member-consent { margin-left: auto; padding: 0 .8rem; color: #2d6590; font-weight: 700; text-decoration: none; white-space: nowrap; }
+#codiChat[data-member="true"] #codiMemory { display: none; }
+/* 대화가 시작되면 안내 글을 접어 답 읽을 자리를 넓힌다(같은 안내가 첫 화면에 있다). */
+#codiChat[data-member="true"] #codiWorkArea:has(#codiWorkLog > *) .codi-member-note { display: none; }

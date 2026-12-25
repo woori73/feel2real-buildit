@@ -81,7 +81,7 @@ class CodiAppDownloadControllerTest {
     String manifest = Files.readString(Path.of("mobile/codi/android/app/src/member/AndroidManifest.xml"));
     // then
     assertThat(controller.memberHandsFile().getHeaders().getLocation()).hasToString("https://example.com/hands.apk");
-    assertThat(basic).contains("href=\"/download/newstart-hands\"", "일시중지").doesNotContain("화면 조작 권한", "newstart-hands.apk");
+    assertThat(basic).contains("href=\"/download/newstart-hands\"", "<b>앱 검사</b>", "켜 둔 채로").doesNotContain("일시중지", "화면 조작 권한", "newstart-hands.apk");
     assertThat(hands).contains("href=\"/download/newstart-hands.apk\"", "화면 조작 권한", "위에 그대로 설치").doesNotContain("/download/newstart.apk");
     assertThat(manifest).contains("android:name=\".CodiHands\" tools:node=\"remove\"");
   }

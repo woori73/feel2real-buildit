@@ -1,7 +1,7 @@
 /* 카페 감사회원 사용 기록 이용 동의(처음 한 번, 나중에 다시 열어 바꿈). */
 body { margin: 0; background: #F4F6F8; color: #0F1B2D; font: 1rem/1.6 system-ui, sans-serif; word-break: keep-all; }
 main { box-sizing: border-box; max-width: 32rem; margin: 0 auto;
-  padding: max(1.5rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+  padding: calc(env(safe-area-inset-top) + 1.5rem) 1rem max(1rem, env(safe-area-inset-bottom)); }
 h1 { margin: 0 0 .5rem; font-size: 1.45rem; line-height: 1.35; }
 h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
 p { margin: 0 0 1rem; }

@@ -132,7 +132,7 @@ class NewstartKnowledgeRetrievalActiveOnlyTest {
         // when / then
         assertThat(NewstartKnowledgeRetrievalService.rank(List.of(newer, older), new String[]{"감면율"}, new int[]{1}, 10))
                 .extracting(NewstartKnowledgeItem::getKnowledgeId).containsExactly(5L, 6L);
-        assertThat(NewstartKnowledgeRetrievalService.score(newer, new String[]{"감", "감면율"}, new int[]{1, 1})).isEqualTo(3);
+        assertThat(NewstartKnowledgeRetrievalService.score(newer, new String[]{"감", "감면율"}, new int[]{1, 1})).isEqualTo(4);
         assertThat(NewstartKnowledgeRetrievalService.evidence(item(7L, "[수집진행·x]", "", ""))).isFalse();
     }
 
@@ -163,5 +163,39 @@ class NewstartKnowledgeRetrievalActiveOnlyTest {
         // when / then
         assertThat(NewstartKnowledgeRetrievalService.rank(List.of(newer, older), new String[]{"폐업", "신청"}, new int[]{5, 1}, 2))
                 .extracting(NewstartKnowledgeItem::getKnowledgeId).containsExactly(9L, 8L);
+    }
+
+    @Test
+    @DisplayName("given 원장 기준과 카페 질문 글 when 재산 공제를 물으면 then 원장 기준이 먼저, 상관없는 원장 기준은 빠진다")
+    @SuppressWarnings("unchecked")
+    void givenOwnerRuleAndCafeQuestions_whenRetrieving_thenOwnerRuleFirst() {
+        // given
+        var cafe = item(10L, "부실차주 재산 공제 문의", "부실차주,재산,공제", "부실차주 재산 공제");
+        cafe.setSourceType(NewstartKnowledgeItem.SourceType.CAFE_ARTICLE);
+        var owner = item(11L, "[비대면상담 원장기준] 2. 지역별·생계비 공제", "", "2000-3000만원을 공제");
+        owner.setCategory(NewstartKnowledgeRetrievalService.OWNER_RULE);
+        var other = item(12L, "[비대면상담 원장기준] 1. 감면율 계산", "", "순부채");
+        other.setCategory(NewstartKnowledgeRetrievalService.OWNER_RULE);
+        when(knowledgeRepository.findAll(any(Specification.class), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(cafe)), new PageImpl<>(List.of(other, owner)));
+
+        // when
+        var result = service.retrieveForQuestion("부실차주는 재산이 어디까지 공제되나요?", 5);
+
+        // then
+        assertThat(result).extracting(NewstartKnowledgeItemResponse::getKnowledgeId).containsExactly(11L, 10L);
+    }
+
+    @Test
+    @DisplayName("given 같은 제목의 정리 자료와 카페 글 when 순위 then 정리 자료가 먼저")
+    void givenOrganizedAndCafe_whenRanking_thenOrganizedFirst() {
+        // given
+        var cafe = item(13L, "재산 공제", "", "");
+        cafe.setSourceType(NewstartKnowledgeItem.SourceType.CAFE_ARTICLE);
+        var organized = item(14L, "재산 공제", "", "");
+
+        // when / then
+        assertThat(NewstartKnowledgeRetrievalService.rank(List.of(cafe, organized), new String[]{"재산", "공제"}, new int[]{1, 1}, 2))
+                .extracting(NewstartKnowledgeItem::getKnowledgeId).containsExactly(14L, 13L);
     }
 }
