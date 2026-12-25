@@ -5,14 +5,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>F2R AI 코디 · F2R 영어 교습소 | 학원 업무 AI · 압구정중·신구중 영어 내신</title>
-  <meta name="description" content="새 상품 F2R AI 코디: 휴대폰 하나로 학원 업무(출결·채점·자료 제작·학부모 안내)를 AI에게, 원장 승인 후 기록. 압구정 F2R 영어 교습소의 압구정중·신구중 영어 내신, 디지털 영어 기말고사. 02-6324-1453.">
+  <title>F2R | 예비 고1 주간지 · 문제 풀기 · 칠판 인강, 학원 AI 코디</title>
+  <meta name="description" content="예비 고1 주간지(국어·영어·수학·통합사회·통합과학)와 문항별 칠판 인강, 과목별 문제 풀기를 무료로. 원장님·선생님께는 채점·시험지·출결을 돕는 F2R AI 코디. 압구정 F2R 영어 교습소(압구정중·신구중 영어 내신) 02-6324-1453.">
   <th:block th:replace="~{fragments/_seo :: seo (
-    keywords='F2R AI 코디, 학원 AI 코디, 학원 업무 AI, 학원 출결 채점 AI, 학원 운영 대시보드, F2R 영어 교습소, 압구정중 영어 내신, 신구중 영어 내신, 압구정 영어 교습소, 신사동 영어, 영어 기말고사, 디지털 모의고사, Feel2Real',
+    keywords='예비 고1 주간지, 고1 통합사회, 고1 통합과학, 공통수학1, 칠판 인강, 무료 문제, F2R AI 코디, 학원 AI 코디, 학원 업무 AI, 학원 출결 채점 AI, 학원 운영 대시보드, F2R 영어 교습소, 압구정중 영어 내신, 신구중 영어 내신, 압구정 영어 교습소, 신사동 영어, 영어 기말고사, 디지털 모의고사, Feel2Real',
     canonical='https://feel2real.co.kr/',
-    ogTitle='F2R AI 코디 · F2R 영어 교습소 | 학원 업무 AI · 압구정중·신구중 영어 내신',
-    ogDescription='새 상품 F2R AI 코디: 휴대폰 하나로 학원 업무를 AI에게. 압구정 F2R 영어 교습소의 압구정중·신구중 영어 내신, 디지털 영어 기말고사. 02-6324-1453.',
-    ogImage='https://feel2real.co.kr/img/landing/f2r-class-ad-20261120.jpg')}"></th:block>
+    ogTitle='F2R | 예비 고1 주간지 · 문제 풀기 · 칠판 인강, 학원 AI 코디',
+    ogDescription='예비 고1 주간지(국어·영어·수학·통합사회·통합과학)와 문항별 칠판 인강, 과목별 문제 풀기를 무료로. 원장님·선생님께는 채점·시험지·출결을 돕는 F2R AI 코디. 압구정 F2R 영어 교습소(압구정중·신구중 영어 내신) 02-6324-1453.',
+    ogImage='https://feel2real.co.kr/images/weekly/share.jpg')}"></th:block>
   <!-- 2026-11-24 검색 노출: 교습소 정보(구조화 데이터). 주소는 11월 25일 이전한 새 위치. -->
   <script type="application/ld+json" th:inline="none">
   {
@@ -63,7 +63,7 @@
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
-  <link rel="stylesheet" href="/css/f2r_home_weekly.css?v=20261225">
+  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261225">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -71,13 +71,14 @@
   <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
   <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
   <script defer src="/js/f2r_home_orbit.js?v=20261205-2"></script>
-  <script defer src="/js/f2r_home_world.js?v=20261205-1"></script>
+  <script defer src="/js/f2r_home_world.js?v=20261225"></script>
+  <script defer src="/js/f2r_home_open.js?v=20261225"></script>
   <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
 <th:block layout:fragment="content">
   <a class="f2r-skip" href="#main">본문으로 건너뛰기</a>
-  <!-- 2026-12-04 원장 지시: 세계관 영상(차원연산2 GPU 제작) 틀. 방문마다 처음 한 번, 파일이 있을 때만 열린다(f2r_home_world.js). -->
+  <!-- 2026-12-04 원장 지시: 세계관 영상(차원연산2 GPU 제작) 틀. 저절로 열지 않는다(2026-12-25 원장 승인). 「세계관 영상 보기」를 눌러야 열린다(f2r_home_world.js). -->
   <div class="f2r-world" hidden role="dialog" aria-modal="true" aria-label="F2R 코디 세계관 영상" data-world-intro="/video/world/world-intro">
     <video muted playsinline preload="none" aria-hidden="true"></video><img alt="" aria-hidden="true">
     <button type="button" class="f2r-world-sound" data-world-sound aria-pressed="false">소리 켜기</button>
@@ -85,23 +86,81 @@
   </div>
   <header class="f2r-header" data-public-home data-no-assistant-welcome>
     <div class="f2r-shell f2r-nav">
-      <a href="/" aria-label="F2R 홈"><img src="/img/F2R_logo_pure.svg" alt="Feel to Real" width="92" height="36"></a>
+      <a class="fr-brand" href="/" aria-label="Feel to Real (F2R) 홈"><img src="/img/F2R_logo_pure.svg" alt="" width="92" height="36"><span>Feel to Real (F2R)</span></a>
       <nav aria-label="주요 메뉴">
-        <a href="#how">코디가 하는 일</a><a href="#tech">원천기술</a><a href="#proof">실증</a><a href="#students">학생 풀이</a><a href="/study/w/1-1">주간지</a>
+        <a href="/study/w/1-1">주간지</a><a href="#students">문제 풀기</a><a href="/study/">학습 자료</a><a href="#coordinator">원장님·선생님</a><a href="#codi">코디</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
   </header>
   <main id="main">
-    <!-- 첫 화면 코디 영상: 코디 설명 쇼츠만 이어서 재생(2026-12-05 원장 지시: 예전 F2R 영상 codi·promo는 홈에서 뺌, 소리 켜기). home_gate.js가 켠다. -->
-    <!-- 2026-12-03 원장 지시: 첫 화면 글은 슬로건 한 줄만(사람들은 글이 많으면 안 봄, 상담 버튼은 레벨업 배너에만). 슬로건이 영상·앱보다 먼저. -->
-    <section class="f2r-hero" id="coordinator" aria-labelledby="hero-title">
-      <div class="f2r-shell f2r-hero-grid">
-        <div class="f2r-hero-copy">
-          <h1 id="hero-title">내 일을 해주는 AI 코디</h1>
+    <!-- 2026-12-25 원장 승인 시안: 학생이 바로 쓰는 것(주간지·칠판 인강·문제)을 먼저, 코디는 원장님·선생님 칸과 아래 「코디 보기」에. -->
+    <section class="fr-shell fr-hero" id="weekly" aria-labelledby="hero-title">
+      <div class="fr-copy">
+        <div class="fr-say">
+          <h1 id="hero-title">이번 주 공부,<br>여기서 바로</h1>
+          <p class="fr-issue">예비 고1 주간지 1호 <span class="f2r-weekly-free">무료</span></p>
+          <p class="fr-sub">국어 · 영어 · 수학 · 통합사회 · 통합과학, 하루 8쪽<br>샘플은 바로 보고, 로그인하면 전체를 무료로 받습니다.</p>
+        </div>
+        <div class="fr-do">
+          <p class="fr-act"><a class="fr-btn is-main" href="/study/w/1-1">샘플 바로 보기</a><a class="fr-btn" href="/wiki/weekly/1-1/question.pdf">전체 무료로 받기</a></p>
+          <p class="fr-go"><a href="#naesin">내신 대비</a><a href="#students">문제 풀기</a><a href="#coordinator">원장님·선생님</a></p>
+        </div>
+      </div>
+      <a class="fr-fan" href="/study/w/1-1" tabindex="-1" aria-hidden="true"><img src="/images/home/weekly-p9.webp" alt="" width="524" height="741"><img src="/images/home/weekly-p6.webp" alt="" width="524" height="741"><img src="/images/home/weekly-p1.webp" alt="" width="524" height="741"></a>
+    </section>
+
+    <section class="fr-board" id="board" aria-labelledby="board-title">
+      <div class="fr-shell">
+        <img src="/images/home/board.webp" alt="칠판 인강 화면" width="840" height="1020" loading="lazy">
+        <div>
+          <h2 id="board-title">막힌 문항만<br>칠판으로 봅니다</h2>
+          <p>문항 옆 QR을 찍으면 그 문항의 풀이가 칠판에 나옵니다. 한 문항에 20초 안팎입니다.</p>
+          <a class="fr-btn" href="/study/w/1-1-en1">칠판 인강 보기</a>
         </div>
       </div>
     </section>
+
+    <section class="fr-shell fr-exam" id="naesin" aria-labelledby="naesin-title">
+      <div>
+        <h2 id="naesin-title">내신 기간에는<br>우리 학교에 맞춰</h2>
+        <p class="fr-act"><a class="fr-btn is-main" href="mailto:woorinaesin@naver.com?subject=%EB%82%B4%EC%8B%A0%20%EC%98%88%EC%83%81%EB%AC%B8%EC%A0%9C%20%EC%9E%90%EB%A3%8C">자료 보내기</a><a class="fr-btn" href="tel:02-6324-1453">전화로 묻기</a></p>
+      </div>
+      <div class="fr-work">
+        <div><h3>학교별 기출 예상문제</h3><p class="fr-price"><span class="fr-paid">40문항 1세트 6,000원</span> <span class="fr-paid">80문항 2세트 10,000원</span></p><p>학교 시험 범위 자료와 기출 자료를 주시면, 그 학교 시험에 맞춘 예상문제와 해설을 만들어 드립니다.</p></div>
+        <div><h3>고1·2·3 EBS 교재 변형 문제</h3><p class="fr-price"><span class="fr-paid">1문항 150원</span></p><p>F2R이 직접 쓴 해설이 포함된 가격입니다.</p></div>
+        <div><h3>EBS 영어 해설지·워크북</h3><p class="fr-price"><span class="fr-paid is-free">무료</span></p><p>F2R이 직접 만든 지문 해설지와 워크북을 드립니다.</p></div>
+      </div>
+    </section>
+
+    <section class="fr-shell fr-list" id="students" aria-labelledby="students-title">
+      <h2 id="students-title">더 풀어 보기</h2>
+      <a href="/learn"><strong>과목별 문제</strong><span>단원을 골라 풀고 바로 채점</span></a>
+      <a href="/naesintest"><strong>학교별 영어 모의고사</strong><span>내신 디지털 시험</span></a>
+      <a href="/csat/2027-english"><strong>2027 수능 영어 해설</strong><span>문항마다 풀이 보기</span></a>
+      <a href="/testprep"><strong>TOEFL · SAT · TOEIC</strong><span>테스트프렙</span></a>
+      <a href="/study/"><strong>공개 학습 자료</strong><span>과목별 정리와 읽을거리</span></a>
+    </section>
+
+    <section class="fr-teach" id="coordinator" aria-labelledby="coordinator-title">
+      <div class="fr-shell">
+        <div>
+          <h2 id="coordinator-title">원장님·선생님</h2>
+          <p class="fr-slogan">내 일을 해주는 AI 코디</p>
+          <p class="fr-act"><a class="fr-btn is-main" href="#codi-app" data-open-codi>코디 켜기</a><a class="fr-btn" href="tel:02-6324-1453">02-6324-1453</a></p>
+          <img class="fr-codi" src="/img/agents/codi/idle-loop.webp" alt="" width="104" height="104" loading="lazy">
+        </div>
+        <div class="fr-work">
+          <div><h3>시험지 사진으로 채점하기</h3><p>사진을 보내면 채점하고, 확인하신 뒤 학생부에 남깁니다.</p></div>
+          <div><h3>우리 학교 시험지 만들기</h3><p>학교 기출의 형식에 맞춰 시험지와 해설지를 만듭니다.</p></div>
+          <div><h3>출결과 장부</h3><p>말로 적고, 매달 정리해 드립니다.</p></div>
+          <p class="fr-proof">F2R 영어 교습소에서 실제로 쓰고 있습니다. 예상문제 적중 93~97%(3개교 4개 시험, 자체 대조) · 사진 채점 135문항 약 2분</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="fr-shell fr-more" id="codi"><h2>코디 보기</h2></div>
+    <details class="fr-fold"><summary>소개 영상과 코디 화면</summary>
     <!-- 2026-12-03 HOME_APP_FEEL_SPEC_r1 2장 5번(A안): 소개 영상을 먼저 그대로 재생 → 첫 바퀴가 끝나면(또는 「건너뛰고 코디 켜기」) 같은 칸이 코디 앱 화면으로 바뀐다.
          home_gate.js 플레이리스트는 그대로, 영상 ended만 받아서 전환(f2r_home_codi_app.js). 원장 지시: 밝은 바탕, 장면 표시 배지 없음. -->
     <section class="f2r-intro" id="intro" aria-label="F2R 코디 소개 영상과 코디 앱" data-codi-gate>
@@ -118,7 +177,7 @@
         </figure>
         <noscript><img class="f2r-intro-poster" src="/video/shorts/p1-prologue-park.jpg" alt="F2R 코디 소개 영상 첫 장면"></noscript>
         <div class="codi-gate-actions">
-          <button type="button" class="codi-gate-skip codi-gate-replay" data-world-replay hidden>세계관 영상 다시 보기</button>
+          <button type="button" class="codi-gate-skip codi-gate-replay" data-world-replay hidden>세계관 영상 보기</button>
           <a class="codi-gate-skip" href="#codi-app" data-codi-skip-intro>건너뛰고 코디 켜기</a>
           <a class="f2r-button codi-gate-on" href="#codi-app" data-codi-on hidden>코디 켜기</a>
         </div>
@@ -156,16 +215,6 @@
       </div>
     </section>
 
-    <section class="f2r-shell f2r-weekly" id="weekly" aria-labelledby="weekly-title">
-      <a class="f2r-weekly-cover" href="/study/w/1-1" tabindex="-1" aria-hidden="true"><img src="/images/weekly/1-1/p1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
-      <div>
-        <h2 id="weekly-title">예비 고1 주간지 1호 <span class="f2r-weekly-free">무료</span></h2>
-        <p>국어 영어 수학 통합사회 통합과학. 문항마다 칠판 인강이 있습니다.<br>샘플은 바로 보고, 로그인하면 전체를 무료로 받습니다.</p>
-        <p class="f2r-weekly-act"><a href="/study/w/1-1">샘플 보기</a><a href="/study/w/1-1-en1">칠판 인강 보기</a></p>
-      </div>
-    </section>
-
-
     <!-- 2026-12-04 원장 지시(시도): 「흩어진 일이 코디 하나로」. 아래로 내리면 학원 서류가 모여 코디가 된다(f2r_home_gather.js).
          JS가 없거나 움직임 줄이기면 마지막 장면만. -->
     <section class="f2r-gather" id="gather" aria-labelledby="gather-title" data-gather>
@@ -179,6 +228,8 @@
       </div>
     </section>
 
+    </details>
+    <details class="fr-fold"><summary>코디 사용 설명서 16편</summary>
     <!-- 2026-12-02 원장 지시: 홈페이지 = 코디 신제품 설명서. 글보다 「실제 돌아가는 모습」을 쇼츠(세로 영상)로.
          한 학생의 한 달(출결→채점→학생부→오답·직보→적중·성적→인강→수납→장부)이 코디 안에서 이어지는 순서.
          각 칸은 지금은 모션 장면(codi_shorts.js), GPU 쇼츠가 완성되면 같은 칸의 <video data-short-video>로 바꾼다. -->
@@ -327,6 +378,8 @@
       </div>
       <p class="f2r-shell f2r-short-note">이름은 가렸습니다. 학교용 부정행위 방지 기술은 <a href="/exam-security">기술·기사 정리</a>에서 볼 수 있고, 시연은 아래 문의로 신청합니다.</p>
     </section>
+    </details>
+    <details class="fr-fold"><summary>F2R 원천기술</summary>
 
     <!-- 2026-12-02 원장 지시: 코디 설명과 함께 AI 원천기술 — 제출한 사업계획서(docs/codi/BIZPLAN_1R_FULL.md 「코디의 원천기술」)와 같은 내용 -->
     <section class="f2r-section f2r-tech" id="tech" aria-labelledby="tech-title">
@@ -410,6 +463,8 @@
       </div>
     </section>
 
+    </details>
+    <details class="fr-fold"><summary>실제 운영 기록</summary>
     <section class="f2r-proof" id="proof" aria-labelledby="proof-title">
       <div class="f2r-shell">
         <p class="f2r-kicker">실증 · F2R 영어 교습소 실제 운영(2026.11.19~)</p>
@@ -445,19 +500,12 @@
       </div>
     </section>
 
-    <section class="f2r-shell f2r-section" id="students" aria-labelledby="students-title">
-      <h2 id="students-title">학생 풀이</h2>
-      <div class="f2r-grid f2r-student-grid">
-        <a href="/naesintest"><strong>내신 디지털 시험</strong><span>학교별 모의고사 →</span></a>
-        <a href="/testprep"><strong>테스트프렙</strong><span>TOEFL · SAT · TOEIC →</span></a>
-      </div>
-      <p class="f2r-inline-links"><a href="/learn">과목별 문제 풀기</a><a href="/csat/2027-english">2027 수능 영어 해설</a></p>
-    </section>
+    </details>
 
     <section class="f2r-shell f2r-section" id="contact" aria-labelledby="contact-title">
-      <h2 id="contact-title">자료와 문의</h2>
+      <h2 id="contact-title">문의</h2>
       <p class="f2r-inline-links">
-        <a href="/study/">공개 학습 자료</a><a href="/admissions/articles">바뀌는 입시</a>
+        <a href="/admissions/articles">바뀌는 입시</a>
         <a href="https://blog.naver.com/apgujungeduholic" target="_blank" rel="noopener">F2R 영어 교습소 블로그</a><a href="/faq">자주 묻는 질문</a>
         <a href="/policies/terms">이용약관</a>
       </p>

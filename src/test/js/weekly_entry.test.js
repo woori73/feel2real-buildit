@@ -7,8 +7,8 @@ test('홈에서 주간지로 바로 들어간다', () => {
   // given
   const home = read('landing_codi.html');
   // when
-  const order = ['id="coordinator"', 'id="intro"', 'id="weekly"', 'id="gather"'].map((s) => home.indexOf(s));
-  // then: 첫 화면과 소개 영상 순서는 그대로, 주간지는 그 아래
+  const order = ['id="weekly"', 'id="students"', 'id="coordinator"', 'id="intro"'].map((s) => home.indexOf(s));
+  // then: 주간지가 첫 화면, 코디는 그 아래(2026-12-25 원장 승인 시안)
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])));
   assert.match(home, /<nav[\s\S]*?href="\/study\/w\/1-1"[\s\S]*?<\/nav>/);
 });

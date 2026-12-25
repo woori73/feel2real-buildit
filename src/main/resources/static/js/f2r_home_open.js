@@ -1,0 +1,42 @@
+/* F2R 홈 「코디 보기」 접힌 칸 열기(2026-12-25). 예전 주소(/#how, /#short-5, /#proof …)로 들어와도 그 칸을 펴서 보여 준다. */
+(function (root) {
+  'use strict';
+
+  /** 주소의 #아이디가 접힌 칸 안에 있으면 그 칸을 펴고 요소를 돌려준다. 없으면 null */
+  function openFor(doc, hash) {
+    var id = String(hash || '').replace(/^#/, '');
+    var target = id && doc.getElementById(id);
+    var fold = target && target.closest && target.closest('.fr-fold');
+    if (!fold) return null;
+    fold.open = true;
+    return target;
+  }
+
+  function init(doc) {
+    var win = doc.defaultView;
+    // 접혀 있던 동안 크기를 못 잰 장면(궤도·모으기)이 다시 재게 한다
+    Array.prototype.forEach.call(doc.querySelectorAll('.fr-fold'), function (f) {
+      f.addEventListener('toggle', function () { win.dispatchEvent(new win.Event('resize')); });
+    });
+    function go(hash) {
+      var t = openFor(doc, hash);
+      if (t) win.requestAnimationFrame(function () { t.scrollIntoView({ block: 'start' }); });
+    }
+    doc.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (!a) return;
+      go(a.getAttribute('href'));
+      // 「코디 켜기」: 소개 영상을 건너뛰고 코디 화면부터
+      if (a.hasAttribute('data-open-codi')) { var s = doc.querySelector('[data-codi-skip-intro]'); if (s) s.click(); }
+    });
+    win.addEventListener('hashchange', function () { go(win.location.hash); });
+    go(win.location.hash);
+  }
+
+  var api = { openFor: openFor, init: init };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else if (root && root.document) {
+    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });
+    else init(root.document);
+  }
+})(typeof window !== 'undefined' ? window : null);
