@@ -53,3 +53,10 @@ test('given 긴 페이지 글 when 자르면 then 한 줄로 줄여 상한까지
   assert.equal(page.clip('abcdef', 3), 'abc');
   assert.equal(page.clip(null, 3), '');
 });
+
+test('given 주민등록번호가 보이는 글 when 내보내면 then 뒷자리만 가리고 전화번호·날짜는 그대로', () => {
+  // given / when / then
+  assert.equal(page.mask('900101-1234567 확인'), '900101-******* 확인');
+  assert.equal(page.mask('9001011234567'), '900101*******');
+  assert.equal(page.mask('010-1234-5678 2026-12-25'), '010-1234-5678 2026-12-25');
+});
