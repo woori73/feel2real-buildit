@@ -116,7 +116,7 @@ class MemberAppMySqlTest {
   }
 
   @Test
-  void 대화는_한_주에_열_번_무료이고_그_뒤에는_10포인트_센_모델은_50포인트다() {
+  void 대화는_하루에_열_번_무료이고_그_뒤에는_10포인트_센_모델은_50포인트다() {
     // given
     long student = members.start(member, "견본고", 10).getStudentId();
     var friday = codi(FRIDAY);
@@ -133,9 +133,9 @@ class MemberAppMySqlTest {
     assertThat(friday.charge(student, Kind.STRONG)).returns(20, MemberCodi.Status::points).returns(0, MemberCodi.Status::spent);
     friday.require(student, Kind.TALK);
     assertThat(friday.charge(student, Kind.TALK).points()).isEqualTo(10);
-    // when / then: 일요일 밤까지는 그대로, 월요일 0시(한국)에 다시 10번
-    assertThat(codi(Instant.parse("2026-12-27T14:59:00Z")).status(student).freeLeft()).isZero();
-    assertThat(codi(Instant.parse("2026-12-27T15:00:00Z")).status(student).freeLeft()).isEqualTo(10);
+    // when / then: 그날 밤까지는 그대로, 다음 날 0시(한국)에 다시 10번
+    assertThat(codi(Instant.parse("2026-12-25T14:59:00Z")).status(student).freeLeft()).isZero();
+    assertThat(codi(Instant.parse("2026-12-25T15:00:00Z")).status(student).freeLeft()).isEqualTo(10);
   }
 
   @Test

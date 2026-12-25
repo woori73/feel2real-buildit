@@ -19,7 +19,7 @@
 
 재원생 앱(`/student`)과 같은 화면·API를 회원도 쓴다. 회원은 학원 학생부에 들어가지 않는 별도 묶음(`F2R_MEMBER`)이며, 선생님과 이야기·출결·숙제·수업 기록은 403이다. **재원생은 전과 같이 무료다.**
 - `GET /api/member-app` → `{member, started, school, grade}` · `POST /api/member-app/start {school, grade(7~12)}` — 회원 로그인으로 학생 앱 쿠키를 받는다.
-- 코디 대화: 한 주(월요일 0시, 한국 시간)에 10번 무료, 그 뒤 보통 대화 10포인트, 센 모델이 답하는 것(사진 풀이·「더 깊게」·하이쿠가 넘긴 어려운 질문·입시상담·답 비교) 50포인트. 비슷한 문제 만들기는 무료 횟수와 상관없이 100포인트. 답이 나온 뒤에만 센다. 무료도 포인트도 모자라면 그 모델을 부르기 전에 402. 홈·답 응답의 `member` = `{freeLeft, freeLimit, talkCost, strongCost, points, spent, member}`(재원생은 null).
+- 코디 대화: 하루(한국 시간 0시에 새로 시작)에 10번 무료, 그 뒤 보통 대화 10포인트, 센 모델이 답하는 것(사진 풀이·「더 깊게」·하이쿠가 넘긴 어려운 질문·입시상담·답 비교) 50포인트. 비슷한 문제 만들기는 무료 횟수와 상관없이 100포인트. 답이 나온 뒤에만 센다. 무료도 포인트도 모자라면 그 모델을 부르기 전에 402. 홈·답 응답의 `member` = `{freeLeft, freeLimit, talkCost, strongCost, points, spent, member}`(재원생은 null).
 - 원장·강사의 학교별 제작 의뢰(TUTOR·ADMIN, 학생 403): `GET /api/library/orders` · `POST /api/library/orders`(아래와 같은 multipart) · `GET /api/library/orders/files/{id}`(보낸 뒤 본인만)
 - 우리 학교 예상문제 의뢰(학생 앱 쿠키, 회원만): `GET /api/naesintest/app/orders` · `POST /api/naesintest/app/orders`(multipart `school, grade, subject, term, range, tips, examDate, count(40·80), exams[], notes[], rights`) — 40문항 6,000포인트, 80문항 10,000포인트, 모자라면 402 · `GET …/orders/files/{id}`(보낸 뒤, 본인 것만)
 - 관리자: `GET /admin/points#orders` 화면, `GET /api/admin/points/orders` · `GET …/orders/files/{id}` · `POST …/orders/{id}/send`(문제지와 해설지가 모두 있어야 함) · `POST …/orders/{id}/give-back {reply}`(포인트 전부 돌려줌)
