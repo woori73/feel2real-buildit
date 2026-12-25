@@ -133,6 +133,18 @@ public class TeacherAppController {
     return messages.thread(businessId, studentId, true);
   }
 
+  public record LinkRow(Long businessId, Long studentId, String name, String grade, boolean entered) {}
+
+  /** 앱 링크를 보낼 학생 목록(원장 지시 2026-12-25). 아직 안 들어온 학생이 위로 온다. 링크는 고른 학생 것만 따로 만든다. */
+  @GetMapping("/links")
+  public ResponseEntity<List<LinkRow>> links(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    var rows = access.allowedBusinesses(p).stream().flatMap(b -> invites.linkable(p, b.businessId()).stream())
+        .filter(s -> !s.studentId().equals(previewStudentId))
+        .map(s -> new LinkRow(s.businessId(), s.studentId(), s.name(), StudentCodiAdmissions.gradeLabel(s.school(), s.grade()), s.entered()))
+        .sorted(Comparator.comparing(LinkRow::entered).thenComparing(LinkRow::name)).toList();
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(rows);
+  }
+
   /** 학생 화면 보기: 연습 학생의 앱 링크. */
   @PostMapping("/preview")
   public Map<String, String> preview(@AuthenticationPrincipal AuthenticatedPrincipal p) {
