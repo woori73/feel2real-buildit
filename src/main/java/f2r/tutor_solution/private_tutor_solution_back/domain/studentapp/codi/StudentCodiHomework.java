@@ -59,7 +59,7 @@ public class StudentCodiHomework {
   @GetMapping
   @Transactional(readOnly = true)
   public ResponseEntity<Map<String, Object>> current(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store")
         .body(homework(me.businessId(), me.code().getStudentId(), book(me.businessId(), me.code().getStudentId())));
   }
@@ -68,7 +68,7 @@ public class StudentCodiHomework {
   @PostMapping
   @Transactional
   public Map<String, Object> done(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     Long businessId = me.businessId(), studentId = me.code().getStudentId();
     var book = book(businessId, studentId);
     LessonView given = given(book);

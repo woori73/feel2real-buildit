@@ -5,12 +5,17 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusine
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,6 +43,12 @@ public class TeacherAppPush {
   private final StudentCodiMessageRepository messages;
   private final EasyStudentRepository students;
   private final TeacherAppNews news;
+  private SchoolOrders orders;
+
+  @Autowired(required = false)
+  void setOrders(SchoolOrders orders) {
+    this.orders = orders;
+  }
 
   public TeacherAppPush(EasyTutorAccessService access, TeacherAppPushTargetRepository targets, StudentCodiPushSender sender,
       StudentCodiMessageRepository messages, EasyStudentRepository students, TeacherAppNews news) {
@@ -81,6 +92,13 @@ public class TeacherAppPush {
       @RequestBody(required = false) Phone phone) {
     var told = news.pending(p.userId(), phone == null ? null : phone.endpoint());
     if (told.isPresent()) return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(told.get());
+    // 의뢰 알림은 울린 직후(10분)에만 보인다. 그 뒤에는 원장용 앱 첫 화면과 포인트 관리에 남아 있다.
+    var order = orders != null && "ADMIN".equals(p.role()) ? orders.newest(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10)) : null;
+    if (order != null) {
+      return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(Map.of("title", "새 예상문제 의뢰",
+          "body", order.get("school") + " " + StudentCodiAdmissions.gradeLabel(null, ((Number) order.get("grade")).intValue()) + " "
+              + order.get("subject") + " " + order.get("count") + "문항"));
+    }
     var letter = messages.findFirstByBusinessIdInAndFromAcademyAndReadAtIsNullOrderByMessageIdDesc(businesses(p), false);
     String title = letter.flatMap(m -> students.findById(m.getStudentId())).map(EasyStudent::getName).orElse("코디 원장용");
     String body = letter.map(StudentCodiMessage::getBody).orElse("학생이 글을 보내면 여기로 알려 드려요.");
@@ -93,7 +111,18 @@ public class TeacherAppPush {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
   public void tell(StudentCodiMessages.Written written) {
     if (written.academy()) return;
-    for (var target : targets.findByBusinessId(written.businessId())) {
+    ring(targets.findByBusinessId(written.businessId()));
+  }
+
+  /** 새 예상문제 의뢰는 관리자에게만. 학원이 여럿이어도 휴대폰 하나에 한 번만 울린다. */
+  @Async
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void ordered(SchoolOrders.Ordered order) {
+    ring(targets.findAdmins().stream().collect(Collectors.toMap(TeacherAppPushTarget::getEndpointHash, t -> t, (a, b) -> a)).values());
+  }
+
+  private void ring(Collection<TeacherAppPushTarget> phones) {
+    for (var target : phones) {
       try {
         int status = sender.send(target.getEndpoint());
         if (status == 404 || status == 410) targets.delete(target); // 앱을 지웠거나 알림을 끈 휴대폰

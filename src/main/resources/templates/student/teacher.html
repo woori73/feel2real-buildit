@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-title" content="코디 원장용">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-wish">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261225-member">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/student_codi.js?v=20261224-wish"></script>
+  <script defer src="/js/student_codi.js?v=20261225-member"></script>
   <link rel="stylesheet" href="/css/student_link.css?v=1">
   <script defer src="/js/student_link.js?v=2"></script>
   <script defer src="/js/teacher_app.js?v=20261225-link"></script>
@@ -57,6 +57,7 @@
         <div style="display:flex;gap:20px"><a class="na-link" id="taNewsOpen" th:href="${news.url}">열어 보기</a><button type="button" class="na-link" id="taNewsClose">닫기</button></div>
         <script defer src="/js/teacher_news.js?v=1"></script>
       </div>
+      <a class="na-card" th:if="${orders != null and orders > 0}" href="/admin/points#orders" style="display:block;margin-top:12px;padding:12px 16px;color:inherit;text-decoration:none"><b th:text="|새 예상문제 의뢰 ${orders}건|"></b> ›</a>
       <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
       <details class="sc-fold" id="taLinks"><summary>학생에게 앱 링크 보내기</summary>
         <input type="search" class="sc-find" id="taLinkFind" autocomplete="off" aria-label="학생 이름 찾기" placeholder="학생 이름 찾기">

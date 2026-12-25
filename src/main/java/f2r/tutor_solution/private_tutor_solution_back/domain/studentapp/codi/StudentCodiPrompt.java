@@ -96,7 +96,17 @@ final class StudentCodiPrompt {
   }
 
   record Context(String callName, Integer grade, String school, String examTitle, Long daysLeft, String lessonRange,
-      String nextHomework, List<String> weakTopics, List<String> schoolMaterials) {}
+      String nextHomework, List<String> weakTopics, List<String> schoolMaterials, boolean member) {
+    Context(String callName, Integer grade, String school, String examTitle, Long daysLeft, String lessonRange,
+        String nextHomework, List<String> weakTopics, List<String> schoolMaterials) {
+      this(callName, grade, school, examTitle, daysLeft, lessonRange, nextHomework, weakTopics, schoolMaterials, false);
+    }
+  }
+
+  /** 1~12로 적힌 중·고등학생 학년은 중2·고1처럼, 학교 안 학년(1~6)은 적힌 그대로. */
+  static String grade(String school, int grade) {
+    return grade >= 7 ? StudentCodiAdmissions.gradeLabel(school, grade) : grade + "학년";
+  }
 
   record Turn(String question, String answer) {}
 
@@ -105,8 +115,12 @@ final class StudentCodiPrompt {
   static String context(Context c) {
     StringBuilder sb = new StringBuilder("[학생]\n");
     sb.append("- 호칭: ").append(c.callName()).append('\n');
-    if (c.grade() != null) sb.append("- 학년: ").append(c.grade()).append("학년\n");
+    if (c.grade() != null) sb.append("- 학년: ").append(grade(c.school(), c.grade())).append('\n');
     if (!StudentCodiBriefing.blank(c.school())) sb.append("- 학교: ").append(c.school()).append('\n');
+    if (c.member()) {
+      sb.append("- 이 학생은 F2R 학원에 다니지 않는 회원이야. 너를 「F2R 코디」라고 소개해. 학원 숙제·수업 기록은 없으니 찾지 말고, "
+          + "「원장님께」·「학원 선생님께」 말하라고 하지 마.\n");
+    }
     if (c.daysLeft() != null) {
       sb.append("- 다음 시험: ").append(StudentCodiBriefing.blank(c.examTitle()) ? "시험" : c.examTitle())
           .append(" (").append(c.daysLeft()).append("일 남음)\n");

@@ -339,7 +339,7 @@ public class EasyLessonRecordService {
   /** 학생 한 명의 학생부: 최근 출결 + 수업 기록 + 채점 기록 + 오답 기록(분야·유형별 횟수). */
   @Transactional(readOnly = true)
   public Map<String, Object> studentBook(Long businessId, Long studentId) {
-    requireBusiness(businessId);
+    EasyBusiness business = requireBusiness(businessId);
     EasyStudent s = requireStudent(studentId);
     List<LessonView> lessonViews = lessons
         .findByBusiness_BusinessIdAndStudent_StudentIdOrderByLessonDateDescLessonRecordIdDesc(businessId, studentId)
@@ -353,7 +353,8 @@ public class EasyLessonRecordService {
     out.put("name", s.getName());
     out.put("school", s.getSchool());
     out.put("grade", s.getGrade() == null ? null : s.getGrade().intValue());
-    out.put("attendance", attendance.studentHistory(businessId, studentId).stream().limit(30).toList());
+    // 회원 학생 묶음(보이지 않는 사업체)에는 출결이 없다.
+    out.put("attendance", business.isActive() ? attendance.studentHistory(businessId, studentId).stream().limit(30).toList() : List.of());
     out.put("lessons", lessonViews);
     out.put("gradings", gradingViews);
     out.put("wrongTopics", wrongTopics(gradingViews));

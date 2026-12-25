@@ -1,9 +1,11 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.TeacherAppNews;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -29,6 +31,12 @@ public class StudentAppPageController {
   /** 학생 「친구 초대하기」의 카카오톡 공유 창(원장 코디와 같은 공개 JavaScript 키). 비우면 휴대폰 공유·복사로 대신한다. */
   private final String kakaoKey;
   private final TeacherAppNews news;
+  private SchoolOrders orders;
+
+  @Autowired(required = false)
+  void setOrders(SchoolOrders orders) {
+    this.orders = orders;
+  }
 
   public StudentAppPageController(@Value("${app.kakao.share.javascript-key:}") String kakaoKey, TeacherAppNews news) {
     this.kakaoKey = kakaoKey == null ? "" : kakaoKey.strip();
@@ -55,6 +63,7 @@ public class StudentAppPageController {
     model.addAttribute("teacher", teacher);
     model.addAttribute("signedIn", p != null);
     model.addAttribute("news", news.current().orElse(null));
+    model.addAttribute("orders", orders != null && p != null && "ADMIN".equals(p.role()) ? orders.waitingCount() : 0);
     return "student/teacher";
   }
 

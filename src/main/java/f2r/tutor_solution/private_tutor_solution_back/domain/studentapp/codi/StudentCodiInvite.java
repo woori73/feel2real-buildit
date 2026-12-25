@@ -1,8 +1,10 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.MemberStudents;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiInviteService;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class StudentCodiInvite {
   private final StudentCodiService codi;
   private final CodiInviteService invites;
+  private MemberStudents members;
+
+  @Autowired(required = false)
+  void setMembers(MemberStudents members) {
+    this.members = members;
+  }
 
   public StudentCodiInvite(StudentCodiService codi, CodiInviteService invites) {
     this.codi = codi;
@@ -34,7 +42,7 @@ public class StudentCodiInvite {
   public Map<String, Object> mine(AuthenticatedPrincipal p) {
     StudentCodiService.Me me = codi.me(p);
     if (!me.profile().consented()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "먼저 동의 화면을 확인해 줘.");
-    CodiInviteService.MyInvite mine = invites.mine(-me.student().getStudentId());
+    CodiInviteService.MyInvite mine = invites.mine(me.member() ? members.userOf(me.student().getStudentId()) : -me.student().getStudentId());
     return Map.of("path", mine.path(), "joined", mine.joined());
   }
 }

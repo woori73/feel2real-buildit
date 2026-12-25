@@ -116,6 +116,8 @@ public class StudentCodiAdmissions {
     out.put("sources", sources);
     out.put("usedToday", used + 1);
     out.put("dailyLimit", codi.dailyLimit());
+    var member = codi.charged(me);
+    if (member != null) out.put("member", member);
     return out;
   }
 }

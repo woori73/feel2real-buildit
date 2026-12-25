@@ -1,0 +1,65 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Claude가 예상문제 의뢰를 읽고 만든 PDF를 넣는 경로. begin_csat_bank_upload 표를 쓰고 관리자 연결만 된다.
+ * 학생에게 보내기와 포인트 돌려주기는 여기에 없다 — 원장이 /admin/points에서 누른다.
+ */
+@RestController
+@RequiredArgsConstructor
+public class McpSchoolOrderController {
+  private final McpOAuth oauth;
+  private final McpRateLimit rate;
+  private final McpCsatBankTickets tickets;
+  private final SchoolOrders orders;
+
+  @GetMapping("/mcp/csat-bank/school-orders")
+  public ResponseEntity<List<Map<String, Object>>> list(HttpServletRequest http) {
+    admin(http, "school_orders_read");
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(orders.all());
+  }
+
+  @GetMapping("/mcp/csat-bank/school-orders/files/{id}")
+  public ResponseEntity<byte[]> file(HttpServletRequest http, @PathVariable("id") long id) {
+    admin(http, "school_order_file_read");
+    var file = orders.anyFile(id);
+    return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.mediaType()))
+        .header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(file.content());
+  }
+
+  @PostMapping("/mcp/csat-bank/school-orders/{id}/results")
+  public Map<String, Object> result(HttpServletRequest http, @PathVariable("id") long id, @RequestParam String kind) throws Exception {
+    admin(http, "school_order_result");
+    orders.addResult(id, kind, McpCsatBankUploadController.body(http));
+    return Map.of("ok", true);
+  }
+
+  @ExceptionHandler(ResponseStatusException.class)
+  public ResponseEntity<Map<String, Object>> error(ResponseStatusException e) {
+    return ResponseEntity.status(e.getStatusCode()).header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(Map.of("error", e.getReason() == null ? "invalid_request" : e.getReason()));
+  }
+
+  private void admin(HttpServletRequest http, String action) {
+    var pass = tickets.check(http.getHeader(McpCsatBankUploadController.TICKET_HEADER));
+    if (pass == null) throw McpOAuth.error(401, "invalid_or_expired_csat_bank_ticket");
+    if (!"ADMIN".equals(pass.identity().principal().role())) throw McpOAuth.error(403, "admin_only");
+    rate.check("write:" + pass.identity().grantId(), McpRateLimit.PER_GRANT);
+    oauth.audit(pass.identity(), action, "school-orders", "ALLOW", 0);
+  }
+}

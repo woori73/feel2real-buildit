@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.Pra
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.PracticeProgress.Phase;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.PracticeProgress.Slip;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.PracticeProgress.Try;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.MemberStudents;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -243,6 +244,8 @@ public class StudentPracticeService {
 
   /** 선생님이 이 학생에게 보낸 묶음의 단원들(원장 지시 2026-12-24: 무엇을 보낼지는 가르치는 사람이 정한다). 설정으로 연 과목과 시험 학생은 그대로. */
   private List<Group> open(long businessId, long studentId) {
+    if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM easy_businesses WHERE business_id=? AND code=?)", Boolean.class,
+        businessId, MemberStudents.BUSINESS_CODE))) return List.copyOf(groups.values()); // 회원 학생은 보내 줄 선생님이 없어 모두 연다
     var units = jdbc.queryForList("SELECT unit FROM student_practice_opens WHERE business_id=? AND student_id=?", String.class, businessId, studentId);
     return groups.values().stream().filter(g -> units.contains(g.unit()) || opened.opened(studentId, g.subject())).toList();
   }

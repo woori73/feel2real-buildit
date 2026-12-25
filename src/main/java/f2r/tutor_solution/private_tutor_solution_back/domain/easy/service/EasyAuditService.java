@@ -35,6 +35,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.Eas
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyReviewItemRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyTransactionRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyWithholdingRecordRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.MemberStudents;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -797,7 +798,8 @@ public class EasyAuditService {
               "사업체를 찾을 수 없습니다: " + businessId));
       return List.of(business);
     }
-    return businessRepository.findAll();
+    return businessRepository.findAll().stream()
+        .filter(b -> !MemberStudents.BUSINESS_CODE.equals(b.getCode())).toList(); // 회원 학생 묶음에는 장부가 없다
   }
 
   /**

@@ -1427,7 +1427,7 @@ ADMIN 전용(`/easy` 화면 + `/api/admin/easy/**`). Wiki `users`와 연결하�
 | table | key columns |
 |---|---|
 | `easy_businesses` | `business_id` PK, `code` UNIQUE(ACADEMY/PUBLISHING 시드 — 추가 확장 가능), `name`, `active`, `sort_order` |
-| `easy_students` | `student_id` PK, `name`, `school`, `grade`, `phone?`, `parent_phone?`(옛 평문 — 키가 있으면 앱 시작 때 암호화로 옮기고 비움, 다음 마이그레이션에서 삭제), `parent_phone_enc VARBINARY(256)?`(AES-GCM, AAD `parent-phone/{student_id}`), `parent_phone_last4 CHAR(4)?`, `parent_phone_hash CHAR(64)?`(HMAC, 같은 번호 찾기), `parent_phone_source?`(TUTOR/PARENT/LEGACY), `parent_phone_consent?`(동의 목적 `BILLING,ATTENDANCE`), `parent_phone_consent_at?`, `parent_phone_updated_at?` (V1255 — 퇴원 시 모두 NULL), `status`(ENROLLED/WITHDRAWN/GRADUATED), `enrolled_on?`, `memo?`, `monthly_fee BIGINT NULL`(학생별 기본 수강료, 0 이상 원 단위, NULL은 미설정) |
+| `easy_students` | `student_id` PK, `name`, `school`, `grade`, `phone?`, `parent_phone?`(옛 평문 — 키가 있으면 앱 시작 때 암호화로 옮기고 비움, 다음 마이그레이션에서 삭제), `parent_phone_enc VARBINARY(256)?`(AES-GCM, AAD `parent-phone/{student_id}`), `parent_phone_last4 CHAR(4)?`, `parent_phone_hash CHAR(64)?`(HMAC, 같은 번호 찾기), `parent_phone_source?`(TUTOR/PARENT/LEGACY), `parent_phone_consent?`(동의 목적 `BILLING,ATTENDANCE`), `parent_phone_consent_at?`, `parent_phone_updated_at?` (V1255 — 퇴원 시 모두 NULL), `status`(ENROLLED/WITHDRAWN/GRADUATED/MEMBER — MEMBER는 회원용 학생 앱, 장부·명단에 나오지 않음, V1283), `enrolled_on?`, `memo?`, `monthly_fee BIGINT NULL`(학생별 기본 수강료, 0 이상 원 단위, NULL은 미설정) |
 | `easy_transactions` | `txn_id` PK, `business_id` FK NOT NULL(반드시 사업체 연결), `occurred_on`, `direction`(INCOME/EXPENSE), `amount` BIGINT CHECK≥0, `category`, `counterparty`, `description`, `pay_method`, `memo?`, `receipt_ref?`(증빙 참조 텍스트만) |
 | `easy_tuition_payments` | `payment_id` PK, `student_id` FK CASCADE, `business_id` FK, `target_month` CHAR(7) YYYY-MM, `billed_amount`/`paid_amount` BIGINT CHECK≥0, `paid_on?`, `pay_method`, UNIQUE(`student_id`,`business_id`,`target_month`) |
 | `easy_tuition_bill_links` (V1141) | `link_id` PK, `payment_id` FK CASCADE, `token_hash` UNIQUE(토큰 원문의 SHA-256, 원문 미저장), `depositor_code`(입금자명 확인 숫자 4자리), `bank_name`/`bank_account_no`/`bank_account_holder`(학원 수납 계좌 안내용), `status`(ACTIVE/REVOKED — 만료는 `expires_at`으로 계산), `expires_at`, `revoked_at?`. 수정 없음·삭제 대신 회수 |
@@ -1993,16 +1993,24 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 ## 회원 포인트 — point_* (V1280, 2026-12-25)
 
-1포인트 = 1원. 원장 확정: 변형 문제(해설 포함 1문항 150원)에만 쓴다. 주간지·EBS 영어 해설지·워크북은 포인트 없이 무료. 학교별 예상문제 세트는 원 단위로 따로 받는다. 엔티티 없이 `PointService`가 SQL로 다룬다.
+1포인트 = 1원. 원장 확정: 변형 문제(해설 포함 1문항 150원)·회원 코디 대화(무료 10번 뒤 50포인트)·우리 학교 예상문제(40문항 6,000, 80문항 10,000)에 쓴다. 주간지·EBS 영어 해설지·워크북은 포인트 없이 무료. 엔티티 없이 `PointService`가 SQL로 다룬다.
 
-- `point_entries`: 장부. `entry_id` PK, `user_id` FK(users), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 합계다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
+- `point_entries`: 장부. `entry_id` PK, `user_id`(V1283부터 FK 없음 — 탈퇴해도 장부는 남는다), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 합계다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
   - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
   - 환불할 수 있는 포인트 = min(잔액, 충전 − 환불). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
-- `point_charges`: 충전 신청. `status` WAITING/DONE/CANCELED. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE.
+- `point_charges`: 충전 신청. `status` WAITING/DONE/CANCELED. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE. `guardian_ok`(만 19세 이상 또는 보호자 동의, V1283).
 - `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
 - `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
 - `point_products`: 변형 문제 PDF. `price` = 문항 수 × 150. `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
 - 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 1,500포인트를 준다. 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
+
+## 회원용 학생 앱 — member_students / member_codi_uses / school_orders / school_order_files (V1283, 2026-12-25)
+
+- 회원 학생은 비활성 사업체 `F2R_MEMBER`의 `easy_students`(status MEMBER) 한 줄로 재원생 앱 화면을 그대로 쓴다. 비활성이라 학원 명단·출결·장부에 나오지 않는다.
+- `member_students`: 회원과 그 학생 줄의 연결. 탈퇴하면 접속 코드를 폐기하고 이름을 「탈퇴 회원」으로 바꾼다. 돌려줄 충전 금액이 남아 있으면 먼저 환불해야 탈퇴할 수 있다.
+- `member_codi_uses`: 코디 대화 사용. `week_start`(월요일, 한국 시간)와 `paid`(무료 0, 포인트 1). 대화 내용은 저장하지 않는다.
+- `school_orders`: 우리 학교 예상문제 의뢰. 학교·학년·과목·시험·범위·팁·문항 수·포인트, `status` PAID → SENT 또는 REFUNDED. 의뢰할 때 포인트를 빼고, 돌려주면 전부 되돌린다. 삭제 없음.
+- `school_order_files`: `kind` EXAM(기출)·NOTE(필기)·QUESTION(문제지)·ANSWER(해설지). 학생에게는 보낸 뒤 결과 파일만, 올린 자료는 본인과 관리자만.
 
 ## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)
 

@@ -14,6 +14,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusine
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -120,5 +121,30 @@ class TeacherAppPushTest {
     assertThat(told).containsEntry("title", "새 기능");
     assertThat(first).containsEntry("title", "하늘").containsEntry("body", "내일 10분 늦어요");
     assertThat(none).containsEntry("title", "코디 원장용");
+  }
+
+  @Test
+  void givenNewSchoolOrder_whenTelling_thenAdminPhoneRingsOnceEvenWithTwoAcademies() {
+    // given
+    when(targets.findAdmins()).thenReturn(List.of(target(7L, 3L), target(7L, 9L)));
+    // when
+    api.ordered(new SchoolOrders.Ordered(1L));
+    // then
+    verify(sender).send(PHONE);
+  }
+
+  @Test
+  void givenJustOrdered_whenPhoneAsksWhatRang_thenAdminSeesOrder_andTeacherDoesNot() {
+    // given
+    var orders = mock(SchoolOrders.class);
+    when(news.pending(any(), any())).thenReturn(Optional.empty());
+    when(orders.newest(any())).thenReturn(Map.of("school", "견본고", "grade", 10, "subject", "영어", "count", 40));
+    api.setOrders(orders);
+    // when
+    var admin = api.message(new AuthenticatedPrincipal(1L, "admin", "ADMIN", null), null).getBody();
+    var tutor = api.message(teacher, null).getBody();
+    // then
+    assertThat(admin).containsEntry("title", "새 예상문제 의뢰").containsEntry("body", "견본고 고1 영어 40문항");
+    assertThat(tutor).doesNotContainEntry("title", "새 예상문제 의뢰");
   }
 }

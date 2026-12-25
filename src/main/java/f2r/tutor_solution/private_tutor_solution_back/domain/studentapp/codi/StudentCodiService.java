@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
@@ -43,6 +44,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class StudentCodiService {
   public static final String BRAND = "F2R 학원 전용 코디";
   static final String USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 단, 「학교 자료 올리기」와 「수행평가 도움」으로 보낸 사진·기록은 학원에 보관돼 원장님·선생님이 봐요. 「개선을 바라는 점」에 쓴 글은 이름 가운데를 가리고 학원 회의방에 올라가요.";
+  static final String MEMBER_USAGE_NOTICE = "서비스를 개선하려고 기능 사용 기록(무엇을 눌렀는지·걸린 시간)을 익명으로 모아요. 대화 내용과 사진은 모으지 않아요. 「개선을 바라는 점」에 쓴 글은 이름 가운데를 가리고 F2R 회의방에 올라가요.";
   static final String IDEA_NOTICE = "여기 쓴 글은 이름 가운데를 가리고(김○수) 학년과 함께 학원 회의방에 올라가요. 원장님과 코디를 고치는 AI 비서들이 봐요. 앱을 고치는 데 쓰이고, 반영되면 내가 허락한 별명으로만 앱에 표시돼요.";
   /** 학원 전체 월 비용 상한(buildit.student-codi.monthly-cost-cap-krw)에 닿았을 때 학생에게 보이는 말. */
   /** 수행평가 도움 첫 단계 모델(원장 지시 2026-12-20: 하이쿠 → 막히면 테라·솔). */
@@ -74,6 +76,12 @@ public class StudentCodiService {
   private final StudentAcademyHomepage homepage;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
+  private MemberCodi memberCodi;
+
+  @Autowired(required = false)
+  void setMemberCodi(MemberCodi memberCodi) {
+    this.memberCodi = memberCodi;
+  }
 
   @Autowired
   public StudentCodiService(StudentAppCodeService codes, StudentCodiProfileRepository profiles, EasyStudentRepository students,
@@ -110,6 +118,8 @@ public class StudentCodiService {
   /** 로그인한 학생 한 명(접속 코드가 정한 사업체·학생). */
   record Me(StudentAppCode code, EasyStudent student, StudentCodiProfile profile) {
     Long businessId() { return code.getBusinessId(); }
+    /** 학원에 다니지 않는 회원 학생. */
+    boolean member() { return student != null && student.getStatus() == EasyStudentStatus.MEMBER; }
     Integer grade() { return student.getGrade() == null ? null : student.getGrade().intValue(); }
   }
 
@@ -137,11 +147,15 @@ public class StudentCodiService {
 
   /** 오늘 비용 몫을 다 썼는가. 이때 글 질문은 멈추지 않고 하이쿠가 이어서 답한다(원장 지시 2026-12-24). */
   private boolean dayCostFull(Me me) {
-    return usage.costTodayMilliwon(me.profile().getAnonId()) >= settings.studentDailyCostKrw * 1000;
+    return !me.member() && usage.costTodayMilliwon(me.profile().getAnonId()) >= settings.studentDailyCostKrw * 1000;
   }
 
-  /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. */
+  /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. 회원 학생은 대신 무료 횟수와 포인트를 본다. */
   int checkCounts(Me me) {
+    if (me.member()) {
+      memberCodi.require(me.student().getStudentId());
+      return usage.aiCallsToday(me.profile().getAnonId());
+    }
     return checkCounts(me.businessId(), me.profile().getAnonId());
   }
 
@@ -173,8 +187,20 @@ public class StudentCodiService {
     return consented(p);
   }
 
+  /** 회원 학생이 답을 받은 뒤 한 번 센다(무료 또는 50포인트). 재원생은 null. */
+  MemberCodi.Status charged(Me me) {
+    return me.member() ? memberCodi.charge(me.student().getStudentId()) : null;
+  }
+
+  /** 출결·숙제·선생님 글처럼 학원 기록이 있어야 하는 기능. 회원 학생이면 403. */
+  static Me academyOnly(Me me) {
+    if (me != null && me.member()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "F2R 학원에 다니는 학생이 쓰는 기능이야.");
+    return me;
+  }
+
   /** 원장이 이 학생에게 끈 기능이면 403. */
   static void requireFeature(Me me, String key) {
+    if ("MATERIALS".equals(key)) academyOnly(me);
     if (!me.profile().featureOn(key)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이 기능은 지금 꺼져 있어. 쓰고 싶으면 원장님께 말해 줘.");
     }
@@ -248,8 +274,11 @@ public class StudentCodiService {
     out.put("consented", pf.consented());
     // 오답노트는 학생 휴대폰에만 있다: 같은 기기를 다른 학생이 써도 섞이지 않게 학생별 열쇠(익명 ID)로 나눈다.
     out.put("noteKey", pf.getAnonId());
-    out.put("features", StudentCodiFeatures.switches(pf.getFeatureFlags()));
-    out.put("usageNotice", USAGE_NOTICE);
+    var features = StudentCodiFeatures.switches(pf.getFeatureFlags());
+    if (me.member()) features.put("MATERIALS", false);
+    out.put("features", features);
+    if (me.member()) out.put("member", memberCodi.status(me.student().getStudentId()));
+    out.put("usageNotice", me.member() ? MEMBER_USAGE_NOTICE : USAGE_NOTICE);
     out.put("ideaNotice", IDEA_NOTICE);
     out.put("nickname", pf.getNickname());
     out.put("creditOk", pf.isCreditOk());
@@ -329,10 +358,10 @@ public class StudentCodiService {
 
   public record Turn(String question, String answer) {}
 
-  /** cards: 이 답에서 학생 도구가 만든 카드(링크 묶음 STUDENT_LINKS·휴대폰 PHONE_ACTION). 저장하지 않는다. */
-  public record Answer(String text, int usedToday, int dailyLimit, List<Map<String, Object>> cards) {
+  /** cards: 이 답에서 학생 도구가 만든 카드(링크 묶음 STUDENT_LINKS·휴대폰 PHONE_ACTION). 저장하지 않는다. member: 회원 학생의 남은 무료 횟수·포인트(재원생은 null). */
+  public record Answer(String text, int usedToday, int dailyLimit, List<Map<String, Object>> cards, MemberCodi.Status member) {
     public Answer(String text, int usedToday, int dailyLimit) {
-      this(text, usedToday, dailyLimit, List.of());
+      this(text, usedToday, dailyLimit, List.of(), null);
     }
   }
 
@@ -393,7 +422,7 @@ public class StudentCodiService {
     var pf = me.profile();
     var context = new StudentCodiPrompt.Context(callName(pf.getNickname(), me.student().getName()), me.grade(),
         me.student().getSchool(), pf.getExamTitle(), StudentCodiBriefing.daysLeft(pf.getExamDate(), usage.todayKst()),
-        a.lessonRange(), a.nextHomework(), a.weakTopics(), schoolMaterials(me.student().getSchool()));
+        a.lessonRange(), a.nextHomework(), a.weakTopics(), schoolMaterials(me.student().getSchool()), me.member());
     List<StudentCodiPrompt.Turn> turns = history == null ? List.of()
         : history.stream().map(t -> new StudentCodiPrompt.Turn(t.question(), t.answer())).toList();
     final String asked = question;
@@ -492,7 +521,7 @@ public class StudentCodiService {
       pf.markFirstUse(now());
       profiles.save(pf);
     }
-    return new Answer(answer, used + 1, settings.dailyLimit, cards);
+    return new Answer(answer, used + 1, settings.dailyLimit, cards, charged(me));
   }
 
   /**
@@ -540,7 +569,10 @@ public class StudentCodiService {
     usage.record(new StudentCodiUsage.Event(me.businessId(), anon, me.grade(), StudentCodiFeatures.COMPARE, "OK",
         (int) (System.currentTimeMillis() - started), (int) report.input(), (int) report.output(), 0,
         settings.deep.milliwon(report.input(), report.output(), 0)));
-    return Map.of("report", report.text(), "usedToday", used + 1, "dailyLimit", settings.dailyLimit);
+    Map<String, Object> out = new LinkedHashMap<>(Map.of("report", report.text(), "usedToday", used + 1, "dailyLimit", settings.dailyLimit));
+    var member = charged(me);
+    if (member != null) out.put("member", member);
+    return out;
   }
 
   /** 화면이 보고하는 사용 기록(AI 비용 없는 기능, 또는 AI 기능의 중단). */
@@ -601,7 +633,7 @@ public class StudentCodiService {
     Long left = StudentCodiBriefing.daysLeft(pf.getExamDate(), usage.todayKst());
     List<String> lines = new ArrayList<>();
     lines.add("[코디가 정리한 내 공부 맥락]");
-    if (me.grade() != null) lines.add("- 학년: " + me.grade() + "학년");
+    if (me.grade() != null) lines.add("- 학년: " + StudentCodiPrompt.grade(me.student().getSchool(), me.grade()));
     if (left != null) lines.add("- 다음 시험: " + (StudentCodiBriefing.blank(pf.getExamTitle()) ? "시험" : pf.getExamTitle()) + " (D-" + left + ")");
     if (!StudentCodiBriefing.blank(a.lessonRange())) lines.add("- 시험 범위(학원 수업 범위): " + a.lessonRange());
     if (!a.weakTopics().isEmpty()) lines.add("- 약점: " + String.join(", ", a.weakTopics()));

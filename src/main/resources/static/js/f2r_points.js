@@ -12,7 +12,21 @@
       ...data.exams.filter((e) => e.status !== 'DONE').map((e) => ({ title: examName(e), sub: e.status === 'REJECTED' ? e.reply : `${day(e.at)} 올림` })),
     ];
   }
-  const helpers = { won, signed, day, examName, waitingRows };
+  const GRADES = { 7: '중1', 8: '중2', 9: '중3', 10: '고1', 11: '고2', 12: '고3' };
+  /** 관리자에게 보일 의뢰 한 건: 제목, 내용, 보낼 수 있는지(문제지와 해설지가 모두 있어야 한다). */
+  function orderView(o) {
+    const has = (kind) => o.files.some((f) => f.kind === kind);
+    const made = [has('QUESTION') && '문제지', has('ANSWER') && '해설지'].filter(Boolean).join('·');
+    const state = o.status === 'SENT' ? '보냄' : o.status === 'REFUNDED' ? `돌려드림 · ${o.reply}` : made ? `${made} 준비됨` : '만드는 중';
+    return {
+      title: `${o.school} ${GRADES[o.grade] || ''} ${o.subject} ${o.term} · ${o.count}문항`,
+      lines: [`${day(o.at)} 의뢰${o.examDate ? ` · 시험 ${o.examDate}` : ''} · ${state}`, `범위: ${o.rangeText}`, ...(o.tips ? [`강조: ${o.tips}`] : [])],
+      open: o.status === 'PAID',
+      ready: o.status === 'PAID' && has('QUESTION') && has('ANSWER'),
+    };
+  }
+  const FILE_NAMES = { EXAM: '기출', NOTE: '필기', QUESTION: '문제지', ANSWER: '해설지' };
+  const helpers = { orderView, won, signed, day, examName, waitingRows };
   if (typeof module !== 'undefined' && module.exports) { module.exports = helpers; return; }
 
   const $ = (id) => document.getElementById(id);
@@ -74,6 +88,15 @@
     fill('charges', data.charges.map((c) => row(`${c.depositor} · ${won(c.amount)}원`, `${c.loginId} · ${day(c.at)} 신청`,
       button('입금 확인', false, (b) => act(b, '포인트를 넣었습니다.', () => call(`/api/admin/points/charges/${c.id}/received`, {}))),
       button('취소', true, (b) => confirm('이 충전 신청을 취소할까요?') && act(b, '충전 신청을 취소했습니다.', () => call(`/api/admin/points/charges/${c.id}/canceled`, {}))))), '확인할 입금이 없습니다.');
+    const orders = await call('/api/admin/points/orders');
+    fill('orderRows', orders.orders.map((o) => {
+      const v = orderView(o);
+      const li = row(v.title, null, ...o.files.map((f) => link(FILE_NAMES[f.kind], `/api/admin/points/orders/files/${f.id}`)), ...(v.ready
+        ? [button('보내기', false, (b) => confirm('문제지와 해설지를 학생에게 보낼까요?') && act(b, '보냈습니다.', () => call(`/api/admin/points/orders/${o.id}/send`, {})))] : []), ...(v.open
+        ? [button('포인트 돌려주기', true, (b) => { const reply = prompt(`${won(o.price)}포인트를 모두 돌려줍니다. 학생에게 알려 줄 내용`, '시험 범위 자료가 모자라 만들기 어려워요.'); if (reply) act(b, '돌려주었습니다.', () => call(`/api/admin/points/orders/${o.id}/give-back`, { reply })); })] : []));
+      v.lines.forEach((text) => li.firstChild.append(el('small', text)));
+      return li;
+    }), '새 의뢰가 없습니다.');
     fill('exams', data.exams.map((e) => row(examName(e), `${e.loginId} · ${day(e.at)} 올림`,
       ...e.files.map((f, i) => link(`파일 ${i + 1}`, `/api/admin/points/files/${f.id}`)),
       button(`${won(data.examReward)}포인트 주기`, false, (b) => act(b, '포인트를 넣었습니다.', () => call(`/api/admin/points/exams/${e.id}/accept`, {}))),
@@ -94,7 +117,7 @@
   if (admin) {
     onSubmit('productForm', '올렸습니다. 확인한 뒤 「보이기」를 눌러 주세요.', (f) => call('/api/admin/points/products', new FormData(f)));
   } else {
-    onSubmit('chargeForm', '신청했습니다. 아래 계좌로 보내 주세요.', (f) => call('/api/points/charges', { amount: Number(f.amount.value), depositor: f.depositor.value }));
+    onSubmit('chargeForm', '신청했습니다. 아래 계좌로 보내 주세요.', (f) => call('/api/points/charges', { amount: Number(f.amount.value), depositor: f.depositor.value, guardianOk: f.guardianOk.checked }));
     onSubmit('examForm', '올렸습니다. 확인한 뒤 포인트가 들어옵니다.', (f) => call('/api/points/exams', new FormData(f)));
     const invite = $('inviteLink');
     invite.value = location.origin + invite.dataset.path;

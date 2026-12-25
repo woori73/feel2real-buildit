@@ -112,4 +112,14 @@ class StudentCodiPromptTest {
     assertThat(StudentCodiPrompt.handedOff(null)).isFalse();
     assertThat(StudentCodiPrompt.HANDOFF).contains(StudentCodiPrompt.HANDOFF_MARK);
   }
+
+  @Test
+  void 회원_학생에게는_학원_숙제를_찾지_않고_학년은_고1로_말한다() {
+    // given
+    var member = new StudentCodiPrompt.Context("견본", 10, "견본고", null, null, null, null, java.util.List.of(), java.util.List.of(), true);
+    var enrolled = new StudentCodiPrompt.Context("견본", 1, "견본고", null, null, null, null, java.util.List.of(), java.util.List.of());
+    // when / then
+    assertThat(StudentCodiPrompt.context(member)).contains("- 학년: 고1", "다니지 않는 회원");
+    assertThat(StudentCodiPrompt.context(enrolled)).contains("- 학년: 1학년").doesNotContain("다니지 않는 회원");
+  }
 }

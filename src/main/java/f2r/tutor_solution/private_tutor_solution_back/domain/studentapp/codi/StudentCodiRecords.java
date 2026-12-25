@@ -55,7 +55,7 @@ public class StudentCodiRecords {
 
   @GetMapping
   public ResponseEntity<Map<String, Object>> records(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    var book = book(codi.consentedMe(p));
+    var book = book(StudentCodiService.academyOnly(codi.consentedMe(p)));
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("attendance", attendance(list(book, "attendance")));
     out.put("gradings", gradings(book).stream().limit(MAX_GRADINGS).map(StudentCodiRecords::row).toList());
@@ -66,7 +66,7 @@ public class StudentCodiRecords {
   @PostMapping("/coach")
   public ResponseEntity<Map<String, Object>> coach(@AuthenticationPrincipal AuthenticatedPrincipal p) {
     long started = System.currentTimeMillis();
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     var book = book(me);
     var graded = gradings(book);
     if (graded.isEmpty()) throw new IllegalArgumentException("아직 채점한 기록이 없어. 채점이 끝나면 다시 눌러 줘.");

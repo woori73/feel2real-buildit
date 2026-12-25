@@ -81,7 +81,7 @@ public class StudentCodiStudyLog {
       @RequestParam(required = false) String text, @RequestPart(required = false) List<MultipartFile> photos)
       throws IOException {
     long started = System.currentTimeMillis();
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     String day = usage.todayKst().toString(); // 정리하는 사이 자정이 지나도 보낸 날로 적는다.
     String said = text == null ? "" : text.strip();
     int count = photos == null ? 0 : photos.size();
@@ -122,7 +122,7 @@ public class StudentCodiStudyLog {
   @PutMapping("/{id}")
   public ResponseEntity<Map<String, Object>> edit(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long id,
       @RequestBody Edit edit) {
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     LessonView mine = history(me).stream().filter(l -> l.lessonRecordId().equals(id) && SOURCE.equals(l.source())).findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "내가 적은 정리만 고칠 수 있어."));
     String learned = cut(edit.learned(), MAX_RANGE);
@@ -135,7 +135,7 @@ public class StudentCodiStudyLog {
   /** 지금까지 공부한 것(최근 20번). 선생님 메모는 보여 주지 않는다. */
   @GetMapping
   public ResponseEntity<Map<String, Object>> list(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    return privateJson(Map.of("items", history(codi.consentedMe(p)).stream()
+    return privateJson(Map.of("items", history(StudentCodiService.academyOnly(codi.consentedMe(p))).stream()
         .filter(l -> !StudentCodiBriefing.blank(l.lessonRange()) || !StudentCodiBriefing.blank(l.nextHomework()))
         .limit(20).map(StudentCodiStudyLog::row).toList()));
   }
