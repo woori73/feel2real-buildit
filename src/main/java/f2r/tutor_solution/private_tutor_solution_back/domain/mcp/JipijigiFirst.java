@@ -20,7 +20,10 @@ public class JipijigiFirst {
   static final int BODY = 1200;
   private static final Pattern TOPIC = Pattern.compile(
       "채무|부채|빚|감면|연체|새출발|신복위|신용회복|워크아웃|회생|파산|면책|압류|추심|실효|약정|임시안|확정안|부실|공제|재산|최우선변제|담보|대출"
+          + "|금감원|금융감독원|민원|독촉|카드값|카드론|현금서비스|캐피탈|채권|협약|경매|통장이? ?막"
           + "|보증|지급명령|대위변제|원금|이자|변제|상환|신용불량|신용정보|폐업|캠코|유체동산|지피지기");
+  /** 회원 앱 「지피지기에게 묻기」로 보낸 질문의 머리 표시(codi_member_home.js). 낱말과 상관없이 찾는다. */
+  private static final Pattern ASKED = Pattern.compile("^지피지기\\s*:\\s*");
   /** 「그럼 배우자는요?」처럼 앞 질문에 이어지는 짧은 말. */
   private static final Pattern FOLLOW_UP = Pattern.compile("^(?:그럼|그러면|그런데|그건|그때|그리고|이건|이 경우|저는|만약).*|.*[은는도]요\\??$");
   private static final int FOLLOW_UP_MAX = 60;
@@ -53,8 +56,10 @@ public class JipijigiFirst {
 
   static String query(String question, String previous) {
     String q = question == null ? "" : question.strip();
-    String before = previous == null ? "" : previous.strip();
-    if (q.length() <= FOLLOW_UP_MAX && FOLLOW_UP.matcher(q).matches() && TOPIC.matcher(before).find()) return before + " " + q;
+    String before = previous == null ? "" : ASKED.matcher(previous.strip()).replaceFirst("");
+    var asked = ASKED.matcher(q);
+    if (asked.find()) return q.substring(asked.end());
+    if (q.length() <= FOLLOW_UP_MAX && FOLLOW_UP.matcher(q).matches() && (TOPIC.matcher(before).find() || ASKED.matcher(previous == null ? "" : previous.strip()).find())) return before + " " + q;
     return TOPIC.matcher(q).find() ? q : "";
   }
 

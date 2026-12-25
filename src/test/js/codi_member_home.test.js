@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { STORES, storeUrl, sendFeedback } = require('../../main/resources/static/js/codi_member_home.js');
+const { CALL_TEXT, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
 const student = require('../../main/resources/static/js/student_codi.js');
 
 test('given 재원생 앱 비서 목록 when 회원 앱과 견주면 then 설치 링크가 모두 같다', () => {
@@ -23,4 +23,36 @@ test('given 의견 when 보내면 then 됐을 때만 ok이고 실패하면 까�
   assert.deepEqual(sent, { url: '/api/dashboard/codi-agent/member-feedback', body: { text: '글씨가 작아요', requestId: 'r1' } });
   assert.match(out.note, /로그인/);
   assert.equal(broken.ok, false);
+});
+
+test('given 주소의 #이름 when 칸을 고르면 then 아는 이름만 열고 나머지는 첫 화면', () => {
+  // given / when / then
+  assert.deepEqual(['#talk', '#debt', '', '#codiMemberConnect'].map(viewOf), ['talk', 'debt', 'home', 'home']);
+});
+
+test('given 회원 질문 when 보내면 then 서버가 지피지기를 찾게 하는 표시가 붙는다', () => {
+  // given / when / then
+  assert.equal(toJipijigi('  가게를 접고 싶어요 '), '지피지기: 가게를 접고 싶어요');
+});
+
+test('given 사진에서 읽은 채무 when 글로 바꾸면 then 한 줄에 하나씩, 흐린 것은 확인 필요', () => {
+  // given
+  const debts = [{ creditor: '가은행', debtType: '신용대출', balance: '2,000만원', overdueInfo: '3개월 연체', confidence: 'high' },
+    { creditor: '나카드', confidence: 'low' }, {}];
+  // when / then
+  assert.equal(debtText(debts), '- 가은행 · 신용대출 · 잔액 2,000만원 · 3개월 연체\n- 나카드 (확인 필요)');
+  assert.equal(debtText(undefined), '');
+});
+
+test('given 전에 저장한 확인 칸 when 단계와 메모만 고쳐 저장하면 then 확인 칸은 그대로', () => {
+  // given
+  const saved = { credit4uChecked: true, creditorConfirmed: false, stage: '기타', debtSummary: '옛 글' };
+  // when / then
+  assert.deepEqual(debtPayload(saved, '신청 완료', '새 글'), { credit4uChecked: true, creditorConfirmed: false, stage: '신청 완료', debtSummary: '새 글' });
+});
+
+test('given 추심 멘트 when 문자 주소를 만들면 then 바꾼 글이 들어가고 비우면 기본 멘트', () => {
+  // given / when / then
+  assert.equal(smsUrl('문자로 보내 주세요', false), 'sms:?body=' + encodeURIComponent('문자로 보내 주세요'));
+  assert.equal(smsUrl(' ', true), 'sms:&body=' + encodeURIComponent(CALL_TEXT));
 });

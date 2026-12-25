@@ -1,24 +1,64 @@
 /* 카페 회원 앱의 첫 화면. 연결 칸 모양은 codi_member.css와 함께 쓴다. */
 *, *::before { box-sizing: border-box; }
-body { margin: 0; background: #f8f9f5; color: #25352d; font: 1rem/1.6 system-ui, sans-serif; word-break: keep-all; }
+body { margin: 0; background: #F4F6F8; color: #0F1B2D; font: 1rem/1.6 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; word-break: keep-all; }
 main { max-width: 34rem; margin: 0 auto; padding: max(1.2rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom)); }
 h1 { margin: 0 0 .8rem; font-size: 1.45rem; line-height: 1.35; }
 h2 { margin: 1.6rem 0 .6rem; font-size: 1.1rem; }
 p { margin: .5rem 0; }
-textarea { width: 100%; padding: .8rem 1rem; border: 1px solid #b9c8bc; border-radius: 12px; background: #fff; color: inherit; font: inherit; resize: vertical; }
+textarea { width: 100%; padding: .8rem 1rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: inherit; font: inherit; resize: vertical; }
 button { cursor: pointer; font: inherit; }
-.cmh-go { width: 100%; min-height: 52px; margin-top: .5rem; border: 0; border-radius: 12px; background: #17694e; color: #fff; font-weight: 700; }
+.cmh-go { width: 100%; min-height: 52px; margin-top: .5rem; border: 0; border-radius: 12px; background: #2D6590; color: #fff; font-weight: 700; }
 .cmh-go:disabled { opacity: .6; }
 .cmh-asks { display: grid; gap: .5rem; margin-top: .8rem; }
-.cmh-ask { min-height: 60px; padding: .6rem 1rem; border: 1px solid #cfdacf; border-radius: 14px; background: #fff; color: inherit; text-align: left; }
+.cmh-ask { min-height: 60px; padding: .6rem 1rem; border: 1px solid #E1E6ED; border-radius: 14px; background: #fff; color: inherit; text-align: left; }
 .cmh-ask b, .cmh-ask small { display: block; }
-.cmh-ask small { color: #52645a; }
+.cmh-ask small { color: #536072; }
 .codi-member-connect { background: #fff; }
 main .codi-member-connect[open] { max-height: none; }
-.codi-member-note a, .cmh-foot a { color: #17694e; }
+.codi-member-note a, .cmh-foot a { color: #2D6590; }
 .cmh-links { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-.cmh-links a, .cmh-copies button { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: .4rem .6rem; border: 1px solid #cfdacf; border-radius: 12px; background: #fff; color: #25352d; text-align: center; text-decoration: none; }
+.cmh-links a, .cmh-copies button { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: .4rem .6rem; border: 1px solid #E1E6ED; border-radius: 12px; background: #fff; color: #0F1B2D; text-align: center; text-decoration: none; }
 .cmh-copies { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cmh-foot { margin-top: 1.6rem; font-size: .9rem; }
 .cmh-foot a { display: inline-flex; align-items: center; min-height: 44px; margin-right: .8rem; }
-:is(a, button, textarea, summary):focus-visible { outline: 3px solid #8fc7ab; outline-offset: 2px; }
+:is(a, button, textarea, summary):focus-visible { outline: 3px solid #1F6FD1; outline-offset: 2px; }
+[hidden] { display: none !important; }
+.cmh-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cmh-top { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: .7rem; padding: max(.8rem, env(safe-area-inset-top)) max(1rem, calc(50vw - 16rem)) .8rem; border-bottom: 1px solid #E1E6ED; background: rgba(255, 255, 255, .92); }
+.cmh-top img { border-radius: 50%; background: #EAF6F1; }
+.cmh-top b, .cmh-top small { display: block; line-height: 1.3; }
+.cmh-top small, .cmh-tile small { color: #536072; }
+#cmhBack { flex: none; white-space: nowrap; display: flex; align-items: center; min-height: 44px; margin-left: auto; padding: 0 .8rem; color: #2D6590; font-weight: 700; text-decoration: none; }
+main { padding-top: 1rem; }
+[data-view="home"] { display: grid; gap: .7rem; }
+[data-view="home"] > .codi-member-note { margin: 0; }
+.cmh-tile { display: block; width: 100%; min-height: 68px; margin: 0; padding: .75rem 1rem; border: 1px solid #E1E6ED; border-radius: 16px; background: #fff; color: inherit; text-align: left; text-decoration: none; }
+.cmh-tile b, .cmh-tile small { display: block; }
+.cmh-tile b { font-size: 1.1rem; }
+[data-view="help"] .cmh-tile, #cmhDebtAsk { margin-bottom: .7rem; }
+.cmh-card { padding: .9rem 1rem .4rem; border: 1px solid #2D6590; border-radius: 16px; background: #fff; }
+.cmh-card h2 { margin: 0; }
+.cmh-text { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; color: #2D6590; }
+.cmh-more summary { display: flex; align-items: center; min-height: 48px; cursor: pointer; color: #536072; font-weight: 700; }
+#cmhDebt { display: grid; gap: .4rem; }
+#cmhDebt label { margin-top: .5rem; font-weight: 700; }
+#cmhStage { min-height: 48px; padding: 0 .8rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
+/* 회원들과 대화: 대화 줄 모양은 학생 앱 「선생님과 이야기」처럼 내 말은 오른쪽. 줄은 newstart-chat.js가 만든다. */
+.cmh-log { display: flex; flex-direction: column; gap: .7rem; height: 48vh; height: 48dvh; overflow-y: auto; overscroll-behavior: contain; padding: .8rem; border: 1px solid #E1E6ED; border-radius: 16px; background: #fff; }
+.cmh-log .cmh-text { align-self: center; }
+.ns-msg { align-self: flex-start; max-width: 85%; }
+.ns-msg-mine { align-self: flex-end; }
+.ns-msg-meta { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: #536072; }
+.ns-msg-mine .ns-msg-meta { justify-content: flex-end; }
+.ns-msg-del { min-width: 44px; min-height: 32px; border: 0; background: none; color: #536072; text-decoration: underline; }
+.ns-msg-body { padding: .55rem .85rem; border: 1px solid #E1E6ED; border-radius: 14px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ns-msg-mine .ns-msg-body { border-color: #E8F0F7; background: #E8F0F7; }
+.ns-msg-deleted .ns-msg-body { color: #536072; background: #F4F6F8; }
+a.cmh-go { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+[data-view="help"] .cmh-card { margin-bottom: .7rem; }
+/* 색과 배경은 학생 앱(naesin_app.css)과 같다(원장 지시 2026-12-25). 함께 쓰는 연결 칸의 초록 단추도 이 화면에서는 같은 파랑. */
+.cmh-card { border-color: #2D6590; background: #fff; }
+.codi-member-connect { border-color: #E1E6ED; }
+.codi-member-connect > :first-child { margin-top: 0; }
+.cmh-top:has(#cmhBack:not([hidden])) small { display: none; }
+main .codi-member-url button, main .codi-member-go { background: #2D6590; }

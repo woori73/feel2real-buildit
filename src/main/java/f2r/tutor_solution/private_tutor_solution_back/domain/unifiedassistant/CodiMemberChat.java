@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 class CodiMemberChat {
   static final String CONNECT = "\n\n쓰시는 AI 비서(뮤즈·제미나이 등)에 지피지기를 연결하면 그 비서에게 바로 물어볼 수 있어요."
-      + " 「처음 화면」의 「평소에는 뮤즈로 묻기」에서 시작하세요.";
+      + " 「처음 화면」의 「AI 비서 연결·설치」에서 시작하세요.";
   private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
   private final CodiMemberGate gate;
   private final CodiMessages claude;
