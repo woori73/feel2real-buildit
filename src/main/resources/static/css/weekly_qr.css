@@ -28,3 +28,8 @@ sup,sub{font-size:.7em;line-height:0}.nb{white-space:nowrap}.board .nb{white-spa
 @media (prefers-reduced-motion:reduce){.board li.new button{animation:none}}
 
 h1 .free{display:inline-block;padding:.1em .6em;border-radius:999px;background:#e2f3ea;color:#0f6a48;font-size:.6em;font-weight:700;vertical-align:.2em;white-space:nowrap}
+/* 영어 해설: 푸는 순서 → 글을 읽으며 → 선지 확인 */
+.ena mark{background:#fff0a8;padding:0 2px}.ena .sp{padding-left:28px;text-indent:-28px}.ena .sp>b{display:inline-block;width:20px;margin-right:8px;text-indent:0;text-align:center;background:#27459f;color:#fff;border-radius:5px;font-size:13px;line-height:20px}
+.ena .sh{font-weight:700;color:#27459f;margin-top:14px}.ena .why{font-weight:400;font-size:13px;color:#4a5564}.ena em{font-style:normal;font-weight:700;color:#1f56b5}
+.ena .se{font-family:"STIX Two Text","Times New Roman",serif;font-size:17px;line-height:1.55;margin-top:14px}.ena .se s{color:#a5311f}.ena .lb{font:700 13px/1 sans-serif;color:#27459f}.ena .rn{border-left:3px solid #9db8dc;padding-left:10px;color:#2a4f80;font-size:14.5px}
+.ena .nxt{background:#eff3fb;border-radius:8px;padding:8px 12px;margin-top:8px}.ena .nxt b{color:#27459f}
