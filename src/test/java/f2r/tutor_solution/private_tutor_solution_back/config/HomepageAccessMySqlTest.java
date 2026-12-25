@@ -88,7 +88,7 @@ class HomepageAccessMySqlTest {
       "/admin/analyzes", "/admin/lesson-communities", "/admin/account", "/stdt_dashboard", "/tutor_dashboard",
       "/exam_review", "/wiki", "/chart", "/community");
   // Student start buttons and role-gated JS navigation may deliberately start a login flow.
-  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf", "/wiki/weekly/1-1/question.pdf",
+  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf", "/wiki/weekly/1-1/question.pdf", "/points",
       "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide",
       "/testprep/learning", "/testprep/scores", "/dashboard/assistant", "/tutor/academy", "/tutor/academy/videos",
       "/tutor/academy/lessons/editor", "/oauth2/authorization/naver");
@@ -269,7 +269,7 @@ class HomepageAccessMySqlTest {
     assertThat(publicLinks).contains("/naesintest", "/testprep", "/codi/consult",
         "/policies/terms", "/policies/privacy").doesNotContain("/student", "/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
-      verify(path, null, Set.of("/mcp/connections", "/wiki/weekly/1-1/question.pdf").contains(path) ? 302 : 200);
+      verify(path, null, Set.of("/mcp/connections", "/wiki/weekly/1-1/question.pdf", "/points").contains(path) ? 302 : 200);
     }
     var privateLinks = document.select("[data-account-roles]");
     assertThat(privateLinks).isNotEmpty().allMatch(link -> link.hasAttr("hidden"));

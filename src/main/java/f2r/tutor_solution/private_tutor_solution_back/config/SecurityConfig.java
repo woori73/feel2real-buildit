@@ -214,6 +214,13 @@ public class SecurityConfig {
                 new AndRequestMatcher(
                     PathPatternRequestMatcher.withDefaults().matcher("/admin/hub/exam-requests"),
                     new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
+            // 홈페이지에서 누른 포인트 화면은 로그인 후 그대로 이어서 연다.
+            .defaultAuthenticationEntryPointFor(
+                (request, response, ex) -> redirectToLogin(request, response),
+                new AndRequestMatcher(
+                    new OrRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher("/points"),
+                        PathPatternRequestMatcher.withDefaults().matcher("/admin/points")),
+                    new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
             // AI가 알려 준 승인 링크도 로그인 후 같은 승인 화면으로 복귀한다.
             .defaultAuthenticationEntryPointFor(
                 (request, response, ex) -> redirectToLogin(request, response),

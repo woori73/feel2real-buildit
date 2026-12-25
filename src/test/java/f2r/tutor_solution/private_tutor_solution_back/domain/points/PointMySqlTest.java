@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -220,6 +221,10 @@ class PointMySqlTest {
   void 화면은_로그인한_회원에게_관리자_화면은_관리자에게만_열린다() throws Exception {
     // given / when / then
     mvc.perform(get("/api/points")).andExpect(status().isUnauthorized());
+    for (String page : List.of("/points", "/admin/points")) {
+      mvc.perform(get(page).accept("text/html")).andExpect(status().is3xxRedirection())
+          .andExpect(redirectedUrlPattern("/?login=required&returnUrl=*"));
+    }
     mvc.perform(get("/points").with(as(student, "STUDENT"))).andExpect(status().isOk())
         .andExpect(content().string(Matchers.containsString("한 명당 1,500포인트")));
     mvc.perform(get("/api/points").with(as(student, "STUDENT"))).andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(0));
