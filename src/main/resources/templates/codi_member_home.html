@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/css/codi_member.css?v=6">
   <link rel="stylesheet" href="/css/codi_member_home.css?v=2">
   <script defer src="/js/codi_member.js?v=6"></script>
-  <script defer src="/js/codi_member_home.js?v=2"></script>
+  <script defer src="/js/codi_member_home.js?v=3"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
 </head>
@@ -137,10 +137,13 @@
       <div class="cmh-card">
         <h2 id="cmhCallTitle">추심 전화가 오면</h2>
         <p>전화를 끊고 이 글을 문자로 보내세요. 멘트는 바꿔 쓸 수 있고, 바꾼 글은 이 휴대폰에 남아요.</p>
-        <textarea id="cmhCall" rows="3" maxlength="300" aria-labelledby="cmhCallTitle"></textarea>
+        <label for="cmhCallWhen">지금 상황</label>
+        <select id="cmhCallWhen"><option value="before">아직 신청 전</option><option value="after">신청하고 심사 중</option><option value="partial">일부라도 입금하라고 할 때</option></select>
+        <textarea id="cmhCall" rows="5" maxlength="300" aria-labelledby="cmhCallTitle"></textarea>
         <a id="cmhCallSms" class="cmh-go" href="sms:">문자로 보내기</a>
+        <button type="button" id="cmhCallAsk" class="cmh-text">지피지기에게 다듬어 달라기</button>
         <button type="button" id="cmhCallReset" class="cmh-text">기본 멘트로 되돌리기</button>
-        <p class="codi-member-note">아주 오래된 빚은 「갚겠다」는 말이 불리할 수 있어요. 그럴 때는 그 부분을 빼고 보내세요.</p>
+        <p class="codi-member-note">사실에 맞는 멘트만 보내세요. 신청 전에는 말해도 추심이 이어질 수 있어요. 아주 오래된 빚은 갚겠다는 말이 불리할 수 있으니, 상환 이야기는 빼고 보내세요.</p>
       </div>
       <button type="button" class="cmh-tile cmh-ask" data-ask="추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요."><b>추심 연락 대응</b><small>빚 독촉 전화·문자가 올 때</small></button>
       <button type="button" class="cmh-tile cmh-ask" data-ask="금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다."><b>금감원 민원 준비</b><small>민원에 쓸 내용을 정리할 때</small></button>

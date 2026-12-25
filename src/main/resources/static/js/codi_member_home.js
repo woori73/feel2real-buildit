@@ -53,13 +53,20 @@
     return Object.assign({}, saved, { stage, debtSummary: memo });
   }
 
-  /** 추심 전화에 답할 기본 멘트(원장 지시 2026-12-25). 회원이 바꾼 글은 이 기기에만 둔다. */
-  const CALL_TEXT = '지금 새출발기금 부실차주 신청을 준비하고 있습니다. 신청한 뒤에 갚겠습니다.';
-  const CALL_KEY = 'codiMemberCallText';
+  /**
+   * 추심 전화에 답할 기본 멘트(원장 지시 2026-12-25, 지피지기 사례로 다듬음). 회원이 바꾼 글은 이 기기에만 둔다.
+   * 날짜·금액은 약속하지 않는다: 「오늘까지 입금하겠다」고 한 뒤 압박이 커진 사례가 있다.
+   */
+  const CALL_TEXTS = {
+    before: '새출발기금 부실차주 신청을 준비하고 있습니다. 접수번호가 나오면 바로 알려 드리겠습니다. 상환은 새출발기금 절차에 따라 하겠습니다. 앞으로 연락은 문자로 부탁드립니다.',
+    after: '새출발기금 부실차주로 신청해 심사를 받고 있습니다. 이 채무가 신청에 들어 있는지 확인 부탁드립니다. 접수번호가 필요하시면 알려 드리겠습니다. 앞으로 연락은 문자로 부탁드립니다.',
+    partial: '새출발기금으로 채무조정을 진행하려고 해서, 지금은 입금 날짜나 금액을 약속드리기 어렵습니다. 상환은 새출발기금 절차에 따라 하겠습니다. 안내하실 내용은 문자로 보내 주세요.'
+  };
+  const CALL_KEY = 'codiMemberCallText:';
   /** 문자 앱을 글이 채워진 채로 여는 주소. 받는 번호와 보내기는 회원이 한다. */
-  const smsUrl = (text, isApple) => 'sms:' + (isApple ? '&' : '?') + 'body=' + encodeURIComponent(text.trim() || CALL_TEXT);
+  const smsUrl = (text, isApple, when = 'before') => 'sms:' + (isApple ? '&' : '?') + 'body=' + encodeURIComponent(text.trim() || CALL_TEXTS[when]);
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { CALL_TEXT, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload };
   if (typeof document === 'undefined') return;
   const el = (id) => document.getElementById(id);
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -165,16 +172,24 @@
 
   /* ── 추심 전화 멘트 ── */
   const call = el('cmhCall');
-  function paintCall(text) { call.value = text; el('cmhCallSms').href = smsUrl(text, apple); }
-  let mine = null;
-  try { mine = localStorage.getItem(CALL_KEY); } catch (_) { /* 막힌 저장소면 기본 멘트 */ }
-  paintCall(mine || CALL_TEXT);
+  const when = el('cmhCallWhen');
+  function linkCall() { el('cmhCallSms').href = smsUrl(call.value, apple, when.value); }
+  function paintCall() {
+    let mine = null;
+    try { mine = localStorage.getItem(CALL_KEY + when.value); } catch (_) { /* 막힌 저장소면 기본 멘트 */ }
+    call.value = mine || CALL_TEXTS[when.value];
+    linkCall();
+  }
+  paintCall();
+  when.addEventListener('change', paintCall);
   call.addEventListener('input', () => {
-    el('cmhCallSms').href = smsUrl(call.value, apple);
-    try { localStorage.setItem(CALL_KEY, call.value); } catch (_) { /* 이번에만 쓴다 */ }
+    linkCall();
+    try { localStorage.setItem(CALL_KEY + when.value, call.value); } catch (_) { /* 이번에만 쓴다 */ }
   });
   el('cmhCallReset').addEventListener('click', () => {
-    try { localStorage.removeItem(CALL_KEY); } catch (_) { /* 지울 것이 없다 */ }
-    paintCall(CALL_TEXT);
+    try { localStorage.removeItem(CALL_KEY + when.value); } catch (_) { /* 지울 것이 없다 */ }
+    paintCall();
   });
+  el('cmhCallAsk').addEventListener('click', () => ask('추심 전화에 답할 멘트를 지피지기 추심 사례에 맞게 다듬어 주세요. 문자로 바로 보낼 글만 짧게 써 주고, 사실이 아닌 말이나 날짜·금액 약속은 넣지 마세요.\n지금 상황: '
+    + when.selectedOptions[0].textContent + '\n지금 멘트: ' + (call.value.trim() || CALL_TEXTS[when.value])));
 })();

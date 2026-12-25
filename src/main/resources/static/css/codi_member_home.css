@@ -62,3 +62,5 @@ a.cmh-go { display: flex; align-items: center; justify-content: center; text-dec
 .codi-member-connect > :first-child { margin-top: 0; }
 .cmh-top:has(#cmhBack:not([hidden])) small { display: none; }
 main .codi-member-url button, main .codi-member-go { background: #2D6590; }
+.cmh-card > label { display: block; margin: .6rem 0 .3rem; font-weight: 700; }
+.cmh-card > select { width: 100%; min-height: 48px; margin-bottom: .6rem; padding: 0 .9rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: #0F1B2D; font: inherit; }

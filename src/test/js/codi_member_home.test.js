@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { CALL_TEXT, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
+const { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
 const student = require('../../main/resources/static/js/student_codi.js');
 
 test('given 재원생 앱 비서 목록 when 회원 앱과 견주면 then 설치 링크가 모두 같다', () => {
@@ -54,5 +54,15 @@ test('given 전에 저장한 확인 칸 when 단계와 메모만 고쳐 저장�
 test('given 추심 멘트 when 문자 주소를 만들면 then 바꾼 글이 들어가고 비우면 기본 멘트', () => {
   // given / when / then
   assert.equal(smsUrl('문자로 보내 주세요', false), 'sms:?body=' + encodeURIComponent('문자로 보내 주세요'));
-  assert.equal(smsUrl(' ', true), 'sms:&body=' + encodeURIComponent(CALL_TEXT));
+  assert.equal(smsUrl('', false, 'after'), 'sms:?body=' + encodeURIComponent(CALL_TEXTS.after));
+  assert.equal(smsUrl(' ', true), 'sms:&body=' + encodeURIComponent(CALL_TEXTS.before));
+});
+
+test('given 상황별 기본 멘트 when 읽으면 then 날짜·금액을 약속하지 않고 문자 연락을 부탁한다', () => {
+  // given / when / then
+  for (const text of Object.values(CALL_TEXTS)) {
+    assert.doesNotMatch(text, /\d|오늘|내일|까지 (갚|입금)/);
+    assert.match(text, /문자로/);
+    assert.ok(text.length <= 300);
+  }
 });
