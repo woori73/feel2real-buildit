@@ -601,6 +601,7 @@ def place(units, first, size):
             if LOOK.split and k and not p.flow and u.paras[k - 1].flow:  # 지문 뒤의 보기·선택지는 한 덩어리로 옮긴다
                 rest = list(itertools.takewhile(lambda x: not x.flow, u.paras[k:]))
                 if cols[-1]["used"] + sum(x.height for x in rest) - rest[-1].next > cols[-1]["room"]:
+                    cols[-1]["cut"] = True
                     fresh(p)
             cols[-1]["used"] += p.prev
             for h in p.lines:
@@ -619,10 +620,11 @@ def spread(cols):
     for k, c in enumerate(cols):
         if LOOK.gap == "pack":
             break
-        gaps = c["units"][:-1]
+        cut = c.get("cut")  # 마지막 문항이 지문에서 잘려 다음 단으로 이어진 단. used에 그 지문이 이미 들어 있다
+        gaps = c["units"] if cut else c["units"][:-1]
         if c["full"] or not gaps or k // 2 == last:
             continue
-        free = c["room"] - c["used"] + c["units"][-1].paras[-1].next
+        free = c["room"] - c["used"] + (0 if cut else c["units"][-1].paras[-1].next)
         extra = int(min(free * .92 / len(gaps), 5200))
         for u in gaps:
             u.paras[-1].next += max(0, extra)
