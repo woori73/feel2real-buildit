@@ -54,7 +54,7 @@
       $('notice').scrollIntoView({ block: 'nearest' });
       return;
     }
-    if (item.price > 0 && !confirm(`${won(item.price)}포인트를 쓰고 「${item.title}」을 받을까요?`)) return;
+    if (item.price > 0 && !confirm(`${won(item.price)}포인트를 쓰고 「${item.title}」 자료를 받을까요?`)) return;
     button.disabled = true;
     try {
       await call(`/api/points/products/${item.id}/buy`, {});
