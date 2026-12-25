@@ -1,0 +1,55 @@
+package f2r.tutor_solution.private_tutor_solution_back.config.security;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import f2r.tutor_solution.private_tutor_solution_back.config.SecurityConfig;
+import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAccessGuard;
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 업로드 표로 자료를 넣는 경로는 로그인 쿠키 없이 컨트롤러까지 간다(표는 컨트롤러가 확인한다). */
+@WebMvcTest(controllers = CsatBankTicketPathSecurityTest.ProbeController.class)
+@AutoConfigureMockMvc
+@Import({SecurityConfig.class, JwtTokenProvider.class, CookieUtil.class, StudioAccessGuard.class,
+    CsatBankTicketPathSecurityTest.ProbeController.class})
+@TestPropertySource(properties = {
+    "app.jwt.secret=12345678901234567890123456789012",
+    "app.jwt.expiration-seconds=86400",
+    "app.jwt.cookie-name=ACCESS_TOKEN",
+    "app.jwt.secure-cookie=false"
+})
+class CsatBankTicketPathSecurityTest {
+
+  @Autowired MockMvc mockMvc;
+  @MockitoBean AcademyRepository academyRepository;
+  @MockitoBean UserRepository userRepository;
+
+  @RestController
+  static class ProbeController {
+    @PostMapping("/mcp/csat-bank/{kind}")
+    String page(@PathVariable String kind) {
+      return kind;
+    }
+  }
+
+  @Test
+  void givenNoLogin_whenTicketUploadPaths_thenReachController() throws Exception {
+    // given: 로그인 쿠키 없이 업로드 표만 가진 요청
+    for (String kind : new String[] {"items", "variants", "audio", "exam-materials", "exam-originals"}) {
+      // when / then
+      mockMvc.perform(post("/mcp/csat-bank/" + kind)).andExpect(status().isOk());
+    }
+  }
+}
