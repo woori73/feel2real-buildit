@@ -219,8 +219,7 @@ public class AssistantRoomLinks {
     long before = beforePostId == null || beforePostId <= 0 ? Long.MAX_VALUE : beforePostId;
     var found = posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(room.getId(), before);
     boolean older = found.size() > PAGE_POSTS;
-    var shown = rooms.withAttachments((older ? found.subList(0, PAGE_POSTS) : found).stream()
-        .map(AssistantRoomService::view).toList());
+    var shown = rooms.withAttachments(rooms.shown(room, older ? found.subList(0, PAGE_POSTS) : found));
     String requestId = java.util.UUID.randomUUID().toString();
     return new Page(AssistantRoomService.view(room), link.getLabel(), shown, room.isOpen(), requestId,
         nonce(link.getTokenHash(), requestId), older ? Long.valueOf(shown.getLast().postId()) : null,
