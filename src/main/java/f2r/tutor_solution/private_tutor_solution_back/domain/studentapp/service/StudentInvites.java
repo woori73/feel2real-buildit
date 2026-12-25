@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordIdentityRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
@@ -129,6 +130,22 @@ public class StudentInvites {
       String path = linkFor(principal, businessId, id);
       return new StudentLink(id, CoordinatorService.maskName(codes.lockEnrolled(id).getName()), used(codes.activeCode(businessId, id)), path);
     }).toList();
+  }
+
+  public record Linkable(Long businessId, Long studentId, String name, String school, Integer grade, boolean entered) {}
+
+  /** 링크를 보낼 수 있는 재원생 모두(이름순). entered = 이미 앱에 들어온 적이 있는 학생. 고르는 기준은 {@link #linkFor}와 같다. */
+  @Transactional(readOnly = true)
+  public List<Linkable> linkable(AuthenticatedPrincipal principal, Long businessId) {
+    access.requireAllowedBusiness(principal, businessId);
+    var enrolled = students.findAllByStatus(EasyStudentStatus.ENROLLED);
+    if (enrolled.isEmpty()) return List.of();
+    var mine = identity.rows(businessId, enrolled.stream().map(EasyStudent::getStudentId).sorted().toList(), false).stream()
+        .map(CoordIdentityRepository.Row::getStudentId).collect(java.util.stream.Collectors.toSet());
+    return enrolled.stream().filter(s -> mine.contains(s.getStudentId()))
+        .sorted(java.util.Comparator.comparing(EasyStudent::getName))
+        .map(s -> new Linkable(businessId, s.getStudentId(), s.getName(), s.getSchool(), s.getGrade() == null ? null : s.getGrade().intValue(),
+            used(codes.activeCode(businessId, s.getStudentId())))).toList();
   }
 
   private Optional<String> liveLink(Long businessId, Long studentId) {

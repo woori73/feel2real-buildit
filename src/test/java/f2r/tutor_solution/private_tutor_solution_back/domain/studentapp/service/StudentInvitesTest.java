@@ -13,6 +13,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordIdentityRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentInviteLink.Status;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -198,6 +199,37 @@ class StudentInvitesTest {
     // then
     assertThat(path).startsWith("/s/").isNotEqualTo("/s/blocked").hasSize(46);
     verify(codes).issue(3L, 4L, 1L);
+  }
+
+  @Test
+  void givenStudentsOfTwoAcademies_whenListingWhoCanGetALink_thenOnlyOwnStudentsComeByNameWithEntryState() {
+    // given
+    var sky = roster(4L, "하늘");
+    var autumn = roster(5L, "가을");
+    var other = roster(6L, "나무");
+    when(students.findAllByStatus(EasyStudentStatus.ENROLLED)).thenReturn(List.of(sky, autumn, other));
+    var first = mock(CoordIdentityRepository.Row.class);
+    var second = mock(CoordIdentityRepository.Row.class);
+    when(first.getStudentId()).thenReturn(4L);
+    when(second.getStudentId()).thenReturn(5L);
+    when(identity.rows(3L, List.of(4L, 5L, 6L), false)).thenReturn(List.of(first, second));
+    var used = mock(StudentAppCode.class);
+    when(used.getLastUsedAt()).thenReturn(now);
+    when(codes.activeCode(3L, 4L)).thenReturn(Optional.of(used));
+    when(codes.activeCode(3L, 5L)).thenReturn(Optional.empty());
+    // when
+    var rows = invites.linkable(owner, 3L);
+    // then
+    assertThat(rows).extracting(StudentInvites.Linkable::name).containsExactly("가을", "하늘");
+    assertThat(rows).extracting(StudentInvites.Linkable::entered).containsExactly(false, true);
+    verify(batches, never()).saveAndFlush(any());
+  }
+
+  private static EasyStudent roster(long id, String name) {
+    var student = mock(EasyStudent.class);
+    when(student.getStudentId()).thenReturn(id);
+    when(student.getName()).thenReturn(name);
+    return student;
   }
 
   @Test

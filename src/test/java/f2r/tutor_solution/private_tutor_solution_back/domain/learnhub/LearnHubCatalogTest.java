@@ -119,6 +119,8 @@ class LearnHubCatalogTest {
 
     // then
     Section apm2 = section(naesin, "apgujeong-m2");
+    // 재원생 앱은 학원이 보낸 링크로만 들어간다: 공개 화면에 두지 않는다(원장 지시 2026-12-25)
+    assertThat(naesin.sections()).extracting(Section::key).doesNotContain("naesin-app");
     assertThat(apm2.school()).isEqualTo("압구정중학교");
     assertThat(apm2.grade()).isEqualTo("중2");
     assertThat(apm2.rows()).hasSize(1);
