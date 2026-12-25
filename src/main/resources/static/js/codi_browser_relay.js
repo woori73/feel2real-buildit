@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const PATH = '/ws/codi-browser';
+  const DONE = '다 했어요. 지금 열린 화면을 읽고 이어서 해 주세요.';
   const METHODS = ['open', 'read', 'click', 'type', 'back', 'screenshot'];
 
   /** 지금 페이지 주소에서 같은 호스트의 WebSocket 주소. */
@@ -34,7 +35,7 @@
     return Math.min(30000, 1000 * 2 ** Math.max(0, attempt));
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, METHODS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, METHODS, DONE };
   if (!root || typeof root.WebSocket === 'undefined') return;
   const plugin = () => (root.Capacitor?.isPluginAvailable?.('CodiBrowser') ? root.Capacitor.Plugins.CodiBrowser : null);
   if (!plugin()) return;
@@ -56,4 +57,6 @@
     socket.onclose = () => { root.setTimeout(connect, backoff(attempt++)); };
   }
   connect();
+  // 본인인증처럼 직접 한 일을 마치고 「다 했어요」를 누르면 코디가 지금 화면을 읽고 이어 한다.
+  plugin().addListener?.('userDone', () => root.codiSendWhenReady?.(DONE));
 })(typeof window !== 'undefined' ? window : null);
