@@ -44,6 +44,7 @@ a.sc-chip { text-decoration: none; }
 .sc-votes li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .sc-mine li, .sc-empty { font-size: .9rem; }
 .sc-empty { color: var(--na-sub); }
+.sc-make textarea { display: block; width: 100%; box-sizing: border-box; min-height: 88px; padding: 10px 12px; border: 1px solid #C9D3DF; border-radius: 10px; font: inherit; font-size: 1rem; resize: none; }
 .sc-make h3, .sc-handoff h3 { font-size: 1rem; margin: 16px 0 8px; }
 .sc-foot { text-align: center; margin: 14px 0 0; }
 .sc-tool p { margin: 0 0 8px; }

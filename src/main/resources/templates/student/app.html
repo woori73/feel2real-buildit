@@ -14,12 +14,12 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261224-wish">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261225-long">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1"></script>
-  <script defer src="/js/student_codi.js?v=20261224-wish"></script>
+  <script defer src="/js/student_codi.js?v=20261225-long"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=1"></script>
@@ -411,8 +411,8 @@
           <option value="SUGGESTION">기능 제안</option>
           <option value="ISSUE">불편 신고</option>
         </select>
-        <label for="scIdeaText">한 줄로</label>
-        <input id="scIdeaText" maxlength="200" placeholder="예: 과학 문제도 풀어 줬으면">
+        <label for="scIdeaText">내용</label>
+        <textarea id="scIdeaText" maxlength="1000" rows="3" placeholder="예: 과학 문제도 풀어 줬으면"></textarea>
         <button type="submit" class="na-btn sc-wide">보내기</button>
       </form>
       <h3>이번 주 개선 후보 투표</h3>

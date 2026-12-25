@@ -434,6 +434,17 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 여러 줄로 길게 쓴 의견 when 다듬으면 then 줄바꿈까지 그대로 두고 1,000자에서만 자른다")
+  void ideaTextKeepsWhatStudentWrote() {
+    // given
+    String written = " 글씨가 작아요.\n둘째 줄 " + "가".repeat(300) + " ";
+    // when / then
+    assertThat(StudentCodiService.ideaText(written)).isEqualTo(written.strip());
+    assertThat(StudentCodiService.ideaText("나".repeat(1200))).hasSize(1000);
+    assertThat(StudentCodiService.ideaText(" ")).isNull();
+  }
+
+  @Test
   @DisplayName("given 비서 앱에 맡기기 when 맥락을 정리하면 then 시험·범위·약점은 있고 이름은 없으며 학생 승인이 필요하다")
   void handoffHasNoName() {
     // given
