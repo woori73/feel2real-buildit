@@ -165,7 +165,8 @@ public class McpController {
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
             if (turn != null && !(value instanceof McpGateway.MultiImageBlocks) && !(value instanceof McpGateway.ImageBlocks))
-              value = gateway.redact(json.valueToTree(value), codiPrivacy.providerPrivacy(identity.principal()));
+              value = gateway.redact(json.valueToTree(value), turn.personal()
+                  ? McpRedaction::text : codiPrivacy.providerPrivacy(identity.principal()));
             toolResult = new LinkedHashMap<>();
             toolResult.put("content",
                     value instanceof McpGateway.MultiImageBlocks multi

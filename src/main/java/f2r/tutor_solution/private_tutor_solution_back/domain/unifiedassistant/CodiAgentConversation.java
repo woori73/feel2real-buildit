@@ -679,9 +679,11 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     String question = !input.isBlank() ? input : photos == null && !statements.isEmpty()
         ? "첨부한 거래내역 파일을 확인해 주세요." : "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요.";
     CodiAgentMcp.Turn turn = null;
-    if (room.grant() != null) {
+    // 카페 감사회원의 앱 대화는 지피지기와 앱 안 브라우저를 서버가 이어 준다(연결 카드 없음).
+    String grant = memberTurn(p, academy, body) ? mcp.memberGrant(p) : room.grant();
+    if (grant != null) {
       try {
-        turn = mcp.open(p, academy, room.grant());
+        turn = mcp.open(p, academy, grant);
         if (turn != null) turn.bindOwnerRequest(question);
         if (turn != null && photos != null)
           turn.bindAttachments(photos.items().stream().map(CodiGradingPhotos.Photo::bytes).toList());
@@ -794,6 +796,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       return persisted;
     }
+  }
+
+  private boolean memberTurn(AuthenticatedPrincipal p, long academy, Request body) {
+    return academy == CodiAppAccess.PERSONAL && body.sharedMaterial() == null && members != null && members.allows(p);
   }
 
   /** 회원이 아니거나 공유 자료 검토면 찾지 않는다. */

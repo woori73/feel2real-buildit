@@ -1979,4 +1979,28 @@ class CodiAgentMcpTest {
       verify(gateway, times(1)).execute(scoped, McpGateway.TEXTBOOK_GRADE, args);
     }
   }
+
+  @Test
+  void givenMemberWithoutAcademy_whenTurnOpens_thenBrowserToolsAreOfferedWithoutAcademyCheck() throws Exception {
+    // given
+    var browser = new f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserLinks());
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "browser", browser);
+    var member = new AuthenticatedPrincipal(1L, "member", "STUDENT");
+    var identity = new McpOAuth.Identity("grant", member, Set.of("newstart:read"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(gateway.tools(identity)).thenReturn(List.of(Map.of("name", "newstart_case_search")));
+    // when
+    try (var turn = bridge.open(member, 0L, "grant")) {
+      var names = bridge.tools(turn, identity).stream().map(t -> t.get("name")).toList();
+      var opened = json.valueToTree(bridge.call(turn, "browser_open", json.createObjectNode().put("url", "https://www.fss.or.kr/")));
+      // then
+      assertThat(turn.personal()).isTrue();
+      assertThat(names.contains("newstart_case_search") && names.contains("browser_open") && names.contains("browser_type")).isTrue();
+      assertThat(opened.path("status").asText()).isEqualTo("browser_not_connected");
+    }
+    verify(access, never()).requireAcademy(any());
+    assertThatThrownBy(() -> bridge.open(new AuthenticatedPrincipal(2L, "other", "STUDENT"), 0L, "grant"))
+        .hasMessageContaining("403");
+  }
 }

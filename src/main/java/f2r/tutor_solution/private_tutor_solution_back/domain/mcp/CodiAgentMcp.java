@@ -669,6 +669,9 @@ public class CodiAgentMcp {
     /** 이번 요청에 모델이 볼 도구 이름(서버별). {@link CodiAgentMcp#visibleTools}. */
     public Map<String, List<String>> visibleTools() { return CodiAgentMcp.this.visibleTools(this); }
 
+    /** 학원 없는 개인 비서 대화(카페 감사회원 앱)인가. */
+    boolean personal() { return academy == CodiAppAccess.PERSONAL; }
+
     /** 카페 감사회원의 턴. 휴대폰은 고른 앱에서만 움직이는 회원 길로만 쓴다. */
     private boolean member;
     private String ownerRequest;
@@ -780,6 +783,20 @@ public class CodiAgentMcp {
     }
   }
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private CodiAgentConsent consent;
+
+  /** 카페 감사회원 앱 대화의 연결 번호. 없거나 끝났으면 새로 잇는다({@link CodiAgentConsent#memberGrant}). */
+  public String memberGrant(AuthenticatedPrincipal member) {
+    try {
+      return consent == null ? null : consent.memberGrant(member);
+    } catch (RuntimeException failure) {
+      // 이어 주지 못해도 질문에는 답한다(지피지기 자료는 서버가 먼저 찾아 넣는다).
+      org.slf4j.LoggerFactory.getLogger(CodiAgentMcp.class).warn("codi member tools unavailable type={}", failure.getClass().getSimpleName());
+      return null;
+    }
+  }
+
   public Turn open(AuthenticatedPrincipal owner, long academy, String grant) {
     var identity = identity(grant, owner.userId(), academy);
     var turn = new Turn(grant, owner.userId(), academy, identity.scopes(),
@@ -805,8 +822,10 @@ public class CodiAgentMcp {
   private McpOAuth.Identity identity(String grant, long owner, long academy) {
     var identity = oauth.refreshTicketIdentity(grant);
     var p = identity.principal();
-    if (p.userId() != owner || access.requireAcademy(p) != academy)
-      throw McpOAuth.error(403, "invalid_owner");
+    if (p.userId() != owner) throw McpOAuth.error(403, "invalid_owner");
+    // 개인 비서(카페 감사회원)는 학원이 없다. 대화 주인만 맞으면 된다.
+    if (academy == CodiAppAccess.PERSONAL) return identity;
+    if (access.requireAcademy(p) != academy) throw McpOAuth.error(403, "invalid_owner");
     return new McpOAuth.Identity(grant, p.forCodiAcademy(academy), identity.scopes());
   }
 

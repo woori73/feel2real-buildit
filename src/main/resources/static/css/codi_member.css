@@ -28,3 +28,8 @@ body:has(#codiChat[data-member="true"]) {
 #codiChat[data-member="true"] #codiMemory { display: none; }
 /* 대화가 시작되면 안내 글을 접어 답 읽을 자리를 넓힌다(같은 안내가 첫 화면에 있다). */
 #codiChat[data-member="true"] #codiWorkArea:has(#codiWorkLog > *) .codi-member-note { display: none; }
+/* 글자를 크게 쓰는 휴대폰에서도 「‹ 처음」이 잘리지 않게 제목이 줄어들고, 추천 질문은 한 줄로 옆으로 민다(원장 휴대폰 2026-12-25). */
+#codiChat[data-member="true"] .codi-bar h1 { min-width: 0; flex: 0 1 auto; font-size: min(1.25rem, 5.4vw); white-space: nowrap; }
+#codiChat[data-member="true"] .codi-bar .codi-member-consent { flex: none; padding: 0 .3rem; font-size: min(1rem, 4.6vw); }
+#codiChat[data-member="true"] .codi-next-steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#codiChat[data-member="true"] .codi-next-chip { flex: none; max-width: none; white-space: nowrap; }
