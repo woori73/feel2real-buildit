@@ -315,7 +315,7 @@ public class CodiBrowserPlugin extends Plugin {
         column.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         layer.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            BrowserScript.panelHeight(root.getHeight(), 0, false, false)));
+            BrowserScript.panelHeight(root.getHeight(), false, 0, false, false)));
         root.addOnLayoutChangeListener(resized);
         root.getViewTreeObserver().addOnGlobalFocusChangeListener(refocused);
         ViewCompat.requestApplyInsets(layer);
@@ -342,7 +342,11 @@ public class CodiBrowserPlugin extends Plugin {
     /** 자판이 올라오면 지금 글을 쓰는 쪽(대화 또는 웹 페이지)이 보이게 창 높이를 맞춘다. */
     private void fit() {
         if (layer == null || !(layer.getParent() instanceof ViewGroup)) return;
-        int height = BrowserScript.panelHeight(((ViewGroup) layer.getParent()).getHeight(), keyboard, full, getBridge().getWebView().hasFocus());
+        ViewGroup area = (ViewGroup) layer.getParent();
+        int[] at = new int[2];
+        area.getLocationInWindow(at);
+        int covered = BrowserScript.keyboardOver(area.getRootView().getHeight(), at[1] + area.getHeight(), keyboard);
+        int height = BrowserScript.panelHeight(area.getHeight(), keyboard > 0, covered, full, getBridge().getWebView().hasFocus());
         ViewGroup.LayoutParams params = layer.getLayoutParams();
         if (params.height == height) return;
         params.height = height;
