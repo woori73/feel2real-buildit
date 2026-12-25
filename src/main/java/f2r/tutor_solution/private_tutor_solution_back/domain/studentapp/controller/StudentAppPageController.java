@@ -67,6 +67,15 @@ public class StudentAppPageController {
     return "student/teacher";
   }
 
+  /** 원장·강사 앱의 출결·수납 화면. 로그인이 풀렸거나 학생 계정이면 앱 첫 화면으로 보낸다. */
+  @GetMapping({"/teacher/attendance", "/teacher/tuition"})
+  public String teacherDay(@AuthenticationPrincipal AuthenticatedPrincipal p, HttpServletRequest request, HttpServletResponse response, Model model) {
+    response.setHeader("Cache-Control", "private, no-store");
+    if (p == null || !("ADMIN".equals(p.role()) || "TUTOR".equals(p.role()))) return "redirect:/teacher";
+    model.addAttribute("tuition", request.getRequestURI().endsWith("/tuition"));
+    return "student/teacher_day";
+  }
+
   /** 원장 화면 주소와 섞어 친 때(2026-12-23 실제로 404가 났다)도 학생 앱으로 보낸다. */
   @GetMapping("/easy/student")
   public String mistypedStudent() {

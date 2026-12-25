@@ -1,0 +1,23 @@
+/* 원장·강사 앱 출결·수납 */
+.td-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.td-bar h2 { flex: 1; margin: 0; font-size: 1.2rem; }
+.td-bar select, .td-bar input[type=month] { min-height: 44px; padding: 0 10px; border: 1px solid var(--na-line); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; }
+.td-sum { margin: 0 0 12px; color: var(--na-sub); }
+.td-row { padding: 12px 16px; border: 1px solid var(--na-line); border-radius: 16px; background: #fff; }
+.td-who { display: flex; align-items: baseline; gap: 8px; min-height: 32px; }
+.td-who strong { font-size: 1.05rem; }
+.td-who small { flex: 1; color: var(--na-sub); }
+.td-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 8px; }
+.td-act { min-height: 48px; padding: 4px 8px; border: 1px solid var(--na-field); border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.td-act[aria-pressed=true] { border-color: var(--na-accent); background: var(--na-accent); color: #fff; }
+.td-act[data-type=ABSENT][aria-pressed=true] { border-color: var(--na-alert); background: var(--na-alert); }
+.td-act:disabled { opacity: .55; }
+.td-act:focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
+.td-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; box-sizing: border-box; }
+.td-form * { box-sizing: border-box; min-width: 0; }
+.td-form input, .td-form select { width: 100%; }
+.td-form label { display: grid; gap: 4px; color: var(--na-sub); font-size: .9rem; }
+.td-form input, .td-form select { min-height: 48px; padding: 0 12px; border: 1px solid var(--na-field); border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; font-size: 16px; }
+.td-form [hidden] { display: none; }
+.td-pair { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+.td-list { margin-bottom: 14px; }

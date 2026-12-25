@@ -979,6 +979,56 @@
    ]
   },
   {
+   "id": "teacher-attendance",
+   "path": "/teacher/attendance",
+   "name": "원장·강사 앱 출결",
+   "purpose": "오늘 온 학생을 한 번 눌러 적습니다.",
+   "actions": [
+    "등원·하원·지각·결석 누르기",
+    "학생 등록"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "출결"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「출결」을 누릅니다."
+   ]
+  },
+  {
+   "id": "teacher-tuition",
+   "path": "/teacher/tuition",
+   "name": "원장·강사 앱 수납",
+   "purpose": "이번 달 수강료를 낸 학생을 한 번 눌러 적습니다.",
+   "actions": [
+    "냈어요 누르기",
+    "수강료 적기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "수납"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「수납」을 누릅니다."
+   ]
+  },
+  {
    "id": "naesintest",
    "path": "/naesintest",
    "name": "디지털 영어 기말고사(학교 고르기)",
