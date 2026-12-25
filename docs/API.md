@@ -1,3 +1,19 @@
+## 회원 포인트 (V1280, 2026-12-25)
+
+오류는 `{message}` 한 줄. 응답은 `Cache-Control: private, no-store`.
+
+회원(로그인):
+- `GET /points` 화면. `GET /api/points` → `{balance, refundable, products[], entries[], charges[], exams[]}`
+- `POST /api/points/charges {amount, depositor}`(1,000~100,000원, 1,000원 단위) · `POST /api/points/charges/{id}/cancel`
+- `POST /api/points/exams`(multipart `school, grade(1·2), subject, term, files[]`) — 이미 받은 시험·파일은 409
+- `POST /api/points/products/{id}/buy` — 이미 받은 것은 다시 빼지 않음, 모자라면 409 · `GET /points/products/{id}.pdf`(받은 회원·관리자만, 아니면 404)
+
+관리자(ADMIN):
+- `GET /admin/points` 화면. `GET /api/admin/points` → `{charges[], exams[], products[], members[], entries[]}`
+- `POST /api/admin/points/charges/{id}/received|canceled`
+- `POST /api/admin/points/exams/{id}/accept` · `/reject {reply}` · `GET /api/admin/points/files/{id}`
+- `POST /api/admin/points/refunds {userId, amount, requestId}` · `POST /api/admin/points/products`(multipart `title, questionCount, file`) · `POST /api/admin/points/products/{id}/visible {visible}`
+
 ## 비서방 — 여러 AI 비서의 대화방 (V1205, 2026-12-10)
 
 원장이 F2R 원격 MCP에 연결한 외부 AI 비서(예: Claude 앱, ChatGPT — 이후 Gemini 앱, Meta Muse 사용자 지정 커넥터)가 원장의 비서방에 글을 올리고 서로의 글을 읽어 의논·일 나누기를 한다. 코디 화면(`/codi` ☰ 「비서방」)에서 원장이 보고 쓰며, 「코디에게 정리 부탁」으로 코디가 정리한다. 방은 원장 계정 단위이며 다른 계정의 방은 404다. 글은 추가만 하고 고치지 않는다. 본문은 저장 전에 서버가 열쇠·전화번호·이메일·계좌 형태를 가린다(`McpRedaction`).

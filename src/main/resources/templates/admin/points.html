@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>포인트 관리 | F2R</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260613">
+  <link rel="stylesheet" href="/css/f2r_points.css?v=20261225">
+</head>
+<body>
+<header class="top"><a href="/admin/hub">‹ 통합 대시보드</a></header>
+<main id="adminPoints">
+  <h1>포인트 관리</h1>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <section><h2>입금 확인</h2><ul id="charges" class="rows"></ul></section>
+  <section><h2>올라온 기출</h2><ul id="exams" class="rows"></ul></section>
+  <section><h2>변형 문제</h2><ul id="products" class="rows"></ul>
+    <details><summary><b>새로 올리기</b><span>1문항 150포인트</span></summary>
+      <form id="productForm">
+        <label>제목<input name="title" maxlength="100" required></label>
+        <label>문항 수<input name="questionCount" type="number" min="1" max="1000" required></label>
+        <label>PDF<input name="file" type="file" accept="application/pdf" required></label>
+        <p class="hint">올린 뒤 「보이기」를 눌러야 회원에게 보입니다.</p>
+        <button type="submit">올리기</button>
+      </form></details></section>
+  <section><h2>회원 잔액</h2><ul id="members" class="rows"></ul></section>
+  <section><h2>최근 내역</h2><ul id="entries" class="rows"></ul></section>
+</main>
+<script src="/js/api.js"></script>
+<script src="/js/f2r_points.js?v=20261225"></script>
+</body>
+</html>
