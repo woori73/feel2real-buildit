@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.service.WikiExamOriginalService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioAiService;
 import java.time.Clock;
@@ -29,6 +30,8 @@ class McpCsatBankUploadTest {
   private static final AuthenticatedPrincipal MODU = new AuthenticatedPrincipal(4L, "modu", "TUTOR");
   private static final McpOAuth.Identity CLAUDE =
       new McpOAuth.Identity("grant-1", MODU, Set.of("studio:read", "studio:propose"));
+  private static final McpOAuth.Identity ADMIN =
+      new McpOAuth.Identity("grant-1", new AuthenticatedPrincipal(1L, "admin", "ADMIN"), Set.of("studio:read", "studio:propose"));
   private static final McpOAuth.Identity READ_ONLY =
       new McpOAuth.Identity("grant-2", MODU, Set.of("studio:read"));
 
@@ -54,8 +57,10 @@ class McpCsatBankUploadTest {
     return gateway;
   }
 
+  private final WikiExamOriginalService originals = mock(WikiExamOriginalService.class);
+
   private McpCsatBankUploadController controller() {
-    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki);
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals);
   }
 
   private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
@@ -147,6 +152,34 @@ class McpCsatBankUploadTest {
     verify(wiki).examMaterial(
         new CsatBankWiki.ExamMaterial("PAST_EXAM", "가상고", "3학년", 2026, "1학기", "중간고사", "영어", "기출", "exam.pdf"),
         pdf, MODU);
+  }
+
+  @Test
+  void givenAdminTicket_whenExamOriginal_thenRegisteredWithSubject() throws Exception {
+    // given: 관리자 연결의 표와 문제지 PDF
+    String ticket = tickets.issue(ADMIN);
+    byte[] pdf = "%PDF-fake".getBytes();
+    // when
+    var out = controller().examOriginal(request("/mcp/csat-bank/exam-originals", ticket, "application/octet-stream", pdf),
+        "2026 고1 3월 수학 문제지", 1, "QUESTION", "MATH", 2026, 3, "2026-1-3-math.pdf");
+    // then: 관리자 화면의 등록과 같은 서비스로 과목까지 넘어간다
+    assertEquals(200, out.getStatusCode().value());
+    verify(originals).create(eq("2026 고1 3월 수학 문제지"), eq(1), isNull(), eq("QUESTION"), eq(true),
+        argThat(file -> "2026-1-3-math.pdf".equals(file.getOriginalFilename()) && file.getSize() == pdf.length
+            && "application/pdf".equals(file.getContentType())),
+        eq(2026), eq(3), eq("MATH"));
+  }
+
+  @Test
+  void givenTutorTicket_whenExamOriginal_thenForbidden() {
+    // given: 관리자가 아닌 연결의 표
+    String ticket = tickets.issue(CLAUDE);
+    // when / then
+    var e = assertThrows(ResponseStatusException.class, () -> controller().examOriginal(
+        request("/mcp/csat-bank/exam-originals", ticket, "application/octet-stream", new byte[] {1}),
+        "t", 1, "QUESTION", "MATH", 2026, 3, "a.pdf"));
+    assertEquals(403, e.getStatusCode().value());
+    verifyNoInteractions(originals);
   }
 
   @Test

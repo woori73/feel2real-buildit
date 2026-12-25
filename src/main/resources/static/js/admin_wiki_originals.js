@@ -130,7 +130,7 @@ function renderItem(item) {
       <div class="card-icon">${item.isVisible ? '📄' : '📕'}</div>
       ${visibilityPill(item.isVisible)}
       <h3 class="analysis-title">${escapeHtml(item.title)}</h3>
-      <div class="analysis-meta">${escapeHtml(roundLabel(item))} · 고${item.grade} · ${escapeHtml(item.docTypeLabel)}</div>
+      <div class="analysis-meta">${escapeHtml(roundLabel(item))} · 고${item.grade} · ${escapeHtml(item.subjectLabel)} · ${escapeHtml(item.docTypeLabel)}</div>
     </div>
     <div class="analysis-sub">파일 ${escapeHtml(item.originalFileName)}<br>ID ${item.wikiExamOriginalId}</div>
   </article>`;
@@ -174,6 +174,7 @@ function editOriginal(id) {
   document.getElementById('originalId').value = item.wikiExamOriginalId;
   document.getElementById('title').value = item.title;
   document.getElementById('grade').value = String(item.grade);
+  document.getElementById('subject').value = item.subject;
   document.getElementById('docType').value = item.docType;
   const ym = yearMonthOf(item);
   document.getElementById('examYear').value = ym.year;
@@ -207,6 +208,7 @@ async function saveOriginal(e) {
   data.set('grade', value('grade'));
   data.set('examYear', value('examYear'));
   data.set('examMonth', value('examMonth'));
+  data.set('subject', value('subject'));
   data.set('docType', value('docType'));
   data.set('visible', document.getElementById('visible').checked ? 'true' : 'false');
   const file = document.getElementById('file').files[0];

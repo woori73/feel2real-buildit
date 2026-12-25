@@ -8,7 +8,7 @@
   <title>모의고사 원본 · BuildIt Wiki</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
   <link rel="stylesheet" href="/css/account_menu.css">
-  <link rel="stylesheet" href="/css/wiki.css?v=20261021-1">
+  <link rel="stylesheet" href="/css/wiki.css?v=20261225-subject">
 </head>
 <body class="wiki-body">
 <th:block layout:fragment="content">
@@ -33,6 +33,7 @@
       <button class="grade-tab" data-grade="1">고1</button>
       <button class="grade-tab" data-grade="">전체</button>
     </div>
+    <div class="grade-tabs subject-tabs" id="subjectTabs" role="group" aria-label="과목 고르기"><button type="button" class="grade-tab active" data-subject="">전체</button><button type="button" class="grade-tab" data-subject="KOREAN">국어</button><button type="button" class="grade-tab" data-subject="MATH">수학</button><button type="button" class="grade-tab" data-subject="ENGLISH">영어</button><button type="button" class="grade-tab" data-subject="SOCIAL">통합사회</button><button type="button" class="grade-tab" data-subject="SCIENCE">통합과학</button></div>
     <div id="list" class="original-list"><p class="muted">불러오는 중...</p></div>
   </main>
 
@@ -41,7 +42,7 @@
   <script src="/js/api.js"></script>
   <script src="/js/account_menu.js"></script>
   <script src="/js/wiki_admin_manage.js?v=20261031-1"></script>
-  <script src="/js/wiki_originals.js?v=20261021-1"></script>
+  <script src="/js/wiki_originals.js?v=20261225-subject"></script>
 </th:block>
 </body>
 </html>

@@ -2670,6 +2670,9 @@ public class McpGateway {
           out.put(
               "exam_materials_url",
               base + "/exam-materials?material_type=PAST_EXAM|EXAM_ANALYSIS|SCHOOL_PRINT&school=&grade=&year=&semester=&exam=&subject=영어&title=&filename=<확장자 포함, URL 인코딩>");
+          out.put(
+              "exam_originals_url",
+              base + "/exam-originals?title=&grade=1|2|3&doc_type=QUESTION|ANSWER|EXPLANATION|SYNTAX&subject=ENGLISH|KOREAN|MATH|SOCIAL|SCIENCE&year=&month=&filename=<확장자 포함, URL 인코딩>");
           out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항·변형({items:[{bank_key, variant}]})은 500개씩, mp3는 한 개씩 보내세요.");
           return out;
         }
