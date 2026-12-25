@@ -2015,7 +2015,7 @@ index b418581..d1c741f 100644
                  if (live == "Opening" && SanitizedPillTarget(liveStatusTarget) is { } target)
                      return $"Opening {target}";
 diff --git a/windows/src/Benson.Core/Updates/AutoUpdater.cs b/windows/src/Benson.Core/Updates/AutoUpdater.cs
-index e6dcfbd..439d8e3 100644
+index e6dcfbd..01d5e1d 100644
 --- a/windows/src/Benson.Core/Updates/AutoUpdater.cs
 +++ b/windows/src/Benson.Core/Updates/AutoUpdater.cs
 @@ -26,6 +26,10 @@ public sealed record AutoUpdaterOptions
@@ -2069,6 +2069,16 @@ index e6dcfbd..439d8e3 100644
          }
          if (_installer?.Waiting(_options.PublicKey!, _options.CurrentVersion) is { } waiting)
          {
+@@ -253,7 +263,8 @@ public sealed class AutoUpdater : IDisposable
+         if (_checkNow) return true;
+         if (now - _startedAt < _options.FirstCheckAfter) return false;
+         if (_retryAt is { } retry && now < retry && retry - now <= RetryAfter) return false;
+-        return UpdateChecker.ShouldCheck(now, UpdateChecker.GetLastCheckedAt(_options.LastCheckPath));
++        // Someone who waits for the button should not wait an hour for it.
++        return UpdateChecker.ShouldCheck(now, UpdateChecker.GetLastCheckedAt(_options.LastCheckPath), _options.OnlyWhenPressed ? TimeSpan.FromMinutes(10) : null);
+     }
+ 
+     /// <summary>One check. <see cref="Tick"/> starts it when it is due.</summary>
 diff --git a/windows/src/Benson.Core/Updates/InstallLocation.cs b/windows/src/Benson.Core/Updates/InstallLocation.cs
 index 2a389a6..d3b77f1 100644
 --- a/windows/src/Benson.Core/Updates/InstallLocation.cs
@@ -2148,6 +2158,27 @@ index 3d5e412..a89ae33 100644
                  throw new UpdateRefusedException("The update manifest is not for this app.");
              string version = root.GetProperty("version").GetString() ?? string.Empty;
              if (UpdateChecker.ParseVersion(version) is null || version[0] is 'v' or 'V')
+diff --git a/windows/src/Benson.Core/Updates/UpdatePolicy.cs b/windows/src/Benson.Core/Updates/UpdatePolicy.cs
+index 4b904da..460a274 100644
+--- a/windows/src/Benson.Core/Updates/UpdatePolicy.cs
++++ b/windows/src/Benson.Core/Updates/UpdatePolicy.cs
+@@ -46,6 +46,16 @@ public static class UpdateInstallPolicy
+         && !activity.IsLocked;
+ }
+ 
++/// <summary>코디 tells the person about a new version itself: once for each version, when it is not doing or showing something else.</summary>
++public static class UpdateNotice
++{
++    public const string Words = "코디 새 버전이 나왔어요. 「업데이트」를 누르면 코디가 바꾸고 다시 켜요.";
++    public const string Button = "업데이트";
++
++    public static bool IsDue(UpdateStatus status, string? told, bool busy, string? onScreen) =>
++        status is { State: UpdateState.Ready, Version: { } version } && version != told && !busy && string.IsNullOrEmpty(onScreen);
++}
++
+ /// <summary>How long Benson has been idle without a break. Anything it does starts the count again.</summary>
+ public sealed class UpdateQuietClock
+ {
 diff --git a/windows/src/Benson.Tests/AgentCoreScreenshotTests.cs b/windows/src/Benson.Tests/AgentCoreScreenshotTests.cs
 index b70db24..c623a27 100644
 --- a/windows/src/Benson.Tests/AgentCoreScreenshotTests.cs
@@ -3444,7 +3475,7 @@ index 42a4017..a6a0ad8 100644
          Assert.That(empty.CdpPort, Is.EqualTo(9222));
      }
 diff --git a/windows/src/Benson.Tests/UpdateTests.cs b/windows/src/Benson.Tests/UpdateTests.cs
-index e951ab3..3ca51c2 100644
+index e951ab3..f371865 100644
 --- a/windows/src/Benson.Tests/UpdateTests.cs
 +++ b/windows/src/Benson.Tests/UpdateTests.cs
 @@ -245,15 +245,15 @@ public class UpdateInstallerTests
@@ -3508,7 +3539,7 @@ index e951ab3..3ca51c2 100644
              LastCheckPath = Path.Combine(_lab.Root, "last-check.txt"),
              Http = new HttpClient(new FakeWeb(this)),
              Now = () => _now,
-@@ -591,6 +593,39 @@ public class AutoUpdaterTests
+@@ -591,6 +593,67 @@ public class AutoUpdaterTests
          }
      }
  
@@ -3530,6 +3561,34 @@ index e951ab3..3ca51c2 100644
 +        // then: one helper, and it starts 코디 again
 +        Assert.That(pressed, Is.True);
 +        Assert.That(_helpers, Is.EqualTo(new[] { true }));
++    }
++
++    [TestCase(UpdateState.Ready, null, false, "", true)]
++    [TestCase(UpdateState.Ready, "0.5.0", false, "", true)]
++    [TestCase(UpdateState.Ready, "0.6.0", false, "", false)]
++    [TestCase(UpdateState.Ready, null, true, "", false)]
++    [TestCase(UpdateState.Ready, null, false, "답", false)]
++    [TestCase(UpdateState.Idle, null, false, "", false)]
++    public void GivenANewVersion_WhenCodiIsFree_ThenItTellsThePersonOnce(UpdateState state, string? told, bool busy, string onScreen, bool due)
++    {
++        // given / when / then
++        Assert.That(UpdateNotice.IsDue(new UpdateStatus(state, "0.6.0"), told, busy, onScreen), Is.EqualTo(due));
++    }
++
++    [TestCase(true, UpdateState.Ready)]
++    [TestCase(false, UpdateState.Idle)]
++    public async Task GivenARunningCodi_WhenAReleaseComesJustAfterACheck_ThenTheButtonComesWithinMinutes(bool codi, UpdateState after)
++    {
++        // given: the first look finds nothing new
++        Publish("0.5.12");
++        using var updater = NewUpdater(onlyWhenPressed: codi);
++        await Run(updater, TimeSpan.FromMinutes(1));
++        Assert.That(_state.UpdateStatus.State, Is.EqualTo(UpdateState.Idle));
++        // when
++        Publish("0.6.0");
++        await Run(updater, TimeSpan.FromMinutes(12));
++        // then
++        Assert.That(_state.UpdateStatus.State, Is.EqualTo(after));
 +    }
 +
 +    [Test]
@@ -6389,7 +6448,7 @@ index 5673c48..8585645 100644
      private static bool IsWindowsExplorerPath(string? candidate, out string fullPath)
      {
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..408803a 100644
+index 55d73e4..6ccad5c 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -6507,7 +6566,7 @@ index 55d73e4..408803a 100644
              onQuit: RequestQuit,
              dispatcher: _dispatcher);
  
-@@ -298,16 +310,22 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -298,21 +310,30 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              catch { }
          };
  
@@ -6532,7 +6591,17 @@ index 55d73e4..408803a 100644
          };
          _updateCheckTimer.Tick += (_, _) =>
          {
-@@ -384,18 +402,13 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+-            if (!_disposed)
+-                _updater.Tick();
++            if (_disposed) return;
++            _updater.Tick();
++            if (!UpdateNotice.IsDue(_state.UpdateStatus, _toldVersion, _orchestrator.HasRunningTask || _bank is not null, _state.ReplyText)) return;
++            _toldVersion = _state.UpdateStatus.Version;
++            _state.ShowReply(UpdateNotice.Words, speak: false, actionLabel: UpdateNotice.Button, action: () => RunOnUiThread(() => _ = UpdateNowAsync()), stays: true);
+         };
+ 
+         // Bank, payment and password manager sites (and sites the user hides): the front browser tab is checked
+@@ -384,18 +405,13 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          try { LocalScheduler.Shared.CheckDueItemsNow(); } catch { }
  
          bool needsProvider = !_state.HasUsablePrimaryProvider;
@@ -6554,7 +6623,7 @@ index 55d73e4..408803a 100644
              _firstRunTimer = new WpfThreading.DispatcherTimer(WpfThreading.DispatcherPriority.Normal, _dispatcher)
              {
                  Interval = TimeSpan.FromMilliseconds(250)
-@@ -405,8 +418,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -405,8 +421,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                  _firstRunTimer.Stop();
                  _firstRunTimer = null;
                  if (_disposed) return;
@@ -6564,7 +6633,7 @@ index 55d73e4..408803a 100644
              };
              _firstRunTimer.Start();
          }
-@@ -482,6 +494,14 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -482,6 +497,20 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                     && !SafetyGate.TerminalAndScriptingApps.Contains(PrivacyAppPolicy.NormalizeProcessName(front.ProcessName));
          };
  
@@ -6574,12 +6643,18 @@ index 55d73e4..408803a 100644
 +        _orchestrator.OpenInNewWindow = address => NewBrowserWindow.Open(_ax.GetFrontmostApp(), address);
 +        _orchestrator.SharedDesk = new WindowsSharedDesk(_ax);
 +        _share = new ScreenShare(ShareHttp, CodiServer.BaseOrigin, () => _secrets.Load(SecretAccount.Anthropic),
-+            _orchestrator.AskToShareAsync, _orchestrator.RunSharedAsync, on => RunOnUiThread(() => _statusPill.ShowSharing(on)));
++            _orchestrator.AskToShareAsync,
++            async (steps, picture, from, ct) =>
++            {
++                var report = await _orchestrator.RunSharedAsync(steps, picture, from, ct);
++                return report with { Screen = $"PC 코디 {Program.Version}\n{report.Screen}" };
++            },
++            on => RunOnUiThread(() => _statusPill.ShowSharing(on)));
 +        _ = Task.Run(() => _share.ListenAsync(_shareEnd.Token));
          _wakeStt.CommandCommitted += OnCommandCommitted;
          _wakeStt.SteeringNoteReceived += OnSteeringNoteReceived;
          _wakeStt.EmergencyStopRequested += OnVoiceEmergencyStop;
-@@ -542,6 +562,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -542,6 +571,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _wakeStt.LiveDictationAcceptCheck = null;
          _wakeStt.IsOpenMicHeldForMedia = null;
  
@@ -6587,7 +6662,7 @@ index 55d73e4..408803a 100644
          _wakeStt.CommandCommitted -= OnCommandCommitted;
          _wakeStt.SteeringNoteReceived -= OnSteeringNoteReceived;
          _wakeStt.EmergencyStopRequested -= OnVoiceEmergencyStop;
-@@ -585,9 +606,12 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -585,9 +615,12 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
      }
  
      // WakeAndSttController handlers
@@ -6602,7 +6677,7 @@ index 55d73e4..408803a 100644
      private void OnVoiceSleepRequested() => _orchestrator.SleepListening();
      private void OnVoiceConfirmationResolved(bool approved) => _safety.ResolveConfirmation(approved, p => _state.PendingConfirmation = p, _tts.Stop);
      private void OnMessageAnswered(string answer, bool mayMeanYes) => _orchestrator.TakeMessageAnswer(answer, mayMeanYes);
-@@ -623,7 +647,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -623,7 +656,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                  return;
  
              _statusPill.ExitTypingMode(restoreFocus: false);
@@ -6611,10 +6686,12 @@ index 55d73e4..408803a 100644
          });
      }
  
-@@ -845,6 +869,20 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -845,6 +878,22 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          }
      }
  
++    private string? _toldVersion;
++
 +    /// <summary>Unpacking takes some seconds in which nothing is on the screen, so it is said before 코디 closes.</summary>
 +    private async Task UpdateNowAsync()
 +    {
@@ -6632,7 +6709,7 @@ index 55d73e4..408803a 100644
      private void AskAboutUpdates()
      {
          _updateQuestion = new UpdateQuestionWindow(_state);
-@@ -1225,7 +1263,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1225,7 +1274,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          else _dispatcher.BeginInvoke(action);
      }
  
@@ -6641,7 +6718,7 @@ index 55d73e4..408803a 100644
  
      public void ShowOnboardingWindow(int startStep = 0)
      {
-@@ -1234,13 +1272,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1234,13 +1283,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              if (_disposed) return;
              _settings.HideWindow();
              try { _onboarding?.Close(); } catch { }
@@ -6656,7 +6733,7 @@ index 55d73e4..408803a 100644
              win.Closed += (_, _) =>
              {
                  if (ReferenceEquals(_onboarding, win)) _onboarding = null;
-@@ -1253,6 +1285,147 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1253,6 +1296,147 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
      public void ToggleCommandBar() => _statusPill.ToggleTypingMode();
  
@@ -6804,7 +6881,7 @@ index 55d73e4..408803a 100644
      public void RequestQuit() => RunOnUiThread(() => _ = ShutdownAsync());
  
      // MARK: - Shutdown & Disposal
-@@ -1306,6 +1479,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1306,6 +1490,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
      {
          if (_disposed) return;
          _disposed = true;
@@ -7080,7 +7157,7 @@ index a1b2179..0783c6f 100644
      public static bool IsEnabled
      {
 diff --git a/windows/src/Benson.Windows/UI/StatusPillWindow.cs b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
-index 99fca12..41b14d5 100644
+index 99fca12..a216b2d 100644
 --- a/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 +++ b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 @@ -1,12 +1,15 @@
@@ -7143,7 +7220,7 @@ index 99fca12..41b14d5 100644
      ];
  
      private static readonly TimeSpan ConfirmationClickCooldown = TimeSpan.FromMilliseconds(300);
-@@ -81,8 +88,15 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -81,8 +88,16 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
      private readonly Action<string>? _onSubmitCommand;
      private readonly Action<string>? _onSteerCommand;
      private readonly Action? _onVoiceTap;
@@ -7152,6 +7229,7 @@ index 99fca12..41b14d5 100644
 +    private readonly Action? _onUpdate;
 +    private WpfControls.Button? _shareEndButton;
 +    private WpfControls.Button? _updateButton;
++    private WpfControls.Button? _pastButton;
 +    private bool _sharing;
      private readonly Action? _onEndOpenSession;
      private readonly Action? _onTypingShownCue;
@@ -7159,7 +7237,7 @@ index 99fca12..41b14d5 100644
  
      private readonly WpfThreading.DispatcherTimer _hideDebounceTimer;
  
-@@ -174,7 +188,11 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -174,7 +189,11 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          Action<string>? onSteerCommand = null,
          Action? onVoiceTap = null,
          Action? onEndOpenSession = null,
@@ -7172,7 +7250,7 @@ index 99fca12..41b14d5 100644
      {
          _appState = appState;
          _guide = guide;
-@@ -190,8 +208,12 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -190,8 +209,12 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _onVoiceTap = onVoiceTap;
          _onEndOpenSession = onEndOpenSession;
          _onTypingShownCue = onTypingShownCue;
@@ -7186,7 +7264,7 @@ index 99fca12..41b14d5 100644
          Width = PillWindowWidth;
          SizeToContent = Wpf.SizeToContent.Height;
          AllowsTransparency = true;
-@@ -276,6 +298,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -276,6 +299,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _appState.VoiceMeter.PropertyChanged += OnVoiceMeterPropertyChanged;
          _guide.StateChanged += OnGuideStateChanged;
  
@@ -7195,7 +7273,7 @@ index 99fca12..41b14d5 100644
          // Pre-warm HWND for 0 ms reveal and sync initial visibility (Ready bar shows immediately if AlwaysShowCommandBar)
          PositionOnPrimaryTopCenter();
          WpfHelpers.EnsureWindowHandle(this);
-@@ -327,7 +351,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -327,7 +352,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _typingSteerIcon.Visibility = steering ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
              if (steering)
              {
@@ -7204,7 +7282,7 @@ index 99fca12..41b14d5 100644
              }
              else
              {
-@@ -373,6 +397,25 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -373,6 +398,25 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          });
      }
  
@@ -7230,7 +7308,7 @@ index 99fca12..41b14d5 100644
      public void ExitTypingMode(bool restoreFocus)
      {
          RunOnUi(() =>
-@@ -608,6 +651,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -608,6 +652,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              case nameof(AppState.RequireVoiceConfirmation):
                  SyncNow();
                  break;
@@ -7240,7 +7318,7 @@ index 99fca12..41b14d5 100644
          }
      }
  
-@@ -713,9 +759,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -713,9 +760,9 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                  _typingSteerIcon.Visibility = steering ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
                  if (steering)
                  {
@@ -7252,7 +7330,7 @@ index 99fca12..41b14d5 100644
                  {
                      _inputPlaceholder.Text = ExamplePlaceholders[_placeholderIndex % ExamplePlaceholders.Length];
                  }
-@@ -793,14 +839,14 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -793,14 +840,14 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                      ShowWorkingMark(JarvisPhase.Confirming);
  
                      _recDot.Visibility = Wpf.Visibility.Collapsed;
@@ -7270,7 +7348,7 @@ index 99fca12..41b14d5 100644
                      _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
  
                      FillConfirmCard(pending);
-@@ -827,7 +873,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -827,7 +874,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                      bool canSteer = !isErrorState && !isPausedState && !isRecActive &&
                                      phase is JarvisPhase.Thinking or JarvisPhase.Acting;
                      _statusClickArea.Cursor = canSteer ? WpfInput.Cursors.Hand : WpfInput.Cursors.Arrow;
@@ -7279,7 +7357,7 @@ index 99fca12..41b14d5 100644
  
                      if (isErrorState)
                      {
-@@ -843,16 +889,16 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -843,16 +890,16 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                          _statusText.Foreground = WpfHelpers.WhiteBrush;
                          _resumeButton.Visibility = _onResumeFromPause is not null ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
                          _stopButton.Visibility = Wpf.Visibility.Visible;
@@ -7299,7 +7377,7 @@ index 99fca12..41b14d5 100644
                          _dismissErrorButton.Visibility = Wpf.Visibility.Collapsed;
                      }
  
-@@ -889,17 +935,17 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -889,17 +936,17 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
      private void FillConfirmCard(PendingConfirmation pending)
      {
          var copy = ConfirmCopy.For(pending);
@@ -7322,7 +7400,7 @@ index 99fca12..41b14d5 100644
      }
  
      private void UpdatePipCard(bool allowShow)
-@@ -913,7 +959,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -913,7 +960,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
                  _pipImage.Source = WpfHelpers.DecodeImageFromBytes(pipBytes);
              }
              var title = _appState.BackgroundPipTabTitle;
@@ -7331,7 +7409,7 @@ index 99fca12..41b14d5 100644
              _activePipTabId = _appState.BackgroundPipTabId;
              _pipCardButton.Visibility = _pipImage.Source is not null ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
          }
-@@ -930,10 +976,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -930,10 +977,10 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              listeningOff ? BensonMark.Palette.SoftBlue : BensonMark.Palette.Blue,
              _isOpenMicVisual ? BensonMark.Motion.Voice : BensonMark.Motion.Still);
          _readyMark.Opacity = _isOpenMicVisual || _isMicHovered ? 1.0 : 0.92;
@@ -7346,7 +7424,7 @@ index 99fca12..41b14d5 100644
      }
  
      private void UpdateMarkLevels()
-@@ -943,8 +989,47 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -943,8 +990,47 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          _workingMark.SetLevel(_appState.VoiceMeter.Level);
      }
  
@@ -7394,7 +7472,7 @@ index 99fca12..41b14d5 100644
          var (palette, motion) = BensonMark.Look(phase, isRecording, isError, isPaused);
          _workingMark.Show(palette, motion);
          _workingMark.Opacity = isPaused ? 0.75 : 1.0;
-@@ -957,7 +1042,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -957,7 +1043,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          bool guideActive,
          string? errorLabel,
          bool pausedByUser) =>
@@ -7403,7 +7481,7 @@ index 99fca12..41b14d5 100644
              phase,
              _appState.LiveStatusText,
              isRec,
-@@ -966,7 +1051,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -966,7 +1052,66 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              _guide.StepProgressLabel,
              liveStatusTarget: string.Empty,
              errorLabel: errorLabel,
@@ -7471,7 +7549,7 @@ index 99fca12..41b14d5 100644
  
      private void PositionOnPrimaryTopCenter()
      {
-@@ -978,6 +1122,11 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -978,6 +1123,11 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          var placement = StatusPillPolicy.ParsePlacement(_appState.StatusPillPlacement);
          double targetLeft = StatusPillPolicy.PanelOriginX(placement, primary, targetWidth, margin: 8.0);
          double targetTop = primary.Y + 6.0;
@@ -7483,7 +7561,7 @@ index 99fca12..41b14d5 100644
          if (Math.Abs(Left - targetLeft) > 0.5) Left = targetLeft;
          if (Math.Abs(Top - targetTop) > 0.5) Top = targetTop;
      }
-@@ -1095,9 +1244,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1095,9 +1245,6 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
      private void SwitchTypingToVoice()
      {
@@ -7493,7 +7571,7 @@ index 99fca12..41b14d5 100644
          _onVoiceTap?.Invoke();
      }
  
-@@ -1130,6 +1276,43 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1130,6 +1277,44 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          return canvas;
      }
  
@@ -7506,11 +7584,12 @@ index 99fca12..41b14d5 100644
 +        ShowUpdateButton();
 +    }
 +
-+    /// <summary>「업데이트」 is there only when a new version is waiting. While sharing, its place is needed for 「공유 끝」.</summary>
++    /// <summary>「업데이트」 is there whenever a new version is waiting. While sharing it takes the place of 「지난 답」, next to 「공유 끝」.</summary>
 +    private void ShowUpdateButton()
 +    {
-+        if (_updateButton is { } button)
-+            button.Visibility = !_sharing && _appState.UpdateStatus.State == UpdateState.Ready ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
++        bool ready = _appState.UpdateStatus.State == UpdateState.Ready;
++        if (_updateButton is { } button) button.Visibility = ready ? Wpf.Visibility.Visible : Wpf.Visibility.Collapsed;
++        if (_pastButton is { } past) past.Visibility = ready && _sharing ? Wpf.Visibility.Collapsed : Wpf.Visibility.Visible;
 +    }
 +
 +    private static WpfControls.Button SmallBarButton(string word, string toolTip, Action onClick, bool green = false)
@@ -7537,7 +7616,7 @@ index 99fca12..41b14d5 100644
      private (
          WpfControls.Border Bar,
          WpfControls.Border MicBtn,
-@@ -1143,6 +1326,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1143,6 +1328,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = Wpf.GridLength.Auto });
          grid.ColumnDefinitions.Add(new WpfControls.ColumnDefinition { Width = new Wpf.GridLength(1, Wpf.GridUnitType.Star) });
@@ -7545,7 +7624,7 @@ index 99fca12..41b14d5 100644
  
          // Left: Benson's mark, which is also the microphone button (non-focus-stealing)
          var micBtn = new WpfControls.Border
-@@ -1175,7 +1359,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1175,7 +1361,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          WpfControls.Grid.SetColumn(micBtn, 0);
  
@@ -7554,7 +7633,7 @@ index 99fca12..41b14d5 100644
          var promptGrid = new WpfControls.Grid
          {
              VerticalAlignment = Wpf.VerticalAlignment.Center
-@@ -1185,7 +1369,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1185,7 +1371,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var promptText = new WpfControls.TextBlock
          {
@@ -7563,12 +7642,12 @@ index 99fca12..41b14d5 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.Medium,
-@@ -1233,8 +1417,27 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1233,8 +1419,27 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          WpfControls.Grid.SetColumn(promptHit, 1);
  
 +        // Right: the last answers and the way out, in a word. The tray menu has them too, but people do not look there.
-+        var pastBtn = SmallBarButton("지난 답", "지난 답 다시 보기", () => _onPastAnswers?.Invoke());
++        _pastButton = SmallBarButton("지난 답", "지난 답 다시 보기", () => _onPastAnswers?.Invoke());
 +        var quitBtn = SmallBarButton("끄기", "코디 끄기", () => _onQuit?.Invoke());
 +        var rightButtons = new WpfControls.StackPanel
 +        {
@@ -7581,7 +7660,7 @@ index 99fca12..41b14d5 100644
 +        _updateButton = SmallBarButton("업데이트", "새 버전으로 바꾸고 다시 켜기", () => _onUpdate?.Invoke(), green: true);
 +        ShowUpdateButton();
 +        rightButtons.Children.Add(_updateButton);
-+        rightButtons.Children.Add(pastBtn);
++        rightButtons.Children.Add(_pastButton);
 +        rightButtons.Children.Add(quitBtn);
 +        WpfControls.Grid.SetColumn(rightButtons, 2);
 +
@@ -7591,7 +7670,7 @@ index 99fca12..41b14d5 100644
  
          var bar = WpfHelpers.MakeRoundedBorder(
              child: grid,
-@@ -1387,7 +1590,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1387,7 +1592,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 13,
              fontWeight: Wpf.FontWeights.Bold,
@@ -7600,7 +7679,7 @@ index 99fca12..41b14d5 100644
              focusable: false);
          sendBtn.Width = 26;
          sendBtn.Height = 26;
-@@ -1448,7 +1651,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1448,7 +1653,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
  
          var label = new WpfControls.TextBlock
          {
@@ -7609,7 +7688,7 @@ index 99fca12..41b14d5 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1486,7 +1689,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1486,7 +1691,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
  
          var resumeBtn = WpfHelpers.MakeModernButton(
@@ -7618,7 +7697,7 @@ index 99fca12..41b14d5 100644
              onClick: () => _onResumeFromPause?.Invoke(),
              cornerRadius: 10,
              padding: new Wpf.Thickness(9, 2.5, 9, 2.5),
-@@ -1498,7 +1701,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1498,7 +1703,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 11,
              fontWeight: Wpf.FontWeights.SemiBold,
@@ -7627,7 +7706,7 @@ index 99fca12..41b14d5 100644
              focusable: false);
          resumeBtn.Margin = new Wpf.Thickness(0, 0, 6, 0);
          resumeBtn.Visibility = Wpf.Visibility.Collapsed;
-@@ -1530,7 +1733,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1530,7 +1735,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#D8FFFFFF"),
              borderBrush: WpfHelpers.TransparentBrush,
              borderThickness: 0,
@@ -7636,7 +7715,7 @@ index 99fca12..41b14d5 100644
              focusable: false);
          stopBtn.Width = 19;
          stopBtn.Height = 19;
-@@ -1548,7 +1751,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1548,7 +1753,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              borderThickness: 0,
              fontSize: 12.5,
              fontWeight: Wpf.FontWeights.Bold,
@@ -7645,7 +7724,7 @@ index 99fca12..41b14d5 100644
              focusable: false);
          dismissBtn.Width = 19;
          dismissBtn.Height = 19;
-@@ -1648,7 +1851,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1648,7 +1853,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          row.Children.Add(new WpfControls.TextBlock
          {
@@ -7654,7 +7733,7 @@ index 99fca12..41b14d5 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 12.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1684,7 +1887,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1684,7 +1889,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              pressedBackground: WpfHelpers.HexBrush("#FF262A34"),
              borderBrush: WorkingBorderNormalBrush,
              borderThickness: 0.9,
@@ -7663,7 +7742,7 @@ index 99fca12..41b14d5 100644
              focusable: false);
          btn.Height = CompactBarHeight;
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
-@@ -1720,7 +1923,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1720,7 +1925,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
          };
          var title = new WpfControls.TextBlock
          {
@@ -7672,7 +7751,7 @@ index 99fca12..41b14d5 100644
              FontFamily = WpfHelpers.UiFont,
              FontSize = 10.5,
              FontWeight = Wpf.FontWeights.SemiBold,
-@@ -1776,7 +1979,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1776,7 +1981,7 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              hoverBackground: WpfHelpers.HexBrush("#FF181A20"),
              borderBrush: WpfHelpers.HexBrush("#29FFFFFF"),
              borderThickness: 0.9,
@@ -7681,7 +7760,7 @@ index 99fca12..41b14d5 100644
              focusable: false);
          btn.HorizontalAlignment = Wpf.HorizontalAlignment.Center;
          btn.Margin = new Wpf.Thickness(0, 6, 0, 0);
-@@ -1827,8 +2030,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
+@@ -1827,8 +2032,8 @@ public sealed class StatusPillWindow : Wpf.Window, IDisposable
              }
          };
  

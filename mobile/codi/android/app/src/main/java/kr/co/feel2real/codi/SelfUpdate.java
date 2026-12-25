@@ -79,12 +79,31 @@ public final class SelfUpdate extends BroadcastReceiver {
   private static Latest latest;
   private static long checked;
   private static boolean waitingForSource;
+  private static boolean asked;
   private static boolean working;
+
+  /** 알림의 「업데이트」를 눌러 앱이 열렸다. 앞으로 오면 묻지 않고 바로 업데이트한다. */
+  static void opened(Intent intent) {
+    if (intent == null || !intent.getBooleanExtra(UpdateNotice.ASKED, false)) return;
+    intent.removeExtra(UpdateNotice.ASKED);
+    asked = true;
+    checked = 0;
+  }
+
+  /** 새 버전 안내를 읽는다. 없거나 연결이 안 되면 null. */
+  static Latest look() {
+    try {
+      return newer(new String(read(BuildConfig.UPDATE_URL + "codi.json"), StandardCharsets.UTF_8), BuildConfig.VERSION_CODE);
+    } catch (IOException | RuntimeException offline) {
+      return null;
+    }
+  }
 
   /** 앱이 앞으로 올 때마다. 한 시간에 한 번만 새 버전을 본다. */
   static void resumed(Activity now) {
     if (activity != now) bar = null;
     activity = now;
+    UpdateNotice.ready(now);
     if (waitingForSource) {
       waitingForSource = false;
       if (allowed(now)) start();
@@ -95,12 +114,15 @@ public final class SelfUpdate extends BroadcastReceiver {
     if (System.currentTimeMillis() - checked < CHECK_EVERY_MS) return;
     checked = System.currentTimeMillis();
     new Thread(() -> {
-      try {
-        Latest found = newer(new String(read(BuildConfig.UPDATE_URL + "codi.json"), StandardCharsets.UTF_8), BuildConfig.VERSION_CODE);
-        if (found != null) now.runOnUiThread(() -> { latest = found; show(); });
-      } catch (IOException | RuntimeException offline) {
-        // 다음에 다시 본다
-      }
+      Latest found = look();
+      now.runOnUiThread(() -> {
+        boolean pressedNotice = asked;
+        asked = false;
+        if (found == null) return;
+        latest = found;
+        show();
+        if (pressedNotice) pressed();
+      });
     }, "codi-update-check").start();
   }
 

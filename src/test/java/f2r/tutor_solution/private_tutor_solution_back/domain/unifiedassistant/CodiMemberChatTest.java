@@ -37,6 +37,19 @@ class CodiMemberChatTest {
     assertThat(chat.haiku(owner, OPENING)).isFalse();
   }
 
+  @Test void givenAdminPreview_whenAskingBeforeTheOpening_thenAnswersLikeAMember() {
+    // given
+    var admin = new AuthenticatedPrincipal(2L, "admin", "ADMIN");
+    when(gate.allows(admin)).thenReturn(true);
+    when(gate.preview(admin)).thenReturn(true);
+    var chat = chat("2026-12-29");
+    // when
+    chat.checkDaily(admin, EVE);
+    // then
+    assertThat(chat.haiku(admin, EVE)).isTrue();
+    org.mockito.Mockito.verifyNoInteractions(db);
+  }
+
   @Test void givenNoKeyOrNoDate_whenChoosing_thenKeepsCurrentRoute() {
     // given
     var blank = chat("");

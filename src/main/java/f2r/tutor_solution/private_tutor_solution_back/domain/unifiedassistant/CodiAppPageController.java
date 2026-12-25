@@ -70,9 +70,9 @@ class CodiAppPageController {
   String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam(name = "app", defaultValue = "false") boolean app, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "no-store");
+    if (app) CodiMemberGate.enter(response);
     if (principal == null) return app ? "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin" : "codi_member_start";
-    if (!"STUDENT".equals(principal.role())) return "redirect:/codi";
-    if (!access.member(principal)) return "codi_member_enter";
+    if (!access.member(principal)) return "STUDENT".equals(principal.role()) ? "codi_member_enter" : "redirect:/codi";
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
     model.addAttribute("memberPhone", phone != null && phone.open(principal));
     model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
