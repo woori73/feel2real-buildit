@@ -118,6 +118,31 @@ def test_given_split_layout_when_place_then_only_passages_cross_columns():
         assert not any(p.brk for p in after[1:])
 
 
+def test_given_passage_cut_from_its_options_when_spread_then_column_is_not_overfilled():
+    # given: 앞 문항 뒤 간격이 큰데 다음 문항은 지문만 이 단에 남고 선택지는 다음 단으로 넘어간다
+    hwpx.dress(preset.Look(split=True, gap="spread"))
+    done, near = (hwpx.Unit([hwpx.Para([], prev=100, next=4000, keep=False)], n) for n in ("1", "2"))
+    cols = [{"room": 20000, "used": 15000, "units": [done], "full": False, "cut": True},
+            {"room": 20000, "used": 3000, "units": [near], "full": False},
+            {"room": 20000, "used": 0, "units": [], "full": False}]
+    # when
+    hwpx.spread(cols)
+    # then
+    assert 15000 < cols[0]["used"] <= cols[0]["room"]
+
+
+def test_given_every_gap_and_size_when_build_then_layout_never_stops():
+    # given
+    looks = [{"split": True, "stemFirst": True, "gap": "spread", "optionGap": o, "size": s, "spacing": 150, "columnGap": 4, "side": 12.2}
+             for o in (True, False) for s in (8, 9, 10)]
+    for look in looks:
+        for n in (3, 6):
+            # when
+            made = hwpx.build({**exam(n), "profile": {**PRESET, "layout": look}})
+            # then
+            assert made["problems"] == []
+
+
 def test_given_default_layout_after_school_layout_when_build_then_nothing_leaks():
     # given
     before = section(hwpx.build({**exam(2), "profile": {**PRESET, "layout": {}}}))[0]
