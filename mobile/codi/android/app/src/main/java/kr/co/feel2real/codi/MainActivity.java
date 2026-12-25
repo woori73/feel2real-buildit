@@ -17,7 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CodiContactsPlugin.class);
         registerPlugin(CodiKakaoSharePlugin.class);
         registerPlugin(CodiIntentsPlugin.class);
-        registerPlugin(CodiHelperPlugin.class);
+        if (BuildConfig.HANDS_APP) registerPlugin(CodiHelperPlugin.class);
         registerPlugin(CodiSharePlugin.class);
         registerPlugin(CodiMorningPlugin.class);
         registerPlugin(CodiCallPlugin.class);

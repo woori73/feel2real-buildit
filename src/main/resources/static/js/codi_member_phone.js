@@ -36,6 +36,9 @@
     $('askFact').hidden = true; // 회원 길은 승인 카드가 아니라 휴대폰에서 직접 누른다(위 안내)
     $('memberState').textContent = now.text;
     $('memberInstall').hidden = !now.install;
+    // 코디 손이 없는 앱·브라우저에서는 연결 순서를 보여 주지 않는다(받기만).
+    document.body.dataset.handsMissing = now.install ? 'true' : '';
+    if (now.install) $('consentBox').hidden = true;
     $('memberConnect').hidden = !now.connect;
     $('memberApps').hidden = !now.canAllow;
     $('memberAllow').disabled = !now.canAllow;

@@ -17,20 +17,32 @@ def helperCert = providers.gradleProperty('codiHelperCertSha256').getOrElse('').
 if (!(helperCert ==~ /|([0-9A-Fa-f]{2}:?){32}/)) throw new GradleException("Invalid codiHelperCertSha256")
 def assistantA = assistantPkg('codiAssistantAPkg'), assistantB = assistantPkg('codiAssistantBPkg')
 // 같은 코드로 이름이 다른 두 앱을 만든다: 운영자앱 「코디」와 채무조정앱(-PcodiApp=member, 원장 2026-12-25 「나의 앱이면 안 된다」).
-def member = providers.gradleProperty('codiApp').getOrElse('') == 'member'
+// 회원용은 코디 손(접근성)이 없는 기본 앱(member)과, 원하는 회원만 그 위에 덮어 설치하는 앱(member-hands) 둘이다(원장 2026-12-25).
+def codiApp = providers.gradleProperty('codiApp').getOrElse('')
+def member = codiApp.startsWith('member')
+def hands = codiApp != 'member'
+def memberManifest = file('src/member/AndroidManifest.xml')
+if (member && hands) {
+    def lines = memberManifest.readLines('UTF-8').findAll { !(it =~ /"\.(CodiHands|HandsShot)"/) }
+    memberManifest = layout.buildDirectory.file('generated/member-hands/AndroidManifest.xml').get().asFile
+    memberManifest.parentFile.mkdirs()
+    memberManifest.setText(lines.join('\n') + '\n', 'UTF-8')
+}
 def demoPackages = ['com.kakao.talk', 'com.nhn.android.nmap', 'com.google.android.youtube', 'com.lgeha.nuts'] + [assistantA, assistantB].findAll { it }
 
 android {
     buildFeatures { buildConfig = true }
     namespace = "kr.co.feel2real.codi"
     compileSdk = rootProject.ext.compileSdkVersion
-    if (member) sourceSets { release { manifest.srcFile 'src/member/AndroidManifest.xml'; res.srcDirs = ['src/member/res'] } }
+    if (member) sourceSets { release { manifest.srcFile memberManifest; res.srcDirs = ['src/member/res'] } }
     defaultConfig {
         // 휴대폰 시연(.demo) 빌드는 스테이징과 함께 폐지(2026-12-10). 스토어 앱에서는 항상 false.
         buildConfigField "boolean", "PHONE_DEMO", "false"
         buildConfigField "String", "HELPER_CERT_SHA256", "\"${helperCert}\""
         // 코디 손(앱 안 화면 조작)을 쓴다. false 면 예전처럼 별도 「코디 도우미」 앱으로 넘긴다(되돌리기 스위치).
         buildConfigField "boolean", "HANDS_BUILTIN", "true"
+        // 이 앱에 코디 손이 들어 있는가. 없으면 「내 폰 연결」은 코디 손이 든 앱 받기만 보여 준다.
+        buildConfigField "boolean", "HANDS_APP", "${hands}"
         buildConfigField "String", "ASSISTANT_A_PKG", "\"${assistantA}\""
         buildConfigField "String", "ASSISTANT_B_PKG", "\"${assistantB}\""
         buildConfigField "String", "ASSISTANT_A_LABEL", "\"${assistantLabel('codiAssistantALabel')}\""
@@ -42,11 +54,11 @@ android {
         buildConfigField "String", "ENTRY_PATH", member ? '"/codi/in?app=1"' : '"/codi"'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 82
-        versionName "0.4.73"
+        versionCode 83
+        versionName "0.4.74"
         // 업데이트 시험만 번호와 받는 곳을 바꾼다(codi-widget.yml).
         if (project.hasProperty('codiVersionCode')) versionCode project.property('codiVersionCode').toInteger()
-        buildConfigField "String", "UPDATE_URL", "\"${providers.gradleProperty('codiUpdateUrl').getOrElse('https://github.com/woori73/feel2real-buildit/releases/download/' + (member ? 'newstart-app' : 'codi-app') + '/')}\""
+        buildConfigField "String", "UPDATE_URL", "\"${providers.gradleProperty('codiUpdateUrl').getOrElse('https://github.com/woori73/feel2real-buildit/releases/download/' + (member ? (hands ? 'newstart-hands-app' : 'newstart-app') : 'codi-app') + '/')}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
