@@ -131,7 +131,7 @@
     $('share').addEventListener('click', async () => {
       try {
         if (navigator.share) await navigator.share({ title: 'F2R', text: '무료 주간지와 변형 문제', url: invite.value });
-        else { await navigator.clipboard.writeText(invite.value); say('추천 링크를 복사했습니다. 친구에게 붙여 넣어 보내 주세요.'); }
+        else { await navigator.clipboard.writeText(invite.value); say('추천 링크를 복사했습니다. 받을 분에게 붙여 넣어 보내 주세요.'); }
       } catch (e) { if (e.name !== 'AbortError') { invite.select(); say('링크를 길게 눌러 복사해 주세요.', true); } }
     });
   }

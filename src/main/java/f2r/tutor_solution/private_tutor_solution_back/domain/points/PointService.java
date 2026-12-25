@@ -85,8 +85,19 @@ public class PointService {
   /** 추천 링크로 새로 가입한 친구 한 명당 한 번. 새 가입인지는 CodiInviteService가 가린 뒤 부른다. 회원 번호가 없는 학생 앱(음수)은 쌓을 곳이 없어 지나간다. */
   @Transactional
   public void rewardInvite(long inviterUserId, long inviteeUserId) {
-    if (inviterUserId <= 0) return;
+    if (inviterUserId <= 0 || teacher(inviterUserId)) return; // 원장의 추천은 rewardInvitedOwners가 준다
     record(inviterUserId, "REWARD", INVITE_REWARD, "INVITE:" + inviteeUserId, "친구 초대", inviterUserId);
+  }
+
+  /** 원장이 추천한 사람이 다른 학원의 원장일 때만 준다(원장 확정 2026-12-26). 가입할 때는 원장인지 알 수 없어, 자기 학원을 등록한 뒤 포인트를 열 때 준다. */
+  @Transactional
+  public void rewardInvitedOwners(long userId) {
+    if (!teacher(userId)) return;
+    lock(userId);
+    jdbc.queryForList("SELECT j.invitee_user_id FROM codi_invite_joins j JOIN academies a ON a.tutor_user_id=j.invitee_user_id"
+        + " WHERE j.inviter_user_id=? AND NOT EXISTS (SELECT 1 FROM point_entries e WHERE e.user_id=j.inviter_user_id"
+        + " AND e.ref_key=CONCAT('INVITE:', j.invitee_user_id)) FOR UPDATE", Long.class, userId)
+        .forEach(owner -> record(userId, "REWARD", INVITE_REWARD, "INVITE:" + owner, "다른 원장님 추천", userId));
   }
 
   @Transactional

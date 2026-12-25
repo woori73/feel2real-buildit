@@ -204,6 +204,29 @@ class PointMySqlTest {
   }
 
   @Test
+  void 원장은_다른_학원_원장을_추천했을_때만_받는다() throws Exception {
+    // given: 원장이 추천한 학생 한 명과 아직 학원을 등록하지 않은 원장 한 명
+    long owner = user(Role.TUTOR);
+    long other = user(Role.TUTOR);
+    for (long invitee : new long[] {friend, other}) {
+      jdbc.update("INSERT INTO codi_invite_joins (inviter_user_id, invitee_user_id, joined_at) VALUES (?, ?, NOW(6))", owner, invitee);
+      points.rewardInvite(owner, invitee);
+    }
+    points.rewardInvitedOwners(owner);
+    assertThat(points.balance(owner)).isZero();
+    // when: 추천받은 원장이 자기 학원을 등록하고, 추천한 원장이 포인트를 두 번 연다
+    jdbc.update("INSERT INTO academies (tutor_user_id, slug, name, logo_storage_key, intro, status, is_visible) VALUES (?, ?, '견본학원', 'logo', 'intro', 'PUBLISHED', TRUE)",
+        other, "sample-" + UUID.randomUUID());
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(get("/api/points").with(as(owner, "TUTOR"))).andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(1_500));
+    }
+    // then: 한 번만 들어오고, 화면 이름도 원장용이다
+    mvc.perform(get("/points").with(as(owner, "TUTOR"))).andExpect(status().isOk())
+        .andExpect(content().string(Matchers.containsString("다른 원장님 추천")));
+    mvc.perform(get("/points").with(as(student, "STUDENT"))).andExpect(content().string(Matchers.containsString("친구 추천")));
+  }
+
+  @Test
   void 돌려줄_수_있는_것은_충전한_돈에서_남은_만큼이다() throws Exception {
     // given: 충전 10,000 + 추천 1,500 에서 6,000을 썼다
     charge(student, 10_000);

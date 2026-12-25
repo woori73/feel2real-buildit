@@ -49,6 +49,7 @@ public class PointController {
 
   @GetMapping("/points")
   public String page(@AuthenticationPrincipal AuthenticatedPrincipal me, Model model) {
+    points.rewardInvitedOwners(me.userId());
     model.addAttribute("teacher", !"STUDENT".equals(me.role()));
     model.addAttribute("bank", bankPublic ? HomeBankTransfer.CURRENT : null);
     model.addAttribute("invitePath", invites.mine(me.userId()).path());
@@ -64,6 +65,7 @@ public class PointController {
   @GetMapping("/api/points")
   @ResponseBody
   public ResponseEntity<Map<String, Object>> mine(@AuthenticationPrincipal AuthenticatedPrincipal me) {
+    points.rewardInvitedOwners(me.userId());
     return fresh(points.overview(me.userId()));
   }
 
