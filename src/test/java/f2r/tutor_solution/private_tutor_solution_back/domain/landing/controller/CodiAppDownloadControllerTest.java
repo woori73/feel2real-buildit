@@ -85,4 +85,20 @@ class CodiAppDownloadControllerTest {
     assertThat(hands).contains("href=\"/download/newstart-hands.apk\"", "화면 조작 권한", "위에 그대로 설치").doesNotContain("/download/newstart.apk");
     assertThat(manifest).contains("android:name=\".CodiHands\" tools:node=\"remove\"");
   }
+
+  @Test
+  @DisplayName("세 앱의 설치 안내가 삼성 「보안 위험 자동 차단」을 끄고 다시 켜는 법을 알려 준다")
+  void samsungAutoBlocker() throws Exception {
+    for (String page : new String[] {"newstart_download", "newstart_hands_download", "codi_download"}) {
+      // given
+      Path file = Path.of("src/main/resources/templates/public/" + page + ".html");
+
+      // when
+      String html = Files.readString(file);
+
+      // then: 설치할 때와 업데이트할 때 모두 알려 주고, 끝나면 다시 켜게 한다.
+      assertThat(html).as(page).containsSubsequence(
+          "출처를 알 수 없는 앱", "보안 및 개인정보 보호", "보안 위험 자동 차단", "다시 켜세요", "로그인합니다", "업데이트가 막히면", "다시 켜세요");
+    }
+  }
 }
