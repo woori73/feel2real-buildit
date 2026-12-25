@@ -1563,10 +1563,10 @@ index 0000000..68e95f0
 +}
 diff --git a/windows/src/Benson.Core/Codi/SharedDesk.cs b/windows/src/Benson.Core/Codi/SharedDesk.cs
 new file mode 100644
-index 0000000..523a0b6
+index 0000000..053ee18
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/SharedDesk.cs
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,50 @@
 +using System.Text.RegularExpressions;
 +using Benson.Core.Models;
 +
@@ -1604,12 +1604,13 @@ index 0000000..523a0b6
 +        return Names.GetValueOrDefault(said, said);
 +    }
 +
-+    /// <summary>「한글」 is 「한글 2020」 or 「한컴오피스 한글 2024」 in the start menu, but not 「한글과컴퓨터 설정」.</summary>
++    /// <summary>「한글」 is 「한글 2020」, 「한컴오피스 한글 2024」 or 「한글과컴퓨터 한글 2007」 in the start menu, but not 「한글과컴퓨터 설정」.</summary>
 +    public static bool IsInMenuAs(string menuName, string name)
 +    {
 +        string menu = menuName.Trim(), said = name.Trim();
 +        if (said.Length == 0 || said.All(char.IsAscii)) return false;
-+        if (menu.StartsWith("한컴오피스 ", StringComparison.Ordinal)) menu = menu["한컴오피스 ".Length..];
++        foreach (string maker in new[] { "한컴오피스 ", "한글과컴퓨터 " })
++            if (menu.StartsWith(maker, StringComparison.Ordinal)) menu = menu[maker.Length..];
 +        return menu.StartsWith(said, StringComparison.OrdinalIgnoreCase) && Version().IsMatch(menu[said.Length..]);
 +    }
 +
@@ -2945,10 +2946,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..8ca663e
+index 0000000..af81bc6
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,304 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -3144,7 +3145,10 @@ index 0000000..8ca663e
 +    [TestCase("한글 2020", true)]
 +    [TestCase("한컴오피스 한글 2024", true)]
 +    [TestCase("한글", true)]
++    [TestCase("한글과컴퓨터 한글 2007", true)]
 +    [TestCase("한글과컴퓨터 설정", false)]
++    [TestCase("한글과컴퓨터 사전", false)]
++    [TestCase("한글과컴퓨터 문서 찾기", false)]
 +    [TestCase("한글 2020 도움말", false)]
 +    [TestCase("한셀 2020", false)]
 +    public void GivenAStartMenuName_WhenPeopleSay한글_ThenOnlyTheProgramFits(string menu, bool fits)
