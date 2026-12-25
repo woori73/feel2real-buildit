@@ -74,6 +74,22 @@ public class SchoolOrders {
     return id;
   }
 
+  /** 학생에게 하는 안내(반말)를 원장·강사에게 보일 때의 말. 그 밖의 안내는 이미 존댓말이다. */
+  private static final Map<String, String> POLITE = Map.of(
+      "올린 자료를 써도 되는지 확인하고 표시해 줘.", "올린 자료를 써도 되는지 확인하고 표시해 주세요.",
+      "학년을 골라 줘.", "학년을 골라 주세요.",
+      "과목을 골라 줘.", "과목을 골라 주세요.",
+      "어느 시험인지 골라 줘.", "어느 시험인지 골라 주세요.",
+      "40문항이나 80문항을 골라 줘.", "40문항이나 80문항을 골라 주세요.",
+      "파일은 모두 합쳐 20개까지 올릴 수 있어.", "파일은 모두 합쳐 20개까지 올릴 수 있습니다.",
+      "만들고 있는 의뢰가 5개 있어. 받은 뒤에 다시 의뢰해 줘.", "만들고 있는 의뢰가 5개 있습니다. 받은 뒤에 다시 의뢰해 주세요.",
+      "포인트가 모자라. 충전한 뒤 다시 의뢰해 줘.", "포인트가 모자랍니다. 충전한 뒤 다시 의뢰해 주세요.",
+      "시험 날짜를 다시 골라 줘.", "시험 날짜를 다시 골라 주세요.");
+
+  static String polite(String message) {
+    return message == null ? null : POLITE.getOrDefault(message, message);
+  }
+
   /** 내 의뢰. 보낸 것만 문제지·해설지 번호를 붙인다. */
   public List<Map<String, Object>> mine(long userId) {
     var orders = jdbc.queryForList("""

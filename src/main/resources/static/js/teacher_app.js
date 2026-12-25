@@ -45,7 +45,7 @@
     if (res.status === 401) { location.href = '/teacher?app=1'; throw new Error('다시 로그인해 주세요.'); }
     if (!res.ok) {
       const body = await res.json().catch(() => null);
-      throw new Error((body && body.message) || '잠시 뒤 다시 눌러 주세요. (' + res.status + ')');
+      throw Object.assign(new Error((body && body.message) || '잠시 뒤 다시 눌러 주세요. (' + res.status + ')'), { status: res.status });
     }
     return res.json();
   }
@@ -55,7 +55,14 @@
   const query = () => '?businessId=' + open.businessId;
 
   async function students() {
-    const got = await call('/students');
+    let got;
+    try { got = await call('/students'); }
+    catch (e) {
+      if (e.status !== 403) throw e;
+      // 가입만 하고 학원을 아직 만들지 않은 원장·강사다. 자료실·코디는 그대로 쓴다.
+      $('taNoAcademy').hidden = false; $('taLinks').hidden = true; $('taPush').hidden = true;
+      return;
+    }
     $('taPreview').hidden = !got.preview;
     const row = s => {
       const line = studentLine(s), li = document.createElement('li'), b = document.createElement('button');
@@ -70,6 +77,7 @@
     const waiting = got.students.filter(s => s.waiting), rest = got.students.filter(s => !s.waiting);
     $('taStudents').replaceChildren(...waiting.map(row));
     $('taOthers').replaceChildren(...rest.map(row));
+    $('taWaiting').hidden = !waiting.length;
     $('taNone').hidden = waiting.length > 0 || !got.students.length;
     $('taRest').hidden = !rest.length;
     $('taRestTitle').textContent = '다른 학생 ' + rest.length + '명';

@@ -80,10 +80,9 @@ class PointMySqlTest {
     points.decideCharge(admin, waitingCharge(user), true);
   }
 
-  long product(int questions) {
+  long product(int questions) throws Exception {
     String title = "견본 변형 문제 " + UUID.randomUUID();
-    points.addProduct(admin, title, questions, pdf());
-    long id = jdbc.queryForObject("SELECT product_id FROM point_products WHERE title=?", Long.class, title);
+    long id = points.addProduct(admin, new PointService.Item(title, questions, null, null, null, null, null, null, null), pdf().getBytes(), null);
     points.showProduct(id, true);
     return id;
   }
@@ -122,7 +121,7 @@ class PointMySqlTest {
   }
 
   @Test
-  void 변형_문제는_문항당_150포인트이고_다시_받아도_더_빠지지_않는다() {
+  void 변형_문제는_문항당_150포인트이고_다시_받아도_더_빠지지_않는다() throws Exception {
     // given
     charge(student, 10_000);
     long id = product(40);
@@ -205,7 +204,7 @@ class PointMySqlTest {
   }
 
   @Test
-  void 돌려줄_수_있는_것은_충전한_돈에서_남은_만큼이다() {
+  void 돌려줄_수_있는_것은_충전한_돈에서_남은_만큼이다() throws Exception {
     // given: 충전 10,000 + 추천 1,500 에서 6,000을 썼다
     charge(student, 10_000);
     points.rewardInvite(student, friend);
