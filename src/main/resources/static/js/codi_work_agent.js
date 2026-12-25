@@ -833,6 +833,7 @@
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const words = reviewLabels(card.type, batch);
+        box.dataset.codiReview = '';
         const hint = document.createElement('p'); hint.textContent = words.hint; box.append(hint);
         button(card, words.approve, { type: 'APPROVE' }, box);
         button(card, words.discard, { type: 'DISCARD' }, box);

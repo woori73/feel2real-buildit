@@ -54,8 +54,8 @@ android {
         buildConfigField "String", "ENTRY_PATH", member ? '"/codi/in?app=1"' : '"/codi"'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 84
-        versionName "0.4.75"
+        versionCode 86
+        versionName "0.4.77"
         // 업데이트 시험만 번호와 받는 곳을 바꾼다(codi-widget.yml).
         if (project.hasProperty('codiVersionCode')) versionCode project.property('codiVersionCode').toInteger()
         buildConfigField "String", "UPDATE_URL", "\"${providers.gradleProperty('codiUpdateUrl').getOrElse('https://github.com/woori73/feel2real-buildit/releases/download/' + (member ? (hands ? 'newstart-hands-app' : 'newstart-app') : 'codi-app') + '/')}\""

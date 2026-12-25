@@ -9,7 +9,7 @@ import java.util.Locale;
  * <p>금감원 앞쪽 화면은 2026-09-24 실제 화면 기록(NEWSTART_FSS_AGENT_HANDOFF), 인증 뒤 화면은 카페 #2961 안내,
  * 새출발기금은 A to Z 4단계에서 가져왔다. 화면이 다르면 코디는 지금 읽은 화면을 따른다.
  */
-final class SiteGuides {
+public final class SiteGuides {
   static final String FSS_URL = "https://www.fss.or.kr/fss/minwon/search.jsp";
   static final String NEWSTART_URL = "https://www.newstartfund.or.kr/";
 
@@ -21,6 +21,20 @@ final class SiteGuides {
       - 사용자가 말하지 않은 사실을 만들지 마세요. 모르는 칸은 한 가지씩 물어보세요.
       - 마지막 제출 전에 넣은 내용을 짧게 보여 주고 제출 단추를 누르세요. 승인 카드가 뜨고, 사용자가 누르면 그때 제출됩니다. 제출 뒤 화면에서 접수번호를 읽어 알려 주세요. 접수번호를 보기 전에는 접수됐다고 말하지 마세요.
       """;
+
+  private static final java.util.regex.Pattern APPLY = java.util.regex.Pattern.compile(
+      "(금감원|금융감독원|새출발기금|부실차주)[\\s\\S]*(열|신청|접수|넣어|제출|같이|함께)");
+
+  /**
+   * 회원이 금융감독원 민원이나 새출발기금 신청을 함께 하자고 했을 때 이번 턴에 붙이는 한 줄. 「금감원 화면을 열어」를 지도 찾기로
+   * 고른 일이 있었다(2026-12-26 실사용). 해당 없으면 빈 글.
+   */
+  public static String hint(String question) {
+    if (question == null || !APPLY.matcher(question).find()) return "";
+    return "\n[신청 사이트 열기] 사이트를 열거나 신청·민원을 함께 하자는 말이면 앱 안 브라우저 도구 " + BrowserTools.OPEN
+        + "로 엽니다(금융감독원 민원 " + FSS_URL + ", 새출발기금 " + NEWSTART_URL
+        + "). 지도 찾기나 공유 카드로 대신하지 않습니다. 궁금한 것만 물었으면 그대로 답합니다.\n";
+  }
 
   private static final String FSS = """
       [금융감독원 민원 순서]
