@@ -289,6 +289,107 @@ class McpCodiOnboardingMySqlTest {
     assertThat(back.path("notes").size()).isOne();
   }
 
+  @Test
+  void givenStoredTextbookKey_whenGradingPhotos_thenSavedAtOnceUndoableAndKeptAfterTheKeyIsDeleted() throws Exception {
+    // given: 원장이 답안지를 한 번 등록한다
+    var owner = signup("교재 답안지 학원");
+    var stranger = consent(signup("교재 다른 학원"));
+    var identity = consent(owner);
+    long business = business(owner);
+    long student = billingStudent(business, "가명 새싹", null, "ENROLLED");
+    var register = JSON.createObjectNode().put("title", "Sample Grammar Starter B");
+    register.putArray("studentIds").add(student);
+    var unit = register.putArray("units").addObject().put("unit", "Unit 1-1");
+    unit.putArray("answers").add(answer("A-1", "③")).add(answer("A-2", "①")).add(answer("B-1", "went")).add(answer("B-2", "gone"));
+
+    // when
+    var book = call(identity, "f2r_textbook_save", register);
+    var fix = JSON.createObjectNode().put("title", "sample grammar  starter b");
+    fix.putArray("units").addObject().put("unit", "unit 1-1").putArray("answers").add(answer("A-2", "②"));
+    var fixed = call(identity, "f2r_textbook_save", fix);
+    var found = call(identity, "f2r_textbook_find", JSON.createObjectNode().put("studentId", student));
+    long keyId = found.at("/textbooks/0/units/0/keyId").asLong();
+    var stored = call(identity, "f2r_textbook_find", JSON.createObjectNode().put("keyId", keyId));
+
+    // then: 같은 교재·단원에 보낸 번호만 고쳐진다
+    assertThat(book.path("saved").asBoolean()).as(book.toString()).isTrue();
+    assertThat(fixed.path("textbookId").asLong()).isEqualTo(book.path("textbookId").asLong());
+    assertThat(fixed.at("/changedAnswers/0/before").asText()).isEqualTo("①");
+    assertThat(found.at("/textbooks/0/students/0/displayName").asText()).doesNotContain("가명 새싹");
+    assertThat(stored.path("answers").size()).isEqualTo(4);
+    assertThat(stored.at("/answers/1/answer").asText()).isEqualTo("②");
+
+    // when: 같은 날 두 쪽을 채점하고 첫 쪽을 한 번 더 보낸다
+    var pageOne = grade(student, keyId).put("gradedOn", "2026-12-24");
+    pageOne.putArray("items").add(item("A-1", "3", "정답")).add(item("A-2", "1", "정답"));
+    var pageTwo = grade(student, keyId).put("gradedOn", "2026-12-24");
+    pageTwo.putArray("items").add(item("B-1", "went", "오답")).add(item("B-2", "", "확인 필요"));
+    var first = call(identity, "f2r_textbook_grade", pageOne);
+    var second = call(identity, "f2r_textbook_grade", pageTwo);
+    var again = call(identity, "f2r_textbook_grade", pageOne.deepCopy().put("requestId", requestId()));
+
+    // then: 확인 단계 없이 바로 저장되고, 같은 쪽은 한 번만 남는다
+    assertThat(first.path("saved").asBoolean()).as(first.toString()).isTrue();
+    assertThat(first.path("status").asText()).isEqualTo("completed");
+    assertThat(first.path("correct").asInt() + "/" + first.path("total").asInt()).isEqualTo("1/2");
+    assertThat(second.path("correct").asInt() + "/" + second.path("total").asInt()).isEqualTo("1/1");
+    assertThat(second.at("/needsCheck/0/no").asText()).isEqualTo("B-2");
+    assertThat(again.path("saved").asBoolean()).isFalse();
+    assertThat(again.at("/result/reused").asBoolean()).isTrue();
+    assertThat(gradings(student)).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT feedback FROM easy_grading_records WHERE grading_id=?", String.class,
+        second.at("/result/gradingId").asLong())).contains("확인 필요(총점에서 뺌): B-2");
+
+    // when / then: 못 읽은 답뿐이면 저장하지 않고, 다른 학원은 답안지도 학생도 못 쓴다
+    var blank = grade(student, keyId);
+    blank.putArray("items").add(item("Z-1", "1", "정답"));
+    assertThat(call(identity, "f2r_textbook_grade", blank).path("error").asText()).contains("저장하지 않았습니다");
+    assertThat(call(stranger, "f2r_textbook_find", JSON.createObjectNode()).path("textbooks").size()).isZero();
+    assertThat(call(stranger, "f2r_textbook_grade", pageOne.deepCopy()).path("error").asText()).contains("찾지 못했습니다");
+    var link = JSON.createObjectNode().put("title", "남의 학생");
+    link.putArray("studentIds").add(student);
+    assertThat(call(stranger, "f2r_textbook_save", link).has("error")).isTrue();
+
+    // when / then: F2R 관리자가 이 사업체에 넣은 답안지는 원장에게도 보인다
+    long adminId = jdbc.queryForObject("SELECT MIN(user_id) FROM users WHERE role='ADMIN'", Long.class);
+    var admin = new McpOAuth.Identity("admin-fixture", new AuthenticatedPrincipal(adminId, "admin", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
+    var byAdmin = JSON.createObjectNode().put("title", "관리자가 넣은 교재").put("businessId", business);
+    byAdmin.putArray("units").addObject().put("unit", "1").putArray("answers").add(answer("1", "①"));
+    assertThat(call(admin, "f2r_textbook_save", byAdmin).path("saved").asBoolean()).isTrue();
+    assertThat(call(identity, "f2r_textbook_find", JSON.createObjectNode().put("query", "관리자가")).path("textbooks").size()).isOne();
+
+    // when: 원장이 첫 쪽을 취소하고 교재를 지운다
+    var undone = call(identity, "f2r_undo", JSON.createObjectNode().put("jobId", first.path("jobId").asText()));
+    var remove = JSON.createObjectNode().put("textbookId", book.path("textbookId").asLong()).put("remove", true);
+    var preview = call(identity, "f2r_textbook_save", remove);
+    var before = call(identity, "f2r_textbook_find", JSON.createObjectNode().put("studentId", student));
+    call(identity, "f2r_textbook_save", remove.deepCopy().put("confirm", true));
+
+    // then: 취소한 채점만 사라지고, 교재를 지워도 남은 채점은 그대로다
+    assertThat(undone.path("status").asText()).as(undone.toString()).isEqualTo("cancelled");
+    assertThat(preview.path("needsConfirmation").asBoolean()).isTrue();
+    assertThat(before.path("textbooks").size()).isOne();
+    assertThat(call(identity, "f2r_textbook_find", JSON.createObjectNode().put("studentId", student)).path("textbooks").size()).isZero();
+    assertThat(gradings(student)).isEqualTo(1);
+  }
+
+  private static ObjectNode answer(String no, String answer) {
+    return JSON.createObjectNode().put("no", no).put("answer", answer);
+  }
+
+  private static ObjectNode item(String no, String said, String verdict) {
+    return JSON.createObjectNode().put("no", no).put("studentAnswer", said).put("verdict", verdict);
+  }
+
+  private static ObjectNode grade(long student, long keyId) {
+    return JSON.createObjectNode().put("requestId", requestId()).put("studentId", student).put("keyId", keyId).put("subjectArea", "문법");
+  }
+
+  private int gradings(long student) {
+    entityManager.flush();
+    return jdbc.queryForObject("SELECT COUNT(*) FROM easy_grading_records WHERE student_id=?", Integer.class, student);
+  }
+
   private String sectionOf(AuthenticatedPrincipal owner, JsonNode made) throws Exception {
     var file = open(owner, java.net.URI.create(made.path("examHwpxUrl").asText()).getPath()).andReturn().getResponse().getContentAsByteArray();
     try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(file))) {

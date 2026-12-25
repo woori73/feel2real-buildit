@@ -1232,7 +1232,9 @@ public class CodiAgentMcp {
         turn.robotCommandUsed = true;
         return new ToolReply(gateway.execute(i,name,args),false);
       }
-      if (!read && !draft) {
+      // 남의 글을 읽은 턴이면 교재 채점도 승인 카드로 묻는다.
+      boolean direct = McpGateway.TEXTBOOK_GRADE.equals(name) && !turn.tainted();
+      if (!read && !draft && !direct) {
         if ("f2r_confirm".equals(name)) {
           if (turn.decisions.stream()
               .noneMatch(d -> d.tool().equals(name) && d.arguments().equals(args)))

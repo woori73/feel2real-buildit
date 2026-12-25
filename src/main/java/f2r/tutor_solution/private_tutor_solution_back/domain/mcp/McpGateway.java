@@ -246,7 +246,8 @@ public class McpGateway {
       "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
-      "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key", "f2r_pc_task_request", "f2r_pc_task_list",
+      "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key",
+      "f2r_textbook_find", "f2r_textbook_save", "f2r_textbook_grade", "f2r_pc_task_request", "f2r_pc_task_list",
       "f2r_pc_task_claim", "f2r_pc_task_brief", "f2r_pc_task_stage", "f2r_pc_task_exam_submit", "f2r_pc_task_exam_read",
       "f2r_pc_task_review", "f2r_pc_task_cross_review", "f2r_pc_task_finish", "f2r_pc_task_publish", "f2r_pc_task_cancel", "f2r_usage_summary",
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
@@ -262,7 +263,8 @@ public class McpGateway {
       "f2r_attendance_mark", "f2r_class_list", "f2r_class_change", "f2r_student_change", "f2r_naesin_answer_key",
       "f2r_tuition_status", "f2r_ledger_summary", "f2r_tuition_change",
       "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
-      "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_lecture_request", "f2r_lecture_conti_save",
+      "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_textbook_find", "f2r_textbook_save",
+      "f2r_textbook_grade", "f2r_lecture_request", "f2r_lecture_conti_save",
       "f2r_lecture_conti_read", "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_cancel", "f2r_confirm", "f2r_undo",
       "f2r_job_status");
 
@@ -1159,6 +1161,36 @@ public class McpGateway {
             + " 거르기), examCode를 주면 문항별 정답(①~⑤)·배점·해설. 정답지 사진이 없으면 사용자에게 묻기 전에 먼저 이것과 내신 Wiki로 정답을 찾습니다."
             + " 둘 다 없으면 Claude가 직접 풀어 채점합니다(결과에 「Claude 풀이 기준」 표시).",
         Map.of("examCode", string(), "query", string()), List.of()));
+    var idList = Map.of("type", "array", "items", id, "maxItems", 100);
+    out.add(tool("f2r_textbook_find",
+        "학원에 등록한 교재 답안지를 찾습니다. 문제지 사진을 채점할 때 정답지 사진이 없으면 가장 먼저 부릅니다."
+            + " studentId를 주면 그 학생이 쓰는 교재만, query를 주면 교재 이름으로 거릅니다(둘 다 없으면 전체). 교재마다 단원(units의 keyId)이 옵니다."
+            + " 사진의 교재 이름과 단원이 정확히 맞는 keyId를 고르고, keyId로 다시 부르면 그 단원의 문항 번호와 정답을 줍니다.",
+        Map.of("query", string(), "studentId", id, "keyId", id, "businessId", id), List.of()));
+    out.add(writeTool("f2r_textbook_save",
+        "교재 답안지를 등록하거나 고칩니다. 사용자가 답안지 사진을 주며 등록해 달라고 할 때 씁니다. 책의 지문·문제·해설은 넣지 말고 문항 번호와 정답만 넣습니다."
+            + " title(교재 이름과 권수)과 units=[{unit(단원·쪽), answers=[{no, answer}]}]. 번호가 되풀이되는 책은 A-1, B-1처럼 구역을 붙입니다."
+            + " 잘 안 보이는 정답은 추측하지 말고 빼고 사용자에게 알립니다. 이미 있는 단원은 보낸 번호만 바뀌고 나머지는 그대로이며 answer를 비우면 그 번호를 뺍니다."
+            + " studentIds·removeStudentIds로 이 교재를 쓰는 학생을 붙이고 뗍니다. newTitle은 이름 고치기."
+            + " 지우기는 사용자가 말할 때만: textbookId와 remove=true(교재 전체) 또는 removeKeyIds(단원) → 지울 것을 보여 주고 동의하면 confirm=true. 이미 올라간 채점은 남습니다.",
+        Map.of("textbookId", id, "title", string(), "newTitle", string(),
+            "units", Map.of("type", "array", "maxItems", 100, "items", Map.of("type", "object", "properties", Map.of("unit", string(),
+                "answers", Map.of("type", "array", "maxItems", 500, "items", Map.of("type", "object",
+                    "properties", Map.of("no", string(), "answer", string()), "required", List.of("no", "answer"))))))
+            , "studentIds", idList, "removeStudentIds", idList, "removeKeyIds", idList,
+            "remove", Map.of("type", "boolean"), "confirm", Map.of("type", "boolean"), "businessId", id), List.of()));
+    out.add(writeTool(TEXTBOOK_GRADE,
+        "등록된 교재 답안지로 채점해 승인 단계 없이 바로 학생부에 올립니다(원장 결정 2026-12-25). 학생 문제지 사진을 받으면 f2r_student_search → f2r_textbook_find로"
+            + " 교재와 단원을 찾은 뒤 묻지 말고 부릅니다. items에는 사진에 보이는 모든 문항을 답안지의 번호(no)대로 적습니다: studentAnswer(학생이 쓴 그대로, 여러 개면 1,3),"
+            + " verdict(쓰는 문제의 뜻이 맞으면 정답, 틀리면 오답, 답이 안 읽히면 확인 필요, 비워 둔 문제는 오답), 틀린 문항에는 topic(유형)과 reason(이유)."
+            + " 고르는 문제는 서버가 정답과 맞춰 봅니다. 안 읽히는 답은 추측하지 마세요. 확인 필요는 총점에서 빠집니다."
+            + " 교재나 단원이 확실하지 않으면 올리지 말고 사용자에게 물으세요. 한 번에 한 단원씩 부릅니다. 10분 안에는 f2r_undo(jobId)로 되돌립니다.",
+        Map.of("requestId", string(), "studentId", id, "keyId", id, "gradedOn", string(), "subjectArea", string(), "feedback", string(),
+            "items", Map.of("type", "array", "minItems", 1, "maxItems", 500, "items", Map.of("type", "object",
+                "properties", Map.of("no", string(), "studentAnswer", string(), "topic", string(), "reason", string(),
+                    "verdict", Map.of("type", "string", "enum", List.of("정답", "오답", "확인 필요"))),
+                "required", List.of("no", "studentAnswer", "verdict"))),
+            "businessId", id), List.of("requestId", "studentId", "keyId", "items")));
     out.add(tool(ADMISSIONS_SEARCH,
         "대입·입시 질문은 아는 내용으로 바로 답하지 말고, 사용자가 따로 말하지 않아도 먼저 이 도구로 찾은 뒤 답하세요. 입시상담: 대입 질문(2027 대학별 수시·정시 일정·전형·모집인원·수능 최저·지난해 입시결과, 2028 내신 5등급제·통합형 수능·대학별 시행계획)에"
             + " F2R 입시 DB의 공식 근거를 찾아 줍니다. 답은 이 결과로만 쓰세요: message가 있으면 그 안내를 그대로 전하고(합격 판단 요청·미수집·미발표 등),"
@@ -1572,6 +1604,8 @@ public class McpGateway {
   }
 
   static final String PREPARES_DRAFT = "f2r/preparesDraft";
+  /** 원장 결정(2026-12-25): 등록된 교재 답안지 채점은 승인 카드 없이 바로 올리고 10분 안에 되돌린다. */
+  static final String TEXTBOOK_GRADE = "f2r_textbook_grade";
 
   /** 비서방 7개 도구(목록·읽기·글·방 만들기·비서 모으기 목록·파일 붙이기·영상 나누기). 설명은 연결한 AI가 지켜야 할 대화 규칙을 담는다. */
   private void assistantRoomTools(List<Map<String, Object>> out) {
@@ -1672,7 +1706,7 @@ public class McpGateway {
 
   private Map<String, Object> writeTool(
       String name, String description, Map<String, Object> props, List<String> required) {
-    if (Set.of("f2r_attendance_mark", "f2r_record_change", "f2r_tuition_change").contains(name)) {
+    if (Set.of("f2r_attendance_mark", "f2r_record_change", "f2r_tuition_change", TEXTBOOK_GRADE).contains(name)) {
       props = new LinkedHashMap<>(props);
       props.put("studentRef", string());
       props.put("studentGrade", integer(0, 12));
@@ -2073,6 +2107,9 @@ public class McpGateway {
               text(args, "requestId"), bid, oauth.base());
           case "f2r_record_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "RECORD",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
+          case "f2r_textbook_find" -> coord.textbookFind(identity.principal(), bid, args);
+          case "f2r_textbook_save" -> coord.textbookSave(identity.principal(), bid, args);
+          case TEXTBOOK_GRADE -> coord.textbookGrade(identity.principal(), identity.grantId(), bid, args, oauth.base());
           case "f2r_naesin_answer_key" -> answerKeys.getObject().lookup(identity.principal(),
               args.hasNonNull("examCode") ? text(args, "examCode") : null, args.hasNonNull("query") ? text(args, "query") : null);
           case "f2r_usage_summary" -> productionUsage.getObject().monthly(identity.principal());

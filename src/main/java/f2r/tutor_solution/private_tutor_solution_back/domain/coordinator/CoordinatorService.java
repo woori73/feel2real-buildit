@@ -121,6 +121,9 @@ public class CoordinatorService {
   @Autowired(required = false)
   private CoordStatementFiles statementFiles;
 
+  @Autowired(required = false)
+  private TextbookKeys textbooks;
+
   @Autowired
   private CodiSettingsService settings;
 
@@ -149,11 +152,11 @@ public class CoordinatorService {
   /** 원장이 requestChange로 초안을 만들 수 있는 작업 묶음(학원은 언제나 로그인한 원장으로 정한다). */
   private static final Set<String> TUTOR_AREAS = Set.of("STUDENT", "CLASS", "TUITION", "RECORD");
 
-  /** 원장이 대화창에서 10분 안에 되돌릴 수 있는 종류(출결·명단 가져오기 외, 2026-12-14). */
+  /** 원장이 대화창에서 10분 안에 되돌릴 수 있는 종류(출결·명단 가져오기 외, 2026-12-14. 채점 기록은 2026-12-25). */
   private static final Set<String> TUTOR_UNDO_KINDS = Set.of(KIND_ATTENDANCE, CoordStudentImport.KIND,
       CoordStudentActions.STUDENT_UPDATE, CoordStudentActions.CLASS_CREATE, CoordStudentActions.CLASS_ASSIGN,
       CoordStudentActions.CLASS_MOVE, CoordStudentActions.CLASS_RELEASE, CoordStudentActions.WEEKDAYS,
-      CoordRecordActions.LESSON_RECORD);
+      CoordRecordActions.LESSON_RECORD, CoordRecordActions.GRADING_RECORD);
 
   /** 학생 원부(easy_students)는 학원 사이에 공유되므로, 원장은 자기 학원에만 기록이 있는 학생의 원부만 바꾼다. */
   private static boolean sharedStudentWrite(String kind) {
@@ -720,6 +723,76 @@ public class CoordinatorService {
     jobs.save(job);
     log(job, "MCP", p.loginId(), null, CoordJob.COMPLETED, "약점 정리 저장");
     return withUrl(result, baseUrl);
+  }
+
+  /* ---------------- 교재 답안지(원장 결정 2026-12-25) ---------------- */
+
+  @Transactional(readOnly = true)
+  public Map<String, Object> textbookFind(AuthenticatedPrincipal p, Long businessId, JsonNode a) {
+    return textbooks.find(business(p, businessId), a.path("query").asString(null),
+        a.hasNonNull("studentId") ? a.get("studentId").asLong() : null, a.hasNonNull("keyId") ? a.get("keyId").asLong() : null);
+  }
+
+  @Transactional
+  public Map<String, Object> textbookSave(AuthenticatedPrincipal p, Long businessId, JsonNode a) {
+    Long bid = business(p, businessId);
+    for (Long studentId : TextbookKeys.studentIds(a)) requireStudentOf(p, bid, studentId);
+    return textbooks.save(bid, p.userId(), a);
+  }
+
+  /**
+   * 등록된 답안지로 채점하고 승인 단계 없이 바로 학생부에 올린다. 초안과 확인을 한 트랜잭션에서 끝내므로 저장이 안 되면 초안도 남지 않는다.
+   * 같은 학생·단원·날짜·문항을 다시 보내면 기존 기록을 돌려주고 새로 만들지 않는다.
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> textbookGrade(AuthenticatedPrincipal p, String clientName, Long businessId, JsonNode a, String baseUrl) {
+    Long bid = business(p, businessId);
+    String req = requireRequestId(a.path("requestId").asString(null));
+    var key = textbooks.key(bid, a.path("keyId").asLong());
+    var graded = TextbookKeys.grade(key.answers(), a.path("items"));
+    if (graded.total() == 0)
+      throw new IllegalArgumentException("채점할 수 있는 문항이 없어 저장하지 않았습니다. 교재와 단원이 맞는지, 번호와 답이 보이는 사진인지 확인해 주세요.");
+    String day = a.path("gradedOn").asString(LocalDate.now(clock).toString());
+    String examRef = "TB:" + key.keyId() + ":" + day + ":" + sha256(graded.itemsKey()).substring(0, 16);
+    var record = JSON.createObjectNode();
+    for (String field : List.of("studentId", "studentRef", "studentGrade", "studentClass", "subjectArea"))
+      if (a.hasNonNull(field)) record.set(field, a.get(field));
+    String check = graded.needsCheck().isEmpty() ? "" : " 확인 필요(총점에서 뺌): " + graded.needsCheck().stream()
+        .map(row -> (String) row.get("no")).collect(java.util.stream.Collectors.joining(", ")) + ".";
+    record.put("gradedOn", day).put("material", key.title() + " " + key.unit()).put("examRef", examRef)
+        .put("totalCount", graded.total()).put("correctCount", graded.correct())
+        .put("feedback", ("등록된 교재 답안지로 채점." + check + " " + a.path("feedback").asString("")).strip());
+    record.set("wrongItems", JSON.valueToTree(graded.wrong()));
+    // 다른 도구가 만든 승인 대기 초안을 이 길로 확정하지 못하게 요청 번호를 따로 만든다.
+    String own = UUID.nameUUIDFromBytes((req + "|" + a.path("studentId").asLong() + "|" + examRef).getBytes(StandardCharsets.UTF_8)).toString();
+    var job = requestChange(p, "MCP", clientName, "RECORD", own, bid, "GRADING", record, baseUrl);
+    if (CoordJob.REVIEW_REQUIRED.equals(job.get("status")))
+      job = confirmFromChat(p, (String) job.get("jobId"), (String) job.get("planHash"), baseUrl);
+    boolean completed = CoordJob.COMPLETED.equals(job.get("status"));
+    boolean reused = completed && Boolean.TRUE.equals(((Map<?, ?>) job.get("result")).get("reused"));
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("saved", completed && !reused);
+    out.put("jobId", job.get("jobId"));
+    out.put("status", job.get("status"));
+    out.put("summary", job.get("summary"));
+    if (completed) out.put("result", job.get("result"));
+    out.put("textbook", key.title() + " " + key.unit());
+    out.put("total", graded.total());
+    out.put("correct", graded.correct());
+    out.put("wrongItems", graded.wrong());
+    out.put("needsCheck", graded.needsCheck());
+    out.put("notInPhoto", graded.notInPhoto());
+    out.put("next", !completed ? "이 요청은 이미 취소했습니다. 다시 올리려면 새 requestId로 부르세요."
+        : reused ? "같은 학생의 같은 문항이 이 날짜로 이미 올라가 있어 새로 저장하지 않았습니다. 고치려면 기존 기록을 학생부에서 정정해야 한다고 알려 주세요."
+        : "학생부에 올렸습니다. 점수, 틀린 번호, 확인 필요한 번호를 알려 주고 " + UNDO_MINUTES
+            + "분 안에는 「취소」라고 하면 f2r_undo(jobId)로 되돌릴 수 있다고 덧붙이세요. 이어서 f2r_weakness_save로 약점 정리를 갱신하세요.");
+    return out;
+  }
+
+  /** 원장(TUTOR)은 자기 학원의 연결된 학생만, 관리자도 그 학원 학생만. */
+  private void requireStudentOf(AuthenticatedPrincipal p, Long bid, Long studentId) {
+    if ("TUTOR".equals(p.role())) identities.requireLinkedStudent(bid, studentId);
+    else identities.describe(bid, studentId);
   }
 
   private CoordRecordActions records() {
