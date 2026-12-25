@@ -16,32 +16,38 @@
       {
        "at": 0.3,
        "html": "1문단: 철도 이전",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1문단 | 마을마다 달랐던 시각 // 2문단 | ? // 3문단 | ?"
       },
       {
        "at": 5.31,
        "html": "2문단: 생긴 문제",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1문단 | 철도가 놓이기 전 // 2문단 | *철도가 놓인 뒤의 문제*"
       },
       {
        "at": 10.68,
        "html": "3문단: 퍼진 과정",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1문단 | 이전 // 2문단 | 문제 // 3문단 | *퍼져 나간 과정*"
       },
       {
        "at": 14.17,
        "html": "까닭 → 과정, 시간 순서",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 이전 // 생긴 까닭 // 퍼진 과정"
       },
       {
        "at": 17.55,
        "html": "① 절충안? 없음",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ① 지방시와 표준시의 장점을 하나씩 견준 뒤 절충안을 내놓고 있다. // > 절충안은 나오지 않는다."
       },
       {
        "at": 22.85,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ③ 표준시가 필요해진 까닭과 퍼져 나간 과정을 시간의 흐름에 따라 설명하고 있다. // > 둘째 문단이 까닭, 셋째 문단이 과정이다."
       }
      ]
     },
@@ -53,32 +59,38 @@
       {
        "at": 0.3,
        "html": "일치하지 않는 것",
-       "kind": ""
+       "kind": "",
+       "show": "f: 선지 // 근거가 된 문단 찾기 // 맞는지 확인"
       },
       {
        "at": 5.3,
        "html": "①② 1문단 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ① 1문단에 있다 // o ② 1문단에 있다"
       },
       {
        "at": 8.18,
        "html": "③⑤ 3문단 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ③ 3문단에 있다 // o ⑤ 3문단에 있다"
       },
       {
        "at": 11.19,
        "html": "④ 모든, 곧바로",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 표준시를 쓰자 *모든* 도시가 *곧바로* 지방시를 버렸다."
       },
       {
        "at": 15.11,
        "html": "시계에 분침 두 개",
-       "kind": ""
+       "kind": "",
+       "show": "s: 어떤 도시는 시계에 *분침을 두 개* 달아 지방시와 철도의 시각을 함께 가리켰다."
       },
       {
        "at": 20.8,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ④ 철도 회사가 표준시를 쓰자 모든 도시가 곧바로 지방시를 버렸다. // > ‘모든’, ‘곧바로’가 셋째 문단과 어긋난다."
       }
      ]
     },
@@ -90,27 +102,32 @@
       {
        "at": 0.3,
        "html": "시계의 정오 = 사회의 정오",
-       "kind": ""
+       "kind": "",
+       "show": "v: 보기의 말 | 시계가 가리킨 정오 // 지문의 말 | 사회의 정오"
       },
       {
        "at": 5.63,
        "html": "해가 가장 높은 때 = 자연의 정오",
-       "kind": ""
+       "kind": "",
+       "show": "v: 보기의 말 | 해가 가장 높은 때 // 지문의 말 | 자연의 정오"
       },
       {
        "at": 8.58,
        "html": "두 시간 넘게 차이",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 사회의 정오 | 시계 // 자연의 정오 | 두 시간 넘게 뒤"
       },
       {
        "at": 12.07,
        "html": "① 시계 12시 → 해로는 10시쯤",
-       "kind": ""
+       "kind": "",
+       "show": "r: 시계 | *12시* // 해 | 아직 *10시쯤* // 지방시 | 표준시보다 늦다"
       },
       {
        "at": 18.46,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 서쪽 끝 도시의 사람들은 사회의 정오와 자연의 정오가 크게 어긋난 채 생활하겠군. // > 사회의 정오와 자연의 정오를 그대로 대입했다."
       }
      ]
     },
@@ -122,27 +139,32 @@
       {
        "at": 0.3,
        "html": "까닭 두 가지",
-       "kind": ""
+       "kind": "",
+       "show": "s: 철도 회사들이 하나의 시각을 쓴 까닭 *두 가지*를 *한 문장*으로"
       },
       {
        "at": 4.63,
        "html": "① 기차를 놓치는 승객",
-       "kind": ""
+       "kind": "",
+       "show": "s: 역마다 시각이 달라 *기차를 놓치는 승객*이 생겼다"
       },
       {
        "at": 8.84,
        "html": "② 부딪칠 위험",
-       "kind": ""
+       "kind": "",
+       "show": "s: 같은 선로를 쓰는 *기차끼리 부딪칠 위험*도 커졌다"
       },
       {
        "at": 13.67,
        "html": "~고, ~기 때문이다",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 승객이 기차를 놓치*고*, 기차끼리 부딪칠 위험이 커졌*기 때문이다*"
       },
       {
        "at": 16.85,
        "html": "두 까닭이 모두 있어야 정답",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "v: o 두 까닭 | 정답 // x 한 까닭 | 반쪽 답"
       }
      ]
     }
@@ -161,32 +183,38 @@
       {
        "at": 0.3,
        "html": "주어 찾기 → 동사 맞추기",
-       "kind": ""
+       "kind": "",
+       "show": "f: 주어 찾기 // 동사 맞추기"
       },
       {
        "at": 3.86,
        "html": "① The number → has",
-       "kind": ""
+       "kind": "",
+       "show": "s: *The number* [of people who grow vegetables] {has increased}."
       },
       {
        "at": 10.43,
        "html": "③ would (otherwise) warm",
-       "kind": ""
+       "kind": "",
+       "show": "s: heat that {would} otherwise *warm* the rooms"
       },
       {
        "at": 13.57,
        "html": "④ Keeping (such a garden alive)",
-       "kind": ""
+       "kind": "",
+       "show": "s: *Keeping such a garden alive*, however, {require} more planning"
       },
       {
        "at": 18.44,
        "html": "~ing 주어 → 단수",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: ~ing 주어 // 한 덩어리 = 하나 // 단수 동사"
       },
       {
        "at": 21.52,
        "html": "정답 ④ require → requires",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: Keeping such a garden alive, however, <require|requires> more planning."
       }
      ]
     },
@@ -198,27 +226,32 @@
       {
        "at": 0.3,
        "html": "느린 승강기 → 불평",
-       "kind": ""
+       "kind": "",
+       "show": "f: 느린 승강기 // 거울 설치 // 불평이 사라짐"
       },
       {
        "at": 4.79,
        "html": "속도 그대로, 불평 ↓",
-       "kind": ""
+       "kind": "",
+       "show": "v: 승강기 속도 | exactly the same // 불평 | almost disappeared"
       },
       {
        "at": 9.3,
        "html": "기다림의 길이 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "s: *not* the length of the wait *but* the {excitement} of standing there"
       },
       {
        "at": 13.53,
        "html": "with nothing to do",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: standing there with *nothing to do*"
       },
       {
        "at": 18.89,
        "html": "정답 ⑤ excitement → boredom",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: the <excitement|boredom> of standing there with nothing to do"
       }
      ]
     },
@@ -230,27 +263,32 @@
       {
        "at": 0.3,
        "html": "앱: 도착 ○ 길 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "v: 도착 | 제시간에 한다 // 길 | 설명하지 못한다"
       },
       {
        "at": 7.2,
        "html": "지도: 헤맴 → 도시를 안다",
-       "kind": ""
+       "kind": "",
+       "show": "f: wrong turns, stop, look around // 머릿속에 도시 그림이 생긴다"
       },
       {
        "at": 11.36,
        "html": "easy route ↔ difficult one",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: easy route | 한 곳에 데려다준다 // difficult one | 모든 곳의 이어짐을 알려 준다"
       },
       {
        "at": 19.21,
        "html": "⑤ 제시간 도착 → 첫 문장만",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ⑤ How to Arrive on Time Without Getting Lost"
       },
       {
        "at": 22.62,
        "html": "정답 ② Learning Little",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② Guided at Every Turn, but Learning Little"
       }
      ]
     },
@@ -262,32 +300,38 @@
       {
        "at": 0.3,
        "html": "Yet 뒤를 본다",
-       "kind": ""
+       "kind": "",
+       "show": "s: creative people need complete freedom. *Yet* ..."
       },
       {
        "at": 5.02,
        "html": "exactly fifty words",
-       "kind": ""
+       "kind": "",
+       "show": "s: in *exactly fifty words*, pens start to move at once"
       },
       {
        "at": 8.68,
        "html": "a fixed number of lines",
-       "kind": ""
+       "kind": "",
+       "show": "s: Poets accept *a fixed number of lines*."
       },
       {
        "at": 12.3,
        "html": "공통점 = 제한",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 쉰 낱말 + 정해진 줄 수 // 공통점은 제한"
       },
       {
        "at": 15.23,
        "html": "벽 ✕ 출발점 ○",
-       "kind": ""
+       "kind": "",
+       "show": "v: x a wall | 상상을 막는다 // o a starting point | 상상을 움직인다"
       },
       {
        "at": 18.4,
        "html": "정답 ④ limit",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: a <________|limit> is not a wall that stops the imagination"
       }
      ]
     }
@@ -306,37 +350,44 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>A</i> = <i>x</i><sup>2</sup> + 3<i>x</i> − 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "차수끼리 줄 맞추기 :: he: <span class=nb><span class=m><i>A</i> = <i>x</i><sup>2</sup> + 3<i>x</i> − 1</span></span>"
       },
       {
        "at": 3.74,
        "html": "<span class=nb><span class=m><i>B</i> = 2<i>x</i><sup>2</sup> − <i>x</i> + 4</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "차수끼리 줄 맞추기 :: he: <span class=nb><span class=m><i>A</i> = <i>x</i><sup>2</sup> + 3<i>x</i> − 1</span></span> ;; <span class=nb><span class=m><i>B</i> = 2<i>x</i><sup>2</sup> − <i>x</i> + 4</span></span>"
       },
       {
        "at": 6.32,
        "html": "같은 차수끼리만 더한다",
-       "kind": "key"
+       "kind": "key",
+       "show": "같은 차수끼리만 더한다 :: hr: 제곱 | <span class=nb><span class=m><i>x</i><sup>2</sup></span></span>, <span class=nb><span class=m>2<i>x</i><sup>2</sup></span></span> // <span class=nb><span class=m><i>x</i></span></span> | <span class=nb><span class=m>3<i>x</i></span></span>, <span class=nb><span class=m>−<i>x</i></span></span> // 수 | <span class=nb><span class=m>−1</span></span>, <span class=nb><span class=m>4</span></span>"
       },
       {
        "at": 9.88,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> + 2<i>x</i><sup>2</sup> = 3<i>x</i><sup>2</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i><sup>2</sup></span>끼리</span> :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> + 2<i>x</i><sup>2</sup></span></span> ;; *<span class=nb><span class=m>3<i>x</i><sup>2</sup></span></span>*"
       },
       {
        "at": 13.07,
        "html": "<span class=nb><span class=m>3<i>x</i> − <i>x</i> = 2<i>x</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i></span>끼리</span> :: he: <span class=nb><span class=m>3<i>x</i> − <i>x</i></span></span> ;; *<span class=nb><span class=m>2<i>x</i></span></span>*"
       },
       {
        "at": 15.88,
        "html": "<span class=nb><span class=m>−1 + 4 = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "숫자끼리 :: he: <span class=nb><span class=m>−1 + 4</span></span> ;; *<span class=nb><span class=m>3</span></span>*"
       },
       {
        "at": 18.93,
        "html": "<span class=nb><span class=m>3<i>x</i><sup>2</sup> + 2<i>x</i> + 3</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: *<span class=nb><span class=m>3<i>x</i><sup>2</sup> + 2<i>x</i> + 3</span></span>*"
       }
      ]
     },
@@ -348,32 +399,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>A</i> − <i>B</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "빼기는 부호 조심 :: he: <span class=nb><span class=m><i>A</i> − <i>B</i></span></span>"
       },
       {
        "at": 3.91,
        "html": "<span class=nb><span class=m>−<i>B</i> = −2<i>x</i><sup>2</sup> + <i>x</i> − 4</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "B의 모든 부호를 바꾼다 :: he: <span class=nb><span class=m>−(2<i>x</i><sup>2</sup> − <i>x</i> + 4)</span></span> ;; *<span class=nb><span class=m>−2<i>x</i><sup>2</sup> + <i>x</i> − 4</span></span>*"
       },
       {
        "at": 11.18,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i><sup>2</sup> = −<i>x</i><sup>2</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i><sup>2</sup></span>끼리</span> :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i><sup>2</sup></span></span> ;; *<span class=nb><span class=m>−<i>x</i><sup>2</sup></span></span>*"
       },
       {
        "at": 14.84,
        "html": "<span class=nb><span class=m>3<i>x</i> + <i>x</i> = 4<i>x</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i></span>끼리</span> :: he: <span class=nb><span class=m>3<i>x</i> + <i>x</i></span></span> ;; *<span class=nb><span class=m>4<i>x</i></span></span>*"
       },
       {
        "at": 16.88,
        "html": "<span class=nb><span class=m>−1 − 4 = −5</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "숫자끼리 :: he: <span class=nb><span class=m>−1 − 4</span></span> ;; *<span class=nb><span class=m>−5</span></span>*"
       },
       {
        "at": 18.99,
        "html": "<span class=nb><span class=m>−<i>x</i><sup>2</sup> + 4<i>x</i> − 5</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: *<span class=nb><span class=m>−<i>x</i><sup>2</sup> + 4<i>x</i> − 5</span></span>*"
       }
      ]
     },
@@ -385,32 +442,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i><sup>2</sup> + 2<i>x</i> − 3)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "하나씩 모두 곱한다 :: he: <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i><sup>2</sup> + 2<i>x</i> − 3)</span></span>"
       },
       {
        "at": 4.03,
        "html": "<span class=nb><span class=m><i>x</i></span>를</span> 곱하면 <span class=nb><span class=m><i>x</i><sup>3</sup> + 2<i>x</i><sup>2</sup> − 3<i>x</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i></span>를</span> 곱하면 :: he: <span class=nb><span class=m><i>x</i> × (<i>x</i><sup>2</sup> + 2<i>x</i> − 3)</span></span> ;; *<span class=nb><span class=m><i>x</i><sup>3</sup> + 2<i>x</i><sup>2</sup> − 3<i>x</i></span></span>*"
       },
       {
        "at": 6.35,
        "html": "<span class=nb><span class=m>−1</span>을</span> 곱하면 <span class=nb><span class=m>−<i>x</i><sup>2</sup> − 2<i>x</i> + 3</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "<span class=nb><span class=m>−1</span>을</span> 곱하면 :: he: <span class=nb><span class=m>−1 × (<i>x</i><sup>2</sup> + 2<i>x</i> − 3)</span></span> ;; *<span class=nb><span class=m>−<i>x</i><sup>2</sup> − 2<i>x</i> + 3</span></span>*"
       },
       {
        "at": 11.8,
        "html": "<span class=nb><span class=m>2<i>x</i><sup>2</sup> − <i>x</i><sup>2</sup> = <i>x</i><sup>2</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i><sup>2</sup></span>끼리</span> :: he: <span class=nb><span class=m>2<i>x</i><sup>2</sup> − <i>x</i><sup>2</sup></span></span> ;; *<span class=nb><span class=m><i>x</i><sup>2</sup></span></span>*"
       },
       {
        "at": 14.95,
        "html": "<span class=nb><span class=m>−3<i>x</i> − 2<i>x</i> = −5<i>x</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i></span>끼리</span> :: he: <span class=nb><span class=m>−3<i>x</i> − 2<i>x</i></span></span> ;; *<span class=nb><span class=m>−5<i>x</i></span></span>*"
       },
       {
        "at": 17.55,
        "html": "<span class=nb><span class=m><i>x</i><sup>3</sup> + <i>x</i><sup>2</sup> − 5<i>x</i> + 3</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: *<span class=nb><span class=m><i>x</i><sup>3</sup> + <i>x</i><sup>2</sup> − 5<i>x</i> + 3</span></span>*"
       }
      ]
     },
@@ -422,37 +485,44 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(<i>x</i> + 2<i>y</i> − 3)<sup>2</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "항이 세 개인 제곱 :: he: <span class=nb><span class=m>(<i>x</i> + 2<i>y</i> − 3)<sup>2</sup></span></span>"
       },
       {
        "at": 3.92,
        "html": "제곱 세 개: <span class=nb><span class=m><i>x</i><sup>2</sup></span></span>, <span class=nb><span class=m>4<i>y</i><sup>2</sup></span></span>, 9",
-       "kind": ""
+       "kind": "",
+       "show": "① 각각 제곱 :: hr: <span class=nb><span class=m><i>x</i></span></span> | <span class=nb><span class=m><i>x</i><sup>2</sup></span></span> // <span class=nb><span class=m>2<i>y</i></span></span> | *<span class=nb><span class=m>4<i>y</i><sup>2</sup></span></span>* // <span class=nb><span class=m>−3</span></span> | <span class=nb><span class=m>9</span></span>"
       },
       {
        "at": 8.75,
        "html": "두 개씩 곱해서 두 배",
-       "kind": "key"
+       "kind": "key",
+       "show": "② 두 개씩 곱해서 두 배 :: hr: 짝 1 | <span class=nb><span class=m><i>x</i></span></span>, <span class=nb><span class=m>2<i>y</i></span></span> // 짝 2 | <span class=nb><span class=m>2<i>y</i></span></span>, <span class=nb><span class=m>−3</span></span> // 짝 3 | <span class=nb><span class=m>−3</span></span>, <span class=nb><span class=m><i>x</i></span></span>"
       },
       {
        "at": 12.28,
        "html": "<span class=nb><span class=m>2 × <i>x</i> × 2<i>y</i> = 4<i>xy</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "짝 1 :: he: <span class=nb><span class=m>2 × <i>x</i> × 2<i>y</i></span></span> ;; *<span class=nb><span class=m>4<i>xy</i></span></span>*"
       },
       {
        "at": 13.99,
        "html": "<span class=nb><span class=m>2 × 2<i>y</i> × (−3) = −12<i>y</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "짝 2 :: he: <span class=nb><span class=m>2 × 2<i>y</i> × (−3)</span></span> ;; *<span class=nb><span class=m>−12<i>y</i></span></span>*"
       },
       {
        "at": 16.2,
        "html": "<span class=nb><span class=m>2 × (−3) × <i>x</i> = −6<i>x</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "짝 3 :: he: <span class=nb><span class=m>2 × (−3) × <i>x</i></span></span> ;; *<span class=nb><span class=m>−6<i>x</i></span></span>*"
       },
       {
        "at": 18.88,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> + 4<i>y</i><sup>2</sup> + 9 + 4<i>xy</i> − 12<i>y</i> − 6<i>x</i></span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 · 항 여섯 개 :: he: *<span class=nb><span class=m><i>x</i><sup>2</sup> + 4<i>y</i><sup>2</sup> + 9</span></span>* ;; *<span class=nb><span class=m>+4<i>xy</i> − 12<i>y</i> − 6<i>x</i></span></span>*"
       }
      ]
     },
@@ -464,27 +534,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(<i>a</i> + 2)(<i>a</i><sup>2</sup> − 2<i>a</i> + 4)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "모양을 먼저 본다 :: he: <span class=nb><span class=m>(<i>a</i> + 2)(<i>a</i><sup>2</sup> − 2<i>a</i> + 4)</span></span>"
       },
       {
        "at": 3.83,
        "html": "<span class=nb><span class=m>(<i>a</i> + <i>b</i>)(<i>a</i><sup>2</sup> − <i>ab</i> + <i>b</i><sup>2</sup>) = <i>a</i><sup>3</sup> + <i>b</i><sup>3</sup></span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "세제곱의 합 공식 :: he: <span class=nb><span class=m>(<i>a</i> + <i>b</i>)(<i>a</i><sup>2</sup> − <i>ab</i> + <i>b</i><sup>2</sup>)</span></span> ;; *<span class=nb><span class=m><i>a</i><sup>3</sup> + <i>b</i><sup>3</sup></span></span>*"
       },
       {
        "at": 6.99,
        "html": "<span class=nb><span class=m><i>b</i> = 2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>b</i></span></span> 자리에 2 :: he: <span class=nb><span class=m><i>a</i><sup>2</sup> − 2<i>a</i> + 4</span></span> ;; <span class=nb><span class=m><i>a</i><sup>2</sup> − <i>a</i> × 2 + 2<sup>2</sup></span></span>"
       },
       {
        "at": 9.31,
        "html": "<span class=nb><span class=m><i>a</i><sup>3</sup> + 2<sup>3</sup> = <i>a</i><sup>3</sup> + 8</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "짧아진다 :: he: <span class=nb><span class=m><i>a</i><sup>3</sup> + 2<sup>3</sup></span></span> ;; *<span class=nb><span class=m><i>a</i><sup>3</sup> + 8</span></span>*"
       },
       {
        "at": 12.88,
        "html": "<span class=nb><span class=m>27 + 8 = 35</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>27 + 8</span></span> ;; *<span class=nb><span class=m>35</span></span>*"
       }
      ]
     },
@@ -496,37 +571,44 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i></span>를</span> 구하지 않는다 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> = 3</span></span> ;; <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> + 1)(<i>x</i><sup>2</sup> + 1)(<i>x</i><sup>4</sup> + 1)</span></span>"
       },
       {
        "at": 4.93,
        "html": "합 × 차 = 제곱 − 제곱",
-       "kind": "key"
+       "kind": "key",
+       "show": "합 × 차 = 제곱 − 제곱 :: he: <span class=nb><span class=m>(<i>a</i> − <i>b</i>)(<i>a</i> + <i>b</i>)</span></span> ;; *<span class=nb><span class=m><i>a</i><sup>2</sup> − <i>b</i><sup>2</sup></span></span>*"
       },
       {
        "at": 8.49,
        "html": "<span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> + 1) = <i>x</i><sup>2</sup> − 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "처음 두 개 :: he: <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> + 1)</span></span> ;; *<span class=nb><span class=m><i>x</i><sup>2</sup> − 1</span></span>*"
       },
       {
        "at": 11.71,
        "html": "<span class=nb><span class=m>(<i>x</i><sup>2</sup> − 1)(<i>x</i><sup>2</sup> + 1) = <i>x</i><sup>4</sup> − 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "다음 괄호 :: he: <span class=nb><span class=m>(<i>x</i><sup>2</sup> − 1)(<i>x</i><sup>2</sup> + 1)</span></span> ;; *<span class=nb><span class=m><i>x</i><sup>4</sup> − 1</span></span>*"
       },
       {
        "at": 14.75,
        "html": "<span class=nb><span class=m>(<i>x</i><sup>4</sup> − 1)(<i>x</i><sup>4</sup> + 1) = <i>x</i><sup>8</sup> − 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "마지막 괄호 :: he: <span class=nb><span class=m>(<i>x</i><sup>4</sup> − 1)(<i>x</i><sup>4</sup> + 1)</span></span> ;; *<span class=nb><span class=m><i>x</i><sup>8</sup> − 1</span></span>*"
       },
       {
        "at": 18.37,
        "html": "<span class=nb><span class=m><i>x</i><sup>8</sup> = 3<sup>4</sup> = 81</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i><sup>8</sup></span>의</span> 값 :: he: <span class=nb><span class=m><i>x</i><sup>8</sup> = (<i>x</i><sup>2</sup>)<sup>4</sup></span></span> ;; <span class=nb><span class=m>3<sup>4</sup> =  </span></span>*<span class=nb><span class=m>81</span></span>*"
       },
       {
        "at": 21.8,
        "html": "<span class=nb><span class=m>81 − 1 = 80</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>81 − 1</span></span> ;; *<span class=nb><span class=m>80</span></span>*"
       }
      ]
     }
@@ -545,32 +627,38 @@
       {
        "at": 0.3,
        "html": "(가) 언제부터 → 시간",
-       "kind": ""
+       "kind": "",
+       "show": "r: (가) | *언제부터* 늘었나 // 관점 | 시간적"
       },
       {
        "at": 4.99,
        "html": "(나) 어느 지역에 → 공간",
-       "kind": ""
+       "kind": "",
+       "show": "r: (가) | 시간적 // (나) | *어느 지역에* → 공간적"
       },
       {
        "at": 7.15,
        "html": "(다) 법은 → 사회",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: (가) | 시간적 // (나) | 공간적 // (다) | *법*은 어떤 영향을 → 사회적"
       },
       {
        "at": 11.09,
        "html": "(라) 두어도 되는가 → 윤리",
-       "kind": ""
+       "kind": "",
+       "show": "r: (가) | 시간적 // (나) | 공간적 // (다) | 사회적 // (라) | *두어도 되는가* → 윤리적"
       },
       {
        "at": 14.27,
        "html": "장애인이 나와도 윤리 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 낱말만 본다 | 장애인 → 윤리? // o 묻는 것을 본다 | 법의 영향 → 사회"
       },
       {
        "at": 19.45,
        "html": "시간–공간–사회–윤리 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ 시간적 – 공간적 – 사회적 – 윤리적 // > 네 질문에 모두 맞는다."
       }
      ]
     },
@@ -582,27 +670,32 @@
       {
        "at": 0.3,
        "html": "ㄱ. 30년 전부터 계속 → 시간 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. ㉠은 시간적 관점에서 살핀 것이다. // > 시대의 흐름을 살폈다."
       },
       {
        "at": 4.46,
        "html": "ㄴ. 언덕 마을에 몰려 → 공간 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x ㄴ. ㉡은 사회적 관점에서 살핀 것이다. // > 빈집의 위치를 살폈으므로 공간적 관점이다."
       },
       {
        "at": 8.99,
        "html": "ㄷ. 절차가 없다 → 제도 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. ㉢의 문제를 풀려면 제도를 고치는 방안이 필요하다. // > 절차는 제도에 속한다."
       },
       {
        "at": 12.8,
        "html": "ㄹ. 한 관점만으로 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄹ. ㉣이 가장 중요하므로 윤리적 관점만으로 정책을 정해야 한다. // > 여러 원인이 얽혀 있어 네 관점을 함께 써야 한다."
       },
       {
        "at": 18.14,
        "html": "ㄱ, ㄷ 정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ // x ㄹ"
       }
      ]
     },
@@ -614,27 +707,32 @@
       {
        "at": 0.3,
        "html": "3. 어떤 역사적 배경에서",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 「이 갈등은 어떤 역사적 배경에서 생겼는가」는 시간적 관점의 질문이다."
       },
       {
        "at": 4.99,
        "html": "3번 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 「이 갈등은 어떤 역사적 배경에서 생겼는가」는 시간적 관점의 질문이다. // > 시대적 배경을 묻는다."
       },
       {
        "at": 8.12,
        "html": "4. 유지하는 것이 옳은가",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 「이 제도를 유지하는 것이 옳은가」는 공간적 관점의 질문이다."
       },
       {
        "at": 10.46,
        "html": "옳고 그름 = 윤리적 관점",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 공간적 | 어디인지 묻는다 // o 윤리적 | 옳은지 묻는다"
       },
       {
        "at": 14.22,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 「이 제도를 유지하는 것이 옳은가」는 공간적 관점의 질문이다. // > 옳고 그름을 묻는 윤리적 관점이다."
       }
      ]
     },
@@ -646,32 +744,38 @@
       {
        "at": 0.3,
        "html": "학교 앞 도로의 교통사고",
-       "kind": ""
+       "kind": "",
+       "show": "r: 공간적 | 어느 곳, 왜 그곳 // 사회적 | 법, 제도"
       },
       {
        "at": 3.06,
        "html": "공간적 → 어느 곳, 왜 그곳",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: *어느 곳*에서 … *왜 그곳*인가?"
       },
       {
        "at": 7.82,
        "html": "사고는 어느 곳에서 많이 나며, 까닭은?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 사고는 도로의 *어느 곳*에서 많이 나며, *까닭*은 무엇인가?"
       },
       {
        "at": 12.1,
        "html": "사회적 → 법, 제도",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 공간적 | 어느 곳, 왜 그곳 // 사회적 | *법이나 제도*"
       },
       {
        "at": 15.77,
        "html": "어린이 보호 구역은 어떤 영향을 주었나?",
-       "kind": ""
+       "kind": "",
+       "show": "s: *어린이 보호 구역 제도*는 사고를 줄이는 데 어떤 영향을 주었는가?"
       },
       {
        "at": 20.33,
        "html": "위치 하나, 제도 하나",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "r: 공간적 | 위치가 들어갔다 // 사회적 | 제도가 들어갔다"
       }
      ]
     },
@@ -683,32 +787,38 @@
       {
        "at": 0.3,
        "html": "(가) = 공간적 관점",
-       "kind": ""
+       "kind": "",
+       "show": "r: 공간적 | *어느 곳*인가 // 까닭 | *왜 그곳*인가"
       },
       {
        "at": 5.88,
        "html": "해마다, 언제 → 시간",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ① 축제를 찾는 사람은 해마다 얼마나 늘었나 // > 해마다 달라진 모습은 시간적 관점이다."
       },
       {
        "at": 9.23,
        "html": "옳은가 → 윤리",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ② 축제의 이익을 고르게 나누는 것이 옳은가 // > 옳은지를 묻는 윤리적 관점이다."
       },
       {
        "at": 11.97,
        "html": "④ 규정의 효과 → 사회",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ 안전 규정은 사고를 얼마나 줄였나 // > 규정의 효과를 묻는 사회적 관점이다."
       },
       {
        "at": 16.94,
        "html": "어느 골목, 왜 그곳 → 공간",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 방문객은 *어느 골목*에 몰리며, *왜 그곳*인가"
       },
       {
        "at": 22.16,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ③ 방문객은 어느 골목에 몰리며, 왜 그곳인가 // > 위치와 그 까닭을 묻는다."
       }
      ]
     },
@@ -720,32 +830,38 @@
       {
        "at": 0.3,
        "html": "갑: 어떻게 늘었나 → 시간 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. 갑은 시간의 흐름에 따른 변화를 살핀다. // > ‘어떻게 늘었는지’를 살핀다."
       },
       {
        "at": 5.07,
        "html": "을: 어디에 모이나 → 지도 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄴ. 을의 탐구에는 해류와 쓰레기의 분포를 그린 지도가 도움이 된다. // > 어디에 모이는지는 지도로 볼 수 있다."
       },
       {
        "at": 8.84,
        "html": "병: 제도의 효과 → 사회",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x ㄷ. 병은 옳고 그름을 기준으로 제도를 평가한다. // > 제도의 효과를 살피는 사회적 관점이다."
       },
       {
        "at": 13.6,
        "html": "정: 남겨도 되는가 → 윤리",
-       "kind": ""
+       "kind": "",
+       "show": "r: 병 | 제도의 효과 → 사회적 // 정 | *남겨도 되는지* → 윤리적"
       },
       {
        "at": 16.29,
        "html": "ㄹ. 하나만 골라야 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄹ. 네 학생의 탐구 가운데 하나만 골라야 문제를 풀 수 있다. // > 네 탐구를 함께 보아야 한다."
       },
       {
        "at": 20.6,
        "html": "ㄱ, ㄴ 정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ // x ㄹ"
       }
      ]
     },
@@ -757,32 +873,38 @@
       {
        "at": 0.3,
        "html": "자료가 답을 줄 수 있나?",
-       "kind": ""
+       "kind": "",
+       "show": "f: 자료 // 자료로 알 수 있는 것 // 질문의 답인가"
       },
       {
        "at": 4.03,
        "html": "비율 그래프 → 언제 늘었나 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ① 연도별 노인 인구 비율 그래프 – 노인 인구는 언제부터 빠르게 늘었나 // > 시간의 변화를 볼 수 있다."
       },
       {
        "at": 7.31,
        "html": "병원 지도 → 어디가 부족 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ② 지역별 병원 수 지도 – 병원이 부족한 곳은 어디인가 // > 지역의 차이를 볼 수 있다."
       },
       {
        "at": 10.49,
        "html": "설문 → 사람들의 생각 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ④ 세대별 설문 조사 – 세대마다 부양의 책임이 누구에게 있다고 여기나 // > 사람들의 생각을 알 수 있다."
       },
       {
        "at": 13.48,
        "html": "옳은가? → 그래프에 없음",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 그래프에 있는 것 | 노인 인구의 비율 // 그래프에 없는 것 | 옳고 그름"
       },
       {
        "at": 17.71,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ⑤ 연도별 노인 인구 비율 그래프 – 노인 부양을 나라가 맡는 것이 옳은가 // > 그래프에는 옳고 그름이 나오지 않는다."
       }
      ]
     }
@@ -801,27 +923,32 @@
       {
        "at": 0.3,
        "html": "ㄱ. mol → 물질량 → 기본량 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. 물질량은 기본량이다. // > 7개의 기본량 가운데 하나이다."
       },
       {
        "at": 5.79,
        "html": "ㄴ. 밀도 kg/m³",
-       "kind": ""
+       "kind": "",
+       "show": "e: kg/m³ ;; 질량 ÷ 부피"
       },
       {
        "at": 8.62,
        "html": "부피 = 길이 × 길이 × 길이",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 부피 | *길이 × 길이 × 길이* // 밀도 | 질량과 길이로 만든 양"
       },
       {
        "at": 13.25,
        "html": "ㄷ. 힘 kg, m, s ○",
-       "kind": ""
+       "kind": "",
+       "show": "r: 힘 | kg·m/s² // 들어 있는 것 | *질량*, *길이*, *시간*"
       },
       {
        "at": 17.86,
        "html": "ㄱ, ㄴ, ㄷ 정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // o ㄷ"
       }
      ]
     },
@@ -833,32 +960,38 @@
       {
        "at": 0.3,
        "html": "단위를 같게 바꾼다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 단위를 같게 // 크기를 견준다"
       },
       {
        "at": 3.61,
        "html": "80,000 nm = 80 μm",
-       "kind": "key"
+       "kind": "key",
+       "show": "e: 80,000 nm ;; *80 μm*"
       },
       {
        "at": 6.95,
        "html": "8 μm × 10 = 80 μm",
-       "kind": ""
+       "kind": "",
+       "show": "b: 적혈구 1개 | 8 | 8 μm // 적혈구 10개 | 80 | 80 μm // *머리카락 | 80 | 80 μm"
       },
       {
        "at": 10.66,
        "html": "① μ는 10<sup>−6</sup>",
-       "kind": ""
+       "kind": "",
+       "show": "hr: μ | 10<sup>−6</sup> // n | 10<sup>−9</sup>"
       },
       {
        "at": 13.55,
        "html": "⑤ 광년은 거리",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 시간 | 아니다 // o 거리 | 빛이 1년 동안 간 거리"
       },
       {
        "at": 17.54,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 적혈구 10개를 한 줄로 늘어놓으면 머리카락의 굵기와 비슷하다. // > 8 μm×10=80 μm"
       }
      ]
     },
@@ -870,27 +1003,32 @@
       {
        "at": 0.3,
        "html": "3. 온도의 SI 단위",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 온도의 SI 단위는 ℃이다."
       },
       {
        "at": 4.09,
        "html": "K (켈빈) → ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: x ℃ | 늘 쓰는 단위 // o K | 국제단위"
       },
       {
        "at": 8.4,
        "html": "4. 속력 m/s",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 속력은 길이와 시간으로 나타내는 유도량이다."
       },
       {
        "at": 11.8,
        "html": "길이 ÷ 시간 = 유도량",
-       "kind": ""
+       "kind": "",
+       "show": "e: 길이 ÷ 시간 ;; *속력 (유도량)*"
       },
       {
        "at": 15.01,
        "html": "3번 ✕, 4번 ○",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o 4. 속력은 길이와 시간으로 나타내는 유도량이다. // > 단위가 m/s이다."
       }
      ]
     },
@@ -902,27 +1040,32 @@
       {
        "at": 0.3,
        "html": "120 kg ÷ 6 m²",
-       "kind": ""
+       "kind": "",
+       "show": "e: 120 kg ÷ 6 m²"
       },
       {
        "at": 4.13,
        "html": "= 20 kg/m²",
-       "kind": ""
+       "kind": "",
+       "show": "e: 120 ÷ 6 ;; *20 kg/m²*"
       },
       {
        "at": 8.35,
        "html": "질량 ÷ (길이의 제곱)",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 넓이 | *길이 × 길이* // 구한 양 | 질량 ÷ (길이의 제곱)"
       },
       {
        "at": 11.98,
        "html": "기본량을 나누어 만들었다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 질량, 길이 (기본량) // 곱하고 나눈다 // 유도량"
       },
       {
        "at": 15.55,
        "html": "20 kg/m² + 까닭",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "r: 값 | 20 // 단위 | kg/m² // 까닭 | 기본량으로 만들었다"
       }
      ]
     },
@@ -934,32 +1077,38 @@
       {
        "at": 0.3,
        "html": "단위를 먼저 맞춘다",
-       "kind": ""
+       "kind": "",
+       "show": "r: A | 100 m, 20 s // B | 1.8 *km*, 5*분*"
       },
       {
        "at": 2.44,
        "html": "A: 100 ÷ 20 = 5 m/s",
-       "kind": ""
+       "kind": "",
+       "show": "e: 100 ÷ 20 ;; *5 m/s*"
       },
       {
        "at": 5.41,
        "html": "1.8 km = 1800 m, 5분 = 300 s",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 거리 | 1.8 km → *1,800 m* // 시간 | 5분 → *300 s*"
       },
       {
        "at": 9.59,
        "html": "B: 1800 ÷ 300 = 6 m/s",
-       "kind": ""
+       "kind": "",
+       "show": "b: A | 5 | 5 m/s // *B | 6 | 6 m/s"
       },
       {
        "at": 12.67,
        "html": "속력 = 길이 ÷ 시간 → 유도량",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄱ. 속력은 기본량이다. // > 길이와 시간으로 만든 유도량이다."
       },
       {
        "at": 16.24,
        "html": "ㄴ, ㄷ 정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // o ㄷ"
       }
      ]
     },
@@ -971,32 +1120,38 @@
       {
        "at": 0.3,
        "html": "밀도 = 질량 ÷ 부피",
-       "kind": ""
+       "kind": "",
+       "show": "e: 밀도 = 질량 ÷ 부피"
       },
       {
        "at": 2.85,
        "html": "X: 540 ÷ 200 = 2.7",
-       "kind": ""
+       "kind": "",
+       "show": "e: 540 ÷ 200 ;; *2.7 g/cm³*"
       },
       {
        "at": 6.16,
        "html": "Y: 790 ÷ 100 = 7.9",
-       "kind": ""
+       "kind": "",
+       "show": "b: X | 2.7 | 2.7 // *Y | 7.9 | 7.9"
       },
       {
        "at": 9.4,
        "html": "1 m³ = 1,000,000 cm³",
-       "kind": "key"
+       "kind": "key",
+       "show": "e: 1 m³ ;; *1,000,000 cm³*"
       },
       {
        "at": 15.39,
        "html": "2.7 g/cm³ = 2700 kg/m³",
-       "kind": ""
+       "kind": "",
+       "show": "e: 2.7 g/cm³ ;; *2,700 kg/m³*"
       },
       {
        "at": 18.2,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ① X의 밀도는 2.7 g/cm³이다. // > 540÷200=2.7"
       }
      ]
     },
@@ -1008,27 +1163,32 @@
       {
        "at": 0.3,
        "html": "눈금 = 10의 지수",
-       "kind": ""
+       "kind": "",
+       "show": "hr: 눈금 0 | 10<sup>0</sup> = 1 m // 눈금 5 | 10<sup>5</sup> m"
       },
       {
        "at": 2.95,
        "html": "지수 1 커짐 = 10배",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1 커지면 | *10배* // 2 커지면 | 100배"
       },
       {
        "at": 5.81,
        "html": "A → B: 10⁴ = 1만 배 ○",
-       "kind": ""
+       "kind": "",
+       "show": "hr: A | 10<sup>−10</sup> m // B | 10<sup>−6</sup> m // 차이 | *10<sup>4</sup> = 1만 배*"
       },
       {
        "at": 9.39,
        "html": "C → D: 10⁷ = 1천만 배",
-       "kind": "key"
+       "kind": "key",
+       "show": "hr: C | 10<sup>0</sup> m // D | 10<sup>7</sup> m // 차이 | *10<sup>7</sup> = 1천만 배*"
       },
       {
        "at": 13.23,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "hx: c ④ D의 크기는 C의 7배이다. // > 10<sup>7</sup>배이다."
       }
      ]
     }
@@ -1047,32 +1207,38 @@
       {
        "at": 0.3,
        "html": "1연 우체통의 지금",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1연 | 우체통의 지금 // 2연 | ? // 3연 | ?"
       },
       {
        "at": 3.72,
        "html": "2연 내다보았다 → 과거",
-       "kind": ""
+       "kind": "",
+       "show": "s: 누나는 저 입에 편지를 넣고 / 사흘을 문밖만 *내다보았다*"
       },
       {
        "at": 7.54,
        "html": "3연 이제 → 현재",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: *이제* 편지를 넣는 사람은 없고"
       },
       {
        "at": 11.54,
        "html": "② 공간은 그대로",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ② 화자가 걸어가는 길을 따라 공간을 여러 번 옮기고 있다. // > 공간은 우체통 앞에 머문다."
       },
       {
        "at": 14.79,
        "html": "④ 제비 ≠ 계절 순서",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ 계절이 바뀌는 순서에 따라 화자의 태도가 달라지고 있다. // > 계절의 차례가 나오지 않는다."
       },
       {
        "at": 17.99,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "v: 2연 | 과거의 누나 // 3연 | 현재의 제비"
       }
      ]
     },
@@ -1084,27 +1250,32 @@
       {
        "at": 0.3,
        "html": "적절하지 않은 것",
-       "kind": ""
+       "kind": "",
+       "show": "f: 시구 // 뒤에 오는 말 // 뜻 정하기"
       },
       {
        "at": 4.12,
        "html": "제비가 집을 지었다",
-       "kind": ""
+       "kind": "",
+       "show": "s: 제비가 그 입에 *집을 지었다*"
       },
       {
        "at": 7.36,
        "html": "뒤에서: 따뜻하다, 아직",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 빈손을 넣어 본다 / *따뜻하다, 아직*"
       },
       {
        "at": 11.15,
        "html": "절망 ✕ → 새 생명을 품은 자리",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 절망 | 쓸모를 잃었다 // o 새 생명 | 품은 자리가 됐다"
       },
       {
        "at": 15.32,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ④ ‘제비가 그 입에 집을 지었다’에는 쓸모없어진 우체통에 대한 화자의 절망이 담겨 있다. // > 뒤의 ‘따뜻하다’와 맞지 않는다."
       }
      ]
     },
@@ -1116,27 +1287,32 @@
       {
        "at": 0.3,
        "html": "시에 있는 사실인가?",
-       "kind": ""
+       "kind": "",
+       "show": "f: 선지의 말 // 시에 있는 사실인가 // 보기와 맞는가"
       },
       {
        "at": 4.05,
        "html": "빈손을 넣어 본다",
-       "kind": ""
+       "kind": "",
+       "show": "s: 나는 돌아서다 다시 돌아와 / *빈손*을 넣어 본다"
       },
       {
        "at": 6.27,
        "html": "못 부친 편지? 시에 없음",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: o 빈손 | 시에 있다 // x 못 부친 편지 | 시에 없다"
       },
       {
        "at": 10.14,
        "html": "②③④⑤ 보기와 맞음",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ② 누나의 기다림 // o ③ 바뀐 쓰임 // o ④ 이어진 기다림 // o ⑤ 남은 기억"
       },
       {
        "at": 13.95,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ① 빈손을 넣어 보는 행동은 예전에 못 부친 편지를 지금이라도 부치려는 것이군. // > 시에 없는 사실을 보탰다."
       }
      ]
     },
@@ -1148,22 +1324,26 @@
       {
        "at": 0.3,
        "html": "2연 누나, 3연 제비",
-       "kind": ""
+       "kind": "",
+       "show": "r: 2연 | 편지를 넣던 *누나* // 3연 | 집을 지은 *제비*"
       },
       {
        "at": 5.19,
        "html": "4연 따뜻하다, 아직",
-       "kind": ""
+       "kind": "",
+       "show": "r: 2연 | 누나 // 3연 | 제비 // 4연 | *따뜻하다, 아직*"
       },
       {
        "at": 9.99,
        "html": "누가 + 무엇을 느꼈다",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 누가 머물렀나 // 무엇이 남았나 // ~고 느꼈다"
       },
       {
        "at": 13.5,
        "html": "누나와 제비가 머문 온기가 남아 있다",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: *누나*와 *제비*가 머물렀던 자리에 *온기가 아직 남아 있다*고 느꼈다."
       }
      ]
     }
@@ -1182,27 +1362,32 @@
       {
        "at": 0.3,
        "html": "앞에 온 말을 본다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 앞에 온 동사 // to ~ 또는 ~ing"
       },
       {
        "at": 4.39,
        "html": "① remember being told",
-       "kind": ""
+       "kind": "",
+       "show": "s: {remember} *being told* to sit still"
       },
       {
        "at": 8.76,
        "html": "④ avoid speaking",
-       "kind": ""
+       "kind": "",
+       "show": "s: used to {avoid} *speaking*"
       },
       {
        "at": 11.86,
        "html": "③ decide + to ~",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: students can {decide} *standing* at a high desk"
       },
       {
        "at": 15.57,
        "html": "정답 ③ standing → to stand",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: students can {decide} <standing|to stand> at a high desk"
       }
      ]
     },
@@ -1214,27 +1399,32 @@
       {
        "at": 0.3,
        "html": "무료 시식 → 판매 ↑",
-       "kind": ""
+       "kind": "",
+       "show": "v: 겉보기 | losing money // 실제로는 | raises sales"
       },
       {
        "at": 4.56,
        "html": "이유 1: 의심이 사라짐",
-       "kind": ""
+       "kind": "",
+       "show": "s: tasting removes *doubt*"
       },
       {
        "at": 7.27,
        "html": "이유 2: 돌려주고 싶은 부담",
-       "kind": ""
+       "kind": "",
+       "show": "f: 작은 선물을 받는다 // 돌려주어야 할 것 같다"
       },
       {
        "at": 10.18,
        "html": "안 사고 나가기 → 불편",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: *Walking away without buying* can feel slightly {comfortable}"
       },
       {
        "at": 15.45,
        "html": "정답 ④ comfortable → uncomfortable",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: Walking away without buying can feel slightly <comfortable|uncomfortable>."
       }
      ]
     },
@@ -1246,32 +1436,38 @@
       {
        "at": 0.3,
        "html": "밑줄 = 비유",
-       "kind": ""
+       "kind": "",
+       "show": "s: *leave the last piece* on the table"
       },
       {
        "at": 4.81,
        "html": "stop just before the end",
-       "kind": ""
+       "kind": "",
+       "show": "s: stop *just before the end*"
       },
       {
        "at": 9.6,
        "html": "묻고 기다린다",
-       "kind": ""
+       "kind": "",
+       "show": "s: “What happens if this one turns?” he would ask, and *wait*."
       },
       {
        "at": 12.03,
        "html": "마지막 조각 = 스스로 찾을 답",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 마지막 조각 // 배우는 사람이 스스로 찾을 답"
       },
       {
        "at": 16.59,
        "html": "① 숨긴다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ① hide the difficult parts of a lesson"
       },
       {
        "at": 19.31,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ③ let learners complete the idea by themselves"
       }
      ]
     },
@@ -1283,27 +1479,32 @@
       {
        "at": 0.3,
        "html": "기대: 깨끗해질 것",
-       "kind": ""
+       "kind": "",
+       "show": "s: everyone *expected* the street to become clean"
       },
       {
        "at": 4.24,
        "html": "(B) however → 그대로 더러움",
-       "kind": ""
+       "kind": "",
+       "show": "s: (B) A week later, *however*, the ground was {as dirty as before}."
       },
       {
        "at": 7.55,
        "html": "(C) they = city workers",
-       "kind": ""
+       "kind": "",
+       "show": "s: (B) ... {city workers} began to wonder ;; (C) To find the reason, *they* watched the street"
       },
       {
        "at": 12.37,
        "html": "(A) those stands = food stands",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: (C) ... far from {the food stands} ;; (A) Once the cans were moved next to *those stands*"
       },
       {
        "at": 18.2,
        "html": "정답 ③ (B)-(C)-(A)",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "o: B | however 기대가 뒤집힘 // C | they = city workers // A | those stands = the food stands"
       }
      ]
     }
@@ -1322,32 +1523,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>a</i> + <i>b</i> = 4</span></span>, <span class=nb><span class=m><i>ab</i> = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "합과 곱을 안다 :: hv: 합 | <span class=nb><span class=m><i>a</i> + <i>b</i> = 4</span></span> // 곱 | <span class=nb><span class=m><i>ab</i> = 3</span></span>"
       },
       {
        "at": 3.12,
        "html": "<span class=nb><span class=m>(<i>a</i> + <i>b</i>)<sup>2</sup> = <i>a</i><sup>2</sup> + 2<i>ab</i> + <i>b</i><sup>2</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "합을 제곱하면 :: he: <span class=nb><span class=m>(<i>a</i> + <i>b</i>)<sup>2</sup></span></span> ;; <span class=nb><span class=m><i>a</i><sup>2</sup> +  </span></span>*<span class=nb><span class=m>2<i>ab</i></span></span>*<span class=nb><span class=m> + <i>b</i><sup>2</sup></span></span>"
       },
       {
        "at": 6.21,
        "html": "<span class=nb><span class=m><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup> = (<i>a</i> + <i>b</i>)<sup>2</sup> − 2<i>ab</i></span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "가운데를 뺀다 :: he: <span class=nb><span class=m><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup></span></span> ;; <span class=nb><span class=m>(<i>a</i> + <i>b</i>)<sup>2</sup> −  </span></span>*<span class=nb><span class=m>2<i>ab</i></span></span>*"
       },
       {
        "at": 9.31,
        "html": "<span class=nb><span class=m>4<sup>2</sup> = 16</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "합의 제곱 :: he: <span class=nb><span class=m>4<sup>2</sup> =  </span></span>*<span class=nb><span class=m>16</span></span>*"
       },
       {
        "at": 11.26,
        "html": "<span class=nb><span class=m>2 × 3 = 6</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "뺄 것 :: he: <span class=nb><span class=m>2 × 3 =  </span></span>*<span class=nb><span class=m>6</span></span>*"
       },
       {
        "at": 13.12,
        "html": "<span class=nb><span class=m>16 − 6 = 10</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>16 − 6</span></span> ;; *<span class=nb><span class=m>10</span></span>*"
       }
      ]
     },
@@ -1359,27 +1566,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>a</i> − <i>b</i> = 2</span></span>, <span class=nb><span class=m><i>ab</i> = 5</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "이번에는 차 :: hv: 차 | <span class=nb><span class=m><i>a</i> − <i>b</i> = 2</span></span> // 곱 | <span class=nb><span class=m><i>ab</i> = 5</span></span>"
       },
       {
        "at": 3.1,
        "html": "<span class=nb><span class=m>(<i>a</i> − <i>b</i>)<sup>2</sup> = <i>a</i><sup>2</sup> − 2<i>ab</i> + <i>b</i><sup>2</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "차를 제곱하면 :: he: <span class=nb><span class=m>(<i>a</i> − <i>b</i>)<sup>2</sup></span></span> ;; <span class=nb><span class=m><i>a</i><sup>2</sup> −  </span></span>*<span class=nb><span class=m>2<i>ab</i></span></span>*<span class=nb><span class=m> + <i>b</i><sup>2</sup></span></span>"
       },
       {
        "at": 5.9,
        "html": "<span class=nb><span class=m><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup> = (<i>a</i> − <i>b</i>)<sup>2</sup> + 2<i>ab</i></span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "그래서 더한다 :: he: <span class=nb><span class=m><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup></span></span> ;; <span class=nb><span class=m>(<i>a</i> − <i>b</i>)<sup>2</sup> +  </span></span>*<span class=nb><span class=m>2<i>ab</i></span></span>*"
       },
       {
        "at": 8.49,
        "html": "<span class=nb><span class=m>2<sup>2</sup> = 4</span></span>, <span class=nb><span class=m>2 × 5 = 10</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "두 값 :: hr: 차의 제곱 | <span class=nb><span class=m>2<sup>2</sup> = 4</span></span> // 더할 것 | <span class=nb><span class=m>2 × 5 = 10</span></span>"
       },
       {
        "at": 11.07,
        "html": "<span class=nb><span class=m>4 + 10 = 14</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>4 + 10</span></span> ;; *<span class=nb><span class=m>14</span></span>*"
       }
      ]
     },
@@ -1391,27 +1603,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>a</i> + <i>b</i> = 3</span></span>, <span class=nb><span class=m><i>ab</i> = 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "세제곱도 합과 곱으로 :: hv: 합 | <span class=nb><span class=m><i>a</i> + <i>b</i> = 3</span></span> // 곱 | <span class=nb><span class=m><i>ab</i> = 1</span></span>"
       },
       {
        "at": 3.91,
        "html": "<span class=nb><span class=m><i>a</i><sup>3</sup> + <i>b</i><sup>3</sup> = (<i>a</i> + <i>b</i>)<sup>3</sup> − 3<i>ab</i>(<i>a</i> + <i>b</i>)</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "뒤에 합이 한 번 더 :: he: <span class=nb><span class=m><i>a</i><sup>3</sup> + <i>b</i><sup>3</sup></span></span> ;; <span class=nb><span class=m>(<i>a</i> + <i>b</i>)<sup>3</sup> − 3<i>ab</i></span></span>*<span class=nb><span class=m>(<i>a</i> + <i>b</i>)</span></span>*"
       },
       {
        "at": 7.67,
        "html": "<span class=nb><span class=m>3<sup>3</sup> = 27</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "앞쪽 :: he: <span class=nb><span class=m>3<sup>3</sup> =  </span></span>*<span class=nb><span class=m>27</span></span>*"
       },
       {
        "at": 10.4,
        "html": "<span class=nb><span class=m>3 × 1 × 3 = 9</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "뒤쪽 :: he: <span class=nb><span class=m>3 × 1 × 3 =  </span></span>*<span class=nb><span class=m>9</span></span>*"
       },
       {
        "at": 13.03,
        "html": "<span class=nb><span class=m>27 − 9 = 18</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>27 − 9</span></span> ;; *<span class=nb><span class=m>18</span></span>*"
       }
      ]
     },
@@ -1423,22 +1640,26 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i> + <span class=fr><span>1</span><span><i>x</i></span></span> = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "방법은 같다 :: he: <span class=nb><span class=m><i>x</i> + <span class=fr><span>1</span><span><i>x</i></span></span> = 3</span></span>"
       },
       {
        "at": 3.02,
        "html": "<span class=nb><span class=m><i>x</i> × <span class=fr><span>1</span><span><i>x</i></span></span> = 1</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "곱은 언제나 1 :: he: <span class=nb><span class=m><i>x</i> × <span class=fr><span>1</span><span><i>x</i></span></span> =  </span></span>*<span class=nb><span class=m>1</span></span>*"
       },
       {
        "at": 6.09,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> + <span class=fr><span>1</span><span><i>x</i><sup>2</sup></span></span> = 3<sup>2</sup> − 2 × 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "합의 제곱에서 2를 뺀다 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> + <span class=fr><span>1</span><span><i>x</i><sup>2</sup></span></span></span></span> ;; <span class=nb><span class=m>3<sup>2</sup> −  </span></span>*<span class=nb><span class=m>2 × 1</span></span>*"
       },
       {
        "at": 8.83,
        "html": "<span class=nb><span class=m>9 − 2 = 7</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>9 − 2</span></span> ;; *<span class=nb><span class=m>7</span></span>*"
       }
      ]
     },
@@ -1450,32 +1671,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>a</i> + <i>b</i> + <i>c</i> = 5</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "문자가 셋 :: he: <span class=nb><span class=m><i>a</i> + <i>b</i> + <i>c</i> = 5</span></span>"
       },
       {
        "at": 2.96,
        "html": "<span class=nb><span class=m><i>ab</i> + <i>bc</i> + <i>ca</i> = 6</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "주어진 두 값 :: hr: 합 | <span class=nb><span class=m><i>a</i> + <i>b</i> + <i>c</i> = 5</span></span> // 두 개씩 곱 | <span class=nb><span class=m><i>ab</i> + <i>bc</i> + <i>ca</i> = 6</span></span>"
       },
       {
        "at": 6.34,
        "html": "<span class=nb><span class=m><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup> + <i>c</i><sup>2</sup> = (<i>a</i> + <i>b</i> + <i>c</i>)<sup>2</sup> − 2(<i>ab</i> + <i>bc</i> + <i>ca</i>)</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "합의 제곱에서 두 배를 뺀다 :: he: <span class=nb><span class=m><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup> + <i>c</i><sup>2</sup></span></span> ;; <span class=nb><span class=m>(<i>a</i> + <i>b</i> + <i>c</i>)<sup>2</sup></span></span> ;; <span class=nb><span class=m> − </span></span>*<span class=nb><span class=m>2(<i>ab</i> + <i>bc</i> + <i>ca</i>)</span></span>*"
       },
       {
        "at": 10.29,
        "html": "<span class=nb><span class=m>5<sup>2</sup> = 25</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "합의 제곱 :: he: <span class=nb><span class=m>5<sup>2</sup> =  </span></span>*<span class=nb><span class=m>25</span></span>*"
       },
       {
        "at": 11.63,
        "html": "<span class=nb><span class=m>2 × 6 = 12</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "뺄 것 :: he: <span class=nb><span class=m>2 × 6 =  </span></span>*<span class=nb><span class=m>12</span></span>*"
       },
       {
        "at": 13.22,
        "html": "<span class=nb><span class=m>25 − 12 = 13</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>25 − 12</span></span> ;; *<span class=nb><span class=m>13</span></span>*"
       }
      ]
     },
@@ -1487,32 +1714,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> − 5<i>x</i> + 1 = 0</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "풀지 않는다 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 5<i>x</i> + 1 = 0</span></span>"
       },
       {
        "at": 4.07,
        "html": "<span class=nb><span class=m><i>x</i> − 5 + <span class=fr><span>1</span><span><i>x</i></span></span> = 0</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "양쪽을 <span class=nb><span class=m><i>x</i></span>로</span> 나눈다 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 5<i>x</i> + 1 = 0</span></span> ;; <span class=nb><span class=m><i>x</i> − 5 + <span class=fr><span>1</span><span><i>x</i></span></span> = 0</span></span>"
       },
       {
        "at": 7.44,
        "html": "<span class=nb><span class=m><i>x</i> + <span class=fr><span>1</span><span><i>x</i></span></span> = 5</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "합이 나온다 :: he: <span class=nb><span class=m><i>x</i> − 5 + <span class=fr><span>1</span><span><i>x</i></span></span> = 0</span></span> ;; *<span class=nb><span class=m><i>x</i> + <span class=fr><span>1</span><span><i>x</i></span></span> = 5</span></span>*"
       },
       {
        "at": 9.99,
        "html": "<span class=nb><span class=m><i>x</i> × <span class=fr><span>1</span><span><i>x</i></span></span> = 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "곱은 언제나 1 :: he: <span class=nb><span class=m><i>x</i> × <span class=fr><span>1</span><span><i>x</i></span></span> =  </span></span>*<span class=nb><span class=m>1</span></span>*"
       },
       {
        "at": 11.96,
        "html": "<span class=nb><span class=m><i>x</i><sup>3</sup> + <span class=fr><span>1</span><span><i>x</i><sup>3</sup></span></span> = 5<sup>3</sup> − 3 × 5</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "세제곱 공식 :: he: <span class=nb><span class=m><i>x</i><sup>3</sup> + <span class=fr><span>1</span><span><i>x</i><sup>3</sup></span></span></span></span> ;; <span class=nb><span class=m>5<sup>3</sup> − 3 × 5</span></span>"
       },
       {
        "at": 15.24,
        "html": "<span class=nb><span class=m>125 − 15 = 110</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>125 − 15</span></span> ;; *<span class=nb><span class=m>110</span></span>*"
       }
      ]
     }
@@ -1531,32 +1764,38 @@
       {
        "at": 0.3,
        "html": "갑: 되기까지의 과정 → 시간",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 되기까지의 *과정* → 시간적"
       },
       {
        "at": 4.93,
        "html": "을: 자리 잡은 곳 → 공간",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 시간적 // 을 | *자리 잡은 곳* → 공간적"
       },
       {
        "at": 8.01,
        "html": "병: 법이 있는 나라와 없는 나라",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 법이 있는 나라 | 어떻게 달라졌나 // 법이 없는 나라 | 어떻게 다른가"
       },
       {
        "at": 11.9,
        "html": "법의 영향 = 사회적 관점",
-       "kind": ""
+       "kind": "",
+       "show": "r: 견주는 것 | 나라가 아니라 *법* // 관점 | 사회적"
       },
       {
        "at": 15.54,
        "html": "정: 사도 되는지 → 윤리",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 시간적 // 을 | 공간적 // 병 | 사회적 // 정 | *사도 되는지* → 윤리적"
       },
       {
        "at": 18.98,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ③ 병은 여러 나라를 견주므로 사회적 관점으로는 볼 수 없다. // > 법의 영향을 살피는 사회적 관점이다."
       }
      ]
     },
@@ -1568,32 +1807,38 @@
       {
        "at": 0.3,
        "html": "가: 30.1 → 31.0 (+0.9)",
-       "kind": ""
+       "kind": "",
+       "show": "v: 2005년 | 30.1℃ // 2025년 | 31.0℃"
       },
       {
        "at": 4.28,
        "html": "나: 30.4 → 33.8 (+3.4)",
-       "kind": ""
+       "kind": "",
+       "show": "b: 가 | 0.9 | +0.9℃ // *나 | 3.4 | +3.4℃"
       },
       {
        "at": 8.31,
        "html": "33.8 − 31.0 = 2.8",
-       "kind": ""
+       "kind": "",
+       "show": "v: 가 2025년 | 31.0℃ // 나 2025년 | 33.8℃"
       },
       {
        "at": 11.87,
        "html": "ㄷ, ㄹ은 이 표에 답이 없다",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 표에 있는 것 | 녹지, 기온 // 표에 없는 것 | 옳고 그름, 법의 효과"
       },
       {
        "at": 16.41,
        "html": "옳은지, 법의 효과 → 더 조사할 것",
-       "kind": ""
+       "kind": "",
+       "show": "r: ㄷ | 옳은지 → 더 조사 // ㄹ | 법의 효과 → 더 조사"
       },
       {
        "at": 19.9,
        "html": "ㄱ, ㄴ 정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ // x ㄹ"
       }
      ]
     },
@@ -1605,27 +1850,32 @@
       {
        "at": 0.3,
        "html": "3. 왜 이곳에 자리 잡았는가",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 「쓰레기 매립지는 왜 이곳에 자리 잡았는가」는 공간적 관점의 질문이다."
       },
       {
        "at": 3.13,
        "html": "위치와 까닭 → 공간 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 「쓰레기 매립지는 왜 이곳에 자리 잡았는가」는 공간적 관점의 질문이다. // > 위치와 그 까닭을 묻는다."
       },
       {
        "at": 6.65,
        "html": "4. 하나를 고르는 것?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 통합적 관점은 네 관점 가운데 가장 알맞은 하나를 고르는 것이다."
       },
       {
        "at": 10.3,
        "html": "통합 = 함께 쓴다",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 하나를 고른다 | 통합이 아니다 // o 함께 쓴다 | 통합이다"
       },
       {
        "at": 14.31,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 통합적 관점은 네 관점 가운데 가장 알맞은 하나를 고르는 것이다. // > 여러 관점을 함께 써서 전체를 본다."
       }
      ]
     },
@@ -1637,27 +1887,32 @@
       {
        "at": 0.3,
        "html": "표에 없는 것을 찾는다",
-       "kind": ""
+       "kind": "",
+       "show": "v: 표에 있는 것 | 녹지, 기온 // 표에 없는 것 | 더 조사할 것"
       },
       {
        "at": 4.51,
        "html": "사회적: 법, 예산",
-       "kind": ""
+       "kind": "",
+       "show": "r: 사회적 | 녹지를 지키는 *법*과 *예산*"
       },
       {
        "at": 8.31,
        "html": "윤리적: 무엇을 먼저?",
-       "kind": ""
+       "kind": "",
+       "show": "r: 사회적 | 법과 예산 // 윤리적 | *땅 주인의 권리*와 *주민의 건강*"
       },
       {
        "at": 14.14,
        "html": "관점 이름 + 조사할 것",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 관점 이름 // 조사할 것"
       },
       {
        "at": 18.21,
        "html": "서로 다른 두 관점으로",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "v: 관점 하나 | 법과 예산 // 다른 관점 | 무엇을 먼저 지킬까"
       }
      ]
     },
@@ -1669,32 +1924,38 @@
       {
        "at": 0.3,
        "html": "노란 막대: 관광객, 회색: 쓰레기",
-       "kind": ""
+       "kind": "",
+       "show": "b: *관광객 2010 | 10 | 10만 // 쓰레기 2010 | 5 | 5톤 // *관광객 2025 | 30 | 30만 // 쓰레기 2025 | 15 | 15톤"
       },
       {
        "at": 3.86,
        "html": "2020 → 2025: 30 = 30",
-       "kind": ""
+       "kind": "",
+       "show": "b: *2020 | 30 | 30만 명 // *2025 | 30 | 30만 명"
       },
       {
        "at": 8.42,
        "html": "21 − 15 = 6톤",
-       "kind": "key"
+       "kind": "key",
+       "show": "b: 2020 | 21 | 21톤 // 2025 | 15 | 15톤"
       },
       {
        "at": 13.31,
        "html": "① 1만 명당 0.5 → 0.7 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "b: 2010 | 0.5 | 0.5톤 // 2020 | 0.7 | 0.7톤"
       },
       {
        "at": 16.79,
        "html": "③ 원인이 조례뿐? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ③ 이 그림만으로 쓰레기가 줄어든 원인이 조례뿐임을 알 수 있다. // > 다른 원인이 있었는지는 더 조사해야 한다."
       },
       {
        "at": 21.24,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 2020년과 2025년의 관광객 수는 같지만 쓰레기는 6톤 줄었다. // > 21−15=6(톤)"
       }
      ]
     },
@@ -1706,27 +1967,32 @@
       {
        "at": 0.3,
        "html": "자료를 먼저 본다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 옆 칸의 자료 // 무엇을 보는 자료인가 // 관점"
       },
       {
        "at": 3.76,
        "html": "지형도, 위치 → 공간",
-       "kind": ""
+       "kind": "",
+       "show": "r: 자료 | *지형도*, 마을의 *위치* // (가) | 공간적"
       },
       {
        "at": 7.71,
        "html": "제도가 갈등을 줄였나?",
-       "kind": ""
+       "kind": "",
+       "show": "r: 질문 | 보상 제도는 갈등을 *줄였나*? // (나) | ?"
       },
       {
        "at": 11.01,
        "html": "시행 앞 ↔ 시행 뒤",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 시행 앞 | 갈등 건수 // 시행 뒤 | 갈등 건수"
       },
       {
        "at": 14.27,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ (가) 공간적, (나) 제도 시행 앞뒤의 갈등 건수 // > 둘 다 맞는다."
       }
      ]
     },
@@ -1738,27 +2004,32 @@
       {
        "at": 0.3,
        "html": "그늘에 든 텃밭 → 장소",
-       "kind": ""
+       "kind": "",
+       "show": "r: 까닭 | *그늘*이라서 자라지 않았다 // 문제 | 장소"
       },
       {
        "at": 4.54,
        "html": "ㄱ. 볕이 드나 → 공간 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. 빈 땅에 볕이 드는지 살피려면 공간적 관점이 필요하다. // > 장소의 특성을 살핀다."
       },
       {
        "at": 8.41,
        "html": "ㄴ. 물값 규칙 → 사회 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o ㄴ. 물값을 나누는 규칙을 만드는 것은 사회적 관점에서 찾은 해결책이다. // > 규칙과 제도를 고친다."
       },
       {
        "at": 14.52,
        "html": "ㄷ. 한 면만 보면 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. 한 가지 좋은 점만 보고 정하면 미처 생각하지 못한 문제가 생길 수 있다. // > 통합적 관점이 필요한 까닭이다."
       },
       {
        "at": 18.47,
        "html": "ㄱ, ㄴ, ㄷ 정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // o ㄷ"
       }
      ]
     }
@@ -1777,27 +2048,32 @@
       {
        "at": 0.3,
        "html": "ㄱ. mA × h = mAh ○",
-       "kind": ""
+       "kind": "",
+       "show": "e: mA × h ;; *mAh*"
       },
       {
        "at": 4.49,
        "html": "시간 = 용량 ÷ 전류",
-       "kind": ""
+       "kind": "",
+       "show": "e: 용량 = 전류 × 시간 ;; *시간 = 용량 ÷ 전류*"
       },
       {
        "at": 7.88,
        "html": "3,000 ÷ 600 = 5",
-       "kind": ""
+       "kind": "",
+       "show": "e: 3,000 ÷ 600 ;; *5시간*"
       },
       {
        "at": 11.99,
        "html": "전류 ½ → 시간 2배",
-       "kind": "key"
+       "kind": "key",
+       "show": "b: 전류 600 | 5 | 5시간 // *전류 300 | 10 | 10시간"
       },
       {
        "at": 17.59,
        "html": "ㄱ, ㄴ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ"
       }
      ]
     },
@@ -1809,27 +2085,32 @@
       {
        "at": 0.3,
        "html": "(가) 금속 막대 → 변할 수 있다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 금속 막대 | 온도에 따라 *늘고 준다*, 닳는다"
       },
       {
        "at": 4.35,
        "html": "(나) 빛 → 어디서나 같다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 금속 막대 | 변할 수 있다 // 빛 | *어디서나 같다*"
       },
       {
        "at": 7.42,
        "html": "기준이 더 단단해졌다",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 변하지 않는 기준 // 어느 나라에서나 같은 1 m"
       },
       {
        "at": 12.6,
        "html": "④ 나라마다 달라졌다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ (나)를 쓰면서 나라마다 1 m의 길이가 달라졌다. // > 어디에서나 같아졌다."
       },
       {
        "at": 14.82,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ④ (나)를 쓰면서 나라마다 1 m의 길이가 달라졌다. // > 어디에서나 같아졌다."
       }
      ]
     },
@@ -1841,27 +2122,32 @@
       {
        "at": 0.3,
        "html": "3. 눈으로 짐작 = 어림",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 건물의 높이를 눈으로 짐작하는 일은 어림이다."
       },
       {
        "at": 4.09,
        "html": "3번 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 건물의 높이를 눈으로 짐작하는 일은 어림이다. // > 자를 쓰지 않고 짐작했다."
       },
       {
        "at": 5.96,
        "html": "4. 과학자에게만?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 측정 표준은 과학자에게만 필요하다."
       },
       {
        "at": 8.92,
        "html": "혈당, 미세 먼지, 과속 단속",
-       "kind": ""
+       "kind": "",
+       "show": "r: 병원 | 혈당 // 날씨 | 미세 먼지 // 도로 | 과속 단속"
       },
       {
        "at": 13.89,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 측정 표준은 과학자에게만 필요하다. // > 혈당, 미세 먼지, 과속 단속처럼 생활에도 쓰인다."
       }
      ]
     },
@@ -1873,22 +2159,26 @@
       {
        "at": 0.3,
        "html": "7뼘과 8뼘",
-       "kind": ""
+       "kind": "",
+       "show": "b: 한 사람 | 7 | 7뼘 // *다른 사람 | 8 | 8뼘"
       },
       {
        "at": 3.7,
        "html": "사람마다 뼘의 길이가 다르다",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 큰 손 | 뼘이 길다 → 7뼘 // 작은 손 | 뼘이 짧다 → 8뼘"
       },
       {
        "at": 7.19,
        "html": "측정 표준이 필요하다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 모두가 같은 기준 // 잰 값을 견줄 수 있다"
       },
       {
        "at": 10.27,
        "html": "까닭 + 해결 (미터로 잰다)",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "r: 까닭 | *사람마다 뼘의 길이가 다르다* // 해결 | *미터로 잰다*"
       }
      ]
     },
@@ -1900,27 +2190,32 @@
       {
        "at": 0.3,
        "html": "합 50.5 ÷ 5 = 10.1",
-       "kind": ""
+       "kind": "",
+       "show": "e: 50.5 ÷ 5 ;; *10.1*"
       },
       {
        "at": 5.34,
        "html": "갑: 10.0 ~ 10.2",
-       "kind": ""
+       "kind": "",
+       "show": "l: 갑 | 38! 42! 46!"
       },
       {
        "at": 8.3,
        "html": "을: 9.5 ~ 10.6 → 더 흩어짐",
-       "kind": "key"
+       "kind": "key",
+       "show": "l: 갑 | 38 42 46 // 을 | 18! 22! 34! 54! 62!"
       },
       {
        "at": 13.49,
        "html": "ㄷ. 한 번에도 오차가 있다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄷ. 한 번만 재면 오차가 생기지 않는다. // > 한 번 잰 값에도 오차가 있다."
       },
       {
        "at": 16.31,
        "html": "ㄱ, ㄴ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ"
       }
      ]
     },
@@ -1932,32 +2227,38 @@
       {
        "at": 0.3,
        "html": "걸음 → 미터로 바꾼다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 걸음 // 미터 // 넓이"
       },
       {
        "at": 3.3,
        "html": "15 × 0.6 = 9 m",
-       "kind": ""
+       "kind": "",
+       "show": "r: 긴 쪽 | 15걸음 × 0.6 = *9 m*"
       },
       {
        "at": 6.12,
        "html": "12 × 0.6 = 7.2 m",
-       "kind": ""
+       "kind": "",
+       "show": "r: 긴 쪽 | 9 m // 짧은 쪽 | 12걸음 × 0.6 = *7.2 m*"
       },
       {
        "at": 9.45,
        "html": "9 × 7.2 = 64.8 ≒ 65 m²",
-       "kind": ""
+       "kind": "",
+       "show": "e: 9 × 7.2 = 64.8 ;; *약 65 m²*"
       },
       {
        "at": 13.07,
        "html": "③ 15 × 12 = 180 → 걸음 수",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: x 15 × 12 | 걸음 수만 곱했다 // o 9 × 7.2 | 미터로 바꿔 곱했다"
       },
       {
        "at": 16.81,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 약 65 m² // > 64.8 m²에 가장 가깝다."
       }
      ]
     },
@@ -1969,32 +2270,38 @@
       {
        "at": 0.3,
        "html": "한 가지만 달라야 견준다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 한 가지만 다르다 // 견줄 수 있다"
       },
       {
        "at": 3.36,
        "html": "1과 2: 곳만 다름",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1 | *도로 옆*, X // 2 | *공원*, X"
       },
       {
        "at": 5.96,
        "html": "1과 3: 기구만 다름",
-       "kind": ""
+       "kind": "",
+       "show": "r: 1 | 도로 옆, *X* // 3 | 도로 옆, *Y*"
       },
       {
        "at": 9.3,
        "html": "Y는 표준에 맞추지 않았다",
-       "kind": "key"
+       "kind": "key",
+       "show": "b: 1 (맞춘 X) | 62 | 62 // *3 (안 맞춘 Y) | 81 | 81"
       },
       {
        "at": 14.08,
        "html": "④ 2와 3: 곳도 기구도 다름 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "r: 2 | *공원*, *X* // 3 | *도로 옆*, *Y*"
       },
       {
        "at": 17.93,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ⑤ 3을 1과 견주려면 Y를 표준에 맞추는 일이 먼저이다. // > 같은 기준으로 재야 견줄 수 있다."
       }
      ]
     }
@@ -2013,32 +2320,38 @@
       {
        "at": 0.3,
        "html": "마루+골 → 상쇄",
-       "kind": ""
+       "kind": "",
+       "show": "w: 소리 1 | 3 // 소리 2 | -3 // 합 | 0"
       },
       {
        "at": 5.37,
        "html": "마루+마루 → 보강",
-       "kind": ""
+       "kind": "",
+       "show": "w: 소리 1 | 2 // 소리 2 | 2 // 합 | 4"
       },
       {
        "at": 9.31,
        "html": "③ 무엇을 뒤바꾸나?",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 무엇의 마루와 골을 *뒤바꾸는가*?"
       },
       {
        "at": 12.53,
        "html": "음악 ✕ 소음 ○",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 음악 | 그대로 들려준다 // o 소음 | 마루와 골을 뒤바꾼다"
       },
       {
        "at": 15.41,
        "html": "낮고 일정한 소리 → 짝이 맞음",
-       "kind": ""
+       "kind": "",
+       "show": "w: 소음 | 3 // 새 소리 | -2.7 // 남는 소리 | 0.3"
       },
       {
        "at": 20.67,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ⑤ 낮고 일정한 소음은 새 소리가 조금 늦게 나와도 잘 지워진다. // > 셋째 문단과 맞는다."
       }
      ]
     },
@@ -2050,27 +2363,32 @@
       {
        "at": 0.3,
        "html": "까닭 문제 → 원인과 결과 잇기",
-       "kind": ""
+       "kind": "",
+       "show": "f: 원인 // 그다음 일 // 결과"
       },
       {
        "at": 3.84,
        "html": "새 소리는 조금 늦다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 소음 | 귀에 도착 // 새 소리 | *늘 조금 늦게* 나온다"
       },
       {
        "at": 6.94,
        "html": "높은 소리는 빨리 바뀐다",
-       "kind": ""
+       "kind": "",
+       "show": "v: 낮은 소리 | 마루와 골이 천천히 바뀐다 // 높은 소리 | 아주 빨리 바뀐다"
       },
       {
        "at": 10.72,
        "html": "그 사이에 짝이 어긋난다",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 새 소리가 조금 늦다 // 그 사이 마루가 골로 바뀐다 // 짝이 크게 어긋난다"
       },
       {
        "at": 14.6,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ① 새 소리가 같은 시간만큼 늦어도 마루와 골의 짝이 더 크게 어긋나기 때문에 // > 늦는 시간과 바뀌는 빠르기를 이었다."
       }
      ]
     },
@@ -2082,32 +2400,38 @@
       {
        "at": 0.3,
        "html": "두 값을 더한다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 소음의 값 // 새 소리의 값 // 두 값을 더한다"
       },
       {
        "at": 3.29,
        "html": "가: 3 − 3 = 0",
-       "kind": ""
+       "kind": "",
+       "show": "w: 소음 | 3 // 새 소리 | -3 // 합 0 | 0"
       },
       {
        "at": 6.46,
        "html": "다: −3 + 2 = −1",
-       "kind": ""
+       "kind": "",
+       "show": "w: 소음 | -3 // 새 소리 | 2 // 합 −1 | -1"
       },
       {
        "at": 10.29,
        "html": "다에서 +3이면 −3 + 3 = 0",
-       "kind": "key"
+       "kind": "key",
+       "show": "w: 소음 | -3 // 새 소리 | 3 // 합 0 | 0"
       },
       {
        "at": 14.08,
        "html": "더 커진다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "v: 앞의 크기 | 3 // 뒤의 크기 | 1로 줄었다"
       },
       {
        "at": 17.25,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ③ ‘다’에서 이어폰이 +3을 냈다면 소음이 더 커졌을 것이다. // > −3+3=0이므로 지워진다."
       }
      ]
     },
@@ -2119,22 +2443,26 @@
       {
        "at": 0.3,
        "html": "소리를 보탠다?",
-       "kind": ""
+       "kind": "",
+       "show": "v: 귀에 들리기는 | 조용해진다 // 이어폰은 | 소리를 보탠다"
       },
       {
        "at": 3.32,
        "html": "소음과 마루·골이 반대인 소리",
-       "kind": ""
+       "kind": "",
+       "show": "w: 소음 | 3 // 새 소리 | -3"
       },
       {
        "at": 7.46,
        "html": "새 소리를 내보내 소음을 지운다",
-       "kind": "key"
+       "kind": "key",
+       "show": "w: 소음 | 3 // 새 소리 | -3 // 들리는 소리 | 0"
       },
       {
        "at": 10.74,
        "html": "마루, 골 두 낱말을 꼭 넣는다",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: 소음과 *마루*와 *골*이 반대인 소리를 만들어 내보내기 때문이다."
       }
      ]
     }
@@ -2153,32 +2481,38 @@
       {
        "at": 0.3,
        "html": "동사는 하나",
-       "kind": ""
+       "kind": "",
+       "show": "s: anyone {sat} in front of one had to stay still"
       },
       {
        "at": 4.07,
        "html": "anyone ② sat ~ had to stay",
-       "kind": ""
+       "kind": "",
+       "show": "s: anyone {sat} in front of one *had to stay* still"
       },
       {
        "at": 8.86,
        "html": "sat → 꾸미는 자리",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: anyone [{sat} in front of one] *had to stay* still"
       },
       {
        "at": 12.32,
        "html": "앉아 있는 쪽 → ~ing",
-       "kind": ""
+       "kind": "",
+       "show": "v: 하는 쪽 | ~ing // 되는 쪽 | 과거분사"
       },
       {
        "at": 15.23,
        "html": "④ had only one made ○",
-       "kind": ""
+       "kind": "",
+       "show": "s: many families had only one *made*"
       },
       {
        "at": 18.22,
        "html": "정답 ② sat → sitting",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: anyone [<sat|sitting> in front of one] had to stay still"
       }
      ]
     },
@@ -2190,27 +2524,32 @@
       {
        "at": 0.3,
        "html": "보도 ≠ 사람이 다니는 길",
-       "kind": ""
+       "kind": "",
+       "show": "v: 보도 | a paved sidewalk // 실제로 다니는 길 | a narrow dirt path"
       },
       {
        "at": 5.21,
        "html": "울타리로 막는 관리자",
-       "kind": ""
+       "kind": "",
+       "show": "s: Some managers put up fences to *block* the shortcut"
       },
       {
        "at": 8.37,
        "html": "wiser → 방향이 바뀐다",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: *A wiser manager* {ignores} the path"
       },
       {
        "at": 14.36,
        "html": "because: 공짜로 알려 준다",
-       "kind": ""
+       "kind": "",
+       "show": "s: *because* it shows for free where a sidewalk is needed"
       },
       {
        "at": 19.03,
        "html": "정답 ③ ignores → studies",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: A wiser manager <ignores|studies> the path."
       }
      ]
     },
@@ -2222,32 +2561,38 @@
       {
        "at": 0.3,
        "html": "전문가: 너무 익숙하다",
-       "kind": ""
+       "kind": "",
+       "show": "v: 전문가 | perfectly clear // 초보자 | almost nothing"
       },
       {
        "at": 5.79,
        "html": "once asked the same questions",
-       "kind": ""
+       "kind": "",
+       "show": "s: The expert *once* asked the same questions."
       },
       {
        "at": 11.95,
        "html": "빈칸 뒤: Only then",
-       "kind": ""
+       "kind": "",
+       "show": "s: *Only then* can they see which step a newcomer will miss."
       },
       {
        "at": 16.45,
        "html": "몰랐던 때로 돌아가기",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 놓칠 단계를 보려면 // 몰랐던 때로 돌아가기"
       },
       {
        "at": 19.79,
        "html": "④ 초보자에게 맡긴다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ let beginners find their own way"
       },
       {
        "at": 22.43,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ⑤ remember what it was like not to know"
       }
      ]
     },
@@ -2259,27 +2604,32 @@
       {
        "at": 0.3,
        "html": "this early warning system",
-       "kind": ""
+       "kind": "",
+       "show": "s: Yet *this early warning system* does not control us forever."
       },
       {
        "at": 5.14,
        "html": "쓴맛 = 독의 경고",
-       "kind": ""
+       "kind": "",
+       "show": "s: many {poisonous} plants *tasted bitter*"
       },
       {
        "at": 8.63,
        "html": "Yet → 뒤가 달라진다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 쓴맛 = 경고 // Yet // 뒤에는 다른 이야기"
       },
       {
        "at": 12.98,
        "html": "어른은 쓴맛을 즐긴다",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: ③ 앞 | 쓴맛은 독의 경고 // ③ 뒤 | 어른은 쓴맛을 즐긴다"
       },
       {
        "at": 16.92,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: tasted bitter. (③) ;; *Yet this early warning system* does not control us forever. ;; Adults enjoy coffee"
       }
      ]
     }
@@ -2298,27 +2648,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>2<i>x</i><sup>2</sup> + 5<i>x</i> + 1</span></span> ÷ <span class=nb><span class=m>(<i>x</i> + 2)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "일차식으로 나누면 조립제법 :: he: <span class=nb><span class=m>2<i>x</i><sup>2</sup> + 5<i>x</i> + 1</span></span> ;; ÷ <span class=nb><span class=m>(<i>x</i> + 2)</span></span>"
       },
       {
        "at": 3.58,
        "html": "<span class=nb><span class=m><i>x</i> + 2 = 0</span></span> → <span class=nb><span class=m><i>x</i> = −2</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "왼쪽에 쓰는 수 :: he: <span class=nb><span class=m><i>x</i> + 2 = 0</span></span> ;; <span class=nb><span class=m><i>x</i> =  </span></span>*<span class=nb><span class=m>−2</span></span>*"
       },
       {
        "at": 7.55,
        "html": "<table class=syn><tr><td>−2</td><td>2</td><td>5</td><td>1</td></tr><tr><td></td><td></td><td>−4</td><td>−2</td></tr><tr class=l><td></td><td>2</td><td>1</td><td class=r>−1</td></tr></table>",
-       "kind": ""
+       "kind": "",
+       "show": "내리고, 곱하고, 더한다 :: t: −2 | 2 5 1 | . −4 −2 | 2 1 −1"
       },
       {
        "at": 12.02,
        "html": "몫 <span class=nb><span class=m>2<i>x</i> + 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "앞의 두 수가 몫 :: hr: 앞의 두 수 | <span class=nb><span class=m>2</span></span>, <span class=nb><span class=m>1</span></span> // 몫 | *<span class=nb><span class=m>2<i>x</i> + 1</span></span>*"
       },
       {
        "at": 15.28,
        "html": "몫 <span class=nb><span class=m>2<i>x</i> + 1</span></span>, 나머지 <span class=nb><span class=m>−1</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: hr: 몫 | *<span class=nb><span class=m>2<i>x</i> + 1</span></span>* // 나머지 | *<span class=nb><span class=m>−1</span></span>*"
       }
      ]
     },
@@ -2330,27 +2685,32 @@
       {
        "at": 0.3,
        "html": "나누는 식 <span class=nb><span class=m><i>x</i> − 3</span></span>, 몫 <span class=nb><span class=m><i>x</i> + 2</span></span>, 나머지 5",
-       "kind": ""
+       "kind": "",
+       "show": "나눗셈을 곱셈으로 :: hr: 나누는 식 | <span class=nb><span class=m><i>x</i> − 3</span></span> // 몫 | <span class=nb><span class=m><i>x</i> + 2</span></span> // 나머지 | <span class=nb><span class=m>5</span></span>"
       },
       {
        "at": 3.22,
        "html": "(나누는 식) × (몫) + (나머지)",
-       "kind": "key"
+       "kind": "key",
+       "show": "거꾸로 세우기 :: f: 나누는 식 × 몫 // + 나머지 // 처음 식"
       },
       {
        "at": 7.07,
        "html": "<span class=nb><span class=m>(<i>x</i> − 3)(<i>x</i> + 2) = <i>x</i><sup>2</sup> − <i>x</i> − 6</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "먼저 곱한다 :: he: <span class=nb><span class=m>(<i>x</i> − 3)(<i>x</i> + 2)</span></span> ;; <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 6</span></span>"
       },
       {
        "at": 9.47,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 6 + 5</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나머지를 더한다 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 6</span></span> *<span class=nb><span class=m>+5</span></span>*"
       },
       {
        "at": 12.38,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 1</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: *<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 1</span></span>*"
       }
      ]
     },
@@ -2362,27 +2722,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>3</sup> − 2<i>x</i><sup>2</sup> − <i>x</i> + 6</span></span> ÷ <span class=nb><span class=m>(<i>x</i> − 1)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "왼쪽에는 1 :: he: <span class=nb><span class=m><i>x</i><sup>3</sup> − 2<i>x</i><sup>2</sup> − <i>x</i> + 6</span></span> ;; ÷ <span class=nb><span class=m>(<i>x</i> − 1)</span></span>"
       },
       {
        "at": 4.14,
        "html": "<table class=syn><tr><td>1</td><td>1</td><td>−2</td><td>−1</td><td>6</td></tr><tr><td></td><td></td><td>1</td><td>−1</td><td>−2</td></tr><tr class=l><td></td><td>1</td><td>−1</td><td>−2</td><td class=r>4</td></tr></table>",
-       "kind": ""
+       "kind": "",
+       "show": "내리고, 곱하고, 더한다 :: t: 1 | 1 −2 −1 6 | . 1 −1 −2 | 1 −1 −2 4"
       },
       {
        "at": 8.72,
        "html": "맨 끝의 4 = 나머지",
-       "kind": "key"
+       "kind": "key",
+       "show": "맨 끝이 나머지 :: hr: 맨 끝의 수 | <span class=nb><span class=m>4</span></span> // 나머지 | *<span class=nb><span class=m>4</span></span>*"
       },
       {
        "at": 11.58,
        "html": "1, −1, −2 → <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "세 숫자로 몫을 쓴다 :: hr: 앞의 세 수 | <span class=nb><span class=m>1</span></span>, <span class=nb><span class=m>−1</span></span>, <span class=nb><span class=m>−2</span></span> // 몫 | *<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>*"
       },
       {
        "at": 15.19,
        "html": "몫 <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>, 나머지 4",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: hr: 몫 | *<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>* // 나머지 | *<span class=nb><span class=m>4</span></span>*"
       }
      ]
     },
@@ -2394,27 +2759,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>3</sup> − 3<i>x</i> + 4</span></span> ÷ <span class=nb><span class=m>(<i>x</i> + 1)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "빠진 것이 있다 :: he: <span class=nb><span class=m><i>x</i><sup>3</sup> − 3<i>x</i> + 4</span></span> ;; ÷ <span class=nb><span class=m>(<i>x</i> + 1)</span></span>"
       },
       {
        "at": 3.66,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup></span>항이</span> 없다 → 0",
-       "kind": "key"
+       "kind": "key",
+       "show": "<span class=nb><span class=m><i>x</i><sup>2</sup></span></span> 자리에 0 :: he: <span class=nb><span class=m><i>x</i><sup>3</sup> − 3<i>x</i> + 4</span></span> ;; <span class=nb><span class=m><i>x</i><sup>3</sup> +  </span></span>*<span class=nb><span class=m>0<i>x</i><sup>2</sup></span></span>*<span class=nb><span class=m> − 3<i>x</i> + 4</span></span>"
       },
       {
        "at": 8.25,
        "html": "<table class=syn><tr><td>−1</td><td>1</td><td>0</td><td>−3</td><td>4</td></tr><tr><td></td><td></td><td>−1</td><td>1</td><td>2</td></tr><tr class=l><td></td><td>1</td><td>−1</td><td>−2</td><td class=r>6</td></tr></table>",
-       "kind": ""
+       "kind": "",
+       "show": "내리고, 곱하고, 더한다 :: t: −1 | 1 0 −3 4 | . −1 1 2 | 1 −1 −2 6"
       },
       {
        "at": 12.04,
        "html": "1, −1, −2 → <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "세 숫자로 몫을 쓴다 :: hr: 앞의 세 수 | <span class=nb><span class=m>1</span></span>, <span class=nb><span class=m>−1</span></span>, <span class=nb><span class=m>−2</span></span> // 몫 | *<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>*"
       },
       {
        "at": 14.68,
        "html": "몫 <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>, 나머지 6",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: hr: 몫 | *<span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 2</span></span>* // 나머지 | *<span class=nb><span class=m>6</span></span>*"
       }
      ]
     },
@@ -2426,37 +2796,44 @@
       {
        "at": 0.3,
        "html": "몫 <span class=nb><span class=m>2<i>x</i> + 3</span></span>, 나머지 <span class=nb><span class=m><i>x</i> − 4</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나눗셈을 곱셈으로 :: hr: 나누는 식 | <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> + 1</span></span> // 몫 | <span class=nb><span class=m>2<i>x</i> + 3</span></span> // 나머지 | <span class=nb><span class=m><i>x</i> − 4</span></span>"
       },
       {
        "at": 4.31,
        "html": "<span class=nb><span class=m><i>P</i>(<i>x</i>) = (<i>x</i><sup>2</sup> − <i>x</i> + 1)(2<i>x</i> + 3) + <i>x</i> − 4</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "나누는 식 × 몫 + 나머지 :: he: <span class=nb><span class=m><i>P</i>(<i>x</i>)</span></span> ;; <span class=nb><span class=m>(<i>x</i><sup>2</sup> − <i>x</i> + 1)(2<i>x</i> + 3)</span></span> ;; <span class=nb><span class=m> + </span></span>*<span class=nb><span class=m>(<i>x</i> − 4)</span></span>*"
       },
       {
        "at": 8.16,
        "html": "<span class=nb><span class=m><i>x</i> = 2</span>를</span> 넣는다",
-       "kind": ""
+       "kind": "",
+       "show": "전개하지 않고 :: he: <span class=nb><span class=m><i>x</i> =  </span></span>*<span class=nb><span class=m>2</span></span>*"
       },
       {
        "at": 10.88,
        "html": "<span class=nb><span class=m>4 − 2 + 1 = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "첫 번째 괄호 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> + 1</span></span> ;; <span class=nb><span class=m>4 − 2 + 1 =  </span></span>*<span class=nb><span class=m>3</span></span>*"
       },
       {
        "at": 13.52,
        "html": "<span class=nb><span class=m>2 × 2 + 3 = 7</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "두 번째 괄호 :: he: <span class=nb><span class=m>2<i>x</i> + 3</span></span> ;; <span class=nb><span class=m>2 × 2 + 3 =  </span></span>*<span class=nb><span class=m>7</span></span>*"
       },
       {
        "at": 16.23,
        "html": "<span class=nb><span class=m>2 − 4 = −2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나머지에도 2 :: he: <span class=nb><span class=m><i>x</i> − 4</span></span> ;; <span class=nb><span class=m>2 − 4 =  </span></span>*<span class=nb><span class=m>−2</span></span>*"
       },
       {
        "at": 19.68,
        "html": "<span class=nb><span class=m>3 × 7 − 2 = 19</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>3 × 7 − 2</span></span> ;; *<span class=nb><span class=m>19</span></span>*"
       }
      ]
     },
@@ -2468,32 +2845,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i> = 3 − √<span class=rt>2</span></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "네제곱하지 않는다 :: he: <span class=nb><span class=m><i>x</i> = 3 − √<span class=rt>2</span></span></span>"
       },
       {
        "at": 4.54,
        "html": "<span class=nb><span class=m><i>x</i> − 3 = −√<span class=rt>2</span></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "근호만 남긴다 :: he: <span class=nb><span class=m><i>x</i> = 3 − √<span class=rt>2</span></span></span> ;; <span class=nb><span class=m><i>x</i> − 3 = −√<span class=rt>2</span></span></span>"
       },
       {
        "at": 7.5,
        "html": "<span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup> = 2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "양쪽을 제곱 :: he: <span class=nb><span class=m><i>x</i> − 3 = −√<span class=rt>2</span></span></span> ;; <span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup> = 2</span></span>"
       },
       {
        "at": 9.89,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> − 6<i>x</i> + 7 = 0</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "값이 0인 이차식 :: he: <span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup> = 2</span></span> ;; *<span class=nb><span class=m><i>x</i><sup>2</sup> − 6<i>x</i> + 7 = 0</span></span>*"
       },
       {
        "at": 12.98,
        "html": "<span class=nb><span class=m>(<i>x</i><sup>2</sup> − 6<i>x</i> + 7)(<i>x</i><sup>2</sup> + 1) + 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "긴 식을 나누면 :: he: *<span class=nb><span class=m>(<i>x</i><sup>2</sup> − 6<i>x</i> + 7)</span></span>*<span class=nb><span class=m>(<i>x</i><sup>2</sup> + 1)</span></span> ;; <span class=nb><span class=m>+3</span></span>"
       },
       {
        "at": 16.58,
        "html": "<span class=nb><span class=m>0 + 3 = 3</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>0 + 3</span></span> ;; *<span class=nb><span class=m>3</span></span>*"
       }
      ]
     }
@@ -2512,27 +2895,32 @@
       {
        "at": 0.3,
        "html": "(가) 신의 뜻, 구원 → 신앙",
-       "kind": ""
+       "kind": "",
+       "show": "r: (가) | *신의 뜻*, *구원* → 신앙"
       },
       {
        "at": 5.74,
        "html": "(나) 일하는 시간, 품삯 → 물질",
-       "kind": ""
+       "kind": "",
+       "show": "r: (가) | 신앙 // (나) | *일하는 시간*, *품삯* → 물질"
       },
       {
        "at": 9.41,
        "html": "(다) 더 만족스럽다 → 주관적 만족",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: (가) | 신앙 // (나) | 물질 // (다) | 더 *만족스럽다* → 주관적 만족"
       },
       {
        "at": 14.84,
        "html": "①② 신앙과 물질이 뒤바뀜",
-       "kind": ""
+       "kind": "",
+       "show": "v: x ① | (가)는 신앙이다 // x ② | (나)는 물질이다"
       },
       {
        "at": 18.35,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ③ (다)는 스스로 느끼는 만족을 중요하게 여긴다. // > 주관적 만족에 해당한다."
       }
      ]
     },
@@ -2544,27 +2932,32 @@
       {
        "at": 0.3,
        "html": "갑: 사막 → 물 (자연환경)",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 사막 → *물*이 귀하다"
       },
       {
        "at": 5.34,
        "html": "을: 고위도 → 햇볕 (자연환경)",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 사막 → 물 // 을 | 고위도 → *햇볕*이 귀하다"
       },
       {
        "at": 9.16,
        "html": "병: 내전 → 평화 (정치 상황)",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 갑 | 자연환경 // 을 | 자연환경 // 병 | *내전* → 정치 상황"
       },
       {
        "at": 12.8,
        "html": "사는 곳에 따라 기준이 다르다 ○",
-       "kind": ""
+       "kind": "",
+       "show": "f: 사는 곳의 여건이 다르다 // 바라는 것이 다르다"
       },
       {
        "at": 16.66,
        "html": "ㄴ, ㄹ 정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // x ㄷ // o ㄹ"
       }
      ]
     },
@@ -2576,27 +2969,32 @@
       {
        "at": 0.3,
        "html": "3. 궁극적인 목적",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 행복을 삶의 궁극적인 목적으로 보는 생각은 여러 시대에 걸쳐 나타난다."
       },
       {
        "at": 5.71,
        "html": "3번 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 행복을 삶의 궁극적인 목적으로 보는 생각은 여러 시대에 걸쳐 나타난다. // > 기준은 달라도 삶의 목적이라는 점은 같다."
       },
       {
        "at": 7.66,
        "html": "4. 자연환경과 관계없이?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 행복의 기준은 지역의 자연환경과 관계없이 정해진다."
       },
       {
        "at": 11.01,
        "html": "사막의 물, 고위도의 햇볕",
-       "kind": ""
+       "kind": "",
+       "show": "v: 사막 | 물 // 고위도 | 햇볕"
       },
       {
        "at": 15.0,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 행복의 기준은 지역의 자연환경과 관계없이 정해진다. // > 물이나 햇볕처럼 부족한 것이 행복의 조건이 되기 쉽다."
       }
      ]
     },
@@ -2608,27 +3006,32 @@
       {
        "at": 0.3,
        "html": "(나) 산업화 시기",
-       "kind": ""
+       "kind": "",
+       "show": "f: 앞: 산업화 시기 // 뒤: 오늘날"
       },
       {
        "at": 3.94,
        "html": "소득, 노동 조건 = 물질적 여유",
-       "kind": ""
+       "kind": "",
+       "show": "r: 산업화 시기 | *소득*, *노동 조건*"
       },
       {
        "at": 8.25,
        "html": "(다) 오늘날",
-       "kind": ""
+       "kind": "",
+       "show": "r: 산업화 시기 | 물질적 여유 // 오늘날 | ?"
       },
       {
        "at": 10.15,
        "html": "스스로 느끼는 만족도 중요",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 산업화 시기 | 물질적 여유 // 오늘날 | *스스로 느끼는 만족*도"
       },
       {
        "at": 13.85,
        "html": "전에는 ~, 오늘날에는 ~",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: *산업화 시기에는* 물질적 여유를, *오늘날에는* 스스로 느끼는 만족도 중요하게 여긴다."
       }
      ]
     },
@@ -2640,32 +3043,38 @@
       {
        "at": 0.3,
        "html": "나이마다 1위에 동그라미",
-       "kind": ""
+       "kind": "",
+       "show": "b: *돈 | 40 | 40 // 가족 | 15 | 15 // 건강 | 10 | 10 // 여가 | 35 | 35"
       },
       {
        "at": 3.41,
        "html": "20대 돈, 40대 가족, 70대 건강",
-       "kind": ""
+       "kind": "",
+       "show": "r: 20대 | *돈* 40% // 40대 | *가족* 40% // 70대 | *건강* 55%"
       },
       {
        "at": 7.26,
        "html": "같은 도시인데 1위가 다르다",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 같은 것 | 때, 도시 // 다른 것 | 행복의 기준"
       },
       {
        "at": 11.08,
        "html": "② 여가 35 → 10 → 5 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "b: 20대 | 35 | 35% // 40대 | 10 | 10% // *70대 | 5 | 5%"
       },
       {
        "at": 13.79,
        "html": "⑤ 70대 55% = 건강 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "b: 돈 | 15 | 15% // 가족 | 25 | 25% // *건강 | 55 | 55% // 여가 | 5 | 5%"
       },
       {
        "at": 18.03,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ 20대, 40대, 70대가 가장 많이 고른 것은 서로 다르다. // > 돈, 가족, 건강으로 모두 다르다."
       }
      ]
     },
@@ -2677,27 +3086,32 @@
       {
        "at": 0.3,
        "html": "갑: 기도, 성지 → 종교",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. 갑의 기준에는 종교가 영향을 주었다. // > 기도와 성지를 말했다."
       },
       {
        "at": 5.0,
        "html": "을: 말할 자유 → 정치",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x ㄴ. 을의 기준에는 지형과 기후가 영향을 주었다. // > 말할 자유가 없는 정치 상황의 영향이다."
       },
       {
        "at": 10.51,
        "html": "병: 먼 병원 → 의료 시설",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. 병에게는 의료 시설을 갖추는 일이 행복의 조건이다. // > 가까운 병원을 바란다."
       },
       {
        "at": 13.92,
        "html": "ㄹ. 같은 정책 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄹ. 세 사람에게 똑같은 정책을 펴면 모두 같은 만큼 행복해진다. // > 바라는 것이 달라 필요한 정책도 다르다."
       },
       {
        "at": 16.8,
        "html": "ㄱ, ㄷ 정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ // x ㄹ"
       }
      ]
     },
@@ -2709,27 +3123,32 @@
       {
        "at": 0.3,
        "html": "돈 → 여행 → 즐거움 → 행복",
-       "kind": ""
+       "kind": "",
+       "show": "f: 돈 // 여행 // 즐거움 // 행복"
       },
       {
        "at": 3.71,
        "html": "돈은 여행을 위한 수단 ○",
-       "kind": ""
+       "kind": "",
+       "show": "v: 돈 | 수단 // 여행 | 돈의 목적"
       },
       {
        "at": 5.88,
        "html": "화살표의 끝 = 행복",
-       "kind": ""
+       "kind": "",
+       "show": "f: 더 물어도 // 다른 까닭이 없다 // 행복이 마지막 목적"
       },
       {
        "at": 8.74,
        "html": "즐거움 → 행복 ○, 행복 → 즐거움 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: o 즐거움 → 행복 | 행복을 위해 // x 행복 → 즐거움 | 거꾸로 된 말"
       },
       {
        "at": 13.07,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ③ 행복은 즐거움을 얻기 위한 수단이다. // > 목적과 수단이 뒤바뀌었다."
       }
      ]
     }
@@ -2748,32 +3167,38 @@
       {
        "at": 0.3,
        "html": "온도 → 센서 → 전기 신호",
-       "kind": ""
+       "kind": "",
+       "show": "f: 온실의 온도 // 온도 센서 // 전기 신호"
       },
       {
        "at": 6.36,
        "html": "온도 = 연속 = 아날로그",
-       "kind": "key"
+       "kind": "key",
+       "show": "w: 온도 | 3"
       },
       {
        "at": 10.31,
        "html": "ㄴ. 디지털 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄴ. 온실의 온도는 끊어진 값으로만 변하는 디지털 신호이다. // > 연속으로 변하는 아날로그 신호이다."
       },
       {
        "at": 12.84,
        "html": "변환 장치 → 0과 1",
-       "kind": ""
+       "kind": "",
+       "show": "f: 전기 신호 // 변환 장치 // 0과 1"
       },
       {
        "at": 16.39,
        "html": "ㄷ. 저장, 전송이 쉽다 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. ㉡은 저장하고 보내기 쉽다. // > 디지털 신호의 좋은 점이다."
       },
       {
        "at": 20.28,
        "html": "ㄱ, ㄷ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ"
       }
      ]
     },
@@ -2785,27 +3210,32 @@
       {
        "at": 0.3,
        "html": "A 간격 넓음 / B 간격 촘촘",
-       "kind": ""
+       "kind": "",
+       "show": "b: A | 10 | 1초에 10번 // *B | 40 | 1초에 40번"
       },
       {
        "at": 4.02,
        "html": "B가 원래 신호에 가깝다",
-       "kind": ""
+       "kind": "",
+       "show": "v: A | 드문드문 → 멀다 // B | 촘촘 → 가깝다"
       },
       {
        "at": 8.32,
        "html": "많이 읽으면 자료도 많다",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 읽은 값이 많다 // 저장할 자료도 많다"
       },
       {
        "at": 12.51,
        "html": "② 빠짐없이? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ② A와 B는 모두 원래 신호를 빠짐없이 담는다. // > 읽은 값 사이의 정보는 사라진다."
       },
       {
        "at": 15.97,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ⑤ 같은 시간 동안 저장한 자료의 양은 B가 A보다 많다. // > 1초에 40번과 10번이다."
       }
      ]
     },
@@ -2817,27 +3247,32 @@
       {
        "at": 0.3,
        "html": "3. 비접촉 체온계 → 적외선",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 비접촉 체온계는 몸에서 나오는 적외선을 느낀다."
       },
       {
        "at": 4.3,
        "html": "광센서로 느낀다 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 비접촉 체온계는 몸에서 나오는 적외선을 느낀다. // > 광센서로 적외선을 받아들인다."
       },
       {
        "at": 8.68,
        "html": "4. 전기 신호 → 빛, 소리?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 센서는 전기 신호를 받아 빛과 소리로 바꾸는 장치이다."
       },
       {
        "at": 10.98,
        "html": "빛, 온도 → 전기 신호",
-       "kind": ""
+       "kind": "",
+       "show": "f: 빛, 온도 // 센서 // 전기 신호"
       },
       {
        "at": 14.68,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 센서는 전기 신호를 받아 빛과 소리로 바꾸는 장치이다. // > 여러 신호를 받아 전기 신호로 바꾼다."
       }
      ]
     },
@@ -2849,22 +3284,26 @@
       {
        "at": 0.3,
        "html": "간격을 촘촘하게",
-       "kind": ""
+       "kind": "",
+       "show": "f: 더 촘촘하게 읽는다 // 달라지는 것 두 가지"
       },
       {
        "at": 3.49,
        "html": "좋은 점: 원래 신호에 가깝다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 좋은 점 | *원래 신호에 가깝다*"
       },
       {
        "at": 6.94,
        "html": "나쁜 점: 자료가 늘어난다",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 좋은 점 | 원래 신호에 가깝다 // 나쁜 점 | *자료의 양이 늘어난다*"
       },
       {
        "at": 10.53,
        "html": "좋은 점 하나, 나쁜 점 하나",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "v: 화질을 높이면 | 더 또렷하다 // 그 대신 | 용량이 커진다"
       }
      ]
     },
@@ -2876,27 +3315,32 @@
       {
        "at": 0.3,
        "html": "14℃ → 01",
-       "kind": ""
+       "kind": "",
+       "show": "r: 14℃ | 10 이상 20 미만 → *01*"
       },
       {
        "at": 4.13,
        "html": "26℃ → 10",
-       "kind": ""
+       "kind": "",
+       "show": "r: 14℃ | 01 // 26℃ | 20 이상 30 미만 → *10*"
       },
       {
        "at": 6.27,
        "html": "35℃ → 11",
-       "kind": ""
+       "kind": "",
+       "show": "r: 14℃ | 01 // 26℃ | 10 // 35℃ | *11*"
       },
       {
        "at": 8.61,
        "html": "11℃도 19℃도 모두 01",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 11℃ | 01 // 19℃ | 01"
       },
       {
        "at": 14.19,
        "html": "01 10 11 정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ 01 10 11 // > 세 온도가 모두 규칙에 맞는다."
       }
      ]
     },
@@ -2908,27 +3352,32 @@
       {
        "at": 0.3,
        "html": "적외선도 빛 → 광센서",
-       "kind": ""
+       "kind": "",
+       "show": "r: 적외선 | 눈에 보이지 않는 *빛* // 센서 | 광센서"
       },
       {
        "at": 3.16,
        "html": "ㄱ. 자동문 = 광센서 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. 자동문에는 광센서가 쓰인다. // > 적외선은 빛의 한 종류이다."
       },
       {
        "at": 6.89,
        "html": "ㄴ. 가스 → 화학 센서 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x ㄴ. 가스 경보기에는 압력 센서가 쓰인다. // > 가스는 화학 센서가 느낀다."
       },
       {
        "at": 11.4,
        "html": "ㄷ. 빛 → 전기 신호 → 밝기 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. 휴대 전화는 둘레의 빛을 전기 신호로 바꾼 뒤 밝기를 조절한다. // > 센서가 빛을 전기 신호로 바꾼다."
       },
       {
        "at": 15.76,
        "html": "ㄱ, ㄷ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ"
       }
      ]
     },
@@ -2940,32 +3389,38 @@
       {
        "at": 0.3,
        "html": "자료의 양 = 횟수 × 자릿수",
-       "kind": ""
+       "kind": "",
+       "show": "e: 자료의 양 ;; *횟수 × 자릿수*"
       },
       {
        "at": 3.33,
        "html": "A: 4만 × 16 = 64만",
-       "kind": ""
+       "kind": "",
+       "show": "e: 40,000 × 16 ;; *64만 자리*"
       },
       {
        "at": 5.87,
        "html": "B: 2만 × 8 = 16만",
-       "kind": ""
+       "kind": "",
+       "show": "e: 20,000 × 8 ;; *16만 자리*"
       },
       {
        "at": 8.21,
        "html": "A는 B의 4배",
-       "kind": "key"
+       "kind": "key",
+       "show": "b: *A | 64 | 64만 // B | 16 | 16만"
       },
       {
        "at": 13.1,
        "html": "B 10초 = 160만",
-       "kind": ""
+       "kind": "",
+       "show": "e: 16만 × 10초 ;; *160만 자리*"
       },
       {
        "at": 16.22,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② B로 10초를 저장하면 160만 자리가 된다. // > 16만×10=160만"
       }
      ]
     }
@@ -2984,32 +3439,38 @@
       {
        "at": 0.3,
        "html": "이름은 바뀐 뒤의 소리로",
-       "kind": ""
+       "kind": "",
+       "show": "f: 앞의 소리 // 바뀐 뒤의 소리 // 이름"
       },
       {
        "at": 4.07,
        "html": "ㄴ, ㅁ, ㅇ → 비음화",
-       "kind": ""
+       "kind": "",
+       "show": "r: ㄴ | 비음화 // ㅁ | 비음화 // ㅇ | 비음화"
       },
       {
        "at": 7.26,
        "html": "ㄹ → 유음화",
-       "kind": ""
+       "kind": "",
+       "show": "r: ㄴ ㅁ ㅇ | 비음화 // ㄹ | *유음화*"
       },
       {
        "at": 8.56,
        "html": "난로 → 날로",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 난로 → 날로 ;; <ㄴ|ㄹ> 로 바뀌었다"
       },
       {
        "at": 11.49,
        "html": "밥물 비음화, 신라 유음화",
-       "kind": ""
+       "kind": "",
+       "show": "r: 밥물 | *밤*물 → 비음화 // 신라 | *실*라 → 유음화"
       },
       {
        "at": 16.85,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ 난로[날로] – 유음화 // > ㄴ이 ㄹ로 바뀌었다."
       }
      ]
     },
@@ -3021,32 +3482,38 @@
       {
        "at": 0.3,
        "html": "끝소리 규칙 + 비음화",
-       "kind": ""
+       "kind": "",
+       "show": "r: 하나 | 끝소리 규칙 // 둘 | 비음화"
       },
       {
        "at": 3.54,
        "html": "꽃망울",
-       "kind": ""
+       "kind": "",
+       "show": "s: 꽃망울"
       },
       {
        "at": 5.41,
        "html": "ㅊ → ㄷ",
-       "kind": ""
+       "kind": "",
+       "show": "s: 꽃 → 꼳 ;; 받침 <ㅊ|ㄷ>"
       },
       {
        "at": 8.31,
        "html": "ㄷ → ㄴ (ㅁ 앞에서)",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 꼳망울 → *꼰망울* ;; 받침 <ㄷ|ㄴ>"
       },
       {
        "at": 11.66,
        "html": "국민: ㄱ → ㅇ 한 번뿐",
-       "kind": ""
+       "kind": "",
+       "show": "v: 꽃망울 | 두 번 바뀐다 // 국민 | 한 번만 바뀐다"
       },
       {
        "at": 15.35,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 꽃망울[꼰망울] // > ㅊ → ㄷ → ㄴ"
       }
      ]
     },
@@ -3058,32 +3525,38 @@
       {
        "at": 0.3,
        "html": "바뀐 것인가, 없어진 것인가",
-       "kind": ""
+       "kind": "",
+       "show": "v: 교체 | 다른 소리로 바뀐다 // 탈락 | 소리가 없어진다"
       },
       {
        "at": 3.99,
        "html": "종로 ㄹ → ㄴ",
-       "kind": ""
+       "kind": "",
+       "show": "s: 종로 → *종노* ;; <ㄹ|ㄴ>"
       },
       {
        "at": 6.52,
        "html": "독립 ㄹ → ㄴ, ㄱ → ㅇ",
-       "kind": ""
+       "kind": "",
+       "show": "s: 독립 → *동닙* ;; <ㄹ|ㄴ> 그리고 <ㄱ|ㅇ>"
       },
       {
        "at": 8.83,
        "html": "칼날 ㄴ → ㄹ",
-       "kind": ""
+       "kind": "",
+       "show": "s: 칼날 → *칼랄* ;; <ㄴ|ㄹ>"
       },
       {
        "at": 11.48,
        "html": "모두 교체 → 개수 그대로",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 종로 | 교체 // 독립 | 교체 두 번 // 칼날 | 교체"
       },
       {
        "at": 15.49,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ⑤ ㉠~㉢은 모두 음운의 개수가 하나씩 줄었다. // > 개수는 그대로이다."
       }
      ]
     },
@@ -3095,22 +3568,26 @@
       {
        "at": 0.3,
        "html": "낱말 → [난말]",
-       "kind": ""
+       "kind": "",
+       "show": "v: 글자 | 낱말 // 소리 | 난말"
       },
       {
        "at": 4.67,
        "html": "① 끝소리 규칙 ㅌ → ㄷ",
-       "kind": ""
+       "kind": "",
+       "show": "s: 낱 → 낟 ;; 받침 <ㅌ|ㄷ>"
       },
       {
        "at": 8.0,
        "html": "② 비음화 ㄷ → ㄴ",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 낟말 → *난말* ;; 받침 <ㄷ|ㄴ>"
       },
       {
        "at": 11.94,
        "html": "낱말 → [낟말] → [난말]",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "f: 낱말 // 끝소리 규칙: 낟말 // 비음화: 난말"
       }
      ]
     }
@@ -3129,32 +3606,38 @@
       {
        "at": 0.3,
        "html": "앞에 꾸밀 말? 뒤에 빠진 것?",
-       "kind": ""
+       "kind": "",
+       "show": "f: 앞에 꾸밀 말이 있나 // 뒤에 빠진 것이 있나"
       },
       {
        "at": 5.63,
        "html": "① where + 완전한 문장 ○",
-       "kind": ""
+       "kind": "",
+       "show": "s: a small {bakery} *where* [the owner never throws away old bread]"
       },
       {
        "at": 8.28,
        "html": "③ whose kitchen ○",
-       "kind": ""
+       "kind": "",
+       "show": "s: his {grandmother}, *whose kitchen* never produced any waste"
       },
       {
        "at": 11.17,
        "html": "⑤ but ( ) he tells them is ~",
-       "kind": ""
+       "kind": "",
+       "show": "s: but {which} [he tells them ____] is always the same"
       },
       {
        "at": 16.14,
        "html": "꾸밀 말 ✕ 빠진 것 ○ → what",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 꾸밀 말 | 없음 // 빠진 것 | 있음"
       },
       {
        "at": 18.74,
        "html": "정답 ⑤ which → what",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: but <which|what> he tells them is always the same"
       }
      ]
     },
@@ -3166,27 +3649,32 @@
       {
        "at": 0.3,
        "html": "여덟 명 → 여덟 배? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "v: 기대 | 여덟 배의 힘 // 실제 | less force"
       },
       {
        "at": 4.25,
        "html": "노력이 안 보인다",
-       "kind": ""
+       "kind": "",
+       "show": "s: each person’s effort becomes *invisible* inside the group"
       },
       {
        "at": 8.87,
        "html": "hold back = 힘을 덜 쓰다",
-       "kind": ""
+       "kind": "",
+       "show": "f: hold back // 힘을 덜 쓰다"
       },
       {
        "at": 12.94,
        "html": "아무도 모르면 → 덜 하기 쉽다",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: *nobody can tell* who is working hard, it is {difficult} to hold back"
       },
       {
        "at": 17.76,
        "html": "정답 ④ difficult → easy",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: it is <difficult|easy> to hold back a little"
       }
      ]
     },
@@ -3198,27 +3686,32 @@
       {
        "at": 0.3,
        "html": "음악: 쉼표가 모양을 준다",
-       "kind": ""
+       "kind": "",
+       "show": "s: *Rests* give a melody its shape."
       },
       {
        "at": 4.31,
        "html": "말하기: 멈추면 조용해진다",
-       "kind": ""
+       "kind": "",
+       "show": "s: They *stop for a second* before an important word."
       },
       {
        "at": 8.35,
        "html": "공통점 = 침묵의 힘",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 음악의 쉼표 + 말하기의 멈춤 // 침묵의 힘"
       },
       {
        "at": 11.58,
        "html": "④ Speak More ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ Speak More, and People Will Listen"
       },
       {
        "at": 14.78,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ① Silence: What Gives Sound Its Meaning"
       }
      ]
     },
@@ -3230,27 +3723,32 @@
       {
        "at": 0.3,
        "html": "산책이 더 낫다 → 왜?",
-       "kind": ""
+       "kind": "",
+       "show": "s: the better choice is to *go for a walk*"
       },
       {
        "at": 4.93,
        "html": "(C) one wrong idea",
-       "kind": ""
+       "kind": "",
+       "show": "s: (C) ... loosen our grip on *the one wrong idea*"
       },
       {
        "at": 8.87,
        "html": "(B) that idea = 그 잘못된 생각",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: (C) ... {the one wrong idea} we keep repeating ;; (B) With *that idea* out of the way"
       },
       {
        "at": 14.28,
        "html": "(A) 떠오른 답 → 공책",
-       "kind": ""
+       "kind": "",
+       "show": "s: (B) One of them may *suddenly fit* the problem. ;; (A) This is why it helps to carry a {small notebook}."
       },
       {
        "at": 18.39,
        "html": "정답 ⑤ (C)-(B)-(A)",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "o: C | the one wrong idea // B | that idea = 그 잘못된 생각 // A | 떠오른 답을 공책에"
       }
      ]
     }
@@ -3269,27 +3767,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(<i>a</i> − 2)<i>x</i> + (<i>b</i> + 1) = 0</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "어떤 <span class=nb><span class=m><i>x</i></span>를</span> 넣어도 성립 :: he: <span class=nb><span class=m>(<i>a</i> − 2)<i>x</i> + (<i>b</i> + 1) = 0</span></span>"
       },
       {
        "at": 4.0,
        "html": "계수도 0, 상수항도 0",
-       "kind": "key"
+       "kind": "key",
+       "show": "계수도 0, 상수항도 0 :: he: *<span class=nb><span class=m>(<i>a</i> − 2)</span></span>*<span class=nb><span class=m><i>x</i> +  </span></span>*<span class=nb><span class=m>(<i>b</i> + 1)</span></span>*<span class=nb><span class=m> = 0</span></span>"
       },
       {
        "at": 8.71,
        "html": "<span class=nb><span class=m><i>a</i> − 2 = 0</span></span> → <span class=nb><span class=m><i>a</i> = 2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "앞에서 :: he: <span class=nb><span class=m><i>a</i> − 2 = 0</span></span> ;; *<span class=nb><span class=m><i>a</i> = 2</span></span>*"
       },
       {
        "at": 10.51,
        "html": "<span class=nb><span class=m><i>b</i> + 1 = 0</span></span> → <span class=nb><span class=m><i>b</i> = −1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "뒤에서 :: he: <span class=nb><span class=m><i>b</i> + 1 = 0</span></span> ;; *<span class=nb><span class=m><i>b</i> = −1</span></span>*"
       },
       {
        "at": 12.9,
        "html": "<span class=nb><span class=m>2 + (−1) = 1</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>2 + (−1)</span></span> ;; *<span class=nb><span class=m>1</span></span>*"
       }
      ]
     },
@@ -3301,27 +3804,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(<i>x</i> + 1)(<i>x</i> + <i>a</i>)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "왼쪽을 전개한다 :: he: <span class=nb><span class=m>(<i>x</i> + 1)(<i>x</i> + <i>a</i>)</span></span>"
       },
       {
        "at": 3.16,
        "html": "<span class=nb><span class=m>=<i>x</i><sup>2</sup> + (<i>a</i> + 1)<i>x</i> + <i>a</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "전개하면 :: he: <span class=nb><span class=m>(<i>x</i> + 1)(<i>x</i> + <i>a</i>)</span></span> ;; <span class=nb><span class=m><i>x</i><sup>2</sup> + (<i>a</i> + 1)<i>x</i> + <i>a</i></span></span>"
       },
       {
        "at": 7.1,
        "html": "<span class=nb><span class=m><i>a</i> = 3</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "상수항부터 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> + (<i>a</i> + 1)<i>x</i> +  </span></span>*<span class=nb><span class=m><i>a</i></span></span>* ;; <span class=nb><span class=m><i>x</i><sup>2</sup> + <i>bx</i> +  </span></span>*<span class=nb><span class=m>3</span></span>* ;; <span class=nb><span class=m><i>a</i> = 3</span></span>"
       },
       {
        "at": 11.65,
        "html": "<span class=nb><span class=m><i>b</i> = <i>a</i> + 1 = 4</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i></span>의</span> 계수 :: he: <span class=nb><span class=m><i>b</i> = <i>a</i> + 1</span></span> ;; *<span class=nb><span class=m><i>b</i> = 4</span></span>*"
       },
       {
        "at": 14.41,
        "html": "<span class=nb><span class=m>3 + 4 = 7</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>3 + 4</span></span> ;; *<span class=nb><span class=m>7</span></span>*"
       }
      ]
     },
@@ -3333,32 +3841,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> + 2<i>x</i> + 5 = (<i>x</i> − 1)<sup>2</sup> + <i>a</i>(<i>x</i> − 1) + <i>b</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "전개하지 않고 수를 넣는다 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> + 2<i>x</i> + 5</span></span> ;; <span class=nb><span class=m>(<i>x</i> − 1)<sup>2</sup> + <i>a</i>(<i>x</i> − 1) + <i>b</i></span></span>"
       },
       {
        "at": 3.75,
        "html": "<span class=nb><span class=m><i>x</i> = 1</span>을</span> 넣는다",
-       "kind": "key"
+       "kind": "key",
+       "show": "괄호가 사라지는 수 :: he: <span class=nb><span class=m><i>x</i> − 1 = 0</span></span> ;; *<span class=nb><span class=m><i>x</i> = 1</span></span>*"
       },
       {
        "at": 6.9,
        "html": "<span class=nb><span class=m>1 + 2 + 5 = <i>b</i></span></span> → <span class=nb><span class=m><i>b</i> = 8</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "1을 넣으면 :: he: <span class=nb><span class=m>1 + 2 + 5 = <i>b</i></span></span> ;; *<span class=nb><span class=m><i>b</i> = 8</span></span>*"
       },
       {
        "at": 10.38,
        "html": "<span class=nb><span class=m><i>x</i> = 0</span></span> → <span class=nb><span class=m>5 = 1 − <i>a</i> + 8</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "0을 넣으면 :: he: <span class=nb><span class=m>5 = 1 − <i>a</i> + 8</span></span>"
       },
       {
        "at": 12.42,
        "html": "<span class=nb><span class=m><i>a</i> = 4</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "정리하면 :: he: <span class=nb><span class=m>5 = 9 − <i>a</i></span></span> ;; *<span class=nb><span class=m><i>a</i> = 4</span></span>*"
       },
       {
        "at": 14.79,
        "html": "<span class=nb><span class=m>4 + 8 = 12</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>4 + 8</span></span> ;; *<span class=nb><span class=m>12</span></span>*"
       }
      ]
     },
@@ -3370,32 +3884,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> + 3<i>x</i> − 2 = <i>a</i>(<i>x</i> − 1)<sup>2</sup> + <i>b</i>(<i>x</i> − 1) + <i>c</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "모르는 수가 셋 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> + 3<i>x</i> − 2</span></span> ;; <span class=nb><span class=m><i>a</i>(<i>x</i> − 1)<sup>2</sup> + <i>b</i>(<i>x</i> − 1) + <i>c</i></span></span>"
       },
       {
        "at": 4.25,
        "html": "<span class=nb><span class=m><i>a</i> = 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>x</i><sup>2</sup></span>의</span> 계수 :: he: <span class=nb><span class=m>1 = <i>a</i></span></span> ;; *<span class=nb><span class=m><i>a</i> = 1</span></span>*"
       },
       {
        "at": 7.67,
        "html": "<span class=nb><span class=m><i>x</i> = 1</span></span> → <span class=nb><span class=m><i>c</i> = 2</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "1을 넣으면 :: he: <span class=nb><span class=m>1 + 3 − 2 = <i>c</i></span></span> ;; *<span class=nb><span class=m><i>c</i> = 2</span></span>*"
       },
       {
        "at": 14.31,
        "html": "<span class=nb><span class=m><i>x</i> = 0</span></span> → <span class=nb><span class=m>−2 = 1 − <i>b</i> + 2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "0을 넣으면 :: he: <span class=nb><span class=m>−2 = 1 − <i>b</i> + 2</span></span>"
       },
       {
        "at": 18.04,
        "html": "<span class=nb><span class=m><i>b</i> = 5</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "정리하면 :: he: <span class=nb><span class=m>−2 = 3 − <i>b</i></span></span> ;; *<span class=nb><span class=m><i>b</i> = 5</span></span>*"
       },
       {
        "at": 20.52,
        "html": "<span class=nb><span class=m>1 + 2 × 5 + 3 × 2 = 17</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>1 + 2 × 5 + 3 × 2</span></span> ;; *<span class=nb><span class=m>17</span></span>*"
       }
      ]
     },
@@ -3407,32 +3927,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(<i>x</i> + 2)<sup>3</sup> = <i>a</i><sub>0</sub> + <i>a</i><sub>1</sub><i>x</i> + <i>a</i><sub>2</sub><i>x</i><sup>2</sup> + <i>a</i><sub>3</sub><i>x</i><sup>3</sup></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "전개하지 않는다 :: he: <span class=nb><span class=m>(<i>x</i> + 2)<sup>3</sup></span></span> ;; <span class=nb><span class=m><i>a</i><sub>0</sub> + <i>a</i><sub>1</sub><i>x</i> + <i>a</i><sub>2</sub><i>x</i><sup>2</sup> + <i>a</i><sub>3</sub><i>x</i><sup>3</sup></span></span>"
       },
       {
        "at": 3.26,
        "html": "<span class=nb><span class=m><i>x</i> = 1</span></span> → 모든 계수의 합",
-       "kind": ""
+       "kind": "",
+       "show": "1을 넣으면 :: he: <span class=nb><span class=m><i>x</i> = 1</span></span> ;; <span class=nb><span class=m><i>a</i><sub>0</sub> + <i>a</i><sub>1</sub> + <i>a</i><sub>2</sub> + <i>a</i><sub>3</sub></span></span>"
       },
       {
        "at": 6.38,
        "html": "<span class=nb><span class=m>3<sup>3</sup> = 27</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "모든 계수의 합 :: he: <span class=nb><span class=m>(1 + 2)<sup>3</sup></span></span> ;; <span class=nb><span class=m>3<sup>3</sup> =  </span></span>*<span class=nb><span class=m>27</span></span>*"
       },
       {
        "at": 9.42,
        "html": "구하는 것은 <span class=nb><span class=m><i>a</i><sub>1</sub></span>부터</span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "<span class=nb><span class=m><i>a</i><sub>0</sub></span>은</span> 빼야 한다 :: he: <span class=nb><span class=m><i>a</i><sub>0</sub> +  </span></span>*<span class=nb><span class=m><i>a</i><sub>1</sub> + <i>a</i><sub>2</sub> + <i>a</i><sub>3</sub></span></span>*"
       },
       {
        "at": 12.94,
        "html": "<span class=nb><span class=m><i>x</i> = 0</span></span> → <span class=nb><span class=m><i>a</i><sub>0</sub> = 2<sup>3</sup> = 8</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "0을 넣으면 :: he: <span class=nb><span class=m><i>x</i> = 0</span></span> ;; <span class=nb><span class=m><i>a</i><sub>0</sub> = 2<sup>3</sup> =  </span></span>*<span class=nb><span class=m>8</span></span>*"
       },
       {
        "at": 15.99,
        "html": "<span class=nb><span class=m>27 − 8 = 19</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>27 − 8</span></span> ;; *<span class=nb><span class=m>19</span></span>*"
       }
      ]
     },
@@ -3444,32 +3970,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m>(2<i>k</i> + 1)<i>x</i> − (<i>k</i> − 1)<i>y</i> − 5<i>k</i> − 4 = 0</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>k</i></span>의</span> 값에 관계없이 :: he: <span class=nb><span class=m>(2<i>k</i> + 1)<i>x</i> − (<i>k</i> − 1)<i>y</i></span></span> ;; <span class=nb><span class=m>−5<i>k</i> − 4 = 0</span></span>"
       },
       {
        "at": 4.64,
        "html": "<span class=nb><span class=m><i>k</i></span>로</span> 묶는다",
-       "kind": "key"
+       "kind": "key",
+       "show": "<span class=nb><span class=m><i>k</i></span>로</span> 묶는다 :: hv: x <span class=nb><span class=m><i>x</i></span></span>, <span class=nb><span class=m><i>y</i></span>로</span> | 묶지 않는다 // o <span class=nb><span class=m><i>k</i></span>로</span> | 묶는다"
       },
       {
        "at": 7.76,
        "html": "<span class=nb><span class=m><i>k</i>(2<i>x</i> − <i>y</i> − 5) + (<i>x</i> + <i>y</i> − 4) = 0</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나누면 :: he: <span class=nb><span class=m><i>k</i></span></span>*<span class=nb><span class=m>(2<i>x</i> − <i>y</i> − 5)</span></span>* ;; <span class=nb><span class=m> + </span></span>*<span class=nb><span class=m>(<i>x</i> + <i>y</i> − 4)</span></span>*<span class=nb><span class=m> = 0</span></span>"
       },
       {
        "at": 11.42,
        "html": "<span class=nb><span class=m>2<i>x</i> − <i>y</i> = 5</span></span>, <span class=nb><span class=m><i>x</i> + <i>y</i> = 4</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "두 괄호가 모두 0 :: he: <span class=nb><span class=m>2<i>x</i> − <i>y</i> = 5</span></span> ;; <span class=nb><span class=m><i>x</i> + <i>y</i> = 4</span></span>"
       },
       {
        "at": 15.23,
        "html": "<span class=nb><span class=m><i>x</i> = 3</span></span>, <span class=nb><span class=m><i>y</i> = 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "더하면 :: he: <span class=nb><span class=m>3<i>x</i> = 9</span></span> ;; *<span class=nb><span class=m><i>x</i> = 3</span></span>, <span class=nb><span class=m><i>y</i> = 1</span></span>*"
       },
       {
        "at": 19.59,
        "html": "<span class=nb><span class=m>3<sup>2</sup> + 1<sup>2</sup> = 10</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>3<sup>2</sup> + 1<sup>2</sup></span></span> ;; *<span class=nb><span class=m>10</span></span>*"
       }
      ]
     }
@@ -3488,27 +4020,32 @@
       {
        "at": 0.3,
        "html": "갑: 이성, 온 생애",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | *이성*, *온 생애* → 아리스토텔레스"
       },
       {
        "at": 7.15,
        "html": "을: 쾌락을 골라서 택한다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 아리스토텔레스 // 을 | *쾌락을 골라서* → 에피쿠로스"
       },
       {
        "at": 11.1,
        "html": "③ 모든 욕구를 없앤다? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ③ 을: 마음의 평온을 얻으려면 모든 욕구를 남김없이 없애야 한다. // > 배고픔을 채우는 것처럼 꼭 필요한 욕구는 채워야 한다."
       },
       {
        "at": 16.2,
        "html": "뒤에 더 큰 즐거움이 오면 고통을 견딘다",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 지금 | 작은 고통 // 나중 | 더 큰 즐거움"
       },
       {
        "at": 23.27,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ 을: 나중의 더 큰 쾌락을 위해 지금의 고통을 견디는 것이 나을 수 있다. // > 뒤따르는 쾌락이 더 크면 지금의 고통을 견디는 것이 나을 수 있다."
       }
      ]
     },
@@ -3520,27 +4057,32 @@
       {
        "at": 0.3,
        "html": "갑: 어진 마음 → 유교",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | *어진 마음*을 넓힌다 → 유교"
       },
       {
        "at": 3.86,
        "html": "을: 붙잡으려 하니 괴롭다 → 불교",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 유교 // 을 | *붙잡으려* 하니 괴롭다 → 불교"
       },
       {
        "at": 6.97,
        "html": "병: 억지로 하지 않음 → 도가",
-       "kind": ""
+       "kind": "",
+       "show": "r: 갑 | 유교 // 을 | 불교 // 병 | *억지로 하지 않는다* → 도가"
       },
       {
        "at": 9.77,
        "html": "③ 촘촘한 제도 = 도가 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x ③ 병: 예절과 제도를 촘촘히 세워야 백성이 편안하다. // > 억지로 세운 제도를 비판한다."
       },
       {
        "at": 14.55,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 을: 집착을 버리고 깨달으면 괴로움에서 벗어날 수 있다. // > ‘붙잡으려 하니 괴롭다’와 맞는다."
       }
      ]
     },
@@ -3552,27 +4094,32 @@
       {
        "at": 0.3,
        "html": "3. 모든 욕구를 남김없이?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 에피쿠로스는 모든 욕구를 남김없이 채워야 행복하다고 했다."
       },
       {
        "at": 3.99,
        "html": "꼭 필요한 욕구만 → ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x 3. 에피쿠로스는 모든 욕구를 남김없이 채워야 행복하다고 했다. // > 꼭 필요한 욕구만 채우고 절제하라고 했다."
       },
       {
        "at": 7.91,
        "html": "4. 꾸준한 실천",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 아리스토텔레스는 한 번의 착한 행동보다 꾸준한 실천을 중요하게 여겼다."
       },
       {
        "at": 10.1,
        "html": "덕은 습관으로",
-       "kind": ""
+       "kind": "",
+       "show": "f: 한 번의 행동 // 되풀이하는 습관 // 몸에 밴 덕"
       },
       {
        "at": 13.84,
        "html": "3번 ✕, 4번 ○",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o 4. 아리스토텔레스는 한 번의 착한 행동보다 꾸준한 실천을 중요하게 여겼다. // > 덕은 습관으로 몸에 밴다고 보았다."
       }
      ]
     },
@@ -3584,22 +4131,26 @@
       {
        "at": 0.3,
        "html": "같은 점: 마음의 평온",
-       "kind": ""
+       "kind": "",
+       "show": "v: 에피쿠로스 | 마음의 평온 // 스토아 | 마음의 평온"
       },
       {
        "at": 4.29,
        "html": "에피쿠로스: 욕구를 줄인다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 에피쿠로스 | *꼭 필요한 욕구만* 채운다"
       },
       {
        "at": 8.8,
        "html": "스토아: 이성, 받아들인다",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 에피쿠로스 | 꼭 필요한 욕구만 // 스토아 | *이성*으로 *받아들인다*"
       },
       {
        "at": 14.81,
        "html": "욕구의 절제 ↔ 이성과 받아들임",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "v: 에피쿠로스 | 욕구의 절제 // 스토아 | 이성과 받아들임"
       }
      ]
     },
@@ -3611,32 +4162,38 @@
       {
        "at": 0.3,
        "html": "빵과 물이면 넉넉하다",
-       "kind": ""
+       "kind": "",
+       "show": "s: *빵과 물*이면 넉넉하다"
       },
       {
        "at": 3.02,
        "html": "마음에 불안이 없는 것 = 쾌락",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 넘치는 즐거움 | 참된 쾌락이 아니다 // o 불안이 없는 마음 | 참된 쾌락"
       },
       {
        "at": 6.48,
        "html": "에피쿠로스",
-       "kind": ""
+       "kind": "",
+       "show": "r: 꼭 필요한 욕구 | 채운다 // 불안 | 없앤다 // 사상가 | *에피쿠로스*"
       },
       {
        "at": 8.5,
        "html": "쾌락을 버려라 ✕ → 바르게 골라라 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: x 쾌락을 버려라 | 아니다 // o 바르게 골라라 | 꼭 필요한가"
       },
       {
        "at": 14.36,
        "html": "④ 운명을 받아들임 → 스토아 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ 정해진 운명이니 이성으로 받아들이십시오. // > 스토아학파의 생각이다."
       },
       {
        "at": 18.07,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ① 그 욕구가 꼭 필요한 것인지 살펴 불안을 덜어 내십시오. // > 불안이 없는 상태를 참된 쾌락으로 본다."
       }
      ]
     },
@@ -3648,37 +4205,44 @@
       {
        "at": 0.3,
        "html": "뜻대로 안 되는 것: 날씨, 평판",
-       "kind": ""
+       "kind": "",
+       "show": "r: 뜻대로 안 됨 | *날씨*, *남의 평판*"
       },
       {
        "at": 4.1,
        "html": "뜻대로 되는 것: 생각, 태도",
-       "kind": ""
+       "kind": "",
+       "show": "r: 뜻대로 안 됨 | 날씨, 평판 // 뜻대로 됨 | *생각*, *태도*"
       },
       {
        "at": 7.36,
        "html": "스토아학파",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 바꿀 수 없는 일은 받아들인다 // 내 생각과 태도를 다스린다 // 마음의 평온"
       },
       {
        "at": 10.02,
        "html": "ㄱ. 비를 탓하지 않는다 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. 비가 와서 소풍이 미루어졌다면, 비를 탓하지 않고 마음을 다스려야 한다. // > 날씨는 내 뜻대로 되지 않는 일이다."
       },
       {
        "at": 13.75,
        "html": "ㄴ. 감정대로 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄴ. 기쁨과 분노가 이끄는 대로 행동해야 마음이 편안하다. // > 감정에 휘둘리지 않아야 한다고 본다."
       },
       {
        "at": 16.69,
        "html": "ㄷ. 이성으로 받아들임 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. 이성으로 자연의 이치를 받아들이면 평온한 삶에 이를 수 있다. // > 이성에 따르는 삶이 평온하다고 본다."
       },
       {
        "at": 20.24,
        "html": "ㄱ, ㄷ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ"
       }
      ]
     },
@@ -3690,32 +4254,38 @@
       {
        "at": 0.3,
        "html": "칸의 이름을 먼저 본다",
-       "kind": ""
+       "kind": "",
+       "show": "v: 멀리할 것 | 버리거나 줄일 것 // 이룰 것 | 살면서 힘쓸 것"
       },
       {
        "at": 4.63,
        "html": "유교: 인과 예 ○",
-       "kind": ""
+       "kind": "",
+       "show": "r: 유교 | 나만 위하는 마음 → *인과 예*"
       },
       {
        "at": 7.1,
        "html": "불교: 집착 버리고 깨달음 ○",
-       "kind": ""
+       "kind": "",
+       "show": "r: 불교 | 집착 → *깨달음*"
       },
       {
        "at": 10.5,
        "html": "도가: 자연 그대로가 좋다",
-       "kind": ""
+       "kind": "",
+       "show": "r: 도가 | 억지로 꾸밈 → *자연 그대로의 소박함*"
       },
       {
        "at": 13.8,
        "html": "멀리할 것 칸에 있다 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: x 멀리할 것 | 소박함 // o 이룰 것 | 소박함"
       },
       {
        "at": 18.23,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ④ ㉣ // > 이룰 것에 들어갈 말이다."
       }
      ]
     }
@@ -3734,27 +4304,32 @@
       {
        "at": 0.3,
        "html": "팽창 → 온도 ↓",
-       "kind": ""
+       "kind": "",
+       "show": "f: A 양성자와 중성자 // B 헬륨 원자핵 // C 원자 (가장 차갑다)"
       },
       {
        "at": 6.5,
        "html": "C. 원자가 생김 → 빛이 곧게",
-       "kind": ""
+       "kind": "",
+       "show": "f: 전자가 원자핵에 붙잡힌다 // 원자가 생긴다 // 빛이 곧게 나아간다"
       },
       {
        "at": 11.78,
        "html": "양성자 = 수소 원자핵",
-       "kind": "key"
+       "kind": "key",
+       "show": "e: 양성자 1개 ;; *수소 원자핵*"
       },
       {
        "at": 16.95,
        "html": "A에서 이미 수소 원자핵 ○",
-       "kind": ""
+       "kind": "",
+       "show": "f: A 수소 원자핵 // B 헬륨 원자핵"
       },
       {
        "at": 21.02,
        "html": "ㄴ, ㄷ 정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // o ㄷ"
       }
      ]
     },
@@ -3766,32 +4341,38 @@
       {
        "at": 0.3,
        "html": "양성자 14, 중성자 2",
-       "kind": ""
+       "kind": "",
+       "show": "p: 양성자 | 14 // 중성자 | 2"
       },
       {
        "at": 5.3,
        "html": "헬륨 원자핵 1개",
-       "kind": ""
+       "kind": "",
+       "show": "p: 양성자 | 2 // 중성자 | 2"
       },
       {
        "at": 8.53,
        "html": "14 − 2 = 12",
-       "kind": ""
+       "kind": "",
+       "show": "p: 남은 양성자 | 12 // 헬륨 원자핵 | 1"
       },
       {
        "at": 11.89,
        "html": "질량: 헬륨 1개 = 4",
-       "kind": "key"
+       "kind": "key",
+       "show": "b: 양성자 1개 | 1 | 1 // *헬륨 원자핵 1개 | 4 | 4"
       },
       {
        "at": 15.71,
        "html": "12 : 4 = 3 : 1",
-       "kind": ""
+       "kind": "",
+       "show": "b: 수소 (1 × 12) | 12 | 12 // *헬륨 (4 × 1) | 4 | 4"
       },
       {
        "at": 19.27,
        "html": "12개, 3 : 1 정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ① 12개, 3 : 1 // > 12개가 남고 12 : 4이다."
       }
      ]
     },
@@ -3803,27 +4384,32 @@
       {
        "at": 0.3,
        "html": "3. 팽창 → 온도, 밀도 ↓",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 우주가 팽창할수록 온도와 밀도가 낮아진다."
       },
       {
        "at": 3.52,
        "html": "3번 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 우주가 팽창할수록 온도와 밀도가 낮아진다. // > 그래서 입자가 모여 원자핵과 원자가 되었다."
       },
       {
        "at": 7.15,
        "html": "4. 원자가 생긴 뒤 빛은?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 원자가 만들어진 뒤 빛은 곧게 나아갈 수 없게 되었다."
       },
       {
        "at": 9.48,
        "html": "전자가 붙잡혀 빛이 곧게",
-       "kind": ""
+       "kind": "",
+       "show": "f: 전자가 붙잡힌다 // 길이 열린다 // 빛이 곧게 나아간다"
       },
       {
        "at": 14.32,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 원자가 만들어진 뒤 빛은 곧게 나아갈 수 없게 되었다. // > 전자가 원자핵에 붙잡혀 빛이 곧게 나아가게 되었다."
       }
      ]
     },
@@ -3835,27 +4421,32 @@
       {
        "at": 0.3,
        "html": "그전: 자유로운 전자",
-       "kind": ""
+       "kind": "",
+       "show": "p: 원자핵 | 6 // 떠도는 전자 | 6"
       },
       {
        "at": 4.17,
        "html": "빛이 전자에 막힌다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 빛이 나아간다 // 전자에 부딪친다 // 곧게 가지 못한다"
       },
       {
        "at": 6.8,
        "html": "전자가 원자핵에 붙잡힘",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 우주가 식는다 // 전자가 원자핵에 붙잡힌다 // 원자가 생긴다"
       },
       {
        "at": 10.94,
        "html": "빛이 곧게 → 우주 배경 복사",
-       "kind": ""
+       "kind": "",
+       "show": "f: 빛이 곧게 나아간다 // 우주 배경 복사"
       },
       {
        "at": 14.49,
        "html": "전에는 막힘 → 뒤에는 곧게",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "r: 전에는 | 전자가 돌아다녀 빛이 *막혔다* // 뒤에는 | 전자가 붙잡혀 빛이 *곧게* 나아갔다"
       }
      ]
     },
@@ -3867,27 +4458,32 @@
       {
        "at": 0.3,
        "html": "(가) 전자가 따로 돌아다님",
-       "kind": ""
+       "kind": "",
+       "show": "p: 원자핵 | 3 // 떠도는 전자 | 3"
       },
       {
        "at": 4.48,
        "html": "(나) 전자가 붙잡힘 = 원자",
-       "kind": ""
+       "kind": "",
+       "show": "f: 원자핵 + 전자 // 원자"
       },
       {
        "at": 8.14,
        "html": "빛이 곧게 → 우주 배경 복사 ○",
-       "kind": ""
+       "kind": "",
+       "show": "f: 길이 열린다 // 빛이 곧게 나아간다 // 우주 배경 복사"
       },
       {
        "at": 12.96,
        "html": "붙잡혔다 = 식었다",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 우주가 식는다 // 전자가 붙잡힌다"
       },
       {
        "at": 17.35,
        "html": "ㄱ, ㄴ, ㄷ 정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // o ㄷ"
       }
      ]
     },
@@ -3899,27 +4495,32 @@
       {
        "at": 0.3,
        "html": "어느 은하나 약 3 : 1",
-       "kind": ""
+       "kind": "",
+       "show": "b: *가 수소 | 75 | 75 // 가 헬륨 | 25 | 25 // *나 수소 | 74 | 74 // 나 헬륨 | 26 | 26"
       },
       {
        "at": 2.76,
        "html": "멀리 있어도 비율이 같다",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 가 | 75 : 25 // 나 | 74 : 26 // 다 | 76 : 24"
       },
       {
        "at": 6.05,
        "html": "우주 초기에 함께 만들어졌다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 우주 초기에 함께 만들어졌다 // 우주 전체로 퍼졌다 // 비율이 비슷하다"
       },
       {
        "at": 10.0,
        "html": "④ 질량이지 개수가 아니다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ 헬륨 원자의 개수가 수소 원자의 3분의 1임을 보여 준다. // > 질량의 비율이다. 개수로는 약 12 : 1이다."
       },
       {
        "at": 13.69,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ① 우주 초기에 만들어진 수소와 헬륨이 우주 전체에 퍼졌다는 설명을 뒷받침한다. // > 빅뱅 우주론의 예측과 맞는다."
       }
      ]
     },
@@ -3931,27 +4532,32 @@
       {
        "at": 0.3,
        "html": "헬륨 1개 = 양성자 2 + 중성자 2",
-       "kind": ""
+       "kind": "",
+       "show": "p: 양성자 | 2 // 중성자 | 2"
       },
       {
        "at": 4.6,
        "html": "중성자 8 ÷ 2 = 헬륨 4개",
-       "kind": ""
+       "kind": "",
+       "show": "p: 중성자 | 8 // 헬륨 원자핵 | 4"
       },
       {
        "at": 7.84,
        "html": "쓰인 양성자: 4 × 2 = 8",
-       "kind": "key"
+       "kind": "key",
+       "show": "e: 4 × 2 ;; *양성자 8개*"
       },
       {
        "at": 11.38,
        "html": "24 − 8 = 16",
-       "kind": ""
+       "kind": "",
+       "show": "p: 처음 양성자 | 24 // 남은 양성자 | 16"
       },
       {
        "at": 14.52,
        "html": "수소 16, 헬륨 4 정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ 수소 16개, 헬륨 4개 // > 8÷2=4, 24−8=16"
       }
      ]
     }
@@ -3970,27 +4576,32 @@
       {
        "at": 0.3,
        "html": "(가) 오백 년 왕업, 눈물",
-       "kind": ""
+       "kind": "",
+       "show": "s: (가) 오백 년 *왕업*이 … *눈물*"
       },
       {
        "at": 4.04,
        "html": "(나) 오백 년 도읍지, 꿈",
-       "kind": ""
+       "kind": "",
+       "show": "s: 오백 년 *도읍지*를 … 태평연월이 *꿈*이런가"
       },
       {
        "at": 7.73,
        "html": "사라진 왕조 → 덧없음",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: (가) | 눈물짓는다 // (나) | 꿈이었나 탄식한다"
       },
       {
        "at": 12.87,
        "html": "산천만 보면 함정",
-       "kind": ""
+       "kind": "",
+       "show": "v: 산천 | 옛날 그대로 // 사람 | 간 데 없다"
       },
       {
        "at": 18.38,
        "html": "정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ③ 지난 왕조의 자취를 보며 덧없음을 느끼고 있다. // > ‘오백 년’, ‘눈물겨워’, ‘꿈이런가’"
       }
      ]
     },
@@ -4002,27 +4613,32 @@
       {
        "at": 0.3,
        "html": "화자 편인가, 맞은편인가",
-       "kind": ""
+       "kind": "",
+       "show": "v: 화자의 편 | 닮고 싶은 것 // 맞은편 | 견뎌야 할 것"
       },
       {
        "at": 3.87,
        "html": "낙락장송 = 닮고 싶은 것",
-       "kind": ""
+       "kind": "",
+       "show": "v: 화자의 편 | 낙락장송 // 맞은편 | ?"
       },
       {
        "at": 7.0,
        "html": "백설 = 견뎌야 할 시련",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 화자의 편 | 낙락장송 // 맞은편 | 백설"
       },
       {
        "at": 10.35,
        "html": "흰색 = 깨끗함? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "v: x 흰색 = 깨끗함 | 색만 본 풀이 // o 백설 = 시련 | 온 세상을 덮었다"
       },
       {
        "at": 13.42,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ② (다)의 ‘백설’은 화자가 닮고자 하는 깨끗한 마음을 뜻한다. // > 닮고자 하는 것은 소나무이다."
       }
      ]
     },
@@ -4034,27 +4650,32 @@
       {
        "at": 0.3,
        "html": "단종을 다시 세우려다 죽음",
-       "kind": ""
+       "kind": "",
+       "show": "f: 단종을 다시 세우려 함 // 성삼문의 죽음"
       },
       {
        "at": 3.99,
        "html": "백설이 가득한 때 = 어려운 때",
-       "kind": ""
+       "kind": "",
+       "show": "s: *백설*이 만건곤할 제"
       },
       {
        "at": 6.75,
        "html": "독야청청하리라",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: 독야청청하*리라*"
       },
       {
        "at": 10.58,
        "html": "낙락장송 = 변치 않는 마음",
-       "kind": ""
+       "kind": "",
+       "show": "r: 낙락장송 | 푸른 소나무 // 뜻 | *변치 않는 마음*"
       },
       {
        "at": 13.61,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ④ ‘낙락장송’은 어려움 속에서도 변치 않으려는 화자의 다짐을 담은 말이군. // > 푸른 소나무가 절개를 나타낸다."
       }
      ]
     },
@@ -4066,22 +4687,26 @@
       {
        "at": 0.3,
        "html": "산천은 의구하되",
-       "kind": ""
+       "kind": "",
+       "show": "s: *산천*은 의구하되 / 인걸은 간 데 없다"
       },
       {
        "at": 3.93,
        "html": "인걸은 간 데 없다",
-       "kind": ""
+       "kind": "",
+       "show": "s: 산천은 의구하되 / *인걸*은 간 데 없다"
       },
       {
        "at": 7.33,
        "html": "그대로 ↔ 사라짐",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 산천 | 그대로 있다 // 인걸 | 사라지고 없다"
       },
       {
        "at": 10.93,
        "html": "차이 + 덧없다는 안타까움",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: 자연은 *그대로*인데 사람은 *사라져*, 덧없음에서 오는 *안타까움*을 느낀다."
       }
      ]
     }
@@ -4100,32 +4725,38 @@
       {
        "at": 0.3,
        "html": "요일별 규칙으로 하나씩",
-       "kind": ""
+       "kind": "",
+       "show": "f: 주어와 동사 // 분사 // 관계사 // to부정사"
       },
       {
        "at": 3.18,
        "html": "① [How much ~ a meal] depends ○",
-       "kind": ""
+       "kind": "",
+       "show": "s: *How much people enjoy a meal* {depends} on more than the food"
       },
       {
        "at": 7.11,
        "html": "② served: 내어지는 쪽 ○",
-       "kind": ""
+       "kind": "",
+       "show": "s: A {dessert} *served* on a heavy plate"
       },
       {
        "at": 10.06,
        "html": "④ owners (who understand this)",
-       "kind": ""
+       "kind": "",
+       "show": "s: Restaurant owners [who understand this] {avoiding} thin plastic forks"
       },
       {
        "at": 14.93,
        "html": "문장의 동사가 없다!",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 주어 | Restaurant owners // 동사 | 어디에?"
       },
       {
        "at": 18.69,
        "html": "정답 ④ avoiding → avoid",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: Restaurant owners [who understand this] <avoiding|avoid> thin plastic forks"
       }
      ]
     },
@@ -4137,32 +4768,38 @@
       {
        "at": 0.3,
        "html": "모두 기억하면 = 짐",
-       "kind": ""
+       "kind": "",
+       "show": "s: a memory that kept everything would be a *burden*"
       },
       {
        "at": 4.42,
        "html": "② 답 백 개가 겨룬다 → harder ○",
-       "kind": ""
+       "kind": "",
+       "show": "s: {a hundred old answers} would compete with *the right one*"
       },
       {
        "at": 10.65,
        "html": "쓸모없는 것을 버린다",
-       "kind": ""
+       "kind": "",
+       "show": "s: By *letting go of details* that no longer matter"
       },
       {
        "at": 14.19,
        "html": "beyond reach = 손이 안 닿는",
-       "kind": ""
+       "kind": "",
+       "show": "s: the brain keeps useful facts {beyond} reach"
       },
       {
        "at": 17.6,
        "html": "쓸모 있는 것은 손 닿는 곳에!",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 쓸모없는 것 | 놓아 보낸다 // 쓸모 있는 것 | 손 닿는 곳에"
       },
       {
        "at": 21.68,
        "html": "정답 ③ beyond → within",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: the brain keeps useful facts <beyond|within> reach"
       }
      ]
     },
@@ -4174,27 +4811,32 @@
       {
        "at": 0.3,
        "html": "잎 = 눈에 보이는 것",
-       "kind": ""
+       "kind": "",
+       "show": "v: 잎 the leaves | what could be seen // 뿌리 the roots | what keeps a habit alive"
       },
       {
        "at": 6.27,
        "html": "뿌리 = 습관을 살리는 것",
-       "kind": ""
+       "kind": "",
+       "show": "f: 정한 시간 // 짧은 거리 // 비 오는 날의 계획"
       },
       {
        "at": 10.19,
        "html": "잎만 칠한다",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: *painting the leaves* while {the roots are dry}"
       },
       {
        "at": 15.0,
        "html": "④ 일찍 포기 = 결과일 뿐",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ giving up before we can see any result"
       },
       {
        "at": 17.89,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② caring about appearance instead of what supports a habit"
       }
      ]
     },
@@ -4206,27 +4848,32 @@
       {
        "at": 0.3,
        "html": "This extra work",
-       "kind": ""
+       "kind": "",
+       "show": "s: *This extra work* is a kind of first review."
       },
       {
        "at": 4.81,
        "html": "decide ~ and put ~",
-       "kind": ""
+       "kind": "",
+       "show": "s: they have to {decide} which points matter and {put them in their own words}"
       },
       {
        "at": 9.9,
        "html": "뒤: Thanks to it",
-       "kind": "key"
+       "kind": "key",
+       "show": "s: This extra work is a kind of {first review}. ;; Thanks to *it*, the main ideas already look familiar"
       },
       {
        "at": 18.19,
        "html": "③ But 함정",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ③ 뒤에 가서야 그 노력이 나온다"
       },
       {
        "at": 21.3,
        "html": "정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: put them in their own words. (④) ;; *This extra work* is a kind of first review. ;; Thanks to it"
       }
      ]
     }
@@ -4245,22 +4892,26 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>P</i>(<i>x</i>) = <i>x</i><sup>3</sup> + <i>x</i><sup>2</sup> − 5</span></span> ÷ <span class=nb><span class=m>(<i>x</i> − 2)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나머지만 물었다 :: he: <span class=nb><span class=m><i>P</i>(<i>x</i>) = <i>x</i><sup>3</sup> + <i>x</i><sup>2</sup> − 5</span></span> ;; ÷ <span class=nb><span class=m>(<i>x</i> − 2)</span></span>"
       },
       {
        "at": 3.99,
        "html": "<span class=nb><span class=m><i>x</i> − 2 = 0</span></span> → <span class=nb><span class=m><i>x</i> = 2</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "넣는 수 :: he: <span class=nb><span class=m><i>x</i> − 2 = 0</span></span> ;; *<span class=nb><span class=m><i>x</i> = 2</span></span>*"
       },
       {
        "at": 7.97,
        "html": "<span class=nb><span class=m>2<sup>3</sup> = 8</span></span>, <span class=nb><span class=m>2<sup>2</sup> = 4</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "2를 넣으면 :: hr: <span class=nb><span class=m><i>x</i><sup>3</sup></span></span> | <span class=nb><span class=m>2<sup>3</sup> = 8</span></span> // <span class=nb><span class=m><i>x</i><sup>2</sup></span></span> | <span class=nb><span class=m>2<sup>2</sup> = 4</span></span>"
       },
       {
        "at": 10.75,
        "html": "<span class=nb><span class=m><i>P</i>(2) = 8 + 4 − 5 = 7</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m><i>P</i>(2) = 8 + 4 − 5</span></span> ;; *<span class=nb><span class=m>7</span></span>*"
       }
      ]
     },
@@ -4272,22 +4923,26 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>P</i>(<i>x</i>) = 2<i>x</i><sup>3</sup> + <i>x</i> − 5</span></span> ÷ <span class=nb><span class=m>(<i>x</i> + 1)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "무엇을 넣을까 :: he: <span class=nb><span class=m><i>P</i>(<i>x</i>) = 2<i>x</i><sup>3</sup> + <i>x</i> − 5</span></span> ;; ÷ <span class=nb><span class=m>(<i>x</i> + 1)</span></span>"
       },
       {
        "at": 2.59,
        "html": "<span class=nb><span class=m><i>x</i> + 1 = 0</span></span> → <span class=nb><span class=m><i>x</i> = −1</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "넣는 수 :: he: <span class=nb><span class=m><i>x</i> + 1 = 0</span></span> ;; *<span class=nb><span class=m><i>x</i> = −1</span></span>*"
       },
       {
        "at": 5.61,
        "html": "<span class=nb><span class=m>2 × (−1)<sup>3</sup> = −2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "앞의 항 :: he: <span class=nb><span class=m>2 × (−1)<sup>3</sup></span></span> ;; *<span class=nb><span class=m>−2</span></span>*"
       },
       {
        "at": 10.47,
        "html": "<span class=nb><span class=m><i>P</i>(−1) = −2 − 1 − 5 = −8</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m><i>P</i>(−1) = −2 − 1 − 5</span></span> ;; *<span class=nb><span class=m>−8</span></span>*"
       }
      ]
     },
@@ -4299,27 +4954,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>3</sup> + <i>ax</i> − 6</span>이</span> <span class=nb><span class=m><i>x</i> − 2</span>로</span> 나누어떨어진다",
-       "kind": ""
+       "kind": "",
+       "show": "말을 식으로 바꾼다 :: he: <span class=nb><span class=m><i>x</i><sup>3</sup> + <i>ax</i> − 6</span></span> ;; <span class=nb><span class=m><i>x</i> − 2</span>로</span> 나누어떨어진다"
       },
       {
        "at": 3.27,
        "html": "나머지 0 → <span class=nb><span class=m><i>P</i>(2) = 0</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "나머지가 0 :: hf: 나누어떨어진다 // 나머지가 0 // <span class=nb><span class=m><i>P</i>(2) = 0</span></span>"
       },
       {
        "at": 6.07,
        "html": "<span class=nb><span class=m>8 + 2<i>a</i> − 6 = 0</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "2를 넣으면 :: he: <span class=nb><span class=m>2<sup>3</sup> + 2<i>a</i> − 6 = 0</span></span> ;; <span class=nb><span class=m>8 + 2<i>a</i> − 6 = 0</span></span>"
       },
       {
        "at": 8.61,
        "html": "<span class=nb><span class=m>2<i>a</i> = −2</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "숫자를 옮기면 :: he: <span class=nb><span class=m>2 + 2<i>a</i> = 0</span></span> ;; <span class=nb><span class=m>2<i>a</i> = −2</span></span>"
       },
       {
        "at": 11.9,
        "html": "<span class=nb><span class=m><i>a</i> = −1</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: *<span class=nb><span class=m><i>a</i> = −1</span></span>*"
       }
      ]
     },
@@ -4331,27 +4991,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>x</i><sup>3</sup> − <i>ax</i> + 5</span></span> ÷ <span class=nb><span class=m>(<i>x</i> + 2)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나머지가 3 :: he: <span class=nb><span class=m><i>x</i><sup>3</sup> − <i>ax</i> + 5</span></span> ;; ÷ <span class=nb><span class=m>(<i>x</i> + 2)</span></span>, 나머지 <span class=nb><span class=m>3</span></span>"
       },
       {
        "at": 3.39,
        "html": "<span class=nb><span class=m><i>x</i> + 2 = 0</span></span> → <span class=nb><span class=m><i>x</i> = −2</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "넣는 수 :: he: <span class=nb><span class=m><i>x</i> + 2 = 0</span></span> ;; *<span class=nb><span class=m><i>x</i> = −2</span></span>*"
       },
       {
        "at": 6.86,
        "html": "<span class=nb><span class=m>(−2)<sup>3</sup> − <i>a</i>(−2) + 5 = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "<span class=nb><span class=m><i>P</i>(−2) = 3</span></span> :: he: <span class=nb><span class=m>(−2)<sup>3</sup> − <i>a</i>(−2) + 5 = 3</span></span>"
       },
       {
        "at": 10.18,
        "html": "<span class=nb><span class=m>−8 + 2<i>a</i> + 5 = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "정리하면 :: he: <span class=nb><span class=m>−8 + 2<i>a</i> + 5 = 3</span></span>"
       },
       {
        "at": 14.43,
        "html": "<span class=nb><span class=m>2<i>a</i> = 6</span></span> → <span class=nb><span class=m><i>a</i> = 3</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>2<i>a</i> = 6</span></span> ;; *<span class=nb><span class=m><i>a</i> = 3</span></span>*"
       }
      ]
     },
@@ -4363,32 +5028,38 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>P</i>(1) = 4</span></span>, <span class=nb><span class=m><i>P</i>(3) = 10</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나머지정리로 바꾼다 :: hv: <span class=nb><span class=m><i>x</i> − 1</span>로</span> 나눈 나머지 | <span class=nb><span class=m><i>P</i>(1) = 4</span></span> // <span class=nb><span class=m><i>x</i> − 3</span>으로</span> 나눈 나머지 | <span class=nb><span class=m><i>P</i>(3) = 10</span></span>"
       },
       {
        "at": 4.77,
        "html": "<span class=nb><span class=m><i>x</i><sup>2</sup> − 4<i>x</i> + 3 = (<i>x</i> − 1)(<i>x</i> − 3)</span></span>",
-       "kind": "key"
+       "kind": "key",
+       "show": "두 일차식의 곱 :: he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 4<i>x</i> + 3</span></span> ;; *<span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − 3)</span></span>*"
       },
       {
        "at": 9.04,
        "html": "<span class=nb><span class=m><i>R</i>(<i>x</i>) = <i>ax</i> + <i>b</i></span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "나머지는 일차 이하 :: he: <span class=nb><span class=m><i>R</i>(<i>x</i>) = <i>ax</i> + <i>b</i></span></span>"
       },
       {
        "at": 14.12,
        "html": "<span class=nb><span class=m><i>a</i> + <i>b</i> = 4</span></span>, <span class=nb><span class=m>3<i>a</i> + <i>b</i> = 10</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "두 식 :: he: <span class=nb><span class=m><i>R</i>(1) = 4</span></span> → <span class=nb><span class=m><i>a</i> + <i>b</i> = 4</span></span> ;; <span class=nb><span class=m><i>R</i>(3) = 10</span></span> → <span class=nb><span class=m>3<i>a</i> + <i>b</i> = 10</span></span>"
       },
       {
        "at": 16.91,
        "html": "<span class=nb><span class=m><i>a</i> = 3</span></span>, <span class=nb><span class=m><i>b</i> = 1</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "빼면 :: he: <span class=nb><span class=m>2<i>a</i> = 6</span></span> ;; *<span class=nb><span class=m><i>a</i> = 3</span></span>, <span class=nb><span class=m><i>b</i> = 1</span></span>*"
       },
       {
        "at": 20.42,
        "html": "<span class=nb><span class=m><i>R</i>(5) = 3 × 5 + 1 = 16</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m><i>R</i>(5) = 3 × 5 + 1</span></span> ;; *<span class=nb><span class=m>16</span></span>*"
       }
      ]
     },
@@ -4400,27 +5071,32 @@
       {
        "at": 0.3,
        "html": "<span class=nb><span class=m><i>P</i>(1) = 1</span></span>, <span class=nb><span class=m><i>P</i>(2) = 2</span></span>, <span class=nb><span class=m><i>P</i>(3) = 3</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "넣은 수와 나온 수가 같다 :: hr: <span class=nb><span class=m><i>x</i> = 1</span></span> | <span class=nb><span class=m><i>P</i>(1) = 1</span></span> // <span class=nb><span class=m><i>x</i> = 2</span></span> | <span class=nb><span class=m><i>P</i>(2) = 2</span></span> // <span class=nb><span class=m><i>x</i> = 3</span></span> | <span class=nb><span class=m><i>P</i>(3) = 3</span></span>"
       },
       {
        "at": 4.09,
        "html": "<span class=nb><span class=m><i>P</i>(<i>x</i>) − <i>x</i> = 0</span></span> (<span class=nb><span class=m><i>x</i> = 1</span></span>, 2, 3)",
-       "kind": "key"
+       "kind": "key",
+       "show": "<span class=nb><span class=m><i>x</i></span>를</span> 빼면 모두 0 :: hr: <span class=nb><span class=m><i>x</i> = 1</span></span> | <span class=nb><span class=m><i>P</i>(1) − 1 = 0</span></span> // <span class=nb><span class=m><i>x</i> = 2</span></span> | <span class=nb><span class=m><i>P</i>(2) − 2 = 0</span></span> // <span class=nb><span class=m><i>x</i> = 3</span></span> | <span class=nb><span class=m><i>P</i>(3) − 3 = 0</span></span>"
       },
       {
        "at": 8.97,
        "html": "<span class=nb><span class=m><i>P</i>(<i>x</i>) − <i>x</i> = (<i>x</i> − 1)(<i>x</i> − 2)(<i>x</i> − 3)</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "인수 세 개 :: he: <span class=nb><span class=m><i>P</i>(<i>x</i>) − <i>x</i></span></span> ;; *<span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − 2)(<i>x</i> − 3)</span></span>*"
       },
       {
        "at": 14.21,
        "html": "<span class=nb><span class=m><i>P</i>(5) − 5 = 4 × 3 × 2 = 24</span></span>",
-       "kind": ""
+       "kind": "",
+       "show": "5를 넣으면 :: he: <span class=nb><span class=m><i>P</i>(5) − 5</span></span> ;; <span class=nb><span class=m>4 × 3 × 2 =  </span></span>*<span class=nb><span class=m>24</span></span>*"
       },
       {
        "at": 17.71,
        "html": "<span class=nb><span class=m><i>P</i>(5) = 24 + 5 = 29</span></span>",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "정답 :: he: <span class=nb><span class=m>24 + 5</span></span> ;; *<span class=nb><span class=m>29</span></span>*"
       }
      ]
     }
@@ -4439,32 +5115,38 @@
       {
        "at": 0.3,
        "html": "처음: 소득 ↑ 만족 ↑",
-       "kind": ""
+       "kind": "",
+       "show": "g: 1980 2 4.1 // 1990 8 5.8 // !2000 18 6.7 // 2010 30 6.8 // 2020 42 6.8"
       },
       {
        "at": 5.27,
        "html": "2010 → 2020: 만족 그대로",
-       "kind": ""
+       "kind": "",
+       "show": "g: 1980 2 4.1 // 1990 8 5.8 // 2000 18 6.7 // !2010 30 6.8 // !2020 42 6.8"
       },
       {
        "at": 10.82,
        "html": "이스털린의 역설 ㄴ ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 소득 | 2010~2020년에 늘었다 // 만족도 | 6.8점 그대로"
       },
       {
        "at": 15.17,
        "html": "ㄱ. 언제나 같은 크기? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "b: 1980~1990 | 1.7 | +1.7점 // *1990~2000 | 0.9 | +0.9점 // 2000~2010 | 0.1 | +0.1점"
       },
       {
        "at": 19.7,
        "html": "ㄷ. 소득 이외의 조건 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. 2020년 이후 만족도를 높이려면 소득 이외의 조건도 살펴야 한다. // > 소득만으로는 더 높아지지 않는다."
       },
       {
        "at": 24.08,
        "html": "ㄴ, ㄷ 정답 ④",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // o ㄷ"
       }
      ]
     },
@@ -4476,27 +5158,32 @@
       {
        "at": 0.3,
        "html": "(가) 살 곳 (나) 생계 (다) 참여",
-       "kind": ""
+       "kind": "",
+       "show": "r: (가) | 살 곳 // (나) | 생계 // (다) | *참여*"
       },
       {
        "at": 5.24,
        "html": "①②③④ 문제와 대책이 맞음",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ① 녹지, 버스 노선 // o ② 실업 급여, 직업 교육 // o ③ 주민이 정하는 예산 // o ④ 주거와 복지"
       },
       {
        "at": 8.56,
        "html": "⑤ 시민 단체의 활동을 줄인다?",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x ⑤ (다): 정책을 빨리 정하도록 시민 단체의 활동을 줄인다. // > 민주주의에 필요한 참여를 막는다."
       },
       {
        "at": 12.98,
        "html": "빨리 정한다 ≠ 좋은 대책",
-       "kind": ""
+       "kind": "",
+       "show": "v: 빨리 정한다 | 좋아 보인다 // 문제를 푼다 | 좋은 대책이다"
       },
       {
        "at": 17.67,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ⑤ (다): 정책을 빨리 정하도록 시민 단체의 활동을 줄인다. // > 민주주의에 필요한 참여를 막는다."
       }
      ]
     },
@@ -4508,27 +5195,32 @@
       {
        "at": 0.3,
        "html": "3. 같은 비율로 계속?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 이스털린의 역설에 따르면 소득이 늘수록 행복도 같은 비율로 계속 커진다."
       },
       {
        "at": 3.77,
        "html": "어느 수준부터는 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: x 3. 이스털린의 역설에 따르면 소득이 늘수록 행복도 같은 비율로 계속 커진다. // > 어느 수준부터는 비례하여 커지지 않는다고 본다."
       },
       {
        "at": 8.49,
        "html": "4. 시민의 참여",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 시민의 참여가 활발해지면 정책에 시민의 뜻이 반영되어 행복에 도움이 된다."
       },
       {
        "at": 12.48,
        "html": "민주주의 = 행복의 조건",
-       "kind": ""
+       "kind": "",
+       "show": "f: 시민의 참여 // 정책에 담긴 시민의 뜻 // 행복한 삶의 조건"
       },
       {
        "at": 15.83,
        "html": "3번 ✕, 4번 ○",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o 4. 시민의 참여가 활발해지면 정책에 시민의 뜻이 반영되어 행복에 도움이 된다. // > 민주주의는 행복한 삶의 조건이다."
       }
      ]
     },
@@ -4540,27 +5232,32 @@
       {
        "at": 0.3,
        "html": "소득은 행복과 아무 관계가 없다?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 소득은 행복과 *아무 관계가 없다*?"
       },
       {
        "at": 3.27,
        "html": "1980 → 2000: 소득 ↑ 만족 ↑",
-       "kind": ""
+       "kind": "",
+       "show": "g: !1980 2 4.1 // 1990 8 5.8 // !2000 18 6.7 // 2010 30 6.8 // 2020 42 6.8"
       },
       {
        "at": 7.99,
        "html": "아무 관계가 없다 ✕",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: x 아무 관계가 없다 | 그래프와 다르다 // o 함께 높아진 때가 있다 | 1980~2000년"
       },
       {
        "at": 11.83,
        "html": "역설 = 어느 수준 뒤의 이야기",
-       "kind": ""
+       "kind": "",
+       "show": "g: 1980 2 4.1 // 1990 8 5.8 // 2000 18 6.7 // !2010 30 6.8 // !2020 42 6.8"
       },
       {
        "at": 15.36,
        "html": "연도 + 함께 높아짐",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "s: *1980년에서 2000년까지*는 소득이 늘면서 만족도도 *함께 높아졌다*."
       }
      ]
     },
@@ -4572,27 +5269,32 @@
       {
        "at": 0.3,
        "html": "소득 1위: 갑 / 만족도 1위: 을",
-       "kind": ""
+       "kind": "",
+       "show": "b: *갑 소득 | 9 | 9 // 을 소득 | 6 | 6 // 갑 만족도 | 5 | 5 // *을 만족도 | 8 | 8"
       },
       {
        "at": 3.87,
        "html": "소득이 높아도 만족도가 낮다",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 갑 | 소득 *9* → 만족도 5 // 을 | 소득 6 → 만족도 *8*"
       },
       {
        "at": 8.94,
        "html": "갑의 약점: 시민 참여 3",
-       "kind": ""
+       "kind": "",
+       "show": "b: 정주 환경 | 8 | 8 // 소득 | 9 | 9 // *시민 참여 | 3 | 3"
       },
       {
        "at": 13.19,
        "html": "③ 을이 모두 1위? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "b: 갑 환경 | 8 | 8 // *을 환경 | 7 | 7 // 갑 소득 | 9 | 9 // *을 소득 | 6 | 6"
       },
       {
        "at": 16.73,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ⑤ 갑과 을을 견주면 소득만으로 만족도를 설명하기 어렵다. // > 소득은 갑이 3점 높고 만족도는 을이 3점 높다."
       }
      ]
     },
@@ -4604,32 +5306,38 @@
       {
        "at": 0.3,
        "html": "적어 본다 = 돌아봄",
-       "kind": ""
+       "kind": "",
+       "show": "r: 저녁마다 | 하루를 *돌아보며 적는다* // 이름 | 성찰"
       },
       {
        "at": 4.5,
        "html": "ㄴ. 도덕적 성찰 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄴ. A가 저녁마다 적는 일은 도덕적 성찰이다. // > 스스로를 돌아보았다."
       },
       {
        "at": 6.7,
        "html": "돌아봄 → 행동으로 = 실천",
-       "kind": "key"
+       "kind": "key",
+       "show": "f: 돌아본다 (성찰) // 그릇을 씻고 청소를 돕는다 (실천)"
       },
       {
        "at": 12.65,
        "html": "ㄱ. 돈 이야기 없음 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄱ. A의 행동은 경제적 안정을 얻으려는 것이다. // > 돈이나 일자리와 관계가 없다."
       },
       {
        "at": 15.56,
        "html": "ㄹ. 마음이 가벼워졌다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄹ. 남을 돕는 일은 돕는 사람의 행복을 줄인다. // > A는 마음이 가벼워졌다고 했다."
       },
       {
        "at": 19.68,
        "html": "ㄴ, ㄷ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // o ㄷ // x ㄹ"
       }
      ]
     },
@@ -4641,32 +5349,38 @@
       {
        "at": 0.3,
        "html": "1위: 일자리 52%",
-       "kind": ""
+       "kind": "",
+       "show": "b: *일자리 | 52 | 52% // 환경 | 28 | 28% // 참여 | 12 | 12% // 그 밖 | 8 | 8%"
       },
       {
        "at": 3.83,
        "html": "일자리 → 경제적 안정",
-       "kind": ""
+       "kind": "",
+       "show": "f: 일자리 // 소득이 생긴다 // 경제적 안정"
       },
       {
        "at": 6.44,
        "html": "무엇을 먼저? → 일자리",
-       "kind": "key"
+       "kind": "key",
+       "show": "v: 가장 많은 답 | 일자리 52% // 먼저 할 일 | 일자리 정책"
       },
       {
        "at": 10.45,
        "html": "④ 12%라고 없앤다? ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ④ 시민의 참여는 12%뿐이므로 주민 회의를 없앤다. // > 비율이 낮다고 필요 없는 것은 아니다."
       },
       {
        "at": 13.75,
        "html": "⑤ 28 + 12 = 40 < 52 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "b: 둘을 더하면 | 40 | 40% // *일자리 | 52 | 52%"
       },
       {
        "at": 17.32,
        "html": "정답 ①",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ① 직업 교육과 창업 지원을 늘려 경제적 안정을 돕는다. // > 가장 많은 답에 맞는 정책이다."
       }
      ]
     }
@@ -4685,32 +5399,38 @@
       {
        "at": 0.3,
        "html": "A의 선 3개 → 모두 겹침",
-       "kind": ""
+       "kind": "",
+       "show": "l: A | 20! 55! 80! // ~별빛 | 20! 35 55! 60 70 80!"
       },
       {
        "at": 6.94,
        "html": "B의 선 2개 → 모두 겹침",
-       "kind": ""
+       "kind": "",
+       "show": "l: B | 35! 70! // ~별빛 | 20 35! 55 60 70! 80"
       },
       {
        "at": 10.28,
        "html": "C의 선 3개 → 하나만",
-       "kind": "key"
+       "kind": "key",
+       "show": "l: C | 28 60! 88 // ~별빛 | 20 35 55 60! 70 80"
       },
       {
        "at": 13.23,
        "html": "ㄴ. C가 있다 ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄴ. C의 선 하나와 같은 위치에 검은 선이 있으므로 별의 대기에 C가 있다. // > C의 나머지 선 두 개가 보이지 않는다."
       },
       {
        "at": 16.58,
        "html": "ㄷ. 저온 기체가 흡수 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄷ. 별빛의 검은 선은 저온의 기체가 특정한 파장의 빛을 흡수하여 생겼다. // > 흡수 스펙트럼이 생기는 까닭이다."
       },
       {
        "at": 21.09,
        "html": "ㄱ, ㄷ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ"
       }
      ]
     },
@@ -4722,27 +5442,32 @@
       {
        "at": 0.3,
        "html": "고온의 기체 X → 밝은 선",
-       "kind": ""
+       "kind": "",
+       "show": "l: 고온의 X | 40! 70!"
       },
       {
        "at": 4.56,
        "html": "저온의 기체 X → 흡수",
-       "kind": ""
+       "kind": "",
+       "show": "l: ~저온의 X | 40! 70!"
       },
       {
        "at": 7.41,
        "html": "내보내는 자리 = 흡수하는 자리",
-       "kind": "key"
+       "kind": "key",
+       "show": "l: 고온의 X | 40! 70! // ~저온의 X | 40! 70!"
       },
       {
        "at": 11.94,
        "html": "같은 위치에 검은 선",
-       "kind": ""
+       "kind": "",
+       "show": "r: 밝은 선 | 내보낸 자리 // 검은 선 | *같은 자리*에서 흡수"
       },
       {
        "at": 15.22,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ⑤ X의 밝은 선과 같은 위치에 검은 선이 나타난다. // > 흡수 스펙트럼이다."
       }
      ]
     },
@@ -4754,27 +5479,32 @@
       {
        "at": 0.3,
        "html": "3. 한 원소도 선이 여러 개",
-       "kind": ""
+       "kind": "",
+       "show": "s: 3. 한 가지 원소도 여러 개의 선을 만들 수 있다."
       },
       {
        "at": 5.38,
        "html": "3번 ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "x: o 3. 한 가지 원소도 여러 개의 선을 만들 수 있다. // > 전자가 옮겨 갈 수 있는 에너지가 여러 가지이다."
       },
       {
        "at": 7.33,
        "html": "4. 빨간색이 더 많이 꺾인다?",
-       "kind": ""
+       "kind": "",
+       "show": "s: 4. 프리즘을 지날 때 빨간색 빛이 보라색 빛보다 많이 꺾인다."
       },
       {
        "at": 9.96,
        "html": "파장이 짧은 보라색이 더 꺾인다",
-       "kind": ""
+       "kind": "",
+       "show": "b: 빨간색 | 4 | 덜 꺾인다 // *보라색 | 7 | 더 꺾인다"
       },
       {
        "at": 12.85,
        "html": "3번 ○, 4번 ✕",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: x 4. 프리즘을 지날 때 빨간색 빛이 보라색 빛보다 많이 꺾인다. // > 파장이 짧은 보라색 빛이 더 많이 꺾인다."
       }
      ]
     },
@@ -4786,27 +5516,32 @@
       {
        "at": 0.3,
        "html": "C라고 할 수 없는 까닭",
-       "kind": ""
+       "kind": "",
+       "show": "l: C | 28 60! 88 // ~별빛 | 20 35 55 60! 70 80"
       },
       {
        "at": 4.32,
        "html": "나머지 선 두 개가 없다",
-       "kind": "key"
+       "kind": "key",
+       "show": "l: C | 28! 60 88! // ~별빛 | 20 35 55 60 70 80"
       },
       {
        "at": 8.65,
        "html": "그 선이 뜻하는 것",
-       "kind": ""
+       "kind": "",
+       "show": "l: ~별빛 | 20 35 55 60! 70 80"
       },
       {
        "at": 11.28,
        "html": "A, B 말고 다른 원소",
-       "kind": ""
+       "kind": "",
+       "show": "r: A의 선 | 20, 55, 80 자리 // B의 선 | 35, 70 자리 // 남은 선 | *다른 원소*"
       },
       {
        "at": 14.82,
        "html": "까닭 하나 + 뜻 하나",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "r: 까닭 | C의 *나머지 선 두 개*가 없다 // 뜻 | A, B 말고 *다른 원소*가 있다"
       }
      ]
     },
@@ -4818,32 +5553,38 @@
       {
        "at": 0.3,
        "html": "원소의 선이 모두 있어야 한다",
-       "kind": ""
+       "kind": "",
+       "show": "f: 선이 빠짐없이 있다 // 그 원소가 있다"
       },
       {
        "at": 4.03,
        "html": "갑: 410, 500, 650 → P ○",
-       "kind": ""
+       "kind": "",
+       "show": "l: P | 18! 45! 90! // 별 갑 | 18! 30 45! 72 90!"
       },
       {
        "at": 7.15,
        "html": "갑: 620 없음 → R ✕",
-       "kind": ""
+       "kind": "",
+       "show": "l: R | 45 81! // 별 갑 | 18 30 45 72 90"
       },
       {
        "at": 10.19,
        "html": "을: 500, 620 → R ○",
-       "kind": "key"
+       "kind": "key",
+       "show": "l: R | 45! 81! // 별 을 | 30 45! 81!"
       },
       {
        "at": 15.21,
        "html": "을: 590 없음 → Q ✕",
-       "kind": ""
+       "kind": "",
+       "show": "l: Q | 30 72! // 별 을 | 30 45 81"
       },
       {
        "at": 17.66,
        "html": "정답 ②",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: o ② 을의 대기에는 R이 있다. // > 500과 620이 모두 있다."
       }
      ]
     },
@@ -4855,32 +5596,38 @@
       {
        "at": 0.3,
        "html": "위로 = 흡수, 아래로 = 방출",
-       "kind": ""
+       "kind": "",
+       "show": "v: 위로 ↑ | 빛을 흡수 // 아래로 ↓ | 빛을 방출"
       },
       {
        "at": 4.62,
        "html": "a 위로 → 흡수 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄱ. a에서는 빛을 흡수한다. // > 에너지가 큰 곳으로 올라간다."
       },
       {
        "at": 7.52,
        "html": "b, c 아래로 → 방출 ○",
-       "kind": ""
+       "kind": "",
+       "show": "x: o ㄴ. b와 c에서는 빛을 내보낸다. // > 에너지가 작은 곳으로 내려온다."
       },
       {
        "at": 10.88,
        "html": "간격이 넓을수록 에너지가 크다",
-       "kind": "key"
+       "kind": "key",
+       "show": "b: b의 간격 | 22 | 좁다 // *c의 간격 | 54 | 넓다"
       },
       {
        "at": 16.26,
        "html": "ㄷ ✕",
-       "kind": ""
+       "kind": "",
+       "show": "x: x ㄷ. c에서 나오는 빛은 b에서 나오는 빛보다 에너지가 작다. // > c의 간격이 더 넓으므로 에너지가 크다."
       },
       {
        "at": 18.38,
        "html": "ㄱ, ㄴ 정답 ③",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ"
       }
      ]
     },
@@ -4892,27 +5639,32 @@
       {
        "at": 0.3,
        "html": "밝은 선 → 기체가 내는 빛",
-       "kind": ""
+       "kind": "",
+       "show": "l: 네온등 | 30! 52! 75!"
       },
       {
        "at": 4.33,
        "html": "색 띠 → 뜨거운 고체",
-       "kind": ""
+       "kind": "",
+       "show": "l: ~백열전구 |"
       },
       {
        "at": 7.12,
        "html": "검은 선 → 기체가 흡수",
-       "kind": ""
+       "kind": "",
+       "show": "l: ~햇빛 | 30! 52! 75!"
       },
       {
        "at": 11.29,
        "html": "선의 위치 = 원소의 이름표",
-       "kind": "key"
+       "kind": "key",
+       "show": "r: 선의 위치 | 원소마다 *다르다* // 쓰임 | 어떤 원소인지 안다"
       },
       {
        "at": 15.55,
        "html": "정답 ⑤",
-       "kind": "ans"
+       "kind": "ans",
+       "show": "x: c ⑤ 네온등의 밝은 선으로는 어떤 원소인지 알 수 없다. // > 선의 위치로 원소를 알 수 있다."
       }
      ]
     }

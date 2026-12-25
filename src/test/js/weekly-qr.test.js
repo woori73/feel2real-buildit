@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert");
 const { lineAt, nextSpeed } = require("../../main/resources/static/js/weekly_qr.js");
 
-test("칠판 줄은 목소리 시각이 되면 보인다", () => {
+test("줄은 목소리 시각이 되면 나온다", () => {
   // given
   const times = [0.3, 4, 9.5];
   // when & then
