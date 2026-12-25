@@ -1,0 +1,71 @@
+name: F2R mobile emergency operations
+run-name: F2R emergency ${{ inputs.operation }} (${{ github.actor }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Read-only status, deploy, or deploy a reviewed rollback PR'
+        required: true
+        type: choice
+        options:
+          - diagnose
+          - deploy
+          - rollback
+      reviewed_sha:
+        description: 'Full main commit SHA approved for deployment or rollback'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  diagnosis:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'diagnose'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Request the existing AWS read-only diagnosis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run prod-readonly-status.yml --ref main -f section=all
+
+  release:
+    if: github.ref == 'refs/heads/main' && (inputs.operation == 'deploy' || inputs.operation == 'rollback')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: f2r-emergency-production
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch the reviewed main commit after owner approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+          REQUEST_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REVIEWED_SHA" =~ ^[a-f0-9]{40}$ || "$REVIEWED_SHA" != "$REQUEST_SHA" ]]; then
+            echo "::error::The reviewed SHA must be the full main commit SHA for this request."
+            exit 1
+          fi
+          CURRENT_MAIN=$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')
+          if [[ "$REVIEWED_SHA" != "$CURRENT_MAIN" ]]; then
+            echo "::error::Main changed since the request. Review the new commit before requesting deployment."
+            exit 1
+          fi
+          BUILD_SHA=$(gh api --method GET "repos/$GH_REPO/actions/workflows/build-check.yml/runs" \
+            -f branch=main -f event=push -f status=success -f head_sha="$REVIEWED_SHA" -f per_page=1 \
+            --jq '.workflow_runs[0].head_sha // empty')
+          if [[ "$BUILD_SHA" != "$REVIEWED_SHA" ]]; then
+            echo "::error::Build Check has not passed for the reviewed commit."
+            exit 1
+          fi
+          gh workflow run deploy-ec2.yml --ref main -f target=new -f emergency_reviewed_sha="$REVIEWED_SHA"
