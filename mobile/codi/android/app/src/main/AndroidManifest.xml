@@ -128,6 +128,13 @@
         <!-- 코디 알람(원장 2026-12-16): 코디가 직접 맞춘 알람이 울릴 때 -->
         <receiver android:name=".CodiAlarm" android:exported="false" />
 
+        <!-- 「업데이트」: 설치 결과를 받고, 새 버전이 되면 코디를 다시 연다(SelfUpdate). -->
+        <receiver android:name=".SelfUpdate" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".CodiWidgetProvider"
             android:exported="false"
@@ -258,6 +265,8 @@
     <!-- 「코디 도우미 설치하고 연결」: 서명 지문이 맞는 도우미 APK 하나만 시스템 설치 창으로 설치한다(「설치」는 사람).
          스토어판에서 이 줄을 빼면 예전처럼 브라우저·스토어 설치로 돌아간다(CodiHelperPlugin.canInstall). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 코디가 자기 자신을 새 버전으로 바꿀 때 「설치할까요?」를 다시 묻지 않게 한다(안드로이드 12+, SelfUpdate). -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- 시험 감시 모드(원장 2026-12-19): 시험 중 주변 와이파이 핫스팟·스마트안경 블루투스 신호를 읽어 새로 나타난 것만 감독관에게 알린다.
          이름·주소는 밖으로 보내지 않고 위치로 쓰지 않는다(ExamWatch). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
