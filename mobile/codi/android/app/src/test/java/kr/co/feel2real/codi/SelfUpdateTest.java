@@ -1,7 +1,9 @@
 package kr.co.feel2real.codi;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -49,5 +51,15 @@ public class SelfUpdateTest {
     org.junit.Assert.assertTrue(UpdateNotice.due(found, 81));
     org.junit.Assert.assertFalse(UpdateNotice.due(found, 82));
     org.junit.Assert.assertFalse(UpdateNotice.due(null, 0));
+  }
+
+  @Test
+  public void givenEachApp_whenGuidingTheUpdate_thenOnlyTheHandsAppPausesTheCheck() {
+    // given / when
+    String hands = SelfUpdate.steps(true), basic = SelfUpdate.steps(false);
+    // then
+    assertTrue(hands.indexOf("일시중지") < hands.indexOf("「업데이트」"));
+    assertTrue(hands.indexOf("「업데이트」") < hands.indexOf("검사 없이 설치"));
+    assertFalse(basic.contains("일시중지") || basic.contains("검사 없이"));
   }
 }
