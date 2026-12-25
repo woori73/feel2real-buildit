@@ -722,5 +722,5 @@ test('회원 학생에게는 등원·하원을 묻지 않고, 새로 온 예상�
 
 test('무료를 다 쓰고 포인트가 없으면 충전하면 된다고 알려 준다', () => {
   // given / when / then
-  assert.match(SC.failureText(402), /무료를 다 썼어.*충전/);
+  assert.match(SC.failureText(402), /무료 대화를 다 썼어.*충전/);
 });

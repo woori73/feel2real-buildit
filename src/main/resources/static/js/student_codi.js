@@ -647,7 +647,7 @@
     failureText(status) {
       if (status === 429) return '오늘은 여기까지! 내일 아침에 다시 채워져.';
       if (status === 401) return SC.LOGIN_LOST;
-      if (status === 402) return '이번 주 무료를 다 썼어. 포인트를 충전하면 바로 이어서 물어볼 수 있어.';
+      if (status === 402) return '이번 주 무료 대화를 다 썼어. 포인트를 충전하면 바로 이어서 물어볼 수 있어.';
       if (status === 503) return '코디가 아직 준비 중이야. 원장님께 알려 줘.';
       if (status === 0) return '인터넷 연결이 잠깐 끊겼어.';
       return '잠깐 문제가 생겼어.';

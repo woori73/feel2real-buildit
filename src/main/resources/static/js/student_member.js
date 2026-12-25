@@ -7,8 +7,8 @@
     won,
     /** 대화창 아래 한 줄. 무료가 남았으면 무료, 다 썼으면 포인트로 몇 번 더 물을 수 있는지. */
     leftText(m) {
-      if (m.freeLeft > 0) return '이번 주 무료 ' + m.freeLeft + '번 남음';
-      return m.points >= m.cost ? '한 번에 ' + m.cost + '포인트 · ' + won(m.points) + '포인트 있음' : '이번 주 무료를 다 썼어 · 월요일에 다시 ' + m.freeLimit + '번';
+      if (m.freeLeft > 0) return '이번 주 무료 대화 ' + m.freeLeft + '번 남음';
+      return m.points >= m.cost ? '한 번에 ' + m.cost + '포인트 · ' + won(m.points) + '포인트 있음' : '이번 주 무료 대화를 다 썼어 · 월요일에 다시 ' + m.freeLimit + '번';
     },
     orderTitle(o) { return o.school + ' ' + o.subject + ' ' + o.term; },
     orderState(o) {

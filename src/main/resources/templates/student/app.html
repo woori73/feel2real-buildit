@@ -48,7 +48,8 @@
   <!-- 회원용 학생 앱: 학원 링크 없이 들어온 사람. 홈페이지에 로그인했으면 학교·학년만 확인하고 시작한다. -->
   <section class="na-card" id="smStart" hidden aria-labelledby="smStartTitle">
     <h2 id="smStartTitle">F2R 코디</h2>
-    <p>모르는 문제를 찍으면 풀어 주고, 우리 학교 시험에 맞춘 예상문제도 만들어 줘. 한 주에 10번은 무료야.</p>
+    <p>모르는 문제를 찍으면 코디가 풀어 줘. 코디 대화는 한 주에 10번까지 무료야.</p>
+    <p>우리 학교 예상문제는 포인트로 만들어 줘. 40문항 6,000포인트, 80문항 10,000포인트.</p>
     <div id="smLogin">
       <a class="na-btn sc-wide" href="/?login=required&amp;returnUrl=%2Fstudent">로그인하고 시작하기</a>
     </div>
@@ -65,7 +66,7 @@
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
   <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
     <h2 id="scConsentTitle"><span class="only-academy">F2R 학원 전용 코디</span><span class="only-member">F2R 코디</span> 시작하기</h2>
-    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy">학원 재원생은 무료예요.</span><span class="only-member">한 주에 10번은 무료이고, 그 뒤에는 한 번에 50포인트예요.</span></p>
+    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy">학원 재원생은 무료예요.</span><span class="only-member">코디 대화는 한 주에 10번까지 무료이고, 그 뒤에는 한 번에 50포인트예요. 우리 학교 예상문제는 무료 횟수와 따로 포인트로 만들어요.</span></p>
     <p class="sc-notice">질문·사진·말한 소리는 외부 AI가 처리합니다. 말한 소리는 F2R에 저장하지 않습니다.</p>
     <p class="sc-notice" id="scUsageNotice"></p>
     <fieldset class="sc-age">
@@ -277,7 +278,7 @@
     <!-- 우리 학교 예상문제 의뢰(회원, 포인트). 화면 동작은 student_member.js. -->
     <section class="na-card only-member" data-tab="order" aria-labelledby="smOrderTitle">
       <h2 class="sc-h" id="smOrderTitle">우리 학교 예상문제</h2>
-      <p>기출과 시험 범위를 보내면 우리 학교 시험과 같은 유형으로 새 문제와 해설을 만들어 줘.</p>
+      <p>기출과 시험 범위를 보내면 우리 학교 시험과 같은 유형으로 새 문제와 해설을 만들어 줘. 포인트로 만들고, 무료 대화 횟수와는 따로야.</p>
       <div id="smOrders" hidden><ul class="sc-cards sm-orders" id="smOrderList" aria-label="내 의뢰"></ul></div>
       <form class="sm-form" id="smOrderForm">
         <div class="sm-pair">
@@ -392,7 +393,7 @@
         </div>
       </form>
       <p class="only-member sm-left"><span id="smLeft" role="status"></span><a href="/points" id="smPoints"></a></p>
-      <button type="button" class="only-member na-btn is-line sc-wide" data-go="order">우리 학교 예상문제 의뢰</button>
+      <button type="button" class="only-member na-btn is-line sc-wide" data-go="order">우리 학교 예상문제 · 6,000포인트부터</button>
       <button type="button" class="na-link" id="scHandoff" hidden>비서 앱에 맡기기</button>
       <div class="na-card sc-handoff" id="scHandoffBox" hidden>
         <h3>비서 앱에 넘길 내용</h3>

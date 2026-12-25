@@ -56,7 +56,7 @@ public class MemberCodi {
   public void require(long studentId) {
     var now = status(studentId);
     if (now.freeLeft() == 0 && now.points() < COST) {
-      throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "이번 주 무료 " + FREE + "번을 다 썼어. 포인트가 있으면 계속 물어볼 수 있어.");
+      throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "이번 주 무료 대화 " + FREE + "번을 다 썼어. 포인트가 있으면 계속 물어볼 수 있어.");
     }
   }
 
