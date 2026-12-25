@@ -183,14 +183,14 @@ try {
     if ([string](Get-Content "$Out/person-brain.log" -Raw -Encoding utf8) -notmatch "지난 답을 줌") { throw "「지난 답」이 열리지 않았습니다." }
     Write-Host "통과: 기억을 함께 쓰고 지난 답을 다시 봅니다."
 
-    # 구독 중인 클로드 자리에서 시키면: 한 번 묻고 → 앱을 오른쪽 반에 열고 → 글을 쓰고 → 그 창 사진을 돌려준다.
+    # 구독 중인 클로드 자리에서 시키면: 한 번 묻고 → 앱을 왼쪽 반에 열고 → 글을 쓰고 → 그 창 사진을 돌려준다.
     Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
     $ask = {
         param($port, $steps)
         $body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ steps = $steps } -Depth 5))
         Invoke-RestMethod "http://127.0.0.1:$port/check/share" -Method Post -ContentType "application/json" -Headers @{ Origin = "http://127.0.0.1:$port" } -Body $body -TimeoutSec 100
     }
-    $job = Start-Job $ask -ArgumentList $port, @(@{ op = "open_app"; target = "Notepad" }, @{ op = "type_text"; text = "클로드가 적었어요" })
+    $job = Start-Job $ask -ArgumentList $port, @(@{ op = "open_app"; target = "메모장" }, @{ op = "type_text"; text = "클로드가 적었어요" })
     $allow = Find-Button $codi "허용"
     Save-Screen "$Out/share-question.png"
     Start-Sleep 2
@@ -205,14 +205,21 @@ try {
     if (-not [CodiCheck]::NotepadText().Contains("클로드가 적었어요")) { throw "메모장에 글이 없습니다." }
     $pad = [Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Select-Object -First 1).MainWindowHandle).Current.BoundingRectangle
     $half = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width / 2
-    if ([Math]::Abs($pad.X - $half) -gt 20 -or [Math]::Abs($pad.Width - $half) -gt 40) { throw "일하는 창이 오른쪽 반이 아닙니다: $pad" }
+    if ([Math]::Abs($pad.X) -gt 20 -or [Math]::Abs($pad.Width - $half) -gt 40) { throw "일하는 창이 왼쪽 반이 아닙니다: $pad" }
+    # 앱이 화면을 다 덮어도 다음 사진 전에 왼쪽 반으로 돌아온다.
+    [Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Select-Object -First 1).MainWindowHandle).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState("Maximized")
+    Start-Sleep 1
+    $null = & $ask $port @(@{ op = "wait_ms"; ms = 100 })
+    $pad = [Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Select-Object -First 1).MainWindowHandle).Current.BoundingRectangle
+    Save-Screen "$Out/share-again.png"
+    if ([Math]::Abs($pad.Width - $half) -gt 40) { throw "커진 창이 왼쪽 반으로 돌아오지 않았습니다: $pad" }
     # 두 번째부터는 묻지 않고, 방금 사진의 자리를 누른다.
     $again = & $ask $port @(@{ op = "click"; x = 200; y = 200 }, @{ op = "key"; key = "enter" }, @{ op = "type_text"; text = "둘째 줄" })
     Write-Host "두 번째: $($again.report | ConvertTo-Json -Depth 5)"
     if ($again.report.status -ne "DONE" -or -not [CodiCheck]::NotepadText().Contains("둘째 줄")) { throw "두 번째 일이 되지 않았습니다." }
     Start-Sleep 9
     $end = Find-Button $codi "공유 끝"
-    if ($end.Current.BoundingRectangle.Right -gt $half) { throw "막대가 일하는 창을 가립니다: $($end.Current.BoundingRectangle)" }
+    if ($end.Current.BoundingRectangle.Left -lt $half) { throw "막대가 일하는 창을 가립니다: $($end.Current.BoundingRectangle)" }
     Press $end
     Start-Sleep 1
     Save-Screen "$Out/share-ended.png"

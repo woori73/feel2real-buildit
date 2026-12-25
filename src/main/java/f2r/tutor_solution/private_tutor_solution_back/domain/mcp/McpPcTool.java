@@ -22,8 +22,8 @@ final class McpPcTool {
 
   static final String DESCRIPTION = "사용자 PC(윈도우)에 켜져 있는 「PC 코디」로 PC의 모든 프로그램(한글·엑셀·메모장·브라우저 등)을 보고 움직입니다."
       + " 사용자가 「PC에서」「컴퓨터에서」「한글 파일 열어서」처럼 PC 일을 시키면 이 도구를 씁니다. 브라우저만 되는 도구와 달리 어떤 앱이든 됩니다."
-      + " 화면은 둘로 나뉩니다: 왼쪽은 이 대화창, 오른쪽은 일하는 앱."
-      + " steps 없이 부르면 오른쪽 앱의 사진·단추 목록·글을 봅니다. steps(최대 8개)를 보내면 차례로 하고, 한 뒤의 화면을 돌려줍니다."
+      + " 화면은 둘로 나뉩니다: 왼쪽은 일하는 앱, 오른쪽은 이 대화창."
+      + " steps 없이 부르면 왼쪽 앱의 사진·단추 목록·글을 봅니다. steps(최대 8개)를 보내면 차례로 하고, 한 뒤의 화면을 돌려줍니다."
       + " op: open_app(target=앱 이름, 이미 열려 있으면 그 창을 앞으로), open_url(url, 새 창), press(target=단추·메뉴 이름), click·double_click·right_click(x,y=방금 받은 사진의 픽셀),"
       + " drag(x,y→end_x,end_y), type_text(text=커서 자리에 입력), key(key=enter·tab·escape·pagedown 등), hotkey(keys=[\"ctrl\",\"s\"]), scroll(dy=음수면 아래), wait_ms(ms)."
       + " 단추 이름이 보이면 click보다 press를 쓰세요. 확실한 동작은 묶어 보내고, 결과를 봐야 하면 거기서 끊으세요."

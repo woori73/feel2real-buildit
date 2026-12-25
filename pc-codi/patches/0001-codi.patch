@@ -15,10 +15,10 @@ index d65dea0..b06e71b 100644
  }
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
 new file mode 100644
-index 0000000..cc0c17c
+index 0000000..5010e99
 --- /dev/null
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,197 @@
 +using Benson.Core.Codi;
 +using Benson.Core.Models;
 +using Benson.Core.Security;
@@ -30,6 +30,7 @@ index 0000000..cc0c17c
 +{
 +    private const string SharedLabel = "클로드가 일하는 중";
 +    private RunningAppInfo? _sharedApp;
++    private RunningAppInfo? _sharedChat;
 +    private CapturedFrame? _sharedFrame;
 +    private int _sharedRuns;
 +
@@ -38,6 +39,8 @@ index 0000000..cc0c17c
 +
 +    /// <summary>Opens a page in a new browser window, so the chat's own tab stays in sight. False: not possible here.</summary>
 +    public Func<string, bool>? OpenInNewWindow { get; set; }
++
++    public ISharedDesk? SharedDesk { get; set; }
 +
 +    public Task<bool> AskToShareAsync() => RequestConfirmationCoreAsync(new SafetyRisk(
 +        "클로드(챗지피티)가 이 PC의 앱을 보고 움직여요. 비밀번호와 은행 화면은 보여 주지 않아요.",
@@ -50,6 +53,7 @@ index 0000000..cc0c17c
 +        // An answer that stays would cover the work window. 「지난 답」 still has it.
 +        _state.HideReply();
 +        ShowShared();
++        if (steps.Count > 0) await WaitForQuietHandsAsync(ct).ConfigureAwait(false);
 +        var results = new List<string>();
 +        string status = "DONE";
 +        try
@@ -83,7 +87,20 @@ index 0000000..cc0c17c
 +        _overlay.SyncStatusPillNow();
 +    }
 +
-+    private bool IsChatInFront() => ScreenShare.IsChat(_ax.GetFrontmostApp(), FrontHost?.Invoke());
++    private bool IsChatInFront()
++    {
++        var front = _ax.GetFrontmostApp();
++        if (!ScreenShare.IsChat(front, FrontHost?.Invoke())) return false;
++        _sharedChat = front;
++        return true;
++    }
++
++    /// <summary>The person may be writing in the chat. Their half sentence must not land in the work window.</summary>
++    private async Task WaitForQuietHandsAsync(CancellationToken ct)
++    {
++        for (int i = 0; i < 20 && SharedDesk?.Untouched() < TimeSpan.FromSeconds(1.2); i++)
++            await Task.Delay(400, ct).ConfigureAwait(false);
++    }
 +
 +    /// <summary>The person typed in the chat last, so the chat is in front. The work window comes back before anything is typed.</summary>
 +    private async Task<bool> WorkWindowInFrontAsync(CancellationToken ct)
@@ -104,9 +121,10 @@ index 0000000..cc0c17c
 +        }
 +
 +        bool opens = step.Op is "open_app" or "open_url";
++        IntPtr before = _ax.GetFrontmostApp().MainWindowHandle;
 +        if (opens)
 +        {
-+            if (IsChatInFront()) _ax.ArrangeFrontmostWindow(WindowTileLayout.LeftHalf);
++            IsChatInFront();
 +        }
 +        else if (step.Op != "wait_ms")
 +        {
@@ -134,7 +152,12 @@ index 0000000..cc0c17c
 +        }
 +
 +        _vision.InvalidateBuffer();
-+        if (step.Op == "open_url" && SafetyGate.TryNormalizeHttpUrl(step.Url ?? step.Target ?? string.Empty, out var page) && page is not null &&
++        bool wasOpen = step.Op == "open_app" && SharedDesk?.BringForward(step.Target ?? string.Empty) == true;
++        if (wasOpen)
++        {
++            results.Add("open_app: it was already open and is in front now. The document in it may be the person's own: look before typing, or make a new one (ctrl+n)");
++        }
++        else if (step.Op == "open_url" && SafetyGate.TryNormalizeHttpUrl(step.Url ?? step.Target ?? string.Empty, out var page) && page is not null &&
 +            !ContainsSecretRawOrUnescaped(page.AbsoluteUri) && OpenInNewWindow?.Invoke(page.AbsoluteUri) == true)
 +        {
 +            results.Add("open_url: ok");
@@ -145,23 +168,29 @@ index 0000000..cc0c17c
 +            if (!done.Ok) return Stop(done.Output);
 +            results.Add($"{step.Op}: {done.Output}");
 +        }
-+        if (opens) await PlaceWorkWindowAsync(ct).ConfigureAwait(false);
++        if (opens) await PlaceWorkWindowAsync(wasOpen ? IntPtr.Zero : before, ct).ConfigureAwait(false);
 +        return "DONE";
 +    }
 +
-+    /// <summary>Work on the right, chat on the left.</summary>
-+    private async Task PlaceWorkWindowAsync(CancellationToken ct)
++    /// <summary>Waits for the new window: a big program shows a loading picture first and its window later.</summary>
++    private async Task PlaceWorkWindowAsync(IntPtr before, CancellationToken ct)
 +    {
-+        for (int i = 0; i < 10; i++)
++        for (int i = 0; i < 12; i++)
 +        {
 +            await Task.Delay(500, ct).ConfigureAwait(false);
-+            if (!IsChatInFront()) break;
++            if (IsChatInFront() || IsFrontmostProtectedOrPrivacyBlocked(out var front)) continue;
++            _sharedApp = front;
++            _sharedFrame = null;
++            if (front.MainWindowHandle != before && await SplitScreenAsync(front, ct).ConfigureAwait(false)) return;
 +        }
-+        if (IsChatInFront() || IsFrontmostProtectedOrPrivacyBlocked(out var front)) return;
-+        _ax.ArrangeFrontmostWindow(WindowTileLayout.RightHalf);
-+        _sharedApp = front;
-+        _sharedFrame = null;
-+        await Task.Delay(300, ct).ConfigureAwait(false);
++    }
++
++    /// <summary>Work on the left, chat on the right. A program that fills the screen again is put back before each picture.</summary>
++    private async Task<bool> SplitScreenAsync(RunningAppInfo work, CancellationToken ct)
++    {
++        var moved = SharedDesk?.Split(_sharedChat, work);
++        if (moved == true) await Task.Delay(400, ct).ConfigureAwait(false);
++        return moved is not null;
 +    }
 +
 +    private async Task<ShareReport> SharedViewAsync(string status, List<string> results, bool picture, bool settled, CancellationToken ct)
@@ -172,6 +201,7 @@ index 0000000..cc0c17c
 +        if (SensitiveSiteGuard.Shared.RefusalForFrontmostApp() is not null || IsFrontmostProtectedOrPrivacyBlocked(out var front))
 +            return new(status == "DONE" ? "PRIVATE" : status, results);
 +        _sharedApp = front;
++        await SplitScreenAsync(front, ct).ConfigureAwait(false);
 +        var excluded = _state.ExcludedAppNameSet();
 +        var desktop = _ax.CaptureFrontmostSnapshot(90, 9, excluded);
 +        if (picture)
@@ -1450,6 +1480,60 @@ index 0000000..11c4304
 +        return await http.SendAsync(request, ct).ConfigureAwait(false);
 +    }
 +}
+diff --git a/windows/src/Benson.Core/Codi/SharedDesk.cs b/windows/src/Benson.Core/Codi/SharedDesk.cs
+new file mode 100644
+index 0000000..51fa442
+--- /dev/null
++++ b/windows/src/Benson.Core/Codi/SharedDesk.cs
+@@ -0,0 +1,48 @@
++using System.Text.RegularExpressions;
++using Benson.Core.Models;
++
++namespace Benson.Core.Codi;
++
++/// <summary>The two halves of the screen while a subscribed AI works: the app on the left, the chat on the right.</summary>
++public interface ISharedDesk
++{
++    /// <summary>True: a window was moved. False: both were in place. Null: this window has no place of its own (a dialog, a loading picture).</summary>
++    bool? Split(RunningAppInfo? chat, RunningAppInfo work);
++
++    /// <summary>Brings a window of this program to the front when one is open.</summary>
++    bool BringForward(string name);
++
++    /// <summary>How long the person has not touched keyboard or mouse.</summary>
++    TimeSpan Untouched();
++}
++
++/// <summary>Programs by the names people say in Korean.</summary>
++public static partial class KoreanAppNames
++{
++    private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
++    {
++        ["메모장"] = "Notepad", ["엑셀"] = "Microsoft Excel", ["워드"] = "Microsoft Word", ["파워포인트"] = "Microsoft PowerPoint", ["피피티"] = "Microsoft PowerPoint",
++        ["크롬"] = "Google Chrome", ["구글 크롬"] = "Google Chrome", ["엣지"] = "Microsoft Edge", ["계산기"] = "Calculator", ["그림판"] = "Paint",
++        ["탐색기"] = "File Explorer", ["파일 탐색기"] = "File Explorer", ["설정"] = "Settings", ["캡처 도구"] = "Snipping Tool",
++        ["한글 프로그램"] = "한글", ["한글 파일"] = "한글", ["아래아한글"] = "한글", ["아래아 한글"] = "한글", ["한컴"] = "한글", ["한컴 한글"] = "한글",
++        ["한컴오피스"] = "한글", ["한컴오피스 한글"] = "한글", ["hwp"] = "한글", ["hwpx"] = "한글"
++    };
++
++    public static string Known(string name)
++    {
++        string said = (name ?? string.Empty).Trim();
++        return Names.GetValueOrDefault(said, said);
++    }
++
++    /// <summary>「한글」 is 「한글 2020」 or 「한컴오피스 한글 2024」 in the start menu, but not 「한글과컴퓨터 설정」.</summary>
++    public static bool IsInMenuAs(string menuName, string name)
++    {
++        string menu = menuName.Trim(), said = name.Trim();
++        if (said.Length == 0 || said.All(char.IsAscii)) return false;
++        if (menu.StartsWith("한컴오피스 ", StringComparison.Ordinal)) menu = menu["한컴오피스 ".Length..];
++        return menu.StartsWith(said, StringComparison.OrdinalIgnoreCase) && Version().IsMatch(menu[said.Length..]);
++    }
++
++    [GeneratedRegex(@"^( ?\d{4}| ?\d{1,2}(\.\d+)?| NEO| VP)?$", RegexOptions.IgnoreCase)]
++    private static partial Regex Version();
++}
 diff --git a/windows/src/Benson.Core/Codi/SpeechEnd.cs b/windows/src/Benson.Core/Codi/SpeechEnd.cs
 new file mode 100644
 index 0000000..b6a2a81
@@ -2593,10 +2677,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..096bcee
+index 0000000..79f6e5f
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,244 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -2722,10 +2806,71 @@ index 0000000..096bcee
 +        public static readonly RunningAppInfo Claude = new(11, "Claude", "claude", 1);
 +        public static readonly RunningAppInfo Notepad = new(12, "Notepad", "notepad", 2);
 +        public RunningAppInfo Front { get; set; } = Claude;
-+        public List<string> Placed { get; } = [];
 +        public override RunningAppInfo GetFrontmostApp() => Front;
-+        public override ToolExecResult ArrangeFrontmostWindow(WindowTileLayout layout) { Placed.Add($"{Front.AppName}:{layout}"); return new(true, ""); }
 +        public override void ActivateWindow(IntPtr hwnd, string? processName = null) { if (hwnd == 2) Front = Notepad; }
++    }
++
++    private sealed class Desk(Func<RunningAppInfo?, RunningAppInfo, bool?> split, bool open = false) : ISharedDesk
++    {
++        public List<string> Placed { get; } = [];
++        public int Asked { get; private set; }
++        public bool? Split(RunningAppInfo? chat, RunningAppInfo work) { Placed.Add($"{work.AppName}|{chat?.AppName}"); return split(chat, work); }
++        public bool BringForward(string name) => open;
++        public TimeSpan Untouched() => ++Asked < 3 ? TimeSpan.Zero : TimeSpan.FromMinutes(1);
++    }
++
++    [TestCase("메모장", "Notepad")]
++    [TestCase("엑셀", "Microsoft Excel")]
++    [TestCase("한컴오피스 한글", "한글")]
++    [TestCase("카카오톡", "카카오톡")]
++    public void GivenTheNamePeopleSay_WhenLookedUp_ThenItIsTheProgram(string said, string program)
++    {
++        // given / when / then
++        Assert.That(KoreanAppNames.Known(said), Is.EqualTo(program));
++    }
++
++    [TestCase("한글 2020", true)]
++    [TestCase("한컴오피스 한글 2024", true)]
++    [TestCase("한글", true)]
++    [TestCase("한글과컴퓨터 설정", false)]
++    [TestCase("한글 2020 도움말", false)]
++    [TestCase("한셀 2020", false)]
++    public void GivenAStartMenuName_WhenPeopleSay한글_ThenOnlyTheProgramFits(string menu, bool fits)
++    {
++        // given / when / then
++        Assert.That(KoreanAppNames.IsInMenuAs(menu, "한글"), Is.EqualTo(fits));
++    }
++
++    [Test]
++    public async Task GivenAProgramThatWasOpen_WhenItIsOpened_ThenNoSecondOneStartsAndTheAiIsWarned()
++    {
++        // given
++        var ax = new TwoWindows { Front = TwoWindows.Notepad };
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: ax);
++        bool started = false;
++        rig.Tools.Opening = _ => started = true;
++        rig.Brain.SharedDesk = new Desk((_, _) => false, open: true);
++        // when
++        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "한글" }], true, CancellationToken.None);
++        // then
++        Assert.That(started, Is.False);
++        Assert.That(report.Results!.Single(), Does.Contain("already open"));
++    }
++
++    [Test]
++    public async Task GivenALoadingPictureFirst_WhenAnAppOpens_ThenItWaitsForTheRealWindow()
++    {
++        // given
++        var ax = new TwoWindows();
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: ax);
++        rig.Tools.Opening = _ => ax.Front = TwoWindows.Notepad;
++        int seen = 0;
++        var desk = new Desk((_, _) => ++seen < 3 ? null : true);
++        rig.Brain.SharedDesk = desk;
++        // when
++        await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "한글" }], true, CancellationToken.None);
++        // then: two looks at the loading picture, the window, and once more before the picture
++        Assert.That(desk.Placed, Has.Count.EqualTo(4));
 +    }
 +
 +    [Test]
@@ -2735,6 +2880,8 @@ index 0000000..096bcee
 +        var ax = new TwoWindows();
 +        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: ax);
 +        rig.Tools.Opening = _ => ax.Front = TwoWindows.Notepad;
++        var desk = new Desk((_, _) => true);
++        rig.Brain.SharedDesk = desk;
 +        rig.State.ShowReply("지난 답", speak: false, stays: true);
 +        // when
 +        var opened = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "메모장" }], true, CancellationToken.None);
@@ -2742,7 +2889,8 @@ index 0000000..096bcee
 +        var typed = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, CancellationToken.None);
 +        // then
 +        Assert.That(rig.State.ReplyText, Is.Null);
-+        Assert.That(ax.Placed, Is.EqualTo(new[] { "Claude:LeftHalf", "Notepad:RightHalf" }));
++        Assert.That(desk.Placed, Is.Not.Empty.And.All.EqualTo("Notepad|Claude"));
++        Assert.That(desk.Asked, Is.GreaterThanOrEqualTo(3), "the person was still writing");
 +        Assert.That(opened.Status, Is.EqualTo("DONE"));
 +        Assert.That(opened.App, Is.EqualTo("Notepad"));
 +        Assert.That(opened.Picture, Is.Not.Null);
@@ -5115,6 +5263,37 @@ index 0000000..0d18f81
 +        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return false; }
 +    }
 +}
+diff --git a/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs b/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
+index 0854067..a48e3ec 100644
+--- a/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
++++ b/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
+@@ -24,6 +24,8 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+ {
+     private const int MaxVisitedNodes = 750;
+     private const long SnapshotDeadlineMs = 220;
++    // Excel answers slowly: after 220 ms only 5 of its 41 controls were known, and 「새 통합 문서」 was "not there".
++    private const long SlowAppDeadlineMs = 1500;
+     private const int MaxMenuItems = 260;
+     private const int MaxMenuDepth = 4;
+     private const long MenuDeadlineMs = 220;
+@@ -313,7 +315,7 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+                 var queue = new Queue<(Uia.AutomationElement El, int Depth)>(128);
+                 queue.Enqueue((root, 0));
+ 
+-                while (queue.Count > 0 && visited < MaxVisitedNodes && sw.ElapsedMilliseconds < SnapshotDeadlineMs)
++                while (queue.Count > 0 && visited < MaxVisitedNodes && sw.ElapsedMilliseconds < (nodes.Count < cap ? SlowAppDeadlineMs : SnapshotDeadlineMs))
+                 {
+                     var (el, depth) = queue.Dequeue();
+                     visited++;
+@@ -412,7 +414,7 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+                             try
+                             {
+                                 var child = walker.GetFirstChild(el);
+-                                while (child is not null && visited + queue.Count < MaxVisitedNodes * 2 && sw.ElapsedMilliseconds < SnapshotDeadlineMs)
++                                while (child is not null && visited + queue.Count < MaxVisitedNodes * 2 && sw.ElapsedMilliseconds < SlowAppDeadlineMs)
+                                 {
+                                     queue.Enqueue((child, depth + 1));
+                                     child = walker.GetNextSibling(child);
 diff --git a/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs b/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs
 new file mode 100644
 index 0000000..4008f47
@@ -5256,11 +5435,192 @@ index 6be20f8..df86e65 100644
      private static IntPtr WindowFor(RunningAppInfo app)
      {
          IntPtr fg = Win32.GetForegroundWindow();
+diff --git a/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs b/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs
+index c103060..7bf4779 100644
+--- a/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs
++++ b/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs
+@@ -443,7 +443,9 @@ public sealed class WindowsInputInjector : IInputInjector
+         bool hasNewline = text.IndexOfAny(['\n', '\r']) >= 0;
+         bool remapNewlines = hasNewline && IsForegroundChatContext();
+ 
++        // 한글 drops empty lines of pasted plain text, so a text with lines is typed there.
+         if (!remapNewlines &&
++            !(hasNewline && IsHwpInFront()) &&
+             text.Length > 24 &&
+             !text.Contains('\0') &&
+             !PrivacyRedactor.ContainsSecret(text) &&
+@@ -510,6 +512,17 @@ public sealed class WindowsInputInjector : IInputInjector
+         }
+     }
+ 
++    private static bool IsHwpInFront()
++    {
++        _ = Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out uint pid);
++        try
++        {
++            using var process = System.Diagnostics.Process.GetProcessById((int)pid);
++            return process.ProcessName.Equals("Hwp", StringComparison.OrdinalIgnoreCase);
++        }
++        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
++    }
++
+     public void PressHotkey(IReadOnlyList<string> keys)
+     {
+         if (keys is null || keys.Count == 0) return;
+@@ -539,7 +552,7 @@ public sealed class WindowsInputInjector : IInputInjector
+         {
+             SendVirtualKey(vk, ext, keyUp: false);
+         }
+-        if (mods.Count > 0) Thread.Sleep(8);
++        if (mods.Count > 0) Thread.Sleep(20);
+ 
+         foreach (var (vk, ext) in regulars)
+         {
+@@ -548,7 +561,8 @@ public sealed class WindowsInputInjector : IInputInjector
+             SendVirtualKey(vk, ext, keyUp: true);
+         }
+ 
+-        if (mods.Count > 0) Thread.Sleep(8);
++        // A slow program (한글) looks whether Shift is down when it handles the key, not when the key was pressed.
++        if (mods.Count > 0) Thread.Sleep(60);
+         for (int i = mods.Count - 1; i >= 0; i--)
+         {
+             SendVirtualKey(mods[i].Vk, mods[i].Extended, keyUp: true);
+diff --git a/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
+new file mode 100644
+index 0000000..d5379a8
+--- /dev/null
++++ b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
+@@ -0,0 +1,116 @@
++using System.Diagnostics;
++using System.Runtime.InteropServices;
++using Benson.Core.Abstractions;
++using Benson.Core.Browser;
++using Benson.Core.Codi;
++using Benson.Core.Models;
++using Benson.Core.Security;
++using Benson.Windows.Native;
++using Forms = System.Windows.Forms;
++
++namespace Benson.Windows.Hands;
++
++/// <summary>Places the work window on the left half and keeps the chat in sight on the right half.</summary>
++internal sealed partial class WindowsSharedDesk(IAccessibilityEngine ax) : ISharedDesk
++{
++    private const int GwlStyle = -16;
++    private const int WsThickFrame = 0x00040000;
++
++    // Their window in front is the person's own: 코디 opens a new tab or window there instead.
++    private static readonly HashSet<string> NewWindowApps = new(StringComparer.OrdinalIgnoreCase)
++    {
++        "notepad", "chrome", "msedge", "firefox", "brave", "explorer", "whale"
++    };
++
++    private static readonly Dictionary<string, string> Programs = new(StringComparer.OrdinalIgnoreCase)
++    {
++        ["한글"] = "hwp", ["Microsoft Excel"] = "excel", ["Microsoft Word"] = "winword", ["Microsoft PowerPoint"] = "powerpnt",
++        ["Google Chrome"] = "chrome", ["Microsoft Edge"] = "msedge", ["File Explorer"] = "explorer", ["카카오톡"] = "kakaotalk"
++    };
++
++    public bool? Split(RunningAppInfo? chat, RunningAppInfo work)
++    {
++        IntPtr window = work.MainWindowHandle;
++        if (window == IntPtr.Zero || (Win32.GetWindowLong(window, GwlStyle) & WsThickFrame) == 0) return null;
++        IntPtr beside = chat is { } known && Win32.IsWindow(known.MainWindowHandle) && known.MainWindowHandle != window ? known.MainWindowHandle : FindChat(window);
++        var area = Forms.Screen.FromHandle(beside != IntPtr.Zero ? beside : window).WorkingArea;
++        int half = area.Width / 2;
++        bool moved = Place(window, new(area.Left, area.Top, half, area.Height), IntPtr.Zero);
++        if (beside != IntPtr.Zero) moved |= Place(beside, new(area.Left + half, area.Top, area.Width - half, area.Height), window);
++        return moved;
++    }
++
++    public bool BringForward(string name)
++    {
++        string app = BrowserUrlHelpers.CanonicalAppName(KoreanAppNames.Known(name));
++        string program = Programs.GetValueOrDefault(app, app);
++        if (NewWindowApps.Contains(program)) return false;
++        IntPtr open = Find((process, _) => process.Equals(program, StringComparison.OrdinalIgnoreCase));
++        if (open == IntPtr.Zero) return false;
++        ax.ActivateWindow(open);
++        return true;
++    }
++
++    public TimeSpan Untouched()
++    {
++        var last = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
++        return GetLastInputInfo(ref last) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - last.Tick)) : TimeSpan.MaxValue;
++    }
++
++    /// <summary>The chat was not in front yet, for example when the person had just pressed 「허용」.</summary>
++    private static IntPtr FindChat(IntPtr except) => Find((process, title) =>
++        process is "claude" or "chatgpt" ||
++        process is "chrome" or "msedge" or "whale" or "brave" && (title.Contains(" - Claude", StringComparison.Ordinal) || title.StartsWith("Claude", StringComparison.Ordinal) || title.Contains("ChatGPT", StringComparison.Ordinal)), except);
++
++    private static IntPtr Find(Func<string, string, bool> fits, IntPtr except = default)
++    {
++        IntPtr found = IntPtr.Zero;
++        Win32.EnumWindows((window, _) =>
++        {
++            if (window == except || !Win32.IsWindowVisible(window) || (Win32.GetWindowLong(window, GwlStyle) & WsThickFrame) == 0) return true;
++            string title = Win32.ReadWindowText(window);
++            if (title.Length == 0) return true;
++            Win32.GetWindowThreadProcessId(window, out uint pid);
++            try
++            {
++                using var process = Process.GetProcessById((int)pid);
++                if (!fits(PrivacyAppPolicy.NormalizeProcessName(process.ProcessName), title)) return true;
++            }
++            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
++            found = window;
++            return false;
++        }, IntPtr.Zero);
++        return found;
++    }
++
++    /// <summary>Behind <paramref name="under"/> but over every other window, without taking the keyboard.</summary>
++    private static bool Place(IntPtr window, Rectangle place, IntPtr under)
++    {
++        bool sized = Win32.IsIconic(window) || Win32.IsZoomed(window);
++        if (sized) Win32.ShowWindow(window, Win32.SW_RESTORE);
++        Win32.TryGetVisibleWindowBounds(window, out var now);
++        bool away = sized || Math.Abs(now.Left - place.Left) > 12 || Math.Abs(now.Top - place.Top) > 12 || Math.Abs(now.Width - place.Width) > 24 || Math.Abs(now.Height - place.Height) > 24;
++        uint flags = Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW | (under == IntPtr.Zero ? Win32.SWP_NOZORDER : 0);
++        if (!away)
++        {
++            if (under != IntPtr.Zero) Win32.SetWindowPos(window, under, 0, 0, 0, 0, flags | Win32.SWP_NOMOVE | Win32.SWP_NOSIZE);
++            return false;
++        }
++        int left = 0, top = 0, right = 0, bottom = 0;
++        if (Win32.GetWindowRect(window, out var outer))
++        {
++            left = Math.Clamp(now.Left - outer.Left, 0, 24);
++            top = Math.Clamp(now.Top - outer.Top, 0, 24);
++            right = Math.Clamp(outer.Right - now.Right, 0, 24);
++            bottom = Math.Clamp(outer.Bottom - now.Bottom, 0, 24);
++        }
++        return Win32.SetWindowPos(window, under, place.Left - left, place.Top - top, place.Width + left + right, place.Height + top + bottom, flags);
++    }
++
++    [StructLayout(LayoutKind.Sequential)]
++    private struct LastInput { public uint Size; public uint Tick; }
++
++    [LibraryImport("user32.dll")]
++    [return: MarshalAs(UnmanagedType.Bool)]
++    private static partial bool GetLastInputInfo(ref LastInput info);
++}
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs b/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs
-index 5673c48..ab2809c 100644
+index 5673c48..c47280b 100644
 --- a/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs
 +++ b/windows/src/Benson.Windows/Hands/WindowsSystemToolsEngine.cs
-@@ -34,7 +34,7 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
+@@ -8,6 +8,7 @@ using System.Text;
+ using System.Text.Json;
+ using Benson.Core.Abstractions;
+ using Benson.Core.Browser;
++using Benson.Core.Codi;
+ using Benson.Core.Models;
+ using Benson.Core.Security;
+ using Benson.Windows.Native;
+@@ -34,7 +35,7 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
  
      private static readonly HashSet<string> ProtectedCloseProcesses = new(StringComparer.OrdinalIgnoreCase)
      {
@@ -5269,8 +5629,35 @@ index 5673c48..ab2809c 100644
          "applicationframehost", "msmpeng", "taskmgr", "sihost", "ctfmon", "conhost", "lsaiso", "audiodg", "spoolsv",
          "runtimebroker", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "fontdrvhost", "system", "registry"
      };
+@@ -137,7 +138,7 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
+         IReadOnlySet<string>? excludedAppNames = null,
+         CancellationToken ct = default)
+     {
+-        string raw = (nameOrPath ?? string.Empty).Trim().Trim('"').Trim();
++        string raw = KoreanAppNames.Known((nameOrPath ?? string.Empty).Trim().Trim('"'));
+         if (raw.Length == 0 || raw.Contains('\0') || raw.Any(char.IsControl))
+         {
+             return Task.FromResult(new ToolExecResult(false, "Invalid application name"));
+@@ -274,7 +275,7 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
+         IReadOnlySet<string>? excludedAppNames = null,
+         CancellationToken ct = default)
+     {
+-        string raw = (name ?? string.Empty).Trim();
++        string raw = KoreanAppNames.Known(name);
+         if (raw.Length == 0 || raw.Contains('\0'))
+         {
+             return new ToolExecResult(false, "Invalid application name");
+@@ -1255,7 +1256,7 @@ public sealed class WindowsSystemToolsEngine : ISystemToolsEngine, IDisposable
+                 if (stem.Contains("uninstall", StringComparison.Ordinal)) continue;
+                 bool isExact = stem == normCan || stem == normRaw;
+                 bool isPrefix = !isExact && prefixMatchTarget is null &&
+-                                ((normCan.Length >= 3 && stem.StartsWith(normCan, StringComparison.Ordinal)) ||
++                                (KoreanAppNames.IsInMenuAs(stem, raw) || (normCan.Length >= 3 && stem.StartsWith(normCan, StringComparison.Ordinal)) ||
+                                  (normRaw.Length >= 3 && stem.StartsWith(normRaw, StringComparison.Ordinal)));
+                 if (!isExact && !isPrefix) continue;
+ 
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..702b332 100644
+index 55d73e4..9b36733 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -5426,7 +5813,7 @@ index 55d73e4..702b332 100644
              };
              _firstRunTimer.Start();
          }
-@@ -482,6 +487,13 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -482,6 +487,14 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                     && !SafetyGate.TerminalAndScriptingApps.Contains(PrivacyAppPolicy.NormalizeProcessName(front.ProcessName));
          };
  
@@ -5434,13 +5821,14 @@ index 55d73e4..702b332 100644
 +        _orchestrator.TaskFinished += KeepAnswer;
 +        _orchestrator.FrontHost = () => new WindowsBankBrowser(_ax.GetFrontmostApp).Host();
 +        _orchestrator.OpenInNewWindow = address => NewBrowserWindow.Open(_ax.GetFrontmostApp(), address);
++        _orchestrator.SharedDesk = new WindowsSharedDesk(_ax);
 +        _share = new ScreenShare(ShareHttp, CodiServer.BaseOrigin, () => _secrets.Load(SecretAccount.Anthropic),
 +            _orchestrator.AskToShareAsync, _orchestrator.RunSharedAsync, on => RunOnUiThread(() => _statusPill.ShowSharing(on)));
 +        _ = Task.Run(() => _share.ListenAsync(_shareEnd.Token));
          _wakeStt.CommandCommitted += OnCommandCommitted;
          _wakeStt.SteeringNoteReceived += OnSteeringNoteReceived;
          _wakeStt.EmergencyStopRequested += OnVoiceEmergencyStop;
-@@ -542,6 +554,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -542,6 +555,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          _wakeStt.LiveDictationAcceptCheck = null;
          _wakeStt.IsOpenMicHeldForMedia = null;
  
@@ -5448,7 +5836,7 @@ index 55d73e4..702b332 100644
          _wakeStt.CommandCommitted -= OnCommandCommitted;
          _wakeStt.SteeringNoteReceived -= OnSteeringNoteReceived;
          _wakeStt.EmergencyStopRequested -= OnVoiceEmergencyStop;
-@@ -585,9 +598,12 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -585,9 +599,12 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
      }
  
      // WakeAndSttController handlers
@@ -5463,7 +5851,7 @@ index 55d73e4..702b332 100644
      private void OnVoiceSleepRequested() => _orchestrator.SleepListening();
      private void OnVoiceConfirmationResolved(bool approved) => _safety.ResolveConfirmation(approved, p => _state.PendingConfirmation = p, _tts.Stop);
      private void OnMessageAnswered(string answer, bool mayMeanYes) => _orchestrator.TakeMessageAnswer(answer, mayMeanYes);
-@@ -623,7 +639,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -623,7 +640,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
                  return;
  
              _statusPill.ExitTypingMode(restoreFocus: false);
@@ -5472,7 +5860,7 @@ index 55d73e4..702b332 100644
          });
      }
  
-@@ -1225,7 +1241,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1225,7 +1242,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          else _dispatcher.BeginInvoke(action);
      }
  
@@ -5481,7 +5869,7 @@ index 55d73e4..702b332 100644
  
      public void ShowOnboardingWindow(int startStep = 0)
      {
-@@ -1234,13 +1250,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1234,13 +1251,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
              if (_disposed) return;
              _settings.HideWindow();
              try { _onboarding?.Close(); } catch { }
@@ -5496,7 +5884,7 @@ index 55d73e4..702b332 100644
              win.Closed += (_, _) =>
              {
                  if (ReferenceEquals(_onboarding, win)) _onboarding = null;
-@@ -1253,6 +1263,147 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1253,6 +1264,147 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
  
      public void ToggleCommandBar() => _statusPill.ToggleTypingMode();
  
@@ -5644,7 +6032,7 @@ index 55d73e4..702b332 100644
      public void RequestQuit() => RunOnUiThread(() => _ = ShutdownAsync());
  
      // MARK: - Shutdown & Disposal
-@@ -1306,6 +1457,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
+@@ -1306,6 +1458,7 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
      {
          if (_disposed) return;
          _disposed = true;
@@ -5920,7 +6308,7 @@ index a1b2179..0783c6f 100644
      public static bool IsEnabled
      {
 diff --git a/windows/src/Benson.Windows/UI/StatusPillWindow.cs b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
-index 99fca12..8466d70 100644
+index 99fca12..b5d074e 100644
 --- a/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 +++ b/windows/src/Benson.Windows/UI/StatusPillWindow.cs
 @@ -1,5 +1,6 @@
@@ -6303,8 +6691,8 @@ index 99fca12..8466d70 100644
 +        if (_drag.Active) return;
 +        if (BarPlace.Read(_appState.StatusPillPlacement, targetWidth, ActualHeight, WpfHelpers.GetAllScreensDipBounds()) is { } moved)
 +            (targetLeft, targetTop) = moved;
-+        // The work window has the right half, and the bar would be a black patch on the picture of it.
-+        if (_sharing) targetLeft = Math.Max(primary.Left, Math.Min(targetLeft, primary.MidX - targetWidth));
++        // The work window has the left half, and the bar would be a black patch on the picture of it.
++        if (_sharing) targetLeft = Math.Min(primary.Right - targetWidth, Math.Max(targetLeft, primary.MidX));
          if (Math.Abs(Left - targetLeft) > 0.5) Left = targetLeft;
          if (Math.Abs(Top - targetTop) > 0.5) Top = targetTop;
      }
