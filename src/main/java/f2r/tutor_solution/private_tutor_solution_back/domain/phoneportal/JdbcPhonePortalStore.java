@@ -82,6 +82,13 @@ class JdbcPhonePortalStore implements PhonePortalStore {
   }
 
   @Override
+  public int eventsSince(long userId, String action, Instant since) {
+    Integer count = db.queryForObject("SELECT COUNT(*) FROM phone_portal_events WHERE user_id=? AND created_at>=? AND action=?",
+        Integer.class, userId, Timestamp.from(since), action);
+    return count == null ? 0 : count;
+  }
+
+  @Override
   public void recordTrainStep(long userId, String runId, int step, String goal, String observation, String tool,
       String argsJson, String eye, Instant now) {
     db.update("INSERT INTO phone_train_steps(user_id,run_id,step,goal,observation,tool,args_json,eye,created_at)"

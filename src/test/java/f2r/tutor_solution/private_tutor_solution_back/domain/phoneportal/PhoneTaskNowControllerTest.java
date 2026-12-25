@@ -119,7 +119,7 @@ class PhoneTaskNowControllerTest {
     verifyNoInteractions(runner);
   }
 
-  @Test void givenOwnerAndTutor_whenSpeak_thenOnlyOwnerTaskIsMarkedAsOwnerSpoken() {
+  @Test void givenStaffAndMember_whenSpeak_thenOnlyStaffTaskIsMarkedSpoken() {
     // given
     var runner = mock(PhoneTaskRunner.class);
     when(runner.start(anyLong(), anyString(), anyString(), any(), any()))
@@ -128,8 +128,10 @@ class PhoneTaskNowControllerTest {
     // when
     controller.start(new AuthenticatedPrincipal(7L, "o", "ADMIN"), "유튜브 열어");
     controller.start(new AuthenticatedPrincipal(8L, "t", "TUTOR"), "유튜브 열어");
+    controller.start(new AuthenticatedPrincipal(9L, "m", "STUDENT"), "유튜브 열어");
     // then
-    verify(runner).start(eq(7L), anyString(), startsWith(PhoneTaskRunner.OWNER_SPOKEN), any(), isNull());
-    verify(runner).start(eq(8L), anyString(), startsWith("floating-"), any(), isNull());
+    verify(runner).start(eq(7L), anyString(), startsWith(PhoneTaskRunner.SPOKEN), any(), isNull());
+    verify(runner).start(eq(8L), anyString(), startsWith(PhoneTaskRunner.SPOKEN), any(), isNull());
+    verify(runner).start(eq(9L), anyString(), startsWith("floating-"), any(), isNull());
   }
 }

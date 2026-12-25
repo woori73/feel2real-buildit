@@ -60,13 +60,14 @@ class PhoneTaskNowController {
   @PostMapping("/api/codi/phone/now/start")
   ResponseEntity<Map<String, Object>> start(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam("text") String text) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(begin(tasks, principal.userId(), text, "ADMIN".equals(principal.role())));
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(begin(tasks, principal.userId(), text,
+        java.util.Set.of("ADMIN", "TUTOR").contains(principal.role())));
   }
 
   static final java.time.Duration START_WAIT = java.time.Duration.ofSeconds(2);
 
-  /** 말 한마디로 휴대폰 작업 시작. owner(원장)면 모델 판단 스위치가 꺼져 있어도 코디가 스스로 판단한다. started: 코디 손이 받았는가. line: 말풍선에 보일 한 줄. */
-  static Map<String, Object> begin(PhoneTaskRunner tasks, long userId, String text, boolean owner) {
+  /** 말 한마디로 휴대폰 작업 시작. staff(원장·강사)면 모델 판단 스위치가 꺼져 있어도 하이쿠로 스스로 판단한다(하루 횟수 있음). started: 코디 손이 받았는가. line: 말풍선에 보일 한 줄. */
+  static Map<String, Object> begin(PhoneTaskRunner tasks, long userId, String text, boolean staff) {
     Map<String, Object> body = new LinkedHashMap<>();
     String said = text == null ? "" : text.strip();
     if (said.length() < 2) {
@@ -79,7 +80,7 @@ class PhoneTaskNowController {
       body.put("line", "답을 넘겼어요: " + said);
       return body;
     }
-    var result = tasks.start(userId, said, (owner ? PhoneTaskRunner.OWNER_SPOKEN : "floating-") + java.util.UUID.randomUUID(), START_WAIT, null);
+    var result = tasks.start(userId, said, (staff ? PhoneTaskRunner.SPOKEN : "floating-") + java.util.UUID.randomUUID(), START_WAIT, null);
     var status = result.status();
     boolean started = switch (status) {
       case DONE, RUNNING, NEEDS_APPROVAL, HUMAN_INPUT, STEP_LIMIT, TIMEOUT -> true;
