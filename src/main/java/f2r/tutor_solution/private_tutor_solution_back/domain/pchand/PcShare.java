@@ -22,7 +22,7 @@ public class PcShare {
   /** 이만큼 PC가 묻지 않으면 꺼진 것으로 본다. PC는 한 번에 25초까지 기다린다. */
   static final Duration PRESENT = Duration.ofSeconds(40);
 
-  /** PC가 가져갈 일. steps가 비면 화면만 본다. from은 시킨 비서(claude·chatgpt, 모르면 빈 글)이고 PC는 그 비서의 대화창만 건드리지 않는다. */
+  /** PC가 가져갈 일. steps가 비면 화면만 본다. from은 시킨 비서(claude·chatgpt·gemini, 모르면 빈 글)이고 PC는 그 비서의 대화창만 건드리지 않는다. */
   public record Order(String id, Object steps, boolean picture, String from) {}
 
   /** PC가 돌려준 것. picture는 JPEG이고 없을 수 있다. */

@@ -1464,10 +1464,10 @@ index 0000000..16f023b
 +}
 diff --git a/windows/src/Benson.Core/Codi/ScreenShare.cs b/windows/src/Benson.Core/Codi/ScreenShare.cs
 new file mode 100644
-index 0000000..68e95f0
+index 0000000..cb76f0f
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/ScreenShare.cs
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,129 @@
 +using System.Net;
 +using System.Net.Http.Headers;
 +using System.Text;
@@ -1499,7 +1499,7 @@ index 0000000..68e95f0
 +        "open_app", "open_url", "press", "click", "double_click", "right_click", "drag", "type_text", "key", "hotkey", "scroll", "wait_ms"
 +    };
 +
-+    private static readonly (string Name, string[] Hosts)[] Chats = [("claude", ["claude.ai"]), ("chatgpt", ["chatgpt.com", "chat.openai.com"])];
++    private static readonly (string Name, string[] Hosts)[] Chats = [("claude", ["claude.ai"]), ("chatgpt", ["chatgpt.com", "chat.openai.com"]), ("gemini", ["gemini.google.com"])];
 +    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
 +    private CancellationTokenSource? _work;
 +
@@ -1507,10 +1507,20 @@ index 0000000..68e95f0
 +
 +    /// <summary>
 +    /// The chat that gives the steps must not press its own buttons or type to itself. The other AI is an app like any other.
-+    /// When the server does not say who asks (<paramref name="from"/> is empty), both are the chat.
++    /// When the server does not say who asks (<paramref name="from"/> is empty), each of them is the chat.
 +    /// </summary>
 +    public static bool IsChat(RunningAppInfo app, string? host, string from) => Chats.Any(chat => (from.Length == 0 || from == chat.Name) &&
 +        (PrivacyAppPolicy.NormalizeProcessName(app.ProcessName) == chat.Name || host is not null && chat.Hosts.Any(own => SensitiveSites.HostIsOn(host, own))));
++
++    /// <summary>The same chat found by its window when it is not in front: its own program, or a browser window with its title.</summary>
++    public static bool IsChatWindow(string process, string title, string from)
++    {
++        if (process is "claude" or "chatgpt" or "gemini") return from.Length == 0 || from == process;
++        if (process is not ("chrome" or "msedge" or "whale" or "brave")) return false;
++        return (from is "" or "claude") && (title.Contains(" - Claude", StringComparison.Ordinal) || title.StartsWith("Claude", StringComparison.Ordinal)) ||
++               (from is "" or "chatgpt") && title.Contains("ChatGPT", StringComparison.Ordinal) ||
++               (from is "" or "gemini") && title.Contains("Google Gemini", StringComparison.Ordinal);
++    }
 +
 +    public static bool IsHand(ActionStep step) => Hands.Contains(step.Op);
 +
@@ -3006,10 +3016,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..af81bc6
+index 0000000..a4cc02c
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,324 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -3121,6 +3131,7 @@ index 0000000..af81bc6
 +
 +    [TestCase("\"claude\"", "claude")]
 +    [TestCase("\"chatgpt\"", "chatgpt")]
++    [TestCase("\"gemini\"", "gemini")]
 +    [TestCase("\"notepad\"", "")]
 +    [TestCase("null", "")]
 +    public async Task GivenWhoAsks_WhenARequestComes_ThenOnlyAKnownChatIsPassedOn(string asks, string passed)
@@ -3146,10 +3157,29 @@ index 0000000..af81bc6
 +    [TestCase("chrome", "chatgpt.com", "claude", false)]
 +    [TestCase("ChatGPT", null, "chatgpt", true)]
 +    [TestCase("claude", null, "chatgpt", false)]
++    [TestCase("chrome", "gemini.google.com", "gemini", true)]
++    [TestCase("chrome", "gemini.google.com", "", true)]
++    [TestCase("chrome", "gemini.google.com", "claude", false)]
++    [TestCase("chrome", "www.google.com", "gemini", false)]
 +    public void GivenAWindow_WhenChecked_ThenOnlyTheChatThatAsksIsTheChat(string process, string? host, string from, bool chat)
 +    {
 +        // given / when / then
 +        Assert.That(ScreenShare.IsChat(new RunningAppInfo(7, process, process), host, from), Is.EqualTo(chat));
++    }
++
++    [TestCase("chrome", "Google Gemini - Chrome", "gemini", true)]
++    [TestCase("chrome", "한글 실행 - Google Gemini - Chrome", "", true)]
++    [TestCase("chrome", "한글 실행 - Google Gemini - Chrome", "claude", false)]
++    [TestCase("chrome", "Claude Duet - Claude - Chrome", "gemini", false)]
++    [TestCase("chrome", "Claude Duet - Claude - Chrome", "claude", true)]
++    [TestCase("claude", "Claude", "gemini", false)]
++    [TestCase("chatgpt", "ChatGPT", "chatgpt", true)]
++    [TestCase("notepad", "Google Gemini", "gemini", false)]
++    [TestCase("chrome", "새 탭 - Chrome", "", false)]
++    public void GivenAWindowBehind_WhenTheChatIsLookedFor_ThenOnlyTheAskersChatFits(string process, string title, string from, bool chat)
++    {
++        // given / when / then
++        Assert.That(ScreenShare.IsChatWindow(process, title, from), Is.EqualTo(chat));
 +    }
 +
 +    /// <summary>A computer with the Claude app in front and Notepad behind it.</summary>
@@ -6072,10 +6102,10 @@ index c103060..88d9700 100644
          finally
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
 new file mode 100644
-index 0000000..9e26ac2
+index 0000000..8cd6e7f
 --- /dev/null
 +++ b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,114 @@
 +using System.Diagnostics;
 +using System.Runtime.InteropServices;
 +using Benson.Core.Abstractions;
@@ -6136,12 +6166,7 @@ index 0000000..9e26ac2
 +    }
 +
 +    /// <summary>The chat was not in front yet, for example when the person had just pressed 「허용」.</summary>
-+    private static IntPtr FindChat(IntPtr except, string from) => Find((process, title) =>
-+    {
-+        bool tab = process is "chrome" or "msedge" or "whale" or "brave";
-+        return from != "chatgpt" && (process == "claude" || tab && (title.Contains(" - Claude", StringComparison.Ordinal) || title.StartsWith("Claude", StringComparison.Ordinal))) ||
-+               from != "claude" && (process == "chatgpt" || tab && title.Contains("ChatGPT", StringComparison.Ordinal));
-+    }, except);
++    private static IntPtr FindChat(IntPtr except, string from) => Find((process, title) => ScreenShare.IsChatWindow(process, title, from), except);
 +
 +    private static IntPtr Find(Func<string, string, bool> fits, IntPtr except = default)
 +    {

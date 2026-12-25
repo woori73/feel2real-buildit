@@ -45,7 +45,7 @@ class McpPcToolTest {
   }
 
   @ParameterizedTest
-  @org.junit.jupiter.params.provider.CsvSource({"Claude,claude", "Claude Code,claude", "ChatGPT,chatgpt", "Muse,''", ",''"})
+  @org.junit.jupiter.params.provider.CsvSource({"Claude,claude", "Claude Code,claude", "ChatGPT,chatgpt", "Google,gemini", "Gemini,gemini", "Muse,''", ",''"})
   void givenTheConnectionNameWhenCalledThenThePcLearnsWhoAsks(String clientName, String from) {
     // given / when / then
     assertThat(McpPcTool.from(clientName)).isEqualTo(from);
