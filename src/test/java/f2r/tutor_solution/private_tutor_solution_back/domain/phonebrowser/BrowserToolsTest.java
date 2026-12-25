@@ -208,6 +208,15 @@ class BrowserToolsTest {
   }
 
   @Test
+  void givenMemberWords_whenAskingToApply_thenHintNamesInAppBrowser() {
+    // given / when / then
+    for (String ask : List.of("금감원 민원 신청 화면을 열고 알려 주세요", "금융감독원에 민원 같이 넣어요", "새출발기금 부실차주 신청을 같이 해 주세요"))
+      assertThat(SiteGuides.hint(ask)).as(ask).contains(BrowserTools.OPEN, SiteGuides.FSS_URL, "지도 찾기");
+    for (String other : java.util.Arrays.asList("재산은 어디까지 공제되나요?", "추심 전화가 자꾸 와요", "", null))
+      assertThat(SiteGuides.hint(other)).isEmpty();
+  }
+
+  @Test
   void givenKnownSites_whenLookingUpGuide_thenOnlyThoseHostsGetSteps() {
     // given / when / then
     assertThat(SiteGuides.of(SiteGuides.FSS_URL)).contains("[등록]이 마지막 제출", "접수번호를 보기 전에는");
