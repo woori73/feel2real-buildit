@@ -126,7 +126,9 @@ class CodiMemberGateTest {
     var pages = new CodiAppPageController(access, mock(CodiFirstSetup.class), mock(CodiMemberConsentRepository.class));
     // when / then
     assertThat(pages.enter(null, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_start");
-    assertThat(pages.enter(null, true, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
+    var toNaver = new MockHttpServletResponse();
+    assertThat(pages.enter(null, true, toNaver, new ExtendedModelMap())).isEqualTo("redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin");
+    assertThat(toNaver.getHeader("Referrer-Policy")).isEqualTo("no-referrer"); // 앱에서 왔다는 표시가 네이버로 가면 로그인이 막힌다
     assertThat(pages.enter(pupil, false, new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("codi_member_enter");
     var home = new ExtendedModelMap();
     assertThat(pages.enter(member, false, new MockHttpServletResponse(), home)).isEqualTo("codi_member_home");

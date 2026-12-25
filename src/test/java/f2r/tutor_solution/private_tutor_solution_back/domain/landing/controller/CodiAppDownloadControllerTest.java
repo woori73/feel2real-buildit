@@ -60,4 +60,15 @@ class CodiAppDownloadControllerTest {
     assertThat(home).contains("<title>F2R 채무조정", "href=\"/download/newstart\"").doesNotContain("/download/codi");
     assertThat(phone).contains("href=\"/download/newstart\"").doesNotContain("/download/codi");
   }
+
+  @Test
+  @DisplayName("given 구글이 설치를 막는 휴대폰 when 설치 안내를 보면 then 앱 검사를 일시중지하는 단계가 설치 앞에 있고 다음 날 다시 켜진다고 알려 준다")
+  void playProtectSteps() throws Exception {
+    // given / when
+    for (String page : new String[] {"newstart_download", "codi_download"}) {
+      String html = Files.readString(Path.of("src/main/resources/templates/public/" + page + ".html"));
+      // then
+      assertThat(html).containsSubsequence("<b>일시중지</b>를 고릅니다", "다음 날 저절로 다시 켜집니다", "<b>설치</b>를 누릅니다", "로그인합니다");
+    }
+  }
 }
