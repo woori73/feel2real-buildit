@@ -43,6 +43,15 @@ jobs:
           }
           GRADLE
 
+      - name: Read app version
+        run: |
+          # 버전의 단일 출처는 build.gradle이다. 여기 따로 적으면 올릴 때마다 어긋나 배포가 실패한다.
+          code=$(sed -nE 's/^ *versionCode ([0-9]+)$/\1/p' android/app/build.gradle)
+          name=$(sed -nE 's/^ *versionName "([0-9.]+)"$/\1/p' android/app/build.gradle)
+          [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9.]+$ ]] || { echo "version not found"; exit 1; }
+          echo "APP_CODE=$code" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$name" >> "$GITHUB_ENV"
+
       - name: Build production release
         run: |
           unset F2R_CODI_ORIGIN
@@ -74,7 +83,7 @@ jobs:
               sys.exit('Unexpected WebView destination')
           PY
           badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='79' versionName='0.4.70'" <<< "$badging"
+          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='$APP_CODE' versionName='$APP_VERSION'" <<< "$badging"
           grep -Fxq "application-label:'코디'" <<< "$badging"
 
       - name: Sign with the director's release key
@@ -93,7 +102,7 @@ jobs:
           printf '%s' "$CODI_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset CODI_KEYSTORE_BASE64
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          output="$RUNNER_TEMP/codi-0.4.70-79.apk"
+          output="$RUNNER_TEMP/codi-$APP_VERSION-$APP_CODE.apk"
           "$signer" sign --ks "$keystore" --ks-key-alias "$CODI_KEY_ALIAS" \
             --ks-pass env:CODI_KEYSTORE_PASSWORD --key-pass env:CODI_KEYSTORE_PASSWORD \
             --v4-signing-enabled false --out "$output" \
@@ -102,8 +111,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: codi-0.4.70-79
-          path: ${{ runner.temp }}/codi-0.4.70-79.apk
+          name: codi-${{ env.APP_VERSION }}-${{ env.APP_CODE }}
+          path: ${{ runner.temp }}/codi-${{ env.APP_VERSION }}-${{ env.APP_CODE }}.apk
           if-no-files-found: error
 
       - name: Publish fixed download link (release codi-app)
@@ -112,7 +121,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/codi-0.4.70-79.apk" "$RUNNER_TEMP/codi.apk"
+          cp "$RUNNER_TEMP/codi-$APP_VERSION-$APP_CODE.apk" "$RUNNER_TEMP/codi.apk"
           # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/codi-app/codi.apk
           # 저장소의 다른 릴리스(latest 표시)는 건드리지 않는다.
           if ! gh release view codi-app >/dev/null 2>&1; then
@@ -120,6 +129,6 @@ jobs:
           fi
           gh release upload codi-app "$RUNNER_TEMP/codi.apk" --clobber
           # 설치된 코디가 읽는 새 버전 안내(SelfUpdate). 파일을 올린 뒤에 바꾼다.
-          printf '{"versionCode":79,"versionName":"0.4.70","sha256":"%s"}' "$(sha256sum "$RUNNER_TEMP/codi.apk" | cut -d' ' -f1)" > "$RUNNER_TEMP/codi.json"
+          printf '{"versionCode":%s,"versionName":"%s","sha256":"%s"}' "$APP_CODE" "$APP_VERSION" "$(sha256sum "$RUNNER_TEMP/codi.apk" | cut -d' ' -f1)" > "$RUNNER_TEMP/codi.json"
           gh release upload codi-app "$RUNNER_TEMP/codi.json" --clobber
           echo "download: https://github.com/${GH_REPO}/releases/download/codi-app/codi.apk"

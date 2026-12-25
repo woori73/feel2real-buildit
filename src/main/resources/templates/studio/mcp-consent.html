@@ -42,7 +42,7 @@
           <input type="hidden" name="nonce" th:value="${nonce}" />
           <input type="hidden" name="scopes" th:each="codiScope : ${codiScopes}" th:value="${codiScope}" />
           <input type="hidden" name="sensitiveAcknowledged" value="true" />
-          <button class="codi-quick-go">코디 연결하기</button>
+          <button class="codi-quick-go" th:text="${pc == true} ? 'PC 연결하기' : '코디 연결하기'">코디 연결하기</button>
           <p class="codi-quick-terms">누르면 <a href="#codiScopeDetail">이용 범위</a>에 동의합니다.</p>
         </form>
       </section>
