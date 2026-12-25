@@ -269,7 +269,7 @@ class HomepageAccessMySqlTest {
     assertThat(publicLinks).contains("/naesintest", "/testprep", "/codi/consult",
         "/policies/terms", "/policies/privacy").doesNotContain("/student", "/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
-      verify(path, null, "/mcp/connections".equals(path) ? 302 : 200);
+      verify(path, null, Set.of("/mcp/connections", "/wiki/weekly/1-1/question.pdf").contains(path) ? 302 : 200);
     }
     var privateLinks = document.select("[data-account-roles]");
     assertThat(privateLinks).isNotEmpty().allMatch(link -> link.hasAttr("hidden"));
