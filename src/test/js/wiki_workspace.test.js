@@ -17,7 +17,7 @@ class Element {
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function setup({ hash = '#review', search = '', admin = true, items = [], download, listFailure = false } = {}) {
   const ids = Object.fromEntries(['wikiSidebar','wikiMenuToggle','wikiPaneTitle','wikiPaneDescription','reviewList','reviewMonthTitle','reviewMonthSwitch','reviewStatus','reviewRetry','reviewReader','reviewFrame','reviewReaderClose','reviewReaderTitle','gradeTabs'].map(id => [id, new Element()]));
-  const keys = ['home','review','guides','originals','analysis','learning','threads','live'];
+  const keys = ['home','review','guides','originals','analysis','weekly','learning','threads','live'];
   const panels = keys.map(key => new Element({ wikiPanel: key }));
   const navs = keys.map(key => new Element({ wikiNav: key }));
   ids.wikiSidebar.querySelectorAll = () => navs;
@@ -146,4 +146,11 @@ test('a missing material ID never falls back to a different same-number item',as
  {wikiAnalysisMaterialId:1,title:'10월 20번 복습 과제',originalFileName:'old.html'}
  ],download:async()=>{opened=true;return {ok:true,text:async()=>'<html>wrong</html>'};}});
  await tick();await tick();assert.equal(opened,false);
+});
+test('the weekly pane opens from its own hash', () => {
+  // given & when
+  const app = setup({ hash: '#weekly' });
+  // then
+  assert.equal(app.ids.wikiPaneTitle.textContent, '예비고1 주간지');
+  assert.deepEqual(app.panels.filter(p => !p.hidden).map(p => p.dataset.wikiPanel), ['weekly']);
 });

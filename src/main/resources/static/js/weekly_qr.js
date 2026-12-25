@@ -14,7 +14,7 @@
   function start(doc) {
     const $ = (id) => doc.getElementById(id);
     const voice = $("voice"), board = $("board"), seek = $("seek"), msg = $("msg"), startBtn = $("start"), play = $("play");
-    const tabs = [...doc.querySelectorAll(".tabs button")], lists = [...board.querySelectorAll("ol")];
+    const tabs = [...doc.querySelectorAll(".tabs button")], lists = [...board.querySelectorAll("ol")], sols = [...doc.querySelectorAll(".sol .one")];
     let q = 0, items = [], times = [], shown = -1, speed = 1, dragging = false;
 
     function draw(now, animate) {
@@ -32,6 +32,8 @@
       q = n;
       tabs.forEach((b, i) => b.setAttribute("aria-pressed", String(i === n)));
       lists.forEach((ol, i) => { ol.hidden = i !== n; });
+      sols.forEach((d, i) => { d.hidden = i !== n; });
+      startBtn.hidden = false;
       items = [...lists[n].querySelectorAll("li")];
       times = items.map((li) => Number(li.dataset.at));
       shown = -2;
@@ -58,12 +60,13 @@
       root.requestAnimationFrame(tick);
     }
     voice.addEventListener("play", () => { play.textContent = "멈춤"; msg.textContent = ""; tick(); });
+    voice.addEventListener("emptied", () => { play.textContent = "재생"; });
     voice.addEventListener("pause", () => { play.textContent = "재생"; });
     voice.addEventListener("ended", () => {
       seek.value = 1000;
-      msg.textContent = q + 1 < lists.length ? `${q + 1}번 풀이가 끝났습니다. ${q + 2}번을 누르면 이어집니다.` : "이 쪽의 풀이가 모두 끝났습니다.";
+      msg.textContent = q + 1 < lists.length ? `풀이가 끝났습니다. ${tabs[q + 1].textContent}을 누르면 이어집니다.` : "이 쪽의 풀이가 모두 끝났습니다.";
     });
-    tabs.forEach((b, i) => b.addEventListener("click", () => { pick(i); go(); }));
+    tabs.forEach((b, i) => b.addEventListener("click", () => { pick(i); }));
     startBtn.addEventListener("click", go);
     play.addEventListener("click", () => (voice.paused ? go() : voice.pause()));
     $("back").addEventListener("click", () => jump(voice.currentTime - 10));
@@ -71,7 +74,7 @@
     seek.addEventListener("input", () => { dragging = true; if (voice.duration) draw(seek.value / 1000 * voice.duration, false); });
     seek.addEventListener("change", () => { dragging = false; if (voice.duration) jump(seek.value / 1000 * voice.duration); });
     board.addEventListener("click", (e) => { const li = e.target.closest("li.on"); if (li) jump(Number(li.dataset.at)); });
-    pick(0);
+    pick(Number($("lesson").dataset.first) || 0);
   }
 
   if (typeof module !== "undefined") module.exports = { lineAt, nextSpeed };

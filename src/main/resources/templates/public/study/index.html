@@ -12,6 +12,7 @@
 <nav aria-label="질문 분류"><a th:each="entry,s : ${guideGroups}" th:href="|#group-${s.index}|" th:text="${entry.key}"></a></nav>
 <section th:each="entry,s : ${guideGroups}" th:id="|group-${s.index}|"><h2 th:text="${entry.key}"></h2>
 <ul><li th:each="g : ${entry.value}"><a th:href="|/study/${g.slug}/|" th:text="${g.title}"></a></li></ul></section>
+<section><h2>예비 고1 주간지</h2><p><a href="/study/w/1-1">시즌 1 · 1호 미리 보기와 칠판 인강</a></p></section>
 <section><h2>학원 찾기</h2><p><a href="/academies">공개 학원 목록 보기</a></p></section>
 <p><a href="/study/archive/">과목별 연습과 운영 자료실 300개</a></p><th:block th:replace="~{fragments/_codi_consult :: callout(false)}"></th:block>
 </main>

@@ -3,12 +3,18 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.study;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,14 +22,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 종이 주간지의 QR이 여는 화면(비로그인 공개). 쪽마다 해설이 바로 보이고, 있으면 칠판 인강이 위에 붙는다.
+ * 종이 주간지의 QR이 여는 화면(비로그인 공개)과 PDF 내려받기(로그인 회원). 문항마다 칠판 인강과 해설이 열린다.
  *
- * <p>주소는 인쇄되므로 바꾸지 않는다: {@code /study/w/{시즌}-{호}}(목록), {@code /study/w/{시즌}-{호}-{과목}{요일}}(한 쪽).
+ * <p>주소는 인쇄되므로 바꾸지 않는다: {@code /study/w/{시즌}-{호}}(목록), {@code /study/w/{시즌}-{호}-{과목}{요일}[-{문항}]}(한 쪽, 문항을 붙이면 그 문항부터).
  * 내용은 {@code resources/weekly/{시즌}-{호}.json} — 형식은 docs/codi/WEEKLY_QR.md.
  */
 @Controller
 public class WeeklyQrController {
-  private static final Pattern CODE = Pattern.compile("(\\d{1,2}-\\d{1,2})(?:-([a-z]{2}\\d))?");
+  private static final Pattern CODE = Pattern.compile("(\\d{1,2}-\\d{1,2})(?:-([a-z]{2}\\d)(?:-(\\d))?)?");
+  private static final Map<String, String> FILES = Map.of("question", "문제지", "answer", "정답과 해설");
   private final ObjectMapper json = new ObjectMapper();
   private final Map<String, JsonNode> issues = new ConcurrentHashMap<>();
 
@@ -38,8 +45,28 @@ public class WeeklyQrController {
     JsonNode page = issue.path("pages").path(m.group(2));
     if (page.isMissingNode()) throw notFound();
     model.addAttribute("pageCode", m.group(2));
+    int first = 0;
+    if (m.group(3) != null) {
+      while (first < page.path("items").size() && !m.group(3).equals(page.path("items").get(first).path("no").asText())) first++;
+      if (first == page.path("items").size()) throw notFound();
+    }
     model.addAttribute("page", page);
+    model.addAttribute("first", first);
     return "public/study/weekly_page";
+  }
+
+  /** 문제지·해설지 PDF. {@code /wiki/**}는 SecurityConfig가 로그인 회원에게만 연다(비로그인은 로그인 뒤 이 주소로 돌아온다). */
+  @GetMapping("/wiki/weekly/{code}/{kind}.pdf")
+  public ResponseEntity<Resource> download(@PathVariable("code") String code, @PathVariable("kind") String kind) throws IOException {
+    Matcher m = CODE.matcher(code);
+    if (!m.matches() || m.group(2) != null || !FILES.containsKey(kind)) throw notFound();
+    ClassPathResource file = new ClassPathResource("weekly/files/" + code + "-" + kind + ".pdf");
+    if (!file.exists()) throw notFound();
+    String name = issue(code).path("title").asText() + " " + FILES.get(kind) + ".pdf";
+    return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+        .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build().toString())
+        .body(file);
   }
 
   private JsonNode issue(String code) throws IOException {
