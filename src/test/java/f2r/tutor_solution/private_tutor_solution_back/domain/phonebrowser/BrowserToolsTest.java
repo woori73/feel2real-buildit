@@ -240,4 +240,12 @@ class BrowserToolsTest {
     assertThat(body).containsEntry("notice", "필수 항목입니다");
     assertThat(String.valueOf(body.get("elements"))).contains("은행 | 카드");
   }
+
+  @Test void givenNewstartSite_whenGuiding_thenFollowsOfficialSixSteps() {
+    // given / when
+    String guide = SiteGuides.of(SiteGuides.NEWSTART_URL);
+    // then
+    assertThat(guide).contains("본인인증 → 정보제공 동의 → 신청자격 확인 → 채무내역 조회 → 추가정보 작성 → 신청접수 완료",
+        "youtube.com/watch?v=GALYPhiZLaw", "본인인증은 사용자가");
+  }
 }
