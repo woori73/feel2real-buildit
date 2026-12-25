@@ -729,7 +729,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               + workLog(history, room.firstTurn(), through, providerPrivacy) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       String phoneProfile = phoneSurveys == null ? "" : phoneSurveys.note(p.userId());
-      // 카페 감사회원: 채무조정 질문이면 서버가 먼저 지피지기를 찾아 맥락에 넣고, 찾아본 자료를 답 아래에 적는다.
+      // 카페 감사회원: 채무조정 질문이면 서버가 먼저 지피지기를 찾아 맥락에 넣는다. 맞는 자료가 없으면 답 아래에 알린다.
       var found = jipijigi(p, body, question, history);
       // 도구가 이어진 회원 턴이면 금감원·새출발기금 신청을 앱 안 브라우저로 열게 한 줄 붙인다.
       String siteHint = active != null && memberTurn(p, academy, body)

@@ -15,7 +15,7 @@ class JipijigiFirstTest {
   private final NewstartKnowledgeRetrievalService retrieval = mock(NewstartKnowledgeRetrievalService.class);
   private final JipijigiFirst first = new JipijigiFirst(retrieval);
 
-  @Test void givenDebtQuestion_whenLooking_thenMaterialGoesInAndServerListsWhatItRead() {
+  @Test void givenDebtQuestion_whenLooking_thenMaterialGoesInAndMemberSeesOnlyTheAnswer() {
     // given
     var rule = NewstartKnowledgeItemResponse.builder().title("지역공제 하나만 적용").sourceType("CASE").status("ACTIVE")
         .sourceDate(LocalDate.of(2026, 10, 8)).content("상담 25번 회원은 생계비 공제로 1,384만원을 받았다").build();
@@ -24,9 +24,9 @@ class JipijigiFirstTest {
     // when
     var found = first.look("지역공제와 생계비 공제 둘 다 되나요", "");
     // then
-    assertThat(found.note()).contains("지역공제 하나만 적용 (2026-10-08)", "한 회원은", "1,384만원", McpNewstartTools.ANSWER_RULE)
+    assertThat(found.note()).contains("지역공제 하나만 적용 (2026-10-08)", "한 회원은", "1,384만원", "근거 목록은 답에 적지 마세요", "출처를 물으면")
         .doesNotContain("상담 31번", "상담 25번");
-    assertThat(found.footer()).isEqualTo("\n\n지피지기에서 찾아본 자료\n- 지역공제 하나만 적용 (2026-10-08)");
+    assertThat(found.footer()).isEmpty();
   }
 
   @Test void givenEverydayTask_whenLooking_thenNothingIsSearched() {
