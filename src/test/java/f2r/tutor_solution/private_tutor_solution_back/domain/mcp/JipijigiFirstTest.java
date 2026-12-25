@@ -24,7 +24,7 @@ class JipijigiFirstTest {
     // when
     var found = first.look("지역공제와 생계비 공제 둘 다 되나요", "");
     // then
-    assertThat(found.note()).contains("지역공제 하나만 적용 (2026-10-08)", "한 회원은", "1,384만원", "근거 목록은 답에 적지 마세요", "출처를 물으면")
+    assertThat(found.note()).contains("지역공제 하나만 적용 (2026-10-08)", "한 회원은", "1,384만원", "근거 목록은 답에 적지 마세요", "출처를 물으면", "첫 문장에 물은 것의 답")
         .doesNotContain("상담 31번", "상담 25번");
     assertThat(found.footer()).isEmpty();
   }
