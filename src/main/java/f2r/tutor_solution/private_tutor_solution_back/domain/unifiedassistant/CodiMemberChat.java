@@ -39,12 +39,13 @@ class CodiMemberChat {
 
   /** 이 턴을 하이쿠로 답하는가. 하이쿠를 부를 열쇠가 없으면 지금 자리로 답해 대화가 끊기지 않게 한다. */
   boolean haiku(AuthenticatedPrincipal p, Instant now) {
-    return haikuFrom != null && !now.atZone(SEOUL).toLocalDate().isBefore(haikuFrom) && claude.available() && gate.allows(p);
+    return haikuFrom != null && claude.available() && gate.allows(p)
+        && (!now.atZone(SEOUL).toLocalDate().isBefore(haikuFrom) || gate.preview(p));
   }
 
   /** 오늘(한국 날짜) 앱에서 글과 말로 받은 답을 합쳐 하루 횟수를 채운 회원이면 안내와 함께 멈춘다. 모델을 부르기 전에 본다. 원장·강사는 세지 않는다. */
   void checkDaily(AuthenticatedPrincipal p, Instant now) {
-    if (!gate.allows(p)) return;
+    if (!gate.allows(p) || gate.preview(p)) return;
     Integer used = db.queryForObject("SELECT COUNT(*) FROM codi_agent_turns t JOIN codi_agent_rooms r ON r.id=t.room_id"
             + " WHERE r.owner_id=? AND t.created_at>=? AND t.model IS NOT NULL", Integer.class, p.userId(),
         Timestamp.from(now.atZone(SEOUL).toLocalDate().atStartOfDay(SEOUL).toInstant()));

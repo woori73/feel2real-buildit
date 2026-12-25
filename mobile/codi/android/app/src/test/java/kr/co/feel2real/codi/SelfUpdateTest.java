@@ -39,4 +39,15 @@ public class SelfUpdateTest {
     // given / when / then
     assertEquals("0a00ff", SelfUpdate.hex(new byte[] {10, 0, (byte) 255}));
   }
+
+  @Test
+  public void givenANewVersion_whenNoticeIsConsidered_thenEachVersionIsToldOnce() {
+    // given
+    SelfUpdate.Latest found = new SelfUpdate.Latest(82, "0.4.73", "0".repeat(64));
+    // when / then
+    org.junit.Assert.assertTrue(UpdateNotice.due(found, 0));
+    org.junit.Assert.assertTrue(UpdateNotice.due(found, 81));
+    org.junit.Assert.assertFalse(UpdateNotice.due(found, 82));
+    org.junit.Assert.assertFalse(UpdateNotice.due(null, 0));
+  }
 }
