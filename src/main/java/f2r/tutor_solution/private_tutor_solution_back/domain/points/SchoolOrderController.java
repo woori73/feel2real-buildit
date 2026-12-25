@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,7 +35,8 @@ public class SchoolOrderController {
     var profile = members.profile(userId);
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(Map.of("school", profile.get("school"),
         "grade", profile.get("grade"), "orders", orders.mine(userId),
-        "points", points.balance(userId), "prices", SchoolOrders.PRICES, "subjects", SchoolOrders.SUBJECTS, "terms", PointService.TERMS));
+        "points", points.balance(userId), "prices", SchoolOrders.PRICES, "subjects", SchoolOrders.SUBJECTS, "terms", PointService.TERMS,
+        "library", points.libraryOpen()));
   }
 
   @PostMapping(value = "/api/naesintest/app/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -48,6 +51,35 @@ public class SchoolOrderController {
   @GetMapping("/api/naesintest/app/orders/files/{id}")
   public ResponseEntity<byte[]> result(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable("id") long id) {
     return PointController.file(orders.result(members.require(p), id));
+  }
+
+  /** 원장·강사의 학교별 제작 의뢰. 학생 앱과 같은 의뢰를 자기 계정으로 한다. */
+  @GetMapping("/api/library/orders")
+  public ResponseEntity<Map<String, Object>> teacherMine(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    long userId = teacher(p);
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(Map.of("orders", orders.mine(userId),
+        "points", points.balance(userId), "prices", SchoolOrders.PRICES, "subjects", SchoolOrders.SUBJECTS, "terms", PointService.TERMS));
+  }
+
+  @PostMapping(value = "/api/library/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public Map<String, Object> teacherOrder(@AuthenticationPrincipal AuthenticatedPrincipal p, @ModelAttribute SchoolOrders.Form form,
+      @RequestParam(required = false) List<MultipartFile> exams, @RequestParam(required = false) List<MultipartFile> notes) {
+    long userId = teacher(p);
+    try {
+      return Map.of("id", orders.order(userId, form, exams, notes));
+    } catch (ResponseStatusException e) {
+      throw new ResponseStatusException(e.getStatusCode(), SchoolOrders.polite(e.getReason()));
+    }
+  }
+
+  @GetMapping("/api/library/orders/files/{id}")
+  public ResponseEntity<byte[]> teacherResult(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable("id") long id) {
+    return PointController.file(orders.result(teacher(p), id));
+  }
+
+  private static long teacher(AuthenticatedPrincipal p) {
+    if ("STUDENT".equals(p.role())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학생은 학생 앱에서 의뢰해 주세요.");
+    return p.userId();
   }
 
   @GetMapping("/api/admin/points/orders")

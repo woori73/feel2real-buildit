@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <title>포인트 관리 | F2R</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260613">
-  <link rel="stylesheet" href="/css/f2r_points.css?v=20261225-order">
+  <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-order">
 </head>
 <body>
 <header class="top"><a href="/admin/hub">‹ 통합 대시보드</a></header>
@@ -16,12 +16,20 @@
   <section><h2>입금 확인</h2><ul id="charges" class="rows"></ul></section>
   <section id="orders"><h2>예상문제 의뢰</h2><ul id="orderRows" class="rows"></ul></section>
   <section><h2>올라온 기출</h2><ul id="exams" class="rows"></ul></section>
-  <section><h2>변형 문제</h2><ul id="products" class="rows"></ul>
-    <details><summary><b>새로 올리기</b><span>1문항 150포인트</span></summary>
+  <section><h2>자료실</h2><ul id="products" class="rows"></ul>
+    <details><summary><b>새로 올리기</b><span>PDF</span></summary>
       <form id="productForm">
         <label>제목<input name="title" maxlength="100" required></label>
-        <label>문항 수<input name="questionCount" type="number" min="1" max="1000" required></label>
-        <label>PDF<input name="file" type="file" accept="application/pdf" required></label>
+        <div class="pair"><label>누가 받나요<select name="audience"><option value="STUDENT">학생</option><option value="TEACHER">원장·강사</option></select></label>
+        <label>종류<select name="kind"><option>변형 문제</option><option>학습지</option><option>내신 예상문제</option><option>해설지</option><option>워크북</option></select></label>
+        <label>학년<select name="grade"><option value="">고르지 않음</option><option value="7">중1</option><option value="8">중2</option><option value="9">중3</option><option value="10">고1</option><option value="11">고2</option><option value="12">고3</option></select></label>
+        <label>과목<select name="subject"><option value="">고르지 않음</option><option>영어</option><option>국어</option><option>수학</option><option>통합사회</option><option>통합과학</option></select></label>
+        <label>교과서·교재<input name="book" maxlength="60"></label>
+        <label>과·단원<input name="unit" maxlength="40"></label>
+        <label>문항 수<input name="questionCount" type="number" min="0" max="1000" value="0" required></label>
+        <label>포인트<input name="price" type="number" min="0" max="100000" placeholder="비우면 문항 × 150"></label></div>
+        <label>자료 PDF<input name="file" type="file" accept="application/pdf" required></label>
+        <label>정답 PDF(따로 줄 때만)<input name="answerFile" type="file" accept="application/pdf"></label>
         <p class="hint">올린 뒤 「보이기」를 눌러야 회원에게 보입니다.</p>
         <button type="submit">올리기</button>
       </form></details></section>
@@ -29,6 +37,6 @@
   <section><h2>최근 내역</h2><ul id="entries" class="rows"></ul></section>
 </main>
 <script src="/js/api.js"></script>
-<script src="/js/f2r_points.js?v=20261225-order"></script>
+<script src="/js/f2r_points.js?v=20261226-order"></script>
 </body>
 </html>

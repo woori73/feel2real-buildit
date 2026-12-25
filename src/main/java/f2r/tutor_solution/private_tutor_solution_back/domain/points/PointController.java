@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.Co
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,8 +45,11 @@ public class PointController {
 
   public record Visible(boolean visible) {}
 
+  public record Price(int price) {}
+
   @GetMapping("/points")
   public String page(@AuthenticationPrincipal AuthenticatedPrincipal me, Model model) {
+    model.addAttribute("teacher", !"STUDENT".equals(me.role()));
     model.addAttribute("bank", bankPublic ? HomeBankTransfer.CURRENT : null);
     model.addAttribute("invitePath", invites.mine(me.userId()).path());
     model.addAttribute("subjects", PointService.SUBJECTS);
@@ -97,6 +102,32 @@ public class PointController {
     return file(points.product(me.userId(), id, "ADMIN".equals(me.role())));
   }
 
+  @GetMapping("/points/products/{id}/answer.pdf")
+  public ResponseEntity<byte[]> answer(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id) {
+    return file(points.answer(me.userId(), id, "ADMIN".equals(me.role())));
+  }
+
+  @GetMapping("/points/products/{id}/preview.jpg")
+  public ResponseEntity<byte[]> preview(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id) {
+    return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+        .body(points.preview(me.userId(), id, "ADMIN".equals(me.role())));
+  }
+
+  @GetMapping("/library")
+  public String libraryPage(@AuthenticationPrincipal AuthenticatedPrincipal me, Model model) {
+    model.addAttribute("teacher", !"STUDENT".equals(me.role()));
+    model.addAttribute("subjects", SchoolOrders.SUBJECTS);
+    model.addAttribute("terms", PointService.TERMS);
+    model.addAttribute("orderPrices", new TreeMap<>(SchoolOrders.PRICES));
+    return "public/library";
+  }
+
+  @GetMapping("/api/library")
+  @ResponseBody
+  public ResponseEntity<Map<String, Object>> library(@AuthenticationPrincipal AuthenticatedPrincipal me) {
+    return fresh(points.library(me.userId()));
+  }
+
   @GetMapping("/admin/points")
   public String adminPage() {
     return "admin/points";
@@ -144,9 +175,17 @@ public class PointController {
 
   @PostMapping("/api/admin/points/products")
   @ResponseBody
-  public Map<String, Object> addProduct(@AuthenticationPrincipal AuthenticatedPrincipal me, @RequestParam("title") String title,
-      @RequestParam("questionCount") int questionCount, @RequestParam("file") MultipartFile file) {
-    points.addProduct(me.userId(), title, questionCount, file);
+  public Map<String, Object> addProduct(@AuthenticationPrincipal AuthenticatedPrincipal me, @ModelAttribute PointService.Item item,
+      @RequestParam("file") MultipartFile file, @RequestParam(value = "answerFile", required = false) MultipartFile answer) {
+    long id = points.addProduct(me.userId(), item, PointService.check(file).content(),
+        answer == null || answer.isEmpty() ? null : PointService.check(answer).content());
+    return Map.of("ok", true, "id", id);
+  }
+
+  @PostMapping("/api/admin/points/products/{id}/price")
+  @ResponseBody
+  public Map<String, Object> price(@PathVariable("id") long id, @RequestBody Price body) {
+    points.priceProduct(id, body.price());
     return Map.of("ok", true);
   }
 

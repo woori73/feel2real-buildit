@@ -25,8 +25,13 @@
       ready: o.status === 'PAID' && has('QUESTION') && has('ANSWER'),
     };
   }
+  /** 관리자 자료 목록 한 줄: 누구에게, 종류, 문항, 값, 받은 사람 수, 보이는지. */
+  function productText(p) {
+    return [p.audience === 'TEACHER' ? '원장·강사' : '학생', p.kind, p.questionCount > 0 ? `${p.questionCount}문항` : null, `${won(p.price)}포인트`,
+      `${p.sold}명 받음`, p.visible ? '보이는 중' : '숨김'].filter(Boolean).join(' · ');
+  }
   const FILE_NAMES = { EXAM: '기출', NOTE: '필기', QUESTION: '문제지', ANSWER: '해설지' };
-  const helpers = { orderView, won, signed, day, examName, waitingRows };
+  const helpers = { productText, orderView, won, signed, day, examName, waitingRows };
   if (typeof module !== 'undefined' && module.exports) { module.exports = helpers; return; }
 
   const $ = (id) => document.getElementById(id);
@@ -101,9 +106,10 @@
       ...e.files.map((f, i) => link(`파일 ${i + 1}`, `/api/admin/points/files/${f.id}`)),
       button(`${won(data.examReward)}포인트 주기`, false, (b) => act(b, '포인트를 넣었습니다.', () => call(`/api/admin/points/exams/${e.id}/accept`, {}))),
       button('받지 않기', true, (b) => { const reply = prompt('학생에게 알려 줄 내용', '시험지가 잘 보이지 않습니다. 다시 찍어 올려 주세요.'); if (reply) act(b, '알렸습니다.', () => call(`/api/admin/points/exams/${e.id}/reject`, { reply })); }))), '새로 올라온 기출이 없습니다.');
-    fill('products', data.products.map((p) => row(p.title, `${p.questionCount}문항 · ${won(p.price)}포인트 · ${p.sold}명 받음 · ${p.visible ? '보이는 중' : '숨김'}`,
+    fill('products', data.products.map((p) => row(p.title, productText(p),
       link('열기', `/points/products/${p.id}.pdf`),
-      button(p.visible ? '숨기기' : '보이기', !!p.visible, (b) => act(b, p.visible ? '숨겼습니다.' : '회원에게 보입니다.', () => call(`/api/admin/points/products/${p.id}/visible`, { visible: !p.visible }))))), '올린 변형 문제가 없습니다.');
+      button('값 바꾸기', true, (b) => { const price = prompt(`「${p.title}」 포인트`, p.price); if (price !== null && price.trim() !== '') act(b, '값을 바꿨습니다.', () => call(`/api/admin/points/products/${p.id}/price`, { price: Number(price) })); }),
+      button(p.visible ? '숨기기' : '보이기', !!p.visible, (b) => act(b, p.visible ? '숨겼습니다.' : '회원에게 보입니다.', () => call(`/api/admin/points/products/${p.id}/visible`, { visible: !p.visible }))))), '올린 자료가 없습니다.');
     fill('members', data.members.map((m) => row(m.loginId, `${won(m.balance)}포인트`, ...(m.refundable > 0
       ? [button('환불 기록', true, (b) => {
         const answer = prompt(`계좌로 돌려준 금액 (${won(m.refundable)}원까지)`, m.refundable);
@@ -119,6 +125,7 @@
   } else {
     onSubmit('chargeForm', '신청했습니다. 아래 계좌로 보내 주세요.', (f) => call('/api/points/charges', { amount: Number(f.amount.value), depositor: f.depositor.value, guardianOk: f.guardianOk.checked }));
     onSubmit('examForm', '올렸습니다. 확인한 뒤 포인트가 들어옵니다.', (f) => call('/api/points/exams', new FormData(f)));
+    if (location.hash === '#invite') { $('invite').open = true; $('invite').scrollIntoView(); }
     const invite = $('inviteLink');
     invite.value = location.origin + invite.dataset.path;
     $('share').addEventListener('click', async () => {
