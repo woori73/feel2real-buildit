@@ -48,4 +48,17 @@ public class BrowserScriptTest {
         assertFalse(BrowserScript.appUrl("tel:01000000000", 0));
         assertFalse(BrowserScript.appUrl(null, 0));
     }
+
+    @Test
+    public void givenKeyboard_whenTyping_thenPanelLeavesTheTypedPlaceVisible() {
+        // given
+        int total = 1767, keyboard = 672;
+
+        // when / then
+        assertEquals(1096, BrowserScript.panelHeight(total, 0, false, true));
+        assertEquals(-1, BrowserScript.panelHeight(total, 0, true, false));
+        assertEquals("대화에 쓰면 입력칸 자리를 비운다", 383, BrowserScript.panelHeight(total, keyboard, false, true));
+        assertEquals("웹 페이지에 쓰면 자판 위를 다 쓴다", 1095, BrowserScript.panelHeight(total, keyboard, false, false));
+        assertEquals(-1, BrowserScript.panelHeight(0, 0, false, false));
+    }
 }

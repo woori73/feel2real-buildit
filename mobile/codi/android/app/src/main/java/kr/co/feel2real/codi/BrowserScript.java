@@ -27,6 +27,17 @@ final class BrowserScript {
         return !lower.matches("(?s)(file|content|javascript|data|blob|about|filesystem|chrome|tel|sms|smsto|mailto|android-app):.*");
     }
 
+    /**
+     * 브라우저 창 높이. 평소에는 위쪽 62%(아래에 대화와 승인 카드), 「크게」면 전체. 자판이 올라오면 자판 위 공간만 쓰고, 대화에 글을 쓰는
+     * 중이면 35%만 남겨 입력칸이 가려지지 않게 한다. 아직 크기를 모르면 -1(MATCH_PARENT).
+     */
+    static int panelHeight(int total, int keyboard, boolean full, boolean typingInChat) {
+        if (total <= 0) return -1;
+        if (keyboard <= 0) return full ? -1 : Math.round(total * 0.62f);
+        int visible = Math.max(0, total - keyboard);
+        return typingInChat ? Math.round(visible * 0.35f) : visible;
+    }
+
     /** 페이지에 넣은 __codiBrowser의 함수를 부르는 글. 인자는 JSON 문자열로 감싸 페이지 코드로 섞이지 않는다. */
     static String call(String function, String... args) {
         StringBuilder out = new StringBuilder("window.__codiBrowser.").append(function).append('(');

@@ -60,3 +60,20 @@ test('given 주민등록번호가 보이는 글 when 내보내면 then 뒷자리
   assert.equal(page.mask('9001011234567'), '900101*******');
   assert.equal(page.mask('010-1234-5678 2026-12-25'), '010-1234-5678 2026-12-25');
 });
+
+test('given 웹 화면이 대화 위를 덮음 when 승인 카드가 붙으면 then 맨 아래를 보이고, 닫으면 건드리지 않는다', () => {
+  // given
+  const log = { scrollTop: 0, scrollHeight: 500 };
+  const follow = relay.follower(log);
+  // when / then: 열기 전에는 그대로
+  follow.changed();
+  assert.equal(log.scrollTop, 0);
+  follow.opened();
+  log.scrollHeight = 900;
+  follow.changed();
+  assert.equal(log.scrollTop, 900);
+  follow.closed();
+  log.scrollHeight = 1500;
+  follow.changed();
+  assert.equal(log.scrollTop, 900);
+});

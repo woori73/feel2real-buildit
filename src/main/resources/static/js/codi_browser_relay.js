@@ -35,10 +35,25 @@
     return Math.min(30000, 1000 * 2 ** Math.max(0, attempt));
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, METHODS, DONE };
+  /**
+   * 웹 화면이 대화 위쪽을 덮는 동안에는 대화를 맨 아래(새 답·승인 카드)에 맞춘다. 닫으면 멈춘다.
+   * 돌려주는 값: opened()는 웹 화면이 떴을 때, closed()는 닫혔을 때, changed()는 대화가 바뀌었을 때 부른다.
+   */
+  function follower(log) {
+    let open = false;
+    const changed = () => { if (open && log) log.scrollTop = log.scrollHeight; };
+    return { changed, opened() { open = true; changed(); }, closed() { open = false; } };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, follower, METHODS, DONE };
   if (!root || typeof root.WebSocket === 'undefined') return;
   const plugin = () => (root.Capacitor?.isPluginAvailable?.('CodiBrowser') ? root.Capacitor.Plugins.CodiBrowser : null);
   if (!plugin()) return;
+
+  const log = root.document.getElementById('codiWorkLog');
+  const follow = follower(log);
+  // codi_work_agent.js가 새 답의 첫머리로 옮긴 뒤에 맞추도록 다음 그리기 때 한다.
+  if (log) new root.MutationObserver(() => root.requestAnimationFrame(follow.changed)).observe(log, { childList: true, subtree: true });
 
   let attempt = 0;
   function connect() {
@@ -49,6 +64,7 @@
       if (!command) return;
       try {
         const result = await plugin()[command.method](command.params);
+        follow.opened();
         socket.send(success(command.id, result));
       } catch (error) {
         socket.send(failure(command.id, error));
@@ -58,5 +74,6 @@
   }
   connect();
   // 본인인증처럼 직접 한 일을 마치고 「다 했어요」를 누르면 코디가 지금 화면을 읽고 이어 한다.
+  plugin().addListener?.('closed', () => follow.closed());
   plugin().addListener?.('userDone', () => root.codiSendWhenReady?.(DONE));
 })(typeof window !== 'undefined' ? window : null);
