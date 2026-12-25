@@ -15,7 +15,7 @@ test('given an anonymous mobile visitor when opening the home then student entry
   await expect(page.locator('h1')).toHaveText(/이번 주 공부,\s*여기서 바로/);
   await expect(page.locator('#connect, a[href$="#connect"]')).toHaveCount(0);
   expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
-    .toEqual(['weekly', 'board', 'students', 'coordinator', 'contact']);
+    .toEqual(['weekly', 'board', 'naesin', 'students', 'coordinator', 'contact']);
   expect(await page.locator('main > details').evaluateAll(items => items.map(item => [item.open, ...[...item.querySelectorAll(':scope > section')].map(s => s.id)])))
     .toEqual([[false, 'intro', 'gather'], [false, 'how'], [false, 'tech'], [false, 'proof']]);
   await page.getByRole('link', { name: '코디 켜기', exact: true }).first().click();
