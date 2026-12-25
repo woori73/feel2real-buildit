@@ -11,6 +11,7 @@ test('given an anonymous mobile visitor when opening the home then student entry
   await page.goto('/');
 
   // then
+  await expect(page.locator('.fr-brand')).toHaveText('Feel to Real (F2R)');
   await expect(page.locator('h1')).toHaveText(/이번 주 공부,\s*여기서 바로/);
   await expect(page.locator('#connect, a[href$="#connect"]')).toHaveCount(0);
   expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
