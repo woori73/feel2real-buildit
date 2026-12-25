@@ -138,7 +138,7 @@ class WeeklyQrControllerTest {
     // then
     assertThat(third).contains("data-first=\"2\"", "/video/weekly/1-1/en1-3.m4a", "data-at=");
     assertThat(index).contains("href=\"/study/w/1-1-sc5\"", "href=\"/wiki/weekly/1-1/question.pdf\"", "href=\"/wiki/weekly/1-1/answer.pdf\"",
-        "/images/weekly/1-1/p9.webp", "로그인하면 받을 수 있습니다");
+        "/images/weekly/1-1/p9.webp", "로그인하면 문제지와 해설지 전체를 무료로 받습니다", "샘플");
     for (int page = 1; page <= 9; page++) {
       assertThat(new ClassPathResource("static/images/weekly/1-1/p" + page + ".webp").exists()).isTrue();
     }

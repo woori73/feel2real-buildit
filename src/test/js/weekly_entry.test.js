@@ -30,3 +30,14 @@ test('주간지 링크를 보내면 표지 그림이 뜬다', () => {
   for (const p of pages) assert.match(p, /og:image" content="https:\/\/feel2real\.co\.kr\/images\/weekly\/share\.jpg"/);
   assert.ok(fs.statSync('src/main/resources/static/images/weekly/share.jpg').size > 10000);
 });
+
+test('무료라는 것과 샘플을 세 화면에 적는다', () => {
+  // given
+  const pages = ['landing_codi.html', 'study/index.html', 'study/weekly_index.html'].map(read);
+  // when / then
+  for (const p of pages) {
+    assert.match(p, />무료<\/span>/);
+    assert.match(p, /샘플/);
+    assert.match(p, /로그인하면[^<]*무료로 받습니다/);
+  }
+});
