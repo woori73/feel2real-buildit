@@ -167,6 +167,26 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return modelPlanningEnabled;
   }
 
+  /** 떠 있는 코디에 직접 말한 일의 한 사람 하루 횟수(한국 날짜, 원장 확정 2026-12-25). */
+  @Value("${codi.phone-portal.spoken-daily-limit:30}")
+  private int spokenDailyLimit = 30;
+  static final String SPOKEN_EVENT = "spoken_start";
+
+  /** 원장·강사가 떠 있는 코디에 직접 말한 일인가. 스위치가 꺼져 있어도 하이쿠로만 스스로 판단한다(원장 2026-12-25). */
+  private static boolean spoken(String origin) {
+    return origin != null && origin.startsWith(SPOKEN);
+  }
+
+  private boolean plans(String origin) {
+    return modelPlanningEnabled || spoken(origin);
+  }
+
+  private boolean spokenFull(long userId) {
+    var seoul = java.time.ZoneId.of("Asia/Seoul");
+    return store.eventsSince(userId, SPOKEN_EVENT, clock.instant().atZone(seoul).toLocalDate().atStartOfDay(seoul).toInstant())
+        >= spokenDailyLimit;
+  }
+
   /** 연 앱이 앞에 뜰 때까지 다시 읽는 횟수(한 번에 settle-ms, 운영 약 4초 + 왕복). */
   private static final int DIRECT_OPEN_POLLS = 6;
   private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
@@ -601,12 +621,14 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
       java.util.function.Consumer<Result> late, SendGrant grant, String approvedLabel) {
-    if (!modelPlanningEnabled)
-      return Result.of(Status.OFF, "코디 서버의 휴대폰 모델 판단이 꺼져 있어요. 연결된 비서의 한 동작 도구를 사용하세요.");
+    if (!plans(origin))
+      return Result.of(Status.OFF, "지금은 여기서 말로 휴대폰 일을 시킬 수 없어요. 연결해 둔 AI 비서 앱에서 코디에게 시켜 달라고 말씀해 주세요.");
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
     if (connectOnly(goal)) return Result.of(Status.DONE, "휴대폰이 이미 연결돼 있어요. 휴대폰에서 할 일을 말씀해 주세요.");
+    if (spoken(origin) && spokenFull(userId))
+      return Result.of(Status.OFF, "오늘 말로 시킬 수 있는 " + spokenDailyLimit + "번을 다 썼어요. 내일 다시 말씀해 주세요.");
     var task = acquire(userId, goal, origin, late);
     if (task == null) {
       var other = running.get(userId);
@@ -621,6 +643,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
     task.academy = academyId;
     String chosenEye = eyes.remove(userId);
+    // 말로 시킨 일은 끝까지 기본 눈(하이쿠)만 쓴다: 막혀도 비싼 눈으로 바꾸지 않는다.
+    if (spoken(origin)) {
+      chosenEye = DEFAULT_EYE;
+      log(userId, UUID.randomUUID().toString(), 0, SPOKEN_EVENT, "ok");
+    }
     task.autoEye = chosenEye == null;
     task.eye = initialEye(chosenEye);
     task.grant = grant;
@@ -738,7 +765,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   private Result loop(long userId, Task task) {
-    if (!modelPlanningEnabled) return Result.of(Status.OFF, "코디 서버의 휴대폰 모델 판단이 꺼져 있어요.");
+    if (!plans(task.origin)) return Result.of(Status.OFF, "코디 서버의 휴대폰 모델 판단이 꺼져 있어요.");
     String goal = task.goal;
     // 두뇌에는 목표 + 이 휴대폰 요약(작업마다 한 번 읽어 걸음마다 같은 글이라 앞부분이 바뀌지 않는다).
     task.recipe = findRecipe(userId, goal);

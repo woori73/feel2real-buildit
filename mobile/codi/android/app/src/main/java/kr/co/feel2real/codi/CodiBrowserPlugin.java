@@ -1,18 +1,25 @@
 package kr.co.feel2real.codi;
 
 import android.annotation.SuppressLint;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.JsResult;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -21,6 +28,9 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -30,11 +40,14 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import org.json.JSONException;
 
 /**
- * 코디 앱 안 브라우저(2026-12-14). 코디 대화 화면 위에 두 번째 WebView를 화면 가득 띄우고(맨 위 주소 줄·[닫기]), 대화 모델이 서버
+ * 코디 앱 안 브라우저(2026-12-14). 코디 대화 화면 위쪽에 두 번째 WebView를 띄우고(맨 위 주소 줄·[다 했어요]·[크게]·[닫기]), 아래에는
+ * 대화와 승인 카드가 그대로 보이게 한다(2026-12-25 민원·신청을 함께 하기). 새 창(본인인증)은 그 위에 겹쳐 띄운다. 대화 모델이 서버
  * {@code /ws/codi-browser} 중계(codi_browser_relay.js)를 거쳐 열기·읽기·누르기·쓰기·뒤로·화면 사진을 시킨다. 로그인은 사용자가 이 안에서
  * 직접 하고 쿠키는 CookieManager에 남는다. 페이지 읽기·누르기·쓰기는 assets/codi-browser.js를 넣어 한다(비밀번호 칸 값은 읽지도 쓰지도 않음).
  */
@@ -47,8 +60,19 @@ public class CodiBrowserPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private String origin;
     private String script;
+    /** 화면을 나눌 때 브라우저가 차지하는 높이. 나머지 아래쪽에 대화와 승인 카드가 보인다. */
+    private static final float SPLIT = 0.62f;
+
     private FrameLayout layer;
+    private FrameLayout pages;
     private WebView web;
+    /** 사이트가 띄운 새 창(본인인증 등). 맨 위 것이 지금 화면이다. */
+    private final ArrayDeque<WebView> windows = new ArrayDeque<>();
+    private ActivityResultLauncher<Intent> filePicker;
+    private ValueCallback<Uri[]> pickedFiles;
+    private String notice;
+    private long touchedAt;
+    private boolean full;
     private TextView address;
     private boolean loading;
 
@@ -63,6 +87,16 @@ public class CodiBrowserPlugin extends Plugin {
         } catch (IOException missing) {
             script = null;
         }
+        filePicker = getBridge().registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (pickedFiles != null)
+                pickedFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.getResultCode(), result.getData()));
+            pickedFiles = null;
+        });
+    }
+
+    /** 지금 보이는 창: 새 창이 있으면 그것, 없으면 처음 창. */
+    private WebView active() {
+        return windows.isEmpty() ? web : windows.peek();
     }
 
     /** 우리 서버(코디) 화면에서 부른 것만 받는다. */
@@ -82,6 +116,7 @@ public class CodiBrowserPlugin extends Plugin {
                 return;
             }
             show();
+            closeWindows();
             loading = true;
             web.loadUrl(url);
             settle(call, System.currentTimeMillis() + LOAD_LIMIT_MS, () -> snapshot(call));
@@ -116,7 +151,7 @@ public class CodiBrowserPlugin extends Plugin {
     public void back(PluginCall call) {
         main.post(() -> {
             if (!ready(call)) return;
-            if (web.canGoBack()) web.goBack();
+            goBack();
             settle(call, System.currentTimeMillis() + LOAD_LIMIT_MS, () -> snapshot(call));
         });
     }
@@ -125,7 +160,8 @@ public class CodiBrowserPlugin extends Plugin {
     public void screenshot(PluginCall call) {
         main.post(() -> {
             if (!ready(call)) return;
-            int width = web.getWidth(), height = web.getHeight();
+            WebView page = active();
+            int width = page.getWidth(), height = page.getHeight();
             if (width <= 0 || height <= 0) {
                 call.reject("no_image");
                 return;
@@ -134,7 +170,7 @@ public class CodiBrowserPlugin extends Plugin {
             Bitmap bitmap = Bitmap.createBitmap(Math.round(width * scale), Math.round(height * scale), Bitmap.Config.RGB_565);
             Canvas canvas = new Canvas(bitmap);
             canvas.scale(scale, scale);
-            web.draw(canvas);
+            page.draw(canvas);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             bitmap.compress(Bitmap.CompressFormat.JPEG, 70, out);
             bitmap.recycle();
@@ -149,8 +185,16 @@ public class CodiBrowserPlugin extends Plugin {
         if (bridge == null || bridge.getPlugin("CodiBrowser") == null) return false;
         CodiBrowserPlugin plugin = (CodiBrowserPlugin) bridge.getPlugin("CodiBrowser").getInstance();
         if (plugin.layer == null) return false;
-        if (plugin.web.canGoBack()) plugin.web.goBack();
-        else plugin.close();
+        if (!plugin.goBack()) plugin.close();
+        return true;
+    }
+
+    /** 뒤로: 그 창에서 뒤로, 새 창에서 더 갈 곳이 없으면 그 창을 닫는다. 처음 창에서 더 갈 곳이 없으면 false. */
+    private boolean goBack() {
+        WebView page = active();
+        if (page.canGoBack()) page.goBack();
+        else if (!windows.isEmpty()) closeWindow(page);
+        else return false;
         return true;
     }
 
@@ -168,7 +212,7 @@ public class CodiBrowserPlugin extends Plugin {
 
     /** 페이지 함수를 부르고(누르기·쓰기), 오류가 아니면 페이지가 가라앉은 뒤 새로 읽어 돌려준다. */
     private void act(PluginCall call, String expression) {
-        web.evaluateJavascript(script + ";JSON.stringify(" + expression + ")", value -> {
+        active().evaluateJavascript(script + ";JSON.stringify(" + expression + ")", value -> {
             String error = errorOf(value);
             if (error != null) {
                 call.reject(error);
@@ -196,10 +240,12 @@ public class CodiBrowserPlugin extends Plugin {
             call.reject("browser_closed");
             return;
         }
-        web.evaluateJavascript(script + ";JSON.stringify(window.__codiBrowser.snapshot())", value -> {
+        active().evaluateJavascript(script + ";JSON.stringify(window.__codiBrowser.snapshot())", value -> {
             try {
                 JSObject page = new JSObject(unquote(value));
                 if (loading) page.put("loading", true);
+                if (notice != null) page.put("notice", notice);
+                notice = null;
                 call.resolve(page);
             } catch (JSONException | RuntimeException broken) {
                 call.reject("read_failed");
@@ -221,7 +267,6 @@ public class CodiBrowserPlugin extends Plugin {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private void show() {
         if (layer != null) return;
         ViewGroup root = getActivity().findViewById(android.R.id.content);
@@ -242,52 +287,182 @@ public class CodiBrowserPlugin extends Plugin {
         address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         address.setTextColor(Color.DKGRAY);
         bar.addView(address, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button close = new Button(getContext());
-        close.setText("닫기");
-        close.setOnClickListener(v -> close());
-        bar.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        full = false;
+        // 본인인증처럼 사용자가 직접 한 뒤 한 번 누르면 코디가 지금 화면을 읽고 이어 한다.
+        bar.addView(button("다 했어요", v -> { resize(root, false); notifyListeners("userDone", new JSObject()); }));
+        Button size = button("크게", null);
+        size.setOnClickListener(v -> { resize(root, !full); size.setText(full ? "나눠 보기" : "크게"); });
+        bar.addView(size);
+        bar.addView(button("닫기", v -> close()));
         column.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        web = new WebView(getContext());
-        WebSettings settings = web.getSettings();
+        CookieManager.getInstance().setAcceptCookie(true);
+        pages = new FrameLayout(getContext());
+        web = page();
+        pages.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        column.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        layer.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, splitHeight(root)));
+    }
+
+    private Button button(String text, View.OnClickListener pressed) {
+        Button button = new Button(getContext());
+        button.setText(text);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setOnClickListener(pressed);
+        button.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return button;
+    }
+
+    private static int splitHeight(ViewGroup root) {
+        return root.getHeight() > 0 ? Math.round(root.getHeight() * SPLIT) : ViewGroup.LayoutParams.MATCH_PARENT;
+    }
+
+    /** 브라우저를 화면 가득(글을 넣을 때) 또는 위쪽만(대화를 볼 때) 차지하게 한다. */
+    private void resize(ViewGroup root, boolean whole) {
+        if (layer == null) return;
+        full = whole;
+        ViewGroup.LayoutParams params = layer.getLayoutParams();
+        params.height = whole ? ViewGroup.LayoutParams.MATCH_PARENT : splitHeight(root);
+        layer.setLayoutParams(params);
+    }
+
+    /** 웹 페이지 창 하나. 처음 창과 새 창이 같은 설정을 쓴다. */
+    @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
+    private WebView page() {
+        WebView page = new WebView(getContext());
+        WebSettings settings = page.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setSupportMultipleWindows(false);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        web.setWebViewClient(new WebViewClient() {
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(page, true);
+        page.setOnTouchListener((v, event) -> {
+            touchedAt = System.currentTimeMillis();
+            return false;
+        });
+        page.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // http·https만 이 안에서 따라간다. 앱 열기(intent:·market: 등)는 따라가지 않는다.
-                return !BrowserScript.webUrl(request.getUrl().toString());
+                String url = request.getUrl().toString();
+                if (BrowserScript.webUrl(url)) return false;
+                if (request.isForMainFrame() && BrowserScript.appUrl(url, System.currentTimeMillis() - touchedAt)) openApp(view, url);
+                return true;
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (view != active()) return;
                 loading = true;
                 if (address != null) address.setText(url);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                CookieManager.getInstance().flush();
+                if (view != active()) return;
                 loading = false;
                 if (address != null) address.setText(url);
-                CookieManager.getInstance().flush();
             }
         });
-        column.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        layer.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.setWebChromeClient(new WebChromeClient() {
+            // 안내창(alert)은 사용자에게 잠깐 보여 주고 코디에게 글로 알린다. 묻는 창(confirm)은 사용자가 직접 고른다.
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+                notice = message;
+                Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
+                result.confirm();
+                return true;
+            }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, Message resultMsg) {
+                WebView opened = page();
+                windows.push(opened);
+                pages.addView(opened, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ((WebView.WebViewTransport) resultMsg.obj).setWebView(opened);
+                resultMsg.sendToTarget();
+                return true;
+            }
+
+            @Override
+            public void onCloseWindow(WebView window) {
+                closeWindow(window);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> files, FileChooserParams params) {
+                if (pickedFiles != null) pickedFiles.onReceiveValue(null);
+                pickedFiles = files;
+                try {
+                    filePicker.launch(params.createIntent());
+                } catch (ActivityNotFoundException none) {
+                    pickedFiles = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        return page;
+    }
+
+    /** 새 창 하나를 닫고 그 아래 창을 다시 보인다. 처음 창은 닫지 않는다. */
+    private void closeWindow(WebView window) {
+        if (!windows.remove(window)) return;
+        pages.removeView(window);
+        // 스스로 닫힌 창은 방금 누른 결과를 아직 돌려주는 중일 수 있어 잠시 뒤에 정리한다.
+        main.postDelayed(window::destroy, 3000);
+        loading = false;
+        if (address != null) address.setText(active().getUrl());
+    }
+
+    private void closeWindows() {
+        while (!windows.isEmpty()) closeWindow(windows.peek());
+    }
+
+    /** 본인인증 앱 열기. 앱이 없으면 그 사이트가 준 대신 주소나 설치 화면을 연다. */
+    private void openApp(WebView view, String url) {
+        Intent intent;
+        try {
+            intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+        } catch (URISyntaxException malformed) {
+            return;
+        }
+        // 웹이 고른 화면이 아니라, 웹에서 열어도 된다고 앱이 밝힌 화면만 연다.
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        intent.setComponent(null);
+        intent.setSelector(null);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException missing) {
+            String fallback = intent.getStringExtra("browser_fallback_url");
+            if (BrowserScript.webUrl(fallback)) view.loadUrl(fallback);
+            else if (intent.getPackage() != null) store(intent.getPackage());
+            else Toast.makeText(getContext(), "인증 앱을 열지 못했어요. 다른 인증 방법을 골라 주세요.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void store(String app) {
+        try {
+            getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + app)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException none) {
+            Toast.makeText(getContext(), "인증 앱이 없어요. 다른 인증 방법을 골라 주세요.", Toast.LENGTH_LONG).show();
+        }
     }
 
     /** 닫기: 브라우저 층을 걷고 WebView를 정리한다. 쿠키(로그인)는 남는다. */
     private void close() {
         if (layer == null) return;
         CookieManager.getInstance().flush();
+        closeWindows();
         ((ViewGroup) layer.getParent()).removeView(layer);
         web.destroy();
         layer = null;
         web = null;
+        pages = null;
+        notice = null;
         address = null;
         loading = false;
     }

@@ -36,4 +36,11 @@ public class AppLoginTest {
     assertNull(AppLogin.exchangeUrl("codi://phone?code=abcdefghijABCDEFGHIJ", ORIGIN));
     assertNull(AppLogin.exchangeUrl(null, ORIGIN));
   }
+
+  @Test
+  public void givenMemberApp_whenLoginStarts_thenItStaysInsideAndOperatorAppStillUsesChrome() {
+    // given / when / then
+    assertEquals(ORIGIN + "/codi/in?app=1", AppLogin.loginInside(ORIGIN, "/codi/in?app=1"));
+    assertNull(AppLogin.loginInside(ORIGIN, "/codi"));
+  }
 }

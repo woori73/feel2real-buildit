@@ -64,6 +64,24 @@ class McpConsentTemplateTest {
   }
 
   @Test
+  void givenPcConnection_whenConsentRendered_thenButtonSaysPcConnect() throws Exception {
+    // given
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(new StringTemplateResolver());
+    var context = new Context();
+    context.setVariables(Map.of("scopes", List.of("coord:draft", "offline_access"), "scopeLabels", Map.of(),
+        "codiScopes", List.of("coord:draft", "offline_access"), "clientName", "ChatGPT", "nonce", "synthetic",
+        "adminAccount", true, "pc", true));
+    String template = Files.readString(Path.of("src/main/resources/templates/studio/mcp-consent.html"))
+        .replace("<th:block th:replace=\"~{fragments/_head :: favicon}\"></th:block>", "");
+    // when
+    var page = org.jsoup.Jsoup.parse(engine.process(template, context));
+    // then
+    assertThat(page.selectFirst(".codi-quick button").text()).isEqualTo("PC 연결하기");
+    assertThat(page.selectFirst("details.panel").hasAttr("open")).isFalse();
+  }
+
+  @Test
   void givenNoCodiScopes_whenConsentRendered_thenNoQuickButtonAndChooserIsOpen() throws Exception {
     // given
     List<String> codi = List.of();

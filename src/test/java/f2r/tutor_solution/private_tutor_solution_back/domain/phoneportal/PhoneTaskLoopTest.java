@@ -1085,6 +1085,32 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenModelPlanningOff_whenStaffSpeaks_thenRunsUpToDailyLimitAndOthersAreToldPlainly() {
+    // given
+    phone(7, state("홈", button("검색", 300)));
+    var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
+
+    // when
+    var other = loop.start(7, "검색 버튼 눌러 줘", "floating-1", null, null);
+    int before = observations.size();
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "spokenDailyLimit", 1);
+    var staff = loop.start(7, "검색 버튼 눌러 줘", PhoneTaskRunner.SPOKEN + "1", null, null);
+    int used = observations.size();
+    var over = loop.start(7, "검색 버튼 눌러 줘", PhoneTaskRunner.SPOKEN + "2", null, null);
+
+    // then
+    assertThat(other.status()).isEqualTo(Status.OFF);
+    assertThat(other.summary()).doesNotContain("모델").doesNotContain("도구");
+    assertThat(before).isZero();
+    assertThat(staff.status()).isNotEqualTo(Status.OFF);
+    assertThat(used).isPositive();
+    assertThat(over.status()).isEqualTo(Status.OFF);
+    assertThat(over.summary()).contains("1번을 다 썼어요");
+    assertThat(observations).hasSize(used);
+  }
+
+  @Test
   void givenExternalAgentSelectsNode_whenDirectStepRuns_thenTapsOnceReturnsFreshScreenAndNeverCallsBrain() {
     // given
     var front = new String[] {state("홈", button("검색", 300))};

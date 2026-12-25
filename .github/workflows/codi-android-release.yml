@@ -11,6 +11,20 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # 같은 코드로 이름·패키지·받는 곳이 다른 두 앱을 만든다: 운영자앱 「코디」와 회원용 「F2R 채무조정」.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: codi, id: kr.co.feel2real.codi, label: '코디', entry: '/codi', tag: codi-app, title: '코디 앱' }
+          - { app: member, id: kr.co.feel2real.newstart, label: 'F2R 채무조정', entry: '/codi/in?app=1', tag: newstart-app, title: 'F2R 채무조정 앱' }
+    env:
+      F2R_APP: ${{ matrix.app }}
+      APP_ID: ${{ matrix.id }}
+      APP_LABEL: ${{ matrix.label }}
+      APP_ENTRY: ${{ matrix.entry }}
+      RELEASE_TAG: ${{ matrix.tag }}
+      RELEASE_TITLE: ${{ matrix.title }}
     defaults:
       run:
         shell: bash
@@ -43,6 +57,15 @@ jobs:
           }
           GRADLE
 
+      - name: Read app version
+        run: |
+          # 버전의 단일 출처는 build.gradle이다. 여기 따로 적으면 올릴 때마다 어긋나 배포가 실패한다.
+          code=$(sed -nE 's/^ *versionCode ([0-9]+)$/\1/p' android/app/build.gradle)
+          name=$(sed -nE 's/^ *versionName "([0-9.]+)"$/\1/p' android/app/build.gradle)
+          [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9.]+$ ]] || { echo "version not found"; exit 1; }
+          echo "APP_CODE=$code" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$name" >> "$GITHUB_ENV"
+
       - name: Build production release
         run: |
           unset F2R_CODI_ORIGIN
@@ -55,27 +78,28 @@ jobs:
           npm run build:web
           npx --no-install cap sync android
           cd android
-          bash gradlew --no-daemon assembleRelease
+          bash gradlew --no-daemon assembleRelease -PcodiApp="$F2R_APP"
 
       - name: Check packaged destination and application identity
         run: |
           apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
           python3 - "$apk" <<'PY'
           import json
+          import os
           import sys
           from zipfile import ZipFile
 
           with ZipFile(sys.argv[1]) as apk:
               entry = apk.read('assets/public/entry.js').decode().strip()
               server = json.loads(apk.read('assets/capacitor.config.json'))['server']
-          if entry != 'const codiEntry = "https://feel2real.co.kr/codi";':
+          if entry != f'const codiEntry = "https://feel2real.co.kr{os.environ["APP_ENTRY"]}";':
               sys.exit('Unexpected launcher destination')
           if server.get('allowNavigation') != ['feel2real.co.kr', 'nid.naver.com', 'kauth.kakao.com', 'accounts.kakao.com'] or 'url' in server:
               sys.exit('Unexpected WebView destination')
           PY
           badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          grep -Fq "package: name='kr.co.feel2real.codi' versionCode='79' versionName='0.4.70'" <<< "$badging"
-          grep -Fxq "application-label:'코디'" <<< "$badging"
+          grep -Fq "package: name='$APP_ID' versionCode='$APP_CODE' versionName='$APP_VERSION'" <<< "$badging"
+          grep -Fxq "application-label:'$APP_LABEL'" <<< "$badging"
 
       - name: Sign with the director's release key
         env:
@@ -93,7 +117,7 @@ jobs:
           printf '%s' "$CODI_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset CODI_KEYSTORE_BASE64
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          output="$RUNNER_TEMP/codi-0.4.70-79.apk"
+          output="$RUNNER_TEMP/codi-$APP_VERSION-$APP_CODE.apk"
           "$signer" sign --ks "$keystore" --ks-key-alias "$CODI_KEY_ALIAS" \
             --ks-pass env:CODI_KEYSTORE_PASSWORD --key-pass env:CODI_KEYSTORE_PASSWORD \
             --v4-signing-enabled false --out "$output" \
@@ -102,24 +126,24 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: codi-0.4.70-79
-          path: ${{ runner.temp }}/codi-0.4.70-79.apk
+          name: ${{ matrix.app }}-${{ env.APP_VERSION }}-${{ env.APP_CODE }}
+          path: ${{ runner.temp }}/codi-${{ env.APP_VERSION }}-${{ env.APP_CODE }}.apk
           if-no-files-found: error
 
-      - name: Publish fixed download link (release codi-app)
+      - name: Publish fixed download link
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/codi-0.4.70-79.apk" "$RUNNER_TEMP/codi.apk"
-          # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/codi-app/codi.apk
+          cp "$RUNNER_TEMP/codi-$APP_VERSION-$APP_CODE.apk" "$RUNNER_TEMP/codi.apk"
+          # 휴대폰에서 로그인 없이 받는 고정 주소: releases/download/<codi-app|newstart-app>/codi.apk
           # 저장소의 다른 릴리스(latest 표시)는 건드리지 않는다.
-          if ! gh release view codi-app >/dev/null 2>&1; then
-            gh release create codi-app --title "코디 앱" --notes "코디 앱 최신 설치 파일" --latest=false
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$RELEASE_TITLE 최신 설치 파일" --latest=false
           fi
-          gh release upload codi-app "$RUNNER_TEMP/codi.apk" --clobber
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/codi.apk" --clobber
           # 설치된 코디가 읽는 새 버전 안내(SelfUpdate). 파일을 올린 뒤에 바꾼다.
-          printf '{"versionCode":79,"versionName":"0.4.70","sha256":"%s"}' "$(sha256sum "$RUNNER_TEMP/codi.apk" | cut -d' ' -f1)" > "$RUNNER_TEMP/codi.json"
-          gh release upload codi-app "$RUNNER_TEMP/codi.json" --clobber
-          echo "download: https://github.com/${GH_REPO}/releases/download/codi-app/codi.apk"
+          printf '{"versionCode":%s,"versionName":"%s","sha256":"%s"}' "$APP_CODE" "$APP_VERSION" "$(sha256sum "$RUNNER_TEMP/codi.apk" | cut -d' ' -f1)" > "$RUNNER_TEMP/codi.json"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/codi.json" --clobber
+          echo "download: https://github.com/${GH_REPO}/releases/download/${RELEASE_TAG}/codi.apk"

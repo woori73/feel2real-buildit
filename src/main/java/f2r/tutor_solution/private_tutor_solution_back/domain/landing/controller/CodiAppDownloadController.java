@@ -15,12 +15,15 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class CodiAppDownloadController {
   private final URI apk;
   private final URI pc;
+  private final URI member;
 
   CodiAppDownloadController(@Value(
       "${buildit.codi-app.apk-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-app/codi.apk}") String apkUrl, @Value(
-      "${buildit.codi-pc.zip-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-pc/CodiPC.zip}") String pcUrl) {
+      "${buildit.codi-pc.zip-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-pc/CodiPC.zip}") String pcUrl, @Value(
+      "${buildit.codi-app.member-apk-url:https://github.com/woori73/feel2real-buildit/releases/download/newstart-app/codi.apk}") String memberUrl) {
     this.apk = URI.create(apkUrl);
     this.pc = URI.create(pcUrl);
+    this.member = URI.create(memberUrl);
   }
 
   @GetMapping("/download/codi")
@@ -31,6 +34,17 @@ public class CodiAppDownloadController {
   @GetMapping("/download/codi.apk")
   ResponseEntity<Void> file() {
     return latest(apk);
+  }
+
+  /** 회원용 「F2R 채무조정」 앱. 운영자앱 「코디」와 이름·아이콘·받는 곳이 다르다(원장 2026-12-25). */
+  @GetMapping("/download/newstart")
+  String memberPage() {
+    return "public/newstart_download";
+  }
+
+  @GetMapping("/download/newstart.apk")
+  ResponseEntity<Void> memberFile() {
+    return latest(member);
   }
 
   @GetMapping("/download/codi-pc")

@@ -19,7 +19,7 @@
     }
     if (where === 'naver-ios') return { how: '네이버 앱에서는 설치가 안 됩니다. 메뉴에서 「Safari로 열기」를 눌러 주세요.', button: '' };
     if (where === 'ios') {
-      return { how: '공유 단추(□↑)를 누르고 「홈 화면에 추가」 → 「추가」를 누르세요. 그다음 홈 화면의 「F2R 코디」를 여세요.', button: '' };
+      return { how: '공유 단추(□↑)를 누르고 「홈 화면에 추가」 → 「추가」를 누르세요. 그다음 홈 화면의 「F2R 채무조정」를 여세요.', button: '' };
     }
     if (ready) return { how: '휴대폰 홈 화면에 설치해 두고 쓰세요.', button: '설치하기' };
     return { how: '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 누르세요.', button: '' };
@@ -49,7 +49,7 @@
   window.addEventListener('appinstalled', () => {
     prompt = null;
     el('cmInstall').hidden = true;
-    el('cmHow').textContent = '설치했습니다. 홈 화면의 「F2R 코디」를 누르세요.';
+    el('cmHow').textContent = '설치했습니다. 홈 화면의 「F2R 채무조정」를 누르세요.';
   });
   el('cmInstall').addEventListener('click', async () => {
     if (!prompt) { location.href = outside(where, location.href); return; }
@@ -58,7 +58,7 @@
     await asked.prompt();
     const choice = await asked.userChoice;
     if (choice.outcome !== 'accepted') show();
-    else { el('cmInstall').hidden = true; el('cmHow').textContent = '설치하고 있습니다. 잠시 뒤 홈 화면의 「F2R 코디」를 누르세요.'; }
+    else { el('cmInstall').hidden = true; el('cmHow').textContent = '설치하고 있습니다. 잠시 뒤 홈 화면의 「F2R 채무조정」를 누르세요.'; }
   });
   show();
 })();

@@ -9,15 +9,15 @@ import { runInNewContext } from 'node:vm';
 import buildWeb from '../scripts/build-web.cjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-function makeBuild(t, origin) {
+function makeBuild(t, origin, kind) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'codi-launch-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(path.join(root, 'www'), path.join(dir, 'www'), { recursive: true });
   cpSync(path.join(root, 'capacitor.config.js'), path.join(dir, 'capacitor.config.js'));
-  buildWeb.build(dir, origin);
+  buildWeb.build(dir, origin, kind);
   const config = createRequire(import.meta.url)(path.join(dir, 'capacitor.config.js'));
   const script = ['entry.js', 'launch.js'].map(name => readFileSync(path.join(dir, config.webDir, name), 'utf8')).join('\n');
-  return { config, script };
+  return { config, script, dir };
 }
 function openPage(script, retryButton, timers = []) {
   const navigations = [];
@@ -40,6 +40,19 @@ test('production and pilot builds use the same destination for entry, retry and 
     handlers.click();
     assert.deepEqual(visits, [entry]);
   }
+});
+
+test('given the member app when it is built then its name, id and first screen are not the operator app', t => {
+  // given / when
+  const { config, script, dir } = makeBuild(t, undefined, 'member');
+  const pages = ['index.html', 'offline.html', 'load-error.html'].map(name => readFileSync(path.join(dir, config.webDir, name), 'utf8')).join('\n');
+  // then
+  assert.equal(config.appId, 'kr.co.feel2real.newstart');
+  assert.equal(config.appName, 'F2R 채무조정');
+  assert.deepEqual(openPage(script, null), ['https://feel2real.co.kr/codi/in?app=1']);
+  assert.doesNotMatch(pages, /코디|학원/);
+  assert.equal(makeBuild(t).config.appId, 'kr.co.feel2real.codi');
+  assert.throws(() => makeBuild(t, undefined, 'other'));
 });
 
 test('build rejects cleartext URLs, paths, credentials, query parameters and fragments', () => {

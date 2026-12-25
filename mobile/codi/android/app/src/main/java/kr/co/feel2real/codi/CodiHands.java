@@ -300,7 +300,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     long now = android.os.SystemClock.elapsedRealtime();
     AccessibilityNodeInfo focused = focusedInput(root, pkg);
     JSONObject state = HandsWire.focusedState(
-        HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), pkg, keyboardVisible(), size[0], size[1]),
+        HandsWire.state(HandsWire.tree(copy(root, 0)), label(pkg), HandsWire.toServer(pkg, getPackageName()), keyboardVisible(), size[0], size[1]),
         focused == null ? null : copy(focused, 60));
     return HandsWire.changed(HandsWire.touched(state, HandsWire.msAgo(now, userTouchedAt),
         HandsWire.msAgo(now, codiActedAt)), HandsWire.msAgo(now, screenChangedAt));
@@ -439,7 +439,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
     JSONArray out = new JSONArray();
     for (ResolveInfo app : apps)
-      out.put(HandsWire.app(app.activityInfo.packageName, text(app.loadLabel(pm))));
+      out.put(HandsWire.app(HandsWire.toServer(app.activityInfo.packageName, getPackageName()), text(app.loadLabel(pm))));
     return out;
   }
 
@@ -488,7 +488,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private String launch(String pkg) {
-    Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
+    Intent intent = getPackageManager().getLaunchIntentForPackage(HandsWire.fromServer(pkg, getPackageName()));
     if (intent == null) throw new IllegalArgumentException("app_not_found " + pkg);
     startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     return "ok";

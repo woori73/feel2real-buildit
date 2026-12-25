@@ -674,6 +674,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String input,
       CodiGradingPhotos photos,
       String lease, java.util.function.Consumer<String> preview, Instant started) {
+    if (memberChat != null) memberChat.checkDaily(p, clock.instant());
     var statements = statements(p, body);
     String question = !input.isBlank() ? input : photos == null && !statements.isEmpty()
         ? "첨부한 거래내역 파일을 확인해 주세요." : "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요.";

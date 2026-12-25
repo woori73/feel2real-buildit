@@ -55,4 +55,12 @@ class JipijigiFirstTest {
     assertThat(none.footer()).contains("찾지 못했습니다", "일반 지식");
     assertThat(broken.footer()).contains("열지 못해", "일반 지식");
   }
+
+  @Test void givenAskedFromMemberApp_whenLooking_thenAlwaysSearchedWithoutTheMark() {
+    // given: 채무 낱말이 없는 질문도 「지피지기에게 묻기」로 보냈으면 찾는다
+    // when / then
+    assertThat(JipijigiFirst.query("지피지기: 가게를 접고 싶은데 뭐부터 하죠?", "")).isEqualTo("가게를 접고 싶은데 뭐부터 하죠?");
+    assertThat(JipijigiFirst.query("그럼 배우자는요?", "지피지기: 가게를 접고 싶어요")).isEqualTo("가게를 접고 싶어요 그럼 배우자는요?");
+    assertThat(JipijigiFirst.query("금감원에 민원 넣으려고요", "")).isEqualTo("금감원에 민원 넣으려고요");
+  }
 }
