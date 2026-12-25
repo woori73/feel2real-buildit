@@ -102,4 +102,34 @@ class McpCodiScopesTest {
         .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     verifyNoInteractions(db);
   }
+
+  @Test
+  void givenMemberConversation_whenGrantAskedTwice_thenJipijigiReadIsIssuedOnceAndExpiredOneIsRenewed() {
+    // given
+    var oauth=mock(McpOAuth.class);
+    var db=mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    var consent=new CodiAgentConsent(mock(CodiAppAccess.class),oauth,db);
+    var member=new AuthenticatedPrincipal(9L,"member","STUDENT");
+    var only=Set.of("newstart:read");
+    when(oauth.base()).thenReturn("https://example.invalid");
+    when(oauth.resource()).thenReturn("https://example.invalid/mcp");
+    when(db.queryForObject(anyString(),eq(String.class),eq(9L),eq(CodiAppAccess.PERSONAL))).thenReturn(null,"grant","grant");
+    when(oauth.pending(eq(member),anyMap())).thenReturn("nonce");
+    when(oauth.authorize(member,"nonce",only,true)).thenReturn("https://example.invalid/codi/agent/authorized?code=short");
+    when(oauth.token(anyMap())).thenReturn(Map.of("access_token","synthetic"));
+    var identity=new McpOAuth.Identity("grant",member,only);
+    when(oauth.authenticate("Bearer synthetic")).thenReturn(identity);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity).thenThrow(McpOAuth.error(401,"invalid_token"));
+    // when
+    var first=consent.memberGrant(member);
+    var again=consent.memberGrant(member);
+    // then
+    assertThat(first).isEqualTo("grant");
+    assertThat(again).isEqualTo("grant");
+    verify(oauth).authorize(member,"nonce",only,true);
+    // when: 연결 기간이 끝났으면 새로 잇는다
+    consent.memberGrant(member);
+    // then
+    verify(oauth,times(2)).authorize(member,"nonce",only,true);
+  }
 }

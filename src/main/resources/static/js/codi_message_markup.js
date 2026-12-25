@@ -6,7 +6,7 @@
   const SOURCE = String.raw`(?:\[[^\]\n]*\]\(${TARGET}\)|https?:\/\/[^\s<>()\[\]"'\x60]+)`;
   const CITE = String.raw`[ \t]*\(\s*${SOURCE}(?:\s*[,;·]?\s*${SOURCE})*\s*\)`;
   const EMPTY = String.raw`(?:[ \t]+|(?<=[.。!?가-힣]))\(\s*\)(?=[\s.,!?;:)]|$)`;
-  const LINK = new RegExp(String.raw`(${CITE}|${EMPTY}|!?\[[^\]\n]+\]\(${TARGET}\)|\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*|(?:https?:\/\/|www\.)[^\s<>()\[\]"'\x60]+)`, 'g');
+  const LINK = new RegExp(String.raw`(${CITE}|${EMPTY}|!?\[[^\]\n]+\]\(${TARGET}\)|\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*|(?<![*\w])\*(?=[^\s*])[^*\n]*[^\s*]\*(?![*\w])|(?:https?:\/\/|www\.)[^\s<>()\[\]"'\x60]+)`, 'g');
   const CITE_PART = new RegExp('^' + CITE + '$');
   const CITE_ITEM = new RegExp(String.raw`\[([^\]\n]*)\]\((${TARGET})\)|(https?:\/\/[^\s<>()\[\]"'\x60]+)`, 'g');
   const APP_LINK = /^(?:\/codi\/(?:agent\/connect|settings|setup|memories|work-screen\/[\da-f-]{36}|ask\/\d{1,18})|\/codi|\/dashboard\/parent-notices|\/pay\/[\w-]+)(?:[?#].*)?$/;
@@ -95,6 +95,10 @@
         const strong = document.createElement('strong');
         inline(strong, part.slice(2, -2), links);
         element.append(strong);
+      } else if (/^\*[^*]+\*$/.test(part)) {
+        const em = document.createElement('em');
+        inline(em, part.slice(1, -1), links);
+        element.append(em);
       } else if (part.startsWith('`') && part.endsWith('`')) {
         const code = document.createElement('code');
         code.textContent = part.slice(1, -1);
