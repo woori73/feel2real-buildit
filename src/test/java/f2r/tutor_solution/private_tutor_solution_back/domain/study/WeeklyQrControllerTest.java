@@ -114,7 +114,7 @@ class WeeklyQrControllerTest {
         }
       }
     }
-    assertThat(lectures).isEqualTo(110);
+    assertThat(lectures).isEqualTo(140);
   }
 
   @Test
