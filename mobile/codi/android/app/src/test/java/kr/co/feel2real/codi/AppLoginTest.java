@@ -23,7 +23,7 @@ public class AppLoginTest {
     // given
     String link = "codi://login?code=abcdefghijABCDEFGHIJ_-12";
     // when
-    String url = AppLogin.exchangeUrl(link, ORIGIN);
+    String url = AppLogin.exchangeUrl(link, ORIGIN, false);
     // then
     assertEquals(ORIGIN + "/auth/app-login/exchange?code=abcdefghijABCDEFGHIJ_-12", url);
   }
@@ -31,16 +31,30 @@ public class AppLoginTest {
   @Test
   public void givenBadLink_whenParsed_thenNull() {
     // given / when / then
-    assertNull(AppLogin.exchangeUrl("codi://login?code=short", ORIGIN));
-    assertNull(AppLogin.exchangeUrl("codi://login?code=abcdefghijABCDEFGHIJ%2F", ORIGIN));
-    assertNull(AppLogin.exchangeUrl("codi://phone?code=abcdefghijABCDEFGHIJ", ORIGIN));
-    assertNull(AppLogin.exchangeUrl(null, ORIGIN));
+    assertNull(AppLogin.exchangeUrl("codi://login?code=short", ORIGIN, false));
+    assertNull(AppLogin.exchangeUrl("codi://login?code=abcdefghijABCDEFGHIJ%2F", ORIGIN, false));
+    assertNull(AppLogin.exchangeUrl("codi://phone?code=abcdefghijABCDEFGHIJ", ORIGIN, false));
+    assertNull(AppLogin.exchangeUrl(null, ORIGIN, false));
   }
 
   @Test
-  public void givenMemberApp_whenLoginStarts_thenItStaysInsideAndOperatorAppStillUsesChrome() {
-    // given / when / then
-    assertEquals(ORIGIN + "/codi/in?app=1", AppLogin.loginInside(ORIGIN, "/codi/in?app=1"));
-    assertNull(AppLogin.loginInside(ORIGIN, "/codi"));
+  public void givenMemberApp_whenLoginReturns_thenOnlyItsOwnLinkOpensMemberExchange() {
+    // given
+    String code = "abcdefghijABCDEFGHIJ_-12";
+    // when / then
+    assertEquals(ORIGIN + "/auth/app-login/exchange?code=" + code + "&app=newstart",
+        AppLogin.exchangeUrl("f2rnewstart://login?code=" + code, ORIGIN, true));
+    assertNull(AppLogin.exchangeUrl("codi://login?code=" + code, ORIGIN, true));
+    assertNull(AppLogin.exchangeUrl("f2rnewstart://login?code=" + code, ORIGIN, false));
+  }
+
+  @Test
+  public void givenUserAgent_whenMarked_thenMemberAppAddsItsMarkOnce() {
+    // given / when
+    String member = AppLogin.userAgent("Mozilla CodiApp/login1", true);
+    // then
+    assertEquals("Mozilla CodiApp/login1 F2RMember/2", member);
+    assertEquals(member, AppLogin.userAgent(member, true));
+    assertEquals("Mozilla CodiApp/login1", AppLogin.userAgent("Mozilla", false));
   }
 }

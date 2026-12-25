@@ -26,11 +26,6 @@ final class CodiWebViewClient extends BridgeWebViewClient {
     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
         String url = request.getUrl() == null ? null : request.getUrl().toString();
         if (request.isForMainFrame() && AppLogin.isStart(url, origin)) {
-            String inside = AppLogin.loginInside(origin, BuildConfig.ENTRY_PATH);
-            if (inside != null) {
-                view.loadUrl(inside);
-                return true;
-            }
             try {
                 view.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, request.getUrl())
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
