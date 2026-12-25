@@ -33,7 +33,7 @@ public class MemberCodi {
     /** 센 모델이 답하는 것: 사진 풀이, 「더 깊게」, 어려워서 넘긴 질문, 입시상담, 답 비교. */
     STRONG(50),
     /** 비슷한 문제 만들기. */
-    MAKE(50);
+    MAKE(100);
 
     final int cost;
 

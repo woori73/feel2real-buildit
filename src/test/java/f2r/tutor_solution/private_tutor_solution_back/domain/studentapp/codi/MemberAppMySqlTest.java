@@ -139,13 +139,13 @@ class MemberAppMySqlTest {
   }
 
   @Test
-  void 비슷한_문제_만들기는_무료_횟수가_남아도_50포인트다() {
+  void 비슷한_문제_만들기는_무료_횟수가_남아도_100포인트다() {
     // given
     long student = members.start(member, "견본고", 10).getStudentId();
     var friday = codi(FRIDAY);
     // when / then
     assertThatThrownBy(() -> friday.require(student, Kind.MAKE)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
-    give(member, 60);
+    give(member, 110);
     friday.require(student, Kind.MAKE);
     assertThat(friday.charge(student, Kind.MAKE)).returns(10, MemberCodi.Status::points).returns(10, MemberCodi.Status::freeLeft);
   }

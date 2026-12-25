@@ -15,10 +15,12 @@ import com.anthropic.models.messages.TextBlockParam;
 import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.ToolResultBlockParam;
 import com.anthropic.models.messages.ToolUseBlock;
+import com.anthropic.models.messages.WebSearchTool20260318;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -38,6 +40,8 @@ public class CodiStudentModels {
   static final String RETRY = "코디 연결이 잠깐 끊겼어. 다시 눌러 줘.";
   /** 한 턴에서 도구를 부르고 다시 묻는 최대 횟수(무한 반복 방지만, 2026-12-14 「현재 모든 제한 전부 철거」로 6 → 20). */
   static final int MAX_TOOL_ROUNDS = 20;
+  /** 센 답의 출력 상한(생각하는 몫 포함). */
+  static final long STRONG_TOKENS = 16_000;
 
   public record Exchange(String question, String answer) {}
 
@@ -116,16 +120,32 @@ public class CodiStudentModels {
    * 부르는 쪽이 평소 자리(reply)로 넘어가게 한다.
    */
   public Result replyWithClaude(String claudeModel, BiFunction<String, String, MessageCreateParams> claude, Tools tools) {
+    return replyWithClaude(claudeModel, claude, tools, "haiku", UnaryOperator.identity());
+  }
+
+  /**
+   * 학생 코디의 센 답(사진 풀이·어려운 질문·문제 만들기). 클로드 소넷이 웹 검색까지 써서 답한다(원장 지시 2026-12-25 「앞으로는 클로드로」).
+   * 설정에 OpenAI 모델 이름을 적으면 그 모델이 답한다. 실패하면 null을 돌려 부르는 쪽이 평소 자리(reply)로 넘어가게 한다.
+   */
+  public Result replyStrong(String model, String instructions, List<Exchange> history, String question, byte[] photo,
+      String mime, BiFunction<String, String, MessageCreateParams> claude, Tools tools) {
+    if (!model.startsWith("claude")) return replyWithOpenAi(model, instructions, history, question, photo, mime, tools);
+    return replyWithClaude(model, claude, tools, "sonnet", base -> base.toBuilder().maxTokens(STRONG_TOKENS)
+        .addTool(WebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build()).build());
+  }
+
+  private Result replyWithClaude(String claudeModel, BiFunction<String, String, MessageCreateParams> claude, Tools tools,
+      String tier, UnaryOperator<MessageCreateParams> more) {
     try {
       engine.requireAvailable();
     } catch (RuntimeException unavailable) {
       return null;
     }
     try {
-      var done = claudeTurn(claude.apply(claudeModel, null), "haiku", tools);
+      var done = claudeTurn(more.apply(claude.apply(claudeModel, null)), tier, tools);
       return done == null || done.text().isBlank() ? null : done;
     } catch (RuntimeException e) {
-      return null;  // 하이쿠가 실패하면 평소 자리가 이어서 답한다.
+      return null;  // 실패하면 평소 자리가 이어서 답한다.
     }
   }
 
@@ -209,14 +229,26 @@ public class CodiStudentModels {
             .addUserMessageOfBlockParams(blocks).build();
         continue;
       }
+      if (reply.stopReason().filter(StopReason.PAUSE_TURN::equals).isPresent()) {  // 웹 검색이 길어져 잠깐 멈춘 답은 이어서 받는다.
+        params = params.toBuilder().addMessage(MessageParam.builder().role(MessageParam.Role.ASSISTANT)
+            .contentOfBlockParams(reply.content().stream().map(ContentBlock::toParam).toList()).build()).build();
+        continue;
+      }
       boolean refused = reply.stopReason().filter(StopReason.REFUSAL::equals).isPresent();
       if (refused || reply.stopReason().filter(StopReason.END_TURN::equals).isEmpty())
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
-      String text = reply.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text)
-          .collect(Collectors.joining("\n\n")).strip();
+      String text = answerText(reply.content());
       return new Result(text, reply.model().asString(), label, input, output, cacheRead);
     }
     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, RETRY);
+  }
+
+  /** 답 글. 웹 검색을 썼으면 마지막 검색 결과 뒤의 글만, 출처 때문에 잘게 나뉜 조각을 그대로 이어 붙인다. */
+  static String answerText(List<ContentBlock> blocks) {
+    int from = 0;
+    for (int i = 0; i < blocks.size(); i++) if (blocks.get(i).webSearchToolResult().isPresent()) from = i + 1;
+    return blocks.subList(from, blocks.size()).stream().flatMap(b -> b.text().stream()).map(TextBlock::text)
+        .collect(Collectors.joining(from == 0 ? "\n\n" : "")).strip();
   }
 
   /**

@@ -447,8 +447,8 @@ public class StudentCodiService {
           .toList();
       java.util.function.BiFunction<String, String, com.anthropic.models.messages.MessageCreateParams> claude =
           (model, rule) -> StudentCodiPrompt.params(model, context, turns, asked, shot, rule);
-      // 수행평가 도움은 늘 하이쿠가 먼저. haikuSol 날짜부터는 글 질문도 하이쿠가 먼저 답하고, 어렵다고 넘기거나 실패하면 솔.
-      // 사진 풀이·비슷한 문제·「더 깊게」는 바로 솔. 솔도 못 쓰면 평소 자리(reply)가 이어서 답한다.
+      // 수행평가 도움은 늘 하이쿠가 먼저. haikuSol 날짜부터는 글 질문도 하이쿠가 먼저 답하고, 어렵다고 넘기거나 실패하면 센 모델(소넷).
+      // 사진 풀이·비슷한 문제·「더 깊게」는 바로 소넷. 소넷도 못 쓰면 평소 자리(reply)가 이어서 답한다.
       boolean textFirst = haikuSol && shot == null && !similar && !coach && !coachDeep;
       CodiStudentModels.Result first = null;
       if (coach || haikuOnly) first = models.replyWithClaude(COACH_MODEL, claude, turnTools);
@@ -461,16 +461,16 @@ public class StudentCodiService {
         if (me.member()) memberCodi.require(me.student().getStudentId(), MemberCodi.Kind.STRONG); // 센 모델을 부르기 전에 본다.
       }
       if (first == null && textFirst && tools != null) turnTools = tools.open(p, me, phoneReady);  // 넘긴 답이 만든 카드는 버린다.
-      if (first == null && haikuSol) first = models.replyWithOpenAi(settings.solModel, StudentCodiPrompt.instructions(context),
+      if (first == null && haikuSol) first = models.replyStrong(settings.strongModel, StudentCodiPrompt.instructions(context),
           exchanges, StudentCodiPrompt.clip(asked), shot == null ? null : shot.bytes(),
-          shot == null ? null : shot.mediaType().asString(), turnTools);
-      if (first == null && haikuSol && tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 솔이 만든 카드도 버린다.
+          shot == null ? null : shot.mediaType().asString(), claude, turnTools);
+      if (first == null && haikuSol && tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 소넷이 만든 카드도 버린다.
       if (first == null) {
         try {
           first = models.reply(StudentCodiPrompt.instructions(context), exchanges, StudentCodiPrompt.clip(asked),
               shot == null ? null : shot.bytes(), shot == null ? null : shot.mediaType().asString(), claude, turnTools);
         } catch (RuntimeException blocked) {
-          // 글 질문에서 테라(12/29부터는 솔·테라)가 막히면 하이쿠가 이어서 답한다(원장 지시 2026-12-24). 하이쿠가 이미 실패했으면 다시 부르지 않는다.
+          // 글 질문에서 테라(12/29부터는 소넷·테라)가 막히면 하이쿠가 이어서 답한다(원장 지시 2026-12-24). 하이쿠가 이미 실패했으면 다시 부르지 않는다.
           boolean haikuFailed = haikuSol && handoff == null;
           if (haikuFailed || coach || coachDeep || similar || shot != null) throw blocked;
           if (tools != null) turnTools = tools.open(p, me, phoneReady);  // 실패한 답이 만든 카드는 버린다.
@@ -496,10 +496,12 @@ public class StudentCodiService {
       if (made != null) {
         String check = StudentCodiPractice.checkPrompt(made);
         try {
-          var bySol = haikuSol ? models.replyWithOpenAi(settings.solModel, StudentCodiPrompt.instructions(context), List.of(),
-              check, null, null, null) : null;
-          var checked = bySol != null ? bySol : models.reply(StudentCodiPrompt.instructions(context), List.of(), check, null, null,
-              (model, rule) -> StudentCodiPrompt.params(model, context, List.of(), check, null, rule), null);
+          java.util.function.BiFunction<String, String, com.anthropic.models.messages.MessageCreateParams> ask =
+              (model, rule) -> StudentCodiPrompt.params(model, context, List.of(), check, null, rule);
+          var strong = haikuSol ? models.replyStrong(settings.strongModel, StudentCodiPrompt.instructions(context), List.of(),
+              check, null, null, ask, null) : null;
+          var checked = strong != null ? strong
+              : models.reply(StudentCodiPrompt.instructions(context), List.of(), check, null, null, ask, null);
           in += checked.input();
           out += checked.output();
           cacheRead += checked.cacheRead();
@@ -517,9 +519,9 @@ public class StudentCodiService {
       answer = "「" + made.topic() + "」 비슷한 문제 " + kept.size() + "개야. 풀고 [채점]을 눌러 봐. 틀린 문제는 오답노트에 자동으로 넣어 둘게.";
       cards.add(StudentCodiPractice.card(made.topic(), kept));
     }
-    var rates = "haiku".equals(reply.tier()) ? settings.haiku : deep || similar || coach || coachDeep || !Set.of("chat", "light").contains(reply.tier()) ? settings.deep : settings.light;
+    var rates = "haiku".equals(reply.tier()) ? settings.haiku : "sonnet".equals(reply.tier()) ? settings.sonnet : deep || similar || coach || coachDeep || !Set.of("chat", "light").contains(reply.tier()) ? settings.deep : settings.light;
     long cost = rates.milliwon(in, out, cacheRead);
-    if (handoff != null) {  // 솔에게 넘긴 하이쿠 몫도 사용량·비용에 넣는다.
+    if (handoff != null) {  // 소넷에게 넘긴 하이쿠 몫도 사용량·비용에 넣는다.
       cost += settings.haiku.milliwon(handoff.input(), handoff.output(), handoff.cacheRead());
       in += handoff.input();
       out += handoff.output();

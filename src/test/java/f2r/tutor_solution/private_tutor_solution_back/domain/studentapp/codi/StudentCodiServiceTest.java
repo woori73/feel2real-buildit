@@ -208,7 +208,7 @@ class StudentCodiServiceTest {
     // then
     assertThat(answer.text()).isEqualTo("하이쿠 답");
     verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
-    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
   }
 
   @Test
@@ -497,7 +497,7 @@ class StudentCodiServiceTest {
   void performanceChipShownWhenEnabled() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, true, 700, 20000, "", "sol-model");
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, true, 700, 20000, "", "strong-model");
     var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.systemDefaultZone());
     // when
@@ -590,7 +590,7 @@ class StudentCodiServiceTest {
   private StudentCodiService haikuSolAt(String instant) {
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
     var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000,
-        "2026-12-29", "sol-model");
+        "2026-12-29", "strong-model");
     return new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.fixed(java.time.Instant.parse(instant), java.time.ZoneOffset.UTC));
   }
@@ -606,7 +606,7 @@ class StudentCodiServiceTest {
     // then
     assertThat(answer.text()).isEqualTo("예전 자리");
     verify(models, never()).replyWithClaude(any(), any(), any());
-    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
   }
 
   @Test
@@ -624,7 +624,7 @@ class StudentCodiServiceTest {
     var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
     // then
     assertThat(answer.text()).isEqualTo("affect는 동사야.");
-    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
     verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
   }
 
@@ -634,14 +634,14 @@ class StudentCodiServiceTest {
     // given
     var svc = haikuSolAt("2026-12-29T03:00:00Z");
     when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"));
-    when(models.replyWithOpenAi(eq("sol-model"), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sol"));
+    when(models.replyStrong(eq("strong-model"), any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sonnet"));
     // when
     var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
     // then
     assertThat(answer.text()).isEqualTo("정답은 e-2");
     var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
     verify(usage).record(event.capture());
-    assertThat(event.getValue().costMilliwon()).isEqualTo(27000 + 900);
+    assertThat(event.getValue().costMilliwon()).isEqualTo(18000 + 900);
     assertThat(event.getValue().inputTokens()).isEqualTo(2000);
   }
 
@@ -662,7 +662,7 @@ class StudentCodiServiceTest {
     var svc = haikuSolAt("2026-12-29T03:00:00Z");
     var price = asMember(svc);
     when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("쉬운 답", "haiku"), tier("[[어려움]]", "haiku"));
-    when(models.replyWithOpenAi(any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sol"));
+    when(models.replyStrong(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sonnet"));
     // when
     svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
     svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
@@ -683,7 +683,7 @@ class StudentCodiServiceTest {
     // when / then
     assertThatThrownBy(() -> svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
-    verify(models, never()).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
     verify(price, never()).charge(anyLong(), any());
   }
 
@@ -715,7 +715,7 @@ class StudentCodiServiceTest {
     // then
     assertThat(answer.text()).isEqualTo("이어서 답할게");
     verify(models).replyWithClaude(any(), any(), any());
-    verify(models).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
   }
 
   @Test
@@ -723,14 +723,14 @@ class StudentCodiServiceTest {
   void similarGoesStraightToSol() {
     // given
     var svc = haikuSolAt("2026-12-29T03:00:00Z");
-    when(models.replyWithOpenAi(any(), any(), any(), any(), any(), any(), any()))
-        .thenReturn(tier(StudentCodiPracticeTest.MADE, "sol"))
-        .thenReturn(tier("{\"answers\":[\"2\",\"4\",\"1\"]}", "sol"));
+    when(models.replyStrong(any(), any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(tier(StudentCodiPracticeTest.MADE, "sonnet"))
+        .thenReturn(tier("{\"answers\":[\"2\",\"4\",\"1\"]}", "sonnet"));
     // when
     svc.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, null,
         List.of(new StudentCodiService.Turn("📷 사진 풀이", "정답은 2야")), null);
     // then
-    verify(models, org.mockito.Mockito.times(2)).replyWithOpenAi(any(), any(), any(), any(), any(), any(), any());
+    verify(models, org.mockito.Mockito.times(2)).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
     verify(models, never()).replyWithClaude(any(), any(), any());
     verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
   }
