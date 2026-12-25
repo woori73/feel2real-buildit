@@ -15,10 +15,10 @@ index d65dea0..b06e71b 100644
  }
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
 new file mode 100644
-index 0000000..4fd290a
+index 0000000..318da83
 --- /dev/null
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,205 @@
 +using Benson.Core.Codi;
 +using Benson.Core.Models;
 +using Benson.Core.Security;
@@ -33,6 +33,7 @@ index 0000000..4fd290a
 +    private RunningAppInfo? _sharedChat;
 +    private CapturedFrame? _sharedFrame;
 +    private int _sharedRuns;
++    private string _sharedFrom = string.Empty;
 +
 +    /// <summary>The address in front when a browser is in front, so a chat in a browser tab is known too.</summary>
 +    public Func<string?>? FrontHost { get; set; }
@@ -46,9 +47,16 @@ index 0000000..4fd290a
 +        "클로드(챗지피티)가 이 PC의 앱을 보고 움직여요. 비밀번호와 은행 화면은 보여 주지 않아요.",
 +        "화면을 함께 볼까요?", "끝내려면 「공유 끝」을 누르세요.", IgnoresGlobalToggle: true));
 +
-+    public async Task<ShareReport> RunSharedAsync(IReadOnlyList<ActionStep> steps, bool picture, CancellationToken ct)
++    public async Task<ShareReport> RunSharedAsync(IReadOnlyList<ActionStep> steps, bool picture, string from, CancellationToken ct)
 +    {
 +        if (HasRunningTask) return new("BUSY");
++        if (from != _sharedFrom)
++        {
++            // Another AI asks now: its chat is the other window, and the picture it saw is not this one.
++            _sharedFrom = from;
++            _sharedChat = _sharedApp = null;
++            _sharedFrame = null;
++        }
 +        int run = Interlocked.Increment(ref _sharedRuns);
 +        // An answer that stays would cover the work window. 「지난 답」 still has it.
 +        _state.HideReply();
@@ -90,7 +98,7 @@ index 0000000..4fd290a
 +    private bool IsChatInFront()
 +    {
 +        var front = _ax.GetFrontmostApp();
-+        if (!ScreenShare.IsChat(front, FrontHost?.Invoke())) return false;
++        if (!ScreenShare.IsChat(front, FrontHost?.Invoke(), _sharedFrom)) return false;
 +        _sharedChat = front;
 +        return true;
 +    }
@@ -188,7 +196,7 @@ index 0000000..4fd290a
 +    /// <summary>Work on the left, chat on the right. A program that fills the screen again is put back before each picture.</summary>
 +    private async Task<bool> SplitScreenAsync(RunningAppInfo work, CancellationToken ct)
 +    {
-+        var moved = SharedDesk?.Split(_sharedChat, work);
++        var moved = SharedDesk?.Split(_sharedChat, work, _sharedFrom);
 +        if (moved == true) await Task.Delay(400, ct).ConfigureAwait(false);
 +        return moved is not null;
 +    }
@@ -1430,10 +1438,10 @@ index 0000000..16f023b
 +}
 diff --git a/windows/src/Benson.Core/Codi/ScreenShare.cs b/windows/src/Benson.Core/Codi/ScreenShare.cs
 new file mode 100644
-index 0000000..11c4304
+index 0000000..68e95f0
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/ScreenShare.cs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,119 @@
 +using System.Net;
 +using System.Net.Http.Headers;
 +using System.Text;
@@ -1456,7 +1464,7 @@ index 0000000..11c4304
 +    string origin,
 +    Func<string?> key,
 +    Func<Task<bool>> ask,
-+    Func<IReadOnlyList<ActionStep>, bool, CancellationToken, Task<ShareReport>> run,
++    Func<IReadOnlyList<ActionStep>, bool, string, CancellationToken, Task<ShareReport>> run,
 +    Action<bool> changed,
 +    Func<TimeSpan, CancellationToken, Task>? delay = null)
 +{
@@ -1465,16 +1473,18 @@ index 0000000..11c4304
 +        "open_app", "open_url", "press", "click", "double_click", "right_click", "drag", "type_text", "key", "hotkey", "scroll", "wait_ms"
 +    };
 +
-+    private static readonly string[] ChatHosts = ["claude.ai", "chatgpt.com", "chat.openai.com"];
++    private static readonly (string Name, string[] Hosts)[] Chats = [("claude", ["claude.ai"]), ("chatgpt", ["chatgpt.com", "chat.openai.com"])];
 +    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
 +    private CancellationTokenSource? _work;
 +
 +    public bool On { get; private set; }
 +
-+    /// <summary>The chat that gives the steps must not press its own buttons or type to itself.</summary>
-+    public static bool IsChat(RunningAppInfo app, string? host) =>
-+        PrivacyAppPolicy.NormalizeProcessName(app.ProcessName) is "claude" or "chatgpt" ||
-+        host is not null && ChatHosts.Any(chat => SensitiveSites.HostIsOn(host, chat));
++    /// <summary>
++    /// The chat that gives the steps must not press its own buttons or type to itself. The other AI is an app like any other.
++    /// When the server does not say who asks (<paramref name="from"/> is empty), both are the chat.
++    /// </summary>
++    public static bool IsChat(RunningAppInfo app, string? host, string from) => Chats.Any(chat => (from.Length == 0 || from == chat.Name) &&
++        (PrivacyAppPolicy.NormalizeProcessName(app.ProcessName) == chat.Name || host is not null && chat.Hosts.Any(own => SensitiveSites.HostIsOn(host, own))));
 +
 +    public static bool IsHand(ActionStep step) => Hands.Contains(step.Op);
 +
@@ -1511,8 +1521,9 @@ index 0000000..11c4304
 +        string id = order.RootElement.GetProperty("id").GetString()!;
 +        var steps = order.RootElement.GetProperty("steps").Deserialize<List<ActionStep>>() ?? [];
 +        bool picture = order.RootElement.GetProperty("picture").GetBoolean();
++        string from = order.RootElement.TryGetProperty("from", out var asks) && asks.GetString() is { } name && Chats.Any(chat => chat.Name == name) ? name : string.Empty;
 +
-+        var report = await WorkAsync(steps, picture, ct).ConfigureAwait(false);
++        var report = await WorkAsync(steps, picture, from, ct).ConfigureAwait(false);
 +        string body = JsonSerializer.Serialize(new
 +        {
 +            id,
@@ -1523,7 +1534,7 @@ index 0000000..11c4304
 +        return answered.IsSuccessStatusCode;
 +    }
 +
-+    private async Task<ShareReport> WorkAsync(List<ActionStep> steps, bool picture, CancellationToken ct)
++    private async Task<ShareReport> WorkAsync(List<ActionStep> steps, bool picture, string from, CancellationToken ct)
 +    {
 +        if (steps.FirstOrDefault(step => !IsHand(step)) is { } other) return new("STOPPED", [$"{other.Op}: not a step this computer takes"]);
 +        if (!On)
@@ -1533,7 +1544,7 @@ index 0000000..11c4304
 +            changed(true);
 +        }
 +        using var work = _work = CancellationTokenSource.CreateLinkedTokenSource(ct);
-+        try { return await run(steps, picture, work.Token).ConfigureAwait(false); }
++        try { return await run(steps, picture, from, work.Token).ConfigureAwait(false); }
 +        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new("DECLINED", ["the person stopped it"]); }
 +        catch (Exception ex) when (ex is not OperationCanceledException) { return new("STOPPED", [ex.GetType().Name]); }
 +        finally { _work = null; }
@@ -1552,10 +1563,10 @@ index 0000000..11c4304
 +}
 diff --git a/windows/src/Benson.Core/Codi/SharedDesk.cs b/windows/src/Benson.Core/Codi/SharedDesk.cs
 new file mode 100644
-index 0000000..51fa442
+index 0000000..523a0b6
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/SharedDesk.cs
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,49 @@
 +using System.Text.RegularExpressions;
 +using Benson.Core.Models;
 +
@@ -1565,7 +1576,7 @@ index 0000000..51fa442
 +public interface ISharedDesk
 +{
 +    /// <summary>True: a window was moved. False: both were in place. Null: this window has no place of its own (a dialog, a loading picture).</summary>
-+    bool? Split(RunningAppInfo? chat, RunningAppInfo work);
++    bool? Split(RunningAppInfo? chat, RunningAppInfo work, string from);
 +
 +    /// <summary>Brings a window of this program to the front when one is open.</summary>
 +    bool BringForward(string name);
@@ -1581,6 +1592,7 @@ index 0000000..51fa442
 +    {
 +        ["메모장"] = "Notepad", ["엑셀"] = "Microsoft Excel", ["워드"] = "Microsoft Word", ["파워포인트"] = "Microsoft PowerPoint", ["피피티"] = "Microsoft PowerPoint",
 +        ["크롬"] = "Google Chrome", ["구글 크롬"] = "Google Chrome", ["엣지"] = "Microsoft Edge", ["계산기"] = "Calculator", ["그림판"] = "Paint",
++        ["챗지피티"] = "ChatGPT", ["지피티"] = "ChatGPT", ["클로드"] = "Claude",
 +        ["탐색기"] = "File Explorer", ["파일 탐색기"] = "File Explorer", ["설정"] = "Settings", ["캡처 도구"] = "Snipping Tool",
 +        ["한글 프로그램"] = "한글", ["한글 파일"] = "한글", ["아래아한글"] = "한글", ["아래아 한글"] = "한글", ["한컴"] = "한글", ["한컴 한글"] = "한글",
 +        ["한컴오피스"] = "한글", ["한컴오피스 한글"] = "한글", ["hwp"] = "한글", ["hwpx"] = "한글"
@@ -2933,10 +2945,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..8bf3895
+index 0000000..8ca663e
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,301 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -2971,9 +2983,11 @@ index 0000000..8bf3895
 +    private const string Look = "{\"id\":\"a\",\"steps\":[],\"picture\":true}";
 +    private const string Open = "{\"id\":\"b\",\"steps\":[{\"op\":\"open_app\",\"target\":\"한글\"}],\"picture\":true}";
 +
++    private static readonly List<string> From = [];
++
 +    private static ScreenShare Share(Server server, Func<bool> yes, List<string> ran, List<bool> shown, string key = "f2rpc_k") => new(
 +        new HttpClient(server), "https://feel2real.co.kr", () => key, () => Task.FromResult(yes()),
-+        (steps, _, _) => { ran.Add(string.Join(",", steps.Select(s => $"{s.Op}:{s.Target}"))); return Task.FromResult(new ShareReport("DONE", ["ok"], "Hwp", "시험지", "단추", [1, 2])); },
++        (steps, _, from, _) => { From.Add(from); ran.Add(string.Join(",", steps.Select(s => $"{s.Op}:{s.Target}"))); return Task.FromResult(new ShareReport("DONE", ["ok"], "Hwp", "시험지", "단추", [1, 2])); },
 +        shown.Add);
 +
 +    [Test]
@@ -3044,16 +3058,37 @@ index 0000000..8bf3895
 +        Assert.That(await Share(new Server(), () => true, [], [], key: "sk-other").OnceAsync(CancellationToken.None), Is.False);
 +    }
 +
-+    [TestCase("claude", null, true)]
-+    [TestCase("ChatGPT", null, true)]
-+    [TestCase("chrome", "claude.ai", true)]
-+    [TestCase("msedge", "chatgpt.com", true)]
-+    [TestCase("chrome", "feel2real.co.kr", false)]
-+    [TestCase("Hwp", null, false)]
-+    public void GivenAWindow_WhenChecked_ThenOnlyTheChatIsTheChat(string process, string? host, bool chat)
++    [TestCase("\"claude\"", "claude")]
++    [TestCase("\"chatgpt\"", "chatgpt")]
++    [TestCase("\"notepad\"", "")]
++    [TestCase("null", "")]
++    public async Task GivenWhoAsks_WhenARequestComes_ThenOnlyAKnownChatIsPassedOn(string asks, string passed)
++    {
++        // given
++        From.Clear();
++        var server = new Server($"{{\"id\":\"d\",\"steps\":[],\"picture\":true,\"from\":{asks}}}");
++        // when
++        await Share(server, () => true, [], []).OnceAsync(CancellationToken.None);
++        // then
++        Assert.That(From, Is.EqualTo(new[] { passed }));
++    }
++
++    [TestCase("claude", null, "", true)]
++    [TestCase("ChatGPT", null, "", true)]
++    [TestCase("chrome", "claude.ai", "", true)]
++    [TestCase("msedge", "chatgpt.com", "", true)]
++    [TestCase("chrome", "feel2real.co.kr", "", false)]
++    [TestCase("Hwp", null, "", false)]
++    [TestCase("claude", null, "claude", true)]
++    [TestCase("chrome", "claude.ai", "claude", true)]
++    [TestCase("ChatGPT", null, "claude", false)]
++    [TestCase("chrome", "chatgpt.com", "claude", false)]
++    [TestCase("ChatGPT", null, "chatgpt", true)]
++    [TestCase("claude", null, "chatgpt", false)]
++    public void GivenAWindow_WhenChecked_ThenOnlyTheChatThatAsksIsTheChat(string process, string? host, string from, bool chat)
 +    {
 +        // given / when / then
-+        Assert.That(ScreenShare.IsChat(new RunningAppInfo(7, process, process), host), Is.EqualTo(chat));
++        Assert.That(ScreenShare.IsChat(new RunningAppInfo(7, process, process), host, from), Is.EqualTo(chat));
 +    }
 +
 +    /// <summary>A computer with the Claude app in front and Notepad behind it.</summary>
@@ -3070,7 +3105,7 @@ index 0000000..8bf3895
 +    {
 +        public List<string> Placed { get; } = [];
 +        public int Asked { get; private set; }
-+        public bool? Split(RunningAppInfo? chat, RunningAppInfo work) { Placed.Add($"{work.AppName}|{chat?.AppName}"); return split(chat, work); }
++        public bool? Split(RunningAppInfo? chat, RunningAppInfo work, string from) { Placed.Add($"{work.AppName}|{chat?.AppName}"); return split(chat, work); }
 +        public bool BringForward(string name) => open;
 +        public TimeSpan Untouched() => ++Asked < 3 ? TimeSpan.Zero : TimeSpan.FromMinutes(1);
 +    }
@@ -3098,6 +3133,7 @@ index 0000000..8bf3895
 +    [TestCase("메모장", "Notepad")]
 +    [TestCase("엑셀", "Microsoft Excel")]
 +    [TestCase("한컴오피스 한글", "한글")]
++    [TestCase("챗지피티", "ChatGPT")]
 +    [TestCase("카카오톡", "카카오톡")]
 +    public void GivenTheNamePeopleSay_WhenLookedUp_ThenItIsTheProgram(string said, string program)
 +    {
@@ -3127,7 +3163,7 @@ index 0000000..8bf3895
 +        rig.Tools.Opening = _ => started = true;
 +        rig.Brain.SharedDesk = new Desk((_, _) => false, open: true);
 +        // when
-+        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "한글" }], true, CancellationToken.None);
++        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "한글" }], true, "claude", CancellationToken.None);
 +        // then
 +        Assert.That(started, Is.False);
 +        Assert.That(report.Results!.Single(), Does.Contain("already open"));
@@ -3144,7 +3180,7 @@ index 0000000..8bf3895
 +        var desk = new Desk((_, _) => ++seen < 3 ? null : true);
 +        rig.Brain.SharedDesk = desk;
 +        // when
-+        await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "한글" }], true, CancellationToken.None);
++        await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "한글" }], true, "claude", CancellationToken.None);
 +        // then: two looks at the loading picture, the window, and once more before the picture
 +        Assert.That(desk.Placed, Has.Count.EqualTo(4));
 +    }
@@ -3160,9 +3196,9 @@ index 0000000..8bf3895
 +        rig.Brain.SharedDesk = desk;
 +        rig.State.ShowReply("지난 답", speak: false, stays: true);
 +        // when
-+        var opened = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "메모장" }], true, CancellationToken.None);
++        var opened = await rig.Brain.RunSharedAsync([new ActionStep { Op = "open_app", Target = "메모장" }], true, "claude", CancellationToken.None);
 +        ax.Front = TwoWindows.Claude;
-+        var typed = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, CancellationToken.None);
++        var typed = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, "claude", CancellationToken.None);
 +        // then
 +        Assert.That(rig.State.ReplyText, Is.Null);
 +        Assert.That(desk.Placed, Is.Not.Empty.And.All.EqualTo("Notepad|Claude"));
@@ -3174,13 +3210,26 @@ index 0000000..8bf3895
 +        Assert.That(rig.Input.Typed, Is.EqualTo(new[] { "안녕" }));
 +    }
 +
++    [TestCase("chatgpt", "DONE", 1)]
++    [TestCase("claude", "NO_APP", 0)]
++    public async Task GivenClaudeInFront_WhenAnAiTypes_ThenOnlyTheOtherAiMayTypeThere(string from, string status, int typed)
++    {
++        // given
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: new TwoWindows());
++        // when
++        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, from, CancellationToken.None);
++        // then
++        Assert.That(report.Status, Is.EqualTo(status));
++        Assert.That(rig.Input.Typed, Has.Count.EqualTo(typed));
++    }
++
 +    [Test]
 +    public async Task GivenOnlyTheChat_WhenItTypes_ThenNothingIsTypedIntoTheChat()
 +    {
 +        // given
 +        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: new TwoWindows());
 +        // when
-+        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, CancellationToken.None);
++        var report = await rig.Brain.RunSharedAsync([new ActionStep { Op = "type_text", Text = "안녕" }], true, "claude", CancellationToken.None);
 +        // then
 +        Assert.That(report.Status, Is.EqualTo("NO_APP"));
 +        Assert.That(report.Picture, Is.Null);
@@ -3193,8 +3242,8 @@ index 0000000..8bf3895
 +        // given
 +        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: new TwoWindows { Front = TwoWindows.Notepad });
 +        // when
-+        var early = await rig.Brain.RunSharedAsync([new ActionStep { Op = "click", X = 5, Y = 5 }], true, CancellationToken.None);
-+        var after = await rig.Brain.RunSharedAsync([new ActionStep { Op = "click", X = 5, Y = 5 }], true, CancellationToken.None);
++        var early = await rig.Brain.RunSharedAsync([new ActionStep { Op = "click", X = 5, Y = 5 }], true, "claude", CancellationToken.None);
++        var after = await rig.Brain.RunSharedAsync([new ActionStep { Op = "click", X = 5, Y = 5 }], true, "claude", CancellationToken.None);
 +        // then
 +        Assert.That(early.Status, Is.EqualTo("STOPPED"));
 +        Assert.That(after.Status, Is.EqualTo("DONE"));
@@ -5900,10 +5949,10 @@ index c103060..7bf4779 100644
              SendVirtualKey(mods[i].Vk, mods[i].Extended, keyUp: true);
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
 new file mode 100644
-index 0000000..d5379a8
+index 0000000..9e26ac2
 --- /dev/null
 +++ b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,119 @@
 +using System.Diagnostics;
 +using System.Runtime.InteropServices;
 +using Benson.Core.Abstractions;
@@ -5934,11 +5983,11 @@ index 0000000..d5379a8
 +        ["Google Chrome"] = "chrome", ["Microsoft Edge"] = "msedge", ["File Explorer"] = "explorer", ["카카오톡"] = "kakaotalk"
 +    };
 +
-+    public bool? Split(RunningAppInfo? chat, RunningAppInfo work)
++    public bool? Split(RunningAppInfo? chat, RunningAppInfo work, string from)
 +    {
 +        IntPtr window = work.MainWindowHandle;
 +        if (window == IntPtr.Zero || (Win32.GetWindowLong(window, GwlStyle) & WsThickFrame) == 0) return null;
-+        IntPtr beside = chat is { } known && Win32.IsWindow(known.MainWindowHandle) && known.MainWindowHandle != window ? known.MainWindowHandle : FindChat(window);
++        IntPtr beside = chat is { } known && Win32.IsWindow(known.MainWindowHandle) && known.MainWindowHandle != window ? known.MainWindowHandle : FindChat(window, from);
 +        var area = Forms.Screen.FromHandle(beside != IntPtr.Zero ? beside : window).WorkingArea;
 +        int half = area.Width / 2;
 +        bool moved = Place(window, new(area.Left, area.Top, half, area.Height), IntPtr.Zero);
@@ -5964,9 +6013,12 @@ index 0000000..d5379a8
 +    }
 +
 +    /// <summary>The chat was not in front yet, for example when the person had just pressed 「허용」.</summary>
-+    private static IntPtr FindChat(IntPtr except) => Find((process, title) =>
-+        process is "claude" or "chatgpt" ||
-+        process is "chrome" or "msedge" or "whale" or "brave" && (title.Contains(" - Claude", StringComparison.Ordinal) || title.StartsWith("Claude", StringComparison.Ordinal) || title.Contains("ChatGPT", StringComparison.Ordinal)), except);
++    private static IntPtr FindChat(IntPtr except, string from) => Find((process, title) =>
++    {
++        bool tab = process is "chrome" or "msedge" or "whale" or "brave";
++        return from != "chatgpt" && (process == "claude" || tab && (title.Contains(" - Claude", StringComparison.Ordinal) || title.StartsWith("Claude", StringComparison.Ordinal))) ||
++               from != "claude" && (process == "chatgpt" || tab && title.Contains("ChatGPT", StringComparison.Ordinal));
++    }, except);
 +
 +    private static IntPtr Find(Func<string, string, bool> fits, IntPtr except = default)
 +    {
