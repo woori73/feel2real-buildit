@@ -179,9 +179,6 @@ public class LearnHubCatalog {
       sections.add(new Section(s.slug(), s.title(), "시험 범위 " + s.scope(), s.name(), gradeTag(s.grade()), false, rows,
           "이 학교 예상문제는 준비 중입니다."));
     }
-    sections.add(new Section("naesin-app", "재원생 앱", "학원에서 받은 링크로 들어와 배정된 시험을 풉니다.", null, null, false,
-        List.of(new Row("재원생 디지털 모의고사", "학원 링크 필요", null, null,
-            List.of(Action.link("앱 열기", "/student")), List.of())), null));
     return new Tab("naesin", "내신", "학교 시험 범위에 맞춘 영어 예상문제를 디지털 모의고사로 풉니다. 문항당 30초, 제출하면 바로 채점됩니다.",
         NAESIN_ACCESS, true, sections);
   }

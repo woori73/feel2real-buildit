@@ -103,6 +103,18 @@ class TeacherAppControllerTest {
   }
 
   @Test
+  void givenRoster_whenListingLinks_thenNotYetEnteredFirstAndPractiseStudentHidden() {
+    // given
+    when(invites.linkable(owner, 3L)).thenReturn(List.of(new StudentInvites.Linkable(3L, 4L, "가을", "신구중", 8, true),
+        new StudentInvites.Linkable(3L, 5L, "하늘", null, null, false), new StudentInvites.Linkable(3L, 50L, "가상", null, null, true)));
+    // when
+    var rows = api.links(owner).getBody();
+    // then
+    assertThat(rows).extracting(TeacherAppController.LinkRow::name).containsExactly("하늘", "가을");
+    assertThat(rows.getLast().grade()).contains("2");
+  }
+
+  @Test
   void givenPractiseStudent_whenPreviewing_thenOnlyThatStudentsLinkIsGiven() {
     // given
     when(invites.linkFor(owner, 3L, 50L)).thenReturn("/s/abc");
