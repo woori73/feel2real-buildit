@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.PointService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
 import java.security.SecureRandom;
@@ -35,19 +36,21 @@ public class CodiInviteService {
   private final CodiInviteCodeRepository codes;
   private final CodiInviteJoinRepository joins;
   private final UserRepository users;
+  private final PointService points;
   private final Clock clock;
   private final SecureRandom random;
 
   @Autowired
-  public CodiInviteService(CodiInviteCodeRepository codes, CodiInviteJoinRepository joins, UserRepository users) {
-    this(codes, joins, users, Clock.system(KOREA), new SecureRandom());
+  public CodiInviteService(CodiInviteCodeRepository codes, CodiInviteJoinRepository joins, UserRepository users, PointService points) {
+    this(codes, joins, users, points, Clock.system(KOREA), new SecureRandom());
   }
 
-  CodiInviteService(CodiInviteCodeRepository codes, CodiInviteJoinRepository joins, UserRepository users, Clock clock,
+  CodiInviteService(CodiInviteCodeRepository codes, CodiInviteJoinRepository joins, UserRepository users, PointService points, Clock clock,
       SecureRandom random) {
     this.codes = codes;
     this.joins = joins;
     this.users = users;
+    this.points = points;
     this.clock = clock;
     this.random = random;
   }
@@ -95,9 +98,9 @@ public class CodiInviteService {
     return Result.JOINED;
   }
 
-  /** 보상 자리. 원장 결정 전이라 지금은 아무것도 하지 않는다. 결정되면 여기서만 준다. */
+  /** 보상(원장 확정 2026-12-25): 추천한 회원에게 1,500포인트. 보상은 여기서만 준다. */
   void grantReward(CodiInviteJoin join) {
-    // 의도적으로 비워 둠: 보상 정책(원장 결정 대기).
+    points.rewardInvite(join.getInviterUserId(), join.getInviteeUserId());
   }
 
   private boolean newAccount(User invitee, LocalDateTime clickedAt) {

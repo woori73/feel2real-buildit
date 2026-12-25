@@ -1989,6 +1989,19 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `student_codi_messages`(V1271): 학원(원장용 앱)과 학생이 주고받은 글. `message_id` PK, `business_id`, `student_id`(FK 없음), `from_academy`, `body`(1000자), `created_at`, `read_at`(받는 쪽이 연 시각), `notified_at`(학생 휴대폰에 알린 시각), V1272 `task_kind`(알린 일, 지금은 HOMEWORK), `task_ref_id`(HOMEWORK = 숙제를 낸 `lesson_record_id`), `task_result`(학원이 확인한 DONE·PARTIAL). 확인하면 `easy_lesson_records`에 숙제 확인을 적고, 글을 지워도 그 기록은 남는다. 보낸 쪽만 지우며 물리 삭제한다. V1275 `by_codi`: 코디가 쓴 글(`from_academy`=1, `notified_at`은 쓴 시각).
 - `student_codi_votes`: 주간 개선 후보 투표. PK(business_id, week_start, anon_id, candidate_key) — 학생당 후보별 1표.
 
+## 회원 포인트 — point_* (V1280, 2026-12-25)
+
+1포인트 = 1원. 원장 확정: 변형 문제(해설 포함 1문항 150원)에만 쓴다. 주간지·EBS 영어 해설지·워크북은 포인트 없이 무료. 학교별 예상문제 세트는 원 단위로 따로 받는다. 엔티티 없이 `PointService`가 SQL로 다룬다.
+
+- `point_entries`: 장부. `entry_id` PK, `user_id` FK(users), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 합계다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
+  - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
+  - 환불할 수 있는 포인트 = min(잔액, 충전 − 환불). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
+- `point_charges`: 충전 신청. `status` WAITING/DONE/CANCELED. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE.
+- `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
+- `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
+- `point_products`: 변형 문제 PDF. `price` = 문항 수 × 150. `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
+- 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 1,500포인트를 준다. 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
+
 ## 학교별 내신 1단계 — 시험 버전·반별 배정 (V1152·V1153·V1155)
 
 - `tp_exam_versions`: `version_id` PK, `exam_id` FK, 시험별 증가하는 `version_no`, `content_hash` SHA-256, `snapshot_json`, `created_at`. JSON은 문항 ID·순서·발문·지문·고정 보기 ID·정답·배점·해설과 F2R 문항 그림의 바이트를 고정한다. 제작 공장 두 게시 경로와 관리자의 원본 문항 수정 API에서 저장한다. 이미 게시된 시험 및 DB 마이그레이션으로 반영된 문항 수정은 다음 배정 초안 시 원본을 비교해 기록한다. 같은 내용이면 최신 버전을 재사용한다.
