@@ -78,6 +78,22 @@ class BrowserToolsTest {
   }
 
   @Test
+  void givenClosedBrowser_whenApproving_thenSaysWhyInPlainWords() {
+    // given
+    var app = new FakeBrowserApp().attach(links, 7);
+    tools.call(7, BrowserTools.READ, json.createObjectNode());
+    var pay = tools.call(7, BrowserTools.CLICK, json.createObjectNode().put("ref", "e2"));
+    app.errors.put("click", "browser_closed");
+
+    // when
+    var result = tools.approveClick(7, pay.pendingId());
+
+    // then: 화면 글에서는 영어 표시가 든 문장이 빠지므로 우리말만 쓴다.
+    assertThat(result).containsEntry("status", "FAILED");
+    assertThat(String.valueOf(result.get("message"))).contains("웹 화면이 닫혀 있어").doesNotContainPattern("[a-z_]");
+  }
+
+  @Test
   void givenPasswordField_whenTyping_thenRefusedWithoutSending() {
     // given
     var app = new FakeBrowserApp().attach(links, 7);

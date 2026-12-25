@@ -122,7 +122,9 @@ public class BrowserTools {
     } catch (BrowserLinks.NotConnected offline) {
       return Map.of("status", NOT_CONNECTED, "message", "코디 앱 브라우저가 연결되어 있지 않아 누르지 못했어요. 코디 대화 화면을 연 채로 다시 시켜 주세요.");
     } catch (BrowserLinks.Refused refused) {
-      return Map.of("status", "FAILED", "message", "누르지 못했어요(" + refused.getMessage() + ").");
+      return Map.of("status", "FAILED", "message", "browser_closed".equals(refused.getMessage())
+          ? "웹 화면이 닫혀 있어 누르지 않았어요. 「다시 열어서 이어 해 줘」라고 말해 주세요."
+          : "그 단추를 누르지 못했어요. 다시 시켜 주세요.");
     }
   }
 

@@ -61,19 +61,12 @@ test('given 주민등록번호가 보이는 글 when 내보내면 then 뒷자리
   assert.equal(page.mask('010-1234-5678 2026-12-25'), '010-1234-5678 2026-12-25');
 });
 
-test('given 웹 화면이 대화 위를 덮음 when 승인 카드가 붙으면 then 맨 아래를 보이고, 닫으면 건드리지 않는다', () => {
+test('given 웹 화면이 대화 위를 덮음 when 자리를 정하면 then 카드가 있으면 맨 아래, 없으면 답 첫머리가 웹 화면 바로 아래', () => {
   // given
-  const log = { scrollTop: 0, scrollHeight: 500 };
-  const follow = relay.follower(log);
-  // when / then: 열기 전에는 그대로
-  follow.changed();
-  assert.equal(log.scrollTop, 0);
-  follow.opened();
-  log.scrollHeight = 900;
-  follow.changed();
-  assert.equal(log.scrollTop, 900);
-  follow.closed();
-  log.scrollHeight = 1500;
-  follow.changed();
-  assert.equal(log.scrollTop, 900);
+  const log = { scrollTop: 300, scrollHeight: 2000, height: 1000 };
+  // when / then
+  assert.equal(relay.followTop({ ...log, card: true, answerTop: 100 }), 2000);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: null }), 2000);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: 700 }), 372);
+  assert.equal(relay.followTop({ ...log, scrollTop: 0, card: false, answerTop: 100 }), 0);
 });
