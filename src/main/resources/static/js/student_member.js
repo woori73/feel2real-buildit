@@ -33,9 +33,10 @@
     if (value) select.value = String(value);
   }
 
-  /** 바탕화면 아이콘 이름을 회원용으로 바꾼다. */
+  /** 앱 제목과 바탕화면 아이콘 이름을 회원용으로 바꾼다. */
   function memberIcon() {
     document.body.classList.add('is-member');
+    document.querySelector('.sc-top h1').textContent = 'F2R 코디';
     document.querySelector('link[rel="manifest"]').href = '/manifest-student-member.json';
     const title = document.querySelector('meta[name="apple-mobile-web-app-title"]');
     if (title) title.content = 'F2R 코디';
@@ -50,7 +51,7 @@
     } catch (e) { return true; }
   };
 
-  /** 학생 앱 로그인이 없을 때. 홈페이지에 로그인한 회원이면 시작 칸, 아니면 로그인 칸을 보인다. */
+  /** 학생 앱 로그인이 없을 때. 홈페이지에 로그인한 회원이면 시작 칸, 아니면 로그인 칸을 보이고 true를 돌려준다(재원생 안내도 함께 보이게). */
   M.enter = async function (loaded) {
     memberIcon();
     let res;
@@ -59,7 +60,7 @@
     const member = res.ok ? await res.json() : null;
     $('smLogin').hidden = !!member;
     $('smStartForm').hidden = !member;
-    if (!member) return;
+    if (!member) return true;
     $('smSchool').value = member.school || '';
     options($('smGrade'), [['', '학년']].concat(GRADES), member.grade);
     if (member.started) { await start(loaded); return; } // 전에 시작한 회원은 묻지 않고 바로 들어간다

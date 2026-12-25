@@ -2145,7 +2145,11 @@
       home = mine;
       showHome();
     } catch (e) {
-      if (e.status === 401) { MemberApp.enter(load); return; }
+      if (e.status === 401) {
+        // 로그인이 풀린 재원생에게는 전처럼 받은 링크를 안내한다.
+        if (await MemberApp.enter(load)) status('F2R 학원 학생은 ' + SC.LOGIN_LOST);
+        return;
+      }
       status(e.message, load);
     }
   }
