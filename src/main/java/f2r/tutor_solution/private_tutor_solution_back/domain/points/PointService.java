@@ -39,6 +39,7 @@ public class PointService {
   static final List<String> TERMS = List.of("1학기 중간", "1학기 기말", "2학기 중간", "2학기 기말");
   /** 원장 확정 2026-12-25: 추천한 친구가 새로 가입해 로그인하면 준다. */
   static final int INVITE_REWARD = 1_500;
+  private static final String INVITE_MEMO = "추천";
   static final List<String> AUDIENCES = List.of("STUDENT", "TEACHER");
   static final int MIN_CHARGE = 1_000;
   static final int MAX_CHARGE = 100_000;
@@ -85,19 +86,29 @@ public class PointService {
   /** 추천 링크로 새로 가입한 친구 한 명당 한 번. 새 가입인지는 CodiInviteService가 가린 뒤 부른다. 회원 번호가 없는 학생 앱(음수)은 쌓을 곳이 없어 지나간다. */
   @Transactional
   public void rewardInvite(long inviterUserId, long inviteeUserId) {
-    if (inviterUserId <= 0 || teacher(inviterUserId)) return; // 원장의 추천은 rewardInvitedOwners가 준다
-    record(inviterUserId, "REWARD", INVITE_REWARD, "INVITE:" + inviteeUserId, "친구 초대", inviterUserId);
+    if (inviterUserId <= 0) return;
+    record(inviterUserId, "REWARD", INVITE_REWARD, "INVITE:" + inviteeUserId, INVITE_MEMO, inviterUserId);
   }
 
-  /** 원장이 추천한 사람이 다른 학원의 원장일 때만 준다(원장 확정 2026-12-26). 가입할 때는 원장인지 알 수 없어, 자기 학원을 등록한 뒤 포인트를 열 때 준다. */
+  /**
+   * 원장·강사가 추천한 사람이 같은 학원에 연결되면 그 추천 포인트를 거둔다(원장 확정 2026-12-26 「우리 학원 사람은 뺀다」). 학원에 연결하는
+   * 쪽이 부른다. 이미 쓴 만큼은 그대로 두고, 충전한 돈은 건드리지 않는다. 학생의 추천과 이 규칙 전에 준 포인트(메모 「친구 초대」)는 거두지 않는다.
+   *
+   * @return 거둔 포인트. 거둘 것이 없으면 0
+   */
   @Transactional
-  public void rewardInvitedOwners(long userId) {
-    if (!teacher(userId)) return;
-    lock(userId);
-    jdbc.queryForList("SELECT j.invitee_user_id FROM codi_invite_joins j JOIN academies a ON a.tutor_user_id=j.invitee_user_id"
-        + " WHERE j.inviter_user_id=? AND NOT EXISTS (SELECT 1 FROM point_entries e WHERE e.user_id=j.inviter_user_id"
-        + " AND e.ref_key=CONCAT('INVITE:', j.invitee_user_id)) FOR UPDATE", Long.class, userId)
-        .forEach(owner -> record(userId, "REWARD", INVITE_REWARD, "INVITE:" + owner, "다른 원장님 추천", userId));
+  public int cancelInviteReward(long inviterUserId, long inviteeUserId) {
+    if (!teacher(inviterUserId)) return 0;
+    lock(inviterUserId);
+    String cancelKey = "INVITE-CANCEL:" + inviteeUserId;
+    if (jdbc.queryForList("SELECT entry_id FROM point_entries WHERE user_id=? AND ref_key=? AND memo=?",
+            inviterUserId, "INVITE:" + inviteeUserId, INVITE_MEMO).isEmpty()
+        || exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", cancelKey)) {
+      return 0;
+    }
+    int unused = Math.min(INVITE_REWARD, Math.max(0, balance(inviterUserId) - refundable(inviterUserId)));
+    record(inviterUserId, "REWARD", -unused, cancelKey, "추천 취소(우리 학원 연결)", inviterUserId);
+    return unused;
   }
 
   @Transactional
