@@ -490,6 +490,7 @@ public class CodiBrowserPlugin extends Plugin {
         address = null;
         loading = false;
         keyboard = 0;
+        notifyListeners("closed", new JSObject());
     }
 
     @Override

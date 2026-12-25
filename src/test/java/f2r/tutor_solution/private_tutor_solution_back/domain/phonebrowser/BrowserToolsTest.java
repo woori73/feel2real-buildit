@@ -153,6 +153,40 @@ class BrowserToolsTest {
     assertThat(approval("등록대부업체 조회", "button")).isFalse();
   }
 
+  @Test
+  void givenFssSearchPage_whenCheckingApplyButton_thenOnlyThatPageOpensFormWithoutCard() {
+    // given
+    String search = SiteGuides.FSS_URL + "?query=&collection=";
+
+    // when / then
+    for (String name : List.of("신청", "민원신청", "민원신청 버튼")) assertThat(BrowserTools.entry(search, name)).as(name).isTrue();
+    for (String name : List.of("등록", "신청취소", "제출", "결제 신청")) assertThat(BrowserTools.entry(search, name)).as(name).isFalse();
+    for (String url : java.util.Arrays.asList("https://www.fss.or.kr/fss/minwon/write.jsp", "https://www.fss.or.kr.example.com/fss/minwon/search.jsp",
+        "https://user@evil.example/fss/minwon/search.jsp", "http://www.fss.or.kr/fss/minwon/search.jsp", "not a url", null))
+      assertThat(BrowserTools.entry(url, "신청")).as(url).isFalse();
+  }
+
+  @Test
+  void givenFssSearchPage_whenClickingApply_thenClicksAndOtherPagesStillAsk() {
+    // given
+    var element = json.readTree("""
+        {"url":"%s?query=","elements":[{"ref":"e1","role":"button","name":"민원신청 버튼","type":"button"}]}""".formatted(SiteGuides.FSS_URL));
+    var elsewhere = json.readTree("""
+        {"url":"https://www.fss.or.kr/fss/minwon/write.jsp","elements":[{"ref":"e1","role":"button","name":"민원신청","type":"button"}]}""");
+    var app = new FakeBrowserApp().attach(links, 7);
+
+    // when
+    tools.page(7, element);
+    var entered = tools.call(7, BrowserTools.CLICK, json.createObjectNode().put("ref", "e1"));
+    tools.page(7, elsewhere);
+    var held = tools.call(7, BrowserTools.CLICK, json.createObjectNode().put("ref", "e1"));
+
+    // then
+    assertThat(entered.body().get("status")).isEqualTo("DONE");
+    assertThat(held.body().get("status")).isEqualTo("NEEDS_APPROVAL");
+    assertThat(app.methods()).containsExactly("click");
+  }
+
   private boolean approval(String name, String type) {
     return BrowserTools.needsApproval(json.createObjectNode().put("name", name).put("type", type));
   }
