@@ -125,6 +125,7 @@
   } else {
     onSubmit('chargeForm', '신청했습니다. 아래 계좌로 보내 주세요.', (f) => call('/api/points/charges', { amount: Number(f.amount.value), depositor: f.depositor.value, guardianOk: f.guardianOk.checked }));
     onSubmit('examForm', '올렸습니다. 확인한 뒤 포인트가 들어옵니다.', (f) => call('/api/points/exams', new FormData(f)));
+    if (location.hash === '#invite') { $('invite').open = true; $('invite').scrollIntoView(); }
     const invite = $('inviteLink');
     invite.value = location.origin + invite.dataset.path;
     $('share').addEventListener('click', async () => {

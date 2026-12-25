@@ -23,7 +23,7 @@
     <a class="button" href="/student">학생 앱에서 의뢰하기</a></section>
 
   <section><h2>포인트 모으기</h2>
-    <details><summary><b>친구 추천</b><span th:text="|한 명당 ${#numbers.formatInteger(inviteReward,1,'COMMA')}포인트|">1,500포인트</span></summary>
+    <details id="invite"><summary><b>친구 추천</b><span th:text="|한 명당 ${#numbers.formatInteger(inviteReward,1,'COMMA')}포인트|">1,500포인트</span></summary>
       <p>내 추천 링크로 들어온 친구가 새로 가입해 로그인하면 바로 들어옵니다.</p>
       <div class="copy"><input id="inviteLink" readonly aria-label="내 추천 링크" th:attr="data-path=${invitePath}"><button type="button" id="share">링크 보내기</button></div></details>
     <details><summary><b>학교 기출 올리기</b><span th:text="|과목당 ${#numbers.formatInteger(examReward,1,'COMMA')}포인트|">1,500포인트</span></summary>
