@@ -50,7 +50,7 @@ class CsatBankTicketPathSecurityTest {
       return "orders";
     }
 
-    @PostMapping({"/mcp/csat-bank/school-orders/{id}/results", "/mcp/csat-bank/library"})
+    @PostMapping("/mcp/csat-bank/school-orders/{id}/results")
     String results(@PathVariable long id) {
       return "results";
     }

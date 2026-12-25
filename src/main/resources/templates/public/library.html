@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-library">
 </head>
 <body>
-<header class="top bar"><a href="/student" th:href="${teacher} ? '/' : '/student'"><img src="/img/F2R_logo_pure.svg" alt="" width="28" height="28"><span th:text="${teacher} ? '처음으로' : '학생 앱'">학생 앱</span></a><a class="pill" href="/points"><b id="balance">–</b> 포인트</a></header>
+<header class="top bar"><a href="/student" th:href="${teacher} ? '/teacher' : '/student'"><img src="/img/F2R_logo_pure.svg" alt="" width="28" height="28"><span th:text="${teacher} ? '처음으로' : '학생 앱'">학생 앱</span></a><a class="pill" href="/points"><b id="balance">–</b> 포인트</a></header>
 <main id="library">
   <h1>자료실</h1>
   <p id="notice" role="status" aria-live="polite"></p>
