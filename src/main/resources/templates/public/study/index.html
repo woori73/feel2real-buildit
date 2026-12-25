@@ -5,14 +5,24 @@
 <title>공개 학습관 | Feel2Real</title>
 <meta name="description" content="학교별 영어 내신, 예비 고1 학습, 학원 선택 및 AI 코디 운영 질문에 답합니다.">
 <link rel="canonical" href="https://feel2real.co.kr/study/"><link rel="stylesheet" href="/css/study-hub.css">
-<link rel="stylesheet" href="/css/codi_consult.css">
+<link rel="stylesheet" href="/css/codi_consult.css"><link rel="stylesheet" href="/css/study-front.css">
 </head>
 <body><header><a href="/">Feel2Real</a><span>학습 자료</span></header>
-<main><h1>학교·학원 질문 50</h1><p class="intro">학교별 시험 범위와 공부 순서, 학원을 고를 때 확인할 질문을 찾아보세요.</p>
-<nav aria-label="질문 분류"><a th:each="entry,s : ${guideGroups}" th:href="|#group-${s.index}|" th:text="${entry.key}"></a></nav>
-<section th:each="entry,s : ${guideGroups}" th:id="|group-${s.index}|"><h2 th:text="${entry.key}"></h2>
-<ul><li th:each="g : ${entry.value}"><a th:href="|/study/${g.slug}/|" th:text="${g.title}"></a></li></ul></section>
-<section><h2>예비 고1 주간지</h2><p><a href="/study/w/1-1">시즌 1 · 1호 미리 보기와 칠판 인강</a></p></section>
+<main><h1>학습 자료</h1>
+<section class="weekly" aria-label="예비 고1 주간지">
+  <a class="cover" href="/study/w/1-1"><img src="/images/weekly/1-1/p1.webp" alt="F2R 주간지 예비 고1 시즌 1 1호 표지" width="1000" height="1414"></a>
+  <div>
+    <p class="tag">예비 고1 · 시즌 1</p>
+    <h2>F2R 주간지 1호 <span class="free">무료</span></h2>
+    <p>하루 8쪽, 다섯 과목. 문항마다 칠판 인강이 있습니다. 로그인하면 전체를 무료로 받습니다.</p>
+    <p class="act"><a class="main" href="/study/w/1-1">샘플 보기</a><a href="/wiki/weekly/1-1/question.pdf">무료로 받기</a></p>
+    <h3>칠판 인강 바로 보기</h3>
+    <p class="subj"><a href="/study/w/1-1-ko1">국어</a><a href="/study/w/1-1-en1">영어</a><a href="/study/w/1-1-ma1">수학</a><a href="/study/w/1-1-so1">통합사회</a><a href="/study/w/1-1-sc1">통합과학</a></p>
+  </div>
+</section>
+<section class="ask"><h2>학교·학원 질문 50</h2>
+<details th:each="entry,s : ${guideGroups}" th:id="|group-${s.index}|"><summary><span th:text="${entry.key}"></span> <small th:text="${entry.value.size()}"></small></summary>
+<ul><li th:each="g : ${entry.value}"><a th:href="|/study/${g.slug}/|" th:text="${g.title}"></a></li></ul></details></section>
 <section><h2>학원 찾기</h2><p><a href="/academies">공개 학원 목록 보기</a></p></section>
 <p><a href="/study/archive/">과목별 연습과 운영 자료실 300개</a></p><th:block th:replace="~{fragments/_codi_consult :: callout(false)}"></th:block>
 </main>

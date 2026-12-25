@@ -21,8 +21,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 sup,sub{font-size:.7em;line-height:0}.nb{white-space:nowrap}.board .nb{white-space:normal}
 .fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.1;font-size:.84em;margin:0 .15em}.fr span:first-child{border-bottom:1px solid}.rt{border-top:1px solid}
 .syn{border-collapse:collapse;margin:2px 0}.syn td{padding:0 12px;text-align:right}.syn tr td:first-child{border-right:2px solid}.syn tr.l td:first-child{border-right:0}.syn tr.l td:not(:first-child){border-top:2px solid}.syn .r{border:2px solid #ffe17a;color:#ffe17a}
-.sol .ax{background:#fff;border:1px solid #dde4df;border-radius:12px;padding:12px 14px;margin:0 0 10px;font-size:15.5px}.ax p{margin:3px 0}.ax .t{font-weight:700;font-size:17px}.ax .o{color:#27459f}.ax .x{color:#a5311f}.ax .cn{font-family:inherit}
+.sol .ax{background:#fff;border:1px solid #dde4df;border-radius:12px;padding:12px 14px;margin:0 0 10px;font-size:15.5px}.ax p{margin:3px 0}.ax .t{font-weight:700;font-size:17px}.ax .o{color:#27459f}.ax .x{color:#a5311f}.ax .cn{font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:.86em}.ax .se .cn{font-size:.76em;margin-right:2px;vertical-align:.06em}
 .list a{display:flex;gap:10px;align-items:center;min-height:52px;padding:8px 14px;margin-bottom:8px;background:#fff;border:1px solid #dde4df;border-radius:12px;color:inherit;text-decoration:none}.list b{flex:0 0 96px}.list span{flex:1}.list em{font-style:normal;font-size:13px;font-weight:700;color:#fff;background:#284f42;border-radius:8px;padding:2px 8px;white-space:nowrap}
 .dl{display:flex;gap:8px}.dl a{flex:1;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;background:#27459f;color:#fff;font-weight:700;text-decoration:none}
 .pv{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px}.pv img{flex:0 0 78%;max-width:420px;height:auto;border:1px solid #dde4df;border-radius:8px;background:#fff}
 @media (prefers-reduced-motion:reduce){.board li.new button{animation:none}}
+
+h1 .free{display:inline-block;padding:.1em .6em;border-radius:999px;background:#e2f3ea;color:#0f6a48;font-size:.6em;font-weight:700;vertical-align:.2em;white-space:nowrap}
+/* 영어 해설: 푸는 순서 → 글을 읽으며 → 선지 확인 */
+.ena mark{background:#fff0a8;padding:0 2px}.ena .sp{padding-left:28px;text-indent:-28px}.ena .sp>b{display:inline-block;width:20px;margin-right:8px;text-indent:0;text-align:center;background:#27459f;color:#fff;border-radius:5px;font-size:13px;line-height:20px}
+.ena .sh{font-weight:700;color:#27459f;margin-top:14px}.ena .why{font-weight:400;font-size:13px;color:#4a5564}.ena em{font-style:normal;font-weight:700;color:#1f56b5}
+.ena .se{font-family:"STIX Two Text","Times New Roman",serif;font-size:17px;line-height:1.55;margin-top:14px}.ena .se s{color:#a5311f}.ena .lb{font:700 13px/1 sans-serif;color:#27459f}.ena .rn{border-left:3px solid #9db8dc;padding-left:10px;color:#2a4f80;font-size:14.5px}
+.ena .nxt{background:#eff3fb;border-radius:8px;padding:8px 12px;margin-top:8px}.ena .nxt b{color:#27459f}

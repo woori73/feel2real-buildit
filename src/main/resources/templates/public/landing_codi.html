@@ -63,6 +63,7 @@
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
+  <link rel="stylesheet" href="/css/f2r_home_weekly.css?v=20261225">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -86,7 +87,7 @@
     <div class="f2r-shell f2r-nav">
       <a href="/" aria-label="F2R 홈"><img src="/img/F2R_logo_pure.svg" alt="Feel to Real" width="92" height="36"></a>
       <nav aria-label="주요 메뉴">
-        <a href="#how">코디가 하는 일</a><a href="#tech">원천기술</a><a href="#proof">실증</a><a href="#students">학생 풀이</a>
+        <a href="#how">코디가 하는 일</a><a href="#tech">원천기술</a><a href="#proof">실증</a><a href="#students">학생 풀이</a><a href="/study/w/1-1">주간지</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
@@ -154,6 +155,16 @@
         </div>
       </div>
     </section>
+
+    <section class="f2r-shell f2r-weekly" id="weekly" aria-labelledby="weekly-title">
+      <a class="f2r-weekly-cover" href="/study/w/1-1" tabindex="-1" aria-hidden="true"><img src="/images/weekly/1-1/p1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
+      <div>
+        <h2 id="weekly-title">예비 고1 주간지 1호 <span class="f2r-weekly-free">무료</span></h2>
+        <p>국어 영어 수학 통합사회 통합과학. 문항마다 칠판 인강이 있습니다.<br>샘플은 바로 보고, 로그인하면 전체를 무료로 받습니다.</p>
+        <p class="f2r-weekly-act"><a href="/study/w/1-1">샘플 보기</a><a href="/study/w/1-1-en1">칠판 인강 보기</a></p>
+      </div>
+    </section>
+
 
     <!-- 2026-12-04 원장 지시(시도): 「흩어진 일이 코디 하나로」. 아래로 내리면 학원 서류가 모여 코디가 된다(f2r_home_gather.js).
          JS가 없거나 움직임 줄이기면 마지막 장면만. -->

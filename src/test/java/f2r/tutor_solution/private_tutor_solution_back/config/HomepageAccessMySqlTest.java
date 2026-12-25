@@ -88,7 +88,7 @@ class HomepageAccessMySqlTest {
       "/admin/analyzes", "/admin/lesson-communities", "/admin/account", "/stdt_dashboard", "/tutor_dashboard",
       "/exam_review", "/wiki", "/chart", "/community");
   // Student start buttons and role-gated JS navigation may deliberately start a login flow.
-  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf",
+  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf", "/wiki/weekly/1-1/question.pdf",
       "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide",
       "/testprep/learning", "/testprep/scores", "/dashboard/assistant", "/tutor/academy", "/tutor/academy/videos",
       "/tutor/academy/lessons/editor", "/oauth2/authorization/naver");
