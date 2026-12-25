@@ -51,6 +51,19 @@ class JdbcAssistantRoomRosterTest {
   }
 
   @Test
+  void givenAdminOwnerWithoutAcademy_whenReadingNames_thenEveryStudentIncluded() {
+    // given: 운영자는 학원을 갖지 않는다
+    when(db.queryForList(contains("FROM academies WHERE tutor_user_id=?"), eq(Long.class), eq(9L))).thenReturn(List.of());
+    when(db.queryForList(contains("u.role='ADMIN'"), eq(String.class), eq(9L))).thenReturn(List.of("김민수", "박서준"));
+
+    // when
+    var names = new JdbcAssistantRoomRoster(db, academy -> List.of()).names(9L);
+
+    // then
+    assertThat(names).containsExactly("김민수", "박서준");
+  }
+
+  @Test
   void givenRosterUnknown_whenReadingNames_thenFails() {
     // given
     when(db.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(1L));

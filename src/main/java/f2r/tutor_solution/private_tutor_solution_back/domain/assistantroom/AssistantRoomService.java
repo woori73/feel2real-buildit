@@ -65,6 +65,10 @@ public class AssistantRoomService {
       this(postId, authorLabel, authorKind, mcpClientName, body, replyTo, createdAt, List.of());
     }
 
+    PostView withBody(String text) {
+      return new PostView(postId, authorLabel, authorKind, mcpClientName, text, replyTo, createdAt, attachments);
+    }
+
     PostView withAttachments(List<AssistantRoomAttachments.AttachmentView> files) {
       return new PostView(postId, authorLabel, authorKind, mcpClientName, body, replyTo, createdAt, files);
     }
@@ -243,7 +247,7 @@ public class AssistantRoomService {
     long after = afterPostId == null ? 0L : Math.max(0L, afterPostId);
     var page = posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(room.getId(), after);
     boolean more = page.size() > PAGE;
-    var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
+    var shown = withAttachments(shown(room, more ? page.subList(0, PAGE) : page));
     Long next = shown.isEmpty() ? afterPostId : Long.valueOf(shown.getLast().postId());
     return new Transcript(view(room), shown, more, next);
   }
@@ -258,9 +262,17 @@ public class AssistantRoomService {
     long before = beforePostId == null || beforePostId <= 0 ? Long.MAX_VALUE : beforePostId;
     var page = posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(room.getId(), before);
     boolean more = page.size() > PAGE;
-    var shown = withAttachments((more ? page.subList(0, PAGE) : page).stream().map(AssistantRoomService::view).toList());
+    var shown = withAttachments(shown(room, more ? page.subList(0, PAGE) : page));
     Long next = shown.isEmpty() ? beforePostId : Long.valueOf(shown.getLast().postId());
     return new Transcript(view(room), shown, more, next);
+  }
+
+  /** 저장할 때 못 가린 옛 글과 나중에 명단에 오른 학생도 보이지 않게, 읽을 때 학생 이름과 링크 열쇠를 한 번 더 가린다. */
+  List<PostView> shown(AssistantRoom room, List<AssistantRoomPost> found) {
+    if (found.isEmpty()) return List.of();
+    var names = rosterNames(room.getOwnerUserId());
+    return found.stream().map(AssistantRoomService::view)
+        .map(p -> p.withBody(McpRedaction.maskNames(McpRedaction.withoutRoomLinks(p.body()), names))).toList();
   }
 
   /** MCP로 연결한 외부 AI의 글. clientName은 서버가 연결 기록에서 읽은 이름(대조용). */

@@ -75,6 +75,24 @@ class AssistantRoomSecurityTest {
   }
 
   @Test
+  void givenOldPostSavedWithName_whenRead_thenNameAndStudentLinkMasked() {
+    // given: 가리기가 듣지 않던 때 저장된 글
+    String key = "A".repeat(43);
+    var old = AssistantRoomServiceTest.withId(AssistantRoomPost.of(1L, "Claude · 코디 전달", AssistantRoomPost.AuthorKind.RELAYED,
+        null, "김민수 숙제 채점 https://feel2real.co.kr/s/" + key, null, REQUEST, null, java.time.LocalDateTime.now()), 5L);
+    when(posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(1L, 0L)).thenReturn(List.of(old));
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(List.of(old));
+
+    // when
+    var read = service.read(owner, 1L, null);
+    var newest = service.readNewest(owner, 1L, null);
+
+    // then
+    assertThat(read.posts().getFirst().body()).isEqualTo("김○○ 숙제 채점 https://feel2real.co.kr/s/[가림]");
+    assertThat(newest.posts().getFirst().body()).isEqualTo(read.posts().getFirst().body());
+  }
+
+  @Test
   void givenNameInsideAnotherWord_whenSaved_thenNotMasked() {
     // given
     service.setRoster(user -> List.of("수학", "강의"));
