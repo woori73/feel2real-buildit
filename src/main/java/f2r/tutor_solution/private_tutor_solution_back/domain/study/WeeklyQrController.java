@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 종이 주간지의 QR이 여는 화면(비로그인 공개)과 PDF 내려받기(로그인 회원). 문항마다 칠판 인강과 해설이 열린다.
+ * 종이 주간지의 QR이 여는 화면(비로그인 공개)과 PDF 내려받기(로그인 회원). 문항마다 인강과 해설이 열린다.
  *
  * <p>주소는 인쇄되므로 바꾸지 않는다: {@code /study/w/{시즌}-{호}}(목록), {@code /study/w/{시즌}-{호}-{과목}{요일}[-{문항}]}(한 쪽, 문항을 붙이면 그 문항부터).
  * 내용은 {@code resources/weekly/{시즌}-{호}.json} — 형식은 docs/codi/WEEKLY_QR.md.

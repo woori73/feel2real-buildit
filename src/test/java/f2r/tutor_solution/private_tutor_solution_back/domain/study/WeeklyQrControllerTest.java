@@ -92,7 +92,7 @@ class WeeklyQrControllerTest {
   }
 
   @Test
-  @DisplayName("모든 문항에 칠판 인강과 소리 파일이 있고 글씨 시각이 앞에서 뒤로 간다")
+  @DisplayName("모든 문항에 장면과 소리 파일이 있고 시각이 앞에서 뒤로 간다")
   void lectureFilesExist() throws Exception {
     // given
     var model = new ExtendedModelMap();
@@ -111,6 +111,7 @@ class WeeklyQrControllerTest {
         for (JsonNode line : question.path("lecture")) {
           assertThat(line.path("at").asDouble()).isGreaterThan(before);
           before = line.path("at").asDouble();
+          assertThat(line.path("show").asText()).as(entry.getKey() + "-" + no).isNotBlank();
         }
       }
     }
@@ -118,7 +119,7 @@ class WeeklyQrControllerTest {
   }
 
   @Test
-  @DisplayName("쪽 화면에는 칠판과 해설이, 호 화면에는 미리 보기와 내려받기가 나온다")
+  @DisplayName("쪽 화면에는 인강과 해설이, 호 화면에는 미리 보기와 내려받기가 나온다")
   void rendersTemplates() throws Exception {
     // given
     var resolver = new ClassLoaderTemplateResolver();
@@ -129,14 +130,14 @@ class WeeklyQrControllerTest {
     engine.setTemplateResolver(resolver);
     for (String subject : new String[] {"ko", "en", "ma", "so", "sc"}) {
       for (int day = 1; day <= 5; day++) {
-        assertThat(render(engine, "1-1-" + subject + day)).contains("정답", "id=\"board\"", "F2R_logo_pure.svg");
+        assertThat(render(engine, "1-1-" + subject + day)).contains("정답", "id=\"stage\"", "id=\"steps\"", "F2R_logo_pure.svg");
       }
     }
     // when
     String third = render(engine, "1-1-en1-3");
     String index = render(engine, "1-1");
     // then
-    assertThat(third).contains("data-first=\"2\"", "/video/weekly/1-1/en1-3.m4a", "data-at=");
+    assertThat(third).contains("data-first=\"2\"", "/video/weekly/1-1/en1-3.m4a", "data-at=", "data-show=\"", "인강 보기", "풀이 순서");
     assertThat(index).contains("href=\"/study/w/1-1-sc5\"", "href=\"/wiki/weekly/1-1/question.pdf\"", "href=\"/wiki/weekly/1-1/answer.pdf\"",
         "/images/weekly/1-1/p9.webp", "로그인하면 문제지와 해설지 전체를 무료로 받습니다", "샘플");
     for (int page = 1; page <= 9; page++) {
