@@ -42,7 +42,7 @@ class ScreenCatalogueCoverageTest {
         "/exam-service/**", "/faq", "/policies", "/policies/**", "/privacy", "/study", "/study/**", "/codi/consult",
         "/admissions/guide", "/admissions/articles", "/admissions/articles/**", "/subdomain-home", "/exam",
         "/wiki/learning", "/wiki/learning/**", "/wiki/board/**", "/wiki/posts/**", "/testprep/guide", "/lms/*",
-        "/lms/*/courses/*", "/lms/*/cart", "/lms/*/checkout"))
+        "/lms/*/courses/*", "/lms/*/cart", "/lms/*/checkout", "/download/codi", "/download/codi-pc"))
       ALLOWED.put(p, publicPage);
     for (String p : List.of("/register", "/signin/**", "/account/password-change", "/admin/login", "/auth/**",
         "/mcp/oauth/authorize", "/s/**", "/codi/agent/connect", "/codi/agent/**", "/admin/sns/accounts/callback",

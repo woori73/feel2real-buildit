@@ -151,6 +151,13 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         syncSystemTextSize(getResources().getConfiguration());
+        SelfUpdate.resumed(this);
+    }
+
+    @Override
+    public void onDestroy() {
+        SelfUpdate.destroyed(this);
+        super.onDestroy();
     }
 
     @Override

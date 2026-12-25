@@ -5,6 +5,9 @@ on:
       - 'mobile/codi/android/app/src/main/**'
       - 'mobile/codi/android/app/src/test/**'
       - 'mobile/codi/android/app/src/androidTest/java/kr/co/feel2real/codi/CodiWidgetRenderTest.java'
+      - 'mobile/codi/android/app/src/debug/**'
+      - 'mobile/codi/android/app/build.gradle'
+      - 'mobile/codi/android/check-update.sh'
       - '.github/workflows/codi-widget.yml'
 permissions:
   contents: read
@@ -34,6 +37,11 @@ jobs:
           npm run build:web
           npx --no-install cap sync android
           cd android
+          # 업데이트 시험용 새 버전(80)과 옛 버전(79). 같은 시험용 서명이라 서로 바꿀 수 있다.
+          for code in 80 79; do
+            ./gradlew :app:assembleDebug -PcodiVersionCode=$code -PcodiUpdateUrl=http://localhost:18790/
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/codi-$code.apk"
+          done
           ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Allow Android emulator acceleration
         run: |
@@ -48,11 +56,16 @@ jobs:
           target: google_apis
           script: |
             cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.CodiWidgetRenderTest,kr.co.feel2real.codi.CodiShareTest
+            bash mobile/codi/android/check-update.sh "$RUNNER_TEMP/codi-79.apk" "$RUNNER_TEMP/codi-80.apk" "$GITHUB_WORKSPACE/update-check"
             adb pull /data/local/tmp/codi-widget.png "$GITHUB_WORKSPACE/codi-widget.png" || true
             adb shell dumpsys appwidget | grep -A2 CodiWidgetProvider || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: codi-widget-render
-          path: codi-widget.png
+          path: |
+            codi-widget.png
+            update-check/*.png
+            update-check/*.txt
+            update-check/*.log
           if-no-files-found: warn

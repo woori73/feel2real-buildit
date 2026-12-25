@@ -14,10 +14,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class CodiAppDownloadController {
   private final URI apk;
+  private final URI pc;
 
   CodiAppDownloadController(@Value(
-      "${buildit.codi-app.apk-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-app/codi.apk}") String apkUrl) {
+      "${buildit.codi-app.apk-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-app/codi.apk}") String apkUrl, @Value(
+      "${buildit.codi-pc.zip-url:https://github.com/woori73/feel2real-buildit/releases/download/codi-pc/CodiPC.zip}") String pcUrl) {
     this.apk = URI.create(apkUrl);
+    this.pc = URI.create(pcUrl);
   }
 
   @GetMapping("/download/codi")
@@ -27,6 +30,20 @@ public class CodiAppDownloadController {
 
   @GetMapping("/download/codi.apk")
   ResponseEntity<Void> file() {
-    return ResponseEntity.status(HttpStatus.FOUND).location(apk).header("Cache-Control", "no-store").build();
+    return latest(apk);
+  }
+
+  @GetMapping("/download/codi-pc")
+  String pcPage() {
+    return "public/codi_pc_download";
+  }
+
+  @GetMapping("/download/codi-pc.zip")
+  ResponseEntity<Void> pcFile() {
+    return latest(pc);
+  }
+
+  private static ResponseEntity<Void> latest(URI file) {
+    return ResponseEntity.status(HttpStatus.FOUND).location(file).header("Cache-Control", "no-store").build();
   }
 }
