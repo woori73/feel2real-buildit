@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title th:text="|${page.path('day').asText()} ${page.path('subject').asText()} · ${page.path('title').asText()}|">해설</title>
+<link rel="stylesheet" href="/css/weekly_qr.css">
+<style th:utext="|@font-face{font-family:Chalk;src:url(/fonts/weekly/${issueCode}.woff2) format('woff2');font-display:swap}|"></style>
+</head>
+<body>
+<header>
+  <a class="logo" th:href="|/study/w/${issueCode}|"><img src="/img/F2R_logo_pure.svg" alt="F2R" width="34" height="34"><span th:text="${issue.path('title').asText()}">주간지</span></a>
+  <h1><b th:text="${page.path('day').asText()}">월</b> <span th:text="${page.path('subject').asText()}">수학</span></h1>
+  <p th:text="${page.path('title').asText()}">단원</p>
+</header>
+<main id="lesson" th:data-first="${first}">
+  <div class="tabs" role="group" aria-label="문항 고르기">
+    <button type="button" th:each="q : ${page.path('items')}" th:text="${q.path('label').asText()}">1번</button>
+  </div>
+  <section class="lec" id="lec" aria-label="칠판 인강">
+    <div class="frame">
+      <div class="board" id="board">
+        <ol th:each="q : ${page.path('items')}" th:data-src="|/video/weekly/${issueCode}/${pageCode}-${q.path('no').asText()}.m4a|" hidden>
+          <li th:each="l : ${q.path('lecture')}" th:data-at="${l.path('at').asDouble()}" th:class="${l.path('kind').asText()}"><button type="button" th:utext="${l.path('html').asText()}">식</button></li>
+        </ol>
+      </div>
+      <button type="button" class="start" id="start"><span aria-hidden="true">▶</span> 칠판 인강 보기</button>
+    </div>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="재생 위치">
+    <div class="ctl">
+      <button type="button" id="back">10초 뒤로</button>
+      <button type="button" id="play" class="main">재생</button>
+      <button type="button" id="speed">1배</button>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+    <audio id="voice" preload="none"></audio>
+  </section>
+  <section class="sol" aria-label="정답과 해설">
+    <h2>정답과 해설</h2>
+    <div class="one" th:each="q : ${page.path('items')}" th:utext="${q.path('html').asText()}">해설</div>
+  </section>
+</main>
+<script src="/js/weekly_qr.js"></script>
+</body>
+</html>

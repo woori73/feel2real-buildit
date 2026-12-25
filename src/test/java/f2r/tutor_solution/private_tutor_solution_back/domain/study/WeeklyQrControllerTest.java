@@ -1,0 +1,157 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.study;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.ui.ExtendedModelMap;
+import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
+import org.springframework.web.server.ResponseStatusException;
+
+class WeeklyQrControllerTest {
+  private final WeeklyQrController controller = new WeeklyQrController();
+
+  @Test
+  @DisplayName("쪽 주소는 그 쪽의 해설을 연다")
+  void opensPage() throws Exception {
+    // given
+    var model = new ExtendedModelMap();
+    // when
+    String view = controller.page("1-1-ma1", model);
+    // then
+    assertThat(view).isEqualTo("public/study/weekly_page");
+    JsonNode page = (JsonNode) model.get("page");
+    assertThat(page.path("subject").asText()).isEqualTo("수학");
+    assertThat(page.path("items").size()).isEqualTo(6);
+    assertThat(model.get("first")).isEqualTo(0);
+  }
+
+  @Test
+  @DisplayName("문항 QR은 그 문항부터 연다")
+  void opensQuestion() throws Exception {
+    // given
+    var model = new ExtendedModelMap();
+    // when
+    controller.page("1-1-so2-5", model);
+    // then
+    assertThat(model.get("first")).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("문제지와 해설지를 이름이 붙은 PDF로 내려 준다")
+  void downloadsPdf() throws Exception {
+    // when
+    var question = controller.download("1-1", "question");
+    var answer = controller.download("1-1", "answer");
+    // then
+    assertThat(question.getBody().contentLength()).isGreaterThan(100_000);
+    assertThat(question.getHeaders().getContentType()).hasToString("application/pdf");
+    assertThat(question.getHeaders().getContentDisposition().getFilename()).isEqualTo("F2R 주간지 예비 고1 시즌 1 · 1호 문제지.pdf");
+    assertThat(answer.getHeaders().getContentDisposition().getFilename()).endsWith("정답과 해설.pdf");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1-99/question", "1-1/teacher", "1-1-ma1/question", "../question"})
+  @DisplayName("없는 PDF는 404")
+  void unknownPdf(String path) {
+    // given
+    String[] p = path.split("/(?=[^/]+$)");
+    // when & then
+    assertThatThrownBy(() -> controller.download(p[0], p[1])).isInstanceOfSatisfying(ResponseStatusException.class,
+        e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
+  }
+
+  @Test
+  @DisplayName("호 주소는 다섯 과목 × 다섯 요일의 목록을 연다")
+  void opensIndex() throws Exception {
+    // given
+    var model = new ExtendedModelMap();
+    // when
+    String view = controller.page("1-1", model);
+    // then
+    assertThat(view).isEqualTo("public/study/weekly_index");
+    assertThat(((JsonNode) model.get("issue")).path("pages").size()).isEqualTo(25);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1-99", "1-1-ma9", "1-1-zz1", "1-1-ma1-9", "1-1-so1-4", "..", "1-1-ma1.json", "x"})
+  @DisplayName("없는 호·쪽과 이상한 주소는 404")
+  void unknownIsNotFound(String code) {
+    // given
+    var model = new ExtendedModelMap();
+    // when & then
+    assertThatThrownBy(() -> controller.page(code, model)).isInstanceOfSatisfying(ResponseStatusException.class,
+        e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
+  }
+
+  @Test
+  @DisplayName("모든 문항에 칠판 인강과 소리 파일이 있고 글씨 시각이 앞에서 뒤로 간다")
+  void lectureFilesExist() throws Exception {
+    // given
+    var model = new ExtendedModelMap();
+    controller.page("1-1", model);
+    int lectures = 0;
+    // when
+    for (var entry : ((JsonNode) model.get("issue")).path("pages").properties()) {
+      for (JsonNode question : entry.getValue().path("items")) {
+        String no = question.path("no").asText();
+        assertThat(question.path("html").asText()).as(entry.getKey() + "-" + no).isNotBlank();
+        lectures++;
+        // then
+        assertThat(new ClassPathResource("static/video/weekly/1-1/" + entry.getKey() + "-" + no + ".m4a").exists()).isTrue();
+        double before = -1;
+        assertThat(question.path("lecture").size()).as(entry.getKey() + "-" + no).isGreaterThan(2);
+        for (JsonNode line : question.path("lecture")) {
+          assertThat(line.path("at").asDouble()).isGreaterThan(before);
+          before = line.path("at").asDouble();
+        }
+      }
+    }
+    assertThat(lectures).isEqualTo(110);
+  }
+
+  @Test
+  @DisplayName("쪽 화면에는 칠판과 해설이, 호 화면에는 미리 보기와 내려받기가 나온다")
+  void rendersTemplates() throws Exception {
+    // given
+    var resolver = new ClassLoaderTemplateResolver();
+    resolver.setPrefix("templates/");
+    resolver.setSuffix(".html");
+    resolver.setCharacterEncoding("UTF-8");
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(resolver);
+    for (String subject : new String[] {"ko", "en", "ma", "so", "sc"}) {
+      for (int day = 1; day <= 5; day++) {
+        assertThat(render(engine, "1-1-" + subject + day)).contains("정답", "id=\"board\"", "F2R_logo_pure.svg");
+      }
+    }
+    // when
+    String third = render(engine, "1-1-en1-3");
+    String index = render(engine, "1-1");
+    // then
+    assertThat(third).contains("data-first=\"2\"", "/video/weekly/1-1/en1-3.m4a", "data-at=");
+    assertThat(index).contains("href=\"/study/w/1-1-sc5\"", "href=\"/wiki/weekly/1-1/question.pdf\"", "href=\"/wiki/weekly/1-1/answer.pdf\"",
+        "/images/weekly/1-1/p9.webp", "로그인하면 받을 수 있습니다");
+    for (int page = 1; page <= 9; page++) {
+      assertThat(new ClassPathResource("static/images/weekly/1-1/p" + page + ".webp").exists()).isTrue();
+    }
+  }
+
+  private String render(SpringTemplateEngine engine, String code) throws Exception {
+    var model = new ExtendedModelMap();
+    String view = controller.page(code, model);
+    var context = new Context();
+    context.setVariables(model);
+    String html = engine.process(view, context);
+    String out = System.getenv("WEEKLY_QR_OUT");
+    if (out != null) java.nio.file.Files.writeString(java.nio.file.Path.of(out, code + ".html"), html);
+    return html;
+  }
+}

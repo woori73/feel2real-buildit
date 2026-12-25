@@ -175,6 +175,8 @@
 | 관리자 | `/admin/**`(로그인 폼 예외), `/wiki`, `/chart/**`, `/community/**`, `/lessons`, 이전 대시보드와 프로그램 화면. `/admissions/guide`와 `POST /api/admissions/chat`도 ADMIN 전용. 익명·STUDENT·TUTOR의 가이드 요청은 `/codi/consult`로 이동 |
 | 별도 인증 | MCP OAuth·티켓, 학부모 `/pay/{token}/**`, NewStart·Wemade·CHOONGGI 및 Studio의 기존 인가 |
 
+**주간지 QR 화면** `GET /study/w/{code}` (공개, SSR, 2026-12-25) — `{시즌}-{호}`는 그 호의 목록, `{시즌}-{호}-{과목}{요일}[-{문항}]`(예: `1-1-ma1`, `1-1-ma1-3`)은 문항마다 칠판 인강과 해설. 없는 호·쪽은 404. 인쇄된 주소라 바꾸지 않는다. PDF는 `GET /wiki/weekly/{시즌}-{호}/{question|answer}.pdf`(로그인 회원, 비로그인은 로그인 화면을 거쳐 돌아온다). 자료 형식은 [codi/WEEKLY_QR.md](codi/WEEKLY_QR.md).
+
 - 학원 홈페이지의 시험 분석 목록·상세·본문은 게시된 자료만 익명에게 제공한다. 편집·공개 설정은 관리자 API를 쓴다. `/eduholic-midterm-2026.html`, `/manual/**`는 공개이며 수능 해설 PDF의 비로그인 요청은 네이버 로그인으로 보낸다.
 - `/exam`은 홈 문의 영역으로 이동한다. `/exam-analysis`·`/exam-security` 소개는 공개한다. `/exam-service`와 guardian·privacy·terms에는 기존 로그인·접수 규칙을 적용한다.
 - `GET /easy/records?businessId=&studentId=&grading=`은 원장에게 연결된 사업체의 학생부를 연다. `GET /api/tutor/easy/records/students/{studentId}`, `GET /api/tutor/easy/records/photos/{photoId}`, `POST /api/tutor/easy/records/gradings/{gradingId}/photos`는 사업체와 학생 연결을 모두 확인한다. 사진 업로드 외 편집은 기존 관리자 API에서 한다.
