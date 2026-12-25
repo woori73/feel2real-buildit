@@ -239,6 +239,7 @@ public class CodiWorkAgentController {
 
   private static String failureMessage(RuntimeException failure) {
     if (failure instanceof CodiTurnJobs.Stopped) return STOPPED_MESSAGE;
+    if (failure instanceof CodiMemberChat.DailyFull full) return full.getReason();
     return CodiQuota.isExhausted(failure) ? CodiQuota.MESSAGE : "답변을 완료하지 못했습니다.";
   }
 

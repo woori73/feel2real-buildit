@@ -80,7 +80,7 @@ class PhoneTaskNowControllerTest {
     when(runner.start(eq(7L), eq("버드에게 날씨 물어봐"), anyString(), any(), isNull()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.RUNNING, "진행 중"));
     // when
-    var body = PhoneTaskNowController.begin(runner, 7L, " 버드에게 날씨 물어봐 ");
+    var body = PhoneTaskNowController.begin(runner, 7L, " 버드에게 날씨 물어봐 ", false);
     // then
     assertThat(body).containsEntry("started", true).containsEntry("status", "RUNNING")
         .containsEntry("line", "코디 손이 시작했어요: 버드에게 날씨 물어봐");
@@ -92,7 +92,7 @@ class PhoneTaskNowControllerTest {
     when(runner.asking(7L)).thenReturn("「보내기」 누를까요?");
     when(runner.reply(7L, "응 보내")).thenReturn(true);
     // when
-    var body = PhoneTaskNowController.begin(runner, 7L, "응 보내");
+    var body = PhoneTaskNowController.begin(runner, 7L, "응 보내", false);
     // then
     assertThat(body).containsEntry("started", true);
     verify(runner, never()).start(anyLong(), anyString(), anyString(), any(), any());
@@ -104,7 +104,7 @@ class PhoneTaskNowControllerTest {
     when(runner.start(anyLong(), anyString(), anyString(), any(), any()))
         .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.NOT_CONNECTED, "내 폰 연결이 필요해요."));
     // when
-    var body = PhoneTaskNowController.begin(runner, 7L, "유튜브 열어");
+    var body = PhoneTaskNowController.begin(runner, 7L, "유튜브 열어", false);
     // then
     assertThat(body).containsEntry("started", false).containsEntry("line", "내 폰 연결이 필요해요.");
   }
@@ -113,9 +113,25 @@ class PhoneTaskNowControllerTest {
     // given
     var runner = mock(PhoneTaskRunner.class);
     // when
-    var body = PhoneTaskNowController.begin(runner, 7L, " 아");
+    var body = PhoneTaskNowController.begin(runner, 7L, " 아", false);
     // then
     assertThat(body).containsEntry("started", false);
     verifyNoInteractions(runner);
+  }
+
+  @Test void givenStaffAndMember_whenSpeak_thenOnlyStaffTaskIsMarkedSpoken() {
+    // given
+    var runner = mock(PhoneTaskRunner.class);
+    when(runner.start(anyLong(), anyString(), anyString(), any(), any()))
+        .thenReturn(PhoneTaskRunner.Result.of(PhoneTaskRunner.Status.RUNNING, "진행 중"));
+    var controller = new PhoneTaskNowController(runner);
+    // when
+    controller.start(new AuthenticatedPrincipal(7L, "o", "ADMIN"), "유튜브 열어");
+    controller.start(new AuthenticatedPrincipal(8L, "t", "TUTOR"), "유튜브 열어");
+    controller.start(new AuthenticatedPrincipal(9L, "m", "STUDENT"), "유튜브 열어");
+    // then
+    verify(runner).start(eq(7L), anyString(), startsWith(PhoneTaskRunner.SPOKEN), any(), isNull());
+    verify(runner).start(eq(8L), anyString(), startsWith(PhoneTaskRunner.SPOKEN), any(), isNull());
+    verify(runner).start(eq(9L), anyString(), startsWith("floating-"), any(), isNull());
   }
 }

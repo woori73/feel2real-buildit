@@ -39,6 +39,9 @@ public interface PhonePortalStore {
   /** 동작 기록. 화면 글은 넣지 않는다(동작 종류·결과만). */
   void logEvent(long userId, String runId, int step, String action, String outcome, Instant now);
 
+  /** since부터 남은 이 사용자의 그 동작 기록 수(하루 횟수 세기). */
+  int eventsSince(long userId, String action, Instant since);
+
   /**
    * AI 비서 채널에 승인 없이 보낸 질문 한 건(V1225). 개인정보 검사를 통과한 질문만 오므로 원문(question)도 둔다.
    * 기록에 실패하면 보내지 않는다(기록 먼저).
