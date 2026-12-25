@@ -9,7 +9,7 @@
   <script defer src="/js/codi_meeting_record.js?v=2-one-button"></script>
   <script defer src="/js/codi_delegations.js?v=4"></script>
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1-statement-1"></script>
-  <title>F2R 코디</title>
+  <title th:text="${member == true} ? 'F2R 채무조정' : 'F2R 코디'">F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-table-3-menu-minimal-1-photo-x-1-no-listen-1-alert-more-1-mic-live-1-no-trace-1-source-chip-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=4-meeting-listen-1-live-lines-1">
@@ -28,13 +28,13 @@
   <script defer src="/js/codi_local_attachments.js?v=share-2-chief-1-turn-2"></script>
   <script defer src="/js/pwa.js"></script>
   <script defer src="/js/codi_attachment_preview.js?v=2-statement-1"></script>
-  <script defer src="/js/codi_next_steps.js?v=3-starters"></script>
+  <script defer src="/js/codi_next_steps.js?v=4-member"></script>
   <script defer src="/js/codi_proactive_alerts.js?v=4"></script>
   <script defer src="/js/codi_morning_brief.js?v=2-row"></script>
-  <script defer src="/js/codi_phone_survey.js?v=1"></script>
+  <script defer src="/js/codi_phone_survey.js?v=2"></script>
   <script defer src="/js/codi_conversation_history.js?v=2-open"></script>
   <script defer src="/js/codi_screens.js?v=5-switch-account"></script>
-  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1-alert-ref-1-resume-2-handoff-fold-1-ui-unify-2-new-chat-2-call-screen-1-statement-1-phone-resume-1-phone-card-keep-2-show-ask-1-ask-assistants-1-video-room-1-model-name-1-memory-card-keep-1-live-step-1-voice-send-1-call-send-1-stop-1"></script>
+  <script defer src="/js/codi_work_agent.js?v=read-aloud-2-phone-action-1-share-retry-1-phone-intents-1-send-3-handoff-1-quote-1-chief-1-brain-2-markup-2-next-steps-1-alerts-1-ten-1-names-1-screens-1-alert-ref-1-resume-2-handoff-fold-1-ui-unify-2-new-chat-2-call-screen-1-statement-1-phone-resume-1-phone-card-keep-2-show-ask-1-ask-assistants-1-video-room-1-model-name-1-memory-card-keep-1-live-step-1-voice-send-1-call-send-1-stop-1-member-1"></script>
   <script defer src="/js/codi_show_ask.js?v=4"></script>
   <script defer src="/js/codi_voice_talk.js?v=read-aloud-2-share-retry-1-row-1-no-listen-1-call-bg-2-bubble-short-reply-1-first-sentence-1-leftover-1-tts-fallback-1-record-whole-1-call-finish-1-call-send-1-live-1-meeting-listen-1-50min-live-lines-1-switch-1-stop-1-up-whole-1"></script>
   <script defer src="/js/codi_widget.js?v=2"></script>
@@ -66,8 +66,8 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <link rel="stylesheet" href="/css/codi_member.css?v=5" th:if="${member}">
-  <script defer src="/js/codi_member.js?v=6" th:if="${member}"></script>
+  <link rel="stylesheet" href="/css/codi_member.css?v=7" th:if="${member}">
+  <script defer src="/js/codi_member.js?v=7" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=6-member"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
@@ -78,7 +78,8 @@
       <button type="button" id="codiMenuButton" disabled class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
       </button>
-      <h1><img src="/img/F2R_logo_pure.svg" alt="F2R" width="36" height="36"><span>코디</span></h1>
+      <h1><img src="/img/F2R_logo_pure.svg" th:src="${member == true} ? '/img/agents/codi/idle.webp' : '/img/F2R_logo_pure.svg'" alt="F2R" width="36" height="36"><span th:text="${member == true} ? 'F2R 채무조정' : '코디'">코디</span></h1>
+      <a class="codi-member-consent" href="/codi/in" th:if="${member}">‹ 처음</a>
       <!-- 코디 앱에서 대화창을 연 뒤 손 첫 화면으로 돌아가기(codi_hands_home.js). 메뉴 네 줄은 그대로. -->
       <button type="button" id="codiHandsOpen" class="codi-round codi-invite" hidden>코디 손</button>
       <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
@@ -325,8 +326,8 @@
       </div>
     </section>
     <!-- 코디 얼굴(원장 2026-12-12): 위쪽 가운데 큰 원형 영상 + 이름표. 처음엔 그림만, 화면이 뜬 뒤 영상 하나만 받는다(codi_character.js).
-         처음엔 인사, 그 뒤 9가지 모습 파일은 /video/codi/character/manifest.json(없는 모습은 대기 영상). -->
-    <div id="codiFace" class="codi-face" data-size="stage" data-state="hello" aria-hidden="true">
+         채무조정 회원 화면에는 두지 않는다(원장 실사용 2026-12-25: 물어보면 코디 앱으로 바뀐 것처럼 보였다). 처음엔 인사, 그 뒤 9가지 모습 파일은 /video/codi/character/manifest.json(없는 모습은 대기 영상). -->
+    <div id="codiFace" th:unless="${member}" class="codi-face" data-size="stage" data-state="hello" aria-hidden="true">
       <div class="codi-face-ring">
         <video id="codiFaceVideo" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback
           width="480" height="480" poster="/video/codi/character/hello-480.webp"></video>
@@ -353,7 +354,6 @@
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <!-- 카페 감사회원: 뮤즈 연결·도움 메뉴·의견 보내기는 첫 화면(/codi/in)에 있다. -->
-      <a class="codi-member-consent" href="/codi/in" th:if="${member}">‹ 처음 화면</a>
       <p class="codi-member-note" th:if="${member}">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
@@ -425,7 +425,7 @@
       <details id="codiAlerts" class="codi-alerts" aria-label="코디가 먼저 찾은 일" hidden></details>
       <div id="codiNextSteps" class="codi-next-steps" role="group" aria-label="다음 지시 추천" hidden></div>
       <form id="codiWorkForm" aria-label="학원 업무 메시지 작성">
-        <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="코디에게 말하기" enterkeyhint="enter"></textarea>
+        <textarea id="codiWorkCommand" readonly rows="1" aria-label="학원 업무 메시지" placeholder="코디에게 말하기" th:placeholder="${member == true} ? '지피지기에게 묻기' : '코디에게 말하기'" enterkeyhint="enter"></textarea>
         <button type="button" id="codiPhotoToggle" class="codi-mic" aria-label="사진·파일 첨부" aria-expanded="false" aria-controls="codiGradingPhotos">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
         </button>

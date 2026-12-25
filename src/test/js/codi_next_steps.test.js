@@ -84,3 +84,11 @@ test('given 개인 비서 첫 화면 when 추천을 고르면 then 학원 회의
   assert.deepEqual(personal, [...DEFAULTS.personal]);
   assert.ok(!personal.includes('회의 녹음해서 정리'));
 });
+
+test('given 채무조정 회원의 빈 대화 when 첫 추천을 고르면 then 일반 추천 대신 채무조정 질문만 나온다', () => {
+  // given
+  const { starters } = require('../../main/resources/static/js/codi_next_steps.js');
+  // when / then
+  assert.deepEqual(starters(['오늘 할 일 정리해 줘'], true, true), [...DEFAULTS.member]);
+  assert.deepEqual(starters([], true, false), [...DEFAULTS.personal]);
+});

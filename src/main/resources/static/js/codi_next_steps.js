@@ -7,7 +7,8 @@
   const PARTIAL = /\[\[[^\]\n]*\]?$/;
   const DEFAULTS = Object.freeze({
     academy: Object.freeze(['오늘 수업 정리해 줘', '이번 주 할 일 알려 줘', '학부모 안내문 써 줘']),
-    personal: Object.freeze(['오늘 할 일 정리해 줘', '영어 이메일 다듬어 줘'])
+    personal: Object.freeze(['오늘 할 일 정리해 줘', '영어 이메일 다듬어 줘']),
+    member: Object.freeze(['재산은 어디까지 공제되나요?', '추심 전화가 오면 어떻게 하나요?'])
   });
   const MAX = 3;
   // 첫 화면 추천 가운데 누르면 바로 화면을 여는 것(입력창을 채우지 않음). 학원 업무 공간에서만 넣는다.
@@ -30,7 +31,9 @@
   }
 
   // 빈 대화의 첫 화면 추천(최대 3개). 학원이면 「회의 녹음해서 정리」를 마지막에 꼭 넣어 회의 기록을 찾지 않아도 보이게 한다.
-  function starters(list, personal) {
+  // 채무조정 회원 대화에는 채무조정 질문만 보인다.
+  function starters(list, personal, member) {
+    if (member) return Array.from(DEFAULTS.member);
     const base = pick(list, DEFAULTS[personal ? 'personal' : 'academy']);
     if (personal) return base;
     return [...base.filter(item => item !== MEETING_STARTER).slice(0, MAX - 1), MEETING_STARTER];
