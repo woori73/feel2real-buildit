@@ -71,6 +71,8 @@ class CodiAppPageController {
       @RequestParam(name = "app", defaultValue = "false") boolean app, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "no-store");
     if (app) CodiMemberGate.enter(response);
+    // 앱의 첫 화면(https://localhost)이 출발지로 네이버까지 넘어가면 네이버가 「서비스 설정에 오류」로 막는다(2026-12-25 실제 휴대폰).
+    if (principal == null && app) response.setHeader("Referrer-Policy", "no-referrer");
     if (principal == null) return app ? "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin" : "codi_member_start";
     if (!access.member(principal)) return "STUDENT".equals(principal.role()) ? "codi_member_enter" : "redirect:/codi";
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
