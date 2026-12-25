@@ -15,10 +15,10 @@ index d65dea0..b06e71b 100644
  }
 diff --git a/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
 new file mode 100644
-index 0000000..318da83
+index 0000000..2760777
 --- /dev/null
 +++ b/windows/src/Benson.Core/Brain/JarvisOrchestrator.Shared.cs
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,206 @@
 +using Benson.Core.Codi;
 +using Benson.Core.Models;
 +using Benson.Core.Security;
@@ -143,9 +143,10 @@ index 0000000..318da83
 +        }
 +
 +        string? confirmed = null;
-+        var (risk, rect) = EvaluateStepRisk(step, _sharedFrame);
++        var (risk, rect) = EvaluateStepRisk(ScreenShare.JudgedAs(step, _ax.GetFrontmostApp().ProcessName), _sharedFrame);
 +        if (risk is { HardBlocked: true }) return Stop($"blocked: {risk.Reason}");
-+        if (risk is not null && SafetyGate.ShouldAsk(risk, _state.RequireVoiceConfirmation))
++        if (risk is not null && (ScreenShare.OpensSearch(step) || ScreenShare.IsSendToAi(risk, _ax.GetFrontmostApp(), FrontHost?.Invoke()))) confirmed = SafetyGate.RiskKey(risk);
++        else if (risk is not null && SafetyGate.ShouldAsk(risk, _state.RequireVoiceConfirmation))
 +        {
 +            bool approved = await RequestConfirmationAsync(risk.WithTargetRect(rect)).ConfigureAwait(false);
 +            if (!approved)
@@ -1464,10 +1465,10 @@ index 0000000..16f023b
 +}
 diff --git a/windows/src/Benson.Core/Codi/ScreenShare.cs b/windows/src/Benson.Core/Codi/ScreenShare.cs
 new file mode 100644
-index 0000000..cb76f0f
+index 0000000..6aa9864
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/ScreenShare.cs
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,153 @@
 +using System.Net;
 +using System.Net.Http.Headers;
 +using System.Text;
@@ -1520,6 +1521,30 @@ index 0000000..cb76f0f
 +        return (from is "" or "claude") && (title.Contains(" - Claude", StringComparison.Ordinal) || title.StartsWith("Claude", StringComparison.Ordinal)) ||
 +               (from is "" or "chatgpt") && title.Contains("ChatGPT", StringComparison.Ordinal) ||
 +               (from is "" or "gemini") && title.Contains("Google Gemini", StringComparison.Ordinal);
++    }
++
++    /// <summary>Win+S only opens the search box. The person watches the job and is not asked for that; what is typed there is judged.</summary>
++    public static bool OpensSearch(ActionStep step) =>
++        step.Op == "hotkey" && step.Keys is { Count: 2 } keys && keys.Contains("win", StringComparer.OrdinalIgnoreCase) && keys.Contains("s", StringComparer.OrdinalIgnoreCase);
++
++    /// <summary>A name typed into Windows search opens a program, so it follows the rules for opening one.</summary>
++    public static ActionStep JudgedAs(ActionStep step, string process) =>
++        step.Op == "type_text" && (PrivacyAppPolicy.NormalizeProcessName(process) is "searchhost" or "searchapp" or "startmenuexperiencehost")
++            ? new ActionStep { Op = "open_app", Target = KoreanAppNames.Known(step.Text ?? string.Empty) }
++            : step;
++
++    /// <summary>The person gave one AI a job that includes asking another. That message goes to no human, so it is not asked about.</summary>
++    public static bool IsSendToAi(SafetyRisk risk, RunningAppInfo front, string? host) =>
++        !risk.HardBlocked && (risk.Message is not null || KoreanRisk.IsSendButton(risk.Preview)) && IsChat(front, host, string.Empty);
++
++    /// <summary>
++    /// Whether a window can be put on one half of the screen. 한글 2007 draws its own frame, so Windows says it cannot be resized
++    /// although it can. A loading picture and a small dialog are left alone.
++    /// </summary>
++    public static bool CanBeHalfTheScreen(int style, bool maximizedOrMinimized, string title, int width, int height)
++    {
++        const int sizingFrame = 0x00040000, maximizeBox = 0x00010000;
++        return (style & (sizingFrame | maximizeBox)) != 0 || title.Length > 0 && (maximizedOrMinimized || width >= 700 && height >= 500);
 +    }
 +
 +    public static bool IsHand(ActionStep step) => Hands.Contains(step.Op);
@@ -1599,10 +1624,10 @@ index 0000000..cb76f0f
 +}
 diff --git a/windows/src/Benson.Core/Codi/SharedDesk.cs b/windows/src/Benson.Core/Codi/SharedDesk.cs
 new file mode 100644
-index 0000000..053ee18
+index 0000000..bafd3b1
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/SharedDesk.cs
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,51 @@
 +using System.Text.RegularExpressions;
 +using Benson.Core.Models;
 +
@@ -1630,6 +1655,7 @@ index 0000000..053ee18
 +        ["크롬"] = "Google Chrome", ["구글 크롬"] = "Google Chrome", ["엣지"] = "Microsoft Edge", ["계산기"] = "Calculator", ["그림판"] = "Paint",
 +        ["챗지피티"] = "ChatGPT", ["지피티"] = "ChatGPT", ["클로드"] = "Claude",
 +        ["탐색기"] = "File Explorer", ["파일 탐색기"] = "File Explorer", ["설정"] = "Settings", ["캡처 도구"] = "Snipping Tool",
++        ["명령 프롬프트"] = "cmd", ["터미널"] = "wt", ["파워셸"] = "powershell", ["파워쉘"] = "powershell", ["레지스트리 편집기"] = "regedit",
 +        ["한글 프로그램"] = "한글", ["한글 파일"] = "한글", ["아래아한글"] = "한글", ["아래아 한글"] = "한글", ["한컴"] = "한글", ["한컴 한글"] = "한글",
 +        ["한컴오피스"] = "한글", ["한컴오피스 한글"] = "한글", ["hwp"] = "한글", ["hwpx"] = "한글"
 +    };
@@ -3016,10 +3042,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..a4cc02c
+index 0000000..a1b9bf7
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,384 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -3315,6 +3341,66 @@ index 0000000..a4cc02c
 +        // then
 +        Assert.That(report.Status, Is.EqualTo(status));
 +        Assert.That(rig.Input.Typed, Has.Count.EqualTo(typed));
++    }
++
++    [TestCase("s", 0, "DONE")]
++    [TestCase("r", 1, "DECLINED")]
++    public async Task GivenAPageWasSeen_WhenShortcutsComeFromTheChat_ThenOnlyTheRunBoxIsAskedAbout(string key, int questions, string status)
++    {
++        // given
++        using var rig = new NameCheckTests.Rig(_ => "{}", null, ax: new TwoWindows { Front = TwoWindows.Notepad });
++        rig.Brain.GetType().GetField("_sessionWebTainted", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(rig.Brain, true);
++        // when
++        var work = rig.Brain.RunSharedAsync([new ActionStep { Op = "hotkey", Keys = ["win", key] }], true, "claude", CancellationToken.None);
++        for (int i = 0; i < 100 && !work.IsCompleted; i++)
++        {
++            if (rig.Questions > 0) rig.Resolve(false);
++            await Task.Delay(50);
++        }
++        // then
++        Assert.That(work.IsCompleted, Is.True);
++        Assert.That(rig.Questions, Is.EqualTo(questions));
++        Assert.That((await work).Status, Is.EqualTo(status));
++    }
++
++    [TestCase("chrome", "gemini.google.com", "안녕", "안녕", false, true)]
++    [TestCase("chrome", "gemini.google.com", null, "메시지 보내기", false, true)]
++    [TestCase("ChatGPT", null, "안녕", "안녕", false, true)]
++    [TestCase("chrome", "gemini.google.com", null, "삭제", false, false)]
++    [TestCase("chrome", "gemini.google.com", null, "결제", false, false)]
++    [TestCase("chrome", "gemini.google.com", null, "메시지 보내기", true, false)]
++    [TestCase("chrome", "mail.google.com", "안녕", "보내기", false, false)]
++    [TestCase("KakaoTalk", null, "안녕", "전송", false, false)]
++    public void GivenAMessage_WhenItIsSent_ThenOnlyOneToAnAiGoesWithoutAQuestion(string process, string? host, string? message, string preview, bool blocked, bool free)
++    {
++        // given
++        var risk = new SafetyRisk("send", "send", preview, HardBlocked: blocked, Message: message);
++        // when / then
++        Assert.That(ScreenShare.IsSendToAi(risk, new RunningAppInfo(7, process, process), host), Is.EqualTo(free));
++    }
++
++    [TestCase(0x00040000, false, "제목 없음 - 메모장", 300, 200, true)]
++    [TestCase(0, true, "빈 문서 1 - 한글과컴퓨터 한글", 1920, 1032, true)]
++    [TestCase(0, false, "빈 문서 1 - 한글과컴퓨터 한글", 1440, 774, true)]
++    [TestCase(0, false, "", 1200, 700, false)]
++    [TestCase(0, false, "한글", 480, 300, false)]
++    public void GivenAWindow_WhenTheScreenIsSplit_ThenOneThatDrawsItsOwnFrameIsPlacedToo(int style, bool full, string title, int width, int height, bool placed)
++    {
++        // given / when / then
++        Assert.That(ScreenShare.CanBeHalfTheScreen(style, full, title, width, height), Is.EqualTo(placed));
++    }
++
++    [TestCase("SearchHost", "명령 프롬프트", "open_app", "cmd")]
++    [TestCase("SearchHost", "powershell", "open_app", "powershell")]
++    [TestCase("SearchHost", "한글과컴퓨터 한글 2007", "open_app", "한글과컴퓨터 한글 2007")]
++    [TestCase("notepad", "명령 프롬프트", "type_text", null)]
++    public void GivenWindowsSearch_WhenANameIsTyped_ThenItIsJudgedLikeOpeningThatProgram(string process, string text, string op, string? target)
++    {
++        // given / when
++        var judged = ScreenShare.JudgedAs(new ActionStep { Op = "type_text", Text = text }, process);
++        // then
++        Assert.That(judged.Op, Is.EqualTo(op));
++        Assert.That(judged.Target, Is.EqualTo(target));
 +    }
 +
 +    [Test]
@@ -6102,10 +6188,10 @@ index c103060..88d9700 100644
          finally
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
 new file mode 100644
-index 0000000..8cd6e7f
+index 0000000..4b6b71c
 --- /dev/null
 +++ b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,116 @@
 +using System.Diagnostics;
 +using System.Runtime.InteropServices;
 +using Benson.Core.Abstractions;
@@ -6122,7 +6208,6 @@ index 0000000..8cd6e7f
 +internal sealed partial class WindowsSharedDesk(IAccessibilityEngine ax) : ISharedDesk
 +{
 +    private const int GwlStyle = -16;
-+    private const int WsThickFrame = 0x00040000;
 +
 +    // Their window in front is the person's own: 코디 opens a new tab or window there instead.
 +    private static readonly HashSet<string> NewWindowApps = new(StringComparer.OrdinalIgnoreCase)
@@ -6139,7 +6224,7 @@ index 0000000..8cd6e7f
 +    public bool? Split(RunningAppInfo? chat, RunningAppInfo work, string from)
 +    {
 +        IntPtr window = work.MainWindowHandle;
-+        if (window == IntPtr.Zero || (Win32.GetWindowLong(window, GwlStyle) & WsThickFrame) == 0) return null;
++        if (window == IntPtr.Zero || !CanShare(window)) return null;
 +        IntPtr beside = chat is { } known && Win32.IsWindow(known.MainWindowHandle) && known.MainWindowHandle != window ? known.MainWindowHandle : FindChat(window, from);
 +        var area = Forms.Screen.FromHandle(beside != IntPtr.Zero ? beside : window).WorkingArea;
 +        int half = area.Width / 2;
@@ -6173,7 +6258,7 @@ index 0000000..8cd6e7f
 +        IntPtr found = IntPtr.Zero;
 +        Win32.EnumWindows((window, _) =>
 +        {
-+            if (window == except || !Win32.IsWindowVisible(window) || (Win32.GetWindowLong(window, GwlStyle) & WsThickFrame) == 0) return true;
++            if (window == except || !Win32.IsWindowVisible(window) || !CanShare(window)) return true;
 +            string title = Win32.ReadWindowText(window);
 +            if (title.Length == 0) return true;
 +            Win32.GetWindowThreadProcessId(window, out uint pid);
@@ -6188,6 +6273,9 @@ index 0000000..8cd6e7f
 +        }, IntPtr.Zero);
 +        return found;
 +    }
++
++    private static bool CanShare(IntPtr window) => Win32.TryGetVisibleWindowBounds(window, out var size) &&
++        ScreenShare.CanBeHalfTheScreen(Win32.GetWindowLong(window, GwlStyle), Win32.IsIconic(window) || Win32.IsZoomed(window), Win32.ReadWindowText(window), size.Width, size.Height);
 +
 +    /// <summary>Behind <paramref name="under"/> but over every other window, without taking the keyboard.</summary>
 +    private static bool Place(IntPtr window, Rectangle place, IntPtr under)
