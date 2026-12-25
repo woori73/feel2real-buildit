@@ -6002,10 +6002,19 @@ index 6be20f8..df86e65 100644
      {
          IntPtr fg = Win32.GetForegroundWindow();
 diff --git a/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs b/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs
-index c103060..7bf4779 100644
+index c103060..88d9700 100644
 --- a/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs
 +++ b/windows/src/Benson.Windows/Hands/WindowsInputInjector.cs
-@@ -443,7 +443,9 @@ public sealed class WindowsInputInjector : IInputInjector
+@@ -19,6 +19,8 @@ namespace Benson.Windows.Hands;
+ /// </summary>
+ public sealed class WindowsInputInjector : IInputInjector
+ {
++    /// <summary>A busy browser reads the clipboard late. At 180 ms the user's old copy could be pasted instead (real use, 2026-12-25).</summary>
++    public const int ClipboardRestoreDelayMs = 800;
+     private const long MaxClipboardSnapshotBytes = 16L * 1024 * 1024;
+     private static readonly IntPtr SyntheticExtraInfo = Win32.ProcessSyntheticEventTag;
+     private static readonly int InputSize = Marshal.SizeOf<Win32.INPUT>();
+@@ -443,7 +445,9 @@ public sealed class WindowsInputInjector : IInputInjector
          bool hasNewline = text.IndexOfAny(['\n', '\r']) >= 0;
          bool remapNewlines = hasNewline && IsForegroundChatContext();
  
@@ -6015,7 +6024,7 @@ index c103060..7bf4779 100644
              text.Length > 24 &&
              !text.Contains('\0') &&
              !PrivacyRedactor.ContainsSecret(text) &&
-@@ -510,6 +512,17 @@ public sealed class WindowsInputInjector : IInputInjector
+@@ -510,6 +514,17 @@ public sealed class WindowsInputInjector : IInputInjector
          }
      }
  
@@ -6033,7 +6042,7 @@ index c103060..7bf4779 100644
      public void PressHotkey(IReadOnlyList<string> keys)
      {
          if (keys is null || keys.Count == 0) return;
-@@ -539,7 +552,7 @@ public sealed class WindowsInputInjector : IInputInjector
+@@ -539,7 +554,7 @@ public sealed class WindowsInputInjector : IInputInjector
          {
              SendVirtualKey(vk, ext, keyUp: false);
          }
@@ -6042,7 +6051,7 @@ index c103060..7bf4779 100644
  
          foreach (var (vk, ext) in regulars)
          {
-@@ -548,7 +561,8 @@ public sealed class WindowsInputInjector : IInputInjector
+@@ -548,7 +563,8 @@ public sealed class WindowsInputInjector : IInputInjector
              SendVirtualKey(vk, ext, keyUp: true);
          }
  
@@ -6052,6 +6061,15 @@ index c103060..7bf4779 100644
          for (int i = mods.Count - 1; i >= 0; i--)
          {
              SendVirtualKey(mods[i].Vk, mods[i].Extended, keyUp: true);
+@@ -1116,7 +1132,7 @@ public sealed class WindowsInputInjector : IInputInjector
+             await Task.Delay(12, ct).ConfigureAwait(false);
+             if (IsSecureInputActive()) return false;
+             PressHotkey(["ctrl", "v"]);
+-            await Task.Delay(180, ct).ConfigureAwait(false);
++            await Task.Delay(ClipboardRestoreDelayMs, ct).ConfigureAwait(false);
+             return true;
+         }
+         finally
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
 new file mode 100644
 index 0000000..9e26ac2

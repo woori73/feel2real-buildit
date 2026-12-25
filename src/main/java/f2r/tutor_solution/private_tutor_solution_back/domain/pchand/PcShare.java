@@ -32,6 +32,7 @@ public class PcShare {
     final LinkedBlockingQueue<Order> orders = new LinkedBlockingQueue<>();
     volatile long asked;
     volatile String waitingId;
+    volatile String waitingFrom;
     volatile CompletableFuture<Seen> waiting;
   }
 
@@ -64,10 +65,15 @@ public class PcShare {
     return waiting != null && id != null && id.equals(desk.waitingId) && waiting.complete(seen);
   }
 
-  /** AI: 동작을 시키고 결과를 기다린다. 앞서 시킨 일이 아직이면 새 일은 하지 않고 그 결과를 기다린다. */
+  /**
+   * AI: 동작을 시키고 결과를 기다린다. 앞서 시킨 일이 아직이면 새 일은 하지 않고 그 결과를 기다린다.
+   *
+   * <p>앞선 일을 다른 비서가 시켰으면 그 결과를 넘겨받지 않고, 끝나기를 기다렸다가 자기 일을 한다.
+   */
   public Seen ask(long user, Object steps, boolean picture, String from, Duration wait) {
     var desk = desks.get(user);
     if (desk == null) return only("NOT_CONNECTED");
+    if (!othersDone(desk, from, wait)) return only("WORKING");
     CompletableFuture<Seen> waiting;
     boolean earlier;
     synchronized (desk) {
@@ -81,6 +87,7 @@ public class PcShare {
       }
       if (!earlier) {
         desk.waitingId = UUID.randomUUID().toString();
+        desk.waitingFrom = from;
         desk.waiting = new CompletableFuture<>();
         desk.orders.add(new Order(desk.waitingId, steps, picture, from));
       }
@@ -102,6 +109,26 @@ public class PcShare {
       return only("WORKING");
     } catch (ExecutionException e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  /** 다른 비서가 시킨 일이 있으면 끝날 때까지 기다리고 자리를 비운다. 시킨 비서가 아직 기다리면 그 비서는 결과를 그대로 받는다. */
+  private boolean othersDone(Desk desk, String from, Duration wait) {
+    var others = desk.waiting;
+    if (others == null || java.util.Objects.equals(from, desk.waitingFrom)) return true;
+    // PC가 끝내지 못하고 꺼졌으면 기다리지 않고 아래에서 자리를 비운다.
+    if (nanos.getAsLong() - desk.asked > Duration.ofMinutes(2).toNanos()) return true;
+    try {
+      others.get(wait.toMillis(), TimeUnit.MILLISECONDS);
+      synchronized (desk) {
+        if (desk.waiting == others) desk.waiting = null;
+      }
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    } catch (TimeoutException | ExecutionException e) {
+      return false;
     }
   }
 
