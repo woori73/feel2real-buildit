@@ -23,7 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 회원 포인트(1포인트 = 1원). 입금 확인·학교 기출 제공으로 쌓이고 변형 문제를 받을 때만 쓴다.
+ * 회원 포인트(1포인트 = 1원). 입금 확인·학교 기출 제공·친구 추천으로 쌓이고 변형 문제, 회원의 코디 대화, 우리 학교 예상문제에 쓴다.
  *
  * <p>잔액은 {@code point_entries} 합계다. 쓰거나 돌려줄 때는 회원 행을 잠근 뒤 세므로 동시에 눌러도 잔액보다 많이 나가지 않고,
  * {@code ref_key}가 유일해 같은 신청이 두 번 쌓이지 않는다.
@@ -50,7 +50,7 @@ public class PointService {
   /** 파일 한 개. {@code content}는 내려받기에만 쓴다. */
   public record Download(String name, String mediaType, byte[] content) {}
 
-  private record Checked(String name, String mediaType, String sha256, byte[] content) {}
+  record Checked(String name, String mediaType, String sha256, byte[] content) {}
 
   public int balance(long userId) {
     return sum(userId, "1=1");
@@ -89,14 +89,15 @@ public class PointService {
   }
 
   @Transactional
-  public void requestCharge(long userId, int amount, String depositor) {
+  public void requestCharge(long userId, int amount, String depositor, boolean guardianOk) {
+    if (!guardianOk) throw bad("만 19세 이상이거나 보호자의 동의를 받았는지 확인해 주세요.");
     if (amount < MIN_CHARGE || amount > MAX_CHARGE || amount % 1_000 != 0) {
       throw bad("충전은 1,000원부터 100,000원까지 1,000원 단위로 할 수 있습니다.");
     }
     String name = text(depositor, 30, "입금하는 분 이름");
     lock(userId);
     waitingLimit("point_charges", userId);
-    jdbc.update("INSERT INTO point_charges (user_id, amount, depositor, status, created_at) VALUES (?, ?, ?, 'WAITING', ?)",
+    jdbc.update("INSERT INTO point_charges (user_id, amount, depositor, guardian_ok, status, created_at) VALUES (?, ?, ?, TRUE, 'WAITING', ?)",
         userId, amount, name, now());
   }
 
@@ -179,6 +180,22 @@ public class PointService {
     record(userId, "USE", -price, useKey(userId, productId), "변형 문제 · " + found.getFirst().get("title"), userId);
   }
 
+  /** 포인트를 쓴다. 같은 {@code refKey}는 한 번만 빠진다. 모자라면 409. */
+  @Transactional
+  public void spend(long userId, int amount, String refKey, String memo) {
+    lock(userId);
+    if (exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", refKey)) return;
+    if (balance(userId) < amount) throw new ResponseStatusException(HttpStatus.CONFLICT, "포인트가 모자랍니다. 충전한 뒤 다시 해 주세요.");
+    record(userId, "USE", -amount, refKey, memo, userId);
+  }
+
+  /** 쓴 포인트를 그대로 되돌린다. 계좌 환불(REFUND)이 아니라 사용 취소라서 USE로 적어 돌려줄 수 있는 금액이 맞게 남는다. */
+  @Transactional
+  public void unspend(long userId, int amount, String refKey, String memo, long by) {
+    lock(userId);
+    record(userId, "USE", amount, refKey, memo, by);
+  }
+
   public Download product(long userId, long productId, boolean admin) {
     if (!admin && !owns(userId, productId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     return jdbc.query("SELECT title, content FROM point_products WHERE product_id=?",
@@ -255,7 +272,7 @@ public class PointService {
     return null;
   }
 
-  private static Checked check(MultipartFile file) {
+  static Checked check(MultipartFile file) {
     if (file == null || file.isEmpty() || file.getSize() > MAX_FILE_BYTES) throw bad("파일 한 개는 10MB까지 올릴 수 있습니다.");
     try {
       byte[] content = file.getBytes();
@@ -301,7 +318,7 @@ public class PointService {
     return jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM point_entries WHERE user_id=? AND " + where, Integer.class, userId);
   }
 
-  private void lock(long userId) {
+  void lock(long userId) {
     if (jdbc.queryForList("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", userId).isEmpty()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾지 못했습니다.");
     }
@@ -312,7 +329,7 @@ public class PointService {
     if (waiting >= MAX_WAITING) throw new ResponseStatusException(HttpStatus.CONFLICT, "확인을 기다리는 것이 5건 있습니다. 확인이 끝난 뒤 다시 올려 주세요.");
   }
 
-  private long insert(String sql, Object... args) {
+  long insert(String sql, Object... args) {
     var key = new GeneratedKeyHolder();
     jdbc.update(con -> {
       PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -322,25 +339,25 @@ public class PointService {
     return key.getKey().longValue();
   }
 
-  private static void changed(int rows) {
+  static void changed(int rows) {
     if (rows == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리했거나 없는 신청입니다. 화면을 새로 고쳐 주세요.");
   }
 
-  private static long number(Map<String, Object> row, String key) {
+  static long number(Map<String, Object> row, String key) {
     return ((Number) row.get(key)).longValue();
   }
 
-  private static String text(String value, int max, String label) {
+  static String text(String value, int max, String label) {
     String text = value == null ? "" : value.strip();
     if (text.isEmpty() || text.length() > max) throw bad(label + "을(를) " + max + "자 이내로 적어 주세요.");
     return text;
   }
 
-  private static LocalDateTime now() {
+  static LocalDateTime now() {
     return LocalDateTime.now(Clock.systemUTC());
   }
 
-  private static ResponseStatusException bad(String message) {
+  static ResponseStatusException bad(String message) {
     return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
   }
 }

@@ -74,7 +74,7 @@ public class StudentCodiAttendance {
   }
 
   private StudentCodiService.Me me(AuthenticatedPrincipal p) {
-    var me = codi.me(p);
+    var me = StudentCodiService.academyOnly(codi.me(p));
     if (!me.profile().consented()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "먼저 「시작하기」를 눌러 줘.");
     return me;
   }

@@ -13,16 +13,17 @@
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
     /** 화면 이름(모르면 홈). 아래 탭은 홈·더보기뿐이고 나머지는 더보기나 코디 권유로 연다. */
-    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more'],
+    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order'],
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
 
     /**
      * 지금 할 것(원장 지시 2026-12-24 「기능은 숨겨 놓고 필요할 때만」). 앞의 하나만 보이고 나머지는 「다음」으로 넘긴다.
-     * s: {letter, classDay, checkIn, checkOut, logged, homework, exam, card, asked}. classDay는 모르면 null, asked는 학생이 출결 칸을 직접 연 것.
+     * s: {letter, classDay, checkIn, checkOut, logged, homework, exam, card, asked, order}. order는 회원 학생에게 새로 온 예상문제, member는 학원에 다니지 않는 회원 학생. classDay는 모르면 null, asked는 학생이 출결 칸을 직접 연 것.
      */
     nowQueue(s) {
-      const arrive = !s.checkIn && !s.checkOut;
+      const arrive = !s.member && !s.checkIn && !s.checkOut; // 회원 학생은 등원·하원이 없다
       return [
+        ['order', s.order],
         ['letter', s.letter],
         ['attendance', (arrive && s.classDay === true) || (s.asked && !s.checkOut)],
         ['daylog', s.checkOut && !s.logged],
@@ -646,6 +647,7 @@
     failureText(status) {
       if (status === 429) return '오늘은 여기까지! 내일 아침에 다시 채워져.';
       if (status === 401) return SC.LOGIN_LOST;
+      if (status === 402) return '포인트가 모자라. 충전하면 바로 이어서 할 수 있어. 대화는 10포인트, 사진 풀이·어려운 질문은 50포인트, 문제 만들기는 100포인트야.';
       if (status === 503) return '코디가 아직 준비 중이야. 원장님께 알려 줘.';
       if (status === 0) return '인터넷 연결이 잠깐 끊겼어.';
       return '잠깐 문제가 생겼어.';
@@ -778,6 +780,7 @@
         if (body && body.message) msg = body.message;
         else if (!body && raw && raw.length < 120 && !raw.includes('<')) msg = raw;
       } catch (e) { /* 안내는 기본 문구로 */ }
+      if (home && home.member && res.status === 503) msg = '코디가 잠깐 쉬고 있어. 조금 뒤에 다시 물어봐 줘.';
       const err = new Error(msg); err.status = res.status; throw err;
     }
     return res.status === 204 ? null : res.json();
@@ -791,7 +794,14 @@
     $('scStatus').hidden = !text;
     $('scStatusText').textContent = text || '';
     $('scRetry').hidden = !retry;
+    $('scCharge').hidden = true;
     lastAction = retry || null;
+  }
+
+  /** 답을 못 받았을 때. 한도(429)는 다시 해도 같으니 「다시 시도」를 빼고, 회원 포인트가 모자라면(402) 충전 버튼을 보인다. */
+  function failed(e, again) {
+    status(e.message, e.status === 429 || e.status === 402 ? null : again);
+    $('scCharge').hidden = e.status !== 402;
   }
 
   function report(feature, outcome, latencyMs) {
@@ -806,6 +816,7 @@
     document.querySelectorAll('.sc-tab').forEach(b => {
       if (b.dataset.go === (tab === 'home' ? 'home' : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    if (tab === 'order') { MemberApp.seen(); MemberApp.loadOrders().catch(e => status(e.message)); }
     if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
@@ -884,16 +895,17 @@
       if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
-        addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
+        addNext(wait, '🔁 비슷한 문제 3개' + (home.member ? ' · 100포인트' : ''), () => ask('SIMILAR_PRACTICE', null, null, null, solved));
       }
       const found = /^ASK_/.test(feature) && !turns && SC.suggestFor(text, key => (key === 'HOMEWORK' ? now.homework : SC.featureOn(home, key)));
       if (found) addNext(wait, found.label, () => { if (found.go) openView(found.go); else runFeature(found.feature); });
       showLimit(answer.usedToday, answer.dailyLimit);
+      MemberApp.show(answer.member);
       return true;
     } catch (e) {
       wait.remove();
       if (e.status === 0) report(feature, 'FAIL', Date.now() - started);
-      status(e.message, e.status === 429 ? null : () => ask(feature, text, photo, shown, turns));
+      failed(e, () => ask(feature, text, photo, shown, turns));
       return false;
     }
   }
@@ -1121,9 +1133,10 @@
         wait.appendChild(row);
       }
       showLimit(r.usedToday, r.dailyLimit);
+      MemberApp.show(r.member);
     } catch (e) {
       wait.remove();
-      status(e.message, e.status === 429 ? null : () => askAdmissions(text, year));
+      failed(e, () => askAdmissions(text, year));
     }
   }
 
@@ -1285,7 +1298,7 @@
 
   let lastLeftPct = null;
   function showLimit(used, max, leftPct) {
-    if (!max) return;
+    if (!max || home.member) return; // 회원 학생은 남은 무료 횟수를 대화창 아래에 보인다
     if (typeof leftPct === 'number') lastLeftPct = leftPct;
     const left = lastLeftPct === null ? '' : ' · 오늘 몫 ' + lastLeftPct + '% 남음';
     $('scLimit').textContent = '오늘 ' + used + ' / ' + max + '번 썼어' + left + ' (재원생 무료)';
@@ -1406,10 +1419,11 @@
       const r = await call('/compare', json('POST', req.body));
       showAnswer($('scCmpReport'), r.report);
       showLimit(r.usedToday, r.dailyLimit);
+      MemberApp.show(r.member);
       out.scrollIntoView({ block: 'nearest' });
     } catch (e) {
       out.hidden = true;
-      status(e.message, e.status === 429 ? null : compare);
+      failed(e, compare);
     } finally {
       $('scCmpGo').disabled = false;
     }
@@ -1778,6 +1792,8 @@
   }
 
   function render() {
+    document.body.classList.toggle('is-member', !!home.member); // 회원 학생에게는 학원 기록이 있어야 하는 칸을 보이지 않는다
+    MemberApp.show(home.member);
     $('scHello').textContent = home.callName + '의 공부 비서';
     $('scUsageNotice').textContent = home.usageNotice || '';
     $('scFootNotice').textContent = home.usageNotice || '';
@@ -2033,7 +2049,7 @@
     showInChat();
   }
   function loadLetters() {
-    if (!home || !home.consented) return null;
+    if (!home || !home.consented || home.member) return null;
     return Promise.all([
       call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ }),
       call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ })
@@ -2080,7 +2096,7 @@
 
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
   function loadAttendance() {
-    return home && home.consented ? call('/attendance').then(showAttendance).catch(() => { /* 다음에 다시 읽는다 */ }) : null;
+    return home && home.consented && !home.member ? call('/attendance').then(showAttendance).catch(() => { /* 다음에 다시 읽는다 */ }) : null;
   }
 
   function showAttendance(day) {
@@ -2105,9 +2121,11 @@
     render();
     showWrongCount();
     if (!home.consented) return;
-    Promise.all([loadAttendance(), loadLetters(), loadLogs(), now.exams]).then(() => { now.ready = true; renderNow(); });
-    loadRecords();
-    showPush().then(autoPush).catch(() => {});
+    Promise.all(home.member ? [now.exams] : [loadAttendance(), loadLetters(), loadLogs(), now.exams]).then(() => { now.ready = true; renderNow(); });
+    now.member = !!home.member;
+    if (home.member) MemberApp.loadOrders(order => setNow({ order })).catch(() => { /* 의뢰 칸을 열면 다시 읽는다 */ });
+    else loadRecords();
+    if (!home.member) showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
@@ -2122,10 +2140,17 @@
 
   async function load() {
     try {
-      home = await call('/home');
+      const mine = await call('/home');
+      if (mine.member && !(await MemberApp.sameMember(mine.member))) { MemberApp.enter(load); return; }
+      home = mine;
       showHome();
     } catch (e) {
-      status(e.status === 401 ? SC.LOGIN_LOST : e.message, e.status === 401 ? null : load);
+      if (e.status === 401) {
+        // 로그인이 풀린 재원생에게는 전처럼 받은 링크를 안내한다.
+        if (await MemberApp.enter(load)) status('F2R 학원 학생은 ' + SC.LOGIN_LOST);
+        return;
+      }
+      status(e.message, load);
     }
   }
 
@@ -2267,7 +2292,7 @@
       $('scText').value = '';
       const feature = $('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED';
       delete $('scText').dataset.voice;
-      if (toTeacher) answerTeacher(text); else if (SC.forTeacher(text)) offerTeacher(text, feature); else ask(feature, text);
+      if (toTeacher) answerTeacher(text); else if (!home.member && SC.forTeacher(text)) offerTeacher(text, feature); else ask(feature, text);
     });
     const mic = SC.mic(status, blob => call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }));
     const listen = mic.listen;

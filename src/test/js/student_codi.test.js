@@ -699,7 +699,7 @@ test('given 학생 앱 화면 when 읽으면 then 아래 탭은 둘이고 숨긴
   for (const view of SC.TABS) {
     assert.ok(html.includes('data-tab="' + view + '"'), view);
     assert.ok(css.includes('#scHome[data-on="' + view + '"] [data-tab]'), view);
-    if (view !== 'home' && view !== 'more') assert.ok(html.includes('class="sc-tile" data-go="' + view + '"'), view);
+    if (view !== 'home' && view !== 'more') assert.match(html, new RegExp('class="(only-\\w+ )?sc-tile" data-go="' + view + '"'), view);
   }
 });
 
@@ -709,4 +709,18 @@ test('코디 얼굴을 누르면 코디를 부르는 글이 된다', () => {
   assert.equal(SC.callCodi('코디 생각은 어때?'), '코디 생각은 어때?');
   assert.match(SC.callCodi(''), /^코디야, /);
   assert.equal(SC.callCodi('가'.repeat(1000)).length, 1000);
+});
+
+test('회원 학생에게는 등원·하원을 묻지 않고, 새로 온 예상문제를 맨 앞에 보인다', () => {
+  // given
+  const day = { checkIn: null, checkOut: null, classDay: null };
+  // when / then
+  assert.deepEqual(SC.nowQueue({ ...day, member: true }), []);
+  assert.deepEqual(SC.nowQueue({ ...day, member: true, card: true, order: { id: 1 } }), ['order', 'card']);
+  assert.deepEqual(SC.nowQueue(day), ['attendance']);
+});
+
+test('무료를 다 쓰고 포인트가 없으면 충전하면 된다고 알려 준다', () => {
+  // given / when / then
+  assert.match(SC.failureText(402), /포인트가 모자라.*충전.*10포인트.*50포인트.*100포인트/);
 });

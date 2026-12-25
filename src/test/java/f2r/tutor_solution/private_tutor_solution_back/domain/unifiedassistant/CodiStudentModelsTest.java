@@ -401,6 +401,52 @@ class CodiStudentModelsTest {
   }
 
   @Test
+  void givenClaudeStrongModel_whenAsked_thenSonnetAnswersWithWebSearchAndMoreRoom() throws Exception {
+    // given
+    var sent = new java.util.concurrent.atomic.AtomicReference<com.anthropic.models.messages.MessageCreateParams>();
+    var answer = claudeReply("정답은 e-2", "claude-sonnet-5-6");
+    when(engine.studentAttempt(any(), eq(true))).thenAnswer(inv -> {
+      sent.set(inv.getArgument(0));
+      return answer;
+    });
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var result = models.replyStrong("claude-sonnet-5-6", INSTRUCTIONS, List.of(), "풀어 줘", null, null,
+        (model, rule) -> com.anthropic.models.messages.MessageCreateParams.builder().model(model).maxTokens(100).addUserMessage("풀어 줘").build(), null);
+    // then
+    assertThat(result.tier()).isEqualTo("sonnet");
+    assertThat(result.text()).isEqualTo("정답은 e-2");
+    assertThat(sent.get().model().asString()).isEqualTo("claude-sonnet-5-6");
+    assertThat(sent.get().maxTokens()).isEqualTo(CodiStudentModels.STRONG_TOKENS);
+    assertThat(sent.get().tools().orElseThrow().toString()).contains("web_search");
+    assertThat(requests).isEmpty();
+  }
+
+  @Test
+  void givenOpenAiStrongModel_whenAsked_thenThatModelAnswers() throws Exception {
+    // given
+    texts.put("picked-sol", "정답은 3이야.");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var result = models.replyStrong("picked-sol", INSTRUCTIONS, List.of(), "풀어 줘", null, null, null, null);
+    // then
+    assertThat(result.tier()).isEqualTo("sol");
+  }
+
+  @Test
+  void givenSearchSplitsAnswer_whenJoined_thenOnlyTextAfterSearchWithoutBreaks() {
+    // given
+    var before = claudeReply("찾아볼게.", "m").content().getFirst();
+    var search = mock(ContentBlock.class);
+    when(search.webSearchToolResult()).thenReturn(Optional.of(mock(com.anthropic.models.messages.WebSearchToolResultBlock.class)));
+    var one = claudeReply("시험은 ", "m").content().getFirst();
+    var two = claudeReply("3월이야.", "m").content().getFirst();
+    // when / then
+    assertThat(CodiStudentModels.answerText(List.of(before, search, one, two))).isEqualTo("시험은 3월이야.");
+    assertThat(CodiStudentModels.answerText(List.of(one, two))).isEqualTo("시험은 \n\n3월이야.");
+  }
+
+  @Test
   void givenChosenOpenAiModel_whenPhotoTurn_thenThatModelAnswersWithPhoto() throws Exception {
     // given
     texts.put("picked-sol", "정답은 3이야.");

@@ -93,7 +93,7 @@ public class StudentCodiAdmissions {
     String label = gradeLabel(me.student().getSchool(), me.grade());
     Integer year = year(question, requestedYear, label);
     if (year == null) throw new IllegalArgumentException("2027학년도와 2028학년도를 따로 나눠서 물어봐 줘.");
-    int used = codi.checkLimits(me);
+    int used = codi.checkLimits(me, MemberCodi.Kind.STRONG);
     if (!limiter.tryAcquireDaily()) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘 입시상담 요청이 다 찼어. 내일 다시 물어봐 줘.");
     }
@@ -116,6 +116,8 @@ public class StudentCodiAdmissions {
     out.put("sources", sources);
     out.put("usedToday", used + 1);
     out.put("dailyLimit", codi.dailyLimit());
+    var member = codi.charged(me, MemberCodi.Kind.STRONG);
+    if (member != null) out.put("member", member);
     return out;
   }
 }

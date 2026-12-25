@@ -1,0 +1,17 @@
+{
+  "id": "/student?member",
+  "name": "F2R 코디",
+  "short_name": "F2R 코디",
+  "description": "F2R 회원용 코디. 모르는 문제를 풀고 우리 학교 예상문제를 받습니다.",
+  "start_url": "/student",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#2D6590",
+  "lang": "ko",
+  "icons": [
+    { "src": "/img/pwa/codi-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/pwa/codi-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/pwa/codi-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

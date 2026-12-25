@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <title>포인트 관리 | F2R</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260613">
-  <link rel="stylesheet" href="/css/f2r_points.css?v=20261225">
+  <link rel="stylesheet" href="/css/f2r_points.css?v=20261225-order">
 </head>
 <body>
 <header class="top"><a href="/admin/hub">‹ 통합 대시보드</a></header>
@@ -14,6 +14,7 @@
   <h1>포인트 관리</h1>
   <p id="notice" role="status" aria-live="polite"></p>
   <section><h2>입금 확인</h2><ul id="charges" class="rows"></ul></section>
+  <section id="orders"><h2>예상문제 의뢰</h2><ul id="orderRows" class="rows"></ul></section>
   <section><h2>올라온 기출</h2><ul id="exams" class="rows"></ul></section>
   <section><h2>변형 문제</h2><ul id="products" class="rows"></ul>
     <details><summary><b>새로 올리기</b><span>1문항 150포인트</span></summary>
@@ -28,6 +29,6 @@
   <section><h2>최근 내역</h2><ul id="entries" class="rows"></ul></section>
 </main>
 <script src="/js/api.js"></script>
-<script src="/js/f2r_points.js?v=20261225"></script>
+<script src="/js/f2r_points.js?v=20261225-order"></script>
 </body>
 </html>

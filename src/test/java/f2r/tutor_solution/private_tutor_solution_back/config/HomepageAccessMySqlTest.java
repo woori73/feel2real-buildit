@@ -91,7 +91,8 @@ class HomepageAccessMySqlTest {
   private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf", "/wiki/weekly/1-1/question.pdf", "/points",
       "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide",
       "/testprep/learning", "/testprep/scores", "/dashboard/assistant", "/tutor/academy", "/tutor/academy/videos",
-      "/tutor/academy/lessons/editor", "/oauth2/authorization/naver");
+      "/tutor/academy/lessons/editor", "/oauth2/authorization/naver",
+      "/api/naesintest/app/orders/files/"); // 뒤에 파일 번호가 붙는다. 의뢰한 본인만 받는다
   private static final Pattern STATIC_NAVIGATION = Pattern.compile("""
       (?:href\\s*=\\s*|(?:LANDING_PATH|MIDTERM_LIVE_URL)\\s*=\\s*|location\\.(?:href\\s*=\\s*|(?:assign|replace)\\s*\\(\\s*))["'](/[^\\s"'<>$`{}+]+)["']
       """.strip());

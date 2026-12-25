@@ -108,7 +108,7 @@ public class McpCsatBankUploadController {
     return pass;
   }
 
-  private static byte[] body(HttpServletRequest http) throws Exception {
+  static byte[] body(HttpServletRequest http) throws Exception {
     long declared = http.getContentLengthLong();
     if (declared == 0 || declared > MAX_BYTES) throw McpOAuth.error(413, "body_size_1B_to_20MiB");
     byte[] bytes = http.getInputStream().readNBytes((int) MAX_BYTES + 1);

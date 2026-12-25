@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { won, signed, day, examName, waitingRows } = require('../../main/resources/static/js/f2r_points.js');
+const { won, signed, day, examName, waitingRows, orderView } = require('../../main/resources/static/js/f2r_points.js');
 
 test('들어온 포인트에는 +, 쓴 포인트에는 -가 붙는다', () => {
   // given / when / then
@@ -30,4 +30,16 @@ test('확인 중인 것과 받지 못한 까닭만 모은다', () => {
   assert.equal(rows[0].cancel, 3);
   assert.equal(rows[1].title, examName(exam));
   assert.equal(rows[2].sub, '다시 찍어 주세요.');
+});
+
+test('문제지와 해설지가 모두 있어야 의뢰를 보낼 수 있다', () => {
+  // given
+  const order = { school: '견본고', grade: 10, subject: '영어', term: '2학기 기말', count: 40, at: '2026-12-25T01:00:00', rangeText: '3과', tips: '', status: 'PAID', files: [{ kind: 'EXAM' }, { kind: 'QUESTION' }] };
+  // when
+  const half = orderView(order), full = orderView({ ...order, files: [...order.files, { kind: 'ANSWER' }] }), sent = orderView({ ...order, status: 'SENT' });
+  // then
+  assert.equal(half.title, '견본고 고1 영어 2학기 기말 · 40문항');
+  assert.equal(half.ready, false);
+  assert.equal(full.ready, true);
+  assert.equal(sent.open, false);
 });

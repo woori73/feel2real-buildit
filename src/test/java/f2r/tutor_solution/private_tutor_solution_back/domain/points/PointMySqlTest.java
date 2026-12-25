@@ -76,7 +76,7 @@ class PointMySqlTest {
   }
 
   void charge(long user, int amount) {
-    points.requestCharge(user, amount, "견본");
+    points.requestCharge(user, amount, "견본", true);
     points.decideCharge(admin, waitingCharge(user), true);
   }
 
@@ -91,7 +91,7 @@ class PointMySqlTest {
   @Test
   void 입금을_확인해야_한_번만_쌓인다() {
     // given
-    points.requestCharge(student, 10_000, "견본");
+    points.requestCharge(student, 10_000, "견본", true);
     long id = waitingCharge(student);
     assertThat(points.balance(student)).isZero();
     // when
@@ -104,13 +104,19 @@ class PointMySqlTest {
   }
 
   @Test
+  void 보호자_동의를_확인하지_않으면_충전을_신청하지_못한다() {
+    // given / when / then
+    assertThatThrownBy(() -> points.requestCharge(student, 3_000, "견본", false)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
   void 다른_회원의_신청은_취소하지_못하고_금액은_천원_단위다() {
     // given
-    points.requestCharge(student, 3_000, "견본");
+    points.requestCharge(student, 3_000, "견본", true);
     // when / then
     assertThatThrownBy(() -> points.cancelCharge(friend, waitingCharge(student))).isInstanceOf(ResponseStatusException.class);
-    assertThatThrownBy(() -> points.requestCharge(student, 1_500, "견본")).isInstanceOf(ResponseStatusException.class);
-    assertThatThrownBy(() -> points.requestCharge(student, -1_000, "견본")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.requestCharge(student, 1_500, "견본", true)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.requestCharge(student, -1_000, "견본", true)).isInstanceOf(ResponseStatusException.class);
     points.cancelCharge(student, waitingCharge(student));
     assertThat(points.balance(student)).isZero();
   }
@@ -233,7 +239,7 @@ class PointMySqlTest {
     mvc.perform(get("/admin/points").with(as(admin, "ADMIN"))).andExpect(status().isOk());
     mvc.perform(get("/api/admin/points").with(as(admin, "ADMIN"))).andExpect(status().isOk());
     mvc.perform(post("/api/points/charges").with(as(student, "STUDENT")).contentType("application/json")
-        .content("{\"amount\":500,\"depositor\":\"견본\"}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
+        .content("{\"amount\":500,\"depositor\":\"견본\",\"guardianOk\":true}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
   }
 
   RequestPostProcessor as(long userId, String role) {

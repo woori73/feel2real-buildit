@@ -35,7 +35,7 @@ public class PointController {
   @Value("${app.home.bank-transfer-public:false}")
   private boolean bankPublic;
 
-  public record Charge(int amount, String depositor) {}
+  public record Charge(int amount, String depositor, boolean guardianOk) {}
 
   public record Refund(long userId, int amount, String requestId) {}
 
@@ -65,7 +65,7 @@ public class PointController {
   @PostMapping("/api/points/charges")
   @ResponseBody
   public Map<String, Object> charge(@AuthenticationPrincipal AuthenticatedPrincipal me, @RequestBody Charge body) {
-    points.requestCharge(me.userId(), body.amount(), body.depositor());
+    points.requestCharge(me.userId(), body.amount(), body.depositor(), body.guardianOk());
     return Map.of("ok", true);
   }
 
@@ -168,7 +168,7 @@ public class PointController {
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(body);
   }
 
-  private static ResponseEntity<byte[]> file(PointService.Download file) {
+  static ResponseEntity<byte[]> file(PointService.Download file) {
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.mediaType()))
         .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
         .header("X-Content-Type-Options", "nosniff")

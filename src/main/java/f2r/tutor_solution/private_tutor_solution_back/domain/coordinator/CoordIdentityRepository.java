@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface CoordIdentityRepository extends Repository<EasyStudent, Long> {
   java.util.Optional<EasyStudent> findById(Long id);
+  /** 회원 학생(MEMBER)은 학원 학생이 아니라 이름으로 찾지 않는다. */
+  @Query("select s from EasyStudent s where s.name = ?1 and s.status <> f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus.MEMBER order by s.studentId")
   List<EasyStudent> findByNameOrderByStudentIdAsc(String name);
 
   interface Row {

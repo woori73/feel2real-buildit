@@ -57,7 +57,7 @@ public class StudentCodiMessages {
   @GetMapping
   @Transactional
   public ResponseEntity<List<View>> mine(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store")
         .body(thread(me.businessId(), me.code().getStudentId(), false));
   }
@@ -65,7 +65,7 @@ public class StudentCodiMessages {
   @PostMapping
   @Transactional
   public List<View> send(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody Send send) {
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     write(me.businessId(), me.code().getStudentId(), false, send == null ? null : send.body());
     return thread(me.businessId(), me.code().getStudentId(), false);
   }
@@ -73,7 +73,7 @@ public class StudentCodiMessages {
   @DeleteMapping("/{id}")
   @Transactional
   public List<View> remove(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long id) {
-    var me = codi.consentedMe(p);
+    var me = StudentCodiService.academyOnly(codi.consentedMe(p));
     delete(id, me.businessId(), me.code().getStudentId(), false);
     return thread(me.businessId(), me.code().getStudentId(), false);
   }

@@ -42,15 +42,15 @@ public class StudentCodiFeedbackRoom {
       String grade = StudentCodiAdmissions.gradeLabel(me.student().getSchool(), me.grade());
       rooms.postFeedback(roomId, UUID.randomUUID().toString(), FROM, "[학생 앱 · " + KINDS.get(idea.kind()) + "]\n보낸 학생: "
           + CoordinatorService.maskName(me.student().getName()) + (grade == null || grade.isBlank() ? "" : "(" + grade + ")")
-          + "\n" + hideStudents(text));
+          + "\n" + hideStudents(text, me));
     } catch (RuntimeException e) {
       LOG.warn("학생 의견을 비서방에 올리지 못했습니다: {}", e.getClass().getSimpleName());
     }
   }
 
   /** 「김하늘」은 「하늘」이라고만 써도 가린다. */
-  private String hideStudents(String text) {
-    List<String> names = students.findAllByOrderByNameAsc().stream().map(EasyStudent::getName).filter(Objects::nonNull)
+  private String hideStudents(String text, StudentCodiService.Me me) {
+    List<String> names = Stream.concat(Stream.of(me.student()), students.findAllByOrderByNameAsc().stream()).map(EasyStudent::getName).filter(Objects::nonNull)
         .map(n -> n.replaceAll("\\s+", "")).flatMap(n -> n.length() == 3 ? Stream.of(n, n.substring(1)) : Stream.of(n)).toList();
     return McpRedaction.maskNames(text, names);
   }

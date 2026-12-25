@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>코드는 헷갈리는 글자(0·O·1·I)를 뺀 8글자. 원문은 발급할 때 한 번만 보여 주고 SHA-256만 저장한다.</li>
  *   <li>학생마다 사용 중(ACTIVE) 코드는 하나다. 재발급하면 이전 코드는 바로 못 쓴다.</li>
- *   <li>재원 중(ENROLLED)인 학생만 로그인된다. 그만둔 학생의 응시 기록은 지우지 않는다.</li>
+ *   <li>재원 중(ENROLLED)인 학생과 회원 학생(MEMBER, {@link MemberStudents})만 로그인된다. 그만둔 학생의 응시 기록은 지우지 않는다.</li>
  * </ul>
  */
 @Service
@@ -161,11 +161,16 @@ public class StudentAppCodeService {
 
   EasyStudent lockEnrolled(Long studentId) {
     EasyStudent s = students.findLockedByStudentId(studentId).orElseThrow(() -> new IllegalArgumentException("학생을 찾을 수 없습니다."));
-    if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 코드를 발급합니다.");
+    if (!usesApp(s)) throw new IllegalArgumentException("재원 중인 학생에게만 코드를 발급합니다.");
     return s;
   }
 
   private boolean isEnrolled(Long studentId) {
-    return students.findById(studentId).map(s -> s.getStatus() == EasyStudentStatus.ENROLLED).orElse(false);
+    return students.findById(studentId).map(StudentAppCodeService::usesApp).orElse(false);
+  }
+
+  /** 재원생과 회원 학생만 학생 앱을 쓴다. */
+  private static boolean usesApp(EasyStudent s) {
+    return s.getStatus() == EasyStudentStatus.ENROLLED || s.getStatus() == EasyStudentStatus.MEMBER;
   }
 }

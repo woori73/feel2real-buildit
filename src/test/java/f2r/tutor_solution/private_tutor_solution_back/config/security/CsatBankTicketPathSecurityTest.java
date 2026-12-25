@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.config.security;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +16,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,6 +44,16 @@ class CsatBankTicketPathSecurityTest {
     String page(@PathVariable String kind) {
       return kind;
     }
+
+    @GetMapping({"/mcp/csat-bank/school-orders", "/mcp/csat-bank/school-orders/files/{id}"})
+    String orders() {
+      return "orders";
+    }
+
+    @PostMapping("/mcp/csat-bank/school-orders/{id}/results")
+    String results(@PathVariable long id) {
+      return "results";
+    }
   }
 
   @Test
@@ -51,5 +63,14 @@ class CsatBankTicketPathSecurityTest {
       // when / then
       mockMvc.perform(post("/mcp/csat-bank/" + kind)).andExpect(status().isOk());
     }
+  }
+
+  @Test
+  void givenNoLogin_whenSchoolOrderPaths_thenReachController() throws Exception {
+    // given: 로그인 쿠키 없이 업로드 표만 가진 의뢰 읽기·결과 올리기
+    // when / then
+    mockMvc.perform(get("/mcp/csat-bank/school-orders")).andExpect(status().isOk());
+    mockMvc.perform(get("/mcp/csat-bank/school-orders/files/3")).andExpect(status().isOk());
+    mockMvc.perform(post("/mcp/csat-bank/school-orders/3/results")).andExpect(status().isOk());
   }
 }

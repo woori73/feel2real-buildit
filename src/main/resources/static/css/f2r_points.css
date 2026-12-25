@@ -23,5 +23,7 @@ form{display:grid;gap:12px;padding:4px 0 14px}label{display:grid;gap:4px;font-si
 input,select{width:100%;min-height:46px;padding:8px 12px;border:1px solid #b9c4d6;border-radius:10px;background:#fff;color:inherit;font:inherit}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.copy{display:flex;gap:8px;padding-bottom:14px}.copy input{min-width:0}
 .bank{font-size:17px;font-weight:700;margin:0}
+.check{display:flex;gap:8px;align-items:flex-start;font-weight:400}.check input{width:20px;min-height:20px;margin:2px 0 0;flex:none}
+#orders .rows li{display:block}#orders .acts{justify-content:flex-start;margin-top:8px}
 :focus-visible{outline:3px solid #8fb0ff;outline-offset:2px}
 @media(max-width:420px){#adminPoints .rows li{display:block}#adminPoints .acts{justify-content:flex-start;margin-top:8px}}
