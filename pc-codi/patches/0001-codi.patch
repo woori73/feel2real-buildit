@@ -6069,7 +6069,7 @@ index 5673c48..c47280b 100644
                  if (!isExact && !isPrefix) continue;
  
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..4dc830f 100644
+index 55d73e4..408803a 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -6212,14 +6212,7 @@ index 55d73e4..4dc830f 100644
          };
          _updateCheckTimer.Tick += (_, _) =>
          {
-@@ -378,24 +396,19 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
-         _tray.RefreshMenuLabels();
-         SyncLiveVisionBuffer();
-         _memoryPollTimer.Start();
--        _updateCheckTimer.Start();
-+        // 첫 판은 스스로 새 판을 받지 않는다: 원본의 업데이트 주소는 코디 것이 아니다.
-         _siteGuardTimer.Start();
-         RefreshSensitiveSites(force: true);
+@@ -384,18 +402,13 @@ public sealed class BensonApplication : IOverlayHost, IDisposable
          try { LocalScheduler.Shared.CheckDueItemsNow(); } catch { }
  
          bool needsProvider = !_state.HasUsablePrimaryProvider;
