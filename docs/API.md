@@ -142,6 +142,7 @@
 - 수행평가 도움: `POST /ask` `feature=PERFORMANCE_COACH`(글·사진 선택) → 하이쿠가 먼저 답(Claude를 못 쓰거나 실패하면 평소 자리), `PERFORMANCE_DEEP` → 평소 자리(사진이면 학원 핵심 업무). 하루 한도에 센다. 질문·답은 워드 파일(과 사진)로 원장 받은 자료함에 「[수행평가 기록]」으로 남는다. 학생별 스위치 COACH.
 
 **원장 API** `/api/admin/easy/student-codi`(ADMIN + `requireAllowedBusiness`, `?businessId=`)
+- `GET /daily?date=YYYY-MM-DD` → 하루 실증 숫자(한국 날짜, 없으면 오늘. 연습 학생 제외, 이름·글 내용 없음): `date, visitedStudents, askedStudents, answeredStudents, questions, answers, answerPct(물은 것이 없으면 null), features[{feature, ok, failed, abandoned}], ratedGood, ratedBad, studentMessages, teacherMessages`. MCP `read_easy`로도 읽는다.
 - `GET /report?week=YYYY-MM-DD` → 주간 리포트(숫자만, 실명 없음): `invited, joined, activeWeek, active3PerWeek, retention4wPct, costPerPersonWon, costTotalWon, monthBudget{month(YYYY-MM, 한국 시간), spentWon, capWon, reached}(학원 전체 학생 코디의 이번 달 추정 AI 비용과 월 상한 `buildit.student-codi.monthly-cost-cap-krw`), firstUseMedianMin, buttonPct, channels, featureRanking, dropoffs, missingRequests, topDemands, voices, reflected, candidates(3, candidateMethod=RULES), summary(실증 요약 3줄), promo(홍보용 성과 요약, 허락한 학생만)`.
 - `POST /contributions/{id} {status, featureKey?, releaseRef?, reflectedOn?}` → 채택·반영·보류 표시.
 - `GET /consents` → 가린 이름·학년·동의 종류·`features{KEY: 켜짐 여부}`. `POST /consents/{studentId}` → 원장이 보호자 서면 동의를 확인했다고 표시(ACADEMY_PAPER).
@@ -260,7 +261,7 @@
 ### ✅ 카페 회원용 코디·지피지기 연결 (2026-12-22 원장 지시)
 - 대상: 감사회원(`THANKS_MEMBER`, 전자책 구매 회원)인 일반 회원. 권한을 회수하면 다음 요청부터 닫힌다. 전체 끄기: `buildit.codi-app.members-enabled=false`.
 - `GET /codi`: 회원은 개인 비서 대화만 본다(연결 안내는 `/codi/in`). 학원 업무·비서방·금고·코디 손 메뉴는 열리지 않는다.
-- `GET /codi/in`(공개, 2026-12-23): 회원에게 주는 링크 하나. 로그인 전이면 홈 화면 설치 안내(`codi_member_start`, `/manifest-member.json`), 설치한 앱으로 열면(`?app=1`) `/auth/naver/start?returnUrl=/codi/in`, 감사회원이면 회원 첫 화면(`codi_member_home`: 코디에게 묻기·추심/금감원 민원/부실차주 신청 단추·뮤즈 연결·`/newstart` 메뉴·비서 설치 링크·의견 보내기), 원장이면 302 `/codi`, 아직 확인하지 않은 회원이면 카페 닉네임 한 칸(`codi_member_enter`, `/api/newstart/thanks-verification` 사용) → 확인되면 회원 첫 화면.
+- `GET /codi/in`(공개, 2026-12-23): 회원에게 주는 링크 하나. 로그인 전이면 홈 화면 설치 안내(`codi_member_start`, `/manifest-member.json`), 설치한 앱으로 열면(`?app=1`) `/auth/naver/start?returnUrl=/codi/in`, 감사회원이면 회원 첫 화면(`codi_member_home`, 2026-12-25 다섯 칸: AI 비서 연결·설치 / 지피지기에게 묻기 / 회원들과 대화(`/newstart/chat`과 같은 방) / 나의 채무조정 정리(`/api/newstart/debt-status`·`debt-image/analyze`) / 추심·금감원 대응(추심 전화 멘트는 신청 전·심사 중·일부 입금 요구 세 상황이고 이 기기에만 저장, 문자 앱을 글이 채워진 채 염). 나머지는 「더보기」), 원장이면 302 `/codi`, 아직 확인하지 않은 회원이면 카페 닉네임 한 칸(`codi_member_enter`, `/api/newstart/thanks-verification` 사용) → 확인되면 회원 첫 화면.
 - `POST /api/dashboard/codi-agent/member-feedback {text(1~1000자), requestId(UUID)}`(감사회원, 같은 출처만) → `{sent:true}`. 운영 비서방(`buildit.codi-app.feedback-room-id`, 기본 1)에 「카페 회원 의견 · 코디 전달」로 이름 없이 올린다. 전화·이메일·계좌 형태는 가린다.
 - 사용 기록 이용 동의: 회원이 `GET /codi?consent=true`로 열 때만 묻는다(2026-12-23부터 첫 화면에서 먼저 묻지 않음). 코디 고치기·지원사업 신청 자료·코디 AI 학습 세 가지는 모두 선택이고 미리 체크하지 않으며, 답하지 않으면 동의하지 않은 것으로 둔다.
 - `POST /api/dashboard/codi-agent/member-consent`(폼 `version`(안내문 판)·`improve`·`report`·`train`, 보내지 않은 값은 false, 예전 판이면 저장하지 않음, 같은 출처만): 본인 답을 한 줄 저장하고 303 `/codi`. `GET .../member-consent/summary`(ADMIN): 회원별 최신 답 기준 `{answered, improve, report, train}` 수.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f9f5">
+  <meta name="theme-color" content="#F4F6F8">
   <meta name="robots" content="noindex,nofollow">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="F2R 코디">
@@ -12,30 +12,61 @@
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <link rel="stylesheet" href="/css/codi_member.css?v=6">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=1">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=2">
   <script defer src="/js/codi_member.js?v=6"></script>
-  <script defer src="/js/codi_member_home.js?v=1"></script>
+  <script defer src="/js/codi_member_home.js?v=3"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
-  <script defer src="/js/codi_season.js?v=1"></script>
+  <script defer src="/js/codi_season.js?v=2"></script>
 </head>
 <body>
-  <!-- 카페 회원 앱의 첫 화면(원장 지시 2026-12-23): 물어보면 지피지기 코디가 풀어 주고, 평소에는 뮤즈로 묻는다. 메뉴는 /newstart 구성을 쓴다. -->
+  <!-- 카페 회원(부실차주) 앱(원장 지시 2026-12-25 「학생 앱처럼 간편하게」): 비서 연결·지피지기에게 묻기·회원들과 대화·내 채무조정 정리·추심과 금감원 대응 다섯 칸.
+       칸은 주소의 #이름으로 열어 휴대폰의 뒤로 가기로 돌아온다. -->
+  <header class="cmh-top">
+    <img src="/img/agents/codi/idle.webp" alt="" width="44" height="44">
+    <div><b>F2R 코디</b><small>채무조정을 함께 풀어 갑니다</small></div>
+    <a id="cmhBack" href="#" hidden>‹ 처음</a>
+  </header>
   <main>
-    <h1>채무조정, 무엇이 궁금하세요?</h1>
-    <section aria-label="코디에게 묻기">
-      <form id="cmhForm">
-        <textarea id="cmhQuestion" rows="2" maxlength="2000" aria-label="코디에게 물어볼 내용" placeholder="예: 재산은 어디까지 공제되나요?"></textarea>
-        <button type="submit" class="cmh-go">물어보기</button>
-      </form>
-      <div class="cmh-asks">
-        <button type="button" class="cmh-ask" data-ask="추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요."><b>추심 연락 대응</b><small>빚 독촉 전화·문자가 올 때</small></button>
-        <button type="button" class="cmh-ask" data-ask="금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다."><b>금감원 민원 준비</b><small>민원에 쓸 내용을 정리할 때</small></button>
-        <button type="button" class="cmh-ask" data-ask="새출발기금 부실차주로 신청하려고 합니다. 지피지기 자료를 찾아 대상이 되는지와 준비할 것을 순서대로 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 신청은 제가 직접 합니다."><b>부실차주 신청</b><small>새출발기금 신청을 앞두고</small></button>
+    <section data-view="home">
+      <h1 class="cmh-hidden">F2R 코디</h1>
+      <a class="cmh-tile" href="#connect"><b>AI 비서 연결·설치</b><small>뮤즈·제미나이에서도 지피지기로 묻기</small></a>
+      <div class="cmh-card">
+        <h2 id="cmhAskTitle">지피지기에게 묻기</h2>
+        <form id="cmhForm">
+          <textarea id="cmhQuestion" rows="2" maxlength="1900" aria-labelledby="cmhAskTitle" placeholder="예: 재산은 어디까지 공제되나요?"></textarea>
+          <button type="submit" class="cmh-go">물어보기</button>
+        </form>
+        <p class="codi-member-note">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
+        <a class="cmh-text" href="/codi">지난 대화 보기</a>
       </div>
-      <p class="codi-member-note">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
+      <a class="cmh-tile" href="#talk"><b>회원들과 대화</b><small>실제 진행 경험과 정보를 회원들과 나누기</small></a>
+      <a class="cmh-tile" href="#debt"><b>나의 채무조정 정리</b><small id="cmhDebtLine">사진을 올리면 채무를 정리해 드려요</small></a>
+      <a class="cmh-tile" href="#help"><b>추심·금감원 대응</b><small>독촉을 받을 때, 민원을 넣을 때</small></a>
+      <details class="cmh-more">
+        <summary>더보기</summary>
+        <nav class="cmh-links">
+          <a href="/newstart/consultations">1:1 비공개 상담</a>
+          <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero">카페 최근 소식 ↗</a>
+          <a href="/newstart/updates">기관 공시</a>
+          <a href="/newstart/galmuri">갈무리 (사례 모음)</a>
+          <a href="/codi/phone" th:if="${memberPhone}">코디 손 켜기·끄기</a>
+          <a href="/codi?consent=true">사용 기록 동의 (선택)</a>
+        </nav>
+        <h2 id="cmhIdea">바라는 점 보내기</h2>
+      <form id="cmhFeedback">
+        <textarea id="cmhFeedbackText" rows="3" maxlength="1000" required aria-labelledby="cmhIdea" placeholder="예: 글씨가 작아요. 이런 기능이 있으면 좋겠어요."></textarea>
+        <button type="submit" class="cmh-go">보내기</button>
+      </form>
+      <p id="cmhFeedbackNote" class="codi-member-note" role="status">운영자와 운영을 돕는 AI 비서들이 이름 없이 읽습니다. 이름·연락처·빚 내용은 쓰지 마세요.</p>
+      </details>
+      <p class="codi-member-note">답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.</p>
     </section>
-    <details id="codiMemberConnect" class="codi-member-connect" open>
-      <summary>평소에는 뮤즈로 묻기 (현재 무료)</summary>
+
+    <section data-view="connect" hidden>
+      <h1>AI 비서 연결·설치</h1>
+      <p>이 앱은 이미 지피지기에 연결돼 있어요. 쓰시는 AI 비서에서도 묻고 싶을 때 연결하세요.</p>
+      <div class="codi-member-connect">
+        <h2>뮤즈 (현재 무료)</h2>
       <ol>
         <li>뮤즈를 설치하고 로그인하세요. <a class="codi-member-go" data-store="muse" target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=com.facebook.aura">뮤즈 설치하기</a></li>
         <li>새 대화에 이 글을 보내세요. <span class="codi-member-url"><code id="codiMuseAsk" th:text="|F2R 지피지기를 맞춤 커넥터로 연결해 줘. 주소는 ${mcpUrl} 야|"></code><button type="button" id="codiMuseCopy">복사</button></span></li>
@@ -45,21 +76,9 @@
       <p>연결한 뒤에는 뮤즈에게 바로 물어보세요. 누르면 물어볼 글이 복사됩니다.</p>
       <div class="cmh-copies"><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요.">추심 연락 대응</button><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다.">금감원 민원 준비</button><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 새출발기금 부실차주로 신청하려고 합니다. 지피지기 자료를 찾아 대상이 되는지와 준비할 것을 순서대로 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 신청은 제가 직접 합니다.">부실차주 신청</button></div>
       <p id="codiMcpCopied" role="status"></p>
-    </details>
-    <section aria-labelledby="cmhMore">
-      <h2 id="cmhMore">더 도움받기</h2>
-      <nav class="cmh-links">
-        <a href="/newstart/consultations">1:1 비공개 상담</a>
-        <a href="/newstart/fss-helper">금감원 민원 도우미</a>
-        <a href="/newstart#ns-debt-title">내 채무상황 정리</a>
-        <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero">카페 최근 소식 보기 ↗</a>
-        <a href="/newstart/chat">회원 채팅</a>
-        <a href="/newstart/updates">기관 공시</a>
-        <a href="/newstart/galmuri">갈무리 (사례 모음)</a>
-      </nav>
-    </section>
-    <details class="codi-member-connect">
-      <summary>다른 AI 비서 설치하기</summary>
+      </div>
+      <details class="codi-member-connect">
+        <summary>다른 AI 비서</summary>
       <div id="cmhStores" class="cmh-links"></div>
       <p>지피지기를 연결하려면 이름은 「F2R 지피지기」, 주소는 <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></p>
         <details><summary>제미나이 (현재 무료, 휴대폰 웹에서)</summary><ol>
@@ -74,17 +93,63 @@
           <li><a class="codi-member-go" target="_blank" rel="noopener" href="https://chatgpt.com/plugins">ChatGPT 플러그인 화면 열기</a> 추가 → 「사용자 지정 MCP 서버」를 누르세요. 요금제에 따라 이 메뉴가 없을 수 있어요.</li>
           <li>위의 이름과 주소를 넣고 안내에 동의한 뒤 만드세요.</li>
         </ol></details>
-    </details>
-    <section aria-labelledby="cmhIdea">
-      <h2 id="cmhIdea">불편한 점·바라는 기능</h2>
-      <form id="cmhFeedback">
-        <textarea id="cmhFeedbackText" rows="3" maxlength="1000" required aria-labelledby="cmhIdea" placeholder="예: 글씨가 작아요. 이런 기능이 있으면 좋겠어요."></textarea>
-        <button type="submit" class="cmh-go">보내기</button>
-      </form>
-      <p id="cmhFeedbackNote" class="codi-member-note" role="status">운영자와 운영을 돕는 AI 비서들이 이름 없이 읽습니다. 이름·연락처·빚 내용은 쓰지 마세요.</p>
+      </details>
     </section>
-    <p class="cmh-foot">답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.<br>
-      <a href="/codi">지난 대화</a> <a href="/codi/phone" th:if="${memberPhone}">코디 손 켜기·끄기</a> <a href="/codi?consent=true">사용 기록 동의 (선택)</a></p>
+
+    <section data-view="talk" class="cmh-talk" hidden>
+      <h1>회원들과 대화</h1>
+      <p class="codi-member-note">로그인한 회원이 모두 봅니다. 실명·연락처·계좌번호는 쓰지 마세요.</p>
+      <div id="ns-chat-list" class="cmh-log" role="log" aria-live="polite" aria-label="회원 대화">
+        <button type="button" id="ns-chat-more" class="cmh-text" hidden>이전 대화 더 보기</button>
+        <p id="ns-chat-empty" hidden>아직 대화가 없어요. 첫 인사를 남겨 보세요.</p>
+      </div>
+      <p id="ns-chat-status" class="codi-member-note" role="status"></p>
+      <div id="ns-chat-login" hidden>
+        <p>로그인이 풀렸어요.</p>
+        <a class="cmh-go" id="ns-chat-login-btn" href="/auth/naver/start?returnUrl=%2Fcodi%2Fin">다시 로그인</a>
+        <p id="ns-chat-login-alert" hidden></p>
+      </div>
+      <form id="ns-chat-form" hidden>
+        <textarea id="ns-chat-input" rows="1" maxlength="500" aria-label="회원들에게 할 말" placeholder="회원들에게 말하기"></textarea>
+        <button type="submit" id="ns-chat-send" class="cmh-go">보내기</button>
+      </form>
+    </section>
+
+    <section data-view="debt" hidden>
+      <h1>나의 채무조정 정리</h1>
+      <p>신용정보원(Credit4U) 화면 사진이나 PDF를 올리면 읽어서 정리해 드려요. 사진은 저장하지 않아요.</p>
+      <input id="cmhDebtFile" class="cmh-hidden" type="file" tabindex="-1" aria-label="신용정보 사진 고르기" accept="image/jpeg,image/png,image/webp,application/pdf">
+      <button type="button" id="cmhDebtPick" class="cmh-go">사진·PDF 올리기</button>
+      <a class="cmh-text" href="/newstart/tools/credit4u">신용정보를 아직 안 봤다면</a>
+      <form id="cmhDebt">
+        <label for="cmhStage">지금 단계</label>
+        <select id="cmhStage"><option value="">선택</option><option>정보 확인 중</option><option>신청 준비 중</option><option>신청 완료</option><option>심사 진행 중</option><option>협약·약정 단계</option><option>기타</option></select>
+        <label for="cmhMemo">내 채무</label>
+        <textarea id="cmhMemo" rows="7" maxlength="10000" placeholder="예: ○○은행 신용대출 2천만원, 3개월 연체"></textarea>
+        <button type="submit" class="cmh-go">저장</button>
+      </form>
+      <p id="cmhDebtNote" class="codi-member-note" role="status">나만 볼 수 있어요. 주민번호·계좌번호는 쓰지 마세요.</p>
+      <button type="button" id="cmhDebtAsk" class="cmh-tile"><b>이 내용으로 지피지기에게 묻기</b><small>다음에 할 일을 알려 드려요</small></button>
+    </section>
+
+    <section data-view="help" hidden>
+      <h1>추심·금감원 대응</h1>
+      <div class="cmh-card">
+        <h2 id="cmhCallTitle">추심 전화가 오면</h2>
+        <p>전화를 끊고 이 글을 문자로 보내세요. 멘트는 바꿔 쓸 수 있고, 바꾼 글은 이 휴대폰에 남아요.</p>
+        <label for="cmhCallWhen">지금 상황</label>
+        <select id="cmhCallWhen"><option value="before">아직 신청 전</option><option value="after">신청하고 심사 중</option><option value="partial">일부라도 입금하라고 할 때</option></select>
+        <textarea id="cmhCall" rows="5" maxlength="300" aria-labelledby="cmhCallTitle"></textarea>
+        <a id="cmhCallSms" class="cmh-go" href="sms:">문자로 보내기</a>
+        <button type="button" id="cmhCallAsk" class="cmh-text">지피지기에게 다듬어 달라기</button>
+        <button type="button" id="cmhCallReset" class="cmh-text">기본 멘트로 되돌리기</button>
+        <p class="codi-member-note">사실에 맞는 멘트만 보내세요. 신청 전에는 말해도 추심이 이어질 수 있어요. 아주 오래된 빚은 갚겠다는 말이 불리할 수 있으니, 상환 이야기는 빼고 보내세요.</p>
+      </div>
+      <button type="button" class="cmh-tile cmh-ask" data-ask="추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요."><b>추심 연락 대응</b><small>빚 독촉 전화·문자가 올 때</small></button>
+      <button type="button" class="cmh-tile cmh-ask" data-ask="금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다."><b>금감원 민원 준비</b><small>민원에 쓸 내용을 정리할 때</small></button>
+      <button type="button" class="cmh-tile cmh-ask" data-ask="새출발기금 부실차주로 신청하려고 합니다. 지피지기 자료를 찾아 대상이 되는지와 준비할 것을 순서대로 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 신청은 제가 직접 합니다."><b>부실차주 신청</b><small>새출발기금 신청을 앞두고</small></button>
+      <a class="cmh-tile" href="/newstart/fss-helper"><b>금감원 민원 도우미</b><small>민원 글을 차례대로 쓰기</small></a>
+    </section>
   </main>
 </body>
 </html>
