@@ -52,7 +52,8 @@ final class McpPcTool {
   /** 시킨 비서. 연결할 때 스스로 적은 이름이라 대화창을 가리는 데만 쓴다. */
   static String from(String clientName) {
     String name = clientName == null ? "" : clientName.toLowerCase(java.util.Locale.ROOT);
-    return name.contains("claude") ? "claude" : name.contains("chatgpt") || name.contains("openai") ? "chatgpt" : "";
+    return name.contains("claude") ? "claude" : name.contains("chatgpt") || name.contains("openai") ? "chatgpt"
+        : name.contains("gemini") || name.contains("google") ? "gemini" : "";
   }
 
   static Object call(PcShare share, long user, String clientName, JsonNode args) {

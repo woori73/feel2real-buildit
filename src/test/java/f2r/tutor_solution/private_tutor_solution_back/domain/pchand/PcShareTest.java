@@ -59,6 +59,37 @@ class PcShareTest {
   }
 
   @Test
+  void givenAnotherAssistantsStepStillRunningWhenAskedThenItWaitsAndItsOwnStepRuns() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    var claude = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "click")), true, "claude", LONG));
+    var first = share.next(1, LONG);
+    // when
+    var gemini = CompletableFuture.supplyAsync(() -> share.ask(1, List.of(Map.of("op", "open_app")), true, "", LONG));
+    Thread.sleep(50);
+    share.answer(1, first.id(), new PcShare.Seen(Map.of("status", "FIRST"), null));
+    var second = share.next(1, LONG);
+    share.answer(1, second.id(), new PcShare.Seen(Map.of("status", "SECOND"), null));
+    // then
+    assertThat(second.steps()).isEqualTo(List.of(Map.of("op", "open_app")));
+    assertThat(claude.get().report()).containsEntry("status", "FIRST").doesNotContainKey("earlier");
+    assertThat(gemini.get().report()).containsEntry("status", "SECOND").doesNotContainKey("earlier");
+  }
+
+  @Test
+  void givenAnotherAssistantsStepThatDoesNotEndWhenAskedThenItIsToldToTryLaterAndNothingIsQueued() throws Exception {
+    // given
+    share.next(1, Duration.ZERO);
+    share.ask(1, List.of(Map.of("op", "click")), true, "claude", Duration.ofMillis(1));
+    share.next(1, SOON);
+    // when
+    var gemini = share.ask(1, List.of(Map.of("op", "open_app")), true, "", SOON);
+    // then
+    assertThat(gemini.report()).containsEntry("status", "WORKING");
+    assertThat(share.next(1, Duration.ZERO)).isNull();
+  }
+
+  @Test
   void givenTwoPeopleWhenOneAnswersThenTheOtherIsUntouched() throws Exception {
     // given
     share.next(1, Duration.ZERO);
