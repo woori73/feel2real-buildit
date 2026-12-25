@@ -80,3 +80,26 @@ test('원장용 앱은 서버의 새 버전을 알아본다', () => {
   assert.equal(SC.hasNewVersion(mine, version('<script src="/js/teacher_app.js?v=20261224-push">')), false);
   assert.equal(SC.hasNewVersion(mine, version('<html>로그인</html>')), false);
 });
+
+test('given 학생 이름 when 링크 보낼 줄과 이름 찾기를 만들면 then 사용 중인지 보이고 띄어 써도 찾는다', () => {
+  // given
+  const { linkLine, nameMatches } = require('../../main/resources/static/js/teacher_app.js');
+  // when / then
+  assert.deepEqual(linkLine({ name: '하늘', grade: '중2', entered: false }), { name: '하늘 · 중2', state: '아직 안 들어왔어요' });
+  assert.equal(linkLine({ name: '바다', entered: true }).state, '사용 중');
+  assert.equal(nameMatches('김하늘', '김 하'), true);
+  assert.equal(nameMatches('김하늘', '바다'), false);
+});
+
+test('given 휴대폰 보내기 창 when 보낼 글을 만들면 then 버튼이 아니라 링크를 누르라고 하고 주소가 끝에 온다', () => {
+  // given
+  const SL = require('../../main/resources/static/js/student_link.js');
+  // when
+  const text = SL.shareText('하늘', 'https://x/s/abc');
+  // then
+  assert.match(text, /하늘 학생[\s\S]*아래 링크를 누르면[\s\S]*https:\/\/x\/s\/abc$/);
+  assert.match(SL.html('', true), /data-sl="share"/);
+  assert.match(SL.html(''), /data-sl="kakao"/);
+  assert.doesNotMatch(SL.html('', false), /sl-kakao/);
+  assert.match(SL.html('', false), /data-sl="copy"/);
+});
