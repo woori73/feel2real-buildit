@@ -1085,6 +1085,26 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenModelPlanningOff_whenOwnerSpeaks_thenRunsButOthersAreToldPlainly() {
+    // given
+    phone(7, state("홈", button("검색", 300)));
+    var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
+
+    // when
+    var other = loop.start(7, "검색 버튼 눌러 줘", "floating-1", null, null);
+    int before = observations.size();
+    var owner = loop.start(7, "검색 버튼 눌러 줘", PhoneTaskRunner.OWNER_SPOKEN + "1", null, null);
+
+    // then
+    assertThat(other.status()).isEqualTo(Status.OFF);
+    assertThat(other.summary()).doesNotContain("모델").doesNotContain("도구");
+    assertThat(before).isZero();
+    assertThat(owner.status()).isNotEqualTo(Status.OFF);
+    assertThat(observations).isNotEmpty();
+  }
+
+  @Test
   void givenExternalAgentSelectsNode_whenDirectStepRuns_thenTapsOnceReturnsFreshScreenAndNeverCallsBrain() {
     // given
     var front = new String[] {state("홈", button("검색", 300))};

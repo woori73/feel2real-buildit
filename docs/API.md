@@ -6860,7 +6860,7 @@ Windows 프로그램 「코디」가 F2R 로그인으로 두뇌를 쓴다. 처�
 | (추가 2026-12-16) GET `/api/codi/phone/now` 필드 | 묻는 중이면 `ask`(질문)·`askFree`(false=[예]·[아니요], true=말로 답). 작업이 끝나고 2분 안이면 `result`(결과 한 줄, 코디 화면으로 돌아가지 않고 그 앱 말풍선에 보임). |
 | POST `/api/codi/phone/now/answer?yes=` | 말풍선 [예]·[아니요]: 마지막 단추(결제·보내기 등) 누를지 답. `{answered}`. 코디 대화에 「네」「아니요」라고 써도 같다. |
 | POST `/api/codi/phone/now/reply?text=` | 말풍선에 쓰거나 말한 답(두뇌 `phone_ask_user`). `{answered}`. 코디 대화에 쓴 말도 묻는 중이면 이 답으로 넘어간다. |
-| POST `/api/codi/phone/now/start?text=` | (추가 2026-12-17 「말하면 바로 실행」) 떠 있는 코디에 말한 것을 보내기 없이 바로 코디 손 작업으로 시작(2초만 기다림). 묻는 중이면 그 답으로 넘김. `{started, status?, line}` — `line`은 말풍선 한 줄(연결 없음 등 이유 포함). |
+| POST `/api/codi/phone/now/start?text=` | (추가 2026-12-17 「말하면 바로 실행」, 2026-12-25: 서버의 휴대폰 모델 판단이 꺼져 있어도 원장(ADMIN)이 말한 것은 코디가 스스로 판단해 실행하고, 다른 역할은 `status:OFF`와 안내 한 줄) 떠 있는 코디에 말한 것을 보내기 없이 바로 코디 손 작업으로 시작(2초만 기다림). 묻는 중이면 그 답으로 넘김. `{started, status?, line}` — `line`은 말풍선 한 줄(연결 없음 등 이유 포함). |
 | GET `/api/codi/scraps` | 코디 스크랩 목록(최근 200, 본인·지금 업무 공간). `[{id, app, title, summary, image, createdAt}]` — 사진은 있는지만. |
 | GET `/api/codi/scraps/{id}/image` | 스크랩 화면 사진(JPEG). 본인 것이 아니거나 없으면 404. |
 | GET `/api/codi/scraps/{id}/hwpx` | 스크랩·코디 문서를 한글(HWPX, `application/hwp+zip`) 파일로 받기. `Content-Disposition: attachment; filename*=UTF-8''<제목>.hwpx`. 코디 앱이 「다운로드」에 받고 알림을 누르면 한글 앱이 연다. 본인 것이 아니면 404. |

@@ -167,6 +167,11 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return modelPlanningEnabled;
   }
 
+  /** 스위치가 꺼져 있어도 원장이 떠 있는 코디에 직접 말한 일은 코디가 스스로 판단한다(원장 2026-12-25). */
+  private boolean plans(String origin) {
+    return modelPlanningEnabled || origin != null && origin.startsWith(OWNER_SPOKEN);
+  }
+
   /** 연 앱이 앞에 뜰 때까지 다시 읽는 횟수(한 번에 settle-ms, 운영 약 4초 + 왕복). */
   private static final int DIRECT_OPEN_POLLS = 6;
   private static final Duration DIRECT_SCREEN_WINDOW = Duration.ofMinutes(2);
@@ -601,8 +606,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
 
   private Result begin(long userId, Long academyId, String goal, String origin, Duration wait,
       java.util.function.Consumer<Result> late, SendGrant grant, String approvedLabel) {
-    if (!modelPlanningEnabled)
-      return Result.of(Status.OFF, "코디 서버의 휴대폰 모델 판단이 꺼져 있어요. 연결된 비서의 한 동작 도구를 사용하세요.");
+    if (!plans(origin))
+      return Result.of(Status.OFF, "지금은 여기서 말로 휴대폰 일을 시킬 수 없어요. 연결해 둔 AI 비서 앱에서 코디에게 시켜 달라고 말씀해 주세요.");
     if (goal == null || goal.isBlank()) return Result.of(Status.FAILED, "무엇을 할지 알려 주세요.");
     var stop = blocked(userId, goal);
     if (stop != null) return stop;
@@ -738,7 +743,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
   }
 
   private Result loop(long userId, Task task) {
-    if (!modelPlanningEnabled) return Result.of(Status.OFF, "코디 서버의 휴대폰 모델 판단이 꺼져 있어요.");
+    if (!plans(task.origin)) return Result.of(Status.OFF, "코디 서버의 휴대폰 모델 판단이 꺼져 있어요.");
     String goal = task.goal;
     // 두뇌에는 목표 + 이 휴대폰 요약(작업마다 한 번 읽어 걸음마다 같은 글이라 앞부분이 바뀌지 않는다).
     task.recipe = findRecipe(userId, goal);

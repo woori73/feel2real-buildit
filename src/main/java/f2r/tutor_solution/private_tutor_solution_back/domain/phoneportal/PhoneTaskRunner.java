@@ -254,6 +254,9 @@ public interface PhoneTaskRunner {
     }
   }
 
+  /** 원장(ADMIN)이 떠 있는 코디에 직접 말한 작업의 origin 앞글자. 서버가 로그인한 사람의 역할로만 붙인다. */
+  String OWNER_SPOKEN = "owner-spoken-";
+
   default boolean modelPlanningEnabled() {
     return true;
   }
