@@ -9,6 +9,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Acad
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.AcademyRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAcademyProvisioning;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.PointService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.AcademyStaff.Right;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
@@ -41,6 +42,7 @@ class AcademyStaffMySqlTest {
   @Autowired AcademyRepository academies;
   @Autowired EasyAcademyProvisioning provisioning;
   @Autowired TeacherAppPushTargetRepository phones;
+  @Autowired PointService points;
   AuthenticatedPrincipal owner;
   AuthenticatedPrincipal otherOwner;
   AuthenticatedPrincipal teacher;
@@ -208,5 +210,20 @@ class AcademyStaffMySqlTest {
     assertThat(staff.menu(otherOwner).owner()).isTrue();
     assertThat(day.businesses(otherOwner, false)).extracting(AcademyStaff.Place::owner).containsExactly(true, false);
     assertThat(day.businesses(otherOwner, true)).extracting(AcademyStaff.Place::businessId).containsExactly(otherBusiness);
+  }
+
+  @Test
+  void 원장이_추천한_사람이_우리_선생님이_되면_추천_포인트를_거두고_다른_원장의_추천은_그대로다() {
+    // given
+    User mine = user(Role.TUTOR);
+    User theirs = user(Role.TUTOR);
+    points.rewardInvite(owner.userId(), mine.getUserId());
+    points.rewardInvite(otherOwner.userId(), theirs.getUserId());
+    // when
+    join(principal(mine));
+    join(principal(theirs));
+    // then
+    assertThat(points.balance(owner.userId())).isZero();
+    assertThat(points.balance(otherOwner.userId())).isEqualTo(1_500);
   }
 }

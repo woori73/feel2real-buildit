@@ -6,6 +6,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.PointService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
@@ -46,6 +47,7 @@ public class AcademyStaff {
   private final AcademyStaffRepository staff;
   private final TeacherAppPushTargetRepository phones;
   private final UserRepository users;
+  private final PointService points;
   private final SecureRandom random = new SecureRandom();
 
   // ---------------------------------------------------------------- 권한 확인
@@ -177,6 +179,10 @@ public class AcademyStaff {
       s.end(now()); // 이미 연결된 선생님이 새 초대를 눌렀다. 켜 둔 권한은 그대로 두고 남는 초대만 지운다.
       return Optional.of(user);
     }
+    // 우리 학원 사람은 추천 포인트에서 뺀다(원장 확정 2026-12-26). 추천한 사람이 원장이거나 같은 학원 선생님이면 안 쓴 만큼 거둔다.
+    points.cancelInviteReward(s.getInvitedBy(), userId);
+    staff.findByBusinessIdAndStatusNotOrderByStaffId(s.getBusinessId(), AcademyStaffMember.ENDED).stream()
+        .map(AcademyStaffMember::getUserId).filter(Objects::nonNull).forEach(colleague -> points.cancelInviteReward(colleague, userId));
     user.becomeTutor();
     s.join(userId, now());
     return Optional.of(user);
