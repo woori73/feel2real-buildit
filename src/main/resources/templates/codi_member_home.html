@@ -12,9 +12,10 @@
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <link rel="stylesheet" href="/css/codi_member.css?v=9">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=6">
-  <script defer src="/js/codi_member.js?v=8"></script>
-  <script defer src="/js/codi_member_home.js?v=7"></script>
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=8">
+  <script defer src="/js/codi_member.js?v=10"></script>
+  <script defer src="/js/codi_filing.js?v=1"></script>
+  <script defer src="/js/codi_member_home.js?v=9"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=3"></script>
 </head>
@@ -34,19 +35,42 @@
         <button type="submit">묻기</button>
       </form>
       <nav class="cmh-grid" aria-label="바로 하기">
-        <button type="button" class="cmh-ask" data-site="https://www.fss.or.kr/fss/minwon/search.jsp" data-ask="금융감독원 추심 민원을 저와 함께 제출까지 해 주세요. 금융감독원 화면을 열어 둔 채 진행하고, 민원 글에 필요한 것은 한 가지씩 물어봐 주세요. 본인인증은 제가 하고, 마지막 제출은 제가 승인할게요."><i class="c1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i>금감원 민원</button>
-        <button type="button" class="cmh-ask" data-site="https://www.newstartfund.or.kr/" data-ask="새출발기금 부실차주 신청을 저와 함께 해 주세요. 새출발기금 화면을 열어 둔 채 진행하고, 신청할 수 있는지 한 가지씩 물어 확인해 주세요. 본인인증은 제가 하고, 마지막 신청은 제가 승인할게요."><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg></i>새출발기금</button>
+        <a href="#fss"><i class="c1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i>금감원 민원</a>
+        <a href="#fund"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg></i>새출발기금</a>
         <a href="#call"><i class="c3"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3c0 2-1 3-3 3C10 21 3 14 3 6c0-2 1-3 3-3z"/></svg></i>추심 대응</a>
         <a href="#debt"><i class="c4"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM4 7l3-3h10l3 3M9 12h6"/></svg></i>내 상황</a>
         <a href="#talk"><i class="c5"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5M16 6.200a3 3 0 0 1 0 5.600M18 14.500c1.700.8 2.700 2.300 3 4.500"/></svg></i>회원 대화</a>
         <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero"><i class="c6"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3"/></svg></i>카페</a>
       </nav>
       <h2>많이 묻는 질문</h2>
+      <!-- 정해 둔 답이다. AI에게 묻지 않으므로 무료 횟수와 토큰을 쓰지 않는다(원장 지시 2026-12-27). 제도가 바뀌면 여기 글과 날짜를 함께 고친다. -->
       <div class="cmh-list">
-        <button type="button" class="cmh-ask cmh-row" data-ask="지피지기: 제가 부실차주인지 부실우려차주인지 알고 싶습니다. 무엇이 다른지 짧게 알려 주고, 확인에 필요한 것을 한 가지씩 물어봐 주세요."><span><b>나는 부실차주일까?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-        <button type="button" class="cmh-ask cmh-row" data-ask="지피지기: 새출발기금을 신청하면 원금과 이자가 어떻게 달라지나요?"><span><b>신청하면 뭐가 달라져요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-        <button type="button" class="cmh-ask cmh-row" data-ask="추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요."><span><b>추심 연락이 와요</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-        <button type="button" class="cmh-ask cmh-row" data-ask="지피지기: 채무조정을 신청하려면 무엇을 준비해야 하나요?"><span><b>무엇을 준비해요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+        <details class="cmh-faq" id="faqWho"><summary class="cmh-row"><span><b>나는 부실차주일까?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <p>대출 가운데 <b>하나라도 90일(3개월) 이상</b> 밀렸으면 부실차주입니다. 그보다 짧으면 부실우려차주를 확인해 보세요.</p>
+            <ul><li><b>부실차주</b>: 새출발기금(캠코)에 신청하고, 원금도 줄 수 있어요.</li><li><b>부실우려차주</b>: 신용회복위원회에 신청하고, 이자를 낮춰요. 원금은 줄지 않아요.</li></ul>
+            <p>2020년 4월부터 2025년 6월 사이에 사업을 했어야 해요. 쉬거나 폐업한 개인사업자도 됩니다. 업종과 빚 금액에 따라 안 되는 경우도 있어요.</p>
+            <p class="cmh-src">새출발기금·신용회복위원회 안내, 2026년 9월 확인</p>
+            <a class="cmh-go" href="#debt">내 연체 확인하기</a></div></details>
+        <details class="cmh-faq" id="faqChange"><summary class="cmh-row"><span><b>신청하면 뭐가 달라져요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <p>부실차주의 신용대출을 기준으로 적었어요.</p>
+            <ul><li><b>추심</b>: 신청 다음 날부터 멈춰요.</li><li><b>원금</b>: 재산을 뺀 나머지를 보고 0~80% 줄여요. 고령·취약계층은 최대 90%예요.</li><li><b>이자</b>: 이자와 연체이자를 줄여요.</li><li><b>갚는 기간</b>: 최장 10년으로 나눠 갚고, 처음 1년까지는 미룰 수 있어요.</li></ul>
+            <p>얼마나 줄지는 재산과 소득을 심사한 뒤 정해집니다. 채무조정을 받은 기록이 남고, 1년 동안 성실히 갚으면 지워져요.</p>
+            <p class="cmh-src">새출발기금 안내, 2026년 9월 확인</p>
+            <a class="cmh-go" href="#help">함께 신청하기</a></div></details>
+        <details class="cmh-faq" id="faqCall"><summary class="cmh-row"><span><b>추심 연락이 와요</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <ul><li>전화로 길게 말하지 말고 <b>문자로 답하세요.</b> 기록이 남아요.</li><li>전화한 회사와 담당자 이름, 날짜와 시간을 적어 두세요.</li><li>밤 9시부터 아침 8시 사이나 되풀이되는 연락으로 불안하게 하는 것은 법으로 금지돼 있어요.</li><li>갚을 의무가 없는 가족에게 대신 갚으라고 하는 것도 금지예요.</li></ul>
+            <p>이런 일을 겪었다면 금융감독원에 민원을 낼 수 있어요. 전화는 1332번이에요.</p>
+            <p class="cmh-src">채권추심법 제9조, 2026년 9월 확인</p>
+            <a class="cmh-go" href="#call">문자로 보낼 글 보기</a></div></details>
+        <details class="cmh-faq" id="faqReady"><summary class="cmh-row"><span><b>무엇을 준비해요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <ul><li>신분증</li><li>본인 이름의 휴대폰과 금융인증서</li><li>사업자등록증 또는 폐업사실증명서</li><li>집과 가게의 임대차계약서</li><li>내 대출과 연체 내역</li></ul>
+            <p>사람마다 더 내는 서류가 있어요. 새출발기금 상담센터 1660-1378에 미리 물어보면 정확합니다.</p>
+            <p class="cmh-src">카페 운영자와 회원 경험, 2025~2026년. 공식 서류 목록은 아니에요.</p>
+            <a class="cmh-go" href="#debt">내 대출 내역 정리하기</a></div></details>
       </div>
       <div class="cmh-list">
         <a class="cmh-row" href="/codi"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></i><span><b>지난 대화</b><small th:if="${left}" th:text="${left}"></small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
@@ -57,11 +81,67 @@
     <section data-view="help" hidden>
       <h1>함께 신청하기</h1>
       <p class="cmh-lead">본인인증과 마지막 승인만 직접 하세요.</p>
-      <button type="button" class="cmh-ask cmh-big" data-site="https://www.fss.or.kr/fss/minwon/search.jsp" data-ask="금융감독원 추심 민원을 저와 함께 제출까지 해 주세요. 금융감독원 화면을 열어 둔 채 진행하고, 민원 글에 필요한 것은 한 가지씩 물어봐 주세요. 본인인증은 제가 하고, 마지막 제출은 제가 승인할게요."><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i><span><b>금감원 민원</b><small>심한 추심을 멈춰 달라고 할 때</small></span><em>시작</em></button>
-      <button type="button" class="cmh-ask cmh-big" data-site="https://www.newstartfund.or.kr/" data-ask="새출발기금 부실차주 신청을 저와 함께 해 주세요. 새출발기금 화면을 열어 둔 채 진행하고, 신청할 수 있는지 한 가지씩 물어 확인해 주세요. 본인인증은 제가 하고, 마지막 신청은 제가 승인할게요."><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg></i><span><b>새출발기금 신청</b><small>1월 10일까지는 평일 오전 9시~오후 6시에만 열려요</small></span><em>시작</em></button>
-      <div id="cmhClosed" role="status" hidden><p></p><button type="button" class="cmh-ask cmh-go" data-ask="지피지기: 새출발기금 부실차주 신청을 준비하려고 합니다. 신청할 수 있는지와 미리 준비할 것을 한 가지씩 물어 확인해 주세요.">그동안 준비할 것 알아보기</button></div>
-      <p id="cmhNeedApp" class="codi-member-note">화면을 함께 채우는 것은 안드로이드 <a target="_blank" rel="noopener" href="/download/newstart">F2R 지피지기 앱</a>에서 됩니다. 아이폰은 코디가 글을 써 드려요.</p>
+      <a class="cmh-big" href="#fss"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i><span><b>금감원 민원</b><small>심한 추심을 멈춰 달라고 할 때</small></span><em>시작</em></a>
+      <a class="cmh-big" href="#fund"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg></i><span><b>새출발기금 신청</b><small>1월 10일까지는 평일 오전 9시~오후 6시에만 열려요</small></span><em>시작</em></a>
       <a class="cmh-big" href="#call"><i class="c3"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3c0 2-1 3-3 3C10 21 3 14 3 6c0-2 1-3 3-3z"/></svg></i><span><b>추심 전화 대응</b><small>문자로 보낼 글이 준비돼 있어요</small></span><em>열기</em></a>
+    </section>
+
+    <!-- 금감원 민원·새출발기금(원장 지시 2026-12-27): 여기서는 AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 두고 서버로 보내지 않는다. -->
+    <section data-view="fss" hidden>
+      <h1>금감원 민원</h1>
+      <p class="cmh-lead">아래만 고르면 민원 글이 완성돼요. 금감원 화면에는 제가 넣어 드려요.</p>
+      <form id="fssForm" class="cmh-card">
+        <label for="fssCompany">추심하는 회사</label>
+        <input id="fssCompany" name="company" maxlength="20" autocomplete="off" placeholder="예: ○○카드" required>
+        <p id="fssElsewhere" class="cmh-warn" hidden>신용보증재단·신용보증기금은 금감원이 다루지 않아요. 그 기관에 직접 민원을 내야 합니다.</p>
+        <label for="fssStage">새출발기금</label>
+        <select id="fssStage" name="stage"><option value="before">신청 준비 중</option><option value="after">신청하고 심사 중</option></select>
+        <fieldset><legend>받은 연락</legend><div class="cmh-chips">
+          <label><input type="checkbox" name="how" value="call"><span>전화</span></label><label><input type="checkbox" name="how" value="sms"><span>문자</span></label><label><input type="checkbox" name="how" value="visit"><span>방문</span></label><label><input type="checkbox" name="how" value="law"><span>법적 조치 예고</span></label></div></fieldset>
+        <label for="fssWhen">언제, 얼마나 자주</label>
+        <input id="fssWhen" name="when" maxlength="60" autocomplete="off" placeholder="예: 12월 20일부터 하루 3번">
+        <label for="fssAgent">담당자 이름과 전화 (알면)</label>
+        <input id="fssAgent" name="agent" maxlength="60" autocomplete="off">
+        <label for="fssReply">이 회사에서 대표 직인이 찍힌 공식 답변을 받았나요?</label>
+        <select id="fssReply" name="reply"><option value="N">없다</option><option value="Y">있다</option></select>
+        <label for="fssBefore">같은 내용으로 금감원 답변을 받은 적이 있나요?</label>
+        <select id="fssBefore" name="before"><option value="N">없다</option><option value="Y">있다</option></select>
+        <details class="cmh-hint"><summary>내 이름·연락처도 넣어 두기</summary>
+          <label for="fssName">이름</label><input id="fssName" name="name" maxlength="30" autocomplete="name">
+          <label for="fssPhone">휴대폰 번호</label><input id="fssPhone" name="phone" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel">
+          <label for="fssEmail">이메일</label><input id="fssEmail" name="email" type="email" maxlength="50" autocomplete="email">
+        </details>
+        <button type="submit" class="cmh-go">민원 글 만들기</button>
+        <p class="codi-member-note">적은 내용은 이 휴대폰에만 남고, 금감원 화면에만 들어가요.</p>
+      </form>
+      <div id="fssReady" class="cmh-card" hidden>
+        <label for="fssTitle">제목</label><input id="fssTitle" maxlength="40">
+        <label for="fssGist">요지</label><textarea id="fssGist" rows="3" maxlength="200"></textarea>
+        <label for="fssBody">내용</label><textarea id="fssBody" rows="10" maxlength="2000"></textarea>
+        <p class="codi-member-note">사실과 다른 곳은 고쳐 주세요.</p>
+        <button type="button" id="fssOpen" class="cmh-go">금감원 화면 열고 채우기</button>
+        <p id="fssNeedApp" class="codi-member-note" hidden><span></span> <a target="_blank" rel="noopener" href="/download/newstart">새 버전 받기</a></p>
+        <div id="fssCopies" class="cmh-copies" hidden><button type="button" data-copy="fssTitle">제목 복사</button><button type="button" data-copy="fssGist">요지 복사</button><button type="button" data-copy="fssBody">내용 복사</button></div>
+      </div>
+      <p id="fssNote" class="cmh-said" role="status"></p>
+      <button type="button" id="fssAsk" class="cmh-text">막히면 코디에게 물어보기 (질문 1번 사용)</button>
+    </section>
+
+    <section data-view="fund" hidden>
+      <h1>새출발기금 신청</h1>
+      <div class="cmh-card">
+        <label for="fundLate">가장 오래 밀린 대출</label>
+        <select id="fundLate"><option value="">고르세요</option><option value="90">90일(3개월) 이상</option><option value="some">90일보다 짧아요</option><option value="none">밀린 것이 없어요</option></select>
+        <label for="fundBiz">2020년 4월~2025년 6월 사이에 사업을 했나요?</label>
+        <select id="fundBiz"><option value="">고르세요</option><option value="yes">네 (쉬거나 폐업했어도)</option><option value="no">아니요</option></select>
+        <p id="fundSaid" class="cmh-said" role="status"></p>
+      </div>
+      <h2>미리 준비하세요</h2>
+      <div class="cmh-card"><ul class="cmh-ready"><li>신분증, 본인 이름의 휴대폰, 금융인증서</li><li>사업자등록증 또는 폐업사실증명서</li><li>집과 가게의 임대차계약서</li><li>내 대출과 연체 내역</li></ul></div>
+      <p id="fundClosed" class="cmh-warn" hidden></p>
+      <button type="button" id="fundOpen" class="cmh-go">신청 화면 열기</button>
+      <p id="fundNote" class="cmh-said" role="status"></p>
+      <button type="button" id="fundAsk" class="cmh-text">막히면 코디에게 물어보기 (질문 1번 사용)</button>
     </section>
 
     <section data-view="call" hidden>

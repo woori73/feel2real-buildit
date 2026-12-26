@@ -73,6 +73,8 @@
     if (!label) label = el.innerText || '';
     if (!label) label = el.getAttribute('placeholder') || el.getAttribute('title') || el.getAttribute('alt') || '';
     if (!label) { var img = el.querySelector && el.querySelector('img[alt]'); if (img) label = img.alt; }
+    // 이름표를 잇지 않은 동그라미·네모는 바로 뒤 글이 이름이다.
+    if (!label && /^(radio|checkbox)$/.test(el.type || '') && el.nextSibling) label = el.nextSibling.textContent;
     return clip(label, MAX_NAME);
   }
 
@@ -109,7 +111,9 @@
       var type = typeOf(tag, el.getAttribute('type') || (tag === 'button' ? 'submit' : ''), !!el.form);
       var item = { ref: ref, role: roleOf(tag, el.getAttribute('type'), el.getAttribute('role')), name: nameOf(el), type: type,
         value: valueOf(el, type) };
-      if (tag === 'label') { item.role = el.control.type; item.value = el.control.checked ? 'checked' : ''; }
+      if (el.name || el.id) item.field = clip(el.name || el.id, 60);
+      if (tag === 'input' && /^(radio|checkbox)$/.test(type)) item.choice = clip(el.value, 40);
+      if (tag === 'label') { item.field = clip(el.control.name || el.control.id, 60); item.choice = clip(el.control.value, 40); item.role = el.control.type; item.value = el.control.checked ? 'checked' : ''; }
       if (tag === 'select') item.options = optionsOf(el);
       if (tag === 'a') item.href = clip(el.href, 300);
       elements.push(item);
@@ -159,5 +163,15 @@
     return { ok: true };
   }
 
-  root.__codiBrowser = { snapshot: snapshot, click: click, type: type };
+  /** 사용자가 직접 넣을 칸을 화면 가운데로 옮기고 테두리를 둘러 알려 준다. 누르지는 않는다. */
+  function show(ref) {
+    var el = find(ref);
+    if (!el) return { error: 'unknown_ref' };
+    el.scrollIntoView({ block: 'center' });
+    el.style.outline = '4px solid #E8590C';
+    el.style.outlineOffset = '3px';
+    return { ok: true };
+  }
+
+  root.__codiBrowser = { show: show, snapshot: snapshot, click: click, type: type };
 })(typeof window !== 'undefined' ? window : globalThis);

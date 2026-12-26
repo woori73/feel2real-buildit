@@ -756,7 +756,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       // 「비서방 열어줘」 같은 화면 줄은 글에서 떼어 「열기」 버튼 카드로만 보인다(CodiScreens).
       var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
       String visible = CodiTurnRecord.withoutEcho(
-          CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing())) + found.footer()
+          CodiNextSteps.finished(screens.text(), academy != CodiAppAccess.PERSONAL, active != null && active.billingAccountMissing())) + found.footer()
           + (memberChat == null ? "" : memberChat.connectNote(p, history.isEmpty()) + memberChat.note(p, price));
       String model = CodiToolActivity.modelLabel(answer.model(), brain.provider(brainChoice));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
