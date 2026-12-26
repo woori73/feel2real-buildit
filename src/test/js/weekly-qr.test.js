@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert");
-const { lineAt, nextSpeed } = require("../../main/resources/static/js/weekly_qr.js");
+const { lineAt, stepSpeed } = require("../../main/resources/static/js/weekly_qr.js");
 
 test("줄은 목소리 시각이 되면 나온다", () => {
   // given
@@ -12,11 +12,12 @@ test("줄은 목소리 시각이 되면 나온다", () => {
   assert.equal(lineAt(times, 100), 2);
 });
 
-test("빠르기는 네 가지를 차례로 돈다", () => {
+test("빠르기는 0.1배씩 바뀌고 0.7배와 1.5배에서 멈춘다", () => {
   // given
-  let speed = 1;
-  // when
-  const seen = [1, 2, 3, 4].map(() => (speed = nextSpeed(speed)));
-  // then
-  assert.deepEqual(seen, [1.25, 1.5, 0.8, 1]);
+  const press = (from, by, times) => Array.from({ length: times }).reduce((speed) => stepSpeed(speed, by), from);
+  // when & then
+  assert.equal(press(1, 1, 3), 1.3);
+  assert.equal(press(1, -1, 2), 0.8);
+  assert.equal(press(1, 1, 9), 1.5);
+  assert.equal(press(1, -1, 9), 0.7);
 });

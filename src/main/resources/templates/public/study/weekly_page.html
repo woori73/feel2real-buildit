@@ -28,7 +28,11 @@
     <div class="ctl">
       <button type="button" id="back">10초 뒤로</button>
       <button type="button" id="play" class="main">재생</button>
-      <button type="button" id="speed">1배</button>
+    </div>
+    <div class="ctl speed" role="group" aria-label="빠르기">
+      <button type="button" id="slower">느리게</button>
+      <output id="speed" aria-live="polite">1배</output>
+      <button type="button" id="faster">빠르게</button>
     </div>
     <p class="msg" id="msg" role="status"></p>
     <audio id="voice" preload="none"></audio>
