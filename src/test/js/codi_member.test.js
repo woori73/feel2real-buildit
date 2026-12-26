@@ -47,12 +47,13 @@ test('given 함께 채울 신청 화면 when 대화가 열리면 then 화면을 
   // given
   const store = () => { const kept = new Map([['codiMemberAsk', '민원 같이 내 주세요'], ['codiMemberAskSite', 'https://www.fss.or.kr/a']]);
     return { getItem: (k) => kept.get(k) ?? null, removeItem: (k) => kept.delete(k) }; };
-  const steps = [];
+  const steps = []; const counted = [];
   // when
-  await start(store(), async (url) => { steps.push('open ' + url); }, (text) => steps.push(text));
+  await start(store(), async (url) => { steps.push('open ' + url); }, (text) => steps.push(text), (kind) => counted.push(kind));
   await start(store(), async () => { throw new Error('invalid_url'); }, (text) => steps.push(text));
   await start(store(), undefined, (text) => steps.push(text));
   // then
+  assert.deepEqual(counted, ['FSS_START']);
   assert.equal(steps[0], 'open https://www.fss.or.kr/a');
   assert.match(steps[1], /^민원 같이 내 주세요\n\(신청 화면은 이미 위에 열려/);
   assert.deepEqual(steps.slice(2), ['민원 같이 내 주세요', '민원 같이 내 주세요']);

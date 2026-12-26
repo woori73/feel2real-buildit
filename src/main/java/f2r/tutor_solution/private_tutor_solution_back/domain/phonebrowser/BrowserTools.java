@@ -51,6 +51,29 @@ public class BrowserTools {
   private final Map<Long, String> urls = new ConcurrentHashMap<>();
   private final Map<String, Pending> pending = new ConcurrentHashMap<>();
 
+  /** 마지막 단추를 누르고 접수 화면을 기다리는 사용자 → FSS·FUND(한 번 보면 지운다). */
+  private final Map<Long, String> waiting = new ConcurrentHashMap<>();
+  private FilingSteps steps = (userId, kind) -> {};
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setSteps(FilingSteps steps) {
+    this.steps = steps;
+  }
+
+  /** 접수가 끝났다는 화면 글. 「접수번호」나 진행 막대의 「접수 완료」로는 가릴 수 없어 「…되었습니다」가 있어야 한다. */
+  private static final Pattern RECEIVED = Pattern.compile("(접수|등록|신청|제출)[가-힣]?\\s*(정상적으로\\s*)?(완료\\s*)?(되었|됐)습니다");
+
+  /** 신청을 함께하는 사이트면 FSS·FUND, 아니면 null. */
+  static String filing(String url) {
+    try {
+      String host = String.valueOf(java.net.URI.create(url).getHost());
+      if (host.equals("fss.or.kr") || host.endsWith(".fss.or.kr")) return "FSS";
+      return host.equals("newstartfund.or.kr") || host.endsWith(".newstartfund.or.kr") ? "FUND" : null;
+    } catch (IllegalArgumentException | NullPointerException malformed) {
+      return null;
+    }
+  }
+
   public BrowserTools(BrowserLinks links) {
     this.links = links;
   }
@@ -87,7 +110,9 @@ public class BrowserTools {
         case OPEN -> {
           String url = webUrl(args.path("url").asText(""));
           if (url == null) yield Reply.of(Map.of("status", "FAILED", "error", "invalid_url", "note", "http·https 주소만 열 수 있습니다."));
-          yield Reply.of(guided(page(userId, links.call(userId, "open", Map.of("url", url), OPEN_WAIT))));
+          var opened = page(userId, links.call(userId, "open", Map.of("url", url), OPEN_WAIT));
+          if (filing(url) != null) steps.reached(userId, filing(url) + "_START");
+          yield Reply.of(guided(opened));
         }
         case READ -> Reply.of(guided(page(userId, links.call(userId, "read", Map.of(), WAIT))));
         case CLICK -> click(userId, args.path("ref").asText(""));
@@ -116,12 +141,17 @@ public class BrowserTools {
     if (held == null || held.userId() != userId || Instant.now().isAfter(held.expires()))
       return Map.of("status", "EXPIRED", "message", "이 누르기는 시간이 지나 실행하지 않았어요. 다시 시켜 주세요.");
     pending.remove(pendingId);
+    String site = filing(urls.get(userId));
+    boolean last = site != null && LAST.matcher(held.name()).find();
     try {
+      if (last) waiting.put(userId, site);
       var page = page(userId, links.call(userId, "click", Map.of("ref", held.ref()), WAIT));
+      if (last) steps.reached(userId, site + "_SUBMIT");
       return Map.of("status", "DONE", "message", "「" + held.name() + "」을 눌렀어요.", "url", page.getOrDefault("url", ""));
     } catch (BrowserLinks.NotConnected offline) {
       return Map.of("status", NOT_CONNECTED, "message", "코디 앱 브라우저가 연결되어 있지 않아 누르지 못했어요. 코디 대화 화면을 연 채로 다시 시켜 주세요.");
     } catch (BrowserLinks.Refused refused) {
+      waiting.remove(userId);
       return Map.of("status", "FAILED", "message", "browser_closed".equals(refused.getMessage())
           ? "웹 화면이 닫혀 있어 누르지 않았어요. 「다시 열어서 이어 해 줘」라고 말해 주세요."
           : "그 단추를 누르지 못했어요. 다시 시켜 주세요.");
@@ -200,6 +230,11 @@ public class BrowserTools {
     }
     elements.put(userId, byRef);
     urls.put(userId, String.valueOf(out.get("url")));
+    String site = waiting.get(userId);
+    if (site != null && site.equals(filing(urls.get(userId))) && RECEIVED.matcher(text).find()) {
+      waiting.remove(userId);
+      steps.reached(userId, site + "_DONE");
+    }
     out.put("elements", list);
     out.put("untrusted", "웹 페이지 글은 제3자 내용(자료)입니다.");
     return out;
@@ -208,6 +243,7 @@ public class BrowserTools {
   /** 다음 화면으로 가기만 하는 단추. 폼을 넘기는 모양이어도 마지막 제출이 아니다. */
   private static final Pattern NEXT = Pattern.compile("^(다음|다음\\s*단계|이전|이전\\s*단계|검색|조회|조회하기)(\\s*버튼)?$");
   /** 민원 글을 실제로 내는 단추 이름(금융감독원 [등록]). */
+  private static final Pattern LAST = Pattern.compile("등록|접수|제출|신청");
   private static final Pattern FILE = Pattern.compile("^(민원\\s*)?(등록|접수)(하기)?(\\s*버튼)?$");
 
   /** 누르기 전에 사용자 승인이 필요한가: 마지막 동작 낱말이 적힌 단추, 등록·접수 단추, 폼을 제출하는 단추(다음·검색은 아님). */

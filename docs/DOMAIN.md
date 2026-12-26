@@ -2006,6 +2006,17 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `point_products`: 포인트로 받는 자료 PDF. `price`는 관리자가 정하고 비우면 문항 수 × 150. V1284부터 `audience`(STUDENT 학생용 / TEACHER 원장·강사용), `kind`, `grade`(7~12), `subject`, `book`, `unit`, `preview`(첫 쪽 JPEG), `answer`(따로 주는 정답 PDF). V1296부터 `hwpx`(원장·강사용에만 붙이는 한글 파일, 문제와 정답·해설이 함께 든다). `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
 - 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 역할과 상관없이 1,500포인트를 준다. 원장·강사가 추천한 사람이 나중에 같은 학원에 연결되면 연결하는 쪽이 `PointService.cancelInviteReward(추천한 사람, 가입한 사람)`를 불러 아직 쓰지 않은 만큼만 한 번 거둔다(`INVITE-CANCEL:` 열쇠, 충전한 돈은 그대로). 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
 
+## 회원 앱 실증 숫자 — codi_member_events (V1297, 2026-12-27)
+
+| 열 | 뜻 |
+|---|---|
+| event_id | PK |
+| user_id | 회원(STUDENT만 남김). 탈퇴하면 함께 지운다 |
+| kind | `OPEN` 앱 첫 화면 / `ANSWER_FAIL` 답이 막힘 / `SMS_OPEN` 문자로 보내기 누름 / `FSS_`·`FUND_` + `START` 신청 화면 엶, `SUBMIT` 승인하고 마지막 단추 누름, `DONE` 접수 화면 확인 |
+| created_at | 한국 시간 |
+
+글·빚 내용은 담지 않는다. 엔티티 없이 `CodiMemberNumbers`가 JDBC로 쓴다(`codi_member_uses`와 같음).
+
 ## 회원 앱에서 코디가 해 준 일 — codi_member_uses (V1286, 2026-12-26)
 
 | 열 | 뜻 |

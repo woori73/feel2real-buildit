@@ -29,6 +29,8 @@ class CodiAppPageController {
 
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberChat memberChat;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberNumbers numbers;
+
   @GetMapping("/codi")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response,
       @CookieValue(name="codi_setup_later", defaultValue="") String later,
@@ -90,6 +92,7 @@ class CodiAppPageController {
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
     model.addAttribute("memberPhone", phone != null && phone.open(principal));
     model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
+    if (numbers != null) numbers.record(principal.userId(), CodiMemberNumbers.OPEN);
     return "codi_member_home";
   }
 

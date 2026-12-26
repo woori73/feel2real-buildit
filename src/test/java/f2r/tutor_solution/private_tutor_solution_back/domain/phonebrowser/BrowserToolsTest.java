@@ -258,4 +258,33 @@ class BrowserToolsTest {
     assertThat(guide).contains("본인인증 → 정보제공 동의 → 신청자격 확인 → 채무내역 조회 → 추가정보 작성 → 신청접수 완료",
         "youtube.com/watch?v=GALYPhiZLaw", "본인인증은 사용자가");
   }
+
+  @Test
+  void givenComplaintScreen_whenMemberApprovesAndReceiptShows_thenStepsAreCountedOnce() {
+    // given
+    var seen = new java.util.ArrayList<String>();
+    tools.setSteps((user, kind) -> seen.add(user + ":" + kind));
+    var app = new FakeBrowserApp().attach(links, 7);
+    app.page = FakeBrowserApp.page(SiteGuides.FSS_URL, "민원", "접수번호로 조회 · 접수 완료",
+        List.of(FakeBrowserApp.element("e1", "button", "등록", "button", "")));
+    tools.call(7, BrowserTools.OPEN, json.createObjectNode().put("url", SiteGuides.FSS_URL));
+    var held = tools.call(7, BrowserTools.CLICK, json.createObjectNode().put("ref", "e1"));
+    // when
+    tools.approveClick(7, held.pendingId());
+    assertThat(seen).containsExactly("7:FSS_START", "7:FSS_SUBMIT");
+    app.page = FakeBrowserApp.page(SiteGuides.FSS_URL, "민원", "민원이 정상적으로 접수되었습니다.", List.of());
+    tools.call(7, BrowserTools.READ, json.createObjectNode());
+    tools.call(7, BrowserTools.READ, json.createObjectNode());
+    // then
+    assertThat(seen).containsExactly("7:FSS_START", "7:FSS_SUBMIT", "7:FSS_DONE");
+  }
+
+  @Test
+  void givenAddresses_whenNamingTheFiling_thenOnlyTheTwoSites() {
+    // given / when / then
+    assertThat(BrowserTools.filing(SiteGuides.FSS_URL)).isEqualTo("FSS");
+    assertThat(BrowserTools.filing(SiteGuides.NEWSTART_URL)).isEqualTo("FUND");
+    for (String other : java.util.Arrays.asList("https://fss.or.kr.evil.example/", "https://example.com/", "", null, "::"))
+      assertThat(BrowserTools.filing(other)).as(other).isNull();
+  }
 }
