@@ -936,10 +936,19 @@ public class McpOAuth {
   static final String MUSE_CLIENT = "f2r-meta-ai";
 
   /** 이 연결이 원장이 연결한 뮤즈인가. 스스로 신고한 이름이 아니라 등록 id로 판단한다. */
+  /** 코디 앱 대화가 스스로 이은 연결인가. */
+  boolean appGrant(String grantId) {
+    return issuedTo(grantId, CodiAgentConsent.CLIENT);
+  }
+
   public boolean museGrant(String grantId) {
+    return issuedTo(grantId, MUSE_CLIENT);
+  }
+
+  private boolean issuedTo(String grantId, String client) {
     return grantId != null && db != null
         && db.query("SELECT client_id FROM mcp_grants WHERE id=?", (rs, n) -> rs.getString(1), grantId)
-            .stream().anyMatch(MUSE_CLIENT::equals);
+            .stream().anyMatch(client::equals);
   }
 
   public List<Map<String, Object>> history(Identity i) {

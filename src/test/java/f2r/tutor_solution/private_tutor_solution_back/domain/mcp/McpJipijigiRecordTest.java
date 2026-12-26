@@ -45,6 +45,7 @@ class McpJipijigiRecordTest {
     when(retrieval.retrieveForQuestion(any(), anyInt())).thenReturn(List.of());
     var members = mock(CodiMemberGate.class);
     when(members.allows(any())).thenReturn(true);
+    when(members.thanks(any())).thenReturn(true);
     ReflectionTestUtils.setField(gateway, "newstartRetrieval", provider(retrieval));
     ReflectionTestUtils.setField(gateway, "codiMembers", provider(members));
     ReflectionTestUtils.setField(gateway, "jipijigiRecords", provider(records));

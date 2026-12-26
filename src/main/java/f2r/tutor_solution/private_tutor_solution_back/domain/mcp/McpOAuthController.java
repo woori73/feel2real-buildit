@@ -175,7 +175,7 @@ public class McpOAuthController {
     List<String> scopes = oauth.scopes(p).stream().filter(scope -> hand || !McpOAuth.PHONE_MEMBER.equals(scope)).toList();
     model.addAttribute("scopes", scopes);
     boolean member = codiMembers != null && codiMembers.getIfAvailable() != null
-        && codiMembers.getIfAvailable().allows(p);
+        && codiMembers.getIfAvailable().thanks(p);
     // 지피지기 전용 주소에서는 원장에게도 지피지기 단추 하나만 보인다. 회원이 아니면 회원 확인 안내만 나온다.
     if (jipijigi && "ADMIN".equals(p.role())) member = true;
     model.addAttribute("checkedScopes", member ? memberScopes(scopes) : preChecked(details.get("scope"), scopes));

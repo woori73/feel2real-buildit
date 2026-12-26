@@ -15,8 +15,8 @@ import org.springframework.web.util.WebUtils;
 /**
  * 카페 회원(전자책 구매 = 감사회원)에게 코디를 여는 문(원장 지시 2026-12-22 「회원용 연결 만들기」).
  *
- * <p>확인은 NewStart 감사회원 권한 하나만 쓴다: 권한을 회수하면 다음 요청부터 바로 닫힌다. 회원은 개인 비서(대화)만 쓰고
- * 학원 업무·비서방·금고는 열리지 않는다. 재원생처럼 감사회원이 아닌 일반 계정은 지금처럼 닫혀 있다.
+ * <p>감사회원 확인은 NewStart 감사회원 권한 하나만 쓴다: 권한을 회수하면 다음 요청부터 일반회원이 된다. 회원은 개인 비서(대화)만 쓰고
+ * 학원 업무·비서방·금고는 열리지 않는다. 재원생 앱 로그인(STUDENT_APP)은 들어오지 않는다.
  */
 @Component("codiMemberGate")
 public class CodiMemberGate {
@@ -24,6 +24,7 @@ public class CodiMemberGate {
   static final String VIEW = "codi_member_view";
   private final ObjectProvider<NewStartEntitlementService> entitlements;
   private final boolean enabled;
+  private java.time.LocalDate generalFrom;
 
   public CodiMemberGate(ObjectProvider<NewStartEntitlementService> entitlements,
       @Value("${buildit.codi-app.members-enabled:true}") boolean enabled) {
@@ -31,11 +32,27 @@ public class CodiMemberGate {
     this.enabled = enabled;
   }
 
+  /** 일반회원에게 여는 한국 날짜. 비우면 감사회원만 들어온다. */
+  @org.springframework.beans.factory.annotation.Autowired
+  void openGeneral(@Value("${buildit.codi-app.general-from:}") String from) {
+    this.generalFrom = from.isBlank() ? null : java.time.LocalDate.parse(from.strip());
+  }
+
+  /** 회원 앱을 쓸 수 있는가: 감사회원, 그리고 여는 날부터는 홈페이지에 로그인한 일반회원(원장 지시 2026-12-26). */
+  public boolean allows(Object principal) {
+    return thanks(principal) || enabled && general(principal, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")));
+  }
+
+  boolean general(Object principal, java.time.LocalDate todayKst) {
+    return generalFrom != null && !todayKst.isBefore(generalFrom) && principal instanceof AuthenticatedPrincipal p
+        && "STUDENT".equals(p.role()) && p.userId() != null && p.userId() > 0;
+  }
+
   /**
-   * 감사회원인 일반 회원이면 true. 원장·관리자는 자기 길로 들어오므로 false지만, 「F2R 채무조정」 앱 안에서는 회원과 똑같은 화면을
+   * 감사회원이면 true(하루 횟수, 다른 AI 비서 연결, 코디 손을 더 넓게 쓴다). 원장·관리자는 자기 길로 들어오므로 false지만, 「F2R 채무조정」 앱 안에서는 회원과 똑같은 화면을
    * 본다(원장 지시 2026-12-25 「내 네이버 로그인으로 받아서 기능 확인」).
    */
-  public boolean allows(Object principal) {
+  public boolean thanks(Object principal) {
     if (!enabled || !(principal instanceof AuthenticatedPrincipal p) || !"STUDENT".equals(p.role()) && !viewing()) return false;
     var service = entitlements.getIfAvailable();
     return service != null && service.isThanksMember(p);

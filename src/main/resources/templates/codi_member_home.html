@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/css/codi_member.css?v=8">
   <link rel="stylesheet" href="/css/codi_member_home.css?v=3">
   <script defer src="/js/codi_member.js?v=6"></script>
-  <script defer src="/js/codi_member_home.js?v=3"></script>
+  <script defer src="/js/codi_member_home.js?v=4"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
 </head>
@@ -29,16 +29,18 @@
   <main>
     <section data-view="home">
       <h1 class="cmh-hidden">F2R 채무조정</h1>
-      <a class="cmh-tile" href="#connect"><b>AI 비서 연결·설치</b><small>뮤즈·제미나이에서도 지피지기로 묻기</small></a>
+      <a class="cmh-tile" th:if="${thanks}" href="#connect"><b>AI 비서 연결·설치</b><small>뮤즈·제미나이에서도 지피지기로 묻기</small></a>
       <div class="cmh-card">
         <h2 id="cmhAskTitle">지피지기에게 묻기</h2>
         <form id="cmhForm">
           <textarea id="cmhQuestion" rows="2" maxlength="1900" aria-labelledby="cmhAskTitle" placeholder="예: 재산은 어디까지 공제되나요?"></textarea>
           <button type="submit" class="cmh-go">물어보기</button>
         </form>
+        <p class="codi-member-note" th:if="${left}"><span th:text="${left}"></span> <a href="/points?from=debt">포인트 충전</a></p>
         <p class="codi-member-note">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
         <a class="cmh-text" href="/codi">지난 대화 보기</a>
       </div>
+      <a class="cmh-tile" th:unless="${thanks}" href="/codi/in?thanks=true"><b>감사회원 확인</b><small>카페 닉네임을 확인하면 하루 무료 횟수와 기능이 늘어요</small></a>
       <a class="cmh-tile" href="#talk"><b>회원들과 대화</b><small>실제 진행 경험과 정보를 회원들과 나누기</small></a>
       <a class="cmh-tile" href="#debt"><b>나의 채무조정 정리</b><small id="cmhDebtLine">사진을 올리면 채무를 정리해 드려요</small></a>
       <a class="cmh-tile" href="#help"><b>추심·금감원 대응</b><small>독촉을 받을 때, 민원을 넣을 때</small></a>
@@ -62,7 +64,7 @@
       <p class="codi-member-note">답은 참고용이니 신청 전에 공식 안내를 꼭 확인하세요.</p>
     </section>
 
-    <section data-view="connect" hidden>
+    <section data-view="connect" th:if="${thanks}" hidden>
       <h1>AI 비서 연결·설치</h1>
       <p>이 앱은 이미 지피지기에 연결돼 있어요. 쓰시는 AI 비서에서도 묻고 싶을 때 연결하세요.</p>
       <div class="codi-member-connect">
@@ -149,7 +151,7 @@
       <button type="button" class="cmh-tile cmh-ask" data-ask="금융감독원 추심 민원을 저와 함께 제출까지 해 주세요. 먼저 필요한 것을 한 가지씩 물어 민원 글을 쓰고, 제가 좋다고 하면 금융감독원 화면을 열어 넣어 주세요. 본인인증은 제가 하고, 마지막 제출은 제가 승인할게요."><b>금감원 민원 같이 내기</b><small>코디가 쓰고 넣어요. 인증과 마지막 승인만 하세요</small></button>
       <button type="button" class="cmh-tile cmh-ask" data-ask="새출발기금 부실차주 신청을 저와 함께 해 주세요. 먼저 지피지기 자료로 신청할 수 있는지 한 가지씩 물어 확인하고, 되면 새출발기금 화면을 열어 함께 넣어 주세요. 본인인증은 제가 하고, 마지막 신청은 제가 승인할게요."><b>부실차주 신청 같이 하기</b><small>대상인지 먼저 보고 함께 넣어요. 1월 10일까지는 평일 9~18시에만 열려요</small></button>
       <p class="codi-member-note">대신 넣기는 안드로이드용 <a href="/download/newstart">F2R 채무조정 앱</a>에서 돼요. 아이폰은 코디가 글을 써 주고 화면을 한 단계씩 같이 봐 드려요.</p>
-      <a class="cmh-tile" href="/newstart/fss-helper"><b>금감원 민원 도우미</b><small>민원 글을 차례대로 쓰기</small></a>
+      <a class="cmh-tile" th:if="${thanks}" href="/newstart/fss-helper"><b>금감원 민원 도우미</b><small>민원 글을 차례대로 쓰기</small></a>
     </section>
   </main>
 </body>

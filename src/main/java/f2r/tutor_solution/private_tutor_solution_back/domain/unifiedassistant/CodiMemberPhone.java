@@ -73,7 +73,7 @@ public class CodiMemberPhone {
   }
 
   boolean open(Object principal, LocalDate todayKst) {
-    return principal instanceof AuthenticatedPrincipal p && gate.allows(p)
+    return principal instanceof AuthenticatedPrincipal p && gate.thanks(p)
         && (openFrom != null && !todayKst.isBefore(openFrom) || openUsers.contains("*") || openUsers.contains(String.valueOf(p.userId())) || gate.preview(p));
   }
 

@@ -60,6 +60,7 @@ class NewStartFssComplaintControllerTest {
   @Autowired JwtTokenProvider tokenProvider;
   @MockitoBean FssComplaintHelperService fssComplaintHelperService;
   @MockitoBean NewStartMemberGrantRepository grantRepository;
+  @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberChat memberChat;
 
   private Cookie userCookie() {
     return new Cookie("ACCESS_TOKEN", tokenProvider.issue(1L, "student", "STUDENT"));
@@ -68,6 +69,8 @@ class NewStartFssComplaintControllerTest {
   /** 기본 시나리오는 "grant 보유 회원" — 거절 케이스만 각 테스트에서 false로 되돌린다. */
   @BeforeEach
   void memberHoldsThanksGrant() {
+    when(memberChat.use(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any()))
+        .thenAnswer(i -> i.<java.util.function.Supplier<?>>getArgument(3).get());
     when(grantRepository.existsByUserIdAndCapability(anyLong(), any(NewStartCapability.class)))
         .thenReturn(true);
   }

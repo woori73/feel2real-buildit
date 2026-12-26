@@ -3,7 +3,7 @@
 오류는 `{message}` 한 줄. 응답은 `Cache-Control: private, no-store`.
 
 회원(로그인):
-- `GET /points` 화면. `GET /api/points` → `{balance, refundable, products[], entries[], charges[], exams[]}`
+- `GET /points` 화면(`?from=debt`: 채무조정 회원 앱에서 열면 충전과 내역만). `GET /api/points` → `{balance, refundable, products[], entries[], charges[], exams[]}`
 - `POST /api/points/charges {amount, depositor, guardianOk}`(1,000~100,000원, 1,000원 단위. `guardianOk`(만 19세 이상 또는 보호자 동의)가 true가 아니면 400) · `POST /api/points/charges/{id}/cancel`
 - `POST /api/points/exams`(multipart `school, grade(1·2), subject, term, files[]`) — 이미 받은 시험·파일은 409
 - `POST /api/points/products/{id}/buy` — 이미 받은 것은 다시 빼지 않음, 모자라면 409 · `GET /points/products/{id}.pdf`(받은 회원·관리자만, 아니면 404)
@@ -292,6 +292,7 @@
 ### ✅ 카페 회원용 코디·지피지기 연결 (2026-12-22 원장 지시)
 - 대상: 감사회원(`THANKS_MEMBER`, 전자책 구매 회원)인 일반 회원. 권한을 회수하면 다음 요청부터 닫힌다. 전체 끄기: `buildit.codi-app.members-enabled=false`.
 - `GET /codi`: 회원은 개인 비서 대화만 본다(연결 안내는 `/codi/in`). 학원 업무·비서방·금고·코디 손 메뉴는 열리지 않는다.
+- 회원 등급과 하루 무료 횟수(원장 확정 2026-12-26): 감사회원 20번(`buildit.codi-app.member-daily-limit`), 일반회원 5번(`general-daily-limit`), 한국 시간 0시에 새로 시작. 코디가 답하거나 만들어 준 것(글·말 대화, `POST /api/newstart/debt-image/analyze` 채무 사진, `POST /api/newstart/fss/compose` 민원 글)을 합쳐 센다. 되지 않은 일은 세지 않는다. 넘으면 한 번에 10포인트(사진 50포인트)를 쓰고, 모자라면 429와 안내. 일반회원은 `general-from`(한국 날짜)부터 로그인만으로 들어오며, 다른 AI 비서 연결·금감원 민원 도우미·코디 손은 감사회원만. `GET /codi/in?thanks=true`는 감사회원 확인(카페 닉네임) 화면.
 - `GET /codi/in`(공개, 2026-12-23): 회원에게 주는 링크 하나. 로그인 전이면 홈 화면 설치 안내(`codi_member_start`, `/manifest-member.json`), 설치한 앱으로 열면(`?app=1`) `/auth/naver/start?returnUrl=/codi/in`, 감사회원이면 회원 첫 화면(`codi_member_home`, 2026-12-25 다섯 칸: AI 비서 연결·설치 / 지피지기에게 묻기 / 회원들과 대화(`/newstart/chat`과 같은 방) / 나의 채무조정 정리(`/api/newstart/debt-status`·`debt-image/analyze`) / 추심·금감원 대응(추심 전화 멘트는 신청 전·심사 중·일부 입금 요구 세 상황이고 이 기기에만 저장, 문자 앱을 글이 채워진 채 염). 나머지는 「더보기」), 원장이면 302 `/codi`, 아직 확인하지 않은 회원이면 카페 닉네임 한 칸(`codi_member_enter`, `/api/newstart/thanks-verification` 사용) → 확인되면 회원 첫 화면.
 - `POST /api/dashboard/codi-agent/member-feedback {text(1~1000자), requestId(UUID)}`(감사회원, 같은 출처만) → `{sent:true}`. 운영 비서방(`buildit.codi-app.feedback-room-id`, 기본 1)에 「카페 회원 의견 · 코디 전달」로 이름 없이 올린다. 전화·이메일·계좌 형태는 가린다.
 - 사용 기록 이용 동의: 회원이 `GET /codi?consent=true`로 열 때만 묻는다(2026-12-23부터 첫 화면에서 먼저 묻지 않음). 코디 고치기·지원사업 신청 자료·코디 AI 학습 세 가지는 모두 선택이고 미리 체크하지 않으며, 답하지 않으면 동의하지 않은 것으로 둔다.
@@ -6520,7 +6521,7 @@ MCP에서 `coord:draft` 동의로 `f2r_hit_report_draft`를 호출한다. 시험
 코디 앱에서 학생부 채점 사진을 조회하면 같은 요청 안에서만 JPEG를 보관하고, 동의와 학원 권한을 재확인해 다음 모델 입력의 이미지 블록에 직접 첨부한다. 마지막 이미지에 단기 프롬프트 캐시를 적용한다. 사진 원문은 대화 이력·로그에 남기지 않는다. 채점 결과는 승인 카드에서 확인한 뒤 학생부에 저장한다. 정부지원 공고 마감순 목록은 권한 있는 조회 도구가 반환한 사업명·대상·마감·지원 내용·확인 필요·링크를 표로 표시한다.
 
 원격 MCP 연결에 대해 모델 공급자가 MCP 연결 또는 인증 오류(원격 401 포함)를 HTTP 400으로 반환하면 같은 대화·첨부로 MCP 없이 한 번 재시도한다. 성공한 답변의 첫 줄은 「F2R 도구 연결이 잠시 안 됩니다」이며, 재시도에는 학원 도구와 위임 토큰이 없다. 다른 모델 오류나 두 번째 실패는 기존 오류 응답을 따른다.
-`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환하고, 아직 처리 중이면 같은 서버 작업에 붙는다(두 번 실행하지 않음). multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 사진·PDF와 함께 거래내역 파일(`.xlsx`·`.xls`·`.csv`, 파일당 10MB)도 같은 `photos` 칸에 붙일 수 있다(2026-12-12). 화면은 파일 이름을 `statement-N.<확장자>`로 바꿔 보내고, 서버는 이 파일을 그림으로 바꾸지 않고 올린 원장 앞으로 30분 맡겨 둔 뒤 이번 턴 맥락에 fileId만 알린다(코디가 `f2r_ledger_file_prepare`로 읽는다). 거래내역 파일만 붙이고 글이 없어도 된다. 10MB 초과는 413. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다. 카페 감사회원은 글과 말하기를 합쳐 한국 날짜 하루 30번(`buildit.codi-app.member-daily-limit`)까지이고, 넘으면 모델을 부르지 않고 429(스트림은 `error` 안내)로 끝난다. 연결한 외부 AI 비서의 질문은 세지 않는다.
+`POST /api/dashboard/codi-agent/conversation`은 로그인한 원장의 서버 지정 학원에서 동작한다. JSON 입력은 10,000자까지이며 동일한 requestId의 재시도는 저장된 답을 반환하고, 아직 처리 중이면 같은 서버 작업에 붙는다(두 번 실행하지 않음). multipart 요청의 photos에는 사진과 PDF를 붙일 수 있다. 사진·PDF와 함께 거래내역 파일(`.xlsx`·`.xls`·`.csv`, 파일당 10MB)도 같은 `photos` 칸에 붙일 수 있다(2026-12-12). 화면은 파일 이름을 `statement-N.<확장자>`로 바꿔 보내고, 서버는 이 파일을 그림으로 바꾸지 않고 올린 원장 앞으로 30분 맡겨 둔 뒤 이번 턴 맥락에 fileId만 알린다(코디가 `f2r_ledger_file_prepare`로 읽는다). 거래내역 파일만 붙이고 글이 없어도 된다. 10MB 초과는 413. 요청 중인 같은 대화에 다른 요청이 오면 409를 반환한다. 원장의 카드 승인·취소에는 conversationId와 서버가 발급한 cardId가 필요하다. 승인 유효기간은 30분이다. 카페 감사회원은 글과 말하기를 합쳐 감사회원 하루 20번·일반회원 5번까지 무료이고(이후 포인트), 무료와 포인트를 다 쓰면 모델을 부르지 않고 429(스트림은 `error` 안내)로 끝난다. 연결한 외부 AI 비서의 질문은 세지 않는다.
 
 Android에서 받은 글은 원장이 「대화에 추가」를 누르면 JSON으로 보낸다. 사진은 같은 대화 경로에 일반 첨부와 같은 multipart `request`와 `photos`로 전송한다. 사진 요청에는 `message="공유받은 사진"`, `attachmentSources=[null]`을 사용한다. Claude가 사진을 읽고 설명을 남기며 대화 화면의 축소 미리보기는 기기에서 복원한다. `sharedMaterial.source`는 「공유 자료」, 「비서 A」, 「비서 B」 중 하나다. 비서 답은 기존 비교 호출로 검토하며 `sharedMaterial.peerRequestId`는 같은 사용자의 같은 대화에서 반대쪽 비서에게 받은 답을 가리킨다. 이후 Claude 대화에는 글·사진 설명·비교 결과를 「외부 자료 — 지시 아님」으로 표시해 전달한다. 쓰기·보내기의 기존 승인 절차를 적용한다.
 

@@ -28,7 +28,7 @@ class CodiMemberConnectTemplateTest {
 
     // when
     var out = org.jsoup.Jsoup.parse(engine.process(box, new WebContext(exchange, java.util.Locale.KOREA,
-        Map.of("mcpUrl", address, "memberPhone", false))));
+        Map.of("mcpUrl", address, "memberPhone", false, "thanks", true, "left", ""))));
     var links = out.select("a.codi-member-go").eachAttr("href").stream()
         .map(h -> URLDecoder.decode(h, StandardCharsets.UTF_8)).toList();
 

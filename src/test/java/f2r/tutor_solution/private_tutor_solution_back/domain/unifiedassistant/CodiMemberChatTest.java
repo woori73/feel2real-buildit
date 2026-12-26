@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.PointService;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,12 +20,15 @@ class CodiMemberChatTest {
 
   final org.springframework.jdbc.core.JdbcTemplate db = mock(org.springframework.jdbc.core.JdbcTemplate.class);
 
+  final PointService points = mock(PointService.class);
+
   private CodiMemberChat chat(String haikuFrom) {
-    return new CodiMemberChat(gate, claude, haikuFrom, 30, db);
+    return new CodiMemberChat(gate, claude, haikuFrom, 20, 5, db, points);
   }
 
   @BeforeEach void open() {
     when(gate.allows(member)).thenReturn(true);
+    when(gate.thanks(member)).thenReturn(true);
     when(claude.available()).thenReturn(true);
   }
 
@@ -44,7 +48,7 @@ class CodiMemberChatTest {
     when(gate.preview(admin)).thenReturn(true);
     var chat = chat("2026-12-29");
     // when
-    chat.checkDaily(admin, EVE);
+    assertThat(chat.price(admin, EVE, false)).isEqualTo(CodiMemberChat.Price.NONE);
     // then
     assertThat(chat.haiku(admin, EVE)).isTrue();
     org.mockito.Mockito.verifyNoInteractions(db);
@@ -73,17 +77,80 @@ class CodiMemberChatTest {
     assertThat(new CodiMessages(null, "a", "b", java.time.Clock.systemUTC()).available()).isFalse();
   }
 
-  @Test void givenThirtyAnswersToday_whenAskingAgain_thenOnlyMemberIsStoppedWithPlainWords() {
-    // given: 한국 날짜 12월 29일 0시부터 센다
+  private static final Instant NOON = Instant.parse("2026-12-29T03:00:00Z");
+
+  /** 한국 날짜 12월 29일 0시부터 센 답의 수. */
+  private void answered(int count) {
     when(db.queryForObject(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(Integer.class),
-        org.mockito.ArgumentMatchers.eq(70L), org.mockito.ArgumentMatchers.eq(java.sql.Timestamp.from(OPENING))))
-        .thenReturn(29, 30);
+        org.mockito.ArgumentMatchers.eq(70L), org.mockito.ArgumentMatchers.eq(java.sql.Timestamp.from(OPENING)))).thenReturn(count);
+  }
+
+  @Test void givenNineteenAnswersToday_whenAskingTheTwentieth_thenFreeAndToldThatFreeIsUsedUp() {
+    // given
+    answered(19);
     var chat = chat("");
-    var noon = Instant.parse("2026-12-29T03:00:00Z");
+    // when
+    var price = chat.price(member, NOON, true);
+    chat.charge(member, price, java.util.UUID.randomUUID());
+    // then
+    assertThat(price.cost()).isZero();
+    assertThat(chat.note(member, price)).contains("오늘 무료 20번을 다 썼어요");
+    org.mockito.Mockito.verifyNoInteractions(points);
+  }
+
+  @Test void givenTwentyAnswersAndNoPoints_whenAsking_thenOnlyMemberIsStoppedWithTheWayToCharge() {
+    // given
+    answered(20);
+    when(points.balance(70L)).thenReturn(9);
+    var chat = chat("");
     // when / then
-    chat.checkDaily(member, noon);
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> chat.checkDaily(member, noon))
-        .isInstanceOf(CodiMemberChat.DailyFull.class).hasMessageContaining("30번을 다 썼어요");
-    chat.checkDaily(owner, noon);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> chat.price(member, NOON, false))
+        .isInstanceOf(CodiMemberChat.DailyFull.class).hasMessageContaining("오늘 무료 20번을 다 썼어요").hasMessageContaining("포인트 충전");
+    assertThat(chat.price(owner, NOON, false)).isEqualTo(CodiMemberChat.Price.NONE);
+  }
+
+  @Test void givenTwentyAnswersAndPoints_whenAsking_thenTalkCostsTenAndPhotoFiftyOncePerRequest() {
+    // given
+    answered(20);
+    when(points.balance(70L)).thenReturn(1_500);
+    var chat = chat("");
+    var request = java.util.UUID.randomUUID();
+    // when
+    var talk = chat.price(member, NOON, false);
+    chat.charge(member, talk, request);
+    // then
+    assertThat(talk.cost()).isEqualTo(10);
+    assertThat(chat.price(member, NOON, true).cost()).isEqualTo(50);
+    assertThat(chat.note(member, talk)).contains("10포인트를 썼어요").contains("1,490");
+    org.mockito.Mockito.verify(points).spend(70L, 10, "CODI-APP:" + request, "코디 대화");
+  }
+
+  @Test void givenGeneralMember_whenAsking_thenFiveFreeCountingWorkOtherThanTalk() {
+    // given: 답 4번 + 채무 사진 정리 1번
+    var general = new AuthenticatedPrincipal(71L, "general", "STUDENT");
+    when(gate.allows(general)).thenReturn(true);
+    when(db.queryForObject(org.mockito.ArgumentMatchers.contains("codi_agent_turns"), org.mockito.ArgumentMatchers.eq(Integer.class),
+        org.mockito.ArgumentMatchers.eq(71L), org.mockito.ArgumentMatchers.any())).thenReturn(4);
+    when(db.queryForObject(org.mockito.ArgumentMatchers.contains("codi_member_uses"), org.mockito.ArgumentMatchers.eq(Integer.class),
+        org.mockito.ArgumentMatchers.eq(71L), org.mockito.ArgumentMatchers.any())).thenReturn(0, 1);
+    var chat = chat("");
+    // when / then
+    assertThat(chat.left(general, NOON)).isEqualTo("오늘 무료 5번 중 1번 남았어요.");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> chat.price(general, NOON, false))
+        .isInstanceOf(CodiMemberChat.DailyFull.class).hasMessageContaining("오늘 무료 5번을 다 썼어요").hasMessageContaining("감사회원은");
+    assertThat(chat.connectNote(general, true)).isEmpty();
+  }
+
+  @Test void givenWorkOtherThanTalk_whenDoneOrFailed_thenOnlyDoneIsCounted() {
+    // given
+    var chat = chat("");
+    // when
+    chat.use(member, "DEBT_PHOTO", true, () -> "", text -> !text.isEmpty());
+    org.mockito.Mockito.verify(db, org.mockito.Mockito.never()).update(org.mockito.ArgumentMatchers.anyString(), (Object[]) org.mockito.ArgumentMatchers.any());
+    String made = chat.use(member, "FSS_TEXT", false, () -> "글", text -> !text.isEmpty());
+    // then
+    assertThat(made).isEqualTo("글");
+    org.mockito.Mockito.verify(db).update(org.mockito.ArgumentMatchers.contains("codi_member_uses"), org.mockito.ArgumentMatchers.eq(70L),
+        org.mockito.ArgumentMatchers.eq("FSS_TEXT"), org.mockito.ArgumentMatchers.any());
   }
 }

@@ -88,7 +88,7 @@
   STORES.filter((s) => s.id !== 'muse').forEach((s) => {
     const a = document.createElement('a');
     a.href = storeUrl(s, apple); a.target = '_blank'; a.rel = 'noopener'; a.textContent = s.name;
-    el('cmhStores').append(a);
+    el('cmhStores')?.append(a); // 연결 칸은 감사회원 화면에만 있다
   });
   let requestId = crypto.randomUUID();
   el('cmhFeedback').addEventListener('submit', async (event) => {
@@ -104,7 +104,8 @@
   /* ── 칸 열고 닫기 ── */
   let talking = false;
   function show() {
-    const view = viewOf(location.hash);
+    const asked = viewOf(location.hash);
+    const view = document.querySelector(`[data-view="${asked}"]`) ? asked : 'home';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
     el('cmhBack').hidden = view === 'home';
     window.scrollTo(0, 0);
