@@ -18,6 +18,9 @@ import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.hamcrest.Matchers;
@@ -127,6 +130,47 @@ class PointLibraryMySqlTest {
     assertThat(points.balance(tutor)).isEqualTo(3_000);
     assertThat(points.answer(tutor, id, false).name()).isEqualTo("견본 학습지 정답.pdf");
     assertThat(points.preview(tutor, id, false)).startsWith((byte) 0xFF, (byte) 0xD8); // JPEG
+  }
+
+  static byte[] hwpx() throws Exception {
+    try (var out = new ByteArrayOutputStream(); var zip = new ZipOutputStream(out)) {
+      byte[] type = PointService.HWPX.getBytes();
+      var first = new ZipEntry("mimetype");
+      var crc = new CRC32();
+      crc.update(type);
+      first.setMethod(ZipEntry.STORED);
+      first.setSize(type.length);
+      first.setCrc(crc.getValue());
+      zip.putNextEntry(first);
+      zip.write(type);
+      zip.finish();
+      return out.toByteArray();
+    }
+  }
+
+  @Test
+  void 한글_파일은_원장_강사용에만_붙고_받은_사람만_내려받는다() throws Exception {
+    // given
+    long id = item("TEACHER", 0, null);
+    long forStudent = item("STUDENT", 0, null);
+    points.showProduct(id, true);
+    byte[] file = hwpx();
+    // when
+    points.attachHwpx(id, "견본 학습지", file);
+    points.attachHwpx(id, "견본 학습지", file); // 같은 파일을 다시 보내도 된다
+    // then
+    assertThat(shelf(tutor, id)).singleElement().satisfies(i -> assertThat(((Number) i.get("hwpx")).intValue()).isOne());
+    assertThatThrownBy(() -> points.attachHwpx(id, "다른 제목", file)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.attachHwpx(forStudent, "견본 학습지", file)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.attachHwpx(id, "견본 학습지", pdf())).isInstanceOf(ResponseStatusException.class);
+    String url = "/points/products/" + id + "/file.hwpx";
+    mvc.perform(get(url).with(as(tutor, "TUTOR"))).andExpect(status().isNotFound());
+    points.buy(tutor, id);
+    mvc.perform(get(url).with(as(tutor, "TUTOR"))).andExpect(status().isOk())
+        .andExpect(content().contentType(PointService.HWPX)).andExpect(content().bytes(file));
+    mvc.perform(get(url).with(as(student, "STUDENT"))).andExpect(status().isNotFound());
+    mvc.perform(get("/points/products/" + forStudent + "/file.hwpx").with(as(admin, "ADMIN"))).andExpect(status().isNotFound());
+    mvc.perform(post("/mcp/csat-bank/library/" + id + "/hwpx").param("title", "견본 학습지").content(file)).andExpect(status().isUnauthorized());
   }
 
   @Test

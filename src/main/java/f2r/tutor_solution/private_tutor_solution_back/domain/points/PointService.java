@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.points;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.PreparedStatement;
@@ -9,6 +10,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,8 @@ public class PointService {
   static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
 
   private final JdbcTemplate jdbc;
+
+  static final String HWPX = "application/hwp+zip";
 
   /** 파일 한 개. {@code content}는 내려받기에만 쓴다. */
   public record Download(String name, String mediaType, byte[] content) {}
@@ -311,6 +315,14 @@ public class PointService {
         .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
   }
 
+  /** 고쳐 쓰는 한글 파일. 산 원장·강사와 관리자만 받는다. */
+  public Download hwpx(long userId, long productId, boolean admin) {
+    if (!admin && !owns(userId, productId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return jdbc.query("SELECT title, hwpx FROM point_products WHERE product_id=? AND hwpx IS NOT NULL",
+        (rs, i) -> new Download(rs.getString("title") + ".hwpx", HWPX, rs.getBytes("hwpx")), productId)
+        .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+  }
+
   /** 첫 쪽 그림. 목록에 보이는 자료와 이미 산 자료만 보여 준다. */
   public byte[] preview(long userId, long productId, boolean admin) {
     return jdbc.query("SELECT preview FROM point_products WHERE product_id=? AND preview IS NOT NULL AND (? OR (visible AND (audience='STUDENT' OR ?)))",
@@ -323,7 +335,7 @@ public class PointService {
     boolean teacher = teacher(userId);
     return Map.of("balance", balance(userId), "teacher", teacher, "items", jdbc.queryForList("""
         SELECT p.product_id AS id, p.title, p.kind, p.grade, p.subject, p.book, p.unit, p.question_count AS questionCount, p.price,
-               p.preview IS NOT NULL AS preview, p.answer IS NOT NULL AS answer, p.visible AND p.audience=? AS onShelf, e.entry_id IS NOT NULL AS owned
+               p.preview IS NOT NULL AS preview, p.answer IS NOT NULL AS answer, p.hwpx IS NOT NULL AS hwpx, p.visible AND p.audience=? AS onShelf, e.entry_id IS NOT NULL AS owned
         FROM point_products p LEFT JOIN point_entries e ON e.ref_key=CONCAT('USE:', ?, ':', p.product_id)
         WHERE (p.visible AND p.audience=?) OR e.entry_id IS NOT NULL
         ORDER BY p.grade, p.subject, p.book, p.product_id""", audience(teacher), userId, audience(teacher)));
@@ -372,6 +384,17 @@ public class PointService {
         optional(item.book(), 60, "교재"), optional(item.unit(), 40, "단원"), ProductPreview.firstPage(pdf), answer);
   }
 
+  /** 원장·강사용 자료에 한글 파일을 붙인다. 정답이 함께 들어 있어 학생용에는 붙이지 않는다. 다시 붙이면 새 파일로 바뀐다. */
+  @Transactional
+  public void attachHwpx(long productId, String title, byte[] hwpx) {
+    if (!isHwpx(hwpx)) throw bad("한글(HWPX) 파일로 올려 주세요.");
+    // 같은 파일을 다시 보내면 바뀐 줄이 0이라서, 줄 수가 아니라 자료가 있는지로 가린다
+    if (!exists("SELECT EXISTS(SELECT 1 FROM point_products WHERE product_id=? AND title=? AND audience='TEACHER')", productId, title)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "제목이 같은 원장·강사용 자료에만 붙일 수 있습니다.");
+    }
+    jdbc.update("UPDATE point_products SET hwpx=? WHERE product_id=?", hwpx, productId);
+  }
+
   /** 이미 산 회원에게는 영향이 없다. */
   @Transactional
   public void priceProduct(long productId, int price) {
@@ -392,7 +415,7 @@ public class PointService {
   /** 자료실에 있는 자료 전부(숨긴 것 포함). 파일 내용은 넣지 않는다. */
   public List<Map<String, Object>> products() {
     return jdbc.queryForList("""
-        SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible, p.audience, p.kind, p.answer IS NOT NULL AS answer,
+        SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible, p.audience, p.kind, p.answer IS NOT NULL AS answer, p.hwpx IS NOT NULL AS hwpx,
                (SELECT COUNT(*) FROM point_entries e WHERE e.kind='USE' AND e.ref_key LIKE CONCAT('USE:%:', p.product_id)) AS sold
         FROM point_products p ORDER BY p.product_id DESC""");
   }
@@ -438,6 +461,12 @@ public class PointService {
     return null;
   }
 
+  /** HWPX는 첫 칸에 형식 이름을 압축하지 않고 적어 둔 ZIP이다. */
+  static boolean isHwpx(byte[] b) {
+    byte[] mark = ("mimetype" + HWPX).getBytes(StandardCharsets.US_ASCII);
+    return b.length > 30 + mark.length && b[0] == 'P' && b[1] == 'K' && Arrays.equals(b, 30, 30 + mark.length, mark, 0, mark.length);
+  }
+
   static Checked check(MultipartFile file) {
     if (file == null || file.isEmpty() || file.getSize() > MAX_FILE_BYTES) throw bad("파일 한 개는 10MB까지 올릴 수 있습니다.");
     try {
@@ -480,8 +509,8 @@ public class PointService {
     return exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", useKey(userId, productId));
   }
 
-  private boolean exists(String sql, Object arg) {
-    return Boolean.TRUE.equals(jdbc.queryForObject(sql, Boolean.class, arg));
+  private boolean exists(String sql, Object... args) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(sql, Boolean.class, args));
   }
 
   /** 「압구정고등학교」와 「압구정고」를 같은 학교로 센다. */

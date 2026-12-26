@@ -18,7 +18,7 @@
     return { values: out, chosen, items: rest };
   }
   function subText(i) {
-    return [GRADES[i.grade], i.subject, i.book, i.unit, i.kind, i.questionCount > 0 ? `${i.questionCount}문항` : null].filter(Boolean).join(' · ');
+    return [GRADES[i.grade], i.subject, i.book, i.unit, i.kind, i.questionCount > 0 ? `${i.questionCount}문항` : null, Number(i.hwpx) ? '한글 파일 포함' : null].filter(Boolean).join(' · ');
   }
   const priceText = (price) => (Number(price) === 0 ? '무료로 받기' : `${won(price)}포인트로 받기`);
   /** 내 의뢰 한 줄 아래에 보이는 진행 상태. */
@@ -89,6 +89,7 @@
     if (item.owned) {
       acts.append(link('자료 열기', `/points/products/${item.id}.pdf`));
       if (item.answer) acts.append(link('정답', `/points/products/${item.id}/answer.pdf`, true));
+      if (Number(item.hwpx)) acts.append(link('한글 파일 받기', `/points/products/${item.id}/file.hwpx`, true));
     } else {
       const get = el('button', priceText(item.price));
       get.type = 'button';

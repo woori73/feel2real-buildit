@@ -129,6 +129,11 @@ public class PointController {
     return file(points.answer(me.userId(), id, "ADMIN".equals(me.role())));
   }
 
+  @GetMapping("/points/products/{id}/file.hwpx")
+  public ResponseEntity<byte[]> hwpx(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id) {
+    return file(points.hwpx(me.userId(), id, "ADMIN".equals(me.role())));
+  }
+
   @GetMapping("/points/products/{id}/preview.jpg")
   public ResponseEntity<byte[]> preview(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id) {
     return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
