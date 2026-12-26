@@ -36,15 +36,17 @@
   }
 
   /** 웹 화면이 차지하는 위쪽 비율(앱 BrowserScript.panelHeight와 같은 값). */
-  const PANEL = 0.62;
+  const PANEL = 0.42;
+  /** 0.4.79까지의 앱은 위쪽 62%를 덮는다. */
+  const OLD_PANEL = 0.62;
 
   /**
    * 웹 화면이 대화 위쪽을 덮는 동안의 대화 자리. 승인 카드가 있으면 맨 아래(카드), 없으면 마지막 답의 첫머리가 웹 화면 바로 아래에 오게 한다.
    * card: 아직 누르지 않은 승인 카드가 있나, answerTop: 마지막 답의 화면 위치(없으면 null), height: 화면 높이.
    */
-  function followTop({ scrollTop, scrollHeight, card, answerTop, height }) {
+  function followTop({ scrollTop, scrollHeight, card, answerTop, height, panel = PANEL }) {
     if (card || answerTop === null) return scrollHeight;
-    return Math.max(0, scrollTop + answerTop - height * PANEL - 8);
+    return Math.max(0, scrollTop + answerTop - height * panel - 8);
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, followTop, METHODS, DONE };
@@ -54,24 +56,21 @@
 
   const log = root.document.getElementById('codiWorkLog');
   let open = false;
+  const known = (root.Capacitor.PluginHeaders || []).find(h => h.name === 'CodiBrowser')?.methods || [];
+  const panel = known.some(m => m.name === 'guide') ? PANEL : OLD_PANEL;
   function follow() {
     if (!open || !log) return;
     const turn = log.querySelector('.codi-turn.current');
     const answers = (turn || log).querySelectorAll('.codi-answer');
     const answer = answers[answers.length - 1];
-    log.scrollTop = followTop({ scrollTop: log.scrollTop, scrollHeight: log.scrollHeight, height: root.innerHeight,
+    log.scrollTop = followTop({ scrollTop: log.scrollTop, scrollHeight: log.scrollHeight, height: root.innerHeight, panel,
       card: Boolean(turn?.querySelector('[data-codi-review]')), answerTop: answer ? answer.getBoundingClientRect().top : null });
   }
   // codi_work_agent.js가 새 답의 첫머리로 옮긴 뒤에 맞추도록 다음 그리기 때 한다.
   if (log) new root.MutationObserver(() => root.requestAnimationFrame(follow)).observe(log, { childList: true, subtree: true });
 
-  /** 회원이 누른 신청 화면을 서버를 거치지 않고 바로 연다(codi_member.js). */
-  root.codiOpenSite = async url => {
-    const page = await plugin().open({ url });
-    open = true;
-    follow();
-    return page;
-  };
+  // 신청 화면에서 「막혔어요」를 눌러 왔으면 그 화면이 이미 위에 열려 있다(codi_member_home.js).
+  plugin().read?.().then(() => { open = true; follow(); }, () => {});
 
   let attempt = 0;
   function connect() {

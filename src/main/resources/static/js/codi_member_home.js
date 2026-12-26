@@ -33,7 +33,7 @@
     return { ok: false, note: '지금은 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
   }
 
-  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call'];
+  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund'];
   /** 주소의 #이름 → 보일 칸. 모르는 이름이면 첫 화면. */
   function viewOf(hash) {
     const name = (hash || '').replace(/^#/, '');
@@ -85,26 +85,33 @@
       + '일월화수목금토'[next.getUTCDay()] + ') 오전 9시에 다시 열려요.';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload };
+  /** 앱 안 브라우저가 「지금 할 일」 줄까지 갖췄으면 'ready', 옛 앱이면 'old', 앱이 아니면 'none'. */
+  function browserKind(capacitor) {
+    if (!capacitor?.isPluginAvailable?.('CodiBrowser')) return 'none';
+    const plugin = (capacitor.PluginHeaders || []).find((h) => h.name === 'CodiBrowser');
+    return plugin?.methods?.some((m) => m.name === 'guide') ? 'ready' : 'old';
+  }
+
+  /** 새출발기금 두 질문의 답. 정해 둔 글이라 AI를 부르지 않는다. */
+  function fundAnswer(late, business) {
+    if (business === 'no') return '이 기간에 사업을 하지 않았으면 새출발기금 대상이 아니에요. 신용회복위원회(1600-5500)에 물어보세요.';
+    if (!late || !business) return '';
+    if (late === '90') return '부실차주예요. 아래에서 바로 신청하세요.';
+    return (late === 'some' ? '부실차주가 되려면 90일 이상 밀려야 해요. 지금은 ' : '밀린 것이 없으면 ') + '부실우려차주인지 신청 화면에서 확인하세요.';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { browserKind, fundAnswer, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload };
   if (typeof document === 'undefined') return;
   const el = (id) => document.getElementById(id);
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
   /** 물어볼 글을 이 탭에만 잠깐 두고 대화로 간다(주소에 남기지 않는다). 대화 화면의 codi_member.js가 꺼내 보낸다. */
-  /** site: 함께 채울 신청 화면. 앱이면 대화 위쪽에 바로 열린다(원장 2026-12-27 「질문하고 답만 나옴」). */
-  function ask(text, site) {
-    try { sessionStorage.setItem(KEY, text.trim()); if (site) sessionStorage.setItem(KEY + 'Site', site); else sessionStorage.removeItem(KEY + 'Site'); } catch (_) { /* 저장소가 막히면 대화 화면에서 직접 쓴다 */ }
+  function ask(text) {
+    try { sessionStorage.setItem(KEY, text.trim()); } catch (_) { /* 저장소가 막히면 대화 화면에서 직접 쓴다 */ }
     location.href = '/codi';
   }
 
   el('cmhForm').addEventListener('submit', (event) => { event.preventDefault(); const text = el('cmhQuestion').value; if (text.trim()) ask(toJipijigi(text)); else el('cmhQuestion').focus(); });
-  document.querySelectorAll('.cmh-ask').forEach((b) => b.addEventListener('click', () => {
-    const closed = b.dataset.site?.includes('newstartfund') ? fundClosed(new Date()) : '';
-    if (!closed) { ask(b.dataset.ask, b.dataset.site); return; }
-    el('cmhClosed').querySelector('p').textContent = closed;
-    el('cmhClosed').hidden = false;
-    if (viewOf(location.hash) !== 'help') location.hash = 'help';
-  }));
   document.querySelectorAll('.cmh-copy').forEach((b) => b.addEventListener('click', async () => {
     let note = '복사했어요. 뮤즈를 열어 붙여 넣으세요.';
     try { await navigator.clipboard.writeText(b.dataset.ask); } catch (_) { note = '복사하지 못했어요. 뮤즈에게 「지피지기에서 찾아 줘」라고 말해 보세요.'; }
@@ -133,9 +140,9 @@
     const asked = viewOf(location.hash);
     const view = document.querySelector(`[data-view="${asked}"]`) ? asked : 'home';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
-    el('cmhBack').hidden = !['connect', 'call'].includes(view);
-    el('cmhBack').href = view === 'call' ? '#' : '#me';
-    const tab = { connect: 'me', call: 'help' }[view] || view;
+    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund'].includes(view);
+    el('cmhBack').href = view === 'connect' ? '#me' : '#';
+    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help' }[view] || view;
     document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
     if (view === 'talk' && !talking) { talking = true; openTalk(); }
@@ -153,7 +160,6 @@
     event.preventDefault();
     location.replace('#' + a.dataset.tab);
   }));
-  if (window.Capacitor?.isPluginAvailable?.('CodiBrowser')) el('cmhNeedApp').hidden = true;
   window.addEventListener('hashchange', show);
   show();
 
@@ -229,4 +235,58 @@
   });
   el('cmhCallAsk').addEventListener('click', () => ask('추심 전화에 답할 멘트를 지피지기 추심 사례에 맞게 다듬어 주세요. 문자로 바로 보낼 글만 짧게 써 주고, 사실이 아닌 말이나 날짜·금액 약속은 넣지 마세요.\n지금 상황: '
     + when.selectedOptions[0].textContent + '\n지금 멘트: ' + (call.value.trim() || CALL_TEXTS[when.value])));
+
+  /* ── 금감원 민원·새출발기금: AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 둔다. ── */
+  const FILING_KEY = 'codiMemberFiling';
+  const kind = browserKind(window.Capacitor);
+  const form = el('fssForm');
+  const texts = { title: el('fssTitle'), gist: el('fssGist'), body: el('fssBody') };
+  const keep = (value) => { try { localStorage.setItem(FILING_KEY, JSON.stringify(value)); } catch (_) { /* 이번에만 쓴다 */ } };
+  const facts = () => ({ ...Object.fromEntries(new FormData(form)), how: new FormData(form).getAll('how') });
+  try {
+    const kept = JSON.parse(localStorage.getItem(FILING_KEY) || '{}');
+    [...form.elements].forEach((e) => { if (!e.name) return; if (e.type === 'checkbox') e.checked = (kept.how || []).includes(e.value); else if (kept[e.name]) e.value = kept[e.name]; });
+  } catch (_) { /* 처음이거나 막힌 저장소 */ }
+  form.addEventListener('input', () => { keep(facts()); el('fssElsewhere').hidden = !codiFiling.elsewhere(el('fssCompany').value); });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const made = codiFiling.complaint(facts());
+    Object.entries(texts).forEach(([name, box]) => { box.value = made[name]; });
+    el('fssReady').hidden = false;
+    el('fssReady').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  if (kind !== 'ready') {
+    el('fssOpen').textContent = '금감원 화면 열기';
+    el('fssNeedApp').firstElementChild.textContent = kind === 'old' ? '앱을 새 버전으로 바꾸면 제가 대신 넣어 드려요. 지금은 복사해서 붙여 넣으세요.' : '안드로이드 앱에서는 제가 대신 넣어 드려요. 여기서는 복사해서 붙여 넣으세요.';
+    if (kind === 'none') el('fssNeedApp').lastElementChild.textContent = '안드로이드 앱 받기';
+    el('fssNeedApp').hidden = el('fssCopies').hidden = false;
+  }
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const box = el(b.dataset.copy);
+    try { await navigator.clipboard.writeText(box.value); el('fssNote').textContent = '복사했어요.'; } catch (_) { box.select(); el('fssNote').textContent = '글을 길게 눌러 복사하세요.'; }
+  }));
+  const SAID = { done: '접수까지 마쳤어요. 접수번호와 비밀번호를 적어 두세요.', closed: '화면을 닫았어요. 다시 누르면 처음부터 이어서 도와드려요.', failed: '화면을 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.' };
+  /** 신청 화면을 함께 채운다. 앱이 아니거나 옛 앱이면 화면만 연다. */
+  async function file(button, note, site, data) {
+    if (kind === 'none') { window.open(site.url, '_blank', 'noopener'); return; }
+    const browser = window.Capacitor.Plugins.CodiBrowser;
+    button.disabled = true;
+    note.textContent = '';
+    try {
+      if (kind === 'old') await browser.open({ url: site.url });
+      else note.textContent = SAID[await codiFiling.run(browser, data, site, { step: window.codiMemberStep, help: (text) => ask(toJipijigi(text)) })] || '';
+    } catch (_) { note.textContent = SAID.failed; }
+    button.disabled = false;
+  }
+  el('fssOpen').addEventListener('click', () => file(el('fssOpen'), el('fssNote'), codiFiling.FSS,
+    { ...facts(), title: texts.title.value, gist: texts.gist.value, body: texts.body.value }));
+  el('fssAsk').addEventListener('click', () => { const d = facts(); ask(toJipijigi('금감원 추심 민원 글을 쓰다가 막혔어요. 추심하는 곳은 ' + (d.company || '아직 안 적음') + ', 새출발기금은 ' + (d.stage === 'after' ? '심사 중' : '신청 준비 중') + '이에요. 무엇을 도울지 되묻지 말고, 이 상황에서 민원에 꼭 넣을 내용을 지피지기 자료로 짧게 알려 주세요.')); });
+  const answerFund = () => { el('fundSaid').textContent = fundAnswer(el('fundLate').value, el('fundBiz').value); };
+  el('fundLate').addEventListener('change', answerFund);
+  el('fundBiz').addEventListener('change', answerFund);
+  const paintFund = () => { const closed = fundClosed(new Date()); el('fundClosed').textContent = closed; el('fundClosed').hidden = !closed; el('fundOpen').disabled = !!closed; };
+  paintFund();
+  window.addEventListener('hashchange', paintFund);
+  el('fundOpen').addEventListener('click', () => file(el('fundOpen'), el('fundNote'), codiFiling.FUND, {}));
+  el('fundAsk').addEventListener('click', () => ask(toJipijigi('새출발기금 신청을 준비하다가 막혔어요. 가장 오래 밀린 대출은 ' + (el('fundLate').value ? el('fundLate').selectedOptions[0].textContent : '아직 확인 전') + '이에요. 무엇을 도울지 되묻지 말고, 지금 할 일을 지피지기 자료로 순서대로 짧게 알려 주세요.')));
 })();

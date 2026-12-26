@@ -69,7 +69,7 @@ class CodiMemberNumbersTest {
     var api = new CodiMemberNumbersController(numbers, List.of("https://feel2real.co.kr"));
     var member = new AuthenticatedPrincipal(7L, "m", "STUDENT");
     // when / then: 제출·접수는 화면이 지어낼 수 없다
-    assertThatThrownBy(() -> api.step(member, "https://feel2real.co.kr", new CodiMemberNumbersController.MemberStep("FSS_DONE")))
+    assertThatThrownBy(() -> api.step(member, "https://feel2real.co.kr", new CodiMemberNumbersController.MemberStep("FUND_DONE")))
         .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     assertThatThrownBy(() -> api.step(member, "https://other.example", new CodiMemberNumbersController.MemberStep("SMS_OPEN")))
         .isInstanceOf(ResponseStatusException.class);

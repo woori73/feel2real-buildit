@@ -27,8 +27,8 @@ import org.springframework.stereotype.Component;
 public class CodiMemberNumbers implements FilingSteps {
   private static final Logger log = LoggerFactory.getLogger(CodiMemberNumbers.class);
   static final String OPEN = "OPEN", FAIL = "ANSWER_FAIL", SMS = "SMS_OPEN", ANSWER = "ANSWER", CHAT = "CHAT", PHOTO = "DEBT_PHOTO", TEXT = "FSS_TEXT";
-  /** 화면이 알려 줄 수 있는 종류. 제출·접수는 서버가 직접 본 것만 센다. */
-  static final Set<String> FROM_SCREEN = Set.of(SMS, "FSS_START", "FUND_START");
+  /** 화면이 알려 줄 수 있는 종류. 금감원 접수는 앱이 접수번호 화면을 읽었을 때만 보낸다(codi_filing.js). 새출발기금은 아직 서버가 본 것만 센다. */
+  static final Set<String> FROM_SCREEN = Set.of(SMS, "FSS_START", "FSS_SUBMIT", "FSS_DONE", "FUND_START");
 
   record Step(long user, String kind, LocalDateTime at) {}
 
