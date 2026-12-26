@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>회원 충전 · 코디</title>
+  <!-- 원장이 통장을 보고 「충전」을 누르면 서버가 바로 포인트를 넣는다(원장 지시 2026-12-26). 카드 결제가 열리기 전까지 쓴다. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-connect">
+  <link rel="stylesheet" href="/css/teacher_day.css?v=3">
+  <script defer src="/js/admin_charges.js?v=1"></script>
+</head>
+<body class="na-body">
+<header class="na-top sc-top">
+  <a class="na-link" href="/codi">‹ 처음</a>
+  <div><h1>회원 충전</h1></div>
+</header>
+<main class="na-main sc-main">
+  <div class="sc-status" id="acStatus" role="status" aria-live="polite" hidden></div>
+  <p class="td-sum">통장에 들어온 이름과 금액을 보고 누르세요. 바로 충전돼요.</p>
+  <ul class="sc-cards td-list" id="acList"></ul>
+  <p class="sc-none" id="acNone" hidden>기다리는 충전 신청이 없어요.</p>
+  <section id="acCardBox" hidden><h2>카드로 충전됨</h2><ul class="sc-cards td-list" id="acCards"></ul></section>
+</main>
+</body>
+</html>

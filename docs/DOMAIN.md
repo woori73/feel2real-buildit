@@ -1434,7 +1434,7 @@ ADMIN 전용(`/easy` 화면 + `/api/admin/easy/**`). Wiki `users`와 연결하�
 | `easy_tuition_deposit_matches` (V1141) | `match_id` PK, `txn_id` UNIQUE(`easy_transactions` 입금 1건당 1행 = 중복 기록 방지, 장부 거래는 읽기만), `payment_id?` FK CASCADE, `amount`, `occurred_on`, `status`(REVIEW/AUTO_CONFIRMED/CONFIRMED/DISMISSED), `reason`(CODE_AMOUNT/NAME_AMOUNT/AMOUNT_MISMATCH/AMOUNT_ONLY/MULTIPLE_BILLS/MULTIPLE_DEPOSITS), `decided_at?` |
 | `easy_tuition_pg_orders` (V1141, 시험) | `order_pk` PK, `order_id` UNIQUE(서버 생성), `link_id` FK CASCADE, `payment_id` FK CASCADE, `amount` CHECK>0(주문 시점 서버 청구 잔액), `gateway`(FAKE), `status`(READY/PAID/FAILED), `payment_key?` UNIQUE, `paid_at?`. 카드 정보 컬럼 없음 |
 | `easy_tuition_talk_bills` (V1235, 카톡 결제 청구 1단계) | `talk_bill_id` PK, `payment_id` FK → `easy_tuition_payments` CASCADE, `provider`(FAKE), `order_id` UNIQUE(서버 생성), `amount` CHECK>0(보낼 때 서버 청구 잔액), `phone_last4` CHAR(4)(**전체 번호 저장 안 함** — 번호는 `easy_students.parent_phone`에서 보낼 때만 읽음), `status`(SENT/FAILED/PAID), `external_id?`, `failure_code?`, `sent_at?`, `paid_at?`. 고치기·지우기 API 없음(상태만 SENT→PAID), 수납이 지워지면 같이 지워짐. 엔티티 `EasyTuitionTalkBill`. 설계: [easy/payment/TUITION_PAYMENT_DESIGN.md](easy/payment/TUITION_PAYMENT_DESIGN.md) §7 |
-| `kicc_appcard_payments` (V1244) | 비공개 결제 모듈이 쓰는 카드 결제 기록. `kicc_payment_id` PK, `business_id`, `payment_id?`·`link_id?` FK SET NULL, `shop_transaction_id` UNIQUE, `amount` CHECK>0, `status`. 카드 원번호·비밀번호 컬럼 없음. 상세 설명은 비공개 모듈 문서 |
+| `kicc_appcard_payments` (V1244, V1289) | 비공개 결제 모듈이 쓰는 카드 결제 기록. `kicc_payment_id` PK, `business_id?`(포인트 충전이면 NULL), `point_charge_id?`, `payment_id?`·`link_id?` FK SET NULL, `shop_transaction_id` UNIQUE, `amount` CHECK>0, `status`. 카드 원번호·비밀번호 컬럼 없음. 상세 설명은 비공개 모듈 문서 |
 
 V1165는 `easy_tuition_bill_links`에 `share_token_enc VARBINARY(256) NULL`과 `share_until DATETIME(6) NULL`을 추가한다. 월 청구로 새로 만든 링크만 기존 초대 암호키로 AES-GCM 암호화하고 청구 묶음 ID·링크 ID에 묶는다. 24시간이 지나면 공유 조회를 차단하고 매분 만료 암호문과 기한을 지운다. 회수 시에도 즉시 지운다. 기존 학부모 링크는 토큰 해시로 검증한다. `coord_jobs`에는 발급한 링크 ID와 화면 기한을 보관한다.
 
@@ -1998,7 +1998,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `point_entries`: 장부. `entry_id` PK, `user_id`(V1283부터 FK 없음 — 탈퇴해도 장부는 남는다), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 합계다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
   - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
   - 환불할 수 있는 포인트 = min(잔액, 충전 − 환불). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
-- `point_charges`: 충전 신청. `status` WAITING/DONE/CANCELED. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE. `guardian_ok`(만 19세 이상 또는 보호자 동의, V1283).
+- `point_charges`: 충전 신청. `status` WAITING/CARD(카드 결제 중)/DONE/CANCELED. 카드는 승인되면 저절로 DONE. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE. `guardian_ok`(만 19세 이상 또는 보호자 동의, V1283).
 - `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
 - `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
 - `point_products`: 포인트로 받는 자료 PDF. `price`는 관리자가 정하고 비우면 문항 수 × 150. V1284부터 `audience`(STUDENT 학생용 / TEACHER 원장·강사용), `kind`, `grade`(7~12), `subject`, `book`, `unit`, `preview`(첫 쪽 JPEG), `answer`(따로 주는 정답 PDF). `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.

@@ -58,6 +58,8 @@ class PointMySqlTest {
     school = "견본" + UUID.randomUUID().toString().substring(0, 8) + "고";
   }
 
+  @org.springframework.beans.factory.annotation.Autowired PointController controller;
+
   long user(Role role) {
     String id = "pt" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
     return users.save(User.builder().loginId(id).password("x").name("견본").nickname(id).role(role).build()).getUserId();
@@ -100,6 +102,52 @@ class PointMySqlTest {
     assertThatThrownBy(() -> points.decideCharge(admin, id, true)).isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> points.cancelCharge(student, id)).isInstanceOf(ResponseStatusException.class);
     assertThat(points.balance(student)).isEqualTo(10_000);
+  }
+
+  @Test
+  void 카드_승인이_끝나면_한_번만_저절로_충전되고_쓰지_않았을_때만_취소된다() {
+    // given
+    long id = points.startCard(student, 10_000, true);
+    assertThat(points.startCard(student, 10_000, true)).isEqualTo(id);
+    assertThat(points.waitingCharges()).noneMatch(c -> c.id() == id);
+    assertThatThrownBy(() -> points.cardPaid(id, 9_000)).isInstanceOf(ResponseStatusException.class);
+    // when
+    points.cardPaid(id, 10_000);
+    // then
+    assertThat(points.balance(student)).isEqualTo(10_000);
+    assertThat(points.openCard(id)).isEmpty();
+    assertThatThrownBy(() -> points.cardPaid(id, 10_000)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.decideCharge(admin, id, true)).isInstanceOf(ResponseStatusException.class);
+    points.requireCardRefundable(id);
+    points.cardRefunded(id);
+    points.cardRefunded(id);
+    assertThat(points.balance(student)).isZero();
+    // 이미 쓴 포인트가 있으면 취소하지 않는다
+    long used = points.startCard(student, 3_000, true);
+    points.cardPaid(used, 3_000);
+    points.refund(admin, student, 1_000, UUID.randomUUID().toString());
+    assertThatThrownBy(() -> points.requireCardRefundable(used)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void 카드_결제가_꺼져_있으면_단추가_없고_켜지면_결제_화면으로_간다() throws Exception {
+    // given
+    String body = "{\"amount\":3000,\"guardianOk\":true}";
+    mvc.perform(get("/points").with(as(student, "STUDENT"))).andExpect(content().string(Matchers.not(Matchers.containsString("cardForm"))));
+    mvc.perform(post("/api/points/card").with(as(student, "STUDENT")).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+    var card = org.mockito.Mockito.mock(PointCardPay.class);
+    org.mockito.Mockito.when(card.ready()).thenReturn(true);
+    org.mockito.Mockito.when(card.startPath(org.mockito.ArgumentMatchers.anyLong())).thenReturn("/pay/points/1");
+    // when
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "card", card);
+    // then
+    try {
+      mvc.perform(get("/points").with(as(student, "STUDENT"))).andExpect(content().string(Matchers.containsString("cardForm")));
+      mvc.perform(post("/api/points/card").with(as(student, "STUDENT")).contentType("application/json").content(body))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.url").value("/pay/points/1"));
+    } finally {
+      org.springframework.test.util.ReflectionTestUtils.setField(controller, "card", null);
+    }
   }
 
   @Test
@@ -269,6 +317,10 @@ class PointMySqlTest {
     mvc.perform(get("/api/admin/points").with(as(student, "TUTOR"))).andExpect(status().isForbidden());
     mvc.perform(get("/admin/points").with(as(admin, "ADMIN"))).andExpect(status().isOk());
     mvc.perform(get("/api/admin/points").with(as(admin, "ADMIN"))).andExpect(status().isOk());
+    for (String path : List.of("/admin/charges", "/api/admin/points/charges")) {
+      mvc.perform(get(path).with(as(student, "TUTOR"))).andExpect(status().is4xxClientError());
+      mvc.perform(get(path).with(as(admin, "ADMIN"))).andExpect(status().isOk());
+    }
     mvc.perform(post("/api/points/charges").with(as(student, "STUDENT")).contentType("application/json")
         .content("{\"amount\":500,\"depositor\":\"견본\",\"guardianOk\":true}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
   }

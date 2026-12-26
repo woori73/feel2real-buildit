@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,6 +38,12 @@ public class PointController {
   @Value("${app.home.bank-transfer-public:false}")
   private boolean bankPublic;
 
+  /** 카드 결제 모듈. 없거나 꺼져 있으면 「카드로 충전」이 보이지 않는다. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PointCardPay card;
+
+  public record CardStart(int amount, boolean guardianOk) {}
+
   public record Charge(int amount, String depositor, boolean guardianOk) {}
 
   public record Refund(long userId, int amount, String requestId) {}
@@ -53,6 +60,7 @@ public class PointController {
     model.addAttribute("debt", "debt".equals(from)); // 채무조정 회원 앱에서 열면 충전과 내역만 보인다
     model.addAttribute("teacher", !"STUDENT".equals(me.role()));
     model.addAttribute("bank", bankPublic ? HomeBankTransfer.CURRENT : null);
+    model.addAttribute("card", cardReady());
     model.addAttribute("invitePath", invites.mine(me.userId()).path());
     model.addAttribute("subjects", PointService.SUBJECTS);
     model.addAttribute("terms", PointService.TERMS);
@@ -74,6 +82,18 @@ public class PointController {
   public Map<String, Object> charge(@AuthenticationPrincipal AuthenticatedPrincipal me, @RequestBody Charge body) {
     points.requestCharge(me.userId(), body.amount(), body.depositor(), body.guardianOk());
     return Map.of("ok", true);
+  }
+
+  /** 카드 충전 시작. 결제가 승인되면 서버가 바로 충전한다. */
+  @PostMapping("/api/points/card")
+  @ResponseBody
+  public Map<String, Object> startCard(@AuthenticationPrincipal AuthenticatedPrincipal me, @RequestBody CardStart body) {
+    if (!cardReady()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "카드 충전은 아직 준비 중입니다.");
+    return Map.of("url", card.startPath(points.startCard(me.userId(), body.amount(), body.guardianOk())));
+  }
+
+  private boolean cardReady() {
+    return card != null && card.ready();
   }
 
   @PostMapping("/api/points/charges/{id}/cancel")
@@ -139,6 +159,28 @@ public class PointController {
   @ResponseBody
   public ResponseEntity<Map<String, Object>> all() {
     return fresh(points.adminOverview());
+  }
+
+  /** 코디 운영자 앱 「회원 충전」(원장 지시 2026-12-26): 기다리는 신청만 보이고, 누르면 바로 들어간다. */
+  @GetMapping("/admin/charges")
+  public String chargePage() {
+    return "admin/charges";
+  }
+
+  @GetMapping("/api/admin/points/charges")
+  @ResponseBody
+  public ResponseEntity<Map<String, Object>> waitingCharges() {
+    return fresh(Map.of("charges", points.waitingCharges(), "cards", points.paidCards()));
+  }
+
+  /** 카드 결제 취소(전액). 카드 회사에서 취소된 뒤에 포인트를 뺀다. */
+  @PostMapping("/api/admin/points/cards/{id}/cancel")
+  @ResponseBody
+  public Map<String, Object> cancelCard(@PathVariable("id") long id) {
+    if (card == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "카드 결제가 꺼져 있습니다.");
+    points.requireCardRefundable(id);
+    if (!card.cancel(id)) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "카드 취소를 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+    return Map.of("ok", true);
   }
 
   @PostMapping("/api/admin/points/charges/{id}/{answer:received|canceled}")

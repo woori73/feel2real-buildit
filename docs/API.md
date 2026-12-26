@@ -11,6 +11,9 @@
 
 관리자(ADMIN):
 - `GET /admin/points` 화면. `GET /api/admin/points` → `{charges[], exams[], products[], members[], entries[]}`
+- `GET /admin/charges` 화면(코디 운영자 앱 「회원 충전」, ADMIN). `GET /api/admin/points/charges` → `{charges:[{id, loginId, amount, depositor, at}], cards:[{id, loginId, amount, at}]}`(입금 확인을 기다리는 신청, 카드로 저절로 충전된 최근 20건)
+- `POST /api/points/card {amount, guardianOk}` → `{url}` 카드 충전 시작. 결제 모듈이 없거나 꺼져 있으면 503. 승인되면 서버가 바로 충전한다.
+- `POST /api/admin/points/cards/{id}/cancel` 카드 결제 전액 취소(쓴 포인트가 있으면 400)
 - `POST /api/admin/points/charges/{id}/received|canceled`
 - `POST /api/admin/points/exams/{id}/accept` · `/reject {reply}` · `GET /api/admin/points/files/{id}`
 - `POST /api/admin/points/refunds {userId, amount, requestId}` · `POST /api/admin/points/products`(multipart `title, questionCount, price?, audience?(STUDENT·TEACHER), kind?, grade?(7~12), subject?, book?, unit?, file, answerFile?` — 값을 비우면 문항 × 150, 숨긴 채로 들어감) · `POST …/products/{id}/price {price}` · `POST /api/admin/points/products/{id}/visible {visible}`

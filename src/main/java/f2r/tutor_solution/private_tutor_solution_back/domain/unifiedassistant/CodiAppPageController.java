@@ -52,6 +52,7 @@ class CodiAppPageController {
         return "codi_member_consent";
       }
     }
+    model.addAttribute("operator", "ADMIN".equals(principal.role())); // 「회원 충전」 단추
     model.addAttribute("kakaoKey", kakaoKey.strip());
     model.addAttribute("lgPilot", f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ.pilotAcademy(workspace));
     if (workspace == CodiAppAccess.PERSONAL) {
