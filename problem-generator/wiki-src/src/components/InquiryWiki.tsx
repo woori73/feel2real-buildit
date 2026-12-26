@@ -5,11 +5,11 @@ import '../styles/inquiry.css'
 import topics from '../data/inquiry.json'
 
 // 국어·수학·통합사회·통합과학 Wiki — 정리 글은 자체 작성(src/data/inquiry.json, 수학은 inquiry-math.json을 열 때 읽음), 교재 그림은 원장 작업 공간의 문제은행 칸에서만 읽는다.
-export type Topic = { id: string; subject: string; book: string; unit: string; title: string; line: string; points: string[]; table: string[][]; traps: string[]; ox: { text: string; right: boolean; why: string }[]; example?: { q: string; step: string; answer: string } }
+export type Topic = { id: string; subject: string; book: string; unit: string; title: string; line: string; points: string[]; table: string[][]; traps: string[]; exam?: string; ox: { text: string; right: boolean; why: string }[]; example?: { q: string; step: string; answer: string } }
 export type Drill = { id: string; topic: string; level: number; clue: string; first: string; main: { ask: string; solution: string; answer: number }; again: { ask: string; solution: string; answer: number } }
 type Figure = { bank_key: string; source_label: string; variant: { topic?: string; caption?: string; image?: string } | null }
 const ALL = topics as Topic[]
-export const SUBJECTS: [string, string][] = [['korean', '국어'], ['math', '수학'], ['science', '통합과학'], ['social', '통합사회']]
+export const SUBJECTS: [string, string][] = [['korean', '국어'], ['math', '수학'], ['science', '통합과학'], ['social', '통합사회'], ['physics', '물리학'], ['chemistry', '화학'], ['biology', '생명과학'], ['earth', '지구과학']]
 export const figureType = (subject: string) => `${SUBJECTS.find(([id]) => id === subject)?.[1]} 그림`
 
 /** 「$수식$」을 기준으로 글을 나눈다. 홀수 번째가 수식이다. */
@@ -64,6 +64,7 @@ export function TopicCard({ topic, hide, figures, drills = [] }: { topic: Topic;
     {head && <div className="inq-scroll"><table><thead><tr>{head.map((c, i) => <th key={i}><Rich text={c} /></th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => j ? <td key={j}><Line text={c} hide={hide} /></td> : <th key={j}><Rich text={c} /></th>)}</tr>)}</tbody></table></div>}
     {topic.example && <Example item={topic.example} />}
     <h3>자주 틀리는 곳</h3><ul className="inq-points inq-trap">{topic.traps.map(t => <li key={t}><Line text={t} hide={false} /></li>)}</ul>
+    {topic.exam && <><h3>시험에 나오는 꼴</h3><p className="inq-line">{topic.exam}</p></>}
     <h3>O·X로 확인</h3><ol className="inq-quiz">{topic.ox.map(o => <Quiz key={o.text} item={o} />)}</ol>
     {drills.length > 0 && <><h3>코디와 연습</h3><ol className="inq-quiz inq-drill">{drills.map(d => <DrillItem key={d.id} item={d} />)}</ol></>}
   </article>
@@ -101,7 +102,7 @@ export default function InquiryWiki({ onNavigate }: { onNavigate: (page: Page) =
         <button className="btn-ghost" disabled style={{ fontWeight: 700 }}>[국어·수학·사회·과학 Wiki]</button>
       </div>
       <h1>국어·수학·통합사회·통합과학 정리</h1>
-      <p>단원 순서로 꼭 알아야 할 내용만 모았습니다. 고1 내신과 수능 준비에 함께 씁니다.</p>
+      <p>단원 순서로 꼭 알아야 할 내용만 모았습니다. 고1 내신과 수능 준비에 함께 씁니다. 물리학·화학·생명과학·지구과학은 고2·3 내신용입니다.</p>
     </header>
     <nav className="provider-tabs" aria-label="과목">{SUBJECTS.map(([id, label]) => <button key={id} className={subject === id ? 'active' : ''} onClick={() => { setSubject(id); setUnit(''); setQ('') }}>{label}</button>)}</nav>
     <div className="inq-tools">

@@ -1334,11 +1334,11 @@ public class McpGateway {
         Map.of(), List.of()));
     var studyPart = Map.<String, Object>of("type", "object", "additionalProperties", true);
     out.add(tool("f2r_study_topic",
-        "고등 국어·수학·통합사회·통합과학 개념 정리를 찾습니다(한 줄 정리·핵심·비교표·자주 틀리는 곳·O·X)."
+        "고등 국어·수학·통합사회·통합과학과 고2·3 내신용 물리학·화학·생명과학·지구과학 개념 정리를 찾습니다(한 줄 정리·핵심·비교표·자주 틀리는 곳·O·X)."
             + " 「통합사회 롤스와 노직 정리해 줘」「확률과 통계 워크북 만들어 줘」처럼 단원 설명이나 자료를 만들 때 먼저 부르세요."
             + " query에는 작품·개념·단원 이름만 넣습니다. 비우면 단원 차례를 주고, ids로 고른 주제의 내용을 줍니다."
             + " 영어 지문은 f2r_study_pack_format을 씁니다.",
-        Map.of("query", string(), "subject", Map.of("type", "string", "enum", List.of("국어", "수학", "통합사회", "통합과학")),
+        Map.of("query", string(), "subject", Map.of("type", "string", "enum", List.of("국어", "수학", "통합사회", "통합과학", "물리학", "화학", "생명과학", "지구과학")),
             "ids", Map.of("type", "array", "items", string())), List.of()));
     out.add(tool("f2r_study_pack_format",
         "해설서·워크북·기출예상문제지를 만들기 전에 읽는 작성법과 견본입니다."

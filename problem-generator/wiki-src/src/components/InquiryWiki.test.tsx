@@ -89,6 +89,19 @@ describe('국어·수학·통합사회·통합과학 Wiki', () => {
     // then
     expect(screen.getByText('독서론')).toBeInTheDocument()
   })
+
+  it('given 과학 선택 과목, when 과목을 고르면, then 성취기준과 시험에 나오는 꼴을 갖춘 정리가 보인다', () => {
+    // given
+    const added = (topics as (Topic & { code?: string })[]).filter(t => ['physics', 'chemistry', 'biology', 'earth'].includes(t.subject))
+    stub(); render(<InquiryWiki onNavigate={() => undefined} />)
+    // when
+    fireEvent.click(screen.getByText('생명과학', { selector: 'button' }))
+    // then
+    expect(added.every(t => /^12(물리|화학|생과|지구)0\d-0\d$/.test(t.code || '') && t.exam)).toBe(true)
+    expect(new Set(added.map(t => t.code)).size).toBe(68)
+    expect(screen.getByText('바이러스와 생물')).toBeInTheDocument()
+    expect(screen.getAllByText('시험에 나오는 꼴').length).toBeGreaterThan(3)
+  })
 })
 
 describe('코디와 연습 문항', () => {

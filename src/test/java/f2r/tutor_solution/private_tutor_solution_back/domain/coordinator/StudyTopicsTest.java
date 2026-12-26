@@ -82,6 +82,21 @@ class StudyTopicsTest {
   }
 
   @Test
+  void givenScienceElective_whenSearching_thenOnlyThatSubjectIsReturned() {
+    // given
+    var asked = Map.of("물리학", "돌림힘", "화학", "평형 상수", "생명과학", "핵형 분석", "지구과학", "엘니뇨");
+
+    asked.forEach((subject, query) -> {
+      // when
+      var found = full(topics.find(query, subject, List.of()));
+
+      // then
+      assertThat(found).as(subject).isNotEmpty().allMatch(t -> subject.equals(t.path("book").asString()));
+      assertThat(found.getFirst().path("exam").asString()).isNotBlank();
+    });
+  }
+
+  @Test
   void givenUnknownWord_whenSearching_thenSaysNothingWasFound() {
     // given
     String query = "쿼카뷁";
