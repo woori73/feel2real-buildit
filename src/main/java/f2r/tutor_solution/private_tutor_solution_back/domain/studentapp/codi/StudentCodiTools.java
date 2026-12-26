@@ -96,6 +96,9 @@ public class StudentCodiTools {
   private StudentCodiTopics topics;
   @Autowired(required = false)
   private StudyPackAppExams packs;
+  /** 영어 지문 해설(passage_guide). 없으면 그 기능만 빠진다. */
+  @Autowired(required = false)
+  private StudentCodiPassages passages;
 
   public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
       TpExamRepository tpExams, ObjectMapper json) {
@@ -115,6 +118,10 @@ public class StudentCodiTools {
 
   void setTopics(StudentCodiTopics topics) {
     this.topics = topics;
+  }
+
+  void setPassages(StudentCodiPassages passages) {
+    this.passages = passages;
   }
 
   void setPacks(StudyPackAppExams packs) {
@@ -152,9 +159,11 @@ public class StudentCodiTools {
     @Override
     public List<CodiStudentModels.ToolSpec> specs() {
       var open = topics == null ? List.<String>of() : topics.subjects(studentId);
-      if (open.isEmpty()) return SPECS;
+      var books = passages == null ? List.<String>of() : passages.books(studentId);
+      if (open.isEmpty() && books.isEmpty()) return SPECS;
       var specs = new ArrayList<>(SPECS);
-      specs.add(StudentCodiTopics.spec(open));
+      if (!open.isEmpty()) specs.add(StudentCodiTopics.spec(open));
+      if (!books.isEmpty()) specs.add(StudentCodiPassages.spec(books));
       return List.copyOf(specs);
     }
 
@@ -181,6 +190,7 @@ public class StudentCodiTools {
           case ATTEMPT_REVIEW -> attemptReview(number(args, "attemptId"), number(args, "orderNo"));
           case LEARNING_RECORD -> learningRecord();
           case StudentCodiTopics.TOOL -> topic(word(args, "query", ""), word(args, "subject", ""));
+          case StudentCodiPassages.TOOL -> passage(word(args, "book", ""), word(args, "no", ""), word(args, "sentence", ""));
           case CodiStudentPhone.TOOL -> phone(args);
           default -> Map.of("error", "학생 코디에 없는 도구야.");
         };
@@ -203,6 +213,11 @@ public class StudentCodiTools {
       var found = topics.find(studentId, query, subject);
       cards.addAll(found.cards());
       return found.result();
+    }
+
+    private Map<String, Object> passage(String book, String no, String sentence) {
+      if (passages == null) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
+      return passages.find(studentId, book, no, sentence);
     }
 
     private Map<String, Object> mockExams(String status, String query) {

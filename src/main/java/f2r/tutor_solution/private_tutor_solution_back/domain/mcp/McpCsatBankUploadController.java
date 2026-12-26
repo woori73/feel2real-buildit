@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryCrossReview;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.DocumentUploadValidator;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikianalysis.service.WikiAnalysisMaterialService;
@@ -42,6 +43,7 @@ public class McpCsatBankUploadController {
   private final WikiExamOriginalService originals;
   private final WikiAnalysisMaterialService materials;
   private final FactoryCrossReview crossReview;
+  private final StudyPassages passages;
 
   @PostMapping("/mcp/csat-bank/items")
   public ResponseEntity<byte[]> items(HttpServletRequest http) throws Exception {
@@ -154,6 +156,19 @@ public class McpCsatBankUploadController {
       throw McpOAuth.error(400, e.getMessage());
     } catch (IllegalStateException e) {
       throw McpOAuth.error(503, e.getMessage());
+    }
+  }
+
+  /** 영어 지문 해설 묶음(JSON 배열)을 학생 코디가 찾아 쓰는 자료에 넣는다. 같은 책·문항은 새 내용으로 바꾼다. */
+  @PostMapping("/mcp/csat-bank/passages")
+  public ResponseEntity<?> passages(HttpServletRequest http) throws Exception {
+    var pass = adminPass(http);
+    try {
+      int saved = passages.save(body(http));
+      oauth.audit(pass.identity(), "study_passages", "csat-bank", "ALLOW", 0);
+      return ResponseEntity.ok(Map.of("saved", saved));
+    } catch (IllegalArgumentException e) {
+      throw McpOAuth.error(400, e.getMessage());
     }
   }
 

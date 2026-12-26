@@ -65,8 +65,11 @@ class McpCsatBankUploadTest {
 
   private final FactoryCrossReview crossReview = mock(FactoryCrossReview.class);
 
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages passages =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages.class);
+
   private McpCsatBankUploadController controller() {
-    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview);
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview, passages);
   }
 
   private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
@@ -324,6 +327,23 @@ class McpCsatBankUploadTest {
     var e = assertThrows(ResponseStatusException.class,
         () -> controller().crossReview(request("/mcp/csat-bank/cross-review", ticket, "text/plain", new byte[] {65}), "t"));
     assertEquals(503, e.getStatusCode().value());
+  }
+
+  @Test
+  void givenPassages_whenUploaded_thenOnlyAdminConnectionSaves() throws Exception {
+    // given
+    byte[] body = "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    when(passages.save(any())).thenReturn(3).thenThrow(new IllegalArgumentException("missing_no"));
+    String admin = tickets.issue(ADMIN);
+    // when / then
+    assertEquals(Map.of("saved", 3), controller().passages(request("/mcp/csat-bank/passages", admin, "application/json", body)).getBody());
+    var bad = assertThrows(ResponseStatusException.class,
+        () -> controller().passages(request("/mcp/csat-bank/passages", admin, "application/json", body)));
+    assertEquals(400, bad.getStatusCode().value());
+    var denied = assertThrows(ResponseStatusException.class,
+        () -> controller().passages(request("/mcp/csat-bank/passages", tickets.issue(CLAUDE), "application/json", body)));
+    assertEquals(403, denied.getStatusCode().value());
+    verify(passages, times(2)).save(any());
   }
 
   @Test
