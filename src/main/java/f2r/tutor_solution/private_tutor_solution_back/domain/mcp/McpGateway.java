@@ -7,6 +7,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReport
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiProductionUsage;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorMcpPolicy;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryCrossReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryFiles;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
@@ -1867,6 +1868,13 @@ public class McpGateway {
     return out;
   }
 
+  /** 글 인자 하나의 최대 길이. 교차 검토 글은 도구 설명대로 20만 자까지 받는다. */
+  static int maxArgumentLength(String tool, String argument) {
+    if (argument.equals("contentBase64")) return (MAX_MCP_UPLOAD / 3 + 1) * 4 + 4096;
+    if (tool.equals("f2r_pc_task_cross_review") && argument.equals("text")) return FactoryCrossReview.MAX_CHARS;
+    return 8000;
+  }
+
   private Object executeAuthenticated(McpOAuth.Identity identity, String name, JsonNode given) throws Exception {
     if (!memberMayUse(identity, name)) throw McpOAuth.error(403, "tool_not_granted");
     var definition =
@@ -1895,8 +1903,7 @@ public class McpGateway {
                   || (type.equals("array") && !value.isArray())
                   || (type.equals("integer") && !value.isIntegralNumber()))
                 throw McpOAuth.error(400, "invalid_argument_type");
-              int maximum =
-                  entry.getKey().equals("contentBase64") ? (MAX_MCP_UPLOAD / 3 + 1) * 4 + 4096 : 8000;
+              int maximum = maxArgumentLength(name, entry.getKey());
               if (value.isTextual() && value.asText().length() > maximum)
                 throw McpOAuth.error(400, "argument_too_long");
             });

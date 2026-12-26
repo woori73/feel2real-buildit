@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class FactoryCrossReview {
-  static final int MAX_CHARS = 200_000;
+  public static final int MAX_CHARS = 200_000;
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   /** 다른 AI 호출. 테스트에서 바꿔 끼운다. 돌려주는 값은 응답 본문(JSON). */
