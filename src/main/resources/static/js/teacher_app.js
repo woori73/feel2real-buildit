@@ -182,7 +182,7 @@
     setInterval(checkUpdate, 15 * 60 * 1000);
     if (document.body.dataset.teacher !== 'true') return;
     $('taBack').addEventListener('click', home);
-    $('taLinks').addEventListener('toggle', () => { if ($('taLinks').open) links().catch(e => { $('taLinkNone').textContent = e.message; }); });
+    if ($('taLinks')) $('taLinks').addEventListener('toggle', () => { if ($('taLinks').open) links().catch(e => { $('taLinkNone').textContent = e.message; }); });
     $('taPush').addEventListener('click', () => push(true).catch(e => status(e.message)));
     push(false).catch(() => { /* 알림이 안 되는 휴대폰에서도 나머지는 그대로 쓴다 */ });
     $('taPreview').addEventListener('click', async () => {

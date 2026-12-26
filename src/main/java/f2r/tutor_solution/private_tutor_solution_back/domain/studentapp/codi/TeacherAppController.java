@@ -47,12 +47,13 @@ public class TeacherAppController {
   private final AssistantRoomService rooms;
   private final long feedbackRoomId;
   private final StudentCodiHomework homework;
+  private final AcademyStaff staff;
 
   public TeacherAppController(EasyTutorAccessService access, StudentAppCodeRepository codes, EasyStudentRepository students,
       StudentCodiMessageRepository repository, StudentCodiMessages messages, StudentCodiPush push, StudentInvites invites,
       @Value("${buildit.student-codi.preview-student-id:0}") Long previewStudentId,
       AssistantRoomService rooms, @Value("${buildit.codi-app.feedback-room-id:1}") long feedbackRoomId,
-      StudentCodiHomework homework) {
+      StudentCodiHomework homework, AcademyStaff staff) {
     this.access = access;
     this.codes = codes;
     this.students = students;
@@ -64,6 +65,7 @@ public class TeacherAppController {
     this.rooms = rooms;
     this.feedbackRoomId = feedbackRoomId;
     this.homework = homework;
+    this.staff = staff;
   }
 
   public record Row(Long businessId, Long studentId, String name, String grade, long unread, boolean waiting, String last, String lastAt) {}
@@ -73,11 +75,11 @@ public class TeacherAppController {
   public ResponseEntity<Map<String, Object>> list(@AuthenticationPrincipal AuthenticatedPrincipal p) {
     var rows = new ArrayList<Row>();
     boolean preview = false;
-    for (var business : access.allowedBusinesses(p)) {
+    for (var business : staff.places(p, AcademyStaff.Right.TALK)) {
       Long id = business.businessId();
       var studentIds = codes.findByBusinessIdAndStatus(id, StudentAppCode.ACTIVE).stream().map(StudentAppCode::getStudentId).distinct().toList();
       for (EasyStudent s : students.findAllById(studentIds)) {
-        if (s.getStudentId().equals(previewStudentId)) preview = true;
+        if (business.owner() && s.getStudentId().equals(previewStudentId)) preview = true;
         var last = repository.findFirstByBusinessIdAndStudentIdOrderByMessageIdDesc(id, s.getStudentId());
         long unread = repository.countByBusinessIdAndStudentIdAndFromAcademyAndReadAtIsNull(id, s.getStudentId(), false);
         rows.add(new Row(id, s.getStudentId(), s.getName(), StudentCodiAdmissions.gradeLabel(s.getSchool(), s.getGrade() == null ? null : s.getGrade().intValue()),
@@ -119,7 +121,15 @@ public class TeacherAppController {
   public ResponseEntity<Map<String, Object>> glance(@AuthenticationPrincipal AuthenticatedPrincipal p,
       @PathVariable Long studentId, @RequestParam Long businessId) {
     requireStudent(p, businessId, studentId);
-    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(homework.glance(businessId, studentId));
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(glance(p, businessId, homework.glance(businessId, studentId)));
+  }
+
+  /** 출결 권한을 받지 못한 선생님에게는 오늘 출결을 빼고 준다. */
+  private Map<String, Object> glance(AuthenticatedPrincipal p, Long businessId, Map<String, Object> all) {
+    if (staff.places(p, AcademyStaff.Right.ATTENDANCE).stream().anyMatch(b -> b.businessId().equals(businessId))) return all;
+    var out = new java.util.LinkedHashMap<>(all);
+    out.remove("attendance");
+    return out;
   }
 
   public record Check(String result) {}
@@ -161,7 +171,7 @@ public class TeacherAppController {
   /** 매일 쓰면서 불편한 점을 비서방으로 보낸다(원장 지시 2026-12-24). 전화번호는 비서방이, 학생 이름은 여기서 가린다. */
   @PostMapping("/feedback")
   public Map<String, Boolean> feedback(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody Feedback feedback) {
-    if (access.allowedBusinesses(p).isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학원 계정만 보낼 수 있습니다.");
+    if (staff.places(p, AcademyStaff.Right.TALK).isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학원 계정만 보낼 수 있습니다.");
     String text = feedback.text() == null ? "" : feedback.text().strip();
     if (text.isEmpty() || text.length() > 1000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "1~1000자로 써 주세요.");
     rooms.postFeedback(feedbackRoomId, feedback.requestId(), "원장용 앱 의견", "[학생 앱·원장용 앱 사용 의견]\n" + hideStudents(text));
@@ -176,7 +186,7 @@ public class TeacherAppController {
   }
 
   private void requireStudent(AuthenticatedPrincipal p, Long businessId, Long studentId) {
-    access.requireAllowedBusiness(p, businessId);
+    staff.require(p, businessId, AcademyStaff.Right.TALK);
     if (codes.findByBusinessIdAndStudentIdAndStatus(businessId, studentId, StudentAppCode.ACTIVE).isEmpty()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "앱을 쓰는 학생이 아닙니다.");
     }

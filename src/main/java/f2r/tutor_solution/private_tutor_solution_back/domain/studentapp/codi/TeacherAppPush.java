@@ -1,10 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -37,7 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/tutor/easy/teacher-app/push")
 public class TeacherAppPush {
   private static final Logger log = LoggerFactory.getLogger(TeacherAppPush.class);
-  private final EasyTutorAccessService access;
+  private final AcademyStaff access;
   private final TeacherAppPushTargetRepository targets;
   private final StudentCodiPushSender sender;
   private final StudentCodiMessageRepository messages;
@@ -50,7 +48,7 @@ public class TeacherAppPush {
     this.orders = orders;
   }
 
-  public TeacherAppPush(EasyTutorAccessService access, TeacherAppPushTargetRepository targets, StudentCodiPushSender sender,
+  public TeacherAppPush(AcademyStaff access, TeacherAppPushTargetRepository targets, StudentCodiPushSender sender,
       StudentCodiMessageRepository messages, EasyStudentRepository students, TeacherAppNews news) {
     this.access = access;
     this.targets = targets;
@@ -133,6 +131,6 @@ public class TeacherAppPush {
   }
 
   private List<Long> businesses(AuthenticatedPrincipal p) {
-    return access.allowedBusinesses(p).stream().map(EasyBusinessResponse::businessId).toList();
+    return access.places(p, AcademyStaff.Right.TALK).stream().map(AcademyStaff.Place::businessId).toList();
   }
 }

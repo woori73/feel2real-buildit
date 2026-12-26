@@ -32,7 +32,7 @@
   const $ = id => document.getElementById(id);
   const tuition = document.body.dataset.kind === 'tuition';
   const status = text => { $('tdStatus').hidden = !text; $('tdStatus').textContent = text || ''; };
-  let business = null, rows = [], editing = null;
+  let business = null, owner = false, rows = [], editing = null; // owner가 아니면(권한을 받은 선생님) 학생 등록·고치기·수강료 적기를 감춘다
   async function call(method, path, body, query) {
     const q = new URLSearchParams(Object.assign({}, business ? { businessId: business } : {}, tuition && $('tdMonth').value ? { month: $('tdMonth').value } : {}, query));
     let res;
@@ -55,6 +55,7 @@
   function who(r, small) {
     const box = make('div', 'td-who');
     box.append(make('strong', '', r.name), make('small', '', small));
+    if (!owner) return box;
     const edit = make('button', 'na-link', '고치기');
     edit.type = 'button'; edit.setAttribute('aria-label', r.name + ' 고치기');
     edit.addEventListener('click', () => openForm(r));
@@ -80,7 +81,7 @@
     const li = make('li', 'td-row'), acts = make('div', 'td-acts');
     if (r.state !== 'PAID') acts.append(r.fee > 0
       ? act(r.paid > 0 ? '나머지 냈어요' : '냈어요', false, () => press(li, () => call('POST', '/tuition/' + r.studentId + '/paid')))
-      : act('수강료 적기', false, () => openForm(r)));
+      : owner ? act('수강료 적기', false, () => openForm(r)) : '원장님이 수강료를 적으면 누를 수 있어요.');
     else if (r.canUndo) acts.append(act('취소', false, () => { if (confirm(r.name + ' 수강료를 안 낸 것으로 되돌릴까요?')) press(li, () => call('DELETE', '/tuition/' + r.studentId + '/paid')); }));
     li.append(who(r, tuitionLine(r)), acts);
     return li;
@@ -91,7 +92,7 @@
     $('tdOthers').replaceChildren(...rest.map(tuition ? tuitionRow : attendanceRow));
     $('tdRest').hidden = !rest.length;
     $('tdRestTitle').textContent = (tuition ? '낸 학생 ' : '다른 학생 ') + rest.length + '명';
-    $('tdSum').textContent = rows.length ? (tuition ? tuitionSum(rows) : attendanceSum(rows)) : '아직 등록한 학생이 없어요. 아래에서 등록해 주세요.';
+    $('tdSum').textContent = rows.length ? (tuition ? tuitionSum(rows) : attendanceSum(rows)) : owner ? '아직 등록한 학생이 없어요. 아래에서 등록해 주세요.' : '아직 등록한 학생이 없어요.';
   }
   const load = async () => { rows = await call('GET', tuition ? '/tuition' : '/attendance'); draw(); };
   /** 고치기: 출결 화면은 이름·학교·학년, 수납 화면은 수강료만 고친다. 새 학생은 모두 적는다. */
@@ -126,16 +127,17 @@
     if (tuition) { $('tdMonth').value = now.toISOString().slice(0, 7); $('tdWhen').textContent = '이번 달 수강료'; }
     else $('tdWhen').textContent = (now.getUTCMonth() + 1) + '월 ' + now.getUTCDate() + '일 ' + '일월화수목금토'[now.getUTCDay()] + '요일';
     let list;
-    try { list = await call('GET', '/businesses'); }
+    try { list = await call('GET', '/businesses', null, { tuition }); }
     catch (e) { if (e.status !== 403) throw e; list = []; }
     if (!list.length) { $('tdNoAcademy').hidden = false; return; }
-    business = list[0].businessId;
+    const pick = b => { business = b.businessId; owner = b.owner; $('tdAdd').hidden = !owner; };
+    pick(list[0]);
+    $('tdBusiness').addEventListener('change', () => { closeForm(); pick(list.find(b => b.businessId === Number($('tdBusiness').value))); load().catch(e => status(e.message)); });
     $('tdBusiness').hidden = list.length < 2;
     $('tdBusiness').replaceChildren(...list.map(b => new Option(b.name, b.businessId)));
     $('tdBody').hidden = false;
     await load();
   }
-  $('tdBusiness').addEventListener('change', () => { business = Number($('tdBusiness').value); closeForm(); load().catch(e => status(e.message)); });
   if (tuition) $('tdMonth').addEventListener('change', () => { $('tdWhen').textContent = Number($('tdMonth').value.slice(5)) + '월 수강료'; load().catch(e => status(e.message)); });
   $('tdAdd').addEventListener('click', () => openForm(null));
   $('tdCancel').addEventListener('click', closeForm);

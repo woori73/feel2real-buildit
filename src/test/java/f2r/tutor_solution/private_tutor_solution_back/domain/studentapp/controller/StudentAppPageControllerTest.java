@@ -2,6 +2,9 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.control
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.springframework.mock.web.MockHttpServletRequest;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.AcademyStaff;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.TeacherAppNews;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -107,5 +110,20 @@ class StudentAppPageControllerTest {
     var controller = new StudentAppPageController(null, NEWS);
     // when / then
     assertThat(controller.mistypedStudent()).isEqualTo("redirect:/student");
+  }
+
+  @Test
+  @DisplayName("given 출결만 받은 선생님 when 출결·수납 화면을 열면 then 출결만 열리고 수납은 첫 화면으로 간다")
+  void teacherDayFollowsRights() {
+    // given
+    var teacher = new AuthenticatedPrincipal(7L, "t", "TUTOR", null);
+    var staff = org.mockito.Mockito.mock(AcademyStaff.class);
+    org.mockito.Mockito.when(staff.menu(teacher)).thenReturn(new AcademyStaff.Menu(false, true, false));
+    var controller = new StudentAppPageController(null, NEWS);
+    controller.setStaff(staff);
+    // when / then
+    assertThat(controller.teacherDay(teacher, new MockHttpServletRequest("GET", "/teacher/attendance"), new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("student/teacher_day");
+    assertThat(controller.teacherDay(teacher, new MockHttpServletRequest("GET", "/teacher/tuition"), new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/teacher");
+    assertThat(controller.teacherDay(null, new MockHttpServletRequest("GET", "/teacher/attendance"), new MockHttpServletResponse(), new ExtendedModelMap())).isEqualTo("redirect:/teacher");
   }
 }

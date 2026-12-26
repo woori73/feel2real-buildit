@@ -45,7 +45,7 @@ class ScreenCatalogueCoverageTest {
         "/lms/*/courses/*", "/lms/*/cart", "/lms/*/checkout", "/download/codi", "/download/codi-pc", "/download/newstart", "/download/newstart-hands"))
       ALLOWED.put(p, publicPage);
     for (String p : List.of("/register", "/signin/**", "/account/password-change", "/admin/login", "/auth/**",
-        "/mcp/oauth/authorize", "/s/**", "/codi/agent/connect", "/codi/agent/**", "/admin/sns/accounts/callback",
+        "/mcp/oauth/authorize", "/s/**", "/t/*", "/codi/agent/connect", "/codi/agent/**", "/admin/sns/accounts/callback",
         "/admin/newstart/cafe/callback", "/pay/**", "/parent-notices/read/*", "/hit-reports/share/*", "/r/*", "/i/*"))
       ALLOWED.put(p, auth);
     for (String p : List.of("/tutor/lesson/*", "/tutor/lessons/*/students", "/tutor/academy/posts/*", "/dashboard/student-invites/*",

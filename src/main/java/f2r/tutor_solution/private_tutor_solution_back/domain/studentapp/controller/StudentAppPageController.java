@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.AcademyStaff;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.TeacherAppNews;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,12 @@ public class StudentAppPageController {
   private final String kakaoKey;
   private final TeacherAppNews news;
   private SchoolOrders orders;
+  private AcademyStaff staff;
+
+  @Autowired(required = false)
+  void setStaff(AcademyStaff staff) {
+    this.staff = staff;
+  }
 
   @Autowired(required = false)
   void setOrders(SchoolOrders orders) {
@@ -62,6 +69,7 @@ public class StudentAppPageController {
     if (p == null && app) return "redirect:/?login=required&returnUrl=%2Fteacher%3Fapp%3D1";
     model.addAttribute("teacher", teacher);
     model.addAttribute("signedIn", p != null);
+    model.addAttribute("menu", menu(teacher ? p : null));
     model.addAttribute("news", news.current().orElse(null));
     model.addAttribute("orders", orders != null && p != null && "ADMIN".equals(p.role()) ? orders.waitingCount() : 0);
     return "student/teacher";
@@ -72,8 +80,15 @@ public class StudentAppPageController {
   public String teacherDay(@AuthenticationPrincipal AuthenticatedPrincipal p, HttpServletRequest request, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "private, no-store");
     if (p == null || !("ADMIN".equals(p.role()) || "TUTOR".equals(p.role()))) return "redirect:/teacher";
-    model.addAttribute("tuition", request.getRequestURI().endsWith("/tuition"));
+    boolean tuition = request.getRequestURI().endsWith("/tuition");
+    if (tuition ? !menu(p).tuition() : !menu(p).attendance()) return "redirect:/teacher";
+    model.addAttribute("tuition", tuition);
     return "student/teacher_day";
+  }
+
+  /** 초대받은 선생님에게는 원장이 켠 단추만 보인다. 장부는 원장만. */
+  private AcademyStaff.Menu menu(AuthenticatedPrincipal p) {
+    return staff == null || p == null ? new AcademyStaff.Menu(true, true, true) : staff.menu(p);
   }
 
   /** 원장 화면 주소와 섞어 친 때(2026-12-23 실제로 404가 났다)도 학생 앱으로 보낸다. */

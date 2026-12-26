@@ -10,10 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
-import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTutorAccessService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,7 +26,7 @@ class TeacherAppPushTest {
   private static final String PHONE = "https://web.push.apple.com/abc";
   private static final LocalDateTime NOW = LocalDateTime.parse("2026-12-24T22:30:00");
   private final AuthenticatedPrincipal teacher = new AuthenticatedPrincipal(7L, "owner", "TUTOR", null);
-  private final EasyTutorAccessService access = mock(EasyTutorAccessService.class);
+  private final AcademyStaff access = mock(AcademyStaff.class);
   private final TeacherAppPushTargetRepository targets = mock(TeacherAppPushTargetRepository.class);
   private final StudentCodiPushSender sender = mock(StudentCodiPushSender.class);
   private final StudentCodiMessageRepository messages = mock(StudentCodiMessageRepository.class);
@@ -38,7 +36,7 @@ class TeacherAppPushTest {
 
   @BeforeEach
   void teacherOfOneAcademy() {
-    when(access.allowedBusinesses(teacher)).thenReturn(List.of(new EasyBusinessResponse(3L, "A", "학원")));
+    when(access.places(teacher, AcademyStaff.Right.TALK)).thenReturn(List.of(new AcademyStaff.Place(3L, "학원", true)));
     when(sender.send(anyString())).thenReturn(201);
   }
 
@@ -80,7 +78,7 @@ class TeacherAppPushTest {
   void givenBadAddressOrFailedRingOrNoAcademy_whenTurningOn_thenNothingIsSaved() {
     // given
     var stranger = new AuthenticatedPrincipal(8L, "x", "TUTOR", null);
-    when(access.allowedBusinesses(stranger)).thenReturn(List.of());
+    when(access.places(stranger, AcademyStaff.Right.TALK)).thenReturn(List.of());
     when(sender.send(PHONE)).thenReturn(0);
     // when / then
     assertThatThrownBy(() -> api.on(teacher, new TeacherAppPush.Phone("https://evil.example/x", true))).isInstanceOf(IllegalArgumentException.class);

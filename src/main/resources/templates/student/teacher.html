@@ -18,7 +18,7 @@
   <script defer src="/js/student_codi.js?v=20261225-member"></script>
   <link rel="stylesheet" href="/css/student_link.css?v=1">
   <script defer src="/js/student_link.js?v=2"></script>
-  <script defer src="/js/teacher_app.js?v=20261226-menu"></script>
+  <script defer src="/js/teacher_app.js?v=20261226-staff"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
   <style>.sc-fold { margin-top: 12px; } .sc-fold summary { min-height: 48px; padding: 0 16px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; } .sc-fold summary::-webkit-details-marker { display: none; } .sc-fold summary::after { content: '▾'; color: var(--na-sub); } .sc-fold[open] summary { margin-bottom: 10px; } .sc-fold[open] summary::after { content: '▴'; } .sc-find { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; } #taLinkList .sl-box { padding: 12px 4px 4px; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
@@ -26,7 +26,7 @@
 <body class="na-body" th:data-teacher="${teacher}">
 <header class="na-top sc-top">
   <span class="sc-brand"><img class="sc-avatar" src="/img/agents/codi/idle.webp" alt="코디" width="44" height="44"><img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="20" height="20"></span>
-  <div><h1>F2R 학원 코디</h1><p>원장용</p></div>
+  <div><h1>F2R 학원 코디</h1><p th:text="${menu == null or menu.owner ? '원장용' : '선생님용'}">원장용</p></div>
   <button type="button" class="sc-update" id="taUpdate" hidden>새 버전 · 업데이트</button>
 </header>
 <main class="na-main sc-main">
@@ -54,9 +54,9 @@
       <a class="na-card" id="taNoAcademy" href="/tutor/academy/setup" hidden style="display:block;margin-bottom:12px;padding:12px 16px;color:inherit;text-decoration:none"><b>학원 이름 등록하기 ›</b><br>등록하면 학생과 장부를 쓸 수 있어요.</a>
       <h2 class="sc-h">학원 일</h2>
       <nav class="sc-tiles" id="taMenu" style="grid-template-columns:repeat(3,minmax(0,1fr))" aria-label="학원 일">
-        <a class="sc-tile" id="taAttendance" href="/teacher/attendance"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>출결</span></a>
-        <a class="sc-tile" id="taTuition" href="/teacher/tuition"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>수납</span></a>
-        <a class="sc-tile" href="/ledger"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M9 9h6M9 13h6"/></svg><span>장부</span></a>
+        <a class="sc-tile" id="taAttendance" th:if="${menu.attendance}" href="/teacher/attendance"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>출결</span></a>
+        <a class="sc-tile" id="taTuition" th:if="${menu.tuition}" href="/teacher/tuition"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>수납</span></a>
+        <a class="sc-tile" th:if="${menu.owner}" href="/ledger"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M9 9h6M9 13h6"/></svg><span>장부</span></a>
         <a class="sc-tile" href="/library"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>자료실</span></a>
         <a class="sc-tile" href="/library#order"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg><span>제작 의뢰</span></a>
         <a class="sc-tile" href="/codi"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-5 4z"/><path d="M9 10h6"/></svg><span>코디</span></a>
@@ -70,7 +70,8 @@
       </div>
       <a class="na-card" th:if="${orders != null and orders > 0}" href="/admin/points#orders" style="display:block;margin-top:12px;padding:12px 16px;color:inherit;text-decoration:none"><b th:text="|새 예상문제 의뢰 ${orders}건|"></b> ›</a>
       <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
-      <details class="sc-fold" id="taLinks"><summary>학생에게 앱 링크 보내기</summary>
+      <a class="na-card" id="taStaff" th:if="${menu.owner}" href="/teacher/staff" style="display:flex;justify-content:space-between;margin-top:12px;padding:12px 16px;color:inherit;text-decoration:none"><b>선생님 초대·권한</b><span aria-hidden="true">›</span></a>
+      <details class="sc-fold" id="taLinks" th:if="${menu.owner}"><summary>학생에게 앱 링크 보내기</summary>
         <input type="search" class="sc-find" id="taLinkFind" autocomplete="off" aria-label="학생 이름 찾기" placeholder="학생 이름 찾기">
         <p class="sc-none" id="taLinkNone" role="status">학생을 불러오고 있어요…</p>
         <ul class="sc-cards" id="taLinkList"></ul>

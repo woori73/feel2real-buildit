@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -38,11 +39,13 @@ class TeacherAppControllerTest {
   private final StudentInvites invites = mock(StudentInvites.class);
   private final AssistantRoomService rooms = mock(AssistantRoomService.class);
   private final StudentCodiHomework homework = mock(StudentCodiHomework.class);
-  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L, homework);
+  private final AcademyStaff staff = mock(AcademyStaff.class);
+  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L, homework, staff);
 
   @BeforeEach
   void academyWithTwoAppStudents() {
     when(access.allowedBusinesses(owner)).thenReturn(List.of(new EasyBusinessResponse(3L, "A", "학원")));
+    when(staff.places(org.mockito.ArgumentMatchers.eq(owner), any())).thenReturn(List.of(new AcademyStaff.Place(3L, "학원", true)));
     var codeList = List.of(code(4L), code(50L));
     when(codes.findByBusinessIdAndStatus(3L, "ACTIVE")).thenReturn(codeList);
     for (long id : List.of(4L, 50L)) when(codes.findByBusinessIdAndStudentIdAndStatus(3L, id, "ACTIVE")).thenReturn(List.of(codeList.getFirst()));
@@ -95,7 +98,7 @@ class TeacherAppControllerTest {
   @Test
   void givenOtherAcademyOrUnknownStudent_whenReadingOrSending_thenRefused() {
     // given
-    when(access.requireAllowedBusiness(owner, 9L)).thenThrow(new AccessDeniedException("no"));
+    doThrow(new AccessDeniedException("no")).when(staff).require(owner, 9L, AcademyStaff.Right.TALK);
     // when / then
     assertThatThrownBy(() -> api.thread(owner, 4L, 9L)).isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> api.send(owner, 77L, 3L, new StudentCodiMessages.Send("x"))).isInstanceOf(ResponseStatusException.class);
@@ -166,5 +169,14 @@ class TeacherAppControllerTest {
     var rows = (List<TeacherAppController.Row>) api.list(owner).getBody().get("students");
     // then
     assertThat(rows).filteredOn(TeacherAppController.Row::waiting).extracting(TeacherAppController.Row::studentId).containsExactly(4L);
+  }
+
+  @Test
+  void givenTeacherWithoutAttendanceRight_whenGlancing_thenTodayAttendanceIsLeftOut() {
+    // given
+    when(homework.glance(3L, 4L)).thenReturn(java.util.Map.of("homework", java.util.Map.of(), "attendance", List.of("등원")));
+    when(staff.places(owner, AcademyStaff.Right.ATTENDANCE)).thenReturn(List.of());
+    // when / then
+    assertThat(api.glance(owner, 4L, 3L).getBody()).containsOnlyKeys("homework");
   }
 }

@@ -21,3 +21,15 @@
 .td-form [hidden] { display: none; }
 .td-pair { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
 .td-list { margin-bottom: 14px; }
+/* 선생님 초대·권한 */
+.ts-pick { width: 100%; min-height: 48px; margin-bottom: 12px; padding: 0 12px; border: 1px solid var(--na-field); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; }
+.ts-switch { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border-top: 1px solid var(--na-line); cursor: pointer; }
+.ts-switch input { appearance: none; position: relative; width: 52px; height: 30px; margin: 0; border-radius: 15px; background: #8a96a3; cursor: pointer; transition: background .15s; }
+.ts-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.ts-switch input:checked { background: var(--na-accent); }
+.ts-switch input:checked::after { transform: translateX(22px); }
+.ts-switch input:focus-visible { outline: 3px solid var(--na-focus); outline-offset: 2px; }
+.ts-box { margin-top: 8px; }
+.tj-card { margin-top: 24px; padding: 24px 20px; text-align: center; }
+.tj-card h1 { margin: 12px 0 8px; font-size: 1.25rem; word-break: keep-all; }
+.tj-card .na-link { display: inline-flex; min-height: 48px; align-items: center; margin-top: 8px; }

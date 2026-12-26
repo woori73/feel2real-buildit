@@ -11,5 +11,7 @@ public interface TeacherAppPushTargetRepository extends JpaRepository<TeacherApp
   @Query(value = "SELECT t.* FROM teacher_app_push t JOIN users u ON u.user_id=t.user_id WHERE u.role='ADMIN'", nativeQuery = true)
   List<TeacherAppPushTarget> findAdmins();
 
+  void deleteByUserIdAndBusinessId(Long userId, Long businessId);
+
   List<TeacherAppPushTarget> findByEndpointHash(String endpointHash);
 }

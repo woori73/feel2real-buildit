@@ -62,7 +62,7 @@ class AcademyDayMySqlTest {
     provisioning.ensureForOwner(tutor.getUserId());
     var p = new AuthenticatedPrincipal(tutor.getUserId(), id, "TUTOR", null);
     signIn(p);
-    return new Owner(p, day.businesses(p).getFirst().businessId());
+    return new Owner(p, day.businesses(p, false).getFirst().businessId());
   }
 
   static void signIn(AuthenticatedPrincipal p) {
