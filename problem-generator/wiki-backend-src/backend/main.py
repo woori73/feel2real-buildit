@@ -1489,12 +1489,16 @@ def open_exam_material_body(material_id: int):
 
 
 @app.delete('/api/exam-materials/{material_id}', status_code=204)
-def delete_exam_material(material_id: int):
+def delete_exam_material(material_id: int, title: str | None = None):
     """자료 1건 삭제. get_db()가 이미 현재 workspace의 DB로 라우팅되므로 다른 workspace 자료는
-    애초에 이 id로 조회되지 않는다(다른 학교/학년/시험 자료도 UI가 현재 Context만 노출한다)."""
+    애초에 이 id로 조회되지 않는다(다른 학교/학년/시험 자료도 UI가 현재 Context만 노출한다).
+    title을 함께 주면(화면 없이 번호로 지우는 경로) 제목이 같은 학습자료(SCHOOL_PRINT)만 지운다."""
     with get_db() as conn:
-        if not conn.execute('SELECT 1 FROM exam_material_sets WHERE id=?', (material_id,)).fetchone():
+        row = conn.execute('SELECT title, material_type FROM exam_material_sets WHERE id=?', (material_id,)).fetchone()
+        if not row:
             raise HTTPException(status_code=404, detail='자료를 찾지 못했습니다.')
+        if title is not None and (row['title'] != title or row['material_type'] != 'SCHOOL_PRINT'):
+            raise HTTPException(status_code=409, detail='제목이 같은 학습자료만 지울 수 있습니다.')
         conn.execute('DELETE FROM exam_material_sets WHERE id=?', (material_id,))
     return Response(status_code=204)
 

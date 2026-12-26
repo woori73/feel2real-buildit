@@ -50,6 +50,16 @@ class CsatBankTicketPathSecurityTest {
       return "orders";
     }
 
+    @GetMapping("/mcp/csat-bank/library")
+    String library() {
+      return "library";
+    }
+
+    @PostMapping({"/mcp/csat-bank/library/{id}/remove", "/mcp/csat-bank/exam-materials/{id}/remove"})
+    String remove(@PathVariable long id) {
+      return "remove";
+    }
+
     @PostMapping("/mcp/csat-bank/school-orders/{id}/results")
     String results(@PathVariable long id) {
       return "results";
@@ -63,6 +73,15 @@ class CsatBankTicketPathSecurityTest {
       // when / then
       mockMvc.perform(post("/mcp/csat-bank/" + kind)).andExpect(status().isOk());
     }
+  }
+
+  @Test
+  void givenNoLogin_whenRemovePaths_thenReachController() throws Exception {
+    // given: 로그인 쿠키 없이 업로드 표만 가진 목록 보기·지우기
+    // when / then
+    mockMvc.perform(get("/mcp/csat-bank/library")).andExpect(status().isOk());
+    mockMvc.perform(post("/mcp/csat-bank/library/3/remove")).andExpect(status().isOk());
+    mockMvc.perform(post("/mcp/csat-bank/exam-materials/3/remove")).andExpect(status().isOk());
   }
 
   @Test

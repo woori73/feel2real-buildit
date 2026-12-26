@@ -62,6 +62,21 @@ public class McpSchoolOrderController {
     return Map.of("id", id);
   }
 
+  /** 자료실 목록(숨긴 것 포함). 지울 자료의 번호와 제목을 확인할 때 쓴다. */
+  @GetMapping("/mcp/csat-bank/library")
+  public ResponseEntity<List<Map<String, Object>>> products(HttpServletRequest http) {
+    admin(http, "library_read");
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(points.products());
+  }
+
+  /** 옛 자료 하나를 지운다. 숨겨져 있고 받은 회원이 없고 제목이 같을 때만 지워지고, 아니면 409. */
+  @PostMapping("/mcp/csat-bank/library/{id}/remove")
+  public Map<String, Object> remove(HttpServletRequest http, @PathVariable("id") long id, @RequestParam String title) {
+    admin(http, "library_remove");
+    points.removeProduct(id, title);
+    return Map.of("ok", true);
+  }
+
   @ExceptionHandler(ResponseStatusException.class)
   public ResponseEntity<Map<String, Object>> error(ResponseStatusException e) {
     return ResponseEntity.status(e.getStatusCode()).header(HttpHeaders.CACHE_CONTROL, "private, no-store")

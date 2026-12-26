@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
  * 자료 등록(기출·기출 분석·학습자료)만 부르는 전달기.
  *
  * <p>제작소 작업 열쇠 경로({@link CsatBankAgentController})와 MCP 업로드 표 경로가 함께 쓴다. 부른 사람의 신원을
- * 서명해 넘기고, 쓰기 권한(원장 작업 공간)은 Wiki가 판단한다. 다른 Wiki 경로·지우기는 열지 않는다.
+ * 서명해 넘기고, 쓰기 권한(원장 작업 공간)은 Wiki가 판단한다. 지우기는 제목이 같은 학습자료 하나만 되고, 다른 Wiki 경로는 열지 않는다.
  */
 @Component
 public class CsatBankWiki {
@@ -71,7 +71,7 @@ public class CsatBankWiki {
 
   static final java.util.Set<String> MATERIAL_TYPES = java.util.Set.of("PAST_EXAM", "EXAM_ANALYSIS", "SCHOOL_PRINT");
 
-  /** 기출·기출 분석·학습자료 파일 한 개를 내신 Wiki에 새 자료로 등록한다. 고치기·지우기는 없다. */
+  /** 기출·기출 분석·학습자료 파일 한 개를 내신 Wiki에 새 자료로 등록한다. 고치기는 없다. */
   public ResponseEntity<byte[]> examMaterial(ExamMaterial m, byte[] file, AuthenticatedPrincipal p) throws Exception {
     if (!MATERIAL_TYPES.contains(m.type()))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_material_type");
@@ -80,6 +80,17 @@ public class CsatBankWiki {
     String boundary = "exammaterial" + java.util.UUID.randomUUID().toString().replace("-", "");
     return send(build("POST", "/api/exam-materials", "multipart/form-data; boundary=" + boundary,
         wrapMaterial(boundary, m, file), p));
+  }
+
+  /** 학습자료(SCHOOL_PRINT) 하나를 지운다. 제목과 종류가 맞는지는 Wiki가 지우기 직전에 확인한다. */
+  public ResponseEntity<byte[]> removeExamMaterial(long id, String title, AuthenticatedPrincipal p) throws Exception {
+    if (title == null || title.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "title_required");
+    return send(removeRequest(id, title, p));
+  }
+
+  HttpRequest removeRequest(long id, String title, AuthenticatedPrincipal p) {
+    return build("DELETE", "/api/exam-materials/" + id + "?title=" + URLEncoder.encode(title, StandardCharsets.UTF_8),
+        MediaType.APPLICATION_JSON_VALUE, new byte[0], p);
   }
 
   /** 시험 Context 필드와 원본 파일을 Wiki가 받는 multipart 본문으로 만든다. */

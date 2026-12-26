@@ -90,6 +90,16 @@ public class McpCsatBankUploadController {
     return out;
   }
 
+  /** 내신 Wiki의 옛 학습자료(SCHOOL_PRINT) 하나를 지운다. 제목이 같을 때만 지워지고, 기출은 지우지 않는다. */
+  @PostMapping("/mcp/csat-bank/exam-materials/{id}/remove")
+  public ResponseEntity<byte[]> removeExamMaterial(HttpServletRequest http, @PathVariable("id") long id, @RequestParam String title)
+      throws Exception {
+    var pass = adminPass(http);
+    var out = wiki.removeExamMaterial(id, title, pass.identity().principal());
+    oauth.audit(pass.identity(), "wiki_exam_material_remove", "exam-materials", out.getStatusCode().is2xxSuccessful() ? "ALLOW" : "DENY", 0);
+    return out;
+  }
+
   /** 모의고사 위키 자료(문제지·정답지·해설) 파일 하나를 등록한다. 관리자 화면의 등록과 같고, 관리자 연결만 쓴다. */
   @PostMapping("/mcp/csat-bank/exam-originals")
   public ResponseEntity<?> examOriginal(

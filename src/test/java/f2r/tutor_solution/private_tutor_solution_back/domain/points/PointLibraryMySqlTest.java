@@ -146,6 +146,26 @@ class PointLibraryMySqlTest {
   }
 
   @Test
+  void 숨겨져_있고_받은_회원이_없고_제목이_같은_자료만_지운다() throws Exception {
+    // given
+    long old = item("STUDENT", 0, null);
+    long shown = item("STUDENT", 0, null);
+    long owned = item("STUDENT", 0, null);
+    points.showProduct(shown, true);
+    points.showProduct(owned, true);
+    points.buy(student, owned);
+    points.showProduct(owned, false);
+    // when / then
+    assertThatThrownBy(() -> points.removeProduct(old, "다른 제목")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.removeProduct(shown, "견본 학습지")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.removeProduct(owned, "견본 학습지")).isInstanceOf(ResponseStatusException.class);
+    points.removeProduct(old, "견본 학습지");
+    assertThat(points.products()).extracting(p -> ((Number) p.get("id")).longValue()).contains(shown, owned).doesNotContain(old);
+    mvc.perform(get("/mcp/csat-bank/library")).andExpect(status().isUnauthorized());
+    mvc.perform(post("/mcp/csat-bank/library/" + shown + "/remove").param("title", "견본 학습지")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void 문항_수도_값도_없거나_PDF가_아니면_넣지_않는다() {
     // given
     var empty = new PointService.Item("견본", 0, null, "STUDENT", null, null, null, null, null);
