@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
+const { browserKind, fundAnswer, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
 const student = require('../../main/resources/static/js/student_codi.js');
 
 test('given 재원생 앱 비서 목록 when 회원 앱과 견주면 then 설치 링크가 모두 같다', () => {
@@ -78,4 +78,32 @@ test('given 1월 10일까지 평일 9~18시 when 새출발기금을 누르면 th
   assert.match(at('2026-12-31T18:00:00'), /1월 4일\(월\)/); // 1월 1일은 쉬는 날, 2·3일은 주말
   assert.match(at('2027-01-08T19:00:00'), /1월 11일\(월\)/);
   assert.equal(at('2027-01-11T03:00:00'), '');
+});
+
+test('given 많이 묻는 질문 when 누르면 then AI에게 묻지 않고 정해 둔 답이 펼쳐진다', () => {
+  // given
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../main/resources/templates/codi_member_home.html'), 'utf8');
+  const faq = page.slice(page.indexOf('<h2>많이 묻는 질문</h2>'), page.indexOf('지난 대화'));
+  // when / then
+  assert.equal((faq.match(/<details class="cmh-faq"/g) || []).length, 4);
+  assert.doesNotMatch(faq, /cmh-ask|data-ask/);
+  assert.equal((faq.match(/class="cmh-src"/g) || []).length, 4);
+  assert.doesNotMatch(page, /class="cmh-ask/); // 금감원·새출발기금도 눌러서 바로 AI에게 보내지 않는다
+});
+
+test('given 앱 종류 when 함께 채울 수 있는지 보면 then 옛 앱과 앱이 아닌 곳을 가려낸다', () => {
+  // given
+  const app = (methods) => ({ isPluginAvailable: () => true, PluginHeaders: [{ name: 'CodiBrowser', methods: methods.map((name) => ({ name })) }] });
+  // when / then
+  assert.equal(browserKind(app(['open', 'guide'])), 'ready');
+  assert.equal(browserKind(app(['open'])), 'old');
+  assert.equal(browserKind(undefined), 'none');
+});
+
+test('given 새출발기금 두 질문 when 고르면 then 정해 둔 답이 나온다', () => {
+  // given / when / then
+  assert.equal(fundAnswer('90', ''), '');
+  assert.match(fundAnswer('90', 'yes'), /^부실차주예요/);
+  assert.match(fundAnswer('some', 'yes'), /90일 이상/);
+  assert.match(fundAnswer('', 'no'), /대상이 아니에요/);
 });

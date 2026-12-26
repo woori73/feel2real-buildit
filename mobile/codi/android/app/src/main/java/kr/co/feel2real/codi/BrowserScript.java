@@ -28,12 +28,12 @@ final class BrowserScript {
     }
 
     /**
-     * 브라우저 창 높이. 평소에는 위쪽 62%(아래에 대화와 승인 카드), 「크게」면 전체. 자판이 올라오면 자판 위 공간만 쓰고, 대화에 글을 쓰는
+     * 브라우저 창 높이. 평소에는 위쪽 42%(아래에 대화와 승인 카드), 「크게」면 전체. 자판이 올라오면 자판 위 공간만 쓰고, 대화에 글을 쓰는
      * 중이면 35%만 남겨 입력칸이 가려지지 않게 한다. 아직 크기를 모르면 -1(MATCH_PARENT).
      */
     static int panelHeight(int total, boolean keyboardUp, int covered, boolean full, boolean typingInChat) {
         if (total <= 0) return -1;
-        if (!keyboardUp) return full ? -1 : Math.round(total * 0.62f);
+        if (!keyboardUp) return full ? -1 : Math.round(total * 0.42f);
         int visible = Math.max(0, total - covered);
         return typingInChat ? Math.round(visible * 0.35f) : visible;
     }
@@ -43,6 +43,13 @@ final class BrowserScript {
      */
     static int keyboardOver(int windowHeight, int areaBottom, int keyboard) {
         return Math.max(0, keyboard - Math.max(0, windowHeight - areaBottom));
+    }
+
+    /** 주소 줄에 보일 사이트 이름(예: fss.or.kr). 긴 주소는 가운데가 잘려 어느 사이트인지 알 수 없었다. */
+    static String place(String url) {
+        if (url == null) return "";
+        String host = url.trim().replaceFirst("(?i)^https?://", "").replaceFirst("[/?#].*$", "").replaceFirst("^.*@", "");
+        return host.replaceFirst("(?i)^www\\.", "");
     }
 
     /** 페이지에 넣은 __codiBrowser의 함수를 부르는 글. 인자는 JSON 문자열로 감싸 페이지 코드로 섞이지 않는다. */

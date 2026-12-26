@@ -55,7 +55,7 @@ public class BrowserScriptTest {
         int total = 1767, keyboard = 672;
 
         // when / then
-        assertEquals(1096, BrowserScript.panelHeight(total, false, 0, false, true));
+        assertEquals(742, BrowserScript.panelHeight(total, false, 0, false, true));
         assertEquals(-1, BrowserScript.panelHeight(total, false, 0, true, false));
         assertEquals("대화에 쓰면 입력칸 자리를 비운다", 383, BrowserScript.panelHeight(total, true, keyboard, false, true));
         assertEquals("웹 페이지에 쓰면 자판 위를 다 쓴다", 1095, BrowserScript.panelHeight(total, true, keyboard, false, false));
@@ -71,5 +71,14 @@ public class BrowserScriptTest {
         assertEquals(382, BrowserScript.panelHeight(1092, true, covered, false, true));
         assertEquals(1092, BrowserScript.panelHeight(1092, true, covered, false, false));
         assertEquals("줄이지 않는 휴대폰은 그대로 뺀다", 675, BrowserScript.keyboardOver(1767, 1767, 675));
+    }
+
+    @Test
+    public void givenLongAddress_whenShowing_thenOnlyTheRealSiteName() {
+        // given / when / then
+        assertEquals("fss.or.kr", BrowserScript.place("https://www.fss.or.kr/fss/minwon/search.jsp?menuNo=1"));
+        assertEquals("newstartfund.or.kr", BrowserScript.place("https://newstartfund.or.kr"));
+        assertEquals("evil.example", BrowserScript.place("https://www.fss.or.kr@evil.example/a"));
+        assertEquals("", BrowserScript.place(null));
     }
 }

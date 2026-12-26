@@ -67,6 +67,7 @@ test('given 웹 화면이 대화 위를 덮음 when 자리를 정하면 then 카
   // when / then
   assert.equal(relay.followTop({ ...log, card: true, answerTop: 100 }), 2000);
   assert.equal(relay.followTop({ ...log, card: false, answerTop: null }), 2000);
-  assert.equal(relay.followTop({ ...log, card: false, answerTop: 700 }), 372);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: 700 }), 572);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: 700, panel: 0.62 }), 372); // 0.4.79까지의 앱
   assert.equal(relay.followTop({ ...log, scrollTop: 0, card: false, answerTop: 100 }), 0);
 });
