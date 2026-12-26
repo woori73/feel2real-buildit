@@ -222,6 +222,19 @@ class StudentCodiToolsTest {
     verify(lessons, never()).studentBook(anyLong(), anyLong());
   }
 
+  @Test
+  void givenOpenPassages_whenAsked_thenToolIsShownAndAnswers() {
+    // given
+    var passages = mock(StudentCodiPassages.class);
+    when(passages.books(ME)).thenReturn(List.of("견본 3월"));
+    when(passages.find(ME, "견본 3월", "33", "")).thenReturn(Map.of("message", "찾음"));
+    assertThat(turn.specs()).extracting(s -> s.name()).doesNotContain("passage_guide");
+    tools.setPassages(passages);
+    // when / then
+    assertThat(turn.specs()).extracting(s -> s.name()).contains("passage_guide").doesNotContain("study_topic");
+    assertThat(turn.run("passage_guide", Map.of("book", "견본 3월", "no", "33"))).contains("찾음");
+  }
+
   private static String CodiStudentPhoneTool() {
     return f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentPhone.TOOL;
   }

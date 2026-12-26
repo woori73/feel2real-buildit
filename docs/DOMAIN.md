@@ -2024,6 +2024,12 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `academy_staff`: 원장이 초대한 선생님. `staff_id` PK, `business_id` FK, `user_id?` FK CASCADE(받기 전 NULL), `name`(원장이 적은 이름), `token_hash` UNIQUE(링크 원문은 저장하지 않음), `status` INVITED → ACTIVE → ENDED, `can_attendance`·`can_tuition`(처음에 꺼짐), `invited_by`, `invited_at`·`joined_at`·`ended_at`(한국 시간). 끊어도 줄은 남고 권한은 꺼진다.
 - 장부 권한 칸은 없다(원장만, 원장 확정). `EasyTutorAccessService`는 원장 권한 그대로이고, 출결·수납·학생과 이야기만 `AcademyStaff`로 확인한다.
 
+## 영어 지문 해설 — study_passages (V1290, 2026-12-26)
+
+- F2R이 만든 해설서 내용(문장별 해석·흐름·어법·출제 포인트·어휘·확인 문제)을 지문 하나에 한 줄로 둔다. 학생 코디(`passage_guide`)가 답의 근거로 찾는다.
+- `book`(학생이 고르는 시험·책 이름), `source`+`item_no`(유일), `title`, `passage`(지문 문장으로 찾기), `body`(JSON 원본).
+- 지문이 들어 있어 저장소에는 두지 않고 관리자 연결의 표(`POST /mcp/csat-bank/passages`)로만 넣는다. JdbcTemplate으로 읽고 쓰며 Entity는 두지 않는다.
+
 ## 회원용 학생 앱 — member_students / member_codi_uses / school_orders / school_order_files (V1283, 2026-12-25)
 
 - 회원 학생은 비활성 사업체 `F2R_MEMBER`의 `easy_students`(status MEMBER) 한 줄로 재원생 앱 화면을 그대로 쓴다. 비활성이라 학원 명단·출결·장부에 나오지 않는다.
