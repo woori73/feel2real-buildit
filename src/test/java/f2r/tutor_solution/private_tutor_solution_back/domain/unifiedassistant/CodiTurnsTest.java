@@ -76,17 +76,38 @@ class CodiTurnsTest {
   }
 
   @Test
-  void givenQuotaExhausted_whenFreeTurn_thenNoticeWithoutFallbackOnTheOtherProvider() {
+  void givenOpenAiOutOfCredit_whenFreeTurn_thenClaudeAnswersTheSameTurn() {
     // given
     when(gpt.answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean()))
-        .thenThrow(CodiQuota.exhausted("OpenAI", "insufficient_quota"));
+        .thenThrow(CodiQuota.exhausted("OpenAI", "credit_balance_exhausted"));
+    when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), eq("claude-light")))
+        .thenReturn(reply("네.", "claude-light", 5));
+    // when
+    var done = answer(brain("chatgpt", "", "", ""), FREE);
+    // then
+    assertThat(done.model()).isEqualTo("claude-light");
+  }
+
+  @Test
+  void givenToolAlreadyUsed_whenOpenAiRunsOut_thenNoticeInsteadOfDoingTheWorkTwice() {
+    // given
+    activity.start("f2r", "call-1", "f2r_student_search");
+    when(gpt.answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean()))
+        .thenThrow(CodiQuota.exhausted("OpenAI", "credit_balance_exhausted"));
+    // when / then
+    assertThatThrownBy(() -> answer(new CodiBrain("chatgpt"), FREE)).hasMessageContaining(CodiQuota.MESSAGE);
+    verifyNoInteractions(claude);
+  }
+
+  @Test
+  void givenClaudeQuotaExhausted_whenFreeTurn_thenNoticeOnce() {
+    // given
     when(claude.answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyString()))
         .thenThrow(CodiQuota.exhausted("Claude", "provider_http_400_billing"));
     // when / then
-    assertThatThrownBy(() -> answer(new CodiBrain("chatgpt"), FREE)).hasMessageContaining(CodiQuota.MESSAGE);
     assertThatThrownBy(() -> answer(new CodiBrain("claude"), FREE)).hasMessageContaining(CodiQuota.MESSAGE);
-    verify(gpt, times(1)).answer(anyList(), anyString(), any(), any(), any(), any(), anyBoolean());
     verify(claude, times(1)).answer(anyList(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyString());
+    verifyNoInteractions(gpt);
   }
 
   @Test

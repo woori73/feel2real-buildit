@@ -5,7 +5,8 @@ buildit:
     public-key: ${CODI_PHONE_DEMO_PUBLIC_KEY:}
   codi-chat:
     model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
-    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}
+    # 원장 지시 2026-12-26: 코디는 모두 하이쿠로 답한다. 학생 앱의 어려운 질문·사진 풀이·비슷한 문제만 29일부터 소넷(student-codi.haiku-sol-from·strong-model).
+    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-haiku-5-5}
   # 코디 「먼저 알리기」의 새 소식 카드(코디 앱 새 버전·새 비서 앱). "키|제목(코디 말투)|링크"를 쉼표로. 비우면 없음.
   codi-alerts:
     releases: ${CODI_ALERT_RELEASES:}
@@ -208,7 +209,8 @@ codi:
   # 세 자리(chat=자유대화, light=일반 업무·백그라운드·학생 공부, work=학원 핵심 업무)의 공급자. 원장 결정 2026-12-10(CODI_MODEL_POLICY_r1 §3-1).
   # default-brain(chatgpt|claude)은 세 자리를 한 번에 정하는 지름길. 자리별 provider(openai|claude)를 적으면 그 값이 이긴다(빈 값 = 지름길을 따름).
   # 화면에서 Claude/ChatGPT를 직접 고르면 그 턴은 모든 자리가 그 공급자다. 학생 코디는 chat·light만 쓴다.
-  default-brain: ${CODI_DEFAULT_BRAIN:chatgpt}
+  # 원장 지시 2026-12-26: OpenAI 잔액이 떨어져 기본을 claude로 바꾼다.
+  default-brain: ${CODI_DEFAULT_BRAIN:claude}
   tier:
     chat:
       provider: ${CODI_CHAT_PROVIDER:}
