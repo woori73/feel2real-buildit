@@ -7,7 +7,7 @@
 - `POST /api/points/charges {amount, depositor, guardianOk}`(1,000~100,000원, 1,000원 단위. `guardianOk`(만 19세 이상 또는 보호자 동의)가 true가 아니면 400) · `POST /api/points/charges/{id}/cancel`
 - `POST /api/points/exams`(multipart `school, grade(1·2), subject, term, files[]`) — 이미 받은 시험·파일은 409
 - `POST /api/points/products/{id}/buy` — 이미 받은 것은 다시 빼지 않음, 모자라면 409 · `GET /points/products/{id}.pdf`(받은 회원·관리자만, 아니면 404)
-- 자료실(V1284): `GET /library` 화면 · `GET /api/library` → `{balance, teacher, items[{id, title, kind, grade, subject, book, unit, questionCount, price, preview, answer, onShelf, owned}]}`. 학생은 학생용, 원장·강사(TUTOR·ADMIN)는 원장·강사용과 자기가 받은 자료를 본다. 원장·강사용을 학생이 사면 404. `GET /points/products/{id}/preview.jpg`(첫 쪽) · `GET …/{id}/answer.pdf`(받은 회원·관리자)
+- 자료실(V1284): `GET /library` 화면 · `GET /api/library` → `{balance, teacher, items[{id, title, kind, grade, subject, book, unit, questionCount, price, preview, answer, hwpx, onShelf, owned}]}`. 학생은 학생용, 원장·강사(TUTOR·ADMIN)는 원장·강사용과 자기가 받은 자료를 본다. 원장·강사용을 학생이 사면 404. `GET /points/products/{id}/preview.jpg`(첫 쪽) · `GET …/{id}/answer.pdf`(받은 회원·관리자) · `GET …/{id}/file.hwpx`(V1296, 고쳐 쓰는 한글 파일. 받은 원장·강사·관리자, 없으면 404)
 
 관리자(ADMIN):
 - `GET /admin/points` 화면. `GET /api/admin/points` → `{charges[], exams[], products[], members[], entries[]}`
@@ -26,7 +26,7 @@
 - 원장·강사의 학교별 제작 의뢰(TUTOR·ADMIN, 학생 403): `GET /api/library/orders` · `POST /api/library/orders`(아래와 같은 multipart) · `GET /api/library/orders/files/{id}`(보낸 뒤 본인만)
 - 우리 학교 예상문제 의뢰(학생 앱 쿠키, 회원만): `GET /api/naesintest/app/orders` · `POST /api/naesintest/app/orders`(multipart `school, grade, subject, term, range, tips, examDate, count(40·80), exams[], notes[], rights`) — 40문항 6,000포인트, 80문항 10,000포인트, 모자라면 402 · `GET …/orders/files/{id}`(보낸 뒤, 본인 것만)
 - 관리자: `GET /admin/points#orders` 화면, `GET /api/admin/points/orders` · `GET …/orders/files/{id}` · `POST …/orders/{id}/send`(문제지와 해설지가 모두 있어야 함) · `POST …/orders/{id}/give-back {reply}`(포인트 전부 돌려줌)
-- 만드는 쪽(`X-Csat-Bank-Ticket`, ADMIN): `POST /mcp/csat-bank/library`(자료실에 숨긴 채로 넣기, 위와 같은 multipart) · `GET /mcp/csat-bank/library`(숨긴 것까지 목록) · `POST /mcp/csat-bank/library/{id}/remove?title=`(숨겨져 있고 받은 회원이 없고 제목이 같은 자료만 지움, 아니면 409. 되돌릴 수 없음) · `GET /mcp/csat-bank/school-orders` · `GET …/files/{id}` · `POST …/{id}/results?kind=QUESTION|ANSWER`(파일 바이트). 오류는 `{error}`.
+- 만드는 쪽(`X-Csat-Bank-Ticket`, ADMIN): `POST /mcp/csat-bank/library`(자료실에 숨긴 채로 넣기, 위와 같은 multipart) · `GET /mcp/csat-bank/library`(숨긴 것까지 목록) · `POST /mcp/csat-bank/library/{id}/hwpx?title=`(본문은 HWPX 원본, 제목이 같은 원장·강사용 자료에만 붙고 아니면 409) · `POST /mcp/csat-bank/library/{id}/remove?title=`(숨겨져 있고 받은 회원이 없고 제목이 같은 자료만 지움, 아니면 409. 되돌릴 수 없음) · `GET /mcp/csat-bank/school-orders` · `GET …/files/{id}` · `POST …/{id}/results?kind=QUESTION|ANSWER`(파일 바이트). 오류는 `{error}`.
 
 ## 비서방 — 여러 AI 비서의 대화방 (V1205, 2026-12-10)
 

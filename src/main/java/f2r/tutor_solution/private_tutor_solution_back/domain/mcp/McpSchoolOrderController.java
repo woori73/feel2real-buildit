@@ -69,6 +69,14 @@ public class McpSchoolOrderController {
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(points.products());
   }
 
+  /** 원장·강사용 자료에 한글 파일을 붙인다. 본문은 HWPX 원본 bytes이고, 제목이 같을 때만 붙는다. */
+  @PostMapping("/mcp/csat-bank/library/{id}/hwpx")
+  public Map<String, Object> hwpx(HttpServletRequest http, @PathVariable("id") long id, @RequestParam String title) throws Exception {
+    admin(http, "library_hwpx");
+    points.attachHwpx(id, title, McpCsatBankUploadController.body(http));
+    return Map.of("ok", true);
+  }
+
   /** 옛 자료 하나를 지운다. 숨겨져 있고 받은 회원이 없고 제목이 같을 때만 지워지고, 아니면 409. */
   @PostMapping("/mcp/csat-bank/library/{id}/remove")
   public Map<String, Object> remove(HttpServletRequest http, @PathVariable("id") long id, @RequestParam String title) {

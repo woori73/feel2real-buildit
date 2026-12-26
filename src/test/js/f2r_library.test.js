@@ -43,3 +43,11 @@ test('의뢰 진행 상태를 존댓말로 보인다', () => {
   assert.equal(orderText({ status: 'SENT', count: 80 }), '80문항 · 완성했습니다');
   assert.equal(orderText({ status: 'REFUNDED', price: 6000, reply: '범위를 확인하지 못했습니다' }), '6,000포인트를 돌려드렸습니다 · 범위를 확인하지 못했습니다');
 });
+
+test('한글 파일이 붙은 자료는 설명에 알려 준다', () => {
+  // given
+  const item = { grade: 10, subject: '영어', questionCount: 30 };
+  // when / then
+  assert.equal(subText({ ...item, hwpx: 1 }), '고1 · 영어 · 30문항 · 한글 파일 포함');
+  assert.equal(subText({ ...item, hwpx: 0 }), '고1 · 영어 · 30문항');
+});

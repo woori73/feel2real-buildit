@@ -2695,6 +2695,7 @@ public class McpGateway {
               base + "/exam-originals?title=&grade=1|2|3&doc_type=QUESTION|ANSWER|EXPLANATION|SYNTAX&subject=ENGLISH|KOREAN|MATH|SOCIAL|SCIENCE&year=&month=&filename=<확장자 포함, URL 인코딩>");
           out.put("exam_materials_remove_url", base + "/exam-materials/<id>/remove?title=<제목 그대로, URL 인코딩>");
           out.put("library_url", base + "/library");
+          out.put("library_hwpx_url", base + "/library/<id>/hwpx?title=<제목 그대로, URL 인코딩>");
           out.put("library_remove_url", base + "/library/<id>/remove?title=<제목 그대로, URL 인코딩>");
           out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항·변형({items:[{bank_key, variant}]})은 500개씩, mp3는 한 개씩 보내세요.");
           return out;

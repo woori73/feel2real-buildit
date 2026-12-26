@@ -108,6 +108,7 @@
       button('받지 않기', true, (b) => { const reply = prompt('학생에게 알려 줄 내용', '시험지가 잘 보이지 않습니다. 다시 찍어 올려 주세요.'); if (reply) act(b, '알렸습니다.', () => call(`/api/admin/points/exams/${e.id}/reject`, { reply })); }))), '새로 올라온 기출이 없습니다.');
     fill('products', data.products.map((p) => row(p.title, productText(p),
       link('열기', `/points/products/${p.id}.pdf`),
+      ...(Number(p.hwpx) ? [link('한글', `/points/products/${p.id}/file.hwpx`)] : []),
       button('값 바꾸기', true, (b) => { const price = prompt(`「${p.title}」 포인트`, p.price); if (price !== null && price.trim() !== '') act(b, '값을 바꿨습니다.', () => call(`/api/admin/points/products/${p.id}/price`, { price: Number(price) })); }),
       button(p.visible ? '숨기기' : '보이기', !!p.visible, (b) => act(b, p.visible ? '숨겼습니다.' : '회원에게 보입니다.', () => call(`/api/admin/points/products/${p.id}/visible`, { visible: !p.visible }))))), '올린 자료가 없습니다.');
     fill('members', data.members.map((m) => row(m.loginId, `${won(m.balance)}포인트`, ...(m.refundable > 0
