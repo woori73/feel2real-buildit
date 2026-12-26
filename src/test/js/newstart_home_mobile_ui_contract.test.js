@@ -9,8 +9,10 @@ const html = fs.readFileSync(path.resolve(__dirname, '../../main/resources/templ
 const css = fs.readFileSync(path.resolve(__dirname, '../../main/resources/static/css/newstart.css'), 'utf8');
 
 test('NewStart home은 상담 중심 진입점만 노출하고 삭제된 4코어 껍데기를 되살리지 않는다', () => {
-  // 2026-10 Phase 1: 첫 CTA = 1:1 비공개 상담. A to Z 14단계 목록·링크는 HOME에서 제거(ADMIN 전용).
-  assert.match(html, /id="ns-consult-cta"[^>]*href="\/newstart\/consultations"|href="\/newstart\/consultations"[^>]*id="ns-consult-cta"/);
+  // 2026-12-27 원장 지시: 비공개 상담 시작은 빼고 첫 CTA = 앱. 지난 상담은 있는 회원에게만 링크로 보인다. A to Z 14단계 목록·링크는 HOME에서 제거(ADMIN 전용).
+  assert.match(html, /id="ns-app-cta"[^>]*href="\/codi\/in"/);
+  assert.match(html, /id="ns-consult-sub"[^>]*href="\/newstart\/consultations" hidden/);
+  assert.doesNotMatch(html, /비공개 상담 시작하기|비공개로 상담/);
   assert.doesNotMatch(html, /\/newstart\/a-to-z/);
   assert.doesNotMatch(html, /ns-step-picker|ns-step-link/);
   assert.match(html, /class="ns-core-grid ns-practical-grid"/);
@@ -28,8 +30,8 @@ test('NewStart home은 상담 중심 진입점만 노출하고 삭제된 4코어
   // 핵심 기능은 여전히 홈에서 reachable하다.
   ['내 채무상황', '지피지기', '회원 채팅', '관련 기관 공시 업데이트'].forEach((label) => assert.ok(html.includes(label), label));
   assert.doesNotMatch(html, /최신 정보|최신정보|전체 업데이트 보기/);
-  // 순서: 히어로(상담 CTA) → 내 채무상황 → 지피지기 → 필요한 도움 → 공시 업데이트
-  const order = ['id="ns-consult-cta"', 'id="ns-debt-title"', 'id="ns-ai"', 'id="ns-practical-title"', 'id="ns-updates"'].map((k) => html.indexOf(k));
+  // 순서: 히어로(앱 열기) → 내 채무상황 → 지피지기 → 필요한 도움 → 공시 업데이트
+  const order = ['id="ns-app-cta"', 'id="ns-debt-title"', 'id="ns-ai"', 'id="ns-practical-title"', 'id="ns-updates"'].map((k) => html.indexOf(k));
   assert.ok(order.every((p) => p > 0) && order.every((p, i) => i === 0 || p > order[i - 1]), 'home section order: ' + order.join(','));
   assert.match(html, /<div class="ns-section-heading ns-debt-heading">\s*<h2 id="ns-debt-title">내 채무상황<\/h2>[\s\S]{0,200}?ns-debt-home-state/);
   assert.match(html, /내 채무상황 정리하기 →/);

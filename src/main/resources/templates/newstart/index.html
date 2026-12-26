@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>새출발기금 부실차주 | 내 채무조정 상황을 한곳에서 관리</title>
-  <meta name="description" content="내 채무상황을 정리하고 1:1 비공개로 상담받는 새출발기금 부실차주 서비스. 지피지기 Agent(감사회원), 회원 채팅, 공시 업데이트도 한곳에서 이용합니다.">
+  <meta name="description" content="내 채무상황을 정리하고 다음 할 일을 찾는 새출발기금 부실차주 서비스. 지피지기 Agent(감사회원), 회원 채팅, 공시 업데이트도 한곳에서 이용합니다.">
   <th:block th:replace="~{fragments/_seo :: seo (
     keywords='새출발기금, 채무조정, 부실차주 상담, 새출발기금 신청방법, NewStart',
     canonical='https://feel2real.co.kr/newstart',
     ogTitle='새출발기금 부실차주 | 내 채무조정 상황을 한곳에서 관리',
-    ogDescription='내 채무상황을 정리하고 1:1 비공개로 상담받는 새출발기금 부실차주 서비스. 지피지기 Agent(감사회원), 회원 채팅, 공시 업데이트도 한곳에서 이용합니다.',
+    ogDescription='내 채무상황을 정리하고 다음 할 일을 찾는 새출발기금 부실차주 서비스. 지피지기 Agent(감사회원), 회원 채팅, 공시 업데이트도 한곳에서 이용합니다.',
     ogImage=null)}"></th:block>
   <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
-  <link rel="stylesheet" href="/css/newstart.css?v=20261003-1">
+  <link rel="stylesheet" href="/css/newstart.css?v=20261227-1">
 </head>
 <body>
   <div class="newstart-page">
@@ -57,17 +57,14 @@
       </aside>
 
       <main>
-        <!-- [1] 히어로 + [2] 1:1 비공개 상담 CTA: 정보 목록이 아니라 "내 상황 정리 + 비공개 상담" 서비스로 읽히게 한다.
-             비로그인 클릭은 newstart-gate.js가 로그인으로 보내고 로그인 후 /newstart/consultations 로 복귀시킨다. -->
+        <!-- [1] 히어로: 1:1 비공개 상담 시작은 뺐다(원장 지시 2026-12-27). AI와 회원끼리의 대화로 푼다. 지난 상담은 그대로 읽을 수 있다. -->
         <section class="ns-hero ns-hero-consult" aria-labelledby="ns-hero-title" data-ns-reveal>
           <p class="ns-hero-kicker">소상공인·자영업자 새출발기금 부실차주</p>
-          <h1 id="ns-hero-title">내 채무상황을 정리하고,<br>비공개로 상담받으세요</h1>
-          <p class="ns-hero-copy">내 상황을 적어 두면 운영자가 확인하고 1:1로 답합니다. 상담 내용은 나와 운영자만 볼 수 있습니다.</p>
-          <a id="ns-consult-cta" class="ns-hero-cta ns-consult-cta" href="/newstart/consultations">
-            <span id="ns-consult-cta-label" th:text="${viewer == 'GUEST' or viewer == null} ? '로그인하고 1:1 비공개 상담 시작' : '1:1 비공개 상담 시작하기'">로그인하고 1:1 비공개 상담 시작</span>
-            <span id="ns-consult-unread" class="ns-consult-unread" hidden>새 답변 0건</span>
-          </a>
-          <p id="ns-consult-sub" class="ns-consult-sub" hidden></p>
+          <h1 id="ns-hero-title">내 채무상황을 정리하고,<br>다음 할 일을 찾으세요</h1>
+          <p class="ns-hero-copy">궁금한 것은 지피지기에게 묻고, 같은 일을 겪은 회원들과 이야기해 보세요.</p>
+          <a id="ns-app-cta" class="ns-hero-cta ns-consult-cta" href="/codi/in">F2R 지피지기 앱 열기</a>
+          <a id="ns-consult-sub" class="ns-consult-sub ns-text-link" href="/newstart/consultations" hidden></a>
+          <span id="ns-consult-unread" class="ns-consult-unread" hidden>새 답변 0건</span>
         </section>
 
         <!-- [3] 내 채무상황: 기존 저장 데이터(newstart_member_debt_status)를 그대로 요약해 보여준다. -->
@@ -148,7 +145,7 @@
         <section id="ns-ai-locked" class="ns-ai-locked" aria-labelledby="ns-ai-locked-title" data-ns-reveal th:unless="${viewer == 'THANKS' or viewer == 'ADMIN'}">
           <p class="ns-section-kicker">지피지기 Agent <span class="ns-member-badge">감사회원 전용</span></p>
           <h2 id="ns-ai-locked-title" class="ns-ai-locked-title">감사회원에게 열려 있는 AI 질문 서비스</h2>
-          <p class="ns-note">전자책 구매 회원은 감사회원으로 등록되어 지피지기 Agent를 이용할 수 있습니다. 1:1 비공개 상담은 감사회원이 아니어도 이용할 수 있습니다.</p>
+          <p class="ns-note">전자책 구매 회원은 감사회원으로 등록되어 지피지기 Agent를 이용할 수 있습니다.</p>
           <a class="ns-text-link" href="/newstart/thanks-guide">감사회원 되는 방법 보기 →</a>
         </section>
 
@@ -208,6 +205,6 @@
   <script src="/js/newstart.js?v=20261003-1" defer></script>
   <script src="/js/newstart-profile.js?v=20260921-1" defer></script>
   <script src="/js/newstart-presence.js?v=20261001-1" defer></script>
-  <script src="/js/newstart-consult-unread.js?v=20261003-1" defer></script>
+  <script src="/js/newstart-consult-unread.js?v=20261227-1" defer></script>
 </body>
 </html>

@@ -209,6 +209,7 @@
   /* ── 추심 전화 멘트 ── */
   const call = el('cmhCall');
   const when = el('cmhCallWhen');
+  el('cmhCallSms').addEventListener('click', () => window.codiMemberStep?.('SMS_OPEN'));
   function linkCall() { el('cmhCallSms').href = smsUrl(call.value, apple, when.value); }
   function paintCall() {
     let mine = null;

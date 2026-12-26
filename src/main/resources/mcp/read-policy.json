@@ -3657,5 +3657,13 @@
       "ADMIN"
     ],
     "reason": "재원생 앱 하루 실증 숫자 GET(이름·글 내용 없음). 기존 ADMIN 보안 설정·사업체 권한 검사 재사용"
+  },
+  {
+    "path": "/api/admin/newstart/member-numbers",
+    "service": "newstart",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "회원 앱 실증 숫자 GET(이름·글 내용 없음). 기존 ADMIN 보안 설정 재사용"
   }
 ]

@@ -749,7 +749,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 .ns-consult-cta { box-sizing: border-box; flex-wrap: wrap; padding: 12px 18px; background: var(--ns-blue); color: #fff; font-weight: 800; text-align: center; text-decoration: none; line-height: 1.35; word-break: keep-all; }
 .ns-consult-cta:hover, .ns-consult-cta:focus-visible { filter: brightness(.94); }
 .ns-consult-cta .ns-consult-unread { margin: 0; }
-.ns-consult-sub { margin: 10px 0 0; color: var(--ns-muted); font-size: 15px; font-weight: 600; line-height: 1.5; }
+.ns-consult-sub { display: block; margin: 10px 0 0; color: var(--ns-muted); font-size: 15px; font-weight: 600; line-height: 1.5; }
 .ns-consult-sub[hidden] { display: none; }
 .ns-debt-section { margin-top: 28px; }
 .ns-debt-section .ns-debt-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

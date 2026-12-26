@@ -226,7 +226,31 @@ public class CodiWorkAgentController {
     if (body == null || body.requestId() == null)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "대화 요청을 확인해 주세요.");
     return jobs.start(new CodiTurnJobs.Key(principal.userId(), academy, body.requestId()),
-        activity -> conversation.send(principal, academy, body, photos, activity));
+        activity -> {
+          try {
+            return conversation.send(principal, academy, body, photos, activity);
+          } catch (RuntimeException failure) {
+            // 회원 앱에서 답이 막힌 수(실증 숫자). 무료를 다 쓴 안내·직접 멈춤·차례 기다림은 막힌 것이 아니다.
+            if (numbers != null && academy == CodiAppAccess.PERSONAL && blocked(failure) && failedOnce.add(body.requestId()))
+              numbers.record(principal.userId(), CodiMemberNumbers.FAIL);
+            throw failure;
+          }
+        });
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberNumbers numbers;
+
+  /** 화면이 같은 질문을 스스로 다시 보내도 막힌 질문은 한 번만 센다. 최근 500개만 기억한다. */
+  private final java.util.Set<java.util.UUID> failedOnce = java.util.Collections.synchronizedSet(
+      java.util.Collections.newSetFromMap(new java.util.LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<java.util.UUID, Boolean> eldest) {
+          return size() > 500;
+        }
+      }));
+
+  static boolean blocked(RuntimeException failure) {
+    return !(failure instanceof CodiMemberChat.DailyFull) && !(failure instanceof CodiTurnJobs.Stopped)
+        && !Thread.currentThread().isInterrupted() && !busy(failure);
   }
 
   static final String STOPPED_MESSAGE = "멈췄어요. 이어서 하려면 다시 말씀해 주세요.";
