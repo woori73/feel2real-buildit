@@ -108,18 +108,15 @@
 
     // 운영자에게만 있는 단추다. 새 충전 신청 수를 함께 보인다.
     async function refreshCharges() {
-      const labels = document.querySelectorAll('[data-charge-label]');
-      if (!labels.length) return;
-      const text = chargeLabel(await get('/api/admin/points/charges'));
-      labels.forEach((l) => { l.textContent = text; });
+      const label = document.querySelector('[data-charge-label]');
+      if (label) label.textContent = chargeLabel(await get('/api/admin/points/charges'));
     }
-    refreshCharges();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCharges(); });
 
     const openChat = () => { save('chat'); show(false); window.dispatchEvent(new Event('codi-reload-conversation')); };
 
     async function refreshState() {
       refreshCards();
+      refreshCharges();
       const state = handState(await get('/api/codi/phone'));
       el('codiHandsDot').dataset.tone = state.tone;
       el('codiHandsState').textContent = state.text;
