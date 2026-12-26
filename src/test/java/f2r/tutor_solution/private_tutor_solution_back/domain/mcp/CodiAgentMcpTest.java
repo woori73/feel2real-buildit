@@ -19,6 +19,18 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenIphoneSharedScreens_whenReplying_thenViewOnlyWithPicturesInOrder() {
+    // given
+    var seen = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.Seen(
+        java.util.List.of(new byte[] {1}, new byte[] {2}), java.util.List.of(9L, 1L));
+    // when
+    var reply = (McpGateway.MultiImageBlocks) CodiAgentMcp.viewReply(seen);
+    // then
+    assertThat(reply.images()).hasSize(2);
+    assertThat(reply.toString()).contains("VIEW_ONLY", "[9, 1]", "누르거나 입력할 수는 없습니다");
+  }
+
+  @Test
   void givenSteps_whenExternalAssistantCalls_thenReportsProgressAndRejectsMixedArguments() {
     // given
     var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
