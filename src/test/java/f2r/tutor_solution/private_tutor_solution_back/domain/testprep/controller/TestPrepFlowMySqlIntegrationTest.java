@@ -500,18 +500,20 @@ class TestPrepFlowMySqlIntegrationTest {
         }
       }
     }
-    // then: V1247 — 세트 10 28번(waive) 정답 선택지는 not charge
+    // then: V1247 — 세트 10 28번(waive) 정답 선택지는 not charge(V1294에서 정답 자리가 A로 바뀜)
     Map<String, Object> waive = jdbc.queryForMap(
         "SELECT q.choices_json, q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
             + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET10' AND q.order_no = 28");
     assertThat((String) waive.get("choices_json")).contains("\"not charge\"").doesNotContain("cancel");
-    assertThat((String) waive.get("explanation")).startsWith("정답 (C) not charge");
+    assertThat((String) waive.get("explanation")).startsWith("정답 (A) not charge");
   }
 
   @Test
-  @DisplayName("given iBT 연습 세트 12·13·14, when 문항을 조회하면 각 120문항(쓰기·말하기는 실전 구성, 말하기 대본 포함)이고 객관식 해설은 근거·풀이·오답 보기마다 따로 한 줄 이유를 가진다")
+  @DisplayName("given iBT 연습 세트 02~14(V1294 보강·V1291~V1293), when 문항을 조회하면 각 120문항(쓰기·말하기는 실전 구성, 말하기 대본 포함)이고 객관식 해설은 근거·풀이·오답 보기마다 따로 한 줄 이유를 가진다")
   void practiceSets12to14_wrongAnswerReasonPerOption() throws Exception {
-    for (String code : List.of("TP-PRACTICE-2026-SET12", "TP-PRACTICE-2026-SET13", "TP-PRACTICE-2026-SET14")) {
+    List<String> codes = new ArrayList<>();
+    for (int set = 2; set <= 14; set++) codes.add(String.format("TP-PRACTICE-2026-SET%02d", set));
+    for (String code : codes) {
       // given / when
       List<Map<String, Object>> rows = jdbc.queryForList(
           "SELECT q.order_no, q.task_type, q.audio_mode, q.body_text, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
@@ -591,7 +593,7 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
-  @DisplayName("given iBT 연습 세트 01~08·어휘 퀴즈(V1134 점검 뒤), when 자동 채점 문항을 조회하면 객관식 정답은 선택지 범위 안, 문장 만들기 칩은 정답 낱말과 같고, 낱말 완성은 빈칸에 정답을 넣으면 해설의 낱말이 된다")
+  @DisplayName("given iBT 연습 세트 01~08·어휘 퀴즈(V1134 점검·V1294 보강 뒤), when 자동 채점 문항을 조회하면 객관식 정답은 선택지 범위 안, 문장 만들기 칩은 정답 낱말과 같고, 낱말 완성은 빈칸에 정답을 넣으면 해설의 낱말이 된다")
   void practiceSets01to08_autoScoredAnswersAreConsistent() throws Exception {
     // given
     List<String> codes = new ArrayList<>(
@@ -599,8 +601,8 @@ class TestPrepFlowMySqlIntegrationTest {
     for (int set = 2; set <= 8; set++) codes.add("TP-PRACTICE-2026-SET0" + set);
     List<String> needsBody = List.of("READ_DAILY_LIFE", "READ_PASSAGE", "LISTEN_RESPONSE",
         "LISTEN_CONVERSATION", "LISTEN_ANNOUNCEMENT", "LISTEN_TALK");
-    java.util.regex.Pattern stem = java.util.regex.Pattern.compile(
-        "Complete the missing letters of the word: ([a-z]*?)((?:_ ?)+?) ?([a-z]*)");
+    // 낱말 완성 발문(V1294 뒤): "…word: re_ _ arch" 또는 문장 속 "…princip_ _ behind…". 해설 첫 줄은 "정답 (A) se → research".
+    java.util.regex.Pattern stem = java.util.regex.Pattern.compile("([A-Za-z]*)((?:_ ?)+)([A-Za-z]*)");
     for (String code : codes) {
       // when
       List<Map<String, Object>> rows = jdbc.queryForList(
@@ -634,10 +636,12 @@ class TestPrepFlowMySqlIntegrationTest {
         }
         if ("COMPLETE_THE_WORDS".equals(type)) {
           java.util.regex.Matcher m = stem.matcher(prompt);
-          assertThat(m.matches()).as("낱말 완성 발문 꼴 " + where).isTrue();
-          String word = ((String) row.get("explanation")).split(" ")[0];
-          String made = m.group(1) + choices.get(key.charAt(0) - 'A') + m.group(3);
-          assertThat(made).as("빈칸에 정답을 넣은 낱말 " + where).isEqualTo(word);
+          assertThat(m.find()).as("낱말 완성 빈칸 " + where).isTrue();
+          String firstLine = ((String) row.get("explanation")).split("\n")[0];
+          assertThat(firstLine).as("해설 첫 줄 " + where).startsWith("정답 (" + key + ") ").contains(" → ");
+          String word = firstLine.substring(firstLine.indexOf(" → ") + 3).trim().toLowerCase();
+          String filled = (m.group(1) + choices.get(key.charAt(0) - 'A')).toLowerCase();
+          assertThat(word).as("빈칸에 정답을 넣은 낱말 " + where).isIn(filled + m.group(3).toLowerCase(), filled);
         }
       }
     }
@@ -945,8 +949,8 @@ class TestPrepFlowMySqlIntegrationTest {
             + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET02' AND q.order_no = 16", String.class);
     // then
     assertThat(withVocab).isGreaterThanOrEqualTo(1270);
-    assertThat(set08q23).contains("3:00 p.m. on a Tuesday", "\n근거: ", "\n오답: ", "\n[어휘] ").doesNotContain("on a Friday");
-    assertThat(set02q16).contains("\n근거: ", "\n풀이: ", "\n오답: ");
+    assertThat(set08q23).contains("2:00 p.m.", "\n근거: ", "\n풀이: ", "\n오답 풀이\n").doesNotContain("on a Friday");
+    assertThat(set02q16).contains("\n근거: ", "\n풀이: ", "\n오답 풀이\n");
   }
 
   @Test
