@@ -324,7 +324,7 @@ class PhoneSafetyTest {
   @Test
   void givenOurAppOnAppManagerScreen_whenRemoving_thenNeverPressed() {
     // given: 휴대폰이 「사용하지 않는 앱」·「위험한 앱」으로 우리 앱을 보여 주는 화면
-    for (String ours : List.of("F2R 채무조정", "코디", "코디 원장용", "F2R 학원 코디")) {
+    for (String ours : List.of("F2R 지피지기", "F2R 채무조정", "코디", "코디 원장용", "F2R 학원 코디")) {
       var screen = manager("com.samsung.android.lool", ours, "삭제");
       // when / then
       assertThat(PhoneSafety.removesOurApp(screen, screen.nodes().get(1))).as(ours).isTrue();

@@ -14,6 +14,9 @@
     { id: 'bud', name: '네이버 버드', android: 'com.naver.nep', ios: '6838129845' }
   ];
 
+  /** 이 화면에서 연 다른 화면이 홈페이지가 아니라 앱으로 돌아오게 한다(newstart-back.js). */
+  try { sessionStorage.setItem('f2rMemberApp', '1'); } catch (_) { /* 저장소가 막히면 직전 주소로 안다 */ }
+
   /** 설치 화면 주소: 아이폰·아이패드는 앱스토어, 나머지는 구글 플레이. */
   function storeUrl(app, apple) {
     return apple ? 'https://apps.apple.com/kr/app/id' + app.ios : 'https://play.google.com/store/apps/details?id=' + app.android;
@@ -30,7 +33,7 @@
     return { ok: false, note: '지금은 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
   }
 
-  const VIEWS = ['connect', 'talk', 'debt', 'help'];
+  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call'];
   /** 주소의 #이름 → 보일 칸. 모르는 이름이면 첫 화면. */
   function viewOf(hash) {
     const name = (hash || '').replace(/^#/, '');
@@ -66,19 +69,42 @@
   /** 문자 앱을 글이 채워진 채로 여는 주소. 받는 번호와 보내기는 회원이 한다. */
   const smsUrl = (text, isApple, when = 'before') => 'sms:' + (isApple ? '&' : '?') + 'body=' + encodeURIComponent(text.trim() || CALL_TEXTS[when]);
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload };
+  /**
+   * 새출발기금 신청이 닫힌 때면 언제 열리는지, 열려 있으면 빈 글(원장 지시 2026-12-27).
+   * 2027년 1월 10일까지는 평일 오전 9시~오후 6시에만 받는다. 한국은 여름 시간이 없어 9시간을 더해 셈한다.
+   */
+  function fundClosed(now) {
+    const DAY = 86400000;
+    const kst = new Date(now.getTime() + 9 * 3600000);
+    const date = (d) => d.toISOString().slice(0, 10);
+    const working = (d) => date(d) > '2027-01-10' || (![0, 6].includes(d.getUTCDay()) && date(d) !== '2027-01-01');
+    if (date(kst) > '2027-01-10' || (working(kst) && kst.getUTCHours() >= 9 && kst.getUTCHours() < 18)) return '';
+    let next = kst.getUTCHours() < 9 ? kst : new Date(kst.getTime() + DAY);
+    while (!working(next)) next = new Date(next.getTime() + DAY);
+    return '지금은 새출발기금 신청이 닫혀 있어요. ' + (next.getUTCMonth() + 1) + '월 ' + next.getUTCDate() + '일('
+      + '일월화수목금토'[next.getUTCDay()] + ') 오전 9시에 다시 열려요.';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload };
   if (typeof document === 'undefined') return;
   const el = (id) => document.getElementById(id);
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
   /** 물어볼 글을 이 탭에만 잠깐 두고 대화로 간다(주소에 남기지 않는다). 대화 화면의 codi_member.js가 꺼내 보낸다. */
-  function ask(text) {
-    try { sessionStorage.setItem(KEY, text.trim()); } catch (_) { /* 저장소가 막히면 대화 화면에서 직접 쓴다 */ }
+  /** site: 함께 채울 신청 화면. 앱이면 대화 위쪽에 바로 열린다(원장 2026-12-27 「질문하고 답만 나옴」). */
+  function ask(text, site) {
+    try { sessionStorage.setItem(KEY, text.trim()); if (site) sessionStorage.setItem(KEY + 'Site', site); else sessionStorage.removeItem(KEY + 'Site'); } catch (_) { /* 저장소가 막히면 대화 화면에서 직접 쓴다 */ }
     location.href = '/codi';
   }
 
   el('cmhForm').addEventListener('submit', (event) => { event.preventDefault(); const text = el('cmhQuestion').value; if (text.trim()) ask(toJipijigi(text)); else el('cmhQuestion').focus(); });
-  document.querySelectorAll('.cmh-ask').forEach((b) => b.addEventListener('click', () => ask(b.dataset.ask)));
+  document.querySelectorAll('.cmh-ask').forEach((b) => b.addEventListener('click', () => {
+    const closed = b.dataset.site?.includes('newstartfund') ? fundClosed(new Date()) : '';
+    if (!closed) { ask(b.dataset.ask, b.dataset.site); return; }
+    el('cmhClosed').querySelector('p').textContent = closed;
+    el('cmhClosed').hidden = false;
+    if (viewOf(location.hash) !== 'help') location.hash = 'help';
+  }));
   document.querySelectorAll('.cmh-copy').forEach((b) => b.addEventListener('click', async () => {
     let note = '복사했어요. 뮤즈를 열어 붙여 넣으세요.';
     try { await navigator.clipboard.writeText(b.dataset.ask); } catch (_) { note = '복사하지 못했어요. 뮤즈에게 「지피지기에서 찾아 줘」라고 말해 보세요.'; }
@@ -107,7 +133,10 @@
     const asked = viewOf(location.hash);
     const view = document.querySelector(`[data-view="${asked}"]`) ? asked : 'home';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
-    el('cmhBack').hidden = view === 'home';
+    el('cmhBack').hidden = !['connect', 'call'].includes(view);
+    el('cmhBack').href = view === 'call' ? '#' : '#me';
+    const tab = { connect: 'me', call: 'help' }[view] || view;
+    document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
     if (view === 'talk' && !talking) { talking = true; openTalk(); }
   }
@@ -115,9 +144,16 @@
   function openTalk() {
     window.refreshAccountArea = () => fetch('/api/auth/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null));
     const script = document.createElement('script');
-    script.src = '/js/newstart-chat.js';
+    script.src = '/js/newstart-chat.js?v=2';
     document.body.append(script);
   }
+  // 칸을 옮겨 다녀도 뒤로 가기 한 번이면 첫 화면이다.
+  document.querySelectorAll('[data-tab]').forEach((a) => a.addEventListener('click', (event) => {
+    if (viewOf(location.hash) === 'home' || a.dataset.tab === 'home') return;
+    event.preventDefault();
+    location.replace('#' + a.dataset.tab);
+  }));
+  if (window.Capacitor?.isPluginAvailable?.('CodiBrowser')) el('cmhNeedApp').hidden = true;
   window.addEventListener('hashchange', show);
   show();
 
@@ -128,7 +164,6 @@
     saved = data;
     el('cmhStage').value = data.stage || '';
     el('cmhMemo').value = data.debtSummary || '';
-    if (data.stage) el('cmhDebtLine').textContent = '지금 단계: ' + data.stage;
   }
   const loaded = fetch('/api/newstart/debt-status/me', { credentials: 'same-origin' })
     .then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then(paintDebt)

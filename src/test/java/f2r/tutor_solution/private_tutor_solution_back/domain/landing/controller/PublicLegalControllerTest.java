@@ -79,7 +79,7 @@ class PublicLegalControllerTest {
     // 사이트 푸터와 같은 운영자 정보(2026-10-28 확정 출판사, 가짜 연락처 금지)
     org.assertj.core.api.Assertions.assertThat(html)
         .contains("woorinaesin@naver.com")
-        .contains("압구정에듀홀릭출판사")
+        .contains("F2R Labs")
         .doesNotContain("압구정에듀홀릭학원")
         .doesNotContain("759-91-01977");
   }
@@ -148,7 +148,7 @@ class PublicLegalControllerTest {
         .contains("mailto:woorinaesin@naver.com", "tel:010-8507-1453",
             "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
     assertThat(doc.select(".footer-biz").text())
-        .contains("압구정에듀홀릭출판사", "146-99-01347", "제2026-서울송파-1411호", "송파구 중대로10길 37-25")
+        .contains("F2R Labs", "146-99-01347", "제2026-서울송파-1411호", "송파구 중대로10길 37-25")
         .doesNotContain("압구정에듀홀릭학원", "759-91-01977", "압구정로34길");
   }
 
@@ -273,7 +273,7 @@ class PublicLegalControllerTest {
       var seller = doc.selectFirst("main .policy-seller");
       assertThat(seller).as(path).isNotNull();
       assertThat(seller.text()).as(path)
-          .contains("상호명: 압구정에듀홀릭출판사", "대표: 박정민", "사업자등록번호: 146-99-01347",
+          .contains("상호명: F2R Labs", "대표: 박정민", "사업자등록번호: 146-99-01347",
               "통신판매업 신고번호: 제2026-서울송파-1411호", "주소: 서울특별시 송파구 중대로10길 37-25, 4층(가락동)",
               "전화: 010-8507-1453", "이메일: woorinaesin@naver.com");
       assertThat(seller.select("a").eachAttr("href")).contains("https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
@@ -297,5 +297,16 @@ class PublicLegalControllerTest {
     // then
     assertThat(text).contains("개정 2026년 12월 22일", "2026년 12월 29일 시행", "Anthropic, PBC · 미국", "최대 2년",
         "코디 사용 기록 활용(선택 동의)", "동의한 날부터 3년");
+  }
+
+  @Test
+  @DisplayName("given 회원 앱 when 개인정보 처리방침을 열면 then 홈페이지 메뉴 없이 글과 앱으로 돌아가는 링크만 있다")
+  void memberAppOpensPrivacyWithoutHomepageMenus() throws Exception {
+    // given / when
+    var doc = Jsoup.parse(mockMvc.perform(get("/policies/privacy").param("from", "debt")).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString());
+    // then
+    assertThat(doc.select("a[href^=/]").eachAttr("href")).containsOnly("/codi/in");
+    assertThat(doc.select("main").text()).contains("Anthropic, PBC · 미국", "상호명: F2R Labs");
   }
 }

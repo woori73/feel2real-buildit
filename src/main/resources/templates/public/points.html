@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-order">
 </head>
 <body>
-<header class="top"><a href="/" th:href="${debt} ? '/codi/in' : '/'"><img src="/img/F2R_logo_pure.svg" alt="" width="32" height="32"><span th:text="${debt} ? '‹ F2R 채무조정' : 'Feel to Real (F2R)'">Feel to Real (F2R)</span></a></header>
+<header class="top"><a href="/" th:href="${debt} ? '/codi/in' : '/'"><img src="/img/F2R_logo_pure.svg" alt="" width="32" height="32"><span th:text="${debt} ? '‹ F2R 지피지기' : 'Feel to Real (F2R)'">Feel to Real (F2R)</span></a></header>
 <main id="points">
   <section class="balance"><h1>내 포인트</h1><p><strong id="balance">–</strong> 포인트</p><small th:text="${debt} ? '1포인트는 1원입니다. 하루 무료를 다 쓴 뒤 코디 대화에 씁니다.' : '1포인트는 1원입니다. 변형 문제, 코디 대화, 우리 학교 예상문제에 씁니다.'">1포인트는 1원입니다.</small></section>
   <p id="notice" role="status" aria-live="polite"></p>

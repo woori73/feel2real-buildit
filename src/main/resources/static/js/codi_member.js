@@ -30,13 +30,31 @@
     } catch (_) { return ''; }
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { copyAddress, keepFold, takeAsk };
+  /** 함께 채울 신청 화면을 먼저 열고 질문을 보낸다. 열었으면 이미 열려 있다고 알려 코디가 그 화면을 읽고 시작하게 한다. */
+  async function start(storage, open, send) {
+    const text = takeAsk(storage);
+    let site = '';
+    try { site = storage.getItem('codiMemberAskSite') || ''; storage.removeItem('codiMemberAskSite'); } catch (_) { /* 막힌 저장소 */ }
+    if (!text) return;
+    let opened = false;
+    if (site && open) { try { await open(site); opened = true; } catch (_) { /* 못 열면 코디가 대화에서 연다 */ } }
+    send(opened ? text + '\n(신청 화면은 이미 위에 열려 있어요. 지금 화면을 읽고 시작해 주세요.)' : text);
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { copyAddress, keepFold, takeAsk, start };
   if (typeof document === 'undefined') return;
   const card = document.getElementById('codiMemberConnect');
   if (card) { let storage = null; try { storage = window.localStorage; } catch (_) { /* 막힌 저장소 */ } keepFold(card, storage); }
   if (document.getElementById('codiWorkForm')) {
     window.addEventListener('load', () => { let store = null; try { store = window.sessionStorage; } catch (_) { /* 막힌 저장소 */ }
-      const text = takeAsk(store); if (text) window.codiSendWhenReady?.(text); });
+      start(store, window.codiOpenSite, (text) => window.codiSendWhenReady?.(text)); });
+    // 앱 첫 화면에서 왔으면 보던 칸(추심·금감원 대응 등)으로 그대로 돌아간다.
+    document.querySelector('.codi-bar a[href="/codi/in"]')?.addEventListener('click', (event) => {
+      let from = ''; try { from = new URL(document.referrer).pathname; } catch (_) { /* 바로 연 화면 */ }
+      if (from !== '/codi/in' || window.history.length < 2) return;
+      event.preventDefault();
+      window.history.back();
+    });
   }
   const wire = (button, source, done) => document.getElementById(button)?.addEventListener('click', async () => {
     document.getElementById('codiMcpCopied').textContent =

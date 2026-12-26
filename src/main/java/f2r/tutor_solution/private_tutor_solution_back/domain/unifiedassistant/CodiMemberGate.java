@@ -20,7 +20,7 @@ import org.springframework.web.util.WebUtils;
  */
 @Component("codiMemberGate")
 public class CodiMemberGate {
-  /** 「F2R 채무조정」 앱으로 들어왔다는 표시(앱을 끄면 사라진다). */
+  /** 「F2R 지피지기」 앱으로 들어왔다는 표시(앱을 끄면 사라진다). */
   static final String VIEW = "codi_member_view";
   private final ObjectProvider<NewStartEntitlementService> entitlements;
   private final boolean enabled;
@@ -49,7 +49,7 @@ public class CodiMemberGate {
   }
 
   /**
-   * 감사회원이면 true(하루 횟수, 다른 AI 비서 연결, 코디 손을 더 넓게 쓴다). 원장·관리자는 자기 길로 들어오므로 false지만, 「F2R 채무조정」 앱 안에서는 회원과 똑같은 화면을
+   * 감사회원이면 true(하루 횟수, 다른 AI 비서 연결, 코디 손을 더 넓게 쓴다). 원장·관리자는 자기 길로 들어오므로 false지만, 「F2R 지피지기」 앱 안에서는 회원과 똑같은 화면을
    * 본다(원장 지시 2026-12-25 「내 네이버 로그인으로 받아서 기능 확인」).
    */
   public boolean thanks(Object principal) {

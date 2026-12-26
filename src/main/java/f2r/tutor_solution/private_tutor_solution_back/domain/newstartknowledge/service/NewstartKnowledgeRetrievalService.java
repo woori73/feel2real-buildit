@@ -74,9 +74,52 @@ public class NewstartKnowledgeRetrievalService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
         var owner = ownerRules(knowledgeRepository.findAll(ownerSpec, PageRequest.of(0, MAX_CANDIDATES)).getContent(), keywords, weights);
-        return java.util.stream.Stream.concat(owner.stream(),
-                        rank(candidates, keywords, weights, safe + owner.size()).stream().filter(i -> !owner.contains(i)))
+        var first = new java.util.LinkedHashSet<>(owner);
+        var programs = programs(question);
+        if (!programs.isEmpty()) {
+            Specification<NewstartKnowledgeItem> officialSpec = (root, query, cb) -> {
+                List<Predicate> predicates = evidencePredicates(root, cb);
+                predicates.add(cb.equal(root.get("sourceType"), NewstartKnowledgeItem.SourceType.OFFICIAL_CURRENT));
+                predicates.add(cb.or(programs.stream().map(p -> cb.like(root.get("title"), "%" + p + "%")).toArray(Predicate[]::new)));
+                query.orderBy(cb.desc(root.get("createdAt")));
+                return cb.and(predicates.toArray(new Predicate[0]));
+            };
+            first.addAll(programBasics(knowledgeRepository.findAll(officialSpec, PageRequest.of(0, MAX_CANDIDATES)).getContent(),
+                    programs, keywords, weights));
+        }
+        return java.util.stream.Stream.concat(first.stream(),
+                        rank(candidates, keywords, weights, safe + first.size()).stream().filter(i -> !first.contains(i)))
                 .limit(safe).map(this::toResponse).toList();
+    }
+
+    /** 채무조정 제도 이름. 자료 제목에 적힌 꼴이다. */
+    private static final List<String> PROGRAMS = List.of("부실차주", "부실우려", "워크아웃", "신속채무조정", "개인회생", "파산");
+    private static final java.util.regex.Pattern OVERDUE = java.util.regex.Pattern.compile(
+            "연체[^0-9]{0,6}(\\d{1,3})\\s?(일|개월|달)|(\\d{1,3})\\s?(일|개월|달)[^0-9]{0,4}연체");
+    /** 다른 사람이 어떻게 됐는지를 묻는 말. 이때는 공식 자료를 앞세우지 않는다. */
+    private static final java.util.regex.Pattern ASKS_CASES = java.util.regex.Pattern.compile("사례|후기|결과|경험");
+    static final int BASICS_PER_PROGRAM = 2;
+
+    /**
+     * 질문에 나온 제도. 「연체 100일」처럼 기간만 말하면 90일(3개월)을 기준으로 부실차주·부실우려로 읽는다.
+     * (원장 휴대폰 확인 2026-12-27: 「부실차주와 부실우려차주는 무엇이 다른가요」에 부실우려 자료만 여덟 건이 뽑혀 부실차주를 못 찾았다고 답했다.)
+     */
+    static List<String> programs(String question) {
+        var named = PROGRAMS.stream().filter(question::contains).toList();
+        if (named.size() < 2 && ASKS_CASES.matcher(question).find()) return List.of();
+        if (!named.isEmpty()) return named;
+        var overdue = OVERDUE.matcher(question);
+        if (!overdue.find()) return List.of();
+        boolean before = overdue.group(1) != null;
+        int days = Integer.parseInt(overdue.group(before ? 1 : 3)) * ("일".equals(overdue.group(before ? 2 : 4)) ? 1 : 30);
+        return List.of(days >= 90 ? "부실차주" : "부실우려");
+    }
+
+    /** 제도마다 제목에 그 이름이 든 공식 자료를 질문에 맞는 순으로 두 건씩. */
+    static List<NewstartKnowledgeItem> programBasics(List<NewstartKnowledgeItem> items, List<String> programs, String[] keywords, int[] weights) {
+        var official = items.stream().filter(i -> i.getSourceType() == NewstartKnowledgeItem.SourceType.OFFICIAL_CURRENT).toList();
+        return programs.stream().flatMap(p -> rank(official.stream().filter(i -> contains(i.getTitle(), p)).toList(),
+                keywords, weights, BASICS_PER_PROGRAM).stream()).distinct().toList();
     }
 
     /** 원장이 직접 정리한 상담 기준. 답이 자료끼리 다를 때 가장 먼저 보는 자료다. */
@@ -402,7 +445,7 @@ public class NewstartKnowledgeRetrievalService {
                     + "(?:나요|가요|까요|세요|습니까|습니다|니까|니다|요|줘)$");
     /** 「폐업했는데」→「폐업」, 「신청하면」→「신청」. 앞에 두 글자 넘게 남을 때만 뗀다. */
     private static final java.util.regex.Pattern ENDING = java.util.regex.Pattern.compile(
-            "(?<=[가-힣]{2})(?:했는데|됐는데|하였는데|되었는데|했어|됐어|했다가|했을|하면|되면|하려면|하려고|할때|했을때|인데|할|한|될|된)$");
+            "(?<=[가-힣]{2})(?:했는데|됐는데|하였는데|되었는데|했어|됐어|했다가|했을|하면|되면|하려면|하려고|할때|했을때|받을|받는|받은|받고|받으면|인데|할|한|될|된)$");
     /** 자료에는 줄여 쓴 말로 더 많이 적혀 있는 낱말. */
     private static final java.util.Map<String, String> ALSO = java.util.Map.of("부실우려차주", "부실우려", "자동차", "차량");
     private static final java.util.Set<String> COMMON = java.util.Set.of("받을", "어떻게", "언제", "얼마나", "얼마", "무엇",

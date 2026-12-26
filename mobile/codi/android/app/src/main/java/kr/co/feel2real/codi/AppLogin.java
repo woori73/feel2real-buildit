@@ -21,7 +21,7 @@ final class AppLogin {
     return url.equals(origin + START_PATH) || url.startsWith(origin + START_PATH + "?");
   }
 
-  /** 회원용 「F2R 채무조정」 표시. 서버가 이 표시를 보고 「네이버로 로그인」(브라우저에 된 로그인 쓰기) 화면을 준다. */
+  /** 회원용 「F2R 지피지기」 표시. 서버가 이 표시를 보고 「네이버로 로그인」(브라우저에 된 로그인 쓰기) 화면을 준다. */
   static final String MEMBER_MARK = "F2RMember/2";
 
   /** 사용자 에이전트에 붙일 표시들. 이미 있으면 다시 붙이지 않는다. */

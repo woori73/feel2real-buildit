@@ -25,6 +25,7 @@
     PAGE.loginBtn = document.getElementById('ns-chat-login-btn');
     PAGE.loginAlert = document.getElementById('ns-chat-login-alert');
     PAGE.status = document.getElementById('ns-chat-status');
+    PAGE.online = document.getElementById('ns-chat-online');
     if (!PAGE.list) return;
 
     PAGE.more.addEventListener('click', function () { loadOlder(); });
@@ -289,12 +290,15 @@
         if (atBottom) PAGE.list.scrollTop = PAGE.list.scrollHeight;
       } else if (data.type === 'deleted') {
         markDeleted(data.id);
+      } else if (data.type === 'online') {
+        showOnline(data.count);
       } else if (data.type === 'error') {
         setStatus(data.message || '전송하지 못했습니다.');
       }
     };
     socket.onclose = function () {
       PAGE.socket = null;
+      showOnline(0);
       if (PAGE.socketWanted) scheduleReconnect();
     };
     socket.onerror = function () {
@@ -340,6 +344,13 @@
     if (del) del.remove();
     var name = node.querySelector('.ns-msg-name');
     if (name) name.textContent = '';
+  }
+
+  /** 지금 들어와 있는 회원 수(나 포함). 끊겨서 모를 때는 숨긴다. */
+  function showOnline(count) {
+    if (!PAGE.online) return;
+    PAGE.online.hidden = !(count > 0);
+    PAGE.online.textContent = count > 0 ? '지금 ' + count + '명 접속 중' : '';
   }
 
   function setStatus(text) {
