@@ -20,7 +20,8 @@
   <script defer src="/js/student_link.js?v=2"></script>
   <script defer src="/js/teacher_app.js?v=20261226-staff"></script>
   <script defer src="/js/codi_hands_home.js?v=8-tidy" th:if="${teacher}"></script>
-  <script defer src="/js/teacher_tidy.js?v=1" th:if="${teacher}"></script>
+  <script defer src="/js/teacher_tidy.js?v=2" th:if="${teacher}"></script>
+  <script defer src="/js/teacher_share.js?v=1" th:if="${teacher}"></script>
   <link rel="stylesheet" href="/css/app_ad.css?v=1">
   <script defer src="/js/app_ad.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
@@ -77,6 +78,8 @@
       <details class="sc-fold" id="taRest" hidden><summary id="taRestTitle">다른 학생</summary><ul class="sc-cards" id="taOthers"></ul></details>
       <a class="na-card" id="taStudentInvite" th:if="${menu.owner}" href="/teacher/students" style="display:flex;justify-content:space-between;margin-top:12px;padding:12px 16px;color:inherit;text-decoration:none"><b th:text="${joining != null and joining > 0} ? |학생 초대 · 새 신청 ${joining}명| : '학생 초대'">학생 초대</b><span aria-hidden="true">›</span></a>
       <button type="button" class="na-card" id="taTidy" hidden style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:12px 16px;color:inherit;font:inherit;text-align:start;cursor:pointer"><span><b>휴대폰 정리</b><br><small id="taTidyLine" role="status">휴지통을 비워요. 비우기 전에 물어봐요.</small></span><span aria-hidden="true">›</span></button>
+      <ol class="na-card" id="taTidySteps" hidden style="list-style:none;margin:8px 0 0;padding:14px 16px;display:grid;gap:14px"></ol>
+      <button type="button" class="na-card" id="taShare" hidden style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:12px 16px;color:inherit;font:inherit;text-align:start;cursor:pointer"><span><b id="taShareName">화면 공유</b><br><small id="taShareLine" role="status">클로드가 내 화면을 보고 다음에 누를 곳을 알려 줘요.</small></span><span aria-hidden="true">›</span></button>
       <a class="na-card" id="taStaff" th:if="${menu.owner}" href="/teacher/staff" style="display:flex;justify-content:space-between;margin-top:12px;padding:12px 16px;color:inherit;text-decoration:none"><b>선생님 초대·권한</b><span aria-hidden="true">›</span></a>
       <details class="sc-fold" id="taLinks" th:if="${menu.owner}"><summary>학생에게 앱 링크 보내기</summary>
         <input type="search" class="sc-find" id="taLinkFind" autocomplete="off" aria-label="학생 이름 찾기" placeholder="학생 이름 찾기">

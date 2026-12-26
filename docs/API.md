@@ -6910,6 +6910,8 @@ Windows 프로그램 「코디」가 F2R 로그인으로 두뇌를 쓴다. 처�
 | GET `/api/codi/phone/now` | 「작업 화면 위 코디」(2026-12-16): 코디 앱이 다른 앱 위 한 줄 말풍선에 쓰는 지금 휴대폰 작업. `{running}`, 진행 중이면 `{goal, step, yourTurn, line}` — `yourTurn`=원장님이 할 단계(로그인 칸·인증, 그리고 「로그인」 단추 — 카드 없이 이 화면에서 직접 누르게 함, `line`이 「원장님 차례: …」). no-store. |
 | POST `/api/codi/phone/now/stop` | 말풍선 [멈추기]: 본인 휴대폰 작업 멈춤. `{stopped}`. |
 | (추가 2026-12-16) GET `/api/codi/phone/now` 필드 | 묻는 중이면 `ask`(질문)·`askFree`(false=[예]·[아니요], true=말로 답). 작업이 끝나고 2분 안이면 `result`(결과 한 줄, 코디 화면으로 돌아가지 않고 그 앱 말풍선에 보임). |
+| POST `/api/codi/phone/view?same=` | (2026-12-26) 아이폰 「화면 공유」: 원장 앱이 본인 화면 한 장(`image/jpeg`, 1MB까지)을 보낸다. `same=true`면 마지막 장을 바꾼다. 최근 6장을 메모리에만 10분 두고, 코디 손이 없는 사용자의 `codi_phone_screen`이 `VIEW_ONLY`로 돌려준다(보기만). 204. |
+| DELETE `/api/codi/phone/view` | 화면 공유 멈춤: 둔 사진을 바로 버린다. 204. |
 | POST `/api/codi/phone/now/answer?yes=` | 말풍선 [예]·[아니요]: 마지막 단추(결제·보내기 등) 누를지 답. `{answered}`. 코디 대화에 「네」「아니요」라고 써도 같다. |
 | POST `/api/codi/phone/now/reply?text=` | 말풍선에 쓰거나 말한 답(두뇌 `phone_ask_user`). `{answered}`. 코디 대화에 쓴 말도 묻는 중이면 이 답으로 넘어간다. |
 | POST `/api/codi/phone/now/start?text=` | (추가 2026-12-17 「말하면 바로 실행」, 2026-12-25: 서버의 휴대폰 모델 판단이 꺼져 있어도 원장·강사(ADMIN·TUTOR)가 말한 것은 하이쿠로만 스스로 판단해 실행한다. 한 사람 하루 30번(`codi.phone-portal.spoken-daily-limit`), 넘거나 다른 역할이면 `started:false`, `status:OFF`와 안내 한 줄) 떠 있는 코디에 말한 것을 보내기 없이 바로 코디 손 작업으로 시작(2초만 기다림). 묻는 중이면 그 답으로 넘김. `{started, status?, line}` — `line`은 말풍선 한 줄(연결 없음 등 이유 포함). |
