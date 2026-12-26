@@ -207,6 +207,22 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given 회원이 연습 세트를 시작했을 때, when 같은 회원이 응시를 다시 불러오면, then 200으로 같은 문항과 남은 시간을 받는다")
+  void ownerResumesOwnAttempt() throws Exception {
+    // given
+    long attemptId = startAttempt(OWNER_ID);
+    // when
+    MvcResult resume = mockMvc.perform(get(API + "/attempts/" + attemptId).cookie(auth(OWNER_ID))).andReturn();
+    // then
+    assertThat(resume.getResponse().getStatus()).isEqualTo(200);
+    JsonNode view = json(resume);
+    assertThat(view.get("attemptId").asLong()).isEqualTo(attemptId);
+    assertThat(view.get("status").asText()).isEqualTo("IN_PROGRESS");
+    assertThat(view.get("questions")).isNotEmpty();
+    assertThat(view.get("remainingSec").asLong()).isPositive();
+  }
+
+  @Test
   @DisplayName("타인의 응시 기록은 404로 존재 자체를 숨긴다")
   void crossUserAttemptIsNotFound() throws Exception {
     long attemptId = startAttempt(OWNER_ID);
