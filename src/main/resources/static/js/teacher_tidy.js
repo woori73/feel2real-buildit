@@ -64,8 +64,9 @@
     }
 
     return http('/api/codi/phone').then((status) => {
-      if (hands.handState(status).tone !== 'off') { button.addEventListener('click', clean); button.hidden = false; return; }
       const phone = phoneOf(nav), list = doc.getElementById('taTidySteps');
+      // 같은 계정의 코디 손은 다른 휴대폰에 있으니, 아이폰에서는 늘 이 아이폰의 순서를 보인다.
+      if (phone !== 'iphone' && hands.handState(status).tone !== 'off') { button.addEventListener('click', clean); button.hidden = false; return; }
       if (!phone) return;
       say('안 쓰는 파일과 휴지통, 지울 곳을 차례로 보여 드려요.');
       button.addEventListener('click', () => {

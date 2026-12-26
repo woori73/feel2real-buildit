@@ -86,3 +86,14 @@ test('given 아이폰 when 정리를 누르면 then 시키지 않고 지울 곳�
   assert.equal(s.list.hidden, true);
   assert.equal(s.list.kids.length, 4);
 });
+
+test('given 코디 손이 갤럭시에 있는 계정 when 아이폰에서 누르면 then 갤럭시를 시키지 않고 아이폰 순서를 보인다', async () => {
+  // given
+  const s = screen({ '/api/codi/phone': ON }, IPHONE);
+  await s.ready;
+  // when
+  s.button.press();
+  // then
+  assert.equal(s.list.hidden, false);
+  assert.deepEqual(s.asked, ['/api/codi/phone']);
+});
