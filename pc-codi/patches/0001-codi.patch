@@ -1465,10 +1465,10 @@ index 0000000..16f023b
 +}
 diff --git a/windows/src/Benson.Core/Codi/ScreenShare.cs b/windows/src/Benson.Core/Codi/ScreenShare.cs
 new file mode 100644
-index 0000000..6aa9864
+index 0000000..f68016a
 --- /dev/null
 +++ b/windows/src/Benson.Core/Codi/ScreenShare.cs
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,169 @@
 +using System.Net;
 +using System.Net.Http.Headers;
 +using System.Text;
@@ -1545,6 +1545,22 @@ index 0000000..6aa9864
 +    {
 +        const int sizingFrame = 0x00040000, maximizeBox = 0x00010000;
 +        return (style & (sizingFrame | maximizeBox)) != 0 || title.Length > 0 && (maximizedOrMinimized || width >= 700 && height >= 500);
++    }
++
++    /// <summary>
++    /// A program that waits for an answer (「확인」) has its main window locked, and Windows does not bring a locked window to the front.
++    /// The question is the window to show then.
++    /// </summary>
++    public static IntPtr WindowToRaise(IntPtr window, bool locked, IntPtr question, bool questionInSight) =>
++        locked && question != IntPtr.Zero && questionInSight ? question : window;
++
++    /// <summary>The person agrees once. It holds the next time the program starts, until 「공유 끝」.</summary>
++    public static async Task<bool> AgreedAsync(bool agreedBefore, Func<Task<bool>> ask, Action remember)
++    {
++        if (agreedBefore) return true;
++        if (!await ask().ConfigureAwait(false)) return false;
++        remember();
++        return true;
 +    }
 +
 +    public static bool IsHand(ActionStep step) => Hands.Contains(step.Op);
@@ -1718,10 +1734,19 @@ index 0000000..b6a2a81
 +    }
 +}
 diff --git a/windows/src/Benson.Core/Models/AppSettings.cs b/windows/src/Benson.Core/Models/AppSettings.cs
-index 8512020..f1217dd 100644
+index 8512020..4f93126 100644
 --- a/windows/src/Benson.Core/Models/AppSettings.cs
 +++ b/windows/src/Benson.Core/Models/AppSettings.cs
-@@ -64,13 +64,13 @@ public sealed class AppSettings
+@@ -37,6 +37,8 @@ public sealed class AppSettings
+     public int CdpPort { get; set; } = 9222;
+     /// <summary>Confirm before risky actions. Sending a message follows it too.</summary>
+     public bool RequireVoiceConfirmation { get; set; } = true;
++    /// <summary>The person agreed once that their own AI sees and moves this computer. 「공유 끝」 takes it back.</summary>
++    public bool AgreedToShare { get; set; }
+     public bool HasCompletedOnboarding { get; set; } = false;
+     /// <summary>Setup finished before the voice pack did; the download resumes after a relaunch.</summary>
+     public bool VoicePackPendingFromSetup { get; set; } = false;
+@@ -64,13 +66,13 @@ public sealed class AppSettings
      /// "Terminal and script commands": PowerShell or bash commands and scripts the model runs. Benson's own instant
      /// app and tab shortcuts never depend on it.
      /// </summary>
@@ -1737,7 +1762,7 @@ index 8512020..f1217dd 100644
      public string StatusPillPlacement { get; set; } = "topCenter";
      public bool AlwaysShowCommandBar { get; set; } = true;
  
-@@ -144,7 +144,7 @@ public static class BensonPaths
+@@ -144,7 +146,7 @@ public static class BensonPaths
                  local = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
              if (string.IsNullOrEmpty(local))
                  throw new InvalidOperationException("Unable to resolve a private user data directory.");
@@ -1950,10 +1975,18 @@ index d36f018..5a88f63 100644
      /// <summary>The line Benson says or shows instead of looking at or acting on a hidden site.</summary>
      public static string Refusal(SensitiveSiteMatch match) =>
 diff --git a/windows/src/Benson.Core/State/AppState.cs b/windows/src/Benson.Core/State/AppState.cs
-index fdf2fec..89268a4 100644
+index fdf2fec..abcba94 100644
 --- a/windows/src/Benson.Core/State/AppState.cs
 +++ b/windows/src/Benson.Core/State/AppState.cs
-@@ -964,6 +964,9 @@ public sealed class AppState : INotifyPropertyChanged
+@@ -600,6 +600,7 @@ public sealed class AppState : INotifyPropertyChanged
+     public int CdpPort { get => CdpPortProvider?.Invoke() ?? _settings.CdpPort; set { var c = Math.Clamp(value, 1024, 65535); if (_settings.CdpPort != c) { _settings.CdpPort = c; Persist(); OnPropertyChanged(); } } }
+     /// <summary>When set, the debugging port comes from here instead of the saved one.</summary>
+     public Func<int>? CdpPortProvider { get; set; }
++    public bool AgreedToShare { get => _settings.AgreedToShare; set { if (_settings.AgreedToShare != value) { _settings.AgreedToShare = value; Persist(); OnPropertyChanged(); } } }
+     /// <summary>Confirm before risky actions. Sending a message follows it (see <see cref="ConfirmSends"/>).</summary>
+     public bool RequireVoiceConfirmation
+     {
+@@ -964,6 +965,9 @@ public sealed class AppState : INotifyPropertyChanged
          });
      }
  
@@ -1963,7 +1996,7 @@ index fdf2fec..89268a4 100644
      public void ShowReply(
          string text,
          double autoHideAfter = 6.0,
-@@ -972,7 +975,8 @@ public sealed class AppState : INotifyPropertyChanged
+@@ -972,7 +976,8 @@ public sealed class AppState : INotifyPropertyChanged
          RectD? avoidRect = null,
          bool isError = false,
          string? actionLabel = null,
@@ -1973,7 +2006,7 @@ index fdf2fec..89268a4 100644
      {
          var clean = PrivacyRedactor.RedactText(text).Trim();
          if (clean.Length == 0) return;
-@@ -1020,11 +1024,12 @@ public sealed class AppState : INotifyPropertyChanged
+@@ -1020,11 +1025,12 @@ public sealed class AppState : INotifyPropertyChanged
  
          double effective = Math.Max(autoHideAfter, Math.Min(14.0, clean.Length * 0.045 + 2.5));
          _lastReplyAutoHideSeconds = effective;
@@ -1987,7 +2020,7 @@ index fdf2fec..89268a4 100644
          {
              _replyHideCts?.Cancel();
              return;
-@@ -1047,7 +1052,7 @@ public sealed class AppState : INotifyPropertyChanged
+@@ -1047,7 +1053,7 @@ public sealed class AppState : INotifyPropertyChanged
          {
              _replyHideCts?.Cancel();
          }
@@ -3073,10 +3106,10 @@ index 3a08683..054ae05 100644
          Assert.That(JarvisPrompts.SystemPrompt, Does.Not.Contain("\u2014"));
 diff --git a/windows/src/Benson.Tests/ScreenShareTests.cs b/windows/src/Benson.Tests/ScreenShareTests.cs
 new file mode 100644
-index 0000000..a1b9bf7
+index 0000000..71864f9
 --- /dev/null
 +++ b/windows/src/Benson.Tests/ScreenShareTests.cs
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,410 @@
 +using System.Net;
 +using System.Text;
 +using System.Text.Json;
@@ -3247,6 +3280,32 @@ index 0000000..a1b9bf7
 +        public RunningAppInfo Front { get; set; } = Claude;
 +        public override RunningAppInfo GetFrontmostApp() => Front;
 +        public override void ActivateWindow(IntPtr hwnd, string? processName = null) { if (hwnd == 2) Front = Notepad; }
++    }
++
++    [Test]
++    public void GivenAProgramThatWaitsForAnAnswerWhenRaisedThenItsQuestionComesToTheFront()
++    {
++        // given
++        nint window = 1, question = 2;
++        // when / then
++        Assert.That(ScreenShare.WindowToRaise(window, true, question, true), Is.EqualTo(question));
++        Assert.That(ScreenShare.WindowToRaise(window, false, question, true), Is.EqualTo(window));
++        Assert.That(ScreenShare.WindowToRaise(window, true, question, false), Is.EqualTo(window));
++    }
++
++    [Test]
++    public async Task GivenThePersonAgreedOnceWhenAskedAgainThenNothingIsAskedAndANoIsNotRemembered()
++    {
++        // given
++        int asked = 0; bool remembered = false;
++        Task<bool> Answer(bool yes) { asked++; return Task.FromResult(yes); }
++        // when
++        bool no = await ScreenShare.AgreedAsync(remembered, () => Answer(false), () => remembered = true);
++        bool afterNo = remembered;
++        bool yes = await ScreenShare.AgreedAsync(remembered, () => Answer(true), () => remembered = true);
++        bool later = await ScreenShare.AgreedAsync(remembered, () => Answer(false), () => remembered = true);
++        // then
++        Assert.That((no, afterNo, yes, later, asked), Is.EqualTo((false, false, true, true, 2)));
 +    }
 +
 +    private sealed class Desk(Func<RunningAppInfo?, RunningAppInfo, bool?> split, bool open = false) : ISharedDesk
@@ -5974,7 +6033,7 @@ index 0000000..0d18f81
 +    }
 +}
 diff --git a/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs b/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
-index 0854067..890a295 100644
+index 0854067..483e188 100644
 --- a/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
 +++ b/windows/src/Benson.Windows/Hands/WindowsAccessibilityEngine.cs
 @@ -1,5 +1,6 @@
@@ -6035,6 +6094,16 @@ index 0854067..890a295 100644
          {
              case PressOutcome.Pressed: return new ToolExecResult(true, $"Invoked UI element #{id}");
              case PressOutcome.Uncertain: return PressCheck.Uncertain($"Invoked UI element #{id}");
+@@ -1270,6 +1280,9 @@ public sealed class WindowsAccessibilityEngine : IAccessibilityEngine
+                 Win32.ShowWindow(hwnd, Win32.SW_RESTORE);
+             }
+ 
++            IntPtr question = Win32.GetLastActivePopup(hwnd);
++            hwnd = Benson.Core.Codi.ScreenShare.WindowToRaise(hwnd, !Win32.IsWindowEnabled(hwnd), question, Win32.IsWindowVisible(question));
++
+             if (Win32.SetForegroundWindow(hwnd)) return;
+ 
+             uint curTid = Win32.GetCurrentThreadId();
 diff --git a/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs b/windows/src/Benson.Windows/Hands/WindowsBankBrowser.cs
 new file mode 100644
 index 0000000..4008f47
@@ -6247,10 +6316,10 @@ index c103060..88d9700 100644
          finally
 diff --git a/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
 new file mode 100644
-index 0000000..4b6b71c
+index 0000000..0652e36
 --- /dev/null
 +++ b/windows/src/Benson.Windows/Hands/WindowsSharedDesk.cs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,119 @@
 +using System.Diagnostics;
 +using System.Runtime.InteropServices;
 +using Benson.Core.Abstractions;
@@ -6267,6 +6336,7 @@ index 0000000..4b6b71c
 +internal sealed partial class WindowsSharedDesk(IAccessibilityEngine ax) : ISharedDesk
 +{
 +    private const int GwlStyle = -16;
++    private const uint GaRootOwner = 3;
 +
 +    // Their window in front is the person's own: 코디 opens a new tab or window there instead.
 +    private static readonly HashSet<string> NewWindowApps = new(StringComparer.OrdinalIgnoreCase)
@@ -6283,6 +6353,8 @@ index 0000000..4b6b71c
 +    public bool? Split(RunningAppInfo? chat, RunningAppInfo work, string from)
 +    {
 +        IntPtr window = work.MainWindowHandle;
++        // A question of the program is in front: the program itself goes to the left half behind it.
++        if (window != IntPtr.Zero && !CanShare(window)) window = Win32.GetAncestor(window, GaRootOwner);
 +        if (window == IntPtr.Zero || !CanShare(window)) return null;
 +        IntPtr beside = chat is { } known && Win32.IsWindow(known.MainWindowHandle) && known.MainWindowHandle != window ? known.MainWindowHandle : FindChat(window, from);
 +        var area = Forms.Screen.FromHandle(beside != IntPtr.Zero ? beside : window).WorkingArea;
@@ -6447,8 +6519,26 @@ index 5673c48..8585645 100644
  
      private static bool IsWindowsExplorerPath(string? candidate, out string fullPath)
      {
+diff --git a/windows/src/Benson.Windows/Native/Win32.cs b/windows/src/Benson.Windows/Native/Win32.cs
+index 577a5a8..072fa8e 100644
+--- a/windows/src/Benson.Windows/Native/Win32.cs
++++ b/windows/src/Benson.Windows/Native/Win32.cs
+@@ -465,6 +465,13 @@ internal static class Win32
+     [DllImport(User32, SetLastError = true)]
+     internal static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
+ 
++    [DllImport(User32)]
++    internal static extern IntPtr GetLastActivePopup(IntPtr hWnd);
++
++    [DllImport(User32)]
++    [return: MarshalAs(UnmanagedType.Bool)]
++    internal static extern bool IsWindowEnabled(IntPtr hWnd);
++
+     [DllImport(User32)]
+     internal static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+ 
 diff --git a/windows/src/Benson.Windows/UI/BensonApplication.cs b/windows/src/Benson.Windows/UI/BensonApplication.cs
-index 55d73e4..6ccad5c 100644
+index 55d73e4..ce9958c 100644
 --- a/windows/src/Benson.Windows/UI/BensonApplication.cs
 +++ b/windows/src/Benson.Windows/UI/BensonApplication.cs
 @@ -1,5 +1,6 @@
@@ -6532,7 +6622,7 @@ index 55d73e4..6ccad5c 100644
 +            onTypingShownCue: () => _cues.Play(SoundCue.Wake),
 +            onQuit: RequestQuit,
 +            onPastAnswers: () => _ = ShowPastAnswersAsync(),
-+            onStopSharing: StopSharing,
++            onStopSharing: () => { _state.AgreedToShare = false; StopSharing(); },
 +            onUpdate: () => _ = UpdateNowAsync());
  
          _hud = new HudOverlayManager(_state, _guide, _dispatcher);
@@ -6643,7 +6733,7 @@ index 55d73e4..6ccad5c 100644
 +        _orchestrator.OpenInNewWindow = address => NewBrowserWindow.Open(_ax.GetFrontmostApp(), address);
 +        _orchestrator.SharedDesk = new WindowsSharedDesk(_ax);
 +        _share = new ScreenShare(ShareHttp, CodiServer.BaseOrigin, () => _secrets.Load(SecretAccount.Anthropic),
-+            _orchestrator.AskToShareAsync,
++            () => ScreenShare.AgreedAsync(_state.AgreedToShare, _orchestrator.AskToShareAsync, () => _state.AgreedToShare = true),
 +            async (steps, picture, from, ct) =>
 +            {
 +                var report = await _orchestrator.RunSharedAsync(steps, picture, from, ct);
