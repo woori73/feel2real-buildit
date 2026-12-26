@@ -19,6 +19,23 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenHandOnAnotherPhoneAndIphoneShared_whenReadingScreen_thenIphoneIsSeenAndHandIsNotAsked() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(owner.userId())).thenReturn(true);
+    var view = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.class);
+    when(view.seen(owner.userId())).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.Seen(
+        java.util.List.of(new byte[] {1}), java.util.List.of(3L)));
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneView", view);
+    // when
+    var reply = bridge.external(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")), "codi_phone_screen", json.createObjectNode());
+    // then
+    assertThat(reply.toString()).contains("VIEW_ONLY");
+    org.mockito.Mockito.verify(phone, org.mockito.Mockito.never()).readScreen(org.mockito.ArgumentMatchers.anyLong());
+  }
+
+  @Test
   void givenIphoneSharedScreens_whenReplying_thenViewOnlyWithPicturesInOrder() {
     // given
     var seen = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.Seen(
