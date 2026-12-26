@@ -28,7 +28,9 @@ class CodiMemberPhoneTest {
 
   @BeforeEach void store() {
     when(gate.allows(member)).thenReturn(true);
+    when(gate.thanks(member)).thenReturn(true);
     when(gate.allows(second)).thenReturn(true);
+    when(gate.thanks(second)).thenReturn(true);
     when(phones.findById(any())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<Long>getArgument(0))));
     when(phones.save(any())).thenAnswer(call -> {
       CodiMemberPhoneSetting row = call.getArgument(0);

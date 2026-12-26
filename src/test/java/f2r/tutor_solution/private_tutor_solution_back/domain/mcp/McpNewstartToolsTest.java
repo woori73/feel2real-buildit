@@ -215,6 +215,7 @@ class McpNewstartToolsTest {
     ReflectionTestUtils.setField(gateway, "memberPhone", hands);
     var gate = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate.class);
     when(gate.allows(member)).thenReturn(true);
+    when(gate.thanks(member)).thenReturn(true);
     ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberGate> provider = mock(ObjectProvider.class);
     when(provider.getIfAvailable()).thenReturn(gate);
     ReflectionTestUtils.setField(gateway, "codiMembers", provider);

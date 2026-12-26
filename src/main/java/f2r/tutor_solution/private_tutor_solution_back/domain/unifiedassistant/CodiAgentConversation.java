@@ -674,7 +674,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String input,
       CodiGradingPhotos photos,
       String lease, java.util.function.Consumer<String> preview, Instant started) {
-    if (memberChat != null) memberChat.checkDaily(p, clock.instant());
+    var price = memberChat == null ? CodiMemberChat.Price.NONE
+        : memberChat.price(p, clock.instant(), photos != null || !body.attachmentSources().isEmpty());
     var statements = statements(p, body);
     String question = !input.isBlank() ? input : photos == null && !statements.isEmpty()
         ? "첨부한 거래내역 파일을 확인해 주세요." : "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요.";
@@ -755,7 +756,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
       String visible = CodiTurnRecord.withoutEcho(
           CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing())) + found.footer()
-          + (memberChat == null ? "" : memberChat.connectNote(p, history.isEmpty()));
+          + (memberChat == null ? "" : memberChat.connectNote(p, history.isEmpty()) + memberChat.note(p, price));
       String model = CodiToolActivity.modelLabel(answer.model(), brain.provider(brainChoice));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
@@ -776,6 +777,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources(),
                 phoneCard(answer.phone(), assistantNames, attached), rememberedCards);
+            if (memberChat != null) memberChat.charge(p, price, body.requestId());
             // 이번 턴 사진은 다음 턴에 다시 볼 수 있게 최근 몇 장만 남긴다(방마다 CodiRecentImages.KEEP장).
             if (recentImages != null && photos != null)
               recentImages.keep(room.id().toString(), body.requestId().toString(), photos, clock.instant());

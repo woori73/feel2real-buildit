@@ -60,7 +60,12 @@ public class CodiAppAccess {
     return this;
   }
 
-  /** 카페 감사회원으로 들어온 계정인가(학원·비서방 메뉴를 감추는 데 쓴다). */
+  /** 회원 가운데 감사회원인가(기능과 하루 횟수를 넓힌다). */
+  boolean thanks(AuthenticatedPrincipal principal) {
+    return members != null && members.thanks(principal);
+  }
+
+  /** 회원 앱으로 들어온 계정인가(학원·비서방 메뉴를 감추는 데 쓴다). */
   boolean member(AuthenticatedPrincipal principal) {
     return members != null && members.allows(principal);
   }

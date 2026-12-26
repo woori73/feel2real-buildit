@@ -526,11 +526,14 @@ public class McpGateway {
         && oauth != null && oauth.museGrant(identity.grantId());
   }
 
-  /** 지피지기 자료 읽기: 관리자, 또는 카페 감사회원(전자책 구매 회원). 감사회원 권한을 회수하면 바로 닫힌다. */
+  /** 지피지기 자료 읽기: 관리자, 또는 카페 감사회원(전자책 구매 회원). 감사회원 권한을 회수하면 바로 닫힌다.
+   * 일반회원은 앱 안 코디 대화가 스스로 이은 연결로만 읽는다(밖의 AI 비서 연결은 감사회원). */
   private boolean newstartReadable(McpOAuth.Identity identity) {
     if (McpNewstartTools.allowed(identity.scopes(), identity.principal().role())) return true;
     var members = codiMembers == null ? null : codiMembers.getIfAvailable();
-    return identity.scopes().contains(McpNewstartTools.SCOPE) && members != null && members.allows(identity.principal());
+    return identity.scopes().contains(McpNewstartTools.SCOPE) && members != null
+        && (members.thanks(identity.principal())
+            || members.allows(identity.principal()) && oauth != null && oauth.appGrant(identity.grantId()));
   }
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)

@@ -27,6 +27,8 @@ class CodiAppPageController {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private org.springframework.beans.factory.ObjectProvider<CodiMemberPhone> memberPhone;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberChat memberChat;
+
   @GetMapping("/codi")
   String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response,
       @CookieValue(name="codi_setup_later", defaultValue="") String later,
@@ -65,11 +67,12 @@ class CodiAppPageController {
 
   /**
    * 카페 회원에게 주는 링크 하나. 로그인 전이면 설치 화면을 먼저 보여 주고(아이폰은 설치한 앱의 로그인이 따로라서),
-   * 설치한 앱(app=1)에서 열면 네이버 로그인으로 보낸다. 감사회원이면 회원 첫 화면, 원장은 코디로, 아직 확인 전이면 카페 닉네임 한 칸만 보여 준다.
+   * 설치한 앱(app=1)에서 열면 네이버 로그인으로 보낸다. 회원이면 회원 첫 화면, 원장은 코디로 간다. 일반회원에게 열기 전이거나 감사회원 확인(thanks)을 누르면 카페 닉네임 한 칸을 보여 준다.
    */
   @GetMapping("/codi/in")
   String enter(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @RequestParam(name = "app", defaultValue = "false") boolean app,
+      @RequestParam(name = "thanks", defaultValue = "false") boolean confirm,
       @RequestHeader(name = "User-Agent", defaultValue = "") String userAgent, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "no-store");
     if (app) CodiMemberGate.enter(response);
@@ -79,6 +82,10 @@ class CodiAppPageController {
     if (principal == null && app) response.setHeader("Referrer-Policy", "no-referrer");
     if (principal == null) return app ? "redirect:/auth/naver/start?returnUrl=%2Fcodi%2Fin" : "codi_member_start";
     if (!access.member(principal)) return "STUDENT".equals(principal.role()) ? "codi_member_enter" : "redirect:/codi";
+    boolean thanks = access.thanks(principal);
+    if (confirm && !thanks) return "codi_member_enter"; // 일반회원이 감사회원 확인을 누름
+    model.addAttribute("thanks", thanks);
+    model.addAttribute("left", memberChat == null ? "" : memberChat.left(principal, java.time.Instant.now()));
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
     model.addAttribute("memberPhone", phone != null && phone.open(principal));
     model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");

@@ -48,7 +48,9 @@ public class PointController {
   public record Price(int price) {}
 
   @GetMapping("/points")
-  public String page(@AuthenticationPrincipal AuthenticatedPrincipal me, Model model) {
+  public String page(@AuthenticationPrincipal AuthenticatedPrincipal me,
+      @RequestParam(name = "from", defaultValue = "") String from, Model model) {
+    model.addAttribute("debt", "debt".equals(from)); // 채무조정 회원 앱에서 열면 충전과 내역만 보인다
     model.addAttribute("teacher", !"STUDENT".equals(me.role()));
     model.addAttribute("bank", bankPublic ? HomeBankTransfer.CURRENT : null);
     model.addAttribute("invitePath", invites.mine(me.userId()).path());
