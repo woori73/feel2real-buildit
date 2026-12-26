@@ -182,6 +182,11 @@ public class StudyTopics {
     m.put("수학", "math");
     m.put("통합사회", "social");
     m.put("통합과학", "science");
+    // 고2·3 내신용(2028 수능 범위 밖). 재원생 코디의 과목 목록에는 넣지 않는다.
+    m.put("물리학", "physics");
+    m.put("화학", "chemistry");
+    m.put("생명과학", "biology");
+    m.put("지구과학", "earth");
     return m;
   }
 
