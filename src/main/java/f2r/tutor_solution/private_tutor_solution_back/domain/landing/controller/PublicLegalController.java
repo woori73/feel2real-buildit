@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.landing.dto.HomeExa
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /** Public policy navigation; /privacy remains the existing Chrome extension document. */
 @Controller
@@ -20,8 +21,10 @@ public class PublicLegalController {
   }
 
   @GetMapping("/policies/privacy")
-  public String sitePrivacy(Model model) {
-    return document(model, "privacy", "Feel2Real 홈페이지 개인정보 처리방침");
+  public String sitePrivacy(Model model, @RequestParam(defaultValue = "") String from) {
+    boolean debt = "debt".equals(from); // 회원 앱에서 열면 홈페이지 메뉴 없이 글만 보인다(원장 2026-12-27)
+    model.addAttribute("debt", debt);
+    return document(model, "privacy", debt ? "개인정보 처리방침" : "Feel2Real 홈페이지 개인정보 처리방침");
   }
 
   @GetMapping("/policies/terms")

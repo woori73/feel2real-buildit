@@ -56,8 +56,8 @@ class CodiAppDownloadControllerTest {
     String phone = Files.readString(Path.of("src/main/resources/templates/codi_phone.html"));
     // then
     assertThat(response.getHeaders().getLocation()).hasToString("https://example.com/member.apk");
-    assertThat(html).contains("F2R 채무조정", "href=\"/download/newstart.apk\"").doesNotContain("/download/codi");
-    assertThat(home).contains("<title>F2R 채무조정", "href=\"/download/newstart\"").doesNotContain("/download/codi");
+    assertThat(html).contains("F2R 지피지기", "href=\"/download/newstart.apk\"").doesNotContain("/download/codi");
+    assertThat(home).contains("<title>F2R 지피지기", "href=\"/download/newstart\"").doesNotContain("/download/codi");
     assertThat(phone).contains("href=\"/download/newstart-hands\"").doesNotContain("/download/codi");
   }
 

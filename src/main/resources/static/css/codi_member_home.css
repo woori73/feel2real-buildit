@@ -9,42 +9,28 @@ textarea { width: 100%; padding: .8rem 1rem; border: 1px solid #C6D0DC; border-r
 button { cursor: pointer; font: inherit; }
 .cmh-go { width: 100%; min-height: 52px; margin-top: .5rem; border: 0; border-radius: 12px; background: #2D6590; color: #fff; font-weight: 700; }
 .cmh-go:disabled { opacity: .6; }
-.cmh-asks { display: grid; gap: .5rem; margin-top: .8rem; }
-.cmh-ask { min-height: 60px; padding: .6rem 1rem; border: 1px solid #E1E6ED; border-radius: 14px; background: #fff; color: inherit; text-align: left; }
-.cmh-ask b, .cmh-ask small { display: block; }
-.cmh-ask small { color: #536072; }
 .codi-member-connect { background: #fff; }
 main .codi-member-connect[open] { max-height: none; }
-.codi-member-note a, .cmh-foot a { color: #2D6590; }
+.codi-member-note a { color: #2D6590; }
 .cmh-links { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .cmh-links a, .cmh-copies button { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: .4rem .6rem; border: 1px solid #E1E6ED; border-radius: 12px; background: #fff; color: #0F1B2D; text-align: center; text-decoration: none; }
 .cmh-copies { display: flex; flex-wrap: wrap; gap: .5rem; }
-.cmh-foot { margin-top: 1.6rem; font-size: .9rem; }
-.cmh-foot a { display: inline-flex; align-items: center; min-height: 44px; margin-right: .8rem; }
 :is(a, button, textarea, summary):focus-visible { outline: 3px solid #1F6FD1; outline-offset: 2px; }
 [hidden] { display: none !important; }
 .cmh-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .cmh-top { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: .7rem; padding: calc(env(safe-area-inset-top) + .8rem) max(1rem, calc(50vw - 16rem)) .8rem; border-bottom: 1px solid #E1E6ED; background: #fff; }
 .cmh-top img { border-radius: 50%; background: #EAF6F1; }
 .cmh-top b, .cmh-top small { display: block; line-height: 1.3; }
-.cmh-top small, .cmh-tile small { color: #536072; }
-#cmhBack { flex: none; white-space: nowrap; display: flex; align-items: center; min-height: 44px; margin-left: auto; padding: 0 .8rem; color: #2D6590; font-weight: 700; text-decoration: none; }
+.cmh-top small { color: #536072; }
+#cmhBack { flex: none; white-space: nowrap; display: flex; align-items: center; min-height: 44px; padding: 0 .8rem; border-radius: 12px; background: #E8F0F7; color: #2D6590; font-weight: 700; text-decoration: none; }
 main { padding-top: 1rem; }
-[data-view="home"] { display: grid; gap: .7rem; }
-[data-view="home"] > .codi-member-note { margin: 0; }
-.cmh-tile { display: block; width: 100%; min-height: 68px; margin: 0; padding: .75rem 1rem; border: 1px solid #E1E6ED; border-radius: 16px; background: #fff; color: inherit; text-align: left; text-decoration: none; }
-.cmh-tile b, .cmh-tile small { display: block; }
-.cmh-tile b { font-size: 1.1rem; }
-[data-view="help"] .cmh-tile, #cmhDebtAsk { margin-bottom: .7rem; }
-.cmh-card { padding: .9rem 1rem .4rem; border: 1px solid #2D6590; border-radius: 16px; background: #fff; }
-.cmh-card h2 { margin: 0; }
 .cmh-text { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; color: #2D6590; }
-.cmh-more summary { display: flex; align-items: center; min-height: 48px; cursor: pointer; color: #536072; font-weight: 700; }
 #cmhDebt { display: grid; gap: .4rem; }
 #cmhDebt label { margin-top: .5rem; font-weight: 700; }
 #cmhStage { min-height: 48px; padding: 0 .8rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
 /* 회원들과 대화: 대화 줄 모양은 학생 앱 「선생님과 이야기」처럼 내 말은 오른쪽. 줄은 newstart-chat.js가 만든다. */
-.cmh-log { display: flex; flex-direction: column; gap: .7rem; height: 48vh; height: 48dvh; overflow-y: auto; overscroll-behavior: contain; padding: .8rem; border: 1px solid #E1E6ED; border-radius: 16px; background: #fff; }
+.cmh-online { margin: 0 0 .3rem; color: #2D6590; font-weight: 700; }
+.cmh-online::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem; border-radius: 50%; background: #2E9E6B; }
 .cmh-log .cmh-text { align-self: center; }
 .ns-msg { align-self: flex-start; max-width: 85%; }
 .ns-msg-mine { align-self: flex-end; }
@@ -55,9 +41,7 @@ main { padding-top: 1rem; }
 .ns-msg-mine .ns-msg-body { border-color: #E8F0F7; background: #E8F0F7; }
 .ns-msg-deleted .ns-msg-body { color: #536072; background: #F4F6F8; }
 a.cmh-go { display: flex; align-items: center; justify-content: center; text-decoration: none; }
-[data-view="help"] .cmh-card { margin-bottom: .7rem; }
 /* 색과 배경은 학생 앱(naesin_app.css)과 같다(원장 지시 2026-12-25). 함께 쓰는 연결 칸의 초록 단추도 이 화면에서는 같은 파랑. */
-.cmh-card { border-color: #2D6590; background: #fff; }
 .codi-member-connect { border-color: #E1E6ED; }
 .codi-member-connect > :first-child { margin-top: 0; }
 .cmh-top:has(#cmhBack:not([hidden])) small { display: none; }
@@ -65,5 +49,75 @@ main .codi-member-url button, main .codi-member-go { background: #2D6590; }
 .cmh-card > label { display: block; margin: .6rem 0 .3rem; font-weight: 700; }
 .cmh-card > select { width: 100%; min-height: 48px; margin-bottom: .6rem; padding: 0 .9rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: #0F1B2D; font: inherit; }
 /* 글이 길거나 글자를 크게 써도 칸 안에서 잘리지 않게(원장 휴대폰 2026-12-25). 숨은 칸에서 높이를 재면 0이 되어 회원 대화 입력칸이 눌려 있었다. */
-#cmhCall { field-sizing: content; }
 #ns-chat-input { min-height: 3.4rem; }
+
+/* 새 모양(원장 지시 2026-12-27): 아래 단추 다섯 개, 테두리 대신 흰 칸, 한 화면에 할 일 하나. */
+:root { --blue: #2D6590; --soft: #E9F1F7; --ink: #0F1B2D; --sub: #536072; --tabs: calc(64px + env(safe-area-inset-bottom)); }
+body { background: #F3F6F9; }
+main { padding: 1.4rem 1.1rem calc(var(--tabs) + 1.4rem); }
+main svg, .cmh-tabs svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-size: 1.6rem; letter-spacing: -.02em; }
+.cmh-top { border-bottom: 0; background: rgba(243, 246, 249, .94); padding-block: calc(env(safe-area-inset-top) + .7rem) .5rem; }
+.cmh-top small { font-size: .85rem; }
+.cmh-lead { margin: -.3rem 0 1rem; color: var(--sub); }
+textarea, #cmhStage, .cmh-fold > select { border-color: #D5DDE6; }
+.cmh-card, .cmh-fold, .cmh-list, .cmh-big, .cmh-grid, .cmh-log { border: 0; border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15, 27, 45, .05), 0 8px 24px rgba(15, 27, 45, .05); }
+.cmh-list { overflow: hidden; margin-bottom: .9rem; }
+.cmh-list:not(:has(.cmh-row)) { display: none; }
+.cmh-row, .cmh-big, .cmh-fold > summary { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 68px; padding: .8rem 1rem; color: inherit; text-align: left; text-decoration: none; }
+.cmh-row + .cmh-row, .cmh-list :not(:first-child) > .cmh-row { border-top: 1px solid #EDF1F5; }
+.cmh-big { min-height: 92px; margin-bottom: .8rem; }
+main i { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--soft); color: var(--blue); }
+:is(.cmh-row, .cmh-big, .cmh-fold > summary) > span { flex: 1; min-width: 0; }
+:is(.cmh-row, .cmh-big, .cmh-fold > summary) :is(b, small) { display: block; }
+:is(.cmh-row, .cmh-big, .cmh-fold > summary) small { color: var(--sub); font-size: .92rem; line-height: 1.4; }
+.cmh-big b { font-size: 1.15rem; }
+:is(.cmh-row, .cmh-big) > svg { width: 20px; height: 20px; color: #9AA8B7; }
+.cmh-fold { margin-bottom: .9rem; padding: 0 1rem; }
+.cmh-fold > summary { margin: 0 -1rem; width: auto; cursor: pointer; list-style: none; }
+.cmh-fold > summary::-webkit-details-marker { display: none; }
+.cmh-fold[open] { padding-bottom: 1rem; }
+.cmh-fold > label { display: block; margin: .2rem 0 .3rem; font-weight: 700; }
+.cmh-fold > select { width: 100%; min-height: 48px; margin-bottom: .6rem; padding: 0 .9rem; border: 1px solid #D5DDE6; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
+.cmh-fold ul { margin: 0; padding-left: 1.2em; color: var(--sub); }
+.cmh-fold li a { color: var(--blue); display: inline-flex; align-items: center; min-height: 44px; }
+.cmh-two { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.cmh-card { padding: 1rem; }
+.cmh-points { margin-bottom: .9rem; } .cmh-points p { margin: 0 0 .5rem; font-weight: 700; font-size: 1.1rem; }
+.cmh-go { border-radius: 14px; }
+.cmh-soft { background: var(--soft); color: #1F4F75; }
+.cmh-hint { margin: .3rem .3rem 1rem; color: var(--sub); } .cmh-hint summary { display: flex; align-items: center; min-height: 44px; color: var(--blue); cursor: pointer; }
+.cmh-hint p { margin-top: 0; }
+.cmh-tabs { position: fixed; inset: auto 0 0; z-index: 20; display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid #E4EAF0; background: #fff; }
+.cmh-tabs a { flex: 1; max-width: 7rem; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 64px; color: #667486; font-size: min(.8rem, 3.3vw); white-space: nowrap; text-decoration: none; }
+.cmh-tabs a[aria-current] { color: var(--blue); font-weight: 700; }
+/* 회원 대화: 대화 줄이 남는 자리를 모두 쓰고 입력칸은 늘 아래 단추 바로 위에 있다. */
+.cmh-talk:not([hidden]) { display: flex; flex-direction: column; height: calc(100dvh - var(--tabs) - 7.4rem); min-height: 20rem; }
+.cmh-talkhead { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.cmh-talkhead :is(h1, p) { margin: 0; }
+.cmh-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .7rem; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
+#ns-chat-form { display: flex; align-items: flex-end; gap: .5rem; margin-top: .6rem; }
+#ns-chat-form textarea { flex: 1; min-width: 0; } #ns-chat-form .cmh-go { width: auto; margin: 0; padding: 0 1.1rem; }
+#cmhClosed { margin: -.2rem 0 .9rem; padding: .9rem 1rem; border-radius: 16px; background: #FFF4E0; color: #6B4300; } #cmhClosed p { margin: 0; } #cmhClosed .cmh-go { background: #fff; color: #6B4300; }
+.codi-member-note { color: #536072; }
+.cmh-big em { flex: none; padding: .45rem .95rem; border-radius: 18px; background: var(--blue); color: #fff; font-style: normal; font-weight: 700; }
+.cmh-fold > summary::after { content: "열기"; flex: none; padding: .3rem .8rem; border-radius: 16px; background: var(--soft); color: #1F4F75; font-weight: 700; font-size: .92rem; }
+.cmh-fold[open] > summary::after { content: "닫기"; }
+.cmh-step { display: flex; align-items: center; gap: .6rem; margin: 1.4rem 0 .6rem; }
+.cmh-step i { width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--blue); color: #fff; font-style: normal; font-size: 1rem; }
+.cmh-lead + .cmh-step { margin-top: 0; }
+.cmh-talk .cmh-lead { margin: .4rem 0 .7rem; font-size: .95rem; line-height: 1.45; }
+/* 첫 화면: 많이 쓰는 쇼핑 앱처럼 위에 찾기 칸, 아래에 그림 단추(원장 지시 2026-12-27 「쿠팡처럼 익숙하게, 단순하고 직관적으로」). */
+#cmhCall { field-sizing: content; }
+.cmh-search { display: flex; align-items: center; gap: .4rem; margin-bottom: 1.1rem; padding: .3rem; border: 2px solid var(--blue); border-radius: 28px; background: #fff; }
+.cmh-search textarea { flex: 1; min-width: 0; max-height: 9rem; padding: .5rem .3rem .5rem .9rem; border: 0; background: transparent; resize: none; field-sizing: content; }
+.cmh-search button { flex: none; min-height: 44px; padding: 0 1.2rem; border: 0; border-radius: 22px; background: var(--blue); color: #fff; font-weight: 700; }
+.cmh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(30%, 5.2rem), 1fr)); gap: .3rem; padding: 1rem .5rem; }
+.cmh-grid > * { display: grid; justify-items: center; gap: .45rem; padding: .6rem .2rem; border: 0; border-radius: 16px; background: none; color: inherit; font-weight: 700; line-height: 1.3; text-align: center; text-decoration: none; }
+.cmh-grid i { width: 60px; height: 60px; border-radius: 20px; } .cmh-grid i svg { width: 30px; height: 30px; }
+main i.c1 { background: #E4F0FA; color: #1F6296; } main i.c2 { background: #E3F4EA; color: #1E7A4C; } main i.c3 { background: #FDEBE4; color: #B4481F; }
+main i.c4 { background: #FFF3D6; color: #8A5A00; } main i.c5 { background: #EEE9FB; color: #5B45A8; } main i.c6 { background: #E6F5E6; color: #2B7A2E; }
+button.cmh-row { border: 0; background: none; } button.cmh-row b { font-weight: 600; } .cmh-list > .cmh-row { min-height: 56px; }
+.cmh-big { flex-wrap: wrap; } main .cmh-big.cmh-big > span { flex: 1 1 8rem; } .cmh-big em { margin-left: auto; }
+.cmh-talkhead { flex-wrap: wrap; gap: 0 .8rem; } h1 { word-break: keep-all; }
+#ns-chat-input { min-height: 3.6rem; }

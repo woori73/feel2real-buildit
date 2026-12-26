@@ -19,4 +19,23 @@ class NewstartKeywordsTest {
     assertThat(NewstartKnowledgeRetrievalService.extractKeywords("어떻게 되나요")).containsExactly("어떻게", "되나요");
     assertThat(NewstartKnowledgeRetrievalService.extractKeywords(null)).isEmpty();
   }
+
+  @Test void givenProgramNamesOrOverdueDays_whenReadingQuestion_thenEveryProgramIsFound() {
+    // given / when / then
+    assertThat(NewstartKnowledgeRetrievalService.programs("부실차주와 부실우려차주는 무엇이 다른가요?")).containsExactly("부실차주", "부실우려");
+    assertThat(NewstartKnowledgeRetrievalService.programs("연체 100일이면 원금을 얼마나 감면받을 수 있나요?")).containsExactly("부실차주");
+    assertThat(NewstartKnowledgeRetrievalService.programs("3개월째 연체 중이에요")).containsExactly("부실차주");
+    assertThat(NewstartKnowledgeRetrievalService.programs("연체한 지 40일 됐어요")).containsExactly("부실우려");
+    assertThat(NewstartKnowledgeRetrievalService.programs("재산은 어디까지 공제되나요?")).isEmpty();
+  }
+
+  @Test void givenQuestionAboutOtherPeoplesResults_whenReadingQuestion_thenOfficialItemsAreNotPutFirst() {
+    // given / when / then
+    assertThat(NewstartKnowledgeRetrievalService.programs("상가 결과 부실차주")).isEmpty();
+  }
+
+  @Test void givenReceivingVerb_whenExtracting_thenOnlyTheNounRemains() {
+    // given / when / then
+    assertThat(NewstartKnowledgeRetrievalService.extractKeywords("원금을 얼마나 감면받을 수 있나요")).containsExactly("원금", "감면");
+  }
 }

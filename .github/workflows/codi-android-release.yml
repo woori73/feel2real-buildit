@@ -11,14 +11,14 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # 같은 코드로 운영자앱 「코디」와 회원용 「F2R 채무조정」을 만든다. 회원용은 코디 손이 없는 기본 앱과, 원하는 회원만 덮어 설치하는 앱 둘이다.
+    # 같은 코드로 운영자앱 「코디」와 회원용 「F2R 지피지기」를 만든다. 회원용은 코디 손이 없는 기본 앱과, 원하는 회원만 덮어 설치하는 앱 둘이다.
     strategy:
       fail-fast: false
       matrix:
         include:
           - { app: codi, variant: codi, id: kr.co.feel2real.codi, label: '코디', entry: '/codi', tag: codi-app, title: '코디 앱' }
-          - { app: member, variant: member, id: kr.co.feel2real.newstart, label: 'F2R 채무조정', entry: '/codi/in?app=1', tag: newstart-app, title: 'F2R 채무조정 앱' }
-          - { app: member, variant: member-hands, id: kr.co.feel2real.newstart, label: 'F2R 채무조정', entry: '/codi/in?app=1', tag: newstart-hands-app, title: 'F2R 채무조정 앱(코디 손 포함)' }
+          - { app: member, variant: member, id: kr.co.feel2real.newstart, label: 'F2R 지피지기', entry: '/codi/in?app=1', tag: newstart-app, title: 'F2R 지피지기 앱' }
+          - { app: member, variant: member-hands, id: kr.co.feel2real.newstart, label: 'F2R 지피지기', entry: '/codi/in?app=1', tag: newstart-hands-app, title: 'F2R 지피지기 앱(코디 손 포함)' }
     env:
       F2R_APP: ${{ matrix.app }}
       APP_VARIANT: ${{ matrix.variant }}

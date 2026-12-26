@@ -39,7 +39,7 @@ public class CodiAppDownloadController {
     return latest(apk);
   }
 
-  /** 회원용 「F2R 채무조정」 앱. 운영자앱 「코디」와 이름·아이콘·받는 곳이 다르다(원장 2026-12-25). */
+  /** 회원용 「F2R 지피지기」 앱. 운영자앱 「코디」와 이름·아이콘·받는 곳이 다르다(원장 2026-12-25). */
   @GetMapping("/download/newstart")
   String memberPage() {
     return "public/newstart_download";

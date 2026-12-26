@@ -89,4 +89,15 @@ class NewStartChatWebSocketHandlerTest {
     verify(broadcaster).unregister(session);
     assertThat(true).isTrue();
   }
+
+  @Test
+  @DisplayName("given 회원이 들어오고 나감 when 연결이 바뀌면 then 접속 인원을 다시 알린다")
+  void announcesOnlineWhenMembersComeAndGo() {
+    WebSocketSession session = mock(WebSocketSession.class);
+
+    handler.afterConnectionEstablished(session);
+    handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+
+    verify(broadcaster, org.mockito.Mockito.times(2)).announceOnline();
+  }
 }

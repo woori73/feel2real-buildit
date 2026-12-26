@@ -50,7 +50,7 @@ import java.util.ArrayDeque;
 import org.json.JSONException;
 
 /**
- * 코디 앱 안 브라우저(2026-12-14). 코디 대화 화면 위쪽에 두 번째 WebView를 띄우고(맨 위 주소 줄·[다 했어요]·[크게]·[닫기]), 아래에는
+ * 코디 앱 안 브라우저(2026-12-14). 코디 대화 화면 위쪽에 두 번째 WebView를 띄우고(맨 위 주소 줄·[다 했어요]·[크게]·[‹ 뒤로]), 아래에는
  * 대화와 승인 카드가 그대로 보이게 한다(2026-12-25 민원·신청을 함께 하기). 새 창(본인인증)은 그 위에 겹쳐 띄운다. 대화 모델이 서버
  * {@code /ws/codi-browser} 중계(codi_browser_relay.js)를 거쳐 열기·읽기·누르기·쓰기·뒤로·화면 사진을 시킨다. 로그인은 사용자가 이 안에서
  * 직접 하고 쿠키는 CookieManager에 남는다. 페이지 읽기·누르기·쓰기는 assets/codi-browser.js를 넣어 한다(비밀번호 칸 값은 읽지도 쓰지도 않음).
@@ -293,6 +293,8 @@ public class CodiBrowserPlugin extends Plugin {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(12), dp(4), dp(4), dp(4));
+        // 웹 화면이 대화 위쪽을 덮으므로 대화로 돌아가는 단추를 맨 왼쪽에 둔다(원장 2026-12-27).
+        bar.addView(button("‹ 뒤로", v -> close()));
         address = new TextView(getContext());
         address.setSingleLine(true);
         address.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -305,7 +307,6 @@ public class CodiBrowserPlugin extends Plugin {
         Button size = button("크게", null);
         size.setOnClickListener(v -> { resize(!full); size.setText(full ? "나눠 보기" : "크게"); });
         bar.addView(size);
-        bar.addView(button("닫기", v -> close()));
         column.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         CookieManager.getInstance().setAcceptCookie(true);

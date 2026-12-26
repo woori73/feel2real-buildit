@@ -12,7 +12,7 @@ function resolveOrigin(value = 'https://feel2real.co.kr') {
 // 채무조정앱(회원용)은 이름과 첫 화면이 다르다. 네이티브 쪽은 -PcodiApp=member.
 const APPS = {
   codi: { id: 'kr.co.feel2real.codi', name: '코디', entry: '/codi' },
-  member: { id: 'kr.co.feel2real.newstart', name: 'F2R 채무조정', entry: '/codi/in?app=1' }
+  member: { id: 'kr.co.feel2real.newstart', name: 'F2R 지피지기', entry: '/codi/in?app=1' }
 };
 
 function build(root, value, kind = 'codi') {

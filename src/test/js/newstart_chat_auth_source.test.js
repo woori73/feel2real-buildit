@@ -160,3 +160,17 @@ test('given 캐시도 없고 /api/auth/me도 미인증(401) when /newstart/chat�
   assert.equal(chat['ns-chat-login'].hidden, false, '비로그인인데 로그인 필요 화면이 숨겨졌다(정보 노출 위험)');
   assert.equal(chat['ns-chat-form'].hidden, true, '비로그인인데 채팅 입력 폼이 보인다');
 });
+
+test('given 접속 인원 알림 when 서버가 숫자를 보내면 then 「지금 N명 접속 중」이 보이고 끊기면 숨는다', () => {
+  // given: showOnline만 꺼내 돌린다
+  const source = fs.readFileSync(NEWSTART_CHAT_PATH, 'utf8');
+  const body = source.match(/function showOnline\(count\) \{[\s\S]*?\n  \}/)[0];
+  const online = { hidden: true, textContent: '' };
+  const showOnline = new Function('PAGE', body + '; return showOnline;')({ online });
+
+  // when / then
+  showOnline(5);
+  assert.deepEqual(online, { hidden: false, textContent: '지금 5명 접속 중' });
+  showOnline(0);
+  assert.equal(online.hidden, true);
+});

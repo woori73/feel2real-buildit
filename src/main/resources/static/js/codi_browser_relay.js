@@ -65,6 +65,14 @@
   // codi_work_agent.js가 새 답의 첫머리로 옮긴 뒤에 맞추도록 다음 그리기 때 한다.
   if (log) new root.MutationObserver(() => root.requestAnimationFrame(follow)).observe(log, { childList: true, subtree: true });
 
+  /** 회원이 누른 신청 화면을 서버를 거치지 않고 바로 연다(codi_member.js). */
+  root.codiOpenSite = async url => {
+    const page = await plugin().open({ url });
+    open = true;
+    follow();
+    return page;
+  };
+
   let attempt = 0;
   function connect() {
     const socket = new root.WebSocket(socketUrl(root.location));
