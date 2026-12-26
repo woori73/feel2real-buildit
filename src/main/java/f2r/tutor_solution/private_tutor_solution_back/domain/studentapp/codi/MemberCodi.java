@@ -9,8 +9,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,40 @@ public class MemberCodi {
   private final MemberStudents members;
   private final PointService points;
   private final Clock clock;
+  /** 연결된 회원도 재원생으로 보고 회원 값을 받지 않는 학원(F2R 교습소). */
+  private Set<Long> freeAcademies = Set.of();
+
+  @Value("${buildit.student-codi.free-academy-ids:1}")
+  void setFreeAcademies(Set<Long> ids) {
+    this.freeAcademies = ids;
+  }
+
+  /** 이 학생의 코디 값을 회원으로 세는가: 회원 학생과, 학원에 연결된 회원. 재원생은 아니다. */
+  public boolean covers(long studentId) {
+    return members.userOf(studentId) != null
+        && members.connectedSeat(studentId).filter(a -> freeAcademies.contains(a.businessId())).isEmpty();
+  }
+
+  /** 회원으로 연결된 학원 이름. 아니면 null. */
+  public String academyOf(long studentId) {
+    return members.connectedSeat(studentId).map(MemberStudents.Connected::academy).orElse(null);
+  }
+
+  /** 학원에 연결됐는데 아직 회원 자리로 들어와 있는가. */
+  public boolean moved(long studentId) {
+    Long user = members.userOf(studentId);
+    return user != null && members.connected(user).filter(a -> a.studentId() != studentId).isPresent();
+  }
+
+  /** 학원에 연결된 회원의 회원 자리(학생 번호). 아니면 null. */
+  Long memberSeatOf(long studentId) {
+    if (members.connectedSeat(studentId).isEmpty()) return null;
+    return members.studentOf(members.userOf(studentId));
+  }
+
+  long memberBusinessId() {
+    return members.businessId();
+  }
 
   @Autowired
   public MemberCodi(JdbcTemplate jdbc, MemberStudents members, PointService points) {

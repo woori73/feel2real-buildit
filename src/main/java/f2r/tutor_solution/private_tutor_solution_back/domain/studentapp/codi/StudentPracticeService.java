@@ -245,7 +245,9 @@ public class StudentPracticeService {
   /** 선생님이 이 학생에게 보낸 묶음의 단원들(원장 지시 2026-12-24: 무엇을 보낼지는 가르치는 사람이 정한다). 설정으로 연 과목과 시험 학생은 그대로. */
   private List<Group> open(long businessId, long studentId) {
     if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM easy_businesses WHERE business_id=? AND code=?)", Boolean.class,
-        businessId, MemberStudents.BUSINESS_CODE))) return List.copyOf(groups.values()); // 회원 학생은 보내 줄 선생님이 없어 모두 연다
+        businessId, MemberStudents.BUSINESS_CODE)) || Boolean.TRUE.equals(jdbc.queryForObject(
+        "SELECT EXISTS(SELECT 1 FROM academy_student_links WHERE business_id=? AND student_id=? AND status='ACTIVE')", Boolean.class,
+        businessId, studentId))) return List.copyOf(groups.values()); // 회원 학생은 모두 연다. 학원에 연결돼도 줄이지 않는다
     var units = jdbc.queryForList("SELECT unit FROM student_practice_opens WHERE business_id=? AND student_id=?", String.class, businessId, studentId);
     return groups.values().stream().filter(g -> units.contains(g.unit()) || opened.opened(studentId, g.subject())).toList();
   }

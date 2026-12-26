@@ -1029,6 +1029,60 @@
    ]
   },
   {
+   "id": "teacher-students",
+   "path": "/teacher/students",
+   "name": "학생 초대",
+   "purpose": "학원 초대 링크를 보내고, 신청한 학생을 받아 앱에 연결합니다.",
+   "actions": [
+    "초대 링크 보내기",
+    "신청한 학생 받기",
+    "연결 끊기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생 초대",
+    "학생 연결",
+    "초대 링크"
+   ],
+   "related": [
+    "teacher-staff"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「학생 초대」를 누릅니다."
+   ]
+  },
+  {
+   "id": "teacher-academy",
+   "path": "/teacher/academy",
+   "name": "학원 이름",
+   "purpose": "학원 이름을 등록하거나 고칩니다.",
+   "actions": [
+    "학원 이름 등록",
+    "학원 이름 고치기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학원 이름",
+    "학원 등록"
+   ],
+   "related": [
+    "teacher-students"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「학원 이름 등록하기」를 누릅니다."
+   ]
+  },
+  {
    "id": "teacher-staff",
    "path": "/teacher/staff",
    "name": "선생님 초대·권한",

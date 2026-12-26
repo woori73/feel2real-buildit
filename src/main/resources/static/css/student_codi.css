@@ -264,8 +264,9 @@ a.sc-update { display: inline-flex; align-items: center; text-decoration: none; 
 .sc-glance:empty { display: none; }
 .sc-glance b { margin-right: 4px; }
 
-/* 회원용 학생 앱(2026-12-25): 재원생 칸(only-academy)과 회원 칸(only-member)을 body.is-member로 가른다. */
-body.is-member .only-academy, body:not(.is-member) .only-member { display: none !important; }
+/* 회원용 학생 앱(2026-12-25): 재원생 칸(only-academy)과 회원 칸(only-member)을 body.is-member로 가른다.
+   학원에 연결한 회원(is-connected)은 재원생 칸에 also-connected 칸(예상문제·자료실·포인트)이 더 보인다. */
+body.is-member .only-academy, body:not(.is-member) .only-member:not(.also-connected), body:not(.is-member):not(.is-connected) .also-connected, body.is-connected .not-connected { display: none !important; }
 .sm-left { display: flex; justify-content: space-between; gap: 12px; margin: 8px 4px 0; font-size: 14px; color: #55606f; }
 .sm-left a { color: #2D6590; font-weight: 700; padding: 4px 0; }
 .sm-form { display: grid; gap: 14px; margin-top: 12px; }

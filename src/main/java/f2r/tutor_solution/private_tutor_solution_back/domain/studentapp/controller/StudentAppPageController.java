@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.AcademyStaff;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.AcademyStudents;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.TeacherAppNews;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,10 +35,16 @@ public class StudentAppPageController {
   private final TeacherAppNews news;
   private SchoolOrders orders;
   private AcademyStaff staff;
+  private AcademyStudents students;
 
   @Autowired(required = false)
   void setStaff(AcademyStaff staff) {
     this.staff = staff;
+  }
+
+  @Autowired(required = false)
+  void setStudents(AcademyStudents students) {
+    this.students = students;
   }
 
   @Autowired(required = false)
@@ -72,6 +79,7 @@ public class StudentAppPageController {
     model.addAttribute("menu", menu(teacher ? p : null));
     model.addAttribute("news", news.current().orElse(null));
     model.addAttribute("orders", orders != null && p != null && "ADMIN".equals(p.role()) ? orders.waitingCount() : 0);
+    model.addAttribute("joining", students != null && teacher && menu(p).owner() ? students.waiting(p) : 0);
     return "student/teacher";
   }
 

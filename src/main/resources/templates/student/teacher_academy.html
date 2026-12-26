@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>학원 이름 · F2R 학원 코디</title>
+  <!-- 이름 한 칸으로 학원을 등록하거나 고친다(원장 지시 2026-12-26). 홈페이지는 공개하지 않는다. -->
+  <link rel="manifest" href="/manifest-teacher.json">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-connect">
+  <link rel="stylesheet" href="/css/student_link.css?v=1">
+  <link rel="stylesheet" href="/css/teacher_day.css?v=3">
+  <script defer src="/js/teacher_academy.js?v=1"></script>
+</head>
+<body class="na-body">
+<header class="na-top sc-top">
+  <a class="na-link" href="/teacher">‹ 처음</a>
+  <div><h1>학원 이름</h1></div>
+</header>
+<main class="na-main sc-main">
+  <form class="na-card td-form" id="tmForm" style="padding:16px">
+    <label>학원 이름<input id="tmName" maxlength="100" autocomplete="organization" required th:value="${name}" placeholder="예: 푸른영어학원"></label>
+    <p class="td-sum" style="margin:0">학생과 선생님에게 이 이름이 보여요. 나중에 고칠 수 있어요.</p>
+    <button type="submit" class="na-btn sc-wide" id="tmSave" th:text="${name == null} ? '등록하기' : '이름 고치기'">등록하기</button>
+    <p class="sc-status" id="tmState" role="status" hidden></p>
+  </form>
+</main>
+</body>
+</html>

@@ -63,6 +63,10 @@ public class EasyBusiness extends BaseEntity {
   @Column(length = 40) private String pendingBillingAccountHolder;
   @Column private LocalDateTime pendingBillingEffectiveAt;
 
+  public void rename(String name) {
+    this.name = name;
+  }
+
   public record BillingAccount(String bank, String number, String holder) {
     public static BillingAccount validated(String bank, String number, String holder) {
       if (bank == null || bank.isBlank() || bank.length() > 40
