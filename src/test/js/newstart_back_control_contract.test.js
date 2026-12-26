@@ -47,3 +47,23 @@ test('BACK 타깃은 모바일触摸 최소 44px이고 기존 홈 링크 화면�
   assert.doesNotMatch(tpl('a-to-z.html'), /data-ns-back/);
   assert.doesNotMatch(tpl('practical-tool.html'), /data-ns-back/);
 });
+
+test('given 회원 앱에서 연 화면 when 뒤로·홈·채무정보를 누르면 then 홈페이지가 아니라 앱으로 간다', () => {
+  // given
+  const run = (referrer) => {
+    const link = (href, text, brand) => ({ attrs: { href }, textContent: text, classList: { contains: (c) => brand && c === 'newstart-brand' },
+      getAttribute(k) { return this.attrs[k]; }, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() {} });
+    const links = [link('/newstart', '새출발기금 부실차주', true), link('/newstart', '홈'), link('/newstart#ns-status-panel', '확인한 채무정보 정리하기 →')];
+    const kept = {};
+    const document = { referrer, querySelectorAll: (q) => (q.startsWith('a[href') ? links : []) };
+    const window = { location: { pathname: '/newstart/galmuri', search: '' }, history: { length: 2, back() {} } };
+    // when
+    new Function('window', 'document', 'sessionStorage', js)(window, document,
+      { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } });
+    return links.map((l) => l.attrs.href + ' ' + l.textContent);
+  };
+  // then
+  assert.deepEqual(run('https://feel2real.co.kr/codi/in'),
+    ['/codi/in F2R 지피지기', '/codi/in 홈', '/codi/in#debt 확인한 채무정보 정리하기 →']);
+  assert.equal(run('https://feel2real.co.kr/newstart')[0], '/newstart 새출발기금 부실차주');
+});

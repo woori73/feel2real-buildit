@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#F4F6F8">
   <meta name="robots" content="noindex,nofollow">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="F2R 채무조정">
-  <title>F2R 채무조정</title>
+  <meta name="apple-mobile-web-app-title" content="F2R 지피지기">
+  <title>F2R 지피지기</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
-  <link rel="stylesheet" href="/css/codi_member.css?v=8">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=3">
+  <link rel="stylesheet" href="/css/codi_member.css?v=9">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=4">
   <script defer src="/js/codi_member.js?v=6"></script>
-  <script defer src="/js/codi_member_home.js?v=4"></script>
+  <script defer src="/js/codi_member_home.js?v=5"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
 </head>
@@ -23,12 +23,12 @@
        칸은 주소의 #이름으로 열어 휴대폰의 뒤로 가기로 돌아온다. -->
   <header class="cmh-top">
     <img src="/img/agents/codi/idle.webp" alt="" width="44" height="44">
-    <div><b>F2R 채무조정</b><small>채무조정을 함께 풀어 갑니다</small></div>
+    <div><b>F2R 지피지기</b><small>새출발을 돕습니다!</small></div>
     <a id="cmhBack" href="#" hidden>‹ 처음</a>
   </header>
   <main>
     <section data-view="home">
-      <h1 class="cmh-hidden">F2R 채무조정</h1>
+      <h1 class="cmh-hidden">F2R 지피지기</h1>
       <a class="cmh-tile" th:if="${thanks}" href="#connect"><b>AI 비서 연결·설치</b><small>뮤즈·제미나이에서도 지피지기로 묻기</small></a>
       <div class="cmh-card">
         <h2 id="cmhAskTitle">지피지기에게 묻기</h2>
@@ -37,7 +37,15 @@
           <button type="submit" class="cmh-go">물어보기</button>
         </form>
         <p class="codi-member-note" th:if="${left}"><span th:text="${left}"></span> <a href="/points?from=debt">포인트 충전</a></p>
-        <p class="codi-member-note">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
+        <details class="codi-member-note"><summary>주민번호·계좌번호는 쓰지 마세요. <u>자세히</u></summary>
+        <ul>
+          <li>답을 만들려고 내가 쓴 글과 사진을 미국 AI 회사(Anthropic, OpenAI)로 보냅니다.</li>
+          <li>물어볼 때만 암호화해서 보냅니다.</li>
+          <li>그 회사들은 받은 글을 AI 학습에 쓰지 않고, 30일 안에 지웁니다. 이용 규정 위반으로 표시되면 더 오래 보관할 수 있습니다.</li>
+          <li>원하지 않으면 묻기를 쓰지 않으면 됩니다. 나머지 기능은 그대로 쓸 수 있습니다.</li>
+          <li><a href="/policies/privacy?from=debt">개인정보 처리방침 전체 보기</a></li>
+        </ul>
+      </details>
         <a class="cmh-text" href="/codi">지난 대화 보기</a>
       </div>
       <a class="cmh-tile" th:unless="${thanks}" href="/codi/in?thanks=true"><b>감사회원 확인</b><small>카페 닉네임을 확인하면 하루 무료 횟수와 기능이 늘어요</small></a>
@@ -100,6 +108,7 @@
 
     <section data-view="talk" class="cmh-talk" hidden>
       <h1>회원들과 대화</h1>
+      <p id="ns-chat-online" class="cmh-online" hidden></p>
       <p class="codi-member-note">로그인한 회원이 모두 봅니다. 실명·연락처·계좌번호는 쓰지 마세요.</p>
       <div id="ns-chat-list" class="cmh-log" role="log" aria-live="polite" aria-label="회원 대화">
         <button type="button" id="ns-chat-more" class="cmh-text" hidden>이전 대화 더 보기</button>
@@ -150,7 +159,7 @@
       <button type="button" class="cmh-tile cmh-ask" data-ask="추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요."><b>추심 연락 대응</b><small>빚 독촉 전화·문자가 올 때</small></button>
       <button type="button" class="cmh-tile cmh-ask" data-ask="금융감독원 추심 민원을 저와 함께 제출까지 해 주세요. 먼저 필요한 것을 한 가지씩 물어 민원 글을 쓰고, 제가 좋다고 하면 금융감독원 화면을 열어 넣어 주세요. 본인인증은 제가 하고, 마지막 제출은 제가 승인할게요."><b>금감원 민원 같이 내기</b><small>코디가 쓰고 넣어요. 인증과 마지막 승인만 하세요</small></button>
       <button type="button" class="cmh-tile cmh-ask" data-ask="새출발기금 부실차주 신청을 저와 함께 해 주세요. 먼저 지피지기 자료로 신청할 수 있는지 한 가지씩 물어 확인하고, 되면 새출발기금 화면을 열어 함께 넣어 주세요. 본인인증은 제가 하고, 마지막 신청은 제가 승인할게요."><b>부실차주 신청 같이 하기</b><small>대상인지 먼저 보고 함께 넣어요. 1월 10일까지는 평일 9~18시에만 열려요</small></button>
-      <p class="codi-member-note">대신 넣기는 안드로이드용 <a href="/download/newstart">F2R 채무조정 앱</a>에서 돼요. 아이폰은 코디가 글을 써 주고 화면을 한 단계씩 같이 봐 드려요.</p>
+      <p class="codi-member-note">대신 넣기는 안드로이드용 <a href="/download/newstart">F2R 지피지기 앱</a>에서 돼요. 아이폰은 코디가 글을 써 주고 화면을 한 단계씩 같이 봐 드려요.</p>
       <a class="cmh-tile" th:if="${thanks}" href="/newstart/fss-helper"><b>금감원 민원 도우미</b><small>민원 글을 차례대로 쓰기</small></a>
     </section>
   </main>

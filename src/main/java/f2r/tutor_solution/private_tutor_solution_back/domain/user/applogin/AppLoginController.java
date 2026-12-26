@@ -29,7 +29,7 @@ public class AppLoginController {
   static final long REMEMBER_SECONDS = f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.SocialLoginTtl.SECONDS;
   static final Set<String> PROVIDERS = Set.of("google", "kakao", "naver");
   static final String APP_PACKAGE = "kr.co.feel2real.codi";
-  /** 회원용 「F2R 채무조정」 앱(원장 2026-12-25 「네이버 간편로그인 안되나?」). 돌아갈 앱·주소 이름·첫 화면이 다르다. */
+  /** 회원용 「F2R 지피지기」 앱(원장 2026-12-25 「네이버 간편로그인 안되나?」). 돌아갈 앱·주소 이름·첫 화면이 다르다. */
   static final String MEMBER = "newstart";
   static final String MEMBER_PACKAGE = "kr.co.feel2real.newstart";
 

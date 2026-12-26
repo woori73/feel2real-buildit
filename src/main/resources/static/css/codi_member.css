@@ -15,6 +15,9 @@
 .codi-member-consent { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-size: .9em; }
 .codi-member-note { margin: 4px 0; font-size: .85em; line-height: 1.5; }
 .codi-member-note a { color: inherit; }
+.codi-member-note summary { min-height: 32px; cursor: pointer; list-style: none; }
+.codi-member-note ul { margin: 4px 0; padding-left: 1.2em; }
+.codi-member-note summary::-webkit-details-marker { display: none; }
 .codi-member-stores { display: flex; gap: 8px; }
 .codi-member-stores .codi-member-go { flex: 1; }
 .codi-member-others { margin: 0; padding: 0; list-style: none; }

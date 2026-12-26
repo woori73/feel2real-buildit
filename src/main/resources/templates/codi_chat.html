@@ -9,7 +9,7 @@
   <script defer src="/js/codi_meeting_record.js?v=2-one-button"></script>
   <script defer src="/js/codi_delegations.js?v=4"></script>
   <script defer src="/js/codi_share_receive.js?v=share-3-handoff-1-meeting-1-chief-1-statement-1"></script>
-  <title th:text="${member == true} ? 'F2R 채무조정' : 'F2R 코디'">F2R 코디</title>
+  <title th:text="${member == true} ? 'F2R 지피지기' : 'F2R 코디'">F2R 코디</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/codi_chat.css?v=notice-preview-scroll-1-a11y-1-brain-2-markup-2-next-steps-1-alerts-1-table-3-menu-minimal-1-photo-x-1-no-listen-1-alert-more-1-mic-live-1-no-trace-1-source-chip-1">
   <link rel="stylesheet" href="/css/codi_voice_talk.css?v=4-meeting-listen-1-live-lines-1">
@@ -66,7 +66,7 @@
   <link rel="stylesheet" href="/css/codi_character.css?v=3-bigger">
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
-  <link rel="stylesheet" href="/css/codi_member.css?v=8" th:if="${member}">
+  <link rel="stylesheet" href="/css/codi_member.css?v=9" th:if="${member}">
   <script defer src="/js/codi_member.js?v=7" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=8-tidy"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
@@ -78,14 +78,14 @@
       <button type="button" id="codiMenuButton" disabled class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
       </button>
-      <h1><img src="/img/F2R_logo_pure.svg" th:src="${member == true} ? '/img/agents/codi/idle.webp' : '/img/F2R_logo_pure.svg'" alt="F2R" th:alt="${member == true} ? '' : 'F2R'" width="36" height="36"><span th:text="${member == true} ? 'F2R 채무조정' : '코디'">코디</span></h1>
+      <h1><img src="/img/F2R_logo_pure.svg" th:src="${member == true} ? '/img/agents/codi/idle.webp' : '/img/F2R_logo_pure.svg'" alt="F2R" th:alt="${member == true} ? '' : 'F2R'" width="36" height="36"><span th:text="${member == true} ? 'F2R 지피지기' : '코디'">코디</span></h1>
       <a class="codi-member-consent" href="/codi/in" th:if="${member}">‹ 처음</a>
       <!-- 코디 앱에서 대화창을 연 뒤 손 첫 화면으로 돌아가기(codi_hands_home.js). 메뉴 네 줄은 그대로. -->
       <button type="button" id="codiHandsOpen" class="codi-round codi-invite" hidden>코디 손</button>
       <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>
       <dialog id="codiDrawer" aria-label="코디 메뉴">
         <div class="codi-drawer-head">
-          <strong th:text="${member == true} ? 'F2R 채무조정' : '코디'">코디</strong>
+          <strong th:text="${member == true} ? 'F2R 지피지기' : '코디'">코디</strong>
           <button type="button" id="codiMenuClose" class="codi-round" aria-label="메뉴 닫기">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
@@ -356,7 +356,15 @@
     </section>
     <section id="codiWorkArea" aria-label="학원 업무 대화">
       <!-- 카페 감사회원: 뮤즈 연결·도움 메뉴·의견 보내기는 첫 화면(/codi/in)에 있다. -->
-      <p class="codi-member-note" th:if="${member}">답을 만들려고 대화를 해외 AI 회사로 보냅니다. 주민번호·계좌번호는 쓰지 마세요. <a href="/policies/privacy">자세히</a></p>
+      <details class="codi-member-note" th:if="${member}"><summary>주민번호·계좌번호는 쓰지 마세요. <u>자세히</u></summary>
+        <ul>
+          <li>답을 만들려고 내가 쓴 글과 사진을 미국 AI 회사(Anthropic, OpenAI)로 보냅니다.</li>
+          <li>물어볼 때만 암호화해서 보냅니다.</li>
+          <li>그 회사들은 받은 글을 AI 학습에 쓰지 않고, 30일 안에 지웁니다. 이용 규정 위반으로 표시되면 더 오래 보관할 수 있습니다.</li>
+          <li>원하지 않으면 묻기를 쓰지 않으면 됩니다. 나머지 기능은 그대로 쓸 수 있습니다.</li>
+          <li><a href="/policies/privacy?from=debt">개인정보 처리방침 전체 보기</a></li>
+        </ul>
+      </details>
       <p id="codiWorkUsage" role="status"></p>
       <p id="codiAbsenceSchedule" role="status" hidden></p>
       <div id="codiDelegationCards" aria-label="비서에게 맡긴 일"></div>

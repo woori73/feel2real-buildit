@@ -48,7 +48,7 @@ test('given the member app when it is built then its name, id and first screen a
   const pages = ['index.html', 'offline.html', 'load-error.html'].map(name => readFileSync(path.join(dir, config.webDir, name), 'utf8')).join('\n');
   // then
   assert.equal(config.appId, 'kr.co.feel2real.newstart');
-  assert.equal(config.appName, 'F2R 채무조정');
+  assert.equal(config.appName, 'F2R 지피지기');
   assert.deepEqual(openPage(script, null), ['https://feel2real.co.kr/codi/in?app=1']);
   assert.doesNotMatch(pages, /코디|학원/);
   assert.equal(makeBuild(t).config.appId, 'kr.co.feel2real.codi');

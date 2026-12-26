@@ -60,10 +60,15 @@ class CodiMemberConnectTemplateTest {
     var owner = org.jsoup.Jsoup.parse(engine.process(page, new WebContext(request.get(), java.util.Locale.KOREA, Map.of("personal", false))));
 
     // then
-    assertThat(member.title()).isEqualTo("F2R 채무조정");
-    assertThat(member.select(".codi-bar h1").text()).isEqualTo("F2R 채무조정");
+    assertThat(member.title()).isEqualTo("F2R 지피지기");
+    assertThat(member.select(".codi-bar h1").text()).isEqualTo("F2R 지피지기");
     assertThat(member.select(".codi-bar a[href=/codi/in]").text()).isEqualTo("‹ 처음");
     assertThat(member.getElementById("codiFace")).isNull();
+    // 해외 AI 회사 안내는 「자세히」를 눌러야 보이고(원장 2026-12-27), 학원 이야기는 없다
+    var more = member.selectFirst("details.codi-member-note");
+    assertThat(more.hasAttr("open")).isFalse();
+    assertThat(more.selectFirst("summary").text()).isEqualTo("주민번호·계좌번호는 쓰지 마세요. 자세히");
+    assertThat(more.text()).contains("미국 AI 회사").doesNotContain("학원", "학생");
     assertThat(owner.title()).isEqualTo("F2R 코디");
     assertThat(owner.select(".codi-bar h1").text()).isEqualTo("코디");
     assertThat(owner.getElementById("codiFace")).isNotNull();

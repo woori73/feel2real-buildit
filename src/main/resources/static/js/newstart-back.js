@@ -24,6 +24,26 @@
   }
   var useHistory = window.history.length > 1 && (inNewStartFlow(refPath) || inNewStartFlow(last));
 
+  // 회원 앱(F2R 지피지기)에서 열었으면 홈페이지로 새지 않고 앱 첫 화면으로 돌아간다(원장 지시 2026-12-27).
+  var fromApp = refPath === '/codi/in';
+  try {
+    if (fromApp) sessionStorage.setItem('f2rMemberApp', '1');
+    fromApp = sessionStorage.getItem('f2rMemberApp') === '1';
+  } catch (e) {
+    // 저장소가 막히면 앱에서 바로 연 화면에서만 바꾼다.
+  }
+  if (fromApp) {
+    document.querySelectorAll('a[href="/newstart"], a[href^="/newstart#"]').forEach(function (link) {
+      var debt = link.getAttribute('href') === '/newstart#ns-status-panel';
+      link.setAttribute('href', debt ? '/codi/in#debt' : '/codi/in');
+      if (link.classList.contains('newstart-brand')) {
+        link.textContent = 'F2R 지피지기';
+        link.setAttribute('aria-label', 'F2R 지피지기 처음');
+      }
+      if (/NewStart/.test(link.textContent)) link.textContent = '← F2R 지피지기';
+    });
+  }
+
   document.querySelectorAll('[data-ns-back]').forEach(function (link) {
     if (!useHistory) return;
     link.addEventListener('click', function (event) {

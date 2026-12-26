@@ -14,6 +14,9 @@
     { id: 'bud', name: '네이버 버드', android: 'com.naver.nep', ios: '6838129845' }
   ];
 
+  /** 이 화면에서 연 다른 화면이 홈페이지가 아니라 앱으로 돌아오게 한다(newstart-back.js). */
+  try { sessionStorage.setItem('f2rMemberApp', '1'); } catch (_) { /* 저장소가 막히면 직전 주소로 안다 */ }
+
   /** 설치 화면 주소: 아이폰·아이패드는 앱스토어, 나머지는 구글 플레이. */
   function storeUrl(app, apple) {
     return apple ? 'https://apps.apple.com/kr/app/id' + app.ios : 'https://play.google.com/store/apps/details?id=' + app.android;
@@ -115,7 +118,7 @@
   function openTalk() {
     window.refreshAccountArea = () => fetch('/api/auth/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null));
     const script = document.createElement('script');
-    script.src = '/js/newstart-chat.js';
+    script.src = '/js/newstart-chat.js?v=2';
     document.body.append(script);
   }
   window.addEventListener('hashchange', show);

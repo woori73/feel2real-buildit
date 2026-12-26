@@ -45,6 +45,8 @@ main { padding-top: 1rem; }
 #cmhStage { min-height: 48px; padding: 0 .8rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: inherit; font: inherit; }
 /* 회원들과 대화: 대화 줄 모양은 학생 앱 「선생님과 이야기」처럼 내 말은 오른쪽. 줄은 newstart-chat.js가 만든다. */
 .cmh-log { display: flex; flex-direction: column; gap: .7rem; height: 48vh; height: 48dvh; overflow-y: auto; overscroll-behavior: contain; padding: .8rem; border: 1px solid #E1E6ED; border-radius: 16px; background: #fff; }
+.cmh-online { margin: 0 0 .3rem; color: #2D6590; font-weight: 700; }
+.cmh-online::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem; border-radius: 50%; background: #2E9E6B; }
 .cmh-log .cmh-text { align-self: center; }
 .ns-msg { align-self: flex-start; max-width: 85%; }
 .ns-msg-mine { align-self: flex-end; }
