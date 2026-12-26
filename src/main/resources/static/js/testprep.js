@@ -245,6 +245,20 @@
     return first.section + ' · ' + String(first.taskType || '').replace(/_/g, ' ') + ' · Q' + (group.start + 1) + '–' + (group.start + group.questions.length) + (total ? '/' + total : '');
   };
 
+  // 학생이 고른 오답 보기(letter)가 왜 틀렸는지를 해설에서 찾아 돌려준다. 없으면 null.
+  // 해설 형식 두 가지: 「오답 풀이」 아래 "(B) 이유" 한 줄씩, 또는 한 줄 「오답: (B) 이유 (C) 이유」.
+  TP.pickedWrongReason = function (explanation, letter) {
+    const text = String(explanation == null ? '' : explanation);
+    if (!/^[A-F]$/.test(String(letter || ''))) return null;
+    const at = text.search(/(^|\n)오답( 풀이)?\s*[:\n]/);
+    if (at < 0) return null;
+    const tail = text.slice(at);
+    const line = new RegExp('(?:^|\\n)\\(' + letter + '\\)\\s*([^\\n]+)').exec(tail);
+    if (line) return line[1].trim();
+    const inline = new RegExp('\\(' + letter + '\\)\\s*([^\\n]+?)(?=\\s*\\([A-F]\\)|\\n|$)').exec(tail.split('\n').slice(0, 2).join(' '));
+    return inline ? inline[1].trim() : null;
+  };
+
   // bodyText를 "읽어 줄 글(spoken)"과 "듣기 문항에서도 화면에 보여 줄 시각자료(shown)"로 나눈다.
   // [[show]] 한 줄이 있으면 그 줄 앞이 spoken, 뒤가 shown이다. 없으면 전체가 spoken이고 shown은 빈 글이다.
   TP.splitShown = function (bodyText) {

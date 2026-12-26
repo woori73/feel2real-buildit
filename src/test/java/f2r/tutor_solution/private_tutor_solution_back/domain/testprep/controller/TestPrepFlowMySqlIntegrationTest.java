@@ -509,6 +509,55 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given iBT 연습 세트 12·13·14, when 문항을 조회하면 각 120문항(쓰기·말하기는 실전 구성, 말하기 대본 포함)이고 객관식 해설은 근거·풀이·오답 보기마다 따로 한 줄 이유를 가진다")
+  void practiceSets12to14_wrongAnswerReasonPerOption() throws Exception {
+    for (String code : List.of("TP-PRACTICE-2026-SET12", "TP-PRACTICE-2026-SET13", "TP-PRACTICE-2026-SET14")) {
+      // given / when
+      List<Map<String, Object>> rows = jdbc.queryForList(
+          "SELECT q.order_no, q.task_type, q.audio_mode, q.body_text, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
+              + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no",
+          code);
+      // then
+      assertThat(rows).as(code).hasSize(120);
+      Map<Object, Long> perType = rows.stream()
+          .collect(java.util.stream.Collectors.groupingBy(r -> r.get("task_type"), java.util.stream.Collectors.counting()));
+      assertThat(perType).as("실전 구성 " + code).containsEntry("BUILD_SENTENCE", 10L).containsEntry("WRITE_EMAIL", 1L)
+          .containsEntry("WRITE_DISCUSSION", 1L).containsEntry("SPEAK_REPEAT", 7L).containsEntry("SPEAK_INTERVIEW", 4L);
+      for (Map<String, Object> row : rows) {
+        String where = code + " " + row.get("order_no");
+        String explanation = (String) row.get("explanation");
+        assertThat(explanation).as("해설 " + where).isNotBlank();
+        if (row.get("choices_json") == null) {
+          assertThat(explanation).as("채점 기준 " + where).startsWith("자동 채점 없음").contains("채점 체크리스트");
+          if (String.valueOf(row.get("task_type")).startsWith("SPEAK")) {
+            assertThat(explanation).as("말하기 대본 " + where).contains("\n대본: " + row.get("body_text"), "\n해석: ");
+            assertThat(row.get("audio_mode")).as("듣고 말하기 " + where).isEqualTo("TTS");
+          }
+          continue;
+        }
+        List<String> choices = new ArrayList<>();
+        objectMapper.readTree((String) row.get("choices_json")).forEach(c -> choices.add(c.asText()));
+        String key = (String) row.get("answer_key");
+        if ("BUILD_SENTENCE".equals(row.get("task_type"))) {
+          List<String> words = new ArrayList<>(List.of(key.trim().split("\\s+")));
+          java.util.Collections.sort(words);
+          java.util.Collections.sort(choices);
+          assertThat(words).as("문장 만들기 " + where).isEqualTo(choices);
+          assertThat(explanation).as("정답 문장 " + where).startsWith("정답 문장:").contains("해석:", "구조:", "흔한 오답:");
+          continue;
+        }
+        assertThat(key).as("정답 글자 " + where).matches("[A-D]");
+        assertThat(choices).as("선택지 " + where).hasSize(4);
+        assertThat(explanation).as("해설 구성 " + where).startsWith("정답 (" + key + ") ").contains("\n근거:", "\n풀이:", "\n오답 풀이\n");
+        String wrongPart = explanation.substring(explanation.indexOf("\n오답 풀이\n"));
+        for (String letter : List.of("A", "B", "C", "D")) {
+          assertThat(wrongPart.contains("\n(" + letter + ") ")).as("오답 이유 줄 " + letter + " " + where).isEqualTo(!letter.equals(key));
+        }
+      }
+    }
+  }
+
+  @Test
   @DisplayName("given iBT 연습 세트 02~08(V1134 보정 뒤), when 문항을 조회하면 읽기·듣기 발문에 실제 질문이 있고 문장 만들기 정답은 칩을 모두 한 번씩 쓴다")
   void practiceSets02to08_promptsCarryQuestions() throws Exception {
     // given

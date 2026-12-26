@@ -79,6 +79,12 @@
       return '<div class="q-body">' + (isToeic ? '<strong>Script · 대본</strong>\n' : '') + TP.esc(parts.spoken) + '</div>'
         + (parts.shown ? '<div class="q-body q-visual">' + TP.richBody(parts.shown) + '</div>' : '');
     };
+    // 틀린 객관식: 내가 고른 보기가 왜 틀렸는지를 해설 위에 따로 크게 보여 준다(해설에 그 보기 줄이 있을 때만).
+    const pickedHtml = it => {
+      if (!it.autoScore || it.isCorrect || !it.choices.length || it.taskType === 'BUILD_SENTENCE') return '';
+      const reason = TP.pickedWrongReason(it.explanation, it.yourAnswer);
+      return reason ? '<div class="rv-picked"><strong>✘ 내가 고른 (' + TP.esc(it.yourAnswer) + ')가 틀린 이유</strong><span>' + richInline(reason) + '</span></div>' : '';
+    };
     // withBody = false: 묶음의 문항(지문·대본은 묶음 위에 한 번만 그렸다).
     const itemHtml = (it, idx, withBody) => {
       const verdict = !it.autoScore ? '<span class="tag neutral">manual review<span class="ko">수동 검토</span></span>'
@@ -109,6 +115,7 @@
         ${withBody && !isSat && !isToeic && it.bodyText ? bodyHtml(it) : ''}
         ${verdict} ${answerHtml}
         ${it.correctAnswer && it.choices.length ? '<p style="margin:8px 0 0;font-size:14px"><strong>Correct answer: ' + TP.esc(it.correctAnswer) + '</strong><span class="ko">정답: ' + TP.esc(it.correctAnswer) + '</span></p>' : ''}
+        ${pickedHtml(it)}
         ${it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.explanation) + '</p>' : ''}
         ${isSat ? koHelpHtml(it.koHelpJson) : ''}
       </div>`;

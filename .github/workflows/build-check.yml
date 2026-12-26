@@ -162,6 +162,7 @@ jobs:
           src/test/js/easy_records_view.test.js
           src/test/js/pwa.test.js
           src/test/js/exam_check.test.js
+          src/test/js/testprep_picked_wrong.test.js
           src/test/js/pre_high_review.test.js
           src/test/js/pre_high_records.test.js
           src/test/js/naesin_common.test.js

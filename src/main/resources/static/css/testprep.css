@@ -201,3 +201,6 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
   .review-item { padding: 14px; }
   .modal-card { padding: 20px; }
 }
+/* 복습 화면: 틀린 문항에서 내가 고른 보기가 왜 틀렸는지 */
+.rv-picked { margin: 10px 0 0; padding: 10px 12px; border-left: 4px solid #c0392b; background: #fdf1f0; border-radius: 6px; font-size: 14px; line-height: 1.55; }
+.rv-picked strong { display: block; color: #a93226; margin-bottom: 2px; }
