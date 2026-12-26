@@ -130,6 +130,17 @@ public class PointService {
         userId, now(), chargeId, userId));
   }
 
+  /** 입금 확인을 기다리는 충전. */
+  public record WaitingCharge(long id, String loginId, int amount, String depositor, LocalDateTime at) {}
+
+  @Transactional(readOnly = true)
+  public List<WaitingCharge> waitingCharges() {
+    return jdbc.query("""
+        SELECT c.charge_id, u.login_id, c.amount, c.depositor, c.created_at
+        FROM point_charges c JOIN users u ON u.user_id=c.user_id WHERE c.status='WAITING' ORDER BY c.charge_id""",
+        (rs, n) -> new WaitingCharge(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getTimestamp(5).toLocalDateTime()));
+  }
+
   @Transactional
   public void decideCharge(long adminId, long chargeId, boolean received) {
     changed(jdbc.update("UPDATE point_charges SET status=?, decided_by=?, decided_at=? WHERE charge_id=? AND status='WAITING'",

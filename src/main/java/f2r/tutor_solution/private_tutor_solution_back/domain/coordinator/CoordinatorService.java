@@ -113,6 +113,9 @@ public class CoordinatorService {
   private CoordMemberTempPassword memberTempPasswords;
 
   @Autowired(required = false)
+  private CoordPointCharge pointCharges;
+
+  @Autowired(required = false)
   private CoordNewStartAnswer newStartAnswers;
 
   @Autowired(required = false)
@@ -958,6 +961,23 @@ public class CoordinatorService {
         memberTempPasswords.prepare(p, loginId, email), baseUrl);
   }
 
+  /** 관리자 코디 도구: 통장에서 확인한 입금 한 건을 포인트로 충전하는 초안(원장 지시 2026-12-26). */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public Map<String, Object> requestPointCharge(AuthenticatedPrincipal p, String clientName, String requestId,
+      String depositor, long amount, Long chargeId, String baseUrl) {
+    if (p == null || !"ADMIN".equals(p.role())) throw new AccessDeniedException("관리자만 쓸 수 있습니다.");
+    if (pointCharges == null) throw new IllegalStateException("포인트 충전을 쓸 수 없습니다.");
+    String req = requireRequestId(requestId);
+    jobs.lockDraftOwner(p.userId());
+    var existing = jobs.findByUserIdAndRequestId(p.userId(), req);
+    if (existing.isPresent()) {
+      if (!CoordPointCharge.KIND.equals(existing.get().getKind()))
+        throw new AccessDeniedException("다른 업무에 사용된 요청 ID입니다.");
+      return view(existing.get(), baseUrl, false);
+    }
+    return saveDraft(p, "MCP", clientName, req, allowedBusiness(p, null), pointCharges.prepare(p, depositor, amount, chargeId), baseUrl);
+  }
+
   /** 관리자 코디 도구: NewStart 상담 한 건에 운영자 답변을 등록하는 초안(원장 지시 2026-12-17). 동의해야 회원에게 전달된다. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Map<String, Object> requestNewStartAnswer(AuthenticatedPrincipal p, String clientName, String requestId,
@@ -1356,7 +1376,7 @@ public class CoordinatorService {
       } else if (CoordMemberTempPassword.KIND.equals(j.getKind())) {
         out.put("message", "임시 비밀번호를 " + JSON.readTree(j.getResultJson()).path("sentTo").asString("")
             + "로 보냈습니다. 회원에게 메일함(스팸함 포함)을 확인하라고만 알려 주세요. 비밀번호는 전달하지 않습니다.");
-      } else if (ledgerChange(j.getKind()) || CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
+      } else if (CoordPointCharge.KIND.equals(j.getKind()) || ledgerChange(j.getKind()) || CoordMonthlyBilling.isKind(j.getKind()) || CoordStudentActions.STUDENT_FEE.equals(j.getKind())) {
         out.put("message", JSON.readTree(j.getResultJson()).path("label").asText());
       } else {
         out.put("message", CoordStudentActions.STUDENT_CREATE.equals(j.getKind()) && "TUTOR".equals(p.role())
@@ -1390,6 +1410,8 @@ public class CoordinatorService {
     }
     if (CoordMemberTempPassword.KIND.equals(j.getKind()))
       throw new IllegalStateException("보낸 임시 비밀번호는 되돌릴 수 없습니다. 필요하면 새로 발급해 주세요.");
+    if (CoordPointCharge.KIND.equals(j.getKind()))
+      throw new IllegalStateException("충전한 포인트는 여기서 되돌릴 수 없습니다. 포인트 관리 화면에서 회원 포인트를 고쳐 주세요.");
     if (CoordNewStartAnswer.KIND.equals(j.getKind()))
       throw new IllegalStateException("회원에게 전달한 답변은 되돌릴 수 없습니다. 필요하면 상담에 정정 답변을 남겨 주세요.");
     if (CoordMonthlyBilling.isKind(j.getKind())) throw new IllegalStateException("청구·입금 기록 정정은 수납 화면에서 확인해 주세요.");
@@ -1491,12 +1513,20 @@ public class CoordinatorService {
     if (CoordMemberTempPassword.KIND.equals(j.getKind()) && (!ownerDecision(actor) || !"ADMIN".equals(p.role()))) {
       throw new IllegalStateException("임시 비밀번호 발송은 관리자가 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
+    if (CoordPointCharge.KIND.equals(j.getKind()) && (!ownerDecision(actor) || !"ADMIN".equals(p.role()))) {
+      throw new IllegalStateException("포인트 충전은 관리자가 코디 대화에서 동의한 뒤 확정해 주세요.");
+    }
     if (CoordNewStartAnswer.KIND.equals(j.getKind()) && (!ownerDecision(actor) || !"ADMIN".equals(p.role()))) {
       throw new IllegalStateException("상담 답변은 관리자가 코디 대화에서 동의한 뒤 확정해 주세요.");
     }
     j.moveTo(CoordJob.APPROVED, now);
     log(j, actor, p.loginId(), CoordJob.REVIEW_REQUIRED, CoordJob.APPROVED, label);
     JsonNode plan = JSON.readTree(j.getPlanJson());
+    if (CoordPointCharge.KIND.equals(j.getKind())) {
+      j.complete(JSON.writeValueAsString(pointCharges.execute(p, plan)), now);
+      log(j, "SERVER", null, CoordJob.APPROVED, CoordJob.COMPLETED, "포인트 충전");
+      return;
+    }
     if (CoordNewStartAnswer.KIND.equals(j.getKind())) {
       var result = newStartAnswers.execute(p, plan);
       j.complete(JSON.writeValueAsString(result), now);
