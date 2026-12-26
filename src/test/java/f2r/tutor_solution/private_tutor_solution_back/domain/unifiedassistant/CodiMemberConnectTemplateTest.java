@@ -45,6 +45,20 @@ class CodiMemberConnectTemplateTest {
   }
 
   @Test
+  void givenMemberApp_whenReadingFirstScreen_thenNoHomepageLinksAndOnlyCafeRemains() throws Exception {
+    // given: 원장 지시 2026-12-27 「뉴스타트 연결링크는 모두 없애고, 카페 연결만 남기기」
+    var page = org.jsoup.Jsoup.parse(Files.readString(Path.of("src/main/resources/templates/codi_member_home.html")));
+    // when
+    var links = page.select("a[href]").eachAttr("href");
+    // then
+    assertThat(links).noneMatch(href -> href.startsWith("/newstart")).contains("https://cafe.naver.com/newhopero");
+    assertThat(links.stream().filter(href -> href.startsWith("/")).toList())
+        .allMatch(href -> href.startsWith("/codi") || href.equals("/points?from=debt") || href.equals("/policies/privacy?from=debt")
+            || href.equals("/download/newstart") || href.startsWith("/auth/naver/start"));
+    assertThat(page.select(".cmh-tabs a").eachAttr("data-tab")).containsExactly("home", "help", "debt", "talk", "me");
+  }
+
+  @Test
   void givenMemberAndOwner_whenChatRendered_thenMemberSeesDebtAppAndOwnerSeesCodi() throws Exception {
     // given: 대화 화면은 하나를 함께 쓴다. 원장 화면에는 member 값이 없을 수 있다(있어야만 열리면 503이 난다).
     var page = Files.readString(Path.of("src/main/resources/templates/codi_chat.html"));
@@ -62,7 +76,7 @@ class CodiMemberConnectTemplateTest {
     // then
     assertThat(member.title()).isEqualTo("F2R 지피지기");
     assertThat(member.select(".codi-bar h1").text()).isEqualTo("F2R 지피지기");
-    assertThat(member.select(".codi-bar a[href=/codi/in]").text()).isEqualTo("‹ 처음");
+    assertThat(member.select(".codi-bar a[href=/codi/in]").text()).isEqualTo("‹ 뒤로");
     assertThat(member.getElementById("codiFace")).isNull();
     // 해외 AI 회사 안내는 「자세히」를 눌러야 보이고(원장 2026-12-27), 학원 이야기는 없다
     var more = member.selectFirst("details.codi-member-note");

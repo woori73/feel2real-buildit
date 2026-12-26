@@ -49,7 +49,7 @@
   <script defer src="/js/codi_helper_update.js?v=1"></script>
   <script defer src="/js/codi_vault_approval.js?v=1"></script>
   <script defer src="/js/codi_phone_intents.js?v=1"></script>
-  <script defer src="/js/codi_browser_relay.js?v=4"></script>
+  <script defer src="/js/codi_browser_relay.js?v=5"></script>
   <script defer src="/js/codi_phone_demo.js?v=kakao-diagnose-1-settings-1"></script>
   <script defer src="/js/codi_assistant_settings.js?v=6"></script>
   <link rel="stylesheet" href="/css/codi_assistant_room.css?v=10-video-pick">
@@ -67,7 +67,7 @@
   <script defer src="/js/codi_character.js?v=3-bigger"></script>
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
   <link rel="stylesheet" href="/css/codi_member.css?v=9" th:if="${member}">
-  <script defer src="/js/codi_member.js?v=7" th:if="${member}"></script>
+  <script defer src="/js/codi_member.js?v=8" th:if="${member}"></script>
   <script defer src="/js/codi_hands_home.js?v=8-tidy"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
@@ -75,11 +75,11 @@
 <body th:data-kakao-key="${kakaoKey}">
   <main id="codiChat" class="work-mode" th:attr="data-personal=${personal},data-member=${member}">
     <header class="codi-bar">
+      <a class="codi-member-consent" href="/codi/in" th:if="${member}">‹ 뒤로</a>
       <button type="button" id="codiMenuButton" disabled class="codi-round" aria-label="메뉴 열기" aria-haspopup="dialog" aria-expanded="false" aria-controls="codiDrawer">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></svg>
       </button>
       <h1><img src="/img/F2R_logo_pure.svg" th:src="${member == true} ? '/img/agents/codi/idle.webp' : '/img/F2R_logo_pure.svg'" alt="F2R" th:alt="${member == true} ? '' : 'F2R'" width="36" height="36"><span th:text="${member == true} ? 'F2R 지피지기' : '코디'">코디</span></h1>
-      <a class="codi-member-consent" href="/codi/in" th:if="${member}">‹ 처음</a>
       <!-- 코디 앱에서 대화창을 연 뒤 손 첫 화면으로 돌아가기(codi_hands_home.js). 메뉴 네 줄은 그대로. -->
       <button type="button" id="codiHandsOpen" class="codi-round codi-invite" hidden>코디 손</button>
       <button type="button" id="codiInvite" class="codi-round codi-invite" aria-haspopup="dialog" aria-controls="codiInviteSheet">초대</button>

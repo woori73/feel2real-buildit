@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
+const { CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
 const student = require('../../main/resources/static/js/student_codi.js');
 
 test('given 재원생 앱 비서 목록 when 회원 앱과 견주면 then 설치 링크가 모두 같다', () => {
@@ -65,4 +65,17 @@ test('given 상황별 기본 멘트 when 읽으면 then 날짜·금액을 약속
     assert.match(text, /문자로/);
     assert.ok(text.length <= 300);
   }
+});
+
+test('given 1월 10일까지 평일 9~18시 when 새출발기금을 누르면 then 닫힌 때만 다시 여는 때를 알려 준다', () => {
+  // given
+  const at = (kst) => fundClosed(new Date(kst + '+09:00'));
+  // when / then
+  assert.equal(at('2026-12-28T09:00:00'), '');
+  assert.equal(at('2026-12-28T17:59:00'), '');
+  assert.match(at('2026-12-27T06:40:00'), /12월 28일\(월\) 오전 9시/);
+  assert.match(at('2026-12-28T08:59:00'), /12월 28일\(월\)/);
+  assert.match(at('2026-12-31T18:00:00'), /1월 4일\(월\)/); // 1월 1일은 쉬는 날, 2·3일은 주말
+  assert.match(at('2027-01-08T19:00:00'), /1월 11일\(월\)/);
+  assert.equal(at('2027-01-11T03:00:00'), '');
 });

@@ -734,7 +734,8 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       var found = jipijigi(p, body, question, history);
       // 도구가 이어진 회원 턴이면 금감원·새출발기금 신청을 앱 안 브라우저로 열게 한 줄 붙인다.
       String siteHint = active != null && memberTurn(p, academy, body)
-          ? f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.SiteGuides.hint(question) : "";
+          ? f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.SiteGuides.hint(question,
+              history.stream().skip(Math.max(0, history.size() - 12)).map(Turn::question).toList()) : "";
       String situation = phoneProfile + found.note() + siteHint + turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).

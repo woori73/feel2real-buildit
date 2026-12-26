@@ -60,8 +60,8 @@ public class BrowserTools {
     var ref = Map.of("type", "string", "maxLength", 20, "description", "browser_read가 준 요소 ref(예: e12)");
     return List.of(
         Map.of("name", OPEN, "description", "사용자 휴대폰의 코디 앱 안 브라우저에서 웹 주소를 엽니다(화면 전체에 브라우저가 뜨고, 로그인은 사용자가 그 안에서 직접 합니다)."
-                + " 결과는 browser_read와 같은 페이지 내용입니다. 금융감독원 추심 민원은 민원 글을 사용자와 먼저 정한 뒤 " + SiteGuides.FSS_URL
-                + " 를, 새출발기금 부실차주 신청은 " + SiteGuides.NEWSTART_URL
+                + " 결과는 browser_read와 같은 페이지 내용입니다. 금융감독원 추심 민원은 " + SiteGuides.FSS_URL
+                + " 를 먼저 열어 둔 채 민원 글을 함께 정하고, 새출발기금 부실차주 신청은 " + SiteGuides.NEWSTART_URL
                 + " 를 여세요. 방법만 설명하지 말고, 결과의 guide 순서대로 사용자와 함께 제출까지 합니다.",
             "inputSchema", Map.of("type", "object", "properties", Map.of("url", Map.of("type", "string", "maxLength", 2000,
                 "description", "열 주소(http·https)")), "required", List.of("url"), "additionalProperties", false)),

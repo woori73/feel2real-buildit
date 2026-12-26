@@ -33,7 +33,7 @@ test('NewStart 내부 상세 6화면에 BACK 컨트롤과 newstart-back.js가 �
 test('BACK은 조건부 history.back()이고, 기록이 없으면 href 목적지로 fallback한다', () => {
   assert.match(js, /window\.history\.back\(\)/);
   // preventDefault는 useHistory가 true일 때만 걸린다(무조건 방지 = 직접 진입 시 화면 갇힘).
-  assert.match(js, /if \(!useHistory\) return;/);
+  assert.match(js, /if \(!useHistory \|\|/);
   assert.match(js, /window\.history\.length > 1/);
   assert.match(js, /document\.referrer/);
   assert.match(js, /sessionStorage\.getItem\(KEY\)/);

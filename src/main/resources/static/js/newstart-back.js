@@ -45,7 +45,7 @@
   }
 
   document.querySelectorAll('[data-ns-back]').forEach(function (link) {
-    if (!useHistory) return;
+    if (!useHistory || link.getAttribute('href') === '/codi/in') return;
     link.addEventListener('click', function (event) {
       event.preventDefault();
       window.history.back();
