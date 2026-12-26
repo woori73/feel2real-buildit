@@ -70,6 +70,25 @@ public final class PhoneSafety {
    * resourceId로 본다. 결제·구매·호출 같은 마지막 동작 낱말은 언제나 멈춘다. 가격만 적힌 요소(「₩3,300」·「총 2,500원」)는 멈추고,
    * 요금이 함께 보이는 정보 줄(길찾기 결과·상품 목록 칸)은 단추 종류여도 멈추지 않는다(2026-12-13 폴드6 네이버 지도 길찾기 실기기).
    */
+  // 앱을 지우거나 멈추는 화면: 설정·디바이스 케어·앱 설치 관리자·홈 화면·플레이 스토어·내 파일.
+  private static final Pattern APP_MANAGER = Pattern.compile(
+      "settings|packageinstaller|permissioncontroller|\\.lool|launcher|com\\.android\\.vending|myfiles");
+  private static final Pattern REMOVE_APP = Pattern.compile(
+      "삭제|제거|사용\\s*(중지|안\\s*함)|강제\\s*(중지|종료)|절전|휴면|\\b(uninstall|remove|delete|disable|force stop)\\b");
+  private static final Pattern CLEAR_CACHE = Pattern.compile("캐시|cache");
+  private static final Pattern OUR_APP = Pattern.compile("^(코디|코디 원장용|학원 코디)$|^f2r( |$)|kr\\.co\\.feel2real");
+
+  /**
+   * 우리 앱(코디·원장 앱·채무조정 앱)을 지우거나 끌 수 있는 단추인가(원장 2026-12-26 「우리 앱은 시스템이 지우라고 해도 삭제 안 하게」).
+   * 앱 관리 화면에 우리 앱이 하나라도 보이면 지우기·사용 중지를 누르지 않고, 사람에게 묻지도 않는다. 캐시 삭제는 막지 않는다.
+   */
+  public static boolean removesOurApp(PhoneScreen screen, PhoneScreen.Node node) {
+    if (screen == null || node == null || !APP_MANAGER.matcher(screen.packageName().toLowerCase(Locale.ROOT)).find()) return false;
+    String text = tapHaystack(node);
+    if (!REMOVE_APP.matcher(text).find() || CLEAR_CACHE.matcher(text).find()) return false;
+    return screen.nodes().stream().anyMatch(n -> OUR_APP.matcher(n.label().strip().toLowerCase(Locale.ROOT)).find());
+  }
+
   /** 웹 페이지 단추 글(코디 앱 안 브라우저)이 마지막 동작 낱말(결제·송금·삭제·보내기·로그인 등)을 담았는가. */
   public static boolean finalActionText(String text) {
     return text != null && FINAL_ACTION.matcher(text.toLowerCase(Locale.ROOT)).find();
@@ -93,6 +112,14 @@ public final class PhoneSafety {
     if (screen == null || node == null) return false;
     if (!CLEAR_FIELD.matcher(node.actionText().strip()).matches()) return false;
     return screen.nodes().stream().anyMatch(n -> n != node && n.editable() && node.top() < n.bottom() && node.bottom() > n.top());
+  }
+
+  private static final Pattern TRASH_ROW = Pattern.compile("^휴지통(\\s*[\\d.,]+\\s*[kmgt]?b)?$", Pattern.CASE_INSENSITIVE);
+
+  /** 「내 파일」의 휴지통 줄인가: 휴지통을 열어 볼 뿐 비우지 않는다(「비우기」는 그대로 묻는다). */
+  public static boolean opensTrash(PhoneScreen screen, PhoneScreen.Node node) {
+    return screen != null && node != null && screen.packageName().endsWith(".myfiles")
+        && TRASH_ROW.matcher(node.label().strip()).matches();
   }
 
   /**
