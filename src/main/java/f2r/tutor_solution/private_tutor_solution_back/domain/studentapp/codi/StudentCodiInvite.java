@@ -42,7 +42,8 @@ public class StudentCodiInvite {
   public Map<String, Object> mine(AuthenticatedPrincipal p) {
     StudentCodiService.Me me = codi.me(p);
     if (!me.profile().consented()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "먼저 동의 화면을 확인해 줘.");
-    CodiInviteService.MyInvite mine = invites.mine(me.member() ? members.userOf(me.student().getStudentId()) : -me.student().getStudentId());
+    Long user = members == null ? null : members.userOf(me.student().getStudentId());
+    CodiInviteService.MyInvite mine = invites.mine(user != null ? user : -me.student().getStudentId());
     return Map.of("path", mine.path(), "joined", mine.joined());
   }
 }

@@ -180,12 +180,17 @@ public class AcademyStaff {
       return Optional.of(user);
     }
     // 우리 학원 사람은 추천 포인트에서 뺀다(원장 확정 2026-12-26). 추천한 사람이 원장이거나 같은 학원 선생님이면 안 쓴 만큼 거둔다.
-    points.cancelInviteReward(s.getInvitedBy(), userId);
-    staff.findByBusinessIdAndStatusNotOrderByStaffId(s.getBusinessId(), AcademyStaffMember.ENDED).stream()
-        .map(AcademyStaffMember::getUserId).filter(Objects::nonNull).forEach(colleague -> points.cancelInviteReward(colleague, userId));
+    takeBackReward(s.getBusinessId(), s.getInvitedBy(), userId);
     user.becomeTutor();
     s.join(userId, now());
     return Optional.of(user);
+  }
+
+  /** 새로 연결된 사람(선생님·학생)을 이 학원 사람이 추천했으면 그 추천 포인트를 안 쓴 만큼 거둔다. */
+  void takeBackReward(Long businessId, Long owner, Long joined) {
+    points.cancelInviteReward(owner, joined);
+    staff.findByBusinessIdAndStatusNotOrderByStaffId(businessId, AcademyStaffMember.ENDED).stream()
+        .map(AcademyStaffMember::getUserId).filter(Objects::nonNull).forEach(colleague -> points.cancelInviteReward(colleague, joined));
   }
 
   private String token() {

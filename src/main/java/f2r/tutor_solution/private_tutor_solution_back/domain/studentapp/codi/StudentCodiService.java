@@ -151,7 +151,23 @@ public class StudentCodiService {
 
   /** 오늘 비용 몫을 다 썼는가. 이때 글 질문은 멈추지 않고 하이쿠가 이어서 답한다(원장 지시 2026-12-24). */
   private boolean dayCostFull(Me me) {
-    return !me.member() && usage.costTodayMilliwon(me.profile().getAnonId()) >= settings.studentDailyCostKrw * 1000;
+    return !pays(me) && usage.costTodayMilliwon(me.profile().getAnonId()) >= settings.studentDailyCostKrw * 1000;
+  }
+
+  /** 회원 값(하루 무료 횟수와 포인트)으로 세는가. 학원에 연결된 회원도 회원 값으로 센다. */
+  private boolean pays(Me me) {
+    return me.member() || (memberCodi != null && memberCodi.covers(me.student().getStudentId()));
+  }
+
+  /** 학원 자리로 들어온 학생인가(재원생이거나 학원에 연결된 회원). */
+  boolean atAcademy(AuthenticatedPrincipal p) {
+    return !me(p).member();
+  }
+
+  private String noteKey(Me me) {
+    Long seat = me.member() || memberCodi == null ? null : memberCodi.memberSeatOf(me.student().getStudentId());
+    return seat == null ? me.profile().getAnonId() : profiles.findByBusinessIdAndStudentId(memberCodi.memberBusinessId(), seat)
+        .map(StudentCodiProfile::getAnonId).orElse(me.profile().getAnonId());
   }
 
   /** 하루 비용을 뺀 나머지 한도: 하루 횟수, 학생 1명 월 비용, 학원 월 상한. 회원 학생은 대신 무료 횟수와 포인트를 본다. */
@@ -160,7 +176,7 @@ public class StudentCodiService {
   }
 
   private int checkCounts(Me me, MemberCodi.Kind kind) {
-    if (me.member()) {
+    if (pays(me)) {
       memberCodi.require(me.student().getStudentId(), kind);
       return usage.aiCallsToday(me.profile().getAnonId());
     }
@@ -197,7 +213,7 @@ public class StudentCodiService {
 
   /** 회원 학생이 답을 받은 뒤 한 번 센다(무료 또는 포인트). 재원생은 null. */
   MemberCodi.Status charged(Me me, MemberCodi.Kind kind) {
-    return me.member() ? memberCodi.charge(me.student().getStudentId(), kind) : null;
+    return pays(me) ? memberCodi.charge(me.student().getStudentId(), kind) : null;
   }
 
   /** 출결·숙제·선생님 글처럼 학원 기록이 있어야 하는 기능. 회원 학생이면 403. */
@@ -281,11 +297,16 @@ public class StudentCodiService {
     out.put("grade", me.grade());
     out.put("consented", pf.consented());
     // 오답노트는 학생 휴대폰에만 있다: 같은 기기를 다른 학생이 써도 섞이지 않게 학생별 열쇠(익명 ID)로 나눈다.
-    out.put("noteKey", pf.getAnonId());
+    // 학원에 연결된 회원은 연결 전에 쓰던 열쇠를 그대로 써서 휴대폰의 오답노트를 잃지 않는다.
+    out.put("noteKey", noteKey(me));
+    if (memberCodi != null) {
+      out.put("connected", memberCodi.academyOf(me.student().getStudentId()));
+      out.put("moved", me.member() && memberCodi.moved(me.student().getStudentId()));
+    }
     var features = StudentCodiFeatures.switches(pf.getFeatureFlags());
     if (me.member()) features.put("MATERIALS", false);
     out.put("features", features);
-    if (me.member()) out.put("member", memberCodi.status(me.student().getStudentId()));
+    if (pays(me)) out.put("member", memberCodi.status(me.student().getStudentId()));
     out.put("usageNotice", me.member() ? MEMBER_USAGE_NOTICE : USAGE_NOTICE);
     out.put("ideaNotice", IDEA_NOTICE);
     out.put("nickname", pf.getNickname());
@@ -458,7 +479,7 @@ public class StudentCodiService {
       if (textFirst && !haikuOnly && first != null && StudentCodiPrompt.handedOff(first.text())) {
         handoff = first;
         first = null;
-        if (me.member()) memberCodi.require(me.student().getStudentId(), MemberCodi.Kind.STRONG); // 센 모델을 부르기 전에 본다.
+        if (pays(me)) memberCodi.require(me.student().getStudentId(), MemberCodi.Kind.STRONG); // 센 모델을 부르기 전에 본다.
       }
       if (first == null && textFirst && tools != null) turnTools = tools.open(p, me, phoneReady);  // 넘긴 답이 만든 카드는 버린다.
       if (first == null && haikuSol) first = models.replyStrong(settings.strongModel, StudentCodiPrompt.instructions(context),

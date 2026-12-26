@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>학원 연결 · F2R 코디</title>
+  <!-- 학생이 학원 초대 링크를 열었을 때(원장 지시 2026-12-26). -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-connect">
+  <link rel="stylesheet" href="/css/teacher_day.css?v=3">
+</head>
+<body class="na-body">
+<main class="na-main sc-main" th:with="state=${offer.state.name()}">
+  <section class="na-card tj-card">
+    <img src="/img/agents/codi/idle.webp" alt="" width="72" height="72">
+    <th:block th:if="${state == 'OPEN'}">
+      <h1 th:text="|${offer.academy}에 연결할까?|">학원에 연결할까?</h1>
+      <p>등원·하원, 숙제, 선생님과 이야기를 앱에서 할 수 있어.</p>
+      <p class="sc-status" role="alert" th:if="${problem}" th:text="${problem}"></p>
+      <th:block th:unless="${signedIn}">
+        <p th:if="${teacher}">지금은 선생님 계정이야. 학생 계정으로 로그인해 줘.</p>
+        <a class="na-btn sc-wide" th:href="@{/auth/naver/start(returnUrl=|/j/${code}|)}">네이버로 시작하기</a>
+        <a class="na-link" th:href="@{/(login='required',returnUrl=|/j/${code}|)}">아이디로 로그인</a>
+      </th:block>
+      <form class="td-form tj-form" method="post" th:action="@{/j/{code}(code=${code})}" th:if="${signedIn}">
+        <div class="td-pair">
+          <label>학교<input name="school" maxlength="50" required autocomplete="off" placeholder="예: 가람중" th:value="${offer.school}"></label>
+          <label>학년<select name="grade" required><option value="">학년</option><option value="7" th:selected="${offer.grade == 7}">중1</option><option value="8" th:selected="${offer.grade == 8}">중2</option><option value="9" th:selected="${offer.grade == 9}">중3</option><option value="10" th:selected="${offer.grade == 10}">고1</option><option value="11" th:selected="${offer.grade == 11}">고2</option><option value="12" th:selected="${offer.grade == 12}">고3</option></select></label>
+        </div>
+        <label class="tj-check"><input type="checkbox" name="ok" value="true" required> 만 14세 이상이거나 보호자가 동의했어요</label>
+        <p class="td-sum">연결하면 이름·학교·학년과 그 뒤의 앱 기록이 학원에 보여. 그 전에 코디와 나눈 대화는 보이지 않아.</p>
+        <button type="submit" class="na-btn sc-wide">연결 신청하기</button>
+        <a class="na-link" th:href="@{/(login='required',returnUrl=|/j/${code}|)}">다른 계정으로 로그인</a>
+      </form>
+    </th:block>
+    <th:block th:if="${state == 'WAITING'}">
+      <h1>신청했어!</h1>
+      <p th:text="|${offer.academy} 원장님이 받으면 연결돼. 앱은 지금부터 쓸 수 있어.|"></p>
+      <a class="na-btn sc-wide" href="/student">앱 열기</a>
+    </th:block>
+    <th:block th:if="${state == 'CONNECTED'}">
+      <h1 th:text="|${offer.academy}에 연결됐어|"></h1>
+      <a class="na-btn sc-wide" href="/student">앱 열기</a>
+    </th:block>
+    <th:block th:if="${state == 'ELSEWHERE'}">
+      <h1>다른 학원에 연결돼 있어</h1>
+      <p th:text="|지금은 ${offer.academy}에 연결돼 있어. 앱의 「더보기」에서 연결을 끊은 뒤 이 링크를 다시 열어 줘.|"></p>
+      <a class="na-btn sc-wide" href="/student">앱 열기</a>
+    </th:block>
+    <th:block th:if="${state == 'GONE'}">
+      <h1>열 수 없는 초대야</h1>
+      <p>링크가 잘렸을 수 있어. 학원에서 받은 링크를 다시 눌러 줘.</p>
+    </th:block>
+  </section>
+</main>
+</body>
+</html>

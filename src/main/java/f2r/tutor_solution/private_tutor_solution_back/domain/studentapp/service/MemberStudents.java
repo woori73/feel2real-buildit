@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,6 +47,8 @@ public class MemberStudents {
   /** 학생 앱 자리를 만들거나(처음) 학교·학년을 고치고, 로그인에 쓸 접속 코드를 돌려준다. */
   @Transactional
   public StudentAppCode start(long userId, String school, int grade) {
+    var academy = connected(userId);
+    if (academy.isPresent()) return seat(academy.get().businessId(), academy.get().studentId(), userId);
     String schoolName = school == null ? "" : school.strip();
     if (schoolName.isEmpty() || schoolName.length() > 30) throw new IllegalArgumentException("학교 이름을 30자 안으로 써 줘.");
     if (grade < 7 || grade > 12) throw new IllegalArgumentException("학년을 골라 줘.");
@@ -62,16 +65,50 @@ public class MemberStudents {
       student = students.findById(studentId).orElseThrow();
       student.update(student.getName(), schoolName, (byte) grade, null, EasyStudentStatus.MEMBER, null, null);
     }
-    long business = businessId();
-    return codes.activeCode(business, student.getStudentId()).orElseGet(() -> {
-      codes.issue(business, student.getStudentId(), userId);
-      return codes.activeCode(business, student.getStudentId()).orElseThrow();
+    return seat(businessId(), student.getStudentId(), userId);
+  }
+
+  private StudentAppCode seat(long business, long studentId, long userId) {
+    return codes.activeCode(business, studentId).orElseGet(() -> {
+      codes.issue(business, studentId, userId);
+      return codes.activeCode(business, studentId).orElseThrow();
     });
   }
 
-  /** 학생 앱 로그인의 회원 번호. 재원생이면 null. */
+  /** 회원이 연결된 학원(원장 지시 2026-12-26). studentId는 그 학원 학생부의 학생이다. */
+  public record Connected(long businessId, long studentId, String academy) {}
+
+  private static final String CONNECTED = """
+      SELECT l.business_id, l.student_id, b.name FROM academy_student_links l
+      JOIN easy_students s ON s.student_id=l.student_id AND s.status='ENROLLED' JOIN easy_businesses b ON b.business_id=l.business_id
+      WHERE l.status='ACTIVE' AND\s""";
+
+  /** 지금 연결된 학원. 학원에서 그만둔 학생으로 바꾸면 연결도 풀린 것으로 본다. */
+  public Optional<Connected> connected(long userId) {
+    return connected("l.user_id=?", userId);
+  }
+
+  /** 학원 자리로 들어온 학생이 회원으로 연결된 학생이면 그 학원. 원장이 준 학생 링크로만 쓰는 재원생이면 비어 있다. */
+  public Optional<Connected> connectedSeat(long studentId) {
+    return connected("l.student_id=?", studentId);
+  }
+
+  private Optional<Connected> connected(String where, long id) {
+    return jdbc.query(CONNECTED + where, (rs, n) -> new Connected(rs.getLong(1), rs.getLong(2), rs.getString(3)), id).stream().findFirst();
+  }
+
+  /** 연결을 끊은 학생이 다시 쓸 회원 자리. */
+  @Transactional
+  public StudentAppCode memberSeat(long userId) {
+    return seat(businessId(), studentOf(userId), userId);
+  }
+
+  /** 학생 앱 로그인의 회원 번호. 학원에 연결된 회원도 찾는다. 원장이 준 학생 링크로만 쓰는 재원생이면 null. */
   public Long userOf(long studentId) {
-    return first("SELECT user_id FROM member_students WHERE student_id=?", studentId);
+    Long user = first("SELECT user_id FROM member_students WHERE student_id=?", studentId);
+    return user != null ? user : first("""
+        SELECT l.user_id FROM academy_student_links l JOIN easy_students s ON s.student_id=l.student_id AND s.status='ENROLLED'
+        WHERE l.status='ACTIVE' AND l.student_id=?""", studentId);
   }
 
   /** 회원으로 시작한 학생 앱 로그인만 통과시키고 회원 번호를 돌려준다. */
@@ -92,16 +129,17 @@ public class MemberStudents {
     }
     Long studentId = studentOf(userId);
     if (studentId == null) return;
+    connected(userId).ifPresent(a -> codes.revoke(a.businessId(), a.studentId()));
     codes.revoke(businessId(), studentId);
     students.findById(studentId).ifPresent(s ->
         s.update("탈퇴 회원", "", s.getGrade(), null, EasyStudentStatus.WITHDRAWN, null, null));
   }
 
-  private Long studentOf(long userId) {
+  public Long studentOf(long userId) {
     return first("SELECT student_id FROM member_students WHERE user_id=?", userId);
   }
 
-  private long businessId() {
+  public long businessId() {
     return jdbc.queryForObject("SELECT business_id FROM easy_businesses WHERE code=?", Long.class, BUSINESS_CODE);
   }
 

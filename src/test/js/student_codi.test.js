@@ -699,7 +699,7 @@ test('given 학생 앱 화면 when 읽으면 then 아래 탭은 둘이고 숨긴
   for (const view of SC.TABS) {
     assert.ok(html.includes('data-tab="' + view + '"'), view);
     assert.ok(css.includes('#scHome[data-on="' + view + '"] [data-tab]'), view);
-    if (view !== 'home' && view !== 'more') assert.match(html, new RegExp('class="(only-\\w+ )?sc-tile" data-go="' + view + '"'), view);
+    if (view !== 'home' && view !== 'more') assert.match(html, new RegExp('class="(only-\\w+ (also-connected )?)?sc-tile" data-go="' + view + '"'), view);
   }
 });
 

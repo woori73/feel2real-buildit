@@ -1297,6 +1297,9 @@
   }
 
   let lastLeftPct = null;
+  /** 학원 없이 혼자 쓰는 회원인가. 학원에 연결한 회원은 무료 횟수와 포인트는 회원처럼, 화면은 재원생처럼 쓴다. */
+  const alone = () => !!home.member && !home.connected;
+
   function showLimit(used, max, leftPct) {
     if (!max || home.member) return; // 회원 학생은 남은 무료 횟수를 대화창 아래에 보인다
     if (typeof leftPct === 'number') lastLeftPct = leftPct;
@@ -1792,7 +1795,10 @@
   }
 
   function render() {
-    document.body.classList.toggle('is-member', !!home.member); // 회원 학생에게는 학원 기록이 있어야 하는 칸을 보이지 않는다
+    document.body.classList.toggle('is-connected', !!home.connected);
+    $('scConnected').hidden = !home.connected;
+    $('scConnectedName').textContent = home.connected || '';
+    document.body.classList.toggle('is-member', alone()); // 회원 학생에게는 학원 기록이 있어야 하는 칸을 보이지 않는다
     MemberApp.show(home.member);
     $('scHello').textContent = home.callName + '의 공부 비서';
     $('scUsageNotice').textContent = home.usageNotice || '';
@@ -2049,7 +2055,7 @@
     showInChat();
   }
   function loadLetters() {
-    if (!home || !home.consented || home.member) return null;
+    if (!home || !home.consented || alone()) return null;
     return Promise.all([
       call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ }),
       call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ })
@@ -2096,7 +2102,7 @@
 
   /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
   function loadAttendance() {
-    return home && home.consented && !home.member ? call('/attendance').then(showAttendance).catch(() => { /* 다음에 다시 읽는다 */ }) : null;
+    return home && home.consented && !alone() ? call('/attendance').then(showAttendance).catch(() => { /* 다음에 다시 읽는다 */ }) : null;
   }
 
   function showAttendance(day) {
@@ -2121,11 +2127,11 @@
     render();
     showWrongCount();
     if (!home.consented) return;
-    Promise.all(home.member ? [now.exams] : [loadAttendance(), loadLetters(), loadLogs(), now.exams]).then(() => { now.ready = true; renderNow(); });
-    now.member = !!home.member;
+    Promise.all(alone() ? [now.exams] : [loadAttendance(), loadLetters(), loadLogs(), now.exams]).then(() => { now.ready = true; renderNow(); });
+    now.member = alone();
     if (home.member) MemberApp.loadOrders(order => setNow({ order })).catch(() => { /* 의뢰 칸을 열면 다시 읽는다 */ });
-    else loadRecords();
-    if (!home.member) showPush().then(autoPush).catch(() => {});
+    if (!alone()) loadRecords();
+    if (!alone()) showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
     $('scCoach').hidden = !SC.featureOn(home, 'COACH');
@@ -2142,6 +2148,7 @@
     try {
       const mine = await call('/home');
       if (mine.member && !(await MemberApp.sameMember(mine.member))) { MemberApp.enter(load); return; }
+      if (mine.moved) { await call('/academy', { method: 'POST' }); return load(); } // 원장님이 받은 뒤 처음 연 때: 학원 자리로 옮겨 탄다
       home = mine;
       showHome();
     } catch (e) {
@@ -2178,6 +2185,10 @@
 
   function wire() {
     document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => openView(b.dataset.go)));
+    $('scDisconnect').addEventListener('click', async () => {
+      if (!window.confirm(home.connected + ' 연결을 끊을까?')) return;
+      try { await call('/academy', { method: 'DELETE' }); location.reload(); } catch (e) { status(e.message); }
+    });
     $('scNowNext').addEventListener('click', () => { now.at++; renderNow(); });
     $('scLetterSeen').addEventListener('click', seenLetter);
     $('scToTeacher').addEventListener('click', () => { answering(false); $('scText').focus(); });
@@ -2292,7 +2303,7 @@
       $('scText').value = '';
       const feature = $('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED';
       delete $('scText').dataset.voice;
-      if (toTeacher) answerTeacher(text); else if (!home.member && SC.forTeacher(text)) offerTeacher(text, feature); else ask(feature, text);
+      if (toTeacher) answerTeacher(text); else if (!alone() && SC.forTeacher(text)) offerTeacher(text, feature); else ask(feature, text);
     });
     const mic = SC.mic(status, blob => call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }));
     const listen = mic.listen;

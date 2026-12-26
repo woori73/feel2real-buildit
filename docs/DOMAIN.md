@@ -2014,6 +2014,10 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 | created_at | 한국 시간 |
 
 하루 무료 횟수는 이 표와 오늘 받은 답(`codi_agent_turns`)을 합쳐 센다. 내용은 저장하지 않는다. 0시 초기화는 따로 하지 않고 오늘 것만 센다. 무료 뒤의 값은 `point_entries`에 `CODI-APP:{요청}`으로 쓴다.
+## 학생 초대와 학원 연결 — academy_join_codes · academy_student_links (V1287, 2026-12-26)
+
+- `academy_join_codes`: 학원마다 하나인 학생 초대 링크. `business_id` PK·FK, `code` UNIQUE(여러 학생이 함께 쓰므로 원문 저장. 이 링크만으로는 아무 기록도 볼 수 없고 신청만 된다).
+- `academy_student_links`: 회원 학생과 학원의 연결. `link_id` PK, `business_id`·`user_id` FK, `student_id?`(원장이 받은 뒤 그 학원 학생부의 학생), `status` REQUESTED → ACTIVE → ENDED, `requested_at`·`joined_at`·`ended_at`. 회원 자리(`member_students`)는 그대로 남아 연결 전 대화는 학원 학생부로 옮기지 않는다. 학원에서 그만둔 학생으로 바꾸면 연결도 풀린 것으로 본다.
 
 ## 선생님 초대와 권한 — academy_staff (V1285, 2026-12-26)
 

@@ -14,13 +14,13 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261225-member">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-connect">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
   <script defer src="/js/student_member.js?v=2"></script>
-  <script defer src="/js/student_codi.js?v=20261225-member"></script>
+  <script defer src="/js/student_codi.js?v=20261226-connect"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
@@ -65,8 +65,8 @@
 
   <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
   <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
-    <h2 id="scConsentTitle"><span class="only-academy">F2R 학원 전용 코디</span><span class="only-member">F2R 코디</span> 시작하기</h2>
-    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy">학원 재원생은 무료예요.</span><span class="only-member">코디 대화는 하루에 10번까지 무료이고, 그 뒤에는 한 번에 10포인트예요. 사진 풀이와 어려운 질문은 50포인트예요. 비슷한 문제 만들기(100포인트)와 우리 학교 예상문제(6,000포인트부터)는 무료 횟수와 따로예요.</span></p>
+    <h2 id="scConsentTitle"><span class="only-academy not-connected">F2R 학원 전용 코디</span><span class="only-member also-connected">F2R 코디</span> 시작하기</h2>
+    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy not-connected">학원 재원생은 무료예요.</span><span class="only-member also-connected">코디 대화는 하루에 10번까지 무료이고, 그 뒤에는 한 번에 10포인트예요. 사진 풀이와 어려운 질문은 50포인트예요. 비슷한 문제 만들기(100포인트)와 우리 학교 예상문제(6,000포인트부터)는 무료 횟수와 따로예요.</span></p>
     <p class="sc-notice">질문·사진·말한 소리는 외부 AI가 처리합니다. 말한 소리는 F2R에 저장하지 않습니다.</p>
     <p class="sc-notice" id="scUsageNotice"></p>
     <fieldset class="sc-age">
@@ -210,7 +210,7 @@
     <section aria-labelledby="scMenuTitle" data-tab="more">
       <h2 class="sc-h" id="scMenuTitle">더보기</h2>
       <div class="sc-tiles">
-        <button type="button" class="only-member sc-tile" data-go="order">우리 학교 예상문제</button>
+        <button type="button" class="only-member also-connected sc-tile" data-go="order">우리 학교 예상문제</button>
         <button type="button" class="only-academy sc-tile" data-go="letters">선생님과 이야기</button>
         <button type="button" class="only-academy sc-tile" data-feature="ATTENDANCE">등원·하원</button>
         <button type="button" class="sc-tile" data-go="study">시험·공부</button>
@@ -268,16 +268,16 @@
         <button type="button" class="sc-tile" id="scWrongNote" data-feature="WRONG_NOTE_OPEN"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></svg><span>오답노트</span></button>
         <a class="sc-tile" id="scPractice" href="/naesintest/app/practice" hidden><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>코디와 연습</span></a>
         <a class="sc-tile" id="scCsat" href="/csat/2027-english"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg><span>수능 해설·자료</span></a>
-        <button type="button" class="only-member sc-tile" data-go="order"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="m9 14 2 2 4-4"/></svg><span>우리 학교 예상문제</span></button>
-        <a class="only-member sc-tile" id="smLibrary" href="/library" hidden><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>자료실</span></a>
-        <a class="only-member sc-tile" href="/wiki#weekly"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/></svg><span>무료 주간지</span></a>
-        <a class="only-member sc-tile" href="/naesintest/pre-high"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg><span>모의고사</span></a>
+        <button type="button" class="only-member also-connected sc-tile" data-go="order"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="m9 14 2 2 4-4"/></svg><span>우리 학교 예상문제</span></button>
+        <a class="only-member also-connected sc-tile" id="smLibrary" href="/library" hidden><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>자료실</span></a>
+        <a class="only-member also-connected sc-tile" href="/wiki#weekly"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/></svg><span>무료 주간지</span></a>
+        <a class="only-member also-connected sc-tile" href="/naesintest/pre-high"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg><span>모의고사</span></a>
         <a class="only-academy sc-tile" href="/naesintest/app?exams=1" data-feature-link="EXAM_APP"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg><span>배정된 시험</span></a>
       </div>
     </section>
 
     <!-- 우리 학교 예상문제 의뢰(회원, 포인트). 화면 동작은 student_member.js. -->
-    <section class="na-card only-member" data-tab="order" aria-labelledby="smOrderTitle">
+    <section class="na-card only-member also-connected" data-tab="order" aria-labelledby="smOrderTitle">
       <h2 class="sc-h" id="smOrderTitle">우리 학교 예상문제</h2>
       <p>기출과 시험 범위를 보내면 우리 학교 시험과 같은 유형으로 새 문제와 해설을 만들어 줘. 포인트로 만들고, 무료 대화 횟수와는 따로야.</p>
       <div id="smOrders" hidden><ul class="sc-cards sm-orders" id="smOrderList" aria-label="내 의뢰"></ul></div>
@@ -393,8 +393,8 @@
           <button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         </div>
       </form>
-      <p class="only-member sm-left"><span id="smLeft" role="status"></span><a href="/points" id="smPoints"></a></p>
-      <button type="button" class="only-member na-btn is-line sc-wide" data-go="order">우리 학교 예상문제 · 6,000포인트부터</button>
+      <p class="only-member also-connected sm-left"><span id="smLeft" role="status"></span><a href="/points" id="smPoints"></a></p>
+      <button type="button" class="only-member also-connected na-btn is-line sc-wide" data-go="order">우리 학교 예상문제 · 6,000포인트부터</button>
       <button type="button" class="na-link" id="scHandoff" hidden>비서 앱에 맡기기</button>
       <div class="na-card sc-handoff" id="scHandoffBox" hidden>
         <h3>비서 앱에 넘길 내용</h3>
@@ -439,6 +439,13 @@
       </div>
       <p class="sc-notice" id="scInviteJoined" role="status"></p>
     </details>
+
+    <!-- 학원 초대 링크로 연결한 회원 학생만 본다(원장 지시 2026-12-26). -->
+    <section class="na-card" id="scConnected" data-tab="more" hidden>
+      <h2 id="scConnectedName"></h2>
+      <p class="sc-notice">연결된 뒤의 앱 기록은 학원에서 볼 수 있어. 끊으면 앱은 혼자 계속 쓸 수 있어.</p>
+      <button type="button" class="na-btn is-line sc-small" id="scDisconnect">학원 연결 끊기</button>
+    </section>
 
     <details class="only-academy na-card sc-phone" id="scShare" data-tab="more">
       <summary><h2>화면 공유</h2></summary>

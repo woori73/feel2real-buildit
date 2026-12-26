@@ -80,7 +80,7 @@ public class StudentCodiController {
     byte[] bytes = photo == null || photo.isEmpty() ? null : photo.getBytes();
     var answer = codi.ask(p, feature, text, history, bytes, Boolean.TRUE.equals(phoneReady));
     // 수행평가 도움은 학원이 관리하도록 질문·답(과 사진)을 학원 받은 자료함에 남긴다(원장 지시 2026-12-20). 회원 학생 것은 남기지 않는다.
-    if (answer.member() == null && ("PERFORMANCE_COACH".equals(feature) || "PERFORMANCE_DEEP".equals(feature))) {
+    if ((answer.member() == null || codi.atAcademy(p)) && ("PERFORMANCE_COACH".equals(feature) || "PERFORMANCE_DEEP".equals(feature))) {
       materials.saveCoaching(p, text, answer.text(), "PERFORMANCE_COACH".equals(feature) ? "1단계" : "더 깊게",
           bytes);
     }
