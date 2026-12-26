@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- F2R 코디 15초 영상(원장 확정 2026-12-26). 원장·강사·학생 앱이 같은 카드를 쓴다. 저절로 틀지 않고, 누를 때만 받아서 소리와 함께 튼다. -->
+<div th:fragment="card" class="app-ad">
+  <button type="button" class="app-ad-open" data-app-ad>
+    <img src="/video/codi/f2r-codi-15s-r3.jpg" alt="" width="54" height="68" loading="lazy">
+    <span><b>국영수사과 내신대비, 코디와 함께</b><br><small>15초 영상 · 소리 있음</small></span>
+    <span class="app-ad-play" aria-hidden="true">▶</span>
+  </button>
+  <dialog class="app-ad-box" aria-label="F2R 코디 15초 영상">
+    <video playsinline controls preload="none" poster="/video/codi/f2r-codi-15s-r3.jpg" data-src="/video/codi/f2r-codi-15s-r3.mp4"></video>
+    <button type="button" class="app-ad-close">닫기</button>
+  </dialog>
+</div>
+</body>
+</html>
