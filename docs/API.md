@@ -11,6 +11,9 @@
 
 관리자(ADMIN):
 - `GET /admin/points` 화면. `GET /api/admin/points` → `{charges[], exams[], products[], members[], entries[]}`
+- `GET /admin/charges` 화면(코디 운영자 앱 「회원 충전」, ADMIN). `GET /api/admin/points/charges` → `{charges:[{id, loginId, amount, depositor, at}], cards:[{id, loginId, amount, at}]}`(입금 확인을 기다리는 신청, 카드로 저절로 충전된 최근 20건)
+- `POST /api/points/card {amount, guardianOk}` → `{url}` 카드 충전 시작. 결제 모듈이 없거나 꺼져 있으면 503. 승인되면 서버가 바로 충전한다.
+- `POST /api/admin/points/cards/{id}/cancel` 카드 결제 전액 취소(쓴 포인트가 있으면 400)
 - `POST /api/admin/points/charges/{id}/received|canceled`
 - `POST /api/admin/points/exams/{id}/accept` · `/reject {reply}` · `GET /api/admin/points/files/{id}`
 - `POST /api/admin/points/refunds {userId, amount, requestId}` · `POST /api/admin/points/products`(multipart `title, questionCount, price?, audience?(STUDENT·TEACHER), kind?, grade?(7~12), subject?, book?, unit?, file, answerFile?` — 값을 비우면 문항 × 150, 숨긴 채로 들어감) · `POST …/products/{id}/price {price}` · `POST /api/admin/points/products/{id}/visible {visible}`
@@ -1133,6 +1136,7 @@ LMS 주소가 성립하지 않는다(404).
 - 기록: `temporary_password_issues`에 대상·발급자·발급 시각, `expires_at=NULL`. 비밀번호 없음.
 - 실패: 회원 없음·(가입 이메일도 받는 주소도 없음)/잘못된 형식·ADMIN 대상 400. 비ADMIN 403. SMTP 미설정/실패 503. 실패 시 기존 비밀번호와 발급 기록 유지.
 - 회원 목록 응답은 원래 항목에 `emailRegistered:boolean` 추가(주소 원문 미노출). 이메일 없는 회원은 발급 창의 받는 주소 칸을 쓴다.
+- 코디 도구(MCP) `f2r_point_charge` (ADMIN·coord:draft 전용): `{requestId, depositor, amount, chargeId?}`로 입금 확인을 기다리는 충전 신청 중 이름과 금액이 같은 한 건의 초안(kind `POINT_CHARGE`)을 만들고 `f2r_confirm`으로 충전한다. 여러 건이거나 없으면 기다리는 신청(가린 아이디)을 오류 문구로 알려 준다. 이미 처리된 신청은 다시 충전되지 않는다. `f2r_undo` 불가.
 - 코디 도구(MCP) `f2r_member_temp_password` (ADMIN·coord:draft 전용, 원장 TUTOR 불가): `{requestId, loginId, email?}`로 초안(kind `MEMBER_TEMP_PASSWORD`)을 만든다. 초안·결과에는 아이디와 가린 받는 주소만 보인다. 가입 이메일이 있으면 그 주소, 없으면 email(생략 시 「아이디@naver.com」). 관리자가 대화에서 동의해 `f2r_confirm`(또는 승인 화면 버튼)해야 위 발급과 같은 서비스로 발송한다. 대시보드 빠른 승인 불가, `f2r_undo` 불가.
 
 ### ✅ POST /api/auth/password-reset/confirm

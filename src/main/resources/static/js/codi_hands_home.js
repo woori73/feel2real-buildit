@@ -60,8 +60,14 @@
     return count > 0 ? '승인 기다리는 카드 ' + count + '건 보기' : null;
   }
 
+  /** /api/admin/points/charges 응답 → 운영자 「회원 충전」 단추 글. */
+  function chargeLabel(reply) {
+    const count = reply && Array.isArray(reply.charges) ? reply.charges.length : 0;
+    return count > 0 ? '회원 충전 · 새 신청 ' + count + '건' : '회원 충전';
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { handsMode, handState, nowView, startersView, cardsLabel, STARTERS, SAY, VIEW_KEY };
+    module.exports = { chargeLabel, handsMode, handState, nowView, startersView, cardsLabel, STARTERS, SAY, VIEW_KEY };
     return;
   }
 
@@ -100,10 +106,17 @@
       if (label) button.textContent = label;
     }
 
+    // 운영자에게만 있는 단추다. 새 충전 신청 수를 함께 보인다.
+    async function refreshCharges() {
+      const label = document.querySelector('[data-charge-label]');
+      if (label) label.textContent = chargeLabel(await get('/api/admin/points/charges'));
+    }
+
     const openChat = () => { save('chat'); show(false); window.dispatchEvent(new Event('codi-reload-conversation')); };
 
     async function refreshState() {
       refreshCards();
+      refreshCharges();
       const state = handState(await get('/api/codi/phone'));
       el('codiHandsDot').dataset.tone = state.tone;
       el('codiHandsState').textContent = state.text;

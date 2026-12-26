@@ -254,7 +254,7 @@ public class McpGateway {
       "f2r_lecture_usage_record", "f2r_lecture_request", "f2r_lecture_conti_save", "f2r_lecture_conti_read",
       "f2r_lecture_status", "f2r_lecture_order", "f2r_lecture_claim", "f2r_lecture_progress", "f2r_lecture_upload_begin",
       "f2r_lecture_finish", "f2r_lecture_cancel", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
-      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password",
+      "f2r_confirm", "f2r_undo", "f2r_job_status", "f2r_gov_support_list", "f2r_member_temp_password", "f2r_point_charge",
       "f2r_newstart_answer", "f2r_study_topic", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read",
       "f2r_school_preset_save", "f2r_school_preset_read", "f2r_school_preset_note");
 
@@ -1495,6 +1495,13 @@ public class McpGateway {
             + " summary.title(아이디·가린 받는 주소)을 보여 주고 관리자가 대화에서 분명히 동의하면 f2r_confirm(jobId, planHash)을 부르세요."
             + " 비밀번호 원문은 메일로만 나가며 응답·대화에 나오지 않습니다. 되돌릴 수 없고, 회원은 로그인하면 새 비밀번호를 정해야 합니다.",
         Map.of("requestId", string(), "loginId", string(), "email", string()), List.of("requestId", "loginId")));
+    out.add(draftTool("f2r_point_charge",
+        "F2R 관리자 전용. 관리자가 통장에서 확인한 입금 한 건을 회원 포인트로 충전하는 초안을 만듭니다."
+            + " 「홍길동 만 원 들어왔어」처럼 말하면 depositor(입금자 이름)와 amount(원)만 넣으세요. 이름과 금액이 같은 충전 신청 한 건을 찾습니다."
+            + " 관리자가 입금됐다고 말했으면 그 말이 동의이니, summary.title의 이름·금액이 말과 같으면 다시 묻지 않고 f2r_confirm(jobId, planHash)까지 부르세요."
+            + " 신청이 여러 건이거나 없으면 안내에 나온 목록을 보여 주고 어느 것인지 물으세요(chargeId). 추측으로 고르지 마세요.",
+        Map.of("requestId", string(), "depositor", string(), "amount", positiveId(), "chargeId", positiveId()),
+        List.of("requestId", "depositor", "amount")));
     out.add(draftTool("f2r_newstart_answer",
         "F2R 관리자 전용. NewStart 상담 한 건(consultationId)에 운영자 답변(content, 2000자 이내)을 등록하는 초안을 만듭니다."
             + " 관리자 상담 화면의 [회원에게 답변]과 같습니다. summary.title(상담 번호·지금 상태·글자 수·첫 줄)을 보여 주고"
@@ -2245,6 +2252,8 @@ public class McpGateway {
               identity.grantId(), text(args, "requestId"), args.path("reportId").asLong(), oauth.base());
           case "f2r_member_temp_password" -> coord.requestMemberTempPassword(identity.principal(), identity.grantId(),
               text(args, "requestId"), text(args, "loginId"), args.hasNonNull("email") ? text(args, "email") : null, oauth.base());
+          case "f2r_point_charge" -> coord.requestPointCharge(identity.principal(), identity.grantId(), text(args, "requestId"),
+              text(args, "depositor"), args.path("amount").asLong(), args.hasNonNull("chargeId") ? args.path("chargeId").asLong() : null, oauth.base());
           case "f2r_newstart_answer" -> coord.requestNewStartAnswer(identity.principal(), identity.grantId(),
               text(args, "requestId"), args.path("consultationId").asLong(), text(args, "content"), oauth.base());
           case "f2r_confirm" -> coord.confirmFromChat(identity.principal(), text(args, "jobId"),

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -113,10 +114,7 @@ public class PointService {
 
   @Transactional
   public void requestCharge(long userId, int amount, String depositor, boolean guardianOk) {
-    if (!guardianOk) throw bad("만 19세 이상이거나 보호자의 동의를 받았는지 확인해 주세요.");
-    if (amount < MIN_CHARGE || amount > MAX_CHARGE || amount % 1_000 != 0) {
-      throw bad("충전은 1,000원부터 100,000원까지 1,000원 단위로 할 수 있습니다.");
-    }
+    chargeRule(amount, guardianOk);
     String name = text(depositor, 30, "입금하는 분 이름");
     lock(userId);
     waitingLimit("point_charges", userId);
@@ -130,6 +128,17 @@ public class PointService {
         userId, now(), chargeId, userId));
   }
 
+  /** 입금 확인을 기다리는 충전. */
+  public record WaitingCharge(long id, String loginId, int amount, String depositor, LocalDateTime at) {}
+
+  @Transactional(readOnly = true)
+  public List<WaitingCharge> waitingCharges() {
+    return jdbc.query("""
+        SELECT c.charge_id, u.login_id, c.amount, c.depositor, c.created_at
+        FROM point_charges c JOIN users u ON u.user_id=c.user_id WHERE c.status='WAITING' ORDER BY c.charge_id""",
+        (rs, n) -> new WaitingCharge(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getTimestamp(5).toLocalDateTime()));
+  }
+
   @Transactional
   public void decideCharge(long adminId, long chargeId, boolean received) {
     changed(jdbc.update("UPDATE point_charges SET status=?, decided_by=?, decided_at=? WHERE charge_id=? AND status='WAITING'",
@@ -137,6 +146,73 @@ public class PointService {
     if (!received) return;
     var charge = jdbc.queryForMap("SELECT user_id, amount FROM point_charges WHERE charge_id=?", chargeId);
     record(number(charge, "user_id"), "CHARGE", (int) number(charge, "amount"), "CHARGE:" + chargeId, "포인트 충전", adminId);
+  }
+
+  /** 카드로 충전하려고 연 한 건. */
+  public record CardCharge(long id, long userId, int amount) {}
+
+  public record PaidCard(long id, String loginId, int amount, LocalDateTime at) {}
+
+  /** 카드 충전을 시작한다. 끝내지 않은 같은 금액이 있으면 그것을 이어 써서 두 번 결제되지 않게 한다. */
+  @Transactional
+  public long startCard(long userId, int amount, boolean guardianOk) {
+    chargeRule(amount, guardianOk);
+    lock(userId);
+    var open = jdbc.queryForList("SELECT charge_id FROM point_charges WHERE user_id=? AND status='CARD' AND amount=? ORDER BY charge_id DESC LIMIT 1",
+        Long.class, userId, amount);
+    if (!open.isEmpty()) return open.get(0);
+    return insert("INSERT INTO point_charges (user_id, amount, depositor, guardian_ok, status, created_at) VALUES (?, ?, '카드', TRUE, 'CARD', ?)",
+        userId, amount, now());
+  }
+
+  /** 아직 결제하지 않은 카드 충전. 이미 충전했으면 비어 있다. */
+  @Transactional(readOnly = true)
+  public Optional<CardCharge> openCard(long chargeId) {
+    return jdbc.query("SELECT charge_id, user_id, amount FROM point_charges WHERE charge_id=? AND status='CARD'",
+        (rs, n) -> new CardCharge(rs.getLong(1), rs.getLong(2), rs.getInt(3)), chargeId).stream().findFirst();
+  }
+
+  /** 카드 승인이 끝나면 결제 모듈이 부른다. 금액이 다르거나 이미 충전했으면 예외 — 모듈이 그 결제를 바로 취소한다. */
+  @Transactional
+  public void cardPaid(long chargeId, long paid) {
+    changed(jdbc.update("UPDATE point_charges SET status='DONE', decided_at=? WHERE charge_id=? AND status='CARD' AND amount=?", now(), chargeId, paid));
+    long userId = jdbc.queryForObject("SELECT user_id FROM point_charges WHERE charge_id=?", Long.class, chargeId);
+    record(userId, "CHARGE", (int) paid, "CHARGE:" + chargeId, "카드 충전", userId);
+  }
+
+  /** 카드 결제를 취소하기 전에 부른다. 이미 쓴 포인트가 있으면 전액을 돌려줄 수 없다. */
+  @Transactional(readOnly = true)
+  public void requireCardRefundable(long chargeId) {
+    var paid = jdbc.queryForList("SELECT c.user_id, c.amount FROM point_charges c JOIN point_entries e ON e.ref_key=CONCAT('CHARGE:', c.charge_id) AND e.memo='카드 충전' WHERE c.charge_id=? AND c.status='DONE'", chargeId);
+    changed(paid.size());
+    int left = refundable(number(paid.get(0), "user_id"));
+    if (left < number(paid.get(0), "amount")) throw bad("이미 쓴 포인트가 있어 취소할 수 없습니다. 남은 충전 포인트는 " + left + "포인트입니다.");
+  }
+
+  /** 카드 취소가 끝나면 결제 모듈이 부른다. 충전한 만큼 뺀다. */
+  @Transactional
+  public void cardRefunded(long chargeId) {
+    if (jdbc.update("UPDATE point_charges SET status='CANCELED', decided_at=? WHERE charge_id=? AND status='DONE'", now(), chargeId) == 0) return;
+    var charge = jdbc.queryForMap("SELECT user_id, amount FROM point_charges WHERE charge_id=?", chargeId);
+    long userId = number(charge, "user_id");
+    record(userId, "REFUND", -(int) number(charge, "amount"), "CARD-CANCEL:" + chargeId, "카드 결제 취소", userId);
+  }
+
+  /** 관리자 화면: 카드로 저절로 충전된 최근 20건. */
+  @Transactional(readOnly = true)
+  public List<PaidCard> paidCards() {
+    return jdbc.query("""
+        SELECT c.charge_id, u.login_id, c.amount, e.created_at FROM point_charges c
+        JOIN point_entries e ON e.ref_key=CONCAT('CHARGE:', c.charge_id) AND e.memo='카드 충전'
+        JOIN users u ON u.user_id=c.user_id WHERE c.status='DONE' ORDER BY e.entry_id DESC LIMIT 20""",
+        (rs, n) -> new PaidCard(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toLocalDateTime()));
+  }
+
+  private static void chargeRule(int amount, boolean guardianOk) {
+    if (!guardianOk) throw bad("만 19세 이상이거나 보호자의 동의를 받았는지 확인해 주세요.");
+    if (amount < MIN_CHARGE || amount > MAX_CHARGE || amount % 1_000 != 0) {
+      throw bad("충전은 1,000원부터 100,000원까지 1,000원 단위로 할 수 있습니다.");
+    }
   }
 
   @Transactional

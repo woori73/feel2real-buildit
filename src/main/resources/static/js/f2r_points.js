@@ -124,6 +124,7 @@
     onSubmit('productForm', '올렸습니다. 확인한 뒤 「보이기」를 눌러 주세요.', (f) => call('/api/admin/points/products', new FormData(f)));
   } else {
     onSubmit('chargeForm', '신청했습니다. 아래 계좌로 보내 주세요.', (f) => call('/api/points/charges', { amount: Number(f.amount.value), depositor: f.depositor.value, guardianOk: f.guardianOk.checked }));
+    onSubmit('cardForm', '결제 화면을 엽니다.', async (f) => { location.href = (await call('/api/points/card', { amount: Number(f.amount.value), guardianOk: f.guardianOk.checked })).url; });
     onSubmit('examForm', '올렸습니다. 확인한 뒤 포인트가 들어옵니다.', (f) => call('/api/points/exams', new FormData(f)));
     if (location.hash === '#invite') { $('invite').open = true; $('invite').scrollIntoView(); }
     const invite = $('inviteLink');

@@ -451,6 +451,9 @@ class McpCoordinatorToolsTest {
     var tool = adminTools.stream().filter(t -> "f2r_member_temp_password".equals(t.get("name"))).findFirst().orElseThrow();
     assertThat((String) tool.get("description")).contains("f2r_confirm").contains("메일로만");
     assertThat(pilotNames).doesNotContain("f2r_member_temp_password");
+    assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_point_charge");
+    assertThat(pilotNames).doesNotContain("f2r_point_charge");
+    assertThat(adminTools).anyMatch(t -> "f2r_point_charge".equals(t.get("name")));
     assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_newstart_answer");
     var answer = adminTools.stream().filter(t -> "f2r_newstart_answer".equals(t.get("name"))).findFirst().orElseThrow();
     assertThat((String) answer.get("description")).contains("f2r_confirm").contains("운영자 답변 완료");

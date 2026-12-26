@@ -68,7 +68,7 @@
   <link rel="stylesheet" href="/css/codi_hands_home.css?v=3">
   <link rel="stylesheet" href="/css/codi_member.css?v=8" th:if="${member}">
   <script defer src="/js/codi_member.js?v=7" th:if="${member}"></script>
-  <script defer src="/js/codi_hands_home.js?v=6-member"></script>
+  <script defer src="/js/codi_hands_home.js?v=7-charge"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
 </head>
@@ -300,6 +300,8 @@
       <p class="codi-hands-state"><span id="codiHandsDot" class="codi-hands-dot" data-tone="off" aria-hidden="true"></span><b id="codiHandsState">확인 중…</b>
         <a id="codiHandsSetup" href="/codi/phone" hidden>연결하기</a></p>
       <button type="button" id="codiHandsCards" class="codi-hands-primary codi-hands-cards" hidden></button>
+      <!-- 운영자만(원장 지시 2026-12-26): 통장에서 확인한 입금을 눌러서 충전한다. 메뉴·설정에는 두지 않는다. -->
+      <div class="codi-hands-actions" th:if="${operator == true}"><a href="/admin/charges" data-charge-label>회원 충전</a></div>
       <div class="codi-hands-now" aria-live="polite">
         <strong id="codiHandsGoal" hidden></strong>
         <p id="codiHandsLine"></p>

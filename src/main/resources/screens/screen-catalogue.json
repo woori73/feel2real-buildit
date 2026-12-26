@@ -1029,6 +1029,30 @@
    ]
   },
   {
+   "id": "admin-charges",
+   "path": "/admin/charges",
+   "name": "회원 충전",
+   "purpose": "통장에서 확인한 입금을 눌러 회원 포인트로 충전합니다.",
+   "actions": [
+    "충전",
+    "신청 취소"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "회원 충전",
+    "포인트 충전",
+    "입금 확인"
+   ],
+   "related": [],
+   "steps": [
+    "코디 앱을 엽니다.",
+    "「회원 충전」을 누릅니다."
+   ]
+  },
+  {
    "id": "teacher-students",
    "path": "/teacher/students",
    "name": "학생 초대",
