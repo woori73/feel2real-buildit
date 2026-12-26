@@ -32,8 +32,9 @@ public class AcademyDayController {
   }
 
   @GetMapping("/businesses")
-  public ResponseEntity<List<AcademyDay.Business>> businesses(@AuthenticationPrincipal AuthenticatedPrincipal p) {
-    return fresh(day.businesses(p));
+  public ResponseEntity<List<AcademyStaff.Place>> businesses(@AuthenticationPrincipal AuthenticatedPrincipal p,
+      @RequestParam(defaultValue = "false") boolean tuition) {
+    return fresh(day.businesses(p, tuition));
   }
 
   @GetMapping("/attendance")

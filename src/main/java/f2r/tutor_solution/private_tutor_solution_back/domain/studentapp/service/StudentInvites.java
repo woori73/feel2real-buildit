@@ -138,6 +138,12 @@ public class StudentInvites {
   @Transactional(readOnly = true)
   public List<Linkable> linkable(AuthenticatedPrincipal principal, Long businessId) {
     access.requireAllowedBusiness(principal, businessId);
+    return enrolled(businessId);
+  }
+
+  /** 권한은 부르는 쪽이 먼저 확인한다(권한을 받은 선생님은 원장 확인을 지나지 못한다). */
+  @Transactional(readOnly = true)
+  public List<Linkable> enrolled(Long businessId) {
     var enrolled = students.findAllByStatus(EasyStudentStatus.ENROLLED);
     if (enrolled.isEmpty()) return List.of();
     var mine = identity.rows(businessId, enrolled.stream().map(EasyStudent::getStudentId).sorted().toList(), false).stream()

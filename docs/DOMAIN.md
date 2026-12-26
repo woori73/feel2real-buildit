@@ -2004,6 +2004,11 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `point_products`: 포인트로 받는 자료 PDF. `price`는 관리자가 정하고 비우면 문항 수 × 150. V1284부터 `audience`(STUDENT 학생용 / TEACHER 원장·강사용), `kind`, `grade`(7~12), `subject`, `book`, `unit`, `preview`(첫 쪽 JPEG), `answer`(따로 주는 정답 PDF). `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
 - 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 역할과 상관없이 1,500포인트를 준다. 원장·강사가 추천한 사람이 나중에 같은 학원에 연결되면 연결하는 쪽이 `PointService.cancelInviteReward(추천한 사람, 가입한 사람)`를 불러 아직 쓰지 않은 만큼만 한 번 거둔다(`INVITE-CANCEL:` 열쇠, 충전한 돈은 그대로). 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
 
+## 선생님 초대와 권한 — academy_staff (V1285, 2026-12-26)
+
+- `academy_staff`: 원장이 초대한 선생님. `staff_id` PK, `business_id` FK, `user_id?` FK CASCADE(받기 전 NULL), `name`(원장이 적은 이름), `token_hash` UNIQUE(링크 원문은 저장하지 않음), `status` INVITED → ACTIVE → ENDED, `can_attendance`·`can_tuition`(처음에 꺼짐), `invited_by`, `invited_at`·`joined_at`·`ended_at`(한국 시간). 끊어도 줄은 남고 권한은 꺼진다.
+- 장부 권한 칸은 없다(원장만, 원장 확정). `EasyTutorAccessService`는 원장 권한 그대로이고, 출결·수납·학생과 이야기만 `AcademyStaff`로 확인한다.
+
 ## 회원용 학생 앱 — member_students / member_codi_uses / school_orders / school_order_files (V1283, 2026-12-25)
 
 - 회원 학생은 비활성 사업체 `F2R_MEMBER`의 `easy_students`(status MEMBER) 한 줄로 재원생 앱 화면을 그대로 쓴다. 비활성이라 학원 명단·출결·장부에 나오지 않는다.

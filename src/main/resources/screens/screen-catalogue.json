@@ -1029,6 +1029,34 @@
    ]
   },
   {
+   "id": "teacher-staff",
+   "path": "/teacher/staff",
+   "name": "선생님 초대·권한",
+   "purpose": "선생님을 앱에 초대하고 출결·수납을 켜 줍니다.",
+   "actions": [
+    "초대 링크 만들기",
+    "출결·수납 켜기",
+    "끊기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "선생님 초대",
+    "강사 초대",
+    "강사 권한"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「선생님 초대·권한」을 누릅니다."
+   ]
+  },
+  {
    "id": "naesintest",
    "path": "/naesintest",
    "name": "디지털 영어 기말고사(학교 고르기)",
