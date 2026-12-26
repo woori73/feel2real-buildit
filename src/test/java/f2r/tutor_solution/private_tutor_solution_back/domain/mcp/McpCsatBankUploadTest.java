@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryCrossReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikianalysis.service.WikiAnalysisMaterialService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.service.WikiExamOriginalService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
@@ -62,8 +63,10 @@ class McpCsatBankUploadTest {
 
   private final WikiAnalysisMaterialService materials = mock(WikiAnalysisMaterialService.class);
 
+  private final FactoryCrossReview crossReview = mock(FactoryCrossReview.class);
+
   private McpCsatBankUploadController controller() {
-    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials);
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview);
   }
 
   private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
@@ -286,5 +289,48 @@ class McpCsatBankUploadTest {
     // when / then
     var e = assertThrows(ResponseStatusException.class, () -> t.issue(CLAUDE));
     assertEquals(429, e.getStatusCode().value());
+  }
+
+  @Test
+  void givenAdminTicket_whenCrossReview_thenFindingsReturned() throws Exception {
+    // given: 관리자 표와 한글이 든 긴 글
+    String ticket = tickets.issue(ADMIN);
+    String text = "1번 정답 ② ".repeat(3000);
+    when(crossReview.review("고1 3월", text)).thenReturn("이상 없음");
+    // when
+    var out = controller().crossReview(
+        request("/mcp/csat-bank/cross-review", ticket, "text/plain", text.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "고1 3월");
+    // then: 글이 그대로 전달되고 지적을 돌려준다
+    assertEquals(Map.of("findings", "이상 없음"), out.getBody());
+  }
+
+  @Test
+  void givenTutorTicket_whenCrossReview_thenForbidden() {
+    // given: 관리자가 아닌 연결의 표
+    String ticket = tickets.issue(CLAUDE);
+    // when / then
+    var e = assertThrows(ResponseStatusException.class,
+        () -> controller().crossReview(request("/mcp/csat-bank/cross-review", ticket, "text/plain", new byte[] {65}), "t"));
+    assertEquals(403, e.getStatusCode().value());
+    verifyNoInteractions(crossReview);
+  }
+
+  @Test
+  void givenReviewUnavailable_whenCrossReview_then503() {
+    // given: 교차 검토 연결이 없음
+    String ticket = tickets.issue(ADMIN);
+    when(crossReview.review(any(), any())).thenThrow(new IllegalStateException("연결 없음"));
+    // when / then
+    var e = assertThrows(ResponseStatusException.class,
+        () -> controller().crossReview(request("/mcp/csat-bank/cross-review", ticket, "text/plain", new byte[] {65}), "t"));
+    assertEquals(503, e.getStatusCode().value());
+  }
+
+  @Test
+  void givenToolArguments_whenMaxLength_thenCrossReviewTextIsLong() {
+    // given / when / then: 교차 검토 글만 20만 자, 나머지 글 인자는 그대로 8천 자
+    assertEquals(200_000, McpGateway.maxArgumentLength("f2r_pc_task_cross_review", "text"));
+    assertEquals(8000, McpGateway.maxArgumentLength("f2r_pc_task_cross_review", "jobId"));
+    assertEquals(8000, McpGateway.maxArgumentLength("f2r_pc_task_review", "text"));
   }
 }

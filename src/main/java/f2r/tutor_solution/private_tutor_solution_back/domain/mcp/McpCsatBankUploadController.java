@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryCrossReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.DocumentUploadValidator;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikianalysis.service.WikiAnalysisMaterialService;
@@ -9,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +41,7 @@ public class McpCsatBankUploadController {
   private final CsatBankWiki wiki;
   private final WikiExamOriginalService originals;
   private final WikiAnalysisMaterialService materials;
+  private final FactoryCrossReview crossReview;
 
   @PostMapping("/mcp/csat-bank/items")
   public ResponseEntity<byte[]> items(HttpServletRequest http) throws Exception {
@@ -137,6 +140,21 @@ public class McpCsatBankUploadController {
     var saved = materials.create(title, description, null, grade, year, semester, exam, subject, false, file);
     oauth.audit(pass.identity(), "wiki_analysis_material", "wiki-materials", "ALLOW", 0);
     return ResponseEntity.ok(saved);
+  }
+
+  /** 만든 문제지·해설 글 파일 하나(UTF-8, 20만 자 이내)를 다른 AI에게 읽혀 지적을 받는다. 관리자 연결만, 글은 저장하지 않는다. */
+  @PostMapping("/mcp/csat-bank/cross-review")
+  public ResponseEntity<?> crossReview(HttpServletRequest http, @RequestParam String title) throws Exception {
+    var pass = adminPass(http);
+    try {
+      String findings = crossReview.review(title, new String(body(http), StandardCharsets.UTF_8));
+      oauth.audit(pass.identity(), "factory_cross_review", "csat-bank", "ALLOW", 0);
+      return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("findings", findings));
+    } catch (IllegalArgumentException e) {
+      throw McpOAuth.error(400, e.getMessage());
+    } catch (IllegalStateException e) {
+      throw McpOAuth.error(503, e.getMessage());
+    }
   }
 
   private McpCsatBankTickets.Pass adminPass(HttpServletRequest http) {
