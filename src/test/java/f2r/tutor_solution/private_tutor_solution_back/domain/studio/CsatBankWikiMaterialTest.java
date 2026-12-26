@@ -33,6 +33,24 @@ class CsatBankWikiMaterialTest {
   }
 
   @Test
+  void givenTitle_whenRemove_thenDeletesThatMaterialOnly() throws Exception {
+    // given
+    doReturn(ResponseEntity.noContent().build()).when(wiki).send(any());
+    // when
+    wiki.removeExamMaterial(7L, "옛 해설서 & 1장", MODU);
+    // then: 번호와 제목이 함께 간다
+    verify(wiki).send(argThat((HttpRequest r) -> r.method().equals("DELETE")
+        && r.uri().getPath().equals("/api/exam-materials/7") && r.uri().getQuery().equals("title=옛+해설서+&+1장")));
+  }
+
+  @Test
+  void givenBlankTitle_whenRemove_thenNothingIsSent() throws Exception {
+    // given / when / then: 제목 없이 보내면 Wiki가 제목을 확인하지 않으므로 보내지 않는다
+    for (String title : new String[] {null, " "}) assertThrows(ResponseStatusException.class, () -> wiki.removeExamMaterial(7L, title, MODU));
+    verify(wiki, never()).send(any());
+  }
+
+  @Test
   void givenStudentTypeOrBlankFilename_whenRegister_thenBadRequest() throws Exception {
     // given / when / then: 학생 자료형과 빈 파일 이름은 Wiki로 보내지 않는다
     for (var bad : new CsatBankWiki.ExamMaterial[] {material("STUDENT_WRONG_NOTE", "a.pdf"), material("PAST_EXAM", " ")}) {

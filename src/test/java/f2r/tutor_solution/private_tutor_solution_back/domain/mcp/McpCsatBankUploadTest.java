@@ -164,6 +164,29 @@ class McpCsatBankUploadTest {
   }
 
   @Test
+  void givenAdminTicket_whenRemoveExamMaterial_thenForwardedWithTitle() throws Exception {
+    // given
+    String ticket = tickets.issue(ADMIN);
+    when(wiki.removeExamMaterial(anyLong(), any(), any())).thenReturn(ResponseEntity.noContent().build());
+    // when
+    var out = controller().removeExamMaterial(request("/mcp/csat-bank/exam-materials/7/remove", ticket, null, new byte[0]), 7L, "옛 해설서");
+    // then
+    assertEquals(204, out.getStatusCode().value());
+    verify(wiki).removeExamMaterial(7L, "옛 해설서", ADMIN.principal());
+  }
+
+  @Test
+  void givenTutorTicket_whenRemoveExamMaterial_thenForbidden() {
+    // given: 관리자가 아닌 연결의 표
+    String ticket = tickets.issue(CLAUDE);
+    // when / then
+    var e = assertThrows(ResponseStatusException.class, () -> controller().removeExamMaterial(
+        request("/mcp/csat-bank/exam-materials/7/remove", ticket, null, new byte[0]), 7L, "옛 해설서"));
+    assertEquals(403, e.getStatusCode().value());
+    verifyNoInteractions(wiki);
+  }
+
+  @Test
   void givenAdminTicket_whenExamOriginal_thenRegisteredWithSubject() throws Exception {
     // given: 관리자 연결의 표와 문제지 PDF
     String ticket = tickets.issue(ADMIN);

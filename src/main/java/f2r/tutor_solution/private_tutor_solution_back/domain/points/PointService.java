@@ -389,6 +389,23 @@ public class PointService {
     jdbc.update("UPDATE point_products SET visible=? WHERE product_id=?", visible, productId);
   }
 
+  /** 자료실에 있는 자료 전부(숨긴 것 포함). 파일 내용은 넣지 않는다. */
+  public List<Map<String, Object>> products() {
+    return jdbc.queryForList("""
+        SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible, p.audience, p.kind, p.answer IS NOT NULL AS answer,
+               (SELECT COUNT(*) FROM point_entries e WHERE e.kind='USE' AND e.ref_key LIKE CONCAT('USE:%:', p.product_id)) AS sold
+        FROM point_products p ORDER BY p.product_id DESC""");
+  }
+
+  /** 잘못 올렸거나 새것으로 바꾼 자료를 지운다. 되돌릴 수 없어서 숨겨져 있고, 받은 회원이 없고, 제목이 그대로 맞을 때만 지운다. */
+  @Transactional
+  public void removeProduct(long productId, String title) {
+    int removed = jdbc.update("""
+        DELETE FROM point_products WHERE product_id=? AND title=? AND NOT visible
+          AND NOT EXISTS (SELECT 1 FROM point_entries e WHERE e.ref_key LIKE CONCAT('USE:%:', ?))""", productId, title, productId);
+    if (removed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "숨겨져 있고 받은 회원이 없고 제목이 같은 자료만 지울 수 있습니다.");
+  }
+
   public Map<String, Object> adminOverview() {
     var exams = jdbc.queryForList("""
         SELECT e.exam_id AS id, u.login_id AS loginId, e.school, e.grade, e.subject, e.term, e.created_at AS at
@@ -405,10 +422,7 @@ public class PointService {
             SELECT c.charge_id AS id, u.login_id AS loginId, c.amount, c.depositor, c.created_at AS at
             FROM point_charges c JOIN users u ON u.user_id=c.user_id WHERE c.status='WAITING' ORDER BY c.charge_id"""),
         "exams", exams,
-        "products", jdbc.queryForList("""
-            SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price, p.visible, p.audience, p.kind, p.answer IS NOT NULL AS answer,
-                   (SELECT COUNT(*) FROM point_entries e WHERE e.kind='USE' AND e.ref_key LIKE CONCAT('USE:%:', p.product_id)) AS sold
-            FROM point_products p ORDER BY p.product_id DESC"""),
+        "products", products(),
         "members", members,
         "entries", jdbc.queryForList("""
             SELECT u.login_id AS loginId, e.kind, e.amount, e.memo, e.created_at AS at

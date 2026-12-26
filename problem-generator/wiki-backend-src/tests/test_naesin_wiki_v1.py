@@ -120,6 +120,25 @@ class NaesinWikiV1Test(unittest.TestCase):
             main.delete_exam_material(drop['id'])
         self.assertEqual(404, raised.exception.status_code)
 
+    def test_delete_with_title_only_removes_the_same_named_study_material(self):
+        """번호로 지우는 경로는 제목을 함께 보내고, 제목이 다르거나 기출이면 지우지 않는다."""
+        # given
+        context = ('school_print', '가상고', '1학년', 2026, '1학기', '전체')
+        sheet = main.create_exam_material(*context, '옛 해설서', None, None, None, '', html_text='<p>old</p>')
+        exam = main.create_exam_material(
+            *context, '기출', None,
+            UploadFile(filename='exam.pdf', file=io.BytesIO(b'%PDF-1'), headers={'content-type': 'application/pdf'}),
+            None, '', '', 'PAST_EXAM')
+        # when / then
+        for material_id, title in ((sheet['id'], '새 해설서'), (exam['id'], '기출')):
+            with self.assertRaises(HTTPException) as raised:
+                main.delete_exam_material(material_id, title)
+            self.assertEqual(409, raised.exception.status_code)
+        self.assertEqual(204, main.delete_exam_material(sheet['id'], '옛 해설서').status_code)
+        with self.assertRaises(HTTPException) as raised:
+            main.delete_exam_material(sheet['id'], '옛 해설서')
+        self.assertEqual(404, raised.exception.status_code)
+
     def test_delete_exam_material_only_touches_its_own_context_row(self):
         """다른 학교/학년/시험 자료는 id로만 지우므로 현재 Context 자료를 지워도 남는다."""
         other = main.create_exam_material(

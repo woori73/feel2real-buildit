@@ -925,8 +925,8 @@ public class McpGateway {
             "begin_csat_bank_upload",
             "셸이 있는 클라이언트(Claude Code 등)가 수능영어 Wiki ⑥ 유형별 문제은행에 문항 묶음(JSON)과 듣기 mp3를, 내신 Wiki에 기출·기출 분석 파일을 MCP 인자 없이"
                 + " 넣기 위한 표를 받습니다. 표는 30분 동안 여러 번 쓸 수 있고, 문항 넣기(POST items, {\"items\":[...]} 500개씩)와"
-                + " 문항 key로 mp3 넣기(POST audio?bank_key=, 본문은 mp3 원본 bytes), 내신 Wiki 기출·분석 등록(POST exam-materials, 본문은 파일 원본 bytes)에만 쓰입니다. 같은 key는 고쳐 쓰고 지우기는"
-                + " 없습니다. 쓰기 권한은 원장 작업 공간 계정에만 있습니다. studio:propose 동의 필요.",
+                + " 문항 key로 mp3 넣기(POST audio?bank_key=, 본문은 mp3 원본 bytes), 내신 Wiki 기출·분석 등록(POST exam-materials, 본문은 파일 원본 bytes)에 쓰입니다. 같은 key는 고쳐 씁니다."
+                + " 지우기는 관리자 연결만, 옛 학습자료 하나씩 제목이 같을 때만 됩니다(되돌릴 수 없으니 먼저 목록을 보여 주고 원장 승인을 받습니다). 쓰기 권한은 원장 작업 공간 계정에만 있습니다. studio:propose 동의 필요.",
             Map.of(),
             List.of()));
     out.add(
@@ -2693,6 +2693,9 @@ public class McpGateway {
           out.put(
               "exam_originals_url",
               base + "/exam-originals?title=&grade=1|2|3&doc_type=QUESTION|ANSWER|EXPLANATION|SYNTAX&subject=ENGLISH|KOREAN|MATH|SOCIAL|SCIENCE&year=&month=&filename=<확장자 포함, URL 인코딩>");
+          out.put("exam_materials_remove_url", base + "/exam-materials/<id>/remove?title=<제목 그대로, URL 인코딩>");
+          out.put("library_url", base + "/library");
+          out.put("library_remove_url", base + "/library/<id>/remove?title=<제목 그대로, URL 인코딩>");
           out.put("note", "표는 30분 동안 여러 번 쓸 수 있습니다. 문항·변형({items:[{bank_key, variant}]})은 500개씩, mp3는 한 개씩 보내세요.");
           return out;
         }
