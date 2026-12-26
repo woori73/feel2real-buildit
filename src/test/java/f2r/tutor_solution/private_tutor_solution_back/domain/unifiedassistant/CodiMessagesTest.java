@@ -158,6 +158,21 @@ class CodiMessagesTest {
   }
 
   @Test
+  void givenPastTurnsWithoutWords_whenBuildingRequest_thenNoMessageIsEmpty() {
+    // given: 단추만 누른 차례(사용자 말 없음)와 답이 비어 남은 차례
+    var history = List.of(new CodiMessages.Exchange("", "휴대폰 결과입니다."), new CodiMessages.Exchange("안녕", " "));
+    try (var transport = new CodiMessages(null, "quick", "deep", clock)) {
+      // when
+      var messages = transport.request(history, "두 줄로 알려 줘", null, null).messages();
+      // then
+      assertThat(messages).hasSize(5);
+      assertThat(messages.get(0).content().asString()).isEqualTo(CodiMessages.NO_WORDS);
+      assertThat(messages.get(2).content().asString()).isEqualTo("안녕");
+      assertThat(messages.get(3).content().asBetaContentBlockParams().getFirst().asText().text()).isEqualTo(CodiMessages.NO_ANSWER);
+    }
+  }
+
+  @Test
   void givenTextOnlyConnectorResult_whenPhotosArePending_thenSendCachedImagesAndReturnOnlyFinalAnswer() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
