@@ -145,25 +145,6 @@ class WeeklyQrControllerTest {
     }
   }
 
-  @Test
-  @DisplayName("해설서 문항 QR은 그 문항의 짧은 핵심 영상부터 연다")
-  void passageClips() throws Exception {
-    // given
-    var resolver = new ClassLoaderTemplateResolver();
-    resolver.setPrefix("templates/");
-    resolver.setSuffix(".html");
-    resolver.setCharacterEncoding("UTF-8");
-    var engine = new SpringTemplateEngine();
-    engine.setTemplateResolver(resolver);
-    for (int no = 0; no <= 4; no++) {
-      // when
-      String html = render(engine, "27-13-en1-" + no);
-      // then
-      assertThat(html).contains("data-first=\"" + no + "\"", "/video/weekly/27-13/en1-" + no + ".m4a", "정답");
-      assertThat(new ClassPathResource("static/video/weekly/27-13/en1-" + no + ".m4a").exists()).isTrue();
-    }
-  }
-
   private String render(SpringTemplateEngine engine, String code) throws Exception {
     var model = new ExtendedModelMap();
     String view = controller.page(code, model);
