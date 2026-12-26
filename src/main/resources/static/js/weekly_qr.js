@@ -6,9 +6,10 @@
     for (let i = 0; i < times.length && times[i] <= now + 0.05; i++) last = i;
     return last;
   }
-  const SPEEDS = [1, 1.25, 1.5, 0.8];
-  function nextSpeed(now) {
-    return SPEEDS[(SPEEDS.indexOf(now) + 1) % SPEEDS.length];
+  const SLOWEST = 0.7, FASTEST = 1.5;
+  /** 0.1배씩 느리게(-1)·빠르게(1). 0.7배보다 느리거나 1.5배보다 빠르게는 가지 않는다. */
+  function stepSpeed(now, by) {
+    return Math.min(FASTEST, Math.max(SLOWEST, Math.round(now * 10 + by) / 10));
   }
 
   function start(doc) {
@@ -70,13 +71,21 @@
     startBtn.addEventListener("click", go);
     play.addEventListener("click", () => (voice.paused ? go() : voice.pause()));
     $("back").addEventListener("click", () => jump(voice.currentTime - 10));
-    $("speed").addEventListener("click", (e) => { speed = nextSpeed(speed); voice.playbackRate = speed; e.currentTarget.textContent = `${speed}배`; });
+    function setSpeed(to) {
+      speed = to;
+      voice.playbackRate = speed;
+      $("speed").textContent = `${speed}배`;
+      $("slower").disabled = speed <= SLOWEST;
+      $("faster").disabled = speed >= FASTEST;
+    }
+    $("slower").addEventListener("click", () => setSpeed(stepSpeed(speed, -1)));
+    $("faster").addEventListener("click", () => setSpeed(stepSpeed(speed, 1)));
     seek.addEventListener("input", () => { dragging = true; if (voice.duration) draw(seek.value / 1000 * voice.duration); });
     seek.addEventListener("change", () => { dragging = false; if (voice.duration) jump(seek.value / 1000 * voice.duration); });
     steps.addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) jump(Number(li.dataset.at)); });
     pick(Number($("lesson").dataset.first) || 0);
   }
 
-  if (typeof module !== "undefined") module.exports = { lineAt, nextSpeed };
+  if (typeof module !== "undefined") module.exports = { lineAt, stepSpeed };
   else start(root.document);
 })(typeof window === "undefined" ? globalThis : window);
