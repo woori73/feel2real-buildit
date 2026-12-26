@@ -1,0 +1,12 @@
+.app-ad { margin-top: 12px; }
+.app-ad-open { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border: 1px solid var(--na-line, #e3e7ec);
+  border-radius: 14px; background: #fff; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.app-ad-open > span:nth-child(2) { flex: 1; min-width: 0; word-break: keep-all; }
+.app-ad-open img { width: 54px; height: 68px; object-fit: cover; object-position: 50% 45%; border-radius: 8px; flex: none; }
+.app-ad-open small { color: var(--na-sub, #5b6673); }
+.app-ad-play { color: var(--na-accent, #1a26be); font-size: 1.2rem; }
+.app-ad-box { padding: 0; border: 0; background: #000; color: #fff; width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; }
+.app-ad-box[open] { display: flex; align-items: center; justify-content: center; }
+.app-ad-box video { max-width: 100%; max-height: 100%; aspect-ratio: 9 / 16; }
+.app-ad-close { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; min-width: 64px; min-height: 48px; border: 0; border-radius: 24px;
+  background: rgba(0, 0, 0, .65); color: #fff; font: inherit; font-weight: 700; }

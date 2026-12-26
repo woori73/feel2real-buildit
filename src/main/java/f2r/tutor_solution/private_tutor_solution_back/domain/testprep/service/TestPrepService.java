@@ -183,7 +183,8 @@ public class TestPrepService {
         attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()), remaining,
         questions, saved, disclaimerFor(exam.getKind()), version == null ? null : version.hash(),
         version == null ? null : runImages(version),
-        version == null ? studyPackLimit(exam) : Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds());
+        // Long과 long을 섞으면 null인 Long을 풀다가 멈춘다(2026-12-26 회원 응시 다시 열기 실패). 둘 다 Long으로 맞춘다.
+        version == null ? studyPackLimit(exam) : Long.valueOf(Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds()));
   }
 
   /** 학원이 만든 예상문제는 자료마다 제한 시간이 달라 화면에 알려 준다. 다른 종류는 화면이 정한 시간을 그대로 쓴다. */

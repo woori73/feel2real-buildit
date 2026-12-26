@@ -4,6 +4,7 @@ import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.
 import static f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhonePortalFakes.state;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PhoneSafetyTest {
@@ -318,5 +319,46 @@ class PhoneSafetyTest {
     assertThat(PhoneSafety.clearsField(withField, besideField)).isTrue();
     assertThat(PhoneSafety.clearsField(alone, noField)).isFalse();
     assertThat(PhoneSafety.finalAction(noField)).isTrue();
+  }
+
+  @Test
+  void givenOurAppOnAppManagerScreen_whenRemoving_thenNeverPressed() {
+    // given: 휴대폰이 「사용하지 않는 앱」·「위험한 앱」으로 우리 앱을 보여 주는 화면
+    for (String ours : List.of("F2R 채무조정", "코디", "코디 원장용", "F2R 학원 코디")) {
+      var screen = manager("com.samsung.android.lool", ours, "삭제");
+      // when / then
+      assertThat(PhoneSafety.removesOurApp(screen, screen.nodes().get(1))).as(ours).isTrue();
+    }
+    var stop = manager("com.android.settings", "코디", "사용 중지");
+    assertThat(PhoneSafety.removesOurApp(stop, stop.nodes().get(1))).isTrue();
+  }
+
+  @Test
+  void givenCacheOrOtherApps_whenClearing_thenNotBlocked() {
+    // given: 크롬 캐시, 우리 앱이 없는 목록, 다른 앱의 대화 화면
+    var cache = manager("com.android.settings", "코디", "캐시 삭제");
+    var other = manager("com.android.settings", "크롬", "삭제");
+    var chat = manager("com.kakao.talk", "코디", "삭제");
+    // when / then
+    assertThat(PhoneSafety.removesOurApp(cache, cache.nodes().get(1))).isFalse();
+    assertThat(PhoneSafety.removesOurApp(other, other.nodes().get(1))).isFalse();
+    assertThat(PhoneSafety.removesOurApp(chat, chat.nodes().get(1))).isFalse();
+  }
+
+  @Test
+  void givenTrashRowInMyFiles_whenOpening_thenOnlyEmptyingAsks() {
+    // given: 폴드6 「저장공간 관리」의 휴지통 줄과, 휴지통 안의 비우기
+    var row = manager("com.sec.android.app.myfiles", "저장공간 관리", "휴지통 14.00 GB");
+    var empty = manager("com.sec.android.app.myfiles", "휴지통", "비우기");
+    // when / then
+    assertThat(PhoneSafety.opensTrash(row, row.nodes().get(1))).isTrue();
+    assertThat(PhoneSafety.opensTrash(empty, empty.nodes().get(1))).isFalse();
+    assertThat(PhoneSafety.finalAction(empty.nodes().get(1))).isTrue();
+  }
+
+  private static PhoneScreen manager(String packageName, String appLabel, String buttonLabel) {
+    var app = new PhoneScreen.Node(1, "TextView", appLabel, "", "", 0, 0, 10, 10, false, false, false, false);
+    var button = new PhoneScreen.Node(2, "Button", buttonLabel, "", "", 0, 20, 10, 30, true, false, false, false);
+    return new PhoneScreen("앱 관리", packageName, false, 100, 100, List.of(app, button));
   }
 }

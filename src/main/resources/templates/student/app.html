@@ -22,6 +22,8 @@
   <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_codi.js?v=20261226-connect"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
+  <link rel="stylesheet" href="/css/app_ad.css?v=1">
+  <script defer src="/js/app_ad.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
 </head>
@@ -406,6 +408,8 @@
         </div>
       </div>
     </section>
+
+    <section data-tab="home" aria-label="F2R 코디 영상"><div th:replace="~{fragments/app_ad :: card}"></div></section>
 
     <!-- 답 비교: 같은 질문을 내 AI 앱 두 곳에 묻고, 받은 답을 코디가 비교(코디 앱에서는 「공유 → 코디」로 답이 바로 들어온다). -->
     <details class="na-card sc-compare" id="scCompare" data-tab="study">
