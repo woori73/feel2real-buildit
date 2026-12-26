@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="/css/student_link.css?v=1">
   <script defer src="/js/student_link.js?v=2"></script>
   <script defer src="/js/teacher_app.js?v=20261226-staff"></script>
+  <link rel="stylesheet" href="/css/app_ad.css?v=1">
+  <script defer src="/js/app_ad.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
   <style>.sc-fold { margin-top: 12px; } .sc-fold summary { min-height: 48px; padding: 0 16px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; } .sc-fold summary::-webkit-details-marker { display: none; } .sc-fold summary::after { content: '▾'; color: var(--na-sub); } .sc-fold[open] summary { margin-bottom: 10px; } .sc-fold[open] summary::after { content: '▴'; } .sc-find { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; } #taLinkList .sl-box { padding: 12px 4px 4px; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
@@ -62,6 +64,7 @@
         <a class="sc-tile" href="/codi"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-5 4z"/><path d="M9 10h6"/></svg><span>코디</span></a>
       </nav>
       <p style="margin:12px 2px 0"><a class="na-link" id="taInvite" href="/points#invite">추천하고 1,500포인트 받기 ›</a></p>
+      <div th:replace="~{fragments/app_ad :: card}"></div>
       <div class="na-card" id="taNews" th:if="${news != null}" th:data-news="${news.id}" style="margin-top:12px;padding:12px 16px" hidden>
         <b th:text="${news.title}"></b>
         <p style="margin:4px 0" th:text="${news.body}"></p>
