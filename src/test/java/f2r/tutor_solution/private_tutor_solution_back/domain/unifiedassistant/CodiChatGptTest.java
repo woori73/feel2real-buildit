@@ -293,6 +293,24 @@ class CodiChatGptTest {
   }
 
   @Test
+  void givenPrepaidCreditGone_whenStreamFails_thenReportsExhaustionOnce() throws Exception {
+    // given: 선불 잔액이 떨어지면 200으로 시작한 스트림 안에 실패 이벤트가 온다(2026-12-26 실사용)
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<JsonNode>();
+    var server = serve(List.of(events("{\"type\":\"response.failed\",\"response\":{\"error\":"
+        + "{\"code\":\"credit_balance_exhausted\"}}}")), requests);
+    try {
+      var provider = provider(server, new ArrayList<Long>());
+      // when / then
+      assertThatThrownBy(() -> provider.answer(List.of(), "안녕", null, academyTurn(),
+          new CodiToolActivity(ignored -> {}, ignored -> {}), CodiBrain.Tier.WORK))
+          .hasMessageContaining(CodiQuota.MESSAGE);
+      assertThat(requests).hasSize(1);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
   void givenAnswerTextAlreadyStreamed_whenRateLimited_thenFailsWithoutRetry() throws Exception {
     // given: 답 글 일부가 이미 화면에 나갔다(되돌릴 수 없다)
     var requests = new java.util.concurrent.CopyOnWriteArrayList<JsonNode>();

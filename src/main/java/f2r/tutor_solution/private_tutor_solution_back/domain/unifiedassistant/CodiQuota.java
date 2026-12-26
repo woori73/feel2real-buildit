@@ -9,15 +9,23 @@ import org.springframework.web.server.ResponseStatusException;
 final class CodiQuota {
   private CodiQuota() {}
 
+  private static final java.util.List<String> OPENAI_EXHAUSTED =
+      java.util.List.of("insufficient_quota", "billing_hard_limit_reached", "credit_balance_exhausted");
+
   /** 사용 한도 소진 안내(학생·원장 공통, 짧고 쉬운 말). */
   static final String MESSAGE = "이번 달 AI 사용 한도를 다 썼습니다. 관리자에게 알려 주세요.";
 
-  /** OpenAI 한도 소진 코드(insufficient_quota·billing_hard_limit_reached) 또는 null. 일반 429(rate_limit_exceeded)는 null. */
+  /** OpenAI 한도 소진 코드(insufficient_quota·billing_hard_limit_reached·credit_balance_exhausted) 또는 null. 일반 429(rate_limit_exceeded)는 null. */
   static String openAiCode(int status, String detail) {
     if (detail == null || status < 400 || status >= 500) return null;
-    for (String code : java.util.List.of("insufficient_quota", "billing_hard_limit_reached"))
+    for (String code : OPENAI_EXHAUSTED)
       if (detail.contains(code)) return code;
     return null;
+  }
+
+  /** 선불 잔액 소진은 200으로 시작한 스트림 안의 실패 이벤트로도 온다(2026-12-26 실사용). */
+  static boolean openAiExhausted(String errorType) {
+    return errorType != null && OPENAI_EXHAUSTED.contains(errorType);
   }
 
   /** Claude 오류 코드(CodiMessages.providerErrorCode)가 크레딧·결제 소진인가. */

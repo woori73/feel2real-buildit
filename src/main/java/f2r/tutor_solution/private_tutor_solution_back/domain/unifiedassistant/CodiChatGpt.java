@@ -735,8 +735,11 @@ final class CodiChatGpt {
               delta.accept(part);
             }
             case "response.completed" -> { return text.toString(); }
-            case "response.failed", "response.incomplete", "error" ->
-                throw failure("stream_failed", null, call, event.path("type").asText(), null, null);
+            case "response.failed", "response.incomplete", "error" -> {
+              String type = streamErrorType(event);
+              if (CodiQuota.openAiExhausted(type)) throw CodiQuota.exhausted("OpenAI", type, call, type, null);
+              throw failure("stream_failed", null, call, event.path("type").asText(), null, null);
+            }
             default -> { }
           }
         }
@@ -875,6 +878,7 @@ final class CodiChatGpt {
               case "response.completed" -> { return event.required("response"); }
               case "response.failed", "response.incomplete", "error" -> {
                 String type = streamErrorType(event);
+                if (CodiQuota.openAiExhausted(type)) throw CodiQuota.exhausted("OpenAI", type, call, type, null);
                 if (RATE_LIMIT.equals(type)) {
                   boolean shown = streamed;
                   throw new RateLimited(rateLimitWaitMs(null, null, streamErrorMessage(event)), shown,
