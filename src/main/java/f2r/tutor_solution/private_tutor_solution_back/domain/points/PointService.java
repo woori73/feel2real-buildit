@@ -39,6 +39,7 @@ public class PointService {
   static final List<String> TERMS = List.of("1학기 중간", "1학기 기말", "2학기 중간", "2학기 기말");
   /** 원장 확정 2026-12-25: 추천한 친구가 새로 가입해 로그인하면 준다. */
   static final int INVITE_REWARD = 1_500;
+  private static final String INVITE_MEMO = "추천";
   static final List<String> AUDIENCES = List.of("STUDENT", "TEACHER");
   static final int MIN_CHARGE = 1_000;
   static final int MAX_CHARGE = 100_000;
@@ -86,7 +87,28 @@ public class PointService {
   @Transactional
   public void rewardInvite(long inviterUserId, long inviteeUserId) {
     if (inviterUserId <= 0) return;
-    record(inviterUserId, "REWARD", INVITE_REWARD, "INVITE:" + inviteeUserId, "친구 초대", inviterUserId);
+    record(inviterUserId, "REWARD", INVITE_REWARD, "INVITE:" + inviteeUserId, INVITE_MEMO, inviterUserId);
+  }
+
+  /**
+   * 원장·강사가 추천한 사람이 같은 학원에 연결되면 그 추천 포인트를 거둔다(원장 확정 2026-12-26 「우리 학원 사람은 뺀다」). 학원에 연결하는
+   * 쪽이 부른다. 이미 쓴 만큼은 그대로 두고, 충전한 돈은 건드리지 않는다. 학생의 추천과 이 규칙 전에 준 포인트(메모 「친구 초대」)는 거두지 않는다.
+   *
+   * @return 거둔 포인트. 거둘 것이 없으면 0
+   */
+  @Transactional
+  public int cancelInviteReward(long inviterUserId, long inviteeUserId) {
+    if (!teacher(inviterUserId)) return 0;
+    lock(inviterUserId);
+    String cancelKey = "INVITE-CANCEL:" + inviteeUserId;
+    if (jdbc.queryForList("SELECT entry_id FROM point_entries WHERE user_id=? AND ref_key=? AND memo=?",
+            inviterUserId, "INVITE:" + inviteeUserId, INVITE_MEMO).isEmpty()
+        || exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", cancelKey)) {
+      return 0;
+    }
+    int unused = Math.min(INVITE_REWARD, Math.max(0, balance(inviterUserId) - refundable(inviterUserId)));
+    record(inviterUserId, "REWARD", -unused, cancelKey, "추천 취소(우리 학원 연결)", inviterUserId);
+    return unused;
   }
 
   @Transactional

@@ -2002,7 +2002,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
 - `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
 - `point_products`: 포인트로 받는 자료 PDF. `price`는 관리자가 정하고 비우면 문항 수 × 150. V1284부터 `audience`(STUDENT 학생용 / TEACHER 원장·강사용), `kind`, `grade`(7~12), `subject`, `book`, `unit`, `preview`(첫 쪽 JPEG), `answer`(따로 주는 정답 PDF). `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
-- 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 1,500포인트를 준다. 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
+- 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 역할과 상관없이 1,500포인트를 준다. 원장·강사가 추천한 사람이 나중에 같은 학원에 연결되면 연결하는 쪽이 `PointService.cancelInviteReward(추천한 사람, 가입한 사람)`를 불러 아직 쓰지 않은 만큼만 한 번 거둔다(`INVITE-CANCEL:` 열쇠, 충전한 돈은 그대로). 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
 
 ## 회원용 학생 앱 — member_students / member_codi_uses / school_orders / school_order_files (V1283, 2026-12-25)
 

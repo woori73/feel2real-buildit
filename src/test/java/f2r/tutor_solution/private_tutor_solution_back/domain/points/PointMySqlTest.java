@@ -204,6 +204,38 @@ class PointMySqlTest {
   }
 
   @Test
+  void 원장의_추천은_우리_학원에_연결되면_안_쓴_만큼만_한_번_거둔다() throws Exception {
+    // given: 원장과 학생이 각각 추천으로 받았고, 원장은 2,000을 충전해 500을 썼다
+    long owner = user(Role.TUTOR);
+    points.rewardInvite(owner, friend);
+    points.rewardInvite(student, owner);
+    charge(owner, 2_000);
+    points.spend(owner, 500, "TEST-USE:" + UUID.randomUUID(), "시험");
+    // when / then: 남은 추천 포인트 1,000만 거두고 충전한 2,000은 남는다. 두 번 불러도 한 번이다
+    assertThat(points.cancelInviteReward(owner, friend)).isEqualTo(1_000);
+    assertThat(points.cancelInviteReward(owner, friend)).isZero();
+    assertThat(points.balance(owner)).isEqualTo(2_000);
+    // 추천한 적이 없는 사람과 학생의 추천은 거두지 않는다
+    assertThat(points.cancelInviteReward(owner, admin)).isZero();
+    assertThat(points.cancelInviteReward(student, owner)).isZero();
+    assertThat(points.balance(student)).isEqualTo(1_500);
+    // 화면 이름은 원장 「추천하기」, 학생 「친구 추천」
+    mvc.perform(get("/points").with(as(owner, "TUTOR"))).andExpect(content().string(Matchers.containsString("추천하기")));
+    mvc.perform(get("/points").with(as(student, "STUDENT"))).andExpect(content().string(Matchers.containsString("친구 추천")));
+  }
+
+  @Test
+  void 규칙이_생기기_전에_준_추천_포인트는_거두지_않는다() {
+    // given: 예전 메모로 남은 추천 포인트
+    long owner = user(Role.TUTOR);
+    points.rewardInvite(owner, friend);
+    jdbc.update("UPDATE point_entries SET memo='친구 초대' WHERE user_id=?", owner);
+    // when / then
+    assertThat(points.cancelInviteReward(owner, friend)).isZero();
+    assertThat(points.balance(owner)).isEqualTo(1_500);
+  }
+
+  @Test
   void 돌려줄_수_있는_것은_충전한_돈에서_남은_만큼이다() throws Exception {
     // given: 충전 10,000 + 추천 1,500 에서 6,000을 썼다
     charge(student, 10_000);
