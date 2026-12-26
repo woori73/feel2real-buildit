@@ -236,15 +236,15 @@ class CodiMessages implements AutoCloseable {
     boolean summarized = !history.isEmpty() && CodiCompaction.LABEL.equals(history.getFirst().question());
     for (int n = 0; n < history.size(); n++) {
       var exchange = history.get(n);
-      if (exchange.images().isEmpty()) b.addUserMessage(exchange.question());
+      if (exchange.images().isEmpty()) b.addUserMessage(said(exchange.question(), NO_WORDS));
       else {
         // 지난 턴 사진: 그 턴 자리에 그대로 둔다. 앞부분이 바뀌지 않으므로 마지막 답의 캐시 지점까지 함께 캐시된다.
         var earlier = new ArrayList<BetaContentBlockParam>();
         for (var p : exchange.images()) earlier.add(imageBlock(p.bytes(), p.mediaType().asString(), false));
-        earlier.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(exchange.question()).build()));
+        earlier.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(said(exchange.question(), NO_WORDS)).build()));
         b.addUserMessageOfBetaContentBlockParams(earlier);
       }
-      var reply = BetaTextBlockParam.builder().text(exchange.answer());
+      var reply = BetaTextBlockParam.builder().text(said(exchange.answer(), NO_ANSWER));
       if (summarized && n == 0 || photos == null && n + 1 == history.size()) reply.cacheControl(cache);
       b.addAssistantMessageOfBetaContentBlockParams(
           List.of(BetaContentBlockParam.ofText(reply.build())));
@@ -254,7 +254,7 @@ class CodiMessages implements AutoCloseable {
       for (var p : photos.items()) {
         blocks.add(imageBlock(p.bytes(), p.mediaType().asString(), blocks.size() + 1 == photos.items().size()));
       }
-    blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(userContent).build()));
+    blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(said(userContent, NO_WORDS)).build()));
     return b.addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
@@ -330,6 +330,14 @@ class CodiMessages implements AutoCloseable {
       java.util.function.Consumer<String> preview, String userContent, boolean phoneReady, String model) {
     if (client == null) throw notConfigured(model);
     return withinContext(history, question, photos, turn, preview, userContent, phoneReady, model);
+  }
+
+  /** 단추만 누른 차례·코디가 먼저 올린 결과는 사용자 말이 비어 있다. Claude는 빈 말이 하나라도 있으면 대화 전체를 거절한다(2026-12-26 실사용). */
+  static final String NO_WORDS = "(말 없이 이어진 차례)";
+  static final String NO_ANSWER = "(답 없이 끝난 차례)";
+
+  static String said(String text, String empty) {
+    return text == null || text.isBlank() ? empty : text;
   }
 
   private static ResponseStatusException notConfigured(String model) {
