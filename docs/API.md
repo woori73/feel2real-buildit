@@ -3,7 +3,7 @@
 오류는 `{message}` 한 줄. 응답은 `Cache-Control: private, no-store`.
 
 회원(로그인):
-- `GET /points` 화면(`?from=debt`: 채무조정 회원 앱에서 열면 충전과 내역만). `GET /api/points` → `{balance, refundable, products[], entries[], charges[], exams[]}`
+- `GET /points` 화면(`?from=debt`: 채무조정 회원 앱에서 열면 충전과 내역만). `GET /api/points` → `{balance, refundable, periods[{until, paid, amount}], ended[…], late:{points, won}, products[], entries[], charges[], exams[]}`. `balance`는 기한이 남은 포인트, `periods`는 끝나는 날짜별 남은 포인트, `ended`는 쓰지 않고 지난 것, `late`는 1년이 지나 돌려받을 수 있는 충전 포인트와 보낼 돈
 - `POST /api/points/charges {amount, depositor, guardianOk}`(1,000~100,000원, 1,000원 단위. `guardianOk`(만 19세 이상 또는 보호자 동의)가 true가 아니면 400) · `POST /api/points/charges/{id}/cancel`
 - `POST /api/points/exams`(multipart `school, grade(1·2), subject, term, files[]`) — 이미 받은 시험·파일은 409
 - `POST /api/points/products/{id}/buy` — 이미 받은 것은 다시 빼지 않음, 모자라면 409 · `GET /points/products/{id}.pdf`(받은 회원·관리자만, 아니면 404)
@@ -16,6 +16,7 @@
 - `POST /api/admin/points/cards/{id}/cancel` 카드 결제 전액 취소(쓴 포인트가 있으면 400)
 - `POST /api/admin/points/charges/{id}/received|canceled`
 - `POST /api/admin/points/exams/{id}/accept` · `/reject {reply}` · `GET /api/admin/points/files/{id}`
+- `POST /api/admin/points/late-refunds {userId, won, requestId}`(1년이 지난 충전 포인트를 돌려준 뒤 모두 뺌. `won`이 지금 셈과 다르면 400)
 - `POST /api/admin/points/refunds {userId, amount, requestId}` · `POST /api/admin/points/products`(multipart `title, questionCount, price?, audience?(STUDENT·TEACHER), kind?, grade?(7~12), subject?, book?, unit?, file, answerFile?` — 값을 비우면 문항 × 150, 숨긴 채로 들어감) · `POST …/products/{id}/price {price}` · `POST /api/admin/points/products/{id}/visible {visible}`
 
 ## 회원용 학생 앱 (V1283, 2026-12-25)

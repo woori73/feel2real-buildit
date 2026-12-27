@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * 회원 포인트(1포인트 = 1원). 입금 확인·학교 기출 제공·친구 추천으로 쌓이고 변형 문제, 회원의 코디 대화, 우리 학교 예상문제에 쓴다.
  *
- * <p>잔액은 {@code point_entries} 합계다. 쓰거나 돌려줄 때는 회원 행을 잠근 뒤 세므로 동시에 눌러도 잔액보다 많이 나가지 않고,
+ * <p>잔액은 {@code point_entries}를 차례로 읽어 센, 아직 기한이 남은 포인트다({@link PointLots}). 쓰거나 돌려줄 때는 회원 행을 잠근 뒤 세므로 동시에 눌러도 잔액보다 많이 나가지 않고,
  * {@code ref_key}가 유일해 같은 신청이 두 번 쌓이지 않는다.
  */
 @Service
@@ -59,19 +59,40 @@ public class PointService {
 
   record Checked(String name, String mediaType, String sha256, byte[] content) {}
 
+  /** 지금 쓸 수 있는 포인트. */
   public int balance(long userId) {
-    return sum(userId, "1=1");
+    return lots(userId).balance();
   }
 
-  /** 돌려줄 수 있는 포인트. 기출로 받은 포인트를 먼저 쓴 것으로 세고, 충전한 돈에서 아직 남은 만큼이다. */
+  /** 그대로 돌려줄 수 있는 포인트: 충전한 지 1년이 지나지 않았고 쓰지 않은 만큼이다. */
   public int refundable(long userId) {
-    return Math.max(0, Math.min(balance(userId), sum(userId, "kind IN ('CHARGE','REFUND')")));
+    return lots(userId).refundable();
+  }
+
+  /** 지금 환불하면 보내야 할 돈(원). 1년이 지난 충전 포인트는 정해진 비율만큼 더한다. */
+  public int refundWon(long userId) {
+    PointLots lots = lots(userId);
+    return lots.refundable() + lots.lateWon();
+  }
+
+  private PointLots lots(long userId) {
+    return new PointLots(jdbc.query("SELECT kind, amount, ref_key, created_at FROM point_entries WHERE user_id=? ORDER BY entry_id",
+        (rs, n) -> new PointLots.Entry(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getTimestamp(4).toLocalDateTime()), userId),
+        PointLots.day(now()));
+  }
+
+  private static List<Map<String, Object>> periods(List<PointLots.Period> periods) {
+    return periods.stream().map(p -> Map.<String, Object>of("until", p.until().toString(), "paid", p.paid(), "amount", p.amount())).toList();
   }
 
   public Map<String, Object> overview(long userId) {
+    PointLots lots = lots(userId);
     return Map.of(
-        "balance", balance(userId),
-        "refundable", refundable(userId),
+        "balance", lots.balance(),
+        "refundable", lots.refundable(),
+        "periods", periods(lots.periods()),
+        "ended", periods(lots.ended()),
+        "late", Map.of("points", lots.latePoints(), "won", lots.lateWon()),
         "products", jdbc.queryForList("""
             SELECT p.product_id AS id, p.title, p.question_count AS questionCount, p.price,
                    EXISTS(SELECT 1 FROM point_entries e WHERE e.ref_key=CONCAT('USE:', ?, ':', p.product_id)) AS owned
@@ -362,6 +383,17 @@ public class PointService {
     record(userId, "REFUND", -amount, "REFUND:" + requestId, "충전 포인트 환불", adminId);
   }
 
+  /** 1년이 지난 충전 포인트를 계좌로 돌려준 뒤 한 번에 뺀다. {@code won}은 화면에서 본 보낼 돈이고, 그 사이 달라졌으면 기록하지 않는다. */
+  @Transactional
+  public void refundLate(long adminId, long userId, int won, String requestId) {
+    if (requestId == null || !requestId.matches("[A-Za-z0-9-]{8,60}")) throw bad("화면을 새로 고친 뒤 다시 해 주세요.");
+    lock(userId);
+    if (exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", "REFUND-LATE:" + requestId)) return;
+    PointLots lots = lots(userId);
+    if (lots.latePoints() == 0 || lots.lateWon() != won) throw bad("돌려줄 금액이 달라졌습니다. 화면을 새로 고친 뒤 다시 해 주세요.");
+    record(userId, "REFUND", -lots.latePoints(), "REFUND-LATE:" + requestId, "기간 지난 충전 포인트 환불 · " + String.format("%,d", won) + "원", adminId);
+  }
+
   /** 자료 한 개의 분류. {@code price}가 없으면 문항 수 × 150포인트. */
   public record Item(String title, int questionCount, Integer price, String audience, String kind, Integer grade, String subject,
       String book, String unit) {}
@@ -437,9 +469,15 @@ public class PointService {
       exam.put("files", jdbc.queryForList("SELECT file_id AS id, file_name AS name FROM point_exam_files WHERE exam_id=? ORDER BY file_id", exam.get("id")));
     }
     var members = jdbc.queryForList("""
-        SELECT e.user_id AS id, u.login_id AS loginId, SUM(e.amount) AS balance
+        SELECT e.user_id AS id, u.login_id AS loginId
         FROM point_entries e JOIN users u ON u.user_id=e.user_id GROUP BY e.user_id, u.login_id ORDER BY MAX(e.entry_id) DESC LIMIT 200""");
-    for (var member : members) member.put("refundable", refundable(number(member, "id")));
+    for (var member : members) {
+      PointLots lots = lots(number(member, "id"));
+      member.put("balance", lots.balance());
+      member.put("refundable", lots.refundable());
+      member.put("latePoints", lots.latePoints());
+      member.put("lateWon", lots.lateWon());
+    }
     return Map.of(
         "charges", jdbc.queryForList("""
             SELECT c.charge_id AS id, u.login_id AS loginId, c.amount, c.depositor, c.created_at AS at
@@ -525,10 +563,6 @@ public class PointService {
 
   private static String useKey(long userId, long productId) {
     return "USE:" + userId + ":" + productId;
-  }
-
-  private int sum(long userId, String where) {
-    return jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM point_entries WHERE user_id=? AND " + where, Integer.class, userId);
   }
 
   void lock(long userId) {

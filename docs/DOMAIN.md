@@ -1997,9 +1997,9 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 1포인트 = 1원. 원장 확정: 변형 문제(해설 포함 1문항 150원)·회원 코디 대화(무료 10번 뒤 10포인트, 센 모델 50포인트, 비슷한 문제 만들기 늘 100포인트)·우리 학교 예상문제(40문항 6,000, 80문항 10,000)에 쓴다. 주간지·EBS 영어 해설지·워크북은 포인트 없이 무료. 엔티티 없이 `PointService`가 SQL로 다룬다.
 
-- `point_entries`: 장부. `entry_id` PK, `user_id`(V1283부터 FK 없음 — 탈퇴해도 장부는 남는다), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 합계다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
-  - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
-  - 환불할 수 있는 포인트 = min(잔액, 충전 − 환불). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
+- `point_entries`: 장부. `entry_id` PK, `user_id`(V1283부터 FK 없음 — 탈퇴해도 장부는 남는다), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 장부를 차례로 읽어 센, 기한이 남은 포인트다(`PointLots`, 원장 확정 2026-12-27): CHARGE 1년, REWARD 한 달, 기한이 가까운 것부터 쓴다. 기한은 저장하지 않으며 2026-12-28 전에 받은 것은 그날부터 센다. 되돌린 포인트는 원래 포인트로 돌아가고 적어도 한 달은 쓸 수 있다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
+  - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REFUND-LATE:{요청 UUID}`(1년 지난 충전 포인트) · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
+  - 환불할 수 있는 포인트 = 1년이 지나지 않은 충전 포인트의 남은 만큼(전액). 1년이 지나면 충전한 날부터 5년 안에 90%(한 번에 5만 원 넘게 충전한 것은 95%). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
 - `point_charges`: 충전 신청. `status` WAITING/CARD(카드 결제 중)/DONE/CANCELED. 카드는 승인되면 저절로 DONE. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE. `guardian_ok`(만 19세 이상 또는 보호자 동의, V1283).
 - `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
 - `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.

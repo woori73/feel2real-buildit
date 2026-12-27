@@ -12,6 +12,23 @@
       ...data.exams.filter((e) => e.status !== 'DONE').map((e) => ({ title: examName(e), sub: e.status === 'REJECTED' ? e.reply : `${day(e.at)} 올림` })),
     ];
   }
+  /** 기한은 한국 날짜(2027-01-28)로 온다. 올해가 아니면 연도를 붙인다. */
+  function untilText(until, now = new Date()) {
+    const [y, m, d] = until.split('-').map(Number);
+    const year = Number(now.toLocaleDateString('en-US', { timeZone: 'Asia/Seoul', year: 'numeric' }));
+    return `${y === year ? '' : `${y}년 `}${m}월 ${d}일`;
+  }
+  /** 쓸 수 있는 포인트를 끝나는 날짜별로. 충전 포인트의 기한이 지났으면 돌려받을 돈을 맨 끝에 보인다. */
+  function periodRows(data, now) {
+    const rows = data.periods.map((p) => ({ title: `${untilText(p.until, now)}까지`, sub: p.paid ? '충전한 포인트' : '받은 포인트', amount: `${won(p.amount)}포인트` }));
+    if (data.late.points > 0) rows.push({ title: '1년이 지난 충전 포인트', sub: `${won(data.late.points)}포인트 · 쓸 수는 없고 돈으로 돌려드립니다`, amount: `${won(data.late.won)}원` });
+    return rows;
+  }
+  /** 쓰고 받은 내역에, 기한이 지나 사라진 포인트를 날짜 순서대로 끼운다. */
+  function historyRows(data) {
+    const ended = data.ended.map((p) => ({ memo: `기간이 끝난 ${p.paid ? '충전 ' : ''}포인트`, at: `${p.until}T14:59:59`, amount: -p.amount }));
+    return [...data.entries, ...ended].sort((a, b) => String(b.at).slice(0, 19).localeCompare(String(a.at).slice(0, 19)));
+  }
   const GRADES = { 7: '중1', 8: '중2', 9: '중3', 10: '고1', 11: '고2', 12: '고3' };
   /** 관리자에게 보일 의뢰 한 건: 제목, 내용, 보낼 수 있는지(문제지와 해설지가 모두 있어야 한다). */
   function orderView(o) {
@@ -31,7 +48,7 @@
       `${p.sold}명 받음`, p.visible ? '보이는 중' : '숨김'].filter(Boolean).join(' · ');
   }
   const FILE_NAMES = { EXAM: '기출', NOTE: '필기', QUESTION: '문제지', ANSWER: '해설지' };
-  const helpers = { productText, orderView, won, signed, day, examName, waitingRows };
+  const helpers = { untilText, periodRows, historyRows, productText, orderView, won, signed, day, examName, waitingRows };
   if (typeof module !== 'undefined' && module.exports) { module.exports = helpers; return; }
 
   const $ = (id) => document.getElementById(id);
@@ -76,6 +93,9 @@
   async function loadMine() {
     const data = await call('/api/points');
     $('balance').textContent = won(data.balance);
+    const periods = periodRows(data);
+    $('periodBox').hidden = !periods.length;
+    fill('periods', periods.map((p) => row(p.title, p.sub, el('span', p.amount, 'amount'))), '');
     fill('products', data.products.map((p) => row(p.title, `${p.questionCount}문항 · ${won(p.price)}포인트`, p.owned
       ? link('내려받기', `/points/products/${p.id}.pdf`)
       : button('받기', false, (b) => {
@@ -85,7 +105,7 @@
     $('waitingBox').hidden = !waiting.length;
     fill('waiting', waiting.map((w) => row(w.title, w.sub, ...(w.cancel
       ? [button('신청 취소', true, (b) => act(b, '충전 신청을 취소했습니다.', () => call(`/api/points/charges/${w.cancel}/cancel`, {})))] : []))), '');
-    fill('entries', data.entries.map((e) => row(e.memo, day(e.at), amount(e.amount))), '아직 내역이 없습니다.');
+    fill('entries', historyRows(data).map((e) => row(e.memo, day(e.at), amount(e.amount))), '아직 내역이 없습니다.');
   }
 
   async function loadAdmin() {
@@ -115,7 +135,9 @@
       ? [button('환불 기록', true, (b) => {
         const answer = prompt(`계좌로 돌려준 금액 (${won(m.refundable)}원까지)`, m.refundable);
         if (answer) act(b, '환불한 만큼 포인트를 뺐습니다.', () => call('/api/admin/points/refunds', { userId: m.id, amount: Number(answer), requestId: crypto.randomUUID() }));
-      })] : []))), '아직 포인트를 가진 회원이 없습니다.');
+      })] : []), ...(m.lateWon > 0
+      ? [button(`기간 지난 충전 환불 ${won(m.lateWon)}원`, true, (b) => confirm(`${m.loginId} 님께 ${won(m.lateWon)}원을 계좌로 보내셨나요? 1년이 지난 충전 포인트 ${won(m.latePoints)}포인트를 모두 뺍니다.`)
+        && act(b, '환불을 기록했습니다.', () => call('/api/admin/points/late-refunds', { userId: m.id, won: m.lateWon, requestId: crypto.randomUUID() })))] : []))), '아직 포인트를 가진 회원이 없습니다.');
     fill('entries', data.entries.map((e) => row(e.memo, `${e.loginId} · ${day(e.at)}`, amount(e.amount))), '아직 내역이 없습니다.');
   }
 

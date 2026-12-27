@@ -32,6 +32,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Controller
 @RequiredArgsConstructor
 public class PointController {
+  /** 충전 화면과 환불 정책에 똑같이 보이는 기준(원장 확정 2026-12-27). 셈은 {@link PointLots}가 한다. */
+  public static final String REFUND_RULE = "충전한 포인트는 1년 동안 씁니다. 1년 안에는 쓰지 않은 만큼 모두 돌려드리고, 1년이 지나면 쓸 수 없지만 충전한 날부터 5년 안에 말씀하시면 90%(5만 원 넘게 충전한 것은 95%)를 돌려드립니다.";
+
   private final PointService points;
   private final CodiInviteService invites;
 
@@ -48,6 +51,8 @@ public class PointController {
 
   public record Refund(long userId, int amount, String requestId) {}
 
+  public record LateRefund(long userId, int won, String requestId) {}
+
   public record Reply(String reply) {}
 
   public record Visible(boolean visible) {}
@@ -62,6 +67,7 @@ public class PointController {
     model.addAttribute("bank", bankPublic ? HomeBankTransfer.CURRENT : null);
     model.addAttribute("card", cardReady());
     model.addAttribute("invitePath", invites.mine(me.userId()).path());
+    model.addAttribute("refundRule", REFUND_RULE);
     model.addAttribute("subjects", PointService.SUBJECTS);
     model.addAttribute("terms", PointService.TERMS);
     model.addAttribute("examYear", PointService.EXAM_YEAR);
@@ -219,6 +225,13 @@ public class PointController {
   @ResponseBody
   public Map<String, Object> refund(@AuthenticationPrincipal AuthenticatedPrincipal me, @RequestBody Refund body) {
     points.refund(me.userId(), body.userId(), body.amount(), body.requestId());
+    return Map.of("ok", true);
+  }
+
+  @PostMapping("/api/admin/points/late-refunds")
+  @ResponseBody
+  public Map<String, Object> refundLate(@AuthenticationPrincipal AuthenticatedPrincipal me, @RequestBody LateRefund body) {
+    points.refundLate(me.userId(), body.userId(), body.won(), body.requestId());
     return Map.of("ok", true);
   }
 
