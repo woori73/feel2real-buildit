@@ -23,6 +23,8 @@ test('given 고른 사실 when 민원 글을 만들면 then 그 사실만 들어
   assert.match(made.body, /심사를 기다리고 있습니다[^]*1\. 추심한 곳: 가나카드\n2\. 받은 연락: 12월 20일부터 하루 3번 · 전화, 법적 조치/);
   assert.doesNotMatch(made.body + least.body, /불법|위법|undefined/);
   assert.match(least.body, /신청하려고 준비/);
+  for (const text of [made.body, least.body]) assert.match(text, /몸과 마음이 많이 지쳐[^]*가슴이 뛰고[^]*채무조정을 무사히 마치고 다시 일상에 전념/);
+  assert.ok(complaint({ company: '가'.repeat(20) }).gist.length <= 200);
   assert.ok(complaint({ company: '아주긴이름'.repeat(20) }).title.length <= 40);
 });
 
