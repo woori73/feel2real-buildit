@@ -242,6 +242,19 @@ class StudentCodiToolsTest {
   }
 
   @Test
+  @DisplayName("given 입시 도구 when 설명을 읽으면 then EBS·유튜브 영상 정리도 여기서 찾는다고 알려 준다")
+  void admissionsToolMentionsVideos() {
+    // given
+    var spec = StudentCodiTools.ADMISSIONS_SPEC;
+
+    // when
+    String text = spec.toString();
+
+    // then
+    assertThat(text).contains("EBS·유튜브 입시 영상 정리");
+  }
+
+  @Test
   @DisplayName("given 입시 기능이 켜진 중2 학생 when admissions_search를 부르면 then 2028 제도로 찾고 공식 용어를 함께 넘기며 근거와 출처 제목을 준다")
   void admissionsSearchUsesTheSharedDatabase() throws Exception {
     // given
