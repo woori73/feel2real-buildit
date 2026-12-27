@@ -27,8 +27,7 @@ final class ToeflRepeatScore {
 
   private ToeflRepeatScore() {}
 
-  /** clarity: 듣는 쪽이 매긴 알아듣기 정도 0~5(모르면 5로 둔다). 말소리가 흐리면 낱말이 맞아도 점수를 낮춘다. */
-  static Result score(String prompt, String heard, int clarity) {
+  static Result score(String prompt, String heard) {
     List<String> want = words(prompt);
     List<String> got = words(heard);
     if (got.isEmpty() || want.isEmpty()) return new Result(0, want, List.of());
@@ -47,10 +46,6 @@ final class ToeflRepeatScore {
     else if (kept > 0.2) score = 2;
     else if (missed.size() < want.size()) score = 1;
     else score = 0;
-    if (score > 1 && clarity <= 1) score = 1;
-    else if (score > 2 && clarity == 2) score = 2;
-    else if (score > 3 && clarity == 3) score = 3;
-    else if (score > 4 && clarity == 4) score = 4;
     return new Result(score, missed, added);
   }
 

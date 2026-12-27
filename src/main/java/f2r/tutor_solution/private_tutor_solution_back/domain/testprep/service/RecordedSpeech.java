@@ -32,11 +32,16 @@ record RecordedSpeech(byte[] audio, String mediaType) {
     return a.length >= at + text.length() && new String(a, at, text.length(), StandardCharsets.US_ASCII).equals(text);
   }
 
+  /** WAV의 1초당 표본 수. */
+  int rate() {
+    return ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN).getInt(24);
+  }
+
   /** 우리 화면이 만든 WAV(16비트 한 줄, 머리 44바이트)만 잰다. 다른 형식은 null. */
   Measure measure() {
     if (!"audio/wav".equals(mediaType) || audio.length < 46) return null;
     ByteBuffer b = ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN);
-    int rate = b.getInt(24);
+    int rate = rate();
     if (rate < 8000 || rate > 48000 || b.getShort(22) != 1 || b.getShort(34) != 16) return null;
     int window = rate / 20, count = (audio.length - 44) / 2 / window;
     if (count == 0) return null;

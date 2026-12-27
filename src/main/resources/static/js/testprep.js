@@ -131,7 +131,7 @@
         + (f.from && f.to ? '→ ' : '') + (f.to ? '<ins lang="en">' + e(f.to) + '</ins>' : '') + (f.why ? '<span>' + e(f.why) + '</span>' : '') + '</li>'))
       + (ai.next ? '<h4>다음에 할 것</h4><p>' + e(ai.next) + '</p>' : '')
       + (canRewrite ? '<textarea class="answer" hidden aria-label="고쳐 쓴 답"></textarea><button type="button" class="btn btn-outline btn-sm" data-rewrite>고쳐서 다시 채점받기</button><div data-rewrite-result aria-live="polite"></div>' : '')
-      + '<p class="ai-note">ETS가 공개한 채점표를 참고한 예상 점수이며 공식 점수가 아닙니다.</p></div>';
+      + '<p class="ai-note">ETS가 공개한 채점표를 참고한 예상 점수이며 공식 점수가 아닙니다.' + (ai.heard ? ' 발음과 억양은 점수에 넣지 않았습니다.' : '') + '</p></div>';
   };
 
   // 녹음을 16kHz 한 줄 WAV로 바꾼다(기기마다 다른 녹음 형식을 채점 쪽이 똑같이 읽게). samples: -1~1 소리 값.

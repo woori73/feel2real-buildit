@@ -23,7 +23,7 @@ class ToeflRepeatScoreTest {
       "I don't know|0"})
   void followsPublishedLevels(String heard, int expected) {
     // given: 또렷하게 들린 녹음 / when
-    var result = ToeflRepeatScore.score(LONG, heard, 5);
+    var result = ToeflRepeatScore.score(LONG, heard);
     // then
     assertThat(result.score()).isEqualTo(expected);
   }
@@ -34,17 +34,15 @@ class ToeflRepeatScoreTest {
     // given
     String prompt = "The bus leaves at exactly three o'clock, and the museum is two hundred years old.";
     // when
-    var result = ToeflRepeatScore.score(prompt, "The bus leaves at exactly 3 o'clock and the museum is 200 years old", 5);
+    var result = ToeflRepeatScore.score(prompt, "The bus leaves at exactly 3 o'clock and the museum is 200 years old");
     // then
     assertThat(result.score()).isEqualTo(5);
   }
 
   @Test
-  @DisplayName("낱말이 모두 맞아도 알아듣기 어려우면 점수를 낮추고, 답이 없으면 0점")
-  void clarityLowersScore() {
+  @DisplayName("말이 없으면 0점")
+  void nothingSaidIsZero() {
     // given / when / then
-    assertThat(ToeflRepeatScore.score(LONG, LONG, 4).score()).isEqualTo(4);
-    assertThat(ToeflRepeatScore.score(LONG, LONG, 2).score()).isEqualTo(2);
-    assertThat(ToeflRepeatScore.score(LONG, "", 5).score()).isZero();
+    assertThat(ToeflRepeatScore.score(LONG, "").score()).isZero();
   }
 }

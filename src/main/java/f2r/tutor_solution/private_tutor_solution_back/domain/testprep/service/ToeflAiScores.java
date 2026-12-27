@@ -85,7 +85,7 @@ public class ToeflAiScores {
     int mine = jdbc.update("""
         UPDATE tp_ai_scores SET status='PENDING', tries=tries+1, updated_at=? WHERE attempt_id=? AND question_id=? AND tries<?
         AND (tries=0 OR (status='FAILED' AND updated_at<?) OR (status='PENDING' AND updated_at<?))""",
-        now, attemptId, questionId, MAX_TRIES, now.minusMinutes(1), now.minusMinutes(6));
+        now, attemptId, questionId, MAX_TRIES, now.minusMinutes(1), now.minusMinutes(20));
     if (mine == 1) pool.execute(() -> run(view, item));
   }
 
