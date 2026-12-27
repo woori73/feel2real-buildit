@@ -204,3 +204,18 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
 /* 복습 화면: 틀린 문항에서 내가 고른 보기가 왜 틀렸는지 */
 .rv-picked { margin: 10px 0 0; padding: 10px 12px; border-left: 4px solid #c0392b; background: #fdf1f0; border-radius: 6px; font-size: 14px; line-height: 1.55; }
 .rv-picked strong { display: block; color: #a93226; margin-bottom: 2px; }
+
+/* 말하기·쓰기 예상 점수와 첨삭 */
+.ai-score { margin-top: 12px; padding: 14px 16px; border: 1px solid #cfe0f1; border-radius: 12px; background: #f6faff; font-size: 15px; line-height: 1.6; }
+.ai-score.is-wait { color: #40566d; }
+.ai-score p { margin: 4px 0; }
+.ai-score h4 { margin: 12px 0 2px; font-size: 14px; color: #40566d; }
+.ai-score ul { margin: 0; padding-left: 18px; }
+.ai-score li { margin: 6px 0; overflow-wrap: anywhere; }
+.ai-score li span { display: block; color: #40566d; font-size: 14px; }
+.ai-score del { color: #a3281e; }
+.ai-score ins { color: #14613a; font-weight: 700; text-decoration: none; }
+.ai-score textarea.answer { margin: 10px 0 8px; }
+.ai-score [data-rewrite] { margin-top: 10px; }
+.ai-score .ai-head b { font-size: 28px; color: #17477a; }
+.ai-score .ai-note { margin-top: 10px; font-size: 13px; color: #5b6b7d; }

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ToeflAiScores;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
@@ -16,6 +17,7 @@ import java.util.List;
 public class TestPrepApiController {
 
   private final TestPrepService testPrepService;
+  private final ToeflAiScores toeflScores;
 
   @GetMapping("/exams")
   public List<ExamListItem> exams(@RequestParam(required = false) String kind) {
@@ -44,13 +46,22 @@ public class TestPrepApiController {
   @PostMapping("/attempts/{attemptId}/submit")
   public Scorecard submit(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @PathVariable Long attemptId, @RequestBody(required = false) SubmitRequest req) {
-    return testPrepService.submit(principal, attemptId, req);
+    Scorecard card = testPrepService.submit(principal, attemptId, req);
+    if ("PRACTICE".equals(card.kind())) toeflScores.attach(testPrepService.review(principal, attemptId));
+    return card;
   }
 
   @GetMapping("/attempts/{attemptId}/review")
   public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @PathVariable Long attemptId) {
-    return testPrepService.review(principal, attemptId);
+    return toeflScores.attach(testPrepService.review(principal, attemptId));
+  }
+
+  /** 토플 쓰기 답안을 고쳐 다시 낸 점수와 첨삭. 저장된 점수는 바꾸지 않는다. */
+  @PostMapping("/attempts/{attemptId}/rewrite/{questionId}")
+  public AiScore rewrite(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+      @PathVariable Long attemptId, @PathVariable Long questionId, @RequestBody RewriteRequest req) {
+    return toeflScores.rewrite(testPrepService.review(principal, attemptId), questionId, req.text());
   }
 
   @GetMapping("/attempts")

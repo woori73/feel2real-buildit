@@ -900,6 +900,37 @@
    ]
   },
   {
+   "id": "naesintest-global",
+   "path": "/naesintest/app/global",
+   "name": "토플·SAT 모의고사(학생)",
+   "purpose": "학생이 토플·SAT 세트를 골라 풀고, 토플은 쓰기·말하기 예상 점수와 첨삭까지 받습니다.",
+   "actions": [
+    "토플·SAT 세트 풀기",
+    "쓰기·말하기 예상 점수와 첨삭 보기",
+    "쓰기 답을 고쳐 다시 채점받기"
+   ],
+   "roles": [
+    "STUDENT"
+   ],
+   "group": "exams",
+   "keywords": [
+    "토플",
+    "TOEFL",
+    "iBT",
+    "SAT",
+    "말하기 채점",
+    "쓰기 채점"
+   ],
+   "related": [
+    "naesintest-app",
+    "naesintest-review"
+   ],
+   "steps": [
+    "학생 앱(/student)에서 「공부」를 엽니다.",
+    "「토플·SAT」를 눌러 세트를 고릅니다."
+   ]
+  },
+  {
    "id": "naesintest-review",
    "path": "/naesintest/app/review",
    "name": "내 채점 결과·오답 보기(학생)",

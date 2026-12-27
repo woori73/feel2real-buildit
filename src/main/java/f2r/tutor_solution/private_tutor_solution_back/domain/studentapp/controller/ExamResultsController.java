@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ToeflAiScores;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyBusinessRepository;
@@ -25,12 +26,14 @@ public class ExamResultsController {
   private final StudentExamAdminService admin;
   private final EasyBusinessRepository businesses;
   private final StudentExamReviewService reviews;
+  private final ToeflAiScores toeflScores;
 
   public ExamResultsController(StudentExamAdminService admin, EasyBusinessRepository businesses,
-      StudentExamReviewService reviews) {
+      StudentExamReviewService reviews, ToeflAiScores toeflScores) {
     this.admin = admin;
     this.businesses = businesses;
     this.reviews = reviews;
+    this.toeflScores = toeflScores;
   }
 
   public record BusinessOption(Long businessId, String name) {}
@@ -62,7 +65,7 @@ public class ExamResultsController {
   @GetMapping("/{resultId}/review")
   public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
       @PathVariable Long resultId) {
-    return reviews.review(p, businessId, resultId);
+    return toeflScores.attach(reviews.review(p, businessId, resultId));
   }
 
   /** 틀린 문항별 점검(오답 이유·메모·점검 완료)과 진행(점검 n/m). */

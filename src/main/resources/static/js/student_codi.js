@@ -2381,7 +2381,7 @@
       if (!confirm('내 사용 기록과 제안을 지울까? 학원 통계 숫자와 이미 회의방에 올라간 의견은 남아.')) return;
       try { await call('/records', { method: 'DELETE' }); status('지웠어.'); loadMine(); } catch (e) { status(e.message); }
     });
-    document.querySelector('[data-feature-link]').addEventListener('click', () => report('EXAM_APP', 'OK'));
+    document.querySelectorAll('[data-feature-link]').forEach(a => a.addEventListener('click', () => report('EXAM_APP', 'OK')));
     $('scGuideClose').addEventListener('click', () => { guideSeen(true); $('scGuide').hidden = true; });
     $('scCompare').addEventListener('toggle', () => { if ($('scCompare').open) renderCompareSend(); });
     $('scCmpGo').addEventListener('click', compare);
