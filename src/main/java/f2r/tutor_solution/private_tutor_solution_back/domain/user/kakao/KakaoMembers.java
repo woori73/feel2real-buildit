@@ -31,11 +31,17 @@ public class KakaoMembers {
 
     @Transactional
     public User resolve(String subject) {
+        return resolve(subject, Role.STUDENT);
+    }
+
+    /** signupRole은 처음 가입할 때만 쓴다. */
+    @Transactional
+    public User resolve(String subject, Role signupRole) {
         return linked(subject).orElseGet(() -> {
             String loginId = "k_" + UUID.randomUUID().toString().replace("-", "");
             User user = users.saveAndFlush(User.builder().loginId(loginId)
                 .password(passwords.encode(UUID.randomUUID().toString())).name("카카오 회원")
-                .nickname("카카오 회원").role(Role.STUDENT).build());
+                .nickname("카카오 회원").role(signupRole).build());
             accounts.saveAndFlush(SocialAccount.builder().userId(user.getUserId())
                 .provider(SocialProvider.KAKAO).providerUserId(subject).build());
             return user;

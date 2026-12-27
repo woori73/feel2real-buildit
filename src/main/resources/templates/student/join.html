@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
   <link rel="stylesheet" href="/css/student_codi.css?v=20261226-connect">
-  <link rel="stylesheet" href="/css/teacher_day.css?v=3">
+  <link rel="stylesheet" href="/css/teacher_day.css?v=4">
 </head>
 <body class="na-body">
 <main class="na-main sc-main" th:with="state=${offer.state.name()}">
@@ -21,7 +21,10 @@
       <p class="sc-status" role="alert" th:if="${problem}" th:text="${problem}"></p>
       <th:block th:unless="${signedIn}">
         <p th:if="${teacher}">지금은 선생님 계정이야. 학생 계정으로 로그인해 줘.</p>
-        <a class="na-btn sc-wide" th:href="@{/auth/naver/start(returnUrl=|/j/${code}|)}">네이버로 시작하기</a>
+        <form th:replace="~{fragments/_google_quick :: start(|/j/${code}|)}"></form>
+        <form th:replace="~{fragments/_kakao_quick :: start(|/j/${code}|, '')}"></form>
+        <a class="na-btn sc-wide tj-naver" th:href="@{/auth/naver/start(returnUrl=|/j/${code}|)}">네이버로 시작하기</a>
+        <p class="td-sum" th:if="${kakaoLoginEnabled == true}">전에 쓰던 로그인이 있으면 같은 걸로 눌러 줘. 구글·카카오는 만 14세부터야. <a href="/policies/privacy">개인정보 안내</a></p>
         <a class="na-link" th:href="@{/(login='required',returnUrl=|/j/${code}|)}">아이디로 로그인</a>
       </th:block>
       <form class="td-form tj-form" method="post" th:action="@{/j/{code}(code=${code})}" th:if="${signedIn}">

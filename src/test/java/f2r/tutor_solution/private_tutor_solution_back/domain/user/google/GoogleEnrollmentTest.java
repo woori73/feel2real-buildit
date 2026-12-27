@@ -43,6 +43,34 @@ class GoogleEnrollmentTest {
         assertNull(req.getSession(false));
     }
 
+    @Test void quickRemembersInternalPageOnlyAndReturnsThere() throws Exception {
+        // given
+        var join = new GoogleJoinController(null, null, null, null, null);
+        var req = new MockHttpServletRequest();
+        req.addHeader("Sec-Fetch-Site", "same-origin");
+        req.setParameter("returnUrl", "https://evil.example");
+        join.quick(true, null, req);
+        assertNull(GoogleJoinController.returnUrl(req));
+        // when
+        req.setParameter("returnUrl", "/j/abc");
+        join.quick(true, null, req);
+        var res = new MockHttpServletResponse();
+        GoogleLoginSecurity.completeQuick(mock(GoogleEnrollment.class), mock(GoogleJoinController.class),
+                new GoogleEnrollment.Identity("subject", "member@example.org", null), req, res);
+        // then
+        assertEquals("/j/abc", res.getRedirectedUrl());
+    }
+
+    @Test void onlyTeacherAppStartsOwnerSignup() {
+        // given & when & then
+        assertTrue(GoogleJoinController.ownerSeat("/teacher"));
+        assertTrue(GoogleJoinController.ownerSeat("/teacher?app=1"));
+        assertFalse(GoogleJoinController.ownerSeat("/teachers"));
+        assertFalse(GoogleJoinController.ownerSeat("/t/abc"));
+        assertFalse(GoogleJoinController.ownerSeat("/student"));
+        assertFalse(GoogleJoinController.ownerSeat(null));
+    }
+
     @Test void quickCallbackSendsLegacyEmailOwnerToAccountLinking() throws Exception {
         var enrollment = mock(GoogleEnrollment.class);
         var join = mock(GoogleJoinController.class);

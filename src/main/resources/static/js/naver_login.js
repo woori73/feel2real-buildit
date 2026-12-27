@@ -50,14 +50,35 @@
     return '/auth/naver/start?returnUrl=' + encodeURIComponent(target || '/') + (role === 'tutor' ? '&role=tutor' : '');
   }
 
+  /** 원장님·선생님 앱이나 초대 링크로 돌아갈 사람은 처음 가입할 때 강사 계정이 된다. 그 밖에는 화면에서 고른 자리. */
+  function roleFor(target, chosen) {
+    if (/^\/(teacher|t)(\/|\?|$)/.test(target || '')) return 'tutor';
+    return chosen === 'tutor' ? 'tutor' : '';
+  }
+
+  /** 구글·카카오 단추 양식에 돌아갈 주소와 자리를 채운다. 초대 링크처럼 이미 채워진 양식은 그대로 둔다. */
+  function fillSocial(form, target, chosen) {
+    var url = form.elements.returnUrl, role = form.elements.role;
+    if (!url || url.value) return;
+    url.value = target;
+    if (role) role.value = roleFor(target, chosen);
+  }
+
   if (typeof document !== 'undefined') {
+    document.addEventListener('submit', function (event) {
+      var form = event.target;
+      if (!form.getAttribute || !/^\/auth\/(google|kakao)\/quick$/.test(form.getAttribute('action'))) return;
+      var picked = document.querySelector('[data-naver-role]');
+      fillSocial(form, targetUrl(location.pathname, location.search, window.__f2rLoginReturnUrl), picked && picked.getAttribute('data-naver-role'));
+    }, true);
     document.addEventListener('click', function (event) {
       var btn = event.target.closest && event.target.closest('[data-naver-login]');
       if (!btn) return;
       event.preventDefault();
-      location.href = startHref(targetUrl(location.pathname, location.search, window.__f2rLoginReturnUrl), btn.getAttribute('data-naver-role'));
+      var target = targetUrl(location.pathname, location.search, window.__f2rLoginReturnUrl);
+      location.href = startHref(target, roleFor(target, btn.getAttribute('data-naver-role')));
     });
   }
 
-  return { targetUrl: targetUrl, startHref: startHref, isSafeInternal: isSafeInternal };
+  return { targetUrl: targetUrl, startHref: startHref, roleFor: roleFor, fillSocial: fillSocial, isSafeInternal: isSafeInternal };
 });

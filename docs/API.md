@@ -6350,9 +6350,11 @@ MCP(제작·검수 세션, 원장 계정 연결):
 
 `GET /admin/google-login-setup`에서 운영 관리자만 등록 상태와 양식을 볼 수 있다. 같은 주소에 `POST multipart/form-data`로 `file`과 세션 `nonce`를 보낸다. 운영 사이트 Origin, 유효한 운영 관리자 세션, 두 공식 콜백이 필요하다. 저장 완료 후 재등록은 차단되며 systemd가 한 번 재시작한다.
 
+`POST /auth/google/quick`은 선택 값 `returnUrl`(2026-12-27, 네이버 시작점과 같은 규칙)을 받아 로그인 뒤 그 화면으로 돌아간다. `/teacher`로 돌아갈 사람이 처음 가입하면 원장 가입 양식(`/auth/google/complete`)으로 잇는다.
+
 ### 카카오 간편 로그인
 운영용 REST 키와 클라이언트 시크릿이 있으면 로그인 창과 가입 화면에 카카오 버튼이 표시된다.
-같은 출처에서 `POST /auth/kakao/quick`에 `confirm14=true`를 보내면 카카오 인증으로 이동한다.
+같은 출처에서 `POST /auth/kakao/quick`에 `confirm14=true`를 보내면 카카오 인증으로 이동한다. 선택 값(2026-12-27): `returnUrl`(로그인 뒤 돌아갈 내부 주소, 네이버 시작점과 같은 규칙, 없으면 `/`), `role=tutor`(처음 가입할 때만 강사 계정). 5분 쿠키 `kakao_return_url`·`kakao_signup_role`에 담았다가 끝나면 지운다.
 복귀 주소는 `https://feel2real.co.kr/login/oauth2/code/kakao`다. 인증 취소·실패는 `/auth/kakao/retry`에서 다시 시도한다.
 배포 시 Actions 비밀값 `F2R_KAKAO_OAUTH_JSON`의 `client_id`(REST API 키), `client_secret`(카카오 로그인용 코드)을 암호화해 운영 호스트에 설치한다.
 

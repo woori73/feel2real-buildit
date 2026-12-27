@@ -38,3 +38,9 @@
 .tj-form .tj-check { display: flex; align-items: center; gap: 10px; min-height: 44px; color: inherit; }
 .tj-form .tj-check input { flex: none; width: 22px; min-height: 22px; height: 22px; }
 .tj-form .na-link { justify-content: center; }
+
+/* 초대 링크: 구글·카카오·네이버(각 회사 단추 색) */
+.tj-social { margin: 0; }
+.tj-card .tj-google { background: #fff; border-color: #747775; color: #1f1f1f !important; }
+.tj-card .tj-kakao { background: #fee500; border-color: #fee500; color: #191919 !important; }
+.tj-card .tj-naver { background: #03c75a; border-color: #03c75a; margin-bottom: 8px; }

@@ -39,7 +39,7 @@ class SchoolStudyMarkupTest {
             if (enabled) {
                 assertThat(modal.select("form").first().attr("action")).isEqualTo("/auth/google/quick");
                 assertThat(modal.select("details:not([open]) a[href=/auth/google/enrolled]")).hasSize(1);
-                assertThat(modal.select("form[action=/auth/google/quick] input")).isEmpty();
+                assertThat(modal.select("form[action=/auth/google/quick] input:not([type=hidden])")).isEmpty();
             }
             assertThat(modal.select("a[href=/auth/naver/start]")).hasSize(1);
         }
