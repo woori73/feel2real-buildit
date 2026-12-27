@@ -23,7 +23,6 @@
 <section class="ask"><h2>학교·학원 질문 50</h2>
 <details th:each="entry,s : ${guideGroups}" th:id="|group-${s.index}|"><summary><span th:text="${entry.key}"></span> <small th:text="${entry.value.size()}"></small></summary>
 <ul><li th:each="g : ${entry.value}"><a th:href="|/study/${g.slug}/|" th:text="${g.title}"></a></li></ul></details></section>
-<section><h2>학원 찾기</h2><p><a href="/academies">공개 학원 목록 보기</a></p></section>
 <p><a href="/study/archive/">과목별 연습과 운영 자료실 300개</a></p><th:block th:replace="~{fragments/_codi_consult :: callout(false)}"></th:block>
 </main>
 <footer itemscope itemtype="https://schema.org/Organization"><a itemprop="url" href="https://feel2real.co.kr/"><span itemprop="name">Feel to Real</span></a> · 학교·학원 공개 학습관</footer></body></html>

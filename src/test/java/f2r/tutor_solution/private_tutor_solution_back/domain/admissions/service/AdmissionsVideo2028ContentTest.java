@@ -29,4 +29,18 @@ class AdmissionsVideo2028ContentTest {
         assertThat(keys.stream().map(k -> k.substring(9, 20)).distinct()).hasSize(15);
         assertThat(sql).doesNotContain("'OFFICIAL'");
     }
+
+    @Test
+    @DisplayName("given 뒤에 받은 보도 영상 1편 when 항목을 읽으면 then 5건이 유튜브 해석이고 기사 근거와 구분 표시가 있다")
+    void laterNewsVideoIsMarkedToo() throws Exception {
+        // given
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V1300__add_admissions_video_daegu_mbc.sql"));
+
+        // when
+        var rows = sql.lines().filter(l -> l.startsWith("(2028, FALSE, ")).toList();
+
+        // then
+        assertThat(rows).hasSize(5).allSatisfy(r -> assertThat(r).contains("'YOUTUBE'", "aAmKNg_s1VQ-", "https://")
+                .containsPattern("\\[(사실|개인 의견)]"));
+    }
 }

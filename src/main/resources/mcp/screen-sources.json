@@ -56,18 +56,6 @@
       "clientApiLiterals": []
     }
   ],
-  "/academies": [
-    {
-      "template": "src/main/resources/templates/public/academies.html",
-      "scripts": [
-        "/js/academies.js"
-      ],
-      "clientApiLiterals": [
-        "/api/academies?${params.toString()}",
-        "/api/subjects"
-      ]
-    }
-  ],
   "/academies/{slug}": [
     {
       "template": "src/main/resources/templates/public/academy_public.html",

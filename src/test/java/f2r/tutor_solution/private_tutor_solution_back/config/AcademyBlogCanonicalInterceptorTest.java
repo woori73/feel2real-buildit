@@ -60,7 +60,7 @@ class AcademyBlogCanonicalInterceptorTest {
     var registration = Jsoup.parse(engine().process("auth/register", new Context())).select("head link[rel=canonical]");
     assertThat(registration).hasSize(1);
     assertThat(registration.first().attr("href")).isEqualTo("https://feel2real.co.kr/register");
-    for (var item : Map.of("academies", "/academies", "academy_posts", "/academy-posts", "privacy", "/privacy").entrySet()) {
+    for (var item : Map.of("academy_posts", "/academy-posts", "privacy", "/privacy").entrySet()) {
       var links = Jsoup.parse(engine().process("public/" + item.getKey(), new Context()))
           .select("head link[rel=canonical]");
       assertThat(links).hasSize(1);
