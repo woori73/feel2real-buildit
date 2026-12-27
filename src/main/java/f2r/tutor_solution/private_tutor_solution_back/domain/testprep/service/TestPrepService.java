@@ -43,6 +43,8 @@ public class TestPrepService {
   public static final String KIND_PREHIGH = "PREHIGH";
   /** 학원이 만든 기출예상문제(study_packs)를 재원생 앱 배정용으로 옮긴 시험(2026-12-24). 목록에 없고 배정받은 학생만 푼다. */
   public static final String KIND_STUDYPACK = "STUDYPACK";
+  /** iBT 읽기 첫 유형. 빠진 글자를 직접 쓰는 서답형이다(정답 키 「빠진 글자|완성 낱말」). */
+  static final String TASK_COMPLETE_THE_WORDS = "COMPLETE_THE_WORDS";
   public static final String TOEIC_DISCLAIMER =
       "F2R internal score estimate — not an official ETS TOEIC score.";
   public static final String NAESIN_DISCLAIMER =
@@ -635,7 +637,25 @@ public class TestPrepService {
     if (TASK_NAESIN_MULTI.equals(q.getTaskType())) {
       return isMultiChoiceCorrect(answer, q.getAnswerKey());
     }
+    if (TASK_COMPLETE_THE_WORDS.equals(q.getTaskType())) {
+      return isTypedWordCorrect(answer, q.getAnswerKey());
+    }
     return answer.trim().equalsIgnoreCase(q.getAnswerKey().trim());
+  }
+
+  /**
+   * iBT 「Complete the Words」는 실전처럼 빠진 글자를 직접 쓴다(2026-12-27). 정답 키는 「빠진 글자|완성 낱말」(예: ve|university)이고,
+   * 둘 중 하나와 같으면 맞다. 대소문자·띄어쓰기·밑줄은 보지 않는다. 예전 객관식 키(A~D)도 같은 비교로 그대로 맞는다.
+   */
+  static boolean isTypedWordCorrect(String answer, String key) {
+    if (answer == null || key == null) return false;
+    String typed = lettersOnly(answer);
+    if (typed.isEmpty()) return false;
+    return Arrays.stream(key.split("\\|")).map(TestPrepService::lettersOnly).anyMatch(typed::equals);
+  }
+
+  private static String lettersOnly(String s) {
+    return s.replaceAll("[\\s_]+", "").toLowerCase(java.util.Locale.ROOT);
   }
 
   private String normalizeWords(String s) {

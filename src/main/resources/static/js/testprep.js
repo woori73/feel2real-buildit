@@ -276,9 +276,10 @@
   // start = 묶음 첫 문항의 자리(questions 안의 index). 묶음이 아닌 문항은 문항 하나짜리 묶음이다.
   // - 떨어져 있는 같은 글은 묶지 않는다(이웃한 것만). bodyText가 없으면 묶지 않는다.
   // - 듣기(audioMode = 'TTS')와 읽기는 글이 같아도 묶지 않는다.
-  // - 객관식만 묶는다(선택지가 있고 BUILD_SENTENCE가 아님). 쓰기·말하기·문장 만들기는 언제나 문항 하나씩이다.
+  // - 객관식(선택지가 있고 BUILD_SENTENCE가 아님)과 지문 속 빈칸 쓰기(COMPLETE_THE_WORDS)만 묶는다. 쓰기·말하기·문장 만들기는 언제나 문항 하나씩이다.
   TP.groupQuestions = function (questions) {
-    const canJoin = q => !!q.bodyText && Array.isArray(q.choices) && q.choices.length > 0 && q.taskType !== 'BUILD_SENTENCE';
+    const canJoin = q => !!q.bodyText && q.taskType !== 'BUILD_SENTENCE'
+      && (q.taskType === 'COMPLETE_THE_WORDS' || (Array.isArray(q.choices) && q.choices.length > 0));
     const groups = [];
     (questions || []).forEach((q, i) => {
       const prev = i > 0 ? questions[i - 1] : null;
