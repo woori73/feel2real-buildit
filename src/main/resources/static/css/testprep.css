@@ -74,6 +74,8 @@ body:has(.run-head) .tp-nav { position: static; }
 body:has(.run-head) .run-head { top: 0; }
 .run-head .wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .timer { font-weight: 800; font-size: 18px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.rec-on { background: var(--bad); border-color: var(--bad); color: #fff; font-size: 16px; padding: 12px 18px; }
+.open-jump { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
 .timer.low { color: var(--bad); }
 .sec-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .sec-tab { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13.5px; cursor: pointer; }
@@ -162,6 +164,7 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
   .grid { grid-template-columns: 1fr; margin-top: -20px; }
   .fact-grid { grid-template-columns: repeat(2, 1fr); }
   .tp-auth { width: 100%; justify-content: flex-end; }
+  .tp-nav { position: static; } /* 휴대폰에서는 여러 줄 메뉴가 화면을 가리지 않게 함께 올라간다. */
   .exam-card { flex-direction: column; align-items: flex-start; }
   .tp-menu a { padding: 6px 10px; }
   .stat { min-width: 110px; }

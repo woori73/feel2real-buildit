@@ -101,4 +101,15 @@ class ToeflGraderTest {
     assertThat(ToeflRubric.SYSTEM).hasSize(3);
     ToeflRubric.SYSTEM.values().forEach(s -> assertThat(s).contains("\n5:", "\n0:", "{\"score\":").doesNotContain("%s"));
   }
+
+  @Test
+  void 따라_말하기를_여러_번_길게_녹음하면_낱말을_늘어놓지_않고_한_줄로_알려_준다() {
+    // given: 문장을 세 번 말한 녹음
+    String sentence = "The observatory will remain closed until the road is cleared.";
+    // when
+    var g = ToeflGrader.repeat(sentence, sentence + " " + sentence + " " + sentence);
+    // then
+    assertThat(g.feedback().fix()).hasSize(1);
+    assertThat(g.feedback().fix().getFirst().to()).contains("한 번만");
+  }
 }

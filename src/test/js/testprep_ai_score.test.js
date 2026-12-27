@@ -69,3 +69,11 @@ test('given 토익 10문제 연습 when 목록을 그리면 then 맨 위에 무�
   assert.deepStrictEqual(SG.order([full, drill]), [drill, full]);
   assert.match(SG.row(drill), /토익 연습 1 · 동사의 시제와 태.*10문항 · 10분<.*8개 맞음/s);
 });
+
+test('given 채점받는 문항이 있는 해설 when 바로 가기를 그리면 then 그 문항만 단추로 나온다', () => {
+  const TP = load();
+  const html = TP.openJumpHtml([{ questionId: 1, orderNo: 1, taskType: 'READ_PASSAGE' }, { questionId: 9, orderNo: 17, taskType: 'SPEAK_REPEAT', ai: {} }]);
+  assert.match(html, /data-open-jump="9"[^>]*>17번 따라 말하기/);
+  assert.doesNotMatch(html, /data-open-jump="1"/);
+  assert.strictEqual(TP.openJumpHtml([{ questionId: 1, orderNo: 1 }]), '');
+});
