@@ -1,0 +1,15 @@
+/* 학생 앱 「토플·SAT」 */
+.sg-nav { display: flex; justify-content: flex-end; }
+.sg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0 14px; padding: 4px; border-radius: 12px; background: #e6edf4; }
+.sg-tabs button { min-height: 44px; border: 0; border-radius: 9px; background: none; font: inherit; font-weight: 700; color: #40566d; cursor: pointer; }
+.sg-tabs button[aria-selected="true"] { background: #fff; color: #17477a; box-shadow: 0 1px 3px rgba(20, 50, 80, .18); }
+.sg-list { list-style: none; margin: 0; padding: 0; border-radius: 14px; background: #fff; overflow: hidden; }
+.sg-list li + li { border-top: 1px solid #e6edf4; }
+.sg-list li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.sg-list div { flex: 1; min-width: 0; }
+.sg-list b { display: block; font-size: 17px; }
+.sg-list span { display: block; color: #40566d; font-size: 14px; }
+.sg-list .sg-score { color: #17477a; font-weight: 700; }
+.sg-list button { flex: none; min-width: 76px; min-height: 44px; border: 0; border-radius: 10px; background: #2d6590; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.sg-list button.is-line { background: #fff; color: #17477a; border: 1px solid #b9cfe3; }
+.sg-list .sg-acts { flex: none; display: flex; flex-direction: column; gap: 6px; }

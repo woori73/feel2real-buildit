@@ -1,0 +1,52 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const SG = require('../../main/resources/static/js/student_global.js');
+
+function load() {
+  const window = {}, noop = () => {};
+  const el = { addEventListener: noop, setAttribute: noop, style: {}, classList: { add: noop, remove: noop } };
+  const document = { addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => el, body: el };
+  const ctx = vm.createContext({ window, document, console, URLSearchParams, setTimeout, location: { search: '', href: '' }, fetch: async () => ({ ok: false }) });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/testprep.js'), 'utf8'), ctx);
+  return ctx.TP || window.TP;
+}
+
+test('given 채점 결과 when 그리면 then 점수·첨삭·고쳐 쓰기 단추가 있고 학생 글의 꺾쇠는 글자로 보인다', () => {
+  const TP = load();
+  const html = TP.aiScoreHtml({ status: 'DONE', score: 4, heard: null, why: '좋아요', good: ['예의'], fix: [{ from: '<b>can sent', to: 'were sent', why: '시제' }], next: '연결어' }, true);
+  assert.match(html, /<b>4<\/b>/);
+  assert.match(html, /&lt;b&gt;can sent/);
+  assert.match(html, /data-rewrite/);
+  assert.match(html, /공식 점수가 아닙니다/);
+  assert.doesNotMatch(TP.aiScoreHtml({ status: 'PENDING' }, true), /data-rewrite/);
+});
+
+test('given 예전 해설 when 앞머리를 걷으면 then 채점 안 함 문구만 빠진다', () => {
+  const TP = load();
+  assert.strictEqual(TP.withoutManualNote('자동 채점 없음(녹음 후 수동 검토).\n대본: Hi.'), '대본: Hi.');
+  assert.strictEqual(TP.withoutManualNote('정답 (A)'), '정답 (A)');
+});
+
+test('given 소리 값 when WAV로 바꾸면 then 16kHz 한 줄 머리글과 범위를 넘지 않는 값이 된다', () => {
+  const TP = load();
+  const v = new DataView(TP.wavBytes([0, 2, -2], 16000));
+  assert.strictEqual(v.byteLength, 50);
+  assert.strictEqual(v.getUint32(24, true), 16000);
+  assert.strictEqual(v.getInt16(46, true), 32767);
+  assert.strictEqual(v.getInt16(48, true), -32768);
+});
+
+test('given 토플·SAT 세트 when 목록을 그리면 then 짧은 우리말 이름과 상태에 맞는 단추가 보인다', () => {
+  const toefl = { examCode: 'TP-PRACTICE-2026-SET03', kind: 'PRACTICE', questionCount: 120, timeLimitSec: 5400, state: 'DONE', attemptId: 7, band: 4.5 };
+  assert.strictEqual(SG.name(toefl), '토플 3회');
+  assert.strictEqual(SG.name({ ...toefl, examCode: 'TP-PRACTICE-2026-MINI' }), '토플 1회 (짧은 맛보기)');
+  assert.strictEqual(SG.name({ examCode: 'TP-SAT-PRAC-01', kind: 'SAT' }), 'SAT 연습 1회');
+  assert.strictEqual(SG.name({ examCode: 'TP-SAT-MINI-02', kind: 'SAT' }), 'SAT 짧은 세트 2');
+  assert.match(SG.row(toefl), /예상 밴드 4\.5 \/ 6.*결과.*다시 풀기/s);
+  assert.match(SG.row({ ...toefl, state: 'IN_PROGRESS' }), /이어 풀기/);
+  assert.strictEqual(SG.runUrl('SAT', 3), '/naesintest/app/sat-run?attempt=3');
+});

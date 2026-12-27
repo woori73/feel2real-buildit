@@ -59,11 +59,31 @@ public class TestPrepDtos {
     }
   }
 
+  /** 토플 말하기·쓰기 AI 채점. status: PENDING(채점 중)·DONE·FAILED. score는 0~5 예상 점수, heard는 말하기를 받아쓴 글. */
+  public record AiScore(String status, Integer score, String heard, String why, List<String> good, List<AiFix> fix, String next) {}
+
+  public record AiFix(String from, String to, String why) {}
+
+  public record RewriteRequest(String text) {}
+
   public record ReviewItem(
       Long questionId, String section, String taskType, String prompt, String bodyText,
       String audioMode, List<String> choices, String yourAnswer, String correctAnswer,
       Boolean isCorrect, boolean autoScore, String explanation, Integer orderNo, String koHelpJson,
-      Integer points, @JsonInclude(JsonInclude.Include.NON_NULL) Integer awardedPoints) {
+      Integer points, @JsonInclude(JsonInclude.Include.NON_NULL) Integer awardedPoints,
+      @JsonInclude(JsonInclude.Include.NON_NULL) AiScore ai) {
+    public ReviewItem(Long questionId, String section, String taskType, String prompt, String bodyText,
+        String audioMode, List<String> choices, String yourAnswer, String correctAnswer, Boolean isCorrect,
+        boolean autoScore, String explanation, Integer orderNo, String koHelpJson, Integer points, Integer awardedPoints) {
+      this(questionId, section, taskType, prompt, bodyText, audioMode, choices, yourAnswer, correctAnswer, isCorrect,
+          autoScore, explanation, orderNo, koHelpJson, points, awardedPoints, null);
+    }
+
+    public ReviewItem withAi(AiScore score) {
+      return new ReviewItem(questionId, section, taskType, prompt, bodyText, audioMode, choices, yourAnswer, correctAnswer,
+          isCorrect, autoScore, explanation, orderNo, koHelpJson, points, awardedPoints, score);
+    }
+
     public ReviewItem(Long questionId, String section, String taskType, String prompt, String bodyText,
         String audioMode, List<String> choices, String yourAnswer, String correctAnswer, Boolean isCorrect,
         boolean autoScore, String explanation, Integer orderNo, String koHelpJson, Integer points) {
@@ -78,6 +98,11 @@ public class TestPrepDtos {
       List<ReviewItem> items, String bandDisclaimer, Integer totalScaled, Integer totalMax,
       @JsonInclude(JsonInclude.Include.NON_NULL) String versionHash,
       @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, String> images) {
+    public ReviewView withItems(List<ReviewItem> changed) {
+      return new ReviewView(attemptId, examTitle, kind, submittedAt, overtime, overallBand, accuracy, sections, changed,
+          bandDisclaimer, totalScaled, totalMax, versionHash, images);
+    }
+
     public ReviewView(Long attemptId, String examTitle, String kind, String submittedAt, boolean overtime,
         Double overallBand, Double accuracy, List<SectionScore> sections, List<ReviewItem> items,
         String bandDisclaimer, Integer totalScaled, Integer totalMax) {

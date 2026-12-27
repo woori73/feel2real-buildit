@@ -132,13 +132,13 @@
     } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION') {
       return '<textarea class="answer" id="wta" placeholder="Type your response… / 답변을 입력하세요…">' + TP.esc(answers[q.questionId] || '') + '</textarea>'
         + '<p class="saved-note" id="wc"></p>'
-        + '<p class="saved-note">Writing is stored for manual tutor review — TestPrep does not auto-score essays, and no AI score is shown.<span class="ko">쓰기 답변은 강사의 수동 검토를 위해 저장됩니다 — TestPrep은 에세이를 자동 채점하지 않으며 AI 점수도 표시하지 않습니다.</span></p>';
+        + '<p class="saved-note">You will get an estimated score and corrections after you submit.<span class="ko">제출하면 예상 점수와 첨삭을 받습니다.</span></p>';
     } else if (q.taskType === 'SPEAK_REPEAT' || q.taskType === 'SPEAK_INTERVIEW') {
       return '<div class="audio-row">'
-        + '<button class="btn btn-outline btn-sm" id="rec-btn">● Start recording</button>'
+        + '<button class="btn btn-outline btn-sm" id="rec-btn">● 녹음 시작 · Record</button>'
         + '<span class="saved-note" id="rec-state"></span></div>'
         + '<audio id="playback" controls ' + (answers[q.questionId] ? '' : 'hidden ') + 'src="' + TP.esc(answers[q.questionId] || '') + '"></audio>'
-        + '<p class="saved-note">Recording is saved for your tutor\'s manual review — TestPrep does not auto-score speaking.<span class="ko">녹음 파일은 강사의 수동 검토를 위해 저장됩니다 — TestPrep은 말하기를 자동 채점하지 않습니다.</span></p>';
+        + '<p class="saved-note">You will get an estimated score after you submit.<span class="ko">제출하면 녹음을 듣고 예상 점수와 고칠 점을 알려 줍니다.</span></p>';
     } else if (q.choices.length > 0) {
       return '<div class="opts">' + q.choices.map((c, i) => `
         <label class="opt" data-letter="${LETTERS[i]}" data-q="${q.questionId}"><input type="radio" name="q${q.questionId}" value="${LETTERS[i]}" data-q="${q.questionId}">
@@ -292,26 +292,29 @@
           rec.ondataavailable = e => chunks.push(e.data);
           rec.onstop = async () => {
             stream.getTracks().forEach(t => t.stop());
-            const blob = new Blob(chunks, { type: 'audio/webm' });
+            recording = false;
+            btn.textContent = '● 녹음 시작 · Record';
+            state.textContent = 'Saving… / 저장 중';
+            const blob = await TP.speechBlob(new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] }));
             if (blob.size > 3_000_000) { state.textContent = 'Recording too long (>90s?) — please re-record shorter.'; return; }
             const reader = new FileReader();
             reader.onload = () => {
               setAnswer(q.questionId, reader.result);
               const a = document.getElementById('playback');
               a.src = reader.result; a.hidden = false;
-              state.textContent = 'Saved ✓ ' + Math.round(blob.size / 1024) + ' KB';
+              state.textContent = 'Saved ✓ 저장됨';
             };
             reader.readAsDataURL(blob);
           };
           rec.start();
           recording = true;
-          btn.textContent = '■ Stop recording';
-          state.textContent = 'Recording… (max 90 s)';
+          btn.textContent = '■ 녹음 끝내기 · Stop';
+          state.textContent = '녹음 중… (최대 90초)';
           setTimeout(() => { if (recording) rec.stop(); }, 90000);
         } catch (e) { state.textContent = 'Microphone permission denied.'; }
       } else {
         recording = false;
-        btn.textContent = '● Start recording';
+        btn.textContent = '● 녹음 시작 · Record';
         rec.stop();
       }
     });
@@ -380,7 +383,7 @@
     if (card.kind === 'TOEIC') { showToeicScorecard(card, auto); return; }
     if (card.kind === 'PREHIGH') { stage.innerHTML = TP.preHighScorecardHtml(card, auto); document.getElementById('btn-submit').disabled = true; return; }
     const rows = (card.sections || []).map(s =>
-      '<tr><td>' + TP.esc(s.section) + '</td><td>' + (s.band != null ? 'Band ' + s.band : 'manual review')
+      '<tr><td>' + TP.esc(s.section) + '</td><td>' + (s.band != null ? 'Band ' + s.band : card.kind === 'PRACTICE' && s.answered ? 'scoring… / 채점 중' : '—')
       + '</td><td>' + (s.accuracy != null ? s.accuracy + '%' : '—')
       + '</td><td>' + s.correct + '/' + s.autoCount + ' auto · ' + s.totalCount + ' total</td></tr>').join('');
     stage.innerHTML = `<div class="q-card" style="text-align:center">
@@ -389,6 +392,7 @@
       <p class="lead">overall internal estimate${card.accuracy != null ? ' · accuracy ' + card.accuracy + '%' : ''}<span class="ko">종합 내부 추정치${card.accuracy != null ? ' · 정답률 ' + card.accuracy + '%' : ''}</span></p>
       <table class="tp" style="margin:16px 0"><tr><th>Section<span class="ko">영역</span></th><th>Band<span class="ko">밴드</span></th><th>Accuracy<span class="ko">정답률</span></th><th>Auto-scored<span class="ko">자동 채점</span></th></tr>${rows}</table>
       <p class="disclaimer" style="display:inline-block">${TP.esc(card.bandDisclaimer)}<span class="ko" style="color:#7a5300">TestPrep 내부 밴드 추정치 — 공식 ETS TOEFL iBT 점수가 아닙니다.</span></p>
+      ${card.kind === 'PRACTICE' ? '<p class="lead">Writing and speaking scores will appear on the review page.<span class="ko">쓰기·말하기 점수와 첨삭은 해설 화면에 채점되는 대로 나타납니다.</span></p>' : ''}
       <div style="margin-top:16px;display:flex;gap:10px;justify-content:center">
         <a class="btn btn-primary" href="${TP.esc(TP.reviewUrl(card.attemptId))}">Review answers &amp; explanations</a>
         <a class="btn btn-outline" href="${TP.esc(TP.homeUrl('/testprep/scores'))}">${TP.isApp() ? '앱 첫 화면' : 'My Scores'}</a>

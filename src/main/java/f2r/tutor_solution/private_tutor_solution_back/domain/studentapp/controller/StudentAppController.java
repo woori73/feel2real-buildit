@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ToeflAiScores;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -12,9 +13,11 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService.AppMe;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService.StudentNote;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AiScore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptSummary;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.RewriteRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SaveAnswerRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.Scorecard;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SubmitRequest;
@@ -47,15 +50,18 @@ public class StudentAppController {
   private final JwtTokenProvider tokenProvider;
   private final JwtProperties jwtProperties;
   private final StudentExamReviewService reviews;
+  private final ToeflAiScores toeflScores;
 
   public StudentAppController(StudentAppCodeService codes, StudentExamAppService app, StudentAppLoginThrottle throttle,
-      JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews) {
+      JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews,
+      ToeflAiScores toeflScores) {
     this.codes = codes;
     this.app = app;
     this.throttle = throttle;
     this.tokenProvider = tokenProvider;
     this.jwtProperties = jwtProperties;
     this.reviews = reviews;
+    this.toeflScores = toeflScores;
   }
 
   public record LoginRequest(String code) {}
@@ -91,6 +97,12 @@ public class StudentAppController {
     return me;
   }
 
+  /** 배정 없이 골라 푸는 토플·SAT 세트와 내 마지막 결과. */
+  @GetMapping("/open-exams")
+  public List<StudentExamAppService.OpenExam> openExams(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return app.openExams(require(p));
+  }
+
   public record StartRequest(String examCode, Long assignmentId) {
     public StartRequest(String examCode) { this(examCode, null); }
   }
@@ -123,12 +135,21 @@ public class StudentAppController {
   public Scorecard submit(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
       @RequestBody(required = false) SubmitRequest req) {
     closeIfExpired(require(p), attemptId);
-    return app.submit(p, attemptId, req);
+    Scorecard card = app.submit(p, attemptId, req);
+    if (card != null && "PRACTICE".equals(card.kind())) toeflScores.attach(app.review(p, attemptId));
+    return card;
   }
 
   @GetMapping("/attempts/{attemptId}/review")
   public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
-    return app.review(require(p), attemptId);
+    return toeflScores.attach(app.review(require(p), attemptId));
+  }
+
+  /** 토플 쓰기 답안을 고쳐 다시 낸 점수와 첨삭. 저장된 점수는 바꾸지 않는다. */
+  @PostMapping("/attempts/{attemptId}/rewrite/{questionId}")
+  public AiScore rewrite(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
+      @PathVariable Long questionId, @RequestBody RewriteRequest req) {
+    return toeflScores.rewrite(app.review(require(p), attemptId), questionId, req.text());
   }
 
   /** 강사가 남긴 틀린 문항 점검(오답 이유·메모·점검 완료) — 내 응시만, 읽기 전용. */

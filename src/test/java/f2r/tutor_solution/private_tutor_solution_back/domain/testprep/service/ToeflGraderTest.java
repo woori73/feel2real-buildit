@@ -1,0 +1,92 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Base64;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class ToeflGraderTest {
+  /** 1초 소리 - 1.5초 쉼 - 1초 소리로 된 16kHz WAV. */
+  static byte[] wav() {
+    int n = 56000;
+    ByteBuffer b = ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN);
+    b.put("RIFF".getBytes()).putInt(36 + n * 2).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1)
+        .putInt(16000).putInt(32000).putShort((short) 2).putShort((short) 16).put("data".getBytes()).putInt(n * 2);
+    for (int i = 0; i < n; i++) b.putShort((short) (i < 16000 || i >= 40000 ? 9000 * Math.sin(i / 5.0) : 0));
+    return b.array();
+  }
+
+  static String url(byte[] audio, String label) {
+    return "data:" + label + ";base64," + Base64.getEncoder().encodeToString(audio);
+  }
+
+  @Test
+  @DisplayName("녹음 형식은 이름표가 아니라 내용으로 알아내고, WAV는 길이와 쉼을 잰다")
+  void sniffsAndMeasures() {
+    // given: webm이라고 적힌 WAV와 아이폰 mp4
+    byte[] mp4 = new byte[32];
+    System.arraycopy("ftypM4A ".getBytes(), 0, mp4, 4, 8);
+    // when
+    var speech = RecordedSpeech.parse(url(wav(), "audio/webm;codecs=opus"));
+    var measure = speech.measure();
+    // then
+    assertThat(speech.mediaType()).isEqualTo("audio/wav");
+    assertThat(measure.seconds()).isEqualTo(3.5);
+    assertThat(measure.longPauses()).isEqualTo(1);
+    assertThat(RecordedSpeech.parse(url(mp4, "audio/webm")).mediaType()).isEqualTo("audio/mp4");
+    assertThat(RecordedSpeech.parse("그냥 글")).isNull();
+  }
+
+  @Test
+  @DisplayName("따라 말하기는 들은 글을 원래 문장과 견주어 AI 채점 없이 점수를 낸다")
+  void repeatIsScoredByWords() throws Exception {
+    // given: 관사 하나를 빼고 말한 녹음
+    var grader = new ToeflGrader(null, "m", s -> new ToeflGrader.Heard("The library opens at nine on first Monday", 5, "steady", List.of()));
+    // when
+    var g = grader.grade("SPEAK_REPEAT", "Repeat.", "The library opens at 9:00 on the first Monday.", url(wav(), "audio/wav"));
+    // then
+    assertThat(g.score()).isEqualTo(4);
+    assertThat(g.heard()).contains("library");
+    assertThat(g.feedback().fix().getFirst().to()).isEqualTo("the");
+  }
+
+  @Test
+  @DisplayName("소리가 없는 녹음은 채점 모델을 부르지 않고 0점")
+  void silenceIsZero() throws Exception {
+    // given
+    var grader = new ToeflGrader(null, "m", s -> new ToeflGrader.Heard("", 0, "", List.of()));
+    // when
+    var g = grader.grade("SPEAK_INTERVIEW", "Answer.", "Interviewer: Why?", url(wav(), "audio/wav"));
+    // then
+    assertThat(g.score()).isZero();
+  }
+
+  @Test
+  @DisplayName("모델 답에서 점수와 첨삭을 읽고, 0~5 정수가 아니면 실패로 본다")
+  void readsScore() throws Exception {
+    // given
+    String ok = "```json\n{\"score\":4,\"why\":\"좋아요\",\"good\":[\"a\",\"b\",\"c\"],\"fix\":[{\"from\":\"can sent\",\"to\":\"were sent\",\"why\":\"시제\"}],\"next\":\"n\"}\n```";
+    // when
+    var g = ToeflGrader.read(ok, null);
+    // then
+    assertThat(g.score()).isEqualTo(4);
+    assertThat(g.feedback().good()).hasSize(2);
+    assertThat(g.feedback().fix()).hasSize(1);
+    assertThatThrownBy(() -> ToeflGrader.read("{\"score\":7}", null)).hasMessage("score_not_valid");
+    assertThatThrownBy(() -> ToeflGrader.read("{\"score\":\"4\"}", null)).hasMessage("score_not_valid");
+    assertThatThrownBy(() -> ToeflGrader.read("죄송합니다", null)).hasMessage("score_not_json");
+  }
+
+  @Test
+  @DisplayName("채점 지시문에 단계 0~5가 모두 있고 JSON 모양이 깨지지 않는다")
+  void rubricsAreComplete() {
+    // given / when / then
+    assertThat(ToeflRubric.SYSTEM).hasSize(3);
+    ToeflRubric.SYSTEM.values().forEach(s -> assertThat(s).contains("\n5:", "\n0:", "{\"score\":").doesNotContain("%s"));
+  }
+}

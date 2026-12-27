@@ -134,6 +134,12 @@ public class StudentAppPageController {
     return "naesintest/practice";
   }
 
+  /** 토플·SAT 세트를 골라 푸는 화면. */
+  @GetMapping("/naesintest/app/global")
+  public String globalTests() {
+    return "naesintest/global";
+  }
+
   @GetMapping("/naesintest/app/review")
   public String review(Model model) {
     model.addAttribute("ntApp", true);

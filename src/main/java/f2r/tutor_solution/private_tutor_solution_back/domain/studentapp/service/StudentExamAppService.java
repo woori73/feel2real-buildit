@@ -151,22 +151,49 @@ public class StudentExamAppService {
     return new AppMe(name, list, appResults);
   }
 
-  /** 배정된 시험만 시작한다. 풀던 응시가 있으면 이어서 푼다. */
+  /** 토플·SAT처럼 배정 없이 학생이 골라 푸는 시험 종류(원장 지시 2026-12-27). */
+  static final List<String> OPEN_KINDS = List.of("PRACTICE", TestPrepService.KIND_SAT);
+
+  /** state: NEW · IN_PROGRESS(이어 풀기) · DONE. band는 토플 예상 밴드, score는 SAT 추정 점수. attemptId는 이어 풀거나 결과를 볼 응시. */
+  public record OpenExam(String examCode, String kind, String title, String subtitle, long questionCount, Integer timeLimitSec,
+      String state, Long attemptId, Double band, Integer score, String submittedAt) {}
+
+  /** 학생이 골라 풀 수 있는 토플·SAT 세트와 내 마지막 결과. */
+  @Transactional(readOnly = true)
+  public List<OpenExam> openExams(AuthenticatedPrincipal p) {
+    session(p);
+    List<AttemptSummary> history = testPrep.history(p); // 최신순
+    List<OpenExam> out = new ArrayList<>();
+    for (String kind : OPEN_KINDS) {
+      for (var e : testPrep.listExams(kind)) {
+        List<AttemptSummary> mine = history.stream().filter(h -> e.examCode().equals(h.examCode())).toList();
+        AttemptSummary last = mine.stream().filter(h -> "IN_PROGRESS".equals(h.status())).findFirst()
+            .or(() -> mine.stream().filter(h -> "SUBMITTED".equals(h.status())).findFirst()).orElse(null);
+        out.add(new OpenExam(e.examCode(), kind, e.title(), e.subtitle(), e.questionCount(), e.timeLimitSec(),
+            last == null ? "NEW" : "SUBMITTED".equals(last.status()) ? "DONE" : "IN_PROGRESS", last == null ? null : last.attemptId(),
+            last == null ? null : last.overallBand(), last == null ? null : last.totalScaled(), last == null ? null : last.submittedAt()));
+      }
+    }
+    return out;
+  }
+
+  /** 배정된 시험과 골라 푸는 토플·SAT만 시작한다. 풀던 응시가 있으면 이어서 푼다. */
   public AttemptView start(AuthenticatedPrincipal p, String examCode) {
     StudentAppCode code = session(p);
-    StudentExamAssignment a = assignments.findByBusinessIdAndStudentIdAndExamCode(code.getBusinessId(), code.getStudentId(), examCode)
-        .filter(StudentExamAssignment::isActive)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "원장님이 배정한 시험만 볼 수 있습니다."));
+    boolean assigned = assignments.findByBusinessIdAndStudentIdAndExamCode(code.getBusinessId(), code.getStudentId(), examCode)
+        .filter(StudentExamAssignment::isActive).isPresent();
+    if (!assigned && exams.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> OPEN_KINDS.contains(e.getKind())).isEmpty())
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장님이 배정한 시험만 볼 수 있습니다.");
     Optional<Long> inProgress = testPrep.history(p).stream()
-        .filter(h -> a.getExamCode().equals(h.examCode()) && "IN_PROGRESS".equals(h.status()))
+        .filter(h -> examCode.equals(h.examCode()) && "IN_PROGRESS".equals(h.status()))
         .map(AttemptSummary::attemptId).findFirst();
     if (inProgress.isPresent() && closeExpired(p, inProgress.get()) == null) return testPrep.resume(p, inProgress.get());
     // 시간이 끝난 응시는 정리했으므로(답이 있으면 마감 시각 채점·기록, 없으면 ABANDONED) 새 응시를 시작한다.
-    if (StudyPackAppExams.isPack(a.getExamCode())) {
-      return testPrep.startStudyPack(p, a.getExamCode())
+    if (StudyPackAppExams.isPack(examCode)) {
+      return testPrep.startStudyPack(p, examCode)
           .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "시험을 찾을 수 없습니다."));
     }
-    return testPrep.start(p, new StartAttemptRequest(a.getExamCode(), null));
+    return testPrep.start(p, new StartAttemptRequest(examCode, null));
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)

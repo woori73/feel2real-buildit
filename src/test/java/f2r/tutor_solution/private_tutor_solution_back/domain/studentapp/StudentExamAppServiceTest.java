@@ -102,6 +102,25 @@ class StudentExamAppServiceTest {
   }
 
   @Test
+  @DisplayName("given 배정이 없는 학생 when 토플·SAT 세트를 고르면 then 바로 시작하고, 목록에는 마지막 결과가 보인다")
+  void openExams_startWithoutAssignment() {
+    // given
+    var view = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView.class);
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "TP-2")).thenReturn(Optional.empty());
+    when(exams.findByExamCodeAndStatus("TP-2", "PUBLISHED")).thenReturn(Optional.of(TpExam.create("TP-2", "PRACTICE", "Set 02", null, null, 5400, "PUBLISHED")));
+    when(testPrep.start(eq(p), any())).thenReturn(view);
+    when(testPrep.listExams("PRACTICE")).thenReturn(List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ExamListItem(
+        1L, "TP-2", "PRACTICE", "Set 02", null, null, null, 5400, 120)));
+    when(testPrep.history(p)).thenReturn(List.of(new AttemptSummary(5L, "TP-2", "PRACTICE", "Set 02", "SUBMITTED", "", "2026-12-27 10:00", 4.5, 70.0,
+        120, null, null, 70, 107)));
+    // when / then
+    assertThat(service.start(p, "TP-2")).isSameAs(view);
+    assertThat(service.openExams(p)).singleElement()
+        .satisfies(e -> assertThat(List.of(e.state(), e.attemptId(), e.band())).isEqualTo(List.of("DONE", 5L, 4.5)));
+  }
+
+  @Test
   @DisplayName("given 뺀(removedAt) 배정 when 시작하면 then 403")
   void start_rejectsRemovedAssignment() {
     // given
