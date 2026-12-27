@@ -56,6 +56,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberGate members;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberChat memberChat;
   @org.springframework.beans.factory.annotation.Autowired(required = false) private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.JipijigiFirst jipijigi;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.AdmissionsFirst admissionsFirst;
   /** codi_past_conversations(2026-12-14): 이 방의 지난 대화 찾기. */
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPastConversations pastConversations;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -736,7 +737,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String siteHint = active != null && memberTurn(p, academy, body)
           ? f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.SiteGuides.hint(question,
               history.stream().skip(Math.max(0, history.size() - 12)).map(Turn::question).toList()) : "";
-      String situation = phoneProfile + found.note() + siteHint + turnContext(alerts, memory, body, mcp.phoneHelper(active))
+      // 원장·강사: 입시 질문이면 서버가 먼저 입시상담 DB를 찾아 맥락에 넣는다.
+      String admissionsNote = admissionsFirst == null || active == null || memberTurn(p, academy, body) ? "" : admissionsFirst.note(question);
+      String situation = phoneProfile + found.note() + admissionsNote + siteHint + turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
