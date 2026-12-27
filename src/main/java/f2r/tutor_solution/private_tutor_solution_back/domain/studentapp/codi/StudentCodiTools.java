@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
@@ -43,6 +44,16 @@ public class StudentCodiTools {
   public static final String MATERIALS = "student_materials";
   public static final String ATTEMPT_REVIEW = "my_attempt_review";
   public static final String LEARNING_RECORD = "my_learning_record";
+  public static final String ADMISSIONS_SEARCH = "admissions_search";
+  static final CodiStudentModels.ToolSpec ADMISSIONS_SPEC = new CodiStudentModels.ToolSpec(ADMISSIONS_SEARCH,
+      "입시상담 DB(대학별 전형·일정·수능 최저, 2028 대입 제도, 고입, 학생부·내신 제도, 매일 올라오는 「바뀌는 입시」 글)를 찾습니다. "
+          + "입시·대입·고입·학생부·내신 제도·수능 제도 질문은 아는 내용으로 바로 답하지 말고 먼저 부르세요. "
+          + "message가 있으면 그 안내를 전하고, 없으면 evidence에서 질문에 맞는 내용만 골라 answerRules를 지켜 답합니다. "
+          + "찾은 글이 질문과 다르면 terms를 바꿔 한 번만 더 찾으세요. 답 끝에 근거 자료 제목과 날짜를 한 줄로 적습니다.",
+      Map.of("type", "object", "properties", Map.of(
+          "question", Map.of("type", "string", "description", "학생 질문. 앞 대화에서 정해진 대학·주제가 있으면 넣어 한 문장으로"),
+          "terms", Map.of("type", "array", "items", Map.of("type", "string"), "description", AdmissionsChatService.TERMS_DESCRIPTION)),
+          "required", List.of("question", "terms"), "additionalProperties", false));
   static final String LINKS_CARD = "STUDENT_LINKS";
   static final String APP_HOME = "/student";
   static final int MAX_RESULTS = 5;
@@ -99,6 +110,9 @@ public class StudentCodiTools {
   /** 영어 지문 해설(passage_guide). 없으면 그 기능만 빠진다. */
   @Autowired(required = false)
   private StudentCodiPassages passages;
+  /** 입시상담 DB 찾기. 없으면 그 기능만 빠진다. */
+  @Autowired(required = false)
+  private AdmissionsChatService admissions;
 
   public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
       TpExamRepository tpExams, ObjectMapper json) {
@@ -124,6 +138,10 @@ public class StudentCodiTools {
     this.passages = passages;
   }
 
+  void setAdmissions(AdmissionsChatService admissions) {
+    this.admissions = admissions;
+  }
+
   void setPacks(StudyPackAppExams packs) {
     this.packs = packs;
   }
@@ -134,7 +152,10 @@ public class StudentCodiTools {
 
   /** 학생 한 명의 한 턴 도구. me는 StudentCodiService가 로그인 정보로 확인한 학생이다. */
   Turn open(AuthenticatedPrincipal principal, StudentCodiService.Me me, boolean phoneReady) {
-    return new Turn(principal, me.businessId(), me.student().getStudentId(), me.student().getSchool(), phoneReady);
+    var turn = new Turn(principal, me.businessId(), me.student().getStudentId(), me.student().getSchool(), phoneReady);
+    turn.admissionsOn = admissions != null && me.profile() != null && me.profile().featureOn("ADMISSIONS");
+    turn.gradeLabel = StudentCodiAdmissions.gradeLabel(me.student().getSchool(), me.grade());
+    return turn;
   }
 
   /** 한 턴: 도구 실행 결과(모델용 JSON)와 화면에 붙일 카드. */
@@ -144,6 +165,8 @@ public class StudentCodiTools {
     private final Long studentId;
     private final String school;
     private final boolean phoneReady;
+    private boolean admissionsOn;
+    private String gradeLabel;
     private final List<Map<String, Object>> cards = new ArrayList<>();
     /** 다음 모델 요청에 그림으로 붙일 문항 그림(공급자 루프가 takeImages로 꺼낸다). */
     private final List<CodiStudentModels.Image> pendingImages = new ArrayList<>();
@@ -160,8 +183,9 @@ public class StudentCodiTools {
     public List<CodiStudentModels.ToolSpec> specs() {
       var open = topics == null ? List.<String>of() : topics.subjects(studentId);
       var books = passages == null ? List.<String>of() : passages.books(studentId);
-      if (open.isEmpty() && books.isEmpty()) return SPECS;
+      if (open.isEmpty() && books.isEmpty() && !admissionsOn) return SPECS;
       var specs = new ArrayList<>(SPECS);
+      if (admissionsOn) specs.add(ADMISSIONS_SPEC);
       if (!open.isEmpty()) specs.add(StudentCodiTopics.spec(open));
       if (!books.isEmpty()) specs.add(StudentCodiPassages.spec(books));
       return List.copyOf(specs);
@@ -192,6 +216,7 @@ public class StudentCodiTools {
           case StudentCodiTopics.TOOL -> topic(word(args, "query", ""), word(args, "subject", ""));
           case StudentCodiPassages.TOOL -> passage(word(args, "book", ""), word(args, "no", ""), word(args, "sentence", ""));
           case CodiStudentPhone.TOOL -> phone(args);
+          case ADMISSIONS_SEARCH -> admissions(word(args, "question", ""), args.get("terms"));
           default -> Map.of("error", "학생 코디에 없는 도구야.");
         };
       } catch (IllegalArgumentException | IllegalStateException e) {
@@ -206,6 +231,22 @@ public class StudentCodiTools {
       } catch (Exception e) {
         return "{\"error\":\"결과를 만들지 못했어.\"}";
       }
+    }
+
+    /** 원장·강사 코디와 같은 검색. 고3은 올해 입시, 그 밖은 2028 제도를 먼저 본다. */
+    private Map<String, Object> admissions(String question, Object terms) {
+      if (!admissionsOn) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
+      List<String> words = terms instanceof List<?> l ? l.stream().filter(Objects::nonNull).map(String::valueOf).toList() : List.of();
+      var r = admissions.retrieve(question, StudentCodiAdmissions.year(question, null, gradeLabel), words);
+      var out = new LinkedHashMap<String, Object>();
+      if (r.message() != null) out.put("message", r.message());
+      if (r.academicYear() != null) out.put("academicYear", r.academicYear());
+      if (gradeLabel != null) out.put("studentGrade", gradeLabel);
+      if (!r.evidence().isBlank()) out.put("evidence", r.evidence());
+      if (!r.notes().isBlank()) out.put("notes", r.notes());
+      out.put("sources", r.sources().stream().map(AdmissionsChatService.AnswerSource::title).filter(Objects::nonNull).distinct().toList());
+      out.put("answerRules", r.answerRules());
+      return out;
     }
 
     private Map<String, Object> topic(String query, String subject) {

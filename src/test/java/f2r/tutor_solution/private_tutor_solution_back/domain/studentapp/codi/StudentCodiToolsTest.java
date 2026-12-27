@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
+import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
@@ -237,5 +239,47 @@ class StudentCodiToolsTest {
 
   private static String CodiStudentPhoneTool() {
     return f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentPhone.TOOL;
+  }
+
+  @Test
+  @DisplayName("given 입시 기능이 켜진 중2 학생 when admissions_search를 부르면 then 2028 제도로 찾고 공식 용어를 함께 넘기며 근거와 출처 제목을 준다")
+  void admissionsSearchUsesTheSharedDatabase() throws Exception {
+    // given
+    var admissions = mock(AdmissionsChatService.class);
+    when(admissions.retrieve("미대 가려면 실기 봐야 해?", 2028, List.of("예체능", "실기전형"))).thenReturn(new AdmissionsChatService.Retrieval(
+        true, null, 2028, "- 예체능 계열 입시", "", List.of(new AdmissionsChatService.AnswerSource("해설", "예체능 계열 입시 (2026-12-05)", "https://x", "article:58")), "규칙"));
+    tools.setAdmissions(admissions);
+    var opened = tools.open(principal, me(null), false);
+    // when
+    var json = new ObjectMapper().readTree(opened.run(StudentCodiTools.ADMISSIONS_SEARCH,
+        Map.of("question", "미대 가려면 실기 봐야 해?", "terms", List.of("예체능", "실기전형"))));
+    // then
+    assertThat(opened.specs()).extracting(CodiStudentModels.ToolSpec::name).contains(StudentCodiTools.ADMISSIONS_SEARCH);
+    assertThat(json.path("evidence").asText()).contains("예체능 계열 입시");
+    assertThat(json.path("sources").get(0).asText()).isEqualTo("예체능 계열 입시 (2026-12-05)");
+    assertThat(json.path("studentGrade").asText()).isEqualTo("중2");
+  }
+
+  @Test
+  @DisplayName("given 원장님이 입시 기능을 끈 학생 when 도구 목록을 보고 불러 보면 then 입시 검색이 없고 찾지 않는다")
+  void admissionsSearchFollowsTheFeatureSwitch() {
+    // given
+    var admissions = mock(AdmissionsChatService.class);
+    tools.setAdmissions(admissions);
+    var opened = tools.open(principal, me("ADMISSIONS"), false);
+    // when
+    String out = opened.run(StudentCodiTools.ADMISSIONS_SEARCH, Map.of("question", "수시가 뭐야"));
+    // then
+    assertThat(opened.specs()).extracting(CodiStudentModels.ToolSpec::name).doesNotContain(StudentCodiTools.ADMISSIONS_SEARCH);
+    assertThat(out).contains("없는 도구");
+    org.mockito.Mockito.verifyNoInteractions(admissions);
+  }
+
+  private static StudentCodiService.Me me(String off) {
+    var student = EasyStudent.builder().name("김하늘").school("가명중").grade((byte) 2).build();
+    ReflectionTestUtils.setField(student, "studentId", ME);
+    var profile = new StudentCodiProfile(BUSINESS, ME, "anon", LocalDateTime.now());
+    if (off != null) profile.setFeature(off, false);
+    return new StudentCodiService.Me(new StudentAppCode(BUSINESS, ME, "h", "AB", 1L, LocalDateTime.now()), student, profile);
   }
 }

@@ -1228,4 +1228,64 @@ class AdmissionsChatServicePolicyTest {
         assertThat(r.message()).startsWith(AdmissionsChatService.MSG_NO_F2R_DATA).contains("내신 5등급제, 무엇이 달라지나");
         assertThat(r.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("article:3");
     }
+
+    private ResearchPack packAnsweredByArticle(String q) {
+        return ResearchPack.builder().question(q).confirmedHits(List.of()).plannedHits(List.of())
+                .officialDocHits(List.of()).youtubeHits(List.of()).conflictHits(List.of())
+                .guideHits(List.of()).articleHits(List.of(article())).articleAnswer(true).gapNotes(List.of()).build();
+    }
+
+    @Test
+    @DisplayName("given 공식 근거는 없고 질문에 맞는 해설 글이 있을 때 when 코디가 찾으면 then 「자료 없음」 대신 글 내용을 근거로 준다")
+    void matching_article_becomes_the_evidence() {
+        // given
+        String q = "내신 5등급제 뭐가 바뀌나요";
+        givenFacts(q, List.of(), Set.of(2027), false);
+        when(research.research(eq(q), any(), eq(List.of("내신", "5등급제")))).thenReturn(packAnsweredByArticle(q));
+
+        // when
+        var r = service.retrieve(q, null, List.of("내신", "5등급제"));
+
+        // then
+        assertThat(r.message()).isNull();
+        assertThat(r.noEvidence()).isFalse();
+        assertThat(r.evidence()).contains(AdmissionsChatService.ARTICLE_ONLY_RULE).contains("상위 10%");
+        assertThat(r.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("article:3");
+    }
+
+    @Test
+    @DisplayName("given 공식 근거가 질문과 어긋나고 맞는 해설 글이 있을 때 when 코디가 찾으면 then 어긋난 자료는 빼고 글로 답하게 한다")
+    void article_replaces_off_topic_evidence() {
+        // given
+        String q = "응시료 돌려받을 수 있나요";
+        Evidence e = fact("dept:7", "인하대학교 2027학년도 컴퓨터공학과 모집인원", "전형별 모집인원: 합계 101명", 2027, null);
+        givenFacts(q, List.of(e), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(packAnsweredByArticle(q));
+        when(research.keywordsOf(q)).thenReturn(List.of("응시료"));
+
+        // when
+        var r = service.retrieve(q, null);
+
+        // then
+        assertThat(r.message()).isNull();
+        assertThat(r.evidence()).contains("상위 10%").doesNotContain("101명");
+    }
+
+    @Test
+    @DisplayName("given 홈페이지 상담에서 맞는 해설 글만 있을 때 when 물으면 then 글을 근거로 답을 쓰고 글 주소를 출처로 단다")
+    void homepage_answers_from_article() {
+        // given
+        String q = "내신 5등급제 뭐가 바뀌나요";
+        givenFacts(q, List.of(), Set.of(2027), false);
+        when(research.research(eq(q), any())).thenReturn(packAnsweredByArticle(q));
+        when(llm.complete(anyString(), anyString(), anyInt()))
+                .thenReturn(NewStartLlmCompletion.success("F2R 해설에 따르면 1등급은 상위 10%입니다.", "t", "m"));
+
+        // when
+        var answer = service.ask(q, null, null);
+
+        // then
+        assertThat(answer.answer()).contains("상위 10%");
+        assertThat(answer.sources()).extracting(AdmissionsChatService.AnswerSource::id).containsExactly("article:3");
+    }
 }
