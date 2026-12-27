@@ -9,8 +9,8 @@
     isWrong: it => !!it && it.autoScore !== false && it.correctAnswer != null && String(it.correctAnswer).trim() !== '' && it.isCorrect !== true
   };
 
-  // 채점 중인 문항이 있으면 4초마다 다시 읽어 그 칸과 밴드만 바꾼다(최대 5분).
-  function followScores(rv, aiHtml, drawBands, load, left = 75) {
+  // 채점 중인 문항이 있으면 4초마다 다시 읽어 그 칸과 밴드만 바꾼다(최대 15분).
+  function followScores(rv, aiHtml, drawBands, load, left = 225) {
     if (!left || !rv.items.some(it => it.ai && it.ai.status === 'PENDING')) return;
     setTimeout(async () => {
       let next = rv;

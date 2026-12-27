@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Base64;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -48,8 +47,8 @@ class ToeflGraderTest {
     // given: 운영처럼 anthropic.enabled=false, 코디 전용 열쇠 파일만 있다
     var key = java.nio.file.Files.writeString(dir.resolve("key"), "test-key");
     // when
-    var on = new ToeflGrader(false, true, key.toString(), "m", "l");
-    var off = new ToeflGrader(false, false, "", "m", "l");
+    var on = new ToeflGrader(false, true, key.toString(), "m", "");
+    var off = new ToeflGrader(false, false, "", "m", "");
     // then
     assertThat(on.available()).isTrue();
     assertThat(off.available()).isFalse();
@@ -59,7 +58,7 @@ class ToeflGraderTest {
   @DisplayName("따라 말하기는 들은 글을 원래 문장과 견주어 AI 채점 없이 점수를 낸다")
   void repeatIsScoredByWords() throws Exception {
     // given: 관사 하나를 빼고 말한 녹음
-    var grader = new ToeflGrader(null, "m", s -> new ToeflGrader.Heard("The library opens at nine on first Monday", 5, "steady", List.of()));
+    var grader = new ToeflGrader(null, "m", s -> "The library opens at nine on first Monday");
     // when
     var g = grader.grade("SPEAK_REPEAT", "Repeat.", "The library opens at 9:00 on the first Monday.", url(wav(), "audio/wav"));
     // then
@@ -72,7 +71,7 @@ class ToeflGraderTest {
   @DisplayName("소리가 없는 녹음은 채점 모델을 부르지 않고 0점")
   void silenceIsZero() throws Exception {
     // given
-    var grader = new ToeflGrader(null, "m", s -> new ToeflGrader.Heard("", 0, "", List.of()));
+    var grader = new ToeflGrader(null, "m", s -> "");
     // when
     var g = grader.grade("SPEAK_INTERVIEW", "Answer.", "Interviewer: Why?", url(wav(), "audio/wav"));
     // then

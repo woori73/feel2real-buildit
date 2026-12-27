@@ -58,6 +58,8 @@ tasks.named('processResources') {
 dependencies {
 	thinQPublicSdk 'com.lge.thinq:thinqconnect:1.0.15@whl'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	// 토플 말하기 녹음을 서버 안에서 글로 바꾸는 오픈소스(Apache-2.0, 모델은 MIT)
+	implementation 'io.github.givimad:whisper-jni:1.7.1'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	// NewStart 네이버 간편로그인 재구축(STEP 1) — Spring Security 공식 OAuth2 Client.
