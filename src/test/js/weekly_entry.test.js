@@ -7,10 +7,11 @@ test('홈에서 주간지로 바로 들어간다', () => {
   // given
   const home = read('landing_codi.html');
   // when
-  const order = ['id="weekly"', 'id="students"', 'id="coordinator"', 'id="intro"'].map((s) => home.indexOf(s));
-  // then: 주간지가 첫 화면, 코디는 그 아래(2026-12-25 원장 승인 시안)
+  const order = ['id="start"', 'id="coordinator"', 'id="weekly"', 'id="students"', 'id="price"', 'id="intro"'].map((s) => home.indexOf(s));
+  // then: 앱 시작이 첫 화면, 주간지는 그 아래(2026-12-27 원장 결정)
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])));
-  assert.match(home, /<nav[\s\S]*?href="\/study\/w\/1-1"[\s\S]*?<\/nav>/);
+  assert.match(home, /href="\/study\/w\/1-1"/);
+  assert.match(home, /<nav[\s\S]*?href="\/study\/"[\s\S]*?<\/nav>/);
 });
 
 test('학습 자료 첫 화면은 주간지가 질문 목록보다 먼저 나온다', () => {

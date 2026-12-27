@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { openFor } = require('../../main/resources/static/js/f2r_home_open.js');
+const { openFor, watchStart } = require('../../main/resources/static/js/f2r_home_open.js');
 
 test('Given 접힌 칸 안의 주소, When 그 주소로 들어오면, Then 칸을 펴고 그 요소를 돌려준다', () => {
   // given
@@ -32,4 +32,19 @@ test('Given 새 홈, When 예전 주소와 연결을 보면, Then 모두 남아 
   for (const href of ['/learn', '/naesintest', '/testprep', '/csat/2027-english', '/study/', '/study/w/1-1', '/admissions/articles', '/faq', '/policies/terms', '/codi/consult', 'tel:02-6324-1453']) {
     assert.ok(html.includes(`href="${href}"`), href);
   }
+});
+
+test('Given 휴대폰 홈, When 첫 화면의 시작 단추가 보였다가 지나가면, Then 아래 「앱 시작하기」 단추는 숨었다가 나온다', () => {
+  // given
+  const away = new Set();
+  const bar = { classList: { toggle: (c, on) => (on ? away.add(c) : away.delete(c)) } };
+  const start = {};
+  let seen;
+  const win = { IntersectionObserver: function (f) { seen = f; this.observe = (el) => assert.equal(el, start); } };
+  watchStart({ querySelector: (q) => (q === '.fr-bar' ? bar : start) }, win);
+  // when / then
+  seen([{ isIntersecting: true }]);
+  assert.ok(away.has('is-away'));
+  seen([{ isIntersecting: false }]);
+  assert.ok(!away.has('is-away'));
 });

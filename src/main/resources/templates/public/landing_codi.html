@@ -63,7 +63,7 @@
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
-  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261225">
+  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261227">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -72,7 +72,7 @@
   <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
   <script defer src="/js/f2r_home_orbit.js?v=20261205-2"></script>
   <script defer src="/js/f2r_home_world.js?v=20261225"></script>
-  <script defer src="/js/f2r_home_open.js?v=20261225"></script>
+  <script defer src="/js/f2r_home_open.js?v=20261227"></script>
   <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
@@ -88,23 +88,84 @@
     <div class="f2r-shell f2r-nav">
       <a class="fr-brand" href="/" aria-label="Feel to Real (F2R) 홈"><img src="/img/F2R_logo_pure.svg" alt="" width="92" height="36"><span>Feel to Real (F2R)</span></a>
       <nav aria-label="주요 메뉴">
-        <a href="/study/w/1-1">주간지</a><a href="#students">문제 풀기</a><a href="/study/">학습 자료</a><a href="#coordinator">원장님·선생님</a><a href="#codi">코디</a>
+        <a href="/study/">학습 자료</a><a href="#price">가격</a><a href="#coordinator">원장님·선생님</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
   </header>
   <main id="main">
-    <!-- 2026-12-25 원장 승인 시안: 학생이 바로 쓰는 것(주간지·인강·문제)을 먼저, 코디는 원장님·선생님 칸과 아래 「코디 보기」에. -->
-    <section class="fr-shell fr-hero" id="weekly" aria-labelledby="hero-title">
+    <!-- 2026-12-27 원장 결정: 첫 화면은 앱(원장님·선생님, 학생). 주간지와 자료는 아래로, 코디 소개는 접은 칸에. -->
+    <section class="fr-shell fr-hero" id="start" aria-labelledby="hero-title">
       <div class="fr-copy">
         <div class="fr-say">
-          <h1 id="hero-title">이번 주 공부,<br>여기서 바로</h1>
+          <h1 id="hero-title">학원과 학생을<br>앱 하나로 잇습니다</h1>
+          <p class="fr-sub">출결, 숙제, 모르는 문제까지<br>AI 코디가 기억했다가 챙겨 드립니다.</p>
+        </div>
+        <div class="fr-do">
+          <p class="fr-act"><a class="fr-btn is-main" href="/teacher">원장님·선생님 시작하기</a><a class="fr-btn" href="/student">학생 앱 시작하기</a></p>
+          <p class="fr-note">네이버로 로그인합니다. 휴대폰 홈 화면에 두고 앱처럼 쓰시면 됩니다.</p>
+        </div>
+      </div>
+      <div class="fr-phones"><img src="/images/home/app-teacher.webp" alt="선생님 앱의 출결 화면" width="480" height="860"><img src="/images/home/app-student.webp" alt="학생 앱의 첫 화면" width="480" height="860"></div>
+    </section>
+
+    <section class="fr-day" id="day" aria-labelledby="day-title">
+      <div class="fr-shell">
+        <h2 id="day-title">코디와 보내는 하루</h2>
+        <dl>
+          <div><dt>학생</dt><dd>등원을 누르고, 모르는 문제를 찍어 묻습니다.</dd></div>
+          <div><dt>코디</dt><dd>틀린 문제와 지난 기록을 기억했다가 다음 공부를 알려 줍니다.</dd></div>
+          <div><dt>선생님</dt><dd>출결과 채점 초안을 확인하고 승인만 합니다.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="fr-shell fr-real" id="real" aria-labelledby="real-title">
+      <h2 id="real-title">F2R 영어 교습소에서 매일 씁니다</h2>
+      <dl>
+        <div><dt>사진 채점</dt><dd>135문항 2분</dd></div>
+        <div><dt>예상문제 적중</dt><dd>93~97%</dd><dd class="fr-small">3개교 4개 시험, 자체 대조</dd></div>
+      </dl>
+    </section>
+
+    <section class="fr-teach" id="coordinator" aria-labelledby="coordinator-title">
+      <div class="fr-shell">
+        <div>
+          <h2 id="coordinator-title">원장님·선생님</h2>
+          <p class="fr-slogan">내 일을 해주는 AI 코디</p>
+          <p class="fr-act"><a class="fr-btn is-main" href="/teacher">앱 시작하기</a><a class="fr-btn" href="#codi-app" data-open-codi>코디 미리 보기</a></p>
+          <img class="fr-codi" src="/img/agents/codi/idle-loop.webp" alt="" width="104" height="104" loading="lazy">
+        </div>
+        <div class="fr-work">
+          <div><h3>시험지 사진으로 채점하기</h3><p>사진을 보내면 채점하고, 확인하신 뒤 학생부에 남깁니다.</p></div>
+          <div><h3>우리 학교 시험지 만들기</h3><p>학교 기출의 형식에 맞춰 시험지와 해설지를 만듭니다.</p></div>
+          <div><h3>출결과 장부</h3><p>말로 적고, 매달 정리해 드립니다.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fr-shell fr-exam" id="naesin" aria-labelledby="naesin-title">
+      <div>
+        <h2 id="naesin-title">내신 기간에는<br>우리 학교에 맞춰</h2>
+        <p class="fr-sub">앱에서 학교와 시험 범위를 적고 맡기시면 됩니다.</p>
+        <p class="fr-act"><a class="fr-btn is-main" href="/teacher">선생님 앱에서 맡기기</a><a class="fr-btn" href="/student">학생 앱에서 맡기기</a></p>
+      </div>
+      <div class="fr-work">
+        <div><h3>학교별 기출 예상문제</h3><p class="fr-price"><span class="fr-paid">40문항 1세트 6,000원</span> <span class="fr-paid">80문항 2세트 10,000원</span></p><p>학교 시험 범위 자료와 기출 자료를 주시면, 그 학교 시험에 맞춘 예상문제와 해설을 만들어 드립니다.</p></div>
+        <div><h3>고1·2·3 EBS 교재 변형 문제</h3><p class="fr-price"><span class="fr-paid">1문항 150포인트</span></p><p>F2R이 직접 쓴 해설이 들어 있습니다. 포인트로 받습니다. <a href="#price">가격 보기</a></p></div>
+        <div><h3>EBS 영어 해설지·워크북</h3><p class="fr-price"><span class="fr-paid is-free">무료</span></p><p>F2R이 직접 만든 지문 해설지와 워크북을 드립니다.</p></div>
+      </div>
+    </section>
+
+    <section class="fr-shell fr-hero fr-weekly" id="weekly" aria-labelledby="weekly-title">
+      <div class="fr-copy">
+        <div class="fr-say">
+          <h2 id="weekly-title">이번 주 공부,<br>여기서 바로</h2>
           <p class="fr-issue">예비 고1 주간지 1호 <span class="f2r-weekly-free">무료</span></p>
           <p class="fr-sub">국어 · 영어 · 수학 · 통합사회 · 통합과학, 하루 8쪽<br>샘플은 바로 보고, 로그인하면 전체를 무료로 받습니다.</p>
         </div>
         <div class="fr-do">
           <p class="fr-act"><a class="fr-btn is-main" href="/study/w/1-1">샘플 바로 보기</a><a class="fr-btn" href="/wiki/weekly/1-1/question.pdf">전체 무료로 받기</a></p>
-          <p class="fr-go"><a href="#naesin">내신 대비</a><a href="#students">문제 풀기</a><a href="#coordinator">원장님·선생님</a></p>
         </div>
       </div>
       <a class="fr-fan" href="/study/w/1-1" tabindex="-1" aria-hidden="true"><img src="/images/home/weekly-p9.webp" alt="" width="524" height="741"><img src="/images/home/weekly-p6.webp" alt="" width="524" height="741"><img src="/images/home/weekly-p1.webp" alt="" width="524" height="741"></a>
@@ -121,18 +182,6 @@
       </div>
     </section>
 
-    <section class="fr-shell fr-exam" id="naesin" aria-labelledby="naesin-title">
-      <div>
-        <h2 id="naesin-title">내신 기간에는<br>우리 학교에 맞춰</h2>
-        <p class="fr-act"><a class="fr-btn is-main" href="mailto:woorinaesin@naver.com?subject=%EB%82%B4%EC%8B%A0%20%EC%98%88%EC%83%81%EB%AC%B8%EC%A0%9C%20%EC%9E%90%EB%A3%8C">자료 보내기</a><a class="fr-btn" href="tel:02-6324-1453">전화로 묻기</a></p>
-      </div>
-      <div class="fr-work">
-        <div><h3>학교별 기출 예상문제</h3><p class="fr-price"><span class="fr-paid">40문항 1세트 6,000원</span> <span class="fr-paid">80문항 2세트 10,000원</span></p><p>학교 시험 범위 자료와 기출 자료를 주시면, 그 학교 시험에 맞춘 예상문제와 해설을 만들어 드립니다.</p></div>
-        <div><h3>고1·2·3 EBS 교재 변형 문제</h3><p class="fr-price"><span class="fr-paid">1문항 150포인트</span></p><p>F2R이 직접 쓴 해설이 들어 있습니다. 1포인트는 1원이고, 친구 추천과 학교 기출로도 모읍니다. <a href="/points">내 포인트</a></p></div>
-        <div><h3>EBS 영어 해설지·워크북</h3><p class="fr-price"><span class="fr-paid is-free">무료</span></p><p>F2R이 직접 만든 지문 해설지와 워크북을 드립니다.</p></div>
-      </div>
-    </section>
-
     <section class="fr-shell fr-list" id="students" aria-labelledby="students-title">
       <h2 id="students-title">더 풀어 보기</h2>
       <a href="/learn"><strong>과목별 문제</strong><span>단원을 골라 풀고 바로 채점</span></a>
@@ -142,30 +191,35 @@
       <a href="/study/"><strong>공개 학습 자료</strong><span>과목별 정리와 읽을거리</span></a>
     </section>
 
-    <section class="fr-teach" id="coordinator" aria-labelledby="coordinator-title">
+    <section class="fr-price-box" id="price" aria-labelledby="price-title">
       <div class="fr-shell">
         <div>
-          <h2 id="coordinator-title">원장님·선생님</h2>
-          <p class="fr-slogan">내 일을 해주는 AI 코디</p>
-          <p class="fr-act"><a class="fr-btn is-main" href="#codi-app" data-open-codi>코디 켜기</a><a class="fr-btn" href="tel:02-6324-1453">02-6324-1453</a></p>
-          <img class="fr-codi" src="/img/agents/codi/idle-loop.webp" alt="" width="104" height="104" loading="lazy">
+          <h2 id="price-title">학생 앱은 무료로 시작하고<br>더 쓸 때만 포인트로</h2>
+          <p class="fr-sub">1포인트는 1원입니다. 친구가 추천으로 들어오면 1,500포인트를 드립니다.</p>
         </div>
-        <div class="fr-work">
-          <div><h3>시험지 사진으로 채점하기</h3><p>사진을 보내면 채점하고, 확인하신 뒤 학생부에 남깁니다.</p></div>
-          <div><h3>우리 학교 시험지 만들기</h3><p>학교 기출의 형식에 맞춰 시험지와 해설지를 만듭니다.</p></div>
-          <div><h3>출결과 장부</h3><p>말로 적고, 매달 정리해 드립니다.</p></div>
-          <p class="fr-proof">F2R 영어 교습소에서 실제로 쓰고 있습니다. 예상문제 적중 93~97%(3개교 4개 시험, 자체 대조) · 사진 채점 135문항 약 2분</p>
-        </div>
+        <dl>
+          <div><dt>코디 대화</dt><dd>학생 앱에서 하루 10번 무료, 그 뒤 한 번에 10포인트</dd></div>
+          <div><dt>사진 풀이·어려운 질문</dt><dd>하루 10번 무료에 포함, 그 뒤 한 번에 50포인트</dd></div>
+          <div><dt>비슷한 문제 만들기</dt><dd>한 번에 100포인트</dd></div>
+          <div><dt>변형 문제</dt><dd>1문항 150포인트</dd></div>
+          <div><dt>우리 학교 예상문제</dt><dd>40문항 6,000포인트, 80문항 10,000포인트</dd></div>
+        </dl>
+        <p class="fr-small">충전한 포인트는 1년 동안 쓰고, 1년 안에는 쓰지 않은 만큼 모두 돌려드립니다. 추천·이벤트로 받은 포인트는 한 달 동안 씁니다. <a href="/policies/refunds">환불 정책</a></p>
       </div>
     </section>
 
-    <div class="fr-shell fr-more" id="codi"><h2>코디 보기</h2></div>
+    <section class="fr-shell fr-sibling" id="newstart" aria-labelledby="newstart-title">
+      <div><h2 id="newstart-title">F2R 지피지기</h2><p>채무조정을 준비하는 소상공인의 새출발을 돕는 앱입니다.</p></div>
+      <a class="fr-btn" href="/download/newstart">앱 보기</a>
+    </section>
+
+    <div class="fr-shell fr-more" id="codi"><h2>코디 더 알아보기</h2></div>
     <details class="fr-fold"><summary>소개 영상과 코디 화면</summary>
     <!-- 2026-12-03 HOME_APP_FEEL_SPEC_r1 2장 5번(A안): 소개 영상을 먼저 그대로 재생 → 첫 바퀴가 끝나면(또는 「건너뛰고 코디 켜기」) 같은 칸이 코디 앱 화면으로 바뀐다.
          home_gate.js 플레이리스트는 그대로, 영상 ended만 받아서 전환(f2r_home_codi_app.js). 원장 지시: 밝은 바탕, 장면 표시 배지 없음. -->
     <section class="f2r-intro" id="intro" aria-label="F2R 코디 소개 영상과 코디 앱" data-codi-gate>
       <div class="f2r-hero-seven" aria-hidden="true"><img src="/img/agents/seven/seven-holo-home.webp" alt="" width="209" height="320"></div>
-      <!-- 2026-12-03 원장 지시: 첫 화면에 움직이는 코디 마스코트도 세븐과 함께(세븐 왼쪽·코디 오른쪽) -->
+      <!-- 2026-12-03 원장 지시: 첫 화면에 움직이는 코디 마스코트도 함께(오른쪽) -->
       <div class="f2r-intro-codi" aria-hidden="true"><img src="/img/agents/codi/idle-loop.webp" alt="" width="128" height="128"></div>
       <div class="f2r-shell" id="study-entry" data-gate-video="promo">
         <figure class="f2r-gate-promo" data-gate-promo hidden>
@@ -384,13 +438,13 @@
     <!-- 2026-12-02 원장 지시: 코디 설명과 함께 AI 원천기술 — 제출한 사업계획서(docs/codi/BIZPLAN_1R_FULL.md 「코디의 원천기술」)와 같은 내용 -->
     <section class="f2r-section f2r-tech" id="tech" aria-labelledby="tech-title">
       <div class="f2r-shell">
-        <h2 id="tech-title">코디를 움직이는 F2R 원천기술<span>세븐의 지능 위에, 학원·학교의 맥락을 다루는 F2R 기술을 얹었습니다</span></h2>
+        <h2 id="tech-title">코디를 움직이는 F2R 원천기술<span>최고 수준의 AI 위에, 학원·학교의 맥락을 다루는 F2R 기술을 얹었습니다</span></h2>
         <div class="f2r-tech-lead">
           <p class="f2r-formula" aria-label="동태밀도 공식">D = I × Ψ′ ÷ (V + ε)</p>
           <div>
             <h3>동태밀도 <small>Dynamic Density</small></h3>
             <p>정보량(I)과 변화율(Ψ′)이 크고 잡음(V)이 적은 자료만 골라 AI에 넘깁니다. 필요한 맥락만 보내니 빠르고 쌉니다.</p>
-            <p class="f2r-tech-effect">사진 채점 135문항 약 2분 · 1건 약 150원</p>
+            <p class="f2r-tech-effect">사진 채점 135문항 약 2분</p>
           </div>
         </div>
       </div>
@@ -450,7 +504,7 @@
         <details class="f2r-more">
           <summary>원천기술 자세히 보기</summary>
         <!-- 2026-12-03 원장 지시(첫 화면 글 줄이기): 첫 화면에 있던 엔진 설명을 원천기술 구역으로 옮김 -->
-        <p class="f2r-engine-note">한 가지 기능만 하는 프로그램이 아닙니다.<br>최고 수준의 AI가 진화할 때마다 함께 진화하는, 학원의 맥락을 아는 비서 F2R 코디<small>세븐으로 운영 · 학생부·기출·장부를 이어서 기억하고 일합니다</small></p>
+        <p class="f2r-engine-note">한 가지 기능만 하는 프로그램이 아닙니다.<br>최고 수준의 AI가 진화할 때마다 함께 진화하는, 학원의 맥락을 아는 비서 F2R 코디<small>학생부·기출·장부를 이어서 기억하고 일합니다</small></p>
         <ol class="f2r-tech-list">
           <li><span class="f2r-tech-no">02</span><div><h3>차원연산</h3><p>7,000개 이상 차원으로 업종의 맥락을 학습합니다.</p></div><p class="f2r-tech-effect">재개발 없이 업종 확장</p></li>
           <li><span class="f2r-tech-no">03</span><div><h3>기준축 · 복구축</h3><p>작업 기준을 지키고, 작업이 끊기면 기록을 따라 제자리로 돌아옵니다.</p></div><p class="f2r-tech-effect">끊겨도 같은 기준으로 이어서</p></li>
@@ -486,13 +540,13 @@
         <div class="f2r-vision">
           <h3>학원·학교에서 시작해, 더 많은 일상으로</h3>
           <ol class="f2r-flow" aria-label="코디가 일하는 구조">
-            <li><strong>세븐</strong><span>최고 수준의 지능</span></li>
+            <li><strong>최고 수준의 AI</strong><span>글·사진·말을 이해하는 지능</span></li>
             <li><strong>F2R 서버</strong><span>학생부·기출·장부 — 학원·학교의 맥락</span></li>
             <li><strong>원장님·선생님·학부모</strong><span>휴대폰 하나로 간편하게 연결</span></li>
           </ol>
           <details class="f2r-more">
             <summary>코디가 일하는 구조 자세히 보기</summary>
-          <p>세븐이 여러 분야에서 놀라운 능력을 보이듯, 코디는 F2R 서버의 맥락을 세븐에 이어 주어 더 간편하고 전문적인 서비스를 더 낮은 가격에 드립니다. 사용자가 늘수록 위키에 맥락이 쌓이고, 세븐의 지능과 합쳐져 코디는 분야마다 더 똑똑한 비서로 진화합니다.</p>
+          <p>코디는 F2R 서버의 맥락을 최고 수준의 AI에 이어 주어 더 간편하고 전문적인 서비스를 더 낮은 가격에 드립니다. 사용자가 늘수록 위키에 맥락이 쌓이고, AI의 지능과 합쳐져 코디는 분야마다 더 똑똑한 비서로 진화합니다.</p>
           <p>제품과 고객 사이를 찾아가 잇는 「코디」처럼, F2R 코디는 LLM·서버·사람을 맥락으로 잇습니다. 출결 앱, 채점 프로그램, 장부 프로그램, 문제 제작 사이트처럼 여기저기 흩어져 있던 서비스를 코디 하나로 묶습니다.</p>
           </details>
           <p class="f2r-vision-goal">코디는 AI 비서로서 LLM·서버·사람을 잇는 중간 매개자 — 슈퍼 인텔리전스를 우리 일상에서 실현해 갑니다.</p>
@@ -512,6 +566,7 @@
       <p>서비스 도입 문의 <a href="tel:02-6324-1453">02-6324-1453</a> · <a href="mailto:woorinaesin@naver.com">이메일</a></p>
     </section>
   </main>
+  <a class="fr-bar is-away" href="#start">앱 시작하기</a>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterLayout(false, false, false, true)}"></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicContactModalFor(false, 'woorinaesin@naver.com')}"></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>
