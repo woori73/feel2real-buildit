@@ -116,6 +116,8 @@ public class AdmissionsResearchService {
         private final List<Evidence> conflictHits;   // STEP5 충돌
         private final List<Evidence> guideHits;      // GUIDE 안내문 (근거 아님)
         private final List<Evidence> articleHits;    // STEP6 F2R 바뀌는 입시 해설 글 (참고)
+        /** 첫 해설 글의 제목·요약이 질문과 맞아, 공식 근거가 없을 때 이 글로 답해도 되는지. */
+        private final boolean articleAnswer;
         private final List<String> gapNotes;
         /** 확정 자료가 있는지 (없으면 "모른다"고 답변). */
         public boolean hasConfirmedEvidence() {
@@ -131,7 +133,14 @@ public class AdmissionsResearchService {
      * @param academicYearFilter null이면 전체, 2027 또는 2028로 필터.
      */
     public ResearchPack research(String questionText, Integer academicYearFilter) {
-        List<String> keywords = keywordsOf(questionText);
+        return research(questionText, academicYearFilter, List.of());
+    }
+
+    /** @param terms 모델이 질문의 말을 바꿔 넘긴 공식 입시 용어. 공식 자료·해설 글·영상 해석을 모두 이 말로도 찾는다. */
+    public ResearchPack research(String questionText, Integer academicYearFilter, List<String> terms) {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(keywordsOf(questionText));
+        for (String term : terms) all.addAll(keywordsOf(term));
+        List<String> keywords = all.stream().limit(20).toList();
         List<String> gaps = new ArrayList<>();
         // 질문 임베딩은 한 번만 만든다. 서버가 느리거나 죽어 있어도 지연은 한 번(타임아웃)로 끝나고 키워드 검색으로 전환된다.
         float[] queryVec = embedQuestion(questionText);
@@ -167,7 +176,8 @@ public class AdmissionsResearchService {
         List<Evidence> guides = searchGuides(keywords);
 
         // STEP6 — F2R 「바뀌는 입시」 해설 글 (공개된 글만, 질문 때마다 DB에서 읽어 새 글이 바로 반영된다)
-        List<Evidence> articles = searchArticles(keywords);
+        AdmissionsArticleSearch.Found found = searchArticles(questionText, terms);
+        List<Evidence> articles = articleEvidence(found);
         if (!articles.isEmpty()) {
             gaps.add("STEP6 F2R 해설 글 " + articles.size() + "건 — 공식 근거와 나눠 참고로 쓰고 글 주소를 출처로 단다");
         }
@@ -176,6 +186,7 @@ public class AdmissionsResearchService {
                 .question(questionText)
                 .guideHits(guides)
                 .articleHits(articles)
+                .articleAnswer(!found.hits().isEmpty() && found.hits().get(0).confident())
                 .confirmedHits(confirmed)
                 .plannedHits(planned)
                 .officialDocHits(officialDocs)
@@ -675,63 +686,35 @@ public class AdmissionsResearchService {
 
     // ── STEP6: F2R 「바뀌는 입시」 해설 글 ─────────────────────────────
 
-    static final int ARTICLE_LIMIT = 2;
     static final String ARTICLE_URL_PREFIX = "https://feel2real.co.kr/admissions/articles/";
+    static final int ARTICLE_EXCERPT_CHARS = 900;
 
-    /** 공개(숨기지 않았고 게시일이 한국 날짜로 오늘 이전)된 해설 글 중 주제어가 맞는 글. 제목·요약 일치는 2점, 본문 일치는 1점, 2점 이상만. */
-    List<Evidence> searchArticles(List<String> keywords) {
-        List<String> topic = articleTopicKeywords(keywords);
-        if (topic.isEmpty() || articleRepository == null) return List.of();
+    /** 공개(숨기지 않았고 게시일이 한국 날짜로 오늘 이전)된 해설 글 중 질문에 맞는 글({@link AdmissionsArticleSearch}). */
+    AdmissionsArticleSearch.Found searchArticles(String question, List<String> terms) {
+        if (articleRepository == null) return new AdmissionsArticleSearch.Found(List.of(), List.of());
         java.time.LocalDate today = java.time.LocalDate.now(KstTime.ZONE);
         List<AdmissionsArticle> published = articleRepository.findAllByVisibleTrueOrderByPublishedOnDescSortOrderAscArticleIdAsc().stream()
                 .filter(a -> AdmissionsArticleService.isPublishedOn(a, today))
                 .toList();
-        return rankArticles(published, topic);
+        return AdmissionsArticleSearch.find(published, question, terms);
     }
 
-    /** 점수순(같으면 최신 글 먼저)으로 {@link #ARTICLE_LIMIT}편을 골라 참고 근거로 바꾼다. */
-    static List<Evidence> rankArticles(List<AdmissionsArticle> published, List<String> topic) {
-        java.util.Map<Long, Integer> score = new java.util.HashMap<>();
-        java.util.Map<Long, String> text = new java.util.HashMap<>();
-        for (AdmissionsArticle a : published) {
-            String body = org.jsoup.Jsoup.parse(a.getBodyHtml() == null ? "" : a.getBodyHtml()).text();
-            text.put(a.getArticleId(), body);
-            score.put(a.getArticleId(), keywordHits(topic, a.getTitle(), a.getSummary()) * 2 + keywordHits(topic, body));
-        }
-        return published.stream()
-                .filter(a -> score.get(a.getArticleId()) >= 2)
-                .sorted(Comparator.comparingInt((AdmissionsArticle a) -> score.get(a.getArticleId())).reversed())
-                .limit(ARTICLE_LIMIT)
-                .map(a -> Evidence.builder()
-                        .stepNo(STEP_ARTICLE)
-                        .sourceClass(SourceClass.F2R_ARTICLE)
-                        .refId("article:" + a.getArticleId())
-                        .refUrl(ARTICLE_URL_PREFIX + a.getArticleId())
-                        .title("[F2R 바뀌는 입시 · " + a.getEpisode() + "] " + a.getTitle())
-                        .excerpt(relevantExcerpt(a.getSummary() + " " + text.get(a.getArticleId()), topic, EXCERPT_CHARS))
-                        .note("F2R 해설 글 — 공식 자료를 정리한 해설")
-                        .yearConfirmed(false)
-                        .build())
-                .toList();
-    }
-
-    /**
-     * 해설 글에는 어디에나 나와 주제를 가리지 못하는 말. "상담"·"문맥"은 회원 상담 화면이 검색어 앞에 붙이는
-     * "상담 문맥:" 표시에서 온다("서울대 경영학과 모집 정보를 알려줘"에 학생부·대학어디가 글이 붙던 문제, 2026-12-19 CI).
-     */
-    private static final java.util.Set<String> ARTICLE_GENERIC_TERMS = java.util.Set.of(
-            "상담", "문맥", "정보", "내용", "설명", "질문", "방법", "자세히", "정리", "학생", "학과", "대학", "대학교");
-
-    /** 해설 글 검색어: 대학명·학년도 숫자·공통어를 뺀 주제어. "5등급제"처럼 숫자가 든 제도 이름은 남긴다. */
-    static List<String> articleTopicKeywords(List<String> keywords) {
-        List<String> out = new ArrayList<>();
-        for (String k : keywords == null ? List.<String>of() : keywords) {
-            if (k == null || k.isBlank() || YOUTUBE_GENERIC_TERMS.contains(k) || ARTICLE_GENERIC_TERMS.contains(k)) continue;
-            if (k.matches("\\d+(학년도|년)?")) continue;
-            if (k.endsWith("대") || k.endsWith("대학") || k.endsWith("대학교") || k.endsWith("캠퍼스")) continue;
-            out.add(k);
-        }
-        return out;
+    /** 찾은 글을 참고 근거로 바꾼다. 제목에 게시일을 붙여 답에서 언제 글인지 밝히게 한다. */
+    static List<Evidence> articleEvidence(AdmissionsArticleSearch.Found found) {
+        return found.hits().stream().map(h -> {
+            AdmissionsArticle a = h.article();
+            return Evidence.builder()
+                    .stepNo(STEP_ARTICLE)
+                    .sourceClass(SourceClass.F2R_ARTICLE)
+                    .refId("article:" + a.getArticleId())
+                    .refUrl(ARTICLE_URL_PREFIX + a.getArticleId())
+                    .title("[F2R 바뀌는 입시 · " + a.getEpisode() + "] " + a.getTitle()
+                            + (a.getPublishedOn() == null ? "" : " (" + a.getPublishedOn() + ")"))
+                    .excerpt(relevantExcerpt(a.getSummary() + " " + h.text(), found.terms(), ARTICLE_EXCERPT_CHARS))
+                    .note("F2R 해설 글 — 공식 자료를 정리한 해설")
+                    .yearConfirmed(false)
+                    .build();
+        }).toList();
     }
 
     // ── STEP5: 충돌대장 ──────────────────────────────────────────────

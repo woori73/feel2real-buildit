@@ -1203,7 +1203,8 @@ public class McpGateway {
             + " F2R 입시 DB의 공식 근거를 찾아 줍니다. 답은 이 결과로만 쓰세요: message가 있으면 그 안내를 그대로 전하고(합격 판단 요청·미수집·미발표 등),"
             + " 없으면 evidence만 근거로 answerRules를 지켜 답한 뒤 sources를 출처로 밝힙니다. notes가 있으면 함께 반영하세요."
             + " 근거에 없는 숫자·날짜·대학명을 만들지 말고 합격 가능성은 판단하지 않습니다. academicYear(2027·2028)는 질문에 학년도가 없을 때만.",
-        Map.of("question", string(), "academicYear", integer(2027, 2028)), List.of("question")));
+        Map.of("question", string(), "academicYear", integer(2027, 2028), "terms", Map.of("type", "array", "maxItems", 8, "items", string(),
+            "description", f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService.TERMS_DESCRIPTION)), List.of("question")));
     out.add(tool(McpNewstartTools.SEARCH, McpNewstartTools.SEARCH_DESCRIPTION,
         Map.of("query", string(), "limit", integer(1, McpNewstartTools.MAX_LIMIT)), List.of("query")));
     out.add(tool(McpNewstartTools.READ, McpNewstartTools.READ_DESCRIPTION,
@@ -1977,8 +1978,11 @@ public class McpGateway {
       rate.check("admissions:" + identity.grantId(), 30);
       var admissions = admissionsChat == null ? null : admissionsChat.getIfAvailable();
       if (admissions == null) throw McpOAuth.error(503, "admissions_unavailable");
-      return admissionsResult(admissions.retrieve(text(args, "question"),
-          args.hasNonNull("academicYear") ? args.get("academicYear").asInt() : null));
+      Integer year = args.hasNonNull("academicYear") ? args.get("academicYear").asInt() : null;
+      var terms = new ArrayList<String>();
+      if (args.hasNonNull("terms")) args.get("terms").forEach(t -> terms.add(t.asText()));
+      return admissionsResult(terms.isEmpty() ? admissions.retrieve(text(args, "question"), year)
+          : admissions.retrieve(text(args, "question"), year, terms));
     }
     if (McpNewstartConsultTools.TOOLS.contains(name)) {
       if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
