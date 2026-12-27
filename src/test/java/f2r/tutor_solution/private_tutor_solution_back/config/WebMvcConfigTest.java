@@ -33,7 +33,6 @@ class WebMvcConfigTest {
       "/tutor/academy, tutor/tutor_academy",
       "/tutor/academy/setup, tutor/tutor_academy_setup",
       "/builder, tutor/academy_builder",
-      "/academies, public/academies",
       "/academy-posts, public/academy_posts",
       "/academies/sample-academy, public/academy_public",
       "/analyzes, public/analyzes",
@@ -105,6 +104,25 @@ class WebMvcConfigTest {
       mockMvc.perform(get("/tutor/easy"))
           .andExpect(status().isMovedPermanently())
           .andExpect(redirectedUrl("/ledger"));
+    } finally {
+      context.close();
+    }
+  }
+
+  @org.junit.jupiter.api.Test
+  @DisplayName("given 내린 공개 학원 목록 when 옛 주소로 들어오면 then 홈으로 영구 이동하고 학원별 주소는 그대로 열린다")
+  void academy_list_redirects_home() throws Exception {
+    // given
+    AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
+    context.setServletContext(new MockServletContext());
+    context.register(TestMvcConfig.class);
+    context.refresh();
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+
+    try {
+      // when & then
+      mockMvc.perform(get("/academies")).andExpect(status().isMovedPermanently()).andExpect(redirectedUrl("/"));
+      mockMvc.perform(get("/academies/sample-academy")).andExpect(status().isOk());
     } finally {
       context.close();
     }

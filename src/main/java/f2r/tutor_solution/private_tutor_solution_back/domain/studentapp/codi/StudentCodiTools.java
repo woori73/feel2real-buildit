@@ -46,7 +46,7 @@ public class StudentCodiTools {
   public static final String LEARNING_RECORD = "my_learning_record";
   public static final String ADMISSIONS_SEARCH = "admissions_search";
   static final CodiStudentModels.ToolSpec ADMISSIONS_SPEC = new CodiStudentModels.ToolSpec(ADMISSIONS_SEARCH,
-      "입시상담 DB(대학별 전형·일정·수능 최저, 2028 대입 제도, 고입, 학생부·내신 제도, 매일 올라오는 「바뀌는 입시」 글)를 찾습니다. "
+      "입시상담 DB(대학별 전형·일정·수능 최저, 2028 대입 제도, 고입, 학생부·내신 제도, 매일 올라오는 「바뀌는 입시」 글, EBS·유튜브 입시 영상 정리)를 찾습니다. "
           + "입시·대입·고입·학생부·내신 제도·수능 제도 질문은 아는 내용으로 바로 답하지 말고 먼저 부르세요. "
           + "message가 있으면 그 안내를 전하고, 없으면 evidence에서 질문에 맞는 내용만 골라 answerRules를 지켜 답합니다. "
           + "찾은 글이 질문과 다르면 terms를 바꿔 한 번만 더 찾으세요. 답 끝에 근거 자료 제목과 날짜를 한 줄로 적습니다.",

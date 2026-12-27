@@ -942,7 +942,7 @@ WebP 인코더가 없다. JDK ImageIO에도, 이 환경의 ffmpeg에도 없다(`
 | `/tutor/lesson/{lessonId}` | `tutor/tutor_lesson_detail` | ✅ 강사용 수업 운영 상세. 수업 정보, 신청/수강생, 커뮤니티 진입을 유지하고 수정은 전용 편집기로 이동 |
 | `/tutor/academy/setup` | `tutor_academy_setup` | ✅ Academy 생성/데이터 편집(임시). 공개주소(handle) 수정 가능. 저장 성공 후 `/tutor/academy`로 이동 |
 | `/builder` | `tutor/academy_builder` | ✅ 학원빌더. 기존 Academy 초기값은 Thymeleaf SSR로 주입하며 canvas는 iframe 없이 공개 페이지 모양 DOM을 직접 표시. 기존 Academy는 학원명/소개/상세 소개/커리큘럼 통합 제목 inline 편집을 지원하고, 신규 발행 전 데이터·로고 data URL preview·섹션 표시 변경은 sessionStorage preview/pending payload 사용 |
-| `/academies` | `academies` | ✅ 공개 Academy 목록/필터 페이지 |
+| `/academies` | — | 301 → `/` (공개 학원 목록은 2026-12-27에 내림. 학원별 주소는 유지) |
 | `/academies/{slug}` | `academy_public` | ✅ 공개 Academy 페이지 |
 | `/academies/{slug}/preview` | `public/academy_layout_preview` | ✅ Academy Builder 레이아웃 기반 공개 렌더(SSR, Phase 3). `resolveLayoutSchema` block을 order대로 렌더 |
 | `/community` | `public/community` | ✅ 전체 공개 커뮤니티 목록(읽기 anyopen, 글쓰기/추천 로그인). 목록은 `scope=community`(기본) — F2R 게시판(FREE/QNA/SUBJECT)만 |
@@ -2570,9 +2570,7 @@ LMS 주소가 성립하지 않는다(404).
 ### ✅ GET /api/academies
 
 - 목적: 공개 Academy 목록 조회. 카드 목록 UI에서 로고, 이름, 지역, 과목, 대상 학년을 표시한다.
-- 현재 사용처:
-  - `templates/academies.html`
-  - `static/js/academies.js`
+- 현재 사용처: 없음(목록 화면은 2026-12-27에 내림)
 - 향후 사용 가능성:
   - React public academy marketplace/list
 - 인증/권한: public. `PUBLISHED` Academy만 반환한다.

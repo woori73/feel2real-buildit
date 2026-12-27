@@ -44,7 +44,7 @@ class SitemapControllerTest {
     //       + 글이 있는 학원의 글 목록 1개 + 공개 글 1개. 글이 없는 학원의 글 목록은 넣지 않는다.
     // 2026-11-23: 맞춤문제 판매 화면(/exam)은 내려 홈으로 보내므로 사이트맵에서 뺐다.
     // 2026-12-02: 학교별 시험범위(/naesintest + 학교 4곳 + 예비고1)·/testprep·/csat/2027-english 8개 추가
-    assertThat(urls).hasSize(22 + study.canonicalDates().size()).doesNotHaveDuplicates()
+    assertThat(urls).hasSize(20 + study.canonicalDates().size()).doesNotHaveDuplicates()
         .contains("https://feel2real.co.kr/learn", "https://feel2real.co.kr/study/", "https://feel2real.co.kr/codi/consult")
         .doesNotContain("https://feel2real.co.kr/exam", "https://feel2real.co.kr/wiki");
     assertThat(urls).contains("https://feel2real.co.kr/naesintest", "https://feel2real.co.kr/naesintest/school/apgujeong-m2",
@@ -53,8 +53,9 @@ class SitemapControllerTest {
     assertThat(urls).contains("https://feel2real.co.kr/academies/이전-주소/posts/첫-글");
     assertThat(urls).contains("https://feel2real.co.kr/study/apgujeong-m2/", "https://feel2real.co.kr/study/csat-math-derivative/", "https://feel2real.co.kr/study/ms-en-relative/2026-11-24");
     assertThat(urls).doesNotContain("https://feel2real.co.kr/home");
-    assertThat(urls).contains("https://feel2real.co.kr/academies/학원&소개",
-        "https://feel2real.co.kr/academies/이전-주소/posts");
+    // 2026-12-27: 공개 학원 목록과 글이 없는 학원 소개는 뺐다.
+    assertThat(urls).contains("https://feel2real.co.kr/academies/이전-주소/posts")
+        .doesNotContain("https://feel2real.co.kr/academies", "https://feel2real.co.kr/academies/학원&소개");
     assertThat(urls).doesNotContain("https://feel2real.co.kr/academies/이전-주소");
     assertThat(urls).allMatch(url -> url.startsWith("https://feel2real.co.kr/")
         && !url.contains("studio") && !url.contains("/admin") && !url.contains("/api/"));
