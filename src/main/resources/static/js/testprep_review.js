@@ -184,7 +184,7 @@
     if (jump) box.insertAdjacentHTML('afterbegin', jump);
     followScores(rv, aiHtml, drawBands, () => TP.api(ExamCheck.reviewApi(TP.attemptsApi() + '/' + id + '/review')));
     box.onclick = e => { const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
-      const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+      const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) TP.jumpTo(card); };
     ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
   }
   boot();

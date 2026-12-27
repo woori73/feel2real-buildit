@@ -64,6 +64,7 @@
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
   <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261227">
+  <link rel="stylesheet" href="/css/f2r_home_town.css?v=20261228">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -73,6 +74,7 @@
   <script defer src="/js/f2r_home_orbit.js?v=20261205-2"></script>
   <script defer src="/js/f2r_home_world.js?v=20261225"></script>
   <script defer src="/js/f2r_home_open.js?v=20261227"></script>
+  <script defer src="/js/f2r_home_town.js?v=20261228"></script>
   <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
@@ -88,14 +90,15 @@
     <div class="f2r-shell f2r-nav">
       <a class="fr-brand" href="/" aria-label="Feel to Real (F2R) 홈"><img src="/img/F2R_logo_pure.svg" alt="" width="92" height="36"><span>Feel to Real (F2R)</span></a>
       <nav aria-label="주요 메뉴">
-        <a href="/study/">학습 자료</a><a href="#price">가격</a><a href="#coordinator">원장님·선생님</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
+        <a href="/study/">학습 자료</a><a href="#lecture">중등 강의</a><a href="#parent">학부모</a><a href="#coordinator">원장님·선생님</a><a href="#price">가격</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
   </header>
   <main id="main">
-    <!-- 2026-12-27 원장 결정: 첫 화면은 앱(원장님·선생님, 학생). 주간지와 자료는 아래로, 코디 소개는 접은 칸에. -->
-    <section class="fr-shell fr-hero" id="start" aria-labelledby="hero-title">
+    <!-- 2026-12-27 원장 결정: 첫 화면은 앱(원장님·선생님, 학생). 주간지와 자료는 아래로, 코디 소개는 접은 칸에.
+         2026-12-28 원장 승인: 차원연산2-2의 3D 마을 시안을 옮김. 제목·시작 단추가 먼저, 마을은 그 옆(휴대폰은 아래). 동작은 f2r_home_town.js. -->
+    <section class="ft-hero" id="start" aria-labelledby="hero-title"><div class="fr-shell fr-hero">
       <div class="fr-copy">
         <div class="fr-say">
           <h1 id="hero-title">학원과 학생을<br>앱 하나로 잇습니다</h1>
@@ -106,26 +109,59 @@
           <p class="fr-note">구글, 카카오, 네이버로 로그인합니다. 휴대폰 홈 화면에 두고 앱처럼 쓰시면 됩니다.</p>
         </div>
       </div>
-      <div class="fr-phones"><img src="/images/home/app-teacher.webp" alt="선생님 앱의 출결 화면" width="480" height="860"><img src="/images/home/app-student.webp" alt="학생 앱의 첫 화면" width="480" height="860"></div>
-    </section>
+      <div class="ft-stage">
+        <div class="ft-town" id="ft-town" role="group" aria-label="F2R 마을 메뉴">
+          <button type="button" class="ft-label" data-place="study" aria-expanded="false">학습 자료</button><button type="button" class="ft-label" data-place="parent" aria-expanded="false">학부모</button><button type="button" class="ft-label" data-place="lecture" aria-expanded="false">중등 강의</button><button type="button" class="ft-label" data-place="student" aria-expanded="false">학생</button><button type="button" class="ft-label" data-place="teacher" aria-expanded="false">원장님·선생님</button>
+        </div>
+        <p class="ft-hint" id="ft-hint" hidden>건물을 눌러 보세요</p>
+        <button type="button" class="ft-flat" id="ft-flat" hidden>지도로 보기</button>
+        <aside class="ft-menu" id="ft-menu" hidden aria-live="polite"></aside>
+      </div>
+    </div></section>
 
     <section class="fr-day" id="day" aria-labelledby="day-title">
       <div class="fr-shell">
         <h2 id="day-title">코디와 보내는 하루</h2>
-        <dl>
-          <div><dt>학생</dt><dd>등원을 누르고, 모르는 문제를 찍어 묻습니다.</dd></div>
-          <div><dt>코디</dt><dd>틀린 문제와 지난 기록을 기억했다가 다음 공부를 알려 줍니다.</dd></div>
-          <div><dt>선생님</dt><dd>출결과 채점 초안을 확인하고 승인만 합니다.</dd></div>
-        </dl>
+        <div class="ft-grid">
+          <div class="ft-pin"><div class="ft-phone" aria-hidden="true">
+            <div class="ft-screen is-on"><b>등원했어요</b><div class="ft-box">견본 학생 · 중2<br><span class="ft-tag is-b">등원 16:58</span></div><div class="ft-me">The book which I bought is fun.<br>여기서 which 빼도 돼?</div><div class="ft-you">네, 돼요. which가 bought의 목적어 역할이라 생략할 수 있어요.</div></div>
+            <div class="ft-screen"><b>코디가 기억한 것</b><div class="ft-box"><span class="ft-tag is-r">자주 틀림</span><br>관계대명사 생략<br>지난주 숙제에서도 한 번</div><div class="ft-box"><span class="ft-tag">다음 공부</span><br>목적격과 주격을 가르는 연습 5문항</div><div class="ft-you">오늘은 이것부터 해 볼까요?</div></div>
+            <div class="ft-screen"><b>선생님 확인</b><div class="ft-box">오늘 등원<br><span class="ft-tag">견본 학생 16:58</span></div><div class="ft-box">채점 초안 · 단어 시험<br>견본 학생 18 / 20<br><span class="ft-tag is-r">틀린 문항 2개</span></div><div class="ft-box"><span class="ft-tag is-b">승인하기</span> <span class="ft-tag">고치기</span></div></div>
+          </div></div>
+          <div>
+            <article class="ft-step is-on"><h3>학생이 묻습니다</h3><p>등원을 누르고, 모르는 문제를 찍어 바로 묻습니다.</p></article>
+            <article class="ft-step"><h3>코디가 기억합니다</h3><p>틀린 문제와 지난 기록을 기억했다가 다음 공부를 알려 줍니다.</p></article>
+            <article class="ft-step"><h3>선생님은 승인만 합니다</h3><p>출결과 채점 초안을 확인하고 승인하면 하루가 끝납니다.</p></article>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="fr-shell fr-real" id="real" aria-labelledby="real-title">
-      <h2 id="real-title">F2R 영어 교습소에서 매일 씁니다</h2>
-      <dl>
-        <div><dt>사진 채점</dt><dd>135문항 2분</dd></div>
-        <div><dt>예상문제 적중</dt><dd>93~97%</dd><dd class="fr-small">3개교 4개 시험, 자체 대조</dd></div>
-      </dl>
+    <section class="fr-shell fr-real ft-real" id="real" aria-labelledby="real-title">
+      <div>
+        <h2 id="real-title">F2R 영어 교습소에서 매일 씁니다</h2>
+        <dl>
+          <div><dt>사진 채점</dt><dd>135문항 2분</dd><dd class="fr-small">2026년 11월 23일, 중2 시험지 20쪽</dd></div>
+          <div><dt>예상문제 적중</dt><dd>95.2% · 96.8%</dd><dd class="fr-small">언북중3 · 신구중3. 실제 시험지와 미리 만든 예상문제를 F2R이 직접 대조했습니다.</dd></div>
+        </dl>
+        <p class="fr-real-links"><a href="https://blog.naver.com/apgujungeduholic/224463820746" target="_blank" rel="noopener">언북중3 대조 보기</a><a href="https://blog.naver.com/apgujungeduholic/224472061838" target="_blank" rel="noopener">신구중3 대조 보기</a></p>
+      </div>
+      <div class="fr-phones"><img src="/images/home/app-teacher.webp" alt="선생님 앱의 출결 화면" width="480" height="860" loading="lazy"><img src="/images/home/app-student.webp" alt="학생 앱의 첫 화면" width="480" height="860" loading="lazy"></div>
+    </section>
+
+    <section class="ft-parent" id="parent" aria-labelledby="parent-title">
+      <div class="fr-shell">
+        <div>
+          <div class="ft-head"><h2 id="parent-title">학부모님께</h2><canvas class="ft-deco" data-t="bubble" aria-hidden="true"></canvas></div>
+          <p>수업 시간과 수강료, 상담 예약은 전화로 바로 안내해 드립니다.</p>
+          <a class="ft-tel" href="tel:02-6324-1453">02-6324-1453</a>
+        </div>
+        <ul>
+          <li><b>압구정 F2R 영어 교습소</b>압구정중·신구중 영어 내신을 준비합니다.</li>
+          <li><b>숙제와 출결</b>코디가 기록하고 선생님이 확인합니다.</li>
+          <li><b>수업 이야기</b><a href="https://blog.naver.com/apgujungeduholic" target="_blank" rel="noopener">교습소 블로그에서 보기</a></li>
+        </ul>
+      </div>
     </section>
 
     <section class="fr-teach" id="coordinator" aria-labelledby="coordinator-title">
@@ -157,6 +193,15 @@
       </div>
     </section>
 
+    <section class="ft-play" id="play" aria-labelledby="play-title">
+      <div class="fr-shell">
+        <div class="ft-top"><div><h2 id="play-title">과목마다 별이 하나씩 있습니다</h2><p>한 문제를 맞히면 별 하나, 다섯 개를 모으면 코디 마을에 별이 뜹니다.</p></div><div class="ft-stars" id="ft-stars" role="status"></div></div>
+        <div class="ft-cards" id="ft-cards"></div>
+        <div class="ft-all" id="ft-all" hidden>별 다섯 개를 모두 모았습니다. <a class="fr-btn is-main" href="#start">별이 뜬 마을 보기</a></div>
+        <p class="ft-go"><a href="/learn">과목별 문제 더 풀어 보기</a></p>
+      </div>
+    </section>
+
     <section class="fr-shell fr-hero fr-weekly" id="weekly" aria-labelledby="weekly-title">
       <div class="fr-copy">
         <div class="fr-say">
@@ -182,12 +227,21 @@
       </div>
     </section>
 
+    <section class="ft-lecture" id="lecture" aria-labelledby="lecture-title">
+      <div class="fr-shell">
+        <div class="ft-head"><h2 id="lecture-title">막힌 단원, 어디서부터 볼까요?</h2><canvas class="ft-deco" data-t="play" aria-hidden="true"></canvas></div>
+        <p>중등 수학 단원을 누르면 먼저 볼 단원과 다음에 이어지는 단원에 불이 켜집니다. 강의는 유튜브에서 무료로 봅니다. <a href="https://www.youtube.com/playlist?list=PLMzmJektNgUI" target="_blank" rel="noopener">강의 모두 보기</a></p>
+        <div class="ft-map" id="ft-map"></div>
+        <div class="ft-unit" id="ft-unit" aria-live="polite"></div>
+      </div>
+    </section>
+
     <section class="fr-shell fr-list" id="students" aria-labelledby="students-title">
       <h2 id="students-title">더 풀어 보기</h2>
       <a href="/learn"><strong>과목별 문제</strong><span>단원을 골라 풀고 바로 채점</span></a>
       <a href="/naesintest"><strong>학교별 영어 모의고사</strong><span>내신 디지털 시험</span></a>
       <a href="/csat/2027-english"><strong>2027 수능 영어 해설</strong><span>문항마다 풀이 보기</span></a>
-      <a href="/testprep"><strong>TOEFL · SAT · TOEIC</strong><span>테스트프렙</span></a>
+      <a href="/testprep"><strong>TOEFL · SAT · TOEIC</strong><span>토플 말하기·쓰기는 AI가 예상 점수와 고칠 곳까지</span></a>
       <a href="/study/"><strong>공개 학습 자료</strong><span>과목별 정리와 읽을거리</span></a>
     </section>
 
@@ -195,7 +249,7 @@
       <div class="fr-shell">
         <div>
           <h2 id="price-title">학생 앱은 무료로 시작하고<br>더 쓸 때만 포인트로</h2>
-          <p class="fr-sub">1포인트는 1원입니다. 친구가 추천으로 들어오면 1,500포인트를 드립니다.</p>
+          <p class="fr-sub">F2R 재원생은 무료입니다. 1포인트는 1원입니다. 친구가 추천으로 들어오면 1,500포인트를 드립니다.</p>
         </div>
         <dl>
           <div><dt>코디 대화</dt><dd>학생 앱에서 하루 10번 무료, 그 뒤 한 번에 10포인트</dd></div>
@@ -203,13 +257,14 @@
           <div><dt>비슷한 문제 만들기</dt><dd>한 번에 100포인트</dd></div>
           <div><dt>변형 문제</dt><dd>1문항 150포인트</dd></div>
           <div><dt>우리 학교 예상문제</dt><dd>40문항 6,000포인트, 80문항 10,000포인트</dd></div>
+          <div><dt>토플·SAT</dt><dd>토플 실전 1회 6,000포인트(말하기·쓰기 채점 포함), SAT 49문항 3,000포인트. 짧은 세트는 무료</dd></div>
         </dl>
         <p class="fr-small">충전한 포인트는 1년 동안 쓰고, 1년 안에는 쓰지 않은 만큼 모두 돌려드립니다. 추천·이벤트로 받은 포인트는 한 달 동안 씁니다. <a href="/policies/refunds">환불 정책</a></p>
       </div>
     </section>
 
     <section class="fr-shell fr-sibling" id="newstart" aria-labelledby="newstart-title">
-      <div><h2 id="newstart-title">F2R 지피지기</h2><p>채무조정을 준비하는 소상공인의 새출발을 돕는 앱입니다.</p></div>
+      <div><p class="ft-kind">소상공인을 위한 앱</p><h2 id="newstart-title">F2R 지피지기</h2><p>채무조정을 준비하는 소상공인의 새출발을 돕습니다. 학원·학생 서비스와는 따로 운영하는 앱입니다.</p></div>
       <a class="fr-btn" href="/download/newstart">앱 보기</a>
     </section>
 
@@ -566,7 +621,7 @@
       <p>서비스 도입 문의 <a href="tel:02-6324-1453">02-6324-1453</a> · <a href="mailto:woorinaesin@naver.com">이메일</a></p>
     </section>
   </main>
-  <a class="fr-bar is-away" href="#start">앱 시작하기</a>
+  <div class="fr-bar is-away"><a href="#start">앱 시작하기</a><a href="tel:02-6324-1453">상담 전화</a></div>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterLayout(false, false, false, true)}"></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicContactModalFor(false, 'woorinaesin@naver.com')}"></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>

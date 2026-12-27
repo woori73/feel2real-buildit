@@ -191,4 +191,24 @@ class LandingCodiHeroTemplateContractTest {
         "40문항 6,000포인트", "80문항 10,000포인트", "1,500포인트", "1년 동안", "한 달 동안");
     assertThat(page.select("#price a[href=/policies/refunds]")).hasSize(1);
   }
+
+  @Test
+  @DisplayName("given 3D 마을 첫 화면(2026-12-28 원장 승인) when 홈을 보면 then 제목·시작 단추가 마을보다 먼저이고, 건물 이름표 다섯과 새 칸이 있으며, 숫자는 첫 화면에 없고 근거 글과 함께 있다")
+  void givenTownHome_whenRead_thenTitleFirstAndNumbersWithEvidence() throws IOException {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    String start = page.select("#start").html();
+    // then
+    assertThat(start.indexOf("<h1")).isLessThan(start.indexOf("fr-act")).isNotNegative();
+    assertThat(start.indexOf("fr-act")).isLessThan(start.indexOf("ft-town"));
+    assertThat(page.select("#ft-town .ft-label").eachAttr("data-place")).containsExactly("study", "parent", "lecture", "student", "teacher");
+    assertThat(page.select("#start").text()).doesNotContain("%", "문항");
+    assertThat(page.select("#real").text()).contains("135문항 2분", "2026년 11월 23일", "95.2% · 96.8%").doesNotContain("93~97");
+    assertThat(page.select("#real a").eachAttr("href")).containsExactly(
+        "https://blog.naver.com/apgujungeduholic/224463820746", "https://blog.naver.com/apgujungeduholic/224472061838");
+    assertThat(page.select("#play, #lecture, #parent, #newstart")).hasSize(4);
+    assertThat(page.select("#parent a[href=tel:02-6324-1453]")).hasSize(1);
+    assertThat(page.select("#price").text()).contains("F2R 재원생은 무료");
+  }
 }
