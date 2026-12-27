@@ -84,4 +84,20 @@ class AdmissionsArticleSearchTest {
         // then
         assertThat(hits.getFirst().article().getArticleId()).isEqualTo(77);
     }
+
+    @ParameterizedTest
+    @CsvSource({"서울대학교 2027학년도 경영학과 모집 정보를 알려줘, 0", "서울대 2028 수시 변화, 29", "서울대 논술 있어?, 41"})
+    @DisplayName("given 대학을 말한 질문 when 글을 찾으면 then 그 대학이나 질문 주제를 다룬 글이 먼저이고 상관없는 글은 붙지 않는다")
+    void namedUniversityGetsOnlyRelatedArticles(String question, long expected) {
+        // given
+        var articles = new java.util.ArrayList<>(ARTICLES);
+        articles.add(article(29, "서울대 2028 전형, 수시 문은 넓히고 정시는 학생부를 더 봅니다", "서울대는 추천 인원을 늘립니다.", "서울대 경영학과 모집 이야기"));
+
+        // when
+        var hits = AdmissionsArticleSearch.find(articles, question, List.of()).hits();
+
+        // then
+        if (expected == 0) assertThat(hits).isEmpty();
+        else assertThat(hits.getFirst().article().getArticleId()).isEqualTo(expected);
+    }
 }

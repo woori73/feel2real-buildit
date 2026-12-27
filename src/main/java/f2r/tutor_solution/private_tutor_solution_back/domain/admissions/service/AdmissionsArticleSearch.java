@@ -131,13 +131,36 @@ final class AdmissionsArticleSearch {
         }
         double best = java.util.Arrays.stream(total).max().orElse(0);
         double allWeights = weights;
+        java.util.function.Predicate<AdmissionsArticle> related = aboutNamedUniversity(q, terms);
         List<Hit> hits = java.util.stream.IntStream.range(0, n).boxed()
-                .filter(i -> total[i] >= MIN_SCORE && total[i] >= best * KEEP)
+                .filter(i -> total[i] >= MIN_SCORE && total[i] >= best * KEEP && related.test(published.get(i)))
                 .sorted(Comparator.comparingDouble((Integer i) -> -total[i]))
                 .limit(LIMIT)
                 .map(i -> new Hit(published.get(i), bodies.get(i), total[i], head[i] >= allWeights * MIN_HEAD_SHARE))
                 .toList();
         return new Found(hits, terms);
+    }
+
+    /** 특정 대학 이름("서울대")이 아닌 대학 종류. */
+    private static final java.util.Set<String> NOT_A_UNIVERSITY = java.util.Set.of("사범대", "간호대", "국립대", "거점국립대", "전문대", "지방대", "의과대", "치과대", "한의대", "이공계대");
+    private static final java.util.regex.Pattern UNIVERSITY = java.util.regex.Pattern.compile("[가-힣]{2,}대(학교)?");
+    private static final java.util.regex.Pattern YEAR = java.util.regex.Pattern.compile("20\\d\\d");
+
+    /**
+     * 대학을 말한 질문이면 제목이 그 대학(물은 학년도와 어긋나지 않는 글)이나 질문 주제를 담은 글만 고른다.
+     * "서울대 2027 경영학과 모집 정보"에 다른 이야기인 추가합격 글이 참고로 붙지 않게 한다.
+     */
+    private static java.util.function.Predicate<AdmissionsArticle> aboutNamedUniversity(String question, List<String> terms) {
+        List<String> names = terms.stream().filter(t -> UNIVERSITY.matcher(t).matches() && !NOT_A_UNIVERSITY.contains(t))
+                .map(t -> t.endsWith("대학교") ? t.substring(0, t.length() - 2) : t).toList();
+        if (names.isEmpty()) return a -> true;
+        List<String> topic = terms.stream().filter(t -> !UNIVERSITY.matcher(t).matches() && !t.startsWith("모집")).map(AdmissionsArticleSearch::compact).toList();
+        List<String> years = YEAR.matcher(question).results().map(java.util.regex.MatchResult::group).toList();
+        return a -> {
+            String title = compact(a.getTitle());
+            boolean otherYear = !years.isEmpty() && YEAR.matcher(title).find() && years.stream().noneMatch(title::contains);
+            return !otherYear && names.stream().anyMatch(title::contains) || topic.stream().anyMatch(title::contains);
+        };
     }
 
     private static String compact(String s) {
