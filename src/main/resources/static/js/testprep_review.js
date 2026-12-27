@@ -27,17 +27,21 @@
   }
 
   // 고쳐 쓴 답을 다시 채점한다. 처음 점수는 그대로 두고 아래에 새 결과를 보여 준다.
+  let wallet = null;
   async function rewrite(btn, attemptId) {
     const card = btn.closest('[data-ai]'), out = card.querySelector('[data-rewrite-result]');
     const area = card.querySelector('textarea');
     if (area.hidden) {
       const own = btn.closest('.review-item').querySelector('[data-own]');
-      area.value = own ? own.textContent : ''; area.hidden = false; area.focus(); btn.textContent = '다시 채점받기';
+      area.value = own ? own.textContent : ''; area.hidden = false; area.focus();
+      btn.disabled = true;
+      try { wallet = await TP.api(TP.attemptsApi().replace(/attempts$/, 'points')); } catch (e) { out.textContent = e.message; }
+      btn.disabled = false; btn.textContent = TP.rewriteLabel(wallet);
       return;
     }
     btn.disabled = true; out.textContent = '채점 중… 20초쯤 걸립니다.';
     try {
-      const ai = await TP.api(TP.attemptsApi() + '/' + attemptId + '/rewrite/' + card.dataset.ai, { method: 'POST', body: JSON.stringify({ text: area.value }) });
+      const ai = await TP.api(TP.attemptsApi() + '/' + attemptId + '/rewrite/' + card.dataset.ai, { method: 'POST', body: JSON.stringify({ text: area.value, price: wallet && wallet.rewrite || null }) });
       out.innerHTML = '<strong>고친 글</strong>' + TP.aiScoreHtml(ai, false);
     } catch (e) { out.textContent = e.message; }
     btn.disabled = false;
@@ -92,9 +96,10 @@
       // TOEIC: 영역별 추정 점수(5~495)와 정답 수. ETS 환산표가 아니라 F2R 내부 추정치다.
       document.getElementById('rv-score').innerHTML =
         '<div class="stat-row">'
-        + '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>'
-        + (rv.sections || []).map(s => '<div class="stat"><b>' + TP.esc(TP.scaledText(s.scaled, null)) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
-        + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>';
+        + (rv.totalScaled == null ? '<div class="stat"><b>' + TP.correctCountText(rv.sections) + '</b><span>correct<span class="ko">맞힌 개수(추정 점수 없음)</span></span></div>'
+          : '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>')
+        + (rv.sections || []).map(s => '<div class="stat"><b>' + (s.scaled == null ? s.accuracy + '%' : TP.esc(TP.scaledText(s.scaled, null))) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
+        + '</div>' + (rv.totalScaled == null ? '' : '<p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>');
     } else if (rv.kind === 'PREHIGH') {
       // 예비고1 모의고사: 맞힌 문항 수만(토플 밴드 칸·문구 없음).
       document.getElementById('rv-score').innerHTML = TP.preHighScoreHtml(rv);

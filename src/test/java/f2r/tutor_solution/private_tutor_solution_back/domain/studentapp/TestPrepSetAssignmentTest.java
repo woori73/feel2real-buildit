@@ -129,7 +129,8 @@ class TestPrepSetAssignmentTest {
     when(questions.countByExamId(70L)).thenReturn(20L);
     var app = new StudentExamAppService(codes, studentAssignments, mock(StudentExamResultRepository.class),
         mock(TestPrepService.class), exams, questions, mock(TpAttemptRepository.class), mock(EasyLessonRecordService.class),
-        students, new ObjectMapper(), mock(ExamAssignments.class));
+        students, new ObjectMapper(), mock(ExamAssignments.class),
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints.class));
 
     // when
     var me = app.me(StudentAppPrincipals.of(code));

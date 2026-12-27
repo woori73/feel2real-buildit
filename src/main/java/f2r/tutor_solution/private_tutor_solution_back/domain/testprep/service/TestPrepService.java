@@ -332,8 +332,8 @@ public class TestPrepService {
         // 삼항식에 int와 null을 섞으면 언박싱 NPE가 나므로 Integer로 나눠 정한다.
         Integer scaled = null;
         Integer scaleMax = null;
-        // 오답만 다시 풀기(부분 응시)는 몇 문항만 푼 것이라 SAT·TOEIC 추정 점수를 내지 않고 정답 수만 남긴다.
-        boolean partial = attempt.getQuestionIdsJson() != null;
+        // 오답만 다시 풀기(부분 응시)와 토익 10문제 연습은 몇 문항만 푼 것이라 SAT·TOEIC 추정 점수를 내지 않고 정답 수만 남긴다.
+        boolean partial = attempt.getQuestionIdsJson() != null || isToeicDrill(exam.getExamCode());
         if (sat) {
           scaled = satSectionScaled(partial, agg[1], agg[0]);
           scaleMax = partial ? null : 800;
@@ -759,6 +759,11 @@ public class TestPrepService {
       sec += "LISTENING".equals(q.getSection()) ? listeningEach : ToeicFocus.READING_SEC_PER_QUESTION;
     }
     return (int) Math.max(60, (long) Math.ceil(sec / 60.0) * 60);
+  }
+
+  /** 토익 10문제 연습(TP-TOEIC-DRILL-nn): 문항이 적어 추정 점수를 내지 않고 맞힌 개수만 보여 준다. */
+  public static boolean isToeicDrill(String examCode) {
+    return examCode != null && examCode.startsWith("TP-TOEIC-DRILL-");
   }
 
   static String disclaimerFor(String kind) {

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKey;
 import f2r.tutor_solution.private_tutor_solution_back.domain.codivault.ServiceKeys;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AiFix;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.ClaudeCodiChatEngine;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -51,11 +52,14 @@ class ToeflGrader {
   private final String model;
   private final Listener listener;
 
+  /** 운영은 전체 스위치(anthropic.enabled)가 꺼져 있고 코디 전용 열쇠만 켜져 있다. 학생 코디와 같은 열쇠를 쓴다. */
   @Autowired
   ToeflGrader(@Value("${anthropic.enabled:false}") boolean enabled,
+      @Value("${buildit.codi-chat.dedicated:false}") boolean dedicated,
+      @Value("${buildit.codi-chat.key-file:}") String keyFile,
       @Value("${testprep.ai-score.model:claude-sonnet-5-6}") String model,
       @Value("${testprep.ai-score.listen-model:gemini-3.5-flash}") String listenModel) {
-    this(enabled ? ClaudeClients.fromEnv() : null, model, speech -> listen(listenModel, speech));
+    this(dedicated ? ClaudeCodiChatEngine.dedicatedClient(keyFile) : enabled ? ClaudeClients.fromEnv() : null, model, speech -> listen(listenModel, speech));
   }
 
   ToeflGrader(AnthropicClient client, String model, Listener listener) {

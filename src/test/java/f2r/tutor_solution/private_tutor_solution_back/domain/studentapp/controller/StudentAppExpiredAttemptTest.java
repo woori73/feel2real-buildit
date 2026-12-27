@@ -20,7 +20,7 @@ import org.springframework.http.HttpStatus;
 class StudentAppExpiredAttemptTest {
 
   private final StudentExamAppService app = mock(StudentExamAppService.class);
-  private final StudentAppController controller = new StudentAppController(null, app, null, null, null, null, null);
+  private final StudentAppController controller = new StudentAppController(null, app, null, null, null, null, null, null);
   private final AuthenticatedPrincipal p = new AuthenticatedPrincipal(-7L, "app:3", StudentAppPrincipals.ROLE, null);
 
   @Test

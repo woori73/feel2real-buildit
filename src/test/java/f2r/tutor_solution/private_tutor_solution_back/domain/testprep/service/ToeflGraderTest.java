@@ -43,6 +43,19 @@ class ToeflGraderTest {
   }
 
   @Test
+  @DisplayName("전체 스위치가 꺼져 있어도 코디 전용 열쇠가 있으면 채점할 수 있다(운영 설정)")
+  void worksWithTheCodiKey(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    // given: 운영처럼 anthropic.enabled=false, 코디 전용 열쇠 파일만 있다
+    var key = java.nio.file.Files.writeString(dir.resolve("key"), "test-key");
+    // when
+    var on = new ToeflGrader(false, true, key.toString(), "m", "l");
+    var off = new ToeflGrader(false, false, "", "m", "l");
+    // then
+    assertThat(on.available()).isTrue();
+    assertThat(off.available()).isFalse();
+  }
+
+  @Test
   @DisplayName("따라 말하기는 들은 글을 원래 문장과 견주어 AI 채점 없이 점수를 낸다")
   void repeatIsScoredByWords() throws Exception {
     // given: 관사 하나를 빼고 말한 녹음

@@ -253,6 +253,7 @@ public class WorksheetQuestionBank {
   static String tpGroup(String source, TpExam e) {
     if (IBT.equals(source)) return "VOCAB".equals(e.getKind()) ? "iBT 어휘 퀴즈" : "iBT 모의고사";
     if (SAT.equals(source)) return "Digital SAT";
+    if (f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService.isToeicDrill(e.getExamCode())) return "TOEIC 단어·문법 연습";
     return e.getExamCode() != null && e.getExamCode().contains("-RC-") ? "TOEIC 독해 연습" : "TOEIC 실전";
   }
 

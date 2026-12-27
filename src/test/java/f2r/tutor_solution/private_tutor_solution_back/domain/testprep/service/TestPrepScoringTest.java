@@ -108,6 +108,16 @@ class TestPrepScoringTest {
   }
 
   @Test
+  @DisplayName("given 토익 시험 코드, when isToeicDrill이면 10문제 연습만 참이고 실전·읽기 세트는 거짓이다")
+  void onlyDrillCodesSkipEstimate() {
+    // given / when / then
+    assertThat(TestPrepService.isToeicDrill("TP-TOEIC-DRILL-01")).isTrue();
+    assertThat(TestPrepService.isToeicDrill("TP-TOEIC-RC-01")).isFalse();
+    assertThat(TestPrepService.isToeicDrill("TP-TOEIC-FULL-01")).isFalse();
+    assertThat(TestPrepService.isToeicDrill(null)).isFalse();
+  }
+
+  @Test
   @DisplayName("given SAT 오답만 다시 풀기(부분 응시), when satSectionScaled면 추정 점수를 내지 않고(null) 전체 응시는 그대로 낸다")
   void satPartialAttemptHasNoEstimate() {
     // given — 틀린 2문항만 다시 풀어 모두 맞힌 경우

@@ -64,7 +64,7 @@ public class TestPrepDtos {
 
   public record AiFix(String from, String to, String why) {}
 
-  public record RewriteRequest(String text) {}
+  public record RewriteRequest(String text, Integer price) {}
 
   public record ReviewItem(
       Long questionId, String section, String taskType, String prompt, String bodyText,

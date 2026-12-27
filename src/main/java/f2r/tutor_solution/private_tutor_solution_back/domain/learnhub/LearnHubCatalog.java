@@ -260,7 +260,10 @@ public class LearnHubCatalog {
   // ── TOEIC: 파트·유형별로 묶고 Part 5·6 어휘·어법을 맨 위에 ──────────────────────────────
 
   Tab toeic() {
-    List<ExamListItem> sets = published(TestPrepService.KIND_TOEIC);
+    List<ExamListItem> all = published(TestPrepService.KIND_TOEIC);
+    // 10문제 연습은 실전 세트·유형별 묶음에 섞지 않고 따로 보여 준다.
+    List<ExamListItem> drills = all.stream().filter(e -> TestPrepService.isToeicDrill(e.examCode())).toList();
+    List<ExamListItem> sets = all.stream().filter(e -> !TestPrepService.isToeicDrill(e.examCode())).toList();
     // 세트 → 파트(task_type) → 유형(해설 꼬리표) → 문항 수
     Map<Long, Map<String, Map<String, Integer>>> bySet = new HashMap<>();
     Map<Long, Map<String, Integer>> lastPart = new HashMap<>(); // 세트 → Part 7 끝부분(176~200번) 유형별 문항 수
@@ -276,6 +279,10 @@ public class LearnHubCatalog {
       }
     }
     List<Section> sections = new ArrayList<>();
+    if (!drills.isEmpty()) {
+      sections.add(new Section("toeic-drill", "단어·문법 10문제 연습", "최근 후기에 나온 단어와 문법을 새 문장으로 익힙니다. 점수 없이 맞힌 개수와 해설을 봅니다.",
+          null, null, false, examRows(drills, RUN_TP, true), null));
+    }
     sections.add(focusSets(sets, bySet));
     sections.add(part7Last(sets, lastPart));
     sections.add(focusTypes(sets, bySet, "TOEIC_P5", "Part 5 유형별로 골라 풀기", "틀리기 쉬운 유형만 모아 풉니다. 단추의 숫자는 그 세트에 든 문항 수입니다."));

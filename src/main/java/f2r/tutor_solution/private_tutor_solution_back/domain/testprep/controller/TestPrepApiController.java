@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints.Wallet;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ToeflAiScores;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.*;
@@ -18,6 +20,7 @@ public class TestPrepApiController {
 
   private final TestPrepService testPrepService;
   private final ToeflAiScores toeflScores;
+  private final OpenExamPoints points;
 
   @GetMapping("/exams")
   public List<ExamListItem> exams(@RequestParam(required = false) String kind) {
@@ -61,7 +64,16 @@ public class TestPrepApiController {
   @PostMapping("/attempts/{attemptId}/rewrite/{questionId}")
   public AiScore rewrite(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @PathVariable Long attemptId, @PathVariable Long questionId, @RequestBody RewriteRequest req) {
-    return toeflScores.rewrite(testPrepService.review(principal, attemptId), questionId, req.text());
+    points.requireRewrite(principal, req.price());
+    AiScore score = toeflScores.rewrite(testPrepService.review(principal, attemptId), questionId, req.text());
+    points.chargeRewrite(principal);
+    return score;
+  }
+
+  /** 쓰기를 고쳐 다시 채점받는 값과 남은 포인트. */
+  @GetMapping("/points")
+  public Wallet points(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
+    return points.wallet(principal);
   }
 
   @GetMapping("/attempts")
@@ -72,5 +84,12 @@ public class TestPrepApiController {
   @GetMapping("/learning")
   public LearningView learning(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
     return testPrepService.learning(principal);
+  }
+
+  /** 거절한 까닭(포인트 부족·배정 안 됨 등)을 화면에 그대로 보여 준다. */
+  @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+  public ResponseEntity<java.util.Map<String, Object>> refused(org.springframework.web.server.ResponseStatusException e) {
+    return ResponseEntity.status(e.getStatusCode())
+        .body(java.util.Map.of("message", e.getReason() == null ? "열지 못했습니다. 화면을 새로 고쳐 주세요." : e.getReason()));
   }
 }
