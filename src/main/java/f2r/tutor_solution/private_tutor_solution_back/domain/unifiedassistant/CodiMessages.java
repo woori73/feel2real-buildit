@@ -592,7 +592,7 @@ class CodiMessages implements AutoCloseable {
         if (turn != null && !stop.equals(BetaStopReason.REFUSAL)) {
           var groups = turn.takeGradingPhotos();
           if (!groups.isEmpty()) {
-            params = withGradingImages(params.toBuilder().addMessage(response.toParam()).build(), groups, model);
+            params = withGradingImages(params.toBuilder().addMessage(sendBack(response)).build(), groups, model);
             text.setLength(0);
             continued = true;
             continue;
@@ -622,7 +622,7 @@ class CodiMessages implements AutoCloseable {
             // 값이 맞지 않으면(방 이름 없음·연락처·학원 자료 포함 등) 모델이 걸린 말을 보고 다시 쓰거나 원장에게 묻게 한다. 기기에는 아무것도 넘기지 않는다.
             var result = BetaToolResultBlockParam.builder().toolUseId(use.id()).isError(true)
                 .content(rejected.getMessage()).build();
-            params = params.toBuilder().addMessage(response.toParam())
+            params = params.toBuilder().addMessage(sendBack(response))
                 .addUserMessageOfBetaContentBlockParams(List.of(BetaContentBlockParam.ofToolResult(result))).build();
             text.setLength(0);
             continued = true;
@@ -631,7 +631,7 @@ class CodiMessages implements AutoCloseable {
         }
         if (!stop.equals(BetaStopReason.PAUSE_TURN) && !stop.equals(BetaStopReason.MAX_TOKENS))
           throw new Incomplete("stop_" + stop.asString());
-        var next = params.toBuilder().addMessage(response.toParam());
+        var next = params.toBuilder().addMessage(sendBack(response));
         if (stop.equals(BetaStopReason.MAX_TOKENS)) next.addUserMessage("앞 답변이 끊긴 곳부터 이어 주세요.");
         params = next.build();
         continued = true;
@@ -656,6 +656,17 @@ class CodiMessages implements AutoCloseable {
       throw new ModelFailure("incomplete_response", turn != null, call,
           e instanceof Incomplete incomplete ? incomplete.kind : null, null, e);
     }
+  }
+
+  /** 이어서 물을 때 되돌려 보내는 앞 답. 값이 없는 도구 호출은 스트림에서 input이 빠진 채 모여 그대로 보내면 거절되므로 빈 값 {}을 채운다. */
+  static BetaMessageParam sendBack(BetaMessage response) {
+    java.util.function.UnaryOperator<com.anthropic.core.JsonValue> filled =
+        input -> com.anthropic.core.JsonValue.from(CodiPhonePlanner.args(input));
+    return response.toBuilder().content(response.content().stream().map(block ->
+        block.toolUse().map(use -> BetaContentBlock.ofToolUse(use.toBuilder().input(filled.apply(use._input())).build()))
+            .or(() -> block.mcpToolUse().map(use -> BetaContentBlock.ofMcpToolUse(use.toBuilder().input(filled.apply(use._input())).build())))
+            .or(() -> block.serverToolUse().map(use -> BetaContentBlock.ofServerToolUse(use.toBuilder().input(filled.apply(use._input())).build())))
+            .orElse(block)).toList()).build().toParam();
   }
 
   /** 코디 시험지 한 문제(CodiExam). 실제 코디와 같은 시스템 글·도구 정의를 쓰고, 도구 결과는 desk가 준다. */
@@ -694,11 +705,7 @@ class CodiMessages implements AutoCloseable {
         results.add(BetaContentBlockParam.ofToolResult(
             BetaToolResultBlockParam.builder().toolUseId(use.id()).content(desk.result(use.name(), args)).build()));
       }
-      // 값이 없는 도구 호출은 스트림에서 input이 빠진 채 모여, 그대로 되돌리면 거절된다. 빈 값 {}을 채운다.
-      var said = response.toBuilder().content(response.content().stream().map(block -> block.toolUse()
-          .map(use -> BetaContentBlock.ofToolUse(use.toBuilder()
-              .input(com.anthropic.core.JsonValue.from(CodiPhonePlanner.args(use._input()))).build())).orElse(block)).toList()).build();
-      params = params.toBuilder().addMessage(said.toParam()).addUserMessageOfBetaContentBlockParams(results).build();
+      params = params.toBuilder().addMessage(sendBack(response)).addUserMessageOfBetaContentBlockParams(results).build();
     }
     return new CodiExam.Solved(calls, text, tokens, (System.nanoTime() - began) / 1_000_000);
   }
