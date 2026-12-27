@@ -149,7 +149,7 @@ test('given SAT 전체·부분 응시와 TOEIC 부분 응시 기록, when 내 �
   // when
   await p.run('testprep_scores.js');
   // then
-  const cells = p.el('score-list').innerHTML.split('<tr>').slice(2).map(r => r.split('<td>')[5].split('</td>')[0]);
+  const cells = p.el('score-list').innerHTML.split('<tr>').slice(2).map(r => r.split('<td>')[6].split('</td>')[0]);
   assert.strictEqual(cells[0], '<strong>1330</strong> <span style="font-size:12px;color:var(--muted)">/ 1600 est.</span>');
   assert.strictEqual(cells[1], '<strong>3 / 3</strong> <span style="font-size:12px;color:var(--muted)">correct</span>');
   assert.strictEqual(cells[2], '—'); // TOEIC 부분 응시는 기존 표기 그대로

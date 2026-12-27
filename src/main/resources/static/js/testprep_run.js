@@ -14,6 +14,7 @@
   let deadlineEpoch = 0;
   let timerId = null;
   let submitting = false;
+  let closing = false; // 시간이 다 되어 마지막 답을 저장하고 있는 중
   let korean = false; // 한국어 응시 화면(TP.isKoreanRun) — 예비고1·내신 시험이거나 재원생 앱
   let L = TP.RUN_LABELS.en;
 
@@ -70,9 +71,9 @@
       const s = String(left % 60).padStart(2, '0');
       el.textContent = m + ':' + s;
       el.classList.toggle('low', left <= 120);
-      if (left <= 0 && !submitting) {
-        submitting = true;
-        flushDirty().then(() => doSubmit(true)).catch(() => {});
+      if (left <= 0 && !submitting && !closing) {
+        closing = true; // 녹음을 끝내고 마지막 답까지 저장한 다음에 제출한다.
+        stopRecording().then(flushDirty).then(() => { submitting = true; return doSubmit(true); }).catch(() => {}).then(() => { closing = false; });
       }
     };
     tick();
@@ -195,6 +196,7 @@
     const group = groups[gi];
     if (!group) return;
     TP.stopSpeech(); // 문항·탭을 옮기면 앞 문항의 음성을 멈춘다.
+    stopRecording(); // 녹음 중이면 여기서 끝내고 그 문항의 답으로 저장한다.
     stage.innerHTML = (group.questions.length > 1 ? groupHtml(group) : singleHtml(group.questions[0]))
       + '<div class="q-pager"><button class="btn btn-outline" id="prev"' + (gi === 0 ? ' disabled' : '') + '>' + TP.esc(L.prev) + '</button>'
       + '<button class="btn btn-primary" id="next">' + TP.esc(gi === groups.length - 1 ? L.reviewSubmit : L.next) + '</button></div>';
@@ -286,47 +288,77 @@
     return Array.from(sbox.querySelectorAll('.chip')).map(c => c.dataset.placed).join(' ');
   }
 
+  // 지금 하고 있는 녹음. 문항을 옮기거나 제출할 때 이것으로 끝내고, 저장될 때까지 기다린다.
+  let activeRecording = null;
+  function stopRecording() { return activeRecording ? activeRecording.stop() : Promise.resolve(); }
+
   function bindRecorder(q, btn) {
     const state = document.getElementById('rec-state');
-    let rec = null, chunks = [], recording = false;
+    const player = document.getElementById('playback');
+    let mine = null, asking = false;
     if (!navigator.mediaDevices || !window.MediaRecorder) {
       state.textContent = 'Recording is not supported in this browser — ask your tutor about alternatives.';
       btn.disabled = true; return;
     }
     btn.addEventListener('click', async () => {
-      if (!recording) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          chunks = [];
-          rec = new MediaRecorder(stream);
-          rec.ondataavailable = e => chunks.push(e.data);
-          rec.onstop = async () => {
-            stream.getTracks().forEach(t => t.stop());
-            recording = false;
-            btn.textContent = '● 녹음 시작 · Record';
-            state.textContent = 'Saving… / 저장 중';
-            const blob = await TP.speechBlob(new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] }));
-            if (blob.size > 3_000_000) { state.textContent = 'Recording too long (>90s?) — please re-record shorter.'; return; }
-            const reader = new FileReader();
-            reader.onload = () => {
-              setAnswer(q.questionId, reader.result);
-              const a = document.getElementById('playback');
-              a.src = reader.result; a.hidden = false;
-              state.textContent = 'Saved ✓ 저장됨';
-            };
-            reader.readAsDataURL(blob);
-          };
-          rec.start();
-          recording = true;
-          btn.textContent = '■ 녹음 끝내기 · Stop';
-          state.textContent = '녹음 중… (최대 90초)';
-          setTimeout(() => { if (recording) rec.stop(); }, 90000);
-        } catch (e) { state.textContent = 'Microphone permission denied.'; }
-      } else {
-        recording = false;
-        btn.textContent = '● 녹음 시작 · Record';
-        rec.stop();
+      if (mine) { mine.stop(); return; }
+      if (asking) return;
+      asking = true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (btn.isConnected === false) { stream.getTracks().forEach(t => t.stop()); return; } // 허용을 누르기 전에 다른 문항으로 갔다.
+        TP.stopSpeech(); // 문제 소리가 녹음에 섞이지 않게 한다.
+        mine = startRecording(q, stream, btn, state, player, () => { mine = null; });
+      } catch (e) {
+        state.textContent = '마이크를 쓸 수 없습니다. 화면에 떠 있는 다른 앱을 닫고 다시 눌러 「허용」을 골라 주세요. · Microphone permission denied.';
+      } finally { asking = false; }
+    });
+  }
+
+  function startRecording(q, stream, btn, state, player, ended) {
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    let saved, clock = 0, sec = 0;
+    const done = new Promise(resolve => { saved = resolve; });
+    const me = { stop() { if (rec.state !== 'inactive') rec.stop(); return done; } };
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = async () => {
+      clearInterval(clock);
+      stream.getTracks().forEach(t => t.stop());
+      btn.textContent = '● 다시 녹음 · Record again';
+      btn.classList.remove('rec-on');
+      state.textContent = 'Saving… / 저장 중';
+      ended();
+      try {
+        const blob = await TP.speechBlob(new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] }));
+        if (blob.size > 3_000_000) { state.textContent = 'Recording too long (>90s?) — please re-record shorter.'; return; }
+        const data = await dataUrl(blob);
+        setAnswer(q.questionId, data);
+        player.src = data; player.hidden = false;
+        state.textContent = 'Saved ✓ 저장됨';
+      } catch (e) {
+        state.textContent = '녹음을 저장하지 못했습니다. 다시 녹음해 주세요.';
+      } finally {
+        if (activeRecording === me) activeRecording = null;
+        saved();
       }
+    };
+    rec.start();
+    activeRecording = me;
+    btn.textContent = '■ 녹음 끝내기 · Stop';
+    btn.classList.add('rec-on');
+    const show = () => { state.textContent = '녹음 중 ' + sec + '초 · 다 말했으면 「■ 녹음 끝내기」를 누르세요 (최대 90초)'; };
+    show();
+    clock = setInterval(() => { sec += 1; if (sec >= 90) me.stop(); else show(); }, 1000);
+    return me;
+  }
+
+  function dataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
     });
   }
 
@@ -373,6 +405,7 @@
 
   async function submitFlow() {
     submitting = false;
+    await stopRecording(); // 녹음 중에 바로 제출해도 그 답이 빠지지 않는다.
     await flushDirty();
     const unanswered = questions.filter(q => !answers[q.questionId]).length;
     if (unanswered > 0 && !confirm(unanswered + ' question(s) are unanswered. Submit anyway?\n\n미답변 문항이 ' + unanswered + '개 있습니다. 그래도 제출할까요?')) { submitting = false; return; }
@@ -400,7 +433,7 @@
       <div class="q-type">${auto ? 'Auto-submitted at time limit' : 'Submitted'}</div>
       <div class="band-big">${card.overallBand != null ? 'Band ' + card.overallBand : 'No auto score'}</div>
       <p class="lead">overall internal estimate${card.accuracy != null ? ' · accuracy ' + card.accuracy + '%' : ''}<span class="ko">종합 내부 추정치${card.accuracy != null ? ' · 정답률 ' + card.accuracy + '%' : ''}</span></p>
-      <table class="tp" style="margin:16px 0"><tr><th>Section<span class="ko">영역</span></th><th>Band<span class="ko">밴드</span></th><th>Accuracy<span class="ko">정답률</span></th><th>Auto-scored<span class="ko">자동 채점</span></th></tr>${rows}</table>
+      <div class="table-scroll" style="margin:16px 0"><table class="tp"><tr><th>Section<span class="ko">영역</span></th><th>Band<span class="ko">밴드</span></th><th>Accuracy<span class="ko">정답률</span></th><th>Auto-scored<span class="ko">자동 채점</span></th></tr>${rows}</table></div>
       <p class="disclaimer" style="display:inline-block">${TP.esc(card.bandDisclaimer)}<span class="ko" style="color:#7a5300">TestPrep 내부 밴드 추정치 — 공식 ETS TOEFL iBT 점수가 아닙니다.</span></p>
       ${card.kind === 'PRACTICE' ? '<p class="lead">Writing and speaking scores will appear on the review page.<span class="ko">쓰기·말하기 점수와 첨삭은 해설 화면에 채점되는 대로 나타납니다.</span></p>' : ''}
       <div style="margin-top:16px;display:flex;gap:10px;justify-content:center">

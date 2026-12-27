@@ -108,6 +108,15 @@
     const base = kind === 'SAT' ? (app ? '/naesintest/app/sat-run' : '/testprep/sat/run') : (app ? '/naesintest/app/tp-run' : '/testprep/run');
     return base + '?attempt=' + encodeURIComponent(attemptId);
   };
+  // 해설 맨 위 「쓰기·말하기 점수 보기」: 채점받는 문항으로 바로 간다(틀린 문항 이동 막대에는 이 문항들이 없다).
+  TP.openJumpHtml = function (items) {
+    const open = (items || []).filter(it => it.ai);
+    if (!open.length) return '';
+    const NAMES = { WRITE_EMAIL: '이메일 쓰기', WRITE_DISCUSSION: '토론 글쓰기', SPEAK_REPEAT: '따라 말하기', SPEAK_INTERVIEW: '인터뷰' };
+    return '<div class="open-jump"><strong>쓰기·말하기 점수 보기</strong>' + open.map(it => '<button type="button" class="btn btn-outline btn-sm" data-open-jump="' + TP.esc(it.questionId) + '">'
+      + TP.esc(it.orderNo) + '번 ' + TP.esc(NAMES[it.taskType] || '') + '</button>').join('') + '</div>';
+  };
+
   // 예전 해설 앞머리의 「자동 채점 없음(…)」은 이제 맞지 않아 보여 주지 않는다.
   TP.withoutManualNote = function (text) {
     return String(text || '').replace(/^자동 채점 없음\([^)]*\)\.?\s*/, '');

@@ -79,7 +79,9 @@ class ToeflGrader {
     var r = ToeflRepeatScore.score(sentence, heard);
     var fix = new ArrayList<AiFix>();
     if (!r.missed().isEmpty()) fix.add(new AiFix("", String.join(", ", r.missed()), "빠졌거나 다르게 말한 낱말입니다."));
-    if (!r.added().isEmpty()) fix.add(new AiFix(String.join(", ", r.added()), "", "원래 문장에 없는 낱말입니다."));
+    if (r.added().size() > ToeflRepeatScore.words(sentence).size()) {
+      fix.add(new AiFix("", "한 번만 따라 말하고 바로 「녹음 끝내기」 누르기", "문장보다 훨씬 길게 녹음되어 다른 말까지 점수에 들어갔습니다."));
+    } else if (!r.added().isEmpty()) fix.add(new AiFix(String.join(", ", r.added()), "", "원래 문장에 없는 낱말입니다."));
     String why = switch (r.score()) {
       case 5 -> "문장을 그대로 따라 했습니다.";
       case 4 -> "뜻은 그대로인데 작은 차이가 있습니다.";

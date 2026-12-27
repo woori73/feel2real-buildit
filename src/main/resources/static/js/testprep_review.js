@@ -180,8 +180,11 @@
           : isToeic ? '<a class="btn btn-primary" href="/testprep/toeic">Back to TOEIC</a>' : '<a class="btn btn-primary" href="/testprep/learning">Practice wrong words again</a>')
           + '<a class="btn btn-outline" href="/testprep/scores">Back to My Scores</a>')
       + '</div>';
+    const jump = TP.openJumpHtml(rv.items);
+    if (jump) box.insertAdjacentHTML('afterbegin', jump);
     followScores(rv, aiHtml, drawBands, () => TP.api(ExamCheck.reviewApi(TP.attemptsApi() + '/' + id + '/review')));
-    box.onclick = e => { const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id); };
+    box.onclick = e => { const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
+      const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
     ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
   }
   boot();
