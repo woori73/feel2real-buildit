@@ -427,8 +427,9 @@ public class StudentCodiService {
     }
     if (similar) {
       requireFeature(me, "STUDY");
-      if (history == null || history.isEmpty()) throw new IllegalArgumentException("먼저 문제를 찍어서 풀어 줘. 그다음 비슷한 문제를 낼게.");
-      question = StudentCodiPractice.MAKE;
+      boolean byType = !StudentCodiBriefing.blank(text);
+      if (!byType && (history == null || history.isEmpty())) throw new IllegalArgumentException("먼저 문제를 찍어서 풀어 줘. 그다음 비슷한 문제를 낼게.");
+      question = byType ? StudentCodiPractice.makeFor(text) : StudentCodiPractice.MAKE;
     }
     StudentCodiPrompt.Photo image = null;
     if (deep || (coach || coachDeep) && photo != null && photo.length > 0) {

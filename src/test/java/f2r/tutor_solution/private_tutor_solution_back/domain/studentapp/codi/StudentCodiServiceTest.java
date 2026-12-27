@@ -334,6 +334,20 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 내 거울의 약한 유형 when 비슷한 문제 then 푼 문제 없이 그 유형으로 만들고 정답을 다시 확인한다")
+  void similarFromWeakType() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(reply(StudentCodiPracticeTest.MADE)).thenReturn(reply("{\"answers\":[\"2\",\"4\",\"1\"]}"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, "영어 「가주어」 (고1)", List.of(), null);
+    // then
+    assertThat(answer.text()).contains("비슷한 문제 2개");
+    verify(models).reply(any(), any(), org.mockito.ArgumentMatchers.contains("영어 「가주어」 (고1)"), any(), any(), any(), any());
+  }
+
+  @Test
   @DisplayName("given 푼 문제 없이 when 비슷한 문제 then 모델을 부르지 않고 먼저 찍으라고 한다")
   void similarNeedsSolvedProblem() {
     // given

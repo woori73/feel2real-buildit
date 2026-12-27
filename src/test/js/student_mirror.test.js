@@ -51,8 +51,7 @@ test('추정 점은 마지막 점과 이어지고 추정이 없으면 선도 없
 
 test('비슷한 문제에는 유형 이름만 보낸다', () => {
   // given·when
-  const turns = X.practiceTurns({ subject: '영어', tag: '관계대명사 what' }, '고1');
+  const type = X.practiceType({ subject: '영어', tag: '관계대명사 what' }, '고1');
   // then
-  assert.strictEqual(turns.length, 1);
-  assert.match(turns[0].q, /영어 「관계대명사 what」 \(고1\)/);
+  assert.strictEqual(type, '영어 「관계대명사 what」 (고1)');
 });

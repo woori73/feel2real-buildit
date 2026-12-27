@@ -33,11 +33,8 @@
       return due.length === 1 ? '「' + due[0].tag + '」 다시 볼 날이야' : '다시 볼 유형 ' + due.length + '개';
     },
     HABIT: { GOOD: '잘 지키는 중', LOOK: '살펴볼 만함', CHANGE: '이번 주 하나만 바꿔 보기', NONE: '기록 모으는 중' },
-    /** 비슷한 문제를 만들 때 넘기는 앞 이야기. 시험 문제 원문 대신 유형 이름만 보낸다. */
-    practiceTurns(r, gradeName) {
-      return [{ q: '내가 시험에서 자주 틀리는 유형: ' + r.subject + ' 「' + r.tag + '」' + (gradeName ? ' (' + gradeName + ')' : ''),
-        a: '이 유형의 핵심을 먼저 확인하고, ' + (gradeName || '학생') + ' 수준에 맞는 「' + r.tag + '」 문제로 연습하자.' }];
-    },
+    /** 비슷한 문제를 만들 때 보내는 유형 이름. 시험 문제 원문은 보내지 않는다. */
+    practiceType(r, gradeName) { return r.subject + ' 「' + r.tag + '」' + (gradeName ? ' (' + gradeName + ')' : ''); },
     /** 그래프에 넣을 점. 추정 점은 마지막 실제 점과 점선으로 잇는다. */
     series(points, goal) {
       const labels = points.map(p => p.on.slice(5).replace('-', '/')), scores = points.map(p => p.score);
@@ -85,7 +82,7 @@
     return json;
   }
 
-  /** o: {price(비슷한 문제 값, 없으면 0), gradeName, practice(turns), onDue(유형들)} */
+  /** o: {price(비슷한 문제 값, 없으면 0), gradeName, practice(유형 이름), onDue(유형들)} */
   X.load = async function (o) {
     opts = o || opts;
     await take(await call(''));
@@ -265,7 +262,7 @@
       if (opts.practice) {
         const b = el('button', 'na-btn is-line sc-small', '비슷한 문제 3개' + (opts.price ? ' · ' + opts.price + '포인트' : ''));
         b.type = 'button';
-        b.addEventListener('click', () => opts.practice(X.practiceTurns(r, opts.gradeName)));
+        b.addEventListener('click', () => opts.practice(X.practiceType(r, opts.gradeName)));
         li.append(b);
       }
       return li;

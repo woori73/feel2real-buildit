@@ -1936,7 +1936,7 @@
       price: home.member ? 100 : 0,
       gradeName: SC.gradeName(home.grade),
       show: () => openView('mirror'),
-      practice: SC.featureOn(home, 'STUDY') ? turns => ask('SIMILAR_PRACTICE', null, null, null, turns) : null,
+      practice: SC.featureOn(home, 'STUDY') ? type => ask('SIMILAR_PRACTICE', type, null, null, []) : null,
       onDue: due => { $('scNowMirror').textContent = due.length ? StudentMirror.dueText(due) : ''; setNow({ mirror: due.length > 0 }); }
     }).catch(() => { /* 다음에 열 때 다시 읽는다 */ });
   }
