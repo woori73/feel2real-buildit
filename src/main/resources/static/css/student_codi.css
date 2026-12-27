@@ -103,6 +103,7 @@ a.sc-chip { text-decoration: none; }
 #scHome[data-on="records"] [data-tab]:not([data-tab="records"]),
 #scHome[data-on="chief"] [data-tab]:not([data-tab="chief"]),
 #scHome[data-on="order"] [data-tab]:not([data-tab="order"]),
+#scHome[data-on="mirror"] [data-tab]:not([data-tab="mirror"]),
 #scHome[data-on="more"] [data-tab]:not([data-tab="more"]) { display: none; }
 #scHome { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 
@@ -284,3 +285,30 @@ body.is-member .only-academy, body:not(.is-member) .only-member:not(.also-connec
 .sm-count input:checked + span { border-color: #2D6590; box-shadow: inset 0 0 0 1px #2D6590; background: #eaf2f7; }
 .sm-count input:focus-visible + span { outline: 3px solid #8fb0ff; outline-offset: 2px; }
 .sm-orders p { margin: 2px 0 8px; }
+
+/* 내 거울(2026-12-27) */
+.sc-mirror-goal { margin: 2px 0 12px; font-size: 1.5rem; font-weight: 700; }
+.sc-mirror-gap { margin: 10px 0 0; }
+.sc-mirror-due { margin: 10px 0 0; font-weight: 600; color: var(--na-accent); }
+.sc-mirror-meter { position: relative; height: 10px; border-radius: 5px; background: var(--na-accent-soft); }
+.sc-mirror-meter span { display: block; height: 100%; border-radius: 5px; background: var(--na-accent); }
+.sc-mirror-meter i { position: absolute; top: -4px; width: 3px; height: 18px; margin-left: -3px; border-radius: 2px; background: var(--na-ink); }
+.sc-mirror-list, .sc-mirror-table { list-style: none; margin: 0; padding: 0; }
+.sc-mirror-list > li { padding: 14px 0; border-top: 1px solid var(--na-line); }
+.sc-mirror-list > li:first-child { padding-top: 4px; border-top: 0; }
+.sc-mirror-list p { margin: 8px 0 0; }
+.sc-mirror-list .sc-small { margin-top: 10px; }
+.sc-mirror-list .sc-now-acts { gap: 16px; }
+.sc-mirror-list .sc-mirror-meter { margin-top: 12px; }
+#scMirrorCard .sc-now-acts, #scMirrorForm .sc-now-acts { margin-top: 16px; }
+#scMirrorCard .sc-now-acts { flex-wrap: wrap; }
+#scMirrorChartText { margin: 12px 0 0; }
+.sc-mirror-state { padding: 4px 10px; border-radius: 999px; background: var(--na-bg); color: var(--na-sub); font-size: .85rem; font-weight: 600; }
+.sc-mirror-state.is-good { background: #E6F4EC; color: #17653D; }
+.sc-mirror-state.is-look { background: var(--na-accent-soft); color: var(--na-accent); }
+.sc-mirror-state.is-change { background: #FFF4E5; color: #7A3E00; }
+.sc-mirror-state-line:not(:empty) { margin: 10px 0 0; color: var(--na-alert); }
+.sc-mirror-chart { position: relative; height: 200px; margin: 8px 0 12px; }
+.sc-mirror-table li { padding: 8px 0; flex-wrap: nowrap; }
+.sc-exam select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #C9D3DF; border-radius: 10px; background: #fff; font-size: 1rem; }
+.sc-exam [hidden] { display: none; }

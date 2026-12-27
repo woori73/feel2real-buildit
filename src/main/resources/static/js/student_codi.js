@@ -13,7 +13,8 @@
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
     /** 화면 이름(모르면 홈). 아래 탭은 홈·더보기뿐이고 나머지는 더보기나 코디 권유로 연다. */
-    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order'],
+    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order', 'mirror'],
+    gradeName(grade) { const g = Number(grade); return g >= 7 && g <= 12 ? (g < 10 ? '중' + (g - 6) : '고' + (g - 9)) : ''; },
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
 
     /**
@@ -31,6 +32,7 @@
         ['exam', s.exam],
         ['attendance', s.checkIn && !s.checkOut && !s.asked],
         ['attendance', arrive && s.classDay == null && !s.asked],
+        ['mirror', s.mirror],
         ['card', s.card]
       ].filter(x => x[1]).map(x => x[0]);
     },
@@ -817,6 +819,7 @@
       if (b.dataset.go === (tab === 'home' ? 'home' : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     if (tab === 'order') { MemberApp.seen(); MemberApp.loadOrders().catch(e => status(e.message)); }
+    if (tab === 'mirror') StudentMirror.open();
     if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
@@ -1927,6 +1930,17 @@
     finally { button.disabled = false; showPush().catch(() => {}); }
   }
 
+  /** 내 거울: 공부 탭 카드와 홈의 「다시 볼 유형」. 못 읽으면 카드 없이 다른 화면은 그대로 쓴다. */
+  function loadMirror() {
+    StudentMirror.load({
+      price: home.member ? 100 : 0,
+      gradeName: SC.gradeName(home.grade),
+      show: () => openView('mirror'),
+      practice: SC.featureOn(home, 'STUDY') ? turns => ask('SIMILAR_PRACTICE', null, null, null, turns) : null,
+      onDue: due => { $('scNowMirror').textContent = due.length ? StudentMirror.dueText(due) : ''; setNow({ mirror: due.length > 0 }); }
+    }).catch(() => { /* 다음에 열 때 다시 읽는다 */ });
+  }
+
   async function loadRecords() {
     try {
       const book = await call('/records');
@@ -2131,6 +2145,7 @@
     now.member = alone();
     if (home.member) MemberApp.loadOrders(order => setNow({ order })).catch(() => { /* 의뢰 칸을 열면 다시 읽는다 */ });
     if (!alone()) loadRecords();
+    loadMirror();
     if (!alone()) showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
