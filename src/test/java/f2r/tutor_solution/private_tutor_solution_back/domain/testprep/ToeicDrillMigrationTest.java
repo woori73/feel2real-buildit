@@ -13,17 +13,17 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** V1303 토익 10문제 연습 원고의 모양을 지킨다. */
+/** V1304 토익 10문제 연습 원고의 모양을 지킨다. */
 class ToeicDrillMigrationTest {
 
   private static final Pattern ROW = Pattern.compile(
       "'READING', 'TOEIC_P5', '((?:[^']|'')*)', NULL, 'NONE', '(\\[(?:[^']|'')*\\])', '([A-D])', 1, '((?:[^']|'')*)', (\\d+)\\)");
 
   @Test
-  @DisplayName("given V1303 원고 when 읽으면 then 11세트 110문항이고 정답 낱말·해석·나머지 세 보기의 이유가 모두 해설에 있다")
+  @DisplayName("given V1304 원고 when 읽으면 then 11세트 110문항이고 정답 낱말·해석·나머지 세 보기의 이유가 모두 해설에 있다")
   void drillsAreComplete() throws Exception {
     // given
-    String sql = Files.readString(Path.of("src/main/resources/db/migration/V1303__testprep_toeic_drills.sql"));
+    String sql = Files.readString(Path.of("src/main/resources/db/migration/V1304__testprep_toeic_drills.sql"));
     // when
     Matcher m = ROW.matcher(sql);
     Map<String, Integer> letters = new HashMap<>();
