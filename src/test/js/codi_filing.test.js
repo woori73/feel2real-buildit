@@ -126,6 +126,7 @@ test('given 막힌 화면 when 코디를 부르면 then 어느 단계인지 담�
   assert.equal(end, 'help');
   assert.match(sent, /「개인정보 입력과 본인인증」에서 막혔어요.*본인인증 진행 바랍니다/);
   assert.doesNotMatch(sent, /홍길동/);
+  assert.match(sent, /확인된 방법: 「본인인증받기」를 눌러/);
   assert.equal(bars.at(-1), '');
   assert.match(helpText('금감원 민원', null), /금감원 민원/);
 });
