@@ -50,5 +50,5 @@ test('Given 3D를 못 쓰는 기기, When 홈을 그리면, Then 멈춘 그림 �
   const dir = 'src/main/resources/static/';
   // when / then
   for (const f of ['images/home/town/map.webp', 'images/home/town/town.webp', 'vendor/three-r170/three.module.min.js', 'vendor/three-r170/LICENSE']) assert.ok(fs.existsSync(dir + f), f);
-  for (const f of ['town', 'toys', 'codi']) assert.doesNotMatch(fs.readFileSync(`${dir}js/home_town/${f}.js`, 'utf8'), /https?:\/\//);
+  for (const f of ['town', 'toys', 'codi', 'moves']) assert.doesNotMatch(fs.readFileSync(`${dir}js/home_town/${f}.js`, 'utf8'), /https?:\/\//);
 });
