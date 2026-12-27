@@ -195,7 +195,7 @@ class PublicLegalControllerTest {
     // 2026-10-30 정식 문서로 개편: 개인정보 12개 항목, 약관 12개 조, 환불 5개 항목.
     "privacy, Feel2Real 홈페이지 개인정보 처리방침, 12",
     "terms, Feel2Real 홈페이지 이용약관, 13",
-    "refunds, 환불·청약철회 정책, 5",
+    "refunds, 환불·청약철회 정책, 6",
     "business, 사업자 정보, 3"
   })
   @DisplayName("네 푸터 문서는 독립 주소·본문·적용 범위를 가지며 시행일이 있는 정식 문서로 보인다")

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { won, signed, day, examName, waitingRows, orderView } = require('../../main/resources/static/js/f2r_points.js');
+const { won, signed, day, examName, waitingRows, orderView, untilText, periodRows, historyRows } = require('../../main/resources/static/js/f2r_points.js');
 
 test('들어온 포인트에는 +, 쓴 포인트에는 -가 붙는다', () => {
   // given / when / then
@@ -42,4 +42,36 @@ test('문제지와 해설지가 모두 있어야 의뢰를 보낼 수 있다', (
   assert.equal(half.ready, false);
   assert.equal(full.ready, true);
   assert.equal(sent.open, false);
+});
+
+test('기간은 한국 날짜로, 올해가 아니면 연도를 붙인다', () => {
+  // given: UTC로는 2026년 마지막 날, 한국은 이미 2027년
+  const now = new Date('2026-12-31T16:00:00Z');
+  // when / then
+  assert.equal(untilText('2027-01-28', now), '1월 28일');
+  assert.equal(untilText('2028-01-10', now), '2028년 1월 10일');
+});
+
+test('끝나는 날짜별로 보이고, 1년 지난 충전은 돌려받을 돈을 보인다', () => {
+  // given
+  const now = new Date('2027-01-10T03:00:00Z');
+  const data = { periods: [{ until: '2027-01-28', paid: false, amount: 1500 }, { until: '2028-01-10', paid: true, amount: 10000 }], late: { points: 0, won: 0 } };
+  // when / then
+  assert.deepEqual(periodRows(data, now)[0], { title: '1월 28일까지', sub: '받은 포인트', amount: '1,500포인트' });
+  assert.equal(periodRows(data, now).length, 2);
+  const late = periodRows({ periods: [], late: { points: 10000, won: 9000 } }, now);
+  assert.equal(late[0].amount, '9,000원');
+});
+
+test('기간이 끝난 포인트를 내역에 날짜 순서로 끼운다', () => {
+  // given
+  const data = {
+    entries: [{ memo: '코디 대화', at: '2027-02-20T01:00:00.000Z', amount: -10 }, { memo: '추천', at: '2027-01-10T01:00:00.000Z', amount: 1500 }],
+    ended: [{ until: '2027-02-10', paid: false, amount: 1490 }],
+  };
+  // when
+  const rows = historyRows(data);
+  // then
+  assert.deepEqual(rows.map((r) => r.amount), [-10, -1490, 1500]);
+  assert.equal(day(rows[1].at), '2월 10일');
 });

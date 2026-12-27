@@ -123,9 +123,9 @@ public class MemberStudents {
   /** 회원 탈퇴: 앱 로그인을 끊고 이름·학교를 지운다. 돌려줄 충전 금액이 남아 있으면 먼저 돌려받게 한다. */
   @Transactional
   public void leave(long userId) {
-    int left = points.refundable(userId);
+    int left = points.refundWon(userId);
     if (left > 0) {
-      throw new IllegalArgumentException("충전하고 쓰지 않은 " + String.format("%,d", left) + "원이 있습니다. 홈페이지에 적힌 연락처로 돌려받은 뒤 탈퇴해 주세요.");
+      throw new IllegalArgumentException("돌려받을 충전 금액 " + String.format("%,d", left) + "원이 있습니다. 홈페이지에 적힌 연락처로 돌려받은 뒤 탈퇴해 주세요.");
     }
     Long studentId = studentOf(userId);
     if (studentId == null) return;

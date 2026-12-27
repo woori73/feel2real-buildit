@@ -303,6 +303,32 @@ class PointMySqlTest {
   }
 
   @Test
+  void 기한이_지난_포인트는_쓰지_못하고_충전한_돈은_정해진_만큼_한_번만_돌려준다() throws Exception {
+    // given: 1년 하루 전에 충전하고 추천 포인트를 받았다
+    charge(student, 10_000);
+    points.rewardInvite(student, friend);
+    jdbc.update("UPDATE point_entries SET created_at='2027-01-10 03:00:00' WHERE user_id=?", student);
+    var now = java.time.LocalDateTime.of(2028, 1, 11, 3, 0);
+    try (var clock = org.mockito.Mockito.mockStatic(PointService.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+      clock.when(PointService::now).thenReturn(now);
+      // when / then
+      assertThat(points.balance(student)).isZero();
+      assertThat(points.refundWon(student)).isEqualTo(9_000);
+      assertThatThrownBy(() -> points.spend(student, 10, "T:" + UUID.randomUUID(), "시험")).hasMessageContaining("모자랍니다");
+      assertThatThrownBy(() -> points.refund(admin, student, 1, UUID.randomUUID().toString())).isInstanceOf(ResponseStatusException.class);
+      mvc.perform(get("/api/points").with(as(student, "STUDENT"))).andExpect(jsonPath("$.late.won").value(9_000))
+          .andExpect(jsonPath("$.ended.length()").value(2)).andExpect(jsonPath("$.periods.length()").value(0));
+      assertThatThrownBy(() -> points.refundLate(admin, student, 10_000, UUID.randomUUID().toString())).hasMessageContaining("달라졌습니다");
+      String request = UUID.randomUUID().toString();
+      String body = "{\"userId\":" + student + ",\"won\":9000,\"requestId\":\"" + request + "\"}";
+      mvc.perform(post("/api/admin/points/late-refunds").with(as(student, "STUDENT")).contentType("application/json").content(body)).andExpect(status().isForbidden());
+      mvc.perform(post("/api/admin/points/late-refunds").with(as(admin, "ADMIN")).contentType("application/json").content(body)).andExpect(status().isOk());
+      points.refundLate(admin, student, 9_000, request);
+      assertThat(points.refundWon(student)).isZero();
+    }
+  }
+
+  @Test
   void 화면은_로그인한_회원에게_관리자_화면은_관리자에게만_열린다() throws Exception {
     // given / when / then
     mvc.perform(get("/api/points")).andExpect(status().isUnauthorized());
