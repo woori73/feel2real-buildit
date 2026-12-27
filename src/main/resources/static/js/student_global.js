@@ -20,6 +20,9 @@
       const mini = /MINI-(\d+)$/.exec(e.examCode);
       return mini ? 'SAT 짧은 세트 ' + Number(mini[1]) : e.title;
     },
+    isDrill: e => /^TP-TOEIC-DRILL-/.test(e.examCode),
+    /** 토익은 가벼운 10문제 연습을 먼저, 긴 시험을 그 아래에 둔다. */
+    order: list => list.filter(SG.isDrill).concat(list.filter(e => !SG.isDrill(e))),
     won: n => Number(n).toLocaleString('ko-KR') + '포인트',
     /** 포인트를 쓰기 전에 묻는 말. */
     ask(e, points) {
@@ -34,7 +37,7 @@
     result(e) {
       if (e.state === 'IN_PROGRESS') return '푸는 중';
       if (e.state !== 'DONE') return '';
-      if (e.kind !== 'PRACTICE') return e.score == null ? '풀었어요' : '예상 ' + e.score + '점';
+      if (e.kind !== 'PRACTICE') return SG.isDrill(e) && e.correct != null ? e.correct + '개 맞음' : e.score == null ? '풀었어요' : '예상 ' + e.score + '점';
       return e.band == null ? '풀었어요' : '예상 밴드 ' + e.band + ' / 6';
     },
     runUrl: (kind, id) => (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run') + '?attempt=' + encodeURIComponent(id),
@@ -64,7 +67,7 @@
   function draw() {
     document.querySelectorAll('.sg-tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
     $('sgList').setAttribute('aria-labelledby', 'sgTab' + kind);
-    $('sgList').innerHTML = exams.filter(e => e.kind === kind).map(SG.row).join('');
+    $('sgList').innerHTML = SG.order(exams.filter(e => e.kind === kind)).map(SG.row).join('');
     $('sgNote').textContent = NOTE[kind];
   }
 

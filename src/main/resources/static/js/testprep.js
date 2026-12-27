@@ -504,14 +504,14 @@
     const noEstimate = card.totalScaled == null;
     const count = key => sections.reduce((sum, s) => sum + (s[key] || 0), 0);
     const rows = sections.map(s =>
-      '<tr><td>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + '</td><td>' + TP.esc(TP.scaledText(s.scaled, s.scaleMax))
-      + '</td><td>' + s.correct + ' / ' + s.autoCount + '</td><td>' + (s.accuracy != null ? s.accuracy + '%' : '—') + '</td></tr>').join('');
+      '<tr><td>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + '</td>' + (noEstimate ? '' : '<td>' + TP.esc(TP.scaledText(s.scaled, s.scaleMax)) + '</td>')
+      + '<td>' + s.correct + ' / ' + s.autoCount + '</td><td>' + (s.accuracy != null ? s.accuracy + '%' : '—') + '</td></tr>').join('');
     return `<div class="q-card" style="text-align:center">
       <div class="q-type">${auto ? 'Auto-submitted at time limit' : 'Submitted'}</div>
       <div class="band-big">${noEstimate ? count('correct') + ' / ' + count('autoCount') : TP.esc(TP.scaledText(card.totalScaled, card.totalMax))}</div>
-      <p class="lead">${noEstimate ? 'Correct answers — no score estimate for a wrong-answer retry<span class="ko">정답 수 — 오답만 다시 풀기는 추정 점수를 내지 않습니다</span>' : 'F2R score estimate<span class="ko">F2R 내부 추정 점수(5점 단위)</span>'}</p>
-      <table class="tp" style="margin:16px 0"><tr><th>Section<span class="ko">영역</span></th><th>Estimate<span class="ko">추정 점수</span></th><th>Correct<span class="ko">정답 수</span></th><th>Accuracy<span class="ko">정답률</span></th></tr>${rows}</table>
-      <p class="disclaimer" style="display:inline-block">${TP.esc(card.bandDisclaimer)}<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다. 정답 비율을 점수 범위에 편 값이라 실제 환산 점수와 다릅니다.</span></p>
+      <p class="lead">${noEstimate ? 'Correct answers — no score estimate for short practice<span class="ko">정답 수 — 오답 다시 풀기와 10문제 연습은 추정 점수를 내지 않습니다</span>' : 'F2R score estimate<span class="ko">F2R 내부 추정 점수(5점 단위)</span>'}</p>
+      <table class="tp" style="margin:16px 0"><tr><th>Section<span class="ko">영역</span></th>${noEstimate ? '' : '<th>Estimate<span class="ko">추정 점수</span></th>'}<th>Correct<span class="ko">정답 수</span></th><th>Accuracy<span class="ko">정답률</span></th></tr>${rows}</table>
+      ${noEstimate ? '' : `<p class="disclaimer" style="display:inline-block">${TP.esc(card.bandDisclaimer)}<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다. 정답 비율을 점수 범위에 편 값이라 실제 환산 점수와 다릅니다.</span></p>`}
       <div style="margin-top:16px;display:flex;gap:10px;justify-content:center">
         <a class="btn btn-primary" href="${TP.esc(TP.reviewUrl(card.attemptId))}">Review answers &amp; explanations</a>
         <a class="btn btn-outline" href="${TP.esc(TP.homeUrl('/testprep/toeic'))}">${TP.isApp() ? '앱 첫 화면' : 'TOEIC sets'}</a>

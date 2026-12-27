@@ -62,3 +62,10 @@ test('given 값이 드는 세트와 다시 채점 when 그리면 then 누르기 
   assert.strictEqual(TP.rewriteLabel({ rewrite: 200, points: 500 }), '다시 채점받기 (200포인트)');
   assert.strictEqual(TP.rewriteLabel({ rewrite: 0, points: null }), '다시 채점받기');
 });
+
+test('given 토익 10문제 연습 when 목록을 그리면 then 맨 위에 무료로 보이고 푼 뒤에는 점수 대신 맞힌 개수가 보인다', () => {
+  const drill = { examCode: 'TP-TOEIC-DRILL-01', kind: 'TOEIC', title: '토익 연습 1 · 동사의 시제와 태', questionCount: 10, timeLimitSec: 600, state: 'DONE', attemptId: 3, score: null, correct: 8, price: 0 };
+  const full = { examCode: 'TP-TOEIC-FULL-01', kind: 'TOEIC', questionCount: 200, timeLimitSec: 7200, state: 'NEW', price: 6000 };
+  assert.deepStrictEqual(SG.order([full, drill]), [drill, full]);
+  assert.match(SG.row(drill), /토익 연습 1 · 동사의 시제와 태.*10문항 · 10분<.*8개 맞음/s);
+});

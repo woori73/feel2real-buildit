@@ -96,9 +96,10 @@
       // TOEIC: 영역별 추정 점수(5~495)와 정답 수. ETS 환산표가 아니라 F2R 내부 추정치다.
       document.getElementById('rv-score').innerHTML =
         '<div class="stat-row">'
-        + '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>'
-        + (rv.sections || []).map(s => '<div class="stat"><b>' + TP.esc(TP.scaledText(s.scaled, null)) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
-        + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>';
+        + (rv.totalScaled == null ? '<div class="stat"><b>' + TP.correctCountText(rv.sections) + '</b><span>correct<span class="ko">맞힌 개수(추정 점수 없음)</span></span></div>'
+          : '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>')
+        + (rv.sections || []).map(s => '<div class="stat"><b>' + (s.scaled == null ? s.accuracy + '%' : TP.esc(TP.scaledText(s.scaled, null))) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
+        + '</div>' + (rv.totalScaled == null ? '' : '<p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>');
     } else if (rv.kind === 'PREHIGH') {
       // 예비고1 모의고사: 맞힌 문항 수만(토플 밴드 칸·문구 없음).
       document.getElementById('rv-score').innerHTML = TP.preHighScoreHtml(rv);

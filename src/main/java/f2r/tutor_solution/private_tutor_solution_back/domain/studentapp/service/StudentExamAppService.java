@@ -156,9 +156,9 @@ public class StudentExamAppService {
   /** 토플·SAT·토익처럼 배정 없이 학생이 골라 푸는 시험 종류(원장 지시 2026-12-27). */
   static final List<String> OPEN_KINDS = List.of("PRACTICE", TestPrepService.KIND_SAT, TestPrepService.KIND_TOEIC);
 
-  /** state: NEW · IN_PROGRESS(이어 풀기) · DONE. band는 토플 예상 밴드, score는 SAT·토익 추정 점수. attemptId는 이어 풀거나 결과를 볼 응시. price는 새로 시작할 때 드는 포인트(무료이거나 산 세트면 0). */
+  /** state: NEW · IN_PROGRESS(이어 풀기) · DONE. band는 토플 예상 밴드, score는 SAT·토익 추정 점수. attemptId는 이어 풀거나 결과를 볼 응시. correct는 마지막 응시에서 맞힌 개수. price는 새로 시작할 때 드는 포인트(무료이거나 산 세트면 0). */
   public record OpenExam(String examCode, String kind, String title, String subtitle, long questionCount, Integer timeLimitSec,
-      String state, Long attemptId, Double band, Integer score, String submittedAt, int price) {}
+      String state, Long attemptId, Double band, Integer score, String submittedAt, int price, Integer correct) {}
 
   /** 학생이 골라 풀 수 있는 토플·SAT·토익 세트와 내 마지막 결과. */
   @Transactional(readOnly = true)
@@ -175,7 +175,7 @@ public class StudentExamAppService {
         out.add(new OpenExam(e.examCode(), kind, e.title(), e.subtitle(), e.questionCount(), e.timeLimitSec(),
             last == null ? "NEW" : "SUBMITTED".equals(last.status()) ? "DONE" : "IN_PROGRESS", last == null ? null : last.attemptId(),
             last == null ? null : last.overallBand(), last == null ? null : last.totalScaled(), last == null ? null : last.submittedAt(),
-            prices.price(payer, e.examCode(), kind, e.questionCount())));
+            prices.price(payer, e.examCode(), kind, e.questionCount()), last == null ? null : last.correctCount()));
       }
     }
     return out;

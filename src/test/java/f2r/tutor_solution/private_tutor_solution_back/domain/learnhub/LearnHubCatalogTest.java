@@ -189,6 +189,21 @@ class LearnHubCatalogTest {
   }
 
   @Test
+  @DisplayName("given 토익 실전 1세트와 10문제 연습 when TOEIC 탭 then 연습은 맨 위 따로 보이고 실전 세트 목록에는 섞이지 않는다")
+  void toeicDrillsAreSeparate() throws Exception {
+    // given
+    publish("TOEIC",
+        exam(31, "TOEIC", "TP-TOEIC-FULL-01", "TOEIC Practice Test 01", "sub", 7200),
+        exam(41, "TOEIC", "TP-TOEIC-DRILL-01", "토익 연습 1 · 동사의 시제와 태", "sub", 600));
+    // when
+    Tab tab = tab("toeic");
+    // then
+    assertThat(tab.sections().get(0).key()).isEqualTo("toeic-drill");
+    assertThat(tab.sections().get(0).rows()).hasSize(1);
+    assertThat(tab.sections().get(tab.sections().size() - 1).rows()).extracting(r -> r.title()).containsExactly("TOEIC Practice Test 01");
+  }
+
+  @Test
   @DisplayName("given TOEIC 세트 2개 when TOEIC 탭 then Part 5·6 집중이 맨 위이고 파트·유형별 문항 수를 문항에서 세어 골라 풀게 한다")
   void toeic_groupsByPartAndType() throws Exception {
     // given
