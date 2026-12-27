@@ -267,8 +267,9 @@ class HomepageAccessMySqlTest {
 
     // when and then
     var publicLinks = document.select("main a[href^=/], footer a[href^=/], header nav a[href^=/]").eachAttr("href").stream().distinct().toList();
-    assertThat(publicLinks).contains("/naesintest", "/testprep", "/codi/consult",
-        "/policies/terms", "/policies/privacy").doesNotContain("/student", "/dashboard", "/wiki", "/admissions/guide");
+    // 첫 화면이 학생·원장님 앱 시작 자리다(원장 2026-12-27 시안 결정). 두 앱의 첫 화면은 로그인 없이 열린다.
+    assertThat(publicLinks).contains("/student", "/teacher", "/naesintest", "/testprep", "/codi/consult",
+        "/policies/terms", "/policies/privacy").doesNotContain("/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
       verify(path, null, Set.of("/mcp/connections", "/wiki/weekly/1-1/question.pdf", "/points").contains(path) ? 302 : 200);
     }

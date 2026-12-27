@@ -31,9 +31,17 @@
     });
     win.addEventListener('hashchange', function () { go(win.location.hash); });
     go(win.location.hash);
+    watchStart(doc, win);
   }
 
-  var api = { openFor: openFor, init: init };
+  /** 휴대폰 아래 「앱 시작하기」 단추는 첫 화면의 시작 단추가 보이는 동안 숨긴다. */
+  function watchStart(doc, win) {
+    var bar = doc.querySelector('.fr-bar'), start = doc.querySelector('#start .fr-act');
+    if (!bar || !start || !win.IntersectionObserver) return;
+    new win.IntersectionObserver(function (e) { bar.classList.toggle('is-away', e[e.length - 1].isIntersecting); }).observe(start);
+  }
+
+  var api = { openFor: openFor, init: init, watchStart: watchStart };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });

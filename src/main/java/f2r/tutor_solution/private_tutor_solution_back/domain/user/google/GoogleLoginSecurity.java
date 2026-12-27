@@ -58,14 +58,18 @@ public class GoogleLoginSecurity {
                             req.getSession().invalidate(); res.sendError(409); return;
                         }
                         join.issue(found.get(),res);
-                        req.getSession().invalidate(); res.sendRedirect("/"); return;
+                        String back=GoogleJoinController.returnUrl(req);
+                        req.getSession().invalidate(); res.sendRedirect(back==null?"/":back); return;
                     }
                     if(flow.kind().equals("login") && flow.userId()==null) {
                         req.getSession().invalidate(); res.sendRedirect("/auth/google?unlinked"); return;
                     }
                     var id = new GoogleEnrollment.Identity(user.getSubject(), email.strip().toLowerCase(Locale.ROOT),
                             flow.kind().equals("quick") || flow.kind().equals("student") ? null : user.getFullName());
-                    if (flow.kind().equals("quick")) {
+                    if (flow.kind().equals("quick") && GoogleJoinController.ownerSeat(GoogleJoinController.returnUrl(req))) {
+                        req.getSession().setAttribute(GoogleJoinController.FLOW,
+                            new GoogleJoinController.Flow("teacher", flow.nonce(), null, flow.expires()));
+                    } else if (flow.kind().equals("quick")) {
                         completeQuick(enrollment, join, id, req, res);
                         return;
                     }
@@ -83,6 +87,7 @@ public class GoogleLoginSecurity {
 
     static void completeQuick(GoogleEnrollment enrollment, GoogleJoinController join, GoogleEnrollment.Identity id,
                               HttpServletRequest req, HttpServletResponse res) throws IOException {
+        String back = GoogleJoinController.returnUrl(req);
         try {
             var general = new GoogleEnrollment.Form("general", null, null, null, null, null, null, null);
             var member = enrollment.finish(id, general, null);
@@ -98,6 +103,6 @@ public class GoogleLoginSecurity {
         } finally {
             req.getSession().invalidate();
         }
-        res.sendRedirect("/");
+        res.sendRedirect(back == null ? "/" : back);
     }
 }

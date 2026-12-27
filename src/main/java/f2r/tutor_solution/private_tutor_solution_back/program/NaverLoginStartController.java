@@ -36,7 +36,7 @@ public class NaverLoginStartController {
    * 복귀 쿠키를 만들 URL인지. 등록 프로그램 영역 또는 메인 사이트(feel2real.co.kr) 일반 화면
    * (2026-11-17: 공용 로그인 창의 네이버 로그인 버튼). 둘 다 내부 경로만 허용한다(open redirect 방지).
    */
-  static boolean isAllowedReturnUrl(String url) {
+  public static boolean isAllowedReturnUrl(String url) {
     if (!ReturnUrlPolicy.isSafeInternal(url)) return false;
     if (Program.isRegisteredReturnUrl(url)) return true;
     int q = url.indexOf('?');

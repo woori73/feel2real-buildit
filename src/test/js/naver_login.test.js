@@ -48,3 +48,24 @@ test('startHref: 강사 탭이면 role=tutor를 붙이고, 그 밖에는 붙이�
   assert.equal(N.startHref('/', 'student'), '/auth/naver/start?returnUrl=%2F');
   assert.equal(N.startHref('/', null), '/auth/naver/start?returnUrl=%2F');
 });
+
+test('roleFor: 원장님·선생님 앱과 초대 링크로 돌아가면 강사 자리로 가입한다', () => {
+  // given & when & then
+  assert.equal(N.roleFor('/teacher?app=1', null), 'tutor');
+  assert.equal(N.roleFor('/t/abc', null), 'tutor');
+  assert.equal(N.roleFor('/student', null), '');
+  assert.equal(N.roleFor('/tests', null), '');
+  assert.equal(N.roleFor('/', 'tutor'), 'tutor');
+});
+
+test('fillSocial: 빈 양식에는 돌아갈 주소를 채우고 초대 링크 양식은 그대로 둔다', () => {
+  // given
+  const empty = { elements: { returnUrl: { value: '' }, role: { value: '' } } };
+  const invite = { elements: { returnUrl: { value: '/j/abc' }, role: { value: '' } } };
+  // when
+  N.fillSocial(empty, '/teacher', null);
+  N.fillSocial(invite, '/', 'tutor');
+  // then
+  assert.deepEqual([empty.elements.returnUrl.value, empty.elements.role.value], ['/teacher', 'tutor']);
+  assert.deepEqual([invite.elements.returnUrl.value, invite.elements.role.value], ['/j/abc', '']);
+});

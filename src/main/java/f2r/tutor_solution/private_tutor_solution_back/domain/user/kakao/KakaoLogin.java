@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -61,6 +62,7 @@ public class KakaoLogin {
             .csrf(csrf -> csrf.ignoringRequestMatchers(START))
             .authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
             .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+            .addFilterBefore(new KakaoReturn(), OAuth2AuthorizationRequestRedirectFilter.class)
             .oauth2Login(login -> login.clientRegistrationRepository(clients)
                 .authorizedClientRepository(new NoOpOAuth2AuthorizedClientRepository())
                 .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(new OAuth2AuthorizationRequestResolver() {
@@ -80,7 +82,7 @@ public class KakaoLogin {
                     }
                     User user;
                     try {
-                        user = members.resolve(subject);
+                        user = members.resolve(subject, KakaoReturn.signupRole(req));
                     } catch (DataIntegrityViolationException race) {
                         user = members.linked(subject).orElseThrow(() -> race);
                     }
@@ -88,7 +90,8 @@ public class KakaoLogin {
                     long ttl = user.isPasswordChangeRequired() ? tokens.expirationSeconds() : SocialLoginTtl.SECONDS;
                     cookies.writeAccessToken(res, tokens.issue(user.getUserId(), user.getLoginId(), user.getRole().name(),
                         user.getRole() == Role.ADMIN ? admins.stampFor(user.getUserId()) : null, user.isPasswordChangeRequired(), ttl), ttl);
-                    res.sendRedirect("/");
+                    KakaoReturn.clear(res);
+                    res.sendRedirect(KakaoReturn.url(req));
                 })
                 .failureHandler((req, res, error) -> res.sendRedirect("/auth/kakao/retry")));
         return http.build();
