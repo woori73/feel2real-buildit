@@ -137,6 +137,12 @@
       } else if (it.taskType === 'BUILD_SENTENCE') {
         answerHtml = '<p style="margin:6px 0"><strong>Your order:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">당신의 배열: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
           + '<p style="margin:6px 0"><strong>Correct:</strong> ' + TP.esc(it.correctAnswer || '—') + '<span class="ko">정답: ' + TP.esc(it.correctAnswer || '—') + '</span></p>';
+      } else if (it.taskType === 'COMPLETE_THE_WORDS') {
+        // 서답형 낱말 완성(2026-12-27): 정답 키 「빠진 글자|완성 낱말」.
+        const parts = String(it.correctAnswer || '').split('|');
+        const correct = parts[0] ? parts[0] + (parts[1] ? ' (' + parts[1] + ')' : '') : '—';
+        answerHtml = '<p style="margin:6px 0"><strong>Your answer:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">입력한 답: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
+          + '<p style="margin:6px 0"><strong>Correct:</strong> ' + TP.esc(correct) + '<span class="ko">정답: ' + TP.esc(correct) + '</span></p>';
       } else if (it.taskType === 'SAT_MATH_SPR') {
         answerHtml = '<p style="margin:6px 0"><strong>Your answer:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">입력한 답: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
           + '<p style="margin:6px 0"><strong>Accepted answers:</strong> ' + TP.esc((it.correctAnswer || '—').split('|').join(' or ')) + '<span class="ko">정답으로 인정하는 답</span></p>';

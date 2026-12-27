@@ -33,6 +33,17 @@ const shape = groups => plain(groups.map(g => ({ start: g.start, ids: g.question
 
 // ---------- 묶음 ----------
 
+test('given 보기 없는 낱말 완성(서답형) 문항이 같은 지문을 쓸 때, when groupQuestions를 부르면, then 한 화면 묶음이 되고 지문 없는 낱말 완성은 따로다', () => {
+  // given
+  const TP = loadTP();
+  const ctw = (id, bodyText) => mc(id, bodyText, { taskType: 'COMPLETE_THE_WORDS', choices: [] });
+  const questions = [ctw(1, null), ctw(2, 'PARA'), ctw(3, 'PARA'), ctw(4, 'PARA'), mc(5, 'PARA', { taskType: 'READ_PASSAGE' })];
+  // when
+  const groups = TP.groupQuestions(questions);
+  // then
+  assert.deepStrictEqual(shape(groups), [{ start: 0, ids: [1] }, { start: 1, ids: [2, 3, 4, 5] }]);
+});
+
 test('given 같은 지문을 쓰는 이웃 3문항, when groupQuestions를 부르면, then 한 묶음이 되고 앞뒤 단독 문항은 따로다', () => {
   // given
   const TP = loadTP();

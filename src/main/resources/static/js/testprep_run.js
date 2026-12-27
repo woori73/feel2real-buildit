@@ -127,6 +127,11 @@
         <label class="opt ${answers[q.questionId] === LETTERS[i] ? 'sel' : ''}" data-letter="${LETTERS[i]}" data-q="${q.questionId}">
           <input type="radio" name="q${q.questionId}" value="${LETTERS[i]}" data-q="${q.questionId}" ${answers[q.questionId] === LETTERS[i] ? 'checked' : ''}>
           <span><strong>${LETTERS[i]}.</strong> ${TP.esc(c)}</span></label>`).join('') + '</div>';
+    } else if (q.taskType === 'COMPLETE_THE_WORDS') {
+      // 실전처럼 빠진 글자를 직접 쓴다(2026-12-27). 낱말 전체를 써도 맞다.
+      return '<input type="text" class="ctw-input" data-ctw="' + q.questionId + '" value="' + TP.esc(answers[q.questionId] || '') + '"'
+        + ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"'
+        + ' placeholder="' + TP.esc(korean ? '빠진 글자 입력' : 'Type the missing letters') + '" aria-label="' + TP.esc(korean ? '빠진 글자' : 'Missing letters') + '">';
     } else if (q.taskType === 'BUILD_SENTENCE') {
       return buildSentenceHtml(q);
     } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION') {
@@ -227,6 +232,11 @@
     stage.querySelectorAll('.opt input').forEach(r => r.addEventListener('change', () => {
       setAnswer(Number(r.dataset.q), r.value);
       stage.querySelectorAll('.opt[data-q="' + r.dataset.q + '"]').forEach(o => o.classList.toggle('sel', o.contains(r) && r.checked));
+    }));
+
+    // 낱말 완성 칸도 문항별로(data-ctw) 저장한다 — 지문 묶음 화면에는 빈칸 여러 개가 함께 있다.
+    stage.querySelectorAll('input[data-ctw]').forEach(inp => inp.addEventListener('input', () => {
+      setAnswer(Number(inp.dataset.ctw), inp.value.trim());
     }));
 
     const wta = document.getElementById('wta');
