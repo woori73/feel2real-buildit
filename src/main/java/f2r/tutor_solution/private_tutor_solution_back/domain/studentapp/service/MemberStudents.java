@@ -135,6 +135,12 @@ public class MemberStudents {
         s.update("탈퇴 회원", "", s.getGrade(), null, EasyStudentStatus.WITHDRAWN, null, null));
   }
 
+  /** 학생 앱 로그인이 묶인 사업체. */
+  long businessOf(AuthenticatedPrincipal p) {
+    return codes.activeSession(StudentAppPrincipals.codeId(p), StudentAppPrincipals.studentId(p)).map(StudentAppCode::getBusinessId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "다시 로그인해 줘."));
+  }
+
   public Long studentOf(long userId) {
     return first("SELECT student_id FROM member_students WHERE user_id=?", userId);
   }

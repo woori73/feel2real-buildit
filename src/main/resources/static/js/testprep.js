@@ -114,6 +114,9 @@
   };
 
   // 말하기·쓰기 예상 점수와 첨삭. ai: { status, score, heard, why, good[], fix[{from,to,why}], next }
+  /** 값이 드는 회원에게는 누르기 전에 단추에서 값을 보여 준다. */
+  TP.rewriteLabel = w => '다시 채점받기' + (w && w.rewrite ? ' (' + w.rewrite + '포인트)' : '');
+
   TP.aiScoreHtml = function (ai, canRewrite) {
     if (!ai) return '';
     if (ai.status === 'PENDING') return '<div class="ai-score is-wait" role="status">채점 중입니다. 끝나면 여기에 바로 나타납니다.</div>';

@@ -1,5 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints.Wallet;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ToeflAiScores;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
@@ -51,10 +53,11 @@ public class StudentAppController {
   private final JwtProperties jwtProperties;
   private final StudentExamReviewService reviews;
   private final ToeflAiScores toeflScores;
+  private final OpenExamPoints points;
 
   public StudentAppController(StudentAppCodeService codes, StudentExamAppService app, StudentAppLoginThrottle throttle,
       JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews,
-      ToeflAiScores toeflScores) {
+      ToeflAiScores toeflScores, OpenExamPoints points) {
     this.codes = codes;
     this.app = app;
     this.throttle = throttle;
@@ -62,6 +65,7 @@ public class StudentAppController {
     this.jwtProperties = jwtProperties;
     this.reviews = reviews;
     this.toeflScores = toeflScores;
+    this.points = points;
   }
 
   public record LoginRequest(String code) {}
@@ -103,14 +107,15 @@ public class StudentAppController {
     return app.openExams(require(p));
   }
 
-  public record StartRequest(String examCode, Long assignmentId) {
-    public StartRequest(String examCode) { this(examCode, null); }
+  /** price: 토플·SAT처럼 포인트가 드는 세트에서 학생이 보고 누른 값. */
+  public record StartRequest(String examCode, Long assignmentId, Integer price) {
+    public StartRequest(String examCode) { this(examCode, null, null); }
   }
 
   @PostMapping("/attempts")
   public AttemptView start(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody StartRequest req) {
     if (req != null && req.assignmentId() != null) return app.startAssigned(require(p), req.assignmentId());
-    return app.start(require(p), req == null ? null : req.examCode());
+    return app.start(require(p), req == null ? null : req.examCode(), req == null ? null : req.price());
   }
 
   @GetMapping("/attempts")
@@ -149,7 +154,16 @@ public class StudentAppController {
   @PostMapping("/attempts/{attemptId}/rewrite/{questionId}")
   public AiScore rewrite(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
       @PathVariable Long questionId, @RequestBody RewriteRequest req) {
-    return toeflScores.rewrite(app.review(require(p), attemptId), questionId, req.text());
+    points.requireRewrite(require(p), req.price());
+    AiScore score = toeflScores.rewrite(app.review(p, attemptId), questionId, req.text());
+    points.chargeRewrite(p);
+    return score;
+  }
+
+  /** 쓰기를 고쳐 다시 채점받는 값과 남은 포인트. */
+  @GetMapping("/points")
+  public Wallet points(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return points.wallet(require(p));
   }
 
   /** 강사가 남긴 틀린 문항 점검(오답 이유·메모·점검 완료) — 내 응시만, 읽기 전용. */
@@ -191,5 +205,12 @@ public class StudentAppController {
   private static ResponseCookie cookie(String value, long maxAge, boolean secure) {
     return ResponseCookie.from(StudentAppTokenFilter.COOKIE, value).httpOnly(true).secure(secure)
         .sameSite("Lax").path("/").maxAge(maxAge).build();
+  }
+
+  /** 거절한 까닭(포인트 부족·배정 안 됨 등)을 화면에 그대로 보여 준다. */
+  @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+  public ResponseEntity<java.util.Map<String, Object>> refused(org.springframework.web.server.ResponseStatusException e) {
+    return ResponseEntity.status(e.getStatusCode())
+        .body(java.util.Map.of("message", e.getReason() == null ? "열지 못했습니다. 화면을 새로 고쳐 주세요." : e.getReason()));
   }
 }

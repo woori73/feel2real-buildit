@@ -56,8 +56,10 @@ class StudentExamAppServiceTest {
   private final EasyLessonRecordService lessonRecords = mock(EasyLessonRecordService.class);
   private final EasyStudentRepository students = mock(EasyStudentRepository.class);
   private final ExamAssignments versioned = mock(ExamAssignments.class);
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints prices =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints.class);
   private final StudentExamAppService service = new StudentExamAppService(codes, assignments, results, testPrep, exams,
-      questions, attempts, lessonRecords, students, new ObjectMapper(), versioned);
+      questions, attempts, lessonRecords, students, new ObjectMapper(), versioned, prices);
 
   private final StudentAppCode code = code();
   private final AuthenticatedPrincipal p = StudentAppPrincipals.of(code);
@@ -80,7 +82,7 @@ class StudentExamAppServiceTest {
     when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
     when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "X")).thenReturn(Optional.empty());
     // when / then
-    assertThatThrownBy(() -> service.start(p, "X")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
+    assertThatThrownBy(() -> service.start(p, "X", null)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
     verify(testPrep, never()).start(any(), any());
   }
 
@@ -95,9 +97,9 @@ class StudentExamAppServiceTest {
         .thenReturn(Optional.empty(), Optional.of(new StudentExamAssignment(1L, 7L, pack, 9L, LocalDateTime.now())));
     when(testPrep.startStudyPack(p, pack)).thenReturn(Optional.of(view));
     // when / then
-    assertThatThrownBy(() -> service.start(p, pack)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
+    assertThatThrownBy(() -> service.start(p, pack, null)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
     verify(testPrep, never()).startStudyPack(any(), any());
-    assertThat(service.start(p, pack)).isSameAs(view);
+    assertThat(service.start(p, pack, null)).isSameAs(view);
     verify(testPrep, never()).start(any(), any());
   }
 
@@ -115,7 +117,7 @@ class StudentExamAppServiceTest {
     when(testPrep.history(p)).thenReturn(List.of(new AttemptSummary(5L, "TP-2", "PRACTICE", "Set 02", "SUBMITTED", "", "2026-12-27 10:00", 4.5, 70.0,
         120, null, null, 70, 107)));
     // when / then
-    assertThat(service.start(p, "TP-2")).isSameAs(view);
+    assertThat(service.start(p, "TP-2", null)).isSameAs(view);
     assertThat(service.openExams(p)).singleElement()
         .satisfies(e -> assertThat(List.of(e.state(), e.attemptId(), e.band())).isEqualTo(List.of("DONE", 5L, 4.5)));
   }
@@ -129,7 +131,7 @@ class StudentExamAppServiceTest {
     when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
     when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "X")).thenReturn(Optional.of(a));
     // when / then
-    assertThatThrownBy(() -> service.start(p, "X")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> service.start(p, "X", null)).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test
@@ -325,7 +327,7 @@ class StudentExamAppServiceTest {
     assignedExam("NT-1");
     when(testPrep.closeExpiredUnversioned(p, 60L)).thenReturn(TestPrepService.CLOSED_ABANDONED);
     // when
-    service.start(p, "NT-1");
+    service.start(p, "NT-1", null);
     // then
     verify(testPrep).start(eq(p), any());
     verify(testPrep, never()).resume(any(), any());
@@ -340,7 +342,7 @@ class StudentExamAppServiceTest {
     assignedExam("NT-1");
     when(testPrep.closeExpiredUnversioned(p, 60L)).thenReturn(null);
     // when
-    service.start(p, "NT-1");
+    service.start(p, "NT-1", null);
     // then
     verify(testPrep).resume(p, 60L);
     verify(testPrep, never()).start(any(), any());

@@ -74,11 +74,12 @@ public class StudentExamAppService {
   private final ObjectMapper objectMapper;
 
   private final ExamAssignments versioned;
+  private final OpenExamPoints prices;
 
   public StudentExamAppService(StudentAppCodeService codes, StudentExamAssignmentRepository assignments,
       StudentExamResultRepository results, TestPrepService testPrep, TpExamRepository exams, TpQuestionRepository questions,
       TpAttemptRepository attempts, EasyLessonRecordService lessonRecords, EasyStudentRepository students,
-      ObjectMapper objectMapper, ExamAssignments versioned) {
+      ObjectMapper objectMapper, ExamAssignments versioned, OpenExamPoints prices) {
     this.codes = codes;
     this.assignments = assignments;
     this.results = results;
@@ -90,6 +91,7 @@ public class StudentExamAppService {
     this.students = students;
     this.objectMapper = objectMapper;
     this.versioned = versioned;
+    this.prices = prices;
   }
 
   /** kind: 시험 종류(NAESIN·TOEIC·PRACTICE·VOCAB·SAT). 앱이 종류에 맞는 시험·해설 화면을 고르는 데 쓴다. */
@@ -151,17 +153,18 @@ public class StudentExamAppService {
     return new AppMe(name, list, appResults);
   }
 
-  /** 토플·SAT처럼 배정 없이 학생이 골라 푸는 시험 종류(원장 지시 2026-12-27). */
-  static final List<String> OPEN_KINDS = List.of("PRACTICE", TestPrepService.KIND_SAT);
+  /** 토플·SAT·토익처럼 배정 없이 학생이 골라 푸는 시험 종류(원장 지시 2026-12-27). */
+  static final List<String> OPEN_KINDS = List.of("PRACTICE", TestPrepService.KIND_SAT, TestPrepService.KIND_TOEIC);
 
-  /** state: NEW · IN_PROGRESS(이어 풀기) · DONE. band는 토플 예상 밴드, score는 SAT 추정 점수. attemptId는 이어 풀거나 결과를 볼 응시. */
+  /** state: NEW · IN_PROGRESS(이어 풀기) · DONE. band는 토플 예상 밴드, score는 SAT·토익 추정 점수. attemptId는 이어 풀거나 결과를 볼 응시. price는 새로 시작할 때 드는 포인트(무료이거나 산 세트면 0). */
   public record OpenExam(String examCode, String kind, String title, String subtitle, long questionCount, Integer timeLimitSec,
-      String state, Long attemptId, Double band, Integer score, String submittedAt) {}
+      String state, Long attemptId, Double band, Integer score, String submittedAt, int price) {}
 
-  /** 학생이 골라 풀 수 있는 토플·SAT 세트와 내 마지막 결과. */
+  /** 학생이 골라 풀 수 있는 토플·SAT·토익 세트와 내 마지막 결과. */
   @Transactional(readOnly = true)
   public List<OpenExam> openExams(AuthenticatedPrincipal p) {
-    session(p);
+    StudentAppCode code = session(p);
+    var payer = prices.payer(code.getBusinessId(), code.getStudentId());
     List<AttemptSummary> history = testPrep.history(p); // 최신순
     List<OpenExam> out = new ArrayList<>();
     for (String kind : OPEN_KINDS) {
@@ -171,23 +174,31 @@ public class StudentExamAppService {
             .or(() -> mine.stream().filter(h -> "SUBMITTED".equals(h.status())).findFirst()).orElse(null);
         out.add(new OpenExam(e.examCode(), kind, e.title(), e.subtitle(), e.questionCount(), e.timeLimitSec(),
             last == null ? "NEW" : "SUBMITTED".equals(last.status()) ? "DONE" : "IN_PROGRESS", last == null ? null : last.attemptId(),
-            last == null ? null : last.overallBand(), last == null ? null : last.totalScaled(), last == null ? null : last.submittedAt()));
+            last == null ? null : last.overallBand(), last == null ? null : last.totalScaled(), last == null ? null : last.submittedAt(),
+            prices.price(payer, e.examCode(), kind, e.questionCount())));
       }
     }
     return out;
   }
 
-  /** 배정된 시험과 골라 푸는 토플·SAT만 시작한다. 풀던 응시가 있으면 이어서 푼다. */
-  public AttemptView start(AuthenticatedPrincipal p, String examCode) {
+  /** 배정된 시험과 골라 푸는 토플·SAT·토익만 시작한다. 풀던 응시가 있으면 이어서 푼다. agreed는 학생이 보고 누른 포인트 값(무료면 없음). */
+  public AttemptView start(AuthenticatedPrincipal p, String examCode, Integer agreed) {
     StudentAppCode code = session(p);
     boolean assigned = assignments.findByBusinessIdAndStudentIdAndExamCode(code.getBusinessId(), code.getStudentId(), examCode)
         .filter(StudentExamAssignment::isActive).isPresent();
-    if (!assigned && exams.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> OPEN_KINDS.contains(e.getKind())).isEmpty())
+    Optional<TpExam> open = assigned ? Optional.empty()
+        : exams.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> OPEN_KINDS.contains(e.getKind()));
+    if (!assigned && open.isEmpty())
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "원장님이 배정한 시험만 볼 수 있습니다.");
     Optional<Long> inProgress = testPrep.history(p).stream()
         .filter(h -> examCode.equals(h.examCode()) && "IN_PROGRESS".equals(h.status()))
         .map(AttemptSummary::attemptId).findFirst();
     if (inProgress.isPresent() && closeExpired(p, inProgress.get()) == null) return testPrep.resume(p, inProgress.get());
+    if (open.isPresent()) {
+      var payer = prices.payer(code.getBusinessId(), code.getStudentId());
+      int price = prices.price(payer, examCode, open.get().getKind(), questions.countByExamId(open.get().getExamId()));
+      prices.buy(payer, examCode, price, agreed, open.get().getTitle());
+    }
     // 시간이 끝난 응시는 정리했으므로(답이 있으면 마감 시각 채점·기록, 없으면 ABANDONED) 새 응시를 시작한다.
     if (StudyPackAppExams.isPack(examCode)) {
       return testPrep.startStudyPack(p, examCode)

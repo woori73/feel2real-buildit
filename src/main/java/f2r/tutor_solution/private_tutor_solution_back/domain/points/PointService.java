@@ -314,6 +314,12 @@ public class PointService {
     record(userId, "USE", -amount, refKey, memo, userId);
   }
 
+  /** 이 {@code refKey}로 이미 포인트를 썼는가. */
+  @Transactional(readOnly = true)
+  public boolean used(String refKey) {
+    return exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", refKey);
+  }
+
   /** 쓴 포인트를 그대로 되돌린다. 계좌 환불(REFUND)이 아니라 사용 취소라서 USE로 적어 돌려줄 수 있는 금액이 맞게 남는다. */
   @Transactional
   public void unspend(long userId, int amount, String refKey, String memo, long by) {

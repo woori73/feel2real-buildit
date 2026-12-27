@@ -27,17 +27,21 @@
   }
 
   // 고쳐 쓴 답을 다시 채점한다. 처음 점수는 그대로 두고 아래에 새 결과를 보여 준다.
+  let wallet = null;
   async function rewrite(btn, attemptId) {
     const card = btn.closest('[data-ai]'), out = card.querySelector('[data-rewrite-result]');
     const area = card.querySelector('textarea');
     if (area.hidden) {
       const own = btn.closest('.review-item').querySelector('[data-own]');
-      area.value = own ? own.textContent : ''; area.hidden = false; area.focus(); btn.textContent = '다시 채점받기';
+      area.value = own ? own.textContent : ''; area.hidden = false; area.focus();
+      btn.disabled = true;
+      try { wallet = await TP.api(TP.attemptsApi().replace(/attempts$/, 'points')); } catch (e) { out.textContent = e.message; }
+      btn.disabled = false; btn.textContent = TP.rewriteLabel(wallet);
       return;
     }
     btn.disabled = true; out.textContent = '채점 중… 20초쯤 걸립니다.';
     try {
-      const ai = await TP.api(TP.attemptsApi() + '/' + attemptId + '/rewrite/' + card.dataset.ai, { method: 'POST', body: JSON.stringify({ text: area.value }) });
+      const ai = await TP.api(TP.attemptsApi() + '/' + attemptId + '/rewrite/' + card.dataset.ai, { method: 'POST', body: JSON.stringify({ text: area.value, price: wallet && wallet.rewrite || null }) });
       out.innerHTML = '<strong>고친 글</strong>' + TP.aiScoreHtml(ai, false);
     } catch (e) { out.textContent = e.message; }
     btn.disabled = false;

@@ -50,3 +50,15 @@ test('given 토플·SAT 세트 when 목록을 그리면 then 짧은 우리말 �
   assert.match(SG.row({ ...toefl, state: 'IN_PROGRESS' }), /이어 풀기/);
   assert.strictEqual(SG.runUrl('SAT', 3), '/naesintest/app/sat-run?attempt=3');
 });
+
+test('given 값이 드는 세트와 다시 채점 when 그리면 then 누르기 전에 값과 남은 포인트가 보이고 무료면 값이 없다', () => {
+  const TP = load();
+  const set = { examCode: 'TP-PRACTICE-2026-SET03', kind: 'PRACTICE', questionCount: 120, timeLimitSec: 5400, state: 'NEW', price: 6000 };
+  assert.match(SG.info(set), /6,000포인트/);
+  assert.strictEqual(SG.name({ examCode: 'TP-TOEIC-FULL-01', kind: 'TOEIC' }), '토익 실전 1회');
+  assert.strictEqual(SG.name({ examCode: 'TP-TOEIC-RC-04', kind: 'TOEIC' }), '토익 읽기 4회');
+  assert.match(SG.ask(set, 7000), /토플 3회는 6,000포인트예요\. 지금 7,000포인트가 있어요/);
+  assert.doesNotMatch(SG.info({ ...set, price: 0 }), /포인트/);
+  assert.strictEqual(TP.rewriteLabel({ rewrite: 200, points: 500 }), '다시 채점받기 (200포인트)');
+  assert.strictEqual(TP.rewriteLabel({ rewrite: 0, points: null }), '다시 채점받기');
+});
