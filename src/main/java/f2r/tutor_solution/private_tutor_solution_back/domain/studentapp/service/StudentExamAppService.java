@@ -318,7 +318,7 @@ public class StudentExamAppService {
   }
 
   /** 해설의 '어법 포인트:' 줄을 오답 유형으로 쓰고, 없으면 첫 줄 '정답 ② · 유형 (3점)'의 유형을 쓴다. 둘 다 없으면 빈 값. */
-  static String topic(String explanation) {
+  public static String topic(String explanation) {
     if (explanation == null) return "";
     Matcher m = POINT.matcher(explanation);
     if (m.find()) return clip(m.group(1).strip(), 100);

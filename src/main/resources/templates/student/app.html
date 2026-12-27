@@ -14,13 +14,14 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261226-connect">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261227-mirror">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
   <script defer src="/js/student_member.js?v=2"></script>
-  <script defer src="/js/student_codi.js?v=20261226-connect"></script>
+  <script defer src="/js/student_mirror.js?v=1"></script>
+  <script defer src="/js/student_codi.js?v=20261227-mirror"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/app_ad.css?v=1">
   <script defer src="/js/app_ad.js?v=1"></script>
@@ -124,6 +125,11 @@
         <p class="sc-now-main" id="scNowExam"></p>
         <div class="sc-now-acts"><button type="button" class="na-btn" id="scNowExamGo"></button></div>
       </div>
+      <div class="na-card" data-now="mirror" hidden>
+        <p class="na-muted">내 거울</p>
+        <p class="sc-now-main" id="scNowMirror"></p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" data-go="mirror">보러 가기</button></div>
+      </div>
       <ul class="sc-cards" id="scCards" data-now="card" hidden></ul>
       <button type="button" class="na-link" id="scNowNext" hidden></button>
       <p class="na-muted" id="scNowDone" role="status"></p>
@@ -216,6 +222,7 @@
         <button type="button" class="only-academy sc-tile" data-go="letters">선생님과 이야기</button>
         <button type="button" class="only-academy sc-tile" data-feature="ATTENDANCE">등원·하원</button>
         <button type="button" class="sc-tile" data-go="study">시험·공부</button>
+        <button type="button" class="sc-tile" data-go="mirror">내 거울</button>
         <button type="button" class="only-academy sc-tile" data-go="daylog">오늘 공부 정리</button>
         <button type="button" class="only-academy sc-tile" data-go="records">내 학습 기록</button>
         <button type="button" class="sc-tile" data-go="academy" id="scTabAcademy">수행평가<span class="only-academy">·학교 자료</span></button>
@@ -260,6 +267,58 @@
         <h3>비서 앱 8개</h3>
         <p>누르면 설치 화면이 열려. 이미 있으면 거기서 「열기」를 눌러. 가입할 수 있는 나이가 앱마다 달라서, 만 18세 미만이면 보호자와 먼저 확인해 줘.</p>
         <ul id="scAssistantList"></ul>
+      </div>
+    </section>
+
+    <!-- 내 거울(원장 결정 2026-12-27): 공부 탭 맨 위 카드와 자세한 화면. 화면 동작은 student_mirror.js. -->
+    <section class="na-card" id="scMirror" data-tab="study" aria-labelledby="scMirrorTitle" hidden>
+      <h2 id="scMirrorTitle">내 거울</h2>
+      <div id="scMirrorCard"></div>
+    </section>
+    <section data-tab="mirror" aria-labelledby="scMirrorPageTitle">
+      <div class="sc-row"><h2 class="sc-h" id="scMirrorPageTitle">내 거울</h2><button type="button" class="na-link" data-go="study">공부로 돌아가기</button></div>
+      <p class="na-muted">목표는 나만 볼 수 있어.</p>
+      <div class="na-card">
+        <h2>내 목표</h2>
+        <p id="scMirrorNoGoal">목표를 정하면 얼마나 남았는지 보여 줄게.</p>
+        <ul class="sc-mirror-list" id="scMirrorGoals"></ul>
+        <button type="button" class="na-btn is-line sc-small" id="scMirrorNew">목표 정하기</button>
+        <form class="sc-exam" id="scMirrorForm" hidden>
+          <label for="scMirrorKind">어떤 시험</label>
+          <select id="scMirrorKind" name="kind"><option value="NAESIN">내신</option><option value="MOCK">모의고사</option></select>
+          <label for="scMirrorSubject">과목</label>
+          <select id="scMirrorSubject" name="subject"><option>국어</option><option>영어</option><option>수학</option><option>한국사</option><option>사회</option><option>과학</option></select>
+          <div id="scMirrorGradeBox" hidden>
+            <label for="scMirrorGrade">목표 등급</label>
+            <select id="scMirrorGrade" name="targetGrade"><option value="">점수로 정하기</option><option value="1">1등급</option><option value="2">2등급</option><option value="3">3등급</option><option value="4">4등급</option><option value="5">5등급</option></select>
+          </div>
+          <div id="scMirrorScoreBox">
+            <label for="scMirrorScore">목표 점수(100점 기준)</label>
+            <input id="scMirrorScore" name="targetScore" type="number" inputmode="numeric" min="1" max="100">
+          </div>
+          <label for="scMirrorExam">시험 이름(없어도 돼)</label>
+          <input id="scMirrorExam" name="examTitle" maxlength="60" placeholder="예: 1학기 중간고사">
+          <label for="scMirrorDate">시험 날짜(없어도 돼)</label>
+          <input id="scMirrorDate" name="examDate" type="date">
+          <div class="sc-now-acts"><button type="submit" class="na-btn">저장</button><button type="button" class="na-btn is-line" id="scMirrorCancel">닫기</button></div>
+        </form>
+        <p class="sc-mirror-state-line" id="scMirrorState" role="status"></p>
+      </div>
+      <div class="na-card" id="scMirrorScores" hidden>
+        <h2>점수 흐름</h2>
+        <div class="sc-chips" id="scMirrorSubjects"></div>
+        <p class="na-muted" id="scMirrorChartText"></p>
+        <div class="sc-mirror-chart"><canvas id="scMirrorChart" role="img" aria-labelledby="scMirrorChartText"></canvas></div>
+        <details><summary>시험별 점수</summary><ul class="sc-mirror-table" id="scMirrorTable"></ul></details>
+      </div>
+      <div class="na-card">
+        <h2>다시 틀리는 유형</h2>
+        <p id="scMirrorNoRepeat">두 번 넘게 틀린 유형이 생기면 여기 모아 줄게.</p>
+        <ul class="sc-mirror-list" id="scMirrorRepeats"></ul>
+      </div>
+      <div class="na-card">
+        <h2>공부 습관</h2>
+        <ul class="sc-mirror-list" id="scMirrorHabits"></ul>
       </div>
     </section>
 

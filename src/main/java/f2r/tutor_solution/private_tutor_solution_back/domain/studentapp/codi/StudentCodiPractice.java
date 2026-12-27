@@ -26,6 +26,15 @@ final class StudentCodiPractice {
       {"topic":"개념 이름(짧게)","problems":[{"question":"문제","choices":["보기1","보기2","보기3","보기4","보기5"],"answer":"객관식은 1~5 번호, 주관식은 값","explanation":"짧은 풀이"}]}
       """;
 
+  /** 내 거울의 다시 틀리는 유형으로 만들 때(푼 문제 없이 유형 이름만 있음). 형식은 {@link #MAKE}와 같다. */
+  static String makeFor(String type) {
+    String name = type.strip().replaceAll("\\s+", " ");
+    return "학생이 시험에서 자주 틀리는 유형: " + (name.length() <= 120 ? name : name.substring(0, 120)) + "\n"
+        + MAKE.replace("방금 푼 문제와 같은 개념·같은 유형으로 새 연습 문제 3개를 만들어 줘. 숫자·상황·표현을 바꾸고 원래 문제 글을 그대로 옮기지 마.",
+            "앞에 푼 문제는 없으니 되묻지 말고 이 유형의 새 연습 문제 3개를 만들어 줘. 지문·문장은 직접 새로 짓고, 문제만 읽고 풀 수 있게 필요한 글을 문제 안에 모두 넣어.")
+            .replace("난이도는 원래 문제와 비슷하게", "난이도는 학생 학년의 시험 수준으로");
+  }
+
   record Problem(String question, List<String> choices, String answer, String explanation) {}
 
   record Batch(String topic, List<Problem> problems) {}

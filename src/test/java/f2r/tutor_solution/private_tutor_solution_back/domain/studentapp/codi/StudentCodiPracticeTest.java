@@ -85,4 +85,14 @@ class StudentCodiPracticeTest {
     assertThat(StudentCodiPractice.choiceIndex("6")).isNull();
     assertThat(StudentCodiPractice.plain(" $x = 2$. ")).isEqualTo("x=2");
   }
+
+  @Test
+  @DisplayName("given 유형 이름만 when makeFor then 푼 문제를 찾지 않고 그 유형으로 만들게 한다")
+  void makesFromTypeName() {
+    // when
+    String ask = StudentCodiPractice.makeFor("영어 「관계대명사\n what」 (고1)");
+    // then
+    assertThat(ask).startsWith("학생이 시험에서 자주 틀리는 유형: 영어 「관계대명사 what」 (고1)\n").contains("되묻지 말고", "학생 학년의 시험 수준", "\"problems\"")
+        .doesNotContain("방금 푼 문제", "원래 문제");
+  }
 }
