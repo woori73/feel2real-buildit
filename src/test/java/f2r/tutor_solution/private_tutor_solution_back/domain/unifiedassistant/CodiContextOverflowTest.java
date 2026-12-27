@@ -32,11 +32,12 @@ class CodiContextOverflowTest {
   private final Clock clock = Clock.fixed(Instant.parse("2026-12-11T01:00:00Z"), ZoneOffset.UTC);
 
   /** 응답 종류: 끝난 답, 이어 가야 하는 답(pause_turn), 요청이 너무 큼(413). */
-  enum Kind { END, PAUSE, TOO_LARGE }
+  enum Kind { END, PAUSE, PAUSE_AFTER_TOOL, TOO_LARGE }
 
   record Reply(Kind kind, String text) {
     static Reply end(String text) { return new Reply(Kind.END, text); }
     static Reply pause() { return new Reply(Kind.PAUSE, "자료를 읽는 중입니다."); }
+    static Reply pauseAfterTool() { return new Reply(Kind.PAUSE_AFTER_TOOL, "화면을 읽었습니다."); }
     static Reply tooLarge() { return new Reply(Kind.TOO_LARGE, ""); }
   }
 
@@ -117,13 +118,26 @@ class CodiContextOverflowTest {
     };
     emit.accept("message_start", """
         {"type":"message_start","message":{"id":"test","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":12,"output_tokens":1}}}""");
-    emit.accept("content_block_start", Map.of("type", "content_block_start", "index", 0,
+    int at = 0;
+    if (reply.kind() == Kind.PAUSE_AFTER_TOOL) {  // 넣을 값이 없는 도구: 시작 블록의 빈 값 뒤에 빈 글만 온다.
+      emit.accept("content_block_start", Map.of("type", "content_block_start", "index", 0, "content_block",
+          Map.of("type", "mcp_tool_use", "id", "mcptoolu_1", "name", "read_page", "server_name", "f2r", "input", Map.of())));
+      emit.accept("content_block_delta", Map.of("type", "content_block_delta", "index", 0,
+          "delta", Map.of("type", "input_json_delta", "partial_json", "")));
+      emit.accept("content_block_stop", Map.of("type", "content_block_stop", "index", 0));
+      emit.accept("content_block_start", Map.of("type", "content_block_start", "index", 1, "content_block",
+          Map.of("type", "mcp_tool_result", "tool_use_id", "mcptoolu_1", "is_error", false,
+              "content", List.of(Map.of("type", "text", "text", "화면 글")))));
+      emit.accept("content_block_stop", Map.of("type", "content_block_stop", "index", 1));
+      at = 2;
+    }
+    emit.accept("content_block_start", Map.of("type", "content_block_start", "index", at,
         "content_block", Map.of("type", "text", "text", "")));
-    emit.accept("content_block_delta", Map.of("type", "content_block_delta", "index", 0,
+    emit.accept("content_block_delta", Map.of("type", "content_block_delta", "index", at,
         "delta", Map.of("type", "text_delta", "text", reply.text())));
-    emit.accept("content_block_stop", Map.of("type", "content_block_stop", "index", 0));
+    emit.accept("content_block_stop", Map.of("type", "content_block_stop", "index", at));
     emit.accept("message_delta", Map.of("type", "message_delta",
-        "delta", Map.of("stop_reason", reply.kind() == Kind.PAUSE ? "pause_turn" : "end_turn"),
+        "delta", Map.of("stop_reason", reply.kind() == Kind.PAUSE || reply.kind() == Kind.PAUSE_AFTER_TOOL ? "pause_turn" : "end_turn"),
         "usage", Map.of("output_tokens", 5)));
     emit.accept("message_stop", Map.of("type", "message_stop"));
     byte[] bytes = events.toString().getBytes(StandardCharsets.UTF_8);
@@ -150,6 +164,24 @@ class CodiContextOverflowTest {
   static String pageIndex(JsonNode reading) {
     var matcher = java.util.regex.Pattern.compile("전체 \\d+장 중 (\\d+)번째").matcher(lastUserText(reading));
     return matcher.find() ? matcher.group(1) : "?";
+  }
+
+  @Test
+  void givenToolWithoutArgumentsBeforePause_whenContinuing_thenItIsSentBackWithEmptyInput() throws Exception {
+    // given: 값이 없는 도구(화면 읽기)를 쓴 뒤 답이 잠깐 멈춘다
+    var calls = new AtomicInteger();
+    try (var claude = new FakeClaude(request ->
+        calls.incrementAndGet() == 1 ? Reply.pauseAfterTool() : Reply.end("인증 단추를 누르세요."))) {
+      // when
+      var reply = claude.messages(clock).answer(List.of(), "이 화면에서 막혔어요", null, turn());
+
+      // then: input이 빠지면 공급자가 요청을 거절한다
+      assertThat(reply.text()).endsWith("인증 단추를 누르세요.");
+      var sent = claude.requests.get(1).path("messages").findParents("server_name");
+      assertThat(sent).hasSize(1);
+      assertThat(sent.getFirst().path("input").isObject()).isTrue();
+      assertThat(claude.requests.get(1).toString()).contains("화면 글");
+    }
   }
 
   @Test
