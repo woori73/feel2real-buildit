@@ -1,0 +1,23 @@
+# codi-guard (원장 확정 2026-12-14): 코디 지시문과 그 가드는 원장(@woori73) 검토를 거친다.
+# 가드 파일을 바꾸는 PR은 codi-guard 워크플로에서도 원장 승인 라벨(owner-approved-codi-limit)이 있어야 통과한다.
+
+# 가드 자체
+/.github/CODEOWNERS @woori73
+/.github/workflows/codi-guard.yml @woori73
+/src/test/java/f2r/tutor_solution/private_tutor_solution_back/codiguard/ @woori73
+
+# 코디 지시문·도구 설명(원장·학생 코디)
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiMessages.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiScreens.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiNextSteps.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiPhoneAction.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiPhonePlanner.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiAgentPrompt.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiGradingVision.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiChiefCompare.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiCompaction.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/unifiedassistant/CodiStudentPhone.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/mcp/CodiAgentMcp.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/mcp/McpServerGuide.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/studentapp/codi/StudentCodiPrompt.java @woori73
+/src/main/java/f2r/tutor_solution/private_tutor_solution_back/domain/studentapp/codi/StudentCodiTools.java @woori73
