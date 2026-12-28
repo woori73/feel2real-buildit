@@ -117,7 +117,7 @@ class NaverOAuth2LoginSuccessHandlerTest {
   }
 
   @Test
-  @DisplayName("resolveUser가 예외를 던지면 500 JSON만 응답하고 쿠키/redirect가 없다")
+  @DisplayName("resolveUser가 예외를 던지면 500 안내 화면만 응답하고 쿠키/redirect가 없다")
   void doesNotIssueCookieWhenResolutionFails() throws Exception {
     NaverAccountResolutionService resolutionService = mock(NaverAccountResolutionService.class);
     when(resolutionService.resolveUser(any())).thenThrow(new IllegalStateException("boom"));
@@ -134,6 +134,8 @@ class NaverOAuth2LoginSuccessHandlerTest {
     assertThat(response.getRedirectedUrl()).isNull();
     assertThat(response.getHeader("Set-Cookie")).isNull();
     assertThat(response.getContentAsString()).doesNotContain("boom"); // 예외 상세 미노출
+    assertThat(response.getContentType()).startsWith("text/html");
+    assertThat(response.getContentAsString()).contains("네이버로 다시 로그인");
   }
 
   @Test
