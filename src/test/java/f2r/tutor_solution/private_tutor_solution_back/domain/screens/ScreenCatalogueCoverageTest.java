@@ -41,7 +41,7 @@ class ScreenCatalogueCoverageTest {
         "/csat/**", "/naesintest/pre-high/**", "/exam-analysis", "/exam-security", "/exam-service",
         "/exam-service/**", "/faq", "/policies", "/policies/**", "/privacy", "/study", "/study/**", "/codi/consult",
         "/admissions/guide", "/admissions/articles", "/admissions/articles/**", "/subdomain-home", "/exam",
-        "/wiki/learning", "/wiki/learning/**", "/wiki/board/**", "/wiki/posts/**", "/testprep/guide", "/lms/*",
+        "/wiki/learning", "/wiki/learning/**", "/wiki/board/**", "/wiki/posts/**", "/testprep/guide", "/testprep/ibt-info", "/lms/*",
         "/lms/*/courses/*", "/lms/*/cart", "/lms/*/checkout", "/download/codi", "/download/codi-pc", "/download/newstart", "/download/newstart-hands"))
       ALLOWED.put(p, publicPage);
     for (String p : List.of("/register", "/signin/**", "/account/password-change", "/admin/login", "/auth/**",

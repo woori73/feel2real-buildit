@@ -239,6 +239,7 @@ public class LearnHubCatalog {
         new Section("ibt-vocab", "어휘 퀴즈", "학술 어휘를 뜻·문맥으로 익힙니다.", null, null, false,
             examRows(published("VOCAB"), RUN_TP, true), "게시된 퀴즈가 없습니다. 준비 중입니다."),
         new Section("ibt-more", "함께 보기", null, null, null, false, List.of(
+            new Row("2026 iBT 시험 정보", "바뀐 구성·점수·성적 발표·시험 일정·올해 출제 경향", null, null, List.of(Action.link("열기", "/testprep/ibt-info")), List.of()),
             new Row("영역별 가이드", "읽기·듣기·말하기·쓰기 안내", null, null, List.of(Action.link("열기", "/testprep/guide")), List.of()),
             new Row("내 점수 · 오답 다시 풀기", "지난 응시 기록과 틀린 문항", null, null,
                 List.of(Action.link("내 점수", "/testprep/scores"), Action.link("내 학습", "/testprep/learning")), List.of())), null));
