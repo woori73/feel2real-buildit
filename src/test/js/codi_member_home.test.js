@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { browserKind, fundAnswer, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
+const { browserKind, fundAnswer, fundQuestion, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
 const student = require('../../main/resources/static/js/student_codi.js');
 
 test('given 재원생 앱 비서 목록 when 회원 앱과 견주면 then 설치 링크가 모두 같다', () => {
@@ -102,8 +102,28 @@ test('given 앱 종류 when 함께 채울 수 있는지 보면 then 옛 앱과 �
 
 test('given 새출발기금 두 질문 when 고르면 then 정해 둔 답이 나온다', () => {
   // given / when / then
-  assert.equal(fundAnswer('90', ''), '');
-  assert.match(fundAnswer('90', 'yes'), /^부실차주예요/);
-  assert.match(fundAnswer('some', 'yes'), /90일 이상/);
-  assert.match(fundAnswer('', 'no'), /6개월 이상 영업했어야/);
+  assert.equal(fundAnswer('90', '', new Date('2027-01-04T01:00:00Z')), '');
+  assert.match(fundAnswer('90', 'yes', new Date('2027-01-04T01:00:00Z')), /해당할 수 있어요/);
+  assert.match(fundAnswer('some', 'yes', new Date('2027-01-04T01:00:00Z')), /90일 이상/);
+  assert.match(fundAnswer('', 'no', new Date('2027-01-04T01:00:00Z')), /6개월 이상 영업했어야/);
+});
+
+test('given 2026년 마지막 순간과 2027년 첫 순간(한국 시각) when 새출발기금을 물으면 then 그날 기준으로 묻고 답한다', () => {
+  // given
+  const before = new Date('2026-12-31T14:59:59Z'); const after = new Date('2026-12-31T15:00:00Z');
+  // when / then
+  assert.match(fundQuestion(before), /2025년 6월 사이에 사업을 했나요/);
+  assert.doesNotMatch(fundQuestion(before), /6개월/);
+  assert.match(fundQuestion(after), /2026년 6월.*6개월/);
+  assert.match(fundAnswer('', 'no', before), /12월 31일까지는 .*2025년 6월/);
+  assert.match(fundAnswer('', 'no', after), /6개월 이상 영업했어야/);
+});
+
+test('given 두 답이 모두 맞음 when 답하면 then 신청할 수 있다고 단정하지 않는다', () => {
+  // given
+  const days = [new Date('2026-12-28T08:00:00Z'), new Date('2027-01-04T01:00:00Z')];
+  // when
+  const said = days.map((d) => fundAnswer('90', 'yes', d));
+  // then
+  said.forEach((s) => { assert.doesNotMatch(s, /바로 신청/); assert.match(s, /심사해요/); assert.match(s, /1660-1378/); });
 });

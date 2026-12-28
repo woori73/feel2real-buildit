@@ -92,15 +92,24 @@
     return plugin?.methods?.some((m) => m.name === 'guide') ? 'ready' : 'old';
   }
 
-  /** 새출발기금 두 질문의 답. 정해 둔 글이라 AI를 부르지 않는다. */
-  function fundAnswer(late, business) {
-    if (business === 'no') return '2020년 4월~2026년 6월에 사업을 했고, 신청하는 날까지 6개월 이상 영업했어야 새출발기금 대상이에요. 코로나19 직접 피해자는 예외가 있으니 새출발기금(1660-1378)에 물어보세요. 그 밖에는 신용회복위원회(1600-5500)에 물어보세요.';
-    if (!late || !business) return '';
-    if (late === '90') return '부실차주예요. 아래에서 바로 신청하세요.';
-    return (late === 'some' ? '부실차주가 되려면 90일 이상 밀려야 해요. 지금은 ' : '밀린 것이 없으면 ') + '부실우려차주인지 신청 화면에서 확인하세요.';
+  /** 새출발기금 기준은 신청한 날로 갈린다(한국 시각 2027년 1월 1일부터 새 기준). */
+  function fundNew(now) { return new Date(now.getTime() + 9 * 3600000).getUTCFullYear() >= 2027; }
+  function fundQuestion(now) {
+    return fundNew(now) ? '2020년 4월~2026년 6월 사이에 사업을 했고, 지금까지 영업한 날을 더하면 6개월이 넘나요?' : '2020년 4월~2025년 6월 사이에 사업을 했나요?';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { browserKind, fundAnswer, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload };
+  /** 새출발기금 두 질문의 답. 정해 둔 글이라 AI를 부르지 않는다. 두 답만으로 신청할 수 있다고 하지 않는다. */
+  function fundAnswer(late, business, now) {
+    if (business === 'no') return fundNew(now)
+      ? '2020년 4월~2026년 6월에 사업을 했고, 신청하는 날까지 6개월 이상 영업했어야 새출발기금 대상이에요. 코로나19 직접 피해자는 예외가 있으니 새출발기금(1660-1378)에 물어보세요. 그 밖에는 신용회복위원회(1600-5500)에 물어보세요.'
+      : '12월 31일까지는 2020년 4월~2025년 6월에 사업을 한 분이 대상이에요. 그 뒤에 시작했다면 2027년 1월 1일부터 대상이 될 수 있어요. 새출발기금(1660-1378)에 물어보세요.';
+    if (!late || !business) return '';
+    const more = ' 최근 6개월에 받은 대출, 빚 금액, 업종도 심사해요. 확실하지 않으면 신청 전에 새출발기금(1660-1378)에 물어보세요.';
+    if (late === '90') return '부실차주에 해당할 수 있어요.' + more;
+    return (late === 'some' ? '부실차주가 되려면 90일 이상 밀려야 해요. 지금은 ' : '밀린 것이 없으면 ') + '부실우려차주에 해당하는지 신용회복위원회(1600-5500)에 물어보세요.';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { browserKind, fundAnswer, fundQuestion, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload };
   if (typeof document === 'undefined') return;
   const el = (id) => document.getElementById(id);
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -281,7 +290,8 @@
   el('fssOpen').addEventListener('click', () => file(el('fssOpen'), el('fssNote'), codiFiling.FSS,
     { ...facts(), title: texts.title.value, gist: texts.gist.value, body: texts.body.value }));
   el('fssAsk').addEventListener('click', () => { const d = facts(); ask(toJipijigi('금감원 추심 민원 글을 쓰다가 막혔어요. 추심하는 곳은 ' + (d.company || '아직 안 적음') + ', 새출발기금은 ' + (d.stage === 'after' ? '심사 중' : '신청 준비 중') + '이에요. 무엇을 도울지 되묻지 말고, 이 상황에서 민원에 꼭 넣을 내용을 지피지기 자료로 짧게 알려 주세요.')); });
-  const answerFund = () => { el('fundSaid').textContent = fundAnswer(el('fundLate').value, el('fundBiz').value); };
+  const answerFund = () => { el('fundSaid').textContent = fundAnswer(el('fundLate').value, el('fundBiz').value, new Date()); };
+  document.querySelector('label[for="fundBiz"]').textContent = fundQuestion(new Date());
   el('fundLate').addEventListener('change', answerFund);
   el('fundBiz').addEventListener('change', answerFund);
   const paintFund = () => { const closed = fundClosed(new Date()); el('fundClosed').textContent = closed; el('fundClosed').hidden = !closed; el('fundOpen').disabled = !!closed; };
