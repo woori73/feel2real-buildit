@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
@@ -93,7 +94,7 @@ public class CoordRecordActions implements CoordActions {
   public Map<String, Object> book(Long bid, Long studentId) {
     Map<String, Object> b = new LinkedHashMap<>(records.studentBook(bid, studentId));
     b.put("displayName", CoordinatorService.maskName((String) b.remove("name")));
-    b.remove("school");
+    b.put("gradeLabel", StudentGrade.label((String) b.remove("school"), (Number) b.get("grade")));
     b.put("bookPath", bookPath(bid, studentId));
     b.put("note", "사진은 학생부에서 확인할 수 있습니다.");
     if (learning != null) {

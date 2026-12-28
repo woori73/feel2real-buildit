@@ -105,7 +105,7 @@
       const box = make('input', null, { type: 'checkbox', checked: checked.includes(s.studentId) });
       box.addEventListener('change', () => { checked = box.checked ? checked.concat(s.studentId) : checked.filter(id => id !== s.studentId); showSave(); });
       const label = make('label');
-      label.append(box, s.name + (s.grade ? ' · ' + s.grade + '학년' : ''));
+      label.append(box, s.name + (s.grade ? ' · ' + StudentGrade.label(s.school, s.grade) : ''));
       const li = make('li');
       li.append(label);
       return li;

@@ -88,7 +88,7 @@ public class CodiWorkReads {
         Long classId = args.containsKey("classId") ? positiveId(args.get("classId")) : null;
         var list = classes.classes(business, classId, false);
         if (classId == null) rows(data, list, "classes", names, 100, "classId", "name", "memberCount");
-        else rows(data, list, "members", names, 100, "studentId", "displayName", "grade", "assignedOn");
+        else rows(data, list, "members", names, 100, "studentId", "displayName", "grade", "gradeLabel", "assignedOn");
       }
       default -> throw new IllegalArgumentException("지원하지 않는 조회입니다.");
     }

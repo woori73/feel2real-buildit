@@ -10,7 +10,7 @@ const job = (status, extra) => Object.assign({
 test('headline·detailLine: 학생·구분·시각, 학교·학년·반', () => {
   // given & when & then
   assert.equal(V.headline(job('review_required')), '김민수 학생 · 등원 · 11월 19일 16:05');
-  assert.equal(V.detailLine(job('review_required')), '가짜중 · 2학년 · 화목 중2');
+  assert.equal(V.detailLine(job('review_required')), '가짜중 · 중2 · 화목 중2');
 });
 
 test('canDecide: 승인 대기일 때만', () => {

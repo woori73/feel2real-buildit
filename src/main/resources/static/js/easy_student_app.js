@@ -19,9 +19,10 @@
   SA.reveal = el => { if (el && typeof el.scrollIntoView === 'function') { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; } return false; };
   SA.duration = sec => Math.floor((sec || 0) / 60) + '분 ' + ((sec || 0) % 60) + '초';
 
+  const grades = () => typeof StudentGrade !== 'undefined' ? StudentGrade : require('./student_grade.js');
   /** 학생 한 줄: 「앱 링크 보내기」를 누르면 바로 아래 칸에 카톡 보내기가 나온다. */
   SA.studentRow = r => '<li data-name="' + SA.esc(r.name) + '"><div class="sa-who"><b>' + SA.esc(r.name) + '</b><span class="muted">'
-    + SA.esc([((r.school || '') + (r.grade ? ' ' + r.grade + '학년' : '')).trim(), SA.stateLabel(r.code)].filter(Boolean).join(' · ')) + '</span></div>'
+    + SA.esc([((r.school || '') + (r.grade ? ' ' + grades().label(r.school, r.grade) : '')).trim(), SA.stateLabel(r.code)].filter(Boolean).join(' · ')) + '</span></div>'
     + '<button type="button" class="btn-primary" data-link="' + r.studentId + '">앱 링크 보내기</button>'
     + '<button type="button" class="sa-more" data-open="' + r.studentId + '">더 보기</button></li>';
 

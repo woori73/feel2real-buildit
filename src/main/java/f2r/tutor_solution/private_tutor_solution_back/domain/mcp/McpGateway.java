@@ -1025,6 +1025,7 @@ public class McpGateway {
         Map.of("matchId",id,"decision",Map.of("type","string","enum",List.of("CONFIRM","DISMISS"))),List.of("matchId","decision")));
     out.add(draftTool("f2r_student_import",
         "자기 학원 학생 명단(1~100행)의 초안입니다. 읽기 어려운 이름은 추측하지 말고 빈 name으로 보내 CHECK 처리하세요."
+            + " 학년 grade는 초1=1 … 초6=6, 중1=7, 중2=8, 중3=9, 고1=10, 고2=11, 고3=12로 넣고, 사용자에게는 중2·고1처럼 말하세요."
             + " 연락처는 받지 않습니다. summary.rows와 합계를 보여 주고 동의 뒤 f2r_confirm으로 NEW만 저장하세요.",
         Map.of("requestId", string(), "businessId", id, "rows", Map.of("type", "array", "minItems", 1,
             "maxItems", 100, "items", Map.of("type", "object", "additionalProperties", false,
@@ -1036,6 +1037,7 @@ public class McpGateway {
         "학생 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: CREATE(등록: name 필수, school·grade·enrolledOn·memo)"
             + " · UPDATE(수정: studentId 필수, 바꿀 것만 name·school·grade·status·memo; 퇴원은 status=WITHDRAWN, 졸업 GRADUATED)."
             + " 기본 수강료 변경·해제는 monthlyFee(원 단위 정수, 해제는 null)만 따로 보냅니다. 학원 원장은 자기 학원 학생만 바꿉니다(다른 학원에도 기록이 있는 학생의 이름·상태 등은 바꾸지 않음). 사업체가 여러 곳이면 businessId를 지정하세요."
+            + " 학년 grade는 초1=1 … 초6=6, 중1=7, 중2=8, 중3=9, 고1=10, 고2=11, 고3=12로 넣고, 사용자에게는 중2·고1처럼 말하세요."
             + " 학생·학부모 연락처는 받지 않습니다. 결과 summary.title을 사용자에게 보여 주고 동의하면 f2r_confirm.",
         Map.ofEntries(Map.entry("requestId",string()),Map.entry("action",string()),Map.entry("studentId",id),
             Map.entry("name",string()),Map.entry("school",string()),Map.entry("grade",integer(0,12)),

@@ -217,8 +217,10 @@
   function studentForm(s) {
     const form = el('div'), inputs = {};
     for (const key of ['school','grade','monthlyFee','memo']) {
-      const label = el('label',fields[key]), input = el('input'); input.value = key==='grade' && !s.grade ? '' : s[key] ?? '';
-      if (key === 'monthlyFee' || key === 'grade') { input.type='number'; input.min='0'; }
+      const label = el('label',fields[key]), input = el(key === 'grade' ? 'select' : 'input');
+      if (key === 'grade') for (const [value, name] of [['', '모름'], ...StudentGrade.OPTIONS]) input.add(new Option(name, value));
+      input.value = key==='grade' ? StudentGrade.value(s.school, s.grade) || '' : s[key] ?? '';
+      if (key === 'monthlyFee') { input.type='number'; input.min='0'; }
       inputs[key] = input; label.append(input); form.append(label);
     }
     const group = el('fieldset'); group.append(el('legend','배정 반'));

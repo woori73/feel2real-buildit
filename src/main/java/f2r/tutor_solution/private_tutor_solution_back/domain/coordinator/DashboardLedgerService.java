@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTuitionPayment;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -158,7 +159,8 @@ public class DashboardLedgerService {
     // Coordinator stores the title in its job. The app must never put an unmasked identity there.
     var draft = new CoordActions.Draft(candidate.kind(), candidate.plan(), candidate.aiTitle(), candidate.aiTitle());
     String summary = businessName + "\n" + draft.aiTitle();
-    if (target.grade() != null) summary += "\n" + target.grade() + "학년";
+    String grade = StudentGrade.label(null, target.grade());
+    if (grade != null) summary += "\n" + grade;
     if (!target.classes().isEmpty()) summary += " · " + String.join(", ", target.classes());
     if (date != null) summary += "\n납부일 " + date;
     return new Preview(summary, new Plan(academy, business, student, studentRef, targetMonth, action, key, payment, draft), false);

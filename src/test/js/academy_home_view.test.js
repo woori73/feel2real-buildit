@@ -231,9 +231,9 @@ test('학원 표시명과 출판사 표시명을 구분한다', () => {
 });
 
 test('학교·학년은 원장에 있는 정보로 표시한다', () => {
-  assert.equal(v.schoolGrade({school:'가람중',grade:9}), '가람중 · 3학년');
-  assert.equal(v.schoolGrade({school:'가람고등학교',grade:10}), '가람고등학교 · 1학년');
-  assert.equal(v.schoolGrade({school:'가람중',grade:2}), '가람중 · 2학년');
+  assert.equal(v.schoolGrade({school:'가람중',grade:9}), '가람중 · 중3');
+  assert.equal(v.schoolGrade({school:'가람고등학교',grade:10}), '가람고등학교 · 고1');
+  assert.equal(v.schoolGrade({school:'가람중',grade:2}), '가람중 · 중2');
   assert.equal(v.schoolGrade({school:'가람중'}), '가람중');
   assert.equal(v.schoolGrade({grade:2}), '2학년');
   assert.equal(v.schoolGrade({}), '미등록');

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.conversation.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.models.messages.*;
@@ -158,7 +159,8 @@ public class ClaudeChatService {
         .append("\n[학생 정보]\n");
     if (student.name() != null) sb.append("- 이름: ").append(student.name()).append('\n');
     if (student.schoolName() != null) sb.append("- 학교: ").append(student.schoolName()).append('\n');
-    if (student.grade() != null) sb.append("- 학년: ").append(student.grade()).append("학년\n");
+    String grade = StudentGrade.label(student.schoolName(), student.grade());
+    if (grade != null) sb.append("- 학년: ").append(grade).append('\n');
     if (student.parentName() != null) sb.append("- 학부모: ").append(student.parentName()).append("님\n");
 
     appendExamResults(sb, metadata.sources());

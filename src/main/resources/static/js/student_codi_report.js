@@ -42,13 +42,13 @@
       list('ranking', r.featureRanking, f => '<li><span>' + esc(f.label) + '</span><span class="muted">' + f.uses + '회 · 실패 ' + f.fails + ' · 중단 ' + f.abandons + ' · 평균 ' + Math.round(f.avgLatencyMs / 100) / 10 + '초</span></li>');
       list('dropoffs', r.dropoffs, f => '<li><span>' + esc(f.label) + '</span><span class="muted">' + f.uses + '번 중 ' + (f.fails + f.abandons) + '번 끊김</span></li>', '끊김이 잦은 곳 없음');
       list('missing', r.missingRequests, d => '<li><span>' + esc(d.label) + '</span><span class="muted">' + d.count + '건</span></li>');
-      list('voices', r.voices, v => '<li><span>' + esc(KIND[v.kind] || v.kind) + ' · ' + esc(v.summary) + ' <span class="muted">' + (v.grade ? v.grade + '학년 · ' : '') + esc(v.who) + ' · ' + esc(STATUS[v.status]) + '</span></span>'
+      list('voices', r.voices, v => '<li><span>' + esc(KIND[v.kind] || v.kind) + ' · ' + esc(v.summary) + ' <span class="muted">' + (v.grade ? StudentGrade.label(null, v.grade) + ' · ' : '') + esc(v.who) + ' · ' + esc(STATUS[v.status]) + '</span></span>'
         + '<span class="row-btns">' + ['ADOPTED', 'REFLECTED', 'DECLINED'].map(s => '<button type="button" data-id="' + v.id + '" data-status="' + s + '">' + STATUS[s] + '</button>').join('') + '</span></li>');
       list('reflected', r.reflected, x => '<li><span>' + esc(x.summary) + '</span><span class="muted">' + esc(x.reflectedOn || '') + (x.releaseRef ? ' · ' + esc(x.releaseRef) : '') + (x.credit ? ' · 별명 표시' : '') + '</span></li>');
       $('promo').innerHTML = (r.promo && r.promo.lines || []).map(esc).join('<br>');
       const consents = await api('/consents');
       const names = await api('/features');
-      list('consents', consents, s => '<li><span>' + esc(s.maskedName) + ' · ' + (s.grade == null ? '' : s.grade + '학년') + ' · ' + (s.consent ? '동의 완료(' + esc(s.consent) + ')' : '미동의') + '</span>'
+      list('consents', consents, s => '<li><span>' + esc(s.maskedName) + ' · ' + StudentGrade.label(null, s.grade) + ' · ' + (s.consent ? '동의 완료(' + esc(s.consent) + ')' : '미동의') + '</span>'
         + (s.consent ? '' : '<button type="button" data-consent="' + s.studentId + '">서면 동의 받음</button>')
         + Object.keys(names).map(k => { const on = !s.features || s.features[k] !== false;
           return '<button type="button" data-feature="' + esc(k) + '" data-student="' + s.studentId + '" data-on="' + (on ? '0' : '1') + '">'

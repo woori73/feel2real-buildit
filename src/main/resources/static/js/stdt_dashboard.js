@@ -44,7 +44,7 @@ async function init() {
   document.getElementById('avatarText').textContent      = currentStudent.name.charAt(0);
   document.getElementById('studentName').textContent     = currentStudent.name;
   document.getElementById('studentDetail').textContent   =
-    `${currentStudent.schoolName} · ${currentStudent.grade}학년`;
+    [currentStudent.schoolName, StudentGrade.label(currentStudent.schoolName, currentStudent.grade)].filter(Boolean).join(' · ');
 
   // admin 임퍼소네이트도 학생과 동일하게 새 대화/업로드/삭제 가능 — 백엔드는 role+targetStudentId로 통과.
 
@@ -62,7 +62,7 @@ function renderImpersonationBanner() {
   banner.innerHTML =
     `<span>👁️ <strong>관리자 모드</strong> — ${escapeHtml(currentStudent.name)}` +
     `${currentStudent.schoolName ? ' (' + escapeHtml(currentStudent.schoolName) +
-      (currentStudent.grade ? ' · ' + currentStudent.grade + '학년' : '') + ')' : ''}` +
+      (currentStudent.grade ? ' · ' + StudentGrade.label(currentStudent.schoolName, currentStudent.grade) : '') + ')' : ''}` +
     `의 대시보드를 조회 중. 학생 본인과 동일한 권한으로 작업합니다.</span>` +
     `<button onclick="exitImpersonation()" style="background:rgba(0,0,0,0.2);` +
       `color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;">학생 목록으로 ›</button>`;

@@ -166,7 +166,7 @@ if (openAssignment) {
     filter.replaceChildren(new Option(placeholder, ''));
     if (mode === 'class') options.classes.forEach(row => filter.add(new Option(row.name, row.classId)));
     else if (mode === 'grade') [...new Set(options.students.map(s => s.grade).filter(x => x != null))]
-      .sort((a,b) => a-b).forEach(k => filter.add(new Option(k + '학년', k)));
+      .sort((a,b) => a-b).forEach(k => filter.add(new Option(StudentGrade.label(null, k) || '학년 없음', k)));
     else options.groups.forEach((group, i) => filter.add(new Option(group.name, i)));
     renderStudents();
   }
