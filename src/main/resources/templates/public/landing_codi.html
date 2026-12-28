@@ -10,9 +10,9 @@
   <th:block th:replace="~{fragments/_seo :: seo (
     keywords='예비 고1 주간지, 고1 통합사회, 고1 통합과학, 공통수학1, 인강, 무료 문제, F2R AI 코디, 학원 AI 코디, 학원 업무 AI, 학원 출결 채점 AI, 학원 운영 대시보드, F2R 영어 교습소, 압구정중 영어 내신, 신구중 영어 내신, 압구정 영어 교습소, 신사동 영어, 영어 기말고사, 디지털 모의고사, Feel2Real',
     canonical='https://feel2real.co.kr/',
-    ogTitle='F2R | 예비 고1 주간지 · 문제 풀기 · 인강, 학원 AI 코디',
-    ogDescription='예비 고1 주간지(국어·영어·수학·통합사회·통합과학)와 문항별 인강, 과목별 문제 풀기를 무료로. 원장님·선생님께는 채점·시험지·출결을 돕는 F2R AI 코디. 압구정 F2R 영어 교습소(압구정중·신구중 영어 내신) 02-6324-1453.',
-    ogImage='https://feel2real.co.kr/images/weekly/share.jpg')}"></th:block>
+    ogTitle='F2R | 학원과 학생을 앱 하나로 잇습니다',
+    ogDescription='출결, 숙제, 모르는 문제까지 AI 코디가 기억했다가 챙겨 드립니다. 원장님·선생님 앱과 학생 앱, 압구정 F2R 영어 교습소.',
+    ogImage='https://feel2real.co.kr/img/landing/f2r-share-20261228.jpg')}"></th:block>
   <!-- 2026-11-24 검색 노출: 교습소 정보(구조화 데이터). 주소는 11월 25일 이전한 새 위치. -->
   <script type="application/ld+json" th:inline="none">
   {
@@ -63,17 +63,17 @@
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
-  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261227">
+  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261228">
   <link rel="stylesheet" href="/css/f2r_home_town.css?v=20261228c">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
-  <script defer src="/js/home_gate.js?v=20261203-1"></script>
+  <script defer src="/js/home_gate.js?v=20261228"></script>
   <script defer src="/js/codi_shorts.js?v=20261202-1"></script>
   <script defer src="/js/f2r_home_gather.js?v=20261204-1"></script>
-  <script defer src="/js/f2r_home_orbit.js?v=20261205-2"></script>
+  <script defer src="/js/f2r_home_orbit.js?v=20261228"></script>
   <script defer src="/js/f2r_home_world.js?v=20261225"></script>
-  <script defer src="/js/f2r_home_open.js?v=20261228"></script>
+  <script defer src="/js/f2r_home_open.js?v=20261228b"></script>
   <script defer src="/js/f2r_home_town.js?v=20261228"></script>
   <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
@@ -356,131 +356,131 @@
       <div class="f2r-shorts" data-codi-shorts>
         <article class="f2r-short is-6 is-quest" id="short-1">
           <header><b>1</b><span>퀘스트 1 · 출결코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep01-attend.jpg" aria-label="코디 쇼츠 1편 · 출결">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep01-attend.jpg" aria-label="코디 쇼츠 1편 · 출결">
             <source src="/video/shorts/ep01-attend.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep01-attend.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>휴대폰에 말 한마디로 출결</footer>
         </article>
         <article class="f2r-short is-6 is-quest" id="short-2">
           <header><b>2</b><span>퀘스트 2 · 채점코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep02-photo-grading.jpg" aria-label="코디 쇼츠 2편 · 사진 채점">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep02-photo-grading.jpg" aria-label="코디 쇼츠 2편 · 사진 채점">
             <source src="/video/shorts/ep02-photo-grading.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep02-photo-grading.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>사진 한 장으로 채점·오답 분석</footer>
         </article>
         <article class="f2r-short is-3" id="short-3">
           <header><b>3</b><span>퀘스트 3 · 기록코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep03-student-record.jpg" aria-label="코디 쇼츠 3편 · 기록">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep03-student-record.jpg" aria-label="코디 쇼츠 3편 · 기록">
             <source src="/video/shorts/ep03-student-record.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep03-student-record.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>출결·채점·수업이 학생부에 쌓임</footer>
         </article>
         <article class="f2r-short is-6 is-quest" id="short-4">
           <header><b>4</b><span>퀘스트 4 · 문제코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep04-naesin-jikbo.jpg" aria-label="코디 쇼츠 4편 · 내신 직보">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep04-naesin-jikbo.jpg" aria-label="코디 쇼츠 4편 · 내신 직보">
             <source src="/video/shorts/ep04-naesin-jikbo.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep04-naesin-jikbo.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>내신: 기출 + 시험범위 자료만 주면 직보 제작</footer>
         </article>
         <article class="f2r-short is-13" id="short-5">
           <header><b>5</b><span>퀘스트 5 · 문제코디(약점)</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep05-testprep.jpg" aria-label="코디 쇼츠 5편 · 공인시험 약점 문제">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep05-testprep.jpg" aria-label="코디 쇼츠 5편 · 공인시험 약점 문제">
             <source src="/video/shorts/ep05-testprep.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep05-testprep.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>공인시험·수능: 기출은 이미 F2R에, 약점만 더 만들기</footer>
         </article>
         <article class="f2r-short is-5" id="short-6">
           <header><b>6</b><span>퀘스트 6 · 적중코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep06-hit-report.jpg" aria-label="코디 쇼츠 6편 · 적중 리포트">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep06-hit-report.jpg" aria-label="코디 쇼츠 6편 · 적중 리포트">
             <source src="/video/shorts/ep06-hit-report.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep06-hit-report.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>적중률은 블로그 리포트 그대로</footer>
         </article>
         <article class="f2r-short is-6" id="short-7">
           <header><b>7</b><span>퀘스트 7 · 인강코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep07-phone-lecture.jpg" aria-label="코디 쇼츠 7편 · 휴대폰 인강 주문">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep07-phone-lecture.jpg" aria-label="코디 쇼츠 7편 · 휴대폰 인강 주문">
             <source src="/video/shorts/ep07-phone-lecture.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep07-phone-lecture.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>「관계대명사 10분 인강」 말하면 콘티 → 승인 → 영상</footer>
         </article>
         <article class="f2r-short is-6 is-quest" id="short-8">
           <header><b>8</b><span>퀘스트 8 · 결제코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep08-tuition.jpg" aria-label="코디 쇼츠 8편 · 결제선생 수납">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep08-tuition.jpg" aria-label="코디 쇼츠 8편 · 결제선생 수납">
             <source src="/video/shorts/ep08-tuition.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep08-tuition.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>수납은 결제선생, 확인·기록은 코디</footer>
         </article>
         <article class="f2r-short is-8" id="short-9">
           <header><b>9</b><span>퀘스트 9 · 장부코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep09-ledger.jpg" aria-label="코디 쇼츠 9편 · 장부">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep09-ledger.jpg" aria-label="코디 쇼츠 9편 · 장부">
             <source src="/video/shorts/ep09-ledger.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep09-ledger.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>몰라도 되는 장부</footer>
         </article>
         <article class="f2r-short is-9" id="short-10">
           <header><b>10</b><span>퀘스트 10 · 입시코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep10-admissions.jpg" aria-label="코디 쇼츠 10편 · 입시상담">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep10-admissions.jpg" aria-label="코디 쇼츠 10편 · 입시상담">
             <source src="/video/shorts/ep10-admissions.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep10-admissions.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>공식 자료로만 답하는 입시상담</footer>
         </article>
         <article class="f2r-short is-10" id="short-11">
           <header><b>11</b><span>퀘스트 11 · 공지코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep11-parent-notice.jpg" aria-label="코디 쇼츠 11편 · 학부모 공지">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep11-parent-notice.jpg" aria-label="코디 쇼츠 11편 · 학부모 공지">
             <source src="/video/shorts/ep11-parent-notice.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep11-parent-notice.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>말하면 공지 문구 → 카카오톡으로 전달</footer>
         </article>
         <article class="f2r-short is-11" id="short-12">
           <header><b>12</b><span>퀘스트 12 · 시험장코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep12-school-exam.jpg" aria-label="코디 쇼츠 12편 · 시험장 점검">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep12-school-exam.jpg" aria-label="코디 쇼츠 12편 · 시험장 점검">
             <source src="/video/shorts/ep12-school-exam.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep12-school-exam.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>학교: 휴대폰 한 대로 시험장 렌즈 찾기</footer>
         </article>
         <article class="f2r-short is-12" id="short-13">
           <header><b>13</b><span>퀘스트 13 · 학교코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep13-school-teacher.jpg" aria-label="코디 쇼츠 13편 · 학교 선생님">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep13-school-teacher.jpg" aria-label="코디 쇼츠 13편 · 학교 선생님">
             <source src="/video/shorts/ep13-school-teacher.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep13-school-teacher.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>학교 선생님: 학생 기록·성적·중간·기말·수행평가 제작</footer>
         </article>
         <!-- 2026-12-04 원장 지시: 정부지원코디·모의고사코디(재원생 앱)도 코디 기능으로 홈에. 2026-12-05 쇼츠 영상으로 교체(콘티: docs/codi/shorts/CONTI_E_r1.md · CONTI_F_r1.md). -->
         <article class="f2r-short is-2" id="short-14">
           <header><b>14</b><span>퀘스트 14 · 정부지원코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep14-gov-support.jpg" aria-label="코디 쇼츠 14편 · 정부지원코디">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep14-gov-support.jpg" aria-label="코디 쇼츠 14편 · 정부지원코디">
             <source src="/video/shorts/ep14-gov-support.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep14-gov-support.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>내 사업에 맞는 정부 지원 공고·서류는 코디가 정리, 신청은 원장님이 직접</footer>
         </article>
         <article class="f2r-short is-7" id="short-15">
           <header><b>15</b><span>퀘스트 15 · 모의고사코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep15-mock-exam.jpg" aria-label="코디 쇼츠 15편 · 모의고사코디">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep15-mock-exam.jpg" aria-label="코디 쇼츠 15편 · 모의고사코디">
             <source src="/video/shorts/ep15-mock-exam.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep15-mock-exam.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>말 한마디로 모의고사 배정 → 카카오톡 공유는 원장님이 → 점수는 학생부에 자동 기록</footer>
         </article>
         <!-- 2026-12-05 원장 지시: 사업계획서코디 16편(콘티 docs/codi/shorts/CONTI_G_r1.md). -->
         <article class="f2r-short is-2" id="short-16">
           <header><b>16</b><span>퀘스트 16 · 사업계획서코디</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/ep16-bizplan.jpg" aria-label="코디 쇼츠 16편 · 사업계획서코디">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/ep16-bizplan.jpg" aria-label="코디 쇼츠 16편 · 사업계획서코디">
             <source src="/video/shorts/ep16-bizplan.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/ep16-bizplan.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
           <footer>공고 양식만 주면 내 기록으로 칸을 채우고 검사까지, 제출은 원장님이 직접</footer>
         </article>
@@ -507,51 +507,51 @@
       <div class="f2r-shorts f2r-tech-shorts" data-codi-shorts aria-label="원천기술 쇼츠">
         <article class="f2r-short is-13" id="tech-short-0">
           <header><b>0</b><span>원천기술 한눈에</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t0-summary.jpg" aria-label="코디 원천기술 쇼츠 0편 · 원천기술 한눈에">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t0-summary.jpg" aria-label="코디 원천기술 쇼츠 0편 · 원천기술 한눈에">
             <source src="/video/shorts/t0-summary.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t0-summary.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
         <article class="f2r-short is-9" id="tech-short-1">
           <header><b>1</b><span>원천기술 · 동태밀도</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t1-dynamic-density.jpg" aria-label="코디 원천기술 쇼츠 1편 · 동태밀도">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t1-dynamic-density.jpg" aria-label="코디 원천기술 쇼츠 1편 · 동태밀도">
             <source src="/video/shorts/t1-dynamic-density.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t1-dynamic-density.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
         <article class="f2r-short is-9" id="tech-short-2">
           <header><b>2</b><span>원천기술 · 차원연산</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t2-dimension-compute.jpg" aria-label="코디 원천기술 쇼츠 2편 · 차원연산">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t2-dimension-compute.jpg" aria-label="코디 원천기술 쇼츠 2편 · 차원연산">
             <source src="/video/shorts/t2-dimension-compute.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t2-dimension-compute.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
         <article class="f2r-short is-9" id="tech-short-3">
           <header><b>3</b><span>원천기술 · 기준축 · 복구축</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t3-axis-recovery.jpg" aria-label="코디 원천기술 쇼츠 3편 · 기준축 · 복구축">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t3-axis-recovery.jpg" aria-label="코디 원천기술 쇼츠 3편 · 기준축 · 복구축">
             <source src="/video/shorts/t3-axis-recovery.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t3-axis-recovery.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
         <article class="f2r-short is-9" id="tech-short-4">
           <header><b>4</b><span>원천기술 · 테두리 5역할</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t4-five-roles.jpg" aria-label="코디 원천기술 쇼츠 4편 · 테두리 5역할">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t4-five-roles.jpg" aria-label="코디 원천기술 쇼츠 4편 · 테두리 5역할">
             <source src="/video/shorts/t4-five-roles.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t4-five-roles.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
         <article class="f2r-short is-9" id="tech-short-5">
           <header><b>5</b><span>원천기술 · 두 통로</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t5-two-channels.jpg" aria-label="코디 원천기술 쇼츠 5편 · 두 통로">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t5-two-channels.jpg" aria-label="코디 원천기술 쇼츠 5편 · 두 통로">
             <source src="/video/shorts/t5-two-channels.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t5-two-channels.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
         <article class="f2r-short is-9" id="tech-short-6">
           <header><b>6</b><span>원천기술 · 설계도 A · B · C</span></header>
-          <video data-short-video muted loop playsinline preload="none" poster="/video/shorts/t6-blueprint.jpg" aria-label="코디 원천기술 쇼츠 6편 · 설계도 A · B · C">
+          <video data-short-video muted loop playsinline preload="none" data-fold-poster="/video/shorts/t6-blueprint.jpg" aria-label="코디 원천기술 쇼츠 6편 · 설계도 A · B · C">
             <source src="/video/shorts/t6-blueprint.mp4" type="video/mp4">
-          </video>
+          </video><noscript><img src="/video/shorts/t6-blueprint.jpg" alt="" loading="lazy"></noscript>
           <button type="button" class="f2r-short-sound" data-short-sound aria-pressed="false">소리 켜기</button>
         </article>
       </div>
@@ -579,7 +579,7 @@
         <p class="f2r-kicker">실증 · F2R 영어 교습소 실제 운영(2026.11.19~)</p>
         <h2 id="proof-title">말이 아니라, 매일 쓰고 있는 숫자</h2>
         <dl class="f2r-stats">
-          <div><dt>예상문제 적중</dt><dd>93~97<small>%</small></dd><p>3개교 4개 시험 자체 대조</p></div>
+          <div><dt>예상문제 적중</dt><dd class="is-pair">95.2% · 96.8%</dd><p>언북중3 · 신구중3 자체 대조</p></div>
           <div><dt>사진 채점</dt><dd>2<small>분</small></dd><p>135문항 · 시험지 20쪽</p></div>
           <div><dt>기출 맞춤 문제지</dt><dd>5<small>분</small></dd><p>제작 후 독립 검수 1곳</p></div>
           <div><dt>교습소 실운영</dt><dd>매일</dd><p>출결·채점·장부·제작</p></div>

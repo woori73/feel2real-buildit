@@ -41,7 +41,7 @@ class LandingCodiHeroTemplateContractTest {
         "<b>레벨업! 학원장 Lv.2</b>", "href=\"/codi/consult\"", "alt=\"F2R 코디\"",
         "<div class=\"f2r-hero-seven\" aria-hidden=\"true\">",
         "<div class=\"f2r-intro-codi\" aria-hidden=\"true\"><img src=\"/img/agents/codi/idle-loop.webp\"");
-    assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd>93~97<small>%</small></dd>", "<dd>5<small>분</small></dd>");
+    assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd class=\"is-pair\">95.2% · 96.8%</dd>", "<dd>5<small>분</small></dd>");
     assertThat(html).doesNotContain("예시");
     // 2026-12-05 원장 지시: 예전 F2R 영상(gate/codi·promo)은 홈에서 뺀다 — 세계관 영상과 코디 설명 쇼츠만
     assertThat(html).doesNotContain("/video/gate/codi", "/video/gate/promo", ",codi,promo");
@@ -59,7 +59,7 @@ class LandingCodiHeroTemplateContractTest {
         {"12", "ep12-school-exam"}, {"13", "ep13-school-teacher"}, {"14", "ep14-gov-support"}, {"15", "ep15-mock-exam"}}) {
       String card = html.substring(html.indexOf("id=\"short-" + v[0] + "\""));
       card = card.substring(0, card.indexOf("</article>"));
-      assertThat(card).contains("preload=\"none\" poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")
+      assertThat(card).contains("preload=\"none\" data-fold-poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")
           .doesNotContain("data-scene");
       assertThat(getClass().getResource("/static/video/shorts/" + v[1] + ".mp4")).as(v[1]).isNotNull();
     }

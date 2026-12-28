@@ -103,3 +103,15 @@ test('given 휴대폰 보내기 창 when 보낼 글을 만들면 then 버튼이 
   assert.doesNotMatch(SL.html('', false), /sl-kakao/);
   assert.match(SL.html('', false), /data-sl="copy"/);
 });
+
+test('given 로그인 전 원장용 첫 화면 when 화면을 보면 then 로그인 단추가 설치 안내보다 먼저이고 한 번만 있다', () => {
+  // given
+  const html = fs.readFileSync('src/main/resources/templates/student/teacher.html', 'utf8');
+  // when
+  const start = html.indexOf('id="taStart" th:unless="${signedIn}"');
+  // then
+  assert.ok(start > 0 && start < html.indexOf('id="taInstall"'));
+  assert.match(html, /class="na-btn sc-wide" id="taLogin"[^>]*>로그인하고 시작하기</);
+  assert.equal(html.split('id="taLogin"').length, 2);
+  assert.ok(!html.includes('설치하지 않고 로그인'));
+});

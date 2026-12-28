@@ -249,3 +249,28 @@ test('given 다른 폴더 쇼츠(/로 시작) when swapClip then mp4·jpg만 그
   assert.deepEqual(v.sources.map(s => s.a.src), ['/video/gate/codi.webm', '/video/gate/codi.mp4']);
   assert.equal(v.attrs.poster, '/video/gate/codi.jpg');
 });
+
+test('given 접힌 칸 안의 대문 영상 when init then 펼칠 때까지 아무것도 받지 않고, 펼치면 한 번만 준비한다', () => {
+  // given
+  const { doc, slot, video } = fakeDoc(true);
+  const heard = [];
+  const fold = { open: false, addEventListener: (k, f, o) => heard.push({ k, f, o }) };
+  doc.getElementById().closest = () => fold;
+  // when
+  const videos = init(doc, win());
+  // then
+  assert.deepEqual(videos, []);
+  assert.equal(slot.hidden, true);
+  assert.equal(video.attrs.poster, undefined);
+  assert.equal(video.loaded, 0);
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].k, 'toggle');
+  assert.equal(heard[0].o.once, true);
+  // when
+  fold.open = true;
+  heard[0].f();
+  // then
+  assert.equal(slot.hidden, false);
+  assert.equal(video.loaded, 1);
+  assert.equal(heard.length, 1);
+});

@@ -37,11 +37,16 @@
 <main class="na-main sc-main">
   <div class="sc-status" id="taStatus" role="status" aria-live="polite" hidden></div>
 
+  <section class="na-card" id="taStart" th:unless="${signedIn}" aria-labelledby="taStartTitle">
+    <h2 id="taStartTitle">F2R 학원 코디</h2>
+    <p>출결, 채점, 시험지 만들기를 코디에게 맡기고 확인만 하시면 됩니다.</p>
+    <a class="na-btn sc-wide" id="taLogin" href="/?login=required&amp;returnUrl=%2Fteacher%3Fapp%3D1">로그인하고 시작하기</a>
+  </section>
+
   <section class="na-card" id="taInstall" hidden aria-labelledby="taInstallTitle">
     <h2 id="taInstallTitle">앱 설치</h2>
     <p id="taInstallText"></p>
     <button type="button" class="na-btn sc-wide" id="taInstallBtn" hidden>설치</button>
-    <a class="na-link" id="taLogin" href="/?login=required&amp;returnUrl=%2Fteacher%3Fapp%3D1" th:unless="${signedIn}">설치하지 않고 로그인</a>
   </section>
 
   <section class="na-card" th:if="${signedIn and !teacher}">
