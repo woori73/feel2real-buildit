@@ -40,9 +40,14 @@ public class KospiFuturesCollector {
         return history.isBlank()?YearMonth.now(KST):YearMonth.parse(history);
     }
     boolean active(){return enabled && kis.isConfigured();}
+    // KRX weekday closures in 2026. Other years still require a dated KIS response.
+    private static final Set<Integer> CLOSED_2026=Set.of(
+        101,216,217,218,302,501,505,525,603,717,817,924,925,1005,1009,1225,1231);
+
     String code(LocalDate d) {
         if(d.getDayOfWeek().getValue()>5)return null;
         if(schedule.isBlank()) {
+            if(d.getYear()==2026 && CLOSED_2026.contains(d.getMonthValue()*100+d.getDayOfMonth()))return null;
             if(d.getMonthValue()==12 && (d.getDayOfMonth()==25 || d.getDayOfMonth()==31))return null;
             YearMonth q=YearMonth.of(d.getYear(),3*((d.getMonthValue()+2)/3));
             if(d.isAfter(q.atDay(1).with(java.time.temporal.TemporalAdjusters.dayOfWeekInMonth(2,DayOfWeek.THURSDAY))))
@@ -149,13 +154,39 @@ public class KospiFuturesCollector {
             YearMonth month=month();
             LocalDate today=LocalDate.now(KST);
             Thread.startVirtualThread(()->{
-                for(LocalDate d=month.atDay(1); !d.isAfter(month.atEndOfMonth())&&!d.isAfter(today);d=d.plusDays(1)) {
-                    if(d.equals(today)&&LocalTime.now(KST).isBefore(LocalTime.of(16,5)))break;
+                // Most recent dates first. An explicit history month retains single-month semantics.
+                LocalDate first=history.isBlank()?month.atDay(1).withDayOfYear(1):month.atDay(1);
+                LocalDate last=month.atEndOfMonth().isBefore(today)?month.atEndOfMonth():today;
+                for(LocalDate d=last; !d.isBefore(first);d=d.minusDays(1)) {
+                    if(code(d)==null)continue;
+                    if(d.equals(today)&&LocalTime.now(KST).isBefore(LocalTime.of(16,5)))continue;
+                    try {
+                        if(Files.exists(file(d,code(d),"bars")))continue;
+                    } catch(IOException e) {
+                        log.warn("KIS history storage unavailable");
+                        return;
+                    }
                     collect(d);
-                    try {Thread.sleep(1000);} catch(InterruptedException e){Thread.currentThread().interrupt();break;}
+                    if("UPSTREAM_ERROR".equals(status.get(d))){
+                        try {Thread.sleep(2500);}catch(InterruptedException e){Thread.currentThread().interrupt();return;}
+                        collect(d);
+                    }
+                    try {Thread.sleep(500);} catch(InterruptedException e){Thread.currentThread().interrupt();break;}
                 }
             });
         } catch(Exception e){log.warn("KIS futures history disabled: {}",e.getClass().getSimpleName());}
+    }
+
+    void exportBars(YearMonth m,boolean year,java.io.PrintWriter out) throws IOException {
+        LocalDate first=year ? m.atDay(1).withDayOfYear(1) : m.atDay(1);
+        LocalDate last=year ? m.withMonth(12).atEndOfMonth() : m.atEndOfMonth();
+        out.println("contract,date,time,open,high,low,close,volume");
+        for(LocalDate d=first;!d.isAfter(last);d=d.plusDays(1)){
+            var lines=rows(d,"bars");
+            if(lines.size()<2)continue;
+            String symbol=code(d);
+            for(int i=1;i<lines.size();i++)out.println(symbol+","+lines.get(i));
+        }
     }
 
     List<String> rows(LocalDate date,String kind) throws IOException {

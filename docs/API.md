@@ -1,5 +1,7 @@
 ## 지수선물 시세 조회
 
+- GET /futures?month=YYYY-MM&kind=month-bars 또는 kind=year-bars (ADMIN, private no-store). 저장된 월별 또는 연간 주간 1분봉 CSV. contract,date,time,open,high,low,close,volume 순이며 날짜와 시간은 한국 기준. 미수신 자료는 채우지 않고 자료가 없으면 헤더만 반환.
+
 - GET /futures (ADMIN, private no-store) 월별 수집 현황과 권한이 있는 제작소 자료 목록. month=YYYY-MM 선택 가능. day=YYYY-MM-DD 및 kind=bars 또는 book 지정 시 해당 일자 자료 CSV. 잘못된 입력 400, 권한 없음 403, 파일 없음 404.
 
 ## 회원 포인트 (V1280, 2026-12-25)

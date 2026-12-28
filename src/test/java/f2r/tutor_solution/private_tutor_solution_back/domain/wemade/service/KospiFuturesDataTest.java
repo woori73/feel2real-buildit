@@ -36,5 +36,16 @@ class KospiFuturesDataTest {
         assert c.code(d.withDayOfMonth(10)).equals("A01612");
         assert c.code(d.withDayOfMonth(11)).equals("A01703");
         assert c.code(d.withDayOfMonth(25))==null;
+        assert c.code(LocalDate.of(2026,7,17))==null;
+        assert c.code(LocalDate.of(2026,3,12)).equals("A01603");
+        assert c.code(LocalDate.of(2026,3,13)).equals("A01606");
+        assert c.code(LocalDate.of(2026,6,12)).equals("A01609");
+        assert c.code(LocalDate.of(2026,9,11)).equals("A01612");
+        Day exam=read(LocalDate.of(2026,11,19),t->{
+            assert t.equals("164500");
+            return List.of(row("20261119","084500","801"), row("20261119","094500","801"),
+                row("20261119","164500","801"));
+        });
+        assert exam.bars().size()==2 && exam.bars().getLast().time().equals(LocalTime.of(16,45));
     }
 }
