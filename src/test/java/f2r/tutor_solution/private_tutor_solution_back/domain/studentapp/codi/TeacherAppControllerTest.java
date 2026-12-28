@@ -40,7 +40,8 @@ class TeacherAppControllerTest {
   private final AssistantRoomService rooms = mock(AssistantRoomService.class);
   private final StudentCodiHomework homework = mock(StudentCodiHomework.class);
   private final AcademyStaff staff = mock(AcademyStaff.class);
-  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L, homework, staff);
+  private final StudentCodiStuck stuck = mock(StudentCodiStuck.class);
+  private final TeacherAppController api = new TeacherAppController(access, codes, students, repository, messages, push, invites, 50L, rooms, 1L, homework, staff, stuck);
 
   @BeforeEach
   void academyWithTwoAppStudents() {
@@ -177,6 +178,6 @@ class TeacherAppControllerTest {
     when(homework.glance(3L, 4L)).thenReturn(java.util.Map.of("homework", java.util.Map.of(), "attendance", List.of("등원")));
     when(staff.places(owner, AcademyStaff.Right.ATTENDANCE)).thenReturn(List.of());
     // when / then
-    assertThat(api.glance(owner, 4L, 3L).getBody()).containsOnlyKeys("homework");
+    assertThat(api.glance(owner, 4L, 3L).getBody()).containsOnlyKeys("homework", "prep");
   }
 }

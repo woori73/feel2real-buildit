@@ -14,14 +14,14 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261228-long">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261229-today">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
   <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_mirror.js?v=1"></script>
-  <script defer src="/js/student_codi.js?v=20261228-long"></script>
+  <script defer src="/js/student_codi.js?v=20261229-today"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/app_ad.css?v=1">
   <script defer src="/js/app_ad.js?v=1"></script>
@@ -113,17 +113,27 @@
         <div class="sc-now-acts"><button type="button" class="na-btn" data-go="daylog">정리하기</button></div>
       </div>
       <div class="na-card" id="scHomework" data-now="homework" hidden>
-        <p class="na-muted">숙제</p>
+        <p class="sc-now-kind"><b>숙제</b><span>다음 수업까지</span></p>
         <p class="sc-now-main" id="scHomeworkText"></p>
-        <div class="sc-now-acts">
-          <button type="button" class="na-btn" id="scHomeworkDone">다 했어요</button>
+        <p class="sc-now-meta" id="scHomeworkWhen"></p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" id="scHomeworkDone">다 했어</button></div>
+        <div class="sc-now-acts sc-now-more">
+          <button type="button" class="na-btn is-line" id="scHomeworkStuck">막힌 문제 찍기</button>
           <button type="button" class="na-btn is-line" id="scHomeworkDoing">하는 중</button>
         </div>
       </div>
       <div class="na-card" data-now="exam" hidden>
-        <p class="na-muted">시험</p>
+        <p class="sc-now-kind"><b id="scNowExamKind"></b><span id="scNowExamDue"></span></p>
         <p class="sc-now-main" id="scNowExam"></p>
+        <div class="sc-now-bar" id="scNowExamBar" aria-hidden="true" hidden><i></i></div>
+        <p class="sc-now-meta" id="scNowExamMeta"></p>
         <div class="sc-now-acts"><button type="button" class="na-btn" id="scNowExamGo"></button></div>
+      </div>
+      <div class="na-card" data-now="practice" hidden>
+        <p class="sc-now-kind"><b>오늘 할 일</b></p>
+        <p class="sc-now-main" id="scNowPractice"></p>
+        <p class="sc-now-meta" id="scNowPracticeMeta"></p>
+        <div class="sc-now-acts"><a class="na-btn" id="scNowPracticeGo"></a></div>
       </div>
       <div class="na-card" data-now="mirror" hidden>
         <p class="na-muted">내 거울</p>

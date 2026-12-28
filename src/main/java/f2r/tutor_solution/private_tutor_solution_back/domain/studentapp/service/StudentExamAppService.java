@@ -94,12 +94,14 @@ public class StudentExamAppService {
     this.prices = prices;
   }
 
-  /** kind: 시험 종류(NAESIN·TOEIC·PRACTICE·VOCAB·SAT). 앱이 종류에 맞는 시험·해설 화면을 고르는 데 쓴다. */
+  /** closesAt: 마감(한국 시간). answered: 풀던 시험에서 답한 문항 수, nextNo: 첫 빈칸 번호(둘 다 모르면 null).
+   * kind: 시험 종류(NAESIN·TOEIC·PRACTICE·VOCAB·SAT). 앱이 종류에 맞는 시험·해설 화면을 고르는 데 쓴다. */
   public record AppExam(String examCode, String title, long questionCount, long attempts, Integer lastScore, Integer lastMax,
-      String lastSubmittedAt, Long inProgressAttemptId, String kind, Long assignmentId, boolean available) {
+      String lastSubmittedAt, Long inProgressAttemptId, String kind, Long assignmentId, boolean available,
+      String closesAt, Integer answered, Integer nextNo) {
     public AppExam(String examCode, String title, long questionCount, long attempts, Integer lastScore, Integer lastMax,
         String lastSubmittedAt, Long inProgressAttemptId, String kind) {
-      this(examCode, title, questionCount, attempts, lastScore, lastMax, lastSubmittedAt, inProgressAttemptId, kind, null, true);
+      this(examCode, title, questionCount, attempts, lastScore, lastMax, lastSubmittedAt, inProgressAttemptId, kind, null, true, null, null, null);
     }
   }
 
@@ -126,14 +128,15 @@ public class StudentExamAppService {
           .map(AttemptSummary::attemptId).findFirst().orElse(null);
       list.add(new AppExam(a.getExamCode(), exam.get().getTitle(), questions.countByExamId(exam.get().getExamId()), done.size(),
           last == null ? null : last.getScore(), last == null ? null : last.getMaxScore(),
-          last == null ? null : str(KstTime.toKst(last.getSubmittedAt())), inProgress, exam.get().getKind()));
+          last == null ? null : str(KstTime.toKst(last.getSubmittedAt())), inProgress, exam.get().getKind(), null, true, null,
+          inProgress == null ? null : testPrep.answeredQuestions(inProgress).size(), null));
     }
     var pinned = versioned.forStudent(code.getBusinessId(), code.getStudentId());
     for (var a : pinned) {
       boolean done = "SUBMITTED".equals(a.status());
       list.add(new AppExam(a.examCode(), a.title(), a.questionCount(), done ? 1 : 0, a.score(), a.maxScore(),
           str(a.submittedAt()), "IN_PROGRESS".equals(a.status()) ? a.attemptId() : null, TestPrepService.KIND_NAESIN,
-          a.assignmentId(), a.available() && !done));
+          a.assignmentId(), a.available() && !done, str(a.closesAt()), a.answered(), a.nextNo()));
     }
     String name = students.findById(code.getStudentId()).map(s -> s.getName()).orElse("");
     Map<String, String> kinds = new HashMap<>();
