@@ -7,6 +7,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.Coordin
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardAttendanceService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardGradingService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.DashboardLedgerService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyBusinessResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiViewCards.View;
@@ -1250,7 +1251,7 @@ public class CodiWorkAgent {
 
   private static String studentLabel(Object name, Object grade, Object classes) {
     var fields = new StringJoiner(" · ").add(String.valueOf(name));
-    if (grade instanceof Number number && number.intValue() > 0) fields.add(number.intValue() + "학년");
+    if (grade instanceof Number number && number.intValue() > 0) fields.add(StudentGrade.label(null, number));
     if (classes instanceof List<?> names) {
       names.stream().filter(String.class::isInstance).map(String.class::cast).map(String::strip)
           .filter(label -> !label.isBlank() && !label.matches("\\[?\\d{4}\\s+진행표\\s+전체\\]?"))

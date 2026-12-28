@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.EasyStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -102,7 +103,13 @@ public class CoordStudentActions implements CoordActions {
         aiChanges.add("이름 → " + CoordinatorService.maskName(n));
       }
       if (has(a, "school")) { plan.put("school", text(a, "school")); changes.add("학교 → " + text(a, "school")); aiChanges.add("학교 변경"); }
-      if (has(a, "grade")) { plan.put("grade", grade(a)); changes.add("학년 → " + grade(a)); aiChanges.add("학년 → " + grade(a)); }
+      if (has(a, "grade")) {
+        plan.put("grade", grade(a));
+        String school = plan.containsKey("school") ? (String) plan.get("school") : s.getSchool();
+        String label = StudentGrade.label(school, grade(a));
+        changes.add("학년 → " + (label == null ? "비움" : label));
+        aiChanges.add("학년 → " + (label == null ? "비움" : label));
+      }
       if (has(a, "status")) {
         String st = upper(text(a, "status"));
         if (!STATUSES.contains(st)) throw new IllegalArgumentException("재원 상태는 ENROLLED(재원)·WITHDRAWN(퇴원)·GRADUATED(졸업) 중 하나입니다.");
@@ -324,6 +331,7 @@ public class CoordStudentActions implements CoordActions {
         m.put("studentId", mv.studentId());
         m.put("displayName", CoordinatorService.maskName(mv.name()));
         m.put("grade", mv.grade());
+        m.put("gradeLabel", StudentGrade.label(mv.school(), mv.grade()));
         m.put("assignedOn", mv.assignedOn() == null ? null : mv.assignedOn().toString());
         return m;
       }).toList());
@@ -400,7 +408,8 @@ public class CoordStudentActions implements CoordActions {
 
   private static String describe(Object school, Object grade) {
     String s = school == null ? "" : " · " + school;
-    return s + (grade == null ? "" : " · " + grade + "학년");
+    String label = StudentGrade.label((String) school, (Number) grade);
+    return s + (label == null ? "" : " · " + label);
   }
 
   private static Integer grade(JsonNode a) {

@@ -544,7 +544,7 @@
         input.setAttribute('aria-label', row.displayName + ' 기록에 포함'); student.append(input);
       }
       student.append(row.displayName);
-      tr.insertCell().textContent = row.grade > 0 ? row.grade : '—';
+      tr.insertCell().textContent = StudentGrade.label(null, row.grade) || '—';
       tr.insertCell().textContent = types[row.eventType] + (row.recorded ? ' · 이미 기록됨' : '');
       const time = document.createElement('time');
       time.dateTime = row.occurredAt;
@@ -847,7 +847,7 @@
           select.setAttribute('aria-label', '출결 취소 대상');
           select.add(new Option('기록한 학생 전체', ''));
           for (const row of card.rows) {
-            const label = row.displayName + (row.grade > 0 ? ' · ' + row.grade + '학년' : '');
+            const label = [row.displayName, StudentGrade.label(null, row.grade)].filter(Boolean).join(' · ');
             select.add(new Option(label, String(row.studentId)));
           }
           box.append(select);

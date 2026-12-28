@@ -280,11 +280,9 @@
   }
 
   function schoolGrade(student) {
+    const grades = typeof StudentGrade !== 'undefined' ? StudentGrade : require('./student_grade.js');
     const school = (student.school || '').trim();
-    let grade = Number(student.grade);
-    if (/중(학교)?$/.test(school) && grade >= 7 && grade <= 9) grade -= 6;
-    if (/고(등학교)?$/.test(school) && grade >= 10 && grade <= 12) grade -= 9;
-    return [school, grade > 0 ? grade + '학년' : ''].filter(Boolean).join(' · ') || '미등록';
+    return [school, grades.label(school, student.grade)].filter(Boolean).join(' · ') || '미등록';
   }
 
   return {

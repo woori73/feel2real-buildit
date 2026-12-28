@@ -13,14 +13,14 @@
     $('assignBody').hidden = false;
     $('assignBtn').disabled = false;
     $('assigned').innerHTML = p.assigned.map(a => '<li><span><b>' + WS.esc(a.studentName) + '</b> <span class="pp-muted">'
-      + WS.esc([a.school, a.grade ? a.grade + '학년' : '', a.className].filter(Boolean).join(' · ')) + ' · ' + WS.day(a.assignedAt) + ' 배정</span></span>'
+      + WS.esc([a.school, StudentGrade.label(a.school, a.grade), a.className].filter(Boolean).join(' · ')) + ' · ' + WS.day(a.assignedAt) + ' 배정</span></span>'
       + '<span class="pp-cell-actions"><select class="pp-input" style="width:auto" data-status="' + a.assignmentId + '" aria-label="' + WS.esc(a.studentName) + ' 배정 상태">'
       + Object.keys(WS.ASSIGN).map(k => '<option value="' + k + '"' + (k === a.status ? ' selected' : '') + '>' + WS.ASSIGN[k] + '</option>').join('')
       + '</select><button type="button" class="pp-btn small danger" data-remove="' + a.assignmentId + '">빼기</button></span></li>').join('')
       || '<li class="pp-muted">아직 배정한 학생이 없습니다.</li>';
     $('classPick').innerHTML = '<option value="">반을 고르지 않음</option>' + p.classes.map(c => '<option value="' + c.classId + '">' + WS.esc(c.name) + ' (' + c.studentCount + '명)</option>').join('');
     $('students').innerHTML = p.students.map(s => '<label><input type="checkbox" value="' + s.studentId + '"> ' + WS.esc(s.name)
-      + ' <span class="pp-muted">' + WS.esc([s.school, s.grade ? s.grade + '학년' : ''].filter(Boolean).join(' ')) + '</span></label>').join('')
+      + ' <span class="pp-muted">' + WS.esc([s.school, StudentGrade.label(s.school, s.grade)].filter(Boolean).join(' ')) + '</span></label>').join('')
       || '<span class="pp-muted">배정할 수 있는 재원생이 없습니다.</span>';
     $('assigned').querySelectorAll('[data-status]').forEach(s => s.addEventListener('change', async () => {
       try { await WS.json(adminApi('/assignments/' + s.dataset.status) + '&status=' + s.value, { method: 'PUT' }); msg('배정 상태를 바꿨습니다.', true); }

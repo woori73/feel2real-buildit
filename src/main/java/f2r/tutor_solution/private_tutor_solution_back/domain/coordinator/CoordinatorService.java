@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.attendancenotice.AttendanceNotice;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -480,6 +481,7 @@ public class CoordinatorService {
       m.put("studentId", r.studentId());
       m.put("displayName", ownerScreen ? r.name() : maskName(r.name()));
       m.put("grade", r.grade());
+      m.put("gradeLabel", StudentGrade.label(r.school(), r.grade()));
       var candidate = identities.candidate(bid, r.studentId(), r.name(), r.grade(), classes.get(r.studentId()));
       m.put("classes", candidate.classes());
       m.put("studentRef", candidate.studentRef());

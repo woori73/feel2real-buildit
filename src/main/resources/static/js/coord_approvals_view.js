@@ -34,7 +34,9 @@
     const s = (job && job.summary) || {};
     const parts = [];
     if (s.school) parts.push(s.school);
-    if (s.grade != null) parts.push(s.grade + '학년');
+    const grades = typeof StudentGrade !== 'undefined' ? StudentGrade : require('./student_grade.js');
+    const grade = grades.label(s.school, s.grade);
+    if (grade) parts.push(grade);
     if (Array.isArray(s.classes) && s.classes.length) parts.push(s.classes.join(', '));
     return parts.join(' · ');
   }
