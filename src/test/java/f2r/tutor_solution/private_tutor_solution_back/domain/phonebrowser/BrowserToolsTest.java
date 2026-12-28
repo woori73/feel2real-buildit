@@ -232,6 +232,7 @@ class BrowserToolsTest {
     assertThat(SiteGuides.of(SiteGuides.FSS_URL)).contains("[등록]이 마지막 제출", "접수번호를 보기 전에는");
     assertThat(SiteGuides.of("https://home.newstartfund.or.kr/Rslt/Rslt.do")).contains("한 번뿐", "숨기거나");
     assertThat(SiteGuides.of("https://xn--jj0bzcx22cxqefnt.kr/")).contains("새출발기금");
+    assertThat(SiteGuides.of("https://xn--jj0bzcx22cxqefnt.kr/")).contains("2027년 1월 1일 신청분부터는 2020년 4월~2026년 6월", "6개월 이상 영업");
     assertThat(SiteGuides.of("https://fss.or.kr.example.com/")).isEmpty();
     assertThat(SiteGuides.of("not a url")).isEmpty();
     assertThat(SiteGuides.of(null)).isEmpty();

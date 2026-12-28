@@ -105,5 +105,5 @@ test('given 새출발기금 두 질문 when 고르면 then 정해 둔 답이 나
   assert.equal(fundAnswer('90', ''), '');
   assert.match(fundAnswer('90', 'yes'), /^부실차주예요/);
   assert.match(fundAnswer('some', 'yes'), /90일 이상/);
-  assert.match(fundAnswer('', 'no'), /대상이 아니에요/);
+  assert.match(fundAnswer('', 'no'), /6개월 이상 영업했어야/);
 });
