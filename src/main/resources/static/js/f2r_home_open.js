@@ -12,11 +12,20 @@
     return target;
   }
 
+  /** 접힌 칸의 쇼츠 표지는 펼칠 때 받는다: data-fold-poster를 poster로 옮긴다. */
+  function showPosters(fold) {
+    Array.prototype.forEach.call(fold.querySelectorAll('video[data-fold-poster]'), function (v) {
+      v.setAttribute('poster', v.getAttribute('data-fold-poster'));
+      v.removeAttribute('data-fold-poster');
+    });
+  }
+
   function init(doc) {
     var win = doc.defaultView;
     // 접혀 있던 동안 크기를 못 잰 장면(궤도·모으기)이 다시 재게 한다
     Array.prototype.forEach.call(doc.querySelectorAll('.fr-fold'), function (f) {
-      f.addEventListener('toggle', function () { win.dispatchEvent(new win.Event('resize')); });
+      if (f.open) showPosters(f);
+      f.addEventListener('toggle', function () { if (f.open) showPosters(f); win.dispatchEvent(new win.Event('resize')); });
     });
     function go(hash) {
       var t = openFor(doc, hash);
@@ -52,7 +61,7 @@
     show();
   }
 
-  var api = { openFor: openFor, init: init, watchStart: watchStart, topButton: topButton };
+  var api = { openFor: openFor, showPosters: showPosters, init: init, watchStart: watchStart, topButton: topButton };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });

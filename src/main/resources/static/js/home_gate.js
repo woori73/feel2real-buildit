@@ -83,6 +83,12 @@
   function init(doc, win) {
     var section = doc && doc.getElementById && doc.getElementById('study-entry');
     if (!isEnabled(section)) return [];
+    // 접힌 칸 안이면 펼칠 때 한 번만 준비한다(2026-12-28: 첫 화면에서 안 보이는 영상을 받지 않게)
+    var fold = section.closest && section.closest('details');
+    if (fold && !fold.open) {
+      fold.addEventListener('toggle', function () { init(doc, win); }, { once: true });
+      return [];
+    }
     var still = prefersStill(win);
     // data-gate-video 값으로 켤 범위를 고른다: "promo"=전체 영상만, "card(s)"=4칸 배경만, 빈 값=둘 다.
     var scope = (section.getAttribute && section.getAttribute('data-gate-video')) || '';

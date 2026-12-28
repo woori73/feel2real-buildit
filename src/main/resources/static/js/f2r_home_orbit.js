@@ -66,6 +66,15 @@
 
   function nodeSize(W, slots) { return Math.round(Math.min(W < 520 ? 46 : 64, 2 * Math.PI * W * 0.41 / slots * 0.82)); }
 
+  function setCover(node, src) { node.style.backgroundImage = 'url("' + src + '")'; }
+
+  /** 접힌 칸 안이면 펼칠 때 한 번, 아니면 바로 한다(안 보이는 그림을 미리 받지 않게). */
+  function whenOpen(node, run) {
+    var fold = node.closest && node.closest('details');
+    if (fold && !fold.open) fold.addEventListener('toggle', run, { once: true });
+    else run();
+  }
+
   function el(doc, tag, cls, text) {
     var e = doc.createElement(tag);
     if (cls) e.className = cls;
@@ -103,8 +112,8 @@
       var b = el(doc, 'button', 'f2r-orbit-node');
       b.type = 'button';
       var q = QUESTS[k + 1], v = quests[k].querySelector('video');
-        var poster = v && v.getAttribute('poster');
-      if (poster) b.style.backgroundImage = 'url("' + poster + '")';
+        var poster = v && (v.getAttribute('poster') || v.getAttribute('data-fold-poster'));
+      if (poster) whenOpen(host, setCover.bind(null, b, poster));
       else b.appendChild(el(doc, 'i', '', q.t)); // 영상이 아직 없는 칸은 짧은 이름
       if (SCHOOL.indexOf(k + 1) >= 0) b.classList.add('is-school');
       if (k === NEW) b.classList.add('is-new');
@@ -298,7 +307,7 @@
     return { pick: pick, showTech: showTech, state: function () { return { sel: sel, tech: tech, target: target, shown: shown }; } };
   }
 
-  var api = { ROLES: ROLES, QUESTS: QUESTS, TECH: TECH, SCHOOL: SCHOOL, slotAngle: slotAngle, turnTo: turnTo, nextOf: nextOf, nodeSize: nodeSize, stopVideos: stopVideos, init: init };
+  var api = { ROLES: ROLES, QUESTS: QUESTS, TECH: TECH, SCHOOL: SCHOOL, slotAngle: slotAngle, turnTo: turnTo, nextOf: nextOf, nodeSize: nodeSize, stopVideos: stopVideos, whenOpen: whenOpen, init: init };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { openFor, watchStart, topButton } = require('../../main/resources/static/js/f2r_home_open.js');
+const { openFor, showPosters, watchStart, topButton } = require('../../main/resources/static/js/f2r_home_open.js');
 
 test('Given 접힌 칸 안의 주소, When 그 주소로 들어오면, Then 칸을 펴고 그 요소를 돌려준다', () => {
   // given
@@ -63,4 +63,29 @@ test('Given 긴 홈, When 한 화면 넘게 내려갔다가 화살표를 누르�
   on.click();
   assert.equal(win.scrollY, 0);
   assert.ok(away.has('is-away'));
+});
+
+test('Given 접힌 칸의 쇼츠, When 칸을 펴면, Then 미뤄 둔 표지가 진짜 표지가 된다', () => {
+  // given
+  const a = { 'data-fold-poster': '/video/shorts/ep01-attend.jpg' };
+  const v = { getAttribute: k => a[k], setAttribute: (k, x) => { a[k] = x; }, removeAttribute: k => { delete a[k]; } };
+  // when
+  showPosters({ querySelectorAll: () => [v] });
+  // then
+  assert.deepEqual(a, { poster: '/video/shorts/ep01-attend.jpg' });
+});
+
+test('Given 새 홈, When 쇼츠 표지와 공유 그림을 보면, Then 표지는 펼칠 때 받고 공유 그림 파일이 있다', () => {
+  // given
+  const html = fs.readFileSync('src/main/resources/templates/public/landing_codi.html', 'utf8');
+  const orbit = fs.readFileSync('src/main/resources/static/js/f2r_home_orbit.js', 'utf8');
+  // when
+  const shorts = html.match(/<video data-short-video [^>]*>/g);
+  const share = html.match(/ogImage='https:\/\/feel2real\.co\.kr([^']+)'/)[1];
+  // then
+  assert.equal(shorts.length, 23);
+  shorts.forEach(s => assert.ok(/ data-fold-poster="/.test(s) && !/ poster="/.test(s), s));
+  assert.equal((html.match(/<noscript><img src="\/video\/shorts\//g) || []).length, 23);
+  assert.ok(orbit.includes("getAttribute('data-fold-poster')"));
+  assert.ok(fs.statSync('src/main/resources/static' + share).size > 10000);
 });
