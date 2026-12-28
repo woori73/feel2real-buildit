@@ -33,6 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/naesintest/app/codi/messages/homework")
 public class StudentCodiHomework {
   static final String HOMEWORK = "HOMEWORK";
+  /** 학생 앱 「하는 중」이 보내는 글 앞부분(student_codi.js와 같다). */
+  static final String DOING = "숙제 하는 중이에요: ";
   static final Set<String> RESULTS = Set.of("DONE", "PARTIAL");
   private final StudentCodiService codi;
   private final StudentCodiMessageRepository repository;
@@ -106,7 +108,10 @@ public class StudentCodiHomework {
   Map<String, Object> glance(Long businessId, Long studentId) {
     var book = book(businessId, studentId);
     Map<String, Object> out = new LinkedHashMap<>();
-    out.put("homework", homework(businessId, studentId, book));
+    var given = homework(businessId, studentId, book);
+    if (!given.isEmpty() && given.get("state") == null && repository.findTop100ByBusinessIdAndStudentIdOrderByMessageIdDesc(businessId, studentId)
+        .stream().anyMatch(m -> !m.isFromAcademy() && (DOING + given.get("text")).equals(m.getBody()))) given.put("state", "DOING");
+    out.put("homework", given);
     out.put("study", this.<LessonView>list(book, "lessons").stream()
         .filter(l -> StudentCodiStudyLog.SOURCE.equals(l.source()) && !StudentCodiBriefing.blank(l.lessonRange())).findFirst()
         .map(l -> Map.of("date", l.lessonDate(), "learned", l.lessonRange())).orElse(null));

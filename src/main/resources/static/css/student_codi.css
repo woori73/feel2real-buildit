@@ -255,6 +255,23 @@ a.sc-update { display: inline-flex; align-items: center; text-decoration: none; 
 #scNow p { margin: 0 0 6px; }
 #scNow .sc-now-main { margin-bottom: 12px; font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
 .sc-now-acts { display: flex; gap: 8px; }
+/* 오늘 할 일 하나(2026-12-29): 종류·마감, 제목, 얼마나 했는지, 큰 단추 하나. */
+#scNow .sc-now-kind { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; margin: 0 0 6px; font-size: .92rem; }
+.sc-now-kind b { color: var(--na-accent); }
+#scNow .sc-now-kind + .sc-now-main { margin-bottom: 6px; color: var(--na-ink); }
+.sc-msg > .sc-row + .sc-row { margin-top: 8px; }
+#scNow .sc-now-meta { margin: 0 0 14px; font-size: .98rem; }
+#scNow .sc-now-meta:empty { display: none; }
+.sc-now-bar { height: 8px; margin: 0 0 8px; border-radius: 4px; background: var(--na-line); overflow: hidden; }
+.sc-now-bar i { display: block; height: 100%; background: var(--na-accent); }
+.sc-now-more { margin-top: 8px; }
+.sc-now-more .na-btn { min-height: 46px; padding: 0 8px; font-size: 1rem; }
+#scNowNext { text-align: start; }
+.sc-prep h3 { margin: 0 0 8px; font-size: 1.3rem; }
+.sc-prep ul { margin: 0; padding: 0; list-style: none; }
+.sc-prep li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; line-height: 1.5; overflow-wrap: anywhere; }
+.sc-prep li .na-btn { flex: none; }
+.sc-prep .sc-now-kind { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .sc-now-acts .na-btn { flex: 1; min-height: 52px; font-size: 1.1rem; }
 .sc-letter-who { display: block; margin-bottom: 4px; color: var(--na-accent); font-size: .85rem; }
 #scLog .sc-letter-meta { display: block; margin-top: 4px; color: var(--na-sub); }

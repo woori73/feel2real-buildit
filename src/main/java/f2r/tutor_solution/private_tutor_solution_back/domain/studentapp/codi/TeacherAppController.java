@@ -48,12 +48,13 @@ public class TeacherAppController {
   private final long feedbackRoomId;
   private final StudentCodiHomework homework;
   private final AcademyStaff staff;
+  private final StudentCodiStuck stuck;
 
   public TeacherAppController(EasyTutorAccessService access, StudentAppCodeRepository codes, EasyStudentRepository students,
       StudentCodiMessageRepository repository, StudentCodiMessages messages, StudentCodiPush push, StudentInvites invites,
       @Value("${buildit.student-codi.preview-student-id:0}") Long previewStudentId,
       AssistantRoomService rooms, @Value("${buildit.codi-app.feedback-room-id:1}") long feedbackRoomId,
-      StudentCodiHomework homework, AcademyStaff staff) {
+      StudentCodiHomework homework, AcademyStaff staff, StudentCodiStuck stuck) {
     this.access = access;
     this.codes = codes;
     this.students = students;
@@ -66,6 +67,7 @@ public class TeacherAppController {
     this.feedbackRoomId = feedbackRoomId;
     this.homework = homework;
     this.staff = staff;
+    this.stuck = stuck;
   }
 
   public record Row(Long businessId, Long studentId, String name, String grade, long unread, boolean waiting, String last, String lastAt) {}
@@ -116,12 +118,14 @@ public class TeacherAppController {
     return messages.thread(businessId, studentId, true);
   }
 
-  /** 학생 한 명을 한 화면에: 숙제·공부 정리·틀린 문제·오늘 출결. */
+  /** 학생 한 명을 한 화면에: 다음 수업 준비·숙제·공부 정리·틀린 문제·오늘 출결. */
   @GetMapping("/students/{studentId}/glance")
   public ResponseEntity<Map<String, Object>> glance(@AuthenticationPrincipal AuthenticatedPrincipal p,
       @PathVariable Long studentId, @RequestParam Long businessId) {
     requireStudent(p, businessId, studentId);
-    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(glance(p, businessId, homework.glance(businessId, studentId)));
+    var all = new java.util.LinkedHashMap<>(homework.glance(businessId, studentId));
+    all.put("prep", stuck.prep(businessId, studentId));
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(glance(p, businessId, all));
   }
 
   /** 출결 권한을 받지 못한 선생님에게는 오늘 출결을 빼고 준다. */
@@ -140,6 +144,15 @@ public class TeacherAppController {
       @PathVariable Long id, @RequestParam Long businessId, @RequestBody Check check) {
     requireStudent(p, businessId, studentId);
     homework.check(businessId, studentId, id, check.result());
+    return messages.thread(businessId, studentId, true);
+  }
+
+  /** 막힌 문제를 수업에서 봤다. 「다음 수업 준비」에서 뺀다. */
+  @PostMapping("/students/{studentId}/messages/{id}/stuck")
+  public List<StudentCodiMessages.View> seenStuck(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long studentId,
+      @PathVariable Long id, @RequestParam Long businessId) {
+    requireStudent(p, businessId, studentId);
+    stuck.seen(businessId, studentId, id);
     return messages.thread(businessId, studentId, true);
   }
 

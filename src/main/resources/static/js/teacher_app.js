@@ -7,10 +7,25 @@
   function studentLine(s) {
     return { name: s.name + (s.grade ? ' · ' + s.grade : ''), last: s.last || '아직 나눈 이야기가 없어요', unread: s.unread ? s.unread + '개' : '' };
   }
+  /** 다음 수업 준비: 학생이 물어보기로 남긴 문제(id 있음)와 시험에서 비워 둔 문제. 없으면 null. */
+  function prepView(p) {
+    const blanks = (p && p.blanks) || [], stuck = (p && p.stuck) || [];
+    const count = stuck.length + blanks.reduce((n, b) => n + b.nos.length, 0);
+    if (!count) return null;
+    const d = String(p.nextClass || '').split('-');
+    return { title: '막힌 문제 ' + count + '개',
+      day: d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일 ' + '일월화수목금토'[new Date(p.nextClass + 'T00:00:00Z').getUTCDay()] + '요일' : '',
+      rows: stuck.concat(blanks.map(b => ({ text: b.title + ' ' + b.nos.slice(0, 10).join(', ') + '번' + (b.nos.length > 10 ? ' 외 ' + (b.nos.length - 10) + '개' : '') + ' · 빈칸으로 둠' }))) };
+  }
+  /** 아직 안 낸 시험 한 줄: [시험 이름, 12/20 푸는 중 · 내일까지]. */
+  function examLine(e, day) {
+    const state = e.status === 'IN_PROGRESS' ? (e.total ? e.answered + '/' + e.total + ' ' : '') + '푸는 중' : '아직 안 풀었어요';
+    return [e.title, [state, SC.dueText(e.closesAt, day)].filter(Boolean).join(' · ')];
+  }
   /** 학생을 열면 맨 위에 보이는 줄: [이름, 내용]. 없는 것은 뺀다. */
-  function glanceLines(g) {
+  function glanceLines(g, today) {
     const day = d => { const p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) + ' ' : ''; };
-    const h = g.homework || {}, q = g.grading, out = [];
+    const h = g.homework || {}, q = g.grading, out = ((g.prep || {}).exams || []).map(e => examLine(e, today));
     if (h.text) out.push(['숙제', h.text + ' (' + (SC.homeworkState(h.state, true) || '아직 알림 없음') + ')']);
     if (g.study) out.push(['공부 정리', day(g.study.date) + g.study.learned]);
     if (q) {
@@ -32,7 +47,7 @@
         : '말을 잘 못 들었어요. 다시 눌러 주세요.' };
   /** 페이지나 스크립트 주소에서 원장용 앱 버전(?v=…)을 읽는다. 없으면 null. */
   const version = text => (/teacher_app\.js\?v=([\w.-]+)/.exec(text || '') || [])[1] || null;
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, glanceLines, linkLine, nameMatches, MIC_WORDS, version }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { studentLine, prepView, glanceLines, linkLine, nameMatches, MIC_WORDS, version }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/teacher-app';
@@ -86,14 +101,36 @@
 
   const draw = list => SC.drawLetters($('taLog'), list, id => call(path() + '/' + id + query(), { method: 'DELETE' }).then(draw).catch(e => status(e.message)),
     (id, result) => call(path() + '/' + id + '/homework' + query(), json('POST', { result })).then(l => { draw(l); return glance(); }).catch(e => { status(e.message); talk(open); }));
-  const glance = () => call('/students/' + open.studentId + '/glance' + query()).then(g => $('taGlance').replaceChildren(...glanceLines(g).map(([name, text]) => {
-    const li = document.createElement('li'), b = document.createElement('b');
-    b.textContent = name; li.append(b, ' ' + text); return li;
-  })));
+  const glance = () => call('/students/' + open.studentId + '/glance' + query()).then(g => {
+    drawPrep(prepView(g.prep));
+    $('taGlance').replaceChildren(...glanceLines(g, new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })).map(([name, text]) => {
+      const li = document.createElement('li'), b = document.createElement('b');
+      b.textContent = name; li.append(b, ' ' + text); return li;
+    }));
+  });
+  function drawPrep(v) {
+    $('taPrep').hidden = !v;
+    if (!v) return;
+    $('taPrepDay').textContent = v.day; $('taPrepTitle').textContent = v.title;
+    $('taPrepList').replaceChildren(...v.rows.map(r => {
+      const li = document.createElement('li'), text = document.createElement('span');
+      text.textContent = r.text; li.append(text);
+      if (r.id) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'na-btn is-line sc-small'; b.textContent = '봤어요'; b.setAttribute('aria-label', r.text + ' 봤어요');
+        b.addEventListener('click', () => {
+          b.disabled = true;
+          call(path() + '/' + r.id + '/stuck' + query(), { method: 'POST' }).then(glance).catch(e => { b.disabled = false; status(e.message); });
+        });
+        li.append(b);
+      }
+      return li;
+    }));
+  }
   async function talk(s) {
     status(''); open = s;
     $('taName').textContent = studentLine(s).name;
-    $('taLog').replaceChildren(); $('taGlance').replaceChildren();
+    $('taLog').replaceChildren(); $('taGlance').replaceChildren(); $('taPrep').hidden = true;
     $('taHome').hidden = true; $('taTalk').hidden = false;
     draw(await call(path() + query()));
     await glance();
