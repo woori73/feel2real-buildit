@@ -409,6 +409,21 @@ public class WemadeKisClient {
         }
     }
 
+    // Server-side research only. Restrict transport to two fixed read-only TRs.
+    Optional<JsonNode> futuresMinutePage(String code, String date, String time) {
+        return getJson("/uapi/domestic-futureoption/v1/quotations/inquire-time-fuopchartprice",
+                Map.of("FID_COND_MRKT_DIV_CODE", "F", "FID_INPUT_ISCD", code,
+                       "FID_HOUR_CLS_CODE", "60", "FID_PW_DATA_INCU_YN", "Y",
+                       "FID_FAKE_TICK_INCU_YN", "N", "FID_INPUT_DATE_1", date,
+                       "FID_INPUT_HOUR_1", time), "FHKIF03020200");
+    }
+
+    Optional<JsonNode> futuresBook(String code) {
+        return getJson("/uapi/domestic-futureoption/v1/quotations/inquire-asking-price",
+                Map.of("FID_COND_MRKT_DIV_CODE", "F", "FID_INPUT_ISCD", code),
+                "FHMIF10010000");
+    }
+
     // ---- OAuth ----
 
     private Optional<String> accessToken() {
