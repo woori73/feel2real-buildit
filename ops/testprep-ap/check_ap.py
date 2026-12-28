@@ -40,6 +40,10 @@ def check_mc(d):
         for s in quoted:
             for part in re.split(r"\s*(?:…|\.\.\.)\s*", s):
                 if len(part) > 12 and norm(part).strip(" .,;") not in text: e.append(f"{n}: 근거가 지문에 없음: {part[:40]}")
+    short = [q["no"] for q in qs if sum(len(x.split()) for x in q["choices"]) / 4 < 5]
+    mean = sum(len(x.split()) for q in qs for x in q["choices"]) / (4 * len(qs))
+    if mean < 9 or len(short) > 6: e.append(f"보기가 짧음: 평균 {mean:.1f}단어(9 이상), 5단어 미만 {short}")
+    if sum(v.count("고르기 쉽다") for q in qs for v in q.get("wrong", {}).values()) > 30: e.append("오답 해설이 같은 틀을 되풀이함")
     keys = Counter(q["answer"] for q in qs)
     if any(not 8 <= keys[L] <= 15 for L in "ABCD"): e.append(f"정답 글자 치우침 {dict(keys)}")
     run = "".join(q["answer"] for q in qs)

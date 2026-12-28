@@ -125,6 +125,9 @@ test('given 시험 종류, when 위 메뉴 선택 항목을 고르면, then TOEI
   assert.strictEqual(TP.navHref(undefined), '/testprep/practice');
   TP.markNav(doc, TP.navHref('TOEIC'));
   assert.deepStrictEqual(links.map(a => a.classList.has('active')), [false, false, false, false, true]);
+  // SAT·AP로 고르면 iBT·토익 메뉴를 숨긴다
+  TP.markNav(doc, TP.navHref('AP'));
+  assert.deepStrictEqual(links.map(a => !!a.hidden), [true, true, true, false, true]);
 });
 
 test('given 재원생 앱에서 연 TOEIC·SAT 화면(data-tp-app) when 주소를 만들면 then 응시 API·응시·해설·돌아갈 곳이 모두 앱 안으로 간다', () => {

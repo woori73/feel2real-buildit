@@ -5,7 +5,7 @@
   <link rel="canonical" th:if="${tpCanonical != null}" th:href="${tpCanonical}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title th:text="${title} + ' · TestPrep'">TestPrep</title>
-  <link rel="stylesheet" href="/css/testprep.css?v=20261229-sat">
+  <link rel="stylesheet" href="/css/testprep.css?v=20261229-ap">
   <script defer src="/js/testprep.js?v=20261229-ap"></script>
   <script defer src="/js/service_home_navigation.js?v=20261019-1"></script>
 </head>
@@ -30,8 +30,9 @@
   </div>
 </nav>
 
-<!-- SAT·AP 전용 메뉴(2026-12-29 원장: SAT를 iBT와 따로). iBT·TOEIC 메뉴와 섞지 않는다. -->
-<nav th:fragment="satNav" class="tp-nav sat-nav">
+<!-- SAT·AP 전용 메뉴(2026-12-29 원장: SAT를 iBT와 따로). iBT·TOEIC 메뉴와 섞지 않는다.
+     nav 태그로 두면 「:: nav(…)」가 태그 이름으로도 찾아 iBT 화면에 메뉴가 두 개 나온다. -->
+<div th:fragment="satNav" role="navigation" class="tp-nav sat-nav">
   <div class="wrap">
     <a class="tp-brand" href="/testprep/sat"><span class="mark">F2R</span> SAT · AP</a>
     <div class="tp-menu">
@@ -42,7 +43,7 @@
     </div>
     <div class="tp-auth" id="tp-auth"></div>
   </div>
-</nav>
+</div>
 
 <div th:fragment="footer" class="footer">
   <div class="wrap">

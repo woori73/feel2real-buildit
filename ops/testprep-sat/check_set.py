@@ -51,6 +51,10 @@ def check(d):
     dom = Counter(q["domain"] for q in qs)
     if kind == "RW":
         mean = sum(len(q.get("passage", "").split()) for q in qs) / len(qs)
+        for q in qs:
+            need = 15 if q["skill"] == "Rhetorical Synthesis" else 0 if q["domain"] in (RW[2],) or q["skill"] in ("Words in Context", "Transitions") else 10
+            size = sum(len(x.split()) for x in q["choices"]) / 4
+            if size < need: e.append(f"{q['no']}: 보기 평균 {size:.0f}단어({need} 이상)")
         if mean < 68: e.append(f"지문 평균 {mean:.0f}단어(68 이상)")
         ends = Counter(re.split(r"(?<=다\.)\s+", q.get("solution", "").strip())[-1] for q in qs)
         if max(ends.values()) > 2: e.append("풀이 끝에 같은 문장을 되풀이함")

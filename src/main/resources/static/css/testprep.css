@@ -97,6 +97,7 @@ body:has(.run-head) .run-head { top: 0; }
 .sentence-box .chip { background: var(--accent-2); border-color: var(--accent); color: var(--accent); }
 .ctw-input { width: 100%; max-width: 260px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 17px; letter-spacing: 1px; background: #fff; }
 textarea.answer { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: inherit; font-size: 15px; }
+textarea.answer-essay { min-height: 440px; line-height: 1.7; font-size: 16px; }
 .audio-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .saved-note { font-size: 12.5px; color: var(--muted); }
 .q-pager { display: flex; justify-content: space-between; gap: 10px; margin: 22px 0 40px; }
@@ -232,6 +233,8 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
 
 /* SAT·AP 전용 화면(/testprep/sat) */
 .sat-nav { background: #fff; color: #1b1f24; border-bottom: 1px solid #c9ced6; }
+.tp-menu a[hidden] { display: none; }
+.sat-nav .tp-menu a.active { background: #e9edfb; color: #2f45b5; }
 .sat-nav .tp-brand { color: #1b1f24; }
 .sat-nav .tp-brand .mark { background: #2f45b5; color: #fff; }
 .sat-nav .tp-menu a { color: #1b1f24; }

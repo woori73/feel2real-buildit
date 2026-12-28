@@ -82,6 +82,7 @@
         + '<h4>풀이 설명</h4>' + SATRich.render(h.solution || '')
         + '<h4>풀이 전략</h4>' + SATRich.render(h.strategy || '') + '</details>';
     };
+    if ((rv.kind === 'SAT' || rv.kind === 'AP') && TP.markNav) TP.markNav(document, TP.navHref(rv.kind));
     if (isSat) {
       // 오답만 다시 풀기(부분 응시)는 추정 점수가 없다(totalScaled = null) → 점수 자리에 정답 수를 보여 준다.
       const partial = rv.totalScaled == null;

@@ -91,6 +91,16 @@ class TestPrepPagesMySqlTest {
   }
 
   @Test
+  @DisplayName("iBT 첫 화면에는 위 메뉴가 하나만 나온다(SAT·AP 메뉴가 함께 끼지 않는다)")
+  void ibtHomeHasOneMenu() throws Exception {
+    // given: 로그인하지 않은 방문자
+    // when
+    String html = mockMvc.perform(get("/testprep").accept(MediaType.TEXT_HTML)).andReturn().getResponse().getContentAsString();
+    // then
+    assertThat(html).containsOnlyOnce("class=\"tp-menu\"").doesNotContain("sat-nav");
+  }
+
+  @Test
   @DisplayName("로그인 회원은 /testprep 및 서브 화면이 200으로 렌더된다")
   void authenticatedPagesRender() throws Exception {
     for (String path : new String[] {

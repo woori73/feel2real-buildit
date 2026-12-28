@@ -87,6 +87,11 @@
   TP.markNav = function (doc, href) {
     const links = doc.querySelectorAll ? doc.querySelectorAll('.tp-menu a') : [];
     links.forEach(a => { if (a.getAttribute('href') === href) a.classList.add('active'); else a.classList.remove('active'); });
+    if (href !== '/testprep/sat') return;
+    // SAT·AP 화면에서는 iBT·토익 메뉴를 빼고 SAT·AP 모습으로 보인다(원장 2026-12-29: SAT를 iBT와 따로).
+    links.forEach(a => { if (!['/', '/testprep/sat', '/testprep/scores', '/testprep/learning'].includes(a.getAttribute('href'))) a.hidden = true; });
+    const brand = doc.querySelector && doc.querySelector('.tp-nav .tp-brand');
+    if (brand) { brand.setAttribute('href', '/testprep/sat'); brand.innerHTML = '<span class="mark">F2R</span> SAT · AP'; brand.closest('.tp-nav').classList.add('sat-nav'); }
   };
 
   // 재원생 앱(/naesintest/app/tp-run·sat-run·tp-review)에서 연 화면은 <body data-tp-app>로 표시한다(2026-11-24).
@@ -328,6 +333,7 @@
     const last = group.questions[group.questions.length - 1];
     const part = TP.toeicPart(first.taskType);
     if (part) return 'Part ' + part + ' · ' + TP.TOEIC_PART_NAMES[part] + ' · No. ' + first.orderNo + '–' + last.orderNo;
+    if (String(first.taskType || '').startsWith('AP_')) return TP.sectionName(first.section) + ' · Questions ' + first.orderNo + '–' + last.orderNo;
     return first.section + ' · ' + String(first.taskType || '').replace(/_/g, ' ') + ' · Q' + (group.start + 1) + '–' + (group.start + group.questions.length) + (total ? '/' + total : '');
   };
 
