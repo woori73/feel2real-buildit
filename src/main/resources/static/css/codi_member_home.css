@@ -162,3 +162,6 @@ button.cmh-row { border: 0; background: none; } button.cmh-row b { font-weight: 
 .cmh-bigno { margin: .2rem 0; color: var(--blue); font-size: 2.6rem; font-weight: 800; line-height: 1.2; }
 .cmh-pairs { margin: .6rem 0; } .cmh-pairs > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .8rem; padding: .6rem 0; border-top: 1px solid #EDF1F5; } .cmh-pairs > div[hidden] { display: none; }
 .cmh-pairs dd { margin: 0; font-weight: 700; text-align: right; }
+.cmh-closed { width: min(88vw, 22rem); margin: auto; padding: 1.4rem; border: 0; border-radius: 20px; background: #fff; color: #13263a; line-height: 1.6; }
+.cmh-closed::backdrop { background: rgb(19 38 58 / .45); }
+.cmh-closed p:first-child { font-weight: 700; } .cmh-closed p + p { margin-top: .4rem; } .cmh-closed form { margin-top: 1rem; }

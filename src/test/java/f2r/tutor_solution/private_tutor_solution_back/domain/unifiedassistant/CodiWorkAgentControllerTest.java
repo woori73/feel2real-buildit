@@ -380,6 +380,22 @@ class CodiWorkAgentControllerTest {
     verify(agent, times(1)).send(eq(owner), eq(12L), eq(body), isNull(), any());
   }
 
+  @Test void givenMemberAiClosedOrFreeUsedUp_whenAsking_thenTheMemberNoticeReachesTheScreen() throws Exception {
+    // given
+    var agent = mock(CodiAgentConversation.class);
+    var controller = new CodiWorkAgentController(agent, mock(ImageSanitizer.class), academyAccess());
+    ReflectionTestUtils.setField(controller, "origins", List.of("https://codi.example"));
+    var owner = new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(7L, "owner", "TUTOR");
+    var body = new CodiWorkAgent.Request(UUID.randomUUID(), null, "재산 공제 알려줘", null);
+    when(agent.send(eq(owner), eq(12L), eq(body), isNull(), any())).thenThrow(new CodiMemberChat.DailyFull("오후 7시부터 사용할 수 있어요."));
+    var response = new org.springframework.mock.web.MockHttpServletResponse();
+    // when
+    controller.stream(owner, body, sameOrigin(), response);
+    // then
+    org.assertj.core.api.Assertions.assertThat(response.getStatus()).isEqualTo(200);
+    org.assertj.core.api.Assertions.assertThat(response.getContentAsString()).contains("\"error\":\"오후 7시부터 사용할 수 있어요.\"");
+  }
+
   @Test void givenTurnRunning_whenSameRequestIdIsSubmittedAgain_thenItAttachesInsteadOfRunningTwice() throws Exception {
     // given: 첫 전송이 아직 일하는 중
     var agent = mock(CodiAgentConversation.class);

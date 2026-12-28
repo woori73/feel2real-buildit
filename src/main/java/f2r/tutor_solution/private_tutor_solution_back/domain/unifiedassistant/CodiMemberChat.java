@@ -35,12 +35,13 @@ public class CodiMemberChat {
   private final int generalLimit;
   private final JdbcTemplate db;
   private final PointService points;
+  private final CodiMemberAi ai;
 
   /** haikuFrom: 하이쿠로 답하기 시작하는 한국 날짜. 비우면 원장 코디와 같은 자리를 쓴다. */
   CodiMemberChat(CodiMemberGate gate, CodiMessages claude,
       @Value("${buildit.codi-app.member-haiku-from:}") String haikuFrom,
       @Value("${buildit.codi-app.member-daily-limit:20}") int dailyLimit,
-      @Value("${buildit.codi-app.general-daily-limit:5}") int generalLimit, JdbcTemplate db, PointService points) {
+      @Value("${buildit.codi-app.general-daily-limit:5}") int generalLimit, JdbcTemplate db, PointService points, CodiMemberAi ai) {
     this.gate = gate;
     this.claude = claude;
     this.haikuFrom = haikuFrom == null || haikuFrom.isBlank() ? null : LocalDate.parse(haikuFrom.strip());
@@ -48,6 +49,7 @@ public class CodiMemberChat {
     this.generalLimit = generalLimit;
     this.db = db;
     this.points = points;
+    this.ai = ai;
   }
 
   /** 이 턴을 하이쿠로 답하는가. 하이쿠를 부를 열쇠가 없으면 지금 자리로 답해 대화가 끊기지 않게 한다. */
@@ -71,6 +73,8 @@ public class CodiMemberChat {
   /** 모델을 부르기 전에 본다. 무료를 다 썼고 포인트도 모자라면 안내와 함께 멈춘다. 0시(한국 시간)에 무료가 새로 찬다. */
   Price price(AuthenticatedPrincipal p, Instant now, boolean photo) {
     if (!gate.allows(p) || gate.preview(p)) return Price.NONE;
+    String closed = ai.closedNote(now);
+    if (!closed.isEmpty()) throw new DailyFull(closed);
     int used = used(p, now);
     int limit = limit(p);
     int cost = used < limit ? 0 : photo ? PHOTO_COST : TALK_COST;
@@ -93,9 +97,16 @@ public class CodiMemberChat {
     return (turns == null ? 0 : turns) + (uses == null ? 0 : uses);
   }
 
+  /** 묻기가 닫혀 있으면 회원에게 보일 글. 열려 있거나 미리 보기면 빈 글. */
+  String closed(AuthenticatedPrincipal p, Instant now) {
+    return !gate.allows(p) || gate.preview(p) ? "" : ai.closedNote(now);
+  }
+
   /** 첫 화면에 보이는 한 줄. 세지 않는 사람(미리 보기)이면 빈 글. */
   String left(AuthenticatedPrincipal p, Instant now) {
     if (!gate.allows(p) || gate.preview(p)) return "";
+    String closed = ai.closedNote(now);
+    if (!closed.isEmpty()) return closed;
     int limit = limit(p);
     int left = Math.max(0, limit - used(p, now));
     return left > 0 ? "오늘 무료 " + limit + "번 중 " + left + "번 남았어요." : "오늘 무료 " + limit + "번을 다 썼어요. 더 쓰면 포인트가 들어요.";
@@ -123,8 +134,12 @@ public class CodiMemberChat {
     }
   }
 
-  /** 하루 무료 횟수와 포인트를 다 쓴 회원에게 보이는 안내. */
+  /** 묻기가 닫혀 있거나, 하루 무료 횟수와 포인트를 다 쓴 회원에게 보이는 안내. 모델을 부르지 않는다. */
   static final class DailyFull extends ResponseStatusException {
+    DailyFull(String closed) {
+      super(HttpStatus.TOO_MANY_REQUESTS, closed);
+    }
+
     DailyFull(int limit, boolean thanks) {
       super(HttpStatus.TOO_MANY_REQUESTS, "오늘 무료 " + limit + "번을 다 썼어요. 무료는 밤 12시에 다시 채워져요."
           + " 지금 더 물어보려면 포인트를 충전해 주세요. 한 번에 " + TALK_COST + "포인트, 사진은 " + PHOTO_COST + "포인트예요."

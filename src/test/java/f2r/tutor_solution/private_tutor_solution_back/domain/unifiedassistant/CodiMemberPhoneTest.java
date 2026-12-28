@@ -27,6 +27,7 @@ class CodiMemberPhoneTest {
   final Map<Long, CodiMemberPhoneSetting> rows = new HashMap<>();
 
   @BeforeEach void store() {
+    when(ai.open(any())).thenReturn(true);
     when(gate.allows(member)).thenReturn(true);
     when(gate.thanks(member)).thenReturn(true);
     when(gate.allows(second)).thenReturn(true);
@@ -41,8 +42,17 @@ class CodiMemberPhoneTest {
         "com.android.settings", "설정", "com.samsung.memo", "메모"));
   }
 
+  final CodiMemberAi ai = mock(CodiMemberAi.class);
+
   private CodiMemberPhone phone(String open) {
-    return new CodiMemberPhone(gate, phones, runner, open, "");
+    return new CodiMemberPhone(gate, phones, runner, ai, open, "");
+  }
+
+  @Test void givenMemberAiClosed_whenChecking_thenHandIsClosedToo() {
+    // given
+    when(ai.open(any())).thenReturn(false);
+    // when / then
+    assertThat(phone("*").open(member)).isFalse();
   }
 
   @Test void givenOpenList_whenChecking_thenOnlyListedMembers() {
@@ -57,7 +67,7 @@ class CodiMemberPhoneTest {
 
   @Test void givenOpenDate_whenDayArrives_thenAllMembersOpenButStillOffUntilTheyTurnItOn() {
     // given
-    var phone = new CodiMemberPhone(gate, phones, runner, "70", "2026-12-29");
+    var phone = new CodiMemberPhone(gate, phones, runner, ai, "70", "2026-12-29");
     var before = java.time.LocalDate.of(2026, 12, 28);
     var openDay = java.time.LocalDate.of(2026, 12, 29);
     // when / then
@@ -68,7 +78,7 @@ class CodiMemberPhoneTest {
     assertThat(phone.open(pupil, openDay)).isFalse();
     assertThat(phone.open(null, openDay)).isFalse();
     assertThat(phone.view(71)).containsEntry("enabled", false);
-    assertThat(new CodiMemberPhone(gate, phones, runner, "", "2000-01-01").allowed(second)).isEmpty();
+    assertThat(new CodiMemberPhone(gate, phones, runner, ai, "", "2000-01-01").allowed(second)).isEmpty();
   }
 
   @Test void givenNewMember_whenPickingAndTurningOff_thenOffFirstAndPicksRemain() {

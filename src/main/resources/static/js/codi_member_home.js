@@ -116,11 +116,12 @@
 
   /** 물어볼 글을 이 탭에만 잠깐 두고 대화로 간다(주소에 남기지 않는다). 대화 화면의 codi_member.js가 꺼내 보낸다. */
   function ask(text) {
+    if (el('cmhClosed')) { el('cmhClosed').showModal(); return; }
     try { sessionStorage.setItem(KEY, text.trim()); } catch (_) { /* 저장소가 막히면 대화 화면에서 직접 쓴다 */ }
     location.href = '/codi';
   }
 
-  el('cmhForm').addEventListener('submit', (event) => { event.preventDefault(); const text = el('cmhQuestion').value; if (text.trim()) ask(toJipijigi(text)); else el('cmhQuestion').focus(); });
+  el('cmhForm').addEventListener('submit', (event) => { event.preventDefault(); const text = el('cmhQuestion').value; if (text.trim() || el('cmhClosed')) ask(toJipijigi(text)); else el('cmhQuestion').focus(); });
   document.querySelectorAll('.cmh-copy').forEach((b) => b.addEventListener('click', async () => {
     let note = '복사했어요. 뮤즈를 열어 붙여 넣으세요.';
     try { await navigator.clipboard.writeText(b.dataset.ask); } catch (_) { note = '복사하지 못했어요. 뮤즈에게 「지피지기에서 찾아 줘」라고 말해 보세요.'; }

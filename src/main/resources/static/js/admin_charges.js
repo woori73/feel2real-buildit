@@ -12,9 +12,9 @@
   const status = text => { $('acStatus').hidden = !text; $('acStatus').textContent = text || ''; };
   const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
   const button = (cls, text, onClick) => { const b = make('button', cls, text); b.type = 'button'; b.addEventListener('click', onClick); return b; };
-  async function call(method, path) {
+  async function call(method, path, json, base = '/api/admin/points') {
     let res;
-    try { res = await fetch('/api/admin/points' + path, { method, credentials: 'same-origin', cache: 'no-store' }); }
+    try { res = await fetch(base + path, { method, credentials: 'same-origin', cache: 'no-store', ...(json ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) } : {}) }); }
     catch (e) { throw new Error('인터넷 연결을 확인하고 다시 눌러 주세요.'); }
     if (res.status === 401) { location.href = '/?login=required&returnUrl=%2Fadmin%2Fcharges'; throw new Error('다시 로그인해 주세요.'); }
     const body = await res.json().catch(() => null);
@@ -58,6 +58,20 @@
     $('acNone').hidden = list.length > 0;
     $('acList').replaceChildren(...list.map(row));
   }
+  /** 소상공인 앱 회원의 AI 사용 여닫기(원장 지시 2026-12-28). */
+  const memberAi = (method, json) => call(method, '', json, '/api/admin/codi/member-ai');
+  function paintAi(data) {
+    $('acAi').hidden = false;
+    $('acAiNow').textContent = data.open ? '열려 있어요. 회원이 지피지기에게 물을 수 있어요.' : (data.opens ? data.opens + '에 저절로 열려요. ' : '닫혀 있어요. ') + '회원이 누르면 안내만 나오고 AI 비용이 들지 않아요.';
+    $('acAiTurn').textContent = data.open ? '닫기' : '열기';
+    $('acAiTurn').dataset.next = String(!data.open);
+  }
+  $('acAiTurn').addEventListener('click', async e => {
+    e.target.disabled = true;
+    try { paintAi(await memberAi('POST', { open: e.target.dataset.next === 'true' })); status('바꿨어요.'); } catch (x) { status(x.message); }
+    e.target.disabled = false;
+  });
+  memberAi('GET').then(paintAi).catch(e => status(e.message));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load().catch(() => { /* 다음에 다시 읽는다 */ }); });
   load().catch(e => status(e.message));
 })();
