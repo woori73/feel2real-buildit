@@ -44,7 +44,9 @@ class SitemapControllerTest {
     //       + 글이 있는 학원의 글 목록 1개 + 공개 글 1개. 글이 없는 학원의 글 목록은 넣지 않는다.
     // 2026-11-23: 맞춤문제 판매 화면(/exam)은 내려 홈으로 보내므로 사이트맵에서 뺐다.
     // 2026-12-02: 학교별 시험범위(/naesintest + 학교 4곳 + 예비고1)·/testprep·/csat/2027-english 8개 추가
-    assertThat(urls).hasSize(20 + study.canonicalDates().size()).doesNotHaveDuplicates()
+    // 2026-12-29: 로그인 없이 보는 SAT·AP 정보 화면(/testprep/sat) 추가
+    assertThat(urls).contains("https://feel2real.co.kr/testprep/sat");
+    assertThat(urls).hasSize(21 + study.canonicalDates().size()).doesNotHaveDuplicates()
         .contains("https://feel2real.co.kr/learn", "https://feel2real.co.kr/study/", "https://feel2real.co.kr/codi/consult")
         .doesNotContain("https://feel2real.co.kr/exam", "https://feel2real.co.kr/wiki");
     assertThat(urls).contains("https://feel2real.co.kr/naesintest", "https://feel2real.co.kr/naesintest/school/apgujeong-m2",

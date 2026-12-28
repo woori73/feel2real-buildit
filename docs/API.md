@@ -5326,6 +5326,14 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
   - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`.
   - `tp_exams.time_limit_sec`은 서버 마감일 뿐이고, SAT 모듈 시간·쉬는 시간·해설 정지는 화면이 관리한다(서버 마감 뒤 제출은 기존처럼 `overtime`).
 
+### AP 영어(언어와 작문) 실전 (`kind=AP`) — 설계 [docs/design/testprep-digital-sat.md](design/testprep-digital-sat.md) 11절
+
+- 새 주소 없음. `GET /api/testprep/exams?kind=AP`로 목록을 받고 시험·해설은 토플과 같은 `/testprep/run`, `/testprep/review`를 쓴다. 목록은 `/testprep/sat`의 「AP」 칸과 학생 앱 「SAT · AP」 탭에 나온다(세트가 없으면 칸도 없다).
+- 문항: `section` = `MC`(객관식 45)/`ESSAY`(에세이 3), `taskType` = `AP_LANG_READING`·`AP_LANG_WRITING`·`AP_LANG_SYNTHESIS`·`AP_LANG_RHETORICAL`·`AP_LANG_ARGUMENT`.
+- 에세이는 토플 쓰기와 같은 `ai` 필드로 채점 결과가 온다. AP는 `score` 0~6(논지 0~1 + 근거와 설명 0~4 + 깊이 0~1)이고 `why` 앞에 세 항목 점수가 적힌다. `rewrite`도 같다.
+- `totalScaled`/`totalMax`: 100점 추정(객관식 45 + 에세이 55). 에세이 채점이 끝나기 전에는 `null`. 1~5등급은 내지 않는다(`bandDisclaimer`에 공식 점수가 아님을 적는다).
+- 값: 객관식 45문항이 있는 회차 6,000포인트(첫 회는 회원에게 열려 있음).
+
 ### TOEIC 연습 (`/testprep/toeic`) — 설계 [docs/design/testprep-toeic.md](design/testprep-toeic.md)
 
 - `GET /testprep/toeic`(세트 목록): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API·새 시험 화면은 없고 기존 `/api/testprep/**`를 `kind=TOEIC`으로, 시험 화면은 기존 `/testprep/run`을 쓴다.

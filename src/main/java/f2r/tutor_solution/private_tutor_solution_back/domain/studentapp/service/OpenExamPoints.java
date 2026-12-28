@@ -41,6 +41,7 @@ public class OpenExamPoints {
   static int listPrice(String kind, long questionCount) {
     if ("PRACTICE".equals(kind)) return questionCount >= 100 ? 6000 : 0;
     if (TestPrepService.KIND_SAT.equals(kind)) return questionCount >= 98 ? 6000 : questionCount >= 40 ? 3000 : 0;
+    if (TestPrepService.KIND_AP.equals(kind)) return questionCount >= 45 ? 6000 : 0;
     if (TestPrepService.KIND_TOEIC.equals(kind)) return questionCount >= 200 ? 6000 : questionCount >= 100 ? 3000 : 0;
     return 0;
   }

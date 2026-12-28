@@ -141,7 +141,7 @@ public class StudentAppController {
       @RequestBody(required = false) SubmitRequest req) {
     closeIfExpired(require(p), attemptId);
     Scorecard card = app.submit(p, attemptId, req);
-    if (card != null && "PRACTICE".equals(card.kind())) toeflScores.attach(app.review(p, attemptId));
+    if (card != null && ToeflAiScores.handles(card.kind())) toeflScores.attach(app.review(p, attemptId));
     return card;
   }
 

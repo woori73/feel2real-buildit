@@ -4,6 +4,9 @@ import json, re, sys
 from collections import Counter
 from fractions import Fraction
 
+LENGTH = {"Words in Context": (40, 95), "Text Structure and Purpose": (65, 140), "Cross-Text Connections": (120, 190),
+          "Central Ideas and Details": (65, 150), "Command of Evidence (Textual)": (50, 140), "Command of Evidence (Quantitative)": (60, 160),
+          "Inferences": (65, 140), "Boundaries": (28, 75), "Form, Structure, and Sense": (28, 75), "Transitions": (40, 95), "Rhetorical Synthesis": (45, 110)}
 RW = ["Craft and Structure", "Information and Ideas", "Standard English Conventions", "Expression of Ideas"]
 MATH = {"Algebra": (6, 9), "Advanced Math": (6, 9), "Problem-Solving and Data Analysis": (2, 4), "Geometry and Trigonometry": (2, 4)}
 HYPE = ["최정예", "총력전", "융합", "함정 그대로"]
@@ -42,9 +45,16 @@ def check(d):
         if len(q.get("solution", "")) < 80: e.append(f"{n}: 풀이가 너무 짧음")
         for k in ("evidence", "solution"):
             if re.search(r"(^|\n)오답( 풀이)?\s*[:\n]", q.get(k, "")): e.append(f"{n}: {k}에 「오답」 줄 금지")
-        if kind == "RW" and not 20 <= len(q.get("passage", "").split()) <= 165: e.append(f"{n}: 지문 {len(q.get('passage','').split())}단어")
+        if kind == "RW":
+            words, (lo, hi) = len(q.get("passage", "").split()), LENGTH.get(q["skill"], (28, 190))
+            if not lo <= words <= hi: e.append(f"{n}: {q['skill']} 지문 {words}단어({lo}~{hi})")
     dom = Counter(q["domain"] for q in qs)
     if kind == "RW":
+        mean = sum(len(q.get("passage", "").split()) for q in qs) / len(qs)
+        if mean < 68: e.append(f"지문 평균 {mean:.0f}단어(68 이상)")
+        ends = Counter(re.split(r"(?<=다\.)\s+", q.get("solution", "").strip())[-1] for q in qs)
+        if max(ends.values()) > 2: e.append("풀이 끝에 같은 문장을 되풀이함")
+        if sum(v.count("고르기 쉽다") for q in qs for v in q.get("wrong", {}).values()) > 25: e.append("오답 해설이 같은 틀(「고르기 쉽다」)을 되풀이함")
         order = [RW.index(q["domain"]) if q["domain"] in RW else -1 for q in qs]
         if -1 in order or order != sorted(order): e.append("영역 차례가 실제 시험과 다름")
         for k, (lo, hi) in zip(RW, [(6, 8), (6, 8), (5, 8), (4, 7)]):

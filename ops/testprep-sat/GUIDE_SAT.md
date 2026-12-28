@@ -1,4 +1,4 @@
-# 디지털 SAT 실전 모의고사 제작 지시서 (r1)
+# 디지털 SAT 실전 모의고사 제작 지시서 (r2)
 
 F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·유형 비율**만 따르고, 문장·수치·보기는 모두 새로 쓴다.
 
@@ -17,7 +17,22 @@ F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·
 | Standard English Conventions | 7 | Boundaries, Form, Structure, and Sense 섞어서 |
 | Expression of Ideas | 5~6 | Transitions 2~3, Rhetorical Synthesis 2~3 |
 
-지문은 25~150단어. 소재는 문학, 역사·사회, 인문, 과학을 고르게. 영역 안에서는 쉬운 문항에서 어려운 문항 차례(문법 영역은 섞음).
+지문 길이(단어 수, 실제 시험처럼 읽을거리가 있어야 한다. 짧게 줄이면 다른 시험이 된다):
+
+| 유형 | 최소~최대 | 유형 | 최소~최대 |
+|---|---|---|---|
+| Words in Context | 40~95 | Inferences | 65~140 |
+| Text Structure and Purpose | 65~140 | Boundaries / Form, Structure, and Sense | 28~75 |
+| Cross-Text Connections | 120~190(두 글 합) | Transitions | 40~95 |
+| Central Ideas and Details | 65~150 | Rhetorical Synthesis | 45~110(메모 4~6개) |
+| Command of Evidence (Textual) | 50~140 | Command of Evidence (Quantitative) | 60~160(표 포함) |
+
+- 한 모듈의 지문 평균은 **68단어 이상**. 배경 → 연구나 장면 → 결과나 반전처럼 두세 단계가 있는 글로 쓴다. 군말로 늘리지 않는다.
+- 과학·역사 지문은 무엇을, 어떻게, 왜 조사했는지 구체적으로 쓴다. 지어낸 연구를 실제 학자 이름으로 쓰지 않는다.
+- 문법 7문항은 묻는 것이 모두 달라야 한다: 수 일치는 많아야 2, 나머지는 시제, 대명사, 수식어 위치, 동사 꼴, 소유격, 콜론·세미콜론·쉼표·대시, 끼워 넣은 말.
+- 전환어 보기는 회차마다 다르게 섞는다(However·For example·Instead·Similarly만 되풀이하지 않는다). In turn, That said, To that end, By the same token 같은 말도 쓴다.
+
+소재는 문학, 역사·사회, 인문, 과학을 고르게. 영역 안에서는 쉬운 문항에서 어려운 문항 차례(문법 영역은 섞음).
 Cross-Text는 passage 안에 `**Text 1**`, `**Text 2**`로 나눈다. 자료 해석은 passage 안에 표로 넣는다. Rhetorical Synthesis는 passage를 "While researching a topic, a student has taken the following notes:"로 시작하고 메모를 `• `로 적는다.
 
 ### 수학(kind "MATH") 22문항: 보기 16~17, 직접 입력 5~6
@@ -32,6 +47,8 @@ Algebra 7~8, Advanced Math 7~8, Problem-Solving and Data Analysis 3~4, Geometry 
 - 정답은 하나뿐이어야 한다. 문항을 다 쓴 뒤 **정답을 보지 않고 다시 풀어** 확인한다. 수학은 프로그램으로도 셈한다.
 - 정답 글자는 A~D에 고르게. 정답 보기만 길거나 자세하면 안 된다.
 - 오답은 학생이 실제로 하는 착각에서 만든다(반대로 읽음, 범위를 넓힘, 글에 없는 말, 부호 실수, 묻는 값이 아닌 값).
+
+해설을 틀에 넣어 찍어 내지 않는다. 「‘…’라는 선택은 …할 때 고르기 쉽다」를 문항마다 되풀이하거나, 모든 풀이 끝에 같은 문장(「완성한 문장을 다시 읽어…」)을 붙이면 안 된다. 조사도 맞춘다(「‘그 대신’은」).
 
 ## 4. 해설(한국어, 존댓말 없이 「~다」)
 | 칸 | 내용 |

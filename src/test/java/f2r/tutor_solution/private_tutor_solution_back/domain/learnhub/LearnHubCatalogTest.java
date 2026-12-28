@@ -189,6 +189,17 @@ class LearnHubCatalogTest {
   }
 
   @Test
+  @DisplayName("given AP 세트가 게시되면 when SAT 탭 then AP 구역이 생기고, 없으면 구역도 없다")
+  void apSectionAppearsWithSets() throws Exception {
+    // given
+    assertThat(tab("sat").sections()).hasSize(1);
+    // when
+    publish("AP", exam(50, "AP", "TP-AP-LANG-01", "AP English Language Practice 1", "sub", 11700));
+    // then
+    assertThat(section(tab("sat"), "ap-sets").rows().get(0).actions().get(0).run()).isEqualTo("TP");
+  }
+
+  @Test
   @DisplayName("given 토익 실전 1세트와 10문제 연습 when TOEIC 탭 then 연습은 맨 위 따로 보이고 실전 세트 목록에는 섞이지 않는다")
   void toeicDrillsAreSeparate() throws Exception {
     // given

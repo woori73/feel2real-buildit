@@ -246,9 +246,13 @@ public class LearnHubCatalog {
   }
 
   Tab sat() {
-    List<Section> sections = List.of(new Section("sat-sets", "디지털 SAT 세트", "모듈별로 시간이 흐르는 전용 시험 화면에서 풉니다.", null, null, false,
+    List<Section> sections = new ArrayList<>();
+    sections.add(new Section("sat-sets", "디지털 SAT 세트", "모듈별로 시간이 흐르는 전용 시험 화면에서 풉니다.", null, null, false,
         examRows(published(TestPrepService.KIND_SAT), RUN_SAT, false), "게시된 세트가 없습니다. 준비 중입니다."));
-    return new Tab("sat", "SAT", "디지털 SAT 형식 연습. 풀기를 누르면 바로 시험 화면이 열립니다.", FIRST_SET_ACCESS, true, sections);
+    List<ExamListItem> ap = published(TestPrepService.KIND_AP);
+    if (!ap.isEmpty()) sections.add(new Section("ap-sets", "AP 영어 세트", "객관식 45문항과 에세이 3편. 에세이는 제출하면 채점과 첨삭이 나옵니다.", null, null, false,
+        examRows(ap, RUN_TP, true), null));
+    return new Tab("sat", "SAT", "디지털 SAT와 AP 형식 연습. 풀기를 누르면 바로 시험 화면이 열립니다.", FIRST_SET_ACCESS, true, sections);
   }
 
   private List<Row> examRows(List<ExamListItem> list, String run, boolean showMinutes) {

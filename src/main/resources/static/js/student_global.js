@@ -4,7 +4,7 @@
   const API = '/api/naesintest/app';
   const NOTE = {
     PRACTICE: '쓰기와 말하기도 제출하면 예상 점수와 첨삭이 나와요. ETS 공식 점수가 아니라 공개된 채점표를 참고한 예상 점수예요.',
-    SAT: '디지털 SAT 형식을 바탕으로 F2R이 만든 연습 세트예요. 점수는 College Board 공식 점수가 아니라 예상 점수예요.',
+    SAT: '디지털 SAT 형식을 바탕으로 F2R이 만든 연습 세트예요. 점수는 College Board 공식 점수가 아니라 예상 점수예요. AP 에세이는 제출하면 채점과 첨삭이 나와요.',
     TOEIC: '토익 형식을 바탕으로 F2R이 만든 연습 세트예요. 점수는 ETS 공식 점수가 아니라 예상 점수예요.'
   };
   const SG = {
@@ -17,6 +17,8 @@
       if (toeic) return (toeic[1] === 'FULL' ? '토익 실전 ' : '토익 읽기 ') + Number(toeic[2]) + '회';
       const full = /^TP-SAT-FULL-(\d+)$/.exec(e.examCode);
       if (full) return 'SAT 실전 ' + Number(full[1]) + '회';
+      const ap = /^TP-AP-LANG-(\d+)$/.exec(e.examCode);
+      if (ap) return 'AP 영어(언어와 작문) ' + Number(ap[1]) + '회';
       if (/PRAC-(\d+)$/.test(e.examCode)) return 'SAT 연습 ' + Number(RegExp.$1) + '회';
       if (/-KO-/.test(e.examCode)) return 'SAT 짧은 세트 (한국어)';
       const mini = /MINI-(\d+)$/.exec(e.examCode);
@@ -69,7 +71,7 @@
   function draw() {
     document.querySelectorAll('.sg-tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
     $('sgList').setAttribute('aria-labelledby', 'sgTab' + kind);
-    $('sgList').innerHTML = SG.order(exams.filter(e => e.kind === kind)).map(SG.row).join('');
+    $('sgList').innerHTML = SG.order(exams.filter(e => e.kind === kind || (kind === 'SAT' && e.kind === 'AP'))).map(SG.row).join('');
     $('sgNote').textContent = NOTE[kind];
   }
 

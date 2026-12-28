@@ -15,7 +15,7 @@
 <div class="wrap section">
   <h2>Practice sets<span class="ko">연습 세트</span></h2>
   <p class="lead">Questions keep their real test numbers (1–200). Use the Part tabs at the top of the test screen to move between parts; the timer runs for the whole set and the test is submitted automatically when time runs out.<span class="ko">문항 번호는 실제 시험 번호(1~200)를 그대로 씁니다. 시험 화면 위쪽의 Part 탭으로 파트를 오갈 수 있고, 시간은 세트 전체에 대해 흐르며 시간이 끝나면 자동으로 제출됩니다.</span></p>
-  <div id="catalog"><p class="lead">Loading…<span class="ko">불러오는 중…</span></p></div>
+  <div id="catalog" data-catalog><p class="lead">Loading…<span class="ko">불러오는 중…</span></p></div>
 
   <div class="fact-grid" style="margin-top:22px">
     <div class="fact"><b>Listening<span class="ko">듣기 (Part 1·2·3·4)</span></b><span>Practice mode: the browser reads each script aloud in a single voice. Part 1 uses photographs made by F2R with AI (not real scenes), and the last sets of Part 3 and Part 4 include a table or floor plan. The voice differs from the recorded audio of the real test, so the Listening score is for reference only.<span class="ko">연습 모드: 브라우저가 대본을 한 목소리로 읽어 줍니다. Part 1은 F2R이 AI로 만든 사진을 쓰고(실제 장면이 아닙니다), Part 3·4의 마지막 묶음에는 표·평면도 문항이 있습니다. 실제 시험의 녹음 음원과 달라 듣기 점수는 참고용입니다.</span></span></div>
@@ -33,7 +33,7 @@
 <script th:inline="javascript">
   window.TP_KIND = /*[[${kind}]]*/ 'TOEIC';
 </script>
-<script defer src="/js/testprep_catalog.js"></script>
+<script defer src="/js/testprep_catalog.js?v=20261229-ap"></script>
 <div th:replace="~{fragments/tp_base :: footer}"></div>
 </body>
 </html>

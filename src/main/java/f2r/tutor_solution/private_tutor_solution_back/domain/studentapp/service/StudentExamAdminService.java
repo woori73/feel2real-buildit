@@ -102,12 +102,12 @@ public class StudentExamAdminService {
    */
   public static final Map<String, String> KIND_LABELS = Map.of(
       TestPrepService.KIND_NAESIN, "내신", TestPrepService.KIND_TOEIC, "TOEIC", "PRACTICE", "iBT", "VOCAB", "어휘",
-      TestPrepService.KIND_SAT, "SAT", TestPrepService.KIND_STUDYPACK, "학원 예상문제");
+      TestPrepService.KIND_SAT, "SAT", TestPrepService.KIND_AP, "AP", TestPrepService.KIND_STUDYPACK, "학원 예상문제");
   /** 예비고1 모의고사 묶음 이름 앞머리(원장 배정 목록). */
   public static final String PREHIGH_LABEL = "예비고1 모의고사";
   /** 배정 목록에 보일 순서. */
   public static final List<String> ASSIGNABLE_KINDS =
-      List.of(TestPrepService.KIND_NAESIN, TestPrepService.KIND_TOEIC, "PRACTICE", "VOCAB", TestPrepService.KIND_SAT);
+      List.of(TestPrepService.KIND_NAESIN, TestPrepService.KIND_TOEIC, "PRACTICE", "VOCAB", TestPrepService.KIND_SAT, TestPrepService.KIND_AP);
 
   public record ExamOption(String examCode, String title, long questionCount, String kind, String kindLabel) {}
 

@@ -10,8 +10,14 @@
 
   <section id="sat-tests" aria-labelledby="sat-tests-h">
     <h2 id="sat-tests-h">SAT 연습 시험</h2>
-    <div id="catalog" class="sh-cards"><p class="lead">불러오는 중…</p></div>
+    <div id="catalog" data-catalog class="sh-cards"><p class="lead">불러오는 중…</p></div>
     <p class="lead">읽기·쓰기 다음에 수학을 봅니다. 모듈 시간이 끝나면 자동으로 넘어가고, 끝난 모듈로는 돌아갈 수 없습니다.</p>
+  </section>
+
+  <section id="ap-tests" aria-labelledby="ap-tests-h">
+    <h2 id="ap-tests-h">AP 영어(언어와 작문) 연습 시험</h2>
+    <div class="sh-cards" data-catalog data-kind="AP" data-hide-empty></div>
+    <p class="lead">객관식 60분 뒤 에세이 135분입니다. 에세이는 제출하면 6점 기준으로 채점하고 첨삭합니다.</p>
   </section>
 
   <section id="sat-info">
@@ -70,7 +76,7 @@
   window.TP_KIND = /*[[${kind}]]*/ 'SAT';
   window.TP_PUBLIC = true;
 </script>
-<script defer src="/js/testprep_catalog.js?v=20261229-sat"></script>
+<script defer src="/js/testprep_catalog.js?v=20261229-ap"></script>
 <div th:replace="~{fragments/tp_base :: footer}"></div>
 </body>
 </html>

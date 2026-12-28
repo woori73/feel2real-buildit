@@ -36,6 +36,7 @@ class OpenExamPointsTest {
     assertThat(OpenExamPoints.listPrice("SAT", 49)).isEqualTo(3000);
     assertThat(OpenExamPoints.listPrice("SAT", 98)).isEqualTo(6000);
     assertThat(OpenExamPoints.listPrice("SAT", 21)).isZero();
+    assertThat(OpenExamPoints.listPrice("AP", 48)).isEqualTo(6000);
     assertThat(OpenExamPoints.listPrice("TOEIC", 200)).isEqualTo(6000);
     assertThat(OpenExamPoints.listPrice("TOEIC", 100)).isEqualTo(3000);
   }

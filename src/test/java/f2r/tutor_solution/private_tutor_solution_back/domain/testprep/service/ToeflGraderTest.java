@@ -98,8 +98,9 @@ class ToeflGraderTest {
   @DisplayName("채점 지시문에 단계 0~5가 모두 있고 JSON 모양이 깨지지 않는다")
   void rubricsAreComplete() {
     // given / when / then
-    assertThat(ToeflRubric.SYSTEM).hasSize(3);
-    ToeflRubric.SYSTEM.values().forEach(s -> assertThat(s).contains("\n5:", "\n0:", "{\"score\":").doesNotContain("%s"));
+    assertThat(ToeflRubric.SYSTEM).hasSize(6);
+    ToeflRubric.SYSTEM.forEach((type, s) -> assertThat(s).doesNotContain("%s")
+        .contains(type.startsWith("AP_") ? new String[] {"4: ", "0: ", "{\"rows\":"} : new String[] {"\n5:", "\n0:", "{\"score\":"}));
   }
 
   @Test
@@ -111,5 +112,21 @@ class ToeflGraderTest {
     // then
     assertThat(g.feedback().fix()).hasSize(1);
     assertThat(g.feedback().fix().getFirst().to()).contains("한 번만");
+  }
+
+  @Test
+  @DisplayName("AP 에세이는 항목 점수의 합이 점수이고, 항목 만점을 넘으면 실패로 본다")
+  void apRowsAreSummed() throws Exception {
+    // given
+    String ok = "{\"rows\":{\"thesis\":1,\"evidence\":3,\"sophistication\":0},\"why\":\"설명이 좋습니다.\",\"good\":[],\"fix\":[],\"next\":\"\"}";
+    // when
+    var g = ToeflGrader.read(ok, null, 6);
+    // then
+    assertThat(g.score()).isEqualTo(4);
+    assertThat(g.feedback().why()).startsWith("논지 1/1 · 근거와 설명 3/4 · 깊이 0/1.");
+    assertThatThrownBy(() -> ToeflGrader.read(ok.replace(":3", ":5"), null, 6)).hasMessage("score_not_valid");
+    assertThat(ToeflRubric.max("AP_LANG_ARGUMENT")).isEqualTo(6);
+    assertThat(ToeflRubric.max("WRITE_EMAIL")).isEqualTo(5);
+    assertThat(ToeflRubric.SYSTEM.get("AP_LANG_SYNTHESIS")).contains("자료 3개").doesNotContain("%s");
   }
 }
