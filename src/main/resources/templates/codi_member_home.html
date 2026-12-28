@@ -12,10 +12,10 @@
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <link rel="stylesheet" href="/css/codi_member.css?v=9">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=10">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=11">
   <script defer src="/js/codi_member.js?v=10"></script>
   <script defer src="/js/codi_filing.js?v=3"></script>
-  <script defer src="/js/codi_member_home.js?v=12"></script>
+  <script defer src="/js/codi_member_home.js?v=13"></script>
   <script defer src="/js/case_predict.js?v=2"></script>
   <script defer src="/js/codi_rate.js?v=3"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
@@ -318,6 +318,8 @@
     </section>
 
   </main>
+  <!-- AI를 부르는 단추가 닫혀 있을 때(원장 지시 2026-12-28). 글이 없으면 열린 것이다. -->
+  <dialog id="cmhClosed" class="cmh-closed" th:if="${!#strings.isEmpty(closed)}"><p th:text="${closed}"></p><p>감면율 예측, 추심 문자, 금감원 민원 글은 지금도 쓸 수 있어요.</p><form method="dialog"><button class="cmh-go">확인</button></form></dialog>
   <nav class="cmh-tabs" aria-label="메뉴">
     <a href="#" data-tab="home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>홈</a>
     <a href="#help" data-tab="help"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg>신청</a>

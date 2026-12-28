@@ -13,6 +13,7 @@
 - `GET /admin/points` 화면. `GET /api/admin/points` → `{charges[], exams[], products[], members[], entries[]}`
 - `GET /admin/charges` 화면(코디 운영자 앱 「회원 충전」, ADMIN). `GET /api/admin/points/charges` → `{charges:[{id, loginId, amount, depositor, at}], cards:[{id, loginId, amount, at}]}`(입금 확인을 기다리는 신청, 카드로 저절로 충전된 최근 20건)
 - `POST /api/points/card {amount, guardianOk}` → `{url}` 카드 충전 시작. 결제 모듈이 없거나 꺼져 있으면 503. 승인되면 서버가 바로 충전한다.
+- `GET /api/admin/codi/member-ai` → `{open, opens(저절로 열리는 한국 시각, 없으면 빈 글)}` · `POST /api/admin/codi/member-ai {open}`(ADMIN, 「회원 충전」 화면의 「소상공인 앱 AI」). 닫혀 있으면 회원의 코디 대화·채무 사진 정리·코디 손이 AI를 부르지 않고 안내 글을 돌려준다(429)
 - `POST /api/admin/points/cards/{id}/cancel` 카드 결제 전액 취소(쓴 포인트가 있으면 400)
 - `POST /api/admin/points/charges/{id}/received|canceled`
 - `POST /api/admin/points/exams/{id}/accept` · `/reject {reply}` · `GET /api/admin/points/files/{id}`

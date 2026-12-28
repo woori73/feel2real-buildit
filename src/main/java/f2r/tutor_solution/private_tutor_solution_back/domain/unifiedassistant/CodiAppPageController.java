@@ -89,6 +89,7 @@ class CodiAppPageController {
     if (confirm && !thanks) return "codi_member_enter"; // 일반회원이 감사회원 확인을 누름
     model.addAttribute("thanks", thanks);
     model.addAttribute("left", memberChat == null ? "" : memberChat.left(principal, java.time.Instant.now()));
+    model.addAttribute("closed", memberChat == null ? "" : memberChat.closed(principal, java.time.Instant.now()));
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
     model.addAttribute("memberPhone", phone != null && phone.open(principal));
     model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");

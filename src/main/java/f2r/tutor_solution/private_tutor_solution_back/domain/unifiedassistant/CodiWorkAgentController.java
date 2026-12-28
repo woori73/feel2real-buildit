@@ -344,6 +344,8 @@ public class CodiWorkAgentController {
         if (event.end()) {
           if (event.failure() instanceof CodiTurnJobs.Stopped)
             writer.println(JSON.writeValueAsString(Map.of("stopped", true, "error", STOPPED_MESSAGE)));
+          else if (event.failure() instanceof CodiMemberChat.DailyFull full) // 회원 안내 글은 화면에 그대로 보인다(429면 글이 사라진다)
+            writer.println(JSON.writeValueAsString(Map.of("error", full.getReason())));
           else if (event.failure() == null) writer.println(JSON.writeValueAsString(Map.of("answer", event.answer())));
           else if (!response.isCommitted()) {
             response.resetBuffer();

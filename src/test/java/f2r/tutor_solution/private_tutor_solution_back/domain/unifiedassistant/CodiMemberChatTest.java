@@ -22,14 +22,17 @@ class CodiMemberChatTest {
 
   final PointService points = mock(PointService.class);
 
+  final CodiMemberAi ai = mock(CodiMemberAi.class);
+
   private CodiMemberChat chat(String haikuFrom) {
-    return new CodiMemberChat(gate, claude, haikuFrom, 20, 5, db, points);
+    return new CodiMemberChat(gate, claude, haikuFrom, 20, 5, db, points, ai);
   }
 
   @BeforeEach void open() {
     when(gate.allows(member)).thenReturn(true);
     when(gate.thanks(member)).thenReturn(true);
     when(claude.available()).thenReturn(true);
+    when(ai.closedNote(org.mockito.ArgumentMatchers.any())).thenReturn("");
   }
 
   @Test void givenStartDate_whenChoosing_thenMembersOnlyFromKoreanMidnight() {
@@ -152,5 +155,40 @@ class CodiMemberChatTest {
     assertThat(made).isEqualTo("글");
     org.mockito.Mockito.verify(db).update(org.mockito.ArgumentMatchers.contains("codi_member_uses"), org.mockito.ArgumentMatchers.eq(70L),
         org.mockito.ArgumentMatchers.eq("FSS_TEXT"), org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test void givenSwitchClosed_whenMemberAsks_thenStoppedWithTheNoticeBeforeAnyWork() {
+    // given
+    when(ai.closedNote(EVE)).thenReturn("12월 29일 오후 7시부터");
+    var chat = chat("");
+    // when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> chat.price(member, EVE, false))
+        .isInstanceOf(CodiMemberChat.DailyFull.class).hasMessageContaining("12월 29일 오후 7시부터");
+    assertThat(chat.left(member, EVE)).isEqualTo("12월 29일 오후 7시부터");
+    assertThat(chat.closed(member, EVE)).isEqualTo("12월 29일 오후 7시부터");
+    assertThat(chat.price(owner, EVE, false)).isEqualTo(CodiMemberChat.Price.NONE);
+    org.mockito.Mockito.verifyNoInteractions(db, points);
+  }
+
+  @Test void givenOpeningTime_whenItArrives_thenOpensByItselfAndSaysTheKoreanTimeBeforeIt() {
+    // given
+    var real = new CodiMemberAi(db);
+    var seven = Instant.parse("2026-12-29T10:00:00Z");
+    when(db.queryForObject(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(java.time.LocalDateTime.class)))
+        .thenReturn(java.time.LocalDateTime.of(2026, 12, 29, 10, 0));
+    // when / then
+    assertThat(real.closedNote(seven.minusSeconds(1))).isEqualTo("지피지기에게 묻기는 12월 29일 오후 7시부터 사용할 수 있어요.");
+    assertThat(real.open(seven.minusSeconds(1))).isFalse();
+    assertThat(real.closedNote(seven)).isEmpty();
+    assertThat(real.open(seven)).isTrue();
+  }
+
+  @Test void givenClosedByOperator_whenAsking_thenNoTimeIsPromised() {
+    // given
+    var real = new CodiMemberAi(db);
+    // when / then
+    assertThat(real.closedNote(OPENING)).isEqualTo(CodiMemberAi.WAIT);
+    assertThat(real.open(OPENING)).isFalse();
+    assertThat(CodiMemberAi.korean(Instant.parse("2026-12-28T15:30:00Z"))).isEqualTo("12월 29일 오전 12시 30분");
   }
 }
