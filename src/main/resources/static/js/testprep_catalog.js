@@ -4,6 +4,12 @@
   try {
     if (!window.TP) throw new Error('app not loaded');
     await (TP.user ? Promise.resolve() : TP.loadMe());
+    // 로그인 없이 열리는 화면(SAT·AP)에서는 로그인 창을 먼저 띄우지 않고 단추 하나만 보인다.
+    if (window.TP_PUBLIC && !TP.user) {
+      box.innerHTML = '<div class="card exam-card"><div><h3>SAT 연습 시험</h3><p>첫 세트는 회원이면 누구나 풉니다.</p></div><button class="btn btn-primary" type="button" data-login>로그인하고 풀기</button></div>';
+      box.querySelector('[data-login]').addEventListener('click', () => TP.openLoginModal());
+      return;
+    }
     const exams = await TP.api('/api/testprep/exams?kind=' + window.TP_KIND);
     // 전 세트 이용자인지(재원생·관리자). 못 불러오면 표시 없이 두고, 시작할 때 서버가 막는다.
     let full = true;
@@ -15,7 +21,7 @@
           <h3>${TP.esc(e.title)}</h3>
           <p>${TP.esc(e.subtitle || '')}</p>
           ${e.kind === 'SAT'
-            ? '<div class="meta">' + e.questionCount + ' questions · timed by module<span class="ko">문항 ' + e.questionCount + '개 · 모듈별 시간 제한</span></div>'
+            ? '<div class="meta">' + e.questionCount + '문항 · 모듈별 시간 제한</div>'
             : `<div class="meta">${e.questionCount} questions · ${Math.round(e.timeLimitSec / 60)} min${e.difficulty ? ' · ' + TP.esc(e.difficulty) : ''}<span class="ko">문항 ${e.questionCount}개 · 시간 ${Math.round(e.timeLimitSec / 60)}분</span></div>`}
         </div>
         ${TP.startButtonHtml(e, i, full)}

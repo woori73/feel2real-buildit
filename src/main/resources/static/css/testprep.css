@@ -207,6 +207,12 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
 }
 /* 복습 화면: 틀린 문항에서 내가 고른 보기가 왜 틀렸는지 */
 .rv-picked { margin: 10px 0 0; padding: 10px 12px; border-left: 4px solid #c0392b; background: #fdf1f0; border-radius: 6px; font-size: 14px; line-height: 1.55; }
+.opt-why { width: 100%; text-align: left; font-family: inherit; color: inherit; }
+.opt-why > span { flex: 1; }
+.opt-why em { flex: none; font-style: normal; font-size: 13px; color: var(--navy-2); text-decoration: underline; }
+.rv-why { margin: -2px 0 8px; padding: 10px 14px; border-left: 4px solid #c0392b; background: #fdf1f0; border-radius: 6px; font-size: 15px; line-height: 1.65; white-space: pre-line; }
+.rv-why.is-key { border-color: var(--accent); background: var(--accent-2); }
+.rv-why strong { display: block; margin-bottom: 2px; }
 .rv-picked strong { display: block; color: #a93226; margin-bottom: 2px; }
 
 /* 말하기·쓰기 예상 점수와 첨삭 */
@@ -223,3 +229,30 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
 .ai-score [data-rewrite] { margin-top: 10px; }
 .ai-score .ai-head b { font-size: 28px; color: #17477a; }
 .ai-score .ai-note { margin-top: 10px; font-size: 13px; color: #5b6b7d; }
+
+/* SAT·AP 전용 화면(/testprep/sat) */
+.sat-nav { background: #fff; color: #1b1f24; border-bottom: 1px solid #c9ced6; }
+.sat-nav .tp-brand { color: #1b1f24; }
+.sat-nav .tp-brand .mark { background: #2f45b5; color: #fff; }
+.sat-nav .tp-menu a { color: #1b1f24; }
+.sat-nav .tp-menu a:hover { background: #eef2f8; color: #1b1f24; }
+.sat-nav .tp-auth .who { color: #1b1f24; }
+.sat-nav .btn-ghost { color: #1b1f24; border-color: #3a4350; }
+.sh { background: #f4f6fa; padding: 32px 0 48px; }
+.sh .ko { display: block; font-size: 15px; font-weight: 400; color: #4a5361; margin-top: 4px; }
+.sh h1 { font-size: 30px; margin: 0 0 24px; color: #1b1f24; }
+.sh h2 { font-size: 21px; margin: 0 0 14px; color: #1b1f24; }
+.sh h3 { font-size: 17px; margin: 24px 0 10px; color: #1b1f24; }
+.sh section { background: #fff; border: 1px solid #d5dae2; border-radius: 12px; padding: 24px; margin-bottom: 20px; scroll-margin-top: 80px; }
+.sh-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.sh-cards .exam-card { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 16px; margin: 0 !important; box-shadow: none; border: 1.5px solid #3a4350; }
+.sh-cards .exam-card h3 { margin: 0 0 6px; }
+.sh-cards .exam-card p { margin: 0; }
+.sh-cards .btn { width: 100%; text-align: center; }
+.sh .btn-primary { background: #2f45b5; color: #fff; border-color: #2f45b5; }
+.sh table.tp th { background: #eef2f8; color: #1b1f24; }
+.sh table.tp th, .sh table.tp td { word-break: keep-all; }
+.sh table.tp td:first-child { white-space: nowrap; }
+.sh .sat-facts { padding-left: 20px; margin: 0; line-height: 1.7; }
+.sh .sat-facts li { margin-bottom: 8px; }
+@media (max-width: 640px) { .sh section { padding: 18px 16px; } .sh h1 { font-size: 25px; } .sat-nav .tp-menu a { padding: 8px 8px; } }

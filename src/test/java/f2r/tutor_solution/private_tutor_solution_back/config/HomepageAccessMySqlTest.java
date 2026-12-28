@@ -78,7 +78,7 @@ class HomepageAccessMySqlTest {
   }
 
   private static final List<String> PUBLIC = List.of("/", "/faq", "/privacy", "/policies/terms", "/register",
-      "/naesintest", "/student", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
+      "/naesintest", "/student", "/testprep", "/testprep/sat", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
       "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security", "/analyzes",
       "/eduholic-midterm-2026.html", "/manual/index.html");
   private static final List<String> OWNER = List.of("/dashboard", "/dashboard/info", "/dashboard/assistant", "/dashboard/parent-notices",
@@ -89,7 +89,7 @@ class HomepageAccessMySqlTest {
       "/exam_review", "/wiki", "/chart", "/community");
   // Student start buttons and role-gated JS navigation may deliberately start a login flow.
   private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf", "/wiki/weekly/1-1/question.pdf", "/points",
-      "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide",
+      "/testprep/practice", "/testprep/vocab", "/testprep/toeic", "/testprep/guide",
       "/testprep/learning", "/testprep/scores", "/dashboard/assistant", "/tutor/academy", "/tutor/academy/videos",
       "/tutor/academy/lessons/editor", "/oauth2/authorization/naver",
       "/api/naesintest/app/orders/files/"); // 뒤에 파일 번호가 붙는다. 의뢰한 본인만 받는다

@@ -15,6 +15,8 @@
       if (e.kind === 'PRACTICE') return set ? '토플 ' + Number(set[1]) + '회' : '토플 1회 (짧은 맛보기)';
       const toeic = /^TP-TOEIC-(FULL|RC)-(\d+)$/.exec(e.examCode);
       if (toeic) return (toeic[1] === 'FULL' ? '토익 실전 ' : '토익 읽기 ') + Number(toeic[2]) + '회';
+      const full = /^TP-SAT-FULL-(\d+)$/.exec(e.examCode);
+      if (full) return 'SAT 실전 ' + Number(full[1]) + '회';
       if (/PRAC-(\d+)$/.test(e.examCode)) return 'SAT 연습 ' + Number(RegExp.$1) + '회';
       if (/-KO-/.test(e.examCode)) return 'SAT 짧은 세트 (한국어)';
       const mini = /MINI-(\d+)$/.exec(e.examCode);

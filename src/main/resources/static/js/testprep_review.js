@@ -136,8 +136,13 @@
           const isKey = it.correctAnswer === LETTERS[i];
           const isYours = it.yourAnswer === LETTERS[i];
           const cls = isKey ? 'sel' : isYours ? 'yours-wrong' : '';
-          return '<div class="opt ' + cls + '"><span><strong>' + LETTERS[i] + '.</strong> ' + richInline(c) + ' '
-            + (isKey ? '✔ key / 정답' : '') + (isYours && !isKey ? ' ✘ (your answer / 당신의 답)' : '') + '</span></div>';
+          // 보기를 누르면 그 보기의 해설(정답은 근거·풀이, 오답은 틀린 이유)이 바로 아래에 열린다.
+          const why = TP.choiceReason(it.explanation, LETTERS[i], it.correctAnswer);
+          const label = '<span><strong>' + LETTERS[i] + '.</strong> ' + richInline(c) + ' '
+            + (isKey ? '✔ key / 정답' : '') + (isYours && !isKey ? ' ✘ (your answer / 당신의 답)' : '') + '</span>';
+          if (!why) return '<div class="opt ' + cls + '">' + label + '</div>';
+          return '<button type="button" class="opt opt-why ' + cls + '" data-why aria-expanded="false">' + label + '<em>해설</em></button>'
+            + '<div class="rv-why' + (isKey ? ' is-key' : '') + '" hidden><strong>(' + LETTERS[i] + ')가 ' + (isKey ? '정답인' : '틀린') + ' 이유</strong>' + richInline(why) + '</div>';
         }).join('') + '</div>';
       } else if (it.taskType === 'BUILD_SENTENCE') {
         answerHtml = '<p style="margin:6px 0"><strong>Your order:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">당신의 배열: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
@@ -183,7 +188,10 @@
     const jump = TP.openJumpHtml(rv.items);
     if (jump) box.insertAdjacentHTML('afterbegin', jump);
     followScores(rv, aiHtml, drawBands, () => TP.api(ExamCheck.reviewApi(TP.attemptsApi() + '/' + id + '/review')));
-    box.onclick = e => { const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
+    box.onclick = e => {
+      const w = e.target.closest('[data-why]');
+      if (w) { const open = w.nextElementSibling.hidden; w.nextElementSibling.hidden = !open; w.setAttribute('aria-expanded', String(open)); }
+      const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
       const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) TP.jumpTo(card); };
     ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
   }

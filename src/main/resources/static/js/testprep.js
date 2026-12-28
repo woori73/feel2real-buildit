@@ -337,6 +337,22 @@
     return inline ? inline[1].trim() : null;
   };
 
+  // 보기 하나의 해설. 정답이면 「근거·풀이」 줄, 오답이면 그 보기가 틀린 이유(예전 SAT 세트는 영어 "Choice X is incorrect because …").
+  TP.choiceReason = function (explanation, letter, key) {
+    const text = String(explanation == null ? '' : explanation);
+    if (!/^[A-F]$/.test(String(letter || ''))) return null;
+    if (letter === key) {
+      const lines = text.split(/\n오답( 풀이)?\s*[:\n]/)[0].split('\n').filter(l => /^(근거|풀이)\s*:/.test(l));
+      if (lines.length) return lines.join('\n');
+      const best = new RegExp('Choice ' + letter + ' is the best answer because ([\\s\\S]*?)(?= Choices? [A-F]| — |$)').exec(text);
+      return best ? best[1].trim() : null;
+    }
+    const ko = TP.pickedWrongReason(text, letter);
+    if (ko) return ko;
+    const en = new RegExp('Choice ' + letter + ' is incorrect because ([\\s\\S]*?)(?= Choices? [A-F]| — |$)').exec(text);
+    return en ? en[1].trim() : null;
+  };
+
   // bodyText를 "읽어 줄 글(spoken)"과 "듣기 문항에서도 화면에 보여 줄 시각자료(shown)"로 나눈다.
   // [[show]] 한 줄이 있으면 그 줄 앞이 spoken, 뒤가 shown이다. 없으면 전체가 spoken이고 shown은 빈 글이다.
   TP.splitShown = function (bodyText) {

@@ -79,3 +79,15 @@ test('given iBT 응시에서 한 문항은 (C)를 골라 틀리고 한 문항은
   assert.strictEqual(html.split('class="rv-picked"').length - 1, 1);
   assert.ok(html.indexOf(picked) > 0 && html.indexOf(picked) < html.indexOf('💡'));
 });
+
+test('given 새 형식과 예전 영어 형식 해설, when choiceReason을 부르면, then 정답은 근거·풀이를, 오답은 그 보기가 틀린 이유를 돌려준다', () => {
+  // given
+  const { ctx } = page('', null);
+  const old = '[Craft and Structure] Choice C is the best answer because the examples show survival. Choice A is incorrect because it states the opposite. Choice B is incorrect because nothing concerns choice. — 한글 요약';
+  // when / then
+  assert.match(ctx.TP.choiceReason(DETAILED, 'B', 'B'), /^근거: [\s\S]*\n풀이: 결제 방법이 바뀐다는 공지다\.$/);
+  assert.strictEqual(ctx.TP.choiceReason(DETAILED, 'D', 'B'), '학생증을 새로 바꾼다는 내용은 없다(언급 없음).');
+  assert.strictEqual(ctx.TP.choiceReason(old, 'C', 'C'), 'the examples show survival.');
+  assert.strictEqual(ctx.TP.choiceReason(old, 'A', 'C'), 'it states the opposite.');
+  assert.strictEqual(ctx.TP.choiceReason('해설 없음', 'A', 'C'), null);
+});

@@ -47,6 +47,7 @@ test('given 토플·SAT 세트 when 목록을 그리면 then 짧은 우리말 �
   assert.strictEqual(SG.name(toefl), '토플 3회');
   assert.strictEqual(SG.name({ ...toefl, examCode: 'TP-PRACTICE-2026-MINI' }), '토플 1회 (짧은 맛보기)');
   assert.strictEqual(SG.name({ examCode: 'TP-SAT-PRAC-01', kind: 'SAT' }), 'SAT 연습 1회');
+  assert.strictEqual(SG.name({ examCode: 'TP-SAT-FULL-02', kind: 'SAT' }), 'SAT 실전 2회');
   assert.strictEqual(SG.name({ examCode: 'TP-SAT-MINI-02', kind: 'SAT' }), 'SAT 짧은 세트 2');
   assert.match(SG.row(toefl), /예상 밴드 4\.5 \/ 6.*결과.*다시 풀기/s);
   assert.match(SG.row({ ...toefl, state: 'IN_PROGRESS' }), /이어 풀기/);
