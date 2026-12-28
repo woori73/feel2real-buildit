@@ -527,3 +527,61 @@ async function archiveReview() {
     alert('보관 실패: ' + err.message);
   }
 }
+
+// 관리자 수집본 전용 경로. 파일은 요청의 JSON 본문으로만 송신하며 서버에 원본 파일을 저장하지 않는다.
+let collectionBusy = false;
+async function importCafeCollection(dryRun) {
+  if (collectionBusy) return;
+  const file = document.getElementById('cafeCollectionFile')?.files?.[0];
+  const output = document.getElementById('cafeCollectionResult');
+  if (!file || !output) { if (output) output.textContent = '수집 파일을 먼저 선택하세요.'; return; }
+  if (file.size > 15 * 1024 * 1024) { output.textContent = '파일은 15MB 이하로 나누어 등록하세요.'; return; }
+  collectionBusy = true;
+  let received = 0, active = 0, review = 0, drafts = 0, skipped = 0;
+  const errors = [];
+  try {
+    let raw = (await file.text()).replace(/^\uFEFF/, '').trim();
+    let rows;
+    if (raw.startsWith('[')) rows = JSON.parse(raw);
+    else rows = raw.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
+    if (!Array.isArray(rows) || !rows.length) throw new Error('수집본이 비어 있습니다.');
+    if (rows.length > 20000) throw new Error('한 파일은 최대 20,000행입니다.');
+    if (!dryRun && !confirm(rows.length + '행을 등록합니까? 본문 열람 확인 사례만 ACTIVE로 자동 승인하고, 검색 미리보기 후보는 DRAFT로 보존합니다.')) return;
+    for (let start = 0; start < rows.length; start += 200) {
+      const part = rows.slice(start, start + 200);
+      const res = await fetchAuth('/api/admin/newstart/wiki/ingest/cafe-collection?dryRun=' + dryRun + '&autoApprove=true', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(part)
+      });
+      if (!res.ok) throw new Error('구간 ' + (start + 1) + '부터 처리 실패: ' + await res.text());
+      const data = await res.json();
+      received += data.received || 0; active += data.active || 0; review += data.review || 0;
+      drafts += data.drafts || 0; skipped += data.skipped || 0; errors.push(...(data.errors || []));
+      output.textContent = (dryRun ? '미리보기: ' : '등록 진행: ') + received + '/' + rows.length
+        + '행 · 본문 ACTIVE ' + active + ' · REVIEW ' + review + ' · 조사후보 DRAFT ' + drafts
+        + ' · 중복 ' + skipped + ' · 오류 ' + errors.length;
+    }
+    output.textContent += '\n' + (dryRun ? '쓰기 없음. 실제 등록 버튼으로 처리합니다.' : '처리 완료. 중복은 나중에 재등록해도 유지합니다.');
+    if (errors.length) output.textContent += '\n오류: ' + errors.slice(0, 30).join('\n');
+    if (!dryRun) { await loadKnowledge(); await loadReviewQueue(); await loadStats(); }
+  } catch (err) {
+    output.textContent = '처리 중단. 이미 처리한 ' + received + '행은 유지됩니다. ' + (err.message || String(err));
+  } finally {
+    collectionBusy = false;
+  }
+}
+
+async function approveCleanReviewBatch() {
+  const reason = prompt('경고 없는 REVIEW를 한 번에 승인합니다(최대 500건). 경고 항목은 검토함에 남습니다. 승인 사유:');
+  if (reason === null || !reason.trim()) return;
+  try {
+    const res = await fetchAuth('/api/admin/newstart/wiki/review/approve-clean', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reason:reason.trim()})
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const result = await res.json();
+    alert('ACTIVE 승인 ' + result.approved.length + '건 / 경고 보류 ' + result.held.length + '건');
+    await loadKnowledge(); await loadReviewQueue(); await loadStats();
+  } catch (err) { alert('일괄 승인 실패: ' + err.message); }
+}
