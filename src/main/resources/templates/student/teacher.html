@@ -13,17 +13,17 @@
   <meta name="apple-mobile-web-app-title" content="코디 원장용">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261228-long">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261229-today">
   <script defer src="/js/pwa.js"></script>
-  <script defer src="/js/student_codi.js?v=20261228-long"></script>
+  <script defer src="/js/student_codi.js?v=20261229-today"></script>
   <link rel="stylesheet" href="/css/student_link.css?v=1">
   <script defer src="/js/student_link.js?v=2"></script>
-  <script defer src="/js/teacher_app.js?v=20261226-staff"></script>
+  <script defer src="/js/teacher_app.js?v=20261229-today"></script>
   <script defer src="/js/codi_hands_home.js?v=8-tidy" th:if="${teacher}"></script>
   <script defer src="/js/teacher_tidy.js?v=3" th:if="${teacher}"></script>
   <script defer src="/js/teacher_share.js?v=1" th:if="${teacher}"></script>
-  <link rel="stylesheet" href="/css/app_ad.css?v=1">
-  <script defer src="/js/app_ad.js?v=1"></script>
+  <link rel="stylesheet" href="/css/app_ad.css?v=2">
+  <script defer src="/js/app_ad.js?v=2"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=2"></script>
   <style>.sc-fold { margin-top: 12px; } .sc-fold summary { min-height: 48px; padding: 0 16px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; } .sc-fold summary::-webkit-details-marker { display: none; } .sc-fold summary::after { content: '▾'; color: var(--na-sub); } .sc-fold[open] summary { margin-bottom: 10px; } .sc-fold[open] summary::after { content: '▴'; } .sc-find { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 0 14px; border: 1px solid var(--na-line, #e3e7ec); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; } #taLinkList .sl-box { padding: 12px 4px 4px; } .sc-none { margin: 4px 0; color: var(--na-sub); }</style>
@@ -102,6 +102,11 @@
     <section id="taTalk" hidden aria-labelledby="taName">
       <button type="button" class="na-link" id="taBack">‹ 학생 목록</button>
       <h2 class="sc-h" id="taName"></h2>
+      <div class="na-card sc-prep" id="taPrep" hidden>
+        <p class="sc-now-kind"><b>다음 수업 준비</b><span id="taPrepDay"></span></p>
+        <h3 id="taPrepTitle"></h3>
+        <ul id="taPrepList"></ul>
+      </div>
       <ul class="sc-glance" id="taGlance" aria-label="이 학생 요약"></ul>
       <ol class="sc-log" id="taLog" aria-live="polite"></ol>
       <form class="sc-composer" id="taForm">

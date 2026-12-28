@@ -58,7 +58,7 @@ test('given 초대 링크로 들어온 학생 when 동의하고 칩 하나를 �
 
   // then
   await expect(page.locator('#scNow [data-now]:visible')).toHaveCount(1); // 지금 할 것은 하나만
-  await expect(page.locator('#scNowNext')).toContainText('1/2');
+  await expect(page.locator('#scNowNext')).toContainText('이다음');
   await page.locator('#scNowNext').click();
   await expect(page.locator('#scCards')).toContainText('시험 D-12');
   await page.locator('.sc-tab[data-go="more"]').click();
@@ -369,7 +369,7 @@ test('given 숙제와 선생님 글이 있는 학생 when 홈을 쓰면 then 하
   await expect(page.locator('#scLog')).toContainText('오늘 관계대명사 잘했어!'); // 선생님 글도 같은 대화창에
   expect(sent.splice(0)).toEqual(['감사합니다!']);
   await expect(page.locator('#scNow [data-now]:visible')).toHaveAttribute('data-now', 'homework');
-  await page.getByRole('button', { name: '다 했어요' }).click();
+  await page.getByRole('button', { name: '다 했어', exact: true }).click();
   await expect(page.locator('#scNow [data-now]:visible')).toHaveAttribute('data-now', 'attendance');
 
   // when / then: 선생님께 할 말은 고르기 전에 아무 데도 가지 않는다

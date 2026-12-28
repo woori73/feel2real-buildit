@@ -115,3 +115,16 @@ test('given 로그인 전 원장용 첫 화면 when 화면을 보면 then 로그
   assert.equal(html.split('id="taLogin"').length, 2);
   assert.ok(!html.includes('설치하지 않고 로그인'));
 });
+
+test('given 막힌 문제와 빈칸 when 학생을 열면 then 다음 수업 준비에 개수와 요일이 보이고 아직 안 낸 시험이 줄로 나온다', () => {
+  // given
+  const { prepView, glanceLines } = require('../../main/resources/static/js/teacher_app.js');
+  const prep = { nextClass: '2026-12-31', stuck: [{ id: 5, text: '워크북 40쪽 · 관계대명사' }], blanks: [{ title: '2과 시험', nos: ['15', '16'] }],
+    exams: [{ title: '3과 시험', status: 'IN_PROGRESS', answered: 12, total: 20, closesAt: '2026-12-30T18:00:00' }] };
+  // when
+  const v = prepView(prep);
+  // then
+  assert.deepEqual(v, { title: '막힌 문제 3개', day: '12월 31일 목요일', rows: [{ id: 5, text: '워크북 40쪽 · 관계대명사' }, { text: '2과 시험 15, 16번 · 빈칸으로 둠' }] });
+  assert.equal(prepView({ stuck: [], blanks: [] }), null);
+  assert.deepEqual(glanceLines({ prep, homework: { text: '40쪽', state: 'DOING' } }, '2026-12-29'), [['3과 시험', '12/20 푸는 중 · 내일까지'], ['숙제', '40쪽 (하는 중)']]);
+});

@@ -930,4 +930,11 @@ public class TestPrepService {
     int i = PRACTICE_SECTION_ORDER.indexOf(section);
     return i < 0 ? 99 : i;
   }
+
+  /** 풀던 응시에서 답을 적은 문항. */
+  public java.util.Set<Long> answeredQuestions(Long attemptId) {
+    return answerRepository.findByAttemptId(attemptId).stream()
+        .filter(a -> a.getAnswerText() != null && !a.getAnswerText().isBlank())
+        .map(TpAttemptAnswer::getQuestionId).collect(java.util.stream.Collectors.toSet());
+  }
 }

@@ -525,10 +525,11 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
-  @DisplayName("given iBT 연습 세트 02~14(V1294 보강·V1291~V1293·V1303 낱말 완성 서답형), when 문항을 조회하면 각 120문항(쓰기·말하기는 실전 구성, 말하기 대본 포함)이고 객관식 해설은 근거·풀이·오답 보기마다 따로 한 줄 이유를 가진다")
+  @DisplayName("given iBT 연습 세트 02~17·시험 전 족보 1회(V1294 보강·V1291~V1293·V1303 낱말 완성 서답형·V1312~V1315), when 문항을 조회하면 각 120문항(쓰기·말하기는 실전 구성, 말하기 대본 포함)이고 객관식 해설은 근거·풀이·오답 보기마다 따로 한 줄 이유를 가진다")
   void practiceSets12to14_wrongAnswerReasonPerOption() throws Exception {
     List<String> codes = new ArrayList<>();
-    for (int set = 2; set <= 14; set++) codes.add(String.format("TP-PRACTICE-2026-SET%02d", set));
+    for (int set = 2; set <= 17; set++) codes.add(String.format("TP-PRACTICE-2026-SET%02d", set));
+    codes.add("TP-PRACTICE-2026-JOKBO01");
     for (String code : codes) {
       // given / when
       List<Map<String, Object>> rows = jdbc.queryForList(
@@ -576,6 +577,31 @@ class TestPrepFlowMySqlIntegrationTest {
           assertThat(wrongPart.contains("\n(" + letter + ") ")).as("오답 이유 줄 " + letter + " " + where).isEqualTo(!letter.equals(key));
         }
       }
+    }
+  }
+
+  @Test
+  @DisplayName("given V1312~V1315, when 15~17회와 시험 전 족보를 조회하면 목록 부제에 출제 경향 표기가 있고 족보 해설은 모두 [출제 경향] 줄로 끝난다")
+  void sets15to17AndJokboCarryTrendLabels() {
+    // given / when
+    List<Map<String, Object>> exams = jdbc.queryForList(
+        "SELECT exam_code, subtitle, kind, status FROM tp_exams WHERE exam_code IN"
+            + " ('TP-PRACTICE-2026-SET15','TP-PRACTICE-2026-SET16','TP-PRACTICE-2026-SET17','TP-PRACTICE-2026-JOKBO01') ORDER BY exam_code");
+    List<String> jokboEndings = jdbc.queryForList(
+        "SELECT q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = 'TP-PRACTICE-2026-JOKBO01'",
+        String.class);
+    // then
+    assertThat(exams).hasSize(4);
+    for (Map<String, Object> e : exams) {
+      assertThat(e.get("kind")).isEqualTo("PRACTICE");
+      assertThat(e.get("status")).isEqualTo("PUBLISHED");
+      String expected = "TP-PRACTICE-2026-JOKBO01".equals(e.get("exam_code")) ? "시험 전 족보 · 2026 출제 후기 각색" : "2026 출제 경향 반영";
+      assertThat((String) e.get("subtitle")).as("부제 " + e.get("exam_code")).startsWith(expected);
+    }
+    assertThat(jokboEndings).hasSize(120);
+    for (String ex : jokboEndings) {
+      String last = ex.substring(ex.lastIndexOf('\n') + 1);
+      assertThat(last).as("족보 해설 마지막 줄").startsWith("[출제 경향] ");
     }
   }
 

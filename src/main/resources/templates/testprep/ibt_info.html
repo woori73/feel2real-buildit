@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/tp_base :: head('2026 TOEFL iBT Info')}"></head>
+<body>
+<script th:inline="javascript">window.TP_SSO_LOGIN = /*[[${ssoLoginUrl}]]*/ '/login';</script>
+<nav th:replace="~{fragments/tp_base :: nav('info')}"></nav>
+
+<section class="hero">
+  <div class="wrap">
+    <span class="badge">Updated 2026-12-28<span class="ko" style="color:#cfe0f5">2026년 12월 28일 기준</span></span>
+    <h1>2026 TOEFL iBT — What Changed<span class="ko" style="color:#bcd3ec">개편 토플 iBT 시험 정보</span></h1>
+    <p class="sub">Test structure, scores, score release, registration and test dates, plus what 2026 test takers reported.<span class="ko" style="color:#bcd3ec">바뀐 시험 구성, 점수 체계, 성적 발표, 접수·환불·신분증, 시험 일정, 올해 출제 경향을 한곳에 모았습니다.</span></p>
+    <div class="hero-btns">
+      <a class="btn btn-primary" href="/testprep/practice">Start iBT Practice<span class="ko" style="color:#cfe0f5">모의고사 풀기</span></a>
+      <a class="btn btn-ghost" href="#trends">2026 Trends<span class="ko" style="color:#cfe0f5">올해 출제 경향</span></a>
+      <a class="btn btn-ghost" href="#dates">Test Dates<span class="ko" style="color:#cfe0f5">시험 일정</span></a>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+
+  <section class="section">
+    <h2>At a glance<span class="ko">한눈에 보기</span></h2>
+    <div class="fact-grid">
+      <div class="fact"><b>Since 2026-01-21<span class="ko">시행일</span></b><span>2026년 1월 21일 시험부터 새 형식<span class="ko">읽기·듣기는 실력에 따라 2단계 난이도가 정해지는 적응형</span></span></div>
+      <div class="fact"><b>About 2 hours<span class="ko">시험 시간</span></b><span>본 시험 2시간 조금 못 되게<span class="ko">체크인 포함 2시간 30분을 잡으세요. 쉬는 시간 없음</span></span></div>
+      <div class="fact"><b>Scores 1–6<span class="ko">점수</span></b><span>영역·총점 모두 1~6점, 0.5 단위<span class="ko">2028년 1월까지 성적표에 0~120 환산 점수도 함께 표기</span></span></div>
+      <div class="fact"><b>Scores in 3 days<span class="ko">성적 발표</span></b><span>ETS 안내: 시험 3일 뒤 ETS 계정<span class="ko">게시판 집계 평균은 5.1일(아래 참고)</span></span></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>What changed<span class="ko">무엇이 바뀌었나</span></h2>
+    <div class="table-scroll">
+      <table class="tp">
+        <thead><tr><th>영역</th><th>2025년까지</th><th>2026년 1월 21일부터</th></tr></thead>
+        <tbody>
+          <tr><td>Reading</td><td>긴 학술 지문 중심</td><td>Complete the Words(빈칸 철자 채우기, 직접 입력) · Read in Daily Life(이메일·안내문·영수증 같은 생활 글) · Read an Academic Passage(약 200단어 학술 지문)</td></tr>
+          <tr><td>Listening</td><td>대화·강의 중심</td><td>Listen and Choose a Response(짧은 말에 알맞은 응답) · Conversation(캠퍼스·일상 대화) · Announcement(안내 방송) · Academic Talk(학술 강연)</td></tr>
+          <tr><td>Writing</td><td>통합형 + 학술 토론</td><td>Build a Sentence(단어 배열로 문장 완성) · Write an Email · Write for an Academic Discussion</td></tr>
+          <tr><td>Speaking</td><td>독립형 + 통합형</td><td>Listen and Repeat(듣고 따라 말하기) · Take an Interview(녹화된 면접관과 인터뷰)</td></tr>
+          <tr><td>점수</td><td>영역 0~30, 총점 0~120(합계)</td><td>영역·총점 1~6(0.5 단위), 총점은 네 영역 평균</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Test structure<span class="ko">시험 구성</span></h2>
+    <p class="lead">ETS 공식 안내 기준입니다. 읽기·듣기는 적응형이라 실제 문항 수와 시간이 사람마다 조금 다를 수 있습니다.</p>
+    <div class="table-scroll">
+      <table class="tp">
+        <thead><tr><th>영역</th><th>유형(문항 수)</th><th>최대 문항</th><th>기본 시간</th></tr></thead>
+        <tbody>
+          <tr><td>Reading</td><td>Complete the Words · Read in Daily Life(5~15) · Academic Passage(5~15)</td><td>50</td><td>약 30분</td></tr>
+          <tr><td>Listening</td><td>Choose a Response(15~19) · Conversation(10) · Announcement(6~10) · Academic Talk(8~16)</td><td>47</td><td>약 29분</td></tr>
+          <tr><td>Writing</td><td>Build a Sentence(10) · Email(1, 약 7분) · Academic Discussion(1, 약 10분)</td><td>12</td><td>약 23분</td></tr>
+          <tr><td>Speaking</td><td>Listen and Repeat(7, 문장당 8~12초) · Interview(4, 질문당 45초)</td><td>11</td><td>약 8분</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="card"><h3>2-stage adaptive<span class="ko">2단계 적응형</span></h3>
+        <p>읽기·듣기는 첫 묶음 결과에 따라 두 번째 묶음이 쉬운 쪽 또는 어려운 쪽으로 갈립니다. 점수는 두 묶음의 결과와 난이도를 함께 반영합니다. 쓰기·말하기는 모두 같은 문제를 받습니다.</p></div>
+      <div class="card"><h3>Unscored items<span class="ko">채점 안 되는 문항</span></h3>
+        <p>모든 응시자는 읽기 또는 듣기 한 영역에 연구용 비채점 문항을 받습니다. 어느 문항인지는 알 수 없으니 모든 문항을 똑같이 풀어야 합니다.</p></div>
+      <div class="card"><h3>Moving between items<span class="ko">문제 이동</span></h3>
+        <p>읽기는 같은 묶음 안에서 앞뒤로 이동할 수 있지만, 다음 묶음으로 넘어가면 돌아갈 수 없습니다. 듣기는 이전 문제로 돌아갈 수 없습니다.</p></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Scores<span class="ko">점수 체계</span></h2>
+    <div class="fact-grid">
+      <div class="fact"><b>Total = average<span class="ko">총점 계산</span></b><span>네 영역 평균을 0.5 단위로 반올림<span class="ko">예: 평균 5.125 → 5, 5.25 → 5.5</span></span></div>
+      <div class="fact"><b>Valid 2 years<span class="ko">유효기간</span></b><span>시험일로부터 2년<span class="ko">개편 전 0~120 점수도 2년 안이면 유효</span></span></div>
+      <div class="fact"><b>MyBest<span class="ko">마이베스트</span></b><span>2년 안 영역별 최고 점수 합산 표기<span class="ko">인정 여부는 지원 학교마다 다름</span></span></div>
+      <div class="fact"><b>Rescoring<span class="ko">재채점</span></b><span>쓰기·말하기만, 시험 후 30일 안(유료)<span class="ko">학교로 점수 보내기를 신청했으면 불가</span></span></div>
+    </div>
+    <h3 style="margin-top:18px">1–6 점수와 CEFR · 예전 점수 비교<span class="ko">ETS 공식 비교표</span></h3>
+    <div class="table-scroll">
+      <table class="tp">
+        <thead><tr><th>1~6</th><th>CEFR</th><th>Reading(0~30)</th><th>Listening(0~30)</th><th>Speaking(0~30)</th><th>Writing(0~30)</th><th>총점(0~120)</th></tr></thead>
+        <tbody>
+          <tr><td>6</td><td>C2</td><td>29–30</td><td>28–30</td><td>28–30</td><td>29–30</td><td>114~120</td></tr>
+          <tr><td>5.5</td><td>C1</td><td>27–28</td><td>26–27</td><td>27</td><td>27–28</td><td>107~113</td></tr>
+          <tr><td>5</td><td>C1</td><td>24–26</td><td>22–25</td><td>25–26</td><td>24–26</td><td>95~106</td></tr>
+          <tr><td>4.5</td><td>B2</td><td>22–23</td><td>20–21</td><td>23–24</td><td>21–23</td><td>86~94</td></tr>
+          <tr><td>4</td><td>B2</td><td>18–21</td><td>17–19</td><td>20–22</td><td>17–20</td><td>72~85</td></tr>
+          <tr><td>3.5</td><td>B1</td><td>12–17</td><td>13–16</td><td>18–19</td><td>15–16</td><td>58~71</td></tr>
+          <tr><td>3</td><td>B1</td><td>6–11</td><td>9–12</td><td>16–17</td><td>13–14</td><td>44~57</td></tr>
+          <tr><td>2.5</td><td>A2</td><td>4–5</td><td>6–8</td><td>13–15</td><td>11–12</td><td>34~43</td></tr>
+          <tr><td>2</td><td>A2</td><td>3</td><td>4–5</td><td>10–12</td><td>7–10</td><td>24~33</td></tr>
+          <tr><td>1.5</td><td>A1</td><td>2</td><td>2–3</td><td>5–9</td><td>3–6</td><td>12~23</td></tr>
+          <tr><td>1</td><td>A1</td><td>0–1</td><td>0–1</td><td>0–4</td><td>0–2</td><td>0~11</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lead" style="margin-top:10px">ETS가 권하는 기준 환산: 예전 100점 요구 → 5, 90 → 4.5, 80 → 4, 70 → 3.5. 최종 기준은 지원 학교가 정합니다. 2028년 1월까지 성적표에는 CEFR, 1~6 점수, 0~120 환산 총점(범위의 가운데 값, 예: 4.5 → 90)이 함께 나옵니다.</p>
+  </section>
+
+  <section class="section">
+    <h2>Score release<span class="ko">성적 발표</span></h2>
+    <div class="fact-grid">
+      <div class="fact"><b>On test day<span class="ko">시험 직후</span></b><span>읽기·듣기 비공식 점수가 바로 보임<span class="ko">이때 점수 보고 또는 전체 취소를 고릅니다(취소는 환불 없음)</span></span></div>
+      <div class="fact"><b>ETS: 3 days<span class="ko">공식 안내</span></b><span>시험 3일 뒤 ETS 계정·이메일 안내<span class="ko">정확한 날짜는 시험 끝 화면에 표시</span></span></div>
+      <div class="fact"><b>Board average 5.1 days<span class="ko">게시판 집계</span></b><span>고우해커스 응시자 제보 평균 5.1일<span class="ko">5월은 평균 6일. 보통 한국 시간 오전 발표</span></span></div>
+      <div class="fact"><b>PDF report<span class="ko">PDF 성적표</span></b><span>점수 공개 1~2일 뒤 내려받기<span class="ko">학교 도착은 방식에 따라 약 4~16 영업일</span></span></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Registration, refunds and test day<span class="ko">접수·환불·신분증·시험 당일</span></h2>
+    <div class="grid">
+      <div class="card"><h3>Fees<span class="ko">응시료(한국)</span></h3>
+        <p>US$232. 급행 접수(시험 7일 이내) US$49, 일정 변경 US$69, 쓰기 또는 말하기 재채점 US$80(둘 다 US$160). 원화 금액과 세금 추가 여부는 결제 화면에서 확인하세요.</p></div>
+      <div class="card"><h3>Deadlines<span class="ko">접수 마감</span></h3>
+        <p>ETS 계정에서 접수합니다. 일반 접수는 시험 7일 전, 급행 온라인 접수는 2일 전까지. 3일 안에 두 번 응시할 수 없습니다. 무료 성적 발송 학교 4곳은 시험 전날 밤 10시까지 정합니다.</p></div>
+      <div class="card"><h3>Refunds (Korea)<span class="ko">한국 환불 규정</span></h3>
+        <p>접수 후 7일 안 취소 100%, 접수 8일째부터 시험 4일 전까지 50%, 시험 3일 전부터는 환불 없음. 변경·취소는 ETS 계정이나 전화로만 됩니다.</p></div>
+      <div class="card"><h3>ID<span class="ko">신분증</span></h3>
+        <p>여권·주민등록증·운전면허증 실물 원본. 접수한 영문 이름·생년월일과 정확히 같아야 하며 다르면 응시 불가·환불 없음. 모바일 신분증은 ETS 안내끼리 엇갈리니 실물을 가져가세요.</p></div>
+      <div class="card"><h3>Test center<span class="ko">시험장 응시</span></h3>
+        <p>전날 ETS 계정에서 시간·장소를 다시 확인하고 시작 30분 전까지 도착합니다. 연필과 연습지는 시험장이 줍니다. 휴대폰·시계는 보관하고, 쉬는 시간은 없습니다. 장비·음량·마이크가 이상하면 시작 전에 감독관에게 알리세요.</p></div>
+      <div class="card"><h3>Home Edition<span class="ko">홈에디션</span></h3>
+        <p>TOEFL Test App 설치, 48시간 전 장비 점검과 신분 인증 앱, 보조 카메라(휴대폰)가 필요합니다. 혼자 있는 방, 빈 책상, 이어폰 금지. 메모는 작은 화이트보드나 투명 비닐 속 종이에 지워지는 마커로 합니다.</p></div>
+    </div>
+    <div class="disclaimer" style="margin-top:14px">외운 답안·템플릿을 그대로 쓰면 ETS가 규정 위반으로 볼 수 있고 비슷한 답안을 찾는 프로그램을 씁니다. 틀은 구조 정도만 쓰고 자기 말로 답하세요.</div>
+  </section>
+
+  <section class="section" id="dates">
+    <h2>Test dates in Korea<span class="ko">한국 시험장 일정(2027년 1~5월)</span></h2>
+    <p class="lead">고우해커스 공지의 시험일과 성적 발표 예상일입니다. 대체로 수요일 시험은 그 주 금요일, 토·일 시험은 다음 화요일에 발표됩니다. 실제 자리는 ETS 계정에서 확인하세요.</p>
+    <div class="table-scroll">
+      <table class="tp">
+        <thead><tr><th>월</th><th>시험일</th><th>성적 발표 예상</th></tr></thead>
+        <tbody>
+          <tr><td>2027년 1월</td><td>1/2(토) · 1/6(수) · 1/9(토) · 1/13(수) · 1/16(토) · 1/17(일) · 1/20(수) · 1/23(토) · 1/30(토)</td><td>1/5 · 1/8 · 1/12 · 1/15 · 1/19 · 1/19 · 1/22 · 1/26 · 2/2</td></tr>
+          <tr><td>2027년 2월</td><td>2/3(수) · 2/6(토) · 2/7(일) · 2/10(수) · 2/13(토) · 2/17(수) · 2/20(토) · 2/21(일) · 2/24(수)</td><td>2/5 · 2/9 · 2/9 · 2/12 · 2/16 · 2/19 · 2/23 · 2/23 · 2/26</td></tr>
+          <tr><td>2027년 3월</td><td>3/3(수) · 3/6(토) · 3/10(수) · 3/13(토) · 3/17(수) · 3/20(토) · 3/21(일) · 3/24(수) · 3/27(토) · 3/31(수)</td><td>3/5 · 3/9 · 3/12 · 3/16 · 3/19 · 3/23 · 3/23 · 3/26 · 3/30 · 4/2</td></tr>
+          <tr><td>2027년 4월</td><td>4/3(토) · 4/7(수) · 4/10(토) · 4/11(일) · 4/14(수) · 4/17(토) · 4/21(수) · 4/24(토) · 4/25(일) · 4/28(수)</td><td>4/6 · 4/9 · 4/13 · 4/13 · 4/16 · 4/20 · 4/23 · 4/27 · 4/27 · 4/30</td></tr>
+          <tr><td>2027년 5월</td><td>5/1(토) · 5/5(수) · 5/8(토) · 5/9(일) · 5/12(수) · 5/15(토) · 5/19(수) · 5/22(토) · 5/23(일) · 5/26(수) · 5/29(토)</td><td>5/4 · 5/7 · 5/11 · 5/11 · 5/14 · 5/18 · 5/21 · 5/25 · 5/25 · 5/28 · 공지에 없음</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lead" style="margin-top:10px">ETS는 가장 이른 원서 마감 2~3개월 전에 시험을 보고, 원하는 날짜 4개월 전에 접수하라고 권합니다. 6월 이후 일정은 아직 공지되지 않았습니다.</p>
+  </section>
+
+  <section class="section" id="trends">
+    <h2>What 2026 test takers reported<span class="ko">2026 출제 경향(응시 후기 정리)</span></h2>
+    <p class="lead">1월 21일 개편 이후 12월 26일 시험까지 고우해커스 월별 리포트·회차별 후기를 소재와 상황 수준으로 정리했습니다. 자발적으로 올라온 후기라 다음 시험 출제를 예측하는 자료는 아닙니다.</p>
+    <div class="table-scroll">
+      <table class="tp">
+        <thead><tr><th>유형</th><th>자주 보고된 소재</th><th>어렵다고 한 점 · 연습 방법</th></tr></thead>
+        <tbody>
+          <tr><td>Complete the Words</td><td>자연과학·역사·사회 지문 전반</td><td>가장 어렵다는 평이 많았습니다. 문맥·품사·철자·어형을 함께 봐야 합니다. 틀린 단어를 문맥과 함께 기록하고, 확실한 칸부터 채운 뒤 남은 칸을 다시 봅니다.</td></tr>
+          <tr><td>Read in Daily Life</td><td>이메일·초대장·수업 소개·수강 요건 표·영수증·요리 안내문·식당 후기</td><td>전체 주제보다 날짜·대상 조건·예외 같은 세부 찾기가 어려웠고, 여기서 시간을 써 학술 지문을 서둘렀다는 후기가 있습니다. 발신자·대상·목적부터 잡으세요.</td></tr>
+          <tr><td>Academic Passage</td><td>빙하·빙하 코어·지구 핵·해안 침식, 플라시보 효과, 고대 농업, 건물 센서, 예술·역사·철학</td><td>문장 삽입, 추론, 언급한 목적을 묻는 문제에서 본문을 비슷하게 바꿔 쓴 오답이 헷갈렸다는 평. 정답 근거 문장을 한 줄로 짚는 연습이 도움이 됩니다.</td></tr>
+          <tr><td>Choose a Response</td><td>캠퍼스·과제·일상 짧은 말</td><td>약하게 발음되는 소리, 돌려 말하는 응답, 비슷한 보기가 어려웠다는 후기가 반복됐습니다. 먼저 질문의 기능(시간·장소·요청·확인)을 잡으세요.</td></tr>
+          <tr><td>Conversation · Announcement · Talk</td><td>대학 공지, 책에 대한 의견 대화, 생물·심리·음악·역사 강의(개구리 개체 수 감소, 힙합 샘플링, 음악과 사회, 중세·산업혁명기 도시)</td><td>대화가 예상보다 길고 세부 질문이 나왔다는 평. 대화는 목적·문제·합의, 공지는 대상·변경·할 일, 강의는 개념·예시·대조를 메모합니다.</td></tr>
+          <tr><td>Build a Sentence</td><td>의문문·조건절·관계절</td><td>마지막 문항이 까다로웠다는 평. 주절의 주어·동사부터 찾고 접속사·관계절·수식어를 붙입니다.</td></tr>
+          <tr><td>Write an Email</td><td>불편 신고·수리·교환, 교수에게 일정 조정·도움 요청, 행사·인턴십·분실물 문의, 감사, 식당 서비스 불만</td><td>7분이 짧고, 친구·교수·업체에 맞는 어조가 고민이었다는 후기. 1분 계획·5분 작성·1분 검토로 연습합니다.</td></tr>
+          <tr><td>Academic Discussion</td><td>소셜미디어·인플루언서 광고, 국제기구, 자동화와 일자리, 체험형 vs 강의형 학습, 환경 보존 우선순위, 집단 동조</td><td>효과를 묻는 형태와 우선순위를 고르는 형태가 모두 나왔습니다. 무엇을 묻는지 먼저 확인하고 입장 → 이유 → 사례 순으로 씁니다.</td></tr>
+          <tr><td>Listen and Repeat</td><td>카페 신입 교육, 헬스장 안내, 캠퍼스 투어, 도서관·학생회관, 재활용·프린터 안내</td><td>뒤쪽 긴 문장과 낯선 장소 어휘가 부담이라는 평. 녹음해서 빠진 말·바뀐 어순을 확인하고 의미 단위로 끊어 말합니다.</td></tr>
+          <tr><td>Interview</td><td>운동·취미·독서·음악·여행·쇼핑·날씨·봉사, 공원과 자연</td><td>경험·선호를 묻다가 사회적 판단으로 넘어갑니다. 외운 답보다 실제 경험 2~3개를 준비해 45초 안에 이유와 사례를 붙이는 연습이 효과적이었습니다.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="card"><h3>Practice with this<span class="ko">이 경향으로 연습하기</span></h3>
+        <p>iBT 모의고사 15~17회는 올해 출제 경향을 반영했고, 「시험 전 족보」는 위 후기 소재를 실제 시험처럼 각색한 세트입니다. 해설 끝에 어느 달 후기와 같은 경향인지 적어 두었습니다.</p>
+        <p><a class="btn btn-primary" href="/testprep/practice">모의고사 목록 열기</a></p></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Sources<span class="ko">출처</span></h2>
+    <p class="lead">ETS 공식: <a href="https://www.ets.org/toefl/test-takers/ibt/about/content.html" target="_blank" rel="noopener">시험 구성</a> · <a href="https://www.ets.org/toefl/test-takers/ibt/scores/understand-scores.html" target="_blank" rel="noopener">점수 이해</a> · <a href="https://www.ets.org/toefl/institutions/ibt/score-scale-update.html" target="_blank" rel="noopener">점수 척도</a> · <a href="https://www.ets.org/toefl/test-takers/ibt/register/fees.html" target="_blank" rel="noopener">응시료</a> · <a href="https://www.ets.org/toefl/test-takers/ibt/register/id.html" target="_blank" rel="noopener">신분증</a> · <a href="https://www.ets.org/toefl/test-takers/ibt/test-day/test-center-test-day.html" target="_blank" rel="noopener">시험장 당일</a> · <a href="https://www.ets.org/content/dam/ets-org/pdfs/toefl/toefl-ibt-bulletin.pdf" target="_blank" rel="noopener">Bulletin(환불 규정)</a><br>
+      고우해커스 토플 Q&amp;A: <a href="https://www.gohackers.com/toefl/toefl_info/toeflQA?uid=419444" target="_blank" rel="noopener">시험 일정</a> · <a href="https://www.gohackers.com/toefl/toefl_info/toeflQA?uid=514418" target="_blank" rel="noopener">점수 발표일</a> · <a href="https://www.gohackers.com/toefl/toefl_info/toeflQA?uid=525318" target="_blank" rel="noopener">11월 트렌드</a> · <a href="https://www.gohackers.com/toefl/toefl_info/toeflQA?uid=520281" target="_blank" rel="noopener">후기 모음</a> · <a href="https://www.gohackers.com/toefl/toefl_info/toeflQA?uid=523609" target="_blank" rel="noopener">고득점 팁</a></p>
+    <div class="disclaimer">이 페이지는 공개된 안내를 TestPrep이 요약한 것입니다. 응시료·일정·규정은 바뀔 수 있으니 접수 전 ETS 계정에서 다시 확인하세요. ETS 시험 문항이나 후기 원문은 옮기지 않았습니다.</div>
+  </section>
+
+</div>
+
+<div th:replace="~{fragments/tp_base :: footer}"></div>
+</body>
+</html>

@@ -45,6 +45,9 @@
     qs = attempt.questions;
     qs.forEach(q => { answers[q.questionId] = attempt.savedAnswers[q.questionId] || null; });
     try { const s = JSON.parse(localStorage.getItem(stateKey()) || '{}'); idx = Math.min(s.idx || 0, qs.length - 1); marked = s.marked || {}; } catch (e) { /* 새로 시작 */ }
+    // 학생 앱 「13번부터 이어서 풀기」: 그 번호에서 연다. 새로 고침하면 보던 곳으로 돌아가게 주소에서는 지운다.
+    const here = new URL(location.href), at = qs.findIndex((q, i) => (attempt.versionHash ? q.orderNo : i + 1) === Number(here.searchParams.get('at')));
+    if (at >= 0) { idx = at; saveLocal(); here.searchParams.delete('at'); history.replaceState(null, '', here); }
     limitSec = attempt.timeLimitSec ?? qs.length * SEC_PER_QUESTION;
     const serverLimitSec = attempt.timeLimitSec ?? SERVER_LIMIT_SEC;
     startEpoch = Date.now() - (attempt.versionHash ? limitSec - attempt.remainingSec

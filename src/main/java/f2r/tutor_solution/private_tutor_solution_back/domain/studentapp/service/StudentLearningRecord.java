@@ -126,7 +126,8 @@ public class StudentLearningRecord {
 
     // 3) 반·학생 묶음 배정(버전 고정 디지털 모의고사)
     jdbc.query("""
-        select a.assignment_id, a.version_id, a.opens_at, a.closes_at, t.attempt_id, t.status, t.submitted_at, t.teacher_score
+        select a.assignment_id, a.version_id, a.opens_at, a.closes_at, t.attempt_id, t.status, t.submitted_at, t.teacher_score,
+          (select count(*) from tp_attempt_answers x where x.attempt_id=t.attempt_id and trim(coalesce(x.answer_text,''))<>'') answered
         from tp_exam_assignments a join tp_exam_assignment_students r on r.assignment_id=a.assignment_id
         left join tp_attempts t on t.assignment_id=a.assignment_id and t.user_id=-r.student_id
         where a.business_id=? and r.student_id=? and r.removed_at is null and r.hidden_at is null
@@ -155,6 +156,8 @@ public class StudentLearningRecord {
         row.put("status", status == null ? "NOT_STARTED" : status);
         row.put("opensAt", str(rs.getObject("opens_at", LocalDateTime.class)));
         row.put("closesAt", str(rs.getObject("closes_at", LocalDateTime.class)));
+        row.put("answered", rs.getInt("answered"));
+        row.put("total", snapshot.questions().size());
         unfinished.add(row);
       }
     }, businessId, studentId);

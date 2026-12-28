@@ -28,13 +28,52 @@
         ['letter', s.letter],
         ['attendance', (arrive && s.classDay === true) || (s.asked && !s.checkOut)],
         ['daylog', s.checkOut && !s.logged],
+        ['exam', s.exam && s.exam.urgent], // 풀던 시험과 마감이 가까운 시험은 숙제보다 먼저
         ['homework', s.homework],
-        ['exam', s.exam],
+        ['exam', s.exam && !s.exam.urgent],
         ['attendance', s.checkIn && !s.checkOut && !s.asked],
         ['attendance', arrive && s.classDay == null && !s.asked],
+        ['practice', s.practice],
         ['mirror', s.mirror],
         ['card', s.card]
       ].filter(x => x[1]).map(x => x[0]);
+    },
+
+    /** 「이다음」 줄에 보일 이름. */
+    nowTitle(kind, s) {
+      return { order: '예상문제 받기', letter: '선생님 글', attendance: s.checkIn ? '하원 표시' : '등원 표시', daylog: '오늘 공부 정리',
+        homework: SC.clip((s.homework || {}).text, 30) + ' 숙제', exam: SC.clip((s.exam || {}).title, 30), practice: SC.clip((s.practice || {}).title, 30) + ' 연습',
+        mirror: '내 거울', card: (s.card || {}).title || '오늘 할 공부' }[kind];
+    },
+    clip(text, max) { const t = String(text || '').trim().replace(/\s+/g, ' '); return t.length <= max ? t : t.slice(0, max - 1) + '…'; },
+
+    /** 마감까지: 오늘 18:00까지 · 내일까지 · 12월 31일까지. now는 'YYYY-MM-DD'. */
+    dueText(closesAt, day) {
+      const m = /^(\d{4}-(\d{2})-(\d{2}))T(\d{2}:\d{2})/.exec(closesAt || '');
+      if (!m) return '';
+      const left = SC.daysBetween(day, m[1]);
+      return left === 0 ? '오늘 ' + m[4] + '까지' : left === 1 ? '내일까지' : Number(m[2]) + '월 ' + Number(m[3]) + '일까지';
+    },
+    daysBetween(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / 864e5); },
+
+    /** 숙제를 낸 날: 한 주 안이면 요일, 지났으면 날짜. */
+    homeworkWhen(date, day) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+      if (!m) return '';
+      const ago = SC.daysBetween(date, day);
+      return (ago >= 0 && ago < 7 ? '일월화수목금토'[new Date(date + 'T00:00:00Z').getUTCDay()] + '요일' : Number(m[2]) + '월 ' + Number(m[3]) + '일') + ' 수업 숙제';
+    },
+
+    /** 보낸 연습 문제에서 지금 풀 단원 하나: 하던 것, 다시 볼 날이 된 것, 아직 안 연 것 차례. */
+    nowPractice(contents) {
+      const all = ((contents && contents.units) || []).flatMap(u => (u.topics || []).map(t => Object.assign({ unit: u.unit }, t)));
+      return all.find(t => t.state === 'ING') || all.find(t => t.due > 0) || all.find(t => t.state === 'NEW') || null;
+    },
+
+    /** 선생님께 남길 막힌 문제 한 줄: 숙제 이름과 코디 풀이의 첫 줄(마크다운 부호는 뺀다). */
+    stuckText(homework, answer) {
+      const line = String(answer || '').split('\n').map(s => s.replace(/[*#>`$|]|^\s*[-•]\s+/g, '').trim()).find(s => s.length > 3) || '사진으로 물어본 문제';
+      return (homework ? SC.clip(homework, 60) + ' · ' : '') + SC.clip(line, 120);
     },
 
     /** 아직 「확인」하지 않은 선생님의 마지막 글. 내가 답한 뒤면 없다. 코디가 쓴 글(codi)은 선생님 글로 치지 않는다. */
@@ -54,10 +93,23 @@
       return (daysLeft != null && daysLeft <= 14 && ok.find(c => c.kind === 'EXAM')) || ok.find(c => c.kind === 'WEAKNESS') || null;
     },
 
-    /** 학원이 배정했고 아직 안 낸 시험 하나. 스스로 고르는 연습 세트는 권하지 않는다. */
-    nowExam(me) {
-      const exams = ((me && me.exams) || []).filter(e => e.assignmentId && (e.inProgressAttemptId || (e.available && !e.attempts)));
-      return SC.examRows({ exams })[0] || null;
+    /**
+     * 선생님이 배정했고 아직 안 낸 시험 하나: 풀던 것, 마감이 가까운 것, 마감이 없는 것 차례.
+     * urgent = 풀던 것이거나 사흘 안에 마감이라 숙제보다 먼저 보일 것. day는 'YYYY-MM-DD'.
+     */
+    nowExam(me, day) {
+      const rank = e => (e.inProgressAttemptId ? '0' : '1') + (e.closesAt || (e.assignmentId ? '8' : '9'));
+      const e = ((me && me.exams) || []).filter(x => x.inProgressAttemptId || (x.available && !x.attempts))
+        .sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0))[0];
+      if (!e) return null;
+      const row = SC.examRows({ exams: [e] })[0], going = !!e.inProgressAttemptId, done = Math.min(e.answered || 0, e.questionCount);
+      if (going && e.nextNo && SC.naesinScreen(e.kind)) {
+        row.action.label = e.nextNo + '번부터 이어서 풀기';
+        row.action.url += '&at=' + e.nextNo;
+      } else if (!going) row.action.label = '시작하기';
+      return Object.assign(row, { going, percent: going && e.questionCount ? Math.round(done / e.questionCount * 100) : 0,
+        due: day ? SC.dueText(e.closesAt, day) : '', urgent: going || (!!day && !!e.closesAt && SC.daysBetween(day, e.closesAt.slice(0, 10)) <= 3),
+        meta: going && e.answered != null ? done + '문항 풀었어 · ' + (e.questionCount - done) + '문항 남음' : e.questionCount + '문항 · 선생님이 내준 시험' });
     },
 
     /** 선생님께 하는 말인가. 맞으면 보낼지 먼저 고르게 한다. */
@@ -597,7 +649,7 @@
 
     /** 숙제 상태 한 마디. */
     homeworkState(state, teacher) {
-      return { TOLD: teacher ? '다 했다고 알렸어요' : '선생님께 알렸어', DONE: '확인 끝', PARTIAL: teacher ? '덜 했음' : '조금 더 해 오기' }[state] || '';
+      return { DOING: teacher ? '하는 중' : '', TOLD: teacher ? '다 했다고 알렸어요' : '선생님께 알렸어', DONE: '확인 끝', PARTIAL: teacher ? '덜 했음' : '조금 더 해 오기' }[state] || '';
     },
 
     /** 글 아래 작은 줄: 12월 24일 18:05 · 읽음. */
@@ -877,7 +929,7 @@
     const started = Date.now();
     const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이',
       SIMILAR_PRACTICE: '🔁 비슷한 문제 3개', PERFORMANCE_DEEP: '🔎 더 깊게 도와줘' }[feature];
-    addLog('me', label || shown || text);
+    addLog('me', feature === 'PHOTO_SOLVE' && shown ? '📷 ' + shown : label || shown || text);
     const wait = addLog('codi', '생각하는 중…');
     const form = new FormData();
     form.append('feature', feature);
@@ -898,6 +950,7 @@
       if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
+        if (!alone()) addStuck(wait, SC.stuckText(shown, answer.text));
         addNext(wait, '🔁 비슷한 문제 3개' + (home.member ? ' · 100포인트' : ''), () => ask('SIMILAR_PRACTICE', null, null, null, solved));
       }
       const found = /^ASK_/.test(feature) && !turns && SC.suggestFor(text, key => (key === 'HOMEWORK' ? now.homework : SC.featureOn(home, key)));
@@ -911,6 +964,14 @@
       failed(e, () => ask(feature, text, photo, shown, turns));
       return false;
     }
+  }
+
+  /** 풀이를 봐도 모르겠을 때 한 번 누르면 선생님의 「다음 수업 준비」에 올라간다. 누르지 않은 대화는 선생님께 보이지 않는다. */
+  function addStuck(box, text) {
+    const b = addNext(box, '다음 수업에 물어보기', async () => {
+      try { await call('/messages/stuck', json('POST', { text })); b.textContent = '선생님께 남겼어'; status(''); return true; }
+      catch (e) { status(e.message); return false; }
+    });
   }
 
   // 학생 도구 카드(내 모의고사·학습 자료 링크, 휴대폰 카드). 저장하지 않고 방금 받은 답에만 붙는다.
@@ -949,6 +1010,7 @@
     btn.addEventListener('click', async () => { btn.disabled = true; if (!(await run())) btn.disabled = false; });
     row.appendChild(btn);
     after.appendChild(row);
+    return btn;
   }
 
   function addPractice(card, fromNote) {
@@ -1528,6 +1590,7 @@
   }
 
   // 지금 할 것: 읽어 온 것을 모아 두고 하나만 보인다. 처음에는 다 읽은 뒤에 그려서 칸이 바뀌며 깜빡이지 않게 한다.
+  let stuckHomework = null; // 숙제 칸의 「막힌 문제 찍기」로 찍는 중인 숙제
   const now = { ready: false, at: 0, shown: '' };
   function setNow(part) { Object.assign(now, part); renderNow(); }
   function renderNow() {
@@ -1537,7 +1600,7 @@
     const at = queue.length ? now.at % queue.length : 0;
     document.querySelectorAll('#scNow [data-now]').forEach(n => { n.hidden = n.dataset.now !== queue[at]; });
     $('scNowNext').hidden = queue.length < 2;
-    $('scNowNext').textContent = '다음 (' + (at + 1) + '/' + queue.length + ')';
+    if (queue.length > 1) $('scNowNext').textContent = '이다음: ' + SC.nowTitle(queue[(at + 1) % queue.length], now) + ' ›';
   }
 
   function hiddenCards() {
@@ -1589,8 +1652,13 @@
       addButton(state, '다시 불러오기', loadExams);
       return;
     }
-    const next = SC.nowExam(me);
+    const next = SC.nowExam(me, today());
     if (next) {
+      $('scNowExamKind').textContent = next.going ? '하던 것' : '오늘 할 일';
+      $('scNowExamDue').textContent = next.due;
+      $('scNowExamMeta').textContent = next.meta;
+      $('scNowExamBar').hidden = !next.percent;
+      $('scNowExamBar').firstElementChild.style.width = next.percent + '%';
       $('scNowExam').textContent = next.title;
       $('scNowExamGo').textContent = next.action.label;
       $('scNowExamGo').onclick = () => openExam(next.action);
@@ -1794,6 +1862,14 @@
     try {
       const res = await fetch('/api/naesintest/app/practice', { credentials: 'same-origin' });
       $('scPractice').hidden = !res.ok;
+      const next = res.ok ? SC.nowPractice(await res.json()) : null;
+      if (next) {
+        $('scNowPractice').textContent = next.title;
+        $('scNowPracticeMeta').textContent = next.unit + ' · 선생님이 보낸 연습';
+        $('scNowPracticeGo').textContent = next.state === 'ING' ? '이어서 풀기' : next.due > 0 ? '다시 풀어 보기' : '시작하기';
+        $('scNowPracticeGo').href = '/naesintest/app/practice?topic=' + encodeURIComponent(next.id);
+      }
+      setNow({ practice: next });
     } catch (e) { /* 연결이 안 되면 숨긴 채로 둔다 */ }
   }
 
@@ -1819,7 +1895,7 @@
     $('scAcademyUrl').hidden = !home.academyUrl;
     if (home.academyUrl) $('scAcademyUrl').href = home.academyUrl;
     now.exams = loadExams();
-    showPractice();
+    now.drills = showPractice();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit, home.todayLeftPct);
     $('scExamTitle').value = home.examTitle || '';
@@ -2110,6 +2186,7 @@
   const doingKey = h => [today(), h.date, h.text].join('|');
   function showHomework(h) {
     $('scHomeworkText').textContent = h.text || '';
+    $('scHomeworkWhen').textContent = SC.homeworkWhen(h.date, today());
     $('scHomeworkState').textContent = h.text && h.state ? '숙제 ' + h.text + ' · ' + SC.homeworkState(h.state) : '';
     setNow({ homework: h.text && !h.state && saved('scDoing') !== doingKey(h) ? h : null });
   }
@@ -2141,7 +2218,7 @@
     render();
     showWrongCount();
     if (!home.consented) return;
-    Promise.all(alone() ? [now.exams] : [loadAttendance(), loadLetters(), loadLogs(), now.exams]).then(() => { now.ready = true; renderNow(); });
+    Promise.all(alone() ? [now.exams, now.drills] : [loadAttendance(), loadLetters(), loadLogs(), now.exams, now.drills]).then(() => { now.ready = true; renderNow(); });
     now.member = alone();
     if (home.member) MemberApp.loadOrders(order => setNow({ order })).catch(() => { /* 의뢰 칸을 열면 다시 읽는다 */ });
     if (!alone()) loadRecords();
@@ -2255,6 +2332,7 @@
       } catch (err) { status(err.message); }
       finally { e.target.disabled = false; }
     });
+    $('scHomeworkStuck').addEventListener('click', () => { runFeature('PHOTO_SOLVE'); stuckHomework = now.homework && now.homework.text; });
     $('scHomeworkDoing').addEventListener('click', async e => {
       const h = now.homework;
       if (!h) return;
@@ -2308,7 +2386,9 @@
     $('scPhoto').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
-      if (file) ask('PHOTO_SOLVE', null, file);
+      const homework = stuckHomework;
+      stuckHomework = null;
+      if (file) ask('PHOTO_SOLVE', null, file, homework);
     });
     $('scPhoto').addEventListener('cancel', () => report('PHOTO_SOLVE', 'ABANDON', Date.now() - photoOpened));
     $('scAskForm').addEventListener('submit', e => {

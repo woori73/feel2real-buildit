@@ -93,7 +93,8 @@ public class ExamAssignments {
   public record ScoreChange(int previousScore, int newScore, Long changedBy, LocalDateTime changedAt, String reason) {}
 
   public record StudentAssignment(Long assignmentId, String examCode, String title, int questionCount,
-      Long attemptId, String status, boolean available, Integer score, Integer maxScore, LocalDateTime submittedAt) {}
+      Long attemptId, String status, boolean available, Integer score, Integer maxScore, LocalDateTime submittedAt,
+      LocalDateTime closesAt, Integer answered, Integer nextNo) {}
 
   private record Cohort(String name, List<Long> ids) {}
   private record WebRequest(Request request, String versionHash) {}
@@ -282,11 +283,14 @@ public class ExamAssignments {
       var a = assignments.findById(id).orElseThrow();
       var snapshot = versions.get(a.getVersionId()).snapshot();
       var attempt = history.stream().filter(t -> id.equals(t.getAssignmentId())).findFirst().orElse(null);
+      // 풀던 시험이면 몇 문항을 풀었는지와 이어서 풀 첫 빈칸 번호.
+      var solved = attempt != null && "IN_PROGRESS".equals(attempt.getStatus()) ? testPrep.answeredQuestions(attempt.getAttemptId()) : null;
       return new StudentAssignment(id, snapshot.examCode(), snapshot.title(), snapshot.questions().size(),
           attempt == null ? null : attempt.getAttemptId(), attempt == null ? null : attempt.getStatus(),
           isOpen(a, now),
           attempt == null ? null : testPrep.effectiveScore(attempt), snapshot.maxScore(),
-          attempt == null ? null : attempt.getSubmittedAt());
+          attempt == null ? null : attempt.getSubmittedAt(), a.getClosesAt(), solved == null ? null : solved.size(),
+          solved == null ? null : snapshot.questions().stream().filter(q -> !solved.contains(q.id())).findFirst().map(q -> q.order()).orElse(null));
     }).toList();
   }
 

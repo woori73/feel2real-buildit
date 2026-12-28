@@ -644,7 +644,8 @@ test('given 시험 목록 when 홈에서 권할 시험을 고르면 then 학원�
   const given = { examCode: 'B', title: '배정 시험', kind: 'NAESIN', questionCount: 5, assignmentId: 12, available: true, attempts: 0 };
   // when / then
   assert.equal(SC.nowExam({ exams: [free, given] }).title, '배정 시험');
-  assert.equal(SC.nowExam({ exams: [free, { ...given, attempts: 1 }, { ...given, available: false }] }), null);
+  assert.equal(SC.nowExam({ exams: [{ ...free, attempts: 1 }, { ...given, attempts: 1 }, { ...given, available: false }] }), null);
+  assert.equal(SC.nowExam({ exams: [free] }).title, '연습'); // 묶음이 아닌 배정(토플 세트 등)도 선생님이 낸 것이다
   assert.equal(SC.nowExam({ exams: [{ ...given, attempts: 1, inProgressAttemptId: 9 }] }).action.label, '이어서 풀기');
   assert.equal(SC.nowExam(null), null);
 });
@@ -723,4 +724,57 @@ test('회원 학생에게는 등원·하원을 묻지 않고, 새로 온 예상�
 test('무료를 다 쓰고 포인트가 없으면 충전하면 된다고 알려 준다', () => {
   // given / when / then
   assert.match(SC.failureText(402), /포인트가 모자라.*충전.*10포인트.*50포인트.*100포인트/);
+});
+
+test('given 여러 배정 시험 when 오늘 할 일을 고르면 then 풀던 것, 마감이 가까운 것 차례고 이어 풀 번호가 나온다', () => {
+  // given
+  const day = '2026-12-29';
+  const e = (title, more) => ({ examCode: title, title, kind: 'NAESIN', questionCount: 20, assignmentId: 1, available: true, attempts: 0, ...more });
+  const later = e('나중', { closesAt: '2027-01-10T18:00:00' }), soon = e('내일', { closesAt: '2026-12-30T18:00:00' });
+  const going = e('풀던 것', { inProgressAttemptId: 9, answered: 12, nextNo: 13, closesAt: '2027-01-10T18:00:00' });
+  // when
+  const first = SC.nowExam({ exams: [later, soon] }, day), resumed = SC.nowExam({ exams: [later, soon, going] }, day);
+  // then
+  assert.deepEqual([first.title, first.due, first.urgent, first.meta, first.action.label], ['내일', '내일까지', true, '20문항 · 선생님이 내준 시험', '시작하기']);
+  assert.deepEqual([resumed.title, resumed.percent, resumed.meta, resumed.action.label], ['풀던 것', 60, '12문항 풀었어 · 8문항 남음', '13번부터 이어서 풀기']);
+  assert.match(resumed.action.url, /attempt=9&at=13$/);
+  assert.equal(SC.nowExam({ exams: [later] }, day).urgent, false);
+});
+
+test('given 시험과 숙제 when 차례를 정하면 then 급한 시험만 숙제보다 먼저고 이다음 이름이 나온다', () => {
+  // given
+  const homework = { text: '워크북 40쪽' }, base = { classDay: false, homework };
+  // when / then
+  assert.deepEqual(SC.nowQueue({ ...base, exam: { urgent: true }, practice: {} }), ['exam', 'homework', 'practice']);
+  assert.deepEqual(SC.nowQueue({ ...base, exam: { urgent: false } }), ['homework', 'exam']);
+  assert.equal(SC.nowTitle('homework', base), '워크북 40쪽 숙제');
+  assert.equal(SC.nowTitle('attendance', { checkIn: '16:00' }), '하원 표시');
+});
+
+test('given 마감과 숙제 날짜 when 말로 바꾸면 then 오늘·내일·요일로 보인다', () => {
+  // given
+  const day = '2026-12-31';
+  // when / then
+  assert.equal(SC.dueText('2026-12-31T18:30:00', day), '오늘 18:30까지');
+  assert.equal(SC.dueText('2027-01-01T18:30:00', day), '내일까지');
+  assert.equal(SC.dueText('2027-01-04T18:30:00', day), '1월 4일까지');
+  assert.equal(SC.dueText(null, day), '');
+  assert.equal(SC.homeworkWhen('2026-12-29', day), '화요일 수업 숙제');
+  assert.equal(SC.homeworkWhen('2026-12-20', day), '12월 20일 수업 숙제');
+});
+
+test('given 보낸 연습 when 지금 풀 단원을 고르면 then 하던 것, 다시 볼 것, 새것 차례다', () => {
+  // given
+  const t = (id, state, due) => ({ id, title: id, state, due }), units = topics => ({ units: [{ unit: '중3 수학', topics }] });
+  // when / then
+  assert.equal(SC.nowPractice(units([t('a', 'NEW', 0), t('b', 'DONE', 1), t('c', 'ING', 0)])).id, 'c');
+  assert.equal(SC.nowPractice(units([t('a', 'NEW', 0), t('b', 'DONE', 1)])).id, 'b');
+  assert.equal(SC.nowPractice(units([t('d', 'DONE', 0)])), null);
+  assert.equal(SC.nowPractice(null), null);
+});
+
+test('given 숙제에서 찍은 문제의 풀이 when 선생님께 남길 글을 만들면 then 숙제 이름과 풀이 첫 줄만 남는다', () => {
+  // given / when / then
+  assert.equal(SC.stuckText('워크북 40쪽', '\n**관계대명사 which** 문제야.\n답은 2번'), '워크북 40쪽 · 관계대명사 which 문제야.');
+  assert.equal(SC.stuckText(null, ''), '사진으로 물어본 문제');
 });
