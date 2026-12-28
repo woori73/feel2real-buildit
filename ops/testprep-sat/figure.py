@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""문항의 figure(JSON 설명)를 시험지 모양 SVG로 그린다. 사용: python3 figure.py 묶음.json 저장폴더  (그림마다 qNN.svg)
+type 네 가지
+ xy   {"type":"xy","x":[최소,최대,눈금],"y":[…],"xlabel":"","ylabel":"","items":[{"fn":"x**2-3","from":-2,"to":3},{"line":[[0,1],[4,5]]},{"points":[[1,2]]},{"label":[1,2,"P"]}]}
+ bar·line {"type":"bar","title":"","xlabel":"","ylabel":"","y":[0,최대,눈금],"categories":["2018"],"series":[{"name":"","values":[3]}]}
+ dot  {"type":"dot","xlabel":"","x":[최소,최대,눈금],"counts":{"3":2}}
+ geo  {"type":"geo","points":{"A":[0,0]},"names":["A"],"segments":[["A","B"]],"circles":[["O",5]],"right":[["A","B","C"]],"labels":[[1,2,"12"]]}  (right의 가운데가 직각)"""
+import ast, json, math, os, re, sys
+from html import escape
+
+W, H, INK = 360, 280, "#1f2933"
+FILL = ["#4a5568", "#a0aec0", "#e2e8f0"]
+DASH = ["", "6 4", "2 3"]
+OPS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Name, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.Call)
+FN = {"sqrt": math.sqrt, "abs": abs, "sin": math.sin, "cos": math.cos, "pi": math.pi}
+
+def function(src):
+    tree = ast.parse(src, mode="eval")
+    for n in ast.walk(tree):
+        if not isinstance(n, OPS) or (isinstance(n, ast.Name) and n.id not in (*FN, "x")): raise ValueError(f"쓸 수 없는 식 {src}")
+    code = compile(tree, "fn", "eval")
+    return lambda x: eval(code, {"__builtins__": {}}, {**FN, "x": x})
+
+def num(v):
+    return f"{v:g}".replace("-", "−")
+
+def text(x, y, s, size=12, anchor="middle", extra=""):
+    s = re.sub(r"\*([^*]+)\*", r'<tspan font-style="italic">\1</tspan>', escape(str(s)))
+    return f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="{anchor}" fill="{INK}" {extra}>{s}</text>'
+
+def seg(a, b, w=1.6, color=INK, dash=""):
+    return f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="{color}" stroke-width="{w}"' + (f' stroke-dasharray="{dash}"' if dash else "") + "/>"
+
+def ticks(lo, hi, step):
+    return [lo + i * step for i in range(int(round((hi - lo) / step)) + 1)]
+
+def wrap(body, w=W, h=H):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="Georgia, \'Times New Roman\', serif">'
+            f'<rect width="{w}" height="{h}" fill="#fff"/>' + "".join(body) + "</svg>\n")
+
+def draw_xy(f):
+    (x0, x1, sx), (y0, y1, sy) = f["x"], f["y"]
+    L, R, T, B = 52, 344, 16, 236
+    px = lambda x: L + (x - x0) / (x1 - x0) * (R - L)
+    py = lambda y: B - (y - y0) / (y1 - y0) * (B - T)
+    out = [seg((px(t), T), (px(t), B), .7, "#cbd5e0") for t in ticks(x0, x1, sx)] + [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0") for t in ticks(y0, y1, sy)]
+    ax, ay = min(max(0, y0), y1), min(max(0, x0), x1)
+    out += [seg((L, py(ax)), (R, py(ax)), 1.4), seg((px(ay), T), (px(ay), B), 1.4)]
+    inside = x0 < 0 < x1 or y0 < 0 < y1
+    for t in ticks(x0, x1, sx):
+        if not (inside and abs(t) < 1e-9): out.append(text(px(t), py(ax) + 15, num(t), 11))
+    for t in ticks(y0, y1, sy):
+        if not (inside and abs(t) < 1e-9): out.append(text(px(ay) - 6, py(t) + 4, num(t), 11, "end"))
+    if inside: out.append(text(px(ay) - 6, py(ax) + 15, "O", 11, "end", 'font-style="italic"'))
+    k = 0
+    for it in f["items"]:
+        dash = DASH[k % 3]
+        if "fn" in it:
+            fn, a, b, run = function(it["fn"]), it.get("from", x0), it.get("to", x1), []
+            for i in range(241):
+                x = a + (b - a) * i / 240
+                try: y = fn(x)
+                except (ValueError, ZeroDivisionError): y = None
+                if isinstance(y, (int, float)) and y0 - 1e-9 <= y <= y1 + 1e-9: run.append(f"{px(x):.1f},{py(y):.1f}")
+                elif run: out.append(poly(run, dash)); run = []
+            if run: out.append(poly(run, dash))
+            k += 1
+        elif "line" in it:
+            out.append(seg(*[(px(x), py(y)) for x, y in it["line"]], 2, INK, dash)); k += 1
+        elif "points" in it:
+            for x, y in it["points"]:
+                if not (x0 <= x <= x1 and y0 <= y <= y1): raise ValueError(f"점 ({x}, {y})이 그림 밖")
+                out.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK}"/>')
+        elif "label" in it:
+            x, y, s = it["label"]; out.append(text(px(x), py(y), s, 13))
+        else: raise ValueError(f"모르는 항목 {it}")
+    if f.get("xlabel"): out.append(text((L + R) / 2, H - 8, f["xlabel"]))
+    if f.get("ylabel"): out.append(text(0, 0, f["ylabel"], extra=f'transform="translate(14 {(T + B) / 2}) rotate(-90)"'))
+    return wrap(out)
+
+def poly(run, dash=""):
+    return f'<polyline points="{" ".join(run)}" fill="none" stroke="{INK}" stroke-width="2"' + (f' stroke-dasharray="{dash}"' if dash else "") + "/>"
+
+def draw_series(f):
+    y0, y1, sy = f["y"]; cats, series = f["categories"], f["series"]
+    w, h, L, T = 440, 310, 60, 38
+    R, B = w - 14, h - (78 if len(series) > 1 else 56)
+    py = lambda y: B - (y - y0) / (y1 - y0) * (B - T)
+    out = [text(w / 2, 20, f["title"], 14, extra='font-weight="bold"')]
+    for t in ticks(y0, y1, sy): out += [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0"), text(L - 6, py(t) + 4, num(t), 11, "end")]
+    slot = (R - L) / len(cats)
+    for i, c in enumerate(cats): out.append(text(L + slot * (i + .5), B + 16, c, 11))
+    for j, s in enumerate(series):
+        if len(s["values"]) != len(cats) or not all(y0 <= v <= y1 for v in s["values"]): raise ValueError(f"값의 수나 범위가 맞지 않음: {s['name']}")
+        if f["type"] == "bar":
+            bw = slot * .7 / len(series)
+            for i, v in enumerate(s["values"]):
+                x = L + slot * i + slot * .15 + bw * j
+                out.append(f'<rect x="{x:.1f}" y="{py(v):.1f}" width="{bw:.1f}" height="{py(y0) - py(v):.1f}" fill="{FILL[j]}" stroke="{INK}" stroke-width=".8"/>')
+        else:
+            pts = [(L + slot * (i + .5), py(v)) for i, v in enumerate(s["values"])]
+            out.append(poly([f"{x:.1f},{y:.1f}" for x, y in pts], DASH[j]))
+            out += [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="{INK}"/>' for x, y in pts]
+    out += [seg((L, B), (R, B), 1.4), seg((L, T), (L, B), 1.4), text((L + R) / 2, B + 34, f.get("xlabel", "")),
+            text(0, 0, f.get("ylabel", ""), extra=f'transform="translate(16 {(T + B) / 2}) rotate(-90)"')]
+    if len(series) > 1:
+        cell = (w - 20) / len(series)
+        for j, s in enumerate(series):
+            x = 14 + cell * j
+            out.append(f'<rect x="{x:.1f}" y="{h - 24}" width="12" height="12" fill="{FILL[j]}" stroke="{INK}" stroke-width=".8"/>' if f["type"] == "bar" else seg((x, h - 18), (x + 26, h - 18), 2, INK, DASH[j]))
+            out.append(text(x + (18 if f["type"] == "bar" else 32), h - 14, s["name"], 11, "start"))
+    return wrap(out, w, h)
+
+def draw_dot(f):
+    x0, x1, sx = f["x"]; most = max(f["counts"].values()); h = 70 + 16 * most
+    px = lambda x: 24 + (x - x0) / (x1 - x0) * (W - 48)
+    out = [seg((14, h - 46), (W - 14, h - 46), 1.4), text(W / 2, h - 8, f.get("xlabel", ""))]
+    for t in ticks(x0, x1, sx): out += [seg((px(t), h - 50), (px(t), h - 42), 1), text(px(t), h - 28, num(t), 11)]
+    for v, n in f["counts"].items():
+        if not x0 <= float(v) <= x1: raise ValueError(f"값 {v}이 그림 밖")
+        out += [f'<circle cx="{px(float(v)):.1f}" cy="{h - 58 - 16 * i}" r="5" fill="{INK}"/>' for i in range(n)]
+    return wrap(out, W, h)
+
+def draw_geo(f):
+    P = f["points"]; box = [tuple(p) for p in P.values()]
+    for o, r in f.get("circles", []): box += [(P[o][0] - r, P[o][1] - r), (P[o][0] + r, P[o][1] + r)]
+    x0, x1, y0, y1 = min(p[0] for p in box), max(p[0] for p in box), min(p[1] for p in box), max(p[1] for p in box)
+    k = min(270 / max(x1 - x0, 1e-9), 190 / max(y1 - y0, 1e-9)); w, h = (x1 - x0) * k + 80, (y1 - y0) * k + (90 if f.get("not_to_scale") else 70)
+    at = lambda p: (40 + (p[0] - x0) * k, 30 + (y1 - p[1]) * k)
+    out = [f'<circle cx="{at(P[o])[0]:.1f}" cy="{at(P[o])[1]:.1f}" r="{r * k:.1f}" fill="none" stroke="{INK}" stroke-width="1.6"/>' for o, r in f.get("circles", [])]
+    out += [seg(at(P[a]), at(P[b])) for a, b in f.get("segments", [])]
+    cx, cy = sum(p[0] for p in P.values()) / len(P), sum(p[1] for p in P.values()) / len(P)
+    for a, b, c in f.get("right", []):
+        B, sides = at(P[b]), []
+        for q in (at(P[a]), at(P[c])):
+            d = math.dist(B, q); sides.append(((q[0] - B[0]) / d * 10, (q[1] - B[1]) / d * 10))
+        (ux, uy), (vx, vy) = sides
+        if abs(ux * vx + uy * vy) > 3: raise ValueError(f"직각이 아님 {a}{b}{c}")
+        out.append(poly([f"{B[0] + ux:.1f},{B[1] + uy:.1f}", f"{B[0] + ux + vx:.1f},{B[1] + uy + vy:.1f}", f"{B[0] + vx:.1f},{B[1] + vy:.1f}"]))
+    for n in f.get("names", list(P)):
+        x, y = at(P[n]); dx, dy = P[n][0] - cx, P[n][1] - cy; d = math.hypot(dx, dy) or 1
+        out += [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2" fill="{INK}"/>', text(x + 15 * dx / d, y - 15 * dy / d + 5 + (12 if not (dx or dy) else 0), n, 14, extra='font-style="italic"')]
+    for x, y, s in f.get("labels", []): out.append(text(*at((x, y)), s, 13))
+    out.append(text(w / 2, h - 6, "Note: Figure not drawn to scale.", 11)) if f.get("not_to_scale") else None
+    return wrap(out, round(max(w, 200)), round(h))
+
+def svg(f):
+    return {"xy": draw_xy, "bar": draw_series, "line": draw_series, "dot": draw_dot, "geo": draw_geo}[f["type"]](f)
+
+if __name__ == "__main__":
+    os.makedirs(sys.argv[2], exist_ok=True)
+    for q in json.load(open(sys.argv[1], encoding="utf-8"))["questions"]:
+        if q.get("figure"): open(os.path.join(sys.argv[2], f"q{q['no']:02d}.svg"), "w", encoding="utf-8").write(svg(q["figure"]))

@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
 """확인을 마친 AP 영어 객관식·에세이 묶음(JSON)을 시험 한 세트의 마이그레이션 SQL로 바꾼다.
 사용: python3 build_ap_sql.py 회차 MC.json FRQ.json > V번호__testprep_ap_lang_NN.sql"""
-import json, os, sys
+import json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../testprep-sat"))
-from build_sql import explanation, q
+from build_sql import IMG, explanation, q
+from figure import svg
 from check_ap import check
 
 TASK = {"synthesis": "AP_LANG_SYNTHESIS", "rhetorical": "AP_LANG_RHETORICAL", "argument": "AP_LANG_ARGUMENT"}
 
 def help_json(translation, vocab, solution, strategy):
     return q(json.dumps({"translation": translation, "vocab": vocab, "solution": solution, "strategy": strategy}, ensure_ascii=False))
+
+def essay_body(x, no):
+    """figures에 적은 자료(E·F)를 SVG로 저장하고 그 자료 글 끝에 그림 줄을 넣는다."""
+    text = x["body"]
+    for k, f in (x.get("figures") or {}).items():
+        name = f"ap_lang{no:02d}_source_{k.lower()}.svg"
+        with open(os.path.join(IMG, name), "w", encoding="utf-8") as out: out.write(svg(f))
+        text = re.sub(rf"(?ms)^(Source {k}\b.*?)(?=\n+Source [A-F]\b|\Z)", lambda m: m[1].rstrip() + f"\n\n[[img:/testprep/img/{name}]]", text, count=1)
+    return text or None
 
 def build(no, mc, frq):
     for name, d in (("객관식", mc), ("에세이", frq)):
@@ -31,7 +41,7 @@ def build(no, mc, frq):
             q(x["answer"]), "1", q(explanation(x)), str(x["no"]), help_json(first + x["translation"], x["vocab"], x["solution"], x["strategy"])]) + ")")
     for x in frq["questions"]:
         text = x["guide"] + "\n\n예시 답안\n" + x["sample"] + "\n\n예시 답안 채점\n" + x["sample_notes"] + "\n\n해석\n" + x["translation"]
-        rows.append("(@ap, 'ESSAY', " + ", ".join([q(TASK[x["type"]]), q(x["prompt"]), q(x["body"] or None), "'NONE'", "NULL", "NULL", "0", q(text), str(45 + x["no"]), "NULL"]) + ")")
+        rows.append("(@ap, 'ESSAY', " + ", ".join([q(TASK[x["type"]]), q(x["prompt"]), q(essay_body(x, no)), "'NONE'", "NULL", "NULL", "0", q(text), str(45 + x["no"]), "NULL"]) + ")")
     return "\n".join(out) + "\n" + ",\n".join(rows) + ";\n"
 
 if __name__ == "__main__":

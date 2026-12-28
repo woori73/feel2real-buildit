@@ -2,9 +2,11 @@
 """AP 영어 묶음(JSON) 확인. 사용: python3 check_ap.py 파일.json [...]  문제가 없으면 「통과」만 나온다."""
 import json, re, sys
 from collections import Counter
+try: from figure import svg
+except ImportError: svg = None
 
 SKILLS = ["Rhetorical Situation", "Claims and Evidence", "Reasoning and Organization", "Style"]
-PLAN = [("P1", "Reading", 1, 12, 430, 680), ("P2", "Reading", 13, 24, 430, 680), ("P3", "Writing", 25, 32, 230, 430),
+PLAN = [("P1", "Reading", 1, 12, 560, 800), ("P2", "Reading", 13, 24, 430, 680), ("P3", "Writing", 25, 32, 230, 430),
         ("P4", "Writing", 33, 40, 230, 430), ("P5", "Writing", 41, 45, 160, 330)]
 norm = lambda s: re.sub(r"\s+", " ", s.translate(str.maketrans("“”‘’", "\"\"''"))).lower()
 
@@ -50,6 +52,17 @@ def check_mc(d):
     if re.search(r"(.)\1{3}", run): e.append("같은 정답 글자가 4번 이어짐")
     longest = sum(len(q["choices"]["ABCD".index(q["answer"])]) == max(map(len, q["choices"])) for q in qs)
     if longest > 18: e.append(f"{longest}문항에서 정답이 가장 김(18 이하)")
+    sizes = [(len(q["choices"]["ABCD".index(q["answer"])]), sorted(map(len, q["choices"]))) for q in qs if len(q["choices"]) == 4]
+    short = sum(a == s[0] < s[1] for a, s in sizes)
+    if short > 13: e.append(f"{short}문항에서 정답이 가장 짧음(13 이하)")
+    if sum(a == s[3] for a, s in sizes) < 6: e.append("정답이 가장 긴 문항이 6개보다 적음")
+    if all(set(run[i:i + 4]) == set("ABCD") for i in range(0, 44, 4)): e.append("정답 글자가 네 문항마다 A~D 하나씩 되풀이됨")
+    if sum("the writer" in q["prompt"].lower() for q in qs if q["domain"] == "Writing") < 14: e.append("Writing 질문에 The writer 꼴이 14개보다 적음")
+    if sum("as it is now" in " ".join(q["choices"]) for q in qs) < 4: e.append("(as it is now) 보기가 있는 문항이 4개보다 적음")
+    for q in qs:
+        around = norm(ps[q["passage"]]["text"] + " " + q["prompt"] + " " + " ".join(q["choices"])) if q["passage"] in ps else ""
+        for w, _ in q.get("vocab", []):
+            if len(w.split()) == 1 and w.lower()[:max(4, len(w) - 3)] not in around: e.append(f"{q['no']}: 어휘 {w}가 지문·문항에 없음")
     for kind in ("Reading", "Writing"):
         s = Counter(q["skill"] for q in qs if q["domain"] == kind)
         if any(not 4 <= s[k] <= 8 for k in SKILLS): e.append(f"{kind} 기술 비율 {dict(s)}")
@@ -68,11 +81,22 @@ def check_frq(d):
         if len(q["sample_notes"]) < 200: e.append(f"{t}: sample_notes가 짧음")
     parts = re.split(r"(?m)^Source ([A-F])\b", qs[0]["body"])[1:]
     if parts[::2] != list("ABCDEF"): e.append("synthesis: Source A~F가 차례로 있어야 함")
-    elif sum(len(x.split()) >= 270 for x in parts[1::2]) < 4: e.append("synthesis: 글 자료 4개는 300단어 안팎 이상")
+    elif sum(len(x.split()) >= 380 for x in parts[1::2]) < 4: e.append("synthesis: 글 자료 4개는 400단어 안팎 이상")
     if "\n|" not in qs[0]["body"]: e.append("synthesis: 표 자료 없음")
     if len(set(re.findall(r"Source ([A-F])\b", qs[0]["sample"]))) < 3: e.append("synthesis: 예시 답안이 자료 3개 이상을 밝혀야 함")
+    figures = qs[0].get("figures") or {}
+    if not figures: e.append("synthesis: 그림 자료(figures)가 없음")
+    for k, f in figures.items():
+        if svg:
+            try: svg(f)
+            except Exception as x: e.append(f"synthesis: 자료 {k}를 그릴 수 없음({x})")
+    if len(qs[0]["translation"]) < len(qs[0]["body"].split()) * 1.5: e.append("synthesis: 자료 해석이 짧음(요약이 아니라 전체 해석)")
+    for q in qs:
+        for must in ("Respond to the prompt with a thesis", "Use appropriate grammar and punctuation"):
+            if must not in q["prompt"]: e.append(f"{q['type']}: 응답 목록에 「{must}…」가 없음")
+        if "깊이" not in q["guide"]: e.append(f"{q['type']}: guide에 채점 기준(논지 1·근거와 설명 4·깊이 1)이 없음")
     n = len(qs[1]["body"].split())
-    if not 560 <= n <= 850: e.append(f"rhetorical: 지문 {n}단어(600~800)")
+    if not 680 <= n <= 900: e.append(f"rhetorical: 지문 {n}단어(700~850)")
     return e
 
 def check(d):
