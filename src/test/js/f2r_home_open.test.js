@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { openFor, watchStart } = require('../../main/resources/static/js/f2r_home_open.js');
+const { openFor, watchStart, topButton } = require('../../main/resources/static/js/f2r_home_open.js');
 
 test('Given 접힌 칸 안의 주소, When 그 주소로 들어오면, Then 칸을 펴고 그 요소를 돌려준다', () => {
   // given
@@ -47,4 +47,20 @@ test('Given 휴대폰 홈, When 첫 화면의 시작 단추가 보였다가 지�
   assert.ok(away.has('is-away'));
   seen([{ isIntersecting: false }]);
   assert.ok(!away.has('is-away'));
+});
+
+test('Given 긴 홈, When 한 화면 넘게 내려갔다가 화살표를 누르면, Then 화살표가 나오고 바로 맨 위로 간다', () => {
+  // given
+  const away = new Set(), on = {};
+  const b = { classList: { toggle: (c, v) => (v ? away.add(c) : away.delete(c)) }, addEventListener: (k, f) => { on[k] = f; } };
+  const win = { scrollY: 0, innerHeight: 800, addEventListener: (k, f) => { on[k] = f; }, scrollTo: (o) => { win.scrollY = o.top; on.scroll(); } };
+  topButton({ querySelector: (q) => (q === '.fr-top' ? b : null) }, win);
+  assert.ok(away.has('is-away'));
+  // when
+  win.scrollY = 900; on.scroll();
+  // then
+  assert.ok(!away.has('is-away'));
+  on.click();
+  assert.equal(win.scrollY, 0);
+  assert.ok(away.has('is-away'));
 });
