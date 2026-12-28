@@ -3,9 +3,16 @@
 import os
 import sys
 import unittest
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tts_free as tf  # noqa: E402
+
+
+import tts_model as model
 
 
 class ParseVoiceTest(unittest.TestCase):
@@ -179,6 +186,78 @@ class ScenesTest(unittest.TestCase):
         # when / then
         with self.assertRaises(ValueError):
             tf.scenes_in_order({"scenes": [{"no": 1, "sec": 5}]})
+
+
+class ModelReleaseTest(unittest.TestCase):
+    def test_given_approved_voices_when_rendering_by_default_then_use_supertonic_2_revision(self):
+        self.assertEqual("supertonic-2", tf.DEFAULT_MODEL)
+        self.assertEqual("75e6727618a02f323c720cba9478152d4bc16ca4", model.REVISION)
+        self.assertEqual("supertonic-2-75e6727618a0.tar.gz", model.BUNDLE)
+        self.assertEqual("M1", tf.parse_voice(None))
+        self.assertEqual("F1", tf.parse_voice("여성"))
+        for voice in tf.BASE_VOICES:
+            self.assertIn(f"voice_styles/{voice}.json", model.REQUIRED)
+
+
+class ModelCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.cache = self.root / "cache"
+        self.source = self.root / "source"
+        for name in model.REQUIRED:
+            p = self.source / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(name.encode())
+        self.bundle = model.pack(self.source, self.root / "release")
+        # Unit tests use a tiny artificial archive; CI separately verifies the real pinned snapshot.
+        self.enterContext(patch.object(model, "BUNDLE_SHA256", model.checksum(self.bundle)))
+        self.env = patch.dict(os.environ, F2R_TTS_MODEL_URL=self.bundle.as_uri())
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_given_model_cache_when_render_prepares_again_then_no_network(self):
+        target = tf.ensure_model(self.cache)
+        with patch.object(model, "urlopen") as request, patch.object(model, "snapshot") as hf:
+            self.assertEqual(target, tf.ensure_model(self.cache))
+            request.assert_not_called()
+            hf.assert_not_called()
+
+    def test_given_complete_bundle_when_empty_cache_then_one_archive_and_no_hub(self):
+        with patch.object(model, "urlopen", wraps=model.urlopen) as request, patch.object(model, "snapshot") as hf:
+            path = tf.ensure_model(self.cache)
+        self.assertEqual([c.args[0] for c in request.call_args_list],
+                         [self.bundle.as_uri()])
+        self.assertTrue(model.complete(path))
+        hf.assert_not_called()
+
+    def test_given_bad_digest_when_preparing_then_no_partial_cache_or_fallback(self):
+        self.bundle.write_bytes(b"damaged")
+        # Even a server that replaces both files cannot change the worker's expected digest.
+        self.bundle.with_name(self.bundle.name + ".sha256").write_text(model.checksum(self.bundle))
+        with patch.object(model, "snapshot") as hf, self.assertRaisesRegex(ValueError, "SHA256"):
+            tf.ensure_model(self.cache)
+        self.assertFalse(any(p.is_dir() for p in self.cache.iterdir()))
+        hf.assert_not_called()
+
+    def test_given_server_unavailable_when_preparing_then_pinned_hub_used_once(self):
+        self.bundle.unlink()
+        with patch.object(model, "snapshot", return_value=self.source) as hub:
+            target = tf.ensure_model(self.cache)
+            self.assertTrue(model.complete(target))
+            self.assertEqual(target, tf.ensure_model(self.cache))
+            hub.assert_called_once_with()
+
+    def test_given_server_down_when_cli_forbids_fallback_then_nonzero(self):
+        self.bundle.unlink()
+        conti = self.root / "conti.json"
+        conti.write_text('{"scenes":[{"no":1,"narration":"Hello"}]}')
+        env = dict(os.environ, SUPERTONIC_CACHE_DIR=str(self.cache))
+        run = subprocess.run([sys.executable, tf.__file__, "--conti", str(conti), "--no-hf-fallback",
+                              "--out", str(self.root / "out.wav")], env=env, capture_output=True)
+        self.assertNotEqual(0, run.returncode)
+        self.assertIn("F2R 모델 서버", run.stderr.decode())
 
 
 if __name__ == "__main__":
