@@ -222,6 +222,7 @@ test('4-1 신청 자격은 공식 문구(2020.4~2025.6)와 2026 공식을 유지
   const q1 = step4.slice(0, step4.indexOf('4-2'));
   assert.match(q1, /2020\.4~2025\.6/);
   assert.match(q1, /폐업 법인은 신청 불가/);
+  assert.match(q1, /2027년 1월 1일 신청분부터<\/strong> — 사업 기간은 2020\.4~2026\.6/);
   assert.match(q1, /신청은 <strong>1회만<\/strong>/);
   assert.match(q1, /제도개선 시행\(’26\.3\.25\)/);
   assert.match(q1, /지원체계 보완\(’26\.6\.25\)/);
