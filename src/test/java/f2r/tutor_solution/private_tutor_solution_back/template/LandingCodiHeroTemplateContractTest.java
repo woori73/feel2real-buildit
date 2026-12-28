@@ -225,6 +225,11 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(read("static/js/f2r_home_town.js")).contains("'#high'", "'#high-plan'");
     assertThat(high.select(".fh-set h3").eachText()).containsExactly("해설지", "워크북", "변형문제");
     assertThat(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\"")).isNotNegative();
-    assertThat(high.text()).contains("무료", "EBS가 만들거나 확인한 자료가 아닙니다");
+    assertThat(high.text()).contains("1~3강 무료", "지문 하나에 200포인트", "1강 500포인트", "1문항 150포인트", "EBS가 만들거나 확인한 자료가 아닙니다");
+    assertThat(page.select("#price").text()).contains("1문항 150포인트", "지문 하나에 200포인트", "1강 500포인트");
+    var sample = Jsoup.parse(read("templates/public/study/high.html"));
+    assertThat(high.select(".fh-look").eachAttr("href")).allSatisfy(h -> assertThat(sample.select(h.substring(h.indexOf('#')))).hasSize(1));
+    assertThat(sample.select("img[src^=/images/high/]").eachAttr("src")).hasSize(9)
+        .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
   }
 }
