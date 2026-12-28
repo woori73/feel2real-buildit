@@ -290,6 +290,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenAvailabilityTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpScreenFindTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeRetrievalActiveOnlyTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeReviewWorkflowTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
