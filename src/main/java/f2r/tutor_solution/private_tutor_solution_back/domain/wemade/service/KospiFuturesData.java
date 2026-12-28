@@ -37,7 +37,10 @@ final class KospiFuturesData {
     }
     static Day read(LocalDate day, Function<String,List<Function<String,String>>> fetch) {
         TreeMap<LocalTime,Bar> rows = new TreeMap<>();
-        LocalTime cursor=CLOSE;
+        boolean exam=day.equals(LocalDate.of(2026,11,19));
+        LocalTime start=exam || day.equals(LocalDate.of(2026,1,2)) ? OPEN.plusHours(1) : OPEN;
+        LocalTime end=exam ? CLOSE.plusHours(1) : CLOSE;
+        LocalTime cursor=end;
         for(int page=1;page<=8;page++) {
             List<Function<String,String>> batch=fetch.apply(cursor.format(TIME));
             if(batch==null)return new Day(List.copyOf(rows.values()),page,"UPSTREAM_ERROR");
@@ -45,7 +48,7 @@ final class KospiFuturesData {
             for(var f:batch) {
                 if(!day.format(DAY).equals(f.apply("stck_bsop_date")))continue;
                 LocalTime t=LocalTime.parse(f.apply("stck_cntg_hour"),TIME);
-                if(t.isBefore(OPEN)||t.isAfter(CLOSE)||t.getSecond()!=0)continue;
+                if(t.isBefore(start)||t.isAfter(end)||t.getSecond()!=0)continue;
                 Bar b=new Bar(t,price(f.apply("futs_oprc")),price(f.apply("futs_hgpr")),
                     price(f.apply("futs_lwpr")),price(f.apply("futs_prpr")),Long.parseLong(f.apply("cntg_vol")));
                 if(b.volume()<0||b.high().compareTo(b.open().max(b.close()))<0
@@ -54,7 +57,7 @@ final class KospiFuturesData {
                 Bar old=rows.putIfAbsent(t,b);
                 if(old!=null&&!old.equals(b))throw new IllegalArgumentException("Conflicting bar");
             }
-            if(rows.size()==size || !rows.firstKey().isAfter(OPEN)) {
+            if(rows.size()==size || !rows.firstKey().isAfter(start)) {
                 return new Day(List.copyOf(rows.values()),page,rows.isEmpty()?"NO_DATA":"OBSERVED");
             }
             cursor=rows.firstKey().minusSeconds(1);

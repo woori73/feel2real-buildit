@@ -44,6 +44,14 @@ public class FuturesPage {
             }
             YearMonth m=month==null?collector.month():YearMonth.parse(month);
             if(m.getYear()<2000 || m.getYear()>2099){response.sendError(400);return;}
+            if("month-bars".equals(kind)||"year-bars".equals(kind)){
+                boolean year="year-bars".equals(kind);
+                response.setContentType("text/csv");
+                String name=year?Integer.toString(m.getYear()):m.toString();
+                response.setHeader("Content-Disposition","attachment; filename=kospi200-"+name+".csv");
+                collector.exportBars(m,year,response.getWriter());
+                return;
+            }
             response.setContentType("text/html");
             var out=response.getWriter();
             out.print("""
@@ -61,6 +69,11 @@ public class FuturesPage {
                 """);
             out.printf("<a href='?month=%s'>← 이전 달</a>　<strong>%s</strong>　<a href='?month=%s'>다음 달 →</a>　·　%s",
                 m.minusMonths(1),m,m.plusMonths(1),collector.active()?"KIS 설정됨":"수집 꺼짐");
+            out.print("<section><h2>월별 1분봉</h2>");
+            for(int i=1;i<=12;i++)out.printf("<a href='?month=%s'>%d월</a>　",m.withMonth(i),i);
+            out.printf("<p><a href='?month=%s&amp;kind=month-bars'>%s CSV</a>　"
+                +"<a href='?month=%s&amp;kind=year-bars'>%d년 전체 CSV</a></p>",m,m,m,m.getYear());
+            out.print("<small>현재 저장된 봉만 월물 코드와 함께 내려받습니다. 수집 중에는 일부 날짜가 빠질 수 있습니다.</small></section>");
             out.print("<section><h2>비공개 자료</h2>");
             try {
                 int count=0;
