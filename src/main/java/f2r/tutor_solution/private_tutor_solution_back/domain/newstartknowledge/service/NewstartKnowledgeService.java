@@ -141,7 +141,27 @@ public class NewstartKnowledgeService {
                 .updatedBy(actor)
                 .build();
 
-        return toResponse(knowledgeRepository.save(item));
+        item = knowledgeRepository.save(item);
+        if (readyForUse(item)) {
+            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.REVIEW, actor, "본문과 출처가 있는 자료");
+            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.ACTIVE, actor, autoReason(item));
+        }
+        return toResponse(item);
+    }
+
+    /** 운영자 확정(2026-12-28): 운영자와 AI가 함께 수집한 자료는 자동 승인. 본문이나 출처가 없거나 제목만 모은 목록은 승인할 내용이 없어 DRAFT로 둔다. */
+    private static boolean readyForUse(NewstartKnowledgeItem item) {
+        String content = nullToEmpty(item.getContent());
+        return !content.isBlank() && !nullToEmpty(item.getSourceUrl()).isBlank()
+                && !content.contains("본문 및 댓글 미열람") && !nullToEmpty(item.getTags()).contains("본문미열람")
+                && !nullToEmpty(item.getTags()).contains("SEARCH_REFERENCE_ONLY");
+    }
+
+    /** 경고는 승인을 막지 않고 승인 이력에 남긴다. */
+    private String autoReason(NewstartKnowledgeItem item) {
+        String warnings = computeWarnings(item).stream().map(NewstartReviewWarning::getCode)
+                .collect(java.util.stream.Collectors.joining(", "));
+        return "운영자와 AI가 함께 수집한 자료 자동 승인" + (warnings.isEmpty() ? "" : " (경고: " + warnings + ")");
     }
 
     /**
@@ -255,10 +275,8 @@ public class NewstartKnowledgeService {
                     .status(NewstartKnowledgeItem.KnowledgeStatus.DRAFT)
                     .createdBy(actor).updatedBy(actor).build();
             if (item.getTitle().length() > 200) item.setTitle(item.getTitle().substring(0, 200));
-            // UNKNOWN_RISK는 원문의 결과가 미확인이라는 표시이므로 검토한 카페 질문/경험에는 보존한다.
-            // 실제 충돌, 출처 누락 등은 자동 활성화하지 않는다. 공식자료나 파생 규칙은 이 경로로 못 들어온다.
-            boolean activate = bodyReviewed && autoApprove
-                    && computeWarnings(item).stream().allMatch(w -> "UNKNOWN_RISK".equals(w.getCode()));
+            // 경고 표시는 자료와 승인 이력에 남기고 승인은 막지 않는다(운영자 확정 2026-12-28).
+            boolean activate = bodyReviewed && autoApprove;
             if (activate) active++; else if (bodyReviewed) review++; else drafts++;
             if (dryRun) continue;
 
@@ -284,7 +302,7 @@ public class NewstartKnowledgeService {
             }
             if (activate) {
                 applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.ACTIVE, actor,
-                        "관리자 수집본 자동 승인: 본문 열람 사례로만 활용. 공식 기준 또는 결과를 확정하지 않음; 미확인 표시 보존.");
+                        autoReason(item) + ". 회원 사례로만 활용하며 공식 기준이나 결과를 확정하지 않음");
             }
         }
         return new CafeCollectionReport(dryRun, rows.size(), active, review, drafts, skipped, errors);

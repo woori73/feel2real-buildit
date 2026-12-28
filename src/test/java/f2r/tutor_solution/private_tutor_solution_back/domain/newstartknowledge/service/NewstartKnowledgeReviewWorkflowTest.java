@@ -451,4 +451,52 @@ class NewstartKnowledgeReviewWorkflowTest {
         assertThat(clean.getStatus()).isEqualTo(NewstartKnowledgeItem.KnowledgeStatus.ACTIVE);
         assertThat(unknown.getStatus()).isEqualTo(NewstartKnowledgeItem.KnowledgeStatus.REVIEW);
     }
+
+    @Test
+    @DisplayName("본문과 출처가 있는 자료는 넣는 즉시 승인되고 경고는 이력에 남는다")
+    void collectedKnowledgeIsApprovedAtOnce() {
+        // given
+        stubSave();
+        var req = NewstartKnowledgeItemCreateRequest.builder().sourceType("CAFE_ARTICLE").category("감면율")
+                .title("임시안 사례").content("회원 사례. 결과 미확인").authority("카페 회원")
+                .sourceUrl("https://cafe.naver.com/example/1").build();
+        // when
+        var saved = service.create(req, "admin");
+        // then
+        assertThat(saved.getStatus()).isEqualTo("ACTIVE");
+        var log = org.mockito.ArgumentCaptor.forClass(NewstartKnowledgeStatusLog.class);
+        verify(statusLogRepository, org.mockito.Mockito.times(2)).save(log.capture());
+        assertThat(log.getValue().getChangeReason()).contains("자동 승인", "UNKNOWN_RISK");
+    }
+
+    @Test
+    @DisplayName("제목만 모은 목록은 상담 근거로 승인하지 않는다")
+    void titleOnlyIndexStaysDraft() {
+        // given
+        when(knowledgeRepository.save(any(NewstartKnowledgeItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        var req = NewstartKnowledgeItemCreateRequest.builder().sourceType("CAFE_ARTICLE").category("부실차주신청")
+                .title("조사후보 색인").content("본문 및 댓글 미열람. 제목 목록")
+                .sourceUrl("https://cafe.naver.com/example").build();
+        // when, then
+        assertThat(service.create(req, "admin").getStatus()).isEqualTo("DRAFT");
+    }
+
+    @Test
+    @DisplayName("수집본: 자료끼리 다르다는 표시가 있어도 본문을 읽은 사례는 승인한다")
+    void collectionWithConflictMarkIsApproved() throws Exception {
+        // given
+        var row = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+            {"record_id":"NAVER_CCRS5500_123456","article_id":"123456",
+             "source_url":"https://cafe.naver.com/f-e/cafes/27453843/articles/123456",
+             "published_date":"2026-12-24","title":"신규대출 문의",
+             "review_level":"BODY_AND_RELEVANT_COMMENTS_READ",
+             "reviewed_detail":{"case_summary":"신규대출 비중 질문","outcome":"결과 미확인",
+              "interpretation":"다른 답변과 충돌","evidence":"본문 및 댓글 열람"}}
+            """);
+        // when
+        var report = service.importCafeCollection(List.of(row), "admin", true, true);
+        // then
+        assertThat(report.active()).isEqualTo(1);
+        assertThat(report.review()).isZero();
+    }
 }
