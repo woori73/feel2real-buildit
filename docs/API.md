@@ -236,7 +236,7 @@
 ## 학교·학원 공개 학습관과 Google 가입 (2026-11-24 검토본)
 
 - 공개 GET `/study/`는 질문 50편, `/study/archive/`는 기존 자료 300개를 제공한다. `/study/{slug}/`와 날짜별 자료는 로그인 없이 열린다.
-- `google-accounts`에서 로그인 버튼은 POST `/auth/google/quick`으로 만 14세 이상 신규 가입 및 정보 이용 확인을 전달하고 즉시 Google 인증을 시작한다. 인증된 Google 식별자로 로그인하거나 일반 회원을 생성하고 홈페이지로 돌아온다. 같은 이메일의 기존 회원은 기존 방식으로 로그인한 뒤 GET `/auth/google/login`으로 연결을 시작하고 POST `/auth/google/complete`로 확인한다. GET `/auth/google`은 직접 방문·재시도 안내다. 강사·학생 전용 가입은 GET `/auth/google/options`, POST `/auth/google/choose`, Google 인증, GET/POST `/auth/google/complete` 순서다. 원장은 GET/POST `/academy/enrolled-approvals`에서 재원 여부·법정대리인 동의 확인 후 학생별 코드 발급·미사용 코드 취소를 한다. GET/POST `/auth/google/enrolled`로만 예외 코드를 사용한다. 기존 아이디·네이버 로그인은 유지한다.
+- `google-accounts`에서 로그인 버튼은 POST `/auth/google/quick`으로 만 14세 이상 신규 가입 및 정보 이용 확인을 전달하고 즉시 Google 인증을 시작한다. 인증된 Google 식별자로 로그인하거나 일반 회원을 생성하고 홈페이지로 돌아온다. 같은 이메일의 기존 회원은 기존 방식으로 로그인한 뒤 GET `/auth/google/login`으로 연결을 시작하고 POST `/auth/google/complete`로 확인한다. GET `/auth/google`은 직접 방문·재시도 안내다. 강사·학생 전용 가입은 GET `/auth/google/options`, POST `/auth/google/choose`, Google 인증, GET/POST `/auth/google/complete` 순서다. 원장은 GET/POST `/academy/enrolled-approvals`에서 재원 여부·법정대리인 동의 확인 후 학생별 코드 발급·미사용 코드 취소를 한다. GET/POST `/auth/google/enrolled`로만 예외 코드를 사용한다. 기존 아이디·네이버 로그인은 유지한다. 네이버로 처음 로그인한 사람도 일반 회원으로 가입된다. 네이버 로그인이 실패하면(401·500) JSON이 아니라 「네이버로 다시 로그인」 단추가 있는 HTML 화면을 준다.
 
 ## 개인워크아웃 카페 글쓰기 (2026-11-12)
 
