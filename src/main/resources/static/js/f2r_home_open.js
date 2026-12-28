@@ -32,6 +32,7 @@
     win.addEventListener('hashchange', function () { go(win.location.hash); });
     go(win.location.hash);
     watchStart(doc, win);
+    topButton(doc, win);
   }
 
   /** 휴대폰 아래 「앱 시작하기」 단추는 첫 화면의 시작 단추가 보이는 동안 숨긴다. */
@@ -41,7 +42,17 @@
     new win.IntersectionObserver(function (e) { bar.classList.toggle('is-away', e[e.length - 1].isIntersecting); }).observe(start);
   }
 
-  var api = { openFor: openFor, init: init, watchStart: watchStart };
+  /** 「맨 위로」 화살표: 한 화면 넘게 내려가면 나오고, 누르면 바로 맨 위로 간다(2026-12-28 원장 요청). */
+  function topButton(doc, win) {
+    var b = doc.querySelector('.fr-top');
+    if (!b) return;
+    function show() { b.classList.toggle('is-away', win.scrollY < win.innerHeight); }
+    b.addEventListener('click', function () { win.scrollTo({ top: 0, behavior: 'instant' }); });
+    win.addEventListener('scroll', show, { passive: true });
+    show();
+  }
+
+  var api = { openFor: openFor, init: init, watchStart: watchStart, topButton: topButton };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root && root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { init(root.document); });
