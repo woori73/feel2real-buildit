@@ -215,6 +215,110 @@ test('given 초대했지만 아직 안 들어온 비서 when 코디로 돌아오
   await expect.poll(() => page.evaluate(() => window.__codiInvites)).toEqual(['com.example.linker', 'com.example.linker']);
 });
 
+// 읽기만 하는 비서 하나가 설치된 코디 앱. holdInvite면 window.__finishInvite()를 부를 때까지 초대가 끝나지 않는다.
+async function openWithReader(page, { holdInvite = false, inviteStatus = 200 } = {}) {
+  await page.addInitScript(hold => {
+    window.__codiInvites = [];
+    const plugin = {
+      status: async ({ packages }) => ({ installed: Object.fromEntries(packages.map(p => [p, true])) }),
+      openStore: async () => {},
+      invite: async payload => {
+        window.__codiInvites.push(payload.pkg);
+        if (hold) await new Promise(resolve => { window.__finishInvite = resolve; });
+        return { route: 'SHARE' };
+      },
+    };
+    window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: name => name === 'CodiAssistants',
+      Plugins: { CodiAssistants: plugin } };
+  }, holdInvite);
+  const reader = { id: 'reader', name: '읽는 비서', goodAt: '최신 정보', androidPackage: 'com.example.reader', playUrl: null, iosUrl: null,
+    status: 'AVAILABLE', availableFrom: null, state: 'NONE', join: 'READ' };
+  await open(page, { width: 390, menuInstalls: [], menuAssistants: { helper: false, assistants: [reader] } });
+  await page.route('**/assistant-catalog/reader/invite', route => route.fulfill({ status: inviteStatus, json: { room: { roomId: 3,
+    title: '내 비서방' }, assistantId: 'reader', assistantName: '읽는 비서', join: 'READ', shareText: '초대 한 줄',
+    androidPackage: 'com.example.reader', helper: false } }));
+  await page.getByRole('button', { name: '메뉴 열기' }).tap();
+  return page.locator('#codiMenuAssistants [data-note=reader]');
+}
+
+test('given 초대가 아직 끝나지 않음 when 그 사이 코디로 돌아오면 then 초대가 끝난 뒤 답 가져오기를 보인다', async ({ page }) => {
+  // given
+  const note = await openWithReader(page, { holdInvite: true });
+  await page.getByRole('button', { name: '읽는 비서 비서방에 초대' }).click();
+  await expect.poll(() => page.evaluate(() => typeof window.__finishInvite)).toBe('function');
+
+  // when
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+  await expect(note.getByRole('button', { name: '답 가져오기' })).toHaveCount(0);
+  await page.evaluate(() => window.__finishInvite());
+
+  // then
+  await expect(note.getByRole('button', { name: '답 가져오기' })).toBeVisible();
+  expect(await page.evaluate(() => window.__codiInvites)).toEqual(['com.example.reader']);
+});
+
+test('given 초대 안내가 막 그려진 순간 when 바로 그때 코디로 돌아오면 then 답 가져오기를 보인다', async ({ page }) => {
+  // given: 안내 글을 그린 뒤 초대했다고 적기 전, 그 틈에 돌아옴을 알린다
+  const note = await openWithReader(page);
+  await page.evaluate(() => {
+    window.__resumedInGap = 0;
+    window.addEventListener('codi-assistant-note', event => {
+      if (window.__resumedInGap || !event.detail.text.includes('부를 준비가 됐어요')) return;
+      window.__resumedInGap++;
+      document.dispatchEvent(new Event('resume'));
+    });
+  });
+
+  // when
+  await page.getByRole('button', { name: '읽는 비서 비서방에 초대' }).click();
+  await expect.poll(() => page.evaluate(() => window.__resumedInGap)).toBe(1);
+
+  // then
+  await expect(note.getByRole('button', { name: '답 가져오기' })).toBeVisible();
+});
+
+test('given 초대가 실패함 when 초대 중에 코디로 돌아왔어도 then 초대한 것으로 보지 않고 실패 안내를 남긴다', async ({ page }) => {
+  // given: 초대 요청이 503으로 끝나고, 준비 중에 돌아옴을 알린다
+  const note = await openWithReader(page, { inviteStatus: 503 });
+  await page.evaluate(() => window.addEventListener('codi-assistant-note', event => {
+    if (event.detail.text === '준비하는 중…') document.dispatchEvent(new Event('resume'));
+  }));
+
+  // when
+  await page.getByRole('button', { name: '읽는 비서 비서방에 초대' }).click();
+  await expect(note).toContainText('잠시 후 다시 눌러 주세요.');
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+  await expect(page.locator('#codiChat')).not.toHaveClass(/checking/);
+
+  // then
+  await expect(note).toContainText('잠시 후 다시 눌러 주세요.');
+  await expect(note.getByRole('button')).toHaveCount(0);
+});
+
+for (const [who, userId, stays] of [['같은 사용자', 7, true], ['다른 사용자', 8, false]]) {
+  test(`given 돌아와서 서랍이 열림 when 로그인 확인이 ${who}로 늦게 끝나면 then 서랍이 ${stays ? '그대로 열려 있다' : '닫힌다'}`, async ({ page }) => {
+    // given: 초대를 마친 뒤 돌아오면 이어 갈 줄을 보이려고 서랍이 열린다. 로그인 확인 응답은 붙잡아 둔다
+    const note = await openWithReader(page);
+    await page.getByRole('button', { name: '읽는 비서 비서방에 초대' }).click();
+    await expect(note).toContainText('부를 준비가 됐어요');
+    let release; const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/auth/me', async route => { await held; await route.fulfill({ json: { userId, role: 'TUTOR' } }); });
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+    const relay = note.getByRole('button', { name: '답 가져오기' });
+    await expect(relay).toBeVisible();
+    await expect(page.locator('#codiChat')).toHaveClass(/checking/);
+
+    // when
+    release();
+    await expect(page.locator('#codiChat')).not.toHaveClass(/checking/);
+
+    // then
+    const drawer = page.getByRole('dialog', { name: '코디 메뉴' });
+    if (stays) { await expect(drawer).toBeVisible(); await expect(relay).toBeVisible(); }
+    else await expect(drawer).toBeHidden();
+  });
+}
+
 test('given 설치되어 활동 중인 비서(퍼플렉시티) when 줄을 누르면 then 비서방이 아니라 그 앱을 열고, 작은 「비서방」으로 방에 간다', async ({ page }, testInfo) => {
   // given: 코디 앱(안드로이드) — reader 는 설치·활동 중, linker 는 설치만
   await page.addInitScript(() => {
