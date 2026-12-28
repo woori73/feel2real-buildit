@@ -12,7 +12,9 @@ function load() {
   const document = { addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => el, body: el };
   const ctx = vm.createContext({ window, document, console, URLSearchParams, setTimeout, location: { search: '', href: '' }, fetch: async () => ({ ok: false }) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/testprep.js'), 'utf8'), ctx);
-  return ctx.TP || window.TP;
+  const TP = ctx.TP || window.TP;
+  TP.window = window;
+  return TP;
 }
 
 test('given 채점 결과 when 그리면 then 점수·첨삭·고쳐 쓰기 단추가 있고 학생 글의 꺾쇠는 글자로 보인다', () => {
@@ -76,4 +78,19 @@ test('given 채점받는 문항이 있는 해설 when 바로 가기를 그리면
   assert.match(html, /data-open-jump="9"[^>]*>17번 따라 말하기/);
   assert.doesNotMatch(html, /data-open-jump="1"/);
   assert.strictEqual(TP.openJumpHtml([{ questionId: 1, orderNo: 1 }]), '');
+});
+
+test('given 막 열린 해설 when 바로 가기를 누르면 then 곧바로 가고 자리를 두 번 더 맞추며, 사람이 화면을 움직이면 그만 맞춘다', () => {
+  // given
+  const TP = load();
+  const later = [], on = {}, went = [];
+  const card = { scrollIntoView: (o) => went.push(o.behavior) };
+  TP.window.addEventListener = (k, f) => { on[k] = f; };
+  // when
+  TP.jumpTo(card, (f) => later.push(f));
+  later[0]();
+  on.touchmove();
+  later[1]();
+  // then
+  assert.deepStrictEqual(went, ['instant', 'instant']);
 });

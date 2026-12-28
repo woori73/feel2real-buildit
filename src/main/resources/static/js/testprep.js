@@ -117,6 +117,18 @@
       + TP.esc(it.orderNo) + '번 ' + TP.esc(NAMES[it.taskType] || '') + '</button>').join('') + '</div>';
   };
 
+  /** 그 문항으로 바로 간다. 화면이 아직 그려지는 중이면 자리가 밀리므로 잠시 뒤 두 번 더 맞춘다(그 사이 사람이 움직이면 그만둔다). */
+  TP.jumpTo = function (card, later) {
+    const wait = later || setTimeout;
+    let moved = false;
+    const stop = () => { moved = true; };
+    ['wheel', 'touchmove', 'keydown'].forEach(k => window.addEventListener(k, stop, { once: true, passive: true }));
+    const go = () => { if (!moved) card.scrollIntoView({ block: 'start', behavior: 'instant' }); };
+    go();
+    wait(go, 500);
+    wait(go, 1500);
+  };
+
   // 예전 해설 앞머리의 「자동 채점 없음(…)」은 이제 맞지 않아 보여 주지 않는다.
   TP.withoutManualNote = function (text) {
     return String(text || '').replace(/^자동 채점 없음\([^)]*\)\.?\s*/, '');
