@@ -2015,10 +2015,14 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 |---|---|
 | event_id | PK |
 | user_id | 회원(STUDENT만 남김). 탈퇴하면 함께 지운다 |
-| kind | `OPEN` 앱 첫 화면 / `ANSWER_FAIL` 답이 막힘 / `SMS_OPEN` 문자로 보내기 누름 / `FSS_`·`FUND_` + `START` 신청 화면 엶, `SUBMIT` 승인하고 마지막 단추 누름, `DONE` 접수 화면 확인 |
+| kind | `OPEN` 앱 첫 화면 / `ANSWER_FAIL` 답이 막힘 / `SMS_OPEN` 문자로 보내기 누름 / `FSS_`·`FUND_` + `START` 신청 화면 엶, `SUBMIT` 승인하고 마지막 단추 누름, `DONE` 접수 화면 확인 / `RATE_VIEW` 감면율 예측 봄 |
 | created_at | 한국 시간 |
 
 글·빚 내용은 담지 않는다. 엔티티 없이 `CodiMemberNumbers`가 JDBC로 쓴다(`codi_member_uses`와 같음).
+
+## 회원이 남긴 감면율 — member_rate_results (V1306, 2026-12-28)
+
+회원이 스스로 남긴 새출발기금 감면율과 그때 적은 조건(만원 단위 빚·소득·재산, 가족 수, 취약계층, 지역, 신청한 달). `kind`는 FINAL 확정안 / TEMP 임시안. 누가 남겼는지는 담지 않고, `entry_key`(휴대폰이 만든 UUID, UNIQUE)를 가진 휴대폰만 고치거나 지운다(물리 삭제). 회원 번호가 없어 탈퇴해도 남는다. 엔티티 없이 `MemberRateResults`가 JDBC로 쓴다.
 
 ## 회원 앱에서 코디가 해 준 일 — codi_member_uses (V1286, 2026-12-26)
 

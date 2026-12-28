@@ -26,9 +26,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class CodiMemberNumbers implements FilingSteps {
   private static final Logger log = LoggerFactory.getLogger(CodiMemberNumbers.class);
-  static final String OPEN = "OPEN", FAIL = "ANSWER_FAIL", SMS = "SMS_OPEN", ANSWER = "ANSWER", CHAT = "CHAT", PHOTO = "DEBT_PHOTO", TEXT = "FSS_TEXT";
+  static final String OPEN = "OPEN", FAIL = "ANSWER_FAIL", SMS = "SMS_OPEN", ANSWER = "ANSWER", CHAT = "CHAT", PHOTO = "DEBT_PHOTO", TEXT = "FSS_TEXT", RATE = "RATE_VIEW";
   /** 화면이 알려 줄 수 있는 종류. 금감원 접수는 앱이 접수번호 화면을 읽었을 때만 보낸다(codi_filing.js). 새출발기금은 아직 서버가 본 것만 센다. */
-  static final Set<String> FROM_SCREEN = Set.of(SMS, "FSS_START", "FSS_SUBMIT", "FSS_DONE", "FUND_START");
+  static final Set<String> FROM_SCREEN = Set.of(SMS, "FSS_START", "FSS_SUBMIT", "FSS_DONE", "FUND_START", RATE);
 
   record Step(long user, String kind, LocalDateTime at) {}
 
@@ -151,6 +151,7 @@ public class CodiMemberNumbers implements FilingSteps {
     out.put("debtPhotos", count(steps, PHOTO));
     out.put("complaintTexts", count(steps, TEXT));
     out.put("smsOpened", count(steps, SMS));
+    out.put("rateMembers", users(steps, RATE).size());
     for (var site : Map.of("complaint", "FSS", "fund", "FUND").entrySet())
       out.put(site.getKey(), Map.of("startedMembers", users(steps, site.getValue() + "_START").size(),
           "submitted", count(steps, site.getValue() + "_SUBMIT"), "received", count(steps, site.getValue() + "_DONE")));

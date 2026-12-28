@@ -12,10 +12,11 @@
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <link rel="stylesheet" href="/css/codi_member.css?v=9">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=8">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=9">
   <script defer src="/js/codi_member.js?v=10"></script>
   <script defer src="/js/codi_filing.js?v=3"></script>
-  <script defer src="/js/codi_member_home.js?v=9"></script>
+  <script defer src="/js/codi_member_home.js?v=10"></script>
+  <script defer src="/js/codi_rate.js?v=1"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=3"></script>
 </head>
@@ -42,6 +43,7 @@
         <a href="#talk"><i class="c5"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5M16 6.200a3 3 0 0 1 0 5.600M18 14.500c1.700.8 2.700 2.300 3 4.500"/></svg></i>회원 대화</a>
         <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero"><i class="c6"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3"/></svg></i>카페</a>
       </nav>
+      <a class="cmh-big cmh-rate" href="#rate"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/></svg></i><span><b>감면율 예측</b><small>내 빚이 얼마나 줄어들까?</small></span><em>보기</em></a>
       <h2>많이 묻는 질문</h2>
       <!-- 정해 둔 답이다. AI에게 묻지 않으므로 무료 횟수와 토큰을 쓰지 않는다(원장 지시 2026-12-27). 제도가 바뀌면 여기 글과 날짜를 함께 고친다. -->
       <div class="cmh-list">
@@ -49,8 +51,8 @@
           <div>
             <p>대출 가운데 <b>하나라도 90일(3개월) 이상</b> 밀렸으면 부실차주입니다. 그보다 짧으면 부실우려차주를 확인해 보세요.</p>
             <ul><li><b>부실차주</b>: 새출발기금(캠코)에 신청하고, 원금도 줄 수 있어요.</li><li><b>부실우려차주</b>: 신용회복위원회에 신청하고, 이자를 낮춰요. 원금은 줄지 않아요.</li></ul>
-            <p>2020년 4월부터 2025년 6월 사이에 사업을 했어야 해요. 쉬거나 폐업한 개인사업자도 됩니다. 업종과 빚 금액에 따라 안 되는 경우도 있어요.</p>
-            <p class="cmh-src">새출발기금·신용회복위원회 안내, 2026년 9월 확인</p>
+            <p>2020년 4월부터 2025년 6월 사이에 사업을 했어야 해요. 2027년부터는 2026년 6월까지로 넓어지고, 최소 6개월은 영업했어야 해요. 쉬거나 폐업한 개인사업자도 됩니다. 업종과 빚 금액에 따라 안 되는 경우도 있어요.</p>
+            <p class="cmh-src">새출발기금·신용회복위원회 안내, 2026년 12월 확인</p>
             <a class="cmh-go" href="#debt">내 연체 확인하기</a></div></details>
         <details class="cmh-faq" id="faqChange"><summary class="cmh-row"><span><b>신청하면 뭐가 달라져요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
           <div>
@@ -142,6 +144,53 @@
       <button type="button" id="fundOpen" class="cmh-go">신청 화면 열기</button>
       <p id="fundNote" class="cmh-said" role="status"></p>
       <button type="button" id="fundAsk" class="cmh-text">막히면 코디에게 물어보기 (질문 1번 사용)</button>
+    </section>
+
+    <!-- 감면율 예측(원장 승인 2026-12-28): AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 두고, 「내 결과 남기기」를 누를 때만 이름 없이 보낸다. -->
+    <section data-view="rate" hidden>
+      <h1>감면율 예측</h1>
+      <p class="cmh-lead">부실차주의 신용 빚을 기준으로 어림해 드려요.</p>
+      <form id="rateForm">
+        <div class="cmh-card"><h2>내 상황</h2>
+        <label class="cmh-num" for="rate_debt"><span>신용대출·카드 빚<small>담보대출은 빼고</small></span><input id="rate_debt" type="number" inputmode="numeric" min="0" max="1000000" required><em>만원</em></label>
+        <label class="cmh-num" for="rate_income"><span>한 달 소득</span><input id="rate_income" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_family"><span>가족 수<small>나 포함</small></span><input id="rate_family" type="number" inputmode="numeric" min="0" max="1000000"><em>명</em></label>
+        <label class="cmh-num" for="rate_weak"><span>기초수급자·차상위 등 취약계층</span><input id="rate_weak" type="checkbox"></label>
+        </div>
+        <div class="cmh-card"><h2>내 재산</h2>
+        <label class="cmh-num" for="rate_region"><span>사는 지역</span><select id="rate_region"><option value="seoul">서울</option><option value="metro">수도권</option><option value="city">광역시</option><option value="etc">그 밖</option></select></label>
+        <label class="cmh-num" for="rate_home"><span>집 시세</span><input id="rate_home" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_homeLoan"><span>집 담보대출<small>세입자 보증금도 더해서</small></span><input id="rate_homeLoan" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_deposit"><span>내 전세·월세 보증금</span><input id="rate_deposit" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_car"><span>자동차 시세</span><input id="rate_car" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_cash"><span>예금·주식·코인</span><input id="rate_cash" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_land"><span>토지</span><input id="rate_land" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        </div>
+        <button type="submit" class="cmh-go">예상 감면율 보기</button>
+        <p class="codi-member-note">적은 내용은 이 휴대폰에만 남아요. 결과 남기기를 누를 때만 보내요.</p>
+      </form>
+      <div id="rateOut" hidden>
+        <div class="cmh-card" role="status">
+          <span class="cmh-tag">추정</span><p id="rateBig" class="cmh-bigno"></p><p id="rateWhy"></p>
+          <dl class="cmh-pairs"><div><dt>재산으로 잡힐 금액</dt><dd id="rateAsset"></dd></div><div><dt>감면 대상 빚</dt><dd id="rateNet"></dd></div><div><dt>줄어드는 금액</dt><dd id="rateCut"></dd></div></dl>
+          <p class="codi-member-note">정해진 교육을 마치면 최대 10%p 더 줄 수 있어요. 재산을 빠뜨리고 신청하면 약정이 취소될 수 있어요.</p>
+        </div>
+        <div class="cmh-card"><h2>실제 확정 사례</h2>
+          <dl class="cmh-pairs"><div><dt>0%</dt><dd>2건 · 집 재산이 큰 경우</dd></div><div><dt>30%</dt><dd>1건</dd></div><div><dt>90%</dt><dd>2건</dd></div><div id="rateMembers" hidden><dt>회원이 남긴 결과</dt><dd id="rateMembersValue"></dd></div></dl>
+          <p class="codi-member-note">아직 적어서 참고만 해 주세요. 최종 감면율은 새출발기금 심사로 정해집니다. 기준은 금융위원회·캠코 2026년 6월·12월 발표예요.</p>
+        </div>
+        <div class="cmh-card"><h2>감면율을 받으셨나요?</h2>
+          <form id="rateResult">
+            <label class="cmh-num" for="rateKind"><span>받은 안내</span><select id="rateKind"><option value="FINAL">확정안</option><option value="TEMP">임시안</option></select></label>
+            <label class="cmh-num" for="rateGot"><span>감면율</span><input id="rateGot" type="number" inputmode="numeric" min="0" max="100" required><em>%</em></label>
+            <label class="cmh-num" for="rateMonth"><span>신청한 달<small>알면</small></span><input id="rateMonth" type="month" min="2022-10"></label>
+            <p class="codi-member-note">감면율과 위에 적은 빚·소득·가족 수·취약계층·지역·재산 합계를 이름 없이 남겨요. 다른 회원의 예측을 더 정확하게 만드는 데만 써요.</p>
+            <button type="submit" class="cmh-go cmh-soft">내 결과 남기기</button>
+          </form>
+          <p id="rateNote" class="cmh-said" role="status"></p>
+          <button type="button" id="rateRemove" class="cmh-text" hidden>남긴 결과 지우기</button>
+        </div>
+      </div>
     </section>
 
     <section data-view="call" hidden>
