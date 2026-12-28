@@ -16,7 +16,8 @@
   <script defer src="/js/codi_member.js?v=10"></script>
   <script defer src="/js/codi_filing.js?v=3"></script>
   <script defer src="/js/codi_member_home.js?v=10"></script>
-  <script defer src="/js/codi_rate.js?v=1"></script>
+  <script defer src="/js/case_predict.js?v=1"></script>
+  <script defer src="/js/codi_rate.js?v=2"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
   <script defer src="/js/codi_season.js?v=3"></script>
 </head>
@@ -153,16 +154,17 @@
       <form id="rateForm">
         <div class="cmh-card"><h2>내 상황</h2>
         <label class="cmh-num" for="rate_debt"><span>신용대출·카드 빚<small>담보대출은 빼고</small></span><input id="rate_debt" type="number" inputmode="numeric" min="0" max="1000000" required><em>만원</em></label>
-        <label class="cmh-num" for="rate_income"><span>한 달 소득</span><input id="rate_income" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_income"><span>지난해 소득금액<small>1년치. 홈택스 소득금액증명의 「소득금액」</small></span><input id="rate_income" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
         <label class="cmh-num" for="rate_family"><span>가족 수<small>나 포함</small></span><input id="rate_family" type="number" inputmode="numeric" min="0" max="1000000"><em>명</em></label>
-        <label class="cmh-num" for="rate_weak"><span>기초수급자·차상위 등 취약계층</span><input id="rate_weak" type="checkbox"></label>
+        <label class="cmh-num" for="rate_age"><span>나이</span><select id="rate_age"><option value="mid">30~60대</option><option value="young">20대</option><option value="old">70세 이상</option></select></label>
+        <label class="cmh-num" for="rate_weak"><span>기초수급자·중증장애인</span><input id="rate_weak" type="checkbox"></label>
         </div>
         <div class="cmh-card"><h2>내 재산</h2>
         <label class="cmh-num" for="rate_region"><span>사는 지역</span><select id="rate_region"><option value="seoul">서울</option><option value="metro">수도권</option><option value="city">광역시</option><option value="etc">그 밖</option></select></label>
-        <label class="cmh-num" for="rate_home"><span>집 시세</span><input id="rate_home" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_home"><span>집 시세<small>공동명의면 내 몫만</small></span><input id="rate_home" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
         <label class="cmh-num" for="rate_homeLoan"><span>집 담보대출<small>세입자 보증금도 더해서</small></span><input id="rate_homeLoan" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
-        <label class="cmh-num" for="rate_deposit"><span>내 전세·월세 보증금</span><input id="rate_deposit" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
-        <label class="cmh-num" for="rate_car"><span>자동차 시세</span><input id="rate_car" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_deposit"><span>전세·월세·가게 보증금<small>전세대출은 빼고</small></span><input id="rate_deposit" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_car"><span>자동차 홈택스 시세<small>차 대출은 빼고. 4,000만원 이하는 재산에 넣지 않아요</small></span><input id="rate_car" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
         <label class="cmh-num" for="rate_cash"><span>예금·주식·코인</span><input id="rate_cash" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
         <label class="cmh-num" for="rate_land"><span>토지</span><input id="rate_land" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
         </div>
@@ -171,18 +173,20 @@
       </form>
       <div id="rateOut" hidden>
         <div class="cmh-card" role="status">
-          <span class="cmh-tag">추정</span><p id="rateBig" class="cmh-bigno"></p><p id="rateWhy"></p>
+          <span class="cmh-tag">데이터 바탕 추정치</span><p id="rateBig" class="cmh-bigno"></p><p id="rateWhy"></p>
           <dl class="cmh-pairs"><div><dt>재산으로 잡힐 금액</dt><dd id="rateAsset"></dd></div><div><dt>감면 대상 빚</dt><dd id="rateNet"></dd></div><div><dt>줄어드는 금액</dt><dd id="rateCut"></dd></div></dl>
+          <p class="codi-member-note">지피지기 DB의 실제 결과와 운영자 예측 25건, 공식 기준(30~90%)으로 계산했어요. 실제 심사 결과는 다를 수 있어요.</p>
           <p class="codi-member-note">정해진 교육을 마치면 최대 10%p 더 줄 수 있어요. 재산을 빠뜨리고 신청하면 약정이 취소될 수 있어요.</p>
         </div>
-        <div class="cmh-card"><h2>실제 확정 사례</h2>
-          <dl class="cmh-pairs"><div><dt>0%</dt><dd>2건 · 집 재산이 큰 경우</dd></div><div><dt>30%</dt><dd>1건</dd></div><div><dt>90%</dt><dd>2건</dd></div><div id="rateMembers" hidden><dt>회원이 남긴 결과</dt><dd id="rateMembersValue"></dd></div></dl>
-          <p class="codi-member-note">아직 적어서 참고만 해 주세요. 최종 감면율은 새출발기금 심사로 정해집니다. 기준은 금융위원회·캠코 2026년 6월·12월 발표예요.</p>
+        <div id="rateLike" class="cmh-card" hidden><h2>나와 소득이 비슷한 사례</h2><dl id="rateLikeList" class="cmh-pairs"></dl><p class="codi-member-note">임시안과 확정안이 섞여 있고 교육 추가 감면은 뺀 숫자예요.</p></div>
+        <div class="cmh-card"><h2>카페 회원들의 실제 확정 결과</h2>
+          <dl class="cmh-pairs"><div><dt>0%</dt><dd>2건 · 집 재산이 큰 경우</dd></div><div><dt>30~40%</dt><dd>3건</dd></div><div><dt>75~77%</dt><dd>7건</dd></div><div><dt>90%</dt><dd>7건</dd></div><div id="rateMembers" hidden><dt>회원이 남긴 결과</dt><dd id="rateMembersValue"></dd></div></dl>
+          <p class="codi-member-note">회원이 카페에 남긴 글에서 센 숫자예요. 최종 감면율은 새출발기금 심사로 정해집니다. 기준은 금융위원회·캠코 2026년 6월·12월 발표예요.</p>
         </div>
         <div class="cmh-card"><h2>감면율을 받으셨나요?</h2>
           <form id="rateResult">
             <label class="cmh-num" for="rateKind"><span>받은 안내</span><select id="rateKind"><option value="FINAL">확정안</option><option value="TEMP">임시안</option></select></label>
-            <label class="cmh-num" for="rateGot"><span>감면율</span><input id="rateGot" type="number" inputmode="numeric" min="0" max="100" required><em>%</em></label>
+            <label class="cmh-num" for="rateGot"><span>감면율<small>교육 추가 감면은 빼고</small></span><input id="rateGot" type="number" inputmode="numeric" min="0" max="100" required><em>%</em></label>
             <label class="cmh-num" for="rateMonth"><span>신청한 달<small>알면</small></span><input id="rateMonth" type="month" min="2022-10"></label>
             <p class="codi-member-note">감면율과 위에 적은 빚·소득·가족 수·취약계층·지역·재산 합계를 이름 없이 남겨요. 다른 회원의 예측을 더 정확하게 만드는 데만 써요.</p>
             <button type="submit" class="cmh-go cmh-soft">내 결과 남기기</button>
