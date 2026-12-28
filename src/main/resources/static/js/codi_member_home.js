@@ -33,7 +33,7 @@
     return { ok: false, note: '지금은 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
   }
 
-  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund'];
+  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund', 'rate'];
   /** 주소의 #이름 → 보일 칸. 모르는 이름이면 첫 화면. */
   function viewOf(hash) {
     const name = (hash || '').replace(/^#/, '');
@@ -94,7 +94,7 @@
 
   /** 새출발기금 두 질문의 답. 정해 둔 글이라 AI를 부르지 않는다. */
   function fundAnswer(late, business) {
-    if (business === 'no') return '이 기간에 사업을 하지 않았으면 새출발기금 대상이 아니에요. 신용회복위원회(1600-5500)에 물어보세요.';
+    if (business === 'no') return '이 기간에 사업을 하지 않았으면 지금은 새출발기금 대상이 아니에요. 2026년 6월까지 6개월 넘게 영업했다면 2027년부터 신청할 수 있어요. 그 밖에는 신용회복위원회(1600-5500)에 물어보세요.';
     if (!late || !business) return '';
     if (late === '90') return '부실차주예요. 아래에서 바로 신청하세요.';
     return (late === 'some' ? '부실차주가 되려면 90일 이상 밀려야 해요. 지금은 ' : '밀린 것이 없으면 ') + '부실우려차주인지 신청 화면에서 확인하세요.';
@@ -140,9 +140,9 @@
     const asked = viewOf(location.hash);
     const view = document.querySelector(`[data-view="${asked}"]`) ? asked : 'home';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
-    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund'].includes(view);
+    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund', 'rate'].includes(view);
     el('cmhBack').href = view === 'connect' ? '#me' : '#';
-    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help' }[view] || view;
+    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help', rate: 'home' }[view] || view;
     document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
     if (view === 'talk' && !talking) { talking = true; openTalk(); }
