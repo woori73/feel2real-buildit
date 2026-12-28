@@ -153,10 +153,10 @@ button.cmh-row { border: 0; background: none; } button.cmh-row b { font-weight: 
 .cmh-rate { margin-top: .9rem; }
 #rateForm .cmh-card, #rateOut .cmh-card { margin-bottom: .9rem; } #rateOut { margin-top: .9rem; scroll-margin-top: 5rem; }
 .cmh-card > h2:first-child { margin-top: 0; }
-.cmh-num.cmh-num { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; min-height: 56px; margin: 0; font-weight: 400; }
-.cmh-num > span { flex: 1 1 6.5rem; word-break: keep-all; } .cmh-num small { display: block; color: var(--sub); font-size: .88rem; }
+.cmh-num.cmh-num { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; min-height: 56px; margin: 0; padding: .35rem 0; font-weight: 400; }
+.cmh-num > span { flex: 1 1 8.5rem; word-break: keep-all; } .cmh-num small { display: block; color: var(--sub); font-size: .88rem; }
 .cmh-num :is(input:not([type=checkbox]), select) { flex: none; width: 8rem; min-height: 46px; margin: 0; padding: 0 .7rem; border: 1px solid #C6D0DC; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; }
-.cmh-num input[type=number] { text-align: right; } .cmh-num input[type=month] { width: 11rem; } .cmh-num input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--blue); }
+.cmh-num select { width: auto; min-width: 8rem; padding-right: 1.9rem; } .cmh-num input[type=number] { text-align: right; } .cmh-num input[type=month] { width: 11rem; } .cmh-num input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--blue); }
 .cmh-num em { flex: none; width: 2.2rem; font-style: normal; }
 .cmh-tag { display: inline-block; padding: .1rem .6rem; border-radius: 10px; background: var(--soft); color: #1F4F75; font-size: .9rem; font-weight: 700; }
 .cmh-bigno { margin: .2rem 0; color: var(--blue); font-size: 2.6rem; font-weight: 800; line-height: 1.2; }

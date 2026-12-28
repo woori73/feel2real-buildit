@@ -24,9 +24,9 @@
     return best;
   }
 
-  /** 예측값을 품는 폭. 5 단위로 맞추고 min~max를 벗어나지 않는다. */
-  function band(value, { width = 10, min = 0, max = 100 } = {}) {
-    const low = Math.min(max - width, Math.max(min, Math.round((value - width / 2) / 5) * 5));
+  /** 예측값을 품는 폭. unit 단위로 맞추고 min~max를 벗어나지 않는다. */
+  function band(value, { width = 10, min = 0, max = 100, unit = 5 } = {}) {
+    const low = Math.min(max - width, Math.max(min, Math.round((value - width / 2) / unit) * unit));
     return [low, low + width];
   }
 
