@@ -6,8 +6,8 @@
     <title>AI AGENT · 제작 스튜디오</title>
     <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
     <link rel="stylesheet" href="/css/agent_studio.css?v=20261025-sections-1" />
-    <script src="/js/studio_catalog.js?v=20261025-sections-1" defer></script>
-    <script src="/js/agent_studio.js?v=20261025-sections-1" defer></script>
+    <script src="/js/studio_catalog.js?v=20261229-auto-approve-1" defer></script>
+    <script src="/js/agent_studio.js?v=20261229-auto-approve-1" defer></script>
   </head>
   <body class="studio-workspace" data-studio-ui="two-sections-v1">
     <header>
@@ -25,7 +25,7 @@
       <p id="message" role="status" aria-live="polite"></p>
       <nav class="tabs studio-sections" aria-label="Studio 섹션">
         <button data-tab="materials" aria-current="page">제작 자료</button>
-        <button data-tab="review">검수·승인</button>
+        <button data-tab="review">검수</button>
       </nav>
       <section id="materials" class="panel">
         <div id="featured" class="featured-grid"></div>
@@ -56,7 +56,7 @@
         <div class="toolbar catalog-filters">
           <label>파일 종류<select id="media"><option value="">모든 파일</option><option value="VIDEO">영상</option><option value="IMAGE">이미지</option><option value="AUDIO">음성·음악</option><option value="DOCUMENT">문서·각본·콘티</option><option value="PACKAGE">합성 자료·패키지</option></select></label>
           <label>버전<select id="versions"><option value="latest">최신본·현재 승인본</option><option value="all">모든 버전</option></select></label>
-          <label id="status-filter" hidden>검수 상태<select id="review-status"><option value="">전체 상태</option><option value="PENDING">승인 대기</option><option value="APPROVED">승인 완료</option><option value="CHANGES">수정 요청</option><option value="REJECTED">반려</option><option value="UNASSIGNED">검수 상태 미등록 원본</option></select></label>
+          <label id="status-filter" hidden>검수 상태<select id="review-status"><option value="">전체 상태</option><option value="APPROVED">승인본</option><option value="PENDING">미승인(예전 자료)</option><option value="CHANGES">수정 요청</option><option value="REJECTED">반려</option><option value="UNASSIGNED">검수 상태 미등록 원본</option></select></label>
         </div>
         <p id="catalog-note" class="hint">공통 자료와 회차 미등록 원본을 포함합니다. 이전 버전은 ‘모든 버전’에서 찾을 수 있습니다.</p>
         <h2 id="catalog-heading">제작 자료</h2><p id="catalog-count" role="status" aria-live="polite"></p>
@@ -91,8 +91,7 @@
           <button>작업 기억 새 버전 저장</button><button id="memory-reload" type="button">최신 상태 다시 불러오기</button></form>
         </details>
       </details>
-      <details id="inbox" class="tool-panel" data-owner="review" hidden><summary>승인 대기 목록</summary><h2>사용자 승인 대기함</h2><p>보관용 출처 목록은 제외하고 최신 수정 후보를 보여줍니다. 실제 승인은 상세 화면에서 사람이 결정합니다. 반려본과 이전 이력은 자료 탭에 보존합니다.</p><div id="pending-list"></div><button id="pending-more" hidden>대기 자료 더 불러오기</button></details>
-      <details id="ai-work" class="tool-panel" data-owner="review" hidden><summary>AI 검수표·수정 작업</summary><h2>AI 검수·수정 작업</h2><p>ChatGPT·Claude 연결과 팀원이 등록한 검수 보고서와 수정 작업입니다. 검수 보고서는 승인이 아니며, 승인은 상세 화면에서 사람이 결정합니다.</p>
+      <details id="ai-work" class="tool-panel" data-owner="review" hidden><summary>AI 검수표·수정 작업</summary><h2>AI 검수·수정 작업</h2><p>ChatGPT·Claude 연결과 팀원이 등록한 검수 보고서와 수정 작업입니다. 검수 보고서는 승인본을 바꾸지 않습니다.</p>
         <div class="toolbar"><label>작업 상태<select id="ai-task-status"><option value="">전체</option><option value="OPEN">대기</option><option value="IN_PROGRESS">진행 중</option><option value="DONE">완료</option><option value="CANCELLED">취소</option></select></label><button id="ai-work-reload">다시 불러오기</button></div>
         <h3>수정 작업</h3><div id="ai-task-list"></div><h3>최근 검수 보고서</h3><div id="ai-review-list"></div></details>
       <details id="characters" class="tool-panel" data-owner="materials"><summary>승인 캐릭터·기준 자료</summary><h2>캐릭터 갤러리</h2><div id="character-gallery" class="storyboard"></div></details>
@@ -183,7 +182,7 @@
         <div id="cleanup-candidates"></div>
         <button id="cleanup-archive" type="button">선택한 후보 보관</button>
         <h3>①-2 작업 ID 전체 보관(최신본 포함) <span id="cleanup-item-count"></span></h3>
-        <p class="hint">최신본 보호에만 걸린 작업 ID입니다(예: S11 r1~r10 시험 자료). 감독이 지정한 작업 ID만 최신본까지 모두 보관합니다. 승인본·원본·진행 중 JOB·기준 자료·참조가 있으면 작업 ID째로 제외됩니다.</p>
+        <p class="hint">최신본 보호에만 걸린 작업 ID입니다(예: S11 r1~r10 시험 자료). 감독이 지정한 작업 ID만 최신본까지 모두 보관합니다. 사람이 고른 승인본·원본·진행 중 JOB·기준 자료·참조가 있으면 작업 ID째로 제외됩니다.</p>
         <div id="cleanup-items"></div>
         <button id="cleanup-archive-items" type="button">선택한 작업 ID 전체 보관</button>
         <details><summary>기준에는 맞지만 자동으로 막힌 자료 <span id="cleanup-blocked-count"></span></summary><div id="cleanup-blocked"></div></details>
@@ -203,7 +202,7 @@
             <button type="button" id="close-editor">닫기</button>
           </div>
           <p>
-            저장하면 새 이력이 만들어집니다. AI 제안은 자동 승인되지 않습니다.
+            저장하면 새 이력이 만들어집니다. 다 만든 버전(검수·준비 완료)은 저장하면 바로 승인본이 됩니다.
           </p>
           <input name="parentId" type="hidden" />
           <div class="form-grid">
@@ -306,13 +305,13 @@
       </dialog>
       <dialog id="withdraw-dialog" aria-labelledby="withdraw-heading"><form id="withdraw-form">
         <h2 id="withdraw-heading">승인 해제 확인</h2><p id="withdraw-target"></p><p id="withdraw-sha"></p>
-        <p>현재 승인 표시를 해제합니다. 원본 파일·SHA·리비전과 기존 승인 이력은 보존됩니다. 새 승인은 검수 후 별도로 결정하세요.</p>
+        <p>현재 승인 표시를 해제합니다. 원본 파일·SHA·리비전과 기존 승인 이력은 보존됩니다. 앞 버전을 쓰려면 그 버전에서 「이 버전으로 되돌리기」를 누르세요.</p>
         <label>승인 해제 사유<textarea name="note" required maxlength="2000" rows="4"></textarea></label>
         <label class="confirmation"><input type="checkbox" name="confirmed" required/>위 자료의 현재 승인을 해제하는 것을 확인했습니다.</label>
         <div class="toolbar"><button id="cancel-withdraw" type="button">취소</button><button type="submit">확인 후 승인 해제</button></div>
       </form></dialog>
       <footer>
-        원본은 보존하고, 제안은 구분하고, 승인은 사람이 결정합니다.
+        원본은 보존하고, 제안은 구분하고, 새 버전은 바로 승인본이 됩니다.
       </footer>
     </main>
   </body>

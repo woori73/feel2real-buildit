@@ -162,7 +162,7 @@ class McpStudioMySqlTest {
 
   @Test
   @Order(2)
-  void givenOriginal_whenUploadedTwiceAndRevised_thenBytesImmutableAndAiNeedsApproval()
+  void givenOriginal_whenUploadedTwiceAndRevised_thenBytesImmutableAndAiAutoApproved()
       throws Exception {
     byte[] bytes = "# SYNTHETIC TEST ONLY\n실제 EP01 자료가 아닙니다.".getBytes(StandardCharsets.UTF_8);
     var first =
@@ -179,7 +179,7 @@ class McpStudioMySqlTest {
         (String) studio.save(editor, revision(null, "r14", "ORIGINAL", "정본 테스트")).get("id");
     proposalId =
         (String) studio.save(editor, revision(originalId, "r2", "AI_PROPOSAL", "제안 테스트")).get("id");
-    assertNull(studio.revision(editor, proposalId).get("approved_id"));
+    assertEquals(proposalId, studio.revision(editor, proposalId).get("approved_id"));
     assertThrows(Exception.class, () -> studio.review(editor, proposalId, "APPROVE", "승인 불가"));
     studio.review(admin, originalId, "APPROVE", "원작 확인");
     assertEquals(originalId, studio.revision(admin, proposalId).get("approved_id"));
@@ -602,13 +602,13 @@ class McpStudioMySqlTest {
 
   @Test
   @Order(10)
-  void givenOldFileVersion_whenRestored_thenAppendsAndPreservesOriginalApproval() throws Exception {
+  void givenOldFileVersion_whenRestored_thenAppendsAndApprovesRestored() throws Exception {
     var before = studio.revision(editor, originalId);
     byte[] original = studio.bytes(editor, fileId);
     var restored = studio.restore(editor, originalId, proposalId, "restored-original");
     assertNotEquals(originalId, restored.get("id"));
     assertEquals("USER_EDIT", restored.get("origin"));
-    assertEquals(originalId, restored.get("approved_id"));
+    assertEquals(restored.get("id"), restored.get("approved_id"));
     assertEquals(fileId, restored.get("file_id"));
     var after = studio.revision(editor, originalId);
     for (String key : List.of("content", "file_id", "origin", "parent_id", "created_at"))
@@ -656,7 +656,7 @@ class McpStudioMySqlTest {
     assertEquals(68, imported.get("registered"));
     var cuts = studio.cuts(editor, 1);
     assertEquals(68, cuts.size());
-    assertTrue(cuts.stream().allMatch(c -> c.get("approved_id") == null));
+    assertTrue(cuts.stream().allMatch(c -> c.get("id").equals(c.get("approved_id"))));
     var first = cuts.getFirst();
     String parent = (String) first.get("id");
     for (int i = 0; i < 205; i++)

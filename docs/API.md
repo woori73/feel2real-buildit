@@ -5554,12 +5554,12 @@ ADMIN은 승인된 소속 목록에서 관리 학원을 선택한다. 선택값�
 | 경로 | 메서드 | 계약 |
 |---|---|---|
 | `/api/studio/project` | GET / POST | 현황 / ADMIN 개설, 14화·EP01 68컷 업로드 대기 구조 |
-| `/api/studio/revisions` | GET / POST | episode·kind·q·offset·limit(1~200) 검색 / parentId 기반 append-only 버전 |
+| `/api/studio/revisions` | GET / POST | episode·kind·q·offset·limit(1~200) 검색 / parentId 기반 append-only 버전. workStatus가 REVIEW·READY면 저장과 함께 새 버전이 승인본(`approved_id`)이 되고 `AUTO_APPROVE` 이벤트가 남는다(2026-12-29). WAITING·WORKING·FAILED는 앞 승인본 유지. `naesin-*`·`student-roster`·`academy-relocation` 프로젝트는 자동 승인하지 않는다 |
 | `/api/studio/cuts?episode=1` | GET | 전체 컷별 최신 head. 버전 목록 200건 제한과 분리 |
-| `/api/studio/revisions/{id}/restore` | POST | EDITOR/APPROVER, `{expectedHead,label}` CAS 검사 후 이전 원문·파일을 참조하는 새 USER_EDIT 버전. 기존 승인 포인터·원본 불변 |
-| `/api/studio/imports/ep01` | POST | `{fileId}` 보관한 JSON/ZIP source. 1~68컷 필수·중복/누락/잘못된 ZIP 거부, 전체 검증 후 한 DB 트랜잭션으로 새 버전 68개. 자동 승인 없음 |
+| `/api/studio/revisions/{id}/restore` | POST | EDITOR/APPROVER, `{expectedHead,label}` CAS 검사 후 이전 원문·파일을 참조하는 새 USER_EDIT 버전. 원본 불변, 새 버전이 바로 승인본이 된다(앞 버전으로 되돌리기) |
+| `/api/studio/imports/ep01` | POST | `{fileId}` 보관한 JSON/ZIP source. 1~68컷 필수·중복/누락/잘못된 ZIP 거부, 전체 검증 후 한 DB 트랜잭션으로 새 버전 68개. 새 버전은 자동 승인 |
 | `/api/studio/revisions/{id}` | GET | 권한 있는 버전 원문·승인 포인터 |
-| `/api/studio/revisions/{id}/review` | POST | APPROVER의 APPROVE/REJECT와 메모, AI 자동 승인 없음 |
+| `/api/studio/revisions/{id}/review` | POST | APPROVER의 APPROVE/REJECT/REQUEST_CHANGES와 메모. 새 버전은 등록 때 자동 승인되므로, APPROVE는 앞 버전이나 예전 미승인 자료를 승인본으로 고를 때 쓴다 |
 | `/api/studio/compare?left=&right=` | GET | 두 실제 버전 비교 |
 | `/api/studio/catalog` | GET | 프로젝트 권한을 재검사하는 읽기 전용 통합 목록. 연결된 버전 + 미연결 원본, 최신순. section=materials/review, episode=전체(빈 값)/common/1~14, kind, media=VIDEO/IMAGE/AUDIO/DOCUMENT/PACKAGE, status=PENDING/APPROVED/CHANGES/REJECTED/UNASSIGNED, versions=latest/all, q(제목·자료 키·버전·파일명·SHA·본문·대사·연출, 200자), limit=1~100(기본40), offset. latest는 최신본과 현재 승인본을 함께 보존해 표시. 저장소 키·본문을 목록에 반환하지 않음. DB·파일·승인 포인터 변경 없음 |
 | `/api/studio/files` | GET / POST | 보관 목록 / multipart PDF·HTML·JSON·MD·ZIP·PNG·MP4, 100 MiB, SHA-256 중복 검사 |
@@ -5590,8 +5590,8 @@ ADMIN은 승인된 소속 목록에서 관리 학원을 선택한다. 선택값�
 | `/api/studio/cleanup/archived` | GET | 보관함. `archivedAt`·`archivedBy`·`archiveReason`·`purgeableAt`·`purgeable` |
 | `/api/studio/cleanup/log` | GET | 정리 기록(최근 500건): action ARCHIVE·RESTORE·PURGE, revision_id, item_key, label, file_id, bytes_freed, reason, note, actor_id, created_at |
 | `/api/studio/cleanup/archive` | POST | **ADMIN만**. `{revisionIds[1~200], note(감독 확인 메모, 필수)}`. 자동 차단 대상은 `skipped[{revisionId,reason}]`로 돌려주고 나머지만 보관 → `{archived, skipped}` |
-| `/api/studio/cleanup/archive-items` | POST | **ADMIN만**. `{workIds[1~200], note}`. 감독이 지정한 작업 ID를 최신본까지 전체 보관(archive_scope ITEM). 승인본·원본·진행 중 JOB·기준 자료·다른 작업 ID의 참조가 하나라도 있으면 그 작업 ID는 `skipped[{workId,reason}]` → `{archived[{workId,revisionIds}], skipped}` |
-| `/api/studio/cleanup/restore` | POST | **ADMIN만**. 같은 형식. 보관함에서 되살림 → `{restored, skipped}` |
+| `/api/studio/cleanup/archive-items` | POST | **ADMIN만**. `{workIds[1~200], note}`. 감독이 지정한 작업 ID를 최신본까지 전체 보관(archive_scope ITEM). 사람이 고른 승인본·원본·진행 중 JOB·기준 자료·다른 작업 ID의 참조가 하나라도 있으면 그 작업 ID는 `skipped[{workId,reason}]`. 자동 승인본은 막지 않고, 보관하면서 승인을 비운다 → `{archived[{workId,revisionIds}], skipped}` |
+| `/api/studio/cleanup/restore` | POST | **ADMIN만**. 같은 형식. 보관함에서 되살림(전체 보관으로 비운 자동 승인은 최신본에 다시 붙는다) → `{restored, skipped}` |
 | `/api/studio/cleanup/purge` | POST | **ADMIN만**. 같은 형식. 보관 14일이 지났고 여전히 차단 대상이 아닌 버전만 영구 삭제(되돌릴 수 없음) → `{purged[{revisionId,fileDeleted,bytesFreed}], skipped, bytesFreed}`. 정책은 [DOMAIN.md](DOMAIN.md) Studio 절 |
 | `/api/studio-agent/cleanup/candidates`, `/api/studio-agent/cleanup/log` | GET | 같은 토큰(`STUDIO_AGENT_TOKEN`)으로 후보·기록만 읽는다(감독 보고용). 보관·삭제 실행 경로는 토큰으로 열지 않는다 |
 
@@ -5774,7 +5774,7 @@ HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:nu
 - `POST /api/studio/memory`: EDITOR/APPROVER·same-origin, `{expectedRevisionId,lastDecision,currentAi,openIssues,nextWork,pr,commitSha,sourceFileIds}`. 결정4000자/담당100/문제8000/다음4000, 파일50개 이내·같은 프로젝트만. 기존 head CAS 후 USER_EDIT 새 버전·기존 REVISION 감사. stale409, 이전 결정/승인 불변.
 - `GET /api/studio/revisions/{id}/comments?beforeId=`: 같은 프로젝트·item_key의 전 버전 댓글/승인/반려/수정요청을 100개씩 커서 조회. 실제 로그인 작성자·버전 라벨 보존.
 - `POST /api/studio/revisions/{id}/comments`: EDITOR/APPROVER·same-origin, `{body,sharedAi?,sourceFileId?}`. 1200자·최종 audit note2000자. AI 자료 공유는 Claude/Codex/Muse/ChatGPT 라벨과 같은 프로젝트 근거 파일 필수. 실제 작성자는 로그인 사용자이며 `HUMAN_SHARED_AI_MATERIAL`로 기록한다. 직접 인증된 AI 작성으로 주장하지 않는다. 원본/승인 포인터 변경 없음.
-- `GET /api/studio/pending?limit=100&offset=0`: 최신 head가 승인본과 다른 자료. 보관용 #863 출처 키·JOB 제외, 마지막 검수가 REJECT인 head는 대기함 제외(자료/이력은 보존). 100개 페이지로 누락 없이 조회.
+- `GET /api/studio/pending?limit=100&offset=0`: 최신 head가 승인본과 다른 자료(자동 승인 전 자료·승인 해제·제작 중 버전). 화면의 승인 대기함은 2026-12-29에 없앴고 이 조회만 남겼다. 보관용 #863 출처 키·JOB 제외, 마지막 검수가 REJECT인 head는 대기함 제외(자료/이력은 보존). 100개 페이지로 누락 없이 조회.
 - 기존 review POST에 APPROVER의 `REQUEST_CHANGES` 추가: 감사 이벤트만 남기며 기존 승인 포인터를 유지한다. APPROVE/REJECT 동작은 유지한다. 새 GET3개만 MCP 읽기 허용이며 POST는 계속 금지한다.
 
 ### 제작 프로젝트 관리·격리
@@ -5793,7 +5793,7 @@ MCP 기억 인계의 commitSha: 숫자가 길게 이어진 Git SHA-1도 명시�
 ### 제작실 승인 보호 (Claude 검수 후 수정)
 - 일반 `POST /api/studio/revisions/{id}/review`의 REJECT는 미승인 후보만 반려한다. 현재 승인본이면409, 승인 포인터/기존 revision/파일/이력 변경 없음. REQUEST_CHANGES는 기존 동작 유지. 승인 해제 액션을 일반 review로 보낼 수 없다.
 - 별도 `POST /api/studio/revisions/{id}/approval-withdrawals`: APPROVER·동일 Origin·현재 프로젝트·재개 상태 필수. `{confirmed:true,expectedApprovedId:<path id>,note:<1~2000자>}`. 확인 누락/false/잘못된 기대 ID/빈 사유는400, 현재 승인 ID가 달라졌거나 이미 해제됐으면409. 프로젝트/item 현재 읽기·행 잠금 후 포인터만 해제하고 `WITHDRAW_APPROVAL` 감사(리비전/actor/사유/시각)를 같은 트랜잭션에 append한다. 파일·SHA·리비전·기존 승인 이벤트는 불변. 저장 결과와 GET 재조회로 승인 상태를 확인한다.
-- 승인 해제는 상세의 별도 대화상자에서 원본 SHA/버전 확인·사유·확인 체크 후 실행한다. 일반 검수의 반려 옵션은 승인본에서 비활성이다. 해제 이력은 스레드/감사/알림에 노출되고 head 후보는 대기함에 다시 나타난다. MCP 읽기 도구에는 이 POST를 추가하지 않는다.
+- 승인 해제는 상세의 별도 대화상자에서 원본 SHA/버전 확인·사유·확인 체크 후 실행한다. 일반 검수의 반려 옵션은 승인본에서 비활성이다. 해제 이력은 스레드/감사/알림에 노출되고 head 후보는 미승인으로 보인다. 자동 승인된 버전도 같은 방법으로 해제한다. MCP 읽기 도구에는 이 POST를 추가하지 않는다.
 - 콘티 보드의 더 보기/접기는 설명·대사·연출 전체 텍스트를 보존한 상태로 펼친다. aria-expanded/aria-controls와 키보드 조작을 지원하며 API/자료 내용을 변경하지 않는다.
 
 

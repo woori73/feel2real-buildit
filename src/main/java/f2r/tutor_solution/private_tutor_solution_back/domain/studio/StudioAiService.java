@@ -16,8 +16,8 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * AI 공동 제작 작업 흐름: 제작물 목록·열람·버전, 검수 보고서, 수정 작업, 개선 파일 등록.
  *
- * <p>사람 화면과 AI 연결(MCP·토큰 업로드)이 같은 서비스와 같은 프로젝트 권한을 쓴다. 검수 보고서는 승인이 아니다. 승인 포인터
- * (studio_items.approved_id)는 기존 사람 APPROVER 검수 동작만 바꾸며, 이 서비스는 승인·승인 해제·복원·삭제를 하지 않는다. AI 등록
+ * <p>사람 화면과 AI 연결(MCP·토큰 업로드)이 같은 서비스와 같은 프로젝트 권한을 쓴다. 검수 보고서는 승인이 아니다. 등록한 새 버전은
+ * {@link StudioService#save}가 바로 승인본으로 삼는다(원장 지시 2026-12-29). 이 서비스는 승인 해제·복원·삭제를 하지 않는다. AI 등록
  * 파일은 항상 새 버전(AI_PROPOSAL)이고 기존 파일·버전을 덮어쓰지 않는다.
  */
 @Service
@@ -117,7 +117,7 @@ public class StudioAiService {
         "items",
         rows.stream().map(this::asset).toList(),
         "note",
-        "workId=작업 ID, version=버전 라벨, reviewStatus=검수 상태. 검수 보고서는 승인이 아닙니다. 승인은 사람 감독만 합니다.");
+        "workId=작업 ID, version=버전 라벨, reviewStatus=검수 상태. 검수 보고서는 승인이 아닙니다. 다 만든 새 버전은 등록하면 바로 승인본이 됩니다.");
   }
 
   private Map<String, Object> asset(Map<String, Object> row) {
@@ -163,9 +163,30 @@ public class StudioAiService {
         + studio.projectId();
   }
 
-  /** APPROVED > 마지막 사람 검수 결정 > 마지막 AI/사람 검수 보고서 > UNREVIEWED. */
+  /**
+   * 승인본은 APPROVED. 단 자동 승인된 버전에 사람이 수정을 요청했거나 마지막 검수 보고서가 NEEDS_CHANGES면 그 상태를 보인다. 승인본이 아니면
+   * 마지막 사람 검수 결정 > 마지막 AI/사람 검수 보고서 > UNREVIEWED.
+   */
   String reviewStatus(String revisionId, String approvedId) {
-    if (revisionId.equals(approvedId)) return "APPROVED";
+    boolean approved = revisionId.equals(approvedId);
+    if (approved && !autoApproved(revisionId)) return "APPROVED";
+    String status = reviewed(revisionId);
+    return approved && !Set.of("HUMAN_REQUEST_CHANGES", "REVIEWED_NEEDS_CHANGES").contains(status)
+        ? "APPROVED"
+        : status;
+  }
+
+  private boolean autoApproved(String revisionId) {
+    var last =
+        db.queryForList(
+            "SELECT action FROM studio_events WHERE project_id=? AND revision_id=? AND action IN"
+                + " ('APPROVE','AUTO_APPROVE') ORDER BY id DESC LIMIT 1",
+            studio.projectId(),
+            revisionId);
+    return !last.isEmpty() && "AUTO_APPROVE".equals(last.getFirst().get("action"));
+  }
+
+  private String reviewed(String revisionId) {
     var human =
         db.queryForList(
             "SELECT action FROM studio_events WHERE project_id=? AND revision_id=? AND action IN"
@@ -317,7 +338,7 @@ public class StudioAiService {
             "SELECT e.id,e.revision_id,e.action,e.note,e.actor_id,e.created_at FROM studio_events"
                 + " e JOIN studio_revisions r ON r.id=e.revision_id WHERE e.project_id=? AND"
                 + " r.item_key=? AND e.action IN"
-                + " ('APPROVE','REJECT','REQUEST_CHANGES','WITHDRAW_APPROVAL','AI_UPLOAD','COMMENT')"
+                + " ('APPROVE','AUTO_APPROVE','REJECT','REQUEST_CHANGES','WITHDRAW_APPROVAL','AI_UPLOAD','COMMENT')"
                 + " ORDER BY e.id DESC LIMIT 100",
             studio.projectId(),
             workId));
@@ -426,7 +447,7 @@ public class StudioAiService {
         "replayed",
         replay,
         "note",
-        "검수 보고서는 승인이 아닙니다. 승인·공개는 사람 감독이 제작소 화면에서 결정합니다.");
+        "검수 보고서는 승인이 아니며 승인본을 바꾸지 않습니다. 승인 해제·되돌리기는 사람이 제작소 화면에서 합니다.");
   }
 
   static void validate(Issue issue) {
@@ -729,7 +750,7 @@ public class StudioAiService {
         "replayed",
         replay,
         "note",
-        "서버가 저장 bytes의 SHA-256과 형식을 확인한 뒤 새 버전으로 등록했습니다. 기존 파일·버전·승인은 바뀌지 않습니다.");
+        "서버가 저장 bytes의 SHA-256과 형식을 확인한 뒤 새 버전으로 등록했습니다. 새 버전이 바로 승인본이 됩니다(내신 제작 프로젝트 제외). 기존 파일·버전은 바뀌지 않습니다.");
   }
 
   private static String origin(Connector connector) {
