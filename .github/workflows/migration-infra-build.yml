@@ -27,6 +27,7 @@ on:
           - readonly-setup
           - admissions-diag
           - a1-precheck
+          - a1-rehearsal
           - studio-postdeploy-diag
           - rds-protect
           - snapshot-role-setup
@@ -52,7 +53,7 @@ on:
           - alb-https
           - smoke
       confirm:
-        description: '확인 문자열: p2-cutover=CUTOVER-20261018, rds-protect=PROTECT-f2r-db-202610181331, predeploy-snapshot=SNAPSHOT-<실행 커밋 앞 8자리>'
+        description: '확인 문자열: p2-cutover=CUTOVER-20261018, rds-protect=PROTECT-f2r-db-202610181331, predeploy-snapshot=SNAPSHOT-<실행 커밋 앞 8자리>, a1-rehearsal=REHEARSE-8083'
         required: false
         default: ''
       db_snapshot:
@@ -722,6 +723,28 @@ jobs:
             python3 scripts/operations/a1-aws-precheck.py
           }
 
+          # 멈춤 없는 배포 연습: 두 번째 앱을 8083에 손님 없이 켰다가 끈다(scripts/operations/a1-rehearsal.sh).
+          # ALB·보안 그룹·운영 앱은 바꾸지 않는다. 원장 승인 뒤 확인 문자열(confirm=REHEARSE-8083)로만 실행한다.
+          step_a1_rehearsal() {
+            local ACCOUNT IID CID S i
+            [ "${CONFIRM:-}" = REHEARSE-8083 ] || { echo "confirm 값이 REHEARSE-8083 이 아닙니다 — 실행하지 않음"; exit 1; }
+            ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+            [ "$ACCOUNT" = "425805163960" ] || { echo wrong-account; exit 1; }
+            IID=$(get_instance); need f2r-app "$IID"
+            [[ "$IID" != *$'\t'* && "$IID" != *' '* ]] || { echo ambiguous-instance; exit 1; }
+            CID=$(aws ssm send-command --instance-ids "$IID" --document-name AWS-RunShellScript --parameters "$(jq -cn \
+              --arg run "$(base64 -w0 scripts/operations/a1-rehearsal.sh)" --arg pre "$(base64 -w0 scripts/operations/a1-precheck.py)" \
+              '{commands:["umask 077; D=$(mktemp -d); trap \"rm -rf $D\" EXIT; echo \($run) | base64 -d > $D/run.sh; echo \($pre) | base64 -d > $D/pre.py; A1_REHEARSAL_RUN=1 A1_PRECHECK_PY=$D/pre.py bash $D/run.sh"]}')" --query Command.CommandId --output text)
+            for i in $(seq 60); do
+              sleep 10
+              S=$(aws ssm get-command-invocation --command-id "$CID" --instance-id "$IID" --query Status --output text)
+              case "$S" in Pending|InProgress|Delayed) ;; *) break ;; esac
+            done
+            echo "status=$S"
+            aws ssm get-command-invocation --command-id "$CID" --instance-id "$IID" --query StandardOutputContent --output text
+            [ "$S" = Success ]
+          }
+
           # 읽기 전용 진단 기반(#875)을 저장소 JSON 그대로 만든다: 고정 SSM 문서 F2R-ReadOnlyStatus와
           # 별도 역할 github-actions-f2r-readonly. 배포 역할(github-actions-f2r-deploy)은 건드리지 않는다. 비밀값 없음.
           step_readonly_setup() {
@@ -772,6 +795,7 @@ jobs:
             readonly-setup) step_readonly_setup ;;
             admissions-diag) step_admissions_diag ;;
             a1-precheck) step_a1_precheck ;;
+            a1-rehearsal) step_a1_rehearsal ;;
             studio-postdeploy-diag) step_studio_postdeploy_diag ;;
             rds-protect) step_rds_protect ;;
             snapshot-role-setup) step_snapshot_role_setup ;;
