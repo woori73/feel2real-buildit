@@ -40,6 +40,28 @@ class HighMathControllerTest {
         "/study/high/math/explog/answer.pdf", "/study/high/math/explog/again.pdf");
     assertThat(links.subList(3, 30)).allSatisfy(h -> assertThat(h).startsWith("/wiki/high-math/"));
     assertThat(page.select(".look")).hasSize(1);
+    assertThat(page.select("a.vd").eachAttr("href")).containsExactly("/study/high/math/explog/video", "/wiki/high-math/trig/video");
+  }
+
+  @Test
+  @DisplayName("given 전략 영상이 있는 단원 when 보는 화면을 그리면 then 영상, 첫 그림, 세 자료가 있고 영상 없는 단원은 404")
+  void rendersStrategyVideo() throws IOException {
+    for (String code : HighMathController.VIDEOS) {
+      // given
+      var model = new ExtendedModelMap();
+      // when
+      var page = ZeroMathControllerTest.render(controller.watch(code, model), model);
+      // then
+      String base = ("explog".equals(code) ? "/study/high/math/" : "/wiki/high-math/") + code;
+      assertThat(page.select("video").attr("src")).isEqualTo(base + "/video.mp4");
+      assertThat(new org.springframework.core.io.ClassPathResource("static" + page.select("video").attr("poster")).exists()).isTrue();
+      assertThat(page.select(".dl a").eachAttr("href")).containsExactly(base + "/question.pdf", base + "/answer.pdf", base + "/again.pdf");
+      assertThat(controller.video(code).getBody().contentLength()).isGreaterThan(1_000_000);
+    }
+    assertThat(controller.freeWatch(new ExtendedModelMap())).isEqualTo("public/study/high_watch");
+    assertThat(controller.freeVideo().getBody()).isEqualTo(controller.video("explog").getBody());
+    assertThatThrownBy(() -> controller.video("seq")).isInstanceOfSatisfying(ResponseStatusException.class,
+        e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
   }
 
   @Test

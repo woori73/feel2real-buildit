@@ -42,6 +42,8 @@ journalctl() { case "$1" in *green*) printf '%s\n' "$GREEN_LOG" ;; *) printf '%s
 http_code() { echo "$BLUE_CODE"; }
 curl() { echo "200 0.010"; }
 port_free() { [ "$PORT_USED" = 0 ]; }
+# given 소수·정수·빈 값으로 답하는 DB / when 접속 수를 읽으면 / then 정수나 빈 값이다
+for v in 12.0:12 18:18 None:; do printf 'def database():\n    return {"app_connections": %s}\n' "${v%%:*}" > "$T/pre.py"; check "db connections ${v%%:*}" "${v#*:}" "$(A1_PRECHECK_PY="$T/pre.py" db_connections)"; done
 db_connections() { echo "$CONN"; }
 available_mb() { echo "$MEM"; }
 REAL_SLEEP=$(command -v sleep); sleep() { "$REAL_SLEEP" 0.05; }

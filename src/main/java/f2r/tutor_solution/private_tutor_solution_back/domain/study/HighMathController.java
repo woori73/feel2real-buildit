@@ -1,14 +1,10 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.study;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import org.springframework.core.io.ClassPathResource;
+import java.util.Set;
 import org.springframework.core.io.Resource;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -28,11 +24,17 @@ public class HighMathController {
     public String base() {
       return (FREE.equals(code) ? "/study/high/math/" : "/wiki/high-math/") + code + "/";
     }
+
+    public boolean hasVideo() {
+      return VIDEOS.contains(code);
+    }
   }
 
   public record Group(String name, List<Unit> units) {}
 
   static final String FREE = "explog";
+  /** 전략 영상이 있는 단원. 파일은 {@code resources/highmath/{단원}.mp4}, 첫 그림은 {@code images/high/math-v-{단원}.webp}. */
+  static final Set<String> VIDEOS = Set.of(FREE, "trig");
   static final Map<String, String> KINDS = Map.of("question", "문제지", "answer", "해설지", "again", "비슷한 문제");
   static final List<Group> GROUPS = List.of(
       new Group("대수", List.of(new Unit(FREE, "지수함수와 로그함수"), new Unit("trig", "삼각함수"), new Unit("seq", "수열"))),
@@ -57,15 +59,46 @@ public class HighMathController {
     return file(unit, kind);
   }
 
-  private static ResponseEntity<Resource> file(String code, String kind) {
-    Unit unit = GROUPS.stream().flatMap(g -> g.units().stream()).filter(u -> u.code().equals(code)).findFirst()
+  @GetMapping("/study/high/math/" + FREE + "/video")
+  public String freeWatch(Model model) {
+    return watch(FREE, model);
+  }
+
+  @GetMapping("/study/high/math/" + FREE + "/video.mp4")
+  public ResponseEntity<Resource> freeVideo() {
+    return video(FREE);
+  }
+
+  @GetMapping("/wiki/high-math/{unit}/video")
+  public String watch(@PathVariable("unit") String code, Model model) {
+    Unit unit = videoUnit(code);
+    var files = List.of(new WatchPage.Link("문제지", unit.base() + "question.pdf"),
+        new WatchPage.Link("해설지", unit.base() + "answer.pdf"), new WatchPage.Link("비슷한 문제", unit.base() + "again.pdf"));
+    return WatchPage.show(model, unit.name() + " 전략 영상", unit.base() + "video.mp4", "/images/high/math-v-" + code + ".webp",
+        files, new WatchPage.Link("← 모든 단원 보기", "/study/high/math"), null);
+  }
+
+  @GetMapping("/wiki/high-math/{unit}/video.mp4")
+  public ResponseEntity<Resource> video(@PathVariable("unit") String code) {
+    return WatchPage.video("highmath/" + videoUnit(code).code() + ".mp4");
+  }
+
+  private static Unit videoUnit(String code) {
+    Unit unit = unit(code);
+    if (!unit.hasVideo()) throw notFound();
+    return unit;
+  }
+
+  private static Unit unit(String code) {
+    return GROUPS.stream().flatMap(g -> g.units().stream()).filter(u -> u.code().equals(code)).findFirst()
         .orElseThrow(HighMathController::notFound);
+  }
+
+  private static ResponseEntity<Resource> file(String code, String kind) {
+    Unit unit = unit(code);
     if (!KINDS.containsKey(kind)) throw notFound();
     String name = "고3 수학 " + unit.name() + " " + KINDS.get(kind) + ".pdf";
-    return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
-        .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build().toString())
-        .body(new ClassPathResource("highmath/" + code + "-" + kind + ".pdf"));
+    return WatchPage.pdf("highmath/" + code + "-" + kind + ".pdf", name);
   }
 
   private static ResponseStatusException notFound() {

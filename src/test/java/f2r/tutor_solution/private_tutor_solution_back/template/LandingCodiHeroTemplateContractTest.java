@@ -244,8 +244,26 @@ class LandingCodiHeroTemplateContractTest {
     // then
     assertThat(html.indexOf("id=\"high-math\"")).isGreaterThan(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\""));
     assertThat(math.text()).contains("고3 수학 대단원 마무리", "무료", "첫 단원은 로그인 없이, 나머지는 로그인하면 받습니다.").doesNotContain("포인트");
-    assertThat(math.select("a.fr-btn").eachAttr("href")).containsExactly("/study/high/math#first", "/study/high/math");
+    assertThat(math.select("a.fr-btn").eachAttr("href")).containsExactly("/study/high/math#first", "/study/high/math", "/study/high/math/explog/video");
     assertThat(math.select("img").eachAttr("src")).isNotEmpty()
+        .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
+  }
+
+  @Test
+  @DisplayName("given 처음부터 수학 칸(2026-12-30 원장 「시안 자리대로 올리세요」) when 고등 강의를 보면 then 국어 뒤, 고3 수학 앞에 나오고 시작 확인과 커리큘럼으로 이어진다")
+  void givenHighZero_whenRead_thenBeforeHighMath() throws IOException {
+    // given
+    var high = Jsoup.parse(read("templates/public/landing_codi.html")).select("#high");
+    var list = Jsoup.parse(read("templates/public/study/high_zero.html"));
+    // when
+    String html = high.html();
+    var zero = high.select("#high-zero");
+    // then
+    assertThat(html.indexOf("id=\"high-zero\"")).isGreaterThan(html.indexOf("id=\"high-korean\"")).isLessThan(html.indexOf("id=\"high-math\""));
+    assertThat(zero.text()).contains("처음부터 수학", "1단계 무료", "1회는 로그인 없이 봅니다.").doesNotContain("포인트");
+    assertThat(zero.select("a").eachAttr("href")).containsExactly("/study/high/zero#start", "/study/high/zero#plan", "/study/high/zero/1");
+    assertThat(list.select("#start, #plan, #lessons")).hasSize(3);
+    assertThat(zero.select("img").eachAttr("src")).hasSize(2)
         .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
   }
 

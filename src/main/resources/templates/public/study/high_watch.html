@@ -1,0 +1,6 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title th:text="${title + ' | F2R'}"></title><link rel="stylesheet" href="/css/weekly_qr.css">
+<style>video{display:block;height:auto;width:min(100%,calc((100svh - 190px)*9/16),440px);min-width:240px;margin:0 auto;aspect-ratio:9/16;border-radius:16px;background:#0a0d1c}.dl{flex-wrap:wrap;margin:14px 0 8px}.dl a{padding:0 12px;white-space:nowrap}.nx{display:flex;justify-content:space-between;gap:10px}.nx a{display:inline-flex;align-items:center;min-height:44px;color:#27459f;font-weight:700}</style></head><body>
+<header><a class="logo" href="/"><img src="/img/F2R_logo_pure.svg" alt="F2R" width="34" height="34"><span>Feel to Real</span></a><h1 th:text="${title}"></h1></header>
+<main><video controls playsinline preload="metadata" width="1080" height="1920" th:src="${video}" th:poster="${poster}" th:aria-label="${title + ' 영상'}"></video>
+<div class="dl"><a th:each="f : ${files}" th:href="${f.href()}" th:text="${f.name()}"></a></div>
+<div class="nx"><a th:href="${back.href()}" th:text="${back.name()}"></a><a th:if="${next}" th:href="${next.href()}" th:text="${next.name()}"></a></div></main></body></html>
