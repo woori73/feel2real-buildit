@@ -107,7 +107,7 @@ class FuturesPaperTest {
         // when
         var t=FuturesPaperBook.total(rows);
         // then
-        assertThat(t.days()).isEqualTo(3);
+        assertThat(t.days()).isEqualTo(1);   // 같은 날짜 세 줄은 하루
         assertThat(t.trades()).isEqualTo(2);
         assertThat(t.wins()).isEqualTo(1);
         assertThat(t.won()).isEqualTo(220_000L-530_000L);
@@ -128,8 +128,8 @@ class FuturesPaperTest {
         for(int i=0;i<20;i++)csv.add("2027-01-05,08"+(45+i<60?(45+i)+"00":"5900")+","+(100+i)+","+(101+i)+","+(100+i)+","+(101+i)+",1");
         // when 시작일 전날과 시작일 뒤를 적는다
         var book=new FuturesPaperBook(db,storage);
-        book.record(LocalDate.of(2027,1,3),csv,List.of(),null);
-        book.record(LocalDate.of(2027,1,5),csv,List.of(),null);
+        book.record(LocalDate.of(2027,1,3),csv,List.of(),null,List.of());
+        book.record(LocalDate.of(2027,1,5),csv,List.of(),null,List.of());
         // then 시작일 뒤 하루만 저장한다
         assertThat(org.mockito.Mockito.mockingDetails(db).getInvocations().stream().filter(x->x.getMethod().getName().equals("update"))).hasSize(1);
     }
@@ -138,6 +138,73 @@ class FuturesPaperTest {
         r.put("rule_name","시험");r.put("trade_date",java.sql.Date.valueOf(LocalDate.of(2027,1,4)));r.put("side",side);
         r.put("points",new java.math.BigDecimal(points));r.put("book_points",book==null?null:new java.math.BigDecimal(book));
         return r;
+    }
+
+    /** 1분봉 80개. 앞의 40분은 100과 100.1을 오가고 그 뒤는 closes를 따라간다. */
+    private static List<Minute> flatThen(double... closes) {
+        List<Minute> out=new ArrayList<>();
+        double before=100;
+        for(int i=0;i<80;i++) {
+            double c=i<40?100+(i%2)*.1:closes[Math.min(i-40,closes.length-1)];
+            out.add(new Minute(LocalTime.of(8,45).plusMinutes(i),before,Math.max(before,c),Math.min(before,c),c));
+            before=c;
+        }
+        return out;
+    }
+    private static final String BOLL="\"type\":\"BOLL\",\"step\":1,\"lookback\":5,\"lean\":1.5,\"range\":2,\"side\":1,\"stop\":3,\"hold\":60";
+
+    @Test
+    void 밴드를_뚫으면_따라가고_평균선을_되넘으면_나오며_하루에_여러_번_한다() {
+        // given 09:25에 101로 뚫고 올라 104까지 갔다가 100으로 내려온 뒤 96까지 뚫고 내려간다
+        var r=rule(BOLL);
+        // when
+        var all=FuturesPaper.runAll(r,flatThen(101,102,103,104,102,100,100,100,100,100,99,98,97,96),List.of(),null,List.of(),null);
+        // then 첫 거래는 뚫은 다음 봉에 사서 평균선 아래로 마감한 다음 봉에 판다
+        var first=all.stream().filter(t->t.entryAt().equals(LocalTime.of(9,26))).findFirst().orElseThrow();
+        assertThat(first.side()).isEqualTo(1);
+        assertThat(first.reason()).isEqualTo("평균선");
+        assertThat(all).anyMatch(t->t.side()==-1&&t.points()>0);
+        for(int i=1;i<all.size();i++)assertThat(all.get(i).entryAt()).isAfterOrEqualTo(all.get(i-1).exitAt());
+    }
+
+    @Test
+    void 전날_봉이_있으면_개장_직후부터_밴드를_쓴다() {
+        // given 전날은 잔잔했고 오늘은 첫 봉들부터 오른다
+        var r=rule(BOLL);
+        var today=bars(100,100,101,102,103,104);
+        // when
+        var with=FuturesPaper.runAll(r,today,List.of(),null,flatThen(100),null);
+        var without=FuturesPaper.runAll(r,today.subList(0,30),List.of(),null,List.of(),null);
+        // then
+        assertThat(with.getFirst().entryAt()).isEqualTo(LocalTime.of(8,48));
+        assertThat(without.getFirst().side()).isZero();
+    }
+
+    @Test
+    void 방향_참고_규칙은_방향이_맞고_벽까지_남았을_때만_들어간다() {
+        // given 위로 뚫는 날, 벽까지 5P 넘게 남아야 하는 규칙
+        var r=rule(BOLL+",\"guide\":true,\"rise\":5");
+        var b=flatThen(101,102,103,104);
+        var day=LocalDate.of(2027,1,5);
+        // when / then 방향이 위이고 벽이 멀거나 이미 넘었으면 들어간다
+        for(var ok:List.of(new FuturesPaper.Guide(day,90,110,1),new FuturesPaper.Guide(day,90,110,0),new FuturesPaper.Guide(day,90,99,0)))
+            assertThat(FuturesPaper.runAll(r,b,List.of(),null,List.of(),ok)).anyMatch(t->t.side()==1&&t.entryAt().equals(LocalTime.of(9,26)));
+        // 방향이 아래이거나 벽이 가깝거나 자료가 없으면 들어가지 않는다
+        for(var no:List.of(new FuturesPaper.Guide(day,90,110,-1),new FuturesPaper.Guide(day,90,104,0)))
+            assertThat(FuturesPaper.runAll(r,b,List.of(),null,List.of(),no)).noneMatch(t->t.side()==1&&t.entryAt().equals(LocalTime.of(9,26)));
+        assertThat(FuturesPaper.runAll(r,b,List.of(),null,List.of(),null).getFirst().reason()).isEqualTo("방향 자료 없음");
+    }
+
+    @Test
+    void 방향은_그날까지의_가장_최근_것을_쓰고_이레가_넘으면_버린다() {
+        // given
+        byte[] file="{\"format\":\"f2r-direction/1\",\"days\":[{\"from\":\"2027-01-04\",\"low\":90,\"high\":110},{\"from\":\"2027-01-06\",\"low\":95,\"high\":115,\"side\":1}]}".getBytes(StandardCharsets.UTF_8);
+        // when / then
+        assertThat(FuturesPaper.guide(file,LocalDate.of(2027,1,5)).high()).isEqualTo(110);
+        assertThat(FuturesPaper.guide(file,LocalDate.of(2027,1,13)).side()).isEqualTo(1);
+        assertThat(FuturesPaper.guide(file,LocalDate.of(2027,1,14))).isNull();
+        assertThat(FuturesPaper.guide(file,LocalDate.of(2027,1,3))).isNull();
+        assertThatThrownBy(()->FuturesPaper.guide("{\"format\":\"f2r-direction/1\",\"days\":[{\"from\":\"2027-01-04\",\"low\":9,\"high\":1}]}".getBytes(),LocalDate.of(2027,1,5))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
