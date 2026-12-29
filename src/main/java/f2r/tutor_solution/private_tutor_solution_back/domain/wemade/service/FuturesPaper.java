@@ -61,22 +61,29 @@ final class FuturesPaper {
         return "CLOCK".equals(rule.type())?clock(rule,bars,quotes):breakout(rule,bars,quotes);
     }
 
-    private static Trade gap(Rule rule,List<Minute> b,List<Quote> q,Double before) {
-        if(before==null)return new Trade(0,null,0,null,0,"전일 종가 없음",null,null);
+    /** 갭 규칙의 첫 신호 봉. far는 그때까지 시가에서 가장 멀리 간 값. 없으면 null. */
+    record Signal(int bar,int side,double far) {}
+    static Signal gapSignal(Rule rule,List<Minute> b,double before) {
         double open=b.getFirst().open(), far=open;
-        if(Math.abs(before-open)<1e-9)return NONE;
+        if(Math.abs(before-open)<1e-9)return null;
         int s=before>open?1:-1;
         for(int i=0;i<Math.min(rule.range(),b.size());i++) {
             var m=b.get(i);
             far=s>0?Math.min(far,m.low()):Math.max(far,m.high());
             if(i==0||s*(open-far)<rule.rise()-1e-6)continue;
             var last=b.get(i-1);
-            if(s*(m.close()-(s>0?last.high():last.low()))<=1e-9)continue;
-            int start=i+1+rule.delay();
-            if(start+rule.hold()>b.size()||s*(b.get(start).open()-far)<=1e-9)return NONE;
-            return hold(rule,b,q,start,s*rule.side());
+            if(s*(m.close()-(s>0?last.high():last.low()))>1e-9)return new Signal(i,s,far);
         }
-        return NONE;
+        return null;
+    }
+
+    private static Trade gap(Rule rule,List<Minute> b,List<Quote> q,Double before) {
+        if(before==null)return new Trade(0,null,0,null,0,"전일 종가 없음",null,null);
+        var x=gapSignal(rule,b,before);
+        if(x==null)return NONE;
+        int start=x.bar()+1+rule.delay();
+        if(start+rule.hold()>b.size()||x.side()*(b.get(start).open()-x.far())<=1e-9)return NONE;
+        return hold(rule,b,q,start,x.side()*rule.side());
     }
 
     private static Trade clock(Rule rule,List<Minute> b,List<Quote> q) {

@@ -57,4 +57,18 @@ class KospiFuturesCollectorTest {
         verify(archive,times(2)).save(eq(DAY),eq("bars"),eq("A01612"),any());
         assertThat(Files.list(dir.resolve("f"))).hasSize(1);
     }
+
+    @Test
+    void 장중에는_끝난_봉만_쓰고_하나라도_비면_쓰지_않는다() throws Exception {
+        // given 08:50까지 왔고 08:50 봉은 아직 만들어지는 중이다
+        var collector=new KospiFuturesCollector(kis,archive,mock(FuturesPaperBook.class),dir.resolve("f").toString(),"","");
+        when(kis.futuresMinutePage(anyString(),anyString(),anyString())).thenReturn(Optional.of(page(LocalTime.of(8,45),LocalTime.of(8,50))));
+        // when
+        var bars=collector.finished(DAY,"A01612",LocalTime.of(8,50));
+        var missing=collector.finished(DAY,"A01612",LocalTime.of(8,53));
+        // then
+        assertThat(bars).hasSize(5);
+        assertThat(bars.getLast().time()).isEqualTo(LocalTime.of(8,49));
+        assertThat(missing).isEmpty();
+    }
 }
