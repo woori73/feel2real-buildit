@@ -54,7 +54,7 @@ def draw_xy(f):
     for t in ticks(x0, x1, sx):
         if inside and abs(t) < 1e-9: continue
         x, y = px(t), py(ax) + 15
-        if any(abs(a - x) < 7 and abs(b - y + 4) < 9 for a, b in pts): x -= 10
+        if any(abs(a - x) < 7 and abs(b - y + 4) < 9 for a, b in pts): x += 9
         names.append((x, y, num(t), 11, "middle", ""))
     names += [(px(ay) - 6, py(t) + 4, num(t), 11, "end", "") for t in ticks(y0, y1, sy) if not (inside and abs(t) < 1e-9)]
     if inside: names.append((px(ay) - 8, py(ax) + 13, "O", 11, "end", 'font-style="italic"'))
