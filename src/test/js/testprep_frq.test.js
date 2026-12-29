@@ -48,3 +48,12 @@ test('given 항목별 채점 when 보여 주면 then 1점과 0점이 구별된�
   assert.match(html, /is-lost"><b>\(b\) 0점/);
   assert.ok(!html.includes('<까닭>'));
 });
+
+test('given 글로만 답하는 시험 when 답 칸을 그리면 then 그래프 판 없이 큰 글 칸과 사진 올리기가 있다', () => {
+  // given / when
+  const writing = F.html(true), graph = F.html();
+  // then
+  assert.ok(writing.includes('answer-frq-long') && writing.includes('data-frq-file'));
+  assert.ok(!writing.includes('data-frq-add') && !writing.includes('data-frq-boards'));
+  assert.ok(graph.includes('data-frq-add') && graph.includes('data-frq-boards'));
+});

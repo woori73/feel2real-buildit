@@ -15,14 +15,14 @@ def mc_row(c, pre, x):
     return "(@ap, 'MC', " + ", ".join([q(f"AP_{c}_MC"), q(x["prompt"]), q(body), "'NONE'", q(json.dumps(x["choices"], ensure_ascii=False)), q(x["answer"]), "1",
         q(explain(x)), str(x["no"]), q(json.dumps(help_json, ensure_ascii=False))]) + ")"
 
-def frq_row(c, pre, x):
+def frq_row(c, pre, x, mc=42):
     # 표는 자료 칸에서만 표로 그려지므로, (a) 앞의 상황 설명을 자료 칸으로 옮긴다
     lead, asks = x["prompt"].split("\n(a)", 1)
     body = "\n\n".join([lead, *([image(x["figure"], f"{pre}_frq{x['no']}.svg")] if x.get("figure") else [])])
     graphs = [image(f, f"{pre}_frq{x['no']}_key{i + 1}.svg") for i, f in enumerate(x.get("sample_figures") or [])]
     rubric = [f"{r['part']} [1점] {r['point']} — {r['ko']}".replace("\n", " ") for r in x["rubric"]]
     text = "\n\n".join([x["guide"], "채점 기준\n" + "\n".join(rubric), "만점 답안\n" + x["sample"], *graphs, "답안 해설\n" + x["sample_notes"], "해석\n" + x["translation"]])
-    return "(@ap, 'ESSAY', " + ", ".join([q(f"AP_{c}_FRQ"), q(re.sub(r"\n(?=\([b-h]\) )", "\n\n", "(a)" + asks)), q(body), "'NONE'", "NULL", "NULL", "0", q(text), str(42 + x["no"]), "NULL"]) + ")"
+    return "(@ap, 'ESSAY', " + ", ".join([q(f"AP_{c}_FRQ"), q(re.sub(r"\n(?=\([b-h]\) )", "\n\n", "(a)" + asks)), q(body), "'NONE'", "NULL", "NULL", "0", q(text), str(mc + x["no"]), "NULL"]) + ")"
 
 def build(no, mc, frq):
     if mc["course"] != frq["course"]: raise SystemExit("과목이 다릅니다")

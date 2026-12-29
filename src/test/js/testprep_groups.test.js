@@ -388,7 +388,7 @@ async function bootRun(attempt, storage) {
     querySelector(sel) { return sel === '[data-tts]' && this.innerHTML.includes('data-tts') ? el('tts-button') : null; }
   });
   const ctx = {
-    document: { cookie: '', body: { appendChild() {} }, addEventListener() {}, getElementById: id => (PAGE_IDS.includes(id) ? el(id) : null), createElement: () => el('created'), querySelectorAll: () => [] },
+    document: { cookie: '', body: { appendChild() {} }, addEventListener() {}, getElementById: id => (PAGE_IDS.includes(id) ? el(id) : null), createElement: () => el('created'), querySelectorAll: () => [], createTreeWalker: () => ({ nextNode: () => false }) },
     location: { pathname: '/testprep/run', search: '?attempt=' + attempt.attemptId, protocol: 'https:' },
     fetch: async () => ({ ok: false, status: 401 }),
     addEventListener() {}, setInterval: () => 0, clearInterval() {}, setTimeout, clearTimeout,
