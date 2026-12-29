@@ -136,4 +136,17 @@ class KospiFuturesCollectorTest {
         assertThat(both.days()).extracting(KospiFuturesCollector.ChartDay::date).containsExactly(old,fresh);
         assertThat(one.days()).extracting(KospiFuturesCollector.ChartDay::date).containsExactly(fresh);
     }
+
+    @Test
+    void 마감_동시호가는_하루의_마지막_봉에_들어가도록_앞_분에_붙인다() {
+        // given 15:34까지 이어지고 15:45에 마감가가 하나 있는 날과, 빈틈 없이 끝난 날
+        String head="date_kst,exchange_hhmmss,open,high,low,close,volume",a="2026-12-29,153300,801,802,800,801.2,5",b="2026-12-29,153400,801,802,801,801.55,6";
+        // when
+        var day=KospiFuturesCollector.withClose(java.util.List.of(head,a,b,"2026-12-29,154500,802.45,802.45,802.45,802.45,3210"));
+        var expiry=KospiFuturesCollector.withClose(java.util.List.of(head,a,b));
+        // then
+        assertThat(day).hasSize(3);
+        assertThat(day.getLast()).isEqualTo(new FuturesPaper.Minute(LocalTime.of(15,44),802.45,802.45,802.45,802.45,3210));
+        assertThat(expiry).hasSize(2);
+    }
 }

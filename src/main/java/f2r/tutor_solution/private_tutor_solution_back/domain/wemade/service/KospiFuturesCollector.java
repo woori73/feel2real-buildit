@@ -204,9 +204,18 @@ public class KospiFuturesCollector {
         for(LocalDate d=today;d.isAfter(today.minusDays(10+days*2L))&&out.size()<days;d=d.minusDays(1)) {
             var bars=rows(d,"bars");
             if(bars.size()<2)continue;
-            out.addFirst(chartDay(d,FuturesPaper.minutes(bars)));
+            out.addFirst(chartDay(d,withClose(bars)));
         }
         return new Chart(List.copyOf(out),open);
+    }
+    /** 마감 동시호가(15:45)를 바로 앞 분에 붙인다. 증권사 차트처럼 하루의 마지막 봉에 들어가게 하려는 것이다. */
+    static List<FuturesPaper.Minute> withClose(List<String> csv) {
+        var bars=FuturesPaper.minutes(csv);
+        if(bars.size()==csv.size()-2) {
+            var c=FuturesPaper.minutes(List.of(csv.getFirst(),csv.getLast())).getFirst();
+            bars.add(new FuturesPaper.Minute(c.time().minusMinutes(1),c.open(),c.high(),c.low(),c.close(),c.volume()));
+        }
+        return bars;
     }
     private static ChartDay chartDay(LocalDate d,List<FuturesPaper.Minute> bars) {
         LocalTime start=session(d).start();

@@ -21,7 +21,7 @@
       layout: { background: { color: css('--card') }, textColor: css('--soft'), fontSize: 13, attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: css('--line') } },
       rightPriceScale: { borderVisible: false }, crosshair: { mode: 0 },
-      localization: { timeFormatter: t => dayText(t) + ' ' + clock(t), },
+      localization: { timeFormatter: t => dayText(t) + ' ' + clock(t) + '~' + clock(t + step * 60) },
       timeScale: { borderVisible: false, timeVisible: true, rightOffset: 3, tickMarkFormatter: (t, kind) => kind < 3 ? dayText(t) : clock(t) }
     });
     const line = (color, width, style) => chart.addSeries(L.LineSeries, { color, lineWidth: width, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.05 } });
@@ -34,6 +34,7 @@
     parts.rsi = chart.addSeries(L.LineSeries, { color: css('--ink'), lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
       autoscaleInfoProvider: () => ({ priceRange: { minValue: 10, maxValue: 90 } }) }, 2);
     for (const v of [70, 30]) parts.rsi.createPriceLine({ price: v, color: css('--mid'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    parts.price.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
     chart.panes().forEach((p, i) => p.setStretchFactor([6, 1.6, 1.4][i]));
     parts.marks = L.createSeriesMarkers(parts.price, []);
     parts.slants = [];
@@ -61,7 +62,7 @@
     const open = today.bars[0][1], last = today.bars[today.bars.length - 1][4];
     if (parts.open) parts.price.removePriceLine(parts.open);
     parts.open = parts.price.createPriceLine({ price: open, color: css('--soft'), lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: '시가' });
-    if (first) { first = false; chart.timeScale().setVisibleLogicalRange({ from: list.length - Math.min(90, Math.max(40, $('fcChart').clientWidth / 8)), to: list.length + 2 }); }
+    if (first) { first = false; chart.timeScale().setVisibleLogicalRange({ from: list.length - Math.min(90, Math.max(65, $('fcChart').clientWidth / 8)), to: list.length + 2 }); }
 
     $('fcSteps').replaceChildren(...STEPS.map(s => {
       const st = M.state(all[s]), b = document.createElement('button');
