@@ -55,7 +55,8 @@ def check_mc(d):
         if not 1 <= len(q["vocab"]) <= 4 or any(len(v) != 2 for v in q["vocab"]): e.append(f"{n}: 낱말 1~4개, [영어, 뜻]")
         text = " ".join([q.get("body") or "", q["prompt"], *ch]).lower()
         for v in q["vocab"]:
-            if v[0].lower() not in text: e.append(f"{n}: 문항에 없는 낱말 {v[0]}")
+            # 수식 낱말은 긴 수식의 한 부분이어도 된다
+            if v[0].lower() not in text and re.sub(r"^\\\(|\\\)$", "", v[0]).lower() not in text: e.append(f"{n}: 문항에 없는 낱말 {v[0]}")
         for k in ("body", "prompt", "evidence", "solution", "translation", "strategy"): formula(q.get(k) or "", f"{n} {k}", e)
         for i, s in enumerate(ch): formula(s, f"{n} 보기 {LETTERS[i]}", e)
         for k, s in w.items(): formula(s, f"{n} 오답 {k}", e)

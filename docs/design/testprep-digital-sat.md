@@ -203,3 +203,10 @@
 - 채점: 해설의 `(a)(i) [1점] …` 줄을 기준으로 항목마다 0점·1점을 매기고 까닭을 적는다(`ApFrq`·`ToeflGrader.gradeFrq`). 글과 그림을 함께 본다.
 - 문항 제작: `ops/testprep-ap/GUIDE_AP_ECON.md` → `check_ap_econ.py` → 감수 → `build_ap_econ_sql.py`.
 - 세트: `TP-AP-MICRO-01`(V1335, [검수 기록](testprep-ap-micro01-review.md)), `TP-AP-MACRO-01`(V1336, [검수 기록](testprep-ap-macro01-review.md)).
+
+### 11-2. AP 미적분 AB·BC
+
+- 실제 형식(2027년 5월): 객관식 42문항 100분(1~29번 계산기 없이 62분, 30~42번 계산기 38분) + 서술형 6문항 90분(1~2번 계산기 30분, 3~6번 계산기 없이 60분). 객관식 50%, 서술형 50%.
+- 화면: 문항 머리에 「계산기 사용 / 계산기 없이」를 적는다. 수식은 `\(…\)`를 KaTeX로 그리고, 수식 안의 지수·아래첨자는 `sat_rich.js`가 건드리지 않는다.
+- 문항 제작: `ops/testprep-ap/GUIDE_AP_CALC.md` → `check_ap_calc.py` → 감수 → `build_ap_calc_sql.py`.
+- 세트: `TP-AP-CALCAB-01`(V1337), `TP-AP-CALCBC-01`(V1338), [검수 기록](testprep-ap-calc01-review.md).

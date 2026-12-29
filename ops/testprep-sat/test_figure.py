@@ -21,6 +21,14 @@ class FigureTest(unittest.TestCase):
         self.assertIn(">x</text>", svg(plain)); self.assertIn(">y</text>", svg(plain))
         self.assertNotIn(">x</text>", svg(named)); self.assertNotIn(">y</text>", svg(named))
 
+    def test_short_axis_names_stay_upright(self):
+        # given 변수 하나로 된 축 이름
+        f = {"type": "xy", "x": [0, 4, 1], "y": [0, 4, 1], "xlabel": "t", "ylabel": "f'", "items": [{"fn": "x"}]}
+        # when
+        out = svg(f)
+        # then
+        self.assertIn(">t</text>", out); self.assertNotIn("rotate(-90)", out)
+
     def test_rejects_code_and_points_outside(self):
         # given
         outside = {"type": "xy", "x": [0, 4, 1], "y": [0, 4, 1], "items": [{"points": [[9, 9]]}]}

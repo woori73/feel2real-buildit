@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from build_ap_calc_sql import frq_row, mc_row
 
 class RowTest(unittest.TestCase):
@@ -21,5 +22,16 @@ class RowTest(unittest.TestCase):
         # then
         self.assertLess(row.index("(a) First."), row.index("A tank drains."))
         self.assertIn("(a) [1점] Gives it — 쓴다", row); self.assertIn(", 43, NULL)", row)
+
+    def test_frq_row_puts_sample_graph_after_the_answer(self):
+        # given 기울기장을 그리는 서술형과 모범 그림
+        x = {"no": 3, "prompt": "Lead.\n(a) Sketch.", "guide": "안내", "sample": "See the graph.", "sample_figures": [{"type": "xy"}],
+             "sample_notes": "해설", "translation": "해석", "rubric": []}
+        # when
+        with patch("build_ap_calc_sql.image", side_effect=lambda f, name: f"[[{name}]]"):
+            row = frq_row("CALCAB", "ap_calcab01", x)
+        # then
+        self.assertLess(row.index("See the graph."), row.index("[[ap_calcab01_frq3_key1.svg]]"))
+        self.assertLess(row.index("[[ap_calcab01_frq3_key1.svg]]"), row.index("답안 해설"))
 
 if __name__ == "__main__": unittest.main()

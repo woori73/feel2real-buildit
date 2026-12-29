@@ -1130,6 +1130,36 @@ class TestPrepFlowMySqlIntegrationTest {
     assertThat(points).containsExactly(10, 5, 5);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-AP-CALCAB-01", "TP-AP-CALCBC-01"})
+  @DisplayName("given AP 미적분 세트, when 문항을 조회하면 객관식 42(보기 4개)와 서술형 6(9점씩)이 있고 해설은 오답 보기마다 이유를 갖추며 그림 파일이 있다")
+  void apCalcSet_hasFormatAndExplanations(String code) throws Exception {
+    // given / when
+    List<Map<String, Object>> rows = jdbc.queryForList(
+        "SELECT q.order_no, q.section, q.body_text, q.choices_json, q.answer_key, q.explanation, q.ko_help_json FROM tp_questions q"
+            + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no", code);
+    // then
+    assertThat(rows).hasSize(48);
+    for (Map<String, Object> row : rows) {
+      String where = code + " " + row.get("order_no");
+      String explanation = (String) row.get("explanation");
+      java.util.regex.Matcher image = java.util.regex.Pattern.compile("/testprep/img/[a-z0-9_]+\\.svg")
+          .matcher(String.valueOf(row.get("body_text")));
+      while (image.find()) assertThat(getClass().getResource("/static" + image.group())).as(where + image.group()).isNotNull();
+      if ("ESSAY".equals(row.get("section"))) {
+        assertThat(explanation.lines().filter(l -> l.contains(" [1점] ")).count()).as(where).isEqualTo(9);
+        continue;
+      }
+      String key = (String) row.get("answer_key");
+      assertThat(objectMapper.readTree((String) row.get("choices_json")).size()).as(where).isEqualTo(4);
+      assertThat(objectMapper.readTree((String) row.get("ko_help_json")).path("solution").asText()).as(where).isNotBlank();
+      String wrong = explanation.substring(explanation.indexOf("오답 풀이"));
+      for (String letter : List.of("A", "B", "C", "D")) {
+        if (!letter.equals(key)) assertThat(wrong).as(where).contains("\n(" + letter + ") ");
+      }
+    }
+  }
+
   @Test
   @DisplayName("given V1250 해설 보강, when iBT·SAT 해설을 조회하면 어려운 낱말 [어휘] 줄이 붙고, 답만 있던 해설에는 근거·풀이가 붙는다")
   void practiceAndSatExplanations_haveVocabularyAndEvidence() {
