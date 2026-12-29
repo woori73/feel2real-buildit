@@ -35,6 +35,12 @@ public class StudyHubController {
         return "public/study/high";
     }
 
+    /** 고3 국어 자료 견본(문학·독서). 독서 지문은 새로 쓴 글, 문학은 보호 기간이 끝난 고전만 싣는다. */
+    @GetMapping("/study/high/korean")
+    public String highKoreanSamples() {
+        return "public/study/high_korean";
+    }
+
     @GetMapping({"/study/{slug}", "/study/{slug}/"})
     public String topic(@PathVariable("slug") String slug, Model model) {
         var guide = catalog.guides.get(slug);

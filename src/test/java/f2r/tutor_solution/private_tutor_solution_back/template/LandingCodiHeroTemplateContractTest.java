@@ -250,6 +250,26 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
+  @DisplayName("given 고3 국어 칸(2026-12-29 원장 「둘 다 올리기」) when 고등 강의를 보면 then 영어 뒤 수학 앞에 나오고, 정하지 않은 값 없이 견본으로 이어진다")
+  void givenHighKorean_whenRead_thenBetweenEnglishAndMathWithSamples() throws IOException {
+    // given
+    var high = Jsoup.parse(read("templates/public/landing_codi.html")).select("#high");
+    var sample = Jsoup.parse(read("templates/public/study/high_korean.html"));
+    // when
+    String html = high.html();
+    var korean = high.select("#high-korean");
+    // then
+    assertThat(html.indexOf("id=\"high-korean\"")).isGreaterThan(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-math\""));
+    assertThat(korean.text()).contains("고3 EBS 국어", "3월부터", "견본은 로그인 없이 봅니다.").doesNotContain("포인트");
+    assertThat(korean.select("a.fr-btn").eachAttr("href")).containsExactly("/study/high/korean");
+    assertThat(sample.select("nav a").eachAttr("href")).containsExactly("#lit", "#read").allSatisfy(h -> assertThat(sample.select(h)).hasSize(1));
+    assertThat(sample.text()).contains("EBS가 만들거나 확인한 자료가 아닙니다");
+    var images = new java.util.ArrayList<>(korean.select("img").eachAttr("src"));
+    images.addAll(sample.select("img[src^=/images/high/]").eachAttr("src"));
+    assertThat(images).hasSize(8).allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
+  }
+
+  @Test
   void 중학교_교과과정과_토플_칸은_강의_아래에_있고_비법과_공식을_나눈다() throws Exception {
     String html = read("templates/public/landing_codi.html");
     var page = Jsoup.parse(html);
