@@ -47,6 +47,13 @@ final class KospiFuturesData {
     static boolean expiryDay(LocalDate day) {
         return trading(day)&&expiries(day).stream().anyMatch(x->x.day().equals(day));
     }
+    /** 만기날이 아니면서 다음 거래일이 만기날인 날. */
+    static boolean eveDay(LocalDate day) {
+        if(!trading(day)||expiryDay(day))return false;
+        LocalDate next=day.plusDays(1);
+        while(!trading(next))next=next.plusDays(1);
+        return expiryDay(next);
+    }
     static final DateTimeFormatter DAY = DateTimeFormatter.BASIC_ISO_DATE;
     static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmmss").withResolverStyle(java.time.format.ResolverStyle.STRICT);
     record Bar(LocalTime time, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close, long volume) {}
