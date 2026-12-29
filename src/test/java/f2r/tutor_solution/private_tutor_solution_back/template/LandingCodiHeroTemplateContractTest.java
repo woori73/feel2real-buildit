@@ -211,4 +211,25 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(page.select("#parent a[href=tel:02-6324-1453]")).hasSize(1);
     assertThat(page.select("#price").text()).contains("F2R 재원생은 무료");
   }
+
+  @Test
+  @DisplayName("given 고등 강의 칸(2026-12-29 원장) when 홈을 보면 then 메뉴와 마을에서 이어지고, 수능특강 자료 셋이 커리큘럼보다 먼저 나오며, EBS 자료가 아님을 적는다")
+  void givenHighSchoolSection_whenRead_thenMaterialsBeforeCurriculum() throws IOException {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    var high = page.select("#high");
+    String html = high.html();
+    // then
+    assertThat(page.select("nav a[href=#high]")).hasSize(1);
+    assertThat(read("static/js/f2r_home_town.js")).contains("'#high'", "'#high-plan'");
+    assertThat(high.select(".fh-set h3").eachText()).containsExactly("해설지", "워크북", "변형문제");
+    assertThat(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\"")).isNotNegative();
+    assertThat(high.text()).contains("1~3강 무료", "지문 하나에 200포인트", "1강 500포인트", "1문항 150포인트", "EBS가 만들거나 확인한 자료가 아닙니다");
+    assertThat(page.select("#price").text()).contains("1문항 150포인트", "지문 하나에 200포인트", "1강 500포인트");
+    var sample = Jsoup.parse(read("templates/public/study/high.html"));
+    assertThat(high.select(".fh-look").eachAttr("href")).allSatisfy(h -> assertThat(sample.select(h.substring(h.indexOf('#')))).hasSize(1));
+    assertThat(sample.select("img[src^=/images/high/]").eachAttr("src")).hasSize(9)
+        .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
+  }
 }

@@ -63,7 +63,7 @@
   <!-- 2026-12-03 원장 선택 글꼴: 나눔스퀘어라운드(OFL, 우리 서버에 둠 /fonts/nanum-square-round) -->
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
-  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261229">
+  <link rel="stylesheet" href="/css/f2r_home_front.css?v=20261229h">
   <link rel="stylesheet" href="/css/f2r_home_town.css?v=20261228c">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
@@ -74,7 +74,7 @@
   <script defer src="/js/f2r_home_orbit.js?v=20261228"></script>
   <script defer src="/js/f2r_home_world.js?v=20261225"></script>
   <script defer src="/js/f2r_home_open.js?v=20261228b"></script>
-  <script defer src="/js/f2r_home_town.js?v=20261228"></script>
+  <script defer src="/js/f2r_home_town.js?v=20261228h"></script>
   <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
@@ -90,7 +90,7 @@
     <div class="f2r-shell f2r-nav">
       <a class="fr-brand" href="/" aria-label="Feel to Real (F2R) 홈"><img src="/img/F2R_logo_pure.svg" alt="" width="92" height="36"><span>Feel to Real (F2R)</span></a>
       <nav aria-label="주요 메뉴">
-        <a href="/study/">학습 자료</a><a href="#lecture">중등 강의</a><a href="#parent">학부모</a><a href="#coordinator">원장님·선생님</a><a href="#price">가격</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
+        <a href="/study/">학습 자료</a><a href="#lecture">중등 강의</a><a href="#high">고등 강의</a><a href="#parent">학부모</a><a href="#coordinator">원장님·선생님</a><a href="#price">가격</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
@@ -111,13 +111,55 @@
       </div>
       <div class="ft-stage">
         <div class="ft-town" id="ft-town" role="group" aria-label="F2R 마을 메뉴">
-          <button type="button" class="ft-label" data-place="study" aria-expanded="false">학습 자료</button><button type="button" class="ft-label" data-place="parent" aria-expanded="false">학부모</button><button type="button" class="ft-label" data-place="lecture" aria-expanded="false">중등 강의</button><button type="button" class="ft-label" data-place="student" aria-expanded="false">학생</button><button type="button" class="ft-label" data-place="teacher" aria-expanded="false">원장님·선생님</button>
+          <button type="button" class="ft-label" data-place="study" aria-expanded="false">학습 자료</button><button type="button" class="ft-label" data-place="parent" aria-expanded="false">학부모</button><button type="button" class="ft-label" data-place="lecture" aria-expanded="false">중등·고등 강의</button><button type="button" class="ft-label" data-place="student" aria-expanded="false">학생</button><button type="button" class="ft-label" data-place="teacher" aria-expanded="false">원장님·선생님</button>
         </div>
         <p class="ft-hint" id="ft-hint" hidden>건물이나 코디를 눌러 보세요</p>
         <button type="button" class="ft-flat" id="ft-flat" hidden>지도로 보기</button>
         <aside class="ft-menu" id="ft-menu" hidden aria-live="polite"></aside>
       </div>
     </div></section>
+
+    <!-- 2026-12-29 원장: 고등 강의 칸. 가장 먼저 팔릴 고3 EBS 수능특강 자료를 앞에, 커리큘럼은 그 아래. -->
+    <section class="fh" id="high" aria-labelledby="high-title">
+      <div class="fr-shell">
+        <p class="fh-kind">고등 강의</p>
+        <h2 id="high-title">2028학년도 고3 EBS<br>수능특강 영어 자료</h2>
+        <p class="fh-sub">새 교재가 나오면 1강부터 차례로 올립니다. 가입해 두면 학생 앱 자료실에서 바로 받습니다.</p>
+        <ul class="fh-set">
+          <li>
+            <a class="fh-page" href="/study/high#guide" tabindex="-1" aria-hidden="true"><img src="/images/high/guide-1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
+            <h3>해설지</h3><p class="fh-cost is-free">1~3강 무료</p>
+            <p>4강부터 지문 하나에 200포인트. 문장별 해석과 구문, 시험에 나올 곳, 확인 문제</p>
+            <a class="fh-look" href="/study/high#guide">견본 보기</a>
+          </li>
+          <li>
+            <a class="fh-page" href="/study/high#workbook" tabindex="-1" aria-hidden="true"><img src="/images/high/workbook-1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
+            <h3>워크북</h3><p class="fh-cost">1강 500포인트</p>
+            <p>지문마다 3쪽. 어휘 쓰기, 끊어 읽기, 어법 고르기, 배열 영작</p>
+            <a class="fh-look" href="/study/high#workbook">견본 보기</a>
+          </li>
+          <li>
+            <a class="fh-page" href="/study/high#questions" tabindex="-1" aria-hidden="true"><img src="/images/high/questions-1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
+            <h3>변형문제</h3><p class="fh-cost">1문항 150포인트</p>
+            <p>1강 20문항이면 3,000포인트. 객관식 15문항과 서술형 5문항, 정답과 해설까지</p>
+            <a class="fh-look" href="/study/high#questions">견본 보기</a>
+          </li>
+        </ul>
+        <div class="fh-join"><a class="fr-btn is-main" href="/student">가입하고 1강부터 받기</a><p>1~3강 해설지는 포인트 없이 받습니다. 1포인트는 1원입니다.</p></div>
+
+        <h3 class="fh-plan-title" id="high-plan">고등 커리큘럼</h3>
+        <div class="fh-tab" tabindex="0" role="region" aria-labelledby="high-plan"><table>
+          <thead><tr><th scope="col">시기</th><th scope="col">고3</th><th scope="col">고1 · 고2</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1~2월</th><td><b>EBS 수능특강 영어</b> 강별 해설지, 워크북, 변형문제<br>수학 대단원 마무리: 대수 → 미적분Ⅰ → 확률과 통계</td><td><b>예비 고1 주간지</b> 국어, 영어, 수학, 통합사회, 통합과학</td></tr>
+            <tr><th scope="row">3~6월</th><td><b>EBS 수능특강 국어, 통합사회, 통합과학, 수학</b><br>내신 문제와 수능형 문제를 한 묶음으로</td><td><b>학교 내신 영어</b> 교과서, 모의고사, 부교재<br>우리 학교 출제 방식에 맞춘 예상문제</td></tr>
+            <tr><th scope="row">7~8월</th><td><b>EBS 수능완성</b> 강별 변형문제와 해설지</td><td>1학기 약한 단원 다시 보기, 2학기 내신 준비</td></tr>
+            <tr><th scope="row">9~11월</th><td><b>모의평가 해설과 마지막 점검</b><br>수능 2027년 11월 18일</td><td><b>2학기 중간·기말</b> 우리 학교 예상문제</td></tr>
+          </tbody>
+        </table></div>
+        <p class="fr-small">F2R이 직접 만드는 자료이며 EBS가 만들거나 확인한 자료가 아닙니다. 수능특강 교재는 따로 준비해 주세요. EBS 교재가 나오는 날에 따라 시기가 바뀔 수 있습니다.</p>
+      </div>
+    </section>
 
     <section class="fr-day" id="day" aria-labelledby="day-title">
       <div class="fr-shell">
@@ -256,6 +298,8 @@
           <div><dt>사진 풀이·어려운 질문</dt><dd>하루 10번 무료에 포함, 그 뒤 한 번에 50포인트</dd></div>
           <div><dt>비슷한 문제 만들기</dt><dd>한 번에 100포인트</dd></div>
           <div><dt>변형 문제</dt><dd>1문항 150포인트</dd></div>
+          <div><dt>고3 EBS 영어 해설지</dt><dd>1~3강 무료, 4강부터 지문 하나에 200포인트</dd></div>
+          <div><dt>고3 EBS 영어 워크북</dt><dd>1강 500포인트</dd></div>
           <div><dt>우리 학교 예상문제</dt><dd>40문항 6,000포인트, 80문항 10,000포인트</dd></div>
           <div><dt>토플·SAT</dt><dd>토플 실전 1회 6,000포인트(말하기·쓰기 채점 포함), SAT 49문항 3,000포인트. 짧은 세트는 무료</dd></div>
         </dl>
