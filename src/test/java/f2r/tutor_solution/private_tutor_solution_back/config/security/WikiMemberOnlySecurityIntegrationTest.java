@@ -107,6 +107,19 @@ class WikiMemberOnlySecurityIntegrationTest {
     mockMvc.perform(get(path).cookie(token("MEMBER"))).andExpect(status().isOk());
   }
 
+  @Test
+  @DisplayName("given 비회원 when 고3 수학 자료를 받으면 then 목록과 첫 단원은 열리고 나머지 단원만 로그인 안내로 이동한다")
+  void givenGuest_whenDownloadingHighMath_thenOnlyLaterUnitsNeedLogin() throws Exception {
+    mockMvc.perform(get("/study/high/math")).andExpect(status().isOk());
+    mockMvc.perform(get("/study/high/math/explog/question.pdf")).andExpect(status().isOk());
+    String path = "/wiki/high-math/trig/question.pdf";
+    mockMvc.perform(get(path).header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
+        .andExpect(status().isFound())
+        .andExpect(header().string("Location",
+            "/?login=required&returnUrl=%2Fwiki%2Fhigh-math%2Ftrig%2Fquestion.pdf"));
+    mockMvc.perform(get(path).cookie(token("MEMBER"))).andExpect(status().isOk());
+  }
+
   @ParameterizedTest(name = "{0} is 401")
   @MethodSource("protectedApis")
   @DisplayName("GUEST 실제 자료 API/다운로드/Thread/AI 직접 호출은 401")
@@ -139,7 +152,8 @@ class WikiMemberOnlySecurityIntegrationTest {
   public static class ProbeController {
     @GetMapping("/wiki") ResponseEntity<String> landing() { return ResponseEntity.ok("landing"); }
 
-    @GetMapping({"/wiki/originals", "/wiki/questions/1", "/wiki/weekly/1-1/question.pdf"})
+    @GetMapping({"/wiki/originals", "/wiki/questions/1", "/wiki/weekly/1-1/question.pdf",
+        "/wiki/high-math/trig/question.pdf", "/study/high/math", "/study/high/math/explog/question.pdf"})
     public ResponseEntity<String> page() { return ResponseEntity.ok("question"); }
 
     @GetMapping("/api/wiki/home-feed")
