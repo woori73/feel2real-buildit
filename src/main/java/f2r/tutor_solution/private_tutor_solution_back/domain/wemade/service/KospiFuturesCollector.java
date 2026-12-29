@@ -155,6 +155,35 @@ public class KospiFuturesCollector {
         } catch(Exception e) {status.put(d,"ERROR");log.warn("KIS futures {} skipped: {}",d,e.getClass().getSimpleName());}
     }
 
+    /** 지금 최우선 호가. 못 받으면 null. */
+    FuturesPaper.Quote quote(String symbol) {
+        try {
+            JsonNode root=kis.futuresBook(symbol).orElseThrow();
+            checkCode(root,symbol);
+            JsonNode q=first(root.path("output2"));
+            Book b=book(k->q.path(k).asText("").trim());
+            return new FuturesPaper.Quote(b.time(),b.bid().doubleValue(),b.ask().doubleValue());
+        } catch(RuntimeException e){return null;}
+    }
+
+    /** 오늘 개장부터 until 직전 분까지 끝난 봉. 하나라도 비면 빈 목록. */
+    List<FuturesPaper.Minute> finished(LocalDate day,String symbol,LocalTime until) {
+        try {
+            JsonNode root=kis.futuresMinutePage(symbol,day.format(DAY),until.format(TIME)).orElseThrow();
+            checkCode(root,symbol);
+            LocalTime start=session(day).start();
+            var found=new TreeMap<LocalTime,FuturesPaper.Minute>();
+            for(JsonNode n:root.path("output2")) {
+                if(!day.format(DAY).equals(n.path("stck_bsop_date").asText("").trim()))continue;
+                LocalTime t=LocalTime.parse(n.path("stck_cntg_hour").asText("").trim(),TIME);
+                if(t.isBefore(start)||!t.isBefore(until))continue;
+                found.put(t,new FuturesPaper.Minute(t,price(n.path("futs_oprc").asText().trim()).doubleValue(),price(n.path("futs_hgpr").asText().trim()).doubleValue(),
+                    price(n.path("futs_lwpr").asText().trim()).doubleValue(),price(n.path("futs_prpr").asText().trim()).doubleValue()));
+            }
+            return found.size()==Duration.between(start,until).toMinutes()?List.copyOf(found.values()):List.of();
+        } catch(RuntimeException e){return List.of();}
+    }
+
     static List<LocalTime> times(List<String> csv) {
         return csv.stream().skip(1).map(x->LocalTime.parse(x.split(",")[1],TIME)).toList();
     }

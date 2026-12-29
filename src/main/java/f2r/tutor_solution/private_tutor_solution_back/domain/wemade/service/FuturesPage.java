@@ -15,11 +15,13 @@ public class FuturesPage {
     private final KospiFuturesCollector collector;
     private final StudioCatalog catalog;
     private final FuturesPaperBook paper;
+    private final FuturesAuto auto;
 
-    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper) {
+    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto) {
         this.collector=collector;
         this.catalog=catalog;
         this.paper=paper;
+        this.auto=auto;
     }
 
     @GetMapping("/futures")
@@ -71,6 +73,7 @@ public class FuturesPage {
                 """);
             out.printf("<a href='?month=%s'>← 이전 달</a>　<strong>%s</strong>　<a href='?month=%s'>다음 달 →</a>　·　%s",
                 m.minusMonths(1),m,m.plusMonths(1),collector.active()?"KIS 설정됨":"수집 꺼짐");
+            auto(out);
             paper(out);
             out.print("<section><h2>월별 1분봉</h2>");
             for(int i=1;i<=12;i++)out.printf("<a href='?month=%s'>%d월</a>　",m.withMonth(i),i);
@@ -114,6 +117,44 @@ public class FuturesPage {
             } catch(IOException e){out.print("시세 저장소를 읽을 수 없습니다.");}
             out.print("</section></main></html>");
         } catch(DateTimeException e){response.sendError(400);}
+    }
+
+    /** 그 달의 수집 현황과 가상 기록 합계. 관리자 연결(MCP 읽기)로도 본다. 주소는 /api/admin/** 규칙으로 ADMIN만 쓴다. */
+    @GetMapping("/api/admin/futures")
+    public Map<String,Object> state(@RequestParam("month") String month) throws IOException {
+        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent());
+    }
+
+    /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
+    @GetMapping("/api/admin/futures/bars")
+    public void bars(@RequestParam("year") int year,HttpServletResponse response) throws IOException {
+        if(year<2000||year>2099){response.sendError(400);return;}
+        response.setHeader("Cache-Control","private, no-store");
+        response.setContentType("application/gzip");
+        response.setHeader("Content-Disposition","attachment; filename=kospi200-"+year+".csv.gz");
+        try(var out=new java.io.PrintWriter(new java.io.OutputStreamWriter(
+                new java.util.zip.GZIPOutputStream(response.getOutputStream()),java.nio.charset.StandardCharsets.UTF_8))) {
+            collector.exportBars(YearMonth.of(year,1),true,out);
+        }
+    }
+
+    /** 서버가 아침에 직접 지켜보며 한 모의 매매. */
+    private void auto(java.io.PrintWriter out) {
+        out.print("<section><h2>자동 모의 매매</h2><p>아침마다 서버가 시세를 지켜보다 신호가 나면 스스로 들어가고 나옵니다. 실제 호가로 계산하며, 증권사로 주문은 나가지 않습니다.</p>");
+        try {
+            var rows=auto.recent();
+            if(rows.isEmpty()){out.print("<b>아직 기록이 없습니다.</b></section>");return;}
+            out.print("<table><thead><tr><th>날짜</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
+            for(var r:rows) {
+                int side=((Number)r.get("side")).intValue();
+                boolean done=r.get("exit_at")!=null;
+                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),side==0?"—":side>0?"매수":"매도",
+                    side==0?"—":r.get("entry_at")+" "+r.get("entry_price"),side==0?"—":r.get("delay_seconds")+"초",!done?"—":r.get("exit_at")+" "+r.get("exit_price"),
+                    escape(r,"reason"),!done?"—":signed(FuturesPaperBook.won(r.get("points")))+"원");
+            }
+            out.print("</tbody></table>");
+        } catch(RuntimeException e){out.print("모의 매매 기록을 불러오지 못했습니다.");}
+        out.print("</section>");
     }
 
     /** 규칙별 가상 손익과 최근 기록. */
