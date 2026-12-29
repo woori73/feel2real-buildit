@@ -226,3 +226,4 @@
 - 세트: `TP-AP-STAT-01`(V1340), [검수 기록](testprep-ap-stat01-review.md).
 - 세트: `TP-AP-PSYCH-01`(V1341), [검수 기록](testprep-ap-psych01-review.md). 심리학 서술형은 글 칸만 크게 두고 그래프 판이 없다(`TPFrq.html(true)`).
 - 세트: `TP-AP-CHEM-01`(V1342), [검수 기록](testprep-ap-chem01-review.md).
+- 세트: `TP-AP-PHYS1-01`(V1343), [검수 기록](testprep-ap-phys01-review.md).
