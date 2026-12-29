@@ -487,7 +487,7 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"TP-AP-LANG-01", "TP-AP-LANG-02"})
+  @ValueSource(strings = {"TP-AP-LANG-01", "TP-AP-LANG-02", "TP-AP-LANG-03"})
   @DisplayName("given AP 영어 회차, when 객관식 정답 키로 제출하면 48문항 가운데 45개가 모두 맞고 문항마다 해설란 자료가 있다")
   void apLang_allCorrect(String code) throws Exception {
     // given
