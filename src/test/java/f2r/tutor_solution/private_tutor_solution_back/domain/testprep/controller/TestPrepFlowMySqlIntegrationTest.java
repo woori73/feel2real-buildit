@@ -454,7 +454,7 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"TP-SAT-FULL-01", "TP-SAT-FULL-02", "TP-SAT-FULL-03"})
+  @ValueSource(strings = {"TP-SAT-FULL-01", "TP-SAT-FULL-02", "TP-SAT-FULL-03", "TP-SAT-FULL-04"})
   @DisplayName("given SAT 실전 회차, when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 모든 문항에 해설란 자료가 있다")
   void satFull_allCorrect(String code) throws Exception {
     // given
@@ -487,7 +487,7 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"TP-AP-LANG-01", "TP-AP-LANG-02", "TP-AP-LANG-03"})
+  @ValueSource(strings = {"TP-AP-LANG-01", "TP-AP-LANG-02", "TP-AP-LANG-03", "TP-AP-LANG-04"})
   @DisplayName("given AP 영어 회차, when 객관식 정답 키로 제출하면 48문항 가운데 45개가 모두 맞고 문항마다 해설란 자료가 있다")
   void apLang_allCorrect(String code) throws Exception {
     // given

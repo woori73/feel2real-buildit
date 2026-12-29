@@ -6,7 +6,7 @@ from fractions import Fraction
 try: from figure import svg
 except ImportError: svg = None
 
-LENGTH = {"Words in Context": (40, 95), "Text Structure and Purpose": (65, 140), "Cross-Text Connections": (120, 190),
+LENGTH = {"Words in Context": (40, 95), "Text Structure and Purpose": (65, 150), "Cross-Text Connections": (120, 190),
           "Central Ideas and Details": (65, 150), "Command of Evidence (Textual)": (50, 140), "Command of Evidence (Quantitative)": (60, 160),
           "Inferences": (65, 140), "Boundaries": (28, 75), "Form, Structure, and Sense": (28, 75), "Transitions": (40, 95), "Rhetorical Synthesis": (45, 110)}
 RW = ["Craft and Structure", "Information and Ideas", "Standard English Conventions", "Expression of Ideas"]

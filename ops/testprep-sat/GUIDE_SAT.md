@@ -33,7 +33,7 @@ F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·
 | 유형 | 최소~최대 | 유형 | 최소~최대 |
 |---|---|---|---|
 | Words in Context | 40~95 | Inferences | 65~140 |
-| Text Structure and Purpose | 65~140 | Boundaries / Form, Structure, and Sense | 28~75 |
+| Text Structure and Purpose | 65~150 | Boundaries / Form, Structure, and Sense | 28~75 |
 | Cross-Text Connections | 120~190(두 글 합) | Transitions | 40~95 |
 | Central Ideas and Details | 65~150 | Rhetorical Synthesis | 45~110(메모 4~6개) |
 | Command of Evidence (Textual) | 50~140 | Command of Evidence (Quantitative) | 60~160(표 포함) |

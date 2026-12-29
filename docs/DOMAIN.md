@@ -52,6 +52,8 @@
 - V1322: `TP-AP-LANG-02` AP 영어 2회 — 1회와 같은 구성(48문항). 그림은 `static/testprep/img/ap_lang02_source_f.svg`. 스키마 변경 없음.
 - V1323: `TP-SAT-FULL-03` SAT 실전 3회 — 1회와 같은 구성(98문항). 그림은 `static/testprep/img/sat_full03_q*.svg`. 스키마 변경 없음.
 - V1324: `TP-AP-LANG-03` AP 영어 3회 — 1회와 같은 구성(48문항). 그림은 `static/testprep/img/ap_lang03_source_f.svg`. 스키마 변경 없음.
+- V1325: `TP-SAT-FULL-04` SAT 실전 4회 — 1회와 같은 구성(98문항). 그림은 `static/testprep/img/sat_full04_q*.svg`. 스키마 변경 없음.
+- V1326: `TP-AP-LANG-04` AP 영어 4회 — 1회와 같은 구성(48문항). 그림은 `static/testprep/img/ap_lang04_source_f.svg`. 스키마 변경 없음.
 - 타과목 디지털 모의고사(국어·수학·사회·과학)의 시험 코드 규칙(2026-11-22, 스키마 변경 없음): `tp_exams.kind='NAESIN'` + `exam_code` 머리 `TP-NAESIN-KOR-` / `TP-NAESIN-MATH-` / `TP-NAESIN-SOC-` / `TP-NAESIN-SCI-`. `PUBLISHED`면 `/learn`의 그 과목 탭에 나온다. 문항·채점은 내신과 같고, 이용 범위는 로그인한 회원 누구나 전 회차다(그림 폴더는 `kor-`/`math-`/`soc-`/`sci-`로 시작). 게시 계약: [learn-hub/README.md](learn-hub/README.md) 4장.
 - TOEIC 파트·유형 묶음(2026-11-22, 스키마 변경 없음): 파트 = `tp_questions.task_type`, 유형 = `explanation` 맨 앞 `[…]` 꼬리표(괄호 안과 `PartN-` 머리를 뗀 이름). `/learn` TOEIC 탭과 `POST /api/testprep/attempts`의 `taskTypes`·`focusTag`가 이 값을 쓴다(`ToeicFocus`). 문항 번호 구간(`fromNo`·`toNo`)은 `order_no`(실제 TOEIC 번호)로 가른다 — Part 7 끝부분 = 176~200.
 - V1131: `TP-TOEIC-FULL-01` 기출 유사 1회분 — `tp_exams` 1행(`time_limit_sec=7200`) + `tp_questions` 194행(듣기 Part 2 25·Part 3 39·Part 4 30, 읽기 Part 5 30·Part 6 16·Part 7 54). Part 1(사진 묘사)은 없다.
