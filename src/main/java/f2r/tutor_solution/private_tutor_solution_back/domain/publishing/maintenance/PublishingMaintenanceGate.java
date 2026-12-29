@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.publishing.maintenance;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -155,6 +156,7 @@ public class PublishingMaintenanceGate {
   }
 
   /** Closes an idle expired gate even when no request arrives. */
+  @EachServer
   @Scheduled(fixedDelayString = "${publishing.maintenance.tick-millis:5000}")
   public synchronized void tick() {
     expireIfDue();

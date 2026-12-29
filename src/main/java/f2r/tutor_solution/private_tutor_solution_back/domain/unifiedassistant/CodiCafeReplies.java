@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneNotice;
@@ -55,6 +56,7 @@ class CodiCafeReplies {
     if (enabled && budCafe(n.app(), n.title(), n.text())) waiting.putIfAbsent(event.userId(), clock.instant());
   }
 
+  @EachServer
   @Scheduled(fixedDelayString = "${codi.cafe-reply.every-ms:120000}", initialDelayString = "${codi.cafe-reply.initial-ms:150000}")
   void post() {
     if (!enabled || !CodiAssistantVisits.awake(clock.instant())) return;

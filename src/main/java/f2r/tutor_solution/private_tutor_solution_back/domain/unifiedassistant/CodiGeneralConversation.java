@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiChatEngine.PublicExchange;
 import java.time.Duration;
@@ -84,6 +85,7 @@ public class CodiGeneralConversation {
     contexts.put(key, context);
   }
 
+  @EachServer
   @Scheduled(fixedDelay = 60000)
   synchronized void expireConversations() {
     Instant now = Instant.now();

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status;
 import java.time.Duration;
 import java.time.Instant;
@@ -3367,6 +3368,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     }
   }
 
+  @EachServer
   @Scheduled(fixedDelay = 60_000)
   void expire() {
     var now = clock.instant();

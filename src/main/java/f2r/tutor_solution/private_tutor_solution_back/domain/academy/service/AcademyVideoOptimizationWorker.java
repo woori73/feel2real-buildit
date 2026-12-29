@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.academy.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.config.AcademyVideoUploadProperties;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyVideoOptimizationTransactions.OptimizationClaim;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyVideoOptimizationTransactions.PublishedAssets;
@@ -91,6 +92,7 @@ public class AcademyVideoOptimizationWorker {
     }
   }
 
+  @EachServer
   @Scheduled(fixedDelayString = "#{@academyVideoUploadProperties.optimizationHeartbeatMs}")
   public void heartbeatActiveAttempts() {
     cancellation.snapshot().forEach((jobId, active) -> {

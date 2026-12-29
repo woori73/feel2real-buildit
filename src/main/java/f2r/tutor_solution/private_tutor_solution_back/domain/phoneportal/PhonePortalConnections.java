@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -228,6 +229,7 @@ public class PhonePortalConnections {
   }
 
   /** 30초마다 ping: 끊긴 연결을 일찍 알아채고 중간 장비의 무활동 끊김을 막는다. 마지막 접속 시각은 연결마다 5분에 한 번만 쓴다. */
+  @EachServer
   @Scheduled(fixedDelayString = "${codi.phone-portal.ping-ms:30000}")
   void ping() {
     var now = clock.instant();

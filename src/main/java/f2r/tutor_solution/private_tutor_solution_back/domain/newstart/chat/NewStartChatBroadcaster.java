@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.newstart.chat;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
@@ -87,6 +88,7 @@ public class NewStartChatBroadcaster {
    * 25초마다 살아 있는지 묻고, 지난번 물음에 답이 없던 연결은 뺀다. 휴대폰이 꺼지거나 통신이 끊기면 닫힘 신호가 오지 않아
    * 나간 사람이 계속 세어지기 때문이다. 새 숫자도 함께 알린다.
    */
+  @EachServer
   @Scheduled(fixedDelay = 25_000)
   void checkAlive() {
     if (sessions.isEmpty()) return;

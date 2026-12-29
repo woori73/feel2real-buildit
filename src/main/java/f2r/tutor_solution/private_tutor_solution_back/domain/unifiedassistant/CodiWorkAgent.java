@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiBatchAttendance;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads;
@@ -1232,6 +1233,7 @@ public class CodiWorkAgent {
     if (c == null || !c.scope.equals(scope)) throw new ResponseStatusException(HttpStatus.GONE, "학원 업무 대화가 만료됐습니다. 새 대화를 시작해 주세요.");
     return c;
   }
+  @EachServer
   @Scheduled(fixedDelay = 60000)
   synchronized void expireConversations() {
     Instant now = Instant.now();

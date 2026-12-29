@@ -1,12 +1,19 @@
 package f2r.tutor_solution.private_tutor_solution_back;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.google.GoogleClientSetup;
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.LeadScheduling;
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.ServerLead;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.context.annotation.Role;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.config.TaskManagementConfigUtils;
 
 /**
  * UserDetailsServiceAutoConfiguration을 제외한다 — 우리는 AuthController + UserService.login()으로
@@ -18,8 +25,26 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class PrivateTutorSolutionBackApplication {
 
 	@Configuration(proxyBeanMethods = false)
-	@EnableScheduling
-	static class ScheduledJobs {}
+	static class ScheduledJobs {
+
+		/** @EnableScheduling과 같은 이름으로 넣는다. 서버가 둘일 때 예약 작업이 두 번 돌지 않게 한다. */
+		@Bean(name = TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME)
+		@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+		static LeadScheduling scheduledAnnotationProcessor(ObjectProvider<ServerLead> lead) {
+			return new LeadScheduling(lead);
+		}
+
+		private final ObjectProvider<LeadScheduling> jobs;
+
+		ScheduledJobs(ObjectProvider<LeadScheduling> jobs) {
+			this.jobs = jobs;
+		}
+
+		@EventListener(ServerLead.Gained.class)
+		void catchUp() {
+			jobs.getObject().catchUp();
+		}
+	}
 
 	public static void main(String[] args) {
 		var app = new SpringApplication(PrivateTutorSolutionBackApplication.class);

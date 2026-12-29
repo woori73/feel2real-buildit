@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.ServerLead;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,7 +37,7 @@ class FuturesAuto {
     public void morning(){start();}
 
     /** 장중에 서버가 다시 켜져도 들고 있던 모의 계약을 이어서 지켜본다. */
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener(ServerLead.Gained.class)
     public void afterRestart(){start();}
 
     private void start() {
