@@ -1096,6 +1096,36 @@ class TestPrepFlowMySqlIntegrationTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-AP-MICRO-01"})
+  @DisplayName("given AP 경제 세트, when 문항을 조회하면 객관식 60(보기 5개)과 서술형 3(10·5·5점)이 있고 해설은 오답 보기마다 이유를 갖춘다")
+  void apEconSet_hasFormatAndExplanations(String code) throws Exception {
+    // given / when
+    List<Map<String, Object>> rows = jdbc.queryForList(
+        "SELECT q.order_no, q.section, q.prompt, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
+            + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no", code);
+    // then
+    assertThat(rows).hasSize(63);
+    List<Integer> points = new java.util.ArrayList<>();
+    for (Map<String, Object> row : rows) {
+      String where = code + " " + row.get("order_no");
+      String explanation = (String) row.get("explanation");
+      if ("ESSAY".equals(row.get("section"))) {
+        assertThat((String) row.get("prompt")).as(where).startsWith("(a)");
+        points.add((int) explanation.lines().filter(l -> l.contains(" [1점] ")).count());
+        continue;
+      }
+      String key = (String) row.get("answer_key");
+      assertThat(objectMapper.readTree((String) row.get("choices_json")).size()).as(where).isEqualTo(5);
+      assertThat(explanation).as(where).startsWith("정답 (" + key + ")").contains("\n근거: ", "\n풀이: ", "\n[어휘] ");
+      String wrong = explanation.substring(explanation.indexOf("오답 풀이"));
+      for (String letter : List.of("A", "B", "C", "D", "E")) {
+        if (!letter.equals(key)) assertThat(wrong).as(where).contains("\n(" + letter + ") ");
+      }
+    }
+    assertThat(points).containsExactly(10, 5, 5);
+  }
+
   @Test
   @DisplayName("given V1250 해설 보강, when iBT·SAT 해설을 조회하면 어려운 낱말 [어휘] 줄이 붙고, 답만 있던 해설에는 근거·풀이가 붙는다")
   void practiceAndSatExplanations_haveVocabularyAndEvidence() {

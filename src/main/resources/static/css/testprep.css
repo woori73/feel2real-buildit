@@ -110,6 +110,7 @@ textarea.answer-essay { min-height: 440px; line-height: 1.7; font-size: 16px; }
   .q-group-read { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
   .q-group-read .q-group-passage { position: sticky; top: var(--tp-sticky-top, 132px); max-height: calc(100vh - var(--tp-sticky-top, 132px) - 16px); overflow-y: auto; }
   .q-group-read .q-group-passage .q-body { margin-bottom: 0; }
+  .q-group-passage .q-body + .q-prompt { margin-top: 14px; }
 }
 .rv-group { margin: 18px 0; padding-left: 12px; border-left: 3px solid var(--line); }
 .rv-group .q-card { margin: 0 0 12px; }

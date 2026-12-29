@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """확인을 마친 AP 미시·거시경제 객관식·서술형 묶음(JSON)을 시험 한 세트의 마이그레이션 SQL로 바꾼다.
 사용: python3 build_ap_econ_sql.py 회차 MC.json FRQ.json > V번호__testprep_ap_micro_NN.sql"""
-import json, os, sys
+import json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../testprep-sat"))
 from build_sql import IMG, q
 from check_ap_econ import LETTERS, check
@@ -49,7 +49,7 @@ def build(no, mc, frq):
         graphs = [image(f, f"{pre}_frq{x['no']}_key{i + 1}.svg") for i, f in enumerate(x.get("sample_figures") or [])]
         rubric = [f"{r['part']} [1점] {r['point']} — {r['ko']}".replace("\n", " ") for r in x["rubric"]]
         text = "\n\n".join([x["guide"], "채점 기준\n" + "\n".join(rubric), "만점 답안\n" + x["sample"], *graphs, "답안 해설\n" + x["sample_notes"], "해석\n" + x["translation"]])
-        rows.append("(@ap, 'ESSAY', " + ", ".join([q(f"AP_{c}_FRQ"), q("(a)" + asks), q(body), "'NONE'", "NULL", "NULL", "0", q(text), str(60 + x["no"]), "NULL"]) + ")")
+        rows.append("(@ap, 'ESSAY', " + ", ".join([q(f"AP_{c}_FRQ"), q(re.sub(r"\n(?=\([b-h]\) )", "\n\n", "(a)" + asks)), q(body), "'NONE'", "NULL", "NULL", "0", q(text), str(60 + x["no"]), "NULL"]) + ")")
     return "\n".join(out) + "\n" + ",\n".join(rows) + ";\n"
 
 if __name__ == "__main__":
