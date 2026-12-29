@@ -1,4 +1,4 @@
-# 디지털 SAT 실전 모의고사 제작 지시서 (r5)
+# 디지털 SAT 실전 모의고사 제작 지시서 (r7)
 
 F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·유형 비율**만 따르고, 문장·수치·보기는 모두 새로 쓴다.
 
@@ -9,7 +9,7 @@ F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·
 
 ## 1-1. 실제 인물·작품·연도를 넣는다(r4에서 새로 넣음)
 공개 시험은 지문 넷 중 셋에 실제 사람이나 작품 이름이 나오고, 열 중 넷에 연도가 나온다. 이름 없는 "a historian", "a team"만 이어지면 다른 시험이 된다.
-- 한 모듈에서 **14문항 이상**은 실제로 있었던 사람(예술가·작가·과학자·역사 인물)·작품·장소·사건·생물을 다룬다. 웹에서 사실을 확인하고 `source`에 확인한 주소를 적는다. 주소를 적지 못하면 쓰지 않는다. 공개 연습시험이 이미 다룬 인물과 내용은 피한다.
+- 한 모듈에서 **17문항 이상**은 실제로 있었던 사람(예술가·작가·과학자·역사 인물)·작품·장소·사건·생물을 다룬다. 웹에서 사실을 확인하고 `source`에 확인한 주소를 적는다. 주소를 적지 못하면 쓰지 않는다. 공개 연습시험이 이미 다룬 인물과 내용은 피한다.
 - 살아 있는 연구자의 연구를 쓰려면 논문이나 기관 글을 열어 확인한 결과만 쓴다. 가설이나 결과를 지어내지 않는다. 확인하기 어려우면 잘 알려진 역사적 사실로 바꾼다.
 - 문학은 모듈마다 **2문항 이상**, 1929년 이전에 나온 작품의 원문을 열어 글자까지 대조하고 `The following text is from 작가's 연도 novel 작품.`으로 시작한다. 인물 관계는 한 문장으로 알려 준다. 새로 쓴 이야기로 때우지 않는다.
 - `source`가 있는 문항도 문장은 새로 쓴다(문학 인용 제외).
@@ -40,21 +40,27 @@ F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·
 - **정답이 가장 짧은 보기가 되기 쉽다.** 1회에서 그랬다. 네 보기 가운데 정답의 길이 순위가 1·2·3·4등에 고르게 오도록 한다(정답만 유일하게 짧은 문항은 30% 이하). 정답에 필요한 조건을 덧붙이거나 오답을 줄인다.
 - 질문 문구는 공개 시험이 되풀이하는 정해진 문구를 그대로 쓴다. 목적형 메모 문항은 셋 다 "The student wants to …. Which choice most effectively uses relevant information from the notes to accomplish this goal?", 자료 해석은 "Which choice most effectively uses data from the graph/table to …?"이다.
 - 한 모듈 안에서 묻는 것을 섞는다: Structure는 "main purpose"·"overall structure"·밑줄 문장의 기능, Central Ideas는 "main idea"와 "According to the text" 세부 내용, Evidence(Textual)는 뒷받침·약화·문학 인용. Cross-Text는 "Based on the texts, how would the author of Text 2 most likely respond to …"를 기본으로 한다.
-- 자료 해석(Quantitative) 문항은 모듈마다 하나를 **막대나 선 그래프**(`figure`)로 낸다. 표에는 제목을 붙이고 3행·3열 이상으로 한다.
+- 자료 해석(Quantitative)은 모듈마다 하나이고, 두 모듈 가운데 적어도 하나는 **막대나 선 그래프**(`figure`)로 낸다. 표에는 제목을 붙이고 3행·3열 이상으로 한다.
 - Words in Context 지문은 45~70단어가 보통이다. 낱말은 attenuate, corroborate, tenuous, preclude 같은 학술어를 쓰고, 두 낱말로 된 보기도 섞는다.
 - 문법 문항도 이름 있는 소재 하나로 이어지는 글이다. 앞에 상관없는 문장을 세우지 않는다.
 - 매력 있는 오답: 지문의 낱말을 쓰되 관계를 바꾼 것, 범위를 넓힌 것, 맞는 말이지만 묻는 것이 아닌 것. 읽지 않고도 지울 수 있는 보기(지문에 없는 소재)는 문항마다 하나까지만.
 - 과학·역사 지문은 무엇을, 어떻게, 왜 조사했는지 구체적으로 쓴다. 지어낸 연구를 실제 학자 이름으로 쓰지 않는다.
 - 문법 7문항은 묻는 것이 모두 달라야 한다: 수 일치는 많아야 2, 나머지는 시제, 대명사, 수식어 위치, 동사 꼴, 소유격, 콜론·세미콜론·쉼표·대시, 끼워 넣은 말.
-- 전환어 보기는 회차마다 다르게 섞는다(However·For example·Instead·Similarly만 되풀이하지 않는다). In turn, That said, To that end, By the same token 같은 말도 쓴다.
+- 전환어 보기는 실제 시험처럼 **네 낱말 이하의 짧은 연결어**만 쓴다(However, / In turn, / By contrast, / As a result,). "Despite that unusually broad coverage,"처럼 앞 내용을 되풀이하는 긴 구를 쓰지 않는다. 회차마다 다르게 섞는다(However·For example·Instead·Similarly만 되풀이하지 않는다). In turn, That said, To that end, By the same token 같은 말도 쓴다.
 
 - 문학 원문은 한 조각이 아니라 문장 단위로 싣는다(원문만 35단어 이상). 「…」로 시작해 문장이 깨지면 안 된다. 앞 소개 문장이 답을 말해 주지 않는지 본다.
 - Command of Evidence 질문은 누구의 어떤 주장인지 짚는다("support the historian’s proposal"). 글에 설명이 둘 나오는데 "the claim"이라고만 쓰지 않는다.
 - 근거·추론 문항(9~14번) 가운데 하나둘은 확인한 실제 연구를 쓴다(학자 이름과 source).
+- **Rhetorical Synthesis는 모두 실제 인물·작품·장소·연구를 다룬다.** 메모 하나하나가 확인한 사실이고 `source`를 적는다. 이름 없는 전시·학교·자료실을 지어내지 않는다.
+- 이름 없는 "a museum", "an editor", "a school" 이야기는 모듈마다 10문항을 넘지 않는다.
+- 문학 지문으로 Words in Context를 낼 때는 원문 뒤에 우리가 쓴 해설 문장을 붙여 빈칸을 내지 않는다. 원문 속 낱말을 골라 "As used in the text, what does the word “…” most nearly mean?"으로 묻거나 원문 자체의 낱말을 빈칸으로 둔다.
+- 문장의 기능을 묻는 문항은 그 문장을 `__밑줄__`로 표시하고 "underlined sentence"라고 쓴다(굵은 글씨 아님).
+- 자료 해석은 표나 그래프 **하나만** 싣는다. 같은 수치를 둘 다 싣지 않는다. 그래프는 눈금에서 값을 읽을 수 있어야 한다(모든 값이 눈금 간격의 배수). 신뢰구간 같은 통계 지식을 묻지 않는다.
+- 짝이 되는 회차와 같은 번호에 같은 정답 낱말·같은 식·같은 근을 쓰지 않는다.
 - Words in Context의 solution은 정답 낱말의 뜻으로 시작한다. 막대그래프를 「행·열」이라고 부르지 않는다.
 
 소재는 문학, 역사·사회, 인문, 과학을 고르게. 영역 안에서는 쉬운 문항에서 어려운 문항 차례(문법 영역은 섞음).
-Cross-Text는 passage 안에 `**Text 1**`, `**Text 2**`로 나눈다. 자료 해석은 passage 안에 표로 넣는다. Rhetorical Synthesis는 passage를 "While researching a topic, a student has taken the following notes:"로 시작하고 메모를 `• `로 적는다.
+Cross-Text는 passage 안에 `**Text 1**`, `**Text 2**`로 나눈다. 자료 해석은 표이면 passage 안에, 그래프이면 `figure`에만 넣는다. Rhetorical Synthesis는 passage를 "While researching a topic, a student has taken the following notes:"로 시작하고 메모를 `• `로 적는다.
 
 ### 수학(kind "MATH") 22문항: 보기 16~17, 직접 입력 5~6
 Algebra 7~8, Advanced Math 7~8, Problem-Solving and Data Analysis 3~4, Geometry and Trigonometry 3~4. 앞쪽은 쉽고 뒤로 갈수록 어렵다.

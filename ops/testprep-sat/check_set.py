@@ -79,12 +79,12 @@ def check(d):
         if max(ends.values()) > 2: e.append("풀이 끝에 같은 문장을 되풀이함")
         if sum(v.count("고르기 쉽다") for q in qs for v in q.get("wrong", {}).values()) > 25: e.append("오답 해설이 같은 틀(「고르기 쉽다」)을 되풀이함")
         for q in qs:
-            if q["skill"] in STEM and STEM[q["skill"]] not in re.sub(r"\s+", " ", q["prompt"]): e.append(f"{q['no']}: 질문 문구가 실제 시험과 다름(있어야 할 말: {STEM[q['skill']]})")
+            if q["skill"] in STEM and STEM[q["skill"]] not in re.sub(r"\s+", " ", q["prompt"]) and not (q["skill"] == "Words in Context" and "As used in the text" in q["prompt"]): e.append(f"{q['no']}: 질문 문구가 실제 시험과 다름(있어야 할 말: {STEM[q['skill']]})")
             if q["skill"] == "Rhetorical Synthesis" and "The student wants to" not in q["prompt"]: e.append(f"{q['no']}: The student wants to … 목적이 없음")
-        e += check_invented(qs)
+        e += check_invented(qs) + check_official_form(qs)
         named = [q["no"] for q in qs if q.get("source")]
-        if len(named) < 14: e.append(f"실제 인물·작품·장소가 나오고 source를 적은 문항 {len(named)}개(14 이상)")
-        if not any(q.get("figure") for q in qs): e.append("막대·선 그래프(figure) 문항이 없음(1 이상)")
+        if len(named) < 17: e.append(f"실제 인물·작품·장소가 나오고 source를 적은 문항 {len(named)}개(17 이상)")
+        if not any(q.get("figure") or (q["skill"].endswith("(Quantitative)") and "|" in q["passage"]) for q in qs): e.append("표나 그래프(figure) 문항이 없음(1 이상)")
         order = [RW.index(q["domain"]) if q["domain"] in RW else -1 for q in qs]
         if -1 in order or order != sorted(order): e.append("영역 차례가 실제 시험과 다름")
         for k, (lo, hi) in zip(RW, [(6, 8), (6, 8), (5, 8), (4, 7)]):
@@ -127,6 +127,17 @@ def check_invented(qs):
     """실제 자료(source) 뒤에 가상 상황을 붙인 지문을 찾는다. 실제 시험에는 없는 방식이다."""
     return [f"{q['no']}: 실제 자료에 가상 상황을 붙임(Suppose·Imagine·hypothetical)" for q in qs
             if q.get("source") and re.search(INVENTED, q.get("passage", ""))]
+
+def check_official_form(qs):
+    """공개 시험에 없는 꼴(긴 연결어, 지어낸 메모, 표와 그래프를 함께 싣기, 굵은 문장)을 찾는다."""
+    e = []
+    for q in qs:
+        n = q["no"]
+        if q["skill"] == "Transitions" and max(len(c.split()) for c in q["choices"]) > 4: e.append(f"{n}: 연결어 보기는 네 낱말 이하")
+        if q["skill"] == "Rhetorical Synthesis" and not q.get("source"): e.append(f"{n}: 메모 문항은 실제 소재와 source가 있어야 함")
+        if q.get("figure") and re.search(r"(^|\n)\|", q.get("passage", "")): e.append(f"{n}: 표와 그래프를 함께 싣지 않음")
+        if "bolded" in q["prompt"]: e.append(f"{n}: 문장 표시는 밑줄(underlined)")
+    return e
 
 def check_math_pair(sets):
     """두 수학 모듈을 함께 볼 때만 아는 것: 삼각비 문항이 하나는 있어야 한다."""

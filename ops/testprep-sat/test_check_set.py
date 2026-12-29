@@ -1,6 +1,6 @@
 """check_set.py 확인: python3 -m unittest test_check_set"""
 import unittest
-from check_set import check_invented, check_math_pair
+from check_set import check_invented, check_math_pair, check_official_form
 
 
 def math(prompt):
@@ -22,6 +22,20 @@ class MathPairTest(unittest.TestCase):
         # when / then
         self.assertEqual([], check_math_pair(pair))
         self.assertEqual([], check_math_pair(pair[:1]))
+
+
+class OfficialFormTest(unittest.TestCase):
+    def test_reports_each_form_missing_from_released_tests(self):
+        # given 공개 시험에 없는 꼴 네 가지와 바른 문항 하나
+        qs = [{"no": 1, "skill": "Transitions", "prompt": "", "choices": ["Despite that unusually broad coverage,", "However,"]},
+              {"no": 2, "skill": "Rhetorical Synthesis", "prompt": "", "source": ""},
+              {"no": 3, "skill": "Command of Evidence (Quantitative)", "prompt": "", "figure": {"type": "bar"}, "passage": "Text.\n|A|B|"},
+              {"no": 4, "skill": "Text Structure and Purpose", "prompt": "the function of the bolded sentence"},
+              {"no": 5, "skill": "Transitions", "prompt": "", "choices": ["In turn,", "By contrast,"]}]
+        # when
+        errs = check_official_form(qs)
+        # then
+        self.assertEqual(["1", "2", "3", "4"], [x.split(":")[0] for x in errs])
 
 
 class InventedTest(unittest.TestCase):

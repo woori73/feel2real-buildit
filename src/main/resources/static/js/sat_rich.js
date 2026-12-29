@@ -1,7 +1,7 @@
 /*
  * Digital SAT 본문 서식 표기 → 안전한 HTML.
  * 원문은 먼저 전부 이스케이프한 뒤, 정해진 표기만 태그로 바꾼다(그 밖의 HTML은 글자로 보인다).
- *   *기울임*  **굵게**  ^{위첨자}  _{아래첨자}  \frac{a}{b}  \sqrt{x}  ______(빈칸)
+ *   *기울임*  **굵게**  __밑줄__  ^{위첨자}  _{아래첨자}  \frac{a}{b}  \sqrt{x}  ______(빈칸)
  *   빈 줄 = 문단 · "|"로 시작하는 줄 = 표(첫 줄 머리) · "• "로 시작하는 줄 = 목록
  *   한 줄이 [[img:/testprep/img/파일.svg]] = 그림(허용 경로만 <img src>로, 그 밖은 지운다)
  * 표(table)·그림(image)은 TestPrep 공용 표시(testprep.js의 TP.richBody)도 함께 쓴다.
@@ -23,6 +23,7 @@
     s = s.replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>');
     s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
     s = s.replace(/\*([^*]+)\*/g, '<i>$1</i>');
+    s = s.replace(/(^|[^_])__(?=[^_\s])([^\n]*?[^_\s])__(?!_)/g, '$1<u>$2</u>');
     s = s.replace(/_{4,}/g, '<span class="sat-blank" aria-label="blank">______</span>');
     return s;
   }

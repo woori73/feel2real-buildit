@@ -253,6 +253,17 @@ test('given 그림 경로, when SATRich.image를 부르면, then /testprep/img/ 
   assert.strictEqual(R.imageLine('see [[img:/testprep/img/a.svg]]'), null);
 });
 
+test('given 밑줄 표시와 빈칸이 있는 SAT 지문, when SATRich.render를 부르면, then 밑줄만 u로 바꾸고 빈칸은 그대로 둔다', () => {
+  // given
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx); vm.runInContext(read('sat_rich.js'), ctx);
+  // when
+  const html = ctx.SATRich.render('First. __“It will keep *changing*,” she said.__ The word is ______ here.');
+  // then
+  assert.ok(html.includes('<u>“It will keep <i>changing</i>,” she said.</u>'), html);
+  assert.strictEqual((html.match(/sat-blank/g) || []).length, 1);
+  assert.strictEqual((html.match(/<u>/g) || []).length, 1);
+});
+
 test('given 그림 줄이 있는 SAT 지문, when SATRich.render를 부르면, then 문단 사이에 그림을 넣고 나쁜 경로는 지운다', () => {
   // given
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx); vm.runInContext(read('sat_rich.js'), ctx);
