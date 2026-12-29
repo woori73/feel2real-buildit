@@ -2306,6 +2306,10 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 내 거울 목표(`V1301`): `student_mirror_goals`는 학생이 학생 앱에서 정한 목표로 `goal_id`(PK), `business_id`, `student_id`(FK `easy_students`, 학생을 지우면 함께 지움), `kind`(NAESIN·MOCK), `subject`(국어·영어·수학·한국사·사회·과학. 사업체·학생·종류·과목이 유일), `exam_title`, `exam_date`, `target_score`(100점 기준), `created_at`, `updated_at`(UTC)을 저장한다. 학생이 지우면 줄을 지운다(물리 삭제). 점수 흐름·다시 틀리는 유형·습관은 저장하지 않고 채점 기록(`easy_grading_records`)·앱 응시(`student_exam_results`, `tp_attempt_answers`, `student_exam_item_checks`)에서 최근 120일을 계산한다. 학생 본인에게만 보인다. JDBC로만 다루며 엔티티는 두지 않는다.
 
+## 지수선물 시세 보관과 가상 기록 (V1317)
+
+JPA 엔티티 없이 `JdbcTemplate`으로 쓴다. `futures_daily_data`는 하루치 CSV 보관본으로 `trade_date`+`kind`(bars·book) PK, `contract`, `row_count`, `csv`, `saved_at`. 더 많이 받은 쪽만 남기고, 서버 파일이 없으면 여기서 되살린다. `futures_paper_records`는 고정한 규칙의 모의 매매로 `trade_date`+`rule_id`+`rule_hash` PK, `rule_name`, `rule_json`, `side`(1 매수, -1 매도, 0 신호 없음), 들어간·나온 시각과 가격, `reason`, `points`(분봉 기준), `book_points`(그 시각 호가 기준, 못 받았으면 NULL), `recorded_at`. 하루가 다 찬 날만 적고 고치지 않는다. 규칙을 바꾸면 `rule_hash`가 달라져 따로 센다. 개인정보와 주문은 없다.
+
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 
 Entity `WemadeRecentNote`. AI 비서가 초안을 만들고 관리자가 화면에서 올린다. `author_label`(40)·`title`(120)·`body`(3000)·`source_url`(500, http/https)·`status` DRAFT/PUBLISHED·`content_hash`(제목+내용 SHA-256, UNIQUE: 같은 글 중복 방지)·`created_by_user_id`(연결 주인)·`published_at`. 지우기는 물리 삭제이고 참조하는 표는 없다.

@@ -3,6 +3,8 @@
 - GET /futures?month=YYYY-MM&kind=month-bars 또는 kind=year-bars (ADMIN, private no-store). 저장된 월별 또는 연간 주간 1분봉 CSV. contract,date,time,open,high,low,close,volume 순이며 날짜와 시간은 한국 기준. 미수신 자료는 채우지 않고 자료가 없으면 헤더만 반환.
 
 - GET /futures (ADMIN, private no-store) 월별 수집 현황과 권한이 있는 제작소 자료 목록. month=YYYY-MM 선택 가능. day=YYYY-MM-DD 및 kind=bars 또는 book 지정 시 해당 일자 자료 CSV. 잘못된 입력 400, 권한 없음 403, 파일 없음 404.
+  - 화면 맨 위 「가상 기록」(2026-12-29)은 고정한 규칙의 모의 손익이다. 주문 기능은 없다. 규칙 값은 공개 저장소에 두지 않고 제작소 작업 `codi-trading-paper-rules`의 최신 파일(`f2r-paper/1`)에서 읽는다.
+  - 분봉은 16:05·17:05·20:05에 받고 지난 일주일의 「일부 빠짐」 날을 다시 받는다. 호가는 10초마다 적는다. 분봉과 호가는 DB `futures_daily_data`에도 남긴다.
 
 ## 회원 포인트 (V1280, 2026-12-25)
 

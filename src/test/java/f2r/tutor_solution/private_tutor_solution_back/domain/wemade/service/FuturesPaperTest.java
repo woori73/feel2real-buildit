@@ -1,0 +1,142 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service.FuturesPaper.Minute;
+import f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service.FuturesPaper.Quote;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** 값은 모두 시험용으로 지은 것이다. */
+class FuturesPaperTest {
+    private static FuturesPaper.Rule rule(String body) {
+        return FuturesPaper.rules(("{\"format\":\"f2r-paper/1\",\"rules\":[{\"id\":\"t\",\"name\":\"시험\",\"from\":\"2027-01-04\","+body+"}]}")
+            .getBytes(StandardCharsets.UTF_8)).getFirst();
+    }
+    /** closes를 차례로 잇는 60분. 고가·저가는 시가·종가와 같다. */
+    private static List<Minute> bars(double... closes) {
+        List<Minute> out=new ArrayList<>();
+        double before=100;
+        for(int i=0;i<60;i++) {
+            double c=closes[Math.min(i,closes.length-1)];
+            out.add(new Minute(LocalTime.of(8,45).plusMinutes(i),before,Math.max(before,c),Math.min(before,c),c));
+            before=c;
+        }
+        return out;
+    }
+
+    @Test
+    void 두_번_이어서_벗어나면_다음_봉_시가에_들어가고_정한_시간에_나온다() {
+        // given 첫 2분 범위는 100, 2분 봉 종가가 101, 102로 두 번 위에 있고 그 뒤 105까지 오른다
+        var r=rule("\"type\":\"BREAKOUT\",\"range\":2,\"step\":2,\"side\":1,\"stop\":3,\"hold\":4");
+        // when
+        var t=FuturesPaper.run(r,bars(100,100,101,101,102,102,103,104,105),List.of(),null);
+        // then 08:49 봉까지 보고가 아니라, 두 번째 확인 봉(08:50)이 끝난 다음 봉에 들어간다
+        assertThat(t.side()).isEqualTo(1);
+        assertThat(t.entryAt()).isEqualTo(LocalTime.of(8,51));
+        assertThat(t.entry()).isEqualTo(102);
+        assertThat(t.exitAt()).isEqualTo(LocalTime.of(8,55));
+        assertThat(t.points()).isEqualTo(3);
+        assertThat(t.bookPoints()).isNull();
+    }
+
+    @Test
+    void 손절선을_건너뛰어_시작하면_더_나쁜_시가로_판다() {
+        // given 진입 뒤 한 봉 만에 97까지 떨어진다(손절 1)
+        var r=rule("\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":1,\"stop\":1,\"hold\":10");
+        var b=bars(100,100,100,100,101,101,97);
+        var gapped=new ArrayList<>(b);
+        gapped.set(6,new Minute(LocalTime.of(8,51),97.5,97.5,97,97));
+        // when
+        var t=FuturesPaper.run(r,gapped,List.of(new Quote(LocalTime.of(8,50,3),100.95,101.05),new Quote(LocalTime.of(8,51,2),97.4,97.6)),null);
+        // then
+        assertThat(t.reason()).isEqualTo("손절");
+        assertThat(t.exit()).isEqualTo(97.5);
+        assertThat(t.bookPoints()).isEqualTo(-3.65);
+    }
+
+    @Test
+    void 반대로_들어가는_규칙과_움직임이_없는_날() {
+        // given
+        var r=rule("\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":-1,\"hold\":5");
+        // when / then 올랐으면 판다. 그대로면 신호가 없다
+        assertThat(FuturesPaper.run(r,bars(100,100,100,100,101,101),List.of(),null).side()).isEqualTo(-1);
+        assertThat(FuturesPaper.run(r,bars(100),List.of(),null).side()).isZero();
+        assertThat(FuturesPaper.run(r,bars(100).subList(0,7),List.of(),null).side()).isZero();
+    }
+
+    @Test
+    void 갭이_더_벌어졌다가_되돌리면_전일_종가_쪽으로_들어가_목표에서_나온다() {
+        // given 전일 95, 시가 100. 103까지 오른 뒤 직전 봉 저가 아래로 마감하고 계속 내린다
+        var r=rule("\"type\":\"GAP\",\"range\":10,\"rise\":2,\"target\":2,\"side\":1,\"stop\":3,\"hold\":10");
+        var b=bars(100,102,103,101.5,101,100,99,98);
+        // when 상대 호가가 목표까지 온 경우와 오지 않은 경우
+        var hit=FuturesPaper.run(r,b,List.of(new Quote(LocalTime.of(8,49,1),101.45,101.5),new Quote(LocalTime.of(8,51,9),99.4,99.5)),95.0);
+        var miss=FuturesPaper.run(r,b,List.of(new Quote(LocalTime.of(8,49,1),101.45,101.5)),95.0);
+        // then
+        assertThat(hit.side()).isEqualTo(-1);
+        assertThat(hit.entryAt()).isEqualTo(LocalTime.of(8,49));
+        assertThat(hit.entry()).isEqualTo(101.5);
+        assertThat(hit.reason()).isEqualTo("목표");
+        assertThat(hit.points()).isEqualTo(2);
+        assertThat(hit.bookPoints()).isEqualTo(1.95);
+        assertThat(miss.bookPoints()).isEqualTo(1.9);
+        // 월물이 바뀌어 전일 종가가 없으면 들어가지 않는다
+        assertThat(FuturesPaper.run(r,b,List.of(),null).reason()).isEqualTo("전일 종가 없음");
+    }
+
+    @Test
+    void 잘못된_규칙은_받지_않는다() {
+        // given / when / then
+        assertThatThrownBy(()->rule("\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":0,\"hold\":5")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->rule("\"type\":\"ORDER\",\"side\":1,\"hold\":5")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->FuturesPaper.rules("{}".getBytes())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 합계는_비용을_빼고_신호_없는_날은_거래로_세지_않는다() {
+        // given 이익 1P, 손실 2P(호가 없음), 신호 없음
+        List<Map<String,Object>> rows=List.of(row(1,"1.00","0.90"),row(-1,"-2.00",null),row(0,"0.00","0.00"));
+        // when
+        var t=FuturesPaperBook.total(rows);
+        // then
+        assertThat(t.days()).isEqualTo(3);
+        assertThat(t.trades()).isEqualTo(2);
+        assertThat(t.wins()).isEqualTo(1);
+        assertThat(t.won()).isEqualTo(220_000L-530_000L);
+        assertThat(t.worstDrop()).isEqualTo(530_000L);
+        assertThat(t.bookTrades()).isEqualTo(1);
+        assertThat(t.bookWon()).isEqualTo(195_000L);
+    }
+    @Test
+    void 호가를_못_받은_날도_분봉_손익은_적는다() throws Exception {
+        // given 규칙 하나, 호가 기록은 없음
+        var db=org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var storage=org.mockito.Mockito.mock(f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.FileStorage.class);
+        org.mockito.Mockito.when(db.queryForList(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.eq(String.class),
+            org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(List.of("k"));
+        org.mockito.Mockito.when(storage.readSingleLimited("k","UNKNOWN",100_000L)).thenReturn(("{\"format\":\"f2r-paper/1\",\"rules\":[{\"id\":\"t\",\"name\":\"시험\",\"from\":\"2027-01-04\","
+            +"\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":1,\"hold\":5}]}").getBytes(StandardCharsets.UTF_8));
+        List<String> csv=new ArrayList<>(List.of("date_kst,exchange_hhmmss,open,high,low,close,volume"));
+        for(int i=0;i<20;i++)csv.add("2027-01-05,08"+(45+i<60?(45+i)+"00":"5900")+","+(100+i)+","+(101+i)+","+(100+i)+","+(101+i)+",1");
+        // when 시작일 전날과 시작일 뒤를 적는다
+        var book=new FuturesPaperBook(db,storage);
+        book.record(LocalDate.of(2027,1,3),csv,List.of(),null);
+        book.record(LocalDate.of(2027,1,5),csv,List.of(),null);
+        // then 시작일 뒤 하루만 저장한다
+        assertThat(org.mockito.Mockito.mockingDetails(db).getInvocations().stream().filter(x->x.getMethod().getName().equals("update"))).hasSize(1);
+    }
+    private static Map<String,Object> row(int side,String points,String book) {
+        Map<String,Object> r=new HashMap<>();
+        r.put("rule_name","시험");r.put("trade_date",java.sql.Date.valueOf(LocalDate.of(2027,1,4)));r.put("side",side);
+        r.put("points",new java.math.BigDecimal(points));r.put("book_points",book==null?null:new java.math.BigDecimal(book));
+        return r;
+    }
+}
