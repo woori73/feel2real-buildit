@@ -29,6 +29,12 @@ public class StudyHubController {
         return "public/study/archive";
     }
 
+    /** 고등 자료 견본(해설지·워크북·변형문제). 지문은 우리가 새로 쓴 글만 싣는다. */
+    @GetMapping("/study/high")
+    public String highSamples() {
+        return "public/study/high";
+    }
+
     @GetMapping({"/study/{slug}", "/study/{slug}/"})
     public String topic(@PathVariable("slug") String slug, Model model) {
         var guide = catalog.guides.get(slug);
