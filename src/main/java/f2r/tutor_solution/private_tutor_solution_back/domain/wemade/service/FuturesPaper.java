@@ -25,11 +25,12 @@ final class FuturesPaper {
      * BOLL이면 전날부터 이어 만든 step분 봉의 종가가 볼린저 밴드(lookback봉 평균 ± 표준편차의 lean배) 밖으로 처음 나갈 때를 본다. 개장 range분 뒤부터 하루 여러 번 들어가되 한 번에 하나만 갖고,
      * 봉 종가가 평균선을 되넘으면 다음 봉 시가에 나온다. 장 끝 15분 전에는 모두 나온다. guide가 참이면 장 전에 받아 둔 방향 참고 자료와 맞는 쪽만 들어가며, 갈 쪽 벽까지 rise포인트 넘게 남아야 한다.
      * openSide가 참이면 그날 시가를 이미 넘어선 쪽(위로 뚫을 때는 시가 위, 아래로 뚫을 때는 시가 아래)만 들어간다.
-     * lines에 봉 개수를 짧은 것부터 적으면 그 평균 가격선들이 뚫은 방향으로 차례대로 늘어섰을 때만 들어간다.
+     * lines에 봉 개수를 짧은 것부터 적으면 그 평균 가격선들이 뚫은 방향으로 차례대로 늘어섰을 때만 들어간다. 첫 값이 1이면 봉 종가 자체라, 종가가 그 선을 넘어선 쪽만 본다.
+     * fresh가 참이면 신호 봉의 종가가 그 봉 앞까지의 오늘 고가(아래로 뚫을 때는 저가)까지 넘었을 때만 들어간다.
      * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
      */
     record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
-                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,List<Integer> lines,String json) {
+                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,boolean fresh,List<Integer> lines,String json) {
         /** 규칙이 보는 날인지. EXPIRY는 옵션 만기날, EVE는 만기 전날, 비었으면 매일. */
         boolean on(LocalDate day) {
             return days.isEmpty()||("EVE".equals(days)?KospiFuturesData.eveDay(day):KospiFuturesData.expiryDay(day));
@@ -60,7 +61,7 @@ final class FuturesPaper {
                 r.path("range").asInt(0),r.path("step").asInt(0),r.path("accelerating").asBoolean(false),r.path("delay").asInt(0),
                 clock?LocalTime.parse(r.path("at").asString("")):null,r.path("lookback").asInt(0),r.path("side").asInt(0),
                 r.path("rise").asDouble(0),r.path("target").asDouble(0),r.path("stop").asDouble(0),r.path("stopRate").asDouble(0),r.path("hold").asInt(0),
-                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.path("openSide").asBoolean(false),lines(r.path("lines")),r.toString());
+                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.path("openSide").asBoolean(false),r.path("fresh").asBoolean(false),lines(r.path("lines")),r.toString());
             if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
                 ||!java.util.Set.of("","EXPIRY","EVE").contains(rule.days())||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
                 ||rule.target()<0||rule.range()<0||("GAP".equals(type)?rule.range()<2||rule.rise()<=0
@@ -100,14 +101,19 @@ final class FuturesPaper {
         return out;
     }
 
-    /** 전날부터 이어 만든 step분 봉의 종가와 볼린저 밴드. base는 오늘 첫 봉의 자리, open은 오늘 시가. */
-    record Bands(Rule rule,List<Double> close,double[] mid,double[] half,int base,double open,Guide guide) {
+    /** 전날부터 이어 만든 step분 봉의 종가와 볼린저 밴드. base는 오늘 첫 봉의 자리, today는 오늘 1분봉. */
+    record Bands(Rule rule,List<Double> close,double[] mid,double[] half,int base,List<Minute> today,Guide guide) {
         /** i번째 봉에서 밴드 밖으로 처음 나갔고 들어가도 되는 자리면 뚫은 방향, 아니면 0. */
         int signal(int i) {
             if(i<Math.max(base,rule.lookback()))return 0;
             double now=close.get(i), before=close.get(i-1);
             int s=now>mid[i]+half[i]&&before<=mid[i-1]+half[i-1]?1:now<mid[i]-half[i]&&before>=mid[i-1]-half[i-1]?-1:0;
-            return s==0||rule.guide()&&!agrees(rule,guide,s,now)||rule.openSide()&&s*(now-open)<=1e-9||!lined(i,s)?0:s;
+            return s==0||rule.guide()&&!agrees(rule,guide,s,now)||rule.openSide()&&s*(now-today.getFirst().open())<=1e-9
+                ||rule.fresh()&&!fresh(i,s)||!lined(i,s)?0:s;
+        }
+        private boolean fresh(int i,int s) {
+            var before=today.subList(0,(i-base)*rule.step());
+            return !before.isEmpty()&&before.stream().allMatch(m->s*(close.get(i)-(s>0?m.high():m.low()))>1e-9);
         }
         private boolean lined(int i,int s) {
             double before=Double.NaN;
@@ -143,7 +149,7 @@ final class FuturesPaper {
             mid[i]=m;
             half[i]=rule.lean()*Math.sqrt(w.stream().mapToDouble(x->(x-m)*(x-m)).average().orElseThrow());
         }
-        return new Bands(rule,c,mid,half,base,b.isEmpty()?0:b.getFirst().open(),guide);
+        return new Bands(rule,c,mid,half,base,b,guide);
     }
 
     private static List<Trade> boll(Rule rule,List<Minute> b,List<Quote> q,List<Minute> earlier,Guide guide) {
