@@ -77,7 +77,7 @@ public class PilotRecord {
       row.put("date", rs.getString(1));
       row.put("app", rs.getString(2));
       try {
-        row.put("numbers", json.readTree(rs.getString(3)));
+        row.put("numbers", json.readValue(rs.getString(3), Map.class));
       } catch (JsonProcessingException broken) {
         throw new IllegalStateException(broken);
       }
