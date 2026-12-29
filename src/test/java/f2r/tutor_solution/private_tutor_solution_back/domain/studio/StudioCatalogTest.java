@@ -87,6 +87,18 @@ class StudioCatalogTest {
     var pending=ids(list("review","","","PENDING","latest","",100,0));assertTrue(pending.containsAll(List.of("suni","r2")));assertFalse(pending.contains("reject"));assertFalse(pending.contains("r1"));
     assertEquals(List.of("reject"),ids(list("review","","","REJECTED","latest","",100,0)));
   }
+  @Test void givenSeveralDecisionsAndOtherEvents_whenList_thenOnlyLatestDecisionOfOwnProjectShown() {
+    // given: 결정이 두 번 바뀌고, 결정이 아닌 이력과 다른 프로젝트 이력이 더 뒤에 있다
+    db.update("INSERT INTO studio_events(project_id,revision_id,action) VALUES ('p','r2','REJECT'),('p','r2','REQUEST_CHANGES'),('p','r2','AUTO_APPROVE'),('p','r2','COMMENT'),('other','r2','REJECT')");
+    // when
+    var rows=list("materials","","","","latest","",100,0);
+    // then
+    Map<String,Object> decisions=new HashMap<>();rows.forEach(r->decisions.put((String)r.get("id"),r.get("last_review")));
+    assertEquals("REQUEST_CHANGES",decisions.get("r2"));assertEquals("APPROVE",decisions.get("r1"));
+    assertEquals("",decisions.get("suni"));assertEquals("",decisions.get("raw"));
+    assertEquals(rows.size(),decisions.size());
+    assertEquals(List.of("r2"),ids(list("review","","","CHANGES","latest","",100,0)));
+  }
   @Test void givenUnlinkedDocumentsAndMedia_whenTypeFilter_thenCorrectGroupsAndNoImplicitApproval() {
     var documents=ids(list("materials","","DOCUMENT","","latest","",100,0));
     assertTrue(documents.contains("doc"));assertFalse(documents.contains("image"));assertFalse(documents.contains("r2"));

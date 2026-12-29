@@ -17,17 +17,20 @@ public class StudioCatalog {
       "c.id,c.entry_type,c.item_key,c.label,c.kind,c.episode,c.cut_number,c.origin,c.title,"
           + "c.work_status,c.file_id,c.head_id,c.approved_id,c.filename,c.sha256,c.extension,"
           + "c.size_bytes,c.created_at,c.last_review";
+  // 마지막 검수 결정은 이력을 한 번만 훑어 묶는다. 버전마다 따로 찾으면 버전 수 x 이력 수만큼 읽어 목록이 1분 넘게 걸린다.
   private static final String SOURCE = """
       (SELECT r.id,'REVISION' AS entry_type,r.item_key,r.label,r.kind,r.episode,r.cut_number,
         r.origin,r.title,r.content,r.dialogue,r.direction,r.work_status,r.file_id,
         i.head_id,i.approved_id,f.filename,f.sha256,f.extension,f.size_bytes,r.created_at,
-        COALESCE((SELECT e.action FROM studio_events e
-          WHERE e.project_id=r.project_id AND e.revision_id=r.id
-          AND e.action IN ('APPROVE','REJECT','REQUEST_CHANGES','WITHDRAW_APPROVAL')
-          ORDER BY e.id DESC LIMIT 1),'') AS last_review
+        COALESCE(decision.action,'') AS last_review
        FROM studio_revisions r JOIN studio_items i
          ON i.project_id=r.project_id AND i.item_key=r.item_key
        LEFT JOIN studio_files f ON f.project_id=r.project_id AND f.id=r.file_id
+       LEFT JOIN (SELECT e.revision_id,MAX(e.id) AS event_id FROM studio_events e
+         WHERE e.project_id=?
+         AND e.action IN ('APPROVE','REJECT','REQUEST_CHANGES','WITHDRAW_APPROVAL')
+         GROUP BY e.revision_id) latest ON latest.revision_id=r.id
+       LEFT JOIN studio_events decision ON decision.id=latest.event_id
        WHERE r.project_id=? AND r.archived_at IS NULL
        UNION ALL
        SELECT f.id,'FILE',NULL,NULL,'FILE',NULL,NULL,'ORIGINAL',f.filename,'','','',
@@ -50,7 +53,7 @@ public class StudioCatalog {
     allowed(kind, Set.of("", "SCRIPT", "STORYBOARD", "CHARACTER", "VIDEO", "MUSIC", "JOB", "REVIEW"));
     if (query == null || query.length() > 200)
       throw StudioService.error(400, "검색어는 200자 이하입니다.");
-    List<Object> args = new ArrayList<>(List.of(studio.projectId(), studio.projectId()));
+    List<Object> args = new ArrayList<>(Collections.nCopies(3, studio.projectId()));
     StringBuilder sql = new StringBuilder("SELECT " + COLUMNS + " FROM " + SOURCE + " WHERE 1=1");
     if (versions.equals("latest"))
       sql.append(" AND (c.entry_type='FILE' OR c.id=c.head_id OR c.id=c.approved_id)");
