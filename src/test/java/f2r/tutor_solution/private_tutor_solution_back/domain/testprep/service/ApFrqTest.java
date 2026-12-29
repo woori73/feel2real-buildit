@@ -57,6 +57,18 @@ class ApFrqTest {
   }
 
   @Test
+  @DisplayName("given 한 소문항에 1점 항목이 둘 when 읽으면 then 둘 다 차례대로 센다")
+  void samePartTwice() throws Exception {
+    // given
+    var rubric = ApFrq.points("채점 기준\n(c) [1점] Identifies the $12 subsidy.\n(c) [1점] Explains the incentive.\n\n만점 답안\n(c) $12.");
+    // when
+    var g = ToeflGrader.readFrq("{\"points\":[{\"part\":\"(c)\",\"got\":1,\"why\":\"12달러\"},{\"part\":\"(c)\",\"got\":0,\"why\":\"까닭 없음\"}]}", rubric);
+    // then
+    assertThat(g.score()).isEqualTo(1);
+    assertThat(g.feedback().points()).extracting(p -> p.got()).containsExactly(1, 0);
+  }
+
+  @Test
   @DisplayName("given 경제 시험의 원점수 when 환산하면 then 객관식 67점과 서술형 33점으로 나눈다")
   void weights() {
     // given

@@ -92,6 +92,8 @@ def check_frq(d):
         for k in ("prompt", "translation", "guide", "sample", "sample_notes"):
             if not q.get(k): e.append(f"{n}: {k} 비어 있음")
         if q.get("figure"): drawn(q["figure"], f"{n} 자료", e)
+        if q["prompt"].count("\n(a)") != 1: e.append(f"{n}: 상황 설명 다음 줄을 (a)로 시작")
+        elif "\n|" in q["prompt"].split("\n(a)")[1]: e.append(f"{n}: 표는 (a) 앞에 둔다")
         r = q["rubric"]
         if len(r) != points: e.append(f"{n}: 채점 항목 {len(r)}개({points}개, 하나에 1점)")
         for x in r:
