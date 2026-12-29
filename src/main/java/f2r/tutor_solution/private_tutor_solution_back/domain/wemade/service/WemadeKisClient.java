@@ -433,6 +433,12 @@ public class WemadeKisClient {
                 "FHPIF05030100");
     }
 
+    /** 선물·콜·풋의 투자자별 매매 누계(당일 값만 준다). market·code는 시장구분·업종구분(예: K2I·OC01 = 콜). */
+    Optional<JsonNode> investorFlow(String market, String code) {
+        return getJson(QUOT_BASE + "/inquire-investor-time-by-market",
+                Map.of("FID_INPUT_ISCD", market, "FID_INPUT_ISCD_2", code), "FHPTJ04030000");
+    }
+
     // ---- OAuth ----
 
     private Optional<String> accessToken() {
