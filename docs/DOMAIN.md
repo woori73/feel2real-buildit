@@ -2032,7 +2032,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 글·빚 내용은 담지 않는다. 엔티티 없이 `CodiMemberNumbers`가 JDBC로 쓴다(`codi_member_uses`와 같음).
 
-## 날마다 굳히는 실증 기록 — pilot_daily_numbers (V1336, 2026-12-29)
+## 날마다 굳히는 실증 기록 — pilot_daily_numbers (V1334, 2026-12-29)
 
 | 열 | 뜻 |
 |---|---|
