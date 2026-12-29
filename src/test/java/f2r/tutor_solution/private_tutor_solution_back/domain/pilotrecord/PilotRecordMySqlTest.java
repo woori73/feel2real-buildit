@@ -2,8 +2,8 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.pilotrecord;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.time.LocalDate;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,9 +21,10 @@ class PilotRecordMySqlTest {
 
   @Autowired PilotRecord record;
   @Autowired JdbcTemplate db;
+  @Autowired tools.jackson.databind.ObjectMapper web;
 
-  private JsonNode student() {
-    return (JsonNode) record.saved(DAY, DAY).stream().filter(r -> "STUDENT:990001".equals(r.get("app"))).findFirst().orElseThrow().get("numbers");
+  private Map<?, ?> student() {
+    return (Map<?, ?>) record.saved(DAY, DAY).stream().filter(r -> "STUDENT:990001".equals(r.get("app"))).findFirst().orElseThrow().get("numbers");
   }
 
   @Test void givenSavedDay_whenOriginalsAreDeletedAndSavedAgain_thenNumbersStay() {
@@ -35,12 +36,14 @@ class PilotRecordMySqlTest {
         + " cache_read_tokens, cost_milliwon, created_at) VALUES (990001,'pilot-a','ASK_TYPED','TYPED','OK',1,0,0,0,0,'2026-12-29 03:00:00')");
     db.execute("SET FOREIGN_KEY_CHECKS=1");
     record.save(DAY);
-    assertThat(student().path("answers").asInt()).isEqualTo(1);
+    assertThat(student().get("answers")).isEqualTo(1);
+    // 화면으로 나가는 글(서버가 쓰는 JSON 변환기)에도 숫자가 그대로 담긴다
+    assertThat(web.writeValueAsString(record.saved(DAY, DAY))).contains("\"answers\":1").doesNotContain("nodeType");
     // when: 원본이 지워진 뒤 다시 돈다
     db.update("DELETE FROM student_codi_events WHERE anon_id='pilot-a'");
     record.save(DAY);
     // then
-    assertThat(student().path("answers").asInt()).isEqualTo(1);
+    assertThat(student().get("answers")).isEqualTo(1);
     assertThat(record.saved(PilotRecord.START, DAY)).extracting(r -> r.get("app")).filteredOn("MEMBER"::equals).hasSize(7);
   }
 }
