@@ -182,7 +182,7 @@ public class KospiFuturesCollector {
             return List.of();
         }
     }
-    /** 차트 한 날치. bars는 [개장부터 센 분, 시가, 고가, 저가, 종가]. */
+    /** 차트 한 날치. bars는 [개장부터 센 분, 시가, 고가, 저가, 종가, 거래량]. */
     record ChartDay(LocalDate date,LocalTime start,List<double[]> bars) {}
     record Chart(List<ChartDay> days,boolean live) {}
 
@@ -213,7 +213,7 @@ public class KospiFuturesCollector {
     }
     private static ChartDay chartDay(LocalDate d,List<FuturesPaper.Minute> bars) {
         LocalTime start=session(d).start();
-        return new ChartDay(d,start,bars.stream().map(b->new double[]{Duration.between(start,b.time()).toMinutes(),b.open(),b.high(),b.low(),b.close()}).toList());
+        return new ChartDay(d,start,bars.stream().map(b->new double[]{Duration.between(start,b.time()).toMinutes(),b.open(),b.high(),b.low(),b.close(),b.volume()}).toList());
     }
     /** 방금 끝난 봉이 아직 안 왔으면 받아 둔 데까지만 준다. */
     private List<FuturesPaper.Minute> soFar(LocalDate day,String symbol,LocalTime until) {
@@ -245,7 +245,7 @@ public class KospiFuturesCollector {
                 if(t.isBefore(start)||!t.isBefore(until))continue;
                 if(first==null||t.isBefore(first))first=t;
                 live.put(t,new FuturesPaper.Minute(t,price(n.path("futs_oprc").asText().trim()).doubleValue(),price(n.path("futs_hgpr").asText().trim()).doubleValue(),
-                    price(n.path("futs_lwpr").asText().trim()).doubleValue(),price(n.path("futs_prpr").asText().trim()).doubleValue()));
+                    price(n.path("futs_lwpr").asText().trim()).doubleValue(),price(n.path("futs_prpr").asText().trim()).doubleValue(),n.path("cntg_vol").asLong(0)));
             }
             return first;
         } catch(RuntimeException e){return null;}

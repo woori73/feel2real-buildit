@@ -50,3 +50,18 @@ test('설명은 상태만 말하고 사고팔라고 하지 않는다', () => {
   assert.match(text, /시가보다 위/);
   assert.doesNotMatch(text, /사세요|파세요|매수|매도/);
 });
+
+test('가격선이 늘어선 방향과 같은 시각 평소보다 몇 배 거래됐는지, RSI를 붙인다', () => {
+  // given 나흘 동안 같은 시각 거래량 10, 마지막 날만 30이고 계속 오른다
+  let p = 100;
+  const days = [10, 10, 10, 30].map(v => ({ bars: Array.from({ length: 12 }, (_, i) => { p += 0.5; return [i, p, p, p, p, v]; }) }));
+  // when
+  const c = M.extras(M.bands(M.candles(days, 1, true))), last = c[c.length - 1];
+  // then
+  assert.equal(last.times, 3);
+  assert.equal(M.lined(last), 1);
+  assert.ok(last.rsi > 99);
+  assert.equal(c[0].times, undefined);
+  assert.equal(M.lined(c[3]), 0);
+  assert.match(M.explain({ 5: c }, 90).join(' '), /평소의 3\.0배/);
+});

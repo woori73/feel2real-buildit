@@ -114,7 +114,7 @@ class KospiFuturesCollectorTest {
         // then
         assertThat(chart.live()).isTrue();
         assertThat(chart.days()).hasSize(2);
-        assertThat(chart.days().getFirst().bars().get(1)).containsExactly(1,350,352,350,351);
+        assertThat(chart.days().getFirst().bars().get(1)).containsExactly(1,350,352,350,351,7);
         assertThat(chart.days().getLast().date()).isEqualTo(DAY);
         assertThat(chart.days().getLast().bars()).hasSize(11);
     }

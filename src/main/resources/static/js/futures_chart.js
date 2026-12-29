@@ -21,24 +21,36 @@
       layout: { background: { color: css('--card') }, textColor: css('--soft'), fontSize: 13, attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: css('--line') } },
       rightPriceScale: { borderVisible: false }, crosshair: { mode: 0 },
-      localization: { timeFormatter: t => dayText(t) + ' ' + clock(t), priceFormatter: p => p.toFixed(2) },
+      localization: { timeFormatter: t => dayText(t) + ' ' + clock(t), },
       timeScale: { borderVisible: false, timeVisible: true, rightOffset: 3, tickMarkFormatter: (t, kind) => kind < 3 ? dayText(t) : clock(t) }
     });
-    const line = (color, width, style) => chart.addSeries(L.LineSeries, { color, lineWidth: width, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const line = (color, width, style) => chart.addSeries(L.LineSeries, { color, lineWidth: width, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.05 } });
     parts = {
       up: line(css('--band'), 2), mid: line(css('--mid'), 1, 2), down: line(css('--band'), 2),
-      price: chart.addSeries(L.CandlestickSeries, { upColor: css('--rise'), borderUpColor: css('--rise'), wickUpColor: css('--rise'), downColor: css('--fall'), borderDownColor: css('--fall'), wickDownColor: css('--fall') })
+      price: chart.addSeries(L.CandlestickSeries, { priceFormat: { type: 'price', precision: 2, minMove: 0.05 }, upColor: css('--rise'), borderUpColor: css('--rise'), wickUpColor: css('--rise'), downColor: css('--fall'), borderDownColor: css('--fall'), wickDownColor: css('--fall') })
     };
+    parts.lines = M.LINES.map(n => line(css('--line' + n), 1));
+    parts.volume = chart.addSeries(L.HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
+    parts.rsi = chart.addSeries(L.LineSeries, { color: css('--ink'), lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false,
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: 10, maxValue: 90 } }) }, 2);
+    for (const v of [70, 30]) parts.rsi.createPriceLine({ price: v, color: css('--mid'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    chart.panes().forEach((p, i) => p.setStretchFactor([6, 1.6, 1.4][i]));
     parts.marks = L.createSeriesMarkers(parts.price, []);
   }
 
   function draw() {
     const all = {};
-    for (const s of STEPS) all[s] = M.bands(M.candles(data.days, s, !data.live));
+    for (const s of STEPS) all[s] = M.extras(M.bands(M.candles(data.days, s, !data.live)));
     const list = all[step], time = c => stamp(data.days[c.day], c.from), today = data.days[data.days.length - 1];
     if (!chart) build();
     parts.price.setData(list.map(c => ({ time: time(c), open: c.open, high: c.high, low: c.low, close: c.close })));
     for (const k of ['up', 'mid', 'down']) parts[k].setData(list.filter(c => c[k] !== undefined).map(c => ({ time: time(c), value: c[k] })));
+    M.LINES.forEach((n, i) => {
+      parts.lines[i].applyOptions({ visible: $('fcLines').checked });
+      parts.lines[i].setData(list.filter(c => c['line' + n] !== undefined).map(c => ({ time: time(c), value: c['line' + n] })));
+    });
+    parts.volume.setData(list.map(c => ({ time: time(c), value: c.volume, color: css((c.close >= c.open ? '--rise' : '--fall') + (c.times >= M.BURST ? '' : '-pale')) })));
+    parts.rsi.setData(list.filter(c => c.rsi !== undefined).map(c => ({ time: time(c), value: c.rsi })));
     parts.marks.setMarkers(M.breaks(list).map(b => ({ time: time(list[b.at]), position: b.side > 0 ? 'aboveBar' : 'belowBar', shape: 'circle', size: 0.7, color: css(b.side > 0 ? '--rise' : '--fall') })));
     const open = today.bars[0][1], last = today.bars[today.bars.length - 1][4];
     if (parts.open) parts.price.removePriceLine(parts.open);
@@ -73,6 +85,7 @@
       $('fcNote').textContent = '시세를 불러오지 못했어요. 잠시 뒤 다시 불러올게요.'; $('fcNote').hidden = false;
     }
   }
+  $('fcLines').addEventListener('change', () => { if (data) draw(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!data) return; if (chart) chart.remove(); chart = null; first = true; draw(); });
   load();
   setInterval(() => { if (!document.hidden && (!data || data.live)) load(); }, 10000);
