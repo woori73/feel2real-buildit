@@ -424,6 +424,15 @@ public class WemadeKisClient {
                 "FHMIF10010000");
     }
 
+    /** 옵션 전광판(콜·풋 행사가별 가격과 미결제약정). 조회만 하며 1초에 한 번보다 자주 부르지 않는다. */
+    Optional<JsonNode> optionBoard(String series, String expiry) {
+        return getJson("/uapi/domestic-futureoption/v1/quotations/display-board-callput",
+                Map.of("FID_COND_MRKT_DIV_CODE", "O", "FID_COND_SCR_DIV_CODE", "20503",
+                       "FID_MRKT_CLS_CODE", "CO", "FID_MTRT_CNT", expiry,
+                       "FID_MRKT_CLS_CODE1", "PO", "FID_COND_MRKT_CLS_CODE", series),
+                "FHPIF05030100");
+    }
+
     // ---- OAuth ----
 
     private Optional<String> accessToken() {

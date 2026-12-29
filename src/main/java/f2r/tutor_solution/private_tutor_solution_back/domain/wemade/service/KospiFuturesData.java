@@ -10,6 +10,50 @@ import java.util.function.Function;
 final class KospiFuturesData {
     static final LocalTime OPEN = LocalTime.of(8,45);
     static final LocalTime CLOSE = LocalTime.of(15,45);
+    /** 만기 하나. series는 옵션 전광판의 시장 구분(빈 값 월물, WKM 위클리 월, WKI 위클리 목), code는 만기 연월 또는 연월주차. */
+    record Expiry(LocalDate day,String name,String series,String code) {}
+    // 평일 휴장일. 2027년은 공휴일 규정으로 적었고 한국거래소 공지가 나오면 맞춘다.
+    private static final Map<Integer,Set<Integer>> CLOSED=Map.of(
+        2026,Set.of(101,216,217,218,302,501,505,525,603,717,817,924,925,1005,1009,1225,1231),
+        2027,Set.of(101,208,209,301,505,513,719,816,914,915,916,1004,1011,1227,1231));
+    static boolean trading(LocalDate d) {
+        if(d.getDayOfWeek().getValue()>5)return false;
+        int md=d.getMonthValue()*100+d.getDayOfMonth();
+        return !CLOSED.getOrDefault(d.getYear(),Set.of(1225,1231)).contains(md);
+    }
+    /** day부터 앞으로 열흘 안의 만기를 가까운 순서로. 월·목요일이며 쉬는 날이면 앞 거래일로 당긴다. */
+    static List<Expiry> expiries(LocalDate day) {
+        List<Expiry> out=new ArrayList<>();
+        for(LocalDate d=day;d.isBefore(day.plusDays(15));d=d.plusDays(1)) {
+            boolean monday=d.getDayOfWeek()==DayOfWeek.MONDAY;
+            if(!monday&&d.getDayOfWeek()!=DayOfWeek.THURSDAY)continue;
+            int week=(d.getDayOfMonth()+6)/7;
+            LocalDate last=d;
+            while(!trading(last))last=last.minusDays(1);
+            if(last.isBefore(day)||last.isAfter(day.plusDays(10)))continue;
+            if(!monday&&week==2)out.add(new Expiry(last,"월물","",d.format(DateTimeFormatter.ofPattern("yyyyMM"))));
+            else out.add(new Expiry(last,monday?"위클리 월":"위클리 목",monday?"WKM":"WKI",d.format(DateTimeFormatter.ofPattern("yyMM"))+String.format("%02d",week)));
+        }
+        out.sort(Comparator.comparing(Expiry::day));
+        return out;
+    }
+    /** 장중에 모을 콜·풋 표. 가까운 만기 둘과, 그 안에 없으면 다가오는 월물. */
+    static List<Expiry> boards(LocalDate day) {
+        List<Expiry> out=new ArrayList<>(expiries(day).stream().limit(2).toList());
+        for(LocalDate d=day;out.stream().noneMatch(x->x.name().equals("월물"));d=d.plusDays(1))
+            expiries(d).stream().filter(x->x.name().equals("월물")).findFirst().ifPresent(out::add);
+        return out;
+    }
+    static boolean expiryDay(LocalDate day) {
+        return trading(day)&&expiries(day).stream().anyMatch(x->x.day().equals(day));
+    }
+    /** 만기날이 아니면서 다음 거래일이 만기날인 날. */
+    static boolean eveDay(LocalDate day) {
+        if(!trading(day)||expiryDay(day))return false;
+        LocalDate next=day.plusDays(1);
+        while(!trading(next))next=next.plusDays(1);
+        return expiryDay(next);
+    }
     static final DateTimeFormatter DAY = DateTimeFormatter.BASIC_ISO_DATE;
     static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmmss").withResolverStyle(java.time.format.ResolverStyle.STRICT);
     record Bar(LocalTime time, BigDecimal open, BigDecimal high, BigDecimal low, BigDecimal close, long volume) {}

@@ -2308,7 +2308,7 @@ CRUD: 생성(MCP 초안)·승인·거절만. 삭제 없음(감사 보존). 권�
 
 ## 지수선물 시세 보관과 가상 기록 (V1317)
 
-JPA 엔티티 없이 `JdbcTemplate`으로 쓴다. `futures_daily_data`는 하루치 CSV 보관본으로 `trade_date`+`kind`(bars·book) PK, `contract`, `row_count`, `csv`, `saved_at`. 더 많이 받은 쪽만 남기고, 서버 파일이 없으면 여기서 되살린다. `futures_paper_records`는 고정한 규칙의 모의 매매로 `trade_date`+`rule_id`+`rule_hash` PK, `rule_name`, `rule_json`, `side`(1 매수, -1 매도, 0 신호 없음), 들어간·나온 시각과 가격, `reason`, `points`(분봉 기준), `book_points`(그 시각 호가 기준, 못 받았으면 NULL), `recorded_at`. 하루가 다 찬 날만 적고 고치지 않는다. 규칙을 바꾸면 `rule_hash`가 달라져 따로 센다. 개인정보와 주문은 없다. `futures_auto_trades`(V1318)는 서버가 장중에 직접 지켜보며 한 모의 매매로 `trade_date`+`rule_id` PK, `side`(0은 들어가지 않은 날), 진입·청산 시각과 가격, `delay_seconds`(신호 봉이 끝난 뒤 걸린 초), `reason`, `points`. 실제 주문은 없다.
+JPA 엔티티 없이 `JdbcTemplate`으로 쓴다. `futures_daily_data`는 하루치 CSV 보관본으로 `trade_date`+`kind`(bars·book) PK, `contract`, `row_count`, `csv`, `saved_at`. 더 많이 받은 쪽만 남기고, 서버 파일이 없으면 여기서 되살린다. `futures_paper_records`는 고정한 규칙의 모의 매매로 `trade_date`+`rule_id`+`rule_hash` PK, `rule_name`, `rule_json`, `side`(1 매수, -1 매도, 0 신호 없음), 들어간·나온 시각과 가격, `reason`, `points`(분봉 기준), `book_points`(그 시각 호가 기준, 못 받았으면 NULL), `recorded_at`. 하루가 다 찬 날만 적고 고치지 않는다. 규칙을 바꾸면 `rule_hash`가 달라져 따로 센다. 개인정보와 주문은 없다. `futures_auto_trades`(V1318)는 서버가 장중에 직접 지켜보며 한 모의 매매로 `trade_date`+`rule_id` PK, `side`(0은 들어가지 않은 날), 진입·청산 시각과 가격, `delay_seconds`(신호 봉이 끝난 뒤 걸린 초), `reason`, `points`. 실제 주문은 없다. `futures_option_boards`(V1319)는 콜·풋 표 보관본으로 `trade_date`+`taken_at`+`expiry_code` PK, `expiry_name`(월물·위클리 월·위클리 목), `expiry_date`, `line_count`, `csv_gz`(행사가별 가격·거래량·남은 계약 수 CSV의 gzip). 시세만 있고 개인정보는 없다.
 
 ## 위메이드방 최근 소식 (wemade_recent_notes, V1256)
 

@@ -139,4 +139,75 @@ class FuturesPaperTest {
         r.put("points",new java.math.BigDecimal(points));r.put("book_points",book==null?null:new java.math.BigDecimal(book));
         return r;
     }
+
+    @Test
+    void 시가에서_정한_폭만큼_떨어진_선에_닿으면_되돌아오는_쪽으로_들어간다() {
+        // given 시가 100, 폭 2%. 다섯 번째 봉까지는 보지 않고 08:51 봉에서 102에 닿은 뒤 100으로 돌아온다
+        var r=rule("\"type\":\"BAND\",\"range\":5,\"rise\":2,\"side\":-1,\"stop\":3,\"hold\":4");
+        // when
+        var t=FuturesPaper.run(r,bars(100,103,100,100,100,100,102,102,101,100,100),List.of(),null);
+        // then
+        assertThat(t.side()).isEqualTo(-1);
+        assertThat(t.entryAt()).isEqualTo(LocalTime.of(8,52));
+        assertThat(t.points()).isEqualTo(2);
+    }
+
+    @Test
+    void 돌아서는_것을_확인하는_규칙은_선에_닿아도_기다렸다가_들어간다() {
+        // given 102에 닿은 뒤 104까지 더 가고, 1% 넘게 돌아선 봉(102.5)이 나온 다음 100까지 내려온다
+        var r=rule("\"type\":\"BAND\",\"range\":3,\"rise\":2,\"turn\":1,\"side\":-1,\"stop\":3,\"hold\":4");
+        // when
+        var t=FuturesPaper.run(r,bars(100,100,100,102,103,104,103.5,102.5,101.5,101,100),List.of(),null);
+        // then 103.5는 덜 돌아서서 지나치고, 102.5 봉이 끝난 다음 봉에 들어간다
+        assertThat(t.side()).isEqualTo(-1);
+        assertThat(t.entryAt()).isEqualTo(LocalTime.of(8,53));
+        assertThat(t.points()).isEqualTo(2.5);
+    }
+
+    @Test
+    void 조용하던_폭을_벗어나면_다음_봉에_따라간다() {
+        // given 08:46~08:50 폭은 100~101이고 08:52 봉이 102로 벗어난다
+        var r=rule("\"type\":\"WINDOW\",\"at\":\"08:50\",\"lookback\":4,\"range\":5,\"side\":1,\"stop\":3,\"hold\":3");
+        // when
+        var t=FuturesPaper.run(r,bars(100,101,100,101,100,101,101,102,103,104),List.of(),null);
+        var calm=FuturesPaper.run(r,bars(100,101,100,101,100,101,101),List.of(),null);
+        // then
+        assertThat(t.entryAt()).isEqualTo(LocalTime.of(8,53));
+        assertThat(t.points()).isEqualTo(2);
+        assertThat(calm).isEqualTo(FuturesPaper.NONE);
+    }
+
+    @Test
+    void 만기날과_전날_규칙은_그날에만_본다() {
+        // given 2027-01-11(월)은 만기날, 01-08(금)은 그 전 거래일, 01-12(화)는 둘 다 아니다
+        String body="\"type\":\"BAND\",\"range\":5,\"rise\":1,\"side\":-1,\"hold\":4,\"days\":";
+        var expiry=rule(body+"\"EXPIRY\"");
+        var eve=rule(body+"\"EVE\"");
+        LocalDate mon=LocalDate.of(2027,1,11), fri=LocalDate.of(2027,1,8), tue=LocalDate.of(2027,1,12);
+        // when / then
+        assertThat(List.of(expiry.on(mon),expiry.on(fri),expiry.on(tue))).containsExactly(true,false,false);
+        assertThat(List.of(eve.on(mon),eve.on(fri),eve.on(tue))).containsExactly(false,true,false);
+    }
+
+    @Test
+    void 초반이_한쪽으로_치우친_날만_그쪽으로_들어간다() {
+        // given 앞 5분 동안 움직인 크기가 폭의 0.6배를 넘어야 한다
+        var r=rule("\"type\":\"LEAN\",\"lookback\":5,\"lean\":0.6,\"side\":1,\"stop\":0,\"hold\":10");
+        // when 한쪽으로 오른 날과 올랐다 돌아온 날
+        var one=FuturesPaper.run(r,bars(101,102,103,104,105,106,107),List.of(),null);
+        var back=FuturesPaper.run(r,bars(101,104,105,102,101,106,107),List.of(),null);
+        // then
+        assertThat(one.side()).isEqualTo(1);
+        assertThat(one.entryAt()).isEqualTo(LocalTime.of(8,50));
+        assertThat(back).isEqualTo(FuturesPaper.NONE);
+    }
+
+    @Test
+    void 폭이나_치우침_값이_없는_규칙은_받지_않는다() {
+        // given / when / then
+        assertThatThrownBy(()->rule("\"type\":\"BAND\",\"range\":5,\"side\":-1,\"hold\":4")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->rule("\"type\":\"LEAN\",\"lookback\":5,\"side\":1,\"hold\":4")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(rule("\"type\":\"BAND\",\"range\":5,\"rise\":1,\"side\":-1,\"hold\":4,\"days\":\"EXPIRY\"").days()).isEqualTo("EXPIRY");
+        assertThatThrownBy(()->rule("\"type\":\"BAND\",\"range\":5,\"rise\":1,\"side\":-1,\"hold\":4,\"days\":\"HOLIDAY\"")).isInstanceOf(IllegalArgumentException.class);
+    }
 }
