@@ -1427,10 +1427,14 @@
     if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect' || !$('codiAgentConnect')) return;
     event.preventDefault(); $('codiAgentConnect').hidden=false; $('codiConsent').focus();
   });
+  let menuOwner = null;
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (next !== principal) {
-      clear(); showMenu(false); if ($('codiAdvanced')) $('codiAdvanced').open = false; $('codiDebug').checked=false; app.classList.remove('debug-model');
+      // 돌아올 때마다 null → 같은 사용자로 다시 확인한다. 그 사이 열린 서랍은 같은 사용자면 닫지 않는다.
+      if (!next || next !== menuOwner) showMenu(false);
+      if (next) menuOwner = next;
+      clear(); if ($('codiAdvanced')) $('codiAdvanced').open = false; $('codiDebug').checked=false; app.classList.remove('debug-model');
       $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
     }
     principal = next;
