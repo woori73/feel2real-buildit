@@ -248,4 +248,19 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(math.select("img").eachAttr("src")).isNotEmpty()
         .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
   }
+
+  @Test
+  void 중학교_교과과정과_토플_칸은_강의_아래에_있고_비법과_공식을_나눈다() throws Exception {
+    String html = read("templates/public/landing_codi.html");
+    var page = Jsoup.parse(html);
+    var s = page.select("#middle-ibt");
+    assertThat(s).hasSize(1);
+    assertThat(html.indexOf("id=\"lecture\"")).isLessThan(html.indexOf("id=\"middle-ibt\""));
+    assertThat(s.select(".fi-link tbody tr")).hasSize(9);
+    assertThat(s.select(".fi-way h4").eachText()).containsExactly("읽기", "듣기", "쓰기", "말하기");
+    assertThat(s.select(".fi-plan b").eachText()).containsExactly("중1", "중2", "중3");
+    assertThat(s.select("a.fr-btn").eachAttr("href")).containsExactly("/testprep");
+    assertThat(s.text()).contains("수험자 비법 표시는 공식 규정이 아니라", "ETS가 만들거나 확인한 자료가 아닙니다");
+    assertThat(read("static/js/f2r_home_town.js")).contains("'#middle-ibt'");
+  }
 }

@@ -6,7 +6,7 @@
   var MENU = {
     study: ['학습 자료', '무료 주간지부터 과목별 문제까지', [['예비 고1 주간지', '/study/w/1-1'], ['과목별 문제', '/learn'], ['수능 영어 해설', '/csat/2027-english']]],
     parent: ['학부모', '수업과 상담 안내', [['상담 전화와 수업 안내', '#parent'], ['교습소 블로그', 'https://blog.naver.com/apgujungeduholic']]],
-    lecture: ['중등·고등 강의', '중등은 단원 지도로, 고등은 커리큘럼으로 찾습니다', [['고3 EBS 수능특강 자료', '#high'], ['고등 커리큘럼', '#high-plan'], ['중등 수학 단원 지도', '#lecture'], ['중등 강의 유튜브 재생목록', 'https://www.youtube.com/playlist?list=PLMzmJektNgUI']]],
+    lecture: ['중등·고등 강의', '중등은 단원 지도로, 고등은 커리큘럼으로 찾습니다', [['고3 EBS 수능특강 자료', '#high'], ['고등 커리큘럼', '#high-plan'], ['중등 수학 단원 지도', '#lecture'], ['중학교 교과과정과 iBT 토플', '#middle-ibt'], ['중등 강의 유튜브 재생목록', 'https://www.youtube.com/playlist?list=PLMzmJektNgUI']]],
     student: ['학생', '등원, 질문, 우리 학교 시험', [['학생 앱 시작하기', '/student'], ['학교별 영어 모의고사', '/naesintest'], ['가격 보기', '#price']]],
     teacher: ['원장님·선생님', '채점, 시험지, 출결과 장부', [['선생님 앱 시작하기', '/teacher'], ['하는 일 보기', '#coordinator'], ['가격 보기', '#price']]]
   };
