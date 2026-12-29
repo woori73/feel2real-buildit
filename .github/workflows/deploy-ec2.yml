@@ -949,6 +949,13 @@ jobs:
             echo 'agent media dir already configured; env left unchanged'
           fi
 
+          # 예약 작업은 맡은 서버 한 대만 돌린다(A1_BLUE_GREEN_DESIGN.md §8). 새 앱을 먼저 켜고 옮기려면 지금 앱부터 켜져 있어야 한다.
+          # 값이 이미 있으면 그대로 둔다. env는 위 f2r_env_snapshot으로 백업되어 배포 실패 시 함께 되돌아간다.
+          if ! grep -qE '^APP_SERVER_LEAD_ENABLED=' /etc/f2r/env 2>/dev/null; then
+            printf 'APP_SERVER_LEAD_ENABLED=true\n' >> /etc/f2r/env
+            echo '[DEPLOY] server lead enabled'
+          fi
+
           # 로그인 전 홈페이지 캐릭터 공개: 배포 입력 agent_media_public이 seven/off일 때만 반영한다.
           # APP_AGENT_MEDIA_PUBLIC_AGENTS 한 줄만 바꾸며 관리자·로그인 사용자용 비공개 경로 권한은 그대로다.
           if aws s3 cp s3://feel2real-buildit-deploy/agent-media-public /tmp/agent-media-public 2>/dev/null; then
