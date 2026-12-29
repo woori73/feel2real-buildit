@@ -186,11 +186,10 @@ public class KospiFuturesCollector {
     record ChartDay(LocalDate date,LocalTime start,List<double[]> bars) {}
     record Chart(List<ChartDay> days,boolean live) {}
 
-    /** 같은 월물의 최근 거래일들과, 장중이면 지금까지의 오늘 봉. */
+    /** 최근 거래일들과, 장중이면 지금까지의 오늘 봉. 월물이 바뀐 앞날도 그대로 이어 붙인다. */
     Chart chart(LocalDateTime now,int days) throws IOException {
         var out=new ArrayDeque<ChartDay>();
         LocalDate today=now.toLocalDate();
-        String symbol=null;
         boolean open=false;
         if(code(today)!=null&&active()) {
             Session s=session(today);
@@ -199,17 +198,24 @@ public class KospiFuturesCollector {
             if(until.isAfter(s.last()))until=s.last().plusMinutes(1);
             if(until.isAfter(s.start())&&rows(today,"bars").size()<2) {
                 var bars=soFar(today,code(today),until);
-                if(!bars.isEmpty()){symbol=code(today);out.add(chartDay(today,bars));}
+                if(!bars.isEmpty())out.add(chartDay(today,bars));
             }
         }
-        for(LocalDate d=today;d.isAfter(today.minusDays(20))&&out.size()<days;d=d.minusDays(1)) {
+        for(LocalDate d=today;d.isAfter(today.minusDays(10+days*2L))&&out.size()<days;d=d.minusDays(1)) {
             var bars=rows(d,"bars");
             if(bars.size()<2)continue;
-            if(symbol!=null&&!symbol.equals(code(d)))break;
-            symbol=code(d);
-            out.addFirst(chartDay(d,FuturesPaper.minutes(bars)));
+            out.addFirst(chartDay(d,withClose(bars)));
         }
         return new Chart(List.copyOf(out),open);
+    }
+    /** 마감 동시호가(15:45)를 바로 앞 분에 붙인다. 증권사 차트처럼 하루의 마지막 봉에 들어가게 하려는 것이다. */
+    static List<FuturesPaper.Minute> withClose(List<String> csv) {
+        var bars=FuturesPaper.minutes(csv);
+        if(bars.size()==csv.size()-2) {
+            var c=FuturesPaper.minutes(List.of(csv.getFirst(),csv.getLast())).getFirst();
+            bars.add(new FuturesPaper.Minute(c.time().minusMinutes(1),c.open(),c.high(),c.low(),c.close(),c.volume()));
+        }
+        return bars;
     }
     private static ChartDay chartDay(LocalDate d,List<FuturesPaper.Minute> bars) {
         LocalTime start=session(d).start();

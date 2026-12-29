@@ -118,4 +118,35 @@ class KospiFuturesCollectorTest {
         assertThat(chart.days().getLast().date()).isEqualTo(DAY);
         assertThat(chart.days().getLast().bars()).hasSize(11);
     }
+
+    @Test
+    void 차트는_월물이_바뀐_앞날도_이어_붙인다() throws Exception {
+        // given 월물이 바뀌기 전날과 바뀐 날의 봉이 저장돼 있다
+        var kis=mock(WemadeKisClient.class);
+        var collector=new KospiFuturesCollector(kis,mock(FuturesArchive.class),mock(FuturesPaperBook.class),dir.resolve("r").toString(),"","");
+        LocalDate old=LocalDate.of(2026,12,10),fresh=LocalDate.of(2026,12,11);
+        assertThat(collector.code(old)).isNotEqualTo(collector.code(fresh));
+        collector.rows(old,"bars");
+        for(LocalDate d:java.util.List.of(old,fresh))java.nio.file.Files.writeString(dir.resolve("r").resolve(d+"-"+collector.code(d)+"-bars.csv"),
+            "date_kst,exchange_hhmmss,open,high,low,close,volume\n"+d+",084500,350,351,349,350,7\n"+d+",084600,350,352,350,351,7\n");
+        // when
+        var both=collector.chart(LocalDate.of(2026,12,12).atTime(10,0),30);
+        var one=collector.chart(LocalDate.of(2026,12,12).atTime(10,0),1);
+        // then
+        assertThat(both.days()).extracting(KospiFuturesCollector.ChartDay::date).containsExactly(old,fresh);
+        assertThat(one.days()).extracting(KospiFuturesCollector.ChartDay::date).containsExactly(fresh);
+    }
+
+    @Test
+    void 마감_동시호가는_하루의_마지막_봉에_들어가도록_앞_분에_붙인다() {
+        // given 15:34까지 이어지고 15:45에 마감가가 하나 있는 날과, 빈틈 없이 끝난 날
+        String head="date_kst,exchange_hhmmss,open,high,low,close,volume",a="2026-12-29,153300,801,802,800,801.2,5",b="2026-12-29,153400,801,802,801,801.55,6";
+        // when
+        var day=KospiFuturesCollector.withClose(java.util.List.of(head,a,b,"2026-12-29,154500,802.45,802.45,802.45,802.45,3210"));
+        var expiry=KospiFuturesCollector.withClose(java.util.List.of(head,a,b));
+        // then
+        assertThat(day).hasSize(3);
+        assertThat(day.getLast()).isEqualTo(new FuturesPaper.Minute(LocalTime.of(15,44),802.45,802.45,802.45,802.45,3210));
+        assertThat(expiry).hasSize(2);
+    }
 }

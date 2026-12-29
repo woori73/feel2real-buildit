@@ -65,3 +65,37 @@ test('가격선이 늘어선 방향과 같은 시각 평소보다 몇 배 거래
   assert.equal(M.lined(c[3]), 0);
   assert.match(M.explain({ 5: c }, 90).join(' '), /평소의 3\.0배/);
 });
+
+/** 꼭대기 두 개(10번, 20번 봉)를 가진 끝난 봉들. */
+function tops(high2, rsi2) {
+  return Array.from({ length: 24 }, (_, i) => {
+    const h = i <= 10 ? 90 + i : i <= 15 ? 110 - i : i <= 20 ? 95 + (i - 15) * (high2 - 95) / 5 : high2 - (i - 20);
+    return { high: h, low: h - 1, close: h, done: true, rsi: i === 10 ? 70 : i === 20 ? rsi2 : 50 };
+  });
+}
+
+test('가격은 앞 꼭대기만큼 올랐는데 RSI가 낮으면 3봉 뒤에 하락 다이버전스로 알린다', () => {
+  // given 더 높은 두 번째 꼭대기와 더 낮은 RSI, 그리고 위아래를 뒤집은 것
+  const list = tops(101, 60), flipped = list.map(c => ({ high: 200 - c.low, low: 200 - c.high, close: 200 - c.close, done: true, rsi: 100 - c.rsi }));
+  // when
+  const down = M.divergences(list), up = M.divergences(flipped), early = M.divergences(list.slice(0, 23));
+  // then
+  assert.deepEqual(down, [{ a: 10, b: 20, at: 23, side: -1 }]);
+  assert.deepEqual(up, [{ a: 10, b: 20, at: 23, side: 1 }]);
+  assert.equal(early.length, 0);
+});
+
+test('RSI도 함께 높아졌거나 가격이 앞 꼭대기에 못 미치면 다이버전스가 아니다', () => {
+  // given // when // then
+  assert.equal(M.divergences(tops(101, 72)).length, 0);
+  assert.equal(M.divergences(tops(98, 60)).length, 0);
+});
+
+test('설명은 방금 나온 10분봉 다이버전스를 알린다', () => {
+  // given
+  const five = M.bands(M.candles([{ bars: flat(30) }], 1, true));
+  // when
+  const text = M.explain({ 5: five, 10: tops(101, 60) }, 0).join(' ');
+  // then
+  assert.match(text, /10분봉에 하락 다이버전스/);
+});
