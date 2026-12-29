@@ -59,3 +59,62 @@ test('응시를 읽다가 502를 받으면 상태를 함께 알려 준다', asyn
   // when 응시를 읽으면 then 화면이 502를 알아볼 수 있다
   await assert.rejects(ctx.TP.api('/api/testprep/attempts/1'), e => e.status === 502);
 });
+
+// 푸는 중에 서버가 멈춘 경우
+function loadTP() {
+  const notes = new Map(), asks = [];
+  const ctx = {
+    document: { addEventListener() {}, body: { appendChild(n) { n.remove = () => notes.delete(n.id); notes.set(n.id, n); } },
+      createElement: () => ({ style: {}, setAttribute() {} }), getElementById: id => notes.get(id) || null },
+    addEventListener: t => asks.push(t), removeEventListener: () => asks.pop(), setTimeout
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read('static/js/testprep.js'), ctx);
+  return { TP: ctx.TP, notes, asks };
+}
+const fail = status => Object.assign(new Error('x'), status ? { status } : {});
+
+test('푸는 중 서버가 멈추면 안내를 띄우고 돌아올 때까지 같은 답을 다시 보낸다', async () => {
+  // given 끊김 → 502 → 503 → 저장됨
+  const { TP, notes, asks } = loadTP();
+  const steps = [fail(), fail(502), fail(503)];
+  let sent = 0, seen = [];
+  // when
+  const result = await TP.untilServed(async () => { sent++; if (steps.length) throw steps.shift(); return '저장'; },
+    async () => { seen.push(notes.size + ':' + asks.length); });
+  // then 안내는 하나만 떴다가 사라지고, 닫기 전에 묻는 것도 풀린다
+  assert.strictEqual(result, '저장');
+  assert.strictEqual(sent, 4);
+  assert.deepStrictEqual(seen, ['1:1', '1:1', '1:1']);
+  assert.strictEqual(notes.size + asks.length, 0);
+});
+
+test('서버가 분명히 거절하면 다시 보내지 않고 바로 알린다', async () => {
+  for (const status of [401, 409, 410, 500]) {
+    // given 거절하는 서버
+    const { TP, notes } = loadTP();
+    let sent = 0;
+    // when then
+    await assert.rejects(TP.untilServed(async () => { sent++; throw fail(status); }, async () => {}), e => e.status === status);
+    assert.strictEqual(sent + notes.size, 1);
+  }
+});
+
+test('끝내 돌아오지 않으면 안내를 거두고 오류를 돌려준다', async () => {
+  // given 계속 멈춘 서버
+  const { TP, notes } = loadTP();
+  // when then
+  await assert.rejects(TP.untilServed(async () => { throw fail(502); }, async () => {}), e => e.status === 502);
+  assert.strictEqual(notes.size, 0);
+});
+
+test('시험 화면의 답 저장과 제출은 모두 다시 보내기를 거친다', () => {
+  // given 두 시험 화면
+  for (const f of ['static/js/sat_run.js', 'static/js/testprep_run.js']) {
+    // when 저장·제출 요청을 모으면 then 빠짐없이 untilServed 안에 있다
+    const calls = read(f).split('\n').filter(l => /TP\.api\(.*\/(answers|submit)'/.test(l));
+    assert.strictEqual(calls.length, 2);
+    calls.forEach(l => assert.match(l, /TP\.untilServed\(/));
+  }
+});

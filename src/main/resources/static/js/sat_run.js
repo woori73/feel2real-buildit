@@ -107,9 +107,9 @@
 
   // ===== 서버 저장 =====
   const putAnswer = TP.serialize(async (qid, value) => {
-    await TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/answers', {
+    await TP.untilServed(() => TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/answers', {
       method: 'PUT', body: JSON.stringify({ questionId: qid, answerText: value })
-    });
+    }));
   });
   async function flushDirty() {
     const ids = [...dirty];
@@ -549,7 +549,7 @@
     try {
       await flushDirty();
       const all = attempt.questions.map(q => ({ questionId: q.questionId, answerText: answers[q.questionId] }));
-      const card = await TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/submit', { method: 'POST', body: JSON.stringify({ answers: all }) });
+      const card = await TP.untilServed(() => TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/submit', { method: 'POST', body: JSON.stringify({ answers: all }) }));
       helpUsedFinal = Object.assign({}, st.helpUsed);
       try { localStorage.removeItem(stateKey()); } catch (e) { /* ignore */ }
       view = 'done';
