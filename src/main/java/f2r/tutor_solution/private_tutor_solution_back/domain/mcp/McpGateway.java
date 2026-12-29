@@ -448,7 +448,7 @@ public class McpGateway {
         .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) || newstart)
         .filter(t -> !McpNewstartTools.RECORDS.equals(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
-        .filter(t -> !McpNewstartTools.REGISTER.equals(t.get("name")) || museRegister(identity))
+        .filter(t -> !McpNewstartTools.REGISTER.equals(t.get("name")) || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> !newstartOnly || McpNewstartTools.TOOLS.contains(t.get("name"))
             || hand && CodiAgentMcp.EXT_PHONE_STEP.equals(t.get("name")))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
@@ -518,12 +518,6 @@ public class McpGateway {
       throw McpOAuth.error(400, e.getMessage());
     }
     return Map.of("saved", true);
-  }
-
-  /** 지피지기 사례 등록: 지피지기 동의가 있는 관리자의 뮤즈 연결만(원장 지시 2026-12-23). */
-  private boolean museRegister(McpOAuth.Identity identity) {
-    return McpNewstartTools.allowed(identity.scopes(), identity.principal().role())
-        && oauth != null && oauth.museGrant(identity.grantId());
   }
 
   /** 지피지기 자료 읽기: 관리자, 또는 카페 감사회원(전자책 구매 회원). 감사회원 권한을 회수하면 바로 닫힌다.
@@ -1998,11 +1992,13 @@ public class McpGateway {
           args.hasNonNull("confirmToken") ? args.get("confirmToken").asText() : null);
     }
     if (McpNewstartTools.REGISTER.equals(name)) {
-      if (!museRegister(identity)) throw McpOAuth.error(403, "newstart_register_muse_only");
+      if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role())) throw McpOAuth.error(403, "newstart_admin_consent_required");
       rate.check("newstart-register:" + identity.grantId(), 10);
       var cases = newstartMuseCases == null ? null : newstartMuseCases.getIfAvailable();
       if (cases == null) throw McpOAuth.error(503, "newstart_unavailable");
-      return McpNewstartTools.register(cases, args);
+      return McpNewstartTools.register(cases, args, oauth != null && oauth.museGrant(identity.grantId())
+          ? f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartMuseCaseService.MUSE
+          : f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartMuseCaseService.ASSISTANT);
     }
     if (McpNewstartTools.RECORDS.equals(name)) {
       if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
