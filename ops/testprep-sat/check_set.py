@@ -87,6 +87,7 @@ def check(d):
         if not any(q.get("figure") or (q["skill"].endswith("(Quantitative)") and "|" in q["passage"]) for q in qs): e.append("표나 그래프(figure) 문항이 없음(1 이상)")
         order = [RW.index(q["domain"]) if q["domain"] in RW else -1 for q in qs]
         if -1 in order or order != sorted(order): e.append("영역 차례가 실제 시험과 다름")
+        e += check_order(qs)
         for k, (lo, hi) in zip(RW, [(6, 8), (6, 8), (5, 8), (4, 7)]):
             if not lo <= dom[k] <= hi: e.append(f"{k} {dom[k]}문항({lo}~{hi})")
     if kind == "MATH":
@@ -120,6 +121,14 @@ def check(d):
     longs = sum(1 for q in qs if q.get("choices") and max(map(len, q["choices"])) > 40)
     if longs >= 8 and longest > longs * .45: e.append(f"긴 보기 {longs}문항 중 {longest}문항에서 정답이 가장 김")
     return e
+
+LEVEL = ["easy", "medium", "hard"]
+
+def check_order(qs):
+    """공식 설명서: 문법은 유형과 관계없이, 나머지는 같은 유형 안에서 쉬운 것부터 놓는다."""
+    key = lambda q: "문법" if q["domain"] == RW[2] else q["skill"].split(" (")[0]
+    return [f"{y['no']}: 같은 묶음({key(y)}) 안에서는 쉬운 문항이 먼저" for x, y in zip(qs, qs[1:])
+            if key(x) == key(y) and LEVEL.index(x["difficulty"]) > LEVEL.index(y["difficulty"])]
 
 INVENTED = r"\b(Suppose|Imagine|Consider a|hypothetical)\b"
 

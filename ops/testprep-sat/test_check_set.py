@@ -1,6 +1,6 @@
 """check_set.py 확인: python3 -m unittest test_check_set"""
 import unittest
-from check_set import check_invented, check_math_pair, check_official_form
+from check_set import check_invented, check_math_pair, check_official_form, check_order
 
 
 def math(prompt):
@@ -22,6 +22,20 @@ class MathPairTest(unittest.TestCase):
         # when / then
         self.assertEqual([], check_math_pair(pair))
         self.assertEqual([], check_math_pair(pair[:1]))
+
+
+class OrderTest(unittest.TestCase):
+    def test_reports_easier_item_after_harder_one_in_same_group(self):
+        # given 문법 유형이 달라도 한 묶음이고, 유형이 바뀌면 난이도가 다시 시작된다
+        sec = "Standard English Conventions"
+        qs = [{"no": 1, "domain": "Craft and Structure", "skill": "Words in Context", "difficulty": "hard"},
+              {"no": 2, "domain": sec, "skill": "Boundaries", "difficulty": "medium"},
+              {"no": 3, "domain": sec, "skill": "Form, Structure, and Sense", "difficulty": "easy"}]
+        # when
+        errs = check_order(qs)
+        # then
+        self.assertEqual(1, len(errs))
+        self.assertTrue(errs[0].startswith("3:"))
 
 
 class OfficialFormTest(unittest.TestCase):

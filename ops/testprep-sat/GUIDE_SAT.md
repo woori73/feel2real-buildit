@@ -1,4 +1,4 @@
-# 디지털 SAT 실전 모의고사 제작 지시서 (r7)
+# 디지털 SAT 실전 모의고사 제작 지시서 (r8)
 
 F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·유형 비율**만 따르고, 문장·수치·보기는 모두 새로 쓴다.
 
@@ -23,6 +23,10 @@ F2R이 직접 쓰는 연습 문항이다. 실제 시험의 **형식·난이도·
 | Information and Ideas | 7 | Central Ideas and Details 2, Command of Evidence (Textual) 2, Command of Evidence (Quantitative) 1, Inferences 2 |
 | Standard English Conventions | 7 | Boundaries, Form, Structure, and Sense 섞어서 |
 | Expression of Ideas | 5~6 | Transitions 2~3, Rhetorical Synthesis 2~3 |
+
+**묶음 안의 차례(r8에서 새로 넣음, 공식 시험 설명서 기준).** 문법 7문항은 유형을 가리지 않고 쉬운 것부터 어려운 것 순으로 놓는다. 나머지는 같은 유형끼리 모으고 그 안에서 쉬운 것부터 놓는다. Command of Evidence는 글과 자료를 한 유형으로 보고 섞는다. 수학은 모듈 전체를 쉬운 것부터 놓는다.
+
+**소재와 꼴(r8).** 공개 연습시험이 다룬 생물·탐사선·인물은 다른 유형에서도 쓰지 않는다. 앞 회차와 같은 상황(기록 보관소의 직물 무늬, 광장의 보행자, 신문 광고 등)을 되풀이하지 않는다. 한 회의 글 근거 문항 가운데 하나 이상은 작품 인용문 넷 중에서 고르는 꼴(Which quotation from …)로, 문학 문항 가운데 하나 이상은 시나 작품 중간 장면으로 낸다. 연결어 문항의 지문은 대부분 45~65단어로 쓴다. 표(`|`)는 줄마다 끝에도 `|`를 붙인다. 해설과 어휘 안의 「~」가 줄바꿈으로 바뀌지 않았는지 본다.
 
 지문 길이(단어 수, 실제 시험처럼 읽을거리가 있어야 한다. 짧게 줄이면 다른 시험이 된다):
 
