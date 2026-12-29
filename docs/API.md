@@ -4945,8 +4945,8 @@ SSR 화면 `/admin/newstart/wiki`(WebMvcConfig view → `templates/admin/newstar
   `archivedCount`, `officialCurrentCount`, `officialHistoricalCount`, `auditCount`, `ebookCount`,
   `cafeArticleCount`, `cafeCommentCount`, `caseCount`, `operatorKnowledgeCount`, `derivedRuleCount`).
   프론트의 `knowledgeGaps`는 백엔드가 계산하지 않는다(항상 0 표시).
-- `POST ""`: 생성. 본문과 `sourceUrl`이 있으면 자동 승인되어 바로 `ACTIVE`이고, 경고 코드는 막지 않고 승인
-  이력에 남는다. 본문·출처가 없거나 본문을 열지 않은 제목 목록(`본문 및 댓글 미열람`, `SEARCH_REFERENCE_ONLY`)은 `DRAFT`.
+- `POST ""`: 생성. 본문이 있으면(`sourceUrl`이 없어도) 자동 승인되어 바로 `ACTIVE`이고, 경고 코드는 막지 않고 승인
+  이력에 남는다. 본문이 없거나 본문을 열지 않은 제목 목록(`본문 및 댓글 미열람`, `SEARCH_REFERENCE_ONLY`)은 `DRAFT`.
 - `POST /ingest/cafe-collection`(`dryRun` 기본 true, `autoApprove` 기본 true): 카페 수집본 1~200행 JSON 배열.
   본문을 읽은 행은 경고가 있어도 `ACTIVE`, 제목만 본 행은 `DRAFT`. 같은 원문은 건너뛴다.
 - `POST /review/approve-clean`(`reason` 필수): 경고 없는 `REVIEW`를 한 번에 승인(최대 500건).
