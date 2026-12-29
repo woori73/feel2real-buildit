@@ -160,3 +160,13 @@ test('given 통계·심리학·화학·물리 when 형식을 찾으면 then 공�
 test('given AP 세트 when 학생 앱 이름을 만들면 then 회차가 보인다', () => {
   assert.strictEqual(SG.name({ examCode: 'TP-AP-LANG-02', kind: 'AP' }), 'AP 영어(언어와 작문) 2회');
 });
+
+test('given 심리학 서술형 자료 when 소제목을 굵게 하면 then 제목만 있는 줄만 바뀐다', () => {
+  // given
+  const html = 'Read the source.\nSource 1\nIntroduction\nMethod matters here.\nMethod\nEach person read.';
+  // when
+  const out = load().sourceHeads(html);
+  // then
+  assert.strictEqual(out.split('src-head').length - 1, 3);
+  assert.ok(out.includes('\nMethod matters here.\n'));
+});

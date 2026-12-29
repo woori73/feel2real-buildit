@@ -196,6 +196,8 @@
   // AP 미적분: 객관식 30~42번과 서술형 1·2번(43·44)만 계산기를 쓴다.
   TP.isCalc = taskType => /^AP_CALC(AB|BC)_/.test(taskType || '');
   TP.calcNote = q => !TP.isCalc(q.taskType) ? '' : q.orderNo >= 30 && q.orderNo <= 44 ? ' · 계산기 사용' : ' · 계산기 없이';
+  /** 심리학 서술형 자료에서 소제목(Source 1, Method 등)만 있는 줄을 굵게 보인다. 이미 안전하게 바꾼 HTML을 받는다. */
+  TP.sourceHeads = html => html.replace(/(^|\n|>)(Source \d|Introduction|Participants|Method|Results and Discussion)(?=\n|<|$)/g, '$1<strong class="src-head">$2</strong>');
   TP.isFrq = taskType => /^AP_[A-Z0-9]+_FRQ$/.test(taskType || '');
   TP.isEssay = taskType => /^AP_\w+_(SYNTHESIS|RHETORICAL|ARGUMENT)$/.test(taskType || '');
 

@@ -28,7 +28,12 @@
     return JSON.stringify({ frq: 1, text: state.text, images: graphs.concat(state.photos), boards: state.boards });
   };
 
-  F.html = function () {
+  /** writing이면 글로만 답하는 시험(심리학)이라 글 칸을 크게 두고 그래프 판은 두지 않는다. */
+  F.html = function (writing) {
+    if (writing) return '<div class="frq" data-frq-writing><textarea class="answer answer-frq answer-frq-long" data-frq-text placeholder="(a) …\n(b) …\n영어 문장으로 답을 적습니다."></textarea>'
+      + '<div class="frq-photos" data-frq-photos></div><div class="frq-more">'
+      + '<label class="btn btn-outline btn-sm">종이 답안 사진<input type="file" accept="image/*" multiple hidden data-frq-file></label></div>'
+      + '<p class="saved-note" data-frq-note>종이에 쓰고 사진으로 올려도 됩니다. 제출하면 항목별로 채점합니다.</p></div>';
     return '<div class="frq"><textarea class="answer answer-frq" data-frq-text placeholder="(a) …\n(b) …\n글로 쓰는 답과 계산을 적습니다."></textarea>'
       + '<div data-frq-boards></div><div class="frq-photos" data-frq-photos></div><div class="frq-more">'
       + '<button type="button" class="btn btn-outline btn-sm" data-frq-add>그래프 판 더하기</button>'
@@ -155,9 +160,11 @@
     }
 
     const add = el.querySelector('[data-frq-add]');
-    const more = () => { add.hidden = state.boards.length >= MAX_BOARDS; };
-    add.addEventListener('click', () => { state.boards.push([]); board(state.boards.length - 1); more(); });
-    state.boards.forEach((_, i) => board(i)); more();
+    if (add) {
+      const more = () => { add.hidden = state.boards.length >= MAX_BOARDS; };
+      add.addEventListener('click', () => { state.boards.push([]); board(state.boards.length - 1); more(); });
+      state.boards.forEach((_, i) => board(i)); more();
+    }
 
     function showPhotos() {
       photos.innerHTML = state.photos.map((src, i) => '<figure><img src="' + src + '" alt="종이 답안 ' + (i + 1) + '"><button type="button" class="btn btn-outline btn-sm" data-drop="' + i + '">빼기</button></figure>').join('');

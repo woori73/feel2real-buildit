@@ -152,7 +152,7 @@
         + ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"'
         + ' placeholder="' + TP.esc(korean ? '빠진 글자 입력' : 'Type the missing letters') + '" aria-label="' + TP.esc(korean ? '빠진 글자' : 'Missing letters') + '">';
     } else if (TP.isFrq(q.taskType)) {
-      return window.TPFrq.html();
+      return window.TPFrq.html(q.taskType === 'AP_PSYCH_FRQ');
     } else if (q.taskType === 'BUILD_SENTENCE') {
       return buildSentenceHtml(q);
     } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION' || TP.isEssay(q.taskType)) {
@@ -176,7 +176,7 @@
   // AP 에세이: 왼쪽에 자료·지문, 오른쪽에 과제와 답 칸. 항목별 서술형은 왼쪽에 문제, 오른쪽에 답 칸.
   function essayHtml(q) {
     if (TP.isFrq(q.taskType)) return '<div class="q-group q-group-read"><div class="q-group-passage"><div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
-      + (q.bodyText ? passageHtml(q) : '') + '<p class="q-prompt" style="white-space:pre-line">' + TP.esc(q.prompt) + '</p></div></div><div class="q-group-items"><div class="q-card">' + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div></div></div>';
+      + (q.bodyText ? q.taskType === 'AP_PSYCH_FRQ' ? TP.sourceHeads(passageHtml(q)) : passageHtml(q) : '') + '<p class="q-prompt" style="white-space:pre-line">' + TP.esc(q.prompt) + '</p></div></div><div class="q-group-items"><div class="q-card">' + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div></div></div>';
     const task = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
       + '<p class="q-prompt" style="white-space:pre-line">' + TP.esc(q.prompt) + '</p>' + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div>';
     if (!q.bodyText) return task;

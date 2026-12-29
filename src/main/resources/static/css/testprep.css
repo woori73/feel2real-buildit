@@ -263,6 +263,8 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
 
 /* AP 서술형 답 칸(글 + 그래프 판 + 종이 답안 사진) */
 textarea.answer-frq { min-height: 200px; line-height: 1.7; font-size: 16px; }
+textarea.answer-frq-long { min-height: 520px; }
+.src-head { display: inline-block; margin-top: 10px; }
 .frq-board { margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
 .frq-tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); background: #f5f7fa; }
 .frq-tools button { min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: none; font: inherit; font-size: 14px; color: #1b1f24; cursor: pointer; }
