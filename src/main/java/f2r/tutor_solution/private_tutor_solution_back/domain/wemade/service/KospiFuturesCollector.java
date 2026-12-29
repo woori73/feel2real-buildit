@@ -163,20 +163,92 @@ public class KospiFuturesCollector {
 
     /** 오늘 개장부터 until 직전 분까지 끝난 봉. 하나라도 비면 빈 목록. */
     List<FuturesPaper.Minute> finished(LocalDate day,String symbol,LocalTime until) {
+        synchronized(live) {
+            if(!(day+symbol).equals(liveKey)){live.clear();liveKey=day+symbol;}
+            LocalTime start=session(day).start(), cursor=until;
+            long want=Duration.between(start,until).toMinutes();
+            if(want>0&&live.headMap(until).size()==want)return List.copyOf(live.headMap(until).values());
+            // 한 번에 백 분 남짓만 온다. 받아 둔 것과 이어질 때까지 앞쪽을 더 받는다.
+            for(int page=0;page<6;page++) {
+                LocalTime first=livePage(day,symbol,start,until,cursor);
+                var have=live.headMap(until);
+                if(have.size()==want)return List.copyOf(have.values());
+                if(first==null||!first.isBefore(cursor)||!first.isAfter(start))return List.of();
+                // 앞쪽은 이미 다 있고 방금 끝난 봉만 아직 안 온 것이면 더 받지 않는다.
+                if(live.headMap(first).size()==Duration.between(start,first).toMinutes())return List.of();
+                cursor=first;
+                try {Thread.sleep(300);} catch(InterruptedException e){Thread.currentThread().interrupt();return List.of();}
+            }
+            return List.of();
+        }
+    }
+    /** 차트 한 날치. bars는 [개장부터 센 분, 시가, 고가, 저가, 종가, 거래량]. */
+    record ChartDay(LocalDate date,LocalTime start,List<double[]> bars) {}
+    record Chart(List<ChartDay> days,boolean live) {}
+
+    /** 같은 월물의 최근 거래일들과, 장중이면 지금까지의 오늘 봉. */
+    Chart chart(LocalDateTime now,int days) throws IOException {
+        var out=new ArrayDeque<ChartDay>();
+        LocalDate today=now.toLocalDate();
+        String symbol=null;
+        boolean open=false;
+        if(code(today)!=null&&active()) {
+            Session s=session(today);
+            LocalTime until=now.toLocalTime().withSecond(0).withNano(0);
+            open=!until.isBefore(s.start())&&!until.isAfter(s.last());
+            if(until.isAfter(s.last()))until=s.last().plusMinutes(1);
+            if(until.isAfter(s.start())&&rows(today,"bars").size()<2) {
+                var bars=soFar(today,code(today),until);
+                if(!bars.isEmpty()){symbol=code(today);out.add(chartDay(today,bars));}
+            }
+        }
+        for(LocalDate d=today;d.isAfter(today.minusDays(20))&&out.size()<days;d=d.minusDays(1)) {
+            var bars=rows(d,"bars");
+            if(bars.size()<2)continue;
+            if(symbol!=null&&!symbol.equals(code(d)))break;
+            symbol=code(d);
+            out.addFirst(chartDay(d,FuturesPaper.minutes(bars)));
+        }
+        return new Chart(List.copyOf(out),open);
+    }
+    private static ChartDay chartDay(LocalDate d,List<FuturesPaper.Minute> bars) {
+        LocalTime start=session(d).start();
+        return new ChartDay(d,start,bars.stream().map(b->new double[]{Duration.between(start,b.time()).toMinutes(),b.open(),b.high(),b.low(),b.close(),b.volume()}).toList());
+    }
+    /** 방금 끝난 봉이 아직 안 왔으면 받아 둔 데까지만 준다. */
+    private List<FuturesPaper.Minute> soFar(LocalDate day,String symbol,LocalTime until) {
+        synchronized(live) {
+            var all=finished(day,symbol,until);
+            if(!all.isEmpty())return all;
+            var out=new ArrayList<FuturesPaper.Minute>();
+            LocalTime next=session(day).start();
+            for(var b:live.headMap(until).values()) {
+                if(!b.time().equals(next))break;
+                out.add(b);
+                next=next.plusMinutes(1);
+            }
+            return out;
+        }
+    }
+    private final TreeMap<LocalTime,FuturesPaper.Minute> live=new TreeMap<>();
+    private String liveKey="";
+
+    /** cursor까지의 봉 한 묶음을 live에 넣고 그중 가장 이른 시각을 돌려준다. 못 받으면 null. */
+    private LocalTime livePage(LocalDate day,String symbol,LocalTime start,LocalTime until,LocalTime cursor) {
         try {
-            JsonNode root=kis.futuresMinutePage(symbol,day.format(DAY),until.format(TIME)).orElseThrow();
+            JsonNode root=kis.futuresMinutePage(symbol,day.format(DAY),cursor.format(TIME)).orElseThrow();
             checkCode(root,symbol);
-            LocalTime start=session(day).start();
-            var found=new TreeMap<LocalTime,FuturesPaper.Minute>();
+            LocalTime first=null;
             for(JsonNode n:root.path("output2")) {
                 if(!day.format(DAY).equals(n.path("stck_bsop_date").asText("").trim()))continue;
                 LocalTime t=LocalTime.parse(n.path("stck_cntg_hour").asText("").trim(),TIME);
                 if(t.isBefore(start)||!t.isBefore(until))continue;
-                found.put(t,new FuturesPaper.Minute(t,price(n.path("futs_oprc").asText().trim()).doubleValue(),price(n.path("futs_hgpr").asText().trim()).doubleValue(),
-                    price(n.path("futs_lwpr").asText().trim()).doubleValue(),price(n.path("futs_prpr").asText().trim()).doubleValue()));
+                if(first==null||t.isBefore(first))first=t;
+                live.put(t,new FuturesPaper.Minute(t,price(n.path("futs_oprc").asText().trim()).doubleValue(),price(n.path("futs_hgpr").asText().trim()).doubleValue(),
+                    price(n.path("futs_lwpr").asText().trim()).doubleValue(),price(n.path("futs_prpr").asText().trim()).doubleValue(),n.path("cntg_vol").asLong(0)));
             }
-            return found.size()==Duration.between(start,until).toMinutes()?List.copyOf(found.values()):List.of();
-        } catch(RuntimeException e){return List.of();}
+            return first;
+        } catch(RuntimeException e){return null;}
     }
 
     static List<LocalTime> times(List<String> csv) {

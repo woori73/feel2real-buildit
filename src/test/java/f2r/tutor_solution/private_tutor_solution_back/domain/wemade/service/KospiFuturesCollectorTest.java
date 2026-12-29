@@ -71,4 +71,51 @@ class KospiFuturesCollectorTest {
         assertThat(bars.getLast().time()).isEqualTo(LocalTime.of(8,49));
         assertThat(missing).isEmpty();
     }
+
+    @Test
+    void 한_번에_다_오지_않는_긴_시간은_앞쪽을_더_받아_잇고_받아_둔_것은_다시_받지_않는다() {
+        // given 한 묶음에 100분까지만 온다
+        var kis=mock(WemadeKisClient.class);
+        var collector=new KospiFuturesCollector(kis,mock(FuturesArchive.class),mock(FuturesPaperBook.class),dir.resolve("g").toString(),"","");
+        when(kis.futuresMinutePage(anyString(),anyString(),anyString())).thenAnswer(x->{
+            LocalTime to=LocalTime.parse(x.getArgument(2),java.time.format.DateTimeFormatter.ofPattern("HHmmss"));
+            LocalTime from=to.minusMinutes(99);
+            return Optional.of(page(from.isBefore(LocalTime.of(8,45))?LocalTime.of(8,45):from,to));
+        });
+        // when 네 시간치를 받고, 5분 뒤 다시 받는다
+        var bars=collector.finished(DAY,"A01612",LocalTime.of(12,45));
+        int calls=org.mockito.Mockito.mockingDetails(kis).getInvocations().size();
+        var next=collector.finished(DAY,"A01612",LocalTime.of(12,50));
+        // then
+        assertThat(bars).hasSize(240);
+        assertThat(bars.getFirst().time()).isEqualTo(LocalTime.of(8,45));
+        assertThat(next).hasSize(245);
+        assertThat(org.mockito.Mockito.mockingDetails(kis).getInvocations().size()).isEqualTo(calls+1);
+        // 방금 봉이 아직 안 왔으면 한 번만 물어보고 만다
+        org.mockito.Mockito.doReturn(Optional.of(page(LocalTime.of(11,20),LocalTime.of(12,53)))).when(kis).futuresMinutePage(anyString(),anyString(),anyString());
+        assertThat(collector.finished(DAY,"A01612",LocalTime.of(12,55))).isEmpty();
+        assertThat(org.mockito.Mockito.mockingDetails(kis).getInvocations().size()).isEqualTo(calls+2);
+    }
+
+    @Test
+    void 차트는_지난_거래일과_오늘_지금까지를_잇고_방금_봉이_안_왔으면_받은_데까지_준다() throws Exception {
+        // given 전날 봉 두 개가 저장돼 있고, 오늘은 08:55까지만 온다
+        var kis=mock(WemadeKisClient.class);
+        when(kis.isConfigured()).thenReturn(true);
+        when(kis.futuresMinutePage(anyString(),anyString(),anyString())).thenReturn(Optional.of(page(LocalTime.of(8,45),LocalTime.of(8,55))));
+        var collector=new KospiFuturesCollector(kis,mock(FuturesArchive.class),mock(FuturesPaperBook.class),dir.resolve("h").toString(),"","");
+        LocalDate before=DAY.minusDays(1);
+        while(collector.code(before)==null)before=before.minusDays(1);
+        collector.rows(before,"bars");
+        java.nio.file.Files.writeString(dir.resolve("h").resolve(before+"-"+collector.code(before)+"-bars.csv"),
+            "date_kst,exchange_hhmmss,open,high,low,close,volume\n"+before+",084500,350,351,349,350,7\n"+before+",084600,350,352,350,351,7\n");
+        // when 08:57에 본다
+        var chart=collector.chart(DAY.atTime(8,57,20),8);
+        // then
+        assertThat(chart.live()).isTrue();
+        assertThat(chart.days()).hasSize(2);
+        assertThat(chart.days().getFirst().bars().get(1)).containsExactly(1,350,352,350,351,7);
+        assertThat(chart.days().getLast().date()).isEqualTo(DAY);
+        assertThat(chart.days().getLast().bars()).hasSize(11);
+    }
 }

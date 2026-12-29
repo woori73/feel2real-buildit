@@ -151,6 +151,33 @@ class FuturesPaperTest {
         }
         return out;
     }
+    @Test
+    void 시가를_넘어선_쪽만_따라가는_규칙은_아직_시가_안쪽인_돌파를_넘긴다() {
+        // given 시가 100.5에서 시작해 100 언저리에 머물다 100.3으로 뚫었지만 아직 시가 아래다
+        var bars=new ArrayList<>(flatThen(100.3,100.35,100.4,100.35,100.3));
+        bars.set(0,new Minute(LocalTime.of(8,45),100.5,100.5,100,100));
+        // when
+        var all=FuturesPaper.runAll(rule(BOLL),bars,List.of(),null,List.of(),null);
+        var open=FuturesPaper.runAll(rule(BOLL+",\"openSide\":true"),bars,List.of(),null,List.of(),null);
+        // then
+        assertThat(all).anyMatch(t->t.side()==1);
+        assertThat(open).noneMatch(t->t.side()==1);
+    }
+    @Test
+    void 가격선이_뚫은_방향으로_늘어서지_않았으면_따라가지_않는다() {
+        // given 100에 오래 머물다 위로 뚫고, 앞서 크게 내려와 긴 평균은 아직 위에 있다
+        double[] high=new double[60];
+        java.util.Arrays.fill(high,120);
+        var earlier=java.util.stream.IntStream.range(0,60).mapToObj(i->new FuturesPaper.Minute(LocalTime.of(14,0).plusMinutes(i),high[i],high[i],high[i],high[i])).toList();
+        var bars=flatThen(101,102,103,104,102,100,100);
+        // when 짧은 두 선만 볼 때와, 전날까지 걸친 긴 선까지 볼 때
+        var near=FuturesPaper.runAll(rule(BOLL+",\"lines\":[2,4]"),bars,List.of(),null,earlier,null);
+        var far=FuturesPaper.runAll(rule(BOLL+",\"lines\":[2,4,90]"),bars,List.of(),null,earlier,null);
+        // then
+        assertThat(near).anyMatch(t->t.side()==1);
+        assertThat(far).noneMatch(t->t.side()==1);
+        assertThatThrownBy(()->rule(BOLL+",\"lines\":[4,2]")).isInstanceOf(IllegalArgumentException.class);
+    }
     private static final String BOLL="\"type\":\"BOLL\",\"step\":1,\"lookback\":5,\"lean\":1.5,\"range\":2,\"side\":1,\"stop\":3,\"hold\":60";
 
     @Test

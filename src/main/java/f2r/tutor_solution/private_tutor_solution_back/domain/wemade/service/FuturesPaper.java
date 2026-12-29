@@ -24,10 +24,12 @@ final class FuturesPaper {
      * WINDOW이면 at 직전 lookback분의 고가·저가를, at부터 range분 안에 봉 종가가 처음 벗어날 때를 본다.
      * BOLL이면 전날부터 이어 만든 step분 봉의 종가가 볼린저 밴드(lookback봉 평균 ± 표준편차의 lean배) 밖으로 처음 나갈 때를 본다. 개장 range분 뒤부터 하루 여러 번 들어가되 한 번에 하나만 갖고,
      * 봉 종가가 평균선을 되넘으면 다음 봉 시가에 나온다. 장 끝 15분 전에는 모두 나온다. guide가 참이면 장 전에 받아 둔 방향 참고 자료와 맞는 쪽만 들어가며, 갈 쪽 벽까지 rise포인트 넘게 남아야 한다.
+     * openSide가 참이면 그날 시가를 이미 넘어선 쪽(위로 뚫을 때는 시가 위, 아래로 뚫을 때는 시가 아래)만 들어간다.
+     * lines에 봉 개수를 짧은 것부터 적으면 그 평균 가격선들이 뚫은 방향으로 차례대로 늘어섰을 때만 들어간다.
      * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
      */
     record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
-                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,String json) {
+                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,List<Integer> lines,String json) {
         /** 규칙이 보는 날인지. EXPIRY는 옵션 만기날, EVE는 만기 전날, 비었으면 매일. */
         boolean on(LocalDate day) {
             return days.isEmpty()||("EVE".equals(days)?KospiFuturesData.eveDay(day):KospiFuturesData.expiryDay(day));
@@ -35,7 +37,9 @@ final class FuturesPaper {
     }
     /** 방송 등에서 장 전에 적어 둔 참고 방향. low·high는 아래·위 벽(지수), side는 1 위, -1 아래, 0 방향 없음. */
     record Guide(LocalDate from,double low,double high,int side) {}
-    record Minute(LocalTime time,double open,double high,double low,double close) {}
+    record Minute(LocalTime time,double open,double high,double low,double close,long volume) {
+        Minute(LocalTime time,double open,double high,double low,double close){this(time,open,high,low,close,0);}
+    }
     record Quote(LocalTime time,double bid,double ask) {}
     /** side가 0이면 그날 신호가 없었다. bookEntry·bookExit는 그 시각에 실제로 떠 있던 호가이며 못 받았으면 null. */
     record Trade(int side,LocalTime entryAt,double entry,LocalTime exitAt,double exit,String reason,Double bookEntry,Double bookExit) {
@@ -56,12 +60,12 @@ final class FuturesPaper {
                 r.path("range").asInt(0),r.path("step").asInt(0),r.path("accelerating").asBoolean(false),r.path("delay").asInt(0),
                 clock?LocalTime.parse(r.path("at").asString("")):null,r.path("lookback").asInt(0),r.path("side").asInt(0),
                 r.path("rise").asDouble(0),r.path("target").asDouble(0),r.path("stop").asDouble(0),r.path("stopRate").asDouble(0),r.path("hold").asInt(0),
-                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.toString());
+                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.path("openSide").asBoolean(false),lines(r.path("lines")),r.toString());
             if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
                 ||!java.util.Set.of("","EXPIRY","EVE").contains(rule.days())||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
                 ||rule.target()<0||rule.range()<0||("GAP".equals(type)?rule.range()<2||rule.rise()<=0
                     :clock?rule.lookback()<1||"WINDOW".equals(type)&&rule.range()<1:"BAND".equals(type)?rule.range()<1||rule.rise()<=0||rule.turn()<0
-                    :"BOLL".equals(type)?rule.step()<1||rule.lookback()<2||rule.lean()<=0||rule.stop()<=0||rule.rise()<0
+                    :"BOLL".equals(type)?rule.step()<1||rule.lookback()<2||rule.lean()<=0||rule.stop()<=0||rule.rise()<0||!ordered(rule.lines())
                     :"LEAN".equals(type)?rule.lookback()<1||rule.lean()<=0||rule.lean()>1:!"BREAKOUT".equals(type)||rule.range()<1||rule.step()<1))
                 throw new IllegalArgumentException("규칙 값이 잘못됨: "+rule.id());
             out.add(rule);
@@ -96,8 +100,39 @@ final class FuturesPaper {
         return out;
     }
 
-    private static List<Trade> boll(Rule rule,List<Minute> b,List<Quote> q,List<Minute> earlier,Guide guide) {
-        int step=rule.step(), n=rule.lookback(), end=b.size()-15, free=rule.range();
+    /** 전날부터 이어 만든 step분 봉의 종가와 볼린저 밴드. base는 오늘 첫 봉의 자리, open은 오늘 시가. */
+    record Bands(Rule rule,List<Double> close,double[] mid,double[] half,int base,double open,Guide guide) {
+        /** i번째 봉에서 밴드 밖으로 처음 나갔고 들어가도 되는 자리면 뚫은 방향, 아니면 0. */
+        int signal(int i) {
+            if(i<Math.max(base,rule.lookback()))return 0;
+            double now=close.get(i), before=close.get(i-1);
+            int s=now>mid[i]+half[i]&&before<=mid[i-1]+half[i-1]?1:now<mid[i]-half[i]&&before>=mid[i-1]-half[i-1]?-1:0;
+            return s==0||rule.guide()&&!agrees(rule,guide,s,now)||rule.openSide()&&s*(now-open)<=1e-9||!lined(i,s)?0:s;
+        }
+        private boolean lined(int i,int s) {
+            double before=Double.NaN;
+            for(int n:rule.lines()) {
+                if(i<n-1)return false;
+                double line=close.subList(i-n+1,i+1).stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+                if(s*(before-line)<=1e-9)return false;
+                before=line;
+            }
+            return true;
+        }
+        /** s 방향으로 뚫었던 것이 i번째 봉에서 평균선을 되넘었는지. */
+        boolean back(int i,int s){return s*(close.get(i)-mid[i])<0;}
+    }
+    private static List<Integer> lines(JsonNode n) {
+        var out=new ArrayList<Integer>();
+        n.forEach(x->out.add(x.asInt(0)));
+        return List.copyOf(out);
+    }
+    private static boolean ordered(List<Integer> lines) {
+        for(int i=0;i<lines.size();i++)if(lines.get(i)<1||i>0&&lines.get(i)<=lines.get(i-1))return false;
+        return true;
+    }
+    static Bands bands(Rule rule,List<Minute> b,List<Minute> earlier,Guide guide) {
+        int step=rule.step(), n=rule.lookback();
         List<Double> c=closes(earlier,step);
         int base=c.size();
         c.addAll(closes(b,step));
@@ -108,12 +143,17 @@ final class FuturesPaper {
             mid[i]=m;
             half[i]=rule.lean()*Math.sqrt(w.stream().mapToDouble(x->(x-m)*(x-m)).average().orElseThrow());
         }
+        return new Bands(rule,c,mid,half,base,b.isEmpty()?0:b.getFirst().open(),guide);
+    }
+
+    private static List<Trade> boll(Rule rule,List<Minute> b,List<Quote> q,List<Minute> earlier,Guide guide) {
+        int step=rule.step(), end=b.size()-15, free=rule.range();
+        var bands=bands(rule,b,earlier,guide);
+        int base=bands.base();
         List<Trade> out=new ArrayList<>();
-        for(int i=Math.max(base,n);i<c.size();i++) {
-            int s=c.get(i)>mid[i]+half[i]&&c.get(i-1)<=mid[i-1]+half[i-1]?1:c.get(i)<mid[i]-half[i]&&c.get(i-1)>=mid[i-1]-half[i-1]?-1:0;
-            int start=(i-base+1)*step+rule.delay();
+        for(int i=base;i<bands.close().size();i++) {
+            int s=bands.signal(i), start=(i-base+1)*step+rule.delay();
             if(s==0||start<free||start>=end-10)continue;
-            if(rule.guide()&&!agrees(rule,guide,s,c.get(i)))continue;
             int side=s*rule.side(), k=start;
             double entry=b.get(start).open(), line=entry-side*rule.stop(), exit=b.get(end-1).close();
             LocalTime at=b.get(end-1).time().plusMinutes(1);
@@ -124,7 +164,7 @@ final class FuturesPaper {
                     exit=side>0?Math.min(m.open(),line):Math.max(m.open(),line);at=m.time();why="손절";break;
                 }
                 int bar=base+(k+1)/step-1;
-                if((k+1)%step==0&&k>start&&k+1<end&&s*(c.get(bar)-mid[bar])<0) {
+                if((k+1)%step==0&&k>start&&k+1<end&&bands.back(bar,s)) {
                     exit=b.get(k+1).open();at=b.get(k+1).time();why="평균선";break;
                 }
             }
@@ -295,7 +335,7 @@ final class FuturesPaper {
             String[] c=line.split(",");
             LocalTime t=LocalTime.parse(c[1],TIME);
             if(!out.isEmpty()&&!out.getLast().time().plusMinutes(1).equals(t))break;
-            out.add(new Minute(t,Double.parseDouble(c[2]),Double.parseDouble(c[3]),Double.parseDouble(c[4]),Double.parseDouble(c[5])));
+            out.add(new Minute(t,Double.parseDouble(c[2]),Double.parseDouble(c[3]),Double.parseDouble(c[4]),Double.parseDouble(c[5]),c.length>6?Long.parseLong(c[6].trim()):0));
         }
         return out;
     }

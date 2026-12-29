@@ -79,6 +79,7 @@ public class FuturesPage {
                 """);
             out.printf("<a href='?month=%s'>← 이전 달</a>　<strong>%s</strong>　<a href='?month=%s'>다음 달 →</a>　·　%s",
                 m.minusMonths(1),m,m.plusMonths(1),collector.active()?"KIS 설정됨":"수집 꺼짐");
+            out.print("<section><h2>볼밴 차트</h2><p>1분부터 60분까지 여섯 가지 봉의 볼린저밴드를 한 화면에서 봅니다.</p><a href='/admin/futures/chart'>차트 열기</a></section>");
             auto(out);
             paper(out);
             options(out,m);
@@ -133,6 +134,17 @@ public class FuturesPage {
     public Map<String,Object> state(@RequestParam("month") String month) throws IOException {
         return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent(),"options",boards.summary(YearMonth.parse(month)),"ticks",ticks.summary(YearMonth.parse(month)),
             "investors",Map.of("days",flows.summary(YearMonth.parse(month)),"latest",flows.latest()));
+    }
+
+    /** 볼린저밴드 차트 화면(원장 지시 2026-12-29). 주소가 /admin/** 이라 ADMIN만 연다. 보기만 하고 주문은 없다. */
+    @GetMapping("/admin/futures/chart")
+    public org.springframework.web.servlet.ModelAndView chartPage(){return new org.springframework.web.servlet.ModelAndView("admin/futures_chart");}
+
+    /** 차트가 그릴 최근 여드레 1분봉. 장중이면 오늘 지금까지도 든다. */
+    @GetMapping("/api/admin/futures/chart")
+    public KospiFuturesCollector.Chart chart(HttpServletResponse response) throws IOException {
+        response.setHeader("Cache-Control","private, no-store");
+        return collector.chart(LocalDateTime.now(ZoneId.of("Asia/Seoul")),8);
     }
 
     /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
@@ -232,15 +244,18 @@ public class FuturesPage {
 
     /** 서버가 아침에 직접 지켜보며 한 모의 매매. */
     private void auto(java.io.PrintWriter out) {
-        out.print("<section><h2>자동 모의 매매</h2><p>아침마다 서버가 시세를 지켜보다 신호가 나면 스스로 들어가고 나옵니다. 실제 호가로 계산하며, 증권사로 주문은 나가지 않습니다.</p>");
+        out.print("<section><h2>자동 모의 매매</h2><p>장중에 서버가 시세를 지켜보다 신호가 나면 스스로 들어가고 나옵니다. 실제 호가로 계산하며, 증권사로 주문은 나가지 않습니다.</p>");
         try {
             var rows=auto.recent();
+            var names=new HashMap<String,String>();
+            paper.rules().forEach(x->names.put(x.id(),x.name()));
             if(rows.isEmpty()){out.print("<b>아직 기록이 없습니다.</b></section>");return;}
-            out.print("<table><thead><tr><th>날짜</th><th>만기날</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
+            out.print("<table><thead><tr><th>날짜</th><th>규칙</th><th>만기날</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
             for(var r:rows) {
                 int side=((Number)r.get("side")).intValue();
                 boolean done=r.get("exit_at")!=null;
-                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),
+                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),
+                    HtmlUtils.htmlEscape(names.getOrDefault(String.valueOf(r.get("rule_id")),String.valueOf(r.get("rule_id")))),
                     KospiFuturesData.expiryDay(LocalDate.parse(r.get("trade_date").toString()))?"만기":"—",side==0?"—":side>0?"매수":"매도",
                     side==0?"—":r.get("entry_at")+" "+r.get("entry_price"),side==0?"—":r.get("delay_seconds")+"초",!done?"—":r.get("exit_at")+" "+r.get("exit_price"),
                     escape(r,"reason"),!done?"—":signed(FuturesPaperBook.won(r.get("points")))+"원");
