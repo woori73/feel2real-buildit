@@ -1,7 +1,9 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service;
+import org.junit.jupiter.api.Test;
 import java.util.*;
 import java.time.*;
 import java.util.function.Function;
+import static org.assertj.core.api.Assertions.assertThat;
 import static f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service.KospiFuturesData.*;
 class KospiFuturesDataTest {
     static Function<String,String> row(String day,String time,String price){
@@ -76,5 +78,32 @@ class KospiFuturesDataTest {
         Day got=read(d,t->List.of(row("20261204","091000","800"),row("20261204","154500","800")));
         // then
         assert got.status().equals("PARTIAL") && got.bars().size()==2;
+    }
+
+    @Test
+    void 만기날은_월요일과_목요일이고_둘째_목요일은_월물이며_쉬는_날이면_앞으로_당긴다() {
+        // given / when 2027년 1월 첫 두 주
+        var x=KospiFuturesData.expiries(java.time.LocalDate.of(2027,1,5));
+        // then
+        assertThat(x).extracting(KospiFuturesData.Expiry::toString).containsExactly(
+            "Expiry[day=2027-01-07, name=위클리 목, series=WKI, code=270101]",
+            "Expiry[day=2027-01-11, name=위클리 월, series=WKM, code=270102]",
+            "Expiry[day=2027-01-14, name=월물, series=, code=202701]");
+        // 2026-12-31은 쉬는 날이라 30일로, 월물이 부처님오신날인 2027년 5월은 12일로 당긴다
+        assertThat(KospiFuturesData.expiryDay(java.time.LocalDate.of(2026,12,30))).isTrue();
+        assertThat(KospiFuturesData.expiryDay(java.time.LocalDate.of(2026,12,31))).isFalse();
+        assertThat(KospiFuturesData.expiryDay(java.time.LocalDate.of(2027,5,12))).isTrue();
+        assertThat(KospiFuturesData.expiryDay(java.time.LocalDate.of(2027,1,5))).isFalse();
+    }
+
+    @Test
+    void 콜풋_표는_가까운_만기_둘과_월물을_모은다() {
+        // given 월물 만기가 두 주 넘게 남은 날과 만기주
+        var far=KospiFuturesData.boards(java.time.LocalDate.of(2027,1,18));
+        var near=KospiFuturesData.boards(java.time.LocalDate.of(2027,1,11));
+        // when / then
+        assertThat(far).extracting(KospiFuturesData.Expiry::code).containsExactly("270103","270103","202702");
+        assertThat(far).extracting(KospiFuturesData.Expiry::series).containsExactly("WKM","WKI","");
+        assertThat(near).extracting(KospiFuturesData.Expiry::code).containsExactly("270102","202701");
     }
 }

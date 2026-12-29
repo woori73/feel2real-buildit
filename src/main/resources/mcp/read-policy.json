@@ -775,6 +775,22 @@
     "reason": "지수선물 시세와 모의 기록. 개인정보·주문 없음, ADMIN 전용"
   },
   {
+    "path": "/api/admin/futures/options",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수옵션 콜·풋 시세 표. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
+    "path": "/api/admin/futures/ticks",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수선물 체결 시세. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
     "path": "/api/admin/futures/bars",
     "service": "wemade",
     "roles": [

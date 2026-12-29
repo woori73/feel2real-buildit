@@ -41,7 +41,7 @@ class FuturesPaperBook {
     /** 하루치 봉이 다 찬 날만 적는다. */
     void record(LocalDate day,List<String> bars,List<String> book,Double before) {
         for(var rule:rules()) {
-            if(day.isBefore(rule.from()))continue;
+            if(day.isBefore(rule.from())||!rule.on(day))continue;
             try {
                 var t=FuturesPaper.run(rule,FuturesPaper.minutes(bars),FuturesPaper.quotes(book),before);
                 boolean none=t.side()==0;

@@ -36,7 +36,8 @@ import java.util.function.LongSupplier;
  * - session은 틱의 MARKET_CLS_CODE 필드 우선 (1=프리, 2=정규, 3=애프터, 5=종가).
  *
  * 보안/운영 원칙:
- * - 원시 틱 데이터는 메모리에만 유지하고 DB에 저장하지 않는다 (PRIVATE).
+ * - 주식의 원시 틱 데이터는 메모리에만 유지하고 DB에 저장하지 않는다 (PRIVATE).
+ * - 지수선물 체결(H0IFCNT0)만 {@link FuturesTicks}가 연구용으로 저장한다(원장 지시 2026-12-29). 접속은 키 하나에 하나라 같은 연결로 듣는다.
  * - 이상수급 탐지 서비스가 스냅샷을 읽어 파생 지표만 DB에 기록한다 (INTERNAL).
  * - 키/승인키는 절대 로그하지 않는다.
  * - 장 시간 외에는 연결하지 않고 조용히 대기한다 (NXT: 평일 08:00~20:00).
@@ -88,6 +89,7 @@ public class WemadeKisWebSocket {
     private final WemadeKisClient kisClient;
     private final ObjectMapper objectMapper;
     private final LongSupplier clock;
+    private final FuturesTicks futures;
 
     private volatile String approvalKey;
     private volatile long approvalKeyIssuedAt;
@@ -107,14 +109,15 @@ public class WemadeKisWebSocket {
     private final Map<String, Map<String, Object>> latestMemberByEx = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
-    public WemadeKisWebSocket(WemadeKisClient kisClient, ObjectMapper objectMapper) {
-        this(kisClient, objectMapper, System::currentTimeMillis);
+    public WemadeKisWebSocket(WemadeKisClient kisClient, ObjectMapper objectMapper, FuturesTicks futures) {
+        this(kisClient, objectMapper, futures, System::currentTimeMillis);
     }
 
     /** 테스트용: 시계를 주입한다. */
-    WemadeKisWebSocket(WemadeKisClient kisClient, ObjectMapper objectMapper, LongSupplier clock) {
+    WemadeKisWebSocket(WemadeKisClient kisClient, ObjectMapper objectMapper, FuturesTicks futures, LongSupplier clock) {
         this.kisClient = kisClient;
         this.objectMapper = objectMapper;
+        this.futures = futures;
         this.clock = clock;
     }
 
@@ -260,7 +263,9 @@ public class WemadeKisWebSocket {
             webSocket = future.join();
             // 구독 요청 (승인키는 메시지 바디에만 포함, 로그 금지). 한 번 받은 키를 9개 구독에 재사용한다.
             // KRX + NXT + 통합 체결/호가/회원사
-            for (String trId : SUBSCRIPTIONS) sendSubscribe(trId, "1", key);
+            for (String trId : SUBSCRIPTIONS) sendSubscribe(trId, "1", key, SYMBOL);
+            String contract = futures.contract(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")));
+            if (contract != null) sendSubscribe(FuturesTicks.TR, "1", key, contract);
             log.info("WEMADE KIS websocket connected, subscribed KRX/NXT/UNIFIED trade+quote+member");
             // 리스너 스레드에서 수신 처리. 이 스레드는 연결 유지용으로 대기한다.
             while (running.get() && enabled.get() && !webSocket.isOutputClosed() && isMarketHours()) {
@@ -279,13 +284,13 @@ public class WemadeKisWebSocket {
             TR_QUOTE_KRX, TR_QUOTE_NXT, TR_QUOTE_UNI,
             TR_MEMBER_KRX, TR_MEMBER_NXT, TR_MEMBER_UNI);
 
-    private void sendSubscribe(String trId, String trType, String approvalKey) {
+    private void sendSubscribe(String trId, String trType, String approvalKey, String symbol) {
         try {
             String msg = "{\"header\":{\"approval_key\":\"" + approvalKey
                     + "\",\"custtype\":\"P\",\"tr_type\":\"" + trType
                     + "\",\"content-type\":\"utf-8\"},"
                     + "\"body\":{\"input\":{\"tr_id\":\"" + trId
-                    + "\",\"tr_key\":\"" + SYMBOL + "\"}}}";
+                    + "\",\"tr_key\":\"" + symbol + "\"}}}";
             webSocket.sendText(msg, true).join();
         } catch (Exception e) {
             log.warn("WEMADE KIS websocket subscribe failed (isolated): {}", e.getClass().getSimpleName());
@@ -334,7 +339,7 @@ public class WemadeKisWebSocket {
         }
     }
 
-    private void handleMessage(String msg) {
+    void handleMessage(String msg) {
         try {
             if (msg == null || msg.isEmpty()) return;
             if (msg.charAt(0) == '{') {
@@ -344,6 +349,9 @@ public class WemadeKisWebSocket {
                 if ("PINGPONG".equals(trId) && webSocket != null) {
                     try { webSocket.sendPong(ByteBuffer.allocate(0)).join(); }
                     catch (Exception ignored) { }
+                } else if (FuturesTicks.TR.equals(trId)) {
+                    log.info("WEMADE KIS futures ticks subscription: {} {}", root.path("body").path("rt_cd").asText(""),
+                            root.path("body").path("msg_cd").asText(""));
                 }
                 return;
             }
@@ -352,6 +360,11 @@ public class WemadeKisWebSocket {
             if (parts.length < 4 || !"0".equals(parts[0])) return; // 암호화 데이터는 처리하지 않는다
             String trId = parts[1];
             String payload = parts[3];
+            if (FuturesTicks.TR.equals(trId)) {
+                futures.accept(parts[2].matches("\\d{1,4}") ? Integer.parseInt(parts[2]) : 0, payload,
+                        java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")));
+                return;
+            }
             String exchange = TR_EXCHANGE.get(trId);
             String kind = TR_KIND.get(trId);
             if (exchange == null || kind == null) return; // 알 수 없는 TR은 무시

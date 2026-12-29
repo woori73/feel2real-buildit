@@ -43,15 +43,10 @@ public class KospiFuturesCollector {
         return history.isBlank()?YearMonth.now(KST):YearMonth.parse(history);
     }
     boolean active(){return enabled && kis.isConfigured();}
-    // KRX weekday closures in 2026. Other years still require a dated KIS response.
-    private static final Set<Integer> CLOSED_2026=Set.of(
-        101,216,217,218,302,501,505,525,603,717,817,924,925,1005,1009,1225,1231);
-
     String code(LocalDate d) {
         if(d.getDayOfWeek().getValue()>5)return null;
         if(schedule.isBlank()) {
-            if(d.getYear()==2026 && CLOSED_2026.contains(d.getMonthValue()*100+d.getDayOfMonth()))return null;
-            if(d.getMonthValue()==12 && (d.getDayOfMonth()==25 || d.getDayOfMonth()==31))return null;
+            if(!trading(d))return null;
             YearMonth q=YearMonth.of(d.getYear(),3*((d.getMonthValue()+2)/3));
             if(d.isAfter(q.atDay(1).with(java.time.temporal.TemporalAdjusters.dayOfWeekInMonth(2,DayOfWeek.THURSDAY))))
                 q=q.plusMonths(3);

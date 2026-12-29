@@ -24,7 +24,7 @@ class FuturesPageTest {
         var collector=new KospiFuturesCollector(mock(WemadeKisClient.class),mock(FuturesArchive.class),mock(FuturesPaperBook.class),data.toString(),"","");
         collector.rows(java.time.LocalDate.of(2025,6,2),"bars");
         Files.writeString(data.resolve("2025-06-02-101W06-bars.csv"),"date_kst,exchange_hhmmss,open,high,low,close,volume\n2025-06-02,084500,350,351,349,350,7\n");
-        var page=new FuturesPage(collector,null,mock(FuturesPaperBook.class),null);
+        var page=new FuturesPage(collector,null,mock(FuturesPaperBook.class),null,null,null);
         // when 두 번 받는다
         var first=new MockHttpServletResponse();
         var again=new MockHttpServletResponse();
@@ -44,9 +44,9 @@ class FuturesPageTest {
         when(paper.totals()).thenReturn(List.of());
         var collector=new KospiFuturesCollector(mock(WemadeKisClient.class),mock(FuturesArchive.class),paper,dir.resolve("g").toString(),"","");
         // when
-        var got=new FuturesPage(collector,null,paper,mock(FuturesAuto.class)).state("2025-06");
+        var got=new FuturesPage(collector,null,paper,mock(FuturesAuto.class),mock(OptionBoards.class),mock(FuturesTicks.class)).state("2025-06");
         // then
-        assertThat(got).containsKeys("days","paper","recent","auto");
+        assertThat(got).containsKeys("days","paper","recent","auto","options","ticks");
         assertThat((List<?>)got.get("days")).hasSize(21);
     }
 }
