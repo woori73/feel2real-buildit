@@ -159,7 +159,7 @@ The ties that ordinarily bind children to their homes were all suspended in my c
 We sailed out of Miles River for Baltimore on a Saturday morning. I remember only the day of the week, for at that time I had no knowledge of the days of the month, nor the months of the year. On setting sail, I walked aft, and gave to Colonel Lloyd’s plantation what I hoped would be the last look. I then placed myself in the bows of the sloop, and there spent the remainder of the day in looking ahead, interesting myself in what was in the distance rather than in things near by or behind.
 
 In the afternoon of that day, we reached Annapolis, the capital of the State. We stopped but a few moments, so that I had no time to go on shore. It was the first large town that I had ever seen, and though it would look small compared with some of our New England factory villages, I thought it a wonderful place for its size—more imposing even than the Great House Farm!', 'NONE', '["They supply precise measurements that allow the child to compare structures independently.", "They acknowledge Baltimore’s disadvantages before making a case for its attractions.", "They appeal to the child’s familiarity with other large cities along the route.", "They use things the child already admires as standards that Baltimore repeatedly surpasses."]', 'D', 1, '정답 (D) They use things the child already admires as standards that Baltimore repeatedly surpasses.
-근거: “the object which I pointed out”(내가 가리킨 물건)
+근거: “far exceeding, both in beauty and strength, the object which I pointed out”(내가 가리킨 것을 아름다움과 힘 모두에서 훨씬 능가하는)
 풀이: 화자가 저택에서 눈길을 끄는 무엇을 골라도 톰은 그보다 더 강하고 아름다운 사례를 도시에서 댔다. 익숙한 척도로 보지 못한 곳의 우월함을 상상하게 한 반복 방식이 효과적이다.
 오답 풀이
 (A) ‘정밀한 치수를 알려 주어 아이가 스스로 건물을 비교하게 했다’ — 더 아름답고 강하다는 비교가 반복될 뿐 실제 측정 수치는 제공되지 않는다.
@@ -180,7 +180,7 @@ In the afternoon of that day, we reached Annapolis, the capital of the State. We
 근거: “in looking ahead”(앞을 바라보며)
 풀이: 앞 문단은 앞으로 행복하리라는 기대를 진술한다. 다음에는 배 뒤에서 농장을 보고 뱃머리로 가 먼 곳을 응시한다. 미래를 향한 마음이 몸이 향하는 방향으로 나타난다.
 오답 풀이
-(B) ‘농장을 떠나는 일에 새로 망설이기 시작한 모습을 보인다’ — 뒤를 한 번 보았지만 마지막이기를 바랐다. 이어 하루 내내 앞을 보았다.
+(B) ‘농장을 떠나는 일에 새로 망설이기 시작한 모습을 보인다’ — 뒤를 한 번 보았지만 마지막이기를 바랐다. 이어 그날 남은 시간은 앞을 보며 보냈다.
 (C) ‘앞서 톰에게 들었다던 세부 정보를 직접 얻은 경위를 밝힌다’ — 아직 도시에 도착하지 않았다. 먼 곳을 보는 행동은 구체적인 도시 정보가 아니다.
 (D) ‘희망대로 행동하는 것을 가로막는 장애를 소개한다’ — 배는 실제로 떠났고 뱃머리로 이동했다. 항해를 방해하는 사건이 없다.
 [어휘] bows 뱃머리, departure 출발, ecstasy 환희, intelligence 소식, appearance 외모', 10, '{"translation": "넷째 문단에서 뱃머리로 가는 대목은 앞 문단과 어떤 관계인가?\\n(A) 이미 설명한 미래 지향적 태도를 몸의 움직임으로 표현한다.\\n(B) 농장을 떠나는 일에 새로 망설이기 시작한 모습을 보인다.\\n(C) 앞서 톰에게 들었다던 세부 정보를 직접 얻은 경위를 밝힌다.\\n(D) 희망대로 행동하는 것을 가로막는 장애를 소개한다.", "vocab": [["bows", "뱃머리"], ["departure", "출발"], ["ecstasy", "환희"], ["intelligence", "소식"], ["appearance", "외모"]], "solution": "앞 문단은 앞으로 행복하리라는 기대를 진술한다. 다음에는 배 뒤에서 농장을 보고 뱃머리로 가 먼 곳을 응시한다. 미래를 향한 마음이 몸이 향하는 방향으로 나타난다.", "strategy": "1. 앞 문단의 결론을 읽는다.\\n2. 움직임의 출발과 끝을 그린다.\\n3. 공간과 시간의 대응을 본다."}'),
@@ -261,9 +261,9 @@ I would keep the arrow. It tells the next reader exactly where somebody thought 
 풀이: 일요일이라는 말은 품종을 구별해 주지 않는다. 실제 쉬는 날이 목요일일 수도 있었다는 기억은 아버지의 교대 근무를 보여 준다. 같은 이름이 독자 목적에 따라 다르게 유용하다.
 오답 풀이
 (A) ‘주재료를 알면 오해를 부르는 조리법 이름을 대개 바로잡을 수 있다’ — ‘일요일 콩’은 그 가족에게 틀린 이름이 아니다. 재료만으로 근무 형태를 알 수도 없다.
-(B) ‘전통 음식은 고정된 주간 일정에 따라 만들기 쉽다’ — 휴무일은 교대 근무에 따라 달랐다. 이름만 보고 날짜가 일정하다고 읽었다.
+(B) ‘전통 음식은 매주 정해진 요일에 만들 가능성이 높다’ — 휴무일은 교대 근무에 따라 달랐다. 이름만 보고 날짜가 일정하다고 읽었다.
 (D) ‘근무 일정에 관심 있는 방문객은 대체로 고용 기록보다 조리법을 선호한다’ — 한 단어가 주는 통찰을 다른 자료보다 낫다는 일반적 선호로 확대했다.
-[어휘] recipe 조리법, searchable 검색 가능한, terms 용어, seasoning 양념, commercial 상업적인', 14, '{"translation": "일요일 콩 사례가 가장 분명히 보여 주는 것은?\\n(A) 주재료를 알면 오해를 부르는 조리법 이름을 대개 바로잡을 수 있다.\\n(B) 전통 음식은 고정된 주간 일정에 따라 만들기 쉽다.\\n(C) 재료를 알아내는 데 도움이 안 되는 이름도 노동 생활의 단서를 보존할 수 있다.\\n(D) 근무 일정에 관심 있는 방문객은 대체로 고용 기록보다 조리법을 선호한다.", "vocab": [["recipe", "조리법"], ["searchable", "검색 가능한"], ["terms", "용어"], ["seasoning", "양념"], ["commercial", "상업적인"]], "solution": "일요일이라는 말은 품종을 구별해 주지 않는다. 실제 쉬는 날이 목요일일 수도 있었다는 기억은 아버지의 교대 근무를 보여 준다. 같은 이름이 독자 목적에 따라 다르게 유용하다.", "strategy": "1. 예시의 두 독자를 나눈다.\\n2. 각 독자의 질문을 적는다.\\n3. 같은 단서가 주는 다른 효과를 비교한다."}'),
+[어휘] recipe 조리법, searchable 검색 가능한, terms 용어, seasoning 양념, commercial 상업적인', 14, '{"translation": "일요일 콩 사례가 가장 분명히 보여 주는 것은?\\n(A) 주재료를 알면 오해를 부르는 조리법 이름을 대개 바로잡을 수 있다.\\n(B) 전통 음식은 매주 정해진 요일에 만들 가능성이 높다.\\n(C) 재료를 알아내는 데 도움이 안 되는 이름도 노동 생활의 단서를 보존할 수 있다.\\n(D) 근무 일정에 관심 있는 방문객은 대체로 고용 기록보다 조리법을 선호한다.", "vocab": [["recipe", "조리법"], ["searchable", "검색 가능한"], ["terms", "용어"], ["seasoning", "양념"], ["commercial", "상업적인"]], "solution": "일요일이라는 말은 품종을 구별해 주지 않는다. 실제 쉬는 날이 목요일일 수도 있었다는 기억은 아버지의 교대 근무를 보여 준다. 같은 이름이 독자 목적에 따라 다르게 유용하다.", "strategy": "1. 예시의 두 독자를 나눈다.\\n2. 각 독자의 질문을 적는다.\\n3. 같은 단서가 주는 다른 효과를 비교한다."}'),
 (@ap, 'MC', 'AP_LANG_READING', 'The third paragraph (“The temptation ... archive”) develops the argument primarily by', 'The following contemporary essay, written for this practice set, addresses people who collect and use local food histories.
 
 A city food archive once invited me to help plan a form for collecting recipes. Our first disagreement concerned the box at the top. Should it ask for the name of the dish in the language of the cook or in the language used by most visitors to the archive? Both camps took for granted that a cook would know what to put in the box. Then we tried filling in the form ourselves.
@@ -552,13 +552,13 @@ Those results __show that most students could not complete twenty hours__ if the
 
 (12) Our school already reserves two afternoons each term for independent projects supervised by teachers. (13) Three local organizations have offered to bring short projects into classrooms on those afternoons. (14) Several teachers have asked whether the organizations can supply the materials the projects require. (15) I would like the board to try a year of these sessions before deciding whether to attach a fixed number of hours to graduation.', 'NONE', '["I wondered whether the scheduling conflicts I heard about extended beyond our small group.", "The pantry has continued to collect groceries from residents in several nearby neighborhoods.", "Our student council has experience organizing a variety of lunchtime programs for seniors.", "Sorting groceries gives volunteers a chance to see how a local organization works."]', 'A', 1, '정답 (A) I wondered whether the scheduling conflicts I heard about extended beyond our small group.
 근거: “a regular commitment”(정기적인 일정)
-풀이: 앞의 사례는 세 학생이 부딪힌 제약이다. 다음 조사는 더 많은 학생의 일정을 묻는다. 같은 제약이 다른 학생에게도 있는지 물으면 규모가 달라지는 이유가 자연스럽게 드러난다.
+풀이: 5번에서 두 학생은 근무 일정 때문에 오지 못했다. 7번 조사는 더 많은 학생에게 주말의 정기 일정을 묻는다. 일정이 겹치는 문제가 다른 학생에게도 있는지 물으면 두 자료가 이어진다. 차편 문제는 이 조사가 다루지 않는다.
 오답 풀이
 (B) ‘나눔터는 인근 여러 동네의 주민에게서 계속 식료품을 모았다’ — 나눔터 이야기는 이어지지만 다음 조사가 묻는 시간 문제가 예고되지 않는다.
 (C) ‘학생회는 졸업반 점심 프로그램을 다양하게 운영해 보았다’ — 다음 주체는 나오지만 불참 사례에서 왜 조사로 넘어가는지 알 수 없다.
 (D) ‘식료품을 분류하면 지역 단체가 어떻게 일하는지 볼 기회가 생긴다’ — 봉사에서 배우는 점은 설명해도 주말 일정 조사와 연결되는 질문을 만들지 못한다.
-[어휘] commitment 고정 일정, survey 설문, requirement 요건, supervised 지도받는, supply 제공하다', 28, '{"translation": "개인 경험에서 설문으로 넘어가려 한다. 6번 뒤에 넣을 문장은?\\n(A) 내가 들은 일정 충돌이 우리 작은 모임 밖에도 있는지 궁금했다.\\n(B) 나눔터는 인근 여러 동네의 주민에게서 계속 식료품을 모았다.\\n(C) 학생회는 졸업반 점심 프로그램을 다양하게 운영해 보았다.\\n(D) 식료품을 분류하면 지역 단체가 어떻게 일하는지 볼 기회가 생긴다.", "vocab": [["commitment", "고정 일정"], ["survey", "설문"], ["requirement", "요건"], ["supervised", "지도받는"], ["supply", "제공하다"]], "solution": "앞의 사례는 세 학생이 부딪힌 제약이다. 다음 조사는 더 많은 학생의 일정을 묻는다. 같은 제약이 다른 학생에게도 있는지 물으면 규모가 달라지는 이유가 자연스럽게 드러난다.", "strategy": "1. 앞 사례의 문제를 남긴다.\\n2. 다음 자료의 조사 대상을 찾는다.\\n3. 둘을 잇는 질문을 만든다."}'),
-(@ap, 'MC', 'AP_LANG_WRITING', 'The writer wants to acknowledge the concern in sentence 10 while defending the pilot. Which sentence should follow sentence 11?', 'The following passage is a draft of a student’s essay. The student is writing to the school board. The local details in this draft are fictional.
+[어휘] commitment 고정 일정, survey 설문, requirement 요건, supervised 지도받는, supply 제공하다', 28, '{"translation": "개인 경험에서 설문으로 넘어가려 한다. 6번 뒤에 넣을 문장은?\\n(A) 내가 들은 일정 충돌이 우리 작은 모임 밖에도 있는지 궁금했다.\\n(B) 나눔터는 인근 여러 동네의 주민에게서 계속 식료품을 모았다.\\n(C) 학생회는 졸업반 점심 프로그램을 다양하게 운영해 보았다.\\n(D) 식료품을 분류하면 지역 단체가 어떻게 일하는지 볼 기회가 생긴다.", "vocab": [["commitment", "고정 일정"], ["survey", "설문"], ["requirement", "요건"], ["supervised", "지도받는"], ["supply", "제공하다"]], "solution": "5번에서 두 학생은 근무 일정 때문에 오지 못했다. 7번 조사는 더 많은 학생에게 주말의 정기 일정을 묻는다. 일정이 겹치는 문제가 다른 학생에게도 있는지 물으면 두 자료가 이어진다. 차편 문제는 이 조사가 다루지 않는다.", "strategy": "1. 앞 사례의 문제를 남긴다.\\n2. 다음 자료의 조사 대상을 찾는다.\\n3. 둘을 잇는 질문을 만든다."}'),
+(@ap, 'MC', 'AP_LANG_WRITING', 'The writer wants to acknowledge the goal that supporters describe in sentence 10 while defending the pilot. Which sentence should follow sentence 11?', 'The following passage is a draft of a student’s essay. The student is writing to the school board. The local details in this draft are fictional.
 
 (1) Our school board will vote next month on a proposal to require twenty hours of community service for graduation. (2) The discussion has drawn interest from both students and local organizations.
 
@@ -575,7 +575,7 @@ Those results __show that most students could not complete twenty hours__ if the
 (A) ‘대기 명단을 보면 도움 없이 봉사처를 찾을 것으로 기대해도 된다’ — 입문을 돕자는 찬성자의 문제의식을 건너뛴다. 대기 명단이 있다고 봉사 자리가 보장되지도 않는다.
 (C) ‘대기자가 있으니 나눔터에 다른 단체보다 우선권을 줘야 한다’ — 한 단체의 인기에서 단체별 배정 우선순위로 벗어났다.
 (D) ‘공통 시간 요건은 봉사를 모두 똑같이 가치 있게 할 것이다’ — 시간을 통일하면 봉사의 가치가 같아진다는 근거가 없다. 시범 운영을 옹호하지도 않는다.
-[어휘] require 요구하다, supervised 지도받는, supply 제공하다, board 이사회, proposal 제안', 29, '{"translation": "10번의 우려를 인정하며 시범 운영을 옹호하려면 11번 뒤에 무엇을 쓸까?\\n(A) 대기 명단을 보면 도움 없이 봉사처를 찾을 것으로 기대해도 된다.\\n(B) 그 첫 만남은 중요하며, 수업일에 하는 프로젝트라면 다른 곳에 가기 어려운 학생에게도 그런 기회를 줄 수 있다.\\n(C) 대기자가 있으니 나눔터에 다른 단체보다 우선권을 줘야 한다.\\n(D) 공통 시간 요건은 봉사를 모두 똑같이 가치 있게 할 것이다.", "vocab": [["require", "요구하다"], ["supervised", "지도받는"], ["supply", "제공하다"], ["board", "이사회"], ["proposal", "제안"]], "solution": "상대편이 지키려는 가치는 새로운 단체와의 만남이다. 이 목적을 먼저 인정하고 교내 방식도 같은 만남을 제공할 수 있음을 보이면 찬성자의 동기를 존중하면서 자기 제안을 유지할 수 있다.", "strategy": "1. 상대가 바라는 결과를 쓴다.\\n2. 그 결과와 방법을 구별한다.\\n3. 자기 방안으로 같은 결과가 가능한지 본다."}'),
+[어휘] require 요구하다, supervised 지도받는, supply 제공하다, board 이사회, proposal 제안', 29, '{"translation": "10번에서 찬성하는 쪽이 말한 목표를 인정하며 시범 운영을 옹호하려면 11번 뒤에 무엇을 쓸까?\\n(A) 대기 명단을 보면 도움 없이 봉사처를 찾을 것으로 기대해도 된다.\\n(B) 그 첫 만남은 중요하며, 수업일에 하는 프로젝트라면 다른 곳에 가기 어려운 학생에게도 그런 기회를 줄 수 있다.\\n(C) 대기자가 있으니 나눔터에 다른 단체보다 우선권을 줘야 한다.\\n(D) 공통 시간 요건은 봉사를 모두 똑같이 가치 있게 할 것이다.", "vocab": [["require", "요구하다"], ["supervised", "지도받는"], ["supply", "제공하다"], ["board", "이사회"], ["proposal", "제안"]], "solution": "상대편이 지키려는 가치는 새로운 단체와의 만남이다. 이 목적을 먼저 인정하고 교내 방식도 같은 만남을 제공할 수 있음을 보이면 찬성자의 동기를 존중하면서 자기 제안을 유지할 수 있다.", "strategy": "1. 상대가 바라는 결과를 쓴다.\\n2. 그 결과와 방법을 구별한다.\\n3. 자기 방안으로 같은 결과가 가능한지 본다."}'),
 (@ap, 'MC', 'AP_LANG_WRITING', 'The writer wants to add evidence after sentence 13 that the pilot is feasible without additional teacher hours. Which information, if accurate, would best serve that purpose?', 'The following passage is a draft of a student’s essay. The student is writing to the school board. The local details in this draft are fictional.
 
 (1) Our school board will vote next month on a proposal to require twenty hours of community service for graduation. (2) The discussion has drawn interest from both students and local organizations.
@@ -691,7 +691,7 @@ __A different question is__ whether everyone who wants to sit down can do so com
 (9) A different question is whether everyone who wants to sit down can do so comfortably. (10) When we spoke to nine visitors leaving the park, three mentioned using an armrest to push themselves up. (11) One visitor who uses a wheelchair described having to wait on the path because there was no level space alongside the benches. (12) The path is also popular with people walking dogs in the evening.
 
 (13) A supplier has offered to lend the association two models for a month. (14) We should ask people to try both and tell us about the experience. (15) The price quoted for each model includes delivery but excludes the cost of preparing a level surface. (16) A trial would help us decide how to handle the various things involved before the benches arrive.', 'NONE', '["(as it is now)", "Beyond where a bench faces, we should ask", "As another measure of sunlight, we could ask", "To confirm our earlier counts, we might ask"]', 'B', 1, '정답 (B) Beyond where a bench faces, we should ask
-근거: “whether everyone who wants to sit down”(앉고 싶은 사람이 모두 그럴 수 있는지)
+근거: “change the direction the seats face”(좌석이 향하는 방향을 바꾸다), “whether everyone who wants to sit down”(앉고 싶은 사람이 모두 그럴 수 있는지)
 풀이: 8번의 방향 실험과 10번 이후의 접근성 면담을 이어야 한다. 기존 표현도 전환은 알리지만 앞의 구체적인 주제를 되짚지 않는다. 방향을 언급한 뒤 그 너머를 묻는 구성이 더 정확하다.
 오답 풀이
 (A) ‘현재 표현 유지’ — 화제가 바뀐다는 신호는 주지만 8번에서 말한 벤치의 방향을 가리키지 않는다.
@@ -953,7 +953,7 @@ A reservation system also has to fit the way people travel. When a neighboring t
 At the end of the trial I would ask the council to publish the bridge observations and the number of unsuccessful requests (Source D). Keeping admissions below a target is easy if a town gives out few enough tickets. The justification for continuing a limit should be that people can actually get across the bridge.
 
 예시 답안 채점
-예상 5점(논지 1, 근거와 설명 4, 깊이 0). “I would allow a small town to put a temporary cap” 뒤에 통행 장애와 대안 실패라는 조건을 명시한다. E의 이틀을 직접 비교하고 “They can help the town decide what to test”로 C의 시험 제안에 연결했다. A·B의 대기 문제와 F·D의 접근 조건도 각 결정에 쓰여 근거가 지속적으로 설명된다. 다만 B에서는 안내원 제안만 가져오고, 허가 없이 길을 걸을 권리에 관한 핵심 반론은 다루지 않는다. 몇 명의 접근을 제한해 어느 정도의 통행 개선을 얻어야 연장할지까지 저울질한다면 깊이 점수도 설득력 있게 주장할 수 있다.
+예상 6점(논지 1, 근거와 설명 4, 깊이 1). “I would allow a small town to put a temporary cap” 뒤에 통행 장애와 대안 실패라는 조건을 명시한다. E의 이틀을 직접 비교하고 “They can help the town decide what to test”로 C의 시험 제안에 연결했다. A·B의 대기 문제와 F·D의 접근 조건도 각 결정에 쓰여 근거가 지속적으로 설명된다. 깊이 1점은 통행을 지키려는 제한이 오히려 접근을 막을 수 있다는 긴장을 끝까지 다룬 데서 얻는다. 혼자 오는 사람에게 잘 맞는 예약제가 동행자가 필요한 방문객을 돌려보낼 수 있음을 짚고, 마지막에는 입장 인원이 아니라 “people can actually get across the bridge”를 판단 기준으로 세운다. B가 말하는, 허가 없이 길을 걸을 권리까지 저울질하면 더 깊어진다.
 
 해석
 역사 지구가 있는 작은 도시는 하루 수천 명을 맞아 가게와 식당, 지역 일자리에 도움을 얻기도 한다. 그러나 좁은 골목에 같은 시간에 몰리면 귀가와 배달이 어렵다. 일부 도시는 혼잡 시간대 특정 구역 당일 방문객 수 상한을 검토한다. 교통 관리, 관광 일정 변경, 공공시설 확대를 선호하는 곳도 있다. 여행 계획을 유연하게 바꿀 수 있는 정도와 관광 수입 의존도에 따라 영향이 달라진다.
@@ -1039,7 +1039,7 @@ In your response you should do the following:
 • Select and use evidence to support your line of reasoning.
 • Explain how the evidence supports your line of reasoning.
 • Demonstrate an understanding of the rhetorical situation.
-• Use appropriate grammar and punctuation in communicating your argument.', 'The point I wish plainly to bring before you on this occasion is the individuality of each human soul—our Protestant idea, the right of individual conscience and judgment—our republican idea, individual citizenship. In discussing the rights of woman, we are to consider, first, what belongs to her as an individual, in a world of her own, the arbiter of her own destiny, an imaginary Robinson Crusoe with her woman Friday on a solitary island. Her rights under such circumstances are to use all her faculties for her own safety and happiness.
+• Use appropriate grammar and punctuation in communicating your argument.', 'The point I wish plainly to bring before you on this occasion is the individuality of each human soul—our Protestant idea, the right of individual conscience and judgment—our republican idea, individual citizenship. In discussing the rights of woman, we are to consider, first, what belongs to her as an individual, in a world of her own, the arbiter of her own destiny, an imaginary Robinson Crusoe with her woman Friday on a solitary island. Her rights under such circumstances are to use all her faculties for her own safety and happiness…
 
 The isolation of every human soul and the necessity of self-dependence must give each individual the right to choose his own surroundings. The strongest reason for giving woman all the opportunities for higher education, for the full development of her faculties, her forces of mind and body; for giving her the most enlarged freedom of thought and action; a complete emancipation from all forms of bondage, of custom, dependence, superstition; from all the crippling influences of fear—is the solitude and personal responsibility of her own individual life. The strongest reason why we ask for woman a voice in the government under which she lives; in the religion she is asked to believe; equality in social life, where she is the chief factor; a place in the trades and professions, where she may earn her bread, is because of her birthright to self-sovereignty; because, as an individual, she must rely on herself…
 
@@ -1062,7 +1062,7 @@ We see reason sufficient in the outer conditions of human beings for individual 
 예시 답안
 The senators listening to Elizabeth Cady Stanton in 1892 had probably heard many arguments about whether women should vote. Stanton hardly mentions voting at first. She begins with a claim about every human being, that each person finally has to live his or her own life alone. By starting from beliefs her audience already holds, describing lost rights as injuries to the body, and turning the idea of protection against the people who use it, Stanton presents equality as equipment that women need rather than as a favor men might grant.
 
-Her opening connects her cause to ideas the senators would find hard to reject. She calls the individuality of the soul “our Protestant idea” and “our republican idea.” The repeated “our” places Stanton and the committee on the same side before any disagreement comes up. Then she asks them to picture a woman as “an imaginary Robinson Crusoe” on an island. On an island nobody is a wife or a daughter, so the listeners have to think about what a person needs simply to survive. Once they accept that this woman must “use all her faculties,” it becomes awkward to explain why a woman in Washington should not.
+Her opening connects her cause to ideas the senators would find hard to reject. She calls the individuality of the soul “our Protestant idea” and “our republican idea.” The repeated “our” places Stanton and the committee on the same side before any disagreement comes up. Then she asks them to picture a woman as “an imaginary Robinson Crusoe” on an island. On an island the title of wife or daughter cannot keep anyone alive, so the listeners have to think about what a person needs simply to survive. Once they accept that this woman must “use all her faculties,” it becomes awkward to explain why a woman in Washington should not.
 
 Stanton then gathers a long list of demands under a single reason. She twice introduces her case with the words “the strongest reason,” and between those words and the reason itself she names education, religion, social life, the professions, and government. A listener might have been ready to argue about each item separately. The sentence makes him wait and then gives all of them the same answer, that a woman “must rely on herself.” The vote arrives as one item in the list, which makes it look less like a radical request and more like part of what any independent person requires.
 
@@ -1073,7 +1073,7 @@ Finally Stanton answers the most polite argument against her, that women should 
 When Stanton later asks whether modern women should be kept within the limits of “the dame with the spinning wheel,” she answers her own question with “No, no!” After so many long sentences, the short reply sounds as if the matter is already settled. By then she has given the committee a way to agree with her without giving up its own principles. They only have to admit that a woman is a person who, like them, will sometimes have to stand alone.
 
 예시 답안 채점
-예상 5점(논지 1, 근거와 설명 4, 깊이 0). 논지는 서두의 “equipment that women need rather than as a favor men might grant”에서 세 가지 선택과 메시지를 한 번에 묶는다. 근거와 설명은 “our”의 반복이 의원들을 같은 편에 세우는 효과, 섬의 상상이 아내와 딸이라는 역할을 지우는 효과, 눈과 손의 비유가 다시 섬의 생존으로 이어지는 점까지 구체적으로 설명해 4점이다. 폭풍 비유를 ‘보호’ 논리에 대한 반박으로 읽은 넷째 근거 문단도 청중의 처지와 연결된다. 다만 사람은 결국 혼자라는 전제와 공동의 법을 바꿔 달라는 요청 사이의 긴장은 끝까지 다루지 않아 깊이는 0점으로 보았다.
+예상 6점(논지 1, 근거와 설명 4, 깊이 1). 논지는 서두의 “equipment that women need rather than as a favor men might grant”에서 세 가지 선택과 메시지를 한 번에 묶는다. 근거와 설명은 “our”의 반복이 의원들을 같은 편에 세우는 효과, 섬의 상상이 아내와 딸이라는 역할보다 한 사람의 필요를 앞세우는 효과, 눈과 손의 비유가 다시 섬의 생존으로 이어지는 점까지 구체적으로 설명해 4점이다. 폭풍 비유를 ‘보호’ 논리에 대한 반박으로 읽은 넷째 근거 문단도 청중의 처지와 연결된다. 깊이 1점은 섬에서 살아남는 데 필요한 능력, 그 능력을 잃는 비유, 준비를 막는 보호를 하나의 논리로 잇고, 선의로 보호하던 의원들이 자기 원칙 때문에 입장을 바꿔야 하는 처지를 설명한 데서 얻는다. 사람은 결국 혼자라는 전제와 공동의 법을 바꿔 달라는 요청 사이의 긴장까지 다루면 더 깊어진다.
 
 해석
 1892년 2월 20일, 40년 넘게 여성의 권리를 위해 활동해 온 엘리자베스 케이디 스탠턴은 워싱턴에서 여성 참정권을 심의하던 미국 상원 위원회에 나와 연설했다. 다음은 그 연설 ‘자아의 고독’에서 발췌한 부분이다.
@@ -1087,7 +1087,7 @@ When Stanton later asks whether modern women should be kept within the limits of
 • 연설이 이루어진 상황을 이해하고 있음을 보여라.
 • 주장을 전달할 때 적절한 문법과 문장 부호를 사용하라.
 
-이 자리에서 제가 여러분께 분명히 말씀드리고 싶은 것은 모든 인간 영혼의 개별성입니다. 우리 개신교의 사상으로는 개인이 스스로 양심에 따라 판단할 권리이고, 우리 공화국의 사상으로는 개인의 시민권입니다. 여성의 권리를 논할 때 우리는 먼저 한 개인으로서 그에게 속하는 것이 무엇인지 생각해야 합니다. 자기만의 세계에서 자기 운명을 스스로 결정하는 사람, 외딴섬에서 여자 프라이데이와 함께 사는 상상 속의 로빈슨 크루소로서 말입니다. 그런 처지에서 여성의 권리는 자신의 안전과 행복을 위해 모든 능력을 쓰는 것입니다.
+이 자리에서 제가 여러분께 분명히 말씀드리고 싶은 것은 모든 인간 영혼의 개별성입니다. 우리 개신교의 사상으로는 개인이 스스로 양심에 따라 판단할 권리이고, 우리 공화국의 사상으로는 개인의 시민권입니다. 여성의 권리를 논할 때 우리는 먼저 한 개인으로서 그에게 속하는 것이 무엇인지 생각해야 합니다. 자기만의 세계에서 자기 운명을 스스로 결정하는 사람, 외딴섬에서 여자 프라이데이와 함께 사는 상상 속의 로빈슨 크루소로서 말입니다. 그런 처지에서 여성의 권리는 자신의 안전과 행복을 위해 모든 능력을 쓰는 것입니다…
 
 모든 인간 영혼이 홀로 있고 스스로에게 기대야만 하므로 각 개인에게는 자기 환경을 고를 권리가 있어야 합니다. 여성에게 고등 교육을 받을 모든 기회, 능력과 몸과 마음의 힘을 온전히 기를 모든 기회를 주어야 하는 가장 강한 이유, 생각하고 행동할 가장 넓은 자유를 주고 온갖 속박과 관습과 의존과 미신에서, 사람을 짓누르는 두려움의 모든 영향에서 완전히 해방해야 하는 가장 강한 이유는 바로 여성 개인의 삶이 고독하며 그 책임을 자신이 져야 한다는 데 있습니다. 여성이 다스림을 받는 정부와 믿으라고 요구받는 종교에서 목소리를 내게 해 달라고, 여성이 중심 역할을 하는 사회생활에서 평등하게 해 달라고, 스스로 생계를 꾸릴 수 있는 직업과 전문직에 자리를 달라고 우리가 요구하는 가장 강한 이유는 자기 자신의 주인이 될 권리를 타고났기 때문입니다. 한 개인으로서 자기 자신에게 기댈 수밖에 없기 때문입니다…
 
@@ -1130,7 +1130,7 @@ The note did not tell us how many students would miss work. It did tell us to as
 It takes time to reopen a question that a trained group believes it has settled. Repeating a study is expensive, and holding a second discussion is harder than counting hands at the first one. Still, a well calculated answer has limited value when the people making the calculation have left an important need off the page. I would give an outsider enough influence to put that need back on it.
 
 예시 답안 채점
-예상 5점(논지 1, 근거와 설명 4, 깊이 0). 학생 역할로 새로 쓴 예시이며 두 일화는 연습용으로 지어낸 이야기다. “deciding what problem the committee is trying to solve”에서 비전문가의 영향력을 크게 둘 단계가 드러난다. 횡단보도 버튼과 경사로의 거리, 회의에 못 온 학생의 쪽지 등 구체적 근거가 있다. “Her opinion changed the standard”는 해결책을 채택하지 않고도 의견을 반영한 의미를 설명한다. 다만 상반되는 요구가 조사 뒤에도 비슷한 규모로 남을 때의 판단은 제시하지 않아 깊이 1점은 유보했다.
+예상 5점(논지 1, 근거와 설명 4, 깊이 0). 학생 역할로 새로 쓴 예시이며 두 일화는 연습용으로 지어낸 이야기다. “deciding what problem the committee is trying to solve”에서 비전문가의 영향력을 크게 둘 단계가 드러난다. 횡단보도 버튼과 경사로의 거리, 회의에 못 온 학생의 쪽지 등 구체적 근거가 있다. “Her opinion changed the standard”는 해결책을 채택하지 않고도 의견을 반영한 의미를 설명한다. 다만 결정을 다시 검토하는 비용을 언급하고도 어떤 때 그 비용을 감수할지는 발전시키지 않아 깊이 1점은 유보했다. 당사자의 경험을 존중하는 일과 시간과 비용의 한계가 부딪칠 때의 기준을 세우면 얻을 수 있다.
 
 해석
 존 스튜어트 밀은 1859년 《자유론》 제2장에서 “자기 쪽 주장만 아는 사람은 자기 쪽 주장조차 제대로 모른다”라고 썼다. 밀은 입장을 이해하려면 자신과 다른 논거에도 익숙해야 한다고 시사한다. 전문 지식이 필요한 결정에서는 그런 논거 가운데 일부가 정식 교육을 받지 않은 사람에게서 나올 수도 있다.
