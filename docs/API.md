@@ -5333,7 +5333,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
   - 오답만 다시 풀기(응시 시작 때 `questionIds`를 보낸 부분 응시)는 SAT도 추정 점수를 내지 않는다(TOEIC과 같다): `sections[].scaled`·`scaleMax`, `totalScaled`·`totalMax`가 모두 `null`이고 `correct`·`autoCount`·`accuracy`만 채운다.
   - `AttemptSummary.correctCount`, `AttemptSummary.autoCount`(`GET /api/testprep/attempts`, 모든 종류): 영역별 맞힌 문항 수·자동 채점 문항 수의 합계. 제출 전(채점 기록 없음)에는 `null`. 내 점수 화면이 SAT 부분 응시에 `3 / 3 correct`로 쓴다(필드 추가, 기존 필드는 그대로).
   - `bandDisclaimer`: SAT은 `F2R internal score estimate — not an official College Board SAT score.`, 그 밖은 기존 ETS 문구.
-  - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`.
+  - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`. SAT·AP 실전(`TP-SAT-FULL-NN`, `TP-AP-과목-NN`)은 1~2회만 응시 응답에 담고 3회부터는 `null`이다. 복습 응답에는 모든 회차가 담긴다.
   - `tp_exams.time_limit_sec`은 서버 마감일 뿐이고, SAT 모듈 시간·쉬는 시간·해설 정지는 화면이 관리한다(서버 마감 뒤 제출은 기존처럼 `overtime`).
 
 ### AP 영어(언어와 작문) 실전 (`kind=AP`) — 설계 [docs/design/testprep-digital-sat.md](design/testprep-digital-sat.md) 11절

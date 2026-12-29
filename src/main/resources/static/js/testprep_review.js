@@ -72,16 +72,6 @@
     const rich = t => isSat ? '<div class="sat-prompt sat-review-rich">' + SATRich.render(t) + '</div>' : TP.esc(t);
     const richInline = t => isSat ? SATRich.inline(t) : TP.esc(t);
     const SEC = { RW: 'Reading and Writing', MATH: 'Math' };
-    const koHelpHtml = raw => {
-      let h = null;
-      try { h = raw ? JSON.parse(raw) : null; } catch (e) { h = null; }
-      if (!h) return '';
-      return '<details class="rv-kohelp"><summary>한글 해설 보기 (' + TP.esc(h.translationTitle || '해석') + ' · 어휘 · 풀이 · 전략)</summary>'
-        + (h.translation ? '<h4>' + TP.esc(h.translationTitle || '한글 해석') + '</h4>' + SATRich.render(h.translation) : '')
-        + '<h4>영어 어휘</h4><table class="help-vocab"><tbody>' + (h.vocab || []).map(v => '<tr><th>' + TP.esc(v[0]) + '</th><td>' + TP.esc(v[1]) + '</td></tr>').join('') + '</tbody></table>'
-        + '<h4>풀이 설명</h4>' + SATRich.render(h.solution || '')
-        + '<h4>풀이 전략</h4>' + SATRich.render(h.strategy || '') + '</details>';
-    };
     if ((rv.kind === 'SAT' || rv.kind === 'AP') && TP.markNav) TP.markNav(document, TP.navHref(rv.kind));
     if (isSat) {
       // 오답만 다시 풀기(부분 응시)는 추정 점수가 없다(totalScaled = null) → 점수 자리에 정답 수를 보여 준다.
@@ -173,7 +163,7 @@
         ${pickedHtml(it)}
         ${it.ai ? '<div data-ai="' + TP.esc(it.questionId) + '" data-task="' + TP.esc(it.taskType) + '">' + aiHtml(it) + '</div>' : ''}
         ${it.explanation && TP.isFrq(it.taskType) ? '<div class="q-body frq-key">💡 ' + TP.richBody(it.explanation) + '</div>' : it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.autoScore ? it.explanation : TP.withoutManualNote(it.explanation)) + '</p>' : ''}
-        ${isSat || (rv.kind === 'AP' && window.SATRich) ? koHelpHtml(it.koHelpJson) : ''}
+        ${isSat || (rv.kind === 'AP' && window.SATRich) ? TP.koHelpHtml(it.koHelpJson) : ''}
       </div>`;
     };
     // 같은 지문·대본을 쓰는 이웃 문항(TP.groupQuestions)은 지문을 한 번만 보여 주고 그 아래에 문항별 답·해설을 둔다. SAT은 묶지 않는다.

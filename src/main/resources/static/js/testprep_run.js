@@ -16,6 +16,7 @@
   let submitting = false;
   let closing = false; // 시간이 다 되어 마지막 답을 저장하고 있는 중
   let korean = false; // 한국어 응시 화면(TP.isKoreanRun) — 예비고1·내신 시험이거나 재원생 앱
+  let enOnly = false; // AP 실전 3회부터는 실제 시험처럼 영어만(TP.isEnglishOnlyRun)
   let L = TP.RUN_LABELS.en;
 
   const stage = document.getElementById('stage');
@@ -53,8 +54,10 @@
 
   // 머리(제출 버튼·진행)와 불러오는 중 글자를 시험 종류에 맞는 말로(TP.runLabels).
   function applyLabels(kind) {
-    korean = TP.isKoreanRun(kind);
-    L = TP.runLabels(kind);
+    enOnly = !!attempt && TP.isEnglishOnlyRun(attempt.examCode);
+    korean = !enOnly && TP.isKoreanRun(kind);
+    L = enOnly ? TP.RUN_LABELS.en : TP.runLabels(kind);
+    if (stage.classList) stage.classList.toggle('en-only', enOnly);
     document.getElementById('btn-submit').textContent = L.submit;
     if (!attempt && korean) { // 영어 화면은 템플릿 글자(영어 + 한국어 보조) 그대로
       document.getElementById('exam-title').textContent = L.title;
@@ -69,7 +72,7 @@
       const total = Math.max(0, Math.floor((deadlineEpoch - Date.now()) / 1000));
       if (sectionTimed() && mcOver(total) && questions[current].section === 'MC') {
         current = questions.findIndex(q => q.section === 'ESSAY'); flushDirty(); renderTabs(); renderQuestion();
-        alert('객관식 시간이 끝나 ' + (questions.some(q => TP.isFrq(q.taskType)) ? '서술형으로' : '에세이로') + ' 넘어갑니다.');
+        alert(enOnly ? 'Time is up for Section I. Moving on to Section II.' : '객관식 시간이 끝나 ' + (questions.some(q => TP.isFrq(q.taskType)) ? '서술형으로' : '에세이로') + ' 넘어갑니다.');
       }
       const left = sectionTimed() ? TP.apLeft(total, questions[current].section, TP.apEssaySec(questions)) : total;
       const m = String(Math.floor(left / 60)).padStart(2, '0');
@@ -132,6 +135,9 @@
     return '<div class="q-body">' + TP.richBody(TP.visibleBody(q)) + '</div>';
   }
 
+  // AP 1~2회: 문항마다 누르면 펼쳐지는 한국어 해설. 3회부터는 서버가 자료를 보내지 않는다.
+  function helpHtml(q) { return attempt.kind === 'AP' ? TP.koHelpHtml(q.koHelpJson) : ''; }
+
   // 문항의 답 칸(선택지·문장 만들기·쓰기·말하기).
   function answerHtml(q) {
     if (isMC(q)) {
@@ -149,7 +155,7 @@
     } else if (q.taskType === 'BUILD_SENTENCE') {
       return buildSentenceHtml(q);
     } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION' || TP.isEssay(q.taskType)) {
-      return '<textarea class="answer' + (q.section === 'ESSAY' ? ' answer-essay' : '') + '" id="wta" placeholder="Type your response… / 답변을 입력하세요…">' + TP.esc(answers[q.questionId] || '') + '</textarea>'
+      return '<textarea class="answer' + (q.section === 'ESSAY' ? ' answer-essay' : '') + '" id="wta" placeholder="Type your response…' + (enOnly ? '' : ' / 답변을 입력하세요…') + '">' + TP.esc(answers[q.questionId] || '') + '</textarea>'
         + '<p class="saved-note" id="wc"></p>'
         + '<p class="saved-note">You will get an estimated score and corrections after you submit.<span class="ko">제출하면 예상 점수와 첨삭을 받습니다.</span></p>';
     } else if (q.taskType === 'SPEAK_REPEAT' || q.taskType === 'SPEAK_INTERVIEW') {
@@ -192,7 +198,7 @@
     } else if (q.bodyText) {
       inner += passageHtml(q);
     }
-    return inner + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div>';
+    return inner + answerHtml(q) + helpHtml(q) + '<p class="saved-note" id="save-note"></p></div>';
   }
 
   // 묶음(같은 지문·대본을 쓰는 이웃 문항들)을 한 화면에: 지문(읽기) 또는 재생 버튼 하나(듣기) + 문항들.
@@ -206,7 +212,7 @@
         : passageHtml(first))
       + '</div><div class="q-group-items">'
       + group.questions.map((q, i) => '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, group.start + i, questions.length, korean)) + '</div>'
-        + '<p class="q-prompt">' + TP.promptHtml(q.prompt) + '</p>' + answerHtml(q) + '</div>').join('')
+        + '<p class="q-prompt">' + TP.promptHtml(q.prompt) + '</p>' + answerHtml(q) + helpHtml(q) + '</div>').join('')
       + '<p class="saved-note" id="save-note"></p></div></div>';
   }
 
@@ -437,7 +443,7 @@
     await stopRecording(); // 녹음 중에 바로 제출해도 그 답이 빠지지 않는다.
     await flushDirty();
     const unanswered = questions.filter(q => !answers[q.questionId]).length;
-    if (unanswered > 0 && !confirm(unanswered + ' question(s) are unanswered. Submit anyway?\n\n미답변 문항이 ' + unanswered + '개 있습니다. 그래도 제출할까요?')) { submitting = false; return; }
+    if (unanswered > 0 && !confirm(unanswered + ' question(s) are unanswered. Submit anyway?' + (enOnly ? '' : '\n\n미답변 문항이 ' + unanswered + '개 있습니다. 그래도 제출할까요?'))) { submitting = false; return; }
     submitting = true;
     doSubmit(false);
   }

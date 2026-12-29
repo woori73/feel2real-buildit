@@ -233,6 +233,22 @@
   TP.isKoreanRun = function (kind) {
     return kind === 'PREHIGH' || kind === 'NAESIN' || TP.isApp();
   };
+  // SAT·AP 실전은 1~2회에만 풀면서 한국어 해설을 볼 수 있고, 3회부터는 실제 시험처럼 영어만 나온다(서버 TestPrepService.koreanHelpInRun과 같은 기준).
+  TP.isEnglishOnlyRun = function (examCode) {
+    const m = /^TP-(?:SAT-FULL|AP-[A-Z0-9]+)-(\d+)$/.exec(examCode || '');
+    return !!m && Number(m[1]) >= 3;
+  };
+  // 누르면 펼쳐지는 한국어 해설(SAT·AP 해설 화면, AP 1~2회 응시 화면). 자료가 없으면 빈 글.
+  TP.koHelpHtml = raw => {
+    let h = null;
+    try { h = raw ? JSON.parse(raw) : null; } catch (e) { h = null; }
+    if (!h) return '';
+    return '<details class="rv-kohelp"><summary>한글 해설 보기 (' + TP.esc(h.translationTitle || '해석') + ' · 어휘 · 풀이 · 전략)</summary>'
+      + (h.translation ? '<h4>' + TP.esc(h.translationTitle || '한글 해석') + '</h4>' + SATRich.render(h.translation) : '')
+      + '<h4>영어 어휘</h4><table class="help-vocab"><tbody>' + (h.vocab || []).map(v => '<tr><th>' + TP.esc(v[0]) + '</th><td>' + TP.esc(v[1]) + '</td></tr>').join('') + '</tbody></table>'
+      + '<h4>풀이 설명</h4>' + SATRich.render(h.solution || '')
+      + '<h4>풀이 전략</h4>' + SATRich.render(h.strategy || '') + '</details>';
+  };
   TP.RUN_LABELS = {
     en: { title: 'Practice test', submit: 'Submit', prev: '← Previous', next: 'Next →', reviewSubmit: 'Review & Submit',
       saved: 'Answer saved', loading: 'Loading your attempt…', play: '▶ Play audio', answered: (done, total) => done + ' / ' + total + ' answered' },
