@@ -767,6 +767,22 @@
     "reason": "기존 GET API·객체 소유권/서비스 권한 검사 재사용"
   },
   {
+    "path": "/api/admin/futures",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수선물 시세와 모의 기록. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
+    "path": "/api/admin/futures/bars",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수선물 시세와 모의 기록. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
     "path": "/api/wemade/symbols",
     "service": "wemade",
     "roles": [],

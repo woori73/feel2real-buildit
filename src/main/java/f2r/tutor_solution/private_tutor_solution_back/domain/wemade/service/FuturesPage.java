@@ -116,6 +116,25 @@ public class FuturesPage {
         } catch(DateTimeException e){response.sendError(400);}
     }
 
+    /** 그 달의 수집 현황과 가상 기록 합계. 관리자 연결(MCP 읽기)로도 본다. 주소는 /api/admin/** 규칙으로 ADMIN만 쓴다. */
+    @GetMapping("/api/admin/futures")
+    public Map<String,Object> state(@RequestParam("month") String month) throws IOException {
+        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent());
+    }
+
+    /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
+    @GetMapping("/api/admin/futures/bars")
+    public void bars(@RequestParam("year") int year,HttpServletResponse response) throws IOException {
+        if(year<2000||year>2099){response.sendError(400);return;}
+        response.setHeader("Cache-Control","private, no-store");
+        response.setContentType("application/gzip");
+        response.setHeader("Content-Disposition","attachment; filename=kospi200-"+year+".csv.gz");
+        try(var out=new java.io.PrintWriter(new java.io.OutputStreamWriter(
+                new java.util.zip.GZIPOutputStream(response.getOutputStream()),java.nio.charset.StandardCharsets.UTF_8))) {
+            collector.exportBars(YearMonth.of(year,1),true,out);
+        }
+    }
+
     /** 규칙별 가상 손익과 최근 기록. */
     private void paper(java.io.PrintWriter out) {
         out.print("<section><h2>가상 기록</h2><p>실제 주문은 하지 않습니다. 장이 끝나면 고정한 규칙대로 샀다면 얼마였는지 자동으로 적고, 적은 날은 고치지 않습니다. 1계약, 왕복 비용 3만원 기준입니다.</p>");
