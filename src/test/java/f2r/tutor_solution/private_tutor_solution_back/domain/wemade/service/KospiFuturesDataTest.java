@@ -32,10 +32,11 @@ class KospiFuturesDataTest {
         assert book(f::get).bidSize()==3;
         f.put("futs_bidp1","801.15");reject(()->book(f::get));
         f.put("futs_bidp1","0");reject(()->book(f::get));
-        var c=new KospiFuturesCollector(null,"","","");
+        var c=new KospiFuturesCollector(null,null,null,"","","");
         assert c.code(d.withDayOfMonth(10)).equals("A01612");
         assert c.code(d.withDayOfMonth(11)).equals("A01703");
         assert c.code(d.withDayOfMonth(25))==null;
+        assert c.code(LocalDate.of(2025,12,11)).equals("101W12") && c.code(LocalDate.of(2025,12,12)).equals("A01603");
         assert c.code(LocalDate.of(2026,7,17))==null;
         assert c.code(LocalDate.of(2026,3,12)).equals("A01603");
         assert c.code(LocalDate.of(2026,3,13)).equals("A01606");
@@ -47,5 +48,33 @@ class KospiFuturesDataTest {
                 row("20261119","164500","801"));
         });
         assert exam.bars().size()==2 && exam.bars().getLast().time().equals(LocalTime.of(16,45));
+    }
+
+    static List<LocalTime> minutes(String from,String to) {
+        List<LocalTime> out=new ArrayList<>();
+        for(LocalTime t=LocalTime.parse(from);!t.isAfter(LocalTime.parse(to));t=t.plusMinutes(1))out.add(t);
+        return out;
+    }
+    @org.junit.jupiter.api.Test void 하루치가_다_찼는지_날마다_다른_장_시간으로_판단한다() {
+        // given 보통날, 만기일, 새해 첫 거래일, 수능일
+        LocalDate normal=LocalDate.of(2026,12,4), expiry=LocalDate.of(2026,12,10);
+        LocalDate newYear=LocalDate.of(2027,1,4), exam=LocalDate.of(2027,11,18);
+        // when 각 날의 연속 거래 분을 모두 넣거나 하나를 뺀다
+        var missing=minutes("08:45","15:34"); missing.remove(LocalTime.of(10,0));
+        // then
+        assert complete(normal,minutes("08:45","15:34"));
+        assert !complete(normal,missing) && !complete(normal,minutes("09:10","15:34")) && !complete(normal,List.of());
+        assert complete(expiry,minutes("08:45","15:19")) && !complete(normal,minutes("08:45","15:19"));
+        assert complete(newYear,minutes("09:45","15:34")) && !complete(LocalDate.of(2027,1,5),minutes("09:45","15:34"));
+        assert complete(exam,minutes("09:45","16:34")) && !complete(exam,minutes("09:45","15:34"));
+        assert session(exam).end().equals(LocalTime.of(16,45));
+    }
+    @org.junit.jupiter.api.Test void 일부만_받은_날은_완성으로_보지_않는다() {
+        // given 09:10부터만 돌아온 응답
+        LocalDate d=LocalDate.of(2026,12,4);
+        // when
+        Day got=read(d,t->List.of(row("20261204","091000","800"),row("20261204","154500","800")));
+        // then
+        assert got.status().equals("PARTIAL") && got.bars().size()==2;
     }
 }

@@ -35,11 +35,33 @@ final class KospiFuturesData {
             throw new IllegalArgumentException("Unavailable book");
         return q;
     }
+    record Session(LocalTime start, LocalTime end, LocalTime last) {}
+    // 수능일은 개장·마감이 한 시간씩 늦다. 해마다 날짜를 더한다.
+    private static final Set<LocalDate> EXAM_DAYS=Set.of(LocalDate.of(2025,11,13),LocalDate.of(2026,11,19),LocalDate.of(2027,11,18));
+    /** 그날의 개장·마감과, 끊김 없이 봉이 있어야 하는 마지막 분. 새해 첫 거래일은 한 시간 늦게 열고, 분기 만기일은 15:20에 끝난다. */
+    static Session session(LocalDate day) {
+        boolean exam=EXAM_DAYS.contains(day);
+        LocalDate first=day.withDayOfYear(2);
+        while(first.getDayOfWeek().getValue()>5)first=first.plusDays(1);
+        boolean expiry=day.getMonthValue()%3==0
+            &&day.equals(day.with(java.time.temporal.TemporalAdjusters.dayOfWeekInMonth(2,DayOfWeek.THURSDAY)));
+        LocalTime end=exam?CLOSE.plusHours(1):CLOSE;
+        return new Session(exam||day.equals(first)?OPEN.plusHours(1):OPEN,end,expiry?LocalTime.of(15,19):end.minusMinutes(11));
+    }
+    /** 개장부터 마지막 연속 거래 분까지 하나도 빠지지 않았는지. */
+    static boolean complete(LocalDate day,Collection<LocalTime> times) {
+        Session s=session(day);
+        Set<LocalTime> have=new HashSet<>(times);
+        for(LocalTime t=s.start();!t.isAfter(s.last());t=t.plusMinutes(1))if(!have.contains(t))return false;
+        return true;
+    }
+    private static Day day(LocalDate day,TreeMap<LocalTime,Bar> rows,int page) {
+        return new Day(List.copyOf(rows.values()),page,
+            rows.isEmpty()?"NO_DATA":complete(day,rows.keySet())?"OBSERVED":"PARTIAL");
+    }
     static Day read(LocalDate day, Function<String,List<Function<String,String>>> fetch) {
         TreeMap<LocalTime,Bar> rows = new TreeMap<>();
-        boolean exam=day.equals(LocalDate.of(2026,11,19));
-        LocalTime start=exam || day.equals(LocalDate.of(2026,1,2)) ? OPEN.plusHours(1) : OPEN;
-        LocalTime end=exam ? CLOSE.plusHours(1) : CLOSE;
+        LocalTime start=session(day).start(), end=session(day).end();
         LocalTime cursor=end;
         for(int page=1;page<=8;page++) {
             List<Function<String,String>> batch=fetch.apply(cursor.format(TIME));
@@ -58,7 +80,7 @@ final class KospiFuturesData {
                 if(old!=null&&!old.equals(b))throw new IllegalArgumentException("Conflicting bar");
             }
             if(rows.size()==size || !rows.firstKey().isAfter(start)) {
-                return new Day(List.copyOf(rows.values()),page,rows.isEmpty()?"NO_DATA":"OBSERVED");
+                return day(day,rows,page);
             }
             cursor=rows.firstKey().minusSeconds(1);
         }
