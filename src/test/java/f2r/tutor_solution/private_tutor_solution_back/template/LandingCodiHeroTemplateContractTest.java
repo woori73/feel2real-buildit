@@ -243,7 +243,7 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(s.select(".fi-link tbody tr")).hasSize(9);
     assertThat(s.select(".fi-way h4").eachText()).containsExactly("읽기", "듣기", "쓰기", "말하기");
     assertThat(s.select(".fi-plan b").eachText()).containsExactly("중1", "중2", "중3");
-    assertThat(s.select("a.fr-btn").eachAttr("href")).containsExactly("/testprep", "/testprep/ibt-info");
+    assertThat(s.select("a.fr-btn").eachAttr("href")).containsExactly("/testprep");
     assertThat(s.text()).contains("수험자 비법 표시는 공식 규정이 아니라", "ETS가 만들거나 확인한 자료가 아닙니다");
     assertThat(read("static/js/f2r_home_town.js")).contains("'#middle-ibt'");
   }
