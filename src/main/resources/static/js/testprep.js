@@ -13,15 +13,54 @@
       headers: { 'Content-Type': 'application/json' }
     }, opts));
     if (res.status === 401 && TP.isApp()) { location.href = '/student'; throw new Error('학원에서 받은 링크를 다시 눌러 주세요.'); }
-    if (res.status === 401 && url !== '/api/auth/me') { TP.openLoginModal(); throw new Error('login required'); }
+    if (res.status === 401 && url !== '/api/auth/me') { TP.openLoginModal(); throw Object.assign(new Error('login required'), { status: 401 }); }
     if (!res.ok) {
       let msg = res.statusText;
       try { const j = await res.json(); msg = j.message || msg; } catch (e) { /* ignore */ }
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
     if (res.status === 204) return null;
     const text = await res.text();
     return text ? JSON.parse(text) : null;
+  };
+
+  // 푸는 중에 서버를 새로 올려도(1~2분) 답 저장·제출이 이어지게, 서버가 돌아올 때까지 같은 요청을 다시 보낸다(원장 2026-12-29).
+  // 저장(PUT)과 제출은 여러 번 가도 결과가 같다. 서버가 분명히 거절한 답(4xx·500)은 바로 알린다. 5분이 지나면 원래 오류를 돌려준다.
+  TP.untilServed = async function (send, wait) {
+    const pause = wait || (() => new Promise(r => setTimeout(r, 3000)));
+    let waiting = false;
+    try {
+      for (let left = 100; ; left--) {
+        try { return await send(); } catch (e) {
+          if ((e.status && ![502, 503, 504].includes(e.status)) || left <= 0) throw e;
+          if (!waiting) { waiting = true; TP.waitNote(1); }
+          await pause();
+        }
+      }
+    } finally { if (waiting) TP.waitNote(-1); }
+  };
+
+  // 다시 보내는 동안의 안내 한 줄. 이때 화면을 닫으면 답이 빠질 수 있어 브라우저가 한 번 묻는다.
+  let waits = 0;
+  const askBeforeLeave = e => { e.preventDefault(); e.returnValue = ''; };
+  TP.waitNote = function (change) {
+    const before = waits;
+    waits += change;
+    if (before === 0 && waits === 1) {
+      const note = document.createElement('div');
+      note.id = 'tp-wait-note';
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9999;max-width:92vw;padding:12px 18px;border-radius:10px;background:#0f2a4a;color:#fff;font:600 15px sans-serif;text-align:center;pointer-events:none';
+      note.textContent = '계속 푸세요. 서버가 잠깐 쉬는 중이라 답은 곧 저절로 저장됩니다.';
+      document.body.appendChild(note);
+      window.addEventListener('beforeunload', askBeforeLeave);
+    } else if (before === 1 && waits === 0) {
+      const note = document.getElementById('tp-wait-note');
+      if (note) note.remove();
+      window.removeEventListener('beforeunload', askBeforeLeave);
+    }
   };
 
   TP.loadMe = async function () {

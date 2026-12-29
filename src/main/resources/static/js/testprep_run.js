@@ -31,6 +31,7 @@
       const loaded = await Promise.all([TP.loadMe(), handoff ? Promise.resolve(handoff) : TP.api(TP.attemptsApi() + '/' + id)]);
       attempt = loaded[1];
     } catch (err) {
+      if (err.status >= 502 && window.tpAgain) { window.tpAgain(); return; } // 서버를 새로 올리는 중
       stage.innerHTML = '<p class="lead">Cannot open this attempt: ' + TP.esc(err.message) + '<span class="ko">이 응시를 열 수 없습니다: ' + TP.esc(err.message) + '</span></p>';
       return;
     }
@@ -414,8 +415,8 @@
     for (const id of ids) {
       dirty.delete(id);
       try {
-        await TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/answers', {
-          method: 'PUT', body: JSON.stringify({ questionId: id, answerText: answers[id] }) });
+        const body = JSON.stringify({ questionId: id, answerText: answers[id] });
+        await TP.untilServed(() => TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/answers', { method: 'PUT', body }));
         const note = document.getElementById('save-note');
         if (note) note.textContent = L.saved;
       } catch (e) { dirty.add(id); return; }
@@ -437,7 +438,7 @@
   async function doSubmit(auto) {
     TP.stopSpeech(); // 제출하면 읽던 음성을 멈춘다.
     try {
-      const card = await TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/submit', { method: 'POST', body: JSON.stringify({}) });
+      const card = await TP.untilServed(() => TP.api(TP.attemptsApi() + '/' + attempt.attemptId + '/submit', { method: 'POST', body: JSON.stringify({}) }));
       clearInterval(timerId);
       showScorecard(card, auto);
     } catch (e) { submitting = false; alert('Submit failed: ' + e.message + '\n제출 실패: ' + e.message); }
