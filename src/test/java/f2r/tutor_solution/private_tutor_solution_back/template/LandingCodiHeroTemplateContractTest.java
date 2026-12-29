@@ -232,4 +232,20 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(sample.select("img[src^=/images/high/]").eachAttr("src")).hasSize(9)
         .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
   }
+
+  @Test
+  @DisplayName("given 고3 수학 칸(2026-12-29 원장 「시안대로 올리기」) when 고등 강의를 보면 then 영어 자료 뒤, 커리큘럼 앞에 무료로 나오고 목록으로 이어진다")
+  void givenHighMath_whenRead_thenFreeBetweenEnglishAndCurriculum() throws IOException {
+    // given
+    var high = Jsoup.parse(read("templates/public/landing_codi.html")).select("#high");
+    // when
+    String html = high.html();
+    var math = high.select("#high-math");
+    // then
+    assertThat(html.indexOf("id=\"high-math\"")).isGreaterThan(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\""));
+    assertThat(math.text()).contains("고3 수학 대단원 마무리", "무료", "첫 단원은 로그인 없이, 나머지는 로그인하면 받습니다.").doesNotContain("포인트");
+    assertThat(math.select("a.fr-btn").eachAttr("href")).containsExactly("/study/high/math#first", "/study/high/math");
+    assertThat(math.select("img").eachAttr("src")).isNotEmpty()
+        .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
+  }
 }

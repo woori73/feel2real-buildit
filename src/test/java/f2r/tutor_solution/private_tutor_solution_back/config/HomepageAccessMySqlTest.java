@@ -208,7 +208,8 @@ class HomepageAccessMySqlTest {
     var failures = new java.util.ArrayList<String>();
     for (var entry : links.entrySet()) {
       String destination = entry.getKey();
-      if (checked.contains(destination) || LOGIN_LINKS.contains(destination)) continue;
+      if (checked.contains(destination) || LOGIN_LINKS.contains(destination)
+          || destination.startsWith("/wiki/high-math/")) continue; // 고3 수학 둘째 단원부터는 로그인 회원이 받는다
       URI uri = URI.create(URI.create(destination).toASCIIString());
       var response = mvc.perform(get(uri).accept(MediaType.TEXT_HTML)).andReturn().getResponse();
       if (response.getStatus() >= 400 || response.getRedirectedUrl() != null
