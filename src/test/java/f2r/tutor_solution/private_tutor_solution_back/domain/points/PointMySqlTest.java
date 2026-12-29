@@ -118,7 +118,8 @@ class PointMySqlTest {
     assertThat(points.openCard(id)).isEmpty();
     assertThatThrownBy(() -> points.cardPaid(id, 10_000)).isInstanceOf(ResponseStatusException.class);
     assertThatThrownBy(() -> points.decideCharge(admin, id, true)).isInstanceOf(ResponseStatusException.class);
-    points.requireCardRefundable(id);
+    points.holdCard(student, id, true);
+    assertThat(points.balance(student)).isZero();
     points.cardRefunded(id);
     points.cardRefunded(id);
     assertThat(points.balance(student)).isZero();
@@ -126,7 +127,7 @@ class PointMySqlTest {
     long used = points.startCard(student, 3_000, true);
     points.cardPaid(used, 3_000);
     points.refund(admin, student, 1_000, UUID.randomUUID().toString());
-    assertThatThrownBy(() -> points.requireCardRefundable(used)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> points.holdCard(student, used, true)).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test
@@ -148,6 +149,72 @@ class PointMySqlTest {
     } finally {
       org.springframework.test.util.ReflectionTestUtils.setField(controller, "card", null);
     }
+  }
+
+  @Test
+  void 회원은_쓰지_않은_본인_카드_충전만_스스로_취소하고_답을_못_받으면_다시_누를_수_있다() throws Exception {
+    // given
+    long id = points.startCard(student, 3_000, true);
+    points.cardPaid(id, 3_000);
+    var card = org.mockito.Mockito.mock(PointCardPay.class);
+    org.mockito.Mockito.when(card.ready()).thenReturn(true);
+    org.mockito.Mockito.when(card.cancel(id)).thenReturn(false).thenAnswer(x -> { points.cardRefunded(id); return true; });
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "card", card);
+    try {
+      mvc.perform(get("/api/points").with(as(student, "STUDENT"))).andExpect(jsonPath("$.cards[0].left").value(3_000));
+      // when / then: 남의 것은 안 된다
+      mvc.perform(post("/api/points/cards/" + id + "/cancel").with(as(friend, "STUDENT"))).andExpect(status().isConflict());
+      org.mockito.Mockito.verify(card, org.mockito.Mockito.never()).cancel(id);
+      // when / then: 카드 회사 답이 없으면 포인트를 빼 둔 채 남는다
+      mvc.perform(post("/api/points/cards/" + id + "/cancel").with(as(student, "STUDENT"))).andExpect(status().isBadGateway());
+      assertThat(points.balance(student)).isZero();
+      assertThat(points.paidCards()).anyMatch(c -> c.id() == id && c.canceling());
+      mvc.perform(get("/api/points").with(as(student, "STUDENT"))).andExpect(jsonPath("$.cards[0].canceling").value(true));
+      // when / then: 다시 누르면 끝나고 포인트는 한 번만 빠진다
+      mvc.perform(post("/api/points/cards/" + id + "/cancel").with(as(student, "STUDENT"))).andExpect(status().isOk());
+      assertThat(points.balance(student)).isZero();
+      mvc.perform(post("/api/points/cards/" + id + "/cancel").with(as(student, "STUDENT"))).andExpect(status().isConflict());
+      mvc.perform(get("/api/points").with(as(student, "STUDENT"))).andExpect(jsonPath("$.cards").isEmpty());
+    } finally {
+      org.springframework.test.util.ReflectionTestUtils.setField(controller, "card", null);
+    }
+  }
+
+  @Test
+  void 일부를_쓴_카드_충전은_환불을_부탁하고_원장이_보낸_뒤_남은_만큼만_빠진다() throws Exception {
+    // given
+    long id = points.startCard(student, 10_000, true);
+    points.cardPaid(id, 10_000);
+    points.buy(student, product(40));
+    int left = points.balance(student);
+    // when
+    assertThatThrownBy(() -> points.askCardRefund(student, id, "계좌 알려 드려요")).isInstanceOf(ResponseStatusException.class);
+    mvc.perform(post("/api/points/cards/" + id + "/refund-request").with(as(student, "STUDENT")).contentType("application/json").content("{\"contact\":\"010-0000-0000\"}")).andExpect(status().isOk());
+    // then
+    assertThat(points.paidCards()).anyMatch(c -> c.id() == id && c.left() == left && "010-0000-0000".equals(c.contact()));
+    assertThatThrownBy(() -> points.cardRefundSent(admin, student, id, left + 1)).isInstanceOf(ResponseStatusException.class);
+    mvc.perform(post("/api/admin/points/cards/" + id + "/sent").with(as(student, "STUDENT")).contentType("application/json").content("{\"amount\":" + left + "}")).andExpect(status().isForbidden());
+    mvc.perform(post("/api/admin/points/cards/" + id + "/sent").with(as(admin, "ADMIN")).contentType("application/json").content("{\"amount\":" + left + "}")).andExpect(status().isOk());
+    assertThat(points.balance(student)).isZero();
+    assertThat(jdbc.queryForObject("SELECT refund_contact FROM point_charges WHERE charge_id=?", String.class, id)).isNull();
+  }
+
+  @Test
+  void 취소와_사용이_겹쳐도_포인트는_한쪽에만_쓰인다() throws Exception {
+    // given
+    long id = points.startCard(student, 6_000, true);
+    points.cardPaid(id, 6_000);
+    long product = product(40);
+    var pool = Executors.newFixedThreadPool(2);
+    // when
+    int done = 0;
+    for (var f : pool.invokeAll(List.<Callable<Boolean>>of(
+        () -> { try { points.holdCard(student, id, true); return true; } catch (ResponseStatusException e) { return false; } },
+        () -> { try { points.buy(student, product); return true; } catch (ResponseStatusException e) { return false; } }))) if (f.get()) done++;
+    pool.shutdown();
+    // then
+    assertThat(done).isEqualTo(1);
+    assertThat(points.balance(student)).isZero();
   }
 
   @Test

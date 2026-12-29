@@ -104,6 +104,7 @@ public class PointService {
         "charges", jdbc.queryForList("""
             SELECT charge_id AS id, amount, depositor, status, created_at AS at
             FROM point_charges WHERE user_id=? AND status='WAITING' ORDER BY charge_id DESC""", userId),
+        "cards", myCards(userId, lots.refundable()),
         "exams", jdbc.queryForList("""
             SELECT exam_id AS id, school, grade, subject, term, status, reply, created_at AS at
             FROM point_exams WHERE user_id=? ORDER BY exam_id DESC LIMIT 50""", userId));
@@ -176,7 +177,8 @@ public class PointService {
   /** 카드로 충전하려고 연 한 건. */
   public record CardCharge(long id, long userId, int amount) {}
 
-  public record PaidCard(long id, String loginId, int amount, LocalDateTime at) {}
+  /** {@code contact}가 있으면 회원이 남은 {@code left}원의 환불을 부탁한 것이다. */
+  public record PaidCard(long id, String loginId, int amount, LocalDateTime at, int left, String contact, boolean canceling) {}
 
   /** 카드 충전을 시작한다. 끝내지 않은 같은 금액이 있으면 그것을 이어 써서 두 번 결제되지 않게 한다. */
   @Transactional
@@ -205,32 +207,91 @@ public class PointService {
     record(userId, "CHARGE", (int) paid, "CHARGE:" + chargeId, "카드 충전", userId);
   }
 
-  /** 카드 결제를 취소하기 전에 부른다. 이미 쓴 포인트가 있으면 전액을 돌려줄 수 없다. */
-  @Transactional(readOnly = true)
-  public void requireCardRefundable(long chargeId) {
-    var paid = jdbc.queryForList("SELECT c.user_id, c.amount FROM point_charges c JOIN point_entries e ON e.ref_key=CONCAT('CHARGE:', c.charge_id) AND e.memo='카드 충전' WHERE c.charge_id=? AND c.status='DONE'", chargeId);
-    changed(paid.size());
-    int left = refundable(number(paid.get(0), "user_id"));
-    if (left < number(paid.get(0), "amount")) throw bad("이미 쓴 포인트가 있어 취소할 수 없습니다. 남은 충전 포인트는 " + left + "포인트입니다.");
+  /**
+   * 카드 결제를 취소하기 바로 전에 부른다. 포인트를 먼저 빼 두어, 돈을 돌려주는 사이에 같은 포인트를 쓰지 못하게 한다. 카드 회사 답을 못 받으면
+   * 빼 둔 채(CANCELING)로 남아 회원이나 원장이 다시 누를 수 있다. {@code self}면 1년 안에 충전한 것만 된다.
+   */
+  @Transactional
+  public void holdCard(long owner, long chargeId, boolean self) {
+    lock(owner);
+    var found = jdbc.queryForList(CARD_CHARGES + " WHERE c.charge_id=? AND c.user_id=? AND c.status IN ('DONE','CANCELING') AND e.created_at>?",
+        chargeId, owner, self ? now().minusYears(1) : LocalDateTime.of(2000, 1, 1, 0, 0));
+    changed(found.size());
+    if ("CANCELING".equals(found.get(0).get("status"))) return;
+    int amount = (int) number(found.get(0), "amount");
+    int left = refundable(owner);
+    if (left < amount) throw bad("이미 쓴 포인트가 있어 바로 취소할 수 없습니다. 남은 충전 포인트는 " + left + "포인트입니다.");
+    jdbc.update("UPDATE point_charges SET status='CANCELING', refund_contact=NULL WHERE charge_id=?", chargeId);
+    record(owner, "REFUND", -amount, "CARD-CANCEL:" + chargeId, "카드 결제 취소", owner);
   }
 
-  /** 카드 취소가 끝나면 결제 모듈이 부른다. 충전한 만큼 뺀다. */
+  /** 그 충전을 한 회원. 잠그기 전에 따로 읽는다(잠근 뒤 읽어야 그 사이 쓴 포인트가 보인다). */
+  public long chargeOwner(long chargeId) {
+    var found = jdbc.queryForList("SELECT user_id FROM point_charges WHERE charge_id=?", Long.class, chargeId);
+    changed(found.size());
+    return found.get(0);
+  }
+
+  /** 카드 취소가 끝나면 결제 모듈이 부른다. 아직 빼 두지 않았으면 충전한 만큼 뺀다. */
   @Transactional
   public void cardRefunded(long chargeId) {
-    if (jdbc.update("UPDATE point_charges SET status='CANCELED', decided_at=? WHERE charge_id=? AND status='DONE'", now(), chargeId) == 0) return;
+    if (jdbc.update("UPDATE point_charges SET status='CANCELED', refund_contact=NULL, decided_at=? WHERE charge_id=? AND status IN ('DONE','CANCELING')", now(), chargeId) == 0) return;
+    if (exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", "CARD-CANCEL:" + chargeId)) return;
     var charge = jdbc.queryForMap("SELECT user_id, amount FROM point_charges WHERE charge_id=?", chargeId);
     long userId = number(charge, "user_id");
     record(userId, "REFUND", -(int) number(charge, "amount"), "CARD-CANCEL:" + chargeId, "카드 결제 취소", userId);
   }
 
-  /** 관리자 화면: 카드로 저절로 충전된 최근 20건. */
+  /** 일부를 써서 바로 취소할 수 없는 카드 충전의 환불을 부탁한다. 계좌는 받지 않고 연락받을 번호만 받는다. */
+  @Transactional
+  public void askCardRefund(long userId, long chargeId, String contact) {
+    String phone = text(contact, 20, "연락받을 전화번호");
+    if (!phone.matches("[0-9+ -]{9,20}")) throw bad("연락받을 전화번호를 적어 주세요.");
+    lock(userId);
+    if (refundable(userId) < 1) throw bad("돌려드릴 충전 포인트가 없습니다.");
+    changed(jdbc.queryForList(CARD_CHARGES + " WHERE c.charge_id=? AND c.user_id=? AND c.status='DONE' AND e.created_at>?",
+        chargeId, userId, now().minusYears(1)).size());
+    jdbc.update("UPDATE point_charges SET refund_contact=? WHERE charge_id=?", phone, chargeId);
+  }
+
+  /** 부탁받은 환불을 계좌로 보낸 뒤 적는다. 남은 충전 포인트가 화면에서 본 금액 그대로일 때만 빼고, 연락처는 지운다. */
+  @Transactional
+  public void cardRefundSent(long adminId, long userId, long chargeId, int amount) {
+    lock(userId);
+    var found = jdbc.queryForList("SELECT amount FROM point_charges WHERE charge_id=? AND user_id=? AND status='DONE' AND refund_contact IS NOT NULL", chargeId, userId);
+    changed(found.size());
+    if (amount < 1 || amount != Math.min((int) number(found.get(0), "amount"), refundable(userId))) throw bad("남은 포인트가 달라졌습니다. 화면을 새로 고친 뒤 다시 해 주세요.");
+    changed(jdbc.update("UPDATE point_charges SET refund_contact=NULL WHERE charge_id=? AND refund_contact IS NOT NULL", chargeId));
+    record(userId, "REFUND", -amount, "REFUND:card-" + chargeId + "-" + java.util.UUID.randomUUID(), "충전 포인트 환불", adminId);
+  }
+
+  private static final String CARD_CHARGES = """
+      SELECT c.amount, c.status FROM point_charges c
+      JOIN point_entries e ON e.ref_key=CONCAT('CHARGE:', c.charge_id) AND e.memo='카드 충전'""";
+
+  /** 회원 화면: 1년 안에 카드로 충전해 아직 취소하지 않은 것. {@code left}가 충전한 만큼이면 회원이 바로 취소한다. */
+  private List<Map<String, Object>> myCards(long userId, int refundable) {
+    return jdbc.query("""
+        SELECT c.charge_id, c.amount, c.status, c.refund_contact IS NOT NULL, e.created_at FROM point_charges c
+        JOIN point_entries e ON e.ref_key=CONCAT('CHARGE:', c.charge_id) AND e.memo='카드 충전'
+        WHERE c.user_id=? AND c.status IN ('DONE','CANCELING') AND e.created_at>? ORDER BY e.entry_id DESC LIMIT 20""",
+        (rs, n) -> Map.<String, Object>of("id", rs.getLong(1), "amount", rs.getInt(2), "canceling", "CANCELING".equals(rs.getString(3)),
+            "asked", rs.getBoolean(4), "left", Math.min(rs.getInt(2), refundable), "at", rs.getTimestamp(5).toLocalDateTime()),
+        userId, now().minusYears(1)).stream().filter(c -> (int) c.get("left") > 0 || (boolean) c.get("canceling")).toList();
+  }
+
+  /** 관리자 화면: 카드로 저절로 충전된 최근 20건과, 그보다 오래됐어도 환불을 부탁받았거나 취소가 덜 끝난 것. */
   @Transactional(readOnly = true)
   public List<PaidCard> paidCards() {
-    return jdbc.query("""
-        SELECT c.charge_id, u.login_id, c.amount, e.created_at FROM point_charges c
+    record Row(long id, long userId, String loginId, int amount, LocalDateTime at, String contact, boolean canceling) {}
+    List<Row> rows = jdbc.query("""
+        SELECT c.charge_id, c.user_id, u.login_id, c.amount, e.created_at, c.refund_contact, c.status FROM point_charges c
         JOIN point_entries e ON e.ref_key=CONCAT('CHARGE:', c.charge_id) AND e.memo='카드 충전'
-        JOIN users u ON u.user_id=c.user_id WHERE c.status='DONE' ORDER BY e.entry_id DESC LIMIT 20""",
-        (rs, n) -> new PaidCard(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toLocalDateTime()));
+        JOIN users u ON u.user_id=c.user_id WHERE c.status IN ('DONE','CANCELING')
+        ORDER BY (c.refund_contact IS NOT NULL OR c.status='CANCELING') DESC, e.entry_id DESC LIMIT 20""",
+        (rs, n) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4), rs.getTimestamp(5).toLocalDateTime(), rs.getString(6), "CANCELING".equals(rs.getString(7))));
+    return rows.stream().map(r -> new PaidCard(r.id(), r.loginId(), r.amount(), r.at(),
+        r.contact() == null ? r.amount() : Math.min(r.amount(), refundable(r.userId())), r.contact(), r.canceling())).toList();
   }
 
   private static void chargeRule(int amount, boolean guardianOk) {
