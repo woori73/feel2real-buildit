@@ -1,0 +1,172 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service;
+
+import static f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service.KospiFuturesData.TIME;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 가상 매매 계산(모의 전용, 주문 없음). 규칙의 값은 비공개라 코드에 두지 않고 밖에서 받는다.
+ * 완성된 봉으로만 신호를 판단하고 다음 봉 시가에 들어간다. 한 봉에서 손절선에 닿으면 손절로 친다.
+ */
+final class FuturesPaper {
+    static final double TICK=0.05;
+
+    /**
+     * type이 GAP이면 전일 같은 월물 종가와 시가의 차이를 본다. range분 안에 시가에서 갭 방향으로 rise 넘게 더 간 뒤, 봉 종가가 직전 봉을 되돌려 넘으면
+     * 전일 종가 쪽으로 들어가고 target에서 나온다(side -1이면 반대). BREAKOUT이면 개장 range분의 고가·저가를 step분 봉 종가가 연속 두 번 벗어날 때, CLOCK이면 at 시각 직전 lookback분의 방향을 본다.
+     * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
+     */
+    record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
+                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,String json) {}
+    record Minute(LocalTime time,double open,double high,double low,double close) {}
+    record Quote(LocalTime time,double bid,double ask) {}
+    /** side가 0이면 그날 신호가 없었다. bookEntry·bookExit는 그 시각에 실제로 떠 있던 호가이며 못 받았으면 null. */
+    record Trade(int side,LocalTime entryAt,double entry,LocalTime exitAt,double exit,String reason,Double bookEntry,Double bookExit) {
+        double points(){return round(side*(exit-entry));}
+        Double bookPoints(){return bookEntry==null||bookExit==null?null:round(side*(bookExit-bookEntry));}
+    }
+    static final Trade NONE=new Trade(0,null,0,null,0,"신호 없음",null,null);
+
+    static List<Rule> rules(byte[] file) {
+        JsonNode root=JsonMapper.builder().build().readTree(file);
+        if(!"f2r-paper/1".equals(root.path("format").asString("")))throw new IllegalArgumentException("모르는 규칙 형식");
+        List<Rule> out=new ArrayList<>();
+        var ids=new HashSet<String>();
+        for(JsonNode r:root.path("rules")) {
+            String type=r.path("type").asString("");
+            boolean clock="CLOCK".equals(type);
+            Rule rule=new Rule(r.path("id").asString(""),r.path("name").asString(""),LocalDate.parse(r.path("from").asString("")),type,
+                r.path("range").asInt(0),r.path("step").asInt(0),r.path("accelerating").asBoolean(false),r.path("delay").asInt(0),
+                clock?LocalTime.parse(r.path("at").asString("")):null,r.path("lookback").asInt(0),r.path("side").asInt(0),
+                r.path("rise").asDouble(0),r.path("target").asDouble(0),r.path("stop").asDouble(0),r.path("stopRate").asDouble(0),r.path("hold").asInt(0),r.toString());
+            if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
+                ||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
+                ||rule.target()<0||rule.range()<0||("GAP".equals(type)?rule.range()<2||rule.rise()<=0
+                    :clock?rule.lookback()<1:!"BREAKOUT".equals(type)||rule.range()<1||rule.step()<1))
+                throw new IllegalArgumentException("규칙 값이 잘못됨: "+rule.id());
+            out.add(rule);
+        }
+        return List.copyOf(out);
+    }
+
+    /** bars는 개장부터 빠짐없이 이어진 1분봉, before는 전일 같은 월물의 주간 종가(없으면 null). */
+    static Trade run(Rule rule,List<Minute> bars,List<Quote> quotes,Double before) {
+        if("GAP".equals(rule.type()))return gap(rule,bars,quotes,before);
+        return "CLOCK".equals(rule.type())?clock(rule,bars,quotes):breakout(rule,bars,quotes);
+    }
+
+    /** 갭 규칙의 첫 신호 봉. far는 그때까지 시가에서 가장 멀리 간 값. 없으면 null. */
+    record Signal(int bar,int side,double far) {}
+    static Signal gapSignal(Rule rule,List<Minute> b,double before) {
+        double open=b.getFirst().open(), far=open;
+        if(Math.abs(before-open)<1e-9)return null;
+        int s=before>open?1:-1;
+        for(int i=0;i<Math.min(rule.range(),b.size());i++) {
+            var m=b.get(i);
+            far=s>0?Math.min(far,m.low()):Math.max(far,m.high());
+            if(i==0||s*(open-far)<rule.rise()-1e-6)continue;
+            var last=b.get(i-1);
+            if(s*(m.close()-(s>0?last.high():last.low()))>1e-9)return new Signal(i,s,far);
+        }
+        return null;
+    }
+
+    private static Trade gap(Rule rule,List<Minute> b,List<Quote> q,Double before) {
+        if(before==null)return new Trade(0,null,0,null,0,"전일 종가 없음",null,null);
+        var x=gapSignal(rule,b,before);
+        if(x==null)return NONE;
+        int start=x.bar()+1+rule.delay();
+        if(start+rule.hold()>b.size()||x.side()*(b.get(start).open()-x.far())<=1e-9)return NONE;
+        return hold(rule,b,q,start,x.side()*rule.side());
+    }
+
+    private static Trade clock(Rule rule,List<Minute> b,List<Quote> q) {
+        int at=(int)java.time.Duration.between(b.getFirst().time(),rule.at()).toMinutes();
+        if(at<rule.lookback()||at+rule.hold()>b.size())return NONE;
+        double move=b.get(at-1).close()-b.get(at-rule.lookback()).open();
+        return Math.abs(move)<1e-9?NONE:hold(rule,b,q,at,rule.side()*(move>0?1:-1));
+    }
+
+    private static Trade breakout(Rule rule,List<Minute> b,List<Quote> q) {
+        int step=rule.step(), first=rule.range()+step-1, last=b.size()-Math.max(16,rule.hold()+1)-rule.delay();
+        if(b.size()<=first)return NONE;
+        double hi=b.stream().limit(rule.range()).mapToDouble(Minute::high).max().orElseThrow();
+        double lo=b.stream().limit(rule.range()).mapToDouble(Minute::low).min().orElseThrow();
+        for(int i=first;i<last;i+=step) {
+            double now=b.get(i).close(), before=b.get(i-step).close();
+            int s=Math.min(now,before)>hi?1:Math.max(now,before)<lo?-1:0;
+            if(s==0)continue;
+            if(rule.accelerating()) {
+                double v=s*(now-before), p=s*(before-(i>=2*step?b.get(i-2*step).close():b.getFirst().open()));
+                if(v<=1e-9||v-p<=1e-6)return NONE;
+            }
+            return hold(rule,b,q,i+1+rule.delay(),s*rule.side());
+        }
+        return NONE;
+    }
+
+    private static Trade hold(Rule rule,List<Minute> b,List<Quote> q,int start,int side) {
+        double entry=b.get(start).open(), risk=rule.stopRate()>0?b.getFirst().open()*rule.stopRate():rule.stop();
+        double line=entry-side*risk, goal=entry+side*rule.target();
+        int k=start, end=start+rule.hold()-1;
+        double exit=b.get(end).close();
+        String why="시간";
+        for(;k<=end;k++) {
+            var m=b.get(k);
+            if(rule.target()>0&&side*(m.open()-goal)>=-1e-9) {exit=goal;why="목표";break;}
+            if(risk>0&&(side>0?m.low()<=line+1e-9:m.high()>=line-1e-9)) {
+                exit=side>0?Math.min(m.open(),line):Math.max(m.open(),line);
+                why="손절";
+                break;
+            }
+            if(rule.target()>0&&(side>0?m.high()>=goal-1e-9:m.low()<=goal+1e-9)) {exit=goal;why="목표";break;}
+        }
+        if(k>end)k=end;
+        boolean stopped="손절".equals(why), early=!"시간".equals(why);
+        LocalTime in=b.get(start).time(), out=early?b.get(k).time():b.get(k).time().plusMinutes(1);
+        Double bookIn=quoteAt(q,in,side), bookOut=quoteAt(q,out,-side);
+        if(stopped) {
+            LocalTime until=out.plusMinutes(1);
+            bookOut=q.stream().filter(x->!x.time().isBefore(out)&&x.time().isBefore(until))
+                .map(x->side>0?x.bid():x.ask()).filter(p->side>0?p<=line:p>=line).findFirst().orElse(round(line-side*TICK));
+        }
+        // 목표가에 걸어 둔 주문은 상대 호가가 거기까지 왔을 때만 체결로 보고, 아니면 한 틱 덜 받은 것으로 친다.
+        if("목표".equals(why)) {
+            LocalTime until=out.plusMinutes(1);
+            bookOut=q.stream().anyMatch(x->!x.time().isBefore(out)&&x.time().isBefore(until)&&(side>0?x.bid()>=goal-1e-9:x.ask()<=goal+1e-9))
+                ?round(goal):round(goal-side*TICK);
+        }
+        return new Trade(side,in,round(entry),out,round(exit),why,bookIn,bookOut);
+    }
+
+    /** 그 시각부터 20초 안에 처음 받은 호가. 살 때는 매도호가, 팔 때는 매수호가로 체결됐다고 본다. */
+    private static Double quoteAt(List<Quote> quotes,LocalTime at,int side) {
+        LocalTime until=at.plusSeconds(20);
+        return quotes.stream().filter(x->!x.time().isBefore(at)&&x.time().isBefore(until))
+            .map(x->side>0?x.ask():x.bid()).findFirst().orElse(null);
+    }
+
+    static List<Minute> minutes(List<String> csv) {
+        List<Minute> out=new ArrayList<>();
+        for(String line:csv.subList(Math.min(1,csv.size()),csv.size())) {
+            String[] c=line.split(",");
+            LocalTime t=LocalTime.parse(c[1],TIME);
+            if(!out.isEmpty()&&!out.getLast().time().plusMinutes(1).equals(t))break;
+            out.add(new Minute(t,Double.parseDouble(c[2]),Double.parseDouble(c[3]),Double.parseDouble(c[4]),Double.parseDouble(c[5])));
+        }
+        return out;
+    }
+    /** 받은 시각(received_kst) 기준으로 읽는다. */
+    static List<Quote> quotes(List<String> csv) {
+        return csv.stream().skip(1).map(x->x.split(","))
+            .map(c->new Quote(java.time.LocalDateTime.parse(c[0]).toLocalTime(),Double.parseDouble(c[2]),Double.parseDouble(c[3]))).toList();
+    }
+    static double round(double v){return Math.round(v*100)/100.0;}
+    private FuturesPaper(){}
+}

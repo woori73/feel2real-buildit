@@ -42,3 +42,21 @@ test('given 어휘처럼 회차가 많은 묶음, when 목록을 열면, then �
   assert.strictEqual(SP.opens(many('ING')), true);
   assert.strictEqual(SP.opens({ topics: [{ state: 'NEW', due: 0 }] }), true);
 });
+
+test('given 단계별 힌트, when 하나씩 열면, then 단추가 다음 힌트로 바뀌고 다 열면 풀이가 된다', () => {
+  // given
+  const helps = [1, 2, 3, 4];
+  // when / then
+  assert.deepStrictEqual(SP.hintButton(helps, 0, false), { step: 1, text: '힌트 1 보기', note: '먼저 혼자 생각해 봐. 힌트는 3개까지 있어.' });
+  assert.deepStrictEqual(SP.hintButton(helps, 2, false), { step: 3, text: '힌트 3 보기', note: '여기까지 보고 다시 풀어 봐. 힌트가 1개 남았어.' });
+  assert.strictEqual(SP.hintButton(helps, 0, true).note, '힌트를 보고 다시 골라도 돼.');
+  assert.deepStrictEqual([SP.hintButton(helps, 3, false).step, SP.hintButton(helps, 3, true).text], [4, '풀이 보기']);
+  assert.strictEqual(SP.hintButton([4], 0, false).step, 4);
+});
+
+test('given 보기, when 모두 짧으면, then 두 칸으로 놓고 하나라도 길면 한 줄씩 놓는다', () => {
+  // given / when / then
+  assert.strictEqual(SP.short(['42°', '$\\frac{3x}{y}$', '$x^{2}+4$']), true);
+  assert.strictEqual(SP.short(['42°', '소리가 난 곳의 물질이 전달했다']), false);
+  assert.strictEqual(SP.short(['$3\\div(x\\times y)$']), false);
+});

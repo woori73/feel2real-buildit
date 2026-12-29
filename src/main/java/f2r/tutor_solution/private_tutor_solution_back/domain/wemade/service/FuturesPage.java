@@ -14,10 +14,14 @@ import org.springframework.web.util.HtmlUtils;
 public class FuturesPage {
     private final KospiFuturesCollector collector;
     private final StudioCatalog catalog;
+    private final FuturesPaperBook paper;
+    private final FuturesAuto auto;
 
-    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog) {
+    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto) {
         this.collector=collector;
         this.catalog=catalog;
+        this.paper=paper;
+        this.auto=auto;
     }
 
     @GetMapping("/futures")
@@ -69,6 +73,8 @@ public class FuturesPage {
                 """);
             out.printf("<a href='?month=%s'>← 이전 달</a>　<strong>%s</strong>　<a href='?month=%s'>다음 달 →</a>　·　%s",
                 m.minusMonths(1),m,m.plusMonths(1),collector.active()?"KIS 설정됨":"수집 꺼짐");
+            auto(out);
+            paper(out);
             out.print("<section><h2>월별 1분봉</h2>");
             for(int i=1;i<=12;i++)out.printf("<a href='?month=%s'>%d월</a>　",m.withMonth(i),i);
             out.printf("<p><a href='?month=%s&amp;kind=month-bars'>%s CSV</a>　"
@@ -92,7 +98,7 @@ public class FuturesPage {
                 out.printf("<b>1분봉 %,d개　·　최우선 호가 %,d건</b>",report.stream().mapToInt(x->x.bars()).sum(),
                     report.stream().mapToInt(x->x.books()).sum());
                 out.print("""
-                    <p>수량을 누르면 CSV가 열립니다. 호가는 수집 시작 이후 분당 최대 한 번 기록합니다.
+                    <p>수량을 누르면 CSV가 열립니다. 호가는 10초마다 기록합니다(2026-12-29까지는 분당 한 번).
                     시각 공백은 첫 봉과 마지막 봉 사이의 빈 분 수로, 단일가 구간을 포함합니다. 휴장일이나 미수신 구간은 별도 확인이 필요합니다.</p>
                     <table><thead><tr><th>날짜</th><th>월물 코드</th><th>1분봉</th><th>호가</th><th>공백(분)</th><th>분봉 상태</th></tr></thead><tbody>
                     """);
@@ -100,6 +106,7 @@ public class FuturesPage {
                     x.date(),x.symbol(),link(x.date(),"bars",x.bars()),link(x.date(),"book",x.books()),
                     x.bars()<2?"—":Integer.toString(x.gaps()),switch(x.state()){
                         case "OBSERVED" -> "수신";
+                        case "PARTIAL" -> "일부 빠짐";
                         case "NO_DATA" -> "빈 응답";
                         case "LOADING" -> "조회 중";
                         case "WAIT" -> "기록 없음";
@@ -112,6 +119,67 @@ public class FuturesPage {
         } catch(DateTimeException e){response.sendError(400);}
     }
 
+    /** 그 달의 수집 현황과 가상 기록 합계. 관리자 연결(MCP 읽기)로도 본다. 주소는 /api/admin/** 규칙으로 ADMIN만 쓴다. */
+    @GetMapping("/api/admin/futures")
+    public Map<String,Object> state(@RequestParam("month") String month) throws IOException {
+        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent());
+    }
+
+    /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
+    @GetMapping("/api/admin/futures/bars")
+    public void bars(@RequestParam("year") int year,HttpServletResponse response) throws IOException {
+        if(year<2000||year>2099){response.sendError(400);return;}
+        response.setHeader("Cache-Control","private, no-store");
+        response.setContentType("application/gzip");
+        response.setHeader("Content-Disposition","attachment; filename=kospi200-"+year+".csv.gz");
+        try(var out=new java.io.PrintWriter(new java.io.OutputStreamWriter(
+                new java.util.zip.GZIPOutputStream(response.getOutputStream()),java.nio.charset.StandardCharsets.UTF_8))) {
+            collector.exportBars(YearMonth.of(year,1),true,out);
+        }
+    }
+
+    /** 서버가 아침에 직접 지켜보며 한 모의 매매. */
+    private void auto(java.io.PrintWriter out) {
+        out.print("<section><h2>자동 모의 매매</h2><p>아침마다 서버가 시세를 지켜보다 신호가 나면 스스로 들어가고 나옵니다. 실제 호가로 계산하며, 증권사로 주문은 나가지 않습니다.</p>");
+        try {
+            var rows=auto.recent();
+            if(rows.isEmpty()){out.print("<b>아직 기록이 없습니다.</b></section>");return;}
+            out.print("<table><thead><tr><th>날짜</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
+            for(var r:rows) {
+                int side=((Number)r.get("side")).intValue();
+                boolean done=r.get("exit_at")!=null;
+                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),side==0?"—":side>0?"매수":"매도",
+                    side==0?"—":r.get("entry_at")+" "+r.get("entry_price"),side==0?"—":r.get("delay_seconds")+"초",!done?"—":r.get("exit_at")+" "+r.get("exit_price"),
+                    escape(r,"reason"),!done?"—":signed(FuturesPaperBook.won(r.get("points")))+"원");
+            }
+            out.print("</tbody></table>");
+        } catch(RuntimeException e){out.print("모의 매매 기록을 불러오지 못했습니다.");}
+        out.print("</section>");
+    }
+
+    /** 규칙별 가상 손익과 최근 기록. */
+    private void paper(java.io.PrintWriter out) {
+        out.print("<section><h2>가상 기록</h2><p>실제 주문은 하지 않습니다. 장이 끝나면 고정한 규칙대로 샀다면 얼마였는지 자동으로 적고, 적은 날은 고치지 않습니다. 1계약, 왕복 비용 3만원 기준입니다.</p>");
+        try {
+            var totals=paper.totals();
+            if(totals.isEmpty()){out.print("<b>아직 기록이 없습니다. 다음 거래일 오후 4시 5분 뒤부터 쌓입니다.</b></section>");return;}
+            out.print("<table><thead><tr><th>규칙</th><th>시작</th><th>본 날</th><th>거래</th><th>이익</th><th>가상 손익</th><th>최대 하락</th><th>실제 호가 기준</th></tr></thead><tbody>");
+            for(var x:totals)out.printf("<tr><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%s원</td><td>%,d원</td><td>%s</td></tr>",
+                HtmlUtils.htmlEscape(x.name()),x.from(),x.days(),x.trades(),x.wins(),signed(x.won()),x.worstDrop(),
+                x.bookTrades()==0?"—":signed(x.bookWon())+"원 ("+x.bookTrades()+"건)");
+            out.print("</tbody></table><small>실제 호가 기준은 그 시각에 떠 있던 사고파는 값으로 다시 계산한 금액입니다. 석 달 넘게 쌓이기 전에는 우연과 구별되지 않습니다.</small><h2>최근 기록</h2>");
+            out.print("<table><thead><tr><th>날짜</th><th>규칙</th><th>방향</th><th>들어간 때</th><th>나온 때</th><th>이유</th><th>가상 손익</th></tr></thead><tbody>");
+            for(var r:paper.recent()) {
+                int side=((Number)r.get("side")).intValue();
+                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),
+                    escape(r,"rule_name"),side==0?"—":side>0?"매수":"매도",side==0?"—":r.get("entry_at")+" "+r.get("entry_price"),
+                    side==0?"—":r.get("exit_at")+" "+r.get("exit_price"),escape(r,"reason"),side==0?"—":signed(FuturesPaperBook.won(r.get("points")))+"원");
+            }
+            out.print("</tbody></table>");
+        } catch(RuntimeException e){out.print("가상 기록을 불러오지 못했습니다.");}
+        out.print("</section>");
+    }
+    private static String signed(long won){return String.format("%+,d",won);}
     private static String escape(Map<String,Object> row,String key){
         return HtmlUtils.htmlEscape(String.valueOf(row.get(key)));
     }

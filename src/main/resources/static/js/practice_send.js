@@ -87,9 +87,16 @@
     $('psItems').replaceChildren(...items.map((q, i) => {
       const div = make('div', null, { className: 'ps-item' });
       div.append(make('span', (i + 1) + '번 · ' + q.level, { className: 'ps-level' }), put(make('div', null, { className: 'ps-ask' }), q.ask));
+      if (q.figure) div.append(make('div', null, { className: 'ps-figure', innerHTML: q.figure })); // 서버가 허용한 태그만 남긴 그림·표
+      (q.view || []).forEach((v, n) => div.append(put(make('p'), 'ㄱㄴㄷㄹㅁ'.charAt(n) + '. ' + v)));
       if (q.choices) {
         const ol = make('ol');
-        q.choices.forEach((c, n) => ol.append(make('li', c + (n + 1 === q.answer ? ' (정답)' : ''), { className: n + 1 === q.answer ? 'is-right' : '' })));
+        q.choices.forEach((c, n) => {
+          const li = make('li', null, { className: n + 1 === q.answer ? 'is-right' : '' });
+          if (q.math) put(li, c); else li.append(c);
+          if (n + 1 === q.answer) li.append(' (정답)');
+          ol.append(li);
+        });
         div.append(ol);
       } else div.append(make('p', '정답 ' + q.answer));
       const why = make('details');

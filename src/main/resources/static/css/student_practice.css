@@ -39,3 +39,28 @@
 .sp-choices button::before { counter-increment: choice; content: counter(choice) ". "; color: var(--na-sub); }
 .sp-unit summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
 .sp-choices button.is-shut { pointer-events: none; }
+/* 단계별 힌트 묶음 */
+.sp-tags { flex-wrap: wrap; }
+.sp-figure { margin: 0 0 16px; overflow-x: auto; text-align: center; line-height: 1.8; }
+.sp-figure figure { margin: 0; }
+.sp-figure svg { max-width: 100%; height: auto; }
+.sp-figure .box, .sp-view { padding: 12px 14px; border: 1px solid var(--na-line); border-radius: 12px; text-align: left; }
+.na-card .sp-figure p, .na-card .sp-view p { margin: 0; color: var(--na-ink); line-height: 1.8; }
+.sp-figure .nb { white-space: nowrap; }
+.sp-figure mark { padding: 0 2px; background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+.sp-figure table, .sp-table table { margin: 0 auto; border-collapse: collapse; font-size: 15px; }
+.sp-figure th, .sp-figure td, .sp-table th, .sp-table td { padding: 6px 10px; border: 1px solid var(--na-field); }
+.sp-figure th, .sp-table th { background: var(--na-accent-soft); font-weight: 600; }
+.sp-figure .ol { border-top: 1px solid currentColor; }
+.sp-view { margin: 0 0 16px; }
+.sp-choices.is-hint button { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
+.sp-choices.is-hint button::before { content: none; }
+.sp-choices.is-hint span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 360px) { .sp-figure th, .sp-figure td { padding: 6px; font-size: 14px; } }
+.sp-choices.is-two { grid-template-columns: 1fr 1fr; }
+.sp-hint { margin-top: 16px; text-align: center; }
+.sp-hint .na-btn { width: 100%; min-height: 52px; margin: 0; }
+.sp-hint .na-note { margin: 8px 0 0; }
+.sp-box strong { display: block; margin-top: 8px; }
+.na-card .sp-box p { margin: 0; color: var(--na-ink); line-height: 1.8; }
+.sp-table { margin-top: 8px; overflow-x: auto; background: #fff; }
