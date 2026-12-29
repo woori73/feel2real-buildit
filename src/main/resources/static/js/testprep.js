@@ -17,7 +17,9 @@
     if (!res.ok) {
       let msg = res.statusText;
       try { const j = await res.json(); msg = j.message || msg; } catch (e) { /* ignore */ }
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
     if (res.status === 204) return null;
     const text = await res.text();

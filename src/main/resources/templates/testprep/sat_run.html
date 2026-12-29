@@ -10,12 +10,29 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&amp;family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400&amp;family=Roboto:wght@400;500;700&amp;display=swap">
-  <link rel="stylesheet" href="/css/testprep.css">
-  <link rel="stylesheet" href="/css/sat_run.css">
-  <script defer src="/js/testprep.js?v=20261229-ap"></script>
-  <script defer src="/js/sat_rich.js"></script>
-  <script defer src="/js/sat_calc.js"></script>
-  <script defer src="/js/sat_run.js?v=20261229-modules"></script>
+  <script>
+    // 서버를 새로 올리는 1~2분 사이에 열려 파일이 빠지면, 서버가 돌아온 뒤 화면을 다시 연다(단추가 눌리지 않는 화면으로 두지 않는다).
+    function tpAgain() {
+      if (window.tpWaiting) return;
+      window.tpWaiting = true;
+      var note = document.createElement('div');
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;padding:14px;background:#0f2a4a;color:#fff;text-align:center;font:600 16px sans-serif';
+      note.textContent = '서버를 새로 올리는 중입니다. 잠시 뒤 저절로 이어집니다.';
+      (document.body || document.documentElement).appendChild(note);
+      (function check() {
+        setTimeout(function () {
+          fetch(location.href, { credentials: 'same-origin' }).then(function (r) { if (r.status < 500) location.reload(); else check(); }, check);
+        }, 3000);
+      })();
+    }
+  </script>
+  <link rel="stylesheet" href="/css/testprep.css" onerror="tpAgain()">
+  <link rel="stylesheet" href="/css/sat_run.css" onerror="tpAgain()">
+  <script defer src="/js/testprep.js?v=20261229-again" onerror="tpAgain()"></script>
+  <script defer src="/js/sat_rich.js" onerror="tpAgain()"></script>
+  <script defer src="/js/sat_calc.js" onerror="tpAgain()"></script>
+  <script defer src="/js/sat_run.js?v=20261229-again" onerror="tpAgain()"></script>
 </head>
 <!-- 재원생 앱(/naesintest/app/sat-run)에서 열면 data-tp-app -->
 <body class="sat-body" th:attr="data-tp-app=${tpApp} ? 'true' : null">

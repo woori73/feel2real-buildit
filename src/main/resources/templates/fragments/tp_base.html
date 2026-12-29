@@ -5,8 +5,25 @@
   <link rel="canonical" th:if="${tpCanonical != null}" th:href="${tpCanonical}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title th:text="${title} + ' · TestPrep'">TestPrep</title>
-  <link rel="stylesheet" href="/css/testprep.css?v=20261229-ap">
-  <script defer src="/js/testprep.js?v=20261229-ap"></script>
+  <script>
+    // 서버를 새로 올리는 1~2분 사이에 열려 파일이 빠지면, 서버가 돌아온 뒤 화면을 다시 연다(단추가 눌리지 않는 화면으로 두지 않는다).
+    function tpAgain() {
+      if (window.tpWaiting) return;
+      window.tpWaiting = true;
+      var note = document.createElement('div');
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;padding:14px;background:#0f2a4a;color:#fff;text-align:center;font:600 16px sans-serif';
+      note.textContent = '서버를 새로 올리는 중입니다. 잠시 뒤 저절로 이어집니다.';
+      (document.body || document.documentElement).appendChild(note);
+      (function check() {
+        setTimeout(function () {
+          fetch(location.href, { credentials: 'same-origin' }).then(function (r) { if (r.status < 500) location.reload(); else check(); }, check);
+        }, 3000);
+      })();
+    }
+  </script>
+  <link rel="stylesheet" href="/css/testprep.css?v=20261229-ap" onerror="tpAgain()">
+  <script defer src="/js/testprep.js?v=20261229-again" onerror="tpAgain()"></script>
   <script defer src="/js/service_home_navigation.js?v=20261019-1"></script>
 </head>
 <body>

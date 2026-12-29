@@ -31,6 +31,7 @@
       const loaded = await Promise.all([TP.loadMe(), handoff ? Promise.resolve(handoff) : TP.api(TP.attemptsApi() + '/' + id)]);
       attempt = loaded[1];
     } catch (err) {
+      if (err.status >= 502 && window.tpAgain) { window.tpAgain(); return; } // 서버를 새로 올리는 중
       stage.innerHTML = '<p class="lead">Cannot open this attempt: ' + TP.esc(err.message) + '<span class="ko">이 응시를 열 수 없습니다: ' + TP.esc(err.message) + '</span></p>';
       return;
     }

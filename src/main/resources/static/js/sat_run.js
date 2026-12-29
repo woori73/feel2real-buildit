@@ -167,6 +167,7 @@
     try {
       attempt = await TP.api(TP.attemptsApi() + '/' + id);
     } catch (err) {
+      if (err.status >= 502 && window.tpAgain) { window.tpAgain(); return; } // 서버를 새로 올리는 중
       $('sat-main').innerHTML = '<div class="sat-msg">Cannot open this test: ' + TP.esc(err.message) + '<span class="ko">이 시험을 열 수 없습니다.</span><p><a class="sat-btn" href="' + TP.esc(TP.homeUrl('/testprep/sat')) + '">Back to Digital SAT</a></p></div>';
       return;
     }
