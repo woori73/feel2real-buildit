@@ -4,8 +4,10 @@
 
 - GET /futures (ADMIN, private no-store) 월별 수집 현황과 권한이 있는 제작소 자료 목록. month=YYYY-MM 선택 가능. day=YYYY-MM-DD 및 kind=bars 또는 book 지정 시 해당 일자 자료 CSV. 잘못된 입력 400, 권한 없음 403, 파일 없음 404.
   - 화면 맨 위 「가상 기록」(2026-12-29)은 고정한 규칙의 모의 손익이다. 주문 기능은 없다. 규칙 값은 공개 저장소에 두지 않고 제작소 작업 `codi-trading-paper-rules`의 최신 파일(`f2r-paper/1`)에서 읽는다.
-  - `GET /api/admin/futures?month=YYYY-MM`(ADMIN) 그 달 수집 현황 `days`, 가상 기록 합계 `paper`, 최근 기록 `recent`, 아침 자동 모의 매매 `auto`. `GET /api/admin/futures/bars?year=YYYY`(ADMIN) 한 해 1분봉 CSV(gzip). 둘 다 MCP 읽기 목록(read-policy, wemade)에 있어 관리자 연결로 읽는다.
+  - `GET /api/admin/futures?month=YYYY-MM`(ADMIN) 그 달 수집 현황 `days`, 가상 기록 합계 `paper`, 최근 기록 `recent`, 아침 자동 모의 매매 `auto`, 콜·풋 수집 횟수 `options`. `GET /api/admin/futures/options?day=YYYY-MM-DD`(ADMIN) 하루치 콜·풋 표 CSV(gzip). `GET /api/admin/futures/bars?year=YYYY`(ADMIN) 한 해 1분봉 CSV(gzip). 모두 MCP 읽기 목록(read-policy, wemade)에 있어 관리자 연결로 읽는다.
   - 평일 개장 1분 전부터 서버가 `gap-long` 규칙을 지켜보며 모의로 들어가고 나온다(하루 한 번, 한 계약, 실제 호가 계산). 증권사로 주문을 보내는 코드는 없다.
+  - 규칙 모양은 GAP·BREAKOUT·CLOCK·BAND(시가에서 정한 폭에 닿을 때)·LEAN(초반이 한쪽으로 치우친 날)이다. `expiryOnly`가 true면 옵션 만기날(월·목, 쉬는 날이면 앞 거래일)에만 적는다.
+  - 콜·풋 표는 장중 5분마다 가까운 만기 둘과 월물을 받아 DB `futures_option_boards`에 남긴다. 조회만 한다.
   - 분봉은 16:05·17:05·20:05에 받고 지난 일주일의 「일부 빠짐」 날을 다시 받는다. 호가는 10초마다 적는다. 분봉과 호가는 DB `futures_daily_data`에도 남긴다.
 
 ## 회원 포인트 (V1280, 2026-12-25)

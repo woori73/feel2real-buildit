@@ -16,12 +16,14 @@ public class FuturesPage {
     private final StudioCatalog catalog;
     private final FuturesPaperBook paper;
     private final FuturesAuto auto;
+    private final OptionBoards boards;
 
-    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto) {
+    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto, OptionBoards boards) {
         this.collector=collector;
         this.catalog=catalog;
         this.paper=paper;
         this.auto=auto;
+        this.boards=boards;
     }
 
     @GetMapping("/futures")
@@ -75,6 +77,7 @@ public class FuturesPage {
                 m.minusMonths(1),m,m.plusMonths(1),collector.active()?"KIS 설정됨":"수집 꺼짐");
             auto(out);
             paper(out);
+            options(out,m);
             out.print("<section><h2>월별 1분봉</h2>");
             for(int i=1;i<=12;i++)out.printf("<a href='?month=%s'>%d월</a>　",m.withMonth(i),i);
             out.printf("<p><a href='?month=%s&amp;kind=month-bars'>%s CSV</a>　"
@@ -122,7 +125,7 @@ public class FuturesPage {
     /** 그 달의 수집 현황과 가상 기록 합계. 관리자 연결(MCP 읽기)로도 본다. 주소는 /api/admin/** 규칙으로 ADMIN만 쓴다. */
     @GetMapping("/api/admin/futures")
     public Map<String,Object> state(@RequestParam("month") String month) throws IOException {
-        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent());
+        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent(),"options",boards.summary(YearMonth.parse(month)));
     }
 
     /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
@@ -138,17 +141,43 @@ public class FuturesPage {
         }
     }
 
+    /** 하루치 콜·풋 표를 시각 순서로 이은 CSV(gzip). */
+    @GetMapping("/api/admin/futures/options")
+    public void options(@RequestParam("day") String day,HttpServletResponse response) throws IOException {
+        LocalDate date;
+        try {date=LocalDate.parse(day);} catch(DateTimeException e){response.sendError(400);return;}
+        response.setHeader("Cache-Control","private, no-store");
+        response.setContentType("application/gzip");
+        response.setHeader("Content-Disposition","attachment; filename=kospi200-options-"+date+".csv.gz");
+        try(var out=new java.util.zip.GZIPOutputStream(response.getOutputStream())) {boards.export(date,out);}
+    }
+
+    /** 만기가 가까운 콜·풋 표를 몇 번 받았는지. */
+    private void options(java.io.PrintWriter out,YearMonth month) {
+        out.print("<section><h2>콜·풋 수집</h2><p>가까운 만기 두 개와 월물의 행사가별 가격과 남은 계약 수를 장중 5분마다 받습니다.</p>");
+        try {
+            var rows=boards.summary(month);
+            if(rows.isEmpty()){out.print("<b>아직 받은 표가 없습니다.</b></section>");return;}
+            out.print("<table><thead><tr><th>날짜</th><th>만기</th><th>만기날</th><th>받은 횟수</th><th>행사가 줄</th></tr></thead><tbody>");
+            for(var r:rows)out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",escape(r,"trade_date"),escape(r,"expiry_name"),
+                escape(r,"expiry_date"),escape(r,"boards"),escape(r,"line_count"));
+            out.print("</tbody></table>");
+        } catch(RuntimeException e){out.print("콜·풋 기록을 불러오지 못했습니다.");}
+        out.print("</section>");
+    }
+
     /** 서버가 아침에 직접 지켜보며 한 모의 매매. */
     private void auto(java.io.PrintWriter out) {
         out.print("<section><h2>자동 모의 매매</h2><p>아침마다 서버가 시세를 지켜보다 신호가 나면 스스로 들어가고 나옵니다. 실제 호가로 계산하며, 증권사로 주문은 나가지 않습니다.</p>");
         try {
             var rows=auto.recent();
             if(rows.isEmpty()){out.print("<b>아직 기록이 없습니다.</b></section>");return;}
-            out.print("<table><thead><tr><th>날짜</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
+            out.print("<table><thead><tr><th>날짜</th><th>만기날</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
             for(var r:rows) {
                 int side=((Number)r.get("side")).intValue();
                 boolean done=r.get("exit_at")!=null;
-                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),side==0?"—":side>0?"매수":"매도",
+                out.printf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",r.get("trade_date"),
+                    KospiFuturesData.expiryDay(LocalDate.parse(r.get("trade_date").toString()))?"만기":"—",side==0?"—":side>0?"매수":"매도",
                     side==0?"—":r.get("entry_at")+" "+r.get("entry_price"),side==0?"—":r.get("delay_seconds")+"초",!done?"—":r.get("exit_at")+" "+r.get("exit_price"),
                     escape(r,"reason"),!done?"—":signed(FuturesPaperBook.won(r.get("points")))+"원");
             }
