@@ -153,6 +153,18 @@ class FuturesPaperTest {
     }
 
     @Test
+    void 돌아서는_것을_확인하는_규칙은_선에_닿아도_기다렸다가_들어간다() {
+        // given 102에 닿은 뒤 104까지 더 가고, 1% 넘게 돌아선 봉(102.5)이 나온 다음 100까지 내려온다
+        var r=rule("\"type\":\"BAND\",\"range\":3,\"rise\":2,\"turn\":1,\"side\":-1,\"stop\":3,\"hold\":4");
+        // when
+        var t=FuturesPaper.run(r,bars(100,100,100,102,103,104,103.5,102.5,101.5,101,100),List.of(),null);
+        // then 103.5는 덜 돌아서서 지나치고, 102.5 봉이 끝난 다음 봉에 들어간다
+        assertThat(t.side()).isEqualTo(-1);
+        assertThat(t.entryAt()).isEqualTo(LocalTime.of(8,53));
+        assertThat(t.points()).isEqualTo(2.5);
+    }
+
+    @Test
     void 초반이_한쪽으로_치우친_날만_그쪽으로_들어간다() {
         // given 앞 5분 동안 움직인 크기가 폭의 0.6배를 넘어야 한다
         var r=rule("\"type\":\"LEAN\",\"lookback\":5,\"lean\":0.6,\"side\":1,\"stop\":0,\"hold\":10");

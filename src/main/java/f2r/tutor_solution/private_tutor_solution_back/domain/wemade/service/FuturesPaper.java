@@ -20,12 +20,12 @@ final class FuturesPaper {
     /**
      * type이 GAP이면 전일 같은 월물 종가와 시가의 차이를 본다. range분 안에 시가에서 갭 방향으로 rise 넘게 더 간 뒤, 봉 종가가 직전 봉을 되돌려 넘으면
      * 전일 종가 쪽으로 들어가고 target에서 나온다(side -1이면 반대). BREAKOUT이면 개장 range분의 고가·저가를 step분 봉 종가가 연속 두 번 벗어날 때, CLOCK이면 at 시각 직전 lookback분의 방향을 본다.
-     * BAND이면 개장 range분 뒤부터 시가에서 rise% 떨어진 선에 처음 닿을 때, LEAN이면 개장 lookback분 동안 움직인 크기가 그동안 폭의 lean배를 넘을 때를 본다.
+     * BAND이면 개장 range분 뒤부터 시가에서 rise% 떨어진 선에 처음 닿을 때(turn이 있으면 닿은 뒤 가장 멀리 간 값에서 종가가 시가의 turn%만큼 돌아설 때까지 기다린다), LEAN이면 개장 lookback분 동안 움직인 크기가 그동안 폭의 lean배를 넘을 때를 본다.
      * expiryOnly면 옵션 만기날에만 적는다.
      * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
      */
     record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
-                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,boolean expiryOnly,String json) {}
+                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,boolean expiryOnly,String json) {}
     record Minute(LocalTime time,double open,double high,double low,double close) {}
     record Quote(LocalTime time,double bid,double ask) {}
     /** side가 0이면 그날 신호가 없었다. bookEntry·bookExit는 그 시각에 실제로 떠 있던 호가이며 못 받았으면 null. */
@@ -47,11 +47,11 @@ final class FuturesPaper {
                 r.path("range").asInt(0),r.path("step").asInt(0),r.path("accelerating").asBoolean(false),r.path("delay").asInt(0),
                 clock?LocalTime.parse(r.path("at").asString("")):null,r.path("lookback").asInt(0),r.path("side").asInt(0),
                 r.path("rise").asDouble(0),r.path("target").asDouble(0),r.path("stop").asDouble(0),r.path("stopRate").asDouble(0),r.path("hold").asInt(0),
-                r.path("lean").asDouble(0),r.path("expiryOnly").asBoolean(false),r.toString());
+                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("expiryOnly").asBoolean(false),r.toString());
             if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
                 ||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
                 ||rule.target()<0||rule.range()<0||("GAP".equals(type)?rule.range()<2||rule.rise()<=0
-                    :clock?rule.lookback()<1:"BAND".equals(type)?rule.range()<1||rule.rise()<=0
+                    :clock?rule.lookback()<1:"BAND".equals(type)?rule.range()<1||rule.rise()<=0||rule.turn()<0
                     :"LEAN".equals(type)?rule.lookback()<1||rule.lean()<=0||rule.lean()>1:!"BREAKOUT".equals(type)||rule.range()<1||rule.step()<1))
                 throw new IllegalArgumentException("규칙 값이 잘못됨: "+rule.id());
             out.add(rule);
@@ -70,9 +70,21 @@ final class FuturesPaper {
     private static Trade band(Rule rule,List<Minute> b,List<Quote> q) {
         if(b.isEmpty())return NONE;
         double open=b.getFirst().open(), width=open*rule.rise()/100;
+        int s=0;
+        double far=0;
         for(int i=rule.range();i+1+rule.delay()+rule.hold()<=b.size();i++) {
-            int s=b.get(i).high()>=open+width?1:b.get(i).low()<=open-width?-1:0;
-            if(s!=0)return hold(rule,b,q,i+1+rule.delay(),s*rule.side());
+            var m=b.get(i);
+            if(s==0) {
+                s=m.high()>=open+width?1:m.low()<=open-width?-1:0;
+                if(s==0)continue;
+                if(rule.turn()==0)return hold(rule,b,q,i+1+rule.delay(),s*rule.side());
+                var seen=b.subList(0,i+1);
+                far=s>0?seen.stream().mapToDouble(Minute::high).max().orElseThrow():seen.stream().mapToDouble(Minute::low).min().orElseThrow();
+                continue;
+            }
+            double edge=s>0?m.high():m.low();
+            if(s*(edge-far)>=0){far=edge;continue;}
+            if(s*(far-m.close())>=open*rule.turn()/100)return hold(rule,b,q,i+1+rule.delay(),s*rule.side());
         }
         return NONE;
     }
