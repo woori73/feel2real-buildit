@@ -13,6 +13,14 @@ class FigureTest(unittest.TestCase):
         # then
         for s in out: self.assertEqual("svg", xml.parseString(s).documentElement.tagName)
 
+    def test_unlabelled_axes_get_x_and_y(self):
+        # given 이름 없는 축과 이름 있는 축
+        plain = {"type": "xy", "x": [-2, 2, 1], "y": [-2, 2, 1], "items": [{"fn": "x"}]}
+        named = {**plain, "xlabel": "Age", "ylabel": "Height"}
+        # when / then
+        self.assertIn(">x</text>", svg(plain)); self.assertIn(">y</text>", svg(plain))
+        self.assertNotIn(">x</text>", svg(named)); self.assertNotIn(">y</text>", svg(named))
+
     def test_rejects_code_and_points_outside(self):
         # given
         outside = {"type": "xy", "x": [0, 4, 1], "y": [0, 4, 1], "items": [{"points": [[9, 9]]}]}

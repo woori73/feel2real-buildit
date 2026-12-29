@@ -38,6 +38,9 @@ def wrap(body, w=W, h=H):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="Georgia, \'Times New Roman\', serif">'
             f'<rect width="{w}" height="{h}" fill="#fff"/>' + "".join(body) + "</svg>\n")
 
+# 눈금 숫자 둘레의 격자선만 지우는 흰 테(축·곡선보다 아래에 그린다)
+HALO = 'stroke="#fff" stroke-width="3" paint-order="stroke"'
+
 def draw_xy(f):
     (x0, x1, sx), (y0, y1, sy) = f["x"], f["y"]
     L, R, T, B = 52, 344, 16, 236
@@ -45,14 +48,19 @@ def draw_xy(f):
     py = lambda y: B - (y - y0) / (y1 - y0) * (B - T)
     out = [seg((px(t), T), (px(t), B), .7, "#cbd5e0") for t in ticks(x0, x1, sx)] + [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0") for t in ticks(y0, y1, sy)]
     ax, ay = min(max(0, y0), y1), min(max(0, x0), x1)
-    out += [seg((L, py(ax)), (R, py(ax)), 1.4), seg((px(ay), T), (px(ay), B), 1.4)]
     inside = x0 < 0 < x1 or y0 < 0 < y1
+    pts = [(px(x), py(y)) for it in f["items"] for x, y in it.get("points", [])]
+    names = []
     for t in ticks(x0, x1, sx):
-        if not (inside and abs(t) < 1e-9): out.append(text(px(t), py(ax) + 15, num(t), 11))
-    for t in ticks(y0, y1, sy):
-        if not (inside and abs(t) < 1e-9): out.append(text(px(ay) - 6, py(t) + 4, num(t), 11, "end"))
-    if inside: out.append(text(px(ay) - 6, py(ax) + 15, "O", 11, "end", 'font-style="italic"'))
-    k = 0
+        if inside and abs(t) < 1e-9: continue
+        x, y = px(t), py(ax) + 15
+        if any(abs(a - x) < 7 and abs(b - y + 4) < 9 for a, b in pts): x -= 10
+        names.append((x, y, num(t), 11, "middle", ""))
+    names += [(px(ay) - 6, py(t) + 4, num(t), 11, "end", "") for t in ticks(y0, y1, sy) if not (inside and abs(t) < 1e-9)]
+    if inside: names.append((px(ay) - 8, py(ax) + 13, "O", 11, "end", 'font-style="italic"'))
+    halo = [text(*n[:5], n[5] + " " + HALO).replace(INK, "#fff") for n in names]
+    out += halo + [seg((L, py(ax)), (R, py(ax)), 1.4), seg((px(ay), T), (px(ay), B), 1.4)]
+    k, dots = 0, []
     for it in f["items"]:
         dash = DASH[k % 3]
         if "fn" in it:
@@ -70,12 +78,16 @@ def draw_xy(f):
         elif "points" in it:
             for x, y in it["points"]:
                 if not (x0 <= x <= x1 and y0 <= y <= y1): raise ValueError(f"점 ({x}, {y})이 그림 밖")
-                out.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK}"/>')
+                dots.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK}"/>')
         elif "label" in it:
             x, y, s = it["label"]; out.append(text(px(x), py(y), s, 13))
         else: raise ValueError(f"모르는 항목 {it}")
-    if f.get("xlabel"): out.append(text((L + R) / 2, H - 8, f["xlabel"]))
-    if f.get("ylabel"): out.append(text(0, 0, f["ylabel"], extra=f'transform="translate(14 {(T + B) / 2}) rotate(-90)"'))
+    xname, yname = [(f.get(k) or "").strip("*") for k in ("xlabel", "ylabel")]
+    if xname in ("", "x"): out.append(text(R + 9, py(ax) + 4, "x", 13, extra='font-style="italic"'))
+    if yname in ("", "y"): out.append(text(px(ay) + 9, T - 3, "y", 13, extra='font-style="italic"'))
+    out += dots + [text(*n) for n in names]
+    if xname not in ("", "x"): out.append(text((L + R) / 2, H - 8, f["xlabel"]))
+    if yname not in ("", "y"): out.append(text(0, 0, f["ylabel"], extra=f'transform="translate(14 {(T + B) / 2}) rotate(-90)"'))
     return wrap(out)
 
 def poly(run, dash=""):
