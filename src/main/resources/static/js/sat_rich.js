@@ -29,7 +29,9 @@
   }
 
   function table(lines) {
-    const rows = lines.map(l => l.replace(/^\|/, '').split('|').map(c => c.trim()));
+    // 모든 줄이 "|"로 끝나면 닫는 표시로 보고 지운다(빈 칸이 한 줄 더 생기지 않게).
+    const closed = lines.every(l => /[^|]\|$/.test(l));
+    const rows = lines.map(l => (closed ? l.slice(0, -1) : l).replace(/^\|/, '').split('|').map(c => c.trim()));
     const head = rows.shift();
     return '<table class="sat-table"><thead><tr>' + head.map(c => '<th>' + inline(c) + '</th>').join('') + '</tr></thead><tbody>'
       + rows.map(r => '<tr>' + r.map(c => '<td>' + inline(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
