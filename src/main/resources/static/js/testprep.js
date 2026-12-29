@@ -383,6 +383,13 @@
     return parts.shown ? (parts.spoken ? parts.spoken + '\n' : '') + parts.shown : parts.spoken;
   };
 
+  /** 발문. 「__글__」은 밑줄로, 그때만 줄바꿈도 살린다(AP 영어 고쳐 쓰기). 빈칸 「______」은 그대로 둔다. */
+  TP.promptHtml = function (text) {
+    const html = TP.esc(text);
+    const out = html.replace(/(^|[^_])__(?=[^_\s])([^\n]*?[^_\s])__(?!_)/g, '$1<u>$2</u>');
+    return out === html ? html : out.replace(/\n/g, '<br>');
+  };
+
   // 지문 → 안전한 HTML. 글은 전부 이스케이프하고, 표("|"로 시작하는 줄)와 그림([[img:/testprep/img/…]] 한 줄)만 태그로 바꾼다.
   // 표·그림 렌더는 SAT 서식(sat_rich.js의 SATRich.table·image)을 그대로 부른다. 표·그림이 없는 글은 이스케이프한 글 그대로다(기존 출력과 같다).
   TP.richBody = function (text) {

@@ -485,6 +485,30 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given AP 영어 1회(V1317), when 객관식 정답 키로 제출하면 48문항 가운데 45개가 모두 맞고 문항마다 해설란 자료가 있다")
+  void apLang01_allCorrect() throws Exception {
+    // given
+    String code = "TP-AP-LANG-01";
+    JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
+    assertThat(view.get("questions")).hasSize(48);
+    // when
+    List<Map<String, Object>> answers = new ArrayList<>();
+    jdbc.query("SELECT q.question_id, q.answer_key FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = ? AND q.section = 'MC' AND q.ko_help_json IS NOT NULL ORDER BY q.order_no",
+        (java.sql.ResultSet rs) -> {
+          answers.add(Map.of("questionId", rs.getLong("question_id"), "answerText", rs.getString("answer_key")));
+        }, code);
+    JsonNode card = json(mockMvc.perform(post(API + "/attempts/" + view.get("attemptId").asLong() + "/submit")
+        .cookie(full(OWNER_ID)).contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("answers", answers)))).andReturn());
+    // then
+    assertThat(answers).hasSize(45);
+    assertThat(card.get("sections").get(0).get("correct").asInt()).isEqualTo(45);
+  }
+
+  @Test
   @DisplayName("given iBT 연습 세트 09(V1130), when 문항을 조회하면 120문항이고 객관식 정답 글자는 선택지 범위 안, 문장 만들기 정답은 칩을 모두 한 번씩 쓴다")
   void practiceSet09_answerKeysMatchChoices() throws Exception {
     // given

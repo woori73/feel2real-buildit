@@ -179,7 +179,7 @@
     const passageFirst = TP.toeicPart(q.taskType) != null && q.audioMode !== 'TTS' && q.bodyText;
     let inner = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
       + (passageFirst ? passageHtml(q) : '')
-      + '<p class="q-prompt">' + TP.esc(q.prompt) + '</p>';
+      + '<p class="q-prompt">' + TP.promptHtml(q.prompt) + '</p>';
 
     if (passageFirst) {
       // 지문은 위에서 이미 그렸다.
@@ -202,7 +202,7 @@
         : passageHtml(first))
       + '</div><div class="q-group-items">'
       + group.questions.map((q, i) => '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, group.start + i, questions.length, korean)) + '</div>'
-        + '<p class="q-prompt">' + TP.esc(q.prompt) + '</p>' + answerHtml(q) + '</div>').join('')
+        + '<p class="q-prompt">' + TP.promptHtml(q.prompt) + '</p>' + answerHtml(q) + '</div>').join('')
       + '<p class="saved-note" id="save-note"></p></div></div>';
   }
 

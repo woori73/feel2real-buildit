@@ -611,3 +611,14 @@ test('given 묶이지 않는 문항만 있는 복습(SAT 포함), when 복습 �
   assert.strictEqual(count(satHtml, 'Same <i>passage</i>.'), 2);
   assert.ok(ibtHtml.includes('<div class="q-prompt">Q1</div>\n        <div class="q-body">Only one.</div>'));
 });
+
+test('given 「__글__」이 있는 발문과 빈칸 「______」만 있는 발문, when promptHtml을 부르면, then 앞의 것만 밑줄과 줄바꿈이 되고 태그는 이스케이프된다', () => {
+  // given
+  const TP = loadTP();
+  // when
+  const marked = TP.promptHtml('Which version of sentence 7?\n\n__It leaves out <time>.__');
+  const blank = TP.promptHtml('The word ______ most nearly means\n______');
+  // then
+  assert.strictEqual(marked, 'Which version of sentence 7?<br><br><u>It leaves out &lt;time&gt;.</u>');
+  assert.strictEqual(blank, 'The word ______ most nearly means\n______');
+});

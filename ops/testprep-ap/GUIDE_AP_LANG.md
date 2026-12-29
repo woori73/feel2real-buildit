@@ -1,4 +1,4 @@
-# AP 영어(English Language and Composition) 실전 모의고사 제작 지시서 (r3)
+# AP 영어(English Language and Composition) 실전 모의고사 제작 지시서 (r4)
 
 F2R이 직접 쓰는 연습 시험이다. 실제 시험의 **형식·난이도·유형 비율**만 따르고 지문·문항·보기는 모두 새로 쓴다. 1회 = 객관식 45문항(60분) + 에세이 3편(135분).
 
@@ -26,7 +26,7 @@ F2R이 직접 쓰는 연습 시험이다. 실제 시험의 **형식·난이도·
 | P5 | Writing: 학생 초고 | 180~300단어 | 41~45 |
 
 - Reading 문항: 글쓴이의 목적·독자·상황 5~7, 주장과 근거 6~7, 전개와 구성 6~7, 문체(낱말·어조·문장 구조) 5~6. 문단이나 문장을 가리킬 때는 "in the third paragraph (\"…\")"처럼 짧게 인용한다.
-- Writing 문항: 초고의 문장에 `(1)`, `(2)` 번호를 붙이고, "The writer wants to …. Which of the following …?" 꼴로 **고쳐 쓰기 판단**을 묻는다(논지 세우기, 근거 더하기, 문장 넣고 빼기, 전환, 반론 다루기, 말투). 문법 규칙만 묻는 문항은 넣지 않는다. 21문항 중 14개 이상은 "The writer wants to …" 또는 "the writer"로 묻고, 4~7개는 초고의 한 부분을 다시 보여 주며 "Which of the following versions of the underlined portion of sentence 5 (reproduced below) …?"로 묻고 보기 하나를 "…(as it is now)"로 한다. Reading 질문은 "narrator" 대신 "the writer"나 "the speaker"를 쓰고, 상황(exigence)·독자의 태도·어조를 묻는 문항을 넣는다. 5~6문항씩 네 기술에 고르게.
+- Writing 문항: 초고의 문장에 `(1)`, `(2)` 번호를 붙이고, "The writer wants to …. Which of the following …?" 꼴로 **고쳐 쓰기 판단**을 묻는다(논지 세우기, 근거 더하기, 문장 넣고 빼기, 전환, 반론 다루기, 말투). 문법 규칙만 묻는 문항은 넣지 않는다. 21문항 중 14개 이상은 "The writer wants to …" 또는 "the writer"로 묻고, 4~7개는 초고의 한 부분을 다시 보여 주며 "Which of the following versions of the underlined portion of sentence 5 (reproduced below) …?"로 묻고 보기 (A)를 "(as it is now)" 다섯 낱말만으로 한다(공식 문항과 같다). 한두 문항은 지금 문장이 정답이 되게 한다. Reading 질문은 "narrator" 대신 "the writer"나 "the speaker"를 쓰고, 상황(exigence)·독자의 태도·어조를 묻는 문항을 넣는다. Writing에는 글 첫머리의 입장(논지) 세우기, 도입 문장 고르기, 연결어 고르기를 하나씩 넣는다. 문장 번호 하나에는 문장 하나만 담고, 넣는 자리를 물을 때는 "added after sentence 3"처럼 쓴다. 오답은 지문과 바로 부딪히는 극단적인 말로 만들지 않는다. 5~6문항씩 네 기술에 고르게.
 - 보기는 **4개**(A~D). 정답은 하나뿐이다. 난이도는 쉬움 12, 보통 21, 어려움 12 안팎.
 
 ## 3. 에세이(kind "AP_FRQ") 3문항
@@ -79,3 +79,10 @@ F2R이 직접 쓰는 연습 시험이다. 실제 시험의 **형식·난이도·
  {"no": 3, "type": "argument", "prompt": "…", "body": "", "source": "새로 씀", "translation": "…", "guide": "…", "sample": "…", "sample_notes": "…"}]}
 ```
 아래 코드 둘을 `check_ap.py`, `figure.py`로 같은 폴더에 저장하고 `check_ap.py`를 돌려 「통과」가 나와야 한다.
+
+## 1회 검수에서 배운 것 (2회부터)
+- 해설의 말은 해석과 같은 말로 쓴다(지문 해석이 「주민회」면 해설·어휘도 「주민회」). 지문에 없는 내용(예: 없는 예산 논의)을 해설에 쓰지 않는다. 어휘 뜻은 그 자리에서 쓰인 품사와 뜻으로 적는다.
+- 보기 해석에는 숫자의 단위와 이름을 빠뜨리지 않는다. bit처럼 뜻이 갈리는 말은 「드릴 날」처럼 분명히 적는다.
+- 에세이 1의 자료 A~D는 500단어 안팎으로 쓰고, 분명한 반대 자료를 둘 둔다. 그래프 소개 글에는 항목 이름과 값을 함께 적는다. 과제문의 정해진 글은 "using the description in parentheses"다.
+- 에세이 3에서 인용한 사람이 하지 않은 주장까지 그 사람의 말처럼 쓰지 않는다. 예시 답안은 자료가 말한 조건(예: 「가장 작은 분관에서는」)을 빼지 않는다.
+- 링컨 연설 같은 원문의 줄표는 「--」가 아니라 「—」로 쓴다.

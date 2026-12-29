@@ -118,7 +118,7 @@ textarea.answer-essay { min-height: 440px; line-height: 1.7; font-size: 16px; }
 .q-body .tp-text { margin: 0 0 10px; }
 .q-body .tp-text:last-child { margin-bottom: 0; }
 .q-body .sat-table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 6px 0 12px; font-size: 14px; line-height: 1.4; white-space: normal; }
-.q-body .sat-table th, .q-body .sat-table td { border: 1px solid #8b93a0; padding: 6px 12px; text-align: center; background: #fff; }
+.q-body .sat-table th, .q-body .sat-table td { border: 1px solid #8b93a0; padding: 6px 7px; text-align: center; background: #fff; }
 .q-body .sat-table th { background: #eef1f5; }
 .q-body .sat-img { display: block; max-width: 100%; height: auto; margin: 6px auto 12px; border-radius: 6px; }
 .q-visual { background: #fff; }
