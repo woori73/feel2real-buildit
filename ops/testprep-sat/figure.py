@@ -55,12 +55,13 @@ def draw_xy(f):
     py = lambda y: B - (y - y0) / (y1 - y0) * (B - T)
     out = [seg((px(t), T), (px(t), B), .7, "#cbd5e0") for t in ticks(x0, x1, sx)] + [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0") for t in ticks(y0, y1, sy)]
     ax, ay = min(max(0, y0), y1), min(max(0, x0), x1)
-    inside = x0 < 0 < x1 or y0 < 0 < y1
+    low = x0 >= 0 and y0 < 0 < y1 and bool(f.get("xlabel"))  # 재거나 셈한 값이 음수까지 내려가는 그래프는 가로 숫자를 맨 아래에 적는다
+    inside = not low and (x0 < 0 < x1 or y0 < 0 < y1)
     pts = [(px(x), py(y)) for it in f["items"] for x, y in it.get("points", []) + it.get("open", [])]
     names = []
     for t in ticks(x0, x1, sx):
         if inside and abs(t) < 1e-9: continue
-        x, y = px(t), py(ax) + 15
+        x, y = px(t), (B if low else py(ax)) + 15
         if any(abs(a - x) < 7 and abs(b - y + 4) < 9 for a, b in pts): x += 9
         names.append((x, y, num(t), 11, "middle", ""))
     names += [(px(ay) - 6, py(t) + 4, num(t), 11, "end", "") for t in ticks(y0, y1, sy) if not (inside and abs(t) < 1e-9)]

@@ -223,4 +223,4 @@
 - 모두 보기 4개다. 공식 과정 설명서(통계·물리 1은 2026년 판)에서 형식·단원 비중·출제하지 않는 내용을 확인했다.
 - 과목별 구간·시간은 `testprep.js`의 `AP_FORMATS` 한 곳에 적고 목록·응시·해설 화면이 함께 쓴다.
 - 문항 제작: `ops/testprep-ap/GUIDE_AP_<과목>.md` → `check_ap_set.py` → 감수 → `build_ap_set_sql.py`. 그림은 히스토그램·상자그림·힘 화살표·입자 그림을 더했다(`ops/testprep-sat/figure.py`).
-- 세트: `TP-AP-STAT-01`(V1339), [검수 기록](testprep-ap-stat01-review.md).
+- 세트: `TP-AP-STAT-01`(V1340), [검수 기록](testprep-ap-stat01-review.md).

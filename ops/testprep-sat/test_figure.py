@@ -1,4 +1,4 @@
-import unittest, xml.dom.minidom as xml
+import re, unittest, xml.dom.minidom as xml
 from figure import function, svg
 
 class FigureTest(unittest.TestCase):
@@ -45,6 +45,10 @@ class FigureTest(unittest.TestCase):
 
     def test_unlabelled_axes_get_x_and_y(self):
         # given 이름 없는 축과 이름 있는 축
+        # given 가로는 0부터, 세로는 음수까지인 측정 그래프 when 그리면 then 가로 숫자가 모두 맨 아래 한 줄에 놓인다
+        low = svg({"type": "xy", "x": [0, 3, 1], "y": [-2, 2, 1], "xlabel": "d", "ylabel": "E", "items": [{"fn": "x-2"}]})
+        rows = re.findall(r'<text x="[\d.]+" y="([\d.]+)" font-size="11" text-anchor="middle"[^>]*>3<', low)
+        self.assertTrue(rows and all(float(y) > 200 for y in rows), low[:900])
         plain = {"type": "xy", "x": [-2, 2, 1], "y": [-2, 2, 1], "items": [{"fn": "x"}]}
         named = {**plain, "xlabel": "Age", "ylabel": "Height"}
         # when / then
