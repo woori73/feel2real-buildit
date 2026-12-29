@@ -85,6 +85,15 @@ on:
           - unchanged
           - 'on'
           - 'off'
+      no_stop:
+        description: '멈춤 없는 배포(A1_BLUE_GREEN_DESIGN.md §10): default=NO_STOP_DEFAULT 값대로, on=새 앱을 먼저 켜고 옮김, off=껐다 켜기'
+        required: false
+        default: default
+        type: choice
+        options:
+          - default
+          - 'on'
+          - 'off'
 permissions:
   id-token: write
   contents: read
@@ -409,6 +418,10 @@ jobs:
 
       - name: Create EC2 deploy script
         shell: bash
+        env:
+          # 자동 배포(main 병합)의 배포 방식. on으로 바꾸는 것은 원장 승인 뒤에 한다.
+          NO_STOP_DEFAULT: 'off'
+          NO_STOP_INPUT: ${{ inputs.no_stop }}
         run: |
           cat > /tmp/deploy-buildit.sh <<'SCRIPT'
           #!/usr/bin/env bash
@@ -417,6 +430,9 @@ jobs:
           # 배포 가드(함수 정의만, 최상위 실행 없음)를 스크립트 맨 앞에 붙인다 — env 백업이 Wiki identity env
           # 재작성 등 모든 env 변경보다 먼저 실행돼야 하기 때문이다. 테스트(f2r_app_guard.test.sh)가 검증하는 것과 같은 소스다.
           cat scripts/deploy/f2r_app_guard.sh >> /tmp/deploy-buildit.sh
+          cat scripts/deploy/f2r_no_stop.sh >> /tmp/deploy-buildit.sh
+          case "$NO_STOP_INPUT" in on|off) NO_STOP=$NO_STOP_INPUT ;; *) NO_STOP=$NO_STOP_DEFAULT ;; esac
+          printf 'F2R_NO_STOP=%s\n' "$NO_STOP" >> /tmp/deploy-buildit.sh
           cat scripts/deploy/f2r_luna_env.sh >> /tmp/deploy-buildit.sh
           # 코디 무료 목소리 설치 함수와 tts_free.py(base64, 대입만 — 실행은 codi_voice 입력이 있을 때만).
           cat scripts/deploy/f2r_codi_voice.sh >> /tmp/deploy-buildit.sh
@@ -1050,8 +1066,27 @@ jobs:
             systemctl daemon-reload
             systemctl enable --now f2r-google-activate.path
           fi
-          echo "[DEPLOY] spring deploy start"
-          if f2r_deploy_with_rollback \
+          echo "[DEPLOY] spring deploy start (no_stop=${F2R_NO_STOP})"
+          NO_STOP_RC=3
+          if [ "$F2R_NO_STOP" = on ]; then
+            if f2r_no_stop_deploy /home/ec2-user/app.jar /tmp/app-new.jar /home/ec2-user/app.jar.previous f2r-app.service; then
+              NO_STOP_RC=0
+            else
+              NO_STOP_RC=$?
+            fi
+            [ "$NO_STOP_RC" != 3 ] || echo "[DEPLOY] no-stop deploy not possible this time — stopping and starting instead"
+          else
+            f2r_ns_recover f2r-app.service || NO_STOP_RC=2
+          fi
+          if [ "$NO_STOP_RC" = 0 ]; then
+            echo "[DEPLOY] spring health OK"
+            f2r_env_prune_backups /var/backups/f2r-deploy-env || true
+          elif [ "$NO_STOP_RC" != 3 ]; then
+            # 앞 버전(또는 8083)이 답하고 있다. 바뀐 env 파일만 되돌리고 앱은 다시 켜지 않는다.
+            echo "[DEPLOY] FAILED rc=${NO_STOP_RC} line=f2r_no_stop_deploy"
+            f2r_env_restore_changed "$F2R_ENV_BACKUP_DIR" || NO_STOP_RC=2
+            exit "$NO_STOP_RC"
+          elif f2r_deploy_with_rollback \
             /home/ec2-user/app.jar /tmp/app-new.jar /home/ec2-user/app.jar.previous \
             f2r-app.service http://127.0.0.1:8080/actuator/health 24 5 3; then
             echo "[DEPLOY] spring health OK"
@@ -1436,7 +1471,7 @@ jobs:
           # EC2 스크립트 최대 실행시간보다 충분히 긴(5분 이상 여유) 시간을 기다린다.
           SSM_INSTANCE_ID="${DEPLOY_IID}"
           SSM_POLL_INTERVAL_SECS=15
-          SSM_MAX_WAIT_SECS=1200
+          SSM_MAX_WAIT_SECS=1800  # 멈춤 없는 배포는 남은 접속을 두 번(각각 최대 300초) 기다린다
           STATUS=""
           ELAPSED=0
           while :; do

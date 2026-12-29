@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.Draining;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import java.io.IOException;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -245,6 +247,12 @@ public class PhonePortalConnections {
         touch(link.userId, now);
       }
     });
+  }
+
+  /** 새 서버로 옮기는 중이면 연결을 닫아 휴대폰이 새 서버에 다시 붙게 한다(서버가 다시 켜질 때와 같은 닫힘). */
+  @EventListener(Draining.Started.class)
+  void moveAway() {
+    links.values().forEach(link -> link.portal.close(1001, "server moving"));
   }
 
   private void touch(long userId, Instant now) {

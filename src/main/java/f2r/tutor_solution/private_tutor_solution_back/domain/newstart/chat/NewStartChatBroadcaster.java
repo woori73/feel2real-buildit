@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.newstart.chat;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.Draining;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.PingMessage;
@@ -100,6 +102,12 @@ public class NewStartChatBroadcaster {
       send(session, new PingMessage());
     }
     announceOnline();
+  }
+
+  /** 새 서버로 옮기는 중이면 연결을 닫아 화면이 새 서버에 다시 붙게 한다. */
+  @EventListener(Draining.Started.class)
+  void moveAway() {
+    sessions.values().forEach(this::unregister);
   }
 
   public int sessionCount() {

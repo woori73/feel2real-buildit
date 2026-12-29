@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.Draining;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PortalLink;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PortalProtocol;
@@ -12,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -99,6 +101,12 @@ public class BrowserLinks {
     } finally {
       current.pending().remove(id);
     }
+  }
+
+  /** 새 서버로 옮기는 중이면 연결을 닫아 화면이 새 서버에 다시 붙게 한다. */
+  @EventListener(Draining.Started.class)
+  void moveAway() {
+    links.values().forEach(current -> current.link().close(1001, "server moving"));
   }
 
   /** 30초마다 ping: 끊긴 연결을 일찍 알아챈다. */

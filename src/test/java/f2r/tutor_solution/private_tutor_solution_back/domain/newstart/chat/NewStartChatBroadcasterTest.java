@@ -60,4 +60,19 @@ class NewStartChatBroadcasterTest {
     verify(gone).close();
     assertThat(broadcaster.onlineCount()).isEqualTo(1);
   }
+
+  @Test
+  void givenServerMoving_whenToldToMoveAway_thenEverySessionIsClosed() throws Exception {
+    // given
+    var phone = enter("a", 1);
+    var pc = enter("b", 2);
+
+    // when
+    broadcaster.moveAway();
+
+    // then
+    verify(phone).close();
+    verify(pc).close();
+    assertThat(broadcaster.sessionCount()).isZero();
+  }
 }

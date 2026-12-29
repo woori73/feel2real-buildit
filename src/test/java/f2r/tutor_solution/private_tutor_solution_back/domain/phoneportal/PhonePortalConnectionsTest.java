@@ -149,4 +149,19 @@ class PhonePortalConnectionsTest {
     // then
     assertThat(published).containsExactly(new PhoneNotice(7, new PortalProtocol.Notice("뮤즈", "t", "x", "k")));
   }
+
+  @Test
+  void givenServerMoving_whenToldToMoveAway_thenPhonesAreClosedAsOnRestartNotAsRevoked() {
+    // given
+    var connections = new PhonePortalConnections(store, clock, 10, 1);
+    var phone = new FakePortal().attach(connections, 7);
+    connections.open(7, phone);
+
+    // when
+    connections.moveAway();
+
+    // then: 열쇠를 끊은 닫힘(4001)이 아니어야 휴대폰이 스스로 다시 붙는다
+    assertThat(phone.closed).isTrue();
+    assertThat(phone.closeCode).isEqualTo(1001);
+  }
 }
