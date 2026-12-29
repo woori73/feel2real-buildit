@@ -60,9 +60,7 @@ public class CodiMemberNumbers implements FilingSteps {
   /** from~to(한국 날짜, 둘 다 포함)의 숫자. */
   Map<String, Object> report(LocalDate from, LocalDate to) {
     var steps = steps(from.minusDays(1), to);
-    var first = new HashMap<Long, LocalDate>();
-    db.query("SELECT user_id, MIN(created_at) FROM codi_member_events WHERE kind='OPEN' GROUP BY user_id",
-        rs -> { first.put(rs.getLong(1), rs.getTimestamp(2).toLocalDateTime().toLocalDate()); });
+    var first = firstDays();
     var agreed = new HashMap<Long, LocalDateTime>();
     db.query("SELECT c.user_id, c.answered_at FROM codi_member_consents c WHERE c.report_ok=TRUE AND c.notice_version=?"
         + " AND c.id=(SELECT MAX(x.id) FROM codi_member_consents x WHERE x.user_id=c.user_id)",
@@ -86,6 +84,18 @@ public class CodiMemberNumbers implements FilingSteps {
     out.put("note", "all은 운영용, agreed는 지원사업 신청 자료에 동의한 회원이 동의한 뒤 쓴 숫자입니다. 신청서에는 agreed만 씁니다."
         + " submitted는 마지막 단추를 누른 수, received는 접수 화면까지 확인한 수입니다.");
     return out;
+  }
+
+  /** 하루(한국 날짜)의 숫자. */
+  public Map<String, Object> daily(LocalDate day) {
+    return day(steps(day.minusDays(1), day), firstDays(), day);
+  }
+
+  private Map<Long, LocalDate> firstDays() {
+    var first = new HashMap<Long, LocalDate>();
+    db.query("SELECT user_id, MIN(created_at) FROM codi_member_events WHERE kind='OPEN' GROUP BY user_id",
+        rs -> { first.put(rs.getLong(1), rs.getTimestamp(2).toLocalDateTime().toLocalDate()); });
+    return first;
   }
 
   private List<Step> steps(LocalDate from, LocalDate to) {

@@ -2032,6 +2032,16 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 
 글·빚 내용은 담지 않는다. 엔티티 없이 `CodiMemberNumbers`가 JDBC로 쓴다(`codi_member_uses`와 같음).
 
+## 날마다 굳히는 실증 기록 — pilot_daily_numbers (V1334, 2026-12-29)
+
+| 열 | 뜻 |
+|---|---|
+| day, scope | PK. 한국 날짜와 앱(`MEMBER` 소상공인 앱 / `STUDENT:{사업체}` 재원생 앱) |
+| numbers | 그날 합계 JSON. 이름·글 내용·사람을 알아볼 값은 없다 |
+| saved_at | 굳힌 시각(한국 시간) |
+
+`PilotRecord`가 매시 5분에 어제까지 빠진 날을 채운다(2026-12-23부터). Create-only: 회원이 대화를 지우거나 탈퇴해도, 원본 보관 기간이 지나도 고치거나 지우지 않는다. 엔티티 없이 JDBC로 쓴다.
+
 ## 회원이 남긴 감면율 — member_rate_results (V1306, 2026-12-28)
 
 회원이 스스로 남긴 새출발기금 감면율과 그때 적은 조건(만원 단위 빚·소득·재산, 가족 수, 취약계층, 지역, 신청한 달, 나이대 `age` 20~70(V1308, 예전 줄은 비어 있음)). `kind`는 FINAL 확정안 / TEMP 임시안. 누가 남겼는지는 담지 않고, `entry_key`(휴대폰이 만든 UUID, UNIQUE)를 가진 휴대폰만 고치거나 지운다(물리 삭제). 회원 번호가 없어 탈퇴해도 남는다. 엔티티 없이 `MemberRateResults`가 JDBC로 쓴다.
