@@ -7,11 +7,9 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -143,20 +141,6 @@ public class StudentCodiUsage {
         Integer.class, anonId, Timestamp.valueOf(start), StudentCodiFeatures.COMPARE, StudentCodiFeatures.SIMILAR,
         StudentCodiFeatures.ADMISSIONS, StudentCodiFeatures.COACH, StudentCodiFeatures.COACH_DEEP, StudentCodiFeatures.ROOM);
     return n == null ? 0 : n;
-  }
-
-  /** 원본 사용 기록을 지울 기준일. 파일럿 끝 + 보관일이 지나기 전에는 지우지 않는다. */
-  static Optional<LocalDate> purgeBefore(LocalDate today, LocalDate pilotEnd, int retentionDays) {
-    if (!today.isAfter(pilotEnd.plusDays(retentionDays))) return Optional.empty();
-    return Optional.of(today.minusDays(retentionDays));
-  }
-
-  @Scheduled(cron = "0 17 4 * * *", zone = "Asia/Seoul")
-  @Transactional
-  public void purgeExpired() {
-    purgeBefore(todayKst(), settings.pilotEnd, settings.retentionDays).ifPresent(day ->
-        jdbc.update("delete from student_codi_events where created_at<?",
-            Timestamp.valueOf(KstTime.fromKst(day.atStartOfDay()))));
   }
 
   /** 학생이 지우는 원본 기록(사용 기록·제안·투표). 주간 집계 숫자는 남는다. */

@@ -522,7 +522,7 @@ class StudentCodiServiceTest {
   void performanceChipShownWhenEnabled() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, true, 700, 20000, "", "strong-model");
+    var on = new StudentCodiSettings(60, 30000, 150, 750, 1500, 7500, 4500, 22500, true, 700, 20000, "", "strong-model");
     var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.systemDefaultZone());
     // when
@@ -614,7 +614,7 @@ class StudentCodiServiceTest {
   /** 하이쿠→솔 전환 서비스: 2026-12-29(한국 날짜)부터, 지금은 주어진 시각. */
   private StudentCodiService haikuSolAt(String instant) {
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000,
+    var on = new StudentCodiSettings(60, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000,
         "2026-12-29", "strong-model");
     return new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.fixed(java.time.Instant.parse(instant), java.time.ZoneOffset.UTC));

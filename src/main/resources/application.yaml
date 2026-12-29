@@ -52,9 +52,6 @@ buildit:
     preview-student-id: ${STUDENT_CODI_PREVIEW_STUDENT_ID:50}
     # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-24: 50회(하루·한 달 비용 한도는 그대로).
     daily-limit: ${STUDENT_CODI_DAILY_LIMIT:50}
-    # 원본 사용 기록 보관: 파일럿 끝 + retention-days. 주간 집계 숫자는 남는다.
-    pilot-end: ${STUDENT_CODI_PILOT_END:2027-02-28}
-    retention-days: ${STUDENT_CODI_RETENTION_DAYS:90}
     # 학원 전체(사업체) 한 달(한국 시간 달력 월) AI 비용 상한(원). 다 차면 새 질문을 모델 호출 전에 막는다. 원장 확정 2026-12-13.
     monthly-cost-cap-krw: ${STUDENT_CODI_MONTHLY_COST_CAP_KRW:130000}
     # 학생 1명 하루·한 달 AI 비용 한도(원). 원장 확정 2026-12-20: 학생 1명 월 2만 원(학원 부담).
