@@ -47,6 +47,7 @@ test('given 토플·SAT 세트 when 목록을 그리면 then 짧은 우리말 �
   assert.strictEqual(SG.name(toefl), '토플 3회');
   assert.strictEqual(SG.name({ ...toefl, examCode: 'TP-PRACTICE-2026-MINI' }), '토플 1회 (짧은 맛보기)');
   assert.strictEqual(SG.name({ examCode: 'TP-SAT-PRAC-01', kind: 'SAT' }), 'SAT 연습 1회');
+  assert.strictEqual(SG.name({ examCode: 'TP-SAT-FULL-02', kind: 'SAT' }), 'SAT 실전 2회');
   assert.strictEqual(SG.name({ examCode: 'TP-SAT-MINI-02', kind: 'SAT' }), 'SAT 짧은 세트 2');
   assert.match(SG.row(toefl), /예상 밴드 4\.5 \/ 6.*결과.*다시 풀기/s);
   assert.match(SG.row({ ...toefl, state: 'IN_PROGRESS' }), /이어 풀기/);
@@ -93,4 +94,34 @@ test('given 막 열린 해설 when 바로 가기를 누르면 then 곧바로 가
   later[1]();
   // then
   assert.deepStrictEqual(went, ['instant', 'instant']);
+});
+
+test('given AP 에세이 채점 when 그리면 then 6점 만점이고 College Board 기준이라고 적는다', () => {
+  const TP = load();
+  const html = TP.aiScoreHtml({ status: 'DONE', score: 5, good: [], fix: [] }, true, 'AP_LANG_ARGUMENT');
+  assert.match(html, /\/ 6 예상 점수/);
+  assert.match(html, /College Board가 공개한/);
+  assert.match(TP.openJumpHtml([{ ai: {}, taskType: 'AP_LANG_ARGUMENT', questionId: 1, orderNo: 48 }]), /에세이 점수 보기.*논증/);
+  assert.strictEqual(TP.isEssay('AP_LANG_READING'), false);
+});
+
+test('given AP 점수 when 에세이 채점 전이면 then 환산 점수를 비우고, 끝나면 100점 환산을 보인다', () => {
+  const TP = load();
+  const mc = { section: 'MC', correct: 36, autoCount: 45, totalCount: 45 }, essay = { section: 'ESSAY', totalCount: 3 };
+  assert.match(TP.apScoreHtml({ totalScaled: null, sections: [mc, essay] }), /채점 중/);
+  const done = TP.apScoreHtml({ totalScaled: 69, sections: [{ ...mc, scaled: 36, scaleMax: 45 }, { ...essay, scaled: 33, scaleMax: 55 }] });
+  assert.match(done, /69 \/ 100/);
+  assert.match(done, /33 \/ 55/);
+  assert.match(TP.apScoreHtml({ totalScaled: null, sections: [{ ...mc, correct: 2, autoCount: 3 }] }), /2 \/ 3/); // 틀린 문항만 다시 풀기
+});
+
+test('given AP 남은 시간 when 영역별로 보면 then 객관식은 에세이 135분을 뺀 시간이다', () => {
+  const TP = load();
+  assert.strictEqual(TP.apLeft(11700, 'MC'), 3600);
+  assert.strictEqual(TP.apLeft(8000, 'MC'), 0);
+  assert.strictEqual(TP.apLeft(8000, 'ESSAY'), 8000);
+});
+
+test('given AP 세트 when 학생 앱 이름을 만들면 then 회차가 보인다', () => {
+  assert.strictEqual(SG.name({ examCode: 'TP-AP-LANG-02', kind: 'AP' }), 'AP 영어(언어와 작문) 2회');
 });

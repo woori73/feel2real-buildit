@@ -253,6 +253,17 @@ test('given 그림 경로, when SATRich.image를 부르면, then /testprep/img/ 
   assert.strictEqual(R.imageLine('see [[img:/testprep/img/a.svg]]'), null);
 });
 
+test('given 밑줄 표시와 빈칸이 있는 SAT 지문, when SATRich.render를 부르면, then 밑줄만 u로 바꾸고 빈칸은 그대로 둔다', () => {
+  // given
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx); vm.runInContext(read('sat_rich.js'), ctx);
+  // when
+  const html = ctx.SATRich.render('First. __“It will keep *changing*,” she said.__ The word is ______ here.');
+  // then
+  assert.ok(html.includes('<u>“It will keep <i>changing</i>,” she said.</u>'), html);
+  assert.strictEqual((html.match(/sat-blank/g) || []).length, 1);
+  assert.strictEqual((html.match(/<u>/g) || []).length, 1);
+});
+
 test('given 그림 줄이 있는 SAT 지문, when SATRich.render를 부르면, then 문단 사이에 그림을 넣고 나쁜 경로는 지운다', () => {
   // given
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx); vm.runInContext(read('sat_rich.js'), ctx);
@@ -610,4 +621,15 @@ test('given 묶이지 않는 문항만 있는 복습(SAT 포함), when 복습 �
   assert.ok(!satHtml.includes('rv-group') && !ibtHtml.includes('rv-group'));
   assert.strictEqual(count(satHtml, 'Same <i>passage</i>.'), 2);
   assert.ok(ibtHtml.includes('<div class="q-prompt">Q1</div>\n        <div class="q-body">Only one.</div>'));
+});
+
+test('given 「__글__」이 있는 발문과 빈칸 「______」만 있는 발문, when promptHtml을 부르면, then 앞의 것만 밑줄과 줄바꿈이 되고 태그는 이스케이프된다', () => {
+  // given
+  const TP = loadTP();
+  // when
+  const marked = TP.promptHtml('Which version of sentence 7?\n\n__It leaves out <time>.__');
+  const blank = TP.promptHtml('The word ______ most nearly means\n______');
+  // then
+  assert.strictEqual(marked, 'Which version of sentence 7?<br><br><u>It leaves out &lt;time&gt;.</u>');
+  assert.strictEqual(blank, 'The word ______ most nearly means\n______');
 });

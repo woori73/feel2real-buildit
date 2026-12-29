@@ -26,7 +26,8 @@
   ];
   var MORE = [
     { title: '2028 입시상담 AI', desc: '2028학년도 바뀌는 입시안 소개·상담', href: MAIN + '/admissions/guide' },
-    { title: 'New iBT · Digital SAT', desc: 'TOEFL iBT 영역별 연습 · 디지털 SAT 연습 시험', href: MAIN + '/testprep' },
+    { title: 'New iBT', desc: 'TOEFL iBT 영역별 연습과 실전', href: MAIN + '/testprep' },
+    { title: 'SAT · AP', desc: '디지털 SAT · AP 영어 실전 연습', href: MAIN + '/testprep/sat' },
     { title: '2027 수능 영어 해설', desc: '45문항 모션 해설과 PDF', href: MAIN + '/csat/2027-english' }
   ];
   // 메인 홈 「학교별 직보 쇼츠 인강」과 같은 영상·포스터(같은 앱이 서빙하므로 경로 그대로).

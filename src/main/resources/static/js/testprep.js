@@ -80,13 +80,18 @@
 
   // 시험 종류 → 위 메뉴에서 선택해 보일 항목(href). 시험 화면은 한 템플릿을 같이 쓰므로 종류에 맞게 고른다.
   TP.navHref = function (kind) {
-    return { TOEIC: '/testprep/toeic', VOCAB: '/testprep/vocab', SAT: '/testprep/sat' }[kind] || '/testprep/practice';
+    return { TOEIC: '/testprep/toeic', VOCAB: '/testprep/vocab', SAT: '/testprep/sat', AP: '/testprep/sat' }[kind] || '/testprep/practice';
   };
 
   // 위 메뉴의 선택 표시를 href 항목으로 옮긴다.
   TP.markNav = function (doc, href) {
     const links = doc.querySelectorAll ? doc.querySelectorAll('.tp-menu a') : [];
     links.forEach(a => { if (a.getAttribute('href') === href) a.classList.add('active'); else a.classList.remove('active'); });
+    if (href !== '/testprep/sat') return;
+    // SAT·AP 화면에서는 iBT·토익 메뉴를 빼고 SAT·AP 모습으로 보인다(원장 2026-12-29: SAT를 iBT와 따로).
+    links.forEach(a => { if (!['/', '/testprep/sat', '/testprep/scores', '/testprep/learning'].includes(a.getAttribute('href'))) a.hidden = true; });
+    const brand = doc.querySelector && doc.querySelector('.tp-nav .tp-brand');
+    if (brand) { brand.setAttribute('href', '/testprep/sat'); brand.innerHTML = '<span class="mark">F2R</span> SAT · AP'; brand.closest('.tp-nav').classList.add('sat-nav'); }
   };
 
   // 재원생 앱(/naesintest/app/tp-run·sat-run·tp-review)에서 연 화면은 <body data-tp-app>로 표시한다(2026-11-24).
@@ -112,8 +117,9 @@
   TP.openJumpHtml = function (items) {
     const open = (items || []).filter(it => it.ai);
     if (!open.length) return '';
-    const NAMES = { WRITE_EMAIL: '이메일 쓰기', WRITE_DISCUSSION: '토론 글쓰기', SPEAK_REPEAT: '따라 말하기', SPEAK_INTERVIEW: '인터뷰' };
-    return '<div class="open-jump"><strong>쓰기·말하기 점수 보기</strong>' + open.map(it => '<button type="button" class="btn btn-outline btn-sm" data-open-jump="' + TP.esc(it.questionId) + '">'
+    const NAMES = { WRITE_EMAIL: '이메일 쓰기', WRITE_DISCUSSION: '토론 글쓰기', SPEAK_REPEAT: '따라 말하기', SPEAK_INTERVIEW: '인터뷰',
+      AP_LANG_SYNTHESIS: '자료 종합', AP_LANG_RHETORICAL: '수사 분석', AP_LANG_ARGUMENT: '논증' };
+    return '<div class="open-jump"><strong>' + (TP.isEssay(open[0].taskType) ? '에세이' : '쓰기·말하기') + ' 점수 보기</strong>' + open.map(it => '<button type="button" class="btn btn-outline btn-sm" data-open-jump="' + TP.esc(it.questionId) + '">'
       + TP.esc(it.orderNo) + '번 ' + TP.esc(NAMES[it.taskType] || '') + '</button>').join('') + '</div>';
   };
 
@@ -138,13 +144,15 @@
   /** 값이 드는 회원에게는 누르기 전에 단추에서 값을 보여 준다. */
   TP.rewriteLabel = w => '다시 채점받기' + (w && w.rewrite ? ' (' + w.rewrite + '포인트)' : '');
 
-  TP.aiScoreHtml = function (ai, canRewrite) {
+  TP.isEssay = taskType => /^AP_\w+_(SYNTHESIS|RHETORICAL|ARGUMENT)$/.test(taskType || '');
+
+  TP.aiScoreHtml = function (ai, canRewrite, taskType) {
     if (!ai) return '';
     if (ai.status === 'PENDING') return '<div class="ai-score is-wait" role="status">채점 중입니다. 끝나면 여기에 바로 나타납니다.</div>';
     if (ai.status !== 'DONE') return '<div class="ai-score is-wait">채점하지 못했습니다. 1분 뒤 이 화면을 다시 열면 다시 채점합니다.</div>';
     const e = TP.esc;
     const list = (title, items) => items.length ? '<h4>' + title + '</h4><ul>' + items.join('') + '</ul>' : '';
-    return '<div class="ai-score"><p class="ai-head"><b>' + e(ai.score) + '</b> <span>/ 5 예상 점수</span></p>'
+    return '<div class="ai-score"><p class="ai-head"><b>' + e(ai.score) + '</b> <span>/ ' + (TP.isEssay(taskType) ? 6 : 5) + ' 예상 점수</span></p>'
       + (ai.why ? '<p>' + e(ai.why) + '</p>' : '')
       + (ai.heard ? '<h4>이렇게 들렸습니다</h4><p class="ai-heard" lang="en">' + e(ai.heard) + '</p>' : '')
       + list('잘한 점', (ai.good || []).map(g => '<li>' + e(g) + '</li>'))
@@ -152,7 +160,7 @@
         + (f.from && f.to ? '→ ' : '') + (f.to ? '<ins lang="en">' + e(f.to) + '</ins>' : '') + (f.why ? '<span>' + e(f.why) + '</span>' : '') + '</li>'))
       + (ai.next ? '<h4>다음에 할 것</h4><p>' + e(ai.next) + '</p>' : '')
       + (canRewrite ? '<textarea class="answer" hidden aria-label="고쳐 쓴 답"></textarea><button type="button" class="btn btn-outline btn-sm" data-rewrite>고쳐서 다시 채점받기</button><div data-rewrite-result aria-live="polite"></div>' : '')
-      + '<p class="ai-note">ETS가 공개한 채점표를 참고한 예상 점수이며 공식 점수가 아닙니다.' + (ai.heard ? ' 발음과 억양은 점수에 넣지 않았습니다.' : '') + '</p></div>';
+      + '<p class="ai-note">' + (TP.isEssay(taskType) ? 'College Board가' : 'ETS가') + ' 공개한 채점표를 참고한 예상 점수이며 공식 점수가 아닙니다.' + (ai.heard ? ' 발음과 억양은 점수에 넣지 않았습니다.' : '') + '</p></div>';
   };
 
   // 녹음을 16kHz 한 줄 WAV로 바꾼다(기기마다 다른 녹음 형식을 채점 쪽이 똑같이 읽게). samples: -1~1 소리 값.
@@ -210,6 +218,7 @@
   TP.questionLabel = function (q, index, total) {
     const part = TP.toeicPart(q.taskType);
     if (part) return 'Part ' + part + ' · ' + TP.TOEIC_PART_NAMES[part] + ' · No. ' + q.orderNo;
+    if (/^AP_/.test(q.taskType || '')) return TP.sectionName(q.section) + ' · Question ' + (q.section === 'ESSAY' && q.orderNo > 45 ? q.orderNo - 45 : index + 1);
     return q.section + ' · ' + String(q.taskType || '').replace(/_/g, ' ') + ' · Q' + (index + 1) + (total ? '/' + total : '');
   };
 
@@ -228,9 +237,13 @@
     return TP.isKoreanRun(kind) ? TP.RUN_LABELS.ko : TP.RUN_LABELS.en;
   };
   // 영역 이름(탭·문항 머리말). TOEIC 탭("Part 5")처럼 목록에 없는 이름은 그대로 둔다.
-  TP.SECTION_NAMES_KO = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법', LISTENING: '듣기', WRITING: '쓰기', SPEAKING: '말하기' };
+  TP.SECTION_NAMES_KO = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법', LISTENING: '듣기', WRITING: '쓰기', SPEAKING: '말하기', MC: '객관식', ESSAY: '에세이' };
+  TP.SECTION_NAMES = { MC: 'Section I', ESSAY: 'Section II' };
+  // AP는 객관식 시간이 끝나면 에세이로 넘어가고, 남은 시간은 영역별로 보여 준다. 에세이 몫(135분)을 뺀 것이 객관식 시간이다.
+  TP.AP_ESSAY_SEC = 8100;
+  TP.apLeft = (left, section) => section === 'MC' ? Math.max(0, left - TP.AP_ESSAY_SEC) : left;
   TP.sectionName = function (section, korean) {
-    return korean ? (TP.SECTION_NAMES_KO[section] || section) : section;
+    return korean ? (TP.SECTION_NAMES_KO[section] || section) : (TP.SECTION_NAMES[section] || section);
   };
   // 한국어 응시 화면의 문항·묶음 머리말: 「독해 · 3/21번」, 「독해 · 3–5/21번」. TOEIC은 실제 시험 번호 머리말 그대로.
   TP.runQuestionLabel = function (q, index, total, korean) {
@@ -320,6 +333,7 @@
     const last = group.questions[group.questions.length - 1];
     const part = TP.toeicPart(first.taskType);
     if (part) return 'Part ' + part + ' · ' + TP.TOEIC_PART_NAMES[part] + ' · No. ' + first.orderNo + '–' + last.orderNo;
+    if (String(first.taskType || '').startsWith('AP_')) return TP.sectionName(first.section) + ' · Questions ' + first.orderNo + '–' + last.orderNo;
     return first.section + ' · ' + String(first.taskType || '').replace(/_/g, ' ') + ' · Q' + (group.start + 1) + '–' + (group.start + group.questions.length) + (total ? '/' + total : '');
   };
 
@@ -337,6 +351,22 @@
     return inline ? inline[1].trim() : null;
   };
 
+  // 보기 하나의 해설. 정답이면 「근거·풀이」 줄, 오답이면 그 보기가 틀린 이유(예전 SAT 세트는 영어 "Choice X is incorrect because …").
+  TP.choiceReason = function (explanation, letter, key) {
+    const text = String(explanation == null ? '' : explanation);
+    if (!/^[A-F]$/.test(String(letter || ''))) return null;
+    if (letter === key) {
+      const lines = text.split(/\n오답( 풀이)?\s*[:\n]/)[0].split('\n').filter(l => /^(근거|풀이)\s*:/.test(l));
+      if (lines.length) return lines.join('\n');
+      const best = new RegExp('Choice ' + letter + ' is the best answer because ([\\s\\S]*?)(?= Choices? [A-F]| — |$)').exec(text);
+      return best ? best[1].trim() : null;
+    }
+    const ko = TP.pickedWrongReason(text, letter);
+    if (ko) return ko;
+    const en = new RegExp('Choice ' + letter + ' is incorrect because ([\\s\\S]*?)(?= Choices? [A-F]| — |$)').exec(text);
+    return en ? en[1].trim() : null;
+  };
+
   // bodyText를 "읽어 줄 글(spoken)"과 "듣기 문항에서도 화면에 보여 줄 시각자료(shown)"로 나눈다.
   // [[show]] 한 줄이 있으면 그 줄 앞이 spoken, 뒤가 shown이다. 없으면 전체가 spoken이고 shown은 빈 글이다.
   TP.splitShown = function (bodyText) {
@@ -351,6 +381,13 @@
     const parts = TP.splitShown(q.bodyText);
     if (q.audioMode === 'TTS') return parts.shown;
     return parts.shown ? (parts.spoken ? parts.spoken + '\n' : '') + parts.shown : parts.spoken;
+  };
+
+  /** 발문. 「__글__」은 밑줄로, 그때만 줄바꿈도 살린다(AP 영어 고쳐 쓰기). 빈칸 「______」은 그대로 둔다. */
+  TP.promptHtml = function (text) {
+    const html = TP.esc(text);
+    const out = html.replace(/(^|[^_])__(?=[^_\s])([^\n]*?[^_\s])__(?!_)/g, '$1<u>$2</u>');
+    return out === html ? html : out.replace(/\n/g, '<br>');
   };
 
   // 지문 → 안전한 HTML. 글은 전부 이스케이프하고, 표("|"로 시작하는 줄)와 그림([[img:/testprep/img/…]] 한 줄)만 태그로 바꾼다.
@@ -557,6 +594,25 @@
       + stats + '</div>'
       + '<p class="disclaimer">' + TP.esc(view.bandDisclaimer) + '</p>';
   };
+  // AP: 객관식 정답 수와 100점 환산(객관식 45 + 에세이 55). 에세이 채점이 끝나기 전에는 환산 점수를 비워 둔다. 1~5 등급은 내지 않는다.
+  TP.apScoreHtml = function (view) {
+    const mc = (view.sections || []).find(s => s.section === 'MC');
+    const part = s => s.scaled == null ? '' : ' · ' + s.scaled + ' / ' + s.scaleMax + '점';
+    const essay = (view.sections || []).find(s => s.section === 'ESSAY');
+    const wait = essay && view.totalScaled == null;
+    return '<div class="stat-row">'
+      + (essay ? '<div class="stat"><b>' + (wait ? '채점 중' : view.totalScaled + ' / 100') + '</b><span>환산 점수(추정)</span></div>' : '')
+      + (mc ? '<div class="stat"><b>' + mc.correct + ' / ' + mc.autoCount + '</b><span>객관식' + part(mc) + '</span></div>' : '')
+      + (essay ? '<div class="stat"><b>' + (essay.scaled == null ? '—' : essay.scaled + ' / ' + essay.scaleMax) + '</b><span>에세이 ' + essay.totalCount + '편</span></div>' : '')
+      + '</div><p class="disclaimer">F2R이 실제 배점 비율(객관식 45%, 에세이 55%)로 셈한 추정 점수입니다. College Board 공식 AP 점수가 아니며, 1~5점 등급은 해마다 기준이 달라 보여 주지 않습니다.</p>';
+  };
+  TP.apScorecardHtml = function (card, auto) {
+    return '<div class="q-card" style="text-align:center"><div class="q-type">' + (auto ? '시간이 끝나 자동 제출했습니다' : '제출했습니다') + '</div>'
+      + TP.apScoreHtml(card)
+      + '<div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn btn-primary" href="' + TP.esc(TP.reviewUrl(card.attemptId)) + '">해설과 에세이 채점 보기</a>'
+      + '<a class="btn btn-outline" href="' + TP.esc(TP.homeUrl('/testprep/scores')) + '">' + (TP.isApp() ? '앱 첫 화면' : '내 점수') + '</a></div></div>';
+  };
+
   TP.preHighScorecardHtml = function (card, auto) {
     return `<div class="q-card" style="text-align:center">
       <div class="q-type">${auto ? '시간이 끝나 자동 제출했습니다' : '제출했습니다'}</div>

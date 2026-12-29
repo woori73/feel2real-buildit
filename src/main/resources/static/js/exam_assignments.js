@@ -54,7 +54,7 @@ document.querySelectorAll('button[data-app-link]').forEach(button => button.addE
 
 const find = (id) => document.getElementById(id);
 // 시험 종류 이름(서버 StudentExamAdminService.KIND_LABELS와 같음). 내신 밖의 종류는 TestPrep 세트로 배정한다.
-const KIND_LABELS = { NAESIN: '디지털 모의고사(내신)', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT' };
+const KIND_LABELS = { NAESIN: '디지털 모의고사(내신)', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', AP: 'AP' };
 const isSet = (kind) => !!kind && kind !== 'NAESIN';
 const api = '/api/tutor/easy/exam-assignments';
 const node = (tag, text) => {

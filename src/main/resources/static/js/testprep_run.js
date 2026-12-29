@@ -3,7 +3,7 @@
 
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   const MC_TYPES = ['COMPLETE_THE_WORDS', 'READ_DAILY_LIFE', 'READ_PASSAGE', 'LISTEN_RESPONSE',
-    'LISTEN_CONVERSATION', 'LISTEN_ANNOUNCEMENT', 'LISTEN_TALK', 'VOCAB_E2S', 'VOCAB_S2E', 'VOCAB_CLOZE'];
+    'LISTEN_CONVERSATION', 'LISTEN_ANNOUNCEMENT', 'LISTEN_TALK', 'VOCAB_E2S', 'VOCAB_S2E', 'VOCAB_CLOZE', 'AP_LANG_READING', 'AP_LANG_WRITING'];
 
   let attempt = null;
   let questions = [];
@@ -66,7 +66,12 @@
   function startTimer() {
     const el = document.getElementById('timer');
     const tick = () => {
-      const left = Math.max(0, Math.floor((deadlineEpoch - Date.now()) / 1000));
+      const total = Math.max(0, Math.floor((deadlineEpoch - Date.now()) / 1000));
+      if (sectionTimed() && mcOver(total) && questions[current].section === 'MC') {
+        current = questions.findIndex(q => q.section === 'ESSAY'); flushDirty(); renderTabs(); renderQuestion();
+        alert('객관식 시간이 끝나 에세이로 넘어갑니다.');
+      }
+      const left = sectionTimed() ? TP.apLeft(total, questions[current].section) : total;
       const m = String(Math.floor(left / 60)).padStart(2, '0');
       const s = String(left % 60).padStart(2, '0');
       el.textContent = m + ':' + s;
@@ -80,6 +85,11 @@
     timerId = setInterval(tick, 1000);
   }
 
+  // AP 전체 응시: 객관식 60분 → 에세이 135분. 객관식 시간이 끝나면 객관식으로 돌아갈 수 없다. 틀린 문항만 다시 풀 때는 나누지 않는다.
+  function sectionTimed() { return !!attempt && attempt.kind === 'AP' && sections().includes('MC') && sections().includes('ESSAY'); }
+  function mcOver(total) { return TP.apLeft(total, 'MC') <= 0; }
+  function secondsLeft() { return Math.max(0, Math.floor((deadlineEpoch - Date.now()) / 1000)); }
+
   // 탭 묶음: TOEIC은 Part별, 그 밖은 영역별(TP.groupOf).
   function sections() {
     const seen = [];
@@ -89,8 +99,9 @@
 
   function renderTabs() {
     const tabs = document.getElementById('sec-tabs');
-    tabs.innerHTML = sections().map(s => '<button class="sec-tab" data-sec="' + TP.esc(s) + '">' + TP.esc(TP.sectionName(s, korean)) + '</button>').join('');
+    tabs.innerHTML = sections().map(s => '<button class="sec-tab" data-sec="' + TP.esc(s) + '"' + (s === 'MC' && sectionTimed() && mcOver(secondsLeft()) ? ' disabled' : '') + '>' + TP.esc(TP.sectionName(s, korean)) + '</button>').join('');
     tabs.querySelectorAll('[data-sec]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.sec === 'MC' && sectionTimed() && mcOver(secondsLeft())) return;
       const first = questions.findIndex(q => TP.groupOf(q) === b.dataset.sec);
       if (first >= 0) { current = first; renderQuestion(); }
     }));
@@ -135,8 +146,8 @@
         + ' placeholder="' + TP.esc(korean ? '빠진 글자 입력' : 'Type the missing letters') + '" aria-label="' + TP.esc(korean ? '빠진 글자' : 'Missing letters') + '">';
     } else if (q.taskType === 'BUILD_SENTENCE') {
       return buildSentenceHtml(q);
-    } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION') {
-      return '<textarea class="answer" id="wta" placeholder="Type your response… / 답변을 입력하세요…">' + TP.esc(answers[q.questionId] || '') + '</textarea>'
+    } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION' || TP.isEssay(q.taskType)) {
+      return '<textarea class="answer' + (q.section === 'ESSAY' ? ' answer-essay' : '') + '" id="wta" placeholder="Type your response… / 답변을 입력하세요…">' + TP.esc(answers[q.questionId] || '') + '</textarea>'
         + '<p class="saved-note" id="wc"></p>'
         + '<p class="saved-note">You will get an estimated score and corrections after you submit.<span class="ko">제출하면 예상 점수와 첨삭을 받습니다.</span></p>';
     } else if (q.taskType === 'SPEAK_REPEAT' || q.taskType === 'SPEAK_INTERVIEW') {
@@ -153,13 +164,22 @@
     return '';
   }
 
+  // AP 에세이: 왼쪽에 자료·지문, 오른쪽에 과제와 답 칸.
+  function essayHtml(q) {
+    const task = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
+      + '<p class="q-prompt" style="white-space:pre-line">' + TP.esc(q.prompt) + '</p>' + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div>';
+    if (!q.bodyText) return task;
+    return '<div class="q-group q-group-read"><div class="q-group-passage">' + passageHtml(q) + '</div><div class="q-group-items">' + task + '</div></div>';
+  }
+
   // 묶음이 아닌 문항 하나(기존 화면 그대로).
   function singleHtml(q) {
+    if (TP.isEssay(q.taskType)) return essayHtml(q);
     // TOEIC 읽기(Part 6·7)는 실제 시험지처럼 지문을 먼저 보여 주고 그 아래에 질문을 둔다.
     const passageFirst = TP.toeicPart(q.taskType) != null && q.audioMode !== 'TTS' && q.bodyText;
     let inner = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
       + (passageFirst ? passageHtml(q) : '')
-      + '<p class="q-prompt">' + TP.esc(q.prompt) + '</p>';
+      + '<p class="q-prompt">' + TP.promptHtml(q.prompt) + '</p>';
 
     if (passageFirst) {
       // 지문은 위에서 이미 그렸다.
@@ -182,7 +202,7 @@
         : passageHtml(first))
       + '</div><div class="q-group-items">'
       + group.questions.map((q, i) => '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, group.start + i, questions.length, korean)) + '</div>'
-        + '<p class="q-prompt">' + TP.esc(q.prompt) + '</p>' + answerHtml(q) + '</div>').join('')
+        + '<p class="q-prompt">' + TP.promptHtml(q.prompt) + '</p>' + answerHtml(q) + '</div>').join('')
       + '<p class="saved-note" id="save-note"></p></div></div>';
   }
 
@@ -258,7 +278,8 @@
     if (recBtn) bindRecorder(q, recBtn);
 
     const go = gi => { current = groups[gi].start; renderQuestion(); if (window.scrollTo) window.scrollTo(0, 0); };
-    document.getElementById('prev').addEventListener('click', () => { flushDirty(); const gi = groupIndex(); if (gi > 0) go(gi - 1); });
+    document.getElementById('prev').addEventListener('click', () => { flushDirty(); const gi = groupIndex();
+      if (gi > 0 && !(sectionTimed() && groups[gi - 1].questions[0].section === 'MC' && mcOver(secondsLeft()))) go(gi - 1); });
     document.getElementById('next').addEventListener('click', () => {
       flushDirty();
       const gi = groupIndex();
@@ -424,6 +445,7 @@
 
   function showScorecard(card, auto) {
     if (card.kind === 'TOEIC') { showToeicScorecard(card, auto); return; }
+    if (card.kind === 'AP') { stage.innerHTML = TP.apScorecardHtml(card, auto); document.getElementById('btn-submit').disabled = true; return; }
     if (card.kind === 'PREHIGH') { stage.innerHTML = TP.preHighScorecardHtml(card, auto); document.getElementById('btn-submit').disabled = true; return; }
     const rows = (card.sections || []).map(s =>
       '<tr><td>' + TP.esc(s.section) + '</td><td>' + (s.band != null ? 'Band ' + s.band : card.kind === 'PRACTICE' && s.answered ? 'scoring… / 채점 중' : '—')

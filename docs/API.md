@@ -5322,7 +5322,8 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - `GET /api/naesintest/app/open-exams`: 학생이 배정 없이 골라 푸는 토플(`PRACTICE`)·SAT 세트와 내 마지막 결과 `[{examCode, kind, title, subtitle, questionCount, timeLimitSec, state NEW|IN_PROGRESS|DONE, attemptId, band, score, submittedAt}]`. 화면 `/naesintest/app/global`. `POST /api/naesintest/app/attempts`는 이 두 종류를 배정 없이도 시작한다(그 밖의 시험은 지금처럼 배정이 있어야 한다).
 - **토플·SAT·토익 값(2026-12-27)**: `open-exams`에 토익(`TOEIC`)과 `price`(새로 시작할 때 드는 포인트, 무료이거나 산 세트면 0)가 붙는다. F2R 재원생(`buildit.student-codi.free-academy-ids`)은 무료, 다른 학원 학생·개인 회원은 세트마다 한 번: 토플 실전 6,000 · SAT 49문항 3,000 · SAT 실전 길이 6,000 · 토익 실전 6,000 · 토익 읽기 3,000, 짧은 세트와 토익 10문제 연습 0. `correct`는 마지막 응시에서 맞힌 개수. `POST /api/naesintest/app/attempts` `{examCode, price}`는 화면에서 본 값이 다르면 409, 포인트가 모자라거나 회원이 아니면 402. 선생님이 배정한 시험은 값을 받지 않는다.
 - `GET /api/naesintest/app/points` · `GET /api/testprep/points`: `{rewrite, points}` — 쓰기를 고쳐 다시 채점받는 값(무료면 0)과 남은 포인트(무료면 null). `rewrite` 요청에 `price`를 함께 보내며, 점수를 받은 뒤에만 200포인트를 쓴다.
-- `GET /testprep/sat`(세트 목록), `GET /testprep/sat/run?attempt={id}`(시험 화면): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API는 없고 기존 `/api/testprep/**`를 `kind=SAT`로 쓴다.
+- `GET /testprep/sat`(SAT·AP 첫 화면: 세트 목록과 시험 정보): 누구나(2026-12-29). 비회원에게는 세트 대신 로그인 단추가 보인다.
+- `GET /testprep/sat/run?attempt={id}`(시험 화면): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API는 없고 기존 `/api/testprep/**`를 `kind=SAT`로 쓴다.
 - `GET /api/testprep/exams?kind=SAT`: SAT 세트 목록. 응시 화면 주소는 `kind`로 정한다(`SAT` → `/testprep/sat/run`, 그 밖 → `/testprep/run`).
 - SAT 문항: `section` = `RW`/`MATH`, `taskType` = `SAT_RW_MC`/`SAT_MATH_MC`/`SAT_MATH_SPR`. 주관식(`SAT_MATH_SPR`)은 허용 답(`answer_key`, `|` 구분)과 문자열이 같거나 분수·소수 값이 같으면 정답(입력 6자 초과는 오답).
 - 제출·복습·이력 응답 추가 필드(기존 필드 유지):
@@ -5333,6 +5334,14 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
   - `bandDisclaimer`: SAT은 `F2R internal score estimate — not an official College Board SAT score.`, 그 밖은 기존 ETS 문구.
   - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`.
   - `tp_exams.time_limit_sec`은 서버 마감일 뿐이고, SAT 모듈 시간·쉬는 시간·해설 정지는 화면이 관리한다(서버 마감 뒤 제출은 기존처럼 `overtime`).
+
+### AP 영어(언어와 작문) 실전 (`kind=AP`) — 설계 [docs/design/testprep-digital-sat.md](design/testprep-digital-sat.md) 11절
+
+- 새 주소 없음. `GET /api/testprep/exams?kind=AP`로 목록을 받고 시험·해설은 토플과 같은 `/testprep/run`, `/testprep/review`를 쓴다. 목록은 `/testprep/sat`의 「AP」 칸과 학생 앱 「SAT · AP」 탭에 나온다(세트가 없으면 칸도 없다).
+- 문항: `section` = `MC`(객관식 45)/`ESSAY`(에세이 3), `taskType` = `AP_LANG_READING`·`AP_LANG_WRITING`·`AP_LANG_SYNTHESIS`·`AP_LANG_RHETORICAL`·`AP_LANG_ARGUMENT`.
+- 에세이는 토플 쓰기와 같은 `ai` 필드로 채점 결과가 온다. AP는 `score` 0~6(논지 0~1 + 근거와 설명 0~4 + 깊이 0~1)이고 `why` 앞에 세 항목 점수가 적힌다. `rewrite`도 같다.
+- `totalScaled`/`totalMax`: 100점 추정(객관식 45 + 에세이 55). 에세이 채점이 끝나기 전에는 `null`. 1~5등급은 내지 않는다(`bandDisclaimer`에 공식 점수가 아님을 적는다).
+- 값: 객관식 45문항이 있는 회차 6,000포인트(첫 회는 회원에게 열려 있음).
 
 ### TOEIC 연습 (`/testprep/toeic`) — 설계 [docs/design/testprep-toeic.md](design/testprep-toeic.md)
 

@@ -43,6 +43,7 @@ public class SitemapController {
     }
     append(xml, "/naesintest/pre-high", null);
     append(xml, "/testprep", null);
+    append(xml, "/testprep/sat", null);
     append(xml, "/csat/2027-english", null);
     append(xml, "/study/", null);
     append(xml, "/study/archive/", null);

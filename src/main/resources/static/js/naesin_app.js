@@ -21,7 +21,7 @@
   NA.esc = v => String(v == null ? '' : v).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
 
   // 시험 종류 → 화면 이름·응시 화면·해설 화면(서버 StudentExamAdminService.KIND_LABELS와 같은 이름).
-  const KIND_LABELS = { TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' };
+  const KIND_LABELS = { TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', AP: 'AP', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' };
   // 학원이 만들어 보낸 예상문제(STUDYPACK)는 내신 시험 화면에서 푼다.
   const naesinScreen = kind => !kind || kind === 'NAESIN' || kind === 'STUDYPACK';
   NA.kindLabel = kind => KIND_LABELS[kind] || '';

@@ -1,39 +1,82 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/tp_base :: head('Digital SAT Practice')}"></head>
+<head th:replace="~{fragments/tp_base :: head('SAT · AP')}"></head>
 <body>
-<nav th:replace="~{fragments/tp_base :: nav('sat')}"></nav>
+<div th:replace="~{fragments/tp_base :: satNav}"></div>
 
-<section class="hero">
-  <div class="wrap">
-    <span class="badge">Digital SAT format practice<span class="ko" style="color:#cfe0f5">디지털 SAT 형식 연습</span></span>
-    <h1>Digital SAT Practice<span class="ko" style="color:#bcd3ec">디지털 SAT 연습 시험</span></h1>
-    <p class="sub">Timed modules · Mark for review · Cross-out · Highlights &amp; notes · Calculator · Reference sheet<span class="ko" style="color:#bcd3ec">모듈별 시간 제한 · 검토 표시 · 선택지 지우기 · 형광펜과 메모 · 계산기 · 공식표</span></p>
-  </div>
-</section>
+<main class="sh">
+<div class="wrap">
+  <h1>SAT · AP 연습<span class="ko">실제 시험처럼 풀고, 틀린 보기마다 이유를 확인합니다</span></h1>
 
-<div class="wrap section">
-  <h2>Practice sets<span class="ko">연습 세트</span></h2>
-  <p class="lead">Each set runs Reading and Writing first, then Math. When a module's time runs out you move on automatically, and you can't go back to a finished module.<span class="ko">읽기·쓰기 모듈을 먼저 보고 이어서 수학 모듈을 봅니다. 모듈 시간이 끝나면 자동으로 다음 모듈로 넘어가며, 끝난 모듈로는 돌아갈 수 없습니다.</span></p>
-  <div id="catalog"><p class="lead">Loading…<span class="ko">불러오는 중…</span></p></div>
+  <section id="sat-tests" aria-labelledby="sat-tests-h">
+    <h2 id="sat-tests-h">SAT 연습 시험</h2>
+    <div id="catalog" data-catalog class="sh-cards"><p class="lead">불러오는 중…</p></div>
+    <p class="lead">읽기·쓰기 다음에 수학을 봅니다. 모듈 시간이 끝나면 자동으로 넘어가고, 끝난 모듈로는 돌아갈 수 없습니다.</p>
+  </section>
 
-  <div class="fact-grid" style="margin-top:22px">
-    <div class="fact"><b>Reading and Writing<span class="ko">읽기·쓰기</span></b><span>Short passages, one question each: vocabulary in context, structure, evidence, inference, grammar, transitions, note synthesis.<span class="ko">짧은 지문에 한 문항씩: 문맥 어휘, 글의 구조, 근거, 추론, 문법, 연결어, 메모 종합.</span></span></div>
-    <div class="fact"><b>Math<span class="ko">수학</span></b><span>Algebra, advanced math, data analysis, geometry and trigonometry. Multiple choice and student-produced responses.<span class="ko">대수, 고급 수학, 자료 분석, 기하·삼각함수. 객관식과 직접 입력형.</span></span></div>
-    <div class="fact"><b>Tools<span class="ko">도구</span></b><span>Calculator and reference sheet in Math; highlights and notes in Reading and Writing; line reader and shortcuts everywhere (F1).<span class="ko">수학은 계산기·공식표, 읽기·쓰기는 형광펜·메모, 한 줄 읽기와 단축키(F1)는 공통.</span></span></div>
-    <div class="fact"><b>Score<span class="ko">점수</span></b><span>Section estimates on a 200–800 scale and a 400–1600 total, with explanations for every question.<span class="ko">영역별 200~800, 합계 400~1600 추정 점수와 문항별 해설.</span></span></div>
-  </div>
+  <section id="ap-tests" aria-labelledby="ap-tests-h">
+    <h2 id="ap-tests-h">AP 영어(언어와 작문) 연습 시험</h2>
+    <div class="sh-cards" data-catalog data-kind="AP" data-hide-empty></div>
+    <p class="lead">객관식 60분 뒤 에세이 135분입니다. 에세이는 제출하면 6점 기준으로 채점하고 첨삭합니다.</p>
+  </section>
 
-  <div class="disclaimer" style="margin-top:22px">
-    Scores shown here are F2R internal estimates, not official College Board SAT scores. SAT is a trademark of the College Board, which is not affiliated with and does not endorse this service. All questions are written by F2R.
-    <span class="ko" style="color:#7a5300">여기에 표시되는 점수는 F2R 내부 추정치이며 College Board 공식 SAT 점수가 아닙니다. SAT는 College Board의 상표이며, College Board는 이 서비스와 관련이 없고 이를 보증하지 않습니다. 모든 문항은 F2R이 직접 작성했습니다.</span>
+  <section id="sat-info">
+    <h2>2026-27 SAT 정보<span class="ko">2026년 12월 29일 확인</span></h2>
+    <div class="table-scroll"><table class="tp">
+      <thead><tr><th>시험일</th><th>등록 마감 (한국 시각)</th><th>추가 등록 마감 (한국 시각)</th><th>성적 발표</th></tr></thead>
+      <tbody>
+        <tr><td>2027년 3월 6일</td><td>2월 20일 13:59</td><td>2월 24일 13:59</td><td>3월 19일</td></tr>
+        <tr><td>2027년 5월 1일</td><td>4월 17일 12:59</td><td>4월 21일 12:59</td><td>5월 14일</td></tr>
+        <tr><td>2027년 6월 5일</td><td>5월 22일 12:59</td><td>5월 26일 12:59</td><td>6월 21일</td></tr>
+      </tbody></table></div>
+    <p class="lead">8월 이후 시험일은 8월 28일, 9월 18일, 10월 9일, 11월 6일, 12월 4일로 예정되어 있습니다. 성적 발표일은 미국 날짜입니다.</p>
+
+    <h3>시험 구성</h3>
+    <div class="table-scroll"><table class="tp">
+      <thead><tr><th>영역</th><th>문항·시간</th><th>나오는 내용</th></tr></thead>
+      <tbody>
+        <tr><td>읽기·쓰기</td><td>27문항 × 2모듈, 64분</td><td>글의 구조와 어휘 약 28%, 정보와 근거 약 26%, 문법 약 26%, 표현 약 20%</td></tr>
+        <tr><td>수학</td><td>22문항 × 2모듈, 70분</td><td>대수 약 35%, 고급 수학 약 35%, 자료 분석 약 15%, 기하·삼각비 약 15%. 약 4분의 1은 답을 직접 입력</td></tr>
+      </tbody></table></div>
+    <p class="lead">모두 98문항 134분이고 두 영역 사이에 10분 쉽니다. 첫 모듈 결과에 따라 두 번째 모듈의 난이도가 달라집니다. F2R 연습 세트는 모듈 난이도가 바뀌지 않습니다.</p>
+
+    <h3>달라진 점</h3>
+    <ul class="sat-facts">
+      <li><b>과학 점수 추가(2027년 봄)</b> — 이미 푸는 문항에서 65~95점의 과학 점수를 따로 계산해 성적표에 넣을 수 있습니다. 과학 과목이나 새 문항이 생기는 것은 아니며, 총점에 들어가지 않고 대학에도 보내지 않습니다.</li>
+      <li><b>시험 앱(Bluebook)</b> — 2026년 가을부터 계산기 창 크기를 바꾸고 그래프와 도표를 확대할 수 있습니다. Windows 노트북은 Windows 11(24H2) 이상이어야 합니다.</li>
+      <li><b>계산기</b> — 식을 대신 풀어 주는 CAS 계산기는 쓸 수 없습니다. 앱 안의 계산기는 수학 전체에서 쓸 수 있습니다.</li>
+    </ul>
+
+    <h3>한국에서 볼 때</h3>
+    <ul class="sat-facts">
+      <li><b>응시료</b> — 111달러(기본 68 + 해외 43). 일부 시험장은 24달러, 추가 등록은 38달러를 더 받습니다.</li>
+      <li><b>신분증</b> — 주민등록증 같은 한국 국가 신분증이나 여권의 실물. 학생증과 모바일 신분증은 쓸 수 없습니다.</li>
+      <li><b>응시 횟수</b> — 제한이 없습니다. 추가 등록 기간에는 한국에서도 등록할 수 있습니다.</li>
+    </ul>
+
+  </section>
+
+  <section id="ap">
+    <h2>AP 정보<span class="ko">2027년 5월 시험, 2026년 12월 29일 확인</span></h2>
+    <ul class="sat-facts">
+      <li>2027년 AP는 5월 3일~14일이며, 한국은 시작 시각이 오전 10시와 오후 2시로 바뀌었습니다.</li>
+      <li>학교에 AP가 없는 일반고 학생은 한미교육위원단 시험센터(서울·제주)에서 볼 수 있습니다. 2차 등록은 2027년 3월 9일 17시까지, 한 과목 380,000원입니다.</li>
+    </ul>
+    <p class="lead">출처: <a href="https://satsuite.collegeboard.org/sat/dates-deadlines" target="_blank" rel="noopener">SAT 일정</a> · <a href="https://satsuite.collegeboard.org/sat/testing-staff/changes" target="_blank" rel="noopener">SAT 변경 사항</a> · <a href="https://satsuite.collegeboard.org/sat/registration/international-testing/fees" target="_blank" rel="noopener">해외 응시료</a> · <a href="https://apstudents.collegeboard.org/exam-dates" target="_blank" rel="noopener">AP 일정</a> · <a href="https://testing.fulbright.or.kr/en/exams/ap/" target="_blank" rel="noopener">한미교육위원단 AP</a>. 등록 전에 공식 화면에서 다시 확인하세요.</p>
+  </section>
+
+  <div class="disclaimer">
+    Scores shown here are F2R internal estimates, not official College Board SAT or AP scores. SAT and AP are trademarks of the College Board, which is not affiliated with and does not endorse this service. All questions are written by F2R.
+    <span class="ko" style="color:#7a5300">여기에 표시되는 점수는 F2R 내부 추정치이며 College Board 공식 SAT·AP 점수가 아닙니다. SAT와 AP는 College Board의 상표이며, College Board는 이 서비스와 관련이 없고 이를 보증하지 않습니다. 모든 문항은 F2R이 직접 작성했습니다.</span>
   </div>
 </div>
+</main>
 
 <script th:inline="javascript">
   window.TP_KIND = /*[[${kind}]]*/ 'SAT';
+  window.TP_PUBLIC = true;
 </script>
-<script defer src="/js/testprep_catalog.js"></script>
+<script defer src="/js/testprep_catalog.js?v=20261229-ap"></script>
 <div th:replace="~{fragments/tp_base :: footer}"></div>
 </body>
 </html>
