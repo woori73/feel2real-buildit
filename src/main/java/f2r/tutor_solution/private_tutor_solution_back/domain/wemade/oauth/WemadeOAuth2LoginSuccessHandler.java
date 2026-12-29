@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.wemade.oauth;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth.NaverLoginFailurePage;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.CookieUtil;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.service.NewStartMemberProfileService;
@@ -11,14 +12,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 /**
  * /wemade 로그인 복귀용 핸들러.
@@ -70,7 +69,7 @@ public class WemadeOAuth2LoginSuccessHandler implements AuthenticationSuccessHan
 
         if (accountResolutionService == null || tokenProvider == null || cookieUtil == null) {
             log.warn("NAVER_OAUTH_FAILURE stage=step3_dependency_unavailable registration=wemade");
-            writeJsonError(response);
+            NaverLoginFailurePage.write(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return;
         }
         User user;
@@ -86,19 +85,12 @@ public class WemadeOAuth2LoginSuccessHandler implements AuthenticationSuccessHan
             }
         } catch (RuntimeException ex) {
             log.warn("NAVER_OAUTH_FAILURE stage=account_resolution_failure registration=wemade", ex);
-            writeJsonError(response);
+            NaverLoginFailurePage.write(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return;
         }
         String token = tokenProvider.issue(user.getUserId(), user.getLoginId(), user.getRole().name());
         cookieUtil.writeAccessToken(response, token);
         log.info("NAVER_OAUTH_LOGIN_COMPLETE registration=wemade");
         response.sendRedirect(WEMADE_REDIRECT_PATH);
-    }
-
-    private void writeJsonError(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write("{\"provider\":\"NAVER\",\"success\":false}");
     }
 }

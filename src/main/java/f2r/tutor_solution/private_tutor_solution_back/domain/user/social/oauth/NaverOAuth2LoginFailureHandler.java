@@ -3,10 +3,8 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.user.social.oauth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
@@ -27,10 +25,7 @@ public class NaverOAuth2LoginFailureHandler implements AuthenticationFailureHand
     String stage = resolveStage(exception);
     log.warn("NAVER_OAUTH_FAILURE stage={}", stage);
 
-    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-    response.getWriter().write("{\"provider\":\"NAVER\",\"success\":false}");
+    NaverLoginFailurePage.write(request, response, HttpServletResponse.SC_UNAUTHORIZED);
   }
 
   /**

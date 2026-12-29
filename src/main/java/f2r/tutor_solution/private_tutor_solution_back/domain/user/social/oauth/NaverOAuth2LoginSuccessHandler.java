@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -75,7 +74,7 @@ public class NaverOAuth2LoginSuccessHandler implements AuthenticationSuccessHand
 
     if (accountResolutionService == null || tokenProvider == null || cookieUtil == null) {
       log.warn("NAVER_OAUTH_FAILURE stage=step3_dependency_unavailable");
-      writeJsonError(response);
+      NaverLoginFailurePage.write(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
       return;
     }
 
@@ -98,7 +97,7 @@ public class NaverOAuth2LoginSuccessHandler implements AuthenticationSuccessHand
     } catch (RuntimeException ex) {
       // 예외 상세(스택트레이스)는 서버 로그에만 남기고 응답에는 노출하지 않는다.
       log.warn("NAVER_OAUTH_FAILURE stage=account_resolution_failure", ex);
-      writeJsonError(response);
+      NaverLoginFailurePage.write(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
       return;
     }
 
@@ -214,12 +213,5 @@ public class NaverOAuth2LoginSuccessHandler implements AuthenticationSuccessHand
     cookie.setMaxAge(0);
     // Secure/Domain은 운영 환경에 맞게 CookieUtil 정책을 따름 (여기서는 최소 설정)
     response.addCookie(cookie);
-  }
-
-  private void writeJsonError(HttpServletResponse response) throws IOException {
-    response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-    response.getWriter().write("{\"provider\":\"NAVER\",\"success\":false}");
   }
 }
