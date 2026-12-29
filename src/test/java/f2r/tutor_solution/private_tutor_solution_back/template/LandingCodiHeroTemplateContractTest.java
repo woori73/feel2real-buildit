@@ -247,4 +247,17 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(s.text()).contains("수험자 비법 표시는 공식 규정이 아니라", "ETS가 만들거나 확인한 자료가 아닙니다");
     assertThat(read("static/js/f2r_home_town.js")).contains("'#middle-ibt'");
   }
+
+  @Test
+  void 고등학교_교과과정과_SAT_AP_칸은_토플_칸_아래에_있고_상표와_학생부_안내를_적는다() throws Exception {
+    String html = read("templates/public/landing_codi.html");
+    var page = Jsoup.parse(html);
+    var s = page.select("#high-sat-ap");
+    assertThat(s).hasSize(1);
+    assertThat(html.indexOf("id=\"middle-ibt\"")).isLessThan(html.indexOf("id=\"high-sat-ap\""));
+    assertThat(s.select(".fi-link tbody tr")).hasSize(8);
+    assertThat(s.select("a.fr-btn").eachAttr("href")).containsExactly("/testprep/sat");
+    assertThat(s.text()).contains("학교생활기록부에 적을 수 없습니다", "College Board의 상표이며");
+    assertThat(read("static/js/f2r_home_town.js")).contains("'#high-sat-ap'");
+  }
 }
