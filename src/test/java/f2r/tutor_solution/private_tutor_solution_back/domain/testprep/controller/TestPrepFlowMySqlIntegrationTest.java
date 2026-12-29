@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -451,11 +453,11 @@ class TestPrepFlowMySqlIntegrationTest {
     assertThat(card.get("totalScaled").asInt()).isEqualTo(1600);
   }
 
-  @Test
-  @DisplayName("given SAT 실전 1회(V1316), when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 모든 문항에 해설란 자료가 있다")
-  void satFull01_allCorrect() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-SAT-FULL-01", "TP-SAT-FULL-02"})
+  @DisplayName("given SAT 실전 회차, when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 모든 문항에 해설란 자료가 있다")
+  void satFull_allCorrect(String code) throws Exception {
     // given
-    String code = "TP-SAT-FULL-01";
     JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
         .contentType(MediaType.APPLICATION_JSON)
         .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
@@ -484,11 +486,11 @@ class TestPrepFlowMySqlIntegrationTest {
     assertThat(card.get("totalScaled").asInt()).isEqualTo(1600);
   }
 
-  @Test
-  @DisplayName("given AP 영어 1회(V1317), when 객관식 정답 키로 제출하면 48문항 가운데 45개가 모두 맞고 문항마다 해설란 자료가 있다")
-  void apLang01_allCorrect() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-AP-LANG-01", "TP-AP-LANG-02"})
+  @DisplayName("given AP 영어 회차, when 객관식 정답 키로 제출하면 48문항 가운데 45개가 모두 맞고 문항마다 해설란 자료가 있다")
+  void apLang_allCorrect(String code) throws Exception {
     // given
-    String code = "TP-AP-LANG-01";
     JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
         .contentType(MediaType.APPLICATION_JSON)
         .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
