@@ -70,6 +70,7 @@
 | `V1133__testprep_toeic_rc02.sql` | `TP-TOEIC-RC-02` | 독해 추가 세트 2: 같은 구성 100문항 | 4500초 |
 | `V1248__testprep_toeic_rc03.sql` | `TP-TOEIC-RC-03` | 독해 추가 세트 3: 같은 구성 100문항(원장 제공 원고, 검수·해설 보강 — [검수 후기](testprep-toeic-rc03-04-review.md)) | 4500초 |
 | `V1249__testprep_toeic_rc04.sql` | `TP-TOEIC-RC-04` | 독해 추가 세트 4: 같은 구성 100문항(같음) | 4500초 |
+| `V1332__testprep_toeic_rc05.sql` | `TP-TOEIC-RC-05` | 독해 추가 세트 5: 같은 구성 100문항(F2R이 새로 씀, 2025~2026년 후기의 출제 포인트 반영 — [검수 기록](testprep-toeic-rc05-review.md)) | 4500초 |
 | `V1304__testprep_toeic_drills.sql` | `TP-TOEIC-DRILL-01`~`11` | 단어·문법 연습: 세트마다 Part 5 10문항(원장 제공 정리본, 답이 둘로 보이는 문장·보기를 고치고 해석·해설 보강). 추정 점수 없이 맞힌 개수만(`TestPrepService.isToeicDrill`), 학생 앱에서 모두 무료 | 600초 |
 
 | 열 | TOEIC 값 |

@@ -1027,15 +1027,15 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
-  @DisplayName("given TOEIC 세트 5개, when 정답 키로 제출하면 영역 495(1회분 합계 990·독해 세트 495)와 TOEIC 안내 문구, 밴드는 없다")
+  @DisplayName("given TOEIC 세트 6개, when 정답 키로 제출하면 영역 495(1회분 합계 990·독해 세트 495)와 TOEIC 안내 문구, 밴드는 없다")
   void toeicSets_allCorrect() throws Exception {
-    // given — kind=TOEIC 목록에 이 세트 5개가 있고(세트가 더 늘어도 된다) 문항 수는 1회분 200(듣기 100 + 읽기 100, V1135에서 Part 1 6문항 추가), 독해 세트 100
+    // given — kind=TOEIC 목록에 이 세트 6개가 있고(세트가 더 늘어도 된다) 문항 수는 1회분 200(듣기 100 + 읽기 100, V1135에서 Part 1 6문항 추가), 독해 세트 100
     List<String> codes = new ArrayList<>();
     json(mockMvc.perform(get(API + "/exams").param("kind", "TOEIC").cookie(full(OWNER_ID))).andReturn())
         .forEach(e -> codes.add(e.get("examCode").asText()));
     Map<String, int[]> expected = Map.of( // {문항 수, 합계 만점}
         "TP-TOEIC-FULL-01", new int[] {200, 990}, "TP-TOEIC-RC-01", new int[] {100, 495}, "TP-TOEIC-RC-02", new int[] {100, 495},
-        "TP-TOEIC-RC-03", new int[] {100, 495}, "TP-TOEIC-RC-04", new int[] {100, 495});
+        "TP-TOEIC-RC-03", new int[] {100, 495}, "TP-TOEIC-RC-04", new int[] {100, 495}, "TP-TOEIC-RC-05", new int[] {100, 495});
     assertThat(codes).containsAll(expected.keySet());
     for (String code : expected.keySet()) {
       JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
@@ -1069,9 +1069,9 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
-  @DisplayName("given TOEIC 독해 세트 03·04(V1248·V1249), when 문항을 조회하면 Part 5·6·7 100문항, 해설은 꼬리표·정답 글자·오답 글자마다 이유·포인트 줄을 갖춘다")
+  @DisplayName("given TOEIC 독해 세트 03·04·05(V1248·V1249·V1332), when 문항을 조회하면 Part 5·6·7 100문항, 해설은 꼬리표·정답 글자·오답 글자마다 이유·포인트 줄을 갖춘다")
   void toeicRc03and04_detailedExplanations() throws Exception {
-    for (String code : List.of("TP-TOEIC-RC-03", "TP-TOEIC-RC-04")) {
+    for (String code : List.of("TP-TOEIC-RC-03", "TP-TOEIC-RC-04", "TP-TOEIC-RC-05")) {
       // given / when
       List<Map<String, Object>> rows = jdbc.queryForList(
           "SELECT q.order_no, q.task_type, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
