@@ -238,6 +238,10 @@ class StudioCollaborationMySqlTest {
                           "REVIEW",
                           null))
                   .get("id"));
+    // 새 버전은 자동 승인되므로, 자동 승인 전에 올라온 미승인 자료 상태로 만든다.
+    assertEquals(
+        205,
+        db.update("UPDATE studio_items SET approved_id=NULL WHERE item_key LIKE ?", prefix + "-%"));
     var seen = new HashSet<String>();
     int offset = 0;
     List<?> rows;
