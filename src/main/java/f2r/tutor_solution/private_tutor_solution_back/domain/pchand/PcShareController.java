@@ -30,7 +30,7 @@ class PcShareController {
 
   @PostMapping("/api/pc-hand/share/next")
   ResponseEntity<PcShare.Order> next(HttpServletRequest request) throws InterruptedException {
-    var order = share.next(user(request), POLL);
+    var order = share.next(user(request), key(request), POLL);
     return order == null ? ResponseEntity.noContent().build() : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(order);
   }
 
@@ -45,8 +45,13 @@ class PcShareController {
     } catch (IllegalArgumentException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
-    share.answer(user, input.id(), new PcShare.Seen(input.report(), picture));
+    share.answer(user, key(request), input.id(), new PcShare.Seen(input.report(), picture));
     return ResponseEntity.noContent().build();
+  }
+
+  /** PC마다 로그인 열쇠가 다르다. 열쇠 자체는 남기지 않고 지문만 쓴다. */
+  private static String key(HttpServletRequest request) {
+    return PcHandCodes.challengeOf(java.util.Objects.toString(request.getHeader("Authorization"), ""));
   }
 
   private long user(HttpServletRequest request) {
