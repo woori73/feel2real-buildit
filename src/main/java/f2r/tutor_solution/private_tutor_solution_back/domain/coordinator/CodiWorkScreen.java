@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.coordinator;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.config.KstTime;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.billing.CodiDemoTuition;
@@ -82,6 +83,7 @@ class CodiWorkScreen {
     }
   }
 
+  @EachServer
   @Scheduled(fixedDelay = 60000)
   void expire() {
     synchronized (latest) {

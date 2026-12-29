@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -87,6 +88,7 @@ final class CodiPhoneSession {
     live.computeIfPresent(id, (key, run) -> run.owner == owner ? null : run);
   }
 
+  @EachServer
   @Scheduled(fixedDelay = 60000)
   void expire() {
     live.values().removeIf(run -> !run.expires.isAfter(clock.instant()));

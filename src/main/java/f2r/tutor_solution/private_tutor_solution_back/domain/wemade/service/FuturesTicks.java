@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -73,6 +74,7 @@ class FuturesTicks {
         } catch(java.time.DateTimeException e){return null;}
     }
 
+    @EachServer
     @Scheduled(cron="5 * 8-16 * * MON-FRI",zone="Asia/Seoul")
     public void everyMinute(){save();}
 

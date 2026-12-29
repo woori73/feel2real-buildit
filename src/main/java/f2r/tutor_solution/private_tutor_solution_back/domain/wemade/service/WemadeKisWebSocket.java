@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.wemade.service;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.ServerLead;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -21,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 /**
@@ -90,6 +92,8 @@ public class WemadeKisWebSocket {
     private final ObjectMapper objectMapper;
     private final LongSupplier clock;
     private final FuturesTicks futures;
+    /** 같은 키로 두 서버가 붙으면 한쪽이 끊기므로 맡은 서버만 연결한다. */
+    private BooleanSupplier leading = () -> true;
 
     private volatile String approvalKey;
     private volatile long approvalKeyIssuedAt;
@@ -109,8 +113,9 @@ public class WemadeKisWebSocket {
     private final Map<String, Map<String, Object>> latestMemberByEx = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
-    public WemadeKisWebSocket(WemadeKisClient kisClient, ObjectMapper objectMapper, FuturesTicks futures) {
+    public WemadeKisWebSocket(WemadeKisClient kisClient, ObjectMapper objectMapper, FuturesTicks futures, ServerLead lead) {
         this(kisClient, objectMapper, futures, System::currentTimeMillis);
+        this.leading = lead::isLeading;
     }
 
     /** 테스트용: 시계를 주입한다. */
@@ -177,6 +182,10 @@ public class WemadeKisWebSocket {
         while (running.get() && enabled.get()) {
             boolean stable = false;
             try {
+                if (!leading.getAsBoolean()) {
+                    Thread.sleep(5_000);
+                    continue;
+                }
                 if (!isMarketHours()) {
                     // 장 시간 외에는 대기 (NXT 애프터 20:00까지 커버)
                     Thread.sleep(60_000);

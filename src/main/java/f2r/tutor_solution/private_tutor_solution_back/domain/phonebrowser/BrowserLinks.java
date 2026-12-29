@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PortalLink;
 import f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PortalProtocol;
 import java.io.IOException;
@@ -101,6 +102,7 @@ public class BrowserLinks {
   }
 
   /** 30초마다 ping: 끊긴 연결을 일찍 알아챈다. */
+  @EachServer
   @Scheduled(fixedDelayString = "${codi.browser.ping-ms:30000}")
   void ping() {
     links.forEach((user, current) -> {

@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.helper;
 
+import f2r.tutor_solution.private_tutor_solution_back.infrastructure.lead.EachServer;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.InputStream;
@@ -107,6 +108,7 @@ public class HelperDownloads {
   }
 
   /** 서버가 뜬 뒤 잠시 있다가, 그 뒤로 5분마다 「받을 때인가」만 본다(대부분 아무 일도 하지 않음). */
+  @EachServer
   @Scheduled(initialDelayString = "${codi.phone-portal.helper-download.initial-delay-ms:20000}", fixedDelay = 300_000)
   void tick() {
     kick();
