@@ -151,6 +151,18 @@ class FuturesPaperTest {
         }
         return out;
     }
+    @Test
+    void 시가를_넘어선_쪽만_따라가는_규칙은_아직_시가_안쪽인_돌파를_넘긴다() {
+        // given 시가 100.5에서 시작해 100 언저리에 머물다 100.3으로 뚫었지만 아직 시가 아래다
+        var bars=new ArrayList<>(flatThen(100.3,100.35,100.4,100.35,100.3));
+        bars.set(0,new Minute(LocalTime.of(8,45),100.5,100.5,100,100));
+        // when
+        var all=FuturesPaper.runAll(rule(BOLL),bars,List.of(),null,List.of(),null);
+        var open=FuturesPaper.runAll(rule(BOLL+",\"openSide\":true"),bars,List.of(),null,List.of(),null);
+        // then
+        assertThat(all).anyMatch(t->t.side()==1);
+        assertThat(open).noneMatch(t->t.side()==1);
+    }
     private static final String BOLL="\"type\":\"BOLL\",\"step\":1,\"lookback\":5,\"lean\":1.5,\"range\":2,\"side\":1,\"stop\":3,\"hold\":60";
 
     @Test

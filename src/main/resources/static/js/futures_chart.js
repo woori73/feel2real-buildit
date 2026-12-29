@@ -1,0 +1,80 @@
+(function () {
+  'use strict';
+  const M = window.FuturesChartMath, L = window.LightweightCharts, STEPS = [1, 3, 5, 10, 30, 60], KEY = 'f2r.futures.step';
+  const $ = id => document.getElementById(id);
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  let data = null, step = Number(localStorage.getItem(KEY)) || 5, chart = null, parts = null, first = true;
+  if (!STEPS.includes(step)) step = 5;
+
+  // 시각은 한국 시각 그대로 보이도록 날짜와 분을 UTC 초로 적는다.
+  function stamp(day, minute) {
+    const [h, m] = day.start.split(':').map(Number);
+    return Date.parse(day.date + 'T00:00:00Z') / 1000 + (h * 60 + m + minute) * 60;
+  }
+  function two(n) { return String(n).padStart(2, '0'); }
+  function clock(sec) { const d = new Date(sec * 1000); return two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()); }
+  function dayText(sec) { const d = new Date(sec * 1000); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); }
+
+  function build() {
+    chart = L.createChart($('fcChart'), {
+      autoSize: true,
+      layout: { background: { color: css('--card') }, textColor: css('--soft'), fontSize: 13, attributionLogo: true },
+      grid: { vertLines: { visible: false }, horzLines: { color: css('--line') } },
+      rightPriceScale: { borderVisible: false }, crosshair: { mode: 0 },
+      localization: { timeFormatter: t => dayText(t) + ' ' + clock(t), priceFormatter: p => p.toFixed(2) },
+      timeScale: { borderVisible: false, timeVisible: true, rightOffset: 3, tickMarkFormatter: (t, kind) => kind < 3 ? dayText(t) : clock(t) }
+    });
+    const line = (color, width, style) => chart.addSeries(L.LineSeries, { color, lineWidth: width, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    parts = {
+      up: line(css('--band'), 2), mid: line(css('--mid'), 1, 2), down: line(css('--band'), 2),
+      price: chart.addSeries(L.CandlestickSeries, { upColor: css('--rise'), borderUpColor: css('--rise'), wickUpColor: css('--rise'), downColor: css('--fall'), borderDownColor: css('--fall'), wickDownColor: css('--fall') })
+    };
+    parts.marks = L.createSeriesMarkers(parts.price, []);
+  }
+
+  function draw() {
+    const all = {};
+    for (const s of STEPS) all[s] = M.bands(M.candles(data.days, s, !data.live));
+    const list = all[step], time = c => stamp(data.days[c.day], c.from), today = data.days[data.days.length - 1];
+    if (!chart) build();
+    parts.price.setData(list.map(c => ({ time: time(c), open: c.open, high: c.high, low: c.low, close: c.close })));
+    for (const k of ['up', 'mid', 'down']) parts[k].setData(list.filter(c => c[k] !== undefined).map(c => ({ time: time(c), value: c[k] })));
+    parts.marks.setMarkers(M.breaks(list).map(b => ({ time: time(list[b.at]), position: b.side > 0 ? 'aboveBar' : 'belowBar', shape: 'circle', size: 0.7, color: css(b.side > 0 ? '--rise' : '--fall') })));
+    const open = today.bars[0][1], last = today.bars[today.bars.length - 1][4];
+    if (parts.open) parts.price.removePriceLine(parts.open);
+    parts.open = parts.price.createPriceLine({ price: open, color: css('--soft'), lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: '시가' });
+    if (first) { first = false; chart.timeScale().setVisibleLogicalRange({ from: list.length - Math.min(90, Math.max(40, $('fcChart').clientWidth / 8)), to: list.length + 2 }); }
+
+    $('fcSteps').replaceChildren(...STEPS.map(s => {
+      const st = M.state(all[s]), b = document.createElement('button');
+      b.type = 'button'; b.className = 'fc-step' + (st.side > 0 ? ' is-up' : st.side < 0 ? ' is-down' : '') + (st.out ? ' is-out' : '');
+      b.setAttribute('aria-pressed', String(s === step));
+      const name = document.createElement('b'), text = document.createElement('span');
+      name.textContent = s + '분'; text.textContent = st.text; b.append(name, text);
+      b.onclick = () => { step = s; localStorage.setItem(KEY, s); first = true; draw(); };
+      return b;
+    }));
+    $('fcPrice').textContent = last.toFixed(2);
+    const gap = last - open;
+    $('fcGap').textContent = '시가보다 ' + (gap > 0 ? '+' : gap < 0 ? '−' : '') + Math.abs(gap).toFixed(2);
+    $('fcGap').className = gap > 0 ? 'is-up' : gap < 0 ? 'is-down' : '';
+    $('fcWhen').textContent = dayText(stamp(today, 0)) + ' ' + clock(stamp(today, today.bars[today.bars.length - 1][0] + 1)) + (data.live ? ' 기준' : ' 마감');
+    $('fcTell').replaceChildren(...M.explain(all, open).map(t => { const p = document.createElement('p'); p.textContent = t; return p; }));
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/admin/futures/chart', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!r.ok) throw new Error();
+      const next = await r.json();
+      if (!next.days.length) { $('fcNote').textContent = '아직 받은 시세가 없어요.'; $('fcNote').hidden = false; return; }
+      data = next; $('fcNote').hidden = true; $('fcBody').hidden = false; draw();
+    } catch (e) {
+      $('fcNote').textContent = '시세를 불러오지 못했어요. 잠시 뒤 다시 불러올게요.'; $('fcNote').hidden = false;
+    }
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!data) return; if (chart) chart.remove(); chart = null; first = true; draw(); });
+  load();
+  setInterval(() => { if (!document.hidden && (!data || data.live)) load(); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+})();

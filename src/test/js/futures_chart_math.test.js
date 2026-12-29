@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const M = require('../../main/resources/static/js/futures_chart_math.js');
+
+const flat = (n, at = 0) => Array.from({ length: n }, (_, i) => { const c = 100 + ((i + at) % 2) * 0.1; return [i, c, c, c, c]; });
+
+test('개장 시각부터 묶고 날이 바뀌면 새 봉을 시작한다', () => {
+  // given 첫날 7분, 둘째 날 6분
+  const days = [{ bars: [[0, 1, 2, 0.5, 1.5], [1, 1.5, 3, 1, 2], ...[2, 3, 4, 5, 6].map(m => [m, 2, 2, 2, 2])] }, { bars: [0, 1, 2, 3, 4, 5].map(m => [m, 5, 5, 5, 5]) }];
+  // when
+  const c = M.candles(days, 5, false);
+  // then
+  assert.deepEqual(c.map(x => [x.day, x.from]), [[0, 0], [0, 5], [1, 0], [1, 5]]);
+  assert.deepEqual([c[0].open, c[0].high, c[0].low, c[0].close], [1, 3, 0.5, 2]);
+  assert.deepEqual(c.map(x => x.done), [true, true, true, false]);
+  assert.equal(M.candles(days, 5, true)[3].done, true);
+});
+
+test('스무 봉이 차야 밴드가 생기고 평균에서 표준편차 두 배 떨어진다', () => {
+  // given / when
+  const c = M.bands(M.candles([{ bars: flat(20) }], 1, true));
+  // then
+  assert.equal(c[18].mid, undefined);
+  assert.ok(Math.abs(c[19].mid - 100.05) < 1e-9);
+  assert.ok(Math.abs(c[19].up - 100.15) < 1e-9);
+  assert.ok(Math.abs(c[19].down - 99.95) < 1e-9);
+});
+
+test('끝난 봉이 처음 밖으로 나간 자리만 표시하고 만들어지는 봉은 표시하지 않는다', () => {
+  // given 마지막 두 봉이 크게 오른다
+  const bars = [...flat(30), [30, 100, 103, 100, 103], [31, 103, 106, 103, 106]];
+  // when
+  const list = M.bands(M.candles([{ bars }], 1, true)), growing = M.bands(M.candles([{ bars: bars.slice(0, 31) }], 2, false));
+  // then
+  assert.deepEqual(M.breaks(list), [{ at: 30, side: 1 }]);
+  assert.equal(M.breaks(growing).length, 0);
+  assert.equal(M.state(list).text, '윗선 밖');
+});
+
+test('설명은 상태만 말하고 사고팔라고 하지 않는다', () => {
+  // given
+  const days = [{ bars: [...flat(300), [300, 100, 104, 100, 104]] }], all = {};
+  for (const s of [1, 3, 5]) all[s] = M.bands(M.candles(days, s, false));
+  // when
+  const text = M.explain(all, 100).join(' ');
+  // then
+  assert.match(text, /모든 봉이 가운데선 위/);
+  assert.match(text, /5분봉이 윗선 위로 나가/);
+  assert.match(text, /아직 끝나지 않아/);
+  assert.match(text, /시가보다 위/);
+  assert.doesNotMatch(text, /사세요|파세요|매수|매도/);
+});

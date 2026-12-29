@@ -19,7 +19,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 아침 자동 모의 매매(원장 지시 2026-12-29 「주문까지 자동으로」의 첫 단계). 서버가 시세를 지켜보다 신호, 진입, 손절, 목표, 시간 청산까지 스스로 한다.
+ * 아침 갭 자동 모의 매매(원장 지시 2026-12-29 「주문까지 자동으로」의 첫 단계). 서버가 시세를 지켜보다 신호, 진입, 손절, 목표, 시간 청산까지 스스로 한다.
  * 실제 호가로 계산만 하고 증권사로 주문을 보내는 코드는 없다. 하루 한 번, 한 계약이다.
  */
 @Component
@@ -68,7 +68,7 @@ class FuturesAuto {
         return day;
     }
 
-    List<Map<String,Object>> recent(){return db.queryForList("SELECT * FROM futures_auto_trades ORDER BY trade_date DESC LIMIT 30");}
+    List<Map<String,Object>> recent(){return db.queryForList("SELECT * FROM futures_auto_trades ORDER BY trade_date DESC,rule_id,seq LIMIT 60");}
 
     /** 하루의 진행. step은 1초마다 부르고, 할 일이 남았으면 true. */
     final class Day {

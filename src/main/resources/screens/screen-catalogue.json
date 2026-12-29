@@ -1060,6 +1060,29 @@
    ]
   },
   {
+   "id": "admin-futures-chart",
+   "path": "/admin/futures/chart",
+   "name": "볼밴 차트",
+   "purpose": "코스피200 선물의 볼린저밴드를 1분부터 60분까지 여섯 가지 봉으로 봅니다.",
+   "actions": [
+    "봉 바꾸기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "other",
+   "keywords": [
+    "볼밴 차트",
+    "볼린저밴드",
+    "선물 차트"
+   ],
+   "related": [],
+   "steps": [
+    "선물 기록 화면을 엽니다.",
+    "「차트 열기」를 누릅니다."
+   ]
+  },
+  {
    "id": "admin-charges",
    "path": "/admin/charges",
    "name": "회원 충전",
