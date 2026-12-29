@@ -455,19 +455,17 @@ class TestPrepFlowMySqlIntegrationTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"TP-SAT-FULL-01", "TP-SAT-FULL-02", "TP-SAT-FULL-03", "TP-SAT-FULL-04"})
-  @DisplayName("given SAT 실전 회차, when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 모든 문항에 해설란 자료가 있다")
+  @DisplayName("given SAT 실전 회차, when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 한국어 해설은 1~2회만 풀면서, 해설 화면에서는 모든 회차에 나온다")
   void satFull_allCorrect(String code) throws Exception {
     // given
     JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
         .contentType(MediaType.APPLICATION_JSON)
         .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
+    boolean helpInRun = code.endsWith("01") || code.endsWith("02");
     List<String> sections = new ArrayList<>();
     view.get("questions").forEach(qn -> {
       sections.add(qn.get("section").asText());
-      JsonNode help;
-      try { help = objectMapper.readTree(qn.get("koHelpJson").asText()); } catch (Exception e) { throw new AssertionError(e); }
-      assertThat(help.get("solution").asText()).as("풀이").isNotBlank();
-      assertThat(help.get("strategy").asText()).as("전략").isNotBlank();
+      assertThat(qn.get("koHelpJson").isNull()).as("풀이 중 해설").isEqualTo(!helpInRun);
     });
     // when — 정답 키(주관식은 첫 허용 답)로 제출
     List<Map<String, Object>> answers = new ArrayList<>();
@@ -484,6 +482,12 @@ class TestPrepFlowMySqlIntegrationTest {
     assertThat(sections.stream().filter("RW"::equals).count()).isEqualTo(54);
     assertThat(sections.stream().filter("MATH"::equals).count()).isEqualTo(44);
     assertThat(card.get("totalScaled").asInt()).isEqualTo(1600);
+    JsonNode review = json(mockMvc.perform(get(API + "/attempts/" + view.get("attemptId").asLong() + "/review").cookie(full(OWNER_ID))).andReturn());
+    assertThat(review.get("items")).hasSize(98).allSatisfy(item -> {
+      JsonNode help = objectMapper.readTree(item.get("koHelpJson").asText());
+      assertThat(help.get("solution").asText()).as("풀이").isNotBlank();
+      assertThat(help.get("strategy").asText()).as("전략").isNotBlank();
+    });
   }
 
   @ParameterizedTest
@@ -1094,6 +1098,36 @@ class TestPrepFlowMySqlIntegrationTest {
         }
       }
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-AP-MICRO-01", "TP-AP-MACRO-01"})
+  @DisplayName("given AP 경제 세트, when 문항을 조회하면 객관식 60(보기 5개)과 서술형 3(10·5·5점)이 있고 해설은 오답 보기마다 이유를 갖춘다")
+  void apEconSet_hasFormatAndExplanations(String code) throws Exception {
+    // given / when
+    List<Map<String, Object>> rows = jdbc.queryForList(
+        "SELECT q.order_no, q.section, q.prompt, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
+            + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no", code);
+    // then
+    assertThat(rows).hasSize(63);
+    List<Integer> points = new java.util.ArrayList<>();
+    for (Map<String, Object> row : rows) {
+      String where = code + " " + row.get("order_no");
+      String explanation = (String) row.get("explanation");
+      if ("ESSAY".equals(row.get("section"))) {
+        assertThat((String) row.get("prompt")).as(where).startsWith("(a)");
+        points.add((int) explanation.lines().filter(l -> l.contains(" [1점] ")).count());
+        continue;
+      }
+      String key = (String) row.get("answer_key");
+      assertThat(objectMapper.readTree((String) row.get("choices_json")).size()).as(where).isEqualTo(5);
+      assertThat(explanation).as(where).startsWith("정답 (" + key + ")").contains("\n근거: ", "\n풀이: ", "\n[어휘] ");
+      String wrong = explanation.substring(explanation.indexOf("오답 풀이"));
+      for (String letter : List.of("A", "B", "C", "D", "E")) {
+        if (!letter.equals(key)) assertThat(wrong).as(where).contains("\n(" + letter + ") ");
+      }
+    }
+    assertThat(points).containsExactly(10, 5, 5);
   }
 
   @Test

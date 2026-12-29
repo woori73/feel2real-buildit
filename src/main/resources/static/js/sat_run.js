@@ -77,6 +77,9 @@
   let warned = {};
   let calc = null;
   let helpUsedFinal = null;
+  let enOnly = false;     // 실전 3회부터는 실제 시험처럼 영어만
+  const both = (en, ko) => enOnly ? en : en + ko;
+  let helpOn = false;     // 한글 해설 버튼을 보일지(1~2회·미니 세트). 3회부터는 서버가 해설을 보내지 않는다.
   let wakeLock = null;
   let wakeWanted = false;
   const $ = id => document.getElementById(id);
@@ -174,6 +177,10 @@
     if (attempt.status === 'SUBMITTED') { location.href = TP.reviewUrl(attempt.attemptId); return; }
     if (attempt.kind !== 'SAT') { location.href = TP.runUrl(attempt.kind, attempt.attemptId); return; }
 
+    helpOn = attempt.questions.some(q => q.koHelpJson);
+    enOnly = TP.isEnglishOnlyRun(attempt.examCode);
+    document.body.classList.toggle('en-only', enOnly);
+    if (enOnly) document.querySelector('.sat-banner').textContent = 'F2R PRACTICE TEST';
     modules = buildModules(attempt.questions);
     attempt.questions.forEach(q => { answers[q.questionId] = attempt.savedAnswers[q.questionId] || null; });
     serverDeadline = Date.now() + attempt.remainingSec * 1000;
@@ -223,11 +230,11 @@
     if (left <= WARN_SEC && left > 0 && !warned[st.mi]) {
       warned[st.mi] = true;
       if (st.timerHidden) { st.timerHidden = false; saveState(); renderTimerVisibility(); }
-      toast('5 minutes remain in this module. / 이 모듈의 남은 시간은 5분입니다.');
+      toast(both('5 minutes remain in this module.', ' / 이 모듈의 남은 시간은 5분입니다.'));
     }
     if (left <= 0) {
       if (st.mi < modules.length - 1 && Date.now() < serverDeadline) {
-        toast('Time is up for this module. Moving to the next module. / 모듈 시간이 끝나 다음 모듈로 넘어갑니다.');
+        toast(both('Time is up for this module. Moving to the next module.', ' / 모듈 시간이 끝나 다음 모듈로 넘어갑니다.'));
         goNextModule();
       } else {
         doSubmit(true);
@@ -245,7 +252,7 @@
   function renderAll() {
     closePopovers();
     const m = mod();
-    $('sat-title').textContent = view === 'break' ? 'Break · 쉬는 시간' : moduleTitle(m);
+    $('sat-title').textContent = view === 'break' ? both('Break', ' · 쉬는 시간') : moduleTitle(m);
     $('btn-dir').hidden = view === 'break';
     $('dir-body').innerHTML = DIRECTIONS[m.section] || '';
     renderTools();
@@ -291,6 +298,7 @@
 
   // 문항마다 보이는 해설 버튼. 누르면 오른쪽 해설란이 열리고 모듈 시간이 멈춘다.
   function helpButtonHtml() {
+    if (!helpOn) return '';
     const open = !$('help-panel').hidden;
     return '<button type="button" class="sat-help-btn' + (open ? ' on' : '') + '" id="btn-help" aria-expanded="' + open + '" title="Ctrl+Alt+E">'
       + ICON.help + '<b>' + (open ? '해설 닫고 계속 풀기' : '한글 해설 · 풀이 전략 보기') + '</b>'
@@ -357,7 +365,7 @@
   function wireQuestion(q) {
     const main = $('sat-main');
     $('btn-mark').addEventListener('click', toggleMark);
-    $('btn-help').addEventListener('click', () => toggleHelp());
+    if (helpOn) $('btn-help').addEventListener('click', () => toggleHelp());
     if ($('btn-abc')) $('btn-abc').addEventListener('click', toggleElimMode);
     main.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => pick(b.dataset.pick)));
     main.querySelectorAll('[data-strike]').forEach(b => b.addEventListener('click', () => strike(b.dataset.strike)));
@@ -490,8 +498,8 @@
       + '<p class="sat-intro-sub">Section ' + m.sectionNo + ' · Module ' + m.moduleNo + ' · ' + m.questions.length + ' questions · ' + Math.round(m.seconds / 60) + ' minutes'
       + '<span class="ko">모듈 ' + modules.length + '개 중 ' + (m.index + 1) + '번째 · 문항 ' + m.questions.length + '개 · ' + Math.round(m.seconds / 60) + '분</span></p>'
       + '<div class="sat-intro-box">' + (DIRECTIONS[m.section] || '') + '</div>'
-      + '<div class="sat-intro-tips"><b>한글 해설 · 풀이 전략</b> — 문항마다 문제 바로 위에 있는 주황색 버튼을 누르면 시간이 멈추고 한글 해석·영어 어휘·풀이 설명·풀이 전략이 나옵니다. 해설을 본 문항은 결과에 따로 표시됩니다.' + (m.section === 'RW' ? '<br><b>형광펜·메모</b> — 지문이나 질문의 글자를 드래그하면 색·밑줄·메모 도구가 나옵니다.' : '') + '</div>'
-      + '<button type="button" class="sat-btn sat-begin" id="btn-begin">Begin · 시작</button></div>';
+      + (helpOn ? '<div class="sat-intro-tips"><b>한글 해설 · 풀이 전략</b> — 문항마다 문제 바로 위에 있는 주황색 버튼을 누르면 시간이 멈추고 한글 해석·영어 어휘·풀이 설명·풀이 전략이 나옵니다. 해설을 본 문항은 결과에 따로 표시됩니다.' + (m.section === 'RW' ? '<br><b>형광펜·메모</b> — 지문이나 질문의 글자를 드래그하면 색·밑줄·메모 도구가 나옵니다.' : '') + '</div>' : '')
+      + '<button type="button" class="sat-btn sat-begin" id="btn-begin">' + both('Begin', ' · 시작') + '</button></div>';
     $('btn-begin').addEventListener('click', beginModule);
   }
   function renderBreak() {
@@ -501,7 +509,7 @@
       + '<div class="sat-break-clock" id="break-clock">' + fmt(BREAK_SEC) + '</div>'
       + '<p>You can take a break of up to 10 minutes before ' + TP.esc(SECTION_NAME[next.section] || next.section) + '. Select <b>Resume Testing</b> when you are ready.</p>'
       + '<p class="ko">' + TP.esc(SECTION_NAME[next.section] || next.section) + ' 영역 전에 최대 10분 쉴 수 있습니다. 준비되면 다시 시작을 누르세요. 시간이 다 되면 자동으로 넘어갑니다.</p>'
-      + '<button type="button" class="sat-btn" id="btn-resume">Resume Testing · 다시 시작</button></div>';
+      + '<button type="button" class="sat-btn" id="btn-resume">' + both('Resume Testing', ' · 다시 시작') + '</button></div>';
     $('btn-resume').addEventListener('click', endBreak);
     tick();
   }
@@ -726,7 +734,7 @@
     try { return JSON.parse(q.koHelpJson); } catch (e) { return null; }
   }
   function toggleHelp(force) {
-    if (view !== 'question' && force !== false) return;
+    if ((!helpOn || view !== 'question') && force !== false) return;
     const panel = $('help-panel');
     const open = force === undefined ? panel.hidden : force;
     if (open === !panel.hidden) return;
@@ -829,7 +837,7 @@
   }
   function showShortcuts() {
     modal('Keyboard shortcuts', '<table class="sat-table sat-keys"><thead><tr><th>Action</th><th>Keys</th></tr></thead><tbody>'
-      + SHORTCUTS.map(r => '<tr><td>' + TP.esc(r[0]) + '</td><td><kbd>' + TP.esc(r[1]) + '</kbd></td></tr>').join('') + '</tbody></table>'
+      + SHORTCUTS.filter(r => helpOn || !r[0].startsWith('해설')).map(r => '<tr><td>' + TP.esc(r[0]) + '</td><td><kbd>' + TP.esc(r[1]) + '</kbd></td></tr>').join('') + '</tbody></table>'
       + '<p class="ko">Mac에서는 Ctrl 대신 Control, Alt 대신 Option 키를 씁니다.</p>', [{ label: 'Close' }]);
   }
   function exitTest() {

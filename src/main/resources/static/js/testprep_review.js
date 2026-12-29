@@ -18,7 +18,7 @@
         next = await load();
         next.items.forEach((it, i) => {
           const was = rv.items[i] && rv.items[i].ai, slot = it.ai && box.querySelector('[data-ai="' + it.questionId + '"]');
-          if (slot && (!was || was.status !== it.ai.status)) slot.innerHTML = aiHtml(it);
+          if (slot && (!was || was.status !== it.ai.status)) { slot.innerHTML = aiHtml(it); if (TP.isCalc(it.taskType)) TP.typeset(slot); }
         });
         drawBands(next);
       } catch (e) { /* 잠깐 끊긴 것이면 다음 번에 다시 읽는다 */ }
@@ -72,16 +72,6 @@
     const rich = t => isSat ? '<div class="sat-prompt sat-review-rich">' + SATRich.render(t) + '</div>' : TP.esc(t);
     const richInline = t => isSat ? SATRich.inline(t) : TP.esc(t);
     const SEC = { RW: 'Reading and Writing', MATH: 'Math' };
-    const koHelpHtml = raw => {
-      let h = null;
-      try { h = raw ? JSON.parse(raw) : null; } catch (e) { h = null; }
-      if (!h) return '';
-      return '<details class="rv-kohelp"><summary>한글 해설 보기 (' + TP.esc(h.translationTitle || '해석') + ' · 어휘 · 풀이 · 전략)</summary>'
-        + (h.translation ? '<h4>' + TP.esc(h.translationTitle || '한글 해석') + '</h4>' + SATRich.render(h.translation) : '')
-        + '<h4>영어 어휘</h4><table class="help-vocab"><tbody>' + (h.vocab || []).map(v => '<tr><th>' + TP.esc(v[0]) + '</th><td>' + TP.esc(v[1]) + '</td></tr>').join('') + '</tbody></table>'
-        + '<h4>풀이 설명</h4>' + SATRich.render(h.solution || '')
-        + '<h4>풀이 전략</h4>' + SATRich.render(h.strategy || '') + '</details>';
-    };
     if ((rv.kind === 'SAT' || rv.kind === 'AP') && TP.markNav) TP.markNav(document, TP.navHref(rv.kind));
     if (isSat) {
       // 오답만 다시 풀기(부분 응시)는 추정 점수가 없다(totalScaled = null) → 점수 자리에 정답 수를 보여 준다.
@@ -107,7 +97,7 @@
       // 예비고1 모의고사: 맞힌 문항 수만(토플 밴드 칸·문구 없음).
       document.getElementById('rv-score').innerHTML = TP.preHighScoreHtml(rv);
     } else drawBands(rv);
-    function drawBands(rv) { document.getElementById('rv-score').innerHTML = rv.kind === 'AP' ? TP.apScoreHtml(rv) :
+    function drawBands(rv) { document.getElementById('rv-score').innerHTML = rv.kind === 'AP' ? TP.apScoreHtml(rv, rv.items.some(i => TP.isFrq(i.taskType))) :
       '<div class="stat-row">'
       + '<div class="stat"><b>' + (rv.overallBand != null ? rv.overallBand : '—') + '</b><span>overall band (internal)<span class="ko">종합 밴드(내부)</span></span></div>'
       + '<div class="stat"><b>' + (rv.accuracy != null ? rv.accuracy + '%' : '—') + '</b><span>auto-score accuracy<span class="ko">자동 채점 정답률</span></span></div>'
@@ -160,20 +150,20 @@
         answerHtml = '<p style="margin:6px 0"><strong>Your answer:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">입력한 답: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
           + '<p style="margin:6px 0"><strong>Accepted answers:</strong> ' + TP.esc((it.correctAnswer || '—').split('|').join(' or ')) + '<span class="ko">정답으로 인정하는 답</span></p>';
       } else {
-        answerHtml = blank(it) ? '' : '<p style="margin:8px 0 2px"><strong>내 답</strong></p><div class="q-body" data-own>' + TP.esc(it.yourAnswer) + '</div>';
+        answerHtml = blank(it) ? '' : '<p style="margin:8px 0 2px"><strong>내 답</strong></p>' + (TP.isFrq(it.taskType) ? window.TPFrq.viewHtml(it.yourAnswer) : '<div class="q-body" data-own>' + TP.esc(it.yourAnswer) + '</div>');
       }
       return `<div class="q-card review-item ${it.autoScore ? (it.isCorrect ? 'correct' : 'wrong') : ''}" data-qid="${TP.esc(it.questionId)}" data-order="${TP.esc(it.orderNo)}">
         <div class="q-type">${isToeic || rv.kind === 'AP' ? TP.esc(TP.questionLabel(it, idx)) : TP.esc(isSat ? (SEC[it.section] || it.section) : it.section) + ' · ' + TP.esc(isSat ? (it.taskType === 'SAT_MATH_SPR' ? 'Student-produced response' : 'Multiple choice') : it.taskType.replace(/_/g, ' ')) + ' · Q' + (idx + 1)}</div>
         ${isSat && it.bodyText ? rich(it.bodyText) : ''}
-        ${withBody && isToeic && it.bodyText ? bodyHtml(it) : ''}
-        <div class="q-prompt"${TP.isEssay(it.taskType) ? ' style="white-space:pre-line"' : ''}>${isSat ? rich(it.prompt) : TP.promptHtml(it.prompt)}</div>
-        ${withBody && !isSat && !isToeic && it.bodyText ? bodyHtml(it) : ''}
+        ${withBody && (isToeic || TP.isFrq(it.taskType)) && it.bodyText ? bodyHtml(it) : ''}
+        <div class="q-prompt"${TP.isEssay(it.taskType) || TP.isFrq(it.taskType) ? ' style="white-space:pre-line"' : ''}>${isSat ? rich(it.prompt) : TP.promptHtml(it.prompt)}</div>
+        ${withBody && !isSat && !isToeic && !TP.isFrq(it.taskType) && it.bodyText ? bodyHtml(it) : ''}
         ${verdict} ${answerHtml}
         ${it.correctAnswer && it.choices.length ? '<p style="margin:8px 0 0;font-size:14px"><strong>Correct answer: ' + TP.esc(it.correctAnswer) + '</strong><span class="ko">정답: ' + TP.esc(it.correctAnswer) + '</span></p>' : ''}
         ${pickedHtml(it)}
         ${it.ai ? '<div data-ai="' + TP.esc(it.questionId) + '" data-task="' + TP.esc(it.taskType) + '">' + aiHtml(it) + '</div>' : ''}
-        ${it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.autoScore ? it.explanation : TP.withoutManualNote(it.explanation)) + '</p>' : ''}
-        ${isSat || (rv.kind === 'AP' && window.SATRich) ? koHelpHtml(it.koHelpJson) : ''}
+        ${it.explanation && TP.isFrq(it.taskType) ? '<div class="q-body frq-key">💡 ' + TP.richBody(it.explanation) + '</div>' : it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.autoScore ? it.explanation : TP.withoutManualNote(it.explanation)) + '</p>' : ''}
+        ${isSat || (rv.kind === 'AP' && window.SATRich) ? TP.koHelpHtml(it.koHelpJson) : ''}
       </div>`;
     };
     // 같은 지문·대본을 쓰는 이웃 문항(TP.groupQuestions)은 지문을 한 번만 보여 주고 그 아래에 문항별 답·해설을 둔다. SAT은 묶지 않는다.
@@ -198,6 +188,7 @@
       const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
       const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) TP.jumpTo(card); };
     ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
+    if (rv.items.some(i => TP.isCalc(i.taskType))) TP.typeset(box);
   }
   boot();
 })();

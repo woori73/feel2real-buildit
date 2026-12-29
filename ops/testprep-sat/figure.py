@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """문항의 figure(JSON 설명)를 시험지 모양 SVG로 그린다. 사용: python3 figure.py 묶음.json 저장폴더  (그림마다 qNN.svg)
-type 네 가지
+type 다섯 가지
  xy   {"type":"xy","x":[최소,최대,눈금],"y":[…],"xlabel":"","ylabel":"","items":[{"fn":"x**2-3","from":-2,"to":3},{"line":[[0,1],[4,5]]},{"points":[[1,2]]},{"label":[1,2,"P"]}]}
+      그 밖의 항목: {"path":[[x,y],…]} 이은 선, {"open":[[x,y]]} 빈 점, {"area":[[x,y],…]} 색칠한 영역, {"slope":"x-y","step":1} 기울기장. 선에 "solid":true면 늘 실선
  bar·line {"type":"bar","title":"","xlabel":"","ylabel":"","y":[0,최대,눈금],"categories":["2018"],"series":[{"name":"","values":[3]}]}
  dot  {"type":"dot","xlabel":"","x":[최소,최대,눈금],"counts":{"3":2}}
- geo  {"type":"geo","points":{"A":[0,0]},"names":["A"],"segments":[["A","B"]],"circles":[["O",5]],"right":[["A","B","C"]],"labels":[[1,2,"12"]]}  (right의 가운데가 직각)"""
+ geo  {"type":"geo","points":{"A":[0,0]},"names":["A"],"segments":[["A","B"]],"circles":[["O",5]],"right":[["A","B","C"]],"labels":[[1,2,"12"]]}  (right의 가운데가 직각)
+ econ {"type":"econ","title":"","xlabel":"Quantity","ylabel":"Price","curves":[{"points":[[10,90],[90,10]],"label":"D","smooth":false}],"guides":[{"at":[50,50],"x":"Q_1","y":"P_1"}],"dots":[[50,50,"E"]],"areas":[{"points":[[0,90],[0,50],[50,50]],"label":"A"}]}
+      좌표는 가로·세로 모두 0~100. 「Q_1」은 아래 첨자. 그래프 둘을 나란히 두려면 {"type":"econ","panels":[그래프, 그래프]}"""
 import ast, json, math, os, re, sys
 from html import escape
 
@@ -12,14 +15,14 @@ W, H, INK = 360, 280, "#1f2933"
 FILL = ["#4a5568", "#a0aec0", "#e2e8f0"]
 DASH = ["", "6 4", "2 3"]
 OPS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Name, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.Call)
-FN = {"sqrt": math.sqrt, "abs": abs, "sin": math.sin, "cos": math.cos, "pi": math.pi}
+FN = {"sqrt": math.sqrt, "abs": abs, "sin": math.sin, "cos": math.cos, "pi": math.pi, "exp": math.exp, "log": math.log}
 
-def function(src):
+def function(src, names=("x",)):
     tree = ast.parse(src, mode="eval")
     for n in ast.walk(tree):
-        if not isinstance(n, OPS) or (isinstance(n, ast.Name) and n.id not in (*FN, "x")): raise ValueError(f"쓸 수 없는 식 {src}")
+        if not isinstance(n, OPS) or (isinstance(n, ast.Name) and n.id not in (*FN, *names)): raise ValueError(f"쓸 수 없는 식 {src}")
     code = compile(tree, "fn", "eval")
-    return lambda x: eval(code, {"__builtins__": {}}, {**FN, "x": x})
+    return lambda *v: eval(code, {"__builtins__": {}}, {**FN, **dict(zip(names, v))})
 
 def num(v):
     return f"{v:g}".replace("-", "−")
@@ -49,7 +52,7 @@ def draw_xy(f):
     out = [seg((px(t), T), (px(t), B), .7, "#cbd5e0") for t in ticks(x0, x1, sx)] + [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0") for t in ticks(y0, y1, sy)]
     ax, ay = min(max(0, y0), y1), min(max(0, x0), x1)
     inside = x0 < 0 < x1 or y0 < 0 < y1
-    pts = [(px(x), py(y)) for it in f["items"] for x, y in it.get("points", [])]
+    pts = [(px(x), py(y)) for it in f["items"] for x, y in it.get("points", []) + it.get("open", [])]
     names = []
     for t in ticks(x0, x1, sx):
         if inside and abs(t) < 1e-9: continue
@@ -59,10 +62,11 @@ def draw_xy(f):
     names += [(px(ay) - 6, py(t) + 4, num(t), 11, "end", "") for t in ticks(y0, y1, sy) if not (inside and abs(t) < 1e-9)]
     if inside: names.append((px(ay) - 8, py(ax) + 13, "O", 11, "end", 'font-style="italic"'))
     halo = [text(*n[:5], n[5] + " " + HALO).replace(INK, "#fff") for n in names]
+    out += [f'<polygon points="{" ".join(f"{px(x):.1f},{py(y):.1f}" for x, y in it["area"])}" fill="#cbd5e0" stroke="none"/>' for it in f["items"] if "area" in it]
     out += halo + [seg((L, py(ax)), (R, py(ax)), 1.4), seg((px(ay), T), (px(ay), B), 1.4)]
     k, dots = 0, []
     for it in f["items"]:
-        dash = DASH[k % 3]
+        dash = "" if it.get("solid") else DASH[k % 3]
         if "fn" in it:
             fn, a, b, run = function(it["fn"]), it.get("from", x0), it.get("to", x1), []
             for i in range(241):
@@ -75,10 +79,22 @@ def draw_xy(f):
             k += 1
         elif "line" in it:
             out.append(seg(*[(px(x), py(y)) for x, y in it["line"]], 2, INK, dash)); k += 1
-        elif "points" in it:
-            for x, y in it["points"]:
+        elif "path" in it:
+            if not all(x0 - 1e-9 <= x <= x1 + 1e-9 and y0 - 1e-9 <= y <= y1 + 1e-9 for x, y in it["path"]): raise ValueError("path가 그림 밖")
+            out.append(poly([f"{px(x):.1f},{py(y):.1f}" for x, y in it["path"]], dash)); k += 1
+        elif "area" in it: pass
+        elif "slope" in it:
+            fn, step, r = function(it["slope"], ("x", "y")), it.get("step", 1), 6
+            for x in ticks(x0, x1, step):
+                for y in ticks(y0, y1, step):
+                    try: m = fn(x, y)
+                    except (ValueError, ZeroDivisionError): continue
+                    a = math.atan2(-m * (B - T) / (y1 - y0), (R - L) / (x1 - x0))
+                    out.append(seg((px(x) - r * math.cos(a), py(y) - r * math.sin(a)), (px(x) + r * math.cos(a), py(y) + r * math.sin(a)), 1.4))
+        elif "points" in it or "open" in it:
+            for x, y in it.get("points", []) + it.get("open", []):
                 if not (x0 <= x <= x1 and y0 <= y <= y1): raise ValueError(f"점 ({x}, {y})이 그림 밖")
-                dots.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK}"/>')
+                dots.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK if [x, y] in it.get('points', []) else '#fff'}" stroke="{INK}" stroke-width="{0 if [x, y] in it.get('points', []) else 1.6}"/>')
         elif "label" in it:
             x, y, s = it["label"]; out.append(text(px(x), py(y), s, 13))
         else: raise ValueError(f"모르는 항목 {it}")
@@ -156,8 +172,56 @@ def draw_geo(f):
     out.append(text(w / 2, h - 6, "Note: Figure not drawn to scale.", 11)) if f.get("not_to_scale") else None
     return wrap(out, round(max(w, 200)), round(h))
 
+def sub(s):
+    """「Q_1」의 밑줄 뒤 글자를 아래 첨자로."""
+    return re.sub(r"_(\w+)", r'<tspan dy="3" font-size="9">\1</tspan>', escape(str(s)))
+
+def label(x, y, s, anchor="middle", size=12):
+    return f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="{anchor}" fill="{INK}" {HALO}>{sub(s)}</text>'
+
+def smooth(points):
+    """점을 지나는 부드러운 곡선(Catmull-Rom)."""
+    p, out = [points[0], *points, points[-1]], []
+    for i in range(1, len(p) - 2):
+        for k in range(16):
+            t = k / 16
+            out.append(tuple(.5 * (2 * p[i][j] + (p[i + 1][j] - p[i - 1][j]) * t + (2 * p[i - 1][j] - 5 * p[i][j] + 4 * p[i + 1][j] - p[i + 2][j]) * t * t
+                                   + (3 * p[i][j] - p[i - 1][j] - 3 * p[i + 1][j] + p[i + 2][j]) * t ** 3) for j in (0, 1)))
+    return out + [tuple(points[-1])]
+
+def econ_panel(f, left):
+    L, R, T, B = left + 56, left + 320, 34, 250
+    def at(p):
+        if not (0 <= p[0] <= 100 and 0 <= p[1] <= 100): raise ValueError(f"좌표 {p}가 0~100 밖")
+        return L + p[0] / 100 * (R - L), B - p[1] / 100 * (B - T)
+    out, names = [], []
+    for a in f.get("areas", []):
+        pts = [at(p) for p in a["points"]]
+        if a.get("shade"): out.append('<polygon points="' + " ".join(f"{x:.1f},{y:.1f}" for x, y in pts) + '" fill="#d8dee6"/>')
+        if a.get("label"): names.append(label(sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts) + 4, a["label"]))
+    for g in f.get("guides", []):
+        x, y = at(g["at"])
+        if g.get("y"): out.append(seg((L, y), (x, y), 1, INK, "3 3")); names.append(label(L - 6, y + 4, g["y"], "end"))
+        if g.get("x"): out.append(seg((x, B), (x, y), 1, INK, "3 3")); names.append(label(x, B + 16, g["x"]))
+    for c in f["curves"]:
+        pts = [at(p) for p in c["points"]]
+        out.append(poly([f"{x:.1f},{y:.1f}" for x, y in (smooth(pts) if c.get("smooth") else pts)], DASH[c.get("dash", 0)]))
+        x, y = pts[-1]
+        if c.get("label"): names.append(label(x + 5, y + 4, c["label"], "start") if x < R - 6 or not y < T + 4 else label(x, y - 6, c["label"]))
+    for x, y, *s in f.get("dots", []):
+        X, Y = at((x, y)); out.append(f'<circle cx="{X:.1f}" cy="{Y:.1f}" r="3.2" fill="{INK}"/>')
+        if s: names.append(label(X + 8, Y - 7, s[0], "start"))
+    out += [seg((L, B), (R, B), 1.4), seg((L, T), (L, B), 1.4), *names, label((L + R) / 2, B + 36, f["xlabel"]), label(L - 6, B + 14, "0", "end", 11),
+            f'<text transform="translate({left + 14} {(T + B) / 2}) rotate(-90)" font-size="12" text-anchor="middle" fill="{INK}">{escape(f["ylabel"])}</text>']
+    if f.get("title"): out.append(text((L + R) / 2, 16, f["title"], 13, extra='font-weight="bold"'))
+    return out
+
+def draw_econ(f):
+    panels = f.get("panels") or [f]
+    return wrap([x for i, p in enumerate(panels) for x in econ_panel(p, 372 * i)], 372 * len(panels), 294)
+
 def svg(f):
-    return {"xy": draw_xy, "bar": draw_series, "line": draw_series, "dot": draw_dot, "geo": draw_geo}[f["type"]](f)
+    return {"econ": draw_econ, "xy": draw_xy, "bar": draw_series, "line": draw_series, "dot": draw_dot, "geo": draw_geo}[f["type"]](f)
 
 if __name__ == "__main__":
     os.makedirs(sys.argv[2], exist_ok=True)

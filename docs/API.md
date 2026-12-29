@@ -5335,7 +5335,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
   - 오답만 다시 풀기(응시 시작 때 `questionIds`를 보낸 부분 응시)는 SAT도 추정 점수를 내지 않는다(TOEIC과 같다): `sections[].scaled`·`scaleMax`, `totalScaled`·`totalMax`가 모두 `null`이고 `correct`·`autoCount`·`accuracy`만 채운다.
   - `AttemptSummary.correctCount`, `AttemptSummary.autoCount`(`GET /api/testprep/attempts`, 모든 종류): 영역별 맞힌 문항 수·자동 채점 문항 수의 합계. 제출 전(채점 기록 없음)에는 `null`. 내 점수 화면이 SAT 부분 응시에 `3 / 3 correct`로 쓴다(필드 추가, 기존 필드는 그대로).
   - `bandDisclaimer`: SAT은 `F2R internal score estimate — not an official College Board SAT score.`, 그 밖은 기존 ETS 문구.
-  - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`.
+  - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`. SAT·AP 실전(`TP-SAT-FULL-NN`, `TP-AP-과목-NN`)은 1~2회만 응시 응답에 담고 3회부터는 `null`이다. 복습 응답에는 모든 회차가 담긴다.
   - `tp_exams.time_limit_sec`은 서버 마감일 뿐이고, SAT 모듈 시간·쉬는 시간·해설 정지는 화면이 관리한다(서버 마감 뒤 제출은 기존처럼 `overtime`).
 
 ### AP 영어(언어와 작문) 실전 (`kind=AP`) — 설계 [docs/design/testprep-digital-sat.md](design/testprep-digital-sat.md) 11절
@@ -5344,6 +5344,8 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - 문항: `section` = `MC`(객관식 45)/`ESSAY`(에세이 3), `taskType` = `AP_LANG_READING`·`AP_LANG_WRITING`·`AP_LANG_SYNTHESIS`·`AP_LANG_RHETORICAL`·`AP_LANG_ARGUMENT`.
 - 에세이는 토플 쓰기와 같은 `ai` 필드로 채점 결과가 온다. AP는 `score` 0~6(논지 0~1 + 근거와 설명 0~4 + 깊이 0~1)이고 `why` 앞에 세 항목 점수가 적힌다. `rewrite`도 같다.
 - `totalScaled`/`totalMax`: 100점 추정(객관식 45 + 에세이 55). 에세이 채점이 끝나기 전에는 `null`. 1~5등급은 내지 않는다(`bandDisclaimer`에 공식 점수가 아님을 적는다).
+- AP 미시·거시경제(`TP-AP-MICRO-NN`·`TP-AP-MACRO-NN`, 7,800초): `MC` 60(`AP_MICRO_MC`·`AP_MACRO_MC`, 보기 5개) + `ESSAY` 3(`AP_MICRO_FRQ`·`AP_MACRO_FRQ`). 100점 추정은 객관식 67 + 서술형 33.
+- 서술형(`AP_*_FRQ`) 답: 글과 그림을 담은 JSON 글자 `{"frq":1,"text":"…","images":["data:image/png;base64,…"],"boards":[…]}`. 그림은 png·jpeg 6장까지, 답 하나 4,000,000자까지(글만이면 20,000자까지). `ai.points` = 항목별 `[{part, got(0·1), why}]`, `ai.score` = 맞은 항목 수, 만점 = 항목 수. `rewrite`는 없다.
 - 값: 객관식 45문항이 있는 회차 6,000포인트(첫 회는 회원에게 열려 있음).
 
 ### TOEIC 연습 (`/testprep/toeic`) — 설계 [docs/design/testprep-toeic.md](design/testprep-toeic.md)

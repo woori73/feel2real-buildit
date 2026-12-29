@@ -98,7 +98,8 @@ public class ToeflAiScores {
     long attemptId = view.attemptId(), questionId = item.questionId();
     try {
       String answer = answers.findByAttemptIdAndQuestionId(attemptId, questionId).orElseThrow().getAnswerText();
-      var g = grader.grade(item.taskType(), item.prompt(), item.bodyText(), answer);
+      var g = ApFrq.is(item.taskType()) ? grader.gradeFrq(item.taskType(), item.prompt(), item.bodyText(), item.explanation(), answer)
+          : grader.grade(item.taskType(), item.prompt(), item.bodyText(), answer);
       jdbc.update("UPDATE tp_ai_scores SET status='DONE',score=?,heard_text=?,feedback_json=?,updated_at=? WHERE attempt_id=? AND question_id=?",
           g.score(), g.heard(), JSON.writeValueAsString(g.feedback()), LocalDateTime.now(), attemptId, questionId);
       tx.executeWithoutResult(s -> updateBands(view));
@@ -132,16 +133,17 @@ public class ToeflAiScores {
 
   /** AP: 쓴 에세이가 모두 채점되면 객관식·에세이 환산 점수를 함께 낸다. 안 쓴 에세이는 0점. */
   static List<SectionScore> apScored(List<SectionScore> before, List<ReviewItem> items, Map<Long, Row> rows) {
-    int raw = 0, max = 0;
+    int raw = 0, max = 0, mcMax = ApScores.mcMax(null);
     for (ReviewItem i : items) {
       if (i.autoScore() || !ToeflRubric.scored(i.taskType())) continue;
-      max += ToeflRubric.max(i.taskType());
+      max += ApFrq.max(i.taskType(), i.explanation());
+      mcMax = ApScores.mcMax(i.taskType());
       if (!toScore(i)) continue;
       Row row = rows.get(i.questionId());
       if (row == null || row.score() == null) return before;
       raw += row.score();
     }
-    return ApScores.scaled(before, raw, max);
+    return ApScores.scaled(before, raw, max, mcMax);
   }
 
   private static SectionScore rescored(SectionScore s, List<ReviewItem> items, Map<Long, Row> rows) {
@@ -161,7 +163,7 @@ public class ToeflAiScores {
   /** 쓰기 답안을 고쳐 다시 냈을 때의 점수와 첨삭. 저장된 점수와 밴드는 바꾸지 않는다. view는 본인 응시인지 확인하고 읽은 해설이다. */
   public AiScore rewrite(ReviewView view, Long questionId, String text) {
     ReviewItem item = view.items().stream().filter(i -> i.questionId().equals(questionId) && handles(view.kind())
-        && ToeflRubric.scored(i.taskType()) && !ToeflRubric.spoken(i.taskType())).findFirst()
+        && ToeflRubric.scored(i.taskType()) && !ToeflRubric.spoken(i.taskType()) && !ApFrq.is(i.taskType())).findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "고쳐 쓸 수 있는 문항이 아닙니다."));
     if (text == null || text.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "고친 글을 적어 주세요.");
     if (text.length() > MAX_REWRITE) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "글이 너무 깁니다. 조금 줄여 주세요.");
@@ -188,7 +190,7 @@ public class ToeflAiScores {
     if (!"DONE".equals(row.status())) return new AiScore(row.status(), null, null, null, List.of(), List.of(), null);
     try {
       var f = JSON.readValue(row.feedback(), ToeflGrader.Feedback.class);
-      return new AiScore("DONE", row.score(), row.heard(), f.why(), f.good(), f.fix(), f.next());
+      return new AiScore("DONE", row.score(), row.heard(), f.why(), f.good(), f.fix(), f.next(), f.points());
     } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
       return new AiScore("DONE", row.score(), row.heard(), null, List.of(), List.of(), null);
     }

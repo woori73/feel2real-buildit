@@ -633,3 +633,36 @@ test('given 「__글__」이 있는 발문과 빈칸 「______」만 있는 발�
   assert.strictEqual(marked, 'Which version of sentence 7?<br><br><u>It leaves out &lt;time&gt;.</u>');
   assert.strictEqual(blank, 'The word ______ most nearly means\n______');
 });
+
+// ---------- 한국어 해설은 1~2회만 ----------
+
+const KO_HELP = JSON.stringify({ translation: '해석 글', vocab: [['idle', '노는']], solution: '풀이 글', strategy: '전략 글' });
+const apAttempt = (examCode, koHelpJson) => ({ attemptId: 5, examCode, kind: 'AP', status: 'IN_PROGRESS', title: 'AP', remainingSec: 7800, savedAnswers: {},
+  questions: [mc(1, null, { section: 'MC', taskType: 'AP_MICRO_MC', orderNo: 1, koHelpJson })] });
+
+test('given 시험 코드, when isEnglishOnlyRun을 부르면, then SAT·AP 실전 3회부터만 참이다', () => {
+  // given
+  const TP = loadTP();
+  // when / then
+  ['TP-SAT-FULL-03', 'TP-AP-LANG-04', 'TP-AP-CALCBC-10'].forEach(c => assert.strictEqual(TP.isEnglishOnlyRun(c), true, c));
+  ['TP-SAT-FULL-02', 'TP-AP-MICRO-01', 'TP-SAT-KO-01', 'TP-SAT-MINI-03', 'TP-TOEIC-RC-05', null].forEach(c => assert.strictEqual(TP.isEnglishOnlyRun(c), false, String(c)));
+});
+
+test('given 해설 자료, when koHelpHtml을 부르면, then 접힌 해석·어휘·풀이·전략이 나오고 자료가 없으면 빈 글이다', () => {
+  // given
+  const TP = loadTP();
+  // when
+  const html = TP.koHelpHtml(KO_HELP);
+  // then
+  ['<details class="rv-kohelp">', '해석 글', 'idle', '풀이 글', '전략 글'].forEach(t => assert.ok(html.includes(t), t));
+  assert.strictEqual(TP.koHelpHtml(null), '');
+});
+
+test('given AP 1회와 3회, when 응시 화면을 열면, then 1회에만 문항 아래에 한국어 해설이 있다', async () => {
+  // given / when
+  const first = await bootRun(apAttempt('TP-AP-MICRO-01', KO_HELP));
+  const third = await bootRun(apAttempt('TP-AP-MICRO-03', null));
+  // then
+  assert.ok(first.stage().includes('한글 해설 보기'));
+  assert.ok(!/[가-힣]/.test(third.stage()));
+});

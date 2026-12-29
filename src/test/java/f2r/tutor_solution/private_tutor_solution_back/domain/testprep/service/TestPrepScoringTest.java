@@ -278,4 +278,15 @@ class TestPrepScoringTest {
     assertThat(TestPrepService.isMultiChoiceCorrect("", key)).isFalse();
     assertThat(TestPrepService.isMultiChoiceCorrect(null, key)).isFalse();
   }
+
+  @Test
+  @DisplayName("given SAT·AP 실전 회차 when koreanHelpInRun then 1~2회와 회차가 아닌 세트만 한국어 해설을 보낸다")
+  void koreanHelpOnlyInFirstTwoRounds() {
+    // given / when / then
+    assertThat(List.of("TP-SAT-FULL-01", "TP-SAT-FULL-02", "TP-AP-LANG-02", "TP-AP-MICRO-01", "TP-SAT-KO-01", "TP-SAT-MINI-03", "TP-TOEIC-RC-05"))
+        .allMatch(TestPrepService::koreanHelpInRun);
+    assertThat(List.of("TP-SAT-FULL-03", "TP-SAT-FULL-10", "TP-AP-LANG-04", "TP-AP-CALCBC-03"))
+        .noneMatch(TestPrepService::koreanHelpInRun);
+    assertThat(TestPrepService.koreanHelpInRun(null)).isTrue();
+  }
 }

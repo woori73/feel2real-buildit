@@ -26,7 +26,7 @@
           <p>${TP.esc(e.subtitle || '')}</p>
           ${e.kind === 'SAT'
             ? '<div class="meta">' + e.questionCount + '문항 · 모듈별 시간 제한</div>'
-            : e.kind === 'AP' ? '<div class="meta">객관식 45문항 60분 · 에세이 3편 135분</div>'
+            : e.kind === 'AP' ? '<div class="meta">' + (/^TP-AP-CALC/.test(e.examCode) ? '객관식 42문항 100분 · 서술형 6문항 90분' : /^TP-AP-(MICRO|MACRO)-/.test(e.examCode) ? '객관식 60문항 70분 · 서술형 3문항 60분' : '객관식 45문항 60분 · 에세이 3편 135분') + '</div>'
             : `<div class="meta">${e.questionCount} questions · ${Math.round(e.timeLimitSec / 60)} min${e.difficulty ? ' · ' + TP.esc(e.difficulty) : ''}<span class="ko">문항 ${e.questionCount}개 · 시간 ${Math.round(e.timeLimitSec / 60)}분</span></div>`}
         </div>
         ${TP.startButtonHtml(e, i, full)}

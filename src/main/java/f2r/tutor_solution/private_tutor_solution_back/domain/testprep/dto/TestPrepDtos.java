@@ -60,7 +60,15 @@ public class TestPrepDtos {
   }
 
   /** 토플 말하기·쓰기 AI 채점. status: PENDING(채점 중)·DONE·FAILED. score는 0~5 예상 점수, heard는 말하기를 받아쓴 글. */
-  public record AiScore(String status, Integer score, String heard, String why, List<String> good, List<AiFix> fix, String next) {}
+  /** points: 항목마다 1점인 서술형(AP 경제 등)의 항목별 채점. 그 밖은 null. */
+  public record AiScore(String status, Integer score, String heard, String why, List<String> good, List<AiFix> fix, String next,
+      @JsonInclude(JsonInclude.Include.NON_NULL) List<AiPoint> points) {
+    public AiScore(String status, Integer score, String heard, String why, List<String> good, List<AiFix> fix, String next) {
+      this(status, score, heard, why, good, fix, next, null);
+    }
+  }
+
+  public record AiPoint(String part, int got, String why) {}
 
   public record AiFix(String from, String to, String why) {}
 

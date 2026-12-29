@@ -271,3 +271,6 @@
 .rv-kohelp summary { cursor: pointer; font-weight: 700; color: #7a4a06; }
 .rv-kohelp h4 { margin: 12px 0 4px; color: #7a4a06; font-size: 14.5px; }
 .rv-kohelp p { margin: 0 0 6px; }
+
+/* 실전 3회부터는 실제 시험처럼 영어만. 제출이 끝난 결과 화면(.sat-done)과 오류 안내(.sat-msg)의 한국어는 남긴다. */
+.sat-body.en-only .ko:not(.sat-done .ko, .sat-msg .ko), #stage.en-only .q-card .ko { display: none; }

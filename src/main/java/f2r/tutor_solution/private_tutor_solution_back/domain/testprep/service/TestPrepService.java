@@ -26,6 +26,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -166,7 +168,7 @@ public class TestPrepService {
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
         attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()),
         Duration.between(now, attempt.getDeadlineAt()).getSeconds(),
-        questions.stream().map(this::toRunQuestion).toList(), Map.of(), disclaimerFor(exam.getKind()), null, null,
+        questions.stream().map(q -> toRunQuestion(exam, q)).toList(), Map.of(), disclaimerFor(exam.getKind()), null, null,
         studyPackLimit(exam));
   }
 
@@ -176,7 +178,7 @@ public class TestPrepService {
     var version = versionOf(attempt);
     TpExam exam = examOf(attempt, version);
     List<RunQuestion> questions = version == null
-        ? loadAttemptQuestions(attempt, null).stream().map(this::toRunQuestion).toList()
+        ? loadAttemptQuestions(attempt, null).stream().map(q -> toRunQuestion(exam, q)).toList()
         : version.snapshot().questions().stream().map(q -> new RunQuestion(q.id(), q.section(), q.taskType(),
             q.prompt(), q.body(), q.audioMode(), q.choices(), q.order(), Boolean.TRUE.equals(q.autoScore()),
             null, q.choiceIds())).toList();
@@ -359,7 +361,8 @@ public class TestPrepService {
       boolean written = essays.stream().map(q -> answers.get(q.getQuestionId()))
           .anyMatch(a -> a != null && a.getAnswerText() != null && !a.getAnswerText().isBlank());
       if (!written) {
-        sections = new ArrayList<>(ApScores.scaled(sections, 0, essays.stream().mapToInt(q -> ToeflRubric.max(q.getTaskType())).sum()));
+        sections = new ArrayList<>(ApScores.scaled(sections, 0,
+            essays.stream().mapToInt(q -> ApFrq.max(q.getTaskType(), q.getExplanation())).sum(), ApScores.mcMax(essays.isEmpty() ? null : essays.getFirst().getTaskType())));
       }
     }
 
@@ -619,7 +622,7 @@ public class TestPrepService {
     if (answer != null && answer.length() > MAX_RECORDED_ANSWER_LEN) {
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "answer too large");
     }
-    if (answer != null && !answer.startsWith("data:audio/") && answer.length() > MAX_TEXT_ANSWER_LEN) {
+    if (answer != null && !answer.startsWith("data:audio/") && !answer.startsWith(ApFrq.ANSWER_PREFIX) && answer.length() > MAX_TEXT_ANSWER_LEN) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "text answer too long");
     }
   }
@@ -682,10 +685,18 @@ public class TestPrepService {
     return raw;
   }
 
-  private RunQuestion toRunQuestion(TpQuestion q) {
+  private static final Pattern FULL_ROUND = Pattern.compile("TP-(?:SAT-FULL|AP-[A-Z0-9]+)-(\\d+)");
+
+  /** SAT·AP 실전은 1~2회에만 풀면서 한국어 해설을 볼 수 있다. 3회부터는 실제 시험처럼 영어만 나온다(해설 화면에는 모든 회차가 나온다). */
+  static boolean koreanHelpInRun(String examCode) {
+    Matcher m = FULL_ROUND.matcher(examCode == null ? "" : examCode);
+    return !m.matches() || Integer.parseInt(m.group(1)) <= 2;
+  }
+
+  private RunQuestion toRunQuestion(TpExam exam, TpQuestion q) {
     return new RunQuestion(q.getQuestionId(), q.getSection(), q.getTaskType(), q.getPrompt(), q.getBodyText(),
         q.getAudioMode(), parseChoices(q.getChoicesJson()), q.getOrderNo(), Boolean.TRUE.equals(q.getAutoScore()),
-        q.getKoHelpJson());
+        koreanHelpInRun(exam.getExamCode()) ? q.getKoHelpJson() : null);
   }
 
   private List<String> parseChoices(String json) {
