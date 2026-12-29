@@ -24,6 +24,13 @@
     if (data.late.points > 0) rows.push({ title: '1년이 지난 충전 포인트', sub: `${won(data.late.points)}포인트 · 쓸 수는 없고 돈으로 돌려드립니다`, amount: `${won(data.late.won)}원` });
     return rows;
   }
+  /** 카드 충전 한 건을 회원이 어떻게 돌려받는지: 다 남았으면 바로 취소, 일부를 썼으면 부탁. */
+  function cardView(c) {
+    const whole = c.canceling || c.left >= c.amount;
+    const sub = c.canceling ? '취소를 확인하는 중입니다. 다시 누르면 이어서 확인합니다.' : c.asked ? `남은 ${won(c.left)}원 환불을 요청했습니다. 연락드리겠습니다.`
+      : whole ? `${day(c.at)} · 쓰지 않아 바로 취소할 수 있습니다` : `${day(c.at)} · 남은 ${won(c.left)}원`;
+    return { title: `카드 충전 ${won(c.amount)}원`, sub, act: whole ? 'cancel' : c.asked ? null : 'ask' };
+  }
   /** 쓰고 받은 내역에, 기한이 지나 사라진 포인트를 날짜 순서대로 끼운다. */
   function historyRows(data) {
     const ended = data.ended.map((p) => ({ memo: `기간이 끝난 ${p.paid ? '충전 ' : ''}포인트`, at: `${p.until}T14:59:59`, amount: -p.amount }));
@@ -48,7 +55,7 @@
       `${p.sold}명 받음`, p.visible ? '보이는 중' : '숨김'].filter(Boolean).join(' · ');
   }
   const FILE_NAMES = { EXAM: '기출', NOTE: '필기', QUESTION: '문제지', ANSWER: '해설지' };
-  const helpers = { untilText, periodRows, historyRows, productText, orderView, won, signed, day, examName, waitingRows };
+  const helpers = { cardView, untilText, periodRows, historyRows, productText, orderView, won, signed, day, examName, waitingRows };
   if (typeof module !== 'undefined' && module.exports) { module.exports = helpers; return; }
 
   const $ = (id) => document.getElementById(id);
@@ -105,6 +112,16 @@
     $('waitingBox').hidden = !waiting.length;
     fill('waiting', waiting.map((w) => row(w.title, w.sub, ...(w.cancel
       ? [button('신청 취소', true, (b) => act(b, '충전 신청을 취소했습니다.', () => call(`/api/points/charges/${w.cancel}/cancel`, {})))] : []))), '');
+    $('cardsBox').hidden = !data.cards.length;
+    fill('cards', data.cards.map((c) => {
+      const v = cardView(c);
+      return row(v.title, v.sub, ...(v.act === 'cancel' ? [button('결제 취소', true, (b) => {
+        if (confirm(`${won(c.amount)}원 결제를 취소할까요? 돈은 결제한 카드로 돌아가고, 포인트 ${won(c.amount)}이 빠집니다.`)) act(b, '결제를 취소했습니다. 카드에서 빠진 돈은 카드 회사가 돌려드립니다.', () => call(`/api/points/cards/${c.id}/cancel`, {}));
+      })] : v.act === 'ask' ? [button('환불 요청', true, (b) => {
+        const contact = prompt(`이미 쓴 포인트가 있어 남은 ${won(c.left)}원을 따로 돌려드립니다. 연락받을 전화번호를 적어 주세요.`);
+        if (contact) act(b, '환불을 요청했습니다. 연락드리겠습니다.', () => call(`/api/points/cards/${c.id}/refund-request`, { contact }));
+      })] : []));
+    }), '');
     fill('entries', historyRows(data).map((e) => row(e.memo, day(e.at), amount(e.amount))), '아직 내역이 없습니다.');
   }
 

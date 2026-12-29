@@ -92,7 +92,9 @@ main i { display: grid; place-items: center; flex: none; width: 44px; height: 44
 .cmh-tabs a { flex: 1; max-width: 7rem; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 64px; color: #667486; font-size: min(.8rem, 3.3vw); white-space: nowrap; text-decoration: none; }
 .cmh-tabs a[aria-current] { color: var(--blue); font-weight: 700; }
 /* 회원 대화: 대화 줄이 남는 자리를 모두 쓰고 입력칸은 늘 아래 단추 바로 위에 있다. */
-.cmh-talk:not([hidden]) { display: flex; flex-direction: column; height: calc(100dvh - var(--tabs) - 7.4rem); min-height: 20rem; }
+body:has(.cmh-talk:not([hidden])) { display: flex; flex-direction: column; height: 100dvh; }
+body:has(.cmh-talk:not([hidden])) main { flex: 1; min-height: 0; box-sizing: border-box; width: 100%; padding-block: .8rem calc(var(--tabs) + .8rem); }
+.cmh-talk:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
 .cmh-talkhead { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 .cmh-talkhead :is(h1, p) { margin: 0; }
 .cmh-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .7rem; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }

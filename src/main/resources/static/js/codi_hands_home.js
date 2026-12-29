@@ -66,7 +66,8 @@
   /** /api/admin/points/charges 응답 → 운영자 「회원 충전」 단추 글. */
   function chargeLabel(reply) {
     const count = reply && Array.isArray(reply.charges) ? reply.charges.length : 0;
-    return count > 0 ? '회원 충전 · 새 신청 ' + count + '건' : '회원 충전';
+    const back = reply && Array.isArray(reply.cards) ? reply.cards.filter((c) => c.contact || c.canceling).length : 0;
+    return '회원 충전' + (count > 0 ? ' · 새 신청 ' + count + '건' : '') + (back > 0 ? ' · 환불 요청 ' + back + '건' : '');
   }
 
   if (typeof window !== 'undefined') window.CodiHands = { STARTERS, handState, nowView };   // 원장 앱의 「휴대폰 정리」가 같은 일을 쓴다

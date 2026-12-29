@@ -22,3 +22,13 @@ test('given 기다리는 신청 수 when 단추 글을 만들면 then 있을 때
   assert.equal(H.chargeLabel({ charges: [] }), '회원 충전');
   assert.equal(H.chargeLabel(null), '회원 충전');
 });
+
+test('given 환불 요청과 덜 끝난 취소 when 운영자 화면을 그리면 then 할 일을 알린다', () => {
+  // given
+  const asked = { left: 4000, contact: '010-0000-0000' }, stuck = { canceling: true };
+  // when / then
+  assert.match(C.cardNote(asked), /남은 4,000원/);
+  assert.match(C.cardNote(stuck), /다시 눌러/);
+  assert.equal(C.cardNote({ left: 3000 }), '');
+  assert.equal(H.chargeLabel({ charges: [{}], cards: [asked, {}, stuck] }), '회원 충전 · 새 신청 1건 · 환불 요청 2건');
+});

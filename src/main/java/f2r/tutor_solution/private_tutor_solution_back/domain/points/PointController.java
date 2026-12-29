@@ -47,6 +47,10 @@ public class PointController {
 
   public record CardStart(int amount, boolean guardianOk) {}
 
+  public record Ask(String contact) {}
+
+  public record Sent(int amount) {}
+
   public record Charge(int amount, String depositor, boolean guardianOk) {}
 
   public record Refund(long userId, int amount, String requestId) {}
@@ -188,8 +192,35 @@ public class PointController {
   @PostMapping("/api/admin/points/cards/{id}/cancel")
   @ResponseBody
   public Map<String, Object> cancelCard(@PathVariable("id") long id) {
-    if (card == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "카드 결제가 꺼져 있습니다.");
-    points.requireCardRefundable(id);
+    return cancelCard(points.chargeOwner(id), id, false);
+  }
+
+  /** 부탁받은 환불을 계좌로 보냈다고 적는다. */
+  @PostMapping("/api/admin/points/cards/{id}/sent")
+  @ResponseBody
+  public Map<String, Object> cardRefundSent(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id, @RequestBody Sent body) {
+    points.cardRefundSent(me.userId(), points.chargeOwner(id), id, body.amount());
+    return Map.of("ok", true);
+  }
+
+  /** 회원이 쓰지 않은 카드 충전을 스스로 취소한다(원장 확정 2026-12-29). 돈은 결제한 카드로 돌아간다. */
+  @PostMapping("/api/points/cards/{id}/cancel")
+  @ResponseBody
+  public Map<String, Object> cancelMyCard(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id) {
+    return cancelCard(me.userId(), id, true);
+  }
+
+  /** 일부를 쓴 카드 충전의 환불을 원장에게 부탁한다. */
+  @PostMapping("/api/points/cards/{id}/refund-request")
+  @ResponseBody
+  public Map<String, Object> askCardRefund(@AuthenticationPrincipal AuthenticatedPrincipal me, @PathVariable("id") long id, @RequestBody Ask body) {
+    points.askCardRefund(me.userId(), id, body.contact());
+    return Map.of("ok", true);
+  }
+
+  private Map<String, Object> cancelCard(long userId, long id, boolean self) {
+    if (!cardReady()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "카드 결제가 꺼져 있습니다.");
+    points.holdCard(userId, id, self);
     if (!card.cancel(id)) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "카드 취소를 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
     return Map.of("ok", true);
   }

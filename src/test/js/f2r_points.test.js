@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { won, signed, day, examName, waitingRows, orderView, untilText, periodRows, historyRows } = require('../../main/resources/static/js/f2r_points.js');
+const { won, signed, day, examName, waitingRows, orderView, untilText, periodRows, historyRows, cardView } = require('../../main/resources/static/js/f2r_points.js');
 
 test('들어온 포인트에는 +, 쓴 포인트에는 -가 붙는다', () => {
   // given / when / then
@@ -74,4 +74,14 @@ test('기간이 끝난 포인트를 내역에 날짜 순서로 끼운다', () =>
   // then
   assert.deepEqual(rows.map((r) => r.amount), [-10, -1490, 1500]);
   assert.equal(day(rows[1].at), '2월 10일');
+});
+
+test('카드 충전은 다 남았으면 바로 취소, 일부를 썼으면 환불 요청이다', () => {
+  // given
+  const c = { amount: 10000, left: 10000, at: '2026-12-29T01:00:00' };
+  // when / then
+  assert.equal(cardView(c).act, 'cancel');
+  assert.equal(cardView({ ...c, left: 4000 }).act, 'ask');
+  assert.equal(cardView({ ...c, left: 4000, asked: true }).act, null);
+  assert.equal(cardView({ ...c, left: 0, canceling: true }).act, 'cancel');
 });
