@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
  * 학원 전용 코디 설정값(application.yaml buildit.student-codi.*). 모두 환경변수로 바꿀 수 있다.
  * <ul>
  *   <li>dailyLimit: 학생 1명의 하루 AI 질문 수(사진 풀이 포함). 재원생 파일럿은 무료이고 10~15명 규모라 넉넉히 둔다.</li>
- *   <li>pilotEnd·retentionDays: 원본 사용 기록은 파일럿 끝 + retentionDays일까지 둔다. 주간 집계 숫자는 남는다.</li>
  *   <li>won-per-mtok-*: 1인당 AI 비용 추정용 단가(100만 토큰당 원). haiku = 하이쿠, light = 짧은 대화(예전 자리), deep = 사진 풀이.</li>
  *   <li>monthlyCostCapKrw: 학원(사업체) 전체 학생의 한 달(한국 시간 달력 월) 추정 AI 비용 상한(원). 0이면 바로 막힌다.</li>
  *   <li>studentDailyCostKrw·studentMonthlyCostKrw: 학생 1명의 하루·한 달 추정 AI 비용 한도(원). 원장 확정 2026-12-20:
@@ -20,8 +19,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class StudentCodiSettings {
   final int dailyLimit;
-  final LocalDate pilotEnd;
-  final int retentionDays;
   final long monthlyCostCapKrw;
   final Rates haiku;
   final Rates light;
@@ -44,8 +41,6 @@ public class StudentCodiSettings {
 
   public StudentCodiSettings(
       @Value("${buildit.student-codi.daily-limit:50}") int dailyLimit,
-      @Value("${buildit.student-codi.pilot-end:2027-02-28}") String pilotEnd,
-      @Value("${buildit.student-codi.retention-days:90}") int retentionDays,
       @Value("${buildit.student-codi.monthly-cost-cap-krw:130000}") long monthlyCostCapKrw,
       @Value("${buildit.student-codi.won-per-mtok.haiku-input:150}") long haikuIn,
       @Value("${buildit.student-codi.won-per-mtok.haiku-output:750}") long haikuOut,
@@ -59,8 +54,6 @@ public class StudentCodiSettings {
       @Value("${buildit.student-codi.haiku-sol-from:}") String haikuSolFrom,
       @Value("${buildit.student-codi.strong-model:claude-sonnet-5-6}") String strongModel) {
     this.dailyLimit = Math.max(1, dailyLimit);
-    this.pilotEnd = LocalDate.parse(pilotEnd);
-    this.retentionDays = Math.max(1, retentionDays);
     this.monthlyCostCapKrw = Math.max(0, monthlyCostCapKrw);
     this.haiku = new Rates(haikuIn, haikuOut, haikuIn / 10);
     this.light = new Rates(lightIn, lightOut, lightIn / 10);
@@ -78,6 +71,6 @@ public class StudentCodiSettings {
   }
 
   static StudentCodiSettings defaults() {
-    return new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000, "", "sol-model");
+    return new StudentCodiSettings(60, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000, "", "sol-model");
   }
 }

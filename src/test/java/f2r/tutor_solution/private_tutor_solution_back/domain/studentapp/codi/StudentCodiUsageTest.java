@@ -28,13 +28,12 @@ class StudentCodiUsageTest {
   }
 
   @Test
-  @DisplayName("given 파일럿 끝 + 90일 when 지울 기준일을 구하면 then 그 전에는 지우지 않고 지난 뒤에는 90일 전")
-  void purgeBefore() {
+  @DisplayName("given 학생 코디 사용 기록 when 예약 작업을 찾으면 then 저절로 지우는 일이 없다(원장 확정 2026-12-29: 계속 쌓기)")
+  void keepsUsageRecords() {
     // given
-    LocalDate end = LocalDate.of(2027, 2, 28);
+    var methods = StudentCodiUsage.class.getDeclaredMethods();
     // when / then
-    assertThat(StudentCodiUsage.purgeBefore(end.plusDays(90), end, 90)).isEmpty();
-    assertThat(StudentCodiUsage.purgeBefore(end.plusDays(91), end, 90)).contains(end.plusDays(1));
+    assertThat(methods).noneMatch(m -> m.isAnnotationPresent(org.springframework.scheduling.annotation.Scheduled.class));
   }
 
   @Test
@@ -168,7 +167,7 @@ class StudentCodiUsageTest {
     assertThat(StudentCodiUsage.academyCap(settings, 0)).isEqualTo(30_000);
     assertThat(StudentCodiUsage.academyCap(settings, 1)).isEqualTo(30_000);
     assertThat(StudentCodiUsage.academyCap(settings, 15)).isEqualTo(300_000);
-    var stopped = new StudentCodiSettings(30, "2027-02-28", 90, 0, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000, "", "sol-model");
+    var stopped = new StudentCodiSettings(30, 0, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000, "", "sol-model");
     assertThat(StudentCodiUsage.academyCap(stopped, 15)).isZero();
   }
 
