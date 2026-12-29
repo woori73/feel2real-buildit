@@ -1097,7 +1097,7 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"TP-AP-MICRO-01"})
+  @ValueSource(strings = {"TP-AP-MICRO-01", "TP-AP-MACRO-01"})
   @DisplayName("given AP 경제 세트, when 문항을 조회하면 객관식 60(보기 5개)과 서술형 3(10·5·5점)이 있고 해설은 오답 보기마다 이유를 갖춘다")
   void apEconSet_hasFormatAndExplanations(String code) throws Exception {
     // given / when

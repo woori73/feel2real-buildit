@@ -200,4 +200,4 @@
 - 답 칸(`testprep_frq.js`): 글 칸 하나, 그래프 판(축 그리기·직선·화살표·곡선·점선·색칠·글자·되돌리기, 3개까지), 종이 답안 사진(3장까지, 긴 쪽 1,600px로 줄임). 셋 중 아무거나 써도 된다.
 - 채점: 해설의 `(a)(i) [1점] …` 줄을 기준으로 항목마다 0점·1점을 매기고 까닭을 적는다(`ApFrq`·`ToeflGrader.gradeFrq`). 글과 그림을 함께 본다.
 - 문항 제작: `ops/testprep-ap/GUIDE_AP_ECON.md` → `check_ap_econ.py` → 감수 → `build_ap_econ_sql.py`.
-- 세트: `TP-AP-MICRO-01`(V1334, [검수 기록](testprep-ap-micro01-review.md)).
+- 세트: `TP-AP-MICRO-01`(V1334, [검수 기록](testprep-ap-micro01-review.md)), `TP-AP-MACRO-01`(V1335, [검수 기록](testprep-ap-macro01-review.md)).

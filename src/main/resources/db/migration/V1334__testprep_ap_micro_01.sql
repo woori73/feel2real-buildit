@@ -75,15 +75,15 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 [어휘] legal maximum price 법정 최고 가격, shortage 초과수요, surplus 초과공급', 7, '{"translation": "자료 해석\\n경쟁적인 사프란 시장이다. Cap으로 표시한 수평선은 법정 최고 가격이다.\\n\\n법정 최고 가격에서 나타나는 시장 상태는?\\n(A) 초과수요\\n(B) 시장 균형\\n(C) 공급량 0\\n(D) 효력이 없는 상한\\n(E) 초과공급", "vocab": [["legal maximum price", "법정 최고 가격"], ["shortage", "초과수요"], ["surplus", "초과공급"]], "solution": "상한 가격 2.50달러에서 수평선을 따라가면 공급곡선과는 수량 25에서, 수요곡선과는 65에서 만난다. 사고 싶은 양이 팔려는 양보다 65−25=40만큼 많아 초과수요가 발생한다.", "strategy": "1. 수평선에서 두 교점을 찾는다.\\n2. 수요량과 공급량 중 큰 쪽을 확인한다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'If the cap is enforced and no resale occurs, how many units are traded?', 'The market for saffron is competitive. The horizontal line marked Cap is a legal maximum price.
 
-[[img:/testprep/img/ap_micro01_m.svg]]', 'NONE', '["65", "25", "90", "45", "40"]', 'B', 1, '정답 (B) 25
+[[img:/testprep/img/ap_micro01_m.svg]]', 'NONE', '["25", "40", "45", "65", "90"]', 'A', 1, '정답 (A) 25
 근거: cap is enforced, no resale (상한이 지켜지고 되팔기 없음), 가격 $2.50에서 S는 25·D는 65
 풀이: 가격 2.50달러에서 판매자는 25단위만 내놓고 구매자는 65단위를 원한다. 사고 싶은 사람이 많아도 나온 물건보다 많이 거래될 수는 없으므로 거래량은 둘 중 작은 25단위다. 65−25=40단위는 거래량이 아니라 초과수요다.
 오답 풀이
-(A) 2.50달러에서 사려는 양이다. 내놓은 물건이 25단위뿐이라 나머지 40단위는 사고 싶어도 사지 못한다.
-(C) 공급량 25와 수요량 65를 더한 값이다. 한 단위의 거래에는 구매자와 판매자가 함께 있으므로 두 양을 더하지 않는다.
-(D) 상한이 없을 때 4.50달러에서 거래되는 양이다. 상한 때문에 가격이 내려가면 판매자가 내놓는 양이 45보다 줄어든다.
-(E) 수요량에서 공급량을 뺀 초과수요다. 이는 거래되지 못한 양이며 실제로 거래된 양이 아니다.
-[어휘] cap 가격 상한, enforce 시행하다, 지키게 하다, resale 되팔기, trade 거래하다', 8, '{"translation": "가격 상한이 지켜지고 되팔기가 없을 때 거래량은?\\n(A) 65\\n(B) 25\\n(C) 90\\n(D) 45\\n(E) 40", "vocab": [["cap", "가격 상한"], ["enforce", "시행하다, 지키게 하다"], ["resale", "되팔기"], ["trade", "거래하다"]], "solution": "가격 2.50달러에서 판매자는 25단위만 내놓고 구매자는 65단위를 원한다. 사고 싶은 사람이 많아도 나온 물건보다 많이 거래될 수는 없으므로 거래량은 둘 중 작은 25단위다. 65−25=40단위는 거래량이 아니라 초과수요다.", "strategy": "1. 법정 가격에서 공급량과 수요량을 따로 읽는다.\\n2. 두 양 중 작은 쪽까지만 거래된다."}'),
+(B) 수요량에서 공급량을 뺀 초과수요다. 이는 거래되지 못한 양이며 실제로 거래된 양이 아니다.
+(C) 상한이 없을 때 4.50달러에서 거래되는 양이다. 상한 때문에 가격이 내려가면 판매자가 내놓는 양이 45보다 줄어든다.
+(D) 2.50달러에서 사려는 양이다. 내놓은 물건이 25단위뿐이라 나머지 40단위는 사고 싶어도 사지 못한다.
+(E) 공급량 25와 수요량 65를 더한 값이다. 한 단위의 거래에는 구매자와 판매자가 함께 있으므로 두 양을 더하지 않는다.
+[어휘] cap 가격 상한, enforce 시행하다, 지키게 하다, resale 되팔기, trade 거래하다', 8, '{"translation": "가격 상한이 지켜지고 되팔기가 없을 때 거래량은?\\n(A) 25\\n(B) 40\\n(C) 45\\n(D) 65\\n(E) 90", "vocab": [["cap", "가격 상한"], ["enforce", "시행하다, 지키게 하다"], ["resale", "되팔기"], ["trade", "거래하다"]], "solution": "가격 2.50달러에서 판매자는 25단위만 내놓고 구매자는 65단위를 원한다. 사고 싶은 사람이 많아도 나온 물건보다 많이 거래될 수는 없으므로 거래량은 둘 중 작은 25단위다. 65−25=40단위는 거래량이 아니라 초과수요다.", "strategy": "1. 법정 가격에서 공급량과 수요량을 따로 읽는다.\\n2. 두 양 중 작은 쪽까지만 거래된다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'Which measure is the change in total output from one additional worker, holding equipment constant?', NULL, 'NONE', '["Marginal factor cost", "Total variable cost", "Average product", "Marginal revenue", "Marginal product"]', 'E', 1, '정답 (E) Marginal product
 근거: one additional worker, holding equipment constant (장비를 그대로 두고 근로자 한 명 추가)
 풀이: 장비를 그대로 둔 채 한 명을 더 고용한 직후의 총생산량에서 고용 전 총생산량을 뺀다. 노동 투입의 증가분이 1명이므로 이 차이가 곧 그 근로자의 한계생산물이다.
@@ -126,15 +126,15 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 (@ap, 'MC', 'AP_MICRO_MC', 'At constant costs, how many tiles does Orren give up per jar?', 'Two regions have identical resources. The table shows the daily output of each region if it uses all of its resources to produce one product.
 |Region|Jars|Tiles|
 |Belna|30|60|
-|Orren|20|60|', 'NONE', '["20", "3", "2", "1", "0.33"]', 'B', 1, '정답 (B) 3
+|Orren|20|60|', 'NONE', '["0.33", "1", "2", "3", "20"]', 'D', 1, '정답 (D) 3
 근거: Orren, 20, 60 (오렌의 최대 생산량은 단지 20개 또는 타일 60개)
 풀이: 오렌이 타일에 쓰던 자원을 모두 옮기면 타일 60개를 포기하고 단지 20개를 만든다. 단지 한 개가 기준이므로 60÷20=3개이며 비용은 어느 구간에서도 같다.
 오답 풀이
-(A) 20은 오렌이 하루 자원을 전부 썼을 때 얻는 단지 수다. 포기한 타일을 이 수로 나누는 단계가 남았다.
+(A) 20÷60은 타일 한 개 때문에 포기한 단지 수다. 문제에서 구하는 비용의 단위는 단지 한 개당 타일 수다.
+(B) 두 지역의 타일 생산량 60과 60을 비교하면 1이 나온다. 기회비용은 지역끼리 비교한 값이 아니라 오렌 안에서 단지 한 개를 만들 때 포기하는 타일 수다.
 (C) 타일 60개를 단지 30개로 나누면 2가 나온다. 단지를 30개 만드는 지역은 오렌이 아니라 벨나다.
-(D) 두 지역의 타일 생산량 60과 60을 비교하면 1이 나온다. 기회비용은 지역끼리 비교한 값이 아니라 오렌 안에서 단지 한 개를 만들 때 포기하는 타일 수다.
-(E) 20÷60은 타일 한 개 때문에 포기한 단지 수다. 문제에서 구하는 비용의 단위는 단지 한 개당 타일 수다.
-[어휘] constant costs 일정한 기회비용, give up 포기하다, per jar 단지 한 개당', 13, '{"translation": "비용이 일정할 때 오렌은 단지 한 개당 타일 몇 개를 포기하는가?\\n(A) 20\\n(B) 3\\n(C) 2\\n(D) 1\\n(E) 0.33", "vocab": [["constant costs", "일정한 기회비용"], ["give up", "포기하다"], ["per jar", "단지 한 개당"]], "solution": "오렌이 타일에 쓰던 자원을 모두 옮기면 타일 60개를 포기하고 단지 20개를 만든다. 단지 한 개가 기준이므로 60÷20=3개이며 비용은 어느 구간에서도 같다.", "strategy": "1. 한 단위를 만들 재화를 분모에 쓴다.\\n2. 대신 줄어드는 생산량을 분자에 놓는다."}'),
+(E) 20은 오렌이 하루 자원을 전부 썼을 때 얻는 단지 수다. 포기한 타일을 이 수로 나누는 단계가 남았다.
+[어휘] constant costs 일정한 기회비용, give up 포기하다, per jar 단지 한 개당', 13, '{"translation": "비용이 일정할 때 오렌은 단지 한 개당 타일 몇 개를 포기하는가?\\n(A) 0.33\\n(B) 1\\n(C) 2\\n(D) 3\\n(E) 20", "vocab": [["constant costs", "일정한 기회비용"], ["give up", "포기하다"], ["per jar", "단지 한 개당"]], "solution": "오렌이 타일에 쓰던 자원을 모두 옮기면 타일 60개를 포기하고 단지 20개를 만든다. 단지 한 개가 기준이므로 60÷20=3개이며 비용은 어느 구간에서도 같다.", "strategy": "1. 한 단위를 만들 재화를 분모에 쓴다.\\n2. 대신 줄어드는 생산량을 분자에 놓는다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'Why is marginal revenue equal to price for a competitive farm?', NULL, 'NONE', '["Its fixed cost is zero.", "It must cut price on earlier units.", "It faces the entire market demand.", "Its average cost is constant.", "It sells extra units at the going price."]', 'E', 1, '정답 (E) It sells extra units at the going price.
 근거: a competitive farm (경쟁 시장에서 가격을 받아들이는 농가)
 풀이: 많은 농가 중 한 곳이 조금 더 출하해도 시장 가격은 달라지지 않는다. 기존 판매분의 수입은 그대로이고 한 단위를 판 가격만큼만 총수입이 증가한다. 따라서 경쟁 농가의 한계수입은 시장 가격과 같다.
@@ -159,15 +159,15 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 |1|$36|
 |2|$44|
 |3|$60|
-|4|$84|', 'NONE', '["$36", "$16", "$20", "$8", "$12"]', 'E', 1, '정답 (E) $12
+|4|$84|', 'NONE', '["$8", "$12", "$16", "$20", "$36"]', 'B', 1, '정답 (B) $12
 근거: 0, $24 / 3, $60 (0권과 3권의 총비용은 각각 24달러와 60달러)
 풀이: 한 권도 만들지 않을 때 드는 24달러가 고정비용이다. 세 권의 총비용에서 이를 빼면 가변비용은 60−24=36달러다. 세 권에 걸쳐 쓴 돈이므로 한 권당 평균가변비용은 36÷3=12달러다.
 오답 풀이
-(A) 60달러에서 24달러를 뺀 데까지는 맞다. 36달러는 세 권에 든 금액을 모두 합친 값이다.
-(B) 두 권에서 세 권으로 늘리면 총비용이 60−44=16달러 증가한다. 이는 세 번째 책만의 한계비용이다.
-(C) 60÷3에는 일을 시작하기 전부터 드는 비용까지 들어간다. 20달러는 고정비용 몫도 포함한 평균총비용이다.
-(D) 24÷3=8달러는 매 권에 나눠 얹은 고정비용이다. 구하려는 것은 작업량에 따라 달라지는 비용의 몫이다.
-[어휘] bookbinder 제본업자, total cost 총비용, average variable cost 평균가변비용', 16, '{"translation": "자료 해석\\n표는 한 제본소의 단기 총비용이다.\\n|책 권수|총비용|\\n|0|24달러|\\n|1|36달러|\\n|2|44달러|\\n|3|60달러|\\n|4|84달러|\\n\\n책 세 권 생산 시 평균가변비용은?\\n(A) $36\\n(B) $16\\n(C) $20\\n(D) $8\\n(E) $12", "vocab": [["bookbinder", "제본업자"], ["total cost", "총비용"], ["average variable cost", "평균가변비용"]], "solution": "한 권도 만들지 않을 때 드는 24달러가 고정비용이다. 세 권의 총비용에서 이를 빼면 가변비용은 60−24=36달러다. 세 권에 걸쳐 쓴 돈이므로 한 권당 평균가변비용은 36÷3=12달러다.", "strategy": "1. 생산량이 0인 행에서 출발한다.\\n2. 생산량에 따라 달라지는 금액만 골라 만든 수량으로 나눈다."}'),
+(A) 24÷3=8달러는 매 권에 나눠 얹은 고정비용이다. 구하려는 것은 작업량에 따라 달라지는 비용의 몫이다.
+(C) 두 권에서 세 권으로 늘리면 총비용이 60−44=16달러 증가한다. 이는 세 번째 책만의 한계비용이다.
+(D) 60÷3에는 일을 시작하기 전부터 드는 비용까지 들어간다. 20달러는 고정비용 몫도 포함한 평균총비용이다.
+(E) 60달러에서 24달러를 뺀 데까지는 맞다. 36달러는 세 권에 든 금액을 모두 합친 값이다.
+[어휘] bookbinder 제본업자, total cost 총비용, average variable cost 평균가변비용', 16, '{"translation": "자료 해석\\n표는 한 제본소의 단기 총비용이다.\\n|책 권수|총비용|\\n|0|24달러|\\n|1|36달러|\\n|2|44달러|\\n|3|60달러|\\n|4|84달러|\\n\\n책 세 권 생산 시 평균가변비용은?\\n(A) $8\\n(B) $12\\n(C) $16\\n(D) $20\\n(E) $36", "vocab": [["bookbinder", "제본업자"], ["total cost", "총비용"], ["average variable cost", "평균가변비용"]], "solution": "한 권도 만들지 않을 때 드는 24달러가 고정비용이다. 세 권의 총비용에서 이를 빼면 가변비용은 60−24=36달러다. 세 권에 걸쳐 쓴 돈이므로 한 권당 평균가변비용은 36÷3=12달러다.", "strategy": "1. 생산량이 0인 행에서 출발한다.\\n2. 생산량에 따라 달라지는 금액만 골라 만든 수량으로 나눈다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'If each book sells for $19, by how much does producing the fourth book change profit?', 'The table shows the short-run total cost of a bookbinder.
 |Books|Total cost|
 |0|$24|
@@ -294,24 +294,24 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 (D) 릴은 배달로 바꿔 80달러를 90달러로, 턴은 배달로 바꿔 50달러를 60달러로 늘릴 수 있다. 둘 다 떠나려는 칸이다.
 (E) 내쉬 균형은 각자 상대의 선택을 보고 자기 이윤만 따질 때의 결과다. 협력하지 않는다고 해서 균형이 없어지지 않는다.
 [어휘] Nash equilibrium 내쉬 균형, cooperate 협력하다, earn 벌다', 28, '{"translation": "내쉬 균형과 그 균형에서 턴의 이윤을 옳게 설명한 것은?\\n(A) 릴은 배달, 턴은 매장 판매를 고르고 턴은 65달러를 번다.\\n(B) 릴은 배달, 턴도 배달을 고르고 턴은 40달러를 번다.\\n(C) 릴은 매장 판매, 턴은 배달을 고르고 턴은 60달러를 번다.\\n(D) 릴과 턴 모두 매장 판매를 고르고 턴은 50달러를 번다.\\n(E) 두 빵집이 협력하지 않으므로 내쉬 균형이 없다.", "vocab": [["Nash equilibrium", "내쉬 균형"], ["cooperate", "협력하다"], ["earn", "벌다"]], "solution": "내쉬 균형은 상대의 선택이 그대로일 때 누구도 혼자 바꿔서 이득을 볼 수 없는 칸이다. 릴이 배달, 턴이 매장이면 릴이 혼자 매장으로 바꿀 때 90달러가 80달러로 줄고, 턴이 혼자 배달로 바꿀 때 65달러가 40달러로 준다. 그래서 두 빵집 모두 선택을 바꾸지 않는다.", "strategy": "1. 칸마다 한 사람만 전략을 바꿔 본다.\\n2. 두 사람 모두 바꿔도 이득이 없는 칸을 찾는다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'Income rises by 8 percent and demand for meal kits rises by 12 percent at unchanged prices. What is the income elasticity?', NULL, 'NONE', '["20", "0.67", "−1.5", "1.5", "4"]', 'D', 1, '정답 (D) 1.5
+(@ap, 'MC', 'AP_MICRO_MC', 'Income rises by 8 percent and demand for meal kits rises by 12 percent at unchanged prices. What is the income elasticity?', NULL, 'NONE', '["−1.5", "0.67", "1.5", "4", "20"]', 'C', 1, '정답 (C) 1.5
 근거: Income rises by 8 percent … demand … rises by 12 percent (소득 8% 증가, 수요 12% 증가)
 풀이: 수요량 변화율을 소득 변화율로 나누면 12%÷8%=1.5이다. 두 변수가 같은 방향으로 변해 양수이고 수요량이 소득보다 큰 비율로 증가하므로 값은 1보다 크다.
 오답 풀이
-(A) 8과 12를 합한 20은 소득과 수요의 두 증가율을 더한 수다. 소득 1%당 구매량 반응은 합으로 구할 수 없다.
+(A) 가격탄력성에서 보던 음의 부호를 붙일 필요가 없다. 소득이 늘었을 때 간편 조리 세트도 더 많이 샀다.
 (B) 8÷12로 나누면 수요가 1% 증가할 때의 소득 증가율이 된다. 변화의 원인인 소득 증가율을 분모에 둔다.
-(C) 가격탄력성에서 보던 음의 부호를 붙일 필요가 없다. 소득이 늘었을 때 간편 조리 세트도 더 많이 샀다.
-(E) 12−8=4는 두 증가율의 차이인 4%포인트다. 배율을 묻는 질문에 퍼센트포인트 차이로 답할 수 없다.
-[어휘] income elasticity 소득탄력성, meal kits 간편 조리 세트, unchanged prices 변하지 않은 가격', 29, '{"translation": "가격이 일정할 때 소득이 8%, 식사 꾸러미 수요량이 12% 늘었다. 소득탄력성은?\\n(A) 20\\n(B) 0.67\\n(C) −1.5\\n(D) 1.5\\n(E) 4", "vocab": [["income elasticity", "소득탄력성"], ["meal kits", "간편 조리 세트"], ["unchanged prices", "변하지 않은 가격"]], "solution": "수요량 변화율을 소득 변화율로 나누면 12%÷8%=1.5이다. 두 변수가 같은 방향으로 변해 양수이고 수요량이 소득보다 큰 비율로 증가하므로 값은 1보다 크다.", "strategy": "1. 변화의 원인을 분모에 둔다.\\n2. 비율의 부호와 크기를 따로 점검한다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'A firm sells its output and hires labor in perfectly competitive markets. At its profit-maximizing level of employment, the marginal revenue product of labor equals the daily wage of $96, and the last worker hired adds 12 units of output per day. What is the price of the firm’s output?', NULL, 'NONE', '["$1,152", "$108", "$84", "$12", "$8"]', 'E', 1, '정답 (E) $8
+(D) 12−8=4는 두 증가율의 차이인 4%포인트다. 배율을 묻는 질문에 퍼센트포인트 차이로 답할 수 없다.
+(E) 8과 12를 합한 20은 소득과 수요의 두 증가율을 더한 수다. 소득 1%당 구매량 반응은 합으로 구할 수 없다.
+[어휘] income elasticity 소득탄력성, meal kits 간편 조리 세트, unchanged prices 변하지 않은 가격', 29, '{"translation": "가격이 일정할 때 소득이 8%, 식사 꾸러미 수요량이 12% 늘었다. 소득탄력성은?\\n(A) −1.5\\n(B) 0.67\\n(C) 1.5\\n(D) 4\\n(E) 20", "vocab": [["income elasticity", "소득탄력성"], ["meal kits", "간편 조리 세트"], ["unchanged prices", "변하지 않은 가격"]], "solution": "수요량 변화율을 소득 변화율로 나누면 12%÷8%=1.5이다. 두 변수가 같은 방향으로 변해 양수이고 수요량이 소득보다 큰 비율로 증가하므로 값은 1보다 크다.", "strategy": "1. 변화의 원인을 분모에 둔다.\\n2. 비율의 부호와 크기를 따로 점검한다."}'),
+(@ap, 'MC', 'AP_MICRO_MC', 'A firm sells its output and hires labor in perfectly competitive markets. At its profit-maximizing level of employment, the marginal revenue product of labor equals the daily wage of $96, and the last worker hired adds 12 units of output per day. What is the price of the firm’s output?', NULL, 'NONE', '["$8", "$12", "$84", "$108", "$1,152"]', 'A', 1, '정답 (A) $8
 근거: marginal revenue product … equals the daily wage of $96 (한계수입생산=임금 96달러), adds 12 units (12단위 증가)
 풀이: 완전경쟁시장에서 상품을 팔면 한계수입생산은 가격×한계생산물이다. 이윤을 극대화하는 고용량에서는 이 값이 임금과 같으므로 가격×12=96이다. 따라서 가격은 96÷12=8달러다.
 오답 풀이
-(A) 96에 12를 곱했다. 96달러는 이미 가격과 생산량을 곱한 값이므로 가격을 구하려면 나누어야 한다.
-(B) 달러인 96과 생산량인 12를 더했다. 단위가 다른 두 수를 더하면 가격이 되지 않는다.
+(B) 추가 생산량 12단위를 가격으로 읽었다. 가격이 12달러라면 마지막 근로자가 144달러를 벌어 와 기업은 더 고용하려 한다.
 (C) 임금에서 추가 생산량을 뺐다. 마지막 근로자가 12단위를 팔아 96달러를 벌어 온다는 관계가 빠졌다.
-(D) 추가 생산량 12단위를 가격으로 읽었다. 가격이 12달러라면 마지막 근로자가 144달러를 벌어 와 기업은 더 고용하려 한다.
-[어휘] marginal revenue product 한계수입생산, wage 임금, employment 고용량, output 생산량', 30, '{"translation": "한 기업이 완전경쟁시장에서 상품을 팔고 노동을 고용한다. 이윤을 극대화하는 고용량에서 노동의 한계수입생산은 하루 임금 96달러와 같고, 마지막 근로자는 하루 생산량을 12단위 늘린다. 이 상품의 가격은?\\n(A) $1,152\\n(B) $108\\n(C) $84\\n(D) $12\\n(E) $8", "vocab": [["marginal revenue product", "한계수입생산"], ["wage", "임금"], ["employment", "고용량"], ["output", "생산량"]], "solution": "완전경쟁시장에서 상품을 팔면 한계수입생산은 가격×한계생산물이다. 이윤을 극대화하는 고용량에서는 이 값이 임금과 같으므로 가격×12=96이다. 따라서 가격은 96÷12=8달러다.", "strategy": "1. 이윤을 극대화하는 고용량에서 같아지는 두 값을 쓴다.\\n2. 한계수입생산을 가격과 한계생산물의 곱으로 풀어 모르는 값을 구한다."}'),
+(D) 달러인 96과 생산량인 12를 더했다. 단위가 다른 두 수를 더하면 가격이 되지 않는다.
+(E) 96에 12를 곱했다. 96달러는 이미 가격과 생산량을 곱한 값이므로 가격을 구하려면 나누어야 한다.
+[어휘] marginal revenue product 한계수입생산, wage 임금, employment 고용량, output 생산량', 30, '{"translation": "한 기업이 완전경쟁시장에서 상품을 팔고 노동을 고용한다. 이윤을 극대화하는 고용량에서 노동의 한계수입생산은 하루 임금 96달러와 같고, 마지막 근로자는 하루 생산량을 12단위 늘린다. 이 상품의 가격은?\\n(A) $8\\n(B) $12\\n(C) $84\\n(D) $108\\n(E) $1,152", "vocab": [["marginal revenue product", "한계수입생산"], ["wage", "임금"], ["employment", "고용량"], ["output", "생산량"]], "solution": "완전경쟁시장에서 상품을 팔면 한계수입생산은 가격×한계생산물이다. 이윤을 극대화하는 고용량에서는 이 값이 임금과 같으므로 가격×12=96이다. 따라서 가격은 96÷12=8달러다.", "strategy": "1. 이윤을 극대화하는 고용량에서 같아지는 두 값을 쓴다.\\n2. 한계수입생산을 가격과 한계생산물의 곱으로 풀어 모르는 값을 구한다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'Why would this firm expand from Q1?', 'The line marked P is the price received by a competitive firm, and MC is its marginal cost. The price exceeds the firm’s minimum average variable cost.
 
 [[img:/testprep/img/ap_micro01_r.svg]]', 'NONE', '["Fixed cost rises with output.", "Total revenue is falling.", "Marginal revenue exceeds marginal cost.", "Demand slopes downward for the firm.", "Price is below marginal cost."]', 'C', 1, '정답 (C) Marginal revenue exceeds marginal cost.
@@ -343,15 +343,15 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 (D) 소국이라 세계 가격 Pw에 미치는 영향이 없어도 국내에서는 Pt를 적용한다. 국내 두 곡선과 만나는 위치가 바뀐다.
 (E) 국내 생산량이 줄고 수입량이 늘어나는 방향은 Pt에서 Pw로 가격이 하락할 때다. 이는 관세를 없애는 경우에 해당한다.
 [어휘] tariff 관세, domestic production 국내 생산, imports 수입량', 33, '{"translation": "자료 해석\\n소규모 수입국이 세계 가격 Pw에 직면한다. 점선 Pt는 관세가 붙은 뒤의 국내 가격이다.\\n\\n관세를 도입한 뒤 국내 생산량과 수입량의 변화는?\\n(A) 국내 생산 감소; 수입량 감소\\n(B) 국내 생산 증가; 수입량 감소\\n(C) 국내 생산 증가; 수입량 증가\\n(D) 국내 생산 불변; 수입량 불변\\n(E) 국내 생산 감소; 수입량 증가", "vocab": [["tariff", "관세"], ["domestic production", "국내 생산"], ["imports", "수입량"]], "solution": "관세로 국내 가격이 Pw에서 Pt로 상승하면 공급곡선에서 읽은 국내 생산량은 Q1에서 Q2로 증가한다. 국내 수요량은 Q4에서 Q3으로 감소하므로 두 수량의 차이인 수입량은 Q4−Q1에서 Q3−Q2로 감소한다.", "strategy": "1. 두 가격에서 공급량을 각각 읽는다.\\n2. 같은 가격의 수요량에서 공급량을 뺀다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'A studio earns $94,000 in revenue, pays $53,000 in explicit costs and forgoes a $32,000 salary. What is economic profit if there are no other costs?', NULL, 'NONE', '["$9,000", "$85,000", "$41,000", "$62,000", "$73,000"]', 'A', 1, '정답 (A) $9,000
+(@ap, 'MC', 'AP_MICRO_MC', 'A studio earns $94,000 in revenue, pays $53,000 in explicit costs and forgoes a $32,000 salary. What is economic profit if there are no other costs?', NULL, 'NONE', '["$9,000", "$41,000", "$62,000", "$73,000", "$85,000"]', 'A', 1, '정답 (A) $9,000
 근거: $94,000 … $53,000 … forgoes a $32,000 salary (수입과 명시적 비용 외에 포기한 급여가 있다)
 풀이: 회계적 이윤은 94,000−53,000=41,000달러다. 주인이 일을 바꾸어 받을 수 있었던 32,000달러도 비용이므로 경제적 이윤은 41,000−32,000=9,000달러다.
 오답 풀이
-(B) 53,000+32,000=85,000달러는 주인이 사업을 위해 치른 전체 비용이다. 이 금액을 매출에서 빼야 남는 돈을 알 수 있다.
-(C) 94,000달러에서 장부상 지출만 뺀 41,000달러는 회계적 이윤이다. 다른 직장에 다녔다면 얻을 급여도 희생했다.
-(D) 94,000−32,000은 다른 직장의 급여만 고려한 값이다. 작업실 운영을 위해 실제로 지출한 53,000달러가 빠졌다.
-(E) 41,000달러에 32,000달러를 더하면 받지 못한 급여를 실제 수입처럼 인정하게 된다. 일자리를 포기한 대가는 비용 쪽에 넣는다.
-[어휘] explicit costs 명시적 비용, forgoes 포기하다, economic profit 경제적 이윤', 34, '{"translation": "공방 총수입은 94,000달러, 명시적 비용은 53,000달러, 포기한 연봉은 32,000달러다. 다른 비용이 없다면 경제적 이윤은?\\n(A) $9,000\\n(B) $85,000\\n(C) $41,000\\n(D) $62,000\\n(E) $73,000", "vocab": [["explicit costs", "명시적 비용"], ["forgoes", "포기하다"], ["economic profit", "경제적 이윤"]], "solution": "회계적 이윤은 94,000−53,000=41,000달러다. 주인이 일을 바꾸어 받을 수 있었던 32,000달러도 비용이므로 경제적 이윤은 41,000−32,000=9,000달러다.", "strategy": "1. 실제 지출과 포기한 소득을 나눈다.\\n2. 총수입에서 두 비용을 한 번씩 뺀다."}'),
+(B) 94,000달러에서 장부상 지출만 뺀 41,000달러는 회계적 이윤이다. 다른 직장에 다녔다면 얻을 급여도 희생했다.
+(C) 94,000−32,000은 다른 직장의 급여만 고려한 값이다. 작업실 운영을 위해 실제로 지출한 53,000달러가 빠졌다.
+(D) 41,000달러에 32,000달러를 더하면 받지 못한 급여를 실제 수입처럼 인정하게 된다. 일자리를 포기한 대가는 비용 쪽에 넣는다.
+(E) 53,000+32,000=85,000달러는 주인이 사업을 위해 치른 전체 비용이다. 이 금액을 매출에서 빼야 남는 돈을 알 수 있다.
+[어휘] explicit costs 명시적 비용, forgoes 포기하다, economic profit 경제적 이윤', 34, '{"translation": "공방 총수입은 94,000달러, 명시적 비용은 53,000달러, 포기한 연봉은 32,000달러다. 다른 비용이 없다면 경제적 이윤은?\\n(A) $9,000\\n(B) $41,000\\n(C) $62,000\\n(D) $73,000\\n(E) $85,000", "vocab": [["explicit costs", "명시적 비용"], ["forgoes", "포기하다"], ["economic profit", "경제적 이윤"]], "solution": "회계적 이윤은 94,000−53,000=41,000달러다. 주인이 일을 바꾸어 받을 수 있었던 32,000달러도 비용이므로 경제적 이윤은 41,000−32,000=9,000달러다.", "strategy": "1. 실제 지출과 포기한 소득을 나눈다.\\n2. 총수입에서 두 비용을 한 번씩 뺀다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'A new licensing rule reduces the number of eligible guides. Demand is unchanged. What happens in a competitive guide market?', NULL, 'NONE', '["Wage: increases; Employment: decreases", "Wage: decreases; Employment: increases", "Wage: increases; Employment: increases", "Wage: decreases; Employment: decreases", "Wage: no change; Employment: no change"]', 'A', 1, '정답 (A) Wage: increases; Employment: decreases
 근거: reduces the number of eligible guides. Demand is unchanged (자격을 갖춘 안내원 수는 줄고 수요는 그대로다)
 풀이: 새 면허 규정 때문에 같은 임금에 일할 자격을 가진 안내원 수가 감소한다. 노동 공급곡선이 왼쪽으로 이동하면서 업체들은 남은 안내원을 구하려고 더 높은 임금을 제시한다. 기존 수요곡선 위에서 임금은 상승하고 고용량은 감소한다.
@@ -361,26 +361,26 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 (D) 안내원이 덜 고용된다는 사실만 보고 여행사의 채용 수요가 줄었다고 보면 안 된다. 자격자가 귀해져 임금에는 상승 압력이 생긴다.
 (E) 여행사가 원하는 인원에 변화가 없어도 예전 임금으로 채울 수 있는 자리가 줄어든다. 기존 균형에서는 인력이 부족해진다.
 [어휘] licensing rule 면허 규정, eligible 자격이 있는, employment 고용', 35, '{"translation": "새 면허 규정으로 자격을 갖춘 안내원이 줄었다. 수요가 일정한 경쟁 시장의 변화는?\\n(A) 임금 상승; 고용량 감소\\n(B) 임금 하락; 고용량 증가\\n(C) 임금 상승; 고용량 증가\\n(D) 임금 하락; 고용량 감소\\n(E) 임금 불변; 고용량 불변", "vocab": [["licensing rule", "면허 규정"], ["eligible", "자격이 있는"], ["employment", "고용"]], "solution": "새 면허 규정 때문에 같은 임금에 일할 자격을 가진 안내원 수가 감소한다. 노동 공급곡선이 왼쪽으로 이동하면서 업체들은 남은 안내원을 구하려고 더 높은 임금을 제시한다. 기존 수요곡선 위에서 임금은 상승하고 고용량은 감소한다.", "strategy": "1. 근로자 쪽 변화인지 고용주 쪽 변화인지 구분한다.\\n2. 그대로 남은 곡선 위에서 이동을 읽는다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'Three diners value one seat each at $31, $26 and $18. At $21 per seat, what is their combined consumer surplus?', NULL, 'NONE', '["$15", "$12", "$10", "$42", "$57"]', 'A', 1, '정답 (A) $15
+(@ap, 'MC', 'AP_MICRO_MC', 'Three diners value one seat each at $31, $26 and $18. At $21 per seat, what is their combined consumer surplus?', NULL, 'NONE', '["$10", "$12", "$15", "$42", "$57"]', 'C', 1, '정답 (C) $15
 근거: $31, $26 and $18 … $21 per seat (세 손님의 지불 의사와 좌석당 가격)
 풀이: 21달러를 낼 의사가 있는 손님은 두 명이다. 첫째는 31−21=10달러, 둘째는 26−21=5달러의 이득을 얻는다. 셋째는 사지 않아 이득이 0이다. 세 사람의 소비자잉여 합계는 10+5+0=15달러다.
 오답 풀이
+(A) 가장 비싸게 평가하는 손님 한 명의 이득만 10달러다. 좌석을 26달러로 평가한 손님도 사고 나서 5달러가 남는다.
 (B) 세 번째 손님에게 18−21=−3달러를 더하면 12달러가 나온다. 손해를 보면서 좌석을 사야 할 의무는 없다.
-(C) 가장 비싸게 평가하는 손님 한 명의 이득만 10달러다. 좌석을 26달러로 평가한 손님도 사고 나서 5달러가 남는다.
 (D) 21달러씩 두 명이 낸 42달러는 식당이 받은 돈이다. 손님이 기대한 가치 중 지불한 돈을 넘어서는 부분을 구해야 한다.
 (E) 31+26=57달러는 구매자 두 명이 최대로 낼 의사가 있는 합계다. 이들은 좌석을 무료로 받지 않고 42달러를 냈다.
-[어휘] diners 식사 손님, per seat 좌석당, consumer surplus 소비자잉여', 36, '{"translation": "세 손님이 좌석 한 개에 각각 31, 26, 18달러의 가치를 둔다. 좌석당 21달러일 때 소비자잉여 합은?\\n(A) $15\\n(B) $12\\n(C) $10\\n(D) $42\\n(E) $57", "vocab": [["diners", "식사 손님"], ["per seat", "좌석당"], ["consumer surplus", "소비자잉여"]], "solution": "21달러를 낼 의사가 있는 손님은 두 명이다. 첫째는 31−21=10달러, 둘째는 26−21=5달러의 이득을 얻는다. 셋째는 사지 않아 이득이 0이다. 세 사람의 소비자잉여 합계는 10+5+0=15달러다.", "strategy": "1. 구매자부터 가려낸다.\\n2. 각 구매자가 남긴 차액을 더한다."}'),
+[어휘] diners 식사 손님, per seat 좌석당, consumer surplus 소비자잉여', 36, '{"translation": "세 손님이 좌석 한 개에 각각 31, 26, 18달러의 가치를 둔다. 좌석당 21달러일 때 소비자잉여 합은?\\n(A) $10\\n(B) $12\\n(C) $15\\n(D) $42\\n(E) $57", "vocab": [["diners", "식사 손님"], ["per seat", "좌석당"], ["consumer surplus", "소비자잉여"]], "solution": "21달러를 낼 의사가 있는 손님은 두 명이다. 첫째는 31−21=10달러, 둘째는 26−21=5달러의 이득을 얻는다. 셋째는 사지 않아 이득이 0이다. 세 사람의 소비자잉여 합계는 10+5+0=15달러다.", "strategy": "1. 구매자부터 가려낸다.\\n2. 각 구매자가 남긴 차액을 더한다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'At the profit-maximizing quantity, what is the deadweight loss?', 'The graph shows a single-price monopolist with no fixed cost.
 
-[[img:/testprep/img/ap_micro01_b.svg]]', 'NONE', '["$2,048", "$1,536", "$1,024", "$512", "$0"]', 'D', 1, '정답 (D) $512
+[[img:/testprep/img/ap_micro01_b.svg]]', 'NONE', '["$0", "$512", "$1,024", "$1,536", "$2,048"]', 'B', 1, '정답 (B) $512
 근거: MR과 MC가 만나는 32, 수요와 MC가 만나는 64, 세로 거리 $52−$20
 풀이: 독점 기업은 한계수입과 한계비용이 만나는 32단위를 팔고 수요곡선에서 52달러를 받는다. 효율적인 수량은 수요와 한계비용이 만나는 64단위다. 사중손실은 이 사이의 삼각형이므로 ½×(64−32)×(52−20)=512달러다.
 오답 풀이
-(A) 64단위 전체에 32달러를 곱했다. 처음 32단위는 실제로 거래되어 손실이 아니고, 남은 부분도 삼각형이라 절반을 곱해야 한다.
-(B) 독점 이윤 1,024달러와 사중손실 512달러를 더했다. 이윤은 구매자에게서 기업으로 옮겨 간 몫이어서 사회가 잃은 것이 아니다.
+(A) 독점 기업에 이윤이 생기니 손실이 없다고 보았다. 그러나 32와 64 사이에는 비용보다 더 낼 사람이 있는데도 팔리지 않는다.
 (C) 32×32로 이윤 직사각형을 구했거나 삼각형 넓이의 ½을 빠뜨렸다. 팔리지 않은 32단위의 순편익은 52−20에서 0까지 줄어든다.
-(E) 독점 기업에 이윤이 생기니 손실이 없다고 보았다. 그러나 32와 64 사이에는 비용보다 더 낼 사람이 있는데도 팔리지 않는다.
-[어휘] deadweight loss 사중손실, profit-maximizing quantity 이윤을 극대화하는 수량, single-price monopolist 단일 가격 독점 기업', 37, '{"translation": "자료 해석\\n고정비용이 없는 단일 가격 독점 기업의 그래프다.\\n\\n이윤을 극대화하는 수량에서 사중손실은?\\n(A) $2,048\\n(B) $1,536\\n(C) $1,024\\n(D) $512\\n(E) $0", "vocab": [["deadweight loss", "사중손실"], ["profit-maximizing quantity", "이윤을 극대화하는 수량"], ["single-price monopolist", "단일 가격 독점 기업"]], "solution": "독점 기업은 한계수입과 한계비용이 만나는 32단위를 팔고 수요곡선에서 52달러를 받는다. 효율적인 수량은 수요와 한계비용이 만나는 64단위다. 사중손실은 이 사이의 삼각형이므로 ½×(64−32)×(52−20)=512달러다.", "strategy": "1. 독점 수량과 효율적인 수량을 따로 찾는다.\\n2. 두 수량 사이에서 수요와 한계비용이 만드는 삼각형의 밑변과 높이를 읽는다."}'),
+(D) 독점 이윤 1,024달러와 사중손실 512달러를 더했다. 이윤은 구매자에게서 기업으로 옮겨 간 몫이어서 사회가 잃은 것이 아니다.
+(E) 64단위 전체에 32달러를 곱했다. 처음 32단위는 실제로 거래되어 손실이 아니고, 남은 부분도 삼각형이라 절반을 곱해야 한다.
+[어휘] deadweight loss 사중손실, profit-maximizing quantity 이윤을 극대화하는 수량, single-price monopolist 단일 가격 독점 기업', 37, '{"translation": "자료 해석\\n고정비용이 없는 단일 가격 독점 기업의 그래프다.\\n\\n이윤을 극대화하는 수량에서 사중손실은?\\n(A) $0\\n(B) $512\\n(C) $1,024\\n(D) $1,536\\n(E) $2,048", "vocab": [["deadweight loss", "사중손실"], ["profit-maximizing quantity", "이윤을 극대화하는 수량"], ["single-price monopolist", "단일 가격 독점 기업"]], "solution": "독점 기업은 한계수입과 한계비용이 만나는 32단위를 팔고 수요곡선에서 52달러를 받는다. 효율적인 수량은 수요와 한계비용이 만나는 64단위다. 사중손실은 이 사이의 삼각형이므로 ½×(64−32)×(52−20)=512달러다.", "strategy": "1. 독점 수량과 효율적인 수량을 따로 찾는다.\\n2. 두 수량 사이에서 수요와 한계비용이 만드는 삼각형의 밑변과 높이를 읽는다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'Why might a competitive firm operate despite a loss when price exceeds average variable cost at its optimal output?', NULL, 'NONE', '["Its total cost is below revenue.", "It earns positive economic profit.", "It avoids all fixed costs.", "It covers part of fixed cost.", "It can raise price at will."]', 'D', 1, '정답 (D) It covers part of fixed cost.
 근거: a loss when price exceeds average variable cost (손실이 나지만 가격이 평균가변비용을 넘는다)
 풀이: 조업을 멈추면 고정비용 전체가 손실이다. 가격이 평균가변비용보다 높으면 조업했을 때 수입에서 가변비용을 빼고도 돈이 남는다. 그 돈으로 고정비용 일부를 메우므로 손실이 고정비용보다 작아진다.
@@ -491,15 +491,15 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 (C) 한계수입이 0이면 양수인 한계비용과 같을 수 없다. 가격과 한계비용이 같은 것도 완전경쟁 기업의 조건이다.
 (E) 우하향하는 수요에서는 더 팔려면 모든 단위의 가격을 내려야 하므로 한계수입이 가격보다 작다.
 [어휘] single-price monopolist 단일 가격 독점 기업, price elastic 가격에 탄력적인, marginal revenue 한계수입, total revenue 총수입', 49, '{"translation": "단일 가격 독점 기업의 수요곡선은 우하향하는 직선이고 한계비용은 어느 생산량에서나 0보다 크다. 이윤을 극대화하고 있다면 그 수량에서 반드시 옳은 것은?\\n(A) 수요가 단위탄력적이고 총수입이 가장 크다.\\n(B) 수요가 비탄력적이고 한계수입이 음수다.\\n(C) 한계수입이 0이고 가격이 한계비용과 같다.\\n(D) 수요가 탄력적이고 한계수입이 양수다.\\n(E) 가격이 한계비용과 같고 한계수입이 가격보다 크다.", "vocab": [["single-price monopolist", "단일 가격 독점 기업"], ["price elastic", "가격에 탄력적인"], ["marginal revenue", "한계수입"], ["total revenue", "총수입"]], "solution": "이윤을 극대화하는 기업은 한계수입과 한계비용이 같은 수량을 고른다. 한계비용이 0보다 크므로 이 수량의 한계수입도 0보다 크다. 한계수입이 양수라는 것은 가격을 낮춰 더 팔 때 총수입이 늘어난다는 뜻이고, 이는 수요가 탄력적인 구간이다.", "strategy": "1. 이윤이 가장 큰 수량의 조건에 한계비용의 부호를 넣는다.\\n2. 한계수입의 부호를 수요의 탄력성과 연결한다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'Before a tax, a bulb sells for $14. With an $8 per-bulb tax, buyers pay $19 per bulb and 120 bulbs sell. How much of the total tax do sellers bear?', NULL, 'NONE', '["$360", "$600", "$960", "$3", "$1,320"]', 'A', 1, '정답 (A) $360
+(@ap, 'MC', 'AP_MICRO_MC', 'Before a tax, a bulb sells for $14. With an $8 per-bulb tax, buyers pay $19 per bulb and 120 bulbs sell. How much of the total tax do sellers bear?', NULL, 'NONE', '["$3", "$360", "$600", "$960", "$1,320"]', 'B', 1, '정답 (B) $360
 근거: $14, $8, $19, 120 (세전 가격, 개당 세금, 세후 구매 가격, 거래량)
 풀이: 판매자가 받는 순가격은 19−8=11달러다. 판매자 부담은 과세 전보다 줄어든 14−11=3달러이며 120개가 거래되므로 총부담은 3×120=360달러다.
 오답 풀이
-(B) 구매자는 전보다 19−14=5달러를 더 낸다. 여기에 120개를 곱해 얻은 600달러는 구매자 몫이다.
-(C) 8×120=960달러는 정부가 거두는 세금 전액이다. 구매자가 더 낸 부분까지 판매자 부담에 포함했다.
-(D) 한 개마다 판매자가 덜 받는 금액을 정확히 구했다. 전체 거래에 걸친 부담액은 전구 120개에 대해 합산해야 한다.
+(A) 한 개마다 판매자가 덜 받는 금액을 정확히 구했다. 전체 거래에 걸친 부담액은 전구 120개에 대해 합산해야 한다.
+(C) 구매자는 전보다 19−14=5달러를 더 낸다. 여기에 120개를 곱해 얻은 600달러는 구매자 몫이다.
+(D) 8×120=960달러는 정부가 거두는 세금 전액이다. 구매자가 더 낸 부분까지 판매자 부담에 포함했다.
 (E) 11×120=1,320달러는 세금을 내고 판매자의 손에 남는 판매 대금이다. 과세 때문에 줄어든 금액과는 다르다.
-[어휘] per-bulb tax 전구 한 개당 세금, bear 부담하다, total tax 총세액', 50, '{"translation": "세금이 없을 때 전구는 14달러에 팔린다. 전구 하나마다 8달러의 세금이 붙자 구매자는 하나에 19달러를 내고 120개가 팔린다. 전체 세금 중 판매자가 부담하는 금액은?\\n(A) $360\\n(B) $600\\n(C) $960\\n(D) $3\\n(E) $1,320", "vocab": [["per-bulb tax", "전구 한 개당 세금"], ["bear", "부담하다"], ["total tax", "총세액"]], "solution": "판매자가 받는 순가격은 19−8=11달러다. 판매자 부담은 과세 전보다 줄어든 14−11=3달러이며 120개가 거래되므로 총부담은 3×120=360달러다.", "strategy": "1. 세금만큼 벌어진 두 가격을 구한다.\\n2. 세전 가격과의 차이에 세후 수량을 곱한다."}'),
+[어휘] per-bulb tax 전구 한 개당 세금, bear 부담하다, total tax 총세액', 50, '{"translation": "세금이 없을 때 전구는 14달러에 팔린다. 전구 하나마다 8달러의 세금이 붙자 구매자는 하나에 19달러를 내고 120개가 팔린다. 전체 세금 중 판매자가 부담하는 금액은?\\n(A) $3\\n(B) $360\\n(C) $600\\n(D) $960\\n(E) $1,320", "vocab": [["per-bulb tax", "전구 한 개당 세금"], ["bear", "부담하다"], ["total tax", "총세액"]], "solution": "판매자가 받는 순가격은 19−8=11달러다. 판매자 부담은 과세 전보다 줄어든 14−11=3달러이며 120개가 거래되므로 총부담은 3×120=360달러다.", "strategy": "1. 세금만큼 벌어진 두 가격을 구한다.\\n2. 세전 가격과의 차이에 세후 수량을 곱한다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'A natural monopoly is required to charge a price equal to marginal cost at a quantity where its average total cost is still declining. Which of the following describes the result?', NULL, 'NONE', '["The firm earns zero economic profit because price equals marginal cost.", "The firm produces less than the allocatively efficient quantity.", "The firm earns positive economic profit because of barriers to entry.", "The firm incurs an economic loss and would need a lump-sum subsidy to operate in the long run.", "The firm produces the quantity at which marginal revenue equals marginal cost."]', 'D', 1, '정답 (D) The firm incurs an economic loss and would need a lump-sum subsidy to operate in the long run.
 근거: price equal to marginal cost (가격=한계비용), average total cost is still declining (평균총비용이 아직 하락)
 풀이: 평균총비용이 하락하고 있다면 마지막 단위의 비용이 평균보다 작다는 뜻이므로 한계비용이 평균총비용보다 작다. 가격을 한계비용에 맞추면 가격도 평균총비용보다 작아 한 단위마다 손실이 난다. 장기에 계속 운영하게 하려면 정액 보조금으로 손실을 메워야 한다.
@@ -518,24 +518,24 @@ INSERT INTO tp_questions (exam_id, section, task_type, prompt, body_text, audio_
 (D) 더 많은 사람이 구매해 사회 전체의 잉여는 증가할 수 있다. 다만 추가로 생긴 이익까지 판매자가 가격에 반영해 가져간다.
 (E) 기존 손님에게 더 받는다는 사실만 보면 판매량이 줄 것 같다. 그러나 이 기업은 각 손님에게 다른 값을 불러 추가 판매도 할 수 있다.
 [어휘] single-price monopoly 단일가격 독점, price discrimination 가격차별, consumer surplus 소비자잉여', 52, '{"translation": "단일 가격 독점에서 완전 가격 차별로 전환한다. 재판매가 불가능하고 한계비용은 양의 상수이며 수요는 우하향한다. 변화는?\\n(A) 거래량 불변; 소비자잉여 불변\\n(B) 거래량 증가; 소비자잉여 감소\\n(C) 거래량 감소; 소비자잉여 증가\\n(D) 거래량 증가; 소비자잉여 증가\\n(E) 거래량 감소; 소비자잉여 감소", "vocab": [["single-price monopoly", "단일가격 독점"], ["price discrimination", "가격차별"], ["consumer surplus", "소비자잉여"]], "solution": "한 사람에게 싸게 팔아도 먼저 산 사람의 가격을 낮춰 줄 필요가 없다. 그래서 지불 의사가 한계비용에 이를 때까지 거래량이 증가한다. 각 구매자에게 최대 지불 의사만큼 받으므로 소비자잉여는 0으로 감소한다.", "strategy": "1. 추가 판매가 기존 구매자 가격에 미치는 영향을 본다.\\n2. 거래 후 잉여가 누구에게 가는지 따진다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'Average total cost is $23 for 10 units and $22 for 11 units. Find marginal cost of the eleventh unit.', NULL, 'NONE', '["$22", "$242", "$12", "$23", "−$1"]', 'C', 1, '정답 (C) $12
+(@ap, 'MC', 'AP_MICRO_MC', 'Average total cost is $23 for 10 units and $22 for 11 units. Find marginal cost of the eleventh unit.', NULL, 'NONE', '["−$1", "$12", "$22", "$23", "$242"]', 'B', 1, '정답 (B) $12
 근거: $23 for 10 units and $22 for 11 units (10개와 11개일 때 평균총비용)
 풀이: 생산량마다 평균총비용에 수량을 곱해 총비용을 먼저 구한다. 10개일 때 23×10=230달러이고 11개일 때 22×11=242달러다. 열한 번째 제품의 한계비용은 (242−230)÷(11−10)=12달러다.
 오답 풀이
-(A) 22달러는 11개가 총비용을 똑같이 나누어 부담한 값이다. 새 제품 하나에 그만큼 더 썼다고 볼 수 없다.
-(B) 22에 11을 곱하면 열한 개 전체에 들어간 비용이 나온다. 여기에는 열 개를 만드는 데 이미 쓴 230달러도 들어 있다.
+(A) 22−23=−1달러는 평균이 하락한 폭이다. 평균이 낮아져도 수량을 곱한 총지출은 230달러에서 242달러로 증가한다.
+(C) 22달러는 11개가 총비용을 똑같이 나누어 부담한 값이다. 새 제품 하나에 그만큼 더 썼다고 볼 수 없다.
 (D) 23달러는 추가 생산을 결정하기 전의 평균이다. 다음 하나의 비용이 이 값과 같다면 새 평균도 23달러에 머물러야 한다.
-(E) 22−23=−1달러는 평균이 하락한 폭이다. 평균이 낮아져도 수량을 곱한 총지출은 230달러에서 242달러로 증가한다.
-[어휘] average total cost 평균총비용, marginal cost 한계비용, eleventh unit 열한 번째 제품', 53, '{"translation": "10개 생산 시 평균총비용은 23달러, 11개는 22달러다. 11번째 단위의 한계비용은?\\n(A) $22\\n(B) $242\\n(C) $12\\n(D) $23\\n(E) −$1", "vocab": [["average total cost", "평균총비용"], ["marginal cost", "한계비용"], ["eleventh unit", "열한 번째 제품"]], "solution": "생산량마다 평균총비용에 수량을 곱해 총비용을 먼저 구한다. 10개일 때 23×10=230달러이고 11개일 때 22×11=242달러다. 열한 번째 제품의 한계비용은 (242−230)÷(11−10)=12달러다.", "strategy": "1. 생산량별 평균값을 총액으로 바꾼다.\\n2. 두 총액의 차이를 추가 수량으로 나눈다."}'),
-(@ap, 'MC', 'AP_MICRO_MC', 'A monopsonist that must pay all workers the same wage employs five workers at $18 each. To hire a sixth, it must raise the wage to $20. What is the marginal factor cost of the sixth worker?', NULL, 'NONE', '["$20", "$120", "$10", "$30", "$2"]', 'D', 1, '정답 (D) $30
+(E) 22에 11을 곱하면 열한 개 전체에 들어간 비용이 나온다. 여기에는 열 개를 만드는 데 이미 쓴 230달러도 들어 있다.
+[어휘] average total cost 평균총비용, marginal cost 한계비용, eleventh unit 열한 번째 제품', 53, '{"translation": "10개 생산 시 평균총비용은 23달러, 11개는 22달러다. 11번째 단위의 한계비용은?\\n(A) −$1\\n(B) $12\\n(C) $22\\n(D) $23\\n(E) $242", "vocab": [["average total cost", "평균총비용"], ["marginal cost", "한계비용"], ["eleventh unit", "열한 번째 제품"]], "solution": "생산량마다 평균총비용에 수량을 곱해 총비용을 먼저 구한다. 10개일 때 23×10=230달러이고 11개일 때 22×11=242달러다. 열한 번째 제품의 한계비용은 (242−230)÷(11−10)=12달러다.", "strategy": "1. 생산량별 평균값을 총액으로 바꾼다.\\n2. 두 총액의 차이를 추가 수량으로 나눈다."}'),
+(@ap, 'MC', 'AP_MICRO_MC', 'A monopsonist that must pay all workers the same wage employs five workers at $18 each. To hire a sixth, it must raise the wage to $20. What is the marginal factor cost of the sixth worker?', NULL, 'NONE', '["$2", "$10", "$20", "$30", "$120"]', 'D', 1, '정답 (D) $30
 근거: pay all workers the same wage (모든 근로자에게 같은 임금을 지급한다)
 풀이: 다섯 명을 고용할 때 임금 총액은 5×18=90달러다. 여섯 번째 사람을 채용하면 기존 다섯 명도 20달러씩 받으므로 새 총액은 6×20=120달러다. 여섯 번째 근로자의 한계요소비용은 120−90=30달러다.
 오답 풀이
-(A) 20달러는 새로 온 사람에게 건네는 돈뿐이다. 같은 임금을 보장하려면 기존 다섯 명의 급여도 각각 2달러 올려야 한다.
-(B) 120달러는 여섯 명 모두의 임금을 합한 액수다. 추가 고용을 하지 않아도 이미 지급하던 돈까지 포함돼 있다.
-(C) 5×2=10달러는 기존 직원에게 더 주는 임금만 모은 것이다. 새로 고용한 여섯 번째 사람의 급여가 빠져 있다.
-(E) 20−18=2달러는 기존 직원 한 명당 인상액이다. 인상 대상이 다섯 명인 데다 한 명이 새로 합류한다.
-[어휘] monopsonist 수요독점자, wage 임금, marginal factor cost 한계요소비용', 54, '{"translation": "모든 근로자에게 같은 임금을 주어야 하는 수요독점 기업이 다섯 명을 각각 18달러에 고용하고 있다. 여섯 번째 근로자를 고용하려면 임금을 20달러로 올려야 한다. 여섯 번째 근로자의 한계요소비용은?\\n(A) $20\\n(B) $120\\n(C) $10\\n(D) $30\\n(E) $2", "vocab": [["monopsonist", "수요독점자"], ["wage", "임금"], ["marginal factor cost", "한계요소비용"]], "solution": "다섯 명을 고용할 때 임금 총액은 5×18=90달러다. 여섯 번째 사람을 채용하면 기존 다섯 명도 20달러씩 받으므로 새 총액은 6×20=120달러다. 여섯 번째 근로자의 한계요소비용은 120−90=30달러다.", "strategy": "1. 모든 근로자에게 같은 임금을 지급하는지 본다.\\n2. 추가 고용 전후 임금 총액을 비교한다."}'),
+(A) 20−18=2달러는 기존 직원 한 명당 인상액이다. 인상 대상이 다섯 명인 데다 한 명이 새로 합류한다.
+(B) 5×2=10달러는 기존 직원에게 더 주는 임금만 모은 것이다. 새로 고용한 여섯 번째 사람의 급여가 빠져 있다.
+(C) 20달러는 새로 온 사람에게 건네는 돈뿐이다. 같은 임금을 보장하려면 기존 다섯 명의 급여도 각각 2달러 올려야 한다.
+(E) 120달러는 여섯 명 모두의 임금을 합한 액수다. 추가 고용을 하지 않아도 이미 지급하던 돈까지 포함돼 있다.
+[어휘] monopsonist 수요독점자, wage 임금, marginal factor cost 한계요소비용', 54, '{"translation": "모든 근로자에게 같은 임금을 주어야 하는 수요독점 기업이 다섯 명을 각각 18달러에 고용하고 있다. 여섯 번째 근로자를 고용하려면 임금을 20달러로 올려야 한다. 여섯 번째 근로자의 한계요소비용은?\\n(A) $2\\n(B) $10\\n(C) $20\\n(D) $30\\n(E) $120", "vocab": [["monopsonist", "수요독점자"], ["wage", "임금"], ["marginal factor cost", "한계요소비용"]], "solution": "다섯 명을 고용할 때 임금 총액은 5×18=90달러다. 여섯 번째 사람을 채용하면 기존 다섯 명도 20달러씩 받으므로 새 총액은 6×20=120달러다. 여섯 번째 근로자의 한계요소비용은 120−90=30달러다.", "strategy": "1. 모든 근로자에게 같은 임금을 지급하는지 본다.\\n2. 추가 고용 전후 임금 총액을 비교한다."}'),
 (@ap, 'MC', 'AP_MICRO_MC', 'Cocoa is an input in the production of chocolate, and caramel is a substitute for chocolate in consumption. The supply curve for caramel is upward sloping. If a plant disease destroys much of the cocoa crop, how will the prices of chocolate and caramel and the quantity of caramel change?', NULL, 'NONE', '["Price of chocolate: decreases; Price of caramel: decreases; Quantity of caramel: decreases", "Price of chocolate: increases; Price of caramel: increases; Quantity of caramel: increases", "Price of chocolate: increases; Price of caramel: decreases; Quantity of caramel: decreases", "Price of chocolate: increases; Price of caramel: increases; Quantity of caramel: decreases", "Price of chocolate: decreases; Price of caramel: increases; Quantity of caramel: increases"]', 'B', 1, '정답 (B) Price of chocolate: increases; Price of caramel: increases; Quantity of caramel: increases
 근거: Cocoa is an input (코코아는 원료), caramel is a substitute (캐러멜은 대체재)
 풀이: 코코아가 줄면 원료 값이 올라 초콜릿 공급이 감소하고 초콜릿 가격이 상승한다. 초콜릿이 비싸지면 소비자는 대체재인 캐러멜을 더 찾으므로 캐러멜 수요가 증가한다. 공급곡선이 우상향하므로 캐러멜은 가격이 상승하고 거래량도 증가한다.
