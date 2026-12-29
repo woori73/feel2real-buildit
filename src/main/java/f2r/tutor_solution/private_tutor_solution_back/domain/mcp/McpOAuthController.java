@@ -38,7 +38,7 @@ public class McpOAuthController {
           Map.entry("originals:read", "원본·이미지 파생본을 마스킹 없이 외부 AI에 제공 (별도 경고 확인 필요)"),
           Map.entry(
               "studio:propose",
-              "AI AGENT 제작소에 검수 의견·수정 작업·새 버전 파일 등록 (승인·삭제·공개 불가, 별도 경고 확인 필요)"),
+              "AI AGENT 제작소에 검수 의견·수정 작업·새 버전 파일 등록 (등록하면 바로 승인본, 삭제 불가, 별도 경고 확인 필요)"),
           Map.entry("academy-move:write", "학원이사 글 등록·AI 정리·대화 읽기 (관리자 전용, 원문 파일 제외)"),
           Map.entry("student-roster:read", "학생명단(시간표) 집계로 학원 발전 방안 논의 (관리자 전용, 실명·원본 파일 제외, 가명 S001…)"),
           Map.entry("easy-collect:write", "F2R 장부: 직접 로그인한 은행·카드·홈택스·여신협회 사이트에서 받은 거래 저장 (원장은 자기 학원만, 이체·삭제 불가)"),
