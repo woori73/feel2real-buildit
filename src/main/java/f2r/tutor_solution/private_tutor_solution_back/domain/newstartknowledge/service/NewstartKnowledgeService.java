@@ -143,16 +143,16 @@ public class NewstartKnowledgeService {
 
         item = knowledgeRepository.save(item);
         if (readyForUse(item)) {
-            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.REVIEW, actor, "본문과 출처가 있는 자료");
+            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.REVIEW, actor, "본문이 있는 자료");
             applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.ACTIVE, actor, autoReason(item));
         }
         return toResponse(item);
     }
 
-    /** 운영자 확정(2026-12-28): 운영자와 AI가 함께 수집한 자료는 자동 승인. 본문이나 출처가 없거나 제목만 모은 목록은 승인할 내용이 없어 DRAFT로 둔다. */
+    /** 운영자 확정(2026-12-29): 등록한 자료는 모두 자동 승인. 본문이 없거나 제목만 모은 목록은 승인할 내용이 없어 DRAFT로 둔다. */
     private static boolean readyForUse(NewstartKnowledgeItem item) {
         String content = nullToEmpty(item.getContent());
-        return !content.isBlank() && !nullToEmpty(item.getSourceUrl()).isBlank()
+        return !content.isBlank()
                 && !content.contains("본문 및 댓글 미열람") && !nullToEmpty(item.getTags()).contains("본문미열람")
                 && !nullToEmpty(item.getTags()).contains("SEARCH_REFERENCE_ONLY");
     }
@@ -161,7 +161,7 @@ public class NewstartKnowledgeService {
     private String autoReason(NewstartKnowledgeItem item) {
         String warnings = computeWarnings(item).stream().map(NewstartReviewWarning::getCode)
                 .collect(java.util.stream.Collectors.joining(", "));
-        return "운영자와 AI가 함께 수집한 자료 자동 승인" + (warnings.isEmpty() ? "" : " (경고: " + warnings + ")");
+        return "등록 자료 자동 승인" + (warnings.isEmpty() ? "" : " (경고: " + warnings + ")");
     }
 
     /**

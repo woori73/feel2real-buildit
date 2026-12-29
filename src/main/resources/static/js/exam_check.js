@@ -475,7 +475,7 @@
       if (!card || card.hasAttribute('data-ec-done')) return;
       card.setAttribute('data-ec-done', '');
       markEvidence(card, it);
-      if (EC.isWrong(it)) card.insertAdjacentHTML('beforeend', EC.whyWrongHtml(it));
+      if (EC.isWrong(it) && !card.querySelector('.rv-picked')) card.insertAdjacentHTML('beforeend', EC.whyWrongHtml(it));
       if (opts.ask) card.insertAdjacentHTML('beforeend', EC.askHtml(opts.attemptId, it.orderNo));
       if (!EC.isWrong(it)) return;
       card.classList.add('ec-wrong');

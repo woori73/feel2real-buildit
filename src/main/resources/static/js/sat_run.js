@@ -10,6 +10,7 @@
   const LETTERS = ['A', 'B', 'C', 'D'];
   const SECTION_NAME = { RW: 'Reading and Writing', MATH: 'Math' };
   const PER_QUESTION_SEC = { RW: 71, MATH: 95 }; // 실제 시험 문항당 평균 시간(32분/27문항, 35분/22문항)
+  const MODULE_SIZE = { RW: 27, MATH: 22 }; // 실제 시험의 모듈 하나. 영역 문항이 정확히 두 배면 모듈 2개로 나눈다.
   const WARN_SEC = 300;
   const BREAK_SEC = 600; // 섹션 사이 쉬는 시간(일찍 재개 가능)
   const SPR_ALLOWED = /^-?[0-9./]*$/;
@@ -131,15 +132,21 @@
   function buildModules(questions) {
     const order = [];
     questions.forEach(q => { if (!order.includes(q.section)) order.push(q.section); });
-    return order.map((sec, i) => {
+    const out = [];
+    order.forEach((sec, si) => {
       const qs = questions.filter(q => q.section === sec);
-      const per = PER_QUESTION_SEC[sec] || 80;
-      return { section: sec, index: i, questions: qs, seconds: Math.ceil(qs.length * per / 60) * 60 };
+      const size = MODULE_SIZE[sec], per = PER_QUESTION_SEC[sec] || 80;
+      const parts = size && qs.length === size * 2 ? [qs.slice(0, size), qs.slice(size)] : [qs];
+      parts.forEach((part, pi) => out.push({
+        section: sec, index: out.length, sectionNo: si + 1, moduleNo: pi + 1, questions: part,
+        seconds: Math.ceil(part.length * per / 60) * 60
+      }));
     });
+    return out;
   }
   function mod() { return modules[st.mi]; }
   function cur() { return mod().questions[st.qi]; }
-  function moduleTitle(m) { return 'Section ' + (m.index + 1) + ', Module 1: ' + (SECTION_NAME[m.section] || m.section); }
+  function moduleTitle(m) { return 'Section ' + m.sectionNo + ', Module ' + m.moduleNo + ': ' + (SECTION_NAME[m.section] || m.section); }
   function pausedMs(i) {
     return (st.paused[i] || 0) + (st.pauseAt && i === st.mi ? Date.now() - st.pauseAt : 0);
   }
@@ -479,8 +486,8 @@
   function renderIntro() {
     const m = mod();
     $('sat-main').innerHTML = '<div class="sat-intro"><h2>' + TP.esc(SECTION_NAME[m.section] || m.section) + '</h2>'
-      + '<p class="sat-intro-sub">Section ' + (m.index + 1) + ' of ' + modules.length + ' · Module 1 · ' + m.questions.length + ' questions · ' + Math.round(m.seconds / 60) + ' minutes'
-      + '<span class="ko">' + modules.length + '개 영역 중 ' + (m.index + 1) + '번째 · 문항 ' + m.questions.length + '개 · ' + Math.round(m.seconds / 60) + '분</span></p>'
+      + '<p class="sat-intro-sub">Section ' + m.sectionNo + ' · Module ' + m.moduleNo + ' · ' + m.questions.length + ' questions · ' + Math.round(m.seconds / 60) + ' minutes'
+      + '<span class="ko">모듈 ' + modules.length + '개 중 ' + (m.index + 1) + '번째 · 문항 ' + m.questions.length + '개 · ' + Math.round(m.seconds / 60) + '분</span></p>'
       + '<div class="sat-intro-box">' + (DIRECTIONS[m.section] || '') + '</div>'
       + '<div class="sat-intro-tips"><b>한글 해설 · 풀이 전략</b> — 문항마다 문제 바로 위에 있는 주황색 버튼을 누르면 시간이 멈추고 한글 해석·영어 어휘·풀이 설명·풀이 전략이 나옵니다. 해설을 본 문항은 결과에 따로 표시됩니다.' + (m.section === 'RW' ? '<br><b>형광펜·메모</b> — 지문이나 질문의 글자를 드래그하면 색·밑줄·메모 도구가 나옵니다.' : '') + '</div>'
       + '<button type="button" class="sat-btn sat-begin" id="btn-begin">Begin · 시작</button></div>';

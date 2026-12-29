@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -24,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@DisplayName("MCP 지피지기 사례 등록 — 원장이 연결한 뮤즈만")
+@DisplayName("MCP 지피지기 사례 등록 — 원장이 연결한 비서만")
 class McpNewstartRegisterTest {
   final JsonMapper json = JsonMapper.builder().build();
   final NewstartMuseCaseService cases = mock(NewstartMuseCaseService.class);
@@ -67,7 +68,7 @@ class McpNewstartRegisterTest {
   void museRegisters() throws Exception {
     // given
     var gateway = gateway(true);
-    when(cases.register(any())).thenReturn(new NewstartMuseCaseService.Registered(
+    when(cases.register(any(), any())).thenReturn(new NewstartMuseCaseService.Registered(
         99L, "[확인되지 않은 사례] 가상 사례", "본문", "ACTIVE", false, List.of(8L)));
     var args = args().put("sourceDate", "2026-12-23");
     args.putArray("relatedIds").add(7).add(8);
@@ -79,23 +80,30 @@ class McpNewstartRegisterTest {
     assertThat(names(gateway.tools(identity("ADMIN")))).contains(McpNewstartTools.REGISTER);
     assertThat(out.path("id").asLong()).isEqualTo(99L);
     var sent = ArgumentCaptor.forClass(NewstartMuseCaseService.Command.class);
-    verify(cases).register(sent.capture());
+    verify(cases).register(sent.capture(), eq(NewstartMuseCaseService.MUSE));
     assertThat(sent.getValue().relatedIds()).containsExactly(7L, 8L);
     assertThat(sent.getValue().sourceDate()).hasToString("2026-12-23");
   }
 
   @Test
-  @DisplayName("given 관리자지만 다른 비서 연결 when 목록·등록 then 숨기고 403")
-  void otherAssistant() {
+  @DisplayName("given 원장의 다른 비서 연결 when 등록 then 도구가 보이고 「비서 등록」으로 저장한다")
+  void otherAssistant() throws Exception {
     // given
     var gateway = gateway(false);
+    when(cases.register(any(), any())).thenReturn(new NewstartMuseCaseService.Registered(
+        100L, "[확인되지 않은 사례] 가상 사례", "본문", "ACTIVE", false, List.of()));
 
-    // when / then
-    rejected(gateway, identity("ADMIN"));
+    // when
+    var out = json.valueToTree(gateway.execute(identity("ADMIN"), McpNewstartTools.REGISTER, args()));
+
+    // then
+    assertThat(names(gateway.tools(identity("ADMIN")))).contains(McpNewstartTools.REGISTER);
+    assertThat(out.path("id").asLong()).isEqualTo(100L);
+    verify(cases).register(any(), eq(NewstartMuseCaseService.ASSISTANT));
   }
 
   @Test
-  @DisplayName("given 관리자가 아닌 회원의 뮤즈 연결 when 목록·등록 then 숨기고 403")
+  @DisplayName("given 관리자가 아닌 회원의 비서 연결 when 목록·등록 then 숨기고 403")
   void memberMuse() {
     // given
     var gateway = gateway(true);

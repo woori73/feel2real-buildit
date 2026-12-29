@@ -57,7 +57,7 @@ class NewstartMuseCaseServiceTest {
     storable();
 
     // when
-    var out = service.register(command(false, null, "카페 사례"));
+    var out = service.register(command(false, null, "카페 사례"), NewstartMuseCaseService.MUSE);
 
     // then
     var saved = save();
@@ -83,13 +83,14 @@ class NewstartMuseCaseServiceTest {
     storable();
 
     // when
-    service.register(command(true, "약정 완료", "상담 사례"));
+    service.register(command(true, "약정 완료", "상담 사례"), NewstartMuseCaseService.ASSISTANT);
 
     // then
     var saved = save();
     assertThat(saved.getTitle()).doesNotContain("확인되지 않은");
     assertThat(saved.getContent()).contains("[결과] 약정 완료");
     assertThat(saved.getCategory()).isEqualTo("새출발 비대면 상담 사례");
+    assertThat(saved.getCreatedBy()).isEqualTo("비서 등록");
   }
 
   @Test
@@ -100,7 +101,7 @@ class NewstartMuseCaseServiceTest {
         NewstartKnowledgeItem.builder().knowledgeId(5L).title("t").content("c").status(KnowledgeStatus.ARCHIVED).build()));
 
     // when
-    var out = service.register(command(false, null, "카페 사례"));
+    var out = service.register(command(false, null, "카페 사례"), NewstartMuseCaseService.MUSE);
 
     // then
     assertThat(out.unchanged()).isTrue();
@@ -116,8 +117,8 @@ class NewstartMuseCaseServiceTest {
     storable();
 
     // when / then
-    assertThatThrownBy(() -> service.register(command(false, null, "공식 규정"))).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> service.register(command(true, " ", "카페 사례"))).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.register(command(false, null, "공식 규정"), NewstartMuseCaseService.MUSE)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.register(command(true, " ", "카페 사례"), NewstartMuseCaseService.MUSE)).isInstanceOf(IllegalArgumentException.class);
     verify(items, never()).saveAndFlush(any());
   }
 }

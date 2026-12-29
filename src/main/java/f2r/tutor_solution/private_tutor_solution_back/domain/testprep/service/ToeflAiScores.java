@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 토플 세트의 말하기·쓰기 AI 채점(원장 지시 2026-12-27). 제출하거나 해설을 열면 아직 채점하지 않은 답안을 뒤에서 채점해
+ * 토플 세트의 말하기·쓰기와 AP 에세이 AI 채점(원장 지시 2026-12-27, AP는 2026-12-29). 제출하거나 해설을 열면 아직 채점하지 않은 답안을 뒤에서 채점해
  * tp_ai_scores에 한 번만 남기고, 한 영역이 모두 끝나면 그 영역과 종합 밴드를 다시 계산한다. 답안 원본은 바꾸지 않는다.
  */
 @Service
@@ -37,7 +37,7 @@ public class ToeflAiScores {
   private static final Logger LOG = LoggerFactory.getLogger(ToeflAiScores.class);
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  private record Row(String status, Integer score, String heard, String feedback) {}
+  record Row(String status, Integer score, String heard, String feedback) {}
 
   private final ToeflGrader grader;
   private final JdbcTemplate jdbc;
@@ -62,9 +62,14 @@ public class ToeflAiScores {
     this.pool = pool;
   }
 
-  /** 해설에 AI 채점을 붙인다. 아직 채점하지 않은 답안이 있으면 채점을 시작하고 「채점 중」으로 준다. 토플 세트가 아니면 그대로 돌려준다. */
+  /** AI가 채점하는 답안이 있는 종류: 토플(쓰기·말하기)과 AP(에세이). */
+  public static boolean handles(String kind) {
+    return "PRACTICE".equals(kind) || TestPrepService.KIND_AP.equals(kind);
+  }
+
+  /** 해설에 AI 채점을 붙인다. 아직 채점하지 않은 답안이 있으면 채점을 시작하고 「채점 중」으로 준다. 토플·AP 세트가 아니면 그대로 돌려준다. */
   public ReviewView attach(ReviewView view) {
-    if (view == null || !"PRACTICE".equals(view.kind()) || view.items().stream().noneMatch(ToeflAiScores::toScore)) return view;
+    if (view == null || !handles(view.kind()) || view.items().stream().noneMatch(ToeflAiScores::toScore)) return view;
     if (grader.available()) for (ReviewItem i : view.items()) if (toScore(i)) start(view, i);
     Map<Long, Row> rows = rows(view.attemptId());
     if (rows.isEmpty()) return view;
@@ -113,7 +118,8 @@ public class ToeflAiScores {
     try {
       List<SectionScore> before = JSON.readValue(attempt.getSectionScoresJson(), new TypeReference<List<SectionScore>>() {});
       var after = new ArrayList<SectionScore>();
-      for (SectionScore s : before) after.add(rescored(s, view.items(), rows));
+      if (TestPrepService.KIND_AP.equals(view.kind())) after.addAll(apScored(before, view.items(), rows));
+      else for (SectionScore s : before) after.add(rescored(s, view.items(), rows));
       if (after.equals(before)) return;
       attempt.setSectionScoresJson(JSON.writeValueAsString(after));
       Double overall = TestPrepService.overallBand(after);
@@ -122,6 +128,20 @@ public class ToeflAiScores {
     } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
       throw new IllegalStateException("bands_not_readable");
     }
+  }
+
+  /** AP: 쓴 에세이가 모두 채점되면 객관식·에세이 환산 점수를 함께 낸다. 안 쓴 에세이는 0점. */
+  static List<SectionScore> apScored(List<SectionScore> before, List<ReviewItem> items, Map<Long, Row> rows) {
+    int raw = 0, max = 0;
+    for (ReviewItem i : items) {
+      if (i.autoScore() || !ToeflRubric.scored(i.taskType())) continue;
+      max += ToeflRubric.max(i.taskType());
+      if (!toScore(i)) continue;
+      Row row = rows.get(i.questionId());
+      if (row == null || row.score() == null) return before;
+      raw += row.score();
+    }
+    return ApScores.scaled(before, raw, max);
   }
 
   private static SectionScore rescored(SectionScore s, List<ReviewItem> items, Map<Long, Row> rows) {
@@ -140,7 +160,7 @@ public class ToeflAiScores {
 
   /** 쓰기 답안을 고쳐 다시 냈을 때의 점수와 첨삭. 저장된 점수와 밴드는 바꾸지 않는다. view는 본인 응시인지 확인하고 읽은 해설이다. */
   public AiScore rewrite(ReviewView view, Long questionId, String text) {
-    ReviewItem item = view.items().stream().filter(i -> i.questionId().equals(questionId) && "PRACTICE".equals(view.kind())
+    ReviewItem item = view.items().stream().filter(i -> i.questionId().equals(questionId) && handles(view.kind())
         && ToeflRubric.scored(i.taskType()) && !ToeflRubric.spoken(i.taskType())).findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "고쳐 쓸 수 있는 문항이 아닙니다."));
     if (text == null || text.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "고친 글을 적어 주세요.");

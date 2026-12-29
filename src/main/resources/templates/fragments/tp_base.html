@@ -5,8 +5,8 @@
   <link rel="canonical" th:if="${tpCanonical != null}" th:href="${tpCanonical}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title th:text="${title} + ' · TestPrep'">TestPrep</title>
-  <link rel="stylesheet" href="/css/testprep.css?v=20261227-rec1">
-  <script defer src="/js/testprep.js?v=20261228"></script>
+  <link rel="stylesheet" href="/css/testprep.css?v=20261229-ap">
+  <script defer src="/js/testprep.js?v=20261229-ap"></script>
   <script defer src="/js/service_home_navigation.js?v=20261019-1"></script>
 </head>
 <body>
@@ -20,7 +20,7 @@
       <a href="/testprep/practice" th:classappend="${active == 'practice'} ? 'active'">iBT Practice<span class="ko">iBT 모의고사</span></a>
       <a href="/testprep/ibt-info" th:classappend="${active == 'info'} ? 'active'">iBT Info<span class="ko">iBT 시험 정보</span></a>
       <a href="/testprep/vocab" th:classappend="${active == 'vocab'} ? 'active'">Vocabulary Quiz<span class="ko">어휘 퀴즈</span></a>
-      <a href="/testprep/sat" th:classappend="${active == 'sat'} ? 'active'">Digital SAT<span class="ko">디지털 SAT</span></a>
+      <a href="/testprep/sat" th:classappend="${active == 'sat'} ? 'active'">SAT · AP<span class="ko">SAT · AP</span></a>
       <a href="/testprep/toeic" th:classappend="${active == 'toeic'} ? 'active'">TOEIC<span class="ko">토익</span></a>
       <a href="/testprep/guide" th:classappend="${active == 'guide'} ? 'active'">Section Guide<span class="ko">영역별 가이드</span></a>
       <a href="/testprep/scores" th:classappend="${active == 'scores'} ? 'active'">My Scores<span class="ko">내 점수</span></a>
@@ -29,6 +29,21 @@
     <div class="tp-auth" id="tp-auth"></div>
   </div>
 </nav>
+
+<!-- SAT·AP 전용 메뉴(2026-12-29 원장: SAT를 iBT와 따로). iBT·TOEIC 메뉴와 섞지 않는다.
+     nav 태그로 두면 「:: nav(…)」가 태그 이름으로도 찾아 iBT 화면에 메뉴가 두 개 나온다. -->
+<div th:fragment="satNav" role="navigation" class="tp-nav sat-nav">
+  <div class="wrap">
+    <a class="tp-brand" href="/testprep/sat"><span class="mark">F2R</span> SAT · AP</a>
+    <div class="tp-menu">
+      <a href="/testprep/sat#sat-tests">연습 시험</a>
+      <a href="/testprep/sat#sat-info">SAT 정보</a>
+      <a href="/testprep/sat#ap">AP 정보</a>
+      <a data-f2r-home href="/">홈으로</a>
+    </div>
+    <div class="tp-auth" id="tp-auth"></div>
+  </div>
+</div>
 
 <div th:fragment="footer" class="footer">
   <div class="wrap">

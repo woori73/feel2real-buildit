@@ -22,18 +22,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 원장이 뮤즈에게 등록하라고 한 사례를 지피지기에 바로 넣는다(원장 지시 2026-12-23).
+ * 원장이 비서에게 등록하라고 한 사례를 지피지기에 바로 넣는다(뮤즈는 원장 지시 2026-12-23, 원장이 연결한 다른 비서는 2026-12-29).
  *
- * <p>모든 글은 저장 전에 가리고, 「뮤즈 등록」 표시와 상태 기록을 남긴다. 결과를 확인하지 못한 사례는 제목 앞에
+ * <p>모든 글은 저장 전에 가리고, 「뮤즈 등록」·「비서 등록」 표시와 상태 기록을 남긴다. 결과를 확인하지 못한 사례는 제목 앞에
  * 「[확인되지 않은 사례]」를 붙여 어느 검색에서나 보이게 한다. 상담 사례는 기존 비공개 상담 사례와 같은 분류라 회원 검색에는 나오지 않는다.
  */
 @Service
 @RequiredArgsConstructor
 public class NewstartMuseCaseService {
 
-    public static final String MARK = "뮤즈 등록";
+    /** 누가 넣었는지: 뮤즈 연결과 그 밖의 원장 비서 연결. */
+    public static final String MUSE = "뮤즈 등록";
+    public static final String ASSISTANT = "비서 등록";
     public static final String UNCONFIRMED = "[확인되지 않은 사례]";
-    static final String CATEGORY = "뮤즈 등록 사례";
     /** McpNewstartTools.PRIVATE_CONSULT와 같은 분류: 회원에게 주지 않는 1:1 상담 사례. */
     static final String CONSULT_CATEGORY = "새출발 비대면 상담 사례";
     /** 받는 근거 종류 → 저장 종류. */
@@ -52,7 +53,7 @@ public class NewstartMuseCaseService {
             List<Long> missingRelatedIds) {}
 
     @Transactional
-    public Registered register(Command c) {
+    public Registered register(Command c, String by) {
         SourceType source = c.sourceKind() == null ? null : SOURCES.get(c.sourceKind());
         if (source == null) throw new IllegalArgumentException("sourceKind는 카페 사례·상담 사례·운영자 경험 중 하나입니다.");
         String title = McpPersonalInfoMask.maskCase(required(c.title(), 150, "title")).replaceAll("\\s+", " ");
@@ -80,26 +81,26 @@ public class NewstartMuseCaseService {
         body.add("[결과] " + (c.resultConfirmed() ? result : "미확인" + (result.isEmpty() ? "" : " — " + result)));
         if (!comparison.isEmpty()) body.add("[대조한 내용]\n" + comparison);
         if (!ids.isEmpty()) body.add("[대조한 지피지기 번호] " + ids);
-        body.add("[근거] " + c.sourceKind() + " · " + MARK + ". 한 사람의 사례이며 공식 규정이 아닙니다.");
+        body.add("[근거] " + c.sourceKind() + " · " + by + ". 한 사람의 사례이며 공식 규정이 아닙니다.");
 
         var item = items.saveAndFlush(NewstartKnowledgeItem.builder()
                 .sourceType(source)
-                .category(source == SourceType.CASE ? CONSULT_CATEGORY : CATEGORY)
+                .category(source == SourceType.CASE ? CONSULT_CATEGORY : by + " 사례")
                 .title((c.resultConfirmed() ? "" : UNCONFIRMED + " ") + title)
                 .summary((c.resultConfirmed() ? "" : "결과가 확인되지 않은 사례입니다. ") + situation)
                 .content(String.join("\n\n", body))
-                .authority(MARK)
-                .tags(MARK + "," + c.sourceKind() + "," + (c.resultConfirmed() ? "결과 확인" : "결과 미확인"))
+                .authority(by)
+                .tags(by + "," + c.sourceKind() + "," + (c.resultConfirmed() ? "결과 확인" : "결과 미확인"))
                 .sourceDate(c.sourceDate() == null ? LocalDate.now(KstTime.ZONE) : c.sourceDate())
                 .dedupKey(key)
                 .status(KnowledgeStatus.ACTIVE)
                 .confidence(c.resultConfirmed() ? "CASE_EXPERIENCE" : "UNCONFIRMED_CASE")
                 .relatedCaseIds(ids.isEmpty() ? null : ids)
-                .createdBy(MARK)
-                .updatedBy(MARK)
+                .createdBy(by)
+                .updatedBy(by)
                 .build());
         logs.save(NewstartKnowledgeStatusLog.builder().knowledgeId(item.getKnowledgeId())
-                .toStatus(KnowledgeStatus.ACTIVE.name()).changedBy(MARK).changeReason("원장이 뮤즈에게 등록하라고 한 사례").build());
+                .toStatus(KnowledgeStatus.ACTIVE.name()).changedBy(by).changeReason("원장이 비서에게 등록하라고 한 사례").build());
         return view(item, false, asked.stream().filter(id -> !found.contains(id)).toList());
     }
 

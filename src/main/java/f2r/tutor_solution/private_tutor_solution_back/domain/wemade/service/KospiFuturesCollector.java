@@ -196,7 +196,7 @@ public class KospiFuturesCollector {
             backup(d,"book");
             try {
                 var bars=rows(d,"bars");
-                if(complete(d,times(bars)))paper.record(d,bars,rows(d,"book"),closeBefore(d));
+                if(complete(d,times(bars)))paper.record(d,bars,rows(d,"book"),closeBefore(d),barsBefore(d));
             } catch(Exception e){log.warn("KIS futures {} paper skipped: {}",d,e.getClass().getSimpleName());}
         }
     }
@@ -210,6 +210,15 @@ public class KospiFuturesCollector {
             return code(day).equals(code(d))&&LocalTime.parse(last[1],TIME).equals(session(d).end())?Double.valueOf(last[5]):null;
         }
         return null;
+    }
+
+    /** 직전 거래일의 같은 월물 1분봉. 월물이 바뀌었으면 빈 목록. */
+    List<String> barsBefore(LocalDate day) throws IOException {
+        for(LocalDate d=day.minusDays(1);d.isAfter(day.minusDays(12));d=d.minusDays(1)) {
+            var bars=rows(d,"bars");
+            if(bars.size()>=2)return code(day).equals(code(d))?bars:List.of();
+        }
+        return List.of();
     }
 
     /** 서버가 바뀌어도 남도록 DB에 같은 내용을 둔다. 실패해도 수집은 계속한다. */

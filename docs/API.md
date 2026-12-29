@@ -4,10 +4,11 @@
 
 - GET /futures (ADMIN, private no-store) 월별 수집 현황과 권한이 있는 제작소 자료 목록. month=YYYY-MM 선택 가능. day=YYYY-MM-DD 및 kind=bars 또는 book 지정 시 해당 일자 자료 CSV. 잘못된 입력 400, 권한 없음 403, 파일 없음 404.
   - 화면 맨 위 「가상 기록」(2026-12-29)은 고정한 규칙의 모의 손익이다. 주문 기능은 없다. 규칙 값은 공개 저장소에 두지 않고 제작소 작업 `codi-trading-paper-rules`의 최신 파일(`f2r-paper/1`)에서 읽는다.
-  - `GET /api/admin/futures?month=YYYY-MM`(ADMIN) 그 달 수집 현황 `days`, 가상 기록 합계 `paper`, 최근 기록 `recent`, 아침 자동 모의 매매 `auto`, 콜·풋 수집 횟수 `options`. `GET /api/admin/futures/options?day=YYYY-MM-DD`(ADMIN) 하루치 콜·풋 표 CSV(gzip). `GET /api/admin/futures/bars?year=YYYY`(ADMIN) 한 해 1분봉 CSV(gzip). 모두 MCP 읽기 목록(read-policy, wemade)에 있어 관리자 연결로 읽는다.
+  - `GET /api/admin/futures?month=YYYY-MM`(ADMIN) 그 달 수집 현황 `days`, 가상 기록 합계 `paper`, 최근 기록 `recent`, 아침 자동 모의 매매 `auto`, 콜·풋 수집 횟수 `options`, 초 단위 체결 수신 현황 `ticks`, 투자자별 수집 현황과 최근 순매수 `investors`(`days`·`latest`). `GET /api/admin/futures/options?day=YYYY-MM-DD`(ADMIN) 하루치 콜·풋 표 CSV(gzip). `GET /api/admin/futures/ticks?day=YYYY-MM-DD&from=HH:mm&to=HH:mm`(ADMIN) 선물 체결 CSV(gzip, `from`·`to`는 선택). `GET /api/admin/futures/investors?day=YYYY-MM-DD&from=HH:mm&to=HH:mm`(ADMIN) 외국인·기관·개인의 선물·콜·풋 매매 누계 CSV(gzip, `from`·`to`는 선택). `GET /api/admin/futures/bars?year=YYYY`(ADMIN) 한 해 1분봉 CSV(gzip). 모두 MCP 읽기 목록(read-policy, wemade)에 있어 관리자 연결로 읽는다.
   - 평일 개장 1분 전부터 서버가 `gap-long` 규칙을 지켜보며 모의로 들어가고 나온다(하루 한 번, 한 계약, 실제 호가 계산). 증권사로 주문을 보내는 코드는 없다.
   - 규칙 모양은 GAP·BREAKOUT·CLOCK·BAND(시가에서 정한 폭에 닿을 때, `turn`이 있으면 돌아서는 것까지 확인)·LEAN(초반이 한쪽으로 치우친 날)·WINDOW(정한 시간대의 폭을 벗어날 때)이다. `days`가 `EXPIRY`면 옵션 만기날(월·목, 쉬는 날이면 앞 거래일), `EVE`면 만기 전날에만 적는다.
   - 콜·풋 표는 장중 5분마다 가까운 만기 둘과 월물을 받아 DB `futures_option_boards`에 남긴다. 조회만 한다.
+  - 선물 체결은 KIS 실시간 연결(`H0IFCNT0`)로 장중 내내 받아 1분마다 DB `futures_ticks`에 남긴다. 지난 날짜는 받을 수 없다.
   - 분봉은 16:05·17:05·20:05에 받고 지난 일주일의 「일부 빠짐」 날을 다시 받는다. 호가는 10초마다 적는다. 분봉과 호가는 DB `futures_daily_data`에도 남긴다.
 
 ## 회원 포인트 (V1280, 2026-12-25)
@@ -4944,8 +4945,8 @@ SSR 화면 `/admin/newstart/wiki`(WebMvcConfig view → `templates/admin/newstar
   `archivedCount`, `officialCurrentCount`, `officialHistoricalCount`, `auditCount`, `ebookCount`,
   `cafeArticleCount`, `cafeCommentCount`, `caseCount`, `operatorKnowledgeCount`, `derivedRuleCount`).
   프론트의 `knowledgeGaps`는 백엔드가 계산하지 않는다(항상 0 표시).
-- `POST ""`: 생성. 본문과 `sourceUrl`이 있으면 자동 승인되어 바로 `ACTIVE`이고, 경고 코드는 막지 않고 승인
-  이력에 남는다. 본문·출처가 없거나 본문을 열지 않은 제목 목록(`본문 및 댓글 미열람`, `SEARCH_REFERENCE_ONLY`)은 `DRAFT`.
+- `POST ""`: 생성. 본문이 있으면(`sourceUrl`이 없어도) 자동 승인되어 바로 `ACTIVE`이고, 경고 코드는 막지 않고 승인
+  이력에 남는다. 본문이 없거나 본문을 열지 않은 제목 목록(`본문 및 댓글 미열람`, `SEARCH_REFERENCE_ONLY`)은 `DRAFT`.
 - `POST /ingest/cafe-collection`(`dryRun` 기본 true, `autoApprove` 기본 true): 카페 수집본 1~200행 JSON 배열.
   본문을 읽은 행은 경고가 있어도 `ACTIVE`, 제목만 본 행은 `DRAFT`. 같은 원문은 건너뛴다.
 - `POST /review/approve-clean`(`reason` 필수): 경고 없는 `REVIEW`를 한 번에 승인(최대 500건).
@@ -5321,7 +5322,8 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - `GET /api/naesintest/app/open-exams`: 학생이 배정 없이 골라 푸는 토플(`PRACTICE`)·SAT 세트와 내 마지막 결과 `[{examCode, kind, title, subtitle, questionCount, timeLimitSec, state NEW|IN_PROGRESS|DONE, attemptId, band, score, submittedAt}]`. 화면 `/naesintest/app/global`. `POST /api/naesintest/app/attempts`는 이 두 종류를 배정 없이도 시작한다(그 밖의 시험은 지금처럼 배정이 있어야 한다).
 - **토플·SAT·토익 값(2026-12-27)**: `open-exams`에 토익(`TOEIC`)과 `price`(새로 시작할 때 드는 포인트, 무료이거나 산 세트면 0)가 붙는다. F2R 재원생(`buildit.student-codi.free-academy-ids`)은 무료, 다른 학원 학생·개인 회원은 세트마다 한 번: 토플 실전 6,000 · SAT 49문항 3,000 · SAT 실전 길이 6,000 · 토익 실전 6,000 · 토익 읽기 3,000, 짧은 세트와 토익 10문제 연습 0. `correct`는 마지막 응시에서 맞힌 개수. `POST /api/naesintest/app/attempts` `{examCode, price}`는 화면에서 본 값이 다르면 409, 포인트가 모자라거나 회원이 아니면 402. 선생님이 배정한 시험은 값을 받지 않는다.
 - `GET /api/naesintest/app/points` · `GET /api/testprep/points`: `{rewrite, points}` — 쓰기를 고쳐 다시 채점받는 값(무료면 0)과 남은 포인트(무료면 null). `rewrite` 요청에 `price`를 함께 보내며, 점수를 받은 뒤에만 200포인트를 쓴다.
-- `GET /testprep/sat`(세트 목록), `GET /testprep/sat/run?attempt={id}`(시험 화면): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API는 없고 기존 `/api/testprep/**`를 `kind=SAT`로 쓴다.
+- `GET /testprep/sat`(SAT·AP 첫 화면: 세트 목록과 시험 정보): 누구나(2026-12-29). 비회원에게는 세트 대신 로그인 단추가 보인다.
+- `GET /testprep/sat/run?attempt={id}`(시험 화면): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API는 없고 기존 `/api/testprep/**`를 `kind=SAT`로 쓴다.
 - `GET /api/testprep/exams?kind=SAT`: SAT 세트 목록. 응시 화면 주소는 `kind`로 정한다(`SAT` → `/testprep/sat/run`, 그 밖 → `/testprep/run`).
 - SAT 문항: `section` = `RW`/`MATH`, `taskType` = `SAT_RW_MC`/`SAT_MATH_MC`/`SAT_MATH_SPR`. 주관식(`SAT_MATH_SPR`)은 허용 답(`answer_key`, `|` 구분)과 문자열이 같거나 분수·소수 값이 같으면 정답(입력 6자 초과는 오답).
 - 제출·복습·이력 응답 추가 필드(기존 필드 유지):
@@ -5332,6 +5334,14 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
   - `bandDisclaimer`: SAT은 `F2R internal score estimate — not an official College Board SAT score.`, 그 밖은 기존 ETS 문구.
   - `questions[].koHelpJson`(응시), `items[].koHelpJson`(복습): 해설란 JSON 문자열 `{translation, vocab, solution, strategy}` 또는 `null`.
   - `tp_exams.time_limit_sec`은 서버 마감일 뿐이고, SAT 모듈 시간·쉬는 시간·해설 정지는 화면이 관리한다(서버 마감 뒤 제출은 기존처럼 `overtime`).
+
+### AP 영어(언어와 작문) 실전 (`kind=AP`) — 설계 [docs/design/testprep-digital-sat.md](design/testprep-digital-sat.md) 11절
+
+- 새 주소 없음. `GET /api/testprep/exams?kind=AP`로 목록을 받고 시험·해설은 토플과 같은 `/testprep/run`, `/testprep/review`를 쓴다. 목록은 `/testprep/sat`의 「AP」 칸과 학생 앱 「SAT · AP」 탭에 나온다(세트가 없으면 칸도 없다).
+- 문항: `section` = `MC`(객관식 45)/`ESSAY`(에세이 3), `taskType` = `AP_LANG_READING`·`AP_LANG_WRITING`·`AP_LANG_SYNTHESIS`·`AP_LANG_RHETORICAL`·`AP_LANG_ARGUMENT`.
+- 에세이는 토플 쓰기와 같은 `ai` 필드로 채점 결과가 온다. AP는 `score` 0~6(논지 0~1 + 근거와 설명 0~4 + 깊이 0~1)이고 `why` 앞에 세 항목 점수가 적힌다. `rewrite`도 같다.
+- `totalScaled`/`totalMax`: 100점 추정(객관식 45 + 에세이 55). 에세이 채점이 끝나기 전에는 `null`. 1~5등급은 내지 않는다(`bandDisclaimer`에 공식 점수가 아님을 적는다).
+- 값: 객관식 45문항이 있는 회차 6,000포인트(첫 회는 회원에게 열려 있음).
 
 ### TOEIC 연습 (`/testprep/toeic`) — 설계 [docs/design/testprep-toeic.md](design/testprep-toeic.md)
 
@@ -5553,12 +5563,12 @@ ADMIN은 승인된 소속 목록에서 관리 학원을 선택한다. 선택값�
 | 경로 | 메서드 | 계약 |
 |---|---|---|
 | `/api/studio/project` | GET / POST | 현황 / ADMIN 개설, 14화·EP01 68컷 업로드 대기 구조 |
-| `/api/studio/revisions` | GET / POST | episode·kind·q·offset·limit(1~200) 검색 / parentId 기반 append-only 버전 |
+| `/api/studio/revisions` | GET / POST | episode·kind·q·offset·limit(1~200) 검색 / parentId 기반 append-only 버전. workStatus가 REVIEW·READY면 저장과 함께 새 버전이 승인본(`approved_id`)이 되고 `AUTO_APPROVE` 이벤트가 남는다(2026-12-29). WAITING·WORKING·FAILED는 앞 승인본 유지. `naesin-*`·`student-roster`·`academy-relocation` 프로젝트는 자동 승인하지 않는다 |
 | `/api/studio/cuts?episode=1` | GET | 전체 컷별 최신 head. 버전 목록 200건 제한과 분리 |
-| `/api/studio/revisions/{id}/restore` | POST | EDITOR/APPROVER, `{expectedHead,label}` CAS 검사 후 이전 원문·파일을 참조하는 새 USER_EDIT 버전. 기존 승인 포인터·원본 불변 |
-| `/api/studio/imports/ep01` | POST | `{fileId}` 보관한 JSON/ZIP source. 1~68컷 필수·중복/누락/잘못된 ZIP 거부, 전체 검증 후 한 DB 트랜잭션으로 새 버전 68개. 자동 승인 없음 |
+| `/api/studio/revisions/{id}/restore` | POST | EDITOR/APPROVER, `{expectedHead,label}` CAS 검사 후 이전 원문·파일을 참조하는 새 USER_EDIT 버전. 원본 불변, 새 버전이 바로 승인본이 된다(앞 버전으로 되돌리기) |
+| `/api/studio/imports/ep01` | POST | `{fileId}` 보관한 JSON/ZIP source. 1~68컷 필수·중복/누락/잘못된 ZIP 거부, 전체 검증 후 한 DB 트랜잭션으로 새 버전 68개. 새 버전은 자동 승인 |
 | `/api/studio/revisions/{id}` | GET | 권한 있는 버전 원문·승인 포인터 |
-| `/api/studio/revisions/{id}/review` | POST | APPROVER의 APPROVE/REJECT와 메모, AI 자동 승인 없음 |
+| `/api/studio/revisions/{id}/review` | POST | APPROVER의 APPROVE/REJECT/REQUEST_CHANGES와 메모. 새 버전은 등록 때 자동 승인되므로, APPROVE는 앞 버전이나 예전 미승인 자료를 승인본으로 고를 때 쓴다 |
 | `/api/studio/compare?left=&right=` | GET | 두 실제 버전 비교 |
 | `/api/studio/catalog` | GET | 프로젝트 권한을 재검사하는 읽기 전용 통합 목록. 연결된 버전 + 미연결 원본, 최신순. section=materials/review, episode=전체(빈 값)/common/1~14, kind, media=VIDEO/IMAGE/AUDIO/DOCUMENT/PACKAGE, status=PENDING/APPROVED/CHANGES/REJECTED/UNASSIGNED, versions=latest/all, q(제목·자료 키·버전·파일명·SHA·본문·대사·연출, 200자), limit=1~100(기본40), offset. latest는 최신본과 현재 승인본을 함께 보존해 표시. 저장소 키·본문을 목록에 반환하지 않음. DB·파일·승인 포인터 변경 없음 |
 | `/api/studio/files` | GET / POST | 보관 목록 / multipart PDF·HTML·JSON·MD·ZIP·PNG·MP4, 100 MiB, SHA-256 중복 검사 |
@@ -5589,8 +5599,8 @@ ADMIN은 승인된 소속 목록에서 관리 학원을 선택한다. 선택값�
 | `/api/studio/cleanup/archived` | GET | 보관함. `archivedAt`·`archivedBy`·`archiveReason`·`purgeableAt`·`purgeable` |
 | `/api/studio/cleanup/log` | GET | 정리 기록(최근 500건): action ARCHIVE·RESTORE·PURGE, revision_id, item_key, label, file_id, bytes_freed, reason, note, actor_id, created_at |
 | `/api/studio/cleanup/archive` | POST | **ADMIN만**. `{revisionIds[1~200], note(감독 확인 메모, 필수)}`. 자동 차단 대상은 `skipped[{revisionId,reason}]`로 돌려주고 나머지만 보관 → `{archived, skipped}` |
-| `/api/studio/cleanup/archive-items` | POST | **ADMIN만**. `{workIds[1~200], note}`. 감독이 지정한 작업 ID를 최신본까지 전체 보관(archive_scope ITEM). 승인본·원본·진행 중 JOB·기준 자료·다른 작업 ID의 참조가 하나라도 있으면 그 작업 ID는 `skipped[{workId,reason}]` → `{archived[{workId,revisionIds}], skipped}` |
-| `/api/studio/cleanup/restore` | POST | **ADMIN만**. 같은 형식. 보관함에서 되살림 → `{restored, skipped}` |
+| `/api/studio/cleanup/archive-items` | POST | **ADMIN만**. `{workIds[1~200], note}`. 감독이 지정한 작업 ID를 최신본까지 전체 보관(archive_scope ITEM). 사람이 고른 승인본·원본·진행 중 JOB·기준 자료·다른 작업 ID의 참조가 하나라도 있으면 그 작업 ID는 `skipped[{workId,reason}]`. 자동 승인본은 막지 않고, 보관하면서 승인을 비운다 → `{archived[{workId,revisionIds}], skipped}` |
+| `/api/studio/cleanup/restore` | POST | **ADMIN만**. 같은 형식. 보관함에서 되살림(전체 보관으로 비운 자동 승인은 최신본에 다시 붙는다) → `{restored, skipped}` |
 | `/api/studio/cleanup/purge` | POST | **ADMIN만**. 같은 형식. 보관 14일이 지났고 여전히 차단 대상이 아닌 버전만 영구 삭제(되돌릴 수 없음) → `{purged[{revisionId,fileDeleted,bytesFreed}], skipped, bytesFreed}`. 정책은 [DOMAIN.md](DOMAIN.md) Studio 절 |
 | `/api/studio-agent/cleanup/candidates`, `/api/studio-agent/cleanup/log` | GET | 같은 토큰(`STUDIO_AGENT_TOKEN`)으로 후보·기록만 읽는다(감독 보고용). 보관·삭제 실행 경로는 토큰으로 열지 않는다 |
 
@@ -5773,7 +5783,7 @@ HTML·PDF 업로드는 기존 방문자의 대화에 `drafts:[]`, `suggestion:nu
 - `POST /api/studio/memory`: EDITOR/APPROVER·same-origin, `{expectedRevisionId,lastDecision,currentAi,openIssues,nextWork,pr,commitSha,sourceFileIds}`. 결정4000자/담당100/문제8000/다음4000, 파일50개 이내·같은 프로젝트만. 기존 head CAS 후 USER_EDIT 새 버전·기존 REVISION 감사. stale409, 이전 결정/승인 불변.
 - `GET /api/studio/revisions/{id}/comments?beforeId=`: 같은 프로젝트·item_key의 전 버전 댓글/승인/반려/수정요청을 100개씩 커서 조회. 실제 로그인 작성자·버전 라벨 보존.
 - `POST /api/studio/revisions/{id}/comments`: EDITOR/APPROVER·same-origin, `{body,sharedAi?,sourceFileId?}`. 1200자·최종 audit note2000자. AI 자료 공유는 Claude/Codex/Muse/ChatGPT 라벨과 같은 프로젝트 근거 파일 필수. 실제 작성자는 로그인 사용자이며 `HUMAN_SHARED_AI_MATERIAL`로 기록한다. 직접 인증된 AI 작성으로 주장하지 않는다. 원본/승인 포인터 변경 없음.
-- `GET /api/studio/pending?limit=100&offset=0`: 최신 head가 승인본과 다른 자료. 보관용 #863 출처 키·JOB 제외, 마지막 검수가 REJECT인 head는 대기함 제외(자료/이력은 보존). 100개 페이지로 누락 없이 조회.
+- `GET /api/studio/pending?limit=100&offset=0`: 최신 head가 승인본과 다른 자료(자동 승인 전 자료·승인 해제·제작 중 버전). 화면의 승인 대기함은 2026-12-29에 없앴고 이 조회만 남겼다. 보관용 #863 출처 키·JOB 제외, 마지막 검수가 REJECT인 head는 대기함 제외(자료/이력은 보존). 100개 페이지로 누락 없이 조회.
 - 기존 review POST에 APPROVER의 `REQUEST_CHANGES` 추가: 감사 이벤트만 남기며 기존 승인 포인터를 유지한다. APPROVE/REJECT 동작은 유지한다. 새 GET3개만 MCP 읽기 허용이며 POST는 계속 금지한다.
 
 ### 제작 프로젝트 관리·격리
@@ -5792,7 +5802,7 @@ MCP 기억 인계의 commitSha: 숫자가 길게 이어진 Git SHA-1도 명시�
 ### 제작실 승인 보호 (Claude 검수 후 수정)
 - 일반 `POST /api/studio/revisions/{id}/review`의 REJECT는 미승인 후보만 반려한다. 현재 승인본이면409, 승인 포인터/기존 revision/파일/이력 변경 없음. REQUEST_CHANGES는 기존 동작 유지. 승인 해제 액션을 일반 review로 보낼 수 없다.
 - 별도 `POST /api/studio/revisions/{id}/approval-withdrawals`: APPROVER·동일 Origin·현재 프로젝트·재개 상태 필수. `{confirmed:true,expectedApprovedId:<path id>,note:<1~2000자>}`. 확인 누락/false/잘못된 기대 ID/빈 사유는400, 현재 승인 ID가 달라졌거나 이미 해제됐으면409. 프로젝트/item 현재 읽기·행 잠금 후 포인터만 해제하고 `WITHDRAW_APPROVAL` 감사(리비전/actor/사유/시각)를 같은 트랜잭션에 append한다. 파일·SHA·리비전·기존 승인 이벤트는 불변. 저장 결과와 GET 재조회로 승인 상태를 확인한다.
-- 승인 해제는 상세의 별도 대화상자에서 원본 SHA/버전 확인·사유·확인 체크 후 실행한다. 일반 검수의 반려 옵션은 승인본에서 비활성이다. 해제 이력은 스레드/감사/알림에 노출되고 head 후보는 대기함에 다시 나타난다. MCP 읽기 도구에는 이 POST를 추가하지 않는다.
+- 승인 해제는 상세의 별도 대화상자에서 원본 SHA/버전 확인·사유·확인 체크 후 실행한다. 일반 검수의 반려 옵션은 승인본에서 비활성이다. 해제 이력은 스레드/감사/알림에 노출되고 head 후보는 미승인으로 보인다. 자동 승인된 버전도 같은 방법으로 해제한다. MCP 읽기 도구에는 이 POST를 추가하지 않는다.
 - 콘티 보드의 더 보기/접기는 설명·대사·연출 전체 텍스트를 보존한 상태로 펼친다. aria-expanded/aria-controls와 키보드 조작을 지원하며 API/자료 내용을 변경하지 않는다.
 
 
@@ -6153,7 +6163,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
   - `newstart_case_read {id}` → `{id,title,sourceType,category,confidence,sourceDate,effectiveFrom,effectiveTo,tags,summary,content(≤20000자),truncated,relatedCaseIds,trust}`. ACTIVE가 아니거나 없으면 404 `newstart_case_not_found`.
   - 한글 표시(2026-12-23): `sourceType`(예: 운영자 경험·카페 댓글·실제 사례)과 `confidence`(높음·보통·낮음 등)는 한글 값으로 나가고, 제목·요약·본문·태그에 섞인 아는 영문 표시도 한글로 바꾼다(`McpNewstartLabels`). DB 값은 그대로이고 모르는 표시는 지우지 않는다.
   - 가림(`McpPersonalInfoMask`): 전화·이메일·주민번호·계좌·카드(`McpRedaction`) + 「성명: 홍길동」「홍길동 씨·님」 이름 → 홍○동, 시·구 아래 주소(동·읍·면·번지·도로명 번호·동호수) → 「(이하 주소 가림)」 등. 원문 링크(`sourceUrl`)·작성자 계정(`createdBy`·`updatedBy`)·첨부 원본 파일은 주지 않는다. 같은 가림을 `read_newstart`·`read_admissions`(일반 조회 도구) 응답에도 적용한다(이름 칸 값은 홍○동, 작성자·닉네임 칸은 「(작성자)」).
-  - `newstart_case_register {title(≤150), situation(≤4000), progress(≤6000), resultConfirmed, sourceKind(카페 사례|상담 사례|운영자 경험), result?, comparison?, relatedIds?(≤20), sourceDate?}` (쓰기 표시, 원장 지시 2026-12-23) → `{id,title,content,status,unchanged,missingRelatedIds?}`. **원장이 연결한 뮤즈만** 쓴다: `newstart:read` + ADMIN + 연결의 client id가 `f2r-meta-ai`(이름이 아닌 등록 id). 다른 연결은 목록에 없고 불러도 403 `newstart_register_muse_only`. 승인 대기 없이 바로 ACTIVE이고 상태 기록이 남는다. 모든 글은 저장 전에 가린다(`McpPersonalInfoMask.maskCase`: 기존 가림 + 전화·계좌번호 통째 + 「○○님」·「별명: ○○」). `createdBy`·`authority`·`tags`에 「뮤즈 등록」, 결과 미확인이면 제목 앞에 「[확인되지 않은 사례]」. 같은 제목·상황·진행 내용은 다시 만들지 않는다(`dedup_key`). 「상담 사례」는 비공개 상담 분류라 회원 검색에 나오지 않는다. 고치기·내리기는 관리자 지피지기 화면. 연결당 분당 10회.
+  - `newstart_case_register {title(≤150), situation(≤4000), progress(≤6000), resultConfirmed, sourceKind(카페 사례|상담 사례|운영자 경험), result?, comparison?, relatedIds?(≤20), sourceDate?}` (쓰기 표시, 원장 지시 2026-12-23) → `{id,title,content,status,unchanged,missingRelatedIds?}`. 원장이 연결한 비서가 쓴다(뮤즈 2026-12-23, 다른 비서 2026-12-29): `newstart:read` + ADMIN. 관리자가 아니면 목록에 없고 불러도 403 `newstart_admin_consent_required`. 승인 대기 없이 바로 ACTIVE이고 상태 기록이 남는다. 모든 글은 저장 전에 가린다(`McpPersonalInfoMask.maskCase`: 기존 가림 + 전화·계좌번호 통째 + 「○○님」·「별명: ○○」). `createdBy`·`authority`·`tags`에 「뮤즈 등록」(다른 비서는 「비서 등록」), 결과 미확인이면 제목 앞에 「[확인되지 않은 사례]」. 같은 제목·상황·진행 내용은 다시 만들지 않는다(`dedup_key`). 「상담 사례」는 비공개 상담 분류라 회원 검색에 나오지 않는다. 고치기·내리기는 관리자 지피지기 화면. 연결당 분당 10회.
   - `newstart_case_search`는 바깥 비서가 부르면 질문(가림)과 찾은 번호를 `codi_jipijigi_records`에 저절로 남긴다(원장 지시 2026-12-23). 관리자 연결과 「코디 고치기」에 동의한 회원(2026-12-30부터)만이며, 남긴 때는 결과에 `afterAnswer`(해결됐는지 묻기)가 붙는다. 저장에 실패해도 찾기 결과는 그대로다. 코디 자신의 대화는 남기지 않는다.
   - `newstart_result_save {question, outcome(해결됨|아직), note?, relatedIds?(≤10)}` (쓰기 표시) → `{saved}`. 지피지기를 읽을 수 있는 연결(회원 포함)이 쓴다. 동의하지 않은 회원은 `saved:false`와 안내.
   - `newstart_record_list {days?(1~90, 기본 7)}` → `{searches, notFound, 해결됨, 아직, items[]}`(최대 200건, 회원 식별 정보 없음). `newstart:read` + ADMIN만.

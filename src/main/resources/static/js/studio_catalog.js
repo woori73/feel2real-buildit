@@ -14,10 +14,9 @@
   }
   function status(row){
     if(row.entry_type==='FILE')return '검수 상태 미등록';
-    if(row.approved_id&&row.id===row.approved_id)return '감독 승인본';
+    if(row.approved_id&&row.id===row.approved_id)return row.last_review==='REQUEST_CHANGES'?'승인본 · 수정 요청':'승인본';
     if(row.last_review==='REJECT')return '반려';
     if(row.last_review==='REQUEST_CHANGES')return '수정 요청';
-    if(row.work_status==='REVIEW')return '승인 대기';
     return ({WORKING:'제작 중',READY:'준비 완료',FAILED:'실패',WAITING:'작업 대기'})[row.work_status]||'미승인';
   }
   function params(values,offset=0){

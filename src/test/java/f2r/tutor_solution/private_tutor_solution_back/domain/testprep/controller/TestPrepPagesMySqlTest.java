@@ -59,7 +59,7 @@ class TestPrepPagesMySqlTest {
   void anonymousSubPagesRedirectToPublicHomeWithReturnUrl() throws Exception {
     for (String path : new String[] {
         "/testprep/practice", "/testprep/vocab", "/testprep/guide", "/testprep/ibt-info", "/testprep/run", "/testprep/scores",
-        "/testprep/review", "/testprep/learning", "/testprep/sat", "/testprep/sat/run", "/testprep/toeic"}) {
+        "/testprep/review", "/testprep/learning", "/testprep/sat/run", "/testprep/toeic"}) {
       MvcResult r = mockMvc.perform(get(path).accept(MediaType.TEXT_HTML)).andReturn();
       assertThat(r.getResponse().getStatus()).as("status " + path).isEqualTo(302);
       assertThat(r.getResponse().getRedirectedUrl()).as("redirect " + path)
@@ -76,6 +76,28 @@ class TestPrepPagesMySqlTest {
       MvcResult r = mockMvc.perform(get(path).accept(MediaType.APPLICATION_JSON)).andReturn();
       assertThat(r.getResponse().getStatus()).as("status " + path).isEqualTo(401);
     }
+  }
+
+  @Test
+  @DisplayName("SAT·AP 첫 화면은 비회원도 열리고 iBT 메뉴와 섞이지 않는다")
+  void satHomeIsPublicAndSeparate() throws Exception {
+    // given: 로그인하지 않은 방문자
+    // when
+    MvcResult r = mockMvc.perform(get("/testprep/sat").accept(MediaType.TEXT_HTML)).andReturn();
+    // then
+    assertThat(r.getResponse().getStatus()).isEqualTo(200);
+    String html = r.getResponse().getContentAsString();
+    assertThat(html).contains("sat-nav", "id=\"sat-info\"", "id=\"ap\"").doesNotContain("iBT Practice");
+  }
+
+  @Test
+  @DisplayName("iBT 첫 화면에는 위 메뉴가 하나만 나온다(SAT·AP 메뉴가 함께 끼지 않는다)")
+  void ibtHomeHasOneMenu() throws Exception {
+    // given: 로그인하지 않은 방문자
+    // when
+    String html = mockMvc.perform(get("/testprep").accept(MediaType.TEXT_HTML)).andReturn().getResponse().getContentAsString();
+    // then
+    assertThat(html).containsOnlyOnce("class=\"tp-menu\"").doesNotContain("sat-nav");
   }
 
   @Test
@@ -105,6 +127,8 @@ class TestPrepPagesMySqlTest {
     assertThat(html).contains("시험 구성", "점수 체계", "성적 발표", "한국 환불 규정", "id=\"dates\"", "id=\"trends\"",
         "2026 출제 경향", "ets.org/toefl", "gohackers.com/toefl");
     assertThat(html).contains("href=\"/testprep/ibt-info\" class=\"active\"", "Complete the Words(30)");
+    // ETS 규정이 아닌 과제별 시간은 지우지 않고 「수험자 비법」으로 구분한다.
+    assertThat(html).contains("수험자 비법", "질문당 45초");
     // 낱말 완성은 V1303 뒤 서답형 — 가이드도 「직접 입력」으로 안내한다.
     String guide = mockMvc.perform(get("/testprep/guide").cookie(auth()).accept(MediaType.TEXT_HTML)).andReturn()
         .getResponse().getContentAsString();

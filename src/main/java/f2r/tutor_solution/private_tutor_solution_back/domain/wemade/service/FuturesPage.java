@@ -17,13 +17,17 @@ public class FuturesPage {
     private final FuturesPaperBook paper;
     private final FuturesAuto auto;
     private final OptionBoards boards;
+    private final FuturesTicks ticks;
+    private final InvestorFlows flows;
 
-    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto, OptionBoards boards) {
+    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto, OptionBoards boards, FuturesTicks ticks, InvestorFlows flows) {
         this.collector=collector;
         this.catalog=catalog;
         this.paper=paper;
         this.auto=auto;
         this.boards=boards;
+        this.ticks=ticks;
+        this.flows=flows;
     }
 
     @GetMapping("/futures")
@@ -78,6 +82,8 @@ public class FuturesPage {
             auto(out);
             paper(out);
             options(out,m);
+            investors(out,m);
+            ticks(out,m);
             out.print("<section><h2>월별 1분봉</h2>");
             for(int i=1;i<=12;i++)out.printf("<a href='?month=%s'>%d월</a>　",m.withMonth(i),i);
             out.printf("<p><a href='?month=%s&amp;kind=month-bars'>%s CSV</a>　"
@@ -125,7 +131,8 @@ public class FuturesPage {
     /** 그 달의 수집 현황과 가상 기록 합계. 관리자 연결(MCP 읽기)로도 본다. 주소는 /api/admin/** 규칙으로 ADMIN만 쓴다. */
     @GetMapping("/api/admin/futures")
     public Map<String,Object> state(@RequestParam("month") String month) throws IOException {
-        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent(),"options",boards.summary(YearMonth.parse(month)));
+        return Map.of("days",collector.report(YearMonth.parse(month)),"paper",paper.totals(),"recent",paper.recent(),"auto",auto.recent(),"options",boards.summary(YearMonth.parse(month)),"ticks",ticks.summary(YearMonth.parse(month)),
+            "investors",Map.of("days",flows.summary(YearMonth.parse(month)),"latest",flows.latest()));
     }
 
     /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
@@ -150,6 +157,63 @@ public class FuturesPage {
         response.setContentType("application/gzip");
         response.setHeader("Content-Disposition","attachment; filename=kospi200-options-"+date+".csv.gz");
         try(var out=new java.util.zip.GZIPOutputStream(response.getOutputStream())) {boards.export(date,out);}
+    }
+
+    /** 하루치 투자자별 선물·콜·풋 매매 누계 CSV(gzip). from·to(HH:mm)를 주면 그 사이만 잇는다. */
+    @GetMapping("/api/admin/futures/investors")
+    public void investors(@RequestParam("day") String day,@RequestParam(value="from",defaultValue="00:00") String from,
+                          @RequestParam(value="to",defaultValue="23:59") String to,HttpServletResponse response) throws IOException {
+        LocalDate date;
+        LocalTime first,last;
+        try {date=LocalDate.parse(day);first=LocalTime.parse(from);last=LocalTime.parse(to);} catch(DateTimeException e){response.sendError(400);return;}
+        response.setHeader("Cache-Control","private, no-store");
+        response.setContentType("application/gzip");
+        response.setHeader("Content-Disposition","attachment; filename=kospi200-investors-"+date+".csv.gz");
+        try(var out=new java.util.zip.GZIPOutputStream(response.getOutputStream())) {flows.export(date,first,last,out);}
+    }
+
+    /** 하루치 선물 체결 CSV(gzip). from·to(HH:mm)를 주면 그 사이가 든 1분 묶음만 잇는다. */
+    @GetMapping("/api/admin/futures/ticks")
+    public void ticks(@RequestParam("day") String day,@RequestParam(value="from",defaultValue="00:00") String from,
+                      @RequestParam(value="to",defaultValue="23:59") String to,HttpServletResponse response) throws IOException {
+        LocalDate date;
+        LocalTime first,last;
+        try {date=LocalDate.parse(day);first=LocalTime.parse(from);last=LocalTime.parse(to);} catch(DateTimeException e){response.sendError(400);return;}
+        response.setHeader("Cache-Control","private, no-store");
+        response.setContentType("application/gzip");
+        response.setHeader("Content-Disposition","attachment; filename=kospi200-ticks-"+date+".csv.gz");
+        try(var out=new java.util.zip.GZIPOutputStream(response.getOutputStream())) {ticks.export(date,first,last,out);}
+    }
+
+    /** 선물 체결을 얼마나 받았는지. */
+    private void ticks(java.io.PrintWriter out,YearMonth month) {
+        out.print("<section><h2>초 단위 체결</h2><p>선물이 거래될 때마다 가격과 수량, 그때 사고파는 값을 남깁니다. 날짜를 누르면 파일을 받습니다.</p>");
+        try {
+            var rows=ticks.summary(month);
+            if(rows.isEmpty()){out.print("<b>아직 받은 체결이 없습니다.</b></section>");return;}
+            out.print("<table><thead><tr><th>날짜</th><th>처음</th><th>끝</th><th>체결 건수</th><th>받은 계약</th><th>그날 거래량</th></tr></thead><tbody>");
+            for(var r:rows)out.printf("<tr><td><a href='/api/admin/futures/ticks?day=%s'>%s</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",escape(r,"trade_date"),
+                escape(r,"trade_date"),escape(r,"first_at"),escape(r,"last_at"),escape(r,"ticks"),escape(r,"contracts"),escape(r,"total_volume"));
+            out.print("</tbody></table><small>받은 계약이 그날 거래량보다 적으면 그만큼 빠진 것입니다.</small>");
+        } catch(RuntimeException e){out.print("체결 기록을 불러오지 못했습니다.");}
+        out.print("</section>");
+    }
+
+    /** 외국인·금융투자·개인이 무엇을 사고 있는지와 며칠치를 모았는지. */
+    private void investors(java.io.PrintWriter out,YearMonth month) {
+        out.print("<section><h2>누가 사고파나</h2><p>외국인·금융투자·개인이 선물과 콜·풋을 그날 사고판 양을 장중 1분마다 받습니다. +는 순매수, −는 순매도입니다.</p>");
+        try {
+            var rows=flows.latest();
+            if(rows.isEmpty()){out.print("<b>아직 받은 기록이 없습니다.</b></section>");return;}
+            out.printf("<p>%s %s:%s 기준</p>",rows.getFirst().day(),rows.getFirst().time().substring(0,2),rows.getFirst().time().substring(2,4));
+            out.print("<table><thead><tr><th>상품</th><th>투자자</th><th>계약</th><th>금액(백만원)</th></tr></thead><tbody>");
+            for(var r:rows)out.printf("<tr><td>%s</td><td>%s</td><td>%+,d</td><td>%+,d</td></tr>",r.product(),r.investor(),r.quantity(),r.amount());
+            out.print("</tbody></table><table><thead><tr><th>날짜</th><th>처음</th><th>끝</th><th>받은 횟수</th></tr></thead><tbody>");
+            for(var r:flows.summary(month))out.printf("<tr><td><a href='/api/admin/futures/investors?day=%s'>%s</a></td><td>%s</td><td>%s</td><td>%s</td></tr>",
+                escape(r,"trade_date"),escape(r,"trade_date"),escape(r,"first_at"),escape(r,"last_at"),escape(r,"minutes"));
+            out.print("</tbody></table>");
+        } catch(IOException|RuntimeException e){out.print("투자자별 기록을 불러오지 못했습니다.");}
+        out.print("</section>");
     }
 
     /** 만기가 가까운 콜·풋 표를 몇 번 받았는지. */

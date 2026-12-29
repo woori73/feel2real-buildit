@@ -73,6 +73,7 @@ test('given eduholic host when script runs then a final-exam banner with three s
   assert.deepStrictEqual(more.children.map((a) => a.href), [
     'https://feel2real.co.kr/admissions/guide',
     'https://feel2real.co.kr/testprep',
+    'https://feel2real.co.kr/testprep/sat',
     'https://feel2real.co.kr/csat/2027-english'
   ]);
   assert.deepStrictEqual(list.children.map((a) => a.href), [

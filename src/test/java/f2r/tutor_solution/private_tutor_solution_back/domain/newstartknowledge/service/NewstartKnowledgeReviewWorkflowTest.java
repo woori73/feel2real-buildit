@@ -470,6 +470,17 @@ class NewstartKnowledgeReviewWorkflowTest {
     }
 
     @Test
+    @DisplayName("출처 주소가 없어도 본문이 있으면 넣는 즉시 승인된다")
+    void knowledgeWithoutSourceUrlIsApprovedAtOnce() {
+        // given
+        stubSave();
+        var req = NewstartKnowledgeItemCreateRequest.builder().sourceType("OPERATOR_KNOWLEDGE").category("감면율")
+                .title("운영자 경험").content("상담하며 확인한 내용").build();
+        // when, then
+        assertThat(service.create(req, "admin").getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
     @DisplayName("제목만 모은 목록은 상담 근거로 승인하지 않는다")
     void titleOnlyIndexStaysDraft() {
         // given

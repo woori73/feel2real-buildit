@@ -50,7 +50,7 @@ public class TestPrepApiController {
   public Scorecard submit(@AuthenticationPrincipal AuthenticatedPrincipal principal,
       @PathVariable Long attemptId, @RequestBody(required = false) SubmitRequest req) {
     Scorecard card = testPrepService.submit(principal, attemptId, req);
-    if ("PRACTICE".equals(card.kind())) toeflScores.attach(testPrepService.review(principal, attemptId));
+    if (ToeflAiScores.handles(card.kind())) toeflScores.attach(testPrepService.review(principal, attemptId));
     return card;
   }
 

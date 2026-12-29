@@ -140,9 +140,50 @@ class StudioApprovalProtectionMySqlTest {
   }
 
   @Test
-  void givenUnapprovedCandidate_whenRejected_thenExistingApprovedOriginalRemains() {
+  void givenFinishedCandidate_whenSaved_thenAutoApprovedWithSeparateAuditAndNoNotification()
+      throws Exception {
+    // given
+    String before = json.valueToTree(projects.notifications(viewer, null)).toString();
+    // when
     String candidate = (String) studio.save(editor, revision(id, "r2")).get("id");
+    // then
+    assertEquals(candidate, studio.revision(viewer, candidate).get("approved_id"));
+    assertEquals(
+        List.of("REVISION", "AUTO_APPROVE"),
+        db.queryForList(
+            "SELECT action FROM studio_events WHERE project_id=? AND revision_id=? ORDER BY id",
+            String.class,
+            project,
+            candidate));
+    assertEquals(before, json.valueToTree(projects.notifications(viewer, null)).toString());
+  }
+
+  @Test
+  void givenApprovedOriginal_whenUnfinishedVersionSaved_thenApprovalStays() {
+    // given
+    var draft = revision(id, "r2");
+    // when
+    String working =
+        (String)
+            studio
+                .save(
+                    editor,
+                    new StudioService.Revision(
+                        draft.itemKey(), id, "r2", draft.kind(), 1, 1, draft.origin(),
+                        draft.title(), "", "", "", "WORKING", file))
+                .get("id");
+    // then
+    assertEquals(id, studio.revision(viewer, working).get("approved_id"));
+  }
+
+  @Test
+  void givenAutoApprovedCandidate_whenWithdrawnAndRejected_thenOlderVersionCanBeApprovedAgain() {
+    String candidate = (String) studio.save(editor, revision(id, "r2")).get("id");
+    status(409, () -> studio.review(admin, candidate, "REJECT", "승인본 반려"));
+    studio.withdrawApproval(admin, candidate, true, candidate, "문제가 있어 내림");
     studio.review(admin, candidate, "REJECT", "후보 반려");
+    assertNull(studio.revision(viewer, candidate).get("approved_id"));
+    studio.review(admin, id, "APPROVE", "앞 버전으로 되돌림");
     assertEquals(id, studio.revision(viewer, candidate).get("approved_id"));
     assertTrue(
         json.valueToTree(collaboration.comments(viewer, candidate, null))

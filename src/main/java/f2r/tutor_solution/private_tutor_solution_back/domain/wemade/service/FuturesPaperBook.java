@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class FuturesPaperBook {
-    static final String PROJECT="ai-agent-part1", WORK="codi-trading-paper-rules";
+    static final String PROJECT="ai-agent-part1", WORK="codi-trading-paper-rules", DIRECTION="codi-trading-direction";
     static final int WON=250_000, COST=30_000;
     private static final Logger log=LoggerFactory.getLogger(FuturesPaperBook.class);
     private final JdbcTemplate db;
@@ -38,19 +38,36 @@ class FuturesPaperBook {
         } catch(Exception e){log.warn("가상 기록 규칙을 읽지 못했습니다: {}",e.getClass().getSimpleName());return List.of();}
     }
 
-    /** 하루치 봉이 다 찬 날만 적는다. */
-    void record(LocalDate day,List<String> bars,List<String> book,Double before) {
-        for(var rule:rules()) {
+    /** 그날 장이 열리기 전에 제작소에 올라온 마지막 방향 참고 자료. 장이 열린 뒤에 올린 것은 쓰지 않는다. */
+    FuturesPaper.Guide guide(LocalDate day) {
+        try {
+            var opened=day.atTime(KospiFuturesData.session(day).start()).minusHours(9);   // created_at은 UTC
+            var key=db.queryForList("""
+                SELECT f.storage_key FROM studio_revisions r
+                JOIN studio_files f ON f.id=r.file_id AND f.project_id=r.project_id
+                WHERE r.project_id=? AND r.item_key=? AND r.created_at<? ORDER BY r.created_at DESC LIMIT 1
+                """,String.class,PROJECT,DIRECTION,opened);
+            return key.isEmpty()?null:FuturesPaper.guide(storage.readSingleLimited(key.getFirst(),"UNKNOWN",100_000L),day);
+        } catch(Exception e){log.warn("방향 참고 자료를 읽지 못했습니다: {}",e.getClass().getSimpleName());return null;}
+    }
+
+    /** 하루치 봉이 다 찬 날만 적는다. earlier는 직전 거래일 같은 월물의 1분봉. */
+    void record(LocalDate day,List<String> bars,List<String> book,Double before,List<String> earlier) {
+        var rules=rules();
+        var guide=rules.stream().anyMatch(FuturesPaper.Rule::guide)?guide(day):null;
+        for(var rule:rules) {
             if(day.isBefore(rule.from())||!rule.on(day))continue;
             try {
-                var t=FuturesPaper.run(rule,FuturesPaper.minutes(bars),FuturesPaper.quotes(book),before);
+                int seq=0;
+                for(var t:FuturesPaper.runAll(rule,FuturesPaper.minutes(bars),FuturesPaper.quotes(book),before,FuturesPaper.minutes(earlier),guide)) {
                 boolean none=t.side()==0;
                 db.update("""
                     INSERT IGNORE INTO futures_paper_records(trade_date,rule_id,rule_hash,rule_name,rule_json,side,entry_at,entry_price,
-                      exit_at,exit_price,reason,points,book_points,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                      exit_at,exit_price,reason,points,book_points,recorded_at,seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """,day,rule.id(),hash(rule.json()),rule.name(),rule.json(),t.side(),t.entryAt(),none?null:t.entry(),
                     t.exitAt(),none?null:t.exit(),t.reason(),t.points(),none?Double.valueOf(0):t.bookPoints(),
-                    LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")));
+                    LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")),++seq);
+                }
             } catch(RuntimeException e){log.warn("가상 기록 {} {} 실패: {}",day,rule.id(),e.getClass().getSimpleName());}
         }
     }
@@ -60,7 +77,7 @@ class FuturesPaperBook {
     List<Total> totals() {
         return db.query("SELECT DISTINCT rule_id,rule_hash FROM futures_paper_records ORDER BY rule_id,rule_hash",
             (r,n)->List.of(r.getString(1),r.getString(2))).stream().map(k->total(
-                db.queryForList("SELECT * FROM futures_paper_records WHERE rule_id=? AND rule_hash=? ORDER BY trade_date",k.get(0),k.get(1)))).toList();
+                db.queryForList("SELECT * FROM futures_paper_records WHERE rule_id=? AND rule_hash=? ORDER BY trade_date,seq",k.get(0),k.get(1)))).toList();
     }
     static Total total(List<Map<String,Object>> rows) {
         int trades=0,wins=0,bookTrades=0;long won=0,top=0,drop=0,bookWon=0;
@@ -72,10 +89,10 @@ class FuturesPaperBook {
             if(r.get("book_points")!=null){bookTrades++;bookWon+=won(r.get("book_points"));}
         }
         return new Total(String.valueOf(rows.getFirst().get("rule_name")),((java.sql.Date)rows.getFirst().get("trade_date")).toLocalDate(),
-            rows.size(),trades,wins,won,drop,bookTrades,bookWon);
+            (int)rows.stream().map(r->r.get("trade_date")).distinct().count(),trades,wins,won,drop,bookTrades,bookWon);
     }
     List<Map<String,Object>> recent() {
-        return db.queryForList("SELECT * FROM futures_paper_records ORDER BY trade_date DESC,rule_id LIMIT 60");
+        return db.queryForList("SELECT * FROM futures_paper_records ORDER BY trade_date DESC,rule_id,seq LIMIT 60");
     }
     static long won(Object points){return Math.round(((Number)points).doubleValue()*WON)-COST;}
     private static String hash(String text) {

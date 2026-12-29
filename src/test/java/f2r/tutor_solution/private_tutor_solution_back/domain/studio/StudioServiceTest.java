@@ -35,6 +35,32 @@ class StudioServiceTest {
   }
 
   @Test
+  void givenFinishedStatus_whenAutoApprovalChecked_thenApproved() {
+    // given
+    String project = "ai-agent-part1";
+    // when / then
+    assertTrue(StudioService.autoApproves(project, "REVIEW"));
+    assertTrue(StudioService.autoApproves(project, "READY"));
+  }
+
+  @Test
+  void givenUnfinishedStatus_whenAutoApprovalChecked_thenNotApproved() {
+    // given
+    String project = "ai-agent-part1";
+    // when / then
+    for (String status : new String[] {"WAITING", "WORKING", "FAILED", null})
+      assertFalse(StudioService.autoApproves(project, status), String.valueOf(status));
+  }
+
+  @Test
+  void givenProjectWithOwnGate_whenAutoApprovalChecked_thenNotApproved() {
+    // given — 내신 제작은 검수표 네 항목을 통과해야 승인되고, 명단·이사 자료실은 승인을 쓰지 않는다.
+    var projects = new String[] {"naesin-abc", "student-roster", "academy-relocation"};
+    // when / then
+    for (String project : projects) assertFalse(StudioService.autoApproves(project, "REVIEW"), project);
+  }
+
+  @Test
   void givenOutOfRangeEpisodeOrCut_whenValidated_thenRejected() {
     assertThrows(
         ResponseStatusException.class,

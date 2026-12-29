@@ -108,7 +108,7 @@ public class NewstartDataIngestionService {
                         .sourceDate(c.getWrittenAt() != null ? c.getWrittenAt().toLocalDate() : null)
                         .effectiveFrom(c.getWrittenAt() != null ? c.getWrittenAt().toLocalDate() : null)
                         .version(1)
-                        .status(NewstartKnowledgeItem.KnowledgeStatus.REVIEW)
+                        .status(NewstartKnowledgeItem.KnowledgeStatus.ACTIVE)
                         .confidence("MEDIUM")
                         .relatedCaseIds(c.getArticleId())
                         .createdBy("INGESTION_BOT")

@@ -312,7 +312,7 @@
     reviewUrl(kind, attemptId) {
       return (SC.naesinScreen(kind) ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
     },
-    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' },
+    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', AP: 'AP', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' },
     /** 시험 종류 이름. 예비고1 모의고사는 코드(PREHIGH-)로도 알아본다. */
     examLabel(e) {
       if (!e) return '시험';

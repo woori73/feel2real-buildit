@@ -37,6 +37,10 @@ public class TestPrepService {
   public static final String SAT_DISCLAIMER =
       "F2R internal score estimate — not an official College Board SAT score.";
   public static final String KIND_SAT = "SAT";
+  /** AP 실전(객관식 + 에세이, 2026-12-29). 에세이는 제출 뒤 AI가 채점하고 100점 환산만 낸다. */
+  public static final String KIND_AP = "AP";
+  public static final String AP_DISCLAIMER =
+      "F2R internal score estimate — not an official College Board AP score.";
   public static final String KIND_NAESIN = "NAESIN";
   public static final String KIND_TOEIC = "TOEIC";
   /** 예비고1·고2 디지털 영어 모의고사(1~7부)를 재원생 앱 배정용으로 옮긴 회차(2026-12-12). 맞힌 문항 수로 채점한다. */
@@ -56,14 +60,14 @@ public class TestPrepService {
   public static final String FIRST_SET_ONLY_MESSAGE =
       "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
   /** 일반 회원에게 첫 세트만 여는 종류. 내신은 NaesinAccessService 규칙(1회·타과목)을 따른다. */
-  public static final List<String> FIRST_SET_KINDS = List.of("PRACTICE", "VOCAB", KIND_SAT, KIND_TOEIC);
+  public static final List<String> FIRST_SET_KINDS = List.of("PRACTICE", "VOCAB", KIND_SAT, KIND_AP, KIND_TOEIC);
   public static final String TASK_SAT_SPR = "SAT_MATH_SPR";
   /** 내신 "~을 모두 고르면?" 문항. answerKey는 정답 기호를 쉼표로 잇는다(예: "B,D"). */
   public static final String TASK_NAESIN_MULTI = "NAESIN_MC5_MULTI";
   public static final int ASSIGNED_SUBMISSION_GRACE_SEC = 30;
 
   private static final List<String> PRACTICE_SECTION_ORDER =
-      List.of("READING", "LISTENING", "WRITING", "SPEAKING", "RW", "MATH", "EN");
+      List.of("READING", "LISTENING", "WRITING", "SPEAKING", "RW", "MATH", "EN", ApScores.MC, ApScores.ESSAY);
   private static final List<String> TOEIC_SECTION_ORDER = List.of("LISTENING", "READING");
   private static final int MAX_TEXT_ANSWER_LEN = 20_000;
   private static final int MAX_RECORDED_ANSWER_LEN = 4_000_000; // base64 data-URL 상한
@@ -320,6 +324,7 @@ public class TestPrepService {
     // 예비고1 모의고사도 내신처럼 맞힌 문항의 배점 합(문항당 1점)으로 채점한다.
     boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind) || KIND_STUDYPACK.equals(kind);
     boolean toeic = KIND_TOEIC.equals(kind);
+    boolean ap = KIND_AP.equals(kind);
     List<SectionScore> sections = new ArrayList<>();
     for (TpQuestion q : questions) {
       if (!sections.stream().anyMatch(s -> s.section().equals(q.getSection()))) {
@@ -328,7 +333,7 @@ public class TestPrepService {
         // SAT은 TOEFL 밴드(1~6)를 쓰지 않고 영역 추정 점수(200~800)만 기록한다.
         // 내신 실전 연습은 맞힌 문항의 배점 합(만점 = 배점 합계)으로 채점한다.
         // TOEIC도 밴드를 쓰지 않고 영역 추정 점수(5~495)만 기록한다.
-        Double band = agg[0] > 0 && !sat && !naesin && !toeic ? bandFor(accuracy) : null;
+        Double band = agg[0] > 0 && !sat && !naesin && !toeic && !ap ? bandFor(accuracy) : null;
         // 삼항식에 int와 null을 섞으면 언박싱 NPE가 나므로 Integer로 나눠 정한다.
         Integer scaled = null;
         Integer scaleMax = null;
@@ -348,6 +353,15 @@ public class TestPrepService {
       }
     }
     sections.sort(Comparator.comparingInt(s -> sectionRank(kind, s.section())));
+    // AP는 에세이까지 채점돼야 환산 점수가 나온다. 쓴 에세이가 있으면 채점이 끝난 뒤 ToeflAiScores가 채우고, 하나도 안 썼으면 지금 낸다.
+    if (ap && attempt.getQuestionIdsJson() == null) {
+      List<TpQuestion> essays = questions.stream().filter(q -> ApScores.ESSAY.equals(q.getSection())).toList();
+      boolean written = essays.stream().map(q -> answers.get(q.getQuestionId()))
+          .anyMatch(a -> a != null && a.getAnswerText() != null && !a.getAnswerText().isBlank());
+      if (!written) {
+        sections = new ArrayList<>(ApScores.scaled(sections, 0, essays.stream().mapToInt(q -> ToeflRubric.max(q.getTaskType())).sum()));
+      }
+    }
 
     Double accuracy = autoTotal > 0 ? round1(100.0 * autoCorrect / autoTotal) : null;
     Double overall = overallBand(sections);
@@ -771,6 +785,7 @@ public class TestPrepService {
     if (KIND_PREHIGH.equals(kind)) return PREHIGH_DISCLAIMER;
     if (KIND_STUDYPACK.equals(kind)) return STUDYPACK_DISCLAIMER;
     if (KIND_TOEIC.equals(kind)) return TOEIC_DISCLAIMER;
+    if (KIND_AP.equals(kind)) return AP_DISCLAIMER;
     return KIND_SAT.equals(kind) ? SAT_DISCLAIMER : BAND_DISCLAIMER;
   }
 

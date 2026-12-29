@@ -112,17 +112,39 @@ class ToeflGrader {
         message.usage().inputTokens(), message.usage().cacheReadInputTokens().orElse(0L), message.usage().outputTokens());
     if (message.stopReason().map(r -> r.equals(StopReason.REFUSAL) || r.equals(StopReason.MAX_TOKENS)).orElse(false))
       throw new IllegalStateException("score_not_finished");
-    return read(message.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text).collect(Collectors.joining()), heard);
+    return read(message.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text).collect(Collectors.joining()), heard, ToeflRubric.max(taskType));
   }
 
-  /** 모델 답을 점수와 첨삭으로. 점수가 0~5 정수가 아니면 실패로 본다. */
   static Grade read(String text, String heard) throws Exception {
+    return read(text, heard, 5);
+  }
+
+  /** 모델 답을 점수와 첨삭으로. 점수가 0~만점 정수가 아니면 실패로 본다. AP는 항목별 점수(rows)를 받아 합을 점수로 쓴다. */
+  static Grade read(String text, String heard, int max) throws Exception {
     JsonNode n = object(text);
+    if (n.has("rows")) return ap(n);
     JsonNode score = n.path("score");
-    if (!score.isIntegralNumber() || score.intValue() < 0 || score.intValue() > 5) throw new IllegalStateException("score_not_valid");
+    if (!score.isIntegralNumber() || score.intValue() < 0 || score.intValue() > max) throw new IllegalStateException("score_not_valid");
+    return new Grade(score.intValue(), heard, new Feedback(n.path("why").asText(""), strings(n.path("good"), 2), fixes(n), n.path("next").asText("")));
+  }
+
+  private static List<AiFix> fixes(JsonNode n) {
     var fix = new ArrayList<AiFix>();
     for (JsonNode f : n.path("fix")) if (fix.size() < 4) fix.add(new AiFix(f.path("from").asText(""), f.path("to").asText(""), f.path("why").asText("")));
-    return new Grade(score.intValue(), heard, new Feedback(n.path("why").asText(""), strings(n.path("good"), 2), fix, n.path("next").asText("")));
+    return fix;
+  }
+
+  /** AP 에세이: 논지 0~1, 근거와 설명 0~4, 깊이 0~1. 어느 항목에서 몇 점인지 이유 앞에 적어 준다. */
+  private static Grade ap(JsonNode n) {
+    int thesis = row(n, "thesis", 1), evidence = row(n, "evidence", 4), depth = row(n, "sophistication", 1);
+    String why = "논지 " + thesis + "/1 · 근거와 설명 " + evidence + "/4 · 깊이 " + depth + "/1. " + n.path("why").asText("");
+    return new Grade(thesis + evidence + depth, null, new Feedback(why.strip(), strings(n.path("good"), 2), fixes(n), n.path("next").asText("")));
+  }
+
+  private static int row(JsonNode n, String name, int max) {
+    JsonNode v = n.path("rows").path(name);
+    if (!v.isIntegralNumber() || v.intValue() < 0 || v.intValue() > max) throw new IllegalStateException("score_not_valid");
+    return v.intValue();
   }
 
   private static JsonNode object(String text) throws Exception {

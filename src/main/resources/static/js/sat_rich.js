@@ -1,7 +1,7 @@
 /*
  * Digital SAT 본문 서식 표기 → 안전한 HTML.
  * 원문은 먼저 전부 이스케이프한 뒤, 정해진 표기만 태그로 바꾼다(그 밖의 HTML은 글자로 보인다).
- *   *기울임*  **굵게**  ^{위첨자}  _{아래첨자}  \frac{a}{b}  \sqrt{x}  ______(빈칸)
+ *   *기울임*  **굵게**  __밑줄__  ^{위첨자}  _{아래첨자}  \frac{a}{b}  \sqrt{x}  ______(빈칸)
  *   빈 줄 = 문단 · "|"로 시작하는 줄 = 표(첫 줄 머리) · "• "로 시작하는 줄 = 목록
  *   한 줄이 [[img:/testprep/img/파일.svg]] = 그림(허용 경로만 <img src>로, 그 밖은 지운다)
  * 표(table)·그림(image)은 TestPrep 공용 표시(testprep.js의 TP.richBody)도 함께 쓴다.
@@ -23,12 +23,15 @@
     s = s.replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>');
     s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
     s = s.replace(/\*([^*]+)\*/g, '<i>$1</i>');
+    s = s.replace(/(^|[^_])__(?=[^_\s])([^\n]*?[^_\s])__(?!_)/g, '$1<u>$2</u>');
     s = s.replace(/_{4,}/g, '<span class="sat-blank" aria-label="blank">______</span>');
     return s;
   }
 
   function table(lines) {
-    const rows = lines.map(l => l.replace(/^\|/, '').split('|').map(c => c.trim()));
+    // 모든 줄이 "|"로 끝나면 닫는 표시로 보고 지운다(빈 칸이 한 줄 더 생기지 않게).
+    const closed = lines.every(l => /[^|]\|$/.test(l));
+    const rows = lines.map(l => (closed ? l.slice(0, -1) : l).replace(/^\|/, '').split('|').map(c => c.trim()));
     const head = rows.shift();
     return '<table class="sat-table"><thead><tr>' + head.map(c => '<th>' + inline(c) + '</th>').join('') + '</tr></thead><tbody>'
       + rows.map(r => '<tr>' + r.map(c => '<td>' + inline(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';

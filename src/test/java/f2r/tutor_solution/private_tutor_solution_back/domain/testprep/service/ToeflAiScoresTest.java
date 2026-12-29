@@ -146,4 +146,38 @@ class ToeflAiScoresTest {
     assertThat(scores.attach(toeic)).isSameAs(toeic);
     verify(grader, never()).grade(any(), any(), any(), any());
   }
+
+  static ReviewView apView(String second) {
+    return new ReviewView(1L, "AP 1", "AP", null, false, null, null, List.of(),
+        List.of(item(1, "ESSAY", "AP_LANG_SYNTHESIS", "글"), item(2, "ESSAY", "AP_LANG_ARGUMENT", second)), "", null, null, null, null);
+  }
+
+  @Test
+  @DisplayName("AP는 쓴 에세이가 모두 채점되면 객관식 45·에세이 55로 환산하고, 안 쓴 에세이는 0점이다")
+  void apComposite() throws Exception {
+    // given: 객관식 45문항 중 36개, 에세이 두 편 중 한 편만 써서 4점
+    attempt.setSectionScoresJson(new ObjectMapper().writeValueAsString(List.of(
+        new SectionScore("MC", 45, 45, 45, 36, 80.0, null, null, null), new SectionScore("ESSAY", 2, 0, 0, 0, null, null, null, null))));
+    when(grader.grade(any(), any(), any(), any())).thenReturn(grade(4));
+    // when
+    var v = scores.attach(apView(null));
+    // then: 36 + 55*4/12 = 36 + 18
+    assertThat(v.items().get(0).ai().score()).isEqualTo(4);
+    assertThat(attempt.getSectionScoresJson()).contains("\"scaled\":36,\"scaleMax\":45").contains("\"scaled\":18,\"scaleMax\":55");
+    assertThat(attempt.getOverallBand()).isNull();
+  }
+
+  @Test
+  @DisplayName("AP 에세이 채점이 하나라도 실패하면 환산 점수를 내지 않는다")
+  void apWaitsForEveryEssay() throws Exception {
+    // given
+    String before = new ObjectMapper().writeValueAsString(List.of(new SectionScore("MC", 45, 45, 45, 36, 80.0, null, null, null)));
+    attempt.setSectionScoresJson(before);
+    when(grader.grade(org.mockito.ArgumentMatchers.eq("AP_LANG_SYNTHESIS"), any(), any(), any())).thenReturn(grade(4));
+    when(grader.grade(org.mockito.ArgumentMatchers.eq("AP_LANG_ARGUMENT"), any(), any(), any())).thenThrow(new IllegalStateException("score_not_json"));
+    // when
+    scores.attach(apView("글"));
+    // then
+    assertThat(attempt.getSectionScoresJson()).isEqualTo(before);
+  }
 }

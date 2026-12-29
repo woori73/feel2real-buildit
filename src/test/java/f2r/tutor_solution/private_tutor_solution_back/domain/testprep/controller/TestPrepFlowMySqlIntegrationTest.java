@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -449,6 +451,63 @@ class TestPrepFlowMySqlIntegrationTest {
     assertThat(sections.stream().filter("RW"::equals).count()).isEqualTo(27);
     assertThat(sections.stream().filter("MATH"::equals).count()).isEqualTo(22);
     assertThat(card.get("totalScaled").asInt()).isEqualTo(1600);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-SAT-FULL-01", "TP-SAT-FULL-02", "TP-SAT-FULL-03", "TP-SAT-FULL-04"})
+  @DisplayName("given SAT 실전 회차, when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 모든 문항에 해설란 자료가 있다")
+  void satFull_allCorrect(String code) throws Exception {
+    // given
+    JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
+    List<String> sections = new ArrayList<>();
+    view.get("questions").forEach(qn -> {
+      sections.add(qn.get("section").asText());
+      JsonNode help;
+      try { help = objectMapper.readTree(qn.get("koHelpJson").asText()); } catch (Exception e) { throw new AssertionError(e); }
+      assertThat(help.get("solution").asText()).as("풀이").isNotBlank();
+      assertThat(help.get("strategy").asText()).as("전략").isNotBlank();
+    });
+    // when — 정답 키(주관식은 첫 허용 답)로 제출
+    List<Map<String, Object>> answers = new ArrayList<>();
+    jdbc.query("SELECT q.question_id, q.answer_key FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = ? ORDER BY q.order_no",
+        (java.sql.ResultSet rs) -> {
+          answers.add(Map.of("questionId", rs.getLong("question_id"), "answerText", rs.getString("answer_key").split("\\|")[0]));
+        }, code);
+    JsonNode card = json(mockMvc.perform(post(API + "/attempts/" + view.get("attemptId").asLong() + "/submit")
+        .cookie(full(OWNER_ID)).contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("answers", answers)))).andReturn());
+    // then
+    assertThat(sections).hasSize(98);
+    assertThat(sections.stream().filter("RW"::equals).count()).isEqualTo(54);
+    assertThat(sections.stream().filter("MATH"::equals).count()).isEqualTo(44);
+    assertThat(card.get("totalScaled").asInt()).isEqualTo(1600);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"TP-AP-LANG-01", "TP-AP-LANG-02", "TP-AP-LANG-03", "TP-AP-LANG-04"})
+  @DisplayName("given AP 영어 회차, when 객관식 정답 키로 제출하면 48문항 가운데 45개가 모두 맞고 문항마다 해설란 자료가 있다")
+  void apLang_allCorrect(String code) throws Exception {
+    // given
+    JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
+    assertThat(view.get("questions")).hasSize(48);
+    // when
+    List<Map<String, Object>> answers = new ArrayList<>();
+    jdbc.query("SELECT q.question_id, q.answer_key FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = ? AND q.section = 'MC' AND q.ko_help_json IS NOT NULL ORDER BY q.order_no",
+        (java.sql.ResultSet rs) -> {
+          answers.add(Map.of("questionId", rs.getLong("question_id"), "answerText", rs.getString("answer_key")));
+        }, code);
+    JsonNode card = json(mockMvc.perform(post(API + "/attempts/" + view.get("attemptId").asLong() + "/submit")
+        .cookie(full(OWNER_ID)).contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("answers", answers)))).andReturn());
+    // then
+    assertThat(answers).hasSize(45);
+    assertThat(card.get("sections").get(0).get("correct").asInt()).isEqualTo(45);
   }
 
   @Test
