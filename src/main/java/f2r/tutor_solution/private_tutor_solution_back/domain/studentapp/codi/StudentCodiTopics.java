@@ -45,6 +45,11 @@ public class StudentCodiTopics {
     return testers.contains(studentId) || open.contains(subject);
   }
 
+  /** 숨겨 둔 새 기능을 먼저 써 보는 시험 학생인지. */
+  boolean tester(Long studentId) {
+    return testers.contains(studentId);
+  }
+
   static CodiStudentModels.ToolSpec spec(List<String> subjects) {
     return new CodiStudentModels.ToolSpec(TOOL,
         "고등학교 " + String.join("·", subjects) + " 개념 정리(학원 자료)를 찾습니다. 개념·작품·단원을 물으면 먼저 부르고 결과를 근거로 짧게 설명하세요. "

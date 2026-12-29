@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 class StudentPracticeServiceTest {
   private static final StudyTopics DATA = new StudyTopics();
   private final StudentPracticeService practice =
-      new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", "50"));
+      new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", "50"), new StepHintItems(mock(JdbcTemplate.class), null, false));
 
   @Test
   void givenPracticeItems_whenRead_thenEveryTopicHasFiveLevelsAndCleanChoices() {
@@ -106,7 +106,7 @@ class StudentPracticeServiceTest {
     // given: 설정으로 연 과목이 없고, 선생님이 지문 어법만 보냈다
     var jdbc = mock(JdbcTemplate.class);
     when(jdbc.queryForList(anyString(), eq(String.class), eq(1L), eq(7L))).thenReturn(List.of("영어 지문 어법"));
-    var sent = new StudentPracticeService(jdbc, DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", ""));
+    var sent = new StudentPracticeService(jdbc, DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "", ""), new StepHintItems(mock(JdbcTemplate.class), null, false));
     // when
     var item = (Map<?, ?>) sent.open(1, 7, "en-pg01").get("item");
     var clue = sent.help(1, 7, (String) item.get("id"), false, 1);
@@ -135,7 +135,7 @@ class StudentPracticeServiceTest {
   @Test
   void givenOnlyEnglishOpened_whenStudentEnters_thenSeesEnglishAndNotMath() {
     // given
-    var english = new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "영어", ""));
+    var english = new StudentPracticeService(mock(JdbcTemplate.class), DATA, EnglishPracticeItemsTest.ENGLISH, new StudentCodiTopics(DATA, "영어", ""), new StepHintItems(mock(JdbcTemplate.class), null, false));
     // when
     english.requireOpen(1, 7);
     // then

@@ -111,6 +111,43 @@ class PracticeProgressTest {
     assertThat(alone.topics("g", false)).isEqualTo(2);
   }
 
+  @Test
+  void givenStepHints_whenSolved_thenStartsEasyAndOneHintMeansNotAlone() {
+    // given: 수준 1·2·3이 하나씩인 단계별 힌트 묶음
+    var items = List.of(hinted("h1", 1, true), hinted("h2", 2, true), hinted("h3", 3, false));
+    var p = new PracticeProgress(items, List.of());
+    assertThat(p.next("t", DAY).id()).isEqualTo("h1");
+    assertThat(p.ahead("t")).isEqualTo(3);
+    // when: 1은 혼자, 2는 힌트 하나를 보고 맞혔다
+    p.apply(answer("h1", true, DAY));
+    p.apply(help("h2", 1, DAY));
+    p.apply(answer("h2", true, DAY));
+    // then
+    assertThat(p.state("h1").phase).isEqualTo(Phase.DONE);
+    assertThat(p.state("h2").phase).isEqualTo(Phase.AGAIN);
+    assertThat(p.solved("t", true)).isOne();
+    assertThat(p.passed("t")).isEqualTo(2);
+  }
+
+  @Test
+  void givenStepHintWithoutAnotherQuestion_whenHelped_thenSameQuestionComesBackLater() {
+    // given
+    var p = new PracticeProgress(List.of(hinted("h1", 1, false)), List.of(help("h1", 4, DAY)));
+    // when / then: 다음 날과 일주일 뒤에 같은 문제를 낸다
+    assertThat(p.next("t", DAY)).isNull();
+    assertThat(p.next("t", DAY.plusDays(1)).id()).isEqualTo("h1");
+    p.apply(answer("h1", true, DAY.plusDays(1)));
+    assertThat(p.next("t", DAY.plusDays(8)).id()).isEqualTo("h1");
+    assertThat(p.state("h1").again()).isFalse();
+    p.apply(answer("h1", true, DAY.plusDays(8)));
+    assertThat(p.state("h1").phase).isEqualTo(Phase.DONE);
+  }
+
+  private static Item hinted(String id, int level, boolean again) {
+    var task = new Task("문제", "풀이", 1, List.of(), List.of("가", "나"));
+    return new Item(id, "t", level, null, null, null, null, null, task, again ? task : null, "t", Map.of(), List.of(new PracticeProgress.Hint("먼저 할 일", "글")));
+  }
+
   private static Item item(String id, int level) {
     var task = new Task("문제", "풀이", 1, List.of(), null);
     return new Item(id, "t", level, "단서", List.of("가", "나", "다"), "가", "다시", "첫 줄", task, task, "t", Map.of());
