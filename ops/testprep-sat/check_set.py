@@ -120,10 +120,18 @@ def check(d):
     if longs >= 8 and longest > longs * .45: e.append(f"긴 보기 {longs}문항 중 {longest}문항에서 정답이 가장 김")
     return e
 
+def check_math_pair(sets):
+    """두 수학 모듈을 함께 볼 때만 아는 것: 삼각비 문항이 하나는 있어야 한다."""
+    qs = [q for d in sets if d["kind"] == "MATH" for q in d["questions"]]
+    if len(qs) < 44 or any(re.search(r"\b(sin|cos|tan)\b", q["prompt"]) for q in qs): return []
+    return ["수학 두 모듈에 삼각비(sin·cos·tan) 문항이 없음(1 이상)"]
+
 if __name__ == "__main__":
-    bad = 0
+    bad, sets = 0, []
     for f in sys.argv[1:]:
-        errs = check(json.load(open(f, encoding="utf-8")))
+        sets.append(json.load(open(f, encoding="utf-8")))
+        errs = check(sets[-1])
         bad += bool(errs)
         print(f, "통과" if not errs else "\n  " + "\n  ".join(errs))
+    for x in check_math_pair(sets): print(x); bad += 1
     sys.exit(bad)

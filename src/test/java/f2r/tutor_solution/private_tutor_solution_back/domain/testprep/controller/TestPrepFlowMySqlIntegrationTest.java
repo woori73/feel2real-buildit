@@ -452,6 +452,39 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given SAT 실전 1회(V1316), when 정답 키로 제출하면 98문항(읽기·쓰기 54 + 수학 44)·1600점이고 모든 문항에 해설란 자료가 있다")
+  void satFull01_allCorrect() throws Exception {
+    // given
+    String code = "TP-SAT-FULL-01";
+    JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("examCode", code)))).andReturn());
+    List<String> sections = new ArrayList<>();
+    view.get("questions").forEach(qn -> {
+      sections.add(qn.get("section").asText());
+      JsonNode help;
+      try { help = objectMapper.readTree(qn.get("koHelpJson").asText()); } catch (Exception e) { throw new AssertionError(e); }
+      assertThat(help.get("solution").asText()).as("풀이").isNotBlank();
+      assertThat(help.get("strategy").asText()).as("전략").isNotBlank();
+    });
+    // when — 정답 키(주관식은 첫 허용 답)로 제출
+    List<Map<String, Object>> answers = new ArrayList<>();
+    jdbc.query("SELECT q.question_id, q.answer_key FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
+            + " WHERE e.exam_code = ? ORDER BY q.order_no",
+        (java.sql.ResultSet rs) -> {
+          answers.add(Map.of("questionId", rs.getLong("question_id"), "answerText", rs.getString("answer_key").split("\\|")[0]));
+        }, code);
+    JsonNode card = json(mockMvc.perform(post(API + "/attempts/" + view.get("attemptId").asLong() + "/submit")
+        .cookie(full(OWNER_ID)).contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(Map.of("answers", answers)))).andReturn());
+    // then
+    assertThat(sections).hasSize(98);
+    assertThat(sections.stream().filter("RW"::equals).count()).isEqualTo(54);
+    assertThat(sections.stream().filter("MATH"::equals).count()).isEqualTo(44);
+    assertThat(card.get("totalScaled").asInt()).isEqualTo(1600);
+  }
+
+  @Test
   @DisplayName("given iBT 연습 세트 09(V1130), when 문항을 조회하면 120문항이고 객관식 정답 글자는 선택지 범위 안, 문장 만들기 정답은 칩을 모두 한 번씩 쓴다")
   void practiceSet09_answerKeysMatchChoices() throws Exception {
     // given
