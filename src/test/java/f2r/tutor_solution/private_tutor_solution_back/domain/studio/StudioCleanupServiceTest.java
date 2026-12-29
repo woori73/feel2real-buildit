@@ -142,6 +142,29 @@ class StudioCleanupServiceTest {
   }
 
   @Test
+  void givenAutoApprovedHead_whenProtectionChecked_thenOnlyWholeItemArchiveAllowed() {
+    // given — 등록 즉시 자동 승인된 최신본
+    var head = row("head", "EP01_V6_S11R10_LTX_X3");
+    head.put("approved_id", "head");
+    head.put("approval", "AUTO_APPROVE");
+    // when / then
+    assertEquals("최신본(head)", StudioCleanupService.protection(head));
+    assertNull(StudioCleanupService.protection(head, true));
+  }
+
+  @Test
+  void givenHumanApprovedOlderVersion_whenPointerMovedByAutoApproval_thenStillBlocked() {
+    // given — 새 버전이 자동 승인되어 포인터가 옮겨 갔다.
+    var older = row("old", "EP01_V6_S11R10_LTX_X4");
+    older.put("approved_id", "head");
+    older.put("human_review", "APPROVE");
+    older.put("approval", "APPROVE");
+    // when / then
+    assertEquals("승인본", StudioCleanupService.protection(older));
+    assertEquals("승인본", StudioCleanupService.protection(older, true));
+  }
+
+  @Test
   void givenProjectMemory_whenProtectionChecked_thenBlockedAsReference() {
     // given
     var memory = row("head", "project-memory");

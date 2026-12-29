@@ -227,7 +227,7 @@ class McpStudioCollaborationMySqlTest {
     var body = json.readTree(response.body());
     assertTrue(body.get("serverVerified").asBoolean());
     assertEquals("v1", body.get("version").asText());
-    assertEquals("UNREVIEWED", body.get("reviewStatus").asText());
+    assertEquals("APPROVED", body.get("reviewStatus").asText());
     v1 = body.get("revisionId").asText();
     v1Sha = body.get("file").get("sha256").asText();
     assertEquals(
@@ -235,7 +235,7 @@ class McpStudioCollaborationMySqlTest {
         v1Sha);
     var stored = studio.revision(director, v1);
     assertEquals("AI_PROPOSAL", stored.get("origin"));
-    assertNull(stored.get("approved_id"));
+    assertEquals(v1, stored.get("approved_id"), "등록하면 바로 승인본이 된다");
     // 확장자와 실제 형식이 다르면 등록하지 않는다.
     var spoof =
         tokenUpload(
@@ -293,7 +293,7 @@ class McpStudioCollaborationMySqlTest {
     var stored = db.queryForMap("SELECT * FROM studio_reviews WHERE id=?", reviewId);
     assertEquals("AI_CONNECTOR", stored.get("author_type"));
     assertEquals("ChatGPT protocol test", stored.get("ai_client"));
-    assertNull(studio.revision(director, v1).get("approved_id"), "검수는 승인이 아니다");
+    assertEquals(v1, studio.revision(director, v1).get("approved_id"), "검수는 승인본을 바꾸지 않는다");
 
     var task =
         ok(
@@ -375,10 +375,10 @@ class McpStudioCollaborationMySqlTest {
             chatgpt,
             "submit_studio_review",
             Map.of("revisionId", v2, "verdict", "PASS", "summary", "v1 대비 3건 모두 개선"));
-    assertEquals("REVIEWED_PASS", pass.get("reviewStatus").asText());
-    assertNull(studio.revision(director, v2).get("approved_id"));
+    assertEquals("APPROVED", pass.get("reviewStatus").asText());
+    assertEquals(v2, studio.revision(director, v2).get("approved_id"));
 
-    // 승인 도구는 MCP에 없다. 사람 감독만 승인한다.
+    // 승인 해제·삭제·복원 도구는 MCP에 없다.
     var listed =
         json.readTree(
             post("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", chatgpt).body());
@@ -425,7 +425,7 @@ class McpStudioCollaborationMySqlTest {
                     null));
     assertEquals(403, forbidden.getStatusCode().value());
     assertFalse(ai.listAssets(viewer, null, null, null, workId, 10, 0).isEmpty());
-    // 검수 보고서는 승인 포인터를 바꾸지 않는다. 승인 후 AI의 새 버전도 승인본을 덮어쓰지 않는다.
+    // 검수 보고서는 승인 포인터를 바꾸지 않는다. AI의 새 버전은 등록하면 바로 승인본이 된다.
     var v3 =
         ok(
             claude,
@@ -437,8 +437,9 @@ class McpStudioCollaborationMySqlTest {
                 "filename", "ep01-s03-rough-v3.mp4",
                 "contentBase64", Base64.getEncoder().encodeToString(mp4("v3")),
                 "changeNote", "승인 뒤 추가 제안"));
-    assertEquals("UNREVIEWED", v3.get("reviewStatus").asText());
-    assertEquals(v2, studio.revision(director, v3.get("revisionId").asText()).get("approved_id"));
+    assertEquals("APPROVED", v3.get("reviewStatus").asText());
+    String v3Id = v3.get("revisionId").asText();
+    assertEquals(v3Id, studio.revision(director, v3Id).get("approved_id"));
   }
 
   @Test @Order(6)

@@ -34,9 +34,9 @@ OAuth 토큰을 직접 쓸 수 없지만 셸이 있는 클라이언트(Claude Co
 
 ### 최소 권한
 - `studio:propose`는 **별도 체크박스·기본 해제·위험 확인 필수**. 읽기 연결(`studio:read`)만 준 ChatGPT는 쓰기 도구가 `studio_propose_scope_required`로 거부된다.
-- 승인·승인 해제·복원·삭제·공개·배포 도구는 **어떤 scope로도 없다**. 승인은 제작소 화면의 사람 APPROVER만 한다.
+- 승인 해제·복원·삭제·공개·배포 도구는 **어떤 scope로도 없다**. 등록한 새 버전은 바로 승인본이 된다(원장 지시 2026-12-29, 내신 제작 프로젝트 제외). 승인 해제·되돌리기는 제작소 화면에서 사람이 한다.
 - 연결 동의는 프로젝트 역할을 대신하지 않는다. VIEWER 회원은 동의가 있어도 등록할 수 없다(403).
-- AI 등록은 항상 `AI_PROPOSAL` 새 버전. 기존 파일·이전 버전·승인 포인터는 바뀌지 않고, 오래된 `expectedHeadRevisionId`는 409.
+- AI 등록은 항상 `AI_PROPOSAL` 새 버전. 기존 파일·이전 버전은 바뀌지 않고 승인 포인터는 새 버전으로 옮겨지며, 오래된 `expectedHeadRevisionId`는 409.
 - 업로드는 서버가 bytes를 끝까지 받아 SHA-256·확장자/실제 형식(MP4/MOV/WAV/MP3/FLAC/PNG/JPG/WEBP/PDF/MD/HTML/JSON/ZIP)을 확인한 뒤에만 등록하고 `serverVerified=true`를 돌려준다. 실패 시 새 S3 객체는 롤백 정리된다.
 - 검수 보고서·작업에는 연결 client 이름·grant ID·실제 사용자 ID가 남는다. client/모델 이름은 클라이언트가 신고한 값이며 모델 추론의 증명은 아니다.
 - `/mcp` 요청 본문 상한은 기존 64 KiB를 유지하고, `studio:propose` 토큰만 12 MiB까지 허용한다.

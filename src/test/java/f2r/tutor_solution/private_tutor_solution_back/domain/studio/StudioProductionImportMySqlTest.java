@@ -166,12 +166,12 @@ class StudioProductionImportMySqlTest {
         0,
         db.queryForObject(
             "SELECT COUNT(*) FROM studio_items i JOIN studio_revisions r ON r.id=i.head_id WHERE"
-                + " r.kind='STORYBOARD' AND i.approved_id IS NOT NULL",
+                + " r.kind='STORYBOARD' AND NOT (i.approved_id <=> i.head_id)",
             Integer.class));
     var approved =
         db.queryForList(
-            "SELECT f.sha256 FROM studio_items i JOIN studio_revisions r ON r.id=i.approved_id JOIN"
-                + " studio_files f ON f.id=r.file_id WHERE r.kind='CHARACTER'",
+            "SELECT f.sha256 FROM studio_events e JOIN studio_revisions r ON r.id=e.revision_id JOIN"
+                + " studio_files f ON f.id=r.file_id WHERE r.kind='CHARACTER' AND e.action='APPROVE'",
             String.class);
     assertEquals(new HashSet<>(importer.catalog().approvedSha256()), new HashSet<>(approved));
     var after = counts();

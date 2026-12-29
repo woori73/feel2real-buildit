@@ -146,9 +146,9 @@ class StudioCollaborationMySqlTest {
     collaboration.comment(
         editor, one, new StudioCollaborationService.Comment("이전 컷 의견", null, null));
     studio.review(admin, two, "REQUEST_CHANGES", "수정 필요");
-    assertEquals(one, studio.revision(editor, two).get("approved_id"));
+    assertEquals(two, studio.revision(editor, two).get("approved_id"));
     studio.review(admin, one, "REQUEST_CHANGES", "승인 정본 유지하며 의견");
-    assertEquals(one, studio.revision(editor, two).get("approved_id"));
+    assertEquals(two, studio.revision(editor, two).get("approved_id"));
     var comments = json.valueToTree(collaboration.comments(viewer, two, null));
     assertTrue(comments.toString().contains("이전 컷 의견"));
     assertTrue(comments.toString().contains("r1"));
