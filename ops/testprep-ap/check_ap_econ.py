@@ -17,6 +17,28 @@ TASKS = {"assert", "explain", "calculate", "graph"}
 SHARE = {"MICRO": {"assert": (2, 4), "explain": (5, 7), "calculate": (3, 6), "graph": (6, 10)},
          "MACRO": {"assert": (2, 4), "explain": (5, 7), "calculate": (2, 5), "graph": (6, 10)}}
 
+# 되풀이되는 틀과 뜻 없는 문장
+FRAME = re.compile(r"잘못 읽었다|선택에는 다음 오류|선택 시 |문제의 상황에 맞는 표현|다른 전제에서 내린")
+
+def sentences(s):
+    return [x.strip() for x in re.split(r"(?<=다\.)\s", s) if len(x.strip()) > 14]
+
+def check_words(qs, st, e):
+    """해설이 틀에 맞춘 글이 아닌지, 낱말이 그 문항에 나온 것인지."""
+    used = Counter(x for q in qs for w in q["wrong"].values() for x in sentences(w))
+    for q in qs:
+        n, seen = q["no"], sentences(q["solution"])
+        for k, w in q["wrong"].items():
+            if FRAME.search(w): e.append(f"{n}: ({k}) 오답 풀이가 되풀이되는 틀")
+            if any(x in seen or used[x] > 1 for x in sentences(w)): e.append(f"{n}: ({k}) 풀이나 다른 오답 풀이의 문장을 그대로 붙임")
+        if FRAME.search(q["solution"]): e.append(f"{n}: 풀이에 뜻 없는 문장")
+        text = " ".join([st.get(q.get("stimulus"), {}).get("text") or "", json.dumps(st.get(q.get("stimulus"), {}).get("figure") or ""), q["prompt"], *q["choices"]]).lower()
+        if not 2 <= len(q["vocab"]) <= 5: e.append(f"{n}: 낱말 2~5개")
+        for v in q["vocab"]:
+            if len(v) != 2: e.append(f"{n}: 낱말은 [영어, 뜻] 두 칸 {v}")
+            elif v[0].lower() not in text: e.append(f"{n}: 문항에 없는 낱말 {v[0]}")
+        if len(re.findall(r"[A-Za-z][A-Za-z’'-]*", q["evidence"])) > 12: e.append(f"{n}: evidence는 답을 가르는 구절만(영어 12낱말 이하)")
+
 def drawn(f, name, e):
     try: svg(f)
     except Exception as x: e.append(f"{name}: 그림을 그릴 수 없음({x})")
@@ -47,6 +69,7 @@ def check_mc(d):
         if len(q["solution"]) < 80: e.append(f"{n}: 풀이가 너무 짧음")
         if re.search(r"정답은|정답이|\([A-E]\)", q["strategy"]): e.append(f"{n}: 전략에 정답이 드러남")
         if any(re.search(r"<[a-z/]|\*\*|all of the above|none of the above", s, re.I) for s in [q["prompt"], *ch]): e.append(f"{n}: 허용하지 않는 서식·보기")
+    check_words(qs, st, e)
     between(Counter(q["unit"] for q in qs), UNITS[c], "단원", e)
     between(Counter(q["skill"] for q in qs), SKILLS[c], "능력", e)
     lo, hi = NUMERIC[c]; k = sum(bool(q.get("numeric")) for q in qs)
