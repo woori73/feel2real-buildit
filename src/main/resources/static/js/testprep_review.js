@@ -107,7 +107,7 @@
       // 예비고1 모의고사: 맞힌 문항 수만(토플 밴드 칸·문구 없음).
       document.getElementById('rv-score').innerHTML = TP.preHighScoreHtml(rv);
     } else drawBands(rv);
-    function drawBands(rv) { document.getElementById('rv-score').innerHTML = rv.kind === 'AP' ? TP.apScoreHtml(rv) :
+    function drawBands(rv) { document.getElementById('rv-score').innerHTML = rv.kind === 'AP' ? TP.apScoreHtml(rv, rv.items.some(i => TP.isFrq(i.taskType))) :
       '<div class="stat-row">'
       + '<div class="stat"><b>' + (rv.overallBand != null ? rv.overallBand : '—') + '</b><span>overall band (internal)<span class="ko">종합 밴드(내부)</span></span></div>'
       + '<div class="stat"><b>' + (rv.accuracy != null ? rv.accuracy + '%' : '—') + '</b><span>auto-score accuracy<span class="ko">자동 채점 정답률</span></span></div>'
@@ -160,19 +160,19 @@
         answerHtml = '<p style="margin:6px 0"><strong>Your answer:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">입력한 답: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
           + '<p style="margin:6px 0"><strong>Accepted answers:</strong> ' + TP.esc((it.correctAnswer || '—').split('|').join(' or ')) + '<span class="ko">정답으로 인정하는 답</span></p>';
       } else {
-        answerHtml = blank(it) ? '' : '<p style="margin:8px 0 2px"><strong>내 답</strong></p><div class="q-body" data-own>' + TP.esc(it.yourAnswer) + '</div>';
+        answerHtml = blank(it) ? '' : '<p style="margin:8px 0 2px"><strong>내 답</strong></p>' + (TP.isFrq(it.taskType) ? window.TPFrq.viewHtml(it.yourAnswer) : '<div class="q-body" data-own>' + TP.esc(it.yourAnswer) + '</div>');
       }
       return `<div class="q-card review-item ${it.autoScore ? (it.isCorrect ? 'correct' : 'wrong') : ''}" data-qid="${TP.esc(it.questionId)}" data-order="${TP.esc(it.orderNo)}">
         <div class="q-type">${isToeic || rv.kind === 'AP' ? TP.esc(TP.questionLabel(it, idx)) : TP.esc(isSat ? (SEC[it.section] || it.section) : it.section) + ' · ' + TP.esc(isSat ? (it.taskType === 'SAT_MATH_SPR' ? 'Student-produced response' : 'Multiple choice') : it.taskType.replace(/_/g, ' ')) + ' · Q' + (idx + 1)}</div>
         ${isSat && it.bodyText ? rich(it.bodyText) : ''}
         ${withBody && isToeic && it.bodyText ? bodyHtml(it) : ''}
-        <div class="q-prompt"${TP.isEssay(it.taskType) ? ' style="white-space:pre-line"' : ''}>${isSat ? rich(it.prompt) : TP.promptHtml(it.prompt)}</div>
+        <div class="q-prompt"${TP.isEssay(it.taskType) || TP.isFrq(it.taskType) ? ' style="white-space:pre-line"' : ''}>${isSat ? rich(it.prompt) : TP.promptHtml(it.prompt)}</div>
         ${withBody && !isSat && !isToeic && it.bodyText ? bodyHtml(it) : ''}
         ${verdict} ${answerHtml}
         ${it.correctAnswer && it.choices.length ? '<p style="margin:8px 0 0;font-size:14px"><strong>Correct answer: ' + TP.esc(it.correctAnswer) + '</strong><span class="ko">정답: ' + TP.esc(it.correctAnswer) + '</span></p>' : ''}
         ${pickedHtml(it)}
         ${it.ai ? '<div data-ai="' + TP.esc(it.questionId) + '" data-task="' + TP.esc(it.taskType) + '">' + aiHtml(it) + '</div>' : ''}
-        ${it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.autoScore ? it.explanation : TP.withoutManualNote(it.explanation)) + '</p>' : ''}
+        ${it.explanation && TP.isFrq(it.taskType) ? '<div class="q-body frq-key">💡 ' + TP.richBody(it.explanation) + '</div>' : it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.autoScore ? it.explanation : TP.withoutManualNote(it.explanation)) + '</p>' : ''}
         ${isSat || (rv.kind === 'AP' && window.SATRich) ? koHelpHtml(it.koHelpJson) : ''}
       </div>`;
     };

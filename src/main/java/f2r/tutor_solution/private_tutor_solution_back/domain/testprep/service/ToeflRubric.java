@@ -123,7 +123,7 @@ final class ToeflRubric {
   }
 
   static boolean scored(String taskType) {
-    return REPEAT.equals(taskType) || SYSTEM.containsKey(taskType);
+    return REPEAT.equals(taskType) || SYSTEM.containsKey(taskType) || ApFrq.is(taskType);
   }
 
   static boolean spoken(String taskType) {

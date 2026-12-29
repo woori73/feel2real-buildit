@@ -359,7 +359,8 @@ public class TestPrepService {
       boolean written = essays.stream().map(q -> answers.get(q.getQuestionId()))
           .anyMatch(a -> a != null && a.getAnswerText() != null && !a.getAnswerText().isBlank());
       if (!written) {
-        sections = new ArrayList<>(ApScores.scaled(sections, 0, essays.stream().mapToInt(q -> ToeflRubric.max(q.getTaskType())).sum()));
+        sections = new ArrayList<>(ApScores.scaled(sections, 0,
+            essays.stream().mapToInt(q -> ApFrq.max(q.getTaskType(), q.getExplanation())).sum(), ApScores.mcMax(essays.isEmpty() ? null : essays.getFirst().getTaskType())));
       }
     }
 
@@ -619,7 +620,7 @@ public class TestPrepService {
     if (answer != null && answer.length() > MAX_RECORDED_ANSWER_LEN) {
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "answer too large");
     }
-    if (answer != null && !answer.startsWith("data:audio/") && answer.length() > MAX_TEXT_ANSWER_LEN) {
+    if (answer != null && !answer.startsWith("data:audio/") && !answer.startsWith(ApFrq.ANSWER_PREFIX) && answer.length() > MAX_TEXT_ANSWER_LEN) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "text answer too long");
     }
   }

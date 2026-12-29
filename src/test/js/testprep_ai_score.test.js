@@ -120,6 +120,11 @@ test('given AP 남은 시간 when 영역별로 보면 then 객관식은 에세�
   assert.strictEqual(TP.apLeft(11700, 'MC'), 3600);
   assert.strictEqual(TP.apLeft(8000, 'MC'), 0);
   assert.strictEqual(TP.apLeft(8000, 'ESSAY'), 8000);
+  // 경제는 객관식 70분, 서술형 60분이고 서술형 번호는 1번부터다.
+  const econ = [{ taskType: 'AP_MICRO_MC', section: 'MC' }, { taskType: 'AP_MICRO_FRQ', section: 'ESSAY', orderNo: 61 }];
+  assert.strictEqual(TP.apLeft(7800, 'MC', TP.apEssaySec(econ)), 4200);
+  assert.strictEqual(TP.apNo(econ[1], 60), 1);
+  assert.match(TP.apScoreHtml({ totalScaled: null, sections: [] }, true), /객관식 67%, 서술형 33%/);
 });
 
 test('given AP 세트 when 학생 앱 이름을 만들면 then 회차가 보인다', () => {

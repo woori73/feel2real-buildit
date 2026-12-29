@@ -1,7 +1,10 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service;
 
 import com.anthropic.client.AnthropicClient;
+import com.anthropic.models.messages.Base64ImageSource;
 import com.anthropic.models.messages.CacheControlEphemeral;
+import com.anthropic.models.messages.ContentBlockParam;
+import com.anthropic.models.messages.ImageBlockParam;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.StopReason;
@@ -10,6 +13,7 @@ import com.anthropic.models.messages.TextBlockParam;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AiFix;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AiPoint;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.ClaudeCodiChatEngine;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.claude.ClaudeClients;
 import java.util.ArrayList;
@@ -27,7 +31,11 @@ import org.springframework.stereotype.Component;
 class ToeflGrader {
   record Grade(int score, String heard, Feedback feedback) {}
 
-  record Feedback(String why, List<String> good, List<AiFix> fix, String next) {}
+  record Feedback(String why, List<String> good, List<AiFix> fix, String next, List<AiPoint> points) {
+    Feedback(String why, List<String> good, List<AiFix> fix, String next) {
+      this(why, good, fix, next, null);
+    }
+  }
 
   /** 녹음을 듣고 받아쓴다. 시험에서는 가짜로 바꾼다. */
   interface Listener {
@@ -74,6 +82,40 @@ class ToeflGrader {
     return ask(taskType, task(prompt, body) + felt + "\n\n[학생 답안을 받아쓴 글 · 낱말 " + words(heard) + "개]\n" + heard, heard);
   }
 
+  /** 항목마다 1점인 AP 서술형. 글과 그림(그래프·종이 답안)을 함께 보낸다. explanation에는 채점 기준과 만점 답안이 있다. */
+  Grade gradeFrq(String taskType, String prompt, String body, String explanation, String saved) throws Exception {
+    var points = ApFrq.points(explanation);
+    if (points.isEmpty()) throw new IllegalStateException("rubric_missing");
+    var answer = ApFrq.answer(saved);
+    var content = new ArrayList<ContentBlockParam>();
+    content.add(textBlock(task(prompt, body) + "\n\n[채점 기준과 만점 답안]\n" + explanation));
+    content.add(textBlock("[학생 답안 · 그림 " + answer.pictures().size() + "장]\n" + (answer.text().isBlank() ? "(글로 쓴 답 없음)" : answer.text())));
+    for (var p : answer.pictures()) {
+      content.add(ContentBlockParam.ofImage(ImageBlockParam.builder().source(Base64ImageSource.builder()
+          .mediaType(Base64ImageSource.MediaType.of(p.mediaType())).data(p.base64()).build()).build()));
+    }
+    return readFrq(send(taskType, ApFrq.SYSTEM, content), points);
+  }
+
+  private static ContentBlockParam textBlock(String text) {
+    return ContentBlockParam.ofText(TextBlockParam.builder().text(text).build());
+  }
+
+  /** 항목 수와 차례가 채점 기준과 같고 모두 0이나 1일 때만 받는다. 점수는 항목의 합이다. */
+  static Grade readFrq(String text, List<ApFrq.Point> rubric) throws Exception {
+    JsonNode n = object(text), given = n.path("points");
+    if (given.size() != rubric.size()) throw new IllegalStateException("score_not_valid");
+    var points = new ArrayList<AiPoint>();
+    for (int i = 0; i < rubric.size(); i++) {
+      JsonNode p = given.get(i), got = p.path("got");
+      if (!rubric.get(i).part().equals(p.path("part").asText("").replace(" ", "")) || !got.isIntegralNumber() || got.intValue() < 0 || got.intValue() > 1)
+        throw new IllegalStateException("score_not_valid");
+      points.add(new AiPoint(rubric.get(i).part(), got.intValue(), p.path("why").asText("")));
+    }
+    return new Grade(points.stream().mapToInt(AiPoint::got).sum(), null,
+        new Feedback(n.path("why").asText(""), strings(n.path("good"), 2), fixes(n), n.path("next").asText(""), points));
+  }
+
   /** 따라 말하기는 낱말을 견주어 코드로 매긴다. */
   static Grade repeat(String sentence, String heard) {
     var r = ToeflRepeatScore.score(sentence, heard);
@@ -103,16 +145,20 @@ class ToeflGrader {
   }
 
   private Grade ask(String taskType, String user, String heard) throws Exception {
+    return read(send(taskType, ToeflRubric.SYSTEM.get(taskType), List.of(textBlock(user))), heard, ToeflRubric.max(taskType));
+  }
+
+  private String send(String taskType, String system, List<ContentBlockParam> user) {
     Message message = client.messages().create(MessageCreateParams.builder()
         .model(model).maxTokens(6000)
-        .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(ToeflRubric.SYSTEM.get(taskType))
+        .systemOfTextBlockParams(List.of(TextBlockParam.builder().text(system)
             .cacheControl(CacheControlEphemeral.builder().build()).build()))
-        .addUserMessage(user).build());
+        .addUserMessageOfBlockParams(user).build());
     LOG.info("Toefl score type={} model={} inputTokens={} cacheReadTokens={} outputTokens={}", taskType, model,
         message.usage().inputTokens(), message.usage().cacheReadInputTokens().orElse(0L), message.usage().outputTokens());
     if (message.stopReason().map(r -> r.equals(StopReason.REFUSAL) || r.equals(StopReason.MAX_TOKENS)).orElse(false))
       throw new IllegalStateException("score_not_finished");
-    return read(message.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text).collect(Collectors.joining()), heard, ToeflRubric.max(taskType));
+    return message.content().stream().flatMap(b -> b.text().stream()).map(TextBlock::text).collect(Collectors.joining());
   }
 
   static Grade read(String text, String heard) throws Exception {

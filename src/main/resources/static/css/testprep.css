@@ -259,3 +259,23 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
 .sh .sat-facts { padding-left: 20px; margin: 0; line-height: 1.7; }
 .sh .sat-facts li { margin-bottom: 8px; }
 @media (max-width: 640px) { .sh section { padding: 18px 16px; } .sh h1 { font-size: 25px; } .sat-nav .tp-menu a { padding: 8px 8px; } }
+
+/* AP 서술형 답 칸(글 + 그래프 판 + 종이 답안 사진) */
+textarea.answer-frq { min-height: 200px; line-height: 1.7; font-size: 16px; }
+.frq-board { margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.frq-tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); background: #f5f7fa; }
+.frq-tools button { min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: none; font: inherit; font-size: 14px; color: #1b1f24; cursor: pointer; }
+.frq-tools button:hover { background: #e6ebf1; }
+.frq-tools button[aria-pressed="true"] { border-color: #17477a; background: #e3eefa; font-weight: 700; }
+.frq-canvas { position: relative; }
+.frq-canvas canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.frq-label { position: absolute; width: 110px; padding: 4px 6px; font-size: 16px; border: 2px solid #17477a; border-radius: 6px; }
+.frq-more { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.frq-more label { cursor: pointer; }
+.frq-photos { display: flex; flex-wrap: wrap; gap: 10px; }
+.frq-photos figure { margin: 0; width: 150px; }
+.frq-photos img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; }
+.frq-own { display: block; width: 100%; max-width: 640px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; }
+.ai-score .frq-points { list-style: none; padding: 0; margin: 10px 0; }
+.ai-score .frq-points li { padding: 7px 10px; border-left: 4px solid #2c8a57; background: #fff; }
+.ai-score .frq-points li.is-lost { border-left-color: #c0483d; }

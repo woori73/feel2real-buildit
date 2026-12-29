@@ -69,9 +69,9 @@
       const total = Math.max(0, Math.floor((deadlineEpoch - Date.now()) / 1000));
       if (sectionTimed() && mcOver(total) && questions[current].section === 'MC') {
         current = questions.findIndex(q => q.section === 'ESSAY'); flushDirty(); renderTabs(); renderQuestion();
-        alert('객관식 시간이 끝나 에세이로 넘어갑니다.');
+        alert('객관식 시간이 끝나 ' + (questions.some(q => TP.isFrq(q.taskType)) ? '서술형으로' : '에세이로') + ' 넘어갑니다.');
       }
-      const left = sectionTimed() ? TP.apLeft(total, questions[current].section) : total;
+      const left = sectionTimed() ? TP.apLeft(total, questions[current].section, TP.apEssaySec(questions)) : total;
       const m = String(Math.floor(left / 60)).padStart(2, '0');
       const s = String(left % 60).padStart(2, '0');
       el.textContent = m + ':' + s;
@@ -87,7 +87,7 @@
 
   // AP 전체 응시: 객관식 60분 → 에세이 135분. 객관식 시간이 끝나면 객관식으로 돌아갈 수 없다. 틀린 문항만 다시 풀 때는 나누지 않는다.
   function sectionTimed() { return !!attempt && attempt.kind === 'AP' && sections().includes('MC') && sections().includes('ESSAY'); }
-  function mcOver(total) { return TP.apLeft(total, 'MC') <= 0; }
+  function mcOver(total) { return TP.apLeft(total, 'MC', TP.apEssaySec(questions)) <= 0; }
   function secondsLeft() { return Math.max(0, Math.floor((deadlineEpoch - Date.now()) / 1000)); }
 
   // 탭 묶음: TOEIC은 Part별, 그 밖은 영역별(TP.groupOf).
@@ -113,7 +113,7 @@
     document.getElementById('progress').textContent = L.answered(done, questions.length);
   }
 
-  function isMC(q) { return q.choices.length > 0 && (MC_TYPES.includes(q.taskType) || TP.toeicPart(q.taskType) != null); }
+  function isMC(q) { return q.choices.length > 0 && (MC_TYPES.includes(q.taskType) || /^AP_[A-Z0-9]+_MC$/.test(q.taskType) || TP.toeicPart(q.taskType) != null); }
 
   // 듣기 칸: 재생 버튼 하나 + ([[show]] 뒤의 표·그림이 있으면) 시각자료. 대본은 보여 주지 않는다.
   // TOEIC은 묶음당 한 번만 재생한다(TP.playsOnce) — 이미 재생했으면 버튼이 꺼져 있다.
@@ -144,6 +144,8 @@
       return '<input type="text" class="ctw-input" data-ctw="' + q.questionId + '" value="' + TP.esc(answers[q.questionId] || '') + '"'
         + ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"'
         + ' placeholder="' + TP.esc(korean ? '빠진 글자 입력' : 'Type the missing letters') + '" aria-label="' + TP.esc(korean ? '빠진 글자' : 'Missing letters') + '">';
+    } else if (TP.isFrq(q.taskType)) {
+      return window.TPFrq.html();
     } else if (q.taskType === 'BUILD_SENTENCE') {
       return buildSentenceHtml(q);
     } else if (q.taskType === 'WRITE_EMAIL' || q.taskType === 'WRITE_DISCUSSION' || TP.isEssay(q.taskType)) {
@@ -164,8 +166,10 @@
     return '';
   }
 
-  // AP 에세이: 왼쪽에 자료·지문, 오른쪽에 과제와 답 칸.
+  // AP 에세이: 왼쪽에 자료·지문, 오른쪽에 과제와 답 칸. 항목별 서술형은 왼쪽에 문제, 오른쪽에 답 칸.
   function essayHtml(q) {
+    if (TP.isFrq(q.taskType)) return '<div class="q-group q-group-read"><div class="q-group-passage"><div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
+      + (q.bodyText ? passageHtml(q) : '') + '<p class="q-prompt" style="white-space:pre-line">' + TP.esc(q.prompt) + '</p></div></div><div class="q-group-items"><div class="q-card">' + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div></div></div>';
     const task = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
       + '<p class="q-prompt" style="white-space:pre-line">' + TP.esc(q.prompt) + '</p>' + answerHtml(q) + '<p class="saved-note" id="save-note"></p></div>';
     if (!q.bodyText) return task;
@@ -174,7 +178,7 @@
 
   // 묶음이 아닌 문항 하나(기존 화면 그대로).
   function singleHtml(q) {
-    if (TP.isEssay(q.taskType)) return essayHtml(q);
+    if (TP.isEssay(q.taskType) || TP.isFrq(q.taskType)) return essayHtml(q);
     // TOEIC 읽기(Part 6·7)는 실제 시험지처럼 지문을 먼저 보여 주고 그 아래에 질문을 둔다.
     const passageFirst = TP.toeicPart(q.taskType) != null && q.audioMode !== 'TTS' && q.bodyText;
     let inner = '<div class="q-card"><div class="q-type">' + TP.esc(TP.runQuestionLabel(q, current, questions.length, korean)) + '</div>'
@@ -260,6 +264,9 @@
     stage.querySelectorAll('input[data-ctw]').forEach(inp => inp.addEventListener('input', () => {
       setAnswer(Number(inp.dataset.ctw), inp.value.trim());
     }));
+
+    const frq = document.querySelector && document.querySelector('.frq');
+    if (frq) window.TPFrq.bind(frq, answers[q.questionId], v => setAnswer(q.questionId, v));
 
     const wta = document.getElementById('wta');
     if (wta) {
@@ -445,7 +452,7 @@
 
   function showScorecard(card, auto) {
     if (card.kind === 'TOEIC') { showToeicScorecard(card, auto); return; }
-    if (card.kind === 'AP') { stage.innerHTML = TP.apScorecardHtml(card, auto); document.getElementById('btn-submit').disabled = true; return; }
+    if (card.kind === 'AP') { stage.innerHTML = TP.apScorecardHtml(card, auto, questions.some(q => TP.isFrq(q.taskType))); document.getElementById('btn-submit').disabled = true; return; }
     if (card.kind === 'PREHIGH') { stage.innerHTML = TP.preHighScorecardHtml(card, auto); document.getElementById('btn-submit').disabled = true; return; }
     const rows = (card.sections || []).map(s =>
       '<tr><td>' + TP.esc(s.section) + '</td><td>' + (s.band != null ? 'Band ' + s.band : card.kind === 'PRACTICE' && s.answered ? 'scoring… / 채점 중' : '—')
