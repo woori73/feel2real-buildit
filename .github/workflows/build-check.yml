@@ -74,6 +74,8 @@ jobs:
           bash scripts/deploy/f2r_app_guard.test.sh
           bash scripts/deploy/f2r_luna_env.test.sh
           bash scripts/deploy/f2r_codi_voice.test.sh
+          command -v nft >/dev/null || sudo apt-get install -y -q nftables
+          bash scripts/deploy/f2r_no_stop.test.sh
 
       - name: NewStart consult summary loader tests
         # 비대면 상담 정리본 운영 적재 도구의 건수·응답 점검 함수(네트워크 없음).

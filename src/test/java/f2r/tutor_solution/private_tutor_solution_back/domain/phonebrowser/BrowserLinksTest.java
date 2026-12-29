@@ -61,4 +61,18 @@ class BrowserLinksTest {
     assertThatThrownBy(() -> links.call(7, "read", Map.of(), Duration.ofSeconds(1)))
         .isInstanceOf(BrowserLinks.Refused.class).hasMessage("browser_closed");
   }
+
+  @Test
+  void givenServerMoving_whenToldToMoveAway_thenEveryAppIsClosedSoItReconnects() {
+    // given
+    var first = new FakeBrowserApp().attach(links, 7);
+    var second = new FakeBrowserApp().attach(links, 8);
+
+    // when
+    links.moveAway();
+
+    // then
+    assertThat(first.closed).isTrue();
+    assertThat(second.closed).isTrue();
+  }
 }
