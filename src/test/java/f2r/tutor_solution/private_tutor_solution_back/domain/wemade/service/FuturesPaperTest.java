@@ -178,6 +178,33 @@ class FuturesPaperTest {
         assertThat(far).noneMatch(t->t.side()==1);
         assertThatThrownBy(()->rule(BOLL+",\"lines\":[4,2]")).isInstanceOf(IllegalArgumentException.class);
     }
+    @Test
+    void 첫_가격선이_1이면_종가가_긴_선을_넘어선_쪽_돌파만_따라간다() {
+        // given 전날은 90에 있었고 오늘은 100에 있다가, 아래로 99까지 뚫지만 긴 평균선보다는 위다
+        var earlier=java.util.stream.IntStream.range(0,60).mapToObj(i->new FuturesPaper.Minute(LocalTime.of(14,0).plusMinutes(i),90,90,90,90)).toList();
+        var bars=flatThen(99,98.9,99,100,101,102);
+        // when
+        var all=FuturesPaper.runAll(rule(BOLL),bars,List.of(),null,earlier,null);
+        var far=FuturesPaper.runAll(rule(BOLL+",\"lines\":[1,60]"),bars,List.of(),null,earlier,null);
+        // then 아래쪽은 넘기고 위쪽만 남는다
+        assertThat(all).anyMatch(t->t.side()==-1).anyMatch(t->t.side()==1);
+        assertThat(far).anyMatch(t->t.side()==1).noneMatch(t->t.side()==-1);
+    }
+    @Test
+    void 오늘_새_고점까지_넘은_돌파만_따라가는_규칙은_앞선_고점_아래의_돌파를_넘긴다() {
+        // given 아침에 한 번 102까지 갔다. 101로 뚫은 것은 그 아래고, 나중에 103으로 뚫은 것은 그 위다
+        double[] path=new double[30];
+        java.util.Arrays.fill(path,100);
+        path[0]=101;path[8]=103;path[9]=103.5;path[10]=104;
+        var bars=new ArrayList<>(flatThen(path));
+        bars.set(5,new Minute(LocalTime.of(8,50),100,102,100,100.1));
+        // when
+        var all=FuturesPaper.runAll(rule(BOLL),bars,List.of(),null,List.of(),null);
+        var fresh=FuturesPaper.runAll(rule(BOLL+",\"fresh\":true"),bars,List.of(),null,List.of(),null);
+        // then
+        assertThat(all).anyMatch(t->t.side()==1&&t.entryAt().equals(LocalTime.of(9,26)));
+        assertThat(fresh).filteredOn(t->t.side()==1).extracting(FuturesPaper.Trade::entryAt).containsExactly(LocalTime.of(9,34));
+    }
     private static final String BOLL="\"type\":\"BOLL\",\"step\":1,\"lookback\":5,\"lean\":1.5,\"range\":2,\"side\":1,\"stop\":3,\"hold\":60";
 
     @Test
