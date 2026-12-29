@@ -26,8 +26,9 @@ uptime_secs() { local t; t=$(date -d "$(prop "$1" ActiveEnterTimestamp)" +%s 2>/
 logs() { journalctl _SYSTEMD_INVOCATION_ID="$(prop "$1" InvocationID)" -o cat --no-pager 2>/dev/null; }
 http_code() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$1" 2>/dev/null; }
 port_free() { ! ss -ltnH "sport = :$1" | grep -q .; }
+# DB가 12.0처럼 소수로 답해도 정수로 낸다
 db_connections() {
-  python3 -c 'import runpy,sys; print(runpy.run_path(sys.argv[1])["database"]().get("app_connections") or "")' "$A1_PRECHECK_PY" 2>/dev/null
+  python3 -c 'import runpy,sys; v=runpy.run_path(sys.argv[1])["database"]().get("app_connections"); print("" if v is None else int(float(v)))' "$A1_PRECHECK_PY" 2>/dev/null
 }
 
 # lead_state <unit> → 마지막 기록 기준 leading | waiting

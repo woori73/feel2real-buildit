@@ -209,7 +209,8 @@ class HomepageAccessMySqlTest {
     for (var entry : links.entrySet()) {
       String destination = entry.getKey();
       if (checked.contains(destination) || LOGIN_LINKS.contains(destination)
-          || destination.startsWith("/wiki/high-math/")) continue; // 고3 수학 둘째 단원부터는 로그인 회원이 받는다
+          || destination.startsWith("/wiki/high-math/")
+          || destination.startsWith("/wiki/high-zero/")) continue; // 고3 수학 둘째 단원과 처음부터 수학 2회부터는 로그인 회원이 받는다
       URI uri = URI.create(URI.create(destination).toASCIIString());
       var response = mvc.perform(get(uri).accept(MediaType.TEXT_HTML)).andReturn().getResponse();
       if (response.getStatus() >= 400 || response.getRedirectedUrl() != null
