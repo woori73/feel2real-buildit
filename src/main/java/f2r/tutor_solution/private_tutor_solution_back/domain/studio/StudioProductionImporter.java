@@ -230,13 +230,15 @@ public class StudioProductionImporter {
           "",
           file)) created++;
       var head = head(item);
-      if (head.get("approved_id") == null)
+      // 등록 즉시 자동 승인되므로, 기존 사용자 승인 근거(APPROVE)가 아직 없을 때만 한 번 남긴다.
+      boolean current = Objects.equals(head.get("approved_id"), head.get("head_id"));
+      if (head.get("approved_id") == null || (current && !approvedByUser(head.get("head_id"))))
         studio.review(
             p,
             (String) head.get("head_id"),
             "APPROVE",
             "기존 사용자 승인 이관 · #863 APPROVAL_HISTORY.md · SHA " + sha);
-      else if (!head.get("approved_id").equals(head.get("head_id")))
+      else if (!current)
         throw StudioService.error(409, "기존 승인 정본이 달라졌습니다. 자동 덮어쓰지 않습니다.");
     }
     // These are actual shared records, not an external agent's private session memory.
@@ -306,6 +308,16 @@ public class StudioProductionImporter {
         .filter(f -> f.path().equals(path))
         .findFirst()
         .orElseThrow(() -> StudioService.error(422, "필수 원본 경로 누락"));
+  }
+
+  private boolean approvedByUser(Object revisionId) {
+    return db.queryForObject(
+            "SELECT COUNT(*) FROM studio_events WHERE project_id=? AND revision_id=? AND"
+                + " action='APPROVE'",
+            Long.class,
+            StudioService.PROJECT,
+            revisionId)
+        > 0;
   }
 
   private Map<String, Object> head(String key) {

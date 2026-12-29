@@ -86,7 +86,7 @@
       ),
       el(
         "span",
-        r.id === r.approved_id ? "사용자 승인본" : "미승인",
+        r.id === r.approved_id ? "승인본" : "미승인",
         "badge " + (r.id === r.approved_id ? "approved" : ""),
       ),
       el("span", r.label, "badge"),
@@ -292,15 +292,15 @@
       const b = el("button", "이 자료의 다음 버전 작성");
       b.onclick = run(async () => { await fileList(); edit(r); });
       $("detail").append(b);
-      const restore=el("button","이 버전으로 복원 초안 만들기");
+      const restore=el("button","이 버전으로 되돌리기");
       restore.onclick=run(async()=>{
         const restored=await api("revisions/"+r.id+"/restore",json({expectedHead:r.head_id,label:"restore-"+Date.now()}));
-        await load();detail(restored);message("이전 원본을 참조하는 새 버전을 만들었습니다. 기존 승인본은 유지되며 새 버전 승인은 별도입니다.");
+        await load();detail(restored);message("이전 원본으로 되돌린 새 버전을 만들었습니다. 새 버전이 바로 승인본이 됩니다.");
       });
       $("detail").append(restore);
     }
     if (state.permission === "APPROVER") {
-      const b = el("button", "검수·사용자 승인");
+      const b = el("button", "검수 의견·승인본 바꾸기");
       b.onclick = () => {
         $("review-target").textContent = r.title + " · " + r.label;
         $("review-form").reset();$("review-form").elements.action.querySelector('option[value="REJECT"]').disabled=r.id===r.approved_id;
@@ -323,7 +323,7 @@
     $("detail").append(comments);
     $("detail").scrollIntoView({ block: "nearest" });
   }
-  let memoryRevision="",pendingOffset=0;
+  let memoryRevision="";
   async function loadMemory() {
     const record=await api("memory");memoryRevision=record.revisionId;
     const memory=record.memory||{},box=$("memory-record");box.replaceChildren();
@@ -341,15 +341,6 @@
     for(const file of state.files){const option=new Option(file.filename+" · "+file.sha256.slice(0,12),file.id);option.selected=(memory.sourceFileIds||[]).includes(file.id);$("memory-files").add(option);}
     $("memory-edit").hidden=state.permission==="VIEWER";
   }
-  async function pending(append=false) {
-    if(!append){pendingOffset=0;$("pending-list").replaceChildren();}
-    const rows=await api("pending?limit=100&offset="+pendingOffset);pendingOffset+=rows.length;$("pending-more").hidden=rows.length<100;
-    for(const row of rows) {
-      const c=el("article",undefined,"card");c.append(el("h3",row.title),badges(row),el("p",row.last_review==="REQUEST_CHANGES"?"수정 요청됨 · 기존 승인본 유지":"사용자 검수 대기"));
-      const open=el("button","상세·검수 열기");open.onclick=run(async()=>{await setWorkspace("review");detail(row);});c.append(open);$("pending-list").append(c);
-    }
-    if(!pendingOffset)$("pending-list").append(el("p","승인 대기 자료가 없습니다."));
-  }
   function commentThread(r) {
     const section=el("section",undefined,"comment-thread");section.append(el("h3","컷·자료별 댓글과 검수 이력"));
     const list=el("div"),more=el("button","이전 댓글 더 불러오기");let cursor=null;
@@ -359,7 +350,7 @@
       for(const event of rows) {
         const c=el("article",undefined,"card");let note=event.note,origin="사람 댓글";
         if(event.action==="COMMENT")try{const data=JSON.parse(note);note=data.body;origin=data.authorType==="HUMAN_SHARED_AI_MATERIAL"?"사람이 공유한 "+data.sharedAi+" 자료":"사람 댓글";if(data.sourceFileId){const file=state.files.find(f=>f.id===data.sourceFileId);const button=el("button","근거 파일 열람"),view=el("div");button.onclick=run(async()=>previewFile(file||await api("files/"+data.sourceFileId),view));c.append(button,view);}}catch(_){}
-        else origin={APPROVE:"사용자 승인",REJECT:"반려",REQUEST_CHANGES:"수정 요청",WITHDRAW_APPROVAL:"승인 해제"}[event.action]||event.action;
+        else origin={APPROVE:"사용자 승인",AUTO_APPROVE:"자동 승인",REJECT:"반려",REQUEST_CHANGES:"수정 요청",WITHDRAW_APPROVAL:"승인 해제"}[event.action]||event.action;
         c.prepend(el("strong",origin+" · "+event.actor_name+" · "+event.label),el("p",note,"memory-text"),el("small",event.created_at));list.append(c);cursor=event.id;
       }
       if(!list.children.length)list.append(el("p","아직 댓글·검수 기록이 없습니다."));
@@ -459,7 +450,7 @@
   async function featured(values,epoch){
     const target=$("featured");target.replaceChildren();
     if((values.media&&values.media!=="VIDEO")||(values.kind&&values.kind!=="VIDEO")||["REJECTED","CHANGES","UNASSIGNED"].includes(values.status))return;
-    const modes=state.section==="review"?[["APPROVED","최신 감독 승인 영상"],["PENDING","현재 검수 영상"]]:[[values.status,"최신 시청 영상"]];
+    const modes=state.section==="review"?[["APPROVED","최신 승인 영상"]]:[[values.status,"최신 시청 영상"]];
     const rows=await Promise.all(modes.map(async([status,title])=>{
       const qs=catalog.params({...values,status,media:"VIDEO"});qs.set("limit",1);
       return {title,items:await api("catalog?"+qs)};
@@ -473,7 +464,7 @@
         await previewFile(cacheFile(row),view);
         if(epoch!==state.catalogEpoch)return;
         const open=el("button","상세·검수 자료 열기");open.onclick=run(()=>openEntry(row));card.append(open);
-      }else card.append(el("p",result.title.includes("승인")?"선택한 범위에 감독 승인 영상이 없습니다. 승인 대기 자료를 확인하세요.":"선택한 범위에 영상이 없습니다.","empty-art"));
+      }else card.append(el("p",result.title.includes("승인")?"선택한 범위에 승인 영상이 없습니다.":"선택한 범위에 영상이 없습니다.","empty-art"));
       target.append(card);
     }
   }
@@ -551,7 +542,7 @@
   }
   async function setWorkspace(section){
     state.section=section;$("review-status").value="";$("status-filter").hidden=section!=="review";
-    $("catalog-heading").textContent=section==="review"?"검수·승인 자료":"모든 제작 자료";
+    $("catalog-heading").textContent=section==="review"?"검수 자료":"모든 제작 자료";
     document.querySelectorAll("[data-tab]").forEach(button=>{
       if(button.dataset.tab===section)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
     });
@@ -570,7 +561,6 @@
     if(tool.id==="files")await fileList();
     if(tool.id==="characters")await gallery();
     if(tool.id==="memory")await loadMemory();
-    if(tool.id==="inbox")await pending();
     if(tool.id==="ai-work")await aiWork();
     if(tool.id==="compare")await compareOptions();
     if(tool.id==="board"){
@@ -638,7 +628,6 @@
     if(delta&&row){event.preventDefault();detail(row);}
   });
   $("memory-reload").onclick=run(()=>loadMemory());
-  $("pending-more").onclick=run(()=>pending(true));
   const taskLabels={OPEN:"대기",IN_PROGRESS:"진행 중",DONE:"완료",CANCELLED:"취소"};
   const verdictLabels={PASS:"통과",NEEDS_CHANGES:"수정 필요",COMMENT:"의견"};
   async function aiWork(){
@@ -679,7 +668,7 @@
   $("bulk-form").onsubmit=run(async()=>{
     if(!$("bulk-file").value)throw Error("보관한 JSON 또는 ZIP 원본을 선택하세요.");
     const result=await api("imports/ep01",json({fileId:$("bulk-file").value}));
-    $("episode").value="1";await load();message(result.registered+"컷을 등록했습니다. 승인 전 초안이며 기존 승인 이력은 보존했습니다.");
+    $("episode").value="1";await load();message(result.registered+"컷을 등록했습니다. 기존 버전과 승인 이력은 보존했습니다.");
   });
   $("search").onclick = run(load);
   $("episode").onchange = run(load);
@@ -697,7 +686,7 @@
     $("editor").close();
     await load();
     detail(result);
-    message("새 버전을 저장했습니다. 승인본은 검수 결정으로 지정하세요.");
+    message("새 버전을 저장했습니다. 검수·준비 완료 상태면 바로 승인본이 됩니다.");
   });
   $("review-form").onsubmit = run(async () => {
     await api(

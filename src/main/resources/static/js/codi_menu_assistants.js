@@ -106,6 +106,7 @@
   const notes = new Map(); // id → { text, actions } — 다시 그려도 안내가 남게
   const shown = new Map(); // id → 마지막으로 보인 서버 진행 한 줄
   let items = [], installed = {}, helper = false, loading = null, polls = 0, pollTimer = null;
+  let inviting = 0, resumedWhileInviting = false; // 초대가 끝나기 전에 돌아오면 기억했다가 끝난 뒤 이어 간다
 
   function line(id, text, actions = []) {
     if (text) notes.set(id, { text, actions }); else notes.delete(id);
@@ -138,9 +139,13 @@
   }
 
   async function sendInvite(item) {
-    const made = await gather()?.invite?.(item, text => line(item.id, text));
-    if (made) invited.add(item.id);
-    if (made?.helper) watch(item.id);
+    inviting++;
+    try {
+      const made = await gather()?.invite?.(item, text => line(item.id, text));
+      if (made) invited.add(item.id);
+      if (made?.helper) watch(item.id);
+    } finally { inviting--; }
+    if (!inviting && resumedWhileInviting) { resumedWhileInviting = false; void resumed(); }
   }
 
   // 코디 도우미가 뒤에서 하는 일: 끝날 때까지(또는 POLL_LIMIT번) 목록을 다시 받아 진행 한 줄을 고치고, 설치가 끝나면 초대를 이어 간다.
@@ -347,7 +352,9 @@
   // 스토어에서 돌아오면 설치를 다시 확인하고, 막 설치된 비서는 「사용」으로 바꾼 뒤 비서방 초대를 이어 간다.
   // 초대한 비서 앱에서 돌아오면 활동을 다시 확인해, 아직 안 들어왔으면 [다시 보내기]·[답 가져오기]를 보인다.
   async function resumed() {
-    if ((!waiting.size && !invited.size) || doc.hidden) return;
+    if (doc.hidden) return;
+    if (inviting) { resumedWhileInviting = true; return; }
+    if (!waiting.size && !invited.size) return;
     if (invited.size) { try { await fetchMine(); } catch (_) { /* 그대로 */ } }
     await checkInstalled();
     const ready = newlyInstalled(waiting, items, installed);
@@ -356,10 +363,8 @@
     for (const item of follow) offerFollowUp(item);
     // 이어 갈 일이 있으면 서랍을 열어 그 줄을 바로 보이게 한다(돌아오면 서랍이 닫혀 있을 수 있다).
     if (follow.some(item => invited.has(item.id)) && !$('codiDrawer')?.open) $('codiMenuButton')?.click();
-    for (const item of ready) {
-      waiting.delete(item.id);
-      await sendInvite(item);
-    }
+    for (const item of ready) waiting.delete(item.id); // 초대 사이에 다시 돌아와도 같은 비서를 두 번 부르지 않게 먼저 뺀다
+    for (const item of ready) await sendInvite(item);
   }
 
   doc.addEventListener('visibilitychange', () => void resumed());

@@ -345,6 +345,31 @@ class StudioCleanupMySqlTest {
   }
 
   @Test
+  void givenAutoApprovedItem_whenArchivedAndRestored_thenApprovalClearedAndReturned() {
+    // given — r2는 등록 즉시 자동 승인됐다.
+    assertEquals(r2, studio.revision(admin, r2).get("approved_id"));
+    // when
+    cleanup.archiveItems(admin, List.of(key), "감독 지정 작업 ID 전체 보관");
+    // then
+    assertNull(studio.revision(admin, r2).get("approved_id"));
+    // when
+    cleanup.restore(admin, List.of(r1, r2), "되살림 검증");
+    // then
+    assertEquals(r2, studio.revision(admin, r2).get("approved_id"));
+  }
+
+  @Test
+  void givenWithdrawnItem_whenArchivedAndRestored_thenApprovalStaysWithdrawn() {
+    // given
+    studio.withdrawApproval(admin, r2, true, r2, "승인 해제 검증");
+    cleanup.archiveItems(admin, List.of(key), "감독 지정 작업 ID 전체 보관");
+    // when
+    cleanup.restore(admin, List.of(r1, r2), "되살림 검증");
+    // then
+    assertNull(studio.revision(admin, r2).get("approved_id"));
+  }
+
+  @Test
   void givenDesignatedWorkIdWithApprovedVersion_whenItemArchived_thenWholeItemSkipped() {
     // given — 승인본은 지정 작업 ID여도 막는다.
     studio.review(admin, r1, "APPROVE", "승인본 보호");

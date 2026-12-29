@@ -146,9 +146,9 @@ class StudioCollaborationMySqlTest {
     collaboration.comment(
         editor, one, new StudioCollaborationService.Comment("이전 컷 의견", null, null));
     studio.review(admin, two, "REQUEST_CHANGES", "수정 필요");
-    assertEquals(one, studio.revision(editor, two).get("approved_id"));
+    assertEquals(two, studio.revision(editor, two).get("approved_id"));
     studio.review(admin, one, "REQUEST_CHANGES", "승인 정본 유지하며 의견");
-    assertEquals(one, studio.revision(editor, two).get("approved_id"));
+    assertEquals(two, studio.revision(editor, two).get("approved_id"));
     var comments = json.valueToTree(collaboration.comments(viewer, two, null));
     assertTrue(comments.toString().contains("이전 컷 의견"));
     assertTrue(comments.toString().contains("r1"));
@@ -238,6 +238,10 @@ class StudioCollaborationMySqlTest {
                           "REVIEW",
                           null))
                   .get("id"));
+    // 새 버전은 자동 승인되므로, 자동 승인 전에 올라온 미승인 자료 상태로 만든다.
+    assertEquals(
+        205,
+        db.update("UPDATE studio_items SET approved_id=NULL WHERE item_key LIKE ?", prefix + "-%"));
     var seen = new HashSet<String>();
     int offset = 0;
     List<?> rows;

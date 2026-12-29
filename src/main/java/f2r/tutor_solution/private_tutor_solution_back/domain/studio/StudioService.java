@@ -179,7 +179,7 @@ public class StudioService {
         "canManage",
         "ADMIN".equals(p.role()),
         "policy",
-        "보관 시 모든 원본·버전·승인·기억을 유지합니다. AI 제안 승인은 사람이 결정합니다.");
+        "보관 시 모든 원본·버전·승인·기억을 유지합니다. 다 만든 새 버전은 등록하면 바로 승인본이 됩니다.");
   }
 
   @Transactional
@@ -455,13 +455,29 @@ public class StudioService {
         r.workStatus(),
         blankNull(r.fileId()),
         p.userId());
+    boolean approved = autoApproves(projectId(), r.workStatus());
     db.update(
-        "UPDATE studio_items SET head_id=? WHERE project_id=? AND item_key=?",
+        "UPDATE studio_items SET head_id=?,approved_id=COALESCE(?,approved_id) WHERE project_id=?"
+            + " AND item_key=?",
         id,
+        approved ? id : null,
         projectId(),
         r.itemKey());
     event(id, "REVISION", "", p.userId());
+    // 사람이 고른 승인(APPROVE)과 구분해 남긴다.
+    if (approved) event(id, "AUTO_APPROVE", "등록 즉시 자동 승인", p.userId());
     return revision(p, id);
+  }
+
+  /**
+   * 새 버전을 등록과 함께 승인본으로 삼는지(원장 지시 2026-12-29). 다 만든 버전(REVIEW·READY)만 해당하고, 제작 중·대기·실패 버전은 앞
+   * 승인본을 그대로 둔다. 검수표를 통과해야 승인되는 내신 제작 프로젝트와 승인을 쓰지 않는 명단·이사 자료실은 제외한다.
+   */
+  static boolean autoApproves(String projectId, String workStatus) {
+    return Set.of("REVIEW", "READY").contains(text(workStatus))
+        && !projectId.startsWith("naesin-")
+        && !projectId.equals(StudentRosterController.PROJECT)
+        && !projectId.equals("academy-relocation");
   }
 
   static String text(String v) {

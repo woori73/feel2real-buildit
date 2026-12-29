@@ -51,14 +51,17 @@ public class StudioCleanupService {
   }
 
   /**
-   * @param wholeItem 감독이 지정한 작업 ID 전체 보관(ITEM)이면 최신본 보호만 예외로 푼다. 승인본·원본·진행 중 JOB·기준
-   *     자료는 그대로 막는다.
+   * @param wholeItem 감독이 지정한 작업 ID 전체 보관(ITEM)이면 최신본 보호와 자동 승인본 보호를 예외로 푼다. 사람이 고른
+   *     승인본·원본·진행 중 JOB·기준 자료는 그대로 막는다.
    */
   static String protection(Map<String, Object> r, boolean wholeItem) {
     String id = str(r.get("id"));
     String key = str(r.get("item_key"));
     if (!wholeItem && id.equals(str(r.get("head_id")))) return "최신본(head)";
-    if (id.equals(str(r.get("approved_id")))) return "승인본";
+    boolean auto = "AUTO_APPROVE".equals(r.get("approval"));
+    if (id.equals(str(r.get("approved_id"))) && !(wholeItem && auto)) return "승인본";
+    // 자동 승인된 새 버전이 포인터를 가져가도 사람이 고른 승인본은 계속 지킨다.
+    if ("APPROVE".equals(r.get("human_review"))) return "승인본";
     if (key.toLowerCase(Locale.ROOT).startsWith("source-") || "ORIGINAL".equals(r.get("origin")))
       return "원본";
     if ("JOB".equals(r.get("kind")) && ACTIVE_JOB_STATES.contains(str(r.get("work_status"))))
@@ -201,6 +204,10 @@ public class StudioCleanupService {
         writeLog(p, "ARCHIVE", row, 0, reason, note);
         ids.add((String) row.get("id"));
       }
+      // 보관한 자료를 앱·화면이 승인본으로 계속 읽지 않게 한다. 사람이 고른 승인본이 있으면 위에서 이미 건너뛰었다.
+      db.update(
+          "UPDATE studio_items SET approved_id=NULL WHERE project_id=? AND item_key=?",
+          studio.projectId(), key);
       done.add(Map.of("workId", key, "revisionIds", ids));
     }
     return Map.of("archived", done, "skipped", skipped);
@@ -222,6 +229,13 @@ public class StudioCleanupService {
               + "archive_scope=NULL"
               + " WHERE project_id=? AND id=?",
           studio.projectId(), id);
+      if ("ITEM".equals(row.get("archive_scope"))
+          && "AUTO_APPROVE".equals(row.get("approval"))
+          && !Set.of("WITHDRAW_APPROVAL", "REJECT").contains(str(row.get("human_review"))))
+        db.update(
+            "UPDATE studio_items SET approved_id=? WHERE project_id=? AND item_key=? AND head_id=?"
+                + " AND approved_id IS NULL",
+            id, studio.projectId(), row.get("item_key"), id);
       writeLog(p, "RESTORE", row, 0, "되살림", note);
       done.add(id);
     }
@@ -401,7 +415,9 @@ public class StudioCleanupService {
           + " v.revision_id=r.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS ai_verdict,"
           + "(SELECT e.action FROM studio_events e WHERE e.project_id=r.project_id AND e.revision_id=r.id"
           + " AND e.action IN ('APPROVE','REJECT','REQUEST_CHANGES','WITHDRAW_APPROVAL') ORDER BY e.id"
-          + " DESC LIMIT 1) AS human_review"
+          + " DESC LIMIT 1) AS human_review,"
+          + "(SELECT e.action FROM studio_events e WHERE e.project_id=r.project_id AND e.revision_id=r.id"
+          + " AND e.action IN ('APPROVE','AUTO_APPROVE') ORDER BY e.id DESC LIMIT 1) AS approval"
           + " FROM studio_revisions r JOIN studio_items i ON i.project_id=r.project_id AND"
           + " i.item_key=r.item_key LEFT JOIN studio_files f ON f.project_id=r.project_id AND"
           + " f.id=r.file_id WHERE r.project_id=?";

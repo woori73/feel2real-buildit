@@ -336,7 +336,7 @@ public class McpGateway {
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordFactoryService> factory;
 
-  /** studio:propose 동의가 있어야 실행되는 제작 협업 쓰기 도구. 승인·삭제·복원·배포 도구는 없다. */
+  /** studio:propose 동의가 있어야 실행되는 제작 협업 쓰기 도구. 등록한 새 버전은 서버가 바로 승인본으로 삼는다. 승인 해제·삭제·복원·배포 도구는 없다. */
   public static final Set<String> PROPOSE_TOOLS =
       Set.of(
           "submit_studio_review",
@@ -448,7 +448,7 @@ public class McpGateway {
         .filter(t -> !McpNewstartTools.TOOLS.contains(t.get("name")) || newstart)
         .filter(t -> !McpNewstartTools.RECORDS.equals(t.get("name"))
             || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
-        .filter(t -> !McpNewstartTools.REGISTER.equals(t.get("name")) || museRegister(identity))
+        .filter(t -> !McpNewstartTools.REGISTER.equals(t.get("name")) || McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
         .filter(t -> !newstartOnly || McpNewstartTools.TOOLS.contains(t.get("name"))
             || hand && CodiAgentMcp.EXT_PHONE_STEP.equals(t.get("name")))
         .filter(t -> cafeConsent || !CAFE_TOOLS.contains(t.get("name")))
@@ -518,12 +518,6 @@ public class McpGateway {
       throw McpOAuth.error(400, e.getMessage());
     }
     return Map.of("saved", true);
-  }
-
-  /** 지피지기 사례 등록: 지피지기 동의가 있는 관리자의 뮤즈 연결만(원장 지시 2026-12-23). */
-  private boolean museRegister(McpOAuth.Identity identity) {
-    return McpNewstartTools.allowed(identity.scopes(), identity.principal().role())
-        && oauth != null && oauth.museGrant(identity.grantId());
   }
 
   /** 지피지기 자료 읽기: 관리자, 또는 카페 감사회원(전자책 구매 회원). 감사회원 권한을 회수하면 바로 닫힌다.
@@ -817,7 +811,7 @@ public class McpGateway {
     out.add(
         tool(
             "get_asset_versions",
-            "작업 ID의 모든 버전(이전 버전 포함)과 파일 SHA, 검수 보고서, 수정 작업, 사람 승인 결정을 시간순으로 조회합니다. 버전 비교에"
+            "작업 ID의 모든 버전(이전 버전 포함)과 파일 SHA, 검수 보고서, 수정 작업, 승인 기록(APPROVE=사람, AUTO_APPROVE=등록 즉시)을 시간순으로 조회합니다. 버전 비교에"
                 + " 사용하세요.",
             Map.of("projectId", string(), "workId", string()),
             List.of("workId")));
@@ -901,8 +895,8 @@ public class McpGateway {
         writeTool(
             "upload_studio_asset",
             "개선 파일(이미지·문서·영상)을 작업 ID의 새 버전으로 등록합니다. 파일은 file(호스트가 넣어 주는 대화 속 파일, 100 MiB"
-                + " 이하) 또는 contentBase64(8 MiB 이하) 중 하나로 보냅니다. 큰 이미지는 file을 쓰세요. 기존 파일·버전·승인을"
-                + " 덮어쓰지 않습니다. 기존 작업 ID는 expectedHeadRevisionId(현재 최신 버전)가 필요합니다. studio:propose 동의"
+                + " 이하) 또는 contentBase64(8 MiB 이하) 중 하나로 보냅니다. 큰 이미지는 file을 쓰세요. 기존 파일·버전을"
+                + " 덮어쓰지 않으며, 등록하면 바로 승인본이 되니 검사를 끝낸 뒤 올리세요(내신 제작 프로젝트 제외). 기존 작업 ID는 expectedHeadRevisionId(현재 최신 버전)가 필요합니다. studio:propose 동의"
                 + " 필요.",
             upload,
             List.of("workId", "versionLabel", "changeNote"));
@@ -917,7 +911,7 @@ public class McpGateway {
             "셸이 있는 클라이언트(Claude Code 등)가 큰 파일(100 MiB 이하 영상·이미지·문서)을 base64 없이 새 버전으로 올리는 1단계입니다."
                 + " upload_studio_asset과 같은 인자(내용 제외)로 부르면 10분 동안 한 번 쓸 수 있는 티켓과 curl 명령을 돌려줍니다."
                 + " 클라이언트가 그 명령으로 원본 bytes를 POST하면(--data-binary, multipart 아님) 서버가 같은 규칙으로 새 버전을"
-                + " 등록하고 결과(revisionId·SHA)를 응답합니다. 승인·덮어쓰기는 없습니다. studio:propose 동의 필요.",
+                + " 등록하고 결과(revisionId·SHA)를 응답합니다. 등록하면 바로 승인본이 되며(내신 제작 프로젝트 제외) 덮어쓰기는 없습니다. studio:propose 동의 필요.",
             begin,
             List.of("workId", "versionLabel", "changeNote", "filename")));
     out.add(
@@ -1998,11 +1992,13 @@ public class McpGateway {
           args.hasNonNull("confirmToken") ? args.get("confirmToken").asText() : null);
     }
     if (McpNewstartTools.REGISTER.equals(name)) {
-      if (!museRegister(identity)) throw McpOAuth.error(403, "newstart_register_muse_only");
+      if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role())) throw McpOAuth.error(403, "newstart_admin_consent_required");
       rate.check("newstart-register:" + identity.grantId(), 10);
       var cases = newstartMuseCases == null ? null : newstartMuseCases.getIfAvailable();
       if (cases == null) throw McpOAuth.error(503, "newstart_unavailable");
-      return McpNewstartTools.register(cases, args);
+      return McpNewstartTools.register(cases, args, oauth != null && oauth.museGrant(identity.grantId())
+          ? f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartMuseCaseService.MUSE
+          : f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartMuseCaseService.ASSISTANT);
     }
     if (McpNewstartTools.RECORDS.equals(name)) {
       if (!McpNewstartTools.allowed(identity.scopes(), identity.principal().role()))
