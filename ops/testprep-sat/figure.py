@@ -99,11 +99,13 @@ def draw_xy(f):
             x, y, s = it["label"]; out.append(text(px(x), py(y), s, 13))
         else: raise ValueError(f"모르는 항목 {it}")
     xname, yname = [(f.get(k) or "").strip("*") for k in ("xlabel", "ylabel")]
-    if xname in ("", "x"): out.append(text(R + 9, py(ax) + 4, "x", 13, extra='font-style="italic"'))
-    if yname in ("", "y"): out.append(text(px(ay) + 9, T - 3, "y", 13, extra='font-style="italic"'))
+    # 변수 이름(x, t, f')은 교과서처럼 축 끝에 바로 세워 적고, 긴 이름은 축 옆에 적는다
+    short = lambda s: re.fullmatch(r"[A-Za-z]?'*", s)
+    if short(xname): out.append(text(R + 9, py(ax) + 4, xname or "x", 13, extra='font-style="italic"'))
+    if short(yname): out.append(text(px(ay) + 9, T - 3, yname or "y", 13, extra='font-style="italic"'))
     out += dots + [text(*n) for n in names]
-    if xname not in ("", "x"): out.append(text((L + R) / 2, H - 8, f["xlabel"]))
-    if yname not in ("", "y"): out.append(text(0, 0, f["ylabel"], extra=f'transform="translate(14 {(T + B) / 2}) rotate(-90)"'))
+    if not short(xname): out.append(text((L + R) / 2, H - 8, f["xlabel"]))
+    if not short(yname): out.append(text(0, 0, f["ylabel"], extra=f'transform="translate(14 {(T + B) / 2}) rotate(-90)"'))
     return wrap(out)
 
 def poly(run, dash=""):

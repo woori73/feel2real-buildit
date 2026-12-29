@@ -15,7 +15,12 @@
   }
 
   // 중괄호 안에는 중괄호가 없는 짧은 표기만 허용한다(중첩 없음).
+  // \(…\) 수식(AP 미적분)은 KaTeX가 그리므로 건드리지 않고, 그 밖의 글에만 간단한 서식을 적용한다.
   function inline(raw) {
+    return String(raw == null ? '' : raw).split(/(\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/).map((s, i) => i % 2 ? esc(s) : marks(s)).join('');
+  }
+
+  function marks(raw) {
     let s = esc(raw);
     s = s.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="sat-frac"><span class="sat-num">$1</span><span class="sat-den">$2</span></span>');
     s = s.replace(/\\sqrt\{([^{}]*)\}/g, '<span class="sat-sqrt">√<span class="sat-rad">$1</span></span>');
