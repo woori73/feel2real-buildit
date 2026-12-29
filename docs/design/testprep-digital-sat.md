@@ -225,3 +225,4 @@
 - 문항 제작: `ops/testprep-ap/GUIDE_AP_<과목>.md` → `check_ap_set.py` → 감수 → `build_ap_set_sql.py`. 그림은 히스토그램·상자그림·힘 화살표·입자 그림을 더했다(`ops/testprep-sat/figure.py`).
 - 세트: `TP-AP-STAT-01`(V1340), [검수 기록](testprep-ap-stat01-review.md).
 - 세트: `TP-AP-PSYCH-01`(V1341), [검수 기록](testprep-ap-psych01-review.md). 심리학 서술형은 글 칸만 크게 두고 그래프 판이 없다(`TPFrq.html(true)`).
+- 세트: `TP-AP-CHEM-01`(V1342), [검수 기록](testprep-ap-chem01-review.md).
