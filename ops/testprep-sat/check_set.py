@@ -81,6 +81,7 @@ def check(d):
         for q in qs:
             if q["skill"] in STEM and STEM[q["skill"]] not in re.sub(r"\s+", " ", q["prompt"]): e.append(f"{q['no']}: 질문 문구가 실제 시험과 다름(있어야 할 말: {STEM[q['skill']]})")
             if q["skill"] == "Rhetorical Synthesis" and "The student wants to" not in q["prompt"]: e.append(f"{q['no']}: The student wants to … 목적이 없음")
+        e += check_invented(qs)
         named = [q["no"] for q in qs if q.get("source")]
         if len(named) < 14: e.append(f"실제 인물·작품·장소가 나오고 source를 적은 문항 {len(named)}개(14 이상)")
         if not any(q.get("figure") for q in qs): e.append("막대·선 그래프(figure) 문항이 없음(1 이상)")
@@ -119,6 +120,13 @@ def check(d):
     longs = sum(1 for q in qs if q.get("choices") and max(map(len, q["choices"])) > 40)
     if longs >= 8 and longest > longs * .45: e.append(f"긴 보기 {longs}문항 중 {longest}문항에서 정답이 가장 김")
     return e
+
+INVENTED = r"\b(Suppose|Imagine|Consider a|hypothetical)\b"
+
+def check_invented(qs):
+    """실제 자료(source) 뒤에 가상 상황을 붙인 지문을 찾는다. 실제 시험에는 없는 방식이다."""
+    return [f"{q['no']}: 실제 자료에 가상 상황을 붙임(Suppose·Imagine·hypothetical)" for q in qs
+            if q.get("source") and re.search(INVENTED, q.get("passage", ""))]
 
 def check_math_pair(sets):
     """두 수학 모듈을 함께 볼 때만 아는 것: 삼각비 문항이 하나는 있어야 한다."""
