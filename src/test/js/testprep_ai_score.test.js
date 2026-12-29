@@ -127,6 +127,21 @@ test('given AP 남은 시간 when 영역별로 보면 then 객관식은 에세�
   assert.match(TP.apScoreHtml({ totalScaled: null, sections: [] }, true), /객관식 67%, 서술형 33%/);
 });
 
+test('given AP 미적분 when 화면 글자를 만들면 then 객관식 100분, 계산기 구간, 수식 자리가 맞다', () => {
+  const TP = load();
+  // given
+  const calc = [{ taskType: 'AP_CALCAB_MC', section: 'MC', orderNo: 1 }, { taskType: 'AP_CALCAB_FRQ', section: 'ESSAY', orderNo: 43 }];
+  // when / then
+  assert.strictEqual(TP.apLeft(11400, 'MC', TP.apEssaySec(calc)), 6000);
+  assert.strictEqual(TP.apNo(calc[1], 42), 1);
+  assert.deepStrictEqual([29, 30, 42, 44, 45].map(orderNo => TP.calcNote({ taskType: 'AP_CALCBC_MC', orderNo }).slice(3)),
+    ['계산기 없이', '계산기 사용', '계산기 사용', '계산기 사용', '계산기 없이']);
+  assert.strictEqual(TP.calcNote({ taskType: 'AP_MICRO_MC', orderNo: 30 }), '');
+  assert.match(TP.apScoreHtml({ totalScaled: 70, sections: [{ section: 'MC', correct: 21, autoCount: 42, scaled: 25, scaleMax: 50 }] }, true), /객관식 50%, 서술형 50%/);
+  const parts = TP.mathParts('Let \\(f(x)=x^2\\). \\[\\int_0^1 f\\] End $5');
+  assert.deepStrictEqual(Array.from(parts, p => [p.tex, p.block]), [[undefined, undefined], ['f(x)=x^2', false], [undefined, undefined], ['\\int_0^1 f', true], [undefined, undefined]]);
+});
+
 test('given AP 세트 when 학생 앱 이름을 만들면 then 회차가 보인다', () => {
   assert.strictEqual(SG.name({ examCode: 'TP-AP-LANG-02', kind: 'AP' }), 'AP 영어(언어와 작문) 2회');
 });

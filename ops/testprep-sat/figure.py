@@ -2,6 +2,7 @@
 """문항의 figure(JSON 설명)를 시험지 모양 SVG로 그린다. 사용: python3 figure.py 묶음.json 저장폴더  (그림마다 qNN.svg)
 type 다섯 가지
  xy   {"type":"xy","x":[최소,최대,눈금],"y":[…],"xlabel":"","ylabel":"","items":[{"fn":"x**2-3","from":-2,"to":3},{"line":[[0,1],[4,5]]},{"points":[[1,2]]},{"label":[1,2,"P"]}]}
+      그 밖의 항목: {"path":[[x,y],…]} 이은 선, {"open":[[x,y]]} 빈 점, {"area":[[x,y],…]} 색칠한 영역, {"slope":"x-y","step":1} 기울기장. 선에 "solid":true면 늘 실선
  bar·line {"type":"bar","title":"","xlabel":"","ylabel":"","y":[0,최대,눈금],"categories":["2018"],"series":[{"name":"","values":[3]}]}
  dot  {"type":"dot","xlabel":"","x":[최소,최대,눈금],"counts":{"3":2}}
  geo  {"type":"geo","points":{"A":[0,0]},"names":["A"],"segments":[["A","B"]],"circles":[["O",5]],"right":[["A","B","C"]],"labels":[[1,2,"12"]]}  (right의 가운데가 직각)
@@ -14,14 +15,14 @@ W, H, INK = 360, 280, "#1f2933"
 FILL = ["#4a5568", "#a0aec0", "#e2e8f0"]
 DASH = ["", "6 4", "2 3"]
 OPS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Name, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.Call)
-FN = {"sqrt": math.sqrt, "abs": abs, "sin": math.sin, "cos": math.cos, "pi": math.pi}
+FN = {"sqrt": math.sqrt, "abs": abs, "sin": math.sin, "cos": math.cos, "pi": math.pi, "exp": math.exp, "log": math.log}
 
-def function(src):
+def function(src, names=("x",)):
     tree = ast.parse(src, mode="eval")
     for n in ast.walk(tree):
-        if not isinstance(n, OPS) or (isinstance(n, ast.Name) and n.id not in (*FN, "x")): raise ValueError(f"쓸 수 없는 식 {src}")
+        if not isinstance(n, OPS) or (isinstance(n, ast.Name) and n.id not in (*FN, *names)): raise ValueError(f"쓸 수 없는 식 {src}")
     code = compile(tree, "fn", "eval")
-    return lambda x: eval(code, {"__builtins__": {}}, {**FN, "x": x})
+    return lambda *v: eval(code, {"__builtins__": {}}, {**FN, **dict(zip(names, v))})
 
 def num(v):
     return f"{v:g}".replace("-", "−")
@@ -51,7 +52,7 @@ def draw_xy(f):
     out = [seg((px(t), T), (px(t), B), .7, "#cbd5e0") for t in ticks(x0, x1, sx)] + [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0") for t in ticks(y0, y1, sy)]
     ax, ay = min(max(0, y0), y1), min(max(0, x0), x1)
     inside = x0 < 0 < x1 or y0 < 0 < y1
-    pts = [(px(x), py(y)) for it in f["items"] for x, y in it.get("points", [])]
+    pts = [(px(x), py(y)) for it in f["items"] for x, y in it.get("points", []) + it.get("open", [])]
     names = []
     for t in ticks(x0, x1, sx):
         if inside and abs(t) < 1e-9: continue
@@ -61,10 +62,11 @@ def draw_xy(f):
     names += [(px(ay) - 6, py(t) + 4, num(t), 11, "end", "") for t in ticks(y0, y1, sy) if not (inside and abs(t) < 1e-9)]
     if inside: names.append((px(ay) - 8, py(ax) + 13, "O", 11, "end", 'font-style="italic"'))
     halo = [text(*n[:5], n[5] + " " + HALO).replace(INK, "#fff") for n in names]
+    out += [f'<polygon points="{" ".join(f"{px(x):.1f},{py(y):.1f}" for x, y in it["area"])}" fill="#cbd5e0" stroke="none"/>' for it in f["items"] if "area" in it]
     out += halo + [seg((L, py(ax)), (R, py(ax)), 1.4), seg((px(ay), T), (px(ay), B), 1.4)]
     k, dots = 0, []
     for it in f["items"]:
-        dash = DASH[k % 3]
+        dash = "" if it.get("solid") else DASH[k % 3]
         if "fn" in it:
             fn, a, b, run = function(it["fn"]), it.get("from", x0), it.get("to", x1), []
             for i in range(241):
@@ -77,10 +79,22 @@ def draw_xy(f):
             k += 1
         elif "line" in it:
             out.append(seg(*[(px(x), py(y)) for x, y in it["line"]], 2, INK, dash)); k += 1
-        elif "points" in it:
-            for x, y in it["points"]:
+        elif "path" in it:
+            if not all(x0 - 1e-9 <= x <= x1 + 1e-9 and y0 - 1e-9 <= y <= y1 + 1e-9 for x, y in it["path"]): raise ValueError("path가 그림 밖")
+            out.append(poly([f"{px(x):.1f},{py(y):.1f}" for x, y in it["path"]], dash)); k += 1
+        elif "area" in it: pass
+        elif "slope" in it:
+            fn, step, r = function(it["slope"], ("x", "y")), it.get("step", 1), 6
+            for x in ticks(x0, x1, step):
+                for y in ticks(y0, y1, step):
+                    try: m = fn(x, y)
+                    except (ValueError, ZeroDivisionError): continue
+                    a = math.atan2(-m * (B - T) / (y1 - y0), (R - L) / (x1 - x0))
+                    out.append(seg((px(x) - r * math.cos(a), py(y) - r * math.sin(a)), (px(x) + r * math.cos(a), py(y) + r * math.sin(a)), 1.4))
+        elif "points" in it or "open" in it:
+            for x, y in it.get("points", []) + it.get("open", []):
                 if not (x0 <= x <= x1 and y0 <= y <= y1): raise ValueError(f"점 ({x}, {y})이 그림 밖")
-                dots.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK}"/>')
+                dots.append(f'<circle cx="{px(x):.1f}" cy="{py(y):.1f}" r="3.2" fill="{INK if [x, y] in it.get('points', []) else '#fff'}" stroke="{INK}" stroke-width="{0 if [x, y] in it.get('points', []) else 1.6}"/>')
         elif "label" in it:
             x, y, s = it["label"]; out.append(text(px(x), py(y), s, 13))
         else: raise ValueError(f"모르는 항목 {it}")

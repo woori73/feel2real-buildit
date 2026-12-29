@@ -145,6 +145,9 @@
   /** 값이 드는 회원에게는 누르기 전에 단추에서 값을 보여 준다. */
   TP.rewriteLabel = w => '다시 채점받기' + (w && w.rewrite ? ' (' + w.rewrite + '포인트)' : '');
 
+  // AP 미적분: 객관식 30~42번과 서술형 1·2번(43·44)만 계산기를 쓴다.
+  TP.isCalc = taskType => /^AP_CALC(AB|BC)_/.test(taskType || '');
+  TP.calcNote = q => !TP.isCalc(q.taskType) ? '' : q.orderNo >= 30 && q.orderNo <= 44 ? ' · 계산기 사용' : ' · 계산기 없이';
   TP.isFrq = taskType => /^AP_[A-Z0-9]+_FRQ$/.test(taskType || '');
   TP.isEssay = taskType => /^AP_\w+_(SYNTHESIS|RHETORICAL|ARGUMENT)$/.test(taskType || '');
 
@@ -221,7 +224,7 @@
   TP.questionLabel = function (q, index, total) {
     const part = TP.toeicPart(q.taskType);
     if (part) return 'Part ' + part + ' · ' + TP.TOEIC_PART_NAMES[part] + ' · No. ' + q.orderNo;
-    if (/^AP_/.test(q.taskType || '')) return TP.sectionName(q.section) + ' · Question ' + TP.apNo(q, index);
+    if (/^AP_/.test(q.taskType || '')) return TP.sectionName(q.section) + ' · Question ' + TP.apNo(q, index) + TP.calcNote(q);
     return q.section + ' · ' + String(q.taskType || '').replace(/_/g, ' ') + ' · Q' + (index + 1) + (total ? '/' + total : '');
   };
 
@@ -243,9 +246,9 @@
   TP.SECTION_NAMES_KO = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법', LISTENING: '듣기', WRITING: '쓰기', SPEAKING: '말하기', MC: '객관식', ESSAY: '에세이' };
   TP.SECTION_NAMES = { MC: 'Section I', ESSAY: 'Section II' };
   // AP 서술형·에세이는 1번부터 다시 센다. 객관식 수는 과목마다 다르다(영어 45, 경제 60).
-  TP.apNo = (q, index) => { const mc = TP.isFrq(q.taskType) ? 60 : 45; return q.section === 'ESSAY' && q.orderNo > mc ? q.orderNo - mc : index + 1; };
-  // AP는 객관식 시간이 끝나면 에세이로 넘어가고, 남은 시간은 영역별로 보여 준다. 에세이 몫(영어 135분, 경제 60분)을 뺀 것이 객관식 시간이다.
-  TP.apEssaySec = questions => (questions || []).some(q => TP.isFrq(q.taskType)) ? 3600 : 8100;
+  TP.apNo = (q, index) => { const mc = TP.isCalc(q.taskType) ? 42 : TP.isFrq(q.taskType) ? 60 : 45; return q.section === 'ESSAY' && q.orderNo > mc ? q.orderNo - mc : index + 1; };
+  // AP는 객관식 시간이 끝나면 에세이로 넘어가고, 남은 시간은 영역별로 보여 준다. 에세이 몫(영어 135분, 경제 60분, 미적분 90분)을 뺀 것이 객관식 시간이다.
+  TP.apEssaySec = questions => { const qs = questions || []; return qs.some(q => TP.isCalc(q.taskType)) ? 5400 : qs.some(q => TP.isFrq(q.taskType)) ? 3600 : 8100; };
   TP.apLeft = (left, section, essaySec = 8100) => section === 'MC' ? Math.max(0, left - essaySec) : left;
   TP.sectionName = function (section, korean) {
     return korean ? (TP.SECTION_NAMES_KO[section] || section) : (TP.SECTION_NAMES[section] || section);
@@ -387,6 +390,39 @@
     if (q.audioMode === 'TTS') return parts.shown;
     return parts.shown ? (parts.spoken ? parts.spoken + '\n' : '') + parts.shown : parts.spoken;
   };
+
+  /** 이미 그린 화면에서 \\( … \\)와 \\[ … \\]를 수식으로 바꾼다. 수식이 있을 때만 KaTeX를 불러오고, 못 불러오면 글로 남는다. */
+  TP.typeset = function (el) {
+    const spans = [], walk = document.createTreeWalker(el, 4), nodes = [];
+    while (walk.nextNode()) if (/\\[([]/.test(walk.currentNode.data) && !walk.currentNode.parentElement.closest('textarea,[data-own],.katex')) nodes.push(walk.currentNode);
+    nodes.forEach(node => {
+      const box = document.createDocumentFragment();
+      TP.mathParts(node.data).forEach(p => {
+        if (p.tex == null) { box.append(p.text); return; }
+        const s = document.createElement('span');
+        s.textContent = p.text; box.append(s); spans.push([s, p]);
+      });
+      node.replaceWith(box);
+    });
+    if (!spans.length) return Promise.resolve();
+    return loadKatex().then(k => spans.forEach(([s, p]) => k.render(p.tex, s, { displayMode: p.block, throwOnError: false, strict: 'ignore' }))).catch(() => {});
+  };
+  TP.mathParts = function (text) {
+    return String(text).split(/(\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/).filter(Boolean).map(s =>
+      /^\\[([]/.test(s) && /\\[)\]]$/.test(s) && s.length > 4 ? { text: s, tex: s.slice(2, -2), block: s[1] === '[' } : { text: s });
+  };
+  let katexLoad = null;
+  function loadKatex() {
+    if (window.katex) return Promise.resolve(window.katex);
+    if (!katexLoad) katexLoad = new Promise((resolve, reject) => {
+      const base = '/vendor/katex-0.19.1/', css = document.createElement('link'), js = document.createElement('script');
+      css.rel = 'stylesheet'; css.href = base + 'katex.min.css';
+      js.src = base + 'katex.min.js'; js.onload = () => resolve(window.katex);
+      js.onerror = () => { katexLoad = null; reject(new Error('katex')); };
+      document.head.append(css, js);
+    });
+    return katexLoad;
+  }
 
   /** 발문. 「__글__」은 밑줄로, 그때만 줄바꿈도 살린다(AP 영어 고쳐 쓰기). 빈칸 「______」은 그대로 둔다. */
   TP.promptHtml = function (text) {
@@ -605,12 +641,12 @@
     const mc = (view.sections || []).find(s => s.section === 'MC');
     const part = s => s.scaled == null ? '' : ' · ' + s.scaled + ' / ' + s.scaleMax + '점';
     const essay = (view.sections || []).find(s => s.section === 'ESSAY');
-    const wait = essay && view.totalScaled == null;
+    const wait = essay && view.totalScaled == null, mcMax = (mc && mc.scaleMax) || (frq ? 67 : 45);
     return '<div class="stat-row">'
       + (essay ? '<div class="stat"><b>' + (wait ? '채점 중' : view.totalScaled + ' / 100') + '</b><span>환산 점수(추정)</span></div>' : '')
       + (mc ? '<div class="stat"><b>' + mc.correct + ' / ' + mc.autoCount + '</b><span>객관식' + part(mc) + '</span></div>' : '')
       + (essay ? '<div class="stat"><b>' + (essay.scaled == null ? '—' : essay.scaled + ' / ' + essay.scaleMax) + '</b><span>' + written + ' ' + essay.totalCount + (frq ? '문항' : '편') + '</span></div>' : '')
-      + '</div><p class="disclaimer">F2R이 실제 배점 비율(' + (frq ? '객관식 67%, 서술형 33%' : '객관식 45%, 에세이 55%') + ')로 셈한 추정 점수입니다. College Board 공식 AP 점수가 아니며, 1~5점 등급은 해마다 기준이 달라 보여 주지 않습니다.</p>';
+      + '</div><p class="disclaimer">F2R이 실제 배점 비율(' + '객관식 ' + mcMax + '%, ' + written + ' ' + (100 - mcMax) + '%' + ')로 셈한 추정 점수입니다. College Board 공식 AP 점수가 아니며, 1~5점 등급은 해마다 기준이 달라 보여 주지 않습니다.</p>';
   };
   TP.apScorecardHtml = function (card, auto, frq) {
     return '<div class="q-card" style="text-align:center"><div class="q-type">' + (auto ? '시간이 끝나 자동 제출했습니다' : '제출했습니다') + '</div>'

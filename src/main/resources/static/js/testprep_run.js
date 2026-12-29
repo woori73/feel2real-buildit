@@ -227,6 +227,7 @@
     // 읽기 묶음의 지문 칸이 위쪽 고정 머리(메뉴 + 시험 머리) 바로 아래에 붙도록 그 높이를 알려 준다.
     const head = document.querySelector ? document.querySelector('.run-head') : null;
     if (head && stage.style) stage.style.setProperty('--tp-sticky-top', Math.round(head.getBoundingClientRect().bottom + 10) + 'px');
+    if (TP.isCalc(group.questions[0].taskType)) TP.typeset(stage);
     bindQuestion(group.questions[0]);
     markTab();
   }

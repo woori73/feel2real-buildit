@@ -80,5 +80,6 @@ class ApFrqTest {
     assertThat(scaled).extracting(SectionScore::scaled).containsExactly(50, 23);
     assertThat(scaled).extracting(SectionScore::scaleMax).containsExactly(67, 33);
     assertThat(ApScores.mcMax("AP_LANG_ARGUMENT")).isEqualTo(45);
+    assertThat(ApScores.mcMax("AP_CALCBC_FRQ")).isEqualTo(50);
   }
 }
