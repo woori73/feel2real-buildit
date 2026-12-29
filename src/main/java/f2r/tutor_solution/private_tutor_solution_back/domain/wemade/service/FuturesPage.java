@@ -142,9 +142,9 @@ public class FuturesPage {
 
     /** 차트가 그릴 최근 여드레 1분봉. 장중이면 오늘 지금까지도 든다. */
     @GetMapping("/api/admin/futures/chart")
-    public KospiFuturesCollector.Chart chart(HttpServletResponse response) throws IOException {
+    public KospiFuturesCollector.Chart chart(@RequestParam(defaultValue="30") int days,HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control","private, no-store");
-        return collector.chart(LocalDateTime.now(ZoneId.of("Asia/Seoul")),8);
+        return collector.chart(LocalDateTime.now(ZoneId.of("Asia/Seoul")),Math.clamp(days,1,30));
     }
 
     /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
