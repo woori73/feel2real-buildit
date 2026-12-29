@@ -13,6 +13,36 @@ class FigureTest(unittest.TestCase):
         # then
         for s in out: self.assertEqual("svg", xml.parseString(s).documentElement.tagName)
 
+    def test_histogram_and_boxplot(self):
+        # given
+        hist = {"type": "hist", "edges": [0, 10, 20, 30], "counts": [3, 0, 2], "y": [0, 4, 1], "xlabel": "Time"}
+        box = {"type": "box", "x": [0, 100, 20], "boxes": [{"name": "A", "five": [10, 30, 40, 55, 80], "out": [97]}]}
+        # when
+        drawn = [svg(hist), svg(box)]
+        # then 0인 칸은 막대가 없고, 상자 하나와 이상점 하나가 있다
+        self.assertEqual(2, drawn[0].count('stroke-width="1"/>'))
+        self.assertEqual((1, 1), (drawn[1].count("<rect x"), drawn[1].count("<circle")))
+        for s in drawn: xml.parseString(s)
+
+    def test_histogram_and_boxplot_reject_bad_values(self):
+        # given 너비가 다른 칸, 차례가 틀린 다섯 수
+        bad = [{"type": "hist", "edges": [0, 10, 25], "counts": [3, 2], "y": [0, 4, 1]},
+               {"type": "box", "x": [0, 100, 20], "boxes": [{"name": "A", "five": [10, 40, 30, 55, 80]}]}]
+        # when / then
+        for f in bad:
+            with self.assertRaises(ValueError): svg(f)
+
+    def test_arrows_and_particles(self):
+        # given 힘 화살표 하나와 원자 셋
+        force = {"type": "geo", "points": {"A": [0, 0], "B": [0, -4], "C": [6, 0]}, "names": [], "segments": [["A", "C"]], "arrows": [["A", "B"]]}
+        box = {"type": "particles", "boxes": [{"name": "Before", "atoms": [[20, 30, "X"], [30, 30, "Y"], [60, 70, "X"]]}], "key": {"X": "H", "Y": "Cl"}}
+        # when
+        drawn = [svg(force), svg(box)]
+        # then
+        self.assertEqual(1, drawn[0].count("<polygon")); self.assertEqual(3 + 2, drawn[1].count("<circle"))
+        for s in drawn: xml.parseString(s)
+        with self.assertRaises(ValueError): svg({**box, "boxes": [{"name": "", "atoms": [[99, 1, "X"]]}]})
+
     def test_unlabelled_axes_get_x_and_y(self):
         # given 이름 없는 축과 이름 있는 축
         plain = {"type": "xy", "x": [-2, 2, 1], "y": [-2, 2, 1], "items": [{"fn": "x"}]}

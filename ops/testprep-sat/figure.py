@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """문항의 figure(JSON 설명)를 시험지 모양 SVG로 그린다. 사용: python3 figure.py 묶음.json 저장폴더  (그림마다 qNN.svg)
-type 다섯 가지
+type 여덟 가지
  xy   {"type":"xy","x":[최소,최대,눈금],"y":[…],"xlabel":"","ylabel":"","items":[{"fn":"x**2-3","from":-2,"to":3},{"line":[[0,1],[4,5]]},{"points":[[1,2]]},{"label":[1,2,"P"]}]}
       그 밖의 항목: {"path":[[x,y],…]} 이은 선, {"open":[[x,y]]} 빈 점, {"area":[[x,y],…]} 색칠한 영역, {"slope":"x-y","step":1} 기울기장. 선에 "solid":true면 늘 실선
  bar·line {"type":"bar","title":"","xlabel":"","ylabel":"","y":[0,최대,눈금],"categories":["2018"],"series":[{"name":"","values":[3]}]}
  dot  {"type":"dot","xlabel":"","x":[최소,최대,눈금],"counts":{"3":2}}
  geo  {"type":"geo","points":{"A":[0,0]},"names":["A"],"segments":[["A","B"]],"circles":[["O",5]],"right":[["A","B","C"]],"labels":[[1,2,"12"]]}  (right의 가운데가 직각)
+      물리에 쓰는 항목: "arrows":[["A","B"]] A에서 B로 가는 화살표(힘·속도), "dashed":[["A","B"]] 점선. 화살표·선의 이름은 labels로 적는다
+ particles {"type":"particles","boxes":[{"name":"Before","atoms":[[20,30,"X"],[30,30,"Y"]]}],"key":{"X":"H","Y":"Cl"}}   입자 그림. 좌표 0~100, 지름은 10이므로 붙은 원자는 10쯤 떨어지게 둔다. 종류는 X·Y·Z
+ hist {"type":"hist","xlabel":"","ylabel":"Frequency","edges":[0,10,20,30],"counts":[3,8,2],"y":[0,10,2]}   막대가 붙은 히스토그램. 칸의 너비는 모두 같다
+ box  {"type":"box","xlabel":"","x":[0,100,10],"boxes":[{"name":"A","five":[12,30,41,55,80],"out":[97]}]}   five = 최소·Q1·중앙값·Q3·최대(이상점을 뺀 수염 끝), out = 이상점
  econ {"type":"econ","title":"","xlabel":"Quantity","ylabel":"Price","curves":[{"points":[[10,90],[90,10]],"label":"D","smooth":false}],"guides":[{"at":[50,50],"x":"Q_1","y":"P_1"}],"dots":[[50,50,"E"]],"areas":[{"points":[[0,90],[0,50],[50,50]],"label":"A"}]}
       좌표는 가로·세로 모두 0~100. 「Q_1」은 아래 첨자. 그래프 둘을 나란히 두려면 {"type":"econ","panels":[그래프, 그래프]}"""
 import ast, json, math, os, re, sys
@@ -151,6 +155,24 @@ def draw_dot(f):
         out += [f'<circle cx="{px(float(v)):.1f}" cy="{h - 58 - 16 * i}" r="5" fill="{INK}"/>' for i in range(n)]
     return wrap(out, W, h)
 
+def arrow(a, b):
+    d = math.dist(a, b); ux, uy = (b[0] - a[0]) / d, (b[1] - a[1]) / d; c = (b[0] - ux * 9, b[1] - uy * 9)
+    tip = [b, (c[0] - uy * 4, c[1] + ux * 4), (c[0] + uy * 4, c[1] - ux * 4)]
+    return [seg(a, c, 2), f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in tip)}" fill="{INK}"/>']
+
+def draw_particles(f):
+    kinds, side, out = ["X", "Y", "Z"], 170, []
+    ball = lambda x, y, k: f'<circle cx="{x:.1f}" cy="{y:.1f}" r="8.5" fill="{["#4a5568", "#fff", "#a0aec0"][kinds.index(k)]}" stroke="{INK}" stroke-width="1.4"/>'
+    for i, b in enumerate(f["boxes"]):
+        L = 14 + i * (side + 24)
+        out += [text(L + side / 2, 20, b.get("name", ""), 13), f'<rect x="{L}" y="30" width="{side}" height="{side}" fill="none" stroke="{INK}" stroke-width="1.6"/>']
+        for x, y, k in b["atoms"]:
+            if not (5 <= x <= 95 and 5 <= y <= 95): raise ValueError(f"입자 ({x}, {y})가 상자 밖")
+            out.append(ball(L + x * side / 100, 30 + side - y * side / 100, k))
+    w = max(28 + len(f["boxes"]) * (side + 24) - 24, 210)
+    for i, (k, name) in enumerate(f["key"].items()): out += [ball(30 + i * 64, 222, k), text(44 + i * 64, 227, name, 13, "start")]
+    return wrap(out, w, 240)
+
 def draw_geo(f):
     P = f["points"]; box = [tuple(p) for p in P.values()]
     for o, r in f.get("circles", []): box += [(P[o][0] - r, P[o][1] - r), (P[o][0] + r, P[o][1] + r)]
@@ -158,7 +180,8 @@ def draw_geo(f):
     k = min(270 / max(x1 - x0, 1e-9), 190 / max(y1 - y0, 1e-9)); w, h = (x1 - x0) * k + 80, (y1 - y0) * k + (90 if f.get("not_to_scale") else 70)
     at = lambda p: (40 + (p[0] - x0) * k, 30 + (y1 - p[1]) * k)
     out = [f'<circle cx="{at(P[o])[0]:.1f}" cy="{at(P[o])[1]:.1f}" r="{r * k:.1f}" fill="none" stroke="{INK}" stroke-width="1.6"/>' for o, r in f.get("circles", [])]
-    out += [seg(at(P[a]), at(P[b])) for a, b in f.get("segments", [])]
+    out += [seg(at(P[a]), at(P[b])) for a, b in f.get("segments", [])] + [seg(at(P[a]), at(P[b]), 1.2, INK, "4 4") for a, b in f.get("dashed", [])]
+    for a, b in f.get("arrows", []): out += arrow(at(P[a]), at(P[b]))
     cx, cy = sum(p[0] for p in P.values()) / len(P), sum(p[1] for p in P.values()) / len(P)
     for a, b, c in f.get("right", []):
         B, sides = at(P[b]), []
@@ -222,8 +245,36 @@ def draw_econ(f):
     panels = f.get("panels") or [f]
     return wrap([x for i, p in enumerate(panels) for x in econ_panel(p, 372 * i)], 372 * len(panels), 294)
 
+def draw_hist(f):
+    e, c, (y0, y1, sy) = f["edges"], f["counts"], f["y"]
+    if len(e) != len(c) + 1 or len({round(b - a, 9) for a, b in zip(e, e[1:])}) != 1: raise ValueError("히스토그램 칸의 수나 너비가 맞지 않음")
+    if y0 != 0 or not all(0 <= v <= y1 for v in c): raise ValueError("히스토그램 값이 그림 밖")
+    L, R, T, B = 60, 344, 16, 232
+    px = lambda x: L + (x - e[0]) / (e[-1] - e[0]) * (R - L)
+    py = lambda v: B - v / y1 * (B - T)
+    out = []
+    for t in ticks(0, y1, sy): out += [seg((L, py(t)), (R, py(t)), .7, "#cbd5e0"), text(L - 6, py(t) + 4, num(t), 11, "end")]
+    out += [f'<rect x="{px(a):.1f}" y="{py(v):.1f}" width="{px(b) - px(a):.1f}" height="{B - py(v):.1f}" fill="{FILL[1]}" stroke="{INK}" stroke-width="1"/>' for a, b, v in zip(e, e[1:], c) if v]
+    out += [seg((L, B), (R, B), 1.4), seg((L, T), (L, B), 1.4)] + [text(px(a), B + 16, num(a), 11) for a in e]
+    return wrap(out + [text((L + R) / 2, H - 8, f.get("xlabel", "")), text(0, 0, f.get("ylabel", ""), extra=f'transform="translate(16 {(T + B) / 2}) rotate(-90)"')])
+
+def draw_box(f):
+    (x0, x1, sx), rows = f["x"], f["boxes"]
+    L, R, h = 24 + max(7 * len(b.get("name", "")) for b in rows), 420, 70 + 56 * len(rows)
+    px = lambda x: L + (x - x0) / (x1 - x0) * (R - L)
+    B = h - 46
+    out = [seg((px(t), 10), (px(t), B), .7, "#cbd5e0") for t in ticks(x0, x1, sx)] + [text(px(t), B + 16, num(t), 11) for t in ticks(x0, x1, sx)] + [seg((L, B), (R, B), 1.4)]
+    for i, b in enumerate(rows):
+        five, far, y = b["five"], b.get("out", []), 38 + 56 * i
+        if len(five) != 5 or list(five) != sorted(five) or not all(x0 <= v <= x1 for v in [*five, *far]): raise ValueError(f"상자그림 값이 맞지 않음: {b}")
+        lo, q1, md, q3, hi = map(px, five)
+        out += [seg((lo, y), (q1, y)), seg((q3, y), (hi, y)), seg((lo, y - 7), (lo, y + 7)), seg((hi, y - 7), (hi, y + 7)),
+                f'<rect x="{q1:.1f}" y="{y - 15}" width="{q3 - q1:.1f}" height="30" fill="{FILL[2]}" stroke="{INK}" stroke-width="1.6"/>', seg((md, y - 15), (md, y + 15), 2.4)]
+        out += [f'<circle cx="{px(v):.1f}" cy="{y}" r="3" fill="{INK}"/>' for v in far] + [text(L - 10, y + 4, b.get("name", ""), 12, "end")]
+    return wrap(out + [text((L + R) / 2, h - 8, f.get("xlabel", ""))], 440, h)
+
 def svg(f):
-    return {"econ": draw_econ, "xy": draw_xy, "bar": draw_series, "line": draw_series, "dot": draw_dot, "geo": draw_geo}[f["type"]](f)
+    return {"particles": draw_particles, "hist": draw_hist, "box": draw_box, "econ": draw_econ, "xy": draw_xy, "bar": draw_series, "line": draw_series, "dot": draw_dot, "geo": draw_geo}[f["type"]](f)
 
 if __name__ == "__main__":
     os.makedirs(sys.argv[2], exist_ok=True)

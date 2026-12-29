@@ -184,6 +184,15 @@
   /** 값이 드는 회원에게는 누르기 전에 단추에서 값을 보여 준다. */
   TP.rewriteLabel = w => '다시 채점받기' + (w && w.rewrite ? ' (' + w.rewrite + '포인트)' : '');
 
+  // 항목별로 채점하는 AP 과목의 공식 형식: 객관식 수·시간(분), 서술형 수·시간(분). 영어(에세이 세 편)는 여기에 없다.
+  const AP_FORMATS = {
+    MICRO: { mc: 60, mcMin: 70, frq: 3, frqMin: 60 }, MACRO: { mc: 60, mcMin: 70, frq: 3, frqMin: 60 },
+    CALCAB: { mc: 42, mcMin: 100, frq: 6, frqMin: 90 }, CALCBC: { mc: 42, mcMin: 100, frq: 6, frqMin: 90 },
+    STAT: { mc: 42, mcMin: 90, frq: 4, frqMin: 90 }, PSYCH: { mc: 75, mcMin: 90, frq: 2, frqMin: 70 },
+    CHEM: { mc: 60, mcMin: 90, frq: 7, frqMin: 105 }, PHYS1: { mc: 42, mcMin: 85, frq: 4, frqMin: 95 },
+  };
+  /** 유형(AP_CALCAB_MC)이나 시험 코드(TP-AP-CALCAB-01)로 형식을 찾는다. */
+  TP.apFormat = name => AP_FORMATS[(/^(?:TP-)?AP[-_]([A-Z0-9]+)/.exec(name || '') || [])[1]] || null;
   // AP 미적분: 객관식 30~42번과 서술형 1·2번(43·44)만 계산기를 쓴다.
   TP.isCalc = taskType => /^AP_CALC(AB|BC)_/.test(taskType || '');
   TP.calcNote = q => !TP.isCalc(q.taskType) ? '' : q.orderNo >= 30 && q.orderNo <= 44 ? ' · 계산기 사용' : ' · 계산기 없이';
@@ -300,10 +309,10 @@
   // 영역 이름(탭·문항 머리말). TOEIC 탭("Part 5")처럼 목록에 없는 이름은 그대로 둔다.
   TP.SECTION_NAMES_KO = { READING: '독해', VOCAB: '어휘', GRAMMAR: '어법', LISTENING: '듣기', WRITING: '쓰기', SPEAKING: '말하기', MC: '객관식', ESSAY: '에세이' };
   TP.SECTION_NAMES = { MC: 'Section I', ESSAY: 'Section II' };
-  // AP 서술형·에세이는 1번부터 다시 센다. 객관식 수는 과목마다 다르다(영어 45, 경제 60).
-  TP.apNo = (q, index) => { const mc = TP.isCalc(q.taskType) ? 42 : TP.isFrq(q.taskType) ? 60 : 45; return q.section === 'ESSAY' && q.orderNo > mc ? q.orderNo - mc : index + 1; };
-  // AP는 객관식 시간이 끝나면 에세이로 넘어가고, 남은 시간은 영역별로 보여 준다. 에세이 몫(영어 135분, 경제 60분, 미적분 90분)을 뺀 것이 객관식 시간이다.
-  TP.apEssaySec = questions => { const qs = questions || []; return qs.some(q => TP.isCalc(q.taskType)) ? 5400 : qs.some(q => TP.isFrq(q.taskType)) ? 3600 : 8100; };
+  // AP 서술형·에세이는 1번부터 다시 센다. 객관식 수는 과목마다 다르다(영어 45).
+  TP.apNo = (q, index) => { const mc = (TP.apFormat(q.taskType) || { mc: 45 }).mc; return q.section === 'ESSAY' && q.orderNo > mc ? q.orderNo - mc : index + 1; };
+  // AP는 객관식 시간이 끝나면 에세이로 넘어가고, 남은 시간은 영역별로 보여 준다. 에세이·서술형 몫(영어 135분)을 뺀 것이 객관식 시간이다.
+  TP.apEssaySec = questions => { const f = (questions || []).map(q => TP.apFormat(q.taskType)).find(Boolean); return f ? f.frqMin * 60 : 8100; };
   TP.apLeft = (left, section, essaySec = 8100) => section === 'MC' ? Math.max(0, left - essaySec) : left;
   TP.sectionName = function (section, korean) {
     return korean ? (TP.SECTION_NAMES_KO[section] || section) : (TP.SECTION_NAMES[section] || section);

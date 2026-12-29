@@ -5346,6 +5346,7 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - `totalScaled`/`totalMax`: 100점 추정(객관식 45 + 에세이 55). 에세이 채점이 끝나기 전에는 `null`. 1~5등급은 내지 않는다(`bandDisclaimer`에 공식 점수가 아님을 적는다).
 - AP 미시·거시경제(`TP-AP-MICRO-NN`·`TP-AP-MACRO-NN`, 7,800초): `MC` 60(`AP_MICRO_MC`·`AP_MACRO_MC`, 보기 5개) + `ESSAY` 3(`AP_MICRO_FRQ`·`AP_MACRO_FRQ`). 100점 추정은 객관식 67 + 서술형 33.
 - AP 미적분(`TP-AP-CALCAB-NN`·`TP-AP-CALCBC-NN`, 11,400초): `MC` 42(`AP_CALCAB_MC`·`AP_CALCBC_MC`, 보기 4개) + `ESSAY` 6(`AP_CALCAB_FRQ`·`AP_CALCBC_FRQ`, 9점씩). 100점 추정은 객관식 50 + 서술형 50. 서술형 답과 채점은 경제와 같다.
+- AP 통계·심리학·화학·물리 1(`TP-AP-STAT-NN`·`TP-AP-PSYCH-NN`·`TP-AP-CHEM-NN`·`TP-AP-PHYS1-NN`): `taskType`은 `AP_<과목>_MC`(보기 4개)·`AP_<과목>_FRQ`. 객관식+서술형 문항 수와 시간은 통계 42+4(10,800초), 심리학 75+2(9,600초), 화학 60+7(11,700초), 물리 1 42+4(10,800초). 100점 추정은 객관식 50 + 서술형 50(심리학은 67 + 33). 서술형 답과 채점은 경제와 같다.
 - 서술형(`AP_*_FRQ`) 답: 글과 그림을 담은 JSON 글자 `{"frq":1,"text":"…","images":["data:image/png;base64,…"],"boards":[…]}`. 그림은 png·jpeg 6장까지, 답 하나 4,000,000자까지(글만이면 20,000자까지). `ai.points` = 항목별 `[{part, got(0·1), why}]`, `ai.score` = 맞은 항목 수, 만점 = 항목 수. `rewrite`는 없다.
 - 값: 객관식 45문항이 있는 회차 6,000포인트(첫 회는 회원에게 열려 있음).
 

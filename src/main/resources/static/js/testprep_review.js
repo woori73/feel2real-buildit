@@ -18,7 +18,7 @@
         next = await load();
         next.items.forEach((it, i) => {
           const was = rv.items[i] && rv.items[i].ai, slot = it.ai && box.querySelector('[data-ai="' + it.questionId + '"]');
-          if (slot && (!was || was.status !== it.ai.status)) { slot.innerHTML = aiHtml(it); if (TP.isCalc(it.taskType)) TP.typeset(slot); }
+          if (slot && (!was || was.status !== it.ai.status)) { slot.innerHTML = aiHtml(it); if (TP.apFormat(it.taskType)) TP.typeset(slot); }
         });
         drawBands(next);
       } catch (e) { /* 잠깐 끊긴 것이면 다음 번에 다시 읽는다 */ }
@@ -188,7 +188,7 @@
       const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
       const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) TP.jumpTo(card); };
     ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
-    if (rv.items.some(i => TP.isCalc(i.taskType))) TP.typeset(box);
+    if (rv.items.some(i => TP.apFormat(i.taskType))) TP.typeset(box);
   }
   boot();
 })();

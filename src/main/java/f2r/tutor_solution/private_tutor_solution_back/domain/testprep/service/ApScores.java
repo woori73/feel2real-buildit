@@ -4,7 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPr
 import java.util.List;
 
 /**
- * AP 실전 점수. 과목마다 실제 배점 비율(영어 45 : 55, 경제 67 : 33, 미적분 50 : 50)로 100점 만점 환산만 낸다.
+ * AP 실전 점수. 과목마다 실제 배점 비율(영어 45 : 55, 경제 67 : 33, 심리학 67 : 33, 미적분·통계·화학·물리 50 : 50)로 100점 만점 환산만 낸다.
  * AP 1~5점 구간은 해마다 달라 공개된 환산표가 없으므로 등급은 내지 않는다.
  */
 final class ApScores {
@@ -12,10 +12,10 @@ final class ApScores {
 
   private ApScores() {}
 
-  /** 100점 가운데 객관식의 몫. 미시·거시경제는 공식 66.65%, 미적분은 50%, 영어(언어와 작문)는 45%. */
+  /** 100점 가운데 객관식의 몫. 미시·거시경제와 심리학은 공식 66.65%, 미적분·통계·화학·물리는 50%, 영어(언어와 작문)는 45%. */
   static int mcMax(String essayTaskType) {
-    if (essayTaskType != null && essayTaskType.matches("AP_CALC(AB|BC)_FRQ")) return 50;
-    return essayTaskType != null && essayTaskType.matches("AP_(MICRO|MACRO)_FRQ") ? 67 : 45;
+    if (essayTaskType != null && essayTaskType.matches("AP_(CALCAB|CALCBC|STAT|CHEM|PHYS1)_FRQ")) return 50;
+    return essayTaskType != null && essayTaskType.matches("AP_(MICRO|MACRO|PSYCH)_FRQ") ? 67 : 45;
   }
 
   /** essayRaw = 에세이·서술형 원점수 합, essayRawMax = 그 만점(영어 3편이면 18, 경제면 20). 에세이가 없는 시험은 essayRawMax 0. */

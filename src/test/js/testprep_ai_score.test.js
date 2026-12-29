@@ -142,6 +142,21 @@ test('given AP 미적분 when 화면 글자를 만들면 then 객관식 100분, 
   assert.deepStrictEqual(Array.from(parts, p => [p.tex, p.block]), [[undefined, undefined], ['f(x)=x^2', false], [undefined, undefined], ['\\int_0^1 f', true], [undefined, undefined]]);
 });
 
+test('given 통계·심리학·화학·물리 when 형식을 찾으면 then 공식 문항 수와 시간이 나온다', () => {
+  const TP = load();
+  // given
+  const total = { STAT: 180, PSYCH: 160, CHEM: 195, PHYS1: 180 };
+  // when / then
+  Object.entries(total).forEach(([c, min]) => {
+    const f = TP.apFormat('TP-AP-' + c + '-01');
+    assert.strictEqual(f.mcMin + f.frqMin, min, c);
+    assert.strictEqual(TP.apNo({ taskType: 'AP_' + c + '_FRQ', section: 'ESSAY', orderNo: f.mc + 2 }, 0), 2);
+    assert.strictEqual(TP.apEssaySec([{ taskType: 'AP_' + c + '_MC' }]), f.frqMin * 60);
+  });
+  assert.strictEqual(TP.apFormat('TP-AP-LANG-01'), null);
+  assert.strictEqual(TP.apFormat('TP-SAT-FULL-01'), null);
+});
+
 test('given AP 세트 when 학생 앱 이름을 만들면 then 회차가 보인다', () => {
   assert.strictEqual(SG.name({ examCode: 'TP-AP-LANG-02', kind: 'AP' }), 'AP 영어(언어와 작문) 2회');
 });
