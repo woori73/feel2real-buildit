@@ -29,6 +29,7 @@ import org.springframework.core.env.MapPropertySource;
  *   <li>로그인 서명 열쇠(JWT_SECRET)를 금고에서 쓰더라도 Wiki 연결 서명(app.wiki.identity-secret)은 서버 환경의 JWT_SECRET을
  *       그대로 쓴다. Wiki 서버가 같은 값을 /etc/f2r/env에서 따로 읽기 때문이다.
  *   <li>Google 로그인 ID·비밀이 둘 다 있으면 google-accounts 프로필을 켜고 두 등록(google, google-student)을 채운다.
+ *   <li>카드 결제 단말기 번호·사업자번호가 둘 다 있으면 학원비 청구 링크와 카드 결제를 운영 주소로 켠다(원장 확정 2026-12-29).
  * </ul>
  */
 public class VaultBootKeys implements EnvironmentPostProcessor, Ordered {
@@ -105,6 +106,11 @@ public class VaultBootKeys implements EnvironmentPostProcessor, Ordered {
     if (values.containsKey("JWT_SECRET") && (wikiSecret == null || wikiSecret.isBlank())
         && envJwt != null && !envJwt.isBlank()) {
       props.put("app.wiki.identity-secret", envJwt);
+    }
+    if (values.containsKey("KICC_VAN_TID") && values.containsKey("KICC_BUSS_NO")) {
+      props.put("kicc.enabled", "true");
+      props.put("kicc.base-url", "https://api.kicc.co.kr");
+      props.put("app.payment.enabled", "true"); // 카드 단추가 있는 청구 링크 화면
     }
     String id = values.get("GOOGLE_CLIENT_ID");
     String secret = values.get("GOOGLE_CLIENT_SECRET");

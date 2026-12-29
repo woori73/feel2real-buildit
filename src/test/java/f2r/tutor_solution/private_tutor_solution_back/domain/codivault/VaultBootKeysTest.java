@@ -42,6 +42,18 @@ class VaultBootKeysTest {
   }
 
   @Test
+  @DisplayName("given 카드 결제 번호가 둘 다 있음 when 속성으로 바꾸면 then 결제와 청구 링크를 켠다. 하나만 있으면 켜지 않는다")
+  void cardPaymentNeedsBoth() {
+    // when
+    Map<String, Object> both = VaultBootKeys.properties(Map.of("KICC_VAN_TID", "9999999", "KICC_BUSS_NO", "0000000000"), null, null);
+    Map<String, Object> one = VaultBootKeys.properties(Map.of("KICC_VAN_TID", "9999999"), null, null);
+    // then
+    assertThat(both).containsEntry("KICC_VAN_TID", "9999999").containsEntry("kicc.enabled", "true")
+        .containsEntry("kicc.base-url", "https://api.kicc.co.kr").containsEntry("app.payment.enabled", "true");
+    assertThat(one).doesNotContainKeys("kicc.enabled", "kicc.base-url", "app.payment.enabled");
+  }
+
+  @Test
   @DisplayName("given 금고 키나 MySQL 주소가 없음 when 부팅 then 아무것도 바꾸지 않는다(지금 동작 그대로)")
   void skipsWithoutMasterKey() {
     StandardEnvironment env = new StandardEnvironment();

@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 수강료 청구 링크·입금 대조 스위치. 기본 OFF(app.payment.enabled=false)이며 운영에서는 켜지 않는다.
+ * 수강료 청구 링크·입금 대조 스위치. 기본 OFF(app.payment.enabled=false)이며, 운영에서는 「열쇠 한곳」에 카드 결제 번호가 둘 다 들어오면 켜진다.
  * OFF면 새 주소는 모두 404다. 결제창(시험)은 app.payment.card-test까지 켜야 보인다.
  */
 @Component
