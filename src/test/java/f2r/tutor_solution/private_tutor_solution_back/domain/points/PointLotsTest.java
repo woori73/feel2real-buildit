@@ -40,6 +40,20 @@ class PointLotsTest {
   }
 
   @Test
+  void 추천_취소는_그_추천으로_받은_포인트에서만_뺀다() {
+    // given: 가입 선물, 하루 뒤 추천 둘
+    var joined = entry("REWARD", 1_500, "SIGNUP:1", JAN_10);
+    var first = entry("REWARD", 1_500, "INVITE:2", JAN_10.plusDays(1));
+    var second = entry("REWARD", 1_500, "INVITE:3", JAN_10.plusDays(2));
+    // when: 두 번째 추천을 취소한다
+    var lots = on(JAN_10.plusDays(3), joined, first, second, entry("REWARD", -1_500, "INVITE-CANCEL:3", JAN_10.plusDays(3)));
+    // then: 가입 선물과 첫 추천이 저마다의 기한으로 남는다
+    assertThat(lots.unused("INVITE:3")).isZero();
+    assertThat(lots.periods()).containsExactly(new PointLots.Period(LocalDate.of(2027, 2, 10), false, 1_500),
+        new PointLots.Period(LocalDate.of(2027, 2, 11), false, 1_500));
+  }
+
+  @Test
   void 기한이_지난_뒤에_쓴_것은_남은_포인트에서만_빠진다() {
     // given: 추천 포인트가 끝난 다음 충전 포인트를 썼다
     var lots = on(LocalDate.of(2027, 3, 1), entry("REWARD", 1_500, "INVITE:1", JAN_10), entry("CHARGE", 5_000, "CHARGE:1", JAN_10),

@@ -152,6 +152,13 @@ f2r_ns_watch_report() {
   sort -k2,2n "$1" | awk '{n++; if ($1!="200") bad++; m=$2} END {printf "[NO-STOP] checks=%d failed=%d slowest=%ss\n", n, bad, m}'
   rm -f -- "${1:?}"
 }
+# 예약 작업과 증권사 시세 연결이 언제 넘어갔는지 시각만 보인다(체결 기록이 비는 시간을 재는 자료). 결과에는 영향이 없다.
+f2r_ns_handover_report() { # <운영 유닛> <시작 시각(초)>
+  sleep "${F2R_NS_SETTLE_SECONDS:-25}"
+  journalctl -u "$1" -u "$F2R_GREEN" --since "@$2" -o short-iso-precise --no-pager 2>/dev/null \
+    | grep -aoE '^[^ ]+|\[server-lead\] 예약 작업을 .*|WEMADE KIS (websocket:? (connected|error|loop failed|subscribe failed|approval key unavailable)|futures ticks subscription: [0-9]*)' \
+    | awk '/^[0-9]+-/{at=$0; next} {print "[NO-STOP] handover " at " " $0}' || true
+}
 
 # 앞 배포가 도중에 끊겼으면 평소 모습으로 돌려놓는다. 8080 앱을 살릴 수 없으면 2(8083이 계속 답한다).
 f2r_ns_recover() { # <운영 유닛>
@@ -192,6 +199,7 @@ f2r_ns_ready() { # <운영 유닛> <운영 jar> <새 jar>
 f2r_no_stop_deploy() {
   local current="$1" new="$2" backup="$3" blue="$4" next watch pid page rc=0
   next="${current%.jar}-next.jar"
+  local began; began=$(date +%s)
   f2r_ns_recover "$blue" || return 2
   f2r_ns_ready "$blue" "$current" "$new" || return 3
 
@@ -237,5 +245,6 @@ f2r_no_stop_deploy() {
   f2r_ns_green_remove
   rm -f -- "${next:?}" "${new:?}"
   f2r_ns_watch_report "$watch"
+  f2r_ns_handover_report "$blue" "$began"
   return "$rc"
 }

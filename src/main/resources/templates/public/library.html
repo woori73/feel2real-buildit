@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>자료실 | F2R</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260613">
-  <link rel="stylesheet" href="/css/f2r_points.css?v=20261226-order">
+  <link rel="stylesheet" href="/css/f2r_points.css?v=20261230-unit">
 </head>
 <body>
 <header class="top bar"><a href="/student" th:href="${teacher} ? '/teacher' : '/student'"><img src="/img/F2R_logo_pure.svg" alt="" width="28" height="28"><span th:text="${teacher} ? '처음으로' : '학생 앱'">학생 앱</span></a><a class="pill" href="/points"><b id="balance">–</b> 포인트</a></header>
@@ -22,6 +22,7 @@
     <label>학년<select id="fGrade"></select></label>
     <label>과목<select id="fSubject"></select></label>
     <label class="wide">교재<select id="fBook"></select></label>
+    <label class="wide" id="unitBox" hidden>강·단원<select id="fUnit"></select></label>
   </div>
   <ul id="items" class="shelf"></ul>
   <div id="order" th:if="${teacher}" hidden>
@@ -47,6 +48,6 @@
 </main>
 <dialog id="look" aria-label="첫 쪽 미리보기"><button type="button" id="lookClose">닫기</button><img id="lookImage" alt="첫 쪽"></dialog>
 <script src="/js/api.js"></script>
-<script src="/js/f2r_library.js?v=3"></script>
+<script src="/js/f2r_library.js?v=4"></script>
 </body>
 </html>

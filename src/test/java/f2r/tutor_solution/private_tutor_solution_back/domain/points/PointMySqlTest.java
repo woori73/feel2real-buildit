@@ -43,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 class PointMySqlTest {
   @Autowired PointService points;
   @Autowired UserRepository users;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.KakaoMembers kakao;
   @Autowired JdbcTemplate jdbc;
   @Autowired MockMvc mvc;
   long student;
@@ -308,6 +309,33 @@ class PointMySqlTest {
   }
 
   @Test
+  void 새로_가입하면_한_번_받고_추천한_사람도_함께_받는다() {
+    // given: 가입하는 자리에서 만든 회원과, 관리자가 만든 회원
+    String id = "pt" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+    // when: 가입하고, 추천한 회원에게도 준 뒤, 가입한 회원을 다시 저장한다
+    User joined = users.save(User.builder().loginId(id).password("x").name("견본").nickname(id).role(Role.STUDENT).build().joined());
+    points.rewardInvite(student, joined.getUserId());
+    joined.updatePassword("y");
+    users.save(joined);
+    // then
+    assertThat(points.balance(joined.getUserId())).isEqualTo(1_500);
+    assertThat(points.refundable(joined.getUserId())).isZero();
+    assertThat(points.balance(student)).isEqualTo(1_500);
+    assertThat(points.balance(friend)).isZero();
+  }
+
+  @Test
+  void 카카오로_가입하면_받고_다시_로그인해도_한_번이다() {
+    // given
+    String subject = "견본-" + UUID.randomUUID();
+    // when
+    long id = kakao.resolve(subject, Role.STUDENT).getUserId();
+    kakao.resolve(subject, Role.STUDENT);
+    // then
+    assertThat(points.balance(id)).isEqualTo(1_500);
+  }
+
+  @Test
   void 친구_추천은_한_명당_한_번이고_학생_앱_번호는_지나간다() {
     // given / when
     points.rewardInvite(student, friend);
@@ -337,6 +365,40 @@ class PointMySqlTest {
     // 화면 이름은 원장 「추천하기」, 학생 「친구 추천」
     mvc.perform(get("/points").with(as(owner, "TUTOR"))).andExpect(content().string(Matchers.containsString("추천하기")));
     mvc.perform(get("/points").with(as(student, "STUDENT"))).andExpect(content().string(Matchers.containsString("친구 추천")));
+  }
+
+  @Test
+  void 추천을_취소해도_두_사람의_가입_선물과_기한은_그대로다() {
+    // given: 가입한 지 닷새 된 원장이 어제 두 사람을 추천했다. 두 사람도 가입 선물을 받았다
+    long owner = user(Role.TUTOR);
+    for (long id : new long[] {owner, friend, student}) points.rewardSignup(new User.Joined(id));
+    points.rewardInvite(owner, friend);
+    points.rewardInvite(owner, student);
+    jdbc.update("UPDATE point_entries SET created_at=created_at - INTERVAL 5 DAY WHERE ref_key=?", "SIGNUP:" + owner);
+    jdbc.update("UPDATE point_entries SET created_at=created_at - INTERVAL 1 DAY WHERE user_id=? AND ref_key LIKE 'INVITE:%'", owner);
+    Object before = points.overview(friend).get("periods");
+    // when: 2,000을 써서 가입 선물 1,500과 친구 추천 500이 나간 뒤, 친구가 같은 학원에 연결된다
+    points.spend(owner, 2_000, "TEST-USE:" + UUID.randomUUID(), "시험");
+    int taken = points.cancelInviteReward(owner, friend);
+    // then: 그 추천에서 남은 1,000만 거두고 다른 추천 1,500은 남는다. 가입한 두 사람의 선물과 기한은 그대로다
+    assertThat(taken).isEqualTo(1_000);
+    assertThat(points.balance(owner)).isEqualTo(1_500);
+    assertThat(points.balance(friend)).isEqualTo(1_500);
+    assertThat(points.balance(student)).isEqualTo(1_500);
+    assertThat(points.overview(friend).get("periods")).isEqualTo(before);
+  }
+
+  @Test
+  void 이미_다_쓴_추천은_취소해도_가입_선물에서_거두지_않는다() {
+    // given: 추천 포인트가 먼저 끝나게 받아 다 쓰고, 가입 선물 1,500만 남았다
+    long owner = user(Role.TUTOR);
+    points.rewardSignup(new User.Joined(owner));
+    points.rewardInvite(owner, friend);
+    jdbc.update("UPDATE point_entries SET created_at=created_at - INTERVAL 1 DAY WHERE user_id=? AND ref_key LIKE 'INVITE:%'", owner);
+    points.spend(owner, 1_500, "TEST-USE:" + UUID.randomUUID(), "시험");
+    // when / then
+    assertThat(points.cancelInviteReward(owner, friend)).isZero();
+    assertThat(points.balance(owner)).isEqualTo(1_500);
   }
 
   @Test

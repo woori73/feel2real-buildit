@@ -41,7 +41,7 @@ public class KakaoMembers {
             String loginId = "k_" + UUID.randomUUID().toString().replace("-", "");
             User user = users.saveAndFlush(User.builder().loginId(loginId)
                 .password(passwords.encode(UUID.randomUUID().toString())).name("카카오 회원")
-                .nickname("카카오 회원").role(signupRole).build());
+                .nickname("카카오 회원").role(signupRole).build().joined());
             accounts.saveAndFlush(SocialAccount.builder().userId(user.getUserId())
                 .provider(SocialProvider.KAKAO).providerUserId(subject).build());
             return user;
