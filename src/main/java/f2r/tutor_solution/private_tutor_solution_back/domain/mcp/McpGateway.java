@@ -175,6 +175,7 @@ public class McpGateway {
       Map.entry("f2r_ledger_export", "장부 원장 내보내기"),
       Map.entry("f2r_tax_filing_pack", "종합소득세 신고 참고 자료"),
       Map.entry("f2r_tax_accountant_pack", "세무사용 장부 묶음"),
+      Map.entry("f2r_status_report", "2월 면세사업자 신고 준비"),
       Map.entry("f2r_hit_report_draft", "학교별 적중 리포트 초안"),
       Map.entry("f2r_hit_report_decide", "적중 리포트 문항 판정"),
       Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
@@ -244,7 +245,7 @@ public class McpGateway {
    */
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
-      "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack","f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+      "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack", "f2r_status_report", "f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key",
@@ -273,7 +274,7 @@ public class McpGateway {
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
-      "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack",
+      "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack", "f2r_status_report",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
       "f2r_study_topic", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read",
       "f2r_school_preset_save", "f2r_school_preset_read", "f2r_school_preset_note");
@@ -317,6 +318,9 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxReports taxReports;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyStatusReport statusReports;
 
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxFiles taxFiles;
@@ -1092,6 +1096,11 @@ public class McpGateway {
         Map.of("businessId", id, "year", integer(2000, 2100)), List.of("year")));
     out.add(tool("f2r_tax_accountant_pack", "세무사용 분개장·원장·시산표·증빙·자동 정리 근거 ZIP을 준비합니다.",
         Map.of("businessId", id, "year", integer(2000, 2100)), List.of("year")));
+    out.add(writeTool("f2r_status_report",
+        "학원·교습소의 2월 면세사업자 신고(사업장현황신고) 준비. 장부로 홈택스에 적을 숫자를 채우고, missing(장부에 없어 원장만 아는 칸)과 checks(먼저 볼 것)를 함께 줍니다."
+            + " 「2월 신고 준비해 줘」라고 하면 바로 부르고, checks를 먼저 알린 뒤 missing을 쉬운 말로 두세 개씩 묻습니다. 원장이 말한 값만 answers에 넣어 다시 부르면 저장됩니다(추측해서 넣지 않음, 없다고 하면 0)."
+            + " cashReceiptSales는 홈택스 현금영수증 매출 한 해 합계, 면적은 ㎡, courses는 [{name 과목, people 매달 수강 인원을 더한 수, price 한 달 수강료}] 전체 목록입니다. 숫자를 옮겨 적을 화면은 pageUrl로 줍니다. 신고 대행이 아니며 제출은 사업자가 홈택스에서 직접 합니다.",
+        Map.of("businessId", id, "year", integer(2020, 2100), "answers", statusAnswers()), List.of()));
     out.add(draftTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
             + " paidAmount·paidOn·payMethod·memo) · PAY(납부 기록: paymentId 또는 studentId+month, amount=이번에 받은 금액(누적에 더함),"
@@ -1715,6 +1724,19 @@ public class McpGateway {
     return definition;
   }
 
+  private static Map<String, Object> statusAnswers() {
+    var props = new LinkedHashMap<String, Object>();
+    for (String key : List.of("roomArea", "officeArea", "loungeArea")) props.put(key, Map.of("type", "number", "minimum", 0));
+    for (String key : List.of("roomCount", "deskCount", "busCount", "courseCount", "teacherCount", "teacherPay",
+        "staffCount", "staffPay", "cashReceiptSales", "employmentSupport", "deposit", "carCost", "electricCost"))
+      props.put(key, Map.of("type", "integer", "minimum", 0));
+    props.put("courses", Map.of("type", "array", "maxItems", 100, "items", Map.of("type", "object",
+        "properties", Map.of("name", Map.of("type", "string"), "people", Map.of("type", "integer", "minimum", 0),
+            "price", Map.of("type", "integer", "minimum", 0)),
+        "required", List.of("name", "people", "price"), "additionalProperties", false)));
+    return Map.of("type", "object", "properties", props, "additionalProperties", false);
+  }
+
   private Map<String, Object> writeTool(
       String name, String description, Map<String, Object> props, List<String> required) {
     if (Set.of("f2r_attendance_mark", "f2r_record_change", "f2r_tuition_change", TEXTBOOK_GRADE).contains(name)) {
@@ -2108,6 +2130,12 @@ public class McpGateway {
               default -> "로그인한 원장이 내려받을 수 있습니다.";
             };
             yield Map.of("downloadUrl", oauth.base() + path, "message", message);
+          }
+          case "f2r_status_report" -> {
+            var report = statusReports.fill(identity.principal(), coord.ledgerBusiness(identity.principal(), bid),
+                args.hasNonNull("year") ? Integer.valueOf(args.get("year").asInt()) : null, args.get("answers"));
+            yield Map.of("report", report, "pageUrl", oauth.base() + "/ledger/status-report?businessId="
+                + report.businessId() + "&year=" + report.year());
           }
           case "f2r_tuition_change" -> coord.requestChange(identity.principal(), "MCP", identity.grantId(), "TUITION",
               text(args, "requestId"), bid, text(args, "action"), args, oauth.base());
