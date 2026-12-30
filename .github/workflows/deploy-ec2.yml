@@ -419,8 +419,8 @@ jobs:
       - name: Create EC2 deploy script
         shell: bash
         env:
-          # 자동 배포(main 병합)의 배포 방식. on으로 바꾸는 것은 원장 승인 뒤에 한다.
-          NO_STOP_DEFAULT: 'off'
+          # 자동 배포(main 병합)의 배포 방식. 2026-12-30 원장 승인으로 on. 끄려면 off(껐다 켜기).
+          NO_STOP_DEFAULT: 'on'
           NO_STOP_INPUT: ${{ inputs.no_stop }}
         run: |
           cat > /tmp/deploy-buildit.sh <<'SCRIPT'
