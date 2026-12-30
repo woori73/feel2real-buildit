@@ -34,7 +34,7 @@ public class HighMathController {
 
   static final String FREE = "explog";
   /** 전략 영상이 있는 단원. 파일은 {@code resources/highmath/{단원}.mp4}, 첫 그림은 {@code images/high/math-v-{단원}.webp}. */
-  static final Set<String> VIDEOS = Set.of(FREE, "trig");
+  static final Set<String> VIDEOS = Set.of(FREE, "trig", "seq");
   static final Map<String, String> KINDS = Map.of("question", "문제지", "answer", "해설지", "again", "비슷한 문제");
   static final List<Group> GROUPS = List.of(
       new Group("대수", List.of(new Unit(FREE, "지수함수와 로그함수"), new Unit("trig", "삼각함수"), new Unit("seq", "수열"))),
