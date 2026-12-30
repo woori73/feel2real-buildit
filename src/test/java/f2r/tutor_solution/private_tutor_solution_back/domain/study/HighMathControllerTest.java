@@ -41,7 +41,7 @@ class HighMathControllerTest {
     assertThat(links.subList(3, 30)).allSatisfy(h -> assertThat(h).startsWith("/wiki/high-math/"));
     assertThat(page.select(".look")).hasSize(1);
     assertThat(page.select("a.vd").eachAttr("href")).containsExactly("/study/high/math/explog/video", "/wiki/high-math/trig/video",
-        "/wiki/high-math/seq/video");
+        "/wiki/high-math/seq/video", "/wiki/high-math/limit1/video");
   }
 
   @Test
