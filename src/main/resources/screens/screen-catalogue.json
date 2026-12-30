@@ -1819,6 +1819,35 @@
    ]
   },
   {
+   "id": "ledger-status-report",
+   "path": "/ledger/status-report",
+   "name": "2월 면세사업자 신고",
+   "purpose": "장부로 사업장현황신고에 적을 숫자를 준비합니다. 제출은 홈택스에서 직접 합니다.",
+   "actions": [
+    "장부에 없는 숫자 적기",
+    "홈택스에 적을 숫자 복사"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "money",
+   "keywords": [
+    "2월 신고",
+    "면세사업자 신고",
+    "사업장현황신고",
+    "수입금액 검토표"
+   ],
+   "related": [
+    "ledger",
+    "transactions"
+   ],
+   "steps": [
+    "「장부」 화면을 엽니다.",
+    "「세무 등급」 칸에서 「2월 면세사업자 신고 준비」를 누릅니다."
+   ]
+  },
+  {
    "id": "ledger-collect",
    "path": "/ledger/collect",
    "name": "장부 수집",

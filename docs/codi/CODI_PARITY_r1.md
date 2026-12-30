@@ -100,6 +100,7 @@
 | `f2r_point_charge` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_member_temp_password` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_newstart_answer` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_status_report` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_search` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_task_cancel` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_task_list` | 등록 | 등록 | 실기기 비교 대기 |

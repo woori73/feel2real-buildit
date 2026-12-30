@@ -145,6 +145,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/ledger", "easy/tutor_agent");
         // 장부 수집(원장 2026-12-24): 직접 로그인해 받은 카드매출 엑셀을 넣는 화면. 일주일에 한 번 코디 알림이 연다.
         view(registry, "/ledger/collect", "easy/ledger_collect");
+        // 2월 면세사업자 신고 준비(원장 2026-12-30): 장부로 홈택스에 적을 숫자를 채운다. 제출은 본인이 한다.
+        view(registry, "/ledger/status-report", "easy/status_report");
         // 기존 북마크 호환: 원장 장부의 공식 주소는 /ledger로 단일화한다.
         registry.addRedirectViewController("/tutor/easy", "/ledger")
                 .setStatusCode(HttpStatus.MOVED_PERMANENTLY);

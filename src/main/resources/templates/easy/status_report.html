@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2월 면세사업자 신고 — F2R 장부</title>
+  <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7f8fa; color: #1a202c; font: 16px/1.6 system-ui, -apple-system, "Noto Sans KR", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+    main { max-width: 640px; margin: 0 auto; padding: 16px 16px 56px; }
+    a.back { display: inline-block; min-height: 44px; padding: 8px 0; color: #2456d6; text-decoration: none; }
+    h1 { margin: 0 0 4px; font-size: 22px; line-height: 1.35; }
+    h2 { margin: 0 0 6px; font-size: 18px; }
+    summary { min-height: 44px; cursor: pointer; } summary h2 { display: inline; } #left { color: #b45309; font-weight: 600; }
+    h3 { margin: 18px 0 4px; font-size: 16px; }
+    p { margin: 0 0 8px; }
+    .muted { color: #5a6577; font-size: 14px; }
+    section { margin-top: 14px; padding: 16px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; }
+    .btn { display: block; width: 100%; min-height: 48px; margin-top: 12px; padding: 12px; border: 0; border-radius: 10px; background: #2456d6; color: #fff; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+    .btn.plain { background: #fff; color: #2456d6; border: 1px solid #b8c6ea; }
+    .btn[disabled] { background: #a0aec0; cursor: default; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #93b4ff; outline-offset: 2px; }
+    select, input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #cbd5e0; border-radius: 10px; background: #fff; font: inherit; }
+    label { display: block; margin-top: 10px; font-size: 15px; }
+    label small { display: block; color: #5a6577; }
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: 0 12px; align-items: end; }
+    ul { margin: 6px 0 0; padding-left: 20px; } li { margin-bottom: 4px; }
+    .checks { background: #fff8e8; border-color: #f0dca8; }
+    .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; min-height: 48px; border-top: 1px solid #edf1f6; }
+    .row > span { flex: 1 1 8em; }
+    .row button, .row em { margin-left: auto; }
+    .row button { min-height: 44px; padding: 4px 10px; border: 0; border-radius: 8px; background: #eef3ff; color: #1b3f9e; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+    .row em { font-style: normal; color: #b45309; font-weight: 600; }
+    .course { margin-top: 10px; padding: 4px 12px 12px; border: 1px solid #e2e8f0; border-radius: 10px; }
+    .course .out { min-height: 44px; margin-top: 6px; padding: 0; border: 0; background: none; color: #b42318; font: inherit; cursor: pointer; }
+    #message { min-height: 1.6em; margin-top: 8px; } .bad { color: #b42318; }
+    #copied { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; background: #1a202c; color: #fff; font-size: 15px; }
+    [hidden] { display: none !important; }
+    #left.done { color: #0f766e; }
+    @media print { body { background: #fff; } body > :not(main) { display: none !important; } .screen { display: none !important; } section { border: 0; padding: 8px 0; } .row button { background: none; color: #000; } }
+  </style>
+  <script defer src="/js/status_report.js?v=1"></script>
+</head>
+<body>
+<main>
+  <a class="back screen" href="/ledger">‹ 장부로</a>
+  <h1>2월 면세사업자 신고</h1>
+  <p class="muted" id="due">장부를 읽고 있어요.</p>
+  <select id="business" class="screen" aria-label="사업체" hidden></select>
+
+  <div id="body" hidden>
+    <section>
+      <h2 id="headline"></h2>
+      <p class="muted" id="subline"></p>
+    </section>
+
+    <section class="checks" id="checkBox" hidden>
+      <h2>먼저 봐 주세요</h2>
+      <ul id="checks"></ul>
+      <a class="btn plain screen" href="/ledger">장부 정리하러 가기</a>
+    </section>
+
+    <section class="screen">
+      <details id="ask">
+      <summary><h2>원장님만 아는 숫자</h2> <span id="left"></span></summary>
+      <p class="muted">장부에 없는 것만 여쭤봐요. 없으면 0을 적어 주세요. 다 안 적어도 저장돼요.</p>
+      <form id="form" novalidate>
+        <div id="fields"></div>
+        <div id="courseBox">
+          <h3>과목별 수강 인원</h3>
+          <p class="muted" id="courseHint"></p>
+          <div id="courses"></div>
+          <button class="btn plain" type="button" id="addCourse">과목 더하기</button>
+        </div>
+        <button class="btn" id="save" type="submit">저장하고 숫자 채우기</button>
+      </form>
+      </details>
+      <p id="message" role="status"></p>
+    </section>
+
+    <section>
+      <h2>홈택스에 이대로 적기</h2>
+      <p class="muted screen">숫자를 누르면 복사돼요.</p>
+      <div id="sheet"></div>
+      <button class="btn plain screen" type="button" id="print">종이로 뽑기</button>
+    </section>
+
+    <section class="screen">
+      <h2>신고하는 순서</h2>
+      <ol id="steps"></ol>
+      <a class="btn" href="https://www.hometax.go.kr" target="_blank" rel="noopener">홈택스 열기</a>
+    </section>
+    <p class="muted" style="margin-top:14px">장부로 준비한 참고 자료예요. 내용을 확인하고 제출하는 것은 사업자 본인이 합니다. 판단이 어려운 항목은 세무사에게 확인하세요.</p>
+  </div>
+  <div id="copied" class="screen" role="status" hidden>복사했어요</div>
+</main>
+</body>
+</html>
