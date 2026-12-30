@@ -30,15 +30,21 @@ public class EasyStatusReport {
   public record Answers(Double roomArea, Integer roomCount, Double officeArea, Integer deskCount, Double loungeArea,
       Integer busCount, Integer courseCount, Integer teacherCount, Long teacherPay, Integer staffCount, Long staffPay,
       Long cashReceiptSales, Long employmentSupport, Long deposit, Long carCost, Long electricCost,
-      List<Course> courses) {
-    static final Answers EMPTY = new Answers(null, null, null, null, null, null, null, null, null, null, null, null,
+      List<Course> courses, Totals totals) {
+    static final Answers EMPTY = new Answers(null, null, null, null, null, null, null, null, null, null, null, null, null,
         null, null, null, null, null);
 
     /** 지난해 신고에서 그대로 이어 쓸 만한 것은 시설뿐이다. */
     Answers facilities() {
       return new Answers(roomArea, roomCount, officeArea, deskCount, loungeArea, busCount, courseCount,
-          null, null, null, null, null, null, deposit, null, null, null);
+          null, null, null, null, null, null, deposit, null, null, null, null);
     }
+  }
+
+  /** 장부가 비어 있을 때만 쓰는 한 해 합계(처음 온 원장이 홈택스 조회 숫자를 바로 적는다). etcIncome은 매출 합계 가운데 수강료가 아닌 몫. */
+  public record Totals(Long cardSales, Long invoiceSales, Long otherSales, Long etcIncome, Long rent, Long books, Long ads,
+      Long gotTaxInvoice, Long gotInvoice, Long gotCard) {
+    static final Totals EMPTY = new Totals(null, null, null, null, null, null, null, null, null, null);
   }
 
   /** 교습현황 한 줄: 과목(과정)명 · 매월 수강 인원의 합 · 월 수강료. */
@@ -60,7 +66,7 @@ public class EasyStatusReport {
 
   public record CourseLine(String name, long people, long price, long total) {}
 
-  public record Report(long businessId, String name, int year, String due, long daysLeft, boolean academy,
+  public record Report(long businessId, String name, int year, String due, long daysLeft, boolean academy, boolean typed,
       Sales sales, Evidence evidence, Income income, Costs costs, List<CourseLine> courses, long courseTotal,
       int tuitionMonths, long salaryInLedger, Answers answers, List<String> missing, List<String> checks) {}
 
@@ -127,7 +133,9 @@ public class EasyStatusReport {
     ObjectNode all = json.valueToTree(before);
     for (var entry : said.properties()) {
       if (!all.has(entry.getKey())) throw new IllegalArgumentException("알 수 없는 칸입니다: " + entry.getKey());
-      all.set(entry.getKey(), entry.getValue());
+      if ("totals".equals(entry.getKey()) && all.get("totals") instanceof ObjectNode kept && entry.getValue() instanceof ObjectNode more)
+        kept.setAll(more);
+      else all.set(entry.getKey(), entry.getValue());
     }
     try {
       return json.treeToValue(all, Answers.class);
@@ -150,6 +158,10 @@ public class EasyStatusReport {
         a.deposit, a.carCost, a.electricCost})
       if (n != null && !(n.doubleValue() >= 0 && n.doubleValue() <= 100_000_000_000d))
         throw new IllegalArgumentException("숫자는 0 이상으로 적어 주세요.");
+    Totals t = a.totals == null ? Totals.EMPTY : a.totals;
+    for (Long n : new Long[] {t.cardSales, t.invoiceSales, t.otherSales, t.etcIncome, t.rent, t.books, t.ads, t.gotTaxInvoice,
+        t.gotInvoice, t.gotCard})
+      if (n != null && (n < 0 || n > 100_000_000_000L)) throw new IllegalArgumentException("숫자는 0 이상으로 적어 주세요.");
     if (a.courses == null) return a;
     if (a.courses.size() > 100) throw new IllegalArgumentException("과목은 100줄까지 적을 수 있습니다.");
     for (Course c : a.courses)
@@ -204,7 +216,10 @@ public class EasyStatusReport {
   }
 
   static Report build(long businessId, String name, int year, LocalDate due, LocalDate today, boolean academy,
-      List<Line> lines, List<Course> billed, int tuitionMonths, Open open, Answers a) {
+      List<Line> posted, List<Course> billed, int tuitionMonths, Open open, Answers a) {
+    boolean typed = posted.isEmpty();
+    Totals t = a.totals == null ? Totals.EMPTY : a.totals;
+    List<Line> lines = typed ? typedLines(t, a.cashReceiptSales) : posted;
     long total = 0, invoice = 0, card = 0, cash = 0, tuition = 0;
     long gotInvoice = 0, gotTaxInvoice = 0, gotCard = 0;
     long books = 0, ads = 0, rent = 0, car = 0, electric = 0, salary = 0, otherEvidence = 0;
@@ -246,8 +261,29 @@ public class EasyStatusReport {
     Long carCost = car > 0 ? Long.valueOf(car) : a.carCost;
     Long electricCost = electric > 0 ? Long.valueOf(electric) : a.electricCost;
 
+    if (typed) {
+      gotTaxInvoice = zero(t.gotTaxInvoice);
+      gotInvoice = zero(t.gotInvoice);
+      gotCard = zero(t.gotCard);
+      otherEvidence = Math.max(0, gotTaxInvoice + gotInvoice + gotCard - books - ads - rent - zero(carCost) - zero(electricCost));
+    }
+
     List<String> missing = new ArrayList<>();
     if (!fromHometax) missing.add("cashReceiptSales");
+    if (typed) {
+      need(missing, "totals.cardSales", t.cardSales);
+      need(missing, "totals.invoiceSales", t.invoiceSales);
+      need(missing, "totals.otherSales", t.otherSales);
+      need(missing, "totals.gotTaxInvoice", t.gotTaxInvoice);
+      need(missing, "totals.gotInvoice", t.gotInvoice);
+      need(missing, "totals.gotCard", t.gotCard);
+      if (academy) {
+        need(missing, "totals.etcIncome", t.etcIncome);
+        need(missing, "totals.rent", t.rent);
+        need(missing, "totals.books", t.books);
+        need(missing, "totals.ads", t.ads);
+      }
+    }
     if (academy) {
       need(missing, "roomArea", a.roomArea);
       need(missing, "roomCount", a.roomCount);
@@ -269,27 +305,45 @@ public class EasyStatusReport {
 
     List<String> checks = new ArrayList<>();
     if (!today.isAfter(LocalDate.of(year, 12, 31)))
-      checks.add(year + "년이 아직 끝나지 않았어요. 12월 31일까지의 거래를 넣으면 숫자가 바뀝니다.");
+      checks.add(year + "년이 아직 끝나지 않았어요. 12월 31일까지의 " + (typed ? "금액으로 다시 적어 주세요." : "거래를 넣으면 숫자가 바뀝니다."));
     if (open.questions > 0) checks.add("장부에 확인할 거래가 " + open.questions + "건 있어요. 먼저 정리하면 숫자가 정확해집니다.");
     if (open.unpostedIncome > 0)
       checks.add("장부 수입에 넣지 않은 입금이 " + open.unpostedIncome + "건, " + won(open.unpostedAmount)
           + " 있어요. 수강료가 빠지지 않았는지 봐 주세요.");
     if (other < 0)
       checks.add("현금영수증 금액이 장부에서 카드·계산서를 뺀 수입보다 " + won(-other) + " 많아요. 장부에 빠진 수입이 있는지 확인해 주세요.");
-    if (academy && !courses.isEmpty() && courseTotal != tuition)
-      checks.add("교습현황 합계가 장부 수강료보다 " + won(Math.abs(courseTotal - tuition))
+    if (academy && !courses.isEmpty() && courseTotal != tuition && !(typed && missing.contains("totals.cardSales")))
+      checks.add("교습현황 합계가 " + (typed ? "적은" : "장부") + " 수강료보다 " + won(Math.abs(courseTotal - tuition))
           + (courseTotal > tuition ? " 많아요." : " 적어요.") + " 할인·환불이나 빠진 달이 있는지 봐 주세요.");
-    if (academy && a.teacherPay != null && a.staffPay != null && a.teacherPay + a.staffPay != salary)
+    if (typed && zero(t.etcIncome) > total) checks.add("수강료가 아닌 수입이 전체 수입보다 많아요. 다시 봐 주세요.");
+    if (!typed && academy && a.teacherPay != null && a.staffPay != null && a.teacherPay + a.staffPay != salary)
       checks.add("적은 급여 합계가 장부의 급여·강사비 " + won(salary) + "와 달라요. 지급명세서와 같은 금액인지 확인해 주세요.");
     if (support > total - tuition)
-      checks.add("고용보험 지원금이 장부의 수강료 외 수입보다 많아요. 지원금이 장부에 들어 있는지 봐 주세요.");
+      checks.add("고용보험 지원금이 " + (typed ? "적은" : "장부의") + " 수강료 외 수입보다 많아요. 지원금이 " + (typed ? "그 안에" : "장부에") + " 들어 있는지 봐 주세요.");
 
-    return new Report(businessId, name, year, due.toString(), ChronoUnit.DAYS.between(today, due), academy,
+    return new Report(businessId, name, year, due.toString(), ChronoUnit.DAYS.between(today, due), academy, typed,
         new Sales(total, invoice, card, cash, other, fromHometax),
         new Evidence(gotInvoice + gotTaxInvoice + gotCard, gotInvoice, gotTaxInvoice, gotCard),
         new Income(total, tuition, support, Math.max(0, total - tuition - support)),
         new Costs(books, ads, a.deposit, rent, carCost, electricCost, otherEvidence),
         courseLines, courseTotal, tuitionMonths, salary, a, missing, checks);
+  }
+
+  /** 적은 합계를 장부 한 줄처럼 바꾼다. 수강료가 아닌 몫은 수강료에서 빼 기타수입으로 옮긴다. */
+  private static List<Line> typedLines(Totals t, Long cash) {
+    String tuition = "INCOME_TUITION";
+    return List.of(new Line(true, tuition, "", "CREDIT_CARD", null, zero(t.cardSales)),
+        new Line(true, tuition, "", "INVOICE", null, zero(t.invoiceSales)),
+        new Line(true, tuition, "", "CASH_RECEIPT", null, zero(cash)),
+        new Line(true, tuition, "", "NONE", null, zero(t.otherSales) - zero(t.etcIncome)),
+        new Line(true, "INCOME_ETC", "", "NONE", null, zero(t.etcIncome)),
+        new Line(false, "EXPENSE_RENT", "", "NONE", null, zero(t.rent)),
+        new Line(false, "EXPENSE_PRINT", "", "NONE", null, zero(t.books)),
+        new Line(false, "EXPENSE_AD", "", "NONE", null, zero(t.ads)));
+  }
+
+  private static long zero(Long n) {
+    return n == null ? 0 : n;
   }
 
   private static void need(List<String> missing, String key, Object value) {

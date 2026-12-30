@@ -35,7 +35,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class PointService {
-  static final int PER_QUESTION = 150;
+  /** 원장 확정 2026-12-30: 미리 만들어 둔 자료는 1문항 100포인트. 우리 학교 예상문제 의뢰 가격은 따로다. */
+  static final int PER_QUESTION = 100;
   /** 원장 확정 2026-12-25: 2026년 고1·고2 다섯 과목 시험지, 과목당 1,500포인트. 같은 시험은 한 번만 준다. */
   static final int EXAM_REWARD = 1_500;
   static final int EXAM_YEAR = 2026;
@@ -470,7 +471,7 @@ public class PointService {
     record(userId, "REFUND", -lots.latePoints(), "REFUND-LATE:" + requestId, "기간 지난 충전 포인트 환불 · " + String.format("%,d", won) + "원", adminId);
   }
 
-  /** 자료 한 개의 분류. {@code price}가 없으면 문항 수 × 150포인트. */
+  /** 자료 한 개의 분류. {@code price}가 없으면 문항 수 × 100포인트. */
   public record Item(String title, int questionCount, Integer price, String audience, String kind, Integer grade, String subject,
       String book, String unit) {}
 

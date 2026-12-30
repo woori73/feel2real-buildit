@@ -56,5 +56,24 @@ test('given 서버 오류 when 읽기 then 이유는 그대로, 나머지는 짧
 
 test('given 묻는 칸 when 묶음과 비교 then 빠진 칸이 없다', () => {
   // given / when / then
-  assert.deepEqual(page.GROUPS.flatMap(g => g[1]).sort(), Object.keys(page.FIELDS).sort());
+  assert.deepEqual(page.groups({ academy: true, typed: true }).flatMap(g => g[1]).sort(), Object.keys(page.FIELDS).sort());
+});
+
+test('given 빈 장부 when 합계를 일부만 적으면 then 안 적은 칸은 0이 아니라 빈칸이고 합계 칸을 묻는다', () => {
+  // given
+  const S = require('../../main/resources/static/js/status_report.js');
+  const r = { academy: true, typed: true, courses: [], missing: ['totals.invoiceSales', 'totals.rent'],
+    answers: { totals: { cardSales: 700 } }, sales: { total: 700, invoice: 0, card: 700, cashReceipt: 0, other: 0, cashFromHometax: true },
+    income: { total: 700, tuition: 700, etc: 0 }, evidence: { total: 0, invoice: 0, taxInvoice: 0, card: 0 },
+    costs: { books: 0, ads: 0, deposit: 0, rent: 0, car: 0, electric: 0, otherEvidence: 0 } };
+  // when
+  const cells = Object.fromEntries(S.sheet(r).flatMap(p => p[1]).map(x => [x[0], x[1]]));
+  // then
+  assert.equal(cells['신용카드 매출'], 700);
+  assert.equal(cells['계산서 발행금액'], null);
+  assert.equal(cells['수입금액'], null);
+  assert.equal(cells['연간임차료'], null);
+  assert.ok(S.groups(r).some(g => g[0] === '한 해 매출'));
+  assert.ok(!S.groups({ academy: false, typed: true }).flatMap(g => g[1]).includes('totals.rent'));
+  assert.ok(!S.groups({ academy: true, typed: false }).flatMap(g => g[1]).includes('totals.cardSales'));
 });

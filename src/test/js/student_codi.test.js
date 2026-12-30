@@ -778,3 +778,25 @@ test('given 숙제에서 찍은 문제의 풀이 when 선생님께 남길 글을
   assert.equal(SC.stuckText('워크북 40쪽', '\n**관계대명사 which** 문제야.\n답은 2번'), '워크북 40쪽 · 관계대명사 which 문제야.');
   assert.equal(SC.stuckText(null, ''), '사진으로 물어본 문제');
 });
+
+test('given 네이버·카카오톡 앱 안 when 앱 첫 화면을 열면 then 설치와 구글 로그인은 바깥 브라우저로 잇는다', () => {
+  // given
+  const naver = 'Mozilla/5.0 (Linux; Android 14) NAVER(inapp; search; 2000; 12.1.0)';
+  const naverIos = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) NAVER(inapp; search; 2000; 12.1.0)';
+  const page = kind => {
+    const form = { hidden: false, addEventListener(name, run) { this.submit = run; } };
+    const win = { location: { origin: 'https://x', pathname: '/teacher' } };
+    SC.googleOutside({ querySelector: () => form }, win, kind);
+    return { form, win };
+  };
+  // when
+  const inside = page('naver-android'), chrome = page('android');
+  inside.form.submit({ preventDefault() {} });
+  // then
+  assert.equal(SC.installKind(naver, false), 'naver-android');
+  assert.equal(SC.installKind(naverIos, false), 'naver-ios');
+  assert.match(SC.installText('naver-ios', false), /Safari로 열기/);
+  assert.match(inside.win.location.href, /^intent:\/\/x\/teacher#Intent;scheme=https;package=com\.android\.chrome;end$/);
+  assert.equal(page('naver-ios').form.hidden, true);
+  assert.equal(chrome.form.submit, undefined);
+});

@@ -1,6 +1,10 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Set;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.SmallBizSupport2027;
 import f2r.tutor_solution.private_tutor_solution_back.domain.points.SchoolOrders;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -65,22 +69,36 @@ public class StudentAppPageController {
   }
 
   /**
-   * 원장용 앱(학생 화면 보기·학생과 이야기). 로그인 전이면 설치 안내를, 설치한 앱(app=1)이면 로그인 창을 보인다
-   * (아이폰은 홈 화면 앱의 로그인이 사파리와 따로다).
+   * 원장용 앱(학생 화면 보기·학생과 이야기). 로그인 전이면 간편 로그인 세 단추와 설치 안내를 보인다
+   * (아이폰은 홈 화면 앱의 로그인이 사파리와 따로라 설치한 앱에서도 같은 화면이 나온다).
    */
   @GetMapping("/teacher")
-  public String teacher(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam(defaultValue = "false") boolean app,
+  public String teacher(@AuthenticationPrincipal AuthenticatedPrincipal p,
       HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "private, no-store");
     boolean teacher = p != null && ("ADMIN".equals(p.role()) || "TUTOR".equals(p.role()));
-    if (p == null && app) return "redirect:/?login=required&returnUrl=%2Fteacher%3Fapp%3D1";
     model.addAttribute("teacher", teacher);
     model.addAttribute("signedIn", p != null);
     model.addAttribute("menu", menu(teacher ? p : null));
+    // 사업장현황신고(2월 10일까지) 준비 철에만 첫 화면에 둔다. 다른 때는 장부의 세무 등급에서 연다.
+    model.addAttribute("reportSeason", Set.of(12, 1, 2).contains(LocalDate.now(ZoneId.of("Asia/Seoul")).getMonthValue()));
+    model.addAttribute("nextSupport", SmallBizSupport2027.next(LocalDate.now(ZoneId.of("Asia/Seoul"))));
+    model.addAttribute("today", LocalDate.now(ZoneId.of("Asia/Seoul")));
     model.addAttribute("news", news.current().orElse(null));
     model.addAttribute("orders", orders != null && p != null && "ADMIN".equals(p.role()) ? orders.waitingCount() : 0);
     model.addAttribute("joining", students != null && teacher && menu(p).owner() ? students.waiting(p) : 0);
     return "student/teacher";
+  }
+
+  /** 2027년 소상공인 대출·지원사업(중기부 공고 정리). 공개 정보라 로그인 없이도 보인다. */
+  @GetMapping("/teacher/support")
+  public String support(Model model) {
+    model.addAttribute("today", LocalDate.now(ZoneId.of("Asia/Seoul")));
+    model.addAttribute("loans", SmallBizSupport2027.loans());
+    model.addAttribute("supports", SmallBizSupport2027.supports());
+    model.addAttribute("loanNotice", SmallBizSupport2027.LOAN_NOTICE);
+    model.addAttribute("supportNotice", SmallBizSupport2027.SUPPORT_NOTICE);
+    return "student/teacher_support";
   }
 
   /** 원장·강사 앱의 출결·수납 화면. 로그인이 풀렸거나 학생 계정이면 앱 첫 화면으로 보낸다. */

@@ -90,7 +90,7 @@ public class GoogleJoinController {
         return session != null && session.getAttribute(RETURN) instanceof String url ? url : null;
     }
 
-    /** 원장님 앱에서 처음 가입하는 사람은 학원 정보와 동의를 받는 원장 가입으로 잇는다. */
+    /** 원장님 앱에서 처음 가입하는 사람은 원장 계정이 된다. */
     static boolean ownerSeat(String returnUrl) {
         return returnUrl != null && returnUrl.matches("/teacher(?:[/?].*)?");
     }

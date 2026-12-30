@@ -421,14 +421,32 @@
       const u = String(ua || '');
       if (standalone) return 'installed';
       if (/KAKAOTALK/i.test(u)) return 'kakao';
+      if (/NAVER\(inapp/i.test(u)) return /iPhone|iPad|iPod|Macintosh/i.test(u) ? 'naver-ios' : 'naver-android';
       if (/iPhone|iPad|iPod/i.test(u) || (/Macintosh/i.test(u) && /Mobile\//i.test(u))) return 'ios';
       return /Android/i.test(u) ? 'android' : 'other';
+    },
+
+    /** 네이버·카카오톡 앱 안에서는 설치와 구글 로그인이 막힌다. 바깥 브라우저로 여는 주소, 길이 없으면 빈 글. */
+    outside(kind, href) {
+      if (kind === 'kakao') return 'kakaotalk://web/openExternal?url=' + encodeURIComponent(href);
+      return kind === 'naver-android' ? 'intent://' + href.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end' : '';
+    },
+
+    /** 앱 첫 화면의 구글 단추: 앱 안 브라우저면 바깥에서 열고, 열 길이 없으면(아이폰 네이버 앱) 단추를 감춘다. */
+    googleOutside(doc, win, kind) {
+      const form = doc.querySelector('[data-app-start] form[action="/auth/google/quick"]');
+      if (!form || !['kakao', 'naver-android', 'naver-ios'].includes(kind)) return;
+      const url = SC.outside(kind, win.location.origin + win.location.pathname);
+      if (!url) { form.hidden = true; return; }
+      form.addEventListener('submit', ev => { ev.preventDefault(); win.location.href = url; });
     },
 
     /** 아이콘 만들기 안내 글. ready = 브라우저가 설치 창을 띄울 준비가 됐는지. */
     installText(kind, ready) {
       if (kind === 'ios') return '사파리의 공유 버튼(□↑, 아이폰은 아래쪽·아이패드는 오른쪽 위) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 직접 눌러야 아이콘이 생겨.';
       if (kind === 'kakao') return '카카오톡 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬·사파리에서 열어 줘.';
+      if (kind === 'naver-android') return '네이버 앱 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬에서 열어 줘.';
+      if (kind === 'naver-ios') return '네이버 앱 안에서는 아이콘을 만들 수 없어. 오른쪽 아래 메뉴에서 「Safari로 열기」를 눌러 줘.';
       if (ready) return '「설치」를 누르면 바탕화면에 아이콘이 생겨. 다음부터는 아이콘만 누르면 돼.';
       return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
     },
@@ -1778,12 +1796,13 @@
     const kind = installKind();
     $('scInstall').hidden = kind === 'installed' || kind === 'other' && !deferredInstall;
     $('scInstallText').textContent = SC.installText(kind, !!deferredInstall);
-    $('scInstallBtn').hidden = !deferredInstall && kind !== 'kakao';
-    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '설치';
+    $('scInstallBtn').hidden = !deferredInstall && !SC.outside(kind, location.href);
+    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : kind === 'naver-android' ? '크롬에서 열기' : '설치';
   }
 
   async function install() {
-    if (installKind() === 'kakao') { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(inviteKey ? location.origin + '/s/' + inviteKey : location.href); return; }
+    const out = SC.outside(installKind(), inviteKey ? location.origin + '/s/' + inviteKey : location.href);
+    if (out) { location.href = out; return; }
     if (!deferredInstall) return;
     const asked = deferredInstall;
     deferredInstall = null;
@@ -2246,7 +2265,7 @@
     } catch (e) {
       if (e.status === 401) {
         // 로그인이 풀린 재원생에게는 전처럼 받은 링크를 안내한다.
-        if (await MemberApp.enter(load)) status('F2R 학원 학생은 ' + SC.LOGIN_LOST);
+        if (await MemberApp.enter(load)) { $('smAcademy').hidden = false; $('smAcademy').textContent = 'F2R 학원 학생은 ' + SC.LOGIN_LOST; SC.googleOutside(document, window, installKind()); }
         return;
       }
       status(e.message, load);

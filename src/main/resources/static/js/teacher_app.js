@@ -186,17 +186,21 @@
   function install() {
     const standalone = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
     const kind = SC.installKind(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), standalone);
+    const out = SC.outside(kind, location.href);
+    SC.googleOutside(document, window, kind);
     let ask = null;
     const show = () => {
       $('taInstall').hidden = kind === 'installed';
       $('taInstallText').textContent = kind === 'ios'
         ? '사파리의 공유 버튼(□↑, 아이폰은 아래쪽·아이패드는 오른쪽 위) → 「홈 화면에 추가」 → 「추가」를 누르고, 새 아이콘으로 열어 로그인해 주세요. 로그인은 한 번만 하면 됩니다.'
-        : kind === 'kakao' ? '카카오톡 안에서는 설치할 수 없어요. 사파리나 크롬에서 이 주소를 열어 주세요.'
+        : out ? '여기서는 설치할 수 없어요. 아래 단추로 인터넷 앱에서 열어 주세요.'
+        : kind === 'naver-ios' ? '네이버 앱에서는 설치할 수 없어요. 오른쪽 아래 메뉴에서 「Safari로 열기」를 눌러 주세요.'
           : ask ? '「설치」를 누르면 바탕화면에 아이콘이 생깁니다.' : '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 주세요.';
-      $('taInstallBtn').hidden = !ask;
+      $('taInstallBtn').hidden = !ask && !out;
+      $('taInstallBtn').textContent = out ? '인터넷 앱에서 열기' : '설치';
     };
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; show(); });
-    $('taInstallBtn').addEventListener('click', () => ask && ask.prompt());
+    $('taInstallBtn').addEventListener('click', () => { if (out) location.href = out; else if (ask) ask.prompt(); });
     show();
   }
 

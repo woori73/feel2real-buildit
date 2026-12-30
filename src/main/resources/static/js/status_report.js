@@ -15,6 +15,19 @@
     employmentSupport: ['고용보험 등 지원금', '원'], deposit: ['임차 보증금', '원'],
     carCost: ['차량 유지비', '원'], electricCost: ['전기료', '원', '관리비에 들어 있으면 고지서의 전기료를 더해 적어요.']
   };
+  // 장부가 비어 있을 때만 받는 한 해 합계
+  Object.assign(FIELDS, {
+    'totals.cardSales': ['신용카드 매출 합계', '원', '홈택스의 신용카드 매출 조회에 나온 한 해 합계예요.'],
+    'totals.invoiceSales': ['계산서 발행 합계', '원', '발행한 적이 없으면 0이에요.'],
+    'totals.otherSales': ['그 밖의 매출 합계', '원', '계좌로 받고 현금영수증을 끊지 않은 수입이에요.'],
+    'totals.etcIncome': ['위 매출 가운데 수강료가 아닌 수입', '원', '지원금이나 교재비가 있으면 그 금액이에요.'],
+    'totals.rent': ['한 해 임차료', '원'], 'totals.books': ['교재 구입비', '원'], 'totals.ads': ['광고비', '원'],
+    'totals.gotTaxInvoice': ['받은 세금계산서 합계', '원'], 'totals.gotInvoice': ['받은 계산서 합계', '원'],
+    'totals.gotCard': ['카드·현금영수증으로 쓴 비용 합계', '원', '사업에 쓴 것만 적어요.']
+  });
+  const TYPED = [['한 해 매출', ['totals.cardSales', 'cashReceiptSales', 'totals.invoiceSales', 'totals.otherSales', 'totals.etcIncome', 'employmentSupport']],
+    ['한 해 비용', ['totals.rent', 'totals.books', 'totals.ads', 'totals.gotTaxInvoice', 'totals.gotInvoice', 'totals.gotCard']]];
+  const ACADEMY_ONLY = ['totals.etcIncome', 'totals.rent', 'totals.books', 'totals.ads'];
   const GROUPS = [['수입', ['cashReceiptSales', 'employmentSupport']],
     ['시설 (12월 31일 기준)', ['roomArea', 'roomCount', 'officeArea', 'deskCount', 'loungeArea', 'busCount', 'courseCount']],
     ['직원', ['teacherCount', 'teacherPay', 'staffCount', 'staffPay']],
@@ -24,6 +37,14 @@
     '합계가 맞는지 보고 직접 제출한 뒤 접수증을 받아 둡니다.'];
   const OTHER_STEPS = [STEPS[0], STEPS[1], STEPS[3], STEPS[4]];
 
+  /** 받을 칸 묶음. 장부가 비어 있으면 매출·비용 합계도 받는다. */
+  function groups(r) {
+    return (r.typed ? TYPED.concat(GROUPS.slice(1)) : GROUPS).map(([title, keys]) => [title, keys.filter(k => r.academy
+      || k === 'cashReceiptSales' || k.startsWith('totals.') && !ACADEMY_ONLY.includes(k))]).filter(g => g[1].length);
+  }
+
+  const answer = (r, key) => key.startsWith('totals.') ? (r.answers.totals || {})[key.slice(7)] : r.answers[key];
+
   function dueText(r) {
     const [y, m, d] = r.due.split('-').map(Number);
     const day = r.daysLeft > 0 ? r.daysLeft + '일 남았어요' : r.daysLeft === 0 ? '오늘까지예요' : '기한이 지났어요';
@@ -32,7 +53,20 @@
 
   /** 서식 순서의 표. 값이 null이면 아직 모르는 칸이다. */
   function sheet(r) {
-    const a = r.answers, s = r.sales, e = r.evidence, c = r.costs, i = r.income;
+    const no = (...keys) => keys.some(k => (r.missing || []).includes(k));
+    const a = r.answers, s = Object.assign({}, r.sales), e = Object.assign({}, r.evidence), c = Object.assign({}, r.costs), i = Object.assign({}, r.income);
+    if (r.typed) { // 아직 적지 않은 합계는 0이 아니라 빈칸으로 둔다
+      if (no('totals.cardSales')) s.card = null;
+      if (no('totals.invoiceSales')) s.invoice = null;
+      if (no('totals.otherSales')) s.other = null;
+      if (no('totals.cardSales', 'totals.invoiceSales', 'totals.otherSales', 'cashReceiptSales')) s.total = i.total = i.tuition = i.etc = null;
+      if (no('totals.etcIncome')) i.tuition = i.etc = null;
+      if (no('totals.gotTaxInvoice')) e.taxInvoice = null;
+      if (no('totals.gotInvoice')) e.invoice = null;
+      if (no('totals.gotCard')) e.card = null;
+      if (no('totals.gotTaxInvoice', 'totals.gotInvoice', 'totals.gotCard')) e.total = c.otherEvidence = null;
+      for (const k of ['rent', 'books', 'ads']) if (no('totals.' + k)) c[k] = null;
+    }
     const parts = [];
     if (r.academy) parts.push(
       ['검토표 1. 기본사항', [['강의실 넓이', a.roomArea, '㎡'], ['강의실 수', a.roomCount, '개'], ['사무실 넓이', a.officeArea, '㎡'],
@@ -78,7 +112,7 @@
     const el = id => doc.getElementById(id);
     const make = (tag, text, cls) => { const n = doc.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
     const url = () => API + '?businessId=' + el('business').value + (year ? '&year=' + year : '');
-    let year = Number(new URLSearchParams(win.location.search).get('year')) || null, turn = 0;
+    let year = Number(new URLSearchParams(win.location.search).get('year')) || null, turn = 0, kept = null;
     const wanted = new URLSearchParams(win.location.search).get('businessId');
     const say = (text, bad) => { el('message').textContent = text; el('message').className = bad ? 'bad' : ''; };
 
@@ -111,21 +145,21 @@
     }
 
     function show(r) {
+      kept = r.answers.totals;
       el('due').textContent = dueText(r);
       el('headline').textContent = headline(r);
-      el('subline').textContent = '수입 ' + num(r.sales.total) + '원을 장부에서 읽었어요.';
+      el('subline').textContent = r.typed ? '장부가 비어 있어요. 아래에 한 해 합계를 적으면 채워 드려요.' : '수입 ' + num(r.sales.total) + '원을 장부에서 읽었어요.';
       el('left').textContent = r.missing.length ? r.missing.length + '칸 남음' : '다 적었어요';
       el('left').className = r.missing.length ? '' : 'done';
       el('ask').open = r.missing.length > 0;
       el('checks').replaceChildren(...r.checks.map(t => make('li', t)));
       el('checkBox').hidden = !r.checks.length;
-      el('fields').replaceChildren(...GROUPS.flatMap(([title, keys]) => {
-        const used = keys.filter(k => r.academy || k === 'cashReceiptSales')
-          .filter(k => !((k === 'carCost' && r.costs.car !== null && r.answers.carCost === null)
+      el('fields').replaceChildren(...groups(r).flatMap(([title, keys]) => {
+        const used = keys.filter(k => !((k === 'carCost' && r.costs.car !== null && r.answers.carCost === null)
             || (k === 'electricCost' && r.costs.electric !== null && r.answers.electricCost === null)));
         if (!used.length) return [];
         const pair = make('div', '', 'pair');
-        pair.append(...used.map(k => field(k, r.answers[k])));
+        pair.append(...used.map(k => field(k, answer(r, k))));
         return [make('h3', title), pair];
       }));
       el('courseBox').hidden = !r.academy;
@@ -153,9 +187,13 @@
     }
 
     function answers() {
-      const out = {};
+      const out = { totals: kept };
       for (const input of el('fields').querySelectorAll('input')) {
-        try { out[input.name] = parse(input.value, FIELDS[input.name][3]); }
+        try {
+          const value = parse(input.value, FIELDS[input.name][3]);
+          if (input.name.startsWith('totals.')) out.totals = Object.assign({}, out.totals, { [input.name.slice(7)]: value });
+          else out[input.name] = value;
+        }
         catch (e) { input.focus(); throw new Error(FIELDS[input.name][0] + ': ' + e.message); }
       }
       if (!el('courseBox').hidden) out.courses = [...el('courses').children].map(box => {
@@ -204,7 +242,7 @@
     })();
   }
 
-  const api = { dueText, sheet, headline, parse, read, FIELDS, GROUPS };
+  const api = { dueText, sheet, headline, parse, read, groups, FIELDS, GROUPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else bind(root, root.document);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -111,8 +111,9 @@ test('given 로그인 전 원장용 첫 화면 when 화면을 보면 then 로그
   const start = html.indexOf('id="taStart" th:unless="${signedIn}"');
   // then
   assert.ok(start > 0 && start < html.indexOf('id="taInstall"'));
-  assert.match(html, /class="na-btn sc-wide" id="taLogin"[^>]*>로그인하고 시작하기</);
-  assert.equal(html.split('id="taLogin"').length, 2);
+  assert.equal(html.split("_app_start :: buttons('/teacher?app=1', 'tutor')").length, 2);
+  const buttons = fs.readFileSync('src/main/resources/templates/fragments/_app_start.html', 'utf8');
+  assert.ok(['네이버로 시작하기', '_kakao_quick :: start', '_google_quick :: start'].every(x => buttons.includes(x)));
   assert.ok(!html.includes('설치하지 않고 로그인'));
 });
 

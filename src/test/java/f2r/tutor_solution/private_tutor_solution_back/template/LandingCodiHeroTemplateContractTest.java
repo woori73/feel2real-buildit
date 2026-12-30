@@ -187,7 +187,7 @@ class LandingCodiHeroTemplateContractTest {
     // then
     assertThat(page.select("main > section").first().id()).isEqualTo("start");
     assertThat(page.select("#start .fr-act a").eachAttr("href")).containsExactly("/teacher", "/student");
-    assertThat(price).contains("학생 앱에서 하루 10번 무료", "10포인트", "50포인트", "100포인트", "1문항 150포인트",
+    assertThat(price).contains("학생 앱에서 하루 10번 무료", "10포인트", "50포인트", "100포인트", "1문항 100포인트",
         "40문항 6,000포인트", "80문항 10,000포인트", "1,500포인트", "1년 동안", "한 달 동안");
     assertThat(page.select("#price a[href=/policies/refunds]")).hasSize(1);
   }
@@ -225,8 +225,8 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(read("static/js/f2r_home_town.js")).contains("'#high'", "'#high-plan'");
     assertThat(high.select(".fh-set h3").eachText()).containsExactly("해설지", "워크북", "변형문제");
     assertThat(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\"")).isNotNegative();
-    assertThat(high.text()).contains("1~3강 무료", "지문 하나에 200포인트", "1강 500포인트", "1문항 150포인트", "EBS가 만들거나 확인한 자료가 아닙니다");
-    assertThat(page.select("#price").text()).contains("1문항 150포인트", "지문 하나에 200포인트", "1강 500포인트");
+    assertThat(high.text()).contains("1~3강 무료", "지문 하나에 200포인트", "1강 500포인트", "1문항 100포인트", "EBS가 만들거나 확인한 자료가 아닙니다");
+    assertThat(page.select("#price").text()).contains("1문항 100포인트", "지문 하나에 200포인트", "1강 500포인트");
     var sample = Jsoup.parse(read("templates/public/study/high.html"));
     assertThat(high.select(".fh-look").eachAttr("href")).allSatisfy(h -> assertThat(sample.select(h.substring(h.indexOf('#')))).hasSize(1));
     assertThat(sample.select("img[src^=/images/high/]").eachAttr("src")).hasSize(9)
