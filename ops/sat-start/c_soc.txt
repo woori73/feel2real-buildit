@@ -9,8 +9,8 @@ T weather|날씨|오늘의 비, 바람
 T direct|곧바로 비치는|수직에 가까운 햇빛
 T spread|퍼지다|넓은 땅에 퍼지다
 T region|지역|열대 지역
-S Latitude tells how far a place is from the equator.|위도는 어떤 곳이 적도에서 얼마나 떨어져 있는지 알려 준다.
-S In regions near the equator, sunlight is direct, so the climate is hot.|적도에 가까운 지역에서는 햇빛이 곧바로 비쳐서 기후가 덥다.
+S Latitude tells how far north or south of the equator a place is.|위도는 어떤 곳이 적도에서 북쪽이나 남쪽으로 얼마나 떨어져 있는지 알려 준다.
+S In regions near the equator, sunlight is direct, so the climate is usually hot.|적도에 가까운 지역에서는 햇빛이 곧바로 비쳐서 기후가 대체로 덥다.
 S Near the poles, the same sunlight spreads over a larger area, so the climate is cold.|극 가까이에서는 같은 햇빛이 더 넓은 땅에 퍼져서 기후가 춥다.
 S Weather can change in an hour, but climate is the pattern of weather over many years.|날씨는 한 시간 만에도 바뀔 수 있지만, 기후는 여러 해에 걸친 날씨의 모습이다.
 Q 낱말|climate의 뜻은?
@@ -48,16 +48,16 @@ X City|Latitude|Average temperature
 X A|2° N|27°C
 X B|35° N|15°C
 X C|65° N|1°C
-+ Cities farther from the equator are colder.|위도가 2, 35, 65로 커질수록 기온이 27, 15, 1로 낮아진다.
-- Cities farther from the equator are hotter.|표와 반대이다.
++ Of the three, the cities farther from the equator are colder.|위도가 2, 35, 65로 커질수록 기온이 27, 15, 1로 낮아진다.
+- Of the three, the cities farther from the equator are hotter.|표와 반대이다.
 - Latitude and temperature are not related.|위도가 커질 때마다 기온이 낮아진다.
 - City C is closer to the equator than City A.|2도가 65도보다 적도에 가깝다.
-Q 시험 모양|Quito is a city very close to the equator, but it is cool all year. Which fact would best explain this?|키토는 적도에 아주 가까운 도시이지만 한 해 내내 서늘하다. 이것을 가장 잘 설명하는 사실은?
-+ The city is about 2,800 meters above the sea.|높은 곳일수록 기온이 낮다. 기후는 위도만으로 정해지지 않는다.
+Q 시험 모양|Air is usually cooler in high places. Quito is a city very close to the equator, but it is cool all year. Which fact would best explain this?|높은 곳의 공기는 대체로 더 서늘하다. 키토는 적도에 아주 가까운 도시이지만 한 해 내내 서늘하다. 이것을 가장 잘 설명하는 사실은?
++ The city is about 2,850 meters above sea level.|아주 높은 곳에 있어 서늘하다. 기후는 위도만으로 정해지지 않는다.
 - The city gets very direct sunlight all year.|햇빛이 곧바로 비치면 더 더워야 한다.
 - The city has a very low latitude.|위도가 낮으면 더 더워야 한다.
 - The city has many visitors every summer.|사람 수는 기온을 설명하지 못한다.
-V 적도 가까이의 기후를 영어로 말해 보자.|Near the ____, the climate is ____.|Near the equator, the climate is hot.
+V 적도 가까이의 기후를 영어로 말해 보자.|Near the ____, the climate is usually ____.|Near the equator, the climate is usually hot.
 K 고등학교 통합사회와 세계시민과 지리, 그다음 iBT의 지리 글로 이어진다.
 # 18|사회|세계화와 지역|Trade and Regions
 R 세계화로 물건과 사람과 정보가 나라 사이를 쉽게 오간다.
@@ -74,7 +74,7 @@ S Countries trade goods with one another.|나라들은 서로 상품을 거래�
 S They export what they make well and import what they need.|잘 만드는 것을 수출하고 필요한 것을 수입한다.
 S Small regions can join the global market, too.|작은 지역도 세계 시장에 들어갈 수 있다.
 S For example, a town famous for green tea may sell its tea abroad.|예를 들어 녹차로 이름난 마을은 차를 외국에 팔 수 있다.
-S Its local name helps the tea compete with other brands.|그 지역의 이름은 그 차가 다른 상표와 경쟁하는 데 도움이 된다.
+S The town’s name helps its tea compete with other teas.|그 마을의 이름은 그 차가 다른 차와 경쟁하는 데 도움이 된다.
 Q 낱말|import의 뜻은?
 + 수입하다|im-은 「안으로」라는 뜻이다.
 - 수출하다|수출하다는 export이다. ex-는 「밖으로」라는 뜻이다.
@@ -95,8 +95,8 @@ Q 글 이해|Why does the writer mention green tea?|글쓴이는 왜 녹차 이�
 - to explain how to make good green tea at home|만드는 법은 나오지 않는다.
 - to show that tea is better than coffee|커피와 견주지 않았다.
 - to say that small towns should not trade|글의 생각과 반대이다.
-Q 글 이해|What helps the tea compete with other brands?|그 차가 다른 상표와 경쟁하는 데 도움이 되는 것은?
-+ its local name|마지막 문장에 나온다.
+Q 글 이해|What helps the tea compete with other teas?|그 차가 다른 차와 경쟁하는 데 도움이 되는 것은?
++ the town’s name|마지막 문장에 나온다.
 - its low price|값 이야기는 글에 없다.
 - its large size|크기 이야기는 글에 없다.
 - its bright color|색 이야기는 글에 없다.
@@ -114,7 +114,7 @@ X Q|fruit|cars
 - Country Q exports both cars and fruit.|Q는 과일만 판다.
 - Neither country imports any goods.|둘 다 상대에게서 산다.
 Q 시험 모양|A writer claims that a local festival can help a region’s economy. Which finding, if true, would most directly support this claim?|글쓴이는 지역 축제가 그 지역의 경제에 도움이 될 수 있다고 주장한다. 사실이라면 이 주장을 가장 잘 뒷받침하는 것은?
-+ Local shops earned twice as much during the festival.|가게가 번 돈이 늘었다는 것은 경제에 도움이 되었다는 근거이다.
++ Local shops earned twice as much in the festival week as the week before.|축제가 열린 주에 번 돈이 바로 앞 주의 두 배라는 것은 축제가 경제에 도움이 되었다는 근거이다.
 - The festival began more than thirty years ago.|오래되었다는 것은 경제에 도움이 된다는 근거가 아니다.
 - Many people in the region enjoy music.|좋아하는 것과 경제는 다른 이야기이다.
 - The festival takes place in the spring.|열리는 때는 근거가 되지 않는다.
@@ -122,10 +122,10 @@ V 우리나라가 반도체를 다른 나라에 파는 것을 영어로 말해 �
 K 중3 무역과 환율, 그다음 AP Macroeconomics의 6단원(개방 경제)으로 이어진다.
 # 19|사회|인권과 기본권|Rights and Freedoms
 R 인권은 사람이라면 누구나 태어나면서부터 가지는 권리이다.
-R 헌법은 자유권, 평등권 같은 기본권을 보장한다. 기본권은 필요한 경우에 법률로 제한할 수 있다.
+R 헌법은 자유권, 평등권 같은 기본권을 보장한다. 기본권은 국가 안전, 질서 유지, 공공의 이익을 위해 꼭 필요할 때만 법률로 제한할 수 있다.
 T right|권리|투표할 권리
 T freedom|자유|말할 자유
-T equality|평등|똑같이 대하기
+T equality|평등|합리적인 이유 없이 차별하지 않기
 T constitution|헌법|가장 높은 법
 T protect|보호하다|권리를 지키다
 T law|법|헌법 아래의 법률
@@ -161,17 +161,17 @@ Q 글 이해|Which one is an example of limiting a right?|권리를 제한하는
 - a free lunch for all students|무엇을 주는 것이지 제한하는 것이 아니다.
 - a new park in the city|제한하는 것이 아니다.
 - a law that lets all adults vote|권리를 지켜 주는 법이다.
-Q 글 이해|The word “However” shows that the third sentence|However는 셋째 문장이 어떻다는 것을 보여 주나?
-+ adds a point that goes the other way.|권리를 보호한다고 한 뒤, 자유에도 한계가 있다는 말로 방향을 바꾼다.
-- repeats the second sentence.|같은 말을 되풀이하지 않는다.
-- gives an example of a constitution.|예를 들 때는 For example을 쓴다.
-- tells the result of the second sentence.|결과를 말할 때는 So를 쓴다.
-Q 시험 모양|A city wants to close a street for a peaceful march. Some drivers complain that they will have to take a longer road. A city official writes, “A short delay is a fair price for letting people be heard.” The official believes that|도시가 평화로운 행진을 위해 길 하나를 막으려 한다. 어떤 운전자들은 더 먼 길로 돌아가야 한다고 불평한다. 한 공무원은 「잠깐 늦어지는 것은 사람들이 목소리를 낼 수 있게 하는 대가로 알맞다」고 썼다. 이 공무원의 생각은?
-+ the right to speak out matters more than a delay.|잠깐의 불편보다 목소리를 낼 권리를 앞에 두었다.
-- drivers have no rights in the city.|운전자에게 권리가 없다는 말은 하지 않았다.
-- the march should be moved to another city.|행진을 할 수 있게 하자는 쪽이다.
-- streets should be closed every day.|이번 행진 이야기이다. 날마다라는 말은 없다.
-Q 시험 모양|Which choice best states the main idea of the text?|글의 중심 생각을 가장 잘 말한 것은?
+Q 글 이해|What does the word “However” introduce in the third sentence?|셋째 문장에서 However가 이끄는 것은?
++ a limit on how people use their freedom|권리를 보호한다고 한 뒤, 자유를 누릴 때 지켜야 할 한계를 말한다.
+- the same idea as in the second sentence|같은 말을 되풀이하지 않는다.
+- an example of a constitution|예를 들 때는 For example을 쓴다.
+- a result of the second sentence|결과를 말할 때는 So를 쓴다.
+Q 시험 모양|A city wants to close a street for a peaceful march. Some drivers complain that they will have to take a longer route. A city official writes, “A short delay is a fair price for letting people be heard.” Which choice best describes the official’s view?|도시가 평화로운 행진을 위해 길 하나를 막으려 한다. 어떤 운전자들은 더 먼 길로 돌아가야 한다고 불평한다. 한 공무원은 「잠깐 늦어지는 것은 사람들이 목소리를 낼 수 있게 하는 대가로 알맞다」고 썼다. 이 공무원의 생각을 가장 잘 설명한 것은?
++ A short delay is acceptable so that people can speak out.|잠깐의 불편보다 목소리를 낼 권리를 앞에 두었다.
+- Drivers have no rights in the city.|운전자에게 권리가 없다는 말은 하지 않았다.
+- The march should be moved to another city.|행진을 할 수 있게 하자는 쪽이다.
+- Streets should be closed every day.|이번 행진 이야기이다. 날마다라는 말은 없다.
+Q 시험 모양|Which choice best states the main idea of the passage about basic rights?|기본권을 설명한 글의 중심 생각을 가장 잘 말한 것은?
 + People have basic rights, but these rights can have limits.|앞부분의 권리와 뒷부분의 제한을 모두 담았다.
 - Drivers must follow the speed limit at all times.|예로 나온 세부 내용이다.
 - Laws always take away people’s freedom.|sometimes를 always로 바꾸었다. 보호한다는 앞부분도 빠졌다.
@@ -180,7 +180,7 @@ V 모든 사람이 가지는 것을 영어로 말해 보자.|Every person has ba
 K 고1 통합사회2의 인권 보장과 헌법, 그다음 SAT 읽기의 역사·사회 글로 이어진다.
 # 20|사회|법과 재판|Law and Courts
 R 민사 재판은 개인 사이의 다툼을, 형사 재판은 범죄를 다룬다.
-R 판사는 증거와 법에 따라 판결하며, 한 사건을 세 번까지 재판받을 수 있는 제도를 두고 있다.
+R 판사는 증거와 법에 따라 판결하며, 원칙적으로 한 사건을 세 번까지 재판받을 수 있는 제도를 두고 있다.
 T court|법원, 법정|재판하는 곳
 T judge|판사|판결하는 사람
 T trial|재판|법정에서 다투는 일
@@ -189,11 +189,11 @@ T crime|범죄|도둑질
 T decide|판단하다, 정하다|판결하다
 T guilty|유죄인|죄가 있는
 T appeal|상소하다|다시 재판해 달라고 하기
-S A court can help with serious problems.|법원은 심각한 문제를 푸는 데 도움을 줄 수 있다.
+S A court can help solve problems.|법원은 문제를 푸는 데 도움을 줄 수 있다.
 S Some trials are about crimes, and others are about disagreements over money.|어떤 재판은 범죄를 다루고, 어떤 재판은 돈을 두고 생긴 다툼을 다룬다.
-S In a trial, each side shows evidence, such as photos or records.|재판에서는 양쪽이 사진이나 기록 같은 증거를 내놓는다.
+S In a trial, each side can show evidence, such as photos or records.|재판에서 양쪽은 사진이나 기록 같은 증거를 내놓을 수 있다.
 S The judge listens to both sides and decides according to the law, not feelings.|판사는 양쪽의 말을 듣고, 감정이 아니라 법에 따라 판단한다.
-S A side that thinks the decision is wrong can appeal to a higher court.|판결이 잘못되었다고 생각하는 쪽은 더 높은 법원에 상소할 수 있다.
+S A side that thinks the decision is wrong may be able to appeal to a higher court.|판결이 잘못되었다고 생각하는 쪽은 더 높은 법원에 상소할 수 있는 경우가 있다.
 Q 낱말|evidence의 뜻은?
 + 증거|주장이 맞다는 것을 보여 주는 자료이다. SAT 읽기에서는 「근거」라는 뜻으로 나온다.
 - 재판|재판은 trial이다.
@@ -204,17 +204,17 @@ Q 낱말|이 글에서 court의 뜻은?
 - 운동장|a tennis court처럼 경기장이라는 뜻도 있지만 여기서는 아니다.
 - 궁전|왕이 사는 곳이라는 뜻도 있지만 여기서는 아니다.
 - 증거|증거는 evidence이다.
-Q 글 이해|What does each side do in a trial?|재판에서 양쪽은 무엇을 하나?
-+ It shows evidence.|셋째 문장에 나온다.
-- It chooses the law.|법을 고른다는 말은 없다.
-- It makes the final decision.|판단하는 사람은 판사이다.
-- It takes photos of the judge.|사진은 증거의 예로 나왔다.
+Q 글 이해|What can each side do in a trial?|재판에서 양쪽은 무엇을 할 수 있나?
++ It can show evidence.|셋째 문장에 나온다.
+- It can choose the law.|법을 고른다는 말은 없다.
+- It can make the final decision.|판단하는 사람은 판사이다.
+- It can take photos of the judge.|사진은 증거의 예로 나왔다.
 Q 글 이해|How should a judge decide?|판사는 어떻게 판단해야 하나?
 + by following the law|넷째 문장에 나온다.
 - by following feelings|not feelings라고 했다.
 - by listening to only one side|양쪽의 말을 듣는다고 했다.
 - by asking people on the street|글에 없는 말이다.
-Q 글 이해|What can a side do if it thinks the decision is wrong?|판결이 잘못되었다고 생각하면 무엇을 할 수 있나?
+Q 글 이해|What may a side be able to do if it thinks the decision is wrong?|판결이 잘못되었다고 생각하면 무엇을 할 수 있는 경우가 있나?
 + ask a higher court to look at the case again|appeal to a higher court와 같은 말이다.
 - choose a new law for the case|법을 고른다는 말은 없다.
 - decide the case without a judge|판사 없이 정한다는 말은 없다.
@@ -229,10 +229,10 @@ Q 시험 모양|Mr. Han says that his neighbor’s dog broke his fence on Sunday
 - a photo from last year of the dog playing in a nearby park|때와 장소가 다르다.
 - a letter that says Mr. Han does not like his neighbor’s dog|개를 싫어한다는 것은 부순 증거가 아니다.
 - a receipt that shows the price Mr. Han paid for the fence|울타리 값만 알려 준다.
-Q 시험 모양|A student writes, “Two people argued about money, so the court decided that one of them was guilty of a crime.” What is the problem with this sentence?|한 학생이 「두 사람이 돈 때문에 다투었으므로 법원은 한 사람에게 범죄로 유죄 판결을 내렸다」라고 썼다. 이 문장의 문제는?
-+ It treats a disagreement about money as a crime.|개인 사이의 돈 다툼은 민사 재판에서 다룬다. guilty는 범죄를 다루는 형사 재판에서 쓰는 말이다.
+Q 시험 모양|A student writes, “Two people argued about money, so the court decided that one of them was guilty of a crime.” Which choice best describes the problem with the student’s reasoning?|한 학생이 「두 사람이 돈 때문에 다투었으므로 법원은 한 사람에게 범죄로 유죄 판결을 내렸다」라고 썼다. 이 학생의 생각에서 무엇이 문제인지 가장 잘 설명한 것은?
++ It assumes that a disagreement alone proves a crime.|돈을 두고 다투었다는 사실만으로 범죄가 되지는 않는다. 개인 사이의 다툼은 민사 재판에서 다루고, 사기처럼 따로 범죄가 있을 때 형사 재판을 한다.
 - It says that a court can make decisions.|법원은 판단하는 곳이므로 문제가 아니다.
 - It says that two people can argue.|사람들이 다투는 것은 이상하지 않다.
 - It does not tell us the names of the people.|이름이 없는 것은 잘못이 아니다.
-V 재판에서 양쪽이 하는 일을 영어로 말해 보자.|In a trial, each side shows ____.|In a trial, each side shows evidence.
+V 재판에서 양쪽이 하는 일을 영어로 말해 보자.|In a trial, each side can show ____.|In a trial, each side can show evidence.
 K 고1 통합사회2의 인권 보장과 헌법, 그다음 AP English Language에서 주장과 근거(evidence)를 살피는 일로 이어진다.
