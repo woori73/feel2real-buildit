@@ -158,7 +158,7 @@
       }).join('') + '</section>' + back;
       put(h);
     }
-    put(back + '<h1>내 단계 찾기</h1><section><ul class="st-ul"><li>영어 글 3문항과 수학 2문항이 한 단계입니다.</li><li>한 단계에서 4문항 넘게 맞히면 다음 단계로 이어지고, 그러지 못하면 그 단계에서 시작합니다.</li><li>모르는 문항은 찍지 말고 「아직 모르겠습니다」를 누르세요.</li><li>사전은 쓰지 않습니다. 시간은 재지 않습니다.</li></ul><button type="button" class="btn btn-primary" id="st-go">시작</button></section>');
+    put(back + '<h1>내 단계 찾기</h1><section><ul class="st-ul"><li>영어 글 3문항과 수학 2문항이 한 단계입니다.</li><li>한 단계에서 4문항 이상 맞히면 다음 단계로 이어지고, 그러지 못하면 그 단계에서 시작합니다.</li><li>모르는 문항은 찍지 말고 「아직 모르겠습니다」를 누르세요.</li><li>사전은 쓰지 않습니다. 시간은 재지 않습니다.</li></ul><button type="button" class="btn btn-primary" id="st-go">시작</button></section>');
     document.getElementById('st-go').onclick = function () { show(0, 0); };
   }
 
