@@ -1031,15 +1031,16 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
-  @DisplayName("given TOEIC 세트 7개, when 정답 키로 제출하면 영역 495(1회분 합계 990·독해 세트 495)와 TOEIC 안내 문구, 밴드는 없다")
+  @DisplayName("given TOEIC 세트 8개, when 정답 키로 제출하면 영역 495(1회분 합계 990·독해 세트와 듣기 세트 495)와 TOEIC 안내 문구, 밴드는 없다")
   void toeicSets_allCorrect() throws Exception {
-    // given — kind=TOEIC 목록에 이 세트 7개가 있고(세트가 더 늘어도 된다) 문항 수는 1회분 200(듣기 100 + 읽기 100, V1135에서 Part 1 6문항 추가), 독해 세트 100
+    // given — kind=TOEIC 목록에 이 세트 8개가 있고(세트가 더 늘어도 된다) 문항 수는 1회분 200(듣기 100 + 읽기 100, V1135에서 Part 1 6문항 추가), 독해·듣기 세트 100
     List<String> codes = new ArrayList<>();
     json(mockMvc.perform(get(API + "/exams").param("kind", "TOEIC").cookie(full(OWNER_ID))).andReturn())
         .forEach(e -> codes.add(e.get("examCode").asText()));
     Map<String, int[]> expected = Map.of( // {문항 수, 합계 만점}
         "TP-TOEIC-FULL-01", new int[] {200, 990}, "TP-TOEIC-RC-01", new int[] {100, 495}, "TP-TOEIC-RC-02", new int[] {100, 495},
-        "TP-TOEIC-RC-03", new int[] {100, 495}, "TP-TOEIC-RC-04", new int[] {100, 495}, "TP-TOEIC-RC-05", new int[] {100, 495}, "TP-TOEIC-RC-06", new int[] {100, 495});
+        "TP-TOEIC-RC-03", new int[] {100, 495}, "TP-TOEIC-RC-04", new int[] {100, 495}, "TP-TOEIC-RC-05", new int[] {100, 495}, "TP-TOEIC-RC-06", new int[] {100, 495},
+        "TP-TOEIC-LC-01", new int[] {100, 495});
     assertThat(codes).containsAll(expected.keySet());
     for (String code : expected.keySet()) {
       JsonNode view = json(mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
@@ -1068,14 +1069,14 @@ class TestPrepFlowMySqlIntegrationTest {
       });
       // 점수표의 영역 순서는 실제 시험처럼 듣기 → 읽기
       assertThat(card.get("sections").get(0).get("section").asText()).as(code)
-          .isEqualTo(expected.get(code)[0] == 200 ? "LISTENING" : "READING");
+          .isEqualTo(code.contains("-RC-") ? "READING" : "LISTENING");
     }
   }
 
   @Test
-  @DisplayName("given TOEIC 듣기 100문항(1회 V1347), when 문항을 조회하면 대본 해석·어휘와 근거 문장, 오답마다 이유를 갖추고 그림 파일이 있다")
+  @DisplayName("given TOEIC 듣기 100문항(1회 V1347·듣기 세트 1 V1348), when 문항을 조회하면 대본 해석·어휘와 근거 문장, 오답마다 이유를 갖추고 그림 파일이 있다")
   void toeicListening_scriptHelpAndEvidence() throws Exception {
-    for (String code : List.of("TP-TOEIC-FULL-01")) {
+    for (String code : List.of("TP-TOEIC-FULL-01", "TP-TOEIC-LC-01")) {
       // given / when
       List<Map<String, Object>> rows = jdbc.queryForList(
           "SELECT q.order_no, q.task_type, q.body_text, q.choices_json, q.answer_key, q.explanation, q.ko_help_json FROM tp_questions q"
