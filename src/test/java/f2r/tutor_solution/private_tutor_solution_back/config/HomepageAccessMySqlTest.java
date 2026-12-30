@@ -211,6 +211,7 @@ class HomepageAccessMySqlTest {
       if (checked.contains(destination) || LOGIN_LINKS.contains(destination)
           || destination.startsWith("/wiki/high-math/")
           || destination.startsWith("/wiki/high-zero/")
+          || destination.startsWith("/wiki/high-summary/")
           || destination.startsWith("/wiki/high-english/")) continue; // 고3 수학 둘째 단원, 처음부터 수학 2회부터, 수능특강 영어 영상은 로그인 회원이 받는다
       URI uri = URI.create(URI.create(destination).toASCIIString());
       var response = mvc.perform(get(uri).accept(MediaType.TEXT_HTML)).andReturn().getResponse();
@@ -274,7 +275,7 @@ class HomepageAccessMySqlTest {
     assertThat(publicLinks).contains("/student", "/teacher", "/naesintest", "/testprep", "/codi/consult",
         "/policies/terms", "/policies/privacy").doesNotContain("/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
-      verify(path, null, path.startsWith("/wiki/high-english/")
+      verify(path, null, path.startsWith("/wiki/high-english/") || path.startsWith("/wiki/high-summary/")
           || Set.of("/mcp/connections", "/wiki/weekly/1-1/question.pdf", "/points").contains(path) ? 302 : 200);
     }
     var privateLinks = document.select("[data-account-roles]");
