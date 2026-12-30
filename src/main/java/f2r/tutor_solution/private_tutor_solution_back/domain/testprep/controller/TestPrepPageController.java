@@ -68,6 +68,14 @@ public class TestPrepPageController {
     return "testprep/sat";
   }
 
+  /** SAT·AP 「처음부터」 — 단계 찾기 15문항, 1단계 24차시, 중1 수학 용어 70개. 자료는 정적 파일이다. */
+  @GetMapping("/testprep/sat/start")
+  public String satStart(Model model) {
+    model.addAttribute("pageActive", "sat");
+    model.addAttribute("ssoLoginUrl", SSO_LOGIN);
+    return "testprep/start";
+  }
+
   /** Digital SAT 시험 화면(전체 화면형). TESTPREP 상단 메뉴 없이 시험 도구만 보인다. */
   @GetMapping("/testprep/sat/run")
   public String satRun(Model model) {

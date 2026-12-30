@@ -513,8 +513,8 @@ public class SecurityConfig {
             .permitAll()
             .requestMatchers("/api/exam-insight/**")
             .hasAnyRole("STUDENT", "TUTOR", "ADMIN")
-            // TESTPREP 첫 페이지(/testprep)와 SAT·AP 첫 화면(/testprep/sat, 시험 정보)은 비회원 공개. ⚠ 아래 /testprep/** 규칙보다 먼저 와야 한다.
-            .requestMatchers("/testprep", "/testprep/sat")
+            // TESTPREP 첫 페이지(/testprep)와 SAT·AP 첫 화면(/testprep/sat, 시험 정보), 처음부터(/testprep/sat/start)는 비회원 공개. ⚠ 아래 /testprep/** 규칙보다 먼저 와야 한다.
+            .requestMatchers("/testprep", "/testprep/sat", "/testprep/sat/start")
             .permitAll()
             // TESTPREP 하위 화면 SSR(시험·응시·성적·오답·학습)은 로그인 회원 전용(catch-all permitAll보다 위에서 닫는다).
             // JSON API는 이미 아래 /api/** 인증 규칙으로 막혀 있고, 페이지 정적 자산(/css,/js)은 별도 permitAll.

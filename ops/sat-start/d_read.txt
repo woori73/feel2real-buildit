@@ -1,0 +1,174 @@
+# 22|읽기|추론하며 읽기|Making Inferences
+R 추론은 글에 직접 나오지 않은 내용을 글의 단서와 내 지식으로 미루어 아는 것이다.
+R 추론에는 근거가 있어야 한다. 글의 어느 말에서 나왔는지 짚을 수 있어야 한다.
+T infer|추론하다|단서로 미루어 알다
+T clue|단서|젖은 우산
+T suggest|넌지시 알려 주다|직접 말하지 않고 보여 주다
+T probably|아마|~일 것이다
+T notice|알아차리다|눈에 띄다
+T guess|어림짐작|근거 없이 맞히기
+T based on|~을 바탕으로|글을 바탕으로
+S When Minji came home, a wet umbrella stood by the door.|민지가 집에 오니 문 옆에 젖은 우산이 서 있었다.
+S Two cups of tea were on the table, and both were still warm.|탁자 위에는 차가 두 잔 있었고, 둘 다 아직 따뜻했다.
+S From the kitchen came a laugh she knew well.|부엌에서 민지가 잘 아는 웃음소리가 들렸다.
+S “Grandma!” she shouted, and she dropped her bag and ran.|「할머니!」 민지는 외치며 가방을 떨어뜨리고 달려갔다.
+S What can you infer?|무엇을 추론할 수 있나?
+Q 낱말|infer의 뜻은?
++ 추론하다|글의 단서로 미루어 아는 것이다.
+- 외치다|외치다는 shout이다.
+- 떨어뜨리다|떨어뜨리다는 drop이다.
+- 베끼다|베끼다는 copy이다.
+Q 낱말|「단서」를 영어로 하면?
++ clue|젖은 우산처럼 무엇을 짐작하게 하는 것이다.
+- guess|근거 없이 어림짐작하는 것이다.
+- table|탁자이다.
+- notice|알아차린다는 말이다.
+Q 글 이해|What can you infer about the weather that day?|그날의 날씨에 대해 추론할 수 있는 것은?
++ It had rained.|젖은 우산이 단서이다.
+- It was very windy.|바람의 단서는 없다.
+- It was hot and dry.|우산이 젖어 있었다.
+- It had snowed all week.|한 주 내내 눈이 왔다는 단서는 없다.
+Q 글 이해|Which clue shows that the tea was made a short time ago?|차를 끓인 지 얼마 되지 않았다는 단서는?
++ The cups were still warm.|시간이 많이 지났다면 식었을 것이다.
+- There were two cups.|몇 사람인지 알려 주는 단서이다.
+- The umbrella was by the door.|날씨를 알려 주는 단서이다.
+- Minji dropped her bag.|민지의 마음을 알려 주는 단서이다.
+Q 글 이해|How does Minji feel at the end?|마지막에 민지의 마음은?
++ happy and excited|외치고, 가방을 떨어뜨리고, 달려갔다.
+- angry and tired|화가 났다는 단서는 없다.
+- afraid and lost|잘 아는 웃음소리라고 했다.
+- bored and sleepy|달려간 모습과 맞지 않는다.
+Q 글 이해|How did Minji know who was in the kitchen?|민지는 부엌에 누가 있는지 어떻게 알았나?
++ She knew the laugh.|셋째 문장에 나온다.
+- She saw a photo.|사진은 글에 없다.
+- She read a letter.|편지는 글에 없다.
+- She asked a neighbor.|이웃은 글에 없다.
+Q 시험 모양|Minji had not seen her grandmother since New Year’s Day. Based on this and the text, what is most likely true about her grandmother?|민지는 설날 뒤로 할머니를 보지 못했다. 이 사실과 글을 바탕으로 볼 때 할머니에 대해 맞을 가능성이 가장 큰 것은?
++ She does not live in Minji’s house.|함께 산다면 설날 뒤로 한 번도 보지 못했을 가능성이 작다.
+- She came to teach Minji to cook.|부엌에 계셨다는 것만으로 요리를 가르친다고 할 수 없다.
+- She forgot to bring an umbrella.|젖은 우산이 문 옆에 있었다.
+- She was drinking tea alone.|잔이 두 개였다.
+Q 시험 모양|“Jun put down his pencil and smiled. Around him, other students were still writing quickly. This suggests that Jun ______” Which choice most logically completes the text?|「준은 연필을 내려놓고 웃었다. 둘레에서는 다른 학생들이 아직 바쁘게 쓰고 있었다. 이것으로 보아 준은 ______.」 빈칸에 가장 알맞은 것은?
++ had finished before the others.|연필을 내려놓고 웃었고, 다른 학생들은 아직 쓰고 있었다.
+- did not know any of the answers.|웃었다는 단서와 맞지 않는다.
+- was the last student to finish.|다른 학생들이 아직 쓰고 있었다.
+- was the teacher of the class.|other students라고 했으므로 준도 학생이다.
+V 젖은 우산으로 추론한 것을 영어로 말해 보자.|The umbrella is wet, so it probably ____.|The umbrella is wet, so it probably rained.
+K 수능 영어의 빈칸 추론, 그다음 SAT의 Inferences로 이어진다.
+# 23|읽기|낱말의 짜임|Word Parts
+R 낱말(단어)은 어근과 접사로 나눌 수 있다. 「풋사과」는 접두사 「풋」과 어근 「사과」로 이루어졌다.
+R 접두사는 어근 앞에, 접미사는 어근 뒤에 붙는다.
+T word part|낱말의 조각|re-, port, -er
+T root|어근|port(나르다)
+T prefix|접두사|re-(다시)
+T suffix|접미사|-ful(가득한)
+T add|더하다, 붙이다|un- + happy
+T carry|나르다|port의 뜻
+T meaning|뜻|낱말의 뜻
+T unfamiliar|낯선|처음 보는
+S Many English words are made of parts.|많은 영어 낱말은 조각으로 이루어져 있다.
+S The root carries the main meaning.|어근에는 중심 뜻이 담겨 있다.
+S A prefix goes before the root, and a suffix goes after it.|접두사는 어근 앞에, 접미사는 어근 뒤에 온다.
+S For example, “port” means “carry.”|예를 들어 port는 「나르다」라는 뜻이다.
+S The prefix “im-” can mean “in,” so “import” means “to bring in.”|접두사 im-은 「안으로」라는 뜻이 될 수 있어서, import는 「들여오다」라는 뜻이다.
+S Knowing parts helps you with unfamiliar words.|조각을 알면 낯선 낱말을 만났을 때 도움이 된다.
+Q 낱말|prefix의 뜻은?
++ 접두사|pre-는 「앞」이라는 뜻이다.
+- 접미사|접미사는 suffix이다.
+- 어근|어근은 root이다.
+- 문장|문장은 sentence이다.
+Q 낱말|이 글에서 root의 뜻은?
++ 어근|낱말의 중심 뜻을 담은 조각이다.
+- 나무뿌리|나무뿌리도 root이지만, 이 글은 낱말 이야기이다.
+- 길|길은 route이다. 철자가 비슷하다.
+- 접미사|접미사는 suffix이다.
+Q 글 이해|Where does a suffix go?|접미사는 어디에 오나?
++ after the root|셋째 문장에 나온다.
+- before the root|접두사가 오는 자리이다.
+- in the middle of the root|글에 없는 말이다.
+- in place of the root|어근을 대신한다는 말은 없다.
+Q 글 이해|Which part of a word carries its main meaning?|낱말의 중심 뜻을 담은 조각은?
++ the root|둘째 문장에 나온다.
+- the prefix|앞에 붙어 뜻을 더한다.
+- the suffix|뒤에 붙는다.
+- the first letter|글자 하나를 말한 것이 아니다.
+Q 글 이해|The prefix “re-” can mean “again.” What does “rewrite” mean?|접두사 re-는 「다시」라는 뜻이 될 수 있다. rewrite의 뜻은?
++ write again|re-(다시)에 write(쓰다)를 더했다.
+- write before|「앞」이라는 뜻의 접두사는 pre-이다.
+- not write|「아니다」라는 뜻의 접두사는 un- 같은 것이다.
+- write badly|「잘못」이라는 뜻의 접두사는 mis-이다.
+Q 글 이해|The suffix “-less” means “without.” Which word means “without hope”?|접미사 -less는 「~이 없는」이라는 뜻이다. 「희망이 없는」을 나타내는 낱말은?
++ hopeless|hope에 -less를 붙였다.
+- hopeful|-ful은 「가득한」이라는 뜻이다.
+- hoped|과거형이다.
+- hoping|-ing 꼴이다.
+Q 시험 모양|The old bridge was unsafe, so the city closed it. As used in the text, what does the word “unsafe” most nearly mean?|낡은 다리가 unsafe해서 시는 다리를 막았다. 이때 unsafe와 뜻이 가장 가까운 것은?
++ Dangerous|un-(아니다)에 safe(안전한)를 더한 말이고, 다리를 막은 까닭과도 맞는다.
+- Modern|낡은 다리라고 했다.
+- Busy|붐빈다는 단서는 없다.
+- Protected|안전하다는 쪽의 말이다. un-을 놓쳤다.
+Q 시험 모양|This small radio is portable, so hikers often take it with them. As used in the text, what does the word “portable” most nearly mean?|이 작은 라디오는 portable해서 산에 가는 사람들이 자주 가지고 다닌다. 이때 portable과 뜻이 가장 가까운 것은?
++ Easy to carry|port(나르다)에 -able(할 수 있는)을 더했다. 가지고 다닌다는 말도 단서이다.
+- Hard to break|튼튼하다는 말이 아니다.
+- Cheap to buy|값 이야기는 없다.
+- Easy to hear|소리가 잘 들린다는 이야기는 없다.
+V unhappy의 뜻을 영어로 말해 보자.|The prefix “un-” means “not,” so “unhappy” means “____ ____.”|The prefix “un-” means “not,” so “unhappy” means “not happy.”
+K 고등학교 영어 어휘, 그다음 SAT의 Words in Context로 이어진다. SAT에서는 조각의 뜻보다 문맥을 먼저 본다.
+# 24|읽기|비유와 상징|Metaphor and Symbol
+R 직유는 「처럼, 같이」로 빗대고, 은유는 「A는 B이다」처럼 빗댄다.
+R 상징은 눈에 보이지 않는 생각을 구체적인 사물로 나타내는 것이다. 비둘기로 평화를 나타내는 것이 그 예이다.
+T simile|직유|like나 as를 쓴다
+T metaphor|은유|like나 as를 쓰지 않는다
+T symbol|상징|비둘기 → 평화
+T compare|빗대다, 견주다|A를 B에
+T represent|나타내다|평화를 나타내다
+T poem|시|시 한 편
+T peace|평화|다툼이 없음
+S Writers often compare two different things.|글쓴이는 서로 다른 두 가지를 자주 빗댄다.
+S A simile uses “like” or “as”: “Her voice is like honey.”|직유는 like나 as를 쓴다. 「그녀의 목소리는 꿀 같다.」
+S A metaphor does not: “Her voice is honey.”|은유는 쓰지 않는다. 「그녀의 목소리는 꿀이다.」
+S Neither sentence is about food.|두 문장 모두 음식 이야기가 아니다.
+S Both say that the voice is sweet.|둘 다 목소리가 달콤하다는 말이다.
+S A symbol, such as a dove for peace, represents an idea.|평화를 나타내는 비둘기 같은 상징은 생각을 나타낸다.
+Q 낱말|metaphor의 뜻은?
++ 은유|like나 as 없이 「A는 B이다」처럼 빗댄다.
+- 직유|직유는 simile이다.
+- 상징|상징은 symbol이다.
+- 시|시는 poem이다.
+Q 낱말|「나타내다」를 영어로 하면?
++ represent|A dove represents peace.처럼 쓴다.
+- compare|빗대거나 견준다는 말이다.
+- repeat|되풀이한다는 말이다.
+- receive|받는다는 말이다.
+Q 글 이해|How is a simile different from a metaphor?|직유는 은유와 어떻게 다른가?
++ A simile uses “like” or “as.”|둘째와 셋째 문장에 나온다.
+- A simile compares only animals.|동물만 빗댄다는 말은 없다.
+- A simile is always about food.|꿀은 예로 나온 것이다.
+- A simile is longer than a poem.|길이 이야기는 없다.
+Q 글 이해|What do both sentences about honey tell us?|꿀이 나오는 두 문장이 말하는 것은?
++ The voice is pleasant to hear.|sweet은 여기서 듣기 좋다는 말이다.
+- The person is eating honey.|음식 이야기가 아니라고 했다.
+- The voice is very quiet.|크기 이야기는 없다.
+- The person sells honey.|글에 없는 말이다.
+Q 글 이해|In the text, what does a dove represent?|글에서 비둘기는 무엇을 나타내나?
++ peace|마지막 문장에 나온다.
+- honey|목소리를 빗댄 말이다.
+- a voice|꿀에 빗댄 것이다.
+- a writer|글쓴이를 나타낸다는 말은 없다.
+Q 글 이해|Which sentence is a metaphor?|은유인 문장은?
++ My little brother is a tornado.|like 없이 동생을 회오리바람이라고 했다. 정신없이 뛰어다닌다는 말이다.
+- My little brother is like a tornado.|like가 있으므로 직유이다.
+- My little brother is afraid of storms.|빗댄 말이 아니라 있는 그대로이다.
+- My little brother is nine years old.|빗댄 말이 아니라 있는 그대로이다.
+Q 시험 모양|“For Mr. Oh, the garden was a quiet friend. After each long day at the factory, he sat among the beans and felt less tired.” What does the metaphor suggest about the garden?|「오 씨에게 텃밭은 말 없는 친구였다. 공장에서 긴 하루를 보내고 나면 그는 늘 콩 사이에 앉았고, 그러면 덜 피곤했다.」 이 은유가 텃밭에 대해 넌지시 알려 주는 것은?
++ It gave Mr. Oh comfort.|친구처럼 곁에 있어 주고, 앉으면 덜 피곤했다고 했다.
+- It made Mr. Oh more tired.|덜 피곤했다고 했다.
+- It belonged to a friend of Mr. Oh.|텃밭을 친구에 빗댄 것이지 친구의 텃밭이라는 말이 아니다.
+- It was next to a noisy factory.|텃밭이 공장 옆에 있다는 말은 없다.
+Q 시험 모양|In a story, a girl keeps her grandfather’s old key, although the door it opened is gone. Whenever she holds it, she remembers his stories. In this story, the key most likely represents|이야기에서 한 소녀가 할아버지의 낡은 열쇠를 간직한다. 그 열쇠로 열던 문은 이제 없다. 열쇠를 쥘 때마다 소녀는 할아버지의 이야기를 떠올린다. 이 이야기에서 열쇠가 나타내는 것은?
++ her memory of her grandfather.|열쇠를 쥘 때마다 할아버지의 이야기를 떠올린다.
+- her wish to buy a new house.|집을 산다는 말은 없다.
+- her fear of locked doors.|무서워한다는 단서는 없다.
+- her plan to open the door.|그 문은 이제 없다고 했다.
+V 시간을 돈에 빗댄 은유를 영어로 말해 보자.|Time ____ money.|Time is money.
+K 고등학교 문학, 그다음 SAT 읽기의 문학 글로 이어진다.

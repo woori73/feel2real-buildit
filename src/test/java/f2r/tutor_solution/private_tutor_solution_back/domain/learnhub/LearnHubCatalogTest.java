@@ -192,7 +192,7 @@ class LearnHubCatalogTest {
   @DisplayName("given AP 세트가 게시되면 when SAT 탭 then AP 구역이 생기고, 없으면 구역도 없다")
   void apSectionAppearsWithSets() throws Exception {
     // given
-    assertThat(tab("sat").sections()).hasSize(1);
+    assertThat(tab("sat").sections()).hasSize(2);
     // when
     publish("AP", exam(50, "AP", "TP-AP-LANG-01", "AP English Language Practice 1", "sub", 11700));
     // then

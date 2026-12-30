@@ -68,7 +68,7 @@ class ScreenCatalogueCoverageTest {
     for (String p : List.of("/stdt_dashboard", "/tutor_dashboard", "/exam_review", "/conversation/**", "/wiki/analysis",
         "/wiki/originals", "/wiki/archive", "/wiki/questions", "/admin/analyzes", "/admin/wiki-originals", "/admin/wiki-analysis",
         "/tutor/conversation/chat.html", "/tutor/conversation/materials.html",
-        "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic"))
+        "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/sat/start", "/testprep/toeic"))
       ALLOWED.put(p, legacy);
   }
 

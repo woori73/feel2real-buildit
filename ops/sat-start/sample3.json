@@ -1,0 +1,736 @@
+[
+ {
+  "no": "1단계 4차시",
+  "subj": "수학",
+  "ko": "일차방정식",
+  "en": "Linear Equations",
+  "recall": [
+   "등호의 양쪽에 똑같은 계산을 하면 등식은 그대로 참이다.",
+   "이 성질을 써서 x만 남기면 해가 나온다."
+  ],
+  "terms": [
+   [
+    "equation",
+    "방정식",
+    "2x − 5 = 11"
+   ],
+   [
+    "variable",
+    "문자, 변수",
+    "x"
+   ],
+   [
+    "solve",
+    "풀다",
+    "x = ?"
+   ],
+   [
+    "solution",
+    "해",
+    "x = 8"
+   ],
+   [
+    "both sides",
+    "양변",
+    "왼쪽과 오른쪽"
+   ],
+   [
+    "three times",
+    "세 배",
+    "3x"
+   ],
+   [
+    "less than",
+    "~보다 작은",
+    "5 less than x → x − 5"
+   ],
+   [
+    "divide",
+    "나누다",
+    "16 ÷ 2"
+   ]
+  ],
+  "text": [
+   [
+    "An equation says that two amounts are equal.",
+    "방정식은 두 양이 같다고 말해 준다."
+   ],
+   [
+    "To solve an equation, find the value of the variable that makes it true.",
+    "방정식을 풀려면 그 식을 참이 되게 하는 문자의 값을 찾는다."
+   ],
+   [
+    "You may change an equation, but you must do the same thing to both sides.",
+    "방정식을 바꾸어도 되지만, 양변에 똑같이 해야 한다."
+   ],
+   [
+    "For example, in 2x − 5 = 11, add 5 to both sides.",
+    "예를 들어 2x − 5 = 11에서는 양변에 5를 더한다."
+   ],
+   [
+    "Then divide both sides by 2.",
+    "그런 다음 양변을 2로 나눈다."
+   ],
+   [
+    "The solution is x = 8.",
+    "해는 x = 8이다."
+   ]
+  ],
+  "qs": [
+   {
+    "kind": "낱말",
+    "stem": "「양변」을 영어로 하면?",
+    "ch": [
+     "both sides",
+     "both signs",
+     "one side",
+     "the variable"
+    ],
+    "ans": 0,
+    "why": [
+     "맞다. both는 「둘 다」, sides는 「쪽」이다.",
+     "signs는 부호이다. 플러스와 마이너스를 말한다.",
+     "one side는 한쪽만 말한다.",
+     "variable은 x 같은 문자이다."
+    ],
+    "ko": "",
+    "table": null
+   },
+   {
+    "kind": "낱말",
+    "stem": "이 글에서 solution의 뜻은?",
+    "ch": [
+     "용액",
+     "식을 세우는 순서",
+     "식을 참이 되게 하는 값",
+     "문자 앞에 곱한 수"
+    ],
+    "ans": 2,
+    "why": [
+     "과학에서는 solution이 용액이다. 방정식 이야기에서는 「해」이다.",
+     "순서나 방법은 method라고 한다.",
+     "맞다. 수학에서 solution은 「해」이다.",
+     "문자에 곱한 수는 coefficient, 계수이다."
+    ],
+    "ko": "",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "When you change an equation, what must you do?",
+    "ch": [
+     "Change only the left side.",
+     "Change only the right side.",
+     "Use a new variable.",
+     "Do the same thing to both sides."
+    ],
+    "ans": 3,
+    "why": [
+     "왼쪽만 바꾸면 두 양이 더는 같지 않다.",
+     "오른쪽만 바꾸어도 마찬가지로 등식이 깨진다.",
+     "문자를 새로 쓰라는 말은 글에 없다.",
+     "맞다. 셋째 문장에 그대로 나온다."
+    ],
+    "ko": "방정식을 바꿀 때 꼭 해야 하는 일은?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "In the example, what is the first step?",
+    "ch": [
+     "Divide both sides by 2.",
+     "Add 5 to both sides.",
+     "Subtract 5 from both sides.",
+     "Add 5 to the left side only."
+    ],
+    "ans": 1,
+    "why": [
+     "나누기는 둘째 걸음이다. 글에서 Then 뒤에 나온다.",
+     "맞다. −5를 없애려고 5를 더한다.",
+     "5를 또 빼면 왼쪽이 2x − 10이 되어 x에서 더 멀어진다.",
+     "한쪽에만 더하면 등식이 깨진다."
+    ],
+    "ko": "예에서 첫걸음은?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "Which one checks that x = 8 is the solution?",
+    "ch": [
+     "2(8) − 5 = 11",
+     "2(8) + 5 = 21",
+     "8 − 5 = 3",
+     "2 + 8 − 5 = 5"
+    ],
+    "ans": 0,
+    "why": [
+     "맞다. x 자리에 8을 넣으면 왼쪽이 11이 되어 오른쪽과 같다.",
+     "원래 식은 5를 더하지 않고 뺀다.",
+     "2를 곱하는 것을 빠뜨렸다.",
+     "2x는 2 더하기 x가 아니라 2 곱하기 x이다."
+    ],
+    "ko": "x = 8이 해인지 확인하는 식은?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "Solve 3x + 4 = 19. What is x?",
+    "ch": [
+     "15",
+     "23/3",
+     "5",
+     "45"
+    ],
+    "ans": 2,
+    "why": [
+     "3x가 15이다. 3으로 나누는 일이 남았다.",
+     "4를 빼야 하는데 더했다.",
+     "맞다. 양변에서 4를 빼면 3x = 15, 3으로 나누면 x = 5이다.",
+     "3x = 15에서 나누지 않고 곱했다."
+    ],
+    "ko": "3x + 4 = 19를 풀어라. x는?",
+    "table": null
+   },
+   {
+    "kind": "시험 모양",
+    "stem": "Five less than three times a number is 16. Which equation represents this situation?",
+    "ch": [
+     "5 − 3x = 16",
+     "3x − 5 = 16",
+     "3(x − 5) = 16",
+     "3x + 5 = 16"
+    ],
+    "ans": 1,
+    "why": [
+     "말이 나온 차례대로 쓰면 틀린다. 5 less than A는 A에서 5를 뺀 것이다.",
+     "맞다. 어떤 수의 세 배는 3x, 거기서 5를 뺀다.",
+     "이 식은 먼저 5를 빼고 세 배 한 것이다.",
+     "less than은 더하기가 아니라 빼기이다."
+    ],
+    "ko": "어떤 수의 세 배보다 5 작은 수는 16이다. 이 상황을 나타내는 식은?",
+    "table": null
+   },
+   {
+    "kind": "시험 모양",
+    "stem": "Mina has $40. She buys 3 notebooks that each cost the same amount. She has $28 left. What is the cost, in dollars, of one notebook?",
+    "ch": [
+     "28",
+     "12",
+     "40/3",
+     "4"
+    ],
+    "ans": 3,
+    "why": [
+     "28은 남은 돈이다.",
+     "12는 공책 세 권 값이다. 묻는 것은 one notebook, 한 권 값이다.",
+     "40을 바로 3으로 나누었다. 남은 28달러를 먼저 빼야 한다.",
+     "맞다. 3x + 28 = 40에서 3x = 12, x = 4이다."
+    ],
+    "ko": "미나는 40달러가 있다. 값이 같은 공책 3권을 사고 28달러가 남았다. 공책 한 권은 몇 달러인가?",
+    "table": null
+   }
+  ],
+  "say": [
+   "x − 7 = 2를 풀 때 처음 할 일을 영어로 말해 보자.",
+   "Add ____ to both sides.",
+   "Add 7 to both sides."
+  ],
+  "link": "고1 공통수학1의 방정식과 부등식, 그다음 SAT 수학의 Algebra로 이어진다. SAT 수학의 약 35%가 이 영역이다."
+ },
+ {
+  "no": "1단계 12차시",
+  "subj": "과학",
+  "ko": "물질의 상태 변화",
+  "en": "Changes of State",
+  "recall": [
+   "물이 얼음이나 수증기로 바뀌어도 입자의 종류와 크기는 그대로이다.",
+   "새어 나간 것이 없으면 질량은 같고, 부피는 달라진다."
+  ],
+  "terms": [
+   [
+    "evaporate",
+    "증발하다",
+    "젖은 수건이 마르다"
+   ],
+   [
+    "liquid",
+    "액체",
+    "물"
+   ],
+   [
+    "gas",
+    "기체",
+    "수증기"
+   ],
+   [
+    "melt",
+    "녹다",
+    "얼음 → 물"
+   ],
+   [
+    "boil",
+    "끓다",
+    "물 → 수증기"
+   ],
+   [
+    "particle",
+    "입자",
+    "아주 작은 알갱이"
+   ],
+   [
+    "mass",
+    "질량",
+    "g"
+   ],
+   [
+    "volume",
+    "부피",
+    "mL"
+   ]
+  ],
+  "text": [
+   [
+    "Water can be a solid, a liquid, or a gas.",
+    "물은 고체, 액체, 기체가 될 수 있다."
+   ],
+   [
+    "When ice gets warm, it melts and becomes liquid water.",
+    "얼음은 따뜻해지면 녹아서 액체인 물이 된다."
+   ],
+   [
+    "When water boils, it becomes a gas.",
+    "물은 끓으면 기체가 된다."
+   ],
+   [
+    "The particles themselves do not change.",
+    "입자 자체는 변하지 않는다."
+   ],
+   [
+    "What changes is how they are arranged and how far apart they are.",
+    "변하는 것은 입자들이 어떻게 놓여 있고 얼마나 떨어져 있는가이다."
+   ],
+   [
+    "If no water escapes, the mass stays the same.",
+    "빠져나간 물이 없으면 질량은 그대로이다."
+   ],
+   [
+    "The volume, however, changes.",
+    "그러나 부피는 변한다."
+   ]
+  ],
+  "qs": [
+   {
+    "kind": "낱말",
+    "stem": "melt의 뜻은?",
+    "ch": [
+     "고체가 액체로 되다",
+     "액체가 기체로 되다",
+     "액체가 고체로 되다",
+     "기체가 액체로 되다"
+    ],
+    "ans": 0,
+    "why": [
+     "맞다. 얼음이 물이 되는 것이다.",
+     "이 뜻은 boil이나 evaporate이다.",
+     "이 뜻은 freeze이다.",
+     "이 뜻은 condense이다."
+    ],
+    "ko": "",
+    "table": null
+   },
+   {
+    "kind": "낱말",
+    "stem": "「부피」를 영어로 하면?",
+    "ch": [
+     "mass",
+     "particle",
+     "volume",
+     "solid"
+    ],
+    "ans": 2,
+    "why": [
+     "mass는 질량이다. 단위는 g이다.",
+     "particle은 입자이다.",
+     "맞다. 소리 크기도 volume이라고 하지만, 과학 글에서는 부피이다.",
+     "solid는 고체이다."
+    ],
+    "ko": "",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "What happens when ice gets warm?",
+    "ch": [
+     "It boils at once.",
+     "It melts.",
+     "It loses its particles.",
+     "It becomes a gas first."
+    ],
+    "ans": 1,
+    "why": [
+     "끓는 것은 물이 기체가 될 때이다.",
+     "맞다. 둘째 문장에 나온다.",
+     "입자는 없어지지 않는다.",
+     "글에서는 먼저 액체인 물이 된다고 했다."
+    ],
+    "ko": "얼음이 따뜻해지면 어떻게 되나?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "When ice melts, what does NOT change?",
+    "ch": [
+     "the volume",
+     "how far apart the particles are",
+     "the state",
+     "the particles themselves"
+    ],
+    "ans": 3,
+    "why": [
+     "마지막 문장에서 부피는 변한다고 했다.",
+     "다섯째 문장에서 변하는 것이라고 했다.",
+     "고체에서 액체로 상태가 바뀐다.",
+     "맞다. 넷째 문장에 나온다."
+    ],
+    "ko": "얼음이 녹을 때 변하지 않는 것은?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "According to the text, when does the mass stay the same?",
+    "ch": [
+     "when no water escapes",
+     "when the water is cold",
+     "when the volume stays the same",
+     "only when the water is a solid"
+    ],
+    "ans": 0,
+    "why": [
+     "맞다. If 뒤에 조건이 나온다.",
+     "온도 이야기는 이 조건에 없다.",
+     "부피는 변해도 질량은 같을 수 있다.",
+     "고체일 때만이라는 말은 없다."
+    ],
+    "ko": "글에 따르면 질량은 언제 그대로인가?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "The word “however” shows that the last sentence is",
+    "ch": [
+     "an example of the sentence before it.",
+     "a reason for the sentence before it.",
+     "in contrast to the sentence before it.",
+     "a repetition of the sentence before it."
+    ],
+    "ans": 2,
+    "why": [
+     "예를 들 때는 for example을 쓴다.",
+     "까닭을 말할 때는 because를 쓴다.",
+     "맞다. 질량은 그대로인데 부피는 변한다고 맞세운다.",
+     "같은 말을 되풀이한 것이 아니다."
+    ],
+    "ko": "however는 마지막 문장이 앞 문장과 어떤 사이임을 보여 주나?",
+    "table": null
+   },
+   {
+    "kind": "시험 모양",
+    "stem": "A student heated 2 grams of water in a closed bag that can stretch. All of the water became a gas. Which statement is best supported by the table?",
+    "ch": [
+     "The mass increased, but the volume stayed the same.",
+     "The volume increased, but the mass stayed the same.",
+     "Both the mass and the volume increased.",
+     "Both the mass and the volume stayed the same."
+    ],
+    "ans": 1,
+    "why": [
+     "표에서 질량은 2 g 그대로이다. 질량 칸과 부피 칸을 바꾸어 읽었다.",
+     "맞다. 부피는 크게 늘었고 질량은 2 g 그대로이다.",
+     "부피는 늘었지만 질량은 늘지 않았다.",
+     "부피는 2 mL에서 약 3,400 mL로 달라졌다."
+    ],
+    "ko": "한 학생이 늘어나는 봉지에 물 2 g을 넣고 막은 뒤 데웠더니 모두 기체가 되었다. 표가 가장 잘 뒷받침하는 말은?",
+    "table": [
+     [
+      "",
+      "Mass",
+      "Volume"
+     ],
+     [
+      "Before heating",
+      "2 g",
+      "2 mL"
+     ],
+     [
+      "After heating",
+      "2 g",
+      "about 3,400 mL"
+     ]
+    ]
+   },
+   {
+    "kind": "시험 모양",
+    "stem": "A student hangs a wet towel outside on a warm day. Two hours later, the towel is dry and has less mass. Which choice best explains why the towel has less mass?",
+    "ch": [
+     "The water particles became smaller.",
+     "The water particles lost some of their mass.",
+     "The water in the towel became a solid.",
+     "The water evaporated and left the towel."
+    ],
+    "ans": 3,
+    "why": [
+     "글에서 입자 자체는 변하지 않는다고 했다.",
+     "입자 하나의 질량은 변하지 않는다.",
+     "따뜻한 날이고, 고체가 되어도 수건에 남아 있으면 질량은 줄지 않는다.",
+     "맞다. 물이 증발하여(기체가 되어) 빠져나갔으므로 수건의 질량이 줄었다."
+    ],
+    "ko": "따뜻한 날 젖은 수건을 밖에 널었더니 두 시간 뒤 마르고 질량이 줄었다. 질량이 줄어든 까닭을 가장 잘 설명한 것은?",
+    "table": null
+   }
+  ],
+  "say": [
+   "막힌 봉지 속 물이 기체가 될 때 질량과 부피가 어떻게 되는지 영어로 말해 보자.",
+   "The ____ stays the same, but the ____ changes.",
+   "The mass stays the same, but the volume changes."
+  ],
+  "link": "고등학교 화학을 거쳐 AP Chemistry의 3단원(물질과 혼합물의 성질)에 나오는 고체, 액체, 기체로 이어진다. 표를 읽고 근거를 고르는 7번은 SAT 읽기에도 나오는 모양이다."
+ },
+ {
+  "no": "1단계 21차시",
+  "subj": "읽기",
+  "ko": "요약하며 읽기",
+  "en": "Main Idea and Summary",
+  "recall": [
+   "요약은 글 전체의 중요한 내용만 남겨 짧게 쓰는 것이다.",
+   "작은 내용은 지우고, 여러 낱말은 넓은 말 하나로 묶는다. 글에 없는 내 생각은 넣지 않는다."
+  ],
+  "terms": [
+   [
+    "topic",
+    "글감",
+    "무엇에 관한 글인가"
+   ],
+   [
+    "main idea",
+    "중심 생각",
+    "글 전체가 하려는 말"
+   ],
+   [
+    "detail",
+    "세부 내용",
+    "작은 사실 하나"
+   ],
+   [
+    "summary",
+    "요약",
+    "짧게 줄인 글"
+   ],
+   [
+    "example",
+    "예",
+    "for example"
+   ],
+   [
+    "support",
+    "뒷받침하다",
+    "근거가 되어 주다"
+   ],
+   [
+    "whole",
+    "전체의",
+    "the whole text"
+   ],
+   [
+    "claim",
+    "주장",
+    "옳다고 내세우는 말"
+   ]
+  ],
+  "text": [
+   [
+    "Every morning, children in one town walk to school in a group.",
+    "어느 마을의 아이들은 아침마다 무리를 지어 걸어서 학교에 간다."
+   ],
+   [
+    "An adult walks with them.",
+    "어른 한 명이 함께 걷는다."
+   ],
+   [
+    "The group stops at the park, the bakery, and the bridge, and more children join.",
+    "이 모임은 공원, 빵집, 다리에서 멈추고, 아이들이 더 들어온다."
+   ],
+   [
+    "Last spring, sixty children walked this way.",
+    "지난봄에는 아이 예순 명이 이렇게 걸었다."
+   ],
+   [
+    "This “walking bus” is simple, but it helps in two ways.",
+    "이 「걷는 버스」는 단순하지만 두 가지로 도움이 된다."
+   ],
+   [
+    "Children travel safely, and they make new friends.",
+    "아이들은 안전하게 다니고, 새 친구를 사귄다."
+   ]
+  ],
+  "qs": [
+   {
+    "kind": "낱말",
+    "stem": "detail의 뜻은?",
+    "ch": [
+     "글의 제목",
+     "세부 내용",
+     "중심 생각",
+     "글쓴이"
+    ],
+    "ans": 1,
+    "why": [
+     "제목은 title이다.",
+     "맞다. 글을 이루는 작은 사실 하나하나를 말한다.",
+     "중심 생각은 main idea이다.",
+     "글쓴이는 author이다."
+    ],
+    "ko": "",
+    "table": null
+   },
+   {
+    "kind": "낱말",
+    "stem": "「요약」을 영어로 하면?",
+    "ch": [
+     "example",
+     "topic",
+     "claim",
+     "summary"
+    ],
+    "ans": 3,
+    "why": [
+     "example은 예이다.",
+     "topic은 글감이다.",
+     "claim은 주장이다.",
+     "맞다. 짧게 줄인 글이다."
+    ],
+    "ko": "",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "What is the “walking bus”?",
+    "ch": [
+     "children walking to school with an adult",
+     "a free bus that stops at the park",
+     "a road for people who walk",
+     "a club that meets every weekend"
+    ],
+    "ans": 0,
+    "why": [
+     "맞다. 처음 두 문장을 합친 말이다.",
+     "이름은 bus이지만 타는 버스가 아니라 걷는 모임이다.",
+     "길이 아니라 함께 걷는 모임이다.",
+     "주말이 아니라 아침마다 모인다."
+    ],
+    "ko": "「걷는 버스」는 무엇인가?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "Which sentence is only a small detail?",
+    "ch": [
+     "The walking bus helps children in two ways.",
+     "Walking together is safe and helps children make friends.",
+     "The group stops at the bakery.",
+     "The walking bus is a simple idea that helps children."
+    ],
+    "ans": 2,
+    "why": [
+     "글 전체가 하려는 말에 가깝다.",
+     "두 가지 도움을 모두 담은 중심 생각이다.",
+     "맞다. 멈추는 곳 하나를 말할 뿐이다.",
+     "글 전체를 묶은 말이다."
+    ],
+    "ko": "작은 세부 내용일 뿐인 문장은?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "Which one word best covers “the park, the bakery, and the bridge”?",
+    "ch": [
+     "shops",
+     "stops",
+     "roads",
+     "children"
+    ],
+    "ans": 1,
+    "why": [
+     "빵집만 가게이다. 공원과 다리가 빠진다.",
+     "맞다. 셋 모두 모임이 멈추는 곳이다.",
+     "셋 다 길은 아니다.",
+     "아이들은 그곳에서 들어오는 사람이다."
+    ],
+    "ko": "세 곳을 가장 잘 묶는 한 낱말은?",
+    "table": null
+   },
+   {
+    "kind": "글 이해",
+    "stem": "Which sentence should NOT be in a summary of this text?",
+    "ch": [
+     "Children walk to school in a group.",
+     "The children make new friends.",
+     "The children travel safely.",
+     "Walking is more fun than taking a bus."
+    ],
+    "ans": 3,
+    "why": [
+     "첫 문장에 있는 내용이다.",
+     "마지막 문장에 있는 내용이다.",
+     "마지막 문장에 있는 내용이다.",
+     "맞다. 글에 없는 생각이다. 그럴듯해도 요약에는 넣지 않는다."
+    ],
+    "ko": "이 글의 요약에 넣으면 안 되는 문장은?",
+    "table": null
+   },
+   {
+    "kind": "시험 모양",
+    "stem": "Which choice best states the main idea of the text?",
+    "ch": [
+     "The walking bus helps children travel safely and make friends.",
+     "Sixty children walked to school in a group last spring.",
+     "Children should not take a bus to school.",
+     "A bakery is the best place for children to meet."
+    ],
+    "ans": 0,
+    "why": [
+     "맞다. 두 가지 도움을 모두 담았고 글보다 넓지도 좁지도 않다.",
+     "글에 있는 사실이지만 작은 내용 하나이다.",
+     "글은 버스를 타지 말라고 하지 않았다.",
+     "빵집은 멈추는 곳 가운데 하나일 뿐이다."
+    ],
+    "ko": "글의 중심 생각을 가장 잘 말한 것은?",
+    "table": null
+   },
+   {
+    "kind": "시험 모양",
+    "stem": "Which finding, if true, would most directly support the claim that the walking bus helps children make new friends?",
+    "ch": [
+     "Most of the children in the group live near the bridge.",
+     "The walk to school takes about twenty minutes each day.",
+     "Many children say they made a new friend in the group.",
+     "The adults in the group are all parents."
+    ],
+    "ans": 2,
+    "why": [
+     "사는 곳은 친구를 사귀었는지 말해 주지 않는다.",
+     "걸리는 시간은 친구 이야기가 아니다.",
+     "맞다. 모임에서 새 친구를 사귀었다는 말이 주장과 바로 이어진다.",
+     "어른이 누구인지는 친구를 사귀는 일과 상관없다."
+    ],
+    "ko": "걷는 버스가 친구를 사귀게 돕는다는 주장을 가장 바로 뒷받침하는 결과는?",
+    "table": null
+   }
+  ],
+  "say": [
+   "이 글을 한 문장으로 줄여 영어로 말해 보자.",
+   "The walking bus helps children ____ ____ and ____ ____.",
+   "The walking bus helps children travel safely and make friends."
+  ],
+  "link": "수능 영어의 주제·요지 문제, 그다음 SAT의 Central Ideas and Details로 이어진다. 8번은 SAT의 Command of Evidence와 같은 모양이다."
+ }
+]
