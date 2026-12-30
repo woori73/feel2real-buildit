@@ -87,6 +87,13 @@ buildit:
     batch-size: 1000
     max-batches: 100
 
+management:
+  health:
+    mail:
+      # 상태 점검(/actuator/health)이 부를 때마다 메일 서버에 접속하지 않게 한다. 점검이 겹치면 메일 서버가
+      # 접속을 끊어 멀쩡한 앱이 503(DOWN)으로 보였다. 메일이 막혀도 앱은 켜져 있어야 하고, 배포도 이 값을 본다.
+      enabled: false
+
 spring:
   # 2026-12-02 SEO 점검: 모든 응답이 Content-Language: en 이던 문제(html lang="ko"와 모순)
   web:
