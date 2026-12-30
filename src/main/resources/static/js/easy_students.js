@@ -71,10 +71,43 @@
       edit.addEventListener('click', ev => { ev.preventDefault(); startEdit(s); });
       sub.appendChild(info);
       sub.appendChild(edit);
+      const twin = students.find(o => o.name === s.name && o.studentId !== s.studentId);
+      if (twin) sub.appendChild(mergeButton(s, twin));
       a.appendChild(top);
       a.appendChild(sub);
       ul.appendChild(a);
     });
+  }
+
+  /** 같은 이름이 두 번 있을 때: 이 기록을 남기고 다른 기록을 합친 뒤 지운다. 두 번 눌러야 실행한다. */
+  function mergeButton(keep, remove) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-edit-link';
+    button.textContent = '#' + keep.studentId + ' 남기고 #' + remove.studentId + ' 합쳐 삭제';
+    let armed = false;
+    button.addEventListener('click', async ev => {
+      ev.preventDefault();
+      if (!armed) {
+        armed = true;
+        button.textContent = '같은 학생이면 한 번 더 (#' + remove.studentId + ' 삭제, 되돌릴 수 없음)';
+        return;
+      }
+      button.disabled = true;
+      const res = await fetchAuth('/api/admin/easy/students/' + keep.studentId + '/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ removeStudentId: remove.studentId })
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        Easy.showError('formError', body.message || '합치지 못했습니다.');
+        return;
+      }
+      Easy.showOk('formOk', '#' + remove.studentId + ' 기록을 #' + keep.studentId + '로 합치고 삭제했습니다.');
+      await showList();
+    });
+    return button;
   }
 
   function readForm() {
