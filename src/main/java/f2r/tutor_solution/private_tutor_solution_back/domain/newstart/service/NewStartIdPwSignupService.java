@@ -87,7 +87,7 @@ public class NewStartIdPwSignupService {
           .name(nickname.length() > 30 ? nickname.substring(0, 30) : nickname)
           .nickname(nickname)
           .role(Role.STUDENT)   // 별도 일반회원 role 이 없다 — 기존 NewStart 가입(OAuth)과 동일
-          .build());
+          .build().joined());
     } finally {
       AuditorContextHolder.clear();
     }

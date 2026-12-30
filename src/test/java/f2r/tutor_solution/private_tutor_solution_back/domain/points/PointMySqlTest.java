@@ -43,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 class PointMySqlTest {
   @Autowired PointService points;
   @Autowired UserRepository users;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.user.kakao.KakaoMembers kakao;
   @Autowired JdbcTemplate jdbc;
   @Autowired MockMvc mvc;
   long student;
@@ -305,6 +306,33 @@ class PointMySqlTest {
     assertThatThrownBy(() -> points.submitExam(friend, school, 1, "물리학", "2학기 중간", List.of(pdf()))).isInstanceOf(ResponseStatusException.class);
     var text = new MockMultipartFile("files", "시험지.pdf", "application/pdf", "안녕".getBytes(StandardCharsets.UTF_8));
     assertThatThrownBy(() -> points.submitExam(friend, school, 1, "영어", "2학기 중간", List.of(text))).hasMessageContaining("PDF만");
+  }
+
+  @Test
+  void 새로_가입하면_한_번_받고_추천한_사람도_함께_받는다() {
+    // given: 가입하는 자리에서 만든 회원과, 관리자가 만든 회원
+    String id = "pt" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+    // when: 가입하고, 추천한 회원에게도 준 뒤, 가입한 회원을 다시 저장한다
+    User joined = users.save(User.builder().loginId(id).password("x").name("견본").nickname(id).role(Role.STUDENT).build().joined());
+    points.rewardInvite(student, joined.getUserId());
+    joined.updatePassword("y");
+    users.save(joined);
+    // then
+    assertThat(points.balance(joined.getUserId())).isEqualTo(1_500);
+    assertThat(points.refundable(joined.getUserId())).isZero();
+    assertThat(points.balance(student)).isEqualTo(1_500);
+    assertThat(points.balance(friend)).isZero();
+  }
+
+  @Test
+  void 카카오로_가입하면_받고_다시_로그인해도_한_번이다() {
+    // given
+    String subject = "견본-" + UUID.randomUUID();
+    // when
+    long id = kakao.resolve(subject, Role.STUDENT).getUserId();
+    kakao.resolve(subject, Role.STUDENT);
+    // then
+    assertThat(points.balance(id)).isEqualTo(1_500);
   }
 
   @Test

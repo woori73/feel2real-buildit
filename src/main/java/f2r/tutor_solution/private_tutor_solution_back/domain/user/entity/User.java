@@ -69,6 +69,28 @@ public class User extends BaseEntity {
     this.role = role;
   }
 
+  /** 방금 가입한 회원. 저장되면 한 번 알리고, 받는 쪽(포인트)이 가입 선물을 준다. */
+  public record Joined(long userId) {}
+
+  @jakarta.persistence.Transient
+  private boolean joined;
+
+  /** 회원이 직접 가입하는 자리에서만 붙인다. 관리자가 만든 계정에는 붙이지 않는다. */
+  public User joined() {
+    this.joined = true;
+    return this;
+  }
+
+  @org.springframework.data.domain.DomainEvents
+  java.util.List<Joined> joinedEvents() {
+    return joined && userId != null ? java.util.List.of(new Joined(userId)) : java.util.List.of();
+  }
+
+  @org.springframework.data.domain.AfterDomainEventPublication
+  void joinedSent() {
+    this.joined = false;
+  }
+
   /** 회원이 직접 정한 비밀번호로 바꾼다. 임시 비밀번호 상태도 함께 끝난다. */
   public void updatePassword(String encodedPassword) {
     this.password = encodedPassword;

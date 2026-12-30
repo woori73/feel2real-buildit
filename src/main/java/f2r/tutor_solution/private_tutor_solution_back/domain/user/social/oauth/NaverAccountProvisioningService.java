@@ -72,7 +72,7 @@ class NaverAccountProvisioningService {
           .email(identity.email())   // consent 미제공 시 null 허용(schema nullable) — 가짜 이메일 생성 안 함
           .phone(identity.mobile())  // consent 미제공 시 null 허용(schema nullable)
           .role(role)                // 기본 STUDENT(별도 "일반 회원" 없음 — 자기가입 학생과 동일한 최소권한), 강사 간편 가입만 TUTOR
-          .build();
+          .build().joined();
       userRepository.saveAndFlush(user);
 
       SocialAccount socialAccount = SocialAccount.builder()

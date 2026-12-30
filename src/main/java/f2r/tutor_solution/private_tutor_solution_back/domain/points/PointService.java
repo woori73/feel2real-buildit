@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.points;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -26,7 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 회원 포인트(1포인트 = 1원). 입금 확인·학교 기출 제공·친구 추천으로 쌓이고 변형 문제, 회원의 코디 대화, 우리 학교 예상문제에 쓴다.
+ * 회원 포인트(1포인트 = 1원). 가입·입금 확인·학교 기출 제공·친구 추천으로 쌓이고 변형 문제, 회원의 코디 대화, 우리 학교 예상문제에 쓴다.
  *
  * <p>잔액은 {@code point_entries}를 차례로 읽어 센, 아직 기한이 남은 포인트다({@link PointLots}). 쓰거나 돌려줄 때는 회원 행을 잠근 뒤 세므로 동시에 눌러도 잔액보다 많이 나가지 않고,
  * {@code ref_key}가 유일해 같은 신청이 두 번 쌓이지 않는다.
@@ -42,6 +43,8 @@ public class PointService {
   static final List<String> TERMS = List.of("1학기 중간", "1학기 기말", "2학기 중간", "2학기 기말");
   /** 원장 확정 2026-12-25: 추천한 친구가 새로 가입해 로그인하면 준다. */
   static final int INVITE_REWARD = 1_500;
+  /** 원장 확정 2026-12-30: 새로 가입하면 준다. 추천으로 가입하면 가입한 사람과 추천한 사람이 함께 1,500씩 받는다. */
+  static final int SIGNUP_REWARD = 1_500;
   private static final String INVITE_MEMO = "추천";
   static final List<String> AUDIENCES = List.of("STUDENT", "TEACHER");
   static final int MIN_CHARGE = 1_000;
@@ -108,6 +111,12 @@ public class PointService {
         "exams", jdbc.queryForList("""
             SELECT exam_id AS id, school, grade, subject, term, status, reply, created_at AS at
             FROM point_exams WHERE user_id=? ORDER BY exam_id DESC LIMIT 50""", userId));
+  }
+
+  /** 가입 선물. 회원이 저장되는 그 순간 한 번 쌓인다({@link User#joined()}). */
+  @org.springframework.context.event.EventListener
+  public void rewardSignup(User.Joined joined) {
+    record(joined.userId(), "REWARD", SIGNUP_REWARD, "SIGNUP:" + joined.userId(), "가입 축하", joined.userId());
   }
 
   /** 추천 링크로 새로 가입한 친구 한 명당 한 번. 새 가입인지는 CodiInviteService가 가린 뒤 부른다. 회원 번호가 없는 학생 앱(음수)은 쌓을 곳이 없어 지나간다. */

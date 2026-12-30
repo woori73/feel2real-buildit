@@ -2025,12 +2025,13 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 1포인트 = 1원. 원장 확정: 변형 문제(해설 포함 1문항 150원)·회원 코디 대화(무료 10번 뒤 10포인트, 센 모델 50포인트, 비슷한 문제 만들기 늘 100포인트)·우리 학교 예상문제(40문항 6,000, 80문항 10,000)에 쓴다. 주간지·EBS 영어 해설지·워크북은 포인트 없이 무료. 엔티티 없이 `PointService`가 SQL로 다룬다.
 
 - `point_entries`: 장부. `entry_id` PK, `user_id`(V1283부터 FK 없음 — 탈퇴해도 장부는 남는다), `kind` CHARGE/REWARD/USE/REFUND, `amount`(들어오면 +, 나가면 −), `ref_key` UNIQUE(같은 일이 두 번 기록되지 않게 함), `memo`, `created_by`, `created_at`(UTC). Create-only이고 잔액은 장부를 차례로 읽어 센, 기한이 남은 포인트다(`PointLots`, 원장 확정 2026-12-27): CHARGE 1년, REWARD 한 달, 기한이 가까운 것부터 쓴다. 기한은 저장하지 않으며 2026-12-28 전에 받은 것은 그날부터 센다. 되돌린 포인트는 원래 포인트로 돌아가고 적어도 한 달은 쓸 수 있다. 쓰기·환불은 회원 행을 잠근 뒤 잔액을 센다.
-  - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REFUND-LATE:{요청 UUID}`(1년 지난 충전 포인트) · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}`
+  - `ref_key`: `CHARGE:{신청}` · `USE:{회원}:{상품}` · `REFUND:{요청 UUID}` · `REFUND-LATE:{요청 UUID}`(1년 지난 충전 포인트) · `REWARD:2026:{학교}:{학년}:{과목}:{시험}` · `INVITE:{가입한 회원}` · `SIGNUP:{회원}`
   - 환불할 수 있는 포인트 = 1년이 지나지 않은 충전 포인트의 남은 만큼(전액). 1년이 지나면 충전한 날부터 5년 안에 90%(한 번에 5만 원 넘게 충전한 것은 95%). 받은 포인트(REWARD)는 돈으로 돌려주지 않는다.
 - `point_charges`: 충전 신청. `status` WAITING/CARD(카드 결제 중)/DONE/CANCELING(카드 취소 확인 중, 포인트는 먼저 뺌)/CANCELED. `refund_contact`(일부 쓴 카드 충전의 환불 부탁 연락처, 처리하면 NULL, V1339). 카드는 승인되면 저절로 DONE. 본인은 WAITING일 때 취소, 관리자가 입금을 확인하면 DONE. `guardian_ok`(만 19세 이상 또는 보호자 동의, V1283).
 - `point_exams`: 회원이 올린 2026년 고1·고2 시험지(국어·영어·수학·통합사회·통합과학). 관리자가 확인하면 과목당 1,500포인트. 같은 학교·학년·과목·시험은 한 번만(`ref_key`). `status` WAITING/DONE/REJECTED, `reply`(받지 않은 까닭).
 - `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
 - `point_products`: 포인트로 받는 자료 PDF. `price`는 관리자가 정하고 비우면 문항 수 × 150. V1284부터 `audience`(STUDENT 학생용 / TEACHER 원장·강사용), `kind`, `grade`(7~12), `subject`, `book`, `unit`, `preview`(첫 쪽 JPEG), `answer`(따로 주는 정답 PDF). V1296부터 `hwpx`(원장·강사용에만 붙이는 한글 파일, 문제와 정답·해설이 함께 든다). `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
+- 가입 선물(원장 확정 2026-12-30): 회원이 직접 가입하면 저장되는 순간 1,500포인트(REWARD, 한 달). 가입하는 자리에서 `User.joined()`를 붙이면 `PointService.rewardSignup`이 받는다. 전부터 있던 회원과 관리자가 만든 계정에는 주지 않는다. 추천으로 가입하면 추천한 회원도 아래처럼 함께 받는다.
 - 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 역할과 상관없이 1,500포인트를 준다. 원장·강사가 추천한 사람이 나중에 같은 학원에 연결되면 연결하는 쪽이 `PointService.cancelInviteReward(추천한 사람, 가입한 사람)`를 불러 아직 쓰지 않은 만큼만 한 번 거둔다(`INVITE-CANCEL:` 열쇠, 충전한 돈은 그대로). 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
 
 ## 회원 앱 실증 숫자 — codi_member_events (V1297, 2026-12-27)

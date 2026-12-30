@@ -92,7 +92,7 @@ public class UserService {
           .email(email)
           .phone(request.phone())
           .role(Role.STUDENT)
-          .build();
+          .build().joined();
       userRepository.save(studentUser);
 
       Student student = Student.builder()
@@ -131,7 +131,7 @@ public class UserService {
           .email(email)
           .phone(request.phone())
           .role(Role.TUTOR)
-          .build();
+          .build().joined();
       userRepository.save(tutorUser);
       if (request.academyName() != null && !request.academyName().isBlank()) {
         academies.registerCodiAcademy(tutorUser, request.academyName());
