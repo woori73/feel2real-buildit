@@ -27,10 +27,15 @@ final class FuturesPaper {
      * openSide가 참이면 그날 시가를 이미 넘어선 쪽(위로 뚫을 때는 시가 위, 아래로 뚫을 때는 시가 아래)만 들어간다.
      * lines에 봉 개수를 짧은 것부터 적으면 그 평균 가격선들이 뚫은 방향으로 차례대로 늘어섰을 때만 들어간다. 첫 값이 1이면 봉 종가 자체라, 종가가 그 선을 넘어선 쪽만 본다.
      * fresh가 참이면 신호 봉의 종가가 그 봉 앞까지의 오늘 고가(아래로 뚫을 때는 저가)까지 넘었을 때만 들어간다.
+     * wideStep을 적으면 그 분봉의 큰 밴드에서 지금 값이 놓인 자리(뚫은 쪽 끝이 1, 반대쪽 끝이 -1)가 wide 이하일 때, 곧 큰 밴드의 반대쪽에서 돌아서는 돌파만 들어간다.
+     * mode가 BOTH이면 밴드에 닿고 안에서 끝난 봉 뒤에 안쪽으로 들어가 반대 끝에서 뒤집고, 밴드 밖에서 끝나면 뚫은 쪽으로 돌려 평균선까지 따라간다.
+     * mode가 FADE이면 앞 봉의 밴드 선에 닿는 순간 그 값에 안쪽으로 들어가 반대 선에서 뒤집고, 봉이 밴드 밖에서 끝나면 나온다.
+     * GAPWAIT이면 개장 range분이 전일 종가 쪽으로 움직인 날에만 다음 봉 시가에 그쪽으로 들어간다.
      * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
      */
     record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
-                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,boolean fresh,List<Integer> lines,String json) {
+                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,boolean fresh,List<Integer> lines,String mode,int wideStep,double wide,String json) {
+        boolean swing(){return !mode.isEmpty();}
         /** 규칙이 보는 날인지. EXPIRY는 옵션 만기날, EVE는 만기 전날, 비었으면 매일. */
         boolean on(LocalDate day) {
             return days.isEmpty()||("EVE".equals(days)?KospiFuturesData.eveDay(day):KospiFuturesData.expiryDay(day));
@@ -61,10 +66,12 @@ final class FuturesPaper {
                 r.path("range").asInt(0),r.path("step").asInt(0),r.path("accelerating").asBoolean(false),r.path("delay").asInt(0),
                 clock?LocalTime.parse(r.path("at").asString("")):null,r.path("lookback").asInt(0),r.path("side").asInt(0),
                 r.path("rise").asDouble(0),r.path("target").asDouble(0),r.path("stop").asDouble(0),r.path("stopRate").asDouble(0),r.path("hold").asInt(0),
-                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.path("openSide").asBoolean(false),r.path("fresh").asBoolean(false),lines(r.path("lines")),r.toString());
+                r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.path("openSide").asBoolean(false),r.path("fresh").asBoolean(false),lines(r.path("lines")),
+                r.path("mode").asString(""),r.path("wideStep").asInt(0),r.path("wide").asDouble(0),r.toString());
             if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
                 ||!java.util.Set.of("","EXPIRY","EVE").contains(rule.days())||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
-                ||rule.target()<0||rule.range()<0||("GAP".equals(type)?rule.range()<2||rule.rise()<=0
+                ||rule.target()<0||rule.range()<0||!java.util.Set.of("","BOTH","FADE").contains(rule.mode())||rule.wideStep()<0
+                ||rule.swing()&&(!"BOLL".equals(type)||rule.side()!=1||rule.delay()!=0)||("GAPWAIT".equals(type)?rule.range()<2:"GAP".equals(type)?rule.range()<2||rule.rise()<=0
                     :clock?rule.lookback()<1||"WINDOW".equals(type)&&rule.range()<1:"BAND".equals(type)?rule.range()<1||rule.rise()<=0||rule.turn()<0
                     :"BOLL".equals(type)?rule.step()<1||rule.lookback()<2||rule.lean()<=0||rule.stop()<=0||rule.rise()<0||!ordered(rule.lines())
                     :"LEAN".equals(type)?rule.lookback()<1||rule.lean()<=0||rule.lean()>1:!"BREAKOUT".equals(type)||rule.range()<1||rule.step()<1))
@@ -91,26 +98,70 @@ final class FuturesPaper {
     static List<Trade> runAll(Rule rule,List<Minute> bars,List<Quote> quotes,Double before,List<Minute> earlier,Guide guide) {
         if(!"BOLL".equals(rule.type()))return List.of(run(rule,bars,quotes,before));
         if(rule.guide()&&guide==null)return List.of(new Trade(0,null,0,null,0,"방향 자료 없음",null,null));
-        var out=boll(rule,bars,quotes,earlier,guide);
+        var out=rule.swing()?swing(rule,bars,quotes,earlier):boll(rule,bars,quotes,earlier,guide);
         return out.isEmpty()?List.of(NONE):out;
     }
 
-    private static List<Double> closes(List<Minute> b,int step) {
-        List<Double> out=new ArrayList<>();
-        for(int i=0;i<b.size();i+=step)out.add(b.get(Math.min(i+step,b.size())-1).close());
+    /** step분 봉으로 묶는다. 여러 날이 이어져 있으면 날마다 개장부터 새로 묶는다. */
+    private static List<Minute> group(List<Minute> b,int step) {
+        List<Minute> out=new ArrayList<>();
+        for(int i=0;i<b.size();) {
+            int k=i+1;
+            var m=b.get(i);
+            double hi=m.high(), lo=m.low();
+            for(;k<b.size()&&k<i+step&&b.get(k).time().isAfter(m.time());k++){hi=Math.max(hi,b.get(k).high());lo=Math.min(lo,b.get(k).low());}
+            out.add(new Minute(m.time(),m.open(),hi,lo,b.get(k-1).close()));
+            i=k;
+        }
         return out;
     }
+    /** 들고 있는 쪽(0이면 없음)과, 밴드 돌파를 따라가는 중인지. */
+    record Stance(int side,boolean follow) {}
 
     /** 전날부터 이어 만든 step분 봉의 종가와 볼린저 밴드. base는 오늘 첫 봉의 자리, today는 오늘 1분봉. */
-    record Bands(Rule rule,List<Double> close,double[] mid,double[] half,int base,List<Minute> today,Guide guide) {
+    record Bands(Rule rule,List<Double> close,double[] mid,double[] half,int base,List<Minute> today,Guide guide,List<Minute> bars,List<Double> wide) {
         /** i번째 봉에서 밴드 밖으로 처음 나갔고 들어가도 되는 자리면 뚫은 방향, 아니면 0. */
         int signal(int i) {
             if(i<Math.max(base,rule.lookback()))return 0;
             double now=close.get(i), before=close.get(i-1);
             int s=now>mid[i]+half[i]&&before<=mid[i-1]+half[i-1]?1:now<mid[i]-half[i]&&before>=mid[i-1]-half[i-1]?-1:0;
             return s==0||rule.guide()&&!agrees(rule,guide,s,now)||rule.openSide()&&s*(now-today.getFirst().open())<=1e-9
-                ||rule.fresh()&&!fresh(i,s)||!lined(i,s)?0:s;
+                ||rule.fresh()&&!fresh(i,s)||!lined(i,s)||rule.wideStep()>0&&!turned(i,s)?0:s;
         }
+        /** 큰 밴드에서 지금 값의 자리. 끝난 큰 봉들 뒤에 지금 값을 진행 중인 봉의 종가로 이어 본다. */
+        private boolean turned(int i,int s) {
+            int spent=(i-base+1)*rule.step(), n=rule.lookback()-1;
+            int done=wide.size()+(spent-1)/rule.wideStep();
+            if(done<n)return false;
+            double now=close.get(i);
+            var w=new ArrayList<Double>();
+            for(int k=done-n;k<done;k++)w.add(k<wide.size()?wide.get(k):today.get((k-wide.size()+1)*rule.wideStep()-1).close());
+            w.add(now);
+            double m=w.stream().mapToDouble(x->x).average().orElseThrow();
+            double h=rule.lean()*Math.sqrt(w.stream().mapToDouble(x->(x-m)*(x-m)).average().orElseThrow());
+            return h>0&&s*(now-m)/h<=rule.wide()+1e-9;
+        }
+        double top(int i){return mid[i]+half[i];}
+        double bottom(int i){return mid[i]-half[i];}
+        boolean ready(int i){return i>=Math.max(base,rule.lookback());}
+        boolean inside(int i){return close.get(i)<=top(i)&&close.get(i)>=bottom(i);}
+        /** 양쪽 매매 규칙이 i번째 봉이 끝난 뒤 가질 자세. enter가 거짓이면 새로 들어가지 않고 나오기만 한다. */
+        Stance next(int i,Stance held,boolean enter) {
+            if(!ready(i))return held;
+            boolean both="BOTH".equals(rule.mode()), up=close.get(i)>top(i), down=close.get(i)<bottom(i);
+            int side=held.side();
+            boolean follow=held.follow();
+            if(side!=0&&follow&&back(i,side)){side=0;follow=false;}
+            if(side!=0&&!follow&&(side<0?up:down)){side=both&&enter?-side:0;follow=side!=0;
+            } else if(side==0&&both&&enter&&(up||down)&&inside(i-1)){side=up?1:-1;follow=true;}
+            if(both&&enter&&!up&&!down&&!follow) {
+                int s=bars.get(i).high()>=top(i)?-1:bars.get(i).low()<=bottom(i)?1:0;
+                if(s!=0)side=s;
+            }
+            return new Stance(side,follow);
+        }
+        /** 자세가 held에서 next로 바뀐 까닭. */
+        static String why(Stance held,Stance next){return held.follow()?"평균선":next.side()==0||next.follow()?"돌파":"반대 끝";}
         private boolean fresh(int i,int s) {
             var before=today.subList(0,(i-base)*rule.step());
             return !before.isEmpty()&&before.stream().allMatch(m->s*(close.get(i)-(s>0?m.high():m.low()))>1e-9);
@@ -139,9 +190,10 @@ final class FuturesPaper {
     }
     static Bands bands(Rule rule,List<Minute> b,List<Minute> earlier,Guide guide) {
         int step=rule.step(), n=rule.lookback();
-        List<Double> c=closes(earlier,step);
-        int base=c.size();
-        c.addAll(closes(b,step));
+        List<Minute> all=group(earlier,step);
+        int base=all.size();
+        all.addAll(group(b,step));
+        var c=all.stream().map(Minute::close).toList();
         double[] mid=new double[c.size()], half=new double[c.size()];
         for(int i=n-1;i<c.size();i++) {
             var w=c.subList(i-n+1,i+1);
@@ -149,7 +201,70 @@ final class FuturesPaper {
             mid[i]=m;
             half[i]=rule.lean()*Math.sqrt(w.stream().mapToDouble(x->(x-m)*(x-m)).average().orElseThrow());
         }
-        return new Bands(rule,c,mid,half,base,b,guide);
+        return new Bands(rule,c,mid,half,base,b,guide,all,
+            rule.wideStep()>0?group(earlier,rule.wideStep()).stream().map(Minute::close).toList():List.of());
+    }
+
+    /** 밴드 안에서 양쪽으로 사고파는 규칙의 하루. 봉이 끝나면 자세를 정하고, FADE는 봉 안에서 선에 닿을 때 들어간다. */
+    private static List<Trade> swing(Rule rule,List<Minute> b,List<Quote> q,List<Minute> earlier) {
+        int step=rule.step(), end=b.size()-15;
+        var bands=bands(rule,b,earlier,null);
+        List<Trade> out=new ArrayList<>();
+        var held=new Stance(0,false);
+        double entry=0;
+        Double bookIn=null;
+        LocalTime in=null;
+        boolean armed=false;
+        double top=0, bottom=0;
+        for(int k=0;k<end;k++) {
+            var m=b.get(k);
+            if(k%step==0&&k>0) {
+                int bar=bands.base()+k/step-1;
+                var next=bands.next(bar,held,k>=rule.range()&&k<end-10);
+                if(!next.equals(held)) {
+                    if(held.side()!=0)out.add(new Trade(held.side(),in,round(entry),m.time(),round(m.open()),Bands.why(held,next),bookIn,quoteAt(q,m.time(),-held.side())));
+                    if(next.side()!=0){in=m.time();entry=m.open();bookIn=quoteAt(q,in,next.side());}
+                    held=next;
+                }
+                armed=armed(bands,bar,k,end);
+                if(armed){top=up(bands.top(bar));bottom=down(bands.bottom(bar));}
+            }
+            int s=held.side();
+            if(s!=0) {
+                double line=entry-s*rule.stop();
+                if(s>0?m.low()<=line+1e-9:m.high()>=line-1e-9) {
+                    out.add(new Trade(s,in,round(entry),m.time(),round(s>0?Math.min(m.open(),line):Math.max(m.open(),line)),"손절",bookIn,stopQuote(q,m.time(),s,line)));
+                    held=new Stance(0,false);
+                    continue;
+                }
+            }
+            if(!armed)continue;
+            // 선에 걸어 둔 주문은 한 틱 지나갔을 때만 체결로 본다.
+            int to=m.high()>=top+TICK-1e-9&&s!=-1?-1:m.low()<=bottom-TICK+1e-9&&s!=1?1:0;
+            if(to==0)continue;
+            double price=to<0?Math.max(top,m.open()):Math.min(bottom,m.open());
+            Double booked=limitQuote(q,m.time(),to,price);
+            if(s!=0)out.add(new Trade(s,in,round(entry),m.time(),round(price),"반대 끝",bookIn,booked));
+            held=new Stance(to,false);entry=price;in=m.time();bookIn=booked;armed=false;
+        }
+        int s=held.side();
+        if(s!=0) {
+            LocalTime at=b.get(end-1).time().plusMinutes(1);
+            out.add(new Trade(s,in,round(entry),at,round(b.get(end-1).close()),"시간",bookIn,quoteAt(q,at,-s)));
+        }
+        return out;
+    }
+    /** FADE가 다음 봉 안에서 선을 지켜볼지. minute은 개장 뒤 지난 분, end는 모두 나오는 분. */
+    static boolean armed(Bands bands,int bar,int minute,int end) {
+        var rule=bands.rule();
+        return "FADE".equals(rule.mode())&&bands.ready(bar)&&bands.inside(bar)&&minute>=rule.range()&&minute+rule.step()<=end-10;
+    }
+    static double up(double v){return round(Math.ceil(v/TICK-1e-9)*TICK);}
+    static double down(double v){return round(Math.floor(v/TICK+1e-9)*TICK);}
+    /** 걸어 둔 값까지 상대 호가가 그 1분 안에 왔으면 그 값, 아니면 한 틱 나쁘게 친다. */
+    private static Double limitQuote(List<Quote> q,LocalTime at,int side,double price) {
+        LocalTime until=at.plusMinutes(1);
+        return round(q.stream().anyMatch(x->!x.time().isBefore(at)&&x.time().isBefore(until)&&(side>0?x.ask()<=price+1e-9:x.bid()>=price-1e-9))?price:price+side*TICK);
     }
 
     private static List<Trade> boll(Rule rule,List<Minute> b,List<Quote> q,List<Minute> earlier,Guide guide) {
@@ -188,7 +303,7 @@ final class FuturesPaper {
 
     /** bars는 개장부터 빠짐없이 이어진 1분봉, before는 전일 같은 월물의 주간 종가(없으면 null). */
     static Trade run(Rule rule,List<Minute> bars,List<Quote> quotes,Double before) {
-        if("GAP".equals(rule.type()))return gap(rule,bars,quotes,before);
+        if("GAP".equals(rule.type())||"GAPWAIT".equals(rule.type()))return gap(rule,bars,quotes,before);
         if("BAND".equals(rule.type()))return band(rule,bars,quotes);
         if("LEAN".equals(rule.type()))return lean(rule,bars,quotes);
         if("WINDOW".equals(rule.type()))return window(rule,bars,quotes);
@@ -245,6 +360,12 @@ final class FuturesPaper {
         double open=b.getFirst().open(), far=open;
         if(Math.abs(before-open)<1e-9)return null;
         int s=before>open?1:-1;
+        if("GAPWAIT".equals(rule.type())) {
+            if(b.size()<rule.range())return null;
+            var early=b.subList(0,rule.range());
+            far=s>0?early.stream().mapToDouble(Minute::low).min().orElseThrow():early.stream().mapToDouble(Minute::high).max().orElseThrow();
+            return s*(early.getLast().close()-open)>1e-9?new Signal(rule.range()-1,s,far):null;
+        }
         for(int i=0;i<Math.min(rule.range(),b.size());i++) {
             var m=b.get(i);
             far=s>0?Math.min(far,m.low()):Math.max(far,m.high());

@@ -47,7 +47,14 @@ systemctl() {
   esac
   return 0
 }
-journalctl() { echo '[server-lead] 예약 작업을 이 서버가 맡습니다'; }
+journalctl() {
+  case "$*" in
+    *short-iso*) printf '%s\n' '2026-12-30T16:00:01.123456+0900 host java[1]: INFO [server-lead] 예약 작업을 이 서버가 맡습니다' \
+      '2026-12-30T16:00:05.000000+0900 host java[1]: INFO WEMADE KIS websocket connected, subscribed' '2026-12-30T16:00:06.000000+0900 host java[1]: 다른 줄' ;;
+    *) echo '[server-lead] 예약 작업을 이 서버가 맡습니다' ;;
+  esac
+}
+export F2R_NS_SETTLE_SECONDS=0
 jar() { # <파일> <about.json> [마이그레이션 SQL]
   python3 - "$@" <<'PY'
 import sys, zipfile
@@ -84,6 +91,10 @@ deploy "정상 배포" 0; check two "$(version)" "정상 배포: 새 버전이 �
 pid=$(cat "$T/pid/f2r-app.service")
 jar "$T/new.jar" '{"version":"bad","dies_on":[8083]}'
 deploy "켜지지 않는 새 버전" 1; check "two $pid" "$(version) $(cat "$T/pid/f2r-app.service")" "켜지지 않는 새 버전: 앞 버전이 그대로다"
+
+# then: 예약 작업과 시세 연결이 넘어간 시각만 남는다
+check "[NO-STOP] handover 2026-12-30T16:00:01.123456+0900 [server-lead] 예약 작업을 이 서버가 맡습니다
+[NO-STOP] handover 2026-12-30T16:00:05.000000+0900 WEMADE KIS websocket connected" "$(f2r_ns_handover_report f2r-app.service 0)" "넘어간 시각"
 
 # when: 켜지지만 화면이 열리지 않는다
 jar "$T/new.jar" '{"version":"bad","broken":["/student"]}'

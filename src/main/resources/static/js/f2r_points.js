@@ -171,10 +171,16 @@
     invite.value = location.origin + invite.dataset.path;
     $('share').addEventListener('click', async () => {
       try {
-        if (navigator.share) await navigator.share({ title: 'F2R', text: '무료 주간지와 변형 문제', url: invite.value });
+        if (navigator.share) await navigator.share({ title: 'F2R', text: '무료 주간지와 변형 문제. 가입하면 1,500포인트를 드립니다.', url: invite.value });
         else { await navigator.clipboard.writeText(invite.value); say('추천 링크를 복사했습니다. 받을 분에게 붙여 넣어 보내 주세요.'); }
       } catch (e) { if (e.name !== 'AbortError') { invite.select(); say('링크를 길게 눌러 복사해 주세요.', true); } }
     });
   }
-  load().catch((e) => say(e.message, true));
+  // 자료실에서 포인트가 모자라 왔으면 충전 칸을 펴서 보인다. 목록이 채워진 뒤에 옮겨야 자리가 밀리지 않는다.
+  load().catch((e) => say(e.message, true)).then(() => {
+    if (admin || location.hash !== '#charge') return;
+    const box = $('cardBox') || $('chargeBox');
+    if (box) box.open = true;
+    $('charge').scrollIntoView();
+  });
 })(typeof window === 'undefined' ? globalThis : window);

@@ -20,11 +20,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * 아침 갭 자동 모의 매매(원장 지시 2026-12-29 「주문까지 자동으로」의 첫 단계). 서버가 시세를 지켜보다 신호, 진입, 손절, 목표, 시간 청산까지 스스로 한다.
- * 실제 호가로 계산만 하고 증권사로 주문을 보내는 코드는 없다. 하루 한 번, 한 계약이다.
+ * 실제 호가로 계산만 하고 증권사로 주문을 보내는 코드는 없다. 규칙마다 하루 한 번, 한 계약이다.
  */
 @Component
 class FuturesAuto {
-    static final String RULE="gap-long";
+    static final List<String> RULES=List.of("gap-long","gap-wait");
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
     private static final Logger log=LoggerFactory.getLogger(FuturesAuto.class);
     private final KospiFuturesCollector market;
@@ -45,19 +45,34 @@ class FuturesAuto {
         if(!market.active()||market.code(now.toLocalDate())==null||now.getHour()<8||now.getHour()>11||!running.compareAndSet(false,true))return;
         Thread.startVirtualThread(()->{
             try {
-                var day=open(now.toLocalDate());
-                while(day!=null&&day.step(LocalDateTime.now(KST)))Thread.sleep(1000);
+                var days=open(now.toLocalDate());
+                while(!days.isEmpty()) {
+                    // 한 규칙에서 난 오류가 다른 규칙을 멈추지 않게 하고, 다음 초에 다시 본다.
+                    days.removeIf(day->{
+                        try {return !day.step(LocalDateTime.now(KST));}
+                        catch(RuntimeException e){log.warn("자동 모의 매매 한 번 건너뜀: {}",e.getClass().getSimpleName());return LocalTime.now(KST).getHour()>11;}
+                    });
+                    Thread.sleep(1000);
+                }
             } catch(InterruptedException e){Thread.currentThread().interrupt();
             } catch(Exception e){log.warn("자동 모의 매매 멈춤: {}",e.getClass().getSimpleName());
             } finally {running.set(false);}
         });
     }
 
-    /** 오늘 할 일. 이미 끝났거나 규칙·전일 종가가 없으면 null. */
-    Day open(LocalDate date) throws java.io.IOException {
-        Rule rule=book.rules().stream().filter(x->x.id().equals(RULE)&&!date.isBefore(x.from())&&"GAP".equals(x.type())).findFirst().orElse(null);
+    /** 오늘 할 일. 이미 끝났거나 전일 종가가 없는 규칙은 빠진다. */
+    List<Day> open(LocalDate date) throws java.io.IOException {
+        List<Day> out=new java.util.ArrayList<>();
         Double before=market.closeBefore(date);
-        if(rule==null||before==null)return null;
+        if(before==null)return out;
+        for(Rule rule:book.rules()) {
+            if(!RULES.contains(rule.id())||date.isBefore(rule.from())||!rule.type().startsWith("GAP"))continue;
+            Day day=open(date,rule,before);
+            if(day!=null)out.add(day);
+        }
+        return out;
+    }
+    private Day open(LocalDate date,Rule rule,double before) {
         var saved=db.queryForList("SELECT * FROM futures_auto_trades WHERE trade_date=? AND rule_id=?",date,rule.id());
         if(saved.isEmpty())return new Day(date,rule,before);
         if(((Number)saved.getFirst().get("side")).intValue()==0||saved.getFirst().get("exit_at")!=null)return null;

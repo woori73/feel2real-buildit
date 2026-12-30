@@ -40,7 +40,8 @@ class HighMathControllerTest {
         "/study/high/math/explog/answer.pdf", "/study/high/math/explog/again.pdf");
     assertThat(links.subList(3, 30)).allSatisfy(h -> assertThat(h).startsWith("/wiki/high-math/"));
     assertThat(page.select(".look")).hasSize(1);
-    assertThat(page.select("a.vd").eachAttr("href")).containsExactly("/study/high/math/explog/video", "/wiki/high-math/trig/video");
+    assertThat(page.select("a.vd").eachAttr("href")).containsExactly("/study/high/math/explog/video", "/wiki/high-math/trig/video",
+        "/wiki/high-math/seq/video", "/wiki/high-math/limit1/video");
   }
 
   @Test
@@ -60,7 +61,7 @@ class HighMathControllerTest {
     }
     assertThat(controller.freeWatch(new ExtendedModelMap())).isEqualTo("public/study/high_watch");
     assertThat(controller.freeVideo().getBody()).isEqualTo(controller.video("explog").getBody());
-    assertThatThrownBy(() -> controller.video("seq")).isInstanceOfSatisfying(ResponseStatusException.class,
+    assertThatThrownBy(() -> controller.video("diff")).isInstanceOfSatisfying(ResponseStatusException.class,
         e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
   }
 

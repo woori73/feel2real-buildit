@@ -51,3 +51,22 @@ test('한글 파일이 붙은 자료는 설명에 알려 준다', () => {
   assert.equal(subText({ ...item, hwpx: 1 }), '고1 · 영어 · 30문항 · 한글 파일 포함');
   assert.equal(subText({ ...item, hwpx: 0 }), '고1 · 영어 · 30문항');
 });
+
+test('강은 교재가 하나로 정해졌을 때만 숫자 차례로 고른다', () => {
+  // given: 교재 둘, 그중 하나는 강이 셋
+  const shelf = [
+    { grade: 12, subject: '영어', book: '교재 가', unit: '10강' },
+    { grade: 12, subject: '영어', book: '교재 가', unit: '2강' },
+    { grade: 12, subject: '영어', book: '교재 가', unit: '1강' },
+    { grade: 12, subject: '영어', book: '교재 나', unit: '2강' },
+  ];
+  // when
+  const all = options(shelf, { unit: '2강' });
+  const book = options(shelf, { book: '교재 가' });
+  const lesson = options(shelf, { book: '교재 가', unit: '2강' });
+  // then: 교재를 고르기 전에는 전에 고른 강으로 거르지 않는다
+  assert.deepEqual(all.values.unit, []);
+  assert.equal(all.items.length, 4);
+  assert.deepEqual(book.values.unit, ['1강', '2강', '10강']);
+  assert.equal(lesson.items.length, 1);
+});
