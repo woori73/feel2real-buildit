@@ -163,12 +163,12 @@ test('given [[show]]가 있는 듣기 문항, when speechText·speechQueue를 �
   assert.ok(!JSON.stringify(queue).includes('Room'));
 });
 
-test('given TOEIC Part 1 대본과 그림, when speechText를 부르면, then 보기 머리를 "Statement A."로 읽고 그림 줄은 읽지 않는다', () => {
+test('given TOEIC Part 1 대본과 그림, when speechText를 부르면, then 보기를 "A."부터 읽고 그림 줄은 읽지 않는다', () => {
   // given
   const TP = loadTP();
   const q = { taskType: 'TOEIC_P1', audioMode: 'TTS', bodyText: 'A. A man is holding a cup.\nB. He is reading.\nC. A door is open.\nD. Chairs are stacked.\n[[show]]\n[[img:/testprep/img/full02_p1_01.webp]]' };
   // when / then
-  assert.strictEqual(TP.speechText(q), 'Statement A. A man is holding a cup.\nStatement B. He is reading.\nStatement C. A door is open.\nStatement D. Chairs are stacked.');
+  assert.strictEqual(TP.speechText(q), 'A. A man is holding a cup.\nB. He is reading.\nC. A door is open.\nD. Chairs are stacked.');
   assert.strictEqual(TP.visibleBody(q), '[[img:/testprep/img/full02_p1_01.webp]]');
 });
 

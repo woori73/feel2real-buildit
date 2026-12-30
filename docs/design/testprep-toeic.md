@@ -30,7 +30,7 @@
 듣기 음성에서 바꾼 것(`testprep.js`의 `TP.stopSpeech`·`TP.speechText`, 부르는 곳은 `testprep_run.js`):
 
 - **문항 이동·탭 이동·제출 때 읽던 음성을 멈춘다.** 이 화면을 함께 쓰는 iBT·어휘 퀴즈의 듣기 문항에도 똑같이 적용된다(기존에는 다음 문항으로 가도 앞 음성이 끝까지 나왔다). 기존 화면의 동작이 달라지는 곳은 이것 하나다.
-- **Part 2는 읽는 글만** 응답 줄 머리 `A.`를 `Response A.`로 바꾼다(`A.`가 관사 a처럼 들리는 것을 막는다). `body_text`와 SQL 생성기는 그대로다.
+- **Part 1·2의 보기 머리는 `A.`부터 그대로 읽는다**(2026-12-30 원장 확인 — 실제 시험은 `Response`·`Statement`를 읽지 않는다. 그 전에는 붙여 읽었다).
 
 **묶음 화면·재생 1회·표·그림(2026-11-22 추가)** — 이 화면을 함께 쓰는 iBT에도 묶음 화면과 표·그림 표기가 똑같이 적용된다. 문항을 쓰는 규칙은 4장의 "문항 작성 규칙"에 있다.
 
@@ -41,7 +41,7 @@
 - **듣기 재생 1회**(`TP.playsOnce`·`TP.playedKey`·`TP.isPlayed`·`TP.markPlayed`): TOEIC 듣기는 묶음(단독 문항 포함)마다 한 번만 재생한다. 재생을 누르면 버튼이 꺼지고 "이미 재생했습니다"가 뜬다. 재생 중 다른 묶음·탭으로 옮기면 멈추고, 돌아와도 다시 재생할 수 없다. 재생 여부는 브라우저 `sessionStorage`에 `tp-played:<응시 id>:<묶음 첫 문항 id>`로 두어 새로 고침·이어 풀기에서도 유지된다(서버·DB에는 남기지 않는다 — 탭을 닫고 새로 열면 다시 재생할 수 있다). iBT·어휘 퀴즈의 듣기는 전처럼 제한이 없다.
 - **표·그림**(`TP.richBody` → `sat_rich.js`의 `SATRich.table`·`SATRich.image`를 그대로 부른다): 화면에 보이는 `body_text` 안의 `|` 표와 `[[img:…]]` 그림을 그린다. 표·그림이 없는 글은 전과 같은 출력이다.
 - **`[[show]]`**(`TP.splitShown`·`TP.visibleBody`): 듣기 문항의 `body_text`에서 `[[show]]` 줄 뒤는 화면에 보여 주고(표·그림), 앞만 읽는다.
-- **Part 1**: `TOEIC_P1`을 Part로 본다(탭 "Part 1", 머리말 `Part 1 · Photographs · No. 1`). 읽을 때 보기 머리 `A.`를 `Statement A.`로 바꾼다(Part 2의 `Response A.`와 같은 이유).
+- **Part 1**: `TOEIC_P1`을 Part로 본다(탭 "Part 1", 머리말 `Part 1 · Photographs · No. 1`).
 - **iBT 문장 만들기(Build a Sentence) 칩 섞기**(`TP.shuffleChips`, 같은 화면이라 여기 적는다): 기존 iBT 세트 가운데 `choices_json`의 칩이 정답 순서 그대로 든 것이 있어, 화면이 칩을 섞어 보여 준다. 문항 id를 씨앗으로 한 결정적 섞기라 같은 문항은 새로 고침·이어 풀기에서도 같은 순서이고, 원래 순서 그대로는 나오지 않는다(칩이 1개이거나 모두 같은 낱말이면 예외). 문항 데이터·저장된 답 복원(공백으로 쪼갬)·같은 낱말 칩 둘·서버 채점은 그대로다.
 
 내 학습의 오답 목록은 TOEIC 문항에만 실제 번호를 붙인다(`No. 131 · …`, `TP.wrongItemLabel`, 응답의 `wrongItems[].orderNo`).
@@ -74,6 +74,7 @@
 | `V1333__testprep_toeic_rc06.sql` | `TP-TOEIC-RC-06` | 독해 추가 세트 6: 같은 구성 100문항(F2R이 새로 씀, 2025~2026년 후기의 출제 포인트 반영 — [검수 기록](testprep-toeic-rc06-review.md)) | 4500초 |
 | `V1347__testprep_toeic_full01_script_help.sql` | `TP-TOEIC-FULL-01` | 듣기 100문항에 대본 해석·어휘를 넣고 근거 문장을 “…”로 적음 | — |
 | `V1348__testprep_toeic_lc01.sql` | `TP-TOEIC-LC-01` | 듣기 추가 세트 1: Part 1 6 + Part 2 25 + Part 3 39 + Part 4 30 = 100문항(F2R이 새로 씀, 2025~2026년 후기의 출제 유형 반영 — [검수 기록](testprep-toeic-lc01-review.md)) | 2700초 |
+| `V1349__testprep_toeic_recorded_listening.sql` | `TP-TOEIC-FULL-01` | 세트 설명을 녹음 음성에 맞춤 | — |
 | `V1304__testprep_toeic_drills.sql` | `TP-TOEIC-DRILL-01`~`11` | 단어·문법 연습: 세트마다 Part 5 10문항(원장 제공 정리본, 답이 둘로 보이는 문장·보기를 고치고 해석·해설 보강). 추정 점수 없이 맞힌 개수만(`TestPrepService.isToeicDrill`), 학생 앱에서 모두 무료 | 600초 |
 
 | 열 | TOEIC 값 |
@@ -149,7 +150,7 @@ D. A door has been left open.
 ```
 
 - 화면: 머리말 `Part 1 · Photographs · No. 1` + 발문 + 재생 버튼 + 그림 + A~D(글 없음). 보기 문장은 보이지 않는다.
-- 음성: 보기 네 줄만 읽는다. 줄 머리 `A.`~`D.`는 `Statement A.`처럼 바꿔 읽으므로 줄을 꼭 `A. `·`B. `·`C. `·`D. `(글자 + 마침표 + 빈칸)로 시작한다.
+- 음성: 보기 네 줄만 읽는다. 보기 머리도 그대로 읽으므로 줄을 꼭 `A. `·`B. `·`C. `·`D. `(글자 + 마침표 + 빈칸)로 시작한다.
 - 복습 화면에서는 대본(보기 네 줄)과 그림을 함께 보여 준다.
 
 **예 3 — 읽기 지문 속 표·그림(Part 7)**
@@ -172,6 +173,9 @@ Thank you for your cooperation.
 
 ### 듣기를 넣은 방식과 한계
 
+- **녹음 파일(2026-12-30, 원장 지시)**: 토익·iBT 듣기(LISTENING) 대본 589개(토익은 1회와 듣기 세트 1)를 무료 음성으로 미리 만들어 `static/testprep/img/audio/<이름>.m4a`에 두었다. 이름은 읽을 글(`TP.speechText`)의 해시(`TP.audioName`)라 **대본을 고치면 옛 녹음이 붙지 않는다**. 녹음이 없는 문항(말하기 문항, 새 회차)이나 받지 못한 때는 아래 브라우저 음성으로 읽는다.
+  - iBT와 토익 안내 말은 Supertonic(미국 발음, 여 F1·F3, 남 M1·M2, 안내 M3), 토익 본문은 네 나라 발음이다: M-Au 호주 남자, M-Cn 캐나다 남자, W-Am 미국 여자, W-Br 영국 여자. 엔진은 Chatterbox Turbo(MIT), 기준 목소리는 VCTK 말뭉치(CC BY 4.0, 출처 표기 필요). 배정은 `ops/testprep-audio/scripts.json`, 만드는 법은 `ops/testprep-audio/README.md`.
+  - 해설 화면의 대본에는 줄 앞에 성우의 나라를 붙인다(`TP.scriptWithVoices`, 토익 대본집과 같은 M-Au 표기). 시험을 푸는 화면에는 보이지 않는다.
 - 기존 iBT 듣기와 같은 방식이다: `audio_mode='TTS'`이면 시험 화면이 대본을 숨기고 **Play audio** 버튼으로 브라우저 음성(Web Speech)이 읽는다. 음원 파일·새 재생 기능은 만들지 않았다.
 - **Part 1과 그래픽 문항(2026-11-22, V1135)**: 1회분(FULL01)에 Part 1 6문항(1~6번)과 "Look at the graphic." 문항 5개(64·66·69·97·98번)가 있다. 아래 "Part 1·그래픽 문항" 참고.
 - 실제 시험과 다른 점: 화자가 같은 목소리에 높이만 다름(아래), 속도·발음이 브라우저마다 다름. 재생은 실제처럼 묶음당 한 번이고 Part 3·4는 대본 한 번에 3문항을 함께 푼다(2026-11-22). 듣기 점수는 참고용이다. 목록 화면(`/testprep/toeic`)에도 "Part 1은 F2R이 AI로 만든 사진(실제 장면 아님), Part 3·4 마지막 묶음에 표·평면도 문항, 한 목소리 음성이라 듣기 점수는 참고용"이라고 적었다.

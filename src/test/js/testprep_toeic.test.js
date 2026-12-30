@@ -109,14 +109,14 @@ test('given 오답만 다시 푼 TOEIC 결과(추정 점수 없음), when toeicS
   assert.ok(html.includes('Auto-submitted at time limit'));
 });
 
-test('given TOEIC Part 2 대본, when speechText를 부르면, then 응답 줄 머리만 "Response A."로 바꾸고 다른 문항은 그대로 둔다', () => {
+test('given TOEIC Part 2 대본, when speechText를 부르면, then 실제 시험처럼 "A."부터 읽는다', () => {
   // given — 응답이 관사 A로 시작하는 문항
   const TP = loadTP();
   const p2 = { taskType: 'TOEIC_P2', bodyText: 'What did you buy?\nA. A new toothbrush.\nB. By the door.\nC. Yes, I did.' };
   const p3 = { taskType: 'TOEIC_P3', bodyText: 'Man: Hello.\nA. This line stays.' };
   const ibt = { taskType: 'LISTEN_RESPONSE', bodyText: 'A. This is an iBT script.' };
   // when / then
-  assert.strictEqual(TP.speechText(p2), 'What did you buy?\nResponse A. A new toothbrush.\nResponse B. By the door.\nResponse C. Yes, I did.');
+  assert.strictEqual(TP.speechText(p2), 'What did you buy?\nA. A new toothbrush.\nB. By the door.\nC. Yes, I did.');
   assert.strictEqual(p2.bodyText.includes('Response'), false); // 원래 대본은 바꾸지 않는다
   assert.strictEqual(TP.speechText(p3), p3.bodyText);
   assert.strictEqual(TP.speechText(ibt), ibt.bodyText);
@@ -178,7 +178,7 @@ test('given 듣기 문항의 음성이 나오는 중, when 다음 문항으로 �
   // given — Part 2 문항에서 Play audio를 누른 상태
   const run = await bootRun(LISTENING_ATTEMPT);
   await run.click('tts-button');
-  assert.deepStrictEqual(run.speech.spoken, ['Where is it?\nResponse A. A desk.\nResponse B. At noon.\nResponse C. Yes.']);
+  assert.deepStrictEqual(run.speech.spoken, ['Where is it?\nA. A desk.\nB. At noon.\nC. Yes.']);
   const before = run.speech.cancels;
   // when — 다음 문항으로 이동
   await run.click('next');
