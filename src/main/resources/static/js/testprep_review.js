@@ -108,7 +108,8 @@
     const bodyHtml = it => {
       if (it.audioMode !== 'TTS') return '<div class="q-body">' + TP.richBody(TP.visibleBody(it)) + '</div>';
       const parts = TP.splitShown(it.bodyText);
-      return '<div class="q-body">' + (isToeic ? '<strong>Script · 대본</strong>\n' : '') + TP.esc(parts.spoken) + '</div>'
+      return '<div class="q-body">' + (isToeic ? '<strong>Script · 대본</strong>\n' + TP.esc(TP.scriptWithVoices(it)) : TP.esc(parts.spoken)) + '</div>'
+        + (isToeic && TP.recordingUrl(it) ? '<p class="saved-note">M-Au 호주 남자 · M-Cn 캐나다 남자 · W-Am 미국 여자 · W-Br 영국 여자(컴퓨터로 만든 음성)</p>' : '')
         + (parts.shown ? '<div class="q-body q-visual">' + TP.richBody(parts.shown) + '</div>' : '');
     };
     // 틀린 객관식: 내가 고른 보기가 왜 틀렸는지를 해설 위에 따로 크게 보여 준다(해설에 그 보기 줄이 있을 때만).
