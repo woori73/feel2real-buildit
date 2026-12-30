@@ -255,6 +255,7 @@
 
 - 공개 GET `/study/high`는 고3 영어 해설지·워크북·변형문제 견본 한 화면이다(`#guide`, `#workbook`, `#questions`). 지문은 직접 쓴 글만 싣고, 값은 홈 `#high`·`#price` 칸과 같게 적는다.
 - 회원 GET `/wiki/high-english/13-4`는 2027학년도 수능특강 영어 13강 4번 지문의 내신 영상을 보는 화면이다. 영상은 `…/video.mp4`(Range 지원), 요약본 1쪽은 `…/summary.pdf`. 지문 전체가 나오므로 저장소에 넣지 않고 서버 폴더(`app.study-clips.dir`, 기본 `~/study-clips`)에 둔다. 앞서 알린 `/study/high/english/video`·`…/summary.pdf`는 이 화면으로 보낸다.
+- 회원 GET `/wiki/high-summary/{name}.pdf`는 수능특강 국어·수학 내신 요약본 견본 1쪽이다. `name`은 `high-korean-wonga`(문학 「원가」·「진중음」) 또는 `high-math-arithmetic`(수학Ⅰ 등차수열), 그 밖에는 404. 파일은 영어 견본과 같은 서버 폴더에 둔다.
 - `POST /mcp/csat-bank/clips/{이름}.mp4|.pdf`(`X-Csat-Bank-Ticket`, ADMIN): 회원만 보는 영상·요약본 하나를 위 폴더에 넣는다. 본문은 파일 원본(20 MiB까지), 이름은 영문 소문자·숫자·`-`. 같은 이름은 새 파일로 바뀌고, 내용이 mp4·pdf가 아니면 400.
 - 공개 GET `/study/high/korean`은 고3 국어 변형문제·해설지 견본 한 화면이다(`#lit`, `#read`). 독서 지문은 직접 쓴 글, 문학은 고전만 싣는다. 값은 정해지기 전까지 적지 않는다.
 - 공개 GET `/study/high/math`는 고3 수학 대단원 마무리(무료) 단원 목록이다. PDF는 단원마다 `question`(문제지)·`answer`(해설지)·`again`(비슷한 문제) 셋이다. 첫 단원은 공개 GET `/study/high/math/explog/{kind}.pdf`, 나머지는 로그인 회원 GET `/wiki/high-math/{unit}/{kind}.pdf`(비로그인은 로그인 화면을 거쳐 돌아온다). 없는 단원·종류는 404. 파일은 `resources/highmath/`에 둔다. 전략 영상이 있는 단원(지수·로그, 삼각함수, 수열, 극한과 연속 1)은 보는 화면 `…/{unit}/video`와 영상 `…/{unit}/video.mp4`(Range 지원)를 같은 공개·회원 규칙으로 연다. 영상이 없는 단원은 404.
