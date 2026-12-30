@@ -28,13 +28,23 @@ def score(heard, text):
     return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
+def missing(heard, text):
+    """대본과 다르게 들린 낱말 수. 붙여 쓰기나 비슷한 철자(labour·labor)는 세지 않는다."""
+    a, b, n = words(text), words(heard), 0
+    for op, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        x, y = "".join(a[i:j]), "".join(b[k:l])
+        if op != "equal" and x and difflib.SequenceMatcher(None, x, y).ratio() < 0.6:
+            n += 1
+    return n
+
+
 def spoken(text):
     """소리 내어 읽을 글: 줄표는 쉼표로, 줄바꿈은 띄어쓰기로."""
     return re.sub(r"\s+", " ", re.sub(r"\s*—\s*", ", ", text)).strip()
 
 
 def pieces(text, limit=160):
-    """긴 글을 문장 끝에서 나눠 limit 글자 안팎의 묶음으로 만든다(네 나라 발음 엔진은 한 번에 짧게 읽힌다)."""
+    """긴 글을 문장 끝에서 나눠 limit 글자 안팎의 묶음으로 만든다(길게 읽히면 짧은 낱말을 빼먹는다)."""
     out = []
     for s in re.split(r"(?<=[.?!])(?<!\b[A-Z][a-z]\.)(?<!\b[A-Z][a-z][a-z]\.) (?=[A-Z])", text):
         if out and len(out[-1]) + len(s) < limit:
@@ -95,7 +105,7 @@ def main():
         x16 = np.interp(t, np.arange(len(y)), y).astype("float32")
         for w in ears:
             h = " ".join(s.text for s in w.transcribe(x16, language="en", beam_size=1)[0])
-            if score(h, say) >= PASS:
+            if score(h, say) >= PASS and not missing(h, say):
                 break
         return h
 
@@ -104,20 +114,20 @@ def main():
         if os.path.exists(dst) and not only:
             continue
         out, low = [np.zeros(int(sr * 0.3))], []
-        parts = [(i, v, p) for i, (v, t) in enumerate(x["turns"]) for p in (pieces(t) if acc and v not in style else [t])]
+        parts = [(i, v, p) for i, (v, t) in enumerate(x["turns"]) for p in pieces(t)]
         for j, (i, voice, text) in enumerate(parts):
-            say, best = spoken(text), (-1, None, "")
+            say, best = spoken(text), ((-99, 0), None, "")
             for take in range(TAKES):
                 y = read(say, voice, take)
                 h = hear(y, say)
-                s = score(h, say)
+                s = (-missing(h, say), score(h, say))
                 if s > best[0]:
                     best = (s, y, h)
-                if s >= PASS:
+                if s >= (0, PASS):
                     break
             s, y, h = best
-            if s < PASS:
-                low.append([i, round(s, 3), say, h])
+            if s < (0, PASS):
+                low.append([i, s[0], round(s[1], 3), say, h])
             loud = y[np.abs(y) > 0.02]
             y = np.clip(y * (10 ** (RMS_DB / 20) / np.sqrt(np.mean(loud ** 2)) * 1.6), -0.95, 0.95)
             more = j + 1 < len(parts) and parts[j + 1][0] == i
