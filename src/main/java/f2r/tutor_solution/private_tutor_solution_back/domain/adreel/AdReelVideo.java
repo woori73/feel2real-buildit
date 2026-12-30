@@ -1,0 +1,84 @@
+package f2r.tutor_solution.private_tutor_solution_back.domain.adreel;
+
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferByte;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/** 장면을 한 칸씩 그려 ffmpeg로 흘려보내 mp4(세로 1080×1920, 30초)를 만든다. 그림 파일을 디스크에 남기지 않는다. */
+@Component
+class AdReelVideo {
+  static final int FPS = 30;
+  /** 한 편에 걸릴 수 있는 가장 긴 시간. 보통은 1분 안쪽이다. */
+  private static final int LIMIT_SECONDS = 420;
+
+  private final String ffmpeg;
+
+  AdReelVideo(@Value("${app.video.ffmpeg-path:ffmpeg}") String ffmpeg) {
+    this.ffmpeg = ffmpeg;
+  }
+
+  byte[] make(AdReelSpec spec) throws IOException {
+    Path out = Files.createTempFile("ad-reel-", ".mp4");
+    Process process = null;
+    try {
+      process = new ProcessBuilder(command(out)).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+      Process running = process;
+      // 그리는 쪽이 막혀도 정해진 시간이 지나면 끝낸다.
+      var guard = CompletableFuture.delayedExecutor(LIMIT_SECONDS, TimeUnit.SECONDS);
+      CompletableFuture.runAsync(running::destroyForcibly, guard);
+      var painter = new AdReelPainter(spec);
+      BufferedImage image = AdReelPainter.canvas();
+      byte[] pixels = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
+      try (OutputStream in = process.getOutputStream()) {
+        for (int i = 0; i < AdReelSpec.SECONDS * FPS; i++) {
+          painter.frame(image, (double) i / FPS);
+          in.write(pixels);
+        }
+      }
+      if (process.waitFor() != 0) throw new IOException("ad_reel_encode_failed");
+      return Files.readAllBytes(out);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IOException("ad_reel_stopped");
+    } finally {
+      if (process != null) process.destroyForcibly();
+      Files.deleteIfExists(out);
+    }
+  }
+
+  private List<String> command(Path out) {
+    return List.of(ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", AdReelPainter.WIDTH + "x" + AdReelPainter.HEIGHT,
+        "-r", String.valueOf(FPS), "-i", "pipe:0", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-threads", "2",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out.toString());
+  }
+
+  /** 장면 하나의 미리 보기 그림. 화면에는 작게 보이므로 반으로 줄인다. */
+  static byte[] still(AdReelSpec spec, int index) {
+    BufferedImage full = AdReelPainter.canvas();
+    new AdReelPainter(spec).still(full, index);
+    var half = new BufferedImage(AdReelPainter.WIDTH / 2, AdReelPainter.HEIGHT / 2, BufferedImage.TYPE_3BYTE_BGR);
+    var g = half.createGraphics();
+    g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    g.drawImage(full, 0, 0, half.getWidth(), half.getHeight(), null);
+    g.dispose();
+    var out = new ByteArrayOutputStream();
+    try {
+      ImageIO.write(half, "jpg", out);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return out.toByteArray();
+  }
+}

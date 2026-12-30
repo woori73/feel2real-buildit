@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>광고 영상 만들기 · F2R 학원 코디</title>
+  <!-- 요청 한 줄로 30초 세로 광고 영상을 만든다(원장 지시 2026-12-30). -->
+  <link rel="manifest" href="/manifest-teacher.json">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261230-start">
+  <link rel="stylesheet" href="/css/teacher_ads.css?v=1">
+  <script defer src="/js/teacher_ads.js?v=1"></script>
+</head>
+<body class="na-body" th:data-price="${price}">
+<header class="na-top sc-top">
+  <a class="na-link" id="adBack" href="/teacher">‹ 처음</a>
+  <div><h1>광고 영상 만들기</h1></div>
+</header>
+<main class="na-main sc-main">
+  <div class="sc-status" id="adStatus" role="status" aria-live="polite" hidden></div>
+
+  <section id="adHome">
+    <form class="na-card ad-form" id="adForm">
+      <label for="adAsk">어떤 광고가 필요하세요?</label>
+      <textarea id="adAsk" maxlength="1000" rows="4" placeholder="예) 3월 중1 영어 신입생 모집. 월수금 5시, 한 반 6명"></textarea>
+      <label for="adAcademy">학원 이름</label>
+      <input id="adAcademy" maxlength="30" autocomplete="organization">
+      <label for="adLegal">맨 끝에 작게 넣을 글</label>
+      <input id="adLegal" maxlength="80" autocomplete="off" placeholder="등록번호, 교습과정, 교습비" aria-describedby="adLegalWhy">
+      <p class="ad-note" id="adLegalWhy">학생을 모집하는 광고에는 학원 이름, 등록번호, 교습과정, 교습비를 적어야 해요.</p>
+      <button type="submit" class="na-btn sc-wide" id="adWrite">대본 만들기</button>
+      <p class="ad-note" id="adPoints"></p>
+    </form>
+    <h2 class="sc-h" id="adListTitle" hidden>만든 광고</h2>
+    <ul class="sc-cards" id="adList"></ul>
+  </section>
+
+  <section id="adOne" hidden aria-labelledby="adOneTitle">
+    <h2 class="sc-h" id="adOneTitle" tabindex="-1"></h2>
+    <div id="adWait" class="na-card ad-wait" role="status" hidden><span class="ad-spin" aria-hidden="true"></span><p id="adWaitText"></p></div>
+    <div id="adDone" hidden>
+      <video id="adVideo" controls playsinline preload="metadata"></video>
+      <div class="ad-two"><button type="button" class="na-btn" id="adShare" hidden>카톡으로 보내기</button><a class="na-btn" id="adSave" download="학원 광고.mp4">휴대폰에 저장</a></div>
+    </div>
+    <div id="adEdit" hidden>
+      <p class="ad-note" id="adHow"></p>
+      <fieldset class="ad-colors" id="adColors"><legend>색</legend></fieldset>
+      <ol class="ad-scenes" id="adScenes"></ol>
+      <div class="na-card ad-form">
+        <label for="adLast">맨 끝에 작게 넣을 글</label>
+        <input id="adLast" maxlength="80" autocomplete="off" placeholder="등록번호, 교습과정, 교습비">
+        <label for="adCaption">인스타그램에 붙여 넣을 글</label>
+        <textarea id="adCaption" maxlength="2000" rows="7"></textarea>
+        <button type="button" class="na-btn is-line sc-wide" id="adCopy">글 복사</button>
+      </div>
+      <div class="ad-make"><button type="button" class="na-btn sc-wide" id="adMake"></button></div>
+      <button type="button" class="na-link" id="adRemove">이 광고 지우기</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>
