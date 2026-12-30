@@ -203,8 +203,8 @@ class PointMySqlTest {
   @Test
   void 취소와_사용이_겹쳐도_포인트는_한쪽에만_쓰인다() throws Exception {
     // given
-    long id = points.startCard(student, 6_000, true);
-    points.cardPaid(id, 6_000);
+    long id = points.startCard(student, 4_000, true);
+    points.cardPaid(id, 4_000);
     long product = product(40);
     var pool = Executors.newFixedThreadPool(2);
     // when
