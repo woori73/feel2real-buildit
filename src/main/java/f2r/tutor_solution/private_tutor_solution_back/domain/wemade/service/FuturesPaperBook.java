@@ -51,15 +51,15 @@ class FuturesPaperBook {
         } catch(Exception e){log.warn("방향 참고 자료를 읽지 못했습니다: {}",e.getClass().getSimpleName());return null;}
     }
 
-    /** 하루치 봉이 다 찬 날만 적는다. earlier는 직전 거래일 같은 월물의 1분봉. */
-    void record(LocalDate day,List<String> bars,List<String> book,Double before,List<String> earlier) {
+    /** 하루치 봉이 다 찬 날만 적는다. earlier는 앞선 거래일들 같은 월물의 1분봉. */
+    void record(LocalDate day,List<String> bars,List<String> book,Double before,List<FuturesPaper.Minute> earlier) {
         var rules=rules();
         var guide=rules.stream().anyMatch(FuturesPaper.Rule::guide)?guide(day):null;
         for(var rule:rules) {
             if(day.isBefore(rule.from())||!rule.on(day))continue;
             try {
                 int seq=0;
-                for(var t:FuturesPaper.runAll(rule,FuturesPaper.minutes(bars),FuturesPaper.quotes(book),before,FuturesPaper.minutes(earlier),guide)) {
+                for(var t:FuturesPaper.runAll(rule,FuturesPaper.minutes(bars),FuturesPaper.quotes(book),before,earlier,guide)) {
                 boolean none=t.side()==0;
                 db.update("""
                     INSERT IGNORE INTO futures_paper_records(trade_date,rule_id,rule_hash,rule_name,rule_json,side,entry_at,entry_price,
