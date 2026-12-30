@@ -103,6 +103,14 @@ public class NewStartConsultationService {
     this.codiAlert = codiAlert;
   }
 
+  /** 듀엣 상담 감시 예약 깨우기(환경변수가 없으면 아무것도 안 함). */
+  private NewStartConsultationRoutineFire routineFire;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void routineFire(NewStartConsultationRoutineFire routineFire) {
+    this.routineFire = routineFire;
+  }
+
   // ── 회원 경로 ──────────────────────────────────────────────────────────
 
   /** 새 상담 생성 — 첫 질문 1건을 MEMBER 메시지로 남기고, 질문에서 A to Z 단계를 결정적으로 연결(§7). */
@@ -137,11 +145,16 @@ public class NewStartConsultationService {
           .map(memberProfileService::resolveDisplayNickname).orElse(null);
       Long id = c.getConsultationId();
       NewStartConsultationCodiAlert alert = codiAlert;
+      NewStartConsultationRoutineFire duet = routineFire;
       Runnable send = () -> {
         try {
           notifier.notifyAsync(id, nickname, text, at);
         } finally {
-          if (alert != null) alert.alert(id, text);
+          try {
+            if (alert != null) alert.alert(id, text);
+          } finally {
+            if (duet != null) duet.fire(id, text);
+          }
         }
       };
       if (TransactionSynchronizationManager.isSynchronizationActive()) {
