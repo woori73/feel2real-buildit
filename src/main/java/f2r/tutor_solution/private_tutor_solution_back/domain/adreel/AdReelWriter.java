@@ -44,11 +44,15 @@ class AdReelWriter {
       - LIST와 STEPS의 big은 4~16자, items는 하나에 8~22자. BIG의 big은 2~8자, sub는 그 뜻을 8~24자로.
       - 마지막 장면은 CALL: big은 6~18자, sub는 할 일 하나(예: 프로필 링크에서 상담 신청) 6~18자.
 
+      [say] 장면마다 목소리로 읽을 말. 화면 글을 그대로 읽지 말고, 학부모에게 말하듯 이어지는 존댓말 한 문장으로 쓴다.
+      - 한 장면에 15~36자, 모두 합쳐 150자 안팎. 화면에 없는 사실을 보태지 않는다. 학원 이름은 첫 장면이나 마지막 장면에서 한 번 말한다.
+      - 숫자와 기호는 소리 나는 대로 한글로 쓴다(「6명」→「여섯 명」, 「월·수·금 5시」→「월수금 다섯 시」, 「중1」→「중학교 일 학년」).
+
       [caption] 인스타그램에 붙여 넣을 글. 3~6줄이고 끝에 해시태그 4~6개를 단다.
       [theme] BLUE(믿음직함), GREEN(차분함), CORAL(밝고 따뜻함), NIGHT(고등·입시) 가운데 하나.
 
       아래 모양의 JSON만 답한다.
-      {"theme":"BLUE","scenes":[{"kind":"HOOK","big":"","items":[],"sub":""}],"caption":""}""";
+      {"theme":"BLUE","scenes":[{"kind":"HOOK","big":"","items":[],"sub":"","say":""}],"caption":""}""";
 
   private final AnthropicClient client;
   private final String model;
@@ -86,7 +90,7 @@ class AdReelWriter {
     if (from < 0 || to < from) throw new IllegalArgumentException("ad_reel_not_json");
     try {
       AdReelSpec s = JSON.readValue(text.substring(from, to + 1), AdReelSpec.class);
-      return AdReelSpec.checked(new AdReelSpec(academy, s.theme(), s.scenes(), legal, s.caption()));
+      return AdReelSpec.checked(new AdReelSpec(academy, s.theme(), s.scenes(), legal, s.caption(), null));
     } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
       throw new IllegalArgumentException("ad_reel_not_json");
     }

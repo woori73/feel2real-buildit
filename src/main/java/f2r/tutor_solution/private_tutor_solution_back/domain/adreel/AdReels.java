@@ -48,17 +48,23 @@ public class AdReels {
   private final PointService points;
   private final AdReelWriter writer;
   private final AdReelVideo video;
+  private final AdReelVoice voice;
   private final FileStorage files;
   private final ExecutorService writing = Executors.newVirtualThreadPerTaskExecutor();
   private final ExecutorService making = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("ad-reel").daemon().priority(Thread.MIN_PRIORITY).factory());
 
-  AdReels(JdbcTemplate jdbc, TransactionTemplate tx, PointService points, AdReelWriter writer, AdReelVideo video, FileStorage files) {
+  AdReels(JdbcTemplate jdbc, TransactionTemplate tx, PointService points, AdReelWriter writer, AdReelVideo video, AdReelVoice voice, FileStorage files) {
     this.jdbc = jdbc;
     this.tx = tx;
     this.points = points;
     this.writer = writer;
     this.video = video;
+    this.voice = voice;
     this.files = files;
+  }
+
+  boolean speaks() {
+    return voice.on();
   }
 
   boolean open() {

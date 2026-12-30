@@ -11,8 +11,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
   <link rel="stylesheet" href="/css/student_codi.css?v=20261230-start">
-  <link rel="stylesheet" href="/css/teacher_ads.css?v=1">
-  <script defer src="/js/teacher_ads.js?v=1"></script>
+  <link rel="stylesheet" href="/css/teacher_ads.css?v=2">
+  <script defer src="/js/teacher_ads.js?v=2"></script>
 </head>
 <body class="na-body" th:data-price="${price}">
 <header class="na-top sc-top">
@@ -48,6 +48,12 @@
     <div id="adEdit" hidden>
       <p class="ad-note" id="adHow"></p>
       <fieldset class="ad-colors" id="adColors"><legend>색</legend></fieldset>
+      <fieldset class="ad-voice" id="adVoice" hidden><legend>목소리</legend>
+        <label><input type="radio" name="voice" value="FEMALE"><span>여자</span></label>
+        <label><input type="radio" name="voice" value="MALE"><span>남자</span></label>
+        <label><input type="radio" name="voice" value="NONE" id="adVoiceNone"><span>없음</span></label>
+      </fieldset>
+      <p class="ad-note" id="adSayHint" role="status" hidden>화면 글을 고쳤어요. 「읽어 줄 말」도 맞는지 봐 주세요.</p>
       <ol class="ad-scenes" id="adScenes"></ol>
       <div class="na-card ad-form">
         <label for="adLast">맨 끝에 작게 넣을 글</label>

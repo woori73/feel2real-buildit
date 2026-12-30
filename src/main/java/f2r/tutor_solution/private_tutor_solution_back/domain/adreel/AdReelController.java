@@ -48,7 +48,7 @@ public class AdReelController {
   @ResponseBody
   public ResponseEntity<Map<String, Object>> mine(@AuthenticationPrincipal AuthenticatedPrincipal p) {
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-        .body(Map.of("open", reels.open(), "points", points.balance(p.userId()), "price", AdReels.PRICE, "reels", reels.mine(p.userId())));
+        .body(Map.of("open", reels.open(), "voice", reels.speaks(), "points", points.balance(p.userId()), "price", AdReels.PRICE, "reels", reels.mine(p.userId())));
   }
 
   @PostMapping(API)

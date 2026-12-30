@@ -46,6 +46,22 @@ class SupertonicTtsTest {
   }
 
   @Test
+  void given_여러_줄_when_한번에_읽기_then_줄마다_시각을_돌려준다() {
+    // given
+    SupertonicTts tts = new SupertonicTts(true, "tts", (command, timeout) -> {
+      Files.write(Path.of(command.get(command.indexOf("--out") + 1)), new byte[] {1});
+      Files.writeString(Path.of(command.get(command.indexOf("--timeline") + 1)), "{\"segs\":[{\"start\":0.5,\"dur\":1.2},{\"start\":2.0,\"dur\":3.1}]}");
+      return 0;
+    });
+    // when
+    var track = tts.tell(List.of("하나", "둘"), "F1");
+    // then
+    assertThat(track.starts()).containsExactly(0.5, 2.0);
+    assertThat(track.lengths()).containsExactly(1.2, 3.1);
+    assertThatThrownBy(() -> tts.tell(List.of("하나"), "F1")).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
   void given_스크립트_실패_when_읽기_then_502() {
     // given
     SupertonicTts tts = new SupertonicTts(true, "python3 tts_free.py", (c, t) -> 1);

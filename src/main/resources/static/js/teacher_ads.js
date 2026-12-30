@@ -19,20 +19,20 @@
   function fields(scene) {
     const out = [['big', scene.kind === 'BIG' ? '가운데 큰 글자' : '큰 글자', 60]];
     if (scene.kind === 'LIST' || scene.kind === 'STEPS') for (let i = 0; i < 3; i++) out.push(['item' + i, (i + 1) + '번 줄', 44]);
-    out.push(['sub', scene.kind === 'CALL' ? '단추 글' : '작은 글', 60]);
+    out.push(['sub', scene.kind === 'CALL' ? '단추 글' : '작은 글', 60], ['say', '읽어 줄 말', 60]);
     return out;
   }
   const read = (scene, key) => (key.startsWith('item') ? (scene.items || [])[Number(key.slice(4))] : scene[key]) || '';
   /** 화면에 적힌 글로 장면을 새로 만든다. */
   function written(scene, value) {
     const items = [0, 1, 2].map(i => value('item' + i) || '').map(s => s.trim()).filter(Boolean);
-    return { kind: scene.kind, big: value('big'), items: scene.kind === 'LIST' || scene.kind === 'STEPS' ? items : [], sub: value('sub') };
+    return { kind: scene.kind, big: value('big'), items: scene.kind === 'LIST' || scene.kind === 'STEPS' ? items : [], sub: value('sub'), say: value('say') };
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { stateText, busy, makeText, fields, read, written }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/ad-reels', price = Number(document.body.dataset.price);
-  let open = null, dirty = false, timer = null, saving = Promise.resolve(), points = 0;
+  let open = null, dirty = false, timer = null, saving = Promise.resolve(), points = 0, speaks = false;
   const status = text => { $('adStatus').hidden = !text; $('adStatus').textContent = text || ''; if (text) $('adStatus').scrollIntoView({ block: 'nearest' }); };
   async function call(path, method, body) {
     let res;
@@ -47,7 +47,7 @@
   async function home() {
     clearTimeout(timer); open = null;
     const got = await call('');
-    points = got.points;
+    points = got.points; speaks = got.voice;
     $('adOne').hidden = true; $('adHome').hidden = false;
     $('adPoints').textContent = '대본은 무료예요. 영상은 ' + won(price) + '포인트, 만든 뒤 글을 고쳐 다시 만드는 것은 무료예요. 지금 ' + won(points) + '포인트 있어요.';
     if (!got.open) status('지금은 새 광고를 만들 수 없어요.');
@@ -104,15 +104,20 @@
       const li = el('li', null, 'na-card'), img = el('img'), form = el('div', null, 'ad-form');
       img.alt = (i + 1) + '번 장면'; img.loading = 'lazy'; img.src = API + '/' + r.id + '/scenes/' + i + '.jpg?v=' + r.version;
       for (const [key, name, max] of fields(scene)) {
-        const id = 'adS' + i + key, label = el('label', name), box = el(key === 'big' ? 'textarea' : 'input');
-        label.htmlFor = id; box.id = id; box.maxLength = max; box.value = read(scene, key); if (key === 'big') box.rows = 2;
-        box.addEventListener('input', touched); box.addEventListener('change', save); form.append(label, box);
+        const id = 'adS' + i + key, label = el('label', name), box = el(key === 'big' || key === 'say' ? 'textarea' : 'input');
+        label.htmlFor = id; box.id = id; box.maxLength = max; box.value = read(scene, key); if (box.tagName === 'TEXTAREA') box.rows = key === 'say' ? 4 : 2; if (key === 'say') label.className = box.className = 'ad-say';
+        box.addEventListener('input', key === 'say' ? touched : () => { touched(); if (speaks) $('adSayHint').hidden = false; }); box.addEventListener('change', save); form.append(label, box);
       }
       li.append(img, form); return li;
     }));
+    $('adVoice').hidden = !speaks; $('adSayHint').hidden = true;
+    for (const v of document.querySelectorAll('input[name=voice]')) v.checked = v.value === r.spec.voice;
+    quiet();
     $('adLast').value = r.spec.legal; $('adCaption').value = r.spec.caption;
     button();
   }
+  /** 목소리를 쓰지 않으면 「읽어 줄 말」 칸을 감춘다. */
+  const quiet = () => { $('adScenes').classList.toggle('is-quiet', !speaks || $('adVoiceNone').checked); };
   function touched() { if (!dirty) { dirty = true; button(); } }
   /** 칸을 벗어나면 저장하고 그 장면의 그림을 새로 받는다. */
   function save() {
@@ -120,7 +125,7 @@
     const id = open.id;
     saving = saving.catch(() => {}).then(async () => {
       if (!open || open.id !== id) return;
-      const spec = { academy: open.spec.academy, theme: document.querySelector('input[name=color]:checked').value, legal: $('adLast').value, caption: $('adCaption').value,
+      const spec = { academy: open.spec.academy, theme: document.querySelector('input[name=color]:checked').value, voice: document.querySelector('input[name=voice]:checked').value, legal: $('adLast').value, caption: $('adCaption').value,
         scenes: open.spec.scenes.map((s, i) => written(s, key => { const b = $('adS' + i + key); return b ? b.value : ''; })) };
       const r = await call('/' + id, 'PUT', spec);
       if (!open || open.id !== id) return;
@@ -145,6 +150,7 @@
       catch (x) { status(x.message); }
       finally { $('adWrite').disabled = false; }
     });
+    for (const v of document.querySelectorAll('input[name=voice]')) v.addEventListener('change', () => { quiet(); save(); });
     for (const id of ['adLast', 'adCaption']) { $(id).addEventListener('input', touched); $(id).addEventListener('change', save); }
     $('adMake').addEventListener('click', async () => {
       const b = $('adMake');

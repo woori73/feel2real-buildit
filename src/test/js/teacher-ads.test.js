@@ -18,10 +18,10 @@ test('항목이 있는 장면만 줄 칸 세 개를 보이고, 빈 줄은 빼고
   const list = { kind: 'LIST', big: '제목', items: ['하나'], sub: '' };
   // when
   const keys = ads.fields(list).map(f => f[0]);
-  const typed = { big: '새 제목', item0: ' 하나 ', item1: '', item2: '셋', sub: '끝' };
+  const typed = { big: '새 제목', item0: ' 하나 ', item1: '', item2: '셋', sub: '끝', say: '읽을 말' };
   // then
-  assert.deepEqual(keys, ['big', 'item0', 'item1', 'item2', 'sub']);
+  assert.deepEqual(keys, ['big', 'item0', 'item1', 'item2', 'sub', 'say']);
   assert.equal(ads.read(list, 'item1'), '');
-  assert.deepEqual(ads.written(list, k => typed[k]), { kind: 'LIST', big: '새 제목', items: ['하나', '셋'], sub: '끝' });
-  assert.deepEqual(ads.fields({ kind: 'CALL' }).map(f => f[0]), ['big', 'sub']);
+  assert.deepEqual(ads.written(list, k => typed[k]), { kind: 'LIST', big: '새 제목', items: ['하나', '셋'], sub: '끝', say: '읽을 말' });
+  assert.deepEqual(ads.fields({ kind: 'CALL' }).map(f => f[0]), ['big', 'sub', 'say']);
 });

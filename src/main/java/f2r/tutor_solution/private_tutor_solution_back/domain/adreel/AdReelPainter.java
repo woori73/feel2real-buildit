@@ -59,9 +59,13 @@ final class AdReelPainter {
   private final BufferedImage dark;
 
   AdReelPainter(AdReelSpec spec) {
+    this(spec, spec.seconds());
+  }
+
+  AdReelPainter(AdReelSpec spec, double[] seconds) {
     this.spec = spec;
     this.theme = Theme.of(spec.theme());
-    this.seconds = spec.seconds();
+    this.seconds = seconds;
     dark = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_3BYTE_BGR);
     Graphics2D g = dark.createGraphics();
     g.setPaint(new LinearGradientPaint(0, 0, WIDTH * 0.6f, HEIGHT, new float[] {0, 1}, new Color[] {theme.main, theme.deep}));
@@ -294,7 +298,7 @@ final class AdReelPainter {
       y += h;
       lowest = y;
     }
-    if (!spec.legal().isEmpty()) small(g, spec.legal(), t, 1.3, y + 80, 36, Color.WHITE);
+    if (!spec.fine().isEmpty()) small(g, spec.fine(), t, 1.3, y + 80, 36, Color.WHITE);
   }
 
   /** 줄마다 아래에서 올라오는 큰 글자. 마지막 줄의 밑선을 돌려준다. */

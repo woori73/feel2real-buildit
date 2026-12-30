@@ -217,6 +217,7 @@
   - `GET` → `{open, points, price, reels[]}`. `POST {requestId, academy, legal, ask}` → 대본 쓰기 시작(`WRITING`). 잔액이 한 편 값보다 적으면 409. 같은 `requestId`는 한 번만 쓴다.
   - `GET /{id}`, `PUT /{id}`(대본·색 고치기, 만드는 중이면 409), `DELETE /{id}`, `GET /{id}/scenes/{n}.jpg`(장면 미리 보기).
   - `POST /{id}/video` → 처음 한 번만 1,000포인트를 쓰고 만들기 시작. 이미 낸 광고를 고쳐 다시 만드는 것은 무료. 첫 영상을 못 만들면 포인트를 돌려준다. `GET /{id}/video?save=`는 mp4.
+  - 대본의 `voice`는 `FEMALE`(기본)·`MALE`·`NONE`, 장면마다 `say`(읽어 줄 말, 60자·모두 200자)를 둔다. 서버 무료 목소리가 꺼져 있으면(`GET`의 `voice:false`) 소리 없이 만든다. 목소리를 쓰면 마지막 장면에 「AI 목소리」라고 적는다.
   - 상태: `WRITING → DRAFT → QUEUED → MAKING → DONE`, 실패는 `WRITE_FAILED`·`FAILED`.
 - 학원 이름 `/teacher/academy`(ADMIN·TUTOR): `PUT /api/tutor/easy/academy-name` `{name}`. 학원이 없으면 비공개로 만들고 있으면 이름만 고친다. 사업체 이름도 함께 바뀐다.
 - 학생 초대 `/teacher/students`(원장만). API는 `/api/tutor/easy/student-links?businessId=`: `POST /invite` → `{url, qrSvg}`(학원마다 하나, 여러 명이 쓰는 링크 `/j/{code}`) · `GET`(신청·연결된 학생 `[{linkId, name, school, gradeLabel, joined, match}]`) · `POST /{linkId}`(받기. 명단에 이름·학년이 같은 학생이 한 명이면 그 학생과 잇고, 아니면 새로 등록) · `DELETE /{linkId}`(받지 않기·끊기. 학원 기록은 남음). `GET /j/{code}`는 공개, `POST /j/{code}` `school, grade, ok`(신청)는 로그인한 회원 학생만. 원장이 받아야 이어지고, 한 번에 한 학원만 연결한다(다른 학원에 연결돼 있으면 409). 연결 전 코디 대화는 학원에 보이지 않는다.
