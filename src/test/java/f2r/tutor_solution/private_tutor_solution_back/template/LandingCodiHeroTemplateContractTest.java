@@ -268,6 +268,22 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
+  @DisplayName("given 고등 강의 when 요약영상 칸을 보면 then 견본 영상·요약본으로 이어지고 값이 가격 칸과 같다")
+  void highShortSummary() throws Exception {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    var box = page.select("#high #high-short");
+    // then
+    assertThat(box.select("a.fr-btn").eachAttr("href")).containsExactly("/study/high/english/video", "/study/high/english/summary.pdf");
+    assertThat(box.text()).contains("긴 강의를 볼 시간이 없을 때", "1~3강 무료", "4강부터 1강에 1,000포인트", "로그인 없이");
+    assertThat(page.select("#price").text()).contains("요약영상과 요약본 1~3강 무료, 4강부터 1강 1,000포인트");
+    for (String src : box.select("img").eachAttr("src")) {
+      assertThat(getClass().getResource("/static" + src)).as(src).isNotNull();
+    }
+  }
+
+  @Test
   @DisplayName("given 고3 국어 칸(2026-12-29 원장 「둘 다 올리기」) when 고등 강의를 보면 then 영어 뒤 수학 앞에 나오고, 정하지 않은 값 없이 견본으로 이어진다")
   void givenHighKorean_whenRead_thenBetweenEnglishAndMathWithSamples() throws IOException {
     // given

@@ -254,6 +254,7 @@
 ## 학교·학원 공개 학습관과 Google 가입 (2026-11-24 검토본)
 
 - 공개 GET `/study/high`는 고3 영어 해설지·워크북·변형문제 견본 한 화면이다(`#guide`, `#workbook`, `#questions`). 지문은 직접 쓴 글만 싣고, 값은 홈 `#high`·`#price` 칸과 같게 적는다.
+- 공개 GET `/study/high/english/video`는 2027학년도 수능특강 영어 13강 요약영상을 보는 화면이다. 영상은 `…/video.mp4`(Range 지원), 요약본 2쪽은 `…/summary.pdf`로 연다. 지문 전체는 싣지 않고 짧은 핵심 표현만 쓴다. 파일은 `resources/highenglish/`에 둔다.
 - 공개 GET `/study/high/korean`은 고3 국어 변형문제·해설지 견본 한 화면이다(`#lit`, `#read`). 독서 지문은 직접 쓴 글, 문학은 고전만 싣는다. 값은 정해지기 전까지 적지 않는다.
 - 공개 GET `/study/high/math`는 고3 수학 대단원 마무리(무료) 단원 목록이다. PDF는 단원마다 `question`(문제지)·`answer`(해설지)·`again`(비슷한 문제) 셋이다. 첫 단원은 공개 GET `/study/high/math/explog/{kind}.pdf`, 나머지는 로그인 회원 GET `/wiki/high-math/{unit}/{kind}.pdf`(비로그인은 로그인 화면을 거쳐 돌아온다). 없는 단원·종류는 404. 파일은 `resources/highmath/`에 둔다. 전략 영상이 있는 단원(지수·로그, 삼각함수, 수열, 극한과 연속 1)은 보는 화면 `…/{unit}/video`와 영상 `…/{unit}/video.mp4`(Range 지원)를 같은 공개·회원 규칙으로 연다. 영상이 없는 단원은 404.
 - 공개 GET `/study/high/zero`는 「처음부터 수학」 화면이다(시작 확인 20문항 `#start`, 1단계 1~10회 `#lessons`, 커리큘럼 60회 `#plan`). 종이용은 공개 GET `/study/high/zero/start.pdf`. 1회는 공개 GET `/study/high/zero/1`(보는 화면)·`/1/video.mp4`·`/1/sheet.pdf`, 2~10회는 로그인 회원 GET `/wiki/high-zero/{no}`·`/{no}/video.mp4`·`/{no}/sheet.pdf`. 없는 회는 404. 파일은 `resources/highzero/`에 둔다.
