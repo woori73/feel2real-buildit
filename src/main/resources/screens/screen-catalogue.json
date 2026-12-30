@@ -1190,6 +1190,38 @@
    ]
   },
   {
+    "id": "teacher-ads",
+    "path": "/teacher/ads",
+    "name": "광고 영상 만들기",
+    "purpose": "원하는 광고를 한 줄로 적으면 30초 세로 광고 영상과 인스타그램에 붙여 넣을 글을 만듭니다.",
+    "actions": [
+      "광고 대본 만들기",
+      "장면 글 고치기",
+      "광고 영상 만들기",
+      "광고 영상 저장하기"
+    ],
+    "roles": [
+      "ADMIN",
+      "TUTOR"
+    ],
+    "group": "students",
+    "keywords": [
+      "광고 영상",
+      "릴스",
+      "인스타그램",
+      "홍보 영상",
+      "학생 모집"
+    ],
+    "related": [
+      "teacher-support"
+    ],
+    "steps": [
+      "원장용 앱(/teacher)을 엽니다.",
+      "「광고 영상」을 누릅니다.",
+      "필요한 광고를 적고 「대본 만들기」를 누릅니다."
+    ]
+  },
+  {
    "id": "teacher-staff",
    "path": "/teacher/staff",
    "name": "선생님 초대·권한",
