@@ -274,7 +274,7 @@ public class KospiFuturesCollector {
             backup(d,"book");
             try {
                 var bars=rows(d,"bars");
-                if(complete(d,times(bars)))paper.record(d,bars,rows(d,"book"),closeBefore(d),barsBefore(d));
+                if(complete(d,times(bars)))paper.record(d,bars,rows(d,"book"),closeBefore(d),minutesBefore(d));
             } catch(Exception e){log.warn("KIS futures {} paper skipped: {}",d,e.getClass().getSimpleName());}
         }
     }
@@ -291,12 +291,16 @@ public class KospiFuturesCollector {
     }
 
     /** 직전 거래일의 같은 월물 1분봉. 월물이 바뀌었으면 빈 목록. */
-    List<String> barsBefore(LocalDate day) throws IOException {
-        for(LocalDate d=day.minusDays(1);d.isAfter(day.minusDays(12));d=d.minusDays(1)) {
+    /** 앞선 거래일 최대 나흘의 같은 월물 1분봉을 날짜 순서로 잇는다. 긴 봉의 밴드는 하루치로 모자라 여러 날이 든다. */
+    List<FuturesPaper.Minute> minutesBefore(LocalDate day) throws IOException {
+        var days=new ArrayDeque<List<FuturesPaper.Minute>>();
+        for(LocalDate d=day.minusDays(1);d.isAfter(day.minusDays(16))&&days.size()<4;d=d.minusDays(1)) {
             var bars=rows(d,"bars");
-            if(bars.size()>=2)return code(day).equals(code(d))?bars:List.of();
+            if(bars.size()<2)continue;
+            if(!code(day).equals(code(d)))break;
+            days.addFirst(FuturesPaper.minutes(bars));
         }
-        return List.of();
+        return days.stream().flatMap(List::stream).toList();
     }
 
     /** 서버가 바뀌어도 남도록 DB에 같은 내용을 둔다. 실패해도 수집은 계속한다. */

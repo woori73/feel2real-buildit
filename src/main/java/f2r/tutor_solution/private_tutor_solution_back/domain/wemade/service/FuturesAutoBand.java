@@ -27,7 +27,9 @@ import org.springframework.stereotype.Component;
 @Component
 class FuturesAutoBand {
     /** 장중에 직접 지켜볼 규칙. 값은 비공개 규칙 자료에서 읽는다. */
-    static final List<String> RULES=List.of("band-follow","band-follow-open","band-follow-line","band-follow-long","band-follow-fresh");
+    static final List<String> RULES=List.of("band-follow","band-follow-open","band-follow-line","band-follow-long","band-follow-fresh",
+        "band-turn","band-both","band-swing");
+    private static final String FOLLOWING="보유 중 · 돌파";
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
     private static final Logger log=LoggerFactory.getLogger(FuturesAutoBand.class);
     private final KospiFuturesCollector market;
@@ -74,7 +76,7 @@ class FuturesAutoBand {
             if(!RULES.contains(rule.id())||!"BOLL".equals(rule.type())||date.isBefore(rule.from())||!rule.on(date))continue;
             Guide guide=rule.guide()?book.guide(date):null;
             if(rule.guide()&&guide==null)continue;
-            if(earlier==null)earlier=FuturesPaper.minutes(market.barsBefore(date));
+            if(earlier==null)earlier=market.minutesBefore(date);
             var day=new Day(date,rule,earlier,guide);
             for(var row:db.queryForList("SELECT * FROM futures_auto_trades WHERE trade_date=? AND rule_id=? ORDER BY seq",date,rule.id())) {
                 day.seq=((Number)row.get("seq")).intValue();
@@ -83,6 +85,7 @@ class FuturesAutoBand {
                 day.side=((Number)row.get("side")).intValue();
                 day.entry=((Number)row.get("entry_price")).doubleValue();
                 day.enteredAt=((java.sql.Time)row.get("entry_at")).toLocalTime();
+                day.follow=FOLLOWING.equals(row.get("reason"));
             }
             if(day!=null)out.add(day);
         }
@@ -100,6 +103,9 @@ class FuturesAutoBand {
         private int seq, side, looked;
         private double entry;
         private LocalTime enteredAt;
+        /** 양쪽 매매 규칙이 돌파를 따라가는 중인지, 이번 봉에서 지켜볼 선, 이번 봉에서 아직 한 번도 안 봤는지. */
+        private boolean follow, armed, first;
+        private double top, bottom;
         private Day(LocalDate date,Rule rule,List<Minute> earlier,Guide guide) {
             this.date=date;this.rule=rule;this.earlier=earlier;this.guide=guide;
             symbol=market.code(date);open=KospiFuturesData.session(date).start();end=until(date);
@@ -110,6 +116,7 @@ class FuturesAutoBand {
             if(now.isBefore(open))return true;
             if(!now.isBefore(end))return side!=0?!leave(now,"시간"):finish(now);
             if(side!=0&&stopped(now))return true;
+            if(rule.swing())return swing(now);
             int minutes=(int)Duration.between(open,now).toMinutes(), bar=minutes/rule.step()*rule.step();
             if(bar==0||bar<=looked)return true;
             // 막 끝난 봉만 본다. 늦게 켜졌거나 시세가 늦으면 그 봉은 넘긴다. 들고 있을 때의 평균선은 늦어도 본다.
@@ -128,20 +135,63 @@ class FuturesAutoBand {
             return true;
         }
 
+        /** 양쪽 매매. 봉이 끝나면 가상 기록과 같은 계산으로 자세를 정하고, 봉 안에서는 앞 봉의 선에 닿는지 본다. */
+        private boolean swing(LocalTime now) {
+            int bar=(int)Duration.between(open,now).toMinutes()/rule.step()*rule.step(), last=(int)Duration.between(open,end).toMinutes();
+            if(bar>looked) {
+                var bars=market.finished(date,symbol,open.plusMinutes(bar));
+                if(bars.isEmpty())return true;
+                long late=Duration.between(open.plusMinutes(bar),now).toSeconds();
+                var bands=FuturesPaper.bands(rule,bars,earlier,guide);
+                int i=bands.close().size()-1;
+                boolean already=side!=0&&!enteredAt.isBefore(open.plusMinutes(bar));   // 이번 봉에 들어간 뒤 다시 켜졌다
+                if(!already) {
+                    var held=new FuturesPaper.Stance(side,follow);
+                    var next=bands.next(i,held,late<=30&&bar>=rule.range()&&bar<last-10);
+                    if(!next.equals(held)) {
+                        if(side!=0&&!leave(now,FuturesPaper.Bands.why(held,next)))return true;
+                        follow=next.follow();
+                        if(next.side()!=0&&!enter(now,next.side(),late))return true;
+                    }
+                }
+                armed=!already&&FuturesPaper.armed(bands,i,bar,last);
+                if(armed){top=FuturesPaper.up(bands.top(i));bottom=FuturesPaper.down(bands.bottom(i));}
+                first=true;looked=bar;
+                // 늦게 켜졌는데 이미 선을 지나 있으면 쫓아가지 않는다.
+                Quote q=market.quote(symbol);
+                if(late>30&&(q==null||q.bid()>=top||q.ask()<=bottom))armed=false;
+            }
+            Quote q=armed?market.quote(symbol):null;
+            if(q==null)return true;
+            int to=q.bid()>=top?-1:q.ask()<=bottom?1:0;
+            if(to!=0&&to!=side) {
+                // 선에 걸어 둔 주문으로 본다. 봉이 시작할 때 이미 지나 있으면 그때 호가다.
+                double price=first?to<0?q.bid():q.ask():to<0?top:bottom;
+                if(side!=0)close(now,"반대 끝",price);
+                follow=false;armed=false;
+                enter(now,to,0,price);
+            }
+            first=false;
+            return true;
+        }
+
         private boolean enter(LocalTime now,int to,long late) {
             Quote q=market.quote(symbol);
             if(q==null)return false;
-            entry=to>0?q.ask():q.bid();side=to;enteredAt=now.withNano(0);seq++;
+            enter(now,to,late,to>0?q.ask():q.bid());
+            return true;
+        }
+        private void enter(LocalTime now,int to,long late,double price) {
+            entry=price;side=to;enteredAt=now.withNano(0);seq++;
             db.update("""
                 INSERT IGNORE INTO futures_auto_trades(trade_date,rule_id,seq,contract,side,entry_at,entry_price,delay_seconds,reason,updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?)""",date,rule.id(),seq,symbol,side,enteredAt,entry,late,"보유 중",date.atTime(now));
-            return true;
+                VALUES (?,?,?,?,?,?,?,?,?,?)""",date,rule.id(),seq,symbol,side,enteredAt,entry,late,follow?FOLLOWING:"보유 중",date.atTime(now));
         }
 
         private boolean stopped(LocalTime now) {
             Quote q=market.quote(symbol);
             if(q==null||side*((side>0?q.bid():q.ask())-entry)>-rule.stop()+1e-9)return false;
-            close(now,"손절",q);
+            close(now,"손절",side>0?q.bid():q.ask());
             return true;
         }
 
@@ -149,14 +199,13 @@ class FuturesAutoBand {
         private boolean leave(LocalTime now,String why) {
             Quote q=market.quote(symbol);
             if(q==null)return false;
-            close(now,why,q);
+            close(now,why,side>0?q.bid():q.ask());
             return true;
         }
-        private void close(LocalTime now,String why,Quote q) {
-            double price=side>0?q.bid():q.ask();
+        private void close(LocalTime now,String why,double price) {
             db.update("UPDATE futures_auto_trades SET exit_at=?,exit_price=?,reason=?,points=?,updated_at=? WHERE trade_date=? AND rule_id=? AND seq=? AND exit_at IS NULL",
                 now.withNano(0),price,why,FuturesPaper.round(side*(price-entry)),date.atTime(now),date,rule.id(),seq);
-            side=0;
+            side=0;follow=false;
         }
 
         private boolean finish(LocalTime now) {

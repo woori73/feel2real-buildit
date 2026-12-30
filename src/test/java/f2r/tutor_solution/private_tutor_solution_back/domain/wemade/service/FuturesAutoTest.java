@@ -56,7 +56,7 @@ class FuturesAutoTest {
     @Test
     void 신호가_나면_몇_초_안에_들어가고_목표에서_스스로_나온다() throws Exception {
         // given 네 번째 봉(08:48)이 끝나면 매도 신호다
-        var day=auto.open(DAY);
+        var day=auto.open(DAY).getFirst();
         quote=new Quote(LocalTime.of(8,49),101.4,101.5);
         // when 신호 전, 신호 직후, 보유, 목표 도달
         assertThat(day.step(at(8,48,2))).isTrue();
@@ -76,9 +76,9 @@ class FuturesAutoTest {
     void 손절과_시간_청산은_그때_호가로_나온다() throws Exception {
         // given 같은 자리에 두 번 들어간다
         quote=new Quote(LocalTime.of(8,49),101.4,101.5);
-        var stopped=auto.open(DAY);
+        var stopped=auto.open(DAY).getFirst();
         stopped.step(at(8,49,2));
-        var timed=auto.open(DAY);
+        var timed=auto.open(DAY).getFirst();
         timed.step(at(8,49,2));
         // when
         quote=new Quote(LocalTime.of(8,50),104.7,104.8);
@@ -96,7 +96,7 @@ class FuturesAutoTest {
     @Test
     void 늦게_켜져_지나간_신호는_쫓아가지_않는다() throws Exception {
         // given
-        var day=auto.open(DAY);
+        var day=auto.open(DAY).getFirst();
         // when 신호가 난 지 3분 뒤 처음 본다
         boolean more=day.step(at(8,52,0));
         // then
@@ -111,19 +111,45 @@ class FuturesAutoTest {
         when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(open));
         quote=new Quote(LocalTime.of(8,56),101.0,101.1);
         // when 시간이 지난 뒤 켜진다
-        boolean more=auto.open(DAY).step(at(8,56,0));
+        boolean more=auto.open(DAY).getFirst().step(at(8,56,0));
         // then
         assertThat(more).isFalse();
         assertThat(writes().getFirst()).contains("시간",0.3);
         open.put("exit_at",java.sql.Time.valueOf("08:56:00"));
-        assertThat(auto.open(DAY)).isNull();
+        assertThat(auto.open(DAY)).isEmpty();
+    }
+
+    @Test
+    void 정한_분을_기다린_뒤_전일_종가_쪽으로_움직인_날만_들어간다() throws Exception {
+        // given 세 봉이 지나도 갭 쪽이던 날과, 여덟 봉 뒤 시가 아래로 내려온 날. 갭 규칙도 함께 지켜본다
+        String wait="{\"id\":\"gap-wait\",\"name\":\"시험\",\"from\":\"2027-01-04\",\"type\":\"GAPWAIT\",\"range\":%d,\"target\":2,\"side\":1,\"stop\":2,\"hold\":5}";
+        String gap="{\"id\":\"gap-long\",\"name\":\"시험\",\"from\":\"2027-01-04\",\"type\":\"GAP\",\"range\":10,\"rise\":2,\"target\":2,\"side\":1,\"stop\":3,\"hold\":5}";
+        java.util.function.Function<Integer,byte[]> file=n->("{\"format\":\"f2r-paper/1\",\"rules\":["+gap+","+wait.formatted(n)+"]}").getBytes(StandardCharsets.UTF_8);
+        quote=new Quote(LocalTime.of(8,53),99.5,99.6);
+        when(book.rules()).thenReturn(FuturesPaper.rules(file.apply(3)));
+        var up=auto.open(DAY);
+        for(int i=3;i<closes.length;i++)closes[i]=99.5;
+        when(book.rules()).thenReturn(FuturesPaper.rules(file.apply(8)));
+        var down=auto.open(DAY);
+        // when
+        boolean first=up.get(1).step(at(8,48,1));
+        boolean early=down.get(1).step(at(8,52,1));
+        assertThat(writes()).hasSize(1);
+        boolean second=down.get(1).step(at(8,53,1));
+        // then
+        assertThat(up).hasSize(2);
+        assertThat(first).isFalse();
+        assertThat(writes().get(0)).contains("신호 없음","gap-wait");
+        assertThat(early).isTrue();
+        assertThat(second).isTrue();
+        assertThat(writes().get(1)).contains(-1,99.5,"gap-wait");
     }
 
     @Test
     void 규칙_시작일_전이나_전일_종가가_없으면_하지_않는다() throws Exception {
         // given / when / then
-        assertThat(auto.open(LocalDate.of(2027,1,3))).isNull();
+        assertThat(auto.open(LocalDate.of(2027,1,3))).isEmpty();
         when(market.closeBefore(DAY)).thenReturn(null);
-        assertThat(auto.open(DAY)).isNull();
+        assertThat(auto.open(DAY)).isEmpty();
     }
 }

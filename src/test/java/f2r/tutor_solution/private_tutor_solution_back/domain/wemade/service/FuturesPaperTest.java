@@ -331,4 +331,46 @@ class FuturesPaperTest {
         assertThat(rule("\"type\":\"BAND\",\"range\":5,\"rise\":1,\"side\":-1,\"hold\":4,\"days\":\"EXPIRY\"").days()).isEqualTo("EXPIRY");
         assertThatThrownBy(()->rule("\"type\":\"BAND\",\"range\":5,\"rise\":1,\"side\":-1,\"hold\":4,\"days\":\"HOLIDAY\"")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void 큰_밴드의_반대쪽에서_돌아서는_돌파만_따라간다() {
+        // given 전날은 130에서 100까지 내려왔고, 오늘 100 언저리에서 위로 뚫는다. 반대로 전날 70에서 올라왔으면 큰 밴드 위쪽이다
+        var today=flatThen(100.5,101,101.5,102,102);
+        java.util.function.IntFunction<List<Minute>> before=from->{
+            List<Minute> out=new ArrayList<>();
+            for(int i=0;i<100;i++){double c=from+(100-from)*i/99.0;out.add(new Minute(LocalTime.of(8,45).plusMinutes(i),c,c,c,c));}
+            return out;
+        };
+        var turn=rule(BOLL+",\"wideStep\":20,\"wide\":-0.1");
+        // when
+        var falling=FuturesPaper.runAll(turn,today,List.of(),null,before.apply(130),null);
+        var rising=FuturesPaper.runAll(turn,today,List.of(),null,before.apply(70),null);
+        var none=FuturesPaper.runAll(turn,today,List.of(),null,List.of(),null);
+        // then 큰 봉이 모자라면 들어가지 않는다
+        assertThat(falling).anyMatch(t->t.side()==1);
+        assertThat(rising).noneMatch(t->t.side()==1);
+        assertThat(none).containsExactly(FuturesPaper.NONE);
+    }
+
+    @Test
+    void 선에_걸어_두는_규칙은_닿은_값에_들어가_밴드_밖에서_끝나면_나온다() {
+        // given 위로 뚫고 계속 간다
+        var bars=flatThen(101,102,102,102);
+        // when
+        var first=FuturesPaper.runAll(rule(BOLL+",\"mode\":\"FADE\""),bars,List.of(),null,List.of(),null).stream()
+            .filter(t->t.entryAt().equals(LocalTime.of(9,25))).findFirst().orElseThrow();
+        // then 선 값에 판 뒤 봉이 밖에서 끝나 다음 시가에 손실로 나온다
+        assertThat(first.side()).isEqualTo(-1);
+        assertThat(first.entry()).isBetween(100.1,100.35);
+        assertThat(first.reason()).isEqualTo("돌파");
+        assertThat(first.exitAt()).isEqualTo(LocalTime.of(9,26));
+        assertThat(first.points()).isNegative();
+    }
+
+    @Test
+    void 양쪽_매매는_볼린저_밴드_규칙에만_쓴다() {
+        // given / when / then
+        assertThatThrownBy(()->rule("\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":1,\"hold\":5,\"mode\":\"BOTH\"")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->rule(BOLL+",\"mode\":\"OTHER\"")).isInstanceOf(IllegalArgumentException.class);
+    }
 }
