@@ -275,9 +275,9 @@ class LandingCodiHeroTemplateContractTest {
     // when
     var box = page.select("#high #high-short");
     // then
-    assertThat(box.select("a.fr-btn").eachAttr("href")).containsExactly("/study/high/english/video", "/study/high/english/summary.pdf");
-    assertThat(box.text()).contains("긴 강의를 볼 시간이 없을 때", "1~3강 무료", "4강부터 1강에 1,000포인트", "로그인 없이");
-    assertThat(page.select("#price").text()).contains("요약영상과 요약본 1~3강 무료, 4강부터 1강 1,000포인트");
+    assertThat(box.select("a.fr-btn").eachAttr("href")).containsExactly("/wiki/high-english/13-4", "/wiki/high-english/13-4/summary.pdf");
+    assertThat(box.text()).contains("긴 강의를 볼 시간이 없을 때", "1~3강 무료", "4강부터 1강에 1,000포인트", "회원이면 무료로");
+    assertThat(page.select("#price").text()).contains("내신 영상과 요약본 1~3강 무료, 4강부터 1강 1,000포인트");
     for (String src : box.select("img").eachAttr("src")) {
       assertThat(getClass().getResource("/static" + src)).as(src).isNotNull();
     }

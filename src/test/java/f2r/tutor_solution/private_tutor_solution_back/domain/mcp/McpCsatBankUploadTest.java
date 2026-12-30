@@ -68,8 +68,11 @@ class McpCsatBankUploadTest {
   private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages passages =
       mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages.class);
 
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyClips clips =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyClips.class);
+
   private McpCsatBankUploadController controller() {
-    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview, passages);
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview, passages, clips);
   }
 
   private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
@@ -375,5 +378,20 @@ class McpCsatBankUploadTest {
     assertEquals(200_000, McpGateway.maxArgumentLength("f2r_pc_task_cross_review", "text"));
     assertEquals(8000, McpGateway.maxArgumentLength("f2r_pc_task_cross_review", "jobId"));
     assertEquals(8000, McpGateway.maxArgumentLength("f2r_pc_task_review", "text"));
+  }
+
+  @Test
+  void givenAdminAndTutorTickets_whenUploadClip_thenOnlyAdminIsSaved() throws Exception {
+    // given
+    byte[] video = {0, 0, 0, 24, 'f', 't', 'y', 'p'};
+    String path = "/mcp/csat-bank/clips/a.mp4";
+    // when
+    controller().clip(request(path, tickets.issue(ADMIN), "video/mp4", video), "a.mp4");
+    var refused = assertThrows(ResponseStatusException.class,
+        () -> controller().clip(request(path, tickets.issue(CLAUDE), "video/mp4", video), "b.mp4"));
+    // then
+    verify(clips).save("a.mp4", video);
+    assertEquals(403, refused.getStatusCode().value());
+    verify(clips, never()).save(eq("b.mp4"), any());
   }
 }

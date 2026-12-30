@@ -60,6 +60,11 @@ class CsatBankTicketPathSecurityTest {
       return "remove";
     }
 
+    @PostMapping("/mcp/csat-bank/clips/{name}")
+    String clip(@PathVariable String name) {
+      return name;
+    }
+
     @PostMapping("/mcp/csat-bank/school-orders/{id}/results")
     String results(@PathVariable long id) {
       return "results";
@@ -92,5 +97,6 @@ class CsatBankTicketPathSecurityTest {
     mockMvc.perform(get("/mcp/csat-bank/school-orders/files/3")).andExpect(status().isOk());
     mockMvc.perform(post("/mcp/csat-bank/school-orders/3/results")).andExpect(status().isOk());
     mockMvc.perform(post("/mcp/csat-bank/library")).andExpect(status().isOk());
+    mockMvc.perform(post("/mcp/csat-bank/clips/a.mp4")).andExpect(status().isOk());
   }
 }
