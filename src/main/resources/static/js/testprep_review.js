@@ -105,11 +105,13 @@
       + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">TestPrep 내부 밴드 추정치 — 공식 ETS TOEFL iBT 점수가 아닙니다.</span></p>'; }
 
     // 지문·대본 칸(TOEIC·iBT). 듣기는 대본([[show]] 앞)을 글로, [[show]] 뒤의 표·그림은 시각자료로 보여 준다.
-    const bodyHtml = it => {
+    // 듣기 대본 아래에는 대본 해석·어휘를 붙이고, 틀린 문항이 있는 대본은 펼쳐 둔다.
+    const bodyHtml = (it, wrong) => {
       if (it.audioMode !== 'TTS') return '<div class="q-body">' + TP.richBody(TP.visibleBody(it)) + '</div>';
       const parts = TP.splitShown(it.bodyText);
       return '<div class="q-body">' + (isToeic ? '<strong>Script · 대본</strong>\n' : '') + TP.esc(parts.spoken) + '</div>'
-        + (parts.shown ? '<div class="q-body q-visual">' + TP.richBody(parts.shown) + '</div>' : '');
+        + (parts.shown ? '<div class="q-body q-visual">' + TP.richBody(parts.shown) + '</div>' : '')
+        + (isToeic ? TP.koHelpHtml(it.koHelpJson, wrong) : '');
     };
     // 틀린 객관식: 내가 고른 보기가 왜 틀렸는지를 해설 위에 따로 크게 보여 준다(해설에 그 보기 줄이 있을 때만).
     const pickedHtml = it => {
@@ -131,7 +133,7 @@
           const cls = isKey ? 'sel' : isYours ? 'yours-wrong' : '';
           // 보기를 누르면 그 보기의 해설(정답은 근거·풀이, 오답은 틀린 이유)이 바로 아래에 열린다.
           const why = TP.choiceReason(it.explanation, LETTERS[i], it.correctAnswer);
-          const label = '<span><strong>' + LETTERS[i] + '.</strong> ' + richInline(c) + ' '
+          const label = '<span><strong>' + LETTERS[i] + '.</strong> ' + richInline(c || TP.spokenChoice(it.bodyText, LETTERS[i])) + ' '
             + (isKey ? '✔ key / 정답' : '') + (isYours && !isKey ? ' ✘ (your answer / 당신의 답)' : '') + '</span>';
           if (!why) return '<div class="opt ' + cls + '">' + label + '</div>';
           return '<button type="button" class="opt opt-why ' + cls + '" data-why aria-expanded="false">' + label + '<em>해설</em></button>'
@@ -155,7 +157,7 @@
       return `<div class="q-card review-item ${it.autoScore ? (it.isCorrect ? 'correct' : 'wrong') : ''}" data-qid="${TP.esc(it.questionId)}" data-order="${TP.esc(it.orderNo)}">
         <div class="q-type">${isToeic || rv.kind === 'AP' ? TP.esc(TP.questionLabel(it, idx)) : TP.esc(isSat ? (SEC[it.section] || it.section) : it.section) + ' · ' + TP.esc(isSat ? (it.taskType === 'SAT_MATH_SPR' ? 'Student-produced response' : 'Multiple choice') : it.taskType.replace(/_/g, ' ')) + ' · Q' + (idx + 1)}</div>
         ${isSat && it.bodyText ? rich(it.bodyText) : ''}
-        ${withBody && (isToeic || TP.isFrq(it.taskType)) && it.bodyText ? bodyHtml(it) : ''}
+        ${withBody && (isToeic || TP.isFrq(it.taskType)) && it.bodyText ? bodyHtml(it, ExamCheck.isWrong(it)) : ''}
         <div class="q-prompt"${TP.isEssay(it.taskType) || TP.isFrq(it.taskType) ? ' style="white-space:pre-line"' : ''}>${isSat ? rich(it.prompt) : TP.promptHtml(it.prompt)}</div>
         ${withBody && !isSat && !isToeic && !TP.isFrq(it.taskType) && it.bodyText ? bodyHtml(it) : ''}
         ${verdict} ${answerHtml}
@@ -169,7 +171,7 @@
     // 같은 지문·대본을 쓰는 이웃 문항(TP.groupQuestions)은 지문을 한 번만 보여 주고 그 아래에 문항별 답·해설을 둔다. SAT은 묶지 않는다.
     const groups = isSat ? rv.items.map((it, i) => ({ start: i, questions: [it] })) : TP.groupQuestions(rv.items);
     box.innerHTML = groups.map(g => g.questions.length === 1 ? itemHtml(g.questions[0], g.start, true)
-      : '<div class="rv-group"><div class="q-card rv-passage"><div class="q-type">' + TP.esc(TP.groupLabel(g)) + '</div>' + bodyHtml(g.questions[0]) + '</div>'
+      : '<div class="rv-group"><div class="q-card rv-passage"><div class="q-type">' + TP.esc(TP.groupLabel(g)) + '</div>' + bodyHtml(g.questions[0], g.questions.some(ExamCheck.isWrong)) + '</div>'
         + g.questions.map((it, i) => itemHtml(it, g.start + i, false)).join('') + '</div>').join('')
       + '<div class="rv-actions" style="display:flex;gap:10px;margin:18px 0 40px">'
       + (staff ? '<a class="btn btn-primary" href="' + TP.esc(ExamCheck.backUrl() || '/dashboard/exam-results') + '">새 응시 기록으로</a>'

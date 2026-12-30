@@ -288,14 +288,20 @@
     const m = /^TP-(?:SAT-FULL|AP-[A-Z0-9]+)-(\d+)$/.exec(examCode || '');
     return !!m && Number(m[1]) >= 3;
   };
-  // 누르면 펼쳐지는 한국어 해설(SAT·AP 해설 화면, AP 1~2회 응시 화면). 자료가 없으면 빈 글.
-  TP.koHelpHtml = raw => {
+  // 누르면 펼쳐지는 한국어 해설(SAT·AP 해설 화면, AP 1~2회 응시 화면, TOEIC 듣기 대본 해석). 자료가 없으면 빈 글.
+  // 풀이가 없는 자료(듣기 대본)는 해석과 어휘만 보여 준다. 대본의 $ 금액이 수식으로 바뀌지 않게 글자 그대로 넣는다.
+  TP.koHelpHtml = (raw, open) => {
     let h = null;
     try { h = raw ? JSON.parse(raw) : null; } catch (e) { h = null; }
     if (!h) return '';
+    const vocab = '<table class="help-vocab"><tbody>' + (h.vocab || []).map(v => '<tr><th>' + TP.esc(v[0]) + '</th><td>' + TP.esc(v[1]) + '</td></tr>').join('') + '</tbody></table>';
+    if (!h.solution) {
+      return '<details class="rv-kohelp"' + (open ? ' open' : '') + '><summary>' + TP.esc(h.translationTitle || '해석') + ' · 어휘 보기</summary>'
+        + '<p class="rv-koscript">' + TP.esc(h.translation || '') + '</p>' + vocab + '</details>';
+    }
     return '<details class="rv-kohelp"><summary>한글 해설 보기 (' + TP.esc(h.translationTitle || '해석') + ' · 어휘 · 풀이 · 전략)</summary>'
       + (h.translation ? '<h4>' + TP.esc(h.translationTitle || '한글 해석') + '</h4>' + SATRich.render(h.translation) : '')
-      + '<h4>영어 어휘</h4><table class="help-vocab"><tbody>' + (h.vocab || []).map(v => '<tr><th>' + TP.esc(v[0]) + '</th><td>' + TP.esc(v[1]) + '</td></tr>').join('') + '</tbody></table>'
+      + '<h4>영어 어휘</h4>' + vocab
       + '<h4>풀이 설명</h4>' + SATRich.render(h.solution || '')
       + '<h4>풀이 전략</h4>' + SATRich.render(h.strategy || '') + '</details>';
   };
@@ -416,13 +422,19 @@
   TP.pickedWrongReason = function (explanation, letter) {
     const text = String(explanation == null ? '' : explanation);
     if (!/^[A-F]$/.test(String(letter || ''))) return null;
-    const at = text.search(/(^|\n)오답( 풀이)?\s*[:\n]/);
+    const at = text.search(/(^|\s)오답( 풀이)?\s*[:\n]/);
     if (at < 0) return null;
-    const tail = text.slice(at);
+    const tail = text.slice(at).trimStart();
     const line = new RegExp('(?:^|\\n)\\(' + letter + '\\)\\s*([^\\n]+)').exec(tail);
     if (line) return line[1].trim();
-    const inline = new RegExp('\\(' + letter + '\\)\\s*([^\\n]+?)(?=\\s*\\([A-F]\\)|\\n|$)').exec(tail.split('\n').slice(0, 2).join(' '));
+    const inline = new RegExp('\\(' + letter + '\\)\\s*([^\\n]+?)(?=\\s*\\([A-F]\\)|\\s*포인트\\s*:|\\n|$)').exec(tail.split('\n').slice(0, 2).join(' '));
     return inline ? inline[1].trim() : null;
+  };
+
+  // 시험지에 글이 없는 보기(TOEIC Part 1·2)가 대본에서 읽은 문장. 해설 화면에서 보기 옆에 적는다.
+  TP.spokenChoice = function (body, letter) {
+    const m = new RegExp('(?:^|\\n)' + letter + '\\. ([^\\n]+)').exec(String(body || '').split('[[show]]')[0]);
+    return m ? m[1].trim() : '';
   };
 
   // 보기 하나의 해설. 정답이면 「근거·풀이」 줄, 오답이면 그 보기가 틀린 이유(예전 SAT 세트는 영어 "Choice X is incorrect because …").
@@ -432,6 +444,9 @@
     if (letter === key) {
       const lines = text.split(/\n오답( 풀이)?\s*[:\n]/)[0].split('\n').filter(l => /^(근거|풀이)\s*:/.test(l));
       if (lines.length) return lines.join('\n');
+      // 한 줄로 쓴 해설(TOEIC): 「정답 (B). 풀이… 오답: (A) …」의 풀이.
+      const inline = new RegExp('정답 \\(' + letter + '\\)\\.\\s*([^\\n]+?)(?=\\s*오답:|\\n|$)').exec(text);
+      if (inline) return inline[1].trim();
       const best = new RegExp('Choice ' + letter + ' is the best answer because ([\\s\\S]*?)(?= Choices? [A-F]| — |$)').exec(text);
       return best ? best[1].trim() : null;
     }
