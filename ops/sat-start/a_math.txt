@@ -1,8 +1,9 @@
 # 1|수학|소인수분해|Prime Factorization
 R 소수는 1과 자기 자신만 약수로 가지는, 1보다 큰 자연수이다.
-R 자연수를 소수만의 곱으로 나타내는 것을 소인수분해라고 한다.
+R 1보다 큰 자연수를 소수만의 곱으로 나타내는 것을 소인수분해라고 한다.
 T prime number|소수|2, 3, 5, 7
 T factor|약수, 인수|12의 약수: 1, 2, 3, 4, 6, 12
+T multiple|배수|3의 배수: 3, 6, 9, 12
 T product|곱|2 × 3 = 6에서 6
 T divide|나누다|12 ÷ 3
 T exactly|꼭, 정확히|exactly two
@@ -10,11 +11,11 @@ T prime factorization|소인수분해|12 = 2 × 2 × 3
 T decimal|0.5 같은 소수|0.5, 3.14
 S A prime number is greater than 1 and has exactly two factors: 1 and itself.|소수는 1보다 크고 약수가 꼭 두 개, 곧 1과 자기 자신뿐이다.
 S The numbers 2, 3, 5, and 7 are prime.|2, 3, 5, 7은 소수이다.
-S The number 12 is not prime, because it has other factors, such as 3 and 4.|12는 소수가 아니다. 3과 4 같은 다른 약수가 있기 때문이다.
+S The number 12 is not prime, because it is also a multiple of 3 and 4.|12는 소수가 아니다. 3과 4의 배수이기도 하기 때문이다.
 S You can write 12 as a product of primes: 2 × 2 × 3.|12는 소수의 곱 2 × 2 × 3으로 쓸 수 있다.
 S This is called prime factorization.|이것을 소인수분해라고 한다.
 Q 낱말|2, 3, 5, 7 같은 「소수」를 영어로 하면?
-+ prime number|1과 자기 자신만 약수인 수이다.
++ prime number|1과 자기 자신, 꼭 두 개의 약수만 가진 수이다. 1은 소수가 아니다.
 - decimal|0.5처럼 소수점이 있는 수이다. 한국어로는 둘 다 「소수」라서 헷갈리기 쉽다.
 - multiple|배수이다.
 - product|곱해서 나온 수, 곧 곱이다.
@@ -29,7 +30,7 @@ Q 글 이해|How many factors does a prime number have?|소수의 약수는 몇 
 - three or more|12처럼 소수가 아닌 수의 이야기이다.
 - none|모든 자연수는 적어도 1을 약수로 가진다.
 Q 글 이해|Why is 12 not a prime number?|12는 왜 소수가 아닌가?
-+ It has factors other than 1 and 12.|3과 4 같은 약수가 더 있다.
++ It has factors other than 1 and 12.|3과 4의 배수이므로 3과 4도 약수이다.
 - It is greater than 1.|소수도 1보다 크다. 까닭이 되지 않는다.
 - It is a product of 1 and itself.|모든 수가 그렇다.
 - It cannot be divided by 3.|12는 3으로 나누어떨어진다.
@@ -113,7 +114,7 @@ Q 시험 모양|A diver is 12 meters below the surface of the water. The diver s
 - −8|오르내린 것을 서로 바꾸어 −12 − 5 + 9로 계산했다.
 - 16|below는 0보다 아래라는 말이므로 음수이다.
 V −8의 절댓값을 영어로 말해 보자.|The ____ ____ of −8 is 8.|The absolute value of −8 is 8.
-K 고1 공통수학1의 절댓값이 있는 식, 그다음 SAT 수학의 Algebra로 이어진다.
+K 정수 계산은 SAT 수학 전체의 기초이다. 절댓값이 들어간 식은 고1 공통수학1을 거쳐 SAT 수학의 Advanced Math로 이어진다.
 # 3|수학|문자와 식|Variables and Expressions
 R 모르는 수나 바뀌는 수는 x 같은 문자로 쓴다.
 R 문자 앞에 곱해진 수를 계수라고 하고, 문자와 차수가 같은 항끼리 더하거나 뺄 수 있다.
@@ -121,18 +122,18 @@ T variable|문자, 변수|x
 T expression|식|5x + 3
 T term|항|5x와 3
 T coefficient|계수|5x에서 5
-T constant|상수|3
+T constant term|상수항|5x + 3에서 3
 T like terms|동류항|2x와 5x
 T combine|합치다|2x + 5x = 7x
 S A variable is a letter that stands for a number.|변수는 수를 대신하는 문자이다.
 S In the expression 5x + 3, the letter x is the variable.|식 5x + 3에서 문자 x가 변수이다.
-S The number 5 is the coefficient, and 3 is a constant.|5는 계수이고, 3은 상수이다.
+S The number 5 is the coefficient of x, and 3 is the constant term.|5는 x의 계수이고, 3은 상수항이다.
 S The expression has two terms.|이 식에는 항이 두 개 있다.
 S You can combine like terms.|동류항은 합칠 수 있다.
-S For example, 2x + 5x is 7x, but 2x + 5 cannot become 7x.|예를 들어 2x + 5x는 7x이지만, 2x + 5는 7x가 될 수 없다.
+S For example, 2x + 5x is 7x, but 2x and 5 are not like terms.|예를 들어 2x + 5x는 7x이지만, 2x와 5는 동류항이 아니다.
 Q 낱말|「계수」를 영어로 하면?
 + coefficient|5x에서 5처럼 문자에 곱해진 수이다.
-- constant|상수이다. 문자 없이 혼자 있는 수이다.
+- constant term|상수항이다. 문자 없이 따로 있는 항이다.
 - variable|변수, 곧 x 같은 문자이다.
 - term|항이다. 5x 전체를 말한다.
 Q 낱말|이 글에서 term의 뜻은?
@@ -140,11 +141,11 @@ Q 낱말|이 글에서 term의 뜻은?
 - 학기|학교 이야기에서는 학기라는 뜻도 있지만, 이 글은 식 이야기이다.
 - 계수|계수는 coefficient이다.
 - 답|답은 answer나 solution이다.
-Q 글 이해|In the expression 8x + 1, what is the constant?|식 8x + 1에서 상수는?
-+ 1|문자 없이 혼자 있는 수이다.
+Q 글 이해|In the expression 8x + 1, what is the constant term?|식 8x + 1에서 상수항은?
++ 1|문자 없이 따로 있는 항이다.
 - 8|x에 곱해진 계수이다.
 - x|변수이다.
-- 8x|항이지만 문자가 있어서 상수가 아니다.
+- 8x|항이지만 문자가 있어서 상수항이 아니다.
 Q 글 이해|Why can 2x + 5x become 7x?|2x + 5x는 왜 7x가 될 수 있나?
 + 2x and 5x are like terms.|글에서 동류항은 합칠 수 있다고 했다.
 - Both numbers are prime.|2와 5가 소수인 것은 맞지만 합치는 까닭이 아니다.
@@ -190,6 +191,7 @@ S The first number is the x-coordinate.|첫째 수는 x좌표이다.
 S It tells you to move 3 units to the right.|오른쪽으로 3칸 가라는 말이다.
 S The second number is the y-coordinate.|둘째 수는 y좌표이다.
 S It tells you to move 2 units up.|위로 2칸 가라는 말이다.
+S On the x-axis, y is always 0.|x축 위에서는 y가 언제나 0이다.
 Q 낱말|「원점」을 영어로 하면?
 + origin|x축과 y축이 만나는 (0, 0)이다.
 - axis|축이다.
@@ -216,7 +218,7 @@ Q 글 이해|Start at the origin. Move 4 units to the left and 1 unit up. Where 
 - (1, −4)|x좌표와 y좌표의 자리가 바뀌었다.
 - (−4, −1)|아래로 갔을 때이다.
 Q 글 이해|Which point is on the x-axis?|x축 위에 있는 점은?
-+ (5, 0)|x축 위의 점은 위아래로 움직이지 않으므로 y좌표가 0이다.
++ (5, 0)|마지막 문장에 나온다. 위아래로 움직이지 않았으므로 y좌표가 0이다.
 - (0, 5)|y축 위에 있다.
 - (5, 5)|어느 축 위에도 있지 않다.
 - (−5, 5)|어느 축 위에도 있지 않다.
@@ -225,7 +227,7 @@ Q 시험 모양|Point A is at (2, 3), and point B is at (2, 9). What is the dist
 - 2|두 점의 x좌표이다.
 - 9|점 B의 y좌표이다.
 - 12|y좌표를 더했다. 거리는 차이다.
-Q 시험 모양|The graph shows a line that passes through (0, 10) and (4, 2). It gives the amount of water y, in liters, in a tank after x minutes. How many liters of water were in the tank at the start?|그래프는 (0, 10)과 (4, 2)를 지나는 직선이고, x분 뒤 물통에 있는 물의 양 y(L)를 나타낸다. 처음에 물은 몇 L 있었나?
+Q 시험 모양|The points (0, 10) and (4, 2) show the amount of water y, in liters, in a tank after x minutes. How many liters of water were in the tank at the start?|점 (0, 10)과 (4, 2)는 x분 뒤 물통에 있는 물의 양 y(L)를 나타낸다. 처음에 물은 몇 L 있었나?
 + 10|처음은 x = 0일 때이다. 그때 y는 10이다.
 - 0|0은 처음의 시각이다. 물의 양이 아니다.
 - 2|4분 뒤의 물의 양이다.
@@ -246,7 +248,7 @@ T total|전체|모두 합한 것
 S Apples cost 3 dollars per kilogram.|사과는 1kg에 3달러이다.
 S At this rate, if you double the weight, the price doubles, too.|이 비율이면 무게를 두 배로 하면 값도 두 배가 된다.
 S The price is directly proportional to the weight.|값은 무게에 정비례한다.
-S Now imagine that friends share 12 cookies.|이제 친구들이 쿠키 12개를 나눈다고 해 보자.
+S Now imagine that friends share 12 cookies equally.|이제 친구들이 쿠키 12개를 똑같이 나눈다고 해 보자.
 S If the number of friends doubles, each friend gets half as many.|친구 수가 두 배가 되면 한 사람이 받는 쿠키는 절반이 된다.
 S This is inverse proportion.|이것이 반비례이다.
 Q 낱말|per의 뜻은?
@@ -276,7 +278,7 @@ Q 글 이해|If 6 friends share the 12 cookies equally, how many does each frien
 - 72|12와 6을 곱했다.
 Q 글 이해|Which pair is directly proportional?|정비례하는 것은?
 + the number of hours you work and your pay, at 10 dollars per hour|시간이 두 배면 받는 돈도 두 배이다.
-- the number of people sharing one pizza and the size of each piece|사람이 늘면 조각이 작아진다. 반비례이다.
+- the number of people sharing one pizza equally and the amount each person gets|사람이 늘면 한 사람 몫이 줄어든다. 반비례이다.
 - the speed of a car and the time for a 100 km trip|빠를수록 시간이 줄어든다. 반비례이다.
 - a person’s age and height|나이가 두 배라고 키가 두 배가 되지는 않는다.
 Q 시험 모양|A printer prints 45 pages in 3 minutes. At this rate, how many pages does it print in 5 minutes?|인쇄기가 3분에 45쪽을 찍는다. 이 빠르기로 5분 동안 몇 쪽을 찍나?
@@ -295,18 +297,17 @@ K 중2 일차함수, 그다음 SAT 수학의 비율(rate) 문제로 이어진다
 R 두 직선이 만날 때 마주 보는 맞꼭지각은 크기가 같다.
 R 평행한 두 직선이 다른 한 직선과 만날 때 생기는 동위각은 크기가 같다.
 T angle|각|65°
-T parallel|평행한|만나지 않는 두 직선
+T parallel|평행한|한 평면에서 만나지 않는 두 직선
 T intersect|만나다|두 직선이 한 점에서 만난다
 T vertical angles|맞꼭지각|마주 보는 두 각
 T corresponding angles|동위각|같은 자리에 있는 두 각
 T measure|크기, 재다|각의 크기
 F <svg viewBox="0 0 250 170" width="250" role="img" aria-label="평행한 두 직선 m, n과 두 직선을 지나는 직선"><path d="M15 50H225M15 120H225M60 165L170 5" stroke="#1f2430" fill="none"/><text x="230" y="54" font-size="14">m</text><text x="230" y="124" font-size="14">n</text><text x="150" y="44" font-size="14">a</text><text x="114" y="66" font-size="14">b</text><text x="101" y="114" font-size="14">c</text></svg>
 S When two lines intersect, they make four angles.|두 직선이 만나면 각이 네 개 생긴다.
-S Angles across from each other, such as a and b, are called vertical angles.|a와 b처럼 마주 보는 각을 맞꼭지각이라고 한다.
-S They have equal measures.|이 둘은 크기가 같다.
+S Angles across from each other, such as a and b, are vertical angles and have equal measures.|a와 b처럼 마주 보는 각은 맞꼭지각이고 크기가 같다.
+S Angles next to each other add up to 180°.|바로 옆에 있는 두 각의 합은 180°이다.
 S In the figure, lines m and n are parallel.|그림에서 직선 m과 n은 평행하다.
-S Angles a and c are in the same position, so they are corresponding angles.|각 a와 c는 같은 자리에 있으므로 동위각이다.
-S Because m and n are parallel, these angles are equal, too.|m과 n이 평행하므로 이 두 각도 크기가 같다.
+S So the corresponding angles a and c are equal, too.|그래서 동위각인 a와 c도 크기가 같다.
 Q 낱말|vertical angles의 뜻은?
 + 맞꼭지각|두 직선이 만날 때 마주 보는 두 각이다.
 - 수직인 각|vertical에 「수직의」라는 뜻이 있어 헷갈리기 쉽다. 90°인 각은 right angle이다.
@@ -351,7 +352,7 @@ V 맞꼭지각의 성질을 영어로 말해 보자.|Vertical angles have ____ m
 K 중2 삼각형의 성질과 중3 원의 성질, 그다음 SAT 수학의 도형 문제로 이어진다.
 # 8|수학|자료와 대푯값|Mean, Median, and Mode
 R 평균은 모두 더해 개수로 나눈 값이다.
-R 중앙값은 작은 것부터 늘어놓았을 때 가운데 값, 최빈값은 가장 자주 나온 값이다.
+R 중앙값은 작은 것부터 늘어놓았을 때 가운데 값이고, 자료가 짝수 개면 가운데 두 값의 평균이다. 최빈값은 가장 자주 나온 값이다.
 T data|자료|2, 5, 5, 6, 12
 T mean|평균|30 ÷ 5 = 6
 T median|중앙값|가운데 값 5
@@ -360,14 +361,15 @@ T value|값|자료 하나하나
 T in order|차례대로|작은 것부터
 T middle|가운데|다섯 개 중 셋째
 T sum|합|2 + 5 + 5 + 6 + 12 = 30
-S The data show that five students read 2, 5, 5, 6, and 12 books.|자료를 보면 학생 다섯 명이 책을 2, 5, 5, 6, 12권 읽었다.
+S Five students read 2, 5, 5, 6, and 12 books.|학생 다섯 명이 책을 2, 5, 5, 6, 12권 읽었다.
 S To find the mean, add the values and divide by how many there are.|평균을 구하려면 값을 더해 그 개수로 나눈다.
 S The mean is 6.|평균은 6이다.
-S To find the median, put the values in order and choose the middle one.|중앙값을 구하려면 값을 차례대로 놓고 가운데 것을 고른다.
+S To find the median, put the values in order.|중앙값을 구하려면 값을 차례대로 놓는다.
+S Take the middle one, or the mean of the middle two.|가운데 값을 고르거나, 가운데 두 값의 평균을 구한다.
 S The median is 5.|중앙값은 5이다.
 S The mode is also 5, because it appears most often.|최빈값도 5이다. 가장 자주 나오기 때문이다.
 Q 낱말|median의 뜻은?
-+ 중앙값|차례대로 놓았을 때 가운데 값이다.
++ 중앙값|차례대로 놓았을 때 가운데 값이다. 자료가 짝수 개면 가운데 두 값의 평균이다. 1, 3, 5, 9의 중앙값은 4이다.
 - 평균|평균은 mean이다. 철자가 비슷해 헷갈리기 쉽다.
 - 최빈값|최빈값은 mode이다.
 - 합|합은 sum이다.
@@ -403,10 +405,10 @@ Q 시험 모양|The mean of 4 numbers is 10. Three of the numbers are 6, 9, and 
 - 40|네 수의 합이다.
 Q 시험 모양|The table shows the number of goals a team scored in 5 games. What is the median number of goals?|표는 어느 팀이 다섯 경기에서 넣은 골의 수이다. 골 수의 중앙값은?
 X Game|1|2|3|4|5
-X Goals|3|0|4|1|2
-+ 2|0, 1, 2, 3, 4로 놓으면 가운데가 2이다.
+X Goals|5|0|4|1|2
++ 2|0, 1, 2, 4, 5로 놓으면 가운데가 2이다.
 - 4|차례대로 놓지 않고 표의 가운데 칸을 골랐다.
-- 3|첫째 경기의 골 수이다.
-- 10|골 수의 합이다.
+- 5|첫째 경기의 골 수이다.
+- 12|골 수의 합이다.
 V 자료 1, 3, 3의 최빈값을 영어로 말해 보자.|The ____ is 3, because it appears most ____.|The mode is 3, because it appears most often.
 K 고등학교 확률과 통계, 그다음 SAT 수학의 자료 해석과 AP Statistics로 이어진다.
