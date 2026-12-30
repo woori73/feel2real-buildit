@@ -2424,6 +2424,7 @@ Entity `WemadeRecentNote`. AI 비서가 초안을 만들고 관리자가 화면�
 - `easy_transactions.ledger_scheduled` BOOLEAN NOT NULL DEFAULT FALSE: 오늘(한국 날짜)보다 미래 날짜의 지출(수집 행·직접 입력·고정 지출 모두)은 「예정」으로 저장하고 분개하지 않는다(`EasyJournalService.repost`가 기존 분개만 무효화). 매일 0시 7분 `EasyScheduledLedgerJob`이 날짜가 된 예정 거래를 저장 직후와 같은 규칙으로 분개·질문한다. 날짜를 바꾸지 않은 수정은 예정 여부를 바꾸지 않는다 — V1204 전에 이미 분개된 미래 날짜 거래(예: 원장 월세)는 그대로 둔다.
 - 짝짓기(`EasyFixedExpenseService.pair`, 자동 정리 사업체): 지출 거래가 고정 지출 예정일 ±3일 안이고 거래처·적요에 단서가 있거나 계정이 같으면 대상이다. 금액이 같으면 연결 후 `ledger_auto_basis=FIXED:<id>`로 한 번 분개한다. 같은 달에 같은 고정 지출 거래(연결된 거래, 또는 연결 없는 예전 거래 중 금액·예정일 ±3일·단서/계정이 맞는 것)가 이미 있으면 `ledger_question=DUPLICATE`(새 분개 없음). 금액만 다르면 `ledger_question=FIXED_AMOUNT`로 기존 확인 질문 흐름에 올린다. 예정일+3일이 지나도 거래가 없으면 `f2r_ledger_questions`의 `fixedExpenseChecks`로 묻는다.
 - 예정은 손익(분개)에 들어가지 않는다. 화면·코디는 「예정 · 25일 월세 N원」 목록과 「예정 포함 예상 손익」(손익 − 예정 합계)을 따로 보여 준다.
+- `easy_status_reports`(V1350)는 사업체·귀속연도마다 한 행으로, 사업장현황신고에서 장부에 없는 값(시설·직원·현금영수증 합계·교습현황)만 `answers_json`에 둔다. 장부 숫자는 저장하지 않고 볼 때마다 분개에서 다시 계산한다. 그해 행이 없으면 지난해의 시설·보증금만 이어 보여 준다. 고치기는 같은 행 덮어쓰기, 따로 지우기는 없다.
 - `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
 
 ## 비서방 — assistant_rooms / assistant_room_posts / assistant_room_links (V1205, 원장 지시 2026-12-10)
