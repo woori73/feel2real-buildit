@@ -1161,6 +1161,35 @@
    ]
   },
   {
+   "id": "teacher-support",
+   "path": "/teacher/support",
+   "name": "2027년 소상공인 대출·지원",
+   "purpose": "2027년 소상공인 정책자금과 지원사업의 대상, 금액, 접수 시기, 신청하는 곳을 봅니다.",
+   "actions": [
+    "소상공인 대출 보기",
+    "소상공인 지원사업 보기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "소상공인 대출",
+    "정책자금",
+    "지원사업",
+    "대환대출",
+    "고용보험료 지원"
+   ],
+   "related": [
+    "teacher-staff"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「2027년 소상공인 대출·지원」을 누릅니다."
+   ]
+  },
+  {
    "id": "teacher-staff",
    "path": "/teacher/staff",
    "name": "선생님 초대·권한",

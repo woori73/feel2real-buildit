@@ -71,6 +71,35 @@ class GoogleEnrollmentTest {
         assertFalse(GoogleJoinController.ownerSeat(null));
     }
 
+    @Test void ownerAppSignupMakesOwnerWithoutAnotherForm() throws Exception {
+        // given
+        var enrollment = mock(GoogleEnrollment.class);
+        var req = new MockHttpServletRequest();
+        req.getSession().setAttribute(GoogleJoinController.RETURN, "/teacher?app=1");
+        var res = new MockHttpServletResponse();
+        var id = new GoogleEnrollment.Identity("subject", "owner@example.org", null);
+        // when
+        GoogleLoginSecurity.completeQuick(enrollment, mock(GoogleJoinController.class), id, req, res);
+        // then
+        verify(enrollment).finish(id, new GoogleEnrollment.Form("owner", null, null, null, null, null, null, null), null);
+        assertEquals("/teacher?app=1", res.getRedirectedUrl());
+    }
+
+    @Test void ownerFormIsSavedAsTutor() {
+        // given
+        var users = mock(UserRepository.class);
+        var db = mock(JdbcTemplate.class);
+        var encoder = mock(PasswordEncoder.class);
+        when(encoder.encode(any())).thenReturn("x");
+        when(users.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        // when
+        var user = new GoogleEnrollment(users, mock(SocialAccountRepository.class), db, encoder).finish(
+            new GoogleEnrollment.Identity("subject", "owner@example.org", null),
+            new GoogleEnrollment.Form("owner", null, null, null, null, null, null, null), null);
+        // then
+        assertEquals(f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role.TUTOR, user.getRole());
+    }
+
     @Test void quickCallbackSendsLegacyEmailOwnerToAccountLinking() throws Exception {
         var enrollment = mock(GoogleEnrollment.class);
         var join = mock(GoogleJoinController.class);

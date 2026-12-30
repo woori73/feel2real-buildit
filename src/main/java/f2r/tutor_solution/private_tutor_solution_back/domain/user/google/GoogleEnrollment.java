@@ -55,6 +55,7 @@ public class GoogleEnrollment {
                 yield new Form("teacher", null, null, required(f.academy(),80), required(f.subject(),80),
                     required(f.area(),80), required(f.contact(),100), f.business());
             }
+            case "owner" -> new Form("owner", null, null, null, null, null, null, null);
             case "general" -> new Form("general", null, null, null, null, null, null, null);
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         };
@@ -88,7 +89,7 @@ public class GoogleEnrollment {
             if (name.isBlank()) name = "회원";
             user = users.saveAndFlush(User.builder().loginId(loginId).password(encoder.encode(UUID.randomUUID().toString()))
                 .name(name.substring(0,Math.min(name.length(),30))).email(id.email())
-                .role(f.kind().equals("teacher") ? Role.TUTOR : Role.STUDENT).build().joined());
+                .role(Set.of("teacher", "owner").contains(f.kind()) ? Role.TUTOR : Role.STUDENT).build().joined());
             db.update("INSERT INTO google_signup_profiles (user_id,kind,school,grade,academy,subject,area,contact,business,notice_version) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 user.getUserId(),f.kind(),f.school(),f.grade(),f.academy(),f.subject(),f.area(),f.contact(),f.business(),
                 "teacher".equals(f.kind()) ? TEACHER_NOTICE_VERSION : "2026-11-24");

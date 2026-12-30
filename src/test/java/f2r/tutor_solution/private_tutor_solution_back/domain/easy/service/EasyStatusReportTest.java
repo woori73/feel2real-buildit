@@ -30,7 +30,7 @@ class EasyStatusReportTest {
   }
 
   private static Answers answers(Long cash, Long teacherPay, Long staffPay, Long support, List<Course> courses) {
-    return new Answers(33.5, 2, 0d, 12, 0d, 0, 3, 1, teacherPay, 0, staffPay, cash, support, 1000L, 0L, 0L, courses);
+    return new Answers(33.5, 2, 0d, 12, 0d, 0, 3, 1, teacherPay, 0, staffPay, cash, support, 1000L, 0L, 0L, courses, null);
   }
 
   @Test
@@ -129,5 +129,31 @@ class EasyStatusReportTest {
     assertThatThrownBy(() -> EasyStatusReport.merge(json, before, json.readTree("{\"rooms\":5}"))).hasMessageContaining("rooms");
     assertThatThrownBy(() -> EasyStatusReport.merge(json, before, json.readTree("{\"roomCount\":\"많음\"}")))
         .hasMessageContaining("다시 확인");
+  }
+
+  @Test
+  void givenEmptyLedger_whenTotalsTyped_thenReportIsFilledFromThem() {
+    // given
+    var json = tools.jackson.databind.json.JsonMapper.builder().build();
+    Answers cash = EasyStatusReport.merge(json, Answers.EMPTY, json.readTree("{\"cashReceiptSales\":200,\"totals\":{\"cardSales\":700}}"));
+    // when
+    Answers all = EasyStatusReport.merge(json, cash, json.readTree("{\"totals\":{\"invoiceSales\":0,\"otherSales\":100,"
+        + "\"etcIncome\":50,\"rent\":30,\"books\":5,\"ads\":0,\"gotTaxInvoice\":30,\"gotInvoice\":0,\"gotCard\":20}}"));
+    Report half = empty(cash);
+    Report r = empty(all);
+    // then
+    assertThat(half.typed()).isTrue();
+    assertThat(half.missing()).contains("totals.rent", "totals.gotCard").doesNotContain("totals.cardSales");
+    assertThat(r.missing()).noneMatch(m -> m.startsWith("totals."));
+    assertThat(r.sales()).isEqualTo(new EasyStatusReport.Sales(1000, 0, 700, 200, 100, true));
+    assertThat(r.income()).isEqualTo(new EasyStatusReport.Income(1000, 950, 0, 50));
+    assertThat(r.evidence()).isEqualTo(new EasyStatusReport.Evidence(50, 0, 30, 20));
+    assertThat(r.costs().rent()).isEqualTo(30);
+    assertThat(r.costs().otherEvidence()).isEqualTo(15);
+  }
+
+  private static Report empty(Answers answers) {
+    return EasyStatusReport.build(1, "새 학원", 2026, DUE, LocalDate.of(2027, 1, 11), true, List.of(), List.of(), 0,
+        new Open(0, 0, 0), answers);
   }
 }

@@ -1099,7 +1099,7 @@ public class McpGateway {
     out.add(writeTool("f2r_status_report",
         "학원·교습소의 2월 면세사업자 신고(사업장현황신고) 준비. 장부로 홈택스에 적을 숫자를 채우고, missing(장부에 없어 원장만 아는 칸)과 checks(먼저 볼 것)를 함께 줍니다."
             + " 「2월 신고 준비해 줘」라고 하면 바로 부르고, checks를 먼저 알린 뒤 missing을 쉬운 말로 두세 개씩 묻습니다. 원장이 말한 값만 answers에 넣어 다시 부르면 저장됩니다(추측해서 넣지 않음, 없다고 하면 0)."
-            + " cashReceiptSales는 홈택스 현금영수증 매출 한 해 합계, 면적은 ㎡, courses는 [{name 과목, people 매달 수강 인원을 더한 수, price 한 달 수강료}] 전체 목록입니다. 숫자를 옮겨 적을 화면은 pageUrl로 줍니다. 신고 대행이 아니며 제출은 사업자가 홈택스에서 직접 합니다.",
+            + " cashReceiptSales는 홈택스 현금영수증 매출 한 해 합계, 면적은 ㎡, courses는 [{name 과목, people 매달 수강 인원을 더한 수, price 한 달 수강료}] 전체 목록입니다. report.typed가 true면 장부가 비어 있는 것이니 totals에 한 해 합계(카드·계산서·그 밖의 매출, 그 가운데 수강료가 아닌 수입 etcIncome, 임차료·교재비·광고비, 받은 세금계산서·계산서·카드 비용)를 받습니다. 숫자를 옮겨 적을 화면은 pageUrl로 줍니다. 신고 대행이 아니며 제출은 사업자가 홈택스에서 직접 합니다.",
         Map.of("businessId", id, "year", integer(2020, 2100), "answers", statusAnswers()), List.of()));
     out.add(draftTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
@@ -1730,6 +1730,10 @@ public class McpGateway {
     for (String key : List.of("roomCount", "deskCount", "busCount", "courseCount", "teacherCount", "teacherPay",
         "staffCount", "staffPay", "cashReceiptSales", "employmentSupport", "deposit", "carCost", "electricCost"))
       props.put(key, Map.of("type", "integer", "minimum", 0));
+    var totals = new LinkedHashMap<String, Object>();
+    for (String key : List.of("cardSales", "invoiceSales", "otherSales", "etcIncome", "rent", "books", "ads",
+        "gotTaxInvoice", "gotInvoice", "gotCard")) totals.put(key, Map.of("type", "integer", "minimum", 0));
+    props.put("totals", Map.of("type", "object", "properties", totals, "additionalProperties", false));
     props.put("courses", Map.of("type", "array", "maxItems", 100, "items", Map.of("type", "object",
         "properties", Map.of("name", Map.of("type", "string"), "people", Map.of("type", "integer", "minimum", 0),
             "price", Map.of("type", "integer", "minimum", 0)),

@@ -66,10 +66,7 @@ public class GoogleLoginSecurity {
                     }
                     var id = new GoogleEnrollment.Identity(user.getSubject(), email.strip().toLowerCase(Locale.ROOT),
                             flow.kind().equals("quick") || flow.kind().equals("student") ? null : user.getFullName());
-                    if (flow.kind().equals("quick") && GoogleJoinController.ownerSeat(GoogleJoinController.returnUrl(req))) {
-                        req.getSession().setAttribute(GoogleJoinController.FLOW,
-                            new GoogleJoinController.Flow("teacher", flow.nonce(), null, flow.expires()));
-                    } else if (flow.kind().equals("quick")) {
+                    if (flow.kind().equals("quick")) {
                         completeQuick(enrollment, join, id, req, res);
                         return;
                     }
@@ -89,8 +86,9 @@ public class GoogleLoginSecurity {
                               HttpServletRequest req, HttpServletResponse res) throws IOException {
         String back = GoogleJoinController.returnUrl(req);
         try {
-            var general = new GoogleEnrollment.Form("general", null, null, null, null, null, null, null);
-            var member = enrollment.finish(id, general, null);
+            // 원장용 앱에서 온 첫 가입은 카카오·네이버처럼 묻지 않고 원장 계정으로 만든다. 학원 이름은 앱에서 한 번 적는다(원장 2026-12-30).
+            var form = new GoogleEnrollment.Form(GoogleJoinController.ownerSeat(back) ? "owner" : "general", null, null, null, null, null, null, null);
+            var member = enrollment.finish(id, form, null);
             join.issue(member, res);
         } catch (ResponseStatusException conflict) {
             if (!HttpStatus.CONFLICT.equals(conflict.getStatusCode())) throw conflict;

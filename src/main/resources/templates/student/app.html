@@ -14,14 +14,14 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20261229-today">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261230-start">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
   <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_mirror.js?v=1"></script>
-  <script defer src="/js/student_codi.js?v=20261229-ap"></script>
+  <script defer src="/js/student_codi.js?v=20261230-start"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/app_ad.css?v=2">
   <script defer src="/js/app_ad.js?v=2"></script>
@@ -52,9 +52,11 @@
   <section class="na-card" id="smStart" hidden aria-labelledby="smStartTitle">
     <h2 id="smStartTitle">F2R 코디</h2>
     <p>모르는 문제를 찍으면 코디가 풀어 줘. 코디 대화는 하루에 10번까지 무료야.</p>
+    <p>새로 가입하면 1,500포인트, 친구를 추천하면 둘 다 1,500포인트를 받아. 받은 포인트는 한 달 안에 써.</p>
     <p>우리 학교 예상문제는 포인트로 만들어 줘. 40문항 6,000포인트, 80문항 10,000포인트.</p>
     <div id="smLogin">
-      <a class="na-btn sc-wide" href="/?login=required&amp;returnUrl=%2Fstudent">로그인하고 시작하기</a>
+      <div th:replace="~{fragments/_app_start :: buttons('/student', '')}"></div>
+      <p class="as-note" id="smAcademy" hidden></p>
     </div>
     <form class="sm-form" id="smStartForm" hidden>
       <div class="sm-pair">

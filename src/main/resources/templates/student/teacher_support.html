@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>2027년 소상공인 대출·지원 · F2R 학원 코디</title>
+  <!-- 중기부 공고 두 건에서 학원 원장이 볼 만한 것(원장 지시 2026-12-30). 내용은 SmallBizSupport2027.java에서 고친다. -->
+  <link rel="manifest" href="/manifest-teacher.json">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261230-start">
+  <style>
+    .ts-item { margin-bottom: 10px; padding: 0; overflow: hidden; }
+    .ts-item summary { padding: 14px 16px; cursor: pointer; list-style: none; }
+    .ts-item summary::-webkit-details-marker { display: none; }
+    .ts-item summary:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+    .ts-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+    .ts-when { color: #1d4ed8; font-weight: 700; }
+    .ts-gist { color: var(--na-sub); }
+    .ts-item dl { margin: 0; padding: 0 16px; }
+    .ts-item dt { color: var(--na-sub); margin-top: 8px; }
+    .ts-item dd { margin: 2px 0 0; }
+    .ts-item .na-btn { margin: 14px 16px 16px; width: calc(100% - 32px); }
+    .ts-note { color: var(--na-sub); margin: 6px 2px 14px; }
+    main, main * { overflow-wrap: anywhere; word-break: keep-all; }
+  </style>
+</head>
+<body class="na-body">
+<header class="na-top sc-top">
+  <a class="na-link" href="/teacher">‹ 처음</a>
+  <div><h1>2027년 소상공인 대출·지원</h1></div>
+</header>
+<main class="na-main sc-main">
+  <p class="ts-note" style="margin-top:0">중소벤처기업부 공고(2026년 12월 29일)를 정리했어요. 누르면 대상과 금액이 나와요.</p>
+  <h2 class="sc-h">대출</h2>
+  <p class="ts-note">갚아야 하는 돈이에요. 학원은 대출 제외 업종표에 없지만, 세금이 밀려 있거나 심사에서 떨어질 수 있어요.</p>
+  <details class="na-card ts-item" th:each="i : ${loans}" th:insert="~{:: detail(${i})}"></details>
+  <h2 class="sc-h">지원사업</h2>
+  <p class="ts-note">시작 시기는 바뀔 수 있어요. 신청 전에 사업마다 나오는 공고를 확인하세요.</p>
+  <details class="na-card ts-item" th:each="i : ${supports}" th:insert="~{:: detail(${i})}"></details>
+  <p class="ts-note">공고 원문: <a class="na-link" target="_blank" rel="noopener" th:href="${loanNotice}">대출 공고</a> · <a class="na-link" target="_blank" rel="noopener" th:href="${supportNotice}">지원사업 공고</a></p>
+  <th:block th:if="${false}"><th:block th:fragment="detail(i)">
+    <summary><span class="ts-top"><b th:text="${i.name}"></b><span class="ts-when" th:text="${i.badge(today)}"></span></span><span class="ts-gist" th:text="${i.gist}"></span></summary>
+    <dl><dt>대상</dt><dd th:text="${i.who}"></dd><dt>지원</dt><dd th:text="${i.gives}"></dd><dt>문의</dt><dd><a class="na-link" th:href="|tel:${i.call}|" th:text="${i.call}"></a></dd></dl>
+    <a class="na-btn" target="_blank" rel="noopener" th:href="${i.apply}" th:text="|${i.applyName} 열기|"></a>
+  </th:block></th:block>
+</main>
+</body>
+</html>

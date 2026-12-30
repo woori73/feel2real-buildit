@@ -23,7 +23,7 @@ class StudentAppPageControllerTest {
     // given
     var model = new ExtendedModelMap();
     // when
-    String view = new StudentAppPageController(null, NEWS).teacher(null, false, new MockHttpServletResponse(), model);
+    String view = new StudentAppPageController(null, NEWS).teacher(null, new MockHttpServletResponse(), model);
     // then
     assertThat(view).isEqualTo("student/teacher");
     assertThat(model.containsAttribute("news")).isTrue();

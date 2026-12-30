@@ -167,7 +167,8 @@ test('given 로그인이 풀린 학생 when 코디를 열면 then 코드 칸 없
   await page.goto('/student');
 
   // then
-  await expect(page.locator('#scStatusText')).toContainText('받은 링크를 한 번 눌러');
+  await expect(page.locator('#smAcademy')).toBeVisible();
+  await expect(page.locator('#smAcademy')).toContainText('받은 링크를 한 번 눌러');
   await expect(page.locator('#scRetry')).toBeHidden();
   await expect(page.locator('#scCode')).toHaveCount(0);
   await expect(page).toHaveURL(/\/student$/);

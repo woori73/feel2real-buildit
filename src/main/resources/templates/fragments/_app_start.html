@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 앱 첫 화면의 간편 로그인(원장 2026-12-30: 광고를 누르면 앱 화면, 네이버·카카오·구글로 로그인하면 바로 가입되어 쓰기). 처음이면 가입까지 한 번에 된다. -->
+<div th:fragment="buttons(url, role)" class="as-login" data-app-start>
+  <a class="na-btn sc-wide as-naver" th:href="@{/auth/naver/start(returnUrl=${url},role=${role})}">네이버로 시작하기</a>
+  <form th:replace="~{fragments/_kakao_quick :: start(${url}, ${role})}"></form>
+  <form th:replace="~{fragments/_google_quick :: start(${url})}"></form>
+  <p class="as-note">처음이면 바로 가입됩니다. 전에 쓰던 로그인이 있으면 같은 것으로 눌러 주세요. 만 14세부터 가입할 수 있고, 시작하면 <a href="/policies/terms">이용약관</a>과 <a href="/policies/privacy">개인정보 처리방침</a>에 동의합니다.</p>
+  <a class="na-link" th:href="@{/(login='required',returnUrl=${url})}">아이디로 로그인</a>
+</div>
+</body>
+</html>

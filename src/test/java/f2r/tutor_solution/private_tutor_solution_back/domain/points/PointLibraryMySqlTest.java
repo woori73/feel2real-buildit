@@ -104,7 +104,7 @@ class PointLibraryMySqlTest {
     points.showProduct(forTeacher, true);
     // then
     assertThat(shelf(student, forStudent)).singleElement().satisfies(i -> {
-      assertThat(((Number) i.get("price")).intValue()).isEqualTo(3_600); // 24문항 × 150
+      assertThat(((Number) i.get("price")).intValue()).isEqualTo(2_400); // 24문항 × 100
       assertThat(i).containsEntry("book", "견본 교과서").containsEntry("unit", "1과");
     });
     assertThat(shelf(student, forTeacher)).isEmpty();

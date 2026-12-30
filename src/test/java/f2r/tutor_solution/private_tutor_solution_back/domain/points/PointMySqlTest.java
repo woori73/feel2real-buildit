@@ -203,8 +203,8 @@ class PointMySqlTest {
   @Test
   void 취소와_사용이_겹쳐도_포인트는_한쪽에만_쓰인다() throws Exception {
     // given
-    long id = points.startCard(student, 6_000, true);
-    points.cardPaid(id, 6_000);
+    long id = points.startCard(student, 4_000, true);
+    points.cardPaid(id, 4_000);
     long product = product(40);
     var pool = Executors.newFixedThreadPool(2);
     // when
@@ -237,9 +237,9 @@ class PointMySqlTest {
   }
 
   @Test
-  void 변형_문제는_문항당_150포인트이고_다시_받아도_더_빠지지_않는다() throws Exception {
+  void 변형_문제는_문항당_100포인트이고_다시_받아도_더_빠지지_않는다() throws Exception {
     // given
-    charge(student, 10_000);
+    charge(student, 8_000);
     long id = product(40);
     // when
     points.buy(student, id);
@@ -254,7 +254,7 @@ class PointMySqlTest {
   @Test
   void 동시에_눌러도_잔액보다_많이_쓰지_못한다() throws Exception {
     // given: 한 개만 살 수 있는 포인트와 서로 다른 두 개
-    charge(student, 6_000);
+    charge(student, 4_000);
     long first = product(40);
     long second = product(40);
     Callable<Boolean> a = () -> bought(first);
@@ -414,8 +414,8 @@ class PointMySqlTest {
 
   @Test
   void 돌려줄_수_있는_것은_충전한_돈에서_남은_만큼이다() throws Exception {
-    // given: 충전 10,000 + 추천 1,500 에서 6,000을 썼다
-    charge(student, 10_000);
+    // given: 충전 8,000 + 추천 1,500 에서 4,000을 썼다
+    charge(student, 8_000);
     points.rewardInvite(student, friend);
     points.buy(student, product(40));
     assertThat(points.refundable(student)).isEqualTo(5_500);
