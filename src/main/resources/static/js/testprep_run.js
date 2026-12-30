@@ -126,7 +126,9 @@
     const played = once && TP.isPlayed(TP.playedKey(attempt.attemptId, q.questionId));
     const shown = TP.visibleBody(q);
     return '<div class="audio-row"><button class="btn btn-outline btn-sm" data-tts' + (played ? ' disabled' : '') + '>' + (played ? PLAYED_TEXT : TP.esc(L.play)) + '</button>'
-      + '<span class="saved-note">Practice mode: browser speech. The real test uses recorded audio.<span class="ko">연습 모드: 브라우저 음성입니다. 실제 시험에서는 녹음된 음성을 사용합니다.</span>'
+      + '<span class="saved-note">' + (TP.recordingUrl(q)
+        ? 'Computer-generated voices. The real test uses human speakers.<span class="ko">컴퓨터로 만든 음성입니다. 실제 시험은 사람이 읽은 녹음을 사용합니다.</span>'
+        : 'Practice mode: browser speech. The real test uses recorded audio.<span class="ko">연습 모드: 브라우저 음성입니다. 실제 시험에서는 녹음된 음성을 사용합니다.</span>')
       + (once ? '<span class="ko" id="tts-note">' + (played ? '이미 재생했습니다.' : '실제 시험처럼 한 번만 재생됩니다.') + '</span>' : '')
       + '</span></div>'
       + (shown ? '<div class="q-body q-visual">' + TP.richBody(shown) + '</div>' : '');
@@ -398,9 +400,17 @@
     });
   }
 
+  // 녹음이 있으면 녹음을 틀고, 없거나 받지 못하면 브라우저 음성으로 읽는다.
+  function speak(q) {
+    const url = TP.recordingUrl(q);
+    if (!url) return speakByBrowser(q);
+    TP.playRecording(url, () => speakByBrowser(q));
+    return true;
+  }
+
   // 대본을 화자 차례·문장 덩어리로 나눈 발화 목록(TP.speechQueue)을 순서대로 큐에 넣는다. 화자 꼬리표는 읽지 않는다.
   // 재생을 시작했으면 true, 음성을 지원하지 않는 브라우저면 false.
-  function speak(q) {
+  function speakByBrowser(q) {
     if (!('speechSynthesis' in window)) { alert('This browser cannot speak audio.'); return false; }
     window.speechSynthesis.cancel();
     TP.speechQueue(q).forEach(part => {

@@ -54,7 +54,7 @@ test('given 화자가 없는 글(강의·안내 방송·Part 2), when speechTurn
   const TP = loadTP();
   const talk = 'Let us turn to transport networks — the roads between cities. Railways show it clearly: a single line barely pays.';
   const announcement = 'Attention cast members: tonight\'s music rehearsal will start thirty minutes late.';
-  const part2 = 'Where is it?\nResponse A. A desk.\nResponse B. At noon.\nResponse C. Yes.';
+  const part2 = 'Where is it?\nA. A desk.\nB. At noon.\nC. Yes.';
   // when / then — 문장 속 줄표·콜론, "Attention cast members:"는 화자가 아니다
   assert.deepStrictEqual(plain(TP.speechTurns(talk)), [{ speaker: null, text: talk }]);
   assert.deepStrictEqual(plain(TP.speechTurns(announcement)), [{ speaker: null, text: announcement }]);
@@ -92,7 +92,7 @@ test('given 소문자 낱말이 든 꼬리표("Lab worker:")와 혼자 말하는
 test('given 짧은 글과 긴 글, when speechChunks를 부르면, then 짧은 글은 그대로·긴 글은 문장 단위로 한도 이하 덩어리가 된다', () => {
   // given
   const TP = loadTP();
-  const short = 'Where is it?\nResponse A. A desk.';
+  const short = 'Where is it?\nA. A desk.';
   const long = 'Hi, Ms. Petrosyan. It is Rob from Brightway Flooring. The carpet has not come in yet! Can we start on Friday? Please call me back.';
   // when
   const one = plain(TP.speechChunks(short, 60));
@@ -126,7 +126,7 @@ test('given 화자 3명의 TOEIC Part 3 문항, when speechQueue를 부르면, t
   assert.ok(queue.every(u => !/Man 1|Man 2|Woman/.test(u.text)));
 });
 
-test('given 화자가 없는 문항(Part 2·긴 강의), when speechQueue를 부르면, then Part 2는 한 발화("Response A.")·긴 강의는 문장 덩어리 여러 개가 된다', () => {
+test('given 화자가 없는 문항(Part 2·긴 강의), when speechQueue를 부르면, then Part 2는 한 발화·긴 강의는 문장 덩어리 여러 개가 된다', () => {
   // given
   const TP = loadTP();
   const p2 = { taskType: 'TOEIC_P2', bodyText: 'Where is it?\nA. A desk.\nB. At noon.\nC. Yes.' };
@@ -136,7 +136,7 @@ test('given 화자가 없는 문항(Part 2·긴 강의), when speechQueue를 부
   const p2Queue = plain(TP.speechQueue(p2));
   const talkQueue = plain(TP.speechQueue(talk));
   // then
-  assert.deepStrictEqual(p2Queue, [{ text: 'Where is it?\nResponse A. A desk.\nResponse B. At noon.\nResponse C. Yes.', pitch: 1 }]);
+  assert.deepStrictEqual(p2Queue, [{ text: 'Where is it?\nA. A desk.\nB. At noon.\nC. Yes.', pitch: 1 }]);
   assert.strictEqual(talkQueue.length, 3);
   assert.ok(talkQueue.every(u => u.pitch === 1 && u.text.length <= 200));
   assert.strictEqual(talkQueue.map(u => u.text).join(' '), talk.bodyText);
