@@ -1,0 +1,422 @@
+# 9|과학|탐구와 변인 통제|Fair Tests and Variables
+R 가설은 실험하기 전에 세우는 잠정적인 답이다.
+R 한 가지 조건만 다르게 하고 나머지는 모두 같게 해야 무엇 때문에 결과가 달라졌는지 알 수 있다.
+T hypothesis|가설|아직 확인하지 않은 답
+T experiment|실험|직접 해 보기
+T variable|변인|온도, 물의 양
+T control|통제하다, 같게 하다|물의 양을 똑같이
+T measure|재다|자로 길이 재기
+T result|결과|9개가 싹 텄다
+T sprout|싹이 트다|씨에서 싹이 나오다
+T fair|공정한|조건이 같은
+S Yuna has a hypothesis: seeds sprout faster in warm soil.|유나에게 가설이 있다. 씨는 따뜻한 흙에서 더 빨리 싹이 튼다는 것이다.
+S She puts ten bean seeds in warm soil and ten in cool soil.|유나는 콩 열 알을 따뜻한 흙에, 열 알을 서늘한 흙에 심는다.
+S She controls every other variable, such as the water and the light.|물과 빛 같은 다른 변인은 모두 똑같게 한다.
+S This makes the test fair.|그래서 이 실험은 공정하다.
+S Every day, she counts the seeds that have sprouted.|유나는 날마다 싹이 튼 씨를 센다.
+Q 낱말|hypothesis의 뜻은?
++ 가설|실험으로 확인하기 전에 세우는 답이다.
+- 결과|결과는 result이다.
+- 실험|실험은 experiment이다.
+- 결론|결론은 conclusion이다.
+Q 낱말|「실험에서 물의 양을 통제하다」에서 「통제하다」를 영어로 하면?
++ control|다른 조건이 달라지지 않게 똑같이 맞추는 것이다.
+- measure|잰다는 말이다.
+- sprout|싹이 튼다는 말이다.
+- count|센다는 말이다.
+Q 글 이해|What is the one thing that Yuna makes different?|유나가 다르게 한 한 가지는?
++ the soil temperature|따뜻한 흙과 서늘한 흙을 썼다.
+- the amount of water|물은 똑같이 했다.
+- the number of seeds|양쪽 모두 열 알이다.
+- the kind of seed|양쪽 모두 콩이다.
+Q 글 이해|Why does Yuna keep the water and the light the same?|유나는 왜 물과 빛을 똑같이 하나?
++ to make the test fair|넷째 문장에 나온다.
+- to make the seeds sprout faster|빨리 싹 트게 하려는 것이 아니라 견주려는 것이다.
+- to save water|물을 아낀다는 말은 없다.
+- to change the hypothesis|가설을 바꾸려는 것이 아니라 확인하려는 것이다.
+Q 글 이해|What does Yuna do every day?|유나가 날마다 하는 일은?
++ She counts the sprouted seeds.|마지막 문장에 나온다.
+- She adds new seeds.|씨를 더 넣는다는 말은 없다.
+- She warms the cool soil.|그러면 두 흙의 차이가 없어진다.
+- She writes a new hypothesis.|가설은 처음에 하나 세웠다.
+Q 글 이해|Which result would support Yuna’s hypothesis?|유나의 가설을 뒷받침하는 결과는?
++ More seeds sprout in the warm soil by day 4.|따뜻한 흙에서 더 빨리 싹이 텄다는 결과이다.
+- More seeds sprout in the cool soil by day 4.|가설과 반대되는 결과이다.
+- The same number of seeds sprout in both by day 4.|차이가 없으니 뒷받침하지 못한다.
+- No seeds sprout in either soil by day 4.|어느 쪽이 빠른지 알 수 없다.
+Q 시험 모양|A student wants to know whether the length of a string affects how long a hanging weight takes to swing back and forth. Which plan is the best test?|한 학생이 줄의 길이가 매달린 추가 한 번 왔다 갔다 하는 데 걸리는 시간에 영향을 주는지 알고 싶다. 가장 좋은 실험 계획은?
++ Use strings of different lengths with the same weight.|줄의 길이만 다르고 추는 같으므로 길이의 영향을 알 수 있다.
+- Use strings of the same length with different weights.|추의 영향을 알아보는 실험이 된다.
+- Use strings of different lengths with different weights.|두 가지가 달라져 무엇 때문인지 알 수 없다.
+- Use strings of the same length with the same weight.|달라지는 것이 없어 아무것도 견줄 수 없다.
+Q 시험 모양|The table shows how many of 10 seeds sprouted in each soil. Which statement is best supported by the table?|표는 흙마다 씨 10알 가운데 싹이 튼 수이다. 표가 가장 잘 뒷받침하는 말은?
+X Day|Warm soil|Cool soil
+X 3|4|0
+X 6|9|3
+X 12|9|9
++ Seeds in warm soil sprouted earlier, but the final numbers were equal.|3일과 6일에는 따뜻한 쪽이 많고, 12일에는 둘 다 9알이다.
+- Seeds in cool soil never sprouted during the twelve days of the test.|서늘한 흙에서도 12일에는 9알이 싹 텄다.
+- Seeds in warm soil sprouted later, but more of them sprouted in the end.|따뜻한 쪽이 먼저 싹 텄고, 마지막 수는 같다.
+- Both soils had equal numbers of sprouted seeds on all three days.|3일과 6일에는 수가 다르다.
+V 유나의 가설을 영어로 말해 보자.|Seeds sprout ____ in warm soil.|Seeds sprout faster in warm soil.
+K AP Statistics의 실험 설계, 그다음 SAT 읽기에서 가설을 뒷받침하는 결과를 고르는 문제로 이어진다.
+# 10|과학|세포와 생물의 구성|Cells and Levels of Life
+R 모든 생물은 세포로 이루어져 있다.
+R 동물의 몸은 세포, 조직, 기관, 기관계, 개체의 차례로 이루어진다.
+T cell|세포|생물을 이루는 가장 작은 단위
+T tissue|조직|비슷한 세포의 모임
+T organ|기관|심장, 위
+T organ system|기관계|소화계
+T cell membrane|세포막|세포를 둘러싼 얇은 막
+T muscle|근육|심장 근육
+T work together|함께 일하다|힘을 합치다
+T surround|둘러싸다|막이 세포를 둘러싼다
+S Your body is made of tiny cells.|우리 몸은 아주 작은 세포로 이루어져 있다.
+S A thin cell membrane surrounds each cell and controls what goes in and out.|얇은 세포막이 세포를 하나하나 둘러싸고, 드나드는 것을 조절한다.
+S Similar cells work together as a tissue, such as muscle.|비슷한 세포들이 모여 근육 같은 조직으로 함께 일한다.
+S Different tissues form an organ, such as the heart.|서로 다른 조직이 모여 심장 같은 기관을 이룬다.
+S Organs that work together form an organ system.|함께 일하는 기관들은 기관계를 이룬다.
+Q 낱말|이 글에서 tissue의 뜻은?
++ 조직|비슷한 세포가 모인 것이다.
+- 화장지|일상에서는 화장지라는 뜻도 있지만, 생물 글에서는 조직이다.
+- 기관|기관은 organ이다.
+- 세포|세포는 cell이다.
+Q 낱말|「세포막」을 영어로 하면?
++ cell membrane|세포를 둘러싼 얇은 막이다.
+- cell wall|세포벽이다. 식물 세포에 있고 동물 세포에는 없다.
+- organ system|기관계이다.
+- muscle|근육이다.
+Q 글 이해|What does the cell membrane do?|세포막은 무슨 일을 하나?
++ It controls what enters and leaves the cell.|둘째 문장의 what goes in and out과 같은 말이다.
+- It pumps blood to every part of the body.|심장이 하는 일이다.
+- It joins two organs so that food can move.|기관을 잇는다는 말은 없다.
+- It turns cells into muscle.|세포를 근육으로 바꾼다는 말은 없다.
+Q 글 이해|What is a tissue made of?|조직은 무엇으로 이루어지나?
++ similar cells|셋째 문장에 나온다.
+- different organs|기관이 모이면 기관계이다.
+- one large cell|세포 하나가 아니라 여러 세포의 모임이다.
+- organ systems|기관계는 조직보다 큰 단위이다.
+Q 글 이해|Which list goes from smallest to largest?|작은 것부터 큰 것으로 늘어놓은 것은?
++ cell, tissue, organ, organ system|글에 나온 차례 그대로이다.
+- cell, organ, tissue, organ system|조직이 모여 기관이 되므로 조직이 먼저이다.
+- tissue, cell, organ, organ system|세포가 모여 조직이 되므로 세포가 먼저이다.
+- organ system, organ, tissue, cell|큰 것부터 작은 것으로 놓았다.
+Q 글 이해|In the text, the heart is an example of|글에서 심장은 무엇의 예인가?
++ an organ.|넷째 문장의 such as the heart이다.
+- a cell.|심장은 수많은 세포로 이루어져 있다.
+- a tissue.|조직의 예는 근육이다. 심장은 여러 조직으로 이루어져 있다.
+- an organ system.|기관계는 여러 기관의 모임이다.
+Q 시험 모양|The stomach has muscle tissue that mixes food and another tissue that makes a liquid to break food down. Based on this information, the stomach is best described as|위에는 음식을 섞는 근육 조직과, 음식을 분해하는 액체를 만드는 다른 조직이 있다. 이 정보에 따르면 위는 무엇이라고 할 수 있나?
++ an organ, because it is made of different tissues.|서로 다른 조직이 모이면 기관이다.
+- a tissue, because all of its cells are the same.|두 가지 조직이 있으므로 세포가 모두 같지 않다.
+- a cell, because it is surrounded by a membrane.|위는 세포 하나가 아니다.
+- an organ system, because it contains many organs.|위는 기관 하나이다. 위와 장 등이 모여 소화계가 된다.
+Q 시험 모양|A student writes, “Each level of the body is built from the level below it.” Which example best supports this statement?|한 학생이 「몸의 각 단계는 바로 아래 단계로 이루어진다」라고 썼다. 이 말을 가장 잘 뒷받침하는 예는?
++ Muscle tissue is made of many muscle cells.|조직이 바로 아래 단계인 세포로 이루어진다는 예이다.
+- The heart beats faster when a person runs.|심장이 하는 일이다. 무엇으로 이루어지는지 말하지 않는다.
+- Most cells are too small to see without a microscope.|세포의 크기 이야기이다.
+- Some animals are much larger than others.|동물의 크기를 견준 말이다.
+V 조직이 무엇으로 이루어지는지 영어로 말해 보자.|A tissue is made of ____ ____.|A tissue is made of similar cells.
+K 고1 통합과학의 세포막, 그다음 iBT의 생물 글로 이어진다.
+# 11|과학|생물다양성|Species and Biodiversity
+R 자연에서 짝짓기하여 번식할 수 있는 자손을 낳는 무리를 종이라고 한다.
+R 생물의 종류가 많고 고르게 있을수록 생물다양성이 높다.
+T species|종|개, 고양이
+T biodiversity|생물다양성|생물이 다양한 정도
+T classify|분류하다|무리로 나누다
+T varied|다양한|여러 가지가 있는
+T habitat|서식지|사는 곳
+T disappear|사라지다|없어지다
+T depend on|~에 의지하다|먹이를 얻다
+S Scientists classify two animals as the same species if together they can have young that can also have young.|과학자들은 두 동물이 함께 새끼를 낳고 그 새끼도 새끼를 낳을 수 있으면 같은 종으로 분류한다.
+S A place with many species has high biodiversity.|종이 많은 곳은 생물다양성이 높다.
+S This matters because living things depend on one another.|생물은 서로 의지하기 때문에 이것은 중요하다.
+S If one kind of food disappears, animals in a varied habitat can eat something else.|한 가지 먹이가 사라져도, 생물이 다양한 서식지의 동물은 다른 것을 먹을 수 있다.
+Q 낱말|species의 뜻은?
++ 종|생물을 나누는 기본 단위이다. 하나일 때도 여럿일 때도 species라고 쓴다.
+- 서식지|서식지는 habitat이다.
+- 자손|자손은 offspring이다.
+- 특별한|special과 철자가 비슷하지만 다른 말이다.
+Q 낱말|「분류하다」를 영어로 하면?
++ classify|비슷한 것끼리 무리로 나누는 것이다.
+- disappear|사라진다는 말이다.
+- depend|의지한다는 말이다.
+- belong|속한다는 말이다.
+Q 글 이해|According to the text, when do two animals belong to the same species?|글에 따르면 두 동물은 언제 같은 종인가?
++ when their young can also have young|첫 문장에 나온다.
+- when they look exactly alike|생김새가 같다는 조건은 글에 없다. 개는 생김새가 달라도 같은 종이다.
+- when they live in the same place|같은 곳에 살아도 종이 다를 수 있다.
+- when they eat the same food|먹이는 조건이 아니다.
+Q 글 이해|What does “high biodiversity” mean?|생물다양성이 높다는 말은?
++ There are many species in a place.|둘째 문장에 나온다.
+- There are many animals of one species.|한 종이 아무리 많아도 종류는 하나뿐이다.
+- The animals in a place are very tall.|high는 여기서 키가 아니라 정도를 말한다.
+- There is only one kind of food.|종류가 하나뿐이면 다양하지 않다.
+Q 글 이해|Why is biodiversity important, according to the text?|글에 따르면 생물다양성은 왜 중요한가?
++ Living things need one another.|셋째 문장의 depend on one another와 같은 말이다.
+- It makes every animal larger.|크기 이야기는 글에 없다.
+- It keeps any species from disappearing.|한 가지 먹이가 사라지는 일은 생길 수 있다고 했다.
+- It makes all species the same.|다양하다는 말과 반대이다.
+Q 글 이해|In a varied habitat, what can animals do if one kind of food disappears?|다양한 서식지에서 한 가지 먹이가 사라지면 동물은 어떻게 할 수 있나?
++ eat a different food|마지막 문장의 eat something else이다.
+- stop having young|글에 없는 말이다.
+- become a new species|글에 없는 말이다.
+- make the food come back|먹이를 되살린다는 말은 없다.
+Q 시험 모양|“A horse and a donkey can have a baby called a mule. However, mules almost never have babies. This suggests that horses and donkeys ______” Which choice most logically completes the text?|「말과 당나귀는 노새라는 새끼를 낳을 수 있다. 그러나 노새는 거의 새끼를 낳지 못한다. 이것으로 보아 말과 당나귀는 ______.」 빈칸에 가장 알맞은 것은?
++ belong to two different species.|새끼인 노새가 다시 새끼를 낳는 일이 거의 없으므로 같은 종이 아니다.
+- belong to the same species.|새끼를 낳는 것만으로는 모자란다. 그 새끼도 새끼를 낳아야 한다.
+- cannot live in the same place.|사는 곳은 이 정보로 알 수 없다.
+- are both kinds of mules.|노새는 둘 사이에서 난 새끼이다.
+Q 시험 모양|Forest A and Forest B each have 100 trees. The table shows how many trees of each species there are. Which statement is best supported by the table?|숲 A와 B에는 나무가 100그루씩 있다. 표는 종마다 나무가 몇 그루인지 보여 준다. 표가 가장 잘 뒷받침하는 말은?
+X Tree species|Forest A|Forest B
+X Pine|97|28
+X Oak|3|26
+X Maple|0|24
+X Birch|0|22
++ Forest B has more tree species than Forest A.|A에는 두 종, B에는 네 종이 있다.
+- Forest A has more trees than Forest B.|두 숲 모두 100그루이다.
+- Forest A has no oak trees at all.|A에도 참나무가 3그루 있다.
+- Forest B has more pine trees than Forest A.|소나무는 A가 97, B가 28그루이다.
+V 종이 많은 곳을 영어로 말해 보자.|A place with many ____ has high ____.|A place with many species has high biodiversity.
+K 고1 통합과학의 생물다양성, 그다음 iBT의 생물 글로 이어진다.
+# 13|과학|기체의 성질|Pressure and Volume of Gases
+R 온도가 일정할 때 기체의 압력이 커지면 부피는 작아진다.
+R 압력이 일정할 때 온도가 높아지면 기체의 부피는 커진다.
+T gas|기체|공기
+T pressure|압력|누르는 힘의 크기를 넓이로 나눈 것
+T volume|부피|mL
+T temperature|온도|°C
+T particle|입자|아주 작은 알갱이
+T push|누르다, 밀다|피스톤을 누르다
+T increase|늘다, 커지다|1 → 2
+T decrease|줄다, 작아지다|2 → 1
+S Gas particles always move and hit the walls of their container.|기체 입자는 늘 움직이며 그릇의 벽에 부딪친다.
+S These hits make pressure.|이렇게 부딪쳐서 압력이 생긴다.
+S When you push the air in a closed syringe into a smaller space, the particles hit the walls more often.|막힌 주사기 속 공기를 더 좁은 곳으로 밀어 넣으면 입자가 벽에 더 자주 부딪친다.
+S So, if the temperature stays the same, the pressure increases as the volume decreases.|그래서 온도가 그대로이면 부피가 줄어들수록 압력이 커진다.
+Q 낱말|pressure의 뜻은?
++ 압력|기체에서는 입자가 벽에 부딪쳐 생긴다.
+- 부피|부피는 volume이다.
+- 온도|온도는 temperature이다.
+- 입자|입자는 particle이다.
+Q 낱말|「줄다, 작아지다」를 영어로 하면?
++ decrease|반대말은 increase이다.
+- increase|늘어난다는 말이다.
+- push|누른다는 말이다.
+- stay|그대로 있다는 말이다.
+Q 글 이해|What causes gas pressure?|기체의 압력은 무엇 때문에 생기나?
++ particles hitting the walls|첫째와 둘째 문장에 나온다.
+- particles sticking together|달라붙는다는 말은 글에 없다.
+- the container getting colder|온도 때문이라는 말은 없다.
+- particles standing still|입자는 늘 움직인다고 했다.
+Q 글 이해|Why does the pressure go up when the air is pushed into a smaller space?|공기를 더 좁은 곳으로 밀어 넣으면 왜 압력이 커지나?
++ The particles hit the walls more often.|셋째 문장에 까닭이 나온다.
+- New particles enter the syringe.|막힌 주사기라서 입자가 더 들어오지 않는다.
+- The particles become larger.|입자의 크기는 달라지지 않는다.
+- The particles stop moving.|입자는 늘 움직인다.
+Q 글 이해|Which thing must stay the same for the last sentence to be true?|마지막 문장이 맞으려면 무엇이 그대로여야 하나?
++ the temperature|if the temperature stays the same이라는 조건이 있다.
+- the volume|부피는 줄어든다.
+- the pressure|압력은 커진다.
+- the size of the space|공간의 크기가 곧 부피이고, 줄어든다.
+Q 글 이해|At the same temperature, what happens if the gas gets a larger space?|온도가 같을 때 기체가 더 넓은 곳에 있게 되면?
++ The pressure decreases.|부피가 커지면 입자가 벽에 덜 부딪쳐 압력이 작아진다.
+- The pressure increases.|부피가 작아질 때의 이야기이다.
+- The particles disappear.|입자는 없어지지 않는다.
+- The gas becomes a liquid.|상태가 바뀐다는 말은 글에 없다.
+Q 시험 모양|The table shows the volume of a gas at four pressures. The temperature did not change. What volume would you expect at a pressure of 4 atm?|표는 압력을 바꾸며 잰 기체의 부피이다. 온도는 그대로이다. 압력이 4기압일 때 부피는 얼마이겠는가?
+X Pressure (atm)|Volume (mL)
+X 1|60
+X 2|30
+X 3|20
+X 4|?
++ 15 mL|압력과 부피를 곱하면 늘 60이다. 60 ÷ 4 = 15이다.
+- 10 mL|30에서 20으로 10이 줄었다고 다시 10을 뺐다. 똑같은 크기로 줄지 않는다.
+- 12 mL|60을 5로 나누었다. 압력은 4이다.
+- 240 mL|60에 4를 곱했다. 압력이 커지면 부피는 작아진다.
+Q 시험 모양|A closed bag of chips becomes larger when it is carried from the beach to the top of a high mountain, where the air pressure is lower. Which statement best explains this change?|막힌 과자 봉지를 바닷가에서 기압이 더 낮은 높은 산꼭대기로 가져가면 봉지가 부푼다. 이 변화를 가장 잘 설명한 것은?
++ With less pressure from outside, the gas in the bag takes up more space.|누르는 압력이 작아지면 기체의 부피가 커진다.
+- With more pressure from outside, the gas in the bag takes up more space.|산꼭대기의 기압은 더 낮다고 했다.
+- Air from the mountain goes into the closed bag through its walls.|막힌 봉지라서 공기가 들어가지 않는다.
+- The chips in the bag become larger on the mountain.|커진 것은 과자가 아니라 봉지 속 기체의 부피이다.
+V 부피가 줄 때 압력이 어떻게 되는지 영어로 말해 보자.|As the volume ____, the pressure ____.|As the volume decreases, the pressure increases.
+K 고등학교 화학, 그다음 AP Chemistry의 3단원에 나오는 기체로 이어진다.
+# 14|과학|열|Heat
+R 열은 온도가 높은 물체에서 낮은 물체로 이동한다.
+R 비열은 어떤 물질 1kg의 온도를 1°C 높이는 데 필요한 열량이다. 비열이 크면 온도가 천천히 변한다.
+T heat|열|뜨거운 쪽에서 찬 쪽으로
+T temperature|온도|°C
+T conduction|전도|이웃한 입자로 열이 전해짐
+T specific heat|비열|물은 크고 모래는 작다
+T energy|에너지|열도 에너지이다
+T transfer|옮기다, 이동|열의 이동
+T particle|입자|빠르게 또는 느리게 움직인다
+T metal|금속|숟가락, 냄비
+S Heat moves from a hot object to a cold one.|열은 뜨거운 물체에서 찬 물체로 이동한다.
+S In a metal spoon, fast particles hit the ones next to them and pass on energy.|금속 숟가락에서는 빠른 입자가 옆에 있는 입자에 부딪쳐 에너지를 전한다.
+S This is conduction.|이것이 전도이다.
+S Some materials need more heat than others to warm up.|어떤 물질은 다른 것보다 데우는 데 열이 더 많이 든다.
+S Water has a high specific heat, so its temperature changes slowly.|물은 비열이 커서 온도가 천천히 변한다.
+Q 낱말|conduction의 뜻은?
++ 전도|이웃한 입자끼리 부딪쳐 열이 전해지는 것이다.
+- 비열|비열은 specific heat이다.
+- 온도|온도는 temperature이다.
+- 복사|복사는 radiation이다. 물질을 거치지 않고 열이 전해진다.
+Q 낱말|「비열」을 영어로 하면?
++ specific heat|물질 1kg의 온도를 1°C 높이는 데 필요한 열량이다.
+- high temperature|높은 온도이다.
+- heat transfer|열의 이동이다.
+- metal|금속이다.
+Q 글 이해|In which direction does heat move?|열은 어느 쪽으로 이동하나?
++ from hot objects to cold objects|첫 문장에 나온다.
+- from cold objects to hot objects|거꾸로이다.
+- from large objects to small objects|크기가 아니라 온도가 정한다.
+- from metal objects to other objects|금속인지가 아니라 온도가 정한다.
+Q 글 이해|How does heat move through a metal spoon?|금속 숟가락에서 열은 어떻게 이동하나?
++ Particles pass energy to the particles next to them.|둘째 문장에 나온다.
+- Hot particles travel to the cold end of the spoon.|입자가 옮겨 가는 것이 아니라 에너지가 전해진다.
+- The spoon becomes liquid and flows.|녹는다는 말은 글에 없다.
+- Cold moves from one end of the spoon to the other.|이동하는 것은 열이다.
+Q 글 이해|Why does the temperature of water change slowly?|물의 온도는 왜 천천히 변하나?
++ Water has a high specific heat.|마지막 문장에 나온다.
+- Water is always cold.|물은 뜨거울 수도 있다.
+- Water has a low specific heat.|비열이 크다고 했다. 비열이 작으면 온도가 빨리 변한다.
+- Water passes on heat very quickly.|물이 열을 빨리 전한다는 말은 글에 없다.
+Q 글 이해|You hold an ice cube, and your hand feels cold. What is happening?|얼음을 쥐면 손이 차갑게 느껴진다. 무슨 일이 일어나고 있나?
++ Heat moves from your hand to the ice.|손이 더 뜨거우므로 열은 손에서 얼음으로 간다.
+- Heat moves from the ice to your hand.|열은 찬 것에서 뜨거운 것으로 가지 않는다.
+- Cold moves from the ice to your hand.|「차가움」이 옮겨 오는 것이 아니라 열이 빠져나간다.
+- No heat moves at all.|온도가 다르므로 열이 이동한다.
+Q 시험 모양|Equal masses of water and sand at 20°C receive the same amount of heat. Sand has a lower specific heat than water. Which result is most likely?|20°C인 물과 모래가 같은 질량만큼 있고 같은 양의 열을 받는다. 모래는 물보다 비열이 작다. 가장 그럴듯한 결과는?
++ The sand becomes hotter than the water.|비열이 작으면 같은 열로도 온도가 더 많이 오른다.
+- The water becomes hotter than the sand.|비열이 큰 물은 온도가 덜 오른다.
+- Both reach exactly the same temperature.|비열이 다르므로 온도도 다르게 오른다.
+- Both stay at 20°C.|열을 받았으므로 온도가 오른다.
+Q 시험 모양|A student puts a hot metal block into cool water and records both temperatures. Which claim is best supported by the table?|한 학생이 뜨거운 금속 덩어리를 찬물에 넣고 두 온도를 적었다. 표가 가장 잘 뒷받침하는 주장은?
+X Time (min)|Metal (°C)|Water (°C)
+X 0|80|20
+X 2|40|26
+X 5|28|28
+X 10|28|28
++ Heat moved until both temperatures were equal.|5분에 둘 다 28°C가 되고, 그 뒤로 변하지 않는다.
+- Heat moved from the water to the metal.|금속은 식고 물은 데워졌으므로 금속에서 물로 갔다.
+- The metal cooled at the same rate the whole time.|처음 2분에 40도, 다음 3분에 12도 내려갔다.
+- The water lost heat during the first five minutes.|물의 온도는 20에서 28로 올랐다.
+V 열이 이동하는 쪽을 영어로 말해 보자.|Heat moves from a ____ object to a ____ one.|Heat moves from a hot object to a cold one.
+K AP Chemistry의 6단원(열화학)으로 이어진다. 거기서는 q = mcΔT라는 식으로 계산한다.
+# 15|과학|힘의 작용|Forces
+R 힘은 물체의 모양이나 운동 상태를 바꾼다.
+R 한 물체에 작용하는 두 힘은 방향이 같으면 더하고, 반대이면 뺀다. 그 결과가 알짜힘이다.
+T force|힘|밀거나 당기기
+T gravity|중력|지구가 당기는 힘
+T friction|마찰력|움직임을 방해하는 힘
+T net force|알짜힘|모든 힘을 합한 것
+T direction|방향|왼쪽, 오른쪽
+T opposite|반대의|← →
+T balanced|평형을 이룬|알짜힘이 0
+T newton (N)|뉴턴|힘의 단위
+S A force is a push or a pull.|힘은 밀거나 당기는 것이다.
+S Gravity pulls objects toward Earth.|중력은 물체를 지구 쪽으로 당긴다.
+S Friction acts against sliding.|마찰력은 미끄러지는 것을 방해하는 쪽으로 작용한다.
+S When forces act in opposite directions, you subtract to find the net force.|힘이 반대 방향으로 작용하면 빼서 알짜힘을 구한다.
+S For example, 10 N to the right and 4 N to the left make 6 N to the right.|예를 들어 오른쪽 10N과 왼쪽 4N은 오른쪽 6N이 된다.
+Q 낱말|gravity의 뜻은?
++ 중력|지구가 물체를 당기는 힘이다.
+- 마찰력|마찰력은 friction이다.
+- 방향|방향은 direction이다.
+- 알짜힘|알짜힘은 net force이다.
+Q 낱말|「알짜힘」을 영어로 하면?
++ net force|이때의 net은 그물이 아니라 「이것저것 셈하고 남은」이라는 뜻이다.
+- opposite force|반대쪽 힘이다.
+- friction|마찰력이다.
+- newton|힘의 단위이다.
+Q 글 이해|What does friction do?|마찰력은 무슨 일을 하나?
++ It acts against sliding.|셋째 문장에 나온다.
+- It pulls objects toward Earth.|중력이 하는 일이다.
+- It always makes objects faster.|미끄러지는 것을 방해한다고 했다.
+- It pulls objects the way they slide.|미끄러지는 것을 방해하는 쪽으로 작용한다.
+Q 글 이해|When should you subtract forces?|언제 힘을 빼나?
++ when they act in opposite directions|넷째 문장에 나온다.
+- when they act in the same direction|같은 방향이면 더한다.
+- when they are both gravity|힘의 종류가 아니라 방향이 정한다.
+- when there is only one force|힘이 하나이면 뺄 것이 없다.
+Q 글 이해|A box is pushed 9 N to the right and 9 N to the left. What is the net force?|상자를 오른쪽으로 9N, 왼쪽으로 9N으로 민다. 알짜힘은?
++ 0 N|크기가 같고 방향이 반대이므로 9 − 9 = 0이다.
+- 4.5 N|9를 2로 나누었다. 반대 방향의 힘은 뺀다.
+- 9 N|한쪽 힘만 보았다.
+- 18 N|방향이 반대인데 더했다.
+Q 글 이해|Two people push a cart in the same direction with 5 N and 7 N. What is the net force?|두 사람이 수레를 같은 방향으로 5N과 7N으로 민다. 알짜힘은?
++ 12 N|같은 방향이므로 더한다.
+- 2 N|반대 방향일 때의 계산이다.
+- 5 N|한 사람의 힘만 보았다.
+- 35 N|곱할 까닭이 없다.
+Q 시험 모양|A sled is pulled to the east with a force of 25 N. Friction acts on the sled with a force of 10 N to the west. What is the net force on the sled in the east–west direction?|썰매를 동쪽으로 25N으로 당긴다. 마찰력이 서쪽으로 10N 작용한다. 동서 방향의 알짜힘은?
++ 15 N to the east|25 − 10 = 15이고, 더 큰 힘의 방향인 동쪽이다.
+- 15 N to the west|크기는 맞지만 방향은 더 큰 힘을 따른다.
+- 35 N to the east|반대 방향의 힘을 더했다.
+- 10 N to the west|마찰력만 보았다.
+Q 시험 모양|A book is resting on a table and does not move. A student claims that no forces act on the book. Which statement best explains why the student is wrong?|책이 탁자 위에 가만히 놓여 있다. 한 학생은 책에 아무 힘도 작용하지 않는다고 주장한다. 그 말이 틀린 까닭을 가장 잘 설명한 것은?
++ Two balanced forces act on the book.|중력은 책을 아래로 당기고 탁자는 위로 민다. 두 힘이 평형을 이루어 알짜힘이 0일 뿐, 힘이 없는 것이 아니다.
+- Gravity acts only on objects that are moving.|중력은 가만히 있는 물체에도 작용한다.
+- The book has a net force of 10 N to the right.|알짜힘이 있으면 가만히 있던 책이 움직이기 시작한다.
+- Friction pulls the book toward Earth.|지구 쪽으로 당기는 힘은 중력이다.
+V 오른쪽 8N과 왼쪽 3N의 알짜힘을 영어로 말해 보자.|The ____ force is 5 N to the ____.|The net force is 5 N to the right.
+K 고등학교 물리학, 그다음 AP Physics 1의 2단원(힘과 병진 동역학)으로 이어진다.
+# 16|과학|태양계|The Solar System
+R 지구는 하루에 한 바퀴 자전하고, 한 해에 한 바퀴 태양 둘레를 공전한다.
+R 달이 태양을 가리면 일식, 달이 지구의 그림자에 들어가면 월식이다.
+T planet|행성|지구, 화성
+T orbit|공전하다, 궤도|태양 둘레를 돈다
+T rotate|자전하다|제자리에서 돈다
+T axis|축|자전축
+T eclipse|식(일식, 월식)|해나 달이 가려짐
+T shadow|그림자|달의 그림자
+T block|가리다, 막다|햇빛을 가리다
+T surface|표면|지구의 표면
+S Earth rotates on its axis once a day, so we have day and night.|지구는 하루에 한 번 축을 중심으로 자전한다. 그래서 낮과 밤이 있다.
+S Earth also orbits the Sun once a year.|지구는 또 한 해에 한 번 태양 둘레를 공전한다.
+S The Moon orbits Earth.|달은 지구 둘레를 돈다.
+S Sometimes the Moon passes between Earth and the Sun and blocks the sunlight.|때때로 달은 지구와 태양 사이를 지나며 햇빛을 가린다.
+S This is a solar eclipse.|이것이 일식이다.
+Q 낱말|rotate의 뜻은?
++ 자전하다|제자리에서 축을 중심으로 도는 것이다.
+- 공전하다|다른 천체의 둘레를 도는 것은 orbit이다.
+- 가리다|가리는 것은 block이다.
+- 빛나다|빛나는 것은 shine이다.
+Q 낱말|「일식」을 영어로 하면?
++ solar eclipse|solar는 「태양의」라는 뜻이다.
+- lunar eclipse|월식이다. lunar는 「달의」라는 뜻이다.
+- solar system|태양계이다.
+- shadow|그림자이다.
+Q 글 이해|Why do we have day and night?|낮과 밤은 왜 생기나?
++ Earth rotates on its axis.|첫 문장에 나온다.
+- Earth orbits the Sun.|공전은 한 해에 한 번이다.
+- The Moon orbits Earth.|달의 움직임 때문이 아니다.
+- The Sun moves around Earth.|태양이 지구 둘레를 도는 것이 아니다.
+Q 글 이해|How long does it take Earth to orbit the Sun once?|지구가 태양을 한 바퀴 도는 데 얼마나 걸리나?
++ one year|둘째 문장에 나온다.
+- one day|자전하는 데 걸리는 시간이다.
+- one week|글에 없는 말이다.
+- one month|달이 지구를 한 바퀴 도는 데 걸리는 시간과 비슷하다.
+Q 글 이해|During a solar eclipse, what is in the middle?|일식 때 가운데에 있는 것은?
++ the Moon|달이 지구와 태양 사이를 지난다고 했다.
+- Earth|월식 때 가운데에 있는 것이 지구이다.
+- the Sun|태양은 가려지는 쪽이다.
+- another planet|다른 행성 이야기는 글에 없다.
+Q 글 이해|The word “blocks” in the text is closest in meaning to|글에서 blocks와 뜻이 가장 가까운 것은?
++ stops.|햇빛이 지구에 오지 못하게 막는다는 말이다.
+- builds.|나무토막 같은 block이 떠오르지만 여기서는 동사이다.
+- makes brighter.|가리면 어두워진다.
+- follows.|따라간다는 뜻이 아니다.
+Q 시험 모양|Planet X rotates once every 10 hours and orbits its star once every 12 years. Based on the text, one day on Planet X is|행성 X는 10시간에 한 번 자전하고, 12년에 한 번 자기 별의 둘레를 공전한다. 글에 따르면 행성 X의 하루는 지구의 하루에 견주어 어떠한가?
++ shorter than one day on Earth.|하루는 자전이 정한다. 10시간은 24시간보다 짧다.
+- longer than one day on Earth.|12년을 하루로 보았다. 공전은 한 해를 정한다.
+- the same as one day on Earth.|자전하는 데 걸리는 시간이 다르다.
+- the same as its own year.|하루는 10시간, 한 해는 12년이다.
+Q 시험 모양|A student says that a solar eclipse can be seen from every place on Earth at the same time. Which fact best shows that the student is wrong?|한 학생이 일식은 지구의 모든 곳에서 동시에 볼 수 있다고 말한다. 이 말이 틀렸음을 가장 잘 보여 주는 사실은?
++ The Moon’s shadow covers only part of Earth’s surface.|그림자가 닿는 곳에서만 일식을 볼 수 있다.
+- The Moon and the Sun look almost the same size in the sky.|맞는 말이지만 어디에서 보이는지 말해 주지 않는다.
+- Earth orbits the Sun once a year.|맞는 말이지만 일식이 보이는 곳과 관계가 없다.
+- The Moon orbits Earth.|맞는 말이지만 모든 곳에서 보이는지는 말해 주지 않는다.
+V 낮과 밤이 생기는 까닭을 영어로 말해 보자.|We have day and night because Earth ____.|We have day and night because Earth rotates.
+K 고등학교 지구과학, 그다음 iBT의 천문 글로 이어진다.

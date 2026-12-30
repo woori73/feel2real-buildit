@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controlle
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import jakarta.servlet.http.Cookie;
@@ -72,10 +73,27 @@ class TestPrepPagesMySqlTest {
   void anonymousApisAreBlocked() throws Exception {
     for (String path : new String[] {
         "/api/testprep/exams", "/api/testprep/attempts", "/api/testprep/attempts/1",
-        "/api/testprep/attempts/1/review", "/api/testprep/learning"}) {
+        "/api/testprep/attempts/1/review", "/api/testprep/learning", "/api/testprep/start-record"}) {
       MvcResult r = mockMvc.perform(get(path).accept(MediaType.APPLICATION_JSON)).andReturn();
       assertThat(r.getResponse().getStatus()).as("status " + path).isEqualTo(401);
     }
+  }
+
+  @Test
+  @DisplayName("「처음부터」 푼 기록은 내 계정에 저장되고 다른 회원에게는 보이지 않는다")
+  void startRecordIsKeptPerMember() throws Exception {
+    // given
+    Cookie other = new Cookie("ACCESS_TOKEN", tokenProvider.issue(900304L, "tp_page_other", "STUDENT"));
+    String url = "/api/testprep/start-record", state = "{\"level\":1,\"done\":{\"4\":{\"right\":7}}}";
+    assertThat(mockMvc.perform(get(url).cookie(auth())).andReturn().getResponse().getContentAsString()).isEqualTo("{}");
+    // when
+    MvcResult saved = mockMvc.perform(put(url).cookie(auth()).contentType(MediaType.APPLICATION_JSON).content(state)).andReturn();
+    MvcResult broken = mockMvc.perform(put(url).cookie(auth()).contentType(MediaType.APPLICATION_JSON).content("[1]")).andReturn();
+    // then
+    assertThat(saved.getResponse().getStatus()).isEqualTo(204);
+    assertThat(broken.getResponse().getStatus()).isEqualTo(400);
+    assertThat(mockMvc.perform(get(url).cookie(auth())).andReturn().getResponse().getContentAsString()).isEqualTo(state);
+    assertThat(mockMvc.perform(get(url).cookie(other)).andReturn().getResponse().getContentAsString()).isEqualTo("{}");
   }
 
   @Test
@@ -88,6 +106,16 @@ class TestPrepPagesMySqlTest {
     assertThat(r.getResponse().getStatus()).isEqualTo(200);
     String html = r.getResponse().getContentAsString();
     assertThat(html).contains("sat-nav", "id=\"sat-info\"", "id=\"ap\"").doesNotContain("iBT Practice");
+  }
+
+  @Test
+  @DisplayName("SAT·AP 「처음부터」는 비회원도 바로 열린다")
+  void satStartIsPublic() throws Exception {
+    // given: 로그인하지 않은 방문자 / when
+    MvcResult r = mockMvc.perform(get("/testprep/sat/start").accept(MediaType.TEXT_HTML)).andReturn();
+    // then
+    assertThat(r.getResponse().getStatus()).isEqualTo(200);
+    assertThat(r.getResponse().getContentAsString()).contains("id=\"st-app\"", "/js/testprep_start_data.js");
   }
 
   @Test
@@ -105,7 +133,7 @@ class TestPrepPagesMySqlTest {
   void authenticatedPagesRender() throws Exception {
     for (String path : new String[] {
         "/testprep", "/testprep/practice", "/testprep/vocab", "/testprep/guide", "/testprep/ibt-info",
-        "/testprep/run", "/testprep/scores", "/testprep/review", "/testprep/learning", "/testprep/sat",
+        "/testprep/run", "/testprep/scores", "/testprep/review", "/testprep/learning", "/testprep/sat", "/testprep/sat/start",
         "/testprep/toeic"}) {
       MvcResult r = mockMvc.perform(get(path).cookie(auth()).accept(MediaType.TEXT_HTML)).andReturn();
       assertThat(r.getResponse().getStatus()).as("render " + path).isEqualTo(200);

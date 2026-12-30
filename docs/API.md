@@ -5331,6 +5331,9 @@ actor는 서버 principal의 `loginId`에서만 결정하고 요청값으로 받
 - **토플·SAT·토익 값(2026-12-27)**: `open-exams`에 토익(`TOEIC`)과 `price`(새로 시작할 때 드는 포인트, 무료이거나 산 세트면 0)가 붙는다. F2R 재원생(`buildit.student-codi.free-academy-ids`)은 무료, 다른 학원 학생·개인 회원은 세트마다 한 번: 토플 실전 6,000 · SAT 49문항 3,000 · SAT 실전 길이 6,000 · 토익 실전 6,000 · 토익 읽기 3,000, 짧은 세트와 토익 10문제 연습 0. `correct`는 마지막 응시에서 맞힌 개수. `POST /api/naesintest/app/attempts` `{examCode, price}`는 화면에서 본 값이 다르면 409, 포인트가 모자라거나 회원이 아니면 402. 선생님이 배정한 시험은 값을 받지 않는다.
 - `GET /api/naesintest/app/points` · `GET /api/testprep/points`: `{rewrite, points}` — 쓰기를 고쳐 다시 채점받는 값(무료면 0)과 남은 포인트(무료면 null). `rewrite` 요청에 `price`를 함께 보내며, 점수를 받은 뒤에만 200포인트를 쓴다.
 - `GET /testprep/sat`(SAT·AP 첫 화면: 세트 목록과 시험 정보): 누구나(2026-12-29). 비회원에게는 세트 대신 로그인 단추가 보인다.
+- `GET /testprep/sat/start`(「처음부터」: 단계 찾기 15문항, 1단계 24차시, 중1 수학 용어 70개): 누구나. 문항은 정적 파일 `/js/testprep_start_data.js`에 있고 채점은 화면이 한다.
+- `GET /api/testprep/start-record`: 내 「처음부터」 기록 JSON(없으면 `{}`). 비회원은 `401`이고 화면이 이 기기에만 저장했다가 로그인하면 옮긴다. `{level, levelUp, done:{차시:{right, at, seen, up}}}` — `level` 1~3은 시작할 단계, 4는 3단계까지 넘음. 시각은 밀리초.
+- `PUT /api/testprep/start-record`: 같은 모양을 저장(`204`). JSON 객체가 아니거나 10,000자를 넘으면 `400`. 화면이 저장 직전에 서버 기록을 읽어 차시마다 나중 것(`up`)을 남긴다.
 - `GET /testprep/sat/run?attempt={id}`(시험 화면): 위 하위 화면과 같은 권한(STUDENT/TUTOR/ADMIN, 비회원은 `302 /testprep?login=required&returnUrl=…`). 새 API는 없고 기존 `/api/testprep/**`를 `kind=SAT`로 쓴다.
 - `GET /api/testprep/exams?kind=SAT`: SAT 세트 목록. 응시 화면 주소는 `kind`로 정한다(`SAT` → `/testprep/sat/run`, 그 밖 → `/testprep/run`).
 - SAT 문항: `section` = `RW`/`MATH`, `taskType` = `SAT_RW_MC`/`SAT_MATH_MC`/`SAT_MATH_SPR`. 주관식(`SAT_MATH_SPR`)은 허용 답(`answer_key`, `|` 구분)과 문자열이 같거나 분수·소수 값이 같으면 정답(입력 6자 초과는 오답).

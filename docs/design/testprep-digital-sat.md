@@ -77,6 +77,7 @@
 | 경로 | 역할 |
 |---|---|
 | `GET /testprep/sat` | SAT·AP 전용 첫 화면(세트 목록, 2026-27 SAT·AP 정보). 누구나 열고, 세트 목록과 시작은 로그인 뒤에 보인다(2026-12-29) |
+| `GET /testprep/sat/start` | 「처음부터」 — 단계 찾기 15문항, 1단계 24차시, 용어 70개. [설계와 검수](sat-ap/SAT_START_STAGE1_r1.md) |
 | `GET /testprep/sat/run?attempt={id}` | 시험 화면(전체 화면형, TESTPREP 상단 메뉴 없음) |
 | `GET /testprep/review?attempt={id}` | 기존 복습 화면 — SAT이면 추정 점수와 지문 서식으로 표시 |
 | `/api/testprep/**` | 기존 API 그대로(시험 목록 `kind=SAT`, 응시 시작·답안 저장·제출·복습) |

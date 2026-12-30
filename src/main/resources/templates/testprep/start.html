@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/tp_base :: head('처음부터')}"></head>
+<body>
+<div th:replace="~{fragments/tp_base :: satNav}"></div>
+<style>
+  .st { font-size: 17px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+  .st .wrap { max-width: 800px; }
+  .st p { margin: 0 0 10px; }
+  .st [hidden] { display: none !important; }
+  .st small { display: block; color: #4a5361; font-size: 15px; }
+  .st-list { display: grid; gap: 8px; margin-bottom: 14px; }
+  .st-row { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 8px 14px; border: 1px solid #b9c1ce; border-radius: 8px; color: #1b1f24; text-decoration: none; }
+  .st-row b { min-width: 28px; } .st-row span { flex: 1; } .st-row em { font-style: normal; color: #2f45b5; font-weight: 700; }
+  .st-text { font-size: 19px; line-height: 1.85; }
+  .st-text p { margin: 0 0 6px; }
+  .st-ko { display: block; color: #3a4350; font-size: 16px; }
+  .st-stem { font-weight: 700; margin: 12px 0 !important; }
+  .st-count, .st-note { color: #4a5361; font-size: 15px; }
+  .st-strong { font-weight: 700; }
+  .st-c { display: flex; gap: 12px; width: 100%; min-height: 48px; margin: 8px 0 0; padding: 10px 14px; border: 1px solid #8b93a0; border-radius: 8px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .st-c.still { cursor: default; } .st-c:disabled { cursor: default; }
+  .st-c[aria-pressed=true] { border: 2px solid #2f45b5; background: #eef1fd; }
+  .st-c.ok { border: 2px solid #15803d; background: #eefaf1; } .st-c.no { border: 2px solid #b91c1c; background: #fdf1f1; }
+  .st-idk { color: #4a5361; }
+  .st-w { margin: 4px 2px 0 14px !important; font-size: 16px; color: #27303c; }
+  .st-next { margin-top: 18px; min-height: 48px; } .st-next:disabled { opacity: .45; }
+  .st-q { border-top: 1px solid #d5dae2; padding: 18px 0; }
+  .st-act { min-height: 44px; padding: 6px 14px; margin: 4px 0; border: 1px solid #2f45b5; border-radius: 8px; background: #fff; color: #2f45b5; font: inherit; font-size: 15px; cursor: pointer; }
+  .st-terms { width: 100%; border-collapse: collapse; } .st-terms td { padding: 8px 6px; border-bottom: 1px solid #e2e6ec; vertical-align: middle; } .st-terms td:last-child:not(:nth-child(2)) { text-align: right; width: 72px; }
+  .st-scroll { overflow-x: auto; } .st-data { border-collapse: collapse; margin: 6px 0 12px; } .st-data td, .st-data th { border: 1px solid #8b93a0; padding: 6px 10px; text-align: center; font-size: 16px; }
+  .st-rev { border-top: 1px solid #d5dae2; padding: 10px 0; } .st-rev summary { min-height: 40px; cursor: pointer; } .st-rev .ok { color: #15803d; } .st-rev .no { color: #b91c1c; } .st-rev .st-c.ok, .st-rev .st-c.no { color: inherit; }
+  .st-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .st-ul { margin: 0 0 16px; padding-left: 20px; }
+</style>
+<main class="sh st"><div class="wrap" id="st-app"><p>불러오는 중입니다.</p></div></main>
+<script defer src="/js/testprep_start_data.js?v=20261229-1" onerror="tpAgain()"></script>
+<script defer src="/js/testprep_start.js?v=20261229-1" onerror="tpAgain()"></script>
+<div th:replace="~{fragments/tp_base :: footer}"></div>
+</body>
+</html>

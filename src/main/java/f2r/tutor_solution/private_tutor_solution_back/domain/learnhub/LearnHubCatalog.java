@@ -248,6 +248,9 @@ public class LearnHubCatalog {
 
   Tab sat() {
     List<Section> sections = new ArrayList<>();
+    sections.add(new Section("sat-start", "처음부터", null, null, null, false, List.of(
+        new Row("단계 찾기와 1단계", "학교에서 배운 내용을 쉬운 영어로 읽습니다", "24차시 · 용어 70개", null,
+            List.of(Action.link("열기", "/testprep/sat/start")), List.of())), null));
     sections.add(new Section("sat-sets", "디지털 SAT 세트", "모듈별로 시간이 흐르는 전용 시험 화면에서 풉니다.", null, null, false,
         examRows(published(TestPrepService.KIND_SAT), RUN_SAT, false), "게시된 세트가 없습니다. 준비 중입니다."));
     List<ExamListItem> ap = published(TestPrepService.KIND_AP);
