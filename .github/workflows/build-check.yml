@@ -73,6 +73,7 @@ jobs:
         run: |
           bash scripts/deploy/f2r_app_guard.test.sh
           bash scripts/deploy/f2r_luna_env.test.sh
+          bash scripts/deploy/muse_video_check.test.sh
           bash scripts/deploy/f2r_codi_voice.test.sh
           command -v nft >/dev/null || sudo apt-get install -y -q nftables
           bash scripts/deploy/f2r_no_stop.test.sh
