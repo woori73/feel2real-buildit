@@ -31,12 +31,12 @@ def score(heard, text):
     return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
-def missing(heard, text):
-    """대본과 다르게 들린 낱말 수. 붙여 쓰기나 비슷한 철자(labour·labor)는 세지 않는다."""
+def misheard(heard, text):
+    """대본과 다르게 들린 곳의 수(빠진 말, 되풀이한 말, 다른 말). 붙여 쓰기나 비슷한 철자(labour·labor)는 세지 않는다."""
     a, b, n = words(text), words(heard), 0
     for op, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         x, y = "".join(a[i:j]), "".join(b[k:l])
-        if op != "equal" and x and difflib.SequenceMatcher(None, x, y).ratio() < 0.6:
+        if op != "equal" and difflib.SequenceMatcher(None, x, y).ratio() < 0.6:
             n += 1
     return n
 
@@ -74,6 +74,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--exam", default="", help="시험 코드에 이 글자가 든 것만")
     ap.add_argument("--accents", default="", help="토익의 네 나라 발음 모델 폴더(accents.py)")
+    ap.add_argument("--seed", type=int, default=0, help="네 나라 발음을 다르게 다시 읽힐 때 바꾼다")
     a = ap.parse_args()
     import numpy as np, soundfile as sf
     from faster_whisper import WhisperModel
@@ -91,7 +92,7 @@ def main():
     def read(say, voice, take):
         if voice in style:
             return np.asarray(tts.synthesize(say, voice_style=style[voice], lang="en", speed=SPEED - 0.03 * take)[0]).squeeze()
-        y = acc.say(say, voice, seed=take)
+        y = acc.say(say, voice, seed=a.seed + take)
         return np.interp(np.arange(0, len(y), acc.sample_rate / sr), np.arange(len(y)), y)
 
     k, n = map(int, a.part.split("/"))
@@ -108,7 +109,7 @@ def main():
         x16 = np.interp(t, np.arange(len(y)), y).astype("float32")
         for w in ears:
             h = " ".join(s.text for s in w.transcribe(x16, language="en", beam_size=1)[0])
-            if score(h, say) >= PASS and not missing(h, say):
+            if score(h, say) >= PASS and not misheard(h, say):
                 break
         return h
 
@@ -123,7 +124,7 @@ def main():
             for take in range(TAKES):
                 y = read(say, voice, take)
                 h = hear(y, say)
-                s = (-missing(h, say), score(h, say))
+                s = (-misheard(h, say), score(h, say))
                 if s > best[0]:
                     best = (s, y, h)
                 if s >= (0, PASS):

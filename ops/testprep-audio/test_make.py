@@ -2,16 +2,17 @@
 import unittest
 
 from index import index
-from make import missing, pieces, score
+from make import misheard, pieces, score
 
 
 class MakeTest(unittest.TestCase):
-    def test_missing_counts_dropped_words_only(self):
+    def test_misheard_counts_dropped_and_repeated_words(self):
         # given
         text = "Sampling came in, and it became clear in labour costs of $40."
         # when, then
-        self.assertEqual(0, missing("sampling came in and it became clear in labor costs of $40", text))
-        self.assertEqual(1, missing("Sampling came in, and became clear in labour costs of $40.", text))
+        self.assertEqual(0, misheard("sampling came in and it became clear in labor costs of $40", text))
+        self.assertEqual(1, misheard("Sampling came in, and it became clear it became clear in labour costs of $40.", text))
+        self.assertEqual(1, misheard("Sampling came in, and became clear in labour costs of $40.", text))
 
     def test_score_ignores_number_style(self):
         # given, when, then
