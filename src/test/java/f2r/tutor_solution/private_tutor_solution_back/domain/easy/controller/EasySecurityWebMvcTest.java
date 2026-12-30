@@ -83,6 +83,7 @@ class EasySecurityWebMvcTest {
   @MockitoBean EasyBusinessService businessService;
   @MockitoBean EasyLedgerService ledgerService;
   @MockitoBean EasyStudentService studentService;
+  @MockitoBean f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyStudentMergeService studentMergeService;
   @MockitoBean EasyTuitionService tuitionService;
   @MockitoBean EasyAccountService accountService;
   @MockitoBean EasyImportService importService;

@@ -1393,6 +1393,9 @@ LMS 주소가 성립하지 않는다(404).
 - 학부모 번호(2026-12-20): 응답 `parentPhone`은 가린 값(`****-1234`)만 준다. 요청 `parentPhone`이 가린 값(`*` 포함)이면 그대로 두고, 비우면(null·빈칸) 지우고, 새 번호면 휴대전화 형식(`01[016789]`+7~8자리)만 받아 암호화 저장한다(`source=TUTOR`, 동의 목적 BILLING·ATTENDANCE). 형식이 틀리면 400. 퇴원(WITHDRAWN)하면 번호를 지운다.
 - 관련 코드: `EasyStudentController`, `EasyStudentService`.
 
+### ✅ POST /api/admin/easy/students/{studentId}/merge
+- ADMIN. `{removeStudentId}` → 이름이 같은 중복 학생의 기록을 `studentId`로 옮기고 중복 학생을 삭제한다(되돌릴 수 없음). 겹치는 수납·시험 배정 등이 있으면 409이고 아무것도 바뀌지 않는다. 응답 `{studentId, removedStudentId, moved}`.
+
 ### ✅ GET/POST /api/admin/easy/payments, PUT/DELETE /api/admin/easy/payments/{paymentId}
 
 - 목적: 월 수납 등록/수정/삭제. 상태 자동 계산.
