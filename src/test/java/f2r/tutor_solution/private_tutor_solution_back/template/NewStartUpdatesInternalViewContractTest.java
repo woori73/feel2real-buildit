@@ -81,9 +81,9 @@ class NewStartUpdatesInternalViewContractTest {
   @DisplayName("G. NewStart 홈 footer는 사업자/출판사 정보 블록 자체를 렌더하지 않는다 (2026-09-30 사용자 지시)")
   void newStartHomeFooterOmitsBusinessInfoBlock() {
     String html = renderHome(List.of());
-    assertThat(html).doesNotContain("상호명: F2R Labs");
+    assertThat(html).doesNotContain("상호명: 에프투알랩스(F2R Labs)");
     assertThat(html).doesNotContain("대표: 박정민");
-    assertThat(html).doesNotContain("사업자등록번호: 146-99-01347");
+    assertThat(html).doesNotContain("사업자등록번호: 310-47-01309");
     assertThat(html).doesNotContain("통신판매업신고번호: 2026-서울송파-1411");
     assertThat(html).doesNotContain("제2026-서울송파-1411호");
     assertThat(html).doesNotContain("010-8507-1453");
@@ -104,7 +104,7 @@ class NewStartUpdatesInternalViewContractTest {
     String plain = engine.process(
         new TemplateSpec("fragments/_public_footer", "publicFooter"), new Context());
     assertThat(plain).contains(ADDRESS);
-    assertThat(plain).contains("상호명: F2R Labs").contains("사업자등록번호: 146-99-01347")
+    assertThat(plain).contains("상호명: 에프투알랩스(F2R Labs)").contains("사업자등록번호: 310-47-01309")
         .doesNotContain("압구정에듀홀릭학원").doesNotContain("759-91-01977");
   }
 
