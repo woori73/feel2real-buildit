@@ -16,6 +16,7 @@ class MakeTest(unittest.TestCase):
     def test_score_ignores_number_style(self):
         # given, when, then
         self.assertEqual(1.0, score("Room 12 is open", "Room twelve is open."))
+        self.assertEqual(1.0, score("It is $15, 30% off, pH 8.1, in 1980", "It is fifteen dollars, thirty percent off, pH eight point one, in nineteen eighty."))
 
     def test_pieces_split_at_sentence_ends_and_keep_every_word(self):
         # given

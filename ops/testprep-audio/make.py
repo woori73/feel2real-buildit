@@ -19,6 +19,9 @@ def words(text):
     from num2words import num2words
     t = re.sub(r"\b(mr|ms|mrs|dr)\.", r"\1", text.lower().replace("’", "'"))
     t = re.sub(r"(\d),(\d{3})\b", r"\1\2", t)
+    t = re.sub(r"\$(\d+)", lambda m: m[1] + (" dollar" if m[1] == "1" else " dollars"), t)
+    t = re.sub(r"(\d)\.(\d)", r"\1 point \2", t).replace("%", " percent")
+    t = re.sub(r"\b(1[1-9])(\d\d)(s?)\b", lambda m: num2words(int(m[1] + m[2]), to="year").replace("-", " ") + m[3], t)
     t = re.sub(r"\d+", lambda m: " " + num2words(int(m[0])).replace("-", " ").replace(" and ", " ") + " ", t)
     return re.sub(r"[^a-zé' ]", " ", t).replace("'", "").split()
 
