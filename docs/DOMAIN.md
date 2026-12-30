@@ -2032,7 +2032,7 @@ AcademyCraft 반별 출결부 기능을 F2R 장부 안으로 옮긴 모델이다
 - `point_exam_files`: 그 파일(사진·PDF, 10MB, 10개까지). `sha256`으로 이미 받은 파일을 거른다. 관리자만 연다.
 - `point_products`: 포인트로 받는 자료 PDF. `price`는 관리자가 정하고 비우면 문항 수 × 150. V1284부터 `audience`(STUDENT 학생용 / TEACHER 원장·강사용), `kind`, `grade`(7~12), `subject`, `book`, `unit`, `preview`(첫 쪽 JPEG), `answer`(따로 주는 정답 PDF). V1296부터 `hwpx`(원장·강사용에만 붙이는 한글 파일, 문제와 정답·해설이 함께 든다). `visible`이 꺼지면 목록에서 사라지지만 이미 받은 회원은 계속 내려받는다. 삭제 없음.
 - 가입 선물(원장 확정 2026-12-30): 회원이 직접 가입하면 저장되는 순간 1,500포인트(REWARD, 한 달). 가입하는 자리에서 `User.joined()`를 붙이면 `PointService.rewardSignup`이 받는다. 전부터 있던 회원과 관리자가 만든 계정에는 주지 않는다. 추천으로 가입하면 추천한 회원도 아래처럼 함께 받는다.
-- 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 역할과 상관없이 1,500포인트를 준다. 원장·강사가 추천한 사람이 나중에 같은 학원에 연결되면 연결하는 쪽이 `PointService.cancelInviteReward(추천한 사람, 가입한 사람)`를 불러 아직 쓰지 않은 만큼만 한 번 거둔다(`INVITE-CANCEL:` 열쇠, 충전한 돈은 그대로). 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
+- 친구 추천: 새 표 없이 `codi_invite_codes`·`codi_invite_joins`(V1189)를 쓴다. 귀속될 때 `CodiInviteService.grantReward`가 추천한 회원에게 역할과 상관없이 1,500포인트를 준다. 원장·강사가 추천한 사람이 나중에 같은 학원에 연결되면 연결하는 쪽이 `PointService.cancelInviteReward(추천한 사람, 가입한 사람)`를 불러 그 추천으로 받은 포인트에서 아직 쓰지 않은 만큼만 한 번 거둔다(가입 선물·다른 추천은 그대로)(`INVITE-CANCEL:` 열쇠, 충전한 돈은 그대로). 학생 앱 초대(음수 번호)는 회원 계정이 없어 쌓이지 않는다.
 
 ## 회원 앱 실증 숫자 — codi_member_events (V1297, 2026-12-27)
 

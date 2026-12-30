@@ -368,6 +368,40 @@ class PointMySqlTest {
   }
 
   @Test
+  void 추천을_취소해도_두_사람의_가입_선물과_기한은_그대로다() {
+    // given: 가입한 지 닷새 된 원장이 어제 두 사람을 추천했다. 두 사람도 가입 선물을 받았다
+    long owner = user(Role.TUTOR);
+    for (long id : new long[] {owner, friend, student}) points.rewardSignup(new User.Joined(id));
+    points.rewardInvite(owner, friend);
+    points.rewardInvite(owner, student);
+    jdbc.update("UPDATE point_entries SET created_at=created_at - INTERVAL 5 DAY WHERE ref_key=?", "SIGNUP:" + owner);
+    jdbc.update("UPDATE point_entries SET created_at=created_at - INTERVAL 1 DAY WHERE user_id=? AND ref_key LIKE 'INVITE:%'", owner);
+    Object before = points.overview(friend).get("periods");
+    // when: 2,000을 써서 가입 선물 1,500과 친구 추천 500이 나간 뒤, 친구가 같은 학원에 연결된다
+    points.spend(owner, 2_000, "TEST-USE:" + UUID.randomUUID(), "시험");
+    int taken = points.cancelInviteReward(owner, friend);
+    // then: 그 추천에서 남은 1,000만 거두고 다른 추천 1,500은 남는다. 가입한 두 사람의 선물과 기한은 그대로다
+    assertThat(taken).isEqualTo(1_000);
+    assertThat(points.balance(owner)).isEqualTo(1_500);
+    assertThat(points.balance(friend)).isEqualTo(1_500);
+    assertThat(points.balance(student)).isEqualTo(1_500);
+    assertThat(points.overview(friend).get("periods")).isEqualTo(before);
+  }
+
+  @Test
+  void 이미_다_쓴_추천은_취소해도_가입_선물에서_거두지_않는다() {
+    // given: 추천 포인트가 먼저 끝나게 받아 다 쓰고, 가입 선물 1,500만 남았다
+    long owner = user(Role.TUTOR);
+    points.rewardSignup(new User.Joined(owner));
+    points.rewardInvite(owner, friend);
+    jdbc.update("UPDATE point_entries SET created_at=created_at - INTERVAL 1 DAY WHERE user_id=? AND ref_key LIKE 'INVITE:%'", owner);
+    points.spend(owner, 1_500, "TEST-USE:" + UUID.randomUUID(), "시험");
+    // when / then
+    assertThat(points.cancelInviteReward(owner, friend)).isZero();
+    assertThat(points.balance(owner)).isEqualTo(1_500);
+  }
+
+  @Test
   void 규칙이_생기기_전에_준_추천_포인트는_거두지_않는다() {
     // given: 예전 메모로 남은 추천 포인트
     long owner = user(Role.TUTOR);

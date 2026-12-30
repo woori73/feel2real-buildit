@@ -128,7 +128,7 @@ public class PointService {
 
   /**
    * 원장·강사가 추천한 사람이 같은 학원에 연결되면 그 추천 포인트를 거둔다(원장 확정 2026-12-26 「우리 학원 사람은 뺀다」). 학원에 연결하는
-   * 쪽이 부른다. 이미 쓴 만큼은 그대로 두고, 충전한 돈은 건드리지 않는다. 학생의 추천과 이 규칙 전에 준 포인트(메모 「친구 초대」)는 거두지 않는다.
+   * 쪽이 부른다. 이미 쓴 만큼은 그대로 두고, 가입 선물·다른 추천·기출 포인트와 충전한 돈은 건드리지 않는다. 학생의 추천과 이 규칙 전에 준 포인트(메모 「친구 초대」)는 거두지 않는다.
    *
    * @return 거둔 포인트. 거둘 것이 없으면 0
    */
@@ -142,7 +142,7 @@ public class PointService {
         || exists("SELECT EXISTS(SELECT 1 FROM point_entries WHERE ref_key=?)", cancelKey)) {
       return 0;
     }
-    int unused = Math.min(INVITE_REWARD, Math.max(0, balance(inviterUserId) - refundable(inviterUserId)));
+    int unused = lots(inviterUserId).unused("INVITE:" + inviteeUserId);
     record(inviterUserId, "REWARD", -unused, cancelKey, "추천 취소(우리 학원 연결)", inviterUserId);
     return unused;
   }

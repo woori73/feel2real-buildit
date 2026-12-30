@@ -83,7 +83,12 @@ final class PointLots {
     int amount = -e.amount();
     switch (e.kind()) {
       case "USE" -> uses.put(e.refKey(), take(amount, l -> l.live(day)));
-      case "REWARD" -> take(amount, l -> !l.paid && l.live(day));
+      case "REWARD" -> {
+        // 추천 취소는 그 추천으로 받은 포인트에서 뺀다. 가입 선물이나 다른 추천은 건드리지 않는다
+        String invite = e.refKey().replace("INVITE-CANCEL:", "INVITE:");
+        int first = total(take(amount, l -> l.refKey.equals(invite) && l.live(day)));
+        take(amount - first, l -> !l.paid && l.live(day));
+      }
       case "REFUND" -> {
         if (e.refKey().startsWith("REFUND-LATE:")) {
           take(amount, l -> l.lateRefundable(day));
@@ -141,6 +146,11 @@ final class PointLots {
   /** 지금 쓸 수 있는 포인트. */
   int balance() {
     return left(l -> l.live(today));
+  }
+
+  /** 이 일로 받은 포인트 가운데 아직 쓸 수 있는 만큼. */
+  int unused(String refKey) {
+    return left(l -> l.refKey.equals(refKey) && l.live(today));
   }
 
   /** 1년 안의 충전 포인트. 그대로 돈으로 돌려준다. */
