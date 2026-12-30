@@ -17,7 +17,7 @@ class AdReelPainterTest {
         new Scene(Kind.LIST, "초등 영어와 달라지는 것", List.of("문법 용어가 나옵니다", "교과서 지문을 외웁니다", "서술형 문제를 씁니다"), "", null),
         new Scene(Kind.BIG, "6명", List.of(), "한 반 정원, 한 명씩 읽고 씁니다", null),
         new Scene(Kind.STEPS, "이렇게 배웁니다", List.of("지문을 소리 내어 읽기", "내 문장으로 써 보기", "틀린 문제 다시 풀기"), "월·수·금 오후 5시", null),
-        new Scene(Kind.CALL, "먼저 상담받아 보세요", List.of(), "프로필 링크에서 상담 신청", null)), "등록번호 제0000호 · 중1 영어 월 00만원", "안내", null));
+        new Scene(Kind.CALL, "먼저 상담받아 보세요", List.of(), "프로필 링크에서 상담 신청", null)), "등록번호 제0000호 · 중1 영어 월 00만원", "안내", null, AdReelSpec.Music.NONE));
   }
 
   @Test
@@ -26,7 +26,7 @@ class AdReelPainterTest {
     String item = "아주긴항목".repeat(9).substring(0, 44), big = "큰 글자가 길어질 때도 화면 밖으로 나가면 안 되니까 길게 적어 봅니다 정말로 길게 끝까지 적습니다요".substring(0, 54), sub = "작은 글도 ".repeat(9).strip();
     var spec = AdReelSpec.checked(new AdReelSpec("가".repeat(30), "NIGHT", List.of(new Scene(Kind.HOOK, big, List.of(), sub, "읽기"),
         new Scene(Kind.LIST, big, List.of(item, item, item), sub, "읽기"), new Scene(Kind.BIG, big, List.of(), sub, "읽기"), new Scene(Kind.STEPS, big, List.of(item, item, item), sub, "읽기"),
-        new Scene(Kind.CALL, big, List.of(), sub, "읽기")), "나".repeat(80), "", null));
+        new Scene(Kind.CALL, big, List.of(), sub, "읽기")), "나".repeat(80), "", null, AdReelSpec.Music.NONE));
     var painter = new AdReelPainter(spec);
     var image = AdReelPainter.canvas();
     for (int i = 0; i < spec.scenes().size(); i++) {
@@ -83,12 +83,12 @@ class AdReelPainterTest {
     var list = new Scene(Kind.LIST, "목록", List.of("하나 ✅", " "), "", null);
     var call = new Scene(Kind.CALL, "상담", null, "", null);
     // when
-    var ok = AdReelSpec.checked(new AdReelSpec("학원", "없는색", List.of(hook, list, list, call), null, null, null));
+    var ok = AdReelSpec.checked(new AdReelSpec("학원", "없는색", List.of(hook, list, list, call), null, null, null, AdReelSpec.Music.NONE));
     // then
     assertThat(ok.scenes().getFirst().big()).isEqualTo("안녕하세요");
     assertThat(ok.scenes().get(1).items()).containsExactly("하나");
     assertThat(ok.theme()).isEqualTo("BLUE");
-    assertThatThrownBy(() -> AdReelSpec.checked(new AdReelSpec("학원", "BLUE", List.of(list, hook, list, call), "", "", null))).hasMessageContaining("첫 장면");
-    assertThatThrownBy(() -> AdReelSpec.checked(new AdReelSpec("학원", "BLUE", List.of(hook, call), "", "", null))).hasMessageContaining("4개에서 6개");
+    assertThatThrownBy(() -> AdReelSpec.checked(new AdReelSpec("학원", "BLUE", List.of(list, hook, list, call), "", "", null, AdReelSpec.Music.NONE))).hasMessageContaining("첫 장면");
+    assertThatThrownBy(() -> AdReelSpec.checked(new AdReelSpec("학원", "BLUE", List.of(hook, call), "", "", null, AdReelSpec.Music.NONE))).hasMessageContaining("4개에서 6개");
   }
 }

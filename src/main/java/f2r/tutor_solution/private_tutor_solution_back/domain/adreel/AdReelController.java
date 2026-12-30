@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +43,14 @@ public class AdReelController {
     if (p == null || !("ADMIN".equals(p.role()) || "TUTOR".equals(p.role()))) return "redirect:/teacher";
     model.addAttribute("price", AdReels.PRICE);
     return "student/teacher_ads";
+  }
+
+  /** 고르기 전에 들어 보는 배경음악. */
+  @GetMapping("/teacher/ads/music/{name:bright|calm|strong|warm}.mp3")
+  @ResponseBody
+  public ResponseEntity<Resource> music(@PathVariable("name") String name) {
+    return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/mpeg")).header(HttpHeaders.CACHE_CONTROL, "private, max-age=86400")
+        .body(new ClassPathResource("ad-reel/music/" + name + ".mp3"));
   }
 
   @GetMapping(API)

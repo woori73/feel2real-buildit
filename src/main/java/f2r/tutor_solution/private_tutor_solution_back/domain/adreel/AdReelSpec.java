@@ -12,9 +12,13 @@ import java.util.stream.Stream;
  * @param legal   마지막 장면에 작게 넣을 글(등록번호·교습비 등). 없으면 빈 글
  * @param caption 인스타그램에 붙여 넣을 글
  * @param voice   읽어 줄 목소리
+ * @param music   배경음악의 분위기
  */
-record AdReelSpec(String academy, String theme, List<Scene> scenes, String legal, String caption, Voice voice) {
+record AdReelSpec(String academy, String theme, List<Scene> scenes, String legal, String caption, Voice voice, Music music) {
   enum Voice { FEMALE, MALE, NONE }
+
+  /** 밝은, 차분한, 힘찬, 따뜻한, 없음. 곡은 {@code ad-reel/music}에 있다. */
+  enum Music { BRIGHT, CALM, STRONG, WARM, NONE }
   static final int MIN_SCENES = 4, MAX_SCENES = 6, MAX_ITEMS = 3, MAX_SAY = 60, MAX_ALL_SAY = 200;
   /** 한 편은 늘 30초다. */
   static final double SECONDS = 30;
@@ -27,6 +31,7 @@ record AdReelSpec(String academy, String theme, List<Scene> scenes, String legal
 
   AdReelSpec {
     if (voice == null) voice = Voice.FEMALE;
+    if (music == null) music = Music.WARM;
   }
 
   /** @param say 목소리로 읽을 말. 비우면 그 장면은 읽지 않는다. */
@@ -60,7 +65,7 @@ record AdReelSpec(String academy, String theme, List<Scene> scenes, String legal
     if (s.voice != Voice.NONE && scenes.stream().mapToInt(c -> c.say.length()).sum() > MAX_ALL_SAY) throw new IllegalArgumentException("읽어 줄 말이 30초를 넘어요. 모두 합쳐 " + MAX_ALL_SAY + "자까지 줄여 주세요.");
     String caption = s.caption == null ? "" : s.caption.strip();
     if (caption.length() > 2000) throw new IllegalArgumentException("인스타그램 글은 2,000자까지예요.");
-    return new AdReelSpec(line(s.academy, 30, "학원 이름"), AdReelPainter.Theme.of(s.theme).name(), List.copyOf(scenes), line(s.legal, 80, "맨 끝 작은 글"), caption, s.voice);
+    return new AdReelSpec(line(s.academy, 30, "학원 이름"), AdReelPainter.Theme.of(s.theme).name(), List.copyOf(scenes), line(s.legal, 80, "맨 끝 작은 글"), caption, s.voice, s.music);
   }
 
   private static String line(String text, int max, String where) {
@@ -101,14 +106,16 @@ record AdReelSpec(String academy, String theme, List<Scene> scenes, String legal
     return out;
   }
 
-  /** 마지막 장면의 작은 글. 만든 목소리를 썼으면 그렇다고 적는다. */
+  /** 마지막 장면의 작은 글. 만든 목소리나 음악을 썼으면 그렇다고 적는다. */
   String fine() {
-    if (voice == Voice.NONE || scenes.stream().allMatch(c -> c.say.isBlank())) return legal;
-    return legal.isEmpty() ? "AI 목소리" : legal + " · AI 목소리";
+    boolean speaks = voice != Voice.NONE && !scenes.stream().allMatch(c -> c.say.isBlank()), plays = music != Music.NONE;
+    if (!speaks && !plays) return legal;
+    String made = speaks && plays ? "AI 목소리·음악" : speaks ? "AI 목소리" : "AI 음악";
+    return legal.isEmpty() ? made : legal + " · " + made;
   }
 
   AdReelSpec silent() {
-    return new AdReelSpec(academy, theme, scenes, legal, caption, Voice.NONE);
+    return new AdReelSpec(academy, theme, scenes, legal, caption, Voice.NONE, music);
   }
 
   /** 화면에 나오는 모든 글. */

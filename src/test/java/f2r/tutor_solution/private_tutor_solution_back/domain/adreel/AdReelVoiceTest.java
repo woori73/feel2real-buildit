@@ -35,7 +35,7 @@ class AdReelVoiceTest {
       Scene c = s.scenes().get(i);
       scenes.add(new Scene(c.kind(), c.big(), c.items(), c.sub(), say[i]));
     }
-    return AdReelSpec.checked(new AdReelSpec(s.academy(), s.theme(), scenes, s.legal(), s.caption(), voice));
+    return AdReelSpec.checked(new AdReelSpec(s.academy(), s.theme(), scenes, s.legal(), s.caption(), voice, AdReelSpec.Music.NONE));
   }
 
   /** 1초마다 값이 1, 2, 3…인 소리. */
@@ -101,6 +101,10 @@ class AdReelVoiceTest {
     assertThat(spec(Voice.FEMALE, "하나", "", "", "", "").fine()).endsWith(" · AI 목소리");
     assertThat(spec(Voice.NONE, "하나", "", "", "", "").fine()).doesNotContain("AI");
     assertThat(spec(Voice.FEMALE, "", "", "", "", "").fine()).doesNotContain("AI");
+    var s = spec(Voice.FEMALE, "하나", "", "", "", "");
+    var played = new AdReelSpec(s.academy(), s.theme(), s.scenes(), "", s.caption(), Voice.FEMALE, AdReelSpec.Music.CALM);
+    assertThat(played.fine()).isEqualTo("AI 목소리·음악");
+    assertThat(played.silent().fine()).isEqualTo("AI 음악");
     assertThatThrownBy(() -> spec(Voice.FEMALE, "가".repeat(60), "가".repeat(60), "가".repeat(60), "가".repeat(60), "")).hasMessageContaining("30초를 넘어요");
   }
 }
