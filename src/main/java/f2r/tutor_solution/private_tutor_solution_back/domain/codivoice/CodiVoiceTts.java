@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -81,6 +82,19 @@ public class CodiVoiceTts {
 
   public boolean enabled() {
     return enabled && !apiKey.isEmpty();
+  }
+
+  /** 여러 줄을 읽은 소리(wav)와 줄마다의 시작 시각·길이(초). */
+  public record Track(byte[] wav, double[] starts, double[] lengths) {}
+
+  /** 서버의 무료 목소리가 켜져 있는지. */
+  public boolean free() {
+    return male.enabled();
+  }
+
+  /** 영상에 쓸 여러 줄을 무료 목소리로 읽는다. */
+  public Track tell(List<String> lines, boolean man) {
+    return male.tell(lines, man ? SupertonicTts.MALE : SupertonicTts.FEMALE);
   }
 
   /** 텍스트를 코디 목소리 mp3로 만든다. voice: female(기본)·male. 시연 모드에서만 female이 ElevenLabs Mina. */

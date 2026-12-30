@@ -83,6 +83,37 @@ class SupertonicTts {
     }
   }
 
+  /** 여러 줄을 한 번에 읽는다. 줄마다 어디서 시작해 얼마나 말하는지 함께 돌려준다. 빈 줄은 넣지 않는다. */
+  CodiVoiceTts.Track tell(List<String> lines, String voiceId) {
+    if (!enabled()) throw new DemoFeatureDisabledException(CodiVoiceTts.DISABLED);
+    Path dir = null;
+    try {
+      dir = Files.createTempDirectory("codi-tts-");
+      Path conti = dir.resolve("conti.json"), out = dir.resolve("voice.wav"), times = dir.resolve("times.json");
+      List<Map<String, Object>> scenes = new ArrayList<>();
+      for (String line : lines) scenes.add(Map.of("no", scenes.size() + 1, "narration", narration(line)));
+      Files.writeString(conti, json.writeValueAsString(Map.of("voice", voiceId, "scenes", scenes)));
+      List<String> full = new ArrayList<>(command);
+      full.addAll(List.of("--conti", conti.toString(), "--out", out.toString(), "--timeline", times.toString(), "--voice", voiceId));
+      if (runner.run(full, TIMEOUT_SECS) != 0 || !Files.isRegularFile(out) || !Files.isRegularFile(times)) throw new IOException("codi_voice_failed");
+      var segs = json.readTree(Files.readString(times)).path("segs");
+      if (segs.size() != lines.size()) throw new IOException("codi_voice_lines_missing");
+      double[] starts = new double[segs.size()], lengths = new double[segs.size()];
+      for (int i = 0; i < starts.length; i++) {
+        starts[i] = segs.get(i).path("start").asDouble();
+        lengths[i] = segs.get(i).path("dur").asDouble();
+      }
+      return new CodiVoiceTts.Track(Files.readAllBytes(out), starts, lengths);
+    } catch (IOException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "목소리를 만들지 못했습니다.");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "목소리 요청이 중단됐습니다.");
+    } finally {
+      delete(dir);
+    }
+  }
+
   /** tts_free.py 표시법(|·*·@)이 일반 글에서 잘못 먹지 않게 지운다. */
   static String narration(String text) {
     return text.replace('|', ' ').replaceAll("(^|\\s)[*@]+", "$1").replaceAll("\\s+", " ").trim();

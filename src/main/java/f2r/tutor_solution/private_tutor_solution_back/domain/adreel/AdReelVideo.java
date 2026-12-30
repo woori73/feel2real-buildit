@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -23,22 +24,26 @@ class AdReelVideo {
   private static final int LIMIT_SECONDS = 420;
 
   private final String ffmpeg;
+  private final AdReelVoice voice;
 
-  AdReelVideo(@Value("${app.video.ffmpeg-path:ffmpeg}") String ffmpeg) {
+  AdReelVideo(@Value("${app.video.ffmpeg-path:ffmpeg}") String ffmpeg, AdReelVoice voice) {
     this.ffmpeg = ffmpeg;
+    this.voice = voice;
   }
 
   byte[] make(AdReelSpec spec) throws IOException {
-    Path out = Files.createTempFile("ad-reel-", ".mp4");
+    var sound = voice.of(spec);
+    Path out = Files.createTempFile("ad-reel-", ".mp4"), said = null;
     Process process = null;
     try {
-      process = new ProcessBuilder(command(out)).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+      if (sound.wav() != null) Files.write(said = Files.createTempFile("ad-reel-", ".wav"), sound.wav());
+      process = new ProcessBuilder(command(out, said)).redirectOutput(ProcessBuilder.Redirect.DISCARD)
           .redirectError(ProcessBuilder.Redirect.DISCARD).start();
       Process running = process;
       // 그리는 쪽이 막혀도 정해진 시간이 지나면 끝낸다.
       var guard = CompletableFuture.delayedExecutor(LIMIT_SECONDS, TimeUnit.SECONDS);
       CompletableFuture.runAsync(running::destroyForcibly, guard);
-      var painter = new AdReelPainter(spec);
+      var painter = new AdReelPainter(said == null ? spec.silent() : spec, sound.seconds());
       BufferedImage image = AdReelPainter.canvas();
       byte[] pixels = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
       try (OutputStream in = process.getOutputStream()) {
@@ -55,13 +60,19 @@ class AdReelVideo {
     } finally {
       if (process != null) process.destroyForcibly();
       Files.deleteIfExists(out);
+      if (said != null) Files.deleteIfExists(said);
     }
   }
 
-  private List<String> command(Path out) {
-    return List.of(ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", AdReelPainter.WIDTH + "x" + AdReelPainter.HEIGHT,
-        "-r", String.valueOf(FPS), "-i", "pipe:0", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-threads", "2",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out.toString());
+  private List<String> command(Path out, Path said) {
+    var command = new ArrayList<>(List.of(ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", AdReelPainter.WIDTH + "x" + AdReelPainter.HEIGHT,
+        "-r", String.valueOf(FPS), "-i", "pipe:0"));
+    // 목소리는 휴대폰에서 듣기 알맞은 크기로 맞춘다.
+    if (said == null) command.addAll(List.of("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"));
+    else command.addAll(List.of("-i", said.toString(), "-af", "loudnorm=I=-16:TP=-1.5", "-ar", "44100", "-ac", "2"));
+    command.addAll(List.of("-shortest", "-threads", "2",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out.toString()));
+    return command;
   }
 
   /** 장면 하나의 미리 보기 그림. 화면에는 작게 보이므로 반으로 줄인다. */
