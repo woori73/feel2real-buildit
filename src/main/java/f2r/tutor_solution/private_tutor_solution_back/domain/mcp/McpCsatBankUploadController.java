@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.FactoryCrossReview;
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studio.CsatBankWiki;
+import f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyClips;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.DocumentUploadValidator;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikianalysis.service.WikiAnalysisMaterialService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.service.WikiExamOriginalService;
@@ -44,6 +45,7 @@ public class McpCsatBankUploadController {
   private final WikiAnalysisMaterialService materials;
   private final FactoryCrossReview crossReview;
   private final StudyPassages passages;
+  private final StudyClips clips;
 
   @PostMapping("/mcp/csat-bank/items")
   public ResponseEntity<byte[]> items(HttpServletRequest http) throws Exception {
@@ -180,6 +182,15 @@ public class McpCsatBankUploadController {
     } catch (IllegalArgumentException e) {
       throw McpOAuth.error(400, e.getMessage());
     }
+  }
+
+  /** 회원만 보는 영상(mp4)·요약본(pdf) 하나를 서버 폴더에 넣는다. 관리자 연결만. 같은 이름은 새 파일로 바뀐다. */
+  @PostMapping("/mcp/csat-bank/clips/{name}")
+  public Map<String, Object> clip(HttpServletRequest http, @PathVariable("name") String name) throws Exception {
+    var pass = adminPass(http);
+    clips.save(name, body(http));
+    oauth.audit(pass.identity(), "study_clip", "csat-bank", "ALLOW", 0);
+    return Map.of("ok", true);
   }
 
   private McpCsatBankTickets.Pass adminPass(HttpServletRequest http) {

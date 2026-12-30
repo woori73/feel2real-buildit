@@ -30,15 +30,23 @@ final class WatchPage {
 
   /** 스프링이 Range 요청을 나눠 보내므로 휴대폰에서도 바로 재생되고 앞뒤로 옮길 수 있다. */
   static ResponseEntity<Resource> video(String path) {
+    return video(new ClassPathResource(path));
+  }
+
+  static ResponseEntity<Resource> video(Resource file) {
     return ResponseEntity.ok().contentType(MediaType.valueOf("video/mp4"))
-        .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600").body(new ClassPathResource(path));
+        .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600").body(file);
   }
 
   static ResponseEntity<Resource> pdf(String path, String name) {
+    return pdf(new ClassPathResource(path), name);
+  }
+
+  static ResponseEntity<Resource> pdf(Resource file, String name) {
     return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
         .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
         .header(HttpHeaders.CONTENT_DISPOSITION,
             ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build().toString())
-        .body(new ClassPathResource(path));
+        .body(file);
   }
 }
