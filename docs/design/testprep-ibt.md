@@ -30,8 +30,3 @@ ETS 명세서는 Complete the Words를 30문항으로 둔다. 지금까지의 �
 
 - 세트마다 답을 보지 않은 별도 풀이로 객관식 정답을 대조한다.
 - `TestPrepFlowMySqlIntegrationTest`의 세트 구성·해설 테스트에 새 exam_code를 더한다. 30문항 세트는 Complete the Words 30개, Reading 합계 50을 확인한다.
-
-## 듣기 녹음(2026-12-30, 원장 지시)
-
-- Listening 대본 481개는 미리 만든 녹음(미국 발음, 화자마다 다른 목소리)으로 들려준다. 만드는 법과 파일 이름 규칙은 [`ops/testprep-audio/README.md`](../../ops/testprep-audio/README.md).
-- Speaking 문항과 녹음이 없는 새 대본은 지금처럼 브라우저 음성이 읽는다.

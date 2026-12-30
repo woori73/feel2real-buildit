@@ -657,53 +657,8 @@
     return queue;
   };
 
-  // 듣기 대본 → 녹음 파일 이름. 읽을 글이 한 글자라도 바뀌면 이름이 달라져, 옛 녹음이 새 대본에 붙지 않는다.
-  TP.audioName = function (text) {
-    let a = 0xdeadbeef, b = 0x41c6ce57;
-    for (let i = 0; i < text.length; i++) {
-      const c = text.charCodeAt(i);
-      a = Math.imul(a ^ c, 2654435761);
-      b = Math.imul(b ^ c, 1597334677);
-    }
-    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-  };
-
-  // 문항의 녹음 주소. 녹음이 없으면(말하기 문항·새 회차) null — 화면이 브라우저 음성으로 읽는다.
-  TP.recordingUrl = function (q) {
-    const name = TP.audioName(TP.speechText(q));
-    return name in (window.TPAudio || {}) ? '/testprep/img/audio/' + name + '.m4a' : null;
-  };
-
-  // TOEIC 듣기 대본에 줄마다 읽은 성우의 나라를 붙인다(M-Au 호주 남자, M-Cn 캐나다 남자, W-Am 미국 여자, W-Br 영국 여자).
-  // 같은 성우가 이어 읽는 줄(보기 A~D)에는 처음 한 번만 붙이고, 안내 줄에는 붙이지 않는다. 녹음이 없으면 대본 그대로.
-  TP.scriptWithVoices = function (q) {
-    const text = TP.splitShown(q.bodyText).spoken;
-    const voices = String((window.TPAudio || {})[TP.audioName(TP.speechText(q))] || '').split(',');
-    let i = 0, last = null;
-    return text.split('\n').map(line => {
-      if (!line.trim()) return line;
-      const voice = voices[i++], first = voice !== last;
-      last = voice;
-      return first && /^[MW]-/.test(voice) ? voice + '  ' + line : line;
-    }).join('\n');
-  };
-
-  // 녹음을 튼다. 파일을 받지 못하면 onFail(브라우저 음성으로 읽기)을 한 번 부른다. 그 사이 멈췄으면 부르지 않는다.
-  let recording = null;
-  TP.playRecording = function (url, onFail) {
-    TP.stopSpeech();
-    const audio = recording = new Audio(url);
-    const fail = () => { if (recording === audio) { recording = null; onFail(); } };
-    audio.addEventListener('error', fail);
-    const started = audio.play();
-    if (started) started.catch(fail);
-  };
-
-  // 틀어 둔 녹음과 읽고 있던 브라우저 음성을 멈춘다(문항 이동·탭 이동·제출 때). 큐에 남은 발화도 모두 지운다. 음성을 지원하지 않는 브라우저에서는 아무 일도 하지 않는다.
+  // 읽고 있던 브라우저 음성을 멈춘다(문항 이동·탭 이동·제출 때). 큐에 남은 발화도 모두 지운다. 음성을 지원하지 않는 브라우저에서는 아무 일도 하지 않는다.
   TP.stopSpeech = function () {
-    if (recording) { recording.pause(); recording = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
   };
 
