@@ -40,6 +40,13 @@
     return out;
   };
 
+  /** 근거 문장을 찾을 칸. 묶음 문항은 위의 지문·대본부터 본다(카드부터 보면 해설 속 인용문이 칠해진다). */
+  EC.evidenceScope = function (card) {
+    const group = card.closest && card.closest('.rv-group');
+    const passage = group && group.querySelector('.rv-passage');
+    return passage ? [passage, card] : [card];
+  };
+
   /** 점검 진행 글: 「점검 3/7」. */
   EC.progressText = board => board && board.reviewTotal ? '점검 ' + board.reviewDone + '/' + board.reviewTotal : '';
 
@@ -256,9 +263,7 @@
   }
 
   function markEvidence(card, it) {
-    const scope = [card];
-    const group = card.closest && card.closest('.rv-group');
-    if (group) { const p = group.querySelector('.rv-passage'); if (p) scope.push(p); }
+    const scope = EC.evidenceScope(card);
     const quotes = EC.evidenceQuotes(it.explanation, it.bodyText);
     quotes.forEach(q => {
       for (const root of scope) {

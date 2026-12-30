@@ -72,6 +72,7 @@
 | `V1249__testprep_toeic_rc04.sql` | `TP-TOEIC-RC-04` | 독해 추가 세트 4: 같은 구성 100문항(같음) | 4500초 |
 | `V1332__testprep_toeic_rc05.sql` | `TP-TOEIC-RC-05` | 독해 추가 세트 5: 같은 구성 100문항(F2R이 새로 씀, 2025~2026년 후기의 출제 포인트 반영 — [검수 기록](testprep-toeic-rc05-review.md)) | 4500초 |
 | `V1333__testprep_toeic_rc06.sql` | `TP-TOEIC-RC-06` | 독해 추가 세트 6: 같은 구성 100문항(F2R이 새로 씀, 2025~2026년 후기의 출제 포인트 반영 — [검수 기록](testprep-toeic-rc06-review.md)) | 4500초 |
+| `V1347__testprep_toeic_full01_script_help.sql` | `TP-TOEIC-FULL-01` | 듣기 100문항에 대본 해석·어휘를 넣고 근거 문장을 “…”로 적음 | — |
 | `V1304__testprep_toeic_drills.sql` | `TP-TOEIC-DRILL-01`~`11` | 단어·문법 연습: 세트마다 Part 5 10문항(원장 제공 정리본, 답이 둘로 보이는 문장·보기를 고치고 해석·해설 보강). 추정 점수 없이 맞힌 개수만(`TestPrepService.isToeicDrill`), 학생 앱에서 모두 무료 | 600초 |
 
 | 열 | TOEIC 값 |
@@ -85,7 +86,9 @@
 | `audio_mode` | 듣기 `TTS`, 읽기 `NONE` |
 | `choices_json` | 4개(Part 2는 빈 문자열 3개 — 화면에 A·B·C 글자만 나온다) |
 | `explanation` | `[유형] 정답 (B). 근거 … 오답: (A) … (C) … (D) …` — 한국어. 끝의 `포인트: …`는 줄바꿈 뒤 한 줄이고, 복습 화면은 해설의 줄바꿈을 줄로 보여 준다(`white-space: pre-line`, iBT·SAT 해설에도 같이 적용) |
-| `ko_help_json`, `points` | `NULL` |
+| `ko_help_json` | 듣기: 대본 해석·어휘 `{"translation","vocab"}`(묶음의 문항마다 같은 값). 복습 화면이 대본 아래에 보여 주고, 묶음에 틀린 문항이 있으면 펼쳐 둔다. 읽기: `NULL` |
+| `explanation`(듣기) | 근거가 되는 대본 문장을 “…”로 적는다. 복습 화면이 대본에서 그 문장을 칠한다 |
+| `points` | `NULL` |
 
 ### 문항 작성 규칙 — 묶음·`[[show]]`·표·그림·Part 1 (문항 작성자용)
 

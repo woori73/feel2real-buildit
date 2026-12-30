@@ -1073,6 +1073,45 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given TOEIC 듣기 100문항(1회 V1347), when 문항을 조회하면 대본 해석·어휘와 근거 문장, 오답마다 이유를 갖추고 그림 파일이 있다")
+  void toeicListening_scriptHelpAndEvidence() throws Exception {
+    for (String code : List.of("TP-TOEIC-FULL-01")) {
+      // given / when
+      List<Map<String, Object>> rows = jdbc.queryForList(
+          "SELECT q.order_no, q.task_type, q.body_text, q.choices_json, q.answer_key, q.explanation, q.ko_help_json FROM tp_questions q"
+              + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND q.section = 'LISTENING' ORDER BY q.order_no", code);
+      // then
+      assertThat(rows).as(code).hasSize(100);
+      Map<String, Long> parts = rows.stream().collect(java.util.stream.Collectors.groupingBy(
+          r -> (String) r.get("task_type"), java.util.stream.Collectors.counting()));
+      assertThat(parts).as(code).isEqualTo(Map.of("TOEIC_P1", 6L, "TOEIC_P2", 25L, "TOEIC_P3", 39L, "TOEIC_P4", 30L));
+      for (Map<String, Object> row : rows) {
+        String where = code + " " + row.get("order_no");
+        String key = (String) row.get("answer_key");
+        String body = (String) row.get("body_text");
+        String explanation = (String) row.get("explanation");
+        JsonNode help = objectMapper.readTree((String) row.get("ko_help_json"));
+        assertThat(help.get("translation").asText()).as("대본 해석 " + where).isNotBlank();
+        assertThat(help.get("vocab").size()).as("어휘 " + where).isPositive();
+        assertThat(explanation).as("해설 머리 " + where).matches("(?s)\\[[^\\]]+\\] 정답 \\(" + key + "\\)\\. .*");
+        java.util.regex.Matcher quote = java.util.regex.Pattern.compile("“([^”]+)”").matcher(explanation);
+        assertThat(quote.find()).as("근거 문장 " + where).isTrue();
+        assertThat(body.split("\\Q[[show]]\\E")[0]).as("대본에 있는 근거 문장 " + where).contains(quote.group(1));
+        String wrong = explanation.substring(explanation.indexOf("오답:"));
+        int choices = objectMapper.readTree((String) row.get("choices_json")).size();
+        assertThat(choices).as("선택지 " + where).isEqualTo("TOEIC_P2".equals(row.get("task_type")) ? 3 : 4);
+        for (String letter : List.of("A", "B", "C", "D").subList(0, choices)) {
+          if (!letter.equals(key)) assertThat(wrong).as("오답 이유 " + letter + " " + where).contains("(" + letter + ")");
+        }
+        java.util.regex.Matcher image = java.util.regex.Pattern.compile("\\[\\[img:([^\\]]+)]]").matcher(body);
+        while (image.find()) {
+          assertThat(new org.springframework.core.io.ClassPathResource("static" + image.group(1)).exists()).as(where + " " + image.group(1)).isTrue();
+        }
+      }
+    }
+  }
+
+  @Test
   @DisplayName("given TOEIC 독해 세트 03·04·05·06(V1248·V1249·V1332·V1333), when 문항을 조회하면 Part 5·6·7 100문항, 해설은 꼬리표·정답 글자·오답 글자마다 이유·포인트 줄을 갖춘다")
   void toeicRc03and04_detailedExplanations() throws Exception {
     for (String code : List.of("TP-TOEIC-RC-03", "TP-TOEIC-RC-04", "TP-TOEIC-RC-05", "TP-TOEIC-RC-06")) {

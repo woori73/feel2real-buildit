@@ -658,6 +658,37 @@ test('given 해설 자료, when koHelpHtml을 부르면, then 접힌 해석·어
   assert.strictEqual(TP.koHelpHtml(null), '');
 });
 
+test('given 풀이가 없는 듣기 대본 자료, when koHelpHtml을 부르면, then 해석과 어휘만 나오고 금액은 글자 그대로다', () => {
+  // given
+  const TP = loadTP();
+  const raw = JSON.stringify({ translationTitle: '대본 해석', translation: '여자: $5와 $9 가운데\n남자: <$9>요', vocab: [['fee', '요금']] });
+  // when
+  const closed = TP.koHelpHtml(raw), open = TP.koHelpHtml(raw, true);
+  // then
+  ['<details class="rv-kohelp"><summary>대본 해석 · 어휘 보기</summary>', '$5와 $9 가운데\n남자: &lt;$9&gt;요', '요금'].forEach(t => assert.ok(closed.includes(t), t));
+  assert.ok(!closed.includes('풀이'));
+  assert.ok(open.includes('<details class="rv-kohelp" open>'));
+});
+
+test('given 보기 글이 없는 듣기 대본, when spokenChoice를 부르면, then 대본에서 그 보기 문장을 찾고 없으면 빈 글이다', () => {
+  // given
+  const TP = loadTP();
+  const body = 'Where is it?\nA. A desk.\nB. At noon.\n[[show]]\nC. 그림';
+  // when / then
+  assert.strictEqual(TP.spokenChoice(body, 'B'), 'At noon.');
+  assert.strictEqual(TP.spokenChoice(body, 'C'), '');
+  assert.strictEqual(TP.spokenChoice(null, 'A'), '');
+});
+
+test('given 한 줄로 쓴 TOEIC 해설, when 정답 보기의 choiceReason을 부르면, then 오답 앞까지의 풀이가 나온다', () => {
+  // given
+  const TP = loadTP();
+  const text = '[Part3-장소] 정답 (B). “Come in.”이 근거다. 오답: (A) 없는 말이다. (C) 다른 곳이다.\n포인트: 장소';
+  // when / then
+  assert.strictEqual(TP.choiceReason(text, 'B', 'B'), '“Come in.”이 근거다.');
+  assert.strictEqual(TP.choiceReason(text, 'A', 'B'), '없는 말이다.');
+});
+
 test('given AP 1회와 3회, when 응시 화면을 열면, then 1회에만 문항 아래에 한국어 해설이 있다', async () => {
   // given / when
   const first = await bootRun(apAttempt('TP-AP-MICRO-01', KO_HELP));

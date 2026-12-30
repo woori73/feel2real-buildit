@@ -29,6 +29,17 @@ test('given 해설이 지문 문장을 따옴표로 인용 when 근거를 찾으
   assert.deepEqual(EC.evidenceQuotes(explanation, ''), []);
 });
 
+test('given 지문을 함께 쓰는 문항과 단독 문항 when 근거 문장을 찾을 칸을 고르면 then 묶음은 지문부터, 단독은 카드만 본다', () => {
+  // given
+  const passage = { name: 'passage' };
+  const grouped = { closest: () => ({ querySelector: () => passage }) };
+  const single = { closest: () => null };
+  // when
+  const scopes = [EC.evidenceScope(grouped), EC.evidenceScope(single)];
+  // then
+  assert.deepEqual(scopes, [[passage, grouped], [single]]);
+});
+
 test('given 강사 점검 when 점검 칸을 그리면 then 다섯 이유 중 고른 것이 눌린 상태, 무응답 미리 채움 안내, 메모는 이스케이프', () => {
   // given
   const c = { questionId: 15, reason: 'BLANK', reasonSaved: false, unanswered: true, memo: '<b>다시</b>', done: false };
