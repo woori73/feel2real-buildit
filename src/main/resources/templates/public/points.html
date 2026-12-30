@@ -23,7 +23,7 @@
     <p class="hint">기출과 시험 범위를 보내면 같은 유형으로 새로 만들어 드립니다. 40문항 6,000포인트, 80문항 10,000포인트.</p>
     <a class="button" href="/student" th:href="${teacher} ? '/library#order' : '/student'" th:text="${teacher} ? '의뢰하기' : '학생 앱에서 의뢰하기'">학생 앱에서 의뢰하기</a></section>
 
-  <section><h2 th:text="${debt} ? '포인트 충전' : '포인트 모으기'">포인트 모으기</h2>
+  <section id="charge"><h2 th:text="${debt} ? '포인트 충전' : '포인트 모으기'">포인트 모으기</h2>
     <p class="hint" th:hidden="${debt}">추천과 기출로 받은 포인트는 받은 날부터 한 달 동안 씁니다.</p>
     <details id="invite" th:hidden="${debt}"><summary><b th:text="${teacher} ? '추천하기' : '친구 추천'">친구 추천</b><span th:text="|한 명당 ${#numbers.formatInteger(inviteReward,1,'COMMA')}포인트|">1,500포인트</span></summary>
       <p th:text="${teacher} ? '우리 학원 밖의 원장님, 강사, 학생이 내 추천 링크로 새로 가입해 로그인하면 바로 들어옵니다. 추천한 분이 나중에 우리 학원에 연결되면 그 포인트는 취소됩니다.' : '내 추천 링크로 들어온 친구가 새로 가입해 로그인하면 바로 들어옵니다.'">내 추천 링크로 들어온 친구가 새로 가입해 로그인하면 바로 들어옵니다.</p>
@@ -66,6 +66,6 @@
   <section><h2>내역</h2><ul id="entries" class="rows"></ul></section>
 </main>
 <script src="/js/api.js"></script>
-<script src="/js/f2r_points.js?v=20261229-card"></script>
+<script src="/js/f2r_points.js?v=20261230-charge"></script>
 </body>
 </html>

@@ -2,7 +2,8 @@
 (function (root) {
   const won = (n) => Number(n).toLocaleString('ko-KR');
   const GRADES = { 7: '중1', 8: '중2', 9: '중3', 10: '고1', 11: '고2', 12: '고3' };
-  const FILTERS = ['grade', 'subject', 'book'];
+  const FILTERS = ['grade', 'subject', 'book', 'unit'];
+  const byNumber = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
 
   /** 앞에서 고른 것에 맞는 값만 다음 칸에 보인다. 고른 값이 목록에 없으면 「전체」로 돌린다. */
   function options(items, picked) {
@@ -10,8 +11,11 @@
     const chosen = {};
     let rest = items;
     for (const key of FILTERS) {
-      const values = [...new Set(rest.map((i) => i[key]).filter((v) => v != null))];
-      out[key] = key === 'grade' ? values.sort((a, b) => a - b) : values;
+      let values = [...new Set(rest.map((i) => i[key]).filter((v) => v != null))];
+      if (key === 'grade') values.sort((a, b) => a - b);
+      // 강·단원은 교재가 하나로 정해졌을 때만 고른다
+      if (key === 'unit') values = new Set(rest.map((i) => i.book)).size === 1 && values.length > 1 ? values.sort(byNumber) : [];
+      out[key] = values;
       const pick = values.find((v) => String(v) === String(picked[key]));
       if (pick != null) { chosen[key] = pick; rest = rest.filter((i) => i[key] === pick); }
     }
@@ -57,7 +61,7 @@
   async function buy(item, button) {
     if (item.price > data.balance) {
       say(`${won(item.price - data.balance)}포인트가 모자랍니다. `, true);
-      const go = el('a', '포인트 모으기'); go.href = '/points';
+      const go = el('a', '포인트 모으기'); go.href = '/points#charge';
       $('notice').append(go);
       $('notice').scrollIntoView({ block: 'nearest' });
       return;
@@ -112,6 +116,7 @@
       }));
       select.value = view.chosen[key] == null ? '' : String(view.chosen[key]);
     });
+    $('unitBox').hidden = !view.values.unit.length;
     $('filters').hidden = tab !== 'Find' || !shelf.length;
     $('items').hidden = order;
     if ($('order')) $('order').hidden = !order;

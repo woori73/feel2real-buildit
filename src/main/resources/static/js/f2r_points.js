@@ -176,5 +176,11 @@
       } catch (e) { if (e.name !== 'AbortError') { invite.select(); say('링크를 길게 눌러 복사해 주세요.', true); } }
     });
   }
-  load().catch((e) => say(e.message, true));
+  // 자료실에서 포인트가 모자라 왔으면 충전 칸을 펴서 보인다. 목록이 채워진 뒤에 옮겨야 자리가 밀리지 않는다.
+  load().catch((e) => say(e.message, true)).then(() => {
+    if (admin || location.hash !== '#charge') return;
+    const box = $('cardBox') || $('chargeBox');
+    if (box) box.open = true;
+    $('charge').scrollIntoView();
+  });
 })(typeof window === 'undefined' ? globalThis : window);
