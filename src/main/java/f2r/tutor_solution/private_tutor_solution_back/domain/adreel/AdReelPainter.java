@@ -226,6 +226,18 @@ final class AdReelPainter {
     g.draw(path);
   }
 
+  /** 글 덩어리의 네 귀퉁이까지 동그라미 안에 들어오는 가장 큰 글자. */
+  static AdReelFont.Fit inCircle(String text, double radius) {
+    AdReelFont.Fit fit = null;
+    for (double size = 210; size >= 30; size -= 4) {
+      fit = AdReelFont.EXTRA.fit(text, size, Math.min(size, 54), radius * 2 - 40, 3);
+      double at = fit.size(), wide = fit.lines().stream().mapToDouble(l -> AdReelFont.EXTRA.width(l, at)).max().orElse(0);
+      double tall = at * (1.16 * (fit.lines().size() - 1) + 0.86);
+      if (Math.hypot(wide, tall) <= radius * 2) return fit;
+    }
+    return fit;
+  }
+
   private void big(Graphics2D g, Scene c, double t, double y) {
     double d = 560, cx = WIDTH / 2.0, cy = y + 40 + d / 2;
     g.setColor(Color.WHITE);
@@ -237,7 +249,7 @@ final class AdReelPainter {
     g.setColor(theme.main);
     double sweep = 360 * ease((t - 0.45) / 1.3);
     if (sweep > 0) g.draw(new Arc2D.Double(cx - d / 2 + 13, cy - d / 2 + 13, d - 26, d - 26, 90, -sweep, Arc2D.OPEN));
-    var fit = AdReelFont.EXTRA.fit(c.big(), 210, 54, d - 150, 3);
+    var fit = inCircle(c.big(), d / 2 - 46);
     double line = fit.size() * 1.16, first = cy - line * fit.lines().size() / 2 + fit.size() * 0.93;
     reveal(g, t, 0.35, 30, () -> {
       g.setColor(theme.deep);

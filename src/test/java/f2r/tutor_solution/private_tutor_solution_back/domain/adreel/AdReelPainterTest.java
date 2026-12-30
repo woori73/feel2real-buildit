@@ -54,6 +54,19 @@ class AdReelPainterTest {
   }
 
   @Test
+  void givenShortAndLongWords_whenPutInCircle_thenCornersStayInside() {
+    // given
+    for (String text : List.of("6명", "틀린 유형", "겨울특강", "1월 5일", "틀린 유형만 모아\n다시 풀기", "한 반에 여섯 명씩 차근차근")) {
+      // when
+      var fit = AdReelPainter.inCircle(text, 234);
+      // then
+      double wide = fit.lines().stream().mapToDouble(l -> AdReelFont.EXTRA.width(l, fit.size())).max().orElse(0);
+      assertThat(Math.hypot(wide, fit.size() * (1.16 * (fit.lines().size() - 1) + 0.86))).as(text).isLessThanOrEqualTo(468);
+      assertThat(fit.size()).as(text).isGreaterThan(50);
+    }
+  }
+
+  @Test
   void givenScenes_whenTimed_thenThirtySecondsAndLongerTextStaysLonger() {
     // given / when
     double[] s = sample("GREEN").seconds();
