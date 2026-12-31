@@ -190,7 +190,7 @@ public class EasyReportService {
       }
       if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
         income += txn.getAmount();
-      } else if (txn.getDirection() == EasyTxnDirection.EXPENSE) {
+      } else if (txn.getDirection() == EasyTxnDirection.EXPENSE && !txn.isReversal()) {
         expense += txn.getAmount();
       } else if (txn.isReversal()) {
         // 환불 역분개 — 계정 방향 쪽에서 차감한다.

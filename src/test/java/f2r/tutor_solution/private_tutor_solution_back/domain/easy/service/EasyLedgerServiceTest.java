@@ -357,6 +357,37 @@ class EasyLedgerServiceTest {
   }
 
   @Test
+  @DisplayName("카드 매출 취소는 수입을 줄이고, 카드 사용 취소는 비용을 줄인다")
+  void summary_cardCancelReducesOriginalSide() {
+    // given: 원거래와 같은 방향으로 저장된 카드 취소 두 건
+    var tuition = journal.accounts.get(1L);
+    var supplies = journal.accounts.get(2L);
+    EasyTransaction saleCancel = cancel(EasyTxnDirection.INCOME, 3000L, tuition);
+    EasyTransaction purchaseCancel = cancel(EasyTxnDirection.EXPENSE, 20000L, supplies);
+    when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));
+    when(paymentRepository.findByBusiness_BusinessId(1L)).thenReturn(List.of());
+    when(txnRepository.findTop10ByBusiness_BusinessIdInOrderByOccurredOnDescTxnIdDesc(List.of(1L)))
+        .thenReturn(List.of());
+
+    // when: 원거래와 취소를 함께 분개한다
+    post(txn(academy, EasyTxnDirection.INCOME, 3000L), txn(academy, EasyTxnDirection.INCOME, 540000L),
+        txn(academy, EasyTxnDirection.EXPENSE, 50000L), saleCancel, purchaseCancel);
+    EasyDashboardResponse summary = service.summary(1L, YearMonth.of(2026, 9));
+
+    // then
+    assertThat(summary.income()).isEqualTo(540000L);
+    assertThat(summary.expense()).isEqualTo(30000L);
+    assertThat(summary.profit()).isEqualTo(510000L);
+  }
+
+  private EasyTransaction cancel(EasyTxnDirection direction, long amount,
+      f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount account) {
+    return EasyTransaction.builder().business(academy).occurredOn(LocalDate.of(2026, 9, 6))
+        .direction(direction).amount(amount).category(account.getName()).account(account)
+        .expenseReversal(Boolean.TRUE).build();
+  }
+
+  @Test
   @DisplayName("수정 시 수정로그 기록 + 재분개 위임")
   void update_logsCorrectionAndReposts() {
     when(businessRepository.findById(1L)).thenReturn(Optional.of(academy));

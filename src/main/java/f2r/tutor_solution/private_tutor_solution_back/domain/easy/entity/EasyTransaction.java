@@ -261,4 +261,10 @@ public class EasyTransaction extends BaseEntity {
   public boolean isReversal() {
     return Boolean.TRUE.equals(expenseReversal);
   }
+
+  /** 카드 취소처럼 원거래와 같은 방향으로 저장된 역분개 — 자기 계정(수입 또는 비용)을 줄인다. */
+  public boolean isSameSideReversal() {
+    return isReversal() && account != null && account.getDirection() != null
+        && direction != null && account.getDirection().name().equals(direction.name());
+  }
 }
