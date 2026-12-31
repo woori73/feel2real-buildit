@@ -196,7 +196,7 @@ final class HandsWire {
 
   /** 초록 고리를 켤 명령인가: 움직이거나 화면을 볼 때. 연결 확인·앱 목록은 아니다. */
   static boolean busy(String method) {
-    return acts(method) || HandsShare.reads(method);
+    return acts(method) || HandsShare.reads(method) && !method.startsWith("take/");
   }
 
   static boolean acts(String method) {

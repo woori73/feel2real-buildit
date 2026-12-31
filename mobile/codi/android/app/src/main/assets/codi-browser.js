@@ -173,5 +173,17 @@
     return { ok: true };
   }
 
-  root.__codiBrowser = { show: show, snapshot: snapshot, click: click, type: type };
+  /** 화면 이어받기: 누른 자리가 고르는 칸(select)이면 항목을 돌려준다. 아니면 빈 것(그 자리를 손가락처럼 누른다). */
+  function choicesAt(x, y) {
+    var el = doc.elementFromPoint(x, y);
+    if (el && el.tagName === 'LABEL' && el.control) el = el.control;
+    if (!el || el.tagName !== 'SELECT' || el.disabled) return {};
+    var ref = el.getAttribute('data-codi-ref');
+    if (!ref) { ref = 'e' + next++; el.setAttribute('data-codi-ref', ref); }
+    var names = [];
+    for (var i = 0; i < el.options.length && names.length < 200; i++) names.push(clip(el.options[i].text, 40));
+    return { ref: ref, name: nameOf(el), options: names };
+  }
+
+  root.__codiBrowser = { choicesAt: choicesAt, show: show, snapshot: snapshot, click: click, type: type };
 })(typeof window !== 'undefined' ? window : globalThis);

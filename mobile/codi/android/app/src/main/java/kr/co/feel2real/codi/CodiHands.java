@@ -53,6 +53,9 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   private static volatile CodiHands live;
 
   private final ExecutorService work = Executors.newSingleThreadExecutor();
+  /** 전용 웹 화면 일. 휴대폰 화면 일과 따로 줄을 서서 서로 기다리지 않는다. */
+  private final ExecutorService webWork = Executors.newSingleThreadExecutor();
+  private HandsWeb web;
 
   /** 비서 알림을 서버로 보낸다(같은 :hands 프로세스의 AssistantNoticeListener가 부른다). 손이 꺼져 있으면 false. */
   static boolean sendNotice(String json) {
@@ -103,6 +106,15 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   protected void onServiceConnected() {
     live = this;
     share = new HandsShare(this);
+    if (web == null) {
+      // 웹뷰 자료(쿠키)는 프로세스마다 따로 둬야 한다. 두 번째 연결이면 이미 정해져 있다.
+      try {
+        if (Build.VERSION.SDK_INT >= 28) android.webkit.WebView.setDataDirectorySuffix("hands");
+      } catch (IllegalStateException already) {
+        // 이 프로세스에서 이미 정함
+      }
+      web = new HandsWeb(this);
+    }
     socket = new HandsSocket(this);
     linkReceiver = new BroadcastReceiver() {
       @Override
@@ -150,6 +162,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   public void onDestroy() {
     stop();
     work.shutdownNow();
+    webWork.shutdownNow();
     super.onDestroy();
   }
 
@@ -158,6 +171,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     if (socket != null) socket.close();
     socket = null;
     if (share != null) share.hide();
+    if (web != null) web.close();
     if (linkReceiver != null) {
       try {
         unregisterReceiver(linkReceiver);
@@ -188,7 +202,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   public void onText(String text) {
     HandsWire.Request request = HandsWire.parse(text);
     if (request == null) return;
-    work.execute(() -> {
+    (HandsWeb.handles(request.method) ? webWork : work).execute(() -> {
       String reply;
       try {
         HandsShare s = share;
@@ -196,7 +210,7 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
           s.check(request.method);
           s.watched(request.method);
         }
-        if (HandsWire.busy(request.method))
+        if (HandsWire.busy(request.method) && !HandsTake.human(request.params))
           sendBroadcast(new Intent(HandsWire.BUSY).setPackage(getPackageName()).addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
         Object result = run(request.method, request.params);
         if (s != null && HandsShare.reads(request.method)) s.check(request.method);
@@ -211,7 +225,16 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
   }
 
   private Object run(String method, JSONObject params) throws Exception {
+    if (HandsWeb.handles(method)) {
+      HandsWeb pages = web;
+      if (pages == null) throw new IllegalStateException("browser_closed");
+      return pages.run(method, params);
+    }
     boolean acts = HandsWire.acts(method);
+    if (acts && HandsTake.human(params)) {
+      userTouchedAt = android.os.SystemClock.elapsedRealtime();
+      return act(method, params);
+    }
     if (acts) codiActedAt = android.os.SystemClock.elapsedRealtime();
     try {
       return act(method, params);
@@ -228,6 +251,13 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
         return state();
       case "screenshot":
         return screenshot();
+      case "take/frame":
+        return takeFrame();
+      case "take/wake":
+        HandsTake.keepOn(this, true);
+        return "ok";
+      case "take/text":
+        return takeText(HandsWire.inputText(params), params.optBoolean("clear", false));
       case "tap":
         return gesture(line(params.getInt("x"), params.getInt("y"), params.getInt("x"), params.getInt("y")), 60);
       case "swipe":
@@ -407,6 +437,27 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     capture().compress(Bitmap.CompressFormat.JPEG, 85, out);
     return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+  }
+
+  /** 이어받기 화면 한 장. 화면이 꺼져 있으면 사진 없이 상태만 준다. */
+  private JSONObject takeFrame() throws Exception {
+    String state = HandsTake.state(this);
+    int[] size = screenSize();
+    if ("off".equals(state)) return HandsTake.frame(state, size[0], size[1], null);
+    HandsTake.keepOn(this, false);
+    return HandsTake.frame(state, size[0], size[1], HandsTake.jpeg(capture(), 60));
+  }
+
+  /** 주인이 이어받기 화면에서 직접 친 글. 비밀번호 칸은 통째로 바꾸고 다시 읽지도 붙여넣지도 않는다(클립보드에 남지 않게). */
+  private String takeText(String text, boolean clear) throws InterruptedException {
+    userTouchedAt = android.os.SystemClock.elapsedRealtime();
+    AccessibilityNodeInfo field = inputField();
+    if (field == null) throw new IllegalStateException("no_focused_input");
+    if (!sensitiveInputType(field)) return setInput(field, text, clear, false);
+    Bundle args = new Bundle();
+    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+    if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) throw new IllegalStateException("input_refused");
+    return "ok";
   }
 
   private Bitmap capture() throws Exception {

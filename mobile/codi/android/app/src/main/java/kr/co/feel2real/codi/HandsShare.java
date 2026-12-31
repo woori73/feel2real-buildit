@@ -31,6 +31,8 @@ final class HandsShare {
   private final Context context;
   private volatile boolean paused;
   private long shownAt;
+  /** 지금 보는 쪽이 비서가 아니라 「화면 이어받기」로 연 주인인가(알림 글이 다르다). */
+  private boolean taking;
 
   HandsShare(Context context) {
     this.context = context;
@@ -46,7 +48,11 @@ final class HandsShare {
 
   /** 화면을 내보내는 명령인가(알림을 띄울 때). */
   static boolean reads(String method) {
-    return "state".equals(method) || "screenshot".equals(method);
+    return "state".equals(method) || "screenshot".equals(method) || "take/frame".equals(method);
+  }
+
+  static String title(boolean stopped, boolean taking) {
+    return stopped ? "화면 공유를 멈췄어요" : taking ? "다른 기기에서 이 화면을 보고 있어요" : "AI 비서가 화면을 보고 있어요";
   }
 
   /** 알림을 (다시) 올릴 때인가: 처음이거나 마지막으로 올린 지 REFRESH_MS가 지났을 때. */
@@ -68,7 +74,10 @@ final class HandsShare {
   /** 비서가 화면을 읽는다고 알린다. */
   synchronized void watched(String method) {
     long now = SystemClock.elapsedRealtime();
-    if (paused || !reads(method) || !due(now, shownAt)) return;
+    if (paused || !reads(method)) return;
+    boolean person = "take/frame".equals(method);
+    if (person == taking && !due(now, shownAt)) return;
+    taking = person;
     shownAt = now;
     show();
   }
@@ -100,8 +109,9 @@ final class HandsShare {
         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     NotificationCompat.Builder out = new NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.mipmap.ic_launcher_foreground)
-        .setContentTitle(stopped ? "화면 공유를 멈췄어요" : "AI 비서가 화면을 보고 있어요")
-        .setContentText(stopped ? "비서가 화면을 보거나 누를 수 없어요." : "로그인·개인 화면을 열기 전에 멈출 수 있어요.")
+        .setContentTitle(title(stopped, taking))
+        .setContentText(stopped ? "비서가 화면을 보거나 누를 수 없어요."
+            : taking ? "내가 연 것이 아니면 「화면 공유 멈추기」를 누르세요." : "로그인·개인 화면을 열기 전에 멈출 수 있어요.")
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

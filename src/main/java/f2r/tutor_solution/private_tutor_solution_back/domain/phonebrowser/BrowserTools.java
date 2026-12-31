@@ -45,7 +45,12 @@ public class BrowserTools {
 
   private record Pending(long userId, String ref, String name, Instant expires) {}
 
-  private final BrowserLinks links;
+  /** 웹 화면을 움직이는 손: 코디 앱 대화 화면의 브라우저(BrowserLinks) 또는 코디 손의 전용 웹 화면(PhoneWeb). */
+  interface Hand {
+    JsonNode call(long userId, String method, Map<String, Object> params, Duration timeout);
+  }
+
+  private final Hand links;
   private final Map<Long, Map<String, JsonNode>> elements = new ConcurrentHashMap<>();
   /** 마지막으로 읽은 페이지 주소(누르기 승인 판단에 쓴다). */
   private final Map<Long, String> urls = new ConcurrentHashMap<>();
@@ -74,8 +79,13 @@ public class BrowserTools {
     }
   }
 
+  @org.springframework.beans.factory.annotation.Autowired
   public BrowserTools(BrowserLinks links) {
-    this.links = links;
+    this((Hand) links::call);
+  }
+
+  BrowserTools(Hand hand) {
+    this.links = hand;
   }
 
   public static List<Map<String, Object>> definitions() {

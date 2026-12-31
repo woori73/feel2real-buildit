@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.PhoneWeb;
 import f2r.tutor_solution.private_tutor_solution_back.domain.thinq.LgThinQ;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess;
@@ -194,6 +195,9 @@ public class CodiAgentMcp {
   /** 결제·중요한 로그인 앞에서 멈춘 작업을, 사용자가 바깥 Claude 대화에서 동의한 뒤 이어 간다. */
   public static final String EXT_PHONE_CONTINUE = "codi_phone_continue";
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PhoneWeb phoneWeb;
+
   /** 바깥 Claude(외부 커넥터)가 부른 코디 손·비서 묻기. 사용자는 연결의 주인으로만 정해진다. */
   public Object external(McpOAuth.Identity identity, String name, JsonNode args) {
     var principal = identity.principal();
@@ -207,6 +211,11 @@ public class CodiAgentMcp {
       if (lessons == null) throw McpOAuth.error(503, "codi_phone_learn_unavailable");
       var done = new CodiPhoneLearn(lessons, json).withoutPhone(owner, args);
       if (done != null) return done;
+    }
+    if (PhoneWeb.NAME.equals(name)) {
+      if (phoneWeb == null) throw McpOAuth.error(503, "codi_phone_web_unavailable");
+      var web = phoneWeb.call(owner, args, oauth.base());
+      return web.image() == null ? web.body() : new McpGateway.ImageBlocks(web.body(), web.image());
     }
     boolean hand = phoneTasks != null && phoneTasks.offered(owner);
     // 한 계정을 코디 손 있는 휴대폰과 아이폰에서 함께 쓰면, 보기는 지금 공유 중인 아이폰이 먼저다.

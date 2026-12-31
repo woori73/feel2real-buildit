@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="robots" content="noindex,nofollow"><title>화면 이어받기 · F2R 코디</title>
+  <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_phone_take.css?v=1">
+  <script defer src="/js/codi_phone_take.js?v=1"></script>
+</head>
+<body>
+<header>
+  <a href="/codi/phone" aria-label="내 폰 연결로 돌아가기">‹</a>
+  <div class="views" role="group" aria-label="볼 화면">
+    <button type="button" id="viewPhone" aria-pressed="true">휴대폰 화면</button>
+    <button type="button" id="viewWeb" aria-pressed="false">AI 웹 화면</button>
+  </div>
+</header>
+<main>
+  <img id="screen" alt="휴대폰 화면" draggable="false" hidden>
+  <div id="note" class="note" role="status">화면을 불러오는 중이에요.</div>
+  <button type="button" id="wake" class="main" hidden>화면 켜기</button>
+  <div id="ask" class="sheet" role="dialog" aria-label="사이트가 묻고 있어요" hidden>
+    <p id="askText"></p>
+    <div class="row"><button type="button" id="askNo">취소</button><button type="button" id="askYes" class="main">확인</button></div>
+  </div>
+  <div id="pick" class="sheet" role="dialog" aria-label="고르기" hidden>
+    <div id="pickList" class="list"></div>
+    <button type="button" id="pickClose">닫기</button>
+  </div>
+</main>
+<footer>
+  <form id="write" autocomplete="off">
+    <input id="words" type="text" aria-label="넣을 글" placeholder="칸을 누른 뒤 글 쓰기" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="button" id="hide" aria-pressed="false">가리기</button>
+    <button type="submit" class="main">넣기</button>
+  </form>
+  <div class="row keys">
+    <button type="button" data-act="back">뒤로</button>
+    <button type="button" data-act="home" class="phone-only">홈</button>
+    <button type="button" data-act="recents" class="phone-only">최근 앱</button>
+    <button type="button" data-act="enter">엔터</button>
+  </div>
+</footer>
+</body>
+</html>

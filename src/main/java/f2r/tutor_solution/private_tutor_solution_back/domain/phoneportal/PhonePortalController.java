@@ -67,10 +67,11 @@ class PhonePortalController {
   }
 
   @GetMapping("/codi/phone")
-  String page(HttpServletResponse response, Model model) {
+  String page(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletResponse response, Model model) {
     response.setHeader("Cache-Control", "no-store");
     model.addAttribute("installUrl", installUrl());
     model.addAttribute("fromPlay", installUrl().startsWith("https://play.google.com/"));
+    model.addAttribute("canTake", principal != null && java.util.Set.of("ADMIN", "TUTOR").contains(principal.role()));
     return "codi_phone";
   }
 
