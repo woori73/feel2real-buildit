@@ -1,0 +1,11 @@
+*{box-sizing:border-box}
+body{margin:0;background:#e6e8ec;color:#1c2430;font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all}
+header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#fff;border-bottom:1px solid #cfd4dc}
+h1{flex:1;min-width:0;margin:0;font-size:16px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+output{color:#4a5564;font-size:14px;white-space:nowrap}
+#back,#save{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:0;border-radius:10px;background:none;color:#1c2430;font:inherit;font-size:20px;cursor:pointer}
+#save{padding:0 14px;background:#27459f;color:#fff;font-size:15px;font-weight:700;text-decoration:none}
+main{max-width:900px;margin:0 auto;padding:10px 8px 40px}
+.page{margin:0 0 10px;background:#fff;box-shadow:0 1px 3px rgba(20,30,50,.2)}
+.page canvas{display:block;width:100%;height:100%}
+#msg{padding:60px 16px;text-align:center}#msg a{color:#27459f;font-weight:700}
