@@ -28,6 +28,7 @@ public class SchoolOrderController {
   private final SchoolOrders orders;
   private final MemberStudents members;
   private final PointService points;
+  private final QuestionPicks picks;
 
   @GetMapping("/api/naesintest/app/orders")
   public ResponseEntity<Map<String, Object>> mine(@AuthenticationPrincipal AuthenticatedPrincipal p) {
@@ -36,7 +37,7 @@ public class SchoolOrderController {
     return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(Map.of("school", profile.get("school"),
         "grade", profile.get("grade"), "orders", orders.mine(userId),
         "points", points.balance(userId), "prices", SchoolOrders.PRICES, "subjects", SchoolOrders.SUBJECTS, "terms", PointService.TERMS,
-        "library", points.libraryOpen()));
+        "library", points.libraryOpen(), "picks", picks.open()));
   }
 
   @PostMapping(value = "/api/naesintest/app/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

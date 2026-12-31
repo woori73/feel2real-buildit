@@ -46,6 +46,7 @@ public class McpCsatBankUploadController {
   private final FactoryCrossReview crossReview;
   private final StudyPassages passages;
   private final StudyClips clips;
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.points.QuestionPicks picks;
 
   @PostMapping("/mcp/csat-bank/items")
   public ResponseEntity<byte[]> items(HttpServletRequest http) throws Exception {
@@ -191,6 +192,26 @@ public class McpCsatBankUploadController {
     clips.save(name, body(http));
     oauth.audit(pass.identity(), "study_clip", "csat-bank", "ALLOW", 0);
     return Map.of("ok", true);
+  }
+
+  /** 변형문제 골라 받기의 한 강(PDF 하나, 문항마다 문제·해설 두 쪽)을 숨긴 채로 넣는다. 관리자 연결만. */
+  @PostMapping("/mcp/csat-bank/picks")
+  public Map<String, Object> picks(HttpServletRequest http, @RequestParam("grade") int grade, @RequestParam("book") String book,
+      @RequestParam("unit") int unit, @RequestParam(name = "price", defaultValue = "100") int price,
+      @RequestParam("items") java.util.List<String> items) throws Exception {
+    var pass = adminPass(http);
+    var saved = picks.save(pass.identity().principal().userId(), grade, book, unit, price, items, body(http));
+    oauth.audit(pass.identity(), "question_picks", "csat-bank", "ALLOW", 0);
+    return saved;
+  }
+
+  /** 원장이 확인한 강을 회원에게 보이거나 다시 숨긴다. */
+  @PostMapping("/mcp/csat-bank/picks/{unitId}/visible")
+  public Map<String, Object> showPicks(HttpServletRequest http, @PathVariable("unitId") long unitId, @RequestParam("value") boolean value) {
+    var pass = adminPass(http);
+    picks.show(unitId, value);
+    oauth.audit(pass.identity(), "question_picks_visible", "csat-bank", "ALLOW", 0);
+    return Map.of("ok", true, "visible", value);
   }
 
   private McpCsatBankTickets.Pass adminPass(HttpServletRequest http) {

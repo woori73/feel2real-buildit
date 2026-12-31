@@ -13,6 +13,7 @@
 <main id="library">
   <h1>자료실</h1>
   <p id="notice" role="status" aria-live="polite"></p>
+  <p th:if="${picks}"><a class="button" href="/library/pick">변형문제 골라 받기</a></p>
   <div class="tabs" role="group" aria-label="자료실 메뉴">
     <button type="button" class="plain" id="tabFind" aria-pressed="true">자료 찾기</button>
     <button type="button" class="plain" id="tabMine" aria-pressed="false">내 자료</button>

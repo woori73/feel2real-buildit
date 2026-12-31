@@ -68,11 +68,13 @@ class McpCsatBankUploadTest {
   private final f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages passages =
       mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyPassages.class);
 
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.points.QuestionPicks picks =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.points.QuestionPicks.class);
   private final f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyClips clips =
       mock(f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyClips.class);
 
   private McpCsatBankUploadController controller() {
-    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview, passages, clips);
+    return new McpCsatBankUploadController(oauth, mock(McpRateLimit.class), tickets, wiki, originals, materials, crossReview, passages, clips, picks);
   }
 
   private static MockHttpServletRequest request(String path, String ticket, String contentType, byte[] body) {
@@ -393,5 +395,27 @@ class McpCsatBankUploadTest {
     verify(clips).save("a.mp4", video);
     assertEquals(403, refused.getStatusCode().value());
     verify(clips, never()).save(eq("b.mp4"), any());
+  }
+
+  @Test
+  void givenAdminAndTutorTickets_whenUploadPicks_thenOnlyAdminIsSaved() throws Exception {
+    // given
+    byte[] pdf = "%PDF-1.7".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    var keys = java.util.List.of("1-ORDER");
+    String path = "/mcp/csat-bank/picks";
+    String ofAdmin = tickets.issue(ADMIN);
+    String ofTutor = tickets.issue(CLAUDE);
+    // when
+    controller().picks(request(path, ofAdmin, "application/pdf", pdf), 12, "견본 교재", 1, 100, keys);
+    controller().showPicks(request(path, ofAdmin, "application/pdf", pdf), 7L, true);
+    var refused = assertThrows(ResponseStatusException.class,
+        () -> controller().picks(request(path, ofTutor, "application/pdf", pdf), 12, "견본 교재", 2, 100, keys));
+    var hidden = assertThrows(ResponseStatusException.class,
+        () -> controller().showPicks(request(path, ofTutor, "application/pdf", pdf), 7L, false));
+    // then
+    verify(picks).save(1L, 12, "견본 교재", 1, 100, keys, pdf);
+    verify(picks).show(7L, true);
+    assertEquals(403, refused.getStatusCode().value());
+    assertEquals(403, hidden.getStatusCode().value());
   }
 }

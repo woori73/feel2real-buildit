@@ -103,6 +103,7 @@
     const data = await call('/api/naesintest/app/orders');
     prices = data.prices;
     $('smLibrary').hidden = !data.library;
+    $('smPick').hidden = !data.picks;
     orders = data.orders;
     if (!$('smOrderSchool').value) $('smOrderSchool').value = data.school || '';
     if (!$('smOrderGrade').options.length) options($('smOrderGrade'), GRADES, data.grade);
