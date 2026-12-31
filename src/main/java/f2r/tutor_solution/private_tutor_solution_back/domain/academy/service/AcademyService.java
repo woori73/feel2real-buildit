@@ -134,6 +134,8 @@ public class AcademyService {
       "linkListJson",
       // 원장 앱 「홈페이지 만들기」가 쓴 한 장짜리 홈페이지(JSON 객체 문자열, HomepageSpec). 있으면 공개 화면이 이것으로 그려진다.
       "pageJson",
+      // 학원 전용 설정(AcademyPageSettingsUpdateRequest 참고). 빠져 있으면 이 값을 가진 학원은 아무것도 저장하지 못한다.
+      "tenant.campaignPopup", "tenant.featuredCta", "tenant.liveMode", "tenant.videoFilter", "tenant.contentTools",
       // Mobile-first brand/typography tokens. Values are registry IDs or bounded pixel numbers.
       "typographyPreset", "headingFont", "bodyFont",
       "logoSizeDesktop", "logoSizeMobile", "headingSizeMobile", "bodySizeMobile",
@@ -159,6 +161,7 @@ public class AcademyService {
       "homepage.renderMode");
   private static final Set<String> LONG_BUILDER_DRAFT_KEYS =
       Set.of(
+          "tenant.campaignPopup", "tenant.featuredCta", "tenant.liveMode", "tenant.videoFilter", "tenant.contentTools",
           "introMotto",
           "introBodySecondary",
           "introFeatures",

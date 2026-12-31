@@ -217,6 +217,18 @@ class HomepagesMySqlTest {
   }
 
   @Test
+  void givenAcademyWithTenantSettings_whenSavedAndPublished_thenTheyStay() throws Exception {
+    // given 예전에 학원 전용 설정을 넣어 둔 학원
+    String popup = "{\"enabled\":false,\"body\":\"" + "가".repeat(600) + "\"}";
+    jdbc.update("UPDATE academies SET page_settings=JSON_OBJECT('builderDraft', JSON_OBJECT('tenant.campaignPopup', ?)) WHERE tutor_user_id=?", popup, owner.userId());
+    // when
+    var v = pages.publish(owner, make().revision(), "hp" + UUID.randomUUID().toString().substring(0, 8), false);
+    // then
+    assertThat(v.published()).isTrue();
+    assertThat(academies.getMine(owner).orElseThrow().pageSettings().builderDraft()).containsEntry("tenant.campaignPopup", popup).containsKey(Homepages.KEY);
+  }
+
+  @Test
   void givenStudentOrGuest_whenCalled_thenRefused() throws Exception {
     // given
     var student = login(person(Role.STUDENT));
