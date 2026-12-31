@@ -112,10 +112,14 @@
     }));
     $('adVoice').hidden = !speaks; $('adSayHint').hidden = true;
     for (const v of document.querySelectorAll('input[name=voice]')) v.checked = v.value === r.spec.voice;
+    for (const v of document.querySelectorAll('input[name=music]')) v.checked = v.value === r.spec.music;
     quiet();
     $('adLast').value = r.spec.legal; $('adCaption').value = r.spec.caption;
     button();
   }
+  /** 고른 음악을 잠깐 들려준다. */
+  const song = new Audio();
+  function listen(name) { song.pause(); if (name === 'NONE') return; song.src = '/teacher/ads/music/' + name.toLowerCase() + '.mp3'; song.volume = 0.6; song.play().catch(() => {}); }
   /** 목소리를 쓰지 않으면 「읽어 줄 말」 칸을 감춘다. */
   const quiet = () => { $('adScenes').classList.toggle('is-quiet', !speaks || $('adVoiceNone').checked); };
   function touched() { if (!dirty) { dirty = true; button(); } }
@@ -125,7 +129,7 @@
     const id = open.id;
     saving = saving.catch(() => {}).then(async () => {
       if (!open || open.id !== id) return;
-      const spec = { academy: open.spec.academy, theme: document.querySelector('input[name=color]:checked').value, voice: document.querySelector('input[name=voice]:checked').value, legal: $('adLast').value, caption: $('adCaption').value,
+      const spec = { academy: open.spec.academy, theme: document.querySelector('input[name=color]:checked').value, voice: document.querySelector('input[name=voice]:checked').value, music: document.querySelector('input[name=music]:checked').value, legal: $('adLast').value, caption: $('adCaption').value,
         scenes: open.spec.scenes.map((s, i) => written(s, key => { const b = $('adS' + i + key); return b ? b.value : ''; })) };
       const r = await call('/' + id, 'PUT', spec);
       if (!open || open.id !== id) return;
@@ -138,7 +142,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    $('adBack').addEventListener('click', e => { if (open) { e.preventDefault(); $('adVideo').pause(); saving.catch(() => {}).then(home).catch(x => status(x.message)); } });
+    $('adBack').addEventListener('click', e => { if (open) { e.preventDefault(); $('adVideo').pause(); song.pause(); saving.catch(() => {}).then(home).catch(x => status(x.message)); } });
     let request = null; // 같은 글로 다시 눌러도 대본은 한 번만 쓴다.
     $('adForm').addEventListener('input', () => { request = null; });
     $('adForm').addEventListener('submit', async e => {
@@ -151,6 +155,7 @@
       finally { $('adWrite').disabled = false; }
     });
     for (const v of document.querySelectorAll('input[name=voice]')) v.addEventListener('change', () => { quiet(); save(); });
+    for (const v of document.querySelectorAll('input[name=music]')) v.addEventListener('change', () => { listen(v.value); save(); });
     for (const id of ['adLast', 'adCaption']) { $(id).addEventListener('input', touched); $(id).addEventListener('change', save); }
     $('adMake').addEventListener('click', async () => {
       const b = $('adMake');

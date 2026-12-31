@@ -51,8 +51,10 @@ class AdReelWriter {
       [caption] 인스타그램에 붙여 넣을 글. 3~6줄이고 끝에 해시태그 4~6개를 단다.
       [theme] BLUE(믿음직함), GREEN(차분함), CORAL(밝고 따뜻함), NIGHT(고등·입시) 가운데 하나.
 
+      [music] 배경음악 분위기. BRIGHT(밝은), CALM(차분한), STRONG(힘찬), WARM(따뜻한) 가운데 하나.
+
       아래 모양의 JSON만 답한다.
-      {"theme":"BLUE","scenes":[{"kind":"HOOK","big":"","items":[],"sub":"","say":""}],"caption":""}""";
+      {"theme":"BLUE","music":"WARM","scenes":[{"kind":"HOOK","big":"","items":[],"sub":"","say":""}],"caption":""}""";
 
   private final AnthropicClient client;
   private final String model;
@@ -90,7 +92,7 @@ class AdReelWriter {
     if (from < 0 || to < from) throw new IllegalArgumentException("ad_reel_not_json");
     try {
       AdReelSpec s = JSON.readValue(text.substring(from, to + 1), AdReelSpec.class);
-      return AdReelSpec.checked(new AdReelSpec(academy, s.theme(), s.scenes(), legal, s.caption(), null));
+      return AdReelSpec.checked(new AdReelSpec(academy, s.theme(), s.scenes(), legal, s.caption(), null, s.music()));
     } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
       throw new IllegalArgumentException("ad_reel_not_json");
     }
